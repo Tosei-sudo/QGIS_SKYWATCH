@@ -6,6 +6,7 @@ names none. Images of a place asked for (a point, a named area, the map's extent
 answered in the chat (how many, the newest with 「開く」), and a follow-up opens them (「いちばん新しいのを開いて」).
 """
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -24,6 +25,18 @@ PLUGIN_FEATURES = (Plan, Images, Chat)
 DAY = 86_400_000
 
 
+def noon() -> float:
+    """
+    12:00 JST today (ms; 03:00 UTC): the same day in Japan and in UTC. The chat reads 「今日」「昨日」 as Japan's days and
+    画像カタログ searches its days in the computer's time (Japan's at work; UTC here): images an hour or a day before now
+    fell on the day before in UTC in Japan's morning (before 09:00 to 12:00 JST), and were not found.
+    """
+    from mikage.core.request.api import jst_day
+
+    d = jst_day(time.time() * 1000)
+    return datetime(d.year, d.month, d.day, 3, tzinfo=timezone.utc).timestamp() * 1000
+
+
 def ring(x0, y0, x1, y1):
     return {"rings": [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]}
 
@@ -31,7 +44,7 @@ def ring(x0, y0, x1, y1):
 def _ready(p, fake, tmp_path):
     """The image catalog with sensors of both kinds and one of none known, the satellites (OPT 1 光学, RADAR 1 SAR) read."""
     images = fake.layers[IMAGES]
-    now = time.time() * 1000
+    now = noon()
     for i, sensor in enumerate(["RADAR 1", "RADAR 2", "OPT 1", "OTHER"]):
         images.add({"IMAGE_ID": f"I{i}", "ACQ": now - DAY, "SENSOR": sensor, "URL": f"https://x.example/{i}.tif"},
                    ring(139.6, 35.2, 139.8, 35.4))
@@ -97,7 +110,7 @@ def test_ir_said_searches_the_ir_sensors(plugin):
 
     fake.layers[SATS].add({"NAME": "THERM 1", "TLE": f"{LINE1}\n{LINE2}", "KIND": "熱赤外", "SERIES": "THERM", "RES": 3})
     images = fake.layers[IMAGES]
-    images.add({"IMAGE_ID": "I9", "ACQ": time.time() * 1000 - DAY, "SENSOR": "THERM 1", "URL": "https://x.example/9.tif"},
+    images.add({"IMAGE_ID": "I9", "ACQ": noon() - DAY, "SENSOR": "THERM 1", "URL": "https://x.example/9.tif"},
                ring(139.6, 35.2, 139.8, 35.4))
     chat, _loaded = _setup(p, tmp_path, [])
     dock = p.docks["SatObsImageCatalog"]
@@ -118,7 +131,7 @@ def test_images_of_a_place_answered_in_the_chat_and_opened_by_a_follow_up(plugin
     p, iface, fake, tmp_path = plugin
     chat, dock = _ready(p, fake, tmp_path)
     images = fake.layers[IMAGES]
-    now = time.time() * 1000
+    now = noon()
     images.add({"IMAGE_ID": "I8", "ACQ": now - DAY + 60_000, "SENSOR": "RADAR 1", "URL": "https://x.example/8.tif"},
                ring(139.6, 35.2, 139.8, 35.4))
     opened = []
@@ -161,7 +174,7 @@ def test_images_searched_in_every_catalog_or_the_one_named(plugin):
     radar = "https://example.com/arcgis/rest/services/Radar/FeatureServer/0"
     fake.add_layer(radar, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
                                      "URL": "esriFieldTypeString"}, "esriGeometryPolygon"))
-    now = time.time() * 1000
+    now = noon()
     for i, (sensor, age) in enumerate([("RADAR 1", 3), ("RADAR 2", 1), ("OPT 1", 2)]):
         fake.layers[IMAGES].add({"IMAGE_ID": f"A{i}", "ACQ": now - age * 3_600_000, "SENSOR": sensor, "URL": f"https://x.example/a{i}.tif"},
                                 ring(139.6, 35.2, 139.8, 35.4))
@@ -192,3 +205,55 @@ def test_images_searched_in_every_catalog_or_the_one_named(plugin):
     # A sentence naming a catalog: that one only, named in the answer.
     card = send(chat, "レーダーで 35.3, 139.7 の今日の画像ある？", ImagesCard)
     assert [r.id for r in card.found.records] == ["B0"] and card.said.text().startswith("「レーダー」・")
+
+
+def test_several_images_opened_from_the_chat_open_together(plugin, monkeypatch):
+    """
+    「前の画像を閉じる」 on: 「全部開いて」 opens every image asked for, found in two catalogs or listed by an answer's 画像ID,
+    and closes only those opened before (one after another, each closed the one opened just before it: only the last stayed).
+    """
+    from qgis.core import QgsProject, QgsVectorLayer
+    from mikage.core import chat as core_chat
+    from mikage.core.catalog.search import record_of
+    from mikage.ui.catalog_parts import opening
+
+    p, iface, fake, tmp_path = plugin
+    radar = "https://example.com/arcgis/rest/services/Radar/FeatureServer/0"
+    fake.add_layer(radar, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
+                                     "URL": "esriFieldTypeString"}, "esriGeometryPolygon"))
+    now = noon()
+    for i, age in enumerate((3, 1)):
+        fake.layers[IMAGES].add({"IMAGE_ID": f"A{i}", "ACQ": now - age * 3_600_000, "SENSOR": "RADAR 1", "URL": f"https://x.example/a{i}.tif"},
+                                ring(139.6, 35.2, 139.8, 35.4))
+    fake.layers[radar].add({"IMAGE_ID": "B0", "ACQ": now - 2 * 3_600_000, "SENSOR": "RADAR 1", "URL": "https://x.example/b0.tif"},
+                           ring(139.6, 35.2, 139.8, 35.4))
+    fields = {"id": "IMAGE_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "URL"}
+    catalogs = [{"label": "本番", "url": IMAGES, "fields": fields}, {"label": "レーダー", "url": radar, "fields": fields}]
+    chat, _loaded = _setup(p, tmp_path, [], extra={"imageCatalogs": catalogs})
+    dock = p.docks["SatObsImageCatalog"]
+
+    def open_record(record, catalog, *_args, **_kw):
+        layer = QgsVectorLayer("Point?crs=EPSG:4326", record.id, "memory")
+        layer.setCustomProperty("test/image", record.id)
+        return [layer]
+
+    monkeypatch.setattr(opening, "open_record", open_record)
+
+    def shown():
+        return sorted(l.name() for l in QgsProject.instance().mapLayers().values() if l.customProperty("test/image"))
+
+    card = send(chat, "35.3, 139.7 の今日の画像を見せて", ImagesCard)
+    assert [r.id for r in card.found.records] == ["A1", "B0", "A0"]
+    dock.close_previous.setChecked(True)
+    dock.open_catalog_records(dock.catalogs()[0], [record_of({"attributes": {"IMAGE_ID": "X", "URL": "u"}}, dock.catalogs()[0].fields)])
+    assert shown() == ["X"]
+    # Found in both catalogs: all three open, the one opened before closes.
+    assert chat.send("全部開いて")
+    assert shown() == ["A0", "A1", "B0"] and chat.last(NoteCard).text() == "画像を開いた: A1、B0、A0"
+    # An answer's 画像ID (a question on the tables): looked up at once, all open; one no catalog has is said.
+    assert chat.open_shown(core_chat.Shown("image", ("A0", "B0", "Z9")), [0, 1, 2]) == "画像 ID で開く: A0、B0、Z9"
+    assert wait_for(lambda: shown() == ["A0", "B0"])
+    assert "画像 ID「Z9」は画像カタログになし" in dock.status.text()
+    # One at a time as before: the next closes them.
+    chat.open_shown(core_chat.Shown("image", ("A1",)), [0])
+    assert wait_for(lambda: shown() == ["A1"])

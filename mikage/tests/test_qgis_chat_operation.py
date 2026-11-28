@@ -222,6 +222,19 @@ def test_the_roles_in_use_limit_the_operations(plugin, monkeypatch):
     assert card.reading is None or card.reading.operation.key != "planFiles"
 
 
+
+def test_a_card_pressed_after_the_roles_changed_does_what_they_allow_now(plugin, monkeypatch):
+    """A card stays in the chat: pressed once the roles in use no longer have its screen, it is not done (said on it)."""
+    p, iface, fake, tmp_path = plugin
+    dock, _loaded = _setup(p, tmp_path, [])
+    card = send(dock, "Aシステムの明日のオーダーファイルを出力して")
+    assert card.reading.operation.key == "planFiles" and card.run_button.isEnabled()
+    monkeypatch.setattr(p, "allows", lambda feature: feature != "撮像計画ファイル出力")
+    card.run_button.click()
+    assert not card.finished and not p.docks["SatObsPlanFiles"].isVisible()
+    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 はいまは使えない（組織の設定・担当）［E206］"
+
+
 def test_every_operation_has_a_feature_that_runs_it():
     """Each operation of core/text_command is offered by one feature's text_operations (or ミカゲと話す's own 画面を開く)."""
     import inspect

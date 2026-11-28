@@ -59,11 +59,15 @@ class OpeningPart:
         dock = self.observations() if self.observations else None
         # 「前の画像を閉じる」 (tsudo 2026-11-25: ファイルなしの画像も): those listed here before go off the list once these are on it.
         closing = self.close_previous.isChecked()
-        entry = dock.list_catalog_images(images, self.last_listed if closing else []) if dock is not None else None
+        together = self._together if closing else None
+        entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
         if entry is None:
             self.status.setText(self.tr("観測記録は使えない（記録の保存先が未設定）"))
             return None
-        if closing:
+        if together is not None:
+            # Opened with other catalogs' images (open_records_of): what was before goes once all are open.
+            together[1].extend(i.id.strip() for i in images)
+        elif closing:
             # The images opened here before with their files close too: the one looked at now is this one
             # (one of the same id stays: 観測記録 records on it).
             listed_ids = [i.id.strip() for i in images]
@@ -95,6 +99,34 @@ class OpeningPart:
         if catalog is None:
             return []
         return self.open_catalog_records(catalog, records)
+
+    def open_records_of(self, groups: list) -> list:
+        """
+        open_catalog_records for the records of several catalogs at once ((catalog, records) each: ミカゲと話す's
+        「全部開いて」 of images found in two catalogs, its 画像 ID of several): opened together, as several chosen in the
+        list are, 「前の画像を閉じる」 closing those opened before once all are, none of those opened with them.
+        """
+        groups = [(c, list(rs)) for c, rs in groups if rs]
+        if len(groups) <= 1:
+            return self.open_catalog_records(*groups[0]) if groups else []
+        self._together = ([], [])
+        layers: list = []
+        try:
+            for catalog, records in groups:
+                layers += self.open_catalog_records(catalog, records)
+        finally:
+            opened, listed = self._together
+            self._together = None
+        if self.close_previous.isChecked() and (opened or listed):
+            project = QgsProject.instance()
+            close_layers([i for i in self.last_opened if i not in opened and (
+                project.mapLayer(i) is None or str(project.mapLayer(i).customProperty(IMAGE_ID) or "") not in listed)])
+            unlist = [i for i in self.last_listed if i not in listed]
+            self.last_opened, self.last_listed = list(opened), list(listed)
+            dock = self.observations() if self.observations else None
+            if unlist and dock is not None:
+                dock.unlist_catalog_images(unlist)
+        return layers
 
     def open_catalog_records(self, catalog: CatalogConfig, records) -> list:
         """open_records for the records of any catalog (not only the one listed): an image looked up by its id."""
@@ -143,7 +175,10 @@ class OpeningPart:
             note = self.orient_map(layers)
             # Only those opened with it on close (an image opened before it was turned on stays).
             opened_ids = [layer.id() for layer in layers]
-            if self.close_previous.isChecked():
+            if self.close_previous.isChecked() and self._together is not None:
+                # Opened with other catalogs' images (open_records_of): what was before goes once all are open.
+                self._together[0].extend(opened_ids)
+            elif self.close_previous.isChecked():
                 close_layers([i for i in self.last_opened if i not in opened_ids])
                 self.last_opened = opened_ids
                 self._unlist_previous()
@@ -263,6 +298,56 @@ class OpeningPart:
         self.status.setText(text + ("\n" + note if note and not problems else ""))
         if then is not None:
             then(layers)
+
+    def open_image_ids(self, ids: list[str]) -> None:
+        """
+        Images opened by several ids at once (ミカゲと話す's 「全部開いて」 of an answer's 画像ID): looked up in the
+        catalogs (the one chosen first; in a task) and opened together as from the list (open_records_of: 「前の画像を
+        閉じる」 does not close one with the next); one id: open_image_id (開いた画像の履歴 asked about too).
+        """
+        ids = list(dict.fromkeys(i.strip() for i in ids if i and i.strip()))
+        if len(ids) <= 1:
+            if ids:
+                self.open_image_id(ids[0])
+            return
+        chosen = self.catalog()
+        catalogs = sorted((c for c in self.catalogs() if c.fields.get("id")), key=lambda c: c is not chosen)
+        if not catalogs:
+            self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］"))
+            return
+        client = self.context.esri()
+        asks = [(c, None) for c in catalogs]
+        self.status.setText(self.tr("画像カタログで {n} 件の画像 ID を検索中…").format(n=len(ids)))
+
+        def work(_task):
+            left, groups = list(ids), []
+            for c, token in asks:
+                if not left:
+                    break
+                found = records_by_ids(client, c, left, token)
+                if found:
+                    groups.append((c, found))
+                    got = {r.id for r in found}
+                    left = [i for i in left if i not in got]
+            return groups, left
+
+        def done(result) -> None:
+            groups, left = result
+            if not groups:
+                self.status.setText(self.tr("画像カタログに該当する画像なし（{n} 件の画像 ID）").format(n=len(ids)))
+                return
+            self.status.setText("")
+            layers = self.open_records_of(groups)
+            text = self.status.text() or (self.tr("画像 ID で {n} 件を表示").format(n=len(ids) - len(left)) if layers else "")
+            if left:
+                more = "、".join(left[:5]) + ("…" if len(left) > 5 else "")
+                text = "\n".join(x for x in (text, self.tr("画像 ID「{ids}」は画像カタログになし").format(ids=more)) if x)
+            self.status.setText(text)
+
+        def failed(message: str) -> None:
+            self.status.setText(self.tr("画像カタログの検索に失敗: {m}").format(m=message))
+
+        self._start(self.tr("画像 ID の検索"), work, done, failed)
 
     def open_from_catalogs(self, image_id: str, then: Optional[Callable[[list], None]] = None,
                            missing: Optional[Callable[[], None]] = None) -> None:

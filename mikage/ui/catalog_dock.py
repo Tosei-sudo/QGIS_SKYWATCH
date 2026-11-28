@@ -324,6 +324,9 @@ class CatalogDock(
         self.last_opened: list[str] = []
         #: The images recorded here last without their files with it on (their ids), which go off 観測記録's list then.
         self.last_listed: list[str] = []
+        #: While several catalogs' images open at once (open_records_of): the layers opened and the images listed
+        #: so far, closed by none of them (those opened before close once all are).
+        self._together: Optional[tuple[list[str], list[str]]] = None
         # 「開いた画像へ移動」 (tsudo, 2026-11-10): the map goes to the images opened (all of a record's files, or of several records).
         self.zoom_opened = QCheckBox(self.tr("開いた画像へ移動"))
         self.zoom_opened.setToolTip(self.tr("画像を開くとき、その画像の範囲へ地図を移動（PC ごとに記憶）"))
