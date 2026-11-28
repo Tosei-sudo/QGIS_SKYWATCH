@@ -232,7 +232,9 @@ class Chat(Feature):
                 raise RuntimeError(tr("「{s}」を開けない").format(s=reading.screen))
             return tr("{s} を開いた").format(s=reading.screen)
         run = self.host.text_operations().get(key)
-        if run is None:
+        feature = reading.operation.feature
+        if run is None or (feature and not self.host.allows(tr(feature))):
+            # (A card stays in the chat: pressed after the roles in use changed, the operation is as those allow now.)
             raise RuntimeError(errors.tagged(tr("{o} はいまは使えない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
         if "sensors" in reading.operation.slots:
             reading.catalog_sensors = self._catalog_sensors(reading.sensors)
@@ -300,8 +302,8 @@ class Chat(Feature):
         groups: dict[int, tuple[Any, list]] = {}
         for catalog, record in chosen:
             groups.setdefault(id(catalog), (catalog, []))[1].append(record)
-        for catalog, records in groups.values():
-            port.open_catalog_records(catalog, records)
+        # Together (「前の画像を閉じる」 on: one catalog's images do not close another's opened with them).
+        port.open_records_of(list(groups.values()))
         return tr("画像を開いた: {s}").format(s="、".join(r.id or "?" for _c, r in chosen))
 
     def show_images(self, found: ImagesFound, part: FoundIn) -> str:
@@ -317,8 +319,8 @@ class Chat(Feature):
         port = self.ports.catalog()
         if port is None or not ids:
             return ""
-        for i in ids:
-            port.open_image_id(i)
+        # All at once (「前の画像を閉じる」 on: one by one, each closed the one before it).
+        port.open_image_ids(list(ids))
         return tr("画像 ID で開く: {s}").format(s="、".join(ids))
 
     def list_image_ids(self, ids: Sequence[str]) -> str:

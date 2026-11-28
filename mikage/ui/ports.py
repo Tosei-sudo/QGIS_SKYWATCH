@@ -79,6 +79,12 @@ class CatalogPort(Protocol):
     def open_catalog_records(self, catalog, records) -> list:
         """Images of a catalog's records opened (as from the list)."""
 
+    def open_records_of(self, groups: list) -> list:
+        """Several catalogs' records ((catalog, records) each) opened together (「前の画像を閉じる」 closes none of them)."""
+
+    def open_image_ids(self, ids: list) -> None:
+        """Images opened by several ids at once (looked up in a task, opened together as from the list)."""
+
     def sensor_values(self) -> Optional[list]:
         """The sensors the catalog chosen lists (none before they are read); None when it has no sensor attribute."""
 
