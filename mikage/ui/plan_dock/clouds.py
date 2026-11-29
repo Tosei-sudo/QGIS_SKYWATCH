@@ -71,9 +71,17 @@ class CloudsPart:
         def work(task):
             return fetch_clouds(config, places, lambda url: get_bytes(url, authcfg), task.isCanceled)
 
+        def again() -> bool:
+            # Worked out again while it was asked (its own ask refused then: one at a time): asked for the plan shown now.
+            if self.plan is plan:
+                return False
+            if self.cloud.isChecked():
+                self.load_clouds()
+            return True
+
         def done(forecasts):
             self.cloud_task = None
-            if self.plan is not plan:
+            if again():
                 return
             n = apply_clouds(plan["result"].opportunities, plan["sats"], plan["targets"], forecasts)
             self.cover = None
@@ -85,6 +93,8 @@ class CloudsPart:
 
         def failed(message):
             self.cloud_task = None
+            if again():
+                return
             self.status.setText(before + self.tr("（雲量予報の取得に失敗: {m}）").format(m=message))
 
         self.cloud_task = run_task(self.tr("雲量予報の取得"), work, done, failed)

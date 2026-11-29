@@ -364,6 +364,39 @@ def test_notices_tab_lists_the_log_and_polls_only_while_shown(plugin):
     assert feed.active
 
 
+def test_the_settings_read_again_while_the_log_is_polled_read_it_again_at_once(plugin):
+    import threading
+    import time as _time
+
+    p, iface, dock, tmp_path = plugin
+    fake, log = _setup(p, tmp_path, {"notifyOnSave": False, "live": {"seconds": 60, "days": 3}})
+    log.types["REPORTED_AT"] = "esriFieldTypeDate"
+    a = dock.book.add(139.7, 35.6, object="船A", kind="船舶", activity="停泊")
+    log.add({"OBS_ID": a.id, "REPORT_NAME": "速報", "TEXT": "船A|停泊", "REPORTED_AT": int(_time.time() * 1000) - 60_000})
+    notices = p.docks["SatObsNotices"]
+    feed = notices.alerts
+    p.context.configChanged.emit()
+    notices.show()
+    assert wait_for(lambda: feed.table.rowCount() == 1)
+    hold = threading.Event()
+    answer = fake.answer
+
+    def slow(url, form):
+        if url.startswith(LOG):
+            hold.wait(10)
+        return answer(url, form)
+
+    fake.answer = slow
+    feed.poll(force=True)
+    assert feed._polling
+    # The settings read again meanwhile: the list starts over, and is read again once that poll is over
+    # (not a minute later: the interval).
+    p.context.configChanged.emit()
+    assert feed.table.rowCount() == 0
+    hold.set()
+    assert wait_for(lambda: feed.table.rowCount() == 1 and not feed._polling)
+
+
 def test_notices_tab_without_the_log_table_says_so(plugin):
     p, iface, dock, tmp_path = plugin
     notices = p.docks["SatObsNotices"]

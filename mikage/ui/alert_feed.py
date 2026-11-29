@@ -148,7 +148,10 @@ class AlertFeed(QWidget):
             self.status.setText(self.tr("自動更新なし（組織の設定）。「今すぐ更新」で読む"))
         else:
             self.status.setText("")
-        if self.active:
+        if self._polling:
+            # The poll under way is of the settings before (dropped when it ends): read again then, not a period later.
+            self._again = True
+        elif self.active:
             QTimer.singleShot(0, lambda: self.poll())
 
     def set_active(self, on: bool) -> None:
@@ -235,8 +238,9 @@ class AlertFeed(QWidget):
 
         def failed(message: str) -> None:
             self._polling = False
-            self._failures += 1
-            self.status.setText(self.tr("通報の取得に失敗: {m}").format(m=message))
+            if self._settings is s:  # (of the settings before: not counted, nor said)
+                self._failures += 1
+                self.status.setText(self.tr("通報の取得に失敗: {m}").format(m=message))
             self._after()
 
         self._task = run_task(self.tr("通報の確認"), lambda _t: repo.poll_log(known, since), done, failed, hidden=True)

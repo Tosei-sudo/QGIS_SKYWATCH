@@ -163,8 +163,15 @@ class MapInputPart:
             self.set_area_mode(False)
             self.say(message)
             back = (ring, kind, note, reason)
+            book = self.book
+
+            def not_sent(_message: str) -> None:
+                # The task failed or never ran (send_area takes it off the list when it runs and fails): not left 送信中.
+                book.drop_held_area(area.id)
+                self._area_not_saved(back)
+
             self.do(what, lambda b: b.send_area(area), lambda saved: saved is None and self._area_not_saved(back),
-                    failed=lambda _m: self._area_not_saved(back))
+                    failed=not_sent)
             return
         self.do(what, lambda b: b.add_area(ring, "" if reason else kind, note, unseen=reason), after)
 
