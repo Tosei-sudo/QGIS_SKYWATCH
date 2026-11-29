@@ -1622,6 +1622,44 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（モノと記録の数は取得した分だけ: 開いた画像とそのまわり）")
 
 
+def test_the_export_of_a_shared_store_reads_again_when_opened_again(bare):
+    p, iface, dock, tmp_path = bare
+    fake = FakeEsri()
+    layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in FIELDS}))
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"observationStores": [{"label": "共有", "url": URL}]}), encoding="utf-8")
+    settings.set_config_source(str(config))
+    p.context.esri = lambda: EsriClient(fake)
+    p.context.reload()
+    dock.list_catalog_images([_listed("IMG1", 1)])
+    assert wait_for(lambda: dock.book.loaded and not dock._running and not dock._queue)
+    dock.set_active(True)
+
+    def record(name, lon):
+        dock.map_clicked(lon, 35.6, None)
+        dock.object_input.setText(name)
+        dock.submit()
+        assert wait_for(lambda: name in [r["attributes"]["OBJECT_NAME"] for r in layer.rows] and not dock.sending_ids())
+        assert wait_for(lambda: not dock._running and not dock._queue)
+
+    def counted(n):
+        export = dock.open_export()
+        export.start_edit.setDateTime(QDateTime.fromMSecsSinceEpoch(ms(1) - 3_600_000))
+        assert wait_for(lambda: export.count_label.text() == f"該当する記録 {n} 件"), export.count_label.text()
+        return export
+
+    record("あおば", 139.7)
+    counted(1).close()
+    # Recorded since: the same period opened again counts it (not the records read before).
+    record("いぶき", 139.75)
+    export = counted(2)
+    # A question left unanswered for a store left (the dock drops its answer): not 「取得中…」 for good.
+    export._read, export._asking = (None, []), (object(), None)
+    export.count()
+    assert wait_for(lambda: export.count_label.text() == "該当する記録 2 件"), export.count_label.text()
+    export.close()
+
+
 def test_a_background_map_is_not_an_image(bare):
     """
     tsudo 2026-11-11: with only a background map (tiles) in the project the

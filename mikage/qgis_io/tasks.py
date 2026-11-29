@@ -259,15 +259,23 @@ def hold_tasks() -> None:
 
 
 def release_tasks() -> None:
-    """QGIS has started: the tasks held start now (those cancelled meanwhile not)."""
+    """
+    QGIS has started: the tasks held start now; those cancelled meanwhile
+    not, told so as QGIS tells it (their `failed`: whoever waits for them is
+    not left waiting for good).
+    """
     global _holding
     _holding = False
     held, _held[:] = list(_held), []
     for task in held:
-        if task.discarded or task.status() not in (QgsTask.TaskStatus.Queued, QgsTask.TaskStatus.OnHold):
+        if task.discarded:
             _running.discard(task)
-            continue
-        QgsApplication.taskManager().addTask(task)
+        elif task.isCanceled() or task.status() not in (QgsTask.TaskStatus.Queued, QgsTask.TaskStatus.OnHold):
+            _running.discard(task)
+            task.error = task.error or "取消"
+            task.finished(False)
+        else:
+            QgsApplication.taskManager().addTask(task)
 
 
 def run_task(description: str, work: Callable[[FunctionTask], Any], done: Optional[Callable[[Any], None]] = None,

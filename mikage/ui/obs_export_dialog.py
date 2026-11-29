@@ -200,10 +200,12 @@ class ExportDialog(QDialog):
             "confidence": self.confidence_select,
         })
         #: A shared store's records are asked of it for the period and place (never every record): those read,
-        #: for which question, and the question waiting to be asked (once the form has stopped changing).
+        #: for which question, and the question waiting to be asked (once the form has stopped changing). Each
+        #: question is of a book (the store recorded on: another one chosen asks again, and the dock drops the
+        #: answer of a book left), as (book, RecordQuery).
         self._read: tuple = (None, [])
-        self._wanted: Optional[RecordQuery] = None
-        self._asking: Optional[RecordQuery] = None
+        self._wanted: Optional[tuple] = None
+        self._asking: Optional[tuple] = None
         self._ask_timer = QTimer(self)
         self._ask_timer.setSingleShot(True)
         self._ask_timer.setInterval(500)
@@ -473,8 +475,11 @@ class ExportDialog(QDialog):
             query = self.query_of(flt)
             if query.everything():
                 return [], self.tr("期間か場所を指定（共有の保存先の全件は取得しない）")
-            if self._read[0] != query:
-                self._wanted = query
+            key = (book, query)
+            if self._asking is not None and self._asking[0] is not book:
+                self._asking = None  # (asked of a store left: the dock gives its answer to no one)
+            if self._read[0] != key:
+                self._wanted = key
                 self._ask_timer.start()
                 return [], self.tr("観測記録を取得中…")
             rows = self._read[1]
@@ -488,27 +493,32 @@ class ExportDialog(QDialog):
 
     def _ask(self) -> None:
         """Asks the shared store for the records of the form's period and place (one question at a time)."""
-        query = self._wanted
-        if query is None or self._asking is not None or self._read[0] == query:
+        key = self._wanted
+        if key is None or self._asking is not None or self._read[0] == key or key[0] is not self.dock.book:
             return
-        self._asking = query
+        self._asking = key
+        query = key[1]
 
         def done(rows) -> None:
             self._asking = None
-            self._read = (query, list(rows or []))
-            if self._wanted == query:
+            self._read = (key, list(rows or []))
+            if self._wanted == key:
                 self._records_read()
             else:
                 self._ask()
 
         def failed(message: str) -> None:
             self._asking = None
-            if self._wanted == query:
+            if self._wanted == key:
                 self.count_label.setText(self.tr("取得に失敗: {m}").format(m=message))
             else:
                 self._ask()
 
         self.dock.fetch(self.tr("書き出す記録の取得"), lambda b: b.fetch(query), done, failed)
+
+    def forget_read(self) -> None:
+        """Opened again: the records read before are asked for again (others may have been recorded since)."""
+        self._read = (None, [])
 
     def _records_read(self) -> None:
         """The records just read: the 大分類 they use listed, and those that match counted."""

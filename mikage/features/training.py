@@ -318,17 +318,17 @@ class Training(Feature):
                           from_production=masters.names_text(self.settings.from_production) if builtin else "", tutorial=tutorial,
                           exercises=self._exercises_after_start or self._trial is not None)
         if ask.exec() != StartDialog.DialogCode.Accepted:
-            self._trial = None
+            self._given_up()
             return False
         self._tutorial_after_start = ask.tutorial.isChecked()
         if not self._project_saved():
-            self._trial = None
+            self._given_up()
             return False
         # (the instructor's windows: the production's tables are not written while practising)
         self._stop_authoring()
         self.project_before = QgsProject.instance().fileName()
         if builtin and (not files.ready() or ask.renew.isChecked()):
-            self._prepare(files, reset=files.ready(), then=lambda: self._switch_on(files, builtin))
+            self._prepare(files, reset=files.ready(), then=lambda: self._switch_on(files, builtin), otherwise=self._given_up)
         else:
             self._switch_on(files, builtin)
         return True
@@ -339,7 +339,7 @@ class Training(Feature):
         builtin = self.settings.builtin
         files = training_io.files()
         if builtin and not files.ready():
-            self._prepare(files, reset=False, then=lambda: self._switch_on(files, builtin))
+            self._prepare(files, reset=False, then=lambda: self._switch_on(files, builtin), otherwise=self._given_up)
         else:
             self._switch_on(files, builtin)
         return True
@@ -362,8 +362,12 @@ class Training(Feature):
                 return False
         return True
 
-    def _prepare(self, files, reset: bool, then) -> None:
-        """The sample made in a task (its images drawn: a few seconds), with a window saying so; `then` once made."""
+    def _prepare(self, files, reset: bool, then, otherwise=None) -> None:
+        """
+        The sample made in a task (its images drawn: a few seconds), with a
+        window saying so; `then` once made, `otherwise` (after the warning)
+        when it could not be.
+        """
         self._busy = True
         self._entries_state()
         self.progress = QProgressDialog(tr("練習用の画像と背景地図を作成中…"), "", 0, 0, self.window())
@@ -387,8 +391,15 @@ class Training(Feature):
                 then()
             else:
                 self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データの作成に失敗: {m}").format(m=message))
+                if otherwise is not None:
+                    otherwise()
 
         run_task(tr("練習データの作成"), work, lambda _ok: finished(True), lambda message: finished(False, message))
+
+    def _given_up(self) -> None:
+        """練習モード did not start: what was to follow its start (a course, the exercises, one tried) is not left for the next."""
+        self._tutorial_after_start = self._exercises_after_start = False
+        self._trial = None
 
     def _production(self) -> Optional[training_io.Production]:
         """
@@ -422,6 +433,7 @@ class Training(Feature):
             server, taken = training_io.start_server(files, production) if builtin else (None, ())
         except OSError as error:
             self.iface.messageBar().pushWarning(tr("練習モード"), error_text(error))
+            self._given_up()
             return
         source = files.config if builtin else resolve_config(self.settings.config, settings.production_config_source()[0])
         # In the production's audit log, then nothing more until it ends.
@@ -552,19 +564,30 @@ class Training(Feature):
             session.server.stop()
         self.context.release_files()
 
-        def again() -> None:
+        def again(made: bool = True) -> bool:
             try:
                 session.server, session.from_production = training_io.start_server(files, session.production)
             except OSError as error:
                 self.iface.messageBar().pushWarning(tr("練習モード"), error_text(error))
-                return
+                return False
             self.context.switch_files()
             self.context.reload()
             self._forget_lists()
             self._add_basemap(files)
-            self.iface.messageBar().pushSuccess(tr("練習モード"), tr("練習データを最初に復元"))
+            if made:
+                self.iface.messageBar().pushSuccess(tr("練習モード"), tr("練習データを最初に復元"))
+            return True
 
-        self._prepare(files, reset=True, then=again)
+        def not_made() -> None:
+            # Not left practising with the server stopped and the files let go (nothing could be done then): out of
+            # 練習モード, back on the production (MIKAGE 練習版, which never ends it: the server started again on what is there).
+            if not edition.training_only():
+                self.end_training()
+                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データを作り直せなかったため練習モードを終了"))
+            elif not again(made=False):
+                self.iface.messageBar().pushWarning(tr("練習モード"), tr("練習データを作り直せなかった。MIKAGE を開き直す"))
+
+        self._prepare(files, reset=True, then=lambda: again() or not_made(), otherwise=not_made)
         return True
 
     def _forget_lists(self) -> None:

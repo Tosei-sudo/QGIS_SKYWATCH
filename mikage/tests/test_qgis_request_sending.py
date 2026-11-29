@@ -103,6 +103,42 @@ def test_a_request_not_saved_opens_its_form_again(plugin):
     assert wait_for(lambda: not dock.sending and len(fake.layers[LEDGER].rows) == 1)
 
 
+def test_a_save_answered_after_another_ledger_was_chosen_leaves_nothing_sending_and_tells_a_failure(plugin):
+    import json
+
+    from mikage.tests.test_qgis_requests import CONFIG, HISTORY
+
+    p, iface, fake, tmp_path = plugin
+    config = json.loads(json.dumps(CONFIG))
+    config["requestStores"].append({"label": "別の依頼", "url": LEDGER, "history": HISTORY})
+    (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    p.api.reload_config()
+    dock = p.api.requests
+    dock.show()
+    assert wait_for(lambda: dock._loaded and dock.task is None)
+    hold = _slow(fake)
+    hold.clear()
+    answer = fake.answer
+
+    def refusing(url, form):
+        if url == f"{LEDGER}/applyEdits":
+            answer(url, {**form, "adds": "[]", "updates": "[]"})  # (held, then refused)
+            return {"error": {"code": 500, "message": "busy"}}
+        return answer(url, form)
+
+    fake.answer = refusing
+    _typed(dock, "大阪湾")._save_clicked()
+    assert dock.sending
+    dock.store_choice.setCurrentIndex(1)
+    assert not dock.sending
+    hold.set()
+    assert wait_for(lambda: dock.task is None and not dock._writes and dock._loaded), dock.status.text()
+    # Not listed 送信中 under the other ledger, nor its form opened there; the failure told with its ledger.
+    assert not dock.sending and all("送信中" not in dock.model.item(i, 0).text() for i in range(dock.model.rowCount()))
+    assert dock.form is None or not dock.form.isVisible()
+    assert any("「大阪湾」の保存に失敗" in w.text() and "保存先「撮像依頼」" in w.text() for w in iface.bar.items())
+
+
 def test_a_request_saved_while_the_ledger_is_read_stays_listed(plugin):
     p, iface, fake, tmp_path = plugin
     dock = p.api.requests

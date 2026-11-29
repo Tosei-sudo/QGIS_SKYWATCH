@@ -237,6 +237,7 @@ class RequestDock(PluginDock):
         self.store_choice.setVisible(len(stores) > 1)
         self.store = stores[0] if stores else None
         self.requests, self.chosen, self._loaded = [], None, False
+        self._forget_sending()
         self.clock_missing = None
         self.groups, self.groups_read = [], False
         self.render()
@@ -259,9 +260,19 @@ class RequestDock(PluginDock):
         stores = self.context.config.request_stores
         self.store = stores[index] if 0 <= index < len(stores) else None
         self.chosen, self._loaded = None, False
+        self._forget_sending()
         self.clock_missing = None
         self.groups, self.groups_read = [], False
         self.reload()
+
+    def _forget_sending(self) -> None:
+        """
+        Another ledger (or the settings read again): the saves of the one left are not this one's to show as
+        送信中 (their answers go to no list: _save). Its requests are read again when chosen again.
+        """
+        self.sending.clear()
+        self._unanswered.clear()
+        self._stamps.clear()
 
     def _start(self, what: str, work, done, failed=None, wait: bool = False) -> bool:
         """
@@ -832,10 +843,13 @@ class RequestDock(PluginDock):
             self.read_done.emit()  # the ledger's requests changed (as read): the org tab's count…
 
         def failed(message):
+            text = self.tr("「{name}」の保存に失敗: {m}").format(name=request.name, m=message)
             if store is not self.store:
+                # Another ledger chosen meanwhile: its form would save to that one; what was typed is told, not lost silently.
+                self.iface.messageBar().pushWarning(self.tr("撮像依頼"), plain_tip(
+                    text + self.tr("（保存先「{s}」。もう一度登録が必要）").format(s=store.label)))
                 return
             self._settle(request.id, self.sending.get(request.id), shown)
-            text = self.tr("「{name}」の保存に失敗: {m}").format(name=request.name, m=message)
             self.status.setText(text)
             try:
                 open_ = self.form is not None and self.form.isVisible()

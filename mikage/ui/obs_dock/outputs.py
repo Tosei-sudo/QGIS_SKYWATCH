@@ -135,6 +135,7 @@ class OutputsPart:
             self._export = ExportDialog(self, self)
             self.context.configChanged.connect(self._export.reset)
         else:
+            self._export.forget_read()
             self._export.reset()
         self._export.count()
         self._export.show()

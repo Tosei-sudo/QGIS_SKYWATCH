@@ -182,6 +182,44 @@ def test_unsaved_changes_are_asked_about_first(plugin, monkeypatch):
         p.end_training()
 
 
+def test_practice_data_that_cannot_be_made_again_ends_the_practice(plugin, monkeypatch, tmp_path):
+    from qgis.PyQt.QtWidgets import QMessageBox
+
+    from mikage.features import training as feature
+
+    p, iface = plugin
+    training = _feature(p)
+    assert p.start_training()
+    session = training_io.active()
+
+    def broken(files, reset=False, cancelled=None):
+        raise OSError("使用中のファイル")
+
+    monkeypatch.setattr(training_io, "prepare", broken)
+    monkeypatch.setattr(feature.QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Ok)
+    assert training.reset_training()
+    # Not left practising on a server stopped and files let go: back on the production, said so.
+    assert wait_for(lambda: training_io.active() is None and not training._busy)
+    assert not session.server.running and p.context.source == settings.production_config_source()[0]
+    assert settings.local_gpkg_path() == str(tmp_path / "production.gpkg")
+    assert any("練習データを作り直せなかったため練習モードを終了" in w.text() for w in iface.bar.items())
+    assert training._actions["練習モードを始める"].isEnabled() and not training._actions["練習モードを終える"].isEnabled()
+
+
+def test_a_practice_that_could_not_start_leaves_nothing_for_the_next_start(plugin, monkeypatch):
+    p, iface = plugin
+    training = _feature(p)
+
+    def taken(*args, **kwargs):
+        raise OSError("ポートが使えない")
+
+    monkeypatch.setattr(training_io, "start_server", taken)
+    # 「判読の練習…」 starts 練習モード first: it does not, and its list is not offered by the next start.
+    training.open_exercises()
+    assert training_io.active() is None
+    assert not training._exercises_after_start and training._trial is None
+
+
 def test_qgis_stopped_while_practising_puts_back_what_was_kept_aside(tmp_path, monkeypatch, made):
     monkeypatch.setattr(training_io, "folder", lambda: str(tmp_path / "training"))
     QgsSettings().remove("mikage")

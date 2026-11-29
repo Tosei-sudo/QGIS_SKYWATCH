@@ -379,7 +379,10 @@ class OpeningPart:
             catalog, record = result
             if not catalog.image_files:
                 entry = self.record_without_files([record])
-                if then is not None and entry is not None:
+                if entry is None:
+                    if missing is not None:
+                        missing()
+                elif then is not None:
                     then([])
                 return
             layers = self.open_catalog_records(catalog, [record])
@@ -388,9 +391,13 @@ class OpeningPart:
                 self.status.setText(self.tr("{id} を表示（{n} ファイル）").format(id=image_id, n=len(layers)) + ("\n" + note if note else ""))
                 if then is not None:
                     then(layers)
+            elif missing is not None:
+                missing()  # (its files not found, or their choice cancelled: why is in the status)
 
         def failed(message: str) -> None:
             self.status.setText(self.tr("画像カタログの検索に失敗: {m}").format(m=message))
+            if missing is not None:
+                missing()
 
         self._start(self.tr("画像 ID の検索"), work, done, failed)
 

@@ -220,6 +220,28 @@ def test_exercises_start_the_practice_first(plugin, monkeypatch):
     training.end_training()
 
 
+def test_an_exercise_whose_image_cannot_be_looked_for_ends_and_says_why(practising, monkeypatch):
+    from mikage.core.esri import EsriError
+    from mikage.ui.catalog_parts import opening
+
+    p, iface, training = practising
+    obs = p.api.observation_dock
+    before = obs.store_set.label
+
+    def down(*args, **kwargs):
+        raise EsriError("接続できない（テスト）")
+
+    monkeypatch.setattr(opening, "records_by_ids", down)
+    found = training.exercises()
+    exercise = next(e for e in found if e.id == "sample-identify")
+    run = training.run_exercise(exercise, found)
+    assert run is not None
+    # Not left half begun (the dock on the exercise's records, the AI results withheld, no bar to stop it): ended, said so.
+    assert wait_for(lambda: run._ended, 20000), run.problem
+    assert run.bar is None and f"画像 {exercise.image_id} を画像カタログから開けない" == run.problem
+    assert obs.store_set.label == before
+
+
 def test_an_image_opened_before_opens_without_the_question(practising, monkeypatch):
     p, _iface, training = practising
     asked = []
