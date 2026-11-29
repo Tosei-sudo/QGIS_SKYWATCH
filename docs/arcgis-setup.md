@@ -7,6 +7,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `mikage_schema.py` | テーブル・属性の定義（docs/admin/esri-tables.md の表と同じ。テストで照合） | 標準ライブラリだけ |
 | `create_tables.py` | テーブル・フィーチャクラスを作る・足りない属性を足す・インデックス・権限 | ArcGIS Pro の ArcPy |
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
+| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む見通し)） | ArcGIS Pro の ArcPy |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
 どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダに置く。
@@ -290,6 +291,41 @@ COMMIT;
 ```
 
 確信度・モデルは前からある記録では空のまま（備考の説明文から確実には読み取れないため）。編集の記録（エディター トラッキング・監査ログ）を残している層では、この SQL の更新は記録されない。
+
+## OSM の建物を取り込む（見通し）
+
+見通し（[撮像計画](features/plan.md#見通し口すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_FOOTPRINT`・`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。
+
+1. ブラウザで `tools/osm_buildings.html` を開く（ライブラリ不要。OSM のデータと背景の地図はネットから）
+2. 地図を四角く囲む（2 km 四方まで）か「いまの表示範囲」で範囲を決め、「OSM から読む」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
+3. 地図（LOD ごとの色、点線は高さが推定）と「3D」で確かめる。建物をクリックすると高さを直したり、「壁をクリックして口を足す」で窓・扉を足したりできる
+4. 「ArcGIS に取り込むファイルを保存」で `mikage_buildings_<日付>_<緯度>_<経度>.json` を保存し、ArcGIS Pro の Python で取り込む
+
+```bat
+%PROPY% import_buildings.py --file mikage_buildings_20261129_35.295_139.755.json --workspace C:\gis\connections\mikage_owner.sde --check
+%PROPY% import_buildings.py --file mikage_buildings_20261129_35.295_139.755.json --workspace C:\gis\connections\mikage_owner.sde
+```
+
+作り方（質問カードの答え、tsudo 2026-11-29）:
+
+| 項目 | どう作るか |
+| --- | --- |
+| 高さ | `height` のタグ。なければ `building:levels`（階数）× 階の高さ（既定 3 m）。なければ種類（`building=*`）ごとの既定（画面で変えられる）。推定した建物は出典が「OSM（高さは階数から推定）」「OSM（高さは種類から推定）」 |
+| 屋根（LOD2） | `roof:shape` のタグがある建物だけ。切妻・寄棟・方形・片流れ（ほかの形は近い形、出典に「屋根は近い形」）。屋根の高さは `roof:height`・`roof:levels`、なければ短い辺の半分 × tan 30°（6 m まで、出典に「屋根の高さは推定」）。タグがなければ平らな箱（LOD1）。推定の屋根は作らない |
+| 扉（LOD3） | 壁の途中にある出入口（`entrance=*`・`door=*` の点）を壁の穴にし、口（`TBL_BUILDING_OPENING`、種類「扉」、開閉「不明」）にもする。大きさは `width`・`height` のタグ、なければ出入口の種類ごとの既定（格納庫の正面・搬入口は 10 × 6 m）。角にある出入口は口にしない。穴の下端は地面から 0.1 m 上（壁のリングの穴にするため）、口の下端は 0 m |
+| 部分 | `building:part` があれば輪郭の代わりに部分ごとの高さ（`min_height`・`building:min_level` も）。`building=roof`（柱だけの屋根）は屋根の面だけ |
+| ID | `BUILDING_ID` は `OSM-w123456`（way）・`OSM-r123`（relation）、口は `OSM-n123456`（出入口の点）、画面で足した口は `OSM-w123456-o…` |
+
+取り込み（`import_buildings.py`）がすること（ファイルにある建物だけ。何度実行してもよい）:
+
+- 平面形・3D: 同じ `BUILDING_ID` の行を入れ替える。`SOURCE` は上の出典、`SOURCE_DATE` は OSM を読んだ日
+- 口: 同じ `OPENING_ID` の行は形・大きさだけ直し、開閉（`OPEN_STATE`・`STATE_DATE`・`STATE_SOURCE`）・名前・メモは残す（担当が確かめた開閉を消さない）。ファイルにない OSM の口は残して数だけ出す（対象が見ているかもしれないため）
+- 地名との紐付け: 建物の中心が地名（`TBL_NAMED_AREA`）のポリゴンに入れば「所属」。このスクリプトが作った紐付け（`SOURCE` が「建物の取り込み（自動）」）だけ入れ替え、手で入れた紐付けは残す。`--no-links` で作らない
+- 標高: `--dem <ラスター>` で建物の中心の標高を `BASE_ELEVATION` に入れ、3D をその高さに置く。なければ 0（プラグインは点のまわりの地面を平らと見る）
+- 3D の書き込み: ArcPy でマルチパッチを作る方法は版で違うので、`rings`・`parts`・`triangles`（Esri JSON を `arcpy.AsShape`）・`obj`（OBJ を書いて「3D ファイルのインポート」。3D Analyst が要る場合がある）を順に試し、使えた方法で書く（`--method` で選べる）。**実際の ArcGIS Pro ではまだ試していない**ので、はじめは `--check` でどれが使えるかを見る。どれも使えなければ 3D は書かずに平面形・口・紐付けだけ入れる（プラグインは平面形と高さで箱を作る）
+- `--dry-run` で数だけ出す
+
+OSM のデータは ODbL（© OpenStreetMap contributors）。表やそこから作った図を外に出すときは出典を書く。
 
 ## うまくいかないとき
 

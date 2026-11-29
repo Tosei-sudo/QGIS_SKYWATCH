@@ -1012,7 +1012,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_FOOTPRINT`（建物の平面形）
 
-建物の平面形と高さ（2026-11-29 に追加）。プラグインは読むだけで、点のまわり（`sight.radius`、既定 300 m）の建物を高さまでの箱（壁と平らな屋根）にして、点から見える空（窓）を作る。`TBL_BUILDING_3D` に同じ `BUILDING_ID` があるか、平面形の中心が 3D の建物の中にある建物は 3D を使う。`sight.footprints`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+建物の平面形と高さ（2026-11-29 に追加）。プラグインは読むだけで、点のまわり（`sight.radius`、既定 300 m）の建物を高さまでの箱（壁と平らな屋根）にして、点から見える空（窓）を作る。`TBL_BUILDING_3D` に同じ `BUILDING_ID` があるか、平面形の中心が 3D の建物の中にある建物は 3D を使う。`sight.footprints`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む見通し)）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1026,7 +1026,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_3D`（建物の 3D）
 
-建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読むだけ（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。`sight.buildings3d`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読むだけ（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。`sight.buildings3d`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。OSM から作るなら [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む見通し)（扉は穴と `TBL_BUILDING_OPENING` の両方に入り、ドックには開閉のある口として 1 つだけ出る）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |

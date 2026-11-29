@@ -39,7 +39,7 @@ from ..core.plan.api import (
 )
 from ..core.plan.api import (
     CLOSED, OPEN_STATES, OPENING_KINDS, UNKNOWN, BuildingsRead, Opening, OpeningRect, SightTarget, delete_opening, delete_target,
-    line_of_rect, load_buildings, load_openings, load_targets, new_sight_id, opening_rect, save_opening, save_target,
+    line_of_rect, load_buildings, load_openings, load_targets, new_sight_id, opening_rect, save_opening, save_target, unsaved_holes,
     target_from_dict, targets_through, window_of,
 )
 from ..core.esri import EsriError
@@ -969,7 +969,10 @@ class SightDock(PluginDock):
         for o in self.openings:
             choices.append((SAVED, o))
             labels.append(o.label())
+        # A door both in the 3D and saved (the building import puts it in both): once, as the saved one.
         holes = self.buildings.holes if self.buildings is not None else []
+        if self.buildings_at is not None:
+            holes = unsaved_holes(holes, self.openings, self.buildings_at)
         for h in holes:
             choices.append((HOLE, h))
             r = h.rect

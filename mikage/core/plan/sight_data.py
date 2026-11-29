@@ -848,6 +848,26 @@ def opening_rect(opening: Opening, origin: Sequence[float]) -> Optional[sky.Open
                            opening.building)
 
 
+def unsaved_holes(holes: Sequence[sky.Hole], openings: Sequence[Opening], origin: Sequence[float]) -> list[sky.Hole]:
+    """
+    The holes in the 3D with no saved opening at the same place: a door the
+    building import (tools/arcgis/import_buildings.py) put both in the 3D and
+    in the openings' table is listed once, as the opening (it has its 開閉).
+    The same place: the same building (when both say), the middles within
+    1 m, the widths and the tops within 0.6 m.
+    """
+    rects = [r for r in (opening_rect(o, origin) for o in openings) if r is not None]
+    out = []
+    for h in holes:
+        r0 = h.rect
+        mx, my = (r0.a[0] + r0.b[0]) / 2, (r0.a[1] + r0.b[1]) / 2
+        if not any((not r.building or not h.building or r.building == h.building)
+                   and math.hypot(mx - (r.a[0] + r.b[0]) / 2, my - (r.a[1] + r.b[1]) / 2) <= 1.0
+                   and abs(r.width - r0.width) <= 0.6 and abs(r.top - r0.top) <= 0.6 for r in rects):
+            out.append(h)
+    return out
+
+
 def line_of_rect(rect: sky.OpeningRect, origin: Sequence[float]) -> tuple:
     """A rectangle's line (local metres about `origin`) as lon, lat at both ends."""
     return sky.lon_lat_of(origin, *rect.a), sky.lon_lat_of(origin, *rect.b)

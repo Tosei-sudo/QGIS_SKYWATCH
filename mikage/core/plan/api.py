@@ -52,7 +52,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         BuildingsRead, CLOSED, delete_opening, delete_target, line_of_rect, LINK_KINDS, load_area_links, load_buildings, load_openings,
         load_targets,
         multipatch_polygons, new_sight_id, OPEN, OPEN_STATES, Opening, OPENING_KINDS, opening_rect, save_opening, save_target,
-        sight_settings_of, SightSettings, SightTarget, target_from_dict, targets_through, UNKNOWN,
+        sight_settings_of, SightSettings, SightTarget, target_from_dict, targets_through, UNKNOWN, unsaved_holes,
     )
     from .sight_sky import Building, box_faces, Face, Hole, holes_of, OpeningRect, SkyWindow, window_of
     from .targets import in_polygon, MAX_POINTS, MAX_TARGETS, name_of, priority_of, spread_out, target_of
@@ -103,7 +103,7 @@ __all__ = [
     "BuildingsRead", "CLOSED", "delete_opening", "delete_target", "line_of_rect", "LINK_KINDS", "load_area_links", "load_buildings",
     "load_openings", "load_targets",
     "multipatch_polygons", "new_sight_id", "OPEN", "OPEN_STATES", "Opening", "OPENING_KINDS", "opening_rect", "save_opening",
-    "save_target", "sight_settings_of", "SightSettings", "SightTarget", "target_from_dict", "targets_through", "UNKNOWN",
+    "save_target", "sight_settings_of", "SightSettings", "SightTarget", "target_from_dict", "targets_through", "UNKNOWN", "unsaved_holes",
     "Building", "box_faces", "Face", "Hole", "holes_of", "OpeningRect", "SkyWindow", "window_of",
     "in_azimuths", "least_squint", "Look", "look_once", "looks", "MAX_SQUINT", "squint_span", "squint_text", "squint_title",
     "squinting", "squint_reach", "wrap_polygon",
