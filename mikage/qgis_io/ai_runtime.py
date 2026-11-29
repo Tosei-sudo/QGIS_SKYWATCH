@@ -7,6 +7,13 @@ it (`pip install onnxruntime`); the Windows zip of the plugin carries one
 for QGIS's Python 3.12 (ext/win64, put there by scripts/build_zip.py
 --win64), used when QGIS has none of its own.
 
+A model runs on a GPU when the ONNX Runtime has a provider for one (CUDA,
+DirectML, Core ML), else on the CPU. The Windows zip's is the DirectML
+build (2026-11-29, tsudo: QGIS's OpenCL did nothing for the AI tools), so
+any DirectX 12 GPU of the PC is used: the fastest one, not an NPU. A model
+the GPU cannot load, or a run it fails, goes to the CPU, with a line in the
+log; where a model runs is in the tools' messages (「GPU（DirectML）」).
+
 Models are files: a path (relative paths from the settings file's folder)
 or an http(s) URL, downloaded once into the plugin's folder of the QGIS
 profile (through QGIS's network, its proxy and the authentication chosen
@@ -25,6 +32,7 @@ import os
 import platform
 import re
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -275,6 +283,12 @@ class LoadedModel:
     signature: OnnxSignature = field(default_factory=OnnxSignature)
     #: Where it runs, for messages.
     backend: str = "CPU"
+    #: Its file, to make it again on the CPU when the GPU fails while it runs.
+    path: str = ""
+    #: The provider its session runs on (CPU when not on a GPU).
+    provider: str = "CPUExecutionProvider"
+    #: One run at a time on a GPU (ONNX Runtime's DirectML takes no parallel calls on one session).
+    _lock: Any = field(default_factory=threading.Lock, repr=False, compare=False)
 
     @property
     def input_names(self) -> list[str]:
@@ -287,16 +301,45 @@ class LoadedModel:
     def output_types(self) -> dict[str, str]:
         return {v.name: v.type for v in self.signature.outputs}
 
+    @property
+    def on_gpu(self) -> bool:
+        return self.provider in GPU_PROVIDERS
+
     def run(self, feeds: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-        """The outputs by name, in the model's order."""
+        """
+        The outputs by name, in the model's order. On a GPU, one run at a
+        time; a run the GPU fails (a driver reset, its memory full, an
+        operator it cannot do) is run again on the CPU, which this model
+        then keeps to (said in the log once).
+        """
         names = self.output_names
-        return dict(zip(names, self.session.run(names, feeds)))
+        if not self.on_gpu:
+            return dict(zip(names, self.session.run(names, feeds)))
+        with self._lock:
+            if self.on_gpu:
+                try:
+                    return dict(zip(names, self.session.run(names, feeds)))
+                except Exception as error:  # noqa: BLE001 (any failure of the GPU: the CPU then runs it)
+                    self._to_cpu(error)
+            session = self.session
+        return dict(zip(names, session.run(names, feeds)))
+
+    def _to_cpu(self, error: BaseException) -> None:
+        if not self.path or type(error).__name__ == "InvalidArgument":  # Inputs the model does not take: the same on the CPU.
+            raise error
+        gpu = self.backend
+        self.session = _session(load_ort(), self.path, "CPUExecutionProvider")
+        self.provider, self.backend = "CPUExecutionProvider", "CPU（GPU で動かず）"
+        _say(f"AI のモデル {self.name} は {_on(gpu)}動かなかったので CPU で実行（{first_line(error)}）")
 
 
 #: Providers that run on a GPU, in the order they are tried.
 GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
 _PROVIDER_LABELS = {"CUDAExecutionProvider": "GPU（CUDA）", "DmlExecutionProvider": "GPU（DirectML）",
                     "CoreMLExecutionProvider": "GPU（Core ML）", "CPUExecutionProvider": "CPU"}
+#: DirectML's choice of adapter, tried first: the fastest GPU (the separate one of a laptop that also has one in its
+#: processor), never an NPU. ONNX Runtime before 1.20 does not know these: DirectML's first adapter then.
+DML_OPTIONS = {"performance_preference": "high_performance", "device_filter": "gpu"}
 
 
 def threads() -> int:
@@ -304,30 +347,73 @@ def threads() -> int:
     return max(1, min(8, (os.cpu_count() or 2) - 1))
 
 
-def create_model(path: str, name: str = "", use_gpu: bool = True) -> LoadedModel:
-    """A session for the model in `path`: on a GPU when ONNX Runtime has one (falling back to the CPU if the model cannot run there)."""
-    ort = load_ort()
+def _on(label: str) -> str:
+    """「GPU（DirectML）で」「CPU で」: where a model runs, in a sentence."""
+    return f"{label}で" if label.endswith("）") else f"{label} で"
+
+
+def first_line(error: BaseException) -> str:
+    text = str(error).strip()
+    return text.splitlines()[0] if text else type(error).__name__
+
+
+def _say(text: str) -> None:
+    """A line in QGIS's log (tab MIKAGE); nothing outside QGIS."""
+    try:
+        from qgis.core import Qgis, QgsMessageLog
+    except ImportError:
+        return
+    QgsMessageLog.logMessage(text, "MIKAGE", Qgis.MessageLevel.Info, notifyUser=False)
+
+
+def _session(ort: Any, path: str, provider: str, provider_options: Optional[dict] = None) -> Any:
+    """A session for the model in `path` on `provider` (ONNX Runtime still runs on the CPU what that provider cannot)."""
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    if provider == "DmlExecutionProvider":
+        # DirectML takes neither (ONNX Runtime's DirectML notes): turned off here rather than left to its warning.
+        options.enable_mem_pattern = False
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    providers = [(provider, provider_options)] if provider_options else [provider]
+    return ort.InferenceSession(path, sess_options=options, providers=providers)
+
+
+def _attempts(provider: str) -> list[Optional[dict]]:
+    """The provider options tried for `provider`, in order."""
+    return [DML_OPTIONS, None] if provider == "DmlExecutionProvider" else [None]
+
+
+def create_model(path: str, name: str = "", use_gpu: bool = True) -> LoadedModel:
+    """A session for the model in `path`: on a GPU when ONNX Runtime has one (falling back to the CPU if the model cannot run there)."""
+    ort = load_ort()
     available = list(ort.get_available_providers())
     tried = [p for p in GPU_PROVIDERS if use_gpu and p in available] + ["CPUExecutionProvider"]
-    session, error = None, None
+    session, error, failed = None, None, []
     for provider in tried:
-        try:
-            session = ort.InferenceSession(path, sess_options=options, providers=[provider])
+        for provider_options in _attempts(provider):
+            try:
+                session = _session(ort, path, provider, provider_options)
+                break
+            except Exception as e:  # noqa: BLE001 (some models use operators a GPU provider does not have; no GPU at all)
+                error = e
+        if session is not None:
             break
-        except Exception as e:  # noqa: BLE001 (some models use operators a GPU provider does not have)
-            error = e
+        if provider != "CPUExecutionProvider":
+            failed.append(f"{_on(_PROVIDER_LABELS.get(provider, provider))}動かせない: {first_line(error)}")
     if session is None:
-        raise AiError(f"モデルを読めない（{os.path.basename(path)}）", code="E604", detail=str(error).splitlines()[0] if error else "")
+        raise AiError(f"モデルを読めない（{os.path.basename(path)}）", code="E604", detail=first_line(error) if error else "")
     meta = session.get_modelmeta()
     signature = OnnxSignature(
         [OnnxValue(v.name, v.type, _dims(v.shape)) for v in session.get_inputs()],
         [OnnxValue(v.name, v.type, _dims(v.shape)) for v in session.get_outputs()],
     )
     used = session.get_providers()[0] if session.get_providers() else "CPUExecutionProvider"
-    return LoadedModel(name or os.path.basename(path), session, dict(meta.custom_metadata_map or {}), signature, _PROVIDER_LABELS.get(used, used))
+    label = _PROVIDER_LABELS.get(used, used)
+    if failed:
+        _say(f"AI のモデル {name or os.path.basename(path)} は {_on(label)}実行（{'; '.join(failed)}）")
+    return LoadedModel(name or os.path.basename(path), session, dict(meta.custom_metadata_map or {}), signature,
+                       label, path=path, provider=used)
 
 
 _loaded: dict[tuple, LoadedModel] = {}

@@ -38,6 +38,44 @@ def test_the_genai_wheel_is_carried_without_its_model_builder(tmp_path):
     assert names == ["onnxruntime_genai/__init__.py", "onnxruntime_genai/onnxruntime-genai.dll", "onnxruntime_genai/LICENSE"]
 
 
+def test_the_windows_zip_carries_the_directml_build_of_onnxruntime(tmp_path, monkeypatch):
+    """
+    2026-11-29 (QGIS の OpenCL はミカゲの AI に効いていなかった): the AI
+    tools run on the PC's GPU through DirectML. Its build is published as
+    onnxruntime-windowsml (onnxruntime-directml stopped at 1.24.4), with
+    the same package `onnxruntime`, DirectML.dll in capi.
+    """
+    b = build()
+    wheels = {
+        "onnxruntime_windowsml": ("onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_amd64.whl",
+                                  ["onnxruntime/__init__.py", "onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/DirectML.dll",
+                                   "onnxruntime/capi/onnxruntime_pybind11_state.pyd", "onnxruntime/LICENSE", "onnxruntime/tools/x.py",
+                                   "onnxruntime/transformers/y.py"]),
+        "onnxruntime_genai": ("onnxruntime_genai-0.20.0-cp312-cp312-win_amd64.whl", ["onnxruntime_genai/__init__.py"]),
+        "sgp4": ("sgp4-2.27-cp311-abi3-win_amd64.whl", ["sgp4/__init__.py"]),
+        "tzdata": ("tzdata-2026.6-py2.py3-none-any.whl", ["tzdata/__init__.py"]),
+    }
+    asked = []
+
+    def wheel(package, given, cache, tag="win_amd64"):
+        asked.append(package)
+        name, files = wheels[package]
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w") as w:
+            for f in files:
+                w.writestr(f, "x")
+        return str(path)
+
+    monkeypatch.setattr(b, "wheel", wheel)
+    target = b.main(out_dir=str(tmp_path / "out"), win64=True)
+    assert asked[0] == b.ONNXRUNTIME_WHEEL == "onnxruntime_windowsml"
+    names = set(zipfile.ZipFile(target).namelist())
+    carried = sorted(n for n in names if n.startswith("mikage/ext/win64/onnxruntime/"))
+    assert carried == ["mikage/ext/win64/onnxruntime/LICENSE", "mikage/ext/win64/onnxruntime/__init__.py",
+                       "mikage/ext/win64/onnxruntime/capi/DirectML.dll", "mikage/ext/win64/onnxruntime/capi/onnxruntime.dll",
+                       "mikage/ext/win64/onnxruntime/capi/onnxruntime_pybind11_state.pyd"]
+
+
 def test_refuses_a_broken_config(tmp_path):
     b = build()
     broken = tmp_path / "config.json"

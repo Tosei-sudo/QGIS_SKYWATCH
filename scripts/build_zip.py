@@ -18,7 +18,8 @@ organisation's exercises); without one it practises on the built-in sample.
 scheduled_follow.py (a production job) is left out of it.
 
 The Windows zip carries ONNX Runtime (for the AI tools, built for QGIS's
-Python 3.12), ONNX Runtime GenAI (文章の手伝い's small generative model, on
+Python 3.12: its DirectML build, so the AI tools run on the PC's GPU when it
+has one), ONNX Runtime GenAI (文章の手伝い's small generative model, on
 that ONNX Runtime; its model converter left out), sgp4 (the C++ accelerated
 orbits, any Python from 3.11) and tzdata (the time zone database Windows
 lacks, for the settings file's timeZone) in mikage/ext/win64, used when QGIS
@@ -68,6 +69,10 @@ TRAINING_METADATA = {
 }
 #: Where the Windows zip keeps its packages (under the plugin's folder: mikage/ext/win64).
 WIN64_SUB = "ext/win64"
+#: The ONNX Runtime carried: its DirectML build (DirectML.dll inside: any DirectX 12 GPU, NVIDIA, AMD or Intel, and
+#: the CPU without one), the same package `onnxruntime` as the CPU build. Published as onnxruntime-windowsml since
+#: 1.25 (its build_and_package_info still says onnxruntime-directml); the name onnxruntime-directml stopped at 1.24.4.
+ONNXRUNTIME_WHEEL = "onnxruntime_windowsml"
 #: What of ONNX Runtime's package is carried: its core (the converters, quantization and tools are left out).
 ONNXRUNTIME_KEEP = {"__init__.py", "capi", "LICENSE", "ThirdPartyNotices.txt", "Privacy.md"}
 #: What of ONNX Runtime GenAI's package is left out: its model converter (run once by an administrator, with PyTorch, not in QGIS).
@@ -161,7 +166,7 @@ def main(config: str = "", out_dir: str = "", win64: bool = False, onnxruntime_w
     carried: list[tuple[str, bytes]] = []
     if win64:
         cache = os.path.join(ROOT, "dist", "wheels")
-        carried += wheel_files(wheel("onnxruntime", onnxruntime_wheel, cache), "onnxruntime", ONNXRUNTIME_KEEP)
+        carried += wheel_files(wheel(ONNXRUNTIME_WHEEL, onnxruntime_wheel, cache), "onnxruntime", ONNXRUNTIME_KEEP)
         carried += wheel_files(wheel("onnxruntime_genai", onnxruntime_genai_wheel, cache), "onnxruntime_genai", drop=GENAI_DROP)
         carried += wheel_files(wheel("sgp4", sgp4_wheel, cache), "sgp4", skip=("tests.py", "SGP4-VER.TLE", "tcppver.out"))
         carried += wheel_files(wheel("tzdata", tzdata_wheel, cache, "none-any"), "tzdata")
@@ -198,7 +203,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", default="", help="同梱する設定ファイル（config.json）")
     parser.add_argument("--lock-config", action="store_true", help="同梱の設定ファイルに固定（受け取った人はほかの設定ファイルを指定できない）")
     parser.add_argument("--win64", action="store_true", help="Windows 版（onnxruntime・onnxruntime-genai・sgp4・tzdata を同梱、-win64.zip）")
-    parser.add_argument("--onnxruntime-wheel", default="", help="同梱する onnxruntime の wheel（cp312 win_amd64、指定なしで pip で取得）")
+    parser.add_argument("--onnxruntime-wheel", default="", help="同梱する ONNX Runtime の wheel（cp312 win_amd64、指定なしで DirectML 版の onnxruntime-windowsml を pip で取得）")
     parser.add_argument("--tzdata-wheel", default="", help="同梱する tzdata の wheel（指定なしで pip で取得）")
     parser.add_argument("--onnxruntime-genai-wheel", default="", help="同梱する onnxruntime-genai の wheel（cp312 win_amd64、指定なしで pip で取得）")
     parser.add_argument("--version", default="", help="zip の metadata.txt に書く版（指定なしで metadata.txt のまま）")
