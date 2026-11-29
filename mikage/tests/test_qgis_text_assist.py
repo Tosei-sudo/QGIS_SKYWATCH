@@ -519,6 +519,145 @@ def test_only_the_tasks_given_a_model_show_and_one_model_is_loaded_at_a_time(plu
     a.unload()
 
 
+# ---- a model converted for the GPU (textAssist.models.X.gpu; tsudo 2026-11-29) ---------------------------
+
+ON_GPU = {"models": {"m": {"path": "models/cpu", "gpu": "models/gpu"}}, "tasks": {"tidyNote": "m"}}
+
+
+@pytest.fixture
+def said(monkeypatch):
+    from mikage.qgis_io import ai_runtime
+
+    lines = []
+    monkeypatch.setattr(ai_runtime, "_say", lines.append)
+    return lines
+
+
+def _tidied(dock, tidy, note):
+    dock.note_input.setText(note)
+    tidy.tidy()
+    assert wait_for(lambda: tidy.panel.draft is not None or tidy.panel.label.text().startswith("作成に失敗"))
+
+
+def test_the_gpu_folder_is_loaded_first_and_the_cpu_one_when_it_cannot_be(plugin, tmp_path, said):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, ["停泊中。", "停泊中。"], ON_GPU)
+    tidy = _record_form(dock)
+    _tidied(dock, tidy, "とまってる")
+    assert [w.folder.split(os.sep)[-1] for w in loaded] == ["gpu"] and a.writer is loaded[0] and a.writer.on_gpu
+    assert said == ["文章の手伝いのモデル m は GPU 用で実行"]
+    # No DirectX 12 GPU, a GenAI without DirectML, its memory too small …: the CPU one, and the log says why.
+    load = a._writer_of
+
+    def writer_of(folder, threads):
+        if folder.endswith("gpu"):
+            raise AiError("モデルを読めない（gpu）", code="E604", detail="DML: no adapter")
+        return load(folder, threads)
+
+    a._writer_of = writer_of
+    a.unload()
+    said.clear()
+    _tidied(dock, tidy, "とまってる。")
+    assert tidy.panel.draft is not None and loaded[-1].folder.endswith("cpu") and a.writer is loaded[-1]
+    assert not getattr(a.writer, "on_gpu", False)
+    assert said == ["文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルを読めない（gpu）［E604］: DML: no adapter）"]
+    a.unload()
+
+
+def test_a_reply_the_gpu_cannot_write_is_written_on_the_cpu_which_the_model_keeps_to(plugin, tmp_path, said):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, ["停泊中。", "停泊中。", "停泊中。"], ON_GPU)
+    load = a._writer_of
+
+    def writer_of(folder, threads):
+        w = load(folder, threads)
+        if folder.endswith("gpu"):
+            def broken(*_a, **_k):
+                raise RuntimeError("D3D12: device removed\n詳細")
+            w.write = broken
+        return w
+
+    a._writer_of = writer_of
+    tidy = _record_form(dock)
+    _tidied(dock, tidy, "とまってる")
+    assert tidy.panel.draft is not None and tidy.panel.draft.text == "停泊中。"
+    assert [w.folder.split(os.sep)[-1] for w in loaded] == ["gpu", "cpu"] and a.writer is loaded[1]
+    assert said == ["文章の手伝いのモデル m は GPU 用で実行",
+                    "文章の手伝いのモデル m は GPU で書けなかったので CPU 用で実行（D3D12: device removed）"]
+    # Kept to the CPU while it stays loaded (not the GPU tried again each time).
+    _tidied(dock, tidy, "とまってる。")
+    assert len(loaded) == 2 and a.writer is loaded[1]
+    a.unload()
+
+
+def test_reading_ahead_the_gpu_cannot_do_is_done_on_the_cpu(plugin, tmp_path, said):
+    """ミカゲと話す reads the tables ahead (prime) while the question is typed: the same move to the CPU."""
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, [], ON_GPU)
+    load = a._writer_of
+
+    def writer_of(folder, threads):
+        w = load(folder, threads)
+        if folder.endswith("gpu"):
+            def broken(*_a, **_k):
+                raise RuntimeError("DML: E_OUTOFMEMORY")
+            w.prime = broken
+        return w
+
+    a._writer_of = writer_of
+    assert a.prime("tidyNote", MESSAGES)
+    assert wait_for(lambda: not a.busy and a.writer is not None)
+    assert a.writer is loaded[1] and loaded[1].folder.endswith("cpu") and loaded[1].primed_with == [MESSAGES]
+    assert said[-1] == "文章の手伝いのモデル m は GPU で書けなかったので CPU 用で実行（DML: E_OUTOFMEMORY）"
+    a.unload()
+
+
+def test_a_directml_model_on_a_genai_without_directml_runs_the_cpu_one(genai, plugin, tmp_path, said):
+    """The real runtime (CPU only here, as the Windows zip's CPU builds): a model made with `-e dml` refused, the CPU one used."""
+    p, iface, dock, layers, _ = plugin
+    write_model(str(tmp_path / "models" / "cpu"), "Tidy note.")
+    gpu = write_model(str(tmp_path / "models" / "gpu"), "Tidy note.")
+    config = os.path.join(gpu, "genai_config.json")
+    with open(config, encoding="utf-8") as f:
+        value = json.load(f)
+    # As builder -e dml writes it.
+    value["model"]["decoder"]["session_options"]["provider_options"] = [{"dml": {"enable_graph_capture": "1"}}]
+    with open(config, "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    _write_config(p, tmp_path, {"models": {"m": {"path": "models/cpu", "gpu": "models/gpu", "threads": 1}}, "tasks": {"tidyNote": "m"}})
+    a = p.context.text_assist
+    assert wait_for(lambda: a.available)
+    assert wait_for(lambda: not p.iface.mapCanvas().isDrawing())
+    tidy = _record_form(dock)
+    dock.note_input.setText("とまってる")
+    tidy.tidy()
+    assert wait_for(lambda: tidy.panel.draft is not None or tidy.panel.label.text().startswith("作成に失敗"), 60000)
+    assert tidy.panel.draft is not None, tidy.panel.label.text()
+    assert tidy.panel.draft.text == "Tidy note." and a.writer.folder == str(tmp_path / "models" / "cpu") and not a.writer.on_gpu
+    assert len(said) == 1 and said[0].startswith("文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルを読めない（gpu）［E604］: ")
+    assert "DML" in said[0]
+    a.unload()
+
+
+def test_what_the_cpu_would_refuse_too_is_not_written_again_on_it(plugin, tmp_path, said):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, [], ON_GPU)
+    load = a._writer_of
+
+    def writer_of(folder, threads):
+        w = load(folder, threads)
+
+        def too_long(*_a, **_k):
+            raise AiError("入力が長すぎる（5000 トークン、モデルは 4096 まで）", code="E608")
+        w.write = too_long
+        return w
+
+    a._writer_of = writer_of
+    tidy = _record_form(dock)
+    _tidied(dock, tidy, "とまってる")
+    assert "入力が長すぎる" in tidy.panel.label.text() and len(loaded) == 1 and not a.busy
+
+
 def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path):
     """tsudo 2026-11-19 「この方針で4つとも」: 備考から拾い、空いている欄にだけ入れる案 (and a 種別 made finer)."""
     p, iface, dock, layers, _ = plugin

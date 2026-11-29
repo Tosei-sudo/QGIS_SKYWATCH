@@ -52,6 +52,26 @@ def test_models_by_name_and_a_model_for_each_task():
     assert s.model_for("tidyNote").path.endswith("sarashina-1b-int4") and s.keep_minutes == 5.0
 
 
+def test_a_model_may_be_given_converted_for_the_gpu_too():
+    """2026-11-29 tsudo: 「文章の生成もGPUにはできないの?」 → `gpu`: the same model converted with `-e dml`, the CPU one kept."""
+    problems = []
+    s = ta.text_assist_settings_of({
+        "models": {"large": {"path": "models/sarashina-3b-int4", "gpu": " \\\\server\\models\\sarashina-3b-dml "},
+                   "small": "models/sarashina-1b-int4"},
+        "tasks": {"tidyNote": "large", "noteFields": "small"}}, problems)
+    assert not problems
+    assert [(m.name, m.path, m.gpu) for m in s.models] == [
+        ("large", "models/sarashina-3b-int4", "\\\\server\\models\\sarashina-3b-dml"), ("small", "models/sarashina-1b-int4", "")]
+    problems = []
+    s = ta.text_assist_settings_of({
+        "models": {"a": {"path": "x", "gpu": 3}, "b": {"url": "https://llm.example.local/v1", "gpu": "y"}},
+        "tasks": {"tidyNote": "a", "noteFields": "b"}}, problems)
+    assert s.model_for("tidyNote").gpu == "" and s.model_for("noteFields").on_server
+    joined = "\n".join(problems)
+    # Not a place; and a server's model is not loaded here, so it has no GPU folder.
+    assert "models.a.gpu は GPU 用に変換した同じモデルの場所" in joined and "models.b の gpu は使わない" in joined
+
+
 def test_wrong_settings_are_said_and_what_is_left_works():
     problems = []
     assert ta.text_assist_settings_of({"threads": 2}, problems) is None
