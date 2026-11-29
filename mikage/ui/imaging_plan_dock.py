@@ -115,7 +115,8 @@ class ImagingPlanDock(
         self.memory = InputMemory("imaging_plan", {
             "days": self.days, "max_off_nadir": self.max_off_nadir, "daylight": self.daylight, "min_sun": self.min_sun,
             "min_incidence": self.min_incidence, "max_incidence": self.max_incidence, "pass": self.pass_, "side": self.side,
-            "max_cloud": self.max_cloud, "each": self.each, "priority_order": self.priority_order,
+            "min_azimuth": self.min_azimuth, "max_azimuth": self.max_azimuth, "max_cloud": self.max_cloud, "each": self.each,
+            "priority_order": self.priority_order,
             "goal": self.goal, "share": self.share, "first": self.first,
         })
         self.memory.restore()
@@ -212,6 +213,19 @@ class ImagingPlanDock(
         self.side.addItem(self.tr("右のみ"), "right")
         self.side.addItem(self.tr("左のみ"), "left")
         options.addRow(self.tr("向き"), self.side)
+        # 視線の方位 (tsudo 2026-11-29: SAR のスクイント): satellites that can look forward or back do so to see from there.
+        self.min_azimuth = self._azimuth(self.tr("指定なし"))
+        self.max_azimuth = self._azimuth(self.tr("指定なし"))
+        azimuth = QHBoxLayout()
+        azimuth.addWidget(self.min_azimuth)
+        azimuth.addWidget(QLabel("〜"))
+        azimuth.addWidget(self.max_azimuth)
+        label = QLabel(self.tr("視線の方位"))
+        label.setToolTip(self.tr("対象から見た衛星の方位（北から時計回り）。北をまたぐときは 300〜30° のように入れる。"
+                                 "前後の傾きの上限がある衛星は、この方位から見える瞬間まで前後に振る（SAR のスクイント）"))
+        for box in (self.min_azimuth, self.max_azimuth):
+            box.setToolTip(label.toolTip())
+        options.addRow(label, azimuth)
         self.cloud = QCheckBox()
         self.cloud.setToolTip(self.tr("光学衛星の撮像機会ごとに、その時刻・地点の雲量予報（16 日先まで）を表示。対象の位置を予報サービスへ送信"))
         self.cloud.setChecked(settings.plan_cloud())
@@ -430,6 +444,21 @@ class ImagingPlanDock(
         return box
 
     @staticmethod
+    def _azimuth(placeholder: str) -> QDoubleSpinBox:
+        box = QDoubleSpinBox()
+        box.setRange(-1, 360)
+        box.setDecimals(0)
+        box.setSpecialValueText(placeholder)
+        box.setValue(-1)
+        box.setSuffix("°")
+        return box
+
+    def azimuths(self) -> Optional[tuple]:
+        """視線の方位 (from, to) degrees; None unless both are given."""
+        a, b = self.min_azimuth.value(), self.max_azimuth.value()
+        return None if a < 0 or b < 0 else (a, b)
+
+    @staticmethod
     def _number(low: float, high: float, value: float, suffix: str) -> QDoubleSpinBox:
         box = QDoubleSpinBox()
         box.setRange(low, high)
@@ -574,6 +603,8 @@ class ImagingPlanDock(
             pass_=self.pass_.currentData(),
             side=self.side.currentData(),
             stations=list(self.context.config.ground_stations),
+            azimuth=self.azimuths(),
+            squintSpans=True,
         )
 
     def run(self) -> None:

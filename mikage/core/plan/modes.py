@@ -11,11 +11,12 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from ..util import is_name, is_record, layer_url, text_of
-from .satellites import compile_pattern, look_side_of, sun_of
+from .satellites import compile_pattern, look_side_of, squint_of, sun_of
 
 SENSOR_ROLES = (
     "sensor", "mode", "kind", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide",
     "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation",
+    "maxSquint",
 )
 NUMBER_ROLES = ("maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution",
                 "shotsPerPass")
@@ -51,6 +52,8 @@ class SensorMode:
     shotsPerPass: Optional[float] = None
     #: 太陽高度の下限 (satellites.SatelliteSpec.minSunElevation; may be below 0).
     minSunElevation: Optional[float] = None
+    #: 前後の傾きの上限 (satellites.SatelliteSpec.maxSquint).
+    maxSquint: Optional[float] = None
 
     def values(self) -> dict[str, Any]:
         """The values it gives (as the viewer's object, without the absent ones)."""
@@ -121,6 +124,7 @@ def mode_from(get: Callable[[str], Any], scale: float, sar: Optional[re.Pattern]
         if v is not None:
             setattr(mode, key, v * scale if key in ("swath", "length") else v)
     mode.minSunElevation = sun_of(get("minSunElevation"))
+    mode.maxSquint = squint_of(get("maxSquint"))
     side = text_of(get("lookSide"))
     if side:
         mode.lookSide = look_side_of(side)
@@ -242,6 +246,7 @@ def with_modes(sats: list, modes: list[SensorMode]) -> list:
             leadTime=m.leadTime if m.leadTime is not None else sat.leadTime,
             shotsPerPass=max(0, math.floor(m.shotsPerPass + 0.5)) if m.shotsPerPass is not None else sat.shotsPerPass,
             minSunElevation=m.minSunElevation if m.minSunElevation is not None else sat.minSunElevation,
+            maxSquint=m.maxSquint if m.maxSquint is not None else sat.maxSquint,
         )
         if m.mode:
             changes["mode"] = m.mode
@@ -274,9 +279,9 @@ def with_modes(sats: list, modes: list[SensorMode]) -> list:
 
 
 def sample_sensor_modes() -> list[SensorMode]:
-    """The made-up modes of the sample SAR satellite: stripmap (usual), spotlight, ScanSAR."""
+    """The made-up modes of the sample SAR satellite: stripmap (usual), spotlight (looking up to 20° forward or back), ScanSAR."""
     return [
         SensorMode("サンプルSAR衛星", "ストリップマップ", minOffNadir=20, maxOffNadir=45, swath=50, length=50, resolution=5, primary=True),
-        SensorMode("サンプルSAR衛星", "スポットライト", minOffNadir=15, maxOffNadir=35, swath=10, length=10, resolution=1),
+        SensorMode("サンプルSAR衛星", "スポットライト", minOffNadir=15, maxOffNadir=35, swath=10, length=10, resolution=1, maxSquint=20),
         SensorMode("サンプルSAR衛星", "スキャンSAR", minOffNadir=20, maxOffNadir=45, swath=250, length=250, resolution=20),
     ]

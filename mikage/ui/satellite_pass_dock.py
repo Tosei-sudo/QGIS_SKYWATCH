@@ -23,7 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QTableView, QWidget,
 )
 
-from ..core.plan.api import PlanLayer, local_text
+from ..core.plan.api import PlanLayer, local_text, wrap_polygon
 from ..core.plan.api import BUILT_IN_DEFAULTS, platform_key, satellite_label, satellites_from_text
 from ..core.plan.api import (
     MAX_DAYS, TRACK_COLORS, sample_at, satellite_track, track_layers, track_rows, track_shapes, track_ticks,
@@ -90,6 +90,22 @@ class TrackOverlay:
             g = polygon_of([ring])
             reach.addGeometry(g, WGS84)
             self._grow(name, g.boundingBox())
+        if track.squint:
+            # 前後の傾き: what it can image at the moment, looking forward or back (dashed, over the bands).
+            squint = QgsRubberBand(self.canvas, QgsWkbTypes.GeometryType.PolygonGeometry)
+            squint.setStrokeColor(c)
+            more = QColor(c)
+            more.setAlpha(0x40)
+            squint.setFillColor(more)
+            squint.setWidth(2)
+            squint.setLineStyle(Qt.PenStyle.DashLine)
+            squint.setZValue(955)
+            for ring in track.squint:
+                for part in wrap_polygon(ring):
+                    g = polygon_of([part])
+                    squint.addGeometry(g, WGS84)
+                    self._grow(name, g.boundingBox())
+            self.bands.append(squint)
         line = QgsRubberBand(self.canvas, QgsWkbTypes.GeometryType.LineGeometry)
         line.setStrokeColor(c)
         line.setWidth(2)
@@ -472,7 +488,7 @@ class SatellitePassDock(PluginDock):
             return self._show([], period, None)
         top = self.max_off_nadir.value()
         options = {"step": 10 if period["at"] is not None else None, "max_off_nadir": None if top < 0 else top,
-                   "min_sun": self.daylight.currentData()}
+                   "min_sun": self.daylight.currentData(), "at": period["at"]}
         colors = dict(self.colors)
         self.status.setText(self.tr("{n} 機の軌跡を計算中…").format(n=len(chosen)))
 

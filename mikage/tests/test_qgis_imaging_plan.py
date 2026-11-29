@@ -33,15 +33,17 @@ SAR1 = "1 90002U 26902A   26280.50000000  .00000100  00000-0  40000-4 0  9992"
 @pytest.fixture
 def plugin(tmp_path, monkeypatch, request):
     QgsSettings().remove("mikage")
+    # indirect param: SAR-1's 前後の傾きの上限 (MAX_SQUINT), none by default.
+    squint = getattr(request, "param", None)
     config = tmp_path / "config.json"
     config.write_text('{"satelliteCatalogs": [{"label": "テスト衛星", "url": "%s", '
-                      '"fields": {"name": "NAME", "tle": "TLE", "kind": "KIND", "maxOffNadir": "MAX", "lookSide": "LOOK", "minInterval": "GAP", "swath": "SWATH", "scenesPerPass": "SCENES"}}]}' % CATALOG,
+                      '"fields": {"name": "NAME", "tle": "TLE", "kind": "KIND", "maxOffNadir": "MAX", "lookSide": "LOOK", "minInterval": "GAP", "swath": "SWATH", "scenesPerPass": "SCENES", "maxSquint": "SQUINT"}}]}' % CATALOG,
                       encoding="utf-8")
     settings.set_config_source(str(config))
     fake = FakeEsri()
-    layer = fake.add_layer(CATALOG, FakeLayer({n: "esriFieldTypeString" for n in ("NAME", "TLE", "KIND", "LOOK")} | {n: "esriFieldTypeDouble" for n in ("MAX", "GAP", "SWATH", "SCENES")}))
+    layer = fake.add_layer(CATALOG, FakeLayer({n: "esriFieldTypeString" for n in ("NAME", "TLE", "KIND", "LOOK")} | {n: "esriFieldTypeDouble" for n in ("MAX", "GAP", "SWATH", "SCENES", "SQUINT")}))
     layer.add({"NAME": "OPT-1", "TLE": f"{LINE1}\n{LINE2}", "KIND": "光学", "MAX": 30, "SWATH": 40, "SCENES": 4})
-    layer.add({"NAME": "SAR-1", "TLE": f"{SAR1}\n{SAR2}", "KIND": "SAR", "MAX": 45, "LOOK": "R", "GAP": 10, "SWATH": 50, "SCENES": 3})
+    layer.add({"NAME": "SAR-1", "TLE": f"{SAR1}\n{SAR2}", "KIND": "SAR", "MAX": 45, "LOOK": "R", "GAP": 10, "SWATH": 50, "SCENES": 3, "SQUINT": squint})
     layer.add({"NAME": "NO-TLE"})
 
     iface = FakeIface()
@@ -408,3 +410,46 @@ def test_no_gap_above_the_plan_button(plugin):
     APP.processEvents()
     assert wait_for(form_fits)
     dock.hide()
+
+
+@pytest.mark.parametrize("plugin", [20], indirect=True)
+def test_a_sar_that_squints_looks_from_the_asked_direction(plugin):
+    """前後の傾き (SAR のスクイント, tsudo 2026-11-29): 視線の方位 makes SAR-1 look forward or back, shown in the list, the map and the CSV."""
+    p, iface, tmp = plugin
+    points_layer([("東京", 139.7, 35.68)])
+    dock = p.api.imaging_plan
+    dock.show()
+    assert wait_for(lambda: dock.loading_task is None)
+    assert dock.plan_options().azimuth is None
+    start_at(dock, EPOCH)
+    plan(dock)
+    headers = [dock.model.headerData(i, 1) for i in range(dock.model.columnCount())]
+    assert "前後の傾き" in headers and "視線の方位" in headers
+    sats = dock.plan["sats"]
+    sar = [op for op in dock.shown if sats[op.satellite].name == "SAR-1"]
+    assert sar and all(abs(op.squint) < 0.5 and op.squintSpan for op in sar)
+    # Ask for a direction a little ahead of the first SAR pass's broadside one.
+    broadside = sar[0]
+    a = (broadside.azimuth + 8) % 360
+    dock.min_azimuth.setValue(round(a))
+    dock.max_azimuth.setValue(round((a + 6) % 360))
+    lo, hi = dock.azimuths()
+    plan(dock)
+    assert dock.shown
+
+    def inside(az):
+        return (az - lo) % 360 <= (hi - lo) % 360 + 0.6
+
+    assert all(inside(op.azimuth) for op in dock.shown)
+    squinted = [op for op in dock.shown if sats[op.satellite].name == "SAR-1" and abs(op.squint) > 1]
+    assert squinted and all(abs(op.squint) <= 20.01 for op in squinted)
+    op = squinted[0]
+    dock.table.selectRow(dock.shown.index(op))
+    assert dock.chosen is op
+    assert dock.overlay.extent(["sight"]) is not None
+    col = headers.index("前後の傾き")
+    row = dock.shown.index(op)
+    assert dock.model.data(dock.model.index(row, col)).startswith(("前 ", "後 "))
+    path = str(tmp / "plan.csv")
+    dock.save_csv(path)
+    assert "前後の傾き（前が正）,視線の方位" in open(path, encoding="utf-8").read().splitlines()[0]

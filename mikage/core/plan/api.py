@@ -11,7 +11,8 @@ from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from .access import (
-        best_scene, framed, look_at, Opportunity, plan_access, PlanOptions, PlanResult, PlanTarget, reach_of, satrec_of,
+        best_scene, framed, in_azimuths, least_squint, Look, look_at, look_once, looks, Opportunity, plan_access, PlanOptions,
+        PlanResult, PlanTarget, reach_of, satrec_of, squint_span,
     )
     from .catalogs import load_satellites, load_sensor_modes
     from .kinds import (
@@ -33,18 +34,22 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .output import (
         cover_text, cover_title, describe_problems, first_only, is_old_tle, js_round, LayerField, local_text, mode_facts,
         natural_key, NO_OPPORTUNITY, percent, plan_csv, plan_features, PlanLayer, short_text, side_text, sorted_ops, split_antimeridian,
-        summary_all, summary_cover,
+        squint_text, squint_title, squinting, summary_all, summary_cover,
     )
     from .pairs import repeat_pairs, RepeatOptions, stereo_pairs, StereoOptions
     from .remind import due_reminders, merge_reminders, new_reminders, plan_ics, reminder_of, reminder_text
     from .revisit import box_of, cell_targets, grid_cells, hours_text, revisit_color, revisit_csv, revisit_layer, revisit_stats
     from .satellites import (
-        BUILT_IN_DEFAULTS, platform_key, sample_satellites, satellite_label, satellites_from_text, SatelliteSpec, series_of,
+        BUILT_IN_DEFAULTS, MAX_SQUINT, platform_key, sample_satellites, satellite_label, satellites_from_text, SatelliteSpec,
+        series_of,
     )
     from .scene import pass_shapes, shift_scene, track_place
     from .targets import in_polygon, MAX_POINTS, MAX_TARGETS, name_of, priority_of, spread_out, target_of
     from .timeline import bar_at, HEAD, Layout, layout, ROW
-    from .track import MAX_DAYS, sample_at, satellite_track, TRACK_COLORS, track_layers, track_rows, track_shapes, track_ticks
+    from .track import (
+        MAX_DAYS, sample_at, satellite_track, squint_reach, TRACK_COLORS, track_layers, track_rows, track_shapes, track_ticks,
+        wrap_polygon,
+    )
     from .tree import facts_of, Group, is_old, label_of, Listed, SatelliteChoice, source_text, tle_age_days
     from .weather import (
         apply_clouds, cloud_at, CloudForecastConfig, CloudForecasts, CloudSeries, DEFAULT_CLOUD_FORECAST, fetch_clouds,
@@ -81,4 +86,6 @@ __all__ = [
     "OLD_TLE", "SAMPLE_SOURCE",
     "ANY_KIND", "DEFAULT_KINDS", "kind_of_sat", "kinds", "request_kinds", "satellite_kinds_of", "SatelliteKind", "SatelliteKinds",
     "set_kinds",
+    "in_azimuths", "least_squint", "Look", "look_once", "looks", "MAX_SQUINT", "squint_span", "squint_text", "squint_title",
+    "squinting", "squint_reach", "wrap_polygon",
 ]

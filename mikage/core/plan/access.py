@@ -8,6 +8,17 @@ nearby targets only looks at the samples when the satellite may be above
 its horizon; each pass's closest moment (the smallest off-nadir angle) is
 found on the Hermite curve between samples to 50 ms; the pass is an
 opportunity when the angle, side, incidence and daylight allow.
+
+前後の傾き (SAR のスクイント角; tsudo 2026-11-29 「SARのスクイントをシュミ
+レーション、計画で対応してほしい」): a satellite with `maxSquint` may look
+forward or back from across its track, so it can take a point a little
+before or after its closest moment. When the closest moment does not suit
+the plan's conditions (the incidence, the smallest off-nadir angle, the
+daylight, the line of sight's azimuth, a caller's `look`), the moment of the
+pass with the least squint that suits them is the opportunity instead
+(`least_squint`, every SQUINT_STEP seconds, then to 50 ms). The off-nadir
+and incidence limits are those of the real line of sight then. Areas planned
+with cells are taken across the track only.
 """
 from __future__ import annotations
 
@@ -31,6 +42,8 @@ GROUP_CELL = 4
 #: How long after a shot to look for a ground station, and the step of that search.
 DOWNLINK_WINDOW = 86400000
 DOWNLINK_STEP = 30
+#: Seconds between the moments tried along a pass when looking forward or back (前後の傾き).
+SQUINT_STEP = 1.0
 
 
 @dataclass
@@ -75,6 +88,15 @@ class PlanOptions:
     #: `left` or `right`; None for both.
     side: Optional[str] = None
     stations: list = field(default_factory=list)
+    #: 視線の方位: (from, to) degrees clockwise from north of the satellite seen from the target (from > to goes
+    #: through north); None for any. Satellites that can look forward or back (`maxSquint`) do so to see it from there.
+    azimuth: Optional[tuple] = None
+    #: A caller's own condition on the line of sight (the 見通し dock): (target index, moment ms, azimuth, elevation)
+    #: → whether it suits; None for none. Taken as `azimuth` is.
+    look: Optional[Callable[[int, float, float, float], bool]] = None
+    #: Whether to tell each opportunity of a satellite that can look forward or back when it could
+    #: (`Opportunity.squintSpan`: the 撮像計画 dock's tip).
+    squintSpans: bool = False
 
 
 @dataclass(eq=False)
@@ -82,7 +104,8 @@ class Opportunity:
     """One chance to take a picture (as the viewer's Opportunity)."""
     satellite: int
     target: int
-    #: The moment of closest approach, ms.
+    #: The moment it is taken, ms: the closest approach (across the track), or `shift` from it when looking forward
+    #: or back (前後の傾き).
     time: int
     offNadir: float
     incidence: float
@@ -117,6 +140,13 @@ class Opportunity:
     downlink: Optional[tuple] = None
     cloud: Optional[float] = None
     pair: Any = None
+    #: 前後の傾き (degrees, forward positive): how far it looks forward or back from across the track; 0 across it.
+    squint: float = 0.0
+    #: How long (ms) after the pass's closest moment it is taken (negative before: looking forward); 0 at that moment.
+    shift: float = 0.0
+    #: For a satellite that can look forward or back (with `PlanOptions.squintSpans`): the first and last moments (ms)
+    #: it could take the point at, and the azimuths of the line of sight then (degrees).
+    squintSpan: Optional[tuple] = None
 
 
 @dataclass
@@ -199,6 +229,141 @@ def _look(r, t: _Prepared):
 
 def _js_round(x: float) -> int:
     return math.floor(x + 0.5)
+
+
+# --- Looking forward or back (前後の傾き) ------------------------------------------------------
+
+
+@dataclass
+class Look:
+    """
+    How a satellite sees a point at a moment (or at moments: each value then an array). Angles in degrees;
+    `azimuth` and `elevation` of the satellite seen from the point (the line of sight).
+    """
+    time: Any
+    squint: Any
+    offNadir: Any
+    #: The off-nadir angle across the track (the line of sight turned back square to the flight): what a SAR's
+    #: smallest off-nadir angle limits, and what looking forward or back does not change.
+    across: Any
+    incidence: Any
+    elevation: Any
+    azimuth: Any
+    range: Any
+    #: Whether the point is left of the track.
+    left: Any
+    ascending: Any
+    valid: Any = True
+
+    def at(self, i: int) -> "Look":
+        """The look at the i-th moment of looks at moments."""
+        return Look(*(float(getattr(self, k)[i]) if k not in ("left", "ascending", "valid") else bool(getattr(self, k)[i])
+                      for k in ("time", "squint", "offNadir", "across", "incidence", "elevation", "azimuth", "range", "left", "ascending",
+                                "valid")))
+
+
+def looks(orbit: Orbit, target, times) -> Look:
+    """
+    How the satellite sees a point (a PlanTarget, a (lon, lat) or a prepared one) at moments (ms, an array):
+    every value an array, `valid` False where SGP4 fails.
+    """
+    t = target if isinstance(target, _Prepared) else _prepare(target if isinstance(target, PlanTarget) else PlanTarget("", tuple(target)))
+    times = np.asarray(times, dtype=float)
+    r, v = orbit.states(times)
+    valid = ~np.isnan(r[:, 0])
+    d = np.asarray(t.r)[None, :] - r
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rng = np.sqrt((d * d).sum(axis=1))
+        rn = np.sqrt((r * r).sum(axis=1))
+        vn = np.sqrt((v * v).sum(axis=1))
+        cos_off = -(r * d).sum(axis=1) / (rn * rng)
+        off = np.degrees(np.arccos(np.clip(cos_off, -1, 1)))
+        elevation = np.degrees(np.arcsin(np.clip(-(d @ np.asarray(t.up)) / rng, -1, 1)))
+        squint = np.degrees(np.arcsin(np.clip((d * v).sum(axis=1) / (rng * vn), -1, 1)))
+        n = np.cross(r, v)
+        left = (d * n).sum(axis=1) > 0
+    lon, lat = lon_lat_of(t.r)
+    lo, la = math.radians(lon), math.radians(lat)
+    east = np.array((-math.sin(lo), math.cos(lo), 0.0))
+    north = np.array((-math.sin(la) * math.cos(lo), -math.sin(la) * math.sin(lo), math.cos(la)))
+    azimuth = (np.degrees(np.arctan2(-d @ east, -d @ north)) + 360) % 360
+    across = across_of(off, squint)
+    # Northward as State.north: the z of the velocity is the same in ECEF and ECI.
+    return Look(times, squint, off, across, 90 - elevation, elevation, azimuth, rng, left, v[:, 2] > 0, valid)
+
+
+def across_of(off_nadir, squint):
+    """The off-nadir angle across the track (degrees) of a line of sight `off_nadir` from the nadir, `squint` forward or back."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.degrees(np.arccos(np.clip(np.cos(np.radians(off_nadir)) / np.cos(np.radians(squint)), -1, 1)))
+
+
+def look_once(orbit: Orbit, target, ms: float) -> Optional[Look]:
+    """How the satellite sees a point at one moment; None when SGP4 fails."""
+    one = looks(orbit, target, [ms]).at(0)
+    return one if one.valid else None
+
+
+def in_azimuths(azimuth, span: Optional[tuple]):
+    """Whether azimuths (degrees, a number or an array) are within (from, to) clockwise; True without a span."""
+    if span is None:
+        return True if np.ndim(azimuth) == 0 else np.ones(np.shape(azimuth), dtype=bool)
+    a, b = span[0] % 360, span[1] % 360
+    if a <= b:
+        return (azimuth >= a - 1e-9) & (azimuth <= b + 1e-9)
+    return (azimuth >= a - 1e-9) | (azimuth <= b + 1e-9)
+
+
+def squint_moments(orbit: Orbit, target, t0: float, max_squint: float, step: float = SQUINT_STEP) -> np.ndarray:
+    """The moments (ms, every `step` s) around a pass's closest moment `t0` that may be within `max_squint` of it."""
+    st = orbit.state(t0)
+    if st is None or max_squint <= 0:
+        return np.array([t0], dtype=float)
+    t = target if isinstance(target, _Prepared) else _prepare(target if isinstance(target, PlanTarget) else PlanTarget("", tuple(target)))
+    reach = norm(sub(t.r, st.r)) * math.tan(math.radians(min(max_squint, 89.0)))
+    k = math.ceil(1.25 * reach / max(norm(st.v), 1e-6) / step) + 2
+    return t0 + np.arange(-k, k + 1, dtype=float) * step * 1000
+
+
+def least_squint(orbit: Orbit, target, t0: float, max_squint: float, fits: Optional[Callable[[Look], Any]] = None,
+                 accept: Optional[Callable[[Look], bool]] = None, step: float = SQUINT_STEP) -> Optional[Look]:
+    """
+    The moment of the pass around `t0` (its closest moment) with the least
+    squint, at most `max_squint`, that `fits` (a condition written for one look
+    or for looks at many moments at once, as `Look` holds) and `accept` (one look
+    at a time: the costly ones) allow; to 50 ms. None when no moment does. When
+    the moments allowed are both before and after `t0`, the nearer to across the
+    track wins.
+    """
+    times = squint_moments(orbit, target, t0, max_squint, step)
+    many = looks(orbit, target, times)
+
+    def allowed(l: Look):
+        ok = l.valid & (l.elevation > 0) & (np.abs(l.squint) <= max_squint + 1e-9)
+        return ok & fits(l) if fits is not None else ok
+
+    def suits(l: Optional[Look]) -> bool:
+        return l is not None and bool(allowed(l)) and (accept is None or accept(l))
+
+    ok = allowed(many)
+    for i in sorted(np.nonzero(ok)[0].tolist(), key=lambda i: (abs(many.squint[i]), abs(times[i] - t0))):
+        one = many.at(i)
+        if accept is not None and not accept(one):
+            continue
+        j = i + 1 if times[i] < t0 else i - 1
+        if times[i] == t0 or not 0 <= j < len(times):
+            return one
+        # Between the last moment that did not suit (nearer the closest moment) and this one, to 50 ms.
+        a, b, best = float(times[j]), float(times[i]), one
+        while abs(b - a) > 50:
+            m = _js_round((a + b) / 2)
+            got = look_once(orbit, target, m)
+            if suits(got):
+                b, best = m, got
+            else:
+                a = m
+        return best
+    return None
 
 
 def plan_access(sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], options: PlanOptions,
@@ -524,45 +689,166 @@ def _spread(r, v, t: _Prepared):
 
 def _judge(sat: SatelliteSpec, orbit: Orbit, s: int, ti: int, t: _Prepared, time: int, limit: float,
            options: PlanOptions, epoch: float) -> Optional[Opportunity]:
+    if t.cells:
+        return _area_op(sat, orbit, s, ti, t, time, limit, options, epoch)
+    op = _point_op(sat, orbit, s, ti, t, time, limit, options, epoch)
+    if op is None and sat.maxSquint > 0:
+        op = _squinted(sat, orbit, s, ti, t, time, limit, options, epoch)
+    if op is not None and options.squintSpans and sat.maxSquint > 0:
+        op.squintSpan = squint_span(sat, orbit, t, time, limit)
+    return op
+
+
+def _sight_ok(options: PlanOptions, ti: int, ms: float, azimuth: float, elevation: float) -> bool:
+    """Whether the line of sight suits the plan's 視線の方位 and the caller's own `look`."""
+    if not in_azimuths(azimuth, options.azimuth):
+        return False
+    return options.look is None or bool(options.look(ti, ms, azimuth, elevation))
+
+
+def _common(sat: SatelliteSpec, s: int, ti: int, t: _Prepared, time: int, st, epoch: float, sun: float) -> dict:
+    distance = norm(st.r)
+    _, _, _, y0, y1, width = _spread(st.r, st.v, t)
+    along = (y1 - y0) * R
+    center = lon_lat_of(t.r)
+    return dict(
+        satellite=s, target=ti, time=time, ascending=st.north, sunElevation=sun, width=width,
+        strips=max(1, math.ceil(width / sat.swath - 1e-9)) if width > 0 else 1,
+        length=along, frames=frames_for(along, sat.length), tleAge=(time - epoch) / 86400000,
+        orbitRadius=distance, azimuth=azimuth_of(center, sub(st.r, t.r)), satEcef=tuple(st.r),
+    ), (y0, y1)
+
+
+def _point_op(sat: SatelliteSpec, orbit: Orbit, s: int, ti: int, t: _Prepared, time: int, limit: float,
+              options: PlanOptions, epoch: float, squint: float = 0.0, shift: float = 0.0) -> Optional[Opportunity]:
+    """The opportunity of a point (or an area planned as its middle) at `time`; None when it does not suit."""
+    st = orbit.state(time)
+    if st is None or options.pass_ and st.north != (options.pass_ == "ascending"):
+        return None
+    look_side = side_for(sat, options.side)
+    if not look_side:
+        return None
+    sun = sun_elevation(lon_lat_of(t.r), time)
+    if options.daylight == "optical" and sat.daylight and sun < sun_limit(sat, options.minSunElevation):
+        return None
+    cos_off, elevation, rng, d = _look(st.r, t)
+    if elevation <= 0:
+        return None
+    off = math.acos(min(1.0, cos_off)) * DEG
+    # Looking forward or back, the smallest angle is that across the track (it does not bring a SAR off the nadir).
+    if off > limit or (float(across_of(off, squint)) if squint else off) < sat.minOffNadir:
+        return None
+    incidence = 90 - elevation
+    if (options.minIncidence is not None and incidence < options.minIncidence) or (options.maxIncidence is not None and incidence > options.maxIncidence):
+        return None
+    f = frame_of(st.r, st.v)
+    side = "left" if dot(d, f.n) > 0 else "right"
+    if look_side != "both" and look_side != side:
+        return None
+    common, (y0, y1) = _common(sat, s, ti, t, time, st, epoch, sun)
+    if not _sight_ok(options, ti, time, common["azimuth"], elevation):
+        return None
+    sw = sat.swath / R
+    sl = sat.length / R
+    x = track_angles(unit(t.r), f)[0]
+    return Opportunity(**common, offNadir=off, incidence=incidence, elevation=elevation, side=side, range=rng,
+                       coverage=1, window=(x - sw / 2, x + sw / 2), along=framed(y0, y1, sl, sat.scenesPerPass),
+                       squint=squint, shift=shift)
+
+
+def _squinted(sat: SatelliteSpec, orbit: Orbit, s: int, ti: int, t: _Prepared, time: int, limit: float,
+              options: PlanOptions, epoch: float) -> Optional[Opportunity]:
+    """
+    The opportunity of a point when the satellite looks forward or back
+    (前後の傾き, `maxSquint`) as little as it takes to suit the plan, when the
+    closest moment does not; None when no moment of the pass does.
+    """
+    st = orbit.state(time)
+    if st is None:
+        return None
+    cos_off, elevation, _, d = _look(st.r, t)
+    # Looking forward or back only turns the line of sight further from the nadir and the vertical, on the same
+    # side of the same pass: what is too far, on the wrong side or on the wrong pass at the closest moment stays so.
+    look_side = side_for(sat, options.side)
+    off = math.acos(min(1.0, cos_off)) * DEG
+    if not look_side or off > limit or off < sat.minOffNadir - 0.5 or elevation <= 0:
+        return None
+    if options.maxIncidence is not None and 90 - elevation > options.maxIncidence:
+        return None
+    if options.pass_ and st.north != (options.pass_ == "ascending"):
+        return None
+    side = "left" if dot(d, frame_of(st.r, st.v).n) > 0 else "right"
+    if look_side != "both" and look_side != side:
+        return None
+    lo, hi = options.minIncidence, options.maxIncidence
+
+    def fits(l: Look):
+        ok = (l.offNadir <= limit + 1e-9) & (l.across >= sat.minOffNadir - 1e-9) & (l.left == (side == "left"))
+        if lo is not None:
+            ok = ok & (l.incidence >= lo)
+        if hi is not None:
+            ok = ok & (l.incidence <= hi)
+        if options.pass_:
+            ok = ok & (l.ascending == (options.pass_ == "ascending"))
+        return ok & in_azimuths(l.azimuth, options.azimuth)
+
+    def accept(l: Look) -> bool:
+        if options.daylight == "optical" and sat.daylight and sun_elevation(lon_lat_of(t.r), l.time) < sun_limit(sat, options.minSunElevation):
+            return False
+        return options.look is None or bool(options.look(ti, l.time, l.azimuth, l.elevation))
+
+    found = least_squint(orbit, t, time, sat.maxSquint, fits, accept)
+    if found is None:
+        return None
+    for nudge in (0, 100, 500):
+        # The search's own sums and the opportunity's may differ in the last digits right at a limit.
+        at = _js_round(found.time) + (nudge if found.time >= time else -nudge)
+        op = _point_op(sat, orbit, s, ti, t, at, limit, options, epoch, squint=found.squint, shift=at - time)
+        if op is not None:
+            return op
+    return None
+
+
+def squint_span(sat: SatelliteSpec, orbit: Orbit, target, time: float, limit: Optional[float] = None) -> Optional[tuple]:
+    """
+    When a satellite that can look forward or back (`maxSquint`) could take
+    a point on the pass whose closest moment is `time`: (first ms, last ms,
+    the azimuth of the line of sight then, …) within its off-nadir limit; None
+    when it cannot look forward or back.
+    """
+    if sat.maxSquint <= 0:
+        return None
+    t = target if isinstance(target, _Prepared) else _prepare(target if isinstance(target, PlanTarget) else PlanTarget("", tuple(target)))
+    top = sat.maxOffNadir if limit is None else limit
+    many = looks(orbit, t, squint_moments(orbit, t, time, sat.maxSquint))
+    ok = (many.valid & (many.elevation > 0) & (np.abs(many.squint) <= sat.maxSquint + 1e-9) & (many.offNadir <= top + 1e-9)
+          & (many.across >= sat.minOffNadir - 1e-9))
+    idx = np.nonzero(ok)[0]
+    if not len(idx):
+        return None
+    a, b = int(idx[0]), int(idx[-1])
+    return (float(many.time[a]), float(many.time[b]), float(many.azimuth[a]), float(many.azimuth[b]))
+
+
+def _area_op(sat: SatelliteSpec, orbit: Orbit, s: int, ti: int, t: _Prepared, time: int, limit: float,
+             options: PlanOptions, epoch: float) -> Optional[Opportunity]:
+    """The opportunity of an area planned with cells (across the track only)."""
     st = orbit.state(time)
     if options.pass_ and st.north != (options.pass_ == "ascending"):
         return None
     look_side = side_for(sat, options.side)
     if not look_side:
         return None
-    center = lon_lat_of(t.r)
-    sun = sun_elevation(center, time)
+    sun = sun_elevation(lon_lat_of(t.r), time)
     if options.daylight == "optical" and sat.daylight and sun < sun_limit(sat, options.minSunElevation):
         return None
     f = frame_of(st.r, st.v)
     distance = norm(st.r)
-    _, _, _, y0, y1, width = _spread(st.r, st.v, t)
-    along = (y1 - y0) * R
+    common, _ = _common(sat, s, ti, t, time, st, epoch, sun)
+    if not _sight_ok(options, ti, time, common["azimuth"], _look(st.r, t)[1]):
+        return None
     sw = sat.swath / R
     sl = sat.length / R
-    common = dict(
-        satellite=s, target=ti, time=time, ascending=st.north, sunElevation=sun, width=width,
-        strips=max(1, math.ceil(width / sat.swath - 1e-9)) if width > 0 else 1,
-        length=along, frames=frames_for(along, sat.length), tleAge=(time - epoch) / 86400000,
-        orbitRadius=distance, azimuth=azimuth_of(center, sub(st.r, t.r)), satEcef=tuple(st.r),
-    )
-    if not t.cells:
-        cos_off, elevation, rng, d = _look(st.r, t)
-        if elevation <= 0:
-            return None
-        off = math.acos(min(1.0, cos_off)) * DEG
-        if off > limit or off < sat.minOffNadir:
-            return None
-        incidence = 90 - elevation
-        if (options.minIncidence is not None and incidence < options.minIncidence) or (options.maxIncidence is not None and incidence > options.maxIncidence):
-            return None
-        side = "left" if dot(d, f.n) > 0 else "right"
-        if look_side != "both" and look_side != side:
-            return None
-        x = track_angles(unit(t.r), f)[0]
-        return Opportunity(**common, offNadir=off, incidence=incidence, elevation=elevation, side=side, range=rng,
-                           coverage=1, window=(x - sw / 2, x + sw / 2), along=framed(y0, y1, sl, sat.scenesPerPass))
-
     near, far = reach_of(sat, limit, distance, options.minIncidence, options.maxIncidence)
     across = np.empty(len(t.cells), dtype=np.float32)
     alongs = np.empty(len(t.cells), dtype=np.float32)

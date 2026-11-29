@@ -73,7 +73,7 @@ def _plan():
 def test_csv_like_the_viewer():
     sats, targets, options, result = _plan()
     csv = plan_csv(result.opportunities, sats, targets, options.stations)
-    assert csv.startswith("﻿日時（UTC）,日時（ローカル）,発注期限（ローカル）,衛星,撮像モード,衛星ID,対象,経度,緯度,オフナディア角,入射角,方向,軌道,太陽高度,幅km,長さkm,シーン数,被覆率%,受信見込み（ローカル）,地上局,TLE経過日数\r\n")
+    assert csv.startswith("﻿日時（UTC）,日時（ローカル）,発注期限（ローカル）,衛星,撮像モード,衛星ID,対象,経度,緯度,オフナディア角,入射角,前後の傾き（前が正）,視線の方位,方向,軌道,太陽高度,幅km,長さkm,シーン数,被覆率%,受信見込み（ローカル）,地上局,TLE経過日数\r\n")
     lines = csv.split("\r\n")
     assert len(lines) == len(result.opportunities) + 2 and lines[-1] == ""
     first = lines[1].split(",")

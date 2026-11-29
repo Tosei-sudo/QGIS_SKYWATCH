@@ -55,6 +55,32 @@ def side_text(op: Opportunity) -> str:
     return f"{'右' if op.side == 'right' else '左'}・{'北行' if op.ascending else '南行'}"
 
 
+def squint_text(op: Opportunity, sat: SatelliteSpec) -> str:
+    """前後の傾き in a list: 「前 12°」「後 8°」「0°」, 「—」 for a satellite that does not look forward or back."""
+    if sat.maxSquint <= 0:
+        return "—"
+    n = js_round(abs(op.squint))
+    return "0°" if n == "0" else f"{'前' if op.squint > 0 else '後'} {n}°"
+
+
+def squint_title(op: Opportunity, sat: SatelliteSpec) -> str:
+    """What looking forward or back does for an opportunity (the list's tip)."""
+    if sat.maxSquint <= 0:
+        return "この衛星は前後に振らない（衛星カタログ・センサーモードに前後の傾きの上限なし）"
+    head = (f"真横から {js_round(abs(op.shift) / 1000)} 秒{'前' if op.shift < 0 else '後'}に、{'前' if op.squint > 0 else '後ろ'}へ "
+            f"{js_round(abs(op.squint), 1)}° 振って撮像" if op.shift else "真横で撮像")
+    text = f"{head}（上限 {js_round(sat.maxSquint, 1)}°）"
+    if op.squintSpan:
+        a, b, x, y = op.squintSpan
+        text += f"。前後に振ると {local_text(a)[11:]}〜{local_text(b)[11:]} の間（視線の方位 {js_round(x, 0)}〜{js_round(y, 0)}°）に撮れる"
+    return text
+
+
+def squinting(sats: Sequence[SatelliteSpec]) -> bool:
+    """Whether any of the satellites can look forward or back (前後の傾き)."""
+    return any(s.maxSquint > 0 for s in sats)
+
+
 def percent(v: float) -> str:
     return "100%" if v >= 0.995 else f"{max(1 if v > 0 else 0, math.floor(v * 100 + 0.5))}%"
 
@@ -103,6 +129,7 @@ def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets:
     paired = any(op.pair for op in ops)
     moving = any(t.uncertainty is not None for t in targets)
     moded = any(s.mode for s in sats)
+    squinted = squinting(sats)
     head = [
         "日時（UTC）", "日時（ローカル）", "発注期限（ローカル）", "衛星",
         *(["撮像モード"] if moded else []),
@@ -110,7 +137,9 @@ def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets:
         *(["優先度"] if prioritized else []),
         "経度", "緯度",
         *(["位置の誤差km", "報告からの時間h"] if moving else []),
-        "オフナディア角", "入射角", "方向", "軌道", "太陽高度", "幅km", "長さkm", "シーン数", "被覆率%",
+        "オフナディア角", "入射角",
+        *(["前後の傾き（前が正）", "視線の方位"] if squinted else []),
+        "方向", "軌道", "太陽高度", "幅km", "長さkm", "シーン数", "被覆率%",
         *(["雲量予報%"] if clouded else []),
         *(["受信見込み（ローカル）", "地上局"] if downlinked else []),
         *(["追加%", "累計%", "シーン番号", "同じシーンの地点数"] if combined else []),
@@ -135,6 +164,7 @@ def plan_csv(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets:
             *([js_round(t.uncertainty or 0, 2), js_round((t.guessed or 0) / 3600000, 2)] if moving else []),
             js_round(op.offNadir, 2),
             js_round(op.incidence, 2),
+            *([js_round(op.squint, 2) if sat.maxSquint > 0 else "", js_round(op.azimuth, 1)] if squinted else []),
             "右" if op.side == "right" else "左",
             "北行" if op.ascending else "南行",
             js_round(op.sunElevation, 1),
@@ -187,6 +217,7 @@ def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], tar
     moded = any(s.mode for s in sats)
     paired = any(op.pair for op in ops)
     moving = any(t.uncertainty is not None for t in targets)
+    squinted = squinting(sats)
     features = []
     for op in ops:
         sat = sats[op.satellite]
@@ -203,6 +234,8 @@ def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], tar
         a.update(off_nadir=_r(op.offNadir, 2), incidence=_r(op.incidence, 2), side="右" if op.side == "right" else "左",
                  **{"pass": "北行" if op.ascending else "南行"}, sun=_r(op.sunElevation, 1), scenes=len(shapes.scenes),
                  coverage=_r(op.coverage * 100, 1))
+        if squinted:
+            a.update(squint=_r(op.squint, 2) if sat.maxSquint > 0 else None, azimuth=_r(op.azimuth, 1))
         if clouded:
             a["cloud"] = op.cloud
         if stations:
@@ -225,6 +258,7 @@ def plan_features(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], tar
         *([LayerField("uncertainty_km", "double", "位置の誤差km")] if moving else []),
         LayerField("off_nadir", "double", "オフナディア角"),
         LayerField("incidence", "double", "入射角"),
+        *([LayerField("squint", "double", "前後の傾き"), LayerField("azimuth", "double", "視線の方位")] if squinted else []),
         LayerField("side", "string", "方向"),
         LayerField("pass", "string", "軌道"),
         LayerField("sun", "double", "太陽高度"),
@@ -263,6 +297,10 @@ def sort_value(key: str, op: Opportunity, sats: Sequence[SatelliteSpec], targets
         return op.offNadir
     if key == "side":
         return side_text(op)
+    if key == "squint":
+        return op.squint if sats[op.satellite].maxSquint > 0 else -1000
+    if key == "azimuth":
+        return op.azimuth
     if key == "sun":
         return op.sunElevation
     if key == "cloud":
