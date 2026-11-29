@@ -140,7 +140,7 @@ class FormPart:
 
         def lost(message: str) -> None:
             # Not saved (the network, the token, a conflict): the form comes back as it was typed.
-            self.restore_form(lon, lat, editing, source, values)
+            self.restore_form(lon, lat, editing, source, values, image=target)
             self.refresh(force=True)
             self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
                 "記録の保存に失敗。送信待ちに保管: {m}").format(m=message)))
@@ -185,11 +185,18 @@ class FormPart:
                 return False
         return True
 
-    def restore_form(self, lon: float, lat: float, editing: Optional[Observation], source: Optional[Observation], values: FormValues) -> None:
-        """The form opened again with what was typed (a save that did not go through), unless another one is open."""
+    def restore_form(self, lon: float, lat: float, editing: Optional[Observation], source: Optional[Observation], values: FormValues,
+                     image=None) -> None:
+        """
+        The form opened again with what was typed (a save that did not go
+        through), unless another one is open: about `image` (the one it was
+        recorded on, whatever image is recorded on now), when given.
+        """
         if self.book is None or self.pending is not None:
             return
         self.open_form(lon, lat, editing=editing, source=source)
+        if image is not None:
+            self._form_image = image
         self._draft_id = self.book.last_draft_id
         self.object_input.setText(values.object)
         self.kind_input.setText(values.kind)

@@ -1010,6 +1010,12 @@ def _list(text: Any) -> list[str]:
     return [s.strip() for s in re.split(r"[,、\n]", _text(text)) if s.strip()]
 
 
+def _replace(mine: dict, read: dict) -> None:
+    """`mine` made `read` (the same dict kept: others may hold it)."""
+    mine.clear()
+    mine.update(read)
+
+
 def _json_of(text: Any, read):
     if not isinstance(text, str) or not text.strip():
         return None
@@ -1120,57 +1126,74 @@ class EsriTaxonomyStore:
         return self._members is not None
 
     def load(self) -> Optional[list[Taxon]]:
+        """
+        The classification in the table (None: no class row). The rows known
+        here (oids, rows, member_*) are replaced only once every table is read:
+        a read that fails half way leaves those of the last one, so a save
+        after it does not delete the rows it did not get to.
+        """
         _, oid = self._layer.ready()
         f = self.config.fields
         rows: list[tuple[Taxon, float]] = []
-        self.oids.clear()
-        self.rows.clear()
+        oids: dict[str, int] = {}
+        kept: dict[str, dict[str, Any]] = {}
+        fields_row = self._fields_row
         for feature in self.client.query_all(self.config.url, "1=1", self.token, geometry=False, limit=100_000):
             a = feature.get("attributes") or {}
             if _text(a.get(f["path"])) == FIELDS_ROW:
-                self._fields_row = (int(a[oid]) if is_number(a.get(oid)) else None, _json_of(a.get(f["specs"]), lambda v: spec_fields_of(v, [])))
+                fields_row = (int(a[oid]) if is_number(a.get(oid)) else None, _json_of(a.get(f["specs"]), lambda v: spec_fields_of(v, [])))
                 continue
             path = path_of(_text(a.get(f["path"])))
             if not path:
                 continue
             if is_number(a.get(oid)):
-                self.oids[kind_of(path)] = int(a[oid])
+                oids[kind_of(path)] = int(a[oid])
             order = _order_of(a.get(f["order"]))
             taxon = _taxon_of_row(a, f)
-            self.rows[kind_of(path)] = {k: (_text(v) if k != f["order"] else _order_of(v)) for k, v in a.items() if k != oid}
+            kept[kind_of(path)] = {k: (_text(v) if k != f["order"] else _order_of(v)) for k, v in a.items() if k != oid}
             # The first class is saved as 0: only a missing order goes after the rest.
             rows.append((taxon, order if order is not None else len(rows)))
+        taxa: Optional[list[Taxon]] = None
+        members = None
+        if rows:
+            rows.sort(key=lambda r: r[1])
+            taxa = normalize(t for t, _ in rows)
+            if self._members is not None:
+                taxa, members = self._load_members(taxa)
+        _replace(self.oids, oids)
+        _replace(self.rows, kept)
+        self._fields_row = fields_row
+        if members is not None:
+            for mine, read in zip((self.member_oids, self.member_rows, self.member_ids), members):
+                _replace(mine, read)
         self._loaded = True
-        if not rows:
-            return None
-        rows.sort(key=lambda r: r[1])
-        taxa = normalize(t for t, _ in rows)
-        return self._load_members(taxa) if self._members is not None else taxa
+        return taxa
 
-    def _load_members(self, taxa: list[Taxon]) -> list[Taxon]:
+    def _load_members(self, taxa: list[Taxon]) -> tuple[list[Taxon], tuple[dict, dict, dict]]:
         """The classification with what the table of individuals says: each individual's details and id; one it has
-        and MEMBERS has not (added there by this version, removed by an older one) comes after the class's others."""
+        and MEMBERS has not (added there by this version, removed by an older one) comes after the class's others.
+        With the individuals' rows as read (member_oids, member_rows, member_ids: taken by load)."""
         mc = self.config.members
         _, oid = self._members.ready()
         f = mc.fields
-        self.member_oids.clear()
-        self.member_rows.clear()
-        self.member_ids.clear()
+        member_oids: dict[str, int] = {}
+        member_rows: dict[str, dict[str, Any]] = {}
+        member_ids: dict[tuple[str, str], str] = {}
         found: list[tuple[str, str, Member, float]] = []
         for feature in self.client.query_all(mc.url, "1=1", self.token, geometry=False, limit=100_000):
             a = feature.get("attributes") or {}
             member_id = _text(a.get(f["id"])).strip()
             path = path_of(_text(a.get(f["path"])))
             name = segment_name(_text(a.get(f["name"])))
-            if not member_id or not path or not name or not is_number(a.get(oid)) or member_id in self.member_oids:
+            if not member_id or not path or not name or not is_number(a.get(oid)) or member_id in member_oids:
                 continue
-            self.member_oids[member_id] = int(a[oid])
-            self.member_rows[member_id] = {k: (_order_of(v) if k == f["order"] else _text(v)) for k, v in a.items() if k != oid}
+            member_oids[member_id] = int(a[oid])
+            member_rows[member_id] = {k: (_order_of(v) if k == f["order"] else _text(v)) for k, v in a.items() if k != oid}
             key = (kind_of(path), name)
             # The same individual twice (added by two people at once): the first is kept, the other deleted at the next save.
-            if key in self.member_ids:
+            if key in member_ids:
                 continue
-            self.member_ids[key] = member_id
+            member_ids[key] = member_id
             order = _order_of(a.get(f["order"]))
             found.append((key[0], name, _member_of_row(a, f, member_id, name), order if order is not None else 1e12))
         by_kind = {kind_of(t.path): t for t in taxa}
@@ -1185,9 +1208,9 @@ class EsriTaxonomyStore:
         for t in taxa:
             for name in t.members or []:
                 if not t.member(name).id:
-                    member_id = self.member_ids.setdefault((kind_of(t.path), name), new_member_id())
+                    member_id = member_ids.setdefault((kind_of(t.path), name), new_member_id())
                     t.member_info = {**(t.member_info or {}), name: Member(name, id=member_id)}
-        return taxa
+        return taxa, (member_oids, member_rows, member_ids)
 
     def save(self, taxa: list[Taxon]) -> None:
         types, oid = self._layer.ready()

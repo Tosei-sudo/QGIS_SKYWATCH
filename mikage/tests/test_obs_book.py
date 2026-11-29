@@ -253,6 +253,46 @@ def test_reads_the_classification_again_as_changed_by_someone_else(book):
     book.taxonomy_store = Failing()
     assert "分類の取得に失敗: つながらない" in book.reload_taxonomy()
     assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["X", "X > Y"]
+    # A whole reload that cannot read them keeps them too (not the configured classification).
+    book.reload()
+    assert [kind_of(t.path) for t in book.kept_taxonomy()] == ["X", "X > Y"]
+
+
+def test_a_classification_never_read_is_not_saved_over_the_stores(tmp_path):
+    class Shared:
+        """A shared table that does not answer at first."""
+        label = "共有"
+
+        def __init__(self):
+            self.up, self.saved = False, []
+
+        def load(self):
+            if not self.up:
+                raise OSError("つながらない")
+            return [Taxon(["船舶"]), Taxon(["船舶", "潜水艦"])]
+
+        def load_fields(self):
+            return None
+
+        def save(self, taxa):
+            self.saved.append([kind_of(t.path) for t in taxa])
+
+    db = open_local(str(tmp_path / "o.gpkg"))
+    shared = Shared()
+    said: list[str] = []
+    book = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), shared, ObservationVocabulary(), say=said.append)
+    book.reload()
+    # The configured classification is shown; saved, it would delete the classes of the store's it has not.
+    assert not book.add_class(["航空機"]) and shared.saved == []
+    assert said[-1] == "共有 から分類を取得できていないので保存しない（分類を「更新」で取得してから）"
+    shared.up = True
+    book.reload_taxonomy()
+    assert book.add_class(["航空機"]) and shared.saved == [["船舶", "船舶 > 潜水艦", "航空機"]]
+    # Read once, a read failing later keeps it and saves go on.
+    shared.up = False
+    book.reload()
+    assert book.add_class(["車両"]) and shared.saved[-1] == ["船舶", "船舶 > 潜水艦", "航空機", "車両"]
+    db.close()
 
 
 def test_lists_images_without_their_file_per_store(book):

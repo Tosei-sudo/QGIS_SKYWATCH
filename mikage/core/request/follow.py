@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Callable, Optional, Sequence
 
@@ -23,7 +23,8 @@ from .area_link import rings_moved
 from .model import ImagingRequest
 from .model import day_bounds, jst_day
 from .store import (
-    IMAGE_ARRIVED, HistoryRow, RequestStoreConfig, esri_rings, history_where, load_history, sync_shots, update_history, update_requests,
+    IMAGE_ARRIVED, HistoryRow, RequestStoreConfig, Saved, esri_rings, history_where, load_history, sync_shots, update_history,
+    update_requests,
 )
 
 
@@ -278,7 +279,9 @@ def shortfall(client: EsriClient, store: RequestStoreConfig, token: Optional[str
         return set()
     for f in findings:
         if f.captured == "撮像済み" and f.row.request_id in mine:
-            rows.setdefault(f.row.request_id, {})[f.row.object_id if f.row.object_id is not None else id(f.row)] = f.row
+            # As the finding makes it (asked before it is saved: follow_and_save saves the ledger first).
+            rows.setdefault(f.row.request_id, {})[f.row.object_id if f.row.object_id is not None else id(f.row)] = \
+                replace(f.row, captured=f.captured, image_id=f.image_id)
     out: set = set()
     for rid in keys:
         req = requests[rid]
@@ -470,40 +473,57 @@ def follow_and_save(client: EsriClient, store: RequestStoreConfig, token: Option
     changed. Rows that could not be saved keep their outcome (they are
     followed up again next time) and the reasons go to `problems`.
     `unusable`: follow_up's (画像の評価).
+
+    The ledger is saved first, then the rows (_save_outcomes): a row saved
+    撮像済み is not followed up again, so one whose request kept its raise
+    (the ledger not saved) would be handed out every day.
     """
     problems = problems if problems is not None else []
     found = follow_up(client, catalog, catalog_token, history, requests, now, store.miss_after_days, cancelled, names, unusable)
     problems += list(getattr(unusable, "problems", ()) or ())
+    found = _savable(store, found)
     if not found:
         return [], False
-    saved = update_history(client, store, token, history_changes(found))
-    problems += saved.problems
-    found = _saved_only(found, saved)
-    settle(found)
-    save_shots(client, store, token, found, problems)
     # An area whose images take only part of it stays 有効, its rest handed out on the next days.
     partial = shortfall(client, store, token, catalog, catalog_token, found, requests, names, cancelled, problems)
-    changes = request_changes(found, requests, history, partial)
-    if changes:
-        problems += update_requests(client, store, token, changes, now).problems
-    return found, bool(changes)
+    return _save_outcomes(client, store, token, found, requests, request_changes(found, requests, history, partial), now, problems)
 
 
 def save_marked(client: EsriClient, store: RequestStoreConfig, token: Optional[str], findings: Sequence[Finding], requests: dict,
                 history: Sequence[HistoryRow], now: float, problems: Optional[list] = None) -> bool:
-    """Saves outcomes set by hand (rows and ledger); whether the ledger was changed (the reasons of what failed in `problems`)."""
+    """Saves outcomes set by hand (ledger, then rows); whether the ledger was changed (the reasons of what failed in `problems`)."""
     problems = problems if problems is not None else []
+    findings = _savable(store, findings)
     if not findings:
         return False
+    changes = request_changes(findings, requests, history) + undone_changes(findings, requests, history)
+    _, changed = _save_outcomes(client, store, token, findings, requests, changes, now, problems)
+    return changed
+
+
+def _savable(store: RequestStoreConfig, findings: Sequence[Finding]) -> list[Finding]:
+    """The findings whose row can be saved (a history kept, the row's object id known): the others change nothing."""
+    return [f for f in findings if f.row.object_id is not None] if store.history else []
+
+
+def _save_outcomes(client: EsriClient, store: RequestStoreConfig, token: Optional[str], findings: list[Finding], requests: dict,
+                   changes: list[tuple[int, dict]], now: float, problems: list) -> tuple[list[Finding], bool]:
+    """
+    Saves the ledger's `changes`, then the rows of the findings: those whose
+    request's change was not saved are left as they were (followed up, or
+    marked, again: their request changed again then). The findings saved, and
+    whether the ledger was changed.
+    """
+    ledger = update_requests(client, store, token, changes, now) if changes else Saved()
+    problems += ledger.problems
+    waiting = {object_id for object_id, _ in changes if object_id not in ledger.ok}
+    findings = [f for f in findings if getattr(requests.get(f.row.request_id), "object_id", None) not in waiting]
     saved = update_history(client, store, token, history_changes(findings))
     problems += saved.problems
     findings = _saved_only(findings, saved)
-    changes = request_changes(findings, requests, history) + undone_changes(findings, requests, history)
     settle(findings)
     save_shots(client, store, token, findings, problems)
-    if changes:
-        problems += update_requests(client, store, token, changes, now).problems
-    return bool(changes)
+    return findings, bool(ledger.ok)
 
 
 def found_text(found: Sequence[Finding]) -> str:

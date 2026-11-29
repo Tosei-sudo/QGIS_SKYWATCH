@@ -481,6 +481,39 @@ def test_follow_up_leaves_another_satellites_image_unsettled():
     assert marked(history, "未撮像") == []  # already so
 
 
+def test_a_row_whose_requests_ledger_could_not_be_saved_is_followed_up_again():
+    store = request_store_of({"label": "依頼", "url": LEDGER, "history": HISTORY, "catalog": "画像"}, [], 0)
+    fake = server()
+    catalog = catalog_of({"label": "画像", "url": CATALOG, "fields": {"id": "IMAGE_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "URL"}}, [], 0)
+    fake.layers[HISTORY].add({"REQ_ID": "R-0009", "TARGET_DAY": DAY.isoformat(), "RESULT": "採用", "CAPTURED": "未判定"})
+    save_request(EsriClient(fake), store, None, request("R-0009", boost=200), FIRST - D)
+    locked = {"on": True}
+
+    def answer(url, form):
+        if locked["on"] and url == f"{LEDGER}/applyEdits":
+            return json.dumps({"error": {"code": 400, "message": "ロック中"}}).encode()
+        return fake(url, form)
+
+    client = EsriClient(answer)
+
+    def follow():
+        problems: list[str] = []
+        by_id = {r.id: r for r in load_requests(client, store, None)}
+        found, changed = follow_and_save(client, store, None, catalog, None, load_history(client, store, None), by_id, LAST + D,
+                                         problems=problems)
+        return found, changed, problems, load_history(client, store, None)[0], load_requests(client, store, None)[0]
+
+    # The ledger is locked: the row is left 未判定 (made 撮像済み, it would not be followed up again and the request would
+    # stay 有効 with its raise, handed out every day).
+    found, changed, problems, row, req = follow()
+    assert (found, changed, row.captured, req.status, req.boost) == ([], False, "未判定", "有効", 200)
+    assert problems == ["台帳の更新 1 件の保存に失敗（サーバーが要求を受け付けない［E104］）"]
+    locked["on"] = False
+    found, changed, problems, row, req = follow()
+    assert ([f.captured for f in found], changed, problems) == (["撮像済み"], True, [])
+    assert (row.captured, row.image_id, req.status, req.boost) == ("撮像済み", "IMG-1", "完了", 0)
+
+
 def test_missed_requests_carry_over_to_the_next_plan():
     weekly = request("R-W", category="定点", achieve="毎回", repeat="曜日:日", object_id=5)  # DAY is a Sunday
     nxt = date(2026, 11, 11)  # a Wednesday

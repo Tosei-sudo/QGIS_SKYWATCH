@@ -582,6 +582,11 @@ class PlanFileDock(PluginDock):
 
         def done(result):
             self.task = None
+            if store is not self.store:
+                # Another ledger chosen (or the settings read again) meanwhile: its day is not this one's to write.
+                self.status.setText(self.tr("計算のあいだに撮像依頼の保存先が変わったため結果を使わない（「計算」し直す）"))
+                self._update_buttons()
+                return
             (requests, history, forecasts, passes, notes, groups, quotas, covered, (looked, ahead), last_looks, others,
              (sats, outages), followed) = result
             self.context.set_outages(outages)

@@ -99,6 +99,56 @@ def test_a_record_not_saved_comes_back_in_the_form(bare):
     assert wait_for(lambda: dock.book.drafts() == [])
 
 
+def test_a_record_not_saved_comes_back_in_the_form_on_the_image_it_was_recorded_on(bare):
+    p, iface, dock, tmp_path = bare
+    fake = FakeEsri()
+    layer = _shared(p, dock, tmp_path, fake)
+    dock.list_catalog_images([_listed("IMG1", 1), _listed("IMG2", 2)])
+    assert wait_for(lambda: not dock._running and not dock._queue) and dock.book.current.id == "IMG1"
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("車両")
+    fake.fail_next = {"error": {"code": 500, "message": "busy"}}
+    dock.submit()
+    # On to the next image (PageDown) before the server refuses it.
+    dock.step(1)
+    assert dock.book.current.id == "IMG2"
+    assert wait_for(lambda: dock.form.isVisible())
+    dock.submit()
+    assert wait_for(lambda: len(layer.rows) == 1 and not dock.sending_ids())
+    # Saved again on the image it was recorded on, not on the one shown now.
+    assert layer.rows[0]["attributes"]["IMAGE_ID"] == "IMG1"
+
+
+def test_a_send_cancelled_while_it_waited_is_asked_for_again(bare, monkeypatch):
+    from mikage.ui import observation_dock
+
+    p, iface, dock, tmp_path = bare
+    layer = _shared(p, dock, tmp_path, FakeEsri())
+    real, cancelled = observation_dock.run_task, []
+
+    def run_task(description, work, done, failed):
+        if description == "記録の送信" and not cancelled:
+            cancelled.append(description)
+            return failed("取消")  # (in QGIS's task list, before it ran)
+        return real(description, work, done, failed)
+
+    monkeypatch.setattr(observation_dock, "run_task", run_task)
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("車両")
+    dock.submit()
+    # Not left 送信中 for good (a send asked for already, never run): sent again, and the next record too.
+    assert wait_for(lambda: len(layer.rows) == 1 and not dock.sending_ids()) and cancelled
+    dock.map_clicked(139.71, 35.6, None)
+    dock.object_input.setText("しらせ")
+    dock.kind_input.setText("車両")
+    dock.submit()
+    assert wait_for(lambda: len(layer.rows) == 2 and not dock.sending_ids())
+
+
 def test_what_saves_goes_before_the_reads_waiting(bare):
     p, iface, dock, tmp_path = bare
     _shared(p, dock, tmp_path, FakeEsri())
