@@ -552,9 +552,12 @@ def _save_online(client: EsriClient, store: RequestStoreConfig, token: Optional[
                 req.updated = server_stamp
         elif server_oid is not None and server_oid != req.object_id:
             req.object_id = server_oid
-        if (tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated)
-                and not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried))):
-            raise ConflictError(f"「{req.name}」はほかの人が先に変更。「最新を取得」を押してから変更")
+        if tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated):
+            if not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried)):
+                raise ConflictError(f"「{req.name}」はほかの人が先に変更。「最新を取得」を押してから変更")
+            # An earlier save of ours whose answer was lost went through: the ledger is as it left it (a save failing
+            # now goes back to that, not to what was read before it: taken for someone else's change next time).
+            req.updated = server_stamp
     elif req.object_id is not None:
         raise ConflictError(f"「{req.name}」はほかの人が削除済み。「最新を取得」を押して確認", code="E302")
     missing = _clock_missing(store, req, names)
@@ -687,10 +690,11 @@ def _send_requests(client: EsriClient, store: RequestStoreConfig, token: Optiona
                         req.updated = server_stamp
                 elif server_oid is not None and server_oid != req.object_id:
                     req.object_id = server_oid
-                if (tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated)
-                        and not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried.get(req.id, ())))):
-                    sent.failed.append((req, ConflictError(f"「{req.name}」はほかの人が先に変更。保存は中止（「最新を取得」を押してから変更）")))
-                    continue
+                if tracked and req.updated is not None and server_stamp is not None and not _same_stamp(server_stamp, req.updated):
+                    if not any(_same_stamp(server_stamp, s) for s in (req.pending_update, *tried.get(req.id, ()))):
+                        sent.failed.append((req, ConflictError(f"「{req.name}」はほかの人が先に変更。保存は中止（「最新を取得」を押してから変更）")))
+                        continue
+                    req.updated = server_stamp  # (an earlier save of ours went through: as save_request does)
             elif req.object_id is not None:
                 sent.failed.append((req, ConflictError(f"「{req.name}」はほかの人が削除済み（「最新を取得」で確認）")))
                 continue

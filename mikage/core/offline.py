@@ -184,6 +184,8 @@ class OfflineWork:
         #: Called (from any thread) when a server goes down or comes back, or the outbox changes.
         self.listeners: list[Callable[[], None]] = []
         self._db: Optional[sqlite3.Connection] = None
+        #: Its file let go (release) until use_file: what is asked meanwhile is answered from memory.
+        self._released = False
         self._puts = 0
         #: Reads that met a BusyError lately: host → their times (ms).
         self._strikes: dict[str, list[int]] = {}
@@ -201,10 +203,16 @@ class OfflineWork:
     def db(self) -> sqlite3.Connection:
         with self.lock:
             if self._db is None:
-                folder = os.path.dirname(self.path)
-                if folder:
-                    os.makedirs(folder, exist_ok=True)
-                db = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
+                if self._released:
+                    # Its file let go (release): asked meanwhile (the status bar counting what waits…), answered from
+                    # memory, empty; the file is not opened again before use_file.
+                    target = ":memory:"
+                else:
+                    target = self.path
+                    folder = os.path.dirname(self.path)
+                    if folder:
+                        os.makedirs(folder, exist_ok=True)
+                db = sqlite3.connect(target, check_same_thread=False, timeout=30)
                 db.execute("PRAGMA journal_mode=WAL")
                 db.execute("CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, host TEXT, url TEXT, body BLOB,"
                            " at INTEGER, size INTEGER)")
@@ -229,30 +237,49 @@ class OfflineWork:
         PC lost power; the outbox's own connection still forces each change).
         """
         if self._cache_db is None:
+            if self._released:
+                return self.db()  # (the one in memory: a second connection to it would be another database)
             self.db()  # the file and its tables
             db = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
             db.execute("PRAGMA synchronous=NORMAL")
             self._cache_db = db
         return self._cache_db
 
+    def _close_held(self) -> None:
+        """Both connections closed (call with _cache_lock, then lock, held: the order cache_db takes them in)."""
+        if self._cache_db is not None and self._cache_db is not self._db:
+            self._cache_db.close()
+        self._cache_db = None
+        if self._db is not None:
+            self._db.close()
+            self._db = None
+
     def close(self) -> None:
-        with self._cache_lock:
-            if self._cache_db is not None:
-                self._cache_db.close()
-                self._cache_db = None
-        with self.lock:
-            if self._db is not None:
-                self._db.close()
-                self._db = None
+        with self._cache_lock, self.lock:
+            self._close_held()
+
+    def release(self) -> None:
+        """
+        Its file let go until use_file (練習データを最初に戻す: the practice's
+        is thrown away and made again): closed, and not opened again by what
+        asks meanwhile (another thread's read, the status bar): Windows would
+        refuse to delete it then.
+        """
+        with self._cache_lock, self.lock:
+            self._close_held()
+            self._released = True
 
     def use_file(self, path: str) -> None:
         """
         Another file from now on (練習モード switched on or off): this one
         closed, the servers' state and the choice to work offline forgotten
-        (they were the other file's servers); the listeners told.
+        (they were the other file's servers); the listeners told. Closed and
+        the path changed at once: a read on another thread meanwhile opens
+        the new file, not the old one again.
         """
-        self.close()
-        with self.lock:
+        with self._cache_lock, self.lock:
+            self._close_held()
+            self._released = False
             self.path = path
             self.down_hosts = {}
             self.forced = False

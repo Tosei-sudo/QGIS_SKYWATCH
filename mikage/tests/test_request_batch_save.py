@@ -113,6 +113,35 @@ def test_a_request_the_server_refuses_fails_alone_and_saving_it_again_is_no_conf
     assert len(again.saved) == 1 and not again.failed
 
 
+def test_a_save_whose_answer_was_lost_then_one_that_failed_then_one_more_is_no_conflict():
+    """
+    The same request saved three times: the first goes through but its answer is lost, the second is refused
+    (not saved), the third: the ledger holds the first, which is ours (not someone else's change).
+    """
+    from mikage.core.request.store import save_request
+
+    store, fake, client, mine = _ledger(1)
+    edits = {"n": 0}
+
+    def answer(url, form):
+        if url.endswith("/applyEdits"):
+            edits["n"] += 1
+            if edits["n"] == 1:
+                fake(url, form)
+                raise EsriError("応答なし")  # (saved on the ledger: the answer lost)
+            if edits["n"] == 2:
+                return json.dumps({"error": {"code": 400, "message": "ロック中"}}).encode()
+        return fake(url, form)
+
+    lossy = EsriClient(answer)
+    req = replace(mine[0], priority=10)
+    for t in (FIRST + H, FIRST + 2 * H):
+        with pytest.raises(EsriError):
+            save_request(lossy, store, None, req, t)
+    saved = save_request(lossy, store, None, replace(req, priority=30), FIRST + 3 * H)
+    assert saved.priority == 30 and edits["n"] == 3
+
+
 def test_a_batch_that_cannot_be_sent_fails_alone_and_the_next_one_goes():
     store, fake, client, mine = _ledger(EDIT_BATCH + 10)
     out = save_requests(EsriClient(Refusing(fake, fail=1)), store, None, [replace(r, priority=10) for r in mine], FIRST + H)

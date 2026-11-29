@@ -438,6 +438,28 @@ def test_requests_lost_answers_and_saves_after_coming_back(tmp_path):
 
 
 
+def test_a_file_let_go_is_not_opened_again_until_another_is_used(tmp_path):
+    """練習データを最初に戻す: the practice's file let go is thrown away; what asks meanwhile does not open it again."""
+    import os
+
+    path = tmp_path / "offline.sqlite"
+    work = OfflineWork(str(path))
+    work.keep("request", "依頼", "R1", "save", {"request": {}}, None, False, "R1")
+    work.remember(URL + "/query", {"where": "1=1"}, b'{"features": []}')
+    assert work.total() == 1
+    work.release()
+    # The status bar asks what waits, a read on another thread keeps its answer: the file stays closed.
+    assert work.total() == 0
+    work.remember(URL + "/query", {"where": "1=1"}, b'{"features": []}')
+    assert work.cached(URL + "/query", {"where": "1=1"}) is not None
+    os.remove(path)  # (Windows refuses a file still open)
+    work.use_file(str(tmp_path / "again.sqlite"))
+    assert work.total() == 0 and work.cached(URL + "/query", {"where": "1=1"}) is None
+    work.keep("request", "依頼", "R2", "save", {"request": {}}, None, False, "R2")
+    assert work.total() == 1 and (tmp_path / "again.sqlite").exists()
+    work.close()
+
+
 def test_screens_do_not_wait_for_the_cache_being_written(tmp_path):
     """
     2026-11-18: an answer was written to the cache (and the cache trimmed) under the lock the screens take to ask
