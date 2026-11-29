@@ -1020,7 +1020,9 @@ class OrgAreasPanel(QWidget):
             def got(area: OrgArea) -> None:
                 if self.draft is not None and self.draft.key == area.key:
                     self.draft = replace(self.draft, rings=area.rings)
-                    self._start_vertex_edit()
+                    # Not started when 「頂点を直す」 was pressed again (cancelled) while it was read.
+                    if self.vertex_button.isChecked():
+                        self._start_vertex_edit()
 
             self.book.shape(d, got, lambda m: (self.vertex_button.setChecked(False), self.say(self.tr("形を取得できない: {m}").format(m=m))))
             return

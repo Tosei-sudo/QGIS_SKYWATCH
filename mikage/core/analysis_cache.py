@@ -6,9 +6,11 @@ analysis again, or another one on the same tables, reads nothing twice.
 
 - A layer that says when its data last changed (its information's
   editingInfo.dataLastEditDate, else lastEditDate) is read again as soon as
-  that changes (its information is asked every run anyway).
+  that changes (its information is asked again each run: one asked within
+  the last minute is used, LayerInfos.fresh).
 - What the plugin itself sends to a layer (applyEdits …: core/esri.py)
-  forgets that layer's answers.
+  forgets that layer's answers, and an answer asked before and come after
+  is not kept (`since`).
 - 「一覧を更新」 forgets them all. Kept in this QGIS only (never on disk), at
   most MAX_ROWS rows in all (the oldest go first).
 
@@ -48,6 +50,21 @@ class _Entry:
 
 _lock = threading.Lock()
 _entries: list[_Entry] = []
+#: How many times each layer's answers (and all of them) were forgotten: an answer asked before an edit of the plugin
+#: and come after it is not kept (`since`: mark() before it was asked), as it may be of the rows before the edit.
+_forgotten: dict[str, int] = {}
+_cleared = 0
+
+
+def mark(url: str) -> tuple:
+    """Where the forgetting of a layer's answers is (asked before a query: its answer kept with `since`)."""
+    with _lock:
+        return _cleared, _forgotten.get((url or "").rstrip("/"), 0)
+
+
+def _since_kept(url: str, since: Optional[tuple]) -> bool:
+    """Whether nothing of the layer was forgotten since `since` (None: not asked)."""
+    return since is None or (_cleared, _forgotten.get((url or "").rstrip("/"), 0)) == since
 
 
 def stamp_of(info: Any) -> Optional[float]:
@@ -89,11 +106,13 @@ def features(url: str, where: str, token: Optional[str], fields: Optional[frozen
 
 
 def keep_features(url: str, where: str, token: Optional[str], fields: Optional[frozenset], geometry: bool, stamp: Optional[float],
-                  found: list, minutes: float, now: Optional[float] = None) -> None:
+                  found: list, minutes: float, now: Optional[float] = None, since: Optional[tuple] = None) -> None:
     if minutes <= 0 or len(found) > MAX_ROWS:
         return
     key = _key("query", url, where, token)
     with _lock:
+        if not _since_kept(url, since):
+            return
         _entries[:] = [e for e in _entries if not (e.key == key and e.fields == fields and e.geometry == geometry)]
         _entries.append(_Entry(key, fields, geometry, stamp, time.monotonic() if now is None else now, features=found))
         _trim()
@@ -113,11 +132,13 @@ def count(url: str, where: str, token: Optional[str], stamp: Optional[float], mi
 
 
 def keep_count(url: str, where: str, token: Optional[str], stamp: Optional[float], n: int, minutes: float,
-               now: Optional[float] = None) -> None:
+               now: Optional[float] = None, since: Optional[tuple] = None) -> None:
     if minutes <= 0:
         return
     key = _key("count", url, where, token)
     with _lock:
+        if not _since_kept(url, since):
+            return
         _entries[:] = [e for e in _entries if e.key != key]
         _entries.append(_Entry(key, None, False, stamp, time.monotonic() if now is None else now, count=n))
         _trim()
@@ -139,11 +160,14 @@ def forget(url: str) -> None:
     url = (url or "").rstrip("/")
     with _lock:
         _entries[:] = [e for e in _entries if e.key[1] != url]
+        _forgotten[url] = _forgotten.get(url, 0) + 1
 
 
 def clear() -> None:
+    global _cleared
     with _lock:
         _entries.clear()
+        _cleared += 1
 
 
 def _trim() -> None:

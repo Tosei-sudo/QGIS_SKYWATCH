@@ -220,12 +220,12 @@ def ai_and_catalog(page=1000, fake=None):
     return fake, tables
 
 
-def run(fake, tables, sql, values=None, conditions=None, plan=True, limit=100_000, readers=None, minutes=0):
+def run(fake, tables, sql, values=None, conditions=None, plan=True, limit=100_000, readers=None, minutes=0, client=None):
     """The rows of the SQL (sorted) and each table's (rows, note); `plan` False: every table read whole, as before."""
     values, conditions, readers = values or {}, conditions or {}, readers or {}
     used = referenced(sql, [t.name for t in tables])
     prepared = [(t, readers.get(t.name)) for t in tables if t.name in used]
-    client = EsriClient(fake)
+    client = client or EsriClient(fake)
     if plan:
         reading = prepare_reads(client, prepared, sql, values, conditions, wants_shape(sql), cache_minutes=minutes)
         reads = read_tables(client, reading, conditions, limit, cache_minutes=minutes)
@@ -375,6 +375,36 @@ def test_answers_are_kept_until_the_layer_changes_or_the_minutes_pass(monkeypatc
     run(fake, tables, sql, minutes=0)
     run(fake, tables, sql, minutes=0)
     assert len(asked(fake, AI)) == 3
+
+
+def test_the_layers_last_change_is_asked_again_not_taken_from_the_information_kept_for_the_plugin():
+    """The plugin keeps each layer's information 10 minutes (LayerInfos): an analysis asks it again for its last change."""
+    from mikage.core.esri import LayerInfos
+
+    fake, tables = ai_and_catalog(page=50)
+    clock = [1000.0]
+    client = EsriClient(fake, layers=LayerInfos(clock=lambda: clock[0]))
+    sql = "SELECT COUNT(*) FROM TBL_AI_RESULT WHERE MODEL = 'm1'"
+    fake.layers[AI].extra = {"editingInfo": {"dataLastEditDate": 1}}
+    assert run(fake, tables, sql, minutes=5, client=client)[0] == [(3,)]
+    # Someone else adds a row a minute later: not answered from what was kept.
+    fake.layers[AI].extra = {"editingInfo": {"dataLastEditDate": 2}}
+    fake.layers[AI].add({"IMAGE_ID": "I7", "MODEL": "m1", "SCORE": 0.1})
+    clock[0] += 61
+    assert run(fake, tables, sql, minutes=5, client=client)[0] == [(4,)]
+
+
+def test_an_answer_asked_before_an_edit_of_the_plugin_and_come_after_is_not_kept():
+    url, where = AI, "1=1"
+    since = analysis_cache.mark(url)
+    analysis_cache.forget(url)  # (the plugin's applyEdits, while the query was on its way)
+    analysis_cache.keep_features(url, where, None, None, False, 1.0, [{"a": 1}], 5, since=since)
+    analysis_cache.keep_count(url, where, None, 1.0, 1, 5, since=since)
+    assert analysis_cache.features(url, where, None, None, False, 1.0, 5) is None
+    assert analysis_cache.count(url, where, None, 1.0, 5) is None
+    since = analysis_cache.mark(url)
+    analysis_cache.keep_features(url, where, None, None, False, 1.0, [{"a": 1}], 5, since=since)
+    assert analysis_cache.features(url, where, None, None, False, 1.0, 5)[0] == [{"a": 1}]
 
 
 def test_the_plan_of_reading_says_what_goes_to_the_server():

@@ -72,6 +72,8 @@ class Answer:
     seconds: float = 0.0
     #: The columns' labels (for the table's headings).
     labels: dict = field(default_factory=dict)
+    #: The conversation it was asked in (DataChat.conversation): one asked before 「新しい話」 does not go on in the new one.
+    conversation: int = 0
 
     def describe(self) -> str:
         """「どう調べたか」."""
@@ -87,6 +89,8 @@ class DataChat(QObject):
         self.assistant = context.text_assist
         #: The earlier questions answered (for a follow-up), at most core/data_chat.HISTORY used.
         self.history: list[dc.Turn] = []
+        #: Which conversation it is (one more at each 「新しい話」): what is answered for an earlier one is not added to `history`.
+        self.conversation = 0
         self._schema: Optional[dc.Schema] = None
         self._values: dict = {}
         self._read_at = 0.0
@@ -124,7 +128,9 @@ class DataChat(QObject):
         self._schema, self._values, self._read_at = None, {}, 0.0
 
     def new_conversation(self) -> None:
+        """「新しい話」: the questions before not followed on; one still being answered not added to it either."""
         self.history = []
+        self.conversation += 1
 
     def _periods(self) -> dc.Periods:
         return dc.Periods(datetime.now(JST).replace(tzinfo=None))
@@ -207,7 +213,7 @@ class DataChat(QObject):
             return False
         self._busy, self._cancelled = True, False
         started = time.monotonic()
-        answer = Answer(question)
+        answer = Answer(question, conversation=self.conversation)
 
         def finish() -> None:
             self._busy, self._asked, self._task = False, None, None
@@ -309,6 +315,11 @@ class DataChat(QObject):
 
         self._task = run_task(self.tr("ミカゲと話す: 読み込み"), work, over, lambda m: failed(m, False))
 
+    def _followed(self, answer: Answer) -> None:
+        """An answer kept for a follow-up: of this conversation only (「新しい話」 pressed while it was answered: not)."""
+        if answer.conversation == self.conversation:
+            self.history.append(dc.Turn(answer.question, answer.sql))
+
     def _write_answer(self, schema: dc.Schema, periods: dc.Periods, answer: Answer, finish, stage) -> None:
         result = answer.result
         columns, rows = list(result.columns), list(result.rows)
@@ -326,14 +337,14 @@ class DataChat(QObject):
                     f="・".join(flags), t=text[:200]))
             else:
                 answer.sentence, answer.by_model = text, True
-            self.history.append(dc.Turn(answer.question, answer.sql))
+            self._followed(answer)
             finish()
 
         def failed(message: str) -> None:
             answer.sentence, answer.by_model = plain, False
             if message != "取消":
                 answer.notes.append(self.tr("答えの文を作れなかった（{m}）。プログラムの文にした").format(m=message))
-            self.history.append(dc.Turn(answer.question, answer.sql))
+            self._followed(answer)
             finish()
 
         if self._cancelled:

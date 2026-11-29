@@ -521,7 +521,8 @@ def read_esri(client: Any, table: Table, where: str = "", shape: bool = False, l
             raise AnalysisError(f"{table.name} の読み込み条件: {error}") from None
     notes = notes if notes is not None else []
     try:
-        info = client.layer(table.url, token)
+        # Asked again (one of the last minute taken): when its data last changed says whether what is kept is still so.
+        info = client.layer(table.url, token, refresh=True)
         layer_fields = [f for f in info.raw.get("fields") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
         geometry = bool(info.geometry_type) and shape
         full = esri_columns(table, layer_fields)
@@ -585,9 +586,10 @@ def _esri_features(client: Any, table: Table, info: Any, clauses: Sequence[str],
             if notes is not None:
                 notes.append(f"cache:{got[1]:.0f}")
             return got[0]
+        since = analysis_cache.mark(table.url)
         found = client.query_all(table.url, where, token, out_fields=",".join(names) if names is not None else "*",
                                  geometry=geometry, limit=limit, cancelled=cancelled)
-        analysis_cache.keep_features(table.url, where, token, wanted, geometry, stamp, found, cache_minutes)
+        analysis_cache.keep_features(table.url, where, token, wanted, geometry, stamp, found, cache_minutes, since=since)
         if notes is not None:
             notes.append("read")
         return found

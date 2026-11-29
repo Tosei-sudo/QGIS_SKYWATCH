@@ -121,6 +121,15 @@ class CardWork(QObject):
         self.failures: dict[str, tuple[float, str]] = {}
         self._closed = False
         self._written = 0
+        #: Which settings the jobs are of (one more at each restart), and the running one's: its answer is dropped
+        #: when they changed meanwhile (a file found with pathMappings of before), and its key may be asked again.
+        self.generation = 0
+        self._running_generation = 0
+
+    def restart(self) -> None:
+        """The settings changed: every job may be asked again (failed ones too); the one running now is of the old ones."""
+        self.generation += 1
+        self.failures.clear()
 
     def failure(self, key: str) -> Optional[str]:
         """Why a job failed lately (None: not failed, or long enough ago to be tried again)."""
@@ -138,7 +147,8 @@ class CardWork(QObject):
         waiting = []
         for job in jobs:
             key = job[0]
-            if key in seen or key == self._running or self.failure(key) is not None:
+            running = key == self._running and self._running_generation == self.generation
+            if key in seen or running or self.failure(key) is not None:
                 continue
             seen.add(key)
             waiting.append(job)
@@ -152,6 +162,7 @@ class CardWork(QObject):
         if self._closed or self._running is not None or not self._waiting:
             return
         key, work, done, failed = self._waiting.pop(0)
+        generation = self._running_generation = self.generation
         self._running = key
 
         def guarded(task):
@@ -170,14 +181,17 @@ class CardWork(QObject):
                 return
             self._running, self._task = None, None
             if not self._closed:
-                done(value)
+                if generation == self.generation:
+                    done(value)
                 self._next()
 
         def fail(message: str) -> None:
             self._running, self._task = None, None
-            self.failures[key] = (time.monotonic(), message)
+            if generation == self.generation:
+                self.failures[key] = (time.monotonic(), message)
             if not self._closed:
-                failed(message)
+                if generation == self.generation:
+                    failed(message)
                 self._next()
 
         self._task = run_task("新着画像のカード", guarded, finish, fail, hidden=True)

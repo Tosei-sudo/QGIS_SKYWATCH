@@ -1039,13 +1039,14 @@ def _count(client: Any, table: Table, clauses: Sequence[str], token: Optional[st
     known = analysis_cache.count(table.url, where, token, stamp, minutes)
     if known is not None:
         return known
+    since = analysis_cache.mark(table.url)
     try:
         n = client.ask(f"{table.url}/query", {"where": where, "returnCountOnly": "true"}, token).get("count")
     except EsriError:
         return None
     if not is_number(n):
         return None
-    analysis_cache.keep_count(table.url, where, token, stamp, int(n), minutes)
+    analysis_cache.keep_count(table.url, where, token, stamp, int(n), minutes, since=since)
     return int(n)
 
 
@@ -1064,7 +1065,8 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
     for r in reads:
         if r.esri:
             try:
-                r.info = client.layer(r.table.url)
+                # Asked again (one of the last minute taken): its data's last change decides what is kept (analysis_cache).
+                r.info = client.layer(r.table.url, refresh=True)
             except EsriError as error:
                 # Read as before (read_esri says what is wrong).
                 r.problem = str(error)

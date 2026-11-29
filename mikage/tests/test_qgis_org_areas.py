@@ -3,6 +3,8 @@
 interest named on the 新着画像 cards after the person's own, and edited by
 everyone in the 「組織」 tab of 「関心地域・地点」 (and its categories).
 """
+from dataclasses import replace
+
 import pytest
 
 pytest.importorskip("qgis.core")
@@ -200,6 +202,23 @@ def test_the_shape_from_a_feature_and_the_vertex_tool(org):
     panel.save()
     assert wait_for(lambda: not panel._saving and len(places.rows) == 4)
     assert len(places.rows[-1]["geometry"]["rings"][0]) == 5
+
+
+def test_the_vertex_tool_let_go_while_the_shape_is_read_does_not_start_after(org, monkeypatch):
+    p, iface, _places, _c, _fake = org
+    dock, panel = panel_of(p)
+    panel.choose("NA-000101")
+    panel.draft = replace(panel.draft, rings=None)  # (a place name's shape, not read with the list)
+    asked = []
+    monkeypatch.setattr(panel.book, "shape", lambda area, done, failed=None: asked.append((area, done)))
+    panel.vertex_button.setChecked(True)
+    assert asked and "形を取得中" in panel.status.text()
+    # Pressed again (let go) before the shape comes: no edit layer, no vertex tool, after it comes either.
+    panel.vertex_button.setChecked(False)
+    area, done = asked[0]
+    done(replace(area, rings=[[[139.65, 35.55], [139.7, 35.55], [139.7, 35.6], [139.65, 35.55]]]))
+    assert panel._edit_layer is None and not panel._editing_vertices()
+    assert not any(layer.customProperty(org_areas_panel.EDIT_LAYER) for layer in QgsProject.instance().mapLayers().values())
 
 
 def test_a_personal_area_becomes_the_organisations(org):
