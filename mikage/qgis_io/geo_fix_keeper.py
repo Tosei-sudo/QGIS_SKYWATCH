@@ -23,7 +23,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from ..core import edit_stamp
-from ..core.geo_fix import GeoFix, delete_fix, fix_from_json, key_of, load_fixes, newest_for, save_fix
+from ..core.geo_fix import GeoFix, delete_fix, fix_from_json, load_fixes, newest_for, save_fix
 from ..core.edit_stamp import now_ms
 from . import geo_fix_io
 from .tasks import run_task
@@ -232,21 +232,6 @@ class FixKeeper(QObject):
         self._start(TASK_SAVE, work, forget, failed or self._say_failed)
 
     # ---- putting a correction on a layer ----
-
-    def dem_box(self, layer) -> Optional[tuple]:
-        """The area of the DEM a layer needs (its file's footprint with room for the terrain's moves), None when unknown."""
-        from . import shift_io
-
-        try:
-            base = geo_fix_io.open_base(shift_io.original_source(layer).split("|")[0])
-        except geo_fix_io.GeoFixError:
-            return None
-        box = base.footprint()
-        if box is None:
-            return None
-        west, south, east, north = box
-        mx, my = (east - west) * 0.2 + 0.03, (north - south) * 0.2 + 0.03
-        return west - mx, south - my, east + mx, north + my
 
     def fetch_dem(self, box: tuple, cancelled: Callable[[], bool] = lambda: False, progress=lambda _p: None) -> str:
         """The DEM's file over an area (in a task): '' without `dem`."""

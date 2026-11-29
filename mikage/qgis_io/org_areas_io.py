@@ -24,7 +24,7 @@ from qgis.PyQt.QtGui import QColor
 
 from ..core.named_areas import (
     DEFAULT_COLOR, AreaCategory, AreaList, NamedAreaSettings, OrgArea, area_color, area_sort_key, category_counts,
-    areas_at, category_sort_key, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
+    areas_at, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
     save_category, settings_for,
 )
 from .catalog_io import footprint
@@ -305,9 +305,6 @@ class OrgAreaBook(QObject):
 
     def color(self, area: OrgArea) -> str:
         return area_color(area, self.categories, DEFAULT_COLOR)
-
-    def sorted_categories(self) -> list[AreaCategory]:
-        return sorted(self.categories, key=category_sort_key)
 
     def geometry(self, area: OrgArea) -> Optional[QgsGeometry]:
         if area.key not in self._geometries or self._geometries[area.key] is None and area.has_shape:

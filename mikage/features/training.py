@@ -50,7 +50,7 @@ from ..core.training.api import (
 )
 from ..qgis_io import settings, training_io
 from ..qgis_io.catalog_io import local_path
-from ..qgis_io.tasks import error_text, run_task
+from ..qgis_io.tasks import Cancelled, error_text, run_task
 from ..ui.exercise_authoring import ExerciseAuthoring
 from ..ui.exercise_grades import GradesDialog
 from ..ui.exercise_run import ExerciseRun, result_line
@@ -1047,6 +1047,8 @@ class Training(Feature):
             try:
                 exercises = client.query_all(tables.exercises, "1=1", tokens[tables.exercises], geometry=False, cancelled=cancelled,
                                              limit=20_000)
+            except Cancelled:
+                raise
             except Exception as error:  # noqa: BLE001 (the results still shown, their exercises by their titles)
                 exercises, note = [], tr("問題の表の取得に失敗（結果にある問題だけ表示）: {e}").format(e=error_text(error))
             return results, exercises, note

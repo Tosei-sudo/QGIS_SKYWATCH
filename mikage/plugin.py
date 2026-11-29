@@ -26,7 +26,7 @@ from .core.preload import StartupClock
 from .core.roles import ALGORITHM_FEATURES, refusal as role_refusal
 from .features import ai, analysis, chat, enhance, events, images, layers, maps, observations, plan, platform, rendering, requests, training
 from .features.base import Feature, disconnect, icon
-from .plugin_api import OBSERVATION_FUNCTIONS, PluginApi  # noqa: F401 (scripts and tests import them from here)
+from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it from here)
 from .processing_provider import analysis_algorithm, append_algorithm, cloud_algorithm, detect_algorithm
 from .processing_provider.provider import SatObsProvider
 from .qgis_io import local_copy_io, map_tools, network, overviews_io, tasks

@@ -83,8 +83,6 @@ TARGETS = (
     "id", "managementNo", "identificationNo", "linkId", "result", "reason", "plannedAt", "satellite", "name", "externalId",
     "geometry", "centerLat", "centerLon", "bboxWest", "bboxSouth", "bboxEast", "bboxNorth", "day", "system",
 )
-#: Targets whose columns are joined by a space (a date and a time in two columns).
-JOINED = ("plannedAt", "day", "reason", "name")
 NUMBER_TARGETS = ("centerLat", "centerLon", "bboxWest", "bboxSouth", "bboxEast", "bboxNorth")
 #: How a `geometry` column is written (the order files' kinds, §8.4); WKT and GeoJSON are known by themselves.
 GEOMETRIES = ("wkt", "geojson", "bbox", "center", "centerRadius", "vertices", "centerGeojson")

@@ -88,6 +88,8 @@ class AlertDialog(QDialog):
         self._filling = False
         #: 通報 put out but not in the log table yet (its write failed): (format, items, lines, moment, batch), for 「記録し直す」.
         self._unlogged: list[tuple] = []
+        #: 通報 put out whose write to the log table is under way (same shape as `_unlogged`).
+        self._writing: list[tuple] = []
         layout = QVBoxLayout(self)
         self.note = plain_label(QLabel())
         self.note.setWordWrap(True)
@@ -299,13 +301,14 @@ class AlertDialog(QDialog):
         records, levels = list(book.records), book.confidences()
         start, end, by = _ms(self.start_edit), _ms(self.end_edit), self.by_select.currentData()
         again = self.again_check.isChecked()
+        held = self._not_logged()
         tokens = {k: self._token(getattr(s, k)) for k in ("rules", "geofences", "named_areas", "countries", "table")}
         scoped = book.scoped
 
         def work(_task):
             rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
-            done = set() if again or not s.table else reported_ids(client, s, tokens["table"])
+            done = set() if again or not s.table else reported_ids(client, s, tokens["table"]) | held
             period, history = records, records
             if scoped:
                 # A shared store: the records of the period, and those before them around them (for the rarity).
@@ -324,6 +327,10 @@ class AlertDialog(QDialog):
         def finished(result) -> None:
             self.pick_button.setEnabled(True)
             picked, rules, problems = result
+            if not again:
+                # Put out while this was read (not in the log table yet): not listed again.
+                out = self._not_logged()
+                picked = [i for i in picked if i.record.id not in out]
             ids = {i.record.id for i in picked}
             # Records added by hand stay first (unless picked by the conditions too); those picked follow, highest score first.
             self.items = [i for i in self.items if i.manual and i.record.id not in ids] + picked
@@ -360,6 +367,7 @@ class AlertDialog(QDialog):
         book = self.dock.book
         history, levels = (list(book.records), book.confidences()) if book else ([], [])
         scoped = book is not None and book.scoped
+        held = self._not_logged()
 
         def work(_task):
             nonlocal history
@@ -367,7 +375,7 @@ class AlertDialog(QDialog):
                 wanted = history_query(records, s.score)
                 history = book.fetch(wanted) if wanted is not None else records
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
-            done = reported_ids(client, s, tokens["table"], ids=[o.id for o in records]) if s.table else set()
+            done = reported_ids(client, s, tokens["table"], ids=[o.id for o in records]) | held if s.table else set()
             points = points_of(records)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"])
             countries = areas_at(client, s.countries, points, tokens["countries"])
@@ -598,8 +606,10 @@ class AlertDialog(QDialog):
         fmt, items, lines, at, batch = job
         again = said is None
         repo = self.log_repository()
+        self._writing.append(job)
 
         def logged(n: int) -> None:
+            self._writing.remove(job)
             if job in self._unlogged:
                 self._unlogged.remove(job)
             self._render_relog()
@@ -611,6 +621,7 @@ class AlertDialog(QDialog):
                 after(message)
 
         def failed(message: str) -> None:
+            self._writing.remove(job)
             if job not in self._unlogged:
                 self._unlogged.append(job)
             self._render_relog()
@@ -624,6 +635,13 @@ class AlertDialog(QDialog):
 
         write = repo.write_log_again if again else repo.write_log
         run_task(self.tr("通報の記録"), lambda _t: write(fmt, items, lines, at, batch), logged, failed)
+
+    def _not_logged(self) -> set[str]:
+        """
+        The records put out whose lines are not in the log table yet (being written, or the write failed): 抽出 and
+        「通報に追加」 take them as 通報済み (the server does not know them yet), so they are not put out twice.
+        """
+        return {i.record.id for job in (*self._writing, *self._unlogged) for i in job[1]}
 
     def log_again(self) -> None:
         """「記録し直す」: each 通報 put out and not logged written to the log table again (its rows that went in not added twice)."""

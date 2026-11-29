@@ -35,7 +35,7 @@ from ..core.request.api import (
     GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, check_group, members_text,
     order_changes, same, users_of,
 )
-from ..qgis_io.tasks import run_task
+from ..qgis_io.tasks import Cancelled, run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
@@ -282,6 +282,8 @@ class RequestGroupDialog(QDialog):
             fields = repo.group_table_fields()
             try:
                 counts = repo.group_counts(task.isCanceled)
+            except Cancelled:
+                raise
             except Exception:  # noqa: BLE001 (the list without the counts; deleting then asks the ledger)
                 counts = None
             users = []

@@ -160,7 +160,7 @@ class Converter:
             feedback.pushWarning(tr("{head}{why}: {n} 件").format(head=head, why=why, n=n))
 
 
-def common_parameters(alg, with_fields: bool) -> None:
+def common_parameters(alg) -> None:
     """The parameters both algorithms share (method, model, size rules)."""
     alg.addParameter(QgsProcessingParameterEnum(alg.METHOD, tr("向きと輪郭の求め方"), [tr(x) for x in METHOD_LABELS], defaultValue=0))
     labels = [m.label for m in sam_models()[0]] + [tr("ファイルを指定（下の欄）")]
@@ -300,7 +300,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFeatureSource(self.INPUT, tr("点のアノテーション"), [QgsProcessing.SourceType.TypeVector]))
         self.addParameter(QgsProcessingParameterRasterLayer(self.RASTER, tr("画像（輪郭を求める。「画像を見ない」なら不要）"), optional=True))
-        common_parameters(self, True)
+        common_parameters(self)
         for key, label in ((self.CLASS_FIELD, "クラスのフィールド（クラスごとの長さ用。空で class・種別 など）"),
                            (self.LENGTH_FIELD, "長さのフィールド（空で length_m・長さ など）"),
                            (self.WIDTH_FIELD, "幅のフィールド（空で width_m・幅 など）"),
@@ -450,7 +450,7 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
         self.addParameter(QgsProcessingParameterFile(self.DATASET, tr("教師データセット（.json）"), extension="json"))
-        common_parameters(self, False)
+        common_parameters(self)
         self.addParameter(QgsProcessingParameterNumber(self.POINT_SIZE, tr("点とみなす枠の大きさ（画素以下）"),
                                                        QgsProcessingParameterNumber.Type.Double, 2, False, 0))
         self.addParameter(QgsProcessingParameterNumber(self.PIXEL_SIZE, tr("地図座標のない画像の画素の大きさ（m、0 で長さを画素で）"),

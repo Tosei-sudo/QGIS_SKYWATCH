@@ -33,7 +33,7 @@ from ..core.obs.api import (
 )
 from ..core.obs.api import RecordQuery, merged
 from ..core.time_zone import format_time
-from ..qgis_io.tasks import error_text, run_task
+from ..qgis_io.tasks import Cancelled, error_text, run_task
 from .list_views import column_menus
 from .docks import ask_no
 from .fit import fit_text
@@ -396,6 +396,8 @@ class HandoverDialog(QDialog):
                 for repo in stores:
                     try:
                         data.requests += open_requests(repo.load_requests(task.isCanceled), now, repo.store.label)
+                    except Cancelled:
+                        raise
                     except Exception as error:  # noqa: BLE001
                         problems.append(f"撮像依頼（{repo.store.label}）: {error_text(error)}")
             if source:

@@ -32,7 +32,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Callable, Iterable, Optional, Sequence
 
 from .obs.api import unseen_label
@@ -738,7 +738,3 @@ def translated(raw: str, note: str) -> Draft:
     notes = (f"日本語が残る「{'・'.join(left[:3])}」",) if left else ()
     return Draft(text, foreign_numbers(note, text), notes=notes)
 
-
-def today_of(now_ms: float) -> date:
-    """The local date of a moment (ms)."""
-    return datetime.fromtimestamp(now_ms / 1000).date()

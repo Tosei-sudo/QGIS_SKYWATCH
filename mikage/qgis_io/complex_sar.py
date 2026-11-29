@@ -87,11 +87,6 @@ def outputs_of(ds) -> list[Output]:
     return []
 
 
-def is_complex(path: str) -> bool:
-    """Whether the image at `path` is one shown as amplitude (False when GDAL cannot open it)."""
-    return bool(_outputs_at(path))
-
-
 def _outputs_at(path: str) -> list[Output]:
     gdal.PushErrorHandler("CPLQuietErrorHandler")
     try:

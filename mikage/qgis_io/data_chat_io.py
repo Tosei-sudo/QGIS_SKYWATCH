@@ -90,7 +90,6 @@ class DataChat(QObject):
         self._schema: Optional[dc.Schema] = None
         self._values: dict = {}
         self._read_at = 0.0
-        self._config_key: Any = None
         self._busy = False
         self._cancelled = False
         self._asked = None

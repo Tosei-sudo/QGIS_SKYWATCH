@@ -617,6 +617,31 @@ def test_an_alert_is_put_out_at_once_and_logged_behind_again_when_it_failed(plug
     assert not dialog.relog_button.isVisibleTo(dialog)
 
 
+def test_an_alert_put_out_and_not_logged_yet_is_not_picked_again(plugin):
+    """
+    Its log write failed: the server does not know it is 通報済み, so 抽出 and 「通報に追加」 take it as 通報済み
+    from the dialog (not put out twice); 「通報済みも含める」 lists it all the same.
+    """
+    p, iface, dock, tmp_path = plugin
+    fake, log = _setup(p, tmp_path, {"notifyOnSave": False})
+    b = dock.book.add(139.7, 35.6, object="船B", kind="船舶", activity="航行")
+    dialog = dock.add_to_alerts([])
+    dialog.pick()
+    assert wait_for(lambda: dialog.lines_table.rowCount() == 1)
+    fake.fail_next = {"error": {"code": 500, "message": "busy"}}
+    dialog.send()
+    assert wait_for(lambda: dialog.relog_button.isVisibleTo(dialog))
+    dialog.pick()
+    assert wait_for(lambda: "0 件を抽出" in dialog.status.text())
+    assert dialog.lines_table.rowCount() == 0
+    dialog.add_records([b])
+    assert wait_for(lambda: "手動で 1 件を追加（うち通報済み 1 件）" in dialog.status.text())
+    dialog.items = []
+    dialog.again_check.setChecked(True)
+    dialog.pick()
+    assert wait_for(lambda: dialog.lines_table.rowCount() == 1)
+
+
 def test_an_alert_logged_again_after_a_lost_answer_is_not_logged_twice(plugin):
     p, iface, dock, tmp_path = plugin
     fake, log = _setup(p, tmp_path, {"notifyOnSave": False})

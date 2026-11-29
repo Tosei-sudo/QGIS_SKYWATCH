@@ -19,7 +19,7 @@ from qgis.core import QgsDateTimeRange, QgsProject, QgsRasterLayer, QgsTemporalN
 from qgis.PyQt.QtCore import QCoreApplication, QDateTime, QTimeZone
 from qgis.PyQt.QtWidgets import (
     QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QWidget,
 )
 
 from ..core.moving import FEED_TYPES, KINDS, ROLES, FeedConfig, feed_type_of, feed_url, history_rows

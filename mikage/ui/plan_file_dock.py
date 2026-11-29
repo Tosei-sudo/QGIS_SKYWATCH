@@ -79,7 +79,7 @@ from ..qgis_io import settings
 from ..qgis_io.geometry import from_wgs84
 from ..qgis_io.network import get_bytes
 from ..qgis_io.request_io import load_schema
-from ..qgis_io.tasks import error_text, run_task
+from ..qgis_io.tasks import Cancelled, error_text, run_task
 from .docks import PluginDock, plain_label, plain_tip
 from .emphasis import emphasize
 from .flow_layout import FlowLayout
@@ -492,6 +492,8 @@ class PlanFileDock(PluginDock):
                     requests = followed.requests
                     if followed.result is not None:
                         notes += [t for t in (followed.result.text(),) if t] + followed.result.problems
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with the requests' areas as they are, said so)
                     notes.append(f"地域の形に合わせられず、依頼の今の範囲で計算（{error_text(error)}）")
             groups, note = repo.read_groups(task.isCanceled)
@@ -511,6 +513,8 @@ class PlanFileDock(PluginDock):
                     covered, more = repo.read_covered(catalog, catalog_token, requests, day, history,
                                                       self.context.satellite_names(repo.client, task.isCanceled), task.isCanceled)
                     notes += more
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with the whole areas, said so)
                     notes.append(f"撮像済み・撮像待ちの範囲を読めず、範囲全体で計算（{error_text(error)}）")
             task.progress(60)
@@ -520,6 +524,8 @@ class PlanFileDock(PluginDock):
             if places and forecast is not None:
                 try:
                     forecasts = fetch_clouds(forecast, places, lambda url: get_bytes(url, authcfg), task.isCanceled)
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without the weather)
                     notes.append(f"雲量予報の取得に失敗（{error_text(error)}）")
             elif places:
@@ -542,6 +548,8 @@ class PlanFileDock(PluginDock):
             if store.same_geometry:
                 try:
                     last_looks = repo.read_last_looks(requests, day, task.isCanceled)
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without it, said so)
                     notes.append(f"前回の撮り方を読めず、それなしで計算（{error_text(error)}）")
             quotas = QuotaData()
@@ -549,6 +557,8 @@ class PlanFileDock(PluginDock):
                 # What the yearly quotas have left (年間撮像上限): the shots of their years, as 照合 left them.
                 try:
                     quotas = repo.read_quota_data([day], task.isCanceled)
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without the quotas, said so)
                     notes.append(f"年間撮像上限を読めず、上限なしで計算（{error_text(error)}）")
                 notes += quotas.problems[:3]
@@ -557,6 +567,8 @@ class PlanFileDock(PluginDock):
                 # 軌道の使用時間: the shots of the days before and after handed out on the day's passes count too.
                 try:
                     others = repo.read_other_uses(day, task.isCanceled)
+                except Cancelled:
+                    raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with its own shots only, said so)
                     notes.append(f"前後の日の撮像の使用時間を読めず、この日の撮像だけで計算（{error_text(error)}）")
             outage_line = summary_text(day_sats, *day_bounds(day), now)

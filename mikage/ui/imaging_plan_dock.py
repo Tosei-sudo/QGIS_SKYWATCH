@@ -54,9 +54,7 @@ from .plan_dock.clouds import CloudsPart
 from .plan_dock.pairs import PairsPart
 from .plan_dock.reminders import RemindersPart
 from .plan_dock.outputs import OutputsPart
-from .plan_dock.common import (  # noqa: F401 (read from here too)
-    MAX_ROWS, OLD_COLOR, DAYS, REMIND_EVERY, _plain, _now_ms, Column, OpportunityModel,
-)
+from .plan_dock.common import DAYS, REMIND_EVERY, _now_ms, OpportunityModel
 
 
 class ImagingPlanDock(

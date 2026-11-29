@@ -23,7 +23,6 @@ from __future__ import annotations
 from typing import Any, Iterable, Sequence
 
 from ..ai_results import AiResult, recorded_tags
-from ..obs.api import AI_REJECTED as REJECTED  # noqa: F401 (read from here too)
 #: Results at or above this score need no look (確認不要) by default.
 SURE_SCORE = 0.8
 #: A wrong result's checked area reaches this share of its size around it, and at least `REJECT_MARGIN_M` metres.

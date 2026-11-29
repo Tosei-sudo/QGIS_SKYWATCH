@@ -65,12 +65,11 @@ class CatalogPort(Protocol):
         """The records listed, with what they are in the status line, the dock in front."""
 
     def search_area_period(self, start: str, end: str, corners: Optional[list] = None, anywhere: bool = False,
-                           sensor: Optional[str] = None, extent: bool = False, front: bool = True,
-                           searched: Optional[Callable[[Optional[tuple], str], None]] = None) -> None:
+                           sensor: Optional[str] = None, extent: bool = False) -> None:
         """
         Searched over a period (its days, "" open) and an area (its corners; `anywhere`: none; `extent`: the map's
-        extent without corners), the dock in front unless not `front`; `sensor`: the センサー box's (several separated
-        by 「、」; "" every sensor; None as it is); `searched((catalog, records, how many match), "")` or `(None, why)`.
+        extent without corners), the dock in front; `sensor`: the センサー box's (several separated by 「、」; "" every
+        sensor; None as it is).
         """
 
     def show_image_ids(self, ids: list, title: str = "") -> None:

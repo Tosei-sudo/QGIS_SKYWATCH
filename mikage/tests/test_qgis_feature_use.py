@@ -46,7 +46,7 @@ def start(tmp_path, monkeypatch, config: dict):
     path.write_text(json.dumps(config), encoding="utf-8")
     settings.set_config_source(str(path))
     settings.set_startup_layers_on(False)
-    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(transport))
+    monkeypatch.setattr(PluginContext, "esri", lambda self, background=False: EsriClient(transport))
     from mikage import classFactory
 
     iface = FakeIface()
@@ -287,6 +287,30 @@ def test_sent_to_the_table_with_the_roles_and_shown_least_used_first(plugin, mon
     dialog.export()
     text = path.read_text(encoding="utf-8-sig")
     assert text.startswith("ドック,機能,回数") and "撮像依頼" in text
+
+
+def test_a_failed_send_does_not_take_mikage_offline(plugin, monkeypatch):
+    """The counts' table busy (a 5xx): kept to send next time, and the server is not marked down for the user's work."""
+    from mikage.core.esri import BusyError
+
+    p, iface, store = plugin
+    keeper = p.feature_use
+    p.context.offline.enabled = True
+
+    def failing(url, form):
+        if url.endswith("/applyEdits"):
+            raise BusyError(code="E103", detail="HTTP 500")
+        return transport(url, form)
+
+    monkeypatch.setattr(PluginContext, "esri", lambda self, background=False: EsriClient(
+        self.offline.transport(failing, background=background)))
+    menu, action = submenu_of(p, "撮像依頼")
+    menu.aboutToHide.emit()
+    action.trigger()
+    settle()
+    assert keeper.tick(send=True)
+    assert wait_for(lambda: keeper._task is None and keeper.last_error != "")
+    assert not p.context.offline.down(keeper.settings.source.url) and not table_rows(store)
 
 
 def test_without_a_table_this_pcs_counts_are_kept_and_shown(tmp_path, monkeypatch):

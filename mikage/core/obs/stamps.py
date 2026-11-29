@@ -22,8 +22,6 @@ from typing import Any, Optional, Sequence
 from .geo import RADIUS, bearing, get_distance, km_text
 from .taxonomy import path_of
 
-#: How the things of a row lie (「向き」): as the 見本, across the row, along it.
-ROW_HEADINGS = ("sample", "across", "along")
 #: The largest row or grid made at once.
 MOST = 500
 

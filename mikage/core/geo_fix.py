@@ -295,9 +295,6 @@ def describe_ground(t) -> str:
 
 # ---- the RPC model ---------------------------------------------------------------------------------
 
-RPC_KEYS = ("LINE_OFF", "SAMP_OFF", "LAT_OFF", "LONG_OFF", "HEIGHT_OFF", "LINE_SCALE", "SAMP_SCALE", "LAT_SCALE", "LONG_SCALE",
-            "HEIGHT_SCALE")
-
 
 def rpc_terms(lon, lat, h) -> np.ndarray:
     """The 20 terms of RPC00B (GDAL's order) of normalized longitude L, latitude P and height H, … × 20."""

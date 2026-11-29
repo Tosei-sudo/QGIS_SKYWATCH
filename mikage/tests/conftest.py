@@ -71,7 +71,7 @@ def no_esri_network(monkeypatch):
     def offline(url, form):
         raise EsriError(f"テストでは通信なし（{url}）")
 
-    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(offline))
+    monkeypatch.setattr(PluginContext, "esri", lambda self, background=False: EsriClient(offline))
 
 
 @pytest.fixture(autouse=True)

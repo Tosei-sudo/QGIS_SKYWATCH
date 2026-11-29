@@ -487,11 +487,14 @@ class OfflineWork:
                 out.append((store, value))
         return out
 
-    def transport(self, send: Transport) -> Transport:
+    def transport(self, send: Transport, background: bool = False) -> Transport:
         """
         `send` with the cache: reads are kept; a server down is not asked (its
         reads come from the cache, its edits fail at once with
         UnreachableError, so the stores keep them to send later).
+        `background`: requests nobody waits for (機能の使われ方): their failures
+        do not mark the server down and their time is not 「応答が遅い」 (a
+        busy table of the counts took the whole MIKAGE offline).
         """
 
         def offline_send(url: str, form: dict) -> bytes:
@@ -502,7 +505,7 @@ class OfflineWork:
                     return kept[0]
                 raise (UnreachableError(code="E107", detail=f"{host_of(url)}：オフライン中、控えなし") if read else
                        UnreachableError("サーバーに接続できない。変更は送信待ちに保管", detail=f"{host_of(url)}：オフライン中"))
-            number = self._sent(url)
+            number = None if background else self._sent(url)
             quick = False
             try:
                 body = send(url, form)
@@ -510,14 +513,15 @@ class OfflineWork:
             except UnreachableError as error:
                 if not self.enabled:
                     raise
-                if not (read and isinstance(error, BusyError)) or self.strike(url):
+                if not background and (not (read and isinstance(error, BusyError)) or self.strike(url)):
                     self.mark_down(url, str(error))
                 kept = self.cached(url, form) if read else None
                 if kept is not None:
                     return kept[0]
                 raise
             finally:
-                self._answered(number, quick)
+                if number is not None:
+                    self._answered(number, quick)
             self.answered(url)
             if read:
                 self.remember(url, form, body)
