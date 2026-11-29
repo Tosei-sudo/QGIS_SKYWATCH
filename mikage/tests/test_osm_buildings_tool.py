@@ -21,6 +21,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from mikage.core import building_shape as bs
 from mikage.core.buildings import DEFAULT_BUILDING_FIELDS, building_settings_of
 from mikage.core.config import sight_with_buildings
 from mikage.core.esri import EsriClient
@@ -106,6 +107,42 @@ def test_the_sample_becomes_buildings_by_the_rules_on_the_cards(made):
     house = [f for f in files["OSM-w1002"]["faces"] if f["kind"] == "roof"]
     assert len(house) == 2 and all(sorted({p[2] for p in f["rings"][0]}) == [5, 8] for f in house)
     assert made["file"]["format"] == "mikage-buildings" and made["file"]["sourceDate"] == "2026-11-29"
+
+
+@needs_node
+def test_the_ledgers_roof_makes_the_same_shape_in_mikage(made):
+    """ROOF_SHAPE and ROOF_DIRECTION (tsudo 2026-11-30 「じゃおすすめで」): for a building of one volume on the ground, made again from them."""
+    files = {b["id"]: b for b in made["file"]["buildings"]}
+    assert {k: (v["roof"], v["roofDirection"]) for k, v in files.items()} == {
+        "OSM-w1001": ("陸屋根", None), "OSM-w1002": ("切妻", None), "OSM-w1003": ("寄棟", None), "OSM-w1004": (None, None),
+        "OSM-w1007": ("陸屋根", None), "OSM-w1008": (None, None), "OSM-w1009": ("片流れ", 180), "OSM-w1010": ("方形", None),
+        "OSM-r2001": ("陸屋根", None)}
+    for bid, b in files.items():
+        if not b["roof"]:
+            continue
+        to = _local(b)
+        outer, inners = bs.outline_rings([[to(*p) for p in r] for r in b["footprint"]])
+        doors = []
+        for o in made["file"]["openings"]:
+            if o["building"] == bid:
+                edge, t, width = bs.on_wall(outer, to(*o["line"][0]), to(*o["line"][1]))
+                doors.append(bs.Door(o["id"], edge, t, width, o["top"], o["bottom"]))
+        again = bs.volume_faces(outer, inners, 0.0, b["eave"], b["height"], bs.shape_key(b["roof"]), b["roofDirection"], doors)
+        assert again.lod == b["lod"], bid
+        # The same walls; the roof cut the same (its pieces may be joined otherwise: the ring starts elsewhere).
+        walls = [f for f in b["faces"] if f["kind"] == "wall"]
+        assert len([f for f in again.faces if f["kind"] == "wall"]) == len(walls), bid
+
+        def roof_area(faces, local):
+            return sum(abs(bs.area2([local(p)[:2] for p in f["rings"][0]])) for f in faces if f["kind"] == "roof")
+
+        assert roof_area(again.faces, lambda p: p) == pytest.approx(roof_area(b["faces"], lambda p: to(p[0], p[1])), rel=0.005), bid
+        for kind in ("roof", "wall"):
+            zs = [p[2] for f in b["faces"] if f["kind"] == kind for r in f["rings"] for p in r]
+            zs2 = [p[2] for f in again.faces if f["kind"] == kind for r in f["rings"] for p in r]
+            assert (min(zs2), max(zs2)) == (pytest.approx(min(zs), abs=0.02), pytest.approx(max(zs), abs=0.02)), (bid, kind)
+        holes = sum(len(f["rings"]) - 1 for f in b["faces"] if f["kind"] == "wall")
+        assert len(again.placed) == holes, bid
 
 
 @needs_node
@@ -399,6 +436,10 @@ def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     assert (row["BUILDING_NAME"], row["CATEGORY_ID"], row["BUILDING_STATE"], row["HEIGHT_M"], row["LEVELS"], row["HEIGHT_SOURCE"],
             row["SOURCE"], row["SOURCE_DATE"].year, row["SHAPE@"].type, row["CREATED_USER"] != "") == (
         "第1倉庫", "WAREHOUSE", "使用中", 6, 2, "OSM（高さは階数から推定）", "OSM", 2026, "polygon", True)
+    # The roof for MIKAGE to make the shape from (one volume on the ground only).
+    roofs = {r["BUILDING_ID"]: (r["ROOF_SHAPE"], r["ROOF_DIRECTION"]) for r in ledger}
+    assert (roofs["OSM-w1002"], roofs["OSM-w1009"], roofs["OSM-w1004"], roofs["OSM-w1008"]) == (
+        ("切妻", None), ("片流れ", 180), (None, None), (None, None))
     uses = {r["BUILDING_ID"]: r["CATEGORY_ID"] for r in ledger}
     assert uses["OSM-w1007"] is None and uses["OSM-r2001"] == "SCHOOL"
     # One change row a building added, from the import.

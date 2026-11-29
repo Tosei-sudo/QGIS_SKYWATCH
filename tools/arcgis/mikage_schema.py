@@ -655,6 +655,9 @@ TABLES = (
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
+        # The roof's shape and the way its ridge runs: the 3D made from the numbers (2026-11-30 tsudo「じゃおすすめで」).
+        F("ROOF_SHAPE", "屋根の形", "TEXT", 16, "roofShape"),
+        F("ROOF_DIRECTION", "棟の向き（度）", "DOUBLE", None, "roofDirection"),
     )),
     Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=False, setting="buildings.threeD", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),

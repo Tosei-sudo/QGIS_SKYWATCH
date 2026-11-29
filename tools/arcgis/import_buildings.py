@@ -18,7 +18,9 @@
    ない建物は足す。ある建物は値を直すが、手で直した項目（MANUAL_FIELDS に名前がある項目。外形は SHAPE）と
    メモはそのまま。用途は OSM の building の値（warehouse など）を TBL_AREA_CATEGORY の英語名
    （CATEGORY_NAME_EN）と大文字小文字を区別せずに突き合わせ、合うカテゴリーがなければ用途は変えない。
-   状態は building=construction なら「建設中」、ほかは「使用中」
+   状態は building=construction なら「建設中」、ほかは「使用中」。屋根の形（ROOF_SHAPE）と棟の向き（ROOF_DIRECTION）は
+   部分（building:part）のない地面からの建物だけ入れる（プラグインがこの数値から立体を作る。部分のある建物は空にして 3D の行を使う。
+   2026-11-30 tsudo「じゃおすすめで」）。台帳にこの 2 列がなければ入れない
 2. TBL_BUILDING_CHANGE（変更の記録）: 足した建物（ADDED）と、直した項目ごとに 1 行（前の値・後の値・
    CHANGE_SOURCE「取り込み（OSM 2026-11-29）」）。外形の変更は前の外形を形に残す
 3. 範囲（ファイルの bbox）の中の台帳の OSM の建物（BUILDING_ID が OSM-）でファイルにないものは、消さずに数と
@@ -66,7 +68,7 @@ LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA, CATEGORY = (
 IN_USE, BUILDING_UP, DEMOLISHED = "使用中", "建設中", "解体済み"
 #: 取り込みが書く台帳の項目と値の形（core/buildings.py の EDITABLE と同じ形で変更の記録に書く）。状態の確認日は状態と一緒に。
 IMPORTED = (("name", "text"), ("category", "text"), ("state", "text"), ("stateDate", "day"), ("height", "number"), ("eave", "number"),
-            ("levels", "count"), ("base", "number"), ("heightSource", "text"))
+            ("levels", "count"), ("base", "number"), ("heightSource", "text"), ("roofShape", "text"), ("roofDirection", "number"))
 #: 変更の記録の FIELD_NAME: 外形・足した建物。CHANGE_SOURCE はこれで始める（プラグインが取り込みの行と見分ける）。
 SHAPE, ADDED = "SHAPE", "ADDED"
 IMPORT_SOURCE = "取り込み"
@@ -329,6 +331,10 @@ def file_values(b: dict, data: dict, base: float, categories: dict) -> dict:
     out = {"name": b.get("name") or "", "state": kind_state(b), "stateDate": source_date(data), "height": b.get("height"),
            "eave": b.get("eave"), "levels": int(round(float(levels))) if isinstance(levels, (int, float)) and levels > 0 else None,
            "base": base, "heightSource": b.get("source") or data.get("source") or "OSM"}
+    if "roof" in b:
+        # A file of the tool before 2026-11-30 says nothing of the roof: the ledger's left as it is.
+        out["roofShape"] = b.get("roof") or None
+        out["roofDirection"] = b.get("roofDirection")
     category = categories.get(str(b.get("kind") or "").strip().casefold())
     if category:
         out["category"] = category
