@@ -5,6 +5,7 @@ satellites through it, and 「臨時依頼を作成」 into the 「撮像依頼�
 conditions that bring them (orbit direction, look side, incidence) and a note.
 """
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -17,7 +18,7 @@ from qgis.core import QgsProject, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDate, QDateTime, QItemSelectionModel  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.core.plan.api import SIGHT_TEMPLATES, SightBox, elevation_range  # noqa: E402
+from mikage.core.plan.api import SIGHT_TEMPLATES, SightBox, elevation_range, squint_text, swung  # noqa: E402
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
@@ -27,6 +28,8 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.tests.test_plan import EPOCH  # noqa: E402
+from mikage.ui import sight_dock  # noqa: E402
+from mikage.ui.sight_dock import COLUMNS, SQUINT_COLUMN  # noqa: E402
 
 LEDGER = "https://example.com/arcgis/rest/services/Req/FeatureServer/0"
 HISTORY = "https://example.com/arcgis/rest/services/Req/FeatureServer/1"
@@ -106,9 +109,10 @@ def test_the_window_and_the_passes_through_it(plugin):
     assert dock.model.rowCount() == len(dock.shown) < len(every)
     assert f"撮像機会 {len(every)} 回のうち、窓に入るのは {len(dock.shown)} 回" in dock.status.text()
     assert len(dock.chart.dots) == len(every)
-    # The optical passes tell their sunlight; SAR's do not.
+    # The optical passes tell their sunlight; SAR's do not. The samples look across the track only: no 前後の傾き.
     for row, sight in enumerate(dock.shown):
-        assert dock.model.item(row, 6).text() == (sight.sun or "—")
+        assert dock.model.item(row, COLUMNS.index("日差し")).text() == (sight.sun or "—")
+    assert dock.table.isColumnHidden(SQUINT_COLUMN) and not any(swung(s.op) for s in every)
     # Changing the box drops the passes found for the old one.
     dock.set_box(SightBox(91, 10, 0, 10, 0, 1))
     assert dock.result is None and dock.model.rowCount() == 0 and "探し直す" in dock.status.text()
@@ -146,3 +150,48 @@ def test_a_request_from_the_passes(plugin):
     assert form.name.text() == "東の口"
     assert "臨時依頼のフォームを開いた" in dock.status.text()
     form.close()
+
+
+def test_passes_looking_forward_or_back(plugin, monkeypatch):
+    p, iface = plugin
+    # The samples as satellites that can look forward or back up to 30° (MAX_SQUINT).
+    real = sight_dock.attach
+    monkeypatch.setattr(sight_dock, "attach", lambda *a: [replace(s, maxSquint=30) for s in real(*a)])
+    dock = p.api.sight
+    dock.show()
+    assert wait_for(lambda: len(dock.tree.items()) >= 2), dock.status.text()
+    dock.name.setText("南の口")
+    dock.set_point(*PLACE)
+    # A narrow opening facing south-south-east: one pass comes through it only looking forward.
+    dock.set_box(SightBox(165, 6, 0, 30, 1, 0))
+    start_at(dock, EPOCH)
+    dock.days.setValue(7)
+    searched(dock)
+    turned = [s for s in dock.shown if swung(s.op)]
+    straight = [s for s in dock.shown if not swung(s.op)]
+    assert len(turned) == 1 and straight, [(s.op.squint, s.op.shift) for s in dock.shown]
+    assert "うち 1 回は前後に振って窓に入れる" in dock.status.text()
+    assert not dock.table.isColumnHidden(SQUINT_COLUMN)
+    row = dock.shown.index(turned[0])
+    item = dock.model.item(row, SQUINT_COLUMN)
+    assert item.text() == squint_text(turned[0].op, turned[0].sat) and item.text().startswith(("前", "後"))
+    assert "振って撮像" in item.toolTip()
+    # Both kinds chosen (none chosen: all of them): asked, then one request after the other.
+    asked = []
+    monkeypatch.setattr(sight_dock, "ask_no", lambda _parent, _title, text, yes="": asked.append(text) or True)
+    first = dock.request()
+    assert len(asked) == 1 and "2 件に分けて" in asked[0]
+    assert first is not None and first.isVisible()
+    r = first.value()
+    assert r.time_of_day != "時刻" and r.incidence_min is not None and "閉じると前後に振る" in dock.status.text()
+    first.close()
+    requests = p.api.requests
+    assert wait_for(lambda: requests.form is not None and requests.form is not first and requests.form.isVisible())
+    second = requests.form.value()
+    assert (second.time_of_day, second.incidence_min, second.incidence_max) == ("時刻", None, None)
+    assert second.time_from and second.time_to and squint_text(turned[0].op, turned[0].sat) in second.note
+    assert "前後に振る撮像機会 1 回" in dock.status.text()
+    requests.form.close()
+    # Asked and not wanted: no form.
+    monkeypatch.setattr(sight_dock, "ask_no", lambda *_a, **_k: False)
+    assert dock.request() is None

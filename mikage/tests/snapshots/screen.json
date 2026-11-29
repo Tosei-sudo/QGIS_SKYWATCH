@@ -1896,7 +1896,7 @@
     "          QWidget (hidden)",
     "            QScrollBar",
     "        QAbstractButton (hidden)",
-    "        QWidget (hidden)",
+    "        QWidget",
     "          QScrollBar",
     "      QPushButton 「臨時依頼を作成」",
     "  QWidget (hidden)",

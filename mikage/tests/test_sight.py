@@ -1,5 +1,6 @@
 """見通し (core/plan/sight.py): the window through an opening, the passes in it, their sunlight and the request's conditions."""
 import math
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -7,8 +8,9 @@ import pytest
 
 from mikage.core.plan.access import PlanTarget, plan_access
 from mikage.core.plan.sight import (
-    SIGHT_TEMPLATES, SUN_IN, SUN_NONE, SUN_OPENING, SightBox, ask_of, azimuth_runs, box_text, compass, depth_text, elevation_range,
-    near_edge, note_of, reach, sees, sight_pass, sunlight, window_profile, window_text,
+    JST, SIGHT_TEMPLATES, SUN_IN, SUN_NONE, SUN_OPENING, SightBox, ask_of, asks_of, azimuth_runs, box_text, clock_span, compass,
+    depth_text, elevation_range, near_edge, note_of, reach, sees, sight_pass, sight_search, squint_word, sunlight, swung, window_profile,
+    window_text,
 )
 from mikage.core.request.from_plan import requests_of_plan, with_fill
 from mikage.tests.test_plan import BELOW, T, around, east, iss
@@ -19,6 +21,9 @@ WALL = SIGHT_TEMPLATES[0][1]
 EAVES = SIGHT_TEMPLATES[1][1]
 TOKYO = (139.0, 35.0)
 NOON = datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc).timestamp() * 1000  # 12:00 JST
+#: A SAR across the track only, and the same looking forward or back up to 30° (前後の傾き, maxSquint).
+ACROSS = iss(sar=True, swath=12, length=10, scenesPerPass=1)
+SWING = replace(ACROSS, maxSquint=30)
 
 
 def test_the_window_along_an_azimuth():
@@ -112,9 +117,9 @@ def test_real_passes_in_and_out_of_the_window():
     assert sight_pass(toward, op, sar, ASIDE).sun is None
 
 
-def picked(azimuth, elevation, ascending=False, side="right", when=NOON, name="SAR-1"):
+def picked(azimuth, elevation, ascending=False, side="right", when=NOON, name="SAR-1", squint=0.0, shift=0.0):
     op = SimpleNamespace(azimuth=azimuth, elevation=elevation, incidence=90 - elevation, ascending=ascending, side=side, time=when,
-                         satellite=0, target=0)
+                         satellite=0, target=0, squint=squint, shift=shift)
     sat = SimpleNamespace(name=name, mode="", daylight=False)
     return sight_pass(EAVES, op, sat, TOKYO)
 
@@ -163,3 +168,65 @@ def test_the_request_takes_the_conditions():
     assert req.category == "臨時" and req.shape_kind == "点"
     with pytest.raises(ValueError):
         with_fill(req, {"no_such": 1})
+
+
+# --- Looking forward or back (前後の傾き) ------------------------------------------------------
+
+
+def test_a_satellite_looking_forward_or_back_sees_through_the_window():
+    target = PlanTarget("p", ASIDE, [])
+    options = around(T, 120)
+    across = plan_access([ACROSS], [target], options).opportunities[0]
+    # A narrow opening 25° off the pass's line of sight: missed across the track.
+    box = SightBox((across.azimuth + 25) % 360, 2, 0, 100, 4)
+    assert not sees(box, across.azimuth, across.elevation)
+    ops, problems = sight_search([ACROSS, SWING], target, options, box)
+    assert problems == [] and len(ops) == 2
+    by = {op.satellite: op for op in ops}
+    assert not swung(by[0]) and not sees(box, by[0].azimuth, by[0].elevation)
+    turned = by[1]
+    # The same pass a few seconds off its closest approach, its line of sight in the window.
+    assert swung(turned) and sees(box, turned.azimuth, turned.elevation)
+    assert abs(turned.time - turned.shift - across.time) < 1000 and 0 < abs(turned.squint) <= 30
+    assert squint_word(turned) == f"{'前' if turned.squint > 0 else '後'} {abs(turned.squint):.1f}°"
+    assert squint_word(across) == ""
+    # The other way round: looking the other way.
+    back = sight_search([SWING], target, options, SightBox((across.azimuth - 25) % 360, 2, 0, 100, 4))[0]
+    assert len(back) == 1 and swung(back[0]) and back[0].squint * turned.squint < 0
+    # Seen across the track already: that pass, not turned.
+    same = sight_search([SWING], target, options, SightBox(across.azimuth, 2, 0, 100, 4))[0]
+    assert len(same) == 1 and not swung(same[0]) and same[0].time == across.time
+    # What is done to each plan's result (the outages) is done to both, with their own satellites.
+    told = []
+    sight_search([ACROSS, SWING], target, options, box, after=lambda _result, sats: told.append(len(sats)))
+    assert told == [2, 1]
+
+
+def test_passes_looking_forward_or_back_ask_for_their_clock():
+    one = picked(100, 50)
+    late = picked(80, 45, when=NOON + 86400000 + 120000, squint=8.2, shift=-30000)  # 12:02 the next day
+    across, turned = asks_of(EAVES, "倉庫の軒下", [one, late])
+    assert not across.swung and across.incidence_min is not None and "前 8.2°" not in across.note
+    assert set(across.fill()) == {"orbit_dir", "look_side", "incidence_min", "incidence_max", "note"}
+    # Their closest approach is outside the window: no angles, their clock 5 minutes either side.
+    assert turned.swung and (turned.time_of_day, turned.time_from, turned.time_to) == ("時刻", "11:57", "12:07")
+    assert turned.incidence_min is None and turned.incidence_max is None
+    assert (turned.orbit_dir, turned.look_side) == ("降交", "右")
+    assert "見通しから: 12/02 12:02 SAR-1（入射角 45.0°、前 8.2°）" in turned.note
+    assert turned.fill()["time_of_day"] == "時刻" and turned.fill()["time_to"] == "12:07"
+    # One kind chosen: one request.
+    assert len(asks_of(EAVES, "", [one])) == 1 and asks_of(EAVES, "", [late])[0].swung
+    assert asks_of(EAVES, "", [picked(270, 50)]) == []
+
+
+def test_the_clock_of_passes():
+    def at(h, m, s=0):
+        return datetime(2026, 12, 1, h, m, s, tzinfo=JST).timestamp() * 1000
+
+    assert clock_span([at(10, 30), at(10, 41, 30)]) == ("10:25", "10:47")
+    # Round midnight: the short way.
+    assert clock_span([at(23, 58), at(0, 3)]) == ("23:53", "00:08")
+    assert clock_span([at(0, 2)]) == ("23:57", "00:07")
+    assert clock_span([]) == ("", "")
+    # All day round: any time.
+    assert clock_span([at(0, 0) + m * 60000 for m in range(0, 1440, 10)]) == ("00:00", "23:59")

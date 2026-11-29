@@ -15,22 +15,22 @@ from typing import Callable, Optional
 
 from qgis.core import QgsPointXY, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QCoreApplication, QDate, QDateTime, QPointF, QSize, Qt, QTime
+from qgis.PyQt.QtCore import QCoreApplication, QDate, QDateTime, QPointF, QSize, Qt, QTime, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QPushButton, QSizePolicy, QSpinBox, QTableView, QWidget,
 )
 
-from ..core.plan.api import PlanOptions, PlanTarget, attach, leave_out, plan_access
+from ..core.plan.api import PlanOptions, PlanTarget, attach, leave_out, squint_text, squint_title, squinting
 from ..core.plan.api import (
-    SIGHT_TEMPLATES, SightBox, ask_of, compass, depth_text, pass_time, sight_pass, window_profile, window_text,
+    SIGHT_TEMPLATES, SightBox, asks_of, compass, depth_text, pass_time, sight_pass, sight_search, swung, window_profile, window_text,
 )
 from ..core.request.api import system_names
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import WGS84, from_wgs84, line_of, to_wgs84
 from ..qgis_io.tasks import run_task
-from .docks import PluginDock
+from .docks import PluginDock, ask_no
 from .fold import Fold
 from .last_inputs import InputMemory
 from .list_views import column_menus
@@ -42,7 +42,9 @@ DAYS = 14
 #: Metres in a degree of latitude, and of longitude at the equator (for the opening drawn on the map).
 M_LAT = 110574.0
 M_LON = 111320.0
-COLUMNS = ("日時", "衛星", "軌道・向き", "入射角", "視線の方位", "届く奥行き", "日差し")
+COLUMNS = ("日時", "衛星", "軌道・向き", "入射角", "視線の方位", "前後の傾き", "届く奥行き", "日差し")
+#: The column of 前後の傾き (hidden when no satellite chosen looks forward or back).
+SQUINT_COLUMN = COLUMNS.index("前後の傾き")
 
 
 def _now_ms() -> float:
@@ -181,6 +183,8 @@ class SightDock(PluginDock):
         self.task = None
         #: The last search: {"box", "lon_lat", "label", "sats", "passes" (SightPass, every pass), "start", "end"}.
         self.result: Optional[dict] = None
+        #: The requests still to open, after the form open now is closed (request): (SightAsk, passes).
+        self._pending: list = []
         #: The passes listed (in the window), in the list's order.
         self.shown: list = []
         #: 「臨時依頼を作成」: (ops, sats, targets, fill) → the request form (set by the plan feature).
@@ -534,10 +538,10 @@ class SightDock(PluginDock):
 
             outages, _problem = self.context.read_outages(client, task.isCanceled)
             planned = attach(sats, outages, systems)
-            result = plan_access(planned, [target], options, progress)
-            leave_out(result, planned, _now_ms())
-            passes = [sight_pass(box, op, planned[op.satellite], lon_lat) for op in result.opportunities]
-            return planned, passes, result.problems
+            # Satellites that look forward or back (前後の傾き) are planned again with the window as the condition.
+            ops, problems = sight_search(planned, target, options, box, progress, lambda result, of: leave_out(result, of, _now_ms()))
+            passes = [sight_pass(box, op, planned[op.satellite], lon_lat) for op in ops]
+            return planned, passes, problems
 
         def done(out):
             if self.task is not task:
@@ -566,6 +570,7 @@ class SightDock(PluginDock):
         self.shown = []
         result = self.result
         if result is None:
+            self._pending = []
             self.chart.set_dots([])
             self._update_buttons()
             return
@@ -579,19 +584,25 @@ class SightDock(PluginDock):
             way = ("昇交" if op.ascending else "降交") + "・" + ("右" if op.side == "right" else "左")
             sat = f"{p.sat.name}（{p.sat.mode}）" if getattr(p.sat, "mode", "") else p.sat.name
             angle = f"{op.incidence:.1f}°" + (self.tr("（縁）") if p.edge else "")
-            row = [pass_time(op.time), sat, way, angle, f"{op.azimuth:.0f}°", depth_text(p.depth), p.sun or "—"]
+            row = [pass_time(op.time), sat, way, angle, f"{op.azimuth:.0f}°", squint_text(op, p.sat), depth_text(p.depth), p.sun or "—"]
             items = [QStandardItem(v) for v in row]
             if p.edge:
                 items[3].setToolTip(self.tr("窓の縁から 1° 以内。軌道の誤差で外れることがある"))
+            items[SQUINT_COLUMN].setToolTip(squint_title(op, p.sat))
             self.model.appendRow(items)
+        swings = squinting(result["sats"])
+        self.table.setColumnHidden(SQUINT_COLUMN, not swings)
         self.table.resizeColumnsToContents()
         hidden = len(inside) - len(shown)
         when = f"{pass_time(result['start'])} 〜 {pass_time(result['end'])}"
         text = self.tr("撮像機会 {n} 回のうち、窓に入るのは {k} 回（{when}）").format(n=len(every), k=len(inside), when=when)
+        turned = sum(1 for p in inside if swung(p.op))
+        if turned:
+            text += self.tr("。うち {m} 回は前後に振って窓に入れる").format(m=turned)
         if hidden:
             text += self.tr("。中まで日が差さない {h} 回は除外").format(h=hidden)
-        if not inside and every:
-            text += self.tr("。真横に傾ける衛星では、口の向きによっては窓に入らない（前後の傾きは今後対応）")
+        if not inside and every and not swings:
+            text += self.tr("。真横でしか撮らない衛星では、口の向きによっては窓に入らない（前後に振れる衛星なら入ることがある）")
         if result["problems"]:
             text += self.tr("。{p}").format(p="、".join(result["problems"]))
         self.status.setText(text)
@@ -616,22 +627,56 @@ class SightDock(PluginDock):
     # --- To a request ------------------------------------------------------------------------
 
     def request(self):
-        """The 「撮像依頼」 form with a 臨時 request for the passes chosen (their conditions and a note)."""
+        """
+        The 「撮像依頼」 form with a 臨時 request for the passes chosen (their
+        conditions and a note). Passes across the track and passes looking
+        forward or back are two requests (asked first): the second form opens
+        when the first is closed.
+        """
         if not self.shown or self.make_requests is None or self.denied("requests.edit"):
             return None
-        picks = self.chosen()
+        picks = [p for p in self.chosen() if p.inside]
         result = self.result
-        ask = ask_of(result["box"], result["label"], picks)
+        asks = asks_of(result["box"], result["label"], picks)
+        if not asks:
+            return None
+        if len(asks) > 1 and not ask_no(self, self.tr("臨時依頼を作成"), self.tr(
+                "真横の機会と前後に振る機会で 2 件に分けて作ります。前後に振る機会は真横の角度が窓の外のため、"
+                "入射角の条件を入れると日次の撮像計画ファイルで外れてしまう。真横の依頼のフォームを閉じると、前後に振る依頼のフォームが開く"),
+                yes=self.tr("2 件に分けて作成")):
+            return None
+        groups = [[p for p in picks if not swung(p.op)], [p for p in picks if swung(p.op)]]
+        self._pending = list(zip(asks, [g for g in groups if g]))
+        return self._open_next()
+
+    def _open_next(self):
+        """The form of the next request made from the passes chosen (request)."""
+        if not self._pending or self.result is None:
+            self._pending = []
+            return None
+        ask, picks = self._pending.pop(0)
+        result = self.result
         target = PlanTarget(result["label"], result["lon_lat"], [])
         ops = [p.op for p in picks]
         for op in ops:
             op.target = 0
-        if ask.warnings:
-            self.status.setText("".join(ask.warnings))
+        if ask.swung:
+            text = self.tr("前後に振る撮像機会 {n} 回で臨時依頼のフォームを開いた（軌道方向 {o}・観測方向 {s}・時刻 {a}〜{b}。"
+                           "角度の条件は入れず、前後の傾きは備考に）").format(
+                n=len(picks), o=ask.orbit_dir, s=ask.look_side, a=ask.time_from, b=ask.time_to)
         else:
-            self.status.setText(self.tr("撮像機会 {n} 回で臨時依頼のフォームを開いた（軌道方向 {o}・観測方向 {s}・入射角 {a}〜{b}°）").format(
-                n=len(picks), o=ask.orbit_dir, s=ask.look_side, a=f"{ask.incidence_min:g}", b=f"{ask.incidence_max:g}"))
-        return self.make_requests(ops, result["sats"], [target], ask.fill())
+            text = self.tr("撮像機会 {n} 回で臨時依頼のフォームを開いた（軌道方向 {o}・観測方向 {s}・入射角 {a}〜{b}°）").format(
+                n=len(picks), o=ask.orbit_dir, s=ask.look_side, a=f"{ask.incidence_min:g}", b=f"{ask.incidence_max:g}")
+        if self._pending:
+            text += self.tr("。閉じると前後に振る機会の依頼のフォームを開く")
+        self.status.setText("".join(ask.warnings) + ("。" if ask.warnings else "") + text)
+        form = self.make_requests(ops, result["sats"], [target], ask.fill())
+        if form is not None and self._pending and hasattr(form, "finished"):
+            # After the first is closed (saved or not), its own form closes before the next opens.
+            form.finished.connect(lambda _r: QTimer.singleShot(0, self._open_next))
+        elif form is None:
+            self._pending = []
+        return form
 
     def close_down(self) -> None:
         self.cancel()

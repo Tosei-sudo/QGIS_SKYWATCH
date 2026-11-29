@@ -21,14 +21,23 @@ azimuths the window is the sky chart (天空図). A pass is in it when its line 
 sight at the closest approach (Opportunity.azimuth / .elevation, from the
 target to the satellite) is. Its sunlight (光学) is the sun's direction in the
 same window. Plain Python: the dock (ui/sight_dock.py) draws and asks.
+
+A satellite that can look forward or back (前後の傾き, `maxSquint`) may see
+through the window a little before or after its closest approach: `sight_search`
+plans its passes again with the window as the plan's `look`, and the moment of
+least squint in it is the pass (its time, azimuth, elevation and incidence are
+those of that moment). A request for such passes asks for their clock (時間帯
+「時刻」) instead of the incidence, since the closest approach is outside the
+window and the daily plan file would leave it out.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Sequence
 
+from .access import PlanOptions, PlanTarget, plan_access
 from .orbit import sun_angles
 
 RAD = math.pi / 180
@@ -42,6 +51,12 @@ SUN_IN, SUN_OPENING, SUN_NONE = "中まで", "口だけ", "日陰"
 #: The 16 points of the compass (北 first, clockwise).
 COMPASS = ("北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東", "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西")
 JST = timezone(timedelta(hours=9))
+#: Minutes either side of the clock of passes looking forward or back that their request asks for (時間帯 「時刻」).
+CLOCK_MARGIN = 5
+#: How close (ms) the closest approach of a pass found looking forward or back is to that of the same pass across the track.
+SAME_PASS = 60000
+#: The request's 時間帯 by the clock (core/request/model.BY_CLOCK; the plan does not read the requests).
+BY_CLOCK = "時刻"
 
 
 @dataclass(frozen=True)
@@ -252,6 +267,83 @@ def depth_text(depth: Optional[tuple]) -> str:
     return f"{depth[0]:.1f}〜{far} m"
 
 
+def swung(op) -> bool:
+    """Whether a pass is taken looking forward or back (前後の傾き), off its closest approach."""
+    return bool(getattr(op, "shift", 0.0))
+
+
+def squint_word(op) -> str:
+    """「前 8.2°」「後 12.0°」 for a pass looking forward or back (as the imaging plan's note), "" for one across the track."""
+    if not swung(op):
+        return ""
+    return f"{'前' if op.squint > 0 else '後'} {abs(op.squint):.1f}°"
+
+
+def clock_span(times: Sequence[float], margin: float = CLOCK_MARGIN) -> tuple[str, str]:
+    """
+    「HH:MM」 from and to (JST) round the clocks of the moments (ms), `margin`
+    minutes either side; past midnight (22:00 〜 02:00) when that is the shorter way round.
+    """
+    def minutes(ms):
+        t = datetime.fromtimestamp(ms / 1000, tz=JST)
+        return t.hour * 60 + t.minute + t.second / 60
+
+    clocks = sorted({minutes(t) for t in times})
+    if not clocks:
+        return "", ""
+    # The day's longest gap between them is left out.
+    gaps = [((clocks[(i + 1) % len(clocks)] - c) % 1440, i) for i, c in enumerate(clocks)]
+    _gap, i = max(gaps) if len(clocks) > 1 else (1440, 0)
+    first, last = clocks[(i + 1) % len(clocks)], clocks[i]
+    if ((last - first) % 1440) + 2 * margin >= 1439:
+        return "00:00", "23:59"
+
+    def text(m):
+        m = int(m) % 1440
+        return f"{m // 60:02d}:{m % 60:02d}"
+
+    return text(math.floor(first - margin)), text(math.ceil(last + margin))
+
+
+def sight_search(sats: Sequence, target: PlanTarget, options: PlanOptions, box: "SightBox", progress=None, after=None) -> tuple[list, list]:
+    """
+    The passes (Opportunity) of the satellites over the target, and the
+    problems: the plan across the track, and for the satellites that can look
+    forward or back (`maxSquint`) the plan again with the window as its
+    `look`; a pass found so takes the place of the same pass across the track.
+    `after(result, sats)`: what is done to each plan's result before (the
+    satellites' outages, outages.leave_out).
+    """
+    swingers = [i for i, s in enumerate(sats) if getattr(s, "maxSquint", 0) > 0]
+    share = 0.5 if swingers else 1.0
+    first = plan_access(list(sats), [target], options, progress and (lambda d: progress(d * share)))
+    if after is not None:
+        after(first, sats)
+    if not swingers:
+        return list(first.opportunities), list(first.problems)
+    sub = [sats[i] for i in swingers]
+    through = replace(options, look=lambda _ti, _ms, azimuth, elevation: sees(box, azimuth, elevation))
+    second = plan_access(sub, [target], through, progress and (lambda d: progress(share + d * share)))
+    if after is not None:
+        after(second, sub)
+    ops = [replace(op, satellite=swingers[op.satellite]) for op in second.opportunities]
+    problems = list(first.problems) + [p for p in second.problems if p not in first.problems]
+    return with_swung(first.opportunities, ops, set(swingers)), problems
+
+
+def with_swung(straight: Sequence, swung_ops: Sequence, swingers: set) -> list:
+    """
+    The passes across the track, those of the satellites that look forward or
+    back (`swingers`, their numbers) left out where the plan through the window
+    found the same pass (its closest approach within SAME_PASS), with those found so; by time.
+    """
+    def found(op) -> bool:
+        return any(o.satellite == op.satellite and abs(o.time - o.shift - op.time) < SAME_PASS for o in swung_ops)
+
+    kept = [op for op in straight if not (op.satellite in swingers and found(op))]
+    return sorted([*kept, *swung_ops], key=lambda o: o.time)
+
+
 def pass_time(ms: float) -> str:
     """「12/03 11:43」 (JST)."""
     return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M")
@@ -265,7 +357,8 @@ def note_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> str:
     """The note of a request made from passes in the window: the box and its window, then the passes (2 lines)."""
     head = f"見通し（{label}）: {box_text(box)}。窓は{window_text(box)}。" if label else f"見通し: {box_text(box)}。窓は{window_text(box)}。"
     ordered = sorted(picks, key=lambda p: p.op.time)
-    parts = [f"{pass_time(p.op.time)} {_name(p.sat)}（入射角 {p.op.incidence:.1f}°）" for p in ordered[:NOTE_PASSES]]
+    parts = [f"{pass_time(p.op.time)} {_name(p.sat)}（入射角 {p.op.incidence:.1f}°{'、' + squint_word(p.op) if swung(p.op) else ''}）"
+             for p in ordered[:NOTE_PASSES]]
     more = f" ほか {len(ordered) - NOTE_PASSES} 回" if len(ordered) > NOTE_PASSES else ""
     return head + ("\n見通しから: " + "、".join(parts) + more if parts else "")
 
@@ -283,11 +376,23 @@ class SightAsk:
     note: str = ""
     #: What the person is told before the form opens (the conditions are looser than the window).
     warnings: tuple = ()
+    #: For passes looking forward or back: 「時刻」 and their clock (JST 「HH:MM」), CLOCK_MARGIN minutes either side.
+    time_of_day: str = "任意"
+    time_from: str = ""
+    time_to: str = ""
+
+    @property
+    def swung(self) -> bool:
+        """Whether it is the request of passes looking forward or back (by the clock, no angles)."""
+        return self.time_of_day == BY_CLOCK
 
     def fill(self) -> dict:
         """The request's fields it sets (ImagingRequest's names)."""
-        return {"orbit_dir": self.orbit_dir, "look_side": self.look_side, "incidence_min": self.incidence_min,
-                "incidence_max": self.incidence_max, "note": self.note}
+        fields = {"orbit_dir": self.orbit_dir, "look_side": self.look_side, "incidence_min": self.incidence_min,
+                  "incidence_max": self.incidence_max, "note": self.note}
+        if self.swung:
+            fields.update(time_of_day=self.time_of_day, time_from=self.time_from, time_to=self.time_to)
+        return fields
 
 
 def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
@@ -296,7 +401,9 @@ def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
     their orbit direction and look side when they share one, and the
     incidence the window allows along their lines of sight, rounded inwards
     to whole degrees but never past a pass chosen. The daily plan file then
-    keeps the passes that come in the same way.
+    keeps the passes that come in the same way. Passes looking forward or back
+    ask for their clock instead of the incidence (their closest approach is
+    outside the window); `asks_of` makes them a request of their own.
     """
     picks = [p for p in picks if p.inside]
     ask = SightAsk(note=note_of(box, label, picks))
@@ -309,19 +416,36 @@ def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
         ask.orbit_dir = "昇交" if next(iter(ways)) else "降交"
     if len(sides) == 1 and next(iter(sides)) in ("left", "right"):
         ask.look_side = "右" if next(iter(sides)) == "right" else "左"
+    alike = len(ways) == 1 and len(sides) == 1
+    if not alike:
+        warnings.append("選んだ撮像機会の軌道方向か観測方向がそろっていないため、その条件は「任意」にした。"
+                        "窓の外から来るパスも選ばれうる")
+    if any(swung(p.op) for p in picks):
+        ask.time_of_day = BY_CLOCK
+        ask.time_from, ask.time_to = clock_span([p.op.time for p in picks])
+        ask.warnings = tuple(warnings)
+        return ask
     spans = [elevation_range(box, p.op.azimuth) for p in picks]
     spans = [(90 - s[1], 90 - s[0]) for s in spans if s is not None]
-    alike = len(ways) == 1 and len(sides) == 1
     if alike:
         low, high = max(s[0] for s in spans), min(s[1] for s in spans)
         if low > high:
             low, high = min(s[0] for s in spans), max(s[1] for s in spans)
     else:
         low, high = min(s[0] for s in spans), max(s[1] for s in spans)
-        warnings.append("選んだ撮像機会の軌道方向か観測方向がそろっていないため、その条件は「任意」にした。"
-                        "窓の外から来るパスも選ばれうる")
     chosen = [p.op.incidence for p in picks]
     ask.incidence_min = float(min(math.ceil(low - 1e-9), math.floor(min(chosen))))
     ask.incidence_max = float(max(math.floor(high + 1e-9), math.ceil(max(chosen))))
     ask.warnings = tuple(warnings)
     return ask
+
+
+def asks_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> list[SightAsk]:
+    """
+    The requests for the passes chosen: one for those across the track, one
+    for those looking forward or back (two when both are chosen; the angles of
+    the one would leave the other out).
+    """
+    picks = [p for p in picks if p.inside]
+    groups = [[p for p in picks if not swung(p.op)], [p for p in picks if swung(p.op)]]
+    return [ask_of(box, label, g) for g in groups if g]
