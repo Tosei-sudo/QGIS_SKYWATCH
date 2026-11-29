@@ -32,7 +32,7 @@
 | `area` | | 地名の管理番号（`NAMED_AREA_ID`）か、地名の名前・別名（255） |
 | `lon`・`lat` | | 地点の経度・緯度（WGS 84、両方） |
 | `note` | | メモ（2000） |
-| `links` | | 紐付け。`{ "type": "event" / "thing" / "observation", "id", "label" }` の配列 |
+| `links` | | 紐付け。`{ "type": "event" / "thing" / "observation" / "building", "id", "label" }` の配列（`building` は建物台帳の建物 ID） |
 
 - 更新で変わるのはファイルに書いたキーだけ。`""` か `null` で消す（`title`・`time` は消せない）。紐付けは足すだけ
 - `id` のない行は、題名・出来事の日時（分まで）・出典が同じ参考情報が既にあれば重複として飛ばす（同じファイルを 2 回取り込んでも増えない）

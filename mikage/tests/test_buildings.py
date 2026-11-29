@@ -119,3 +119,21 @@ def test_an_import_change_row_ends_what_put_back_goes_to():
 def test_in_box(box, inside):
     b = bl.LedgerBuilding("B", rings=[[(0.5, 0.5), (2, 0.5), (2, 2)]])
     assert bl.in_box(b, box) is inside
+
+
+def test_the_ledger_in_the_tables_of_the_analysis_and_the_chat():
+    from mikage.core import data_chat
+    from mikage.core.analysis import esri_tables
+
+    config, problems = parse_config({**buildings_config(), "namedAreas": {"url": f"{REST}/7", "categories": f"{REST}/8"}})
+    assert problems == []
+    tables = {t.kind: t for t in esri_tables(config)}
+    assert tables["building"].name == "TBL_BUILDING" and tables["areaCategory"].name == "TBL_AREA_CATEGORY"
+    change = tables["buildingChange"]
+    assert change.name == "TBL_BUILDING_CHANGE" and (change.roles["at"], change.roles["by"]) == ("CREATED_DATE", "CREATED_USER")
+    schema = data_chat.schema_of(data_chat.offered_tables(list(tables.values())))
+    assert {"TBL_BUILDING", "TBL_BUILDING_CHANGE", "TBL_AREA_CATEGORY"} <= set(schema.names)
+    rules = data_chat.rules_text(schema)
+    assert "建物の用途は TBL_BUILDING.CATEGORY_ID = TBL_AREA_CATEGORY.CATEGORY_ID（用途の名前は CATEGORY_NAME）" in rules
+    assert "TBL_BUILDING_CHANGE の FIELD_NAME = 'BUILDING_STATE' の行（いつは CREATED_DATE）" in rules
+    assert "状態（使用中・建設中・解体済み・不明）" in data_chat.schema_text(schema)

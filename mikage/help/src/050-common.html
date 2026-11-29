@@ -109,10 +109,10 @@
 </ul>
 
 <h3 id="events">イベント（地震などの対応）にまとめる</h3>
-<p>地震・風水害・事故などの対応で使った画像・観測記録・撮像依頼を、ひとつのイベントにまとめておけます。メニューかツールバーの <a class="open" href="mikage:open/イベント">イベント</a>。</p>
+<p>地震・風水害・事故などの対応で使った画像・観測記録・撮像依頼・建物を、ひとつのイベントにまとめておけます。メニューかツールバーの <a class="open" href="mikage:open/イベント">イベント</a>。</p>
 <ul>
 <li><span class="ui">新規…</span> で名前・種別・期間・範囲を入れて作る</li>
-<li>画像カタログ・観測記録・撮像依頼の一覧で選んで <span class="ui">イベントに追加</span>（画像カタログでは <span class="ui">その他</span> か右クリックから。Ctrl・Shift + クリックで複数まとめて）</li>
+<li>画像カタログ・観測記録・撮像依頼・<a href="#buildings">建物</a>の一覧で選んで <span class="ui">イベントに追加</span>（画像カタログでは <span class="ui">その他</span> か右クリックから。Ctrl・Shift + クリックで複数まとめて）</li>
 <li>イベントを選んで <span class="ui">地図に表示</span>・<span class="ui">画像を検索</span>（イベントの期間と範囲で画像カタログを検索）・<span class="ui">概要をコピー</span>（報告や引き継ぎに貼る）</li>
 <li>対応が終わったら <span class="ui">終了</span>。<span class="ui">削除</span> はイベントとまとめの情報だけを消します（画像・記録・依頼そのものは残ります）</li>
 <li>下のタブ <span class="ui">参考情報</span>: このイベントに紐付けた <a href="#references">参考情報</a>。<span class="ui">紐付け…</span>・<span class="ui">参考情報で表示</span>・<span class="ui">外す</span></li>
@@ -126,7 +126,7 @@
 <li>場所は、窓を開いたまま <span class="ui">地図で指定</span>、<span class="ui">地名から…</span>（地名や組織の関心地域を選ぶと、その中の点と地名の両方が入ります）、<span class="ui">地図の中心</span>（新規のはじめ）</li>
 <li><span class="ui">地図へ</span> で地点へ移動、<span class="ui">URL を開く</span> で元の記事・文書を開く、<span class="ui">概要をコピー</span> で報告や引き継ぎに貼る数行を作ります</li>
 <li>だれでも登録・編集できます。<span class="ui">削除</span> は登録した人と管理者だけです（紐付けも消えますが、イベント・モノ・記録そのものは残ります）</li>
-<li>観測記録の記録・モノと、イベントに紐付けられます。同じ組をもう一度紐付けても 1 つのままです</li>
+<li>観測記録の記録・モノと、イベントと、<a href="#buildings">建物</a>に紐付けられます。同じ組をもう一度紐付けても 1 つのままです</li>
 </ul>
 
 <h3 id="references-import">参考情報を JSON から取り込む</h3>
@@ -171,6 +171,7 @@
 <li><span class="ui">新規（外形を描く）</span>: 地図で外形を描き（クリックで角、ダブルクリックか右クリックで閉じる、Esc で描き直し）、フォームで名前などを入れて保存します。<span class="ui">外形を描き直す</span> も同じように描きます（前の外形は変更の記録に残ります）</li>
 <li><span class="ui">削除</span> は台帳から消します。名前と外形は変更の記録に残ります</li>
 <li>新規・編集・外形・戻す・削除は、計画担当と判読担当ができます。ほかの担当は見るだけです</li>
+<li>ほかの機能とのつながり（選んだ建物で）: <span class="ui">イベントに追加</span>（<a href="#events">イベント</a>のタブ <span class="ui">建物</span> から開けます）・<span class="ui">参考情報に紐付け…</span>・<span class="ui">参考情報を見る</span>・<span class="ui">この建物で依頼…</span>（外形を範囲にした撮像依頼のフォームが開きます）・<span class="ui">この建物の画像</span>（外形で画像カタログを検索します）。建物の詳細に、入っているイベントと紐付けた参考情報が出ます</li>
 </ul>
 
 

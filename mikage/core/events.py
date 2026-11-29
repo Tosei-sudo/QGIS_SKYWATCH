@@ -10,7 +10,7 @@ attribute names, [[config policy]]):
   per event — its id, name, kind, status (対応中 / 終了), period and note,
   the area as its geometry;
 - the link table: one row per item in an event — the event's id, the item's
-  type (`image`, `observation`, `request`), its id, a label and time to show
+  type (`image`, `observation`, `request`, `building`: 建物台帳's building), its id, a label and time to show
   without asking its source, where it comes from (the catalog's or store's URL)
   and a note.
 
@@ -33,8 +33,10 @@ from .sources import EsriSource, esri_source_of as _source_of
 from .util import formula_safe, is_number, is_record, js_string, ms_of
 
 #: The item types, and what the plugin calls them.
-TYPES = ("image", "observation", "request")
-TYPE_LABELS = {"image": "画像", "observation": "観測記録", "request": "撮像依頼"}
+TYPES = ("image", "observation", "request", "building")
+TYPE_LABELS = {"image": "画像", "observation": "観測記録", "request": "撮像依頼", "building": "建物"}
+#: The types the summary names even with none (建物 only when the event has one).
+SUMMARY_TYPES = ("image", "observation", "request")
 #: The statuses: an event 対応中 is offered for adding items; 終了 ones are listed on demand.
 OPEN, CLOSED = "対応中", "終了"
 STATUSES = (OPEN, CLOSED)
@@ -184,14 +186,22 @@ def event_of(feature: dict[str, Any], fields: dict[str, str]) -> Optional[Event]
     )
 
 
-def load_events(client: EsriClient, settings: EventSettings, token: Optional[str] = None) -> list[Event]:
-    """Every event (newest start first; those without a start last)."""
+def load_events(client: EsriClient, settings: EventSettings, token: Optional[str] = None,
+                ids: Optional[Sequence[str]] = None) -> list[Event]:
+    """Every event, or those of these ids without their areas (newest start first; those without a start last)."""
     s = settings.layer
     token = token
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, ("id", "name"), "イベントのレイヤー")
     polygon = info.geometry_type == "esriGeometryPolygon"
-    rows = client.query_all(s.url, _where(s), token, geometry=polygon, limit=100_000)
+    if ids is not None:
+        wanted = list(dict.fromkeys(i for i in ids if i))
+        rows = []
+        for start in range(0, len(wanted), 100):
+            clause = f"{s.fields['id']} IN ({','.join(quote(i) for i in wanted[start:start + 100])})"
+            rows += client.query_all(s.url, _where(s, clause), token, geometry=False, limit=100_000)
+    else:
+        rows = client.query_all(s.url, _where(s), token, geometry=polygon, limit=100_000)
     oid = info.object_id_field
     out = []
     for f in rows:
@@ -279,22 +289,29 @@ def _link_types(client: EsriClient, settings: EventSettings, token: Optional[str
 
 
 def load_links(client: EsriClient, settings: EventSettings, event_ids: Optional[Sequence[str]] = None,
-               token: Optional[str] = None) -> list[EventLink]:
-    """The links of these events (all when None), oldest first."""
+               token: Optional[str] = None, item_type: str = "", item_ids: Optional[Sequence[str]] = None) -> list[EventLink]:
+    """The links of these events (all when None), or of these items of a type (建物's events), oldest first."""
     s = settings.links
     token = token
     _link_types(client, settings, token)
     f = s.fields
     oid = client.layer(s.url, token).object_id_field
     tracking = edit_stamp.tracking().fields
-    if event_ids is not None:
+    if item_ids is not None:
+        ids = list(dict.fromkeys(i for i in item_ids if i))
+        if not ids or item_type not in TYPES:
+            return []
+        chunks = [ids[i:i + 100] for i in range(0, len(ids), 100)]
+        key = f"{f['type']} = {quote(item_type)} AND {f['item']}"
+    elif event_ids is not None:
         ids = list(dict.fromkeys(i for i in event_ids if i))
         chunks = [ids[i:i + 100] for i in range(0, len(ids), 100)]
+        key = f["event"]
     else:
-        chunks = [None]
+        chunks, key = [None], ""
     out = []
     for chunk in chunks:
-        clause = f"{f['event']} IN ({','.join(quote(i) for i in chunk)})" if chunk else ""
+        clause = f"{key} IN ({','.join(quote(i) for i in chunk)})" if chunk else ""
         for r in client.query_all(s.url, _where(s, clause), token, geometry=False, limit=1_000_000):
             a = r.get("attributes") or {}
             link = EventLink(
@@ -442,6 +459,6 @@ def summary_text(event: Event, links: Sequence[EventLink]) -> str:
     period = f"{_local(event.start)} 〜 {_local(event.end)}".strip()
     lines = [f"【{event.name}】{('（' + event.kind + '）') if event.kind else ''} {event.status}",
              f"期間: {period}" if event.start or event.end else "",
-             "　".join(f"{TYPE_LABELS[t]} {c.get(t, 0)} 件" for t in TYPES),
+             "　".join(f"{TYPE_LABELS[t]} {c.get(t, 0)} 件" for t in TYPES if t in SUMMARY_TYPES or c.get(t)),
              f"メモ: {event.note}" if event.note else ""]
     return "\n".join(line for line in lines if line)
