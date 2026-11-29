@@ -7,6 +7,8 @@ became one told of (`buildings.notice.states`, 建設中・解体済み) in the 
 first, read again every `notice.seconds` while the dock is shown. Those come
 in since the tab was looked at are bold (the tab's count); a double click
 opens the building in 「建物」. The geofences are read again every 10 minutes.
+「通報に追加」 puts the rows chosen in 「通報」's list (tsudo 2026-11-30
+「通報の方にも入れようやっぱり」: its 「抽出」 lists them too, core/obs/alert_buildings.py).
 
 As 通知 ▸ 通報 (ui/alert_feed.py): polling, not real time (Esri's REST
 services push nothing), in a task kept out of the status bar; a poll that
@@ -61,6 +63,8 @@ class BuildingFeed(QWidget):
         self.unseen: set[str] = set()
         #: Opens a building in 「建物」 by its id (set by the 建物 feature).
         self.open_building: Optional[Callable[[str], None]] = None
+        #: Puts changes in 「通報」's list (set where 観測記録 is, features/images.py); None: no 「通報に追加」.
+        self.to_alerts: Optional[Callable[[list], None]] = None
         #: Whether someone looks at the list (set by the dock): else polls are twice as far apart.
         self.watched: Callable[[], bool] = lambda: True
         self.active = False
@@ -94,7 +98,11 @@ class BuildingFeed(QWidget):
         self.go_button = QPushButton(self.tr("建物ドックで開く"))
         self.go_button.setToolTip(self.tr("選んだ行の建物をドック「建物」で開く（ダブルクリックでも）"))
         self.go_button.clicked.connect(lambda: self.go(self.table.currentRow()))
-        for b in (self.poll_button, self.go_button):
+        self.alert_button = QPushButton(self.tr("通報に追加"))
+        self.alert_button.setToolTip(self.tr("選んだ行（なければすべて）を「通報」の一覧に追加（通報文の作成）"))
+        self.alert_button.clicked.connect(lambda _on=False: self.add_to_alerts())
+        self.alert_button.hide()
+        for b in (self.poll_button, self.go_button, self.alert_button):
             row.addWidget(b)
         v.addLayout(row)
         self.status = plain_label(QLabel())
@@ -271,6 +279,8 @@ class BuildingFeed(QWidget):
                 self.table.setItem(r, col, item)
         self.table.resizeColumnsToContents()
         self.go_button.setEnabled(bool(self.rows))
+        self.alert_button.setVisible(self.to_alerts is not None)
+        self.alert_button.setEnabled(bool(self.rows))
 
     def seen(self) -> None:
         """The tab looked at: the changes come in are no longer new (bold stays until the next render)."""
@@ -282,6 +292,19 @@ class BuildingFeed(QWidget):
     def go(self, r: int) -> None:
         if 0 <= r < len(self.rows) and self.open_building is not None:
             self.open_building(self.rows[r].change.building)
+
+    def chosen(self) -> list[bl.StateNotice]:
+        """The rows selected, else all the list."""
+        picked = sorted({i.row() for i in self.table.selectedIndexes()})
+        return [self.rows[r] for r in picked if r < len(self.rows)] or list(self.rows)
+
+    def add_to_alerts(self) -> bool:
+        """「通報に追加」: the rows chosen to 「通報」's list (as added by hand: reported whatever the conditions)."""
+        rows = self.chosen()
+        if self.to_alerts is None or not rows:
+            return False
+        self.to_alerts(rows)
+        return True
 
     def close_down(self) -> None:
         self._closed = True

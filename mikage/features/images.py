@@ -118,8 +118,10 @@ class Images(Feature):
         host.central.add_view(NOTICE_FEED, tr("新着画像"), icon("notice_feed"), host.notice_feed)
         notices.show_feed = self.show_notice_feed
         notices.unread_changed = unread
-        # 通知 ▸ 建物 (建物台帳 段階 3): a building whose state changed opened in 「建物」 (its port).
+        # 通知 ▸ 建物 (建物台帳 段階 3): a building whose state changed opened in 「建物」 (its port); 通知 ▸ 通報's rows of
+        # a building's state change too (tsudo 2026-11-30 「通報の方にも入れようやっぱり」).
         notices.buildings.open_building = self._open_building
+        notices.alerts.open_change = self._open_change
         # 組織の関心地域's 「撮像依頼…」 and each area's requests: those of 撮像依頼 (read again there: counted again).
         interests = docks.get("SatObsInterests")
         if interests is not None and interests.org is not None:
@@ -129,6 +131,10 @@ class Images(Feature):
         observations = self.ports.observations()
         if observations is not None:  # (not there in a test's small assembly without 観測記録, tests/feature_harness.py)
             self._alerts_to_observations(notices.alerts, observations)
+            # 建物台帳's state changes in 「通報」: 通知 ▸ 建物's 「通報に追加」, the lines' buildings opened in 「建物」, and the 用途 names.
+            notices.buildings.to_alerts = lambda rows: observations.open_alerts(0).add_changes(rows)
+            observations.open_building_change = self._open_change
+            observations.building_categories = self._category_names
             # 分担 written in 観測記録: the catalog's 分担 column of that image read again.
             observations.assignment_bar.written.connect(catalog.work_changed)
             # 画像の評価 saved there: its 評価 column read again.
@@ -144,6 +150,18 @@ class Images(Feature):
         buildings = self.ports.buildings()
         if buildings is not None:
             buildings.show_building(building_id)
+
+    def _open_change(self, change_id: str, building_id: str = "") -> None:
+        buildings = self.ports.buildings()
+        if buildings is not None:
+            buildings.show_change(change_id, building_id)
+        else:
+            self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックが使えない）"))
+
+    def _category_names(self) -> dict:
+        """The 用途 names by id (casefolded) of 組織の関心地域's categories (TBL_AREA_CATEGORY), as read."""
+        book = self.host.org_areas
+        return {c.id.casefold(): c.name for c in (book.categories if book is not None else [])}
 
     def _alerts_to_observations(self, feed, observations) -> None:
         """通知 ▸ 通報 with 観測記録: the reports highlighted there, and opened there."""

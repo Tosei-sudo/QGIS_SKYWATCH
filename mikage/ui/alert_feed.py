@@ -60,6 +60,8 @@ class AlertFeed(QWidget):
         self.on_removed: Optional[Callable[[], None]] = None
         #: Opens a record by id (the observation dock's; set by the plugin).
         self.open_record: Optional[Callable[[str], None]] = None
+        #: Opens the building of a building's state change in 「建物」 by the change's id (set where 建物 is).
+        self.open_change: Optional[Callable[[str], None]] = None
         #: Opens 「通報記録」 of the alert dialog (set by the plugin).
         self.open_log: Optional[Callable[[], None]] = None
         #: QGIS's message bar (set by the dock): what 「メールを作成」 has to say outlives the next poll's status.
@@ -94,7 +96,7 @@ class AlertFeed(QWidget):
         buttons = {}
         for key, text, tip, slot in [
                 ("poll", self.tr("最新を取得"), self.tr("通報の表の最新を今すぐ取得"), lambda: self.poll(force=True)),
-                ("go", self.tr("記録へ移動"), self.tr("選んだ行の観測記録を開く（ダブルクリックでも）"), lambda: self.go(self.table.currentRow())),
+                ("go", self.tr("記録へ移動"), self.tr("選んだ行の観測記録を開く（建物の状態の変化は建物ドックで。ダブルクリックでも）"), lambda: self.go(self.table.currentRow())),
                 ("copy", self.tr("選択をコピー"), self.tr("選んだ行の通報文をクリップボードへ（選んでいなければ一覧すべて）"), self.copy),
                 ("mail", self.tr("メールを作成"),
                  self.tr("選んだ行の通報文（選んでいなければ一覧すべて）から、既定のメールソフトでメールを作成。"
@@ -278,6 +280,8 @@ class AlertFeed(QWidget):
                     item.setFont(bold)
                 if c == 3:
                     item.setToolTip(plain_tip(v))
+                elif c == 4 and row.building_change:
+                    item.setToolTip(self.tr("建物の状態の変化（変更 ID）。「記録へ移動」で建物ドック"))
                 self.table.setItem(r, c, item)
         self.table.resizeColumnsToContents()
 
@@ -290,7 +294,13 @@ class AlertFeed(QWidget):
 
     def go(self, r: int) -> None:
         rows = self.shown()
-        if 0 <= r < len(rows) and rows[r].obs_id and self.open_record:
+        if not (0 <= r < len(rows) and rows[r].obs_id):
+            return
+        if rows[r].building_change:
+            # A building's state change (its CHANGE_ID): the building in 「建物」.
+            if self.open_change:
+                self.open_change(rows[r].obs_id)
+        elif self.open_record:
             self.open_record(rows[r].obs_id)
 
     def chosen(self) -> list[LogRow]:

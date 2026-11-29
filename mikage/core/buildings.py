@@ -836,11 +836,30 @@ def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Op
     buildings whose outline meets one (a building gone from the ledger, or without an outline, is left out then).
     Needs the changes table's edit tracking (作成日時); [] without it.
     """
-    n = s.notice
-    if n is None or s.changes is None:
+    if s.notice is None:
+        return []
+    return state_changes(client, s, since, s.notice.states, token, fences)
+
+
+def alert_states(s: BuildingSettings) -> tuple:
+    """
+    The states whose changes go to 通報 too (tsudo 2026-11-30 「通報の方にも入れようやっぱり」): those of 通知 ▸ 建物
+    (`notice.states`), the default ones (建設中・解体済み) when the notices are off (`notice` false).
+    """
+    return s.notice.states if s.notice is not None else NoticeSettings().states
+
+
+def state_changes(client: EsriClient, s: BuildingSettings, since: int, states: Sequence[str], token: Optional[str] = None,
+                  fences: Optional[Sequence[Any]] = None, end: Optional[float] = None) -> list[StateNotice]:
+    """
+    The BUILDING_STATE changes written between `since` and `end` (ms; by the edit tracking's 作成日時) to one of
+    `states`, the newest first, with their buildings; with `fences`, only those whose outline meets one (state_notices).
+    """
+    if s.changes is None or not states:
         return []
     state_name = s.ledger.fields.get("state", "BUILDING_STATE")
-    found = [c for c in load_changes_since(client, s, since, (state_name,), token) if c.new in n.states]
+    found = [c for c in load_changes_since(client, s, since, (state_name,), token)
+             if c.new in states and (end is None or c.at is None or c.at <= end)]
     ledger = {b.id: b for b in load_by_ids(client, s, {c.building for c in found}, token)} if found else {}
     if fences is None:
         return [StateNotice(c, ledger.get(c.building)) for c in found]
@@ -853,6 +872,17 @@ def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Op
         if met:
             out.append(StateNotice(c, b, met))
     return out
+
+
+def load_change(client: EsriClient, s: BuildingSettings, change_id: str, token: Optional[str] = None) -> Optional[BuildingChange]:
+    """The change of a CHANGE_ID (通報記録's row of a building's change: its building opened); None when not there."""
+    c = s.changes
+    if c is None or not change_id or not c.fields.get("id"):
+        return None
+    info = _layer(client, c, NEEDED_CHANGE, "建物の変更記録", token)
+    rows = client.query_all(c.url, _where(c, f"{c.fields['id']} = {quote(change_id)}"), token, geometry=False, limit=5)
+    found = [x for x in (change_of(r, c.fields, info.object_id_field) for r in rows) if x is not None]
+    return found[0] if found else None
 
 
 def notices_possible(client: EsriClient, s: BuildingSettings, token: Optional[str] = None) -> str:

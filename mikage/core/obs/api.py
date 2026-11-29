@@ -76,8 +76,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, history_query,
         layer_key_problems, load_rules, manual_items, name_places, new_batch as new_alert_batch, object_keys, report_text,
-        reported_ids, score_note, uses_source,
+        reported_ids, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
     )
+    from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
     from .assignments import (
         DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, own_row, roots_by_person,
         work_state,
@@ -593,4 +594,5 @@ __all__ = [
     "object_keys",
     "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
+    "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
 ]

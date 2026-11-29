@@ -19,6 +19,11 @@ class ObservationsPort(Protocol):
 
     #: The records read (core/obs/model.ObservationBook), None before a store is chosen.
     book: Any
+    #: 通報's lines and rows of a building's state change opened in 「建物」 (CHANGE_ID, BUILDING_ID or ''), set where
+    #: 建物 is (features/images.py); None without it.
+    open_building_change: Any
+    #: The 用途 names by id (casefolded; TBL_AREA_CATEGORY) for 通報's buildings (`kind` 建物 > 格納庫); None: the ids.
+    building_categories: Any
 
     def list_catalog_images(self, images: list, replacing: Sequence[str] = ()) -> Any:
         """
@@ -207,6 +212,9 @@ class BuildingsPort(Protocol):
 
     def building_at(self, lon: float, lat: float) -> None:
         """The building holding a point chosen in the dock."""
+
+    def show_change(self, change_id: str, building_id: str = "") -> None:
+        """The building of a change (TBL_BUILDING_CHANGE's CHANGE_ID: 通報's row of a building) shown and chosen."""
 
 
 class NoticesPort(Protocol):

@@ -1016,6 +1016,27 @@ class BuildingsDock(PluginDock):
         client = self.context.esri()
         self._start(self.tr("建物の取得"), lambda _t: next(iter(bl.load_by_ids(client, s, [building_id])), None), listed)
 
+    def show_change(self, change_id: str, building_id: str = "") -> None:
+        """The building of a change shown and chosen (通報's row of a building's state change: its CHANGE_ID)."""
+        if building_id:
+            self.show_building(building_id)
+            return
+        s = self.settings
+        self.show()
+        self.raise_()
+        if s is None or s.changes is None:
+            self.say(self.tr("建物の変更記録の設定がない（管理者に連絡: buildings.changes）"))
+            return
+        client = self.context.esri()
+
+        def found(c: Optional[bl.BuildingChange]) -> None:
+            if c is None:
+                self.say(self.tr("建物の変更記録に {i} がない").format(i=change_id))
+                return
+            self.show_building(c.building)
+
+        self._start(self.tr("建物の取得"), lambda _t: bl.load_change(client, s, change_id), found)
+
     def zoom(self) -> None:
         b = self.chosen()
         if b is not None:

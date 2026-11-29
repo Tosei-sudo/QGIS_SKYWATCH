@@ -2470,6 +2470,7 @@
     "              QAbstractButton",
     "            QPushButton 「最新を取得」",
     "            QPushButton 「建物ドックで開く」",
+    "            QPushButton 「通報に追加」",
     "            QLabel",
     "          AlertFeed (hidden)",
     "            QTableWidget",

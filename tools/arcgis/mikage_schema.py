@@ -285,6 +285,7 @@ TABLES = (
         F("REPORTED_BY", "通報者", "TEXT", 255, "reportedBy"),
         F("BATCH_ID", "通報ID", "TEXT", 64, "batch"),
         F("MANUAL", "手動", "SHORT", None, "manual"),
+        F("ITEM_TYPE", "項目の種類", "TEXT", 32, "itemType"),
     )),
     Table("TBL_ASSIGNMENT", "分担", None, writable=True, setting="assignments", fields=(
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),

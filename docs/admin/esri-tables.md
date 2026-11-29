@@ -489,17 +489,18 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_ALERT_LOG`（通報記録）
 
-通報した記録の 1 記録 1 行（形状なし）。`alertReports.table.fields`（既定は下の名前）。
+通報した記録の 1 記録 1 行（形状なし）。建物台帳の建物の状態の変化も 1 変化 1 行。`alertReports.table.fields`（既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `OBS_ID` | 記録ID | `String(64)` | 観測記録の `OBS_ID`。**必須** | `obsId` |
+| `OBS_ID` | 記録ID | `String(64)` | 観測記録の `OBS_ID`（建物の状態の変化は [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) の `CHANGE_ID`）。**必須** | `obsId` |
 | `REPORT_NAME` | フォーマット名 | `String(255)` | 使ったフォーマットの名前 | `report` |
 | `TEXT` | 通報文 | `String(4000)` | 通報した行 | `text` |
 | `REPORTED_AT` | 通報日時 | `Date` | 通報した日時 | `reportedAt` |
 | `REPORTED_BY` | 通報者 | `String(255)` | 通報した人 | `reportedBy` |
 | `BATCH_ID` | 通報ID | `String(64)` | 1 回の通報の ID | `batch` |
 | `MANUAL` | 手動 | `SmallInteger` | 手動で追加した記録は 1 | `manual` |
+| `ITEM_TYPE` | 項目の種類 | `String(32)` | 建物台帳の建物の状態の変化は `buildingChange`、観測記録は空（2026-11-30 追加。なくても通報できるが、通知ドック・通報記録から建物を開けない） | `itemType` |
 
 ### `TBL_ASSIGNMENT`（分担）
 
