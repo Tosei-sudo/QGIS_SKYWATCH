@@ -472,8 +472,8 @@
 
 | 項目 | ビューア | プラグイン | 理由 |
 | --- | --- | --- | --- |
-| 実行環境 | ONNX Runtime Web（WebGPU・WASM、Web Worker） | ONNX Runtime（Python）。QgsTask の中で実行、スレッド数は ONNX Runtime に任せる。GPU は入っている実行プロバイダー（CUDA・DirectML・CoreML）を使う。Windows 版の zip は DirectML 版を同梱（2026-11-29）: DirectX 12 対応の GPU の速い方、なければ CPU | QGIS には WebGPU・Worker がないため |
-| onnxruntime | ビューアに同梱 | QGIS には入っていないため各自で入れる。Windows 版の zip（`--win64`）には同梱（DirectML 版の `onnxruntime-windowsml`） | pip の wheel が OS・Python ごとに分かれ、ふつうの zip に全部は入らないため |
+| 実行環境 | ONNX Runtime Web（WebGPU・WASM、Web Worker） | ONNX Runtime（Python）。QgsTask の中で実行、スレッド数は ONNX Runtime に任せる。GPU は入っている実行プロバイダー（CUDA・DirectML・CoreML）を使う。Windows 版の zip が DirectML 版のとき（文章の手伝いの部品が動く版があれば同梱）: DirectX 12 対応の GPU の速い方、なければ CPU | QGIS には WebGPU・Worker がないため |
+| onnxruntime | ビューアに同梱 | QGIS には入っていないため各自で入れる。Windows 版の zip（`--win64`）には同梱（文章の手伝いの部品が動けば DirectML 版の `onnxruntime-windowsml`、なければ CPU 版） | pip の wheel が OS・Python ごとに分かれ、ふつうの zip に全部は入らないため |
 | モデルの読み方 | ONNX の protobuf を読んで入力・出力・メタデータを判別 | ONNX Runtime のセッションから入力・出力の形と型、メタデータを取る。判別の規則は同じ | 同じ情報が取れるため |
 | サンプルのモデル | `public/models` に YOLO11s-OBB・MobileSAM | 同梱しない。`aiModels` か ONNX ファイルを指定 | 容量（数十 MB）と YOLO11 のライセンス（AGPL）のため |
 | 検出の範囲 | 画面に見えている範囲を画面の解像度で | Processing のダイアログで範囲と画素の大きさを指定（初期値は地図の表示） | Processing のアルゴリズムにしたため。大きな範囲も区切って解析（ブロック 4096 画素、上限 40000 画素四方） |

@@ -1,6 +1,7 @@
 """scripts/build_zip.py: the viewer's config.json shipped in the zip, checked first."""
 import importlib.util
 import os
+import types
 import zipfile
 
 import pytest
@@ -38,42 +39,101 @@ def test_the_genai_wheel_is_carried_without_its_model_builder(tmp_path):
     assert names == ["onnxruntime_genai/__init__.py", "onnxruntime_genai/onnxruntime-genai.dll", "onnxruntime_genai/LICENSE"]
 
 
-def test_the_windows_zip_carries_the_directml_build_of_onnxruntime(tmp_path, monkeypatch):
+def fake_wheel(folder, name: str, files=(), requires: str = "") -> str:
+    """A wheel file `name` with `files` (and a METADATA saying `requires`)."""
+    path = os.path.join(folder, name)
+    package, version = name.split("-")[:2]
+    with zipfile.ZipFile(path, "w") as w:
+        for f in files:
+            w.writestr(f, "x")
+        w.writestr(f"{package}-{version}.dist-info/METADATA",
+                   f"Metadata-Version: 2.1\nName: {package}\nVersion: {version}\nRequires-Dist: numpy>=1.21.6\n"
+                   + (f"Requires-Dist: {requires}\n" if requires else ""))
+    return path
+
+
+ORT_FILES = ["onnxruntime/__init__.py", "onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/onnxruntime_pybind11_state.pyd",
+             "onnxruntime/LICENSE", "onnxruntime/tools/x.py", "onnxruntime/transformers/y.py"]
+
+
+def windows_cache(tmp_path, monkeypatch, genai: str, directml: str = "1.30.1.202610302006", cpu: str = "1.32.0"):
+    """dist/wheels of a build in `tmp_path` (pip asked for nothing: it finds none), with the given versions."""
+    b = build()
+    monkeypatch.setattr(b, "ROOT", str(tmp_path))
+    cache = tmp_path / "dist" / "wheels"
+    cache.mkdir(parents=True)
+    asked = []
+    monkeypatch.setattr(b.subprocess, "run", lambda args, check=True: asked.append(args[4]) or types.SimpleNamespace(returncode=1))
+    fake_wheel(cache, f"onnxruntime_windowsml-{directml}-cp312-cp312-win_amd64.whl", ORT_FILES + ["onnxruntime/capi/DirectML.dll"])
+    fake_wheel(cache, f"onnxruntime-{cpu}-cp312-cp312-win_amd64.whl", ORT_FILES + ["onnxruntime/capi/onnxruntime_providers_shared.dll"])
+    # As GenAI 0.20's real Windows wheel: its metadata says less than it needs.
+    fake_wheel(cache, f"onnxruntime_genai-{genai}-cp312-cp312-win_amd64.whl", ["onnxruntime_genai/__init__.py"], "onnxruntime>=1.20.1")
+    fake_wheel(cache, "sgp4-2.27-cp311-abi3-win_amd64.whl", ["sgp4/__init__.py"])
+    fake_wheel(cache, "tzdata-2026.6-py2.py3-none-any.whl", ["tzdata/__init__.py"])
+    return b, cache, asked
+
+
+def carried_runtime(target) -> list:
+    return sorted(n.split("mikage/ext/win64/onnxruntime/")[1] for n in zipfile.ZipFile(target).namelist()
+                  if n.startswith("mikage/ext/win64/onnxruntime/"))
+
+
+def test_the_windows_zip_carries_the_directml_build_when_genai_runs_on_it(tmp_path, monkeypatch):
     """
     2026-11-29 (QGIS の OpenCL はミカゲの AI に効いていなかった): the AI
     tools run on the PC's GPU through DirectML. Its build is published as
     onnxruntime-windowsml (onnxruntime-directml stopped at 1.24.4), with
     the same package `onnxruntime`, DirectML.dll in capi.
     """
-    b = build()
-    wheels = {
-        "onnxruntime_windowsml": ("onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_amd64.whl",
-                                  ["onnxruntime/__init__.py", "onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/DirectML.dll",
-                                   "onnxruntime/capi/onnxruntime_pybind11_state.pyd", "onnxruntime/LICENSE", "onnxruntime/tools/x.py",
-                                   "onnxruntime/transformers/y.py"]),
-        "onnxruntime_genai": ("onnxruntime_genai-0.20.0-cp312-cp312-win_amd64.whl", ["onnxruntime_genai/__init__.py"]),
-        "sgp4": ("sgp4-2.27-cp311-abi3-win_amd64.whl", ["sgp4/__init__.py"]),
-        "tzdata": ("tzdata-2026.6-py2.py3-none-any.whl", ["tzdata/__init__.py"]),
-    }
-    asked = []
-
-    def wheel(package, given, cache, tag="win_amd64"):
-        asked.append(package)
-        name, files = wheels[package]
-        path = tmp_path / name
-        with zipfile.ZipFile(path, "w") as w:
-            for f in files:
-                w.writestr(f, "x")
-        return str(path)
-
-    monkeypatch.setattr(b, "wheel", wheel)
+    b, _cache, asked = windows_cache(tmp_path, monkeypatch, "0.17.1")
     target = b.main(out_dir=str(tmp_path / "out"), win64=True)
-    assert asked[0] == b.ONNXRUNTIME_WHEEL == "onnxruntime_windowsml"
-    names = set(zipfile.ZipFile(target).namelist())
-    carried = sorted(n for n in names if n.startswith("mikage/ext/win64/onnxruntime/"))
-    assert carried == ["mikage/ext/win64/onnxruntime/LICENSE", "mikage/ext/win64/onnxruntime/__init__.py",
-                       "mikage/ext/win64/onnxruntime/capi/DirectML.dll", "mikage/ext/win64/onnxruntime/capi/onnxruntime.dll",
-                       "mikage/ext/win64/onnxruntime/capi/onnxruntime_pybind11_state.pyd"]
+    assert carried_runtime(target) == ["LICENSE", "__init__.py", "capi/DirectML.dll", "capi/onnxruntime.dll",
+                                       "capi/onnxruntime_pybind11_state.pyd"]
+    assert asked == []
+
+
+def test_the_cpu_build_when_the_directml_one_is_older_than_genai_needs(tmp_path, monkeypatch, capsys):
+    """
+    2026-11-29 tsudo on Windows: GenAI 0.20 (onnxruntime>=1.32) on the DirectML
+    build 1.30.1 did not start (「DLL initialization routine failed」, E602;
+    on Linux it had run). The CPU build then, until a DirectML one is new enough.
+    """
+    b, _cache, asked = windows_cache(tmp_path, monkeypatch, "0.20.0")
+    target = b.main(out_dir=str(tmp_path / "out"), win64=True)
+    assert "capi/DirectML.dll" not in carried_runtime(target)
+    assert "capi/onnxruntime_providers_shared.dll" in carried_runtime(target)
+    # A newer DirectML build was asked of pip first (none here).
+    assert asked == ["onnxruntime_windowsml>=1.32"]
+    assert "CPU 版を同梱" in capsys.readouterr().err
+
+
+def test_a_genai_not_known_yet_gets_the_cpu_build(tmp_path, monkeypatch, capsys):
+    b, _cache, asked = windows_cache(tmp_path, monkeypatch, "0.21.0")
+    target = b.main(out_dir=str(tmp_path / "out"), win64=True)
+    assert "capi/DirectML.dll" not in carried_runtime(target) and asked == []
+    assert "GENAI_NEEDS に足す" in capsys.readouterr().err
+
+
+def test_a_newer_directml_build_is_taken_once_there_is_one(tmp_path, monkeypatch):
+    b, cache, _asked = windows_cache(tmp_path, monkeypatch, "0.20.0")
+    fake_wheel(cache, "onnxruntime_windowsml-1.32.0.202612010000-cp312-cp312-win_amd64.whl",
+               ORT_FILES + ["onnxruntime/capi/DirectML.dll"])
+    target = b.main(out_dir=str(tmp_path / "out"), win64=True)
+    assert "capi/DirectML.dll" in carried_runtime(target)
+
+
+def test_a_given_onnxruntime_genai_cannot_run_on_is_refused(tmp_path, monkeypatch):
+    b, cache, _asked = windows_cache(tmp_path, monkeypatch, "0.20.0")
+    with pytest.raises(SystemExit, match="1.32 以上が必要"):
+        b.main(out_dir=str(tmp_path / "out"), win64=True,
+               onnxruntime_wheel=str(cache / "onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_amd64.whl"))
+
+
+def test_wheel_versions_are_compared_as_numbers():
+    b = build()
+    assert b.version_of("onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_amd64.whl") == (1, 30, 1, 202610302006)
+    assert b._at_least((1, 30, 1, 202610302006), (1, 30, 0)) and not b._at_least((1, 30, 1), (1, 32, 0))
+    assert b._at_least((1, 100, 0), (1, 32, 0))  # not as text ("1.100" < "1.32")
 
 
 def test_refuses_a_broken_config(tmp_path):

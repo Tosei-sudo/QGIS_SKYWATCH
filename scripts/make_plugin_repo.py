@@ -6,7 +6,7 @@ QGIS's plugin manager reads, for closed networks where plugins.qgis.org cannot b
     python3 scripts/make_plugin_repo.py /srv/www/qgis-plugins --url https://intra.example/qgis-plugins
     python3 scripts/make_plugin_repo.py OUT --config my.json --lock-config     # build_zip.py's options pass through
     python3 scripts/make_plugin_repo.py OUT --zip dist/a.zip dist/a-win64.zip  # zips already built (their own versions)
-    python3 scripts/make_plugin_repo.py OUT --onnxruntime-wheel w/onnxruntime_windowsml-....whl --sgp4-wheel ... --tzdata-wheel ...
+    python3 scripts/make_plugin_repo.py OUT --onnxruntime-wheel w/onnxruntime-....whl --sgp4-wheel ... --tzdata-wheel ...
                                                                               # closed networks: wheels brought in (or put them in dist/wheels)
     python3 scripts/make_plugin_repo.py OUT --no-training                     # MIKAGE only (not MIKAGE 練習版)
     python3 scripts/make_plugin_repo.py OUT --training-only                   # MIKAGE 練習版 only

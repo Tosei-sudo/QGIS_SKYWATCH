@@ -18,8 +18,8 @@ organisation's exercises); without one it practises on the built-in sample.
 scheduled_follow.py (a production job) is left out of it.
 
 The Windows zip carries ONNX Runtime (for the AI tools, built for QGIS's
-Python 3.12: its DirectML build, so the AI tools run on the PC's GPU when it
-has one), ONNX Runtime GenAI (文章の手伝い's small generative model, on
+Python 3.12: its DirectML build when GenAI runs on it, so the AI tools run
+on the PC's GPU when it has one; else its CPU build), ONNX Runtime GenAI (文章の手伝い's small generative model, on
 that ONNX Runtime; its model converter left out), sgp4 (the C++ accelerated
 orbits, any Python from 3.11) and tzdata (the time zone database Windows
 lacks, for the settings file's timeZone) in mikage/ext/win64, used when QGIS
@@ -42,6 +42,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from typing import Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "mikage")
@@ -69,10 +70,19 @@ TRAINING_METADATA = {
 }
 #: Where the Windows zip keeps its packages (under the plugin's folder: mikage/ext/win64).
 WIN64_SUB = "ext/win64"
-#: The ONNX Runtime carried: its DirectML build (DirectML.dll inside: any DirectX 12 GPU, NVIDIA, AMD or Intel, and
-#: the CPU without one), the same package `onnxruntime` as the CPU build. Published as onnxruntime-windowsml since
-#: 1.25 (its build_and_package_info still says onnxruntime-directml); the name onnxruntime-directml stopped at 1.24.4.
-ONNXRUNTIME_WHEEL = "onnxruntime_windowsml"
+#: The ONNX Runtime carried, the first of these that ONNX Runtime GenAI can run on (GENAI_NEEDS):
+#: GenAI on Windows does not start on an older one (2026-11-29: GenAI 0.20 on the DirectML build 1.30.1 → "DLL
+#: initialization routine failed", E602, though it ran on Linux). First the DirectML build (DirectML.dll inside: the AI
+#: tools on any DirectX 12 GPU, NVIDIA, AMD or Intel, and the CPU without one; the same package `onnxruntime`),
+#: published as onnxruntime-windowsml since 1.25 (the name onnxruntime-directml stopped at 1.24.4); else the CPU build.
+#: DirectML's builds come out later than the CPU's (2026-11-29: 1.30.1 against 1.32.0).
+ONNXRUNTIME_WHEELS = ("onnxruntime_windowsml", "onnxruntime")
+#: The DirectML build, for messages.
+ONNXRUNTIME_WHEEL = ONNXRUNTIME_WHEELS[0]
+#: The ONNX Runtime (major, minor) each ONNX Runtime GenAI (major, minor) needs, as PyPI lists them (2026-11-29). Not
+#: read from the wheel: GenAI 0.20's Windows wheel says onnxruntime>=1.20.1, yet needs 1.32 (the Linux one says so).
+#: A GenAI not listed here gets the CPU build (add it once it has run on Windows on the DirectML build).
+GENAI_NEEDS = {(0, 15): (1, 28), (0, 16): (1, 30), (0, 17): (1, 30), (0, 18): (1, 31), (0, 19): (1, 31), (0, 20): (1, 32)}
 #: What of ONNX Runtime's package is carried: its core (the converters, quantization and tools are left out).
 ONNXRUNTIME_KEEP = {"__init__.py", "capi", "LICENSE", "ThirdPartyNotices.txt", "Privacy.md"}
 #: What of ONNX Runtime GenAI's package is left out: its model converter (run once by an administrator, with PyTorch, not in QGIS).
@@ -90,20 +100,70 @@ def check_config(path: str) -> list[str]:
     return problems
 
 
-def wheel(package: str, given: str, cache: str, tag: str = "win_amd64") -> str:
-    """A Windows (win_amd64, or `tag`: `none-any` for pure Python) wheel of `package`: the one given, else one downloaded with pip into `cache`."""
+def version_of(path: str) -> tuple:
+    """A wheel's version from its file name, as numbers (1.30.1.202610302006 → (1, 30, 1, 202610302006))."""
+    parts = os.path.basename(path).split("-")
+    return tuple(int(n) for n in re.findall(r"\d+", parts[1])) if len(parts) > 1 else ()
+
+
+def _at_least(version: tuple, least: tuple) -> bool:
+    return version[:len(least)] >= least
+
+
+def wheel(package: str, given: str, cache: str, tag: str = "win_amd64", least: tuple = ()) -> str:
+    """
+    A Windows (win_amd64, or `tag`: `none-any` for pure Python) wheel of
+    `package`: the one given, else the newest in `cache`, else one downloaded
+    with pip into `cache`. `least`: a version at least that (in `cache`, else
+    asked of pip), "" when there is none.
+    """
     if given:
         return given
     os.makedirs(cache, exist_ok=True)
-    found = sorted(glob.glob(os.path.join(cache, f"{package}-*{tag}.whl")))
-    if found:
-        return found[-1]
-    subprocess.run([sys.executable, "-m", "pip", "download", package, "--only-binary=:all:", "--platform", "win_amd64",
-                    "--python-version", WIN_PYTHON, "--no-deps", "-d", cache], check=True)
-    found = sorted(glob.glob(os.path.join(cache, f"{package}-*{tag}.whl")))
-    if not found:
-        raise SystemExit(f"{package} の Windows 用 wheel を取得できず")
-    return found[-1]
+
+    def newest() -> str:
+        found = [f for f in glob.glob(os.path.join(cache, f"{package}-*{tag}.whl")) if _at_least(version_of(f), least)]
+        return max(found, key=version_of) if found else ""
+
+    if newest():
+        return newest()
+    spec = package + (f">={'.'.join(map(str, least))}" if least else "")
+    done = subprocess.run([sys.executable, "-m", "pip", "download", spec, "--only-binary=:all:", "--platform", "win_amd64",
+                           "--python-version", WIN_PYTHON, "--no-deps", "-d", cache], check=not least)
+    if newest():
+        return newest()
+    if least and done.returncode:
+        return ""
+    raise SystemExit(f"{package} の Windows 用 wheel を取得できず")
+
+
+def onnxruntime_needed(genai_wheel: str) -> Optional[tuple]:
+    """The ONNX Runtime (major, minor) a GenAI wheel needs on Windows (GENAI_NEEDS), None for a version not listed there."""
+    return GENAI_NEEDS.get(version_of(genai_wheel)[:2])
+
+
+def choose_onnxruntime(given: str, genai_wheel: str, cache: str) -> str:
+    """
+    The ONNX Runtime wheel to carry: `given` (refused when GenAI does not
+    run on it), else the DirectML build when GenAI runs on it, else the CPU
+    build (the newest).
+    """
+    least = onnxruntime_needed(genai_wheel)
+    genai = os.path.basename(genai_wheel)
+    if given:
+        if least and not _at_least(version_of(given), least):
+            raise SystemExit(f"{os.path.basename(given)} では {genai} が動かない（ONNX Runtime {'.'.join(map(str, least))} 以上が必要。"
+                             "Windows では文章の手伝いが E602 になる）")
+        return given
+    if least:
+        directml = wheel(ONNXRUNTIME_WHEELS[0], "", cache, least=least)
+        if directml:
+            return directml
+        why = f"{genai} が {'.'.join(map(str, least))} 以上を求め、DirectML 版（{ONNXRUNTIME_WHEELS[0]}）にはまだないため"
+    else:
+        why = f"{genai} の求める ONNX Runtime が分からないため（Windows で確かめて scripts/build_zip.py の GENAI_NEEDS に足す）"
+    print(f"ONNX Runtime は CPU 版を同梱（{why}。AI の道具は CPU で動く）", file=sys.stderr)
+    return wheel(ONNXRUNTIME_WHEELS[1], "", cache, least=least or ())
 
 
 def wheel_files(path: str, package: str, keep=None, skip=(), drop=()) -> list[tuple[str, bytes]]:
@@ -166,8 +226,9 @@ def main(config: str = "", out_dir: str = "", win64: bool = False, onnxruntime_w
     carried: list[tuple[str, bytes]] = []
     if win64:
         cache = os.path.join(ROOT, "dist", "wheels")
-        carried += wheel_files(wheel(ONNXRUNTIME_WHEEL, onnxruntime_wheel, cache), "onnxruntime", ONNXRUNTIME_KEEP)
-        carried += wheel_files(wheel("onnxruntime_genai", onnxruntime_genai_wheel, cache), "onnxruntime_genai", drop=GENAI_DROP)
+        genai = wheel("onnxruntime_genai", onnxruntime_genai_wheel, cache)
+        carried += wheel_files(choose_onnxruntime(onnxruntime_wheel, genai, cache), "onnxruntime", ONNXRUNTIME_KEEP)
+        carried += wheel_files(genai, "onnxruntime_genai", drop=GENAI_DROP)
         carried += wheel_files(wheel("sgp4", sgp4_wheel, cache), "sgp4", skip=("tests.py", "SGP4-VER.TLE", "tcppver.out"))
         carried += wheel_files(wheel("tzdata", tzdata_wheel, cache, "none-any"), "tzdata")
     top = FOLDERS[bool(training_only)]
@@ -203,7 +264,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", default="", help="同梱する設定ファイル（config.json）")
     parser.add_argument("--lock-config", action="store_true", help="同梱の設定ファイルに固定（受け取った人はほかの設定ファイルを指定できない）")
     parser.add_argument("--win64", action="store_true", help="Windows 版（onnxruntime・onnxruntime-genai・sgp4・tzdata を同梱、-win64.zip）")
-    parser.add_argument("--onnxruntime-wheel", default="", help="同梱する ONNX Runtime の wheel（cp312 win_amd64、指定なしで DirectML 版の onnxruntime-windowsml を pip で取得）")
+    parser.add_argument("--onnxruntime-wheel", default="", help="同梱する ONNX Runtime の wheel（cp312 win_amd64、指定なしで DirectML 版の onnxruntime-windowsml、onnxruntime-genai が動かない版なら CPU 版の onnxruntime を pip で取得）")
     parser.add_argument("--tzdata-wheel", default="", help="同梱する tzdata の wheel（指定なしで pip で取得）")
     parser.add_argument("--onnxruntime-genai-wheel", default="", help="同梱する onnxruntime-genai の wheel（cp312 win_amd64、指定なしで pip で取得）")
     parser.add_argument("--version", default="", help="zip の metadata.txt に書く版（指定なしで metadata.txt のまま）")
