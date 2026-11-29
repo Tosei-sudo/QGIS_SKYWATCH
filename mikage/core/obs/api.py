@@ -43,7 +43,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .areas import area_label
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
-    from .book import FormValues, joined_image, ObservedImage
+    from .book import FormValues, joined_image, NO_BUILDING, ObservedImage
     from .csv import csv_file_name, local_time, observations_csv
     from .drafts import KIND, OutboxDrafts
     from .export import (
@@ -155,7 +155,7 @@ def record_out(o: Observation) -> dict[str, Any]:
         "objectName": o.object_name, "kind": o.kind, "activity": o.activity, "present": o.present, "unseen": o.unseen,
         "confidence": o.confidence or "", "note": o.note, "lon": o.lon, "lat": o.lat, "length": o.length, "heading": o.heading, "width": o.width, "recordedBy": o.recorded_by or "",
         "pixelX": o.pixel_x, "pixelY": o.pixel_y, "imageFile": o.image_file or "", "satellite": o.satellite or "",
-        "quantity": quantity_of(o) or None,
+        "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
@@ -570,7 +570,7 @@ __all__ = [
     "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
     "bearing", "box_ring", "build_mail", "Cancelled", "CarryOver", "CheckedArea", "children_of", "class_by_name", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
-    "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "get_distance", "Glossary",
+    "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",
     "km_text", "Layout", "level_name", "ListedImage", "living", "load_geofences", "load_glossary", "load_named_areas",
     "load_satellite_choices", "LOCAL_LABEL", "local_time", "LocalAreaStore", "LocalObservationStore", "LocalPhotoStore", "LogRow",

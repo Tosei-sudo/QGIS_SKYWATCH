@@ -379,6 +379,8 @@ OBSERVATIONS = TableSpec(
         Column("IMAGE_FILE", "TEXT(255)"),
         Column("SATELLITE", "TEXT(255)"),
         Column("QUANTITY", "INTEGER"),
+        # 建物台帳's building the record is at (2026-11-29).
+        Column("BUILDING_ID", "TEXT(64)"),
         # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),
         Column("AI_LAYER", "TEXT(255)"),

@@ -56,6 +56,7 @@ from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
+from .obs_dock.building import BuildingPart
 from .obs_dock.form import FormPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
@@ -67,8 +68,8 @@ from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # n
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, RecordsPart, OutputsPart, TablePart, DraftsPart, ViewPart, OverlayPart,
-        PluginDock):
+        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, BuildingPart, RecordsPart, OutputsPart, TablePart, DraftsPart, ViewPart,
+        OverlayPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -529,6 +530,26 @@ class ObservationDock(
         quantity_line.addWidget(self.quantity_input)
         quantity_line.addWidget(self.quantity_hint, 1)
         f.addRow(self.quantity_label, self.quantity_row)
+        # 建物 (建物台帳 段階 2, 2026-11-29): the building the record is at (ui/obs_dock/building.py).
+        self._init_building()
+        self.building_label = QLabel(tr("建物"))
+        self.building_row = QWidget()
+        building_line = QHBoxLayout(self.building_row)
+        building_line.setContentsMargins(0, 0, 0, 0)
+        self.building_text = plain_label(QLabel())
+        self.building_text.setWordWrap(True)
+        self.building_button = QToolButton()
+        self.building_button.setText(tr("選ぶ ▾"))
+        self.building_button.setToolTip(tr("近くの建物から選ぶ・外す（格納庫の前の機体など）"))
+        self.building_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.building_menu = QMenu(self.building_button)
+        self.building_menu.aboutToShow.connect(self._fill_building_menu)
+        self.building_button.setMenu(self.building_menu)
+        building_line.addWidget(self.building_text, 1)
+        building_line.addWidget(self.building_button)
+        f.addRow(self.building_label, self.building_row)
+        self.building_label.hide()
+        self.building_row.hide()
         self.length_input = QLineEdit()
         self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates()))
         self.heading_input = QLineEdit()

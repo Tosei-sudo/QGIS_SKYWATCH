@@ -35,6 +35,9 @@ class ObservationsPort(Protocol):
     def open_record(self, o: Any) -> None:
         """The record shown in the dock's form."""
 
+    def records_of_building(self, building_id: str, then: Callable[[list], Any], failed: Callable[[str], Any]) -> bool:
+        """The records at a building (建物台帳's BUILDING_ID), not deleted, the newest image first; False without a store."""
+
     def mark_reported(self, ids) -> None:
         """Records reported (通報) highlighted."""
 
