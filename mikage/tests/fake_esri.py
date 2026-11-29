@@ -180,6 +180,9 @@ def _matches(where: Optional[str], a: dict[str, Any]) -> bool:
 
 def _box(geometry: dict[str, Any]) -> tuple[float, float, float, float]:
     """The bounding box of an Esri point, multipoint, envelope, polyline or polygon."""
+    if "parts" in geometry and "rings" not in geometry:
+        # A multipatch's parts.
+        geometry = {"points": [p for part in geometry["parts"] for p in (part.get("coords") or part.get("points") or [])]}
     if "rings" in geometry or "paths" in geometry or "points" in geometry:
         points = ([p for ring in geometry["rings"] for p in ring] if "rings" in geometry
                   else [p for path in geometry["paths"] for p in path] if "paths" in geometry else geometry["points"])
@@ -270,6 +273,10 @@ class FakeEsri:
             found = [r for r in found if r["attributes"][layer.oid] in ids]
         if form.get("geometry"):
             area = _box(json.loads(form["geometry"]))
+            if form.get("distance"):
+                # Within a distance (m, roughly: degrees of latitude both ways).
+                d = float(form["distance"]) / 110_574
+                area = (area[0] - d, area[1] - d, area[2] + d, area[3] + d)
             # An empty point ({"x": null}) is in no area.
             found = [r for r in found if r["geometry"] and r["geometry"].get("x", 0) is not None and _overlaps(area, _box(r["geometry"]))]
         if form.get("returnCountOnly") == "true":

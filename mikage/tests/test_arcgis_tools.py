@@ -48,7 +48,8 @@ def test_tables_are_the_readme_tables_in_order():
     for table in schema.TABLES:
         shape, rw = overview[table.name]
         assert table.writable == rw.startswith("書き込み"), table.name
-        expected = "POLYGON" if shape.startswith("ポリゴン") else "POINT" if shape.startswith("ポイント") else None
+        expected = ("POLYGON" if shape.startswith("ポリゴン") else "POINT" if shape.startswith("ポイント") else
+                    "POLYLINE" if shape.startswith("ライン") else "MULTIPATCH" if shape.startswith("マルチパッチ") else None)
         assert table.geometry == expected, table.name
         assert table.title in _section().split(f"### `{table.name}`", 1)[1].splitlines()[0], table.name
 
@@ -156,9 +157,10 @@ class FakeArcpy:
     def Exists(self, path):  # noqa: N802
         return path == self.workspace or self._name(path) in self.tables
 
-    def _create_fc(self, workspace, name, geometry, spatial_reference=None):
+    def _create_fc(self, workspace, name, geometry, spatial_reference=None, has_z=None):
         self.calls.append(("CreateFeatureclass", name, geometry))
-        shape = {"POLYGON": "Polygon", "POINT": "Point"}[geometry]
+        assert (has_z == "ENABLED") == (geometry == "MULTIPATCH"), name
+        shape = {"POLYGON": "Polygon", "POINT": "Point", "POLYLINE": "Polyline", "MULTIPATCH": "MultiPatch"}[geometry]
         self.tables[name] = {"shape": shape, "fields": [SimpleNamespace(name="OBJECTID", type="OID", length=4, aliasName="OBJECTID"),
                                                         SimpleNamespace(name="SHAPE", type="Geometry", length=0, aliasName="SHAPE")],
                              "indexes": [], "alias": "", "grants": {}}
@@ -418,7 +420,7 @@ def test_the_readme_lists_the_indexes_the_script_makes():
     section = _section()
     part = section[section.index("\n### 推奨のインデックス\n"):]
     part = part[:part.index("\n### ", 1)]
-    rows = re.findall(r"^\| `(TBL_[A-Z_]+)` \| `([A-Z_]+)` \|", part, re.MULTILINE)
+    rows = re.findall(r"^\| `(TBL_[A-Z0-9_]+)` \| `([A-Z_]+)` \|", part, re.MULTILINE)
     assert len(rows) == len(set(rows))
     assert set(rows) == {(t.name, f) for t in schema.TABLES for f in t.indexes}
 

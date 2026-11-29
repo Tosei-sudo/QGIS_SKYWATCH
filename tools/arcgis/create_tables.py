@@ -31,7 +31,7 @@ FIELD_TYPES = {
     "SHORT": ("SmallInteger",),
 }
 #: Describe の shapeType と表の形状。
-SHAPE_TYPES = {"POLYGON": "Polygon", "POINT": "Point"}
+SHAPE_TYPES = {"POLYGON": "Polygon", "POINT": "Point", "POLYLINE": "Polyline", "MULTIPATCH": "MultiPatch"}
 #: 形状を変えられるテーブル（README で「ポリゴンかポイント」「なしも可」のもの）と選べる形状。
 GEOMETRY_CHOICES = {
     "TBL_EVENT": ("POLYGON", "NONE"),
@@ -108,7 +108,10 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
             for f in schema.all_fields(table, edit_tracking):
                 report.did(f"属性を足す {f.name}")
             return path
-        if table.geometry:
+        if table.geometry == "MULTIPATCH":
+            # 建物の 3D: Z のある面（マルチパッチ）。
+            arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, has_z="ENABLED", spatial_reference=spatial_reference)
+        elif table.geometry:
             arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, spatial_reference=spatial_reference)
         else:
             arcpy.management.CreateTable(workspace, table.name)

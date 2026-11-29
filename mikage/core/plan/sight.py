@@ -74,10 +74,20 @@ class SightBox:
     #: What stands in front of the opening: its distance from the opening and its height; None for nothing.
     block_distance: Optional[float] = None
     block_height: Optional[float] = None
+    #: How far right of the opening's middle (looking out) the point is (m; an opening drawn on the map).
+    offset: float = 0.0
 
     @property
     def blocked(self) -> bool:
         return self.block_distance is not None and self.block_height is not None
+
+
+def is_box(window) -> bool:
+    """
+    Whether a window is the box typed in (SightBox), not one made from the
+    buildings around (sight_sky.SkyWindow, which answers the same questions as methods).
+    """
+    return isinstance(window, SightBox)
 
 
 #: The examples offered (ひな形): (name, the box, what it is for).
@@ -94,19 +104,21 @@ def off_facing(box: SightBox, azimuth: float) -> float:
 
 def elevation_range(box: SightBox, azimuth: float) -> Optional[tuple[float, float]]:
     """The elevations (degrees, lowest and highest) in the window along an azimuth; None when none is."""
+    if not is_box(box):
+        return box.range_at(azimuth)
     d = off_facing(box, azimuth) * RAD
     c = math.cos(d)
     if c <= 1e-9 or box.width <= 0 or box.top <= box.bottom:
         return None
     depth = max(0.0, box.depth)
-    if depth * abs(math.tan(d)) > box.width / 2 + 1e-9:
+    if abs(box.offset + depth * math.tan(d)) > box.width / 2 + 1e-9:
         return None
     low, high = 0.0, math.inf
     if depth > 0:
         s = depth / c
         low = max(low, (box.bottom - box.height) / s)
         high = min(high, (box.top - box.height) / s)
-    elif not box.bottom <= box.height <= box.top:
+    elif not (box.bottom <= box.height <= box.top and abs(box.offset) <= box.width / 2 + 1e-9):
         return None
     if box.blocked:
         low = max(low, (box.block_height - box.height) / ((depth + max(0.0, box.block_distance)) / c))
@@ -119,12 +131,16 @@ def sees(box: SightBox, azimuth: float, elevation: float) -> bool:
     """Whether the point is seen from this direction (azimuth and elevation of the line of sight, degrees)."""
     if elevation <= 0:
         return False
+    if not is_box(box):
+        return box.sees(azimuth, elevation)
     span = elevation_range(box, azimuth)
     return span is not None and span[0] - 1e-9 <= elevation <= span[1] + 1e-9
 
 
 def near_edge(box: SightBox, azimuth: float, elevation: float, margin: float = EDGE) -> bool:
     """Whether a direction in the window is within `margin` degrees of its edge."""
+    if not is_box(box):
+        return box.near_edge(azimuth, elevation, margin)
     span = elevation_range(box, azimuth)
     if span is None or not span[0] + margin <= elevation <= span[1] - margin:
         return True
@@ -132,7 +148,13 @@ def near_edge(box: SightBox, azimuth: float, elevation: float, margin: float = E
 
 
 def window_profile(box: SightBox, step: float = 1.0) -> list[tuple[float, float, float]]:
-    """The window over the sky: (azimuth, lowest, highest elevation) every `step` degrees where there is one (天空図)."""
+    """
+    The window over the sky: (azimuth, lowest, highest elevation) every
+    `step` degrees where there is one (天空図); a window made from buildings
+    may have several runs along an azimuth.
+    """
+    if not is_box(box):
+        return box.rows()
     out = []
     for i in range(int(round(360 / step))):
         az = i * step
@@ -170,7 +192,7 @@ def window_text(box: SightBox) -> str:
     rows = window_profile(box)
     if not rows:
         return "なし"
-    runs = azimuth_runs([r[0] for r in rows])
+    runs = azimuth_runs(sorted({r[0] for r in rows}))
     if runs == [(0.0, 360.0)]:
         azimuths = "全方位"
     else:
@@ -191,8 +213,13 @@ def _m(x: float) -> str:
 
 def box_text(box: SightBox) -> str:
     """「東向きの口（幅 30 m・高さ 0〜5 m）、口から奥 3 m・高さ 0 m の点、口から 8 m 先に高さ 10 m の遮蔽物」."""
-    text = (f"{compass(box.facing)}向き（{_deg(box.facing)}°）の口（幅 {_m(box.width)} m・高さ {_m(box.bottom)}〜{_m(box.top)} m）、"
-            f"口から奥 {_m(box.depth)} m・高さ {_m(box.height)} m の点")
+    if not is_box(box):
+        return box.text()
+    side = ""
+    if abs(box.offset) >= 0.05:
+        side = f"（口の中央から{'右' if box.offset > 0 else '左'}へ {abs(box.offset):.1f} m）"
+    text = (f"{compass(box.facing)}向き（{_deg(box.facing)}°）の口（幅 {_m(round(box.width, 2))} m・高さ {_m(box.bottom)}〜{_m(box.top)} m）、"
+            f"口から奥 {_m(round(box.depth, 2))} m{side}・高さ {_m(box.height)} m の点")
     if box.blocked:
         text += f"、口から {_m(box.block_distance)} m 先に高さ {_m(box.block_height)} m の遮蔽物"
     return text
@@ -205,6 +232,8 @@ def reach(box: SightBox, azimuth: float, elevation: float) -> Optional[tuple[flo
     """
     if elevation <= 0:
         return None
+    if not is_box(box):
+        return box.reach(azimuth, elevation)
     d = off_facing(box, azimuth) * RAD
     c = math.cos(d)
     if c <= 1e-9:
@@ -213,8 +242,12 @@ def reach(box: SightBox, azimuth: float, elevation: float) -> Optional[tuple[flo
     near, far = 0.0, math.inf
     near = max(near, (box.bottom - box.height) * c / t)
     far = min(far, (box.top - box.height) * c / t)
-    if abs(math.tan(d)) > 1e-9:
-        far = min(far, box.width / 2 / abs(math.tan(d)))
+    # Deeper in, the line crosses the opening further to the side it comes from (right of the middle: positive).
+    tan_d = math.tan(d)
+    if tan_d > 1e-9:
+        far = min(far, (box.width / 2 - box.offset) / tan_d)
+    elif tan_d < -1e-9:
+        far = min(far, (box.width / 2 + box.offset) / -tan_d)
     if box.blocked:
         near = max(near, (box.block_height - box.height) * c / t - box.block_distance)
     return (near, far) if far >= near else None
@@ -222,6 +255,8 @@ def reach(box: SightBox, azimuth: float, elevation: float) -> Optional[tuple[flo
 
 def sunlight(box: SightBox, lon_lat: Sequence[float], ms: float) -> str:
     """Where the sun shines at a moment: into the point (中まで), on the opening only (口だけ), or neither (日陰)."""
+    if not is_box(box):
+        return box.sunlight(lon_lat, ms)
     elevation, azimuth = sun_angles(lon_lat, ms)
     if sees(box, azimuth, elevation):
         return SUN_IN
@@ -248,15 +283,32 @@ class SightPass:
     depth: Optional[tuple] = None
     #: The sunlight (光学 only; None for SAR and the satellites that image in any light).
     sun: Optional[str] = None
+    #: 重なり (SAR through a window made from buildings): the kinds of faces at the point's range (「屋根」「壁」, [] none);
+    #: None when not known (an optical pass, or the box typed in).
+    overlap: Optional[list] = None
+
+
+def overlap_text(overlap: Optional[list]) -> str:
+    """「重なり: 屋根・壁」, 「なし」, 「—」 (not known)."""
+    if overlap is None:
+        return "—"
+    return "なし" if not overlap else "・".join(overlap)
 
 
 def sight_pass(box: SightBox, op, sat, lon_lat: Sequence[float]) -> SightPass:
-    """A pass seen through the window: whether its line of sight is in it, how deep it reaches, and its sunlight."""
+    """
+    A pass seen through the window: whether its line of sight is in it, how
+    deep it reaches, its sunlight (光学) and, through a window made from
+    buildings, what overlaps the point (SAR).
+    """
     inside = sees(box, op.azimuth, op.elevation)
     if not inside:
         return SightPass(op, sat, False)
     sun = sunlight(box, lon_lat, op.time) if getattr(sat, "daylight", False) else None
-    return SightPass(op, sat, True, near_edge(box, op.azimuth, op.elevation), reach(box, op.azimuth, op.elevation), sun)
+    layover = None
+    if getattr(sat, "sar", False) and not is_box(box):
+        layover = box.overlap(op.azimuth, op.elevation, getattr(sat, "resolution", None))
+    return SightPass(op, sat, True, near_edge(box, op.azimuth, op.elevation), reach(box, op.azimuth, op.elevation), sun, layover)
 
 
 def depth_text(depth: Optional[tuple]) -> str:
@@ -353,12 +405,18 @@ def _name(sat) -> str:
     return f"{sat.name}（{sat.mode}）" if getattr(sat, "mode", "") else sat.name
 
 
-def note_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> str:
-    """The note of a request made from passes in the window: the box and its window, then the passes (2 lines)."""
+def note_of(box: SightBox, label: str, picks: Sequence[SightPass], target_id: str = "") -> str:
+    """
+    The note of a request made from passes in the window: the box and its
+    window, then the passes (2 lines); first the target's id when it is saved
+    (TBL_SIGHT_TARGET, tsudo 2026-11-29: the request table unchanged, the id in the note).
+    """
     head = f"見通し（{label}）: {box_text(box)}。窓は{window_text(box)}。" if label else f"見通し: {box_text(box)}。窓は{window_text(box)}。"
+    if target_id:
+        head = f"見通しの対象: {target_id}\n" + head
     ordered = sorted(picks, key=lambda p: p.op.time)
-    parts = [f"{pass_time(p.op.time)} {_name(p.sat)}（入射角 {p.op.incidence:.1f}°{'、' + squint_word(p.op) if swung(p.op) else ''}）"
-             for p in ordered[:NOTE_PASSES]]
+    parts = [f"{pass_time(p.op.time)} {_name(p.sat)}（入射角 {p.op.incidence:.1f}°{'、' + squint_word(p.op) if swung(p.op) else ''}"
+             f"{'、重なり ' + overlap_text(p.overlap) if p.overlap else ''}）" for p in ordered[:NOTE_PASSES]]
     more = f" ほか {len(ordered) - NOTE_PASSES} 回" if len(ordered) > NOTE_PASSES else ""
     return head + ("\n見通しから: " + "、".join(parts) + more if parts else "")
 
@@ -395,7 +453,7 @@ class SightAsk:
         return fields
 
 
-def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
+def ask_of(box: SightBox, label: str, picks: Sequence[SightPass], target_id: str = "") -> SightAsk:
     """
     The conditions of a request for the passes chosen (all in the window):
     their orbit direction and look side when they share one, and the
@@ -406,7 +464,7 @@ def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
     outside the window); `asks_of` makes them a request of their own.
     """
     picks = [p for p in picks if p.inside]
-    ask = SightAsk(note=note_of(box, label, picks))
+    ask = SightAsk(note=note_of(box, label, picks, target_id))
     if not picks:
         return ask
     ways = {p.op.ascending for p in picks}
@@ -440,7 +498,7 @@ def ask_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> SightAsk:
     return ask
 
 
-def asks_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> list[SightAsk]:
+def asks_of(box: SightBox, label: str, picks: Sequence[SightPass], target_id: str = "") -> list[SightAsk]:
     """
     The requests for the passes chosen: one for those across the track, one
     for those looking forward or back (two when both are chosen; the angles of
@@ -448,4 +506,4 @@ def asks_of(box: SightBox, label: str, picks: Sequence[SightPass]) -> list[Sight
     """
     picks = [p for p in picks if p.inside]
     groups = [[p for p in picks if not swung(p.op)], [p for p in picks if swung(p.op)]]
-    return [ask_of(box, label, g) for g in groups if g]
+    return [ask_of(box, label, g, target_id) for g in groups if g]

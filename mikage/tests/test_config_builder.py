@@ -26,7 +26,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import export as obs_export
     from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model
     from mikage.core.obs import taxonomy as obs_taxonomy
-    from mikage.core.plan import modes, names, outages, satellites
+    from mikage.core.plan import modes, names, outages, satellites, sight_data
     from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
 
     return {
@@ -68,7 +68,13 @@ def plugin_constants() -> dict:
             "glossary": dict(glossary.DEFAULT_GLOSSARY_FIELDS),
             "imageCorrections": dict(geo_fix.DEFAULT_FIX_FIELDS),
             "featureUse": dict(feature_use.DEFAULT_FIELDS),
+            "sightOpenings": dict(sight_data.DEFAULT_OPENING_FIELDS),
+            "sightTargets": dict(sight_data.DEFAULT_TARGET_FIELDS),
+            "sightFootprints": dict(sight_data.DEFAULT_FOOTPRINT_FIELDS),
+            "sightBuildings3d": dict(sight_data.DEFAULT_BUILDING3D_FIELDS),
+            "sightAreaLinks": dict(sight_data.DEFAULT_AREA_LINK_FIELDS),
         },
+        "sightRadius": [sight_data.RADIUS, sight_data.MAX_RADIUS],
         "roleCodes": [[r.code, r.name] for r in roles.ROLES],
         "alertSources": list(alerts.SOURCES),
         "alertTimeSources": list(alerts.TIME_SOURCES),

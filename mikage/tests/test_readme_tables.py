@@ -14,6 +14,7 @@ from mikage.core.obs.assignments import DEFAULT_ASSIGNMENT_FIELDS
 from mikage.core.obs.handover import DEFAULT_HANDOVER_FIELDS
 from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS
 from mikage.core.obs.taxonomy import DEFAULT_MEMBER_FIELDS, DEFAULT_TAXONOMY_FIELDS
+from mikage.core.plan import sight_data
 from mikage.core.plan.outages import DEFAULT_OUTAGE_FIELDS
 from mikage.core.request.groups import DEFAULT_GROUP_FIELDS
 from mikage.core.request.store import (
@@ -52,6 +53,11 @@ DEFAULTS = {
     "TBL_REFERENCE_INFO": reference_info.DEFAULT_INFO_FIELDS,
     "TBL_REFERENCE_LINK": reference_info.DEFAULT_LINK_FIELDS,
     "TBL_FEATURE_USE": feature_use.DEFAULT_FIELDS,
+    "TBL_BUILDING_OPENING": sight_data.DEFAULT_OPENING_FIELDS,
+    "TBL_SIGHT_TARGET": sight_data.DEFAULT_TARGET_FIELDS,
+    "TBL_BUILDING_FOOTPRINT": sight_data.DEFAULT_FOOTPRINT_FIELDS,
+    "TBL_BUILDING_3D": sight_data.DEFAULT_BUILDING3D_FIELDS,
+    "TBL_BUILDING_AREA_LINK": sight_data.DEFAULT_AREA_LINK_FIELDS,
 }
 NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,29}$")
 
@@ -68,7 +74,7 @@ def _tables(section: str) -> dict[str, list[list[str]]]:
     """Each `### \\`TBL_…\\`` section's table rows (cells without backticks)."""
     out: dict[str, list[list[str]]] = {}
     for part in re.split(r"\n### ", section)[1:]:
-        m = re.match(r"`(TBL_[A-Z_]+)`", part)
+        m = re.match(r"`(TBL_[A-Z0-9_]+)`", part)
         if not m:
             continue
         rows = [[c.strip().strip("`") for c in line.strip().strip("|").split("|")] for line in part.splitlines() if line.startswith("| `")]

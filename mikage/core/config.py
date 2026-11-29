@@ -43,7 +43,7 @@ from .obs.handover import HandoverSettings, handover_settings_of
 from .obs.model import ObservationStoreConfig, ObservationVocabulary, observation_store_of, vocabulary_of
 from .plan.names import AliasTableConfig, alias_tables_of
 from .plan.outages import satellite_outages_of
-from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of
+from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of, SightSettings, sight_settings_of
 from .plan.modes import SensorCatalogConfig, sensor_catalog_of
 from .plan.satellites import GroundStation, SatelliteCatalogConfig, ground_stations_of, satellite_catalog_of
 from .plan.weather import DEFAULT_CLOUD_FORECAST, CloudForecastConfig, cloud_forecast_of
@@ -164,6 +164,8 @@ class PluginConfig:
     events: Optional[EventSettings] = None
     #: `referenceInfo`: the info point layer and its link table (出典つきの参考情報, core/reference_info.py); None hides the dock's work.
     reference_info: Optional[ReferenceSettings] = None
+    #: `sight`: 見通し's tables (openings, targets, footprints, buildings3d) and radius (core/plan/sight_data.py); None: typed in only.
+    sight: Optional[SightSettings] = None
     #: `interests`: each person's own points and areas of interest (関心地域・地点), on the cards and in their dock.
     interests: Optional[InterestSettings] = None
     #: `namedAreas`: the named area layer (TBL_NAMED_AREA) as the organisation's areas of interest (組織の関心地域,
@@ -406,6 +408,7 @@ SECTIONS = (
     Section("handover", "handover", handover_settings_of),
     Section("events", "events", events_settings_of),
     Section("referenceInfo", "reference_info", reference_settings_of),
+    Section("sight", "sight", sight_settings_of),
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),
     Section("userRoles", "user_roles", user_roles_settings_of),
