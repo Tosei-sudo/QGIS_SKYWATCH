@@ -35,7 +35,7 @@ from .fit import fit_text
 from .list_views import column_menus
 
 QUOTA_COLUMNS = ("センサー", "モード", "年間上限", "年の始まり", "期間", "当初", "撮像済み", "数えない", "見込み", "残り", "ペース", "メモ")
-SHOT_COLUMNS = ("対象日", "撮像時刻", "システム", "衛星", "モード", "依頼", "枚数", "状態", "数えない", "理由", "画像ID")
+SHOT_COLUMNS = ("対象日", "撮像時刻", "システム", "衛星", "モード", "依頼", "枚数", "状態", "数えない", "理由", "画像 ID")
 #: How far back the years go (0: the year of the day chosen).
 YEARS_BACK = 3
 COLORS = {USED: "#16a34a", PENDING: "#2563eb", MISSED: "#6b7280", REJECTED: "#6b7280", NO_ROWS: "#6b7280"}
@@ -110,7 +110,7 @@ class QuotaDialog(QDialog):
         self.year.setToolTip(self.tr("センサー・モードごとの年の始まりの月で区切った 1 年"))
         self.year.currentIndexChanged.connect(lambda _=None: self.run())
         top.addWidget(self.year)
-        self.reload_button = QPushButton(self.tr("読み直し"))
+        self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.run())
         top.addWidget(self.reload_button)
         top.addStretch(1)
@@ -179,7 +179,7 @@ class QuotaDialog(QDialog):
         if self.task is not None:
             return
         if not self.store.quotas:
-            self.status.setText(self.tr("{s} に年間撮像上限のテーブル（quotas）なし").format(s=self.store.label))
+            self.status.setText(self.tr("{s} に年間撮像上限の表（quotas）なし").format(s=self.store.label))
             self.render()
             return
         repo, day = self.repository(), self.chosen_day()
@@ -194,7 +194,7 @@ class QuotaDialog(QDialog):
             self.reload_button.setEnabled(True)
             self.data = data
             self.usages = data.usages(day)
-            text = self.tr("{n} 件の上限").format(n=len(data.quotas)) if data.quotas else self.tr("年間撮像上限のテーブルに行なし（どのセンサーも上限なし）")
+            text = self.tr("{n} 件の上限").format(n=len(data.quotas)) if data.quotas else self.tr("年間撮像上限の表に行なし（どのセンサーも上限なし）")
             self.status.setText("。".join([t for t in (self.note, text, *data.problems) if t]))
             self.note = ""
             self.render()

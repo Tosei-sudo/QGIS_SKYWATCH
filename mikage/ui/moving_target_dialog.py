@@ -67,12 +67,12 @@ class MovingTargetDialog(QDialog):
         self.layer = QComboBox()
         self.layer.currentIndexChanged.connect(self.list_fields)
         form.addRow(self.tr("レイヤー"), self.layer)
-        self.selected_only = QCheckBox(self.tr("選択中の地物だけ"))
+        self.selected_only = QCheckBox(self.tr("選択した地物のみ"))
         self.selected_only.toggled.connect(self.describe)
         form.addRow("", self.selected_only)
         layout.addLayout(form)
 
-        box = QGroupBox(self.tr("属性の対応づけ"))
+        box = QGroupBox(self.tr("属性の対応"))
         fields = QFormLayout(box)
         self.fields: dict[str, QComboBox] = {}
         for role, label, tip in ROLES:

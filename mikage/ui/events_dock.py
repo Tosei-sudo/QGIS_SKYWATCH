@@ -314,7 +314,7 @@ class EventsDock(PluginDock):
         self.item_columns: dict = {}
         for t in TYPES:
             table = QTableWidget(0, 5)
-            table.setHorizontalHeaderLabels([self.tr("名称"), self.tr("日時"), self.tr("メモ"), self.tr("追加者"), self.tr("追加日時")])
+            table.setHorizontalHeaderLabels([self.tr("名前"), self.tr("日時"), self.tr("メモ"), self.tr("追加者"), self.tr("追加日時")])
             table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -328,7 +328,7 @@ class EventsDock(PluginDock):
             self.tabs.addTab(table, TYPE_LABELS[t])
         # 参考情報 (referenceInfo.links): its own tab after the items' (not an item of the event's link table).
         self.reference_table = QTableWidget(0, 5)
-        self.reference_table.setHorizontalHeaderLabels([self.tr("出来事の日時"), self.tr("題名"), self.tr("出典"), self.tr("確からしさ"),
+        self.reference_table.setHorizontalHeaderLabels([self.tr("出来事の日時"), self.tr("題名"), self.tr("出典"), self.tr("確度"),
                                                         self.tr("紐付けた人")])
         self.reference_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.reference_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -726,7 +726,7 @@ class EventsDock(PluginDock):
     def offer(self, anchor: QWidget, items: Callable[[], Sequence[LinkItem]]) -> Optional[QMenu]:
         """
         「イベントに追加」 of the other docks: a menu of the open events (the
-        one chosen here first) at `anchor`, and 「新しいイベント…」.
+        one chosen here first) at `anchor`, and 「新規…」.
         """
         if self.settings is None:
             return None
@@ -742,7 +742,7 @@ class EventsDock(PluginDock):
         if not listed:
             menu.addAction(self.tr("対応中のイベントなし")).setEnabled(False)
         menu.addSeparator()
-        create = menu.addAction(self.tr("新しいイベント…"))
+        create = menu.addAction(self.tr("新規…"))
         create.triggered.connect(lambda: self._create_then_link(items))
         menu.popup(anchor.mapToGlobal(QPoint(0, anchor.height())))
         self._menu = menu

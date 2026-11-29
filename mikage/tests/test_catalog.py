@@ -185,9 +185,9 @@ def test_sensor_view_turns_the_angle_into_an_elevation():
 
 
 def test_the_list_columns_and_the_information_rows():
-    assert [c.label for c in list_columns(CATALOG)] == ["画像ID", "撮像日時", "登録日時", "システム登録日時", "センサー", "オフナディア角", "方位角", "雲量", "ORBIT"]
+    assert [c.label for c in list_columns(CATALOG)] == ["画像 ID", "撮像日時", "登録日時", "システム登録日時", "センサー", "オフナディア角", "方位角", "雲量", "ORBIT"]
     r = record({"IMG_ID": "A", "SENSOR": "S1", "OFF_NADIR": 10, "AZIMUTH": 120.5, "CLOUD": 5})
-    assert catalog_info(r, CATALOG) == [("カタログ", "衛星画像"), ("画像ID", "A"), ("センサー", "S1"), ("オフナディア角", "10°"), ("方位角", "120.5°"), ("雲量", "5")]
+    assert catalog_info(r, CATALOG) == [("カタログ", "衛星画像"), ("画像 ID", "A"), ("センサー", "S1"), ("オフナディア角", "10°"), ("方位角", "120.5°"), ("雲量", "5")]
 
 
 # --------------------------------------------------------------------------- searching the fake service

@@ -96,7 +96,7 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     assert wait_for(lambda: dock.table.rowCount() == 3 and not dock._saving)
     row = next(r for r in points.rows if r["attributes"]["INTEREST_NAME"] == "観音崎")
     assert row["attributes"]["OWNER_USER"] == "tsudo" and row["attributes"]["NOTE"] == "夜も見る" and row["geometry"]["x"] == pytest.approx(139.9)
-    assert [i.name for i in dock.chosen()] == ["観音崎"] and dock.form.title() == "編集: 観音崎"
+    assert [i.name for i in dock.chosen()] == ["観音崎"] and dock.form.title() == "「観音崎」の編集"
     # 地域を追加: a polygon drawn.
     dock.buttons["area"].setChecked(True)
     assert iface.canvas.mapTool() is dock.draw_tool

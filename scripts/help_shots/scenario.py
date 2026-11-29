@@ -28,6 +28,7 @@ from qgis.PyQt.QtCore import QDate, QRect, Qt, QVariant
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QApplication,
+    QDialog,
     QDialogButtonBox,
     QDockWidget,
     QMessageBox,
@@ -450,6 +451,11 @@ def flow_obs():
     yield lambda: "完了" in obs.assignment_bar.label.text()
     yield 500
     shoot(path("obs-21-done-after"), obs, marks=[(obs.assignment_bar.label, "")], crop=[obs.assignment_bar], margin=(4, 5))
+    # 完了 opens 「画像の評価」 when the image has no rating yet: put away (not part of these steps; it would stay over the docks).
+    yield 1500
+    review = getattr(obs.review_bar, "dialog", None)
+    if review is not None:
+        review.close()
     layout(left=[catalog], right=[obs], widths=(430, OBS_WIDTH))
     catalog.search()
     yield lambda: catalog.search_button.isEnabled() and catalog.model.rowCount() > 0
@@ -1040,6 +1046,11 @@ def everything():
     add_basemap()
     for name in FLOWS:
         log(f"--- {name}")
+        # A window left open by the flow before (it would show over the docks in the screen pictures).
+        for w in QApplication.topLevelWidgets():
+            if isinstance(w, QDialog) and w.isVisible():
+                log(f"closed: {w.windowTitle()}")
+                w.close()
         win.resize(*WINDOW[name])
         settle(10)
         set_role(ROLES[name])

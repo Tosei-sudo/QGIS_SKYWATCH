@@ -53,7 +53,7 @@ class SatObsProvider(QgsProcessingProvider):
                 self.addAlgorithm(algorithm)
         for algorithm in analysis_algorithm.registered():
             self.addAlgorithm(algorithm)
-        # The services' tasks (「サーバ処理…」): the administrators'.
-        if allowed("サーバ処理…"):
+        # The services' tasks (「サーバー処理…」): the administrators'.
+        if allowed("サーバー処理…"):
             for algorithm in gp_algorithm.registered():
                 self.addAlgorithm(algorithm)

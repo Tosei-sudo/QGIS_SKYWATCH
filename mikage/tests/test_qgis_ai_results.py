@@ -1,5 +1,5 @@
 """
-The dock 「外部AI結果」: an image opened from the catalog brings its results
+The dock 「外部 AI 結果」: an image opened from the catalog brings its results
 from two stand-in Esri layers (polygons and points), listed and drawn; the
 lowest score hides the weak ones; the list and the map choose together; the
 chosen ones and then the rest are recorded as observations once, a polygon at
@@ -111,8 +111,8 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     assert [(s.label, r.cls, r.key) for s, r in dock.rows] == [("船舶検出", "ship", "d-1"), ("船舶検出", "ship", "d-2"), ("車両点", "car", "1")]
     layers = result_layers()
     assert [(layer.name(), layer.geometryType(), layer.featureCount()) for layer in layers] == [
-        ("外部AI結果 船舶検出（IMG1）", QgsWkbTypes.GeometryType.PolygonGeometry, 2),
-        ("外部AI結果 車両点（IMG1）", QgsWkbTypes.GeometryType.PointGeometry, 1),
+        ("外部 AI 結果 船舶検出（IMG1）", QgsWkbTypes.GeometryType.PolygonGeometry, 2),
+        ("外部 AI 結果 車両点（IMG1）", QgsWkbTypes.GeometryType.PointGeometry, 1),
     ]
 
     dock.min_score.setValue(0.5)
@@ -167,7 +167,7 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     # Another image: its results replace the layers.
     other = open_catalog_image(tmp_path, "IMG2")
     assert wait_for(lambda: dock.image_id == "IMG2" and [r.key for _s, r in dock.rows] == ["d-3", "d-4"])
-    assert [layer.name() for layer in result_layers()] == ["外部AI結果 船舶検出（IMG2）"]
+    assert [layer.name() for layer in result_layers()] == ["外部 AI 結果 船舶検出（IMG2）"]
     # Back to the first: from the cache, without asking again.
     iface.setActiveLayer(image)
     assert dock.image_id == "IMG1" and len(dock.rows) == 3
@@ -232,7 +232,7 @@ def test_the_results_go_just_above_their_image_in_its_group(plugin):
     group.addLayer(first)
     iface.setActiveLayer(first)
     assert wait_for(lambda: dock.image_id == "IMG1" and len(result_layers()) == 2)
-    assert [n.name() for n in group.children()] == ["other", "外部AI結果 船舶検出（IMG1）", "外部AI結果 車両点（IMG1）", "IMG1"]
+    assert [n.name() for n in group.children()] == ["other", "外部 AI 結果 船舶検出（IMG1）", "外部 AI 結果 車両点（IMG1）", "IMG1"]
     # The next image, added as the catalog adds one (in the layer tree just after the project): its results above it, at the top.
     second = QgsRasterLayer(geotiff(tmp_path / "IMG2.tif", "2026-10-01T01:00:00Z"), "IMG2")
     second.setCustomProperty(IMAGE_ID, "IMG2")
@@ -242,7 +242,7 @@ def test_the_results_go_just_above_their_image_in_its_group(plugin):
     QApplication.processEvents()
     assert dock.image_id == "IMG2"
     assert [n.name() for n in group.children()] == ["other", "IMG1"]
-    assert [n.name() for n in root.children()][:2] == ["外部AI結果 船舶検出（IMG2）", "IMG2"]
+    assert [n.name() for n in root.children()][:2] == ["外部 AI 結果 船舶検出（IMG2）", "IMG2"]
 
 
 def test_closing_the_image_takes_its_result_layers_with_it(plugin):

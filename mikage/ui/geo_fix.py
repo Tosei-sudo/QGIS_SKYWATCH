@@ -162,7 +162,7 @@ class GeoFixPanel(QDialog):
         for box in (self.toward, self.incidence):
             box.editingFinished.connect(self._typed_changed)
         # The points.
-        hint = QLabel(tr("地図で、画像の目印（岸壁の角・橋など）から正しい位置へドラッグ。Ctrl+Z で 1 点戻す、Esc で道具を終了"))
+        hint = QLabel(tr("地図で、画像の目印（岸壁の角・橋など）から正しい位置へドラッグ。Ctrl+Z で 1 点戻す、Esc で終了"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.table = QTableWidget(0, 3)
@@ -178,7 +178,7 @@ class GeoFixPanel(QDialog):
         buttons = QHBoxLayout()
         self.save = QPushButton(tr("保存"))
         self.save.clicked.connect(lambda _on=False: controller.save())
-        self.off = QPushButton(tr("補正を外す"))
+        self.off = QPushButton(tr("補正を解除"))
         self.off.setToolTip(tr("この画面だけ、ファイルの位置に戻す（保存した補正は残る）"))
         self.off.clicked.connect(lambda _on=False: controller.take_off())
         self.records = QPushButton(tr("記録を合わせる…"))

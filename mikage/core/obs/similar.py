@@ -23,7 +23,7 @@ this picture's own ground is learnt on the spot.
   several) and 0 for the ground on average.
 - Several 見本: the records of the same kind and about the same size on the
   image are 見本 too (their mean), and the places recorded as wrong (誤検出
-  in 「AI結果」) are taken as ground that looks like the 見本 — so checking
+  in 「AI 結果」) are taken as ground that looks like the 見本 — so checking
   the first ones found and searching again finds far fewer wrong ones.
 
 - Gaps: a place with things found (or recorded) on both sides nearer than

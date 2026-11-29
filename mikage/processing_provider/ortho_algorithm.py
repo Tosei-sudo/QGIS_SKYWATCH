@@ -100,7 +100,7 @@ class SimpleOrthoAlgorithm(QgsProcessingAlgorithm):
         azimuth = azimuth if azimuth is not None else found and found.azimuth
         elevation = elevation if elevation is not None else found and found.elevation
         if azimuth is None or elevation is None:
-            raise QgsProcessingException(tr("衛星の方位角と仰角を入力（.IMD を画像と同じフォルダーに置くと自動読み取り）"))
+            raise QgsProcessingException(tr("衛星の方位角と仰角を入力（.IMD を画像と同じフォルダに置くと自動読み取り）"))
         self.view = SensorView(azimuth, elevation)
         self._look = (str(image.customProperty(er.PROPERTY) or ""), f"{image.name()}_ortho")
         return True

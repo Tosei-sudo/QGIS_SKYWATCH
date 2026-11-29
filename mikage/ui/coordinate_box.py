@@ -281,12 +281,12 @@ class CoordinateBox(QObject):
                 if places:
                     self.go_to_place(places[0])
                 elif errors:
-                    self.warn(self.tr("地名の検索に失敗（{errors}）").format(errors="、".join(errors)))
+                    self.warn(self.tr("地名の検索に失敗: {errors}").format(errors="、".join(errors)))
                 else:
                     self.warn(self.tr("該当なし: {text}（緯度経度・MGRS・UTM・地名・住所に対応）").format(text=text))
                 return
             if not places and errors:
-                self.warn(self.tr("地名の検索に失敗（{errors}）").format(errors="、".join(errors)))
+                self.warn(self.tr("地名の検索に失敗: {errors}").format(errors="、".join(errors)))
             self.show_places(text, places)
 
         self._task = run_task(self.tr("地名の検索"), work, done)

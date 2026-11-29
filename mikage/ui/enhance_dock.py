@@ -291,7 +291,7 @@ class EnhanceDock(PluginDock):
         v.addWidget(self.curve_box)
 
         buttons = QHBoxLayout()
-        reset = QPushButton(self.tr("リセット"))
+        reset = QPushButton(self.tr("標準に戻す"))
         reset.clicked.connect(self.reset)
         buttons.addWidget(reset)
         self.off_button = QPushButton(self.tr("QGIS の表示に戻す"))
@@ -489,7 +489,7 @@ class EnhanceDock(PluginDock):
                 names = [provider.bandDescription(b) for b in range(1, layer.bandCount() + 1)]
                 settings = replace(settings, bands=resolve_bands(rule.bands, layer.bandCount(), names))
             except ValueError as error:
-                problem = self.tr("設定「{label}」のバンド割り当ての使用に失敗（{why}）").format(label=rule.label, why=error)
+                problem = self.tr("設定「{label}」のバンド割り当ての使用に失敗: {why}").format(label=rule.label, why=error)
         if rule.no_data:
             settings = replace(settings, no_data=tuple(rule.no_data.get("values", ())))
             if rule.no_data.get("auto") is False:
@@ -832,7 +832,7 @@ class EnhanceDock(PluginDock):
 
         def failed(message: str) -> None:
             if request == self._histogram_request and message != "取消":
-                self.histogram_note.setText(self.tr("ヒストグラムの取得に失敗（{why}）").format(why=message))
+                self.histogram_note.setText(self.tr("ヒストグラムの取得に失敗: {why}").format(why=message))
 
         if len(items) == 1:
             return run_task(self.tr("ヒストグラム"), lambda _task: er.view_histograms(*items[0]), done, failed)

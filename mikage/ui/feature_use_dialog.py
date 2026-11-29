@@ -120,7 +120,7 @@ class FeatureUseDialog(QDialog):
         for key, text in KINDS:
             self.kind.addItem(tr(text), key)
         row.addWidget(self.kind)
-        self.reload_button = QPushButton(tr("読み込み"))
+        self.reload_button = QPushButton(tr("最新を取得"))
         self.reload_button.clicked.connect(lambda _on=False: self.load())
         row.addWidget(self.reload_button)
         row.addStretch(1)
@@ -178,7 +178,7 @@ class FeatureUseDialog(QDialog):
             sent = datetime.fromtimestamp(k.last_sent).strftime("%Y-%m-%d %H:%M") if k.last_sent else tr("この起動ではまだ")
             lines.append(tr("この PC の送信: {w}（{m:g} 分ごと）・未送信 {n} 行").format(w=sent, m=s.send_minutes, n=k.store.waiting()))
             if k.last_error:
-                lines.append(tr("送信のエラー: {e}").format(e=k.last_error))
+                lines.append(tr("送信に失敗: {e}").format(e=k.last_error))
         else:
             lines.append(tr("読み込み元: この PC の記録だけ（設定ファイルに使われ方の表 featureUse がないため）"))
         return "\n".join(lines)
@@ -188,7 +188,7 @@ class FeatureUseDialog(QDialog):
         if self._task is not None:
             return
         self.reload_button.setEnabled(False)
-        self.status.setText(tr("読み込み中…"))
+        self.status.setText(tr("取得中…"))
         self.source_label.setText(self.where_from())
         first, last = fu.period(int(self.period.currentData() or 0))
         role = self.role.currentData() or ""
@@ -216,9 +216,9 @@ class FeatureUseDialog(QDialog):
         def failed(message: str) -> None:
             self._task = None
             self.reload_button.setEnabled(True)
-            self.status.setText(tr("読み込めない: {m}").format(m=message))
+            self.status.setText(tr("取得に失敗: {m}").format(m=message))
 
-        self._task = run_task(tr("機能の使われ方の読み込み"), work, done, failed)
+        self._task = run_task(tr("機能の使われ方の取得"), work, done, failed)
 
     # ---- the list --------------------------------------------------------------------------------------
 

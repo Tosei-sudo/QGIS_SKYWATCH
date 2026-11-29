@@ -30,7 +30,7 @@ class SimilarPart:
         i = next((n for n, c in enumerate(self.catalogs()) if c.url == catalog.url), -1)
         if i >= 0:
             self.catalog_box.setCurrentIndex(i)
-        self.reference_label.setText(self.tr("比較元: {id}").format(id=record.id or self.tr("（画像ID なし）")))
+        self.reference_label.setText(self.tr("比較元: {id}").format(id=record.id or self.tr("（画像 ID なし）")))
         self.similar.show()
         self.show()
         self.raise_()

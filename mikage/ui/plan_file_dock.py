@@ -201,8 +201,8 @@ class PlanFileDock(PluginDock):
             key="plan_files/results", tip=self.tr("この結果の依頼だけを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText(self.tr("名称・ID・番号・衛星"))
-        self.search.setToolTip(self.tr("名称・依頼ID・管理番号・識別番号・依頼グループ・割り当てた衛星で絞り込み（空白で区切るとすべてを含むもの）"))
+        self.search.setPlaceholderText(self.tr("名前・ID・番号・衛星"))
+        self.search.setToolTip(self.tr("名前・依頼 ID・管理番号・識別番号・依頼グループ・割り当てた衛星で絞り込み（空白で区切るとすべてを含むもの）"))
         self.search.setMinimumWidth(160)
         for w in (self.system_filter, self.series_filter, self.group_filter, self.result_filter):
             # Long system or series names do not widen the dock.
@@ -261,7 +261,7 @@ class PlanFileDock(PluginDock):
         self.folder = QLineEdit(settings.request_export_folder())
         self.folder.setPlaceholderText(self.tr("出力先が決まっていないシステムのフォルダ"))
         out.addWidget(self.folder, 1)
-        browse = QPushButton(self.tr("参照…"))
+        browse = QPushButton(self.tr("参照"))
         browse.clicked.connect(self._browse)
         out.addWidget(browse)
         self.write_button = emphasize(QPushButton(self.tr("書き出し")))
@@ -527,7 +527,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without the weather)
-                    notes.append(f"雲量予報の取得に失敗（{error_text(error)}）")
+                    notes.append(f"雲量予報の取得に失敗: {error_text(error)}")
             elif places:
                 notes.append("雲量予報なし（組織の設定）")
             task.progress(70)
@@ -936,7 +936,7 @@ class PlanFileDock(PluginDock):
         box = QMessageBox(QMessageBox.Icon.Question, self.tr("書き出し"), plain_tip("\n".join(lines)), parent=self)
         replace = box.addButton(self.tr("置き換えて書き出し"), QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(self.tr("追加して書き出し"), QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(self.tr("取りやめ"), QMessageBox.ButtonRole.RejectRole)
+        box.addButton(self.tr("取消"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(replace)
         box.exec()
         clicked = box.clickedButton()

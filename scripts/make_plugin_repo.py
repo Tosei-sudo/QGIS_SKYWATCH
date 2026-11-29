@@ -293,8 +293,8 @@ def plain_http(url: str) -> bool:
 
 def main(argv=None) -> list[str]:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("out", help="リポジトリのフォルダー（共有フォルダーか Web サーバーの公開フォルダー）")
-    parser.add_argument("--url", default="", help="そのフォルダーのアドレス（https://… か file://…、指定なしでフォルダーの file:// アドレス。"
+    parser.add_argument("out", help="リポジトリのフォルダ（共有フォルダか Web サーバーの公開フォルダ）")
+    parser.add_argument("--url", default="", help="そのフォルダのアドレス（https://… か file://…、指定なしでフォルダの file:// アドレス。"
                                                     "http:// は経路で zip を差し替えられるので非推奨）")
     parser.add_argument("--zip", nargs="+", default=[], help="作ってある zip を載せる（指定なしで通常版と Windows 版を新しい版で作る）")
     parser.add_argument("--version", default="", help="作る zip の版（指定なしで metadata.txt の版 + UTC の日時）")
@@ -314,7 +314,7 @@ def main(argv=None) -> list[str]:
     args = parser.parse_args(argv)
     if plain_http(args.url):
         print("注意: http:// で配ると、途中の機器で zip（各 PC で動くプラグインのコード）を差し替えられる恐れがある。"
-              "https:// か共有フォルダー（file://）を推奨", file=sys.stderr)
+              "https:// か共有フォルダ（file://）を推奨", file=sys.stderr)
     zips = list(args.zip)
     if not zips:
         if args.no_win64 and args.no_regular:

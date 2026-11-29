@@ -116,7 +116,7 @@ class AlertDialog(QDialog):
         period.addWidget(self.end_edit, 1)
         form.addRow(self.tr("期間"), period)
         self.again_check = QCheckBox(self.tr("通報済みも含める"))
-        self.again_check.setToolTip(self.tr("通報テーブルにすでにある記録も抽出（再通報）"))
+        self.again_check.setToolTip(self.tr("通報の表にすでにある記録も抽出（再通報）"))
         form.addRow(self.again_check)
         m.addLayout(form)
         row = QHBoxLayout()
@@ -154,10 +154,10 @@ class AlertDialog(QDialog):
         self.send_button = QPushButton(self.tr("記録してコピー"))
         self.send_button.clicked.connect(lambda: self.send(record=True))
         self.copy_button = QPushButton(self.tr("記録せずにコピー"))
-        self.copy_button.setToolTip(self.tr("通報テーブルに記録せず、クリップボードへコピー"))
+        self.copy_button.setToolTip(self.tr("通報の表に記録せず、クリップボードへコピー"))
         self.copy_button.clicked.connect(lambda: self.send(record=False))
         self.relog_button = QPushButton(self.tr("記録し直す"))
-        self.relog_button.setToolTip(self.tr("出力済みで通報テーブルへの記録に失敗した通報を、もう一度記録（記録するまでほかの人には通報済みと表示されない）"))
+        self.relog_button.setToolTip(self.tr("出力済みで通報の表への記録に失敗した通報を、もう一度記録（記録するまでほかの人には通報済みと表示されない）"))
         self.relog_button.clicked.connect(lambda _on=False: self.log_again())
         self.relog_button.hide()
         row.addWidget(self.relog_button)
@@ -425,7 +425,7 @@ class AlertDialog(QDialog):
         gone = set(rows)
         self.items = [i for r, i in enumerate(self.items) if r not in gone]
         self._render_lines()
-        self._say(self.tr("{n} 件を一覧から削除（通報テーブルはそのまま）").format(n=len(rows)))
+        self._say(self.tr("{n} 件を一覧から削除（通報の表はそのまま）").format(n=len(rows)))
 
     def _moment(self, count: int) -> Moment:
         return Moment(now=QDateTime.currentMSecsSinceEpoch(), user=edit_stamp.user_name(), count=count)
@@ -471,14 +471,14 @@ class AlertDialog(QDialog):
         return started
 
     def _name_send(self, fmt) -> None:
-        """The send button's name and tooltip: what it does with the format (通報テーブル, clipboard, file); nothing is sent out."""
+        """The send button's name and tooltip: what it does with the format (通報の表, clipboard, file); nothing is sent out."""
         table = bool(self.settings and self.settings.table)
         outs = [w for w, on in ((self.tr("コピー"), fmt is None or fmt.clipboard), (self.tr("ファイルに保存"), fmt is not None and fmt.file)) if on]
         if len(outs) == 2:
             outs = [self.tr("コピー・保存")]
         what = (self.tr("記録して") if table else "") + "".join(outs) if outs else self.tr("記録")
         self.send_button.setText(what)
-        steps = ([self.tr("通報テーブルに記録")] if table else []) + \
+        steps = ([self.tr("通報の表に記録")] if table else []) + \
                 ([self.tr("クリップボードへコピー")] if fmt is None or fmt.clipboard else []) + \
                 ([self.tr("ファイルに保存")] if fmt is not None and fmt.file else [])
         self.send_button.setToolTip(self.tr("チェックした記録を{s}。外へは送らない（送るのは貼り付けた先で）").format(s="・".join(steps) or self.tr("記録")))
@@ -569,7 +569,7 @@ class AlertDialog(QDialog):
         if not record:
             QApplication.clipboard().setText(text)
             audit.record("copy", "alert-text", count=len(items), text=text)
-            self._say(self.tr("{n} 件をクリップボードへコピー（通報テーブルには記録せず）").format(n=len(items)))
+            self._say(self.tr("{n} 件をクリップボードへコピー（通報の表には記録せず）").format(n=len(items)))
             return
         said = []
         if fmt.clipboard:
@@ -598,7 +598,7 @@ class AlertDialog(QDialog):
         self.items = [i for i in self.items if i.record.id not in sent]
         self._render_lines()
         self._say(self.tr("{n} 件を出力: ").format(n=len(items)) + "・".join(said or [self.tr("出力先なし")]) +
-                  self.tr("（通報テーブルへ記録中）"))
+                  self.tr("（通報の表へ記録中）"))
         self._log((fmt, items, lines, at, new_alert_batch()), said, after)
 
     def _log(self, job: tuple, said: Optional[list[str]] = None, after: Optional[Callable[[str], None]] = None) -> None:
@@ -614,7 +614,7 @@ class AlertDialog(QDialog):
                 self._unlogged.remove(job)
             self._render_relog()
             self.dock.mark_reported({i.record.id for i in items})
-            parts = [self.tr("通報テーブルに {n} 件").format(n=n), *(said or [])]
+            parts = [self.tr("通報の表に {n} 件").format(n=n), *(said or [])]
             message = self.tr("{n} 件を通報: ").format(n=len(items)) + "・".join(parts)
             self._say(message)
             if after:
@@ -625,7 +625,7 @@ class AlertDialog(QDialog):
             if job not in self._unlogged:
                 self._unlogged.append(job)
             self._render_relog()
-            text = self.tr("{n} 件は出力済み。通報テーブルへの記録に失敗: {m}（「記録し直す」でもう一度。記録するまでほかの人には通報済みと表示されない）").format(
+            text = self.tr("{n} 件は出力済み。通報の表への記録に失敗: {m}（「記録し直す」でもう一度。記録するまでほかの人には通報済みと表示されない）").format(
                 n=len(items), m=message)
             self._say(text)
             self.dock.iface.messageBar().pushWarning(self.tr("通報"), plain_tip(text))
@@ -648,7 +648,7 @@ class AlertDialog(QDialog):
         jobs = list(self._unlogged)
         if not jobs:
             return
-        self._say(self.tr("通報 {n} 件分を通報テーブルへ記録中").format(n=len(jobs)))
+        self._say(self.tr("通報 {n} 件分を通報の表へ記録中").format(n=len(jobs)))
         for job in jobs:
             self._log(job)
 

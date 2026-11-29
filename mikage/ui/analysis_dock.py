@@ -233,7 +233,7 @@ class AnalysisDock(PluginDock):
         run_row.addWidget(self.plan_button)
         run_row.addStretch(1)
         for key, text, tip, slot in [
-            ("csv", self.tr("CSV 保存…"), self.tr("結果をすべて CSV（UTF-8 BOM 付き）で保存"), lambda: self.save_csv()),
+            ("csv", self.tr("CSV で保存"), self.tr("結果をすべて CSV（UTF-8 BOM 付き）で保存"), lambda: self.save_csv()),
             ("copy", self.tr("コピー"), self.tr("結果をすべてタブ区切りでクリップボードへ（Excel に貼り付け可）"), self.copy),
             ("layer", self.tr("レイヤーとして追加"), self.tr("結果をプロジェクトのレイヤーに（SHAPE 列があれば地図に、なければ表）"), lambda: self.add_layer()),
         ]:
@@ -378,7 +378,7 @@ class AnalysisDock(PluginDock):
         if join is None:
             base = self.table(self.base.currentData() or "")
             if base is None:
-                self.say(self.tr("基にする表を先に選ぶ"))
+                self.say(self.tr("基にする表を先に選択"))
                 return
             pick, keys, of = None, None, ""
             used = {n for _a, n in aliases(self.builder(read_sql=False))}
@@ -671,7 +671,7 @@ class AnalysisDock(PluginDock):
                     open_tables.add(g.child(j).data(0, Qt.ItemDataRole.UserRole))
         self.tree.clear()
         groups = [(self.tr("Esri（設定ファイル）"), [t for t in self.tables if t.source == "esri"]),
-                  (self.tr("プロジェクトのレイヤー・テーブル"), [t for t in self.tables if t.source == "layer"])]
+                  (self.tr("プロジェクトのレイヤー・表"), [t for t in self.tables if t.source == "layer"])]
         for label, tables in groups:
             g = QTreeWidgetItem([label, self.tr("{n} 表").format(n=len(tables)), ""])
             g.setFlags(g.flags() & ~Qt.ItemFlag.ItemIsSelectable)

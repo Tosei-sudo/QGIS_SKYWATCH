@@ -332,7 +332,7 @@ class AppendDialog(QDialog):
         again = QPushButton(self.tr("列名で合わせ直す"))
         again.setToolTip(self.tr("追加先と入力の列を名前（大文字小文字・エイリアスも）で対応"))
         again.clicked.connect(lambda: self.remap())
-        empty = QPushButton(self.tr("すべて空に"))
+        empty = QPushButton(self.tr("クリア"))
         empty.clicked.connect(lambda: self.clear_map())
         self.map_menu_button = QToolButton()
         self.map_menu_button.setText(self.tr("フィールドマップ ▾"))
@@ -798,8 +798,8 @@ class AppendDialog(QDialog):
         load.setEnabled(bool(kept))
         remove.setEnabled(bool(kept))
         menu.addSeparator()
-        menu.addAction(self.tr("ファイルに書き出す…"), lambda: self.export_map())
-        menu.addAction(self.tr("ファイルから読み込む…"), lambda: self.import_map())
+        menu.addAction(self.tr("JSON で保存"), lambda: self.export_map())
+        menu.addAction(self.tr("ファイルからインポート"), lambda: self.import_map())
 
     def save_map(self, name: Optional[str] = None) -> bool:
         if not self.field_map.entries:
@@ -846,10 +846,10 @@ class AppendDialog(QDialog):
 
     def export_map(self, path: Optional[str] = None) -> bool:
         if not self.field_map.entries:
-            self.status.setText(self.tr("書き出すフィールドマップがない（追加先と入力を選択）"))
+            self.status.setText(self.tr("保存するフィールドマップがない（追加先と入力を選択）"))
             return False
         if path is None:
-            path, _f = QFileDialog.getSaveFileName(self, self.tr("フィールドマップを書き出し"), "", self.tr("JSON (*.json)"))
+            path, _f = QFileDialog.getSaveFileName(self, self.tr("フィールドマップを JSON で保存"), "", self.tr("JSON (*.json)"))
             if not path:
                 return False
         try:
@@ -858,12 +858,12 @@ class AppendDialog(QDialog):
         except OSError as error:
             self.status.setText(self.tr("書き出しに失敗: {m}").format(m=error_text(error)))
             return False
-        self.status.setText(self.tr("フィールドマップを書き出し: {p}").format(p=path))
+        self.status.setText(self.tr("フィールドマップを保存: {p}").format(p=path))
         return True
 
     def import_map(self, path: Optional[str] = None) -> bool:
         if path is None:
-            path, _f = QFileDialog.getOpenFileName(self, self.tr("フィールドマップを読み込み"), "", self.tr("JSON (*.json);;すべて (*)"))
+            path, _f = QFileDialog.getOpenFileName(self, self.tr("フィールドマップをファイルからインポート"), "", self.tr("JSON (*.json);;すべて (*)"))
             if not path:
                 return False
         try:

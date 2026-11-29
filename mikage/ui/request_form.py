@@ -130,7 +130,7 @@ class RequestForm(QDialog):
         if batch is not None:
             self.setWindowTitle(batch.get("title") or self.tr("レイヤーから取り込み（{n} 件）").format(n=len(batch["items"])))
         else:
-            self.setWindowTitle(self.tr("撮像依頼の編集") if request.object_id is not None else self.tr("撮像依頼の登録"))
+            self.setWindowTitle(self.tr("撮像依頼の編集") if request.object_id is not None else self.tr("新しい撮像依頼"))
         self.setModal(False)
         #: The fields 依頼文から下書き filled (their style before), tinted until touched.
         self._marked: dict = {}
@@ -177,7 +177,7 @@ class RequestForm(QDialog):
         else:
             self._note = self.tr("衛星カタログを取得中…")
             self._names_changed()
-            satellites(self._satellites_read, lambda m: self._no_catalog(self.tr("衛星カタログを読めない（{m}）。名前で入力").format(m=m)))
+            satellites(self._satellites_read, lambda m: self._no_catalog(self.tr("衛星カタログの取得に失敗: {m}。名前で入力").format(m=m)))
         if batch is not None:
             self._as_batch(batch)
 
@@ -198,7 +198,7 @@ class RequestForm(QDialog):
         form = QFormLayout()
         self._fields = form
         self.name = QLineEdit()
-        form.addRow(self.tr("名称"), self.name)
+        form.addRow(self.tr("名前"), self.name)
         numbers = QHBoxLayout()
         self.management_no = QLineEdit()
         self.management_no.setToolTip(self.tr("管理番号（任意の文字。システム向けのファイルにも出せる）"))
@@ -221,7 +221,7 @@ class RequestForm(QDialog):
             self.group.addItem("", "")
             for name in known.get("groups", []):
                 self.group.addItem(name, name)
-            self.group.lineEdit().setPlaceholderText(self.tr("グループなし（依頼グループのテーブルがないので入力）"))
+            self.group.lineEdit().setPlaceholderText(self.tr("グループなし（依頼グループの表がないので入力）"))
         self.group.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.group.setMinimumContentsLength(16)
         group_row = QHBoxLayout()
@@ -452,7 +452,7 @@ class RequestForm(QDialog):
         self.area_id = ""
         link = FlowLayout()
         self.area_button = QPushButton(self.tr("地域から…"))
-        self.area_button.setToolTip(self.tr("地名・組織の関心地域から選んで、その形を範囲に（名称・依頼グループ・優先度も地域のものに。"
+        self.area_button.setToolTip(self.tr("地名・組織の関心地域から選んで、その形を範囲に（名前・依頼グループ・優先度も地域のものに。"
                                             "地域とつながり、地域の形が直されたら範囲も合わせる）"))
         self.area_button.clicked.connect(lambda _on=False: self.choose_area())
         self.link_label = plain_label(QLabel())
@@ -462,8 +462,8 @@ class RequestForm(QDialog):
         self.follow_check.clicked.connect(self._follow_clicked)
         self.previous_button = QPushButton(self.tr("前回と同じ条件"))
         self.previous_button.clicked.connect(lambda _on=False: self.same_as_before())
-        self.unlink_button = QPushButton(self.tr("つながりを外す"))
-        self.unlink_button.setToolTip(self.tr("地域とのつながりを外す（範囲はそのまま）"))
+        self.unlink_button = QPushButton(self.tr("紐付けを外す"))
+        self.unlink_button.setToolTip(self.tr("地域との紐付けを外す（範囲はそのまま）"))
         self.unlink_button.clicked.connect(lambda _on=False: self.set_link("", False))
         for w in (self.area_button, self.link_label, self.follow_check, self.previous_button, self.unlink_button):
             link.addWidget(w)
@@ -791,7 +791,7 @@ class RequestForm(QDialog):
                                 else self.tr("地域: {id}").format(id=self.area_id) if linked else "")
         before = self.previous(self.area_id, self.request.id) if linked and self.previous is not None else None
         self.previous_button.setToolTip(self.tr("この地域の前回の依頼「{name}」の条件（区分・達成条件・繰り返し・衛星・角度・雲量など）を入力。"
-                                                "名称・範囲・期間・依頼グループ・優先度はそのまま").format(name=before.name) if before else "")
+                                                "名前・範囲・期間・依頼グループ・優先度はそのまま").format(name=before.name) if before else "")
         for w in (self.link_label, self.follow_check, self.unlink_button):
             w.setVisible(linked)
         self.previous_button.setVisible(before is not None)
@@ -1050,7 +1050,7 @@ class RequestForm(QDialog):
     def problems(self, r: ImagingRequest) -> list:
         out = []
         if not r.name and self.batch is None:
-            out.append(self.tr("名称なし"))
+            out.append(self.tr("名前なし"))
         if not r.rings and self.batch is None:
             out.append(self.tr("範囲なし"))
         if r.end < r.start:

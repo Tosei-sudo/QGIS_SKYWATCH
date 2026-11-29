@@ -210,7 +210,7 @@ def own_tables(context) -> list:
     """The settings file's tables the plugin's own screens write (観測記録・撮像依頼…): appended to by 管理者 only."""
     if context is None:
         return []
-    others = {"起動時レイヤー", "背景地図", "サーバ処理", "AI モデル", "文章の手伝い", "雲量予報", "移動体の情報源"}
+    others = {"起動時レイヤー", "背景地図", "サーバー処理", "AI モデル", "文章の手伝い", "雲量予報", "移動体の情報源"}
     try:
         services = context.services()
     except Exception:  # noqa: BLE001 (no settings file read yet: none)

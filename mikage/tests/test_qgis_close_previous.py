@@ -1,8 +1,8 @@
 """
 「前の画像を閉じる」 (qgis_io/catalog_io.close_layers): the images closed
-take their AI results with them (the 「AI結果」 dock's layers of those images,
+take their AI results with them (the 「AI 結果」 dock's layers of those images,
 the plugin's detection of those images only) and the groups they leave empty
-(tsudo 2026-11-26 「AI結果レイヤーがある場合は、それも消してほしいのと、
+(tsudo 2026-11-26 「AI 結果レイヤーがある場合は、それも消してほしいのと、
 グループレイヤーも消してほしい」); what else is there stays.
 """
 import pytest
@@ -41,8 +41,8 @@ def image(tmp_path, name: str, image_id: str = "") -> QgsRasterLayer:
 
 
 def external(image_id: str) -> QgsVectorLayer:
-    """A layer the 「AI結果」 dock draws an image's external results in."""
-    layer = QgsVectorLayer("Point?crs=EPSG:4326&field=class:string", f"外部AI結果 船舶検出（{image_id}）", "memory")
+    """A layer the 「AI 結果」 dock draws an image's external results in."""
+    layer = QgsVectorLayer("Point?crs=EPSG:4326&field=class:string", f"外部 AI 結果 船舶検出（{image_id}）", "memory")
     layer.setCustomProperty(RESULTS_OF, image_id)
     return layer
 

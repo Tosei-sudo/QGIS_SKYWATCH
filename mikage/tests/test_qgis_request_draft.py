@@ -108,7 +108,7 @@ def test_a_mail_made_into_the_fields_of_a_new_request(plugin):
     assert loaded[0].until is not None
     panel = row.panel
     items = {key: check.text() for key, check in panel.checks.items()}
-    assert items["name"] == "名称: 横須賀港 光学 監視"
+    assert items["name"] == "名前: 横須賀港 光学 監視"
     assert items["period"] == "期間: 2026-11-23（月） 〜 2026-12-06（日）（「来週月曜から2週間」から）"
     assert items["category"] == "区分: 臨時（「毎日」から）" and items["achieve"] == "達成条件: 毎回（「毎日」から）"
     assert items["priority"] == "優先度: 最優先（100）（「至急」から）"
@@ -116,7 +116,7 @@ def test_a_mail_made_into_the_fields_of_a_new_request(plugin):
     assert items["requester"] == "依頼者: 情報課 山田"
     # The places: the named area, and the gazetteer's place for the one the table lacks.
     assert [(r.place, r.combo.currentText(), r.check.isChecked()) for r in panel.rows] == [
-        ("横須賀港", "横須賀港（地名テーブル・港）", True), ("呉", "呉市（地名・住所検索・地名表・一辺 10 km）", True)]
+        ("横須賀港", "横須賀港（地名の表・港）", True), ("呉", "呉市（地名・住所検索・地名表・一辺 10 km）", True)]
     assert panel.replace_button.text() == "2 件の依頼を作成"
     # One place: into the fields.
     panel.rows[1].check.setChecked(False)
@@ -234,7 +234,7 @@ def test_editing_changes_only_what_the_text_names(plugin):
     assert wait_for(lambda: row.panel.draft_value is not None and row.panel.replace_button.isVisible())
     asked = loaded[-1].asked[-1][0][-1]["content"]
     assert "直す依頼: 横須賀港 光学 監視（期間 2026-11-23 〜 2026-12-31）" in asked and asked.endswith("出力は次の 2 行だけ:\n名称: \n頻度: ")
-    assert list(row.panel.checks) == ["name", "category"] and row.panel.checks["name"].text() == "名称: 横須賀港 光学 定点"
+    assert list(row.panel.checks) == ["name", "category"] and row.panel.checks["name"].text() == "名前: 横須賀港 光学 定点"
     row.panel.checks["category"].setChecked(False)
     row.panel.replace_button.click()
     assert form.name.text() == "横須賀港 光学 定点" and form.marked() == [form.name, form.note]

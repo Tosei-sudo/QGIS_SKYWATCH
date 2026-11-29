@@ -1,5 +1,5 @@
 """
-サーバ処理 in QGIS, against a local server playing an ArcGIS geoprocessing
+サーバー処理 in QGIS, against a local server playing an ArcGIS geoprocessing
 service and an OGC API – Processes one: requests through QGIS's network
 access, a layer's features sent in both forms, a task as a Processing
 algorithm whose results open as layers, and the dialog that reads a service.
@@ -205,7 +205,7 @@ def test_an_esri_task_as_an_algorithm_whose_results_open_as_layers(server, provi
     task = GpClient(gp_io.http).read(f"{server.root}{TOOLS}/Buffer")
     algorithm_id = gp_algorithm.register(task)
     algorithm = QgsApplication.processingRegistry().algorithmById(algorithm_id)
-    assert algorithm is not None and algorithm.displayName() == "バッファ" and algorithm.group() == "サーバ処理"
+    assert algorithm is not None and algorithm.displayName() == "バッファ" and algorithm.group() == "サーバー処理"
     names = [d.name() for d in algorithm.parameterDefinitions()]
     assert names == ["Input_Points", "Distance", "Distance_UNITS", "Shape", "Count"]
     assert algorithm.parameterDefinition("Distance").defaultValue() == 2 and algorithm.parameterDefinition("Distance_UNITS").defaultValue() == 1

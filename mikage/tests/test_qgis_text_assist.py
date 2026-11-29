@@ -104,7 +104,7 @@ def test_a_carried_genai_that_cannot_be_copied_is_not_used_and_the_person_is_tol
     from mikage.core.win64 import NotCopied
 
     def refused(package, folder, root=None, first=False):
-        raise NotCopied(f"{package} をプラグインのフォルダーの外に写せず（書き込めず）")
+        raise NotCopied(f"{package} をプラグインのフォルダの外に写せず（書き込めず）")
 
     monkeypatch.setattr(text_assist_io, "load_ort", lambda *a: None)
     monkeypatch.setattr(text_assist_io, "_og", None)
@@ -112,7 +112,7 @@ def test_a_carried_genai_that_cannot_be_copied_is_not_used_and_the_person_is_tol
     monkeypatch.setattr(text_assist_io, "VENDORED_PYTHON", sys.version_info[:2])
     monkeypatch.setattr(text_assist_io, "add_package", refused)
     (tmp_path / "onnxruntime_genai").mkdir()
-    with pytest.raises(text_assist_io.RuntimeMissing, match="onnxruntime_genai をプラグインのフォルダーの外に写せず.*直接は読まない"):
+    with pytest.raises(text_assist_io.RuntimeMissing, match="onnxruntime_genai をプラグインのフォルダの外に写せず.*直接は読まない"):
         text_assist_io.load_genai(str(tmp_path), "Windows")
 
 

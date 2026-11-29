@@ -91,7 +91,7 @@ def result_import(dock, r: Reading, systems) -> str:
     else:
         # The day read first (the file's rows are matched with that day's).
         dock.reload(then=lambda: dock.import_file(system=system))
-    return tr("撮像予定: {s} の結果ファイルを選ぶ").format(s=system_label(systems, code))
+    return tr("撮像予定: {s} の結果ファイルを選択").format(s=system_label(systems, code))
 
 
 def follow(dock, r: Reading) -> str:

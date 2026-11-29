@@ -132,7 +132,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     # What reaches outside the practice cannot be used meanwhile.
     menu = _menu(iface)
     blocked = [a for a in p.actions if a.text().endswith("（練習モードでは使えない）")]
-    assert {a.text().split("（練習")[0] for a in blocked} >= {"設定…", "サーバ処理…", "ArcGIS Web マップを開く…"}
+    assert {a.text().split("（練習")[0] for a in blocked} >= {"設定…", "サーバー処理…", "ArcGIS Web マップを開く…"}
     assert all(not a.isEnabled() for a in blocked)
     assert not training._actions["練習モードを始める"].isEnabled() and training._actions["練習モードを終える"].isEnabled()
     assert "練習モードを終える" in menu["練習モード"]

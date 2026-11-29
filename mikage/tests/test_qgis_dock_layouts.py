@@ -54,7 +54,7 @@ def test_a_layout_is_saved_and_brought_back(plugin):
     # The examples are offered at first; nothing of one's own to delete yet.
     assert entries(menu) == ["撮像計画の担当", "撮像を依頼する人", "観測記録の担当", "画像判読", "AI 学習の担当", "判読練習の指導者", "-",
                              "現在の配置を保存…", "削除", "-",
-                             "ファイルへ書き出し…", "ファイルから読み込み…"]
+                             "JSON で保存", "ファイルからインポート"]
     assert not menu.actions()[8].menu().isEnabled()
     # Arranged by hand: observations and taxonomy as tabs at the bottom, the AI results floating, the catalog left.
     for name in d:

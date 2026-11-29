@@ -1,8 +1,8 @@
 """
-「サーバ処理…」, as the viewer's gp-dialog.ts: a service (the settings
+「サーバー処理…」, as the viewer's gp-dialog.ts: a service (the settings
 file's `gpServices`, or a typed URL of a GPServer, a GP task, an OGC API
 landing page, its `/processes` or one process) read, its tasks listed, and
-the one chosen opened as a Processing algorithm of the 「サーバ処理」 group,
+the one chosen opened as a Processing algorithm of the 「サーバー処理」 group,
 where its inputs are filled in and it runs.
 
 The service's sign-in is the settings file's `signIn` for its server
@@ -46,7 +46,7 @@ class RemoteProcessingDialog(QDialog):
         self.task = None
         #: The service read last: its tasks.
         self.service: Optional[GpService] = None
-        self.setWindowTitle(_tr("サーバ処理"))
+        self.setWindowTitle(_tr("サーバー処理"))
         self.resize(520, 420)
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -160,7 +160,7 @@ class RemoteProcessingDialog(QDialog):
         self._keep(url)
         self.tasks.clear()
         self.service = None
-        self._run(_tr("サーバ処理の取得"), lambda client: client.read(url), self._loaded)
+        self._run(_tr("サーバー処理の取得"), lambda client: client.read(url), self._loaded)
 
     def _loaded(self, value) -> None:
         if isinstance(value, GpTask):
@@ -184,7 +184,7 @@ class RemoteProcessingDialog(QDialog):
         if item is None or self.service is None:
             return
         url, kind = item.data(Qt.ItemDataRole.UserRole), self.service.kind
-        self._run(_tr("サーバ処理の取得"), lambda client: client.read_task(kind, url), self._opened)
+        self._run(_tr("サーバー処理の取得"), lambda client: client.read_task(kind, url), self._opened)
 
     def _opened(self, task: GpTask) -> None:
         self.busy(False, _tr("「{title}」を表示").format(title=task.title))

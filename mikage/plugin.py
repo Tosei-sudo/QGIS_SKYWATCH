@@ -57,8 +57,8 @@ MENU_GROUPS = [
     ("観測記録", ["観測記録", "自分の記録…", "分類体系の編集", "分類体系の取り込み…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "引き継ぎメモ…"]),
     ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", None, "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", None, "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
     ("解析・処理", ["データ分析", "ミカゲと話す", "ダッシュボード", None, "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", None,
-                "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", None, "サーバ処理…"]),
-    ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI結果", "検出結果を DB へ転記…", None, "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…",
+                "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", None, "サーバー処理…"]),
+    ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", None, "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…",
             "AI 学習（物体検出）…"]),
     ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", None,
                    "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
@@ -526,7 +526,7 @@ class MikagePlugin:
             self.shortcuts.apply(self.allows)
         if self.provider is not None:
             self.provider.allowed = self.allows
-            allowed = tuple(self.allows(f) for f in (*ALGORITHM_FEATURES.values(), "サーバ処理…"))
+            allowed = tuple(self.allows(f) for f in (*ALGORITHM_FEATURES.values(), "サーバー処理…"))
             # (Loaded first with every tool, before the roles were known.)
             if allowed != self._algorithms_allowed and (self._algorithms_allowed is not None or not all(allowed)):
                 self.provider.refreshAlgorithms()

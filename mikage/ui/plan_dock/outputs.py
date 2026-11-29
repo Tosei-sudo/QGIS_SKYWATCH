@@ -105,7 +105,7 @@ class OutputsPart:
         if not self.plan or not (self.shown or self.revisit_shown()):
             return
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV 保存"), self.default_file_name(), self.tr("CSV (*.csv)"))
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), self.default_file_name(), self.tr("CSV (*.csv)"))
         if not path:
             return
         failed = save_text(path, self.csv_text(), newline="", what="imaging-plan-csv")

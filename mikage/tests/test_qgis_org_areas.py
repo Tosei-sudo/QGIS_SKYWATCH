@@ -135,7 +135,7 @@ def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     row = places.rows[-1]["attributes"]
     assert row["NAMED_AREA_ID"] == "NA-000102" and row["NAME_ALIAS"] == "Kannonzaki, 観音崎灯台" and row["OWNER_GROUP"] == "第2班"
     assert row["PRIORITY"] == 200 and row["AREA_USE"] == "関心地域" and row["CATEGORY_ID"] == "PORT"
-    assert "管理番号 NA-000102" in panel.status.text() and panel.form.title() == "編集: 観音崎"
+    assert "管理番号 NA-000102" in panel.status.text() and panel.form.title() == "「観音崎」の編集"
     # A number some other row has is refused before saving.
     panel.area_id.setText("NA-000101")
     panel._form_edited()

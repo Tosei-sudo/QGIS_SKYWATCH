@@ -1112,9 +1112,9 @@ class EsriTaxonomyStore:
         self.rows: dict[str, dict[str, Any]] = {}
         self._fields_row: tuple[Optional[int], Optional[list[SpecField]]] = (None, None)
         self._loaded = False
-        self._layer = _EsriLayer(client, config.url, token, "分類のテーブル", [config.fields["path"]])
+        self._layer = _EsriLayer(client, config.url, token, "分類の表", [config.fields["path"]])
         m = config.members
-        self._members = _EsriLayer(client, m.url, token, "個体のテーブル", [m.fields["id"], m.fields["path"], m.fields["name"]]) if m else None
+        self._members = _EsriLayer(client, m.url, token, "個体の表", [m.fields["id"], m.fields["path"], m.fields["name"]]) if m else None
         #: The table of individuals: each row's object id and attributes as read (or last saved here) by MEMBER_ID, and
         #: the id of each individual by (its class's kind, its name).
         self.member_oids: dict[str, int] = {}

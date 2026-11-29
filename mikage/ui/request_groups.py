@@ -31,7 +31,7 @@ class GroupFilter(CheckFilter):
 
     def __init__(self, where: str, parent=None):
         super().__init__(_tr("すべてのグループ"), key=f"request_groups/{where}", parent=parent,
-                         tip=_tr("依頼グループで絞り込み（チェックしたグループのどれか。自分のグループ: 依頼グループのテーブルで"
+                         tip=_tr("依頼グループで絞り込み（チェックしたグループのどれか。自分のグループ: 依頼グループの表で"
                                  "メンバーに自分のユーザー名があるもの）。次回も同じ選択"))
         self.where = where
         self.groups: list[RequestGroup] = []

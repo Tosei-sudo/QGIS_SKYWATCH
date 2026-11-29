@@ -103,7 +103,7 @@ class NoteAssist(QObject):
             self.edit.setToolTip(f"{self._tip}\n{tip}" if self._tip else tip)
         elif g:
             self.edit.setPlaceholderText(self._placeholder)
-            tip = self.tr("既知の個体の名前・別名を候補に表示。Tab で先頭の候補、↓ で選んで Enter・クリックで入れる")
+            tip = self.tr("既知の個体の名前・別名を候補に表示。Tab で先頭の候補、↓ で選んで Enter・クリックで入力")
             self.edit.setToolTip(f"{self._tip}\n{tip}" if self._tip else tip)
         else:
             self.edit.setPlaceholderText(self._placeholder)

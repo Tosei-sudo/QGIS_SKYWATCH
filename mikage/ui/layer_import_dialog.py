@@ -6,7 +6,7 @@ layer; the rest (period, priority, satellites …) is filled in once in the
 request form for all of them (tsudo, 2026-11-07).
 
 「台帳と同じ属性も読む」 instead reads every item from the layer's attributes
-(a layer written out by 「レイヤーへ書き出し」, taken back in).
+(a layer written out by 「レイヤーとして追加」, taken back in).
 """
 from __future__ import annotations
 
@@ -44,9 +44,9 @@ class LayerImportDialog(QDialog):
         form.addRow(self.tr("レイヤー"), self.layer)
         self.name_field = QgsFieldComboBox()
         self.name_field.setAllowEmptyFieldName(True)
-        self.name_field.setToolTip(self.tr("依頼の名称にする属性（空なら「レイヤー名 連番」）"))
-        form.addRow(self.tr("名称の属性"), self.name_field)
-        # Guessed only from a field named as the ledger or 「レイヤーへ書き出し」 names it (MANAGEMENT_NO, 管理番号 …).
+        self.name_field.setToolTip(self.tr("依頼の名前にする属性（空なら「レイヤー名 連番」）"))
+        form.addRow(self.tr("名前の属性"), self.name_field)
+        # Guessed only from a field named as the ledger or 「レイヤーとして追加」 names it (MANAGEMENT_NO, 管理番号 …).
         self.management_field = QgsFieldComboBox()
         self.management_field.setAllowEmptyFieldName(True)
         self.management_field.setToolTip(self.tr("依頼の管理番号にする属性（空なら入力画面で入れた値。属性が空の地物も同じ）"))
@@ -55,7 +55,7 @@ class LayerImportDialog(QDialog):
         self.identification_field.setAllowEmptyFieldName(True)
         self.identification_field.setToolTip(self.tr("依頼の識別番号にする属性（空なら入力画面で入れた値。属性が空の地物も同じ）"))
         form.addRow(self.tr("識別番号の属性"), self.identification_field)
-        self.selected_only = QCheckBox(self.tr("選択中の地物のみ"))
+        self.selected_only = QCheckBox(self.tr("選択した地物のみ"))
         form.addRow("", self.selected_only)
         self.point_km = QDoubleSpinBox()
         self.point_km.setRange(0.1, 500)
@@ -64,9 +64,9 @@ class LayerImportDialog(QDialog):
         self.point_km.setToolTip(self.tr("点の地物の範囲（正方形）の一辺"))
         form.addRow(self.tr("点の範囲の一辺"), self.point_km)
         layout.addLayout(form)
-        self.simple = QRadioButton(self.tr("範囲・名称・番号だけ取り込み、ほかの項目は入力画面でまとめて指定"))
+        self.simple = QRadioButton(self.tr("範囲・名前・番号だけ取り込み、ほかの項目は入力画面でまとめて指定"))
         self.simple.setChecked(True)
-        self.full = QRadioButton(self.tr("台帳と同じ属性も読む（「レイヤーへ書き出し」したものを戻すとき。依頼ID が同じものは上書き）"))
+        self.full = QRadioButton(self.tr("台帳と同じ属性も読む（「レイヤーとして追加」したものを戻すとき。依頼 ID が同じものは上書き）"))
         layout.addWidget(self.simple)
         layout.addWidget(self.full)
         self.count = QLabel()

@@ -200,7 +200,7 @@ def test_requests_dock_form_layers_and_the_day(plugin):
     assert (zoned["佐世保"].management_no, zoned["佐世保"].identification_no) == ("K-共通", "12")
     # Both numbers are columns of the list too.
     heads = [dock.model.headerData(i, Qt.Orientation.Horizontal) for i in range(dock.model.columnCount())]
-    assert heads[:5] == ["名称", "地域", "依頼グループ", "管理番号", "識別番号"] and heads[-2:] == ["状態", "メモ"]
+    assert heads[:5] == ["名前", "地域", "依頼グループ", "管理番号", "識別番号"] and heads[-2:] == ["状態", "メモ"]
     row = next(i for i, x in enumerate(dock.shown) if x.name == "舞鶴")
     assert [dock.model.item(row, c).text() for c in (3, 4)] == ["K-0011", "11"]
     # Out of the day's work below.
@@ -736,7 +736,7 @@ def test_polygons_of_any_shape_drawn_taken_and_saved(plugin):
     # The ledger: outer rings clockwise, the hole anticlockwise.
     row = next(r for r in fake.layers[LEDGER].rows if r["attributes"]["REQ_NAME"] == "湾と島")
     assert [ring_area(r) > 0 for r in row["geometry"]["rings"]] == [False, True, False]
-    # 「レイヤーへ書き出し」: a multipolygon keeping the hole.
+    # 「レイヤーとして追加」: a multipolygon keeping the hole.
     out = requests_layer([r for r in dock.requests if r.name == "湾と島"], "書き出し")
     g = next(out.getFeatures()).geometry()
     assert g.isMultipart() and len(g.asMultiPolygon()) == 2 and len(g.asMultiPolygon()[0]) == 2

@@ -1,5 +1,5 @@
 """
-AI: AI結果, 「物体検出（AI）…」「AI 学習（物体検出）…」「教師データセットの作成…」, 「観測記録をピクセル座標で
+AI: AI 結果, 「物体検出（AI）…」「AI 学習（物体検出）…」「教師データセットの作成…」, 「観測記録をピクセル座標で
 書き出す…」, the annotations' conversions, 「クリック抽出（AI）」 and 「検出結果を DB へ転記…」.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ class Ai(Feature):
 
     def dock_specs(self) -> dict:
         iface, context, settings, window, ports = self.iface, self.context, self.host.open_settings, self.window(), self.ports
-        return {"SatObsAiResults": DockSpec("AI結果", "ai_results", lambda: AiResultsDock(
+        return {"SatObsAiResults": DockSpec("AI 結果", "ai_results", lambda: AiResultsDock(
             iface, context, settings, lambda: ports.observations(), window))}
 
     def connect(self) -> None:
@@ -112,7 +112,7 @@ class Ai(Feature):
             return
         sources = result_sources(self.context.config)
         tables = {s.label for s in sources}
-        # The table as the dock 「AI結果」 names it (「（転記先）」 when an aiResultSources entry has its label).
+        # The table as the dock 「AI 結果」 names it (「（転記先）」 when an aiResultSources entry has its label).
         label = next((s.label for s in sources if s.detections and s.url == output.url), output.label)
         moves = [(at, fid, label, oid) for at, fid, _label, oid in moves]
         name = layer.name()

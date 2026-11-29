@@ -15,7 +15,7 @@ lined up): one thing recorded is the 見本, and the rest are put down as it
   along the row), a place clicked again is left out; Enter records them all
   in one save.
 - 似たものを探す: the things on the image in the map's view that look like
-  the 見本 (core.obs.similar, no model), as a layer the dock 「AI結果」 lists
+  the 見本 (core.obs.similar, no model), as a layer the dock 「AI 結果」 lists
   for checking (正・誤検出) and recording.
 
 Turning either on lets go of a new record being made in the form (tsudo,
@@ -160,7 +160,7 @@ class ManyPanel(QGroupBox):
         # 似たものを探す
         find = QHBoxLayout()
         self.find_button = self._button(tr("似たものを探す"), tr(
-            "地図の表示範囲で見本に似たものを画像から探し、「AI結果」に一覧（正・誤検出で確認して取り込み）\n"
+            "地図の表示範囲で見本に似たものを画像から探し、「AI 結果」に一覧（正・誤検出で確認して取り込み）\n"
             "見本はこの画像の、長さと向きのある記録（2〜4 点で測ったもの）。同じ種別で大きさの近い記録もすべて見本に。\n"
             "上位を確かめて（取り込み・誤検出）からもう一度押すと、それを学んで探し直す（誤検出がぐっと減る）"), self.find_similar)
         self.angles_select = QComboBox()
@@ -672,7 +672,7 @@ class ManyPanel(QGroupBox):
         layer = layer_at(image, sample.lon, sample.lat) if sample.lon is not None and sample.lat is not None else image_layers(image)[0]
         records = [o for o in book.living() if o.image_id == image.id and o.present]
         # More 見本: this image's records of the same kind and about its size, measured (a row checked and recorded
-        # from the last search among them); and the places checked as wrong (誤検出 in 「AI結果」).
+        # from the last search among them); and the places checked as wrong (誤検出 in 「AI 結果」).
         alike = [o for o in records if o.id != sample.record_id and o.kind == sample.kind and o.length and o.heading is not None
                  and ALIKE_SIZE[0] <= o.length / sample.length <= ALIKE_SIZE[1]]
         wrong = [_centre(a.ring) for a in book.image_areas() if is_rejection(a) and a.ring]
@@ -715,7 +715,7 @@ class ManyPanel(QGroupBox):
             if old:
                 project.removeMapLayers(old)
             project.addMapLayer(out)
-            self.dock.say(tr("見本に似たもの {n} 件（{learnt}。「AI結果」で確認して取り込み、上位を確かめたらもう一度探すと学び直し）").format(
+            self.dock.say(tr("見本に似たもの {n} 件（{learnt}。「AI 結果」で確認して取り込み、上位を確かめたらもう一度探すと学び直し）").format(
                 n=len(places), learnt=_learnt(len(pictures.alike), len(pictures.wrong))))
 
         def failed(message: str) -> None:

@@ -193,7 +193,7 @@ class StartDialog(QDialog):
             data,
             *read,
             self.tr("地図は新しいプロジェクトに変更。いまのプロジェクトに未保存の変更があれば、先に保存を確認"),
-            self.tr("通報のメールはメールソフトを開かずに画面に表示し、ファイルは練習用のフォルダーに出力"),
+            self.tr("通報のメールはメールソフトを開かずに画面に表示し、ファイルは練習用のフォルダに出力"),
             self.tr("担当は練習中だけ切り替え（終えると元に戻る）"),
             self.tr("「練習モードを終える」を押すか QGIS を閉じると本番に戻る。練習データは次の練習まで残る"),
         ]))
@@ -213,7 +213,7 @@ class StartDialog(QDialog):
             box.addWidget(self.first)
         #: The courses offered once it has started (ticked by 「チュートリアル…」, and the first time); by 「判読の練習…」
         #: its exercises are, instead.
-        self.tutorial = QCheckBox(self.tr("始めたら、チュートリアル（操作を 1 つずつ案内するコース）を選ぶ"))
+        self.tutorial = QCheckBox(self.tr("始めたら、チュートリアル（操作を 1 つずつ案内するコース）を選択"))
         self.tutorial.setChecked(not exercises and (tutorial or (builtin and created is None)))
         box.addWidget(self.tutorial)
         if exercises:

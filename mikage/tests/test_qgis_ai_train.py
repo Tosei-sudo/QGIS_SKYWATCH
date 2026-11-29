@@ -316,7 +316,7 @@ def test_a_trained_model_is_listed_for_detection(provider, tmp_path):
 
 
 def test_a_wrong_result_of_the_review_is_trained_as_background(provider, tmp_path):
-    """A checked area recorded as 誤検出 in 「AI結果」 is read as a window of background around it."""
+    """A checked area recorded as 誤検出 in 「AI 結果」 is read as a window of background around it."""
     centres = objects(4, 3)
     layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres, bars=[(300, 300)]), "train")
     QgsProject.instance().addMapLayer(layer)

@@ -74,7 +74,7 @@ TYPE_HINTS = {
 COLUMNS = ("#", "種別", "活動", "長さ m", "幅 m", "向き °", "変化", "配点", "扱い", "許容 m", "解説", "参考写真")
 C_NO, C_KIND, C_ACTIVITY, C_LENGTH, C_WIDTH, C_HEADING, C_CHANGE, C_POINTS, C_REQUIRED, C_TOLERANCE, C_EXPLAIN, C_REFERENCE = range(12)
 REQUIRED_WORDS = ("必須", "加点")
-#: Taken for the same thing as an answer already there (m): offered unticked in 「観測記録から取り込む」.
+#: Taken for the same thing as an answer already there (m): offered unticked in 「観測記録から取り込み」.
 SAME_PLACE = 10.0
 #: The scoring's fields the editor changes: (key, words, unit); weights and the kind's credits apart.
 SCORING_ROWS = (("tolerance", "位置の許容", "m"), ("extraPenalty", "誤り 1 件の減点", "点"), ("lengthTolerance", "長さ・幅の許容", "%"),
@@ -151,7 +151,7 @@ class ExerciseManager(QDialog):
         self.status.setStyleSheet("color: #555;")
         box.addWidget(self.status)
         row = QHBoxLayout()
-        self.new_button = QPushButton(self.tr("新しい問題…"))
+        self.new_button = QPushButton(self.tr("新規…"))
         self.edit_button = QPushButton(self.tr("編集…"))
         self.copy_button = QPushButton(self.tr("コピーして作る…"))
         self.active_button = QPushButton(self.tr("練習の一覧に出す"))
@@ -159,7 +159,7 @@ class ExerciseManager(QDialog):
         for b in (self.new_button, self.edit_button, self.copy_button, self.active_button, self.delete_button):
             row.addWidget(b)
         row.addStretch(1)
-        self.reload_button = QPushButton(self.tr("読み直す"))
+        self.reload_button = QPushButton(self.tr("最新を取得"))
         close = QPushButton(self.tr("閉じる"))
         close.clicked.connect(self.close)
         row.addWidget(self.reload_button)
@@ -298,7 +298,7 @@ class ExerciseEditor(QDialog):
         self.draw_button = QPushButton(self.tr("範囲を描く"))
         self.draw_button.setToolTip(self.tr("地図で角をクリック。ダブルクリックか右クリックで閉じる"))
         self.view_button = QPushButton(self.tr("いまの地図の範囲"))
-        self.clear_area_button = QPushButton(self.tr("消す"))
+        self.clear_area_button = QPushButton(self.tr("消去"))
         for b in (self.draw_button, self.view_button, self.clear_area_button):
             area_row.addWidget(b)
         left.addRow(self.tr("範囲"), area_row)
@@ -378,14 +378,14 @@ class ExerciseEditor(QDialog):
             header.resizeSection(c, 62)
         self.table.setMinimumHeight(150)
         ab.addWidget(self.table, 1)
-        self.import_button = QPushButton(self.tr("観測記録から取り込む…"))
+        self.import_button = QPushButton(self.tr("観測記録から取り込み…"))
         self.import_button.setToolTip(self.tr("この画像の観測記録（範囲の中）を、正解として取り込み"))
-        self.add_button = QPushButton(self.tr("地図で足す"))
+        self.add_button = QPushButton(self.tr("地図で追加"))
         self.add_button.setCheckable(True)
         self.add_button.setToolTip(self.tr("地図をクリックした所に正解を追加（Esc か右クリックで終了）"))
-        self.remove_button = QPushButton(self.tr("選んだ正解を消す"))
+        self.remove_button = QPushButton(self.tr("選んだ正解を削除"))
         self.reference_button = QPushButton(self.tr("参考写真…"))
-        self.show_button = QPushButton(self.tr("地図で見る"))
+        self.show_button = QPushButton(self.tr("範囲へ移動"))
         tools = QGridLayout()
         for i, b in enumerate((self.import_button, self.add_button, self.show_button, self.remove_button, self.reference_button)):
             tools.addWidget(b, i // 3, i % 3)
@@ -784,7 +784,7 @@ class RecordPicker(QDialog):
     def __init__(self, found: Sequence[tuple], kind_of_exercise: str, answers: Sequence[DraftAnswer], parent: Optional[QWidget] = None):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(self.tr("観測記録から正解を取り込む"))
+        self.setWindowTitle(self.tr("観測記録から正解を取り込み"))
         self.found = list(found)
         box = QVBoxLayout(self)
         lead = QLabel(self.tr("この画像の観測記録（範囲の中）。"
@@ -816,14 +816,14 @@ class RecordPicker(QDialog):
                 self.table.setItem(r, c, QTableWidgetItem(text))
         box.addWidget(self.table, 1)
         row = QHBoxLayout()
-        every = QPushButton(self.tr("すべて選ぶ"))
+        every = QPushButton(self.tr("すべて選択"))
         every.clicked.connect(lambda: self._tick_all(True))
-        none = QPushButton(self.tr("すべて外す"))
+        none = QPushButton(self.tr("すべて解除"))
         none.clicked.connect(lambda: self._tick_all(False))
         row.addWidget(every)
         row.addWidget(none)
         row.addStretch(1)
-        self.ok = QPushButton(self.tr("取り込む"))
+        self.ok = QPushButton(self.tr("取り込み"))
         self.ok.setDefault(True)
         self.ok.clicked.connect(self.accept)
         cancel = QPushButton(self.tr("取消"))

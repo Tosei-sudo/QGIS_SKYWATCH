@@ -4,7 +4,7 @@ the map adds the value of every band of the active image there as a line
 over the bands (範囲 mode: a drag adds the mean over the box, with its range
 behind); up to 8 lines overlay, numbered on the map. The values are read
 with GDAL from the file itself, not the corrected display; no data (the
-file's and the layer's own) is left out. 「CSV 保存」 writes them.
+file's and the layer's own) is left out. 「CSV で保存」 writes them.
 """
 from __future__ import annotations
 
@@ -327,7 +327,7 @@ class SpectralDock(PluginDock):
         self.mode.currentIndexChanged.connect(lambda _: self._update())
         self.clear_button = QPushButton(_tr("消去"))
         self.clear_button.clicked.connect(self.clear)
-        self.save_button = QPushButton(_tr("CSV 保存"))
+        self.save_button = QPushButton(_tr("CSV で保存"))
         self.save_button.clicked.connect(lambda: self.save_csv())
         for w in (self.measure_button, self.mode, self.clear_button, self.save_button):
             top.addWidget(w)
@@ -470,7 +470,7 @@ class SpectralDock(PluginDock):
             return None
         if path is None:
             base = os.path.splitext(file_name(self.image.layer))[0] if self.image else "spectrum"
-            path, _ = QFileDialog.getSaveFileName(self, _tr("CSV 保存"), f"{base}_spectrum.csv", "CSV (*.csv)")
+            path, _ = QFileDialog.getSaveFileName(self, _tr("CSV で保存"), f"{base}_spectrum.csv", "CSV (*.csv)")
             if not path:
                 return None
         failed = save_text(path, self.csv_text(), "utf-8-sig", "", what="spectrum-csv")

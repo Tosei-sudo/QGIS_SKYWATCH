@@ -63,8 +63,8 @@ class RuntimeMissing(AiError):
 
 
 #: Said when the Windows zip's runtime could not be copied out of the plugin's folder (core/win64.NotCopied).
-NOT_COPIED = ("プラグインのフォルダーから直接は読まない（QGIS を閉じるまで更新・アンインストールができなくなるため）。"
-              "%LOCALAPPDATA% か一時フォルダーの書き込み・空き容量を確認")
+NOT_COPIED = ("プラグインのフォルダから直接は読まない（QGIS を閉じるまで更新・アンインストールができなくなるため）。"
+              "%LOCALAPPDATA% か一時フォルダの書き込み・空き容量を確認")
 
 
 def install_hint(system: Optional[str] = None) -> str:

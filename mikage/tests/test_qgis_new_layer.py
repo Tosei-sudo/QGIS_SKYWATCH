@@ -80,7 +80,7 @@ def test_makes_the_layer_of_a_template_with_aliases_constraints_widgets_and_defa
     assert layer.isEditable() and added == [True]
     fields = layer.fields()
     assert [f.name() for f in fields] == ["kind", "count", "confidence", "observed", "image", "note"]
-    assert [fields.at(i).alias() for i in range(fields.count())] == ["種別", "数", "確度", "撮影日時", "画像名", "備考"]
+    assert [fields.at(i).alias() for i in range(fields.count())] == ["種別", "数", "確度", "撮像日時", "画像名", "備考"]
     assert fields.at(0).constraints().constraints() & QgsFieldConstraints.Constraint.ConstraintNotNull
     assert fields.at(1).editorWidgetSetup().type() == "Range" and fields.at(1).editorWidgetSetup().config()["Min"] == 0
     confidence = fields.at(2).editorWidgetSetup()

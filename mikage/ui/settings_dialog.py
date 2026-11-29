@@ -55,7 +55,7 @@ class SettingsDialog(QDialog):
                                        else self.tr("config.json のパスか URL（https://…/config.json）"))
         if shipped:
             self.source.setToolTip(self.tr("同梱の設定ファイル: {path}。ここに指定するとそちらを優先").format(path=shipped))
-        browse = QPushButton(self.tr("参照…"))
+        browse = QPushButton(self.tr("参照"))
         browse.clicked.connect(self._browse)
         load = QPushButton(self.tr("読み込み"))
         load.clicked.connect(self._load)

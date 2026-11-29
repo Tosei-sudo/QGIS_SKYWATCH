@@ -285,7 +285,7 @@ class ObservationDock(
         self.list_box = QCheckBox(tr("範囲: 地図の表示範囲"))
         self.list_box.setToolTip(tr("継続候補（白抜きの印）を地図の表示範囲内に限定"))
         f.addRow(tr("画像 ID"), self.list_id)
-        f.addRow(tr("名称"), self.list_name)
+        f.addRow(tr("名前"), self.list_name)
         times = QHBoxLayout()
         times.addWidget(self.list_time_known)
         times.addWidget(self.list_time, 1)
@@ -1299,7 +1299,7 @@ class ObservationDock(
         return False
 
     def read_now(self) -> Optional[ObservationBook]:
-        """The book with its records read, waiting for them when not read yet (scripts, 「CSV 保存」, 「レイヤー化」)."""
+        """The book with its records read, waiting for them when not read yet (scripts, 「CSV で保存」, 「レイヤーとして追加」)."""
         book = self.book
         if book is not None and not book.loaded:
             self.run_now(self.tr("観測記録の取得"), lambda b: b.reload())

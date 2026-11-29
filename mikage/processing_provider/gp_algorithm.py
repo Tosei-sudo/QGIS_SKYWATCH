@@ -1,14 +1,14 @@
 """
-サーバ処理 as Processing algorithms (the viewer's GP / OGC Processes form):
+サーバー処理 as Processing algorithms (the viewer's GP / OGC Processes form):
 a task of an ArcGIS geoprocessing service or a process of an OGC API –
-Processes server, read once, becomes an algorithm of the 「サーバ処理」 group
+Processes server, read once, becomes an algorithm of the 「サーバー処理」 group
 whose parameters are the task's inputs (features from any vector layer,
 sent in the form the server takes). Running it waits for the job, shows its
 progress and messages, cancels it on the server when the run is cancelled,
 and opens the results as layers.
 
 The algorithms exist while QGIS runs (they are made from what the server
-said); 「サーバ処理…」 reads a service and opens one.
+said); 「サーバー処理…」 reads a service and opens one.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from ..core.gp import GpCancelled, GpClient, GpError, GpTask
 from ..qgis_io import gp_io
 
 HERE = os.path.dirname(os.path.dirname(__file__))
-GROUP = "サーバ処理"
+GROUP = "サーバー処理"
 UNITS = [("esriMeters", "メートル"), ("esriKilometers", "キロメートル"), ("esriFeet", "フィート"), ("esriMiles", "マイル"),
          ("esriNauticalMiles", "海里"), ("esriYards", "ヤード")]
 LAYERS = "LAYERS"

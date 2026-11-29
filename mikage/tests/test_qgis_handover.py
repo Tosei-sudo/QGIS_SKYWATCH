@@ -106,7 +106,7 @@ def test_handover_memo_made_kept_and_read_next_time(plugin):
     assert "■ 観測記録: 新規 1 件・更新 0 件・削除 0 件" in text and "  田中: 担当中 1 件・完了 0 件" in text
     assert "■ 申し送り\n  港の北側は未確認" in text and "通報" not in text
     dialog.save()
-    assert wait_for(lambda: "テーブルに保存" in dialog.status.text())
+    assert wait_for(lambda: "の表に保存" in dialog.status.text())
     assert memo.rows[0]["attributes"]["TEXT"] == text and memo.rows[0]["attributes"]["WRITTEN_BY"] == "田中"
     assert QApplication.clipboard().text() == text
     # The next shift: the memo kept is shown, and the period starts where it ended.

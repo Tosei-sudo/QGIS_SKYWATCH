@@ -66,7 +66,7 @@ def book(db):
 
 
 def entry(ai, lon=139.70, note=""):
-    """A result as 「AI結果」 records it (core/ai_results.import_entry)."""
+    """A result as 「AI 結果」 records it (core/ai_results.import_entry)."""
     return ImportEntry(lon, 35.6, "", "船舶", "停泊", "推定", note, None, None, ai=ai)
 
 

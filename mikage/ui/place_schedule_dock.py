@@ -216,16 +216,16 @@ class PlaceScheduleDock(PluginDock):
         self.name_field.setMinimumWidth(120)
         self.name_field.fieldChanged.connect(lambda _f: self.refit())
         places.addWidget(self.name_field)
-        self.selected_only = QCheckBox(self.tr("選択中の地物だけ"))
+        self.selected_only = QCheckBox(self.tr("選択した地物のみ"))
         self.selected_only.toggled.connect(lambda _on: self.refit())
         places.addWidget(self.selected_only)
-        self.pick = QPushButton(self.tr("地図で地点を追加"))
+        self.pick = QPushButton(self.tr("地図で追加"))
         self.pick.setCheckable(True)
         self.pick.setToolTip(self.tr("地図をクリックした地点を行に足す（もう一度押すと終わる）。地図の右クリック「この地点の撮像予定」でも足せる"))
         self.pick.toggled.connect(self._pick_toggled)
         places.addWidget(self.pick)
-        self.clear_button = QPushButton(self.tr("地点を消す"))
-        self.clear_button.setToolTip(self.tr("クリックで足した地点をすべて消す（レイヤーの地物はそのまま）"))
+        self.clear_button = QPushButton(self.tr("地点を消去"))
+        self.clear_button.setToolTip(self.tr("クリックで足した地点をすべて消去（レイヤーの地物はそのまま）"))
         self.clear_button.clicked.connect(lambda: self.clear_points())
         places.addWidget(self.clear_button)
         # One row with the period and the options when the dock is wide (under the map), wrapped when narrow.
@@ -565,7 +565,7 @@ class PlaceScheduleDock(PluginDock):
         if self.store is None:
             return self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］")
         if not self.clicked and self.layer_choice.currentLayer() is None:
-            return self.tr("上でレイヤーを選ぶか、「地図で地点を追加」で地図をクリックすると、その地点のこの先の撮像計画が並ぶ")
+            return self.tr("上でレイヤーを選ぶか、「地図で追加」で地図をクリックすると、その地点のこの先の撮像計画が並ぶ")
         if not self._loaded:
             return self.tr("取得中…")
         return self.tr("地点なし（選択中の地物がない、または形のない地物だけ）")

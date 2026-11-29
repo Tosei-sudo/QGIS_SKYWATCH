@@ -62,7 +62,7 @@ class DetectionOutput:
     status_values: dict[str, Any] = field(default_factory=lambda: dict(STATUS_LABELS))
     #: Attributes written as they are on every feature (`{"SOURCE": "viewer"}`).
     constants: dict[str, Any] = field(default_factory=dict)
-    #: Read back by the dock 「AI結果」 (core/ai_results.output_source), so others review what one person detected.
+    #: Read back by the dock 「AI 結果」 (core/ai_results.output_source), so others review what one person detected.
     ai_results: bool = True
 
 

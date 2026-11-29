@@ -130,7 +130,7 @@ def test_the_plans_ahead_of_points_clicked_and_a_layer_s_features(plugin):
     assert wait_for(lambda: settings._get("placeSchedule/sized") == "1")
     # Today's and the 13 days after: the old row is not read.
     assert dock.read_days == 14 and {r.day for r in dock.rows} == {(today + timedelta(days=k)).isoformat() for k in (1, 2, 3, 4)}
-    assert dock.lanes == [] and "地図で地点を追加" in dock.timeline.empty_text
+    assert dock.lanes == [] and "地図で追加" in dock.timeline.empty_text
 
     # A point clicked in Tokyo: the adopted plan tomorrow at 10:30 is next.
     dock.add_point(139.85, 35.5)

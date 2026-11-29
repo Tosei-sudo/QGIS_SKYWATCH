@@ -209,7 +209,7 @@ def warn_in_place(module, folder: str = FOLDER) -> bool:
     if not loaded_in_place(module, folder):
         return False
     name = getattr(module, "__name__", "?")
-    _tell(name, f"{name} はこの QGIS でプラグインのフォルダーから読み込み済み（以前の版）。QGIS を閉じて開き直すまで、"
+    _tell(name, f"{name} はこの QGIS でプラグインのフォルダから読み込み済み（以前の版）。QGIS を閉じて開き直すまで、"
                 "プラグインの更新・アンインストールは失敗する", True)
     return True
 
@@ -265,10 +265,10 @@ def add_package(package: str, folder: str = FOLDER, root: Optional[str] = None, 
             reasons.append(f"{place}: {error.strerror or error}")
     else:
         why = "; ".join(reasons)
-        _tell(package, f"{package} をプラグインのフォルダーの外に写せず、読み込まない（{why}）。"
-                       "プラグインのフォルダーから直接読むと、QGIS を閉じるまで更新・アンインストールが失敗するため", True)
-        raise NotCopied(f"{package} をプラグインのフォルダーの外に写せず（{why}）")
-    _tell(package, f"{package} を {path} から読み込み（プラグインのフォルダーの外の写し）")
+        _tell(package, f"{package} をプラグインのフォルダの外に写せず、読み込まない（{why}）。"
+                       "プラグインのフォルダから直接読むと、QGIS を閉じるまで更新・アンインストールが失敗するため", True)
+        raise NotCopied(f"{package} をプラグインのフォルダの外に写せず（{why}）")
+    _tell(package, f"{package} を {path} から読み込み（プラグインのフォルダの外の写し）")
     if path not in sys.path:
         if first:
             sys.path.insert(0, path)

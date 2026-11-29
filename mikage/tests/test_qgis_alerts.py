@@ -205,7 +205,7 @@ def test_rows_taken_off_the_list_before_sending(plugin):
     table.selectRow(row_of("船A"))
     assert dialog.drop_button.isEnabled()
     dialog.drop_button.click()
-    assert dialog.status.text() == "1 件を一覧から削除（通報テーブルはそのまま）"
+    assert dialog.status.text() == "1 件を一覧から削除（通報の表はそのまま）"
     assert sorted(names()) == ["船B", "船C"] and not dialog.drop_button.isEnabled()
     c = row_of("船C")
     assert table.item(c, 1).text() == "船C|至急" and table.item(c, 0).checkState() == Qt.CheckState.Unchecked
@@ -640,9 +640,9 @@ def test_an_alert_is_put_out_at_once_and_logged_behind_again_when_it_failed(plug
     dialog.send()
     # Out at once, before the server answers; off the list.
     assert QApplication.clipboard().text().startswith("船B|航行") and dialog.lines_table.rowCount() == 0
-    assert "通報テーブルへ記録中" in dialog.status.text()
+    assert "通報の表へ記録中" in dialog.status.text()
     assert wait_for(lambda: dialog.relog_button.isVisibleTo(dialog))
-    assert "出力済み。通報テーブルへの記録に失敗" in dialog.status.text() and b.id not in dock.reported and not log.rows
+    assert "出力済み。通報の表への記録に失敗" in dialog.status.text() and b.id not in dock.reported and not log.rows
     assert any("記録し直す" in w.text() for w in iface.bar.items())
     dialog.log_again()
     assert wait_for(lambda: "件を通報" in dialog.status.text())

@@ -283,7 +283,7 @@ def test_a_new_conversation_while_a_question_is_answered_does_not_go_on_from_it(
     gate.clear()
     before = len(dock.cards(AnswerCard))
     assert dock.send("先月の舞鶴の記録で、確定は何件？")
-    # 「新しい話」 pressed while it is answered: the answer is shown, but not what the next sentence goes on from.
+    # 「新しい会話」 pressed while it is answered: the answer is shown, but not what the next sentence goes on from.
     dock.new_conversation()
     gate.set()
     assert wait_for(lambda: len(dock.cards(AnswerCard)) > before and not dock.busy)
@@ -331,7 +331,7 @@ def test_the_records_an_answer_lists_open_from_it(plugin, monkeypatch):
     asked = len(p.context.text_assist.writer.asked)
     assert dock.send("2件目を開いて")
     assert opened[-1] == ["o1"] and len(p.context.text_assist.writer.asked) == asked
-    # 「新しい話」 forgets the list: the same sentence goes to the model.
+    # 「新しい会話」 forgets the list: the same sentence goes to the model.
     dock.new_conversation()
     assert dock.shown is None and answer.result.rows
 

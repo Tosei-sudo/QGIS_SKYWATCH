@@ -3,7 +3,7 @@
 (SAM, MobileSAM…, exported to ONNX as an encoder and a decoder) outlines
 the object under a click on an image. Shift + click takes in more of the
 last object, Alt + click leaves a part of it out; 「1 つ取り消し」 takes the
-last click back, 「レイヤー化」 makes the outlines a temporary layer, Esc or
+last click back, 「レイヤーとして追加」 makes the outlines a temporary layer, Esc or
 「終了」 puts the tool away.
 
 The image is the active layer when it is a raster, else the top visible
@@ -123,7 +123,7 @@ class SegmentPanel(QFrame):
         layout.addWidget(self.note)
         buttons = QHBoxLayout()
         self.undo_button = QPushButton(self.tr("1 つ取り消し"))
-        self.keep_button = QPushButton(self.tr("レイヤー化"))
+        self.keep_button = QPushButton(self.tr("レイヤーとして追加"))
         self.keep_button.setDefault(True)
         self.close_button = QPushButton(self.tr("終了"))
         for b in (self.undo_button, self.keep_button, self.close_button):
@@ -386,7 +386,7 @@ class SegmentTool(QObject):
                 self.image = img
                 if obj in self.objects:
                     self._set_outline(obj, polygon, img.to_pixel)
-                    self.note(self.tr("{n} 個を抽出（{s:.1f} 秒）。「レイヤー化」で一時レイヤーに変換").format(
+                    self.note(self.tr("{n} 個を抽出（{s:.1f} 秒）。「レイヤーとして追加」で一時レイヤーに変換").format(
                         n=self.count(), s=time.monotonic() - started) if obj.rings else self.tr("この点からの輪郭取得に失敗"))
                 self._update()
                 self._next()

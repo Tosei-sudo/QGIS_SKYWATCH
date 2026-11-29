@@ -738,7 +738,7 @@ def figure_name(f: Figure) -> str:
 def build_sql(builder: Builder) -> str:
     """The SQL of 「かんたん集計」."""
     if not builder.table:
-        raise AnalysisError("基にする表を選ぶ")
+        raise AnalysisError("基にする表を選択")
     lines = []
     group = [g for g in builder.group if g]
     figures = list(builder.figures)
@@ -752,7 +752,7 @@ def build_sql(builder: Builder) -> str:
         picked.append(f"{_column(g)} AS {quote_name(name)}")
     for f in figures:
         if f.function != "count" and not f.column:
-            raise AnalysisError(f"「{AGGREGATES[f.function][0]}」の列を選ぶ")
+            raise AnalysisError(f"「{AGGREGATES[f.function][0]}」の列を選択")
         name = figure_name(f)
         while name in names:
             name += "_"
@@ -764,7 +764,7 @@ def build_sql(builder: Builder) -> str:
     lines.append(f"FROM {quote_name(builder.table)} AS t0")
     for i, j in enumerate(builder.joins):
         if not (j.table and j.left and j.right):
-            raise AnalysisError(f"結合 {i + 1} の表と列を選ぶ")
+            raise AnalysisError(f"結合 {i + 1} の表と列を選択")
         alias = f"t{i + 1}"
         left = _alias(j.of or "t0")
         lines.append(f"{JOIN_TYPES[j.type][1]} {quote_name(j.table)} AS {alias} ON {left}.{quote_name(j.left)} = {alias}.{quote_name(j.right)}")

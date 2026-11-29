@@ -113,7 +113,7 @@ def save_to_portal(portal: str, auth: Callable[[str], Optional[str]], result: Sa
         content = client.ask(user_content_url(portal, user))
         folder_id = next((f.get("id") for f in content.get("folders") or [] if folder in (f.get("title"), f.get("id"))), None)
         if not folder_id:
-            raise EsriError(f"フォルダー「{folder}」なし")
+            raise EsriError(f"フォルダ「{folder}」なし")
     params = {"title": title, "tags": tags or "mikage", "text": json.dumps(result.json, ensure_ascii=False)}
     if extent:
         params["extent"] = ",".join(str(round(v, 6)) for v in extent)

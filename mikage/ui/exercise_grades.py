@@ -93,7 +93,7 @@ class GradesDialog(QDialog):
         self.best.setChecked(True)
         top.addWidget(self.best)
         top.addStretch(1)
-        self.csv_button = QPushButton(self.tr("CSV に書き出す…"))
+        self.csv_button = QPushButton(self.tr("CSV で保存"))
         top.addWidget(self.csv_button)
         box.addLayout(top)
         self.note = QLabel(note)
@@ -245,15 +245,15 @@ class GradesDialog(QDialog):
     def ask_csv(self) -> Optional[str]:
         course = self._courses[self.course.currentIndex()] if self._courses else ""
         name = f"判読の練習の成績_{course or 'コースなし'}_{datetime.now():%Y%m%d}.csv".replace("/", "_").replace("\\", "_")
-        path, _f = QFileDialog.getSaveFileName(self, self.tr("成績を CSV に書き出す"), name, self.tr("CSV (*.csv)"))
+        path, _f = QFileDialog.getSaveFileName(self, self.tr("成績を CSV で保存"), name, self.tr("CSV (*.csv)"))
         if not path:
             return None
         try:
             self.save_csv(path)
         except OSError as error:
-            self.note.setText(self.tr("書き出しに失敗: {e}").format(e=error_text(error)))
+            self.note.setText(self.tr("保存に失敗: {e}").format(e=error_text(error)))
             self.note.setVisible(True)
             return None
-        self.note.setText(self.tr("書き出し済み: {p}").format(p=path))
+        self.note.setText(self.tr("保存: {p}").format(p=path))
         self.note.setVisible(True)
         return path

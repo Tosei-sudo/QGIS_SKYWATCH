@@ -73,7 +73,7 @@ TUTORIAL_BUTTON, EXERCISES_BUTTON = "チュートリアル", "判読の練習"
 #: The role the exercises are solved in (its observation dock).
 EXERCISE_ROLE = "OBSERVER"
 #: What cannot be used while practising (it would reach outside the practice): disabled, with why.
-NOT_IN_PRACTICE = ("設定…", "サーバ処理…", "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…", "移動体（AIS・ADS-B）")
+NOT_IN_PRACTICE = ("設定…", "サーバー処理…", "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…", "移動体（AIS・ADS-B）")
 NOTE = "（練習モードでは使えない）"
 #: While the taxonomy is the production's (read only: its table is not edited while practising).
 TAXONOMY_EDIT, TAXONOMY_NOTE = "分類体系の編集", "（練習モードでは本番の分類体系を読むだけ）"

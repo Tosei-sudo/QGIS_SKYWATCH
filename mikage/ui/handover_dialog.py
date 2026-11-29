@@ -500,7 +500,7 @@ class HandoverDialog(QDialog):
 
         def finished(cut) -> None:
             self.save_button.setEnabled(True)
-            kept = self.tr("引き継ぎメモのテーブルに保存")
+            kept = self.tr("引き継ぎメモの表に保存")
             if cut:
                 kept += self.tr("（長すぎるため切り詰め: {f}。全文はコピー・ファイルに）").format(f="・".join(cut))
             self._say("・".join([kept] + said))

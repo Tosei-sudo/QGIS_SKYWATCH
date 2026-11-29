@@ -462,7 +462,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             p.problems = ["出来事の日時がない"]
             continue
         if info.reliability and reliabilities and _norm(info.reliability) not in reliabilities:
-            p.warnings.append(f"確からしさ「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）にない")
+            p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）にない")
         if info.kind and kinds and _norm(info.kind) not in kinds:
             p.warnings.append(f"分類「{info.kind}」は分類体系にない")
         p.title, p.time = info.title, info.time

@@ -49,7 +49,7 @@ class Role:
 ROLES: tuple[Role, ...] = (
     Role("PLANNER", "撮像計画の担当", frozenset({REQUEST, PLAN}), "撮像計画・撮像依頼・計画ファイルの出力と採否の入力・年間撮像上限・衛星・システムの障害情報"),
     Role("REQUESTER", "撮像を依頼する人", frozenset({REQUEST}), "撮像依頼の登録と、撮像予定（採否）の確認"),
-    Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}), "観測記録の記録・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI結果の取り込み"),
+    Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}), "観測記録の記録・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI 結果の取り込み"),
     Role("INTERPRETER", "画像判読", frozenset({OBSERVE}), "画像補正・影から高さ・スペクトルで判読して観測記録へ"),
     Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習"),
     #: (the records of the images are the answers taken: the observation dock too)
@@ -91,8 +91,8 @@ FEATURES: dict[str, frozenset] = {
     "分類体系の編集": frozenset({OBSERVE}),
     #: The classification from a table (as its editor's 「取り込み ▾」).
     "分類体系の取り込み…": frozenset({OBSERVE}),
-    "AI結果": frozenset({OBSERVE, TRAIN}),
-    #: AI結果: 観測記録へ取り込み・正・誤検出.
+    "AI 結果": frozenset({OBSERVE, TRAIN}),
+    #: AI 結果: 観測記録へ取り込み・正・誤検出.
     "ai_results.import": frozenset({OBSERVE}),
     #: 画像カタログ: 「ファイルなしで記録」.
     "catalog.record": frozenset({OBSERVE}),
@@ -102,7 +102,7 @@ FEATURES: dict[str, frozenset] = {
     "アノテーション変換（教師データセット）…": frozenset({TRAIN}),
     "観測記録をピクセル座標で書き出す…": frozenset({TRAIN}),
     "AI 学習（物体検出）…": frozenset({TRAIN}),
-    #: AI結果: 「確認結果で追加学習…」.
+    #: AI 結果: 「確認結果で追加学習…」.
     "ai_results.train": frozenset({TRAIN}),
     # 判読練習の指導
     "判読の練習の問題を作る…": frozenset({INSTRUCT}),
@@ -117,7 +117,7 @@ FEATURES: dict[str, frozenset] = {
     "監査ログ…": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),
     "Python API リファレンス…": frozenset({ADMIN}),
-    "サーバ処理…": frozenset({ADMIN}),
+    "サーバー処理…": frozenset({ADMIN}),
     #: ArcGIS Web マップとして保存: 「ポータルに保存…」 (the JSON file is for everyone).
     "webmap.portal": frozenset({ADMIN}),
     #: 設定…: the settings file's field (once one is set: choosing the first one is for everyone).

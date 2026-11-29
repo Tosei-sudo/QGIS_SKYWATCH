@@ -17,7 +17,7 @@ on top, the field at the bottom; each sentence typed shows, then what it got:
   list shown last).
 
 Code routes each sentence (core/chat.route) and the generative AI is asked
-only at the end. 「新しい話」 forgets the earlier questions and the list shown
+only at the end. 「新しい会話」 forgets the earlier questions and the list shown
 (a question may follow up the ones before: 「では先々月は？」).
 
 Shown only when the settings give ミカゲと話す a model (`textAssist.tasks.chat`;
@@ -176,7 +176,7 @@ class AnswerCard(QFrame):
             entries += [
                 ("analysis", self.tr("データ分析で開く"), self.tr("この SQL を「データ分析」に入れる（続きの集計・保存・レイヤーにする）"),
                  lambda: dock.open_in_analysis(self.answer)),
-                ("csv", self.tr("CSV 保存…"), self.tr("表を CSV ファイルに保存"), lambda: dock.save_csv(self.answer)),
+                ("csv", self.tr("CSV で保存"), self.tr("表を CSV ファイルに保存"), lambda: dock.save_csv(self.answer)),
                 ("copy", self.tr("表をコピー"), self.tr("表をタブ区切りでクリップボードへ"), lambda: dock.copy(self.answer)),
             ]
         for key, text, tip, slot in entries:
@@ -340,10 +340,10 @@ class ChatDock(PluginDock):
         self.field.setPlaceholderText(self.tr("例: 先月の舞鶴の記録は何件？ / 呉の今週のSAR画像ある？ / Aシステムの明日の計画ファイルを出力"))
         self.field.setToolTip(plain_tip(self.tr(
             "質問か、したいことを書いて Enter。質問は表から答える（続けて「では先々月は？」）。操作はカードが出て、ボタンを押すまで何もしない。"
-            "答えの画像・記録は「2枚目を開いて」のように開ける（「新しい話」で前の質問と一覧を忘れる）")))
+            "答えの画像・記録は「2枚目を開いて」のように開ける（「新しい会話」で前の質問と一覧を忘れる）")))
         self.field.returnPressed.connect(lambda: self.send())
         row.addWidget(self.field, 1)
-        self.send_button = QPushButton(self.tr("送る"))
+        self.send_button = QPushButton(self.tr("送信"))
         self.send_button.clicked.connect(lambda _on=False: self.send())
         row.addWidget(self.send_button)
         self.body.addLayout(row)
@@ -351,10 +351,10 @@ class ChatDock(PluginDock):
         self.cancel_button = QPushButton(self.tr("取消"))
         self.cancel_button.setToolTip(plain_tip(self.tr("作成中の答えを止める")))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
-        self.new_button = QPushButton(self.tr("新しい話"))
+        self.new_button = QPushButton(self.tr("新しい会話"))
         self.new_button.setToolTip(plain_tip(self.tr("前の質問と答えの一覧を忘れて、新しく話す（カードは残る）")))
         self.new_button.clicked.connect(lambda _on=False: self.new_conversation())
-        self.clear_button = QPushButton(self.tr("会話を消す"))
+        self.clear_button = QPushButton(self.tr("会話を消去"))
         self.clear_button.setToolTip(plain_tip(self.tr("文とカードを全部消す（前の質問も忘れる）")))
         self.clear_button.clicked.connect(lambda _on=False: self.clear())
         for b in (self.cancel_button, self.new_button, self.clear_button):
@@ -525,7 +525,7 @@ class ChatDock(PluginDock):
             return
         card = self._add(AnswerCard(answer, self))
         if card.shown is not None and answer.conversation == self.chat.conversation:
-            # (asked before 「新しい話」: shown, not what the next 「2枚目を開いて」 is about)
+            # (asked before 「新しい会話」: shown, not what the next 「2枚目を開いて」 is about)
             self.shown, self._found = card.shown, None
 
     # ---- an operation ---------------------------------------------------------------------------------
@@ -688,7 +688,7 @@ class ChatDock(PluginDock):
     def new_conversation(self) -> None:
         self.chat.new_conversation()
         self.shown, self._found = None, None
-        self.say(self.tr("新しい話（前の質問と一覧は使わない）"))
+        self.say(self.tr("新しい会話（前の質問と一覧は使わない）"))
         self._update_buttons()
 
     def clear(self) -> None:

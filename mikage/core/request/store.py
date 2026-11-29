@@ -823,7 +823,7 @@ def _batches(send: Callable[[list], Any], items: Sequence, results: Callable[[An
         try:
             answer = send(batch)
         except EsriError as error:
-            problems.append(f"{label} {len(items) - i} 件の保存に失敗（{error}）")
+            problems.append(f"{label} {len(items) - i} 件の保存に失敗: {error}")
             break
         got = results(answer)
         for r in got:

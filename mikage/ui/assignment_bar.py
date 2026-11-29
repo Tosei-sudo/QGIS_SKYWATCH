@@ -326,7 +326,7 @@ class AssignmentBar(QWidget):
         mine = x is not None and same_person(x.assignee, self.user())
         style = ""
         if self.error and not self.read_at:
-            text = self.tr("分担: 取得に失敗（{m}）").format(m=self.error)
+            text = self.tr("分担の取得に失敗: {m}").format(m=self.error)
         elif self.shared and self.claiming is not None and self.claiming.id == image.id and x is None:
             # Taken behind the recording (claim_behind): it goes on meanwhile.
             text, style = self.tr("分担: 担当を取得中…（記録はそのまま続けられる）"), "color: #2e7d32;"

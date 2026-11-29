@@ -134,7 +134,7 @@ class ReportMap:
 
 
 class ReportDialog(QDialog):
-    """「報告書」: what goes in, then HTML 保存・印刷・PDF 保存."""
+    """「報告書」: what goes in, then HTML で保存・印刷・PDF で保存."""
 
     def __init__(self, dock, book: ObservationBook, canvas, parent=None):
         super().__init__(parent)
@@ -191,13 +191,13 @@ class ReportDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         actions = QHBoxLayout()
-        self.save_button = QPushButton(self.tr("HTML 保存"))
-        self.save_button.setToolTip(self.tr("報告書の HTML 保存（地図を含む 1 ファイル）"))
+        self.save_button = QPushButton(self.tr("HTML で保存"))
+        self.save_button.setToolTip(self.tr("報告書を HTML で保存（地図を含む 1 ファイル）"))
         self.save_button.clicked.connect(lambda: self.make(self._save_html))
         self.print_button = QPushButton(self.tr("印刷"))
-        self.print_button.setToolTip(self.tr("報告書の印刷（PDF 保存も可）"))
+        self.print_button.setToolTip(self.tr("報告書を印刷（PDF での保存も可）"))
         self.print_button.clicked.connect(lambda: self.make(self._print))
-        self.pdf_button = QPushButton(self.tr("PDF 保存"))
+        self.pdf_button = QPushButton(self.tr("PDF で保存"))
         self.pdf_button.clicked.connect(lambda: self.make(self._pdf))
         close = QPushButton(self.tr("閉じる"))
         close.clicked.connect(self.reject)
@@ -370,7 +370,7 @@ class ReportDialog(QDialog):
         from qgis.PyQt.QtPrintSupport import QPrinter
 
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("報告書の PDF 保存"), re.sub(r"\.html$", ".pdf", report_file_name(o.title, now_ms())), "PDF (*.pdf)")
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("報告書を PDF で保存"), re.sub(r"\.html$", ".pdf", report_file_name(o.title, now_ms())), "PDF (*.pdf)")
         if not path:
             self._say("")
             return

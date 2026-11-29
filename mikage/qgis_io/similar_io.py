@@ -4,7 +4,7 @@ shows it (its style and 色調補正) on a plane in metres round the 見本, nor
 up, over the map's view, and the 見本 drawn the same way; then what is found
 made a layer like 「物体検出（AI）」's (`class`, `score`, `image_id`,
 `model`, `detected_at`, with the 見本's `heading`, `length_m`, `width_m`,
-`activity` and `confidence`), which the dock 「AI結果」 lists for checking
+`activity` and `confidence`), which the dock 「AI 結果」 lists for checking
 (正・誤検出) and records as observations.
 
 Drawing is quick and done on the main thread (prepare); the search itself
@@ -187,7 +187,7 @@ def found_places(found: Sequence[Found], pictures: SearchPictures, context=None)
 def found_layer(places: Sequence[tuple[float, float, float, float]], sample: Sample, image_id: str, image_name: str,
                 image_time: Optional[int] = None) -> QgsVectorLayer:
     """
-    What was found as a layer the dock 「AI結果」 reads as a detection: the
+    What was found as a layer the dock 「AI 結果」 reads as a detection: the
     見本's outline at each place (a point when the 見本 has no width).
     """
     outlined = bool(sample.width and sample.width > 0)

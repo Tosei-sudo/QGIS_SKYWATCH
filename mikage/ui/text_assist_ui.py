@@ -613,7 +613,7 @@ class SummaryDialog(QDialog):
 
     def copy(self) -> None:
         QApplication.clipboard().setText(self.text_edit.toPlainText())
-        self.panel.say(self.tr("クリップボードにコピー"))
+        self.panel.say(self.tr("クリップボードへコピー"))
         self.panel.close_button.hide()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt)

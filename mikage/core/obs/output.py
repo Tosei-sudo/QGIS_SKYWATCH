@@ -1,5 +1,5 @@
 """
-The records as layers (the viewer's 「レイヤー化」): the living records as
+The records as layers (the viewer's 「レイヤーとして追加」): the living records as
 points, the checked areas as polygons, each thing's flow as a line, with a
 field per level of the kinds (kind_1 the top class) to style and filter a
 branch, and the records measured with a width as their outline (an

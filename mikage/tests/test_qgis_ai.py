@@ -448,14 +448,14 @@ def test_a_carried_runtime_that_cannot_be_copied_is_not_used_and_the_person_is_t
     from mikage.core.win64 import NotCopied
 
     def refused(package, folder, root=None, first=False):
-        raise NotCopied(f"{package} をプラグインのフォルダーの外に写せず（C:\\Users\\a\\AppData\\Local\\mikage\\win64: 空き容量なし）")
+        raise NotCopied(f"{package} をプラグインのフォルダの外に写せず（C:\\Users\\a\\AppData\\Local\\mikage\\win64: 空き容量なし）")
 
     monkeypatch.setattr(ai_runtime, "_ort", None)
     monkeypatch.setitem(sys.modules, "onnxruntime", None)
     monkeypatch.setattr(ai_runtime, "VENDORED_PYTHON", sys.version_info[:2])
     monkeypatch.setattr(ai_runtime, "add_package", refused)
     (tmp_path / "onnxruntime").mkdir()
-    with pytest.raises(ai_runtime.RuntimeMissing, match="onnxruntime をプラグインのフォルダーの外に写せず.*空き容量なし.*直接は読まない"):
+    with pytest.raises(ai_runtime.RuntimeMissing, match="onnxruntime をプラグインのフォルダの外に写せず.*空き容量なし.*直接は読まない"):
         ai_runtime.load_ort(str(tmp_path), "Windows")
 
 
@@ -485,14 +485,14 @@ def test_where_the_windows_libraries_were_loaded_from_goes_to_the_log(plugin, mo
     monkeypatch.setattr(win64, "_told", {})  # This test's lines not kept for the next plugins' logs.
     QgsApplication.messageLog().messageReceived.connect(heard)
     try:
-        win64._tell("onnxruntime", "onnxruntime を C:\\copy から読み込み（プラグインのフォルダーの外の写し）")
-        win64._tell("sgp4", "sgp4 をプラグインのフォルダーの外に写せず、読み込まない（…）", True)
+        win64._tell("onnxruntime", "onnxruntime を C:\\copy から読み込み（プラグインのフォルダの外の写し）")
+        win64._tell("sgp4", "sgp4 をプラグインのフォルダの外に写せず、読み込まない（…）", True)
     finally:
         QgsApplication.messageLog().messageReceived.disconnect(heard)
     from qgis.core import Qgis
 
-    assert lines == [("onnxruntime を C:\\copy から読み込み（プラグインのフォルダーの外の写し）", Qgis.MessageLevel.Info),
-                     ("sgp4 をプラグインのフォルダーの外に写せず、読み込まない（…）", Qgis.MessageLevel.Warning)]
+    assert lines == [("onnxruntime を C:\\copy から読み込み（プラグインのフォルダの外の写し）", Qgis.MessageLevel.Info),
+                     ("sgp4 をプラグインのフォルダの外に写せず、読み込まない（…）", Qgis.MessageLevel.Warning)]
 
 
 def test_paths_are_relative_to_the_settings_file():

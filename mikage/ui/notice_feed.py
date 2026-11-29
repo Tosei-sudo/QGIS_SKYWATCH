@@ -359,7 +359,7 @@ class NoticeCard(QFrame):
         feed = self.feed
         catalog = feed.catalog_of(notice)
         plan = notice.kind == PLAN
-        self.title.setText(notice.image_id or self.tr("（画像ID なし）"))
+        self.title.setText(notice.image_id or self.tr("（画像 ID なし）"))
         self.found.setText(self.tr("監視の設定前から") if notice.earlier else self.tr("発見 {t}").format(t=time_text(notice.found)))
         self.found.setToolTip(self.tr("監視（またはその範囲）を設定したときにすでにあった画像。新着としては知らせず、既読で一覧に")
                               if notice.earlier else "")

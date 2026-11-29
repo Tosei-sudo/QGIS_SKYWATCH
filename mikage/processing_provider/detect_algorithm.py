@@ -147,7 +147,7 @@ class DetectAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterNumber(self.PIXEL_SIZE, tr("画素の大きさ（画像の単位、0 で画像の画素）"),
                                                        QgsProcessingParameterNumber.Type.Double, 0, False, 0))
         advanced = [
-            QgsProcessingParameterNumber(self.SCORE, tr("スコアのしきい値（0 でモデルの既定）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.99),
+            QgsProcessingParameterNumber(self.SCORE, tr("確信度のしきい値（0 でモデルの既定）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.99),
             QgsProcessingParameterNumber(self.IOU, tr("重なりの判定（IoU、0 でモデルの既定）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.95),
             QgsProcessingParameterNumber(self.OVERLAP, tr("タイルの重なり（%）"), QgsProcessingParameterNumber.Type.Integer, 20, False, 0, 50),
             QgsProcessingParameterString(self.CLASSES, tr("検出するクラス（カンマ区切り、空ならすべて）"), optional=True),
@@ -268,7 +268,7 @@ class DetectAlgorithm(QgsProcessingAlgorithm):
             feedback.pushInfo(tr("{n} 件: {summary}（{tiles} タイル、{backend}、{s:.1f} 秒）").format(
                 n=f"{len(run.detections):,}", summary=summary(run.detections, classes), tiles=run.tiles, backend=model.backend, s=seconds))
         else:
-            feedback.pushWarning(tr("検出なし（{tiles} タイル、スコア {score} 以上）。画素を小さく（拡大）、またはしきい値の引き下げを推奨").format(
+            feedback.pushWarning(tr("検出なし（{tiles} タイル、確信度 {score} 以上）。画素を小さく（拡大）、またはしきい値の引き下げを推奨").format(
                 tiles=run.tiles, score=spec.score))
         self._name = tr("物体検出（{label}）").format(label=label)
         feedback.setProgress(100)

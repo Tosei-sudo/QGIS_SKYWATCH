@@ -273,7 +273,7 @@ def main(argv=None) -> int:
     p.add_argument("--aprx", required=True, help="公開に使う ArcGIS Pro のプロジェクト（空のもの）")
     p.add_argument("--server", required=True, help="フェデレーションしたサーバーの URL（https://gis.example/server）")
     p.add_argument("--service", default="MIKAGE", help="サービス名（既定 MIKAGE）")
-    p.add_argument("--folder", default="", help="サーバー・ポータルのフォルダー")
+    p.add_argument("--folder", default="", help="サーバー・ポータルのフォルダ")
     p.add_argument("--tables", nargs="*", default=[], help="公開するテーブルだけ（既定はすべて）")
     p.add_argument("--skip", nargs="*", default=[], help="公開しないテーブル")
     p.add_argument("--groups", nargs="*", default=[], help="共有するポータルのグループ")

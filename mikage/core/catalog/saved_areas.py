@@ -102,7 +102,7 @@ def add_area(areas: Sequence[SavedArea], name: str, corners: Sequence[Sequence[f
     """
     name = name.strip()
     if not name:
-        raise ValueError("範囲の名前を入れる")
+        raise ValueError("範囲の名前を入力")
     ring = closed_ring(corners)
     if len(ring) < 4:
         raise ValueError("頂点が 3 つ以上の範囲だけ保存できる")
@@ -116,7 +116,7 @@ def rename_area(areas: Sequence[SavedArea], area_id: str, name: str) -> list[Sav
     """The areas with one renamed (in its place). ValueError for no name or a name another area has."""
     name = name.strip()
     if not name:
-        raise ValueError("範囲の名前を入れる")
+        raise ValueError("範囲の名前を入力")
     other = by_name(areas, name)
     if other is not None and other.id != area_id:
         raise ValueError(f"「{name}」はほかの範囲の名前")

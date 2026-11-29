@@ -150,7 +150,7 @@ def test_selected_features_only_and_a_point_layer(plugin, tmp_path):
     layer.selectByIds([f.id() for f in list(layer.getFeatures())[:3]])
     p.open_transfer()
     dialog = p.transfer_dialog
-    assert dialog.selected_only.isChecked() and dialog.selected_only.text() == "選択中の地物だけ（3 件）"
+    assert dialog.selected_only.isChecked() and dialog.selected_only.text() == "選択した地物のみ（3 件）"
     assert wait_for(lambda: "新規" in dialog.plan_label.text()), dialog.plan_label.text()
     assert dialog.plan_label.text().startswith("検出結果（ポイント：中心点を転記）へ新規 3 件・更新 0 件・転記済みで変更なし 0 件（AI 3）")
     dialog.run()

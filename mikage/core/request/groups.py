@@ -165,7 +165,7 @@ def read_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
     try:
         return load_groups(client, url, fields, token, cancelled), ""
     except Exception as error:  # noqa: BLE001 (never stops the requests being read)
-        return None, f"依頼グループのテーブルの読み込みに失敗: {error}"
+        return None, f"依頼グループの表の取得に失敗: {error}"
 
 
 # --- Choosing -------------------------------------------------------------------------------
@@ -260,7 +260,7 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
     problems = []
     name = g.name.strip()
     if not name:
-        problems.append("グループ名を入れる")
+        problems.append("グループ名を入力")
     elif len(name) > NAME_MAX:
         problems.append(f"グループ名は {NAME_MAX} 文字まで")
     else:

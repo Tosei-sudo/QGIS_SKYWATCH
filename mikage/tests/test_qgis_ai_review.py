@@ -1,5 +1,5 @@
 """
-Active learning in the dock 「AI結果」: the results the AI is least sure of
+Active learning in the dock 「AI 結果」: the results the AI is least sure of
 come first (要確認); 「誤検出」 records a checked area around the result
 (nothing there), 「正」 records it as an observation, each going to the next
 one to look at; deleting the area takes a rejection back; training reads a

@@ -95,11 +95,11 @@ BUILTIN_TEMPLATES: tuple[LayerTemplate, ...] = (
             _field("kind", "string", "種別", required=True),
             _field("count", "integer", "数", min=0, defaultValue="1"),
             _field("confidence", "integer", "確度", codes="1=確実, 2=可能性大, 3=可能性あり", defaultValue="2"),
-            _field("observed", "date", "撮影日時"),
+            _field("observed", "date", "撮像日時"),
             _field("image", "string", "画像名"),
             _field("note", "string", "備考"),
         ],
-        "画像から読み取った物体の種別・数・確度・撮影日時・画像名",
+        "画像から読み取った物体の種別・数・確度・撮像日時・画像名",
     ),
     LayerTemplate(
         "関心区域（AOI）", "関心区域", "Polygon",

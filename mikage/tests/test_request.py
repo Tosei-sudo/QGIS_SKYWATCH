@@ -507,7 +507,7 @@ def test_a_row_whose_requests_ledger_could_not_be_saved_is_followed_up_again():
     # stay 有効 with its raise, handed out every day).
     found, changed, problems, row, req = follow()
     assert (found, changed, row.captured, req.status, req.boost) == ([], False, "未判定", "有効", 200)
-    assert problems == ["台帳の更新 1 件の保存に失敗（サーバーが要求を受け付けない［E104］）"]
+    assert problems == ["台帳の更新 1 件の保存に失敗: サーバーが要求を受け付けない［E104］"]
     locked["on"] = False
     found, changed, problems, row, req = follow()
     assert ([f.captured for f in found], changed, problems) == (["撮像済み"], True, [])
@@ -654,7 +654,7 @@ def test_saves_tell_what_failed():
 
     fake.answer = flaky
     saved = add_history(client, store, None, rows)
-    assert saved == 200 and saved.failed and "50 件の保存に失敗（タイムアウト）" in saved.problems[0]
+    assert saved == 200 and saved.failed and "50 件の保存に失敗: タイムアウト" in saved.problems[0]
     # An update of a row that is gone: refused, so not settled.
     fake.answer = real
     oids = [r["attributes"]["OBJECTID"] for r in fake.layers[HISTORY].rows[:2]]

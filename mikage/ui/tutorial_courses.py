@@ -509,11 +509,11 @@ def request_course(p) -> Course:
           target=lambda: requests.group_filter, reveal=reveal(requests, "撮像依頼"),
           done=lambda _b: MINE in requests.group_filter.chosen(), demo=lambda: requests.group_filter.choose(MINE)),
         S("1-3", "新しい依頼のフォームを開く",
-          "<b>新規…</b> を押します。依頼のフォームが開きます。新しい依頼は、前回保存した依頼の条件から始まります（名称・期間・範囲は毎回空です）。",
+          "<b>新規…</b> を押します。依頼のフォームが開きます。新しい依頼は、前回保存した依頼の条件から始まります（名前・期間・範囲は毎回空です）。",
           target=lambda: requests.new_button, reveal=reveal(requests, "撮像依頼"), ready=lambda: requests.loaded,
           done=lambda _b: form() is not None, demo=open_form, ok="依頼のフォームが開きます"),
-        S("2-1", "名称とグループを入れる",
-          f"<b>名称</b> に、あとで一覧や撮像予定で見分けられる名前を入れます（例: {REQUEST_NAME}）。"
+        S("2-1", "名前とグループを入れる",
+          f"<b>名前</b> に、あとで一覧や撮像予定で見分けられる名前を入れます（例: {REQUEST_NAME}）。"
           "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入れます。<b>依頼グループ</b> で自分のグループを選びます。",
           target=lambda: [form().name, form().group] if form() else None, reveal=form_reveal,
           done=lambda _b: form() is not None and bool(form().name.text().strip()), demo=name_group),
@@ -670,17 +670,17 @@ def layer_course(p) -> Course:
           target=lambda: requests.import_button, reveal=reveal(requests, "撮像依頼"),
           ready=lambda: requests.loaded and requests.task is None, done=lambda _b: dialog() is not None, demo=start),
         S("4-2", "レイヤーと属性を選ぶ",
-          "取り込む <b>レイヤー</b> を選びます。依頼の名称にする属性（練習では「名称」）を選びます。管理番号にする属性があれば、それも選びます（「管理番号」）。",
+          "取り込む <b>レイヤー</b> を選びます。依頼の名前にする属性（練習では「名称」）を選びます。管理番号にする属性があれば、それも選びます（「管理番号」）。",
           target=lambda: [dialog().layer, dialog().name_field, dialog().management_field] if dialog() else None,
           reveal=("取り込みの窓を開き直す", start), demo=fields),
         S("4-3", "取り込み方を確かめて次へ進む",
-          "一部の地物だけにするときは、先に地図で地物を選んでから <b>選択中の地物のみ</b> にチェックを入れます。点の地物は、点の範囲の一辺の正方形が範囲になります。"
-          "<b>範囲・名称・番号だけ取り込み…</b> のまま <b>次へ</b> を押します。",
+          "一部の地物だけにするときは、先に地図で地物を選んでから <b>選択した地物のみ</b> にチェックを入れます。点の地物は、点の範囲の一辺の正方形が範囲になります。"
+          "<b>範囲・名前・番号だけ取り込み…</b> のまま <b>次へ</b> を押します。",
           target=lambda: [dialog().selected_only, dialog().point_km, dialog().simple, dialog().ok] if dialog() else None,
           reveal=("取り込みの窓を開き直す", start), done=lambda _b: batch() is not None, demo=go_next,
           ok="依頼のフォームが「レイヤーから取り込み」として開きます"),
         S("4-4", "残りの項目を 1 回だけ入れて保存する",
-          "<b>名称</b> には地物ごとの名前が入っています。区分・期間・優先度・条件など残りの項目は、1 件の依頼と同じように 1 回だけ入れます。"
+          "<b>名前</b> には地物ごとの名前が入っています。区分・期間・優先度・条件など残りの項目は、1 件の依頼と同じように 1 回だけ入れます。"
           "全部の地物に同じ値が入ります。<b>範囲</b> の欄に取り込む地物の数が出るので、確かめて <b>保存</b> を押します。",
           target=lambda: [batch().area_label, save_button(batch())] if batch() else None,
           begin=lambda: len(requests.requests),
