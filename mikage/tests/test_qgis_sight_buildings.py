@@ -109,11 +109,11 @@ def test_a_target_its_opening_and_the_buildings_make_the_window(with_sight):
     assert dock.point_height.value() == 1.5
     # The buildings around it (a building linked to two named areas), its opening chosen, the window made from them.
     label = dock.buildings_label.text()
-    assert label.startswith("3D で 1 棟・平面形と高さで 2 棟（半径 300 m）") and "。点のある建物: 倉庫（サンプル）（NA-000102・所属、NA-000101・所属）。" in label
+    assert label.startswith("3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟（半径 300 m）") and "。点のある建物: 倉庫（サンプル）（NA-000102・所属、NA-000101・所属）。" in label
     assert "3D の穴 1 個" in label and "保存した口 1 個" in label
     assert dock.opening_combo.currentText().startswith("倉庫の東の軒下（軒下・幅 12.0 m")
     assert dock._sky() and not dock.blocked.isEnabled() and not dock.wide.isEnabled() and not dock.deep.isEnabled()
-    assert dock.window_label.text() == "窓: 方位 40〜140°・入射角 32〜55°（建物 3D で 1 棟・平面形と高さで 2 棟 から）"
+    assert dock.window_label.text() == "窓: 方位 40〜140°・入射角 32〜55°（建物 3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟 から）"
     assert "奥へ 5.0 m" in dock.offset_text.text()
     # The buildings and the opening's line on the map.
     assert len(dock.overlay.items) >= 3
@@ -133,7 +133,7 @@ def test_a_target_its_opening_and_the_buildings_make_the_window(with_sight):
     if dock.shown:
         form = dock.request()
         assert form is not None and form.note.toPlainText().startswith(f"見通しの対象: {target.id}\n見通し（倉庫の軒下の奥（サンプル））")
-        assert "建物（3D で 1 棟・平面形と高さで 2 棟）から作った窓" in form.note.toPlainText()
+        assert "建物（3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟）から作った窓" in form.note.toPlainText()
         form.close()
 
 

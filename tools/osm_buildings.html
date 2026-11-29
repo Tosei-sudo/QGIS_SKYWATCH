@@ -238,6 +238,8 @@ const OsmLod = (() => {
     gambrel: ["gabled", true], saltbox: ["gabled", true], round: ["gabled", true], lean_to: ["skillion", true],
     dome: ["pyramidal", true], onion: ["pyramidal", true], cone: ["pyramidal", true], crosspitched: ["hipped", true],
   };
+  //: 台帳の屋根の形（ROOF_SHAPE。mikage/core/building_shape.py の ROOF_SHAPES と同じ名前）。
+  const ROOF_NAMES_JA = { flat: "陸屋根", gabled: "切妻", hipped: "寄棟", pyramidal: "方形", skillion: "片流れ" };
   const NOT_BUILDINGS = new Set(["no", "demolished", "razed", "proposed", "destroyed", "removed", "abandoned:yes"]);
   const COMPASS = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5,
     SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5 };
@@ -476,8 +478,9 @@ const OsmLod = (() => {
   }
 
   // ---- 三角形に分ける（耳を切る。穴は橋でつなぐ） ----
+  /** 三角形の中か辺の上（辺の上の点も耳を止める。L 字の屋根が切り欠きにはみ出さないように）。 */
   function insideTri(a, b, c, p) {
-    return cross(a, b, p) > 1e-12 && cross(b, c, p) > 1e-12 && cross(c, a, p) > 1e-12;
+    return cross(a, b, p) >= -1e-9 && cross(b, c, p) >= -1e-9 && cross(c, a, p) >= -1e-9;
   }
 
   function segmentsCross(a, b, c, d) {
@@ -927,6 +930,9 @@ const OsmLod = (() => {
     const faces = [], openings = [];
     let top = 0, eaveMax = 0, from = new Set(), roofMade = false, roofGuessed = false, roofApprox = false, unknownRoof = false;
     let levelsMax = null;
+    // The roof for the ledger (ROOF_SHAPE, ROOF_DIRECTION): a building of one volume on the ground only (MIKAGE makes it again from these).
+    let roof = null, roofDirection = null;
+    const single = volumes.length === 1 && volumes[0].shapes.length === 1 && rec.shapes.length === 1;
     const doorsLeft = new Map([...entrances.keys()].map(k => [k, true]));
     for (const vol of volumes) {
       const h = heightsOf(vol.tags, rec.tags, opt);
@@ -975,6 +981,14 @@ const OsmLod = (() => {
         const made = volumeFaces(poly, { base, eave, top: tp, shape: shapeName, across: vol.tags["roof:orientation"] === "across",
           direction: direction(vol.tags["roof:direction"]), kind: h.kind === "roof" ? "roof" : "" }, doors);
         if (made.shape !== "flat") { roofMade = true; if (h.roof.approx) roofApprox = true; }
+        if (single && h.kind !== "roof" && base <= 0.5) {
+          roof = ROOF_NAMES_JA[made.shape] || null;
+          if (made.shape === "skillion") roofDirection = direction(vol.tags["roof:direction"]);
+          else if ((made.shape === "gabled" || made.shape === "hipped") && vol.tags["roof:orientation"] === "across") {
+            const bx = box(poly.outer);
+            if (bx) roofDirection = round((Math.atan2(-bx.a[1], bx.a[0]) * 180 / Math.PI + 360) % 180, 1);
+          }
+        }
         if (h.roof.unknown) unknownRoof = true;
         notes.push(...made.notes.map(n => `${vol.osm}: ${n}`));
         for (const f of made.faces) faces.push(f);
@@ -1012,7 +1026,7 @@ const OsmLod = (() => {
     return {
       id, osm: rec.osm, name: rec.tags.name || rec.tags["name:ja"] || "", kind: String(rec.tags.building || "yes"), lod,
       height: round(top, 2), eave: round(eaveMax, 2), base: 0, heightFrom: [...from], source, notes,
-      levels: Math.round(count(rec.tags["building:levels"]) || levelsMax || 0) || null,
+      levels: Math.round(count(rec.tags["building:levels"]) || levelsMax || 0) || null, roof, roofDirection,
       footprint, faces: faces.map(f => ({ kind: f.kind, rings: f.rings.map(r => r.map(lonlat)), triangles: triangulate3d(f.rings) })),
       openings, center: [round(lon0, 7), round(lat0, 7)],
     };
@@ -1056,7 +1070,8 @@ const OsmLod = (() => {
       attribution: "© OpenStreetMap contributors（ODbL）", tool: "tools/osm_buildings.html", made: meta.made || new Date().toISOString(),
       bbox: meta.bbox || null, options: meta.options || {},
       buildings: buildings.map(b => ({ id: b.id, name: b.name, kind: b.kind, lod: b.lod, height: b.height, eave: b.eave, base: b.base,
-        levels: b.levels === undefined ? null : b.levels, source: b.source, footprint: b.footprint, faces: b.faces })),
+        levels: b.levels === undefined ? null : b.levels, roof: b.roof === undefined ? null : b.roof,
+        roofDirection: b.roofDirection === undefined ? null : b.roofDirection, source: b.source, footprint: b.footprint, faces: b.faces })),
       openings: buildings.flatMap(b => b.openings.map(o => ({ id: o.id, building: o.building, name: o.name, kind: o.kind, facing: o.facing,
         bottom: o.bottom, top: o.top, line: o.line.map(p => [round(p[0], 7), round(p[1], 7)]), note: o.note }))),
     };

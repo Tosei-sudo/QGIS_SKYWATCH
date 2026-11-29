@@ -485,7 +485,8 @@ SIGHT_TARGET_FIELDS = {"TARGET_ID": {"type": S, "length": 64}, "TARGET_NAME": S,
                        "BLOCK_DISTANCE_M": D, "BLOCK_HEIGHT_M": D, "NAMED_AREA_ID": {"type": S, "length": 64}, "NOTE": {"type": S, "length": 1000}}
 BUILDING_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "CATEGORY_ID": {"type": S, "length": 64},
                    "BUILDING_STATE": {"type": S, "length": 16}, "STATE_DATE": T, "HEIGHT_M": D, "EAVE_HEIGHT_M": D, "LEVELS": I,
-                   "BASE_ELEVATION": D, "HEIGHT_SOURCE": S, "MANUAL_FIELDS": S, "SOURCE": S, "SOURCE_DATE": T, "NOTE": {"type": S, "length": 2000}}
+                   "BASE_ELEVATION": D, "HEIGHT_SOURCE": S, "MANUAL_FIELDS": S, "SOURCE": S, "SOURCE_DATE": T, "NOTE": {"type": S, "length": 2000},
+                   "ROOF_SHAPE": {"type": S, "length": 16}, "ROOF_DIRECTION": D}
 BUILDING_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "BUILDING_ID": {"type": S, "length": 64}, "FIELD_NAME": {"type": S, "length": 64},
                           "OLD_VALUE": {"type": S, "length": 2000}, "NEW_VALUE": {"type": S, "length": 2000}, "CHANGE_SOURCE": S, "IMAGE_ID": S}
 BUILDING3D_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "LOD": I, "BASE_ELEVATION": D, "SOURCE": S, "SOURCE_DATE": T}
@@ -535,7 +536,7 @@ def sight_features(now: int) -> dict:
     ledger = [
         {"attributes": {"BUILDING_ID": "BLD-0001", "BUILDING_NAME": "倉庫（サンプル）", "CATEGORY_ID": "WAREHOUSE", "BUILDING_STATE": "使用中",
                         "HEIGHT_M": 10.0, "EAVE_HEIGHT_M": 9.0, "LEVELS": 2, "BASE_ELEVATION": 3.0, "HEIGHT_SOURCE": "モック",
-                        "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
+                        "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY, "ROOF_SHAPE": "切妻"},
          "geometry": {"rings": [_sight_ring(-20.0, -10.0, 20.0, 10.0)]}},
         {"attributes": {"BUILDING_ID": "BLD-0002", "BUILDING_NAME": "隣の建物（サンプル）", "CATEGORY_ID": "BUILDING", "BUILDING_STATE": "使用中",
                         "HEIGHT_M": 12.0, "LEVELS": 3, "BASE_ELEVATION": 3.0, "HEIGHT_SOURCE": "画像の影から（モック）", "MANUAL_FIELDS": "HEIGHT_M",

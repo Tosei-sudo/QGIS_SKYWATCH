@@ -1018,7 +1018,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING`（建物台帳）
 
-建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で 3D のないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）。以前の `TBL_BUILDING_FOOTPRINT`（`sight.footprints`）はこの表に置き換えた（`sight.footprints` も読む）。
+建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で屋根の形（`ROOF_SHAPE`）のあるものをその形と高さ・軒・棟の向きから作り（扉・窓は `TBL_BUILDING_OPENING` の口を壁の穴にする。3D の行は使わない）、屋根の形も 3D もないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）。以前の `TBL_BUILDING_FOOTPRINT`（`sight.footprints`）はこの表に置き換えた（`sight.footprints` も読む）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1036,10 +1036,12 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SOURCE` | 出典 | `String(255)` | どこから作ったか（OpenStreetMap・図面・現地など） | `source` |
 | `SOURCE_DATE` | 出典の日付 | `Date` | 出典の日付 | `sourceDate` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
+| `ROOF_SHAPE` | 屋根の形 | `String(16)` | `陸屋根`・`切妻`・`寄棟`・`方形`・`片流れ`・`かまぼこ`（2026-11-30 に追加）。空は形なし（3D があれば 3D、なければ箱）。入っていれば見通しはこの形と高さ（棟）・軒の高さ・棟の向きから立体を作る。陸屋根のほかは高さが要る | `roofShape` |
+| `ROOF_DIRECTION` | 棟の向き（度） | `Double` | 棟の向き（北から時計回り、0 以上 360 未満。2026-11-30 に追加）。片流れは低いほうの向き。空は外形を囲むいちばん小さい長方形の長い辺の向き（片流れは長い辺の片側へ下がる） | `roofDirection` |
 
 ### `TBL_BUILDING_3D`（建物の 3D）
 
-建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読むだけ（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。台帳（`TBL_BUILDING`）の高さが 3D の高さと違う建物は、見通しで軒と屋根をその差だけ上げ下げする（屋根の形と壁の穴はそのまま）。`buildings.threeD`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`sight.buildings3d` も読む）。OSM から作るなら [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)（扉は穴と `TBL_BUILDING_OPENING` の両方に入り、ドックには開閉のある口として 1 つだけ出る）。
+建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読むだけ（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。台帳（`TBL_BUILDING`）の高さが 3D の高さと違う建物は、見通しで軒と屋根をその差だけ上げ下げする（屋根の形と壁の穴はそのまま）。台帳に屋根の形（`ROOF_SHAPE`）が入っている建物は、3D の行を使わず台帳の数値から形を作る。`buildings.threeD`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`sight.buildings3d` も読む）。OSM から作るなら [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)（扉は穴と `TBL_BUILDING_OPENING` の両方に入り、ドックには開閉のある口として 1 つだけ出る）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |

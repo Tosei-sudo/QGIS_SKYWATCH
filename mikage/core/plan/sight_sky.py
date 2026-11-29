@@ -79,7 +79,7 @@ class Building:
     name: str = ""
     #: 1 (a box), 2 (its roof), 3 (its doors and windows); 1 for a footprint raised to its height.
     lod: int = 1
-    #: "3d" or "footprint".
+    #: "3d", "numbers" (made from the ledger's roof and heights, core/building_shape.py) or "footprint".
     kind: str = "footprint"
     #: The named areas (TBL_NAMED_AREA's ids) it is linked to and how: ((area id, 所属・隣接・関連), …) (TBL_BUILDING_AREA_LINK).
     areas: tuple = ()
@@ -555,7 +555,11 @@ class Hole:
 
 
 def holes_of(buildings: Sequence[Building]) -> list[Hole]:
-    """The holes in the walls of the 3D buildings (their inner rings), each as an opening facing out of its wall."""
+    """
+    The holes in the walls of the 3D buildings (their inner rings), each as
+    an opening facing out of its wall; not those made from numbers, whose
+    holes are the openings' own rows.
+    """
     from .sight import compass
 
     out = []

@@ -162,7 +162,7 @@ def test_the_buildings_around_the_point():
     target = load_targets(client, settings)[0]
     at = (target.lon, target.lat)
     got = load_buildings(client, settings, at)
-    assert got.text == "3D で 1 棟・平面形と高さで 2 棟" and got.problems == []
+    assert got.text == "3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟" and got.problems == []
     # The heights on the ground at the point (the warehouse's base, 3 m).
     assert got.ground == 3.0 and {b.id: b.top for b in got.buildings} == {"BLD-0003": 15.0, "BLD-0001": 10.0, "BLD-0002": 12.0}
     # Linked to their named areas (a building in two: the main port inside the port).
@@ -182,7 +182,7 @@ def test_the_buildings_around_the_point():
     ledger = {r["attributes"]["BUILDING_ID"]: r["attributes"] for r in fake.layers[f"{REST}/2"].rows}
     ledger["BLD-0003"]["HEIGHT_M"] = 20.0
     got = load_buildings(client, settings, at)
-    assert got.text == "3D で 1 棟・平面形と高さで 2 棟・台帳の高さで屋根を上げ下げ 1 棟"
+    assert got.text == "3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟・台帳の高さで屋根を上げ下げ 1 棟"
     hangar = next(b for b in got.buildings if b.id == "BLD-0003")
     assert hangar.top == pytest.approx(20.0) and hangar.kind == "3d"
     # The door (up to 8 m) stays where it was.
@@ -191,9 +191,45 @@ def test_the_buildings_around_the_point():
     ledger["BLD-0002"]["BUILDING_STATE"] = "解体済み"
     ledger["BLD-0003"]["BUILDING_STATE"] = "解体済み"
     got = load_buildings(client, settings, at)
-    assert got.text == "平面形と高さで 1 棟・解体済み 2 棟は除いた" and [b.id for b in got.buildings] == ["BLD-0001"]
+    assert got.text == "屋根の形と高さで 1 棟・解体済み 2 棟は除いた" and [b.id for b in got.buildings] == ["BLD-0001"]
     # Far from any building: none.
     assert load_buildings(client, settings, (140.5, 36.0)).buildings == []
+
+
+def test_the_buildings_with_a_roofs_shape_are_made_from_their_numbers():
+    """tsudo 2026-11-30 「じゃおすすめで」 (数値で形を作る): ROOF_SHAPE makes the 3D, in the place of a 3D row."""
+    fake, client, settings = _fake()
+    target = load_targets(client, settings)[0]
+    at = (target.lon, target.lat)
+    got = load_buildings(client, settings, at)
+    warehouse = next(b for b in got.buildings if b.id == "BLD-0001")
+    # 切妻, its ridge along its long side (east–west): 9 m eaves, 10 m ridge, the east 軒下 a hole in its gable wall.
+    assert (warehouse.kind, warehouse.lod, warehouse.top) == ("numbers", 3, 10.0)
+    roofs = [f for f in warehouse.faces if f.roof]
+    assert len(roofs) == 2 and max(f.points[:, 2].max() for f in roofs) == pytest.approx(10.0)
+    assert min(f.points[:, 2].min() for f in roofs) == pytest.approx(9.0)
+    east = next(f for f in warehouse.faces if not f.roof and len(f.rings) == 2)
+    assert east.normal[0] == pytest.approx(1.0) and east.rings[1][:, 2].max() == pytest.approx(9.3, abs=0.01)
+    # Its holes are the openings' rows: not listed again as 3D holes.
+    assert [h.building for h in got.holes] == ["BLD-0003"]
+    # The hangar given a roof's shape: its 3D row left out (and its door with it: no row), the ridge across when said.
+    ledger = {r["attributes"]["BUILDING_ID"]: r["attributes"] for r in fake.layers[f"{REST}/2"].rows}
+    ledger["BLD-0003"].update({"ROOF_SHAPE": "切妻", "EAVE_HEIGHT_M": 11.0, "ROOF_DIRECTION": 0.0})
+    # An opening with no building: on the wall it lies on.
+    fake.layers[f"{REST}/0"].add({"OPENING_ID": "O-2", "OPENING_KIND": "扉", "FACING_AZIMUTH": 0.0, "BOTTOM_HEIGHT_M": 0.0,
+                                  "TOP_HEIGHT_M": 6.0, "OPEN_STATE": "開"},
+                                 {"paths": [[sample._sight_at(-4.0, -40.2), sample._sight_at(4.0, -40.2)]]})
+    got = load_buildings(client, settings, at)
+    assert got.text == "屋根の形と高さで 2 棟・平面形と高さで 1 棟" and got.holes == [] and got.problems == []
+    hangar = next(b for b in got.buildings if b.id == "BLD-0003")
+    assert (hangar.kind, hangar.lod, hangar.top) == ("numbers", 3, 15.0)
+    ridge = [p for f in hangar.faces if f.roof for p in f.points if p[2] > 15.0 - 1e-6]
+    # Its ridge along north–south (across its long side; x from the point, 15 m east of the middle), its gables north and south.
+    assert {round(float(p[0]), 3) for p in ridge} == {-15.0} and {round(float(p[1]), 3) for p in ridge} == {-60.0, -40.0}
+    north = next(f for f in hangar.faces if not f.roof and len(f.rings) == 2)
+    assert north.normal[1] == pytest.approx(1.0) and north.rings[1][:, 2].max() == pytest.approx(6.0)
+    # An outline with no roof's shape: a box, as before.
+    assert next(b for b in got.buildings if b.id == "BLD-0002").kind == "footprint"
 
 
 def test_a_server_that_does_not_know_the_option_is_asked_without_it():

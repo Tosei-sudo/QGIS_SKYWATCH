@@ -19,6 +19,11 @@ written.
   the holes in its walls kept.
 - TBL_BUILDING_3D (multipatch, read): the buildings' own faces (LOD1–3; an
   LOD3's doors and windows are holes in its walls, openings without a row).
+- A building whose roof's shape is in the ledger (ROOF_SHAPE; tsudo
+  2026-11-30 「じゃおすすめで」: 数値で形を作る) is made from its numbers
+  (core/building_shape.py) in the place of its 3D row: its roof, its walls up
+  to it and its openings' rows as holes in them, so that what was put right
+  counts at once.
 - TBL_BUILDING_AREA_LINK (table, read): which named areas (TBL_NAMED_AREA)
   each building is linked to, and how (所属・隣接・関連): a building may be in
   several (a base in a port), a row each (tsudo 2026-11-29).
@@ -47,6 +52,7 @@ from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
+from .. import building_shape as bs
 from ..esri import EsriClient, EsriError, fit_value, quote
 from ..sources import EsriSource, esri_source_of
 from ..util import is_number, is_record, js_string, ms_of
@@ -779,6 +785,8 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
     #: The ledger's heights (a 3D building's moved to it) and the buildings pulled down (left out).
     heights: dict[str, float] = {}
     gone: set[str] = set()
+    #: The buildings made from their numbers: (roof's shape, the way its ridge runs, eaves).
+    numbers: dict[str, tuple] = {}
     if settings.footprints is not None:
         s = settings.footprints
         try:
@@ -798,6 +806,11 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 if not rings:
                     continue
                 base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
+                roof = bs.shape_key(a.get(s.fields["roofShape"])) if s.fields.get("roofShape") else None
+                if roof is not None:
+                    way = _number(a.get(s.fields["roofDirection"])) if s.fields.get("roofDirection") else None
+                    eave = _number(a.get(s.fields["eave"])) if s.fields.get("eave") else None
+                    numbers[bid] = (roof, None if way is None else way % 360, eave)
                 raw_fp.append((bid, _text(a.get(s.fields.get("name", ""))), height, base, rings, ()))
         except EsriError as error:
             if "取消" in str(error):
@@ -807,7 +820,7 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
     made3d = []
     lifted = 0
     for bid, name, lod, base, local, areas in raw3d:
-        if bid in gone:
+        if bid in gone or bid in numbers:
             continue
         pts = [p for poly in local for ring in poly for p in ring]
         low = min(p[2] for p in pts)
@@ -849,8 +862,13 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 sky.orient(face, centre)
                 faces.append(face)
         out.buildings.append(sky.Building(bid, faces, outline, base - ground, top - ground, name, lod, "3d", areas))
+    doors = _doors_of(client, settings, lon_lat, to_local, {f[0]: f[4] for f in fp_local if f[0] in numbers}, token, out.problems)
     for bid, name, height, base, local, areas in fp_local:
         b0 = (base if base is not None else ground) - ground
+        made = _from_numbers(bid, local, b0, height, numbers[bid], doors.get(bid, ())) if bid in numbers else None
+        if made is not None:
+            out.buildings.append(sky.Building(bid, made[0], made[1], b0, b0 + height, name, made[2], "numbers", areas))
+            continue
         faces = sky.box_faces(local, b0, b0 + height, bid)
         out.buildings.append(sky.Building(bid, faces, local[0], b0, b0 + height, name, 1, "footprint", areas))
     if settings.area_links is not None and out.buildings:
@@ -864,10 +882,13 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
             out.problems.append(f"建物と地名の紐付けを読めない: {error}")
     out.holes = sky.holes_of(out.buildings)
     n3d = sum(1 for b in out.buildings if b.kind == "3d")
-    nfp = len(out.buildings) - n3d
+    nnum = sum(1 for b in out.buildings if b.kind == "numbers")
+    nfp = len(out.buildings) - n3d - nnum
     parts = []
     if n3d:
         parts.append(f"3D で {n3d} 棟")
+    if nnum:
+        parts.append(f"屋根の形と高さで {nnum} 棟")
     if nfp:
         parts.append(f"平面形と高さで {nfp} 棟")
     if lifted:
@@ -876,6 +897,57 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
         parts.append(f"解体済み {len(gone)} 棟は除いた")
     out.text = "・".join(parts)
     return out
+
+
+def _doors_of(client: EsriClient, settings: SightSettings, lon_lat: Sequence[float], to_local: Callable, outlines: dict,
+              token: Optional[str], problems: list) -> dict[str, list]:
+    """
+    The openings' rows on the walls of the buildings made from their numbers
+    (`outlines`: id → local rings) as their doors: an opening goes to its
+    building (BUILDING_ID), else to the one whose wall it lies on.
+    """
+    out: dict[str, list] = {}
+    if not outlines or settings.openings is None:
+        return out
+    try:
+        openings = load_openings(client, settings, lon_lat, settings.radius + 100.0, token)
+    except EsriError as error:
+        if "取消" in str(error):
+            raise
+        problems.append(f"口を読めない（屋根の形のある建物の扉・窓は穴にしない）: {error}")
+        return out
+    outers = {bid: bs.outline_rings(rings)[0] for bid, rings in outlines.items()}
+    for o in openings:
+        if not o.line:
+            continue
+        a, b = to_local(*o.line[0]), to_local(*o.line[1])
+        for bid in ([o.building] if o.building else list(outers)):
+            outer = outers.get(bid)
+            hit = bs.on_wall(outer, a, b) if outer else None
+            if hit is not None:
+                out.setdefault(bid, []).append(bs.Door(o.id, hit[0], hit[1], hit[2], o.top, o.bottom, o.name or o.kind))
+                break
+    return out
+
+
+def _from_numbers(bid: str, local: list, bottom: float, height: float, numbers: tuple, doors: Sequence) -> Optional[tuple]:
+    """A building's faces made from its numbers (sight_sky's faces, its outline and LOD); None without an outline."""
+    roof, way, eave = numbers
+    outer, inners = bs.outline_rings(local)
+    if not outer:
+        return None
+    eave = height if eave is None or roof == "flat" else min(max(eave, 0.0), height)
+    made = bs.volume_faces(outer, inners, bottom, bottom + eave, bottom + height, roof, way, doors)
+    centre = np.mean(np.asarray(outer), axis=0)
+    faces = []
+    for f in made.faces:
+        if f["kind"] == "floor":
+            continue
+        face = sky.Face(f["rings"], bid)
+        if face.rings:
+            sky.orient(face, centre)
+            faces.append(face)
+    return faces, outer, made.lod
 
 
 def lift_roof(polygons: list, low: float, height: float) -> tuple[list, float]:

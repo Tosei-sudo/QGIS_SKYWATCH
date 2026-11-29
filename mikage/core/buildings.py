@@ -9,7 +9,10 @@ other features point at by its BUILDING_ID.
   2026-11-29 「ネームドエリアの分類と同じソース」), state (使用中・建設中・
   解体済み・不明) and when that was seen, heights, levels, where its height
   came from, the attributes edited by hand (MANUAL_FIELDS: an import leaves
-  them as they are) and its source.
+  them as they are) and its source. The shape of its roof (ROOF_SHAPE: 陸屋根・
+  切妻・寄棟・方形・片流れ・かまぼこ) and the way its ridge runs
+  (ROOF_DIRECTION, degrees) make its 3D from the numbers
+  (core/building_shape.py; tsudo 2026-11-30 「じゃおすすめで」: 数値で形を作る).
 - TBL_BUILDING_CHANGE (polygons, rows added only): each change, one row an
   attribute — the attribute, the value before and after, where it was seen
   (an image's name or a document) and the image. Who and when are the edit
@@ -36,6 +39,7 @@ from datetime import datetime
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
+from .building_shape import ROOF_NAMES, ROOF_SHAPES
 from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .plan.api import (
     DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_area_links, opening_of, Opening, SightSettings,
@@ -50,7 +54,8 @@ from .util import is_number, is_record, js_string, ms_of
 DEFAULT_BUILDING_FIELDS = {
     "id": "BUILDING_ID", "name": "BUILDING_NAME", "category": "CATEGORY_ID", "state": "BUILDING_STATE", "stateDate": "STATE_DATE",
     "height": "HEIGHT_M", "eave": "EAVE_HEIGHT_M", "levels": "LEVELS", "base": "BASE_ELEVATION", "heightSource": "HEIGHT_SOURCE",
-    "manual": "MANUAL_FIELDS", "source": "SOURCE", "sourceDate": "SOURCE_DATE", "note": "NOTE",
+    "manual": "MANUAL_FIELDS", "source": "SOURCE", "sourceDate": "SOURCE_DATE", "note": "NOTE", "roofShape": "ROOF_SHAPE",
+    "roofDirection": "ROOF_DIRECTION",
 }
 #: TBL_BUILDING_CHANGE's attributes by role.
 DEFAULT_CHANGE_FIELDS = {
@@ -65,13 +70,15 @@ STATES = (IN_USE, BUILDING_UP, DEMOLISHED, UNKNOWN)
 #: The roles edited by hand, in the form's order, and how their values are kept (text, number, whole number, day).
 EDITABLE = (
     ("name", "text"), ("category", "text"), ("state", "text"), ("stateDate", "day"), ("height", "number"), ("eave", "number"),
-    ("levels", "count"), ("base", "number"), ("heightSource", "text"), ("note", "text"),
+    ("levels", "count"), ("base", "number"), ("heightSource", "text"), ("note", "text"), ("roofShape", "text"),
+    ("roofDirection", "number"),
 )
 KINDS = dict(EDITABLE)
 #: What the roles are called on screen.
 LABELS = {
     "name": "建物名", "category": "用途", "state": "状態", "stateDate": "状態の確認日", "height": "高さ", "eave": "軒の高さ",
     "levels": "階数", "base": "地面の標高", "heightSource": "高さのもと", "note": "メモ", "source": "出典", "sourceDate": "出典の日付",
+    "roofShape": "屋根の形", "roofDirection": "棟の向き",
 }
 #: FIELD_NAME of a change of the outline, of a building added and of one deleted.
 SHAPE, ADDED, DELETED = "SHAPE", "ADDED", "DELETED"
@@ -416,6 +423,9 @@ class LedgerBuilding:
     source: str = ""
     source_date: Optional[int] = None
     note: str = ""
+    #: ROOF_SHAPE (building_shape.ROOF_SHAPES' names; "" not set: its 3D row, else a box) and ROOF_DIRECTION (degrees from north).
+    roof_shape: str = ""
+    roof_direction: Optional[float] = None
     #: The outline: rings of (lon, lat).
     rings: list = field(default_factory=list)
     oid: Optional[int] = None
@@ -452,7 +462,8 @@ class LedgerBuilding:
 
 
 #: The roles whose attribute on LedgerBuilding is named otherwise.
-_ATTRS = {"stateDate": "state_date", "heightSource": "height_source", "sourceDate": "source_date"}
+_ATTRS = {"stateDate": "state_date", "heightSource": "height_source", "sourceDate": "source_date", "roofShape": "roof_shape",
+          "roofDirection": "roof_direction"}
 
 
 def building_of(feature: dict, fields: dict, oid_field: str = "OBJECTID") -> Optional[LedgerBuilding]:
@@ -486,10 +497,17 @@ def building_of(feature: dict, fields: dict, oid_field: str = "OBJECTID") -> Opt
         eave=_number(get("eave")), levels=int(round(levels)) if levels is not None else None, base=_number(get("base")),
         height_source=_text(get("heightSource")), manual=manual_names(get("manual")), source=_text(get("source")),
         source_date=ms_of(get("sourceDate")) if get("sourceDate") is not None else None, note=_text(get("note")),
+        roof_shape=_text(get("roofShape")), roof_direction=_direction(get("roofDirection")),
         rings=clean_rings((feature.get("geometry") or {}).get("rings")), oid=int(oid) if is_number(oid) else None,
         created_by=_text(stamp("createdBy")), created_at=ms_of(stamp("createdAt")) if stamp("createdAt") is not None else None,
         updated_by=_text(stamp("updatedBy")), updated_at=ms_of(stamp("updatedAt")) if stamp("updatedAt") is not None else None,
     )
+
+
+def _direction(v: Any) -> Optional[float]:
+    """ROOF_DIRECTION as degrees from 0 up to 360; None when empty."""
+    n = _number(v)
+    return None if n is None else n % 360
 
 
 def _attributes(values: dict, fields: dict, types: dict, lengths: dict) -> dict:
@@ -513,7 +531,8 @@ def building_feature(b: LedgerBuilding, fields: dict, layer, shape: bool = True)
     """A building as a feature to add or update (its outline when `shape`)."""
     values = {"id": b.id, "name": b.name, "category": b.category, "state": b.state, "stateDate": b.state_date, "height": b.height,
               "eave": b.eave, "levels": b.levels, "base": b.base, "heightSource": b.height_source, "manual": manual_text(b.manual),
-              "source": b.source, "sourceDate": b.source_date, "note": b.note}
+              "source": b.source, "sourceDate": b.source_date, "note": b.note, "roofShape": b.roof_shape,
+              "roofDirection": b.roof_direction}
     feature: dict[str, Any] = {"attributes": _attributes(values, fields, layer.field_types, layer.field_lengths)}
     if shape and b.rings:
         feature["geometry"] = _polygon(b.rings)
@@ -541,6 +560,12 @@ def check_building(b: LedgerBuilding) -> list[str]:
         out.append("階数は 0〜300")
     if b.state and b.state not in STATES:
         out.append(f"状態は {'・'.join(STATES)} のどれか")
+    if b.roof_shape and b.roof_shape not in ROOF_SHAPES:
+        out.append(f"屋根の形は {'・'.join(ROOF_SHAPES)} のどれか")
+    if b.roof_direction is not None and not 0 <= b.roof_direction < 360:
+        out.append("棟の向きは 0 以上 360 未満（度。北 0・東 90）")
+    if b.roof_shape and b.roof_shape != ROOF_NAMES["flat"] and b.height is None:
+        out.append("屋根の形には高さが要る")
     return out
 
 
