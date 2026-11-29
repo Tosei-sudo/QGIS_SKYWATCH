@@ -1,10 +1,11 @@
 """
-撮像計画: 撮像計画, 衛星パス, 雲量マップ, 「移動目標撮像計画…」, 「雲量を属性に付与…」,
-「ここを撮像計画」 on the map, and the satellite catalog read ahead.
+撮像計画: 撮像計画, 衛星パス, 見通し, 雲量マップ, 「移動目標撮像計画…」, 「雲量を属性に付与…」,
+「ここを撮像計画」 and 「ここの見通し」 on the map, and the satellite catalog read ahead.
 """
 from __future__ import annotations
 
 import time
+from typing import Optional
 
 from qgis.core import QgsProject
 
@@ -14,6 +15,7 @@ from ..ui.cloud_dock import CloudDock
 from ..ui.imaging_plan_dock import ImagingPlanDock
 from ..ui.moving_target_dialog import MovingTargetDialog
 from ..ui.satellite_pass_dock import SatellitePassDock
+from ..ui.sight_dock import SightDock
 from .base import DockSpec, Feature, close
 
 
@@ -47,6 +49,8 @@ class Plan(Feature):
             "SatObsImagingPlan": DockSpec("撮像計画", "imaging_plan", lambda: ImagingPlanDock(iface, context, settings, window)),
             "SatObsSatellitePass": DockSpec("衛星パス", "satellite_pass",
                                             lambda: SatellitePassDock(iface, context, settings, docks["SatObsImagingPlan"], window)),
+            # 見通し (tsudo, 2026-11-29): a point behind an opening, the passes that see it; its own dock, to 撮像依頼 from it.
+            "SatObsSight": DockSpec("見通し", "sight", lambda: SightDock(iface, context, settings, docks["SatObsImagingPlan"], window)),
             "SatObsCloud": DockSpec("雲量マップ", "cloud_map",
                                     lambda: CloudDock(iface, context, settings, lambda: self.host.open_cloud_cover(), window)),
         }
@@ -59,13 +63,18 @@ class Plan(Feature):
             plan.on_reminder = notices.add_plan_notice
         # 「臨時依頼を作成」: what the plan finds goes to the ledger, through the 「撮像依頼」 form (tsudo, 2026-11-09).
         plan.make_requests = self._requests_from_plan
+        # 見通し's 「臨時依頼を作成」: the same, with the conditions that bring the passes through its window.
+        if "SatObsSight" in self.docks:
+            self.docks["SatObsSight"].make_requests = self._requests_from_plan
 
-    def _requests_from_plan(self, ops: list, sats: list, targets: list):
-        """The 「撮像依頼」 dock shown, its form opened with 臨時 requests of the plan's opportunities."""
+    def _requests_from_plan(self, ops: list, sats: list, targets: list, fill: Optional[dict] = None):
+        """The 「撮像依頼」 dock shown, its form opened with 臨時 requests of the plan's opportunities (`fill`: fields set on each)."""
         dock = self.ports.requests()
+        if dock is None:
+            return None
         dock.show()
         dock.raise_()
-        return dock.from_plan(ops, sats, targets)
+        return dock.from_plan(ops, sats, targets, fill)
 
     def add_actions(self) -> None:
         self.entry("moving_targets", "移動目標撮像計画…", "open_moving_targets")
@@ -73,7 +82,8 @@ class Plan(Feature):
         self.entry("cloud_cover", "雲量を属性に付与…", "open_cloud_cover")
 
     def map_menu(self) -> dict:
-        return {"ここを撮像計画": lambda x, y: self.docks["SatObsImagingPlan"].plan_at(x, y)}
+        return {"ここを撮像計画": lambda x, y: self.docks["SatObsImagingPlan"].plan_at(x, y),
+                "ここの見通し": lambda x, y: self.docks["SatObsSight"].sight_at(x, y)}
 
     def text_operations(self) -> dict:
         if not self.context.config.satellite_catalogs:

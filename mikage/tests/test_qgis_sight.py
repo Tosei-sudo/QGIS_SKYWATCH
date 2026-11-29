@@ -1,0 +1,148 @@
+"""
+The 「見通し」 dock in QGIS (tsudo, 2026-11-29): an opening and a point typed in
+or from an example, the window on the sky chart, the passes of the sample
+satellites through it, and 「臨時依頼を作成」 into the 「撮像依頼」 form with the
+conditions that bring them (orbit direction, look side, incidence) and a note.
+"""
+import json
+
+import pytest
+
+pytest.importorskip("qgis.core")
+from qgis.testing import start_app  # noqa: E402
+
+APP = start_app()
+
+from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QDateTime, QItemSelectionModel  # noqa: E402
+
+from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.plan.api import SIGHT_TEMPLATES, SightBox, elevation_range  # noqa: E402
+from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
+from mikage.features.plan import Plan  # noqa: E402
+from mikage.features.requests import Requests  # noqa: E402
+from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.context import PluginContext  # noqa: E402
+from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.test_plan import EPOCH  # noqa: E402
+
+LEDGER = "https://example.com/arcgis/rest/services/Req/FeatureServer/0"
+HISTORY = "https://example.com/arcgis/rest/services/Req/FeatureServer/1"
+S = "esriFieldTypeString"
+#: Where the sample satellites pass in the week after their epoch (35°N).
+PLACE = (139.0, 35.0)
+
+
+@pytest.fixture
+def plugin(tmp_path, monkeypatch):
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    monkeypatch.setenv("USERNAME", "tsudo")
+    fake = FakeEsri()
+    types = {n: S for n in DEFAULT_REQUEST_FIELDS.values()}
+    types.update({n: "esriFieldTypeDate" for n in ("START_AT", "END_AT", "CREATED_AT", "UPDATED_AT")})
+    types.update({n: "esriFieldTypeDouble" for n in ("PRIORITY", "BOOST", "OFF_NADIR_MIN", "OFF_NADIR_MAX", "INCIDENCE_MIN",
+                                                     "INCIDENCE_MAX", "RESOLUTION_MAX", "CLOUD_NO_GO")})
+    types[DEFAULT_REQUEST_FIELDS["areaFollow"]] = "esriFieldTypeSmallInteger"
+    fake.add_layer(LEDGER, FakeLayer(types, "esriGeometryPolygon"))
+    htypes = {n: S for n in DEFAULT_HISTORY_FIELDS.values()}
+    htypes.update(RUN_DATE="esriFieldTypeDate", TARGET_DATE="esriFieldTypeDate", PLANNED_AT="esriFieldTypeDate")
+    fake.add_layer(HISTORY, FakeLayer(htypes, "esriGeometryNone"))
+    # No satellite catalog: the imaging plan's samples (an optical and a SAR satellite).
+    config = {"cloudForecast": False, "requestStores": [{"label": "撮像依頼", "url": LEDGER, "history": HISTORY}]}
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    settings.set_config_source(str(path))
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
+    iface = FakeIface()
+    p = small_plugin(iface, Plan, Requests)
+    p.initGui()
+    for dock in p.docks.values():
+        dock.hide()
+    assert p.api.problems == [], p.api.problems
+    yield p, iface
+    p.unload()
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+
+
+def searched(dock, ms=60000):
+    dock.run()
+    assert wait_for(lambda: dock.task is None, ms), dock.status.text()
+
+
+def start_at(dock, ms):
+    dock.start.setDate(QDateTime.fromMSecsSinceEpoch(int(ms)).date())
+
+
+def test_the_window_and_the_passes_through_it(plugin):
+    p, iface = plugin
+    dock = p.api.sight
+    dock.show()
+    assert wait_for(lambda: len(dock.tree.items()) >= 2), dock.status.text()
+    # An example: the eaves and the gap to the next building (facing east).
+    dock.template.activated.emit(dock.template.findText("軒下とすき間（SAR）"))
+    assert dock.box() == SIGHT_TEMPLATES[1][1] and dock.template.currentIndex() == 0
+    assert dock.window_label.text() == "窓: 方位 12〜168°・入射角 31〜79°"
+    assert dock.facing_text.text() == "東向き" and dock.chart.rows and len(dock.overlay.items) == 3
+    # A point behind the opening's top: no window, nothing searched.
+    dock.set_box(SightBox(90, 4, 0, 2, 3, 5))
+    assert dock.window_label.text().startswith("窓なし") and dock.chart.rows == []
+    dock.run()
+    assert dock.task is None and "窓がない" in dock.status.text()
+    # A wide opening facing east with the point in it: the eastern half of the sky.
+    dock.name.setText("東の口")
+    dock.set_point(*PLACE)
+    dock.set_box(SightBox(90, 10, 0, 10, 0, 1))
+    start_at(dock, EPOCH)
+    dock.days.setValue(7)
+    searched(dock)
+    every = dock.result["passes"]
+    assert every and dock.shown
+    assert all(p.inside == (0 < (p.op.azimuth - 90 + 540) % 360 - 180 + 90 < 180) for p in every)
+    assert dock.model.rowCount() == len(dock.shown) < len(every)
+    assert f"撮像機会 {len(every)} 回のうち、窓に入るのは {len(dock.shown)} 回" in dock.status.text()
+    assert len(dock.chart.dots) == len(every)
+    # The optical passes tell their sunlight; SAR's do not.
+    for row, sight in enumerate(dock.shown):
+        assert dock.model.item(row, 6).text() == (sight.sun or "—")
+    # Changing the box drops the passes found for the old one.
+    dock.set_box(SightBox(91, 10, 0, 10, 0, 1))
+    assert dock.result is None and dock.model.rowCount() == 0 and "探し直す" in dock.status.text()
+    dock.hide()
+    assert dock.overlay.items == []
+
+
+def test_a_request_from_the_passes(plugin):
+    p, iface = plugin
+    dock = p.api.sight
+    dock.show()
+    assert wait_for(lambda: len(dock.tree.items()) >= 2), dock.status.text()
+    dock.name.setText("東の口")
+    dock.set_point(*PLACE)
+    box = SightBox(90, 10, 0, 10, 0, 1)
+    dock.set_box(box)
+    start_at(dock, EPOCH)
+    dock.days.setValue(7)
+    searched(dock)
+    assert dock.request_button.isEnabled()
+    # The first pass chosen: its direction and side, the window's incidence along its line of sight.
+    dock.table.selectionModel().select(dock.model.index(0, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+    chosen = dock.chosen()
+    assert len(chosen) == 1 and dock.chart.dots
+    sight = chosen[0]
+    form = dock.request()
+    assert form is not None and form.isVisible()
+    assert form.orbit.currentText() == ("昇交" if sight.op.ascending else "降交")
+    assert form.look.currentText() == ("右" if sight.op.side == "right" else "左")
+    low, high = elevation_range(box, sight.op.azimuth)
+    assert form.inc_min.value() <= sight.op.incidence <= form.inc_max.value()
+    assert form.inc_max.value() <= 90 - low + 1
+    note = form.note.toPlainText()
+    assert note.startswith("見通し（東の口）: 東向き（90°）の口") and "\n見通しから: " in note
+    assert form.name.text() == "東の口"
+    assert "臨時依頼のフォームを開いた" in dock.status.text()
+    form.close()

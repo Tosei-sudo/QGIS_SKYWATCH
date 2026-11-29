@@ -70,14 +70,14 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()
-    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "ダッシュボード", "AI 結果", "イベント", "参考情報", "データ分析", "ミカゲと話す"]
+    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "見通し", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "ダッシュボード", "AI 結果", "イベント", "参考情報", "データ分析", "ミカゲと話す"]
     # By area (tsudo, 2026-11-07): a submenu each, then the dock layout and 「設定…」 in the menu itself.
     # (「通知」 shows its unread count, 「通知（1）」, when an earlier test left a notice.)
     tree = [(e[0], [re.sub(r"^通知（\d+）$", "通知", t) for t in e[1]]) if isinstance(e, tuple) else e for e in iface.menu_tree()]
     assert tree == [
         ("練習モード", ["練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…", "練習モードを終える", "-",
                    "判読の練習の問題を作る…", "判読の練習の成績…"]),
-        ("撮像計画", ["撮像計画", "衛星パス", "移動目標撮像計画…", "-", "雲量マップ", "雲量を属性に付与…"]),
+        ("撮像計画", ["撮像計画", "衛星パス", "見通し", "移動目標撮像計画…", "-", "雲量マップ", "雲量を属性に付与…"]),
         ("撮像依頼", ["撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "依頼グループ…", "年間撮像上限…", "衛星・システムの障害情報…"]),
         ("観測記録", ["観測記録", "自分の記録…", "分類体系の編集", "分類体系の取り込み…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "引き継ぎメモ…"]),
         ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", "-", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "-", "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
@@ -182,7 +182,7 @@ def test_the_docks_start_in_three_groups_of_tabs_and_come_back_on_screen():
     def tabs(name):
         return sorted(x.objectName() for x in [d[name], *w.tabifiedDockWidgets(d[name])])
 
-    assert tabs("SatObsImagingPlan") == ["SatObsCloud", "SatObsImagingPlan", "SatObsPlanFiles", "SatObsRequests", "SatObsSatellitePass", "SatObsSchedule"]
+    assert tabs("SatObsImagingPlan") == ["SatObsCloud", "SatObsImagingPlan", "SatObsPlanFiles", "SatObsRequests", "SatObsSatellitePass", "SatObsSchedule", "SatObsSight"]
     assert tabs("SatObsImageCatalog") == ["SatObsAnalysis", "SatObsDashboard", "SatObsDataChat", "SatObsEnhance", "SatObsImageCatalog", "SatObsInterests", "SatObsNotices", "SatObsShadowHeight", "SatObsSpectral"]
     assert tabs("SatObsObservations") == ["SatObsAiResults", "SatObsEvents", "SatObsMoving", "SatObsObservations", "SatObsReferences",
                                            "SatObsTaxonomy"]
@@ -364,7 +364,7 @@ def test_each_feature_has_its_own_icon():
     drawn = [png(a) for a in plugin.actions]
     assert all(not a.icon().isNull() for a in plugin.actions)
     # No two menu entries look the same.
-    assert len(set(drawn)) == len(plugin.actions) == 81
+    assert len(set(drawn)) == len(plugin.actions) == 82
     plugin.unload()
 
 

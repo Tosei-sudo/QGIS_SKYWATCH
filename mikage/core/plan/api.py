@@ -42,6 +42,10 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         BUILT_IN_DEFAULTS, platform_key, sample_satellites, satellite_label, satellites_from_text, SatelliteSpec, series_of,
     )
     from .scene import pass_shapes, shift_scene, track_place
+    from .sight import (
+        ask_of, box_text, compass, depth_text, elevation_range, pass_time, sees, SIGHT_TEMPLATES, sight_pass, SightAsk, SightBox,
+        SightPass, SUN_IN, SUN_NONE, SUN_OPENING, window_profile, window_text,
+    )
     from .targets import in_polygon, MAX_POINTS, MAX_TARGETS, name_of, priority_of, spread_out, target_of
     from .timeline import bar_at, HEAD, Layout, layout, ROW
     from .track import MAX_DAYS, sample_at, satellite_track, TRACK_COLORS, track_layers, track_rows, track_shapes, track_ticks
@@ -81,4 +85,6 @@ __all__ = [
     "OLD_TLE", "SAMPLE_SOURCE",
     "ANY_KIND", "DEFAULT_KINDS", "kind_of_sat", "kinds", "request_kinds", "satellite_kinds_of", "SatelliteKind", "SatelliteKinds",
     "set_kinds",
+    "ask_of", "box_text", "compass", "depth_text", "elevation_range", "pass_time", "sees", "SIGHT_TEMPLATES", "sight_pass", "SightAsk",
+    "SightBox", "SightPass", "SUN_IN", "SUN_NONE", "SUN_OPENING", "window_profile", "window_text",
 ]
