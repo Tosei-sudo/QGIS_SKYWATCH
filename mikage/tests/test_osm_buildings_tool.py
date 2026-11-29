@@ -1,0 +1,395 @@
+"""
+tools/osm_buildings.html（OSM 建物 3D 作成ツール）と tools/arcgis/import_buildings.py（表への取り込み）。
+
+ツールの計算の部分（<script id="osm-lod-core">）を node で動かし、見本の OSM（data/osm/sample_overpass.json。
+テストのために作ったもので OSM のデータではない）から建物のファイルを作る。それを取り込みスクリプトが表に書く形
+（Esri JSON）にして、プラグインの見通しが読めること、取り込みスクリプトが担当の入れた開閉と紐付けを残すことを確かめる。
+決めごと（tsudo 2026-11-29 の質問カード）: 高さは height → 階数×階の高さ → 種類の既定（推定は出典に）、
+roof:shape のタグがなければ平らな箱、取り込みはスクリプトで表に入れる。
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from mikage.core.esri import EsriClient
+from mikage.core.plan import sight_sky as sky
+from mikage.core.plan.sight import window_text
+from mikage.core.plan.sight_data import (
+    DEFAULT_BUILDING3D_FIELDS, DEFAULT_FOOTPRINT_FIELDS, DEFAULT_OPENING_FIELDS, load_buildings, load_openings, opening_rect,
+    sight_settings_of, unsaved_holes,
+)
+from mikage.tests.fake_esri import FakeEsri, FakeLayer
+
+HERE = os.path.dirname(__file__)
+HTML = os.path.join(HERE, "..", "..", "tools", "osm_buildings.html")
+SAMPLE = os.path.join(HERE, "data", "osm", "sample_overpass.json")
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "tools", "arcgis")))
+
+import import_buildings as ib  # noqa: E402
+
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node がない（ツールの計算は node で動かす）")
+REST = "https://gis.example/arcgis/rest/services/Sight/FeatureServer"
+
+
+def _core() -> str:
+    html = open(HTML, encoding="utf-8").read()
+    m = re.search(r'<script id="osm-lod-core">(.*?)</script>', html, re.S)
+    assert m, "osm-lod-core のブロックがない"
+    return m.group(1)
+
+
+def run_core(js: str):
+    """ツールの計算の部分のあとに js を足して node で動かし、console.log した JSON を返す。"""
+    done = subprocess.run([NODE, "-"], input=_core() + "\n" + js, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def _build(text: str) -> str:
+    return (f"const data = OsmLod.parseAny({json.dumps(text)}); const r = OsmLod.buildAll(data, {{}});"
+            "console.log(JSON.stringify({file: OsmLod.fileOf(r.buildings, {sourceDate: '2026-11-29', made: 'x'}), notes: r.notes,"
+            " models: r.buildings.map(b => ({id: b.id, lod: b.lod, height: b.height, eave: b.eave, source: b.source,"
+            " from: b.heightFrom, notes: b.notes}))}));")
+
+
+@pytest.fixture(scope="module")
+def made():
+    if NODE is None:
+        pytest.skip("node がない")
+    return run_core(_build(open(SAMPLE, encoding="utf-8").read()))
+
+
+def _local(b):
+    return sky.local_of(b["faces"][0]["rings"][0][0][:2])
+
+
+@needs_node
+def test_the_sample_becomes_buildings_by_the_rules_on_the_cards(made):
+    m = {x["id"]: x for x in made["models"]}
+    assert sorted(m) == sorted(["OSM-w1001", "OSM-w1002", "OSM-w1003", "OSM-w1004", "OSM-w1007", "OSM-w1008", "OSM-w1009", "OSM-w1010",
+                                "OSM-r2001"])
+    # Heights: the tag, else the levels × 3 m, else the kind's; the guesses said in the source.
+    assert (m["OSM-w1001"]["height"], m["OSM-w1001"]["source"]) == (6, "OSM（高さは階数から推定）")
+    assert (m["OSM-w1007"]["height"], m["OSM-w1007"]["source"]) == (12, "OSM（高さは種類から推定）")
+    assert (m["OSM-w1002"]["height"], m["OSM-w1002"]["eave"], m["OSM-w1002"]["source"]) == (8, 5, "OSM")
+    assert m["OSM-w1003"]["source"] == "OSM（高さは階数から推定・屋根の高さは推定）" and m["OSM-w1003"]["eave"] == 3
+    # Roofs only where roof:shape says (LOD2); doors make LOD3; the rest boxes (LOD1).
+    assert {k: v["lod"] for k, v in m.items()} == {
+        "OSM-w1001": 3, "OSM-w1002": 2, "OSM-w1003": 2, "OSM-w1004": 1, "OSM-w1007": 3, "OSM-w1008": 1, "OSM-w1009": 2, "OSM-w1010": 2,
+        "OSM-r2001": 1}
+    # The parts (20 m and 5 m) instead of their outline; the courtyard a hole in the roof and the floor.
+    assert m["OSM-w1004"]["height"] == 20
+    files = {b["id"]: b for b in made["file"]["buildings"]}
+    roofs = [f for f in files["OSM-w1004"]["faces"] if f["kind"] == "roof"]
+    assert sorted(round(f["rings"][0][0][2]) for f in roofs) == [5, 20]
+    school = files["OSM-r2001"]
+    assert [len(f["rings"]) for f in school["faces"] if f["kind"] != "wall"] == [2, 2] and len(school["footprint"]) == 2
+    # No roof:shape: a flat roof at the height.
+    assert {p[2] for f in files["OSM-w1001"]["faces"] if f["kind"] == "roof" for r in f["rings"] for p in r} == {6}
+    # The canopy (building=roof): its roof only.
+    assert [f["kind"] for f in files["OSM-w1008"]["faces"]] == ["roof"]
+    # The gabled roof: two slopes up to the ridge (8 m) from the eaves (5 m).
+    house = [f for f in files["OSM-w1002"]["faces"] if f["kind"] == "roof"]
+    assert len(house) == 2 and all(sorted({p[2] for p in f["rings"][0]}) == [5, 8] for f in house)
+    assert made["file"]["format"] == "mikage-buildings" and made["file"]["sourceDate"] == "2026-11-29"
+
+
+@needs_node
+def test_faces_are_flat_and_their_triangles_fill_them(made):
+    for b in made["file"]["buildings"]:
+        to = _local(b)
+        for f in b["faces"]:
+            rings = [np.array([[*to(p[0], p[1]), p[2]] for p in r]) for r in f["rings"]]
+            n = sky.newell(rings[0])
+            d = float(n @ rings[0][0])
+            assert all(abs(float(n @ p) - d) < 0.02 for r in rings for p in r), (b["id"], f["kind"])
+            # The triangles' area is the face's less its holes.
+            pts = np.vstack(rings)
+            tri = sum(0.5 * float(np.linalg.norm(np.cross(pts[j] - pts[i], pts[k] - pts[i]))) for i, j, k in f["triangles"])
+
+            def area(r):
+                return 0.5 * abs(float(n @ sum(np.cross(r[i], r[(i + 1) % len(r)]) for i in range(len(r)))))
+
+            want = area(rings[0]) - sum(area(r) for r in rings[1:])
+            assert tri == pytest.approx(want, rel=0.01, abs=0.05), (b["id"], f["kind"])
+        # The footprint in Esri's turn: the outer ring clockwise.
+        ring = b["footprint"][0]
+        assert ib._area(ring) < 0
+
+
+@needs_node
+def test_entrances_on_a_wall_become_doors(made):
+    doors = {o["building"]: o for o in made["file"]["openings"]}
+    assert sorted(doors) == ["OSM-w1001", "OSM-w1007"]
+    w = doors["OSM-w1001"]
+    to = sky.local_of(w["line"][0])
+    width = math.hypot(*to(*w["line"][1]))
+    # entrance=service: 2.0 × 2.4 m on the east wall.
+    assert (w["kind"], w["facing"], w["bottom"], w["top"], width) == ("扉", 90, 0, 2.4, pytest.approx(2.0, abs=0.02))
+    assert w["id"].startswith("OSM-n") and "entrance=service" in w["note"]
+    h = doors["OSM-w1007"]
+    to = sky.local_of(h["line"][0])
+    # A hangar's main door: the big one (10 × 6 m), on the north wall.
+    assert (h["facing"], h["top"], math.hypot(*to(*h["line"][1]))) == (0, 6, pytest.approx(10.0, abs=0.02))
+    walls = [f for b in made["file"]["buildings"] if b["id"] == "OSM-w1001" for f in b["faces"] if f["kind"] == "wall"]
+    assert sorted(len(f["rings"]) for f in walls) == [1, 1, 1, 2]
+
+
+def _xml(data: dict) -> str:
+    """見本の JSON を OSM の XML に（XML の読み取りも同じ建物になること）。"""
+    from xml.sax.saxutils import quoteattr
+
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="test">']
+    for e in data["elements"]:
+        tags = "".join(f"<tag k={quoteattr(k)} v={quoteattr(v)}/>" for k, v in (e.get("tags") or {}).items())
+        if e["type"] == "node":
+            out.append(f'<node id="{e["id"]}" lat="{e["lat"]}" lon="{e["lon"]}"' + (f">{tags}</node>" if tags else "/>"))
+        elif e["type"] == "way":
+            out.append(f'<way id="{e["id"]}">' + "".join(f'<nd ref="{n}"/>' for n in e["nodes"]) + tags + "</way>")
+        else:
+            out.append(f'<relation id="{e["id"]}">' + "".join(
+                f'<member type="{m["type"]}" ref="{m["ref"]}" role="{m["role"]}"/>' for m in e["members"]) + tags + "</relation>")
+    return "\n".join(out + ["</osm>"])
+
+
+@needs_node
+def test_the_osm_xml_reads_the_same(made):
+    data = json.load(open(SAMPLE, encoding="utf-8"))
+    assert run_core(_build(_xml(data)))["file"] == made["file"]
+
+
+@needs_node
+def test_tags_and_the_query():
+    got = run_core("console.log(JSON.stringify([OsmLod.length('12 m'), OsmLod.length('40 ft'), OsmLod.length('x'), OsmLod.count('3;4'),"
+                   " OsmLod.direction('SE'), OsmLod.direction('200'), OsmLod.roofOf({'roof:shape': 'gambrel'}),"
+                   " OsmLod.roofOf({'roof:shape': 'weird'}), OsmLod.overpassQuery(35.29, 139.75, 35.30, 139.76)]))")
+    assert got[:6] == [12, pytest.approx(12.192), None, 3, 135, 200]
+    assert got[6]["shape"] == "gabled" and got[6]["approx"] and got[7]["shape"] == "flat" and got[7]["unknown"]
+    q = got[8]
+    assert q.startswith("[out:json]") and '(35.2900000,139.7500000,35.3000000,139.7600000)' in q and 'way["building:part"]' in q
+
+
+def _fake_service(file: dict, form: str):
+    """取り込みスクリプトが書く形（Esri JSON）で、建物と口を偽のサービスに入れる。"""
+    fake = FakeEsri()
+    S, D, T, I = "esriFieldTypeString", "esriFieldTypeDouble", "esriFieldTypeDate", "esriFieldTypeSmallInteger"
+    types = {n: S for n in DEFAULT_OPENING_FIELDS.values()}
+    types.update(FACING_AZIMUTH=D, BOTTOM_HEIGHT_M=D, TOP_HEIGHT_M=D, STATE_DATE=T)
+    fake.add_layer(f"{REST}/0", FakeLayer(types, "esriGeometryPolyline"))
+    types = {n: S for n in DEFAULT_FOOTPRINT_FIELDS.values()}
+    types.update(HEIGHT_M=D, EAVE_HEIGHT_M=D, BASE_ELEVATION=D, SOURCE_DATE=T)
+    fake.add_layer(f"{REST}/2", FakeLayer(types, "esriGeometryPolygon"))
+    types = {n: S for n in DEFAULT_BUILDING3D_FIELDS.values()}
+    types.update(LOD=I, BASE_ELEVATION=D, SOURCE_DATE=T)
+    fake.add_layer(f"{REST}/3", FakeLayer(types, "esriGeometryMultiPatch"))
+    fp, b3, op = ib._fields(ib.FOOTPRINT), ib._fields(ib.BUILDING3D), ib._fields(ib.OPENING)
+    for b in file["buildings"]:
+        fake.layers[f"{REST}/2"].add({fp["id"]: b["id"], fp["height"]: b["height"], fp["base"]: 0.0}, ib.footprint_json(b))
+        fake.layers[f"{REST}/3"].add({b3["id"]: b["id"], b3["lod"]: b["lod"], b3["base"]: 0.0}, ib.multipatch_json(b, form))
+    for o in file["openings"]:
+        fake.layers[f"{REST}/0"].add({op["id"]: o["id"], op["kind"]: o["kind"], op["building"]: o["building"], op["facing"]: o["facing"],
+                                      op["bottom"]: o["bottom"], op["top"]: o["top"], op["state"]: "不明"}, ib.opening_json(o))
+    problems = []
+    settings = sight_settings_of({"openings": f"{REST}/0", "footprints": f"{REST}/2", "buildings3d": f"{REST}/3"}, problems)
+    assert problems == []
+    return EsriClient(fake), settings
+
+
+@needs_node
+@pytest.mark.parametrize("form", ["rings", "parts", "triangles"])
+def test_the_plugin_reads_the_buildings_as_the_import_writes_them(made, form):
+    file = made["file"]
+    client, settings = _fake_service(file, form)
+    warehouse = next(b for b in file["buildings"] if b["id"] == "OSM-w1001")
+    # A point in the warehouse, 5 m in from its east door.
+    centre = ib.centre_of(warehouse)
+    at = sky.lon_lat_of(centre, 15.0, 0.0)
+    got = load_buildings(client, settings, at)
+    assert got.text == "3D で 9 棟" and got.problems == []
+    assert next(b for b in got.buildings if b.id == "OSM-w1001").top == pytest.approx(6.0)
+    # The doors are holes in the 3D, each also an opening in the table: listed once (as the opening).
+    assert sorted((h.building, h.label) for h in got.holes) == [("OSM-w1001", "東の壁"), ("OSM-w1007", "北の壁")]
+    openings = load_openings(client, settings, at)
+    assert {o.building for o in openings} == {"OSM-w1001", "OSM-w1007"}
+    assert unsaved_holes(got.holes, openings, at) == []
+    assert len(unsaved_holes(got.holes, [], at)) == 2
+    # Through the east door (2 m wide, 2.4 m high, 5 m away) at 1.5 m: low to the east, less the gabled house (8 m) beyond it.
+    door = next(o for o in openings if o.building == "OSM-w1001")
+    window = sky.window_of(got.buildings, 1.5, opening_rect(door, at), got.text)
+    assert window.own == "OSM-w1001" and window_text(window) == "方位 79〜83°・97〜101°・入射角 80〜90°"
+
+
+def test_the_import_reads_only_its_own_files(tmp_path):
+    good = {"format": "mikage-buildings", "version": 1, "buildings": [
+        {"id": "A", "footprint": [[[0, 0], [0, 1], [1, 1], [1, 0]]], "faces": [{"kind": "roof", "rings": [[[0, 0, 1]]], "triangles": []}]}],
+        "openings": [{"id": "D", "building": "A", "line": [[0, 0], [0, 1]]}]}
+    p = tmp_path / "b.json"
+    p.write_text(json.dumps(good), encoding="utf-8")
+    assert ib.read_file(str(p))["buildings"][0]["id"] == "A"
+    for bad, why in ((dict(good, format="x"), "format"), (dict(good, version=2), "新しい版"),
+                     (dict(good, buildings=good["buildings"] * 2), "重なって"),
+                     (dict(good, openings=[{"id": "D", "building": "Z", "line": [[0, 0], [0, 1]]}]), "口")):
+        with pytest.raises(ValueError, match=why):
+            ib.check_file(bad)
+
+
+def test_utm_and_obj():
+    # Against PROJ (EPSG:32654 / 32756).
+    x, y = ib.utm(139.755, 35.295, 54)
+    assert (x, y) == (pytest.approx(386797.9446, abs=0.002), pytest.approx(3906468.9278, abs=0.002))
+    x, y = ib.utm(151.2, -33.87, 56)
+    assert (x, y) == (pytest.approx(333510.6501, abs=0.002), pytest.approx(6250800.2412, abs=0.002))
+    assert (ib.utm_zone(139.755), ib.utm_zone(-0.1), ib.utm_zone(179.9)) == (54, 30, 60)
+    b = {"id": "A", "faces": [{"rings": [[[139.755, 35.295, 0], [139.7551, 35.295, 0], [139.7551, 35.2951, 0]]], "triangles": [[0, 1, 2]]}]}
+    text = ib.obj_of(b, 10.0, 54)
+    assert text.count("\nv ") == 3 and text.count("\nf ") == 1 and " 10.000" in text and "f 1 2 3" in text
+
+
+def test_links_by_the_building_centre():
+    b = {"id": "B", "footprint": [[[0, 0], [0, 2], [2, 2], [2, 0]]]}
+    assert ib.centre_of(b) == pytest.approx((1, 1))
+    ring = [[-1, -1], [3, -1], [3, 3], [-1, 3], [-1, -1]]
+    hole = [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5], [0.5, 0.5]]
+    assert ib.links_of([b], [("NA-1", [ring]), ("NA-2", [[[5, 5], [6, 5], [6, 6], [5, 5]]]), ("NA-3", [ring, hole])]) == [("B", "NA-1")]
+
+
+# ---- 偽の ArcPy（取り込みの手順を確かめる） ----
+class _Geom:
+    def __init__(self, kind, points, js):
+        self.type, self.pointCount, self.JSON = kind, len(points), js
+        zs = [p[2] for p in points if len(p) > 2] or [0.0]
+        self.extent = SimpleNamespace(ZMin=min(zs), ZMax=max(zs))
+        self.spatialReference = SimpleNamespace(factoryCode=4326)
+
+
+class _Cursor:
+    def __init__(self, rows, fields, where=None, adding=None):
+        self.rows, self.fields, self.adding = rows, fields, adding
+        self.picked = [r for r in rows if _matches(r, where)]
+        self.deleted, self.current = [], None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        for r in self.deleted:
+            self.rows.remove(r)
+
+    def __iter__(self):
+        for r in self.picked:
+            self.current = r
+            yield [r.get(f) for f in self.fields]
+
+    def updateRow(self, row):  # noqa: N802
+        self.current.update(dict(zip(self.fields, row)))
+
+    def deleteRow(self):  # noqa: N802
+        self.deleted.append(self.current)
+
+    def insertRow(self, row):  # noqa: N802
+        r = dict(zip(self.fields, row))
+        if "SHAPE@" in r and r["SHAPE@"] is not None:
+            r["SHAPE@JSON"] = json.dumps(r["SHAPE@"].JSON)
+        self.rows.append(r)
+
+
+def _matches(row, where) -> bool:
+    if not where:
+        return True
+    for clause in where.split(" AND "):
+        m = re.match(r"(\w+) IN \((.*)\)$", clause.strip())
+        if m:
+            values = re.findall(r"'((?:[^']|'')*)'", m.group(2))
+            if str(row.get(m.group(1))) not in [v.replace("''", "'") for v in values]:
+                return False
+            continue
+        m = re.match(r"(\w+) = '((?:[^']|'')*)'$", clause.strip())
+        assert m, clause
+        if str(row.get(m.group(1))) != m.group(2).replace("''", "'"):
+            return False
+    return True
+
+
+def _arcpy(tables: dict):
+    def as_shape(js, esri):
+        assert esri
+        if "paths" in js:
+            return _Geom("polyline", [p for path in js["paths"] for p in path], js)
+        if "parts" in js and js["parts"][0]["type"] != "esriPatchTypeTriangles":
+            # This ArcPy makes a multipatch from parts with ring types only.
+            return _Geom("multipatch", [p for part in js["parts"] for p in part["points"]], js)
+        if "rings" in js:
+            return _Geom("polygon", [p for r in js["rings"] for p in r], js)
+        raise RuntimeError("この形は読めない")
+
+    def cursor(kind):
+        def make(path, fields, where=None, spatial_reference=None):
+            return _Cursor(tables[path], fields, where)
+        return make
+
+    da = SimpleNamespace(SearchCursor=cursor("search"), UpdateCursor=cursor("update"),
+                         InsertCursor=lambda path, fields: _Cursor(tables[path], fields))
+    return SimpleNamespace(
+        AsShape=as_shape, Exists=lambda p: p in tables, da=da, SpatialReference=lambda code: SimpleNamespace(factoryCode=code),
+        Describe=lambda p: SimpleNamespace(spatialReference=SimpleNamespace(factoryCode=4326), isVersioned=False, editorTrackingEnabled=False),
+        ListFields=lambda p: [SimpleNamespace(name=f.name, type="String") for f in schema_fields(p)],
+    )
+
+
+def schema_fields(path):
+    name = path.rsplit("\\", 1)[-1]
+    t = next(t for t in ib.schema.TABLES if t.name == name)
+    return list(t.fields) + (list(ib.schema.EDIT_FIELDS) if t.writable else [])
+
+
+@needs_node
+def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
+    ws = "C:\\gis\\test.gdb"
+    tables = {f"{ws}\\{t}": [] for t in (ib.FOOTPRINT, ib.BUILDING3D, ib.OPENING, ib.AREA_LINK, ib.NAMED_AREA)}
+    file = made["file"]
+    warehouse = next(b for b in file["buildings"] if b["id"] == "OSM-w1001")
+    cx, cy = ib.centre_of(warehouse)
+    area = {"rings": [[[cx - 0.0003, cy - 0.0003], [cx - 0.0003, cy + 0.0003], [cx + 0.0003, cy + 0.0003], [cx + 0.0003, cy - 0.0003],
+                       [cx - 0.0003, cy - 0.0003]]]}
+    tables[f"{ws}\\{ib.NAMED_AREA}"].append({"NAMED_AREA_ID": "NA-000102", "SHAPE@JSON": json.dumps(area)})
+    # A link put in by hand before: kept.
+    tables[f"{ws}\\{ib.AREA_LINK}"].append({"BUILDING_ID": "OSM-w1001", "NAMED_AREA_ID": "NA-000101", "LINK_KIND": "関連", "SOURCE": "手入力"})
+    arcpy = _arcpy(tables)
+    logged = []
+    counts = ib.import_file(arcpy, file, ws, log=logged.append)
+    # rings make a polygon in this ArcPy: parts (outer and inner rings) taken for the 3D.
+    assert counts["method"] == "parts" and counts["shapes3d"] == 9 and any("parts: ○" in x for x in logged)
+    fp, b3, op = (tables[f"{ws}\\{t}"] for t in (ib.FOOTPRINT, ib.BUILDING3D, ib.OPENING))
+    assert len(fp) == 9 and len(b3) == 9 and len(op) == 2
+    row = next(r for r in fp if r["BUILDING_ID"] == "OSM-w1001")
+    assert (row["HEIGHT_M"], row["SOURCE"], row["SOURCE_DATE"].year, row["SHAPE@"].type) == (6, "OSM（高さは階数から推定）", 2026, "polygon")
+    assert {r["LOD"] for r in b3} == {1, 2, 3} and all(r["SHAPE@"].type == "multipatch" for r in b3)
+    door = next(r for r in op if r["BUILDING_ID"] == "OSM-w1001")
+    assert (door["OPEN_STATE"], door["OPENING_KIND"], door["TOP_HEIGHT_M"], door["CREATED_USER"] != "") == ("不明", "扉", 2.4, True)
+    links = tables[f"{ws}\\{ib.AREA_LINK}"]
+    assert sorted((r["BUILDING_ID"], r["NAMED_AREA_ID"], r["SOURCE"]) for r in links) == [
+        ("OSM-w1001", "NA-000101", "手入力"), ("OSM-w1001", "NA-000102", ib.AUTO_LINK)]
+    # Someone checked the door (開) and named it; the area import again: the rows replaced, their 開閉 and name kept.
+    door.update(OPEN_STATE="開", OPENING_NAME="東の搬入口", STATE_SOURCE="画像 2026-11-28")
+    counts = ib.import_file(arcpy, file, ws, log=logged.append)
+    assert (len(fp), len(b3), len(op)) == (9, 9, 2)
+    assert counts["footprintsReplaced"] == 9 and counts["openingsUpdated"] == 2 and counts["openingsAdded"] == 0
+    door = next(r for r in op if r["BUILDING_ID"] == "OSM-w1001")
+    assert (door["OPEN_STATE"], door["OPENING_NAME"], door["STATE_SOURCE"]) == ("開", "東の搬入口", "画像 2026-11-28")
+    assert len(links) == 2 and counts["linksReplaced"] == 1 and counts["linksKeptByHand"] == 1
+    # Without the 3D table: the rest still goes in, said in the log.
+    del tables[f"{ws}\\{ib.BUILDING3D}"]
+    logged.clear()
+    counts = ib.import_file(arcpy, file, ws, log=logged.append, dry_run=True)
+    assert any(ib.BUILDING3D in x for x in logged) and counts["shapes3d"] == 0 and counts["links"] == 1

@@ -1,0 +1,1781 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSM 建物 3D 作成ツール</title>
+<!--
+  OpenStreetMap の建物から、MIKAGE の見通しが読む建物（TBL_BUILDING_FOOTPRINT・TBL_BUILDING_3D・TBL_BUILDING_OPENING）
+  のファイルを作るツール。ブラウザでこのファイルを開くだけで動く（ライブラリ不要。OSM のデータと地図の絵はネットから）。
+  作ったファイルは tools/arcgis/import_buildings.py（ArcGIS Pro の ArcPy）で表に入れる。説明: docs/arcgis-setup.md
+  「OSM の建物を取り込む」。
+
+  決めごと（tsudo 2026-11-29）:
+  - 高さ: height のタグ、なければ階数（building:levels）×階の高さ、なければ種類ごとの既定。推定は出典（SOURCE）に書く
+  - 屋根: roof:shape のタグがある建物だけ屋根の形（LOD2）。タグがなければ平らな箱（LOD1）。推定の屋根は作らない
+  - 扉: 壁の途中の出入口（entrance=*・door=*）を壁の穴（LOD3）と口（TBL_BUILDING_OPENING）に
+  下の osm-lod-core は計算の部分: mikage/tests/test_osm_buildings_tool.py が node で動かして確かめる。
+-->
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --text: #1d2433; --muted: #5d6677; --line: #d8dce3;
+  --accent: #2257c9; --accent-bg: #e7eefc; --bad: #c62828; --ok: #1b7f3b; --code: #eef1f5; --ground: #e6e6e1; --view-bg: #dde3ea;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15181e; --panel: #1d2129; --panel2: #252a33; --text: #e4e7ec; --muted: #9aa3b2; --line: #343a46;
+    --accent: #7ea6ff; --accent-bg: #23314f; --bad: #ff7b7b; --ok: #6fd28f; --code: #262b35; --ground: #2a2d31; --view-bg: #22272f;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15181e; --panel: #1d2129; --panel2: #252a33; --text: #e4e7ec; --muted: #9aa3b2; --line: #343a46;
+  --accent: #7ea6ff; --accent-bg: #23314f; --bad: #ff7b7b; --ok: #6fd28f; --code: #262b35; --ground: #2a2d31; --view-bg: #22272f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 12px 0 0; }
+header .sub { color: var(--muted); font-size: 12px; }
+header .spacer { flex: 1; }
+button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+button.small { padding: 1px 8px; font-size: 12px; margin-left: 6px; }
+button.danger:hover { border-color: var(--bad); color: var(--bad); }
+.layout { flex: 1; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); min-height: 0; }
+aside { overflow: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 10px 14px 40px; }
+aside h2 { font-size: 13px; margin: 14px 0 6px; }
+aside h2:first-child { margin-top: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 8px; align-items: center; margin: 4px 0; }
+input[type=text], input[type=number], input[type=url], select { width: 100%; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label.check { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+label.check input { margin-top: 4px; }
+.muted, .note { color: var(--muted); font-size: 12px; }
+.bad { color: var(--bad); }
+#status { margin: 6px 0; font-size: 12px; min-height: 18px; }
+#status.bad { color: var(--bad); }
+#notes { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; color: var(--muted); }
+details { border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+details > summary { cursor: pointer; padding: 4px 8px; font-size: 12px; background: var(--panel2); border-radius: 6px; }
+details[open] > summary { border-radius: 6px 6px 0 0; border-bottom: 1px solid var(--line); }
+details .inner { padding: 6px 8px; max-height: 260px; overflow: auto; }
+table.small { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.small td { padding: 1px 3px; }
+table.small input { padding: 1px 4px; font-size: 12px; }
+table.small th { text-align: left; font-weight: 600; color: var(--muted); padding: 1px 3px; }
+.box { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 6px 0; background: var(--panel2); }
+#selOpenings { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+pre { font-family: var(--mono); font-size: 11px; background: var(--code); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; word-break: break-all; margin: 4px 0; }
+main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tabs { display: flex; gap: 4px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); align-items: center; }
+.tabs button { white-space: nowrap; }
+.tabs button.current { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tabs .spacer { flex: 1; }
+.tabs select { width: auto; }
+.pane { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.pane canvas { position: absolute; inset: 0; touch-action: none; }
+#credit { position: absolute; right: 0; bottom: 0; font-size: 11px; background: rgba(255,255,255,.8); color: #333; padding: 1px 6px; }
+#scale { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: #333; border: 2px solid #333; border-top: none; text-align: center; background: rgba(255,255,255,.6); }
+.legend { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.85); color: #333; font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+.legend i { display: inline-block; width: 12px; height: 10px; margin: 0 3px 0 8px; vertical-align: -1px; }
+.legend i:first-child { margin-left: 0; }
+.hint3d { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--muted); }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(360px, 1fr); }
+  aside { border-right: none; border-bottom: 1px solid var(--line); max-height: 50vh; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>OSM 建物 3D 作成ツール</h1>
+  <span class="sub">OpenStreetMap の建物から、見通しの建物の表（平面形・3D・口）に入れるファイルを作る</span>
+  <span class="spacer"></span>
+  <button id="btnSave" type="button" class="primary" disabled>ArcGIS に取り込むファイルを保存</button>
+</header>
+<div class="layout">
+  <aside>
+    <h2>1. 範囲</h2>
+    <div class="bar">
+      <input id="place" type="text" placeholder="緯度, 経度（35.295, 139.755）か地名" style="flex:1">
+      <button id="btnGo" type="button">移動</button>
+    </div>
+    <div class="bar">
+      <button id="btnRect" type="button">地図を四角く囲む</button>
+      <button id="btnView" type="button">いまの表示範囲</button>
+    </div>
+    <div class="note" id="range"></div>
+
+    <h2>2. 読み込み</h2>
+    <div class="row">
+      <span>読むもと</span>
+      <select id="source">
+        <option value="overpass">Overpass API</option>
+        <option value="osmapi">OSM API（api.openstreetmap.org）</option>
+        <option value="file">ファイル（.osm の XML・Overpass の JSON）</option>
+      </select>
+    </div>
+    <div class="row" id="overpassRow">
+      <span>サーバー</span>
+      <input id="overpass" type="url" value="https://overpass-api.de/api/interpreter">
+    </div>
+    <div class="row" id="fileRow" hidden>
+      <span>ファイル</span>
+      <input id="file" type="file" accept=".osm,.xml,.json,application/json,application/xml">
+    </div>
+    <div class="bar"><button id="btnLoad" type="button" class="primary">OSM から読む</button></div>
+    <div id="status" role="status"></div>
+
+    <h2>3. 作り方</h2>
+    <div class="row"><span>階の高さ</span><span><input id="floor" type="number" min="1" max="10" step="0.1" value="3.0" style="width:80px"> m（高さのタグがない建物は 階数×この高さ）</span></div>
+    <label class="check"><input id="roofs" type="checkbox" checked><span>屋根の形（roof:shape）のタグがある建物は屋根をつける（LOD2）。タグがなければ平らな箱（LOD1）</span></label>
+    <label class="check"><input id="doors" type="checkbox" checked><span>壁の途中の出入口（entrance・door）を扉の穴と口にする（LOD3）</span></label>
+    <details>
+      <summary>種類ごとの既定の高さ（高さも階数もない建物）</summary>
+      <div class="inner"><table class="small"><tbody id="kindTable"></tbody></table></div>
+    </details>
+    <details>
+      <summary>扉の既定の大きさ（width・height のタグがない出入口）</summary>
+      <div class="inner"><table class="small"><thead><tr><th>出入口</th><th>幅 m</th><th>高さ m</th></tr></thead><tbody id="doorTable"></tbody></table></div>
+    </details>
+    <div class="bar"><button id="btnDefaults" type="button" class="small">既定の高さと大きさを元に戻す</button></div>
+
+    <h2>4. 結果</h2>
+    <div id="summary" class="note">まだ読み込んでいない</div>
+    <ul id="notes"></ul>
+
+    <h2>選んだ建物</h2>
+    <div id="noSelected" class="note">地図で建物をクリックすると、高さを直したり口（窓・扉）を足したりできる</div>
+    <div id="selected" class="box" hidden>
+      <b id="selTitle"></b>
+      <div id="selInfo" class="note"></div>
+      <div class="row"><span>高さを直す</span><span><input id="selHeight" type="number" min="1" max="600" step="0.5" style="width:90px"> m（空なら OSM から）</span></div>
+      <div class="note">口</div>
+      <ul id="selOpenings"></ul>
+      <div class="row"><span>足す口</span><select id="oKind"></select></div>
+      <div class="row"><span>名前</span><input id="oName" type="text" placeholder="（なくてよい）"></div>
+      <div class="row"><span>幅・下端・上端</span><span class="bar" style="margin:0">
+        <input id="oWidth" type="number" min="0.3" step="0.1" value="1.0" style="width:64px">
+        <input id="oBottom" type="number" min="0" step="0.1" value="0" style="width:64px">
+        <input id="oTop" type="number" min="0.3" step="0.1" value="2.1" style="width:64px"> m</span></div>
+      <div class="bar"><button id="btnAdd" type="button">壁をクリックして口を足す</button></div>
+    </div>
+
+    <h2>5. ArcGIS に取り込む</h2>
+    <div class="note">上の「ArcGIS に取り込むファイルを保存」で出したファイルを、ArcGIS Pro の Python で <code>tools/arcgis/import_buildings.py</code> に渡す。
+      はじめての環境では先に <code>--check</code> で 3D の書き込み方を確かめる。同じ範囲を取り直すと、同じ建物 ID の行を入れ替える（口の開閉は残す）。</div>
+    <pre id="command">"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" import_buildings.py ^
+    --file mikage_buildings_….json --workspace C:\gis\connections\mikage_owner.sde</pre>
+    <div class="note">データ: © OpenStreetMap contributors（ODbL）。表の出典（SOURCE）は OSM、推定した値は「OSM（高さは階数から推定）」のように書く。</div>
+  </aside>
+  <main>
+    <div class="tabs">
+      <button type="button" data-view="map" class="current">地図</button>
+      <button type="button" data-view="3d">3D</button>
+      <label class="check" style="margin:0 0 0 8px"><input id="onlySelected" type="checkbox"><span class="note">3D は選んだ建物だけ</span></label>
+      <span class="spacer"></span>
+      <span class="note">背景</span>
+      <select id="tiles">
+        <option value="osm">OSM の地図</option>
+        <option value="pale">地理院 淡色地図</option>
+        <option value="photo">地理院 写真</option>
+        <option value="none">なし</option>
+      </select>
+    </div>
+    <div class="pane" id="mapwrap">
+      <canvas id="map"></canvas>
+      <div class="legend"><i style="background:#7d8798"></i>LOD1（箱）<i style="background:#2f74d0"></i>LOD2（屋根）<i style="background:#e07b00"></i>LOD3（口）・点線は高さが推定</div>
+      <div id="scale"></div>
+      <div id="credit"></div>
+    </div>
+    <div class="pane" id="viewwrap" hidden>
+      <canvas id="view"></canvas>
+      <div class="hint3d">ドラッグで回す・Shift＋ドラッグか右ドラッグで動かす・ホイールで寄る</div>
+    </div>
+  </main>
+</div>
+<script id="osm-lod-core">
+/*
+  OSM の建物 → MIKAGE の建物ファイル（計算の部分。画面を使わないので node でもテストできる）。
+  mikage/tests/test_osm_buildings_tool.py がこのブロックを取り出して node で動かす。
+*/
+const OsmLod = (() => {
+  "use strict";
+
+  const M_LAT = 110574, M_LON = 111320;
+  const FORMAT = "mikage-buildings", VERSION = 1;
+  const EPS = 1e-9;
+
+  // ---- 既定値（画面で変えられる） ----
+  //: 種類（building=*）ごとの既定の高さ（m、屋根の形のない箱の高さ）。タグにない種類は yes。
+  const KIND_HEIGHTS = {
+    yes: 6, house: 7, detached: 7, residential: 9, apartments: 15, terrace: 7, semidetached_house: 7, bungalow: 4,
+    dormitory: 12, commercial: 10, retail: 6, office: 15, supermarket: 6, kiosk: 3, industrial: 8, warehouse: 9,
+    factory: 10, manufacture: 10, hangar: 12, garage: 3, garages: 3, carport: 3, shed: 3, hut: 3, cabin: 3, roof: 4,
+    service: 4, transformer_tower: 6, school: 12, university: 15, college: 15, kindergarten: 6, hospital: 20,
+    public: 10, civic: 10, government: 15, train_station: 10, transportation: 8, parking: 12, church: 10, temple: 8,
+    shrine: 6, mosque: 10, greenhouse: 4, farm_auxiliary: 5, barn: 6, stable: 5, cowshed: 5, sports_hall: 10,
+    stadium: 20, grandstand: 10, military: 8, bunker: 3, construction: 6, ruins: 3, tower: 20, water_tower: 20,
+  };
+  //: 出入口（entrance=*・door=*）ごとの扉の既定の幅と高さ（m）。
+  const DOOR_SIZES = {
+    garage: [3.0, 2.5], service: [2.0, 2.4], main: [1.8, 2.2], emergency: [1.0, 2.1], hangar: [10.0, 6.0], yes: [1.0, 2.1],
+  };
+  const DEFAULTS = { floor: 3.0, roofs: true, doors: true, kindHeights: KIND_HEIGHTS, doorSizes: DOOR_SIZES };
+
+  //: roof:shape → 作る形。近い形で作るものは approx。
+  const ROOF_SHAPES = {
+    flat: ["flat"], gabled: ["gabled"], hipped: ["hipped"], pyramidal: ["pyramidal"], skillion: ["skillion"],
+    "half-hipped": ["hipped", true], half_hipped: ["hipped", true], side_hipped: ["hipped", true], mansard: ["hipped", true],
+    gambrel: ["gabled", true], saltbox: ["gabled", true], round: ["gabled", true], lean_to: ["skillion", true],
+    dome: ["pyramidal", true], onion: ["pyramidal", true], cone: ["pyramidal", true], crosspitched: ["hipped", true],
+  };
+  const NOT_BUILDINGS = new Set(["no", "demolished", "razed", "proposed", "destroyed", "removed", "abandoned:yes"]);
+  const COMPASS = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5,
+    SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5 };
+
+  // ---- 読み取り ----
+  function put(map, item) {
+    const had = map.get(item.id);
+    if (!had || Object.keys(item.tags || {}).length >= Object.keys(had.tags || {}).length) map.set(item.id, item);
+  }
+
+  /** Overpass API の JSON（out body）。 */
+  function parseOverpass(json) {
+    const nodes = new Map(), ways = new Map(), relations = new Map();
+    for (const e of (json && json.elements) || []) {
+      if (e.type === "node" && Number.isFinite(e.lat) && Number.isFinite(e.lon)) put(nodes, { id: e.id, lat: e.lat, lon: e.lon, tags: e.tags || {} });
+      else if (e.type === "way") put(ways, { id: e.id, nodes: e.nodes || [], tags: e.tags || {} });
+      else if (e.type === "relation") put(relations, { id: e.id, tags: e.tags || {},
+        members: (e.members || []).map(m => ({ type: m.type, ref: m.ref, role: m.role || "" })) });
+    }
+    return { nodes, ways, relations };
+  }
+
+  function unescape(s) {
+    return s.replace(/&(amp|lt|gt|quot|apos|#(\d+)|#x([0-9a-fA-F]+));/g, (m, n, d, h) =>
+      d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[n]);
+  }
+
+  function attrs(s) {
+    const o = {};
+    for (const m of s.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) o[m[1]] = unescape(m[2] !== undefined ? m[2] : m[3]);
+    return o;
+  }
+
+  /** OSM の XML（.osm、OSM API の map の答え）。 */
+  function parseOsmXml(text) {
+    const nodes = new Map(), ways = new Map(), relations = new Map();
+    const re = /<(node|way|relation)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/g;
+    for (const m of text.matchAll(re)) {
+      const a = attrs(m[2]);
+      if (a.visible === "false" || a.action === "delete") continue;
+      const inner = m[3] || "", id = Number(a.id), tags = {};
+      for (const t of inner.matchAll(/<tag\b([^>]*?)\/?>/g)) {
+        const ta = attrs(t[1]);
+        if (ta.k !== undefined) tags[ta.k] = ta.v !== undefined ? ta.v : "";
+      }
+      if (m[1] === "node") put(nodes, { id, lat: Number(a.lat), lon: Number(a.lon), tags });
+      else if (m[1] === "way") put(ways, { id, tags, nodes: [...inner.matchAll(/<nd\b([^>]*?)\/?>/g)].map(n => Number(attrs(n[1]).ref)) });
+      else put(relations, { id, tags, members: [...inner.matchAll(/<member\b([^>]*?)\/?>/g)].map(x => {
+        const ma = attrs(x[1]);
+        return { type: ma.type, ref: Number(ma.ref), role: ma.role || "" };
+      }) });
+    }
+    return { nodes, ways, relations };
+  }
+
+  /** JSON（Overpass）か XML（.osm）かを見て読む。 */
+  function parseAny(text) {
+    const t = String(text || "").replace(/^﻿/, "").trimStart();
+    if (t.startsWith("{")) return parseOverpass(JSON.parse(t));
+    if (t.startsWith("<")) return parseOsmXml(t);
+    throw new Error("OSM のデータではない（Overpass の JSON か .osm の XML を読める）");
+  }
+
+  /** 範囲（南・西・北・東）の建物を読む Overpass の問い合わせ。 */
+  function overpassQuery(s, w, n, e) {
+    const b = [s, w, n, e].map(v => (+v).toFixed(7)).join(",");
+    return `[out:json][timeout:120];(way["building"](${b});way["building:part"](${b});` +
+      `relation["building"](${b});relation["building:part"](${b}););out body;>;out body qt;`;
+  }
+
+  // ---- 数とタグ ----
+  /** 長さのタグ（"12"・"12.5 m"・"40 ft"・"10'6\""）を m に。読めなければ null。 */
+  function length(v) {
+    if (v === undefined || v === null) return null;
+    const s = String(v).trim().replace(",", ".").split(";")[0].trim();
+    let m = s.match(/^(-?\d+(?:\.\d+)?)\s*(m|meters?|metres?)?$/i);
+    if (m) return +m[1];
+    m = s.match(/^(-?\d+(?:\.\d+)?)\s*(ft|feet|')$/i);
+    if (m) return +m[1] * 0.3048;
+    m = s.match(/^(\d+)'\s*(\d+(?:\.\d+)?)"$/);
+    if (m) return (+m[1] + +m[2] / 12) * 0.3048;
+    return null;
+  }
+
+  function count(v) {
+    if (v === undefined || v === null) return null;
+    const n = parseFloat(String(v).replace(",", ".").split(";")[0]);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function direction(v) {
+    if (v === undefined || v === null) return null;
+    const s = String(v).trim().toUpperCase();
+    if (s in COMPASS) return COMPASS[s];
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? ((n % 360) + 360) % 360 : null;
+  }
+
+  function roofOf(tags) {
+    const raw = String(tags["roof:shape"] || "").trim().toLowerCase();
+    if (!raw) return { shape: "flat", tagged: false, approx: false, unknown: false };
+    const known = ROOF_SHAPES[raw];
+    if (!known) return { shape: "flat", tagged: true, approx: false, unknown: true, raw };
+    return { shape: known[0], tagged: true, approx: !!known[1], unknown: false, raw };
+  }
+
+  // ---- 平面の計算（m、x 東・y 北） ----
+  function localOf(lon0, lat0) {
+    const kx = M_LON * Math.cos(lat0 * Math.PI / 180);
+    return { to: (lon, lat) => [(lon - lon0) * kx, (lat - lat0) * M_LAT], back: (x, y) => [lon0 + x / kx, lat0 + y / M_LAT] };
+  }
+
+  function area2(ring) {
+    let a = 0;
+    for (let i = 0, n = ring.length; i < n; i++) {
+      const p = ring[i], q = ring[(i + 1) % n];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a / 2;
+  }
+
+  function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+
+  /** 重なる点と、まっすぐ並ぶ点（2° 未満の折れ。壁の途中の出入口も）を除く。 */
+  function clean(ring, keep) {
+    let pts = ring.filter((p, i) => i === 0 || Math.hypot(p[0] - ring[i - 1][0], p[1] - ring[i - 1][1]) > 0.01);
+    if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 0.01) pts.pop();
+    let changed = true;
+    while (changed && pts.length > 3) {
+      changed = false;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[(i + pts.length - 1) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
+        if (keep && keep(b)) continue;
+        const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+        if (l1 < 0.01 || l2 < 0.01 || Math.abs(cross(a, b, c)) / (l1 * l2) < Math.sin(2 * Math.PI / 180)) {
+          pts.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return pts;
+  }
+
+  function convex(ring) {
+    let sign = 0;
+    for (let i = 0, n = ring.length; i < n; i++) {
+      const c = cross(ring[i], ring[(i + 1) % n], ring[(i + 2) % n]);
+      if (Math.abs(c) < 1e-9) continue;
+      if (sign === 0) sign = Math.sign(c);
+      else if (Math.sign(c) !== sign) return false;
+    }
+    return true;
+  }
+
+  function hull(points) {
+    const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (p.length < 3) return p;
+    const lower = [], upper = [];
+    for (const q of p) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+      lower.push(q);
+    }
+    for (let i = p.length - 1; i >= 0; i--) {
+      const q = p[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+      upper.push(q);
+    }
+    return lower.slice(0, -1).concat(upper.slice(0, -1));
+  }
+
+  /** 面積のいちばん小さい外接長方形: 中心、長い辺の向き（単位ベクトル）、長い辺・短い辺の半分。 */
+  function box(points) {
+    const h = hull(points);
+    let best = null;
+    for (let i = 0; i < h.length; i++) {
+      const a = h[i], b = h[(i + 1) % h.length];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-9) continue;
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const p of h) {
+        const u = p[0] * ux + p[1] * uy, v = -p[0] * uy + p[1] * ux;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      const area = (u1 - u0) * (v1 - v0);
+      if (!best || area < best.area - 1e-9) best = { area, ux, uy, u0, u1, v0, v1 };
+    }
+    if (!best) return null;
+    let { ux, uy, u0, u1, v0, v1 } = best;
+    if (v1 - v0 > u1 - u0) {
+      // The long side first.
+      [ux, uy] = [-uy, ux];
+      [u0, u1, v0, v1] = [v0, v1, -u1, -u0];
+    }
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    return { c: [cu * ux - cv * uy, cu * uy + cv * ux], a: [ux, uy], hu: (u1 - u0) / 2, hv: (v1 - v0) / 2 };
+  }
+
+  /** 凸の多角形（反時計回り）で切った多角形（Sutherland–Hodgman）。 */
+  function clip(subject, region) {
+    let out = subject;
+    for (let i = 0; i < region.length && out.length; i++) {
+      const a = region[i], b = region[(i + 1) % region.length];
+      const inside = p => cross(a, b, p) >= -1e-9;
+      const cut = (p, q) => {
+        const dp = cross(a, b, p), dq = cross(a, b, q), t = dp / (dp - dq);
+        return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      };
+      const input = out;
+      out = [];
+      for (let j = 0; j < input.length; j++) {
+        const p = input[j], q = input[(j + 1) % input.length];
+        if (inside(q)) {
+          if (!inside(p)) out.push(cut(p, q));
+          out.push(q);
+        } else if (inside(p)) out.push(cut(p, q));
+      }
+    }
+    return out;
+  }
+
+  /** 線分 p→q の凸の多角形の中の部分の t（0〜1）、なければ null（Cyrus–Beck）。 */
+  function segmentIn(p, q, region) {
+    let t0 = 0, t1 = 1;
+    for (let i = 0; i < region.length; i++) {
+      const a = region[i], b = region[(i + 1) % region.length];
+      const dp = cross(a, b, p), dq = cross(a, b, q);
+      if (dp < -1e-9 && dq < -1e-9) return null;
+      if (dp >= -1e-9 && dq >= -1e-9) continue;
+      const t = dp / (dp - dq);
+      if (dp < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      if (t0 > t1 + 1e-12) return null;
+    }
+    return [t0, t1];
+  }
+
+  // ---- 三角形に分ける（耳を切る。穴は橋でつなぐ） ----
+  function insideTri(a, b, c, p) {
+    return cross(a, b, p) > 1e-12 && cross(b, c, p) > 1e-12 && cross(c, a, p) > 1e-12;
+  }
+
+  function segmentsCross(a, b, c, d) {
+    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    return ((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12));
+  }
+
+  /**
+   * 2D の外側の輪（反時計回り）と穴（時計回り）を三角形に。答えは点の番号（輪を順につないだ並びでの）の 3 つ組。
+   */
+  function triangulate(outer, holes) {
+    const pts = outer.concat(...holes);
+    let poly = outer.map((_, i) => i);
+    let offset = outer.length;
+    const holeIdx = holes.map(h => { const idx = h.map((_, i) => offset + i); offset += h.length; return idx; });
+    // The holes by their rightmost point, from the right.
+    holeIdx.sort((h1, h2) => Math.max(...h2.map(i => pts[i][0])) - Math.max(...h1.map(i => pts[i][0])));
+    const edgesOf = idx => idx.map((i, k) => [i, idx[(k + 1) % idx.length]]);
+    for (const h of holeIdx) {
+      const mk = h.reduce((best, i, k) => (pts[i][0] > pts[h[best]][0] ? k : best), 0);
+      const m = h[mk];
+      const others = [edgesOf(poly), ...holeIdx.filter(x => x !== h).map(edgesOf), edgesOf(h)].flat();
+      let bestK = -1, bestD = Infinity;
+      for (let k = 0; k < poly.length; k++) {
+        const v = poly[k];
+        const d = Math.hypot(pts[v][0] - pts[m][0], pts[v][1] - pts[m][1]);
+        if (d >= bestD) continue;
+        const blocked = others.some(([e0, e1]) => e0 !== v && e1 !== v && e0 !== m && e1 !== m &&
+          segmentsCross(pts[m], pts[v], pts[e0], pts[e1]));
+        if (!blocked) { bestD = d; bestK = k; }
+      }
+      if (bestK < 0) continue;
+      const ring = h.slice(mk).concat(h.slice(0, mk));
+      poly = poly.slice(0, bestK + 1).concat(ring, [m, poly[bestK]], poly.slice(bestK + 1));
+    }
+    const tris = [];
+    let guard = 0;
+    while (poly.length > 3 && guard++ < 100000) {
+      let cut = false;
+      for (let k = 0; k < poly.length; k++) {
+        const i0 = poly[(k + poly.length - 1) % poly.length], i1 = poly[k], i2 = poly[(k + 1) % poly.length];
+        const a = pts[i0], b = pts[i1], c = pts[i2];
+        if (cross(a, b, c) <= 1e-12) continue;
+        let ear = true;
+        for (const j of poly) {
+          if (j === i0 || j === i1 || j === i2) continue;
+          const p = pts[j];
+          if ((p[0] === a[0] && p[1] === a[1]) || (p[0] === b[0] && p[1] === b[1]) || (p[0] === c[0] && p[1] === c[1])) continue;
+          if (insideTri(a, b, c, p)) { ear = false; break; }
+        }
+        if (!ear) continue;
+        tris.push([i0, i1, i2]);
+        poly.splice(k, 1);
+        cut = true;
+        break;
+      }
+      if (!cut) {
+        // Nothing left that is an ear (points on a line): dropped the flattest.
+        let k = 0, flat = Infinity;
+        for (let j = 0; j < poly.length; j++) {
+          const c = Math.abs(cross(pts[poly[(j + poly.length - 1) % poly.length]], pts[poly[j]], pts[poly[(j + 1) % poly.length]]));
+          if (c < flat) { flat = c; k = j; }
+        }
+        poly.splice(k, 1);
+      }
+    }
+    if (poly.length === 3 && cross(pts[poly[0]], pts[poly[1]], pts[poly[2]]) > 1e-12) tris.push(poly.slice());
+    return tris;
+  }
+
+  /** 3D の面（外側の輪と穴）を三角形に: 法線のいちばん大きい軸を落とした 2D で。 */
+  function triangulate3d(rings) {
+    const n = newell(rings[0]);
+    const ax = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
+    const drop = ax[2] >= ax[0] && ax[2] >= ax[1] ? 2 : ax[0] >= ax[1] ? 0 : 1;
+    const flip = n[drop] < 0;
+    const to2 = p => {
+      const q = drop === 2 ? [p[0], p[1]] : drop === 0 ? [p[1], p[2]] : [p[2], p[0]];
+      return flip ? [q[1], q[0]] : q;
+    };
+    const outer = rings[0].map(to2);
+    const holes = rings.slice(1).map(r => r.map(to2));
+    if (area2(outer) < 0) { outer.reverse(); }
+    const fixedHoles = holes.map(h => (area2(h) > 0 ? h.slice().reverse() : h));
+    // Reversing changes the numbering: mapped back to the rings' own order.
+    const order = [];
+    let offset = 0;
+    const outerOrder = area2(rings[0].map(to2)) < 0 ? rings[0].map((_, i) => rings[0].length - 1 - i) : rings[0].map((_, i) => i);
+    order.push(...outerOrder.map(i => i + offset));
+    offset += rings[0].length;
+    holes.forEach((h, k) => {
+      const reversed = area2(h) > 0;
+      order.push(...h.map((_, i) => (reversed ? h.length - 1 - i : i) + offset));
+      offset += h.length;
+    });
+    return triangulate(outer, fixedHoles).map(t => t.map(i => order[i]));
+  }
+
+  function newell(ring) {
+    let x = 0, y = 0, z = 0;
+    for (let i = 0, n = ring.length; i < n; i++) {
+      const p = ring[i], q = ring[(i + 1) % n];
+      x += (p[1] - q[1]) * (p[2] + q[2]);
+      y += (p[2] - q[2]) * (p[0] + q[0]);
+      z += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  }
+
+  /** 凸の小片（反時計回り）をつないだ輪（使われるのが 1 回の辺をたどる）。つなげなければ null。 */
+  function merge(pieces) {
+    const key = p => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
+    const used = new Map();
+    const point = new Map();
+    for (const piece of pieces) {
+      for (let i = 0; i < piece.length; i++) {
+        const a = key(piece[i]), b = key(piece[(i + 1) % piece.length]);
+        if (a === b) continue;
+        point.set(a, piece[i]);
+        const back = `${b}>${a}`;
+        if (used.has(back)) used.delete(back);
+        else used.set(`${a}>${b}`, [a, b]);
+      }
+    }
+    const next = new Map();
+    for (const [a, b] of used.values()) {
+      if (next.has(a)) return null;
+      next.set(a, b);
+    }
+    const rings = [];
+    const seen = new Set();
+    for (const start of next.keys()) {
+      if (seen.has(start)) continue;
+      const ring = [];
+      let k = start, guard = 0;
+      while (!seen.has(k) && guard++ < 100000) {
+        seen.add(k);
+        ring.push(point.get(k));
+        k = next.get(k);
+        if (k === undefined) return null;
+      }
+      if (k !== start) return null;
+      const c = clean(ring);
+      if (c.length >= 3 && area2(c) > 1e-6) rings.push(c);
+    }
+    return rings;
+  }
+
+  // ---- 屋根 ----
+  /** 屋根の高さの関数と、その平らな部分（凸、反時計回り。u: 棟の向き、v: その左）。 */
+  function roofPlan(shape, hu, hv, e, rh) {
+    if (shape === "gabled") {
+      return { z: (u, v) => e + rh * Math.max(0, 1 - Math.abs(v) / hv), regions: [
+        [[-hu, 0], [hu, 0], [hu, hv], [-hu, hv]], [[-hu, -hv], [hu, -hv], [hu, 0], [-hu, 0]]] };
+    }
+    if (shape === "hipped") {
+      const h = Math.min(hu, hv), ru = hu - h, rv = hv - h;
+      const dedupe = r => r.filter((p, i) => Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]) > 1e-9);
+      return { z: (u, v) => e + rh * Math.max(0, Math.min(hu - Math.abs(u), hv - Math.abs(v)) / h), regions: [
+        dedupe([[-ru, rv], [ru, rv], [hu, hv], [-hu, hv]]),
+        dedupe([[-hu, -hv], [hu, -hv], [ru, -rv], [-ru, -rv]]),
+        dedupe([[ru, -rv], [hu, -hv], [hu, hv], [ru, rv]]),
+        dedupe([[-hu, -hv], [-ru, -rv], [-ru, rv], [-hu, hv]]),
+      ].filter(r => r.length >= 3 && Math.abs(area2(r)) > 1e-9).map(r => (area2(r) < 0 ? r.reverse() : r)) };
+    }
+    if (shape === "pyramidal") {
+      return { z: (u, v) => e + rh * Math.max(0, Math.min((hu - Math.abs(u)) / hu, (hv - Math.abs(v)) / hv)), regions: [
+        [[0, 0], [hu, -hv], [hu, hv]], [[0, 0], [hu, hv], [-hu, hv]], [[0, 0], [-hu, hv], [-hu, -hv]], [[0, 0], [-hu, -hv], [hu, -hv]]] };
+    }
+    return null;
+  }
+
+  // ---- 1 つの立体（建物か部分） ----
+  /**
+   * 立体の面（m、z は地面から）。poly: {outer, inners}（反時計回り・時計回り）、doors: 壁の穴。
+   * 答え: { faces: [{kind, rings}], roof: 作った屋根の形, guessedRoof, doorsPlaced: [...], notes: [...] }
+   */
+  function volumeFaces(poly, v, doors) {
+    const faces = [], notes = [], placed = [];
+    const outer = poly.outer, inners = poly.inners || [];
+    const { base, eave, top } = v;
+    if (v.kind === "roof") {
+      // A roof on posts: its roof only.
+      faces.push({ kind: "roof", rings: [outer.map(p => [p[0], p[1], top])].concat(inners.map(r => r.map(p => [p[0], p[1], top]))) });
+      return { faces, shape: "flat", notes, placed };
+    }
+    let shape = v.shape;
+    let plan = null, frame = null;
+    if (shape !== "flat" && top - eave > 0.05) {
+      if (inners.length) {
+        notes.push("中庭のある屋根は平らにした");
+        shape = "flat";
+      } else {
+        const b = box(outer);
+        if (!b || b.hv < 0.5) shape = "flat";
+        else {
+          let a = b.a, hu = b.hu, hv = b.hv;
+          if (v.across && (shape === "gabled" || shape === "hipped")) { a = [-a[1], a[0]]; [hu, hv] = [hv, hu]; }
+          frame = { c: b.c, a, n: [-a[1], a[0]] };
+          if (shape === "skillion") {
+            let up = frame.n;
+            if (v.direction !== null && v.direction !== undefined) {
+              const rad = v.direction * Math.PI / 180;
+              up = [-Math.sin(rad), -Math.cos(rad)];
+            }
+            const s = outer.map(p => p[0] * up[0] + p[1] * up[1]);
+            const s0 = Math.min(...s), s1 = Math.max(...s);
+            plan = { z: (x, y) => eave + (top - eave) * ((x * up[0] + y * up[1]) - s0) / Math.max(s1 - s0, 1e-9), world: true, regions: null };
+          } else {
+            plan = roofPlan(shape, hu, hv, eave, top - eave);
+          }
+        }
+      }
+    } else shape = "flat";
+    const toUV = p => { const dx = p[0] - frame.c[0], dy = p[1] - frame.c[1]; return [dx * frame.a[0] + dy * frame.a[1], dx * frame.n[0] + dy * frame.n[1]]; };
+    const fromUV = q => [frame.c[0] + q[0] * frame.a[0] + q[1] * frame.n[0], frame.c[1] + q[0] * frame.a[1] + q[1] * frame.n[1]];
+    const zAt = p => {
+      if (!plan) return top;
+      if (plan.world) return plan.z(p[0], p[1]);
+      const q = toUV(p);
+      return plan.z(q[0], q[1]);
+    };
+    // Roof.
+    if (!plan) {
+      faces.push({ kind: "roof", rings: [outer.map(p => [p[0], p[1], top])].concat(inners.map(r => r.map(p => [p[0], p[1], top]))) });
+    } else if (plan.world) {
+      faces.push({ kind: "roof", rings: [outer.map(p => [p[0], p[1], zAt(p)])] });
+    } else {
+      const uv = outer.map(toUV);
+      const tris = convex(uv) ? null : triangulate(uv, []).map(t => t.map(i => uv[i]));
+      for (const region of plan.regions) {
+        let rings;
+        if (!tris) {
+          const r = clean(clip(uv, region));
+          rings = r.length >= 3 && area2(r) > 1e-4 ? [r] : [];
+        } else {
+          const pieces = tris.map(t => clean(clip(t, region))).filter(r => r.length >= 3 && area2(r) > 1e-4);
+          rings = merge(pieces) || pieces;
+        }
+        for (const r of rings) faces.push({ kind: "roof", rings: [r.map(q => { const p = fromUV(q); return [p[0], p[1], plan.z(q[0], q[1])]; })] });
+      }
+    }
+    // Walls: their tops follow the roof (breaks where an edge crosses from one part of the roof to the next).
+    const rings = [outer].concat(inners);
+    rings.forEach((ring, ri) => {
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], q = ring[(i + 1) % ring.length];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len < 0.01) continue;
+        let ts = [0, 1];
+        if (plan && !plan.world) {
+          const pu = toUV(p), qu = toUV(q);
+          for (const region of plan.regions) {
+            const s = segmentIn(pu, qu, region);
+            if (s) ts.push(s[0], s[1]);
+          }
+        }
+        ts = ts.sort((x, y) => x - y).filter((t, k, all) => k === 0 || t - all[k - 1] > 1e-7);
+        const at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        const tops = ts.map(t => { const xy = at(t); return [xy[0], xy[1], zAt(xy)]; });
+        const wall = [[p[0], p[1], base], [q[0], q[1], base]].concat(tops.slice().reverse());
+        const holes = [];
+        if (ri === 0) {
+          for (const d of doors || []) {
+            if (d.edge !== i || d.ring !== 0) continue;
+            const half = d.width / 2 / len;
+            let t0 = Math.max(d.t - half, 0.05 / len), t1 = Math.min(d.t + half, 1 - 0.05 / len);
+            if ((t1 - t0) * len < 0.3) { notes.push(`口 ${d.id} は壁に入らない（幅）`); continue; }
+            if (placed.some(o => o.edge === i && o.t0 < t1 && t0 < o.t1)) { notes.push(`口 ${d.id} はほかの口と重なる`); continue; }
+            const zTop = zAt(at(t0)), zTop1 = zAt(at(t1));
+            let lowTop = Math.min(zTop, zTop1);
+            for (let k = 0; k < tops.length; k++) if (ts[k] > t0 && ts[k] < t1) lowTop = Math.min(lowTop, tops[k][2]);
+            const bottom = base + Math.max(d.bottom, 0.1);
+            const topZ = Math.min(base + d.top, lowTop - 0.1);
+            if (topZ - bottom < 0.3) { notes.push(`口 ${d.id} は壁に入らない（高さ）`); continue; }
+            const a = at(t0), b = at(t1);
+            holes.push([[a[0], a[1], bottom], [a[0], a[1], topZ], [b[0], b[1], topZ], [b[0], b[1], bottom]]);
+            placed.push({ ...d, edge: i, t0, t1, a, b, bottomZ: bottom, topZ, normal: [(q[1] - p[1]) / len, -(q[0] - p[0]) / len] });
+          }
+        }
+        faces.push({ kind: "wall", rings: [wall].concat(holes) });
+      }
+    });
+    // Floor.
+    faces.push({ kind: "floor", rings: [outer.slice().reverse().map(p => [p[0], p[1], base])].concat(
+      inners.map(r => r.slice().reverse().map(p => [p[0], p[1], base]))) });
+    return { faces, shape, notes, placed };
+  }
+
+  // ---- 建物を集める ----
+  function ringOf(ids, nodes) {
+    if (ids.length < 4 || ids[0] !== ids[ids.length - 1]) return null;
+    const pts = [];
+    for (const id of ids.slice(0, -1)) {
+      const n = nodes.get(id);
+      if (!n) return null;
+      pts.push({ id, lon: n.lon, lat: n.lat });
+    }
+    return pts;
+  }
+
+  function assemble(wayIds, ways) {
+    const segs = wayIds.map(id => ways.get(id)).filter(w => w && w.nodes.length >= 2).map(w => w.nodes.slice());
+    const out = [];
+    while (segs.length) {
+      let cur = segs.shift(), guard = 0;
+      while (cur[0] !== cur[cur.length - 1] && guard++ < 10000) {
+        const end = cur[cur.length - 1];
+        const i = segs.findIndex(s => s[0] === end || s[s.length - 1] === end);
+        if (i < 0) break;
+        let s = segs.splice(i, 1)[0];
+        if (s[0] !== end) s = s.slice().reverse();
+        cur = cur.concat(s.slice(1));
+      }
+      if (cur.length >= 4 && cur[0] === cur[cur.length - 1]) out.push(cur);
+    }
+    return out;
+  }
+
+  function pointIn(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  /** 形（外側の輪と穴の、ノードの並び）: 閉じた way か、multipolygon の relation。 */
+  function shapesOf(kind, item, data) {
+    if (kind === "way") {
+      const r = ringOf(item.nodes, data.nodes);
+      return r ? [{ outer: r, inners: [] }] : [];
+    }
+    const outers = assemble(item.members.filter(m => m.type === "way" && m.role !== "inner").map(m => m.ref), data.ways)
+      .map(ids => ringOf(ids, data.nodes)).filter(Boolean);
+    const inners = assemble(item.members.filter(m => m.type === "way" && m.role === "inner").map(m => m.ref), data.ways)
+      .map(ids => ringOf(ids, data.nodes)).filter(Boolean);
+    const polys = outers.map(o => ({ outer: o, inners: [] }));
+    for (const inner of inners) {
+      const p = inner[0];
+      const host = polys.find(q => pointIn(p.lon, p.lat, q.outer.map(n => [n.lon, n.lat])));
+      if (host) host.inners.push(inner);
+    }
+    return polys;
+  }
+
+  function lifecycleOk(tags) {
+    return !NOT_BUILDINGS.has(String(tags.building || "").toLowerCase());
+  }
+
+  /** データの中の建物（建物ごとに部分つき）と、その数え。 */
+  function collect(data) {
+    const buildings = [], parts = [], notes = { open: 0, orphanParts: 0 };
+    const take = (kind, item) => {
+      const t = item.tags || {};
+      const isB = t.building !== undefined && lifecycleOk(t);
+      const isP = t["building:part"] !== undefined && t["building:part"] !== "no";
+      if (!isB && !isP) return;
+      if (kind === "relation" && t.type !== "multipolygon") return;
+      const shapes = shapesOf(kind, item, data);
+      if (!shapes.length) { notes.open++; return; }
+      const rec = { osm: `${kind === "way" ? "w" : "r"}${item.id}`, kind, osmId: item.id, tags: t, shapes };
+      if (isB) buildings.push(rec); else parts.push(rec);
+    };
+    for (const w of data.ways.values()) take("way", w);
+    for (const r of data.relations.values()) take("relation", r);
+    // Ways that are outers of a building relation: the relation's, not buildings of their own.
+    const inRelations = new Set();
+    for (const b of buildings) if (b.kind === "relation") {
+      const r = data.relations.get(b.osmId);
+      for (const m of r.members) if (m.type === "way") inRelations.add(`w${m.ref}`);
+    }
+    const kept = buildings.filter(b => !(b.kind === "way" && inRelations.has(b.osm)));
+    for (const b of kept) b.parts = [];
+    for (const p of parts) {
+      const ring = p.shapes[0].outer;
+      const cx = ring.reduce((s, n) => s + n.lon, 0) / ring.length, cy = ring.reduce((s, n) => s + n.lat, 0) / ring.length;
+      const host = kept.find(b => b.shapes.some(s => pointIn(cx, cy, s.outer.map(n => [n.lon, n.lat]))));
+      if (host) host.parts.push(p); else notes.orphanParts++;
+    }
+    return { buildings: kept, notes };
+  }
+
+  /** 立体の高さ（m）: height のタグ、なければ階数×階の高さ、なければ種類の既定。 */
+  function heightsOf(tags, hostTags, opt) {
+    const floor = opt.floor;
+    const roof = roofOf(tags);
+    const useRoof = opt.roofs && roof.shape !== "flat";
+    const part = tags["building:part"] && tags["building:part"] !== "yes" ? tags["building:part"] : "";
+    const kind = String(tags.building || part || hostTags.building || "yes").toLowerCase();
+    let base = length(tags.min_height);
+    if (base === null && count(tags["building:min_level"]) !== null) base = count(tags["building:min_level"]) * floor;
+    base = base || 0;
+    let roofH = length(tags["roof:height"]);
+    if (roofH === null && count(tags["roof:levels"]) !== null && useRoof) roofH = count(tags["roof:levels"]) * floor;
+    let top = length(tags.height), eave = null, from = "height";
+    const levels = count(tags["building:levels"]);
+    if (top === null || top <= 0) {
+      if (levels !== null && levels > 0) { from = "levels"; eave = levels * floor; }
+      else { from = "kind"; eave = (opt.kindHeights[kind] !== undefined ? opt.kindHeights[kind] : opt.kindHeights.yes); }
+      top = null;
+    }
+    return { base, top, eave, roofH, from, kind, roof, useRoof };
+  }
+
+  /** 屋根の高さ（タグがなければ短い辺の半分×tan 30°、6 m まで）。 */
+  function guessRoof(outer) {
+    const b = box(outer);
+    return b ? Math.min(6, b.hv * Math.tan(Math.PI / 6)) : 0;
+  }
+
+  /**
+   * 1 棟を作る。答え: id・名前・種類・LOD・高さ・軒・出典・平面形（lon, lat）・面（lon, lat, z）・口。
+   */
+  function model(rec, data, opt, extra) {
+    opt = Object.assign({}, DEFAULTS, opt || {});
+    const id = `OSM-${rec.osm}`;
+    const ring0 = rec.shapes[0].outer;
+    const lon0 = ring0.reduce((s, n) => s + n.lon, 0) / ring0.length, lat0 = ring0.reduce((s, n) => s + n.lat, 0) / ring0.length;
+    const L = localOf(lon0, lat0);
+    const notes = [];
+    const toLocal = (shape) => {
+      const fix = (ring, ccw) => {
+        let pts = ring.map(n => Object.assign(L.to(n.lon, n.lat), { node: n.id }));
+        const a = area2(pts);
+        if ((a < 0) === ccw) pts = pts.reverse();
+        return pts;
+      };
+      return { outer: fix(shape.outer, true), inners: shape.inners.map(r => fix(r, false)) };
+    };
+    const override = (extra && extra.height) || null;
+    const volumes = rec.parts && rec.parts.length ? rec.parts : [rec];
+    const entrances = new Map();
+    if (opt.doors) {
+      for (const s of rec.shapes) for (const n of s.outer) {
+        const node = data.nodes.get(n.id);
+        const t = (node && node.tags) || {};
+        if (t.entrance !== undefined || t.door !== undefined) {
+          if (t.entrance === "no" || t.door === "no") continue;
+          entrances.set(n.id, node);
+        }
+      }
+    }
+    const manual = (extra && extra.openings) || [];
+    const faces = [], openings = [];
+    let top = 0, eaveMax = 0, from = new Set(), roofMade = false, roofGuessed = false, roofApprox = false, unknownRoof = false;
+    const doorsLeft = new Map([...entrances.keys()].map(k => [k, true]));
+    for (const vol of volumes) {
+      const h = heightsOf(vol.tags, rec.tags, opt);
+      for (const shape of vol.shapes) {
+        const poly = toLocal(shape);
+        // An entrance on a straight wall goes with the points in line: the wall one face, the entrance on it.
+        poly.outer = clean(poly.outer);
+        poly.inners = poly.inners.map(r => clean(r)).filter(r => r.length >= 3);
+        if (poly.outer.length < 3 || Math.abs(area2(poly.outer)) < 0.5) continue;
+        let base = h.base, eave = h.eave, tp = h.top;
+        let roofH = h.roofH;
+        const shapeName = h.useRoof ? h.roof.shape : "flat";
+        if (shapeName !== "flat" && roofH === null) { roofH = guessRoof(poly.outer); roofGuessed = true; }
+        if (override !== null && volumes.length === 1) { tp = override; eave = null; from.add("manual"); }
+        else from.add(h.from);
+        if (tp === null) tp = eave + (shapeName !== "flat" ? roofH : 0);
+        if (eave === null) eave = shapeName !== "flat" ? Math.max(base + 0.5, tp - roofH) : tp;
+        if (tp <= base + 0.3) { notes.push(`${vol.osm} は高さが低すぎる（${base}〜${tp} m）`); continue; }
+        // Doors on this outline: entrances that are its corners (on a straight wall).
+        const doors = [];
+        if (base <= 0.5) {
+          for (const [nid, node] of entrances) {
+            if (!doorsLeft.get(nid)) continue;
+            const [x, y] = L.to(node.lon, node.lat);
+            const hit = onWall(poly.outer, x, y);
+            if (!hit) continue;
+            const t = node.tags || {};
+            const type = String(t.entrance && t.entrance !== "yes" ? t.entrance : (t.door && t.door !== "yes" ? t.door : "yes")).toLowerCase();
+            let size = opt.doorSizes[type === "overhead" ? "garage" : type] || opt.doorSizes.yes;
+            if (h.kind === "hangar" && (type === "garage" || type === "service" || type === "overhead" || type === "main")) size = opt.doorSizes.hangar;
+            const w = length(t.width) || length(t["door:width"]) || size[0];
+            const ht = length(t.height) || length(t["door:height"]) || size[1];
+            doors.push({ id: `OSM-n${nid}`, node: nid, ring: 0, edge: hit.edge, t: hit.t, width: w, bottom: 0, top: ht,
+              kind: "扉", name: t.name || t.ref || "", note: `OSM の出入口（${t.entrance !== undefined ? "entrance=" + t.entrance : "door=" + t.door}）` });
+          }
+          for (const m of manual) {
+            const [x, y] = L.to(m.lon, m.lat);
+            const hit = onWall(poly.outer, x, y, 1.0);
+            if (!hit) continue;
+            doors.push({ id: m.id, ring: 0, edge: hit.edge, t: hit.t, width: m.width, bottom: m.bottom, top: m.top, kind: m.kind,
+              name: m.name || "", note: m.note || "ツールで追加", manual: true });
+          }
+        }
+        const made = volumeFaces(poly, { base, eave, top: tp, shape: shapeName, across: vol.tags["roof:orientation"] === "across",
+          direction: direction(vol.tags["roof:direction"]), kind: h.kind === "roof" ? "roof" : "" }, doors);
+        if (made.shape !== "flat") { roofMade = true; if (h.roof.approx) roofApprox = true; }
+        if (h.roof.unknown) unknownRoof = true;
+        notes.push(...made.notes.map(n => `${vol.osm}: ${n}`));
+        for (const f of made.faces) faces.push(f);
+        for (const d of made.placed) {
+          if (d.node !== undefined) doorsLeft.set(d.node, false);
+          const facing = (Math.atan2(d.normal[0], d.normal[1]) * 180 / Math.PI + 360) % 360;
+          openings.push({ id: d.id, building: id, name: d.name, kind: d.kind, facing: Math.round(facing * 10) / 10,
+            bottom: d.bottom, top: Math.round((d.topZ - base) * 100) / 100, line: [L.back(d.a[0], d.a[1]), L.back(d.b[0], d.b[1])],
+            note: d.note, manual: !!d.manual });
+        }
+        top = Math.max(top, tp);
+        eaveMax = Math.max(eaveMax, eave);
+      }
+    }
+    const cornerDoors = [...doorsLeft.values()].filter(Boolean).length;
+    if (cornerDoors) notes.push(`出入口 ${cornerDoors} 個は角か低い部分にあり口にしていない`);
+    if (!faces.length) return null;
+    const lod = openings.length ? 3 : roofMade ? 2 : 1;
+    const estimated = [];
+    if (from.has("levels")) estimated.push("高さは階数から推定");
+    if (from.has("kind")) estimated.push("高さは種類から推定");
+    if (from.has("manual")) estimated.push("高さは手入力");
+    if (roofGuessed && roofMade) estimated.push("屋根の高さは推定");
+    if (roofApprox) estimated.push("屋根は近い形");
+    if (unknownRoof) estimated.push("知らない屋根の形は平ら");
+    const source = estimated.length ? `OSM（${estimated.join("・")}）` : "OSM";
+    const lonlat = p => { const q = L.back(p[0], p[1]); return [round(q[0], 7), round(q[1], 7), round(p[2], 2)]; };
+    const footprint = [];
+    for (const s of rec.shapes) {
+      const poly = toLocal(s);
+      // Esri の向き: 外側は時計回り、穴は反時計回り。
+      footprint.push(poly.outer.slice().reverse().map(p => L.back(p[0], p[1]).map(v => round(v, 7))));
+      for (const r of poly.inners) footprint.push(r.slice().reverse().map(p => L.back(p[0], p[1]).map(v => round(v, 7))));
+    }
+    return {
+      id, osm: rec.osm, name: rec.tags.name || rec.tags["name:ja"] || "", kind: String(rec.tags.building || "yes"), lod,
+      height: round(top, 2), eave: round(eaveMax, 2), base: 0, heightFrom: [...from], source, notes,
+      footprint, faces: faces.map(f => ({ kind: f.kind, rings: f.rings.map(r => r.map(lonlat)), triangles: triangulate3d(f.rings) })),
+      openings, center: [round(lon0, 7), round(lat0, 7)],
+    };
+  }
+
+  function round(v, n) { const k = Math.pow(10, n); return Math.round(v * k) / k; }
+
+  /** 点が壁（外側の輪の辺）の上にあるか: 辺の番号と t。角（両端から 0.3 m 以内）は外す。 */
+  function onWall(ring, x, y, tolerance) {
+    let best = null;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      const dx = q[0] - p[0], dy = q[1] - p[1], len2 = dx * dx + dy * dy;
+      if (len2 < 1e-6) continue;
+      const t = ((x - p[0]) * dx + (y - p[1]) * dy) / len2;
+      const len = Math.sqrt(len2);
+      if (t * len < 0.3 || (1 - t) * len < 0.3) continue;
+      const d = Math.abs((x - p[0]) * dy - (y - p[1]) * dx) / len;
+      if (d <= (tolerance || 0.3) && (!best || d < best.d)) best = { edge: i, t, d };
+    }
+    return best;
+  }
+
+  /** データ全体 → 建物の一覧と数え。extras: 建物 ID → {height, openings}（画面で直したもの）。 */
+  function buildAll(data, opt, extras) {
+    opt = Object.assign({}, DEFAULTS, opt || {});
+    const { buildings, notes } = collect(data);
+    const out = [];
+    for (const rec of buildings) {
+      const m = model(rec, data, opt, extras && extras[`OSM-${rec.osm}`]);
+      if (m) out.push(m);
+    }
+    return { buildings: out, notes };
+  }
+
+  /** 出力ファイル（MIKAGE の建物ファイル）。 */
+  function fileOf(buildings, meta) {
+    const day = meta.sourceDate || new Date().toISOString().slice(0, 10);
+    return {
+      format: FORMAT, version: VERSION, source: "OSM", sourceDate: day,
+      attribution: "© OpenStreetMap contributors（ODbL）", tool: "tools/osm_buildings.html", made: meta.made || new Date().toISOString(),
+      bbox: meta.bbox || null, options: meta.options || {},
+      buildings: buildings.map(b => ({ id: b.id, name: b.name, kind: b.kind, lod: b.lod, height: b.height, eave: b.eave, base: b.base,
+        source: b.source, footprint: b.footprint, faces: b.faces })),
+      openings: buildings.flatMap(b => b.openings.map(o => ({ id: o.id, building: o.building, name: o.name, kind: o.kind, facing: o.facing,
+        bottom: o.bottom, top: o.top, line: o.line.map(p => [round(p[0], 7), round(p[1], 7)]), note: o.note }))),
+    };
+  }
+
+  return { FORMAT, VERSION, DEFAULTS, KIND_HEIGHTS, DOOR_SIZES, ROOF_SHAPES, parseOverpass, parseOsmXml, parseAny, overpassQuery,
+    length, count, direction, roofOf, localOf, area2, box, clip, triangulate, triangulate3d, newell, merge, roofPlan, volumeFaces,
+    collect, heightsOf, model, buildAll, fileOf, onWall, pointIn };
+})();
+if (typeof module !== "undefined") module.exports = OsmLod;
+</script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const STORE = "mikage-osm-buildings";
+  const MAX_SIDE = 2000;
+  const TILES = {
+    osm: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", max: 19, credit: "© OpenStreetMap contributors" },
+    pale: { url: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", max: 18, credit: "地理院タイル（淡色地図）" },
+    photo: { url: "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", max: 18, credit: "地理院タイル（写真）" },
+    none: { url: "", max: 21, credit: "" },
+  };
+  const KINDS = ["扉", "窓", "軒下", "すき間", "その他"];
+
+  // ---- 保存しておく設定（この PC のブラウザに） ----
+  const prefs = (() => {
+    try { return JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch (e) { return {}; }
+  })();
+  function keep() {
+    try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) { /* 保存できなくても動く */ }
+  }
+
+  // ---- 状態 ----
+  const state = {
+    bbox: prefs.bbox || null, data: null, records: [], models: new Map(), extras: {}, selected: null, adding: false,
+    collectNotes: null, origin: null,
+  };
+
+  function options() {
+    return {
+      floor: Math.max(1, parseFloat($("floor").value) || 3),
+      roofs: $("roofs").checked, doors: $("doors").checked,
+      kindHeights: Object.assign({}, OsmLod.KIND_HEIGHTS, prefs.kindHeights || {}),
+      doorSizes: Object.assign({}, OsmLod.DOOR_SIZES, prefs.doorSizes || {}),
+    };
+  }
+
+  // ---- 地図（タイルを並べるだけの地図。ライブラリなし） ----
+  const map = (() => {
+    const canvas = $("map"), ctx = canvas.getContext("2d");
+    const tiles = new Map();
+    let z = prefs.z || 15, cx = 0, cy = 0, W = 0, H = 0, dpr = 1;
+    const world = zz => 256 * Math.pow(2, zz);
+    const px = (lon, lat, zz = z) => {
+      const s = Math.sin(lat * Math.PI / 180);
+      return [(lon + 180) / 360 * world(zz), (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world(zz)];
+    };
+    const unpx = (x, y, zz = z) => {
+      const lon = x / world(zz) * 360 - 180;
+      const n = Math.PI - 2 * Math.PI * y / world(zz);
+      return [lon, 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))];
+    };
+    const center = prefs.center || [139.7550, 35.2950];
+    [cx, cy] = px(center[0], center[1]);
+    const toScreen = (lon, lat) => { const [x, y] = px(lon, lat); return [x - cx + W / 2, y - cy + H / 2]; };
+    const toLonLat = (sx, sy) => unpx(sx - W / 2 + cx, sy - H / 2 + cy);
+    let overlay = () => {}, onClick = () => {}, onRect = () => {};
+    let drag = null, rectMode = false, rectDraw = null, pending = false;
+
+    function source() { return TILES[$("tiles").value] || TILES.osm; }
+    function tile(zz, x, y) {
+      const src = source();
+      if (!src.url) return null;
+      const key = `${$("tiles").value}/${zz}/${x}/${y}`;
+      let t = tiles.get(key);
+      if (!t) {
+        t = new Image();
+        t.crossOrigin = "anonymous";
+        t.onload = redraw;
+        t.onerror = () => { t.failed = true; };
+        t.src = src.url.replace("{z}", zz).replace("{x}", x).replace("{y}", y);
+        tiles.set(key, t);
+        if (tiles.size > 600) tiles.delete(tiles.keys().next().value);
+      }
+      return t;
+    }
+    function draw() {
+      pending = false;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--ground") || "#e8e8e8";
+      ctx.fillRect(0, 0, W, H);
+      const n = Math.pow(2, z);
+      const x0 = Math.floor((cx - W / 2) / 256), x1 = Math.floor((cx + W / 2) / 256);
+      const y0 = Math.max(0, Math.floor((cy - H / 2) / 256)), y1 = Math.min(n - 1, Math.floor((cy + H / 2) / 256));
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        const t = tile(z, ((tx % n) + n) % n, ty);
+        if (t && t.complete && !t.failed && t.naturalWidth) ctx.drawImage(t, Math.round(tx * 256 - cx + W / 2), Math.round(ty * 256 - cy + H / 2), 256, 256);
+      }
+      overlay(ctx, toScreen, z);
+      if (rectDraw) {
+        ctx.strokeStyle = "#d32f2f"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        const [a, b] = rectDraw;
+        ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+        ctx.setLineDash([]);
+      }
+      $("credit").textContent = [source().credit, "建物: © OpenStreetMap contributors"].filter(Boolean).join("　");
+      scale();
+    }
+    function scale() {
+      const lat = toLonLat(W / 2, H / 2)[1];
+      const mPerPx = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z);
+      const nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+      const m = nice.find(v => v / mPerPx >= 60) || 10000;
+      $("scale").style.width = `${Math.round(m / mPerPx)}px`;
+      $("scale").textContent = m >= 1000 ? `${m / 1000} km` : `${m} m`;
+    }
+    function redraw() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      dpr = window.devicePixelRatio || 1;
+      W = Math.max(1, r.width); H = Math.max(1, r.height);
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+      draw();
+    }
+    function zoomAt(sx, sy, dz) {
+      const nz = Math.max(3, Math.min(source().max, z + dz));
+      if (nz === z) return;
+      const [lon, lat] = toLonLat(sx, sy);
+      z = nz;
+      const [x, y] = px(lon, lat);
+      cx = x - (sx - W / 2); cy = y - (sy - H / 2);
+      remember();
+      redraw();
+    }
+    function remember() {
+      prefs.center = toLonLat(W / 2, H / 2); prefs.z = z; keep();
+    }
+    const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    canvas.addEventListener("pointerdown", e => {
+      canvas.setPointerCapture(e.pointerId);
+      const p = pos(e);
+      drag = { start: p, last: p, moved: false, rect: rectMode };
+      if (rectMode) rectDraw = [p, p];
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const p = pos(e);
+      if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 4) drag.moved = true;
+      if (drag.rect) rectDraw = [drag.start, p];
+      else { cx -= p[0] - drag.last[0]; cy -= p[1] - drag.last[1]; }
+      drag.last = p;
+      redraw();
+    });
+    canvas.addEventListener("pointerup", e => {
+      if (!drag) return;
+      const p = pos(e), d = drag;
+      drag = null;
+      if (d.rect) {
+        rectDraw = null;
+        setRect(false);
+        if (d.moved) {
+          const a = toLonLat(...d.start), b = toLonLat(...p);
+          onRect({ s: Math.min(a[1], b[1]), w: Math.min(a[0], b[0]), n: Math.max(a[1], b[1]), e: Math.max(a[0], b[0]) });
+        }
+      } else if (!d.moved) onClick(...toLonLat(...p), p);
+      else remember();
+      redraw();
+    });
+    canvas.addEventListener("wheel", e => { e.preventDefault(); zoomAt(...pos(e), e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    canvas.addEventListener("dblclick", e => zoomAt(...pos(e), 1));
+    function setRect(on) { rectMode = on; canvas.style.cursor = on ? "crosshair" : ""; $("btnRect").classList.toggle("on", on); }
+    new ResizeObserver(resize).observe(canvas.parentElement);
+    return {
+      redraw, resize, setRect, toScreen, toLonLat,
+      set overlay(f) { overlay = f; }, set onClick(f) { onClick = f; }, set onRect(f) { onRect = f; },
+      get z() { return z; },
+      view() { const a = toLonLat(0, H), b = toLonLat(W, 0); return { s: a[1], w: a[0], n: b[1], e: b[0] }; },
+      goTo(lon, lat, zz) { if (zz) z = Math.max(3, Math.min(source().max, zz)); [cx, cy] = px(lon, lat); remember(); redraw(); },
+      fit(b) {
+        for (let zz = source().max; zz >= 3; zz--) {
+          const [x0, y0] = px(b.w, b.n, zz), [x1, y1] = px(b.e, b.s, zz);
+          if (x1 - x0 < W * 0.9 && y1 - y0 < H * 0.9) { z = zz; break; }
+        }
+        [cx, cy] = px((b.w + b.e) / 2, (b.s + b.n) / 2);
+        remember(); redraw();
+      },
+    };
+  })();
+
+  // ---- 範囲 ----
+  function sides(b) {
+    const lat = (b.s + b.n) / 2;
+    return [(b.e - b.w) * 111320 * Math.cos(lat * Math.PI / 180), (b.n - b.s) * 110574];
+  }
+  function showRange() {
+    const b = state.bbox;
+    if (!b) { $("range").textContent = "まだ決めていない（地図で四角く囲むか、いまの表示範囲を使う）"; $("btnLoad").disabled = $("source").value !== "file"; return; }
+    const [ew, ns] = sides(b);
+    // The limit is for asking the servers; a file is read as it is.
+    const big = (ew > MAX_SIDE || ns > MAX_SIDE) && $("source").value !== "file";
+    $("range").innerHTML = `東西 ${Math.round(ew).toLocaleString()} m・南北 ${Math.round(ns).toLocaleString()} m` +
+      (big ? `<br><span class="bad">${MAX_SIDE / 1000} km 四方まで（狭くする）</span>` : "");
+    $("btnLoad").disabled = big && $("source").value !== "file";
+  }
+  map.onRect = b => { state.bbox = b; prefs.bbox = b; keep(); showRange(); map.redraw(); };
+  $("btnRect").addEventListener("click", () => map.setRect(!$("btnRect").classList.contains("on")));
+  $("btnView").addEventListener("click", () => map.onRect(map.view()));
+
+  $("btnGo").addEventListener("click", go);
+  $("place").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  async function go() {
+    const t = $("place").value.trim();
+    const m = t.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,、\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) {
+      let a = +m[1], b = +m[2];
+      // 緯度, 経度 の順（日本の 35, 139 のように。逆でも経度が大きければ入れ替える）。
+      if (Math.abs(a) > 90) [a, b] = [b, a];
+      map.goTo(b, a, 16);
+      return;
+    }
+    if (!t) return;
+    status("地名を探しています…（Nominatim）");
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(t)}`);
+      const j = await r.json();
+      if (!j.length) { status(`見つからない: ${t}`, true); return; }
+      map.goTo(+j[0].lon, +j[0].lat, 16);
+      status(`${j[0].display_name}`);
+    } catch (e) {
+      status(`地名で探せない（${e.message}）。緯度, 経度 で入れる`, true);
+    }
+  }
+
+  // ---- 読み込み ----
+  function status(text, bad) { const s = $("status"); s.textContent = text; s.classList.toggle("bad", !!bad); }
+  $("source").addEventListener("change", () => {
+    const v = $("source").value;
+    $("overpassRow").hidden = v !== "overpass";
+    $("fileRow").hidden = v !== "file";
+    $("btnLoad").textContent = v === "file" ? "ファイルを読む" : "OSM から読む";
+    prefs.source = v; keep(); showRange();
+  });
+  $("overpass").addEventListener("change", () => { prefs.overpass = $("overpass").value.trim(); keep(); });
+  $("btnLoad").addEventListener("click", load);
+  async function load() {
+    const v = $("source").value;
+    try {
+      let text;
+      if (v === "file") {
+        const f = $("file").files[0];
+        if (!f) { status("ファイルを選ぶ", true); return; }
+        status(`${f.name} を読んでいます…`);
+        text = await f.text();
+      } else {
+        const b = state.bbox;
+        if (!b) { status("先に範囲を決める", true); return; }
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 200000);
+        $("btnLoad").disabled = true;
+        try {
+          if (v === "overpass") {
+            status("Overpass API に問い合わせています…（広いと 1 分ほど）");
+            const r = await fetch($("overpass").value.trim(), { method: "POST", signal: ctrl.signal,
+              body: new URLSearchParams({ data: OsmLod.overpassQuery(b.s, b.w, b.n, b.e) }) });
+            if (r.status === 429 || r.status === 504) throw new Error(`サーバーが混んでいる（${r.status}）。少し待ってもう一度、か別のサーバー`);
+            if (!r.ok) throw new Error(`Overpass API の答えが ${r.status}`);
+            text = await r.text();
+          } else {
+            status("OSM API に問い合わせています…");
+            const r = await fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${b.w},${b.s},${b.e},${b.n}`, { signal: ctrl.signal });
+            if (r.status === 400) throw new Error("範囲が広すぎるか点が多すぎる（OSM API は 5 万点まで）。狭くするか Overpass で");
+            if (!r.ok) throw new Error(`OSM API の答えが ${r.status}`);
+            text = await r.text();
+          }
+        } finally {
+          clearTimeout(timer);
+          $("btnLoad").disabled = false;
+        }
+      }
+      state.data = OsmLod.parseAny(text);
+      state.extras = {};
+      state.selected = null;
+      if (v === "file" || !state.bbox) {
+        // A file: its range is that of its buildings.
+        let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity;
+        for (const rec of OsmLod.collect(state.data).buildings) for (const shape of rec.shapes) for (const p of shape.outer) {
+          s = Math.min(s, p.lat); n = Math.max(n, p.lat); w = Math.min(w, p.lon); e = Math.max(e, p.lon);
+        }
+        if (Number.isFinite(s)) {
+          state.bbox = { s, w, n, e };
+          showRange();
+          map.fit(state.bbox);
+        }
+      }
+      rebuild();
+    } catch (e) {
+      status(e.name === "AbortError" ? "時間がかかりすぎて止めた（範囲を狭くする）" : `読めない: ${e.message}`, true);
+    }
+  }
+
+  // ---- 作る ----
+  function rebuild() {
+    if (!state.data) return;
+    const t0 = performance.now();
+    const { buildings, notes } = OsmLod.collect(state.data);
+    state.records = buildings;
+    state.collectNotes = notes;
+    state.models = new Map();
+    const opt = options();
+    for (const rec of buildings) {
+      const m = OsmLod.model(rec, state.data, opt, state.extras[`OSM-${rec.osm}`]);
+      if (m) state.models.set(m.id, m);
+    }
+    const b = state.bbox;
+    state.origin = b ? [(b.w + b.e) / 2, (b.s + b.n) / 2] : null;
+    summary(performance.now() - t0);
+    showSelected();
+    map.redraw();
+    view.reset();
+  }
+  function rebuildOne(id) {
+    const rec = state.records.find(r => `OSM-${r.osm}` === id);
+    if (!rec) return;
+    const m = OsmLod.model(rec, state.data, options(), state.extras[id]);
+    if (m) state.models.set(id, m); else state.models.delete(id);
+    summary();
+    showSelected();
+    map.redraw();
+    view.reset(true);
+  }
+  function summary(ms) {
+    const ms_ = [...state.models.values()];
+    const lod = [0, 0, 0, 0];
+    const from = { height: 0, levels: 0, kind: 0, manual: 0 };
+    let openings = 0;
+    const notes = [];
+    for (const m of ms_) {
+      lod[m.lod]++;
+      openings += m.openings.length;
+      for (const f of m.heightFrom) from[f] = (from[f] || 0) + 1;
+      for (const n of m.notes) notes.push(`${m.id} ${m.name ? `（${m.name}）` : ""}: ${n.replace(/^[wr]\d+: /, "")}`);
+    }
+    const c = state.collectNotes || {};
+    if (c.open) notes.unshift(`閉じていない・点の足りない建物 ${c.open} 棟は外した`);
+    if (c.orphanParts) notes.unshift(`建物の外にある部分（building:part）${c.orphanParts} 個は外した`);
+    $("summary").innerHTML = ms_.length
+      ? `建物 <b>${ms_.length.toLocaleString()}</b> 棟（LOD1 ${lod[1]}・LOD2 ${lod[2]}・LOD3 ${lod[3]}）、口 <b>${openings}</b> 個<br>` +
+        `高さ: タグ ${from.height}・階数から推定 ${from.levels}・種類から推定 ${from.kind}${from.manual ? `・手入力 ${from.manual}` : ""}` +
+        (ms !== undefined ? `<br><span class="muted">${Math.round(ms)} ms で作った</span>` : "")
+      : "建物がない";
+    const list = $("notes");
+    list.innerHTML = "";
+    for (const n of notes.slice(0, 200)) { const li = document.createElement("li"); li.textContent = n; list.appendChild(li); }
+    if (notes.length > 200) { const li = document.createElement("li"); li.textContent = `ほか ${notes.length - 200} 件`; list.appendChild(li); }
+    $("btnSave").disabled = !ms_.length;
+    status(ms_.length ? "読み込んだ。建物を選ぶと高さと口を直せる" : "範囲に建物がない");
+  }
+  ["floor", "roofs", "doors"].forEach(id => $(id).addEventListener("change", () => {
+    prefs[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value; keep(); rebuild();
+  }));
+
+  // 種類ごとの既定の高さ・扉の大きさの表。
+  function tables() {
+    const kh = Object.assign({}, OsmLod.KIND_HEIGHTS, prefs.kindHeights || {});
+    const t1 = $("kindTable");
+    t1.innerHTML = "";
+    for (const k of Object.keys(kh)) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td><code>${k}</code></td><td><input type="number" min="1" max="300" step="0.5" value="${kh[k]}"></td>`;
+      tr.querySelector("input").addEventListener("change", e => {
+        const v = parseFloat(e.target.value);
+        prefs.kindHeights = Object.assign({}, prefs.kindHeights || {}, { [k]: v > 0 ? v : OsmLod.KIND_HEIGHTS[k] });
+        keep(); rebuild();
+      });
+      t1.appendChild(tr);
+    }
+    const ds = Object.assign({}, OsmLod.DOOR_SIZES, prefs.doorSizes || {});
+    const t2 = $("doorTable");
+    t2.innerHTML = "";
+    const label = { garage: "garage（車庫・シャッター）", service: "service（搬入口）", main: "main（正面）", emergency: "emergency（非常口）",
+      hangar: "格納庫の大扉", yes: "そのほか" };
+    for (const k of Object.keys(ds)) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${label[k] || k}</td><td><input type="number" min="0.3" max="100" step="0.1" value="${ds[k][0]}"></td>` +
+        `<td><input type="number" min="0.5" max="50" step="0.1" value="${ds[k][1]}"></td>`;
+      const [w, h] = tr.querySelectorAll("input");
+      const save = () => {
+        prefs.doorSizes = Object.assign({}, prefs.doorSizes || {}, { [k]: [parseFloat(w.value) || ds[k][0], parseFloat(h.value) || ds[k][1]] });
+        keep(); rebuild();
+      };
+      w.addEventListener("change", save); h.addEventListener("change", save);
+      t2.appendChild(tr);
+    }
+  }
+  $("btnDefaults").addEventListener("click", () => { delete prefs.kindHeights; delete prefs.doorSizes; keep(); tables(); rebuild(); });
+
+  // ---- 建物を選ぶ・直す ----
+  function ringsXY(m, to) { return m.footprint.map(r => r.map(p => to(p[0], p[1]))); }
+  function inside(m, lon, lat) {
+    let n = 0;
+    for (const r of m.footprint) if (OsmLod.pointIn(lon, lat, r)) n++;
+    return n % 2 === 1;
+  }
+  function nearestWall(lon, lat, maxM) {
+    let best = null;
+    const L = OsmLod.localOf(lon, lat);
+    for (const m of state.models.values()) {
+      if (Math.abs(m.center[0] - lon) > 0.01 || Math.abs(m.center[1] - lat) > 0.01) continue;
+      for (const r of m.footprint) {
+        const pts = r.map(p => L.to(p[0], p[1]));
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i], q = pts[(i + 1) % pts.length];
+          const dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy;
+          if (l2 < 1e-6) continue;
+          const t = Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dy) / l2));
+          const x = p[0] + dx * t, y = p[1] + dy * t, d = Math.hypot(x, y);
+          if (d <= maxM && (!best || d < best.d)) best = { d, model: m, at: L.back(x, y) };
+        }
+      }
+    }
+    return best;
+  }
+  map.onClick = (lon, lat) => {
+    if (state.adding) {
+      const hit = nearestWall(lon, lat, Math.max(2, 156543 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.z) * 8));
+      if (!hit) { status("壁の近くをクリックする", true); return; }
+      const id = hit.model.id;
+      const ex = state.extras[id] = state.extras[id] || { openings: [] };
+      ex.openings = ex.openings || [];
+      const n = ex.openings.length + 1;
+      ex.openings.push({ id: `${id}-o${Date.now().toString(36)}${n}`, lon: hit.at[0], lat: hit.at[1], kind: $("oKind").value,
+        width: parseFloat($("oWidth").value) || 1, bottom: parseFloat($("oBottom").value) || 0, top: parseFloat($("oTop").value) || 2,
+        name: $("oName").value.trim() });
+      state.selected = id;
+      rebuildOne(id);
+      const made = state.models.get(id);
+      if (made && !made.openings.some(o => o.id === ex.openings[ex.openings.length - 1].id)) {
+        status("その位置には口を入れられない（角に近い・壁より大きい・ほかの口と重なる）。メモを見る", true);
+      }
+      return;
+    }
+    const hits = [...state.models.values()].filter(m => inside(m, lon, lat));
+    hits.sort((a, b) => Math.abs(OsmLod.area2(a.footprint[0])) - Math.abs(OsmLod.area2(b.footprint[0])));
+    state.selected = hits.length ? hits[0].id : null;
+    showSelected();
+    map.redraw();
+    view.reset(true);
+  };
+  function showSelected() {
+    const m = state.selected ? state.models.get(state.selected) : null;
+    $("selected").hidden = !m;
+    $("noSelected").hidden = !!m;
+    if (!m) return;
+    $("selTitle").textContent = `${m.id}${m.name ? `（${m.name}）` : ""}`;
+    $("selInfo").textContent = `building=${m.kind}・LOD${m.lod}・高さ ${m.height} m（軒 ${m.eave} m）・${m.source}`;
+    const ex = state.extras[m.id] || {};
+    $("selHeight").value = ex.height || "";
+    $("selHeight").placeholder = String(m.height);
+    const list = $("selOpenings");
+    list.innerHTML = "";
+    for (const o of m.openings) {
+      const li = document.createElement("li");
+      li.textContent = `${o.name || o.kind}（${o.kind}・幅 ${wid(o).toFixed(1)} m・高さ ${o.bottom}〜${o.top} m・向き ${Math.round(o.facing)}°）`;
+      if ((ex.openings || []).some(x => x.id === o.id)) {
+        const del = document.createElement("button");
+        del.className = "small danger"; del.textContent = "消す";
+        del.addEventListener("click", () => { ex.openings = ex.openings.filter(x => x.id !== o.id); rebuildOne(m.id); });
+        li.appendChild(del);
+      } else {
+        const s = document.createElement("span"); s.className = "muted"; s.textContent = " OSM の出入口"; li.appendChild(s);
+      }
+      list.appendChild(li);
+    }
+    if (!m.openings.length) list.innerHTML = '<li class="muted">口はない</li>';
+  }
+  function wid(o) {
+    const L = OsmLod.localOf(o.line[0][0], o.line[0][1]);
+    const [x, y] = L.to(o.line[1][0], o.line[1][1]);
+    return Math.hypot(x, y);
+  }
+  $("selHeight").addEventListener("change", () => {
+    const id = state.selected;
+    if (!id) return;
+    const v = parseFloat($("selHeight").value);
+    const ex = state.extras[id] = state.extras[id] || {};
+    if (v > 0) ex.height = v; else delete ex.height;
+    rebuildOne(id);
+  });
+  $("btnAdd").addEventListener("click", () => {
+    state.adding = !state.adding;
+    $("btnAdd").classList.toggle("on", state.adding);
+    $("btnAdd").textContent = state.adding ? "口を足すのをやめる" : "壁をクリックして口を足す";
+    if (state.adding) { show("map"); status("口を足す壁をクリックする"); }
+  });
+  $("oKind").addEventListener("change", () => {
+    const k = $("oKind").value;
+    if (k === "窓") { $("oBottom").value = 1.0; $("oTop").value = 2.2; $("oWidth").value = 1.6; }
+    else if (k === "扉") { $("oBottom").value = 0; $("oTop").value = 2.1; $("oWidth").value = 1.0; }
+  });
+
+  // ---- 地図に重ねる ----
+  const LOD_COLORS = ["#888", "#7d8798", "#2f74d0", "#e07b00"];
+  map.overlay = (ctx, to, z) => {
+    const b = state.bbox;
+    if (b) {
+      const [x0, y0] = to(b.w, b.n), [x1, y1] = to(b.e, b.s);
+      ctx.strokeStyle = "#d32f2f"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.setLineDash([]);
+    }
+    if (z < 14) return;
+    for (const m of state.models.values()) {
+      const sel = m.id === state.selected;
+      ctx.beginPath();
+      for (const r of m.footprint) {
+        r.forEach((p, i) => { const [x, y] = to(p[0], p[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        ctx.closePath();
+      }
+      ctx.globalAlpha = sel ? 0.55 : 0.35;
+      ctx.fillStyle = LOD_COLORS[m.lod];
+      ctx.fill("evenodd");
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = sel ? "#d32f2f" : LOD_COLORS[m.lod];
+      ctx.lineWidth = sel ? 2.5 : 1;
+      if (m.source.includes("推定")) ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const o of m.openings) {
+        const [x0, y0] = to(...o.line[0]), [x1, y1] = to(...o.line[1]);
+        ctx.strokeStyle = "#d32f2f"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    }
+  };
+
+  // ---- 3D で確かめる（キャンバスに描くだけ。ライブラリなし） ----
+  const view = (() => {
+    const canvas = $("view"), ctx = canvas.getContext("2d");
+    let W = 0, H = 0, dpr = 1, faces = [], target = [0, 0, 0], yaw = 30, pitch = 35, dist = 300, drag = null, pending = false;
+    const COLORS = { roof: [196, 88, 64], wall: [224, 220, 210], hole: [40, 40, 40] };
+    function build(keepCamera) {
+      faces = [];
+      if (!state.origin) return;
+      const L = OsmLod.localOf(state.origin[0], state.origin[1]);
+      const only = $("onlySelected").checked && state.selected;
+      let lo = [Infinity, Infinity, 0], hi = [-Infinity, -Infinity, 0];
+      for (const m of state.models.values()) {
+        if (only && m.id !== state.selected) continue;
+        for (const f of m.faces) {
+          if (f.kind === "floor") continue;
+          const rings = f.rings.map(r => r.map(p => { const [x, y] = L.to(p[0], p[1]); return [x, y, p[2]]; }));
+          const n = OsmLod.newell(rings[0]);
+          let c = [0, 0, 0];
+          for (const p of rings[0]) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+          c = c.map(v => v / rings[0].length);
+          faces.push({ rings, n, c, kind: f.kind, sel: m.id === state.selected, holes: rings.length > 1 && f.kind === "wall" });
+          for (const p of rings[0]) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), 0]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
+        }
+      }
+      if (!keepCamera && faces.length) {
+        target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0];
+        dist = Math.max(40, Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) * 0.9);
+      }
+      if (only && faces.length) {
+        target = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] / 3];
+        if (!keepCamera || only) dist = Math.max(30, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2]) * 1.6);
+      }
+    }
+    function camera() {
+      const cp = Math.cos(pitch * Math.PI / 180), sp = Math.sin(pitch * Math.PI / 180);
+      const sy = Math.sin(yaw * Math.PI / 180), cy = Math.cos(yaw * Math.PI / 180);
+      const eye = [target[0] - dist * cp * sy, target[1] - dist * cp * cy, target[2] + dist * sp];
+      const f = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]].map(v => v / dist);
+      let r = [f[1], -f[0], 0];
+      const rl = Math.hypot(r[0], r[1]) || 1; r = [r[0] / rl, r[1] / rl, 0];
+      const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      return { eye, f, r, u };
+    }
+    function draw() {
+      pending = false;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const style = getComputedStyle(document.body);
+      ctx.fillStyle = style.getPropertyValue("--view-bg") || "#dde3ea";
+      ctx.fillRect(0, 0, W, H);
+      if (!faces.length) {
+        ctx.fillStyle = style.getPropertyValue("--muted") || "#666";
+        ctx.font = "14px system-ui";
+        ctx.fillText("建物を読み込むとここに 3D が出る", 20, 30);
+        return;
+      }
+      const cam = camera(), fpx = Math.min(W, H) * 1.2;
+      const light = [0.4, -0.5, 0.77];
+      const project = p => {
+        const d = [p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]];
+        const zc = d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2];
+        if (zc < 0.5) return null;
+        return [W / 2 + (d[0] * cam.r[0] + d[1] * cam.r[1] + d[2] * cam.r[2]) * fpx / zc,
+          H / 2 - (d[0] * cam.u[0] + d[1] * cam.u[1] + d[2] * cam.u[2]) * fpx / zc, zc];
+      };
+      let list = faces.map(f => {
+        const d = [f.c[0] - cam.eye[0], f.c[1] - cam.eye[1], f.c[2] - cam.eye[2]];
+        return { f, depth: d[0] * cam.f[0] + d[1] * cam.f[1] + d[2] * cam.f[2] };
+      }).filter(x => x.depth > 0.5);
+      if (drag && list.length > 15000) list = list.sort((a, b) => a.depth - b.depth).slice(0, 15000);
+      list.sort((a, b) => b.depth - a.depth);
+      // The ground.
+      ctx.lineWidth = 1;
+      for (const { f } of list) {
+        const rings = [];
+        let ok = true;
+        for (const r of f.rings) {
+          const pr = r.map(project);
+          if (pr.some(p => !p)) { ok = false; break; }
+          rings.push(pr);
+        }
+        if (!ok) continue;
+        const shade = 0.55 + 0.45 * Math.abs(f.n[0] * light[0] + f.n[1] * light[1] + f.n[2] * light[2]);
+        const base = f.sel ? [235, 120, 40] : COLORS[f.kind] || COLORS.wall;
+        ctx.fillStyle = `rgb(${base.map(v => Math.round(v * shade)).join(",")})`;
+        ctx.beginPath();
+        for (const r of rings) { r.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
+        ctx.fill("evenodd");
+        ctx.strokeStyle = "rgba(40,40,40,0.35)";
+        ctx.stroke();
+        if (f.holes) {
+          // The holes dark: what is behind them is not drawn in order.
+          ctx.fillStyle = "rgba(30,30,30,0.85)";
+          for (const r of rings.slice(1)) {
+            ctx.beginPath(); r.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill();
+          }
+        }
+      }
+      // North arrow.
+      const n0 = project([target[0], target[1], 0]), n1 = project([target[0], target[1] + dist * 0.08, 0]);
+      if (n0 && n1) {
+        ctx.strokeStyle = "#d32f2f"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(n0[0], n0[1]); ctx.lineTo(n1[0], n1[1]); ctx.stroke();
+        ctx.fillStyle = "#d32f2f"; ctx.font = "bold 13px system-ui"; ctx.fillText("北", n1[0] + 4, n1[1]);
+      }
+    }
+    function redraw() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      dpr = window.devicePixelRatio || 1;
+      W = Math.max(1, r.width); H = Math.max(1, r.height);
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+      draw();
+    }
+    canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2 }; });
+    canvas.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX; drag.y = e.clientY;
+      if (drag.pan) {
+        const cam = camera(), k = dist / Math.min(W, H) / 1.2;
+        target = [target[0] - (cam.r[0] * dx - cam.u[0] * dy) * k, target[1] - (cam.r[1] * dx - cam.u[1] * dy) * k, target[2]];
+      } else {
+        yaw = (yaw + dx * 0.4) % 360;
+        pitch = Math.max(5, Math.min(89, pitch + dy * 0.3));
+      }
+      redraw();
+    });
+    canvas.addEventListener("pointerup", () => { drag = null; redraw(); });
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("wheel", e => { e.preventDefault(); dist = Math.max(5, Math.min(20000, dist * (e.deltaY < 0 ? 0.85 : 1.18))); redraw(); }, { passive: false });
+    new ResizeObserver(resize).observe(canvas.parentElement);
+    return { reset(keepCamera) { build(keepCamera); redraw(); }, resize };
+  })();
+  $("onlySelected").addEventListener("change", () => view.reset());
+
+  // ---- 地図と 3D の切り替え ----
+  function show(which) {
+    $("mapwrap").hidden = which !== "map";
+    $("viewwrap").hidden = which !== "3d";
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("current", b.dataset.view === which));
+    if (which === "3d") view.resize(); else map.resize();
+  }
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
+
+  // ---- 保存 ----
+  $("btnSave").addEventListener("click", () => {
+    const ms = [...state.models.values()];
+    if (!ms.length) return;
+    const day = new Date();
+    const ymd = `${day.getFullYear()}${String(day.getMonth() + 1).padStart(2, "0")}${String(day.getDate()).padStart(2, "0")}`;
+    const opt = options();
+    const file = OsmLod.fileOf(ms, { bbox: state.bbox ? [state.bbox.w, state.bbox.s, state.bbox.e, state.bbox.n] : null,
+      sourceDate: `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}`,
+      options: { floor: opt.floor, roofs: opt.roofs, doors: opt.doors, source: $("source").value } });
+    const c = state.origin || [0, 0];
+    const name = `mikage_buildings_${ymd}_${c[1].toFixed(3)}_${c[0].toFixed(3)}.json`;
+    const blob = new Blob([JSON.stringify(file)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    $("command").textContent = `"C:\\Program Files\\ArcGIS\\Pro\\bin\\Python\\scripts\\propy.bat" import_buildings.py ^\n    --file ${name} --workspace C:\\gis\\connections\\mikage_owner.sde`;
+    status(`${name} を保存した（建物 ${ms.length} 棟・口 ${file.openings.length} 個）`);
+  });
+
+  // ---- はじめ ----
+  if (prefs.source) $("source").value = prefs.source;
+  if (prefs.overpass) $("overpass").value = prefs.overpass;
+  if (prefs.floor) $("floor").value = prefs.floor;
+  if (prefs.roofs !== undefined) $("roofs").checked = prefs.roofs;
+  if (prefs.doors !== undefined) $("doors").checked = prefs.doors;
+  if (prefs.tiles) $("tiles").value = prefs.tiles;
+  $("tiles").addEventListener("change", () => { prefs.tiles = $("tiles").value; keep(); map.redraw(); });
+  $("oKind").innerHTML = KINDS.map(k => `<option>${k}</option>`).join("");
+  $("source").dispatchEvent(new Event("change"));
+  tables();
+  showRange();
+  showSelected();
+  window.addEventListener("keydown", e => {
+    if (e.key === "Escape") { map.setRect(false); if (state.adding) $("btnAdd").click(); }
+  });
+  // テスト用（画面の外から状態を見る）。
+  window.osmTool = { state, rebuild, load, map, view, show };
+})();
+</script>
+</body>
+</html>
