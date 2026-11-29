@@ -378,40 +378,70 @@ def test_matching_can_be_turned_off(plugin):
     assert dock.continued == {} and dock.list.itemWidget(dock.list.topLevelItem(1), 6) is None
 
 
+def held_read(monkeypatch, image_id: str):
+    """
+    As qgis_io/network.py on a slow server: the first request for the results of `image_id` waits until its task is
+    cancelled, then stops (the reads after it are answered). Its events: `held` once it waits, `gone` once it stopped.
+    """
+    import threading
+
+    from mikage.qgis_io.tasks import Cancelled, current_feedback
+
+    real = EsriClient.__init__
+    held, gone = threading.Event(), threading.Event()
+
+    def slow(self, transport, *args, **kwargs):
+        def asked(url, form):
+            if image_id in form.get("where", "") and not held.is_set():
+                held.set()
+                feedback = current_feedback()
+                while feedback is not None and not feedback.isCanceled():
+                    threading.Event().wait(0.01)
+                gone.set()
+                raise Cancelled()
+            return transport(url, form)
+
+        real(self, asked, *args, **kwargs)
+
+    monkeypatch.setattr(EsriClient, "__init__", slow)
+    return held, gone
+
+
 def test_an_image_whose_read_was_cancelled_by_the_next_one_is_read_again_when_chosen_again(plugin, monkeypatch):
     """
     One image chosen, then another before its results came: the first read is cancelled (the network stops it). It was
     caught per source and kept as the first image's results, 「想定外のエラー［E901］」 with nothing listed, shown when it
     was chosen again (until 最新を取得).
     """
-    import threading
-
-    from mikage.qgis_io.tasks import Cancelled, current_feedback
-
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
-    real = EsriClient.__init__
-    first = threading.Event()
-
-    def slow(self, transport, *args, **kwargs):
-        def held(url, form):
-            # As qgis_io/network.py: a request of IMG1's first read waits until its task is cancelled, then stops.
-            if "IMG1" in form.get("where", "") and not first.is_set():
-                feedback = current_feedback()
-                while feedback is not None and not feedback.isCanceled():
-                    threading.Event().wait(0.01)
-                first.set()
-                raise Cancelled()
-            return transport(url, form)
-
-        real(self, held, *args, **kwargs)
-
-    monkeypatch.setattr(EsriClient, "__init__", slow)
-    one, two = open_catalog_image(tmp_path, "IMG1"), open_catalog_image(tmp_path, "IMG2")
-    iface.setActiveLayer(one)
-    assert wait_for(lambda: dock._task is not None and dock.image_id == "IMG1")
-    iface.setActiveLayer(two)
-    assert wait_for(lambda: first.is_set() and dock._task is None and dock.image_id == "IMG2" and len(dock.rows) == 2), dock.status.text()
+    held, gone = held_read(monkeypatch, "IMG1")
+    # Opened from the catalog: its results read (waiting on the server).
+    one = open_catalog_image(tmp_path, "IMG1")
+    assert wait_for(held.is_set) and dock.image_id == "IMG1" and dock._task is not None
+    # Another opened meanwhile: its results, the first read stopped.
+    open_catalog_image(tmp_path, "IMG2")
+    assert wait_for(lambda: gone.is_set() and dock._task is None and dock.image_id == "IMG2" and len(dock.rows) == 2), dock.status.text()
     iface.setActiveLayer(one)
     assert wait_for(lambda: dock.image_id == "IMG1" and len(dock.rows) == 3), dock.status.text()
     assert "E901" not in dock.status.text()
+
+
+def test_the_read_of_an_image_left_for_one_read_before_stops(plugin, monkeypatch):
+    """
+    An image whose results were read, then another (its read waiting on the server), then the first chosen again: it
+    is shown as read, and the read of the image left stops (as when one not read yet is chosen). It went on, the dock's
+    read (shown in QGIS's status bar) all the while, its results kept for an image not shown.
+    """
+    p, iface, tmp_path = plugin
+    dock = p.api.ai_results
+    held, gone = held_read(monkeypatch, "IMG2")
+    one = open_catalog_image(tmp_path, "IMG1")
+    assert wait_for(lambda: dock._task is None and len(dock.rows) == 3), dock.status.text()
+    open_catalog_image(tmp_path, "IMG2")
+    assert wait_for(held.is_set) and dock.image_id == "IMG2" and dock._task is not None
+    iface.setActiveLayer(one)
+    assert dock.image_id == "IMG1" and len(dock.rows) == 3
+    assert wait_for(gone.is_set) and dock._task is None
+    assert wait_for(lambda: dock.image_id == "IMG1" and len(dock.rows) == 3 and "IMG2" not in dock.cache)
+    assert "失敗" not in dock.status.text()
