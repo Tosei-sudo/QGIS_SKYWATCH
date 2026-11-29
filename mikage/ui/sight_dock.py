@@ -295,6 +295,8 @@ class SightDock(PluginDock):
         self.shown: list = []
         #: 「臨時依頼を作成」: (ops, sats, targets, fill) → the request form (set by the plan feature).
         self.make_requests: Optional[Callable[[list, list, list, dict], object]] = None
+        #: 「建物ドックで開く」: a building's id → shown in the 「建物」 dock (set by the plan feature); None: no such dock.
+        self.open_building: Optional[Callable[[str], object]] = None
         #: 見通し's tables (the settings file's `sight`); None: typed in only, the targets kept on this PC.
         self.sight = None
         #: The buildings read around `buildings_at` (None: not read, none there or no table) and the openings saved near it.
@@ -404,8 +406,14 @@ class SightDock(PluginDock):
         self.use_buildings.setToolTip(self.tr("点のまわりの建物（3D か平面形と高さ）の面に視線が当たらない方向を窓にする。"
                                               "外すと下の口と遮蔽物の値だけで計算する"))
         self.use_buildings.toggled.connect(self.box_changed)
+        # The building holding the point, in the building ledger's dock (set by the plan feature with the 「建物」 dock).
+        self.building_button = QPushButton(self.tr("建物ドックで開く"))
+        self.building_button.setToolTip(self.tr("点のある建物を「建物」ドックで開く（名前・用途・状態・高さ・変更の記録）"))
+        self.building_button.clicked.connect(lambda: self.show_building())
+        self.building_button.hide()
         buildings_row = QHBoxLayout()
         buildings_row.addWidget(self.use_buildings, 1)
+        buildings_row.addWidget(self.building_button)
         buildings_row.addWidget(self.reread)
         places_form.addRow(buildings_row)
         self.opening_combo = QComboBox()
@@ -652,6 +660,7 @@ class SightDock(PluginDock):
         in a task from the buildings); passes found for other values are no
         longer listed.
         """
+        self._update_building_button()
         if self.opening is not None and self.facing.isEnabled():
             # The opening's own values as typed (its line stays).
             self.opening = replace(self.opening, facing=float(self.facing.value()), bottom=self.low.value(), top=self.high.value())
@@ -889,6 +898,28 @@ class SightDock(PluginDock):
 
         task = run_task(self.tr("見通しの建物の読み込み"), work, done, failed, hidden=True)
         self.read_task = task
+
+    def holding_building(self) -> str:
+        """The id of the building holding the point, as read ("" none, or not read)."""
+        got = self.buildings
+        if got is None or self.buildings_at is None or self._moved(self.buildings_at):
+            return ""
+        b = next((b for b in got.buildings if len(b.outline) >= 3 and _inside((0.0, 0.0), b.outline)), None)
+        return b.id if b is not None else ""
+
+    def _update_building_button(self) -> None:
+        button = getattr(self, "building_button", None)
+        if button is None:
+            return
+        sight = getattr(self, "sight", None)
+        button.setVisible(self.open_building is not None and sight is not None and sight.footprints is not None)
+        button.setEnabled(bool(self.holding_building()))
+
+    def show_building(self) -> None:
+        """「建物ドックで開く」."""
+        bid = self.holding_building()
+        if bid and self.open_building is not None:
+            self.open_building(bid)
 
     def _buildings_text(self, got: BuildingsRead, openings: list, problems: list) -> str:
         radius = self.sight.radius if self.sight is not None else 0

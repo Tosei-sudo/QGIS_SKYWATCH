@@ -17,15 +17,13 @@ from qgis.core import QgsProject, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDateTime  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.core.plan.sight_data import (  # noqa: E402
-    DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_FOOTPRINT_FIELDS, DEFAULT_OPENING_FIELDS, DEFAULT_TARGET_FIELDS,
-)
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
 from mikage.core.training import sample  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
+from mikage.tests.building_fakes import add_building_layers, buildings_config  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -40,23 +38,7 @@ HISTORY = "https://example.com/arcgis/rest/services/Req/FeatureServer/1"
 
 
 def _layers(fake):
-    types = {n: S for n in DEFAULT_OPENING_FIELDS.values()}
-    types.update(FACING_AZIMUTH=D, BOTTOM_HEIGHT_M=D, TOP_HEIGHT_M=D, STATE_DATE=T)
-    fake.add_layer(f"{REST}/0", FakeLayer(types, "esriGeometryPolyline"))
-    types = {n: S for n in DEFAULT_TARGET_FIELDS.values()}
-    types.update(TARGET_HEIGHT_M=D, BLOCK_DISTANCE_M=D, BLOCK_HEIGHT_M=D)
-    fake.add_layer(f"{REST}/1", FakeLayer(types, "esriGeometryPoint"))
-    types = {n: S for n in DEFAULT_FOOTPRINT_FIELDS.values()}
-    types.update(HEIGHT_M=D, EAVE_HEIGHT_M=D, BASE_ELEVATION=D, SOURCE_DATE=T)
-    fake.add_layer(f"{REST}/2", FakeLayer(types, "esriGeometryPolygon"))
-    types = {n: S for n in DEFAULT_BUILDING3D_FIELDS.values()}
-    types.update(LOD=I, BASE_ELEVATION=D, SOURCE_DATE=T)
-    fake.add_layer(f"{REST}/3", FakeLayer(types, "esriGeometryMultiPatch"))
-    fake.add_layer(f"{REST}/4", FakeLayer({n: S for n in DEFAULT_AREA_LINK_FIELDS.values()}, "esriGeometryNone"))
-    rows = sample.sight_features(int(EPOCH))
-    for i, key in enumerate(("openings", "targets", "footprints", "buildings3d", "areaLinks")):
-        for f in rows[key]:
-            fake.layers[f"{REST}/{i}"].add(f["attributes"], f.get("geometry"))
+    add_building_layers(fake, int(EPOCH), REST)
 
 
 def _plugin(tmp_path, monkeypatch, sight: bool):
@@ -77,8 +59,7 @@ def _plugin(tmp_path, monkeypatch, sight: bool):
     config = {"cloudForecast": False, "requestStores": [{"label": "撮像依頼", "url": LEDGER, "history": HISTORY}]}
     if sight:
         _layers(fake)
-        config["sight"] = {"openings": f"{REST}/0", "targets": f"{REST}/1", "footprints": f"{REST}/2", "buildings3d": f"{REST}/3",
-                           "areaLinks": f"{REST}/4"}
+        config.update(buildings_config(REST))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     settings.set_config_source(str(path))

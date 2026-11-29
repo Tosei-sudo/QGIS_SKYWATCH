@@ -1,7 +1,8 @@
-"""建物のファイル（tools/osm_buildings.html が出す MIKAGE の建物ファイル）を、見通しの建物の表に入れる（ArcGIS Pro の ArcPy）。
+"""建物のファイル（tools/osm_buildings.html が出す MIKAGE の建物ファイル）を、建物台帳と見通しの表に入れる（ArcGIS Pro の ArcPy）。
 
 2026-11-29 tsudo「OSM から指定の範囲を LOD2 か 3 にするツール」「出力を ArcGIS で取り込みたい」→ 取り込みは
-このスクリプトで表に直接入れる（質問カードの答え）。
+このスクリプトで表に直接入れる（質問カードの答え）。同じ日「ミカゲとして汎用的に建物を管理したい」→ 平面形の表は
+建物台帳（TBL_BUILDING）になり、手で直した値は取り込みで上書きしない（MANUAL_FIELDS）。
 
 使い方（ArcGIS Pro の Python で。表に書き込めるユーザーで接続した .sde を渡す）:
 
@@ -13,11 +14,20 @@
     ... import_buildings.py --file ….json --workspace ….sde --check
 
 すること（ファイルにある建物だけ。ほかの建物の行は触らない。何度実行してもよい）:
-1. TBL_BUILDING_FOOTPRINT: 平面形（ポリゴン）と高さ・軒の高さ・出典。同じ BUILDING_ID の行は入れ替える
-2. TBL_BUILDING_3D: 3D（マルチパッチ。LOD1 の箱・LOD2 の屋根・LOD3 の扉と窓の穴）。同じ BUILDING_ID の行は入れ替える
-3. TBL_BUILDING_OPENING: 口（ライン）。同じ OPENING_ID の行は形と大きさだけ直し、開閉（OPEN_STATE・STATE_DATE・
+1. TBL_BUILDING（建物台帳）: 外形（ポリゴン）・名前・用途・状態・高さ・軒の高さ・階数・高さのもと・出典。
+   ない建物は足す。ある建物は値を直すが、手で直した項目（MANUAL_FIELDS に名前がある項目。外形は SHAPE）と
+   メモはそのまま。用途は OSM の building の値（warehouse など）を TBL_AREA_CATEGORY の英語名
+   （CATEGORY_NAME_EN）と大文字小文字を区別せずに突き合わせ、合うカテゴリーがなければ用途は変えない。
+   状態は building=construction なら「建設中」、ほかは「使用中」
+2. TBL_BUILDING_CHANGE（変更の記録）: 足した建物（ADDED）と、直した項目ごとに 1 行（前の値・後の値・
+   CHANGE_SOURCE「取り込み（OSM 2026-11-29）」）。外形の変更は前の外形を形に残す
+3. 範囲（ファイルの bbox）の中の台帳の OSM の建物（BUILDING_ID が OSM-）でファイルにないものは、消さずに数と
+   ID を出す（解体か OSM から消えたか、画像で確かめて状態を「解体済み」にする）
+4. TBL_BUILDING_3D: 3D（マルチパッチ。LOD1 の箱・LOD2 の屋根・LOD3 の扉と窓の穴）。同じ BUILDING_ID の行は入れ替える
+   （台帳の高さを手で直していれば、プラグインが屋根を台帳の高さに上げ下げする）
+5. TBL_BUILDING_OPENING: 口（ライン）。同じ OPENING_ID の行は形と大きさだけ直し、開閉（OPEN_STATE・STATE_DATE・
    STATE_SOURCE）・名前・メモは残す（担当が確かめた開閉を消さない）。新しい口の開閉は「不明」
-4. TBL_BUILDING_AREA_LINK: 地名（TBL_NAMED_AREA）のポリゴンに建物の中心が入れば「所属」で紐付ける。
+6. TBL_BUILDING_AREA_LINK: 地名（TBL_NAMED_AREA）のポリゴンに建物の中心が入れば「所属」で紐付ける。
    このスクリプトが作った紐付け（SOURCE が「建物の取り込み（自動）」）だけ入れ替え、手で入れた紐付けは残す
 
 高さ（Z）は建物の足もとから（0 m）。--dem に標高のラスターを渡すと、建物の中心の標高を BASE_ELEVATION に入れ、
@@ -30,7 +40,7 @@
 - triangles: Esri JSON（三角形のパーツ）を arcpy.AsShape で
 - obj: 建物ごとの OBJ ファイルを書き、3D ファイルのインポート（arcpy.ddd.Import3DFiles）で読む。
   3D Analyst のライセンスが要る場合がある
-どれも使えなければ 3D は書かずに、平面形・口・紐付けだけ入れる（プラグインは平面形と高さで箱を作る）。
+どれも使えなければ 3D は書かずに、台帳・口・紐付けだけ入れる（プラグインは外形と高さで箱を作る）。
 """
 from __future__ import annotations
 
@@ -43,13 +53,24 @@ import os
 import re
 import sys
 import tempfile
+import uuid
 from contextlib import contextmanager
 
 import mikage_schema as schema
 
 FORMAT = "mikage-buildings"
-FOOTPRINT, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA = (
-    "TBL_BUILDING_FOOTPRINT", "TBL_BUILDING_3D", "TBL_BUILDING_OPENING", "TBL_BUILDING_AREA_LINK", "TBL_NAMED_AREA")
+LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA, CATEGORY = (
+    "TBL_BUILDING", "TBL_BUILDING_CHANGE", "TBL_BUILDING_3D", "TBL_BUILDING_OPENING", "TBL_BUILDING_AREA_LINK", "TBL_NAMED_AREA",
+    "TBL_AREA_CATEGORY")
+#: 台帳の状態（mikage/core/buildings.py と同じ）。
+IN_USE, BUILDING_UP, DEMOLISHED = "使用中", "建設中", "解体済み"
+#: 取り込みが書く台帳の項目と値の形（core/buildings.py の EDITABLE と同じ形で変更の記録に書く）。状態の確認日は状態と一緒に。
+IMPORTED = (("name", "text"), ("category", "text"), ("state", "text"), ("stateDate", "day"), ("height", "number"), ("eave", "number"),
+            ("levels", "count"), ("base", "number"), ("heightSource", "text"))
+#: 変更の記録の FIELD_NAME: 外形・足した建物。CHANGE_SOURCE はこれで始める（プラグインが取り込みの行と見分ける）。
+SHAPE, ADDED = "SHAPE", "ADDED"
+IMPORT_SOURCE = "取り込み"
+VALUE_LENGTH = 2000
 #: この取り込みが作った紐付けの出典（入れ替えるのはこれだけ）。
 AUTO_LINK = "建物の取り込み（自動）"
 LINK_KIND = "所属"
@@ -210,6 +231,184 @@ def links_of(buildings, areas) -> list:
             if x0 <= x <= x1 and y0 <= y <= y1 and inside(x, y, rings):
                 out.append((b["id"], area_id))
     return out
+
+
+# ---- 台帳（TBL_BUILDING）: 値の形・外形の比べ方は mikage/core/buildings.py と同じ ----
+def value_text(kind: str, value) -> str:
+    """変更の記録に書く値（数は小数 2 桁まで・末尾の 0 なし、日は 2026-11-29）。空は ""。"""
+    if value is None or value == "":
+        return ""
+    if kind == "day":
+        if hasattr(value, "strftime"):
+            return value.strftime("%Y-%m-%d")
+        return str(value)[:10]
+    if kind in ("number", "count"):
+        try:
+            x = float(value)
+        except (TypeError, ValueError):
+            return ""
+        if not math.isfinite(x):
+            return ""
+        if kind == "count":
+            return str(int(round(x)))
+        text = f"{x:.2f}".rstrip("0").rstrip(".")
+        return "0" if text in ("-0", "") else text
+    return str(value).strip()[:VALUE_LENGTH]
+
+
+def manual_names(value) -> set:
+    """MANUAL_FIELDS の項目名（大文字）。"""
+    text = "" if value is None else str(value)
+    return {n.strip().upper() for n in text.replace("、", ",").replace(" ", ",").split(",") if n.strip()}
+
+
+def clean_rings(rings) -> list:
+    """(lon, lat) の輪（閉じない、3 点以上）。"""
+    out = []
+    for ring in rings or []:
+        pts = [(float(p[0]), float(p[1])) for p in ring or [] if isinstance(p, (list, tuple)) and len(p) >= 2]
+        if len(pts) > 1 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        if len(pts) >= 3:
+            out.append(pts)
+    return out
+
+
+def same_outline(a, b, tolerance: float = 1e-6) -> bool:
+    """同じ外形か（同じ輪で点が tolerance 度、約 0.1 m の内。輪の始まりと向きは問わない）。"""
+    ra, rb = clean_rings(a), clean_rings(b)
+    if len(ra) != len(rb):
+        return False
+    close = lambda p, q: abs(p[0] - q[0]) <= tolerance and abs(p[1] - q[1]) <= tolerance  # noqa: E731
+    for x, y in zip(ra, rb):
+        if len(x) != len(y):
+            return False
+        start = next((k for k, p in enumerate(y) if close(p, x[0])), None)
+        if start is None:
+            return False
+        y2 = y[start:] + y[:start]
+        if not all(close(p, q) for p, q in zip(x, y2)):
+            y3 = [y2[0]] + list(reversed(y2[1:]))
+            if not all(close(p, q) for p, q in zip(x, y3)):
+                return False
+    return True
+
+
+def outline_text(rings) -> str:
+    """「面積 1,234 m²・頂点 12」（穴は引く）。"""
+    rs = clean_rings(rings)
+    if not rs:
+        return ""
+    lon0, lat0 = rs[0][0]
+    k = math.cos(math.radians(lat0)) * 111_320.0
+    total = 0.0
+    areas = []
+    for r in rs:
+        pts = [((x - lon0) * k, (y - lat0) * 111_320.0) for x, y in r]
+        areas.append(sum(pts[j - 1][0] * pts[j][1] - pts[j][0] * pts[j - 1][1] for j in range(len(pts))) / 2)
+    # Esri の向き: 外側は時計回り（負）、穴は反時計回り（正）。
+    total = sum(-a for a in areas)
+    if total < 0:
+        total = -total
+    return f"面積 {total:,.0f} m²・頂点 {sum(len(r) for r in rs)}"
+
+
+def kind_state(b: dict) -> str:
+    """ファイルの建物の状態: building=construction は建設中、ほかは使用中。"""
+    return BUILDING_UP if str(b.get("kind") or "").lower() == "construction" else IN_USE
+
+
+def import_source(data: dict) -> str:
+    """変更の記録の CHANGE_SOURCE:「取り込み（OSM 2026-11-29）」。"""
+    return f"{IMPORT_SOURCE}（{data.get('source') or 'OSM'} {source_date(data).strftime('%Y-%m-%d')}）"
+
+
+def file_values(b: dict, data: dict, base: float, categories: dict) -> dict:
+    """ファイルの建物の台帳の値（役割で。用途はカテゴリーが合ったときだけ）。"""
+    levels = b.get("levels")
+    out = {"name": b.get("name") or "", "state": kind_state(b), "stateDate": source_date(data), "height": b.get("height"),
+           "eave": b.get("eave"), "levels": int(round(float(levels))) if isinstance(levels, (int, float)) and levels > 0 else None,
+           "base": base, "heightSource": b.get("source") or data.get("source") or "OSM"}
+    category = categories.get(str(b.get("kind") or "").strip().casefold())
+    if category:
+        out["category"] = category
+    return out
+
+
+def bbox_of(data: dict):
+    """ファイルの範囲 (西, 南, 東, 北)。{s, w, n, e} か [西, 南, 東, 北]。なければ None。"""
+    b = data.get("bbox")
+    try:
+        if isinstance(b, dict):
+            return float(b["w"]), float(b["s"]), float(b["e"]), float(b["n"])
+        if isinstance(b, (list, tuple)) and len(b) == 4:
+            return tuple(float(v) for v in b)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
+def plan_ledger(data: dict, existing: dict, categories: dict, bases: dict) -> dict:
+    """
+    台帳に書くこと: adds（足す建物）、updates（ID → 直す値。外形は "SHAPE"）、changes（変更の記録の行:
+    (建物 ID, 項目名, 前, 後, 前の外形の輪)）、kept（手で直してあって残した項目の数）。
+    existing: ID → {"manual": 項目名の集まり, "rings": 外形, "values": 役割 → 値, "names": 役割 → 項目名}。
+    """
+    adds, updates, changes, kept = [], {}, [], 0
+    for b in data.get("buildings") or []:
+        base = bases.get(b["id"], float(b.get("base") or 0))
+        values = file_values(b, data, base, categories)
+        old = existing.get(b["id"])
+        if old is None:
+            adds.append((b, values))
+            changes.append((b["id"], ADDED, "", values["name"] or b["id"], None))
+            continue
+        manual, names, now = old["manual"], old["names"], old["values"]
+        new: dict = {}
+        state_changed = False
+        for role, kind in IMPORTED:
+            name = names.get(role)
+            if not name or role not in values:
+                continue
+            if role == "stateDate" and not state_changed:
+                continue
+            if name.upper() in manual:
+                kept += 1
+                continue
+            before, after = value_text(kind, now.get(role)), value_text(kind, values[role])
+            if before != after:
+                new[role] = values[role]
+                changes.append((b["id"], name.upper(), before, after, None))
+                if role == "state":
+                    state_changed = True
+        rings = [r for r in b["footprint"]]
+        if SHAPE in manual:
+            kept += 1
+        elif not same_outline(old["rings"], rings):
+            new[SHAPE] = rings
+            changes.append((b["id"], SHAPE, outline_text(old["rings"]), outline_text(rings), old["rings"]))
+        updates[b["id"]] = new
+    return {"adds": adds, "updates": updates, "changes": changes, "kept": kept}
+
+
+def vanished(data: dict, rows) -> list:
+    """範囲の中の台帳の OSM の建物（解体済みは除く）でファイルにないものの ID。rows: (ID, 外形の輪, 状態)。"""
+    box = bbox_of(data)
+    if box is None:
+        return []
+    w, s, e, n = box
+    ids = {b["id"] for b in data.get("buildings") or []}
+    out = []
+    for bid, rings, state in rows:
+        if not str(bid).startswith("OSM-") or bid in ids or state == DEMOLISHED:
+            continue
+        pts = [p for r in clean_rings(rings) for p in r]
+        if not pts:
+            continue
+        x, y = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        if w <= x <= e and s <= y <= n:
+            out.append(str(bid))
+    return sorted(out)
 
 
 # ---- OBJ（3D ファイルのインポートで読む） ----
@@ -437,22 +636,156 @@ def _stamp_fields(arcpy, path: str) -> dict:
     return {f.role: f.name for f in schema.EDIT_FIELDS if f.name.upper() in names}
 
 
+def categories_of(arcpy, path: str) -> dict:
+    """TBL_AREA_CATEGORY の英語名（小文字）→ カテゴリー ID（無効のものは除く。同じ名前は先の行）。"""
+    c = _fields(CATEGORY)
+    names = {f.name.upper() for f in arcpy.ListFields(path)}
+    cols = [c["id"], c["nameEn"]] + ([c["active"]] if c["active"].upper() in names else [])
+    out = {}
+    with arcpy.da.SearchCursor(path, cols) as cursor:
+        for row in cursor:
+            if len(row) > 2 and row[2] is not None and not row[2]:
+                continue
+            key = str(row[1] or "").strip().casefold()
+            if key and row[0] and key not in out:
+                out[key] = str(row[0])
+    return out
+
+
+def _present(arcpy, path: str, fields: dict) -> dict:
+    """表にある項目だけ（役割 → 名前）。"""
+    names = {f.name.upper() for f in arcpy.ListFields(path)}
+    return {r: n for r, n in fields.items() if n.upper() in names}
+
+
+def read_ledger(arcpy, path: str, ids) -> dict:
+    """台帳のファイルの建物の行（plan_ledger の existing の形）。"""
+    f = _present(arcpy, path, _fields(LEDGER))
+    roles = [r for r, _k in IMPORTED if r in f]
+    cols = [f["id"], "SHAPE@JSON"] + [f[r] for r in roles] + ([f["manual"]] if "manual" in f else [])
+    out = {}
+    for chunk in _chunks(ids):
+        with arcpy.da.SearchCursor(path, cols, _where_in(f["id"], chunk), spatial_reference=_wgs84(arcpy)) as cursor:
+            for row in cursor:
+                rings = (json.loads(row[1]) if row[1] else {}).get("rings") or []
+                values = dict(zip(roles, row[2:2 + len(roles)]))
+                out[str(row[0])] = {"manual": manual_names(row[-1]) if "manual" in f else set(), "rings": rings, "values": values,
+                                    "names": {r: f[r] for r in roles}}
+    return out
+
+
+def write_ledger(arcpy, path: str, plan: dict, data: dict, sr, when) -> dict:
+    """台帳に足して直す。答えは数。"""
+    f = _present(arcpy, path, _fields(LEDGER))
+    stamps = _stamp_fields(arcpy, path)
+    now, user = _dt.datetime.now(), getpass.getuser()
+    roles = [r for r, _k in IMPORTED if r in f]
+    source = _fit(data.get("source") or "OSM", _length(LEDGER, "source"))
+    tail = [r for r in ("source", "sourceDate") if r in f]
+
+    def fit(role, v):
+        return _fit(v, _length(LEDGER, role)) if isinstance(v, str) else v
+
+    add_stamp = [r for r in ("createdAt", "createdBy", "updatedAt", "updatedBy") if r in stamps]
+    with arcpy.da.InsertCursor(path, ["SHAPE@", f["id"]] + [f[r] for r in roles + tail] + [stamps[r] for r in add_stamp]) as cursor:
+        for b, values in plan["adds"]:
+            g = _to(arcpy, arcpy.AsShape(footprint_json(b), True), sr)
+            row = [g, b["id"]] + [fit(r, values.get(r)) for r in roles] + [source if r == "source" else when for r in tail]
+            cursor.insertRow(row + [now if r.endswith("At") else user for r in add_stamp])
+    upd_stamp = [r for r in ("updatedAt", "updatedBy") if r in stamps]
+    cols = ["SHAPE@", f["id"]] + [f[r] for r in roles + tail] + [stamps[r] for r in upd_stamp]
+    updated = 0
+    files = {b["id"]: b for b in data.get("buildings") or []}
+    for chunk in _chunks(plan["updates"]):
+        with arcpy.da.UpdateCursor(path, cols, _where_in(f["id"], chunk)) as cursor:
+            for row in cursor:
+                new = plan["updates"].get(str(row[1]))
+                if new is None:
+                    continue
+                if SHAPE in new:
+                    row[0] = _to(arcpy, arcpy.AsShape(footprint_json(files[str(row[1])]), True), sr)
+                for k, r in enumerate(roles):
+                    if r in new:
+                        row[2 + k] = fit(r, new[r])
+                for k, r in enumerate(tail):
+                    row[2 + len(roles) + k] = source if r == "source" else when
+                for k, r in enumerate(upd_stamp):
+                    row[2 + len(roles) + len(tail) + k] = now if r == "updatedAt" else user
+                cursor.updateRow(row)
+                updated += 1 if new else 0
+    return {"ledgerAdded": len(plan["adds"]), "ledgerUpdated": updated}
+
+
+def write_changes(arcpy, path: str, changes, data: dict, sr) -> int:
+    """変更の記録の行を足す（外形の変更は前の外形を形に）。答えは足した数。"""
+    c = _present(arcpy, path, _fields(CHANGE))
+    stamps = _stamp_fields(arcpy, path)
+    now, user = _dt.datetime.now(), getpass.getuser()
+    shaped = str(getattr(arcpy.Describe(path), "shapeType", "") or "").lower() == "polygon"
+    stamp = [r for r in ("createdAt", "createdBy", "updatedAt", "updatedBy") if r in stamps]
+    roles = [r for r in ("id", "building", "field", "old", "new", "source") if r in c]
+    cols = (["SHAPE@"] if shaped else []) + [c[r] for r in roles] + [stamps[r] for r in stamp]
+    text = _fit(import_source(data), _length(CHANGE, "source"))
+    with arcpy.da.InsertCursor(path, cols) as cursor:
+        for bid, name, old, new, rings in changes:
+            values = {"id": str(uuid.uuid4()).upper(), "building": bid, "field": name, "old": _fit(old, VALUE_LENGTH),
+                      "new": _fit(new, VALUE_LENGTH), "source": text}
+            row = [values[r] for r in roles] + [now if r.endswith("At") else user for r in stamp]
+            if shaped:
+                g = None
+                if rings:
+                    g = _to(arcpy, arcpy.AsShape({"rings": [_closed(r) for r in rings], "spatialReference": {"wkid": WGS84}}, True), sr)
+                row = [g] + row
+            cursor.insertRow(row)
+    return len(changes)
+
+
+def ledger_in_box(arcpy, path: str) -> list:
+    """台帳の OSM の建物 (ID, 外形の輪, 状態)。"""
+    f = _present(arcpy, path, _fields(LEDGER))
+    cols = [f["id"], "SHAPE@JSON"] + ([f["state"]] if "state" in f else [])
+    out = []
+    with arcpy.da.SearchCursor(path, cols, f"{f['id']} LIKE 'OSM-%'", spatial_reference=_wgs84(arcpy)) as cursor:
+        for row in cursor:
+            rings = (json.loads(row[1]) if row[1] else {}).get("rings") or []
+            out.append((str(row[0]), rings, row[2] if len(row) > 2 else None))
+    return out
+
+
 def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, links: bool = True, dry_run: bool = False,
                 log=print) -> dict:
-    """表に入れる。答えは数（入れた・入れ替えた・残した）。"""
+    """表に入れる。答えは数（足した・直した・残した）。"""
     buildings = data.get("buildings") or []
     openings = data.get("openings") or []
     when = source_date(data)
     ids = [b["id"] for b in buildings]
-    paths = {t: _path(workspace, t) for t in (FOOTPRINT, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA)}
+    paths = {t: _path(workspace, t) for t in (LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA, CATEGORY)}
     have = {t: arcpy.Exists(p) for t, p in paths.items()}
-    for t in (FOOTPRINT, BUILDING3D, OPENING):
+    for t in (LEDGER, BUILDING3D, OPENING):
         if not have[t]:
             log(f"  ! {t} がない（create_tables.py で作る）: 入れない")
+    if have[LEDGER] and not have[CHANGE]:
+        log(f"  ! {CHANGE} がない: 台帳は直すが変更の記録は残らない（create_tables.py で作る）")
     counts = {"buildings": len(buildings), "openings": len(openings)}
     bases = dem_bases(arcpy, dem, buildings) if dem else {}
     if dem:
         log(f"  標高: {len(bases)} / {len(buildings)} 棟（ラスターの外・NoData は 0 m）")
+    # The ledger: what to add and put right (the values edited by hand left).
+    plan = None
+    if have[LEDGER]:
+        categories = categories_of(arcpy, paths[CATEGORY]) if have[CATEGORY] else {}
+        if not have[CATEGORY]:
+            log(f"  ! {CATEGORY} がない: 用途は入れない")
+        plan = plan_ledger(data, read_ledger(arcpy, paths[LEDGER], ids), categories, bases)
+        counts["ledgerNew"] = len(plan["adds"])
+        counts["ledgerChanged"] = sum(1 for v in plan["updates"].values() if v)
+        counts["keptByHand"] = plan["kept"]
+        counts["categories"] = sum(1 for b in buildings if str(b.get("kind") or "").strip().casefold() in categories)
+        gone = vanished(data, ledger_in_box(arcpy, paths[LEDGER]))
+        counts["notInFile"] = len(gone)
+        if gone:
+            log(f"  範囲の中でファイルにない OSM の建物 {len(gone)} 棟（消していない。画像で確かめて状態を「解体済み」に）: "
+                + ", ".join(gone[:10]) + (" ほか" if len(gone) > 10 else ""))
     # How to make the 3D.
     shapes3d: dict = {}
     if have[BUILDING3D] and buildings:
@@ -462,7 +795,7 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
             if method == "auto":
                 log(f"  3D の書き込み方 {m}: {'○' if ok else '×'} {text}")
         if chosen is None:
-            log("  ! 3D を作れない: 平面形・口・紐付けだけ入れる（--check で確かめる。プラグインは平面形と高さで箱を作る）")
+            log("  ! 3D を作れない: 台帳・口・紐付けだけ入れる（--check で確かめる。プラグインは外形と高さで箱を作る）")
         elif chosen == "obj":
             shapes3d = obj_multipatches(arcpy, buildings, bases)
         else:
@@ -474,7 +807,7 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
                 else:
                     shapes3d[b["id"]] = g
             if missing:
-                log(f"  ! 3D を作れなかった建物 {len(missing)} 棟（平面形だけ入れる）: {', '.join(missing[:10])}")
+                log(f"  ! 3D を作れなかった建物 {len(missing)} 棟（台帳だけ入れる）: {', '.join(missing[:10])}")
         counts["method"] = chosen
     counts["shapes3d"] = len(shapes3d)
     # Links: the named areas holding each building's centre.
@@ -493,21 +826,15 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
     counts["links"] = len(found_links)
     if dry_run:
         return counts
-    fp, b3, op, ln = _fields(FOOTPRINT), _fields(BUILDING3D), _fields(OPENING), _fields(AREA_LINK)
-    sr = {t: arcpy.Describe(paths[t]).spatialReference for t in (FOOTPRINT, BUILDING3D, OPENING) if have[t]}
+    b3, op, ln = _fields(BUILDING3D), _fields(OPENING), _fields(AREA_LINK)
+    sr = {t: arcpy.Describe(paths[t]).spatialReference for t in (LEDGER, CHANGE, BUILDING3D, OPENING) if have[t]}
     w = _wgs84(arcpy)
-    writing = [paths[t] for t in (FOOTPRINT, BUILDING3D, OPENING, AREA_LINK) if have[t]]
+    writing = [paths[t] for t in (LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK) if have[t]]
     with editing(arcpy, workspace, writing):
-        if have[FOOTPRINT]:
-            replaced = sum(_delete_where(arcpy, paths[FOOTPRINT], _where_in(fp["id"], chunk)) for chunk in _chunks(ids))
-            cols = ["SHAPE@", fp["id"], fp["name"], fp["height"], fp["eave"], fp["base"], fp["source"], fp["sourceDate"]]
-            with arcpy.da.InsertCursor(paths[FOOTPRINT], cols) as cursor:
-                for b in buildings:
-                    g = _to(arcpy, arcpy.AsShape(footprint_json(b), True), sr[FOOTPRINT])
-                    cursor.insertRow([g, b["id"], _fit(b.get("name"), _length(FOOTPRINT, "name")), b.get("height"), b.get("eave"),
-                                      bases.get(b["id"], float(b.get("base") or 0)), _fit(b.get("source") or "OSM", _length(FOOTPRINT, "source")),
-                                      when])
-            counts["footprintsReplaced"] = replaced
+        if plan is not None:
+            counts.update(write_ledger(arcpy, paths[LEDGER], plan, data, sr[LEDGER], when))
+            if have[CHANGE] and plan["changes"]:
+                counts["changesWritten"] = write_changes(arcpy, paths[CHANGE], plan["changes"], data, sr[CHANGE])
         if have[BUILDING3D] and shapes3d:
             replaced = sum(_delete_where(arcpy, paths[BUILDING3D], _where_in(b3["id"], chunk)) for chunk in _chunks(ids))
             cols = ["SHAPE@", b3["id"], b3["name"], b3["lod"], b3["base"], b3["source"], b3["sourceDate"]]
@@ -581,7 +908,7 @@ def _write_openings(arcpy, path: str, op: dict, openings, sr, w, building_ids) -
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="建物のファイル（tools/osm_buildings.html）を見通しの建物の表に入れる")
+    parser = argparse.ArgumentParser(description="建物のファイル（tools/osm_buildings.html）を建物台帳と見通しの表に入れる")
     parser.add_argument("--file", required=True, help="建物のファイル（mikage_buildings_….json）")
     parser.add_argument("--workspace", required=True, help="表のある .sde（試すならファイル ジオデータベース .gdb も可）")
     parser.add_argument("--dem", help="標高のラスター（建物の中心の標高を BASE_ELEVATION に入れる）")
@@ -604,7 +931,10 @@ def main(argv=None) -> int:
         print("  （--check: 表は変えていない。○ の方法があれば、そのまま取り込める）")
         return 0
     counts = import_file(arcpy, data, args.workspace, args.method, args.dem, not args.no_links, args.dry_run)
-    names = {"footprintsReplaced": "平面形を入れ替え", "buildings3dReplaced": "3D を入れ替え", "shapes3d": "3D を作った",
+    names = {"ledgerNew": "台帳に足す建物", "ledgerChanged": "台帳の値が変わる建物", "keptByHand": "手で直してあって残した項目",
+             "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない OSM の建物（消していない）",
+             "ledgerAdded": "台帳に足した", "ledgerUpdated": "台帳を直した", "changesWritten": "変更の記録",
+             "buildings3dReplaced": "3D を入れ替え", "shapes3d": "3D を作った",
              "openingsUpdated": "口を直した", "openingsAdded": "口を足した", "openingsNotInFile": "ファイルにない OSM の口（残した）",
              "links": "地名に入る建物", "linksAdded": "紐付けを足した", "linksReplaced": "前の自動の紐付けを消した",
              "linksKeptByHand": "手で入れた紐付け（残した）", "method": "3D の書き込み方"}

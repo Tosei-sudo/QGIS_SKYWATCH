@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 建物: a ledger's buildings, a tall one and a low one, with a tag -->
+  <rect x="4" y="8" width="11" height="21" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.5"/>
+  <rect x="15" y="16" width="13" height="13" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
+  <path d="M7 12 h2 M11 12 h2 M7 16 h2 M11 16 h2 M7 20 h2 M11 20 h2" stroke="#1e3a8a" stroke-width="1.5"/>
+  <rect x="19" y="22" width="5" height="7" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <path d="M19 3 h10 v7 h-10 l-2 -3.5 Z" fill="#f97316" stroke="#9a3412" stroke-width="1"/>
+</svg>

@@ -65,7 +65,16 @@ class Plan(Feature):
         plan.make_requests = self._requests_from_plan
         # 見通し's 「臨時依頼を作成」: the same, with the conditions that bring the passes through its window.
         if "SatObsSight" in self.docks:
-            self.docks["SatObsSight"].make_requests = self._requests_from_plan
+            sight = self.docks["SatObsSight"]
+            sight.make_requests = self._requests_from_plan
+            # 「建物ドックで開く」: the building holding the point in the building ledger's dock.
+            if self.ports.buildings() is not None:
+                sight.open_building = lambda building_id: self._show_building(building_id)
+
+    def _show_building(self, building_id: str) -> None:
+        dock = self.ports.buildings()
+        if dock is not None:
+            dock.show_building(building_id)
 
     def _requests_from_plan(self, ops: list, sats: list, targets: list, fill: Optional[dict] = None):
         """The 「撮像依頼」 dock shown, its form opened with 臨時 requests of the plan's opportunities (`fill`: fields set on each)."""

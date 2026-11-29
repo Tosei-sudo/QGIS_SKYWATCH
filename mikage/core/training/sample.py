@@ -413,6 +413,10 @@ AREA_CATEGORIES = [
     ("PORT-NAVAL", "軍港", "Naval port", "PORT", 1, "#1d4ed8"),
     ("AIRPORT", "空港・飛行場", "Airfield", "", 2, "#a855f7"),
     ("INDUSTRY", "工業地帯", "Industrial area", "", 3, "#f59e0b"),
+    # 建物の用途 (TBL_BUILDING.CATEGORY_ID; the English names are OSM's building values, matched on import).
+    ("BUILDING", "建物", "building", "", 4, "#64748b"),
+    ("WAREHOUSE", "倉庫", "warehouse", "BUILDING", 1, "#78716c"),
+    ("HANGAR", "格納庫", "hangar", "BUILDING", 2, "#475569"),
 ]
 #: The countries (a rough box around Japan's islands and seas): code, name, English name, box.
 COUNTRIES = [("JP", "日本", "Japan", (122.9, 24.0, 146.0, 45.6))]
@@ -471,14 +475,18 @@ GLOSSARY_ROWS = [
 #: Every layer's tracking fields (the plugin's editTracking defaults: when and who added / updated).
 EDIT_FIELDS = {"CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 
-#: 見通し (TBL_BUILDING_OPENING, TBL_SIGHT_TARGET, TBL_BUILDING_FOOTPRINT, TBL_BUILDING_3D; core/plan/sight_data.py).
+#: 建物台帳と見通し (TBL_BUILDING_OPENING, TBL_SIGHT_TARGET, TBL_BUILDING, TBL_BUILDING_3D, TBL_BUILDING_AREA_LINK, TBL_BUILDING_CHANGE;
+#: core/buildings.py, core/plan/sight_data.py).
 SIGHT_OPENING_FIELDS = {"OPENING_ID": {"type": S, "length": 64}, "OPENING_NAME": S, "OPENING_KIND": {"type": S, "length": 16},
                         "BUILDING_ID": {"type": S, "length": 64}, "FACING_AZIMUTH": D, "BOTTOM_HEIGHT_M": D, "TOP_HEIGHT_M": D,
                         "OPEN_STATE": {"type": S, "length": 8}, "STATE_DATE": T, "STATE_SOURCE": S, "NOTE": {"type": S, "length": 1000}}
 SIGHT_TARGET_FIELDS = {"TARGET_ID": {"type": S, "length": 64}, "TARGET_NAME": S, "TARGET_HEIGHT_M": D, "OPENING_ID": {"type": S, "length": 64},
                        "BLOCK_DISTANCE_M": D, "BLOCK_HEIGHT_M": D, "NAMED_AREA_ID": {"type": S, "length": 64}, "NOTE": {"type": S, "length": 1000}}
-FOOTPRINT_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "HEIGHT_M": D, "EAVE_HEIGHT_M": D, "BASE_ELEVATION": D,
-                    "SOURCE": S, "SOURCE_DATE": T}
+BUILDING_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "CATEGORY_ID": {"type": S, "length": 64},
+                   "BUILDING_STATE": {"type": S, "length": 16}, "STATE_DATE": T, "HEIGHT_M": D, "EAVE_HEIGHT_M": D, "LEVELS": I,
+                   "BASE_ELEVATION": D, "HEIGHT_SOURCE": S, "MANUAL_FIELDS": S, "SOURCE": S, "SOURCE_DATE": T, "NOTE": {"type": S, "length": 2000}}
+BUILDING_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "BUILDING_ID": {"type": S, "length": 64}, "FIELD_NAME": {"type": S, "length": 64},
+                          "OLD_VALUE": {"type": S, "length": 2000}, "NEW_VALUE": {"type": S, "length": 2000}, "CHANGE_SOURCE": S, "IMAGE_ID": S}
 BUILDING3D_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "LOD": I, "BASE_ELEVATION": D, "SOURCE": S, "SOURCE_DATE": T}
 AREA_LINK_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": {"type": S, "length": 64}, "LINK_KIND": {"type": S, "length": 16},
                     "SOURCE": S, "NOTE": {"type": S, "length": 1000}}
@@ -520,16 +528,25 @@ def sight_hangar() -> dict:
 
 
 def sight_features(now: int) -> dict:
-    """The sample rows of 見通し's four tables: a warehouse and its neighbour (footprints), the hangar (3D), an opening and a target."""
+    """The sample rows of the ledger's and 見通し's tables: a warehouse, its neighbour and a hangar (the ledger, the hangar also 3D), a change, an opening and a target."""
     opening_id, target_id = str(uuid.UUID(int=9300)).upper(), str(uuid.UUID(int=9301)).upper()
-    footprints = [
-        {"attributes": {"BUILDING_ID": "BLD-0001", "BUILDING_NAME": "倉庫（サンプル）", "HEIGHT_M": 10.0, "EAVE_HEIGHT_M": 9.0,
-                        "BASE_ELEVATION": 3.0, "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
+    # The ledger (TBL_BUILDING): the warehouse, its neighbour (its height put right by hand) and the hangar (its outline; 3D below).
+    ledger = [
+        {"attributes": {"BUILDING_ID": "BLD-0001", "BUILDING_NAME": "倉庫（サンプル）", "CATEGORY_ID": "WAREHOUSE", "BUILDING_STATE": "使用中",
+                        "HEIGHT_M": 10.0, "EAVE_HEIGHT_M": 9.0, "LEVELS": 2, "BASE_ELEVATION": 3.0, "HEIGHT_SOURCE": "モック",
+                        "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
          "geometry": {"rings": [_sight_ring(-20.0, -10.0, 20.0, 10.0)]}},
-        {"attributes": {"BUILDING_ID": "BLD-0002", "BUILDING_NAME": "隣の建物（サンプル）", "HEIGHT_M": 12.0, "BASE_ELEVATION": 3.0,
+        {"attributes": {"BUILDING_ID": "BLD-0002", "BUILDING_NAME": "隣の建物（サンプル）", "CATEGORY_ID": "BUILDING", "BUILDING_STATE": "使用中",
+                        "HEIGHT_M": 12.0, "LEVELS": 3, "BASE_ELEVATION": 3.0, "HEIGHT_SOURCE": "画像の影から（モック）", "MANUAL_FIELDS": "HEIGHT_M",
                         "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
          "geometry": {"rings": [_sight_ring(35.0, -15.0, 65.0, 15.0)]}},
+        {"attributes": {"BUILDING_ID": "BLD-0003", "BUILDING_NAME": "格納庫（サンプル、LOD3）", "CATEGORY_ID": "HANGAR", "BUILDING_STATE": "使用中",
+                        "HEIGHT_M": 15.0, "BASE_ELEVATION": 3.0, "HEIGHT_SOURCE": "モック", "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
+         "geometry": {"rings": [_sight_ring(-15.0, -60.0, 15.0, -40.0)]}},
     ]
+    changes = [{"attributes": {"CHANGE_ID": str(uuid.UUID(int=9302)).upper(), "BUILDING_ID": "BLD-0002", "FIELD_NAME": "HEIGHT_M",
+                               "OLD_VALUE": "9", "NEW_VALUE": "12", "CHANGE_SOURCE": "画像の影から（モック）",
+                               "CREATED_DATE": now - 5 * DAY, "CREATED_USER": "モック"}}]
     hangar = [{"attributes": {"BUILDING_ID": "BLD-0003", "BUILDING_NAME": "格納庫（サンプル、LOD3）", "LOD": 3, "BASE_ELEVATION": 3.0,
                               "SOURCE": "モック", "SOURCE_DATE": now - 30 * DAY},
                "geometry": sight_hangar()}]
@@ -544,7 +561,7 @@ def sight_features(now: int) -> dict:
     links = [{"attributes": {"BUILDING_ID": b, "NAMED_AREA_ID": a, "LINK_KIND": k, "SOURCE": "モック"}}
              for b, a, k in (("BLD-0001", "NA-000102", "所属"), ("BLD-0001", "NA-000101", "所属"), ("BLD-0002", "NA-000102", "隣接"),
                              ("BLD-0003", "NA-000102", "所属"))]
-    return {"openings": openings, "targets": targets, "footprints": footprints, "buildings3d": hangar, "areaLinks": links}
+    return {"openings": openings, "targets": targets, "buildings": ledger, "buildings3d": hangar, "areaLinks": links, "changes": changes}
 
 TAXONOMY_ROWS = [
     ("船舶", "大分類,種別,級", "艦名", "", "入港,出港,停泊,航行,荷役"),
@@ -717,9 +734,10 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Sight", "layers": [
             {"id": 0, "name": "開口部", "geometryType": "polyline", "fields": SIGHT_OPENING_FIELDS, "features": feats(sight["openings"])},
             {"id": 1, "name": "見通しの対象", "geometryType": "point", "fields": SIGHT_TARGET_FIELDS, "features": feats(sight["targets"])},
-            {"id": 2, "name": "建物の平面形", "geometryType": "polygon", "fields": FOOTPRINT_FIELDS, "features": feats(sight["footprints"])},
+            {"id": 2, "name": "建物台帳", "geometryType": "polygon", "fields": BUILDING_FIELDS, "features": feats(sight["buildings"])},
             {"id": 3, "name": "建物の 3D", "geometryType": "multipatch", "fields": BUILDING3D_FIELDS, "features": feats(sight["buildings3d"])},
-            {"id": 4, "name": "建物と地名の紐付け", "fields": AREA_LINK_FIELDS, "features": feats(sight["areaLinks"])}]},
+            {"id": 4, "name": "建物と地名の紐付け", "fields": AREA_LINK_FIELDS, "features": feats(sight["areaLinks"])},
+            {"id": 5, "name": "建物の変更記録", "geometryType": "polygon", "fields": BUILDING_CHANGE_FIELDS, "features": feats(sight["changes"])}]},
         {"name": "Roles", "layers": [{"id": 0, "name": "担当", "fields": USER_ROLE_FIELDS, "features": []}]},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
@@ -903,10 +921,12 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   // イベント（地震対応など）: イベントのレイヤーと紐付けテーブル
   "events": {{ "layer": "{rest}/Events/FeatureServer/0", "links": "{rest}/Events/FeatureServer/1" }},
   "referenceInfo": {{ "layer": "{rest}/Events/FeatureServer/2", "links": "{rest}/Events/FeatureServer/3" }},
-  // 見通し（ドック「見通し」: 口・見たい点の表と、窓を作る建物の平面形と高さ・3D）
-  "sight": {{ "openings": "{rest}/Sight/FeatureServer/0", "targets": "{rest}/Sight/FeatureServer/1",
-             "footprints": "{rest}/Sight/FeatureServer/2", "buildings3d": "{rest}/Sight/FeatureServer/3",
-             "areaLinks": "{rest}/Sight/FeatureServer/4" }},
+  // 建物台帳（ドック「建物」: 1 棟 1 行。用途は namedAreas のカテゴリー。変更の記録・3D・地名の紐付け・口も）
+  "buildings": {{ "url": "{rest}/Sight/FeatureServer/2", "changes": "{rest}/Sight/FeatureServer/5",
+                 "threeD": "{rest}/Sight/FeatureServer/3", "areaLinks": "{rest}/Sight/FeatureServer/4",
+                 "openings": "{rest}/Sight/FeatureServer/0" }},
+  // 見通し（ドック「見通し」: 見たい点の表。建物と口は buildings の表）
+  "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},
   // 組織の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「組織」で全員が編集）
   "namedAreas": {{ "url": "{rest}/Alerts/FeatureServer/3", "categories": "{rest}/Alerts/FeatureServer/5",
                   "countries": "{rest}/Alerts/FeatureServer/4" }},

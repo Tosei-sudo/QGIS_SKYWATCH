@@ -202,6 +202,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "handover",
   "events",
   "referenceInfo",
+  "buildings",
   "sight",
   "interests",
   "namedAreas",
@@ -698,6 +699,31 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "version": "PLUGIN_VERSION",
    "send": "SEND_ID"
   },
+  "buildings": {
+   "id": "BUILDING_ID",
+   "name": "BUILDING_NAME",
+   "category": "CATEGORY_ID",
+   "state": "BUILDING_STATE",
+   "stateDate": "STATE_DATE",
+   "height": "HEIGHT_M",
+   "eave": "EAVE_HEIGHT_M",
+   "levels": "LEVELS",
+   "base": "BASE_ELEVATION",
+   "heightSource": "HEIGHT_SOURCE",
+   "manual": "MANUAL_FIELDS",
+   "source": "SOURCE",
+   "sourceDate": "SOURCE_DATE",
+   "note": "NOTE"
+  },
+  "buildingChanges": {
+   "id": "CHANGE_ID",
+   "building": "BUILDING_ID",
+   "field": "FIELD_NAME",
+   "old": "OLD_VALUE",
+   "new": "NEW_VALUE",
+   "source": "CHANGE_SOURCE",
+   "image": "IMAGE_ID"
+  },
   "sightOpenings": {
    "id": "OPENING_ID",
    "name": "OPENING_NAME",
@@ -746,6 +772,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "note": "NOTE"
   }
  },
+ "buildingsViewWidth": [
+  5000.0,
+  50000.0
+ ],
  "sightRadius": [
   300.0,
   2000.0
@@ -2119,11 +2149,22 @@ const SPEC = [
       ], { check: (it, at, p) => {
         if (!it.layer) p.push(`${at}.layer: 参考情報のレイヤーが必要`);
       } }) },
-    { key: "sight", label: "見通し（口・すき間から中が見える回）", doc: "見通し口すき間から中が見える回", help: "ドック「見通し」で、建物の口（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、口と見たい点（対象）を表に保存し、点のまわりの建物（平面形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。書かなければ口と遮蔽物は手入力、対象はその PC にだけ保存。口と対象は計画担当と判読担当が書く。建物の表と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
+    { key: "buildings", label: "建物台帳", doc: "建物台帳buildings", help: "建物を 1 棟 1 行で持つ台帳（TBL_BUILDING）。名前・用途（ネームドエリアの分類と同じカテゴリー）・状態（使用中・建設中・解体済み・不明）・高さ・階数・外形を、ドック「建物」で探して直す。直した値は変更の記録（TBL_BUILDING_CHANGE）に誰が・いつ・何を見て直したかと残り、取り込みをやり直しても手で直した値は上書きされない。見通しはこの台帳の高さと外形で建物を作る（解体済みは除く）。直せるのは計画担当と判読担当。",
+      field: O("buildings", "建物台帳", [
+        URL_("TBL_BUILDING（ポリゴン、編集可）", "https://…/FeatureServer/42"),
+        R("fields", "属性名", K.roles.buildings),
+        WHERE,
+        TJ("changes", "変更の記録のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_CHANGE。なければ値は直せるが記録は残らず、「出典の値に戻す」も使えない。役割: " + Object.entries(K.roles.buildingChanges).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("threeD", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。台帳の高さと違えば見通しで屋根を上げ下げする。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK。1 棟 × 1 地名で 1 行。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        N("viewWidth", "地図に出す範囲（m）", { min: 100, max: K.buildingsViewWidth[1], ph: String(K.buildingsViewWidth[0]), help: "地図の表示がこの幅より広いと、ドックは建物を読まない（検索は使える）" }),
+      ]) },
+    { key: "sight", label: "見通し（口・すき間から中が見える回）", doc: "見通し口すき間から中が見える回", help: "ドック「見通し」で、建物の口（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、口と見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。buildings を書いたら、ここには targets と radius だけでよい（openings・footprints・buildings3d・areaLinks は buildings の値を使う）。書かなければ口と遮蔽物は手入力、対象はその PC にだけ保存。口と対象は計画担当と判読担当が書く。3D と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
       field: O("sight", "見通し", [
         TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("targets", "見通しの対象のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_SIGHT_TARGET。役割: " + Object.entries(K.roles.sightTargets).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("footprints", "建物の平面形のレイヤー（ポリゴン）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_FOOTPRINT。高さまでの箱にする。役割: " + Object.entries(K.roles.sightFootprints).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("footprints", "建物の平面形のレイヤー（ポリゴン）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "古い書き方（buildings があればそちら）。高さまでの箱にする。役割: " + Object.entries(K.roles.sightFootprints).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("buildings3d", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。LOD3 の扉・窓は壁の穴（口として選べる）。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK。1 棟 × 1 地名で 1 行（1 棟が複数の地名に入ってよい）。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
         N("radius", "建物を読む半径（m）", { min: 10, max: K.sightRadius[1], ph: String(K.sightRadius[0]), help: "見たい点からこの半径の建物と口を読む" }),
@@ -2263,6 +2304,7 @@ const SPEC = [
 ];
 // Where each key's explanation is (README.md was split into docs/features/ and docs/admin/, 2026-11-20).
 const DOC_FILES = {
+  "建物台帳buildings": "docs/features/buildings.md",
   "見通し口すき間から中が見える回": "docs/features/plan.md",
   "サインインsignin": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",
