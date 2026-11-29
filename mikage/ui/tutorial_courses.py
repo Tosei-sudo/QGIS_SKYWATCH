@@ -692,7 +692,7 @@ def layer_course(p) -> Course:
 # ---- 撮像計画を計算して出し、採否を入れる（撮像計画の担当） ---------------------------------------
 
 def plan_course(p) -> Course:
-    api, canvas = p.api, p.canvas
+    api = p.api
     files, schedule = api.plan_files, api.schedule
     kept: dict = {"answers": []}
 

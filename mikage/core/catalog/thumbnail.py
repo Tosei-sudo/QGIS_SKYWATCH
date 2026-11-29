@@ -611,7 +611,3 @@ def contents_lines(contents: Contents) -> list[str]:
     """The names one to a line (「横須賀本港」「長浦港 ×2」, tsudo 2026-11-14: 箇条書きみたいに、点はなし); 「なし」 for none."""
     return list(contents.texts) if contents.texts else ["なし"]
 
-
-def layers_key(layers: Sequence[FootprintLayer]) -> str:
-    """The kept answers of a catalog's layers are used while this stays the same."""
-    return "\n".join(layer.key() for layer in layers)

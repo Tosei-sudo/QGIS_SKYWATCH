@@ -31,7 +31,7 @@ import os
 import re
 import uuid
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import Optional
 from xml.etree import ElementTree
 
 import numpy as np
@@ -638,10 +638,3 @@ def remove(layer) -> None:
     target = source if not dx and not dy else shift_io.moved_vrt(source, dx, dy)
     shift_io.point_at(layer, target, source, (dx, dy), {FIX: None})
 
-
-def pixel_at(layer, lon: float, lat: float) -> Optional[tuple]:
-    """The file's pixel shown at a place (WGS 84) on the layer as it is now (corrected or not), None when not found."""
-    from .pixel_place import placement_of
-
-    p = placement_of(layer)
-    return p.pixel(lon, lat) if p is not None else None

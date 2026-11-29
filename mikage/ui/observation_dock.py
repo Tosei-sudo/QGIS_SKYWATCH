@@ -62,10 +62,7 @@ from .obs_dock.table import TablePart
 from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
-from .obs_dock.common import (  # noqa: F401 (REPORTED_ROW…: read from here too)
-    ACTIVITY_COLORS, HINT, HINT_AREA, HINT_POINTS, HINT_UNSEEN, NO_IMAGE, POINT_CHOICES, REPORTED_ROW, WAITING_ROW, FlowStrip,
-    _ms_of, _Saved,
-)
+from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # noqa: F401 (REPORTED_ROW: read from here too)
 
 
 class ObservationDock(

@@ -48,8 +48,6 @@ DAYS = 14
 MOST_PLACES = 500
 #: The states of a plan that will be taken (or may be: not answered), what 「次」 looks at.
 COMING = (PLANNED, UNREQUESTED, AWAITING)
-#: Those that will not, shown only when asked.
-NOT_TAKEN = (DECLINED, HELD_BACK)
 #: The kind of a mark for a request's day still to be planned.
 REQUEST = "依頼"
 #: What a line may show (the dock's 状態 filter), and what it shows unless asked.

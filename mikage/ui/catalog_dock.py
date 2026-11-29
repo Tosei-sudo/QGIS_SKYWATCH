@@ -61,9 +61,7 @@ from .catalog_parts.areas import AreasPart
 from .catalog_parts.saved_areas import SavedAreasPart
 from .catalog_parts.opening import OpeningPart
 from .catalog_parts.outputs import OutputsPart
-from .catalog_parts.common import (  # noqa: F401 (read from here too)
-    TITLE, _number, _Listed, _key, _when, local_now, _is_clock, _period, PERIOD_TIP,
-)
+from .catalog_parts.common import TITLE, _Listed
 
 
 #: The layers a search can be over: vector layers with geometries.
@@ -262,7 +260,7 @@ class CatalogDock(
 
         row = QHBoxLayout()
         self.search_button = emphasize(QPushButton(self.tr("検索")))
-        # (A lambda: clicked's checked=False would land in `searched`, and the search's end raised TypeError.)
+        # (A lambda: clicked's `checked` is not passed on to search.)
         self.search_button.clicked.connect(lambda: self.search())
         row.addWidget(self.search_button)
         self.status = plain_label(QLabel())

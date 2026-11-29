@@ -598,11 +598,6 @@ class ManyPanel(QGroupBox):
 
     # ---- drawing -------------------------------------------------------------
 
-    def paint_into(self, s: Scene, color, cursor: Optional[tuple]) -> None:
-        """What is being put down, on the map: the things waiting, the drag round, the row laid out, the 見本 under the pointer."""
-        self.paint_waiting(s, color)
-        self.paint_live(s, color, cursor)
-
     def paint_waiting(self, s: Scene, color) -> None:
         """The things put down and waiting to be saved (they stay put: painted with the records)."""
         book = self._book()

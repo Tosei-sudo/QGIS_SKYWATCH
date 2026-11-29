@@ -162,15 +162,18 @@ class PluginContext(QObject):
         self.config = training_io.shown(config, source)
         self.configChanged.emit()
 
-    def esri(self) -> EsriClient:
+    def esri(self, background: bool = False) -> EsriClient:
         """
         An Esri client whose requests follow QGIS's proxy and the authcfg chosen
         per service (use inside a task). Its reads are kept for offline work and
         answered from there while their server is down (core/offline.py). The
         layers' information it asks is kept for the next clients (LayerInfos).
+        `background`: for sends nobody waits for, whose failures do not put
+        MIKAGE offline (OfflineWork.transport).
         """
         # (A token of the settings file's `signIn` refused by a server is asked again: core/sign_in.py.)
-        client = EsriClient(self.offline.transport(qgis_transport(settings.auth_for)), renew=sign_in.renew_for, layers=self.layer_infos)
+        send = self.offline.transport(qgis_transport(settings.auth_for), background=background)
+        client = EsriClient(send, renew=sign_in.renew_for, layers=self.layer_infos)
         client.offline = self.offline
         return client
 

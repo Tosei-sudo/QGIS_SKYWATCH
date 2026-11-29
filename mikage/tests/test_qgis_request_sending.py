@@ -125,3 +125,22 @@ def test_a_request_saved_while_the_ledger_is_read_stays_listed(plugin):
     hold.set()
     assert wait_for(lambda: not dock.sending and dock.task is None and len(fake.layers[LEDGER].rows) == 1)
     assert [r.name for r in dock.requests] == ["大阪湾"] and dock.model.item(0, 0).text() == "大阪湾"
+
+
+def test_a_layer_taken_in_while_a_save_is_sent_waits_its_turn(plugin):
+    """「レイヤーから取り込み」 pressed while a save is still sent: queued behind it (it was dropped without a word)."""
+    from mikage.tests.test_qgis_requests import fixed_layer
+
+    p, iface, fake, tmp_path = plugin
+    dock = p.api.requests
+    dock.show()
+    assert wait_for(lambda: dock._loaded and dock.task is None)
+    hold = _slow(fake)
+    hold.clear()
+    _typed(dock, "大阪湾")._save_clicked()
+    assert dock.task is not None
+    dock.import_rows(fixed_layer(), ask=False)
+    assert len(dock._writes) == 1 and "取り込み中" in dock.status.text()
+    hold.set()
+    assert wait_for(lambda: dock.task is None and not dock._writes and len(fake.layers[LEDGER].rows) == 3), dock.status.text()
+    assert sorted(x.name for x in dock.requests) == ["呉", "大阪湾", "横須賀"]

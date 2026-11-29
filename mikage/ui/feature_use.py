@@ -681,7 +681,8 @@ class FeatureUseKeeper(QObject):
                 then()
             return True
         store, user = self.store, self.user_key
-        client = self.context.esri() if due else None
+        # Its failures do not put MIKAGE offline (a busy count table is not the user's work).
+        client = self.context.esri(background=True) if due else None
         merged = [False]
 
         def work(task):

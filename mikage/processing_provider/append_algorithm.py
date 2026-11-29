@@ -87,7 +87,6 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         self._plan = None
         self._applied = None
         self._kept = ap.FieldMap()
-        self._given_map = False
 
     def createInstance(self) -> "AppendAlgorithm":  # noqa: N802 (QGIS's name)
         return AppendAlgorithm()

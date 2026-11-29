@@ -112,6 +112,45 @@ def test_one_slow_read_is_not_enough_to_work_offline(tmp_path):
     assert work.offline
 
 
+def test_a_background_send_does_not_take_the_server_offline(tmp_path, monkeypatch):
+    """
+    機能の使われ方 is sent behind the user's work: its failures (a busy count table) do not mark the server
+    down, and its time is not 「応答が遅い」; a server already down is not asked by it either.
+    """
+    from mikage.core import offline as offline_module
+    monkeypatch.setattr(offline_module, "SLOW_MS", 0)
+    fake = obs_layer()
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+
+    def busy(url, form):
+        if url.endswith("/applyEdits"):
+            raise BusyError(f"応答なし（タイムアウト）（{url}）")
+        return fake(url, form)
+
+    behind = EsriClient(work.transport(busy, background=True))
+    for _ in range(3):
+        try:
+            behind.apply_edits(URL, adds=[{"attributes": {"OBS_ID": "x"}}])
+            raise AssertionError("busy")
+        except UnreachableError:
+            pass
+    assert behind.query_all(URL, "1=1") == []
+    assert not work.offline and work.slowness() is None
+    # The same failure in the user's own work: down at once (the change kept to send later).
+    try:
+        client_of(work, busy).apply_edits(URL, adds=[{"attributes": {"OBS_ID": "x"}}])
+    except UnreachableError:
+        pass
+    assert work.offline
+    switch = Switch(fake)
+    try:
+        EsriClient(work.transport(switch, background=True)).apply_edits(URL, adds=[{"attributes": {"OBS_ID": "y"}}])
+        raise AssertionError("down")
+    except UnreachableError:
+        pass
+    assert switch.asked == 0
+
+
 def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_path):
     fake = obs_layer()
     switch = Switch(fake)

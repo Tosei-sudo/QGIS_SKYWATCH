@@ -76,8 +76,6 @@ MERGE_RULES = {
     "first": "最初の値", "last": "最後の値", "join": "連結", "sum": "合計", "mean": "平均", "median": "中央値", "mode": "最頻値",
     "min": "最小", "max": "最大", "stddev": "標準偏差", "count": "個数", "range": "範囲",
 }
-#: The merge rules that take numbers.
-NUMERIC_RULES = {"sum", "mean", "median", "min", "max", "stddev", "range"}
 #: The key of the rules that hold for every input (a field map from the Processing tool, or kept for any input).
 ANY_INPUT = "*"
 #: The version of the field map's JSON.

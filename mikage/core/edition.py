@@ -23,7 +23,6 @@ import os
 PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The marker of MIKAGE 練習版 in the plugin's folder (scripts/build_zip.py --training-only writes it).
 MARKER = "training.only"
-MARKER_TEXT = "MIKAGE 練習版: 練習モードだけで動く（scripts/build_zip.py --training-only）\n"
 #: The plugin ids (the plugin's folder's name in QGIS) and the names (metadata.txt, the menu, the toolbar).
 FULL_ID, TRAINING_ID = "mikage", "mikage_training"
 FULL_NAME, TRAINING_NAME = "MIKAGE", "MIKAGE 練習版"

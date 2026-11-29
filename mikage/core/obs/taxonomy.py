@@ -789,11 +789,6 @@ def move_member(items: list[Taxon], path: list[str], name: str, dst: list[str], 
     return _with_members(out, dst, change)
 
 
-def depth_of(items: list[Taxon], kinds: Iterable[str] = ()) -> int:
-    """The deepest depth in use."""
-    return max([0, *(len(t.path) for t in items), *(len(path_of(k)) for k in kinds)])
-
-
 def taxa_from_json(value: Any) -> list[Taxon]:
     """Classes as the viewer writes them (`[{path, levels, nameLabel, …}]`), bad entries left out."""
     if not isinstance(value, list):

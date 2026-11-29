@@ -17,7 +17,6 @@ from typing import Any, Callable, Optional, Sequence
 from qgis.PyQt.QtCore import QObject, QPoint, QRect, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPainter, QRegion
 from qgis.PyQt.QtWidgets import (
-    QApplication,
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
@@ -621,7 +620,3 @@ class CourseList(QDialog):
         self.choice = (course.key, at)
         self.accept()
 
-
-def application_modal() -> Optional[QWidget]:
-    """The modal window open now (a question QGIS asks), None when none."""
-    return QApplication.activeModalWidget()

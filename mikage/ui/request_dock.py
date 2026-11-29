@@ -1235,7 +1235,10 @@ class RequestDock(PluginDock):
                 self.tr("{n} 件を取り込み").format(n=saved) + (self.tr("（失敗 {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3])) if failed else "")
                 + (self.tr("・取り込まなかったもの {k} 件").format(k=len(skipped)) if skipped else "")))
 
-        self._start(self.tr("撮像依頼の取り込み"), work, done)
+        # A save: waits its turn behind the task running (a read, a slow server), not dropped without a word.
+        self.status.setText(self.tr("{n} 件を取り込み中…").format(n=len(requests)))
+        self._start(self.tr("撮像依頼の取り込み"), work, done,
+                    lambda m: self.status.setText(self.tr("取り込みに失敗: {m}").format(m=m)), wait=True)
 
     def close_all(self) -> None:
         """Closes the form and takes the areas off the map (when the plugin is unloaded)."""

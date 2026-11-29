@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Callable, Optional, Sequence
 
 from qgis.core import (
-    QgsFeature, QgsFillSymbol, QgsGeometry, QgsLayerTreeGroup, QgsMapLayer, QgsPalLayerSettings, QgsProject, QgsRectangle,
+    QgsFeature, QgsFillSymbol, QgsGeometry, QgsMapLayer, QgsPalLayerSettings, QgsProject, QgsRectangle,
     QgsSingleSymbolRenderer, QgsTextBufferSettings, QgsTextFormat, QgsVectorLayer, QgsVectorLayerSimpleLabeling,
 )
 from qgis.PyQt.QtCore import QObject, QTimer
