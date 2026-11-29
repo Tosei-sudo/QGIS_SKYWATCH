@@ -241,7 +241,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "resolution",
    "system",
    "shotsPerPass",
-   "minSunElevation"
+   "minSunElevation",
+   "maxSquint"
   ],
   "sensorCatalogs": [
    "sensor",
@@ -259,7 +260,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "resolution",
    "primary",
    "shotsPerPass",
-   "minSunElevation"
+   "minSunElevation",
+   "maxSquint"
   ],
   "satelliteAliases": [
    "satellite",
@@ -1044,7 +1046,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "useStart",
   "useEnd",
   "useSeconds",
-  "passId"
+  "passId",
+  "passSquint"
  ],
  "exportListSources": [
   "series",
@@ -1348,7 +1351,7 @@ const ROLE_LABELS = {
   keywords: "フリーワード検索の属性（文字列。複数はカンマ区切り）", name: "名前",
   tle: "TLE（2 行まとめて）", tle1: "TLE 1 行目", tle2: "TLE 2 行目", maxOffNadir: "最大オフナディア角", minOffNadir: "最小オフナディア角",
   swath: "観測幅", length: "シーンの長さ", lookSide: "観測方向", kind: "種別", scenesPerPass: "1 パスのシーン数",
-  minInterval: "撮像の最小間隔（分）", maxPerDay: "1 日の上限", shotsPerPass: "1 パスの撮像回数", minSunElevation: "太陽高度の下限（度）", series: "シリーズ", leadTime: "リードタイム", mode: "モード",
+  minInterval: "撮像の最小間隔（分）", maxPerDay: "1 日の上限", shotsPerPass: "1 パスの撮像回数", minSunElevation: "太陽高度の下限（度）", maxSquint: "前後の傾きの上限（度）", series: "シリーズ", leadTime: "リードタイム", mode: "モード",
   resolution: "分解能", system: "システム", primary: "既定のモード", satellite: "衛星（衛星カタログの名前か ID）",
   alias: "別名（画像カタログでの名前）", planId: "計画 ID", planName: "計画名", shotTime: "撮像時刻", satelliteId: "衛星 ID",
   target: "目標", offNadir: "オフナディア角", incidence: "入射角", pass: "軌道方向", side: "観測方向", status: "状態",
@@ -1392,6 +1395,7 @@ const SOURCE_LABELS = {
   part: "何番目のファイル（maxPerFile で分けたとき。1 から）", parts: "その日のファイルの数",
   passTime: "撮像予定時刻（軌道から）", passOffNadir: "撮像のオフナディア角", passIncidence: "撮像の入射角",
   passDirection: "撮像の軌道方向（昇交・降交）", passLookSide: "撮像の観測方向（右・左）",
+  passSquint: "撮像の前後の傾き（度、前が正。真横は 0）",
   mergedIds: "まとめた依頼の ID（配列・自分を含む）", mergedNames: "まとめた依頼の名称（配列）", mergedCount: "まとめた依頼の件数（まとめていなければ 1）",
   occurrence: "その日の何回目か（1 日の回数。1 回の依頼は 1）", occurrenceId: "回つきの依頼 ID（R-0001-2。1 回の依頼は ID のまま）",
   timesMin: "1 日の回数の下限", timesMax: "1 日の回数の上限",
@@ -2922,7 +2926,7 @@ const SAMPLE_REQS = [
     seriesSatellites: ["OPT-X1", "OPT-X2"], seriesSatelliteIds: ["40001", "40002"], satellite: "OPT-X1", satelliteId: "40001", mode: "", sensor: "PAN",
     offNadirMin: null, offNadirMax: 25, incidenceMin: null, incidenceMax: null, lookSide: "任意", orbitDir: "任意", resolution: 1, timeOfDay: "時刻", timeFrom: "09:00", timeTo: "13:00", cloudMax: 60, cloudForecast: 20, weatherFlag: "",
     scenes: 1, ring: [[139.70, 35.40], [139.95, 35.40], [139.95, 35.65], [139.70, 35.65], [139.70, 35.40]], requester: "運用", group: "第1班", note: "", warnings: "",
-    passTime: DAY + 10.5 * 3600000, passOffNadir: 12.3, passIncidence: 13.6, passDirection: "降交", passLookSide: "右",
+    passTime: DAY + 10.5 * 3600000, passOffNadir: 12.3, passIncidence: 13.6, passDirection: "降交", passLookSide: "右", passSquint: 0,
     mergedIds: ["R-0001", "R-0003"], mergedNames: ["東京湾 定点", "東京湾 奥"], mergedCount: 2,
     occurrence: 1, occurrenceId: "R-0001-1", timesMin: 2, timesMax: 3, shareNo: null, shareCount: null, shareCoverage: null, coverage: null,
     useStart: DAY + 10.5 * 3600000 - 32000, useEnd: DAY + 10.5 * 3600000 + 2000, useSeconds: 34, passId: "45123降" },
@@ -2931,7 +2935,7 @@ const SAMPLE_REQS = [
     seriesSatellites: [], seriesSatelliteIds: [], satellite: "SAR-Y2", satelliteId: "50002", mode: "Spotlight", sensor: "SAR",
     offNadirMin: null, offNadirMax: null, incidenceMin: 20, incidenceMax: 45, lookSide: "右", orbitDir: "降交", resolution: 1, timeOfDay: "夜", timeFrom: null, timeTo: null, cloudMax: null, cloudForecast: null, weatherFlag: "",
     scenes: 2, ring: [[135.30, 35.45], [135.42, 35.45], [135.42, 35.55], [135.30, 35.55], [135.30, 35.45]], requester: "分析", group: "", note: "至急", warnings: "シーン数が多い",
-    passTime: DAY + 21.2 * 3600000, passOffNadir: 31.5, passIncidence: 35.1, passDirection: "昇交", passLookSide: "右",
+    passTime: DAY + 21.2 * 3600000, passOffNadir: 31.5, passIncidence: 35.1, passDirection: "昇交", passLookSide: "右", passSquint: 8.5,
     mergedIds: [], mergedNames: [], mergedCount: 1, occurrence: 1, occurrenceId: "R-0002", timesMin: 1, timesMax: 1,
     shareNo: 1, shareCount: 2, shareCoverage: 34.4, coverage: 61.2,
     useStart: DAY + 21.2 * 3600000 - 33000, useEnd: DAY + 21.2 * 3600000 + 3000, useSeconds: 36, passId: "51207昇" },

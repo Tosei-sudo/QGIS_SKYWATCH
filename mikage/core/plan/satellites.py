@@ -16,19 +16,22 @@ from ..util import is_name, is_number, is_record, is_url, layer_url
 SATELLITE_ROLES = (
     "name", "id", "tle", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "kind",
     "scenesPerPass", "minInterval", "maxPerDay", "series", "leadTime", "sensor", "mode", "resolution", "system", "shotsPerPass",
-    "minSunElevation",
+    "minSunElevation", "maxSquint",
 )
-DEFAULT_KEYS = ("maxOffNadir", "minOffNadir", "swath", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "shotsPerPass")
+DEFAULT_KEYS = ("maxOffNadir", "minOffNadir", "swath", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "shotsPerPass",
+                "maxSquint")
 
 #: Specifications used when neither the catalog nor the settings give them.
 BUILT_IN_DEFAULTS: dict[str, float] = {
     "maxOffNadir": 30, "minOffNadir": 0, "swath": 10, "scenesPerPass": 1, "minInterval": 0, "maxPerDay": 0, "leadTime": 0,
-    "shotsPerPass": 0,
+    "shotsPerPass": 0, "maxSquint": 0,
 }
 _LAYER = re.compile(r"/(FeatureServer|MapServer)/\d+/?$", re.IGNORECASE)
 #: The range of a satellite's own lowest sun (`minSunElevation`, degrees; as the imaging plan's input): below −18°
 #: the sky is dark anyway.
 SUN_RANGE = (-18.0, 90.0)
+#: The largest 前後の傾き (`maxSquint`, degrees) taken: beyond it a satellite would look along its track more than across.
+MAX_SQUINT = 60.0
 
 
 @dataclass
@@ -197,6 +200,10 @@ class SatelliteSpec:
     #: 太陽高度の下限 (degrees; tsudo 2026-11-27 「太陽高度の限界値を、衛星ごとに持たせたい」): the lowest sun at the
     #: target it images in, when it images only in daylight (`daylight`); None: the plan's (sun_limit).
     minSunElevation: Optional[float] = None
+    #: 前後の傾きの上限 (degrees, 0–MAX_SQUINT; tsudo 2026-11-29 「SARのスクイントをシュミレーション、計画で対応してほしい」):
+    #: how far it can look forward or back from across its track (SAR のスクイント角, 光学の前後の傾き): the angle between
+    #: the line of sight and the plane square to its flight. 0: only across the track (真横), as before.
+    maxSquint: float = 0.0
 
     @property
     def kind_name(self) -> str:
@@ -223,6 +230,13 @@ def sun_of(value: Any) -> Optional[float]:
     blank = isinstance(value, bool) or (isinstance(value, str) and not value.strip())
     n = None if blank else _number(value)
     return None if n is None else min(SUN_RANGE[1], max(SUN_RANGE[0], n))
+
+
+def squint_of(value: Any) -> Optional[float]:
+    """A satellite's or a mode's `maxSquint` (degrees, kept within 0–MAX_SQUINT); None when it gives none."""
+    blank = isinstance(value, bool) or (isinstance(value, str) and not value.strip())
+    n = None if blank else _number(value)
+    return None if n is None else min(MAX_SQUINT, max(0.0, n))
 
 
 def sun_limit(sat: SatelliteSpec, common: float) -> float:
@@ -343,7 +357,12 @@ def satellite_of(attributes: dict, catalog: SatelliteCatalogConfig):
         daylight_given=own.daylight,
         shotsPerPass=max(0, _js_round(num("shotsPerPass", defaults.get("shotsPerPass", 0)))),
         minSunElevation=sun_of(get("minSunElevation")),
+        maxSquint=_own_or(squint_of(get("maxSquint")), min(MAX_SQUINT, defaults.get("maxSquint", 0))),
     )
+
+
+def _own_or(value: Optional[float], fallback: float) -> float:
+    return fallback if value is None else value
 
 
 def satellites_from_text(text: str, maxOffNadir: float, minOffNadir: float, swath: float, scenesPerPass: float = 1,

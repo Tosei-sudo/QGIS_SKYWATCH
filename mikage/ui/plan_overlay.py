@@ -26,6 +26,8 @@ STYLES = {
     "step": ("#7c3aed", 1, Qt.PenStyle.DashLine, QColor(124, 58, 237, 31)),
     # A moving target: the circle its guessed place may be off by, at the moment of the pass.
     "circle": ("#f97316", 2, Qt.PenStyle.DashLine, QColor(249, 115, 22, 31)),
+    # 前後の傾き: the line of sight from the target to where the satellite is over the ground then.
+    "sight": ("#be123c", 2, Qt.PenStyle.DashDotLine, None),
 }
 
 
@@ -67,7 +69,7 @@ class LabelItem(QgsMapCanvasItem):
 def _geometry_type(kind: str):
     if kind == "target_point":
         return QgsWkbTypes.GeometryType.PointGeometry
-    if kind in ("track", "reach"):
+    if kind in ("track", "reach", "sight"):
         return QgsWkbTypes.GeometryType.LineGeometry
     return QgsWkbTypes.GeometryType.PolygonGeometry
 
@@ -211,7 +213,7 @@ class PlanOverlay:
         name; `steps`: (number, scenes) of the other passes; `circle`: a
         moving target's circle (closed ring) at the moment of the pass.
         """
-        self.clear(["track", "reach", "scene", "step", "label", "circle"])
+        self.clear(["track", "reach", "scene", "step", "label", "circle", "sight"])
         if circle:
             self._add("circle", polygon_of([circle]))
         self._extent.pop("satellite", None)
@@ -222,6 +224,9 @@ class PlanOverlay:
                 self._add("reach", line_of(part))
         for ring in shapes.scenes:
             self._add("scene", polygon_of([ring]))
+        if shapes.sight:
+            for part in split_antimeridian(shapes.sight):
+                self._add("sight", line_of(part))
         for number, rings in steps:
             for k, ring in enumerate(rings):
                 self._add("step", polygon_of([ring]))

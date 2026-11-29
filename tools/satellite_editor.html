@@ -192,7 +192,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "resolution",
   "system",
   "shotsPerPass",
-  "minSunElevation"
+  "minSunElevation",
+  "maxSquint"
  ],
  "satelliteDefaultKeys": [
   "maxOffNadir",
@@ -202,7 +203,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "minInterval",
   "maxPerDay",
   "leadTime",
-  "shotsPerPass"
+  "shotsPerPass",
+  "maxSquint"
  ],
  "satelliteDefaults": {
   "maxOffNadir": 30,
@@ -212,7 +214,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "minInterval": 0,
   "maxPerDay": 0,
   "leadTime": 0,
-  "shotsPerPass": 0
+  "shotsPerPass": 0,
+  "maxSquint": 0
  },
  "sensorRoles": [
   "sensor",
@@ -230,7 +233,8 @@ dialog.modal.busy button { pointer-events: none; opacity: .6; }
   "resolution",
   "primary",
   "shotsPerPass",
-  "minSunElevation"
+  "minSunElevation",
+  "maxSquint"
  ],
  "sensorNumberRoles": [
   "maxOffNadir",
@@ -326,6 +330,7 @@ const SAT_INFO = {
   swath: { label: "観測幅", unit: "swath", num: true },
   length: { label: "シーン長", unit: "swath", num: true, hint: "空なら観測幅と同じ" },
   lookSide: { label: "観測方向", list: "lookSides", hint: "右・左・両方（空なら両方）" },
+  maxSquint: { label: "前後の傾きの上限", unit: "度", num: true, min: 0, max: 60, hint: "真横から前後に視線を振れる角度（SAR のスクイント角、0〜60）。空・0 なら真横だけ" },
   kind: { label: "センサー種別", list: "kinds", hint: "光学・SAR・IR など（設定の satelliteKinds の名前。match・sarPattern に合えばその種別）" },
   scenesPerPass: { label: "1 パスのシーン数", num: true, int: true },
   minInterval: { label: "最小撮像間隔", unit: "分", num: true },
@@ -348,6 +353,7 @@ const SENSOR_INFO = {
   swath: { label: "観測幅", unit: "swath", num: true },
   length: { label: "シーン長", unit: "swath", num: true },
   lookSide: { label: "観測方向", list: "lookSides" },
+  maxSquint: { label: "前後の傾きの上限", unit: "度", num: true, min: 0, max: 60, hint: "空なら衛星の値" },
   scenesPerPass: { label: "1 パスのシーン数", num: true, int: true },
   minInterval: { label: "最小撮像間隔", unit: "分", num: true },
   maxPerDay: { label: "1 日の上限", num: true, int: true },
@@ -373,12 +379,12 @@ const QUOTA_INFO = {
 const SAT_GROUPS = [
   ["基本", ["name", "id", "series", "kind", "sensor", "mode", "system"]],
   ["TLE", ["tle"]],
-  ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "resolution"]],
+  ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "maxSquint", "resolution"]],
   ["撮像の制約", ["scenesPerPass", "minInterval", "maxPerDay", "shotsPerPass", "leadTime", "minSunElevation"]],
 ];
 const SENSOR_GROUPS = [
   ["基本", ["sensor", "mode", "kind", "primary"]],
-  ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "resolution"]],
+  ["撮像の諸元", ["maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "maxSquint", "resolution"]],
   ["撮像の制約", ["scenesPerPass", "minInterval", "maxPerDay", "shotsPerPass", "leadTime", "minSunElevation"]],
 ];
 const DATE_TYPES = new Set(["esriFieldTypeDate", "esriFieldTypeTimestampOffset", "esriFieldTypeDateOnly"]);
@@ -1513,7 +1519,7 @@ function satForm(src, rec, start) {
   const placeholders = {
     maxOffNadir: `空なら ${d.maxOffNadir}`, minOffNadir: `空なら ${d.minOffNadir}`, swath: `空なら ${+(d.swath / scale).toPrecision(6)}`,
     scenesPerPass: `空なら ${d.scenesPerPass}`, minInterval: `空なら ${d.minInterval}`, maxPerDay: `空なら ${d.maxPerDay}`, shotsPerPass: `空なら ${d.shotsPerPass}`, leadTime: `空なら ${d.leadTime}`,
-    minSunElevation: "空なら撮像計画の値",
+    minSunElevation: "空なら撮像計画の値", maxSquint: `空なら ${d.maxSquint ?? 0}`,
   };
   let tleBox = null, tleInfo = null, tleTargets = [];
   const byRole = {};

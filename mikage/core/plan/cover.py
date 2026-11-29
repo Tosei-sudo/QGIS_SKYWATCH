@@ -41,9 +41,12 @@ def _mid(o: Opportunity) -> float:
 def shared_scene(op: Opportunity, candidates: list, sat: SatelliteSpec):
     """The points one scene of `op`'s satellite takes together with it, and where across the track the scene goes."""
     width = sat.swath / R
+    if op.shift:
+        # Looking forward or back (前後の傾き): its moment is not where it is along the track; on a scene of its own.
+        return [op], op.window
     x0 = _mid(op)
     span = ((sat.length * sat.scenesPerPass) / R / track_rate(op.orbitRadius)) * 1000
-    near = [op, *(c for c in candidates if c.time >= op.time and c.time - op.time <= span and abs(_mid(c) - x0) <= width)]
+    near = [op, *(c for c in candidates if not c.shift and c.time >= op.time and c.time - op.time <= span and abs(_mid(c) - x0) <= width)]
     best = [op]
     for left in (x for x in map(_mid, near) if x0 - width <= x <= x0):
         inside = [o for o in near if left - 1e-12 <= _mid(o) <= left + width + 1e-12]

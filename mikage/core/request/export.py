@@ -24,7 +24,9 @@ box along the track around the requests' own areas (shots.Shot.area_ring;
 not the outline of the shot's scenes), `mergedIds` / `mergedNames` /
 `mergedCount` the requests in it. `passTime` (the shot's middle), `passOffNadir`,
 `passIncidence`, `passDirection` (昇交 / 降交) and `passLookSide` (右 / 左)
-are the pass the orbits gave; empty when fitted by counting. `useStart` /
+are the pass the orbits gave; empty when fitted by counting. `passSquint`
+is how far (degrees, forward positive) the shot looks forward or back
+(前後の傾き: 0 across the track; the time and angles are those then). `useStart` /
 `useEnd` are when the row uses its satellite (its shots' start less the
 system's `useTime.setupSeconds`, their end; 軌道の使用時間, use_time.py),
 `useSeconds` how long (whole seconds) and `passId` its pass's number
@@ -94,7 +96,7 @@ SOURCES = (
     "part", "parts",
     "passTime", "passOffNadir", "passIncidence", "passDirection", "passLookSide", "mergedIds", "mergedNames", "mergedCount",
     "occurrence", "occurrenceId", "timesMin", "timesMax", "linkId", "shareNo", "shareCount", "shareCoverage", "coverage",
-    "useStart", "useEnd", "useSeconds", "passId",
+    "useStart", "useEnd", "useSeconds", "passId", "passSquint",
 )
 TIME_SOURCES = ("start", "end", "periodStart", "periodEnd", "runDate", "passTime", "useStart", "useEnd")
 #: Sources whose value is a list of names.
@@ -304,6 +306,7 @@ def raw_value(c: Optional[Candidate], source: str, ctx: Context, geometry: str =
         "passOffNadir": round(look["offNadir"], 2) if look else None, "passIncidence": round(look["incidence"], 2) if look else None,
         "passDirection": ("昇交" if shot.ascending else "降交") if shot is not None else "",
         "passLookSide": shot.side if shot is not None else "",
+        "passSquint": round(shot.squint, 2) if shot is not None else None,
         "mergedIds": [m.request.id for m in together], "mergedNames": [m.request.name for m in together],
         "mergedCount": len(together) or 1,
         "occurrence": c.occurrence, "occurrenceId": occurrence_id(c),

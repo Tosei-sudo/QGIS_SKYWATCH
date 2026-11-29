@@ -32,6 +32,14 @@ to add MIN_GAIN of what is still open (tsudo, 2026-11-12: 「相互に分担す�
 the area it takes (`part_ring`), a box along the track inside its scenes
 by the system's `mergeMargin`.
 
+A satellite that can look forward or back (前後の傾き, `maxSquint`; tsudo
+2026-11-29 「SARのスクイントをシュミレーション、計画で対応してほしい」) takes
+a new shot of one request that its interval leaves no room for a little
+before or after (`Shot.shift`), looking forward or back as little as it
+takes to clear the interval within its limit and the request's own angles
+(`Book._slide`). Such a shot, and one of a pass found looking forward or
+back for a request's angles, takes no other requests.
+
 Track angles are radians in the orbit's frame at the shot's moment: across
 the track (left positive) and along it (forward positive).
 """
@@ -41,7 +49,9 @@ import math
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
-from ..plan.api import Opportunity, best_scene, framed, look_at, reach_of
+import numpy as np
+
+from ..plan.api import Opportunity, best_scene, framed, least_squint, look_at, reach_of
 from ..plan.api import Frame, R, ecef_of, frame_of, lon_lat_of, norm, point_at, track_angles, track_rate, unit
 from ..plan.api import SatelliteSpec, platform_key
 from .covered import GOAL
@@ -51,6 +61,18 @@ from .passes import Passes
 #: The least share of an area one more shot has to add.
 MIN_GAIN = 0.02
 _EPS = 1e-9
+#: Seconds between the moments tried when a shot is taken looking forward or back to clear an interval.
+_SLIDE_STEP = 1.0
+
+
+def _arrays(l):
+    """A look (plan.access.Look) with its values as arrays, so that conditions on many moments take one too."""
+    if np.ndim(l.time):
+        return l
+    from dataclasses import replace
+
+    return replace(l, **{k: np.atleast_1d(getattr(l, k)) for k in ("time", "squint", "offNadir", "across", "incidence", "elevation",
+                                                                      "azimuth", "range", "left", "ascending", "valid")})
 
 
 @dataclass(eq=False)
@@ -71,6 +93,12 @@ class Shot:
     frames: int = 1
     #: For a shot of an area too big for one: the share of it taken; None for a shot taking its requests whole.
     gain: Optional[float] = None
+    #: Looking forward or back (前後の傾き): how long (ms) before (negative) or after the satellite is over its
+    #: scenes it takes them, how far it looks (degrees, forward positive), and the off-nadir angle and incidence
+    #: of its line of sight then; 0, 0, None across the track.
+    shift: float = 0.0
+    squint: float = 0.0
+    squinted: Optional[dict] = None
     _ring: Optional[tuple] = field(default=None, repr=False)
     _area: Optional[tuple] = field(default=None, repr=False)
 
@@ -79,8 +107,8 @@ class Shot:
         return track_rate(self.radius)
 
     def moment(self, y: float) -> float:
-        """The moment (ms) the satellite is over `y` along the track."""
-        return self.time + y / self.rate * 1000
+        """The moment (ms) it takes what is `y` along the track: when the satellite is over it, `shift` from then."""
+        return self.time + y / self.rate * 1000 + self.shift
 
     @property
     def start(self) -> float:
@@ -104,7 +132,9 @@ class Shot:
 
     @property
     def look(self) -> dict:
-        """offNadir, incidence (degrees) of the middle of its swath."""
+        """offNadir, incidence (degrees) of the middle of its swath (of the line of sight looking forward or back)."""
+        if self.squinted is not None:
+            return dict(self.squinted)
         return look_at((self.window[0] + self.window[1]) / 2, self.radius)
 
     @property
@@ -271,12 +301,18 @@ class Book:
 
     def busy(self, sat: int, start: float, end: float, leave: Optional[Shot] = None) -> bool:
         """Whether a shot from `start` to `end` oversteps its satellite's interval or day (`leave`: the shot it is)."""
+        return self.clashes(sat, start, end, leave) or (leave is None and self.day_full(sat))
+
+    def clashes(self, sat: int, start: float, end: float, leave: Optional[Shot] = None) -> bool:
+        """Whether a shot from `start` to `end` comes within its satellite's interval (`minInterval`) of another."""
         spec = self.sats[sat]
-        others = [s for s in self.of_platform(sat) if s is not leave]
         gap = spec.minInterval * 60000
-        if gap > 0 and any(s.start - gap < end and start < s.end + gap for s in others):
-            return True
-        return bool(spec.maxPerDay) and leave is None and len(others) + 1 > spec.maxPerDay
+        return gap > 0 and any(s.start - gap < end and start < s.end + gap for s in self.of_platform(sat) if s is not leave)
+
+    def day_full(self, sat: int) -> bool:
+        """Whether its satellite already has its shots of the day (`maxPerDay`)."""
+        spec = self.sats[sat]
+        return bool(spec.maxPerDay) and len(self.of_platform(sat)) + 1 > spec.maxPerDay
 
     def pass_full(self, sat: int, shot: Shot, more: Sequence[Shot] = ()) -> bool:
         """
@@ -295,10 +331,11 @@ class Book:
     # --- Where a request can go ------------------------------------------------------------------
 
     def _fit(self, sat: int, reqs: Sequence[ImagingRequest], extents: Sequence[tuple], radius: float, ascending: bool,
-             margin: float = 0.0):
+             margin: float = 0.0, look: Optional[dict] = None):
         """
         The window, along and frames of one shot taking every extent, `margin`
         (radians) left inside it on every side; None when they do not fit in one.
+        `look`: the angles of its line of sight when it looks forward or back.
         """
         spec = self.sats[sat]
         sw, sl = spec.swath / R, spec.length / R
@@ -311,7 +348,7 @@ class Book:
         near, far = reach_of(spec, spec.maxOffNadir, radius, None, None)
         if not near - _EPS <= abs(mid) <= far + _EPS or not _side_ok(spec.lookSide, mid):
             return None
-        look = look_at(mid, radius)
+        look = look or look_at(mid, radius)
         if any(not _conditions_ok(r, look, mid, ascending) for r in reqs):
             return None
         along = framed(y0, y1, sl, most)
@@ -332,6 +369,9 @@ class Book:
         out = []
         for shot in self.shots:
             if shot.sat != sat or shot.gain is not None or not any(abs(o.time - shot.time) <= span / shot.rate * 1000 + 60000 for o in ops):
+                continue
+            if shot.shift or any(o.shift and abs(o.time - o.shift - shot.time) < 1000 for o in ops):
+                # Looking forward or back: on its own.
                 continue
             if any(m.request.id == c.request.id for m in shot.members):
                 # Another time of the same request (1 日の回数): its own pass.
@@ -367,18 +407,27 @@ class Book:
             area = self._area(c, sat, ops, forced, start, fits)
             return [area] if area is not None else []
         for op in sorted(ops, key=lambda o: (o.offNadir, o.time)):
-            got = self._frame(sat, op.time)
+            # A pass found looking forward or back (前後の傾き) is framed at its closest moment, `shift` from it.
+            at = op.time - op.shift
+            got = self._frame(sat, at)
             if got is None:
                 continue
             frame, radius, ascending = got
             extent = self._extent(c.request, frame)
-            fit = self._fit(sat, [c.request], [extent], radius, ascending) if extent is not None else None
+            squinted = dict(offNadir=op.offNadir, incidence=op.incidence) if op.shift else None
+            fit = self._fit(sat, [c.request], [extent], radius, ascending, look=squinted) if extent is not None else None
             if fit is None:
-                big.append(op)
+                if not op.shift:
+                    big.append(op)
                 continue
             window, along, frames = fit
-            shot = Shot(sat, op.time, frame, radius, ascending, [c], [extent], window, along, frames)
+            shot = Shot(sat, at, frame, radius, ascending, [c], [extent], window, along, frames,
+                        shift=op.shift, squint=op.squint, squinted=squinted)
             busy = self.busy(sat, shot.start, shot.end) or self.pass_full(sat, shot)
+            if busy and not op.shift and not self.day_full(sat) and not self.pass_full(sat, shot):
+                slid = self._slide(c, shot)
+                if slid is not None:
+                    shot, busy = slid, False
             if busy and not forced:
                 self.saw_busy = True
                 continue
@@ -389,6 +438,51 @@ class Book:
                 out.append(area)
         out.sort(key=lambda p: p.busy)
         return out
+
+    def _slide(self, c, shot: Shot) -> Optional[Shot]:
+        """
+        The shot taken a little before or after, looking forward or back
+        (前後の傾き, `maxSquint`) as little as it takes to clear its satellite's
+        interval with the shots planned, within its off-nadir limits and the
+        request's own angles; None when the satellite cannot or no moment does.
+        """
+        spec = self.sats[shot.sat]
+        orbit = self.passes.orbits.get(shot.sat)
+        if spec.maxSquint <= 0 or orbit is None or spec.minInterval <= 0:
+            return None
+        x, y = (shot.window[0] + shot.window[1]) / 2, (shot.along[0] + shot.along[1]) / 2
+        aim = lon_lat_of(point_at(shot.frame, x, y))
+        over = shot.moment(y)
+        gap = spec.minInterval * 60000
+        others = self.of_platform(shot.sat)
+        starts = np.array([s.start - gap for s in others], dtype=float)
+        ends = np.array([s.end + gap for s in others], dtype=float)
+        left = x > 0
+        req = c.request
+
+        def fits(l):
+            moved = l.time - over
+            free = ~((starts[:, None] < shot.end + moved) & (shot.start + moved < ends[:, None])).any(axis=0) if len(others) \
+                else np.ones(np.shape(l.time), dtype=bool)
+            ok = free & (l.offNadir <= spec.maxOffNadir + 1e-9) & (l.across >= spec.minOffNadir - 1e-9) & (l.left == left)
+            if req.off_nadir_min is not None:
+                ok = ok & (l.offNadir >= req.off_nadir_min - 1e-6)
+            if req.off_nadir_max is not None:
+                ok = ok & (l.offNadir <= req.off_nadir_max + 1e-6)
+            if req.incidence_min is not None:
+                ok = ok & (l.incidence >= req.incidence_min - 1e-6)
+            if req.incidence_max is not None:
+                ok = ok & (l.incidence <= req.incidence_max + 1e-6)
+            return ok
+
+        found = least_squint(orbit, aim, over, spec.maxSquint, lambda l: fits(_arrays(l)), step=_SLIDE_STEP)
+        if found is None:
+            return None
+        shift = math.ceil(found.time - over) if found.time > over else math.floor(found.time - over)
+        slid = Shot(shot.sat, shot.time, shot.frame, shot.radius, shot.ascending, list(shot.members), list(shot.extents), shot.window,
+                    shot.along, shot.frames, shift=shift, squint=found.squint,
+                    squinted=dict(offNadir=found.offNadir, incidence=found.incidence))
+        return None if self.clashes(shot.sat, slid.start, slid.end) else slid
 
     def _area(self, c, sat: int, ops: Sequence[Opportunity], forced: bool, start: Optional[bytearray] = None,
               fits: Optional[Callable[[int, int, list], bool]] = None) -> Optional[Placement]:
