@@ -227,6 +227,8 @@ class EventsDock(PluginDock):
         self.catalog = ports.catalog
         self.observation_port = ports.observations
         self.requests = ports.requests
+        #: 建物 (ui/buildings_dock.py): a building in an event shown there.
+        self.buildings = ports.buildings
         #: 参考情報 (ui/reference_dock.py): the infos linked to the events (the tab 「参考情報」).
         self.references = ports.references
         #: The infos linked to each event read, [(link, info)] by event id.
@@ -266,9 +268,9 @@ class EventsDock(PluginDock):
         top.addWidget(self.reload_button)
         self.body.addLayout(top)
 
-        self.table = QTableWidget(0, 8)
+        self.table = QTableWidget(0, 5 + len(TYPES))
         self.table.setHorizontalHeaderLabels([self.tr("名前"), self.tr("種別"), self.tr("状態"), self.tr("開始"), self.tr("終了"),
-                                              self.tr("画像"), self.tr("観測記録"), self.tr("撮像依頼")])
+                                              *(TYPE_LABELS[t] for t in TYPES)])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -342,7 +344,7 @@ class EventsDock(PluginDock):
         self.body.addWidget(self.tabs, 1)
         items = QHBoxLayout()
         for key, text, tip, slot in [
-            ("open", self.tr("開く"), self.tr("画像はレイヤーとして開く、記録は「観測記録」、依頼は「撮像依頼」で表示"),
+            ("open", self.tr("開く"), self.tr("画像はレイヤーとして開く、記録は「観測記録」、依頼は「撮像依頼」、建物は「建物」で表示"),
              lambda: self.open_items(self.current_type())),
             ("catalog", self.tr("カタログで表示"), self.tr("このイベントの画像を画像カタログの一覧に出す"), self.show_in_catalog),
             ("item_note", self.tr("メモ…"), self.tr("選んだ項目のメモ（このイベントでの扱い）"), self.edit_item_note),
@@ -982,6 +984,8 @@ class EventsDock(PluginDock):
                 self.say(self.tr("画像 {n} 枚を表示").format(n=len(local) - len(problems)))
         elif type_ == "observation":
             self._open_observations(links)
+        elif type_ == "building":
+            self._open_buildings(links)
         else:
             self._open_requests(links)
 
@@ -1091,6 +1095,15 @@ class EventsDock(PluginDock):
             dock.reload(select)
         else:
             select()
+
+    def _open_buildings(self, links: Sequence[EventLink]) -> None:
+        port = self.buildings() if self.buildings else None
+        if port is None:
+            self.say(self.tr("建物台帳が使えない（管理者に連絡: buildings）"))
+            return
+        port.show_building(links[0].item_id)
+        if len(links) > 1:
+            self.say(self.tr("建物は 1 棟ずつ開く（{n} 棟を選択中）").format(n=len(links)))
 
     # ---- the map -------------------------------------------------------------------------------
 

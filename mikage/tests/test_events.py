@@ -81,8 +81,8 @@ def test_items_link_many_to_many_once_each():
     # Again, and into the second event too: the first ones are left as they are.
     assert add_links(client, s, [a.id, b.id], items[:2]) == (2, 2)
     got = load_links(client, s)
-    assert len(got) == 5 and counts(got)[a.id] == {"image": 1, "observation": 1, "request": 1}
-    assert counts(got)[b.id] == {"image": 1, "observation": 1, "request": 0}
+    assert len(got) == 5 and counts(got)[a.id] == {"image": 1, "observation": 1, "request": 1, "building": 0}
+    assert counts(got)[b.id] == {"image": 1, "observation": 1, "request": 0, "building": 0}
     assert sorted(events_of_item(got, "image", "IMG1")) == sorted([a.id, b.id])
     assert [x.type for x in load_links(client, s, [b.id])] == ["image", "observation"]
     assert set_link_note(client, s, [x for x in got if x.event_id == b.id], "被害確認用") == 2

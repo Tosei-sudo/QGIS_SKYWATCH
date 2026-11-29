@@ -548,11 +548,11 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `EVENT_ID` | イベントID | `String(64)` | `TBL_EVENT` の `EVENT_ID`。**必須** | `event` |
-| `ITEM_TYPE` | 項目の種類 | `String(16)` | `image`・`observation`・`request`。**必須** | `type` |
-| `ITEM_ID` | 項目ID | `String(128)` | 画像 ID・記録 ID・依頼 ID。**必須** | `item` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `image`・`observation`・`request`・`building`（建物台帳の建物）。**必須** | `type` |
+| `ITEM_ID` | 項目ID | `String(128)` | 画像 ID・記録 ID・依頼 ID・建物 ID。**必須** | `item` |
 | `ITEM_LABEL` | 項目名 | `String(1000)` | 一覧に出す名前 | `label` |
 | `ITEM_TIME` | 項目の日時 | `Date` | 撮像日時など | `time` |
-| `SOURCE` | 出典 | `String(1000)` | カタログ・保存先・台帳の URL | `source` |
+| `SOURCE` | 出典 | `String(1000)` | カタログ・保存先・台帳（撮像依頼・建物）の URL | `source` |
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
 
 ### `TBL_AI_RESULT`（外部 AI の結果）
@@ -929,13 +929,13 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_REFERENCE_LINK`（参考情報の紐付け）
 
-参考情報とイベント・モノ・観測記録の紐付け（1 行が 1 組。同じ参考情報と項目をもう一度紐付けても 1 行のまま）。「観測記録」の記録の「参考情報 ▾」と、「イベント」の「参考情報」の欄で紐付ける。紐付けを外しても参考情報と項目はそのまま。`referenceInfo.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ紐付けは使わない）。
+参考情報とイベント・モノ・観測記録・建物の紐付け（1 行が 1 組。同じ参考情報と項目をもう一度紐付けても 1 行のまま）。「観測記録」の記録の「参考情報 ▾」と、「イベント」の「参考情報」の欄と、「建物」の「参考情報に紐付け…」で紐付ける。紐付けを外しても参考情報と項目はそのまま。`referenceInfo.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ紐付けは使わない）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `INFO_ID` | 情報ID | `String(64)` | 参考情報の ID（`TBL_REFERENCE_INFO` の `INFO_ID`）。**必須** | `info` |
-| `ITEM_TYPE` | 項目の種類 | `String(16)` | `event`（イベント）・`thing`（モノ）・`observation`（観測記録）。**必須** | `type` |
-| `ITEM_ID` | 項目ID | `String(255)` | イベント ID・モノ ID（観測記録の `OBJECT_ID`）・記録 ID。**必須** | `item` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `event`（イベント）・`thing`（モノ）・`observation`（観測記録）・`building`（建物台帳の建物）。**必須** | `type` |
+| `ITEM_ID` | 項目ID | `String(255)` | イベント ID・モノ ID（観測記録の `OBJECT_ID`）・記録 ID・建物 ID。**必須** | `item` |
 | `LABEL` | 項目名 | `String(255)` | 一覧に出す名前（紐付けたときの名前） | `label` |
 
 ### `TBL_TAXONOMY_MEMBER`（分類の既知の個体）

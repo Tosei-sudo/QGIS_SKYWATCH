@@ -618,6 +618,24 @@ class RequestDock(PluginDock):
             return None
         return self._open_area_form(list(areas))
 
+    def request_from_outline(self, name: str, rings: list, note: str = ""):
+        """
+        「この建物で依頼…」 of 建物: the form with a new request over a
+        building's outline (its name, the outline as 範囲, the note saying
+        which building), the dock in front.
+        """
+        if self.store is None or self.denied("requests.edit") or not rings:
+            if self.store is None:
+                self.status.setText(self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］"))
+            return None
+        self.show()
+        self.raise_()
+        base = self.new_request()
+        ring_list = [[list(p[:2]) for p in ring] for ring in rings]
+        self.edit(new=True, request=replace(base, name=name or base.name, rings=ring_list, shape_kind="範囲",
+                                            note="\n".join(x for x in (base.note, note) if x)))
+        return self.form
+
     def _open_area_form(self, areas: list):
         from .request_form import RequestForm
 

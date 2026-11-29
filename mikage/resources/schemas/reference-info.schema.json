@@ -104,12 +104,12 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": ["event", "thing", "observation"],
-          "description": "event（イベント）・thing（モノ。観測記録の OBJECT_ID）・observation（観測記録）"
+          "enum": ["event", "thing", "observation", "building"],
+          "description": "event（イベント）・thing（モノ。観測記録の OBJECT_ID）・observation（観測記録）・building（建物。建物台帳の BUILDING_ID）"
         },
         "id": {
           "type": "string",
-          "description": "イベント ID・モノ ID・記録 ID",
+          "description": "イベント ID・モノ ID・記録 ID・建物 ID",
           "minLength": 1,
           "maxLength": 255,
           "pattern": "\\S"

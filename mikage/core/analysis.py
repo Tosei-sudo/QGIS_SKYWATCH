@@ -76,6 +76,9 @@ KINDS: dict[str, tuple[str, str]] = {
     "eventLink": ("TBL_EVENT_LINK", "イベントの紐付け"),
     "aiResult": ("TBL_AI_RESULT", "外部 AI の結果"),
     "detection": ("TBL_DETECTION", "検出結果の転記先"),
+    "areaCategory": ("TBL_AREA_CATEGORY", "地域のカテゴリー"),
+    "building": ("TBL_BUILDING", "建物台帳"),
+    "buildingChange": ("TBL_BUILDING_CHANGE", "建物の変更記録"),
 }
 
 #: In RELATIONS, a table's object id (OBJECTID) rather than a role.
@@ -95,6 +98,9 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("eventLink", "item"), ("catalog", "id")),
     (("eventLink", "item"), ("observation", "id")),
     (("eventLink", "item"), ("request", "id")),
+    (("eventLink", "item"), ("building", "id")),
+    (("buildingChange", "building"), ("building", "id")),
+    (("building", "category"), ("areaCategory", "id")),
     (("requestHistory", "requestId"), ("request", "id")),
     (("requestHistory", "satellite"), ("satellite", "name")),
     (("observation", "namedAreaObjectId"), ("namedArea", OBJECT_ID)),
@@ -213,6 +219,17 @@ def esri_tables(config: Any) -> list[Table]:
             add("aiResult", x.label, x)
     for x in getattr(c, "detection_outputs", []) or []:
         add("detection", x.label, x)
+    named = getattr(c, "named_areas", None)
+    add("areaCategory", "", getattr(named, "categories", None))
+    buildings = getattr(c, "buildings", None)
+    if buildings is not None:
+        add("building", "", buildings.ledger)
+        changes = buildings.changes
+        if changes is not None:
+            # When a change was made and by whom: the edit tracking's (a change row is only ever added).
+            tracking = getattr(getattr(c, "edit_tracking", None), "fields", None) or {}
+            at, by = tracking.get("createdAt", "CREATED_DATE"), tracking.get("createdBy", "CREATED_USER")
+            add("buildingChange", "", changes, {**changes.fields, **({"at": at} if at else {}), **({"by": by} if by else {})})
 
     out: list[Table] = []
     taken: set[str] = set()

@@ -45,7 +45,7 @@ TASK = "chat"
 
 #: The tables offered (when the settings name none), by kind: those measured in the study (2026-11-24).
 SHOWN_KINDS = ("observation", "namedArea", "catalog", "aiResult", "alertLog", "request", "requestHistory", "event", "eventLink",
-               "assignment", "handover")
+               "assignment", "handover", "building", "buildingChange", "areaCategory")
 #: The record's place, a column code adds to 観測記録 (TBL_NAMED_AREA joined by NAMED_AREA_OBJECTID).
 PLACE_COLUMN = "PLACE_NAME"
 #: At most this many of a column's values are named to the model (more: these and 「など」).
@@ -110,13 +110,25 @@ NOTES: dict[str, tuple[str, tuple[Col, ...]]] = {
         Col("id", "イベントID"), Col("name", "名前"), Col("kind", "種類", read=True), Col("status", "状態", ("対応中", "終了")),
         Col("start", "開始"), Col("end", "終了"))),
     "eventLink": ("イベントの紐付け", (
-        Col("event", "イベントID"), Col("type", "種類", ("image", "observation", "request")), Col("item", "画像ID・記録ID・依頼ID"),
-        Col("time", "項目の日時"))),
+        Col("event", "イベントID"), Col("type", "種類", ("image", "observation", "request", "building")),
+        Col("item", "画像ID・記録ID・依頼ID・建物ID"), Col("time", "項目の日時"))),
     "assignment": ("画像の分担", (
         Col("imageId", "画像ID"), Col("imageTime", "撮像日時"), Col("assignee", "担当者", read=True),
         Col("status", "状態", ("作業中", "保留", "完了")), Col("takenAt", "担当にした日時"), Col("doneAt", "完了にした日時"))),
     "handover": ("引き継ぎメモ", (
         Col("text", "本文"), Col("memo", "申し送り"), Col("start", "期間開始"), Col("end", "期間終了"), Col("writtenBy", "書いた人"))),
+    # 建物台帳 (core/buildings.py; 段階 2 「先月状態が変わった建物は？」).
+    "building": ("建物台帳（1 行 = 1 棟。いまの値）", (
+        Col("id", "建物ID"), Col("name", "建物名"), Col("category", "用途のカテゴリーID"),
+        Col("state", "状態", ("使用中", "建設中", "解体済み", "不明")), Col("stateDate", "状態の確認日"), Col("height", "高さ(m)"),
+        Col("levels", "階数"), Col("source", "出典", read=True))),
+    "buildingChange": ("建物の変更記録（1 行 = 1 棟の 1 項目の 1 回の変更）", (
+        Col("building", "建物ID"),
+        Col("field", "変えた項目（BUILDING_STATE 状態・HEIGHT_M 高さ・BUILDING_NAME 建物名・CATEGORY_ID 用途・SHAPE 外形・ADDED 追加・DELETED 削除 など）"),
+        Col("old", "前の値"), Col("new", "後の値"), Col("source", "確認のもと"), Col("image", "確認した画像ID"), Col("at", "変更日時"),
+        Col("by", "変更した人", read=True))),
+    "areaCategory": ("地域のカテゴリー（地名の種類と建物の用途）", (
+        Col("id", "カテゴリーID"), Col("name", "名前", read=True), Col("parent", "親のカテゴリーID"))),
 }
 
 #: The answer's instructions.
@@ -311,6 +323,15 @@ def rules_text(schema: Schema, more: Sequence[str] = ()) -> str:
     present = schema.column("observation", "present")
     if present:
         out.append(f"- 「最後に確認した」は {present} = 1 の記録")
+    building, category = schema.of("building"), schema.of("areaCategory")
+    if building is not None and category is not None and building.names.get("category") and category.names.get("id"):
+        name = category.names.get("name")
+        out.append(f"- 建物の用途は {building.table.name}.{building.names['category']} = {category.table.name}.{category.names['id']}"
+                   + (f"（用途の名前は {name}）" if name else ""))
+    change = schema.of("buildingChange")
+    if change is not None and change.names.get("field") and change.names.get("at"):
+        state = (building.table.roles.get("state") if building is not None else "") or "BUILDING_STATE"
+        out.append(f"- 「状態が変わった建物」は {change.table.name} の {change.names['field']} = '{state.upper()}' の行（いつは {change.names['at']}）")
     for kind, same in _repeated(schema):
         what = KINDS.get(kind, ("", kind))[1] or kind
         names = "・".join(f"{s.table.name}（{own_label(s.table) or '名前なし'}）" for s in same)

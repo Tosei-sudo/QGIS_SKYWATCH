@@ -21,6 +21,13 @@ import leaves it (tools/arcgis/import_buildings.py).
 
 「地図で選ぶ」 (and the map's 「ここの建物」) chooses the building under a
 click; 見通し's 「建物ドックで開く」 shows its building here.
+
+段階 2 (つながり): the chosen building put in an event (「イベントに追加」:
+TBL_EVENT_LINK's ITEM_TYPE `building`) and linked to reference infos
+(「参考情報に紐付け…」: TBL_REFERENCE_LINK's `building`), both listed under
+it; a request made over its outline (「この建物で依頼…」) and the image
+catalog searched over it (「この建物の画像」), through the other features'
+ports (ui/ports.py).
 """
 from __future__ import annotations
 
@@ -39,7 +46,9 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import buildings as bl
+from ..core import events as ev
 from ..core.named_areas import category_names, category_tree
+from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
 from ..qgis_io.tasks import run_task
@@ -230,6 +239,11 @@ class BuildingsDock(PluginDock):
         self.canvas = iface.mapCanvas()
         #: 組織の関心地域: the categories (用途) and the names of the named areas.
         self.org_areas = ports.org_areas
+        #: The other features' ports (ui/ports.py): イベント, 参考情報, 撮像依頼 and 画像カタログ (つながり).
+        self.events_port = ports.events
+        self.references = ports.references
+        self.requests = ports.requests
+        self.catalog = ports.catalog
         #: The buildings listed (in view or found), as read; those shown after the words and the state.
         self.buildings: list[bl.LedgerBuilding] = []
         self.shown: list[bl.LedgerBuilding] = []
@@ -239,6 +253,9 @@ class BuildingsDock(PluginDock):
         self.changes: dict[str, list[bl.BuildingChange]] = {}
         self.openings: dict[str, list] = {}
         self.links: dict[str, list] = {}
+        #: Each building's events (their names) and reference infos ([(link, info)]), read as it is chosen.
+        self.event_names: dict[str, list[str]] = {}
+        self.infos: dict[str, list] = {}
         self.read_task = None
         self._read_again = False
         self._tasks: list = []
@@ -312,6 +329,23 @@ class BuildingsDock(PluginDock):
         holder = QWidget()
         holder.setLayout(flow)
         self.body.addWidget(holder)
+        # つながり (段階 2): the other features with this building.
+        links = FlowLayout()
+        for key, text, tip, slot in [
+            ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から開ける）"), self.offer_event),
+            ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
+            ("references", self.tr("参考情報を見る"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに出す"), self.show_references),
+            ("request", self.tr("この建物で依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
+            ("images", self.tr("この建物の画像"), self.tr("建物の外形で画像カタログを検索（期間は指定なし）"), self.search_images),
+        ]:
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _on=False, slot=slot: slot())
+            links.addWidget(b)
+            self.buttons[key] = b
+        link_holder = QWidget()
+        link_holder.setLayout(links)
+        self.body.addWidget(link_holder)
         self.detail = plain_label(QLabel())
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -371,6 +405,7 @@ class BuildingsDock(PluginDock):
     def _config_changed(self) -> None:
         self.buildings, self.shown, self.listed_for = [], [], ("", None)
         self.changes, self.openings, self.links = {}, {}, {}
+        self.event_names, self.infos = {}, {}
         s = self.settings
         self.note.setText("" if s else self.tr("建物台帳は使えない（管理者に連絡: buildings）［E703］"))
         self.note.setVisible(s is None)
@@ -561,10 +596,12 @@ class BuildingsDock(PluginDock):
             return
         client = self.context.esri()
         self.changes[b.id] = []
+        events = self.context.config.events
+        self._read_infos(b)
 
         def work(_task):
             problems = []
-            changes, openings, links = [], [], []
+            changes, openings, links, names = [], [], [], []
             try:
                 changes = bl.load_changes(client, s, b.id)
             except Exception as error:  # noqa: BLE001 (an Esri error or a table not there: said, the rest still shown)
@@ -577,13 +614,19 @@ class BuildingsDock(PluginDock):
                 links = bl.load_links_of(client, s, [b.id]).get(b.id, [])
             except Exception as error:  # noqa: BLE001
                 problems.append(self.tr("地名: {e}").format(e=error))
-            return changes, openings, links, problems
+            if events is not None:
+                try:
+                    names = self._events_of(client, events, b.id)
+                except Exception as error:  # noqa: BLE001
+                    problems.append(self.tr("イベント: {e}").format(e=error))
+            return changes, openings, links, names, problems
 
         def done(result) -> None:
             if s is not self.settings:
                 return
-            changes, openings, links, problems = result
+            changes, openings, links, names, problems = result
             self.changes[b.id], self.openings[b.id], self.links[b.id] = changes, openings, links
+            self.event_names[b.id] = names
             if self.chosen() is not None and self.chosen().id == b.id:
                 self._show_detail()
                 if problems:
@@ -595,6 +638,35 @@ class BuildingsDock(PluginDock):
             self.say(self.tr("建物の記録の取得に失敗: {m}").format(m=message))
 
         self._start(self.tr("建物の記録の取得"), work, done, failed, hidden=True)
+
+    @staticmethod
+    def _events_of(client, events: ev.EventSettings, building_id: str) -> list[str]:
+        """The names of the events a building is in (the open ones first)."""
+        links = ev.load_links(client, events, item_type="building", item_ids=[building_id])
+        if not links:
+            return []
+        found = ev.load_events(client, events, ids=[x.event_id for x in links])
+        return [e.name + ("" if e.open else "（終了）") for e in sorted(found, key=lambda e: not e.open)]
+
+    def _references_port(self):
+        return self.references() if self.references else None
+
+    def _read_infos(self, b: bl.LedgerBuilding) -> None:
+        """The reference infos linked to the building (参考情報's port, in its task), shown under it."""
+        port = self._references_port()
+        if port is None or not port.can_link():
+            return
+        s = self.settings
+
+        def done(rows) -> None:
+            if sip.isdeleted(self) or s is not self.settings:
+                return
+            self.infos[b.id] = list(rows)
+            if self.chosen() is not None and self.chosen().id == b.id:
+                self._show_detail()
+                self._update_buttons()
+
+        port.infos_for_items([(REFERENCE_BUILDING, b.id)], done, lambda _m: None)
 
     # ---- showing -------------------------------------------------------------------------------
 
@@ -670,6 +742,13 @@ class BuildingsDock(PluginDock):
         if openings:
             lines.append(self.tr("口: {o}").format(o="、".join(f"{o.name or o.kind}（{o.state}）" if o.state else (o.name or o.kind)
                                                              for o in openings)))
+        names = self.event_names.get(b.id)
+        if names:
+            lines.append(self.tr("イベント: {e}").format(e="、".join(names)))
+        infos = self.infos.get(b.id)
+        if infos:
+            titles = [info.title for _link, info in infos]
+            lines.append(self.tr("参考情報: {n} 件（{t}）").format(n=len(titles), t="、".join(titles[:3]) + ("…" if len(titles) > 3 else "")))
         if b.note:
             lines.append(self.tr("メモ: {n}").format(n=b.note))
         if b.updated_by or b.created_by:
@@ -707,6 +786,20 @@ class BuildingsDock(PluginDock):
         self.buttons["zoom"].setEnabled(b is not None and bool(b.rings))
         self.buttons["pick"].setEnabled(ready)
         self.reload_button.setEnabled(ready)
+        has_outline = b is not None and bool(bl.clean_rings(b.rings))
+        events = self.events_port() if self.events_port else None
+        self.buttons["event"].setVisible(ready and events is not None and self.context.config.events is not None)
+        self.buttons["event"].setEnabled(b is not None)
+        references = self._references_port()
+        linkable = ready and references is not None and references.can_link()
+        self.buttons["reference"].setVisible(linkable)
+        self.buttons["reference"].setEnabled(b is not None)
+        self.buttons["references"].setVisible(linkable)
+        self.buttons["references"].setEnabled(b is not None and bool(self.infos.get(b.id)))
+        self.buttons["request"].setVisible(ready and (self.requests() if self.requests else None) is not None and self.allows("requests.edit"))
+        self.buttons["request"].setEnabled(has_outline)
+        self.buttons["images"].setVisible(ready and (self.catalog() if self.catalog else None) is not None)
+        self.buttons["images"].setEnabled(has_outline)
 
     def draw(self) -> None:
         """The outlines listed, by state, and the one chosen (while the dock is shown)."""
@@ -819,6 +912,59 @@ class BuildingsDock(PluginDock):
         crs = self.canvas.mapSettings().destinationCrs()
         self.canvas.setExtent(from_wgs84(crs).transformBoundingBox(QgsRectangle(w - pad, s - pad, e + pad, n + pad)))
         self.canvas.refresh()
+
+    # ---- つながり (段階 2) ----------------------------------------------------------------------
+
+    def _what(self, b: bl.LedgerBuilding) -> str:
+        return b.name or b.id
+
+    def offer_event(self):
+        """「イベントに追加」: the open events' menu (イベント's port) for the chosen building."""
+        b = self.chosen()
+        port = self.events_port() if self.events_port else None
+        if b is None or port is None:
+            return None
+        s = self.settings
+
+        def items() -> list:
+            # Read again once added (the detail's 「イベント」).
+            self.changes.pop(b.id, None)
+            QTimer.singleShot(1500, lambda: None if sip.isdeleted(self) else self._read_details(b))
+            return [ev.LinkItem("building", b.id, self._what(b), source=s.ledger.url if s is not None else "")]
+
+        return port.offer(self.buttons["event"], items)
+
+    def link_reference(self):
+        """「参考情報に紐付け…」: infos chosen (or a new one) linked to the chosen building."""
+        b = self.chosen()
+        port = self._references_port()
+        if b is None or port is None:
+            return None
+        return port.offer_link([LinkTarget(REFERENCE_BUILDING, b.id, self._what(b))], self, lambda: self._read_infos(b))
+
+    def show_references(self) -> None:
+        b = self.chosen()
+        port = self._references_port()
+        if b is not None and port is not None:
+            port.show_for_items([(REFERENCE_BUILDING, b.id)], self.tr("建物「{b}」の参考情報").format(b=self._what(b)))
+
+    def request_here(self):
+        """「この建物で依頼…」: 撮像依頼's form with a new request over the chosen building's outline."""
+        b = self.chosen()
+        port = self.requests() if self.requests else None
+        if b is None or port is None or not bl.clean_rings(b.rings):
+            return None
+        return port.request_from_outline(b.name or self.tr("建物 {i}").format(i=b.id), [list(r) for r in bl.clean_rings(b.rings)],
+                                         self.tr("建物 {i}").format(i=b.id))
+
+    def search_images(self) -> None:
+        """「この建物の画像」: the image catalog searched over the chosen building's outline (any time)."""
+        b = self.chosen()
+        port = self.catalog() if self.catalog else None
+        rings = bl.clean_rings(b.rings) if b is not None else []
+        if port is None or not rings:
+            return
+        port.search_area_period("", "", [tuple(p[:2]) for p in rings[0]])
 
     # ---- drawing an outline --------------------------------------------------------------------
 
