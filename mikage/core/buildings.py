@@ -583,6 +583,45 @@ def holding(buildings: Iterable[LedgerBuilding], lon: float, lat: float, skip_de
     return min(found, key=lambda b: outline_area(b.rings)) if found else None
 
 
+#: How far from a record's point the buildings are offered in 観測記録's form (m): the aircraft in front of a hangar.
+NEAR_M = 100.0
+
+
+def distance_to(rings: Sequence, lon: float, lat: float) -> float:
+    """How far a point is from an outline (m): 0 inside it, else to its nearest edge; inf without an outline."""
+    rs = clean_rings(rings)
+    if not rs:
+        return math.inf
+    if in_rings(rs, lon, lat):
+        return 0.0
+    to = _local(lon, lat)
+    best = math.inf
+    for ring in rs:
+        pts = [to(x, y) for x, y in ring]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def near_box(lon: float, lat: float, metres: float = NEAR_M) -> tuple[float, float, float, float]:
+    """The box (west, south, east, north) `metres` around a point."""
+    dy = metres / 111_320.0
+    dx = metres / (111_320.0 * max(0.01, math.cos(math.radians(lat))))
+    return lon - dx, lat - dy, lon + dx, lat + dy
+
+
+def nearest(buildings: Iterable[LedgerBuilding], lon: float, lat: float, metres: float = NEAR_M) -> list[tuple[LedgerBuilding, float]]:
+    """
+    The buildings within `metres` of a point with their distance (0 inside), nearest first (those holding it: the
+    smallest first); demolished ones after the rest.
+    """
+    out = [(b, distance_to(b.rings, lon, lat)) for b in buildings]
+    out = [(b, d) for b, d in out if d <= metres]
+    return sorted(out, key=lambda bd: (bd[0].demolished, bd[1], outline_area(bd[0].rings)))
+
+
 def in_box(b: LedgerBuilding, box: Sequence[float]) -> bool:
     """Whether a building's outline meets a box (west, south, east, north): their boxes overlap."""
     bb = _box_of(b.rings)

@@ -64,6 +64,7 @@ class FormPart:
         self.quantity_input.setText(str(many) if many >= 2 else "")
         for w in (self.quantity_label, self.quantity_row):
             w.setVisible(self.book.keeps_quantity())
+        self._building_opened(lon, lat, editing, source)
         self.delete_button.setVisible(editing is not None)
         self.alert_button.setVisible(editing is not None and self.context.config.alert_reports is not None)
         self.absent_button.setVisible(known is not None)
@@ -107,7 +108,8 @@ class FormPart:
         return FormValues(object=self.object_input.text(), kind=self.kind_input.text(), activity=self.activity_input.text(),
                           note=self.note_input.text(), confidence=self.confidence_select.currentData() or "",
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
-                          quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.form) else "")
+                          quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.form) else "",
+                          building=self.building_value())
 
     def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
@@ -204,6 +206,7 @@ class FormPart:
         self.note_input.setText(values.note)
         self._fill_confidence(values.confidence)
         self.quantity_input.setText(values.quantity)
+        self._restore_building(values.building)
         for edit, text in ((self.length_input, values.length), (self.heading_input, values.heading), (self.width_input, values.width)):
             edit.setText(text)
             if text:

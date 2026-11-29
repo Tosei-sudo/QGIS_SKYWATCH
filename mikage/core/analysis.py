@@ -100,6 +100,7 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("eventLink", "item"), ("request", "id")),
     (("eventLink", "item"), ("building", "id")),
     (("buildingChange", "building"), ("building", "id")),
+    (("observation", "buildingId"), ("building", "id")),
     (("building", "category"), ("areaCategory", "id")),
     (("requestHistory", "requestId"), ("request", "id")),
     (("requestHistory", "satellite"), ("satellite", "name")),

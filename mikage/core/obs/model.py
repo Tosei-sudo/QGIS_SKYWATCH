@@ -81,6 +81,10 @@ class Observation:
     #: The AI result it was made from (SOURCE, AI_LAYER, AI_RESULT_ID…, core/obs/ai_origin.py; tsudo 2026-11-27);
     #: None for a record a person made.
     ai: Optional[AiOrigin] = None
+    #: 建物 ID: the building of 建物台帳 (TBL_BUILDING's BUILDING_ID, core/buildings.py; 2026-11-29 段階 2) the record is at —
+    #: the one its point is inside when it was placed, or one chosen (the aircraft in front of a hangar); '' none (an older
+    #: record, a store without it, taken off).
+    building_id: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -89,6 +93,9 @@ class Observation:
 
 
 #: The record's attributes by role, the names used when the settings do not map them.
+#: The form's (FormValues.building) word for a record taken off its building (「外す」); '' is not said.
+NO_BUILDING = "-"
+
 DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "id": "OBS_ID",
     "imageId": "IMAGE_ID",
@@ -110,6 +117,8 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "satellite": "SATELLITE",
     #: 数量 (2026-11-24): optional, like SATELLITE; empty stands for 1 (older records too).
     "quantity": "QUANTITY",
+    #: 建物 ID (2026-11-29): optional, like SATELLITE; empty for older records and those at no building.
+    "buildingId": "BUILDING_ID",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

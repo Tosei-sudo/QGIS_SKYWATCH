@@ -22,7 +22,8 @@ import leaves it (tools/arcgis/import_buildings.py).
 「地図で選ぶ」 (and the map's 「ここの建物」) chooses the building under a
 click; 見通し's 「建物ドックで開く」 shows its building here.
 
-段階 2 (つながり): the chosen building put in an event (「イベントに追加」:
+段階 2 (つながり): the records of 観測記録 at the building (BUILDING_ID: the tab
+「観測記録」, opened there by a double click), the chosen building put in an event (「イベントに追加」:
 TBL_EVENT_LINK's ITEM_TYPE `building`) and linked to reference infos
 (「参考情報に紐付け…」: TBL_REFERENCE_LINK's `building`), both listed under
 it; a request made over its outline (「この建物で依頼…」) and the image
@@ -42,7 +43,7 @@ from qgis.PyQt.QtCore import QDate, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QWidget,
+    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
 )
 
 from ..core import buildings as bl
@@ -63,6 +64,8 @@ TITLE = "建物"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 COLUMNS = ("建物名", "用途", "状態", "高さ", "階数", "建物 ID")
 HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認のもと", "誰")
+#: The records of 観測記録 at the building (BUILDING_ID).
+RECORD_COLUMNS = ("撮像日時", "モノ", "種別", "活動", "画像")
 #: The outlines' colours by state ("" and 不明 the last), and the one chosen.
 STATE_COLORS = {bl.IN_USE: "#2563eb", bl.BUILDING_UP: "#f59e0b", bl.DEMOLISHED: "#9ca3af", bl.UNKNOWN: "#7c3aed"}
 CHOSEN_COLOR = "#f97316"
@@ -244,6 +247,8 @@ class BuildingsDock(PluginDock):
         self.references = ports.references
         self.requests = ports.requests
         self.catalog = ports.catalog
+        #: 観測記録 (its port): the records at the building (the tab 「観測記録」).
+        self.observations = ports.observations
         #: The buildings listed (in view or found), as read; those shown after the words and the state.
         self.buildings: list[bl.LedgerBuilding] = []
         self.shown: list[bl.LedgerBuilding] = []
@@ -256,6 +261,8 @@ class BuildingsDock(PluginDock):
         #: Each building's events (their names) and reference infos ([(link, info)]), read as it is chosen.
         self.event_names: dict[str, list[str]] = {}
         self.infos: dict[str, list] = {}
+        #: Each building's records (観測記録), the newest image first, read as it is chosen.
+        self.records_of: dict[str, list] = {}
         self.read_task = None
         self._read_again = False
         self._tasks: list = []
@@ -350,8 +357,7 @@ class BuildingsDock(PluginDock):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.body.addWidget(self.detail)
-        self.history_label = plain_label(QLabel(self.tr("変更の記録")))
-        self.body.addWidget(self.history_label)
+        self.lower_tabs = QTabWidget()
         self.history = QTableWidget(0, len(HISTORY_COLUMNS))
         self.history.setHorizontalHeaderLabels([self.tr(c) for c in HISTORY_COLUMNS])
         self.history.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -360,7 +366,19 @@ class BuildingsDock(PluginDock):
         self.history.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.history.horizontalHeader().setStretchLastSection(True)
         self.history.setMinimumHeight(110)
-        self.body.addWidget(self.history)
+        self.history_tab = self.lower_tabs.addTab(self.history, self.tr("変更の記録"))
+        self.records = QTableWidget(0, len(RECORD_COLUMNS))
+        self.records.setHorizontalHeaderLabels([self.tr(c) for c in RECORD_COLUMNS])
+        self.records.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.records.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.records.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.records.verticalHeader().hide()
+        self.records.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.records.horizontalHeader().setStretchLastSection(True)
+        self.records.setToolTip(self.tr("この建物の観測記録（ダブルクリックで「観測記録」に開く）"))
+        self.records.cellDoubleClicked.connect(lambda r, _c: self.open_record(r))
+        self.records_tab = self.lower_tabs.addTab(self.records, self.tr("観測記録"))
+        self.body.addWidget(self.lower_tabs)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
@@ -405,17 +423,29 @@ class BuildingsDock(PluginDock):
     def _config_changed(self) -> None:
         self.buildings, self.shown, self.listed_for = [], [], ("", None)
         self.changes, self.openings, self.links = {}, {}, {}
-        self.event_names, self.infos = {}, {}
+        self.event_names, self.infos, self.records_of = {}, {}, {}
         s = self.settings
         self.note.setText("" if s else self.tr("建物台帳は使えない（管理者に連絡: buildings）［E703］"))
         self.note.setVisible(s is None)
-        self.history_label.setVisible(s is not None and s.changes is not None)
-        self.history.setVisible(s is not None and s.changes is not None)
+        self._show_tabs()
         self.render()
         if s is not None and self.isVisible():
             self.reload()
 
+    def _show_tabs(self) -> None:
+        """The tabs under the details: 「変更の記録」 with the change table, 「観測記録」 with 観測記録."""
+        s = self.settings
+        history = s is not None and s.changes is not None
+        records = s is not None and self._observations_port() is not None
+        self.lower_tabs.setTabVisible(self.history_tab, history)
+        self.lower_tabs.setTabVisible(self.records_tab, records)
+        self.lower_tabs.setVisible(history or records)
+
+    def _observations_port(self):
+        return self.observations() if self.observations else None
+
     def roles_changed(self) -> None:
+        self._show_tabs()
         self._update_buttons()
 
     def _visibility(self, on: bool) -> None:
@@ -598,6 +628,7 @@ class BuildingsDock(PluginDock):
         self.changes[b.id] = []
         events = self.context.config.events
         self._read_infos(b)
+        self._read_records(b)
 
         def work(_task):
             problems = []
@@ -647,6 +678,56 @@ class BuildingsDock(PluginDock):
             return []
         found = ev.load_events(client, events, ids=[x.event_id for x in links])
         return [e.name + ("" if e.open else "（終了）") for e in sorted(found, key=lambda e: not e.open)]
+
+    def _read_records(self, b: bl.LedgerBuilding) -> None:
+        """The records of 観測記録 at the building (its port, from the store chosen there), in the tab 「観測記録」."""
+        port = self._observations_port()
+        s = self.settings
+        if port is None:
+            return
+
+        def done(found: list) -> None:
+            if sip.isdeleted(self) or s is not self.settings:
+                return
+            self.records_of[b.id] = list(found)
+            if self.chosen() is not None and self.chosen().id == b.id:
+                self._show_detail()
+
+        def failed(message: str) -> None:
+            if sip.isdeleted(self):
+                return
+            book = port.book
+            if book is not None and not book.keeps_building():
+                # A store without BUILDING_ID: no tab (as without 観測記録), said once in its tip.
+                self.lower_tabs.setTabVisible(self.records_tab, False)
+                self.lower_tabs.setVisible(self.lower_tabs.isTabVisible(self.history_tab))
+                self.lower_tabs.setToolTip(message)
+                return
+            self.say(self.tr("観測記録: {m}").format(m=message))
+
+        port.records_of_building(b.id, done, failed)
+
+    def open_record(self, row: int) -> None:
+        """A record of the tab 「観測記録」 opened in 「観測記録」 (its image opened first when not open)."""
+        b = self.chosen()
+        found = self.records_of.get(b.id, []) if b is not None else []
+        port = self._observations_port()
+        if not 0 <= row < len(found) or port is None:
+            return
+        o = found[row]
+
+        def show() -> None:
+            book = port.book
+            record = book.record(o.id) if book is not None else None
+            if record is None:
+                self.say(self.tr("観測記録が見つからない（削除済みか、保存先が変更済み）"))
+                return
+            port.show()
+            port.raise_()
+            port.open_record(record)
+
+        if port.with_records([o.id], show):
+            show()
 
     def _references_port(self):
         return self.references() if self.references else None
@@ -758,6 +839,17 @@ class BuildingsDock(PluginDock):
     def _show_detail(self) -> None:
         b = self.chosen()
         self.detail.setText("" if b is None else "\n".join(self.detail_lines(b)))
+        records = self.records_of.get(b.id, []) if b is not None else []
+        self.records.setRowCount(len(records))
+        for i, o in enumerate(records):
+            values = (_local_time(o.image_time), o.object_name or o.object_id, o.kind, o.activity if o.present else self.tr("消失"),
+                      o.image_name or o.image_id)
+            for j, v in enumerate(values):
+                item = QTableWidgetItem(v)
+                if j in (1, 2, 4) and v:
+                    item.setToolTip(plain_tip(v))
+                self.records.setItem(i, j, item)
+        self.lower_tabs.setTabText(self.records_tab, self.tr("観測記録（{n}）").format(n=len(records)) if records else self.tr("観測記録"))
         changes = self.changes.get(b.id, []) if b is not None else []
         fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
         self.history.setRowCount(len(changes))

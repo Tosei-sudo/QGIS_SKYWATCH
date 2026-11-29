@@ -64,6 +64,8 @@ class RecordQuery:
     image_ids: tuple = ()
     object_ids: tuple = ()
     names: tuple = ()
+    #: At these buildings (建物台帳's BUILDING_ID).
+    building_ids: tuple = ()
     #: Of these classes (each a kind `A > B`, with what is below it); any of them.
     kinds: tuple = ()
     #: The period (ms, inclusive; None open) of a time (BASES).
@@ -79,7 +81,7 @@ class RecordQuery:
 
     @property
     def lists(self) -> bool:
-        return bool(self.ids or self.image_ids or self.object_ids or self.names)
+        return bool(self.ids or self.image_ids or self.object_ids or self.names or self.building_ids)
 
     def everything(self) -> bool:
         """Whether nothing limits it (every record: refused by the stores that ask a server)."""
@@ -89,7 +91,7 @@ class RecordQuery:
         if self.living and o.deleted_at is not None:
             return False
         if self.lists and not (o.id in self.ids or o.image_id in self.image_ids or o.object_id in self.object_ids
-                               or o.object_name in self.names):
+                               or o.object_name in self.names or (o.building_id and o.building_id in self.building_ids)):
             return False
         if self.kinds and not any(within(o.kind, path_of(k)) for k in self.kinds):
             return False
@@ -137,7 +139,8 @@ class RecordQuery:
         if not self.lists:
             return [" AND ".join(ands) or "1=1"]
         out = []
-        for role, values in (("id", self.ids), ("imageId", self.image_ids), ("objectId", self.object_ids), ("objectName", self.names)):
+        for role, values in (("id", self.ids), ("imageId", self.image_ids), ("objectId", self.object_ids), ("objectName", self.names),
+                             ("buildingId", self.building_ids)):
             values = [v for v in dict.fromkeys(values) if v not in (None, "")]
             if not values or not has(role):
                 continue

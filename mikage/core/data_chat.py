@@ -83,7 +83,8 @@ NOTES: dict[str, tuple[str, tuple[Col, ...]]] = {
         Col("created", "記録した日時"), Col("unseen", "見えなかった理由"),
         Col("quantity", "数量（この 1 行が表すモノの数。NULL は 1。台数・隻数などは件数でなく SUM(COALESCE(この列, 1))）"),
         Col("aiSource", "出どころ（AI の結果から取り込んだ記録だけ値がある。NULL は人が記録）", ("AI検出", "外部AI")),
-        Col("aiScore", "AI の確信度(0〜1)"), Col("aiModel", "AI のモデル", read=True))),
+        Col("aiScore", "AI の確信度(0〜1)"), Col("aiModel", "AI のモデル", read=True),
+        Col("buildingId", "建物ID（記録のある建物。建物台帳の建物ID。NULL は建物の外）"))),
     "namedArea": ("地名", (
         Col("name", "地名", read=True), Col("kind", "種類", read=True), Col("active", "有効（0 は使わない）"), Col("id", "管理番号"))),
     "catalog": ("画像カタログ（1 行 = 1 画像）", (

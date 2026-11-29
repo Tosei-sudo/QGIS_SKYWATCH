@@ -84,6 +84,17 @@
 - 出力: 書き出しの項目 `quantity`（標準（CSV）の最後の列「数量」・標準（JSON）の `QUANTITY`。消失・不可は空）、通報の項目 `quantity`（既定の通報文には入れない）、「レイヤーとして追加」の「数量」、ダッシュボードの `VW_OBS_RECORD.QUANTITY` などの数量の列（[ダッシュボード](../arcgis-dashboards.md)）、データチャットにも列の説明を渡す（「何台」は件数でなく数量の合計で答える）
 - Esri のレイヤーに `QUANTITY` がなければ「数量」の欄を出さず、送らない（読み込んでから判断。点検では「注意」）。前の版の MIKAGE が記録を直しても、送らない属性なので数量は消えない。列の足し方は [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に数量の列を足す)
 
+### 建物（建物台帳の建物 ID）
+
+2026-11-29 に追加（[建物台帳](buildings.md) 段階 2）。記録がどの建物のモノか（保存先の `BUILDING_ID`、`fields.buildingId`）。設定ファイルに `buildings` があり、保存先が `BUILDING_ID` を持つときだけフォームに「建物」の行が出る。
+
+- 新しい記録: 点を置くと、点を含む建物（重なるときはいちばん小さい建物。解体済みは除く）が裏で調べられて入る（「第1格納庫（BLD-…）・点が建物の中」）。どの建物にも入らなければ「なし」
+- 「選ぶ ▾」: 点から 100 m 以内の建物を近い順に（中・「60 m」、解体済みは後ろに「・解体済み」）。格納庫の前の機体のように、建物の外でもその建物のモノにできる。「外す」で建物なし
+- 直す記録は自分の建物のまま（フォームで変えたときだけ変わる）。継続（行・すべて継続・消失も）は前の記録の建物を引き継ぐ。フォームで継続するとき点がほかの建物の中なら、その建物に替わる
+- 建物で記録を探す: ドック「建物」のタブ「観測記録」（選んだ建物の記録。新しい画像が先、ダブルクリックで観測記録のフォームに開く）。保存先が Esri なら建物 ID で問い合わせる
+- 出力: 書き出しの項目 `buildingId`（標準（CSV・JSON）には入れない）、スクリプトの `record_out` の `buildingId`、データチャット・データ分析では観測記録の `buildingId` から建物台帳につながる
+- Esri のレイヤーに `BUILDING_ID` がなければ「建物」の行を出さず、送らない（読み込んでから判断）。列の足し方は [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に建物-id-の列を足す)
+
 ### 出どころ（AI から取り込んだ記録）
 
 2026-11-27 から、ドック「AI 結果」から取り込んだ記録は、どの AI のどの結果から来たかを列（`SOURCE`・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`）に持つ。備考は人の欄で、AI のことは書かない（[取り込んだ記録の出どころ](ai.md#取り込んだ記録の出どころ)）。
@@ -425,7 +436,7 @@
 | `dateFormat` | 日時の書式 | `iso` |
 | `digits` | 経度・緯度の小数の桁（長さ・向き・幅は 1 桁） | `7` |
 
-項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
+項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
 
 ```jsonc
 "observationExports": {

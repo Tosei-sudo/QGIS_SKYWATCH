@@ -18,7 +18,7 @@ from ..esri import ConflictError, EsriError, UnreachableError
 from ..offline import OfflineWork, Pending, UploadReport, now_ms, tried_of
 from .areas import CheckedArea
 from .drafts import KIND as DRAFT, Draft, OutboxDrafts
-from .model import Observation
+from .model import NO_BUILDING, Observation
 from .scope import RecordQuery
 from .stores import EsriAreaStore, EsriObservationStore, _marked, area_in
 
@@ -316,7 +316,9 @@ def _form_values(o: Observation) -> dict[str, str]:
     def text(v) -> str:
         return "" if v is None else str(v)
     return {"object": o.object_name, "kind": o.kind, "activity": o.activity, "note": o.note, "confidence": o.confidence,
-            "length": text(o.length), "heading": text(o.heading), "width": text(o.width), "quantity": text(o.quantity)}
+            "length": text(o.length), "heading": text(o.heading), "width": text(o.width), "quantity": text(o.quantity),
+            # As changed offline: its building, or taken off (not the server's).
+            "building": o.building_id or NO_BUILDING}
 
 
 class OfflineAreaStore(_Waiting):

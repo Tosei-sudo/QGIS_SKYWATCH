@@ -245,6 +245,14 @@ COMMIT;
 - ダッシュボードのビュー（`tools/arcgis/dashboard_views_oracle.sql`）は `QUANTITY` を読むので、列を足してからビューを作り直す（[ダッシュボード](arcgis-dashboards.md)）
 - 台数・隻数を ArcGIS 側で数えるときは、件数（`COUNT(*)`）でなく `SUM(NVL(QUANTITY, 1))`（消失・不可の記録は除く）。ビュー `VW_OBS_RECORD.QUANTITY` は消失・不可を 0 にしてあるので、そのまま合計すればよい
 
+## 観測記録に建物 ID の列を足す
+
+観測記録の `BUILDING_ID`（建物台帳の建物 ID、`Text` 64、2026-11-29 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足され、索引も作られる（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `BUILDING_ID`・エイリアス「建物ID」・型「Text」・長さ 64・NULL を許可し、属性インデックスを付ける。
+
+- 前からある記録は空のままでよい（建物の外の記録と同じ）。プラグインはフォームで記録・直したときに入れる
+- 列を足すまで、フォームに「建物」は出ず、ドック「建物」のタブ「観測記録」も出ない
+- 建物ごとの記録を ArcGIS 側で数えるときは `TBL_OBSERVATION.BUILDING_ID = TBL_BUILDING.BUILDING_ID` で結ぶ（削除済み `DELETED_AT IS NOT NULL` は除く）
+
 ## 観測記録に AI の出どころの列を足す
 
 AI の結果から取り込んだ記録の出どころ（2026-11-27 に追加）は、備考でなく列に入る。`TBL_OBSERVATION` に `SOURCE`・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`、`TBL_OBSERVATION_AREA` に `SOURCE` から `AI_DETECTED_AT` まで（型は[テーブル定義](admin/esri-tables.md#tbl_observation観測記録)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。

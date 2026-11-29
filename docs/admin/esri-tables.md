@@ -123,6 +123,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_OBSERVATION` | `IMAGE_TIME` | 画像のまわりの記録（撮像日時の前後）、期間での報告書・書き出し・通報（作り直し） |
 | `TBL_OBSERVATION` | `OBJECT_NAME` | 個体（艦名・機番）の名前で引く（作り直し） |
 | `TBL_OBSERVATION` | `KIND` | 分類ごとの記録（分類の名前の変更・削除、報告書。作り直し） |
+| `TBL_OBSERVATION` | `BUILDING_ID` | 建物ごとの記録（ドック「建物」のタブ「観測記録」。追加） |
 | `TBL_OBSERVATION_AREA` | `AREA_ID` | 保存前の確認 |
 | `TBL_OBSERVATION_AREA` | `IMAGE_ID` | 画像ごとの確認範囲 |
 | `TBL_OBSERVATION_AREA` | `UPDATED_AT` | ほかの人の変更（追加） |
@@ -375,6 +376,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `IMAGE_FILE` | 画像ファイル | `String(255)` | その画素位置のファイル（フォルダのレコードの画像はフォルダ内のパス、ほかはファイル名） | `imageFile` |
 | `SATELLITE` | 衛星名 | `String(255)` | 画像を撮った衛星（センサー）。カタログの画像はカタログの「センサー」、カタログ外の画像はメタデータ・ファイル名から、分からなければ手入力（[衛星名](../features/observations.md#観測記録)）。書き方は画像カタログにそろえる。以前の記録は空。無くても動く（2026-11-20 に追加） | `satellite` |
 | `QUANTITY` | 数量 | `Integer` | その記録 1 件が表すモノの数（駐車場の車両 30 台を 1 点で記録したときの 30。[数量](../features/observations.md#数量まとめて-1-件で記録)）。2 以上のときだけ入り、空は 1（1 つずつの記録と以前の記録）。消失・不可の記録は空。台数などの集計は件数でなく数量の合計（空は 1）で。無くても動く（入力欄の「数量」が出ない。2026-11-24 に追加） | `quantity` |
+| `BUILDING_ID` | 建物ID | `String(64)` | 記録のある建物（[`TBL_BUILDING`](#tbl_building建物台帳) の `BUILDING_ID`）。点を置いたとき、その点を外形に含む建物が入る（解体済みは除く）。入力欄の「建物」で近くの建物に替える・外すこともできる（格納庫の前の機体など）。建物の外の記録と以前の記録は空。無くても動く（入力欄の「建物」が出ない。2026-11-29 に追加） | `buildingId` |
 | `CONFIDENCE` | 確度 | `String(64)` | 確定・推定・不明など | `confidence` |
 | `OBSERVER` | 記録者 | `String(255)` | 記録した人 | `recordedBy` |
 | `UPDATED_BY` | 更新者名 | `String(255)` | 最後に直した人（記録者と同じ名前の欄） | `updatedBy` |

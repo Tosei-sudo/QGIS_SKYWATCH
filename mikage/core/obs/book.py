@@ -26,13 +26,15 @@ from .flows import (
     now_ms,
 )
 from .model import (
-    UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id, parse_listed_images,
-    kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
+    NO_BUILDING, UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id,
+    parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
-from .stores import AreaStore, ObservationStore, TaxonomyStore, ai_missing, quantity_supported, satellite_supported, unseen_supported
+from .stores import (
+    AreaStore, ObservationStore, TaxonomyStore, ai_missing, building_supported, quantity_supported, satellite_supported, unseen_supported,
+)
 from .taxonomy import (
     MemberHit, SpecField, Taxon, activities_at, find, find_member, kind_of, move_taxon, name_label_of, normalize, path_of, place_taxon,
     remove_taxon, rewrite, segment_name, taxonomy_of, update_taxon, with_kinds, within,
@@ -161,6 +163,10 @@ class FormValues:
     width: str = ""
     #: 数量 as typed ('' or 1: one thing).
     quantity: str = ""
+    #: 建物 ID (建物台帳): the building chosen; '' not said (a record changed keeps its own, a thing carried over its
+    #: last one's, a new one none); NO_BUILDING taken off.
+    building: str = ""
+
 
 
 @dataclass
@@ -218,7 +224,8 @@ class RemoveOutcome:
 def _values_of(o: Observation) -> FormValues:
     """What the form would say of a record (a draft of one not made in the form)."""
     return FormValues(object=o.object_name, kind=o.kind, activity=o.activity, note=o.note, confidence=o.confidence,
-                      length=_text(o.length), heading=_text(o.heading), width=_text(o.width), quantity=_text(o.quantity))
+                      length=_text(o.length), heading=_text(o.heading), width=_text(o.width), quantity=_text(o.quantity),
+                      building=o.building_id)
 
 
 @dataclass
@@ -893,6 +900,10 @@ class ObservationBook:
         over = covering_areas(self.areas, info.id, lon, lat, "", unseen=True)
         return max(over, key=lambda a: a.created_at).unseen if over else ""
 
+    def keeps_building(self) -> bool:
+        """Whether the store keeps 建物 ID (its layer has BUILDING_ID: a local one does; an Esri one once read)."""
+        return building_supported(self.store)
+
     def keeps_quantity(self) -> bool:
         """Whether the store keeps 数量 (its layer has QUANTITY: a local one does; an Esri one once read, 2026-11-24)."""
         return quantity_supported(self.store)
@@ -1113,6 +1124,8 @@ class ObservationBook:
         kind = kind_of(path_of(values.kind))
         activity = values.activity.strip() if present else ""
         confidence = (values.confidence or "").strip()
+        said = (values.building or "").strip()
+        building = "" if said == NO_BUILDING else said or (editing.building_id if editing is not None else source.building_id if source else "")
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.
             other = self.flow_by_name(name, kind, ask=ask) if name and name != editing.object_name else None
@@ -1120,7 +1133,7 @@ class ObservationBook:
             return replace(editing, object_id=other.object_id if other else editing.object_id,
                            object_name=other.name if other else (name or editing.object_name), kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
-                           **measure)
+                           building_id=building, **measure)
         if source is not None and (not name or name == source.object_name or not self.names_a_thing(name, kind)):
             # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it here).
             known = (source.object_id, name or source.object_name)
@@ -1132,7 +1145,7 @@ class ObservationBook:
             object_id=known[0] if known else new_object_id(),
             object_name=known[1] if known else (name or self.default_name(kind)),
             kind=kind, activity=activity, present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat,
-            created_at=now, updated_at=now, deleted_at=None, **measure,
+            created_at=now, updated_at=now, deleted_at=None, building_id=building, **measure,
         )])[0]
 
     def submit(self, lon: float, lat: float, values: FormValues, present: bool = True, editing: Optional[Observation] = None,

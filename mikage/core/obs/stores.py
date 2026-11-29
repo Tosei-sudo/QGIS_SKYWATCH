@@ -113,6 +113,14 @@ def quantity_supported(store: Any) -> bool:
     return bool(can()) if callable(can) else False
 
 
+def building_supported(store: Any) -> bool:
+    """Whether a store keeps 建物 ID (BUILDING_ID): a local one does; an Esri one when its layer has the attribute."""
+    if store is None:
+        return False
+    can = getattr(store, "keeps_building", None)
+    return bool(can()) if callable(can) else False
+
+
 def _quantity_of(v: Any) -> Optional[int]:
     """QUANTITY as read: 2 or more, else None (empty, 1, or not a number: one thing)."""
     return kept_quantity(_number_of(v))
@@ -185,7 +193,7 @@ class LocalObservationStore:
                 confidence=r.get("CONFIDENCE") or "", recorded_by=r.get("OBSERVER") or "", updated_by=r.get("UPDATED_BY") or "",
                 pixel_x=r.get("PIXEL_X"), pixel_y=r.get("PIXEL_Y"), image_file=r.get("IMAGE_FILE") or "",
                 satellite=r.get("SATELLITE") or "", quantity=_quantity_of(r.get("QUANTITY")) if not unseen and r.get("PRESENT") != 0 else None,
-                ai=_local_origin(r, RECORD_ROLES),
+                ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
             ))
         return out
 
@@ -195,7 +203,7 @@ class LocalObservationStore:
             "IMAGE_NAME": o.image_name, "IMAGE_TIME": datetime_text(o.image_time), "KIND": o.kind, "ACTIVITY": o.activity,
             "PRESENT": present_value(o), "UNSEEN_REASON": o.unseen or None, "CONFIDENCE": o.confidence, "LENGTH_M": o.length, "HEADING": o.heading, "WIDTH_M": o.width,
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
-            "QUANTITY": o.quantity, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
+            "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
         } for o in records])
@@ -212,6 +220,9 @@ class LocalObservationStore:
         return True
 
     def keeps_quantity(self) -> bool:
+        return True
+
+    def keeps_building(self) -> bool:
         return True
 
     def missing_ai(self, ask: bool = False) -> list[str]:
@@ -460,7 +471,7 @@ class EsriObservationStore:
             f["objectId"]: o.object_id, f["objectName"]: o.object_name, f["kind"]: o.kind, f["activity"]: o.activity,
             f["present"]: None if o.unseen else o.present, f["note"]: o.note, f["length"]: o.length, f["heading"]: o.heading, f["width"]: o.width,
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
-            f["quantity"]: o.quantity, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -483,6 +494,10 @@ class EsriObservationStore:
     def keeps_quantity(self) -> bool:
         """Whether the layer (as read) has the 数量 attribute."""
         return self._layer.has(self.config.fields["quantity"])
+
+    def keeps_building(self) -> bool:
+        """Whether the layer (as read) has the 建物 ID attribute (BUILDING_ID, 2026-11-29)."""
+        return self._layer.has(self.config.fields["buildingId"])
 
     def missing_ai(self, ask: bool = False) -> list[str]:
         """The AI columns the layer lacks (as read; `ask`: asked first when not read yet)."""
@@ -513,14 +528,14 @@ class EsriObservationStore:
             satellite=_text(a.get(f["satellite"])), quantity=_quantity_of(a.get(f["quantity"])) if not unseen else None,
             recorded_by=_text(a.get(f["recordedBy"])), updated_by=_text(a.get(f["updatedBy"])), lon=float(x), lat=float(y),
             created_at=created, updated_at=ms_of(a.get(f["updated"])) or created, deleted_at=ms_of(a.get(f["deleted"])),
-            ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of),
+            ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
         """
         The records as the layer keeps them: the values of the optional
         attributes it does not have left out (a layer made before PIXEL_X・PIXEL_Y・IMAGE_FILE, 2026-11-19, SATELLITE, 2026-11-20,
-        or QUANTITY, 2026-11-24),
+        QUANTITY, 2026-11-24, or BUILDING_ID, 2026-11-29),
         so a record read back is the one saved (not 「ほかの人の記録」 changed since).
         """
         types = self._layer.known_types()
@@ -530,7 +545,7 @@ class EsriObservationStore:
         blank = {name: value for role, name, value in (
             ("length", "length", None), ("heading", "heading", None), ("width", "width", None), ("pixelX", "pixel_x", None),
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
-            ("confidence", "confidence", ""), ("aiSource", "ai", None),
+            ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""),
         ) if f[role] not in types}
         return [replace(o, **blank) for o in records] if blank else records
 
