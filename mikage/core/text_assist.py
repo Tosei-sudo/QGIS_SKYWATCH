@@ -199,6 +199,9 @@ class TextModel:
     remote: str = ""
     #: How long one reply may take (s).
     timeout: float = SERVER_TIMEOUT
+    #: The same model converted for the GPU (onnxruntime-genai's builder `-e dml`), written as `path` is: loaded first,
+    #: `path` when it cannot be loaded or fails while it writes ("" : `path` only).
+    gpu: str = ""
 
     @property
     def on_server(self) -> bool:
@@ -299,7 +302,7 @@ def _unknown(value: dict, known: Sequence[str], at: str, problems: list[str]) ->
 
 def text_assist_settings_of(value: Any, problems: list[str]) -> Optional[TextAssistSettings]:
     """
-    `textAssist`: `{ models: { 名前: 場所 | { path, threads } | { url, model, timeoutSeconds } }, tasks: { タスク: 名前 |
+    `textAssist`: `{ models: { 名前: 場所 | { path, threads, gpu } | { url, model, timeoutSeconds } }, tasks: { タスク: 名前 |
     { model, maxTokens, prompt, examples } }, keepMinutes }`. The shorter one model (a string, or `{ model, threads, maxTokens, handoverMaxTokens,
     keepMinutes, notePrompt, noteExamples, handoverPrompt }`) is that model given 備考を整える and 申し送りの下書き.
     """
@@ -357,12 +360,16 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
                 models.append(server)
             continue
         if not is_record(m) or not isinstance(m.get("path"), str) or not m["path"].strip():
-            problems.append(f"{where} はモデルの場所（genai_config.json のあるフォルダ・.zip・.zip の URL）か {{ path, threads }}、"
+            problems.append(f"{where} はモデルの場所（genai_config.json のあるフォルダ・.zip・.zip の URL）か {{ path, threads, gpu }}、"
                             "サーバーのモデルなら {{ url, model }} で指定")
             continue
         threads = _int_of(m["threads"], f"{where}.threads", 0, 64, problems) if "threads" in m else None
-        _unknown(m, ("path", "threads"), where, problems)
-        models.append(TextModel(str(name).strip(), m["path"].strip(), threads or 0))
+        gpu = m.get("gpu", "")
+        if not isinstance(gpu, str):
+            problems.append(f"{where}.gpu は GPU 用に変換した同じモデルの場所（path と同じ書き方）で指定")
+            gpu = ""
+        _unknown(m, ("path", "threads", "gpu"), where, problems)
+        models.append(TextModel(str(name).strip(), m["path"].strip(), threads or 0, gpu=gpu.strip()))
     names = {m.name for m in models}
     tasks: list[TextTask] = []
     given = value.get("tasks", {})

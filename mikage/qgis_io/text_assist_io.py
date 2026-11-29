@@ -26,6 +26,14 @@ A model on a server (`url`, ミカゲと話す on an internal GPU server: an
 OpenAI-compatible chat API such as vLLM's or llama.cpp's) is asked through
 QGIS's network (ServerWriter): nothing is loaded on this computer.
 
+A model may also be given converted for the GPU (`gpu`: onnxruntime-genai's
+builder with `-e dml`, its genai_config.json then asks for DirectML; the
+Windows zip's GenAI runs it). That one is loaded first; the CPU one
+(`path`) when it cannot be (no DirectX 12 GPU, its memory too small, a
+GenAI without DirectML, the folder missing) or when writing on the GPU
+fails (a driver reset …: the reply is written again on the CPU, which the
+model keeps to until it is let go). Each is said in QGIS's log (MIKAGE).
+
 Each task is given one of the settings' models (`textAssist.tasks`). One
 model is loaded at a time: a task given another model lets the loaded one
 go first (a few seconds to load the other). The model stays loaded
@@ -56,8 +64,9 @@ from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 from ..core.text_assist import (CHAT_MODEL, CHAT_TASKS, LARGE_MODEL, LARGE_TASKS, Message, TextAssistSettings, TextModel,
                                  plain_prompt)
 from ..core.win64 import NotCopied, add_package, keep_off_path, warn_in_place
-from .ai_runtime import (NOT_COPIED, VENDORED, VENDORED_PYTHON, AiError, RuntimeMissing, cache_path, download, is_remote,
-                         load_ort, resolve_source, threads as default_threads)
+from . import ai_runtime
+from .ai_runtime import (NOT_COPIED, VENDORED, VENDORED_PYTHON, AiError, RuntimeMissing, cache_path, download, first_line,
+                         is_remote, load_ort, resolve_source, threads as default_threads)
 from .tasks import Cancelled, run_task
 
 #: The file that makes a folder a GenAI model.
@@ -272,8 +281,22 @@ def params_of(model: dict) -> Optional[float]:
     return (12 * layers * h * h + vocab * h) / 1e9
 
 
+def _say(text: str) -> None:
+    """A line in QGIS's log (tab MIKAGE), as the AI's models say where they run."""
+    ai_runtime._say(text)
+
+
+def _why(error: BaseException) -> str:
+    """Why a model could not run, in one line: what the person is told, and the runtime's own words (detail)."""
+    detail = str(getattr(error, "detail", "") or "").strip()
+    return f"{first_line(error)}: {detail.splitlines()[0]}" if detail else first_line(error)
+
+
 class GenAiWriter:
     """A GenAI model and its tokenizer (core/text_assist.Writer): writes one reply at a time."""
+
+    #: Whether it is the settings' GPU folder (`gpu`) that was loaded (TextAssistant sets it).
+    on_gpu = False
 
     def __init__(self, folder: str, threads: int = 0):
         og = load_genai()
@@ -738,15 +761,54 @@ class TextAssistant(QObject):
         return self.asked is not None
 
     def _key(self, m: TextModel) -> tuple:
-        return (m.path, self.context.source, m.threads, m.url, m.remote, m.timeout)
+        return (m.path, self.context.source, m.threads, m.url, m.remote, m.timeout, m.gpu)
 
     def _make(self, model: TextModel, base: str, job) -> Any:
-        """The writer of `model` (in the task): a server's, or the model loaded from its folder."""
+        """
+        The writer of `model` (in the task): a server's, or the model loaded
+        from its folder; its GPU folder (`gpu`) first when it has one, and
+        its own (`path`) when that cannot be loaded.
+        """
         if model.on_server:
             return self._server_of(model)
+        if model.gpu:
+            try:
+                folder = self._folder_of(model.gpu, base, cancelled=job.isCanceled)
+                job.check()
+                writer = self._writer_of(folder, model.threads)
+            except Cancelled:
+                raise
+            except Exception as error:  # noqa: BLE001 (no GPU, its memory too small, no folder …: the CPU one)
+                _say(f"文章の手伝いのモデル {model.name} は GPU 用を読めなかったので CPU 用で実行（{_why(error)}）")
+            else:
+                writer.on_gpu = True
+                _say(f"文章の手伝いのモデル {model.name} は GPU 用で実行")
+                return writer
+        return self._cpu_writer(model, base, job)
+
+    def _cpu_writer(self, model: TextModel, base: str, job) -> Any:
         folder = self._folder_of(model.path, base, cancelled=job.isCanceled)
         job.check()
         return self._writer_of(folder, model.threads)
+
+    def _using(self, writer: Any, model: TextModel, base: str, job, use: Callable[[Any], Any]) -> tuple[Any, Any]:
+        """
+        (the writer, use(writer)); when `writer` is on the GPU and fails (a
+        driver reset, the GPU's memory full …): `model`'s CPU one loaded and
+        used instead (and kept: the model then stays on the CPU until it is
+        let go). Not when cancelled or for what the CPU would refuse too
+        (AiError: too long …).
+        """
+        try:
+            return writer, use(writer)
+        except (Cancelled, AiError):
+            raise
+        except Exception as error:  # noqa: BLE001
+            if not getattr(writer, "on_gpu", False) or job.isCanceled():
+                raise
+            _say(f"文章の手伝いのモデル {model.name} は GPU で書けなかったので CPU 用で実行（{_why(error)}）")
+        writer = self._cpu_writer(model, base, job)
+        return writer, use(writer)
 
     def on_server(self, task: str) -> bool:
         """Whether `task`'s model is a server's."""
@@ -815,7 +877,7 @@ class TextAssistant(QObject):
             self.unload()
         asked = Asked(stage=self.tr("モデルを読み込み中…（初回は数秒〜）") if writer is None else self.tr("準備中…"), extra={"prime": True})
 
-        make = self._make
+        make, using = self._make, self._using
 
         def work(job):
             w = writer
@@ -823,7 +885,7 @@ class TextAssistant(QObject):
                 w = make(model, base, job)
             asked.stage = self.tr("準備中…")
             if hasattr(w, "prime"):
-                w.prime(messages)
+                w, _ = using(w, model, base, job, lambda w: w.prime(messages))
             w.primed = list(messages)
             return w
 
@@ -886,7 +948,7 @@ class TextAssistant(QObject):
         if asked is None:
             asked = Asked()
         asked.stage = writing if writer is not None or model.on_server else loading
-        make, max_tokens = self._make, max_tokens or t.max_tokens
+        make, using, max_tokens = self._make, self._using, max_tokens or t.max_tokens
 
         def work(job):
             w = writer
@@ -905,7 +967,9 @@ class TextAssistant(QObject):
                     more["until"] = until
                 if keep:
                     more["keep"] = True
-                texts.append(w.write(messages, max_tokens, job.isCanceled, wrote, one_line, **more))
+                w, text = using(w, model, base, job, lambda w, messages=messages, wrote=wrote, more=more:
+                                w.write(messages, max_tokens, job.isCanceled, wrote, one_line, **more))
+                texts.append(text)
                 job.check()
             return w, texts, time.monotonic() - started
 

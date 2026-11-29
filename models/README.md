@@ -44,6 +44,36 @@ git lfs pull -I "models/sarashina-3b-int4/**" -X ""
 
 README の手順で変換したあと、`python scripts/split_model_data.py <変換したフォルダー> <出力フォルダー> 280` で重みを 280 MB 以下のファイルに分けてからここに置く（GitHub LFS は 1 ファイル 2 GB まで、共有ファイルも大きいファイルは送れないため）。古いモデルを消しても LFS の容量は戻らない（無料枠は 10 GB）。
 
+## GPU で動かす（DirectML、2026-11-29）
+
+Windows 版の zip の ONNX Runtime GenAI（Windows ML 版）は、DirectML で GPU を使える（DirectX 12 対応の NVIDIA・AMD・Intel）。ただしモデルは GPU 用に変換し直したものが要る（上の int4 は CPU 用の作り）。設定に CPU 用と並べて書くと、ミカゲは GPU 用を先に読み、次のときは CPU 用で動く:
+
+- GPU 用を読めない（DirectX 12 の GPU がない・GPU のメモリーが足りない・CPU の組の zip・フォルダーがない）
+- GPU で書いている途中で失敗した（ドライバーのリセットなど）。このときは同じ答えを CPU でもう一度書く。読み込んだままのあいだは CPU 用を使い、`keepMinutes` が過ぎていったん手放したあとは、また GPU 用から試す
+
+変換の手順:
+
+1. 道具は CPU 用と同じ（[文章の手伝い](../docs/features/observations.md#文章の手伝い小さな生成-aitextassist)の手順 1・2）。GenAI は zip に入っているのと同じ 0.20 にそろえる（`python -m pip install onnxruntime-genai==0.20.0 …`）。変換する PC に GPU は要らない
+2. 変換は `-e dml`: `python -m onnxruntime_genai.models.builder -i sarashina2.2-3b -o sarashina-3b-dml -p int4 -e dml`。重みは int4 のまま、計算は fp16 になる。CPU 用で付けた `--extra_options op_types_to_quantize=MatMul/Gather` は、DirectML で動くか確かめていないので付けない
+3. できた `genai_config.json` の `provider_options` に `"dml"` があることを確かめる（`-e cpu` で作ったものにはない）
+4. CPU 用と同じように置いて、そのモデルに `gpu` を書き足す:
+
+```jsonc
+"textAssist": {
+  "models": {
+    "large": { "path": "\\\\fileserver\\gis\\models\\sarashina-3b-int4",
+               "gpu":  "\\\\fileserver\\gis\\models\\sarashina-3b-dml" }
+  },
+  "tasks": { "tidyNote": "large", "summary": "large" }
+}
+```
+
+5. どちらで動いたかは、QGIS のログの「MIKAGE」タブに出る。GPU 用のときは「文章の手伝いのモデル large は GPU 用で実行」、CPU に戻ったときは「…は GPU 用を読めなかったので CPU 用で実行（理由）」か「…は GPU で書けなかったので CPU 用で実行（理由）」。タスク マネージャーの「パフォーマンス ▸ GPU」で専用 GPU メモリーが増えていれば GPU で動いている
+
+確かめていないこと（この開発環境には GPU がない）: GPU で実際に速くなるか、使う GPU のメモリー、CPU 用と答えが変わらないか。1B・3B も、「ミカゲと話す」向けの中国系でない 8〜12B（Ministral 3 8B・Gemma 4 12B。builder が読める種類）も、PC で比べてから使う。Qwen3.5 は線形注意の層があり、DirectML で動くかわからない。
+
+**gpt-oss-20b は DirectML では動かせない**: builder は DirectML では MoE の専門家（重みの 9 割）を int4 で持てず（int4 の MoE は CPU・CUDA・WebGPU だけ）、fp16 に広げて書く。できるモデルは約 40 GB で、PC の GPU には載らない。gpt-oss-20b を GPU で動かすなら、下の「[gpt-oss-20b を使うとき](#gpt-oss-20b-を使うとき)」の llama.cpp のサーバーを、社内の GPU サーバーか、その PC で動かす。
+
 ## 「ミカゲと話す」のモデル（9B 級）
 
 「ミカゲと話す」（`textAssist.tasks.chat`。2026-11-28 までの「データに質問」の `dataChat` と「文で操作」の `command` をまとめた）は表の質問を SQL にするので、上の 3B では足りない（検討の 30 問で 3B は 2 問、Qwen3.5-9B は 24〜26 問が正しい SQL。操作の頼みは 32 文のうち 31 文。[ミカゲと話す](../docs/features/analysis.md#ミカゲと話すchat)）。9B は 5.7 GB と大きく、LFS の枠に入らないのでここには置かない。どちらかで用意する:
@@ -71,6 +101,10 @@ gpt-oss は答える前に考える（Harmony という書き方で、考えを 
   1. 元のモデルを落とす（約 13 GB。`original/` と `metal/` は要らない）: `python -c "from huggingface_hub import snapshot_download as d; d('openai/gpt-oss-20b', local_dir='gpt-oss-20b', ignore_patterns=['original/*', 'metal/*'])"`
   2. 変換: `python -m onnxruntime_genai.models.builder -i gpt-oss-20b -o gpt-oss-20b-int4 -p int4 -e cpu`（ONNX Runtime GenAI 0.20 以降。builder が `GptOssForCausalLM` を読める。できるのは 13 GB ほど）
   3. 共有フォルダーに置いて `"gptoss": "\\\\fileserver\\gis\\models\\gpt-oss-20b-int4"`。初めて使うとき PC のプロファイルに写すので、PC の空きも 13 GB ほど要る
+- **その PC の GPU で動かす**（2026-11-29）: llama.cpp の `llama-server`（[リリース](https://github.com/ggml-org/llama.cpp/releases)の Windows 版。どの GPU でも動く Vulkan 版か、NVIDIA なら CUDA 版）をその PC で動かし、ミカゲからはサーバーとして使う。ミカゲの変更は要らない
+  1. `llama-server -m gpt-oss-20b-mxfp4.gguf --jinja -c 8192 -ngl 99 --host 127.0.0.1 --port 8080`（[ggml-org/gpt-oss-20b-GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF)、12 GB）。GPU のメモリーが 16 GB より少なければ `--n-cpu-moe 12` などを足す（その数の層の専門家を PC のメモリーに置く。GPU に載り切るまで数を増やす）
+  2. 設定は `"gptoss": { "url": "http://127.0.0.1:8080/v1", "model": "gpt-oss-20b" }`。QGIS にプロキシを設定しているなら、プロキシを使わない宛先に `127.0.0.1` を足す
+  3. サーバーは QGIS より先に動かしておく（Windows のスタートアップやタスク スケジューラーで。止まっていると E611）
 - **社内の GPU サーバー**（GPU メモリ 16 GB 以上）: `llama-server -m gpt-oss-20b-mxfp4.gguf --jinja -c 8192`（[ggml-org/gpt-oss-20b-GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF)）なら `"gptoss": { "url": "https://llm.example.local/v1", "model": "gpt-oss-20b", "timeoutSeconds": 300 }`、`vllm serve openai/gpt-oss-20b` なら `"model": "openai/gpt-oss-20b"`。ミカゲは考えを短く（`reasoning_effort: low`）頼み、考える分として書く長さに 1024 トークンを足す。考えはサーバーが答えと分けて返す（llama.cpp の `reasoning_content`、vLLM の reasoning）ので、答えだけを読む（分けずに返すサーバーでも final だけを拾う）
 
 ```jsonc

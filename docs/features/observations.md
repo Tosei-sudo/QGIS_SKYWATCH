@@ -250,6 +250,7 @@
     4. できたフォルダー（か、その zip）を共有フォルダーや社内の Web サーバーに置き、`models` に書く。元のモデル（手順 2）は消してよい
   - 置き場所はフォルダー、その `.zip`、`.zip` の URL。相対パスは設定ファイルのフォルダーから。PC の中のフォルダーはそのまま使い、共有フォルダー（`\\server\share`、ネットワークドライブ）のフォルダーは初回に QGIS のプロファイルの `text_models` にコピー、zip は展開、URL の zip はダウンロードして展開する（QGIS のネットワーク・認証設定で。中身が変わったら作り直し、古いものは消す）
   - 軽くしたいときは sarashina2.2-0.5B-instruct（約 0.5 GB、日本語の評価はやや下）も同じ手順で使える
+  - **GPU で動かす**（2026-11-29）: 同じモデルを builder の `-e dml` で GPU 用に変換し、`models` のそのモデルに `"gpu": "GPU 用の置き場所"` を足す（`{ "path": "…int4", "gpu": "…dml" }`）。Windows 版の zip の GenAI（Windows ML 版）が DirectX 12 対応の GPU で動かす。GPU 用を読めない（GPU がない・GPU のメモリー不足・CPU の組の zip）か GPU で書いている途中で失敗したら CPU 用で動き（途中のときは同じ答えを CPU で書き直す）、QGIS のログの「MIKAGE」タブに理由が 1 行出る。手順と確かめ方は [models/README](../../models/README.md#gpu-で動かすdirectml2026-11-29)。gpt-oss-20b は DirectML 用に変換すると約 40 GB になり使えない（GPU で動かすなら llama.cpp のサーバー）
 - **必要なもの**: `onnxruntime` と `onnxruntime-genai`。Windows 版の zip には同梱（下の「[Windows 版](../admin/install.md#windows-版onnxruntimeonnxruntime-genaisgp4tzdata-を同梱)」）。ほかは QGIS の Python に `python -m pip install onnxruntime-genai`（QGIS 側の onnxruntime の上で動く。1.29 以上で確認）。ないときはボタンを押すとその旨を出す。ONNX Runtime GenAI のテレメトリーは読み込み時に止める（ONNX Runtime のものも、[Windows 版](../admin/install.md#windows-版onnxruntimeonnxruntime-genaisgp4tzdata-を同梱)の説明のとおり止めている）
 - **注意**: 小さいモデルなので、言い直しはできても事実は間違えることがある。案は必ず読んでから使う。プラグインは選択肢・数字・名前を機械的に確かめるが、意味の取り違えまではわからない。`textAssist` がないか、使う人が「生成 AI の機能」を入れていなければボタンは出ない
 
