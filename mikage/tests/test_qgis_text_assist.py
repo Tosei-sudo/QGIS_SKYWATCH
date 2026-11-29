@@ -166,6 +166,21 @@ def test_what_is_read_is_kept_for_the_next_conversation_that_begins_the_same(gen
     assert writer.write(ask("呉"), 16) == plain and writer._kept is kept
 
 
+def test_gpt_oss_is_asked_in_its_own_format_with_its_answer_opened(genai, tmp_path):
+    """gpt-oss (a Harmony template): the prompt as its template writes it, the final channel opened (no thinking first)."""
+    from datetime import date
+
+    folder = write_model(str(tmp_path / "m"), "Op.")
+    with open(os.path.join(folder, "chat_template.jinja"), "w", encoding="utf-8") as f:
+        f.write("{{- '<|start|>assistant<|channel|>final<|message|>' }}")
+    writer = text_assist_io.GenAiWriter(folder, threads=1)
+    assert writer.harmony and not text_assist_io.GenAiWriter(write_model(str(tmp_path / "n"), "Op."), threads=1).harmony
+    messages = [{"role": "system", "content": "指示"}, {"role": "user", "content": "q"}]
+    assert writer.prompt(messages) == text_assist_io.harmony_prompt(messages, date.today())
+    # It writes (the tiny model answers only after its own <|assistant|>, which this prompt has not: it ends at once).
+    assert writer.write(messages, 16) == ""
+
+
 def test_a_model_without_a_chat_template_is_given_plain_text(genai, tmp_path):
     writer = text_assist_io.GenAiWriter(write_model(str(tmp_path / "m"), "Tidy.", chat_template=False), threads=1)
     assert writer.prompt(MESSAGES) == plain_prompt(MESSAGES)
