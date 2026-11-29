@@ -129,6 +129,28 @@ def test_the_charts_filter_the_layer(plugin):
     assert len(shown(layer)) == 6 and dock.heat_layer is None and QgsProject.instance().mapLayer(heat_id) is None
 
 
+def test_a_layer_left_while_edited_gets_its_own_filter_back_once_its_editing_stops(plugin):
+    p, iface, layer, tmp_path = plugin
+    other = survey(tmp_path / "other.geojson")
+    QgsProject.instance().addMapLayer(other)
+    iface.setActiveLayer(layer)
+    dock = p.api.dashboard
+    dock.toggleViewAction().trigger()
+    settle(dock)
+    dock.click_value("学校")
+    settle(dock)
+    assert shown(layer) == ["地点4", "地点5"]
+    # Edited (QGIS keeps its filter meanwhile), then another layer summed up.
+    layer.startEditing()
+    dock.choose_layer(other)
+    settle(dock)
+    assert dock.layer is other and layer.subsetString() != ""
+    layer.rollBack()
+    APP.processEvents()
+    # Its own filter back (not the dashboard's condition left on it for good).
+    assert layer.subsetString() == "" and len(shown(layer)) == 6
+
+
 def test_the_time_chart_sets_the_temporal_controller(plugin):
     p, iface, layer, tmp_path = plugin
     props = layer.temporalProperties()

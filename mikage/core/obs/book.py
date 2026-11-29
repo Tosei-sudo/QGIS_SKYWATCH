@@ -1931,6 +1931,18 @@ class ObservationBook:
             self.areas = [kept if a.id == area.id else a for a in self.areas]
         return self._area_recorded(kept)
 
+    def drop_held_area(self, area_id: str) -> bool:
+        """
+        A checked area held whose send never ran (cancelled while it waited,
+        or failed before send_area): off the list (its form is opened again
+        with it), not shown 送信中 for good. Whether it was held.
+        """
+        with self.lock:
+            if self._areas_sending.pop(area_id, None) is None:
+                return False
+            self.areas = [a for a in self.areas if a.id != area_id]
+        return True
+
     def areas_sending(self) -> set[str]:
         """The checked areas shown and not taken by the store yet (送信中)."""
         with self.lock:

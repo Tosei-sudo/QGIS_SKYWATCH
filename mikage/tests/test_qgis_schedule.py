@@ -299,6 +299,35 @@ def test_set_day_reads_the_day(plugin):
     dock.close_all()
 
 
+def test_a_plan_added_by_hand_while_the_day_is_read_is_saved_after_it(plugin):
+    """「要求外の追加」 closes its window at once: saved after the read under way, not dropped."""
+    import threading
+
+    from mikage.ui import schedule_dock
+
+    p, iface, fake, history, tmp_path = plugin
+    day = date(2026, 11, 20)
+    dock = p.api.schedule
+    dock.show()
+    assert wait_for(lambda: dock._loaded and not dock.busy)
+    hold = threading.Event()
+    answer = fake.answer
+
+    def slow(url, form):
+        if url == f"{HISTORY}/query":
+            hold.wait(10)
+        return answer(url, form)
+
+    fake.answer = slow
+    dock.set_day(day)
+    assert wait_for(lambda: dock.task is not None)
+    dock.add_unrequested(schedule_dock.manual_unrequested(day.isoformat(), "SYS-A", "電話で頼まれた計画", time.time() * 1000, TOKYO))
+    assert dock.busy
+    hold.set()
+    assert wait_for(lambda: not dock.busy and any(r["attributes"].get("REQ_NAME") == "電話で頼まれた計画" for r in history.rows))
+    dock.close_all()
+
+
 def test_the_image_of_a_plan_taken_is_shown(plugin):
     # tsudo 2026-11-16: 「撮像済みになってるやつ、画像直接は開けなくていいけど、せめて画像IDは表示してほしい」.
     from mikage.ui.schedule_dock import COLUMNS

@@ -156,6 +156,36 @@ def test_cloud_forecast_pairs_and_revisit_map(plugin, monkeypatch):
     assert dock.overlay._painted == [] and dock.table.isVisibleTo(dock)
 
 
+def test_a_plan_worked_out_again_while_the_forecast_is_asked_gets_its_own(plugin, monkeypatch):
+    import threading
+
+    p, iface, tmp, fake = plugin
+    asked, gate = [], threading.Event()
+
+    def fake_get(url, authcfg=None):
+        asked.append(url)
+        if len(asked) == 1:
+            gate.wait(10)  # (the service slow for the first)
+        n = len(parse_qs(urlsplit(url).query)["latitude"][0].split(","))
+        hours = [EPOCH / 1000 + h * 3600 for h in range(16 * 24)]
+        one = {"hourly": {"time": hours, "cloud_cover": [(h * 7) % 100 for h in range(len(hours))]}}
+        return json.dumps(one if n == 1 else [one] * n).encode()
+
+    monkeypatch.setattr("mikage.ui.plan_dock.clouds.get_bytes", fake_get)
+    at_epoch(monkeypatch)
+    dock = planned(p, [("東京", 139.7, 35.68)])
+    dock.cloud.setChecked(True)
+    assert wait_for(lambda: dock.cloud_task is not None and asked)
+    first = dock.plan
+    plan(dock)  # 「計算」 again meanwhile
+    assert dock.plan is not first
+    gate.set()
+    assert wait_for(lambda: dock.cloud_task is None and len(asked) == 2), asked
+    sats = dock.plan["sats"]
+    optical = [op for op in dock.plan["result"].opportunities if not sats[op.satellite].sar]
+    assert optical and all(op.cloud is not None for op in optical)
+
+
 def test_reminders_and_calendar_file(plugin, monkeypatch):
     p, iface, tmp, fake = plugin
     at_epoch(monkeypatch)

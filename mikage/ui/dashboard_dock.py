@@ -392,6 +392,8 @@ class DashboardDock(PluginDock):
         self._filtered: Optional[str] = None
         self._own_subset = ""
         self._own_source = ""
+        #: Layers left while edited, their own filter put back once their editing stops: id → (slot, subset, source).
+        self._later: dict[str, tuple] = {}
         self._applying = False
         self._connected: list = []
 
@@ -605,6 +607,8 @@ class DashboardDock(PluginDock):
             QTimer.singleShot(0, self.refresh)
         if self.pinned in ids:
             self.pinned = None
+        for i in ids:
+            self._later.pop(i, None)
 
     def choose_layer(self, layer: Optional[QgsVectorLayer]) -> None:
         """Sums up `layer` (None: follow the active layer)."""
@@ -739,7 +743,9 @@ class DashboardDock(PluginDock):
             self._restore_filter()
             return
         if self._filtered != layer.id():
-            self._own_subset, self._own_source, self._filtered = layer.subsetString(), layer.source(), layer.id()
+            # Its own filter (one still waiting to be put back: the layer's subset is the dashboard's condition).
+            own = self._take_back(layer) or (layer.subsetString(), layer.source())
+            (self._own_subset, self._own_source), self._filtered = own, layer.id()
         wanted = self._filter_subset()
         if layer.subsetString() != wanted:
             if not self._set_subset(wanted):
@@ -751,14 +757,50 @@ class DashboardDock(PluginDock):
 
     def _restore_filter(self) -> None:
         layer = self.project.mapLayer(self._filtered) if self._filtered else None
-        if isinstance(layer, QgsVectorLayer) and layer.subsetString() != self._own_subset and not layer.isEditable():
-            self._applying = True
-            try:
-                layer.setSubsetString(self._own_subset)
-            finally:
-                self._applying = False
-            layer.triggerRepaint()
+        if isinstance(layer, QgsVectorLayer) and layer.subsetString() != self._own_subset:
+            if layer.isEditable():
+                # QGIS does not change a layer's filter while it is edited: put back once its editing stops
+                # (else the dashboard's condition stays on it for good, and goes into the project).
+                self._restore_later(layer, self._own_subset, self._own_source)
+            else:
+                self._applying = True
+                try:
+                    layer.setSubsetString(self._own_subset)
+                finally:
+                    self._applying = False
+                layer.triggerRepaint()
         self._filtered = None
+
+    def _restore_later(self, layer: QgsVectorLayer, subset: str, source: str) -> None:
+        """`layer`'s own filter put back when its editing stops (also once the plugin is unloaded: nothing of the dock's used)."""
+        later = self._later
+
+        def stopped() -> None:
+            try:
+                layer.editingStopped.disconnect(stopped)
+            except (TypeError, RuntimeError):
+                pass
+            if later.get(layer.id(), (None,))[0] is not stopped:
+                return
+            del later[layer.id()]
+            if not layer.isEditable() and layer.subsetString() != subset:
+                layer.setSubsetString(subset)
+                layer.triggerRepaint()
+
+        self._take_back(layer)
+        layer.editingStopped.connect(stopped)
+        later[layer.id()] = (stopped, subset, source)
+
+    def _take_back(self, layer: QgsVectorLayer) -> Optional[tuple]:
+        """The filter waiting to be put back on `layer` (its own subset and source), no longer waited for (None: none)."""
+        kept = self._later.pop(layer.id(), None)
+        if kept is None:
+            return None
+        try:
+            layer.editingStopped.disconnect(kept[0])
+        except (TypeError, RuntimeError):
+            pass
+        return kept[1], kept[2]
 
     def _filter_changed(self) -> None:
         self._apply_filter()
@@ -766,14 +808,18 @@ class DashboardDock(PluginDock):
 
     def _write_layer(self, layer: QgsMapLayer, element, document) -> None:
         """The project keeps the layer's own filter, not the dashboard's condition."""
-        if self._filtered != layer.id():
+        if self._filtered == layer.id():
+            own_source = self._own_source
+        elif layer.id() in self._later:
+            own_source = self._later[layer.id()][2]  # (to be put back once its editing stops)
+        else:
             return
         source = element.firstChildElement("datasource")
         if source.isNull():
             return
         context = QgsReadWriteContext()
         context.setPathResolver(self.project.pathResolver())
-        text = QgsProviderRegistry.instance().absoluteToRelativeUri(layer.providerType(), self._own_source, context)
+        text = QgsProviderRegistry.instance().absoluteToRelativeUri(layer.providerType(), own_source, context)
         while source.hasChildNodes():
             source.removeChild(source.firstChild())
         source.appendChild(document.createTextNode(text))
@@ -1491,6 +1537,7 @@ class DashboardDock(PluginDock):
     def _project_cleared(self) -> None:
         self._disconnect()
         self.layer, self.pinned, self.heat_layer, self._filtered, self.surge_layer = None, None, None, None, None
+        self._later.clear()
         self.trend_by, self.trends, self.trend_starts, self._regions = "group", [], [], {}
         self._features, self.values, self.range = [], set(), None
 

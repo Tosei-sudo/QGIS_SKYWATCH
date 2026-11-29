@@ -159,3 +159,28 @@ def test_a_checked_area_not_saved_comes_back_in_its_form(bare):
     assert any("確認範囲の保存に失敗" in w.text() for w in iface.bar.items())
     dock._submit_area()
     assert wait_for(lambda: len(fake.layers[AREAS].rows) == 1 and not dock.area_mode)
+
+
+def test_a_checked_area_whose_send_never_ran_is_not_left_sending(bare, monkeypatch):
+    from mikage.ui import observation_dock
+
+    p, iface, dock, tmp_path = bare
+    fake = FakeEsri()
+    _shared(p, dock, tmp_path, fake, areas=True)
+    real, cancelled = observation_dock.run_task, []
+
+    def run_task(description, work, done, failed):
+        if description == "確認範囲の記録" and not cancelled:
+            cancelled.append(description)
+            return failed("取消")  # (in QGIS's task list, before it ran)
+        return real(description, work, done, failed)
+
+    monkeypatch.setattr(observation_dock, "run_task", run_task)
+    dock.set_active(True)
+    _area(dock, "港内")
+    # Back in its form, and not 送信中 any more (else saved again as a second one, the first shown for good).
+    assert cancelled and dock.area_mode and dock.area_note.text() == "港内"
+    assert dock.book.image_areas() == [] and not dock.book.areas_sending()
+    dock._submit_area()
+    assert wait_for(lambda: len(fake.layers[AREAS].rows) == 1 and not dock.area_mode and not dock.book.areas_sending())
+    assert len(dock.book.image_areas()) == 1

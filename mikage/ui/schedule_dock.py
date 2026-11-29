@@ -189,6 +189,8 @@ class ScheduleDock(PluginDock):
         #: The shots' scratch layer last made by 「レイヤーに出す」.
         self.shot_layer: Optional[QgsVectorLayer] = None
         self.task = None
+        #: Saves waiting for the task running (queued, not refused): (what, work, done, failed).
+        self._writes: list[tuple] = []
         self._loaded = False
         self._month: tuple = ()
         self.unrequested_dialog = None
@@ -400,28 +402,46 @@ class ScheduleDock(PluginDock):
 
     # --- Reading --------------------------------------------------------------------------------
 
-    def _start(self, what: str, work, done, failed=None) -> bool:
-        if self.task is not None:
+    def _start(self, what: str, work, done, failed=None, wait: bool = False) -> bool:
+        """
+        Runs `work` in a task (`done` with its result, `failed` with why). One at a time: a read is refused while
+        another task runs or a save waits (False: read again, _again); a save (`wait`) waits its turn, before the reads
+        (not dropped: 「要求外の追加」 closes its window at once, a 採否 confirmed while the day was read).
+        """
+        if self.task is not None or (self._writes and not wait):
+            if wait:
+                self._writes.append((what, work, done, failed))
+                return True
             return False
 
         def finish(result):
             self.task = None
             self._update_buttons()
-            done(result)
+            try:
+                done(result)
+            finally:
+                self._next_write()
 
         def fail(message):
             self.task = None
             self._update_buttons()
-            (failed or self.status.setText)(message)
+            try:
+                (failed or self.status.setText)(message)
+            finally:
+                self._next_write()
 
         self.task = run_task(what, work, finish, fail)
         self._update_buttons()
         return True
 
+    def _next_write(self) -> None:
+        if self.task is None and self._writes:
+            self._start(*self._writes.pop(0), wait=True)
+
     @property
     def busy(self) -> bool:
         """Reading or saving, or about to read again (a day chosen while it read): what is shown may still change."""
-        return self.task is not None or self._again.isActive()
+        return self.task is not None or bool(self._writes) or self._again.isActive()
 
     def _read_again(self) -> None:
         refresh, then = self._again_args
@@ -807,7 +827,7 @@ class ScheduleDock(PluginDock):
                 note += "・" + "、".join(saved.problems[:3])
             self.reload(then=lambda: self.status.setText(f"{self.status.text()}。{note}"))
 
-        self._start(self.tr("採否の記録"), work, done)
+        self._start(self.tr("採否の記録"), work, done, wait=True)
 
     # --- Result files ---------------------------------------------------------------------------
 
@@ -937,7 +957,7 @@ class ScheduleDock(PluginDock):
             else:
                 self.reload(then=told)
 
-        self._start(self.tr("採否の記録"), work, done)
+        self._start(self.tr("採否の記録"), work, done, wait=True)
 
     def _show_day(self, day: str, then=None) -> None:
         """Shows a day on the calendar and reads it, then `then`."""
@@ -970,7 +990,7 @@ class ScheduleDock(PluginDock):
             note = self.tr("要求外「{n}」を追加").format(n=row.name) if saved else "、".join(saved.problems[:3])
             self.reload(then=lambda: self.status.setText(f"{self.status.text()}。{note}"))
 
-        self._start(self.tr("要求外の追加"), lambda task: repo.add_history([row]), done)
+        self._start(self.tr("要求外の追加"), lambda task: repo.add_history([row]), done, wait=True)
 
     def delete_unrequested(self, rows: Optional[list] = None, ask: bool = True) -> None:
         rows = [r for r in (self.selected() if rows is None else rows) if r.result == UNREQUESTED and r.object_id is not None]
@@ -985,7 +1005,7 @@ class ScheduleDock(PluginDock):
             note = self.tr("要求外 {n} 件を削除").format(n=int(saved))
             self.reload(then=lambda: self.status.setText(f"{self.status.text()}。{note}"))
 
-        self._start(self.tr("要求外の削除"), lambda task: repo.delete_history_rows(ids), done)
+        self._start(self.tr("要求外の削除"), lambda task: repo.delete_history_rows(ids), done, wait=True)
 
     # --- A layer --------------------------------------------------------------------------------
 
