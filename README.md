@@ -13,7 +13,7 @@
 - そのほか: 移動体（AIS・ADS-B）、座標・地名へ移動、背景地図・ArcGIS Web マップ、新規スクラッチレイヤー（テンプレート）、アペンド（既存レイヤーへ追加、ArcGIS のフィーチャレイヤーにも）、ドックのレイアウト、最初の設定（担当と個人設定）、社内のプラグインリポジトリでの更新配布
 
 - 対応: QGIS 3.34 LTR 以上（Qt5 / Qt6）
-- 追加の依存: `sgp4`（任意。なければ同梱の純 Python 版で動く。入れると約 15 倍速い）、`onnxruntime`（AI の推論だけに必要。AI 学習は追加なし。Windows 版の zip が DirectML 版なら GPU があれば GPU で動く）、`onnxruntime-genai`（文章の手伝いだけに必要）。numpy は QGIS 付属のもの。Windows 版の zip にはすべて同梱（`timeZone` の IANA 名に使う `tzdata` も）
+- 追加の依存: `sgp4`（任意。なければ同梱の純 Python 版で動く。入れると約 15 倍速い）、`onnxruntime`（AI の推論だけに必要。AI 学習は追加なし。Windows 版の zip は DirectML 版で、GPU があれば GPU で動く）、`onnxruntime-genai`（文章の手伝いだけに必要。Windows 版の zip は Windows ML 版の `onnxruntime-genai-winml`）。numpy は QGIS 付属のもの。Windows 版の zip にはすべて同梱（`timeZone` の IANA 名に使う `tzdata` も）
 - 閉域ネットワークで動作（外部の暦ファイル・地図タイルを使わない）
 - 名前: 表示名は「MIKAGE」、プラグインのフォルダー名・ID は `mikage`（意味は冒頭のとおり）。2026-11-12 に「SKYWATCH」・`skywatch` から、その前は 2026-11-08 に「衛星撮像計画・観測記録」・`satellite_observation` から変更。古い版（`skywatch`・`satellite_observation`）を入れた PC は、先にそれをアンインストールしてから入れる。設定・ドックのレイアウトなどは引き継がれない
 
