@@ -78,6 +78,9 @@ class ObservationDock(
     changed = pyqtSignal()
     #: A server went down or came back, or the work waiting changed (core/offline.py), from any thread.
     offlineChanged = pyqtSignal()
+    #: 通報's building changes opened in 「建物」, and the 用途 names (ui/ports.ObservationsPort; set by features/images.py).
+    open_building_change: Optional[Callable[[str, str], None]] = None
+    building_categories: Optional[Callable[[], dict]] = None
 
     def __init__(self, iface, context: PluginContext, open_settings: Callable[[], None], parent: Optional[QWidget] = None,
                  edit_taxonomy: Optional[Callable[[Optional[list]], None]] = None):

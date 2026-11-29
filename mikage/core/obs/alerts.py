@@ -44,6 +44,12 @@ generally a field can name any value of what a record was matched to:
 `country.code`, `place.PREF_NAME`, `area.NAME_EN`, `rule.NOTE`,
 `confidence.code` — a role of the settings' `fields`, else an attribute of
 the layer (else a key of the 確度 level in the settings).
+
+A building of 建物台帳 whose state changed is a line too (tsudo 2026-11-30
+「通報の方にも入れようやっぱり」; core/obs/alert_buildings.py): an AlertItem
+whose record stands for the change (`change`), its own sources `buildingId`,
+`buildingName`, `stateBefore`, `stateAfter`, `changeSource`, `item`; kept in
+the log as a record is (OBS_ID its CHANGE_ID, ITEM_TYPE `buildingChange`).
 """
 from __future__ import annotations
 
@@ -76,6 +82,7 @@ SOURCES = (
     "area", "rule", "manual", "report", "reportedAt", "reportedBy", "index", "count", "score", "similar",
     "place", "placeKind", "places", "country", "countryName",
     "confidence.en", "area.en", "place.en", "placeKind.en", "places.en", "countryName.en", "note.en",
+    "item", "buildingId", "buildingName", "stateBefore", "stateAfter", "changeSource",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -159,8 +166,12 @@ SCORE_PARTS = {"confidence": "確度", "area": "場所", "rule": "条件", "rari
 #: The log table's attributes by role.
 DEFAULT_LOG_FIELDS = {
     "obsId": "OBS_ID", "report": "REPORT_NAME", "text": "TEXT", "reportedAt": "REPORTED_AT", "reportedBy": "REPORTED_BY",
-    "batch": "BATCH_ID", "manual": "MANUAL",
+    "batch": "BATCH_ID", "manual": "MANUAL", "itemType": "ITEM_TYPE",
 }
+#: The log's ITEM_TYPE of a building's state change (its OBS_ID the change's CHANGE_ID); empty for a record.
+ITEM_BUILDING_CHANGE = "buildingChange"
+#: What `item` writes: a record, a building's state change.
+ITEM_NAMES = {"": "観測記録", ITEM_BUILDING_CHANGE: "建物の変化"}
 #: What `rule` says of a record added by hand (outside the conditions).
 MANUAL_RULE = "手動"
 
@@ -413,6 +424,13 @@ class AlertItem:
     fences: list[Geofence] = field(default_factory=list)
     met: list[AlertRule] = field(default_factory=list)
     level: Optional[ConfidenceLevel] = None
+    #: A building's state change (core/buildings.StateNotice) the record stands for (alert_buildings.py); None for a record.
+    change: Any = None
+
+    @property
+    def item_type(self) -> str:
+        """The log's ITEM_TYPE: `buildingChange` for a building's state change, '' for a record."""
+        return ITEM_BUILDING_CHANGE if self.change is not None else ""
 
 
 def manual_items(records: Iterable[Observation], fences: Sequence[Geofence] = (), settings: Optional[AlertSettings] = None,
@@ -1256,13 +1274,20 @@ class LogRow:
     reported_by: str = ""
     batch: str = ""
     oid: Optional[int] = None
+    #: ITEM_TYPE: `buildingChange` when `obs_id` is a building's change (its CHANGE_ID), '' for a record.
+    item_type: str = ""
+
+    @property
+    def building_change(self) -> bool:
+        return self.item_type == ITEM_BUILDING_CHANGE
 
 
 def _log_row(a: dict[str, Any], f: dict[str, str], oid: str) -> LogRow:
+    item = f.get("itemType") or DEFAULT_LOG_FIELDS["itemType"]
     return LogRow(
         obs_id=_text(a.get(f["obsId"])), format=_text(a.get(f["report"])), text=_text(a.get(f["text"])),
         reported_at=ms_of(a.get(f["reportedAt"])), reported_by=_text(a.get(f["reportedBy"])), batch=_text(a.get(f["batch"])),
-        oid=int(a[oid]) if is_number(a.get(oid)) else None,
+        oid=int(a[oid]) if is_number(a.get(oid)) else None, item_type=_text(a.get(item)),
     )
 
 
@@ -1592,6 +1617,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
                       else js_string(v).strip() for v in values)
     place = places[0] if places else None
     country = item.countries[0] if item.countries else None
+    n = item.change
+    c = n.change if n is not None else None
     return {
         "id": o.id, "imageId": o.image_id, "imageName": o.image_name, "imageTime": o.image_time, "objectId": o.object_id,
         "objectName": o.object_name, "activity": o.activity, "present": o.present, "confidence": o.confidence,
@@ -1610,6 +1637,9 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "place.en": place.name_en if place else "", "placeKind.en": place.kind_en if place else "",
         "places.en": joined(a.name_en for a in places), "countryName.en": country.name_en if country else "",
         "note.en": item.note_en,
+        "item": ITEM_NAMES.get(item.item_type, ""), "buildingId": c.building if c is not None else o.building_id,
+        "buildingName": n.label if n is not None else "", "stateBefore": c.old if c is not None else "",
+        "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",
     }.get(s or "")
 
 
@@ -1806,6 +1836,7 @@ def write_log(client: EsriClient, settings: AlertSettings, report: AlertFormat, 
         values: dict[str, Any] = {
             f["obsId"]: item.record.id, f["report"]: report.name, f["text"]: line, f["reportedAt"]: int(at.now),
             f["reportedBy"]: at.user, f["batch"]: batch, f["manual"]: 1 if item.manual else 0,
+            f.get("itemType") or DEFAULT_LOG_FIELDS["itemType"]: item.item_type or None,
         }
         for attr, col in report.columns.items():
             raw, text = value_of(col, item, i, report, at)

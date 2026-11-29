@@ -13,8 +13,14 @@ hold the 通報 back, tsudo 2026-11-28); when that fails, 「記録し直す」 
 again (the rows that went in are not added twice). 「コピーのみ」 copies
 without recording anything.
 
+With 建物台帳 (tsudo 2026-11-30 「通報の方にも入れようやっぱり」,
+core/obs/alert_buildings.py): 「抽出」 lists, with the records, the buildings
+meeting a geofence whose state became 建設中・解体済み in the period
+(「建物の状態の変化も抽出」); 通知 ▸ 建物's 「通報に追加」 adds those chosen
+(`add_changes`). Their rows open the building in 「建物」.
+
 Tab 「通報記録」: the log table's rows of a period (and a format): copy
-them, go to their record, or delete them so their records can be reported again.
+them, go to their record (or building), or delete them so their records can be reported again.
 """
 from __future__ import annotations
 
@@ -31,7 +37,7 @@ from ..core.esri import EsriError
 from ..core.obs.api import (
     OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, history_query, layer_key_problems, load_geofences,
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
-    uses_source, alert_write_file as write_file,
+    uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
@@ -118,6 +124,11 @@ class AlertDialog(QDialog):
         self.again_check = QCheckBox(self.tr("通報済みも含める"))
         self.again_check.setToolTip(self.tr("通報の表にすでにある記録も抽出（再通報）"))
         form.addRow(self.again_check)
+        # 建物台帳's state changes too (tsudo 2026-11-30): shown with a ledger's changes table and 通報's geofences.
+        self.buildings_check = QCheckBox(self.tr("建物の状態の変化も抽出"))
+        self.buildings_check.setChecked(True)
+        self.buildings_check.setToolTip(self.tr("ジオフェンスに当たる建物で、期間内に建設中・解体済みなどになったもの（変更を記録した日時で）も行にする"))
+        form.addRow(self.buildings_check)
         m.addLayout(form)
         row = QHBoxLayout()
         self.pick_button = QPushButton(self.tr("抽出"))
@@ -143,7 +154,7 @@ class AlertDialog(QDialog):
         self.lines_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.lines_table.itemChanged.connect(lambda _item: self._render_text())
         self.lines_table.itemSelectionChanged.connect(self._update_drop)
-        self.lines_table.cellDoubleClicked.connect(lambda r, _c: self._go(self.items[r].record.id) if r < len(self.items) else None)
+        self.lines_table.cellDoubleClicked.connect(lambda r, _c: self._open_item(self.items[r]) if r < len(self.items) else None)
         m.addWidget(self.lines_table, 2)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
@@ -194,7 +205,7 @@ class AlertDialog(QDialog):
         self.log_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.log_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.log_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.log_table.cellDoubleClicked.connect(lambda r, _c: self._go(self._shown_log()[r].obs_id))
+        self.log_table.cellDoubleClicked.connect(lambda r, _c: self._open_log(self._shown_log()[r]))
         g.addWidget(self.log_table, 1)
         # The columns shown, hidden and in order from the header's right-click menu, kept per user.
         self.log_columns = column_menus("alert-log", self.log_table, self)
@@ -222,6 +233,15 @@ class AlertDialog(QDialog):
 
     def _token(self, source) -> Optional[str]:
         return None
+
+    def building_settings(self):
+        """建物台帳's settings when its state changes go to 通報 too: its changes table, and 通報's geofences; else None."""
+        s, b = self.settings, self.dock.context.config.buildings
+        return b if s is not None and s.geofences is not None and b is not None and b.changes is not None else None
+
+    def _categories(self) -> dict:
+        names = self.dock.building_categories
+        return (names() or {}) if names is not None else {}
 
     def log_repository(self) -> AlertLogRepository:
         """The alert log's reads and writes (データ窓口), its token as it is now."""
@@ -255,6 +275,7 @@ class AlertDialog(QDialog):
             self.note.setText("" if s.table else self.tr("通報済みを記録する表がないため、通報済みの管理なし（管理者に連絡: alertReports.table）"))
         self.note.setVisible(bool(self.note.text()))
         self.pick_button.setToolTip(tip)
+        self.buildings_check.setVisible(self.building_settings() is not None)
         for w in (self.pick_button, self.send_button, self.copy_button, self.format_select):
             w.setEnabled(s is not None)
         for w in (self.log_button, self.log_copy, self.log_remove):
@@ -285,6 +306,26 @@ class AlertDialog(QDialog):
             return
         self.dock.open_record(o)
 
+    def _open_item(self, item: AlertItem) -> None:
+        """A line's record, or its building in 「建物」 (a building's state change)."""
+        if item.change is not None:
+            self._open_change(item.change.change.id, item.change.change.building)
+        else:
+            self._go(item.record.id)
+
+    def _open_log(self, row: LogRow) -> None:
+        if row.building_change:
+            self._open_change(row.obs_id)
+        elif row.obs_id:
+            self._go(row.obs_id)
+
+    def _open_change(self, change_id: str, building_id: str = "") -> None:
+        opener = self.dock.open_building_change
+        if opener is None:
+            self._say(self.tr("建物の状態の変化（{i}）: 建物ドックが使えない").format(i=building_id or change_id))
+            return
+        opener(change_id, building_id)
+
     # ---- making ---------------------------------------------------------------
 
     def pick(self) -> None:
@@ -304,6 +345,8 @@ class AlertDialog(QDialog):
         held = self._not_logged()
         tokens = {k: self._token(getattr(s, k)) for k in ("rules", "geofences", "named_areas", "countries", "table")}
         scoped = book.scoped
+        ledger = self.building_settings() if self.buildings_check.isChecked() else None
+        categories = self._categories() if ledger is not None else {}
 
         def work(_task):
             rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
@@ -316,6 +359,9 @@ class AlertDialog(QDialog):
                 wanted = history_query(living(period), s.score)
                 history = book.fetch(wanted) if wanted is not None else period
             picked = select(period, s, rules, fences, levels, done, start, end, by, history=history)
+            if ledger is not None:
+                # The buildings meeting a geofence whose state changed in the period (when the change was written).
+                picked = alert_ranked(picked + alert_pick_changes(client, ledger, s, fences, start, end, done, categories=categories))
             # The places and countries of the records picked: from the squares kept (place_cache), the server
             # asked only for squares not kept; 抽出 asks whether the layers changed since (`fresh`).
             points = points_of(picked)
@@ -336,7 +382,9 @@ class AlertDialog(QDialog):
             self.items = [i for i in self.items if i.manual and i.record.id not in ids] + picked
             self._render_lines()
             rule_note = "" if rules is None else self.tr("（条件 {n} 件）").format(n=len(rules))
-            said = self.tr("{n} 件を抽出{r}").format(n=len(self.items), r=rule_note)
+            changes = sum(1 for i in self.items if i.change is not None)
+            said = self.tr("{n} 件を抽出{r}").format(n=len(self.items), r=rule_note) + (
+                self.tr("。うち建物の状態の変化 {n} 件").format(n=changes) if changes else "")
             if problems:
                 # country.CODE… the layer has no attribute for: written empty (a typo, or a field not added yet).
                 said += self.tr("。フォーマットの属性に注意: ") + " / ".join(problems)
@@ -393,6 +441,51 @@ class AlertDialog(QDialog):
             self.items = manual_items(records, (), s, levels, history) + self.items
             self._render_lines()
             self._say(self.tr("手動で {n} 件を追加（ジオフェンス・地名・国・通報済みの確認に失敗: {m}）").format(n=len(records), m=message))
+
+        self._say(self.tr("追加中…"))
+        run_task(self.tr("通報への追加"), work, finished, failed)
+
+    def add_changes(self, notices) -> None:
+        """
+        Adds buildings' state changes by hand (通知 ▸ 建物's 「通報に追加」; core/buildings.StateNotice): the geofences
+        they meet, their places and whether they were reported read in a task.
+        """
+        s = self.settings
+        if s is None:
+            self._say(self.tr("通報の設定なし（管理者に連絡: alertReports）"))
+            return
+        categories = self._categories()
+        have = {i.record.id for i in self.items}
+        first = [i for i in alert_change_items(notices, (), None, categories, manual=True) if i.record.id not in have]
+        if not first:
+            self._say(self.tr("追加する建物の変化なし（すでに一覧にあるものは追加しない）"))
+            return
+        self.tabs.setCurrentIndex(0)
+        client = self.dock.context.esri()
+        tokens = {k: self._token(getattr(s, k)) for k in ("geofences", "named_areas", "countries", "table")}
+        chosen = [i.change for i in first]
+        held = self._not_logged()
+
+        def work(_task):
+            fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
+            done = reported_ids(client, s, tokens["table"], ids=[i.record.id for i in first]) | held if s.table else set()
+            items = alert_change_items(chosen, fences, s, categories, manual=True)
+            points = points_of(items)
+            named = areas_at(client, s.named_areas, points, tokens["named_areas"])
+            countries = areas_at(client, s.countries, points, tokens["countries"])
+            name_places(items, named, countries)
+            return items, done
+
+        def finished(result) -> None:
+            items, done = result
+            added = self.add_items(items)
+            again = sum(1 for i in added if i.record.id in done)
+            note = self.tr("（うち通報済み {n} 件）").format(n=again) if again else ""
+            self._say(self.tr("建物の状態の変化 {n} 件を追加{a}").format(n=len(added), a=note))
+
+        def failed(message: str) -> None:
+            added = self.add_items(first)
+            self._say(self.tr("建物の状態の変化 {n} 件を追加（ジオフェンス・地名・国・通報済みの確認に失敗: {m}）").format(n=len(added), m=message))
 
         self._say(self.tr("追加中…"))
         run_task(self.tr("通報への追加"), work, finished, failed)
@@ -512,6 +605,9 @@ class AlertDialog(QDialog):
             self.lines_table.setItem(r, 0, check)
             cell = QTableWidgetItem(edited if edited is not None else line)
             marks, tips = [], []
+            if item is not None and item.change is not None:
+                marks.append(self.tr("建物"))
+                tips.append(self.tr("建物の状態の変化: {b} {n}（ダブルクリックで建物ドック）").format(b=item.record.object_name, n=item.record.note))
             if item is not None and item.manual:
                 tips.append(self.tr("手動で追加（条件に関係なく通報）"))
                 marks.append(self.tr("手動"))
@@ -691,7 +787,10 @@ class AlertDialog(QDialog):
             self.log_table.insertRow(r)
             when = "" if row.reported_at is None or fmt is None else str(format_time(row.reported_at, "%Y-%m-%d %H:%M:%S", fmt.time_zone))
             for c, v in enumerate((when, row.format, row.reported_by, row.text, row.obs_id)):
-                self.log_table.setItem(r, c, QTableWidgetItem(v))
+                cell = QTableWidgetItem(v)
+                if c == 4 and row.building_change:
+                    cell.setToolTip(self.tr("建物の状態の変化（変更 ID）。ダブルクリックで建物ドック"))
+                self.log_table.setItem(r, c, cell)
 
     def _selected_log(self) -> list[LogRow]:
         shown = self._shown_log()
