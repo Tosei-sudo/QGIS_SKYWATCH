@@ -232,7 +232,12 @@ class ExerciseRun(QObject):
             return
         if image_id:
             def opened(layers) -> None:
-                self.layers.extend(x.id() for x in layers or [] if hasattr(x, "id"))
+                ids = [x.id() for x in layers or [] if hasattr(x, "id")]
+                if self._ended:
+                    # Ended while the catalog was asked (another exercise, 練習モード ended): not left on the map.
+                    QgsProject.instance().removeMapLayers(ids)
+                    return
+                self.layers.extend(ids)
                 self._open(rest, then)
 
             # (from the catalogs, not asked whether to open the files of last time: the exercise's image as it is)
@@ -241,7 +246,7 @@ class ExerciseRun(QObject):
             def missing() -> None:
                 if self._ended:
                     return
-                fail = lambda: self._fail(f"画像 {image_id} が画像カタログにない")  # noqa: E731
+                fail = lambda: self._fail(f"画像 {image_id} を画像カタログから開けない")  # noqa: E731
                 if self.elsewhere is not None:
                     self.elsewhere(image_id, opened, fail)
                 else:

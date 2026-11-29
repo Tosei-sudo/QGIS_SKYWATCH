@@ -277,11 +277,11 @@ def test_tasks_wait_while_qgis_starts():
     """
     from mikage.qgis_io import tasks
 
-    ran, cancelled_ran = [], []
+    ran, cancelled_ran, told = [], [], []
     tasks.hold_tasks()
     try:
         task = run_task("起動中", lambda t: ran.append(1) or 1, lambda r: ran.append(r))
-        cancelled = run_task("起動中に取り消し", lambda t: cancelled_ran.append(1))
+        cancelled = run_task("起動中に取り消し", lambda t: cancelled_ran.append(1), failed=told.append)
         wait_for(lambda: False, 300)
         assert ran == [] and task in tasks._held
         cancelled.cancel()
@@ -289,7 +289,8 @@ def test_tasks_wait_while_qgis_starts():
         tasks.release_tasks()
     assert wait_for(lambda: ran == [1, 1])
     wait_for(lambda: False, 200)
-    assert cancelled_ran == [] and tasks._held == []
+    # The one cancelled does not run, and says so (whoever waits for it is not left waiting).
+    assert cancelled_ran == [] and tasks._held == [] and told == ["取消"]
     # Not holding any more: started at once.
     after = []
     run_task("起動後", lambda t: 2, after.append)

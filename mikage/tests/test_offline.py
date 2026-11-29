@@ -112,6 +112,33 @@ def test_one_slow_read_is_not_enough_to_work_offline(tmp_path):
     assert work.offline
 
 
+def test_back_online_one_slow_read_is_not_enough_again(tmp_path):
+    """Two slow reads made it offline; once back (the probe), the first slow read after is one again, not a third."""
+    fake = obs_layer()
+    now = [1_000_000]
+    work = OfflineWork(str(tmp_path / "offline.sqlite"), clock=lambda: now[0])
+    busy = []
+
+    def send(url, form):
+        if busy:
+            raise BusyError(f"応答なし（タイムアウト）（{url}）")
+        return fake(url, form)
+
+    client = client_of(work, send)
+    client.query_all(URL, "1=1")  # (kept in the cache)
+    busy.append(1)
+    client.query_all(URL, "1=1")
+    now[0] += 1000
+    client.query_all(URL, "1=1")
+    assert work.offline
+    now[0] += 30_000
+    work.mark_up(host_of(URL))  # (the probe: the server answers again; no read of it answered yet)
+    # Everyone reads again at once, the server is slow for one of them: still online.
+    now[0] += 1000
+    client.query_all(URL, "1=1")
+    assert not work.offline
+
+
 def test_a_background_send_does_not_take_the_server_offline(tmp_path, monkeypatch):
     """
     機能の使われ方 is sent behind the user's work: its failures (a busy count table) do not mark the server

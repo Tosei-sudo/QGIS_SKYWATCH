@@ -308,8 +308,10 @@ class OfflineWork:
                 self._strikes.pop(host_of(url), None)
 
     def mark_up(self, host: str) -> None:
+        """The server of `host` answers again: online, its slow answers of before forgotten (one more is not enough again)."""
         with self.lock:
             gone = self.down_hosts.pop(host, None) is not None
+            self._strikes.pop(host, None)
         if gone:
             self._changed()
 
