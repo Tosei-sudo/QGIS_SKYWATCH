@@ -49,12 +49,14 @@ from typing import Any, Callable, Optional
 from qgis.core import (
     QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsVectorLayer, QgsWkbTypes,
 )
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
+from ..core import buildings as bl
 from ..core.ai.api import DetectModelConfig
 from ..core.ai.api import ACCEPTED, REJECTED_STATE, SURE_SCORE, TO_REVIEW, is_rejection, queue, rejected_tags, review_order, state_of
 from ..core.ai_results import (
@@ -85,6 +87,8 @@ ORDERS = ("確認優先（確信度の低い順）", "取得順")
 ASK_OVER = 20
 #: The list's column of the review state.
 REVIEW_COLUMN = 7
+#: The list's column of the building each result is in (建物台帳, 段階 3).
+BUILDING_COLUMN = 8
 #: A table's point result is the one recorded from a detection layer this near (m).
 SAME_POINT_M = 2.0
 
@@ -189,6 +193,11 @@ class AiResultsDock(PluginDock):
         self._close_later.setSingleShot(True)
         self._close_later.setInterval(0)
         self._close_later.timeout.connect(self._remove_closed)
+        #: The building of 建物台帳 each result is in (None: none), by result tag, as read (建物台帳 段階 3).
+        self.building_at: dict[str, Optional[bl.LedgerBuilding]] = {}
+        #: The tags being read, and the read in flight.
+        self._building_asked: set[str] = set()
+        self._building_task = None
 
         head = QHBoxLayout()
         self.image_label = plain_label(QLabel())
@@ -239,7 +248,7 @@ class AiResultsDock(PluginDock):
         self.review_memory = InputMemory("ai_results_review", memory).watch()
 
         self.list = QTreeWidget()
-        self.list.setHeaderLabels([_tr("取り込み"), _tr("出どころ"), _tr("クラス"), _tr("確信度"), _tr("種別"), _tr("名前"), _tr("継続"), _tr("確認")])
+        self.list.setHeaderLabels([_tr("取り込み"), _tr("出どころ"), _tr("クラス"), _tr("確信度"), _tr("種別"), _tr("名前"), _tr("継続"), _tr("確認"), _tr("建物")])
         self.list.setRootIsDecorated(False)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.itemSelectionChanged.connect(self._list_selected)
@@ -432,6 +441,9 @@ class AiResultsDock(PluginDock):
             return
         self.image_id = image_id
         self._render_head()
+        if again:
+            # The ledger may have changed too: its buildings asked again.
+            self.building_at = {}
         if self.withheld:
             self.show_results()
             return
@@ -727,12 +739,13 @@ class AiResultsDock(PluginDock):
         try:
             self.list.clear()
             for row, (source, r) in enumerate(self.rows):
-                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), kind_for(r, source), r.name, "", ""])
+                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), kind_for(r, source), r.name, "", "", ""])
                 if r.geometry is None:
                     item.setToolTip(1, _tr("位置なし（取り込めない）"))
                 self.list.addTopLevelItem(item)
                 self._render_state(row)
             self._match()
+            self._show_buildings()
             for i in range(self.list.columnCount()):
                 self.list.resizeColumnToContents(i)
         finally:
@@ -1006,6 +1019,8 @@ class AiResultsDock(PluginDock):
             if entry.confidence and entry.confidence not in levels:
                 entry.confidence = ""
             entry.carry = self.chosen_carry(row)
+            known = self.building_at.get(r.tag)
+            entry.building = known.id if known is not None else ""
             if entry.carry is not None:
                 c = self.continued[row]
                 how = c.tag if c.pick is not None and c.pick.object_id == entry.carry.object_id else "選択継続"
@@ -1047,6 +1062,68 @@ class AiResultsDock(PluginDock):
 
         result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
         return result or []
+
+    # ---- 建物台帳: the building each result is in (段階 3) -------------------------------------
+
+    def _show_buildings(self) -> None:
+        """
+        The column 「建物」: the building of 建物台帳 each result's point is in (the smallest, not demolished), read behind
+        the screen for the results not asked yet; recorded with it (BUILDING_ID). Empty without the ledger (the column
+        hidden from the header's menu, as any).
+        """
+        s = self.context.config.buildings
+        if s is None:
+            return
+        wanted: list[tuple[str, float, float]] = []
+        for row, (_source, r) in enumerate(self.rows):
+            self._render_building(row)
+            if r.tag in self.building_at or r.tag in self._building_asked or any(t == r.tag for t, _x, _y in wanted):
+                continue
+            place = place_of(r)
+            if place is None:
+                self.building_at[r.tag] = None
+                continue
+            wanted.append((r.tag, place[0], place[1]))
+        if wanted and self._building_task is None:
+            self._read_buildings(s, wanted)
+
+    def _read_buildings(self, s: bl.BuildingSettings, wanted: list[tuple[str, float, float]]) -> None:
+        client = self.context.esri()
+        tags = [t for t, _x, _y in wanted]
+        self._building_asked |= set(tags)
+
+        def work(_task):
+            return bl.buildings_holding(client, s, [(x, y) for _t, x, y in wanted])
+
+        def done(found: list) -> None:
+            if sip.isdeleted(self):
+                return
+            self._building_task = None
+            self._building_asked -= set(tags)
+            if s is not self.context.config.buildings:
+                return
+            self.building_at.update(zip(tags, found))
+            # Those listed meanwhile are asked next.
+            self._show_buildings()
+
+        def failed(message: str) -> None:
+            if sip.isdeleted(self):
+                return
+            self._building_task = None
+            self._building_asked -= set(tags)
+            # Not asked again until 最新を取得.
+            self.building_at.update({t: None for t in tags})
+            self.status.setText(self.status.text() + " / " + _tr("建物: {m}").format(m=message))
+
+        self._building_task = run_task(_tr("AI 結果の建物の取得"), work, done, failed, hidden=True)
+
+    def _render_building(self, row: int) -> None:
+        item = self.list.topLevelItem(row)
+        if item is None or not (0 <= row < len(self.rows)):
+            return
+        b = self.building_at.get(self.rows[row][1].tag)
+        item.setText(BUILDING_COLUMN, b.label if b is not None else "")
+        item.setToolTip(BUILDING_COLUMN, _tr("{n}（{id}）の中。取り込むと観測記録の建物になる").format(n=b.label, id=b.id) if b is not None else "")
 
     # ---- the review (能動学習) ---------------------------------------------------
 
