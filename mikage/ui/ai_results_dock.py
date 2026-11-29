@@ -170,7 +170,9 @@ class AiResultsDock(PluginDock):
         self.hidden = 0
         #: What the detection layers followed sent to the detectionOutputs tables (_sent_maps), as last read.
         self._sent: dict[str, list[tuple[AiResultSource, dict[str, str]]]] = {}
+        #: The read in flight (one at a time), and the image it reads.
         self._task = None
+        self._reading: Optional[str] = None
         self._syncing = False
         #: Why no results are shown now (判読の練習: they would tell the answers); "" when they are.
         self.withheld = ""
@@ -401,12 +403,7 @@ class AiResultsDock(PluginDock):
 
     def _forget(self, image_id: str) -> None:
         """The image shown closed: its rows no longer listed (its layers go with it)."""
-        if self._task is not None:
-            try:
-                self._task.cancel()
-            except RuntimeError:
-                pass
-            self._task = None
+        self._stop_reading()
         self._again.stop()
         self.image_id = None
         self.rows, self.local_rows, self.continued = [], {}, {}
@@ -439,19 +436,19 @@ class AiResultsDock(PluginDock):
             self.show_results()
             return
         if image_id in self.cache and not again:
+            # Read before: the read of the image left stops, as when one not read yet is chosen (it went on, its
+            # results kept for nothing shown; 最新を取得 of this one goes on).
+            self._stop_reading(keep=image_id)
             self.show_results(reveal=reveal)
             return
         sources = self.sources()
         if not sources:
-            # Only the plugin's own detection, read from the project's layers.
+            # Only the plugin's own detection, read from the project's layers (a read of sources no longer set stops).
+            self._stop_reading()
             self.cache[image_id] = []
             self.show_results(reveal=reveal)
             return
-        if self._task is not None:
-            try:
-                self._task.cancel()
-            except RuntimeError:
-                pass
+        self._stop_reading()
         client = self.context.esri()
         tokens = {s.url: None for s in sources}
         self.status.setText(_tr("{id} の結果を取得中").format(id=image_id))
@@ -488,6 +485,17 @@ class AiResultsDock(PluginDock):
                 self.status.setText(_tr("取得に失敗: {m}").format(m=message))
 
         self._task = reading = run_task(_tr("AI結果の取得"), work, done, failed)
+        self._reading = image_id
+
+    def _stop_reading(self, keep: Optional[str] = None) -> None:
+        """The read in flight cancelled (its answer no longer the dock's), unless it reads `keep`."""
+        if self._task is None or (keep is not None and self._reading == keep):
+            return
+        try:
+            self._task.cancel()
+        except RuntimeError:
+            pass  # already ended and deleted by the task manager
+        self._task = None
 
     def withhold(self, why: str) -> None:
         """
@@ -500,12 +508,7 @@ class AiResultsDock(PluginDock):
             self._image_before = self.image_id
         self.withheld = why
         if why:
-            if self._task is not None:
-                try:
-                    self._task.cancel()
-                except RuntimeError:
-                    pass
-                self._task = None
+            self._stop_reading()
             self.show_results()
             return
         before, self._image_before = self._image_before, None
@@ -1177,11 +1180,7 @@ class AiResultsDock(PluginDock):
 
     def close_down(self) -> None:
         """Called when the plugin unloads."""
-        if self._task is not None:
-            try:
-                self._task.cancel()
-            except RuntimeError:
-                pass
+        self._stop_reading()
         self._again.stop()
         self._close_later.stop()
         for layer_id in list(self.watched):
