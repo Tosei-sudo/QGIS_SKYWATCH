@@ -60,7 +60,7 @@ TYPES = {
 INTEGER_TYPES = {"esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeBigInteger"}
 REAL_TYPES = {"esriFieldTypeDouble", "esriFieldTypeSingle"}
 GEOMETRY_TYPES = {"point": "esriGeometryPoint", "multipoint": "esriGeometryMultipoint", "polyline": "esriGeometryPolyline",
-                  "polygon": "esriGeometryPolygon", "envelope": "esriGeometryEnvelope"}
+                  "polygon": "esriGeometryPolygon", "envelope": "esriGeometryEnvelope", "multipatch": "esriGeometryMultiPatch"}
 MERCATOR = {102100, 3857, 900913, 102113}
 R = 6378137.0
 
@@ -146,6 +146,9 @@ def bbox_of(g: Optional[dict]) -> Optional[tuple[float, float, float, float]]:
     if g.get("x") is not None:
         return g["x"], g["y"], g["x"], g["y"]
     pts = g.get("points") or [p for part in (g.get("paths") or g.get("rings") or []) for p in part]
+    if not pts and isinstance(g.get("parts"), list):
+        # A multipatch's parts (their coords).
+        pts = [p for part in g["parts"] if isinstance(part, dict) for p in (part.get("coords") or part.get("points") or [])]
     if not pts:
         return None
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]

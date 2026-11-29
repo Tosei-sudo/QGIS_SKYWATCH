@@ -45,9 +45,16 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .scene import pass_shapes, shift_scene, track_place
     from .sight import (
-        ask_of, asks_of, box_text, compass, depth_text, elevation_range, pass_time, sees, SIGHT_TEMPLATES, sight_pass, sight_search,
-        SightAsk, SightBox, SightPass, squint_word, SUN_IN, SUN_NONE, SUN_OPENING, swung, window_profile, window_text,
+        ask_of, asks_of, box_text, compass, depth_text, elevation_range, is_box, overlap_text, pass_time, sees, SIGHT_TEMPLATES,
+        sight_pass, sight_search, SightAsk, SightBox, SightPass, squint_word, SUN_IN, SUN_NONE, SUN_OPENING, swung, window_profile, window_text,
     )
+    from .sight_data import (
+        BuildingsRead, CLOSED, delete_opening, delete_target, line_of_rect, LINK_KINDS, load_area_links, load_buildings, load_openings,
+        load_targets,
+        multipatch_polygons, new_sight_id, OPEN, OPEN_STATES, Opening, OPENING_KINDS, opening_rect, save_opening, save_target,
+        sight_settings_of, SightSettings, SightTarget, target_from_dict, targets_through, UNKNOWN,
+    )
+    from .sight_sky import Building, box_faces, Face, Hole, holes_of, OpeningRect, SkyWindow, window_of
     from .targets import in_polygon, MAX_POINTS, MAX_TARGETS, name_of, priority_of, spread_out, target_of
     from .timeline import bar_at, HEAD, Layout, layout, ROW
     from .track import (
@@ -90,9 +97,14 @@ __all__ = [
     "OLD_TLE", "SAMPLE_SOURCE",
     "ANY_KIND", "DEFAULT_KINDS", "kind_of_sat", "kinds", "request_kinds", "satellite_kinds_of", "SatelliteKind", "SatelliteKinds",
     "set_kinds",
-    "ask_of", "asks_of", "box_text", "compass", "depth_text", "elevation_range", "pass_time", "sees", "SIGHT_TEMPLATES", "sight_pass",
+    "ask_of", "asks_of", "box_text", "compass", "depth_text", "elevation_range", "is_box", "overlap_text", "pass_time", "sees", "SIGHT_TEMPLATES", "sight_pass",
     "sight_search", "SightAsk", "SightBox", "SightPass", "squint_word", "SUN_IN", "SUN_NONE", "SUN_OPENING", "swung", "window_profile",
     "window_text",
+    "BuildingsRead", "CLOSED", "delete_opening", "delete_target", "line_of_rect", "LINK_KINDS", "load_area_links", "load_buildings",
+    "load_openings", "load_targets",
+    "multipatch_polygons", "new_sight_id", "OPEN", "OPEN_STATES", "Opening", "OPENING_KINDS", "opening_rect", "save_opening",
+    "save_target", "sight_settings_of", "SightSettings", "SightTarget", "target_from_dict", "targets_through", "UNKNOWN",
+    "Building", "box_faces", "Face", "Hole", "holes_of", "OpeningRect", "SkyWindow", "window_of",
     "in_azimuths", "least_squint", "Look", "look_once", "looks", "MAX_SQUINT", "squint_span", "squint_text", "squint_title",
     "squinting", "squint_reach", "wrap_polygon",
 ]

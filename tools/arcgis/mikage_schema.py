@@ -24,7 +24,7 @@ class F(NamedTuple):
 class Table(NamedTuple):
     name: str
     title: str
-    #: "POLYGON"・"POINT"、形状なしのテーブルは None。
+    #: "POLYGON"・"POINT"・"POLYLINE"・"MULTIPATCH"、形状なしのテーブルは None。
     geometry: Optional[str]
     #: プラグイン（か tools/satellite_editor.html）が書き込むテーブル（作成者・更新者の 4 属性を足す）。
     writable: bool
@@ -610,6 +610,55 @@ TABLES = (
         F("PLUGIN_VERSION", "プラグインの版", "TEXT", 32, "version"),
         F("SEND_ID", "送信ID", "TEXT", 32, "send"),
     )),
+    # 見通し (2026-11-29): the openings on the walls and the points to see inside, the buildings that make the window, and
+    # which named areas each building is linked to (a building in several: tsudo 2026-11-29).
+    Table("TBL_BUILDING_OPENING", "開口部", "POLYLINE", writable=True, setting="sight.openings", fields=(
+        F("OPENING_ID", "開口部ID", "TEXT", 64, "id"),
+        F("OPENING_NAME", "口の名前", "TEXT", 255, "name"),
+        F("OPENING_KIND", "口の種類", "TEXT", 16, "kind"),
+        F("BUILDING_ID", "建物ID", "TEXT", 64, "building"),
+        F("FACING_AZIMUTH", "口の向き", "DOUBLE", None, "facing"),
+        F("BOTTOM_HEIGHT_M", "下端の高さ（m）", "DOUBLE", None, "bottom"),
+        F("TOP_HEIGHT_M", "上端の高さ（m）", "DOUBLE", None, "top"),
+        F("OPEN_STATE", "開閉", "TEXT", 8, "state"),
+        F("STATE_DATE", "開閉の確認日時", "DATE", None, "stateDate"),
+        F("STATE_SOURCE", "開閉の確認のもと", "TEXT", 255, "stateSource"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
+    Table("TBL_SIGHT_TARGET", "見通しの対象", "POINT", writable=True, setting="sight.targets", fields=(
+        F("TARGET_ID", "対象ID", "TEXT", 64, "id"),
+        F("TARGET_NAME", "対象名", "TEXT", 255, "name"),
+        F("TARGET_HEIGHT_M", "点の高さ（m）", "DOUBLE", None, "height"),
+        F("OPENING_ID", "開口部ID", "TEXT", 64, "opening"),
+        F("BLOCK_DISTANCE_M", "遮蔽物の距離（m）", "DOUBLE", None, "blockDistance"),
+        F("BLOCK_HEIGHT_M", "遮蔽物の高さ（m）", "DOUBLE", None, "blockHeight"),
+        F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "namedArea"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
+    Table("TBL_BUILDING_FOOTPRINT", "建物の平面形", "POLYGON", writable=False, setting="sight.footprints", fields=(
+        F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
+        F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
+        F("HEIGHT_M", "高さ（m）", "DOUBLE", None, "height"),
+        F("EAVE_HEIGHT_M", "軒の高さ（m）", "DOUBLE", None, "eave"),
+        F("BASE_ELEVATION", "地面の標高（m）", "DOUBLE", None, "base"),
+        F("SOURCE", "出典", "TEXT", 255, "source"),
+        F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
+    )),
+    Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=False, setting="sight.buildings3d", fields=(
+        F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
+        F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
+        F("LOD", "詳細度", "SHORT", None, "lod"),
+        F("BASE_ELEVATION", "地面の標高（m）", "DOUBLE", None, "base"),
+        F("SOURCE", "出典", "TEXT", 255, "source"),
+        F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
+    )),
+    Table("TBL_BUILDING_AREA_LINK", "建物と地名の紐付け", None, writable=False, setting="sight.areaLinks", fields=(
+        F("BUILDING_ID", "建物ID", "TEXT", 64, "building"),
+        F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "namedArea"),
+        F("LINK_KIND", "関係", "TEXT", 16, "kind"),
+        F("SOURCE", "出典", "TEXT", 255, "source"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -648,6 +697,11 @@ INDEXES = {
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_TAXONOMY_MEMBER": ("CLASS_PATH", "MEMBER_NAME"),
     "TBL_FEATURE_USE": ("USE_DATE", "SEND_ID"),
+    "TBL_BUILDING_OPENING": ("OPENING_ID", "BUILDING_ID"),
+    "TBL_SIGHT_TARGET": ("TARGET_ID", "OPENING_ID"),
+    "TBL_BUILDING_FOOTPRINT": ("BUILDING_ID",),
+    "TBL_BUILDING_3D": ("BUILDING_ID",),
+    "TBL_BUILDING_AREA_LINK": ("BUILDING_ID", "NAMED_AREA_ID"),
 }
 
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
@@ -772,6 +826,11 @@ def plugin_config(urls: dict) -> dict:
         config["aiResultSources"] = [{"url": urls["TBL_AI_RESULT"], "fields": _fields_of("TBL_AI_RESULT")}]
     if has("TBL_DETECTION"):
         config["detectionOutputs"] = [{"url": urls["TBL_DETECTION"], "fields": _fields_of("TBL_DETECTION")}]
+    sight = {key: urls[t] for key, t in (("openings", "TBL_BUILDING_OPENING"), ("targets", "TBL_SIGHT_TARGET"),
+                                         ("footprints", "TBL_BUILDING_FOOTPRINT"), ("buildings3d", "TBL_BUILDING_3D"),
+                                         ("areaLinks", "TBL_BUILDING_AREA_LINK")) if t in urls}
+    if sight:
+        config["sight"] = sight
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]

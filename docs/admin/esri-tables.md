@@ -83,6 +83,11 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_REFERENCE_LINK`](#tbl_reference_link参考情報の紐付け) | なし | 書き込み | 参考情報とイベント・モノ・観測記録の紐付け（同じ組は 1 行） | `referenceInfo.links` |
 | [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | なし | 書き込み | 分類体系の既知の個体の別名・個体の諸元・参考写真・備考（1 個体 1 行。2026-11-27 に追加） | `observationStores[].taxonomyTable.members` |
 | [`TBL_FEATURE_USE`](#tbl_feature_use機能の使われ方) | なし | 書き込み（行を足すだけ。作成者・更新者の 4 属性は付けない） | 機能の使われ方（日・利用者の符号・機能・どこからごとの回数。2026-11-28 に追加） | `featureUse` |
+| [`TBL_BUILDING_OPENING`](#tbl_building_opening開口部) | ライン（2 点） | 書き込み（計画担当と判読担当） | 見通しの口（扉・窓・軒下・すき間）の線・向き・高さ・開閉（2026-11-29 に追加） | `sight.openings` |
+| [`TBL_SIGHT_TARGET`](#tbl_sight_target見通しの対象) | ポイント | 書き込み（計画担当と判読担当） | 見通しで中を見たい点・高さ・見る口・遮蔽物（2026-11-29 に追加） | `sight.targets` |
+| [`TBL_BUILDING_FOOTPRINT`](#tbl_building_footprint建物の平面形) | ポリゴン | 読み（ArcGIS Pro で作る） | 建物の平面形と高さ（3D のない建物を箱にして窓を作る。2026-11-29 に追加） | `sight.footprints` |
+| [`TBL_BUILDING_3D`](#tbl_building_3d建物の-3d) | マルチパッチ | 読み（ArcGIS Pro で作る） | 建物の 3D（LOD1〜3。LOD3 の扉・窓は壁の穴。2026-11-29 に追加） | `sight.buildings3d` |
+| [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 読み（ArcGIS Pro で編集） | 建物と地名（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地名で 1 行。1 棟が複数の地名に入る。2026-11-29 に追加） | `sight.areaLinks` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -159,6 +164,14 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_TAXONOMY_MEMBER` | `MEMBER_NAME` | 個体の名前で引く（ほかの人が同じ個体を足していないかの確認） |
 | `TBL_FEATURE_USE` | `USE_DATE` | 期間の使われ方（「機能の使われ方…」の集計） |
 | `TBL_FEATURE_USE` | `SEND_ID` | 送ったかどうかの確認（答えが届かなかった送信だけ） |
+| `TBL_BUILDING_OPENING` | `OPENING_ID` | 口を ID で引く・更新する（対象の口） |
+| `TBL_BUILDING_OPENING` | `BUILDING_ID` | 建物ごとの口 |
+| `TBL_SIGHT_TARGET` | `TARGET_ID` | 対象を ID で引く・更新する（依頼の備考の ID から） |
+| `TBL_SIGHT_TARGET` | `OPENING_ID` | 口を消す前に、その口から見る対象を数える |
+| `TBL_BUILDING_FOOTPRINT` | `BUILDING_ID` | 建物を ID で引く（3D のある建物を除く） |
+| `TBL_BUILDING_3D` | `BUILDING_ID` | 建物を ID で引く |
+| `TBL_BUILDING_AREA_LINK` | `BUILDING_ID` | 点のまわりの建物の地名 |
+| `TBL_BUILDING_AREA_LINK` | `NAMED_AREA_ID` | 地名ごとの建物（ダッシュボード・SQL） |
 
 ほかに:
 
@@ -964,9 +977,81 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PLUGIN_VERSION` | プラグインの版 | `String(32)` | プラグインの版（画面を変えた前後を比べる） | `version` |
 | `SEND_ID` | 送信ID | `String(32)` | 一度に送った行の ID（送り直しで二重に数えないため） | `send` |
 
+### `TBL_BUILDING_OPENING`（開口部）
+
+見通し（[撮像計画の見通し](../features/plan.md#見通し口すき間から中が見える回)）の口: 扉・窓・軒下・すき間など、建物の中や軒下が見える開いたところ（2026-11-29 に追加）。形状は壁に沿った 2 点のライン（口の幅。WGS 84 でも投影座標でもよい）、向きは口が外へ向く方位。ドック「見通し」で「口を描く」（壁に沿って両端、最後に外側をクリック）か、3D の建物の穴（LOD3 の扉・窓）を選んで「口を保存」で足す。計画担当と判読担当が足し・直し・消し、開閉を変える（`sight.edit`）。`sight.openings`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `OPENING_ID` | 開口部ID | `String(64)` | ID（UUID）。**必須** | `id` |
+| `OPENING_NAME` | 口の名前 | `String(255)` | 口の名前（「倉庫の東の軒下」） | `name` |
+| `OPENING_KIND` | 口の種類 | `String(16)` | `扉`・`窓`・`軒下`・`すき間`・`その他` | `kind` |
+| `BUILDING_ID` | 建物ID | `String(64)` | 口のある建物（`TBL_BUILDING_FOOTPRINT`・`TBL_BUILDING_3D` の `BUILDING_ID`）。空なら口の中点を含むか、1 m 以内の壁の建物 | `building` |
+| `FACING_AZIMUTH` | 口の向き | `Double` | 口が外へ向く方位（度。北 0・東 90）。**必須** | `facing` |
+| `BOTTOM_HEIGHT_M` | 下端の高さ（m） | `Double` | 口の下端の地面からの高さ（空は 0） | `bottom` |
+| `TOP_HEIGHT_M` | 上端の高さ（m） | `Double` | 口の上端の地面からの高さ。**必須** | `top` |
+| `OPEN_STATE` | 開閉 | `String(8)` | `開`・`閉`・`不明`（最後に確かめたとき。`閉` ならドックに出す） | `state` |
+| `STATE_DATE` | 開閉の確認日時 | `Date` | 開閉を確かめた日時（ドックで開閉を変えると今） | `stateDate` |
+| `STATE_SOURCE` | 開閉の確認のもと | `String(255)` | 何で確かめたか（画像 ID・現地の報告など） | `stateSource` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
+### `TBL_SIGHT_TARGET`（見通しの対象）
+
+見通しで中を見たい点（2026-11-29 に追加）。ドック「見通し」の「対象」で保存し、選ぶと名前・点・高さ・口・遮蔽物を入れる。臨時依頼の備考の 1 行目に `見通しの対象: <TARGET_ID>` と書く（撮像依頼台帳は変えない）。なければ対象はその PC にだけ保存する。`sight.targets`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `TARGET_ID` | 対象ID | `String(64)` | ID（UUID）。**必須** | `id` |
+| `TARGET_NAME` | 対象名 | `String(255)` | 名前（依頼の名前にもなる）。**必須** | `name` |
+| `TARGET_HEIGHT_M` | 点の高さ（m） | `Double` | 見たい点の地面からの高さ | `height` |
+| `OPENING_ID` | 開口部ID | `String(64)` | 見る口（`TBL_BUILDING_OPENING` の `OPENING_ID`。空は口なし） | `opening` |
+| `BLOCK_DISTANCE_M` | 遮蔽物の距離（m） | `Double` | 建物がないときに入れる、口の前の遮蔽物までの距離 | `blockDistance` |
+| `BLOCK_HEIGHT_M` | 遮蔽物の高さ（m） | `Double` | その遮蔽物の高さ | `blockHeight` |
+| `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 対象の地名（`TBL_NAMED_AREA` の `NAMED_AREA_ID`。保存するとき点のある建物の最初の紐付けから入れる） | `namedArea` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
+### `TBL_BUILDING_FOOTPRINT`（建物の平面形）
+
+建物の平面形と高さ（2026-11-29 に追加）。プラグインは読むだけで、点のまわり（`sight.radius`、既定 300 m）の建物を高さまでの箱（壁と平らな屋根）にして、点から見える空（窓）を作る。`TBL_BUILDING_3D` に同じ `BUILDING_ID` があるか、平面形の中心が 3D の建物の中にある建物は 3D を使う。`sight.footprints`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `BUILDING_ID` | 建物ID | `String(64)` | 建物の ID（3D・口・地名の紐付けと同じ ID）。**必須** | `id` |
+| `BUILDING_NAME` | 建物名 | `String(255)` | 建物の名前 | `name` |
+| `HEIGHT_M` | 高さ（m） | `Double` | 地面からいちばん高いところまで（屋根は平らにこの高さとして扱う。見えにくい側になる）。**必須** | `height` |
+| `EAVE_HEIGHT_M` | 軒の高さ（m） | `Double` | 軒の高さ（参考。窓の計算には使わない） | `eave` |
+| `BASE_ELEVATION` | 地面の標高（m） | `Double` | 建物の地面の標高（3D の Z と同じ基準。空は点の地面と同じ） | `base` |
+| `SOURCE` | 出典 | `String(255)` | どこから作ったか（OpenStreetMap・図面・現地など） | `source` |
+| `SOURCE_DATE` | 出典の日付 | `Date` | 出典の日付 | `sourceDate` |
+
+### `TBL_BUILDING_3D`（建物の 3D）
+
+建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読むだけ（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。`sight.buildings3d`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `BUILDING_ID` | 建物ID | `String(64)` | 建物の ID。**必須** | `id` |
+| `BUILDING_NAME` | 建物名 | `String(255)` | 建物の名前 | `name` |
+| `LOD` | 詳細度 | `SmallInteger` | 1・2・3 | `lod` |
+| `BASE_ELEVATION` | 地面の標高（m） | `Double` | 建物の地面の標高（空は Z のいちばん低いところ） | `base` |
+| `SOURCE` | 出典 | `String(255)` | どこから作ったか | `source` |
+| `SOURCE_DATE` | 出典の日付 | `Date` | 出典の日付 | `sourceDate` |
+
+### `TBL_BUILDING_AREA_LINK`（建物と地名の紐付け）
+
+建物とその地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の紐付け（2026-11-29 に追加。tsudo「この地名にはこの建物が関連してるって情報がほしい」）。1 行が 1 棟 × 1 地名で、1 棟が複数の地名に入ってよい（港の中の基地など）。プラグインは読むだけで、ドック「見通し」の「建物」に点のある建物の地名と、まわりの建物の地名ごとの棟数を出す。紐付けは ArcGIS Pro で編集する。`sight.areaLinks`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `BUILDING_ID` | 建物ID | `String(64)` | 建物の ID（`TBL_BUILDING_FOOTPRINT`・`TBL_BUILDING_3D` の `BUILDING_ID`）。**必須** | `building` |
+| `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 地名の管理番号。**必須** | `namedArea` |
+| `LINK_KIND` | 関係 | `String(16)` | `所属`（その地名の施設の建物）・`隣接`（隣にある）・`関連`（そのほか。空も） | `kind` |
+| `SOURCE` | 出典 | `String(255)` | 何で知ったか | `source` |
+| `NOTE` | メモ | `String(2000)` | メモ | `note` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・見通し）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1032,6 +1117,13 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   },
   "userRoles": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/26",                     // TBL_USER_ROLE
   "featureUse": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/39",                    // TBL_FEATURE_USE
+  "sight": {
+    "openings": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/40",                     // TBL_BUILDING_OPENING
+    "targets": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/41",                      // TBL_SIGHT_TARGET
+    "footprints": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/42",                   // TBL_BUILDING_FOOTPRINT
+    "buildings3d": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/43",                  // TBL_BUILDING_3D
+    "areaLinks": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/44"                     // TBL_BUILDING_AREA_LINK
+  },
   "satelliteOutages": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/27",              // TBL_SATELLITE_OUTAGE
   "glossary": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/28",                      // TBL_GLOSSARY
   "training": {

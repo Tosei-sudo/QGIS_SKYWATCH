@@ -77,6 +77,8 @@ FEATURES: dict[str, frozenset] = {
     "requests.edit": frozenset({REQUEST, PLAN}),
     #: 依頼グループ: 新規・編集・上へ・下へ・削除 (the list for everyone; tsudo 2026-11-23: as adding requests).
     "request_groups.edit": frozenset({REQUEST, PLAN}),
+    #: 見通し: 口と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
+    "sight.edit": frozenset({PLAN, OBSERVE}),
     # 観測記録
     "観測記録": frozenset({OBSERVE}),
     "自分の記録…": frozenset({OBSERVE}),
