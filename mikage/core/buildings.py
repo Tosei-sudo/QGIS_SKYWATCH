@@ -40,7 +40,7 @@ from .esri import EsriClient, EsriError, fit_value, like_text, quote
 from .plan.api import (
     DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_area_links, opening_of, Opening, SightSettings,
 )
-from .shapes import esri_rings, in_rings, polygons_of
+from .shapes import esri_rings, in_rings, polygons_of, rings_overlap
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_number, is_record, js_string, ms_of
@@ -101,8 +101,9 @@ VALUE_LENGTH = 2000
 @dataclass(frozen=True)
 class NoticeSettings:
     """
-    `buildings.notice` (段階 3): 通知 ▸ 建物, the buildings whose state became one of `states` in the last `days` days, read
-    again every `seconds` while the dock is shown (0: by hand only).
+    `buildings.notice` (段階 3): 通知 ▸ 建物, the buildings meeting a geofence of 通報 (`alertReports.geofences`; tsudo
+    2026-11-30 「通報は、ジオフェンスと当たったら通知ドックをつかおう」) whose state became one of `states` in the last
+    `days` days, read again every `seconds` while the dock is shown (0: by hand only).
     """
     seconds: float = 60.0
     days: float = 30.0
@@ -819,16 +820,21 @@ class StateNotice:
     change: BuildingChange
     #: None when it is no longer in the ledger (deleted since).
     building: Optional[LedgerBuilding] = None
+    #: The names of the geofences its outline meets.
+    fences: tuple = ()
 
     @property
     def label(self) -> str:
         return self.building.label if self.building is not None else self.change.building
 
 
-def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Optional[str] = None) -> list[StateNotice]:
+def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Optional[str] = None,
+                  fences: Optional[Sequence[Any]] = None) -> list[StateNotice]:
     """
     The state changes written since a time to a state told of (`notice.states`), the newest first, with their buildings
-    (段階 3: 建設中・解体済みになったら知らせる). Needs the changes table's edit tracking (作成日時); [] without it.
+    (段階 3: 建設中・解体済みになったら知らせる). `fences` (each with `name` and `rings`, 通報's geofences): only the
+    buildings whose outline meets one (a building gone from the ledger, or without an outline, is left out then).
+    Needs the changes table's edit tracking (作成日時); [] without it.
     """
     n = s.notice
     if n is None or s.changes is None:
@@ -836,7 +842,17 @@ def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Op
     state_name = s.ledger.fields.get("state", "BUILDING_STATE")
     found = [c for c in load_changes_since(client, s, since, (state_name,), token) if c.new in n.states]
     ledger = {b.id: b for b in load_by_ids(client, s, {c.building for c in found}, token)} if found else {}
-    return [StateNotice(c, ledger.get(c.building)) for c in found]
+    if fences is None:
+        return [StateNotice(c, ledger.get(c.building)) for c in found]
+    out = []
+    for c in found:
+        b = ledger.get(c.building)
+        if b is None or not b.rings:
+            continue
+        met = tuple(dict.fromkeys(f.name for f in fences if rings_overlap(b.rings, f.rings)))
+        if met:
+            out.append(StateNotice(c, b, met))
+    return out
 
 
 def notices_possible(client: EsriClient, s: BuildingSettings, token: Optional[str] = None) -> str:
