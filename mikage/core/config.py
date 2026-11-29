@@ -10,7 +10,7 @@ starts.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional
 
 from . import errors
@@ -56,6 +56,7 @@ from .events import EventSettings, events_settings_of
 from .reference_info import ReferenceSettings, reference_settings_of
 from .interests import InterestSettings, interests_settings_of
 from .named_areas import NamedAreaSettings, named_area_settings_of
+from .buildings import BuildingSettings, building_settings_of
 from .roles import user_roles_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
 from .time_zone import TimeZoneRule, time_zones_of
@@ -164,7 +165,11 @@ class PluginConfig:
     events: Optional[EventSettings] = None
     #: `referenceInfo`: the info point layer and its link table (出典つきの参考情報, core/reference_info.py); None hides the dock's work.
     reference_info: Optional[ReferenceSettings] = None
+    #: `buildings`: the building ledger (TBL_BUILDING) and the tables pointing at it (3D, links, changes, openings;
+    #: core/buildings.py); None: no ledger.
+    buildings: Optional[BuildingSettings] = None
     #: `sight`: 見通し's tables (openings, targets, footprints, buildings3d) and radius (core/plan/sight_data.py); None: typed in only.
+    #: The ledger's tables (`buildings`) take the place of its footprints, 3D, links and openings.
     sight: Optional[SightSettings] = None
     #: `interests`: each person's own points and areas of interest (関心地域・地点), on the cards and in their dock.
     interests: Optional[InterestSettings] = None
@@ -408,6 +413,7 @@ SECTIONS = (
     Section("handover", "handover", handover_settings_of),
     Section("events", "events", events_settings_of),
     Section("referenceInfo", "reference_info", reference_settings_of),
+    Section("buildings", "buildings", building_settings_of),
     Section("sight", "sight", sight_settings_of),
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),
@@ -445,6 +451,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         for m in c.modes:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
+    # 建物台帳: 見通し reads the ledger's tables (its own keys for what the ledger leaves out).
+    config.sight = sight_with_buildings(config.sight, config.buildings)
     # 練習モードだけのカタログ: aside (tsudo 2026-11-23).
     config.practice_catalogs = [c for c in config.image_catalogs if c.mode == "training"]
     config.image_catalogs = [c for c in config.image_catalogs if c.mode != "training"]
@@ -456,6 +464,19 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
     if leftover:
         problems.append(leftover)
     return config, problems
+
+
+def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[BuildingSettings]) -> Optional[SightSettings]:
+    """
+    `sight` with the building ledger's tables (`buildings`) in the place of
+    its footprints, 3D, links and openings; `sight` as it is without a
+    ledger.
+    """
+    if buildings is None:
+        return sight
+    base = sight if sight is not None else SightSettings()
+    return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d or base.buildings3d,
+                   area_links=buildings.area_links or base.area_links, openings=buildings.openings or base.openings)
 
 
 def kind_problems(config: PluginConfig) -> list[str]:

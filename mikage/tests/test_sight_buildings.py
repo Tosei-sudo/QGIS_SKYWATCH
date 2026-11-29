@@ -19,7 +19,10 @@ from mikage.core.plan.sight_data import (
 from mikage.core.plan.sight_sky import (
     AZIMUTHS, ELEVATIONS, Building, Face, OpeningRect, box_faces, holes_of, local_of, lon_lat_of, overlap, window_of,
 )
+from mikage.core.buildings import building_settings_of
+from mikage.core.config import sight_with_buildings
 from mikage.core.training import sample
+from mikage.tests.building_fakes import add_building_layers, buildings_config
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 S, D, T, I = "esriFieldTypeString", "esriFieldTypeDouble", "esriFieldTypeDate", "esriFieldTypeInteger"
@@ -146,27 +149,10 @@ def test_the_settings():
 
 def _fake():
     fake = FakeEsri()
-    types = {n: S for n in DEFAULT_OPENING_FIELDS.values()}
-    types.update(FACING_AZIMUTH=D, BOTTOM_HEIGHT_M=D, TOP_HEIGHT_M=D, STATE_DATE=T)
-    fake.add_layer(f"{REST}/0", FakeLayer(types, "esriGeometryPolyline"))
-    types = {n: S for n in DEFAULT_TARGET_FIELDS.values()}
-    types.update(TARGET_HEIGHT_M=D, BLOCK_DISTANCE_M=D, BLOCK_HEIGHT_M=D)
-    fake.add_layer(f"{REST}/1", FakeLayer(types, "esriGeometryPoint"))
-    types = {n: S for n in DEFAULT_FOOTPRINT_FIELDS.values()}
-    types.update(HEIGHT_M=D, EAVE_HEIGHT_M=D, BASE_ELEVATION=D, SOURCE_DATE=T)
-    fake.add_layer(f"{REST}/2", FakeLayer(types, "esriGeometryPolygon"))
-    types = {n: S for n in DEFAULT_BUILDING3D_FIELDS.values()}
-    types.update(LOD=I, BASE_ELEVATION=D, SOURCE_DATE=T)
-    fake.add_layer(f"{REST}/3", FakeLayer(types, "esriGeometryMultiPatch"))
-    rows = sample.sight_features(0)
-    types = {n: S for n in DEFAULT_AREA_LINK_FIELDS.values()}
-    fake.add_layer(f"{REST}/4", FakeLayer(types, "esriGeometryNone"))
-    for i, key in enumerate(("openings", "targets", "footprints", "buildings3d", "areaLinks")):
-        for f in rows[key]:
-            fake.layers[f"{REST}/{i}"].add(f["attributes"], f.get("geometry"))
+    add_building_layers(fake)
     problems = []
-    settings = sight_settings_of({"openings": f"{REST}/0", "targets": f"{REST}/1", "footprints": f"{REST}/2", "buildings3d": f"{REST}/3",
-                                  "areaLinks": f"{REST}/4"}, problems)
+    config = buildings_config(REST)
+    settings = sight_with_buildings(sight_settings_of(config["sight"], problems), building_settings_of(config["buildings"], problems))
     assert problems == []
     return fake, EsriClient(fake), settings
 
@@ -192,10 +178,20 @@ def test_the_buildings_around_the_point():
     assert [o.name for o in openings] == ["倉庫の東の軒下"] and openings[0].state == "開" and openings[0].width == pytest.approx(12, abs=0.01)
     window = window_of(got.buildings, target.height, opening_rect(openings[0], at), got.text)
     assert window.own == "BLD-0001" and window_text(window) == "方位 40〜140°・入射角 32〜55°"
-    # A footprint of a building also in 3D is left out (its 3D wins).
-    fp = fake.layers[f"{REST}/2"]
-    fp.add({"BUILDING_ID": "BLD-0003", "HEIGHT_M": 99.0}, {"rings": [sample._sight_ring(-15, -60, 15, -40)]})
-    assert load_buildings(client, settings, at).text == "3D で 1 棟・平面形と高さで 2 棟"
+    # The ledger's outline of a building also in 3D is left out (its 3D wins), its roof moved to the ledger's height.
+    ledger = {r["attributes"]["BUILDING_ID"]: r["attributes"] for r in fake.layers[f"{REST}/2"].rows}
+    ledger["BLD-0003"]["HEIGHT_M"] = 20.0
+    got = load_buildings(client, settings, at)
+    assert got.text == "3D で 1 棟・平面形と高さで 2 棟・台帳の高さで屋根を上げ下げ 1 棟"
+    hangar = next(b for b in got.buildings if b.id == "BLD-0003")
+    assert hangar.top == pytest.approx(20.0) and hangar.kind == "3d"
+    # The door (up to 8 m) stays where it was.
+    assert [(h.building, round(h.rect.top, 1)) for h in got.holes] == [("BLD-0003", 8.0 + 3.0 - got.ground)]
+    # A building pulled down is left out (of the ledger and its 3D).
+    ledger["BLD-0002"]["BUILDING_STATE"] = "解体済み"
+    ledger["BLD-0003"]["BUILDING_STATE"] = "解体済み"
+    got = load_buildings(client, settings, at)
+    assert got.text == "平面形と高さで 1 棟・解体済み 2 棟は除いた" and [b.id for b in got.buildings] == ["BLD-0001"]
     # Far from any building: none.
     assert load_buildings(client, settings, (140.5, 36.0)).buildings == []
 

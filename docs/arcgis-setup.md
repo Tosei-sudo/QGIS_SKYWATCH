@@ -7,7 +7,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `mikage_schema.py` | テーブル・属性の定義（docs/admin/esri-tables.md の表と同じ。テストで照合） | 標準ライブラリだけ |
 | `create_tables.py` | テーブル・フィーチャクラスを作る・足りない属性を足す・インデックス・権限 | ArcGIS Pro の ArcPy |
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
-| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む見通し)） | ArcGIS Pro の ArcPy |
+| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)） | ArcGIS Pro の ArcPy |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
 どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダに置く。
@@ -292,9 +292,9 @@ COMMIT;
 
 確信度・モデルは前からある記録では空のまま（備考の説明文から確実には読み取れないため）。編集の記録（エディター トラッキング・監査ログ）を残している層では、この SQL の更新は記録されない。
 
-## OSM の建物を取り込む（見通し）
+## OSM の建物を取り込む（建物台帳・見通し）
 
-見通し（[撮像計画](features/plan.md#見通し口すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_FOOTPRINT`・`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。
+[建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し口すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。
 
 1. ブラウザで `tools/osm_buildings.html` を開く（ライブラリ不要。OSM のデータと背景の地図はネットから）
 2. 地図を四角く囲む（2 km 四方まで）か「いまの表示範囲」で範囲を決め、「OSM から読む」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む
@@ -318,11 +318,16 @@ COMMIT;
 
 取り込み（`import_buildings.py`）がすること（ファイルにある建物だけ。何度実行してもよい）:
 
-- 平面形・3D: 同じ `BUILDING_ID` の行を入れ替える。`SOURCE` は上の出典、`SOURCE_DATE` は OSM を読んだ日
+- 建物台帳（`TBL_BUILDING`）: ない建物は足し、ある建物は値を直す。**手で直した項目（`MANUAL_FIELDS` に名前がある項目。外形は `SHAPE`）とメモはそのまま**。名前・高さ・軒の高さ・階数（`building:levels`）・地面の標高・高さのもと（`HEIGHT_SOURCE`: 上の出典「OSM（高さは階数から推定）」など）・外形を入れ、`SOURCE` は「OSM」、`SOURCE_DATE` は OSM を読んだ日
+- 用途（`CATEGORY_ID`）: OSM の `building` の値（`warehouse`・`hangar` など）を地域のカテゴリー（`TBL_AREA_CATEGORY`、ネームドエリアの分類と同じ表）の英語名 `CATEGORY_NAME_EN` と大文字小文字を区別せずに突き合わせる。合うカテゴリー（有効なもの）がなければ用途は変えない。建物の用途を使うなら、カテゴリーの表に英語名が OSM の値の行（例: 倉庫 / `warehouse`）を足しておく
+- 状態（`BUILDING_STATE`）: `building=construction` は「建設中」、ほかは「使用中」（手で直していなければ OSM に合わせる）
+- 変更の記録（`TBL_BUILDING_CHANGE`）: 足した建物は `ADDED`、直した項目ごとに 1 行（前の値・後の値、`CHANGE_SOURCE` は「取り込み（OSM 2026-11-29）」）。外形の変更は前の外形を形に残す。表がなければ記録は残らない（台帳は直す）
+- 範囲（ファイルの範囲）の中の台帳の OSM の建物（`OSM-` で始まる ID、解体済みは除く）でファイルにないものは、**消さずに**数と ID を出す。解体か OSM から消えただけか、画像で確かめてドック「建物」で状態を「解体済み」にする
+- 3D: 同じ `BUILDING_ID` の行を入れ替える。`SOURCE` は上の出典、`SOURCE_DATE` は OSM を読んだ日。台帳の高さを手で直した建物は、プラグインが 3D の軒と屋根を台帳の高さに上げ下げする
 - 口: 同じ `OPENING_ID` の行は形・大きさだけ直し、開閉（`OPEN_STATE`・`STATE_DATE`・`STATE_SOURCE`）・名前・メモは残す（担当が確かめた開閉を消さない）。ファイルにない OSM の口は残して数だけ出す（対象が見ているかもしれないため）
 - 地名との紐付け: 建物の中心が地名（`TBL_NAMED_AREA`）のポリゴンに入れば「所属」。このスクリプトが作った紐付け（`SOURCE` が「建物の取り込み（自動）」）だけ入れ替え、手で入れた紐付けは残す。`--no-links` で作らない
 - 標高: `--dem <ラスター>` で建物の中心の標高を `BASE_ELEVATION` に入れ、3D をその高さに置く。なければ 0（プラグインは点のまわりの地面を平らと見る）
-- 3D の書き込み: ArcPy でマルチパッチを作る方法は版で違うので、`rings`・`parts`・`triangles`（Esri JSON を `arcpy.AsShape`）・`obj`（OBJ を書いて「3D ファイルのインポート」。3D Analyst が要る場合がある）を順に試し、使えた方法で書く（`--method` で選べる）。**実際の ArcGIS Pro ではまだ試していない**ので、はじめは `--check` でどれが使えるかを見る。どれも使えなければ 3D は書かずに平面形・口・紐付けだけ入れる（プラグインは平面形と高さで箱を作る）
+- 3D の書き込み: ArcPy でマルチパッチを作る方法は版で違うので、`rings`・`parts`・`triangles`（Esri JSON を `arcpy.AsShape`）・`obj`（OBJ を書いて「3D ファイルのインポート」。3D Analyst が要る場合がある）を順に試し、使えた方法で書く（`--method` で選べる）。**実際の ArcGIS Pro ではまだ試していない**ので、はじめは `--check` でどれが使えるかを見る。どれも使えなければ 3D は書かずに台帳・口・紐付けだけ入れる（プラグインは外形と高さで箱を作る）
 - `--dry-run` で数だけ出す
 
 OSM のデータは ODbL（© OpenStreetMap contributors）。表やそこから作った図を外に出すときは出典を書く。

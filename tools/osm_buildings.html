@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OSM 建物 3D 作成ツール</title>
 <!--
-  OpenStreetMap の建物から、MIKAGE の見通しが読む建物（TBL_BUILDING_FOOTPRINT・TBL_BUILDING_3D・TBL_BUILDING_OPENING）
+  OpenStreetMap の建物から、MIKAGE の建物台帳と見通しが読む建物（TBL_BUILDING・TBL_BUILDING_3D・TBL_BUILDING_OPENING）
   のファイルを作るツール。ブラウザでこのファイルを開くだけで動く（ライブラリ不要。OSM のデータと地図の絵はネットから）。
   作ったファイルは tools/arcgis/import_buildings.py（ArcGIS Pro の ArcPy）で表に入れる。説明: docs/arcgis-setup.md
   「OSM の建物を取り込む」。
@@ -14,6 +14,7 @@
   - 高さ: height のタグ、なければ階数（building:levels）×階の高さ、なければ種類ごとの既定。推定は出典（SOURCE）に書く
   - 屋根: roof:shape のタグがある建物だけ屋根の形（LOD2）。タグがなければ平らな箱（LOD1）。推定の屋根は作らない
   - 扉: 壁の途中の出入口（entrance=*・door=*）を壁の穴（LOD3）と口（TBL_BUILDING_OPENING）に
+  - 用途: building の値（kind）を取り込みで TBL_AREA_CATEGORY の英語名と突き合わせる。階数（levels）は building:levels
   下の osm-lod-core は計算の部分: mikage/tests/test_osm_buildings_tool.py が node で動かして確かめる。
 -->
 <style>
@@ -96,7 +97,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 <body>
 <header>
   <h1>OSM 建物 3D 作成ツール</h1>
-  <span class="sub">OpenStreetMap の建物から、見通しの建物の表（平面形・3D・口）に入れるファイルを作る</span>
+  <span class="sub">OpenStreetMap の建物から、建物台帳と見通しの表（外形・3D・口）に入れるファイルを作る</span>
   <span class="spacer"></span>
   <button id="btnSave" type="button" class="primary" disabled>ArcGIS に取り込むファイルを保存</button>
 </header>
@@ -925,9 +926,12 @@ const OsmLod = (() => {
     const manual = (extra && extra.openings) || [];
     const faces = [], openings = [];
     let top = 0, eaveMax = 0, from = new Set(), roofMade = false, roofGuessed = false, roofApprox = false, unknownRoof = false;
+    let levelsMax = null;
     const doorsLeft = new Map([...entrances.keys()].map(k => [k, true]));
     for (const vol of volumes) {
       const h = heightsOf(vol.tags, rec.tags, opt);
+      const lv = count(vol.tags["building:levels"]);
+      if (lv !== null && lv > 0) levelsMax = Math.max(levelsMax || 0, lv);
       for (const shape of vol.shapes) {
         const poly = toLocal(shape);
         // An entrance on a straight wall goes with the points in line: the wall one face, the entrance on it.
@@ -1008,6 +1012,7 @@ const OsmLod = (() => {
     return {
       id, osm: rec.osm, name: rec.tags.name || rec.tags["name:ja"] || "", kind: String(rec.tags.building || "yes"), lod,
       height: round(top, 2), eave: round(eaveMax, 2), base: 0, heightFrom: [...from], source, notes,
+      levels: Math.round(count(rec.tags["building:levels"]) || levelsMax || 0) || null,
       footprint, faces: faces.map(f => ({ kind: f.kind, rings: f.rings.map(r => r.map(lonlat)), triangles: triangulate3d(f.rings) })),
       openings, center: [round(lon0, 7), round(lat0, 7)],
     };
@@ -1051,7 +1056,7 @@ const OsmLod = (() => {
       attribution: "© OpenStreetMap contributors（ODbL）", tool: "tools/osm_buildings.html", made: meta.made || new Date().toISOString(),
       bbox: meta.bbox || null, options: meta.options || {},
       buildings: buildings.map(b => ({ id: b.id, name: b.name, kind: b.kind, lod: b.lod, height: b.height, eave: b.eave, base: b.base,
-        source: b.source, footprint: b.footprint, faces: b.faces })),
+        levels: b.levels === undefined ? null : b.levels, source: b.source, footprint: b.footprint, faces: b.faces })),
       openings: buildings.flatMap(b => b.openings.map(o => ({ id: o.id, building: o.building, name: o.name, kind: o.kind, facing: o.facing,
         bottom: o.bottom, top: o.top, line: o.line.map(p => [round(p[0], 7), round(p[1], 7)]), note: o.note }))),
     };

@@ -612,7 +612,7 @@ TABLES = (
     )),
     # 見通し (2026-11-29): the openings on the walls and the points to see inside, the buildings that make the window, and
     # which named areas each building is linked to (a building in several: tsudo 2026-11-29).
-    Table("TBL_BUILDING_OPENING", "開口部", "POLYLINE", writable=True, setting="sight.openings", fields=(
+    Table("TBL_BUILDING_OPENING", "開口部", "POLYLINE", writable=True, setting="buildings.openings", fields=(
         F("OPENING_ID", "開口部ID", "TEXT", 64, "id"),
         F("OPENING_NAME", "口の名前", "TEXT", 255, "name"),
         F("OPENING_KIND", "口の種類", "TEXT", 16, "kind"),
@@ -635,16 +635,26 @@ TABLES = (
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "namedArea"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
-    Table("TBL_BUILDING_FOOTPRINT", "建物の平面形", "POLYGON", writable=False, setting="sight.footprints", fields=(
+    # 建物台帳 (2026-11-29 tsudo「ミカゲとして汎用的に建物を管理したい」): TBL_BUILDING_FOOTPRINT made the ledger, written
+    # from the plugin too (outlines as well); its use is a category of TBL_AREA_CATEGORY (the named areas' own source), and
+    # each change a row of TBL_BUILDING_CHANGE (the outline before a change of it as its shape).
+    Table("TBL_BUILDING", "建物台帳", "POLYGON", writable=True, setting="buildings", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
         F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
+        F("CATEGORY_ID", "用途（カテゴリー）", "TEXT", 64, "category"),
+        F("BUILDING_STATE", "状態", "TEXT", 16, "state"),
+        F("STATE_DATE", "状態の確認日", "DATE", None, "stateDate"),
         F("HEIGHT_M", "高さ（m）", "DOUBLE", None, "height"),
         F("EAVE_HEIGHT_M", "軒の高さ（m）", "DOUBLE", None, "eave"),
+        F("LEVELS", "階数", "SHORT", None, "levels"),
         F("BASE_ELEVATION", "地面の標高（m）", "DOUBLE", None, "base"),
+        F("HEIGHT_SOURCE", "高さのもと", "TEXT", 255, "heightSource"),
+        F("MANUAL_FIELDS", "手で直した項目", "TEXT", 255, "manual"),
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
-    Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=False, setting="sight.buildings3d", fields=(
+    Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=False, setting="buildings.threeD", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
         F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
         F("LOD", "詳細度", "SHORT", None, "lod"),
@@ -652,12 +662,21 @@ TABLES = (
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
     )),
-    Table("TBL_BUILDING_AREA_LINK", "建物と地名の紐付け", None, writable=False, setting="sight.areaLinks", fields=(
+    Table("TBL_BUILDING_AREA_LINK", "建物と地名の紐付け", None, writable=False, setting="buildings.areaLinks", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "building"),
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "namedArea"),
         F("LINK_KIND", "関係", "TEXT", 16, "kind"),
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
+    Table("TBL_BUILDING_CHANGE", "建物の変更記録", "POLYGON", writable=True, setting="buildings.changes", fields=(
+        F("CHANGE_ID", "変更ID", "TEXT", 64, "id"),
+        F("BUILDING_ID", "建物ID", "TEXT", 64, "building"),
+        F("FIELD_NAME", "項目", "TEXT", 64, "field"),
+        F("OLD_VALUE", "前の値", "TEXT", 2000, "old"),
+        F("NEW_VALUE", "新しい値", "TEXT", 2000, "new"),
+        F("CHANGE_SOURCE", "確認のもと", "TEXT", 255, "source"),
+        F("IMAGE_ID", "確認した画像", "TEXT", 255, "image"),
     )),
 )
 
@@ -699,7 +718,8 @@ INDEXES = {
     "TBL_FEATURE_USE": ("USE_DATE", "SEND_ID"),
     "TBL_BUILDING_OPENING": ("OPENING_ID", "BUILDING_ID"),
     "TBL_SIGHT_TARGET": ("TARGET_ID", "OPENING_ID"),
-    "TBL_BUILDING_FOOTPRINT": ("BUILDING_ID",),
+    "TBL_BUILDING": ("BUILDING_ID", "CATEGORY_ID"),
+    "TBL_BUILDING_CHANGE": ("BUILDING_ID",),
     "TBL_BUILDING_3D": ("BUILDING_ID",),
     "TBL_BUILDING_AREA_LINK": ("BUILDING_ID", "NAMED_AREA_ID"),
 }
@@ -826,9 +846,15 @@ def plugin_config(urls: dict) -> dict:
         config["aiResultSources"] = [{"url": urls["TBL_AI_RESULT"], "fields": _fields_of("TBL_AI_RESULT")}]
     if has("TBL_DETECTION"):
         config["detectionOutputs"] = [{"url": urls["TBL_DETECTION"], "fields": _fields_of("TBL_DETECTION")}]
-    sight = {key: urls[t] for key, t in (("openings", "TBL_BUILDING_OPENING"), ("targets", "TBL_SIGHT_TARGET"),
-                                         ("footprints", "TBL_BUILDING_FOOTPRINT"), ("buildings3d", "TBL_BUILDING_3D"),
-                                         ("areaLinks", "TBL_BUILDING_AREA_LINK")) if t in urls}
+    if has("TBL_BUILDING"):
+        # 建物台帳 (2026-11-29): the ledger and the tables pointing at it; 見通し reads them from here.
+        config["buildings"] = {"url": urls["TBL_BUILDING"], **{key: urls[t] for key, t in (
+            ("threeD", "TBL_BUILDING_3D"), ("areaLinks", "TBL_BUILDING_AREA_LINK"), ("changes", "TBL_BUILDING_CHANGE"),
+            ("openings", "TBL_BUILDING_OPENING")) if t in urls}}
+        sight = {key: urls[t] for key, t in (("targets", "TBL_SIGHT_TARGET"),) if t in urls}
+    else:
+        sight = {key: urls[t] for key, t in (("openings", "TBL_BUILDING_OPENING"), ("targets", "TBL_SIGHT_TARGET"),
+                                             ("buildings3d", "TBL_BUILDING_3D"), ("areaLinks", "TBL_BUILDING_AREA_LINK")) if t in urls}
     if sight:
         config["sight"] = sight
     if has("TBL_PLACE_NAME"):

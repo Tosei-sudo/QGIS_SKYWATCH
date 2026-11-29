@@ -10,13 +10,22 @@ written.
 - TBL_SIGHT_TARGET (points, written): the points to see inside, their height,
   the opening they are seen through, and the obstacle typed in where there
   are no buildings.
-- TBL_BUILDING_FOOTPRINT (polygons, read): footprints and heights, raised to
-  boxes where there is no 3D.
+- TBL_BUILDING (polygons, read here; the building ledger, core/buildings.py,
+  2026-11-29 in the place of TBL_BUILDING_FOOTPRINT): footprints and
+  heights, raised to boxes where there is no 3D. A building whose state is
+  解体済み is left out, its 3D too; a 3D building whose height in the ledger
+  is not the 3D's own has its eaves and roof moved up or down by the
+  difference (tsudo 2026-11-29: 軒と屋根を上げ下げする), its roof's shape and
+  the holes in its walls kept.
 - TBL_BUILDING_3D (multipatch, read): the buildings' own faces (LOD1–3; an
   LOD3's doors and windows are holes in its walls, openings without a row).
 - TBL_BUILDING_AREA_LINK (table, read): which named areas (TBL_NAMED_AREA)
   each building is linked to, and how (所属・隣接・関連): a building may be in
   several (a base in a port), a row each (tsudo 2026-11-29).
+
+The settings file's `buildings` (the ledger) gives the footprints, the 3D,
+the links and the openings when it is there (core/config.py), `sight` the
+rest.
 
 Both openings and targets are written by those who plan and those who read
 the images (tsudo 2026-11-29: 計画担当と判読担当の両方; core/roles.py
@@ -61,6 +70,10 @@ DEFAULT_BUILDING3D_FIELDS = {
 }
 #: TBL_BUILDING_AREA_LINK: a building and a named area it is linked to, one row each (tsudo 2026-11-29: 1 棟が複数の地名に入る).
 DEFAULT_AREA_LINK_FIELDS = {"building": "BUILDING_ID", "namedArea": "NAMED_AREA_ID", "kind": "LINK_KIND", "source": "SOURCE", "note": "NOTE"}
+#: The ledger's state of a building pulled down (core/buildings.py DEMOLISHED): left out of the window.
+DEMOLISHED_STATE = "解体済み"
+#: A 3D building's height differing from the ledger's by this much (m) or more is moved to it.
+LIFT_MIN = 0.1
 #: How a building is linked to a named area (LINK_KIND): in it, next to it, otherwise.
 LINK_KINDS = ("所属", "隣接", "関連")
 NEEDED_OPENING = ("id", "facing", "top")
@@ -724,9 +737,11 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                    cancelled: Optional[Callable[[], bool]] = None) -> BuildingsRead:
     """
     The buildings within the radius of a point: the 3D ones (TBL_BUILDING_3D)
-    as their faces, then the footprints (TBL_BUILDING_FOOTPRINT) of the
-    others raised to their heights. Heights are put on the ground at the
-    point: the base of the building holding it, else the lowest base around.
+    as their faces (their roofs moved to the ledger's heights, lift_roof),
+    then the footprints (TBL_BUILDING, the ledger) of the others raised to
+    their heights; those 解体済み left out. Heights are put on the ground at
+    the point: the base of the building holding it, else the lowest base
+    around.
     """
     out = BuildingsRead()
     to_local = sky.local_of(lon_lat)
@@ -761,26 +776,39 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 raise
             out.problems.append(f"建物の 3D を読めない: {error}")
     raw_fp: list[tuple[str, str, float, Optional[float], list]] = []
+    #: The ledger's heights (a 3D building's moved to it) and the buildings pulled down (left out).
+    heights: dict[str, float] = {}
+    gone: set[str] = set()
     if settings.footprints is not None:
         s = settings.footprints
         try:
-            info = _layer(client, s, NEEDED_FOOTPRINT, "建物の平面形のテーブル", token)
+            info = _layer(client, s, NEEDED_FOOTPRINT, "建物台帳", token)
+            state = s.fields.get("state")
             for r in _query(client, s, lon_lat, settings.radius, token, {}, cancelled):
                 a = r.get("attributes") or {}
+                bid = _text(a.get(s.fields["id"])) or f"FP-{_oid(a, info.object_id_field)}"
+                if state and _text(a.get(state)) == DEMOLISHED_STATE:
+                    gone.add(bid)
+                    continue
                 height = _number(a.get(s.fields["height"]))
                 rings = [ring for ring in _footprint_rings(r.get("geometry")) if len(ring) >= 3]
-                if height is None or height <= 0 or not rings:
+                if height is None or height <= 0:
                     continue
-                bid = _text(a.get(s.fields["id"])) or f"FP-{_oid(a, info.object_id_field)}"
+                heights[bid] = height
+                if not rings:
+                    continue
                 base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
                 raw_fp.append((bid, _text(a.get(s.fields.get("name", ""))), height, base, rings, ()))
         except EsriError as error:
             if "取消" in str(error):
                 raise
-            out.problems.append(f"建物の平面形を読めない: {error}")
+            out.problems.append(f"建物台帳を読めない: {error}")
     # The 3D buildings in local metres (heights as read), their outline the hull of their points.
     made3d = []
+    lifted = 0
     for bid, name, lod, base, local, areas in raw3d:
+        if bid in gone:
+            continue
         pts = [p for poly in local for ring in poly for p in ring]
         low = min(p[2] for p in pts)
         if base is not None and abs(low) < 0.5 and abs(base - low) > 1.0:
@@ -788,6 +816,13 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
             local = [[[(x, y, z + base) for x, y, z in ring] for ring in poly] for poly in local]
             pts = [p for poly in local for ring in poly for p in ring]
             low = base
+        if bid in heights:
+            # From its foot: its base (a canopy's roof stands above it), else its lowest point.
+            foot = base if base is not None and base <= low + 0.05 else low
+            local, moved = lift_roof(local, foot, heights[bid])
+            if moved:
+                lifted += 1
+                pts = [p for poly in local for ring in poly for p in ring]
         made3d.append((bid, name, lod, base if base is not None else low, local, sky.convex_hull(pts), max(p[2] for p in pts), areas))
     fp_local = []
     ids3d = {m[0] for m in made3d}
@@ -835,8 +870,42 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
         parts.append(f"3D で {n3d} 棟")
     if nfp:
         parts.append(f"平面形と高さで {nfp} 棟")
+    if lifted:
+        parts.append(f"台帳の高さで屋根を上げ下げ {lifted} 棟")
+    if gone:
+        parts.append(f"解体済み {len(gone)} 棟は除いた")
     out.text = "・".join(parts)
     return out
+
+
+def lift_roof(polygons: list, low: float, height: float) -> tuple[list, float]:
+    """
+    A 3D building's faces (local x, y, z) with its eaves and roof moved up or
+    down so that its top is `height` above its foot `low` (tsudo 2026-11-29:
+    軒と屋根を上げ下げする): every point from the lowest of its roofs (the faces
+    facing up, off the ground) up moves by the difference, the points below
+    (the walls' feet, the doors and windows) stay. The eaves stay 0.3 m
+    above the highest point left. The faces and how far they moved (0 when
+    the heights are within LIFT_MIN).
+    """
+    pts = [p for poly in polygons for ring in poly for p in ring]
+    if not pts:
+        return polygons, 0.0
+    top = max(p[2] for p in pts)
+    delta = height - (top - low)
+    if abs(delta) < LIFT_MIN:
+        return polygons, 0.0
+    roofs = [p[2] for poly in polygons if poly and len(poly[0]) >= 3 and abs(float(sky.newell(np.asarray(poly[0]))[2])) > 0.3
+             and min(q[2] for q in poly[0]) > low + 0.3 for p in poly[0]]
+    eave = min(roofs) if roofs else top
+    cut = eave - 0.05
+    below = [p[2] for p in pts if p[2] < cut]
+    floor = max([low] + [z for z in below if z > low + 0.05]) + 0.3
+    delta = max(delta, floor - eave)
+    if abs(delta) < LIFT_MIN:
+        return polygons, 0.0
+    moved = [[[(x, y, z + delta if z >= cut else z) for x, y, z in ring] for ring in poly] for poly in polygons]
+    return moved, delta
 
 
 def opening_rect(opening: Opening, origin: Sequence[float]) -> Optional[sky.OpeningRect]:

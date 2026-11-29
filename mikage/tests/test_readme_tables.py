@@ -5,7 +5,7 @@ import os
 import re
 import unicodedata
 
-from mikage.core import edit_stamp, events, feature_use, interests, reference_info, roles
+from mikage.core import buildings, edit_stamp, events, feature_use, interests, reference_info, roles
 from mikage.core.geo_fix import DEFAULT_FIX_FIELDS
 from mikage.core.image_reviews import DEFAULT_REVIEW_FIELDS
 from mikage.core.obs import alerts
@@ -55,7 +55,8 @@ DEFAULTS = {
     "TBL_FEATURE_USE": feature_use.DEFAULT_FIELDS,
     "TBL_BUILDING_OPENING": sight_data.DEFAULT_OPENING_FIELDS,
     "TBL_SIGHT_TARGET": sight_data.DEFAULT_TARGET_FIELDS,
-    "TBL_BUILDING_FOOTPRINT": sight_data.DEFAULT_FOOTPRINT_FIELDS,
+    "TBL_BUILDING": buildings.DEFAULT_BUILDING_FIELDS,
+    "TBL_BUILDING_CHANGE": buildings.DEFAULT_CHANGE_FIELDS,
     "TBL_BUILDING_3D": sight_data.DEFAULT_BUILDING3D_FIELDS,
     "TBL_BUILDING_AREA_LINK": sight_data.DEFAULT_AREA_LINK_FIELDS,
 }

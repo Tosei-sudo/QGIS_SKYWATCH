@@ -21,12 +21,13 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from mikage.core.buildings import DEFAULT_BUILDING_FIELDS, building_settings_of
+from mikage.core.config import sight_with_buildings
 from mikage.core.esri import EsriClient
 from mikage.core.plan import sight_sky as sky
 from mikage.core.plan.sight import window_text
 from mikage.core.plan.sight_data import (
-    DEFAULT_BUILDING3D_FIELDS, DEFAULT_FOOTPRINT_FIELDS, DEFAULT_OPENING_FIELDS, load_buildings, load_openings, opening_rect,
-    sight_settings_of, unsaved_holes,
+    DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, load_buildings, load_openings, opening_rect, unsaved_holes,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -93,6 +94,8 @@ def test_the_sample_becomes_buildings_by_the_rules_on_the_cards(made):
     files = {b["id"]: b for b in made["file"]["buildings"]}
     roofs = [f for f in files["OSM-w1004"]["faces"] if f["kind"] == "roof"]
     assert sorted(round(f["rings"][0][0][2]) for f in roofs) == [5, 20]
+    # The levels (building:levels) for the ledger.
+    assert (files["OSM-w1001"]["levels"], files["OSM-w1003"]["levels"], files["OSM-w1002"]["levels"]) == (2, 1, None)
     school = files["OSM-r2001"]
     assert [len(f["rings"]) for f in school["faces"] if f["kind"] != "wall"] == [2, 2] and len(school["footprint"]) == 2
     # No roof:shape: a flat roof at the height.
@@ -187,21 +190,22 @@ def _fake_service(file: dict, form: str):
     types = {n: S for n in DEFAULT_OPENING_FIELDS.values()}
     types.update(FACING_AZIMUTH=D, BOTTOM_HEIGHT_M=D, TOP_HEIGHT_M=D, STATE_DATE=T)
     fake.add_layer(f"{REST}/0", FakeLayer(types, "esriGeometryPolyline"))
-    types = {n: S for n in DEFAULT_FOOTPRINT_FIELDS.values()}
-    types.update(HEIGHT_M=D, EAVE_HEIGHT_M=D, BASE_ELEVATION=D, SOURCE_DATE=T)
+    types = {n: S for n in DEFAULT_BUILDING_FIELDS.values()}
+    types.update(HEIGHT_M=D, EAVE_HEIGHT_M=D, BASE_ELEVATION=D, SOURCE_DATE=T, STATE_DATE=T, LEVELS=I)
     fake.add_layer(f"{REST}/2", FakeLayer(types, "esriGeometryPolygon"))
     types = {n: S for n in DEFAULT_BUILDING3D_FIELDS.values()}
     types.update(LOD=I, BASE_ELEVATION=D, SOURCE_DATE=T)
     fake.add_layer(f"{REST}/3", FakeLayer(types, "esriGeometryMultiPatch"))
-    fp, b3, op = ib._fields(ib.FOOTPRINT), ib._fields(ib.BUILDING3D), ib._fields(ib.OPENING)
+    fp, b3, op = ib._fields(ib.LEDGER), ib._fields(ib.BUILDING3D), ib._fields(ib.OPENING)
     for b in file["buildings"]:
-        fake.layers[f"{REST}/2"].add({fp["id"]: b["id"], fp["height"]: b["height"], fp["base"]: 0.0}, ib.footprint_json(b))
+        fake.layers[f"{REST}/2"].add({fp["id"]: b["id"], fp["height"]: b["height"], fp["base"]: 0.0, fp["state"]: ib.kind_state(b)},
+                                     ib.footprint_json(b))
         fake.layers[f"{REST}/3"].add({b3["id"]: b["id"], b3["lod"]: b["lod"], b3["base"]: 0.0}, ib.multipatch_json(b, form))
     for o in file["openings"]:
         fake.layers[f"{REST}/0"].add({op["id"]: o["id"], op["kind"]: o["kind"], op["building"]: o["building"], op["facing"]: o["facing"],
                                       op["bottom"]: o["bottom"], op["top"]: o["top"], op["state"]: "不明"}, ib.opening_json(o))
     problems = []
-    settings = sight_settings_of({"openings": f"{REST}/0", "footprints": f"{REST}/2", "buildings3d": f"{REST}/3"}, problems)
+    settings = sight_with_buildings(None, building_settings_of({"url": f"{REST}/2", "threeD": f"{REST}/3", "openings": f"{REST}/0"}, problems))
     assert problems == []
     return EsriClient(fake), settings
 
@@ -293,6 +297,8 @@ class _Cursor:
 
     def updateRow(self, row):  # noqa: N802
         self.current.update(dict(zip(self.fields, row)))
+        if self.current.get("SHAPE@") is not None:
+            self.current["SHAPE@JSON"] = json.dumps(self.current["SHAPE@"].JSON)
 
     def deleteRow(self):  # noqa: N802
         self.deleted.append(self.current)
@@ -312,6 +318,12 @@ def _matches(row, where) -> bool:
         if m:
             values = re.findall(r"'((?:[^']|'')*)'", m.group(2))
             if str(row.get(m.group(1))) not in [v.replace("''", "'") for v in values]:
+                return False
+            continue
+        m = re.match(r"(\w+) LIKE '((?:[^']|'')*)'$", clause.strip())
+        if m:
+            pattern = re.escape(m.group(2).replace("''", "'")).replace("%", ".*")
+            if not re.fullmatch(pattern, str(row.get(m.group(1)))):
                 return False
             continue
         m = re.match(r"(\w+) = '((?:[^']|'')*)'$", clause.strip())
@@ -342,27 +354,38 @@ def _arcpy(tables: dict):
                          InsertCursor=lambda path, fields: _Cursor(tables[path], fields))
     return SimpleNamespace(
         AsShape=as_shape, Exists=lambda p: p in tables, da=da, SpatialReference=lambda code: SimpleNamespace(factoryCode=code),
-        Describe=lambda p: SimpleNamespace(spatialReference=SimpleNamespace(factoryCode=4326), isVersioned=False, editorTrackingEnabled=False),
+        Describe=lambda p: SimpleNamespace(spatialReference=SimpleNamespace(factoryCode=4326), isVersioned=False, editorTrackingEnabled=False,
+                                           **({"shapeType": _table(p).geometry.title()} if _table(p).geometry else {})),
         ListFields=lambda p: [SimpleNamespace(name=f.name, type="String") for f in schema_fields(p)],
     )
 
 
-def schema_fields(path):
+def _table(path):
     name = path.rsplit("\\", 1)[-1]
-    t = next(t for t in ib.schema.TABLES if t.name == name)
+    return next(t for t in ib.schema.TABLES if t.name == name)
+
+
+def schema_fields(path):
+    t = _table(path)
     return list(t.fields) + (list(ib.schema.EDIT_FIELDS) if t.writable else [])
+
+
+def _box(cx, cy, half=0.0003):
+    return [[cx - half, cy - half], [cx - half, cy + half], [cx + half, cy + half], [cx + half, cy - half], [cx - half, cy - half]]
 
 
 @needs_node
 def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     ws = "C:\\gis\\test.gdb"
-    tables = {f"{ws}\\{t}": [] for t in (ib.FOOTPRINT, ib.BUILDING3D, ib.OPENING, ib.AREA_LINK, ib.NAMED_AREA)}
-    file = made["file"]
+    tables = {f"{ws}\\{t}": [] for t in (ib.LEDGER, ib.CHANGE, ib.BUILDING3D, ib.OPENING, ib.AREA_LINK, ib.NAMED_AREA, ib.CATEGORY)}
+    file = json.loads(json.dumps(made["file"]))
     warehouse = next(b for b in file["buildings"] if b["id"] == "OSM-w1001")
     cx, cy = ib.centre_of(warehouse)
-    area = {"rings": [[[cx - 0.0003, cy - 0.0003], [cx - 0.0003, cy + 0.0003], [cx + 0.0003, cy + 0.0003], [cx + 0.0003, cy - 0.0003],
-                       [cx - 0.0003, cy - 0.0003]]]}
-    tables[f"{ws}\\{ib.NAMED_AREA}"].append({"NAMED_AREA_ID": "NA-000102", "SHAPE@JSON": json.dumps(area)})
+    tables[f"{ws}\\{ib.NAMED_AREA}"].append({"NAMED_AREA_ID": "NA-000102", "SHAPE@JSON": json.dumps({"rings": [_box(cx, cy)]})})
+    # The uses: the named areas' categories, matched by their English name (an inactive one not).
+    tables[f"{ws}\\{ib.CATEGORY}"] += [{"CATEGORY_ID": "WAREHOUSE", "CATEGORY_NAME_EN": "Warehouse", "ACTIVE": 1},
+                                       {"CATEGORY_ID": "HANGAR", "CATEGORY_NAME_EN": "hangar", "ACTIVE": 0},
+                                       {"CATEGORY_ID": "SCHOOL", "CATEGORY_NAME_EN": "school", "ACTIVE": 1}]
     # A link put in by hand before: kept.
     tables[f"{ws}\\{ib.AREA_LINK}"].append({"BUILDING_ID": "OSM-w1001", "NAMED_AREA_ID": "NA-000101", "LINK_KIND": "関連", "SOURCE": "手入力"})
     arcpy = _arcpy(tables)
@@ -370,24 +393,66 @@ def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     counts = ib.import_file(arcpy, file, ws, log=logged.append)
     # rings make a polygon in this ArcPy: parts (outer and inner rings) taken for the 3D.
     assert counts["method"] == "parts" and counts["shapes3d"] == 9 and any("parts: ○" in x for x in logged)
-    fp, b3, op = (tables[f"{ws}\\{t}"] for t in (ib.FOOTPRINT, ib.BUILDING3D, ib.OPENING))
-    assert len(fp) == 9 and len(b3) == 9 and len(op) == 2
-    row = next(r for r in fp if r["BUILDING_ID"] == "OSM-w1001")
-    assert (row["HEIGHT_M"], row["SOURCE"], row["SOURCE_DATE"].year, row["SHAPE@"].type) == (6, "OSM（高さは階数から推定）", 2026, "polygon")
+    ledger, changes, b3, op = (tables[f"{ws}\\{t}"] for t in (ib.LEDGER, ib.CHANGE, ib.BUILDING3D, ib.OPENING))
+    assert len(ledger) == 9 and len(b3) == 9 and len(op) == 2 and counts["ledgerAdded"] == 9 and counts["categories"] == 2
+    row = next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1001")
+    assert (row["BUILDING_NAME"], row["CATEGORY_ID"], row["BUILDING_STATE"], row["HEIGHT_M"], row["LEVELS"], row["HEIGHT_SOURCE"],
+            row["SOURCE"], row["SOURCE_DATE"].year, row["SHAPE@"].type, row["CREATED_USER"] != "") == (
+        "第1倉庫", "WAREHOUSE", "使用中", 6, 2, "OSM（高さは階数から推定）", "OSM", 2026, "polygon", True)
+    uses = {r["BUILDING_ID"]: r["CATEGORY_ID"] for r in ledger}
+    assert uses["OSM-w1007"] is None and uses["OSM-r2001"] == "SCHOOL"
+    # One change row a building added, from the import.
+    assert len(changes) == 9 and {c["FIELD_NAME"] for c in changes} == {"ADDED"}
+    assert {c["CHANGE_SOURCE"] for c in changes} == {"取り込み（OSM 2026-11-29）"}
+    assert next(c for c in changes if c["BUILDING_ID"] == "OSM-w1001")["NEW_VALUE"] == "第1倉庫"
     assert {r["LOD"] for r in b3} == {1, 2, 3} and all(r["SHAPE@"].type == "multipatch" for r in b3)
     door = next(r for r in op if r["BUILDING_ID"] == "OSM-w1001")
     assert (door["OPEN_STATE"], door["OPENING_KIND"], door["TOP_HEIGHT_M"], door["CREATED_USER"] != "") == ("不明", "扉", 2.4, True)
     links = tables[f"{ws}\\{ib.AREA_LINK}"]
     assert sorted((r["BUILDING_ID"], r["NAMED_AREA_ID"], r["SOURCE"]) for r in links) == [
         ("OSM-w1001", "NA-000101", "手入力"), ("OSM-w1001", "NA-000102", ib.AUTO_LINK)]
-    # Someone checked the door (開) and named it; the area import again: the rows replaced, their 開閉 and name kept.
+    # Again with nothing changed: nothing to put right.
+    counts = ib.import_file(arcpy, file, ws, log=logged.append, dry_run=True)
+    assert (counts["ledgerNew"], counts["ledgerChanged"], counts["keptByHand"]) == (0, 0, 0)
+    # Someone put the warehouse's height right from an image (marked as edited by hand) and wrote a note, and checked the door
+    # (開) and named it. OSM's house is taller now and its outline moved; a building in the area no longer in OSM.
+    row.update(HEIGHT_M=7.5, MANUAL_FIELDS="HEIGHT_M", NOTE="影から 7.5 m")
     door.update(OPEN_STATE="開", OPENING_NAME="東の搬入口", STATE_SOURCE="画像 2026-11-28")
+    house = next(b for b in file["buildings"] if b["id"] == "OSM-w1002")
+    house["height"] = 9
+    house["footprint"] = [[[p[0] + 0.00001, p[1]] for p in r] for r in house["footprint"]]
+    old_house = next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1002")["SHAPE@JSON"]
+    ledger.append({"BUILDING_ID": "OSM-w9999", "BUILDING_STATE": "使用中", "SHAPE@JSON": json.dumps({"rings": [_box(cx, cy, 0.00005)]})})
+    ledger.append({"BUILDING_ID": "OSM-w8888", "BUILDING_STATE": "使用中", "SHAPE@JSON": json.dumps({"rings": [_box(cx + 1, cy, 0.00005)]})})
+    pts = [p for b in file["buildings"] for r in b["footprint"] for p in r]
+    file["bbox"] = {"s": min(p[1] for p in pts), "w": min(p[0] for p in pts), "n": max(p[1] for p in pts), "e": max(p[0] for p in pts)}
+    logged.clear()
+    before = len(changes)
     counts = ib.import_file(arcpy, file, ws, log=logged.append)
-    assert (len(fp), len(b3), len(op)) == (9, 9, 2)
-    assert counts["footprintsReplaced"] == 9 and counts["openingsUpdated"] == 2 and counts["openingsAdded"] == 0
+    assert (len(ledger), len(b3), len(op)) == (11, 9, 2)
+    assert (row["HEIGHT_M"], row["MANUAL_FIELDS"], row["NOTE"]) == (7.5, "HEIGHT_M", "影から 7.5 m") and counts["keptByHand"] == 1
+    assert counts["ledgerChanged"] == 1 and counts["ledgerUpdated"] == 1
+    new = changes[before:]
+    assert sorted((c["BUILDING_ID"], c["FIELD_NAME"], c["OLD_VALUE"], c["NEW_VALUE"][:2]) for c in new) == [
+        ("OSM-w1002", "HEIGHT_M", "8", "9"), ("OSM-w1002", "SHAPE", ib.outline_text(json.loads(old_house)["rings"]), "面積")]
+    # The outline before kept as the change's shape.
+    shape_row = next(c for c in new if c["FIELD_NAME"] == "SHAPE")
+    assert ib.same_outline(shape_row["SHAPE@"].JSON["rings"], json.loads(old_house)["rings"])
+    assert ib.same_outline(json.loads(next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1002")["SHAPE@JSON"])["rings"], house["footprint"])
+    # The building no longer in OSM is listed, not deleted (the one outside the area not at all).
+    assert counts["notInFile"] == 1 and any("OSM-w9999" in x and "OSM-w8888" not in x for x in logged)
     door = next(r for r in op if r["BUILDING_ID"] == "OSM-w1001")
     assert (door["OPEN_STATE"], door["OPENING_NAME"], door["STATE_SOURCE"]) == ("開", "東の搬入口", "画像 2026-11-28")
+    assert counts["openingsUpdated"] == 2 and counts["openingsAdded"] == 0
     assert len(links) == 2 and counts["linksReplaced"] == 1 and counts["linksKeptByHand"] == 1
+    # A building now under construction in OSM: its state follows (not edited by hand).
+    house["kind"] = "construction"
+    before = len(changes)
+    ib.import_file(arcpy, file, ws, log=logged.append)
+    assert next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1002")["BUILDING_STATE"] == "建設中"
+    # (Its 状態の確認日 already the file's day: one row.)
+    assert [(c["BUILDING_ID"], c["FIELD_NAME"], c["OLD_VALUE"], c["NEW_VALUE"]) for c in changes[before:]] == [
+        ("OSM-w1002", "BUILDING_STATE", "使用中", "建設中")]
     # Without the 3D table: the rest still goes in, said in the log.
     del tables[f"{ws}\\{ib.BUILDING3D}"]
     logged.clear()

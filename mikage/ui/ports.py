@@ -148,6 +148,8 @@ class OrgAreasPort(Protocol):
     settings: Any
     areas: Optional[list]
     loading: bool
+    #: The categories (TBL_AREA_CATEGORY, core/named_areas.AreaCategory) as read (none before): the buildings' uses too.
+    categories: list
 
     def load(self, then: Optional[Callable[[], Any]] = None) -> None: ...
 
@@ -191,6 +193,16 @@ class ReferencesPort(Protocol):
     def unlink(self, links: Sequence, then: Optional[Callable[[], Any]] = None) -> None: ...
 
 
+class BuildingsPort(Protocol):
+    """建物 (ui/buildings_dock.py): the building ledger."""
+
+    def show_building(self, building_id: str, known: Any = None) -> None:
+        """A building shown and chosen in the dock (見通し's 「建物ドックで開く」)."""
+
+    def building_at(self, lon: float, lat: float) -> None:
+        """The building holding a point chosen in the dock."""
+
+
 class NoticesPort(Protocol):
     """通知 (ui/notices_dock.py)."""
 
@@ -228,6 +240,7 @@ class Ports:
         self.requests: Callable[[], Optional[RequestsPort]] = _none
         self.events: Callable[[], Optional[EventsPort]] = _none
         self.references: Callable[[], Optional[ReferencesPort]] = _none
+        self.buildings: Callable[[], Optional[BuildingsPort]] = _none
         self.notices: Callable[[], Optional[NoticesPort]] = _none
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
