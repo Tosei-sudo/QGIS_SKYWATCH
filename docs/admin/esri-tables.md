@@ -1017,7 +1017,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING`（建物台帳）
 
-建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で 3D のないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）。以前の `TBL_BUILDING_FOOTPRINT`（`sight.footprints`）はこの表に置き換えた（`sight.footprints` も読む）。
+建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で 3D のないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）。以前の `TBL_BUILDING_FOOTPRINT`（`sight.footprints`）はこの表に置き換えた（`sight.footprints` も読む）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |

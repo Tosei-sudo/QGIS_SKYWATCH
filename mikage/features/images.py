@@ -118,6 +118,8 @@ class Images(Feature):
         host.central.add_view(NOTICE_FEED, tr("新着画像"), icon("notice_feed"), host.notice_feed)
         notices.show_feed = self.show_notice_feed
         notices.unread_changed = unread
+        # 通知 ▸ 建物 (建物台帳 段階 3): a building whose state changed opened in 「建物」 (its port).
+        notices.buildings.open_building = self._open_building
         # 組織の関心地域's 「撮像依頼…」 and each area's requests: those of 撮像依頼 (read again there: counted again).
         interests = docks.get("SatObsInterests")
         if interests is not None and interests.org is not None:
@@ -137,6 +139,11 @@ class Images(Feature):
         self.iface.addCustomActionForLayerType(host.similar_action, "", QgsMapLayerType.RasterLayer, False)
         QgsProject.instance().layersAdded.connect(self._layers_added)
         self._layers_added(QgsProject.instance().mapLayers().values())
+
+    def _open_building(self, building_id: str) -> None:
+        buildings = self.ports.buildings()
+        if buildings is not None:
+            buildings.show_building(building_id)
 
     def _alerts_to_observations(self, feed, observations) -> None:
         """通知 ▸ 通報 with 観測記録: the reports highlighted there, and opened there."""

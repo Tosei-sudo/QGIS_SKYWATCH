@@ -35,6 +35,7 @@ from ..qgis_io.catalog_io import Cancelled, RecordImages, add_or_choose, footpri
 from ..qgis_io.geometry import from_wgs84
 from ..qgis_io.tasks import error_text, run_task
 from .alert_feed import AlertFeed
+from .building_feed import BuildingFeed
 from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .list_views import column_menus
 from .watch_dialog import PointWatchDialog, WatchAreaDialog, WatchDialog
@@ -135,9 +136,17 @@ class NoticesDock(PluginDock):
         self.alerts = AlertFeed(context)
         self.alerts.message_bar = lambda: self.iface.messageBar()
         self.alerts_tab = tabs.addTab(self.alerts, self.tr("通報"))
+        # 建物 (建物台帳 段階 3): the buildings whose state became 建設中・解体済み, read again while the dock is shown.
+        self.buildings = BuildingFeed(context)
+        self.buildings_tab = tabs.addTab(self.buildings, self.tr("建物"))
+        tabs.setTabVisible(self.buildings_tab, self.buildings.settings() is not None)
         self.tabs = tabs
         self.alerts.unseen_changed.connect(self._alerts_unseen)
+        self.buildings.unseen_changed.connect(self._buildings_unseen)
         tabs.currentChanged.connect(lambda i: (self.alerts.seen(), self.alerts.looked_at()) if i == self.alerts_tab else None)
+        tabs.currentChanged.connect(lambda i: (self.buildings.seen(), self.buildings.looked_at()) if i == self.buildings_tab else None)
+        self.buildings.watched = lambda: self.tabs.currentIndex() == self.buildings_tab and \
+            QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
         # The 通報 list polled half as often while another tab is chosen or QGIS is not in front (2026-11-19, 200 people).
         self.alerts.watched = lambda: self.tabs.currentIndex() == self.alerts_tab and \
             QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
@@ -165,6 +174,10 @@ class NoticesDock(PluginDock):
         self._shown_changed(False)
 
     def _shown_changed(self, shown: bool) -> None:
+        if shown != self.buildings.active:
+            self.buildings.set_active(shown and not self._closed)
+            if shown and self.tabs.currentIndex() == self.buildings_tab:
+                self.buildings.seen()
         if shown == self.alerts.active:
             return
         self.alerts.set_active(shown and not self._closed)
@@ -182,8 +195,16 @@ class NoticesDock(PluginDock):
             n = 0
         self.tabs.setTabText(self.alerts_tab, self.tr("通報") + (f"（{n}）" if n else ""))
 
+    def _buildings_unseen(self, n: int) -> None:
+        if n and self.isVisible() and self.tabs.currentIndex() == self.buildings_tab:
+            self.buildings.unseen = set()
+            n = 0
+        self.tabs.setTabText(self.buildings_tab, self.tr("建物") + (f"（{n}）" if n else ""))
+
     def _config_changed(self) -> None:
         self.alerts.reset()
+        self.tabs.setTabVisible(self.buildings_tab, self.buildings.settings() is not None)
+        self.buildings.reset()
         minutes = self.context.config.watch_interval
         self.timer.start(int(minutes * 60 * 1000))
         self.refresh()
@@ -637,6 +658,7 @@ class NoticesDock(PluginDock):
             task.cancel()
         self.timer.stop()
         self.alerts.close_down()
+        self.buildings.close_down()
         try:
             QApplication.instance().applicationStateChanged.disconnect(self._app_state)
         except (TypeError, RuntimeError, AttributeError):

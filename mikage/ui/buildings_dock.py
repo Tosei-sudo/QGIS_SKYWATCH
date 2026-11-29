@@ -66,6 +66,8 @@ COLUMNS = ("建物名", "用途", "状態", "高さ", "階数", "建物 ID")
 HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認のもと", "誰")
 #: The records of 観測記録 at the building (BUILDING_ID).
 RECORD_COLUMNS = ("撮像日時", "モノ", "種別", "活動", "画像")
+#: The states it went through (段階 3), the oldest first.
+STATE_COLUMNS = ("時期", "状態", "確認のもと", "誰")
 #: The outlines' colours by state ("" and 不明 the last), and the one chosen.
 STATE_COLORS = {bl.IN_USE: "#2563eb", bl.BUILDING_UP: "#f59e0b", bl.DEMOLISHED: "#9ca3af", bl.UNKNOWN: "#7c3aed"}
 CHOSEN_COLOR = "#f97316"
@@ -367,6 +369,15 @@ class BuildingsDock(PluginDock):
         self.history.horizontalHeader().setStretchLastSection(True)
         self.history.setMinimumHeight(110)
         self.history_tab = self.lower_tabs.addTab(self.history, self.tr("変更の記録"))
+        self.states = QTableWidget(0, len(STATE_COLUMNS))
+        self.states.setHorizontalHeaderLabels([self.tr(c) for c in STATE_COLUMNS])
+        self.states.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.states.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.states.verticalHeader().hide()
+        self.states.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.states.horizontalHeader().setStretchLastSection(True)
+        self.states.setToolTip(self.tr("状態の移り変わり（古い順）。時期は状態を変えたときの確認日（なければ変更した日）"))
+        self.states_tab = self.lower_tabs.addTab(self.states, self.tr("状態の移り変わり"))
         self.records = QTableWidget(0, len(RECORD_COLUMNS))
         self.records.setHorizontalHeaderLabels([self.tr(c) for c in RECORD_COLUMNS])
         self.records.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -438,6 +449,7 @@ class BuildingsDock(PluginDock):
         history = s is not None and s.changes is not None
         records = s is not None and self._observations_port() is not None
         self.lower_tabs.setTabVisible(self.history_tab, history)
+        self.lower_tabs.setTabVisible(self.states_tab, history)
         self.lower_tabs.setTabVisible(self.records_tab, records)
         self.lower_tabs.setVisible(history or records)
 
@@ -802,6 +814,10 @@ class BuildingsDock(PluginDock):
         if b.state:
             day = _local_day(b.state_date)
             lines.append(self.tr("状態: {s}").format(s=b.state) + (self.tr("（{d} 確認）").format(d=day) if day else ""))
+        fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
+        steps = bl.state_timeline(b, self.changes.get(b.id, []), fields)
+        if len(steps) > 1:
+            lines.append(self.tr("状態の移り変わり: {s}").format(s=" → ".join(st.state for st in steps)))
         height = b.height_text()
         if height:
             lines.append(self.tr("高さ: {h}").format(h=height) + (self.tr("（{s}）").format(s=b.height_source) if b.height_source else ""))
@@ -852,6 +868,16 @@ class BuildingsDock(PluginDock):
         self.lower_tabs.setTabText(self.records_tab, self.tr("観測記録（{n}）").format(n=len(records)) if records else self.tr("観測記録"))
         changes = self.changes.get(b.id, []) if b is not None else []
         fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
+        steps = bl.state_timeline(b, changes, fields) if b is not None else []
+        self.states.setRowCount(len(steps))
+        for i, st in enumerate(steps):
+            values = (_local_day(st.since) or self.tr("（不明）"), st.state + (self.tr("（いま）") if st.now else ""),
+                      st.source + (f"（{st.image}）" if st.image else ""), st.by)
+            for j, v in enumerate(values):
+                item = QTableWidgetItem(v)
+                if j == 2 and v:
+                    item.setToolTip(plain_tip(v))
+                self.states.setItem(i, j, item)
         self.history.setRowCount(len(changes))
         for i, c in enumerate(changes):
             values = (_local_time(c.at), self.tr(c.what(fields)), c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)

@@ -461,6 +461,9 @@ class ImportEntry:
     width: Optional[float] = None
     #: Where it is in the image's file (file, pixel x, pixel y), when found before (None: found from the image as it lies now).
     pixel: Optional[tuple] = None
+    #: The building of 建物台帳 its point is in (BUILDING_ID, the AI dock's column 「建物」); '' none known (a thing carried over
+    #: keeps its last record's).
+    building: str = ""
     #: The result it is made from (its AI columns: SOURCE, AI_LAYER, AI_RESULT_ID…).
     ai: Optional[AiOrigin] = None
 

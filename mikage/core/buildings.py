@@ -99,6 +99,58 @@ VALUE_LENGTH = 2000
 
 
 @dataclass(frozen=True)
+class NoticeSettings:
+    """
+    `buildings.notice` (段階 3): 通知 ▸ 建物, the buildings whose state became one of `states` in the last `days` days, read
+    again every `seconds` while the dock is shown (0: by hand only).
+    """
+    seconds: float = 60.0
+    days: float = 30.0
+    states: tuple = (BUILDING_UP, DEMOLISHED)
+
+
+#: The shortest interval of 通知 ▸ 建物 (s).
+MIN_NOTICE_SECONDS = 10.0
+
+
+def notice_settings_of(value: Any, at: str, problems: list[str]) -> Optional[NoticeSettings]:
+    """`buildings.notice`: false (no tab), seconds, or { seconds, days, states }; None when off."""
+    base = NoticeSettings()
+    if value is False:
+        return None
+    if value is True or value is None:
+        return base
+    if is_number(value):
+        value = {"seconds": value}
+    if not is_record(value):
+        problems.append(f"{at} は false か秒数か {{ seconds, days, states }} で指定")
+        return base
+    out: dict[str, Any] = {}
+    for k in value:
+        if k not in ("seconds", "days", "states"):
+            problems.append(f"{at}.{k} は使えないキー（seconds・days・states）")
+    if "seconds" in value:
+        raw = value["seconds"]
+        if is_number(raw) and float(raw) >= 0:
+            out["seconds"] = 0.0 if float(raw) == 0 else max(MIN_NOTICE_SECONDS, float(raw))
+        else:
+            problems.append(f"{at}.seconds は 0 以上の秒数で指定（0 は手動だけ。既定 {base.seconds:g}）")
+    if "days" in value:
+        raw = value["days"]
+        if is_number(raw) and 0 < float(raw) <= 3650:
+            out["days"] = float(raw)
+        else:
+            problems.append(f"{at}.days は 1〜3650 の日数で指定（既定 {base.days:g}）")
+    if "states" in value:
+        raw = value["states"]
+        if isinstance(raw, list) and raw and all(isinstance(x, str) and x in STATES for x in raw):
+            out["states"] = tuple(dict.fromkeys(raw))
+        else:
+            problems.append(f"{at}.states は状態（{'・'.join(STATES)}）の配列で指定")
+    return replace(base, **out)
+
+
+@dataclass(frozen=True)
 class BuildingSettings:
     """`buildings`: the ledger and the tables that point at it (each None when not set)."""
     ledger: EsriSource
@@ -107,19 +159,21 @@ class BuildingSettings:
     changes: Optional[EsriSource] = None
     openings: Optional[EsriSource] = None
     view_width: float = VIEW_WIDTH
+    #: 通知 ▸ 建物 (with `changes`); None when `notice` is false.
+    notice: Optional[NoticeSettings] = NoticeSettings()
 
     def sight(self) -> SightSettings:
         """The tables as 見通し reads them (core/plan/sight_data.py)."""
         return SightSettings(openings=self.openings, footprints=self.ledger, buildings3d=self.three_d, area_links=self.area_links)
 
 
-_KEYS = ("url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth")
+_KEYS = ("url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice")
 
 
 def building_settings_of(value: Any, problems: list[str]) -> Optional[BuildingSettings]:
     """
     `buildings`: the ledger's URL, or `{ "url", "fields", "where", "threeD",
-    "areaLinks", "changes", "openings", "viewWidth" }`; None when it cannot
+    "areaLinks", "changes", "openings", "viewWidth", "notice" }`; None when it cannot
     be used.
     """
     at = "buildings"
@@ -149,6 +203,7 @@ def building_settings_of(value: Any, problems: list[str]) -> Optional[BuildingSe
             width = float(raw)
         else:
             problems.append(f"{at}.viewWidth は 100〜{MAX_VIEW_WIDTH:g} の m で指定（既定 {VIEW_WIDTH:g}）")
+    out["notice"] = notice_settings_of(value.get("notice"), f"{at}.notice", problems)
     return BuildingSettings(ledger=ledger, view_width=width, **out)
 
 
@@ -583,6 +638,28 @@ def holding(buildings: Iterable[LedgerBuilding], lon: float, lat: float, skip_de
     return min(found, key=lambda b: outline_area(b.rings)) if found else None
 
 
+#: The points asked of the ledger in one query (buildings_holding).
+POINTS_AT_ONCE = 200
+
+
+def buildings_holding(client: EsriClient, s: BuildingSettings, points: Sequence[tuple[float, float]], token: Optional[str] = None,
+                      cancelled: Optional[Callable[[], bool]] = None) -> list[Optional[LedgerBuilding]]:
+    """
+    For each point (lon, lat), the building it is in: the smallest holding it, not demolished; None when none does
+    (段階 3: AI の検出が外形の中に入ったら建物名). Asked as multipoints, POINTS_AT_ONCE at a time.
+    """
+    out: list[Optional[LedgerBuilding]] = [None] * len(points)
+    for k in range(0, len(points), POINTS_AT_ONCE):
+        chunk = [(float(x), float(y)) for x, y in points[k:k + POINTS_AT_ONCE]]
+        multipoint = {"points": [list(p) for p in chunk], "spatialReference": {"wkid": 4326}}
+        extra = {"geometry": json.dumps(multipoint), "geometryType": "esriGeometryMultipoint", "inSR": "4326",
+                 "spatialRel": "esriSpatialRelIntersects"}
+        found = _read(client, s, "", token, extra, cancelled=cancelled)
+        for i, (x, y) in enumerate(chunk):
+            out[k + i] = holding(found, x, y, skip_demolished=True)
+    return out
+
+
 #: How far from a record's point the buildings are offered in 観測記録's form (m): the aircraft in front of a hangar.
 NEAR_M = 100.0
 
@@ -734,6 +811,90 @@ def load_changes_since(client: EsriClient, s: BuildingSettings, since: int, fiel
     rows = client.query_all(c.url, _where(c, *clauses), token, geometry=False, limit=limit, cut=True)
     out = [x for x in (change_of(r, c.fields, info.object_id_field) for r in rows) if x is not None]
     return sorted(out, key=lambda x: (x.at or 0, x.oid or 0), reverse=True)
+
+
+@dataclass(frozen=True)
+class StateNotice:
+    """A building whose state became one told of (通知 ▸ 建物): its change row and the building as the ledger has it now."""
+    change: BuildingChange
+    #: None when it is no longer in the ledger (deleted since).
+    building: Optional[LedgerBuilding] = None
+
+    @property
+    def label(self) -> str:
+        return self.building.label if self.building is not None else self.change.building
+
+
+def state_notices(client: EsriClient, s: BuildingSettings, since: int, token: Optional[str] = None) -> list[StateNotice]:
+    """
+    The state changes written since a time to a state told of (`notice.states`), the newest first, with their buildings
+    (段階 3: 建設中・解体済みになったら知らせる). Needs the changes table's edit tracking (作成日時); [] without it.
+    """
+    n = s.notice
+    if n is None or s.changes is None:
+        return []
+    state_name = s.ledger.fields.get("state", "BUILDING_STATE")
+    found = [c for c in load_changes_since(client, s, since, (state_name,), token) if c.new in n.states]
+    ledger = {b.id: b for b in load_by_ids(client, s, {c.building for c in found}, token)} if found else {}
+    return [StateNotice(c, ledger.get(c.building)) for c in found]
+
+
+def notices_possible(client: EsriClient, s: BuildingSettings, token: Optional[str] = None) -> str:
+    """Why 通知 ▸ 建物 cannot read the changes ("" when it can): no table, or no edit tracking's 作成日時 there."""
+    if s.changes is None:
+        return "建物の変更記録（buildings.changes）が未設定"
+    created = (edit_stamp.tracking().fields.get("createdAt") or "").strip()
+    if not created:
+        return "編集の記録（editTracking）の作成日時が未設定"
+    info = _layer(client, s.changes, NEEDED_CHANGE, "建物の変更記録", token)
+    if created.upper() not in {n.upper() for n in info.field_types}:
+        return f"建物の変更記録に作成日時（{created}）がない（エディター トラッキングを有効に）"
+    return ""
+
+
+@dataclass(frozen=True)
+class StateStep:
+    """One state a building was in (段階 3: 状態の移り変わり)."""
+    state: str
+    #: Since when: the 確認日 (STATE_DATE) saved with it, else when the change was written; None unknown.
+    since: Optional[int] = None
+    #: What it was seen on (確認のもと) and the image, and who wrote it.
+    source: str = ""
+    image: str = ""
+    by: str = ""
+    #: The state the ledger has now.
+    now: bool = False
+
+
+#: A STATE_DATE change this near a BUILDING_STATE change (ms) was saved with it (one save writes both).
+SAME_SAVE_MS = 120_000
+
+
+def state_timeline(b: LedgerBuilding, changes: Sequence[BuildingChange], fields: Optional[dict] = None) -> list[StateStep]:
+    """
+    The states a building went through, the oldest first (its BUILDING_STATE changes; the one before the first change,
+    and the ledger's state now when no change says it), each since its 確認日 when one was saved with it.
+    """
+    f = fields or DEFAULT_BUILDING_FIELDS
+    state_name, date_name = f.get("state", "BUILDING_STATE").upper(), f.get("stateDate", "STATE_DATE").upper()
+    rows = sorted((c for c in changes if c.building == b.id), key=lambda c: (c.at or 0, c.oid or 0))
+    states = [c for c in rows if c.field.upper() == state_name and c.new]
+    dates = [c for c in rows if c.field.upper() == date_name and c.new]
+    added = next((c for c in rows if c.field.upper() == ADDED), None)
+    steps: list[StateStep] = []
+    if states and states[0].old:
+        steps.append(StateStep(states[0].old, added.at if added is not None else b.source_date,
+                               added.source if added is not None else b.source, added.image if added is not None else "",
+                               added.by if added is not None else ""))
+    for c in states:
+        date = next((d for d in dates if abs((d.at or 0) - (c.at or 0)) <= SAME_SAVE_MS), None)
+        since = day_ms(date.new) if date is not None else None
+        steps.append(StateStep(c.new, since if since is not None else c.at, c.source, c.image, c.by))
+    if b.state and (not steps or steps[-1].state != b.state):
+        steps.append(StateStep(b.state, b.state_date, "" if states else b.source))
+    if steps and steps[-1].state == b.state:
+        steps[-1] = replace(steps[-1], now=True)
+    return steps
 
 
 def source_value(changes: Sequence[BuildingChange], attribute: str) -> Optional[BuildingChange]:

@@ -1503,7 +1503,8 @@ class ObservationBook:
                 values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence, note=e.note,
                                     length=_text(e.length if e.length is not None else source.length),
                                     heading=_text(e.heading if e.heading is not None else source.heading),
-                                    width=_text(_width_of(e) if _width_of(e) is not None else source.width))
+                                    width=_text(_width_of(e) if _width_of(e) is not None else source.width),
+                                    building=getattr(e, "building", "") or "")
                 record = self.record_from(info, e.lon, e.lat, None, source, values, True)
                 # The AI result it was made from (its columns, not the note; 2026-11-27).
                 record = replace(record, ai=getattr(e, "ai", None))
@@ -1512,7 +1513,8 @@ class ObservationBook:
                 rows.append(record)
                 continue
             values = FormValues(object=e.object, kind=e.kind, activity=e.activity, confidence=e.confidence, note=e.note,
-                                length=_text(e.length), heading=_text(e.heading), width=_text(_width_of(e)))
+                                length=_text(e.length), heading=_text(e.heading), width=_text(_width_of(e)),
+                                building=getattr(e, "building", "") or "")
             record = replace(self.record_from(info, e.lon, e.lat, None, None, values, True), ai=getattr(e, "ai", None))
             pixel = getattr(e, "pixel", None)
             if pixel:
