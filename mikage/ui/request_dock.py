@@ -1097,11 +1097,12 @@ class RequestDock(PluginDock):
         self.form.show()
         return self.form
 
-    def from_plan(self, ops: list, sats: list, targets: list):
+    def from_plan(self, ops: list, sats: list, targets: list, fill: Optional[dict] = None):
         """
         臨時 requests from the 「撮像計画」 dock's opportunities (one per target:
         its area, the days and satellites of those chosen), opened in the form
         to look over and save; several targets in one form, saved one each.
+        `fill`: fields set on each (見通し's orbit direction, look side, incidence and note).
         """
         from .request_form import RequestForm
 
@@ -1112,7 +1113,7 @@ class RequestDock(PluginDock):
             self.status.setText(self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］"))
             return None
         base = self.new_request()
-        made = requests_of_plan(ops, sats, targets, new_request_id, self.point_km, base)
+        made = requests_of_plan(ops, sats, targets, new_request_id, self.point_km, base, fill)
         if not made:
             return None
         if len(made) == 1:

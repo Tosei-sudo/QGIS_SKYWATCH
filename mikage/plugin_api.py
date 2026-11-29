@@ -29,6 +29,7 @@ if TYPE_CHECKING:  # the docks and tools it hands out (named in its annotations 
     from .ui.plan_file_dock import PlanFileDock
     from .ui.request_dock import RequestDock
     from .ui.satellite_pass_dock import SatellitePassDock
+    from .ui.sight_dock import SightDock
     from .ui.schedule_dock import ScheduleDock
     from .ui.segment_tool import SegmentTool
     from .ui.shadow_dock import ShadowHeightDock
@@ -101,6 +102,11 @@ class PluginApi:
     def satellite_pass(self) -> "SatellitePassDock":
         """The satellite pass dock (its `tracks`, `choose()`, `set_time()`, `draw()`, `add_layer()`)."""
         return self._plugin.docks["SatObsSatellitePass"]
+
+    @property
+    def sight(self) -> "SightDock":
+        """The 見通し dock (its `set_point()`, `set_box()`, `run()`, `result`, `shown`, `request()`)."""
+        return self._plugin.docks["SatObsSight"]
 
     @property
     def requests(self) -> "RequestDock":

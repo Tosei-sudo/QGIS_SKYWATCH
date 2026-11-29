@@ -13,6 +13,7 @@ note of the shots.
 from __future__ import annotations
 
 import math
+from dataclasses import fields, replace
 from datetime import datetime
 from typing import Optional, Sequence
 
@@ -91,9 +92,22 @@ def request_of_ops(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], ta
 
 
 def requests_of_plan(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], targets: Sequence[PlanTarget], new_id,
-                     point_km: float = 10.0, base: Optional[ImagingRequest] = None) -> list[ImagingRequest]:
-    """One request per target of the opportunities (in the targets' order); `new_id()` gives each its id."""
+                     point_km: float = 10.0, base: Optional[ImagingRequest] = None, fill: Optional[dict] = None) -> list[ImagingRequest]:
+    """
+    One request per target of the opportunities (in the targets' order); `new_id()` gives each its id. `fill`: fields
+    set on each afterwards (見通し's conditions and note: core/plan/sight.SightAsk.fill).
+    """
     by_target: dict[int, list] = {}
     for op in ops:
         by_target.setdefault(op.target, []).append(op)
-    return [request_of_ops(by_target[i], sats, targets[i], new_id(), point_km, base) for i in sorted(by_target)]
+    made = [request_of_ops(by_target[i], sats, targets[i], new_id(), point_km, base) for i in sorted(by_target)]
+    return [with_fill(r, fill) for r in made] if fill else made
+
+
+def with_fill(req: ImagingRequest, fill: dict) -> ImagingRequest:
+    """The request with some of its fields set (by ImagingRequest's names; others are a mistake)."""
+    known = {f.name for f in fields(ImagingRequest)}
+    unknown = sorted(set(fill) - known)
+    if unknown:
+        raise ValueError(f"撮像依頼にない項目: {', '.join(unknown)}")
+    return replace(req, **fill)

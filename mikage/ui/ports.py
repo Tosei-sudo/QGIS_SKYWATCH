@@ -123,8 +123,8 @@ class RequestsPort(Protocol):
 
     def selected(self) -> list: ...
 
-    def from_plan(self, ops: list, sats: list, targets: list) -> Any:
-        """Its form opened with 臨時 requests of the imaging plan's opportunities (「臨時依頼を作成」)."""
+    def from_plan(self, ops: list, sats: list, targets: list, fill: Optional[dict] = None) -> Any:
+        """Its form opened with 臨時 requests of the imaging plan's opportunities (「臨時依頼を作成」); `fill`: fields set on each."""
 
     def show(self) -> None: ...
 

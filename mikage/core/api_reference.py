@@ -89,6 +89,10 @@ ENTRIES: list[Entry] = [
           ["plan", "shown", "run", "set_point", "csv_text", "add_layer", "to_requests"]),
     Entry("moving_targets", "ドックと道具", "移動目標撮像計画", "点のレイヤー（なければ選択中のレイヤー）の移動目標の撮像計画を開く。", "dialog = api.moving_targets()"),
     Entry("satellite_pass", "ドックと道具", "衛星パス", "衛星の軌跡と時刻。", "api.satellite_pass.draw()", ["tracks", "choose", "set_time", "draw", "add_layer"]),
+    Entry("sight", "ドックと道具", "見通し", "建物の口やすき間から中の点が見える方位と角度（窓）と、窓に入る撮像機会。選んだ回から臨時依頼を作る。",
+          "from mikage.core.plan.api import SightBox\napi.sight.set_point(139.7, 35.6)\n"
+          "api.sight.set_box(SightBox(facing=90, width=30, bottom=0, top=5, depth=3, block_distance=8, block_height=10))\napi.sight.run()",
+          ["box", "set_box", "set_point", "run", "result", "shown", "chosen", "request"]),
     Entry("requests", "ドックと道具", "撮像依頼", "依頼台帳の一覧・編集・レイヤーとの出し入れ。", "[r.name for r in api.requests.requests]",
           ["requests", "reload", "edit", "import_layer", "export_layer", "from_plan", "views"]),
     Entry("plan_files", "ドックと道具", "撮像計画ファイル出力", "依頼から撮像計画ファイルを作る。", "api.plan_files.run()", ["run", "plan", "write", "paths"]),

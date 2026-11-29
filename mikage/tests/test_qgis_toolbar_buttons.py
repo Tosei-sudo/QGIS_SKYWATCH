@@ -78,8 +78,8 @@ def test_every_role_has_its_buttons_and_they_are_menu_entries_it_uses(plugin):
     # (判読の練習's instructors' entries: hidden without the organisation's tables)
     assert {"判読の練習の問題を作る…", "判読の練習の成績…"} <= plugin.hidden_entries
     assert sorted(plugin.toolbar_buttons.entries) == sorted(texts - admin - plugin.hidden_entries)
-    assert list(plugin.toolbar_buttons.entries)[:8] == ["練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…",
-                                                        "練習モードを終える", "撮像計画", "衛星パス", "移動目標撮像計画…"]
+    assert list(plugin.toolbar_buttons.entries)[:9] == ["練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…",
+                                                        "練習モードを終える", "撮像計画", "衛星パス", "見通し", "移動目標撮像計画…"]
 
 
 def test_choosing_a_role_changes_the_buttons(plugin):
