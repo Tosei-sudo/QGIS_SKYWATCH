@@ -288,6 +288,9 @@ class LoadedModel:
     path: str = ""
     #: The provider its session runs on (CPU when not on a GPU).
     provider: str = "CPUExecutionProvider"
+    #: When the GPU failed it and it moved to the CPU (time.monotonic(); 0: never): model_from loads it again, the GPU
+    #: tried first, GPU_RETRY_SECONDS after (the GPU's memory another model held given back, a driver reset over).
+    fell_at: float = 0.0
     #: One run at a time on a GPU (ONNX Runtime's DirectML takes no parallel calls on one session).
     _lock: Any = field(default_factory=threading.Lock, repr=False, compare=False)
 
@@ -331,6 +334,7 @@ class LoadedModel:
         gpu = self.backend
         self.session = _session(load_ort(), self.path, "CPUExecutionProvider")
         self.provider, self.backend = "CPUExecutionProvider", "CPU（GPU で動かず）"
+        self.fell_at = time.monotonic()
         _say(f"AI のモデル {self.name} は {_on(gpu)}動かなかったので CPU で実行（{first_line(error)}）")
 
 
@@ -433,13 +437,27 @@ def forget_models() -> int:
     return n
 
 
+#: How long a model the GPU failed stays on the CPU before the GPU is tried for it again (model_from).
+GPU_RETRY_SECONDS = 600
+
+
 def model_from(path: str, name: str = "") -> LoadedModel:
-    """The model in `path`, loaded once (again when the file changes)."""
+    """
+    The model in `path`, loaded once: again when the file changes (the
+    session of its file before let go: a GPU's memory with it), and when it
+    moved to the CPU GPU_RETRY_SECONDS ago (the GPU tried again).
+    """
     stat = os.stat(path)
-    key = (os.path.abspath(path), stat.st_size, stat.st_mtime)
-    if key not in _loaded:
-        _loaded[key] = create_model(path, name)
-    return _loaded[key]
+    whole = os.path.abspath(path)
+    key = (whole, stat.st_size, stat.st_mtime)
+    kept = _loaded.get(key)
+    if kept is not None and kept.fell_at and time.monotonic() - kept.fell_at >= GPU_RETRY_SECONDS:
+        kept = None
+    if kept is None:
+        for old in [k for k in _loaded if k[0] == whole]:
+            del _loaded[old]
+        kept = _loaded[key] = create_model(path, name)
+    return kept
 
 
 def name_of(names: list[str], wanted: str, index: int) -> str:

@@ -240,9 +240,23 @@ def model_folder_of(source: str, base: str = "", progress: Optional[Callable[[fl
 
         root = root or models_folder()
         zip_path = cache_path(whole, root)
-        if not (os.path.isfile(zip_path) and os.path.getsize(zip_path) > 0):
-            download(whole, zip_path, settings.auth_for(whole), progress, cancelled)
-        return unpacked(zip_path, root, whole)
+        fresh = not (os.path.isfile(zip_path) and os.path.getsize(zip_path) > 0)
+        for _ in range(2):
+            if fresh:
+                download(whole, zip_path, settings.auth_for(whole), progress, cancelled)
+            try:
+                return unpacked(zip_path, root, whole)
+            except AiError:
+                # Not a model's zip (a sign-in page answered for it, or cut): not kept, fetched again (at once when it
+                # was the copy of before; the next time when it was just fetched, as the server answers so now).
+                try:
+                    os.remove(zip_path)
+                except OSError:
+                    pass
+                if fresh:
+                    raise
+                fresh = True
+        raise AssertionError("unreachable")
     if os.path.isfile(whole) and whole.lower().endswith(".zip"):
         return unpacked(whole, root or models_folder(), whole)
     if os.path.isdir(whole):
@@ -424,6 +438,8 @@ class GenAiWriter:
 
     def _drop(self) -> None:
         self._kept, self._held, self._kept_length = None, [], 0
+        # What was read ahead is gone with it (TextAssistant.prime reads it again, not taking it for ready).
+        self.primed = None
 
     def _read(self, ids: list[int], max_tokens: int, keep: bool) -> Any:
         """
@@ -773,7 +789,7 @@ class TextAssistant(QObject):
             return self._server_of(model)
         if model.gpu:
             try:
-                folder = self._folder_of(model.gpu, base, cancelled=job.isCanceled)
+                folder = self._folder(model.gpu, base, job)
                 job.check()
                 writer = self._writer_of(folder, model.threads)
             except Cancelled:
@@ -786,18 +802,34 @@ class TextAssistant(QObject):
                 return writer
         return self._cpu_writer(model, base, job)
 
+    def _folder(self, source: str, base: str, job) -> str:
+        """
+        The local folder of a model (fetched when needed). Cancelled while it
+        is fetched: Cancelled (said 「取消」, not taken for a GPU folder that
+        could not be had and the CPU one fetched next).
+        """
+        try:
+            return self._folder_of(source, base, cancelled=job.isCanceled)
+        except AiError:
+            if job.isCanceled():
+                raise Cancelled() from None
+            raise
+
     def _cpu_writer(self, model: TextModel, base: str, job) -> Any:
-        folder = self._folder_of(model.path, base, cancelled=job.isCanceled)
+        folder = self._folder(model.path, base, job)
         job.check()
         return self._writer_of(folder, model.threads)
 
-    def _using(self, writer: Any, model: TextModel, base: str, job, use: Callable[[Any], Any]) -> tuple[Any, Any]:
+    def _using(self, writer: Any, model: TextModel, base: str, job, use: Callable[[Any], Any],
+               loaded: Optional[list] = None) -> tuple[Any, Any]:
         """
         (the writer, use(writer)); when `writer` is on the GPU and fails (a
         driver reset, the GPU's memory full …): `model`'s CPU one loaded and
         used instead (and kept: the model then stays on the CPU until it is
         let go). Not when cancelled or for what the CPU would refuse too
-        (AiError: too long …).
+        (AiError: too long …). `loaded` is told what is loaded then (None:
+        the GPU one let go, the CPU one not loaded yet), as the task ends
+        however it does (_keep_left).
         """
         try:
             return writer, use(writer)
@@ -807,8 +839,42 @@ class TextAssistant(QObject):
             if not getattr(writer, "on_gpu", False) or job.isCanceled():
                 raise
             _say(f"文章の手伝いのモデル {model.name} は GPU で書けなかったので CPU 用で実行（{_why(error)}）")
+        if loaded is not None:
+            loaded.append(None)
         writer = self._cpu_writer(model, base, job)
+        if loaded is not None:
+            loaded.append(writer)
         return writer, use(writer)
+
+    def _keep(self, w: Any, key: tuple) -> None:
+        """
+        `w` (of the model `key`) kept loaded for the next asks, let go after
+        keepMinutes (at once with 0); not when the model is no longer in the
+        settings or the feature was turned off meanwhile.
+        """
+        current = self.settings
+        if w is None or not self.enabled or current is None or key not in {self._key(m) for m in current.models}:
+            return
+        self.writer, self._writer_key = w, key
+        if current.keep_minutes > 0:
+            self._idle.start(int(current.keep_minutes * 60_000))
+        else:
+            self.unload()
+
+    def _keep_left(self, loaded: list, key: tuple) -> None:
+        """
+        A task that failed (or was cancelled) after loading or changing the
+        model: what it left loaded is kept (the CPU one it moved to: not the
+        GPU one that failed, nor loaded again next time); nothing (the GPU one
+        failed, the CPU one not loaded): the one that failed let go.
+        """
+        if not loaded:
+            return
+        if loaded[-1] is None:
+            if self._writer_key == key:
+                self.unload()
+            return
+        self._keep(loaded[-1], key)
 
     def on_server(self, task: str) -> bool:
         """Whether `task`'s model is a server's."""
@@ -873,29 +939,34 @@ class TextAssistant(QObject):
         if model.on_server:
             # Nothing to load: the server keeps what it has read.
             return False
+        if s.keep_minutes <= 0:
+            # Let go after each ask (keepMinutes 0): nothing loaded ahead would be kept for it.
+            return False
         if writer is None and self.writer is not None:
             self.unload()
         asked = Asked(stage=self.tr("モデルを読み込み中…（初回は数秒〜）") if writer is None else self.tr("準備中…"), extra={"prime": True})
 
         make, using = self._make, self._using
+        loaded: list = []
 
         def work(job):
             w = writer
             if w is None:
                 w = make(model, base, job)
+                loaded.append(w)
             asked.stage = self.tr("準備中…")
             if hasattr(w, "prime"):
-                w, _ = using(w, model, base, job, lambda w: w.prime(messages))
+                w, _ = using(w, model, base, job, lambda w: w.prime(messages), loaded)
             w.primed = list(messages)
+            job.check()  # (cancelled while it loaded: turned off, another model chosen)
             return w
 
         def over(w) -> None:
             self.asked = None
-            current = self.settings
-            if w is not None and current is not None and key in {self._key(m) for m in current.models}:
-                self.writer, self._writer_key = w, key
-                if current.keep_minutes > 0:
-                    self._idle.start(int(current.keep_minutes * 60_000))
+            if w is not None:
+                self._keep(w, key)
+            else:
+                self._keep_left(loaded, key)
             waiting, self._waiting = self._waiting, None
             if waiting is not None:
                 waiting()
@@ -949,11 +1020,13 @@ class TextAssistant(QObject):
             asked = Asked()
         asked.stage = writing if writer is not None or model.on_server else loading
         make, using, max_tokens = self._make, self._using, max_tokens or t.max_tokens
+        loaded: list = []
 
         def work(job):
             w = writer
             if w is None:
                 w = make(model, base, job)
+                loaded.append(w)
             started = time.monotonic()
             texts = []
             for i, messages in enumerate(conversations):
@@ -968,7 +1041,7 @@ class TextAssistant(QObject):
                 if keep:
                     more["keep"] = True
                 w, text = using(w, model, base, job, lambda w, messages=messages, wrote=wrote, more=more:
-                                w.write(messages, max_tokens, job.isCanceled, wrote, one_line, **more))
+                                w.write(messages, max_tokens, job.isCanceled, wrote, one_line, **more), loaded)
                 texts.append(text)
                 job.check()
             return w, texts, time.monotonic() - started
@@ -976,17 +1049,13 @@ class TextAssistant(QObject):
         def finished(result) -> None:
             w, texts, seconds = result
             self.asked = None
-            current = self.settings
-            if current is not None and key in {self._key(m) for m in current.models}:
-                self.writer, self._writer_key = w, key
-                if current.keep_minutes > 0:
-                    self._idle.start(int(current.keep_minutes * 60_000))
-                else:
-                    self.unload()
+            self._keep(w, key)
             done(texts, seconds)
 
         def fail(message: str) -> None:
             self.asked = None
+            # Cancelled or failed after the model was loaded (or moved to the CPU): not loaded again next time.
+            self._keep_left(loaded, key)
             failed(message)
 
         self.asked = asked

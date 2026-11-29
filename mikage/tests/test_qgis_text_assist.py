@@ -313,7 +313,7 @@ def test_tidy_offers_a_draft_and_replace_takes_it(plugin, tmp_path):
     assert tidy.panel.replace_button.isVisible() and not tidy.panel.append_button.isVisible()
     messages, max_tokens, one_line = loaded[0].asked[0]
     assert messages[-1]["content"].startswith("種別: 船舶\n") and messages[-1]["content"].endswith("備考: 岸壁に入航してとまってる")
-    assert (max_tokens, one_line) == (160, True) and loaded[0].folder == str(tmp_path / "models" / "sarashina")
+    assert (max_tokens, one_line) == (160, True) and os.path.normpath(loaded[0].folder) == str(tmp_path / "models" / "sarashina")
     # Nothing changed until 「置き換える」; then as typed (Ctrl+Z takes it back), not saved.
     assert dock.note_input.text() == "岸壁に入航してとまってる"
     tidy.panel.replace_button.click()
@@ -544,7 +544,7 @@ def test_the_gpu_folder_is_loaded_first_and_the_cpu_one_when_it_cannot_be(plugin
     a, loaded, gate = _assist(p, tmp_path, ["停泊中。", "停泊中。"], ON_GPU)
     tidy = _record_form(dock)
     _tidied(dock, tidy, "とまってる")
-    assert [w.folder.split(os.sep)[-1] for w in loaded] == ["gpu"] and a.writer is loaded[0] and a.writer.on_gpu
+    assert [os.path.basename(w.folder) for w in loaded] == ["gpu"] and a.writer is loaded[0] and a.writer.on_gpu
     assert said == ["文章の手伝いのモデル m は GPU 用で実行"]
     # No DirectX 12 GPU, a GenAI without DirectML, its memory too small …: the CPU one, and the log says why.
     load = a._writer_of
@@ -581,13 +581,106 @@ def test_a_reply_the_gpu_cannot_write_is_written_on_the_cpu_which_the_model_keep
     tidy = _record_form(dock)
     _tidied(dock, tidy, "とまってる")
     assert tidy.panel.draft is not None and tidy.panel.draft.text == "停泊中。"
-    assert [w.folder.split(os.sep)[-1] for w in loaded] == ["gpu", "cpu"] and a.writer is loaded[1]
+    assert [os.path.basename(w.folder) for w in loaded] == ["gpu", "cpu"] and a.writer is loaded[1]
     assert said == ["文章の手伝いのモデル m は GPU 用で実行",
                     "文章の手伝いのモデル m は GPU で書けなかったので CPU 用で実行（D3D12: device removed）"]
     # Kept to the CPU while it stays loaded (not the GPU tried again each time).
     _tidied(dock, tidy, "とまってる。")
     assert len(loaded) == 2 and a.writer is loaded[1]
     a.unload()
+
+
+def test_the_cpu_one_moved_to_stays_when_its_rewrite_is_cancelled(plugin, tmp_path, said):
+    """GPU failed, the reply rewritten on the CPU and cancelled (slow): the CPU one kept, not the GPU one that failed."""
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, ["停泊中。", "停泊中。"], ON_GPU)
+    load = a._writer_of
+
+    def writer_of(folder, threads):
+        w = load(folder, threads)
+        if folder.endswith("gpu"):
+            def broken(*_a, **_k):
+                raise RuntimeError("D3D12: device removed")
+            w.write = broken
+        return w
+
+    a._writer_of = writer_of
+    tidy = _record_form(dock)
+    gate.clear()  # (the CPU one writes slowly: cancelled meanwhile)
+    dock.note_input.setText("とまってる")
+    tidy.tidy()
+    assert wait_for(lambda: len(loaded) == 2 and a.busy)
+    a.asked.task.cancel()
+    assert wait_for(lambda: not a.busy)
+    assert a.writer is loaded[1] and not getattr(a.writer, "on_gpu", False)
+    gate.set()
+    _tidied(dock, tidy, "とまってる。")
+    assert tidy.panel.draft is not None and len(loaded) == 2 and a.writer is loaded[1]
+    a.unload()
+
+
+def test_nothing_is_read_ahead_for_a_model_let_go_after_each_ask(plugin, tmp_path):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, [], {"model": "models/a", "keepMinutes": 0})
+    # keepMinutes 0 (let go at once): a model loaded ahead would stay loaded for good.
+    assert not a.prime("tidyNote", MESSAGES) and a.writer is None and loaded == []
+
+
+def test_a_model_read_ahead_while_the_feature_is_turned_off_is_not_kept(plugin, tmp_path):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, [])
+    gate.load.clear()
+    assert a.prime("tidyNote", MESSAGES)
+    a.set_enabled(False)
+    gate.load.set()
+    assert wait_for(lambda: not a.busy)
+    assert a.writer is None
+    a.set_enabled(True)
+
+
+def test_a_cancel_while_the_model_is_fetched_is_a_cancel(plugin, tmp_path):
+    p, iface, dock, layers, _ = plugin
+    a, loaded, gate = _assist(p, tmp_path, [])
+
+    class Job:
+        def isCanceled(self):
+            return True
+
+    def fetched(source, base, cancelled=lambda: False):
+        raise AiError("中止")  # (as ai_runtime.download says it)
+
+    a._folder_of = fetched
+    with pytest.raises(Cancelled):
+        a._folder("https://x/m.zip", "", Job())
+
+
+def test_a_downloaded_zip_that_is_not_a_model_is_fetched_again(tmp_path, monkeypatch):
+    url = "https://models.example/m.zip"
+    root = str(tmp_path / "models")
+    os.makedirs(root)
+    good = tmp_path / "good.zip"
+    with zipfile.ZipFile(good, "w") as z:
+        z.writestr("m/genai_config.json", "{}")
+    fetched = []
+
+    def download(u, target, auth, progress, cancelled):
+        fetched.append(u)
+        with open(target, "wb") as f:
+            f.write(good.read_bytes())
+
+    monkeypatch.setattr(text_assist_io, "download", download)
+    # A sign-in page kept for it before (HTTP 200): not a zip.
+    with open(text_assist_io.cache_path(url, root), "w", encoding="utf-8") as f:
+        f.write("<html>サインイン</html>")
+    folder = text_assist_io.model_folder_of(url, root=root)
+    assert fetched == [url] and os.path.isfile(os.path.join(folder, "genai_config.json"))
+
+
+def test_what_was_read_ahead_goes_with_the_generator_kept():
+    w = object.__new__(text_assist_io.GenAiWriter)
+    w.primed = ["表"]
+    w._drop()
+    assert w.primed is None
 
 
 def test_reading_ahead_the_gpu_cannot_do_is_done_on_the_cpu(plugin, tmp_path, said):
