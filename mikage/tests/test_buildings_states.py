@@ -5,6 +5,7 @@ saved with it), and 通知 ▸ 建物's settings (`buildings.notice`) and readin
 (the buildings whose state became 建設中・解体済み lately).
 """
 import time
+from dataclasses import dataclass
 
 from mikage.core import buildings as bl
 from mikage.core.esri import EsriClient
@@ -12,6 +13,16 @@ from mikage.tests.building_fakes import REST, add_building_layers
 from mikage.tests.fake_esri import FakeEsri
 
 DAY = 86_400_000
+
+
+@dataclass
+class Fence:
+    name: str
+    rings: list
+
+
+def square(lon, lat, half=0.0002):
+    return [[[lon - half, lat - half], [lon - half, lat + half], [lon + half, lat + half], [lon + half, lat - half], [lon - half, lat - half]]]
 
 
 def change(field, old, new, at, source="", image="", by="田中", oid=None):
@@ -67,14 +78,16 @@ class TestStateNotices:
         fake = FakeEsri()
         add_building_layers(fake, rows=False, only={2, 5})
         ledger, changes = fake.layers[f"{REST}/2"], fake.layers[f"{REST}/5"]
-        ledger.add({"BUILDING_ID": "BLD-1", "BUILDING_NAME": "第1格納庫", "BUILDING_STATE": bl.DEMOLISHED}, None)
-        ledger.add({"BUILDING_ID": "BLD-2", "BUILDING_NAME": "倉庫", "BUILDING_STATE": bl.IN_USE}, None)
+        ledger.add({"BUILDING_ID": "BLD-1", "BUILDING_NAME": "第1格納庫", "BUILDING_STATE": bl.DEMOLISHED}, {"rings": square(139.70, 35.60)})
+        ledger.add({"BUILDING_ID": "BLD-2", "BUILDING_NAME": "倉庫", "BUILDING_STATE": bl.IN_USE}, {"rings": square(139.80, 35.60)})
+        ledger.add({"BUILDING_ID": "BLD-3", "BUILDING_NAME": "遠くの倉庫", "BUILDING_STATE": bl.BUILDING_UP}, {"rings": square(139.90, 35.60)})
         now = int(time.time() * 1000)
         for i, (bid, field, old, new, at) in enumerate((("BLD-1", "BUILDING_STATE", bl.IN_USE, bl.DEMOLISHED, now - DAY),
                                                          ("BLD-2", "BUILDING_STATE", bl.BUILDING_UP, bl.IN_USE, now - DAY),
                                                          ("BLD-2", "HEIGHT_M", "1", "2", now - DAY),
                                                          ("BLD-9", "BUILDING_STATE", bl.IN_USE, bl.BUILDING_UP, now - 2 * DAY),
-                                                         ("BLD-1", "BUILDING_STATE", "", bl.BUILDING_UP, now - 90 * DAY))):
+                                                         ("BLD-1", "BUILDING_STATE", "", bl.BUILDING_UP, now - 90 * DAY),
+                                                         ("BLD-3", "BUILDING_STATE", bl.IN_USE, bl.BUILDING_UP, now - 3 * DAY))):
             changes.add({"CHANGE_ID": f"C{i}", "BUILDING_ID": bid, "FIELD_NAME": field, "OLD_VALUE": old, "NEW_VALUE": new,
                          "CHANGE_SOURCE": "画像", "CREATED_DATE": at, "CREATED_USER": "田中"}, None)
         s = bl.building_settings_of({"url": f"{REST}/2", "changes": f"{REST}/5"}, [])
@@ -82,4 +95,10 @@ class TestStateNotices:
         assert bl.notices_possible(client, s) == ""
         found = bl.state_notices(client, s, now - 30 * DAY)
         assert [(n.change.id, n.label, n.change.new, n.building is not None) for n in found] == [
-            ("C0", "第1格納庫", bl.DEMOLISHED, True), ("C3", "BLD-9", bl.BUILDING_UP, False)]
+            ("C0", "第1格納庫", bl.DEMOLISHED, True), ("C3", "BLD-9", bl.BUILDING_UP, False), ("C5", "遠くの倉庫", bl.BUILDING_UP, True)]
+        # tsudo 2026-11-30 「ジオフェンスと当たったら」: those meeting a geofence of 通報 only (one gone from the ledger can't be told).
+        base = Fence("第1基地", square(139.7002, 35.60, 0.0005))
+        edge = Fence("港の端", [[[139.9001, 35.5], [139.95, 35.5], [139.95, 35.7], [139.9001, 35.7], [139.9001, 35.5]]])
+        found = bl.state_notices(client, s, now - 30 * DAY, fences=[base, edge, Fence("海", square(140.5, 35.0))])
+        assert [(n.change.id, n.fences) for n in found] == [("C0", ("第1基地",)), ("C5", ("港の端",))]
+        assert bl.state_notices(client, s, now - 30 * DAY, fences=[]) == []

@@ -24,11 +24,13 @@ from mikage.features.images import Images  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import REST, add_building_layers  # noqa: E402
-from mikage.tests.fake_esri import FakeEsri  # noqa: E402
+from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 
 DAY = 86_400_000
+FENCES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/1"
+ALERTS = {"geofences": FENCES, "formats": [{"name": "速報", "fields": ["objectName"]}]}
 LON, LAT = 139.70, 35.60
 
 
@@ -50,12 +52,22 @@ def plugin(tmp_path, monkeypatch):
                {"rings": square(LON, LAT, 20)})
     ledger.add({"BUILDING_ID": "BLD-2", "BUILDING_NAME": "倉庫", "BUILDING_STATE": bl.IN_USE, "SOURCE": "手入力"},
                {"rings": square(LON + 0.03, LAT, 20)})
+    ledger.add({"BUILDING_ID": "BLD-3", "BUILDING_NAME": "町の倉庫", "BUILDING_STATE": bl.DEMOLISHED, "SOURCE": "手入力"},
+               {"rings": square(LON + 0.2, LAT, 20)})
+    # 通報's geofences: the base holds the hangar, the port the warehouse; the town's warehouse is in none (and one is off).
+    fences = fake.add_layer(FENCES, FakeLayer({"NAME": "esriFieldTypeString", "ACTIVE": "esriFieldTypeSmallInteger"}, "esriGeometryPolygon"))
+    fences.add({"NAME": "第1基地", "ACTIVE": 1}, {"rings": square(LON, LAT, 500)})
+    fences.add({"NAME": "港", "ACTIVE": 1}, {"rings": square(LON + 0.03, LAT, 500)})
+    fences.add({"NAME": "町（無効）", "ACTIVE": 0}, {"rings": square(LON + 0.2, LAT, 500)})
     now = int(time.time() * 1000)
     changes.add({"CHANGE_ID": "C1", "BUILDING_ID": "BLD-1", "FIELD_NAME": "BUILDING_STATE", "OLD_VALUE": bl.BUILDING_UP,
                  "NEW_VALUE": bl.IN_USE, "CHANGE_SOURCE": "画像 A", "CREATED_DATE": now - 200 * DAY, "CREATED_USER": "田中"}, None)
     changes.add({"CHANGE_ID": "C2", "BUILDING_ID": "BLD-1", "FIELD_NAME": "BUILDING_STATE", "OLD_VALUE": bl.IN_USE,
                  "NEW_VALUE": bl.DEMOLISHED, "CHANGE_SOURCE": "画像 B", "CREATED_DATE": now - DAY, "CREATED_USER": "佐藤"}, None)
-    config = {"cloudForecast": False, "buildings": {"url": f"{REST}/2", "changes": f"{REST}/5", "notice": {"seconds": 10}}}
+    changes.add({"CHANGE_ID": "C9", "BUILDING_ID": "BLD-3", "FIELD_NAME": "BUILDING_STATE", "OLD_VALUE": bl.IN_USE,
+                 "NEW_VALUE": bl.DEMOLISHED, "CHANGE_SOURCE": "画像 Z", "CREATED_DATE": now - DAY, "CREATED_USER": "佐藤"}, None)
+    config = {"cloudForecast": False, "buildings": {"url": f"{REST}/2", "changes": f"{REST}/5", "notice": {"seconds": 10}},
+              "alertReports": ALERTS}
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     settings.set_config_source(str(path))
@@ -81,8 +93,9 @@ def test_the_notices_tab_lists_the_buildings_demolished_lately_and_opens_one(plu
     assert notices.tabs.isTabVisible(notices.buildings_tab)
     notices.show()
     assert wait_for(lambda: len(feed.rows) == 1 and feed._task is None), feed.status.text()
-    assert [feed.table.item(0, c).text() for c in range(1, 6)] == ["第1格納庫", bl.IN_USE, bl.DEMOLISHED, "画像 B", "佐藤"]
-    assert feed.status.text().startswith("建設中・解体済みになった建物 1 件（30 日以内、")
+    # The town's warehouse, demolished too, is in no active geofence: not told.
+    assert [feed.table.item(0, c).text() for c in range(1, 7)] == ["第1格納庫", "第1基地", bl.IN_USE, bl.DEMOLISHED, "画像 B", "佐藤"]
+    assert feed.status.text().startswith("ジオフェンスに当たる建物で建設中・解体済みになったもの 1 件（30 日以内、")
     # Another comes in while another tab is looked at: bold, counted on the tab.
     notices.tabs.setCurrentIndex(0)
     fake.layers[f"{REST}/5"].add({"CHANGE_ID": "C3", "BUILDING_ID": "BLD-2", "FIELD_NAME": "BUILDING_STATE", "OLD_VALUE": bl.IN_USE,
@@ -90,6 +103,7 @@ def test_the_notices_tab_lists_the_buildings_demolished_lately_and_opens_one(plu
     feed.poll(force=True)
     assert wait_for(lambda: len(feed.rows) == 2 and feed._task is None)
     assert feed.table.item(0, 1).text() == "倉庫" and feed.table.item(0, 1).font().bold() and not feed.table.item(1, 1).font().bold()
+    assert feed.table.item(0, 2).text() == "港"
     assert notices.tabs.tabText(notices.buildings_tab) == "建物（1）"
     notices.tabs.setCurrentIndex(notices.buildings_tab)
     assert notices.tabs.tabText(notices.buildings_tab) == "建物" and feed.unseen == set()
@@ -117,10 +131,15 @@ def test_the_states_it_went_through(plugin):
 def test_off_with_false(tmp_path, monkeypatch, plugin):
     p, fake, now = plugin
     path = tmp_path / "config2.json"
-    path.write_text(json.dumps({"cloudForecast": False, "buildings": {"url": f"{REST}/2", "changes": f"{REST}/5", "notice": False}}),
-                    encoding="utf-8")
+    path.write_text(json.dumps({"cloudForecast": False, "buildings": {"url": f"{REST}/2", "changes": f"{REST}/5", "notice": False},
+                                "alertReports": ALERTS}), encoding="utf-8")
     settings.set_config_source(str(path))
     p.context.reload()
     notices = p.docks["SatObsNotices"]
     assert wait_for(lambda: notices.buildings.settings() is None)
     assert not notices.tabs.isTabVisible(notices.buildings_tab)
+    # Without 通報's geofences: no tab either.
+    path.write_text(json.dumps({"cloudForecast": False, "buildings": {"url": f"{REST}/2", "changes": f"{REST}/5"}}), encoding="utf-8")
+    p.context.reload()
+    assert wait_for(lambda: p.context.config.buildings is not None and p.context.config.buildings.notice is not None)
+    assert notices.buildings.settings() is None and not notices.tabs.isTabVisible(notices.buildings_tab)

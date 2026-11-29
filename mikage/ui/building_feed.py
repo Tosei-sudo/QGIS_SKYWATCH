@@ -1,10 +1,12 @@
 """
-通知 ▸ 建物 (建物台帳 段階 3, tsudo 2026-11-29 「全部」): the buildings whose
-state became one told of (`buildings.notice.states`, 建設中・解体済み) in the
-last `notice.days` days, from the changes table (TBL_BUILDING_CHANGE), newest
+通知 ▸ 建物 (建物台帳 段階 3, tsudo 2026-11-29 「全部」): the buildings meeting
+a geofence of 通報 (`alertReports.geofences`, its active polygons; tsudo
+2026-11-30 「通報は、ジオフェンスと当たったら通知ドックをつかおう」) whose state
+became one told of (`buildings.notice.states`, 建設中・解体済み) in the last
+`notice.days` days, from the changes table (TBL_BUILDING_CHANGE), newest
 first, read again every `notice.seconds` while the dock is shown. Those come
 in since the tab was looked at are bold (the tab's count); a double click
-opens the building in 「建物」.
+opens the building in 「建物」. The geofences are read again every 10 minutes.
 
 As 通知 ▸ 通報 (ui/alert_feed.py): polling, not real time (Esri's REST
 services push nothing), in a task kept out of the status bar; a poll that
@@ -21,6 +23,7 @@ from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import QAbstractItemView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from ..core import buildings as bl
+from ..core.obs.api import load_geofences
 from ..qgis_io.tasks import run_task
 from .docks import plain_label, plain_tip
 from .flow_layout import FlowLayout
@@ -31,7 +34,9 @@ DAY_MS = 86_400_000
 MAX_BACKOFF_MS = 300_000
 #: Polls this many times further apart while the list is not looked at.
 UNWATCHED_FACTOR = 2
-COLUMNS = ("日時", "建物", "前", "後", "確認のもと", "誰")
+COLUMNS = ("日時", "建物", "ジオフェンス", "前", "後", "確認のもと", "誰")
+#: The geofences read again after this long (ms).
+FENCES_FOR_MS = 600_000
 
 
 def _now() -> float:
@@ -67,6 +72,10 @@ class BuildingFeed(QWidget):
         self._polled_at = 0.0
         self._settings: Optional[bl.BuildingSettings] = None
         self._task = None
+        #: 通報's geofences as last read, their source, and when (ms).
+        self._fences: Optional[list] = None
+        self._fences_of = None
+        self._fences_at = 0.0
 
         v = QVBoxLayout(self)
         self.table = QTableWidget(0, len(COLUMNS))
@@ -99,9 +108,16 @@ class BuildingFeed(QWidget):
     # --- Settings ---------------------------------------------------------------------------------
 
     def settings(self) -> Optional[bl.BuildingSettings]:
-        """The ledger's settings when the tab is used: its changes table and `notice` not false."""
+        """The ledger's settings when the tab is used: its changes table, `notice` not false, and 通報's geofences."""
         s = self.context.config.buildings
-        return s if s is not None and s.changes is not None and s.notice is not None else None
+        if s is None or s.changes is None or s.notice is None or self.fences_source() is None:
+            return None
+        return s
+
+    def fences_source(self):
+        """通報's geofences (`alertReports.geofences`); None when not set."""
+        a = self.context.config.alert_reports
+        return a.geofences if a is not None else None
 
     def interval_ms(self) -> int:
         s = self.settings()
@@ -110,6 +126,7 @@ class BuildingFeed(QWidget):
     def reset(self) -> None:
         """The settings file read again: the list starts over."""
         self._settings = None
+        self._fences, self._fences_of = None, None
         self.rows, self.unseen = [], set()
         self._first = True
         self._failures = 0
@@ -170,12 +187,17 @@ class BuildingFeed(QWidget):
         self._settings = s
         client = self.context.esri()
         since = int(_now() - s.notice.days * DAY_MS)
+        source = self.fences_source()
+        kept = self._fences if self._fences_of is source and _now() - self._fences_at < FENCES_FOR_MS else None
         self._polling = True
         self._polled_at = time.monotonic()
 
         def work(_task):
             why = bl.notices_possible(client, s)
-            return why, ([] if why else bl.state_notices(client, s, since))
+            if why:
+                return why, [], kept
+            fences = kept if kept is not None else load_geofences(client, source)
+            return "", bl.state_notices(client, s, since, fences=fences), fences
 
         def done(result) -> None:
             if sip.isdeleted(self):
@@ -185,7 +207,9 @@ class BuildingFeed(QWidget):
                 self._after()
                 return
             self._failures = 0
-            why, found = result
+            why, found, fences = result
+            if fences is not kept:
+                self._fences, self._fences_of, self._fences_at = fences, source, _now()
             known = {_key(n) for n in self.rows}
             new = {_key(n) for n in found} - known
             first, self._first = self._first, False
@@ -200,9 +224,10 @@ class BuildingFeed(QWidget):
             if why:
                 self.status.setText(self.tr("建物の状態の通知は使えない: {m}（管理者に連絡）［E703］").format(m=why))
             else:
-                self.status.setText(self.tr("{states}になった建物 {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
+                self.status.setText(self.tr("ジオフェンスに当たる建物で{states}になったもの {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
                     states="・".join(s.notice.states), n=len(found), d=s.notice.days, t=time.strftime("%H:%M:%S"),
-                    every=self.tr("、{s:g} 秒ごと").format(s=s.notice.seconds) if s.notice.seconds > 0 else ""))
+                    every=self.tr("、{s:g} 秒ごと").format(s=s.notice.seconds) if s.notice.seconds > 0 else "")
+                    + ("" if fences else self.tr("。有効なジオフェンスがない")))
             self.unseen_changed.emit(len(self.unseen))
             self._after()
 
@@ -235,12 +260,13 @@ class BuildingFeed(QWidget):
             c = n.change
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(c.at / 1000)) if c.at else ""
             name = n.label + ("" if n.building is not None else self.tr("（台帳から削除済み）"))
-            for col, v in enumerate((when, name, c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)):
+            values = (when, name, "・".join(n.fences), c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)
+            for col, v in enumerate(values):
                 item = QTableWidgetItem(v)
                 item.setData(Qt.ItemDataRole.UserRole, c.building)
                 if _key(n) in self.unseen:
                     item.setFont(bold)
-                if col in (1, 4) and v:
+                if col in (1, 2, 5) and v:
                     item.setToolTip(plain_tip(f"{v}（{c.building}）" if col == 1 else v))
                 self.table.setItem(r, col, item)
         self.table.resizeColumnsToContents()
