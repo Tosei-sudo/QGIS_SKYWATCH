@@ -176,7 +176,7 @@ class ExerciseMarks(QgsMapCanvasItem):
 
 class ClickTool(QgsMapTool):
     """
-    判読の練習の問題を作る's 「地図で足す」: each click on the map is a place (`clicked(lon, lat)`, WGS 84); Esc or the
+    判読の練習の問題を作る's 「地図で追加」: each click on the map is a place (`clicked(lon, lat)`, WGS 84); Esc or the
     right button ends it (`ended()`).
     """
 

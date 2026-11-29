@@ -418,7 +418,7 @@ def test_a_record_saved_on_the_server_after_its_offline_change_is_not_overwritte
     assert store.pending_ids() == {"n", "a"}
     switch.down = False
     work.probe(switch)
-    # 「後で」: not sent yet, and both records changed again with the server answering.
+    # 「あとで」: not sent yet, and both records changed again with the server answering.
     shown = {o.id: o for o in store.load()}
     store.save([replace(shown["n"], note="あとで直した", updated_at=day(22)), replace(shown["a"], note="あとで直した", updated_at=day(22))])
     assert store.last_saved == {"n", "a"} and store.last_conflicts == set()

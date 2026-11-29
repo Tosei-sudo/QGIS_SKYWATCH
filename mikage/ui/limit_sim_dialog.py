@@ -122,8 +122,8 @@ class LimitSimDialog(QDialog):
         self.reset_button = QPushButton(self.tr("設定の値に戻す"))
         self.reset_button.clicked.connect(self.fill_systems)
         buttons.addWidget(self.reset_button)
-        self.reload_button = QPushButton(self.tr("台帳を読み直す"))
-        self.reload_button.setToolTip(self.tr("依頼・出力履歴・雲量予報を読み直してから試算"))
+        self.reload_button = QPushButton(self.tr("最新を取得"))
+        self.reload_button.setToolTip(self.tr("依頼・出力履歴・雲量予報の最新を取得してから試算"))
         self.reload_button.clicked.connect(lambda: self.run(reload=True))
         buttons.addWidget(self.reload_button)
         buttons.addStretch(1)
@@ -240,7 +240,7 @@ class LimitSimDialog(QDialog):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the run goes on without the quotas)
-                    notes.append(f"年間撮像上限を読めない（{error_text(error)}）")
+                    notes.append(f"年間撮像上限の取得に失敗: {error_text(error)}")
                 notes += quotas.problems[:3]
             forecasts = {}
             if forecast is not None:
@@ -254,7 +254,7 @@ class LimitSimDialog(QDialog):
                     except Cancelled:
                         raise
                     except Exception as error:  # noqa: BLE001 (the run goes on without the weather)
-                        notes.append(f"雲量予報の取得に失敗（{error_text(error)}）")
+                        notes.append(f"雲量予報の取得に失敗: {error_text(error)}")
             return requests, history, forecasts, notes, quotas
 
         def done(result):

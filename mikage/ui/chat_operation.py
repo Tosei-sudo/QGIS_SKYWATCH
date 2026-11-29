@@ -292,7 +292,7 @@ class OperationCard(QFrame):
         self.timing = QLabel()
         self.timing.setStyleSheet("QLabel { color: #777; font-size: 11px; }")
         buttons.addWidget(self.timing, 1)
-        self.cancel_button = QPushButton(self.tr("取りやめ"))
+        self.cancel_button = QPushButton(self.tr("取消"))
         self.cancel_button.setToolTip(plain_tip(self.tr("この操作はしない（カードは残る）")))
         self.cancel_button.clicked.connect(lambda _on=False: self.leave())
         buttons.addWidget(self.cancel_button)
@@ -311,7 +311,7 @@ class OperationCard(QFrame):
         self._ops = list(ops)
         self.operation.blockSignals(True)
         self.operation.clear()
-        self.operation.addItem(self.tr("（操作を選ぶ）"), None)
+        self.operation.addItem(self.tr("（操作を選択）"), None)
         for o in self._ops:
             self.operation.addItem(o.title or o.name, o.key)
         self.operation.setCurrentIndex(max(0, self.operation.findData(reading.operation.key)) if reading else 0)
@@ -405,7 +405,7 @@ class OperationCard(QFrame):
         if "screen" in slots:
             self.screen_choice.blockSignals(True)
             self.screen_choice.clear()
-            self.screen_choice.addItem(self.tr("（画面を選ぶ）"), None)
+            self.screen_choice.addItem(self.tr("（画面を選択）"), None)
             for s in h.screens():
                 self.screen_choice.addItem(s, s)
             self.screen_choice.setCurrentIndex(max(0, self.screen_choice.findData(reading.screen)) if reading.screen else 0)
@@ -593,7 +593,7 @@ class OperationCard(QFrame):
         return True
 
     def leave(self) -> None:
-        """「取りやめ」: nothing done; the card stays as it was, its buttons off."""
+        """「取消」: nothing done; the card stays as it was, its buttons off."""
         if not self.finished:
             self._finish(self.tr("取りやめた"))
 

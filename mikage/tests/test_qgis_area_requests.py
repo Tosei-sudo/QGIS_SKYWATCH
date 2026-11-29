@@ -234,7 +234,7 @@ def test_the_map_and_the_form_choose_an_area(plugin):
     assert form.previous_button.isEnabled()
     form.same_as_before()
     assert form.kind.currentText() == "SAR" and form.group_value() == "第1班" and form.priority.value() == 300
-    # 「つながりを外す」: the shape kept, no area.
+    # 「紐付けを外す」: the shape kept, no area.
     form.unlink_button.click()
     assert form.area_id == "" and not form.follow_check.isVisibleTo(form) and form.rings
     form.close()

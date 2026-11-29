@@ -58,7 +58,7 @@ def test_entered_held_back_and_recovered(plugin, monkeypatch):
     assert form.satellite.findText("OPT 1") >= 0
     form.satellite.setCurrentText("")
     form._accept()
-    assert form.problem.text() == "衛星かシステムを選ぶ" and form.isVisible()
+    assert form.problem.text() == "衛星かシステムを選択" and form.isVisible()
     form.satellite.setCurrentText("OPT 1")
     form.reason.setText("姿勢制御の不具合")
     form.stop.setChecked(True)

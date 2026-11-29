@@ -479,7 +479,7 @@ def check_area(area: OrgArea, others: Iterable[OrgArea], settings: Optional[Name
     if not area.name.strip():
         problems.append("名前が必要")
     if area.oid is None and not area.has_shape:
-        problems.append("形が必要（地図に描くか、選んだ地物から）")
+        problems.append("形が必要（地図に描くか、選択した地物から）")
     if area.id and not re.fullmatch(r"[^'\"\s]{1,255}", area.id):
         problems.append("管理番号に空白や引用符は使えない")
     if area.id:
@@ -561,7 +561,7 @@ def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, to
     feature: dict[str, Any] = {"attributes": attributes}
     if area.oid is None or shape_changed:
         if not area.has_shape:
-            raise ValueError("形が必要（地図に描くか、選んだ地物から）")
+            raise ValueError("形が必要（地図に描くか、選択した地物から）")
         feature["geometry"] = area.esri_geometry()
     if area.oid is None:
         result = client.apply_edits(source.url, adds=[feature], token=token)

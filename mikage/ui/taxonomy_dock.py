@@ -159,7 +159,7 @@ class TaxonomyDock(PluginDock):
         bar.addWidget(self._button(tr("＋ 大分類"), tr("大分類の追加（「船舶 > 支援船」で階層ごと）"), lambda: self.start_add("")))
         bar.addWidget(self._button(tr("展開"), tr("すべて展開"), self._expand_all))
         bar.addWidget(self._button(tr("折りたたみ"), tr("すべて折りたたみ"), self._fold_all))
-        bar.addWidget(self._button(tr("更新"), tr("最新の分類体系を取得（ほかの人の編集も）"), lambda: self.obs.reload_taxonomy()))
+        bar.addWidget(self._button(tr("最新を取得"), tr("最新の分類体系を取得（ほかの人の編集も）"), lambda: self.obs.reload_taxonomy()))
         self.body.addLayout(bar)
 
         split = QSplitter(Qt.Orientation.Vertical)

@@ -132,7 +132,7 @@ def test_a_vector_file_for_every_image(tmp_path):
 
 
 def test_refusals(tmp_path):
-    with pytest.raises(DatasetError, match="画像のフォルダー"):
+    with pytest.raises(DatasetError, match="画像のフォルダ"):
         make_group(str(tmp_path / "none"), "")
     write(tmp_path / "img" / "a.png")
     with pytest.raises(DatasetError, match="注釈ファイルなし"):

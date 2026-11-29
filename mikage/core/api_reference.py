@@ -124,7 +124,7 @@ ENTRIES: list[Entry] = [
     Entry("analysis", "ドックと道具", "データ分析", "Esri の表とプロジェクトのレイヤーを SQL で集計。保存した分析はプロセシングのツールにもなる（algorithm_id）。",
           'a = api.analysis\na.load("モデル別")\na.set_value("model", "yolo")\na.run(lambda result: print(result.rows[:5]))',
           ["tables", "set_sql", "set_value", "run", "result", "save", "load", "add_layer", "csv_text", "algorithm_id", "open_processing"]),
-    Entry("ai_results", "ドックと道具", "AI結果", "画像の AI の結果の一覧と観測記録への取り込み。", 'api.ai_results.load("IMG0")',
+    Entry("ai_results", "ドックと道具", "AI 結果", "画像の AI の結果の一覧と観測記録への取り込み。", 'api.ai_results.load("IMG0")',
           ["load", "rows", "selected_rows", "import_rows", "zoom_to", "review_queue", "next_to_review", "accept_rows", "reject_rows", "open_training"]),
     Entry("swipe", "ドックと道具", "スワイプ比較", "上のレイヤーをスワイプで比べる。", "api.swipe.set_active(True)\napi.swipe.set_position(0.3)",
           ["set_active", "set_target", "set_position", "set_orientation"]),

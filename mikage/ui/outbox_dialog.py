@@ -84,7 +84,7 @@ class OutboxDialog(QDialog):
         self.open_button = QPushButton(tr("フォームで開く"))
         self.open_button.setToolTip(tr("選んだ観測記録を「観測記録」ドックのフォームで開いて修正（先に画像を開く）"))
         self.open_button.clicked.connect(lambda _on=False: self.open_chosen())
-        self.drop_button = QPushButton(tr("捨てる…"))
+        self.drop_button = QPushButton(tr("破棄"))
         self.drop_button.setToolTip(tr("選んだものを送らずに破棄（復元できない）"))
         self.drop_button.clicked.connect(lambda _on=False: self.drop())
         for b in (self.send_button, self.open_button, self.drop_button):

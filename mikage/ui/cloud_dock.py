@@ -111,7 +111,7 @@ class CloudDock(PluginDock):
         self.next_button = QPushButton("▶")
         self.next_button.setToolTip(self.tr("次の時刻"))
         self.next_button.clicked.connect(lambda: self.slider.setValue(self.slider.value() + 1))
-        self.now_button = QPushButton(self.tr("現在"))
+        self.now_button = QPushButton(self.tr("今"))
         self.now_button.setToolTip(self.tr("今に最も近い予報時刻"))
         self.now_button.clicked.connect(self.to_now)
         for b in (self.prev_button, self.play_button, self.next_button, self.now_button):

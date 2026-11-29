@@ -1,5 +1,5 @@
 """
-「AI結果」 reads the `detectionOutputs` table too (tsudo, 2026-11-09): what
+「AI 結果」 reads the `detectionOutputs` table too (tsudo, 2026-11-09): what
 one person detected and sent with 「検出結果を DB へ転記」 is reviewed by
 others. The person who sent it sees each result once (their layer's row);
 recorded or rejected from the layer (before or after it was sent) or from

@@ -74,7 +74,7 @@ class RecordImportDialog(QDialog):
         self.from_csv = QRadioButton(self.tr("CSV ファイル"))
         self.csv_label = QLabel(self.tr("（未選択）"))
         self.csv_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        choose = QPushButton(self.tr("選ぶ…"))
+        choose = QPushButton(self.tr("参照"))
         choose.clicked.connect(lambda: self.choose_csv())
         csv_row.addWidget(self.from_csv)
         csv_row.addWidget(self.csv_label, 1)
@@ -109,7 +109,7 @@ class RecordImportDialog(QDialog):
         self.try_button = QPushButton(self.tr("試行（保存しない）"))
         self.try_button.setToolTip(self.tr("各行がどうなるか（新規・更新・重複・エラー）を表示。まだ保存しない"))
         self.try_button.clicked.connect(lambda: self.try_run())
-        self.import_button = QPushButton(self.tr("取り込む"))
+        self.import_button = QPushButton(self.tr("取り込み"))
         self.import_button.setToolTip(self.tr("試行の結果の新規・更新を保存先に保存（重複・エラーの行は飛ばす）"))
         self.import_button.clicked.connect(lambda: self.run_import())
         self.import_button.setEnabled(False)
@@ -170,7 +170,7 @@ class RecordImportDialog(QDialog):
                     self.columns, self.rows = ri.read_csv(self.csv_path)
                     note = self.tr("{n:,} 行（位置は経度・緯度の列）").format(n=len(self.rows))
                 else:
-                    note = self.tr("CSV を選ぶ")
+                    note = self.tr("CSV を選択")
             else:
                 layer = self.layer_select.currentLayer()
                 if isinstance(layer, QgsVectorLayer) and layer.isValid():
@@ -178,7 +178,7 @@ class RecordImportDialog(QDialog):
                     where = self.tr("位置は地物の点（線・面は内側の点）") if layer.isSpatial() else self.tr("位置は経度・緯度の列")
                     note = self.tr("{n:,} 件（{w}）").format(n=len(self.rows), w=where)
                 else:
-                    note = self.tr("レイヤーを選ぶ")
+                    note = self.tr("レイヤーを選択")
         except (OSError, ValueError) as error:
             note = self.tr("読み込みに失敗: {m}").format(m=error_text(error))
         self.source_note.setText(note)
@@ -217,7 +217,7 @@ class RecordImportDialog(QDialog):
             return []
         mapping = self.mapping()
         if not mapping.get("image_id") and not mapping.get("id"):
-            self.status.setText(self.tr("画像ID の列を選ぶ"))
+            self.status.setText(self.tr("画像 ID の列を選択"))
             return []
         if book.scoped:
             # A shared store: the records of the rows' ids, images and names asked of it first (what is there already matters).

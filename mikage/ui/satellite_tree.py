@@ -47,8 +47,8 @@ class SatelliteTree(QWidget):
         self._busy = False
 
         self.count = QLabel()
-        all_ = QPushButton(self.tr("すべて"))
-        none = QPushButton(self.tr("解除"))
+        all_ = QPushButton(self.tr("すべて選択"))
+        none = QPushButton(self.tr("すべて解除"))
         all_.clicked.connect(lambda: self.check_all(True))
         none.clicked.connect(lambda: self.check_all(False))
         self.search = QLineEdit()

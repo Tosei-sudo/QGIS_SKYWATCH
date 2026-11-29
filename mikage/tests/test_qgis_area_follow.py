@@ -259,7 +259,7 @@ def test_a_row_handed_out_with_the_area_before_is_a_candidate_to_write_again(plu
     schedule.show()
     schedule.reload(refresh=True)
     assert wait_for(lambda: schedule.loaded and schedule.model.rowCount() == 2), schedule.status.text()
-    notes = {schedule.model.item(i, SCHEDULE_COLUMNS.index("名称")).text(): schedule.model.item(i, SCHEDULE_COLUMNS.index("理由")).text()
+    notes = {schedule.model.item(i, SCHEDULE_COLUMNS.index("名前")).text(): schedule.model.item(i, SCHEDULE_COLUMNS.index("理由")).text()
              for i in range(2)}
     assert notes[following.name + "不明"].startswith("出し直し候補")
     assert notes[following.name + "採用"].startswith("システムには前の形で採用済み")

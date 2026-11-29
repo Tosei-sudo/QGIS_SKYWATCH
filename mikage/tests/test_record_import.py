@@ -53,7 +53,7 @@ def test_the_dry_run_tells_new_duplicates_errors_and_continues_known_things():
     third = planned[2].record
     assert third.object_name == "船舶" and not third.present and third.activity == "" and third.confidence == "確定"
     assert planned[3].warnings == ["分類体系にない種別「未知」"] and planned[3].record.object_id == planned[4].record.object_id
-    assert planned[5].reason == "画像IDが空"
+    assert planned[5].reason == "画像 ID が空"
     assert planned[6].reason == "長さ（m）が数でない、有無が読めない（?）、確度「ほぼ」なし（確定・推定）"
     assert "位置がない" in planned[7].reason
     assert ri.summary(planned) == "新規 4 件、重複（飛ばす） 2 件、エラー 3 件（注意 2 件）"

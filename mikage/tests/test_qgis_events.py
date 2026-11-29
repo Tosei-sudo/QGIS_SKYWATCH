@@ -102,7 +102,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     menu = catalog.add_to_event()
     assert isinstance(menu, QMenu)
     texts = [a.text() for a in menu.actions()]
-    assert texts[:2] == ["〇〇沖地震（選択中）", "豪雨"] and texts[-1] == "新しいイベント…"
+    assert texts[:2] == ["〇〇沖地震（選択中）", "豪雨"] and texts[-1] == "新規…"
     menu.actions()[0].trigger()
     menu.close()
     assert wait_for(lambda: len(links.rows) == 2 and dock.task is None)

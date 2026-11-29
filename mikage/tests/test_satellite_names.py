@@ -71,7 +71,7 @@ def test_a_table_that_fails_is_reported():
     tables = alias_tables_of({"url": TABLE, "fields": {"satellite": "SAT", "alias": "ALIAS"}}, [])
     names, problems = load_satellite_names(FakeClient([], fail=True), tables)
     assert not names
-    assert problems == ["衛星名の対応表 1 の取得に失敗（接続できない）"]
+    assert problems == ["衛星名の対応表 1 の取得に失敗: 接続できない"]
 
 
 def test_the_image_naming_the_satellite_best_is_taken():

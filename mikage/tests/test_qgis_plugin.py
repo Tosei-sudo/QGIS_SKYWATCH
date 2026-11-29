@@ -70,7 +70,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()
-    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "ダッシュボード", "AI結果", "イベント", "参考情報", "データ分析", "ミカゲと話す"]
+    assert [d.windowTitle() for d in iface.docks] == ["画像カタログ", "撮像計画", "撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "衛星パス", "雲量マップ", "観測記録", "分類体系の編集", "通知", "関心地域・地点", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "ダッシュボード", "AI 結果", "イベント", "参考情報", "データ分析", "ミカゲと話す"]
     # By area (tsudo, 2026-11-07): a submenu each, then the dock layout and 「設定…」 in the menu itself.
     # (「通知」 shows its unread count, 「通知（1）」, when an earlier test left a notice.)
     tree = [(e[0], [re.sub(r"^通知（\d+）$", "通知", t) for t in e[1]]) if isinstance(e, tuple) else e for e in iface.menu_tree()]
@@ -82,8 +82,8 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
         ("観測記録", ["観測記録", "自分の記録…", "分類体系の編集", "分類体系の取り込み…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "引き継ぎメモ…"]),
         ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", "-", "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", "-", "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
         ("解析・処理", ["データ分析", "ミカゲと話す", "ダッシュボード", "-", "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", "-",
-                    "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", "-", "サーバ処理…"]),
-        ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI結果", "検出結果を DB へ転記…", "-", "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…", "AI 学習（物体検出）…"]),
+                    "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", "-", "サーバー処理…"]),
+        ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", "-", "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…", "AI 学習（物体検出）…"]),
         ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", "-",
                        "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
         "-", "イベント", "参考情報", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…",
@@ -403,7 +403,7 @@ def test_every_service_of_the_settings_can_be_given_a_sign_in():
     assert services[f"{base}/Req/FeatureServer/0"] == "撮像依頼台帳"
     assert services[f"{base}/Req/FeatureServer/1"] == "出力履歴"
     assert services["https://weather.example.com/v1/forecast"] == "雲量予報"
-    assert problems == [] and services[f"{base}/Ai/FeatureServer/0"] == "外部AI結果"
+    assert problems == [] and services[f"{base}/Ai/FeatureServer/0"] == "外部 AI 結果"
 
 
 def test_a_settings_url_that_cannot_be_read_falls_back_to_the_last_one_read(monkeypatch):

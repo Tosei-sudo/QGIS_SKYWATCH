@@ -587,7 +587,7 @@ class CourseList(QDialog):
         self.summary.setStyleSheet("color: #555;")
         box.addWidget(self.summary)
         buttons = QDialogButtonBox()
-        self.go_on = buttons.addButton(self.tr("始める"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.go_on = buttons.addButton(self.tr("開始"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.again = buttons.addButton(self.tr("最初から"), QDialogButtonBox.ButtonRole.ActionRole)
         buttons.addButton(self.tr("閉じる"), QDialogButtonBox.ButtonRole.RejectRole)
         self.go_on.clicked.connect(lambda: self._go(False))
@@ -607,7 +607,7 @@ class CourseList(QDialog):
         course = self.chosen()
         kept = (self.progress.get(course.key) or {}) if course is not None else {}
         going = bool(kept.get("step")) and not kept.get("done")
-        self.go_on.setText(self.tr("続きから") if going else self.tr("始める"))
+        self.go_on.setText(self.tr("続きから") if going else self.tr("開始"))
         self.again.setVisible(going or bool(kept.get("done")))
         self.summary.setText(course.summary if course is not None else "")
 

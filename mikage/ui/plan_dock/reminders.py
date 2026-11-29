@@ -74,7 +74,7 @@ class RemindersPart:
         bar = self.iface.messageBar()
         widget = bar.createMessage(self.tr("撮像の通知"), text)
         if rings:
-            go = QPushButton(self.tr("移動"))
+            go = QPushButton(self.tr("範囲へ移動"))
 
             def zoom() -> None:
                 box = QgsRectangle()

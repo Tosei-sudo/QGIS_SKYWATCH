@@ -141,7 +141,7 @@ def test_every_row_without_a_number_is_numbered():
 
 def test_checks_before_saving():
     others = [OrgArea(oid=1, id="NA-1", name="A")]
-    assert check_area(OrgArea(name=""), others) == ["名前が必要", "形が必要（地図に描くか、選んだ地物から）"]
+    assert check_area(OrgArea(name=""), others) == ["名前が必要", "形が必要（地図に描くか、選択した地物から）"]
     assert check_area(OrgArea(oid=1, id="NA-1", name="A"), others) == []
     assert "管理番号「NA-1」は「A」が使用中" in check_area(OrgArea(oid=2, id="na-1", name="B"), others)
     assert check_area(OrgArea(oid=2, id="X 1", name="B", parent="X 1"), [])[0].startswith("管理番号に空白")

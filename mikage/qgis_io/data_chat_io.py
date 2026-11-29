@@ -72,7 +72,7 @@ class Answer:
     seconds: float = 0.0
     #: The columns' labels (for the table's headings).
     labels: dict = field(default_factory=dict)
-    #: The conversation it was asked in (DataChat.conversation): one asked before 「新しい話」 does not go on in the new one.
+    #: The conversation it was asked in (DataChat.conversation): one asked before 「新しい会話」 does not go on in the new one.
     conversation: int = 0
 
     def describe(self) -> str:
@@ -89,7 +89,7 @@ class DataChat(QObject):
         self.assistant = context.text_assist
         #: The earlier questions answered (for a follow-up), at most core/data_chat.HISTORY used.
         self.history: list[dc.Turn] = []
-        #: Which conversation it is (one more at each 「新しい話」): what is answered for an earlier one is not added to `history`.
+        #: Which conversation it is (one more at each 「新しい会話」): what is answered for an earlier one is not added to `history`.
         self.conversation = 0
         self._schema: Optional[dc.Schema] = None
         self._values: dict = {}
@@ -128,7 +128,7 @@ class DataChat(QObject):
         self._schema, self._values, self._read_at = None, {}, 0.0
 
     def new_conversation(self) -> None:
-        """「新しい話」: the questions before not followed on; one still being answered not added to it either."""
+        """「新しい会話」: the questions before not followed on; one still being answered not added to it either."""
         self.history = []
         self.conversation += 1
 
@@ -316,7 +316,7 @@ class DataChat(QObject):
         self._task = run_task(self.tr("ミカゲと話す: 読み込み"), work, over, lambda m: failed(m, False))
 
     def _followed(self, answer: Answer) -> None:
-        """An answer kept for a follow-up: of this conversation only (「新しい話」 pressed while it was answered: not)."""
+        """An answer kept for a follow-up: of this conversation only (「新しい会話」 pressed while it was answered: not)."""
         if answer.conversation == self.conversation:
             self.history.append(dc.Turn(answer.question, answer.sql))
 

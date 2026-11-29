@@ -1,7 +1,7 @@
 """
 The plugin's own detection (「物体検出（AI）」) as AI results: the layers it
 makes (polygons with `class`, `score`, `image_id`, `model`, `detected_at`)
-read for one image, so the dock 「AI結果」 lists them beside the external
+read for one image, so the dock 「AI 結果」 lists them beside the external
 ones and records the chosen ones as observations the same way.
 
 A result's key is its feature id and its source the run (`検出@<detected_at

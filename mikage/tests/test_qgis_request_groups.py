@@ -106,7 +106,7 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
                             ("旧体制（使用停止）", "旧体制"), ("グループなし", NO_GROUP)]
     assert len(dock.shown) == 4
     heads = [dock.model.horizontalHeaderItem(c).text() for c in range(dock.model.columnCount())]
-    assert heads[:3] == ["名称", "地域", "依頼グループ"]
+    assert heads[:3] == ["名前", "地域", "依頼グループ"]
     row = next(i for i, r in enumerate(dock.shown) if r.name == "大阪湾")
     assert dock.model.item(row, 2).text() == "第2班"
 
@@ -252,7 +252,7 @@ def test_the_day_and_the_schedule_filter_by_group(plugin):
     assert names(schedule) == ["大阪湾", "横浜"]
     schedule.group_filter.choose(NO_GROUP)
     heads = [schedule.model.horizontalHeaderItem(c).text() for c in range(schedule.model.columnCount())]
-    assert heads[:3] == ["状態", "名称", "依頼グループ"]
+    assert heads[:3] == ["状態", "名前", "依頼グループ"]
     layer = schedule.to_layer()
     assert [f["依頼グループ"] for f in layer.getFeatures()] == [""]
     schedule.group_filter.choose("第2班")
@@ -287,7 +287,7 @@ def test_a_groups_table_that_cannot_be_read_leaves_the_requests(plugin):
     dock = p.api.requests
     dock.show()
     assert wait_for(lambda: dock._loaded and dock.task is None and dock.requests), dock.status.text()
-    assert len(dock.requests) == 4 and "依頼グループのテーブルの読み込みに失敗" in dock.status.text()
+    assert len(dock.requests) == 4 and "依頼グループの表の取得に失敗" in dock.status.text()
     assert not dock.groups_read and not dock.known()["groupTable"]
     assert [d for _t, d in choices(dock.group_filter)] == [None, "旧体制", "第1班", "第2班", NO_GROUP]
 

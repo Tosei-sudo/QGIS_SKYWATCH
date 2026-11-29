@@ -1,5 +1,5 @@
 """
-The plugin's own 「物体検出（AI）」 in the dock 「AI結果」: a detection layer
+The plugin's own 「物体検出（AI）」 in the dock 「AI 結果」: a detection layer
 coming to the project lists its image's results (no aiResultSources needed);
 the chosen ones are recorded as observations once (the model's `kinds`, else
 the classification, for the 種別; a polygon's point inside, its long and short

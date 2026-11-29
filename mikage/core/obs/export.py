@@ -674,9 +674,9 @@ def render(items: Sequence[ExportItem], ctx: ExportContext, load_schema: Optiona
             try:
                 schema = load_schema(schema) if load_schema else None
             except (OSError, ValueError) as error:
-                return Exported(name, "", b"", len(items), [f"スキーマ {fmt.schema} を読み込めない（{error}）"])
+                return Exported(name, "", b"", len(items), [f"スキーマ {fmt.schema} を読めない（{error}）"])
             if not isinstance(schema, dict):
-                return Exported(name, "", b"", len(items), [f"スキーマ {fmt.schema} を読み込めない"])
+                return Exported(name, "", b"", len(items), [f"スキーマ {fmt.schema} を読めない"])
         text, errors = json_text(items, ctx, schema)
     else:
         text = csv_text(items, ctx)

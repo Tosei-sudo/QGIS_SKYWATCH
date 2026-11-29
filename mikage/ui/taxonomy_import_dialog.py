@@ -79,7 +79,7 @@ class TaxonomyImportDialog(QDialog):
         self.from_file.setChecked(True)
         self.file_label = plain_label(QLabel(self.tr("（未選択）")))
         self.file_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        choose = QPushButton(self.tr("選ぶ…"))
+        choose = QPushButton(self.tr("参照"))
         choose.setAutoDefault(False)
         choose.clicked.connect(lambda: self.choose_file())
         file_row.addWidget(self.from_file)
@@ -141,7 +141,7 @@ class TaxonomyImportDialog(QDialog):
         self.try_button.setToolTip(self.tr("取り込んだあとの分類体系と、各分類がどうなるか（新規・変更・削除）を表示。まだ保存しない"))
         self.try_button.setAutoDefault(False)
         self.try_button.clicked.connect(lambda: self.try_run())
-        self.import_button = QPushButton(self.tr("取り込む"))
+        self.import_button = QPushButton(self.tr("取り込み"))
         self.import_button.setToolTip(self.tr("試行の結果を保存（取り込む前の分類体系は控えの JSON に残す）"))
         self.import_button.setAutoDefault(False)
         self.import_button.clicked.connect(lambda: self.run_import())
@@ -341,7 +341,7 @@ class TaxonomyImportDialog(QDialog):
             return False
         request = self.request_now()
         if request is None:
-            self.status.setText(self.tr("取り込む表と、階層の列を選ぶ"))
+            self.status.setText(self.tr("取り込む表と、階層の列を選択"))
             return False
         if self._running:
             return False
@@ -383,7 +383,7 @@ class TaxonomyImportDialog(QDialog):
         self.try_button.setEnabled(True)
         self.import_button.setEnabled(plan.changed)
         if plan.changed:
-            self.status.setText(self.tr("試行では未保存。「取り込む」で保存（取り込む前の分類体系は、自動で控えの JSON に保存）"))
+            self.status.setText(self.tr("試行では未保存。「取り込み」で保存（取り込む前の分類体系は、自動で控えの JSON に保存）"))
         else:
             self.status.setText(self.tr("取り込む変更なし（分類体系は表のとおり）"))
         self._render()

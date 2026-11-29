@@ -6,7 +6,7 @@ as a pair of layers (qgis_io.moving_layer). The fields are found by name;
 「詳細」 sets them by hand, with the kind of symbol, the polling interval and
 how long tracks are drawn and objects kept.
 
-「撮影時刻に同期」 turns QGIS's temporal controller to the half hour up to
+「撮像時刻に同期」 turns QGIS's temporal controller to the half hour up to
 the active image's acquisition time, so the feeds show where every object
 was when it was taken; 「ライブに復帰」 turns it off again.
 """
@@ -143,8 +143,8 @@ class MovingDock(PluginDock):
         self.close_button = QPushButton(_tr("切断"))
         self.close_button.setToolTip(_tr("選んだフィードを切断してレイヤーを削除"))
         self.close_button.clicked.connect(self.close_selected)
-        align = QPushButton(_tr("撮影時刻に同期"))
-        align.setToolTip(_tr("アクティブな画像の撮影時刻までの 30 分を時系列コントローラーで表示し、その時刻の位置を表示"))
+        align = QPushButton(_tr("撮像時刻に同期"))
+        align.setToolTip(_tr("アクティブな画像の撮像時刻までの 30 分を時系列コントローラーで表示し、その時刻の位置を表示"))
         align.clicked.connect(lambda: self.align_to_image())
         live = QPushButton(_tr("ライブに復帰"))
         live.setToolTip(_tr("時系列コントローラーを止めて、最新の位置に復帰"))
@@ -314,11 +314,11 @@ class MovingDock(PluginDock):
 
         layer = layer or self.iface.activeLayer()
         if not isinstance(layer, QgsRasterLayer):
-            self.note.setText(_tr("撮影時刻を使う画像をレイヤーパネルで選択"))
+            self.note.setText(_tr("撮像時刻を使う画像をレイヤーパネルで選択"))
             return False
         t = observed_image(layer).time
         if t is None:
-            self.note.setText(_tr("この画像の撮影時刻が不明（観測記録ドックで入力できる）"))
+            self.note.setText(_tr("この画像の撮像時刻が不明（観測記録ドックで入力できる）"))
             return False
         controller = self.iface.mapCanvas().temporalController()
         span = QgsDateTimeRange(_qdt(t - ALIGN_WINDOW), _qdt(t))
@@ -326,7 +326,7 @@ class MovingDock(PluginDock):
             controller.setNavigationMode(QgsTemporalNavigationObject.NavigationMode.FixedRange)
             controller.setTemporalExtents(span)
         self.iface.mapCanvas().setTemporalRange(span)
-        self.note.setText(_tr("{name} の撮影時刻 {t} の位置を表示").format(name=layer.name(), t=_utc(t)))
+        self.note.setText(_tr("{name} の撮像時刻 {t} の位置を表示").format(name=layer.name(), t=_utc(t)))
         return True
 
     def go_live(self) -> None:

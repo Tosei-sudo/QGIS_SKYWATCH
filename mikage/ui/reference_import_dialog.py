@@ -2,7 +2,7 @@
 「参考情報の取り込み（JSON）」 (core/reference_import.py): a JSON file of infos
 (the shape: resources/schemas/reference-info.schema.json), tried at once
 (what each row would become: 新規・更新・変更なし・重複・エラー, with what
-changes and why), then 「取り込む」 into the info layer. The dock then lists
+changes and why), then 「取り込み」 into the info layer. The dock then lists
 the infos imported on their own.
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ class ReferenceImportDialog(QDialog):
         self.file_edit = QLineEdit()
         self.file_edit.setReadOnly(True)
         self.file_edit.setPlaceholderText(self.tr("取り込む JSON ファイル"))
-        choose = QPushButton(self.tr("ファイルを選ぶ…"))
+        choose = QPushButton(self.tr("参照"))
         choose.clicked.connect(lambda: self.choose_file())
         self.try_button = QPushButton(self.tr("もう一度試行"))
         self.try_button.setToolTip(self.tr("ファイルを読み直して、いまの参考情報と照らし合わせる（保存はしない）"))
@@ -92,7 +92,7 @@ class ReferenceImportDialog(QDialog):
         self.status.setWordWrap(True)
         main.addWidget(self.status)
         buttons = QDialogButtonBox()
-        self.import_button = buttons.addButton(self.tr("取り込む"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.import_button = buttons.addButton(self.tr("取り込み"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.import_button.setEnabled(False)
         self.import_button.clicked.connect(lambda: self.run_import())
         close = buttons.addButton(self.tr("閉じる"), QDialogButtonBox.ButtonRole.RejectRole)
@@ -117,7 +117,7 @@ class ReferenceImportDialog(QDialog):
         self.plan = None
         self.result = None
         self.import_button.setEnabled(False)
-        self.import_button.setText(self.tr("取り込む"))
+        self.import_button.setText(self.tr("取り込み"))
         self.notes.hide()
         self.table.setRowCount(0)
 
@@ -162,10 +162,10 @@ class ReferenceImportDialog(QDialog):
         self.notes.setVisible(bool(plan.notes))
         n = len(plan.to_save)
         errors = plan.counts()[ri.ERROR]
-        self.import_button.setText(self.tr("取り込む（{n} 件）").format(n=n) if n else self.tr("取り込む"))
+        self.import_button.setText(self.tr("取り込み（{n} 件）").format(n=n) if n else self.tr("取り込み"))
         self.import_button.setEnabled(n > 0)
         if n:
-            self.status.setText(self.tr("試行では未保存。「取り込む」で保存") +
+            self.status.setText(self.tr("試行では未保存。「取り込み」で保存") +
                                 (self.tr("（エラーの {e} 件は取り込まない）").format(e=errors) if errors else ""))
         else:
             self.status.setText(self.tr("取り込むものなし"))
@@ -230,7 +230,7 @@ class ReferenceImportDialog(QDialog):
                 self.notes.setStyleSheet(f"color: {COLOURS[ri.ERROR]};")
                 self.notes.setText(self.tr("保存できなかったもの（もう一度取り込めば続きから入る）:\n") + "\n".join(lines))
                 self.notes.show()
-            self.import_button.setText(self.tr("取り込む"))
+            self.import_button.setText(self.tr("取り込み"))
             self.status.setText(self.tr("ドック「参考情報」に取り込んだものを出しています（「すべてに戻す」で期間の一覧）"))
 
         def failed(message: str) -> None:

@@ -3,7 +3,7 @@ The 「撮像依頼」 dock: the imaging request ledger (`requestStores`). It li
 the requests (filtered by category, status and 依頼グループ) and shows them on the map;
 requests are added and changed in a form; 「レイヤーから取り込み…」 takes the
 areas and names of a layer's features and asks the rest once in the form
-(or reads every item from a layer written out by 「レイヤーへ書き出し」) (docs/imaging-requests.md). The day's files are
+(or reads every item from a layer written out by 「レイヤーとして追加」) (docs/imaging-requests.md). The day's files are
 written in a dock of its own, 「撮像計画ファイル出力」 (plan_file_dock.py). Every request to the service runs in a QgsTask.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a"}
 #: The list's columns; 「時間帯」 (任意・昼・夜 or its 時刻 「10:00〜14:00」) and 「メモ」 (the request's note) hidden until shown
 #: from the header's menu. 「地域」: the organisation's area it was made from (組織の関心地域), ↻ when its area follows the area's shape.
 TIME_OF_DAY = "時間帯"
-COLUMNS = ("名称", "地域", "依頼グループ", "管理番号", "識別番号", "区分", "達成条件", "期間", "優先度", "種別", TIME_OF_DAY, "状態", MEMO)
+COLUMNS = ("名前", "地域", "依頼グループ", "管理番号", "識別番号", "区分", "達成条件", "期間", "優先度", "種別", TIME_OF_DAY, "状態", MEMO)
 _STATUS = COLUMNS.index("状態")
 #: The 「地域」 filter's first entries: every request, and those not made from an area.
 ALL_AREAS, NO_AREA = "", "<地域なし>"
@@ -206,12 +206,12 @@ class RequestDock(PluginDock):
 
         layers = FlowLayout()
         self.import_button = QPushButton(self.tr("レイヤーから取り込み…"))
-        self.import_button.setToolTip(self.tr("レイヤーと名称・管理番号・識別番号の属性を選び、地物の範囲と名称・番号で依頼を登録。"
+        self.import_button.setToolTip(self.tr("レイヤーと名前・管理番号・識別番号の属性を選び、地物の範囲と名前・番号で依頼を登録。"
                                               "期間・優先度・衛星などは入力画面でまとめて指定"))
         self.import_button.clicked.connect(lambda: self.import_layer())
         #: The side of a point feature's square last used.
         self.point_km = 10.0
-        self.export_button = QPushButton(self.tr("レイヤーへ書き出し"))
+        self.export_button = QPushButton(self.tr("レイヤーとして追加"))
         self.export_button.setToolTip(self.tr("一覧に出ている依頼を一時レイヤーとして追加（区分で「定点」を選ぶと定点のみ）"))
         self.export_button.clicked.connect(lambda: self.export_layer())
         # 地域の形に合わせる: what MIKAGE did to the requests' areas when their areas' shapes changed (shown with the table).
@@ -639,7 +639,7 @@ class RequestDock(PluginDock):
                                                          "link": {"named_area_id": own.named_area_id, "area_follow": True}}))
         names = "、".join(a.name for a in areas[:3]) + ("…" if len(areas) > 3 else "")
         batch = {"items": items, "names": names, "title": self.tr("地域から撮像依頼（{n} 件）").format(n=len(areas)),
-                 "text": self.tr("組織の関心地域 {n} 件（地域ごとに 1 件。名称と範囲は地域のもので、地域の形に合わせる。"
+                 "text": self.tr("組織の関心地域 {n} 件（地域ごとに 1 件。名前と範囲は地域のもので、地域の形に合わせる。"
                                  "依頼グループ・優先度は、ここで変えなければ地域の担当グループ・重要度）").format(n=len(areas))}
         self.form = RequestForm(self.iface, template, lambda t: self._save_batch(t, items, template), self.known(), self,
                                 satellites=self.satellites, batch=batch)
@@ -800,7 +800,7 @@ class RequestDock(PluginDock):
         if self.form is not None:
             self.form.close()
         batch = {"items": items, "names": names, "title": self.tr("依頼文から {n} 件").format(n=len(items)),
-                 "text": self.tr("依頼文の地名 {n} 件（地名ごとに 1 件。名称と範囲は地名ごと、ほかの項目はここで全件に）").format(n=len(items))}
+                 "text": self.tr("依頼文の地名 {n} 件（地名ごとに 1 件。名前と範囲は地名ごと、ほかの項目はここで全件に）").format(n=len(items))}
         self.form = RequestForm(self.iface, template, lambda t: self._save_batch(t, items), self.known(), self,
                                 satellites=self.satellites, batch=batch)
         self.form.show()
@@ -1007,7 +1007,7 @@ class RequestDock(PluginDock):
         cat = self.category_filter.currentText() if self.category_filter.currentIndex() else ""
         layer = requests_layer(self.shown, self.tr("撮像依頼") + (f"（{cat}）" if cat else ""))
         QgsProject.instance().addMapLayer(layer)
-        self.status.setText(self.tr("{n} 件をレイヤー「{name}」に書き出し").format(n=len(self.shown), name=layer.name()))
+        self.status.setText(self.tr("{n} 件をレイヤー「{name}」として追加").format(n=len(self.shown), name=layer.name()))
         return layer
 
     def import_layer(self, layer: Optional[QgsVectorLayer] = None):
@@ -1081,7 +1081,7 @@ class RequestDock(PluginDock):
         base = self.new_request()
         base.category, base.achieve = "定点", "毎回"
         names = "、".join(n for n, *_rest in items[:3]) + ("…" if len(items) > 3 else "")
-        text = self.tr("レイヤー「{layer}」の地物 {n} 件（名称: {field}").format(
+        text = self.tr("レイヤー「{layer}」の地物 {n} 件（名前: {field}").format(
             layer=layer.name(), n=len(items), field=name_field or self.tr("レイヤー名と連番"))
         if management_field:
             text += self.tr("・管理番号: {field}").format(field=management_field)
@@ -1184,7 +1184,7 @@ class RequestDock(PluginDock):
                     lambda m: form.message.setText(self.tr("取り込みに失敗: {m}").format(m=m)) if form else self.status.setText(m), wait=True)
 
     def import_rows(self, layer: Optional[QgsVectorLayer] = None, ask: bool = True, selected: Optional[bool] = None) -> None:
-        """Takes in the features of a layer with every item from its attributes (as 「レイヤーへ書き出し」 writes them):
+        """Takes in the features of a layer with every item from its attributes (as 「レイヤーとして追加」 writes them):
         new ones added, those with a known 依頼ID changed."""
         if self.denied("requests.edit"):
             return
@@ -1206,7 +1206,7 @@ class RequestDock(PluginDock):
             key = str(rid).strip() if rid not in (None, "") else None
             if key is not None and key in seen:
                 # The same id twice in the layer: the first one only (#72).
-                skipped.append(f"{i + 1} 行目: 依頼ID {key} が重複")
+                skipped.append(f"{i + 1} 行目: 依頼 ID {key} が重複")
                 continue
             existing = by_id.get(key) if key is not None else None
             r = request_of_row(values, roles, rings, kind, existing)

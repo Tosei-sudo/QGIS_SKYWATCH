@@ -54,7 +54,7 @@ class TransferDialog(QDialog):
         self.target = QComboBox()
         self.target.currentIndexChanged.connect(lambda _: self.describe())
         form.addRow(_tr("転記先"), self.target)
-        self.selected_only = QCheckBox(_tr("選択中の地物だけ"))
+        self.selected_only = QCheckBox(_tr("選択した地物のみ"))
         self.selected_only.toggled.connect(lambda _: self.describe())
         form.addRow("", self.selected_only)
         layout.addLayout(form)
@@ -143,7 +143,7 @@ class TransferDialog(QDialog):
         self.selected_only.setEnabled(count > 0)
         if count == 0:
             self.selected_only.setChecked(False)
-        self.selected_only.setText(_tr("選択中の地物だけ（{n} 件）").format(n=f"{count:,}"))
+        self.selected_only.setText(_tr("選択した地物のみ（{n} 件）").format(n=f"{count:,}"))
         self.selected_only.blockSignals(False)
         self.run_button.setEnabled(False)
         self.mapping.clear()

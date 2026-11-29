@@ -1,5 +1,5 @@
 """
-サーバ処理 in QGIS: the transport core/gp.py's client runs over (QGIS's
+サーバー処理 in QGIS: the transport core/gp.py's client runs over (QGIS's
 network access manager, its proxy and the authentication configuration
 chosen for the service), the features of a layer as what a server takes,
 and a run's results as layers (features as memory layers, images and a

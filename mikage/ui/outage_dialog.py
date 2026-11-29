@@ -97,7 +97,7 @@ class OutageForm(QDialog):
         self.original = outage
         self.choices = _choices(sats)
         self.series = {s.series for s in sats if s.series} - {s.name for s in sats}
-        self.setWindowTitle(self.tr("衛星・システムの障害の登録") if outage is None else self.tr("衛星・システムの障害の編集"))
+        self.setWindowTitle(self.tr("新しい衛星・システムの障害") if outage is None else self.tr("衛星・システムの障害の編集"))
         layout = QVBoxLayout(self)
         form = QFormLayout()
         self.form_layout = form
@@ -354,7 +354,7 @@ class OutageDialog(QDialog):
         self.show_recovered.toggled.connect(lambda _on: self.render())
         top.addWidget(self.show_recovered)
         top.addStretch(1)
-        self.reload_button = QPushButton(self.tr("読み直し"))
+        self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.run())
         top.addWidget(self.reload_button)
         layout.addLayout(top)

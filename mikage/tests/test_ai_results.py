@@ -37,9 +37,9 @@ def test_the_settings_need_a_layer_and_the_image_id():
         {"url": "https://example.com/arcgis/rest/services/AI/FeatureServer", "fields": {"imageId": "IMAGE_ID"}},
         {"url": URL, "fields": {"imageId": "IMAGE_ID", "colour": "C", "score": "a b"}, "minScore": 3},
     ]})
-    assert [s.label for s in config.ai_result_sources] == ["AI結果 3"]
+    assert [s.label for s in config.ai_result_sources] == ["AI 結果 3"]
     assert problems == [
-        "aiResultSources[0] に fields.imageId（画像IDの入った属性名）なし",
+        "aiResultSources[0] に fields.imageId（画像 ID の入った属性名）なし",
         "aiResultSources[1] の url は …/FeatureServer/0 のようなレイヤーの URL で指定",
         "aiResultSources[2] の fields.colour は使えない役割（imageId / id / class / score / model / detectedAt / name / kind / activity / length / heading / width / note）",
         "aiResultSources[2] の fields.score は属性名（英数字と _）で指定",
@@ -126,7 +126,7 @@ def test_the_kind_of_a_class_found_by_the_plugins_own_detection():
 
 
 def test_the_detection_tables_are_read_back_unless_left_out():
-    """detectionOutputs (「検出結果を DB へ転記」) read by 「AI結果」 too, its roles as the result's (tsudo, 2026-11-09)."""
+    """detectionOutputs (「検出結果を DB へ転記」) read by 「AI 結果」 too, its roles as the result's (tsudo, 2026-11-09)."""
     from mikage.core.ai_results import result_sources
 
     tables = "https://example.com/arcgis/rest/services/Detections/FeatureServer/"

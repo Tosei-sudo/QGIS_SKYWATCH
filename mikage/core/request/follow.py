@@ -459,7 +459,7 @@ def save_shots(client: EsriClient, store: RequestStoreConfig, token: Optional[st
     try:
         problems += sync_shots(client, store, token, ids).problems
     except EsriError as error:
-        problems.append(f"撮像の範囲の撮像結果の更新に失敗（{error}）")
+        problems.append(f"撮像の範囲の撮像結果の更新に失敗: {error}")
 
 
 def follow_and_save(client: EsriClient, store: RequestStoreConfig, token: Optional[str], catalog: CatalogConfig, catalog_token: Optional[str],

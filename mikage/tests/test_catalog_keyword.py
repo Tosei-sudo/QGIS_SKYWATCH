@@ -33,7 +33,7 @@ def test_keywords_are_one_name_or_several():
     # The image id always (tsudo 2026-11-18: フリーワード検索に、無条件で画像 ID を含める), after those named.
     assert one.keyword_fields == ["NOTE", "IMG_ID"] and problems == []
     # Headings: a column's, a role's, else the attribute name.
-    assert CATALOG.keyword_labels() == ["備考", "画像ID", "AREA"]
+    assert CATALOG.keyword_labels() == ["備考", "画像 ID", "AREA"]
     none = catalog_of({**ENTRY, "fields": {"source": "PATH"}}, problems, 0)
     assert none.keyword_fields == [] and "keywords" not in none.fields
     bad = catalog_of({**ENTRY, "fields": {"source": "PATH", "keywords": ["NOTE", "NOTE", "x; DROP", 3]}}, problems, 1)

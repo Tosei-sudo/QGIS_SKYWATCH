@@ -255,7 +255,7 @@ class RequestDraftRow(QObject):
         self.edit.setFixedHeight(64)
         self.button = QPushButton(self.tr("欄の案を作成"))
         self.button.setAutoDefault(False)
-        self.button.setToolTip(self.tr("依頼文から名称・期間・頻度・優先度・条件・範囲の案を作成（この PC の小さな生成 AI）。"
+        self.button.setToolTip(self.tr("依頼文から名前・期間・頻度・優先度・条件・範囲の案を作成（この PC の小さな生成 AI）。"
                                        "「欄に入力」を押すまで欄は変わらない"))
         self.button.setEnabled(False)
         self.taken = QLabel()
@@ -342,7 +342,7 @@ class RequestDraftRow(QObject):
             if not self.waiting or self.edit.toPlainText() != text:
                 return
             self.waiting = False
-            notes = [self.tr("地名テーブルの読み込みに失敗: {m}").format(m=problem)] if problem else []
+            notes = [self.tr("地名の表の取得に失敗: {m}").format(m=problem)] if problem else []
             if len(text.strip()) > TEXT_LIMIT:
                 notes.append(self.tr("依頼文は先頭 {n} 文字まで読む").format(n=TEXT_LIMIT))
             keys = asked_keys(text, today, request)

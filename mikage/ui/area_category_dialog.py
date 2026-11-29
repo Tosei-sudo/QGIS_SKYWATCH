@@ -40,7 +40,7 @@ class AreaCategoryForm(QDialog):
         self.categories = list(categories)
         self.original = category
         self.count = count
-        self.setWindowTitle(self.tr("カテゴリーを作成") if category is None else self.tr("カテゴリーを編集"))
+        self.setWindowTitle(self.tr("新しいカテゴリー") if category is None else self.tr("カテゴリーの編集"))
         layout = QVBoxLayout(self)
         form = QFormLayout()
         layout.addLayout(form)

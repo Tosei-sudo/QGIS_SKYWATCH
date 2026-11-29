@@ -62,7 +62,7 @@ WEEKDAYS = "月火水木金土日"
 
 #: The items of a draft in the form's order: (key, label).
 ITEMS = (
-    ("name", "名称"), ("management_no", "管理番号"), ("identification_no", "識別番号"), ("status", "状態"),
+    ("name", "名前"), ("management_no", "管理番号"), ("identification_no", "識別番号"), ("status", "状態"),
     ("category", "区分"), ("achieve", "達成条件"), ("period", "期間"), ("repeat", "繰り返し"), ("times", "1 日の回数"),
     ("priority", "優先度"), ("kind", "種別"), ("look_side", "観測方向"), ("orbit_dir", "軌道方向"), ("time_of_day", "時間帯"),
     ("satellites", "衛星"), ("off_nadir", "オフナディア角"), ("incidence", "入射角"), ("resolution", "分解能"),
@@ -812,7 +812,7 @@ class AreaChoice:
     area_id: str = ""
 
 
-NAMED, BEFORE, WRITTEN, FOUND = "地名テーブル", "過去の依頼", "座標", "地名・住所検索"
+NAMED, BEFORE, WRITTEN, FOUND = "地名の表", "過去の依頼", "座標", "地名・住所検索"
 #: The most choices for one place.
 CHOICES = 5
 
@@ -1098,12 +1098,12 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
             foreign = _foreign(name, text)
             odd = _foreign_places(name, text)
             if foreign:
-                d.checks.append(f"名称「{name}」の数字 {'・'.join(foreign)} は文にない（未入力）")
+                d.checks.append(f"名前「{name}」の数字 {'・'.join(foreign)} は文にない（未入力）")
             elif odd:
-                d.checks.append(f"名称「{name}」の「{'・'.join(odd)}」は文にない（未入力）")
+                d.checks.append(f"名前「{name}」の「{'・'.join(odd)}」は文にない（未入力）")
             elif len(name) > NAME_LIMIT:
                 d.values["name"] = name[:NAME_LIMIT].rstrip()
-                d.checks.append(f"名称は {NAME_LIMIT} 文字までに")
+                d.checks.append(f"名前は {NAME_LIMIT} 文字までに")
             else:
                 d.values["name"] = name
     for key, label in (("management_no", "管理番号"), ("identification_no", "識別番号")):

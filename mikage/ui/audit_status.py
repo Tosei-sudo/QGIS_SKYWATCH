@@ -154,8 +154,8 @@ class AuditKeeper(QObject):
         """A message when sending or writing starts to fail (once per run of failures; the details in the log panel)."""
         s = self.log.status
         for key, error, title, text in (
-            ("send", s.send_error, tr("監査ログ"), tr("送信先フォルダへの送信に失敗（{e}）。この PC に残し、送れるようになったら送信")),
-            ("write", s.write_error, tr("監査ログ"), tr("この PC のログへの書き込みに失敗（{e}）。書けるようになるまでメモリに保持")),
+            ("send", s.send_error, tr("監査ログ"), tr("送信先フォルダへの送信に失敗: {e}。この PC に残し、送れるようになったら送信")),
+            ("write", s.write_error, tr("監査ログ"), tr("この PC のログへの書き込みに失敗: {e}。書けるようになるまでメモリに保持")),
         ):
             if not error:
                 if self._told.pop(key, None) is not None:
@@ -257,11 +257,11 @@ class AuditDialog(QDialog):
             lines.append(tr("最後の送信: {w}").format(w=f"{_when(st.last_sent)}（{_size(st.sent_bytes)}）" if st.last_sent else tr("まだ")))
             lines.append(tr("未送信: {n}").format(n=_size(log.unsent())))
             if st.send_error:
-                lines.append(tr("送信のエラー: {e}（{t} から）").format(e=st.send_error, t=_when(st.failing_since)))
+                lines.append(tr("送信に失敗: {e}（{t} から）").format(e=st.send_error, t=_when(st.failing_since)))
         else:
             lines.append(tr("送信先: なし（この PC だけに残す。auditLog.folder で指定）"))
         if st.write_error:
-            lines.append(tr("書き込みのエラー: {e}").format(e=st.write_error))
+            lines.append(tr("書き込みに失敗: {e}").format(e=st.write_error))
         if st.lost:
             lines.append(tr("書けずに失われた行: {n}").format(n=st.lost))
         self.summary.setText("\n".join(lines))

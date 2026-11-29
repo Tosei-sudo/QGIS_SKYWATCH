@@ -9,7 +9,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
-どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダーに置く。
+どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダに置く。
 
 ```bat
 set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
@@ -65,7 +65,7 @@ set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
 | --- | --- |
 | `--portal` / `--server` | ポータルの URL / フェデレーションしたサーバーの URL |
 | `--user` / `--password` | ポータルのアカウント。`--user` を省くと ArcGIS Pro でサインインしているアカウント。パスワードは省くと環境変数 `MIKAGE_PORTAL_PASSWORD` か入力 |
-| `--service` / `--folder` | サービス名（既定 `MIKAGE`）/ サーバー・ポータルのフォルダー |
+| `--service` / `--folder` | サービス名（既定 `MIKAGE`）/ サーバー・ポータルのフォルダ |
 | `--tables` / `--skip` | 公開するテーブルだけ / 公開しないテーブル |
 | `--groups` / `--share-org` | 共有するグループ / 組織に共有する |
 | `--max-records` | 1 回の問い合わせで返す上限（既定はサーバーの既定 2000） |
@@ -248,7 +248,7 @@ COMMIT;
 
 AI の結果から取り込んだ記録の出どころ（2026-11-27 に追加）は、備考でなく列に入る。`TBL_OBSERVATION` に `SOURCE`・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`、`TBL_OBSERVATION_AREA` に `SOURCE` から `AI_DETECTED_AT` まで（型は[テーブル定義](admin/esri-tables.md#tbl_observation観測記録)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。
 
-- 列を足すまで、ドック「AI結果」の取り込みと誤検出は止まる（「列 … を追加」と出る［E704］）。人の記録・確認範囲はそのまま保存できる
+- 列を足すまで、ドック「AI 結果」の取り込みと誤検出は止まる（「列 … を追加」と出る［E704］）。人の記録・確認範囲はそのまま保存できる
 - 備考は人の欄になり、プラグインは AI の印（`[AI:…]`・`[自動継続]` など）を書かず、読まない。**前からある AI の記録**は、印を列へ移さないと「取り込み済み」「誤検出」にならず（同じ結果をもう一度取り込める）、誤検出の範囲も AI 学習で必ず背景にする範囲として扱われない。移すときは下の SQL（Oracle。ほかの DBMS は正規表現の関数を読み替える）を一度流す
 - ダッシュボードのビュー `VW_OBS_RECORD` は `SOURCE` などを読むので、列を足してからビューを作り直す（[ダッシュボード](arcgis-dashboards.md)）
 

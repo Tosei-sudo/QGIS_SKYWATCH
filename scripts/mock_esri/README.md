@@ -2,7 +2,7 @@
 
 ArcGIS Server / Enterprise がない環境で、プラグインを開発・確認するための **ArcGIS フィーチャーサービスのモック**。Python の標準ライブラリだけで動き、データは SQLite（`data/mock.sqlite`）に保存する（再起動しても残る）。
 
-サーバーとサンプルデータの本体は `mikage/core/training/`（`server.py`・`sample.py`）にあり、プラグインの練習モードも同じものを QGIS の中で動かす（docs/features/screen.md の「練習モード」）。このフォルダーの `mock_esri.py` はそれをコマンドで起動するだけ。
+サーバーとサンプルデータの本体は `mikage/core/training/`（`server.py`・`sample.py`）にあり、プラグインの練習モードも同じものを QGIS の中で動かす（docs/features/screen.md の「練習モード」）。このフォルダの `mock_esri.py` はそれをコマンドで起動するだけ。
 
 プラグイン側は何も変えず、設定ファイルのサービスの URL をモックに向けるだけで切り替わる。
 
@@ -28,7 +28,7 @@ python scripts/mock_esri/mock_esri.py
 | `--services 定義.json` | レイヤーを足す（下記）。複数可 |
 
 ```
-python scripts/mock_esri/mock_esri.py new-image   # 画像カタログに「いま登録された」画像を 1 件足す（新着通知・外部AI結果の確認）
+python scripts/mock_esri/mock_esri.py new-image   # 画像カタログに「いま登録された」画像を 1 件足す（新着通知・外部 AI 結果の確認）
 python scripts/mock_esri/mock_esri.py config      # 設定ファイルだけ書き出す
 ```
 
@@ -104,4 +104,4 @@ QGIS の「ArcGIS REST サーバー」接続に `http://127.0.0.1:8765/arcgis/re
 
 ## テスト
 
-`mikage/tests/test_mock_esri.py`（QGIS なし）と `test_qgis_mock_esri.py`（QGIS の通信で、カタログ検索・画像表示・外部AI結果・観測記録と分類・撮像計画・QGIS の ArcGIS プロバイダー）。
+`mikage/tests/test_mock_esri.py`（QGIS なし）と `test_qgis_mock_esri.py`（QGIS の通信で、カタログ検索・画像表示・外部 AI 結果・観測記録と分類・撮像計画・QGIS の ArcGIS プロバイダー）。

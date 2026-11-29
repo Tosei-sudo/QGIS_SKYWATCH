@@ -80,7 +80,7 @@ class NoticesDock(PluginDock):
         page = QWidget()
         v = QVBoxLayout(page)
         self.notices = QTreeWidget()
-        self.notices.setHeaderLabels([self.tr("発見"), self.tr("監視"), self.tr("画像ID"), self.tr("撮像日時"), self.tr("センサー")])
+        self.notices.setHeaderLabels([self.tr("発見"), self.tr("監視"), self.tr("画像 ID"), self.tr("撮像日時"), self.tr("センサー")])
         self.notices.setRootIsDecorated(False)
         self.notices.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.notices.itemDoubleClicked.connect(lambda item, column: self.open_notices([item.data(0, Qt.ItemDataRole.UserRole)]))
@@ -94,7 +94,7 @@ class NoticesDock(PluginDock):
         row = QHBoxLayout()
         for text, tip, slot in [
                 (self.tr("開く"), self.tr("選んだ新着画像をレイヤーとして開く（ダブルクリックでも）。画像ファイルなしのカタログの画像は、ファイルなしで観測記録へ"), lambda: self.open_notices(self.chosen_notices())),
-                (self.tr("移動"), self.tr("選んだ新着画像の範囲へ地図を移動"), self.zoom_to_chosen),
+                (self.tr("範囲へ移動"), self.tr("選んだ新着画像の範囲へ地図を移動"), self.zoom_to_chosen),
                 (self.tr("既読"), self.tr("選んだ新着画像を既読に"), self.mark_chosen_read),
                 (self.tr("すべて既読"), self.tr("一覧の新着画像をすべて既読に"), lambda: self.mark(None)),
                 (self.tr("削除"), self.tr("選んだ新着画像を一覧から除外（画像そのものは残る）"), self.delete_chosen_notices)]:

@@ -11,7 +11,7 @@ Both live in Esri (the settings file's `referenceInfo` only says where,
 - the info layer (a point layer, TBL_REFERENCE_INFO): one row per info —
   its id (`REF-20261124-103000-1a2b`), title, the time of what happened
   (INFO_TIME) and of the announcement, the source (出典) and its document
-  number or URL, how sure it is (確からしさ: the levels of 観測記録's 確度),
+  number or URL, how sure it is (確度: the levels of 観測記録's 確度),
   a summary, a class of the classification (分類), the 管理番号 of the
   named area it is about and a note; the place as its point (none when not
   known);

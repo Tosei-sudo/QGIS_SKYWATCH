@@ -118,7 +118,7 @@ def test_search_list_footprints_and_sorting(plugin):
     assert [r.id for r in dock.records] == ["A", "B", "C"]
     assert dock.status.text() == "3 件"
     headings = [dock.model.headerData(i, Qt.Orientation.Horizontal) for i in range(dock.model.columnCount())]
-    assert headings == ["画像ID", "撮像日時", "センサー", "角度", "方位角", "場所"]
+    assert headings == ["画像 ID", "撮像日時", "センサー", "角度", "方位角", "場所"]
     assert [dock.model.index(r, 5).data() for r in range(3)] == ["ローカル", "COG", "なし"]
     # A heading sorts; empty values stay last.
     dock.table.sortByColumn(5, Qt.SortOrder.DescendingOrder)
@@ -1025,7 +1025,7 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
     group = root.findGroup("G")
     assert group is not None and group.customProperty(RECORD_GROUP) == "G"
     # Its AI results (tsudo 2026-11-26): the external ones QGIS put in the group (above the file chosen), its detection at the top.
-    results = QgsVectorLayer("Point?crs=EPSG:4326", "外部AI結果 船舶検出（G）", "memory")
+    results = QgsVectorLayer("Point?crs=EPSG:4326", "外部 AI 結果 船舶検出（G）", "memory")
     results.setCustomProperty(RESULTS_OF, "G")
     project.addMapLayer(results, False)
     group.insertLayer(0, results)
@@ -1440,7 +1440,7 @@ def test_the_list_says_who_works_each_image_and_shows_the_unworked_only(plugin, 
     dock = p.api.image_catalog
     searched(dock)
     headings = [dock.model.headerData(i, Qt.Orientation.Horizontal) for i in range(dock.model.columnCount())]
-    assert headings[:2] == ["画像ID", "分担"]
+    assert headings[:2] == ["画像 ID", "分担"]
     column = 1
     assert wait_for(lambda: dock.model.index(0, column).data() != "…")
     cells = {r.id: dock.model.index(i, column).data() for i, r in enumerate(dock.records)}
@@ -1472,7 +1472,7 @@ def test_the_free_word_box_of_a_catalog_with_keyword_fields(plugin, tmp_path):
     dock.show()
     # The catalog of the settings file has no keyword fields: the box looks in the image id alone (tsudo 2026-11-18).
     assert dock.keyword.isVisibleTo(dock) and dock.keyword_label.isVisibleTo(dock)
-    assert dock.keyword.placeholderText() == "画像ID に部分一致"
+    assert dock.keyword.placeholderText() == "画像 ID に部分一致"
     layer.types["NOTE"] = "esriFieldTypeString"
     for row, note in zip(layer.rows, ["横須賀港 定期観測", "横須賀港 臨時観測（ＥＶ０１）", "東京港 臨時"]):
         row["attributes"]["NOTE"] = note
@@ -1484,7 +1484,7 @@ def test_the_free_word_box_of_a_catalog_with_keyword_fields(plugin, tmp_path):
     p.context.reload()
     assert p.api.problems == []
     assert dock.keyword.isVisibleTo(dock) and dock.keyword_label.isVisibleTo(dock)
-    assert dock.keyword.placeholderText() == "備考・画像ID に部分一致"
+    assert dock.keyword.placeholderText() == "備考・画像 ID に部分一致"
     dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
 
     def found(text):
@@ -1522,7 +1522,7 @@ def test_the_free_word_box_of_a_catalog_with_keyword_fields(plugin, tmp_path):
     del config["imageCatalogs"][0]["fields"]["keywords"]
     path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     p.context.reload()
-    assert dock.keyword.isVisibleTo(dock) and dock.keyword.placeholderText() == "画像ID に部分一致"
+    assert dock.keyword.isVisibleTo(dock) and dock.keyword.placeholderText() == "画像 ID に部分一致"
     assert found("b") == ["B"]
     assert asked_where() == "(UPPER(IMG_ID) LIKE '%B%' ESCAPE '\\' OR UPPER(IMG_ID) LIKE '%Ｂ%' ESCAPE '\\')"
     # Without an image id either: the box goes, and the word is not asked.
@@ -1613,7 +1613,7 @@ def test_a_catalog_without_image_files_records_instead_of_opening(plugin, tmp_pa
     dock, obs = p.api.image_catalog, p.api.observation_dock
     searched(dock)
     headings = [dock.model.headerData(i, Qt.Orientation.Horizontal) for i in range(dock.model.columnCount())]
-    assert headings == ["画像ID", "撮像日時", "センサー", "角度", "方位角"]
+    assert headings == ["画像 ID", "撮像日時", "センサー", "角度", "方位角"]
     for key in ("open", "copy", "folder"):
         assert not dock.image_actions[key].isVisible(), key
     assert not dock.buttons["open"].isVisibleTo(dock) and dock.buttons["record"].isVisibleTo(dock)

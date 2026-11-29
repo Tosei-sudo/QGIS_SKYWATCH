@@ -1,6 +1,6 @@
 """
-「画像とショットの関連付け」 (tsudo, 2026-11-11: 「手の照合は、今の方法に加えて、
-この画像カタログのレコードがこのショットという本当の手動関連付け画面がほしい」):
+「画像とショットの紐付け」 (tsudo, 2026-11-11: 「手の照合は、今の方法に加えて、
+この画像カタログのレコードがこのショットという本当の手動紐付け画面がほしい」):
 a target day's shots on the left, the image catalog's records over the
 chosen shot on the right (the satellite asked for first, then the nearest
 in time), both on the map; one record is linked to the shot by hand, or the
@@ -36,8 +36,8 @@ from .fit import fit_text
 from .list_views import column_menus
 from .plan_overlay import PlanOverlay
 
-SHOT_COLUMNS = ("時刻", "システム", "衛星", "センサー・モード", "依頼", "撮像", "画像ID")
-IMAGE_COLUMNS = ("撮像日時", "衛星・センサー", "画像ID", "時刻の差", "関連付け")
+SHOT_COLUMNS = ("時刻", "システム", "衛星", "センサー・モード", "依頼", "撮像", "画像 ID")
+IMAGE_COLUMNS = ("撮像日時", "衛星・センサー", "画像 ID", "時刻の差", "紐付け")
 SHOWN = ("すべて", "未判定", "撮像済み", "未撮像")
 COLORS = {"撮像済み": "#16a34a", "未撮像": "#dc2626", "未判定": "#6b7280"}
 #: The map: the shot's outline, the other images, the image chosen.
@@ -62,7 +62,7 @@ class ShotLinkDialog(QDialog):
         self.context = dock.context
         #: Told when something was saved (the 「計画と実績の照合」 list reads the rows again).
         self.saved = saved or (lambda: None)
-        self.setWindowTitle(self.tr("画像とショットの関連付け"))
+        self.setWindowTitle(self.tr("画像とショットの紐付け"))
         self.resize(1250, 620)
         self.overlay = PlanOverlay(dock.canvas)
         self.task = None
@@ -159,10 +159,10 @@ class ShotLinkDialog(QDialog):
         self.image_columns = column_menus("shot-link-images", self.image_table, self)
 
         hand = QHBoxLayout()
-        self.link_button = QPushButton(self.tr("この画像をこのショットに関連付け"))
-        self.link_button.setToolTip(self.tr("ショットの依頼をすべて撮像済みにし、画像IDを記録（繰り上げを戻し、期間内1回は完了）"))
+        self.link_button = QPushButton(self.tr("この画像をこのショットに紐付け"))
+        self.link_button.setToolTip(self.tr("ショットの依頼をすべて撮像済みにし、画像 ID を記録（繰り上げを戻し、期間内1回は完了）"))
         self.link_button.clicked.connect(lambda: self.link())
-        self.unlink_button = QPushButton(self.tr("関連付けを外す（未判定に戻す）"))
+        self.unlink_button = QPushButton(self.tr("紐付けを外す（未判定に戻す）"))
         self.unlink_button.setToolTip(self.tr("ショットの依頼を未判定に戻す（次の照合でまた画像を探す。完了にした依頼は有効に戻す）"))
         self.unlink_button.clicked.connect(lambda: self.unlink("未判定"))
         self.missed_button = QPushButton(self.tr("未撮像に変更"))
@@ -459,19 +459,19 @@ class ShotLinkDialog(QDialog):
             return
         findings = link_findings(unit, image.image_id)
         if not findings:
-            self.status.setText(self.tr("この画像はこのショットに関連付け済み"))
+            self.status.setText(self.tr("この画像はこのショットに紐付け済み"))
             return
         notes = []
         if unit.captured == "撮像済み" and unit.image_id and unit.image_id != image.image_id:
-            notes.append(self.tr("このショットは画像 {i} と関連付け済み（この画像に替わる）").format(i=unit.image_id))
+            notes.append(self.tr("このショットは画像 {i} と紐付け済み（この画像に替わる）").format(i=unit.image_id))
         if image.used_by:
-            notes.append(self.tr("この画像は {w} とも関連付け済み").format(w=link_text(image.used_by)))
+            notes.append(self.tr("この画像は {w} とも紐付け済み").format(w=link_text(image.used_by)))
         if not image.matches:
             notes.append(self.tr("この画像の衛星（{s}）は依頼の衛星ではない").format(s=image.sensor or "?"))
-        if notes and not ask_no(self, self.tr("画像とショットの関連付け"),
-                                "\n".join(notes) + "\n\n" + self.tr("画像 {i} をこのショットに関連付け").format(i=image.image_id), yes=self.tr("関連付け")):
+        if notes and not ask_no(self, self.tr("画像とショットの紐付け"),
+                                "\n".join(notes) + "\n\n" + self.tr("画像 {i} をこのショットに紐付け").format(i=image.image_id), yes=self.tr("紐付け")):
             return
-        self._save(findings, self.tr("画像 {i} をショット（{n}）に関連付け").format(i=image.image_id, n="・".join(unit.names)))
+        self._save(findings, self.tr("画像 {i} をショット（{n}）に紐付け").format(i=image.image_id, n="・".join(unit.names)))
 
     def unlink(self, captured: str) -> None:
         """Puts the chosen shot's rows back to 未判定 (its image taken off) or 未撮像."""
@@ -480,7 +480,7 @@ class ShotLinkDialog(QDialog):
             return
         findings = unlink_findings(unit, captured)
         if findings:
-            text = (self.tr("ショット（{n}）の関連付けを外し、未判定に") if captured == "未判定"
+            text = (self.tr("ショット（{n}）の紐付けを外し、未判定に") if captured == "未判定"
                     else self.tr("ショット（{n}）を未撮像に")).format(n="・".join(unit.names))
             self._save(findings, text)
 
@@ -517,5 +517,5 @@ class ShotLinkDialog(QDialog):
             self.status.setText(self.tr("保存に失敗: {m}").format(m=message))
             self._finished()
 
-        self.task = run_task(self.tr("画像とショットの関連付け"), work, done, failed)
+        self.task = run_task(self.tr("画像とショットの紐付け"), work, done, failed)
         self._update_buttons()

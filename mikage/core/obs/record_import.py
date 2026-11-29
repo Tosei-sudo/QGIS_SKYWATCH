@@ -33,7 +33,7 @@ from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, pa
 #: The items a column can be: key → (label, names a column is guessed by (any case)).
 TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("id", "観測ID（既存の記録の更新）", ("観測ID", "OBS_ID", "obs_id", "record_id", "observation_id")),
-    ("image_id", "画像ID（必須）", ("画像ID", "IMAGE_ID", "image_id", "imageid", "image", "IMG_ID", "scene_id")),
+    ("image_id", "画像 ID（必須）", ("画像ID", "IMAGE_ID", "image_id", "imageid", "image", "IMG_ID", "scene_id")),
     ("image_name", "画像名", ("画像", "画像名", "IMAGE_NAME", "image_name")),
     ("image_time", "撮像日時", ("撮像日時", "IMAGE_TIME", "image_time", "acquired", "acquisition_time", "datetime")),
     ("object", "モノ（名前）", ("モノ", "モノの名前", "OBJECT_NAME", "object_name", "OBJ_NAME", "name", "名称")),
@@ -324,7 +324,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
 
         # A new record.
         if not image_id:
-            problems.append("画像IDが空")
+            problems.append("画像 ID が空")
         if lon is None or lat is None:
             problems.append("位置がない（点のレイヤーか経度・緯度の列）")
         elif not (-180 <= lon <= 180 and -90 <= lat <= 90):

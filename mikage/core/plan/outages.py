@@ -603,7 +603,7 @@ def check_outage(o: Outage) -> list[str]:
     """What keeps an outage from being saved (empty when it can be)."""
     problems = []
     if not o.satellite.strip() and not o.system.strip():
-        problems.append("衛星かシステムを選ぶ")
+        problems.append("衛星かシステムを選択")
     if o.expected is not None and o.expected <= o.start:
         problems.append("復旧見込みは発生日時より後に")
     if o.recovered is not None and o.recovered < o.start:

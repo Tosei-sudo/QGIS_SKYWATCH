@@ -389,7 +389,7 @@ class ImagingPlanDock(
         self.revisit_columns = column_menus("imaging-plan-revisit", self.revisit_table, self)
 
         actions = QHBoxLayout()
-        self.csv_button = QPushButton(self.tr("CSV 保存"))
+        self.csv_button = QPushButton(self.tr("CSV で保存"))
         self.csv_button.setToolTip(self.tr("一覧を CSV で保存"))
         self.csv_button.clicked.connect(self.save_csv)
         self.layer_button = emphasize(QPushButton(self.tr("レイヤーとして追加")), LIGHT)

@@ -52,8 +52,8 @@ def ask_upload(parent: Optional[QWidget], work: OfflineWork, back: bool) -> str:
     box.setInformativeText(counts_text(work) + "\n\n" + tr(
         "送信: 送信待ちの変更を保存（ほかの人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元できない）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信できる"))
     upload = box.addButton(tr("送信"), QMessageBox.ButtonRole.AcceptRole)
-    discard = box.addButton(tr("破棄…"), QMessageBox.ButtonRole.DestructiveRole)
-    box.addButton(tr("後で"), QMessageBox.ButtonRole.RejectRole)
+    discard = box.addButton(tr("破棄"), QMessageBox.ButtonRole.DestructiveRole)
+    box.addButton(tr("あとで"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(upload)
     box.exec()
     clicked = box.clickedButton()

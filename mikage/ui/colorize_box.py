@@ -233,7 +233,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         self.lock_note.setStyleSheet("color: #b45309;")
         self.lock_note.hide()
         v.addWidget(self.lock_note)
-        self.clear_button = QPushButton(self.tr("着色の解除"))
+        self.clear_button = QPushButton(self.tr("着色を解除"))
         self.clear_button.clicked.connect(self.clear)
         v.addWidget(self.clear_button)
 
@@ -276,7 +276,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         self.pair_legend.setWordWrap(True)
         self.pair_legend.setToolTip(box.toolTip())
         pv.addWidget(self.pair_legend)
-        self.unpair_button = QPushButton(self.tr("重ね合わせの解除"))
+        self.unpair_button = QPushButton(self.tr("重ね合わせを解除"))
         self.unpair_button.setToolTip(self.tr("両方の画像の着色を解除して、通常の重ね方に戻す"))
         self.unpair_button.clicked.connect(self.clear)
         pv.addWidget(self.unpair_button)
@@ -448,8 +448,8 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
             w.setEnabled(not on)
         self.lock_note.setVisible(on)
         if on:
-            self.lock_note.setText(self.tr("2 時期の重ね合わせ中（相手: {other}）。着色を変えるには「重ね合わせの解除」か"
-                                           "「着色の解除」（両方の画像の着色を解除）").format(other=partner.name()))
+            self.lock_note.setText(self.tr("2 時期の重ね合わせ中（相手: {other}）。着色を変えるには「重ね合わせを解除」か"
+                                           "「着色を解除」（両方の画像の着色を解除）").format(other=partner.name()))
         # Two dates: what to pick, or (laid over each other) which is which and 解除.
         for w in (self.other_label, self.other, self.order_name, self.order, self.pair_button):
             w.setVisible(not on)

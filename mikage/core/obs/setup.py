@@ -75,7 +75,7 @@ def store_sets(configs: list[ObservationStoreConfig], vocabulary: ObservationVoc
         else:
             areas = LocalAreaStore(gpkg(), c.label)
         if c.taxonomy_table:
-            taxonomy: TaxonomyStore = EsriTaxonomyStore(c.taxonomy_table, esri, f"{c.label}の分類テーブル", None)
+            taxonomy: TaxonomyStore = EsriTaxonomyStore(c.taxonomy_table, esri, f"{c.label}の分類の表", None)
         else:
             taxonomy = LocalTaxonomyStore(gpkg(), c.label)
         out.append(StoreSet(c.label, records, areas, taxonomy, store_vocabulary(c, vocabulary), c))

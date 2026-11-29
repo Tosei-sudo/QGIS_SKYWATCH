@@ -162,10 +162,10 @@ def places(geometry: Any, context: Any = None) -> list[str]:
 # ---- the functions as QGIS has them ---------------------------------------------------------------
 
 _DOC = {
-    "mikage_record_count": ("mikage_record_count(画像ID[, 種別])",
+    "mikage_record_count": ("mikage_record_count(画像 ID[, 種別])",
                               "観測記録ドックで選んだ保存先の、その画像の記録の件数（在のみ・削除を除く）。種別を渡すとその分類と下位だけ。"
                               "<br>例: <code>mikage_record_count(\"IMG_ID\", '船舶')</code>"),
-    "mikage_object_names": ("mikage_object_names(画像ID[, 種別])", "その画像に記録したモノの名前の配列。<br>例: "
+    "mikage_object_names": ("mikage_object_names(画像 ID[, 種別])", "その画像に記録したモノの名前の配列。<br>例: "
                               "<code>array_to_string(mikage_object_names(\"IMG_ID\"), '、')</code>"),
     "mikage_last_seen": ("mikage_last_seen(モノ)", "モノ（ID か名前）を最後に確認した画像の撮像日時。<br>例: "
                            "<code>mikage_last_seen(\"OBJ_ID\")</code>"),

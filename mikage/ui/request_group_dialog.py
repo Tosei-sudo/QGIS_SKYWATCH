@@ -63,7 +63,7 @@ class RequestGroupForm(QDialog):
         self.original = group
         self.count = count
         self.user = edit_stamp.user_name()
-        self.setWindowTitle(self.tr("依頼グループを作成") if group is None else self.tr("依頼グループを編集"))
+        self.setWindowTitle(self.tr("新しい依頼グループ") if group is None else self.tr("依頼グループの編集"))
         layout = QVBoxLayout(self)
         form = QFormLayout()
         layout.addLayout(form)

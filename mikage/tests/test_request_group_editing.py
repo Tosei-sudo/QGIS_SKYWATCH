@@ -55,7 +55,7 @@ def table(fake):
 
 def test_the_checks():
     groups = [RequestGroup("第1班", object_ids=(1,)), RequestGroup("Team A", object_ids=(2,))]
-    assert check_group(RequestGroup(" "), groups) == ["グループ名を入れる"]
+    assert check_group(RequestGroup(" "), groups) == ["グループ名を入力"]
     assert check_group(RequestGroup("x" * 256), groups) == ["グループ名は 255 文字まで"]
     # Another group's name, case and surrounding spaces aside; its own name is fine.
     assert check_group(RequestGroup(" team a "), groups)[0].startswith("同じ名前のグループ「Team A」がある")

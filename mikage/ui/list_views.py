@@ -47,6 +47,14 @@ except ImportError:  # pragma: no cover
     QDoubleSpinBox = QSpinBox
 
 ROOT = "listViews"
+#: Column titles renamed since a person may have kept an arrangement or a view naming them: old → new
+#: (2026-11-29, 用語の統一: 画像 ID・依頼 ID・名前).
+RENAMED_TITLES = {"画像ID": "画像 ID", "依頼ID": "依頼 ID", "撮像ID": "撮像 ID", "名称": "名前", "関連付け": "紐付け", "確からしさ": "確度"}
+
+
+def renamed(title: Any, titles: list) -> Any:
+    """A kept column title as the list names it now: the old name only where the list has no column of that name."""
+    return RENAMED_TITLES.get(title, title) if isinstance(title, str) and title not in titles else title
 
 #: A filter: (read its value, set a value).
 Filter = tuple[Callable[[], Any], Callable[[Any], None]]
@@ -164,8 +172,8 @@ class ListViews(QObject):
         if button:
             self.button = MenuToolButton()
             self.button.setText(self.tr("ビュー"))
-            self.button.setToolTip(self.tr("一覧の見え方（列の表示・順番、並べ替え、絞り込み）を名前を付けて保存・切り替え。"
-                                           "列の表示・順番は見出しの右クリックでも"))
+            self.button.setToolTip(self.tr("一覧の見え方（列の表示と順番、並べ替え、絞り込み）を名前を付けて保存・切り替え。"
+                                           "列の表示と順番は見出しの右クリックでも"))
             self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(self.button)
             menu.aboutToShow.connect(lambda: self._fill(menu))
@@ -247,9 +255,10 @@ class ListViews(QObject):
                 h.setSectionHidden(i, self.standard_hidden(titles[i]))
             target = 0
             for c in columns or []:
-                if not isinstance(c, dict) or c.get("title") not in titles:
+                title = renamed(c.get("title"), titles) if isinstance(c, dict) else None
+                if title not in titles:
                     continue
-                i = titles.index(c["title"])
+                i = titles.index(title)
                 h.moveSection(h.visualIndex(i), target)
                 h.setSectionHidden(i, bool(c.get("hidden")))
                 target += 1
@@ -266,6 +275,8 @@ class ListViews(QObject):
         self.apply_columns(state.get("columns") or [])
         sort = state.get("sort")
         titles = self.titles()
+        if isinstance(sort, list) and len(sort) == 2:
+            sort = [renamed(sort[0], titles), sort[1]]
         if self.view.isSortingEnabled() and isinstance(sort, list) and len(sort) == 2 and sort[0] in titles:
             order = Qt.SortOrder.DescendingOrder if sort[1] == "desc" else Qt.SortOrder.AscendingOrder
             self.view.sortByColumn(titles.index(sort[0]), order)
@@ -421,7 +432,7 @@ class ListViews(QObject):
 
     def columns_menu(self, parent: Optional[QWidget] = None, column: int = -1) -> QMenu:
         """The columns to tick (shown or hidden); with the column right-clicked, its moves first."""
-        menu = QMenu(self.tr("列の表示・順番"), parent or self.view)
+        menu = QMenu(self.tr("列の表示と順番"), parent or self.view)
         if 0 <= column < len(self.titles()):
             for where, text in MOVES:
                 a = menu.addAction(self.tr(text), lambda where=where: self.move(column, where))

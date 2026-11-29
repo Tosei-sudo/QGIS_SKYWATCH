@@ -2217,7 +2217,7 @@ class ObservationBook:
         lacks = getattr(self.taxonomy_store, "lacks", None)
         missing = lacks("activities") if own.get("activities") and lacks else None
         if missing:
-            done += f"（分類のテーブルに属性 {missing} がなく、活動は未保存）"
+            done += f"（分類の表に属性 {missing} がなく、活動は未保存）"
         return to if self._save_taxonomy(taxa, records, done) else None
 
     def remove_class(self, path: Sequence[str]) -> bool:
@@ -2398,7 +2398,7 @@ class ObservationBook:
         lacks = getattr(self.taxonomy_store, "lacks", None)
         missing = lacks("activities") if lacks and ti.Use(ti.ACTIVITIES) in request.uses else None
         if missing:
-            done += f"（分類のテーブルに属性 {missing} がなく、活動は未保存）"
+            done += f"（分類の表に属性 {missing} がなく、活動は未保存）"
         if kept:
             done += f"（取り込む前の分類体系の控え: {kept}）"
         if not self._save_taxonomy(plan.taxa, [], done):

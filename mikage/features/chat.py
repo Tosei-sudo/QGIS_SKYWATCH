@@ -214,7 +214,7 @@ class Chat(Feature):
                 return
             search = place_search_of(self.context)
             if not search.enabled:
-                then(None, tr("地名テーブルに「{t}」なし（緯度経度でも）").format(t=text))
+                then(None, tr("地名の表に「{t}」なし（緯度経度でも）").format(t=text))
                 return
 
             def found(result) -> None:

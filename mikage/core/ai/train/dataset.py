@@ -480,7 +480,7 @@ def make_group(image_folder: str, labels: str, fmt: str = "", names: Sequence[st
     images with nothing on them.
     """
     if not os.path.isdir(image_folder):
-        raise DatasetError(f"画像のフォルダーがない: {image_folder}", code="E401")
+        raise DatasetError(f"画像のフォルダがない: {image_folder}", code="E401")
     images = files_in(image_folder, IMAGE_EXTENSIONS, recursive)
     if not images:
         raise DatasetError(f"画像なし（{', '.join(IMAGE_EXTENSIONS[:5])} など）: {image_folder}")
@@ -496,7 +496,7 @@ def make_group(image_folder: str, labels: str, fmt: str = "", names: Sequence[st
         elif fmt == "vector":
             items, alone, unused = [Item(i, labels) for i in images], [], 0
         else:
-            raise DatasetError("注釈が 1 ファイルなら COCO の JSON かベクタ（GeoJSON・GeoPackage など）。画像ごとの注釈ならフォルダーを指定", code="")
+            raise DatasetError("注釈が 1 ファイルなら COCO の JSON かベクタ（GeoJSON・GeoPackage など）。画像ごとの注釈ならフォルダを指定", code="")
     elif os.path.isdir(labels):
         exts = {"yolo": (".txt",), "dota": (".txt",), "voc": (".xml",), "vector": VECTOR_EXTENSIONS}.get(fmt, (".txt", ".xml") + VECTOR_EXTENSIONS)
         files = [f for f in files_in(labels, exts, recursive) if os.path.basename(f).lower() not in YOLO_NAME_FILES]
@@ -513,7 +513,7 @@ def make_group(image_folder: str, labels: str, fmt: str = "", names: Sequence[st
         items, alone = pair(images, image_folder, files, labels)
         unused = len(files) - len({i.labels for i in items})
     else:
-        raise DatasetError(f"注釈のフォルダー・ファイルがない: {labels}", code="E401")
+        raise DatasetError(f"注釈のフォルダ・ファイルがない: {labels}", code="E401")
     if fmt not in FORMATS:
         raise DatasetError(f"知らない注釈の形式「{fmt}」")
     if background:

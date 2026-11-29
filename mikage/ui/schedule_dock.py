@@ -76,8 +76,8 @@ from .request_groups import GroupFilter
 
 #: 「理由」 (the systems' and the plugin's reasons; 「理由・メモ」 until 2026-11-24) and 「メモ」 (the request's note,
 #: from the ledger; hidden until shown from the header's menu, tsudo 2026-11-24).
-COLUMNS = ("状態", "名称", "依頼グループ", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像ID", "依頼者", "理由", MEMO)
-_TAKEN, _NOTE, _SHOT, _NAME = COLUMNS.index("撮像"), COLUMNS.index("理由"), COLUMNS.index("まとめ"), COLUMNS.index("名称")
+COLUMNS = ("状態", "名前", "依頼グループ", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像 ID", "依頼者", "理由", MEMO)
+_TAKEN, _NOTE, _SHOT, _NAME = COLUMNS.index("撮像"), COLUMNS.index("理由"), COLUMNS.index("まとめ"), COLUMNS.index("名前")
 _SATELLITE, _SYSTEM = COLUMNS.index("衛星"), COLUMNS.index("システム")
 #: A row a satellite outage hits (衛星の障害情報).
 OUTAGE_COLOR = "#c2410c"
@@ -186,7 +186,7 @@ class ScheduleDock(PluginDock):
         #: The day's shots (撮像の範囲, the shot layer's rows) by SHOT_ID, and why they could not be read.
         self.shots: dict = {}
         self.shot_problem = ""
-        #: The shots' scratch layer last made by 「レイヤーに出す」.
+        #: The shots' scratch layer last made by 「レイヤーとして追加」.
         self.shot_layer: Optional[QgsVectorLayer] = None
         self.task = None
         #: Saves waiting for the task running (queued, not refused): (what, work, done, failed).
@@ -246,7 +246,7 @@ class ScheduleDock(PluginDock):
             tip=self.tr("この状態の計画だけを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText(self.tr("名称・番号・依頼者・グループ・衛星・画像ID"))
+        self.search.setPlaceholderText(self.tr("名前・番号・依頼者・グループ・衛星・画像 ID"))
         self.group_filter = GroupFilter("schedule")
         for w in (self.system_filter, self.state_filter, self.group_filter):
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -317,7 +317,7 @@ class ScheduleDock(PluginDock):
         self.shots_on_map.setToolTip(self.tr("書き出したときの撮像の範囲（まとめた依頼は書き出した四角）を破線で重ねる。"
                                              "依頼の範囲はそれぞれの依頼のまま"))
         self.shots_on_map.toggled.connect(lambda _on: self.draw())
-        self.layer_button = QPushButton(self.tr("レイヤーに出す"))
+        self.layer_button = QPushButton(self.tr("レイヤーとして追加"))
         self.layer_button.setToolTip(self.tr("表示中の計画をレイヤーとして追加（依頼の範囲を状態で色分け。撮像の範囲は破線の別レイヤー）"))
         self.layer_button.clicked.connect(lambda: self.to_layer())
         self.reload_button = QPushButton(self.tr("最新を取得"))
@@ -1103,7 +1103,7 @@ class UnrequestedDialog(QDialog):
         form = QFormLayout(self)
         self.name = QLineEdit()
         self.name.setPlaceholderText(self.tr("例: 定常観測 東京湾"))
-        form.addRow(self.tr("名称"), self.name)
+        form.addRow(self.tr("名前"), self.name)
         self.system = QComboBox()
         for s in dock.context.config.request_exports:
             self.system.addItem(s.label if s.label == s.system else f"{s.label}（{s.system}）", s.system)
@@ -1128,10 +1128,10 @@ class UnrequestedDialog(QDialog):
         self.note.setToolTip(self.tr("一覧の「理由」の列に出る"))
         form.addRow(self.tr("メモ"), self.note)
         area = QHBoxLayout()
-        self.box_button = QPushButton(self.tr("地図で範囲"))
+        self.box_button = QPushButton(self.tr("範囲を描く"))
         self.box_button.setCheckable(True)
         self.box_button.toggled.connect(self._tool)
-        self.selected_button = QPushButton(self.tr("選択中の地物から"))
+        self.selected_button = QPushButton(self.tr("選択した地物から"))
         self.selected_button.clicked.connect(self._from_selection)
         self.area_label = QLabel(self.tr("範囲なし（一覧だけに出る）"))
         area.addWidget(self.box_button)
@@ -1192,7 +1192,7 @@ class UnrequestedDialog(QDialog):
     def save(self) -> None:
         name = self.name.text().strip()
         if not name:
-            self.message.setText(self.tr("名称を入力"))
+            self.message.setText(self.tr("名前を入力"))
             return
         if self.system.currentData() is None:
             self.message.setText(self.tr("システムが未設定（管理者に連絡: requestExports）［E703］"))

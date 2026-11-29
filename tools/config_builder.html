@@ -1954,7 +1954,7 @@ const SPEC = [
         O("live", "通知ドックの「通報」タブ", [
           N("seconds", "更新の間隔（秒。0 で手動のみ、2 秒未満は 2 秒）", { min: 0, ph: "30" }),
           N("days", "表示する日数（通報日時で。0 で期間なし）", { min: 0, ph: "7" }),
-        ], { allowFalse: "自動更新しない（「今すぐ更新」のみ）", help: "通報テーブルを一定間隔で読み直して一覧（ドックが表示されている間だけ。「通報」タブ以外を見ているときと QGIS が前面にないときは 2 倍の間隔）。変わった行だけ読む。Esri は更新を知らせないので、リアルタイムでなく間隔ごと。人数が多いときは短くしすぎない（200 人で 10 秒だと、サービスへの問い合わせの半分がこれになる）" }),
+        ], { allowFalse: "自動更新しない（「最新を取得」のみ）", help: "通報テーブルを一定間隔で読み直して一覧（ドックが表示されている間だけ。「通報」タブ以外を見ているときと QGIS が前面にないときは 2 倍の間隔）。変わった行だけ読む。Esri は更新を知らせないので、リアルタイムでなく間隔ごと。人数が多いときは短くしすぎない（200 人で 10 秒だと、サービスへの問い合わせの半分がこれになる）" }),
         O("mail", "メールで送る（通知ドックの「通報」タブの「メールを作成」）", [
           L("to", "宛先（To）", { single: true, ph: "duty@example.jp, watch@example.jp" }),
           L("cc", "CC", { single: true }), L("bcc", "BCC", { single: true }),
@@ -2121,7 +2121,7 @@ const SPEC = [
     { key: "movingFeeds", label: "移動体（AIS・ADS-B）", doc: "移動体aisads-b", help: "移動体のフィード。",
       field: I("movingFeeds", "フィード", [S("type", "種類", K.feedTypes), T("url", "URL", { req: true }), LABEL, N("interval", "間隔（秒）"),
         R("fields", "項目名", K.roles.movingFeeds), S("kind", "種類", [["ship", "船舶"], ["aircraft", "航空機"]]), TZ, STZ]) },
-    { key: "gpServices", label: "サーバ処理", doc: "サーバ処理", help: "GP サービスか OGC API – Processes。",
+    { key: "gpServices", label: "サーバー処理", doc: "サーバー処理", help: "GP サービスか OGC API – Processes。",
       field: I("gpServices", "サービス", [LABEL, URL_("", "https://gis.example/arcgis/rest/services/Tools/GPServer"), TZ, STZ]) },
   ] },
   { group: "AI", keys: [
@@ -2137,7 +2137,7 @@ const SPEC = [
       field: I("detectionOutputs", "転記先", [LABEL, URL_(), R("fields", "属性名", K.roles.detectionOutputs, { requiredSome: true }),
         M("statusValues", "状態の書き方", { keys: K.detectionStatuses, value: "auto" }), M("constants", "固定の属性", { value: "auto", keyHelp: "属性名", valueHelp: "値" }),
         B("aiResults", "「AI結果」で読む", { help: "既定 true。転記した検出結果をほかの人も「AI結果」ドックで確かめられる（fields.imageId が要る）。false で読まない" }), TZ, STZ]) },
-    { key: "aiResultSources", label: "外部 AI の結果", doc: "ai結果外部aiプラグイン内の物体検出", help: "カタログから開いた画像の外部 AI の結果を出す。fields.imageId が必須。",
+    { key: "aiResultSources", label: "外部 AI の結果", doc: "ai-結果外部aiプラグイン内の物体検出", help: "カタログから開いた画像の外部 AI の結果を出す。fields.imageId が必須。",
       field: I("aiResultSources", "結果", [LABEL, URL_(), R("fields", "属性名", K.roles.aiResultSources, { required: ["imageId"] }), M("kinds", "クラス → 種別"),
         N("minScore", "最低の確信度（0〜1）", { min: 0, max: 1 }), N("continueRadius", "続きとみなす半径（m）", { help: "古い書き方（continuation の rules があればそちら）" }), N("candidateRadius", "候補の半径（m）", { help: "0 で照合しない" }), N("maxResults", "最大件数"),
         CONTINUATION("この出どころだけの継続の判定（書いたキーだけ aiContinuation より優先）"),
@@ -2200,12 +2200,12 @@ const SPEC = [
 const DOC_FILES = {
   "サインインsignin": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",
-  "ai結果外部aiプラグイン内の物体検出": "docs/features/ai.md",
+  "ai-結果外部aiプラグイン内の物体検出": "docs/features/ai.md",
   "継続の判定aicontinuation": "docs/features/ai.md",
   "arcgis-web-マップ": "docs/features/map.md",
   "イベント地震対応などevents": "docs/features/observations.md",
   "サーバー障害時のオフライン作業": "docs/admin/operations.md",
-  "サーバ処理": "docs/features/analysis.md",
+  "サーバー処理": "docs/features/analysis.md",
   "データ分析": "docs/features/analysis.md",
   "パスの読み替えpathmappings": "docs/features/images.md",
   "ピラミッドovrの自動作成overviews": "docs/features/images.md",

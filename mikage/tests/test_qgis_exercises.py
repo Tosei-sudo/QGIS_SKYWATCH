@@ -101,7 +101,7 @@ def test_each_sample_exercise_answered_right_is_full_marks(practising, key):
     assert (obs.points == 3) == (e.type == MEASURE)
     assert len(run.marks.spots) == (len(e.answers) if e.type in (IDENTIFY, MEASURE) else 0) and run.marks.area
     # The AI's results not shown (they would tell the answers); the area beside the bar, not under it.
-    assert p.api.ai_results.withheld and not [x for x in QgsProject.instance().mapLayers().values() if x.name().startswith("外部AI結果")]
+    assert p.api.ai_results.withheld and not [x for x in QgsProject.instance().mapLayers().values() if x.name().startswith("外部 AI 結果")]
     free = run.free()
     assert free.width() < run.canvas.width() or free.height() < run.canvas.height()
     for x, y in e.area[0]:
@@ -122,7 +122,7 @@ def test_each_sample_exercise_answered_right_is_full_marks(practising, key):
     assert obs.points == 1 and len(QgsProject.instance().mapLayers()) < before
     # (the AI's results as before: of the image shown before)
     assert not p.api.ai_results.withheld and p.api.ai_results.image_id == shown
-    assert not [x for x in QgsProject.instance().mapLayers().values() if x.name().startswith("外部AI結果")]
+    assert not [x for x in QgsProject.instance().mapLayers().values() if x.name().startswith("外部 AI 結果")]
 
 
 def test_misses_wrong_kinds_and_records_of_nothing_are_reviewed(practising):

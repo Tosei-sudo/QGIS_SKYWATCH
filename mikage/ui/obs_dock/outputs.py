@@ -91,7 +91,7 @@ class OutputsPart:
             self.say(self.tr("記録なし"))
             return None
         if not path:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV 保存"), csv_file_name(now_ms()), "CSV (*.csv)")
+            path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), csv_file_name(now_ms()), "CSV (*.csv)")
         if not path:
             return None
         failed = save_text(path, observations_csv(rows), newline="", what="observations-csv", count=len(rows))

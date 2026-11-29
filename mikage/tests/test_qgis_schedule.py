@@ -171,7 +171,7 @@ def test_the_days_plan_answered_by_hand_and_by_file(plugin):
     dock.open_unrequested()
     dialog = dock.unrequested_dialog
     dialog.save()
-    assert dialog.message.text() == "名称を入力"
+    assert dialog.message.text() == "名前を入力"
     dialog.name.setText("B 定常")
     dialog.system.setCurrentIndex(dialog.system.findData("SYS-B"))
     dialog.timed.setChecked(True)
@@ -346,10 +346,10 @@ def test_the_image_of_a_plan_taken_is_shown(plugin):
     dock.show()
     assert wait_for(lambda: dock._loaded and not dock.busy), dock.status.text()
     dock.state_filter.choose([])
-    column = COLUMNS.index("画像ID")
+    column = COLUMNS.index("画像 ID")
     images = {r.name: dock.model.item(i, column).text() for i, r in enumerate(dock.shown)}
     assert images == {"東京湾": "IMG-42", "大阪湾": "", "横浜": ""}
-    assert dock.model.horizontalHeaderItem(column).text() == "画像ID"
+    assert dock.model.horizontalHeaderItem(column).text() == "画像 ID"
     tokyo = next(i for i, r in enumerate(dock.shown) if r.name == "東京湾")
     assert dock.model.item(tokyo, COLUMNS.index("撮像")).text() == "撮像済み"
     # Found by its image's id too.

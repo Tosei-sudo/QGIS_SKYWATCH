@@ -61,7 +61,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_EVENT`](#tbl_eventイベント) | ポリゴン（なしも可） | 書き込み | イベント（地震対応など） | `events.layer` |
 | [`TBL_EVENT_LINK`](#tbl_event_linkイベントの紐付け) | なし | 書き込み | イベントと画像・記録・依頼の紐付け | `events.links` |
 | [`TBL_AI_RESULT`](#tbl_ai_result外部-ai-の結果) | ポリゴンかポイント | 読み | 外部 AI の結果 | `aiResultSources[].url` |
-| [`TBL_DETECTION`](#tbl_detection検出結果の転記先) | ポリゴンかポイント | 書き込み | プラグインの物体検出の転記先（「AI結果」でも読む） | `detectionOutputs[].url` |
+| [`TBL_DETECTION`](#tbl_detection検出結果の転記先) | ポリゴンかポイント | 書き込み | プラグインの物体検出の転記先（「AI 結果」でも読む） | `detectionOutputs[].url` |
 | [`TBL_PLACE_NAME`](#tbl_place_name地名検索) | ポイント（何でも可） | 読み | 地名検索（閉域） | `geocoders[]`（`type: "features"`） |
 | [`TBL_COUNTRY`](#tbl_country国) | ポリゴン | 読み | 国（通報の国コード・国名） | `alertReports.countries` |
 | [`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) | なし | 書き込み（「依頼グループ…」。2026-11-23 から。それまでは読みだけ） | 撮像依頼の依頼グループとメンバー（2026-11-11 に追加。レイヤー番号を変えないよう一覧の最後） | `requestStores[].groups` |
@@ -79,7 +79,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「組織」の「カテゴリー…」） | 組織の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
 | [`TBL_REQUEST_AREA_CHANGE`](#tbl_request_area_change依頼の範囲の変更記録) | ポリゴン | 書き込み（行を足すだけ） | 地域の形が変わって依頼の範囲を合わせた記録と、合わせる前の範囲（2026-11-24 に追加） | `requestStores[].areaChanges` |
 | [`TBL_IMAGE_REVIEW`](#tbl_image_review画像の評価) | ポリゴン | 書き込み | 画像の評価（画像 × 地名ごとに 1 行。判読に使えるか・雲量・理由。2026-11-24 に追加） | `imageReviews` |
-| [`TBL_REFERENCE_INFO`](#tbl_reference_info参考情報) | ポイント | 書き込み（削除は作成者か管理者） | 出典つきの参考情報（発表・報道・通報など。場所と日時と出典・確からしさ。2026-11-24 に追加） | `referenceInfo.layer` |
+| [`TBL_REFERENCE_INFO`](#tbl_reference_info参考情報) | ポイント | 書き込み（削除は作成者か管理者） | 出典つきの参考情報（発表・報道・通報など。場所と日時と出典・確度。2026-11-24 に追加） | `referenceInfo.layer` |
 | [`TBL_REFERENCE_LINK`](#tbl_reference_link参考情報の紐付け) | なし | 書き込み | 参考情報とイベント・モノ・観測記録の紐付け（同じ組は 1 行） | `referenceInfo.links` |
 | [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | なし | 書き込み | 分類体系の既知の個体の別名・個体の諸元・参考写真・備考（1 個体 1 行。2026-11-27 に追加） | `observationStores[].taxonomyTable.members` |
 | [`TBL_FEATURE_USE`](#tbl_feature_use機能の使われ方) | なし | 書き込み（行を足すだけ。作成者・更新者の 4 属性は付けない） | 機能の使われ方（日・利用者の符号・機能・どこからごとの回数。2026-11-28 に追加） | `featureUse` |
@@ -178,7 +178,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID。観測記録・撮像依頼の撮像済みの確認・AI結果が使う | `id` |
+| `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID。観測記録・撮像依頼の撮像済みの確認・AI 結果が使う | `id` |
 | `ACQUIRED_AT` | 撮像日時 | `Date` | 撮像日時 | `acquired` |
 | `REGISTERED_AT` | 登録日時 | `Date` | カタログに登録した日時（新着の通知） | `registered` |
 | `SYSTEM_REGISTERED_AT` | システム登録日時 | `Date` | 元のシステムに登録した日時 | `systemRegistered` |
@@ -398,7 +398,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_MODEL` | AIモデル | `String(255)` | 検出したモデル | `aiModel` |
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 
-AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION` まで）がない層には、ドック「AI結果」から取り込めない・誤検出にできない（理由と足す列の名前を出す［E704］）。人の記録はそのまま保存できる。前からある記録の備考の印 `[AI:…]` は読まない（列へ移すときは [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に-ai-の出どころの列を足す)）。
+AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION` まで）がない層には、ドック「AI 結果」から取り込めない・誤検出にできない（理由と足す列の名前を出す［E704］）。人の記録はそのまま保存できる。前からある記録の備考の印 `[AI:…]` は読まない（列へ移すときは [docs/arcgis-setup.md](../arcgis-setup.md#観測記録に-ai-の出どころの列を足す)）。
 
 ### `TBL_TAXONOMY`（分類体系）
 
@@ -559,7 +559,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_DETECTION`（検出結果の転記先）
 
-プラグインの物体検出の結果を転記するレイヤー（ポリゴンか、中心点を書くポイント）。`detectionOutputs[].fields` で指定（既定なし。書いた役割だけ書き込む）。`constants` で決まった値を書く属性（`SOURCE` など）も足せる。ドック「AI結果」がこのレイヤーも画像 ID で読み、ほかの人の検出を確かめられる（`IMAGE_ID` が要る。読まないなら `"aiResults": false`。[AI結果](../features/ai.md#ai結果外部aiプラグイン内の物体検出)）。
+プラグインの物体検出の結果を転記するレイヤー（ポリゴンか、中心点を書くポイント）。`detectionOutputs[].fields` で指定（既定なし。書いた役割だけ書き込む）。`constants` で決まった値を書く属性（`SOURCE` など）も足せる。ドック「AI 結果」がこのレイヤーも画像 ID で読み、ほかの人の検出を確かめられる（`IMAGE_ID` が要る。読まないなら `"aiResults": false`。[AI 結果](../features/ai.md#ai-結果外部aiプラグイン内の物体検出)）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -893,7 +893,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_REFERENCE_INFO`（参考情報）
 
-画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確からしさをつけて場所と日時で残すレイヤー（2026-11-24 に追加。設計方針案「画像の評価・システムの障害・参考情報」の 7）。1 行が情報 1 件、形状はその場所の点（分からなければ空）。ドック「参考情報」で登録・編集し、地図に点で出る。「観測記録」で画像を選ぶと、その撮像日時の前後 `days` 日（既定 7 日）のうち、画像の範囲にある情報と、画像に写る地名（`NAMED_AREA_ID`）の情報の件数が「参考情報 n 件」に出る。だれでも見て登録・編集でき、削除は作成者（作成者の 4 属性の `CREATED_USER`）か管理者だけ（作成者の分からない行はだれでも）。`referenceInfo.layer`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確度をつけて場所と日時で残すレイヤー（2026-11-24 に追加。設計方針案「画像の評価・システムの障害・参考情報」の 7）。1 行が情報 1 件、形状はその場所の点（分からなければ空）。ドック「参考情報」で登録・編集し、地図に点で出る。「観測記録」で画像を選ぶと、その撮像日時の前後 `days` 日（既定 7 日）のうち、画像の範囲にある情報と、画像に写る地名（`NAMED_AREA_ID`）の情報の件数が「参考情報 n 件」に出る。だれでも見て登録・編集でき、削除は作成者（作成者の 4 属性の `CREATED_USER`）か管理者だけ（作成者の分からない行はだれでも）。`referenceInfo.layer`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -903,7 +903,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PUBLISHED_AT` | 発表日時 | `Date` | 発表・入手の日時 | `published` |
 | `SOURCE` | 出典 | `String(255)` | 出典（発表した組織・媒体。入力欄は過去の出典を候補に出す） | `source` |
 | `SOURCE_REF` | 文書番号・URL | `String(1000)` | 文書番号か URL（URL ならドックから開ける） | `sourceRef` |
-| `RELIABILITY` | 確からしさ | `String(64)` | 確からしさ（観測記録の確度と同じ言葉。既定は `確定`・`推定`・`不明`） | `reliability` |
+| `RELIABILITY` | 確からしさ | `String(64)` | 確度（観測記録の確度と同じ言葉。既定は `確定`・`推定`・`不明`） | `reliability` |
 | `SUMMARY` | 要旨 | `String(4000)` | 要旨 | `summary` |
 | `KIND` | 分類 | `String(1000)` | 分類体系の種別（`船舶 > 支援船`） | `kind` |
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 何についての情報か（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) の `NAMED_AREA_ID`） | `areaId` |

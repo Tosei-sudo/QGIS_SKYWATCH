@@ -314,7 +314,7 @@ def test_json_import_tries_then_imports_and_lists_what_came_in(plugin):
     assert [dialog.table.item(i, 1).text() for i in range(4)] == ["更新", "新規", "重複（飛ばす）", "エラー"]
     assert dialog.table.item(0, 5).text() == "変わる: 要旨" and dialog.table.item(1, 4).text().startswith("東京湾")
     assert dialog.table.item(3, 5).text() == "地名「伊勢湾」が見つからない"
-    assert dialog.import_button.text() == "取り込む（2 件）" and dialog.import_button.isEnabled() and len(infos.rows) == 4
+    assert dialog.import_button.text() == "取り込み（2 件）" and dialog.import_button.isEnabled() and len(infos.rows) == 4
     dialog.problems_only.setChecked(True)
     assert dialog.table.rowCount() == 1
     dialog.problems_only.setChecked(False)

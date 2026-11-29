@@ -1,6 +1,6 @@
 """
 解析・処理: データ分析 (ミカゲと話す, which was データに質問 here, is features/chat.py), the Processing algorithms' dialogs (パンシャープン, 変化抽出, 自動位置合わせ,
-土地被覆分類, 簡易オルソ補正, 測地線バッファ, 正距方位での重心, 移動体と検出の照合) and 「サーバ処理…」.
+土地被覆分類, 簡易オルソ補正, 測地線バッファ, 正距方位での重心, 移動体と検出の照合) and 「サーバー処理…」.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class Analysis(Feature):
 
     def __init__(self, host):
         super().__init__(host)
-        #: 「サーバ処理」, once opened.
+        #: 「サーバー処理」, once opened.
         host.remote_dialog = None
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
 
@@ -44,8 +44,8 @@ class Analysis(Feature):
         self.entry("simple_ortho", "簡易オルソ補正…", "open_simple_ortho")
         for name, algorithm, label in VECTOR_ALGORITHMS:
             self.entry(name, label, lambda a=algorithm: self.host.open_vector_algorithm(a))
-        # 「サーバ処理…」: a task of a geoprocessing / OGC Processes service as a Processing algorithm.
-        self.entry("gp", "サーバ処理…", "open_remote_processing")
+        # 「サーバー処理…」: a task of a geoprocessing / OGC Processes service as a Processing algorithm.
+        self.entry("gp", "サーバー処理…", "open_remote_processing")
 
     def open_pansharpen(self) -> None:
         """The algorithm's dialog, with the finest one-band image as pan and a multi-band one as ms."""

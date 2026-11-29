@@ -1,5 +1,5 @@
 """
-The dock 「AI結果」: what another AI system found in the image opened
+The dock 「AI 結果」: what another AI system found in the image opened
 from the image catalog, read from the settings file's `aiResultSources`
 (Esri feature layers of points or polygons, by the image id), and what the
 plugin's own 「物体検出（AI）」 found (its layers in the project), listed
@@ -76,7 +76,7 @@ from .emphasis import LIGHT, emphasize
 from .last_inputs import InputMemory
 from .list_views import column_menus
 
-TITLE = "AI結果"
+TITLE = "AI 結果"
 #: The edits of a detection layer that read its results again.
 EDITS = ("featureAdded", "featuresDeleted", "attributeValueChanged", "geometryChanged", "editingStopped")
 #: The list's orders: for review (要確認 first, least sure first), as read.
@@ -484,7 +484,7 @@ class AiResultsDock(PluginDock):
             if image_id == self.image_id:
                 self.status.setText(_tr("取得に失敗: {m}").format(m=message))
 
-        self._task = reading = run_task(_tr("AI結果の取得"), work, done, failed)
+        self._task = reading = run_task(_tr("AI 結果の取得"), work, done, failed)
         self._reading = image_id
 
     def _stop_reading(self, keep: Optional[str] = None) -> None:
@@ -1045,7 +1045,7 @@ class AiResultsDock(PluginDock):
             if then is not None:
                 then()
 
-        result = dock.do(_tr("AI結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
+        result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
         return result or []
 
     # ---- the review (能動学習) ---------------------------------------------------

@@ -5,7 +5,7 @@ asks the catalog about the rows not yet settled (as 「計算」 does) and shows
 every row: 撮像済み with the image, 未撮像 (carried over and offered a
 raise at the next 「計算」), or 未判定 (still waiting). A row can be set by
 hand when the catalog is late or wrong; the ledger follows (raise undone,
-期間内1回 完了, or back to 有効). 「画像と関連付け…」 opens the shots of a
+期間内1回 完了, or back to 有効). 「画像と紐付け…」 opens the shots of a
 day with the catalog's images over each, to link one by hand
 (shot_link_dialog.py).
 
@@ -39,7 +39,7 @@ from .check_filter import CheckFilter
 from .fit import fit_text
 
 #: 「メモ」: the request's note, hidden until shown from the header's menu (tsudo 2026-11-24).
-COLUMNS = ("対象日", "システム", "衛星", "依頼ID", "依頼", "撮像", "画像ID", "この先", MEMO)
+COLUMNS = ("対象日", "システム", "衛星", "依頼 ID", "依頼", "撮像", "画像 ID", "この先", MEMO)
 SHOWN = ("すべて", "未撮像", "撮像済み", "未判定")
 COLORS = {"撮像済み": "#16a34a", "未撮像": "#dc2626", "未判定": "#6b7280"}
 #: A row 撮像済み whose image is rated 使えない over the request's area.
@@ -73,7 +73,7 @@ class PlanResultsDialog(QDialog):
         self.history: list = []
         self.requests: dict = {}
         self.rows: list = []
-        #: 「画像とショットの関連付け」, while open.
+        #: 「画像とショットの紐付け」, while open.
         self.linking = None
         #: The target days whose history was read (first, last), once read.
         self.loaded: Optional[tuple] = None
@@ -133,8 +133,8 @@ class PlanResultsDialog(QDialog):
         self.missed_button = QPushButton(self.tr("未撮像に変更"))
         self.missed_button.setToolTip(self.tr("選んだ依頼を未撮像に（次回の計算で持ち越し・繰り上げ候補）"))
         self.missed_button.clicked.connect(lambda: self.mark("未撮像"))
-        self.link_button = QPushButton(self.tr("画像と関連付け…"))
-        self.link_button.setToolTip(self.tr("画像カタログの画像を選んで、ショットに手で関連付け（選んだ行のショットを表示）"))
+        self.link_button = QPushButton(self.tr("画像と紐付け…"))
+        self.link_button.setToolTip(self.tr("画像カタログの画像を選んで、ショットに手で紐付け（選んだ行のショットを表示）"))
         self.link_button.clicked.connect(lambda: self.link_images())
         for b in (self.taken_button, self.missed_button, self.link_button):
             hand.addWidget(b)
@@ -292,7 +292,7 @@ class PlanResultsDialog(QDialog):
     # --- By hand --------------------------------------------------------------------------------
 
     def link_images(self):
-        """Opens 「画像とショットの関連付け」 on the selected row's shot (else on the span's last day)."""
+        """Opens 「画像とショットの紐付け」 on the selected row's shot (else on the span's last day)."""
         from .shot_link_dialog import ShotLinkDialog
         rows = self.selected()
         row = rows[0] if rows else None
@@ -322,7 +322,7 @@ class PlanResultsDialog(QDialog):
         if not findings or self.task is not None:
             return
         if captured == "撮像済み" and image_id is None:
-            image_id, ok = QInputDialog.getText(self, self.tr("撮像済みに変更"), self.tr("画像ID（分かれば）"))
+            image_id, ok = QInputDialog.getText(self, self.tr("撮像済みに変更"), self.tr("画像 ID（分かれば）"))
             if not ok:
                 return
         if image_id:

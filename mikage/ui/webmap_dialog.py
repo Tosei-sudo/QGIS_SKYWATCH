@@ -167,7 +167,7 @@ class WebMapOpenDialog(QDialog):
     def busy(self, on: bool) -> None:
         self.open_button.setEnabled(not on)
         if on:
-            self.status.setText(_tr("読み込み中…"))
+            self.status.setText(_tr("取得中…"))
             self.result.clear()
             self.result.setVisible(False)
 
@@ -208,7 +208,7 @@ class WebMapSaveDialog(QDialog):
         portal_form.addRow(_tr("ユーザー名"), self.user)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText(_tr("任意"))
-        portal_form.addRow(_tr("フォルダー"), self.folder)
+        portal_form.addRow(_tr("フォルダ"), self.folder)
         self.update = QCheckBox()
         portal_form.addRow(self.update)
         self.portal_button = QPushButton(_tr("ポータルに保存…"))
@@ -224,7 +224,7 @@ class WebMapSaveDialog(QDialog):
         buttons.addStretch(1)
         close = QPushButton(_tr("閉じる"))
         close.clicked.connect(self.reject)
-        self.file_button = QPushButton(_tr("JSON として保存…"))
+        self.file_button = QPushButton(_tr("JSON で保存"))
         self.file_button.clicked.connect(lambda: self.save_file())
         buttons.addWidget(close)
         buttons.addWidget(self.file_button)
@@ -311,7 +311,7 @@ class WebMapSaveDialog(QDialog):
             text = _tr("{portal} の Web マップ（{id}）を「{title}」で上書き（{n} レイヤー）").format(
                 portal=portal, id=update, title=title, n=len(result.included))
         else:
-            where = (_tr("ユーザー {user}").format(user=user) if user else _tr("サインインのユーザー")) + (_tr(" のフォルダー「{f}」").format(f=folder) if folder else "")
+            where = (_tr("ユーザー {user}").format(user=user) if user else _tr("サインインのユーザー")) + (_tr(" のフォルダ「{f}」").format(f=folder) if folder else "")
             text = _tr("{portal} の{where}に、Web マップ「{title}」を新規作成（{n} レイヤー）").format(
                 portal=portal, where=where, title=title, n=len(result.included))
         if not self.confirm(text, _tr("上書き") if update else _tr("作成")):

@@ -134,9 +134,9 @@ def satrec_of(sat: SatelliteSpec):
     try:
         orbit = Orbit(sat.tle1, sat.tle2)
     except Exception:  # noqa: BLE001 (any unreadable TLE)
-        return f"{sat.name}: TLE を読み込めない"
+        return f"{sat.name}: TLE を読めない"
     if not orbit.ok:
-        return f"{sat.name}: TLE を読み込めない"
+        return f"{sat.name}: TLE を読めない"
     return orbit
 
 

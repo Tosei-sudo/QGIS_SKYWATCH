@@ -25,7 +25,7 @@ from mikage.ui.settings_dialog import SettingsDialog  # noqa: E402
 ROLES = "https://example.com/arcgis/rest/services/MIKAGE/FeatureServer/30"
 S, T = "esriFieldTypeString", "esriFieldTypeDate"
 FIELDS = {"USER_NAME": S, "ROLE_NAME": S, "CREATED_USER": S, "CREATED_DATE": T}
-ADMIN_ENTRIES = ("接続と表の点検…", "監査ログ…", "機能の使われ方…", "Python API リファレンス…", "サーバ処理…")
+ADMIN_ENTRIES = ("接続と表の点検…", "監査ログ…", "機能の使われ方…", "Python API リファレンス…", "サーバー処理…")
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +85,7 @@ def test_without_a_role_everything_but_the_administrators(plugin):
     assert [t for t in ADMIN_ENTRIES if visible(p, t)] == []
     assert visible(p, "撮像計画ファイル出力") and visible(p, "観測記録") and visible(p, "画像カタログ")
     assert visible(p, "担当と個人設定…") and visible(p, "設定…") and visible(p, "使い方（ヘルプ）…")
-    # The administrators' Processing tools are not there either (サーバ処理 has none here); the others are.
+    # The administrators' Processing tools are not there either (サーバー処理 has none here); the others are.
     assert {"train_detector", "make_dataset"} <= algorithms(p)
     choose(p, "ADMIN")
     assert all(visible(p, t) for t in ADMIN_ENTRIES)
@@ -133,7 +133,7 @@ def test_the_observer_does_not_ask_and_the_trainer_does_not_record(plugin):
     assert ai.import_button.isVisibleTo(ai) and not ai.train_button.isVisibleTo(ai)
     assert not visible(p, "AI 学習（物体検出）…") and "train_detector" not in algorithms(p)
     choose(p, "TRAINER")
-    assert visible(p, "AI結果") and not ai.import_button.isVisibleTo(ai) and ai.train_button.isVisibleTo(ai)
+    assert visible(p, "AI 結果") and not ai.import_button.isVisibleTo(ai) and ai.train_button.isVisibleTo(ai)
     assert visible(p, "AI 学習（物体検出）…") and "train_detector" in algorithms(p)
     assert not visible(p, "観測記録")
 

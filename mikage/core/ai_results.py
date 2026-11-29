@@ -111,7 +111,7 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
         elif name not in (None, ""):
             problems.append(f"{at} の fields.{role} は属性名（英数字と _）で指定")
     if "imageId" not in mapped:
-        problems.append(f"{at} に fields.imageId（画像IDの入った属性名）なし")
+        problems.append(f"{at} に fields.imageId（画像 ID の入った属性名）なし")
         return None
     kinds: dict[str, str] = {}
     if is_record(value.get("kinds")):
@@ -147,7 +147,7 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
     label, where = value.get("label"), value.get("where")
     activity, confidence = value.get("activity"), value.get("confidence")
     return AiResultSource(
-        label=label if isinstance(label, str) and label else f"AI結果 {index + 1}",
+        label=label if isinstance(label, str) and label else f"AI 結果 {index + 1}",
         url=layer_url(url),
         fields=mapped,
         where=where.strip() if isinstance(where, str) and where.strip() else None,
@@ -294,7 +294,7 @@ def output_source(output: Any) -> Optional[AiResultSource]:
 
 def result_sources(config: Any) -> list[AiResultSource]:
     """
-    Where the dock 「AI結果」 reads: `aiResultSources`, then the
+    Where the dock 「AI 結果」 reads: `aiResultSources`, then the
     `detectionOutputs` tables not already among them (a label taken is given
     「（転記先）」).
     """

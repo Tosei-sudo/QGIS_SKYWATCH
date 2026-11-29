@@ -74,10 +74,10 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
         )
 
     def initAlgorithm(self, config=None) -> None:  # noqa: N802 (QGIS's name)
-        self.addParameter(QgsProcessingParameterFile(self.IMAGES, tr("画像のフォルダー"), QgsProcessingParameterFile.Behavior.Folder))
-        self.addParameter(QgsProcessingParameterFile(self.LABELS, tr("注釈のフォルダー（空で画像と同じ）"),
+        self.addParameter(QgsProcessingParameterFile(self.IMAGES, tr("画像のフォルダ"), QgsProcessingParameterFile.Behavior.Folder))
+        self.addParameter(QgsProcessingParameterFile(self.LABELS, tr("注釈のフォルダ（空で画像と同じ）"),
                                                      QgsProcessingParameterFile.Behavior.Folder, optional=True))
-        self.addParameter(QgsProcessingParameterFile(self.LABELS_FILE, tr("全画像の注釈ファイル（COCO の .json・ベクタ、フォルダーの代わり）"),
+        self.addParameter(QgsProcessingParameterFile(self.LABELS_FILE, tr("全画像の注釈ファイル（COCO の .json・ベクタ、フォルダの代わり）"),
                                                      QgsProcessingParameterFile.Behavior.File, optional=True))
         self.addParameter(QgsProcessingParameterEnum(self.FORMAT, tr("注釈の形式"),
                                                      [tr("自動"), "YOLO", "DOTA", "Pascal VOC", "COCO", tr("ベクタ（地図座標）")], defaultValue=0))
@@ -85,7 +85,7 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
                                                        optional=True))
         self.addParameter(QgsProcessingParameterString(self.CLASS_FIELD, tr("ベクタのクラスのフィールド（空で class・種別 など）"), optional=True))
         self.addParameter(QgsProcessingParameterString(self.CLASS_MAP, tr("クラスの対応（例 ship=船舶, plane=航空機 > 輸送機）"), optional=True))
-        self.addParameter(QgsProcessingParameterBoolean(self.RECURSIVE, tr("下のフォルダーも含める"), True))
+        self.addParameter(QgsProcessingParameterBoolean(self.RECURSIVE, tr("下のフォルダも含める"), True))
         self.addParameter(QgsProcessingParameterBoolean(self.BACKGROUND, tr("注釈のない画像も背景として含める"), False))
         self.addParameter(QgsProcessingParameterString(self.NAME, tr("データセットの名前（空でファイル名）"), optional=True))
         self.addParameter(QgsProcessingParameterFileDestination(self.OUTPUT, tr("教師データセット（追記は既存のファイルを指定）"),

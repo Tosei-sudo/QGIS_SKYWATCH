@@ -380,8 +380,8 @@ class DockLayoutMenu(QMenu):
         for name in saved:
             delete.addAction(name).triggered.connect(lambda _=False, n=name: self.ask_delete(n))
         self.addSeparator()
-        self.addAction(tr("ファイルへ書き出し…")).triggered.connect(lambda: self.ask_export())
-        self.addAction(tr("ファイルから読み込み…")).triggered.connect(lambda: self.ask_import())
+        self.addAction(tr("JSON で保存")).triggered.connect(lambda: self.ask_export())
+        self.addAction(tr("ファイルからインポート")).triggered.connect(lambda: self.ask_import())
 
     # The work, also for the plugin's API and tests.
     def use(self, name: str) -> bool:
@@ -418,22 +418,22 @@ class DockLayoutMenu(QMenu):
             self.store.delete(name)
 
     def ask_export(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self.window_, tr("ドックのレイアウトを書き出す"), "dock_layouts.json", tr("JSON (*.json)"))
+        path, _ = QFileDialog.getSaveFileName(self.window_, tr("ドックのレイアウトを JSON で保存"), "dock_layouts.json", tr("JSON (*.json)"))
         if path:
             try:
                 n = self.store.export(path)
             except OSError as e:
-                QMessageBox.warning(self.window_, tr("ドックのレイアウトを書き出す"), tr("書き出しに失敗: {e}").format(e=errors.describe(e)[0]))
+                QMessageBox.warning(self.window_, tr("ドックのレイアウトを JSON で保存"), tr("保存に失敗: {e}").format(e=errors.describe(e)[0]))
                 return
-            self.message(tr("ドックのレイアウト {n} 件を書き出し").format(n=n))
+            self.message(tr("ドックのレイアウト {n} 件を保存").format(n=n))
 
     def ask_import(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self.window_, tr("ドックのレイアウトを読み込む"), "", tr("JSON (*.json)"))
+        path, _ = QFileDialog.getOpenFileName(self.window_, tr("ドックのレイアウトをファイルからインポート"), "", tr("JSON (*.json)"))
         if not path:
             return
         try:
             names = self.store.import_file(path)
         except (OSError, ValueError, UnicodeDecodeError) as e:
-            QMessageBox.warning(self.window_, tr("ドックのレイアウトを読み込む"), tr("読み込みに失敗: {e}").format(e=error_text(e)))
+            QMessageBox.warning(self.window_, tr("ドックのレイアウトをファイルからインポート"), tr("インポートに失敗: {e}").format(e=error_text(e)))
             return
-        self.message(tr("ドックのレイアウト {n} 件を読み込み: {names}").format(n=len(names), names="、".join(names)))
+        self.message(tr("ドックのレイアウト {n} 件をインポート: {names}").format(n=len(names), names="、".join(names)))

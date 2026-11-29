@@ -293,7 +293,7 @@ def test_the_conversation_and_the_settings():
 def test_a_name_with_a_place_the_text_lacks_is_left_out():
     # The real 3B made 「東京港」 of coordinates (2026-11-21).
     d = tr.request_draft("名称: 東京港周辺SAR画像\n地名: 東京、港", "35.2800N 139.6700E 付近を明日から3日間、SAR", TODAY)
-    assert "name" not in d.values and "名称「東京港周辺SAR画像」の「東京港」は文にない（未入力）" in d.checks
+    assert "name" not in d.values and "名前「東京港周辺SAR画像」の「東京港」は文にない（未入力）" in d.checks
     # A place as the text has it, with の or without.
     assert tr.request_draft("名称: 呉造船所衛星画像", "呉の造船所、11/25〜30に1回", TODAY).values["name"] == "呉造船所衛星画像"
     assert tr.request_draft("名称: 那覇港と那覇空港", "那覇港と那覇空港を来週中に", TODAY).values["name"] == "那覇港と那覇空港"
@@ -337,13 +337,13 @@ def test_the_areas_a_place_can_be():
              NamedArea("横須賀港北", [ring], "港湾", size=1.0), NamedArea("佐世保港", [ring], "港湾", size=4.0, name_en="Sasebo")]
     got = tr.area_choices("横須賀港", areas)
     # The same name first, then those holding it or held by it, the smaller first.
-    assert [c.label for c in got] == ["横須賀港（地名テーブル・港湾）", "横須賀港北（地名テーブル・港湾）", "横須賀（地名テーブル・市）"]
+    assert [c.label for c in got] == ["横須賀港（地名の表・港湾）", "横須賀港北（地名の表・港湾）", "横須賀（地名の表・市）"]
     assert got[0].kind == "範囲" and got[0].rings == [ring] and got[0].source == tr.NAMED
     # The area's 管理番号 (組織の関心地域, 2026-11-24): the request is linked to it.
     assert got[0].area_id == ""
     numbered = NamedArea("横須賀港", [ring], "港湾", attributes={"NAMED_AREA_ID": "NA-000101"}, roles={"id": "NAMED_AREA_ID"})
     assert tr.area_choices("横須賀港", [numbered])[0].area_id == "NA-000101"
-    assert [c.label for c in tr.area_choices("sasebo", areas)] == ["佐世保港（地名テーブル・港湾）"]
+    assert [c.label for c in tr.area_choices("sasebo", areas)] == ["佐世保港（地名の表・港湾）"]
     assert tr.area_choices("", areas) == [] and tr.area_choices("呉", areas) == []
     # Requests before of that name, the latest first, one area once.
     other = [[[129.7, 33.1], [129.8, 33.1], [129.8, 33.2], [129.7, 33.1]]]

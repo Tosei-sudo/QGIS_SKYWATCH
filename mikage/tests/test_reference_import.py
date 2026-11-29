@@ -131,7 +131,7 @@ def test_new_rows_their_places_and_what_is_wrong(monkeypatch):
     assert plan.rows[4].problems == ["出来事の日時: 2026-02-30 は日時として読めない"]
     assert plan.rows[5].problems == ["経度と緯度の片方だけ（消すときは両方 null）"]
     assert plan.rows[6].problems == ["同じ情報ID「NAV-1」がファイルの前の行にもある"]
-    assert plan.rows[7].warnings == ["確からしさ「たぶん」は確度の段階（確定・推定・不明）にない", "分類「航空機」は分類体系にない"]
+    assert plan.rows[7].warnings == ["確度「たぶん」は確度の段階（確定・推定・不明）にない", "分類「航空機」は分類体系にない"]
     assert plan.summary() == "新規 3・エラー 5（注意 1 件）"
     assert infos.rows == []
 

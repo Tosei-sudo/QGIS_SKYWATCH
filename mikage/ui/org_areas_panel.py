@@ -8,7 +8,7 @@ The list shows the rows by カテゴリー (the category table's tree), by 上�
 番号・メモ), by 用途 (関心地域 by default: the place names are thousands) and by
 国. A chosen row is edited in the form below: every attribute the layer has
 (an attribute the layer lacks has no field), and its shape: 「地図で描き直す」
-(a polygon drawn), 「選んだ地物から」 (the feature selected in the current
+(a polygon drawn), 「選択した地物から」 (the feature selected in the current
 layer) or 「頂点を直す」 (QGIS's vertex tool on a copy of the shape, taken
 back when the button is let go or the area saved). 「新しい地域」 draws a new
 one, which waits in the form until it has a name. 管理番号 left empty is given
@@ -106,7 +106,7 @@ class OrgAreasPanel(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
-        self.reload_button.setToolTip(self.tr("地名のレイヤーとカテゴリーを読み直す（ほかの PC や ArcGIS Pro での変更も）"))
+        self.reload_button.setToolTip(self.tr("地名のレイヤーとカテゴリーの最新を取得（ほかの PC や ArcGIS Pro での変更も）"))
         self.reload_button.clicked.connect(lambda: self.book.load())
         top.addWidget(self.search, 1)
         top.addWidget(self.reload_button)
@@ -146,10 +146,10 @@ class OrgAreasPanel(QWidget):
         for key, text, tip, slot, checkable in [
             ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい組織の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
              self._new_mode, True),
-            ("selection", self.tr("選んだ地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
-            ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名称・範囲・依頼グループ・"
+            ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
+            ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・依頼グループ・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
-            ("zoom", self.tr("移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
+            ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("関心地域を「組織の関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"),
              self._map_toggled, True),
             ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリーの一覧と追加・変更（全員が編集できる）"), self.open_categories, False),
@@ -230,7 +230,7 @@ class OrgAreasPanel(QWidget):
         self.country = QComboBox()
         self.country.setEditable(True)
         self.country_button = QPushButton(self.tr("形から"))
-        self.country_button.setToolTip(self.tr("形の中の点がある国を国のレイヤーから入れる"))
+        self.country_button.setToolTip(self.tr("形の中の点がある国を国のレイヤーから入力"))
         self.country_button.clicked.connect(lambda _on=False: self.country_from_shape())
         country_layout.addWidget(self.country, 1)
         country_layout.addWidget(self.country_button)
@@ -255,11 +255,11 @@ class OrgAreasPanel(QWidget):
         shape_layout = QVBoxLayout(shape_row)
         shape_layout.setContentsMargins(0, 0, 0, 0)
         self.shape = plain_label(QLabel())
-        self.redraw_button = QPushButton(self.tr("描き直す"))
+        self.redraw_button = QPushButton(self.tr("形を描き直す"))
         self.redraw_button.setCheckable(True)
         self.redraw_button.setToolTip(self.tr("地図に多角形を描き直す（保存で決まる）"))
         self.redraw_button.toggled.connect(lambda on: self._use_tool("redraw" if on else None))
-        self.reselect_button = QPushButton(self.tr("選んだ地物から"))
+        self.reselect_button = QPushButton(self.tr("選択した地物から"))
         self.reselect_button.setToolTip(self.tr("作業中のレイヤーで選んだ面の地物の形にする（保存で決まる）"))
         self.reselect_button.clicked.connect(lambda _on=False: self.shape_from_selection())
         self.vertex_button = QPushButton(self.tr("頂点を直す"))
@@ -291,7 +291,7 @@ class OrgAreasPanel(QWidget):
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(lambda _on=False: self.save())
-        self.cancel_button = QPushButton(self.tr("取り消し"))
+        self.cancel_button = QPushButton(self.tr("取消"))
         self.cancel_button.setToolTip(self.tr("新しいものは捨て、選んだものは保存した状態に戻す"))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         actions.addWidget(self.problem, 1)
@@ -367,7 +367,7 @@ class OrgAreasPanel(QWidget):
         self.draft = area
         self.shape_changed = shape_changed
         saved = area.oid is not None
-        self.form.setTitle(self.tr("編集: {name}").format(name=area.name) if saved else self.tr("新しい組織の関心地域"))
+        self.form.setTitle(self.tr("「{name}」の編集").format(name=area.name) if saved else self.tr("新しい組織の関心地域"))
         widgets = (self.name, self.kana, self.alias, self.area_id, self.use, self.kind, self.category, self.country, self.parent_area,
                    self.owner_group, self.priority, self.color, self.active, self.name_en, self.kind_en, self.memo)
         for w in widgets:
@@ -976,7 +976,7 @@ class OrgAreasPanel(QWidget):
         feature = next(layer.getSelectedFeatures())
         shape = shape_of(feature.geometry(), to_wgs84(layer.crs()))
         if shape is None or not shape.polygons:
-            self.say(self.tr("面（ポリゴン）の地物を選ぶ"))
+            self.say(self.tr("面（ポリゴン）の地物を選択"))
             return None
         self._picked_name = next((str(feature[f]) for f in ("name", "NAME", "名前", "名称") if f in feature.fields().names() and feature[f]), "")
         return shape_rings(shape)

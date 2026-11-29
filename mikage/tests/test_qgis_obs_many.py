@@ -8,7 +8,7 @@ takes the last back; 「並べる」 lays a row or a grid out by its clicks, a
 place clicked is left out, Enter records them in one save; on an Esri store
 what is put down while a save runs goes in the next one, and what cannot be
 saved waits in 送信待ち; 「似たものを探す」 finds the cars like the 見本 on an
-image and the dock 「AI結果」 records them with the 見本's class, 活動, 確度,
+image and the dock 「AI 結果」 records them with the 見本's class, 活動, 確度,
 size and their own heading.
 """
 import json
@@ -415,7 +415,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
     [layer] = found
     first_id = layer.id()
     assert layer.name() == "似たもの（乗用車・park.tif）"
-    assert dock.status.text().startswith(f"見本に似たもの {len(places) - 1} 件（見本 1 件から。「AI結果」で確認して取り込み")
+    assert dock.status.text().startswith(f"見本に似たもの {len(places) - 1} 件（見本 1 件から。「AI 結果」で確認して取り込み")
     features = list(layer.getFeatures())
     # Every other car (the 見本 itself not), each at its place, turned as it is.
     assert len(features) == len(places) - 1
@@ -426,7 +426,7 @@ def test_finds_cars_like_the_sample_and_records_them_from_ai_results(plugin, tmp
         # Its axis (alike cars may be found front to back).
         assert abs((f["heading"] - nearest[2] + 90) % 180 - 90) <= 20
         assert f["class"] == "車両 > 乗用車" and f["model"] == "見本照合" and f["score"] >= 0.7
-    # 「AI結果」 lists them; four checked right are recorded as the 見本, one is checked wrong.
+    # 「AI 結果」 lists them; four checked right are recorded as the 見本, one is checked wrong.
     results = p.api.ai_results
     assert wait_for(lambda: len(results.rows) == len(features))
     saved = results.import_rows([0, 1, 2, 3])

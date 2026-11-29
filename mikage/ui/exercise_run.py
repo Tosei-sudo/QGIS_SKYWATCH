@@ -43,7 +43,7 @@ from .tutorial_courses import show
 LABEL = "判読の練習"
 #: The clicks a record takes in 測る (rear, front, a side: length, heading and width).
 MEASURE_POINTS = 3
-#: Said in the AI結果 dock while an exercise is solved (its results would tell the answers).
+#: Said in the AI 結果 dock while an exercise is solved (its results would tell the answers).
 AI_WITHHELD = "判読の練習の間は、AI の結果を表示しない（答えが分かってしまうため）"
 #: The map's margin round the area (a share of its size).
 MARGIN = 0.08
@@ -197,7 +197,7 @@ class ExerciseRun(QObject):
         return True
 
     def _ai(self, why: str) -> None:
-        """The AI結果 dock's results withheld (`why`) or shown again ("")."""
+        """The AI 結果 dock's results withheld (`why`) or shown again ("")."""
         try:
             dock = self.place.api.ai_results
         except (AttributeError, KeyError, RuntimeError):

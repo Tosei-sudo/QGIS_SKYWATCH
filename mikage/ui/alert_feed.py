@@ -93,7 +93,7 @@ class AlertFeed(QWidget):
         row = FlowLayout()
         buttons = {}
         for key, text, tip, slot in [
-                ("poll", self.tr("今すぐ更新"), self.tr("通報テーブルを今すぐ読み直す"), lambda: self.poll(force=True)),
+                ("poll", self.tr("最新を取得"), self.tr("通報の表の最新を今すぐ取得"), lambda: self.poll(force=True)),
                 ("go", self.tr("記録へ移動"), self.tr("選んだ行の観測記録を開く（ダブルクリックでも）"), lambda: self.go(self.table.currentRow())),
                 ("copy", self.tr("選択をコピー"), self.tr("選んだ行の通報文をクリップボードへ（選んでいなければ一覧すべて）"), self.copy),
                 ("mail", self.tr("メールを作成"),
@@ -145,7 +145,7 @@ class AlertFeed(QWidget):
         if s is None:
             self.status.setText(self.tr("通報の表が未設定のため使えない（管理者に連絡: alertReports.table）［E703］"))
         elif s.live.seconds <= 0:
-            self.status.setText(self.tr("自動更新なし（組織の設定）。「今すぐ更新」で読む"))
+            self.status.setText(self.tr("自動更新なし（組織の設定）。「最新を取得」で取得"))
         else:
             self.status.setText("")
         if self._polling:
@@ -333,10 +333,10 @@ class AlertFeed(QWidget):
                      error="" if opened else "メールソフトの起動に失敗", text=draft.text)
         notes = []
         if not opened:
-            notes.append(self.tr("メールソフトの起動に失敗（既定のメールソフトが未設定か、リンクが長すぎる）。本文 {n} 件をクリップボードにコピー。"
+            notes.append(self.tr("メールソフトの起動に失敗（既定のメールソフトが未設定か、リンクが長すぎる）。本文 {n} 件をクリップボードへコピー。"
                                  "メールに貼り付けて送信").format(n=draft.total))
         elif draft.cut:
-            notes.append(self.tr("本文が長いので {n} 件のうち {k} 件だけ入力。全文をクリップボードにコピー。メールの本文に貼り付けて送信").format(n=draft.total, k=draft.shown))
+            notes.append(self.tr("本文が長いので {n} 件のうち {k} 件だけ入力。全文をクリップボードへコピー。メールの本文に貼り付けて送信").format(n=draft.total, k=draft.shown))
         if draft.too_long:
             notes.append(self.tr("件名と宛先だけで長さの上限（{n} 文字）を超過（管理者に連絡: alertReports.mail.maxLength）［E701］").format(n=m.max_length))
         if draft.replaced:

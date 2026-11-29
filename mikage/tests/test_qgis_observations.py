@@ -1137,7 +1137,7 @@ def test_edits_the_classification_as_a_tree(plugin, tmp_path):
     # 「更新」: the classification as someone else saved it since.
     dock.book.taxonomy_store.save([Taxon(["船舶"]), Taxon(["船舶", "新型"])])
     editor.select(["車両"])
-    [refresh] = [b for b in editor.findChildren(QPushButton) if b.text() == "更新"]
+    [refresh] = [b for b in editor.findChildren(QPushButton) if b.text() == "最新を取得"]
     refresh.click()
     assert editor._item_of("船舶 > 新型") is not None and editor.selected is None
     assert dock.status.text().endswith("分類 2 件を取得")

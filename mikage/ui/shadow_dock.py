@@ -178,7 +178,7 @@ class ShadowHeightDock(PluginDock):
         self.distance.setSourceCrs(WGS84, QgsProject.instance().transformContext())
         self.distance.setEllipsoid("EPSG:7030")
 
-        hint = QLabel(self.tr("建物などの根元、影の先端の順にクリック（Esc で取り消し）"))
+        hint = QLabel(self.tr("建物などの根元、影の先端の順にクリック（Esc で取消）"))
         hint.setWordWrap(True)
         self.body.addWidget(hint)
         self.measure_button = QPushButton(self.tr("計測"))
@@ -220,9 +220,9 @@ class ShadowHeightDock(PluginDock):
         self.time.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
         self.time.setCalendarPopup(True)
         self.time.setDateTime(QDateTime.currentDateTimeUtc())
-        self.time.setToolTip(self.tr("撮影日時（UTC）。変えると太陽高度と方位を計算"))
+        self.time.setToolTip(self.tr("撮像日時（UTC）。変えると太陽高度と方位を計算"))
         self.time.editingFinished.connect(self._time_typed)
-        form.addRow(self.tr("撮影日時（UTC）"), self.time)
+        form.addRow(self.tr("撮像日時（UTC）"), self.time)
         self.body.addLayout(form)
         self.origin_label = QLabel()
         self.origin_label.setWordWrap(True)
@@ -379,11 +379,11 @@ class ShadowHeightDock(PluginDock):
         self.azimuth.setValue(sun.azimuth if sun and sun.azimuth is not None else -1)
         self._setting = False
         if sun is None:
-            text = self.tr("太陽高度が不明。入力するか、撮影日時を入力")
+            text = self.tr("太陽高度が不明。入力するか、撮像日時を入力")
         elif self.sun_origin == "metadata":
             text = self.tr("画像のメタデータ（{item}）から").format(item=sun.item)
         elif self.sun_origin == "time" and self.when:
-            text = self.tr("撮影日時 {t} UTC（{origin}）と位置から計算").format(t=_utc_text(self.when[0]), origin=self.when[1])
+            text = self.tr("撮像日時 {t} UTC（{origin}）と位置から計算").format(t=_utc_text(self.when[0]), origin=self.when[1])
         else:
             text = self.tr("手入力")
         self.origin_label.setText(text)
@@ -433,12 +433,12 @@ class ShadowHeightDock(PluginDock):
             if self.sun_origin == "time" or (self.sun_ is None and self.when):
                 self.from_time(at)
             if self.sun_ is None:
-                self.say(self.tr("太陽高度が不明。ドックに太陽高度か撮影日時を入力"))
+                self.say(self.tr("太陽高度が不明。ドックに太陽高度か撮像日時を入力"))
                 return None
             self.foot = at
             self._update_guide()
             self.move(point)
-            self.say(self.tr("影の先端をクリック（Esc で取り消し）"))
+            self.say(self.tr("影の先端をクリック（Esc で取消）"))
             return None
         tip = self.tip_for(point)
         a, b = self._map_point(self.foot), self._map_point(tip)

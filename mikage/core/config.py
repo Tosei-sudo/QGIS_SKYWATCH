@@ -132,7 +132,7 @@ class PluginConfig:
     #: The AI models offered in 「物体検出（AI）」 and 「クリック抽出（AI）」.
     ai_models: list[AiModelConfig] = field(default_factory=list)
     detection_outputs: list[DetectionOutput] = field(default_factory=list)
-    #: External AI results shown for the image opened from the catalog (「外部AI結果」).
+    #: External AI results shown for the image opened from the catalog (「外部 AI 結果」).
     ai_result_sources: list[AiResultSource] = field(default_factory=list)
     #: How AI results are matched with the things of the images before and after (継続): `aiContinuation`'s keys
     #: as written (ai_results.rules_for; a source's own `continuation` wins).

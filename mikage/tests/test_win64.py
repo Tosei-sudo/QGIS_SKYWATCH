@@ -130,7 +130,7 @@ def test_without_a_place_to_copy_it_is_not_loaded_from_the_plugin_folder(tmp_pat
     blocked.write_text("not a folder")
     told = []
     win64.set_reporter(lambda text, problem: told.append((text, problem)))
-    with pytest.raises(win64.NotCopied, match="sgp4 をプラグインのフォルダーの外に写せず"):
+    with pytest.raises(win64.NotCopied, match="sgp4 をプラグインのフォルダの外に写せず"):
         win64.add_package("sgp4", str(folder), str(blocked / "cache"))
     assert str(folder) not in sys.path
     assert len(told) == 1 and told[0][1] and "読み込まない" in told[0][0]
@@ -188,7 +188,7 @@ def test_a_rename_refused_for_good_uses_the_finished_temporary_copy(tmp_path, mo
     assert os.path.dirname(path) == str(cache) and os.path.basename(path).startswith(".onnxruntime-")
     assert (cache / os.path.basename(path) / "onnxruntime" / "capi" / "onnxruntime.dll").read_bytes() == b"MZ"
     assert sys.path[-1] == path and str(folder) not in sys.path
-    assert told == [(f"onnxruntime を {path} から読み込み（プラグインのフォルダーの外の写し）", False)]
+    assert told == [(f"onnxruntime を {path} から読み込み（プラグインのフォルダの外の写し）", False)]
     # The next session renames its copy, and the earlier temporary one goes once nothing uses it.
     monkeypatch.setattr(win64.os, "rename", real)
     sys.path.remove(path)
@@ -205,7 +205,7 @@ def test_where_each_package_was_loaded_from_is_told_to_the_log(tmp_path):
     win64.add_package("tzdata_told_for_test", str(folder), str(cache))  # Pure Python, in place: nothing to tell.
     told = []
     win64.set_reporter(lambda text, problem: told.append((text, problem)))  # The plugin's log, set after sgp4 was imported.
-    assert told == [(f"sgp4 を {path} から読み込み（プラグインのフォルダーの外の写し）", False)]
+    assert told == [(f"sgp4 を {path} から読み込み（プラグインのフォルダの外の写し）", False)]
     win64.set_reporter(None)
 
 

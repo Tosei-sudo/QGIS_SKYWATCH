@@ -54,7 +54,7 @@ TITLE = "参考情報"
 #: The periods offered (days; None: all), 30 days first chosen.
 PERIODS = ((7, "7 日"), (30, "30 日"), (90, "90 日"), (365, "1 年"), (None, "すべて"))
 DEFAULT_DAYS = 30
-COLUMNS = ("出来事の日時", "題名", "出典", "確からしさ", "地名")
+COLUMNS = ("出来事の日時", "題名", "出典", "確度", "地名")
 #: The points' colours: the infos listed, and the one chosen.
 POINT_COLOR, CHOSEN_COLOR = "#1565c0", "#f97316"
 
@@ -119,7 +119,7 @@ class ReferenceForm(QDialog):
         if info and info.reliability and self.reliability.findText(info.reliability) < 0:
             self.reliability.addItem(info.reliability)
         self.reliability.setCurrentText(info.reliability if info else "")
-        form.addRow(self.tr("確からしさ"), self.reliability)
+        form.addRow(self.tr("確度"), self.reliability)
         self.summary_edit = QPlainTextEdit(info.summary if info else "")
         self.summary_edit.setPlaceholderText(self.tr("何が書かれていたか（数行で）"))
         self.summary_edit.setMinimumHeight(70)
@@ -141,9 +141,9 @@ class ReferenceForm(QDialog):
         place.addWidget(self.place_text)
         place_buttons = QHBoxLayout()
         place.addLayout(place_buttons)
-        self.click_button = QPushButton(self.tr("地図をクリック"))
+        self.click_button = QPushButton(self.tr("地図で指定"))
         self.click_button.setCheckable(True)
-        self.click_button.setToolTip(self.tr("地図でクリックした地点にする（Esc かもう一度押すとやめる）"))
+        self.click_button.setToolTip(self.tr("地図でクリックした地点にする（Esc かもう一度押すと終了）"))
         self.click_button.toggled.connect(self._click_mode)
         self.area_button = QPushButton(self.tr("地名から…"))
         self.area_button.setToolTip(self.tr("地名（組織の関心地域・地名）を選び、その中心を地点にする"))
@@ -233,10 +233,10 @@ class ReferenceForm(QDialog):
         canvas = self.dock.canvas
         if on:
             map_tools.take(canvas, self.tool)
-            self.problem.setText(self.tr("地図をクリック（Esc かボタンでやめる）"))
+            self.problem.setText(self.tr("地図をクリック（Esc かボタンで終了）"))
         else:
             map_tools.give_back(canvas, self.tool)
-            if self.problem.text().startswith(self.tr("地図をクリック")):
+            if self.problem.text().startswith(self.tr("地図をクリック（")):
                 self.problem.setText("")
 
     def _tool_changed(self, new_tool, _old=None) -> None:
@@ -365,7 +365,7 @@ class ReferenceForm(QDialog):
 
 
 class ReferencePickDialog(QDialog):
-    """「参考情報に紐付け…」: infos chosen (several) from the dock's, or 「新しい参考情報…」."""
+    """「参考情報に紐付け…」: infos chosen (several) from the dock's, or 「新規…」."""
 
     def __init__(self, dock: "ReferenceDock", what: str, parent=None):
         super().__init__(parent)
@@ -397,7 +397,7 @@ class ReferencePickDialog(QDialog):
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         name_cancel(self.buttons)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("紐付け"))
-        self.create_button = self.buttons.addButton(self.tr("新しい参考情報…"), QDialogButtonBox.ButtonRole.ActionRole)
+        self.create_button = self.buttons.addButton(self.tr("新規…"), QDialogButtonBox.ButtonRole.ActionRole)
         #: Pressed: a new info made, then linked (the dock does it).
         self.wants_new = False
         self.create_button.clicked.connect(self._new)
@@ -516,7 +516,7 @@ class ReferenceDock(PluginDock):
         flow = FlowLayout()
         for key, text, tip, slot in [
             ("new", self.tr("新規…"), self.tr("参考情報を登録（地図の中心が地点の初期値）"), self.create),
-            ("edit", self.tr("編集…"), self.tr("題名・日時・出典・確からしさ・要旨・分類・場所・メモを変更"), self.edit),
+            ("edit", self.tr("編集…"), self.tr("題名・日時・出典・確度・要旨・分類・場所・メモを変更"), self.edit),
             ("delete", self.tr("削除"), self.tr("参考情報と紐付けを削除（作成者か管理者だけ）"), self.delete),
             ("zoom", self.tr("地図へ"), self.tr("参考情報の地点へ地図を移動"), self.zoom),
             ("url", self.tr("URL を開く"), self.tr("文書番号・URL の URL をブラウザーで開く"), self.open_url),
@@ -982,7 +982,7 @@ class ReferenceDock(PluginDock):
         return form
 
     def create(self, link: Sequence[LinkTarget] = (), then: Optional[Callable[[], None]] = None) -> Optional[ReferenceForm]:
-        """「新規…」 (with items to link to once saved: 「新しい参考情報…」 of the other docks)."""
+        """「新規…」 (with items to link to once saved: 「新規…」 of the other docks)."""
         self.show()
         self.raise_()
         return self._open_form(None, link, then)

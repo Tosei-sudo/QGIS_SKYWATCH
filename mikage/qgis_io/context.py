@@ -330,14 +330,14 @@ class PluginContext(QObject):
         # Base maps on an ArcGIS server (their token is not put in the layer: an authentication configuration is).
         out += [Service("背景地図", x.label, x.url.rstrip("/")) for x in c.base_maps if x.type == "esri"]
         # Processing services, under the URL their sign-in is kept for (the GPServer, or the OGC API landing page).
-        out += [Service("サーバ処理", x.label, gp_service_root(x.url)) for x in c.gp_services]
+        out += [Service("サーバー処理", x.label, gp_service_root(x.url)) for x in c.gp_services]
         # The request ledger and its history, AI results, the weather and the rest (#75).
         for x in c.request_stores:
             out.append(Service("撮像依頼台帳", x.label, x.url))
             if x.history:
                 out.append(Service("出力履歴", x.label, x.history))
         out += [Service("AI 結果の送信先", x.label, x.url) for x in c.detection_outputs]
-        out += [Service("外部AI結果", x.label, x.url) for x in c.ai_result_sources]
+        out += [Service("外部 AI 結果", x.label, x.url) for x in c.ai_result_sources]
         if c.cloud_forecast is not None and _web(getattr(c.cloud_forecast, "url", "")) and c.cloud_forecast.url != DEFAULT_CLOUD_FORECAST.url:
             out.append(Service("雲量予報", c.cloud_forecast.label, c.cloud_forecast.url))
         out += [Service("移動体の情報源", x.label, x.url) for x in c.moving_feeds if _web(x.url)]
