@@ -438,6 +438,38 @@ def test_requests_lost_answers_and_saves_after_coming_back(tmp_path):
 
 
 
+def test_a_new_request_whose_save_lost_its_answer_is_deleted_from_the_server_too(tmp_path):
+    fake = server()
+    lossy = Lossy(fake)
+    work = OfflineWork(str(tmp_path / "offline.sqlite"))
+    store = request_store_of({"label": "依頼", "url": LEDGER}, [], 0)
+    client = client_of(work, lossy)
+    online = lambda: {r.id for r in load_requests(EsriClient(fake), store, None)}  # noqa: E731
+
+    def lost(rid):
+        """A new request whose save reaches the ledger but not its answer (then offline): no object id here."""
+        lossy.losing = True
+        kept = save_request(client, store, None, request(rid, name=rid), 1000)
+        lossy.losing = False
+        assert kept.object_id is None and rid in online() and work.item("request", "依頼", rid).data["tried"]
+        return kept
+
+    # Deleted while the ledger is down: kept as a deletion (not forgotten as if made offline), sent later.
+    r1 = lost("R1")
+    made_offline = save_request(client, store, None, request("R2", name="R2"), 1000)
+    delete_request(client, store, None, r1)
+    delete_request(client, store, None, made_offline)
+    assert [(p.item_id, p.op) for p in work.pending("request")] == [("R1", "remove")]
+    work.probe(lossy)
+    report, _ = _upload(work, lossy, requestStores=[{"label": "依頼", "url": LEDGER}])
+    assert report.kept == [] and work.total() == 0 and online() == set()
+    # Deleted once it answers again (before sending): from the server at once.
+    r3 = lost("R3")
+    work.probe(lossy)
+    assert delete_request(client, store, None, r3) == 1
+    assert online() == set() and work.total() == 0
+
+
 def test_screens_do_not_wait_for_the_cache_being_written(tmp_path):
     """
     2026-11-18: an answer was written to the cache (and the cache trimmed) under the lock the screens take to ask

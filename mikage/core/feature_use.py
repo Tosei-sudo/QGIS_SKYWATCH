@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Optional, Sequence
 
-from .esri import EsriClient, EsriError, fit_value, quote
+from .esri import EDIT_BATCH, EsriClient, EsriError, fit_value, quote
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_record
@@ -121,8 +121,8 @@ SEND_MINUTES = 60
 MIN_SEND_MINUTES = 5
 #: The first send after the start (s): after QGIS's own start and the read ahead.
 FIRST_SEND = 180
-#: Rows sent in one request (each with its own SEND_ID).
-BATCH_ROWS = 500
+#: Rows sent in one request (each with its own SEND_ID): as many as EsriClient.apply_edits sends in one.
+BATCH_ROWS = EDIT_BATCH
 #: Days kept on this PC (counted here only, or not sent yet).
 KEEP_DAYS = 400
 #: A label's length at most.
@@ -384,6 +384,17 @@ class UseStore:
     def sent(self, batch_id: str) -> None:
         self._change(batch_id, lambda bs: [b for b in bs if b.get("id") != batch_id])
 
+    def rest(self, batch_id: str, rows: list) -> Batch:
+        """
+        A batch's rows not in the table yet (the others arrived), as a batch
+        of their own in its place: a new id (the table's rows of the old one
+        are not counted for them), not tried.
+        """
+        rest = Batch(secrets.token_hex(16), list(rows))
+        self._change(batch_id, lambda bs: [b if b.get("id") != batch_id else {"id": rest.id, "rows": rest.rows, "tried": False}
+                                           for b in bs if b.get("id") != batch_id or rows])
+        return rest
+
     def rows(self) -> list:
         """Every row kept here (pending and not sent)."""
         with self.lock:
@@ -430,20 +441,21 @@ def attributes_of(row: Row, user_key: str, send_id: str, names: dict, info) -> d
     return out
 
 
-def _arrived(client: EsriClient, source: EsriSource, send_name: Optional[str], batch_id: str, token: Optional[str]) -> bool:
-    """Whether a batch sent once without an answer is in the table (no SEND_ID: taken as not)."""
+def _arrived(client: EsriClient, source: EsriSource, send_name: Optional[str], batch_id: str, token: Optional[str]) -> int:
+    """How many rows of a batch sent once without an answer are in the table (no SEND_ID: taken as none)."""
     if not send_name:
-        return False
+        return 0
     answer = client.ask(source.url + "/query", {"where": f"{send_name} = {quote(batch_id)}", "returnCountOnly": "true", "f": "json"}, token)
-    return int(answer.get("count") or 0) > 0
+    return int(answer.get("count") or 0)
 
 
 def send(client: EsriClient, source: EsriSource, store: UseStore, user_key: str, token: Optional[str] = None,
          cancelled: Callable[[], bool] = lambda: False) -> int:
     """
     Sends the rows kept here (each batch in one request): how many were
-    added. A batch the server refused stays (sent again next time); one
-    whose answer did not come is looked for first.
+    added. The rows of a batch the server refused stay (sent again next
+    time), those it took do not; one whose answer did not come is looked
+    for first, and only its rows not in the table are sent again.
     """
     batches = store.batches()
     if not batches:
@@ -453,15 +465,24 @@ def send(client: EsriClient, source: EsriSource, store: UseStore, user_key: str,
     for batch in batches:
         if cancelled():
             break
-        if batch.tried and _arrived(client, source, names.get("send"), batch.id, token):
-            store.sent(batch.id)
-            continue
+        if batch.tried:
+            arrived = _arrived(client, source, names.get("send"), batch.id, token)
+            if arrived >= len(batch.rows):
+                store.sent(batch.id)
+                continue
+            if arrived:
+                # apply_edits sends a request at a time in order: the first ones arrived, the answer lost after them
+                # (a batch kept by an older version is larger than one request).
+                batch = store.rest(batch.id, batch.rows[arrived:])
         adds = [{"attributes": attributes_of(r, user_key, batch.id, names, info)} for r in batch.rows]
         store.tried(batch.id)
         result = client.apply_edits(source.url, adds=adds, token=token)
         failures = result.failures()
         if failures:
-            # Refused (not lost on the way): sent again as it is next time.
+            # Refused (not lost on the way): those rows sent again next time, the ones taken not again.
+            results = result.add_results
+            refused = [row for i, row in enumerate(batch.rows) if i >= len(results) or not results[i].get("success")]
+            store.rest(batch.id, refused)
             raise EsriError(code="E305", detail="使われ方の表: " + "、".join(failures[:3]))
         store.sent(batch.id)
         added += len(adds)

@@ -30,7 +30,8 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
 from ..core.obs.api import (
-    FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, OutboxDrafts, RecordQuery, StoreSet, path_of, store_sets,
+    FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
+    store_sets,
 )
 from ..qgis_io import settings
 from ..qgis_io.context import PluginContext
@@ -1028,9 +1029,21 @@ class ObservationDock(
     def send_held(self) -> None:
         """Sends what is held, in a task before the reads waiting (those confirmed meanwhile go with the next one)."""
         book = self.book
-        if book is None or not book.ask_send():
+        if book is None or self.store_set is None or not book.ask_send():
             return
-        self.do(self.tr("記録の送信"), lambda b: b.send_held(), after=self._held_sent, failed=lambda _m: self._show_offline())
+        ran: list = []
+
+        def send(b):
+            ran.append(True)
+            return b.send_held()
+
+        def ended(message: Optional[str]) -> None:
+            # Failed, or never run (cancelled while it waited; another store chosen meanwhile too): a send may be asked
+            # for again (else nothing held would be sent any more). Sent again now only when it never ran.
+            if message is not None and book.send_ended() and not ran and book is self.book:
+                self.send_held()
+
+        self.do(self.tr("記録の送信"), send, after=self._held_sent, failed=lambda _m: self._show_offline(), ended=ended)
 
     def sending_ids(self) -> set[str]:
         """The records confirmed and not taken by the server yet (送信中: marked in the list and on the map)."""
@@ -1052,21 +1065,28 @@ class ObservationDock(
         if again is not None and self.pending is None and self.book is not None:
             lon, lat, editing, source, values = again[0].form
             self.book.last_draft_id = again[2]
-            self.restore_form(lon, lat, editing, source, values)
+            # About the image it was recorded on (another may be recorded on by now: its record does not go there).
+            rec = again[0].record
+            image = next((i for i in self.book.images if i.id == rec.image_id), None) or ObservedImage(
+                rec.image_id, rec.image_name, rec.image_time, satellite=rec.satellite)
+            self.restore_form(lon, lat, editing, source, values, image=image)
             self.refresh(force=True)
         n = len(sent.lost)
         self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr("記録の保存に失敗。送信待ちに保管: {m}").format(
             m=sent.lost[0][1]) + (self.tr("（{n} 件）").format(n=n) if n > 1 else "")))
 
     def do(self, description: str, work: Callable[[ObservationBook], Any], after: Optional[Callable[[Any], None]] = None,
-           watch: bool = False, failed: Optional[Callable[[str], None]] = None, read: bool = False) -> Any:
+           watch: bool = False, failed: Optional[Callable[[str], None]] = None, read: bool = False,
+           ended: Optional[Callable[[Optional[str]], None]] = None) -> Any:
         """
         Runs what changes the book: at once for the local store (its result
         returned), else in a task, one after another (None returned; `after`
-        gets the result, `failed` the reason when the task fails). `read`:
-        it only reads (the records around an image, others' changes…): what
-        saves goes before the reads still waiting, in its own order (a slow
-        server: a record confirmed does not wait behind them, 2026-11-28).
+        gets the result, `failed` the reason when the task fails, while the
+        book is still the one recorded on). `read`: it only reads (the
+        records around an image, others' changes…): what saves goes before
+        the reads still waiting, in its own order (a slow server: a record
+        confirmed does not wait behind them, 2026-11-28). `ended`: told once
+        it is over (None, or why it failed), whatever book is recorded on then.
         """
         book, s = self.book, self.store_set
         if book is None or s is None:
@@ -1076,11 +1096,13 @@ class ObservationDock(
             work, after = self._watching(work, after)
         if not s.remote:
             result = work(book)
+            if ended is not None:
+                ended(None)
             if after is not None:
                 after(result)
             self.render()
             return result.result if isinstance(result, _Saved) else result
-        item = (description, work, after, book, failed, read)
+        item = (description, work, after, book, failed, read, ended)
         if read:
             self._queue.append(item)
         else:
@@ -1092,11 +1114,13 @@ class ObservationDock(
     def _next(self) -> None:
         if self._running or not self._queue:
             return
-        description, work, after, book, failed, _read = self._queue.pop(0)
+        description, work, after, book, failed, _read, ended = self._queue.pop(0)
         self._running = True
 
         def finish(result=None, message: Optional[str] = None) -> None:
             self._running = False
+            if ended is not None:
+                ended(message)
             if message is not None:
                 self.say(self.tr("{d}に失敗: {m}").format(d=description, m=message))
                 if failed is not None and book is self.book:

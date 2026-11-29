@@ -855,35 +855,43 @@ def delete_request(client: EsriClient, store: RequestStoreConfig, token: Optiona
     """
     Deletes a request from the ledger; how many features went (EsriError when
     the server kept any, #81). While the ledger cannot be reached the deletion
-    waits to be sent (a request made offline is just forgotten).
+    waits to be sent (a request made offline and never sent is just
+    forgotten: not one whose save went without an answer, which may be on
+    the server). What waited for it is let go once the deletion went
+    through (kept, it still says what the request was before).
     """
     work = offline_of(client)
 
+    def never_sent(before) -> bool:
+        if before is None:
+            return req.object_id is None and req.pending_update is None
+        return not before.known and not tried_of(before)
+
     def keep() -> int:
-        before = work.item(KIND, store.label, req.id)
-        known = before.known if before is not None else req.object_id is not None
-        if not known:
+        if never_sent(work.item(KIND, store.label, req.id)):
             work.drop(KIND, store.label, [req.id])
             return 1
         data = {k: getattr(req, k) for k in _REQUEST_FIELDS if k != "pending_update"}
         work.keep(KIND, store.label, req.id, "remove", {"request": data}, req.updated, True, req.name)
         return 1
 
+    before = None
     if work is not None:
         before = work.item(KIND, store.label, req.id)
-        if before is not None and not before.known:
-            work.drop(KIND, store.label, [req.id])  # made offline, never sent
+        if before is not None and never_sent(before):
+            work.drop(KIND, store.label, [req.id])
             return 1
         if work.down(store.url):
             return keep()
-        if before is not None:
-            work.drop(KIND, store.label, [req.id])
     try:
-        return _online_delete(client, store, token, req)
+        count = _online_delete(client, store, token, req)
     except EsriError:
         if work is None or not work.down(store.url):
             raise
         return keep()
+    if before is not None:
+        work.drop(KIND, store.label, [req.id])
+    return count
 
 
 def _online_delete(client: EsriClient, store: RequestStoreConfig, token: Optional[str], req: ImagingRequest) -> int:

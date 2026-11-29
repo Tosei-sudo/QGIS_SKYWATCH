@@ -495,6 +495,34 @@ def test_a_satellite_catalog_that_cannot_be_read_gives_the_buttons_back(plugin, 
     sim.close()
 
 
+def test_a_day_worked_out_for_one_ledger_is_not_taken_for_another_chosen_meanwhile(plugin, monkeypatch):
+    import threading
+
+    p, iface, fake, tmp_path = plugin
+    config = json.loads(json.dumps(CONFIG))
+    config["requestStores"].append({"label": "別の依頼", "url": LEDGER, "history": HISTORY})
+    (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    p.api.reload_config()
+    gate = threading.Event()
+    real = PluginContext.read_outages
+
+    def held(self, *args, **kwargs):
+        gate.wait(10)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(PluginContext, "read_outages", held)
+    daily = p.api.plan_files
+    daily.show()
+    daily.run()
+    assert wait_for(lambda: daily.task is not None), daily.status.text()
+    daily.store_choice.setCurrentIndex(1)
+    gate.set()
+    assert wait_for(lambda: daily.task is None), daily.status.text()
+    # The first ledger's day is not shown (nor written) under the second.
+    assert daily.plan is None and not daily.write_button.isEnabled()
+    assert "撮像依頼の保存先が変わったため結果を使わない" in daily.status.text()
+
+
 def test_the_form_picks_satellites_in_the_imaging_plan_tree(plugin):
     p, iface, fake, tmp_path = plugin
     dock = p.api.requests

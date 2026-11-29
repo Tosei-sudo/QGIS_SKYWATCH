@@ -196,6 +196,58 @@ def test_rows_are_sent_once_each_with_its_batch_id_and_no_name(usage, tmp_path):
     assert len(table_rows(server_store)) == 4 and store.waiting() == 0
 
 
+def five_rows(store):
+    store.merge(counts_of(*[("2026-11-28", "", "0.4.0", "", f"機能{i}", "MENU", 1, 0.0) for i in range(5)]), now="2026-11-28")
+
+
+def test_a_batch_whose_answer_was_lost_half_way_sends_only_its_rows_not_in_the_table(usage, tmp_path, monkeypatch):
+    url, server_store = usage
+    # A batch of 5 kept by an older version, sent 2 a request: the second request's answer is lost.
+    monkeypatch.setattr("mikage.core.esri.EDIT_BATCH", 2)
+    asked = {"edits": 0}
+
+    def losing(u, form):
+        answer = transport(u, form)
+        if u.endswith("/applyEdits"):
+            asked["edits"] += 1
+            if asked["edits"] == 2:
+                raise EsriError("応答なし")
+        return answer
+
+    source = EsriSource(url=url, fields=dict(fu.DEFAULT_FIELDS))
+    store = fu.UseStore(str(tmp_path / "use"))
+    five_rows(store)
+    store.batches(size=5)
+    with pytest.raises(EsriError):
+        fu.send(EsriClient(losing), source, store, "k" * 16)
+    assert len(table_rows(server_store)) == 4 and store.waiting() == 5
+    # The 4 that arrived are not sent again (nor taken as all 5).
+    assert fu.send(EsriClient(transport), source, store, "k" * 16) == 1
+    assert sorted(r["FEATURE_NAME"] for r in table_rows(server_store)) == [f"機能{i}" for i in range(5)] and store.waiting() == 0
+
+
+def test_the_rows_a_table_refused_are_kept_and_those_it_took_not_sent_again(usage, tmp_path):
+    url, server_store = usage
+
+    def refusing(u, form):
+        if not u.endswith("/applyEdits"):
+            return transport(u, form)
+        adds = json.loads(form["adds"])
+        answer = json.loads(transport(u, {**form, "adds": json.dumps([a for i, a in enumerate(adds) if i != 1], ensure_ascii=False)}))
+        answer["addResults"].insert(1, {"success": False, "error": {"description": "値が長すぎる"}})
+        return json.dumps(answer).encode()
+
+    source = EsriSource(url=url, fields=dict(fu.DEFAULT_FIELDS))
+    store = fu.UseStore(str(tmp_path / "use"))
+    five_rows(store)
+    with pytest.raises(EsriError) as caught:
+        fu.send(EsriClient(refusing), source, store, "k" * 16)
+    assert caught.value.code == "E305" and len(table_rows(server_store)) == 4
+    assert [r[4] for r in store.rows()] == ["機能1"]
+    assert fu.send(EsriClient(transport), source, store, "k" * 16) == 1
+    assert sorted(r["FEATURE_NAME"] for r in table_rows(server_store)) == [f"機能{i}" for i in range(5)] and store.waiting() == 0
+
+
 def test_a_table_without_the_needed_attributes_is_not_written(usage, tmp_path):
     url, _store = usage
     source = EsriSource(url=url, fields={**fu.DEFAULT_FIELDS, "count": "HOW_MANY"})

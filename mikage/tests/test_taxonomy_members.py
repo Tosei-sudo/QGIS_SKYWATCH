@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from mikage.core.esri import EsriClient
+from mikage.core.esri import EsriClient, EsriError
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.model import ObservationVocabulary
@@ -192,6 +192,33 @@ class TestEsriTableOfIndividuals:
         table.add({"MEMBER_ID": "double", "CLASS_PATH": "船舶 > いずも型", "MEMBER_NAME": "いずも"})
         store.save(store.load())
         assert [r["MEMBER_ID"] for r in rows(table)] == ["other"]
+
+    def test_a_read_failing_half_way_keeps_the_rows_read_before_so_a_save_deletes_none(self):
+        fake, classes, table, store = esri()
+        classes.add({"PATH": "船舶", "SORT_ORDER": 0})
+        classes.add({"PATH": "船舶 > いずも型", "MEMBERS": "いずも,かが", "SORT_ORDER": 1})
+        table.add({"MEMBER_ID": "m2", "CLASS_PATH": "船舶 > いずも型", "MEMBER_NAME": "かが", "SORT_ORDER": 1})
+        taxa = store.load()
+        oids, member_oids = dict(store.oids), dict(store.member_oids)
+        real = store.client.query_all
+        down = {"url": MEMBERS}
+
+        def query_all(url, *args, **kwargs):
+            if url == down["url"]:
+                raise EsriError("接続不可")
+            return real(url, *args, **kwargs)
+
+        store.client.query_all = query_all
+        # The individuals' table does not answer (the classes' did), then the classes' table.
+        for url in (MEMBERS, CLASSES):
+            down["url"] = url
+            with pytest.raises(EsriError):
+                store.load()
+            assert (store.oids, store.member_oids) == (oids, member_oids)
+        store.client.query_all = real
+        store.save(taxa)
+        assert [r["PATH"] for r in rows(classes)] == ["船舶", "船舶 > いずも型"]
+        assert "かが" in [r["MEMBER_NAME"] for r in rows(table)]
 
     def test_without_a_table_of_individuals_only_their_names_are_kept(self):
         fake, classes, _, store = esri(members=False)

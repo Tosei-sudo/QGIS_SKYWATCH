@@ -46,6 +46,8 @@ _UNSET = object()
 REFRESH_SLACK_MS = 10 * 60 * 1000
 #: After the records around an image could not be read, how long before they are asked again (a refresh or 再読み込み asks sooner).
 AROUND_RETRY_MS = 60 * 1000
+#: Where the classification shown comes from (ObservationBook._classes).
+CLASSES_UNREAD, CLASSES_READ, CLASSES_FAILED = "unread", "read", "failed"
 
 
 @dataclass
@@ -270,6 +272,10 @@ class ObservationBook:
         self.records: list[Observation] = []
         self.areas: list[CheckedArea] = []
         self._taxonomy: list[Taxon] = list(vocabulary.taxonomy)
+        #: Whether `_taxonomy` is the store's: CLASSES_UNREAD (not asked yet), CLASSES_READ (read once at least; a read
+        #: that fails after keeps it), CLASSES_FAILED (never read: the configured one is shown, and not saved over the
+        #: store's, as a save deletes the rows it does not have).
+        self._classes = CLASSES_UNREAD
         #: The individuals' words for 備考 (note_words) and the classification they are of.
         self._note_words: tuple[Optional[list[Taxon]], tuple] = (None, ())
         self.spec_fields: list[SpecField] = list(vocabulary.spec_fields)
@@ -339,14 +345,7 @@ class ObservationBook:
         self._say(f"{self.store.label} から記録を取得中…")
         if self.scoped:
             return self._reload_scoped(started)
-        try:
-            kept = self.taxonomy_store.load()
-        except Exception:  # noqa: BLE001 (as the viewer: the configured classification then)
-            kept = None
-        try:
-            fields = self.taxonomy_store.load_fields()
-        except Exception:  # noqa: BLE001
-            fields = None
+        self._read_classes()
         message = ""
         try:
             areas = self.area_store.load()
@@ -364,23 +363,15 @@ class ObservationBook:
             if not text.startswith(f"{self.store.label} から記録の取得に失敗"):
                 self._read_at = started
             self.areas = self._with_areas_sending(areas)
-            self._taxonomy = kept if kept is not None else list(self.vocabulary.taxonomy)
-            self.spec_fields = fields if fields is not None else list(self.vocabulary.spec_fields)
             self.loaded = True
         return self._say(message or text)
 
     def _read_classes(self) -> None:
+        """Reads the classification and specification fields (as the viewer: one that fails is not told here)."""
         try:
-            kept = self.taxonomy_store.load()
-        except Exception:  # noqa: BLE001 (as the viewer: the configured classification then)
-            kept = None
-        try:
-            fields = self.taxonomy_store.load_fields()
-        except Exception:  # noqa: BLE001
-            fields = None
-        with self.lock:
-            self._taxonomy = kept if kept is not None else list(self.vocabulary.taxonomy)
-            self.spec_fields = fields if fields is not None else list(self.vocabulary.spec_fields)
+            self._read_taxonomy()
+        except Exception:  # noqa: BLE001 (kept as they were: _read_taxonomy)
+            pass
 
     def _reload_scoped(self, started: int) -> str:
         image = self.current
@@ -580,12 +571,24 @@ class ObservationBook:
         return self._say(f"{self.taxonomy_store.label}: 分類 {len(self._taxonomy)} 件を取得")
 
     def _read_taxonomy(self) -> None:
-        """Reads the classification and specification fields again; raises what the store raises (kept as they were)."""
-        kept = self.taxonomy_store.load()
-        fields = self.taxonomy_store.load_fields()
+        """
+        Reads the classification and specification fields again; raises what
+        the store raises. Both are kept as they were then: a read failing is
+        not the store having none (the configured ones shown are not saved
+        over the store's while it was never read: _save_taxonomy).
+        """
+        try:
+            kept = self.taxonomy_store.load()
+            fields = self.taxonomy_store.load_fields()
+        except Exception:
+            with self.lock:
+                if self._classes != CLASSES_READ:
+                    self._classes = CLASSES_FAILED
+            raise
         with self.lock:
             self._taxonomy = kept if kept is not None else list(self.vocabulary.taxonomy)
             self.spec_fields = fields if fields is not None else list(self.vocabulary.spec_fields)
+            self._classes = CLASSES_READ
 
     def flows(self) -> list[ObjectFlow]:
         """Every thing's flow."""
@@ -1297,6 +1300,16 @@ class ObservationBook:
                 return False
             self._send_asked = True
             return True
+
+    def send_ended(self) -> bool:
+        """
+        The send asked for (ask_send) did not go through as a whole: it failed,
+        or never ran (cancelled while it waited); a send may be asked for
+        again. Whether records are still held (to be sent).
+        """
+        with self.lock:
+            self._send_asked = False
+            return bool(self._held)
 
     def sending_ids(self) -> set[str]:
         """The records confirmed and shown, not taken by the server yet (送信中)."""
@@ -2106,6 +2119,10 @@ class ObservationBook:
         return list(self._taxonomy)
 
     def _save_taxonomy(self, taxa: list[Taxon], records: list[Observation], done: str) -> bool:
+        if self._classes == CLASSES_FAILED:
+            # The configured classification is shown: saved, it would delete the store's classes it has not.
+            self._say(f"{self.taxonomy_store.label} から分類を取得できていないので保存しない（分類を「更新」で取得してから）")
+            return False
         try:
             self.taxonomy_store.save(taxa)
         except Exception as error:  # noqa: BLE001
