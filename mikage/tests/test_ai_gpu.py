@@ -169,6 +169,31 @@ def test_a_run_the_gpu_fails_is_run_again_on_the_cpu_which_the_model_keeps_to(mo
     assert [p for p, _, _ in ort.sessions] == [DML, CPU]
 
 
+def test_a_model_the_gpu_failed_is_tried_on_the_gpu_again_later_and_its_file_before_let_go(monkeypatch, said, tmp_path):
+    """The GPU's memory full for a while (文章の手伝い's model on it): back on the GPU later, not for the whole session."""
+    full = [True]
+
+    def run(provider):
+        if provider == DML and full[0]:
+            raise RuntimeError("DML: E_OUTOFMEMORY")
+
+    with_ort(monkeypatch, FakeOrt([DML, CPU], run=run))
+    monkeypatch.setattr(ai_runtime, "_loaded", {})
+    path = tmp_path / "m.onnx"
+    path.write_bytes(b"1")
+    model = ai_runtime.model_from(str(path), "検出")
+    model.run(FEED)
+    assert not model.on_gpu and ai_runtime.model_from(str(path)) is model  # kept to the CPU meanwhile
+    full[0] = False
+    model.fell_at -= ai_runtime.GPU_RETRY_SECONDS
+    again = ai_runtime.model_from(str(path), "検出")
+    assert again is not model and again.on_gpu
+    # Its file written again (AI 学習): the session of the file before let go, not kept beside it.
+    path.write_bytes(b"22")
+    newer = ai_runtime.model_from(str(path), "検出")
+    assert newer is not again and list(ai_runtime._loaded.values()) == [newer]
+
+
 def test_inputs_the_model_does_not_take_are_not_run_again_on_the_cpu(monkeypatch, said):
     def run(provider):
         raise InvalidArgument("Got invalid dimensions for input: images")

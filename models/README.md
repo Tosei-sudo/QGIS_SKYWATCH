@@ -49,7 +49,7 @@ README の手順で変換したあと、`python scripts/split_model_data.py <変
 Windows 版の zip の ONNX Runtime GenAI（Windows ML 版）は、DirectML で GPU を使える（DirectX 12 対応の NVIDIA・AMD・Intel）。ただしモデルは GPU 用に変換し直したものが要る（上の int4 は CPU 用の作り）。設定に CPU 用と並べて書くと、ミカゲは GPU 用を先に読み、次のときは CPU 用で動く:
 
 - GPU 用を読めない（DirectX 12 の GPU がない・GPU のメモリーが足りない・CPU の組の zip・フォルダーがない）
-- GPU で書いている途中で失敗した（ドライバーのリセットなど）。このときは同じ答えを CPU でもう一度書く。読み込んだままのあいだは CPU 用を使い、`keepMinutes` が過ぎていったん手放したあとは、また GPU 用から試す
+- GPU で書いている途中で失敗した（ドライバーのリセットなど）。このときは同じ答えを CPU でもう一度書く。読み込んだままのあいだは CPU 用を使い（CPU での書き直しを取り消したときも）、`keepMinutes` が過ぎていったん手放したあとは、また GPU 用から試す
 
 変換の手順:
 
