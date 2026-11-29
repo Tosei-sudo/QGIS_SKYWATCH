@@ -44,6 +44,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import date
 import zipfile
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
@@ -248,12 +249,20 @@ def urlsplit_path(url: str) -> str:
 
 # ---- the model ------------------------------------------------------------------------------------
 
+#: The model types (genai_config.json's `model.type`) that are a mixture of experts.
+MIXTURE_TYPES = ("gptoss",)
+
+
 def params_of(model: dict) -> Optional[float]:
     """
     About how many parameters (billions) a model has, from genai_config.json's
     `model`: 12·layers·hidden² (attention and feed-forward) plus the
     vocabulary's embeddings. Enough to tell a 1B model from a 3B one.
+    None for a mixture of experts (gpt-oss: its settings do not count the
+    experts, so it would look like a 3B model though it has 21B).
     """
+    if str(model.get("type") or "").lower() in MIXTURE_TYPES:
+        return None
     try:
         d = model["decoder"]
         h, layers, vocab = int(d["hidden_size"]), int(d["num_hidden_layers"]), int(model.get("vocab_size") or 0)
@@ -282,15 +291,30 @@ class GenAiWriter:
         self.context_length = 4096
         #: Its size (billions of parameters, from its settings; None when they do not say).
         self.params: Optional[float] = None
+        model_type = ""
         try:
             with open(os.path.join(folder, CONFIG_FILE), encoding="utf-8") as f:
                 model = json.load(f)["model"]
+            model_type = str(model.get("type") or "").lower()
             self.context_length = int(model.get("context_length") or 4096)
             self.params = params_of(model)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         #: Whether its chat template can think first (Qwen3's 「<think>」): it is told not to (a short reply, and quick).
         self.thinks = _template_thinks(folder)
+        #: Whether it is gpt-oss (OpenAI's Harmony format: it thinks first in its analysis channel): its own prompt,
+        #: the final channel opened so that it answers at once (as measured 2026-11-28: questions 26/30).
+        self.harmony = model_type == "gptoss" or _template_harmony(folder)
+        #: The tokens that end its answer (Harmony's <|end|>, <|return|> …; its settings may not stop at all of them).
+        self._stops: set[int] = set()
+        if self.harmony:
+            for mark in HARMONY_ENDS:
+                try:
+                    ids = list(self.tokenizer.encode(mark))
+                except Exception:  # noqa: BLE001
+                    continue
+                if len(ids) == 1:
+                    self._stops.add(int(ids[0]))
         self._lock = threading.Lock()
         self._og = og
         #: The generator kept with what it has read (データに質問・ミカゲと話す: the tables read once), and those tokens.
@@ -300,6 +324,8 @@ class GenAiWriter:
 
     def prompt(self, messages: Sequence[Message]) -> str:
         """The conversation in the model's own chat template (a model whose template has no system turn: the instructions in the first)."""
+        if self.harmony:
+            return harmony_prompt(messages, date.today())
         def apply(ms) -> str:
             text = self.tokenizer.apply_chat_template(messages=json.dumps(list(ms), ensure_ascii=False), add_generation_prompt=True)
             return no_thinking(text) if self.thinks else text
@@ -343,7 +369,15 @@ class GenAiWriter:
                     token = int(generator.get_next_tokens()[0])
                     if keep:
                         self._held.append(token)
+                    if token in self._stops:
+                        break
                     text += stream.decode(token)
+                    if self.harmony:
+                        ended = harmony_end(text)
+                        if ended is not None:
+                            text = ended
+                            wrote(text)
+                            break
                     wrote(text)
                     if one_line and "\n" in text.lstrip():
                         break
@@ -407,6 +441,54 @@ class GenAiWriter:
         return generator
 
 
+def _template_harmony(folder: str) -> bool:
+    """Whether the model's chat template is OpenAI's Harmony (gpt-oss: 「<|channel|>」)."""
+    for name in ("chat_template.jinja", "tokenizer_config.json"):
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                if "<|channel|>" in f.read():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+#: The tokens a server's gpt-oss may think in besides the answer (reasoning low: a few dozen, at most a few hundred).
+HARMONY_ROOM = 1024
+#: What ends a Harmony message (the model's answer ends at the first of them).
+HARMONY_ENDS = ("<|end|>", "<|return|>", "<|call|>", "<|start|>")
+#: Harmony's final channel opened: what the model writes next is its answer (no analysis first).
+HARMONY_FINAL = "<|start|>assistant<|channel|>final<|message|>"
+
+
+def harmony_prompt(messages: Sequence[Message], today: date) -> str:
+    """
+    gpt-oss's conversation in its own format (Harmony, as its chat template writes it): the system message (low
+    reasoning), the instructions as the developer's, the turns, and the final channel opened for the answer, so that
+    it writes the answer at once (its analysis channel, English thinking, is not asked for).
+    """
+    out = ["<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.\n"
+           "Knowledge cutoff: 2024-06\n" f"Current date: {today.isoformat()}\n\n" "Reasoning: low\n\n"
+           "# Valid channels: analysis, commentary, final. Channel must be included for every message.<|end|>"]
+    rest = list(messages)
+    if rest and rest[0]["role"] in ("system", "developer"):
+        out.append("<|start|>developer<|message|># Instructions\n\n" + rest[0]["content"] + "\n\n<|end|>")
+        rest = rest[1:]
+    for m in rest:
+        if m["role"] == "assistant":
+            out.append(HARMONY_FINAL + m["content"] + "<|end|>")
+        else:
+            out.append("<|start|>user<|message|>" + m["content"] + "<|end|>")
+    out.append(HARMONY_FINAL)
+    return "".join(out)
+
+
+def harmony_end(text: str) -> Optional[str]:
+    """The answer up to the first Harmony end mark, or None while it has none."""
+    at = [text.find(m) for m in HARMONY_ENDS if m in text]
+    return text[:min(at)] if at else None
+
+
 def _template_thinks(folder: str) -> bool:
     """Whether the model's chat template has the switch for thinking first (enable_thinking: Qwen3, Qwen3.5 …)."""
     for name in ("chat_template.jinja", "tokenizer_config.json"):
@@ -436,7 +518,17 @@ def no_thinking(prompt: str) -> str:
 
 
 def without_thinking(text: str) -> str:
-    """A reply without what the model thought first (<think>…</think>, or an unclosed <think> to the end)."""
+    """
+    A reply without what the model thought first (<think>…</think>, or an unclosed <think> to the end; gpt-oss's
+    analysis channel, when a server did not take it apart: its final message only).
+    """
+    if "<|channel|>" in text:
+        final = "<|channel|>final<|message|>"
+        if final not in text:
+            return ""
+        answer = text.rsplit(final, 1)[1]
+        end = harmony_end(answer)
+        return answer if end is None else end
     text = re.sub(r"<think>.*?</think>\s*", "", text, flags=re.DOTALL)
     return re.sub(r"<think>.*", "", text, flags=re.DOTALL) if "<think>" in text else text
 
@@ -459,12 +551,21 @@ class ServerWriter:
         self._auth_for = auth_for or _auth_for
         #: A server's model: its size is not known here (nothing said of it).
         self.params: Optional[float] = None
+        #: gpt-oss (its name says so: 「gpt-oss-20b」): it thinks first, however briefly (body).
+        self.harmony = bool(re.search(r"gpt[-_ ]?oss", model.remote or "", re.IGNORECASE))
         self.context_length = 1 << 20
 
     def body(self, messages: Sequence[Message], max_tokens: int) -> dict:
         body = {"messages": [dict(m) for m in messages], "max_tokens": int(max_tokens), "temperature": 0, "stream": True,
                 # Qwen3 and its kind: no thinking first (vLLM's and llama.cpp's servers pass it to the template).
                 "chat_template_kwargs": {"enable_thinking": False}}
+        if self.harmony:
+            # gpt-oss always thinks first (no switch): as little as it can, and room for it, since what it thinks
+            # counts in max_tokens (an operation's 24 tokens would otherwise end before the answer). The server
+            # gives the answer apart from the thinking (llama.cpp's reasoning_content, vLLM's reasoning parser).
+            body["max_tokens"] = int(max_tokens) + HARMONY_ROOM
+            body["reasoning_effort"] = "low"
+            body["chat_template_kwargs"]["reasoning_effort"] = "low"
         if self.model.remote:
             body["model"] = self.model.remote
         return body

@@ -33,7 +33,9 @@ from mikage.features.chat import Chat  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io.ai_runtime import AiError  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
-from mikage.qgis_io.text_assist_io import ServerWriter, no_thinking, reply_text, without_thinking  # noqa: E402
+from mikage.qgis_io.text_assist_io import (  # noqa: E402
+    HARMONY_ROOM, ServerWriter, harmony_end, harmony_prompt, no_thinking, params_of, reply_text, without_thinking,
+)
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -357,3 +359,34 @@ def test_a_template_that_thinks_is_told_not_to():
     assert no_thinking("<|im_start|>assistant\n") == "<|im_start|>assistant\n<think>\n\n</think>\n\n"
     assert no_thinking("<|im_start|>assistant\n<think>\n\n</think>\n\n").count("<think>") == 1
     assert no_thinking("<|assistant|>") == "<|assistant|>"
+
+
+def test_gpt_oss_answers_at_once():
+    """
+    gpt-oss (OpenAI's Harmony format; it thinks in English first): on a PC, asked as its template writes it with the
+    final channel opened (as measured: questions 26/30); on a server, its thinking low with room for it in max_tokens,
+    and only its final message read even when the server leaves the thinking in.
+    """
+    from datetime import date
+
+    p = harmony_prompt([{"role": "system", "content": "指示"}, {"role": "user", "content": "q1"}, {"role": "assistant", "content": "A1"},
+                        {"role": "user", "content": "q2"}], date(2026, 11, 29))
+    assert p.startswith("<|start|>system<|message|>You are ChatGPT") and "Current date: 2026-11-29\n\nReasoning: low" in p
+    assert "<|start|>developer<|message|># Instructions\n\n指示\n\n<|end|><|start|>user<|message|>q1<|end|>" in p
+    assert p.endswith("<|start|>assistant<|channel|>final<|message|>A1<|end|><|start|>user<|message|>q2<|end|>"
+                      "<|start|>assistant<|channel|>final<|message|>")
+    assert harmony_end("SELECT 1<|return|>") == "SELECT 1" and harmony_end("SELECT 1<|end|><|start|>x") == "SELECT 1"
+    assert harmony_end("SELECT 1") is None
+    oss = ServerWriter(TextModel("gpu", "", 0, "https://llm.local/v1", "gpt-oss-20b"), lambda *_a: b"", lambda _u: None)
+    body = oss.body([{"role": "user", "content": "q"}], 24)
+    assert body["max_tokens"] == 24 + HARMONY_ROOM and body["reasoning_effort"] == "low"
+    assert body["chat_template_kwargs"] == {"enable_thinking": False, "reasoning_effort": "low"}
+    qwen = ServerWriter(TextModel("gpu", "", 0, "https://llm.local/v1", "qwen3.8-27b"), lambda *_a: b"", lambda _u: None).body([], 24)
+    assert qwen["max_tokens"] == 24 and "reasoning_effort" not in qwen
+    # A server that gives the whole of it: the final message only (nothing while it is still thinking).
+    raw = "<|channel|>analysis<|message|>Need SQL.<|end|><|start|>assistant<|channel|>final<|message|>SELECT 1<|return|>"
+    assert without_thinking(raw) == "SELECT 1" and without_thinking("<|channel|>analysis<|message|>Need") == ""
+    # Its settings do not count its experts (21B would look like 3B): no 「精度が低いことがある」 for it.
+    decoder = {"hidden_size": 2880, "num_hidden_layers": 24}
+    assert params_of({"type": "gptoss", "vocab_size": 201088, "decoder": decoder}) is None
+    assert 2 < params_of({"type": "qwen3", "vocab_size": 201088, "decoder": decoder}) < 4

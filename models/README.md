@@ -60,3 +60,22 @@ README の手順で変換したあと、`python scripts/split_model_data.py <変
 ```
 
 サーバーができたら `models.qwen9b` を URL に変えるだけで切り替わる。
+
+### gpt-oss-20b を使うとき
+
+[openai/gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b)（OpenAI、Apache 2.0。21B のうち 1 語ごとに働くのは 3.6B の MoE）は、中国系でないモデルのうち 30 問の SQL が Qwen3.5-9B にいちばん近い（26 問。Qwen3.5-9B は 24〜26 問）。働く重みが少ないので 1 問 7〜8 秒と速い（2026-11-28 の検討、llama.cpp・CPU 4 コア。初めの 1 問は指示文の読み込みで 1 分ほど）。代わりにファイルが 12〜13 GB と大きく、メモリを 14 GB ほど使う。
+
+gpt-oss は答える前に考える（Harmony という書き方で、考えを analysis に、答えを final に書く）。ミカゲは考えを飛ばして final から書かせる（検討では考えさせても正しい SQL は増えなかった）。設定に書き足すことはない。PC ではモデルのフォルダーが gpt-oss のもの（`genai_config.json` の種類が `gptoss` か、チャットの型に `<|channel|>` がある）なら、サーバーでは `model` の名前に `gpt-oss` が入っていれば、そう扱う。
+
+- **PC で動かす**（メモリ 32 GB 以上）:
+  1. 元のモデルを落とす（約 13 GB。`original/` と `metal/` は要らない）: `python -c "from huggingface_hub import snapshot_download as d; d('openai/gpt-oss-20b', local_dir='gpt-oss-20b', ignore_patterns=['original/*', 'metal/*'])"`
+  2. 変換: `python -m onnxruntime_genai.models.builder -i gpt-oss-20b -o gpt-oss-20b-int4 -p int4 -e cpu`（ONNX Runtime GenAI 0.20 以降。builder が `GptOssForCausalLM` を読める。できるのは 13 GB ほど）
+  3. 共有フォルダーに置いて `"gptoss": "\\\\fileserver\\gis\\models\\gpt-oss-20b-int4"`。初めて使うとき PC のプロファイルに写すので、PC の空きも 13 GB ほど要る
+- **社内の GPU サーバー**（GPU メモリ 16 GB 以上）: `llama-server -m gpt-oss-20b-mxfp4.gguf --jinja -c 8192`（[ggml-org/gpt-oss-20b-GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF)）なら `"gptoss": { "url": "https://llm.example.local/v1", "model": "gpt-oss-20b", "timeoutSeconds": 300 }`、`vllm serve openai/gpt-oss-20b` なら `"model": "openai/gpt-oss-20b"`。ミカゲは考えを短く（`reasoning_effort: low`）頼み、考える分として書く長さに 1024 トークンを足す。考えはサーバーが答えと分けて返す（llama.cpp の `reasoning_content`、vLLM の reasoning）ので、答えだけを読む（分けずに返すサーバーでも final だけを拾う）
+
+```jsonc
+"textAssist": {
+  "models": { "gptoss": "\\\\fileserver\\gis\\models\\gpt-oss-20b-int4" },
+  "tasks": { "chat": "gptoss" }
+}
+```
