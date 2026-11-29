@@ -9,6 +9,9 @@
 - ないテーブル・フィーチャクラスを作り、ない属性を足し、エイリアスを表のとおりにし、ない属性インデックスを張る
 - 既にある属性の型・長さが表と違っても変えない（データを壊さないため。違いは最後に一覧で出す）
 - 表にない属性は消さない
+- 属性・インデックスを足せない表（スキーマのロックが取れない［ERROR 000464］: サービス・ArcGIS Pro などが使用中）は
+  飛ばして次の表へ進む。足せなかった表は最後に一覧で出し、終了コード 1 で終わる（使っているものを止めてもう一度実行する）。
+  `--dry-run` は、足すものがある表のロックが今取れるかも確かめる
 
 テーブル・属性の定義は `mikage_schema.py`（docs/admin/esri-tables.md 「Esri 側のテーブル定義」と同じ）。
 """
@@ -42,12 +45,19 @@ GEOMETRY_CHOICES = {
 }
 
 
+#: スキーマのロックが取れないときの案内（docs/arcgis-setup.md「うまくいかないとき」）。
+LOCK_HINT = ("この表を使っているもの（公開したサービス・ArcGIS Pro の地図や属性テーブル・ほかの接続）を止めてから、もう一度実行する。"
+             "サービスを止めるのがいちばん確実（そのあと publish_service.py publish で上書き公開すると動き出す）")
+
+
 class Report:
-    """実行した内容と、表との違い（変えなかったもの）。"""
+    """実行した内容と、表との違い（変えなかったもの）と、変えられなかった表。"""
 
     def __init__(self):
         self.done: list[str] = []
         self.warnings: list[str] = []
+        #: 変えられなかった表と、その理由（スキーマのロックが取れない・ArcPy のエラー）。
+        self.failed: list[str] = []
 
     def did(self, text: str):
         self.done.append(text)
@@ -56,6 +66,10 @@ class Report:
     def warn(self, text: str):
         self.warnings.append(text)
         print("  ! " + text)
+
+    def fail(self, text: str):
+        self.failed.append(text)
+        print("  × " + text)
 
 
 def plan_tables(only=(), skip=(), geometry=None) -> list:
@@ -97,9 +111,45 @@ def _copy_legacy(arcpy, path: str, table, old: str, new: str, report: Report, dr
     report.warn(f"{table.name}.{old} は前の名前（値は {new} に写した）。古いプラグインが使っていなければ消してよい")
 
 
+def _pending(arcpy, path: str, table, edit_tracking: bool) -> tuple[list, list]:
+    """既にある表に足す属性と、張るインデックス。"""
+    existing = {f.name.upper() for f in arcpy.ListFields(path)}
+    fields = [f for f in schema.all_fields(table, edit_tracking) if f.name.upper() not in existing]
+    indexed = set()
+    for index in arcpy.ListIndexes(path):
+        names = [f.name.upper() for f in index.fields]
+        if len(names) == 1:
+            indexed.add(names[0])
+    indexes = [name for name in table.indexes if name.upper() not in indexed]
+    return fields, indexes
+
+
+def _check_lock(arcpy, path: str, table, edit_tracking: bool, report: Report) -> None:
+    """`--dry-run`: 属性・インデックスを足すのに要る排他のスキーマのロックが今取れないなら、そう出す。"""
+    fields, indexes = _pending(arcpy, path, table, edit_tracking)
+    if (fields or indexes) and not arcpy.TestSchemaLock(path):
+        todo = "・".join([f.name for f in fields] + [f"インデックス {name}" for name in indexes])
+        report.fail(f"{table.name}: スキーマのロックが取れない（今実行すると足せない: {todo}）")
+
+
+def _is_lock_error(error) -> bool:
+    """ArcPy のエラーが、排他のスキーマのロックが取れないもの（ERROR 000464）か。"""
+    text = str(error)
+    return "000464" in text or "schema lock" in text.lower() or "スキーマ ロック" in text or "スキーマロック" in text
+
+
+def _cannot(report: Report, table, what: str, error) -> None:
+    lock = "（スキーマのロックが取れない）" if _is_lock_error(error) else ""
+    report.fail(f"{table.name}: {what}{lock}: {str(error).strip()}")
+
+
 def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report, edit_tracking: bool = True,
                  dry_run: bool = False) -> str:
-    """1 テーブルを表のとおりにする（なければ作る・属性を足す・エイリアス・インデックス）。そのパスを返す。"""
+    """1 テーブルを表のとおりにする（なければ作る・属性を足す・エイリアス・インデックス）。そのパスを返す。
+
+    属性・インデックスを足せないとき（スキーマのロックが取れない: サービスなどが使用中。ほかの ArcPy のエラーも）は、
+    その表の残りを飛ばして `report.failed` に理由を残す（ほかの表は続けて直す）。
+    """
     path = os.path.join(workspace, table.name)
     print(f"{table.name}（{table.title}）")
     if not arcpy.Exists(path):
@@ -107,14 +157,21 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
             report.did(f"作る（{table.geometry or '形状なし'}）")
             for f in schema.all_fields(table, edit_tracking):
                 report.did(f"属性を足す {f.name}")
+            for field in table.indexes:
+                report.did(f"インデックスを張る {field}")
             return path
-        if table.geometry == "MULTIPATCH":
-            # 建物の 3D: Z のある面（マルチパッチ）。
-            arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, has_z="ENABLED", spatial_reference=spatial_reference)
-        elif table.geometry:
-            arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, spatial_reference=spatial_reference)
-        else:
-            arcpy.management.CreateTable(workspace, table.name)
+        try:
+            if table.geometry == "MULTIPATCH":
+                # 建物の 3D: Z のある面（マルチパッチ）。
+                arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, has_z="ENABLED",
+                                                    spatial_reference=spatial_reference)
+            elif table.geometry:
+                arcpy.management.CreateFeatureclass(workspace, table.name, table.geometry, spatial_reference=spatial_reference)
+            else:
+                arcpy.management.CreateTable(workspace, table.name)
+        except Exception as e:  # noqa: BLE001 - ほかの表は続けて作る
+            _cannot(report, table, "作れない", e)
+            return path
         report.did(f"作った（{table.geometry or '形状なし'}）")
     else:
         desc = arcpy.Describe(path)
@@ -122,20 +179,27 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
         want = SHAPE_TYPES.get(table.geometry) if table.geometry else None
         if shape != want:
             report.warn(f"{table.name} の形状が {shape or 'なし'}（表は {want or 'なし'}）。作り直さない")
+        del desc
+        if dry_run:
+            _check_lock(arcpy, path, table, edit_tracking, report)
     if not dry_run:
         try:
             arcpy.AlterAliasName(path, table.title)
         except Exception as e:  # noqa: BLE001 - エイリアスは付かなくても使える
             report.warn(f"{table.name} のエイリアスを付けられない: {e}")
 
-    existing = {f.name.upper(): f for f in arcpy.ListFields(path)} if arcpy.Exists(path) else {}
+    existing = {f.name.upper(): f for f in arcpy.ListFields(path)}
     legacy = schema.LEGACY_FIELDS.get(table.name, {})
     for wanted in schema.all_fields(table, edit_tracking):
         have = existing.get(wanted.name.upper())
         if have is None:
             if not dry_run:
-                arcpy.management.AddField(path, wanted.name, wanted.type, field_length=wanted.length,
-                                          field_alias=wanted.alias, field_is_nullable="NULLABLE")
+                try:
+                    arcpy.management.AddField(path, wanted.name, wanted.type, field_length=wanted.length,
+                                              field_alias=wanted.alias, field_is_nullable="NULLABLE")
+                except Exception as e:  # noqa: BLE001 - ほかの表は続けて直す
+                    _cannot(report, table, f"属性 {wanted.name} を足せない", e)
+                    return path
             report.did(f"属性を足した {wanted.name}（{wanted.type}{f'({wanted.length})' if wanted.length else ''}）")
             old = existing.get(legacy.get(wanted.name, "").upper())
             if old is not None:
@@ -151,21 +215,21 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
             except Exception as e:  # noqa: BLE001
                 report.warn(f"{table.name}.{have.name} のエイリアスを変えられない: {e}")
 
-    if arcpy.Exists(path):
-        indexed = set()
-        for index in arcpy.ListIndexes(path):
-            names = [f.name.upper() for f in index.fields]
-            if len(names) == 1:
-                indexed.add(names[0])
-        for field in table.indexes:
-            if field.upper() in indexed:
-                continue
-            if not dry_run:
+    indexed = set()
+    for index in arcpy.ListIndexes(path):
+        names = [f.name.upper() for f in index.fields]
+        if len(names) == 1:
+            indexed.add(names[0])
+    for field in table.indexes:
+        if field.upper() in indexed:
+            continue
+        if not dry_run:
+            try:
                 arcpy.management.AddIndex(path, [field], schema.index_name(table.name, field), "NON_UNIQUE", "ASCENDING")
-            report.did(f"インデックスを張った {field}")
-    elif dry_run:
-        for field in table.indexes:
-            report.did(f"インデックスを張る {field}")
+            except Exception as e:  # noqa: BLE001 - ほかの表は続けて直す
+                _cannot(report, table, f"インデックス {field} を張れない", e)
+                return path
+        report.did(f"インデックスを張った {field}")
     return path
 
 
@@ -215,15 +279,26 @@ def main(argv=None) -> int:
         report.warn("ファイル ジオデータベースには権限を付けられない（--grant-* は .sde のとき）")
         granting = False
     for table in tables:
+        failed = len(report.failed)
         path = ensure_table(arcpy, args.workspace, table, sr, report, not args.no_edit_tracking, args.dry_run)
-        if granting:
-            grant(arcpy, path, table, args.grant_view, args.grant_edit, report, args.dry_run)
+        if granting and len(report.failed) == failed and (args.dry_run or arcpy.Exists(path)):
+            try:
+                grant(arcpy, path, table, args.grant_view, args.grant_edit, report, args.dry_run)
+            except Exception as e:  # noqa: BLE001 - ほかの表は続けて直す
+                _cannot(report, table, "権限を付けられない", e)
     print()
     print(f"{len(tables)} テーブル、{len(report.done)} 件の変更{'（予定）' if args.dry_run else ''}")
     if report.warnings:
         print("表と違うところ（変えていない）:")
         for w in report.warnings:
             print("  " + w)
+    if report.failed:
+        print(f"変えられなかった表（{len(report.failed)}）:")
+        for f in report.failed:
+            print("  " + f)
+        if any("スキーマのロック" in f for f in report.failed):
+            print("  → " + LOCK_HINT)
+        return 1
     return 0
 
 

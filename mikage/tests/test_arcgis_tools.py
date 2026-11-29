@@ -150,6 +150,8 @@ class FakeArcpy:
                             CalculateField=self._calculate)
         self.rows: dict = {}
         self.management = m
+        #: 排他のスキーマのロックが取れない表（サービスなどが使用中）: 属性・インデックスを足すと ERROR 000464。
+        self.locked: set = set()
 
     def _name(self, path):
         return os.path.basename(path)
@@ -170,7 +172,16 @@ class FakeArcpy:
         self.tables[name] = {"shape": None, "fields": [SimpleNamespace(name="OBJECTID", type="OID", length=4, aliasName="OBJECTID")],
                              "indexes": [], "alias": "", "grants": {}}
 
+    def _lock_error(self, path):
+        if self._name(path) in self.locked:
+            raise RuntimeError("ERROR 000464: Cannot get exclusive schema lock.  Either being edited or in use by another "
+                               "application or service.\nFailed to execute (AddField).")
+
+    def TestSchemaLock(self, path):  # noqa: N802
+        return self._name(path) not in self.locked
+
     def _add_field(self, path, name, type_, field_length=None, field_alias="", field_is_nullable="NULLABLE"):
+        self._lock_error(path)
         self.calls.append(("AddField", self._name(path), name))
         self.tables[self._name(path)]["fields"].append(
             SimpleNamespace(name=name, type=self.TYPES[type_], length=field_length or (255 if type_ == "TEXT" else 8), aliasName=field_alias))
@@ -188,6 +199,7 @@ class FakeArcpy:
             row[field] = row.get(source)
 
     def _add_index(self, path, fields, name, unique, ascending):
+        self._lock_error(path)
         self.calls.append(("AddIndex", self._name(path), name))
         table = self.tables[self._name(path)]
         by_name = {f.name: f for f in table["fields"]}
@@ -254,6 +266,79 @@ def test_create_tables_adds_missing_fields_and_leaves_different_ones():
     assert ("AlterField", obs.name, "NOTE") in arcpy.calls
     assert any("NOTE" in w for w in report.warnings) and any("PRESENT" in w for w in report.warnings)
     assert "EXTRA" in {f.name for f in arcpy.tables[obs.name]["fields"]}
+
+
+def _old_observation_table(arcpy, missing=("BUILDING_ID",)):
+    """前の版で作った観測記録の表（`missing` の属性がまだない）。"""
+    obs = schema.BY_NAME["TBL_OBSERVATION"]
+    _run_all(arcpy, [obs])
+    table = arcpy.tables[obs.name]
+    table["fields"] = [f for f in table["fields"] if f.name not in missing]
+    table["indexes"] = [i for i in table["indexes"] if i.fields[0].name not in missing]
+    arcpy.calls.clear()
+    return obs
+
+
+def test_a_locked_table_is_skipped_and_the_rest_go_on(capsys):
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    obs = _old_observation_table(arcpy)
+    arcpy.locked.add(obs.name)
+    alerts = schema.BY_NAME["TBL_ALERT_LOG"]
+    report = _run_all(arcpy, [obs, alerts])
+    assert "BUILDING_ID" not in {f.name for f in arcpy.tables[obs.name]["fields"]}
+    assert set(arcpy.tables) == {obs.name, alerts.name}  # the next table is still made
+    assert len(report.failed) == 1
+    assert report.failed[0].startswith("TBL_OBSERVATION: 属性 BUILDING_ID を足せない（スキーマのロックが取れない）")
+    assert "000464" in report.failed[0]
+    arcpy.locked.clear()
+    report = _run_all(arcpy, [obs, alerts])
+    assert report.failed == [] and "BUILDING_ID" in {f.name for f in arcpy.tables[obs.name]["fields"]}
+    assert ("AddIndex", obs.name, schema.index_name(obs.name, "BUILDING_ID")) in arcpy.calls
+
+
+def test_an_index_that_cannot_be_made_is_reported():
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    obs = _old_observation_table(arcpy, missing=())
+    table = arcpy.tables[obs.name]
+    table["indexes"] = [i for i in table["indexes"] if i.fields[0].name != "BUILDING_ID"]
+
+    def fail(*a, **kw):
+        raise RuntimeError("ERROR 999999: Something unexpected caused the tool to fail.")
+    arcpy.management.AddIndex = fail
+    report = _run_all(arcpy, [obs])
+    assert report.failed == ["TBL_OBSERVATION: インデックス BUILDING_ID を張れない: ERROR 999999: Something unexpected caused "
+                             "the tool to fail."]
+
+
+def test_dry_run_tells_a_table_whose_lock_cannot_be_got():
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    obs = _old_observation_table(arcpy)
+    _run_all(arcpy, [schema.BY_NAME["TBL_ALERT_LOG"]])
+    arcpy.locked.update({obs.name, "TBL_ALERT_LOG"})
+    arcpy.calls.clear()
+    report = _run_all(arcpy, [obs, schema.BY_NAME["TBL_ALERT_LOG"]], dry_run=True)
+    # TBL_ALERT_LOG has nothing to add, so its lock does not matter.
+    assert report.failed == ["TBL_OBSERVATION: スキーマのロックが取れない（今実行すると足せない: BUILDING_ID・インデックス BUILDING_ID）"]
+    assert arcpy.calls == []
+
+
+def test_main_lists_the_tables_it_could_not_change(monkeypatch, capsys):
+    arcpy = FakeArcpy("C:/gis/owner.sde")
+    arcpy.SpatialReference = lambda code: ("sr", code)
+    monkeypatch.setitem(sys.modules, "arcpy", arcpy)
+    obs = _old_observation_table(arcpy)
+    arcpy.locked.add(obs.name)
+    capsys.readouterr()
+    code = create_tables.main(["--workspace", arcpy.workspace, "--tables", "TBL_OBSERVATION", "TBL_ALERT_LOG",
+                               "--grant-edit", "EDITOR"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "変えられなかった表（1）:" in out and "TBL_OBSERVATION: 属性 BUILDING_ID を足せない" in out
+    assert create_tables.LOCK_HINT in out
+    assert arcpy.tables["TBL_ALERT_LOG"]["grants"] == {"EDITOR": ("GRANT", "GRANT")}
+    assert arcpy.tables[obs.name]["grants"] == {}  # the locked table is left for the next run
+    arcpy.locked.clear()
+    assert create_tables.main(["--workspace", arcpy.workspace, "--tables", "TBL_OBSERVATION"]) == 0
 
 
 def test_create_tables_copies_a_renamed_field():
