@@ -129,6 +129,39 @@ def test_the_dock_adds_edits_and_deletes_my_items(interests):
     assert [r["attributes"]["INTEREST_NAME"] for r in points.rows] == ["横須賀の岸壁", "佐藤さんの港"]
 
 
+def test_what_is_typed_for_another_one_while_one_is_saved_stays(interests):
+    import threading
+
+    p, iface, points, areas, fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    hold = threading.Event()
+    answer = fake.answer
+
+    def slow(url, form):
+        if url.endswith("/applyEdits"):
+            hold.wait(10)
+        return answer(url, form)
+
+    fake.answer = slow
+    dock.choose(next(i.id for i in dock.shown if i.name == "横須賀の岸壁"))
+    dock.name.setText("横須賀の岸壁（北）")
+    dock._form_edited()
+    dock.save()
+    assert dock._saving
+    # Meanwhile another chosen and its name typed (not saved yet).
+    dock.choose(next(i.id for i in dock.shown if i.name == "房総の沖"))
+    dock.name.setText("房総の沖（南）")
+    dock._form_edited()
+    hold.set()
+    assert wait_for(lambda: not dock._saving)
+    assert any(r["attributes"]["INTEREST_NAME"] == "横須賀の岸壁（北）" for r in points.rows)
+    # The form still has what was typed for the other one, on it.
+    assert dock.name.text() == "房総の沖（南）" and dock.draft is not None and dock.draft.name == "房総の沖（南）"
+    assert [i.name for i in dock.chosen()] == ["房総の沖"]
+
+
 def test_new_from_the_selected_feature(interests):
     p, iface, _points, _areas, _fake = interests
     dock = p.api.interests

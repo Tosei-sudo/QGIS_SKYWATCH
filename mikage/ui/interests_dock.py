@@ -420,6 +420,12 @@ class InterestsDock(PluginDock):
 
         def done(saved: Interest) -> None:
             self._saving = False
+            if self.draft is not d:
+                # Another one chosen, or typed in again, while it was saved: what the form has now is left as it is.
+                self.render()
+                self._update_buttons()
+                self.say(self.tr("「{name}」を保存").format(name=saved.name))
+                return
             self.draft = None
             self.render()
             self.choose(saved.id)

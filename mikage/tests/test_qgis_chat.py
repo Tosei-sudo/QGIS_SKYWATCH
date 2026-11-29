@@ -161,6 +161,23 @@ def test_the_entry_shows_only_while_the_task_has_a_model(plugin):
     assert wait_for(lambda: "ミカゲと話す" not in p.hidden_entries) and dock.chat.offered
 
 
+def test_the_place_names_are_those_of_the_settings_read_now(plugin):
+    p, iface, fake, tmp_path = plugin
+    fake.layers[AREAS].add({"NAME": "横須賀", "KIND": "港", "ACTIVE": 1},
+                           {"rings": [[[139.6, 35.2], [139.7, 35.2], [139.7, 35.3], [139.6, 35.2]]], "spatialReference": {"wkid": 4326}})
+    chat = p.feature(Chat)
+    chat.place_names()
+    assert wait_for(lambda: chat.place_names() == ["横須賀"])
+    # Settings without named areas (練習モード, another settings file): not the ones of before.
+    path = tmp_path / "config.json"
+    value = json.loads(path.read_text(encoding="utf-8"))
+    value.pop("alertReports")
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    p.api.reload_config()
+    assert wait_for(lambda: not p.context.loading)
+    assert chat.place_names() == [] and not chat.known_place("横須賀")
+
+
 def test_a_question_answered_from_the_tables(plugin, records):
     p, _iface, fake, _tmp = plugin
     loaded = _model(p, [SQL, "先月の舞鶴の確定の記録は 2 件でした。"])
@@ -254,6 +271,23 @@ def test_a_follow_up_and_a_new_conversation(plugin):
     dock.new_conversation()
     _ask(dock, "先月の舞鶴の記録で、確定は何件？")
     assert loaded[0].asked[4][0][-2]["role"] == "assistant" and loaded[0].asked[4][0][-2]["content"].startswith("NG:")
+
+
+def test_a_new_conversation_while_a_question_is_answered_does_not_go_on_from_it(plugin):
+    p, _iface, _fake, _tmp = plugin
+    loaded = _model(p, [SQL, "2 件でした。", SQL, "2 件でした。"])
+    dock = p.open_chat()
+    _ask(dock, "先月の舞鶴の記録で、確定は何件？")  # (the model loaded)
+    dock.new_conversation()
+    gate = loaded[0].gate
+    gate.clear()
+    before = len(dock.cards(AnswerCard))
+    assert dock.send("先月の舞鶴の記録で、確定は何件？")
+    # 「新しい話」 pressed while it is answered: the answer is shown, but not what the next sentence goes on from.
+    dock.new_conversation()
+    gate.set()
+    assert wait_for(lambda: len(dock.cards(AnswerCard)) > before and not dock.busy)
+    assert dock.chat.history == [] and dock.shown is None
 
 
 def test_the_table_opened_in_data_analysis_saved_and_copied(plugin, tmp_path):

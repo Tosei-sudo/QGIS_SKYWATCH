@@ -59,6 +59,8 @@ class Chat(Feature):
         super().__init__(host)
         self._areas: list = []
         self._areas_at = 0.0
+        #: Where `_areas` were read from (the settings' named areas then: others, or none, are not answered from them).
+        self._areas_of: Any = None
         self._areas_waiting: Optional[list] = None
 
     def dock_specs(self) -> dict:
@@ -171,9 +173,15 @@ class Chat(Feature):
         return settings_for(c.observation_exports, c.alert_reports).named_areas
 
     def _read_areas(self, then: Optional[Callable[[], None]] = None) -> None:
-        """The named areas (read in a task, kept AREAS_SECONDS), then `then` (at once when read)."""
+        """
+        The named areas (read in a task, kept AREAS_SECONDS; read again when
+        the settings name others, none when they name none: 練習モード, another
+        settings file), then `then` (at once when read).
+        """
         source = self._named_source()
-        if source is None or time.monotonic() - self._areas_at < AREAS_SECONDS:
+        if source is None:
+            self._areas, self._areas_at, self._areas_of = [], 0.0, None
+        if source is None or (source == self._areas_of and time.monotonic() - self._areas_at < AREAS_SECONDS):
             if then is not None:
                 then()
             return
@@ -185,8 +193,8 @@ class Chat(Feature):
         client, token = self.context.esri(), None
 
         def over(areas) -> None:
-            if areas is not None:
-                self._areas, self._areas_at = list(areas), time.monotonic()
+            if areas is not None and self._named_source() == source:
+                self._areas, self._areas_at, self._areas_of = list(areas), time.monotonic(), source
             waiting, self._areas_waiting = self._areas_waiting or [], None
             for w in waiting:
                 w()

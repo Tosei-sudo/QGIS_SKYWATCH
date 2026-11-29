@@ -314,6 +314,29 @@ def test_a_long_column_makes_the_card_taller(plugin):
     assert card.height() > card.contents.height() > card.picture.height()
 
 
+def test_a_cards_job_of_the_settings_before_is_dropped_and_asked_again():
+    """The settings changed while a card's file was looked for (pathMappings of before): its answer not kept."""
+    import threading
+
+    from mikage.qgis_io.thumbnails import CardWork
+
+    work = CardWork()
+    gate = threading.Event()
+    got = []
+
+    def before(_task):
+        gate.wait(5)
+        return "前の設定で探した場所"
+
+    work.want([("card-1", before, got.append, got.append)])
+    assert wait_for(lambda: work.busy("card-1"))
+    work.restart()
+    work.want([("card-1", lambda _task: "今の設定で探した場所", got.append, got.append)])
+    gate.set()
+    assert wait_for(lambda: got == ["今の設定で探した場所"]), got
+    work.close_down()
+
+
 def test_the_features_are_asked_again_when_the_layers_change(plugin):
     p, iface, fake, tmp_path = plugin
     feed = p.notice_feed

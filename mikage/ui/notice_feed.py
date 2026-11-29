@@ -1113,7 +1113,7 @@ class NoticeFeed(QWidget):
         for card in self._spare.values():
             card.deleteLater()
         self._spare.clear()
-        self.work.failures.clear()
+        self.work.restart()  # (what is found now with the settings of before is not kept)
         self.files.clear()  # pathMappings or imagePatterns may be others now
         for card in self.cards.values():
             card.update_notice(card.notice)

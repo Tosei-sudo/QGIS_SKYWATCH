@@ -301,7 +301,9 @@ class ChatDock(PluginDock):
         self._found: Optional[ImagesFound] = None
         #: What the status bar was told last (for tests and the console).
         self.message = ""
+        #: A 画像検索 under way, and whether 「取消」 was pressed meanwhile (its answer then not shown).
         self._searching = False
+        self._search_cancelled = False
         self._started = 0.0
         self._stage_text = ""
 
@@ -522,7 +524,8 @@ class ChatDock(PluginDock):
             self.note(self.tr("取消"))
             return
         card = self._add(AnswerCard(answer, self))
-        if card.shown is not None:
+        if card.shown is not None and answer.conversation == self.chat.conversation:
+            # (asked before 「新しい話」: shown, not what the next 「2枚目を開いて」 is about)
             self.shown, self._found = card.shown, None
 
     # ---- an operation ---------------------------------------------------------------------------------
@@ -599,7 +602,8 @@ class ChatDock(PluginDock):
     def _search(self, reading: Reading) -> None:
         """画像検索 behind the screen: the place found (a named area, a point; none: the map's extent), then the catalog."""
         h = self.host
-        self._searching = True
+        self._searching, self._search_cancelled = True, False
+        conversation = self.chat.conversation
         self._start()
         self._stage(self.tr("画像カタログを検索中…"))
 
@@ -608,11 +612,15 @@ class ChatDock(PluginDock):
                 return
             self._searching = False
             self._stop()
+            if self._search_cancelled:
+                self.note(self.tr("取消"))
+                return
             if found is None:
                 self.note(self.tr("画像を検索できない: {m}").format(m=problem))
                 return
             card = self._add(ImagesCard(found, self))
-            self.shown, self._found = card.shown, found
+            if conversation == self.chat.conversation:
+                self.shown, self._found = card.shown, found
 
         def with_place(place, problem: str) -> None:
             if sip.isdeleted(self):
@@ -694,6 +702,9 @@ class ChatDock(PluginDock):
 
     def cancel(self) -> None:
         self.chat.cancel()
+        if self._searching:
+            # The catalog's answer, when it comes, is not shown (its search is not the model's to stop).
+            self._search_cancelled = True
 
     # ---- the table elsewhere ------------------------------------------------------------------------------
 
