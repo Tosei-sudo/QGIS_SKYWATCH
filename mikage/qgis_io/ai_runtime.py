@@ -9,8 +9,9 @@ for QGIS's Python 3.12 (ext/win64, put there by scripts/build_zip.py
 
 A model runs on a GPU when the ONNX Runtime has a provider for one (CUDA,
 DirectML, Core ML), else on the CPU. The Windows zip's is the DirectML
-build (2026-11-29, tsudo: QGIS's OpenCL did nothing for the AI tools), so
-any DirectX 12 GPU of the PC is used: the fastest one, not an NPU. A model
+build when ONNX Runtime GenAI runs on it (scripts/build_zip.py; 2026-11-29,
+tsudo: QGIS's OpenCL did nothing for the AI tools): any DirectX 12 GPU of
+the PC is then used, the fastest one, not an NPU. A model
 the GPU cannot load, or a run it fails, goes to the CPU, with a line in the
 log; where a model runs is in the tools' messages (「GPU（DirectML）」).
 

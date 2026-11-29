@@ -4,7 +4,8 @@ by ONNX Runtime GenAI, off the main thread, one request at a time.
 
 ONNX Runtime GenAI is not part of QGIS. It is used when the Python of QGIS
 has it (`pip install onnxruntime-genai`); the Windows zip carries one for
-QGIS's Python 3.12 (ext/win64, scripts/build_zip.py --win64), loaded from a
+QGIS's Python 3.12 (ext/win64, scripts/build_zip.py --win64: its Windows ML
+build with ONNX Runtime's DirectML build, else the CPU builds), loaded from a
 copy outside the plugin's folder (core/win64.add_package) like ONNX Runtime
 itself. ONNX Runtime is loaded first (qgis_io/ai_runtime.load_ort, its
 telemetry off): GenAI then runs on that onnxruntime.dll. GenAI's own
