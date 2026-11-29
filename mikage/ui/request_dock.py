@@ -856,7 +856,9 @@ class RequestDock(PluginDock):
             except RuntimeError:  # closed and deleted already
                 open_ = False
             if not open_:
-                self.edit(request=request)
+                # As the save left it (what it was based on, and the try whose answer was lost: saved again, that try
+                # found on the ledger is not taken for someone else's change).
+                self.edit(request=sent)
                 if self.form is not None:
                     self.form.message.setText(text)
             else:
