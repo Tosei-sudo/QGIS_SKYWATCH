@@ -25,6 +25,9 @@ class PassShapes:
     scenes: list
     #: Where the satellite is at the moment.
     position: tuple
+    #: For a satellite that can look forward or back (前後の傾き): the line of sight on the ground, from the target to
+    #: where the satellite is over then; None for others.
+    sight: Optional[list] = None
 
 
 def _sub_point(st) -> tuple:
@@ -76,7 +79,8 @@ def pass_shapes(sat: SatelliteSpec, target: PlanTarget, op: Opportunity, minutes
             ring.extend(lon_lat_of(point_at(frame, x, y0 + (y1 - y0) * i / 4)) for i in range(5))
         ring.append(ring[0])
         scenes.append(ring)
-    return PassShapes(track, reach, scenes, _sub_point(st))
+    sight = [tuple(target.center), _sub_point(st)] if sat.maxSquint > 0 else None
+    return PassShapes(track, reach, scenes, _sub_point(st), sight)
 
 
 def along_of(op: Opportunity, sat: SatelliteSpec) -> tuple:

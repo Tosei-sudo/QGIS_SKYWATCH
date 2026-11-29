@@ -57,6 +57,9 @@ def shot_note(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec]) -> str:
         sat = sats[op.satellite]
         name = f"{sat.name}（{sat.mode}）" if sat.mode else sat.name
         angle = f"（オフナディア {op.offNadir:.1f}°）" if math.isfinite(op.offNadir) else ""
+        if angle and op.squint and round(abs(op.squint), 1):
+            # 前後の傾き: the system is told where it looks from.
+            angle = angle[:-1] + f"・{'前' if op.squint > 0 else '後'} {abs(op.squint):.1f}°・方位 {op.azimuth:.0f}°）"
         parts.append(f"{_when(op.time)} {name}{angle}")
     more = f" ほか {len(ops) - NOTE_SHOTS} 回" if len(ops) > NOTE_SHOTS else ""
     return "撮像計画から: " + "、".join(parts) + more if parts else ""

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from .access import satrec_of
-from .orbit import sun_elevation
+from .orbit import R, frame_of, lon_lat_of, norm, sun_elevation
 from .satellites import SatelliteSpec, satellite_label, sun_limit
 from .scene import ground_state_at
 
@@ -52,6 +52,9 @@ class SatelliteTrack:
     bands: list = field(default_factory=list)
     #: The smallest and largest off-nadir angles of the bands (degrees).
     offNadir: tuple = (0.0, 0.0)
+    #: At the moment asked for, of a satellite that can look forward or back (前後の傾き): what it can image
+    #: then, looking forward or back (closed rings, one per band); empty otherwise.
+    squint: list = field(default_factory=list)
 
 
 def _js_round(x: float) -> int:
@@ -83,11 +86,71 @@ def reach_angles(sat: SatelliteSpec, max_off_nadir: Optional[float] = None) -> l
     return [(s, lo, hi) if s == "left" else (s, -lo, -hi) for s in sides]
 
 
+def squint_reach(sat: SatelliteSpec, orbit, ms: float, max_off_nadir: Optional[float] = None, steps: int = 24) -> list:
+    """
+    What a satellite that can look forward or back (`maxSquint`) can image at
+    a moment: on each band of its reach (reach_angles), the ground its line of
+    sight meets when turned forward or back up to `maxSquint`, within its
+    largest off-nadir angle (from the nadir) and, across the track, its smallest.
+    Closed rings (longitude, latitude); empty when it cannot look forward or back.
+    """
+    if sat.maxSquint <= 0:
+        return []
+    st = orbit.state(ms)
+    if st is None:
+        return []
+    f = frame_of(st.r, st.v)
+    r = st.r
+    rr = norm(r) ** 2
+    hi = abs(reach_angles(sat, max_off_nadir)[0][2])
+    cos_hi = math.cos(math.radians(hi))
+
+    def ground(across: float, squint: float) -> Optional[tuple]:
+        """Where the line of sight `across` degrees across the track (left positive) and `squint` forward meets the ground."""
+        x, y = math.radians(across), math.radians(squint)
+        u = tuple(math.cos(y) * (-math.cos(x) * f.w[i] + math.sin(x) * f.n[i]) + math.sin(y) * f.a[i] for i in range(3))
+        b = sum(r[i] * u[i] for i in range(3))
+        h = b * b - (rr - R * R)
+        if h < 0:
+            return None
+        t = -b - math.sqrt(h)
+        return lon_lat_of(tuple(r[i] + t * u[i] for i in range(3)))
+
+    def widest(squint: float) -> Optional[float]:
+        """The largest angle across the track that keeps the line of sight within `hi` of the nadir."""
+        c = cos_hi / math.cos(math.radians(squint))
+        return None if c > 1 else math.degrees(math.acos(c))
+
+    rings = []
+    s = sat.maxSquint
+    squints = [-s + 2 * s * i / steps for i in range(steps + 1)]
+    for _, inner, outer in reach_angles(sat, max_off_nadir):
+        sign = 1 if outer > 0 else -1
+        lo = 0.0 if inner == -outer else abs(inner)
+        both = inner == -outer
+        far, near = [], []
+        for q in squints:
+            w = widest(q)
+            if w is None or w < lo:
+                continue
+            a = ground(sign * w, q)
+            b = ground(-sign * w if both else sign * lo, q)
+            if a and b:
+                far.append(a)
+                near.append(b)
+        if len(far) > 1:
+            ring = far + near[::-1]
+            rings.append(ring + [ring[0]])
+    return rings
+
+
 def satellite_track(sat: SatelliteSpec, start: float, end: float, step: Optional[float] = None,
-                    max_off_nadir: Optional[float] = None, min_sun: Optional[float] = None) -> Optional[SatelliteTrack]:
+                    max_off_nadir: Optional[float] = None, min_sun: Optional[float] = None,
+                    at: Optional[float] = None) -> Optional[SatelliteTrack]:
     """
     The track and reach of `sat` from `start` to `end` (ms); None when its TLE cannot be read. `min_sun`: a satellite
     imaging only in daylight images only where the sun is at least this high (or its own `minSunElevation`); None: always.
+    `at`: the moment of 「時点」, for what it can image then looking forward or back (`SatelliteTrack.squint`).
     """
     orbit = satrec_of(sat)
     low = None if min_sun is None or not sat.daylight else sun_limit(sat, min_sun)
@@ -125,6 +188,10 @@ def satellite_track(sat: SatelliteSpec, start: float, end: float, step: Optional
             if begin >= 0 and i - begin > 1:
                 result.bands.append(ReachBand(side, edges[k][0][begin:i], edges[k][1][begin:i]))
             begin = -1
+    if at is not None and result.track:
+        # As the bands: nothing for a satellite imaging only in daylight while it is dark below it.
+        if low is None or sun_elevation(result.track[sample_at(result, at)], at) >= low:
+            result.squint = squint_reach(sat, orbit, at, max_off_nadir)
     return result
 
 

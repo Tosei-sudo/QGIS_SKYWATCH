@@ -13,7 +13,7 @@ from ...core.plan.api import Opportunity
 from ...core.plan.api import cover_plan
 from ...core.plan.api import (
     NO_OPPORTUNITY, cover_text, cover_title, describe_problems, first_only, is_old_tle, js_round, local_text, mode_facts, short_text,
-    percent, side_text, sorted_ops, summary_all, summary_cover,
+    percent, side_text, sorted_ops, squint_text, squint_title, squinting, summary_all, summary_cover,
 )
 from ...core.plan.api import (
     hours_text,
@@ -132,6 +132,16 @@ class ResultsPart:
             Column("offNadir", tr("オフナディア角"), lambda op: f"{js_round(op.offNadir)}°",
                    lambda op: tr("入射角 {i}°・距離 {d} km").format(i=js_round(op.incidence), d=js_round(op.range, 0))),
             Column("side", tr("方向"), side_text, lambda op: tr("衛星の進行方向に対して対象が右か左か、北行（昇交）か南行（降交）か")),
+        ]
+        if squinting(sats) or options.azimuth is not None:
+            # 前後の傾き (SAR のスクイント, tsudo 2026-11-29) and where the satellite is seen from.
+            cols += [
+                Column("squint", tr("前後の傾き"), lambda op: squint_text(op, sats[op.satellite]),
+                       lambda op: squint_title(op, sats[op.satellite])),
+                Column("azimuth", tr("視線の方位"), lambda op: f"{js_round(op.azimuth, 0)}°",
+                       lambda op: tr("対象から見た衛星の方位（北から時計回り）・仰角 {e}°").format(e=js_round(op.elevation, 0))),
+            ]
+        cols += [
             Column("sun", tr("太陽高度"), lambda op: f"{js_round(op.sunElevation, 0)}°"),
         ]
         if any(op.cloud is not None for op in plan["result"].opportunities):
