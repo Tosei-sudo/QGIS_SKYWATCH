@@ -269,3 +269,75 @@ def test_a_chart_note_wraps_in_a_narrow_dock():
         settle()
         assert chart.height() > wide  # more lines instead of the end cut off
         chart.close()
+
+
+def test_a_closed_fold_is_as_high_as_its_heading():
+    # tsudo 2026-11-30: 「詳細の折りたたみUI、若干文字見切れてない？」: QGIS gave the closed group one line of its font
+    # but draws the title a pixel lower, so the foot of 「詳細条件」 was cut off. Now it has the title's line and a little.
+    from mikage.ui.fold import Fold
+
+    holder = QWidget()
+    rows = QVBoxLayout(holder)
+    rows.setSpacing(0)
+    fold = Fold("詳細条件")
+    form = QVBoxLayout(fold.body)
+    form.addWidget(QLineEdit())
+    rows.addWidget(fold)
+    rows.addWidget(QPushButton("検索"))
+    rows.addStretch(1)
+    holder.resize(400, 300)
+    holder.show()
+    settle(10)
+    assert fold.isCollapsed()
+    label = fold.title_rect()
+    assert fold.height() >= label.top() + fold.fontMetrics().height() + 2, (fold.height(), label.getRect())
+    assert problems(holder) == [], summary(problems(holder))
+    # Open, then closed again: the same height as at first.
+    closed = fold.height()
+    fold.set_open(True)
+    settle(10)
+    assert fold.height() > closed and problems(holder) == [], summary(problems(holder))
+    fold.set_open(False)
+    settle(10)
+    assert fold.height() == closed
+    holder.close()
+
+
+def test_a_long_heading_is_shortened_not_cut_and_never_widens_the_dock():
+    # What is set, said in the closed heading, can be longer than a narrow dock: it is shortened with 「…」 and
+    # said whole in the tooltip (QGroupBox asked for its whole title's width and cut its end at the ▶'s margin).
+    from mikage.ui.fold import Fold
+
+    holder = QWidget()
+    rows = QVBoxLayout(holder)
+    fold = Fold("詳細条件")
+    QVBoxLayout(fold.body).addWidget(QLineEdit())
+    rows.addWidget(fold)
+    holder.resize(260, 120)
+    holder.show()
+    settle(10)
+    narrow = holder.minimumSizeHint().width()
+    summary_text = "登録日時・システム登録日時・センサー・角度 30° まで・方位角・条件"
+    fold.set_summary(summary_text)
+    settle(10)
+    whole = f"詳細条件（{summary_text}）"
+    assert fold.full_title() == whole
+    assert fold.title() != whole and fold.title().startswith("詳細条件（") and fold.title().endswith("…）")
+    assert fold.toolTip() == whole
+    assert holder.minimumSizeHint().width() <= narrow + fold.fontMetrics().horizontalAdvance("（…）")
+    assert problems(holder) == [], summary(problems(holder))
+    # Wide enough: whole, and no tooltip of its own.
+    holder.resize(900, 120)
+    settle(10)
+    assert fold.title() == whole and fold.toolTip() == ""
+    # Opened: its name only (what is set shows inside).
+    fold.set_open(True)
+    settle(10)
+    assert fold.title() == "詳細条件" and fold.toolTip() == ""
+    # A tooltip a part gave its fold is kept.
+    fold.set_open(False)
+    fold.setToolTip("ふだんは使わない")
+    holder.resize(260, 120)
+    settle(10)
+    assert fold.title().endswith("…）") and fold.toolTip() == "ふだんは使わない"
+    holder.close()

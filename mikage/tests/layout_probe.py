@@ -6,8 +6,9 @@ tests (test_qgis_layout_overlap.py) and by scripts/help_shots/check_layout.py
 `problems(root)` walks the visible widgets under `root` and reports
 * "short": a word-wrapped label lower than its lines need;
 * "overlap": two widgets of one layout drawn over each other;
-* "cut": a label or button narrower or lower than its text (no wrap), or a
-  box (combo, line edit, spin box) lower than it is drawn.
+* "cut": a label or button narrower or lower than its text (no wrap), a
+  box (combo, line edit, spin box) lower than it is drawn, or a group's
+  title (a fold's heading, ui/fold.py) running past the group's edges.
 `squeezed(root)`: the widgets with a layout smaller than the layout needs
 (not a problem by itself: a table or a text box in it may just be lower).
 """
@@ -18,12 +19,16 @@ from qgis.PyQt.QtWidgets import (
     QAbstractScrollArea,
     QAbstractSpinBox,
     QComboBox,
+    QGroupBox,
     QLabel,
     QLayout,
     QLineEdit,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
+    QStyle,
+    QStyleOptionFrame,
+    QStyleOptionGroupBox,
     QTabBar,
     QToolBar,
     QWidget,
@@ -138,6 +143,30 @@ def _text_widget(w: QWidget) -> bool:
     return isinstance(w, (QComboBox, QLineEdit, QAbstractSpinBox))
 
 
+def _title_cut(w: QGroupBox) -> tuple[int, int] | None:
+    """The width and height a group's title needs where the style draws it, when the group is narrower or lower (None: it fits)."""
+    title = w.title().strip()
+    if not title:
+        return None
+    option = QStyleOptionGroupBox()
+    option.initFrom(w)
+    option.text = w.title()
+    option.textAlignment = w.alignment()
+    if w.isFlat():
+        option.features |= QStyleOptionFrame.FrameFeature.Flat
+    option.subControls = QStyle.SubControl.SC_GroupBoxLabel
+    if w.isCheckable():
+        option.subControls |= QStyle.SubControl.SC_GroupBoxCheckBox
+    label = w.style().subControlRect(QStyle.ComplexControl.CC_GroupBox, option, QStyle.SubControl.SC_GroupBoxLabel, w)
+    metrics = w.fontMetrics()
+    width = label.left() + metrics.horizontalAdvance(w.title())
+    height = label.top() + max(metrics.height(), metrics.boundingRect(w.title()).height())
+    # No slack below: one pixel off the title's line is the foot of its glyphs (the bottom stroke of 「詳」's 口).
+    if w.width() + SLACK < width or w.height() < height:
+        return width, height
+    return None
+
+
 def problems(root: QWidget, cut: bool = True) -> list[dict]:
     """What `root` (a dock, a dialog, a page) draws over something else or cuts off, as it is shown now."""
     found = []
@@ -152,6 +181,10 @@ def problems(root: QWidget, cut: bool = True) -> list[dict]:
             low = w.height() + SLACK < hint.height() and w.sizePolicy().verticalPolicy() != QSizePolicy.Policy.Ignored
             if narrow or low:
                 found.append({"kind": "cut", "widget": path_of(w, root), "size": [w.width(), w.height()], "need": [hint.width(), hint.height()]})
+        if cut and isinstance(w, QGroupBox):  # (scrolled or not: the group itself cuts its title)
+            need = _title_cut(w)
+            if need is not None:
+                found.append({"kind": "cut", "widget": path_of(w, root), "size": [w.width(), w.height()], "need": list(need)})
         layout = w.layout()
         if layout is not None:
             placed = [c for c in _layout_widgets(layout) if c.isVisible() and c.parentWidget() is w and type(c).__name__ != "QgsMessageBar"]

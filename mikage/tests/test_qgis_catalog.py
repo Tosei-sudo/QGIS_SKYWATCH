@@ -917,12 +917,14 @@ def test_the_options_heading_says_them_and_the_list_menu_has_the_rest(plugin):
     fold.set_open(False)
     dock.zoom_opened.setChecked(True)
     dock.footprint_box.setCurrentIndex(dock.footprint_box.findData("outline"))
-    assert fold.title() == "開き方と表示"  # the first ones: nothing to say
+    assert fold.full_title() == "開き方と表示"  # the first ones: nothing to say
     dock.zoom_opened.setChecked(False)
     dock.footprint_box.setCurrentIndex(dock.footprint_box.findData("fill"))
-    assert fold.title() == "開き方と表示（移動しない・塗りつぶし）"
+    # (full_title: the dock may be narrower than the heading, which then ends 「…）」)
+    assert fold.full_title() == "開き方と表示（移動しない・塗りつぶし）"
+    assert fold.title().startswith("開き方と表示（移動しない")
     fold.set_open(True)
-    assert fold.title() == "開き方と表示"
+    assert fold.title() == fold.full_title() == "開き方と表示"
     dock.zoom_opened.setChecked(zoom)
     dock.footprint_box.setCurrentIndex(style)
     dock._list_menu(QPoint(1, 1))
