@@ -7,7 +7,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsSettings  # noqa: E402
-from qgis.PyQt.QtWidgets import QAbstractButton, QDialogButtonBox, QPushButton, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QAbstractButton, QDialogButtonBox, QHBoxLayout, QPushButton, QToolButton, QWidget  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
@@ -109,6 +109,23 @@ def test_a_tool_button_with_a_menu_keeps_its_size_and_arrow():
     plain, coloured = make(), emphasize(make(), LIGHT)
     assert same_size(coloured, plain), (laid(coloured), laid(plain))
     assert "::menu-button" in coloured.styleSheet()
+
+
+def test_a_longer_text_given_later_is_never_cut():
+    """「クリック記録」 then 「クリック記録中」 in a row too narrow for it (the 観測記録 dock at 440 px with an image open,
+    2026-11-30): it was cut at both ends, the row squeezing it to the least width it had for its first text."""
+    for level in (STRONG, LIGHT):
+        button = emphasize(QPushButton("クリック記録"), level)
+        button.setText("クリック記録中")
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.addWidget(button)
+        line.addStretch(1)
+        row.resize(10, 40)
+        row.show()
+        APP.processEvents()
+        assert button.width() >= button.sizeHint().width()
+        row.close()
 
 
 def test_marked_again_it_is_measured_as_qgis_draws_it():
