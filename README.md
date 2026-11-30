@@ -29,6 +29,7 @@
 | [画像カタログ・通知](docs/features/images.md) | 画像カタログ、通知 |
 | [撮像計画](docs/features/plan.md) | 撮像計画、移動目標撮像計画、衛星パス、見通し、雲量マップ・雲量を属性に付与 |
 | [建物台帳](docs/features/buildings.md) | 建物台帳（ドック「建物」・変更の記録・OSM からの取り込み） |
+| [組織台帳](docs/features/organizations.md) | 組織台帳（相手方の組織。ドック「組織」と、個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け） |
 | [撮像依頼](docs/features/requests.md) | 撮像依頼と日次出力 |
 | [観測記録](docs/features/observations.md) | 観測記録、イベント、分類体系の編集、ダッシュボード、移動体 |
 | [画像補正と画像の道具](docs/features/enhance.md) | 画像補正、影から高さ、スペクトル、スワイプ比較、位置ずらし、クイック幾何補正 |

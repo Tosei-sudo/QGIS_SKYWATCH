@@ -183,6 +183,7 @@ class RecordsPart:
             return
         self.rekind_levels.render(self._once("taxonomy", self.book.taxonomy), self.rekind_input.text(), keep=True)
         self._render_flow_member()
+        self._render_flow_org()
 
     def _render_flow_member(self) -> None:
         """「このモノの詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its

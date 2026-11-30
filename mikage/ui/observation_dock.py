@@ -46,6 +46,7 @@ from .flow_layout import FlowLayout
 from .fold import Fold
 from .kind_levels import KindLevels
 from .note_assist import NoteAssist
+from .org_widgets import OrgField
 from .text_assist_ui import NoteFields, NoteTidy
 from .list_views import ListViews, column_menus
 from .obs_many import ManyPanel
@@ -57,6 +58,7 @@ from .obs_dock.images import ImagesPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
 from .obs_dock.building import BuildingPart
+from .obs_dock.organization import OrganizationPart
 from .obs_dock.form import FormPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
@@ -68,8 +70,8 @@ from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # n
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, BuildingPart, RecordsPart, OutputsPart, TablePart, DraftsPart, ViewPart,
-        OverlayPart, PluginDock):
+        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        DraftsPart, ViewPart, OverlayPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -553,6 +555,11 @@ class ObservationDock(
         f.addRow(self.building_label, self.building_row)
         self.building_label.hide()
         self.building_row.hide()
+        # 組織 (組織台帳, 2026-11-30): the record's organisation at its image's time (ui/obs_dock/organization.py).
+        self.record_org_label = QLabel(tr("組織"))
+        self.record_org = OrgField(lambda: self._org_ledger(), add_text=tr("この記録だけ…"))
+        f.addRow(self.record_org_label, self.record_org)
+        self.record_org_label.hide()
         self.length_input = QLineEdit()
         self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates()))
         self.heading_input = QLineEdit()
@@ -782,6 +789,9 @@ class ObservationDock(
         self.flow_member_button = self._button(tr("分類体系で開く"), tr("この個体を「分類体系の編集」で開く（別名・諸元の編集）"), self._open_flow_member)
         fm.addWidget(self.flow_member_button)
         more.addRow(tr("既知の個体"), self.flow_member)
+        # 組織 (2026-11-30): the thing's own (所属不明 linked later), else its individual's.
+        self.flow_org = OrgField(lambda: self._org_ledger(), add_tip=tr("このモノを組織に紐付ける（個体の組織と違うとき・所属不明だったモノ）"))
+        more.addRow(tr("組織"), self.flow_org)
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
         more.addRow(tr("同一のモノとして統合"), self.merge_select)

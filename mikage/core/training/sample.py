@@ -393,7 +393,7 @@ NAMED_AREAS = [
     ("横須賀港", "港", (139.70, 35.26, 139.80, 35.34), "Port of Yokosuka", "port", "NA-000101"),
     ("横須賀本港", "施設", (139.735, 35.285, 139.765, 35.315), "Yokosuka Main Port", "facility", "NA-000102"),
 ]
-#: The same rows' attributes of the organisation's areas of interest (組織の関心地域, 2026-11-24), by name, and one more
+#: The same rows' attributes of the organisation's areas of interest (共有の関心地域, 2026-11-24), by name, and one more
 #: area of interest only (用途 関心地域: not a place of records), with no 管理番号 (the server's stand-in of the rule on
 #: SEQ_NAMED_AREA_ID numbers it as it starts: NA-000103).
 NAMED_AREA_EXTRA = {
@@ -406,7 +406,7 @@ NAMED_AREA_EXTRA = {
 ORG_AREAS = [
     ("長浦港", (139.735, 35.300, 139.750, 35.312), {"AREA_USE": "関心地域", "NAME_KANA": "ながうらこう", "COUNTRY_CODE": "JP",
                                                     "CATEGORY_ID": "PORT-NAVAL", "PARENT_ID": "NA-000101", "OWNER_GROUP": "第2班",
-                                                    "PRIORITY": 200, "NOTE": "モックの組織の関心地域（管理番号は保存時に付番）"}),
+                                                    "PRIORITY": 200, "NOTE": "モックの共有の関心地域（管理番号は保存時に付番）"}),
 ]
 #: 地域のカテゴリー (TBL_AREA_CATEGORY): id, name, English name, parent, order, colour.
 AREA_CATEGORIES = [
@@ -492,6 +492,34 @@ BUILDING_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "BUILDING_ID":
 BUILDING3D_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "BUILDING_NAME": S, "LOD": I, "BASE_ELEVATION": D, "SOURCE": S, "SOURCE_DATE": T}
 AREA_LINK_FIELDS = {"BUILDING_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": {"type": S, "length": 64}, "LINK_KIND": {"type": S, "length": 16},
                     "SOURCE": S, "NOTE": {"type": S, "length": 1000}}
+#: 組織台帳 (TBL_ORGANIZATION) and its links (TBL_ORG_LINK; core/organizations.py, 2026-11-30): the other side's units and companies.
+ORG_FIELDS = {"ORG_ID": {"type": S, "length": 64}, "ORG_NAME": S, "ORG_NAME_EN": S, "NAME_KANA": S, "NAME_ALIAS": {"type": S, "length": 1000},
+              "PARENT_ID": {"type": S, "length": 64}, "ORG_KIND": {"type": S, "length": 64}, "COUNTRY_CODE": {"type": S, "length": 8},
+              "ACTIVE": F, "SORT_ORDER": I, "NOTE": {"type": S, "length": 4000}}
+ORG_LINK_FIELDS = {"LINK_ID": {"type": S, "length": 64}, "ORG_ID": {"type": S, "length": 64}, "ITEM_TYPE": {"type": S, "length": 16},
+                   "ITEM_ID": S, "ITEM_LABEL": S, "LINK_KIND": {"type": S, "length": 32}, "START_AT": T, "END_AT": T, "SOURCE": S,
+                   "NOTE": {"type": S, "length": 2000}}
+#: id, name, English name, reading, other names, parent, kind, country, order, note.
+ORGANIZATIONS = [
+    ("ORG-SAMPLE01", "サンプル海軍", "Sample Navy", "さんぷるかいぐん", "", "", "軍", "JP", 1, "練習用の組織"),
+    ("ORG-SAMPLE02", "第1支援群", "1st Support Group", "だいいちしえんぐん", "1SG", "ORG-SAMPLE01", "軍", "JP", 1, ""),
+    ("ORG-SAMPLE03", "第2支援群", "2nd Support Group", "だいにしえんぐん", "2SG", "ORG-SAMPLE01", "軍", "JP", 2, ""),
+    ("ORG-SAMPLE04", "サンプル造船", "Sample Shipbuilding", "さんぷるぞうせん", "", "", "企業", "JP", 2, "□□ の改修を請け負う"),
+]
+
+
+def org_links(now: int) -> list[dict]:
+    """The sample links: □□ (its 所属 text is empty: linked here) and its yard, 横須賀本港 and the warehouse of the 1st group
+    (△△ keeps its 所属 as text, for 「所属の文字から紐付け…」)."""
+    rows = [("ORG-SAMPLE03", "member", str(uuid.UUID(int=9001)), "□□", "所属", None),
+            ("ORG-SAMPLE04", "member", str(uuid.UUID(int=9001)), "□□", "関連", now - 200 * DAY),
+            ("ORG-SAMPLE02", "namedArea", "NA-000102", "横須賀本港", "拠点", None),
+            ("ORG-SAMPLE02", "building", "BLD-0001", "倉庫（サンプル）", "使用", None)]
+    return [{"attributes": {"LINK_ID": str(uuid.UUID(int=9400 + k)), "ORG_ID": o, "ITEM_TYPE": t, "ITEM_ID": i, "ITEM_LABEL": label,
+                            "LINK_KIND": kind, "START_AT": start, "END_AT": None, "SOURCE": "モック", "NOTE": None}}
+            for k, (o, t, i, label, kind, start) in enumerate(rows)]
+
+
 #: Where the sample buildings stand (横須賀本港, NA-000102): metres east and north of it below.
 SIGHT_ORIGIN = (139.7550, 35.2950)
 
@@ -581,7 +609,7 @@ TAXONOMY_ROWS = [
 
 #: The individuals that say something of themselves: class, name, other names, specifications (JSON), note.
 TAXONOMY_MEMBER_ROWS = [
-    ("船舶 > 支援船 > 〇〇級", "△△", "AA-101,Sankaku", '{"番号":"101","拠点":"横須賀","状態":"現役"}', ""),
+    ("船舶 > 支援船 > 〇〇級", "△△", "AA-101,Sankaku", '{"番号":"101","所属":"第1支援群","拠点":"横須賀","状態":"現役"}', ""),
     ("船舶 > 支援船 > 〇〇級", "□□", "AA-102", '{"番号":"102","拠点":"呉","状態":"改修中"}', "2026 年度まで改修"),
 ]
 
@@ -740,6 +768,12 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 3, "name": "建物の 3D", "geometryType": "multipatch", "fields": BUILDING3D_FIELDS, "features": feats(sight["buildings3d"])},
             {"id": 4, "name": "建物と地名の紐付け", "fields": AREA_LINK_FIELDS, "features": feats(sight["areaLinks"])},
             {"id": 5, "name": "建物の変更記録", "geometryType": "polygon", "fields": BUILDING_CHANGE_FIELDS, "features": feats(sight["changes"])}]},
+        {"name": "Organizations", "layers": [
+            {"id": 0, "name": "組織台帳", "fields": ORG_FIELDS, "features": feats([
+                {"attributes": {"ORG_ID": i, "ORG_NAME": n, "ORG_NAME_EN": ne, "NAME_KANA": k, "NAME_ALIAS": a or None, "PARENT_ID": p or None,
+                                "ORG_KIND": kind, "COUNTRY_CODE": c, "ACTIVE": 1, "SORT_ORDER": o, "NOTE": note or None}}
+                for i, n, ne, k, a, p, kind, c, o, note in ORGANIZATIONS])},
+            {"id": 1, "name": "組織の紐付け", "fields": ORG_LINK_FIELDS, "features": feats(org_links(now))}]},
         {"name": "Roles", "layers": [{"id": 0, "name": "担当", "fields": USER_ROLE_FIELDS, "features": []}]},
         {"name": "Usage", "layers": [{"id": 0, "name": "機能の使われ方", "fields": FEATURE_USE_FIELDS, "features": []}]},
         {"name": "Glossary", "layers": [{"id": 0, "name": "備考の単語集", "fields": GLOSSARY_FIELDS, "features": feats([
@@ -927,9 +961,11 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "buildings": {{ "url": "{rest}/Sight/FeatureServer/2", "changes": "{rest}/Sight/FeatureServer/5",
                  "threeD": "{rest}/Sight/FeatureServer/3", "areaLinks": "{rest}/Sight/FeatureServer/4",
                  "openings": "{rest}/Sight/FeatureServer/0" }},
+  // 組織台帳（ドック「組織」: 相手方の部隊・機関・企業。個体・モノ・観測記録・地名・建物・イベント・参考情報に紐付ける）
+  "organizations": {{ "url": "{rest}/Organizations/FeatureServer/0", "links": "{rest}/Organizations/FeatureServer/1" }},
   // 見通し（ドック「見通し」: 見たい点の表。建物と口は buildings の表）
   "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},
-  // 組織の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「組織」で全員が編集）
+  // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「組織」で全員が編集）
   "namedAreas": {{ "url": "{rest}/Alerts/FeatureServer/3", "categories": "{rest}/Alerts/FeatureServer/5",
                   "countries": "{rest}/Alerts/FeatureServer/4" }},
   // 個人の関心地域・地点（持ち主の列で一人ずつ。新着画像のカードの「写っている地物」のいちばん上に）

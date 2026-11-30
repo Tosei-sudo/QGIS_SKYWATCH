@@ -70,7 +70,7 @@ class DraftHost:
     def named_areas(self, then: Callable[[list, str], None]) -> None:
         """The named areas (read in a task, kept 10 minutes), then `then(areas, why none)`."""
         config = self.context.config
-        # The named area layer of `namedAreas` (組織の関心地域, its areas of interest too: a request's area may be one),
+        # The named area layer of `namedAreas` (共有の関心地域, its areas of interest too: a request's area may be one),
         # else that of the observation export or the 通報.
         org = named_area_settings(config)
         source = org.areas if org is not None else settings_for(config.observation_exports, config.alert_reports).named_areas
@@ -417,7 +417,7 @@ class RequestDraftRow(QObject):
             template = applied(self.form.value(), draft, keys, text, note)
             named = replace(draft, values={**draft.values, "name": template.name, "kind": template.kind})
             names = batch_names(named, [c.place for c in chosen])
-            # A place of the named area layer: its request linked to it (組織の関心地域).
+            # A place of the named area layer: its request linked to it (共有の関心地域).
             items = [(name, [list(x) for x in c.rings], c.kind,
                       {"link": {"named_area_id": c.area_id, "area_follow": True}} if c.area_id else {})
                      for name, c in zip(names, chosen)]

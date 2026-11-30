@@ -1,5 +1,5 @@
 """
-Requests made from the organisation's areas (組織の関心地域, tsudo 2026-11-24):
+Requests made from the organisation's areas (共有の関心地域, tsudo 2026-11-24):
 the request keeps the area's 管理番号 and whether its area follows the area's
 shape, in the ledger, the history, the layers written out and back, and the
 drafts from a request's text.

@@ -1,5 +1,5 @@
 """
-撮像依頼 from the organisation's areas (組織の関心地域, tsudo 2026-11-24:
+撮像依頼 from the organisation's areas (共有の関心地域, tsudo 2026-11-24:
 「撮像依頼をネームドエリアから簡単に出せるように」): the 「組織」 tab's
 「撮像依頼…」 (one area, or several in one form), the map's 「この地域で撮像依頼…」
 (the smallest area first where they overlap) and the form's 「地域から…」; the
@@ -201,7 +201,7 @@ def test_the_map_and_the_form_choose_an_area(plugin):
     requests.form.close()
     # Nothing there: said.
     requests.request_at(150.0, 10.0)
-    assert wait_for(lambda: any("地名・組織の関心地域なし" in w.text() for w in iface.bar.items()))
+    assert wait_for(lambda: any("地名・共有の関心地域なし" in w.text() for w in iface.bar.items()))
 
     # The form's 「地域から…」: found by よみがな, its name and shape taken.
     requests.edit(new=True)

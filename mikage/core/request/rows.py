@@ -152,7 +152,7 @@ def request_of_row(values: dict, roles: dict, rings: list, shape_kind: str, exis
         times_min=_count(get("timesMin")) or 1, times_max=_count(get("timesMax")),
         times_gap=_number(get("timesGap")) if (_number(get("timesGap")) or 0) >= 0 else None,
         shape_kind=_choice(get("shapeKind"), SHAPE_KINDS, shape_kind),
-        # A layer without the items keeps the request's link to its area (組織の関心地域).
+        # A layer without the items keeps the request's link to its area (共有の関心地域).
         named_area_id=_text(get("namedAreaId")) if "namedAreaId" in roles else (existing.named_area_id if existing else ""),
         area_follow=(bool(_number(get("areaFollow"))) if "areaFollow" in roles else bool(existing and existing.area_follow)),
         requester=_text(get("requester")), note=_text(get("note")),

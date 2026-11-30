@@ -1,5 +1,5 @@
 """
-組織の関心地域 (tsudo, 2026-11-24: 「個人のAOIはあるんだけど、組織のAOIを整理
+共有の関心地域 (tsudo, 2026-11-24: 「個人のAOIはあるんだけど、組織のAOIを整理
 したいので、ネームドエリアを拡張する感じで、属性を横展開したい」): the named
 area layer (TBL_NAMED_AREA: the 地名 of 通報 and 観測記録) also holds the
 organisation's areas of interest, with more attributes. No new layer: one row
@@ -55,7 +55,7 @@ DEFAULT_CATEGORY_FIELDS = {
 DEFAULT_ID_PREFIX = "NA-"
 DEFAULT_ID_DIGITS = 6
 #: The heading on the cards and the dock's tab.
-DEFAULT_LABEL = "組織の関心地域"
+DEFAULT_LABEL = "共有の関心地域"
 #: An area's colour when neither it nor its category has one.
 DEFAULT_COLOR = "#0ea5e9"
 #: 重要度: as a request's (1 the highest … 1000; empty is 500).

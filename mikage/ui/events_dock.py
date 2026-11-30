@@ -34,13 +34,14 @@ from qgis.PyQt.QtCore import QDateTime, QPoint, Qt
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget,
-    QTableWidgetItem, QTabWidget, QWidget,
+    QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget,
+    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..core import audit, errors
 from ..core.catalog.api import record_of
 from ..core.esri import quote
+from ..core.organizations import EVENT as ORG_EVENT
 from ..core.events import (
     CLOSED, LISTED, OPEN, STATUSES, TYPE_LABELS, TYPES, Event, EventLink, LinkItem, add_links, counts, delete_event,
     export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
@@ -56,6 +57,7 @@ from .ports import Ports
 from .fit import fit_text
 from .list_views import column_menus
 from .flow_layout import FlowLayout
+from .org_widgets import OrgField
 
 TITLE = "イベント"
 
@@ -311,6 +313,14 @@ class EventsDock(PluginDock):
         self.event_note.setWordWrap(True)
         self.event_note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.body.addWidget(self.event_note)
+        # 組織 (組織台帳, 2026-11-30): the organisations of the event (関与), saved at once.
+        self.org_box = QGroupBox(self.tr("組織"))
+        ob = QVBoxLayout(self.org_box)
+        ob.setContentsMargins(6, 2, 6, 2)
+        self.org_field = OrgField(ports.organizations, add_tip=self.tr("このイベントを組織に紐付ける（関与など）"))
+        ob.addWidget(self.org_field)
+        self.org_box.hide()
+        self.body.addWidget(self.org_box)
         self.tabs = QTabWidget()
         self.item_tables: dict[str, QTableWidget] = {}
         self.item_columns: dict = {}
@@ -410,6 +420,15 @@ class EventsDock(PluginDock):
             if e.id == event_id:
                 self.table.selectRow(i)
                 return
+
+    def show_event(self, event_id: str) -> None:
+        """An event chosen (組織's linked items), the dock in front: read first when it is not listed."""
+        self.show()
+        self.raise_()
+        if any(e.id == event_id for e in self.shown):
+            self.choose(event_id)
+        else:
+            self.reload(keep=event_id)
 
     def current_type(self) -> str:
         """The type of the items' tab in front ('' for 「参考情報」)."""
@@ -543,6 +562,9 @@ class EventsDock(PluginDock):
             if e.note:
                 lines.append(e.note)
             self.event_note.setText("\n".join(lines))
+        if e is not None:
+            self.org_field.set_item(ORG_EVENT, e.id, e.name)
+        self.org_box.setVisible(e is not None and self.org_field.usable())
         for t in TYPES:
             links = self.links_of(e, t)
             table = self.item_tables[t]

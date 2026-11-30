@@ -49,8 +49,8 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDate, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..core import building_3d as b3
@@ -58,6 +58,7 @@ from ..core import building_shape as bs
 from ..core import buildings as bl
 from ..core import events as ev
 from ..core.named_areas import category_names, category_tree
+from ..core.organizations import BUILDING as ORG_BUILDING
 from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
@@ -69,6 +70,7 @@ from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .list_views import column_menus
+from .org_widgets import OrgField
 from .ports import Ports
 
 TITLE = "建物"
@@ -253,7 +255,7 @@ class BuildingsDock(PluginDock):
         super().__init__("SatObsBuildings", "建物", context, open_settings, parent)
         self.iface = iface
         self.canvas = iface.mapCanvas()
-        #: 組織の関心地域: the categories (用途) and the names of the named areas.
+        #: 共有の関心地域: the categories (用途) and the names of the named areas.
         self.org_areas = ports.org_areas
         #: The other features' ports (ui/ports.py): イベント, 参考情報, 撮像依頼 and 画像カタログ (つながり).
         self.events_port = ports.events
@@ -377,6 +379,14 @@ class BuildingsDock(PluginDock):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.body.addWidget(self.detail)
+        # 組織 (組織台帳, 2026-11-30): who uses or runs the building (使用・管理), saved at once.
+        self.org_box = QGroupBox(self.tr("組織"))
+        ob = QVBoxLayout(self.org_box)
+        ob.setContentsMargins(6, 2, 6, 2)
+        self.org_field = OrgField(ports.organizations, add_tip=self.tr("この建物を組織に紐付ける（使用・管理など）"))
+        ob.addWidget(self.org_field)
+        self.org_box.hide()
+        self.body.addWidget(self.org_box)
         self.lower_tabs = QTabWidget()
         self.history = QTableWidget(0, len(HISTORY_COLUMNS))
         self.history.setHorizontalHeaderLabels([self.tr(c) for c in HISTORY_COLUMNS])
@@ -848,6 +858,9 @@ class BuildingsDock(PluginDock):
         if b is not None:
             self._read_details(b)
         self._show_detail()
+        if b is not None:
+            self.org_field.set_item(ORG_BUILDING, b.id, b.label)
+        self.org_box.setVisible(b is not None and self.org_field.usable())
         self._update_buttons()
         self.draw()
         # 「立体の編集」 open: it follows the building chosen (asking first about changes not saved).

@@ -15,8 +15,8 @@ colour, note, 「形を描き直す」. 「削除」 deletes the chosen ones (as
 two layers 「関心地点」「関心地域」, each item in its colour (remembered: shown
 again when QGIS starts or another project opens, once the person has items).
 
-The tab 「組織」 (2026-11-24) is the organisation's areas of interest
-(ui/org_areas_panel.py); 「組織の地域にする…」 hands a person's own area to it.
+The tab 「共有」 (2026-11-24; 「組織」 until 2026-11-30) is the organisation's areas of interest
+(ui/org_areas_panel.py); 「共有の地域にする…」 hands a person's own area to it.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ from .org_areas_panel import OrgAreasPanel
 
 #: Whether the items are kept on the map (the person's choice; on until turned off).
 ON_MAP_KEY = "interestsOnMap"
-#: The tab shown last (0 「自分」, 1 「組織」).
+#: The tab shown last (0 「自分」, 1 「共有」).
 TAB_KEY = "interestsTab"
 
 
@@ -69,7 +69,7 @@ class InterestsDock(PluginDock):
         #: The layers are being taken away by the plugin itself (not the person turning them off).
         self._removing = False
 
-        # 「自分」 (the person's own items) and 「組織」 (the organisation's areas of interest, ui/org_areas_panel.py) as tabs.
+        # 「自分」 (the person's own items) and 「共有」 (the organisation's areas of interest, ui/org_areas_panel.py) as tabs.
         outer = self.body
         self.tabs = QTabWidget()
         mine = QWidget()
@@ -113,7 +113,7 @@ class InterestsDock(PluginDock):
             ("delete", self.tr("削除"), self.tr("選んだものを削除"), self.delete, False),
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだものへ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("「関心地点」「関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"), self._map_toggled, True),
-            ("org", self.tr("組織の地域にする…"), self.tr("選んだ地域を組織の関心地域として登録（「組織」のタブで名前・カテゴリーなどを入れて保存。自分の地域は残る）"),
+            ("org", self.tr("共有の地域にする…"), self.tr("選んだ地域を共有の関心地域として登録（「共有」のタブで名前・カテゴリーなどを入れて保存。自分の地域は残る）"),
              self.to_org, False),
         ]:
             b = QPushButton(text)
@@ -175,7 +175,7 @@ class InterestsDock(PluginDock):
         self.org: Optional[OrgAreasPanel] = None
         if org_book is not None:
             self.org = OrgAreasPanel(iface, context, org_book, self.reveal)
-            self.tabs.addTab(self.org, self.tr("組織"))
+            self.tabs.addTab(self.org, self.tr("共有"))
             self.tabs.setCurrentIndex(1 if qsettings.value(TAB_KEY, 0, type=int) == 1 else 0)
             org_book.changed.connect(self._update_buttons)
         self.tabs.currentChanged.connect(self._tab_changed)
@@ -262,7 +262,7 @@ class InterestsDock(PluginDock):
             self.org.shown_now()
 
     def to_org(self) -> None:
-        """The chosen area as a new organisation's area of interest, in the 「組織」 tab's form (the person's own kept)."""
+        """The chosen area as a new organisation's area of interest, in the 「共有」 tab's form (the person's own kept)."""
         chosen = self.chosen()
         if self.org is None or len(chosen) != 1 or chosen[0].kind != AREA or not chosen[0].has_shape:
             return

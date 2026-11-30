@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 組織: an organisation chart (one box above two), with a link to an item -->
+  <rect x="10" y="3" width="12" height="8" rx="1.5" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+  <path d="M16 11 v4 M8 15 h16 M8 15 v4 M24 15 v4" fill="none" stroke="#5b21b6" stroke-width="1.5"/>
+  <rect x="3" y="19" width="10" height="7" rx="1.5" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+  <rect x="19" y="19" width="10" height="7" rx="1.5" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.5"/>
+  <circle cx="24" cy="29" r="2.2" fill="#f97316" stroke="#9a3412" stroke-width="1"/>
+</svg>

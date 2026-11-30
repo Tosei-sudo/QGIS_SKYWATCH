@@ -60,19 +60,19 @@ class Images(Feature):
         host.central = None
         host.notice_feed = None
         host.interests = None
-        #: 組織の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the 「組織」 tab of 関心地域・地点 and the cards.
+        #: 共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the 「共有」 tab of 関心地域・地点 and the cards.
         host.org_areas = None
         host.similar_action = None
         # Its ports: 画像カタログ (to open and list images) and 通知 (the imaging plan's reminders).
         host.ports.catalog = lambda: host.docks.get("SatObsImageCatalog")
         host.ports.notices = lambda: host.docks.get("SatObsNotices")
-        # 組織の関心地域: the rows of the named area layer (撮像依頼 makes requests of them).
+        # 共有の関心地域: the rows of the named area layer (撮像依頼 makes requests of them).
         host.ports.org_areas = lambda: host.org_areas
 
     def start(self) -> None:
         # 個人の関心地域・地点: the person's own items, for their dock and the 新着画像 cards (qgis_io/interests_io.py).
         self.host.interests = InterestBook(self.context, self.window())
-        # 組織の関心地域: the named area layer's areas of interest, for the same dock's 「組織」 and the cards (qgis_io/org_areas_io.py).
+        # 共有の関心地域: the named area layer's areas of interest, for the same dock's 「共有」 and the cards (qgis_io/org_areas_io.py).
         self.host.org_areas = OrgAreaBook(self.context, self.window())
 
     def dock_specs(self) -> dict:
@@ -122,10 +122,12 @@ class Images(Feature):
         # a building's state change too (tsudo 2026-11-30 「通報の方にも入れようやっぱり」).
         notices.buildings.open_building = self._open_building
         notices.alerts.open_change = self._open_change
-        # 組織の関心地域's 「撮像依頼…」 and each area's requests: those of 撮像依頼 (read again there: counted again).
+        # 共有の関心地域's 「撮像依頼…」 and each area's requests: those of 撮像依頼 (read again there: counted again).
         interests = docks.get("SatObsInterests")
         if interests is not None and interests.org is not None:
             interests.org.requests = self.ports.requests
+            # 組織台帳: the area's 「組織」.
+            interests.org.organizations = self.ports.organizations
             host.signals.requests_read.connect(interests.org.requests_read)
         # 通知 ▸ 通報: reports polled from the log table are highlighted in 観測記録 and open there.
         observations = self.ports.observations()
@@ -159,7 +161,7 @@ class Images(Feature):
             self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックが使えない）"))
 
     def _category_names(self) -> dict:
-        """The 用途 names by id (casefolded) of 組織の関心地域's categories (TBL_AREA_CATEGORY), as read."""
+        """The 用途 names by id (casefolded) of 共有の関心地域's categories (TBL_AREA_CATEGORY), as read."""
         book = self.host.org_areas
         return {c.id.casefold(): c.name for c in (book.categories if book is not None else [])}
 

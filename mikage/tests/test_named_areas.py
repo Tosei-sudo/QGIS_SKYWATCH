@@ -1,4 +1,4 @@
-"""組織の関心地域 (2026-11-24): the named area layer's new attributes, 管理番号 given on saving, and the categories."""
+"""共有の関心地域 (2026-11-24): the named area layer's new attributes, 管理番号 given on saving, and the categories."""
 import pytest
 
 from mikage.core.config import parse_config

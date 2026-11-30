@@ -444,7 +444,7 @@ class RequestForm(QDialog):
         # The names of the layer's features (or the plan's targets) in a batch: shown as written, never as HTML.
         self.area_label = plain_label(QLabel())
         al.addWidget(self.area_label)
-        # 組織の関心地域 (2026-11-24): an area of the named area layer as the request's area, the request linked to it.
+        # 共有の関心地域 (2026-11-24): an area of the named area layer as the request's area, the request linked to it.
         #: The areas (qgis_io/org_areas_io.OrgAreaBook; None without the layer), the area's request saved last.
         self.areas = known.get("areas")
         self.previous: Optional[Callable] = known.get("previous")
@@ -452,7 +452,7 @@ class RequestForm(QDialog):
         self.area_id = ""
         link = FlowLayout()
         self.area_button = QPushButton(self.tr("地域から…"))
-        self.area_button.setToolTip(self.tr("地名・組織の関心地域から選んで、その形を範囲に（名前・依頼グループ・優先度も地域のものに。"
+        self.area_button.setToolTip(self.tr("地名・共有の関心地域から選んで、その形を範囲に（名前・依頼グループ・優先度も地域のものに。"
                                             "地域とつながり、地域の形が直されたら範囲も合わせる）"))
         self.area_button.clicked.connect(lambda _on=False: self.choose_area())
         self.link_label = plain_label(QLabel())
@@ -775,7 +775,7 @@ class RequestForm(QDialog):
         self.canvas.refresh()
         self._chances_changed()
 
-    # --- 組織の関心地域 ------------------------------------------------------------------------------
+    # --- 共有の関心地域 ------------------------------------------------------------------------------
 
     def _area_name(self, area_id: str) -> str:
         area = self.areas.find_id(area_id) if self.areas is not None and area_id and self.areas.areas is not None else None

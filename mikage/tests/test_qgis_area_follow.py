@@ -1,6 +1,6 @@
 """
-地域の形に合わせる in QGIS (組織の関心地域, tsudo 2026-11-24): an area saved
-with a new shape in the 「組織」 tab moves its requests at once (the results
+地域の形に合わせる in QGIS (共有の関心地域, tsudo 2026-11-24): an area saved
+with a new shape in the 「共有」 tab moves its requests at once (the results
 window, its undo), an area changed elsewhere is marked in the 「撮像依頼」 list
 and followed before 「計算」 (only when the layer was edited since), and the
 rows handed out with the area before say so in 「撮像予定」.
@@ -104,7 +104,7 @@ def plugin(tmp_path, monkeypatch, request):
 
 
 def make_request(p, name="横須賀港", follow=True):
-    """A request made from an area in the 「組織」 tab (following its shape unless `follow` is False)."""
+    """A request made from an area in the 「共有」 tab (following its shape unless `follow` is False)."""
     requests = p.api.requests
     panel = panel_of(p)
     assert wait_for(lambda: requests.loaded)
@@ -250,7 +250,7 @@ def test_a_row_handed_out_with_the_area_before_is_a_candidate_to_write_again(plu
         history.add({"RUN_ID": "RUN", "TARGET_DAY": today, "REQ_ID": following.id, "REQ_NAME": following.name + adoption,
                      "RESULT": "採用", "CAPTURED": "未判定", "SYSTEM": "SYS-A", "ADOPTION": adoption, "NAMED_AREA_ID": "NA-000101"},
                     {"rings": [RING]})
-    # The area changes and its request follows it (saved in the 「組織」 tab).
+    # The area changes and its request follows it (saved in the 「共有」 tab).
     panel = panel_of(p)
     redraw(panel, "横須賀港", [BIGGER])
     panel.save()

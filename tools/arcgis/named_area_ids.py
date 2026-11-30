@@ -1,6 +1,6 @@
 """地名（TBL_NAMED_AREA）の管理番号 NAMED_AREA_ID を自動で付ける仕組みを作る（ArcGIS Pro の ArcPy）。
 
-2026-11-24 tsudo「自動採番が欲しい」「全てに付番すること」。プラグインの組織の関心地域（docs/features/images.md）と
+2026-11-24 tsudo「自動採番が欲しい」「全てに付番すること」。プラグインの共有の関心地域（docs/features/images.md）と
 同じ形 `NA-000123` の番号を、行を足したとき（管理番号が空のとき）にジオデータベースが付ける。
 
 使い方（ArcGIS Pro の Python で。データ所有者のユーザーで接続した .sde を渡す）:

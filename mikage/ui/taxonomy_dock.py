@@ -41,9 +41,12 @@ from ..core.obs.api import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, kind_of, level_name, member_names, member_photos_at, member_specs_at,
     name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within,
 )
+from ..core.organizations import MEMBER
 from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_tip
+from .org_affiliation_dialog import AffiliationDialog
+from .org_widgets import OrgField
 from .flow_layout import FlowLayout
 from .fold import Fold
 
@@ -112,8 +115,21 @@ class ClassTree(QTreeWidget):
         self._dropped(kind, target.data(0, KIND_ROLE), zone, member, target.data(0, MEMBER_ROLE))
 
 
+def _give_id(book, path: list[str], name: str):
+    """An individual saved as it is (its note set again), which gives it an id when it has none."""
+    t = find(book.taxonomy(), path)
+    return book.update_member(path, name, note=(t.member(name).note or "") if t is not None else "")
+
+
+#: The individuals' specification that 組織台帳 took over (tsudo 2026-11-30): kept as text, read only, once it is there.
+AFFILIATION = "所属"
+
+
 class TaxonomyDock(PluginDock):
     """Editing the classification of the chosen observation store."""
+
+    #: 組織台帳's port (ui/ports.Ports.organizations; set by features/observations.py), None without it.
+    organizations: Optional[Callable[[], object]] = None
 
     def __init__(self, iface, context: PluginContext, open_settings: Callable[[], None], observations, parent: Optional[QWidget] = None):
         super().__init__("SatObsTaxonomy", "分類体系の編集", context, open_settings, parent)
@@ -339,6 +355,12 @@ class TaxonomyDock(PluginDock):
         self.member_specs_box = QGroupBox(tr("諸元（空欄は分類の値）"))
         self.member_specs_form = QFormLayout(self.member_specs_box)
         f.addRow(self.member_specs_box)
+        # 組織 (組織台帳, 2026-11-30): the individual's 所属 and other organisations, with their dates.
+        self.member_org_label = QLabel(tr("組織"))
+        self.member_org = OrgField(lambda: self._org_ledger(),
+                                   add_tip=tr("この個体を組織に紐付ける（所属など。移ったときは前の紐付けに「いつまで」を入れて新しく足す）"))
+        f.addRow(self.member_org_label, self.member_org)
+        self.member_org_label.hide()
         self.member_photos_box = QGroupBox(tr("参考写真"))
         pl = QVBoxLayout(self.member_photos_box)
         self.member_photo_list = QWidget()
@@ -363,6 +385,9 @@ class TaxonomyDock(PluginDock):
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("変更"), "", self.apply_member))
         actions.addWidget(self._button(tr("個体を追加…"), tr("この個体の分類に既知の個体を追加"), self.ask_members))
+        self.affiliation_button = self._button(tr("所属の文字から紐付け…"), tr(
+            "諸元の「所属」に文字で書いた組織を、組織台帳の組織への紐付けにする（全部の個体をまとめて。文字は残る）"), self.link_affiliations)
+        actions.addWidget(self.affiliation_button)
         self.member_delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.member_delete_button)
         actions.addStretch(1)
@@ -658,6 +683,74 @@ class TaxonomyDock(PluginDock):
                 self.move_member(path, to, dst)
 
         self.obs.do(self.tr("個体の変更"), lambda b: b.update_member(path, name, new_name=new_name, specs=specs, note=note), done)
+
+    # ---- 組織 (組織台帳, 2026-11-30) ------------------------------------------
+
+    def _org_ledger(self):
+        return self.organizations() if self.organizations is not None else None
+
+    def _render_member_org(self, path: list[str], name: str, said) -> None:
+        shown = self.member_org.usable()
+        self.member_org_label.setVisible(shown)
+        self.affiliation_button.setVisible(shown)
+        if shown:
+            self.member_org.set_item(MEMBER, said.id or "", name, ensure_id=self._member_id_giver(path, name))
+
+    def _member_id_giver(self, path: list[str], name: str):
+        """An individual without an id (one written before 2026-11-12): saved once, which gives it one, then linked."""
+        def give(then: Callable[[str], None], failed: Callable[[str], None]) -> None:
+            def after(_to) -> None:
+                t = find(self.book.taxonomy(), path) if self.book is not None else None
+                member_id = t.member(name).id if t is not None else None
+                then(member_id) if member_id else failed(self.tr("個体「{n}」に ID が付かない（保存先に個体の表がないか）").format(n=name))
+
+            self.obs.do(self.tr("個体の ID"), lambda b: _give_id(b, path, name), after, failed=failed)
+        return give
+
+    def affiliation_texts(self) -> list:
+        """Every individual's 所属 written as text: (MEMBER_ID or 「分類\\0名前」 without one, 「名前（分類）」, text)."""
+        out = []
+        for t in self.book.taxonomy() if self.book is not None else []:
+            for name in t.members or []:
+                m = t.member(name)
+                text = ((m.specs or {}).get(AFFILIATION) or "").strip()
+                if text:
+                    out.append((m.id or f"{kind_of(t.path)}\0{name}", f"{name}（{t.path[-1]}）", text))
+        return out
+
+    def link_affiliations(self) -> Optional[AffiliationDialog]:
+        """「所属の文字から紐付け…」: the 所属 texts matched to organisations, linked once confirmed."""
+        led = self._org_ledger()
+        if led is None or self.book is None:
+            return None
+        if led.book is None:
+            led.load(lambda: self.link_affiliations())
+            self._say(self.tr("組織台帳を取得中…"))
+            return None
+        dialog = AffiliationDialog(led, self.affiliation_texts(), self._give_ids, self)
+        dialog.accepted.connect(lambda: self._say(self.tr("{n} 件の個体を組織に紐付けた").format(n=dialog.linked)))
+        dialog.setModal(True)
+        dialog.open()
+        return dialog
+
+    def _give_ids(self, keys: list, done: Callable[[dict], None], failed: Callable[[str], None]) -> None:
+        """Ids given to the individuals of 「分類\\0名前」 keys (each saved once); {key: id}."""
+        wanted = [(path_of(k.split("\0", 1)[0]), k.split("\0", 1)[1]) for k in dict.fromkeys(keys)]
+
+        def work(b) -> None:
+            for path, name in wanted:
+                _give_id(b, path, name)
+
+        def after(_r) -> None:
+            ids = {}
+            for path, name in wanted:
+                t = find(self.book.taxonomy(), path) if self.book is not None else None
+                member_id = t.member(name).id if t is not None else None
+                if member_id:
+                    ids[f"{kind_of(path)}\0{name}"] = member_id
+            done(ids)
+
+        self.obs.do(self.tr("個体の ID"), work, after, failed=failed)
 
     # ---- photos ------------------------------------------------------------
 
@@ -1150,7 +1243,10 @@ class TaxonomyDock(PluginDock):
         fields = [f for f in book.spec_fields if f.name != ALIAS_FIELD and (f.offered(path, True) or f.name in own)]
         extra = [k for k in own if k != ALIAS_FIELD and not any(f.name == k for f in book.spec_fields)]
         self._member_spec_inputs = {}
+        orgs = self.member_org.usable()
         for f in [*fields, *(SpecField(k, "text") for k in extra)]:
+            if f.name == AFFILIATION and orgs and not own.get(f.name):
+                continue  # 組織 below
             box = QLineEdit(own.get(f.name, ""))
             above = inherited.get(f.name)
             if above and kind_of(above[1]) != kind_of([*path, name]):
@@ -1160,6 +1256,10 @@ class TaxonomyDock(PluginDock):
                 box.setPlaceholderText("読点区切り")
             box.returnPressed.connect(self.apply_member)
             box.setEnabled(kept)
+            if f.name == AFFILIATION and orgs:
+                # Kept as written (2026-11-30): the organisation is the link below, 「所属の文字から紐付け…」 makes it.
+                box.setReadOnly(True)
+                box.setToolTip(self.tr("文字で書いた所属（そのまま残す）。組織は下の「組織」で紐付ける（「所属の文字から紐付け…」でまとめて）"))
             self.member_specs_form.addRow(f"{f.name}（{f.unit}）" if f.unit else f.name, box)
             self._member_spec_inputs[f.name] = box
         if not self._member_spec_inputs:
@@ -1167,6 +1267,7 @@ class TaxonomyDock(PluginDock):
         for w in (self.member_alias_input, self.member_note_input, self.member_photos_box):
             w.setEnabled(kept)
         self.member_note_input.setPlainText(said.note or "")
+        self._render_member_org(path, name, said)
         self.member_photo_layout.clear()
         photos, source = member_photos_at(taxa, path, name)
         mine = kind_of(source) == kind_of([*path, name])

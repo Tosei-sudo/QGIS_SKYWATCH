@@ -65,6 +65,7 @@ class FormPart:
         for w in (self.quantity_label, self.quantity_row):
             w.setVisible(self.book.keeps_quantity())
         self._building_opened(lon, lat, editing, source)
+        self._render_record_org()
         self.delete_button.setVisible(editing is not None)
         self.alert_button.setVisible(editing is not None and self.context.config.alert_reports is not None)
         self.absent_button.setVisible(known is not None)
@@ -383,6 +384,7 @@ class FormPart:
                 self.object_input.setText(name)
         hit = self.book.find_member(name) if name else None
         self._render_member_hint(name, hit)
+        self._render_record_org()
         flow = self.book.flow_by_name(name)
         if flow is None:
             if hit is not None and kind_of(hit.path) != self.kind_input.text().strip():

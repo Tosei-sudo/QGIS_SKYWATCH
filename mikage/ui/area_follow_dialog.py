@@ -1,8 +1,8 @@
 """
-「範囲の変更記録」 (地域の形に合わせる, 組織の関心地域, tsudo 2026-11-24): what
+「範囲の変更記録」 (地域の形に合わせる, 共有の関心地域, tsudo 2026-11-24): what
 MIKAGE did to the requests made from an area when the area's shape was
 changed (更新・保留・対象外, and those not following it: 形が違う), as just
-done after an area was saved in 組織の関心地域, or as logged in the change
+done after an area was saved in 共有の関心地域, or as logged in the change
 table (`requestStores[].areaChanges`, TBL_REQUEST_AREA_CHANGE). A 更新, the
 request's last change, can be undone: the request's area before comes back
 and it no longer follows its area (core/request/area_follow.py).

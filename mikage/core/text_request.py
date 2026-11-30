@@ -808,7 +808,7 @@ class AreaChoice:
     #: 範囲 or 点 (as a request's shape).
     kind: str
     source: str
-    #: A named area's 管理番号 (NAMED_AREA_ID): the request made of it is linked to it (組織の関心地域); "" otherwise.
+    #: A named area's 管理番号 (NAMED_AREA_ID): the request made of it is linked to it (共有の関心地域); "" otherwise.
     area_id: str = ""
 
 

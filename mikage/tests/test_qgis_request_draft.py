@@ -170,7 +170,7 @@ def test_two_places_made_into_two_requests(plugin):
 
 
 def test_a_place_of_the_organisations_areas_links_the_request(plugin):
-    """組織の関心地域 (2026-11-24): a place of the named area layer (`namedAreas`) links the request to its area."""
+    """共有の関心地域 (2026-11-24): a place of the named area layer (`namedAreas`) links the request to its area."""
     p, iface, fake, tmp_path = plugin
     dock, loaded = _setup(p, fake, tmp_path, [REPLY], org=True)
     form = _new_form(dock)
