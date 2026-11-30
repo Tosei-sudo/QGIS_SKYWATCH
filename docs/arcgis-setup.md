@@ -7,7 +7,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `mikage_schema.py` | テーブル・属性の定義（docs/admin/esri-tables.md の表と同じ。テストで照合） | 標準ライブラリだけ |
 | `create_tables.py` | テーブル・フィーチャクラスを作る・足りない属性を足す・インデックス・権限 | ArcGIS Pro の ArcPy |
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
-| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)） | ArcGIS Pro の ArcPy |
+| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
 どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダに置く。
@@ -362,6 +362,21 @@ COMMIT;
 - 書き込みは 1 回の編集で行う。途中でエラーになれば「× TBL_…（…）の「…」で止まった: …」と出し、.sde ではその回の書き込みを全部取り消す（表は元のまま。ファイル ジオデータベースでは止まる前に書いたものが残る）
 
 OSM のデータは ODbL（© OpenStreetMap contributors）。表やそこから作った図を外に出すときは出典を書く。
+
+### 台帳の数値から 3D を作り直す（ArcGIS Pro）
+
+プラグインの「立体の編集」（ドック「建物」）は、保存のとき台帳の数値と口から作った 3D を `TBL_BUILDING_3D` にも書く。サービスがマルチパッチの編集を受けない（編集が無効・形を変えられない設定・サーバーが断った）ときは、台帳の数値（屋根の形・棟の向き・棟と軒の高さ・階数）と口だけ保存し、「3D の表には書かなかった」と理由を出す（見通しは台帳の数値から形を作るので、窓の計算はそのままでよい）。3D の表も合わせたいときは、ArcGIS Pro の Python で台帳から作り直す（2026-11-30 tsudo のカード「プラグインからも書く」: 受けないサーバーではこのスクリプトで）:
+
+```bat
+%PROPY% import_buildings.py --from-ledger --workspace C:\gis\connections\mikage_owner.sde --dry-run
+%PROPY% import_buildings.py --from-ledger --workspace C:\gis\connections\mikage_owner.sde
+%PROPY% import_buildings.py --from-ledger --workspace C:\gis\connections\mikage_owner.sde --ids BLD-0001,BLD-0002
+```
+
+- 屋根の形（`ROOF_SHAPE`）のある建物（`--ids` でその建物だけ）の 3D を、台帳の屋根の形・棟の向き・棟と軒の高さと口（`TBL_BUILDING_OPENING`）から作り、`TBL_BUILDING_3D` のその建物の行を入れ替える。`SOURCE` は「MIKAGE（数値から）」、`BASE_ELEVATION` は台帳の地面の標高
+- 形の作り方はプラグインと同じ（`mikage/core/building_shape.py` を読む。MIKAGE のフォルダーの `tools/arcgis` から実行するか、`building_shape.py` をスクリプトの隣に置く）。同じ数値ならプラグインが書く形と同じになることをテストで確かめている
+- 屋根の形のない建物の 3D（OSM・ArcGIS Pro で作ったもの）はそのまま。マルチパッチの書き方は上の取り込みと同じ（`--method`）
+- `--dry-run` で数（屋根の形のある建物・口）と形のメモだけ出す。`TBL_BUILDING` に `ROOF_SHAPE` がなければ止まる（`create_tables.py` をもう一度実行する）
 
 ## うまくいかないとき
 

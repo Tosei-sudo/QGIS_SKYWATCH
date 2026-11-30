@@ -217,6 +217,13 @@ class BuildingsPort(Protocol):
         """The building of a change (TBL_BUILDING_CHANGE's CHANGE_ID: 通報's row of a building) shown and chosen."""
 
 
+class ShadowPort(Protocol):
+    """影から高さ (ui/shadow_dock.py): 「立体の編集」 takes its last height as the ridge."""
+
+    def last_height(self) -> Optional[tuple]:
+        """The last height measured (m) and the image it was measured on ("" unknown); None before one."""
+
+
 class NoticesPort(Protocol):
     """通知 (ui/notices_dock.py)."""
 
@@ -259,6 +266,7 @@ class Ports:
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
         self.analysis: Callable[[], Optional[AnalysisPort]] = _none
+        self.shadow: Callable[[], Optional[ShadowPort]] = _none
 
 
 class PluginEvents(QObject):
