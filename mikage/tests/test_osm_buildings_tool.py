@@ -220,8 +220,26 @@ def test_tags_and_the_query():
     assert q.startswith("[out:json]") and '(35.2900000,139.7500000,35.3000000,139.7600000)' in q and 'way["building:part"]' in q
 
 
+def _multipatch_json(b: dict, form: str, base: float = 0.0) -> dict:
+    """サービスが返しうるマルチパッチの Esri JSON（面ごとの輪・外側と内側の輪のパーツ・三角形のパーツ）。プラグインはどれも読む。"""
+    sr = {"wkid": 4326}
+    lifted = lambda ring: [[p[0], p[1], float(p[2]) + base] for p in ring]  # noqa: E731
+    if form == "rings":
+        return {"hasZ": True, "rings": [ib._closed(lifted(r)) for f in b["faces"] for r in f["rings"]], "spatialReference": sr}
+    if form == "parts":
+        parts = [{"type": "esriPatchTypeOuterRing" if i == 0 else "esriPatchTypeInnerRing", "points": ib._closed(lifted(r))}
+                 for f in b["faces"] for i, r in enumerate(f["rings"])]
+        return {"hasZ": True, "parts": parts, "spatialReference": sr}
+    pts = []
+    for f in b["faces"]:
+        flat = lifted([p for r in f["rings"] for p in r])
+        for t in f["triangles"]:
+            pts += [flat[t[0]], flat[t[1]], flat[t[2]]]
+    return {"hasZ": True, "parts": [{"type": "esriPatchTypeTriangles", "points": pts}], "spatialReference": sr}
+
+
 def _fake_service(file: dict, form: str):
-    """取り込みスクリプトが書く形（Esri JSON）で、建物と口を偽のサービスに入れる。"""
+    """サービスが返す形（Esri JSON）で、建物と口を偽のサービスに入れる。"""
     fake = FakeEsri()
     S, D, T, I = "esriFieldTypeString", "esriFieldTypeDouble", "esriFieldTypeDate", "esriFieldTypeSmallInteger"
     types = {n: S for n in DEFAULT_OPENING_FIELDS.values()}
@@ -237,7 +255,7 @@ def _fake_service(file: dict, form: str):
     for b in file["buildings"]:
         fake.layers[f"{REST}/2"].add({fp["id"]: b["id"], fp["height"]: b["height"], fp["base"]: 0.0, fp["state"]: ib.kind_state(b)},
                                      ib.footprint_json(b))
-        fake.layers[f"{REST}/3"].add({b3["id"]: b["id"], b3["lod"]: b["lod"], b3["base"]: 0.0}, ib.multipatch_json(b, form))
+        fake.layers[f"{REST}/3"].add({b3["id"]: b["id"], b3["lod"]: b["lod"], b3["base"]: 0.0}, _multipatch_json(b, form))
     for o in file["openings"]:
         fake.layers[f"{REST}/0"].add({op["id"]: o["id"], op["kind"]: o["kind"], op["building"]: o["building"], op["facing"]: o["facing"],
                                       op["bottom"]: o["bottom"], op["top"]: o["top"], op["state"]: "不明"}, ib.opening_json(o))
@@ -315,8 +333,10 @@ class _Geom:
 
 
 class _Cursor:
-    def __init__(self, rows, fields, where=None, adding=None):
-        self.rows, self.fields, self.adding = rows, fields, adding
+    oids = iter(range(1, 10 ** 9))
+
+    def __init__(self, rows, fields, where=None, refuse=None):
+        self.rows, self.fields, self.refuse = rows, fields, refuse
         self.picked = [r for r in rows if _matches(r, where)]
         self.deleted, self.current = [], None
 
@@ -342,9 +362,13 @@ class _Cursor:
 
     def insertRow(self, row):  # noqa: N802
         r = dict(zip(self.fields, row))
+        if self.refuse:
+            self.refuse(r)
         if "SHAPE@" in r and r["SHAPE@"] is not None:
             r["SHAPE@JSON"] = json.dumps(r["SHAPE@"].JSON)
+        r["OID@"] = next(self.oids)
         self.rows.append(r)
+        return r["OID@"]
 
 
 def _matches(row, where) -> bool:
@@ -370,30 +394,102 @@ def _matches(row, where) -> bool:
     return True
 
 
-def _arcpy(tables: dict):
+def read_multipatch_shapefile(path):
+    """シェープファイル（Esri Shapefile Technical Description の MultiPatch）を仕様どおりに読む: [(IDX, パーツ [(種類, [(x, y, z)])])]。"""
+    import struct
+
+    shp = open(path, "rb").read()
+    assert struct.unpack(">i", shp[:4])[0] == 9994 and struct.unpack("<2i", shp[28:36]) == (1000, 31)
+    assert struct.unpack(">i", shp[24:28])[0] * 2 == len(shp)
+    records, offsets, i = [], [], 100
+    while i < len(shp):
+        number, words = struct.unpack(">2i", shp[i:i + 8])
+        assert number == len(records) + 1
+        offsets.append((i // 2, words))
+        c = shp[i + 8:i + 8 + 2 * words]
+        i += 8 + 2 * words
+        if struct.unpack("<i", c[:4])[0] == 0:
+            records.append([])
+            continue
+        kind, x0, y0, x1, y1, nparts, npts = struct.unpack("<i4d2i", c[:44])
+        assert kind == 31
+        starts = struct.unpack(f"<{nparts}i", c[44:44 + 4 * nparts])
+        types = struct.unpack(f"<{nparts}i", c[44 + 4 * nparts:44 + 8 * nparts])
+        o = 44 + 8 * nparts
+        xy = struct.unpack(f"<{2 * npts}d", c[o:o + 16 * npts])
+        o += 16 * npts
+        zmin, zmax = struct.unpack("<2d", c[o:o + 16])
+        zs = struct.unpack(f"<{npts}d", c[o + 16:o + 16 + 8 * npts])
+        assert o + 16 + 8 * npts == len(c)  # no M
+        assert (x0, y0, x1, y1, zmin, zmax) == (min(xy[::2]), min(xy[1::2]), max(xy[::2]), max(xy[1::2]), min(zs), max(zs))
+        ends = list(starts[1:]) + [npts]
+        records.append([(types[k], [(xy[2 * j], xy[2 * j + 1], zs[j]) for j in range(starts[k], ends[k])]) for k in range(nparts)])
+    stem = os.path.splitext(path)[0]
+    shx = open(stem + ".shx", "rb").read()
+    assert shx[:24] == shp[:24] and shx[28:100] == shp[28:100] and struct.unpack(">i", shx[24:28])[0] * 2 == len(shx)
+    assert [struct.unpack(">2i", shx[100 + 8 * k:108 + 8 * k]) for k in range(len(records))] == offsets
+    dbf = open(stem + ".dbf", "rb").read()
+    count, head, size = struct.unpack("<IHH", dbf[4:12])
+    assert count == len(records) and dbf[32:35] == b"IDX" and dbf[43:44] == b"N" and dbf[head - 1:head] == b"\r" and dbf[-1:] == b"\x1a"
+    idx = [int(dbf[head + k * size + 1:head + (k + 1) * size]) for k in range(count)]
+    return list(zip(idx, records))
+
+
+def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb"):
+    """偽の ArcPy。refuse(path, row) は表が行を断る（例外）。shapes: パス → 形状の種類（表と違う形状の表）。"""
+    shapes = shapes or {}
+    shapefiles = []
+
     def as_shape(js, esri):
+        # Like ArcPy: points, multipoints, lines and polygons only.
         assert esri
         if "paths" in js:
             return _Geom("polyline", [p for path in js["paths"] for p in path], js)
-        if "parts" in js and js["parts"][0]["type"] != "esriPatchTypeTriangles":
-            # This ArcPy makes a multipatch from parts with ring types only.
-            return _Geom("multipatch", [p for part in js["parts"] for p in part["points"]], js)
         if "rings" in js:
             return _Geom("polygon", [p for r in js["rings"] for p in r], js)
-        raise RuntimeError("この形は読めない")
+        raise RuntimeError("Unsupported geometry type")
 
-    def cursor(kind):
-        def make(path, fields, where=None, spatial_reference=None):
-            return _Cursor(tables[path], fields, where)
-        return make
+    def search(path, fields, where=None, spatial_reference=None):
+        if path.lower().endswith(".shp"):
+            shapefiles.append(path)
+            rows = []
+            for idx, parts in read_multipatch_shapefile(path):
+                pts = [p for _kind, ring in parts for p in ring]
+                rows.append({"IDX": idx, "SHAPE@": _Geom("multipatch", pts, {"patches": parts}) if pts else None})
+            return _Cursor(rows, fields)
+        return _Cursor(tables[path], fields, where)
 
-    da = SimpleNamespace(SearchCursor=cursor("search"), UpdateCursor=cursor("update"),
-                         InsertCursor=lambda path, fields: _Cursor(tables[path], fields))
+    def describe(p):
+        if p == workspace:
+            return SimpleNamespace(workspaceType="LocalDatabase", connectionProperties=None)
+        t = _table(p)
+        shape = shapes.get(p, t.geometry.title() if t.geometry else None)
+        return SimpleNamespace(spatialReference=SimpleNamespace(factoryCode=4326, name="GCS_WGS_1984"), isVersioned=False,
+                               editorTrackingEnabled=False, **({"shapeType": shape} if shape else {}))
+
+    def create(gdb, name, kind, **kw):
+        tables[os.path.join(gdb, name)] = []
+
+    def delete(path):
+        tables.pop(path, None)
+
+    edits = []
+
+    class Editor:
+        def __init__(self, ws):
+            edits.append(("open", ws))
+
+        def __getattr__(self, name):
+            return lambda *a: edits.append((name,) + a)
+
+    da = SimpleNamespace(SearchCursor=search, UpdateCursor=lambda path, fields, where=None: _Cursor(tables[path], fields, where),
+                         InsertCursor=lambda path, fields: _Cursor(tables[path], fields, refuse=(lambda r: refuse(path, r)) if refuse else None),
+                         Editor=Editor)
     return SimpleNamespace(
         AsShape=as_shape, Exists=lambda p: p in tables, da=da, SpatialReference=lambda code: SimpleNamespace(factoryCode=code),
-        Describe=lambda p: SimpleNamespace(spatialReference=SimpleNamespace(factoryCode=4326), isVersioned=False, editorTrackingEnabled=False,
-                                           **({"shapeType": _table(p).geometry.title()} if _table(p).geometry else {})),
-        ListFields=lambda p: [SimpleNamespace(name=f.name, type="String") for f in schema_fields(p)],
+        Describe=describe, ListFields=lambda p: [SimpleNamespace(name=f.name, type="String") for f in schema_fields(p)],
+        env=SimpleNamespace(scratchGDB="C:\\temp\\scratch.gdb"), management=SimpleNamespace(CreateFeatureclass=create, Delete=delete),
+        shapefiles=shapefiles, edits=edits,
     )
 
 
@@ -428,8 +524,10 @@ def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     arcpy = _arcpy(tables)
     logged = []
     counts = ib.import_file(arcpy, file, ws, log=logged.append)
-    # rings make a polygon in this ArcPy: parts (outer and inner rings) taken for the 3D.
-    assert counts["method"] == "parts" and counts["shapes3d"] == 9 and any("parts: ○" in x for x in logged)
+    # The 3D through a multipatch shapefile (ArcPy's AsShape makes no multipatch), read back and deleted.
+    assert counts["method"] == "shapefile" and counts["shapes3d"] == 9 and any("shapefile: ○" in x for x in logged)
+    assert len(arcpy.shapefiles) == 1 and not os.path.exists(os.path.dirname(arcpy.shapefiles[0]))
+    assert counts["buildings3dAdded"] == 9 and counts.get("buildings3dFailed") == 0
     ledger, changes, b3, op = (tables[f"{ws}\\{t}"] for t in (ib.LEDGER, ib.CHANGE, ib.BUILDING3D, ib.OPENING))
     assert len(ledger) == 9 and len(b3) == 9 and len(op) == 2 and counts["ledgerAdded"] == 9 and counts["categories"] == 2
     row = next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1001")
@@ -499,3 +597,156 @@ def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     logged.clear()
     counts = ib.import_file(arcpy, file, ws, log=logged.append, dry_run=True)
     assert any(ib.BUILDING3D in x for x in logged) and counts["shapes3d"] == 0 and counts["links"] == 1
+
+
+# ---- 3D の書き込み・止まったとき・--check（2026-11-30 tsudo「SDE 書き込みツール、unsupported ジオメトリタイプエラー」） ----
+def _empty_tables(ws):
+    return {f"{ws}\\{t}": [] for t in ib.ALL_TABLES}
+
+
+def _snapshot(tables):
+    return {p: [sorted((k, str(v)) for k, v in r.items() if k != "SHAPE@") for r in rows] for p, rows in tables.items()}
+
+
+@needs_node
+def test_the_multipatch_shapefile_is_as_the_spec_says(made, tmp_path):
+    file = made["file"]
+    warehouse = next(b for b in file["buildings"] if b["id"] == "OSM-w1001")
+    parts = ib.patches_of(warehouse, 10.0)
+    # A face a ring (outer), the east door a hole of its wall (inner, the other way round), closed, lifted by the base.
+    assert [k for k, _ in parts] == [ib.OUTER_RING] * 3 + [ib.INNER_RING] + [ib.OUTER_RING] * 3
+    assert all(ring[0] == ring[-1] and len(ring) == 5 for _, ring in parts)
+    wall, door = (np.array(ib._normal(ring[:-1])) for _, ring in parts[2:4])
+    assert wall @ door < 0
+    lo, hi = ib.z_range(warehouse)
+    assert (min(p[2] for _, r in parts for p in r), max(p[2] for _, r in parts for p in r)) == (lo + 10, hi + 10)
+    # A hole the same way round as its face is turned.
+    face = {"faces": [{"rings": [[[0, 0, 0], [0.001, 0, 0], [0.001, 0.001, 0], [0, 0.001, 0]],
+                                 [[0.0002, 0.0002, 0], [0.0004, 0.0002, 0], [0.0004, 0.0004, 0], [0.0002, 0.0004, 0]]]}]}
+    (_, outer), (_, inner) = ib.patches_of(face)
+    assert np.array(ib._normal(outer[:-1])) @ np.array(ib._normal(inner[:-1])) < 0
+    # Too few points: the ring skipped (the face with it).
+    assert ib.patches_of({"faces": [{"rings": [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [1, 0, 0], [1, 1, 0]]]}]}) == []
+    records = [ib.patches_of(b) for b in file["buildings"]] + [[]]
+    path = str(tmp_path / "mp.shp")
+    ib.write_multipatch_shapefile(path, records)
+    got = read_multipatch_shapefile(path)
+    assert [i for i, _ in got] == list(range(len(records)))
+    assert [[(k, [tuple(p) for p in r]) for k, r in parts] for _, parts in got] == [
+        [(k, [tuple(p) for p in r]) for k, r in parts] for parts in records]
+    assert open(str(tmp_path / "mp.prj"), encoding="ascii").read().startswith('GEOGCS["GCS_WGS_1984"')
+
+
+@needs_node
+def test_the_multipatch_shapefile_reads_in_pyshp(made, tmp_path):
+    shapefile = pytest.importorskip("shapefile")
+    records = [ib.patches_of(b) for b in made["file"]["buildings"]]
+    ib.write_multipatch_shapefile(str(tmp_path / "mp.shp"), records)
+    r = shapefile.Reader(str(tmp_path / "mp.shp"))
+    assert r.shapeType == shapefile.MULTIPATCH and len(r) == len(records)
+    for k, parts in enumerate(records):
+        s = r.shape(k)
+        assert list(s.partTypes) == [kind for kind, _ in parts] and len(s.points) == sum(len(ring) for _, ring in parts)
+        assert r.record(k)[0] == k
+
+
+@needs_node
+def test_a_3d_the_table_refuses_is_left_and_the_rest_goes_in(made):
+    ws = "C:\\gis\\test.gdb"
+    tables = _empty_tables(ws)
+    file = json.loads(json.dumps(made["file"]))
+    ib.import_file(_arcpy(tables), file, ws, log=[].append)
+    b3 = tables[f"{ws}\\{ib.BUILDING3D}"]
+    before = {r["BUILDING_ID"]: r["OID@"] for r in b3}
+
+    def refuse(path, row):
+        if path.endswith(ib.BUILDING3D) and row["BUILDING_ID"] == "OSM-w1002":
+            raise RuntimeError("unsupported geometry type")
+
+    logged = []
+    counts = ib.import_file(_arcpy(tables, refuse), file, ws, log=logged.append)
+    after = {r["BUILDING_ID"]: r["OID@"] for r in b3}
+    # The house keeps its 3D from before; the others' replaced.
+    assert len(b3) == 9 and after["OSM-w1002"] == before["OSM-w1002"]
+    assert all(after[k] != before[k] for k in after if k != "OSM-w1002")
+    assert (counts["buildings3dAdded"], counts["buildings3dReplaced"], counts["buildings3dFailed"]) == (8, 8, 1)
+    assert any("3D を入れられなかった建物 1 棟" in x and "OSM-w1002: RuntimeError: unsupported geometry type" in x for x in logged)
+    # The table takes no 3D at all: given up after a few, the rest of the import done.
+    logged.clear()
+    ledger = tables[f"{ws}\\{ib.LEDGER}"]
+    next(b for b in file["buildings"] if b["id"] == "OSM-w1002")["height"] = 9
+    counts = ib.import_file(_arcpy(tables, lambda path, row: (_ for _ in ()).throw(RuntimeError("unsupported geometry type"))
+                                   if path.endswith(ib.BUILDING3D) else None), file, ws, log=logged.append)
+    assert {r["BUILDING_ID"]: r["OID@"] for r in b3} == after
+    assert counts["buildings3dAdded"] == 0 and counts["buildings3dFailed"] == 9
+    assert any(f"残り {9 - ib.GIVE_UP} 棟は試していない" in x for x in logged)
+    assert next(r for r in ledger if r["BUILDING_ID"] == "OSM-w1002")["HEIGHT_M"] == 9
+
+
+@needs_node
+def test_a_table_of_another_shape_is_not_written(made):
+    ws = "C:\\gis\\test.gdb"
+    tables = _empty_tables(ws)
+    logged = []
+    counts = ib.import_file(_arcpy(tables, shapes={f"{ws}\\{ib.BUILDING3D}": "Polygon"}), made["file"], ws, log=logged.append)
+    assert tables[f"{ws}\\{ib.BUILDING3D}"] == [] and "method" not in counts and len(tables[f"{ws}\\{ib.LEDGER}"]) == 9
+    assert any("TBL_BUILDING_3D（建物の 3D）: 形状がポリゴン（マルチパッチのはず" in x for x in logged)
+
+
+@needs_node
+def test_a_stop_says_which_table_and_undoes_the_edit(made):
+    ws = "C:\\gis\\connections\\mikage_owner.sde"
+    tables = _empty_tables(ws)
+
+    def refuse(path, row):
+        if path.endswith("\\" + ib.LEDGER):
+            raise RuntimeError("ORA-01031: insufficient privileges")
+
+    arcpy = _arcpy(tables, refuse, workspace=ws)
+    with pytest.raises(ib.StepError, match=r"TBL_BUILDING（建物台帳）の「台帳に足す・直す」で止まった: RuntimeError: ORA-01031"):
+        ib.import_file(arcpy, made["file"], ws, log=[].append)
+    assert [e[0] for e in arcpy.edits] == ["open", "startEditing", "startOperation", "abortOperation", "stopEditing"]
+    assert arcpy.edits[-1] == ("stopEditing", False)
+
+
+@needs_node
+def test_the_check_writes_nothing_and_says_what_would_change(made, tmp_path, monkeypatch):
+    ws = "C:\\gis\\test.gdb"
+    tables = _empty_tables(ws)
+    file = json.loads(json.dumps(made["file"]))
+    arcpy = _arcpy(tables)
+    before = _snapshot(tables)
+    logged = []
+    assert ib.check(arcpy, file, ws, log=logged.append) == 0
+    assert _snapshot(tables) == before
+    text = "\n".join(logged)
+    for want in ("建物 9 棟（LOD1 ", "○ TBL_BUILDING（建物台帳）: ポリゴン・座標系 GCS_WGS_1984（4326）",
+                 "○ TBL_BUILDING_3D（建物の 3D）: マルチパッチ", "○ TBL_BUILDING_OPENING（開口部）: ライン",
+                 "3D の作り方 shapefile: ○ 9 / 9 棟", "○ 平面形（ポリゴン）: 9 / 9 棟", "○ 口（ライン）: 2 / 2 個",
+                 "○ 3D を一時のファイル ジオデータベースの表に試しに入れた: 9 / 9 棟", "台帳に足す 9 棟・値が変わる 0 棟",
+                 "3D を入れる 9 棟（うち前の 3D を入れ替える 0 棟）", "口を足す 2 個・形を直す 0 個", "× なし。--check を外して"):
+        assert want in text, want
+    assert "OBJ" not in text and not any(p.startswith(arcpy.env.scratchGDB) for p in tables)
+    # After the import: what would change, nothing.
+    ib.import_file(arcpy, file, ws, log=[].append)
+    logged.clear()
+    assert ib.check(arcpy, file, ws, log=logged.append) == 0
+    assert "台帳に足す 0 棟・値が変わる 0 棟" in "\n".join(logged) and "前の 3D を入れ替える 9 棟" in "\n".join(logged)
+    # A table missing and one the 3D will not go in: said with ×, still nothing written.
+    del tables[f"{ws}\\{ib.OPENING}"]
+    before = _snapshot(tables)
+    refusing = _arcpy(tables, lambda path, row: (_ for _ in ()).throw(RuntimeError("The geometry is not Z-aware"))
+                      if path.startswith(arcpy.env.scratchGDB) else None)
+    logged.clear()
+    assert ib.check(refusing, file, ws, log=logged.append) == 2
+    text = "\n".join(logged)
+    assert "× TBL_BUILDING_OPENING（開口部）: ない（create_tables.py で作る）" in text
+    assert "× 3D を表に入れられない建物 9 棟（一時のファイル ジオデータベースで試した）: OSM-" in text and "The geometry is not Z-aware" in text
+    assert "× が 2 件" in text and _snapshot(tables) == before
+    # From the command line: --check (and --dry-run) check, exit 1 with an ×.
+    path = tmp_path / "b.json"
+    path.write_text(json.dumps(file), encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "arcpy", refusing)
+    assert ib.main(["--file", str(path), "--workspace", ws, "--check"]) == 1
+    assert ib.main(["--file", str(path), "--workspace", ws, "--dry-run"]) == 1
+    assert _snapshot(tables) == before
