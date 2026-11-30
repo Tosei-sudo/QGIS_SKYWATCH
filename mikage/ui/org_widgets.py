@@ -500,7 +500,6 @@ class OrgField(QWidget):
         layout.setSpacing(2)
         self.list = QListWidget()
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.list.setMaximumHeight(64)
         self.list.setToolTip(self.tr("ダブルクリックで直す。組織は「組織」ドックで開ける"))
         self.list.itemDoubleClicked.connect(lambda _i: self.edit())
         self.list.itemSelectionChanged.connect(self._update)
@@ -588,6 +587,7 @@ class OrgField(QWidget):
         if book is None:
             self.list.hide()
             self.text.setText(led.status_text())
+            self.text.setVisible(True)
             self._update()
             return
         own = self._links()
@@ -617,7 +617,15 @@ class OrgField(QWidget):
         if not shown and not lines:
             lines.append(self.tr("なし"))
         self.text.setText("\n".join(lines))
+        self.text.setVisible(bool(lines))
+        self._fit_list()
         self._update()
+
+    def _fit_list(self) -> None:
+        """The list as high as its rows (up to 4), not a fixed box with blank rows under one link."""
+        rows = min(max(self.list.count(), 1), 4)
+        row = self.list.sizeHintForRow(0) if self.list.count() else self.list.fontMetrics().height() + 4
+        self.list.setFixedHeight(rows * row + 2 * self.list.frameWidth() + 4)
 
     def _chosen(self) -> Optional[OrgLink]:
         item = self.list.currentItem()
