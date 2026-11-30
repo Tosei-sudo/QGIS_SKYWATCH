@@ -101,6 +101,8 @@ def test_an_individuals_affiliation_text_becomes_a_link(plugin):
     assert "所属" not in editor._member_spec_inputs
     dialog = editor.link_affiliations()
     assert [(m.text, m.found.id, [label for _k, label in m.members]) for m in dialog.lines] == [("第1支援群", "ORG-SAMPLE02", ["△△（〇〇級）"])]
+    button = dialog.table.cellWidget(0, 2)
+    assert button.text() == "第1支援群（サンプル海軍）" and dialog.table.columnWidth(2) >= button.sizeHint().width()  # not cut
     dialog.save()
     assert wait_for(lambda: len(links(fake)) == 1)
     a = links(fake)[0]

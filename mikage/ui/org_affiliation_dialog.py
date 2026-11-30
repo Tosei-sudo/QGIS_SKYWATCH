@@ -92,6 +92,9 @@ class AffiliationDialog(QDialog):
                 button.setText(self.tr("同じ名前が {n} 組織: 選ぶ…").format(n=len(m.orgs)))
             else:
                 button.setText(self.tr("選ぶ…（台帳にない）"))
+        # The organisation's name in full on its button.
+        widest = max((self.table.cellWidget(i, 2).sizeHint().width() for i in range(len(self.lines))), default=0)
+        self.table.setColumnWidth(2, max(widest + 8, self.table.horizontalHeader().sectionSizeHint(2)))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self.chosen()))
 
     def choose(self, i: int) -> None:

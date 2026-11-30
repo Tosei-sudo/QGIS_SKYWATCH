@@ -192,6 +192,8 @@ def test_an_items_field_links_changes_and_takes_off(plugin):
     assert wait_for(lambda: buildings.chosen() is not None and buildings.chosen().id == "BLD-0001", 15000)
     field = buildings.org_field
     assert buildings.org_box.isVisibleTo(buildings) and field.list.count() == 1
+    # As high as its one row, no blank line under it.
+    assert not field.text.isVisibleTo(field) and field.list.height() < 2 * field.list.sizeHintForRow(0)
     assert field.list.item(0).text() == "第1支援群（サンプル海軍）・使用"
     # Linked to another, 管理 since a day.
     dialog = field.add(p.org_ledger.book.find("ORG-SAMPLE04"))
