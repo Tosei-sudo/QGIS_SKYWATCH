@@ -153,3 +153,31 @@ def point_inside(rings: Sequence) -> Optional[tuple[float, float]]:
                 return x, y
     ring = polygon[0]
     return (ring[0][0], ring[0][1]) if ring else None
+
+
+#: Metres in a degree of latitude, and of longitude at the equator (WGS 84, near enough for a shape drawn by hand).
+_M_PER_DEG_LAT = 110_574.0
+_M_PER_DEG_LON = 111_320.0
+
+
+def circle_around(points: Sequence[Sequence[float]], margin_m: float, sides: int = 48) -> Optional[list]:
+    """
+    A circle (one ring of `sides` corners, closed) holding every point
+    (lon, lat) with `margin_m` metres to spare: its centre the points'
+    middle, its radius the farthest point's distance plus the margin (in
+    metres on the ground, by a flat approximation around the middle). None
+    without points or a margin.
+    """
+    import math
+
+    pts = [(float(p[0]), float(p[1])) for p in points]
+    if not pts or margin_m <= 0:
+        return None
+    lon0 = sum(p[0] for p in pts) / len(pts)
+    lat0 = sum(p[1] for p in pts) / len(pts)
+    across = _M_PER_DEG_LON * max(math.cos(math.radians(lat0)), 1e-6)
+    far = max(math.hypot((x - lon0) * across, (y - lat0) * _M_PER_DEG_LAT) for x, y in pts)
+    r = far + margin_m
+    ring = [[lon0 + r * math.cos(2 * math.pi * k / sides) / across, lat0 + r * math.sin(2 * math.pi * k / sides) / _M_PER_DEG_LAT]
+            for k in range(sides)]
+    return [ring + [list(ring[0])]]

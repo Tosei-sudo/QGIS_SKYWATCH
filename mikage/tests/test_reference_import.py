@@ -13,7 +13,7 @@ from mikage.core.esri import EsriClient
 from mikage.core.json_schema import validate
 from mikage.core.named_areas import OrgArea
 from mikage.core.reference_info import ITEM_TYPES, LinkTarget, add_links, load_infos, load_links
-from mikage.core.shapes import in_rings
+from mikage.core.shapes import circle_around, in_rings
 from mikage.core.time_text import parse_time
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -230,3 +230,136 @@ def test_find_area():
     assert ri.find_area("江戸湾", AREAS)[0].id == "NA-000001"
     inactive = [OrgArea(oid=5, id="NA-5", name="大島", active=False), OrgArea(oid=6, id="NA-6", name="大島")]
     assert ri.find_area("大島", inactive)[0].id == "NA-6"
+
+
+# ---- 地名の対応 (tsudo, 2026-11-30: 「一致する地名がないときに新規で作ったり、既存と繋ぎ変えたりしたいな〜」) ----------------
+
+NAMED = "https://x/arcgis/rest/services/Alerts/FeatureServer/1"
+YOKOSUKA = [[[139.62, 35.27], [139.70, 35.27], [139.70, 35.33], [139.62, 35.33], [139.62, 35.27]]]
+
+
+def setup_areas(alias=True):
+    """The info layer and a named area layer (横須賀港, 横須賀市, 大湊 twice) with the dock's callbacks."""
+    from mikage.core.named_areas import add_alias, load_areas, make_area, named_area_settings_of, read_shapes
+
+    client, s, infos, links = setup()
+    fields = {"NAME": S, "NAMED_AREA_ID": S, "ACTIVE": "esriFieldTypeSmallInteger", "AREA_USE": S, "KIND": S, "NOTE": S,
+              **({"NAME_ALIAS": S} if alias else {})}
+    layer = FakeLayer(fields, "esriGeometryPolygon")
+    client.transport.add_layer(NAMED, layer)
+    layer.add({"NAME": "横須賀港", "NAMED_AREA_ID": "NA-000001", "ACTIVE": 1, "AREA_USE": "地名"}, {"rings": YOKOSUKA})
+    layer.add({"NAME": "横須賀市", "NAMED_AREA_ID": "NA-000002", "ACTIVE": 1, "AREA_USE": "地名"}, {"rings": BAY})
+    layer.add({"NAME": "大湊", "NAMED_AREA_ID": "NA-000003", "ACTIVE": 1, "AREA_USE": "地名"}, {"rings": BAY})
+    layer.add({"NAME": "大湊", "NAMED_AREA_ID": "NA-000004", "ACTIVE": 1, "AREA_USE": "地名"}, {"rings": BAY})
+    problems = []
+    named = named_area_settings_of(NAMED, problems)
+    assert problems == []
+
+    def known(choices=None, add_aliases=True):
+        listed = load_areas(client, named)
+        return ri.Known(areas=listed.areas, choices=dict(choices or {}), add_aliases=add_aliases,
+                        shapes=lambda wanted: read_shapes(client, named.areas, [a.oid for a in wanted], None, listed.oid_field),
+                        can_alias=alias, id_prefix=named.id_prefix,
+                        make_area=lambda draft: make_area(client, named, draft), add_alias=lambda a, t: add_alias(client, named, a, t))
+
+    return client, s, infos, layer, known
+
+
+def test_area_lines_say_what_each_text_comes_to_with_similar_names():
+    client, s, _infos, _layer, known = setup_areas()
+    data = file({"title": "a", "time": "2026-11-20", "area": "横須賀新港", "lon": 139.66, "lat": 35.29},
+                {"title": "b", "time": "2026-11-20", "area": "大湊"},
+                {"title": "c", "time": "2026-11-20", "area": "横須賀港"},
+                {"title": "d", "time": "2026-11-21", "area": "横須賀新港 ", "lon": 139.67, "lat": 35.30})
+    plan = ri.plan_import(client, s, data, known())
+    assert [(a.text, a.rows, a.state) for a in plan.areas] == [("横須賀新港", [1, 4], ri.MISSING), ("大湊", [2], ri.AMBIGUOUS),
+                                                             ("横須賀港", [3], ri.FOUND)]
+    missing, twice, found = plan.areas
+    # Similar names (the pairs of letters they share), the likeliest first; the two of the same name; the rows' points.
+    assert [a.name for a in missing.candidates] == ["横須賀港", "横須賀市"] and missing.points == [(139.66, 35.29), (139.67, 35.30)]
+    assert missing.text_of_state == "✕ 見つからない（候補: 横須賀港 NA-000001・横須賀市 NA-000002）"
+    assert [a.id for a in twice.candidates] == ["NA-000003", "NA-000004"] and twice.text_of_state.startswith("✕ 2 つ以上ある（大湊 NA-000003")
+    assert found.text_of_state == "横須賀港（NA-000001）" and [a.text for a in plan.unsettled] == ["横須賀新港", "大湊"]
+    assert [p.action for p in plan.rows] == [ri.ERROR, ri.ERROR, ri.NEW, ri.ERROR]
+    assert ri.NameIndex([OrgArea(oid=1, name="東京湾"), OrgArea(oid=2, name="伊勢湾")]).similar("東京湾口") == [OrgArea(oid=1, name="東京湾")]
+
+
+def test_texts_linked_made_or_left_without_an_area_by_hand(monkeypatch):
+    monkeypatch.setenv("USERNAME", "佐藤")
+    client, s, infos, layer, known = setup_areas()
+    by_id = {a.id: a for a in known().areas}
+    rows = ({"title": "a", "time": "2026-11-20", "area": "横須賀新港", "lon": 139.66, "lat": 35.29},
+            {"title": "b", "time": "2026-11-20", "area": "大湊"},
+            {"title": "c", "time": "2026-11-20", "area": "横須賀港"},
+            {"title": "d", "time": "2026-11-21", "area": "長浦港", "lon": 139.64, "lat": 35.31},
+            {"title": "e", "time": "2026-11-21", "area": "どこか", "lon": 139.6, "lat": 35.2})
+    draft = OrgArea(name="長浦港", use="地名", rings=circle_around([(139.64, 35.31)], 1000), note="参考情報の取り込みで作成")
+    choices = {ri.area_key("横須賀新港"): ri.AreaChoice(ri.LINK, by_id["NA-000001"]),
+               ri.area_key("大湊"): ri.AreaChoice(ri.LINK, by_id["NA-000004"]),
+               # 繋ぎ変え of a text found: no 別名 (it would then be found twice).
+               ri.area_key("横須賀港"): ri.AreaChoice(ri.LINK, by_id["NA-000002"]),
+               ri.area_key("長浦港"): ri.AreaChoice(ri.MAKE, draft),
+               ri.area_key("どこか"): ri.AreaChoice(ri.NONE)}
+    plan = ri.plan_import(client, s, file(*rows), known(choices))
+    assert [(a.state, a.alias) for a in plan.areas] == [(ri.LINKED, True), (ri.LINKED, False), (ri.LINKED, False), (ri.MADE, False),
+                                                        (ri.NO_AREA, False)]
+    assert [p.action for p in plan.rows] == [ri.NEW] * 5
+    assert [p.info.area_id for p in plan.rows] == ["NA-000001", "NA-000004", "NA-000002", "", ""]
+    assert [p.area_how for p in plan.rows] == [ri.LINKED, ri.LINKED, ri.LINKED, ri.MADE, ri.NO_AREA]
+    assert plan.areas[0].text_of_state == "→ 横須賀港（NA-000001）　別名に足す" and plan.areas[3].text_of_state == "＋ 長浦港（取り込みで作る）"
+    # The dry run wrote nothing.
+    assert len(layer.rows) == 4 and infos.rows == []
+
+    result = ri.apply_import(client, s, file(*rows), known(choices))
+    assert (result.added, result.failures, result.notes) == (5, [], [])
+    assert [(t, a.name, there) for t, a, there in result.areas_made] == [("長浦港", "長浦港", False)]
+    assert [(t, a.id) for t, a in result.aliases] == [("横須賀新港", "NA-000001")]
+    assert "地名を作成 1・別名を追加 1" in result.summary()
+    made = layer.rows[4]["attributes"]
+    assert (made["NAME"], made["NAMED_AREA_ID"], made["AREA_USE"], made["NOTE"]) == ("長浦港", "NA-000005", "地名", "参考情報の取り込みで作成")
+    assert layer.rows[0]["attributes"]["NAME_ALIAS"] == "横須賀新港"
+    saved = {x.title: x for x in load_infos(client, s)}
+    assert saved["d"].area_id == "NA-000005" and (saved["d"].lon, saved["d"].lat) == (139.64, 35.31)
+    assert saved["e"].area_id == "" and saved["a"].area_id == "NA-000001" and (saved["a"].lon, saved["a"].lat) == (139.66, 35.29)
+    # Next time the file is found by itself: 横須賀新港 by its 別名, 長浦港 by its name.
+    plan = ri.plan_import(client, s, file(*rows), known())
+    assert [a.state for a in plan.areas] == [ri.FOUND, ri.AMBIGUOUS, ri.FOUND, ri.FOUND, ri.MISSING]
+    assert plan.areas[3].area.id == "NA-000005"
+
+
+def test_a_new_area_named_otherwise_keeps_the_text_and_one_made_meanwhile_is_used(monkeypatch):
+    client, s, infos, layer, known = setup_areas()
+    rings = [[[139.6, 35.2], [139.7, 35.2], [139.7, 35.3], [139.6, 35.2]]]
+    # Named otherwise than the file: the text becomes its 別名; no lon/lat: the point inside the new shape.
+    choices = {ri.area_key("新岸壁"): ri.AreaChoice(ri.MAKE, OrgArea(name="横須賀新岸壁", use="地名", rings=rings))}
+    data = file({"title": "a", "time": "2026-11-20", "area": "新岸壁"})
+    plan = ri.plan_import(client, s, data, known(choices))
+    assert plan.areas[0].area.aliases == ("新岸壁",) and in_rings(rings, plan.rows[0].info.lon, plan.rows[0].info.lat)
+    # Someone made 横須賀新岸壁 meanwhile: that one is used, none is made.
+    layer.add({"NAME": "横須賀新岸壁", "NAMED_AREA_ID": "NA-000777", "ACTIVE": 1, "AREA_USE": "地名"}, {"rings": rings})
+    result = ri.apply_import(client, s, data, known(choices))
+    assert [(a.id, there) for _t, a, there in result.areas_made] == [("NA-000777", True)] and len(layer.rows) == 5
+    assert "地名を作成" not in result.summary() and load_infos(client, s)[0].area_id == "NA-000777"
+
+
+def test_an_area_that_cannot_be_made_stops_its_rows_only_and_an_update_takes_the_new_area(monkeypatch):
+    client, s, infos, layer, known = setup_areas(alias=False)
+    assert ri.apply_import(client, s, file({"id": "N-1", "title": "前から", "time": "2026-11-20"}), known()).added == 1
+    rings = circle_around([(139.6, 35.2), (139.61, 35.2)], 500)
+    assert len(rings[0]) == 49 and rings[0][0] == rings[0][-1] and all(in_rings(rings, x, 35.2) for x in (139.6, 139.61))
+    assert not in_rings(rings, 139.62, 35.2) and circle_around([], 500) is None
+    choices = {ri.area_key("新しい場所"): ri.AreaChoice(ri.MAKE, OrgArea(name="新しい場所", use="地名", rings=rings)),
+               ri.area_key("作れない"): ri.AreaChoice(ri.MAKE, OrgArea(name="作れない", use="地名", rings=None))}
+    data = file({"id": "N-1", "title": "前から", "time": "2026-11-20", "area": "新しい場所"},
+                {"title": "x", "time": "2026-11-22", "area": "作れない"}, {"title": "y", "time": "2026-11-22"})
+    plan = ri.plan_import(client, s, data, known(choices))
+    # An update: the area changes even though both 管理番号 are empty until it is made; no alias column: no 別名.
+    assert plan.rows[0].action == ri.UPDATE and plan.rows[0].changes == ["地名", "地点"] and plan.areas[0].area.aliases == ()
+    result = ri.apply_import(client, s, data, known(choices))
+    assert (result.added, result.updated) == (1, 1)
+    assert result.failures == [(2, "地名「作れない」を作れない: 形が必要（地図に描くか、選択した地物から）")]
+    assert load_infos(client, s, ids=["N-1"])[0].area_id == "NA-000005" and len(infos.rows) == 2
+    # A text linked by hand to a 管理番号 or a name (the Python API) that is not there: the text as it was.
+    plan = ri.plan_import(client, s, file({"title": "z", "time": "2026-11-23", "area": "どこにも"}),
+                          known({ri.area_key("どこにも"): ri.AreaChoice(ri.LINK, OrgArea(id="NA-999"))}))
+    assert plan.rows[0].problems == ["地名「どこにも」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）"]

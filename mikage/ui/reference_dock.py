@@ -1152,11 +1152,14 @@ class ReferenceDock(PluginDock):
             self._import_dialog.choose_file(path)
         return self._import_dialog
 
-    def import_work(self, data: "ri.ImportFile", save: bool) -> Callable:
+    def import_work(self, data: "ri.ImportFile", save: bool, choices: Optional[dict] = None, add_aliases: bool = True) -> Callable:
         """
         The work of a dry run (`save` False: the plan) or of the import (the
         result) of a file, to run in a task or at once (the Python API): the
         named areas read when the file names some and they are not read yet.
+        `choices`: 地名の対応 by hand (ri.AreaChoice by ri.area_key(text));
+        `add_aliases`: a text found nowhere and linked by hand becomes the
+        area's 別名.
         """
         s = self.settings
         if s is None:
@@ -1173,29 +1176,43 @@ class ReferenceDock(PluginDock):
         needs = any(isinstance(r, dict) and r.get("area") for r in data.rows)
 
         def work(_task=None):
-            from ..core.named_areas import load_areas, read_shapes
+            from ..core.named_areas import add_alias, load_areas, make_area, read_shapes
 
-            known = ri.Known(reliabilities=reliabilities, kinds=kinds)
+            known = ri.Known(reliabilities=reliabilities, kinds=kinds, choices=dict(choices or {}), add_aliases=add_aliases)
             areas = listed if listed is not None or not needs or named is None else load_areas(client, named, area_tokens)
             if areas is not None:
                 known.areas = areas.areas
                 known.shapes = lambda wanted: read_shapes(client, named.areas, [a.oid for a in wanted], area_tokens.get("areas"),
                                                           areas.oid_field)
+                known.can_alias = named.areas.fields.get("alias", "") in areas.fields and areas.editable
+                known.id_prefix = named.id_prefix
+                if areas.editable:
+                    known.make_area = lambda draft: make_area(client, named, draft, area_tokens.get("areas"))
+                    known.add_alias = lambda area, text: add_alias(client, named, area, text, area_tokens.get("areas"))
             if not save:
                 return ri.plan_import(client, s, data, known, token, links_token)
             result = ri.apply_import(client, s, data, known, token, links_token)
             audit.record("edit", "reference-import", data.name, count=result.added + result.updated,
                          ids=[x.id for x in result.saved][:1000],
-                         detail={"summary": result.summary(), "links": result.links, "failures": len(result.failures)},
+                         detail={"summary": result.summary(), "links": result.links, "failures": len(result.failures),
+                                 **({"areasMade": [{"text": t, "id": a.id, "name": a.name, "existing": there}
+                                                   for t, a, there in result.areas_made]} if result.areas_made else {}),
+                                 **({"aliases": [{"text": t, "id": a.id, "name": a.name} for t, a in result.aliases]}
+                                    if result.aliases else {})},
                          result="ok" if not result.failures else "partial")
             return result
 
         return work
 
-    def run_import(self, data: "ri.ImportFile", save: bool, done: Callable, failed: Callable[[str], None]) -> None:
-        """A dry run or the import of a file in a task; after an import, the infos imported listed on their own."""
+    def run_import(self, data: "ri.ImportFile", save: bool, done: Callable, failed: Callable[[str], None],
+                   choices: Optional[dict] = None, add_aliases: bool = True) -> None:
+        """
+        A dry run or the import of a file in a task; after an import, the
+        infos imported listed on their own (and the named areas read again
+        when some were made or given an 別名).
+        """
         try:
-            work = self.import_work(data, save)
+            work = self.import_work(data, save, choices, add_aliases)
         except ValueError as error:
             failed(str(error))
             return
@@ -1204,6 +1221,9 @@ class ReferenceDock(PluginDock):
             if save:
                 saved = list(value.saved)
                 self.reload(then=lambda: self.show_infos(saved, self.tr("取り込んだ参考情報")) if saved else None)
+                book = self.area_book()
+                if book is not None and (value.areas_made or value.aliases):
+                    book.load()
             done(value)
 
         self._start(self.tr("参考情報の取り込み") if save else self.tr("参考情報の取り込みの試行"), work, finished,
