@@ -43,6 +43,13 @@
 - obj: 建物ごとの OBJ ファイルを書き、3D ファイルのインポート（arcpy.ddd.Import3DFiles）で読む。
   3D Analyst のライセンスが要る場合がある
 どれも使えなければ 3D は書かずに、台帳・口・紐付けだけ入れる（プラグインは外形と高さで箱を作る）。
+
+台帳の数値から 3D を作り直す（--from-ledger。2026-11-30 tsudo「プラグインからも書く」: 3D の表への書き込みを受けない
+サーバーでは、プラグインは台帳の数値と口だけ保存する）: 屋根の形（ROOF_SHAPE）のある建物の 3D を、台帳の屋根の形・棟の向き・
+棟と軒の高さと口（TBL_BUILDING_OPENING）から作り、TBL_BUILDING_3D の行を入れ替える（出典「MIKAGE（数値から）」）。
+形の作り方はプラグインの mikage/core/building_shape.py（MIKAGE のフォルダーの tools/arcgis から実行する）:
+
+    ... import_buildings.py --from-ledger --workspace ….sde [--ids BLD-0001,BLD-0002] [--dry-run]
 """
 from __future__ import annotations
 
@@ -78,6 +85,8 @@ AUTO_LINK = "建物の取り込み（自動）"
 LINK_KIND = "所属"
 UNKNOWN = "不明"
 METHODS = ("rings", "parts", "triangles", "obj")
+#: --from-ledger が作った 3D の出典（プラグインの「立体の編集」と同じ。core/building_3d.MIKAGE_SOURCE）。
+LEDGER_SOURCE = "MIKAGE（数値から）"
 BATCH = 200
 WGS84 = 4326
 
@@ -795,26 +804,7 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
     # How to make the 3D.
     shapes3d: dict = {}
     if have[BUILDING3D] and buildings:
-        tried = probe(arcpy, data, first=True) if method == "auto" else [(method, True, "")]
-        chosen = next((m for m, ok, _ in tried if ok), None)
-        for m, ok, text in tried:
-            if method == "auto":
-                log(f"  3D の書き込み方 {m}: {'○' if ok else '×'} {text}")
-        if chosen is None:
-            log("  ! 3D を作れない: 台帳・口・紐付けだけ入れる（--check で確かめる。プラグインは外形と高さで箱を作る）")
-        elif chosen == "obj":
-            shapes3d = obj_multipatches(arcpy, buildings, bases)
-        else:
-            missing = []
-            for b in buildings:
-                g = json_multipatch(arcpy, b, chosen, bases.get(b["id"], 0.0))
-                if g is None:
-                    missing.append(b["id"])
-                else:
-                    shapes3d[b["id"]] = g
-            if missing:
-                log(f"  ! 3D を作れなかった建物 {len(missing)} 棟（台帳だけ入れる）: {', '.join(missing[:10])}")
-        counts["method"] = chosen
+        shapes3d, counts["method"] = make_3d(arcpy, data, bases, method, log)
     counts["shapes3d"] = len(shapes3d)
     # Links: the named areas holding each building's centre.
     found_links = []
@@ -832,7 +822,7 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
     counts["links"] = len(found_links)
     if dry_run:
         return counts
-    b3, op, ln = _fields(BUILDING3D), _fields(OPENING), _fields(AREA_LINK)
+    op, ln = _fields(OPENING), _fields(AREA_LINK)
     sr = {t: arcpy.Describe(paths[t]).spatialReference for t in (LEDGER, CHANGE, BUILDING3D, OPENING) if have[t]}
     w = _wgs84(arcpy)
     writing = [paths[t] for t in (LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK) if have[t]]
@@ -842,17 +832,7 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
             if have[CHANGE] and plan["changes"]:
                 counts["changesWritten"] = write_changes(arcpy, paths[CHANGE], plan["changes"], data, sr[CHANGE])
         if have[BUILDING3D] and shapes3d:
-            replaced = sum(_delete_where(arcpy, paths[BUILDING3D], _where_in(b3["id"], chunk)) for chunk in _chunks(ids))
-            cols = ["SHAPE@", b3["id"], b3["name"], b3["lod"], b3["base"], b3["source"], b3["sourceDate"]]
-            with arcpy.da.InsertCursor(paths[BUILDING3D], cols) as cursor:
-                for b in buildings:
-                    g = shapes3d.get(b["id"])
-                    if g is None:
-                        continue
-                    cursor.insertRow([_to(arcpy, g, sr[BUILDING3D]), b["id"], _fit(b.get("name"), _length(BUILDING3D, "name")),
-                                      int(b.get("lod") or 1), bases.get(b["id"], float(b.get("base") or 0)),
-                                      _fit(b.get("source") or "OSM", _length(BUILDING3D, "source")), when])
-            counts["buildings3dReplaced"] = replaced
+            counts["buildings3dReplaced"] = put_3d(arcpy, paths[BUILDING3D], buildings, shapes3d, bases, sr[BUILDING3D], when)
         if have[OPENING] and openings:
             counts.update(_write_openings(arcpy, paths[OPENING], op, openings, sr[OPENING], w, ids))
         if have[AREA_LINK] and links:
@@ -870,6 +850,181 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
                     cursor.insertRow([bid, area, LINK_KIND, AUTO_LINK, "建物の中心が地名のポリゴンの中"])
                     added += 1
             counts["linksReplaced"], counts["linksAdded"], counts["linksKeptByHand"] = removed, added, len(manual)
+    return counts
+
+
+def make_3d(arcpy, data: dict, bases: dict, method: str = "auto", log=print) -> tuple:
+    """建物ごとのマルチパッチ（建物 ID → 形）と使った書き込み方。作れなければ空の辞書と None。"""
+    buildings = data.get("buildings") or []
+    tried = probe(arcpy, data, first=True) if method == "auto" else [(method, True, "")]
+    chosen = next((m for m, ok, _ in tried if ok), None)
+    for m, ok, text in tried:
+        if method == "auto":
+            log(f"  3D の書き込み方 {m}: {'○' if ok else '×'} {text}")
+    shapes3d = {}
+    if chosen is None:
+        log("  ! 3D を作れない: 3D のほかだけ入れる（--check で確かめる。プラグインは台帳の数値か外形と高さで形を作る）")
+    elif chosen == "obj":
+        shapes3d = obj_multipatches(arcpy, buildings, bases)
+    else:
+        missing = []
+        for b in buildings:
+            g = json_multipatch(arcpy, b, chosen, bases.get(b["id"], 0.0))
+            if g is None:
+                missing.append(b["id"])
+            else:
+                shapes3d[b["id"]] = g
+        if missing:
+            log(f"  ! 3D を作れなかった建物 {len(missing)} 棟（3D は入れない）: {', '.join(missing[:10])}")
+    return shapes3d, chosen
+
+
+def put_3d(arcpy, path: str, buildings, shapes3d: dict, bases: dict, sr, when) -> int:
+    """3D の行を建物ごとに入れ替える（作れた建物だけ）。答えは消した前の行の数。"""
+    b3 = _fields(BUILDING3D)
+    made = [b["id"] for b in buildings if b["id"] in shapes3d]
+    replaced = sum(_delete_where(arcpy, path, _where_in(b3["id"], chunk)) for chunk in _chunks(made))
+    stamps = _stamp_fields(arcpy, path)
+    stamp = [r for r in ("createdAt", "createdBy", "updatedAt", "updatedBy") if r in stamps]
+    now, user = _dt.datetime.now(), getpass.getuser()
+    cols = ["SHAPE@", b3["id"], b3["name"], b3["lod"], b3["base"], b3["source"], b3["sourceDate"]] + [stamps[r] for r in stamp]
+    with arcpy.da.InsertCursor(path, cols) as cursor:
+        for b in buildings:
+            g = shapes3d.get(b["id"])
+            if g is None:
+                continue
+            cursor.insertRow([_to(arcpy, g, sr), b["id"], _fit(b.get("name"), _length(BUILDING3D, "name")), int(b.get("lod") or 1),
+                              bases.get(b["id"], float(b.get("base") or 0)), _fit(b.get("source") or "OSM", _length(BUILDING3D, "source")),
+                              when] + [now if r.endswith("At") else user for r in stamp])
+    return replaced
+
+
+# ---- 台帳の数値から 3D を作り直す（--from-ledger） ----
+def shape_module():
+    """
+    プラグインの形の作り方（mikage/core/building_shape.py。プラグインの「立体の編集」・見通しと同じ形になる）。
+    このスクリプトの隣か、MIKAGE のフォルダー（tools/arcgis の 2 つ上の mikage/core）から読む。
+    """
+    import importlib.util
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "building_shape.py"), os.path.join(here, "..", "..", "mikage", "core", "building_shape.py")):
+        if os.path.exists(path):
+            name = "mikage_building_shape"
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            return module
+    raise SystemExit("building_shape.py が見つからない（MIKAGE のフォルダーの tools/arcgis から実行するか、"
+                     "mikage/core/building_shape.py をこのスクリプトの隣に置く）")
+
+
+def _centre(rings) -> tuple:
+    return centre_of({"footprint": [r for r in rings if len(r) >= 3]})
+
+
+def ledger_buildings(bs, ledger_rows, openings) -> list:
+    """
+    台帳の行（屋根の形のある建物）と口から、建物のファイルと同じ形の建物（面は lon, lat と足もとからの高さ。三角形も）。
+    屋根の形・棟の向き・棟と軒の高さ・口の作り方はプラグインと同じ（building_shape.volume_faces）。
+    """
+    by_building: dict = {}
+    for o in openings:
+        if o.get("building") and o.get("line") and o.get("top") is not None:
+            by_building.setdefault(o["building"], []).append(o)
+    out = []
+    for r in ledger_rows:
+        roof = bs.shape_key(r.get("roofShape"))
+        height = r.get("height")
+        rings = [[p[:2] for p in ring] for ring in r.get("rings") or [] if len(ring) >= 3]
+        if roof is None or not height or height <= 0 or not rings:
+            continue
+        centre = _centre(rings)
+        to_local = bs.local_of(centre)
+        outer, inners = bs.outline_rings([[to_local(p[0], p[1]) for p in ring] for ring in rings])
+        if len(outer) < 3:
+            continue
+        eave = r.get("eave")
+        eave = height if eave is None or roof == "flat" else min(max(float(eave), 0.0), float(height))
+        doors = []
+        for o in by_building.get(r["id"], []):
+            hit = bs.on_wall(outer, to_local(*o["line"][0][:2]), to_local(*o["line"][1][:2]))
+            if hit is not None:
+                doors.append(bs.Door(o["id"], hit[0], hit[1], hit[2], float(o["top"]), float(o.get("bottom") or 0.0)))
+        direction = r.get("roofDirection")
+        made = bs.volume_faces(outer, inners, 0.0, eave, float(height), roof, None if direction is None else float(direction) % 360, doors)
+        faces = []
+        for f in made.faces:
+            local = [[tuple(p) for p in ring] for ring in f["rings"]]
+            faces.append({"kind": f["kind"], "rings": [[[*bs.lon_lat_of(centre, x, y), z] for x, y, z in ring] for ring in local],
+                          "triangles": [list(t) for t in bs.triangulate3d(local)]})
+        out.append({"id": r["id"], "name": r.get("name") or "", "lod": made.lod, "source": LEDGER_SOURCE, "footprint": rings,
+                    "faces": faces, "base": r.get("base") or 0.0, "notes": made.notes})
+    return out
+
+
+def read_ledger_roofs(arcpy, path: str, ids=None) -> list:
+    """台帳の屋根の形のある建物（ids を渡せばその建物だけ）。"""
+    f = _present(arcpy, path, _fields(LEDGER))
+    if "roofShape" not in f:
+        raise SystemExit(f"{LEDGER} に ROOF_SHAPE がない（create_tables.py で列を足す）")
+    roles = [r for r in ("name", "height", "eave", "base", "roofShape", "roofDirection") if r in f]
+    cols = [f["id"], "SHAPE@JSON"] + [f[r] for r in roles]
+    out = []
+    for where in ([_where_in(f["id"], chunk) for chunk in _chunks(ids)] if ids else [None]):
+        with arcpy.da.SearchCursor(path, cols, where, spatial_reference=_wgs84(arcpy)) as cursor:
+            for row in cursor:
+                if not row[0]:
+                    continue
+                values = dict(zip(roles, row[2:]))
+                if not str(values.get("roofShape") or "").strip():
+                    continue
+                out.append({"id": str(row[0]), "rings": (json.loads(row[1]) if row[1] else {}).get("rings") or [], **values})
+    return out
+
+
+def read_openings_of(arcpy, path: str, ids) -> list:
+    """その建物の口（線は lon, lat）。"""
+    op = _present(arcpy, path, _fields(OPENING))
+    cols = [op["id"], op["building"], op["bottom"], op["top"], "SHAPE@JSON"]
+    out = []
+    for chunk in _chunks(ids):
+        with arcpy.da.SearchCursor(path, cols, _where_in(op["building"], chunk), spatial_reference=_wgs84(arcpy)) as cursor:
+            for oid, building, bottom, top, text in cursor:
+                paths = (json.loads(text) if text else {}).get("paths") or []
+                pts = [p for path_ in paths for p in path_]
+                if oid and len(pts) >= 2:
+                    out.append({"id": str(oid), "building": str(building or ""), "bottom": bottom, "top": top, "line": [pts[0], pts[-1]]})
+    return out
+
+
+def from_ledger(arcpy, workspace: str, ids=None, method: str = "auto", dry_run: bool = False, log=print) -> dict:
+    """
+    台帳の屋根の形のある建物の 3D を、台帳の数値と口から作り直す（プラグインが 3D の表に書けないサーバーのとき。
+    2026-11-30 tsudo「プラグインからも書く」: 受けないサーバーではこのスクリプトで）。3D の行は建物ごとに入れ替える。
+    """
+    paths = {t: _path(workspace, t) for t in (LEDGER, BUILDING3D, OPENING)}
+    for t in (LEDGER, BUILDING3D):
+        if not arcpy.Exists(paths[t]):
+            raise SystemExit(f"{t} がない（create_tables.py で作る）")
+    bs = shape_module()
+    rows = read_ledger_roofs(arcpy, paths[LEDGER], ids)
+    openings = read_openings_of(arcpy, paths[OPENING], [r["id"] for r in rows]) if arcpy.Exists(paths[OPENING]) and rows else []
+    buildings = ledger_buildings(bs, rows, openings)
+    counts = {"ledgerRoofs": len(rows), "shapes": len(buildings), "openings": len(openings)}
+    for b in buildings:
+        for note in b["notes"]:
+            log(f"  {b['id']}: {note}")
+    if dry_run or not buildings:
+        return counts
+    data = {"buildings": buildings}
+    bases = {b["id"]: float(b["base"] or 0.0) for b in buildings}
+    shapes3d, counts["method"] = make_3d(arcpy, data, bases, method, log)
+    counts["shapes3d"] = len(shapes3d)
+    sr = arcpy.Describe(paths[BUILDING3D]).spatialReference
+    with editing(arcpy, workspace, [paths[BUILDING3D]]):
+        counts["buildings3dReplaced"] = put_3d(arcpy, paths[BUILDING3D], buildings, shapes3d, bases, sr, _dt.datetime.now())
     return counts
 
 
@@ -915,14 +1070,32 @@ def _write_openings(arcpy, path: str, op: dict, openings, sr, w, building_ids) -
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="建物のファイル（tools/osm_buildings.html）を建物台帳と見通しの表に入れる")
-    parser.add_argument("--file", required=True, help="建物のファイル（mikage_buildings_….json）")
+    parser.add_argument("--file", help="建物のファイル（mikage_buildings_….json）。--from-ledger では要らない")
     parser.add_argument("--workspace", required=True, help="表のある .sde（試すならファイル ジオデータベース .gdb も可）")
     parser.add_argument("--dem", help="標高のラスター（建物の中心の標高を BASE_ELEVATION に入れる）")
     parser.add_argument("--method", default="auto", choices=("auto",) + METHODS, help="3D の作り方（既定 auto: 順に試す）")
     parser.add_argument("--no-links", action="store_true", help="地名との紐付けを作らない")
     parser.add_argument("--check", action="store_true", help="3D の書き込み方を試すだけ（表は変えない）")
     parser.add_argument("--dry-run", action="store_true", help="入れる数だけ出す（表は変えない）")
+    parser.add_argument("--from-ledger", action="store_true",
+                        help="ファイルからではなく、台帳の屋根の形のある建物の 3D を台帳の数値と口から作り直す（プラグインが 3D を書けないサーバーのとき）")
+    parser.add_argument("--ids", help="--from-ledger で作り直す建物 ID（カンマ区切り。なければ屋根の形のある建物すべて）")
     args = parser.parse_args(argv)
+    if args.from_ledger:
+        import arcpy  # ArcGIS Pro の Python にだけある
+
+        ids = [i.strip() for i in (args.ids or "").split(",") if i.strip()] or None
+        counts = from_ledger(arcpy, args.workspace, ids, args.method, args.dry_run)
+        names = {"ledgerRoofs": "台帳の屋根の形のある建物", "shapes": "形を作った建物", "openings": "口", "method": "3D の書き込み方",
+                 "shapes3d": "3D を作った", "buildings3dReplaced": "前の 3D の行を消した"}
+        for key, label in names.items():
+            if key in counts:
+                print(f"  {label}: {counts[key]}")
+        if args.dry_run:
+            print("（--dry-run: 何も変えていない）")
+        return 0
+    if not args.file:
+        parser.error("--file か --from-ledger を指定する")
     try:
         data = read_file(args.file)
     except (OSError, ValueError) as error:

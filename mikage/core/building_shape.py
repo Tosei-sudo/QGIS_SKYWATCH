@@ -45,6 +45,30 @@ def shape_key(value: Any) -> Optional[str]:
     return low if low in ROOF_NAMES else None
 
 
+# ---- the local frame ----------------------------------------------------------------------------
+
+#: Metres to a degree of latitude, and of longitude at the equator (plain enough within a few hundred metres).
+M_LAT = 110574.0
+M_LON = 111320.0
+
+
+def local_of(origin: Sequence[float]) -> Callable[[float, float], tuple[float, float]]:
+    """lon, lat → x, y (m) about `origin` (lon, lat)."""
+    lon0, lat0 = float(origin[0]), float(origin[1])
+    kx = M_LON * math.cos(lat0 * math.pi / 180)
+
+    def to_local(lon: float, lat: float) -> tuple[float, float]:
+        return (lon - lon0) * kx, (lat - lat0) * M_LAT
+
+    return to_local
+
+
+def lon_lat_of(origin: Sequence[float], x: float, y: float) -> tuple[float, float]:
+    """x, y (m) about `origin` → lon, lat."""
+    lon0, lat0 = float(origin[0]), float(origin[1])
+    return lon0 + x / (M_LON * math.cos(lat0 * math.pi / 180)), lat0 + y / M_LAT
+
+
 # ---- plane geometry (as osm_buildings.html's) --------------------------------------------------
 
 
@@ -227,10 +251,49 @@ def _inside_tri(a, b, c, p) -> bool:
     return cross(a, b, p) >= -1e-9 and cross(b, c, p) >= -1e-9 and cross(c, a, p) >= -1e-9
 
 
-def triangulate(outer: Sequence) -> list[tuple[int, int, int]]:
-    """An anticlockwise ring as triangles (ear clipping): the points' numbers in threes."""
-    pts = list(outer)
-    poly = list(range(len(pts)))
+def segments_cross(a, b, c, d) -> bool:
+    """Whether the segments a–b and c–d cross (touching is not crossing)."""
+    d1, d2, d3, d4 = cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)
+    return (((d1 > 1e-12 and d2 < -1e-12) or (d1 < -1e-12 and d2 > 1e-12))
+            and ((d3 > 1e-12 and d4 < -1e-12) or (d3 < -1e-12 and d4 > 1e-12)))
+
+
+def triangulate(outer: Sequence, holes: Sequence[Sequence] = ()) -> list[tuple[int, int, int]]:
+    """
+    An anticlockwise ring and its clockwise holes as triangles (ear clipping,
+    each hole joined to the ring by a cut from its rightmost point): the
+    points' numbers (the ring's, then each hole's in turn) in threes.
+    """
+    pts = list(outer) + [p for h in holes for p in h]
+    poly = list(range(len(outer)))
+    hole_idx = []
+    offset = len(outer)
+    for h in holes:
+        hole_idx.append(list(range(offset, offset + len(h))))
+        offset += len(h)
+    # The holes by their rightmost point, from the right.
+    hole_idx.sort(key=lambda idx: -max(pts[i][0] for i in idx))
+
+    def edges(idx):
+        return [(i, idx[(k + 1) % len(idx)]) for k, i in enumerate(idx)]
+
+    for h in hole_idx:
+        mk = max(range(len(h)), key=lambda k: (pts[h[k]][0], -k))
+        m = h[mk]
+        others = edges(poly) + [e for x in hole_idx if x is not h for e in edges(x)] + edges(h)
+        best_k, best_d = -1, math.inf
+        for k, v in enumerate(poly):
+            d = math.hypot(pts[v][0] - pts[m][0], pts[v][1] - pts[m][1])
+            if d >= best_d:
+                continue
+            blocked = any(e0 != v and e1 != v and e0 != m and e1 != m and segments_cross(pts[m], pts[v], pts[e0], pts[e1])
+                          for e0, e1 in others)
+            if not blocked:
+                best_d, best_k = d, k
+        if best_k < 0:
+            continue
+        ring = h[mk:] + h[:mk]
+        poly = poly[:best_k + 1] + ring + [m, poly[best_k]] + poly[best_k + 1:]
     tris: list[tuple[int, int, int]] = []
     guard = 0
     while len(poly) > 3 and guard < 100000:
@@ -268,6 +331,34 @@ def triangulate(outer: Sequence) -> list[tuple[int, int, int]]:
     if len(poly) == 3 and cross(pts[poly[0]], pts[poly[1]], pts[poly[2]]) > 1e-12:
         tris.append(tuple(poly))
     return tris
+
+
+def triangulate3d(rings: Sequence[Sequence]) -> list[tuple[int, int, int]]:
+    """A flat face in 3D (its outer ring, then its holes) as triangles, in the plane without the normal's largest axis: the points' numbers as the rings run."""
+    n = newell(rings[0])
+    ax = [abs(n[0]), abs(n[1]), abs(n[2])]
+    drop = 2 if ax[2] >= ax[0] and ax[2] >= ax[1] else 0 if ax[0] >= ax[1] else 1
+    flip = n[drop] < 0
+
+    def to2(p):
+        q = (p[0], p[1]) if drop == 2 else (p[1], p[2]) if drop == 0 else (p[2], p[0])
+        return (q[1], q[0]) if flip else q
+
+    flat = [[to2(p) for p in r] for r in rings]
+    outer, holes = flat[0], flat[1:]
+    order = list(range(len(outer)))
+    if area2(outer) < 0:
+        outer, order = list(reversed(outer)), list(reversed(order))
+    offset = len(outer)
+    fixed = []
+    for h in holes:
+        idx = list(range(offset, offset + len(h)))
+        if area2(h) > 0:
+            h, idx = list(reversed(h)), list(reversed(idx))
+        fixed.append(h)
+        order += idx
+        offset += len(h)
+    return [tuple(order[i] for i in t) for t in triangulate(outer, fixed)]
 
 
 def newell(ring: Sequence) -> tuple:
@@ -419,6 +510,8 @@ class Made:
     notes: list = field(default_factory=list)
     placed: list = field(default_factory=list)
     frame: Optional[Frame] = None
+    #: A skillion's slope: the way up (a unit vector) and its low and high ends along it; None for other roofs.
+    slope: Optional[tuple] = None
 
     @property
     def lod(self) -> int:
@@ -458,6 +551,7 @@ def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float =
                     up = (-math.sin(r), -math.cos(r))
                 s = [p[0] * up[0] + p[1] * up[1] for p in outer]
                 s0, s1 = min(s), max(s)
+                made.slope = (up, s0, s1)
 
                 def world(x, y, up=up, s0=s0, s1=s1):
                     return eave + (top - eave) * ((x * up[0] + y * up[1]) - s0) / max(s1 - s0, 1e-9)

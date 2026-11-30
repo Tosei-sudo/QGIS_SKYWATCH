@@ -42,6 +42,8 @@ class Enhance(Feature):
         host.geo_fix = None
         #: 「地図の向き・補正」: its own toolbar (ui/orient_bar.py).
         host.orient_toolbar = None
+        # 影から高さ's port: 「立体の編集」 takes its last height as the ridge.
+        host.ports.shadow = lambda: host.docks.get("SatObsShadowHeight")
 
     def start(self) -> None:
         # Before the docks: 画像補正 shows a layer's link from the start.
