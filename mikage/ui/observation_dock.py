@@ -42,6 +42,7 @@ from . import shortcuts
 from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .elided_combo import ElidedCombo
 from .emphasis import LIGHT, emphasize
+from .fit import close_hidden_rows
 from .flow_layout import FlowLayout
 from .fold import Fold
 from .kind_levels import KindLevels
@@ -618,6 +619,9 @@ class ObservationDock(
                   self._button(tr("取消（Esc）"), "", self.close_form)):
             actions.addWidget(w)
         f.addRow(actions)
+        # The rows shown only sometimes (建物, 組織, 長さ・幅・向き, 備考's proposals, 出どころ…) leave no blank while hidden
+        # (Qt 5 kept 6 px for each: 42 px above 備考 for a point, 2026-11-30).
+        close_hidden_rows(f)
         for edit in (self.object_input, self.kind_input, self.activity_input, self.quantity_input, self.length_input, self.width_input,
                      self.heading_input, self.note_input):
             edit.returnPressed.connect(lambda: self.submit(True))

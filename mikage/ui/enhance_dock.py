@@ -58,6 +58,7 @@ from ..qgis_io.tasks import run_task
 from .colorize_box import ColorizeBox, paired_with, set_blend
 from .curve_editor import CurveEditor
 from .docks import PluginDock
+from .fit import close_hidden_rows
 from .fold import Fold
 from .histogram_widget import HistogramPlot, StatsTable
 from .orient_row import OrientRow
@@ -282,6 +283,8 @@ class EnhanceDock(PluginDock):
         self.extra_label = QLabel()
         self.extra_label.setWordWrap(True)
         form.addRow(self.extra_label)
+        # 色温度・色かぶり・彩度 hidden for one band leave no blank (Qt 5 kept 6 px for each, 2026-11-30).
+        close_hidden_rows(form)
         v.addWidget(adjust)
 
         # 「トーンカーブ」 (ui/fold.py): the curve works open or closed; a preset with one opens it.

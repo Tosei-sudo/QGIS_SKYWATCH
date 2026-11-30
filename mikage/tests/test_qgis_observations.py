@@ -20,7 +20,7 @@ from qgis.core import QgsMapLayerType, QgsProject, QgsRasterLayer, QgsSettings, 
 from qgis.gui import QgsMapToolPan  # noqa: E402
 from qgis.PyQt.QtCore import QDateTime, QItemSelectionModel, QPoint, Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QLabel, QPushButton, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFormLayout, QLabel, QPushButton, QToolButton  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
@@ -2247,3 +2247,28 @@ def test_a_record_opened_from_its_mark_is_chosen_in_the_list(plugin):
     rows = {i.row() for i in dock.table.selectionModel().selectedRows()}
     assert dock.form.isVisible() and dock.object_input.text() == "はるな"
     assert [dock._row_keys[r] for r in rows] == [f"o:{second.id}"]
+
+
+def test_the_form_leaves_no_blank_for_the_rows_it_hides(plugin):
+    """A point's form: 建物, 組織, 長さ・幅・向き and 出どころ hidden take no room (Qt 5 kept 6 px for each: 42 px above 備考,
+    2026-11-30); a measured one has 長さ and 向き back in their places."""
+    p, iface, dock, layers, _ = plugin
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    form = dock.form.layout()
+
+    def row_of(widget) -> int:
+        return form.getWidgetPosition(widget)[0]
+
+    def note_row() -> int:
+        return next(r for r in range(form.rowCount())
+                    if (item := form.itemAt(r, QFormLayout.ItemRole.LabelRole)) is not None and item.widget().text() == "備考")
+
+    assert row_of(dock.length_input) == row_of(dock.heading_input) == row_of(dock.origin_text) == -1
+    assert note_row() == row_of(dock.quantity_row) + 1
+    dock.close_form()
+    dock.open_form(139.7, 35.6, measured=(42.0, 90.0))
+    assert row_of(dock.quantity_row) < row_of(dock.length_input) < row_of(dock.heading_input) < note_row()
+    assert row_of(dock.width_input) == -1
+    assert form.labelForField(dock.length_input) is dock.length_label
+

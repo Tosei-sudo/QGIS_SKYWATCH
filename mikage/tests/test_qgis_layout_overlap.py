@@ -23,13 +23,13 @@ from qgis.core import QgsSettings  # noqa: E402
 from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtWidgets import (  # noqa: E402
-    QDialog, QDialogButtonBox, QDockWidget, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget, QTabWidget,
-    QToolButton, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QDockWidget, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
+    QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from mikage.tests.layout_probe import problems, summary  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
-from mikage.ui.fit import VerticalScroll, fit_text  # noqa: E402
+from mikage.ui.fit import VerticalScroll, close_hidden_rows, fit_text  # noqa: E402
 
 UI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui")
 LONG = ("設定ファイルにある ArcGIS のサービスに 1 回ずつ問い合わせ、応答・サインイン・属性・編集の可否を確かめます"
@@ -409,3 +409,56 @@ def test_every_text_button_with_a_menu_has_room_for_its_arrow(plugin):
                 found.append(f"{root.objectName() or type(root).__name__}: {b.text()}")
     assert found == []
     window.close()
+
+
+def test_hidden_rows_of_a_form_leave_no_blank():
+    """Qt 5's QFormLayout kept 6 px for each row whose widgets were hidden (42 px above 備考 in the 観測記録 form,
+    2026-11-30): such a row is out of the form while hidden and back in its place when shown."""
+    def form_of(hidden_rows: bool):
+        w = QWidget()
+        form = QFormLayout(w)
+        top, bottom = QLineEdit(), QLineEdit()
+        form.addRow("上", top)
+        rows = []
+        if hidden_rows:
+            for i in range(3):
+                label, edit = QLabel(f"行 {i}"), QLineEdit()
+                form.addRow(label, edit)
+                label.hide()
+                edit.hide()
+                rows.append((label, edit))
+            note = QLabel("説明")
+            form.addRow(note)
+            note.hide()
+            rows.append((note,))
+        form.addRow("下", bottom)
+        buttons = QHBoxLayout()
+        buttons.addWidget(QPushButton("OK"))
+        form.addRow(buttons)
+        if hidden_rows:
+            close_hidden_rows(form)
+        w.resize(300, 400)
+        w.show()
+        APP.processEvents()
+        return w, form, top, bottom, rows
+
+    _plain, _f, top, bottom, _rows = form_of(False)
+    step = bottom.y() - top.y()
+    w, form, top, bottom, rows = form_of(True)
+    assert bottom.y() - top.y() == step
+    assert [form.getWidgetPosition(r[-1])[0] for r in rows] == [-1, -1, -1, -1]
+    # Shown again, in their places (a field shown without its label too); hidden again, gone again.
+    rows[1][0].show()
+    rows[1][1].show()
+    rows[3][0].show()
+    rows[0][1].show()
+    APP.processEvents()
+    assert [form.getWidgetPosition(x)[0] for x in (top, rows[0][1], rows[1][1], rows[3][0], bottom)] == [0, 1, 2, 3, 4]
+    assert form.labelForField(rows[1][1]) is rows[1][0]
+    assert bottom.y() > top.y() + step
+    for x in (rows[0][1], rows[1][0], rows[1][1], rows[3][0]):
+        x.hide()
+    APP.processEvents()
+    assert bottom.y() - top.y() == step
+    assert form.rowCount() == 3  # 上, 下 and the buttons
+
