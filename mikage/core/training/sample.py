@@ -510,7 +510,7 @@ ORGANIZATIONS = [
 
 def org_links(now: int) -> list[dict]:
     """The sample links: □□ (its 所属 text is empty: linked here) and its yard, 横須賀本港 and the warehouse of the 1st group
-    (△△ keeps its 所属 as text, for 「所属の文字から紐付け…」)."""
+    (△△ keeps a 所属 written as text before, shown read only)."""
     rows = [("ORG-SAMPLE03", "member", str(uuid.UUID(int=9001)), "□□", "所属", None),
             ("ORG-SAMPLE04", "member", str(uuid.UUID(int=9001)), "□□", "関連", now - 200 * DAY),
             ("ORG-SAMPLE02", "namedArea", "NA-000102", "横須賀本港", "拠点", None),

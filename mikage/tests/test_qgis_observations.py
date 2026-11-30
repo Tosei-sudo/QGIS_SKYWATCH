@@ -1133,7 +1133,7 @@ def test_edits_the_classification_as_a_tree(plugin, tmp_path):
     editor.fields_box.set_open(True)
     editor._add_field()
     editor.save_fields()
-    assert dock.book.spec_fields[-1].name == "項目16" and dock.status.text() == "諸元の項目 16 件を設定"
+    assert dock.book.spec_fields[-1].name == "項目15" and dock.status.text() == "諸元の項目 15 件を設定"
     # 「更新」: the classification as someone else saved it since.
     dock.book.taxonomy_store.save([Taxon(["船舶"]), Taxon(["船舶", "新型"])])
     editor.select(["車両"])

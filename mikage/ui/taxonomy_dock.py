@@ -45,7 +45,6 @@ from ..core.organizations import MEMBER
 from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_tip
-from .org_affiliation_dialog import AffiliationDialog
 from .org_widgets import OrgField
 from .flow_layout import FlowLayout
 from .fold import Fold
@@ -385,9 +384,6 @@ class TaxonomyDock(PluginDock):
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("変更"), "", self.apply_member))
         actions.addWidget(self._button(tr("個体を追加…"), tr("この個体の分類に既知の個体を追加"), self.ask_members))
-        self.affiliation_button = self._button(tr("所属の文字から紐付け…"), tr(
-            "諸元の「所属」に文字で書いた組織を、組織台帳の組織への紐付けにする（全部の個体をまとめて。文字は残る）"), self.link_affiliations)
-        actions.addWidget(self.affiliation_button)
         self.member_delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.member_delete_button)
         actions.addStretch(1)
@@ -692,7 +688,6 @@ class TaxonomyDock(PluginDock):
     def _render_member_org(self, path: list[str], name: str, said) -> None:
         shown = self.member_org.usable()
         self.member_org_label.setVisible(shown)
-        self.affiliation_button.setVisible(shown)
         if shown:
             self.member_org.set_item(MEMBER, said.id or "", name, ensure_id=self._member_id_giver(path, name))
 
@@ -706,51 +701,6 @@ class TaxonomyDock(PluginDock):
 
             self.obs.do(self.tr("個体の ID"), lambda b: _give_id(b, path, name), after, failed=failed)
         return give
-
-    def affiliation_texts(self) -> list:
-        """Every individual's 所属 written as text: (MEMBER_ID or 「分類\\0名前」 without one, 「名前（分類）」, text)."""
-        out = []
-        for t in self.book.taxonomy() if self.book is not None else []:
-            for name in t.members or []:
-                m = t.member(name)
-                text = ((m.specs or {}).get(AFFILIATION) or "").strip()
-                if text:
-                    out.append((m.id or f"{kind_of(t.path)}\0{name}", f"{name}（{t.path[-1]}）", text))
-        return out
-
-    def link_affiliations(self) -> Optional[AffiliationDialog]:
-        """「所属の文字から紐付け…」: the 所属 texts matched to organisations, linked once confirmed."""
-        led = self._org_ledger()
-        if led is None or self.book is None:
-            return None
-        if led.book is None:
-            led.load(lambda: self.link_affiliations())
-            self._say(self.tr("組織台帳を取得中…"))
-            return None
-        dialog = AffiliationDialog(led, self.affiliation_texts(), self._give_ids, self)
-        dialog.accepted.connect(lambda: self._say(self.tr("{n} 件の個体を組織に紐付けた").format(n=dialog.linked)))
-        dialog.setModal(True)
-        dialog.open()
-        return dialog
-
-    def _give_ids(self, keys: list, done: Callable[[dict], None], failed: Callable[[str], None]) -> None:
-        """Ids given to the individuals of 「分類\\0名前」 keys (each saved once); {key: id}."""
-        wanted = [(path_of(k.split("\0", 1)[0]), k.split("\0", 1)[1]) for k in dict.fromkeys(keys)]
-
-        def work(b) -> None:
-            for path, name in wanted:
-                _give_id(b, path, name)
-
-        def after(_r) -> None:
-            ids = {}
-            for path, name in wanted:
-                t = find(self.book.taxonomy(), path) if self.book is not None else None
-                member_id = t.member(name).id if t is not None else None
-                if member_id:
-                    ids[f"{kind_of(path)}\0{name}"] = member_id
-            done(ids)
-
-        self.obs.do(self.tr("個体の ID"), work, after, failed=failed)
 
     # ---- photos ------------------------------------------------------------
 
@@ -1257,9 +1207,9 @@ class TaxonomyDock(PluginDock):
             box.returnPressed.connect(self.apply_member)
             box.setEnabled(kept)
             if f.name == AFFILIATION and orgs:
-                # Kept as written (2026-11-30): the organisation is the link below, 「所属の文字から紐付け…」 makes it.
+                # Written before (2026-11-30: not a default item now), shown as it is: the organisation is the link below.
                 box.setReadOnly(True)
-                box.setToolTip(self.tr("文字で書いた所属（そのまま残す）。組織は下の「組織」で紐付ける（「所属の文字から紐付け…」でまとめて）"))
+                box.setToolTip(self.tr("前に文字で書いた所属（読むだけ）。組織は下の「組織」で紐付ける"))
             self.member_specs_form.addRow(f"{f.name}（{f.unit}）" if f.unit else f.name, box)
             self._member_spec_inputs[f.name] = box
         if not self._member_spec_inputs:

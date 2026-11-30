@@ -108,7 +108,7 @@ class TestMembers:
         number, tonnage = fields[1], fields[2]
         assert number.offered(["船舶"], True) and not number.offered(["船舶"], False)
         assert tonnage.offered(["船舶", "いずも型"], False) and not tonnage.offered(["航空機"], False)
-        assert [f.name for f in DEFAULT_SPEC_FIELDS if f.use == "member"] == ["番号", "所属", "拠点", "状態"]
+        assert [f.name for f in DEFAULT_SPEC_FIELDS if f.use == "member"] == ["番号", "拠点", "状態"]
 
     def test_the_table_of_individuals_is_set_beside_the_classification_table(self):
         problems: list[str] = []

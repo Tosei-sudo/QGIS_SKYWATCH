@@ -496,47 +496,6 @@ def day_text(ms: Optional[float]) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(ms / 1000))
 
 
-# ---- 所属 of the known individuals, as text before 2026-11-30 -----------------------------------------
-
-
-@dataclass
-class TextMatch:
-    """What 「所属の文字から紐付け…」 found: the individuals of each 所属 text, and the organisation it names."""
-    text: str
-    members: list[tuple[str, str]]  # (MEMBER_ID, label)
-    orgs: list[Organization]
-
-    @property
-    def found(self) -> Optional[Organization]:
-        return self.orgs[0] if len(self.orgs) == 1 else None
-
-
-def match_texts(book: OrgBook, members: Iterable[tuple[str, str, str]]) -> list[TextMatch]:
-    """
-    The individuals' 所属 written as text ((MEMBER_ID, label, text)), one line
-    per text: the organisation of that name (exactly, width and case aside;
-    several: none chosen). Individuals linked already as 所属 to it are left out.
-    """
-    by_text: dict[str, TextMatch] = {}
-    for member_id, label, text in members:
-        text = (text or "").strip()
-        if not member_id or not text:
-            continue
-        line = by_text.get(same_text(text))
-        if line is None:
-            line = by_text[same_text(text)] = TextMatch(text, [], book.by_name(text))
-        line.members.append((member_id, label))
-    out = []
-    for line in by_text.values():
-        o = line.found
-        if o is not None:
-            have = {x.item for x in book.links_of_org(o.id) if x.type == MEMBER and x.kind == "所属"}
-            line.members = [m for m in line.members if m[0] not in have]
-        if line.members:
-            out.append(line)
-    return sorted(out, key=lambda m: (m.found is None, -len(m.members), m.text))
-
-
 # ---- Esri ---------------------------------------------------------------------------------------
 
 

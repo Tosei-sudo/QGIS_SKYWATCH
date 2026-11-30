@@ -1094,7 +1094,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `ORG_NAME` | 組織名 | `String(255)` | 組織の名前。**必須** | `name` |
 | `ORG_NAME_EN` | 組織名（英語） | `String(255)` | 英語の名前 | `nameEn` |
 | `NAME_KANA` | よみがな | `String(255)` | ひらがなの読み（並べ替えと検索） | `kana` |
-| `NAME_ALIAS` | 別名 | `String(1000)` | 略称・旧名・英略号（カンマか読点で区切っていくつでも。検索と、個体の所属の文字からの紐付けに使う） | `alias` |
+| `NAME_ALIAS` | 別名 | `String(1000)` | 略称・旧名・英略号（カンマか読点で区切っていくつでも。検索に使う） | `alias` |
 | `PARENT_ID` | 上位の組織 | `String(64)` | 上位の組織の `ORG_ID`（空はいちばん上） | `parent` |
 | `ORG_KIND` | 種類 | `String(64)` | 軍・政府機関・企業・団体など（入力は使われている値を候補に出す） | `kind` |
 | `COUNTRY_CODE` | 国 | `String(8)` | 国コード（[`TBL_COUNTRY`](#tbl_country国) の `COUNTRY_CODE`） | `country` |

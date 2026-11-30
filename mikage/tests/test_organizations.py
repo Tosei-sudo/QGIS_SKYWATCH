@@ -11,7 +11,7 @@ from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient, EsriError
 from mikage.core.organizations import (
     BUILDING, DAY_MS, KINDS_FOR, MEMBER, NAMED_AREA, OBSERVATION, THING, OrgBook, OrgLink, Organization, aliases_of, check_org,
-    delete_links, delete_org, delete_problems, link_text, load_book, match_texts, new_org_id, resolve, same_text, save_links,
+    delete_links, delete_org, delete_problems, link_text, load_book, new_org_id, resolve, same_text, save_links,
     save_org,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -132,14 +132,6 @@ def test_a_record_takes_its_own_else_its_things_else_its_individuals():
     r = resolve(book, levels("R3", "T1"), NOW)
     assert [x.org for x in r.links] == ["ORG-YARD"] and r.source == "" and r.level == OBSERVATION
     assert resolve(book, [(OBSERVATION, "R9", ""), (THING, "", "モノ")]).links == []
-
-
-def test_the_individuals_texts_are_matched_to_organisations():
-    book = book_of([OrgLink("ORG-G1", MEMBER, "M2", kind="所属")])
-    found = match_texts(book, [("M1", "△△", "第1支援群"), ("M2", "□□", "１ＳＧ"), ("M3", "◇◇", "第9艦隊"), ("M4", "××", ""),
-                               ("M5", "○○", "第1支援群 ")])
-    assert [(m.text, m.found.id if m.found else None, [i for i, _ in m.members]) for m in found] == [
-        ("第1支援群", "ORG-G1", ["M1", "M5"]), ("第9艦隊", None, ["M3"])]
 
 
 def test_organisations_are_saved_read_and_deleted(monkeypatch):
