@@ -31,6 +31,20 @@ the files):
    changed infos, then adds the links (add only; the same pair stays one
    row); error rows are skipped, the rest go through, and what the server
    did not take is told.
+
+地名の対応 (tsudo, 2026-11-30: 「参考情報のインポート、一致する地名がないとき
+に新規で作ったり、既存と繋ぎ変えたりしたいな〜」): the plan also lists each
+way the file writes an area (`ImportPlan.areas`, one AreaLine per text: the
+area it found, or why none, with similar names), and a person settles a
+text by hand (`Known.choices`): an existing area (LINK: also one found by
+the text, 繋ぎ変え), a new area made on importing (MAKE: only for a text
+found nowhere; its shape drawn, picked or a circle around the rows'
+points) or no area (NONE: as if the rows did not write `area`). The dry run
+still writes nothing: on importing, the new areas are saved first (one of
+that name made meanwhile used instead), a text found nowhere and linked by
+hand is added to the area's 別名 (`Known.add_aliases`: next time it is
+found), then the infos; a row whose new area could not be made is not
+saved, the others are.
 """
 from __future__ import annotations
 
@@ -50,6 +64,7 @@ from .reference_info import (
 )
 from .shapes import point_inside
 from .time_text import parse_time
+from .util import is_number
 
 #: The schema file (in the plugin and the repository).
 SCHEMA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "schemas",
@@ -70,6 +85,17 @@ KEY_LABELS = {"id": "情報ID", "title": "題名", "time": "出来事の日時",
 #: What happens to a row.
 NEW, UPDATE, SAME, DUPLICATE, ERROR = "new", "update", "same", "duplicate", "error"
 ACTION_LABELS = {NEW: "新規", UPDATE: "更新", SAME: "変更なし", DUPLICATE: "重複（飛ばす）", ERROR: "エラー"}
+#: How a text of `area` is settled by hand (「地名の対応」): an existing area, a new one made on importing, no area.
+LINK, MAKE, NONE = "link", "make", "none"
+#: What a text of `area` comes to: found (by 管理番号, name or 別名), found nowhere, found twice or more, settled by hand
+#: (linked, made on importing, no area), or not looked for (no named area layer).
+FOUND, MISSING, AMBIGUOUS, LINKED, MADE, NO_AREA, UNCHECKED = "found", "missing", "ambiguous", "linked", "made", "no-area", "unchecked"
+AREA_LABELS = {FOUND: "一致", MISSING: "見つからない", AMBIGUOUS: "2 つ以上ある", LINKED: "繋ぎ変え", MADE: "取り込みで作る",
+               NO_AREA: "地名なし", UNCHECKED: "確かめない"}
+#: Similar names offered for a text found nowhere: how many, how alike at least (0–1), for how many texts.
+SIMILAR_MOST, SIMILAR_LEAST, SIMILAR_TEXTS = 5, 0.45, 200
+#: What 別名 are written apart by (such a text is never made one: it would be several).
+_ALIAS_MARKS = re.compile(r"[,、，;；\n]")
 #: How a time is written (the schema's pattern, said in words).
 TIME_WORDS = "日時の形（2026-11-24、2026-11-24T10:30、2026-11-24T10:30:00+09:00 など）でない"
 _TYPE_WORDS = {"string": "文字", "number": "数", "integer": "整数", "null": "null", "array": "配列", "object": "オブジェクト", "boolean": "真偽値"}
@@ -94,6 +120,13 @@ class ImportFile:
         return not self.problems
 
 
+@dataclass(frozen=True)
+class AreaChoice:
+    """How a text of `area` is settled by hand: LINK to `area`, MAKE `area` (a draft, no object id) on importing, or NONE."""
+    kind: str
+    area: Optional[OrgArea] = None
+
+
 @dataclass
 class Known:
     """What the rows are checked against besides the info layer."""
@@ -104,6 +137,70 @@ class Known:
     #: 観測記録's 確度 levels and the classification's classes (empty: not checked).
     reliabilities: Sequence[str] = ()
     kinds: Sequence[str] = ()
+    #: 地名の対応: the texts of `area` settled by hand, by `area_key(text)`.
+    choices: dict = field(default_factory=dict)
+    #: A text found nowhere and linked by hand is added to the area's 別名 (when the layer has them: `can_alias`).
+    add_aliases: bool = True
+    can_alias: bool = False
+    #: The plugin's 管理番号 prefix (NA-): a text of that form is never made a name or an 別名.
+    id_prefix: str = ""
+    #: Saves a new area: `make_area(draft)` → (the area as saved, whether one of that name was there and is used instead).
+    make_area: Optional[Callable[[OrgArea], tuple]] = None
+    #: Adds an 別名: `add_alias(area, text)` → whether it was added.
+    add_alias: Optional[Callable[[OrgArea, str], bool]] = None
+
+
+@dataclass
+class AreaLine:
+    """One way the file writes `area` (the same text, width, case and spaces aside), the rows writing it and what it comes to."""
+    key: str
+    #: The text as the first row writes it.
+    text: str
+    rows: list[int] = field(default_factory=list)
+    state: str = UNCHECKED
+    #: What it was before a choice by hand (FOUND, MISSING, AMBIGUOUS or UNCHECKED).
+    natural: str = UNCHECKED
+    #: The area used (found, linked or the draft made on importing).
+    area: Optional[OrgArea] = None
+    #: Why none is found (MISSING, AMBIGUOUS).
+    why: str = ""
+    #: The areas of that name (AMBIGUOUS) or of a similar one (MISSING), the likeliest first.
+    candidates: list[OrgArea] = field(default_factory=list)
+    #: The text is added to the area's 別名 on importing.
+    alias: bool = False
+    #: The rows' points (lon, lat): the circle of a new area holds them.
+    points: list[tuple[float, float]] = field(default_factory=list)
+    #: Imported: the new area made, the 別名 added.
+    done: bool = False
+
+    @property
+    def label(self) -> str:
+        return AREA_LABELS[self.state]
+
+    @property
+    def settled(self) -> bool:
+        return self.state not in (MISSING, AMBIGUOUS)
+
+    @property
+    def text_of_state(self) -> str:
+        """What it comes to, in a line (the dialog's 対応 column)."""
+        a = self.area
+        named = f"{a.name}（{a.id}）" if a is not None and a.id else (a.name if a is not None else "")
+        if self.state == FOUND:
+            return named
+        if self.state == LINKED:
+            return f"→ {named}" + (("　別名に追加済み" if self.done else "　別名に足す") if self.alias else "")
+        if self.state == MADE:
+            if self.done and a is not None:
+                return f"＋ {named}　作成済み"
+            return f"＋ {a.name if a is not None else ''}（取り込みで作る）"
+        if self.state == NO_AREA:
+            return "地名なしで取り込む"
+        if self.state == UNCHECKED:
+            return "確かめない（地名のレイヤーなし）"
+        names = "・".join(f"{c.name}" + (f" {c.id}" if c.id else "") for c in self.candidates[:3])
+        word = "候補" if self.state == MISSING else ""
+        return f"✕ {self.label}" + (f"（{word + ': ' if word else ''}{names}）" if names else "")
 
 
 @dataclass
@@ -124,6 +221,10 @@ class Planned:
     write: bool = False
     title: str = ""
     time: Optional[int] = None
+    #: The area of `area` as settled (its line's key, the area used, and LINKED / MADE / NO_AREA when settled by hand).
+    area_key: str = ""
+    area: Optional[OrgArea] = None
+    area_how: str = ""
 
     @property
     def label(self) -> str:
@@ -147,6 +248,15 @@ class ImportPlan:
     rows: list[Planned] = field(default_factory=list)
     #: What to know about the whole file (no link table and the like).
     notes: list[str] = field(default_factory=list)
+    #: 地名の対応: each way the file writes `area`, in the order of the file.
+    areas: list[AreaLine] = field(default_factory=list)
+    #: Whether a text linked by hand can become the area's 別名 (the layer has them and takes edits).
+    can_alias: bool = False
+
+    @property
+    def unsettled(self) -> list[AreaLine]:
+        """The texts of `area` that come to no area (found nowhere, or twice)."""
+        return [a for a in self.areas if not a.settled]
 
     def counts(self) -> dict[str, int]:
         out = {k: 0 for k in ACTION_LABELS}
@@ -175,12 +285,23 @@ class ImportResult:
     failures: list[tuple[int, str]] = field(default_factory=list)
     #: The infos saved, as saved.
     saved: list[ReferenceInfo] = field(default_factory=list)
+    #: The areas made: (the text, the area as saved, whether one of that name was there and used instead).
+    areas_made: list[tuple[str, OrgArea, bool]] = field(default_factory=list)
+    #: The 別名 added: (the text, the area).
+    aliases: list[tuple[str, OrgArea]] = field(default_factory=list)
+    #: What to know that stopped nothing (an 別名 not added).
+    notes: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
         n = self.plan.counts()
         parts = [f"追加 {self.added}", f"更新 {self.updated}"]
         if self.links:
             parts.append(f"紐付け {self.links}")
+        made = sum(1 for _t, _a, there in self.areas_made if not there)
+        if made:
+            parts.append(f"地名を作成 {made}")
+        if self.aliases:
+            parts.append(f"別名を追加 {len(self.aliases)}")
         for k in (SAME, DUPLICATE, ERROR):
             if n[k]:
                 parts.append(f"{ACTION_LABELS[k]} {n[k]}")
@@ -293,23 +414,95 @@ def duplicate_key(info: ReferenceInfo) -> tuple:
     return _norm(info.title), _minute(info.time), _norm(info.source)
 
 
-def find_area(text: str, areas: Sequence[OrgArea]) -> tuple[Optional[OrgArea], str]:
-    """The named area of a 管理番号, else of a name or an alias; (None, why) when none or two."""
+def match_area(text: str, areas: Sequence[OrgArea]) -> tuple[Optional[OrgArea], str, list[OrgArea]]:
+    """
+    The named area of a 管理番号, else of a name or an alias: (the area, "",
+    [it]), or (None, why, the areas of that 管理番号 or name) when none or
+    two or more.
+    """
     key = text.strip().casefold()
     by_id = [a for a in areas if a.id and a.id.strip().casefold() == key]
     if len(by_id) == 1:
-        return by_id[0], ""
+        return by_id[0], "", by_id
     if len(by_id) > 1:
-        return None, f"管理番号「{text}」の地名が {len(by_id)} つある"
+        return None, f"管理番号「{text}」の地名が {len(by_id)} つある", by_id
     name = _norm(text)
     found = [a for a in areas if _norm(a.name) == name or any(_norm(x) == name for x in a.aliases)]
     if len(found) > 1:
         found = [a for a in found if a.active] or found
     if len(found) == 1:
-        return found[0], ""
+        return found[0], "", found
     if found:
-        return None, f"「{text}」という地名が {len(found)} つある（管理番号で書く）"
-    return None, f"地名「{text}」が見つからない"
+        return None, f"「{text}」という地名が {len(found)} つある（管理番号で書く）", found
+    return None, f"地名「{text}」が見つからない", []
+
+
+def find_area(text: str, areas: Sequence[OrgArea]) -> tuple[Optional[OrgArea], str]:
+    """The named area of a 管理番号, else of a name or an alias; (None, why) when none or two."""
+    area, why, _found = match_area(text, areas)
+    return area, why
+
+
+def area_key(text: str) -> str:
+    """What texts of `area` are told apart by (width, case and spaces aside): the key of `Known.choices`."""
+    return _norm(text)
+
+
+def id_like(text: str, prefix: str) -> bool:
+    """Whether a text is a 管理番号 of the plugin's form (NA-000123)."""
+    t = text.strip()
+    return bool(prefix) and t.upper().startswith(prefix.upper()) and t[len(prefix):].isdigit()
+
+
+def _grams(text: str) -> set[str]:
+    t = _norm(text).replace(" ", "")
+    return {t[i:i + 2] for i in range(len(t) - 1)} or ({t} if t else set())
+
+
+class NameIndex:
+    """
+    The active areas' names (名前・別名・よみがな・英語名) by their pairs of
+    letters, to offer the areas of names like a text found nowhere
+    (「横須賀新港」 → 横須賀港・横須賀市): how alike = the pairs both have
+    (Dice), at least 0.75 when one name holds the other.
+    """
+
+    def __init__(self, areas: Sequence[OrgArea]):
+        self.entries: list[tuple[int, str, int]] = []
+        self.areas = [a for a in areas if a.active]
+        self.postings: dict[str, list[int]] = {}
+        for i, a in enumerate(self.areas):
+            for name in a.names():
+                grams = _grams(name)
+                if not grams:
+                    continue
+                e = len(self.entries)
+                self.entries.append((i, _norm(name).replace(" ", ""), len(grams)))
+                for g in grams:
+                    self.postings.setdefault(g, []).append(e)
+
+    def similar(self, text: str, most: int = SIMILAR_MOST, least: float = SIMILAR_LEAST) -> list[OrgArea]:
+        grams = _grams(text)
+        if not grams:
+            return []
+        t = _norm(text).replace(" ", "")
+        shared: dict[int, int] = {}
+        for g in grams:
+            for e in self.postings.get(g, ()):
+                shared[e] = shared.get(e, 0) + 1
+        best: dict[int, tuple[float, float]] = {}
+        letters = set(t)
+        for e, n in shared.items():
+            i, name, size = self.entries[e]
+            score = 2 * n / (len(grams) + size)
+            if len(name) >= 2 and len(t) >= 2 and (name in t or t in name):
+                score = max(score, 0.75)
+            # As alike: the one more of whose letters the text has (横須賀新港: 横須賀港 before 横須賀市).
+            rank = (score, len(set(name) & letters) / len(set(name)))
+            if score >= least and rank > best.get(i, (0, 0)):
+                best[i] = rank
+        order = sorted(best, key=lambda i: (-best[i][0], -best[i][1], not self.areas[i].is_place, self.areas[i].name))
+        return [self.areas[i] for i in order[:most]]
 
 
 def _changes(was: ReferenceInfo, now: ReferenceInfo) -> list[str]:
@@ -331,6 +524,87 @@ def _changes(was: ReferenceInfo, now: ReferenceInfo) -> list[str]:
 
 def _value_text(v: Any) -> str:
     return "" if v is None else str(v).strip()
+
+
+def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
+    """
+    地名の対応: each way the rows write `area` (by `area_key`, in the file's
+    order), what it is found as and what a choice by hand makes it, the
+    shapes of the areas used read together (a row without lon/lat takes a
+    point inside its area).
+    """
+    lines: dict[str, AreaLine] = {}
+    for number, r in enumerate(rows, start=1):
+        text = _value_text(r.get("area")) if isinstance(r, dict) else ""
+        if not text:
+            continue
+        line = lines.setdefault(area_key(text), AreaLine(area_key(text), text))
+        line.rows.append(number)
+        lon, lat = r.get("lon"), r.get("lat")
+        if is_number(lon) and is_number(lat) and not isinstance(lon, bool) and not isinstance(lat, bool):
+            line.points.append((float(lon), float(lat)))
+    if known.areas is None:
+        return lines
+    index: Optional[NameIndex] = None
+    looked = 0
+    by_key = {a.key: a for a in known.areas if a.key}
+    for line in lines.values():
+        found, why, matches = match_area(line.text, known.areas)
+        if found is not None:
+            line.state, line.area = FOUND, found
+        elif matches:
+            line.state, line.why, line.candidates = AMBIGUOUS, why, matches
+        else:
+            line.state, line.why = MISSING, why
+            if looked < SIMILAR_TEXTS:
+                looked += 1
+                index = index or NameIndex(known.areas)
+                line.candidates = index.similar(line.text)
+        line.natural = line.state
+        choice = known.choices.get(line.key)
+        if not isinstance(choice, AreaChoice):
+            continue
+        if choice.kind == NONE:
+            line.state, line.area = NO_AREA, None
+        elif choice.kind == LINK and choice.area is not None:
+            area = by_key.get(choice.area.key)
+            if area is None and choice.area.oid is None:
+                # Only a 管理番号 or a name (the Python API): the area it names now.
+                wanted = choice.area.id or choice.area.name
+                area, why, _found = match_area(wanted, known.areas)
+                if area is None:
+                    line.why = f"{line.why or line.label}（対応の「{wanted}」: {why}）"
+                    continue
+            area = area or choice.area
+            line.state = FOUND if found is not None and area.key == found.key else LINKED
+            line.area = area
+            line.alias = (line.natural == MISSING and known.add_aliases and known.can_alias and _aliasable(line.text, known)
+                          and _norm(line.text) not in {_norm(n) for n in (area.name, *area.aliases)})
+        elif choice.kind == MAKE and choice.area is not None and line.natural == MISSING:
+            draft = choice.area
+            if (known.add_aliases and known.can_alias and _aliasable(line.text, known)
+                    and _norm(line.text) not in {_norm(n) for n in (draft.name, draft.id, *draft.aliases)}):
+                # Named otherwise than the file writes it: the text its 別名, so the file finds it next time.
+                draft = replace(draft, aliases=(*draft.aliases, line.text))
+            line.state, line.area = MADE, draft
+    # The shapes of the areas used, read together (a place name's is not read with the list).
+    wanted = {}
+    for line in lines.values():
+        a = line.area
+        if a is not None and line.state in (FOUND, LINKED) and a.rings is None and a.oid is not None:
+            wanted.setdefault(a.oid, a)
+    if wanted and known.shapes is not None:
+        rings = known.shapes(list(wanted.values()))
+        for line in lines.values():
+            a = line.area
+            if a is not None and line.state in (FOUND, LINKED) and a.rings is None and a.oid in rings:
+                line.area = replace(a, rings=rings[a.oid])
+    return lines
+
+
+def _aliasable(text: str, known: Known) -> bool:
+    """Whether a text can be an 別名: not a 管理番号 of the plugin's form, not several 別名 at once."""
+    return not id_like(text, known.id_prefix) and not _ALIAS_MARKS.search(text)
 
 
 def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFile, known: Optional[Known] = None,
@@ -361,19 +635,9 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             linked.setdefault(x.info_id, set()).add((x.type, x.item_id))
     if known.areas is None and any(_value_text(r.get("area")) for r in rows):
         plan.notes.append("地名のレイヤーがないので、area は確かめずに管理番号として保存する")
-    # The named areas named, their shapes read together (those without a point need a point inside).
-    areas: dict[str, tuple[Optional[OrgArea], str]] = {}
-    if known.areas is not None:
-        for r in rows:
-            a = _value_text(r.get("area"))
-            if a and a not in areas:
-                areas[a] = find_area(a, known.areas)
-        wanted = [a for a, _why in areas.values() if a is not None and a.rings is None and a.oid is not None]
-        if wanted and known.shapes is not None:
-            rings = known.shapes(wanted)
-            for text, (a, why) in list(areas.items()):
-                if a is not None and a.rings is None and a.oid in rings:
-                    areas[text] = (replace(a, rings=rings[a.oid]), why)
+    lines = area_lines(rows, known)
+    plan.areas = list(lines.values())
+    plan.can_alias = known.can_alias and known.areas is not None
     reliabilities = {_norm(x): x for x in known.reliabilities}
     kinds = {_norm(_kind_text(x)): _kind_text(x) for x in known.kinds}
     seen_ids: set[str] = set()
@@ -425,21 +689,25 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
         area_point = None
         if "area" in row:
             text = _value_text(row["area"])
+            line = lines.get(area_key(text)) if text else None
             if not text:
                 values["area_id"] = ""
-            elif known.areas is None:
+            elif known.areas is None or line is None:
                 values["area_id"] = text
+            elif line.state == NO_AREA:
+                p.area_key, p.area_how = line.key, NO_AREA
+            elif line.area is None:
+                problems.append(line.why)
             else:
-                area, why = areas.get(text, (None, ""))
-                if area is None:
-                    problems.append(why)
-                else:
-                    values["area_id"] = area.id
-                    if not area.id:
-                        p.warnings.append(f"地名「{area.name}」には管理番号がない（地点だけ）")
-                    area_point = point_inside(area.rings or [])
-                    if area_point is None and "lon" not in row:
-                        p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if was else 'なし'}")
+                area = line.area
+                values["area_id"] = area.id
+                p.area_key, p.area = line.key, area
+                p.area_how = line.state if line.state in (LINKED, MADE) else ""
+                if not area.id and line.state != MADE:
+                    p.warnings.append(f"地名「{area.name}」には管理番号がない（地点だけ）")
+                area_point = point_inside(area.rings or [])
+                if area_point is None and "lon" not in row:
+                    p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if was else 'なし'}")
             name = f.get("areaId")
             if values.get("area_id") and name in lengths and lengths[name] and len(values["area_id"]) > lengths[name]:
                 problems.append(f"地名の管理番号が {lengths[name]} 文字を超える")
@@ -479,6 +747,9 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
         if was is not None:
             p.was = was
             p.changes = _changes(was, info)
+            if p.area_how == MADE and KEY_LABELS["area"] not in p.changes:
+                # The new area's 管理番号 is given on importing: the area changes even when both are empty now.
+                p.changes.insert(0, KEY_LABELS["area"])
             p.write = bool(p.changes)
             p.links = targets
             if targets:
@@ -514,10 +785,13 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
     changed infos, then their links. Error rows are skipped; a row the server
     does not take is told, the others stay saved.
     """
+    known = known or Known()
     plan = plan_import(client, settings, data, known, token, links_token, now)
     result = ImportResult(plan)
     s = settings.layer
-    writes = [p for p in plan.rows if p.action in (NEW, UPDATE) and p.write and p.info is not None]
+    stopped = _make_areas(plan, known, result)
+    _add_aliases(plan, known, result)
+    writes = [p for p in plan.rows if p.action in (NEW, UPDATE) and p.write and p.info is not None and p.number not in stopped]
     if writes:
         layer = _info_layer(client, settings, token, refresh=True)
         adds = [p for p in writes if p.info.oid is None]
@@ -548,7 +822,8 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
     for p in plan.rows:
         if p.action == UPDATE and not p.write and p.links and p.info is not None:
             result.saved.append(p.info)
-    pairs = [(p.info.id, t) for p in plan.rows if p.action in (NEW, UPDATE) and p.info is not None for t in p.links]
+    pairs = [(p.info.id, t) for p in plan.rows if p.action in (NEW, UPDATE) and p.info is not None and p.number not in stopped
+             for t in p.links]
     if pairs and settings.links is not None:
         try:
             result.links, _skipped = add_link_pairs(client, settings, pairs, links_token)
@@ -557,9 +832,68 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
     return result
 
 
+def _make_areas(plan: ImportPlan, known: Known, result: ImportResult) -> set[int]:
+    """
+    The new areas of the rows to save, saved first (or one of that name made
+    meanwhile), their 管理番号 put into those rows; the numbers of the rows
+    not saved because their area could not be made.
+    """
+    stopped: set[int] = set()
+    using: dict[str, list[Planned]] = {}
+    for p in plan.rows:
+        if p.action in (NEW, UPDATE) and p.area_how == MADE and p.info is not None:
+            using.setdefault(p.area_key, []).append(p)
+    for line in plan.areas:
+        rows = using.get(line.key)
+        if not rows or line.area is None:
+            continue
+        try:
+            if known.make_area is None:
+                raise ValueError("地名のレイヤーに書き込めない")
+            made, there = known.make_area(line.area)
+        except (EsriError, ValueError, OSError) as error:
+            for p in rows:
+                stopped.add(p.number)
+                p.links = []
+                result.failures.append((p.number, f"地名「{line.area.name}」を作れない: {error}"))
+            continue
+        line.area, line.done = made, True
+        result.areas_made.append((line.text, made, bool(there)))
+        for p in rows:
+            p.area = made
+            p.info = replace(p.info, area_id=made.id)
+            if not made.id:
+                p.warnings.append(f"地名「{made.name}」に管理番号が付かない（地点だけ）")
+    return stopped
+
+
+def _add_aliases(plan: ImportPlan, known: Known, result: ImportResult) -> None:
+    """The texts found nowhere and linked by hand, added to their areas' 別名 (when a row of theirs is not an error)."""
+    if known.add_alias is None:
+        return
+    for line in plan.areas:
+        if not line.alias or line.area is None or all(plan.rows[n - 1].action == ERROR for n in line.rows):
+            continue
+        try:
+            if known.add_alias(line.area, line.text):
+                result.aliases.append((line.text, line.area))
+                line.done = True
+        except (EsriError, ValueError, OSError) as error:
+            result.notes.append(f"「{line.area.name}」の別名に「{line.text}」を足せない: {error}")
+
+
 def plan_lines(plan: ImportPlan) -> list[dict]:
     """The plan as plain values (the Python API's answer)."""
     return [{"row": p.number, "action": p.action, "label": p.label, "id": p.info.id if p.info else "", "title": p.title,
              "changes": list(p.changes), "problems": list(p.problems), "warnings": list(p.warnings),
-             "links": [{"type": t.type, "id": t.item_id} for t in p.links]} for p in plan.rows]
+             "links": [{"type": t.type, "id": t.item_id} for t in p.links],
+             **({"area": {"text": next((a.text for a in plan.areas if a.key == p.area_key), ""), "how": p.area_how or "found",
+                          "id": p.area.id if p.area is not None else ""}} if p.area_key else {})} for p in plan.rows]
+
+
+def area_lines_of(plan: ImportPlan) -> list[dict]:
+    """地名の対応 as plain values (the Python API's answer)."""
+    return [{"text": a.text, "rows": list(a.rows), "state": a.state, "label": a.label,
+             "area": {"id": a.area.id, "name": a.area.name} if a.area is not None else None, "why": a.why,
+             "candidates": [{"id": c.id, "name": c.name} for c in a.candidates], "alias": a.alias} for a in plan.areas]
 

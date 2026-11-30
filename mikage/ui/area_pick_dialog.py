@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout,
@@ -27,12 +28,18 @@ COLUMNS = ("名前", "管理番号", "カテゴリー", "用途", "種類")
 class AreaPickDialog(QDialog):
     """Chooses one area of the book (qgis_io/org_areas_io.OrgAreaBook): `chosen()` once accepted."""
 
-    def __init__(self, book, parent=None, title: str = ""):
+    def __init__(self, book, parent=None, title: str = "", first=(), intro: str = ""):
         super().__init__(parent)
         fit_text(self)
         self.book = book
+        #: Areas listed first while nothing is typed, marked 候補 (参考情報の取り込み: similar names, the same name twice).
+        self.first = list(first)
         self.setWindowTitle(title or self.tr("地域から"))
         layout = QVBoxLayout(self)
+        if intro:
+            said = plain_label(QLabel(intro))
+            said.setWordWrap(True)
+            layout.addWidget(said)
         top = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText(self.tr("名前・よみがな・別名・管理番号で絞り込み"))
@@ -92,13 +99,21 @@ class AreaPickDialog(QDialog):
         text = self.search.text()
         interest_only = self.show_select.currentData() == INTEREST
         found = [a for a in areas if a.active and (a.is_interest or not interest_only) and a.matches(text)]
-        # The areas of interest first (in the list's order), then the place names.
+        # The areas of interest first (in the list's order), then the place names; 候補 before them while nothing is typed.
         found.sort(key=lambda a: not a.is_interest)
+        first = [] if text.strip() else [a for a in (self.book.find(c.key) or c for c in self.first) if a.active]
+        keys = {a.key for a in first}
+        found = first + [a for a in found if a.key not in keys]
+        bold = QFont()
+        bold.setBold(True)
         for i, a in enumerate(found[:MOST]):
             item = QTreeWidgetItem([a.name, a.id or self.tr("（未付番）"), names.get(a.category, a.category), a.use, a.kind])
             item.setData(0, Qt.ItemDataRole.UserRole, i)
             if a.kana or a.aliases:
                 item.setToolTip(0, "・".join(n for n in (a.kana, *a.aliases) if n))
+            if a.key in keys:
+                item.setText(0, self.tr("{n}（候補）").format(n=a.name))
+                item.setFont(0, bold)
             self.tree.addTopLevelItem(item)
             self._areas[i] = a
         if len(found) > MOST:

@@ -73,8 +73,11 @@ ENTRIES: list[Entry] = [
     Entry("import_reference_infos", "観測記録の関数", "参考情報の取り込み（JSON から）",
           "JSON ファイル（形は mikage/resources/schemas/reference-info.schema.json）の参考情報をまとめて登録・更新する。"
           "save=False（既定）は試行だけで、各行がどうなるか（summary・rows・notes。ファイルごと使えなければ problems）を返す。"
-          "save=True で保存し、added・updated・links・failures も返す。",
-          'r = api.import_reference_infos("C:/data/航行警報.json")\nprint(r["summary"])\napi.import_reference_infos("C:/data/航行警報.json", save=True)'),
+          "save=True で保存し、added・updated・links・failures・aliases も返す。"
+          "areas={書き方: 管理番号か地名, 書き方: None} で、地名が見つからない（2 つある）書き方を既存の地名に繋ぐ・地名なしにする"
+          "（見つからなかった書き方は繋いだ地名の別名に足す。add_aliases=False で足さない）。結果の areas が地名の対応。",
+          'r = api.import_reference_infos("C:/data/航行警報.json")\nprint(r["summary"])\n'
+          'api.import_reference_infos("C:/data/航行警報.json", save=True, areas={"横須賀新港": "NA-000012", "沖合": None})'),
 
     # ---- ドックと道具 ----
     Entry("observation_dock", "ドックと道具", "観測記録ドック",

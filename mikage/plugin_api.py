@@ -184,26 +184,40 @@ class PluginApi:
         """The dock 「参考情報」 (its `infos`, `reload()`, `choose(id)`, `save(info)`, `link(info_ids, targets)`, `show_for_items(items, what)`)."""
         return self._plugin.docks["SatObsReferences"]
 
-    def import_reference_infos(self, path: str, save: bool = False) -> dict:
+    def import_reference_infos(self, path: str, save: bool = False, areas: Optional[dict] = None, add_aliases: bool = True) -> dict:
         """
         「参考情報の取り込み（JSON）」 for scripts: a JSON file
         (resources/schemas/reference-info.schema.json) into the info layer.
         Tried only unless `save`: what each row would become (`summary`,
-        `rows`, `notes`; `problems` when the file cannot be used at all).
+        `rows`, `notes`, and 地名の対応 `areas`; `problems` when the file
+        cannot be used at all). `areas`: texts of `area` settled by hand,
+        {text: 管理番号 of an existing area, or None for no area}; a text
+        found nowhere linked so is added to that area's 別名 unless
+        `add_aliases` is False.
         """
         from .core import reference_import as ri
+        from .core.named_areas import OrgArea
 
         dock = self.references
         data = ri.read_file(path)
         if not data.usable:
-            return {"summary": "このファイルは取り込めない", "problems": list(data.problems), "rows": [], "notes": []}
-        value = dock.import_work(data, save)()
+            return {"summary": "このファイルは取り込めない", "problems": list(data.problems), "rows": [], "notes": [], "areas": []}
+        # A 管理番号 (or a name) checked with the named areas in the work: one not found leaves the text as it is.
+        choices = {ri.area_key(str(text)): ri.AreaChoice(ri.NONE) if target is None else ri.AreaChoice(ri.LINK, OrgArea(id=str(target)))
+                   for text, target in (areas or {}).items()}
+        book = dock.area_book()
+        value = dock.import_work(data, save, choices, add_aliases)()
         plan = value.plan if save else value
-        out = {"summary": value.summary(), "problems": [], "rows": ri.plan_lines(plan), "notes": list(plan.notes)}
+        out = {"summary": value.summary(), "problems": [], "rows": ri.plan_lines(plan), "notes": list(plan.notes),
+               "areas": ri.area_lines_of(plan)}
         if save:
             out.update(added=value.added, updated=value.updated, links=value.links,
-                       failures=[{"row": n, "message": m} for n, m in value.failures])
+                       failures=[{"row": n, "message": m} for n, m in value.failures],
+                       aliases=[{"text": t, "id": a.id, "name": a.name} for t, a in value.aliases])
+            out["notes"] += value.notes
             dock.reload()
+            if value.aliases and book is not None:
+                book.load()
         return out
 
     @property

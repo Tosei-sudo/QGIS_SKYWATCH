@@ -536,6 +536,66 @@ def same_id(client: EsriClient, source: EsriSource, area_id: str, token: Optiona
     return [area_of(r.get("attributes") or {}, f, info.object_id_field) for r in rows]
 
 
+def same_name(client: EsriClient, source: EsriSource, name: str, token: Optional[str] = None) -> list[OrgArea]:
+    """The rows named `name` (case aside), whatever the settings' `where`."""
+    info = client.layer(source.url, token)
+    f = source.fields
+    wanted = [info.object_id_field] + [f[r] for r in ("id", "name", "active", "use") if r in f and f[r] in info.field_types]
+    rows = client.query_all(source.url, f"UPPER({f['name']}) = {quote(name.strip().upper())}", token,
+                            out_fields=",".join(dict.fromkeys(wanted)), geometry=False, limit=100)
+    return [area_of(r.get("attributes") or {}, f, info.object_id_field) for r in rows]
+
+
+def make_area(client: EsriClient, settings: NamedAreaSettings, draft: OrgArea, token: Optional[str] = None) -> tuple[OrgArea, bool]:
+    """
+    A new area made elsewhere than the 「組織」 tab (参考情報の取り込み): the
+    one active row of that name when someone made it meanwhile (True), else
+    the draft saved, with its 管理番号 (False).
+    """
+    there = [a for a in same_name(client, settings.areas, draft.name, token) if a.active]
+    if len(there) == 1:
+        return there[0], True
+    return save_area(client, settings, draft, token), False
+
+
+def add_alias(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, alias: str, token: Optional[str] = None) -> bool:
+    """
+    Adds `alias` to the row's 別名 as they are now on the server (another
+    person's edit kept); False when it is already its name or one of its
+    別名 (width and case aside: what the import finds an area by), or the
+    layer has no 別名.
+    """
+    import unicodedata
+
+    source = settings.areas
+    f = source.fields
+    info = client.layer(source.url, token)
+    if area.oid is None or "alias" not in f or f["alias"] not in info.field_types:
+        return False
+    oid_field = info.object_id_field
+    fields = [oid_field] + [f[r] for r in ("name", "alias") if r in f and f[r] in info.field_types]
+    rows = client.query_all(source.url, f"{oid_field} = {int(area.oid)}", token, out_fields=",".join(dict.fromkeys(fields)),
+                            geometry=False, limit=10)
+    if not rows:
+        raise EsriError(code="E305", detail="別名: 地名が見つからない（別の PC で削除済みか）")
+    now = area_of(rows[0].get("attributes") or {}, f, oid_field)
+
+    def norm(text: str) -> str:
+        return " ".join(unicodedata.normalize("NFKC", text or "").casefold().split())
+
+    if norm(alias) in {norm(n) for n in (now.name, *now.aliases)}:
+        return False
+    value = alias_text((*now.aliases, alias.strip()))
+    length = info.field_lengths.get(f["alias"])
+    if length and len(value) > length:
+        raise ValueError(f"別名が {length} 文字を超える")
+    result = client.apply_edits(source.url, updates=[{"attributes": {oid_field: area.oid, f["alias"]: value}}], token=token)
+    r = (result.update_results or [{}])[0]
+    if not r.get("success"):
+        raise EsriError(code="E305", detail="別名: " + ((r.get("error") or {}).get("description") or ""))
+    return True
+
+
 def next_number(settings: NamedAreaSettings, ids: Iterable[str]) -> int:
     """One past the largest number of the plugin's form (NA-000123) in use; 1 for the first."""
     numbers = [n for n in (settings.id_number(i) for i in ids) if n is not None]
