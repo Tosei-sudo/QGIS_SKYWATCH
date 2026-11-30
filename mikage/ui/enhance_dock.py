@@ -274,7 +274,10 @@ class EnhanceDock(PluginDock):
         self.opacity.valueChanged.connect(self.changed)
         form.addRow(self.tr("不透明度"), self.opacity)
         self.rows = [SliderRow(*s, changed=self.changed) for s in SLIDERS]
+        # The value boxes one width (each was as wide as its range and decimals: the sliders ended unevenly).
+        box_width = max(row.box.sizeHint().width() for row in self.rows)
         for row in self.rows:
+            row.box.setMinimumWidth(box_width)
             form.addRow(row.label, row.widget)
         self.extra_label = QLabel()
         self.extra_label.setWordWrap(True)

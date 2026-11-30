@@ -37,6 +37,7 @@ from ..qgis_io.tasks import error_text, run_task
 from .alert_feed import AlertFeed
 from .building_feed import BuildingFeed
 from .docks import PluginDock, ask_no, plain_label, plain_tip
+from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .watch_dialog import PointWatchDialog, WatchAreaDialog, WatchDialog
 
@@ -92,7 +93,8 @@ class NoticesDock(PluginDock):
         v.addWidget(self.more)
         # The columns shown, hidden and in order from the header's right-click menu, kept per user.
         self.notices_columns = column_menus("notices", self.notices, self)
-        row = QHBoxLayout()
+        # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
+        row = FlowLayout()
         for text, tip, slot in [
                 (self.tr("開く"), self.tr("選んだ新着画像をレイヤーとして開く（ダブルクリックでも）。画像ファイルなしのカタログの画像は、ファイルなしで観測記録へ"), lambda: self.open_notices(self.chosen_notices())),
                 (self.tr("範囲へ移動"), self.tr("選んだ新着画像の範囲へ地図を移動"), self.zoom_to_chosen),

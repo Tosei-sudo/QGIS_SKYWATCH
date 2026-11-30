@@ -33,6 +33,7 @@ from ..qgis_io.prefs import maps as prefs
 from ..qgis_io.tasks import error_text, run_task
 from .docks import ask_no, plain_label
 from .fit import fit_text
+from .list_views import MenuToolButton
 
 try:
     VECTOR_LAYERS = QgsMapLayerProxyModel.Filter.VectorLayer
@@ -334,8 +335,8 @@ class AppendDialog(QDialog):
         again.clicked.connect(lambda: self.remap())
         empty = QPushButton(self.tr("クリア"))
         empty.clicked.connect(lambda: self.clear_map())
-        self.map_menu_button = QToolButton()
-        self.map_menu_button.setText(self.tr("フィールドマップ ▾"))
+        self.map_menu_button = MenuToolButton()
+        self.map_menu_button.setText(self.tr("フィールドマップ"))
         self.map_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.map_menu = QMenu(self)
         self.map_menu.aboutToShow.connect(self._fill_map_menu)
@@ -346,6 +347,8 @@ class AppendDialog(QDialog):
         row.addStretch(1)
         ml.addLayout(row)
         self.map_table = QTableWidget(0, FIRST_INPUT)
+        # Titled before an 追加先 is chosen too (else Qt numbers them 1, 2, 3).
+        self.map_table.setHorizontalHeaderLabels(self._map_titles([]))
         self.map_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.map_table.verticalHeader().hide()
         self.map_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -704,10 +707,14 @@ class AppendDialog(QDialog):
         self._render_map()
         self._invalidate()
 
+    def _map_titles(self, inputs: list) -> list[str]:
+        """The field map's column titles: the 追加先's column, its type, how inputs are merged, then each input."""
+        return [self.tr("追加先の列"), self.tr("型"), self.tr("まとめ方")] + [n for _l, _s, n in inputs]
+
     def _render_map(self) -> None:
         inputs = self.input_layers()
         self.map_table.setColumnCount(FIRST_INPUT + len(inputs))
-        self.map_table.setHorizontalHeaderLabels([self.tr("追加先の列"), self.tr("型"), self.tr("まとめ方")] + [n for _l, _s, n in inputs])
+        self.map_table.setHorizontalHeaderLabels(self._map_titles(inputs))
         fields = self.target.schema.fields if self.target is not None else []
         self.map_table.setRowCount(len(fields))
         for r, f in enumerate(fields):

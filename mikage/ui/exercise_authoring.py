@@ -60,6 +60,7 @@ from .exercise_screens import BAD, GOOD, GREY, ORANGE
 from .docks import ask_no
 from .emphasis import emphasize
 from .fit import fit_text
+from .list_views import MenuToolButton
 
 #: The names the tests and the help's pictures find the windows by.
 MANAGER_NAME, EDITOR_NAME = "MikageExerciseManager", "MikageExerciseEditor"
@@ -343,7 +344,7 @@ class ExerciseEditor(QDialog):
         self.order.setRange(0, 9999)
         course_row.addWidget(self.order)
         right.addRow(self.tr("コース"), course_row)
-        self.roles_button = QToolButton()
+        self.roles_button = MenuToolButton()
         self.roles_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.roles_menu = QMenu(self.roles_button)
         self.role_actions = {}

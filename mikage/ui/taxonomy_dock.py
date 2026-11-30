@@ -45,6 +45,7 @@ from ..core.organizations import MEMBER
 from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_tip
+from .list_views import MenuToolButton
 from .org_affiliation_dialog import AffiliationDialog
 from .org_widgets import OrgField
 from .flow_layout import FlowLayout
@@ -319,7 +320,7 @@ class TaxonomyDock(PluginDock):
 
     def _menu_button(self, text: str, tip: str, entries: list) -> QToolButton:
         """A button whose menu has the entries (text, tip, slot)."""
-        b = QToolButton()
+        b = MenuToolButton()
         b.setText(text)
         b.setToolTip(tip)
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

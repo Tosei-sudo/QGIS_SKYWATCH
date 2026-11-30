@@ -8,7 +8,9 @@ heading is this one kind, QGIS's own collapsible group (▶ to open, ▼ to clos
   condition never works out of sight.
 * Closed, it is its heading only (a line, no empty frame), as high as its text needs (tsudo 2026-11-30:
   「詳細の折りたたみUI、若干文字見切れてない？」: QGIS gave the closed group the height of one line of its
-  font, but draws the title a pixel lower, so the foot of 「詳細条件」 was cut off).
+  font, but draws the title a pixel lower, so the foot of 「詳細条件」 was cut off). Also before it is first
+  shown (2026-11-30, 全画面の見た目の点検: QGIS hides the widgets of a closed group only on its first show, so
+  a window laid out before then was as high as with the part open, and empty below its heading).
 * A heading wider than the part (a long 「（…）」 at a narrow dock) is shortened with 「…」 and said whole in its
   tooltip; what is set never makes the dock wider (QGroupBox asks for its whole title's width).
 * `remember`: open or closed kept per user (QgsSettings `mikage/folds/<remember>`), as it was left.
@@ -127,18 +129,37 @@ class Fold(QgsCollapsibleGroupBox):
         if self.isCollapsed() and self.isVisible() and self.maximumHeight() < self.closed_height():
             self.setMaximumHeight(self.closed_height())
 
+    def _closed_hint(self, height: int) -> int:
+        """
+        The height a closed part asks for: its heading. Until it is first shown QGIS has not hidden its widgets
+        yet (it only does on the first show), so Qt's own hint is still that of the open part: a window or dock
+        laid out before then got the open part's height, left empty below the heading.
+        """
+        if self.body.isHidden():
+            return max(height, self.closed_height())
+        return self.closed_height()
+
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt's name)
         hint = super().minimumSizeHint()
         layout = self.layout()
         inside = layout.totalMinimumSize().width() if layout is not None and not self.isCollapsed() else 0
-        height = max(hint.height(), self.closed_height()) if self.isCollapsed() else hint.height()
+        height = self._closed_hint(hint.height()) if self.isCollapsed() else hint.height()
         return QSize(max(inside, self._heading_width()), height)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt's name)
         hint = super().sizeHint()
         if self.isCollapsed():
-            hint.setHeight(max(hint.height(), self.closed_height()))
+            hint.setHeight(self._closed_hint(hint.height()))
         return hint
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt's name)
+        # Closed: its heading's height whatever the width (wrapped labels inside do not count).
+        return not self.isCollapsed() and super().hasHeightForWidth()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt's name)
+        if self.isCollapsed():
+            return self.sizeHint().height()
+        return super().heightForWidth(width)
 
     def heading(self) -> str:
         """Its name without what is set inside (the title shows that too while it is closed)."""

@@ -48,7 +48,7 @@ from .kind_levels import KindLevels
 from .note_assist import NoteAssist
 from .org_widgets import OrgField
 from .text_assist_ui import NoteFields, NoteTidy
-from .list_views import ListViews, column_menus
+from .list_views import ListViews, MenuToolButton, column_menus
 from .obs_many import ManyPanel
 from .obs_overlay import ObservationOverlay
 from .obs_tool import ObservationTool
@@ -234,7 +234,8 @@ class ObservationDock(
         row = QHBoxLayout()
         self.prev_button = self._button("◀", tr("前の画像（撮像日時の順、PageUp）"), lambda: self.step(-1))
         # As wide as the dock lets it be, a long image ID shortened in the middle (tsudo 2026-11-25), whole in the list.
-        self.image_select = ElidedCombo(24)
+        # At least 16 characters: with 24 the row was wider than the dock at its usual width (440 px), which scrolled sideways.
+        self.image_select = ElidedCombo(16)
         self.image_select.setToolTip(tr("画像"))
         self.image_select.activated.connect(self._image_chosen)
         self.next_button = self._button("▶", tr("次の画像（撮像日時の順、PageDown）"), lambda: self.step(1))
@@ -249,8 +250,9 @@ class ObservationDock(
         self.only = QCheckBox(tr("この画像のみ"))
         self.only.setToolTip(tr("この画像だけを地図に表示"))
         self.only.toggled.connect(self._apply_only)
-        # ◀ ▶ ＋ as narrow as their marks: the room is the image's (Qt's buttons are at least 80 pixels wide).
-        for w in (self.prev_button, self.next_button, self.list_button):
+        # ◀ ▶ ＋ ⚑ as narrow as their marks: the room is the image's (Qt's buttons are at least 80 pixels wide; with ⚑
+        # at that the row was wider than the dock at its usual width, which then scrolled sideways).
+        for w in (self.prev_button, self.next_button, self.list_button, self.image_event_button):
             w.setFixedWidth(max(32, w.fontMetrics().horizontalAdvance(w.text()) + 20))
         for w in (self.prev_button, self.image_select, self.next_button, self.list_button, self.image_event_button, self.only):
             row.addWidget(w)
@@ -543,8 +545,8 @@ class ObservationDock(
         building_line.setContentsMargins(0, 0, 0, 0)
         self.building_text = plain_label(QLabel())
         self.building_text.setWordWrap(True)
-        self.building_button = QToolButton()
-        self.building_button.setText(tr("選ぶ ▾"))
+        self.building_button = MenuToolButton()
+        self.building_button.setText(tr("選ぶ"))
         self.building_button.setToolTip(tr("近くの建物から選ぶ・外す（格納庫の前の機体など）"))
         self.building_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.building_menu = QMenu(self.building_button)

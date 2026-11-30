@@ -303,6 +303,8 @@ class ExportDialog(QDialog):
     def _place_changed(self) -> None:
         key = self.place_select.currentData()
         self.place_stack.setCurrentIndex(max(0, [k for k, _ in PLACES].index(key) if key in [k for k, _ in PLACES] else 0))
+        # 「すべての場所」 has nothing under it: no empty row (the stack is as high as its highest page).
+        self.place_stack.setVisible(self.place_stack.currentIndex() != 0)
         self._show_band()
         if key == "named" and self.named is None:
             self.read_named()

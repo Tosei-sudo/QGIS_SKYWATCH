@@ -218,7 +218,8 @@ class AnalysisDock(PluginDock):
         self.params_form.setContentsMargins(0, 0, 0, 0)
         self.param_edits: dict[str, QLineEdit] = {}
         rl.addWidget(self.params_box)
-        run_row = QHBoxLayout()
+        # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
+        run_row = FlowLayout()
         self.run_button = QPushButton(self.tr("実行"))
         self.run_button.setToolTip(self.tr("SQL に出てくる表を読み込んで集計（Ctrl+Enter）"))
         self.run_button.clicked.connect(lambda: self.run())
@@ -231,7 +232,6 @@ class AnalysisDock(PluginDock):
         run_row.addWidget(self.run_button)
         run_row.addWidget(self.cancel_button)
         run_row.addWidget(self.plan_button)
-        run_row.addStretch(1)
         for key, text, tip, slot in [
             ("csv", self.tr("CSV で保存"), self.tr("結果をすべて CSV（UTF-8 BOM 付き）で保存"), lambda: self.save_csv()),
             ("copy", self.tr("コピー"), self.tr("結果をすべてタブ区切りでクリップボードへ（Excel に貼り付け可）"), self.copy),

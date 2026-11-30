@@ -341,3 +341,71 @@ def test_a_long_heading_is_shortened_not_cut_and_never_widens_the_dock():
     settle(10)
     assert fold.title().endswith("…）") and fold.toolTip() == "ふだんは使わない"
     holder.close()
+
+
+def test_a_window_with_a_closed_fold_opens_as_high_as_its_heading():
+    # 2026-11-30 (全画面の見た目の点検): QGIS hides a closed group's widgets only on its first show, so a window laid
+    # out before then (adjustSize on show) got the open part's height: empty below the heading (「検出結果を DB へ転記」).
+    from qgis.PyQt.QtWidgets import QPlainTextEdit
+
+    from mikage.ui.fold import Fold
+
+    def window(closed: bool):
+        dialog = QDialog()
+        rows = QVBoxLayout(dialog)
+        rows.addWidget(QLineEdit())
+        fold = Fold("属性の対応")
+        inside = QVBoxLayout(fold.body)
+        inside.addWidget(QPlainTextEdit())
+        label = QLabel(LONG)
+        label.setWordWrap(True)
+        inside.addWidget(label)
+        fold.set_open(not closed)
+        rows.addWidget(fold)
+        rows.addWidget(QDialogButtonBox(QDialogButtonBox.StandardButton.Close))
+        return dialog, fold
+
+    (opened, _), (closed, fold) = window(False), window(True)
+    # Before it is shown: its heading's height only (sizeHint, minimum, and at any width).
+    assert fold.sizeHint().height() == fold.closed_height()
+    assert fold.minimumSizeHint().height() == fold.closed_height()
+    assert not fold.hasHeightForWidth()
+    for d in (opened, closed):
+        d.show()
+        settle(10)
+    assert closed.height() < opened.height() - 60, (closed.height(), opened.height())
+    # No more room under it than the other rows' spacing.
+    under = closed.layout().itemAt(2).widget().geometry().top() - fold.geometry().bottom()
+    assert under <= closed.layout().spacing() + 2, under
+    assert problems(closed) == [], summary(problems(closed))
+    # Opened, then closed again: back to the heading.
+    fold.set_open(True)
+    settle(10)
+    assert fold.height() > fold.closed_height() + 40
+    fold.set_open(False)
+    settle(10)
+    assert fold.height() <= fold.closed_height() + 6
+    for d in (opened, closed):
+        d.close()
+
+
+def test_every_text_button_with_a_menu_has_room_for_its_arrow(plugin):
+    # 2026-11-30: 「最近開いた画像」「取り込み」「書き出し」「候補」…: Qt draws a menu button's small arrow over its text's
+    # last letter (InstantPopup gives it no room); 「選ぶ ▾」「フィールドマップ ▾」 had a second arrow over the first.
+    from mikage.ui.list_views import MenuToolButton
+
+    window = plugin.iface.window
+    found = []
+    roots = list(plugin.docks.values()) + [plugin.open_append()]
+    for root in roots:
+        for b in root.findChildren(QToolButton):
+            if b.menu() is None or not b.text().strip() or b.objectName().startswith("qt_"):
+                continue  # (Qt's own: the calendar's month)
+            if b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly and not b.icon().isNull():
+                continue  # its icon only (Qt shows the text when there is no icon)
+            if b.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup:
+                continue  # Qt gives that one its own part
+            if not isinstance(b, MenuToolButton) or "▾" in b.text():
+                found.append(f"{root.objectName() or type(root).__name__}: {b.text()}")
+    assert found == []
+    window.close()

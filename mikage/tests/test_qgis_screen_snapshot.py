@@ -105,7 +105,9 @@ def _outline(widget, depth=0) -> list:
         if not isinstance(child, QWidget) or isinstance(child, QMenu):
             continue
         words = ""
-        if isinstance(child, QAbstractButton):
+        if child.objectName() == "qt_calendar_monthbutton":
+            words = "（月）"  # the calendar's month changes with the date
+        elif isinstance(child, QAbstractButton):
             words = child.text()
         elif isinstance(child, QLabel):
             words = child.text()

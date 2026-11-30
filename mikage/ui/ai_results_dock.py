@@ -50,7 +50,7 @@ from qgis.core import (
     QgsCoordinateTransform, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle, QgsVectorLayer, QgsWkbTypes,
 )
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QCoreApplication, QTimer
+from qgis.PyQt.QtCore import QCoreApplication, QSize, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget,
@@ -75,6 +75,7 @@ from ..qgis_io.review_io import rejection_ring
 from ..qgis_io.tasks import Cancelled, current_feedback, error_text, run_task
 from .docks import PluginDock, ask_no, plain_label
 from .emphasis import LIGHT, emphasize
+from .flow_layout import FlowLayout
 from .last_inputs import InputMemory
 from .list_views import column_menus
 
@@ -269,7 +270,8 @@ class AiResultsDock(PluginDock):
         buttons.addStretch(1)
         self.body.addLayout(buttons)
 
-        judge = QHBoxLayout()
+        # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
+        judge = FlowLayout()
         self.next_button = emphasize(QPushButton(_tr("次の要確認へ")), LIGHT)
         self.next_button.setToolTip(_tr("要確認のうち確信度の最も低い結果を選んで表示"))
         self.next_button.clicked.connect(lambda: self.next_to_review())
@@ -285,7 +287,6 @@ class AiResultsDock(PluginDock):
         self.train_button.clicked.connect(lambda: self.open_training())
         for b in (self.next_button, self.accept_button, self.reject_button, self.train_button):
             judge.addWidget(b)
-        judge.addStretch(1)
         self.body.addLayout(judge)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
@@ -789,6 +790,7 @@ class AiResultsDock(PluginDock):
             item = self.list.topLevelItem(i)
             if self.list.itemWidget(item, 6) is not None:
                 self.list.removeItemWidget(item, 6)
+                item.setSizeHint(6, QSize())
         book = self._book()
         image_id = self.image_id
         if book is None or not book.loaded or not image_id or not any(i.id == image_id for i in book.images):
@@ -832,6 +834,10 @@ class AiResultsDock(PluginDock):
             box.setToolTip(_continue_tip(c))
             box.currentIndexChanged.connect(lambda _i, b=box, t=tag: self.picks.__setitem__(t, b.currentData() or ""))
             self.list.setItemWidget(item, 6, box)
+            # The row as high and the column as wide as the box (Qt sizes them by the cell's text, here none).
+            item.setSizeHint(6, box.sizeHint())
+        if self.continued:
+            self.list.resizeColumnToContents(6)
 
     def _model_kinds(self, model: str) -> dict:
         """The `kinds` of the settings file's detection model of this label."""

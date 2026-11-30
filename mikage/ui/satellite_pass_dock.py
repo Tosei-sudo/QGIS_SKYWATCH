@@ -539,6 +539,8 @@ class SatellitePassDock(PluginDock):
             items = [QStandardItem(v) for v in row]
             items[0].setData(QColor(color), Qt.ItemDataRole.DecorationRole)
             self.model.appendRow(items)
+        # The columns as wide as what is in them now (in QGIS the header kept the titles' widths: 「78.…」, no names).
+        self.table.resizeColumnsToContents()
         self._update_buttons()
 
     def _update_buttons(self) -> None:
