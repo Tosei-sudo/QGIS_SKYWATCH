@@ -16,7 +16,11 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from dataclasses import replace  # noqa: E402
+
 from qgis.PyQt.QtCore import QDate  # noqa: E402
+from qgis.PyQt.QtGui import QColor  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QHeaderView  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.organizations import BUILDING, EVENT, NAMED_AREA, REFERENCE  # noqa: E402
@@ -31,6 +35,7 @@ from mikage.tests.building_fakes import _types, add_building_layers, buildings_c
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.ui.org_widgets import FAINT_COLOR, OrgPickDialog  # noqa: E402
 
 ORGS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/0"
 LINKS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/1"
@@ -124,13 +129,22 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     p, fake, _iface = plugin
     dock = org_dock(p)
     assert names(dock.tree) == ["サンプル海軍", "  第1支援群", "  第2支援群", "サンプル造船"]
+    # None chosen: what to do, nothing to type in.
+    assert dock.form_hint.isVisibleTo(dock) and not dock.form.isEnabled() and not dock.save_button.isEnabled()
     dock.search.setText("2sg")
     assert names(dock.tree) == ["サンプル海軍", "  第2支援群"]
     dock.search.clear()
     dock.show_org("ORG-SAMPLE02")
     assert dock.chosen().id == "ORG-SAMPLE02" and dock.form.name.text() == "第1支援群"
+    dock.below.setChecked(True)
+    assert dock.links.topLevelItemCount() > 0
     dock.create(below=True)
     assert dock.form.parent_text.text() == "第1支援群（サンプル海軍）"
+    assert dock.links.topLevelItemCount() == 0  # a new one has none linked yet
+    dock.below.setChecked(False)
+    assert not dock.form_hint.isVisibleTo(dock) and dock.form.isEnabled() and dock.form_box.title() == "新しい組織"
+    # Its kind and country from the one above.
+    assert (dock.form.kind.currentText(), dock.form._country_value()) == ("軍", "JP")
     dock.form.name.setText("第11隊")
     dock.form.aliases.setText("11D、第十一隊")
     dock.form.kind.setCurrentText("軍")
@@ -141,10 +155,44 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     assert a["ORG_ID"].startswith("ORG-")
     assert wait_for(lambda: dock.chosen() is not None and dock.chosen().name == "第11隊")
     assert "    第11隊" in names(dock.tree)
+    # The picker's button says what it does.
+    picker = OrgPickDialog(p.org_ledger, dock, "上位の組織を選ぶ")
+    assert picker.buttons.button(picker.buttons.StandardButton.Ok).text() == "選ぶ"
+    picker.reject()
     # A parent cannot be the organisation itself or one under it.
     dock.show_org("ORG-SAMPLE01")
     dock.form.set_parent("ORG-SAMPLE02")
     assert dock.form.problems() == ["上位に自分の下の組織は選べない"]
+
+
+def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
+    """見た目の点検 (2026-11-30): a search kept the form, counts what it found, the ancestors greyed, names in full."""
+    p, fake, _iface = plugin
+    dock = org_dock(p, "ORG-SAMPLE02")
+    assert dock.tree.header().sectionResizeMode(0) == QHeaderView.ResizeMode.ResizeToContents
+    assert dock.status.text() == "4 組織"
+    dock.form.name.setText("第1支援群（改）")
+    dock.search.setText("2sg")
+    assert dock.form.name.text() == "第1支援群（改）" and dock.status.text() == "1 組織が該当（全 4 組織）"
+    navy = dock.tree.topLevelItem(0)
+    assert navy.text(0) == "サンプル海軍" and navy.foreground(0).color() == QColor(FAINT_COLOR)
+    assert navy.child(0).foreground(0).color() != QColor(FAINT_COLOR)
+    dock.search.setText("該当なし")
+    assert dock.status.text() == "該当する組織はない（全 4 組織）"
+    dock.search.clear()
+    assert dock.chosen().id == "ORG-SAMPLE02" and dock.form.name.text() == "第1支援群（改）"
+    # A reading that failed is said.
+    fake.fail_next = {"error": {"code": 500, "message": "busy"}}
+    p.org_ledger.load()
+    assert wait_for(lambda: not p.org_ledger.loading)
+    assert "最新を取得できなかった" in dock.status.text() and dock.form.name.text() == "第1支援群（改）"
+    # A long name's title shortened, the whole of it on hovering; a problem said beside 保存.
+    long = replace(p.org_ledger.book.find("ORG-SAMPLE02"), name="第123特別任務混成航空支援群司令部付属整備補給隊")
+    dock._show_form(long)
+    assert dock.form_box.title().endswith("…」") and dock.form_box.toolTip() == long.name
+    dock.create()
+    dock.save()
+    assert dock.form_status.isVisibleTo(dock) and dock.form_status.text() == "名前が必要"
 
 
 def test_one_with_links_is_made_inactive_not_deleted(plugin):
@@ -154,6 +202,8 @@ def test_one_with_links_is_made_inactive_not_deleted(plugin):
     rows = lambda: fake.layers[ORGS].rows  # noqa: E731 (an update writes a new list)
     assert wait_for(lambda: rows()[3]["attributes"]["ACTIVE"] == 0) and len(rows()) == 4
     assert wait_for(lambda: "サンプル造船" not in names(dock.tree))
+    # Its form (kept, nothing typed) as it is now: 有効 off.
+    assert dock.form.name.text() == "サンプル造船" and not dock.form.active.isChecked()
     dock.all.setChecked(True)
     assert "サンプル造船（今はない）" in names(dock.tree)
     # One with nothing linked nor under it: deleted.
@@ -195,6 +245,14 @@ def test_an_items_field_links_changes_and_takes_off(plugin):
     # As high as its one row, no blank line under it.
     assert not field.text.isVisibleTo(field) and field.list.height() < 2 * field.list.sizeHintForRow(0)
     assert field.list.item(0).text() == "第1支援群（サンプル海軍）・使用"
+    # A long row wrapped is shown whole, no scroll bar.
+    field.list.item(0).setText("第123特別任務混成航空支援群司令部付属整備補給隊・" * 6)
+    field._fit_list()
+    QApplication.processEvents()
+    assert field.list.visualItemRect(field.list.item(0)).height() > 2 * field.list.fontMetrics().height()
+    assert field.list.visualItemRect(field.list.item(0)).bottom() < field.list.viewport().height()
+    assert not field.list.verticalScrollBar().isVisible()
+    field.render()
     # Linked to another, 管理 since a day.
     dialog = field.add(p.org_ledger.book.find("ORG-SAMPLE04"))
     assert dialog.kind.currentText() == "使用"

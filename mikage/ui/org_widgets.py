@@ -18,7 +18,8 @@ import time
 from dataclasses import replace
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QDate, Qt
+from qgis.PyQt.QtCore import QDate, Qt, QTimer
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
@@ -36,6 +37,24 @@ from .fold import Fold
 
 #: The most organisations listed while nothing is typed (the rest are found by typing).
 MOST = 500
+#: Rows that are there for context (an organisation above the ones found, a link ended or not at the time): grey.
+FAINT_COLOR = "#6b7280"
+
+
+def names_in_full(tree) -> None:
+    """A tree's columns as wide as their texts (a deep or long name in full; a narrow window scrolls sideways), the last one filling the rest."""
+    header = tree.header()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setStretchLastSection(True)
+
+
+def faint(item, columns: int = 1) -> None:
+    """A row (a tree's, its `columns`; a list's) drawn grey (there for context)."""
+    if isinstance(item, QListWidgetItem):
+        item.setForeground(QColor(FAINT_COLOR))
+        return
+    for c in range(columns):
+        item.setForeground(c, QColor(FAINT_COLOR))
 
 
 def _day_ms(d: QDate) -> int:
@@ -126,17 +145,21 @@ class OrgForm(QWidget):
         self.country.addItem("")
         for code, label in self.countries() or []:
             self.country.addItem(f"{code}（{label}）" if label else code, code)
+        # A new one under another starts with its kind and country (a unit under a unit: the same, tsudo 2026-11-30).
+        above = book.find(parent_id) if o is None and parent_id and book is not None else None
         self.name.setText(o.name if o else name)
         self.name_en.setText(o.name_en if o else "")
         self.kana.setText(o.kana if o else "")
         self.aliases.setText(alias_text(o.aliases) if o else "")
-        self.kind.setCurrentText(o.kind if o else "")
-        self._set_country(o.country if o else "")
+        self.kind.setCurrentText(o.kind if o else (above.kind if above else ""))
+        self._set_country(o.country if o else (above.country if above else ""))
         self.active.setChecked(o.active if o else True)
         self.order.setText("" if o is None or o.order is None else f"{o.order:g}")
         self.note.setPlainText(o.note if o else "")
         self.id_text.setText(o.id if o else self.tr("（保存で付く）"))
         self.set_parent(o.parent if o else parent_id)
+        for edit in (self.name, self.name_en, self.kana, self.aliases, self.order):
+            edit.setCursorPosition(0)  # a long name from its start, not its end
 
     def _set_country(self, code: str) -> None:
         i = self.country.findData(code) if code else 0
@@ -184,6 +207,10 @@ class OrgForm(QWidget):
     def problems(self) -> list[str]:
         book = self._book()
         return check_org(self.value(), book, self.original) if book is not None else [self.tr("組織台帳を読んでいない")]
+
+    def edited(self) -> bool:
+        """Something typed in the form of an organisation (not yet saved)."""
+        return self.original is not None and self.value() != self.original
 
 
 class NewOrgDialog(QDialog):
@@ -258,7 +285,7 @@ class OrgPickDialog(QDialog):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([self.tr("名前"), self.tr("種類"), self.tr("国"), self.tr("組織ID")])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        names_in_full(self.tree)
         self.tree.itemDoubleClicked.connect(lambda _i, _c: self._accept())
         self.tree.itemSelectionChanged.connect(self._update)
         layout.addWidget(self.tree, 1)
@@ -266,6 +293,7 @@ class OrgPickDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.buttons = name_cancel(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("選ぶ"))  # what it does (tsudo 2026-11-30)
         self.new_button = None
         if allow_new:
             self.new_button = self.buttons.addButton(self.tr("新しい組織…"), QDialogButtonBox.ButtonRole.ActionRole)
@@ -301,8 +329,7 @@ class OrgPickDialog(QDialog):
             item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（今はない）")), o.kind, o.country, o.id])
             item.setData(0, Qt.ItemDataRole.UserRole, o.id)
             if not wanted(o):  # shown only as above one found
-                for c in range(4):
-                    item.setForeground(c, self.palette().placeholderText())
+                faint(item, 4)
             del parents[depth:]
             (parents[-1].addChild(item) if parents else self.tree.addTopLevelItem(item))
             parents.append(item)
@@ -409,6 +436,8 @@ class OrgLinkDialog(QDialog):
         self.note = QLineEdit(link.note)
         more.addRow(self.tr("出典"), self.source)
         more.addRow(self.tr("メモ"), self.note)
+        for edit in (self.source, self.note):
+            edit.setCursorPosition(0)
         if link.start is not None or link.end is not None or link.source or link.note:
             self.more.set_open(True)
         layout.addWidget(self.more)
@@ -476,6 +505,23 @@ class OrgLinkDialog(QDialog):
 # ---- an item's 「組織」 ------------------------------------------------------------------------------
 
 
+class _RowsList(QListWidget):
+    """A list that asks to be fitted again when its width changes (its wrapped rows change height)."""
+
+    def __init__(self, fit: Callable[[], None]):
+        super().__init__()
+        # Fitted after the resize, not inside it (a height set within the list's own resize left its viewport short).
+        self._later = QTimer(self)
+        self._later.setSingleShot(True)
+        self._later.setInterval(0)
+        self._later.timeout.connect(fit)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._later.start()
+
+
 class OrgField(QWidget):
     """
     An item's 「組織」 row: its links (now; before too with 「以前も」), what it
@@ -498,8 +544,12 @@ class OrgField(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        self.list = QListWidget()
+        self.list = _RowsList(lambda: self._fit_list())
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        # A long link wraps (no sideways scroll bar over the last row).
+        self.list.setWordWrap(True)
+        self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setToolTip(self.tr("ダブルクリックで直す。組織は「組織」ドックで開ける"))
         self.list.itemDoubleClicked.connect(lambda _i: self.edit())
         self.list.itemSelectionChanged.connect(self._update)
@@ -600,8 +650,8 @@ class OrgField(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, x.oid if x.oid is not None else x.id)
             tip = [book.path_text(x.org)] + [t for t in (x.source and self.tr("出典 {s}").format(s=x.source), x.note) if t]
             item.setToolTip("\n".join(t for t in tip if t))
-            if not x.covers(self.at) and self.at is not None:
-                item.setForeground(self.palette().placeholderText())
+            if x.is_past(now) or self.at is not None and not x.covers(self.at):
+                faint(item)
             self.list.addItem(item)
         self.list.setVisible(bool(shown))
         self.past.setVisible(bool(past))
@@ -622,10 +672,19 @@ class OrgField(QWidget):
         self._update()
 
     def _fit_list(self) -> None:
-        """The list as high as its rows (up to 4), not a fixed box with blank rows under one link."""
-        rows = min(max(self.list.count(), 1), 4)
-        row = self.list.sizeHintForRow(0) if self.list.count() else self.list.fontMetrics().height() + 4
-        self.list.setFixedHeight(rows * row + 2 * self.list.frameWidth() + 4)
+        """The list as high as its rows (up to 4, wrapped ones too), not a fixed box with blank rows under one link."""
+        n = min(self.list.count(), 4)
+        # The rows' width the same with or without a scroll bar: none for 4 rows or fewer, always one for more.
+        self.list.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOn if self.list.count() > 4 else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        if n:
+            self.list.doItemsLayout()  # the rows as wrapped at the list's width now
+            rows = sum(max(self.list.visualItemRect(self.list.item(i)).height(), self.list.sizeHintForRow(i)) for i in range(n))
+        else:
+            rows = self.list.fontMetrics().height() + 4
+        height = rows + 2 * self.list.frameWidth() + 4
+        if self.list.height() != height:
+            self.list.setFixedHeight(height)
 
     def _chosen(self) -> Optional[OrgLink]:
         item = self.list.currentItem()

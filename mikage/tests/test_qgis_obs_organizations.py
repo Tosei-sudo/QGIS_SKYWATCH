@@ -1,8 +1,7 @@
 """
 組織台帳 with the records (tsudo, 2026-11-30: 「個体には紐付けて、モノも紐付け
 られて」「例外だけ記録に付けられる」): a known individual's 「組織」 in
-「分類体系の編集」 (its 所属 text kept read only, and turned into links with
-「所属の文字から紐付け…」), a thing's in 「このモノの詳細」, and a record's in
+「分類体系の編集」 (a 所属 written as text before kept read only), a thing's in 「このモノの詳細」, and a record's in
 its form: its own link, else its thing's, else its individual's, at the image's
 time; and 「組織」's dock opening an individual, a thing and a record.
 """
@@ -87,7 +86,7 @@ def member_id(dock, name):
     return find(dock.book.taxonomy(), CLASS).member(name).id
 
 
-def test_an_individuals_affiliation_text_becomes_a_link(plugin):
+def test_an_individuals_organisation_is_linked_in_its_form(plugin):
     p, fake, dock = plugin
     editor = p.docks["SatObsTaxonomy"]
     dock.edit_taxonomy(CLASS, "△△")
@@ -99,22 +98,17 @@ def test_an_individuals_affiliation_text_becomes_a_link(plugin):
     # □□ has no 所属: no box for it (the organisation is 「組織」).
     dock.edit_taxonomy(CLASS, "□□")
     assert "所属" not in editor._member_spec_inputs
-    dialog = editor.link_affiliations()
-    assert [(m.text, m.found.id, [label for _k, label in m.members]) for m in dialog.lines] == [("第1支援群", "ORG-SAMPLE02", ["△△（〇〇級）"])]
-    button = dialog.table.cellWidget(0, 2)
-    assert button.text() == "第1支援群（サンプル海軍）" and dialog.table.columnWidth(2) >= button.sizeHint().width()  # not cut
-    dialog.save()
+    # Linked in its form.
+    dock.edit_taxonomy(CLASS, "△△")
+    editor.member_org.add(p.org_ledger.book.find("ORG-SAMPLE02"))._save()
     assert wait_for(lambda: len(links(fake)) == 1)
     a = links(fake)[0]
     kaga = member_id(dock, "△△")
-    assert kaga and (a["ORG_ID"], a["ITEM_TYPE"], a["ITEM_ID"], a["ITEM_LABEL"], a["LINK_KIND"], a["SOURCE"]) == (
-        "ORG-SAMPLE02", MEMBER, kaga, "△△（〇〇級）", "所属", "所属の文字から")
-    # The text is kept; the form shows the link; done again, nothing is left to link.
+    assert kaga and (a["ORG_ID"], a["ITEM_TYPE"], a["ITEM_ID"], a["LINK_KIND"]) == ("ORG-SAMPLE02", MEMBER, kaga, "所属")
+    # The text is kept; the form shows the link.
     assert find(dock.book.taxonomy(), CLASS).member("△△").specs["所属"] == "第1支援群"
-    dock.edit_taxonomy(CLASS, "△△")
     assert wait_for(lambda: editor.member_org.list.count() == 1)
     assert editor.member_org.list.item(0).text() == "第1支援群（サンプル海軍）・所属"
-    assert editor.link_affiliations().lines == []
     # 「組織」's dock opens the individual in the editor.
     dock.edit_taxonomy(CLASS, "□□")
     assert dock.open_member(kaga) and editor.member == "△△"

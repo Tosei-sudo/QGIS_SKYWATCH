@@ -149,9 +149,9 @@ DEFAULT_SPEC_FIELDS: list[SpecField] = [
     SpecField("就役", "text"),
     SpecField("識別の特徴", "text"),
     SpecField("資料", "url"),
-    # Individuals only (艦番号・機番・登録記号, 所属, 母港・基地, 現役・退役など).
+    # Individuals only (艦番号・機番・登録記号, 母港・基地, 現役・退役など). Not 所属 (tsudo 2026-11-30): the organisation
+    # ledger's link; a 所属 written before is still shown, as an item of its own.
     SpecField("番号", "text", use="member"),
-    SpecField("所属", "text", use="member"),
     SpecField("拠点", "text", use="member"),
     SpecField("状態", "text", use="member"),
 ]
