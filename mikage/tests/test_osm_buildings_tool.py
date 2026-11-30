@@ -499,3 +499,49 @@ def test_the_import_writes_the_tables_and_keeps_what_people_set(made):
     logged.clear()
     counts = ib.import_file(arcpy, file, ws, log=logged.append, dry_run=True)
     assert any(ib.BUILDING3D in x for x in logged) and counts["shapes3d"] == 0 and counts["links"] == 1
+
+
+def test_pro_makes_the_3d_from_the_ledger_as_the_plugin_does():
+    """--from-ledger (a server that takes no 3D from the plugin): the 3D of the buildings with a roof's shape, made as the plugin makes it."""
+    from mikage.core import building_3d as b3
+    from mikage.core import buildings as bl
+    from mikage.core.plan.sight_data import multipatch_polygons, opening_of, DEFAULT_OPENING_FIELDS
+    from mikage.core.training import sample
+
+    ws = "C:\\gis\\test.gdb"
+    ledger, three, opening = (f"{ws}\\{t}" for t in (ib.LEDGER, ib.BUILDING3D, ib.OPENING))
+    tables = {ledger: [], three: [], opening: []}
+    rows = sample.sight_features(0)
+    for key, path in (("buildings", ledger), ("openings", opening)):
+        for f in rows[key]:
+            tables[path].append({**f["attributes"], "SHAPE@JSON": json.dumps(f["geometry"])})
+    tables[three].append({"BUILDING_ID": "BLD-0001", "SOURCE": "OSM", "LOD": 1})
+    tables[three].append({"BUILDING_ID": "BLD-0003", "SOURCE": "モック", "LOD": 3})
+    logs = []
+    counts = ib.from_ledger(_arcpy(tables), ws, log=logs.append)
+    # Only the warehouse has a roof's shape: its row replaced, the hangar's (made in Pro) left.
+    assert {k: counts[k] for k in ("ledgerRoofs", "shapes", "openings", "shapes3d", "buildings3dReplaced", "method")} == {
+        "ledgerRoofs": 1, "shapes": 1, "openings": 1, "shapes3d": 1, "buildings3dReplaced": 1, "method": "parts"}
+    assert [(r["BUILDING_ID"], r["SOURCE"]) for r in tables[three]] == [("BLD-0003", "モック"), ("BLD-0001", b3.MIKAGE_SOURCE)]
+    row = tables[three][1]
+    assert (row["LOD"], row["BASE_ELEVATION"]) == (3, 3.0) and row["CREATED_USER"]
+    # The same faces as the plugin writes (its 「立体の編集」, core/building_3d.py).
+    b = bl.building_of({"attributes": rows["buildings"][0]["attributes"], "geometry": rows["buildings"][0]["geometry"]},
+                       bl.DEFAULT_BUILDING_FIELDS)
+    o = opening_of(rows["openings"][0], DEFAULT_OPENING_FIELDS)
+    m = b3.model_of(b, [o])
+    to_local = bs.local_of(m.origin)
+    got = multipatch_polygons(json.loads(row["SHAPE@JSON"]), to_local)
+    want = multipatch_polygons(b3.multipatch(m.made(), m.origin, 3.0), to_local)
+    assert len(got) == len(want) == len(m.made().faces)
+    for g, w in zip(got, want):
+        assert len(g) == len(w)
+        for rg, rw in zip(g, w):
+            assert np.allclose(np.asarray(rg)[:len(rw)], np.asarray(rw)[:len(rg)], atol=0.05)
+    # A ledger without the roof's columns: said, nothing written.
+    with pytest.raises(SystemExit, match="ROOF_SHAPE"):
+        ib.read_ledger_roofs(SimpleNamespace(ListFields=lambda p: [SimpleNamespace(name="BUILDING_ID")]), ledger)
+    # --dry-run: the counts only.
+    before = [dict(r) for r in tables[three]]
+    assert ib.from_ledger(_arcpy(tables), ws, ids=["BLD-0001"], dry_run=True)["shapes"] == 1
+    assert tables[three] == before

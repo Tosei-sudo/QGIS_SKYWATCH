@@ -659,7 +659,7 @@ TABLES = (
         F("ROOF_SHAPE", "屋根の形", "TEXT", 16, "roofShape"),
         F("ROOF_DIRECTION", "棟の向き（度）", "DOUBLE", None, "roofDirection"),
     )),
-    Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=False, setting="buildings.threeD", fields=(
+    Table("TBL_BUILDING_3D", "建物の 3D", "MULTIPATCH", writable=True, setting="buildings.threeD", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "id"),
         F("BUILDING_NAME", "建物名", "TEXT", 255, "name"),
         F("LOD", "詳細度", "SHORT", None, "lod"),

@@ -163,3 +163,36 @@ def test_the_values_and_the_openings_on_the_walls():
     assert outer[edge][1] == 0 and outer[(edge + 1) % 4][1] == 0
     assert width == pytest.approx(3.0) and (t * 10 if outer[edge][0] == 0 else 10 - t * 10) == pytest.approx(3.5)
     assert bs.on_wall(outer, (2.0, 3.0), (5.0, 3.0)) is None
+
+
+def js_triangles(faces):
+    """The OSM tool's triangulate3d of each face (its rings), by node."""
+    html = open(HTML, encoding="utf-8").read()
+    core = re.search(r'<script id="osm-lod-core">(.*?)</script>', html, re.S).group(1)
+    js = f"const faces = {json.dumps(faces)};\nconsole.log(JSON.stringify(faces.map(f => OsmLod.triangulate3d(f))));"
+    done = subprocess.run([NODE, "-"], input=core + "\n" + js, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@needs_node
+def test_faces_with_holes_become_the_same_triangles_as_the_osm_tools():
+    hangar = rect(48, 36, 110)
+    doors = [bs.Door(d["id"], d["edge"], d["t"], d["width"], d["top"], d["bottom"]) for d in HANGAR_DOORS]
+    faces = [[[list(p) for p in r] for r in f["rings"]]
+             for f in bs.volume_faces(hangar, (), 0.0, 9.0, 14.0, "gabled", None, doors).faces]
+    faces += [[[list(p) for p in r] for r in f["rings"]] for f in bs.volume_faces(*COURTYARD, 0.0, 9.0, 14.0, "flat").faces]
+    for face, tris in zip(faces, js_triangles(faces)):
+        assert [list(t) for t in bs.triangulate3d(face)] == tris
+    # The triangles fill each face: their areas add up to the face's (holes taken out).
+    for face in faces:
+        pts = [p for r in face for p in r]
+        n = bs.newell(face[0])
+        k = max(range(3), key=lambda i: abs(n[i]))
+
+        def flat(r, k=k):
+            return [tuple(p[i] for i in range(3) if i != k) for p in r]
+
+        want = abs(bs.area2(flat(face[0]))) - sum(abs(bs.area2(flat(r))) for r in face[1:])
+        got = sum(abs(bs.area2(flat([pts[i] for i in t]))) for t in bs.triangulate3d(face))
+        assert got == pytest.approx(want, rel=1e-6)

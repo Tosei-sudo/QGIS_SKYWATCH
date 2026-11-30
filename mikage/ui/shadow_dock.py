@@ -171,6 +171,9 @@ class ShadowHeightDock(PluginDock):
         self.read_for: Optional[str] = None
         self.foot: Optional[tuple] = None
         self.measurements: list[ShadowMeasurement] = []
+        #: The image each height was measured on (its file's name; "" none), and the one the Sun was last read for.
+        self.measured_on: list[str] = []
+        self.image_name = ""
         self.overlay: Optional[ShadowOverlay] = None
         self.tool = ShadowTool(self.canvas, self.click, self.move, self.cancel)
         self._setting = False
@@ -312,7 +315,8 @@ class ShadowHeightDock(PluginDock):
         if self.sun_origin != "manual":
             self.sun_, self.sun_origin = None, ""
         self.when = None
-        self.image_label.setText(self.tr("画像: {name}").format(name=file_name(layer)) if layer is not None else self.tr("画像なし"))
+        self.image_name = file_name(layer) if layer is not None else ""
+        self.image_label.setText(self.tr("画像: {name}").format(name=self.image_name) if layer is not None else self.tr("画像なし"))
         if layer is not None:
             items = list(gdal_metadata(layer).items()) + list(gdal_metadata(layer, "IMD").items())
             sun = sun_from_metadata(items)
@@ -453,6 +457,7 @@ class ShadowHeightDock(PluginDock):
         if m is None:
             return None
         self.measurements.append(m)
+        self.measured_on.append(self.image_name)
         self._redraw()
         self._update_list()
         self.say(self.tr("高さ {h}（影 {s}、太陽高度 {e}°）").format(h=format_metres(m.height), s=format_metres(m.shadow), e=f"{m.sun_elevation:.1f}"))
@@ -495,11 +500,19 @@ class ShadowHeightDock(PluginDock):
             self.overlay.guide = (self.foot, self._lon_lat(end))
         self.overlay.changed()
 
+    def last_height(self) -> Optional[tuple]:
+        """The last height measured (m) and the image it was on (its port: 「立体の編集」's ridge); None before one."""
+        if not self.measurements:
+            return None
+        image = self.measured_on[-1] if len(self.measured_on) == len(self.measurements) else ""
+        return self.measurements[-1].height, image
+
     def clear(self) -> None:
         """Removes every height measured."""
         if len(self.measurements) > 1 and not ask_no(self, self.tr("消去"), self.tr("測った高さ {n} 件をすべて消去").format(n=len(self.measurements)), yes=self.tr("消去")):
             return
         self.measurements.clear()
+        self.measured_on.clear()
         self.drop_foot()
         self._redraw()
         self._update_list()

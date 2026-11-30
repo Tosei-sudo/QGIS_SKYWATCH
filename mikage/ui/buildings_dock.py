@@ -29,6 +29,13 @@ TBL_EVENT_LINK's ITEM_TYPE `building`) and linked to reference infos
 it; a request made over its outline (「この建物で依頼…」) and the image
 catalog searched over it (「この建物の画像」), through the other features'
 ports (ui/ports.py).
+
+立体 (tsudo 2026-11-30 「じゃおすすめで」, the card 「別ウィンドウ＋読むタブ」): the
+tab 「立体」 shows the chosen building's 3D as 見通し makes it (from its
+numbers when its roof's shape is set, else its row in TBL_BUILDING_3D, else
+a box), where it came from and its LOD; those who edit open 「立体の編集」
+(ui/building_3d_window.py) from there, a window of its own that follows the
+building chosen here.
 """
 from __future__ import annotations
 
@@ -43,9 +50,11 @@ from qgis.PyQt.QtCore import QDate, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QWidget,
+    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..core import building_3d as b3
+from ..core import building_shape as bs
 from ..core import buildings as bl
 from ..core import events as ev
 from ..core.named_areas import category_names, category_tree
@@ -53,6 +62,8 @@ from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
 from ..qgis_io.tasks import run_task
+from .building_3d_window import Building3DWindow
+from .building_view import BuildingView
 from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
@@ -251,6 +262,8 @@ class BuildingsDock(PluginDock):
         self.catalog = ports.catalog
         #: 観測記録 (its port): the records at the building (the tab 「観測記録」).
         self.observations = ports.observations
+        #: 影から高さ (its port): 「立体の編集」 takes its last height as the ridge.
+        self.shadow = ports.shadow
         #: The buildings listed (in view or found), as read; those shown after the words and the state.
         self.buildings: list[bl.LedgerBuilding] = []
         self.shown: list[bl.LedgerBuilding] = []
@@ -260,6 +273,11 @@ class BuildingsDock(PluginDock):
         self.changes: dict[str, list[bl.BuildingChange]] = {}
         self.openings: dict[str, list] = {}
         self.links: dict[str, list] = {}
+        #: Each building's rows in TBL_BUILDING_3D (b3.ThreeDRow, faces about its centre), read as it is chosen.
+        self.three_d: dict[str, list] = {}
+        #: 「立体の編集」 (made when first opened) and the building the tab 「立体」 was last fitted to.
+        self.shape_window: Optional[Building3DWindow] = None
+        self._shape_for = ""
         #: Each building's events (their names) and reference infos ([(link, info)]), read as it is chosen.
         self.event_names: dict[str, list[str]] = {}
         self.infos: dict[str, list] = {}
@@ -389,6 +407,26 @@ class BuildingsDock(PluginDock):
         self.records.setToolTip(self.tr("この建物の観測記録（ダブルクリックで「観測記録」に開く）"))
         self.records.cellDoubleClicked.connect(lambda r, _c: self.open_record(r))
         self.records_tab = self.lower_tabs.addTab(self.records, self.tr("観測記録"))
+        # 立体: the 3D as 見通し makes it (見るだけ), and 「立体の編集…」 for those who edit.
+        shape = QWidget()
+        shape_layout = QVBoxLayout(shape)
+        shape_layout.setContentsMargins(0, 0, 0, 0)
+        self.shape_view = BuildingView(editable=False)
+        self.shape_view.setMinimumHeight(180)
+        shape.setMinimumHeight(240)
+        self.shape_view.setToolTip(self.tr("ドラッグで回す・ホイールで寄る（見るだけ。直すのは「立体の編集…」）"))
+        shape_layout.addWidget(self.shape_view, 1)
+        shape_row = QHBoxLayout()
+        self.shape_facts = plain_label(QLabel())
+        self.shape_facts.setWordWrap(True)
+        self.shape_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        shape_row.addWidget(self.shape_facts, 1)
+        self.shape_button = QPushButton(self.tr("立体の編集…"))
+        self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の窓で図をつまんだり数値を入れたりして直す"))
+        self.shape_button.clicked.connect(lambda: self.open_shape())
+        shape_row.addWidget(self.shape_button, 0, Qt.AlignmentFlag.AlignTop)
+        shape_layout.addLayout(shape_row)
+        self.shape_tab = self.lower_tabs.addTab(shape, self.tr("立体"))
         self.body.addWidget(self.lower_tabs)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
@@ -433,8 +471,9 @@ class BuildingsDock(PluginDock):
 
     def _config_changed(self) -> None:
         self.buildings, self.shown, self.listed_for = [], [], ("", None)
-        self.changes, self.openings, self.links = {}, {}, {}
+        self.changes, self.openings, self.links, self.three_d = {}, {}, {}, {}
         self.event_names, self.infos, self.records_of = {}, {}, {}
+        self._shape_for = ""
         s = self.settings
         self.note.setText("" if s else self.tr("建物台帳は使えない（管理者に連絡: buildings）［E703］"))
         self.note.setVisible(s is None)
@@ -444,14 +483,15 @@ class BuildingsDock(PluginDock):
             self.reload()
 
     def _show_tabs(self) -> None:
-        """The tabs under the details: 「変更の記録」 with the change table, 「観測記録」 with 観測記録."""
+        """The tabs under the details: 「変更の記録」 with the change table, 「観測記録」 with 観測記録, 「立体」 with the 3D."""
         s = self.settings
         history = s is not None and s.changes is not None
         records = s is not None and self._observations_port() is not None
         self.lower_tabs.setTabVisible(self.history_tab, history)
         self.lower_tabs.setTabVisible(self.states_tab, history)
         self.lower_tabs.setTabVisible(self.records_tab, records)
-        self.lower_tabs.setVisible(history or records)
+        self.lower_tabs.setTabVisible(self.shape_tab, s is not None)
+        self.lower_tabs.setVisible(s is not None)
 
     def _observations_port(self):
         return self.observations() if self.observations else None
@@ -644,7 +684,7 @@ class BuildingsDock(PluginDock):
 
         def work(_task):
             problems = []
-            changes, openings, links, names = [], [], [], []
+            changes, openings, links, names, three_d = [], [], [], [], []
             try:
                 changes = bl.load_changes(client, s, b.id)
             except Exception as error:  # noqa: BLE001 (an Esri error or a table not there: said, the rest still shown)
@@ -657,18 +697,24 @@ class BuildingsDock(PluginDock):
                 links = bl.load_links_of(client, s, [b.id]).get(b.id, [])
             except Exception as error:  # noqa: BLE001
                 problems.append(self.tr("地名: {e}").format(e=error))
+            if s.three_d is not None:
+                try:
+                    three_d = b3.load_3d(client, s, b.id, b.centre)
+                except Exception as error:  # noqa: BLE001
+                    problems.append(self.tr("3D: {e}").format(e=error))
             if events is not None:
                 try:
                     names = self._events_of(client, events, b.id)
                 except Exception as error:  # noqa: BLE001
                     problems.append(self.tr("イベント: {e}").format(e=error))
-            return changes, openings, links, names, problems
+            return changes, openings, links, names, three_d, problems
 
         def done(result) -> None:
             if s is not self.settings:
                 return
-            changes, openings, links, names, problems = result
+            changes, openings, links, names, three_d, problems = result
             self.changes[b.id], self.openings[b.id], self.links[b.id] = changes, openings, links
+            self.three_d[b.id] = three_d
             self.event_names[b.id] = names
             if self.chosen() is not None and self.chosen().id == b.id:
                 self._show_detail()
@@ -804,6 +850,11 @@ class BuildingsDock(PluginDock):
         self._show_detail()
         self._update_buttons()
         self.draw()
+        # 「立体の編集」 open: it follows the building chosen (asking first about changes not saved).
+        w = self.shape_window
+        if b is not None and w is not None and not sip.isdeleted(w) and w.isVisible() and (w.building is None or w.building.id != b.id) \
+                and w.loading != b.id and self.allows(bl.EDIT):
+            w.open_building(b)
 
     def detail_lines(self, b: bl.LedgerBuilding) -> list[str]:
         """What is shown under the list for a building."""
@@ -866,6 +917,7 @@ class BuildingsDock(PluginDock):
                     item.setToolTip(plain_tip(v))
                 self.records.setItem(i, j, item)
         self.lower_tabs.setTabText(self.records_tab, self.tr("観測記録（{n}）").format(n=len(records)) if records else self.tr("観測記録"))
+        self._show_shape(b)
         changes = self.changes.get(b.id, []) if b is not None else []
         fields = self.settings.ledger.fields if self.settings is not None else bl.DEFAULT_BUILDING_FIELDS
         steps = bl.state_timeline(b, changes, fields) if b is not None else []
@@ -886,6 +938,66 @@ class BuildingsDock(PluginDock):
                 if j in (2, 3, 4) and v:
                     item.setToolTip(plain_tip(v))
                 self.history.setItem(i, j, item)
+
+    def _show_shape(self, b: Optional[bl.LedgerBuilding]) -> None:
+        """The tab 「立体」: the building's 3D as 見通し makes it, and where it came from."""
+        if b is None:
+            self._shape_for = ""
+            self.shape_view.set_faces([], [], empty_text=self.tr("建物を選ぶと立体を出す"))
+            self.shape_facts.setText("")
+            return
+        rows = self.three_d.get(b.id)
+        model = b3.model_of(b, self.openings.get(b.id) or [], rows or [])
+        faces, lod = b3.shown_faces(b, rows or [], model)
+        fit = self._shape_for != b.id
+        self._shape_for = b.id
+        if model is None:
+            empty = self.tr("外形がない（「外形を描き直す」で描く）")
+        elif not faces:
+            empty = self.tr("高さがないので立体はない（「立体の編集…」で高さを入れる）")
+        else:
+            empty = ""
+        self.shape_view.set_faces(faces, model.outer if model is not None else [], fit=fit, empty_text=empty)
+        lines = [self.tr("形のもと: {s}").format(s=self.tr(b3.shape_source(b, rows or []))) + (self.tr("・LOD {n}").format(n=lod) if faces else "")]
+        roof = bs.shape_key(b.roof_shape)
+        if roof:
+            way = self.tr("（棟の向き {d}°）").format(d=bl.number_text(b.roof_direction)) if roof in bs.DIRECTED and b.roof_direction is not None \
+                else ""
+            lines.append(self.tr("屋根: {r}").format(r=self.tr(bs.ROOF_NAMES[roof])) + way)
+        height = b.height_text()
+        if height:
+            lines.append(self.tr("高さ: {h}").format(h=height))
+        openings = self.openings.get(b.id)
+        if openings:
+            lines.append(self.tr("口: {n} 件").format(n=len(openings)))
+        if rows is None and self.settings is not None and self.settings.three_d is not None:
+            lines.append(self.tr("3D の表を読み込み中…"))
+        self.shape_facts.setText("　".join(lines))
+
+    def shadow_height(self) -> Optional[tuple]:
+        """「影から高さ」's last height and the image it was on (its port), None without one."""
+        port = self.shadow() if self.shadow else None
+        return port.last_height() if port is not None else None
+
+    def open_shape(self) -> Optional[Building3DWindow]:
+        """「立体の編集…」: the window for the chosen building (made the first time)."""
+        b = self.chosen()
+        if b is None or self.settings is None or self.denied(bl.EDIT):
+            return None
+        if self.shape_window is None or sip.isdeleted(self.shape_window):
+            self.shape_window = Building3DWindow(self, self)
+        self.shape_window.open_building(b)
+        return self.shape_window
+
+    def shape_saved(self, saved: b3.ShapeSaved) -> None:
+        """「立体の編集」 saved: the building listed again with its values, its records read again."""
+        b = saved.building
+        self._put(b)
+        for cache in (self.changes, self.openings, self.three_d):
+            cache.pop(b.id, None)
+        self.choose(b.id)
+        self._chosen_changed()
+        self.say(saved.text())
 
     def _update_buttons(self) -> None:
         s = self.settings
@@ -918,6 +1030,8 @@ class BuildingsDock(PluginDock):
         self.buttons["request"].setEnabled(has_outline)
         self.buttons["images"].setVisible(ready and (self.catalog() if self.catalog else None) is not None)
         self.buttons["images"].setEnabled(has_outline)
+        self.shape_button.setVisible(edits)
+        self.shape_button.setEnabled(has_outline)
 
     def draw(self) -> None:
         """The outlines listed, by state, and the one chosen (while the dock is shown)."""
@@ -1298,6 +1412,8 @@ class BuildingsDock(PluginDock):
         self._move_timer.stop()
         if self._form is not None and not sip.isdeleted(self._form):
             self._form.close()
+        if self.shape_window is not None and not sip.isdeleted(self.shape_window):
+            self.shape_window.close_down()
         self._stop_drawing()
         map_tools.give_back(self.canvas, self.pick_tool)
         map_tools.forget(self.canvas, self.pick_tool)

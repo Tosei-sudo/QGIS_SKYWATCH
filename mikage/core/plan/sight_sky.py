@@ -30,14 +30,16 @@ from typing import Iterable, Optional, Sequence
 
 import numpy as np
 
+from .. import building_shape as bs
+
 AZ_STEP = 1.0
 EL_STEP = 0.5
 #: The cells: azimuths 0, 1 … 359 and elevations 0.25, 0.75 … 89.75.
 AZIMUTHS = np.arange(360) * AZ_STEP
 ELEVATIONS = (np.arange(180) + 0.5) * EL_STEP
 #: Metres in a degree of latitude, and of longitude at the equator.
-M_LAT = 110574.0
-M_LON = 111320.0
+M_LAT = bs.M_LAT
+M_LON = bs.M_LON
 #: Closer than this (m) to the point, a face is around it: every azimuth is tried against it.
 NEAR = 0.5
 #: How far (m) along the line of the same range the overlap is looked for, either side of the point.
@@ -135,21 +137,9 @@ def newell(ring: np.ndarray) -> np.ndarray:
     return n / length if length > 1e-12 else np.array([0.0, 0.0, 1.0])
 
 
-def local_of(origin: Sequence[float]):
-    """lon, lat → x, y (m) about `origin` (lon, lat): plain enough within a few hundred metres."""
-    lon0, lat0 = float(origin[0]), float(origin[1])
-    kx = M_LON * math.cos(lat0 * math.pi / 180)
-
-    def to_local(lon: float, lat: float) -> tuple[float, float]:
-        return (lon - lon0) * kx, (lat - lat0) * M_LAT
-
-    return to_local
-
-
-def lon_lat_of(origin: Sequence[float], x: float, y: float) -> tuple[float, float]:
-    """x, y (m) about `origin` → lon, lat."""
-    lon0, lat0 = float(origin[0]), float(origin[1])
-    return lon0 + x / (M_LON * math.cos(lat0 * math.pi / 180)), lat0 + y / M_LAT
+#: The local frame (lon, lat ↔ m about a point) is building_shape's: one formula for the shapes and the sky.
+local_of = bs.local_of
+lon_lat_of = bs.lon_lat_of
 
 
 def inside_rings(px: np.ndarray, py: np.ndarray, rings2d: Sequence[np.ndarray]) -> np.ndarray:
