@@ -37,10 +37,12 @@ from ..qgis_io.geometry import from_wgs84, rings_geometry
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, plain_label
 from .flow_layout import FlowLayout
-from .org_widgets import OrgForm, OrgLinkDialog
+from .org_widgets import OrgForm, OrgLinkDialog, faint, names_in_full
 from .ports import Ports
 
 LINK_COLUMNS = ("項目", "関係", "組織", "いつから", "いつまで", "出典")
+#: The longest name the form's heading shows whole (a longer one is cut there, whole in its tooltip: the dock stays narrow).
+TITLE_CHARS = 16
 SHOWN_COLOR = "#7c3aed"
 
 
@@ -55,6 +57,10 @@ class OrganizationsDock(PluginDock):
         #: The other features' ports: where a linked item opens.
         self.ports = ports
         self._want = ""
+        #: The organisation in the form: its id, "" a new one (under `_new_parent`), None none (a hint). Kept while the tree
+        #: is drawn again (a search, a filter, the ledger read again), so what is typed there stays.
+        self._form_id: Optional[str] = None
+        self._new_parent = ""
         self._tasks: list = []
 
         self.note = plain_label(QLabel())
@@ -84,8 +90,7 @@ class OrganizationsDock(PluginDock):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([self.tr("名前"), self.tr("種類"), self.tr("国"), self.tr("紐付け")])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.tree.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        names_in_full(self.tree)
         self.tree.setMinimumHeight(160)
         self.tree.itemSelectionChanged.connect(self._chosen_changed)
         self.body.addWidget(self.tree, 1)
@@ -108,6 +113,10 @@ class OrganizationsDock(PluginDock):
         # The organisation chosen (or a new one): its attributes.
         self.form_box = QGroupBox(self.tr("組織"))
         fb = QVBoxLayout(self.form_box)
+        # None chosen: what to do, the form not typed in (an empty form looked like one being edited, tsudo 2026-11-30).
+        self.form_hint = plain_label(QLabel(self.tr("上の一覧で組織を選ぶか、「追加」で新しい組織を作る")))
+        self.form_hint.setWordWrap(True)
+        fb.addWidget(self.form_hint)
         self.form = OrgForm(ledger, self.countries, self.form_box)
         fb.addWidget(self.form)
         row = QHBoxLayout()
@@ -115,7 +124,11 @@ class OrganizationsDock(PluginDock):
         self.save_button.clicked.connect(lambda: self.save())
         self.revert_button = QPushButton(self.tr("元に戻す"))
         self.revert_button.setToolTip(self.tr("保存していない変更を捨てる"))
-        self.revert_button.clicked.connect(lambda: self._show_form(self.chosen()))
+        self.revert_button.clicked.connect(lambda: self._show_form(self._form_org(), self._new_parent, new=self._form_id == ""))
+        # What 保存 says (a missing name, saved, failed), beside it rather than at the dock's foot out of view.
+        self.form_status = plain_label(QLabel())
+        self.form_status.setWordWrap(True)
+        fb.addWidget(self.form_status)
         row.addStretch(1)
         row.addWidget(self.revert_button)
         row.addWidget(self.save_button)
@@ -194,8 +207,17 @@ class OrganizationsDock(PluginDock):
             return None
         return book.find(item.data(0, Qt.ItemDataRole.UserRole))
 
+    def _form_org(self) -> Optional[Organization]:
+        """The organisation in the form (None: a new one, or none)."""
+        book = self.ledger.book
+        return book.find(self._form_id) if book is not None and self._form_id else None
+
     def say(self, text: str) -> None:
         self.status.setText(text)
+
+    def say_form(self, text: str) -> None:
+        self.form_status.setText(text)
+        self.form_status.setVisible(bool(text))
 
     def _start(self, description: str, work, done, failed=None) -> None:
         task = run_task(description, work, done, failed or self.say)
@@ -213,13 +235,15 @@ class OrganizationsDock(PluginDock):
         elif s.links is None:
             self.note.setText(self.tr("組織の紐付けの表（organizations.links）がないので、組織に項目を紐付けられない"))
         book = led.book
-        keep = self._want or (self.chosen().id if self.chosen() is not None else "")
+        keep = self._want or (self.chosen().id if self.chosen() is not None else "") or (self._form_id or "")
         self.tree.blockSignals(True)
         self.tree.clear()
         if book is None:
             self.tree.blockSignals(False)
             self.say(led.status_text())
-            self._show_form(None)
+            if self._form_id is None:
+                self._show_form(None)
+            self._update_buttons()
             self.render_links()
             return
         countries = sorted({o.country for o in book.orgs if o.country})
@@ -243,9 +267,8 @@ class OrganizationsDock(PluginDock):
             item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（今はない）")), o.kind, o.country, str(n) if n else ""])
             item.setData(0, Qt.ItemDataRole.UserRole, o.id)
             item.setToolTip(0, "\n".join(t for t in (o.name_en, o.kana, "、".join(o.aliases), o.id, o.note) if t))
-            if not wanted(o):
-                for c in range(4):
-                    item.setForeground(c, self.palette().placeholderText())
+            if not wanted(o):  # there as above one found
+                faint(item, 4)
             del parents[depth:]
             (parents[-1].addChild(item) if parents else self.tree.addTopLevelItem(item))
             parents.append(item)
@@ -259,20 +282,65 @@ class OrganizationsDock(PluginDock):
         self.tree.blockSignals(False)
         if self._want and select is not None:
             self._want = ""
-        self.say(self.tr("{n} 組織").format(n=len(book.orgs)))
-        self._chosen_changed()
+        self.say(self._count_text(book, wanted, bool(text.strip() or country)))
+        self._sync_form()
 
-    def _chosen_changed(self) -> None:
-        o = self.chosen()
-        self._show_form(o)
+    def _count_text(self, book, wanted, filtered: bool) -> str:
+        """How many are shown of how many, and the last reading's trouble."""
+        n = len(book.orgs)
+        m = sum(1 for o in book.orgs if wanted(o))
+        if filtered:
+            text = self.tr("{m} 組織が該当（全 {n} 組織）").format(m=m, n=n) if m else self.tr("該当する組織はない（全 {n} 組織）").format(n=n)
+        else:
+            hidden = n - m
+            text = self.tr("{m} 組織").format(m=m) + (self.tr("（今はない {k} 組織は隠している）").format(k=hidden) if hidden else "")
+        if self.ledger.loading:
+            text += self.tr("。最新を取得中…")
+        elif self.ledger.failure:
+            text += self.tr("。最新を取得できなかった: {why}").format(why=self.ledger.failure)
+        return text
+
+    def _sync_form(self) -> None:
+        """The form follows the chosen organisation, but is not drawn again (what is typed lost) for the same one."""
+        o, book = self.chosen(), self.ledger.book
+        if o is not None and (self._form_id is None or o.id.casefold() != self._form_id.casefold()):
+            self._show_form(o)
+        elif self._form_id is None or (self._form_id and book is not None and book.find(self._form_id) is None):
+            self._show_form(None)  # none, or the one in the form deleted
+        else:
+            stored = self._form_org()
+            if stored is not None and stored != self.form.original and not self.form.edited():
+                self._show_form(stored)  # changed elsewhere (made 今はない, read again), nothing typed here: as it is now
+            else:
+                self._update_buttons()
         self.render_links()
 
-    def _show_form(self, o: Optional[Organization], parent_id: str = "") -> None:
+    def _chosen_changed(self) -> None:
+        # One clicked in the tree: its form (none clicked: the form stays as it is).
+        o = self.chosen()
+        if o is not None and (self._form_id is None or o.id.casefold() != self._form_id.casefold()):
+            self._show_form(o)
+        self.render_links()
+
+    def _show_form(self, o: Optional[Organization], parent_id: str = "", new: bool = False) -> None:
+        """`o` in the form; None: a new one with `new` (under `parent_id`), else none (the hint, nothing to type in)."""
         ready = self.ledger.book is not None
+        self._form_id = o.id if o is not None else ("" if new else None)
+        self._new_parent = parent_id if o is None and new else ""
+        none = self._form_id is None
         self.form_box.setEnabled(ready)
-        self.form_box.setTitle(self.tr("組織「{n}」").format(n=o.name) if o is not None else self.tr("新しい組織"))
+        self.form_hint.setVisible(none)
+        self.form.setEnabled(not none)
+        self.save_button.setEnabled(not none)
+        self.revert_button.setEnabled(not none)
+        name = o.name if o is not None else ""
+        short = name if len(name) <= TITLE_CHARS else name[:TITLE_CHARS - 1] + "…"
+        self.form_box.setTitle(self.tr("組織「{n}」").format(n=short) if o is not None else (
+            self.tr("組織") if none else self.tr("新しい組織")))
+        self.form_box.setToolTip(name if short != name else "")
         self.form.set_org(o, parent_id)
-        self._update_buttons()
+        self.say_form("")
+        self.render_links()  # the links of the one in the form (none for a new one)
 
     def _update_buttons(self) -> None:
         ready = self.ledger.book is not None
@@ -306,28 +374,31 @@ class OrganizationsDock(PluginDock):
         """A new organisation in the form (under the chosen one with `below`), saved with 「保存」."""
         o = self.chosen()
         self.tree.clearSelection()
-        self._show_form(None, o.id if below and o is not None else "")
+        self._show_form(None, o.id if below and o is not None else "", new=True)
         self.form.name.setFocus()
         self.reveal(self.form_box)
 
     def save(self) -> None:
+        if self._form_id is None:
+            return
         problems = self.form.problems()
         if problems:
-            self.say("・".join(problems))
+            self.say_form("・".join(problems))
             return
         value = self.form.value()
         self.save_button.setEnabled(False)
-        self.say(self.tr("保存中…"))
+        self.say_form(self.tr("保存中…"))
 
         def done(saved: Organization) -> None:
             self.save_button.setEnabled(True)
             self._want = saved.id
             self.render()
-            self.say(self.tr("「{n}」を保存").format(n=saved.name))
+            self._show_form(saved)  # what was saved (the same one is not drawn again by render)
+            self.say_form(self.tr("「{n}」を保存").format(n=saved.name))
 
         def failed(message: str) -> None:
             self.save_button.setEnabled(True)
-            self.say(message)
+            self.say_form(message)
 
         self.ledger.save_org(value, done, failed)
 
@@ -351,7 +422,7 @@ class OrganizationsDock(PluginDock):
     # ---- the links -----------------------------------------------------------------------------
 
     def _shown_links(self) -> list[OrgLink]:
-        o, book = self.chosen(), self.ledger.book
+        o, book = self._form_org(), self.ledger.book
         if o is None or book is None:
             return []
         now = time.time() * 1000
@@ -361,7 +432,7 @@ class OrganizationsDock(PluginDock):
         self.links.clear()
         book = self.ledger.book
         shown = self._shown_links()
-        o = self.chosen()
+        o = self._form_org()
         if book is None or o is None:
             self.links_box.setTitle(self.tr("紐付いた項目"))
             self._update_buttons()
@@ -383,8 +454,7 @@ class OrganizationsDock(PluginDock):
                 item.setData(0, Qt.ItemDataRole.UserRole, x.oid if x.oid is not None else x.id)
                 item.setToolTip(0, "\n".join(t for t in (x.item, x.note) if t))
                 if x.is_past(now):
-                    for c in range(len(LINK_COLUMNS)):
-                        item.setForeground(c, self.palette().placeholderText())
+                    faint(item, len(LINK_COLUMNS))
                 group.addChild(item)
             group.setExpanded(True)
         total = len(book.links_of_org(o.id, below=self.below.isChecked()))
