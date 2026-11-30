@@ -27,6 +27,7 @@ from ..qgis_io import settings
 from ..qgis_io.network import qgis_transport
 from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_tip
+from .list_views import MenuToolButton
 
 
 def tr(text: str) -> str:
@@ -112,7 +113,7 @@ class OfflineController(QObject):
         self.work.listeners.append(self._from_any_thread)
         self.changed.connect(self._update)
         self.finished.connect(self.reload_docks)
-        self.button = QToolButton()
+        self.button = MenuToolButton()
         self.button.setAutoRaise(True)
         self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.button.setObjectName("MikageOfflineButton")

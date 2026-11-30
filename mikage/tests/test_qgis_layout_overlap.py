@@ -23,13 +23,13 @@ from qgis.core import QgsSettings  # noqa: E402
 from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtWidgets import (  # noqa: E402
-    QDialog, QDialogButtonBox, QDockWidget, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget, QTabWidget,
-    QToolButton, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QDockWidget, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
+    QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from mikage.tests.layout_probe import problems, summary  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
-from mikage.ui.fit import VerticalScroll, fit_text  # noqa: E402
+from mikage.ui.fit import VerticalScroll, close_hidden_rows, fit_text  # noqa: E402
 
 UI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui")
 LONG = ("設定ファイルにある ArcGIS のサービスに 1 回ずつ問い合わせ、応答・サインイン・属性・編集の可否を確かめます"
@@ -341,3 +341,124 @@ def test_a_long_heading_is_shortened_not_cut_and_never_widens_the_dock():
     settle(10)
     assert fold.title().endswith("…）") and fold.toolTip() == "ふだんは使わない"
     holder.close()
+
+
+def test_a_window_with_a_closed_fold_opens_as_high_as_its_heading():
+    # 2026-11-30 (全画面の見た目の点検): QGIS hides a closed group's widgets only on its first show, so a window laid
+    # out before then (adjustSize on show) got the open part's height: empty below the heading (「検出結果を DB へ転記」).
+    from qgis.PyQt.QtWidgets import QPlainTextEdit
+
+    from mikage.ui.fold import Fold
+
+    def window(closed: bool):
+        dialog = QDialog()
+        rows = QVBoxLayout(dialog)
+        rows.addWidget(QLineEdit())
+        fold = Fold("属性の対応")
+        inside = QVBoxLayout(fold.body)
+        inside.addWidget(QPlainTextEdit())
+        label = QLabel(LONG)
+        label.setWordWrap(True)
+        inside.addWidget(label)
+        fold.set_open(not closed)
+        rows.addWidget(fold)
+        rows.addWidget(QDialogButtonBox(QDialogButtonBox.StandardButton.Close))
+        return dialog, fold
+
+    (opened, _), (closed, fold) = window(False), window(True)
+    # Before it is shown: its heading's height only (sizeHint, minimum, and at any width).
+    assert fold.sizeHint().height() == fold.closed_height()
+    assert fold.minimumSizeHint().height() == fold.closed_height()
+    assert not fold.hasHeightForWidth()
+    for d in (opened, closed):
+        d.show()
+        settle(10)
+    assert closed.height() < opened.height() - 60, (closed.height(), opened.height())
+    # No more room under it than the other rows' spacing.
+    under = closed.layout().itemAt(2).widget().geometry().top() - fold.geometry().bottom()
+    assert under <= closed.layout().spacing() + 2, under
+    assert problems(closed) == [], summary(problems(closed))
+    # Opened, then closed again: back to the heading.
+    fold.set_open(True)
+    settle(10)
+    assert fold.height() > fold.closed_height() + 40
+    fold.set_open(False)
+    settle(10)
+    assert fold.height() <= fold.closed_height() + 6
+    for d in (opened, closed):
+        d.close()
+
+
+def test_every_text_button_with_a_menu_has_room_for_its_arrow(plugin):
+    # 2026-11-30: 「最近開いた画像」「取り込み」「書き出し」「候補」…: Qt draws a menu button's small arrow over its text's
+    # last letter (InstantPopup gives it no room); 「選ぶ ▾」「フィールドマップ ▾」 had a second arrow over the first.
+    from mikage.ui.list_views import MenuToolButton
+
+    window = plugin.iface.window
+    found = []
+    roots = list(plugin.docks.values()) + [plugin.open_append()]
+    for root in roots:
+        for b in root.findChildren(QToolButton):
+            if b.menu() is None or not b.text().strip() or b.objectName().startswith("qt_"):
+                continue  # (Qt's own: the calendar's month)
+            if b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly and not b.icon().isNull():
+                continue  # its icon only (Qt shows the text when there is no icon)
+            if b.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup:
+                continue  # Qt gives that one its own part
+            if not isinstance(b, MenuToolButton) or "▾" in b.text():
+                found.append(f"{root.objectName() or type(root).__name__}: {b.text()}")
+    assert found == []
+    window.close()
+
+
+def test_hidden_rows_of_a_form_leave_no_blank():
+    """Qt 5's QFormLayout kept 6 px for each row whose widgets were hidden (42 px above 備考 in the 観測記録 form,
+    2026-11-30): such a row is out of the form while hidden and back in its place when shown."""
+    def form_of(hidden_rows: bool):
+        w = QWidget()
+        form = QFormLayout(w)
+        top, bottom = QLineEdit(), QLineEdit()
+        form.addRow("上", top)
+        rows = []
+        if hidden_rows:
+            for i in range(3):
+                label, edit = QLabel(f"行 {i}"), QLineEdit()
+                form.addRow(label, edit)
+                label.hide()
+                edit.hide()
+                rows.append((label, edit))
+            note = QLabel("説明")
+            form.addRow(note)
+            note.hide()
+            rows.append((note,))
+        form.addRow("下", bottom)
+        buttons = QHBoxLayout()
+        buttons.addWidget(QPushButton("OK"))
+        form.addRow(buttons)
+        if hidden_rows:
+            close_hidden_rows(form)
+        w.resize(300, 400)
+        w.show()
+        APP.processEvents()
+        return w, form, top, bottom, rows
+
+    _plain, _f, top, bottom, _rows = form_of(False)
+    step = bottom.y() - top.y()
+    w, form, top, bottom, rows = form_of(True)
+    assert bottom.y() - top.y() == step
+    assert [form.getWidgetPosition(r[-1])[0] for r in rows] == [-1, -1, -1, -1]
+    # Shown again, in their places (a field shown without its label too); hidden again, gone again.
+    rows[1][0].show()
+    rows[1][1].show()
+    rows[3][0].show()
+    rows[0][1].show()
+    APP.processEvents()
+    assert [form.getWidgetPosition(x)[0] for x in (top, rows[0][1], rows[1][1], rows[3][0], bottom)] == [0, 1, 2, 3, 4]
+    assert form.labelForField(rows[1][1]) is rows[1][0]
+    assert bottom.y() > top.y() + step
+    for x in (rows[0][1], rows[1][0], rows[1][1], rows[3][0]):
+        x.hide()
+    APP.processEvents()
+    assert bottom.y() - top.y() == step
+    assert form.rowCount() == 3  # 上, 下 and the buttons
+

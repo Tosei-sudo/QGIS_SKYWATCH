@@ -49,6 +49,7 @@ from ..qgis_io import map_tools, qsettings
 from ..qgis_io.geometry import WGS84, from_wgs84, line_of, polygon_of, to_wgs84
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no
+from .flow_layout import FlowLayout
 from .fold import Fold
 from .last_inputs import InputMemory
 from .list_views import column_menus
@@ -411,8 +412,9 @@ class SightDock(PluginDock):
         self.building_button.setToolTip(self.tr("点のある建物を「建物」ドックで開く（名前・用途・状態・高さ・変更の記録）"))
         self.building_button.clicked.connect(lambda: self.show_building())
         self.building_button.hide()
-        buildings_row = QHBoxLayout()
-        buildings_row.addWidget(self.use_buildings, 1)
+        # Wraps at a narrow dock (in a row, the dock at its usual width scrolled sideways).
+        buildings_row = FlowLayout()
+        buildings_row.addWidget(self.use_buildings)
         buildings_row.addWidget(self.building_button)
         buildings_row.addWidget(self.reread)
         places_form.addRow(buildings_row)

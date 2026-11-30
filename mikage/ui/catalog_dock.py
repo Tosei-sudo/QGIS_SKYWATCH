@@ -109,7 +109,7 @@ class CatalogDock(
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.open_id.setCompleter(completer)
         self.open_id.textEdited.connect(lambda text: self._refresh_opened() if len(text) <= 1 else None)
-        self.recent_button = QToolButton()
+        self.recent_button = MenuToolButton()
         self.recent_button.setText(self.tr("最近開いた画像"))
         self.recent_button.setToolTip(self.tr("この PC で最近開いた画像を、前回と同じファイルで表示（確認あり）"))
         self.recent_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

@@ -38,7 +38,7 @@ from ..core.request.api import (
 from ..qgis_io.tasks import Cancelled, run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
-from .list_views import column_menus
+from .list_views import MenuToolButton, column_menus
 
 COLUMNS = ("グループ名", "メンバー", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
@@ -86,7 +86,7 @@ class RequestGroupForm(QDialog):
         self.me_button.setEnabled(bool(self.user))
         self.me_button.clicked.connect(lambda: self.add_member(self.user))
         members.addWidget(self.me_button)
-        self.pick_button = QToolButton()
+        self.pick_button = MenuToolButton()
         self.pick_button.setText(self.tr("候補"))
         self.pick_button.setToolTip(self.tr("担当を選んだ人のユーザー名から追加"))
         self.pick_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

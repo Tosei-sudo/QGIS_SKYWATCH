@@ -37,6 +37,7 @@ from ..qgis_io.reviews_io import AreaChoice, areas_over, choices_of, whole_unsee
 from ..qgis_io.tasks import error_text, run_task
 from .docks import plain_label, plain_tip
 from .fit import fit_text
+from .list_views import MenuToolButton
 
 #: The columns.
 COLUMNS = ("地名", "評価", "雲量", "理由", "メモ", "前回")
@@ -221,7 +222,7 @@ class ImageReviewDialog(QDialog):
         cloud.setValue(int(round(s.cloud)) if s is not None and s.cloud is not None else -1)
         cloud.setToolTip(self.tr("見た雲量（%）。分からなければ —"))
         self.table.setCellWidget(i, CLOUD, cloud)
-        pick = QToolButton()
+        pick = MenuToolButton()
         pick.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(pick)
         for word in dict.fromkeys([*self.vocabulary, *reasons]):

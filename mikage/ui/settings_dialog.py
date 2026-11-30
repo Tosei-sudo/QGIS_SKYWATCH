@@ -47,7 +47,7 @@ class SettingsDialog(QDialog):
         fit_text(self)
         self.context = context
         self.setWindowTitle(self.tr("MIKAGE の設定"))
-        self.resize(760, 560)
+        self.resize(760, 680)
 
         self.source = QLineEdit(settings.config_source())
         shipped = settings.bundled_config()

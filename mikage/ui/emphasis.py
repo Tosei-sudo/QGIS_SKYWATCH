@@ -20,7 +20,10 @@ one (「クリック記録」, 「確認範囲」) is darker while it is down.
 The colours are here only: a dock marks its buttons with `emphasize(button,
 STRONG)`. The button keeps the size QGIS gave it (its height, and its width
 for the text it had; a long text in bold at most a few pixels wider), so
-marking it moves nothing in the dock.
+marking it moves nothing in the dock. Its width is kept by the room at its
+sides, not by a least width: a least width let a row too narrow for it
+squeeze the button below a longer text it was given later (「クリック記録中」
+cut at both ends in a 440 px 観測記録 dock, 2026-11-30).
 """
 from __future__ import annotations
 
@@ -111,13 +114,18 @@ def emphasize(button: QAbstractButton, level: str = STRONG) -> QAbstractButton:
     button.setProperty(PROPERTY, level)
     pad = PAD_H
     button.setStyleSheet(style_sheet(level, kind, pad, menu))
-    # Bold text is wider: less room at the sides, so that the button is no wider than QGIS made it.
+    # Bold text is wider: less room at the sides, so that the button is no wider than QGIS made it; a short text (QGIS's
+    # buttons have a least width): more room, so that it is no narrower. Room, not a least width: a layout never makes a
+    # button narrower than its text, though it does down to a least width (its text changed since: cut).
     wider = button.sizeHint().width() - native.width()
     if wider > 0:
         pad = max(PAD_H_LEAST, pad - (wider + 1) // 2)
         button.setStyleSheet(style_sheet(level, kind, pad, menu))
-    # And no smaller (a short text: QGIS's buttons have a least width; the height is QGIS's).
-    button.setMinimumSize(button.minimumSize().expandedTo(native))
+    elif wider < 0:
+        pad -= wider // 2  # (wider is negative: half of what is missing at each side, rounded up)
+        button.setStyleSheet(style_sheet(level, kind, pad, menu))
+    # The height is QGIS's.
+    button.setMinimumHeight(max(button.minimumHeight(), native.height()))
     return button
 
 

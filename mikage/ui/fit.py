@@ -11,11 +11,16 @@ scripts/help_shots/check_layout.py in a real QGIS).
 * `VerticalScroll`: a scroll area that scrolls up and down only, as wide as
   what is in it (a QScrollArea without a horizontal scroll bar cuts off the
   right of what is wider than it instead).
+* `close_hidden_rows(form)`: Qt 5's QFormLayout keeps the spacing of a row
+  whose widgets are hidden (6 px a row; QFormLayout.setRowVisible came in
+  Qt 6.4), so a form with rows shown only sometimes had blank strips: 42 px
+  above 備考 in the 観測記録 form (2026-11-30, 全画面の見た目の点検). Such a
+  row is taken out of the form while hidden and put back in its place.
 """
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, QObject, QSize
-from qgis.PyQt.QtWidgets import QScrollArea, QStyle, QWidget
+from qgis.PyQt.QtWidgets import QFormLayout, QLayout, QScrollArea, QStyle, QWidget
 
 #: The most of the screen's height a window is made tall for its rows (the rest is the user's to drag).
 SCREEN_SHARE = 0.95
@@ -60,6 +65,85 @@ def fit_text(window: QWidget) -> QWidget:
     """The window (a dialog) never lower or narrower than its rows need; call once, before or after its layout is made."""
     window.installEventFilter(_TextFit(window))
     return window
+
+
+_ROLES = (QFormLayout.ItemRole.LabelRole, QFormLayout.ItemRole.FieldRole, QFormLayout.ItemRole.SpanningRole)
+
+
+class _HiddenRows(QObject):
+    def __init__(self, form: QFormLayout):
+        super().__init__(form)
+        self.form = form
+        #: Every row as made, in order: what finds it in the form (a widget or a layout) and its widgets with their roles
+        #: (none: a row with a layout in it, which always stays).
+        self.rows: list[tuple[QWidget | QLayout | None, list]] = []
+        for r in range(form.rowCount()):
+            parts, layout = [], None
+            for role in _ROLES:
+                item = form.itemAt(r, role)
+                if item is None:
+                    continue
+                if item.widget() is not None:
+                    parts.append((item.widget(), role))
+                elif item.layout() is not None:
+                    layout = item.layout()
+            if layout is not None or not parts:
+                self.rows.append((layout, []))
+            else:
+                self.rows.append((parts[0][0], parts))
+                for widget, _role in parts:
+                    widget.installEventFilter(self)
+        self.settle()
+
+    def _row(self, key) -> int:
+        if key is None:
+            return -1
+        row, _role = self.form.getWidgetPosition(key) if isinstance(key, QWidget) else self.form.getLayoutPosition(key)
+        return row
+
+    def settle(self) -> None:
+        """Rows whose widgets are all hidden out of the form, the others in it, in the order they were made."""
+        for i, (key, parts) in enumerate(self.rows):
+            if not parts:
+                continue
+            try:
+                shown = any(not widget.isHidden() for widget, _role in parts)
+                row = self._row(key)
+            except RuntimeError:  # its widget deleted
+                continue
+            if shown and row < 0:
+                self._put_back(i)
+            elif not shown and row >= 0:
+                self.form.takeRow(row)
+
+    def _put_back(self, i: int) -> None:
+        at = 0
+        for key, _parts in reversed(self.rows[:i]):
+            try:
+                row = self._row(key)
+            except RuntimeError:
+                continue
+            if row >= 0:
+                at = row + 1
+                break
+        widgets = {role: widget for widget, role in self.rows[i][1]}
+        if QFormLayout.ItemRole.SpanningRole in widgets:
+            self.form.insertRow(at, widgets[QFormLayout.ItemRole.SpanningRole])
+        else:
+            self.form.insertRow(at, widgets.get(QFormLayout.ItemRole.LabelRole), widgets.get(QFormLayout.ItemRole.FieldRole))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 (Qt's name)
+        if event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self.settle()
+        return False
+
+
+def close_hidden_rows(form: QFormLayout) -> QFormLayout:
+    """A row of the form whose widgets are all hidden leaves no blank (its spacing too); call once, when its rows are made.
+
+    Rows added later are not followed. `labelForField` and `getWidgetPosition` know a hidden row as not in the form."""
+    _HiddenRows(form)
+    return form
 
 
 class VerticalScroll(QScrollArea):
