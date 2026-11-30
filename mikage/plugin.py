@@ -24,7 +24,9 @@ except ImportError:  # Qt5
 from .core import edition, win64
 from .core.preload import StartupClock
 from .core.roles import ALGORITHM_FEATURES, refusal as role_refusal
-from .features import ai, analysis, buildings, chat, enhance, events, images, layers, maps, observations, plan, platform, rendering, requests, training
+from .features import (
+    ai, analysis, buildings, chat, enhance, events, images, layers, maps, observations, organizations, plan, platform, rendering, requests, training,
+)
 from .features.base import Feature, disconnect, icon
 from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it from here)
 from .processing_provider import analysis_algorithm, append_algorithm, cloud_algorithm, detect_algorithm
@@ -64,7 +66,7 @@ MENU_GROUPS = [
                    "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
 ]
 #: In the menu itself, after the groups (behind a separator).
-MENU_TOP = ["イベント", "参考情報", "建物", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…"]
+MENU_TOP = ["イベント", "参考情報", "建物", "組織", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…"]
 #: Where the docks start: each group docked on one side, as tabs (the first in front).
 DOCK_GROUPS = [
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsImagingPlan", "SatObsSatellitePass", "SatObsSight", "SatObsRequests", "SatObsPlanFiles",
@@ -72,7 +74,7 @@ DOCK_GROUPS = [
     (Qt.DockWidgetArea.LeftDockWidgetArea, ["SatObsImageCatalog", "SatObsNotices", "SatObsInterests", "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral",
                                             "SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"]),
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsAiResults", "SatObsEvents",
-                                             "SatObsReferences", "SatObsBuildings"]),
+                                             "SatObsReferences", "SatObsBuildings", "SatObsOrganizations"]),
     # A timeline: under the map, as wide as it (tsudo, 2026-11-14: 「複数地点は縦に並べ、横に時間が伸びる」).
     (Qt.DockWidgetArea.BottomDockWidgetArea, ["SatObsPlaceSchedule"]),
 ]
@@ -84,7 +86,7 @@ DOCK_ORDER = (
     "SatObsImageCatalog", "SatObsImagingPlan", "SatObsRequests", "SatObsPlanFiles", "SatObsSchedule", "SatObsPlaceSchedule",
     "SatObsSatellitePass", "SatObsSight", "SatObsCloud", "SatObsObservations", "SatObsTaxonomy", "SatObsNotices", "SatObsInterests",
     "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral", "SatObsMoving", "SatObsDashboard", "SatObsAiResults",
-    "SatObsEvents", "SatObsReferences", "SatObsBuildings", "SatObsAnalysis", "SatObsDataChat",
+    "SatObsEvents", "SatObsReferences", "SatObsBuildings", "SatObsOrganizations", "SatObsAnalysis", "SatObsDataChat",
 )
 #: The map's right-click menu, at the point clicked (the features' entries by their text).
 MAP_MENU = ("ここを撮像計画", "ここの見通し", "ここの建物", "この地点の新着画像を監視…", "この地点の撮像予定", "この地域で撮像依頼…")
@@ -93,7 +95,7 @@ PRELOAD_ORDER = ("satellites", "requests", "events", "offlineCache")
 #: The features (mikage/features): each phase (start, docks, wiring, entries, unload) goes through them in this order.
 FEATURES: tuple[type[Feature], ...] = (
     rendering.Rendering, platform.Platform, training.Training, images.Images, plan.Plan, observations.Observations, requests.Requests,
-    events.Events, buildings.Buildings, analysis.Analysis, ai.Ai, maps.Maps, enhance.Enhance, layers.Layers,
+    events.Events, buildings.Buildings, organizations.Organizations, analysis.Analysis, ai.Ai, maps.Maps, enhance.Enhance, layers.Layers,
     # ミカゲと話す last: its operations open the others' docks and entries.
     chat.Chat,
 )

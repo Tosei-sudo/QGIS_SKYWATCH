@@ -1,5 +1,5 @@
 """
-「関心地域・地点」 ▸ 「組織」 (tsudo, 2026-11-24): the organisation's areas of
+「関心地域・地点」 ▸ 「共有」 (tsudo, 2026-11-24; 「組織」 until 2026-11-30): the organisation's areas of
 interest, kept in the named area layer (core/named_areas.py,
 qgis_io/org_areas_io.py), which everyone may edit (tsudo 11:20Z).
 
@@ -13,7 +13,7 @@ layer) or 「頂点を直す」 (QGIS's vertex tool on a copy of the shape, take
 back when the button is let go or the area saved). 「新しい地域」 draws a new
 one, which waits in the form until it has a name. 管理番号 left empty is given
 on saving (NA-000123); 「管理番号のない n 件に付番…」 numbers the rows from
-before. 「地図に表示」 keeps the areas of interest as the layer 「組織の関心地域」.
+before. 「地図に表示」 keeps the areas of interest as the layer 「共有の関心地域」.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
 from ..core.named_areas import (
     AREA_USES, ORG_ROLES, PRIORITY_DEFAULT, PRIORITY_MAX, USE_BOTH, USE_INTEREST, USE_PLACE, OrgArea, alias_text, aliases_of,
@@ -41,6 +42,7 @@ from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
 from .flow_layout import FlowLayout
+from .org_widgets import OrgField
 
 #: Whether the areas of interest are kept on the map (the person's choice; off until turned on).
 ON_MAP_KEY = "orgAreasOnMap"
@@ -70,7 +72,7 @@ def _same(a: OrgArea, b: OrgArea) -> bool:
 
 
 class OrgAreasPanel(QWidget):
-    """The 「組織」 tab: the list, its buttons and the form."""
+    """The 「共有」 tab: the list, its buttons and the form."""
 
     def __init__(self, iface, context, book: OrgAreaBook, reveal: Callable[[QWidget], None] = lambda _w: None, parent=None):
         super().__init__(parent)
@@ -144,13 +146,13 @@ class OrgAreasPanel(QWidget):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot, checkable in [
-            ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい組織の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
+            ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
              self._new_mode, True),
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
             ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・依頼グループ・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
-            ("map", self.tr("地図に表示"), self.tr("関心地域を「組織の関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"),
+            ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"),
              self._map_toggled, True),
             ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリーの一覧と追加・変更（全員が編集できる）"), self.open_categories, False),
             ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、いちばん大きい番号の次から）"),
@@ -284,6 +286,12 @@ class OrgAreasPanel(QWidget):
         self.color.colorChanged.connect(lambda _c: self._form_edited())
         self.active.toggled.connect(lambda _on: self._form_edited())
         self.memo.textChanged.connect(self._form_edited)
+        # 組織 (組織台帳, 2026-11-30): the organisations of the area (拠点・管理・使用), saved at once (not with 「保存」).
+        self.org_label = QLabel(self.tr("組織"))
+        self.org_field = OrgField(lambda: self.organizations(),
+                                  add_tip=self.tr("この地域を組織に紐付ける（拠点・管理・使用など。すぐ保存）"))
+        form.addRow(self.org_label, self.org_field)
+        self.org_label.hide()
         actions = QHBoxLayout()
         self.problem = plain_label(QLabel())
         self.problem.setStyleSheet("color: #b91c1c")
@@ -367,7 +375,7 @@ class OrgAreasPanel(QWidget):
         self.draft = area
         self.shape_changed = shape_changed
         saved = area.oid is not None
-        self.form.setTitle(self.tr("「{name}」の編集").format(name=area.name) if saved else self.tr("新しい組織の関心地域"))
+        self.form.setTitle(self.tr("「{name}」の編集").format(name=area.name) if saved else self.tr("新しい共有の関心地域"))
         widgets = (self.name, self.kana, self.alias, self.area_id, self.use, self.kind, self.category, self.country, self.parent_area,
                    self.owner_group, self.priority, self.color, self.active, self.name_en, self.kind_en, self.memo)
         for w in widgets:
@@ -397,6 +405,7 @@ class OrgAreasPanel(QWidget):
         for w in widgets:
             w.blockSignals(False)
         self.problem.setText("")
+        self._render_org(area)
         self._show_shape()
         self._update_buttons()
         if not saved:
@@ -489,7 +498,7 @@ class OrgAreasPanel(QWidget):
     def _config_changed(self) -> None:
         s = self.settings
         if s is None:
-            self.note.setText(self.tr("組織の関心地域は使えない（管理者に連絡: namedAreas）［E703］"))
+            self.note.setText(self.tr("共有の関心地域は使えない（管理者に連絡: namedAreas）［E703］"))
         else:
             self._note()
         self._clear_form()
@@ -501,8 +510,8 @@ class OrgAreasPanel(QWidget):
         s, lst = self.settings, self.book.list
         if s is None:
             return
-        parts = [self.tr("組織の関心地域（地名のレイヤーに保存。全員が編集できる）") if s.own
-                 else self.tr("地名のレイヤー（通報の設定 alertReports.namedAreas）を組織の関心地域として使用")]
+        parts = [self.tr("共有の関心地域（地名のレイヤーに保存。全員が編集できる）") if s.own
+                 else self.tr("地名のレイヤー（通報の設定 alertReports.namedAreas）を共有の関心地域として使用")]
         if lst is not None:
             missing = lst.missing(s.areas.fields, ORG_ROLES)
             if missing:
@@ -740,6 +749,15 @@ class OrgAreasPanel(QWidget):
         self.country_button.setVisible(editing and s is not None and s.countries is not None)
         self.country_button.setEnabled(self.draft is not None and self.draft.has_shape and idle)
 
+    def _render_org(self, area: Optional[OrgArea]) -> None:
+        """The area's 「組織」: shown for a saved area with its 管理番号 and the ledger's links."""
+        shown = self.org_field.usable() and area is not None and area.oid is not None and bool(area.id)
+        self.org_label.setVisible(shown)
+        if shown:
+            self.org_field.set_item(NAMED_AREA, area.id, area.name)
+        else:
+            self.org_field.setVisible(False)
+
     def _chosen_changed(self) -> None:
         chosen = self.chosen()
         select_on_map([a.key for a in chosen])
@@ -753,6 +771,8 @@ class OrgAreasPanel(QWidget):
 
     #: The 「撮像依頼」 dock (ui/ports.RequestsPort, None without it): features/images.py sets it.
     requests: Callable[[], Optional[object]] = staticmethod(lambda: None)
+    #: 組織台帳 (ui/ports.OrganizationsPort, None without it): features/images.py sets it.
+    organizations: Callable[[], Optional[object]] = staticmethod(lambda: None)
 
     def links(self) -> Optional[dict]:
         """Each area's requests (core/request/area_link.AreaLinks by 管理番号), None while the ledger is not read or there is none."""
@@ -874,7 +894,7 @@ class OrgAreasPanel(QWidget):
             self._fill(replace(saved))
 
     def start_new(self, name: str = "", rings: Optional[list] = None, color: str = "", note: str = "") -> None:
-        """A new area in the form (as from a person's own area: 「組織の地域にする…」), waiting for its name and save."""
+        """A new area in the form (as from a person's own area: 「共有の地域にする…」), waiting for its name and save."""
         if self.settings is None:
             return
         self.tree.clearSelection()

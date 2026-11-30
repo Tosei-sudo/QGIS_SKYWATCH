@@ -1,5 +1,5 @@
 """
-地域の形に合わせる (組織の関心地域, tsudo 2026-11-24: 「ネームドエリアの形状が
+地域の形に合わせる (共有の関心地域, tsudo 2026-11-24: 「ネームドエリアの形状が
 更新されたら、撮像依頼も連動して更新されるようなパイプラインが欲しい」;
 設計 §3, decided: MIKAGE applies it itself, and what was handed to a
 system keeps the shape it was handed with).

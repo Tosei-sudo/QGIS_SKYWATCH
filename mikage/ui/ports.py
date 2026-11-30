@@ -40,6 +40,15 @@ class ObservationsPort(Protocol):
     def open_record(self, o: Any) -> None:
         """The record shown in the dock's form."""
 
+    def open_record_id(self, record_id: str) -> None:
+        """The record of an id (read first when not here) shown in the form, the dock in front (組織's linked items)."""
+
+    def open_thing(self, object_id: str) -> None:
+        """A thing's flow shown under the list, the dock in front (組織's linked items)."""
+
+    def open_member(self, member_id: str) -> bool:
+        """A known individual (MEMBER_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
+
     def records_of_building(self, building_id: str, then: Callable[[list], Any], failed: Callable[[str], Any]) -> bool:
         """The records at a building (建物台帳's BUILDING_ID), not deleted, the newest image first; False without a store."""
 
@@ -120,7 +129,7 @@ class RequestsPort(Protocol):
     store: Any
 
     def requests_from_areas(self, areas: list) -> Any:
-        """Its form opened with a request of each organisation's area (組織の関心地域's 「撮像依頼…」), the dock in front."""
+        """Its form opened with a request of each organisation's area (共有の関心地域's 「撮像依頼…」), the dock in front."""
 
     def request_from_outline(self, name: str, rings: list, note: str = "") -> Any:
         """Its form opened with a new request over an outline (建物's 「この建物で依頼…」), the dock in front."""
@@ -153,7 +162,7 @@ class SatellitesPort(Protocol):
 
 
 class OrgAreasPort(Protocol):
-    """組織の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the named area layer's rows."""
+    """共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the named area layer's rows."""
 
     #: The settings (core/named_areas.NamedAreaSettings), None without the layer; the rows read (None before).
     settings: Any
@@ -161,6 +170,8 @@ class OrgAreasPort(Protocol):
     loading: bool
     #: The categories (TBL_AREA_CATEGORY, core/named_areas.AreaCategory) as read (none before): the buildings' uses too.
     categories: list
+    #: The countries (code, name) as read (none before): 組織台帳's 国 too.
+    countries: list
 
     def load(self, then: Optional[Callable[[], Any]] = None) -> None: ...
 
@@ -181,6 +192,9 @@ class EventsPort(Protocol):
     def offer(self, anchor, items: Callable[[], Sequence]) -> Any:
         """「イベントに追加」's menu under `anchor` for the items (images, records, requests)."""
 
+    def show_event(self, event_id: str) -> None:
+        """An event chosen in the dock (read first when not listed), the dock in front (組織's linked items)."""
+
 
 class ReferencesPort(Protocol):
     """参考情報 (ui/reference_dock.py)."""
@@ -193,6 +207,9 @@ class ReferencesPort(Protocol):
 
     def show_infos(self, infos: Sequence, what: str) -> None:
         """The infos listed on their own (an image's), the dock in front."""
+
+    def show_info_ids(self, ids: Sequence[str], what: str) -> None:
+        """The infos of these ids read and listed on their own, the dock in front (組織's linked items)."""
 
     def show_for_items(self, items: Sequence[tuple[str, str]], what: str) -> None:
         """The infos linked to these items ((type, id)) listed, the dock in front."""
@@ -215,6 +232,31 @@ class BuildingsPort(Protocol):
 
     def show_change(self, change_id: str, building_id: str = "") -> None:
         """The building of a change (TBL_BUILDING_CHANGE's CHANGE_ID: 通報's row of a building) shown and chosen."""
+
+
+class OrganizationsPort(Protocol):
+    """組織台帳 (qgis_io/organizations_io.OrgLedger): the organisations and their links, for each item's 「組織」."""
+
+    #: The settings (core/organizations.OrgSettings), None without the table; the book as read (None before).
+    settings: Any
+    book: Any
+    loading: bool
+    has_links: bool
+    #: An organisation shown in the 「組織」 dock (None without the dock).
+    show_org: Optional[Callable[[str], Any]]
+    changed: Any
+
+    def want(self) -> None: ...
+
+    def load(self, then: Optional[Callable[[], Any]] = None) -> None: ...
+
+    def status_text(self) -> str: ...
+
+    def save_org(self, o: Any, done: Callable[[Any], Any], failed: Callable[[str], Any]) -> None: ...
+
+    def save_links(self, links: Sequence, done: Callable[[list], Any], failed: Callable[[str], Any]) -> None: ...
+
+    def delete_links(self, links: Sequence, done: Callable[[int], Any], failed: Callable[[str], Any]) -> None: ...
 
 
 class ShadowPort(Protocol):
@@ -262,6 +304,7 @@ class Ports:
         self.events: Callable[[], Optional[EventsPort]] = _none
         self.references: Callable[[], Optional[ReferencesPort]] = _none
         self.buildings: Callable[[], Optional[BuildingsPort]] = _none
+        self.organizations: Callable[[], Optional[OrganizationsPort]] = _none
         self.notices: Callable[[], Optional[NoticesPort]] = _none
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
@@ -274,5 +317,5 @@ class PluginEvents(QObject):
 
     #: 撮像依頼 written or changed by another dock (撮像計画ファイル出力): the requests as read there, or None (read again).
     requests_changed = pyqtSignal(object)
-    #: The 「撮像依頼」 dock read the ledger (組織の関心地域 counts each area's requests again).
+    #: The 「撮像依頼」 dock read the ledger (共有の関心地域 counts each area's requests again).
     requests_read = pyqtSignal()

@@ -1,5 +1,5 @@
 """
-組織の関心地域 in QGIS (tsudo, 2026-11-24): the named area layer's areas of
+共有の関心地域 in QGIS (tsudo, 2026-11-24): the named area layer's areas of
 interest named on the 新着画像 cards after the person's own, and edited by
 everyone in the 「組織」 tab of 「関心地域・地点」 (and its categories).
 """
@@ -120,7 +120,7 @@ def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     panel.buttons["new"].setChecked(True)
     assert iface.canvas.mapTool() is panel.draw_tool
     panel._drawn([[139.70, 35.60], [139.75, 35.60], [139.75, 35.65]])
-    assert panel.form.isVisibleTo(panel) and panel.form.title() == "新しい組織の関心地域" and panel.use.currentData() == "関心地域"
+    assert panel.form.isVisibleTo(panel) and panel.form.title() == "新しい共有の関心地域" and panel.use.currentData() == "関心地域"
     panel.save()
     assert panel.problem.text() == "名前が必要"
     panel.name.setText("観音崎")

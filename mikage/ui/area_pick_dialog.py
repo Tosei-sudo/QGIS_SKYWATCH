@@ -1,5 +1,5 @@
 """
-「地域から…」 (組織の関心地域, 2026-11-24): an area of the named area layer
+「地域から…」 (共有の関心地域, 2026-11-24): an area of the named area layer
 chosen by its name, よみがな, alias or 管理番号, for a request's area. The
 organisation's areas of interest first, then the place names (any of them
 can be a request's area); the active ones only.
@@ -40,7 +40,7 @@ class AreaPickDialog(QDialog):
         self.search.textChanged.connect(lambda _t: self.render())
         self.show_select = QComboBox()
         self.show_select.addItem(self.tr("すべて（地名も）"), EVERY)
-        self.show_select.addItem(self.tr("組織の関心地域"), INTEREST)
+        self.show_select.addItem(self.tr("共有の関心地域"), INTEREST)
         self.show_select.currentIndexChanged.connect(lambda _i: self.render())
         top.addWidget(self.search, 1)
         top.addWidget(self.show_select)

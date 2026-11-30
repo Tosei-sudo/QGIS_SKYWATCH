@@ -94,7 +94,7 @@ class Requests(Feature):
         self.docks["SatObsRequests"].event_linker = self.ports.events
         # Its 「依頼グループ…」 opens the groups' list.
         self.docks["SatObsRequests"].group_editor = self.open_request_groups
-        # 組織の関心地域: 「地域から…」 in its form, 「この地域で撮像依頼…」 on the map; the ledger read is told (each area's requests).
+        # 共有の関心地域: 「地域から…」 in its form, 「この地域で撮像依頼…」 on the map; the ledger read is told (each area's requests).
         self.docks["SatObsRequests"].org_areas = self.ports.org_areas
         self.docks["SatObsRequests"].read_done.connect(self.host.signals.requests_read)
 
@@ -113,7 +113,7 @@ class Requests(Feature):
             dock.raise_()
             dock.add_point(x, y)
 
-        # 組織の関心地域 (2026-11-24): a request of the area clicked (the smallest first when areas overlap; without the
+        # 共有の関心地域 (2026-11-24): a request of the area clicked (the smallest first when areas overlap; without the
         # named area layer or the ledger, it says what is missing).
         return {"この地点の撮像予定": plans_here,
                 "この地域で撮像依頼…": lambda x, y: self.docks["SatObsRequests"].request_at(x, y)}

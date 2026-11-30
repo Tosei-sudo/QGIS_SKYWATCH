@@ -54,7 +54,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) | なし | 書き込み | 共有の分類体系 | `observationStores[].taxonomyTable` |
 | [`TBL_ALERT_RULE`](#tbl_alert_rule通報の条件) | なし | 読み | 通報の条件 | `alertReports.rules` |
 | [`TBL_ALERT_GEOFENCE`](#tbl_alert_geofenceジオフェンス) | ポリゴン | 読み | ジオフェンス | `alertReports.geofences` |
-| [`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) | ポリゴン | 書き込み（「関心地域・地点」の「組織」。2026-11-24 から。それまでは読みだけ） | 地名・施設名の範囲と組織の関心地域 | `namedAreas`・`alertReports.namedAreas` |
+| [`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) | ポリゴン | 書き込み（「関心地域・地点」の「共有」。2026-11-24 から。それまでは読みだけ） | 地名・施設名の範囲と共有の関心地域 | `namedAreas`・`alertReports.namedAreas` |
 | [`TBL_ALERT_LOG`](#tbl_alert_log通報記録) | なし | 書き込み | 通報した記録 | `alertReports.table` |
 | [`TBL_ASSIGNMENT`](#tbl_assignment分担) | なし | 書き込み | 画像ごとの分担 | `assignments` |
 | [`TBL_HANDOVER_MEMO`](#tbl_handover_memo引き継ぎメモ) | なし | 書き込み | 引き継ぎメモ | `handover.table` |
@@ -76,7 +76,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_TRAINING_ANSWER`](#tbl_training_answer判読の練習の正解) | ポイント | 書き込み（指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の正解（1 つのモノで 1 点） | `training.exercises.answers` |
 | [`TBL_TRAINING_RESULT`](#tbl_training_result判読の練習の結果) | なし | 書き込み | 判読の練習の結果（提出 1 回で 1 行） | `training.exercises.results` |
 | [`TBL_IMAGE_CORRECTION`](#tbl_image_correction画像の幾何補正) | なし | 書き込み | 画像ごとのクイック幾何補正（目印の点・地形の補正。2026-11-23 に追加） | `imageCorrections` |
-| [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「組織」の「カテゴリー…」） | 組織の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
+| [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「共有」の「カテゴリー…」） | 共有の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
 | [`TBL_REQUEST_AREA_CHANGE`](#tbl_request_area_change依頼の範囲の変更記録) | ポリゴン | 書き込み（行を足すだけ） | 地域の形が変わって依頼の範囲を合わせた記録と、合わせる前の範囲（2026-11-24 に追加） | `requestStores[].areaChanges` |
 | [`TBL_IMAGE_REVIEW`](#tbl_image_review画像の評価) | ポリゴン | 書き込み | 画像の評価（画像 × 地名ごとに 1 行。判読に使えるか・雲量・理由。2026-11-24 に追加） | `imageReviews` |
 | [`TBL_REFERENCE_INFO`](#tbl_reference_info参考情報) | ポイント | 書き込み（削除は作成者か管理者） | 出典つきの参考情報（発表・報道・通報など。場所と日時と出典・確度。2026-11-24 に追加） | `referenceInfo.layer` |
@@ -89,6 +89,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_BUILDING_3D`](#tbl_building_3d建物の-3d) | マルチパッチ | 書き込み（計画担当と判読担当が「立体の編集」で。ArcGIS Pro・OSM の取り込みも作る） | 建物の 3D（LOD1〜3。LOD3 の扉・窓は壁の穴。2026-11-29 に追加） | `buildings.threeD`（`sight.buildings3d` も） |
 | [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 読み（ArcGIS Pro で編集） | 建物と地名（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地名で 1 行。1 棟が複数の地名に入る。2026-11-29 に追加） | `buildings.areaLinks`（`sight.areaLinks` も） |
 | [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) | ポリゴン（外形を変えた行だけ） | 書き込み（行を足すだけ） | 建物台帳の変更記録（1 属性の変更 1 行。外形の変更は前の外形を形に持つ。2026-11-29 に追加） | `buildings.changes` |
+| [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
+| [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -176,6 +178,10 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_BUILDING_AREA_LINK` | `BUILDING_ID` | 点のまわりの建物の地名 |
 | `TBL_BUILDING_AREA_LINK` | `NAMED_AREA_ID` | 地名ごとの建物（ダッシュボード・SQL） |
 | `TBL_BUILDING_CHANGE` | `BUILDING_ID` | 建物ごとの変更記録（建物ドックの「履歴」） |
+| `TBL_ORGANIZATION` | `ORG_ID` | 組織を ID で引く・更新する |
+| `TBL_ORGANIZATION` | `PARENT_ID` | 下位の組織（ダッシュボード・SQL） |
+| `TBL_ORG_LINK` | `ORG_ID` | 組織ごとの紐付け（ドック「組織」の「紐付いたもの」） |
+| `TBL_ORG_LINK` | `ITEM_ID` | 項目の組織（個体・モノ・記録・地名・建物などの「組織」欄） |
 
 ほかに:
 
@@ -464,9 +470,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_NAMED_AREA`（地名のポリゴン）
 
-地名・施設名の範囲のポリゴン（記録を含むいちばん小さいものが通報の `place`）。2026-11-24 から**組織の関心地域**も同じ表に置く（[組織の関心地域](../features/images.md#組織の関心地域namedareas)。新しい表は作らず、属性を横に足した）。どの行を何に使うかは `AREA_USE`（用途）で決める: 空・`地名` は今までどおりの地名だけ、`関心地域` は組織の関心地域だけ（新着画像のカード・「関心地域・地点」の「組織」に出て、通報・観測記録の場所の名前には**使わない**）、`両方` はどちらにも。行の追加・変更は「関心地域・地点」の「組織」で全員ができる（ArcGIS Pro で直してもよい。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する: `tools/arcgis/create_tables.py --grant-edit` をもう一度）。設定ファイルは `namedAreas`（なければ `alertReports.namedAreas`）、属性名が違えば `namedAreas.fields`（既定は下の名前）。
+地名・施設名の範囲のポリゴン（記録を含むいちばん小さいものが通報の `place`）。2026-11-24 から**共有の関心地域**も同じ表に置く（[共有の関心地域](../features/images.md#共有の関心地域namedareas)。新しい表は作らず、属性を横に足した）。どの行を何に使うかは `AREA_USE`（用途）で決める: 空・`地名` は今までどおりの地名だけ、`関心地域` は共有の関心地域だけ（新着画像のカード・「関心地域・地点」の「共有」に出て、通報・観測記録の場所の名前には**使わない**）、`両方` はどちらにも。行の追加・変更は「関心地域・地点」の「共有」で全員ができる（ArcGIS Pro で直してもよい。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する: `tools/arcgis/create_tables.py --grant-edit` をもう一度）。設定ファイルは `namedAreas`（なければ `alertReports.namedAreas`）、属性名が違えば `namedAreas.fields`（既定は下の名前）。
 
-`NAMED_AREA_ID`（管理番号）はすべての行に付け、重ならないようにする（依頼・記録との紐付けに使う。`OBJECTID` は地名のデータを入れ直すと変わる）。空の行は保存したときに `NA-000123` の形で付く。付けるのはジオデータベースの属性ルール（Oracle のシーケンス `SEQ_NAMED_AREA_ID`。作り方は [docs/arcgis-setup.md](../arcgis-setup.md#属性ルール地名の管理番号の自動付番)）で、ルールがなければプラグインが「いちばん大きい番号の次」を付け、保存の後にもう一度重なりを確かめる（2 台が同時に付けたら、`OBJECTID` の大きい行が次の番号に）。前からある空の行は `tools/arcgis/named_area_ids.py` か、「組織」の「管理番号のない n 件に付番…」でまとめて付ける。番号を付けると、通報フォーマットの `place.id` に今まで空だった地名の番号も出るようになる。
+`NAMED_AREA_ID`（管理番号）はすべての行に付け、重ならないようにする（依頼・記録との紐付けに使う。`OBJECTID` は地名のデータを入れ直すと変わる）。空の行は保存したときに `NA-000123` の形で付く。付けるのはジオデータベースの属性ルール（Oracle のシーケンス `SEQ_NAMED_AREA_ID`。作り方は [docs/arcgis-setup.md](../arcgis-setup.md#属性ルール地名の管理番号の自動付番)）で、ルールがなければプラグインが「いちばん大きい番号の次」を付け、保存の後にもう一度重なりを確かめる（2 台が同時に付けたら、`OBJECTID` の大きい行が次の番号に）。前からある空の行は `tools/arcgis/named_area_ids.py` か、「共有」の「管理番号のない n 件に付番…」でまとめて付ける。番号を付けると、通報フォーマットの `place.id` に今まで空だった地名の番号も出るようになる。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -481,7 +487,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAME_ALIAS` | 別名 | `String(1000)` | 略称・旧名・通称（カンマか読点で区切っていくつでも。検索に使う） | `alias` |
 | `COUNTRY_CODE` | 国 | `String(8)` | 国コード（[`TBL_COUNTRY`](#tbl_country国) の `COUNTRY_CODE`。1 地域に 1 つ。「形から」で国のレイヤーから入る） | `country` |
 | `CATEGORY_ID` | カテゴリー | `String(64)` | カテゴリーの ID（[`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) の `CATEGORY_ID`。名前ではなく ID でつなぐ） | `category` |
-| `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「組織」の一覧の「上位の地域別」の木） | `parent` |
+| `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「共有」の一覧の「上位の地域別」の木） | `parent` |
 | `OWNER_GROUP` | 担当グループ | `String(255)` | 受け持つ依頼グループ（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) の `GROUP_NAME`） | `ownerGroup` |
 | `PRIORITY` | 重要度 | `Integer` | 1（最も高い）〜1000。空は依頼の既定と同じ 500 | `priority` |
 | `COLOR` | 色 | `String(32)` | 地図とカードの色（`#rrggbb`）。空はカテゴリーの色 | `color` |
@@ -856,7 +862,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_AREA_CATEGORY`（地域のカテゴリー）
 
-組織の関心地域のカテゴリー（2026-11-24 に追加。tsudo「新しいテーブルとして、カテゴリーを整理しよう」）。1 行 1 カテゴリー、`PARENT_ID` で木にする（港湾 ▸ 軍港 など）。地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の `CATEGORY_ID` がこの表の `CATEGORY_ID` を持つ（名前を変えても地域とのつながりは変わらない）。追加・変更・並べ替え・削除は「関心地域・地点」の「組織」の「カテゴリー…」で全員ができる。ID を変えると、そのカテゴリーの地域の `CATEGORY_ID` も直す。地域が 1 件でもあるカテゴリーは削除できない（使わなくなったら `ACTIVE` を 0 に）。`namedAreas.categories`（URL か `{ "url", "fields" }`、既定は下の名前）。
+共有の関心地域のカテゴリー（2026-11-24 に追加。tsudo「新しいテーブルとして、カテゴリーを整理しよう」）。1 行 1 カテゴリー、`PARENT_ID` で木にする（港湾 ▸ 軍港 など）。地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の `CATEGORY_ID` がこの表の `CATEGORY_ID` を持つ（名前を変えても地域とのつながりは変わらない）。追加・変更・並べ替え・削除は「関心地域・地点」の「共有」の「カテゴリー…」で全員ができる。ID を変えると、そのカテゴリーの地域の `CATEGORY_ID` も直す。地域が 1 件でもあるカテゴリーは削除できない（使わなくなったら `ACTIVE` を 0 に）。`namedAreas.categories`（URL か `{ "url", "fields" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -871,9 +877,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_REQUEST_AREA_CHANGE`（依頼の範囲の変更記録）
 
-地域（組織の関心地域、[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の形が変わって、MIKAGE がその地域から作った依頼（[`TBL_IMAGING_REQUEST`](#tbl_imaging_request撮像依頼台帳) の `NAMED_AREA_ID`・`AREA_FOLLOW`）の範囲を合わせた記録（2026-11-24 に追加。tsudo「ネームドエリアの形状が更新されたら、撮像依頼も連動して更新されるようなパイプラインが欲しい」）。1 行 1 依頼 1 回。ポリゴンは**合わせる前の依頼の範囲**（「元に戻す」の行は、元に戻す前の範囲）。プラグインは行を足すだけで、変えも消しもしない。撮像依頼ドックの「範囲の変更記録…」で新しい順に見て、「更新」の行（その依頼の最後の変更）を元に戻せる（範囲を合わせる前に戻し、その依頼は地域の形に合わせるをオフ）。テーブルがなくても範囲は合わせる（記録が残らず、あとで元に戻せない）。`requestStores[].areaChanges`（属性名が違えば `requestStores[].areaChangeFields`、既定は下の名前）。
+地域（共有の関心地域、[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の形が変わって、MIKAGE がその地域から作った依頼（[`TBL_IMAGING_REQUEST`](#tbl_imaging_request撮像依頼台帳) の `NAMED_AREA_ID`・`AREA_FOLLOW`）の範囲を合わせた記録（2026-11-24 に追加。tsudo「ネームドエリアの形状が更新されたら、撮像依頼も連動して更新されるようなパイプラインが欲しい」）。1 行 1 依頼 1 回。ポリゴンは**合わせる前の依頼の範囲**（「元に戻す」の行は、元に戻す前の範囲）。プラグインは行を足すだけで、変えも消しもしない。撮像依頼ドックの「範囲の変更記録…」で新しい順に見て、「更新」の行（その依頼の最後の変更）を元に戻せる（範囲を合わせる前に戻し、その依頼は地域の形に合わせるをオフ）。テーブルがなくても範囲は合わせる（記録が残らず、あとで元に戻せない）。`requestStores[].areaChanges`（属性名が違えば `requestStores[].areaChangeFields`、既定は下の名前）。
 
-- **いつ合わせるか**: 「関心地域・地点」の「組織」で地域の形を直して保存したとき（すぐ。結果を画面で出す）と、撮像計画ファイル出力の「計算」の前（ArcGIS Pro などほかで直した分。地名のレイヤーの最終編集日時が前回から動いたときだけ見る）
+- **いつ合わせるか**: 「関心地域・地点」の「共有」で地域の形を直して保存したとき（すぐ。結果を画面で出す）と、撮像計画ファイル出力の「計算」の前（ArcGIS Pro などほかで直した分。地名のレイヤーの最終編集日時が前回から動いたときだけ見る）
 - **合わせる依頼**: 状態が有効・停止で、地域の形に合わせる（`AREA_FOLLOW` = 1）の依頼。完了の依頼と、地域の形に合わせるがオフの依頼は変えない（オフの依頼は撮像依頼ドックの「地域」の列に ⚠ が付く）
 - **合わせない地域**: 使用停止・地名の表にない（削除か管理番号の変更）・同じ管理番号が 2 行以上 の地域は合わせず、理由を残す（「対象外」）
 - **保留**: ほかの人が先に依頼を変えていたときは保存せず「保留」と残し、次の「計算」でまた試す
@@ -1078,9 +1084,44 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CHANGE_SOURCE` | 確認のもと | `String(255)` | 何で確かめたか（画像名・資料名。取り込みは「取り込み（OSM 2026-11-29）」、戻したときは「出典の値に戻す」） | `source` |
 | `IMAGE_ID` | 確認した画像 | `String(255)` | 確かめた画像の ID（空でもよい） | `image` |
 
+### `TBL_ORGANIZATION`（組織台帳）
+
+相手方の組織（部隊・機関・企業・団体など）の台帳（2026-11-30 に追加。tsudo「組織を管理したい。モノがどこ所属とか、ネームドエリアがどの組織と関係あるか、建物もそう」）。1 組織 1 行、形状なし。`PARENT_ID` で木にする（海軍 ▸ 艦隊 ▸ 護衛隊群 ▸ 護衛隊）。ドック「組織」で探す・足す・直す（全員。地名と同じ）。紐付け（[`TBL_ORG_LINK`](#tbl_org_link組織の紐付け)）か下位の組織がある組織は削除できない（解散・改編で今はないなら `ACTIVE` を 0 に。紐付けは残る）。自分たちの部署（依頼グループ・担当）や「共有の関心地域」とは別のもの。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する（`tools/arcgis/create_tables.py --grant-edit`）。`organizations`（URL か `{ "url", "fields", "where", "links" }`、既定は下の名前）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `ORG_ID` | 組織ID | `String(64)` | 組織の ID（`ORG-1A2B3C4D`。プラグインが付け、名前を変えても変えない。紐付けはこの ID で組織を指す）。**必須** | `id` |
+| `ORG_NAME` | 組織名 | `String(255)` | 組織の名前。**必須** | `name` |
+| `ORG_NAME_EN` | 組織名（英語） | `String(255)` | 英語の名前 | `nameEn` |
+| `NAME_KANA` | よみがな | `String(255)` | ひらがなの読み（並べ替えと検索） | `kana` |
+| `NAME_ALIAS` | 別名 | `String(1000)` | 略称・旧名・英略号（カンマか読点で区切っていくつでも。検索と、個体の所属の文字からの紐付けに使う） | `alias` |
+| `PARENT_ID` | 上位の組織 | `String(64)` | 上位の組織の `ORG_ID`（空はいちばん上） | `parent` |
+| `ORG_KIND` | 種類 | `String(64)` | 軍・政府機関・企業・団体など（入力は使われている値を候補に出す） | `kind` |
+| `COUNTRY_CODE` | 国 | `String(8)` | 国コード（[`TBL_COUNTRY`](#tbl_country国) の `COUNTRY_CODE`） | `country` |
+| `ACTIVE` | 有効 | `SmallInteger` | 0 は解散・改編で今はない組織（紐付けは残る。新しい紐付けには選べない）。空・1 は有効 | `active` |
+| `SORT_ORDER` | 表示順 | `Integer` | 同じ上位の中での順（小さいほど先。空は後ろでよみがな順） | `order` |
+| `NOTE` | メモ | `String(4000)` | メモ | `note` |
+
+### `TBL_ORG_LINK`（組織の紐付け）
+
+組織と項目の紐付け（2026-11-30 に追加）。1 行が 1 組織 × 1 項目で、関係・いつから・いつまでを持つ。1 つの項目に何行あってもよい（2 つの部隊が使う基地、所属替えした艦の前の所属）。所属替えは前の行の `END_AT` を入れて新しい行を足す（上書きしない）。項目の側の「組織」欄（分類体系の編集の個体、観測記録の「このモノの詳細」と記録、共有の関心地域の地域、ドック「建物」「イベント」「参考情報」）とドック「組織」で足す・直す・外す（全員）。観測記録の組織は、記録に直接付けたもの → モノ → 既知の個体の順で、撮像日時を含む紐付けで決まる（記録への直接の紐付けは例外のときだけ）。`organizations.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ組織台帳だけで紐付けは使わない）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LINK_ID` | 紐付けID | `String(64)` | 紐付けの ID（UUID） | `id` |
+| `ORG_ID` | 組織ID | `String(64)` | 組織の `ORG_ID`。**必須** | `org` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `member`（分類の既知の個体）・`thing`（モノ）・`observation`（観測記録）・`namedArea`（地名・共有の関心地域）・`building`（建物台帳の建物）・`event`（イベント）・`referenceInfo`（参考情報）。**必須** | `type` |
+| `ITEM_ID` | 項目ID | `String(255)` | 個体の `MEMBER_ID`・モノの `OBJECT_ID`・記録の `OBS_ID`・地名の `NAMED_AREA_ID`・`BUILDING_ID`・`EVENT_ID`・`INFO_ID`。**必須** | `item` |
+| `ITEM_LABEL` | 項目名 | `String(255)` | 一覧に出す名前（紐付けたときの名前） | `label` |
+| `LINK_KIND` | 関係 | `String(32)` | `所属`・`拠点`・`使用`・`管理`・`関与`・`発表元`・`対象`・`関連`（ほかの言葉でもよい） | `kind` |
+| `START_AT` | いつから | `Date` | 関係の始まり（空は不明） | `start` |
+| `END_AT` | いつまで | `Date` | 関係の終わり（その日まで含む。空は今も） | `end` |
+| `SOURCE` | 出典 | `String(255)` | 何で知ったか | `source` |
+| `NOTE` | メモ | `String(2000)` | メモ（推定の根拠など） | `note` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1156,6 +1197,10 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "sight": {
     "targets": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/41"                       // TBL_SIGHT_TARGET
   },
+  "organizations": {
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/46",                          // TBL_ORGANIZATION
+    "links": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/47"                         // TBL_ORG_LINK
+  },
   "satelliteOutages": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/27",              // TBL_SATELLITE_OUTAGE
   "glossary": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/28",                      // TBL_GLOSSARY
   "training": {
@@ -1167,7 +1212,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   },
   "imageCorrections": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/32",              // TBL_IMAGE_CORRECTION
   "namedAreas": {
-    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（組織の関心地域）
+    "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33"                    // TBL_AREA_CATEGORY
   },
   "aiResultSources": [

@@ -339,7 +339,7 @@ def test_the_areas_a_place_can_be():
     # The same name first, then those holding it or held by it, the smaller first.
     assert [c.label for c in got] == ["横須賀港（地名の表・港湾）", "横須賀港北（地名の表・港湾）", "横須賀（地名の表・市）"]
     assert got[0].kind == "範囲" and got[0].rings == [ring] and got[0].source == tr.NAMED
-    # The area's 管理番号 (組織の関心地域, 2026-11-24): the request is linked to it.
+    # The area's 管理番号 (共有の関心地域, 2026-11-24): the request is linked to it.
     assert got[0].area_id == ""
     numbered = NamedArea("横須賀港", [ring], "港湾", attributes={"NAMED_AREA_ID": "NA-000101"}, roles={"id": "NAMED_AREA_ID"})
     assert tr.area_choices("横須賀港", [numbered])[0].area_id == "NA-000101"

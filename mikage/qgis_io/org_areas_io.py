@@ -1,8 +1,8 @@
 """
-組織の関心地域 in QGIS (core/named_areas.py): the named area layer's rows as
-read from Esri, kept once for the plugin (`OrgAreaBook`: the 「組織」 tab of
+共有の関心地域 in QGIS (core/named_areas.py): the named area layer's rows as
+read from Esri, kept once for the plugin (`OrgAreaBook`: the 「共有」 tab of
 「関心地域・地点」 edits them, the 新着画像 cards name the areas of interest an
-image covers), and shown on the map as one memory layer 「組織の関心地域」
+image covers), and shown on the map as one memory layer 「共有の関心地域」
 (each area in its colour or its category's, labelled).
 
 Only the areas of interest (用途 関心地域・両方) are read with their shapes:
@@ -33,7 +33,7 @@ from .tasks import run_task
 
 #: The custom property that marks the plugin's layer.
 LAYER_PROPERTY = "mikage/orgAreas"
-LAYER_NAME = "組織の関心地域"
+LAYER_NAME = "共有の関心地域"
 #: A failed read is tried again after this long when asked (the cards ask as they come into view).
 RETRY_S = 600
 
@@ -75,6 +75,11 @@ class OrgAreaBook(QObject):
     @property
     def categories(self) -> list[AreaCategory]:
         return list(self.list.categories or []) if self.list is not None else []
+
+    @property
+    def countries(self) -> list[tuple[str, str]]:
+        """The countries to choose (code, name), as read (none before): 組織台帳's 国 too."""
+        return list(self.list.countries or []) if self.list is not None else []
 
     def _token(self, source) -> Optional[str]:
         return None
@@ -142,7 +147,7 @@ class OrgAreaBook(QObject):
             self.changed.emit()
 
         self.changed.emit()  # 「取得中…」
-        self._start("組織の関心地域の取得", work, done, failed)
+        self._start("共有の関心地域の取得", work, done, failed)
 
     def shape(self, area: OrgArea, done: Callable[[OrgArea], None], failed: Callable[[str], None] = lambda _m: None) -> None:
         """The area with its shape: at once when read, else read (a place name's) in a task."""
@@ -222,7 +227,7 @@ class OrgAreaBook(QObject):
             if done:
                 done(saved)
 
-        self._start("組織の関心地域の保存", work, finished, failed or (lambda _m: None))
+        self._start("共有の関心地域の保存", work, finished, failed or (lambda _m: None))
 
     def number_blanks(self, done: Callable[[int, list], None], failed: Callable[[str], None]) -> None:
         """Gives every row without a 管理番号 one, then reads the rows again."""
@@ -330,7 +335,7 @@ class OrgAreaBook(QObject):
 
 
 def layer_of(project: Optional[QgsProject] = None) -> Optional[QgsVectorLayer]:
-    """The plugin's 「組織の関心地域」 layer in the project."""
+    """The plugin's 「共有の関心地域」 layer in the project."""
     project = project or QgsProject.instance()
     return next((layer for layer in project.mapLayers().values()
                  if layer.customProperty(LAYER_PROPERTY) and isinstance(layer, QgsVectorLayer)), None)
@@ -373,7 +378,7 @@ def _new_layer() -> QgsVectorLayer:
     layer.setCustomProperty(LAYER_PROPERTY, 1)
     layer.setCustomProperty("skipMemoryLayersCheck", 1)
     layer.setReadOnly(True)
-    layer.setAbstract("組織の関心地域（MIKAGE。編集はドック「関心地域・地点」の「組織」で。Esri から読み直す）")
+    layer.setAbstract("共有の関心地域（MIKAGE。編集はドック「関心地域・地点」の「共有」で。Esri から読み直す）")
     _style(layer)
     return layer
 

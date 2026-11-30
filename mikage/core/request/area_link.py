@@ -1,5 +1,5 @@
 """
-Requests made from the organisation's areas (組織の関心地域, tsudo 2026-11-24:
+Requests made from the organisation's areas (共有の関心地域, tsudo 2026-11-24:
 「撮像依頼をネームドエリアから簡単に出せるように」): a request keeps the
 area's 管理番号 (`named_area_id`) and whether its area follows the area's
 shape (`area_follow`, 地域の形に合わせる). Pure: the area is anything with

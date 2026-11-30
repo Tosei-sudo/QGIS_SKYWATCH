@@ -49,7 +49,7 @@ from .request_groups import NO_GROUP_TEXT, GroupFilter
 
 STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a"}
 #: The list's columns; 「時間帯」 (任意・昼・夜 or its 時刻 「10:00〜14:00」) and 「メモ」 (the request's note) hidden until shown
-#: from the header's menu. 「地域」: the organisation's area it was made from (組織の関心地域), ↻ when its area follows the area's shape.
+#: from the header's menu. 「地域」: the organisation's area it was made from (共有の関心地域), ↻ when its area follows the area's shape.
 TIME_OF_DAY = "時間帯"
 COLUMNS = ("名前", "地域", "依頼グループ", "管理番号", "識別番号", "区分", "達成条件", "期間", "優先度", "種別", TIME_OF_DAY, "状態", MEMO)
 _STATUS = COLUMNS.index("状態")
@@ -82,7 +82,7 @@ def group_value(values: dict) -> dict:
 class RequestDock(PluginDock):
     """The imaging requests of the ledger."""
 
-    #: The ledger was read (組織の関心地域 counts each area's requests again).
+    #: The ledger was read (共有の関心地域 counts each area's requests again).
     read_done = pyqtSignal()
 
     def __init__(self, iface, context, open_settings, satellites: Callable, parent=None):
@@ -142,9 +142,9 @@ class RequestDock(PluginDock):
         self.status_filter = CheckFilter(self.tr("すべての状態"), [(s, s) for s in STATUSES], key="requests/status",
                                          tip=self.tr("この状態の依頼だけを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.group_filter = GroupFilter("requests")
-        # 地域: the requests of one organisation's area (組織の関心地域), or those of none; shown once a request has one.
+        # 地域: the requests of one organisation's area (共有の関心地域), or those of none; shown once a request has one.
         self.area_filter = QComboBox()
-        self.area_filter.setToolTip(self.tr("この地域（組織の関心地域）から作った依頼だけを表示"))
+        self.area_filter.setToolTip(self.tr("この地域（共有の関心地域）から作った依頼だけを表示"))
         self.area_filter.addItem(self.tr("すべての地域"), ALL_AREAS)
         self.area_filter.setVisible(False)
         self.area_filter.currentIndexChanged.connect(lambda _: self.render())
@@ -441,7 +441,7 @@ class RequestDock(PluginDock):
         self.draw()
         self._update_buttons()
 
-    # --- 組織の関心地域 (the organisation's areas) ---------------------------------------------------
+    # --- 共有の関心地域 (the organisation's areas) ---------------------------------------------------
 
     #: The organisation's areas (qgis_io/org_areas_io.OrgAreaBook, ports.OrgAreasPort): features/requests.py sets it.
     org_areas: Callable[[], object] = staticmethod(lambda: None)
@@ -508,12 +508,12 @@ class RequestDock(PluginDock):
 
     def mark_text(self, f) -> str:
         if f.action == FOLLOW_UPDATE:
-            return self.tr("地域「{name}」の形が変わった（次の「計算」か、組織の関心地域で地域を保存した時に合わせる）").format(name=f.area_name)
+            return self.tr("地域「{name}」の形が変わった（次の「計算」か、共有の関心地域で地域を保存した時に合わせる）").format(name=f.area_name)
         return f.reason if f.action in (FOLLOW_SKIP, FOLLOW_CHANGED) else ""
 
     def follow_area(self, area_id: str, then: Optional[Callable[[object], None]] = None, show: bool = True) -> bool:
         """
-        An area saved in 組織の関心地域 with a new shape: its requests (of the
+        An area saved in 共有の関心地域 with a new shape: its requests (of the
         store chosen) take it at once (有効・停止 ones following it; logged),
         the list read again and what was done shown (`show`); `then(result)`
         once done (core/request/area_follow.FollowResult). False when there is
@@ -600,7 +600,7 @@ class RequestDock(PluginDock):
 
     def requests_from_areas(self, areas: list):
         """
-        「撮像依頼…」 of 組織の関心地域: the form with a request of each area
+        「撮像依頼…」 of 共有の関心地域: the form with a request of each area
         (its name, shape, 担当グループ and 重要度, linked to it and following its
         shape); several in one form, saved one each. The dock in front.
         """
@@ -657,7 +657,7 @@ class RequestDock(PluginDock):
                                                          "link": {"named_area_id": own.named_area_id, "area_follow": True}}))
         names = "、".join(a.name for a in areas[:3]) + ("…" if len(areas) > 3 else "")
         batch = {"items": items, "names": names, "title": self.tr("地域から撮像依頼（{n} 件）").format(n=len(areas)),
-                 "text": self.tr("組織の関心地域 {n} 件（地域ごとに 1 件。名前と範囲は地域のもので、地域の形に合わせる。"
+                 "text": self.tr("共有の関心地域 {n} 件（地域ごとに 1 件。名前と範囲は地域のもので、地域の形に合わせる。"
                                  "依頼グループ・優先度は、ここで変えなければ地域の担当グループ・重要度）").format(n=len(areas))}
         self.form = RequestForm(self.iface, template, lambda t: self._save_batch(t, items, template), self.known(), self,
                                 satellites=self.satellites, batch=batch)
@@ -678,7 +678,7 @@ class RequestDock(PluginDock):
 
         def found(areas: list) -> None:
             if not areas:
-                self.iface.messageBar().pushInfo(self.tr("撮像依頼"), self.tr("この地点に地名・組織の関心地域なし"))
+                self.iface.messageBar().pushInfo(self.tr("撮像依頼"), self.tr("この地点に地名・共有の関心地域なし"))
                 return
             if len(areas) == 1:
                 self.requests_from_areas(areas)
@@ -775,7 +775,7 @@ class RequestDock(PluginDock):
             "modes": sorted({m for r in self.requests for m in r.modes}),
             "groups": offered(self.groups) if table else sorted({r.group for r in self.requests if r.group}, key=str.casefold),
             "groupTable": table,
-            # 組織の関心地域: 「地域から…」 and 「前回と同じ条件」.
+            # 共有の関心地域: 「地域から…」 and 「前回と同じ条件」.
             "areas": self.area_book(), "previous": self.previous_of,
         }
 
@@ -1076,7 +1076,7 @@ class RequestDock(PluginDock):
         if self.store is None:
             return None
         rows = layer_rows(layer, selected and layer.selectedFeatureCount() > 0, self.point_km)
-        # The plugin's 「組織の関心地域」 layer: each request linked to its area (and following its shape).
+        # The plugin's 「共有の関心地域」 layer: each request linked to its area (and following its shape).
         org_layer = bool(layer.customProperty(ORG_LAYER_PROPERTY))
         items, skipped = [], 0
         for i, (values, rings, kind) in enumerate(rows):

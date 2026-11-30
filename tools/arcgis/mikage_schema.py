@@ -683,6 +683,33 @@ TABLES = (
         F("CHANGE_SOURCE", "確認のもと", "TEXT", 255, "source"),
         F("IMAGE_ID", "確認した画像", "TEXT", 255, "image"),
     )),
+    # 組織台帳 (2026-11-30 tsudo「組織を管理したい」): the other side's organisations (a tree by PARENT_ID), and what each is linked
+    # to (known individuals, things, records, named areas, buildings, events, reference infos), how and since/until when.
+    Table("TBL_ORGANIZATION", "組織台帳", None, writable=True, setting="organizations", fields=(
+        F("ORG_ID", "組織ID", "TEXT", 64, "id"),
+        F("ORG_NAME", "組織名", "TEXT", 255, "name"),
+        F("ORG_NAME_EN", "組織名（英語）", "TEXT", 255, "nameEn"),
+        F("NAME_KANA", "よみがな", "TEXT", 255, "kana"),
+        F("NAME_ALIAS", "別名", "TEXT", 1000, "alias"),
+        F("PARENT_ID", "上位の組織", "TEXT", 64, "parent"),
+        F("ORG_KIND", "種類", "TEXT", 64, "kind"),
+        F("COUNTRY_CODE", "国", "TEXT", 8, "country"),
+        F("ACTIVE", "有効", "SHORT", None, "active"),
+        F("SORT_ORDER", "表示順", "LONG", None, "order"),
+        F("NOTE", "メモ", "TEXT", 4000, "note"),
+    )),
+    Table("TBL_ORG_LINK", "組織の紐付け", None, writable=True, setting="organizations.links", fields=(
+        F("LINK_ID", "紐付けID", "TEXT", 64, "id"),
+        F("ORG_ID", "組織ID", "TEXT", 64, "org"),
+        F("ITEM_TYPE", "項目の種類", "TEXT", 16, "type"),
+        F("ITEM_ID", "項目ID", "TEXT", 255, "item"),
+        F("ITEM_LABEL", "項目名", "TEXT", 255, "label"),
+        F("LINK_KIND", "関係", "TEXT", 32, "kind"),
+        F("START_AT", "いつから", "DATE", None, "start"),
+        F("END_AT", "いつまで", "DATE", None, "end"),
+        F("SOURCE", "出典", "TEXT", 255, "source"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -727,6 +754,8 @@ INDEXES = {
     "TBL_BUILDING_CHANGE": ("BUILDING_ID",),
     "TBL_BUILDING_3D": ("BUILDING_ID",),
     "TBL_BUILDING_AREA_LINK": ("BUILDING_ID", "NAMED_AREA_ID"),
+    "TBL_ORGANIZATION": ("ORG_ID", "PARENT_ID"),
+    "TBL_ORG_LINK": ("ORG_ID", "ITEM_ID"),
 }
 
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
@@ -845,7 +874,7 @@ def plugin_config(urls: dict) -> dict:
     if has("TBL_IMAGE_CORRECTION"):
         config["imageCorrections"] = urls["TBL_IMAGE_CORRECTION"]
     if has("TBL_NAMED_AREA"):
-        # 組織の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
+        # 共有の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
         config["namedAreas"] = {"url": urls["TBL_NAMED_AREA"], **({"categories": urls["TBL_AREA_CATEGORY"]} if has("TBL_AREA_CATEGORY") else {})}
     if has("TBL_AI_RESULT"):
         config["aiResultSources"] = [{"url": urls["TBL_AI_RESULT"], "fields": _fields_of("TBL_AI_RESULT")}]
@@ -862,6 +891,9 @@ def plugin_config(urls: dict) -> dict:
                                              ("buildings3d", "TBL_BUILDING_3D"), ("areaLinks", "TBL_BUILDING_AREA_LINK")) if t in urls}
     if sight:
         config["sight"] = sight
+    if has("TBL_ORGANIZATION"):
+        # 組織台帳 (2026-11-30): the organisations and their links.
+        config["organizations"] = {"url": urls["TBL_ORGANIZATION"], **({"links": urls["TBL_ORG_LINK"]} if has("TBL_ORG_LINK") else {})}
     if has("TBL_PLACE_NAME"):
         config["geocoders"] = [{"type": "features", "label": "地名", "url": urls["TBL_PLACE_NAME"],
                                 "field": [f.name for f in BY_NAME["TBL_PLACE_NAME"].fields]}]

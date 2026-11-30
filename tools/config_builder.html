@@ -203,6 +203,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "events",
   "referenceInfo",
   "buildings",
+  "organizations",
   "sight",
   "interests",
   "namedAreas",
@@ -727,6 +728,31 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "new": "NEW_VALUE",
    "source": "CHANGE_SOURCE",
    "image": "IMAGE_ID"
+  },
+  "organizations": {
+   "id": "ORG_ID",
+   "name": "ORG_NAME",
+   "nameEn": "ORG_NAME_EN",
+   "kana": "NAME_KANA",
+   "alias": "NAME_ALIAS",
+   "parent": "PARENT_ID",
+   "kind": "ORG_KIND",
+   "country": "COUNTRY_CODE",
+   "active": "ACTIVE",
+   "order": "SORT_ORDER",
+   "note": "NOTE"
+  },
+  "orgLinks": {
+   "id": "LINK_ID",
+   "org": "ORG_ID",
+   "type": "ITEM_TYPE",
+   "item": "ITEM_ID",
+   "label": "ITEM_LABEL",
+   "kind": "LINK_KIND",
+   "start": "START_AT",
+   "end": "END_AT",
+   "source": "SOURCE",
+   "note": "NOTE"
   },
   "sightOpenings": {
    "id": "OPENING_ID",
@@ -1956,7 +1982,7 @@ const SPEC = [
         R("shotFields", "撮像の範囲の属性名", K.roles.requestShots),
         T("quotas", "年間撮像上限のテーブル", { ph: "https://…/FeatureServer/23", help: "TBL_IMAGING_QUOTA。センサー・モードごとの年間撮像枚数の上限（年の始まりの月・当初の消費枚数）。行のないセンサー・モードは上限なし。撮像ごとに数えるので撮像の範囲のレイヤーも要る。値は衛星・センサー編集ツールで" }),
         R("quotaFields", "年間撮像上限の属性名", K.roles.requestQuotas),
-        T("areaChanges", "依頼の範囲の変更記録のレイヤー", { ph: "https://…/FeatureServer/34", help: "TBL_REQUEST_AREA_CHANGE（ポリゴン）。地域（組織の関心地域）の形が変わって MIKAGE が依頼の範囲を合わせた記録と、合わせる前の範囲。撮像依頼ドックの「範囲の変更記録…」で見て、元に戻せる。なくても合わせる（元に戻せない）" }),
+        T("areaChanges", "依頼の範囲の変更記録のレイヤー", { ph: "https://…/FeatureServer/34", help: "TBL_REQUEST_AREA_CHANGE（ポリゴン）。地域（共有の関心地域）の形が変わって MIKAGE が依頼の範囲を合わせた記録と、合わせる前の範囲。撮像依頼ドックの「範囲の変更記録…」で見て、元に戻せる。なくても合わせる（元に戻せない）" }),
         R("areaChangeFields", "範囲の変更記録の属性名", K.roles.requestAreaChanges), CATALOG,
         N("missAfterDays", "未撮像とする日数"),
         N("lookAheadDays", "残りの撮像機会を見る日数", { ph: "7", help: "期間内1回の依頼の締め切りまでの撮像機会を、計算の日のあと何日分のパスと雲量予報で数えるか（0〜16、0 で見ない）。残り 1 回なら先に、あとのほうが晴れるなら後に置く" }),
@@ -2172,6 +2198,13 @@ const SPEC = [
         N("viewWidth", "地図に出す範囲（m）", { min: 100, max: K.buildingsViewWidth[1], ph: String(K.buildingsViewWidth[0]), help: "地図の表示がこの幅より広いと、ドックは建物を読まない（検索は使える）" }),
         TJ("notice", "状態の変化の通知（通知ドックの「建物」）", { ph: "false か秒数か { \"seconds\": 60, \"days\": 30, \"states\": [\"建設中\", \"解体済み\"] }", help: "changes と通報のジオフェンス（alertReports.geofences）があれば既定で使う。ジオフェンスに当たる建物だけ（60 秒ごと・30 日以内・建設中と解体済み）。false で使わない、0 秒は手動だけ。変更の記録のエディター トラッキング（作成日時）が要る" }),
       ]) },
+    { key: "organizations", label: "組織台帳", doc: "組織台帳organizations", help: "相手方の部隊・機関・企業などを 1 組織 1 行で持つ台帳（TBL_ORGANIZATION）。上位の組織で木にする。既知の個体・モノ・観測記録・地名（共有の関心地域）・建物・イベント・参考情報を、組織の紐付け（TBL_ORG_LINK）で組織に結ぶ（関係といつから・いつまでつき）。ドック「組織」で探して直し、紐付いた項目を種類ごとに見る。全員が直せる。自分たちの組織（依頼グループ・担当）とは別。",
+      field: O("organizations", "組織台帳", [
+        URL_("TBL_ORGANIZATION（表、編集可）", "https://…/FeatureServer/46"),
+        R("fields", "属性名", K.roles.organizations),
+        WHERE,
+        TJ("links", "組織の紐付けのテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_ORG_LINK。1 項目 × 1 組織で 1 行。なければ台帳は見られるが紐付けは使えない。役割: " + Object.entries(K.roles.orgLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+      ]) },
     { key: "sight", label: "見通し（口・すき間から中が見える回）", doc: "見通し口すき間から中が見える回", help: "ドック「見通し」で、建物の口（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、口と見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。buildings を書いたら、ここには targets と radius だけでよい（openings・footprints・buildings3d・areaLinks は buildings の値を使う）。書かなければ口と遮蔽物は手入力、対象はその PC にだけ保存。口と対象は計画担当と判読担当が書く。3D と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
       field: O("sight", "見通し", [
         TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
@@ -2190,14 +2223,14 @@ const SPEC = [
       ], { check: (it, at, p) => {
         if (!it.points && !it.areas) p.push(`${at}: points か areas のどちらかが必要`);
       } }) },
-    { key: "namedAreas", label: "組織の関心地域", doc: "組織の関心地域namedareas", help: "地名のレイヤー（TBL_NAMED_AREA）を組織の関心地域としても使う。行ごとの用途（AREA_USE: 地名・関心地域・両方）で、関心地域は新着画像のカードの「写っている地物」（自分の関心地域・地点の次）とドック「関心地域・地点」の「組織」に出し、全員が編集できる。関心地域だけの行は通報・観測記録の場所の名前に使わない。書かなければ alertReports の namedAreas を使う。",
-      field: O("namedAreas", "組織の関心地域", [
+    { key: "namedAreas", label: "共有の関心地域", doc: "共有の関心地域namedareas", help: "地名のレイヤー（TBL_NAMED_AREA）を共有の関心地域としても使う。行ごとの用途（AREA_USE: 地名・関心地域・両方）で、関心地域は新着画像のカードの「写っている地物」（自分の関心地域・地点の次）とドック「関心地域・地点」の「組織」に出し、全員が編集できる。関心地域だけの行は通報・観測記録の場所の名前に使わない。書かなければ alertReports の namedAreas を使う。",
+      field: O("namedAreas", "共有の関心地域", [
         T("url", "地名のレイヤー（ポリゴン、編集可）", { req: true, ph: "https://…/FeatureServer/11", help: "TBL_NAMED_AREA。役割: " + Object.entries(K.roles.alertPlaces).map(([k, v]) => `${k}（${v}）`).join("・") + "。名前が違うときだけ fields で合わせる" }),
         TJ("categories", "カテゴリーの表（編集可）", { ph: "URL か { \"url\", \"fields\" }", help: "TBL_AREA_CATEGORY。役割: " + Object.entries(K.roles.areaCategories).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("countries", "国のレイヤー", { ph: "URL か { \"url\", \"fields\" }", help: "TBL_COUNTRY（国の選択肢と「形から」）。なければ alertReports の countries" }),
         T("idPrefix", "管理番号の頭", { ph: "NA-", help: "空の管理番号に付ける番号の頭（英数字と - _）。ジオデータベースの属性ルールで付けるならその式と同じに" }),
         N("idDigits", "管理番号の桁数", { help: "既定 6（NA-000123）" }),
-        T("label", "カードの見出し", { ph: "組織の関心地域" }),
+        T("label", "カードの見出し", { ph: "共有の関心地域" }),
       ]) },
     { key: "userRoles", label: "担当と使える機能", doc: "担当と使える機能userroles", help: "一人ひとりが「最初の設定」「担当と個人設定…」でチェックした担当（いくつでも）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人 × 1 担当）。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
       field: TJ("userRoles", "担当のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_USER_ROLE。役割: " + Object.entries(K.roles.userRoles).map(([k, v]) => `${k}（${v}）`).join("・") + "。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
@@ -2317,6 +2350,7 @@ const SPEC = [
 // Where each key's explanation is (README.md was split into docs/features/ and docs/admin/, 2026-11-20).
 const DOC_FILES = {
   "建物台帳buildings": "docs/features/buildings.md",
+  "組織台帳organizations": "docs/features/organizations.md",
   "見通し口すき間から中が見える回": "docs/features/plan.md",
   "サインインsignin": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",
@@ -2333,7 +2367,7 @@ const DOC_FILES = {
   "一覧のビュー列並べ替え絞り込みの保存": "docs/features/screen.md",
   "作成者更新者の記録edittracking": "docs/admin/operations.md",
   "個人の関心地域地点interests": "docs/features/images.md",
-  "組織の関心地域namedareas": "docs/features/images.md",
+  "共有の関心地域namedareas": "docs/features/images.md",
   "備考の単語集glossary": "docs/features/observations.md",
   "先読み": "docs/admin/operations.md",
   "分担と引き継ぎメモassignmentshandover": "docs/features/observations.md",

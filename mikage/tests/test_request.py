@@ -387,7 +387,7 @@ def test_ledger_round_trip_history_and_follow_up():
     history = load_history(client, store, None)
     assert {(h.request_id, h.system, h.result, h.file, h.captured) for h in history} == {
         ("R-0001", "SYS-A", "採用", "SYS-A_20261108.csv", "未判定"), ("R-0002", "SYS-B", "採用", "SYS-B_20261108.json", "未判定")}
-    # The request's area (組織の関心地域) on its rows.
+    # The request's area (共有の関心地域) on its rows.
     assert (got.named_area_id, got.area_follow) == ("NA-000101", True)
     assert {h.request_id: h.named_area_id for h in history} == {"R-0001": "NA-000101", "R-0002": ""}
 

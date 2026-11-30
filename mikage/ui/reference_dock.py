@@ -31,12 +31,13 @@ from qgis.PyQt.QtCore import QDateTime, QStringListModel, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout,
-    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTableWidget,
+    QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ..core import audit, edit_stamp
 from ..core import reference_import as ri
+from ..core.organizations import REFERENCE as ORG_REFERENCE
 from ..core.reference_info import (
     DELETE_ANY, ITEM_LABELS, LinkTarget, ReferenceInfo, ReferenceLink, add_links, can_delete, delete_info, detail_lines,
     is_url, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
@@ -48,6 +49,7 @@ from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, pl
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .list_views import column_menus
+from .org_widgets import OrgField
 from .ports import Ports
 
 TITLE = "参考情報"
@@ -146,7 +148,7 @@ class ReferenceForm(QDialog):
         self.click_button.setToolTip(self.tr("地図でクリックした地点にする（Esc かもう一度押すと終了）"))
         self.click_button.toggled.connect(self._click_mode)
         self.area_button = QPushButton(self.tr("地名から…"))
-        self.area_button.setToolTip(self.tr("地名（組織の関心地域・地名）を選び、その中心を地点にする"))
+        self.area_button.setToolTip(self.tr("地名（共有の関心地域・地名）を選び、その中心を地点にする"))
         self.area_button.clicked.connect(lambda: self.choose_area())
         self.area_button.setEnabled(dock.area_book() is not None and dock.area_book().settings is not None)
         centre = QPushButton(self.tr("地図の中心"))
@@ -443,7 +445,7 @@ class ReferenceDock(PluginDock):
         super().__init__("SatObsReferences", "参考情報", context, open_settings, parent)
         self.iface = iface
         self.canvas = iface.mapCanvas()
-        #: 組織の関心地域 (the named areas: their names, 「地名から…」) and 観測記録 (the classes, the 確度 levels).
+        #: 共有の関心地域 (the named areas: their names, 「地名から…」) and 観測記録 (the classes, the 確度 levels).
         self.org_areas = ports.org_areas
         self.observation_port = ports.observations
         #: The infos of the period, as read last (None: not read yet); their links by info id, read as chosen.
@@ -536,6 +538,14 @@ class ReferenceDock(PluginDock):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.body.addWidget(self.detail)
+        # 組織 (組織台帳, 2026-11-30): who published it or whom it is about (発表元・対象), saved at once.
+        self.org_box = QGroupBox(self.tr("組織"))
+        ob = QVBoxLayout(self.org_box)
+        ob.setContentsMargins(6, 2, 6, 2)
+        self.org_field = OrgField(ports.organizations, add_tip=self.tr("この参考情報を組織に紐付ける（発表元・対象など）"))
+        ob.addWidget(self.org_field)
+        self.org_box.hide()
+        self.body.addWidget(self.org_box)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
@@ -774,6 +784,9 @@ class ReferenceDock(PluginDock):
         if x is not None:
             self._read_links(x)
         self._show_detail()
+        if x is not None:
+            self.org_field.set_item(ORG_REFERENCE, x.id, x.title)
+        self.org_box.setVisible(x is not None and self.org_field.usable())
         self._update_buttons()
         self.draw()
 
@@ -830,6 +843,15 @@ class ReferenceDock(PluginDock):
             self.reload()
         self.set_focus((what, list(infos)))
         self.say(self.tr("{w}: {n} 件").format(w=what, n=len(infos)))
+
+    def show_info_ids(self, ids: Sequence[str], what: str) -> None:
+        """The infos of these ids (組織's linked items) read and listed here, the dock in front."""
+        s = self.settings
+        ids = [i for i in dict.fromkeys(ids) if i]
+        if s is None or not ids:
+            return
+        client = self.context.esri()
+        self._start(self.tr("参考情報の取得"), lambda _t: load_infos(client, s, None, ids=ids), lambda infos: self.show_infos(infos, what))
 
     def show_for_items(self, items: Sequence[tuple[str, str]], what: str) -> None:
         """The infos linked to these items ((type, id): a record, a thing, an event), listed here."""

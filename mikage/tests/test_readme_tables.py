@@ -5,7 +5,7 @@ import os
 import re
 import unicodedata
 
-from mikage.core import buildings, edit_stamp, events, feature_use, interests, reference_info, roles
+from mikage.core import buildings, edit_stamp, events, feature_use, interests, organizations, reference_info, roles
 from mikage.core.geo_fix import DEFAULT_FIX_FIELDS
 from mikage.core.image_reviews import DEFAULT_REVIEW_FIELDS
 from mikage.core.obs import alerts
@@ -59,6 +59,8 @@ DEFAULTS = {
     "TBL_BUILDING_CHANGE": buildings.DEFAULT_CHANGE_FIELDS,
     "TBL_BUILDING_3D": sight_data.DEFAULT_BUILDING3D_FIELDS,
     "TBL_BUILDING_AREA_LINK": sight_data.DEFAULT_AREA_LINK_FIELDS,
+    "TBL_ORGANIZATION": organizations.DEFAULT_ORG_FIELDS,
+    "TBL_ORG_LINK": organizations.DEFAULT_LINK_FIELDS,
 }
 NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,29}$")
 

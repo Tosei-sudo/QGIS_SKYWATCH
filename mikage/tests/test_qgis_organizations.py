@@ -1,0 +1,262 @@
+"""
+組織台帳 in QGIS (tsudo, 2026-11-30): the 「組織」 dock (the tree, an
+organisation added under another and saved, one with links not deleted but
+made 今はない, the items linked to it by kind, those of the organisations
+under it, opened in their docks) and an item's 「組織」 field (建物・イベント・
+参考情報・共有の関心地域: linked, its dates changed, taken off).
+"""
+import json
+import time
+
+import pytest
+
+pytest.importorskip("qgis.core")
+from qgis.testing import start_app  # noqa: E402
+
+APP = start_app()
+
+from qgis.core import QgsProject, QgsSettings  # noqa: E402
+from qgis.PyQt.QtCore import QDate  # noqa: E402
+
+from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.core.organizations import BUILDING, EVENT, NAMED_AREA, REFERENCE  # noqa: E402
+from mikage.core.training import sample  # noqa: E402
+from mikage.features.buildings import Buildings  # noqa: E402
+from mikage.features.events import Events  # noqa: E402
+from mikage.features.images import Images  # noqa: E402
+from mikage.features.organizations import Organizations  # noqa: E402
+from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.context import PluginContext  # noqa: E402
+from mikage.tests.building_fakes import _types, add_building_layers, buildings_config  # noqa: E402
+from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+
+ORGS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/0"
+LINKS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/1"
+AREAS = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/3"
+EVENTS = "https://example.com/arcgis/rest/services/Events/FeatureServer/0"
+EVENT_LINKS = "https://example.com/arcgis/rest/services/Events/FeatureServer/1"
+INFOS = "https://example.com/arcgis/rest/services/Events/FeatureServer/2"
+INFO_LINKS = "https://example.com/arcgis/rest/services/Events/FeatureServer/3"
+S, T = "esriFieldTypeString", "esriFieldTypeDate"
+NOW = 1_764_000_000_000
+
+
+@pytest.fixture
+def plugin(tmp_path, monkeypatch):
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    monkeypatch.setenv("USERNAME", "田中")
+    fake = FakeEsri()
+    add_building_layers(fake)
+    orgs = fake.add_layer(ORGS, FakeLayer(_types(sample.ORG_FIELDS), ""))
+    for i, n, ne, k, a, parent, kind, c, o, note in sample.ORGANIZATIONS:
+        orgs.add({"ORG_ID": i, "ORG_NAME": n, "ORG_NAME_EN": ne, "NAME_KANA": k, "NAME_ALIAS": a or None, "PARENT_ID": parent or None,
+                  "ORG_KIND": kind, "COUNTRY_CODE": c, "ACTIVE": 1, "SORT_ORDER": o, "NOTE": note or None})
+    links = fake.add_layer(LINKS, FakeLayer(_types(sample.ORG_LINK_FIELDS), ""))
+    for f in sample.org_links(NOW):
+        links.add(dict(f["attributes"]))
+    areas = fake.add_layer(AREAS, FakeLayer({"NAME": S, "KIND": S, "NAMED_AREA_ID": S, "ACTIVE": "esriFieldTypeSmallInteger",
+                                             "AREA_USE": S}, "esriGeometryPolygon"))
+    areas.add({"NAME": "横須賀本港", "KIND": "施設", "NAMED_AREA_ID": "NA-000102", "ACTIVE": 1, "AREA_USE": "両方"},
+              {"rings": [sample._box_ring((139.735, 35.285, 139.765, 35.315))]})
+    events = fake.add_layer(EVENTS, FakeLayer({"EVENT_ID": S, "EVENT_NAME": S, "EVENT_KIND": S, "STATUS": S, "START_AT": T, "END_AT": T,
+                                               "NOTE": S}, "esriGeometryPolygon"))
+    events.add({"EVENT_ID": "EV-1", "EVENT_NAME": "台風 12 号", "STATUS": "対応中"}, None)
+    fake.add_layer(EVENT_LINKS, FakeLayer({"EVENT_ID": S, "ITEM_TYPE": S, "ITEM_ID": S, "ITEM_LABEL": S, "ITEM_TIME": T, "SOURCE": S,
+                                           "NOTE": S, "CREATED_USER": S, "CREATED_DATE": T}, ""))
+    infos = fake.add_layer(INFOS, FakeLayer({"INFO_ID": S, "TITLE": S, "INFO_TIME": T, "SOURCE": S, "RELIABILITY": S, "CREATED_USER": S,
+                                             "CREATED_DATE": T}, "esriGeometryPoint"))
+    infos.add({"INFO_ID": "REF-1", "TITLE": "第1支援群の発表", "INFO_TIME": int(time.time() * 1000) - 3_600_000, "SOURCE": "〇〇新聞"},
+              {"x": 139.75, "y": 35.3})
+    fake.add_layer(INFO_LINKS, FakeLayer({"INFO_ID": S, "ITEM_TYPE": S, "ITEM_ID": S, "LABEL": S, "CREATED_USER": S, "CREATED_DATE": T}, ""))
+    config = {"cloudForecast": False, "namedAreas": {"url": AREAS}, **buildings_config(),
+              "events": {"layer": EVENTS, "links": EVENT_LINKS}, "referenceInfo": {"layer": INFOS, "links": INFO_LINKS},
+              "organizations": {"url": ORGS, "links": LINKS}}
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    settings.set_config_source(str(path))
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
+    iface = FakeIface()
+    p = small_plugin(iface, Images, Events, Buildings, Organizations)
+    p.initGui()
+    for dock in p.docks.values():
+        dock.hide()
+    assert p.api.problems == [], p.api.problems
+    yield p, fake, iface
+    p.unload()
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+
+
+def read(p):
+    ledger = p.org_ledger
+    ledger.load()
+    assert wait_for(lambda: ledger.book is not None and not ledger.loading), ledger.failure
+    return ledger
+
+
+def org_dock(p, org_id=""):
+    dock = p.docks["SatObsOrganizations"]
+    read(p)
+    dock.show()
+    if org_id:
+        dock.show_org(org_id)
+    return dock
+
+
+def names(tree):
+    out = []
+
+    def walk(item, depth):
+        out.append(("  " * depth) + item.text(0))
+        for i in range(item.childCount()):
+            walk(item.child(i), depth + 1)
+
+    for i in range(tree.topLevelItemCount()):
+        walk(tree.topLevelItem(i), 0)
+    return out
+
+
+def test_the_tree_and_an_organisation_added_under_another(plugin):
+    p, fake, _iface = plugin
+    dock = org_dock(p)
+    assert names(dock.tree) == ["サンプル海軍", "  第1支援群", "  第2支援群", "サンプル造船"]
+    dock.search.setText("2sg")
+    assert names(dock.tree) == ["サンプル海軍", "  第2支援群"]
+    dock.search.clear()
+    dock.show_org("ORG-SAMPLE02")
+    assert dock.chosen().id == "ORG-SAMPLE02" and dock.form.name.text() == "第1支援群"
+    dock.create(below=True)
+    assert dock.form.parent_text.text() == "第1支援群（サンプル海軍）"
+    dock.form.name.setText("第11隊")
+    dock.form.aliases.setText("11D、第十一隊")
+    dock.form.kind.setCurrentText("軍")
+    dock.save()
+    assert wait_for(lambda: len(fake.layers[ORGS].rows) == 5)
+    a = fake.layers[ORGS].rows[-1]["attributes"]
+    assert (a["ORG_NAME"], a["PARENT_ID"], a["NAME_ALIAS"], a["ORG_KIND"], a["ACTIVE"]) == ("第11隊", "ORG-SAMPLE02", "11D, 第十一隊", "軍", 1)
+    assert a["ORG_ID"].startswith("ORG-")
+    assert wait_for(lambda: dock.chosen() is not None and dock.chosen().name == "第11隊")
+    assert "    第11隊" in names(dock.tree)
+    # A parent cannot be the organisation itself or one under it.
+    dock.show_org("ORG-SAMPLE01")
+    dock.form.set_parent("ORG-SAMPLE02")
+    assert dock.form.problems() == ["上位に自分の下の組織は選べない"]
+
+
+def test_one_with_links_is_made_inactive_not_deleted(plugin):
+    p, fake, _iface = plugin
+    dock = org_dock(p, "ORG-SAMPLE04")
+    dock.delete(confirm=False)
+    rows = lambda: fake.layers[ORGS].rows  # noqa: E731 (an update writes a new list)
+    assert wait_for(lambda: rows()[3]["attributes"]["ACTIVE"] == 0) and len(rows()) == 4
+    assert wait_for(lambda: "サンプル造船" not in names(dock.tree))
+    dock.all.setChecked(True)
+    assert "サンプル造船（今はない）" in names(dock.tree)
+    # One with nothing linked nor under it: deleted.
+    dock.create()
+    dock.form.name.setText("消す組織")
+    dock.save()
+    assert wait_for(lambda: len(rows()) == 5 and dock.chosen() is not None and dock.chosen().name == "消す組織")
+    dock.delete(confirm=False)
+    assert wait_for(lambda: len(rows()) == 4)
+
+
+def test_the_items_linked_by_kind_and_those_below(plugin):
+    p, _fake, _iface = plugin
+    dock = org_dock(p, "ORG-SAMPLE01")
+    assert dock.links.topLevelItemCount() == 0
+    dock.below.setChecked(True)
+    groups = [dock.links.topLevelItem(i).text(0) for i in range(dock.links.topLevelItemCount())]
+    assert groups == ["既知の個体（1）", "地名（1）", "建物（1）"]
+    building = dock.links.topLevelItem(2).child(0)
+    assert building.text(0) == "倉庫（サンプル）" and building.text(1) == "使用" and building.text(2) == "第1支援群（サンプル海軍）"
+    # Opened in 「建物」.
+    assert dock.open_item(building)
+    buildings = p.docks["SatObsBuildings"]
+    assert wait_for(lambda: buildings.chosen() is not None and buildings.chosen().id == "BLD-0001", 15000)
+    # The ended link of サンプル造船 (none here: its start only) and the past ones shown on asking.
+    dock.show_org("ORG-SAMPLE04")
+    assert dock.links.topLevelItem(0).text(0) == "既知の個体（1）"
+
+
+def test_an_items_field_links_changes_and_takes_off(plugin):
+    p, fake, _iface = plugin
+    read(p)
+    buildings = p.docks["SatObsBuildings"]
+    buildings.show()
+    buildings.show_building("BLD-0001")
+    assert wait_for(lambda: buildings.chosen() is not None and buildings.chosen().id == "BLD-0001", 15000)
+    field = buildings.org_field
+    assert buildings.org_box.isVisibleTo(buildings) and field.list.count() == 1
+    assert field.list.item(0).text() == "第1支援群（サンプル海軍）・使用"
+    # Linked to another, 管理 since a day.
+    dialog = field.add(p.org_ledger.book.find("ORG-SAMPLE04"))
+    assert dialog.kind.currentText() == "使用"
+    dialog.kind.setCurrentText("管理")
+    dialog.start_on.setChecked(True)
+    dialog.start.setDate(QDate(2025, 4, 1))
+    dialog.source.setText("報道")
+    dialog._save()
+    rows = lambda: fake.layers[LINKS].rows  # noqa: E731
+    assert wait_for(lambda: len(rows()) == 5)
+    a = rows()[-1]["attributes"]
+    assert (a["ORG_ID"], a["ITEM_TYPE"], a["ITEM_ID"], a["ITEM_LABEL"], a["LINK_KIND"], a["SOURCE"]) == (
+        "ORG-SAMPLE04", BUILDING, "BLD-0001", "倉庫（サンプル）", "管理", "報道")
+    assert a["START_AT"] is not None and a["LINK_ID"]
+    assert wait_for(lambda: field.list.count() == 2)
+    # Ended: shown only with 「以前も」.
+    field.list.setCurrentRow([field.list.item(i).text() for i in range(2)].index("サンプル造船・管理（2025-04-01〜）"))
+    dialog = field.edit()
+    dialog.end_on.setChecked(True)
+    dialog.end.setDate(QDate(2025, 12, 31))
+    dialog._save()
+    assert wait_for(lambda: rows()[-1]["attributes"]["END_AT"] is not None and field.list.count() == 1)
+    assert field.past.isVisibleTo(field) and field.past.text() == "以前も（1）"
+    field.past.setChecked(True)
+    assert field.list.count() == 2
+    # Taken off.
+    field.past.setChecked(False)
+    field.list.setCurrentRow(0)
+    field.remove()
+    assert wait_for(lambda: len(rows()) == 4 and not any(r["attributes"]["ITEM_ID"] == "BLD-0001" and r["attributes"]["ORG_ID"] == "ORG-SAMPLE02"
+                                                            for r in rows()))
+
+
+def test_events_infos_and_areas_have_the_field(plugin):
+    p, fake, _iface = plugin
+    read(p)
+    events = p.docks["SatObsEvents"]
+    events.show()
+    events.reload()
+    assert wait_for(lambda: events.events is not None and events.task is None)
+    events.choose("EV-1")
+    assert events.org_box.isVisibleTo(events) and events.org_field.item_type == EVENT and events.org_field.text.text() == "なし"
+    events.org_field.add(p.org_ledger.book.find("ORG-SAMPLE01"))._save()
+    rows = lambda: fake.layers[LINKS].rows  # noqa: E731
+    assert wait_for(lambda: len(rows()) == 5 and rows()[-1]["attributes"]["LINK_KIND"] == "関与")
+    infos = p.docks["SatObsReferences"]
+    infos.show()
+    infos.reload()
+    assert wait_for(lambda: infos.infos is not None and not infos._tasks)
+    infos.choose("REF-1")
+    assert infos.org_box.isVisibleTo(infos) and infos.org_field.item_type == REFERENCE
+    dialog = infos.org_field.add(p.org_ledger.book.find("ORG-SAMPLE02"))
+    assert [dialog.kind.itemText(i) for i in range(dialog.kind.count())] == ["発表元", "対象", "関連"]
+    # The organisation's dock lists both.
+    dock = org_dock(p, "ORG-SAMPLE01")
+    assert dock.links.topLevelItem(0).text(0) == "イベント（1）"
+    assert dock.open_item(dock.links.topLevelItem(0).child(0))
+    assert events.chosen() is not None and events.chosen().id == "EV-1"
+    # A shared area's form.
+    panel = p.docks["SatObsInterests"].org
+    assert panel is not None
+    p.org_areas.load()
+    assert wait_for(lambda: p.org_areas.areas is not None and not p.org_areas.loading)
+    area = p.org_areas.find_id("NA-000102")
+    panel._fill(area)
+    assert panel.org_field.item_type == NAMED_AREA and panel.org_field.list.count() == 1
+    assert panel.org_field.list.item(0).text() == "第1支援群（サンプル海軍）・拠点"

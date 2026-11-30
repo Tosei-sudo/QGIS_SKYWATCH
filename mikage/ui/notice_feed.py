@@ -12,7 +12,7 @@ work of looking at what came in, one after another.
   one), the catalog's columns, the watch, when it was found, and 「写っている地物」:
   the person's own points and areas of interest it covers (`interests`,
   worked out here: an edit in their dock shows at once), the organisation's
-  areas of interest (`namedAreas`, 2026-11-24: 組織の関心地域), then the features
+  areas of interest (`namedAreas`, 2026-11-24: 共有の関心地域), then the features
   of the catalog's `footprintLayers` over the image, all of them, kept with
   the notice once read.
 * 「開く」 opens the image, goes to the map and zooms to it (read);
@@ -638,7 +638,7 @@ class NoticeFeed(QWidget):
         self.unchecked: dict[str, set[str]] = {}
         #: 個人の関心地域・地点 (qgis_io/interests_io.InterestBook, set by the plugin): named first in 「写っている地物」.
         self.interests = None
-        #: 組織の関心地域 (qgis_io/org_areas_io.OrgAreaBook, set by the plugin): named after the person's own.
+        #: 共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook, set by the plugin): named after the person's own.
         self.org_areas = None
         self._written = 0
 

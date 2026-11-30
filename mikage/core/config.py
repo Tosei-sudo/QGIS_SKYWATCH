@@ -57,6 +57,7 @@ from .reference_info import ReferenceSettings, reference_settings_of
 from .interests import InterestSettings, interests_settings_of
 from .named_areas import NamedAreaSettings, named_area_settings_of
 from .buildings import BuildingSettings, building_settings_of
+from .organizations import OrgSettings, org_settings_of
 from .roles import user_roles_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
 from .time_zone import TimeZoneRule, time_zones_of
@@ -168,12 +169,15 @@ class PluginConfig:
     #: `buildings`: the building ledger (TBL_BUILDING) and the tables pointing at it (3D, links, changes, openings;
     #: core/buildings.py); None: no ledger.
     buildings: Optional[BuildingSettings] = None
+    #: `organizations`: the other side's organisations (組織台帳, TBL_ORGANIZATION) and their links (TBL_ORG_LINK;
+    #: core/organizations.py); None: no 組織 dock nor 組織 rows.
+    organizations: Optional[OrgSettings] = None
     #: `sight`: 見通し's tables (openings, targets, footprints, buildings3d) and radius (core/plan/sight_data.py); None: typed in only.
     #: The ledger's tables (`buildings`) take the place of its footprints, 3D, links and openings.
     sight: Optional[SightSettings] = None
     #: `interests`: each person's own points and areas of interest (関心地域・地点), on the cards and in their dock.
     interests: Optional[InterestSettings] = None
-    #: `namedAreas`: the named area layer (TBL_NAMED_AREA) as the organisation's areas of interest (組織の関心地域,
+    #: `namedAreas`: the named area layer (TBL_NAMED_AREA) as the organisation's areas of interest (共有の関心地域,
     #: core/named_areas.py), its categories (TBL_AREA_CATEGORY) and countries; without it alertReports' layer.
     named_areas: Optional[NamedAreaSettings] = None
     #: `userRoles`: the table of each person's roles (担当), which the menus and buttons shown follow (core/roles.py).
@@ -414,6 +418,7 @@ SECTIONS = (
     Section("events", "events", events_settings_of),
     Section("referenceInfo", "reference_info", reference_settings_of),
     Section("buildings", "buildings", building_settings_of),
+    Section("organizations", "organizations", org_settings_of),
     Section("sight", "sight", sight_settings_of),
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),

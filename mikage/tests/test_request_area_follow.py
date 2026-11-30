@@ -1,5 +1,5 @@
 """
-地域の形に合わせる (組織の関心地域, tsudo 2026-11-24: 「ネームドエリアの形状が
+地域の形に合わせる (共有の関心地域, tsudo 2026-11-24: 「ネームドエリアの形状が
 更新されたら、撮像依頼も連動して更新されるようなパイプラインが欲しい」):
 which linked requests take their area's new shape, the saving (one changed by
 someone else first held back), the change log and its undo, the look before

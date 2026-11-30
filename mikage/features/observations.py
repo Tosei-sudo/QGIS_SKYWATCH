@@ -50,6 +50,11 @@ class Observations(Feature):
         dock.reference_line.references = self.ports.references
         # A record's image not open opens through 「画像カタログ」 (開いた画像の履歴, else the catalog by its id).
         dock.catalog = self.ports.catalog
+        # 組織台帳: the 「組織」 of a record's form, of a thing's details and of a known individual (分類体系の編集).
+        dock.organizations = self.ports.organizations
+        taxonomy = self.docks.get("SatObsTaxonomy")
+        if taxonomy is not None:
+            taxonomy.organizations = self.ports.organizations
 
     def add_actions(self) -> None:
         dock = lambda: self.docks["SatObsObservations"]  # noqa: E731
