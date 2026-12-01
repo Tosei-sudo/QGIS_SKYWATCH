@@ -19,6 +19,7 @@ from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS  # noqa: E402
 from mikage.core.named_areas import AreaCategory  # noqa: E402
 from mikage.qgis_io.org_areas_io import layer_of  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_interests import AREAS as MY_AREAS, FIELDS as MY_FIELDS, POINTS as MY_POINTS  # noqa: E402
@@ -115,7 +116,7 @@ def test_the_list_by_category_parent_and_use(org):
 def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     p, iface, places, _c, _fake = org
     dock, panel = panel_of(p)
-    assert panel.buttons["number"].isVisibleTo(panel) and "1 件" in panel.buttons["number"].text()
+    assert wanted(panel.buttons["number"]) and "1 件" in panel.buttons["number"].text()
     # 新しい地域: drawn, a name, then saved: numbered after the largest (NA-000101 → NA-000102).
     panel.buttons["new"].setChecked(True)
     assert iface.canvas.mapTool() is panel.draw_tool
@@ -154,7 +155,7 @@ def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     # 付番: the row without one (長浦).
     panel.number_blanks(ask=False)
     assert wait_for(lambda: not panel._saving and places.rows[2]["attributes"]["NAMED_AREA_ID"] == "NA-000103")
-    assert not panel.buttons["number"].isVisibleTo(panel)
+    assert not wanted(panel.buttons["number"])
 
 
 def test_the_form_fits_a_narrow_dock(org):

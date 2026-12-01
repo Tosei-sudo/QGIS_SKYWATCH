@@ -31,6 +31,7 @@ from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.interests_dock import TAB_KEY  # noqa: E402
 from mikage.ui.request_dock import COLUMNS  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 PLACES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/3"
 CATEGORIES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/5"
@@ -128,7 +129,7 @@ def test_the_org_tab_makes_requests_linked_to_its_areas(plugin):
     panel = panel_of(p)
     # The ledger is read for the 「依頼」 column (none yet).
     assert wait_for(lambda: requests.loaded and not panel.tree.isColumnHidden(org_areas_panel.COLUMNS.index("依頼")))
-    assert panel.buttons["request"].isVisibleTo(panel) and not panel.buttons["request"].isEnabled()
+    assert wanted(panel.buttons["request"]) and not panel.buttons["request"].isEnabled()  # in 「その他 ▾」
 
     # One area: the form with its name, shape, 担当グループ and 重要度, linked and following it.
     choose(panel, "横須賀港")

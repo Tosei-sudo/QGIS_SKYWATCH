@@ -117,9 +117,13 @@ class OrganizationsDock(PluginDock):
         self.form_hint = plain_label(QLabel(self.tr("上の一覧で組織を選択（新しい組織は「追加」）")))
         self.form_hint.setWordWrap(True)
         fb.addWidget(self.form_hint)
-        self.form = OrgForm(ledger, self.countries, self.form_box)
+        # Tabs 基本・詳細・紐付いた項目 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録).
+        self.form = OrgForm(ledger, self.countries, self.form_box, tabs=True)
+        self.form.tabs.currentChanged.connect(lambda _i: self._tab_changed())
         fb.addWidget(self.form)
-        row = QHBoxLayout()
+        self.save_row = QWidget()
+        row = QHBoxLayout(self.save_row)
+        row.setContentsMargins(0, 0, 0, 0)
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.clicked.connect(lambda: self.save())
         self.revert_button = QPushButton(self.tr("元に戻す"))
@@ -132,12 +136,13 @@ class OrganizationsDock(PluginDock):
         row.addStretch(1)
         row.addWidget(self.revert_button)
         row.addWidget(self.save_button)
-        fb.addLayout(row)
+        fb.addWidget(self.save_row)
         self.body.addWidget(self.form_box)
 
-        # What is linked to it.
-        self.links_box = QGroupBox(self.tr("紐付いた項目"))
+        # What is linked to it: the form's third tab 「紐付いた項目 3」.
+        self.links_box = QWidget()
         lb = QVBoxLayout(self.links_box)
+        lb.setContentsMargins(0, 6, 0, 0)
         checks = FlowLayout()
         self.below = QCheckBox(self.tr("下位の組織を含む"))
         self.below.toggled.connect(lambda _on: self.render_links())
@@ -176,7 +181,7 @@ class OrganizationsDock(PluginDock):
         holder = QWidget()
         holder.setLayout(flow)
         lb.addWidget(holder)
-        self.body.addWidget(self.links_box)
+        self.form.tabs.addTab(self.links_box, self.tr("紐付いた項目"))
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
@@ -333,6 +338,9 @@ class OrganizationsDock(PluginDock):
         self.form.setEnabled(not none)
         self.save_button.setEnabled(not none)
         self.revert_button.setEnabled(not none)
+        # Another one opens on 基本 (its links stay in front while going through them).
+        if self.form.tabs.currentWidget() is not self.links_box or o is None:
+            self.form.tabs.setCurrentIndex(0)
         name = o.name if o is not None else ""
         short = name if len(name) <= TITLE_CHARS else name[:TITLE_CHARS - 1] + "…"
         self.form_box.setTitle(self.tr("組織「{n}」").format(n=short) if o is not None else (
@@ -348,8 +356,8 @@ class OrganizationsDock(PluginDock):
         self.buttons["new"].setEnabled(ready)
         self.buttons["child"].setEnabled(ready and o is not None)
         self.buttons["delete"].setEnabled(ready and o is not None)
-        has_links = ready and self.ledger.has_links
-        self.links_box.setVisible(has_links)
+        has_links = ready and self.ledger.has_links and self._form_org() is not None
+        self.form.tabs.setTabVisible(self.form.tabs.indexOf(self.links_box), has_links)
         picked = self._picked_links()
         self.buttons["open"].setEnabled(len(picked) == 1)
         self.buttons["edit_link"].setEnabled(len(picked) == 1)
@@ -434,7 +442,7 @@ class OrganizationsDock(PluginDock):
         shown = self._shown_links()
         o = self._form_org()
         if book is None or o is None:
-            self.links_box.setTitle(self.tr("紐付いた項目"))
+            self._links_title(0, 0)
             self._update_buttons()
             return
         now = time.time() * 1000
@@ -458,9 +466,18 @@ class OrganizationsDock(PluginDock):
                 group.addChild(item)
             group.setExpanded(True)
         total = len(book.links_of_org(o.id, below=self.below.isChecked()))
-        self.links_box.setTitle(self.tr("紐付いた項目（{n} 件{more}）").format(
-            n=len(shown), more=self.tr("、以前の {k} 件は隠している").format(k=total - len(shown)) if total > len(shown) else ""))
+        self._links_title(len(shown), total - len(shown))
         self._update_buttons()
+
+    def _links_title(self, shown: int, hidden: int) -> None:
+        """The tab 「紐付いた項目 3」, and the past ones not shown on 「過去の紐付けも表示（2）」."""
+        i = self.form.tabs.indexOf(self.links_box)
+        self.form.tabs.setTabText(i, self.tr("紐付いた項目 {n}").format(n=shown) if shown else self.tr("紐付いた項目"))
+        self.past.setText(self.tr("過去の紐付けも表示（{k}）").format(k=hidden) if hidden else self.tr("過去の紐付けも表示"))
+
+    def _tab_changed(self) -> None:
+        """「保存」「元に戻す」 under 基本・詳細 only."""
+        self.save_row.setVisible(self.form.tabs.currentWidget() is not self.links_box)
 
     def _picked_links(self) -> list[OrgLink]:
         book = self.ledger.book

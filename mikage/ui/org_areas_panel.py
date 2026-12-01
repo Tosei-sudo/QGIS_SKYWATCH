@@ -26,7 +26,7 @@ from qgis.PyQt.QtCore import QDateTime, Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ..core.organizations import NAMED_AREA
@@ -42,6 +42,7 @@ from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
 from .flow_layout import FlowLayout
+from .more_menu import MoreMenu
 from .org_widgets import OrgField
 
 #: Whether the areas of interest are kept on the map (the person's choice; off until turned on).
@@ -59,6 +60,8 @@ USE_TIPS = {USE_PLACE: "地名だけ（通報・観測記録の場所の名前�
             USE_BOTH: "地名にも関心地域にも使う"}
 #: The vertex tool's copy of the shape (taken back into the form).
 EDIT_LAYER = "mikage/orgAreaEditing"
+#: The form's rows on its tab 「詳細」 (the rest on 「基本」).
+DETAIL_ROLES = frozenset({"alias", "id", "parent", "ownerGroup", "priority", "color", "active", "nameEn", "kindEn", "note"})
 
 
 def _local(ms: Optional[int]) -> str:
@@ -165,8 +168,15 @@ class OrgAreasPanel(QWidget):
                 b.toggled.connect(lambda on, slot=slot: slot(on))
             else:
                 b.clicked.connect(lambda _on=False, slot=slot: slot())
-            flow.addWidget(b)
             self.buttons[key] = b
+        # 「新しい地域」「範囲へ移動」 on the row, the rest in 「その他 ▾」 and the list's right-click
+        # (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
+                                    ("selection", None, "request", None, "map", "categories", "number")])
+        for key in ("new", "zoom"):
+            flow.addWidget(self.buttons[key])
+        flow.addWidget(self.more.button)
+        self.more.add_to(self.tree, [self.buttons["zoom"]])
         holder = QWidget()
         holder.setLayout(flow)
         layout.addWidget(holder)
@@ -200,9 +210,21 @@ class OrgAreasPanel(QWidget):
 
     def _build_form(self) -> None:
         self.form = QGroupBox()
-        form = QFormLayout(self.form)
-        # In a narrow dock the field goes under its name (nothing cut off at the right).
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        outer = QVBoxLayout(self.form)
+        # Tabs 基本・詳細 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): opened on 基本; 「詳細 3」 says how
+        # many are filled in there.
+        self.form_tabs = QTabWidget()
+        self.form_tabs.setDocumentMode(True)
+        outer.addWidget(self.form_tabs)
+        forms: dict[str, QFormLayout] = {}
+        for key, name in (("basic", self.tr("基本")), ("detail", self.tr("詳細"))):
+            page = QWidget()
+            f = QFormLayout(page)
+            f.setContentsMargins(0, 6, 0, 0)
+            # In a narrow dock the field goes under its name (nothing cut off at the right).
+            f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            forms[key] = f
+            self.form_tabs.addTab(page, name)
         self.rows: dict[str, tuple[QLabel, QWidget]] = {}
 
         def row(role: str, label: str, widget: QWidget, tip: str = "") -> QWidget:
@@ -210,7 +232,7 @@ class OrgAreasPanel(QWidget):
             if tip:
                 text.setToolTip(tip)
                 widget.setToolTip(tip)
-            form.addRow(text, widget)
+            forms["detail" if role in DETAIL_ROLES else "basic"].addRow(text, widget)
             self.rows[role] = (text, widget)
             return widget
 
@@ -290,7 +312,7 @@ class OrgAreasPanel(QWidget):
         self.org_label = QLabel(self.tr("組織"))
         self.org_field = OrgField(lambda: self.organizations(),
                                   add_tip=self.tr("この地域を組織に紐付ける（拠点・管理・使用など。すぐ保存）"))
-        form.addRow(self.org_label, self.org_field)
+        forms["detail"].addRow(self.org_label, self.org_field)
         self.org_label.hide()
         actions = QHBoxLayout()
         self.problem = plain_label(QLabel())
@@ -305,7 +327,7 @@ class OrgAreasPanel(QWidget):
         actions.addWidget(self.problem, 1)
         actions.addWidget(self.save_button)
         actions.addWidget(self.cancel_button)
-        form.addRow(actions)
+        outer.addLayout(actions)
         self.form.setVisible(False)
 
     def _fill_choices(self) -> None:
@@ -372,6 +394,7 @@ class OrgAreasPanel(QWidget):
     def _fill(self, area: OrgArea, shape_changed: bool = False) -> None:
         if self.draft is None or area.key != self.draft.key:
             self.saved_text = ""
+            self.form_tabs.setCurrentIndex(0)
         self.draft = area
         self.shape_changed = shape_changed
         saved = area.oid is not None
@@ -406,6 +429,7 @@ class OrgAreasPanel(QWidget):
             w.blockSignals(False)
         self.problem.setText("")
         self._render_org(area)
+        self._count_detail()
         self._show_shape()
         self._update_buttons()
         if not saved:
@@ -430,7 +454,17 @@ class OrgAreasPanel(QWidget):
             return
         self.draft = self._read_form()
         self.problem.setText("")
+        self._count_detail()
         self._update_buttons()
+
+    def _count_detail(self) -> None:
+        """「詳細」 named with how many are filled in there (the inactive switch counts when off)."""
+        n = sum(bool(t) for t in (self.alias.text().strip(), self.area_id.text().strip(), self.parent_area.currentText().strip(),
+                                  self.owner_group.currentText().strip(), self.name_en.text().strip(), self.kind_en.text().strip(),
+                                  self.memo.toPlainText().strip()))
+        colour = self.color.color()
+        n += (self.priority.value() > 0) + (colour.isValid() and colour.alpha() > 0) + (not self.active.isChecked())
+        self.form_tabs.setTabText(1, self.tr("詳細 {n}").format(n=n) if n else self.tr("詳細"))
 
     def _clear_form(self) -> None:
         self._end_vertex_edit(keep=False)
@@ -841,6 +875,13 @@ class OrgAreasPanel(QWidget):
             problems.append(self.tr("撮像依頼 {n} 件がつながっているので管理番号は変えられない").format(n=linked))
         if problems:
             self.problem.setText("、".join(problems))
+            # The tab of a field named in a problem forward (the problem is under the tabs).
+            on_detail = any(self.rows[r][0].text() in p for r in DETAIL_ROLES if r in self.rows for p in problems)
+            on_basic = any(self.rows[r][0].text() in p for r in self.rows if r not in DETAIL_ROLES for p in problems)
+            if on_detail and not on_basic:
+                self.form_tabs.setCurrentIndex(1)
+            elif on_basic:
+                self.form_tabs.setCurrentIndex(0)
             return
         self._saving = True
         self.say(self.tr("保存中…"))

@@ -22,7 +22,7 @@ from qgis.PyQt.QtCore import QDate, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
 )
 
@@ -76,15 +76,35 @@ def _qdate(ms: Optional[int]) -> QDate:
 class OrgForm(QWidget):
     """An organisation's attributes; `value()` the organisation as typed (its id kept, or a new one)."""
 
-    def __init__(self, ledger, countries: Callable[[], list] = lambda: [], parent: Optional[QWidget] = None):
+    def __init__(self, ledger, countries: Callable[[], list] = lambda: [], parent: Optional[QWidget] = None,
+                 tabs: bool = False):
         super().__init__(parent)
         self.ledger = ledger
         self.countries = countries
         self.original: Optional[Organization] = None
         self._parent_id = ""
         self._new_id = ""
-        form = QFormLayout(self)
-        form.setContentsMargins(0, 0, 0, 0)
+        #: With `tabs` (the 「組織」 dock, tsudo 2026-12-01 同時に出る UI を減らす): the rows on tabs 基本・詳細, 「詳細 2」
+        #: saying how many are filled in there; the dock may add tabs of its own.
+        self.tabs: Optional[QTabWidget] = None
+        if tabs:
+            outer = QVBoxLayout(self)
+            outer.setContentsMargins(0, 0, 0, 0)
+            self.tabs = QTabWidget()
+            self.tabs.setDocumentMode(True)
+            outer.addWidget(self.tabs)
+            pages = []
+            for name in (self.tr("基本"), self.tr("詳細")):
+                page = QWidget()
+                f = QFormLayout(page)
+                f.setContentsMargins(0, 6, 0, 0)
+                f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+                self.tabs.addTab(page, name)
+                pages.append(f)
+            basic, detail = pages
+        else:
+            basic = detail = QFormLayout(self)
+            basic.setContentsMargins(0, 0, 0, 0)
         self.name = QLineEdit()
         self.name.setPlaceholderText(self.tr("第1支援群"))
         self.name_en = QLineEdit()
@@ -119,18 +139,23 @@ class OrgForm(QWidget):
         self.note.setMaximumHeight(60)
         self.id_text = plain_label(QLabel())
         self.id_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        form.addRow(self.tr("名前"), self.name)
-        form.addRow(self.tr("英語名"), self.name_en)
-        form.addRow(self.tr("よみがな"), self.kana)
-        form.addRow(self.tr("別名"), self.aliases)
-        form.addRow(self.tr("上位の組織"), parent_row)
-        form.addRow(self.tr("種類"), self.kind)
-        form.addRow(self.tr("国"), self.country)
-        form.addRow("", self.active)
-        form.addRow(self.tr("表示順"), self.order)
-        form.addRow(self.tr("メモ"), self.note)
-        form.addRow(self.tr("組織ID"), self.id_text)
+        for form, label, widget in [
+            (basic, self.tr("名前"), self.name), (detail, self.tr("英語名"), self.name_en), (basic, self.tr("よみがな"), self.kana),
+            (detail, self.tr("別名"), self.aliases), (basic, self.tr("上位の組織"), parent_row), (basic, self.tr("種類"), self.kind),
+            (basic, self.tr("国"), self.country), (basic, "", self.active), (detail, self.tr("表示順"), self.order),
+            (detail, self.tr("メモ"), self.note), (detail, self.tr("組織ID"), self.id_text),
+        ]:
+            form.addRow(label, widget)
+        if self.tabs is not None:
+            for w in (self.name_en, self.aliases, self.order):
+                w.textChanged.connect(lambda _t: self._count_detail())
+            self.note.textChanged.connect(self._count_detail)
         self.set_org(None)
+
+    def _count_detail(self) -> None:
+        """「詳細」 named with how many are filled in there."""
+        n = sum(bool(t.strip()) for t in (self.name_en.text(), self.aliases.text(), self.order.text(), self.note.toPlainText()))
+        self.tabs.setTabText(1, self.tr("詳細 {n}").format(n=n) if n else self.tr("詳細"))
 
     def _book(self) -> Optional[OrgBook]:
         return self.ledger.book if self.ledger is not None else None
