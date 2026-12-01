@@ -63,14 +63,14 @@ def test_the_tab_shows_the_3d_and_where_it_came_from(plugin):
     idle(dock)
     assert dock.lower_tabs.isTabVisible(dock.shape_tab)
     text = dock.shape_facts.text()
-    assert "形のもと: 数値から（屋根の形と高さ）・LOD 3" in text and "屋根: 切妻" in text and "高さ: 10 m（軒 9 m）" in text, text
-    assert "口: 1 件" in text
+    assert "形状の出典: 数値から（屋根の形と高さ）・LOD 3" in text and "屋根: 切妻" in text and "高さ: 10 m（軒 9 m）" in text, text
+    assert "開口部: 1 件" in text
     assert dock.shape_view.faces and not dock.shape_view.editable
     # The hangar: its 3D made elsewhere, its roof moved to the ledger's height.
     dock.choose("BLD-0003")
     idle(dock)
     text = dock.shape_facts.text()
-    assert "形のもと: 3D の表（モック）・LOD 3" in text, text
+    assert "形状の出典: 3D の表（モック）・LOD 3" in text, text
     top = max(pt[2] for f in dock.shape_view.faces for ring in f["rings"] for pt in ring)
     assert top == pytest.approx(15.0, abs=0.05)
     # Those who do not edit: the tab without its button.
@@ -118,7 +118,7 @@ def test_the_handles_and_the_numbers_change_the_shape_and_saving_writes_four_tab
     assert w.dirty()
     assert w.save()
     text = saved(w)
-    assert "3D の表に書いた（LOD 3）" in text and "口 2 件を保存" in text, text
+    assert "3D の表に書いた（LOD 3）" in text and "開口部 2 件を保存" in text, text
     row = ledger_row(fake, "BLD-0001")
     assert (row["ROOF_SHAPE"], row["HEIGHT_M"], row["ROOF_DIRECTION"]) == ("寄棟", 13.0, 0.0)
     assert {"HEIGHT_M", "ROOF_SHAPE", "ROOF_DIRECTION"} <= set(row["MANUAL_FIELDS"].split(","))
@@ -129,10 +129,10 @@ def test_the_handles_and_the_numbers_change_the_shape_and_saving_writes_four_tab
     (three,) = [r["attributes"] for r in rows(fake, 3) if r["attributes"]["BUILDING_ID"] == "BLD-0001"]
     assert three["SOURCE"] == b3.MIKAGE_SOURCE and three["LOD"] == 3
     # Saved: nothing left to save, the dock shows it.
-    assert not w.dirty() and "変えたところはない" not in w.result.text()
+    assert not w.dirty() and "変更なし" not in w.result.text()
     idle(dock)
     assert dock.chosen().roof_shape == "寄棟" and "屋根: 寄棟（棟の向き 0°）" in dock.shape_facts.text()
-    assert not w.save() and "変えたところはない" in w.result.text()
+    assert not w.save() and "変更なし" in w.result.text()
     # 元に戻す: the values as saved.
     w.ridge.setValue(20.0)
     w.revert()

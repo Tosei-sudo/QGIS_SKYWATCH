@@ -90,7 +90,7 @@ class TablePart:
                 # Not the local store: saved offline, on its way to this store's server.
                 item.setBackground(QColor(WAITING_ROW))
                 item.setForeground(QColor("#1e3a8a"))
-                item.setToolTip(self.tr("送信待ち（まだ送っていない）"))
+                item.setToolTip(self.tr("送信待ち（未送信）"))
             self.table.setItem(r, i, item)
         if buttons:
             self.row_buttons.set_row(r, buttons)

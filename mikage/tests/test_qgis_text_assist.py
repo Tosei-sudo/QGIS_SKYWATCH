@@ -339,7 +339,7 @@ def test_another_note_typed_drops_the_proposal_and_one_request_at_a_time(plugin,
     # The 確認範囲's 備考 meanwhile: refused, and said.
     dock.area_note.setText("北側は雲")
     assert not dock.area_note_tidy.tidy()
-    assert "ほかの文章を作成中" in dock.area_note_tidy.panel.label.text()
+    assert "他の文章を作成中" in dock.area_note_tidy.panel.label.text()
     # The 備考 changed while it writes: cancelled, the panel gone.
     dock.note_input.setText("とまってる、2 隻")
     assert not tidy.panel.isVisible()

@@ -1,5 +1,5 @@
 """
-「記録の種別をそろえる…」 in QGIS (分類 ID, tsudo 2026-12-01): the button under 「分類体系の編集」 (その他 ▾),
+「記録の種別を統一…」 in QGIS (分類 ID, tsudo 2026-12-01): the button under 「分類体系の編集」 (その他 ▾),
 the counts asked about first, and nothing changed when the person says no.
 """
 import pytest
@@ -26,7 +26,7 @@ def test_the_records_kept_before_are_given_their_ids_once_the_person_says_so(plu
     editor = p.docks["SatObsTaxonomy"]
     book = dock.book
     assert book.set_taxonomy(SHIPS)
-    assert [a.text() for a in editor.more_button.menu().actions()] == ["記録の種別をそろえる…"]
+    assert [a.text() for a in editor.more_button.menu().actions()] == ["記録の種別を統一…"]
     # Written by an older plugin, behind this one's back.
     book.store.save([_old("r1", "船舶 > 護衛艦", "かが"), _old("r2", "自由な種別")])
     asked: list[str] = []

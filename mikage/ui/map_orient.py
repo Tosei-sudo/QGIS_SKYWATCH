@@ -210,7 +210,7 @@ class MapOrienter(QObject):
         self._set(crs if crs is not None and crs.isValid() else None, rotation)
         self.turned.emit()
         if crs is not None or rotation is not None:
-            self.said.emit(self.tr("開いた画像を閉じたので、地図の投影法と向きを元に戻した"))
+            self.said.emit(self.tr("画像を閉じたため、地図の投影法と向きを復元"))
 
     def _set(self, crs: Optional[QgsCoordinateReferenceSystem], rotation: Optional[float]) -> None:
         self._busy = True

@@ -251,7 +251,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         for p in skipped[:TOLD]:
             feedback.pushWarning(tr("飛ばす: {i} の {n}: {r}").format(i=p.input, n=p.number, r="、".join(p.reasons)))
         if len(skipped) > TOLD:
-            feedback.pushWarning(tr("ほか {n} 件を飛ばす").format(n=f"{len(skipped) - TOLD:,}"))
+            feedback.pushWarning(tr("他 {n} 件を飛ばす").format(n=f"{len(skipped) - TOLD:,}"))
         self._plan = the_plan
         if target.is_esri and the_plan.writes:
             try:

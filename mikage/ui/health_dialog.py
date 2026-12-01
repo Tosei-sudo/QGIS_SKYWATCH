@@ -50,7 +50,7 @@ class HealthDialog(QDialog):
         self.tree.header().setSectionsMovable(False)
         layout.addWidget(self.tree, 1)
         row = QHBoxLayout()
-        self.again_button = QPushButton(tr("もう一度点検"))
+        self.again_button = QPushButton(tr("再点検"))
         self.again_button.clicked.connect(lambda _on=False: self.run())
         row.addWidget(self.again_button)
         self.copy_button = QPushButton(tr("結果をコピー"))

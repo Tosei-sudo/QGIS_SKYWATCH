@@ -442,8 +442,8 @@ def test_a_result_file_of_another_day_goes_on_its_days(plugin, monkeypatch):
         "A・a_tomorrow.csv",
         f"{tomorrow.isoformat()}: 採用 1・不採用 0・要求外 0", f"{later.isoformat()}: 採用 0・不採用 0・要求外 1",
         f"表示中の {today.isoformat()} ではなく、ファイルの行の日（対象日、なければ撮像予定の日）に記録",
-        f"前に結果ファイルから入れたこのシステムの要求外 1 件（{tomorrow.isoformat()}・{later.isoformat()} の分と、ほかの日の同じ計画）は置き換える"]
-    assert dock.status.text() == "取り込みを取りやめ"
+        f"前に結果ファイルから入れたこのシステムの要求外 1 件（{tomorrow.isoformat()}・{later.isoformat()} の分と、他の日の同じ計画）は置き換える"]
+    assert dock.status.text() == "取り込みを取消"
 
     dock.import_file(str(path), ask=False)
     assert wait_for(lambda: not dock.busy and f"a_tomorrow.csv（{tomorrow.isoformat()}・{later.isoformat()}）: " in dock.status.text()), \

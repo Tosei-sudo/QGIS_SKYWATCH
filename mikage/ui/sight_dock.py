@@ -69,7 +69,7 @@ OVERLAP_COLUMN = COLUMNS.index("重なり")
 #: Milliseconds after the point stops moving before the buildings around it are read, and after a value before the window is made.
 READ_WAIT = 800
 WINDOW_WAIT = 150
-#: A click this close (m) to a building's wall is put on it (口を描く).
+#: A click this close (m) to a building's wall is put on it (開口部を描く).
 SNAP = 2.0
 #: The targets kept on this PC without `sight.targets` (JSON).
 LOCAL_TARGETS = "sight/targets"
@@ -352,11 +352,11 @@ class SightDock(PluginDock):
     def _build(self) -> None:
         form = QFormLayout()
         self.target_combo = QComboBox()
-        self.target_combo.setToolTip(self.tr("保存した見たい点（対象）。選ぶと名前・点・高さ・口・遮蔽物を入れる。"
+        self.target_combo.setToolTip(self.tr("保存した見たい点（対象）。選ぶと名前・点・高さ・開口部・遮蔽物を入れる。"
                                              "「（新しい対象）」のまま「保存」で新しく保存し、選んでから「保存」でその対象を書き換える"))
         self.target_combo.activated.connect(self._target_chosen)
         self.target_save = QPushButton(self.tr("保存"))
-        self.target_save.setToolTip(self.tr("名前・点・高さ・口・遮蔽物を対象として保存する（設定ファイルに sight.targets がなければこの PC に）"))
+        self.target_save.setToolTip(self.tr("名前・点・高さ・開口部・遮蔽物を対象として保存する（設定ファイルに sight.targets がなければこの PC に）"))
         self.target_save.clicked.connect(self.save_target)
         self.target_delete = QPushButton(self.tr("削除"))
         self.target_delete.clicked.connect(self.delete_target)
@@ -372,7 +372,7 @@ class SightDock(PluginDock):
         self.lat = self._number(-90, 90, 6, "")
         self.lon.setValue(139.7671)
         self.lat.setValue(35.6812)
-        self.pick = QPushButton(self.tr("地図で選ぶ"))
+        self.pick = QPushButton(self.tr("地図で選択"))
         self.pick.setCheckable(True)
         self.pick.setToolTip(self.tr("地図をクリックして見たい点を選ぶ"))
         self.pick.toggled.connect(self._pick_toggled)
@@ -384,7 +384,7 @@ class SightDock(PluginDock):
         place.addWidget(self.pick)
         form.addRow(self.tr("見たい点"), place)
         self.template = QComboBox()
-        self.template.addItem(self.tr("（選ぶと下の値を入れる）"), None)
+        self.template.addItem(self.tr("（選択で下の値を入力）"), None)
         for i, (label, _box, hint) in enumerate(SIGHT_TEMPLATES):
             self.template.addItem(self.tr(label), i)
             self.template.setItemData(i + 1, self.tr(hint), Qt.ItemDataRole.ToolTipRole)
@@ -393,19 +393,19 @@ class SightDock(PluginDock):
         self.body.addLayout(form)
 
         # The buildings around the point and the openings saved, drawn or in their 3D (with the settings file's `sight`).
-        places = QGroupBox(self.tr("建物と口"))
+        places = QGroupBox(self.tr("建物と開口部"))
         places_form = QFormLayout(places)
         self.buildings_label = QLabel()
         self.buildings_label.setWordWrap(True)
-        self.reread = QPushButton(self.tr("読み直す"))
-        self.reread.setToolTip(self.tr("点のまわりの建物と口を表から読み直す"))
+        self.reread = QPushButton(self.tr("最新を取得"))
+        self.reread.setToolTip(self.tr("点のまわりの建物と開口部の最新を取得"))
         self.reread.clicked.connect(self.read_buildings)
         # The wrapped text on a row of its own: a form row with a button gives it one line only.
         places_form.addRow(self.buildings_label)
         self.use_buildings = QCheckBox(self.tr("建物で窓を作る（遮蔽物の入力は使わない）"))
         self.use_buildings.setChecked(True)
         self.use_buildings.setToolTip(self.tr("点のまわりの建物（3D か平面形と高さ）の面に視線が当たらない方向を窓にする。"
-                                              "外すと下の口と遮蔽物の値だけで計算する"))
+                                              "外すと下の開口部と遮蔽物の値だけで計算する"))
         self.use_buildings.toggled.connect(self.box_changed)
         # The building holding the point, in the building ledger's dock (set by the plan feature with the 「建物」 dock).
         self.building_button = QPushButton(self.tr("建物ドックで開く"))
@@ -419,22 +419,22 @@ class SightDock(PluginDock):
         buildings_row.addWidget(self.reread)
         places_form.addRow(buildings_row)
         self.opening_combo = QComboBox()
-        self.opening_combo.setToolTip(self.tr("見通す口: 手入力（下の値）・口なし（建物のあいだの屋外の点）・保存した口・3D の建物の穴（LOD3 の扉や窓）・描いた口"))
+        self.opening_combo.setToolTip(self.tr("見通す開口部: 手入力（下の値）・開口部なし（建物のあいだの屋外の点）・保存した開口部・3D の建物の穴（LOD3 の扉や窓）・描いた開口部"))
         self.opening_combo.activated.connect(self._opening_chosen)
-        self.draw_button = QPushButton(self.tr("口を描く"))
+        self.draw_button = QPushButton(self.tr("開口部を描く"))
         self.draw_button.setCheckable(True)
-        self.draw_button.setToolTip(self.tr("地図で壁に沿って口の両端をクリックし、最後に口の外側をクリックする（建物の壁の近くなら壁の上に置く）"))
+        self.draw_button.setToolTip(self.tr("地図で壁に沿って開口部の両端をクリックし、最後に開口部の外側をクリックする（建物の壁の近くなら壁の上に置く）"))
         self.draw_button.toggled.connect(self._draw_toggled)
         opening_row = QHBoxLayout()
         opening_row.addWidget(self.opening_combo, 1)
         opening_row.addWidget(self.draw_button)
-        places_form.addRow(self.tr("口"), opening_row)
+        places_form.addRow(self.tr("開口部"), opening_row)
         self.kind = QComboBox()
         self.kind.addItems(list(OPENING_KINDS))
         self.state = QComboBox()
         self.state.addItems(list(OPEN_STATES))
         self.state.setCurrentText(UNKNOWN)
-        self.state.setToolTip(self.tr("口が開いているか（最後に確かめたときの）。変えると確認日を今にする"))
+        self.state.setToolTip(self.tr("開口部が開いているか（最後に確かめたときの）。変えると確認日を今にする"))
         self.state_source = QLineEdit()
         self.state_source.setPlaceholderText(self.tr("確認のもと（例: 画像 ID・現地の報告）"))
         kind_row = QHBoxLayout()
@@ -446,10 +446,10 @@ class SightDock(PluginDock):
         self.kind.activated.connect(self._opening_edited)
         self.state.activated.connect(lambda _i: self._opening_edited(state=True))
         self.state_source.editingFinished.connect(self._opening_edited)
-        self.opening_save = QPushButton(self.tr("口を保存"))
-        self.opening_save.setToolTip(self.tr("口（線・向き・高さ・種類・開閉）を開口部の表に保存する"))
+        self.opening_save = QPushButton(self.tr("開口部を保存"))
+        self.opening_save.setToolTip(self.tr("開口部（線・向き・高さ・種類・開閉）を開口部の表に保存する"))
         self.opening_save.clicked.connect(self.save_opening)
-        self.opening_delete = QPushButton(self.tr("口を削除"))
+        self.opening_delete = QPushButton(self.tr("開口部を削除"))
         self.opening_delete.clicked.connect(self.delete_opening)
         opening_buttons = QHBoxLayout()
         opening_buttons.addStretch(1)
@@ -464,18 +464,18 @@ class SightDock(PluginDock):
         self.body.addWidget(places)
 
         # Always shown: what the window is made of (a Fold opened before the dock is first shown would not draw).
-        opening = QGroupBox(self.tr("口と遮蔽物"))
+        opening = QGroupBox(self.tr("開口部と遮蔽物"))
         box_form = QFormLayout(opening)
         self.facing = QSpinBox()
         self.facing.setRange(0, 359)
         self.facing.setWrapping(True)
         self.facing.setSuffix("°")
-        self.facing.setToolTip(self.tr("口が外へ向いている方位（北 0°、東 90°、南 180°、西 270°）"))
+        self.facing.setToolTip(self.tr("開口部が外へ向いている方位（北 0°、東 90°、南 180°、西 270°）"))
         self.facing_text = QLabel()
         facing_row = QHBoxLayout()
         facing_row.addWidget(self.facing, 1)
         facing_row.addWidget(self.facing_text)
-        box_form.addRow(self.tr("口の向き"), facing_row)
+        box_form.addRow(self.tr("開口部の向き"), facing_row)
         self.wide = self._number(0.1, 1000, 1, " m")
         self.low = self._number(-100, 1000, 1, " m")
         self.high = self._number(0, 1000, 1, " m")
@@ -485,22 +485,22 @@ class SightDock(PluginDock):
         size_row.addWidget(self.low, 1)
         size_row.addWidget(QLabel("〜"))
         size_row.addWidget(self.high, 1)
-        box_form.addRow(self.tr("口の幅"), size_row)
+        box_form.addRow(self.tr("開口部の幅"), size_row)
         self.deep = self._number(0, 1000, 1, " m")
-        self.deep.setToolTip(self.tr("口から点までの奥行き（口の面から建物の中へ。0 は口の面の上）"))
+        self.deep.setToolTip(self.tr("開口部から点までの奥行き（開口部の面から建物の中へ。0 は開口部の面の上）"))
         self.point_height = self._number(-100, 1000, 1, " m")
-        self.point_height.setToolTip(self.tr("点の高さ（地面から。口の下端・上端と同じ基準）"))
+        self.point_height.setToolTip(self.tr("点の高さ（地面から。開口部の下端・上端と同じ基準）"))
         point_row = QHBoxLayout()
         point_row.addWidget(self.deep, 1)
         point_row.addWidget(QLabel(self.tr("点の高さ")))
         point_row.addWidget(self.point_height, 1)
-        box_form.addRow(self.tr("口から奥へ"), point_row)
+        box_form.addRow(self.tr("開口部からの奥行き"), point_row)
         self.offset_text = QLabel()
         self.offset_text.setWordWrap(True)
         self.offset_text.hide()
         box_form.addRow(self.offset_text)
-        self.blocked = QCheckBox(self.tr("口の前に遮蔽物（隣の建物・塀）"))
-        self.blocked.setToolTip(self.tr("口と平行に、横に長く続く壁として扱う（実際より見える方向が狭くなる側）"))
+        self.blocked = QCheckBox(self.tr("開口部の前に遮蔽物（隣の建物・塀）"))
+        self.blocked.setToolTip(self.tr("開口部と平行に、横に長く続く壁として扱う（実際より見える方向が狭くなる側）"))
         box_form.addRow(self.blocked)
         self.block_distance = self._number(0, 10000, 1, " m")
         self.block_height = self._number(0, 1000, 1, " m")
@@ -508,7 +508,7 @@ class SightDock(PluginDock):
         block_row.addWidget(self.block_distance, 1)
         block_row.addWidget(QLabel(self.tr("高さ")))
         block_row.addWidget(self.block_height, 1)
-        self.block_label = QLabel(self.tr("口からの距離"))
+        self.block_label = QLabel(self.tr("開口部からの距離"))
         box_form.addRow(self.block_label, block_row)
         self._put(SIGHT_TEMPLATES[0][1])
         self.body.addWidget(opening)
@@ -536,8 +536,8 @@ class SightDock(PluginDock):
         period.addWidget(self.start, 1)
         period.addWidget(self.days)
         search.addRow(self.tr("期間"), period)
-        self.sun_inside = QCheckBox(self.tr("光学は中まで日が差すときだけ"))
-        self.sun_inside.setToolTip(self.tr("光学衛星の撮像機会のうち、太陽も窓の中にあるもの（点まで日が差す）だけを出す"))
+        self.sun_inside = QCheckBox(self.tr("光学は日が差し込むときのみ"))
+        self.sun_inside.setToolTip(self.tr("光学衛星の撮像機会のうち、太陽も窓の中にあるもの（点まで日が差す）のみ表示"))
         self.sun_inside.toggled.connect(lambda _on: self._list())
         search.addRow(self.sun_inside)
         self.body.addLayout(search)
@@ -681,7 +681,7 @@ class SightDock(PluginDock):
         if self.result is not None and self.result["key"] != key:
             self.result = None
             self._list()
-            self.status.setText(self.tr("口や点の値が変わった。「計算」で撮像機会を探し直す"))
+            self.status.setText(self.tr("開口部や点の値が変わった。「計算」で撮像機会を探し直す"))
         self._draw_map()
 
     def _show_window(self) -> None:
@@ -691,8 +691,8 @@ class SightDock(PluginDock):
         self.chart.set_window(window_profile(window))
         text = window_text(window)
         if text == "なし":
-            why = self.tr("口の高さ・点の高さ・遮蔽物を確認") if is_box(window) else self.tr("建物に囲まれている。口・点の高さを確認")
-            self.window_label.setText(self.tr("窓なし: この口からは点が見えない（{why}）").format(why=why))
+            why = self.tr("開口部の高さ・点の高さ・遮蔽物を確認") if is_box(window) else self.tr("建物に囲まれている。開口部・点の高さを確認")
+            self.window_label.setText(self.tr("窓なし: この開口部からは点が見えない（{why}）").format(why=why))
         elif is_box(window):
             self.window_label.setText(self.tr("窓: {w}").format(w=text))
         else:
@@ -729,7 +729,7 @@ class SightDock(PluginDock):
         """Makes a point (WGS84) the one to see."""
         self.lon.setValue(lon)
         self.lat.setValue(lat)
-        self.status.setText(self.tr("見たい点を {lat}, {lon} に設定。口と遮蔽物を入れて「計算」").format(lat=f"{lat:.5f}", lon=f"{lon:.5f}"))
+        self.status.setText(self.tr("見たい点を {lat}, {lon} に設定。開口部と遮蔽物を入れて「計算」").format(lat=f"{lat:.5f}", lon=f"{lon:.5f}"))
 
     def sight_at(self, lon: float, lat: float) -> None:
         """Opens the dock with a point (WGS84) to see (the map's right-click menu)."""
@@ -793,7 +793,7 @@ class SightDock(PluginDock):
         for w in (self.block_label, self.block_distance, self.block_height):
             w.setEnabled(self.blocked.isChecked() and not sky)
         self.blocked.setToolTip(self.tr("建物で窓を作るときは使わない（建物そのものが遮蔽物）") if sky else
-                                self.tr("口と平行に、横に長く続く壁として扱う（実際より見える方向が狭くなる側）"))
+                                self.tr("開口部と平行に、横に長く続く壁として扱う（実際より見える方向が狭くなる側）"))
         rect = self._opening_rect(self.lon_lat())
         if rect is not None:
             for w, v in ((self.wide, rect.width), (self.deep, max(0.0, rect.depth_of(0.0, 0.0)))):
@@ -802,10 +802,10 @@ class SightDock(PluginDock):
                 w.blockSignals(False)
             depth, offset = rect.depth_of(0.0, 0.0), rect.offset_of(0.0, 0.0)
             if depth < 0:
-                self.offset_text.setText(self.tr("点が口の外側（{d:.1f} m 前）にある。点か口の向きを確認").format(d=-depth))
+                self.offset_text.setText(self.tr("点が開口部の外側（{d:.1f} m 前）にある。点か開口部の向きを確認").format(d=-depth))
             else:
                 side = self.tr("右") if offset >= 0 else self.tr("左")
-                self.offset_text.setText(self.tr("点は口の中央から{side}へ {x:.1f} m・奥へ {d:.1f} m（口の線から計算）").format(
+                self.offset_text.setText(self.tr("点は開口部の中央から{side}へ {x:.1f} m・奥へ {d:.1f} m（開口部の線から計算）").format(
                     side=side, x=abs(offset), d=depth))
             self.offset_text.show()
         else:
@@ -834,7 +834,7 @@ class SightDock(PluginDock):
             if (self.buildings_at is None or self._moved(self.buildings_at)) and self.read_task is None:
                 self.read_buildings()
         else:
-            self.buildings_label.setText(self.tr("設定ファイルに sight の建物・口の表がない（下の口と遮蔽物の値で計算）"))
+            self.buildings_label.setText(self.tr("設定ファイルに sight の建物・開口部の表がない（下の開口部と遮蔽物の値で計算）"))
         self.box_changed()
 
     def read_buildings(self) -> None:
@@ -850,7 +850,7 @@ class SightDock(PluginDock):
         at = self.lon_lat()
         client = self.context.esri()
         areas = settings_for(self.context.config)
-        self.buildings_label.setText(self.tr("半径 {r:g} m の建物と口を読み込み中…").format(r=s.radius))
+        self.buildings_label.setText(self.tr("半径 {r:g} m の建物と開口部を読み込み中…").format(r=s.radius))
 
         def work(task):
             problems = []
@@ -868,7 +868,7 @@ class SightDock(PluginDock):
                 try:
                     openings = load_openings(client, s, at)
                 except EsriError as error:
-                    problems.append(self.tr("口を読めない: {e}").format(e=error))
+                    problems.append(self.tr("開口部を読めない: {e}").format(e=error))
             return got, openings, problems
 
         def done(out) -> None:
@@ -895,7 +895,7 @@ class SightDock(PluginDock):
                 return
             self.read_task = None
             self._run_after = False
-            self.buildings_label.setText(self.tr("建物の読み込みに失敗: {m}（下の口と遮蔽物の値で計算）").format(m=message))
+            self.buildings_label.setText(self.tr("建物の読み込みに失敗: {m}（下の開口部と遮蔽物の値で計算）").format(m=message))
             self.box_changed()
 
         task = run_task(self.tr("見通しの建物の読み込み"), work, done, failed, hidden=True)
@@ -936,11 +936,11 @@ class SightDock(PluginDock):
             if got.holes:
                 text += self.tr("。3D の穴 {n} 個").format(n=len(got.holes))
         elif self.sight is not None and self.sight.has_buildings:
-            text = self.tr("半径 {r:g} m に建物なし（下の口と遮蔽物の値で計算）").format(r=radius)
+            text = self.tr("半径 {r:g} m に建物なし（下の開口部と遮蔽物の値で計算）").format(r=radius)
         else:
-            text = self.tr("建物の表がない（下の口と遮蔽物の値で計算）")
+            text = self.tr("建物の表がない（下の開口部と遮蔽物の値で計算）")
         if self.sight is not None and self.sight.openings is not None:
-            text += self.tr("。保存した口 {n} 個").format(n=len(openings))
+            text += self.tr("。保存した開口部 {n} 個").format(n=len(openings))
         if problems:
             text += "。" + "、".join(problems)
         return text
@@ -998,7 +998,7 @@ class SightDock(PluginDock):
         labels = [self.tr("手入力（下の値）")]
         if self.buildings is not None:
             choices.append((OUTDOOR, None))
-            labels.append(self.tr("口なし（建物のあいだの屋外の点）"))
+            labels.append(self.tr("開口部なし（建物のあいだの屋外の点）"))
         for o in self.openings:
             choices.append((SAVED, o))
             labels.append(o.label())
@@ -1021,7 +1021,7 @@ class SightDock(PluginDock):
             self.opening = current
         elif kind in (HOLE, DRAWN, SAVED) and current is not None:
             choices.append((DRAWN, current))
-            labels.append((self.tr("口（未保存）: {l}") if current.oid is None else self.tr("口（保存済み・離れた口）: {l}")).format(
+            labels.append((self.tr("開口部（未保存）: {l}") if current.oid is None else self.tr("開口部（保存済み・離れた開口部）: {l}")).format(
                 l=current.label()))
             pick = len(choices) - 1
             kind = DRAWN
@@ -1080,7 +1080,7 @@ class SightDock(PluginDock):
         self.opening = replace(opening, facing=float(self.facing.value()))
 
     def _opening_edited(self, *_args, state: bool = False) -> None:
-        """Its kind, whether it is open and how that was seen, into the opening (saved with 「口を保存」)."""
+        """Its kind, whether it is open and how that was seen, into the opening (saved with 「開口部を保存」)."""
         if self.opening is None:
             return
         changes = {"kind": self.kind.currentText(), "state_source": self.state_source.text().strip()}
@@ -1105,7 +1105,7 @@ class SightDock(PluginDock):
         if o is not None and o.state == CLOSED:
             when = pass_time(o.state_date) if o.state_date else self.tr("日付なし")
             source = f"・{o.state_source}" if o.state_source else ""
-            self.closed_label.setText(self.tr("この口は「閉」（{w}{s}）。閉じていれば中は見えない").format(w=when, s=source))
+            self.closed_label.setText(self.tr("この開口部は「閉」（{w}{s}）。閉じていれば中は見えない").format(w=when, s=source))
             self.closed_label.show()
         else:
             self.closed_label.hide()
@@ -1126,7 +1126,7 @@ class SightDock(PluginDock):
             if self.pick.isChecked():
                 self.pick.setChecked(False)
             map_tools.take(self.canvas, self.draw_tool)
-            self.status.setText(self.tr("地図で壁に沿って口の両端をクリックし、最後に口の外側をクリック"))
+            self.status.setText(self.tr("地図で壁に沿って開口部の両端をクリックし、最後に開口部の外側をクリック"))
         else:
             map_tools.give_back(self.canvas, self.draw_tool)
         self._draw_map()
@@ -1136,12 +1136,12 @@ class SightDock(PluginDock):
         self.add_click(p.x(), p.y())
 
     def add_click(self, lon: float, lat: float) -> Optional[Opening]:
-        """A click of 口を描く (WGS84): two along the wall, the third outside; the opening drawn after the third."""
+        """A click of 開口部を描く (WGS84): two along the wall, the third outside; the opening drawn after the third."""
         self._clicks.append((lon, lat))
         if len(self._clicks) == 1:
-            self.status.setText(self.tr("口のもう一方の端をクリック"))
+            self.status.setText(self.tr("開口部のもう一方の端をクリック"))
         elif len(self._clicks) == 2:
-            self.status.setText(self.tr("口の外側（建物の外）をクリック"))
+            self.status.setText(self.tr("開口部の外側（建物の外）をクリック"))
         if len(self._clicks) < 3:
             self._draw_map()
             return None
@@ -1152,7 +1152,7 @@ class SightDock(PluginDock):
         b = _snap(*_local(origin, *clicks[1]), outlines)
         c = _local(origin, *clicks[2])
         if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.1:
-            self.status.setText(self.tr("口の両端が近すぎる。もう一度「口を描く」"))
+            self.status.setText(self.tr("開口部の両端が近すぎる。もう一度「開口部を描く」"))
             self.draw_button.setChecked(False)
             return None
         facing = facing_of(a[:2], b[:2], c)
@@ -1166,7 +1166,7 @@ class SightDock(PluginDock):
         self._take_opening(opening, DRAWN)
         self.box_changed()
         on = self.tr("（建物 {b} の壁の上）").format(b=building) if building else ""
-        self.status.setText(self.tr("口を描いた: 幅 {w:.1f} m・{c}向き{on}。高さを確かめて「口を保存」で表に保存").format(
+        self.status.setText(self.tr("開口部を描いた: 幅 {w:.1f} m・{c}向き{on}。高さを確かめて「開口部を保存」で表に保存").format(
             w=opening.width, c=compass(facing), on=on))
         return opening
 
@@ -1196,19 +1196,19 @@ class SightDock(PluginDock):
         if s is None or s.openings is None or o is None or not o.line or self.denied("sight.edit"):
             return
         if o.top <= o.bottom:
-            self.status.setText(self.tr("口の上端が下端より上にない"))
+            self.status.setText(self.tr("開口部の上端が下端より上にない"))
             return
         if not o.name:
-            o = replace(o, name=self.tr("{n}の{k}").format(n=self.label(), k=o.kind or "口"))
+            o = replace(o, name=self.tr("{n}の{k}").format(n=self.label(), k=o.kind or "開口部"))
         client = self.context.esri()
 
         def done(saved: Opening) -> None:
             self.openings = [x for x in self.openings if x.id != saved.id] + [saved]
             self.opening, self.opening_kind = saved, SAVED
             self._fill_openings()
-            self.status.setText(self.tr("口「{n}」を保存した").format(n=saved.name))
+            self.status.setText(self.tr("開口部「{n}」を保存").format(n=saved.name))
 
-        self._write(self.tr("口の保存"), lambda _t: save_opening(client, s, o), done)
+        self._write(self.tr("開口部の保存"), lambda _t: save_opening(client, s, o), done)
 
     def delete_opening(self) -> None:
         """Deletes the opening chosen from the table (asked first; the targets seen through it are named)."""
@@ -1219,22 +1219,22 @@ class SightDock(PluginDock):
         client = self.context.esri()
 
         def asked(names: list) -> None:
-            text = self.tr("口「{n}」を開口部の表から削除します。").format(n=o.name or o.kind)
+            text = self.tr("開口部「{n}」を開口部の表から削除します。").format(n=o.name or o.kind)
             if names:
-                text += self.tr("この口から見る対象 {k} 件（{t}）は口なしになる。").format(k=len(names), t="、".join(names[:5]))
-            if not ask_no(self, self.tr("口を削除"), text, yes=self.tr("削除")):
+                text += self.tr("この開口部から見る対象 {k} 件（{t}）は開口部なしになる。").format(k=len(names), t="、".join(names[:5]))
+            if not ask_no(self, self.tr("開口部を削除"), text, yes=self.tr("削除")):
                 self.status.setText("")
                 return
-            self._write(self.tr("口の削除"), lambda _t: delete_opening(client, s, o), deleted)
+            self._write(self.tr("開口部の削除"), lambda _t: delete_opening(client, s, o), deleted)
 
         def deleted(_out) -> None:
             self.openings = [x for x in self.openings if x.id != o.id]
             self.opening, self.opening_kind = None, MANUAL
             self._fill_openings()
             self.box_changed()
-            self.status.setText(self.tr("口「{n}」を削除した").format(n=o.name or o.kind))
+            self.status.setText(self.tr("開口部「{n}」を削除").format(n=o.name or o.kind))
 
-        self._write(self.tr("口から見る対象の確認"), lambda _t: targets_through(client, s, o.id), asked)
+        self._write(self.tr("開口部から見る対象の確認"), lambda _t: targets_through(client, s, o.id), asked)
 
     # --- Targets -------------------------------------------------------------------------------
 
@@ -1336,7 +1336,7 @@ class SightDock(PluginDock):
             self.target = target
             self._keep_local()
             self._fill_targets()
-            self.status.setText(self.tr("対象「{n}」をこの PC に保存した").format(n=target.name))
+            self.status.setText(self.tr("対象「{n}」をこの PC に保存").format(n=target.name))
             return
         if self.denied("sight.edit"):
             return
@@ -1346,7 +1346,7 @@ class SightDock(PluginDock):
             self.targets = sorted([t for t in self.targets if t.id != saved.id] + [saved], key=lambda t: (t.name, t.id))
             self.target = saved
             self._fill_targets()
-            self.status.setText(self.tr("対象「{n}」を保存した").format(n=saved.name))
+            self.status.setText(self.tr("対象「{n}」を保存").format(n=saved.name))
 
         self._write(self.tr("対象の保存"), lambda _t: save_target(client, s, target), done)
 
@@ -1364,7 +1364,7 @@ class SightDock(PluginDock):
             if t.local:
                 self._keep_local()
             self._fill_targets()
-            self.status.setText(self.tr("対象「{n}」を削除した").format(n=t.name))
+            self.status.setText(self.tr("対象「{n}」を削除").format(n=t.name))
 
         if t.local or s is None or s.targets is None:
             removed()
@@ -1449,7 +1449,7 @@ class SightDock(PluginDock):
         box = self.window if self.window is not None else self.box()
         key = self.window_key
         if window_text(box) == "なし":
-            self.status.setText(self.tr("窓がないため計算しない（口の高さ・点の高さ・遮蔽物を確認）"))
+            self.status.setText(self.tr("窓がないため計算しない（開口部の高さ・点の高さ・遮蔽物を確認）"))
             return
         target_id = self.target.id if self.target is not None and not self.target.local else ""
         closed = self.opening is not None and self.opening.state == CLOSED
@@ -1538,14 +1538,14 @@ class SightDock(PluginDock):
         if hidden:
             text += self.tr("。中まで日が差さない {h} 回は除外").format(h=hidden)
         if not inside and every and not swings:
-            text += self.tr("。真横でしか撮らない衛星では、口の向きによっては窓に入らない（前後に振れる衛星なら入ることがある）")
+            text += self.tr("。真横でしか撮らない衛星では、開口部の向きによっては窓に入らない（前後に振れる衛星なら入ることがある）")
         overlapping = sum(1 for p in shown if p.overlap)
         if overlapping:
             text += self.tr("。SAR の {m} 回は点と同じ距離に建物の面が重なる（「重なり」の列）").format(m=overlapping)
         if result["problems"]:
             text += self.tr("。{p}").format(p="、".join(result["problems"]))
         if result.get("closed"):
-            text = self.tr("口は「閉」（閉じていれば中は見えない）。") + text
+            text = self.tr("開口部は「閉」（閉じていれば中は見えない）。") + text
         self.status.setText(text)
         self._chosen_changed()
         self._update_buttons()

@@ -251,7 +251,7 @@ class SatellitePassDock(PluginDock):
         self.ticks.setChecked(True)
         self.ticks.toggled.connect(self.schedule)
         more_form.addRow(self.ticks)
-        self.live = QCheckBox(self.tr("現在時刻に合わせ続ける（30 秒ごと）"))
+        self.live = QCheckBox(self.tr("現在時刻に追従（30 秒ごと）"))
         self.live.toggled.connect(self.set_live)
         more_form.addRow(self.live)
         self.tle = QPlainTextEdit()

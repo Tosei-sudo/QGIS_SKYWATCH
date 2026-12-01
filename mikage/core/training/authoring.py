@@ -1,7 +1,7 @@
 """
 判読の練習の問題づくり (練習モードの段階 3 の 3): the organisation's exercises
 as their tables have them, those not offered yet (ACTIVE 0: 作りかけ) too
-(`Draft`), changed by an instructor (「判読の練習の問題を作る…」, in the
+(`Draft`), changed by an instructor (「判読の練習の問題を作成…」, in the
 production MIKAGE) and written back: the exercise's row added or changed,
 its answers' rows added, changed and deleted by their object ids (who and
 when stamped as every edit of MIKAGE is). The answers can be taken from
@@ -257,7 +257,7 @@ def check(d: Draft, base: Scoring = DEFAULT_SCORING) -> tuple[list[str], list[st
         if odd:
             notes.append(f"対象の種別に入らない正解あり（{'・'.join(str(n) for n in odd)} 番）")
     if not d.active:
-        notes.append("「出す」に印がないため、作りかけとして保存（練習の一覧には出ない）")
+        notes.append("「公開」に印がないため、下書きとして保存（練習の一覧には出ない）")
     tried: list[str] = []
     if not problems:
         exercise_of_draft(d, base, tried)

@@ -98,7 +98,7 @@ def test_a_new_record_takes_the_building_its_point_is_inside(plugin):
     assert dock.building_text.text() == "第1格納庫（BLD-A）・点が建物の中"
     dock._fill_building_menu()
     texts = [a.text() for a in dock.building_menu.actions() if a.text()]
-    assert texts == ["第1格納庫（中）", "第2格納庫（60 m）", "旧格納庫（中）・解体済み", "外す"]
+    assert texts == ["第1格納庫（中）", "第2格納庫（60 m）", "旧格納庫（中）・解体済み", "解除"]
     assert [a.isChecked() for a in dock.building_menu.actions()][:3] == [True, False, False]
     dock.object_input.setText("F-15")
     dock.kind_input.setText("航空機")
@@ -110,7 +110,7 @@ def test_a_new_record_takes_the_building_its_point_is_inside(plugin):
     assert wait_for(lambda: dock._building_near is not None)
     assert dock.building_text.text() == "なし"
     dock._fill_building_menu()
-    assert [a.text() for a in dock.building_menu.actions() if a.text()] == ["100 m 以内に建物なし", "外す"]
+    assert [a.text() for a in dock.building_menu.actions() if a.text()] == ["100 m 以内に建物なし", "解除"]
     dock.object_input.setText("トラック")
     dock.submit()
     assert [o.building_id for o in dock.book.living() if o.object_name == "トラック"] == [""]
@@ -139,7 +139,7 @@ def test_chosen_from_those_near_taken_off_and_kept_when_changed(plugin):
     # 「外す」.
     opened_at(dock, first.lon, first.lat, editing=book.record(first.id))
     dock._fill_building_menu()
-    [off] = [a for a in dock.building_menu.actions() if a.text() == "外す"]
+    [off] = [a for a in dock.building_menu.actions() if a.text() == "解除"]
     assert off.isEnabled()
     off.trigger()
     assert dock.building_text.text() == "なし"

@@ -87,7 +87,7 @@ class Rendering(Feature):
             n=len(changes), names="・".join(c.short for c in changes)))
         item.setToolTip("\n".join(f"{c.label}: {shown_option(c.key, c.before)} → {shown_option(c.key, c.after)}（{c.why}）"
                                    for c in changes))
-        more = QPushButton(tr("詳しく…"), item)
+        more = QPushButton(tr("詳細…"), item)
         more.clicked.connect(lambda _on=False: self.host.open_raster_speed())
         item.layout().addWidget(more)
         undo = QPushButton(tr("元に戻す"), item)

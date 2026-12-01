@@ -231,9 +231,9 @@ class GuideWindow(QWidget):
         box.addWidget(self.reveal, 0, Qt.AlignmentFlag.AlignLeft)
         row = QHBoxLayout()
         self.back = QPushButton(self.tr("◀ 戻る"))
-        self.demo = QPushButton(self.tr("やって見せる"))
+        self.demo = QPushButton(self.tr("実演"))
         self.demo.setToolTip(self.tr("この手順を MIKAGE がやって見せます（練習データなので、そのまま記録などになります）"))
-        self.manual = QPushButton(self.tr("手順書で見る"))
+        self.manual = QPushButton(self.tr("手順書を表示"))
         self.manual.setToolTip(self.tr("ヘルプの「画面つきの手順書」のこのコースを開きます"))
         self.next = QPushButton(self.tr("次へ ▶"))
         for b in (self.back, self.demo, self.manual):
@@ -324,7 +324,7 @@ class Tutorial(QObject):
             try:
                 note = self.course.setup() or ""
             except Exception as error:  # noqa: BLE001 (a course's own step: said in the window, the course goes on)
-                note = self.tr("準備できませんでした: {m}").format(m=error_text(error))
+                note = self.tr("準備に失敗: {m}").format(m=error_text(error))
         self.guide.course.setText(self.course.title)
         self.guide.show()
         self.guide.place()
@@ -361,7 +361,7 @@ class Tutorial(QObject):
         g.back.setEnabled(index > 0)
         g.demo.setVisible(True)
         g.manual.setVisible(True)
-        g.next.setText(self.tr("次へ ▶") if index < len(self.course.steps) - 1 else self.tr("終える ▶"))
+        g.next.setText(self.tr("次へ ▶") if index < len(self.course.steps) - 1 else self.tr("終了 ▶"))
         self.problem = ""
         skip = self._call(step.skip) if step.skip is not None else ""
         if skip:
@@ -384,7 +384,7 @@ class Tutorial(QObject):
         problem = self.problem
         self.tick()
         if problem:
-            g.say(self.tr("うまく準備できませんでした: {m}").format(m=problem), RED)
+            g.say(self.tr("準備に失敗: {m}").format(m=problem), RED)
 
     def _call(self, fn: Callable, *args) -> Any:
         try:
@@ -446,7 +446,7 @@ class Tutorial(QObject):
                     self.state = "wait"
                     self._say_state()
         if self.problem and self.state != "done":
-            self.guide.say(self.tr("うまく進めませんでした: {m}").format(m=self.problem), RED)
+            self.guide.say(self.tr("手順の実行に失敗: {m}").format(m=self.problem), RED)
 
     def ready(self) -> bool:
         """Whether what the step needs is there yet (「やって見せる」 waits for it)."""
@@ -487,7 +487,7 @@ class Tutorial(QObject):
             self.state = "wait"
         self._call(step.demo)
         if self.problem:
-            self.guide.say(self.tr("やって見せられませんでした: {m}").format(m=self.problem), RED)
+            self.guide.say(self.tr("実演に失敗: {m}").format(m=self.problem), RED)
         elif step.done is None:
             self.guide.say(self.tr("やって見せました。「次へ」で進みます。"), BLUE)
 
@@ -502,15 +502,15 @@ class Tutorial(QObject):
         self.finished = True
         self.frame.show_rect(None)
         g = self.guide
-        g.count.setText(self.tr("おわり"))
+        g.count.setText(self.tr("完了"))
         g.title.setText(self.tr("「{c}」を終えました").format(c=self.course.title))
-        g.text.setText(self.tr("おつかれさまでした。同じ操作を本番のデータでもします。もう一度するときや、ほかのコースは、"
+        g.text.setText(self.tr("おつかれさまでした。同じ操作を本番のデータでもします。もう一度するときや、他のコースは、"
                                "メニューの「チュートリアル…」か地図の上の「チュートリアル」から選びます。"))
         g.say(self.tr("✔ コースを終えました"), GREEN)
         g.demo.setVisible(False)
         g.reveal.hide()
         g.back.setEnabled(True)
-        g.next.setText(self.tr("ほかのコース…") if self.more is not None else self.tr("閉じる"))
+        g.next.setText(self.tr("他のコース…") if self.more is not None else self.tr("閉じる"))
         self.keep(self.course.key, len(self.course.steps), True)
 
     def stop(self) -> None:
@@ -549,11 +549,11 @@ class CourseList(QDialog):
         self.choice: Optional[tuple] = None
         box = QVBoxLayout(self)
         note = QLabel(self.tr("練習用のデータで、ヘルプの「画面つきの手順書」と同じ操作を 1 つずつ案内します。"
-                              "案内の窓の言うとおりに操作すると、次の手順に進みます。わからないときは「やって見せる」を押します。"))
+                              "案内の窓の言うとおりに操作すると、次の手順に進みます。わからないときは「実演」を押します。"))
         note.setWordWrap(True)
         box.addWidget(note)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([self.tr("コース"), self.tr("担当"), self.tr("手順"), self.tr("進み具合")])
+        self.tree.setHeaderLabels([self.tr("コース"), self.tr("担当"), self.tr("手順"), self.tr("進捗")])
         self.tree.setRootIsDecorated(False)
         mine = [c for c in self.courses if not c.role or c.role in roles]
         others = [c for c in self.courses if c not in mine]
@@ -564,8 +564,8 @@ class CourseList(QDialog):
             elif kept.get("step"):
                 state = self.tr("手順 {i} まで").format(i=int(kept["step"]) + 1)
             else:
-                state = self.tr("まだ")
-            role = role_names.get(course.role, "") if course.role else self.tr("だれでも")
+                state = self.tr("未着手")
+            role = role_names.get(course.role, "") if course.role else self.tr("全員")
             if course.role and course.role in roles:
                 role += self.tr("（あなたの担当）")
             item = QTreeWidgetItem([course.title, role, str(len(course.steps)), state])

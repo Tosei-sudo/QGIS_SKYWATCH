@@ -47,7 +47,7 @@ EDGE = 1.0
 #: How many passes the note of a request lists.
 NOTE_PASSES = 5
 #: The sunlight of an optical pass (光学): into the point, on the opening only, or none.
-SUN_IN, SUN_OPENING, SUN_NONE = "中まで", "口だけ", "日陰"
+SUN_IN, SUN_OPENING, SUN_NONE = "中まで", "開口部のみ", "日陰"
 #: The 16 points of the compass (北 first, clockwise).
 COMPASS = ("北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東", "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西")
 JST = timezone(timedelta(hours=9))
@@ -92,7 +92,7 @@ def is_box(window) -> bool:
 
 #: The examples offered (ひな形): (name, the box, what it is for).
 SIGHT_TEMPLATES = (
-    ("壁の口（光学）", SightBox(270, 6, 0, 4, 2, 0), "片側の壁にだけある扉・窓から、奥 2 m の床を見る"),
+    ("壁の開口部（光学）", SightBox(270, 6, 0, 4, 2, 0), "片側の壁にだけある扉・窓から、奥 2 m の床を見る"),
     ("軒下とすき間（SAR）", SightBox(90, 30, 0, 5, 3, 0, 8, 10), "軒下の奥 3 m の地面を、隣の建物とのすき間から照らす"),
 )
 
@@ -217,11 +217,11 @@ def box_text(box: SightBox) -> str:
         return box.text()
     side = ""
     if abs(box.offset) >= 0.05:
-        side = f"（口の中央から{'右' if box.offset > 0 else '左'}へ {abs(box.offset):.1f} m）"
-    text = (f"{compass(box.facing)}向き（{_deg(box.facing)}°）の口（幅 {_m(round(box.width, 2))} m・高さ {_m(box.bottom)}〜{_m(box.top)} m）、"
-            f"口から奥 {_m(round(box.depth, 2))} m{side}・高さ {_m(box.height)} m の点")
+        side = f"（開口部の中央から{'右' if box.offset > 0 else '左'}へ {abs(box.offset):.1f} m）"
+    text = (f"{compass(box.facing)}向き（{_deg(box.facing)}°）の開口部（幅 {_m(round(box.width, 2))} m・高さ {_m(box.bottom)}〜{_m(box.top)} m）、"
+            f"開口部から奥 {_m(round(box.depth, 2))} m{side}・高さ {_m(box.height)} m の点")
     if box.blocked:
-        text += f"、口から {_m(box.block_distance)} m 先に高さ {_m(box.block_height)} m の遮蔽物"
+        text += f"、開口部から {_m(box.block_distance)} m 先に高さ {_m(box.block_height)} m の遮蔽物"
     return text
 
 

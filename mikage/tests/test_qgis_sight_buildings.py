@@ -110,7 +110,7 @@ def test_a_target_its_opening_and_the_buildings_make_the_window(with_sight):
     # The buildings around it (a building linked to two named areas), its opening chosen, the window made from them.
     label = dock.buildings_label.text()
     assert label.startswith("3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟（半径 300 m）") and "。点のある建物: 倉庫（サンプル）（NA-000102・所属、NA-000101・所属）。" in label
-    assert "3D の穴 1 個" in label and "保存した口 1 個" in label
+    assert "3D の穴 1 個" in label and "保存した開口部 1 個" in label
     assert dock.opening_combo.currentText().startswith("倉庫の東の軒下（軒下・幅 12.0 m")
     assert dock._sky() and not dock.blocked.isEnabled() and not dock.wide.isEnabled() and not dock.deep.isEnabled()
     assert dock.window_label.text() == "窓: 方位 40〜140°・入射角 32〜55°（建物 3D で 1 棟・屋根の形と高さで 1 棟・平面形と高さで 1 棟 から）"
@@ -146,7 +146,7 @@ def test_the_3d_hole_and_an_opening_drawn_are_saved(with_sight, monkeypatch):
     settled(dock)
     texts = [dock.opening_combo.itemText(i) for i in range(dock.opening_combo.count())]
     hole = next(i for i, t in enumerate(texts) if t.startswith("3D の穴: BLD-0003 北の壁"))
-    assert texts[:2] == ["手入力（下の値）", "口なし（建物のあいだの屋外の点）"]
+    assert texts[:2] == ["手入力（下の値）", "開口部なし（建物のあいだの屋外の点）"]
     dock.opening_combo.activated.emit(hole)
     settled(dock)
     assert dock.opening is not None and dock.opening.kind == "扉" and dock.facing.value() == 0
@@ -171,8 +171,8 @@ def test_the_3d_hole_and_an_opening_drawn_are_saved(with_sight, monkeypatch):
     settled(dock)
     drawn = dock.opening
     assert drawn.oid is None and drawn.building == "BLD-0001" and round(drawn.facing) == 270 and drawn.width == pytest.approx(6, abs=0.05)
-    assert "口を描いた" in dock.status.text() and not dock.draw_button.isChecked()
-    assert dock.opening_combo.currentText().startswith("口（未保存）")
+    assert "開口部を描いた" in dock.status.text() and not dock.draw_button.isChecked()
+    assert dock.opening_combo.currentText().startswith("開口部（未保存）")
     dock.save_opening()
     settled(dock)
     assert len(openings.rows) == before + 2
@@ -180,14 +180,14 @@ def test_the_3d_hole_and_an_opening_drawn_are_saved(with_sight, monkeypatch):
     monkeypatch.setattr(sight_dock, "ask_no", lambda *_a, **_k: True)
     dock.delete_opening()
     settled(dock)
-    assert len(openings.rows) == before + 1 and dock.opening is None and "削除した" in dock.status.text()
+    assert len(openings.rows) == before + 1 and dock.opening is None and "を削除" in dock.status.text()
 
 
 def test_targets_are_kept_on_this_pc_without_the_table(without_sight):
     p, fake = without_sight
     dock = p.api.sight
     dock.show()
-    assert "sight の建物・口の表がない" in dock.buildings_label.text()
+    assert "sight の建物・開口部の表がない" in dock.buildings_label.text()
     assert not dock.reread.isEnabled() and not dock.use_buildings.isEnabled()
     dock.name.setText("手元の点")
     dock.set_point(139.5, 35.5)

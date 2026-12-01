@@ -69,7 +69,7 @@ class ExportDialog(QDialog):
 
         # 言葉で探す (`textAssist.tasks.searchWords`): a sentence made into the conditions below (tsudo 2026-11-19).
         self.search_words = SearchWords(dock.context.text_assist, self, self)
-        self.search_label = QLabel(self.tr("言葉で探す"))
+        self.search_label = QLabel(self.tr("キーワード"))
         form.addRow(self.search_label, self.search_words.row)
         form.addRow(self.search_words.panel)
         self._after_named: Optional[Callable[[], None]] = None
@@ -168,7 +168,7 @@ class ExportDialog(QDialog):
             self.presence_select.addItem(self.tr(label), key)
         self.presence_select.currentIndexChanged.connect(lambda _i: self.count())
         form.addRow(self.tr("有無"), self.presence_select)
-        self.deleted_check = QCheckBox(self.tr("削除済みの記録も含める"))
+        self.deleted_check = QCheckBox(self.tr("削除済みの記録を含む"))
         self.deleted_check.toggled.connect(lambda _on: self.count())
         form.addRow("", self.deleted_check)
         layout.addLayout(form)
@@ -185,7 +185,7 @@ class ExportDialog(QDialog):
         self.save_button.setToolTip(self.tr("条件に合う記録をフォーマットのファイルに保存"))
         self.save_button.clicked.connect(lambda: self.save())
         # まとめ (`textAssist.tasks.summary`): the records found, in a few sentences.
-        self.summary_button = QPushButton(self.tr("まとめ…"))
+        self.summary_button = QPushButton(self.tr("要約…"))
         self.summary_button.setToolTip(self.tr("条件に合う記録を数文にまとめた下書き（文章の手伝い。この PC の生成 AI）"))
         self.summary_button.clicked.connect(lambda: self.summarize())
         close = QPushButton(self.tr("閉じる"))

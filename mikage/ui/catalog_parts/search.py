@@ -196,7 +196,7 @@ class SearchPart:
         n = listed.catalog.max_results
         if listed.total is not None:
             n = max(1, min(n, listed.total - listed.next_offset))
-        self.more_button.setText(self.tr("続きを読む（次の {n} 件）").format(n=n))
+        self.more_button.setText(self.tr("続きを取得（次の {n} 件）").format(n=n))
         self.more_button.show()
 
     def _add_records(self, records) -> None:

@@ -82,7 +82,7 @@ class ApiReferenceDialog(QDialog):
         self.example.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         rl.addWidget(self.example, 1)
         buttons = QHBoxLayout()
-        copy = QPushButton(self.tr("例をコピー（API の取り方つき）"))
+        copy = QPushButton(self.tr("例をコピー"))
         copy.setToolTip(self.tr("API の取り方の 2 行と例をクリップボードへ"))
         copy.clicked.connect(lambda: self.copy_example())
         console = QPushButton(self.tr("Python コンソールを開く"))

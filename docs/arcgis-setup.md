@@ -315,7 +315,7 @@ COMMIT;
 
 - 列を足すまでは前と同じ動き（分類 ID は使わない）。`TBL_TAXONOMY` に列があるときだけ、記録・範囲に ID を入れる
 - 分類の名前の変更・移動・削除で、記録に加えて確認範囲の種別も書き換わる（前は確認範囲は古い名前のままだった）
-- 列を足しただけでは、前からある分類・記録・範囲の ID は空のまま。下のツールか、プラグインの「分類体系の編集」→「その他」→「記録の種別をそろえる…」で入れる（入る値はどちらも同じ）
+- 列を足しただけでは、前からある分類・記録・範囲の ID は空のまま。下のツールか、プラグインの「分類体系の編集」→「その他」→「記録の種別を統一…」で入れる（入る値はどちらも同じ）
 - ダッシュボード・SQL で分類と記録を結ぶときは `TBL_OBSERVATION.CLASS_ID = TBL_TAXONOMY.CLASS_ID`、個体は `TBL_OBSERVATION.MEMBER_ID = TBL_TAXONOMY_MEMBER.MEMBER_ID`
 
 ### 既存の記録に分類 ID を入れる
@@ -334,7 +334,7 @@ COMMIT;
 5. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
 
 - 何度実行してもよい（2 回目からは足りないものだけ）。修正日時（`UPDATED_AT`）・更新者は変えない。モノの名前は書き換えない
-- 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別をそろえる…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations`・`--areas` で変えられる
+- 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別を統一…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations`・`--areas` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
 
 ## 観測記録に可動部の表を足す
@@ -356,7 +356,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 
 ## OSM の建物を取り込む（建物台帳・見通し）
 
-[建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し口すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。
+[建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し開口部すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。
 
 1. ブラウザで `tools/osm_buildings.html` を開く（ライブラリ不要。OSM のデータと背景の地図はネットから）
 2. 地図を四角く囲む（2 km 四方まで）か「いまの表示範囲」で範囲を決め、「OSM から読む」。読むもとは Overpass API（既定 `https://overpass-api.de/api/interpreter`、別のサーバーも可）か OSM API（`api.openstreetmap.org`、5 万点まで）。ネットにつながらない PC では、ほかで保存した `.osm`（XML）か Overpass の JSON を「ファイル」で読む

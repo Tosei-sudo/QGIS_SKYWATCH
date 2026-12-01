@@ -2228,14 +2228,14 @@ const SPEC = [
         WHERE,
         TJ("links", "組織の紐付けのテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_ORG_LINK。1 項目 × 1 組織で 1 行。なければ台帳は見られるが紐付けは使えない。役割: " + Object.entries(K.roles.orgLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
       ]) },
-    { key: "sight", label: "見通し（口・すき間から中が見える回）", doc: "見通し口すき間から中が見える回", help: "ドック「見通し」で、建物の口（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、口と見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。buildings を書いたら、ここには targets と radius だけでよい（openings・footprints・buildings3d・areaLinks は buildings の値を使う）。書かなければ口と遮蔽物は手入力、対象はその PC にだけ保存。口と対象は計画担当と判読担当が書く。3D と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
+    { key: "sight", label: "見通し（開口部・すき間から中が見える回）", doc: "見通し開口部すき間から中が見える回", help: "ドック「見通し」で、建物の開口部（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、開口部と見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。buildings を書いたら、ここには targets と radius だけでよい（openings・footprints・buildings3d・areaLinks は buildings の値を使う）。書かなければ開口部と遮蔽物は手入力、対象はその PC にだけ保存。開口部と対象は計画担当と判読担当が書く。3D と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
       field: O("sight", "見通し", [
         TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("targets", "見通しの対象のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_SIGHT_TARGET。役割: " + Object.entries(K.roles.sightTargets).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("footprints", "建物の平面形のレイヤー（ポリゴン）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "古い書き方（buildings があればそちら）。高さまでの箱にする。役割: " + Object.entries(K.roles.sightFootprints).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("buildings3d", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。LOD3 の扉・窓は壁の穴（口として選べる）。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("buildings3d", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。LOD3 の扉・窓は壁の穴（開口部として選べる）。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK。1 棟 × 1 地名で 1 行（1 棟が複数の地名に入ってよい）。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        N("radius", "建物を読む半径（m）", { min: 10, max: K.sightRadius[1], ph: String(K.sightRadius[0]), help: "見たい点からこの半径の建物と口を読む" }),
+        N("radius", "建物を読む半径（m）", { min: 10, max: K.sightRadius[1], ph: String(K.sightRadius[0]), help: "見たい点からこの半径の建物と開口部を読む" }),
       ]) },
     { key: "interests", label: "個人の関心地域・地点", doc: "個人の関心地域地点interests", help: "一人ひとりが自分の関心地点・関心地域を決め、新着画像のカードの「写っている地物」のいちばん上に出す（ドック「関心地域・地点」で編集）。footprintLayers とは別にここに 1 回だけ書き、すべてのカタログのカードに出る。属性はプラグインが知っているので fields・format は不要（名前を変えたときだけ）。",
       field: O("interests", "関心地域・地点", [
@@ -2374,7 +2374,7 @@ const SPEC = [
 const DOC_FILES = {
   "建物台帳buildings": "docs/features/buildings.md",
   "組織台帳organizations": "docs/features/organizations.md",
-  "見通し口すき間から中が見える回": "docs/features/plan.md",
+  "見通し開口部すき間から中が見える回": "docs/features/plan.md",
   "サインインsignin": "docs/admin/config-file.md",
   "ai物体検出クリック抽出": "docs/features/ai.md",
   "ai-結果外部aiプラグイン内の物体検出": "docs/features/ai.md",

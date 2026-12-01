@@ -178,8 +178,8 @@ def test_the_editors_menus_open_the_import_and_write_the_table(plugin, backups, 
     editor = p.docks["SatObsTaxonomy"]
     imports = [a.text() for a in editor.import_button.menu().actions()]
     exports = [a.text() for a in editor.export_button.menu().actions()]
-    assert imports == ["表から取り込み（CSV・Excel・レイヤー）…", "JSON から読み込み（今の分類体系と置き換え）…"]
-    assert exports == ["表に書き出し（CSV。取り込みのひな形にも）…", "JSON に保存（設定ファイルに書ける形）…"]
+    assert imports == ["表から取り込み（CSV・Excel・レイヤー）…", "JSON から取り込み（今の分類体系と置き換え）…"]
+    assert exports == ["表に書き出し（CSV。取り込みのひな形にも）…", "JSON で保存（設定ファイルの形）"]
     editor.import_button.menu().actions()[0].trigger()
     assert dock._taxonomy_import.isVisible()
     out = tmp_path / "分類.csv"

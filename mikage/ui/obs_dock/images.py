@@ -353,7 +353,7 @@ class ImagesPart:
         """「保存」「破棄」「元の画像に戻る」 for what is typed in the form: 'save', 'discard' or 'back' (also Esc)."""
         lines = [self.tr("入力中の「{t}」は未保存").format(t=title),
                  self.tr("保存: 元の画像（{n}）に記録してから移る").format(n=image_name),
-                 self.tr("破棄: 入力を捨てて移る")]
+                 self.tr("破棄: 入力を破棄して移動")]
         if can_return:
             lines.append(self.tr("元の画像に戻る: 移らずに入力を続ける"))
         return self._ask_about_typed(lines, self.tr("元の画像に戻る") if can_return else "")
@@ -393,7 +393,7 @@ class ImagesPart:
         """「保存」「破棄」「入力に戻る」 before `doing` (「クリック記録を止める」…): 'save', 'discard' or 'back' (also Esc)."""
         lines = [self.tr("入力中の「{t}」は未保存").format(t=title),
                  self.tr("保存: 記録してから{d}").format(d=doing),
-                 self.tr("破棄: 入力を捨てて{d}").format(d=doing),
+                 self.tr("破棄: 入力を破棄して{d}").format(d=doing),
                  self.tr("入力に戻る: {d}のをやめ、入力を続ける").format(d=doing)]
         return self._ask_about_typed(lines, self.tr("入力に戻る"))
 

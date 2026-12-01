@@ -109,7 +109,7 @@ class NewAreaDialog(QDialog):
         box.setContentsMargins(0, 0, 0, 0)
         self.ways = QButtonGroup(self)
         circle_row = QHBoxLayout()
-        self.circle = QRadioButton(self.tr("地点のまわりの円: 地点から"))
+        self.circle = QRadioButton(self.tr("地点中心の円: 半径"))
         self.radius = QSpinBox()
         self.radius.setRange(RADIUS_MIN, RADIUS_MAX)
         self.radius.setSingleStep(100)
@@ -153,7 +153,7 @@ class NewAreaDialog(QDialog):
         main.addWidget(self.problem)
         self.buttons = name_cancel(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok_button.setText(self.tr("作る（取り込みで保存）"))
+        self.ok_button.setText(self.tr("作成（取り込みで保存）"))
         self.buttons.accepted.connect(self.make)
         self.buttons.rejected.connect(self.reject)
         main.addWidget(self.buttons)
@@ -214,7 +214,7 @@ class NewAreaDialog(QDialog):
         way = self.way()
         if way == CIRCLE:
             points = sum(len(x.points) for x in self.lines)
-            text = self.tr("ファイルの地点 {n} 件を囲み、いちばん遠い地点から {r:,} m の円（あとで「組織」タブで直せます）").format(
+            text = self.tr("ファイルの地点 {n} 件を囲み、最も遠い地点から {r:,} m の円（あとで「組織」タブで直せます）").format(
                 n=points, r=self.radius.value())
             missing = [x.text for x in self.lines if not x.points]
             if missing:
@@ -310,7 +310,7 @@ class NewAreaDialog(QDialog):
     def make(self) -> None:
         drafts, problems = self.drafts()
         if problems or not drafts:
-            self.problem.setText("、".join(problems) or self.tr("作れる地名がない"))
+            self.problem.setText("、".join(problems) or self.tr("作成できる地名がない"))
             return
         self.chosen_callback(drafts)
         self.accept()

@@ -84,7 +84,7 @@ class ShapeReceiver(QObject):
         server = QTcpServer(self)
         server.setMaxPendingConnections(MAX_CONNECTIONS)
         if not server.listen(QHostAddress(QHostAddress.SpecialAddress.LocalHost), settings.port):
-            self.problem = errors.tagged(self.tr("ポート {p} で待ち受けられない。別の QGIS が受け取っているか、ほかのプログラムが使用中").format(
+            self.problem = errors.tagged(self.tr("ポート {p} で待ち受けられない。別の QGIS が受け取っているか、他のプログラムが使用中").format(
                 p=settings.port), "E110")
             QgsMessageLog.logMessage(self.tr("外部から図形を受け取る: ") + f"{self.problem}（{server.errorString()}）", LOG_TAG,
                                      Qgis.MessageLevel.Info, notifyUser=False)

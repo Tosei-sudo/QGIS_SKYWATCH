@@ -111,7 +111,7 @@ def test_appends_into_a_qgis_layer_through_the_field_map_and_takes_it_back(plugi
     assert d.target_select.currentText() == "レイヤー: 追加先"
     # By the names: NAME ← name, KIND ← kind; SIZE_M and NOTE have no field of their name.
     assert d.cell_text("NAME", "入力") == "name" and d.cell_text("SIZE_M", "入力") == "（空）"
-    assert [d.map_table.horizontalHeaderItem(i).text() for i in range(d.map_table.columnCount())] == ["追加先の列", "型", "まとめ方", "入力"]
+    assert [d.map_table.horizontalHeaderItem(i).text() for i in range(d.map_table.columnCount())] == ["追加先の列", "型", "結合方法", "入力"]
     d.set_rule("SIZE_M", "入力", ap.InputRule(ap.FIELDS, ["size"]))
     d.set_rule("NOTE", "入力", ap.InputRule(ap.EXPRESSION, expression="\"name\" || ':' || coalesce(\"memo\", '-')"))
     d.set_rule("KIND", "入力", ap.InputRule(ap.VALUE, value="7"))

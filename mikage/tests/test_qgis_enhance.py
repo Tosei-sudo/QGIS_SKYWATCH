@@ -564,7 +564,7 @@ def test_two_dates_sit_at_the_top_the_colour_scale_folded_and_the_wheel_scrolls(
         box.scale.setCurrentIndex(box.scale.findData("inferno"))
         assert box.title() == "着色（単バンド画像）: 熱"
         box.scale.setCurrentIndex(box.scale.findData("custom"))
-        assert box.title() == "着色（単バンド画像）: 好きな色"
+        assert box.title() == "着色（単バンド画像）: 任意の色"
         box.clear()
         dock.apply()
         assert box.title() == "着色（単バンド画像）: なし"

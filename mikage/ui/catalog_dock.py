@@ -268,7 +268,7 @@ class CatalogDock(
         row.addWidget(self.status, 1)
         # 分担 (`assignments`): who works which image, and only those nobody has taken.
         self.unworked_only = QCheckBox(self.tr("未着手のみ"))
-        self.unworked_only.setToolTip(self.tr("まだ誰も担当にしていない画像だけを一覧に出す（分担）"))
+        self.unworked_only.setToolTip(self.tr("まだ誰も担当にしていない画像のみ一覧に表示（分担）"))
         self.unworked_only.toggled.connect(lambda _on: self._apply_work_filter())
         row.addWidget(self.unworked_only)
         self.body.addLayout(row)
@@ -367,7 +367,7 @@ class CatalogDock(
             "copy": self.tr("選んだ画像のファイルのパスをクリップボードへ"),
             "layer": self.tr("一覧の画像の範囲を地物レイヤーとして追加（属性つき）"),
             "similar": self.tr("選んだ画像と同じ場所を写した画像を探す"),
-            "watch": self.tr("今の検索条件で新しい画像を見張る（新着画像の通知）"),
+            "watch": self.tr("今の検索条件で新しい画像を監視（新着画像の通知）"),
             "pick": self.tr("地図上の範囲をクリックして一覧の画像を選択"),
             "folder": self.tr("選んだ画像のフォルダをエクスプローラーで開く（パスの読み替えがあれば、読み替えた先にあるときはそちら。"
                               "画像ファイルはそのファイルを選んだ状態で）"),
@@ -421,7 +421,7 @@ class CatalogDock(
         emphasize(self.buttons["record"])
         # 「フットプリント」: how the listed images are drawn on the map (filled ones hid the images opened under them).
         self.footprint_box = QComboBox()
-        for text, style in ((self.tr("塗りつぶし"), "fill"), (self.tr("枠だけ"), "outline"), (self.tr("非表示"), "hidden")):
+        for text, style in ((self.tr("塗りつぶし"), "fill"), (self.tr("枠のみ"), "outline"), (self.tr("非表示"), "hidden")):
             self.footprint_box.addItem(text, style)
         self.footprint_box.setCurrentIndex(max(0, self.footprint_box.findData(settings.footprint_style())))
         self.footprint_box.setToolTip(self.tr("地図上の画像の範囲（フットプリント）の表示\n"

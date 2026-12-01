@@ -49,7 +49,10 @@ except ImportError:  # pragma: no cover
 ROOT = "listViews"
 #: Column titles renamed since a person may have kept an arrangement or a view naming them: old → new
 #: (2026-11-29, 用語の統一: 画像 ID・依頼 ID・名前).
-RENAMED_TITLES = {"画像ID": "画像 ID", "依頼ID": "依頼 ID", "撮像ID": "撮像 ID", "名称": "名前", "関連付け": "紐付け", "確からしさ": "確度"}
+RENAMED_TITLES = {"画像ID": "画像 ID", "依頼ID": "依頼 ID", "撮像ID": "撮像 ID", "名称": "名前", "関連付け": "紐付け", "確からしさ": "確度",
+                  # 2026-12-01 (文言の締め直し)
+                  "紐付けた人": "紐付け者", "担当にした日時": "担当日時", "解いた人": "解答者", "最後に記録": "最終記録", "この PC で": "表示状態",
+                  "見た日": "確認日", "使う所": "対象", "進み具合": "進捗", "まとめ方": "結合方法", "数えない": "除外", "難しさ": "難易度"}
 
 
 def renamed(title: Any, titles: list) -> Any:

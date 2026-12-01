@@ -129,8 +129,8 @@ def test_the_year_used_with_the_first_count_the_uncounted_and_the_pending():
     assert (u.initial, u.used, u.uncounted, u.pending, u.consumed, u.remaining) == (6, 2, 3, 2, 8, 10)
     assert [(s.shot.shot_id, s.state) for s in u.shots] == [
         ("taken", USED), ("noise", USED), ("missed", MISSED), ("gone", NO_ROWS), ("open", PENDING)]
-    assert u.text() == "OPT 1（全モード）: 年間 20 枚のうち 消費 8（当初 6）・見込み 2・数えない 3・残り 10（2026/9/1〜2027/8/31）"
-    assert u.text(12) == "OPT 1（全モード）: 年間 20 枚のうち 消費 8（当初 6）・見込み 2・今回 12・数えない 3・2 枚超過（2026/9/1〜2027/8/31）"
+    assert u.text() == "OPT 1（全モード）: 年間 20 枚のうち 消費 8（当初 6）・見込み 2・除外 3・残り 10（2026/9/1〜2027/8/31）"
+    assert u.text(12) == "OPT 1（全モード）: 年間 20 枚のうち 消費 8（当初 6）・見込み 2・今回 12・除外 3・2 枚超過（2026/9/1〜2027/8/31）"
     assert not u.low() and u.low(9)
     # The day planned again: its open shots are not 見込み (they are fitted again).
     again = usage_of(q, q.window(date(2026, 11, 8)), shots, rows, ("2026-11-08", "2026-11-08"))

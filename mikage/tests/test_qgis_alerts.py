@@ -644,7 +644,7 @@ def test_an_alert_is_put_out_at_once_and_logged_behind_again_when_it_failed(plug
     assert "通報の表へ記録中" in dialog.status.text()
     assert wait_for(lambda: dialog.relog_button.isVisibleTo(dialog))
     assert "出力済み。通報の表への記録に失敗" in dialog.status.text() and b.id not in dock.reported and not log.rows
-    assert any("記録し直す" in w.text() for w in iface.bar.items())
+    assert any("再記録" in w.text() for w in iface.bar.items())
     dialog.log_again()
     assert wait_for(lambda: "件を通報" in dialog.status.text())
     assert [r["attributes"]["OBS_ID"] for r in log.rows] == [b.id] and b.id in dock.reported

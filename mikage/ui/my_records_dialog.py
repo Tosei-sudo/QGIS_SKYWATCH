@@ -145,8 +145,8 @@ class MyRecordsDialog(QDialog):
         self.modes.setTabToolTip(1, tr("1 行 1 画像（自分の記録の件数・最後に記録した日時）。作業した画像の履歴"))
         self.modes.currentChanged.connect(lambda _i: self.render())
         row.addWidget(self.modes)
-        self.others_only = QCheckBox(tr("ほかの人が変えた記録のみ"))
-        self.others_only.setToolTip(tr("記録したあとで、ほかの人が更新した記録だけ"))
+        self.others_only = QCheckBox(tr("他の人が変更した記録のみ"))
+        self.others_only.setToolTip(tr("記録したあとで、他の人が更新した記録だけ"))
         self.others_only.toggled.connect(lambda _on: self.render())
         row.addWidget(self.others_only)
         self.deleted = QCheckBox(tr("削除済みも表示"))
@@ -155,7 +155,7 @@ class MyRecordsDialog(QDialog):
         row.addStretch(1)
         self.reload_button = QPushButton(tr("最新を取得"))
         self.reload_button.setAutoDefault(False)
-        self.reload_button.setToolTip(tr("最新の記録を取得（ほかの人の変更も）"))
+        self.reload_button.setToolTip(tr("最新の記録を取得（他の人の変更も）"))
         self.reload_button.clicked.connect(lambda: self.reload(force=True))
         row.addWidget(self.reload_button)
         layout.addLayout(row)
@@ -166,7 +166,7 @@ class MyRecordsDialog(QDialog):
         font.setBold(True)
         self.summary.setFont(font)
         row.addWidget(self.summary, 1)
-        for color, text in ((REPORTED_ROW, tr("通報済み")), (OTHERS_ROW, tr("ほかの人が変更")), (WAITING_ROW, tr("送信待ち"))):
+        for color, text in ((REPORTED_ROW, tr("通報済み")), (OTHERS_ROW, tr("他の人が変更")), (WAITING_ROW, tr("送信待ち"))):
             chip = QLabel(text)
             chip.setStyleSheet(f"background: {color}; color: #1f2937; padding: 1px 6px; border-radius: 3px;")
             row.addWidget(chip)
@@ -194,7 +194,7 @@ class MyRecordsDialog(QDialog):
         self.image_button = self._button(tr("画像を開く"), tr("選んだ画像を開く（開いていなければ前回のファイルか画像カタログから）"),
                                          lambda: self.open_row(self.table.currentRow()))
         self.bulk_button = self._button(tr("一括編集…"), tr("選んだ記録の種別・活動・確度をまとめて変更（画像は開かない）"), lambda: self.bulk_edit())
-        self.remove_button = self._button(tr("選んだ記録を削除…"), tr("選んだ記録をまとめて削除（確認あり）"), lambda: self.remove())
+        self.remove_button = self._button(tr("削除…"), tr("選んだ記録をまとめて削除（確認あり）"), lambda: self.remove())
         self.restore_button = self._button(tr("復元"), tr("選んだ削除済みの記録を元に戻す"), lambda: self.restore())
         self.alert_button = self._button(tr("通報に追加"), tr("選んだ記録を通報文に追加"), lambda: self.add_to_alerts())
         self.event_button = self._button(tr("イベントに追加"), tr("選んだ記録を対応中のイベントに追加"), lambda: self.add_to_event())
@@ -420,14 +420,14 @@ class MyRecordsDialog(QDialog):
                 self._row_keys.append(f"o:{o.id}")
                 self._row_records.append([o])
         else:
-            heads = [tr("撮像日時"), tr("画像"), tr("記録"), tr("大分類ごと"), tr("最後に記録"), tr("この PC で")]
+            heads = [tr("撮像日時"), tr("画像"), tr("記録"), tr("大分類ごと"), tr("最終記録"), tr("表示状態")]
             self.table.setColumnCount(len(heads))
             self.table.setHorizontalHeaderLabels(heads)
             self.table.setRowCount(len(images))
             for r, i in enumerate(images):
                 living = [o for o in i.records if o.deleted_at is None]
                 entry = open_ids.get(i.image_id)
-                state = "" if entry is None else tr("開いている") if entry.file else tr("ファイルなしで一覧")
+                state = "" if entry is None else tr("表示中") if entry.file else tr("一覧のみ")
                 cells = [local_time(i.image_time) if i.image_time is not None else "", i.image_name, tr("{n} 件").format(n=len(living)),
                          roots_text(i.roots), local_time(i.last_made), state]
                 others = any(changed_by_other(o, me) for o in living)
@@ -453,8 +453,8 @@ class MyRecordsDialog(QDialog):
 
     def _put(self, r: int, cells: list, gone: bool, waiting: bool, reported: bool, others: bool, tip: str) -> None:
         color = WAITING_ROW if waiting else REPORTED_ROW if reported else OTHERS_ROW if others else None
-        why = self.tr("送信待ち（まだ送っていない）") if waiting else self.tr("通報済み") if reported else \
-            self.tr("ほかの人が記録のあとで変更") if others else ""
+        why = self.tr("送信待ち（未送信）") if waiting else self.tr("通報済み") if reported else \
+            self.tr("記録後に他の人が変更") if others else ""
         for c, text in enumerate(cells):
             item = QTableWidgetItem("" if text is None else str(text))
             if gone:

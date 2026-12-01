@@ -430,7 +430,7 @@ def test_no_room_is_tried_again_once_room_is_made(share, monkeypatch):
     assert tried == [path] and q.given_up(path) == NO_ROOM
     q.request([layer])
     assert tried == [path] and q.pending() == []
-    # 「使っていないコピーを消去」: tried again.
+    # 「未使用のコピーを消去」: tried again.
     local_copy_io.clear_unused()
     q.request([layer])
     assert wait_for(lambda: len(tried) == 2, 10000)

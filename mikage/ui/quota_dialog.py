@@ -34,8 +34,8 @@ from .docks import name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
 
-QUOTA_COLUMNS = ("センサー", "モード", "年間上限", "年の始まり", "期間", "当初", "撮像済み", "数えない", "見込み", "残り", "ペース", "メモ")
-SHOT_COLUMNS = ("対象日", "撮像時刻", "システム", "衛星", "モード", "依頼", "枚数", "状態", "数えない", "理由", "画像 ID")
+QUOTA_COLUMNS = ("センサー", "モード", "年間上限", "年の始まり", "期間", "当初", "撮像済み", "除外", "見込み", "残り", "ペース", "メモ")
+SHOT_COLUMNS = ("対象日", "撮像時刻", "システム", "衛星", "モード", "依頼", "枚数", "状態", "除外", "理由", "画像 ID")
 #: How far back the years go (0: the year of the day chosen).
 YEARS_BACK = 3
 COLORS = {USED: "#16a34a", PENDING: "#2563eb", MISSED: "#6b7280", REJECTED: "#6b7280", NO_ROWS: "#6b7280"}
@@ -52,7 +52,7 @@ class UncountedDialog(QDialog):
     def __init__(self, shots: list, parent=None):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(self.tr("数えない"))
+        self.setWindowTitle(self.tr("上限から除外"))
         form = QFormLayout(self)
         self.count = QSpinBox()
         if len(shots) == 1:
@@ -60,10 +60,10 @@ class UncountedDialog(QDialog):
             self.count.setRange(1, most)
             self.count.setValue(shots[0].uncounted or most)
             self.count.setSuffix(self.tr(" 枚（{n} 枚のうち）").format(n=shots[0].scenes))
-            form.addRow(self.tr("数えない枚数"), self.count)
+            form.addRow(self.tr("除外する枚数"), self.count)
         else:
             self.count.hide()
-            form.addRow(self.tr("数えない枚数"), QLabel(self.tr("選んだ {n} 件の撮像の枚数すべて").format(n=len(shots))))
+            form.addRow(self.tr("除外する枚数"), QLabel(self.tr("選んだ {n} 件の撮像の枚数すべて").format(n=len(shots))))
         self.reason = QComboBox()
         self.reason.setEditable(True)
         self.reason.addItems([self.tr(r) for r in UNCOUNTED_REASONS])
@@ -140,11 +140,11 @@ class QuotaDialog(QDialog):
         self.quota_columns = column_menus("quotas", self.quota_table, self)
         self.shot_columns = column_menus("quota-shots", self.shot_table, self)
         hand = QHBoxLayout()
-        self.uncount_button = QPushButton(self.tr("数えない…"))
-        self.uncount_button.setToolTip(self.tr("選んだ撮像の枚数を年間の消費に数えない（ノイズ・ジャミングなどでシステムが数えないもの）。撮像の範囲に記録"))
+        self.uncount_button = QPushButton(self.tr("除外…"))
+        self.uncount_button.setToolTip(self.tr("選んだ撮像の枚数を年間の消費から除外（ノイズ・ジャミングなどでシステムが数えないもの）。撮像の範囲に記録"))
         self.uncount_button.clicked.connect(self.uncount)
-        self.count_button = QPushButton(self.tr("数えるに戻す"))
-        self.count_button.setToolTip(self.tr("選んだ撮像の「数えない」を消す"))
+        self.count_button = QPushButton(self.tr("除外を解除"))
+        self.count_button.setToolTip(self.tr("選んだ撮像の除外を解除"))
         self.count_button.clicked.connect(self.count_again)
         for b in (self.uncount_button, self.count_button):
             hand.addWidget(b)
@@ -228,7 +228,7 @@ class QuotaDialog(QDialog):
             if pace is not None:
                 cell = items[QUOTA_COLUMNS.index("ペース")]
                 cell.setToolTip(plain_tip(u.pace_text(min(day, u.window.last)) + self.tr(
-                    "。{p}% を超えると、優先度「低」「最低」の依頼はほかのモードを先に試す").format(p=round(PACE_AHEAD * 100))))
+                    "。{p}% を超えると、優先度「低」「最低」の依頼は他のモードを先に試す").format(p=round(PACE_AHEAD * 100))))
                 if u.ahead(min(day, u.window.last)):
                     cell.setForeground(QBrush(QColor("#b45309")))
             items[0].setToolTip(plain_tip(u.text()))
@@ -285,13 +285,13 @@ class QuotaDialog(QDialog):
         reason = ask.reason.currentText().strip() or None
         one = len(chosen) == 1
         self._save([(u.shot.object_id, {"uncounted": ask.count.value() if one else u.scenes, "uncountedReason": reason}) for u in chosen],
-                   self.tr("{n} 件の撮像を数えないに").format(n=len(chosen)))
+                   self.tr("{n} 件の撮像を上限から除外").format(n=len(chosen)))
 
     def count_again(self) -> None:
         chosen = [u for u in self.selected() if u.shot.uncounted]
         if chosen:
             self._save([(u.shot.object_id, {"uncounted": None, "uncountedReason": None}) for u in chosen],
-                       self.tr("{n} 件の撮像を「数える」に変更").format(n=len(chosen)))
+                       self.tr("{n} 件の撮像の除外を解除").format(n=len(chosen)))
 
     def _save(self, changes: list, what: str) -> None:
         if self.task is not None:

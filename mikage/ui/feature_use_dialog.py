@@ -113,7 +113,7 @@ class FeatureUseDialog(QDialog):
         self.role.addItem(tr("すべての人"), "")
         for r in roles.ROLES:
             self.role.addItem(tr(r.name), r.code)
-        self.role.addItem(tr("担当を選んでいない人"), fu.NO_ROLE)
+        self.role.addItem(tr("担当なし"), fu.NO_ROLE)
         row.addWidget(self.role)
         row.addWidget(QLabel(tr("表示")))
         self.kind = QComboBox()
@@ -153,7 +153,7 @@ class FeatureUseDialog(QDialog):
         self.source_label.setWordWrap(True)
         layout.addWidget(self.source_label)
         bottom = QHBoxLayout()
-        self.export_button = QPushButton(tr("CSV に書き出し…"))
+        self.export_button = QPushButton(tr("CSV で保存"))
         self.export_button.clicked.connect(lambda _on=False: self.export())
         bottom.addWidget(self.export_button)
         bottom.addStretch(1)
@@ -175,7 +175,7 @@ class FeatureUseDialog(QDialog):
         lines = []
         if s.source is not None:
             lines.append(tr("読み込み元: 使われ方の表（全員分） {u}").format(u=s.source.url))
-            sent = datetime.fromtimestamp(k.last_sent).strftime("%Y-%m-%d %H:%M") if k.last_sent else tr("この起動ではまだ")
+            sent = datetime.fromtimestamp(k.last_sent).strftime("%Y-%m-%d %H:%M") if k.last_sent else tr("未送信（この起動）")
             lines.append(tr("この PC の送信: {w}（{m:g} 分ごと）・未送信 {n} 行").format(w=sent, m=s.send_minutes, n=k.store.waiting()))
             if k.last_error:
                 lines.append(tr("送信に失敗: {e}").format(e=k.last_error))
@@ -316,7 +316,7 @@ class FeatureUseDialog(QDialog):
         helps.setSortingEnabled(False)
         helps.clear()
         for h in w.helps:
-            kind = tr("見つからなかった検索") if h.kind == fu.HELP_MISS else tr("読んだ節")
+            kind = tr("該当なしの検索") if h.kind == fu.HELP_MISS else tr("閲覧した節")
             helps.addTopLevelItem(_row([kind, h.text, h.count, len(h.people)], {2, 3}))
         # The searches that found nothing first (the most people first within each kind: a stable sort keeps it).
         helps.setSortingEnabled(True)
@@ -337,4 +337,4 @@ class FeatureUseDialog(QDialog):
         else:
             text, count = fu.wait_csv(self.waits), len(self.waits.lines) + len(self.waits.helps)
         problem = save_text(path, text, encoding="utf-8-sig", newline="", what="feature-use", count=count)
-        self.status.setText(problem or tr("保存した: {p}").format(p=path))
+        self.status.setText(problem or tr("保存: {p}").format(p=path))

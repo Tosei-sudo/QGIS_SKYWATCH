@@ -113,9 +113,9 @@ def test_the_search_goes_from_hit_to_hit_and_section_to_section(monkeypatch):
     # Round at the ends, saying so.
     dialog.previous_button.click()
     dialog.previous_button.click()
-    assert dialog.hits_label.text() == f"{n} / {n} 件（最後に戻りました）"
+    assert dialog.hits_label.text() == f"{n} / {n} 件（末尾に戻る）"
     dialog.next_button.click()
-    assert dialog.hits_label.text() == f"1 / {n} 件（最初に戻りました）"
+    assert dialog.hits_label.text() == f"1 / {n} 件（先頭に戻る）"
     # F3 / Shift+F3 in the page too, Ctrl+F back to the box with its words selected.
     dialog.page.setFocus()
     QTest.keyClick(dialog.page, Qt.Key.Key_F3)

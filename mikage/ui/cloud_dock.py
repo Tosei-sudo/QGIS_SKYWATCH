@@ -67,7 +67,7 @@ class CloudDock(PluginDock):
         self.source.setWordWrap(True)
         self.body.addWidget(self.source)
         load_row = QHBoxLayout()
-        self.load_button = QPushButton(self.tr("読み込み"))
+        self.load_button = QPushButton(self.tr("取得"))
         self.load_button.setToolTip(self.tr("設定した雲量予報を表示（地図の表示範囲の分を取得）"))
         self.load_button.clicked.connect(self.load)
         self.open_button = QPushButton(self.tr("ファイルを開く…"))

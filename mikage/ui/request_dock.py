@@ -818,7 +818,7 @@ class RequestDock(PluginDock):
         if self.form is not None:
             self.form.close()
         batch = {"items": items, "names": names, "title": self.tr("依頼文から {n} 件").format(n=len(items)),
-                 "text": self.tr("依頼文の地名 {n} 件（地名ごとに 1 件。名前と範囲は地名ごと、ほかの項目はここで全件に）").format(n=len(items))}
+                 "text": self.tr("依頼文の地名 {n} 件（地名ごとに 1 件。名前と範囲は地名ごと、他の項目はここで全件に）").format(n=len(items))}
         self.form = RequestForm(self.iface, template, lambda t: self._save_batch(t, items), self.known(), self,
                                 satellites=self.satellites, batch=batch)
         self.form.show()
@@ -916,7 +916,7 @@ class RequestDock(PluginDock):
         r = self.chosen
         if r is None or self.denied("requests.edit"):
             return
-        if not ask_no(self, self.tr("撮像依頼の削除"), self.tr("「{name}」を削除。ほかの人の一覧からも消え、復元できない").format(name=r.name),
+        if not ask_no(self, self.tr("撮像依頼の削除"), self.tr("「{name}」を削除。他の人の一覧からも消え、復元できない").format(name=r.name),
                       yes=self.tr("削除")):
             return
         repo = self.repository()
@@ -930,7 +930,7 @@ class RequestDock(PluginDock):
             if self.chosen is not None and self.chosen.id == r.id:
                 self.chosen = None
             self.render()
-            gone = self.tr("「{name}」を削除").format(name=r.name) if count else self.tr("「{name}」は台帳になし（ほかの人が削除済み）").format(name=r.name)
+            gone = self.tr("「{name}」を削除").format(name=r.name) if count else self.tr("「{name}」は台帳になし（他の人が削除済み）").format(name=r.name)
             self.status.setText(gone)
             self.read_done.emit()
 

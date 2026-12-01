@@ -102,7 +102,7 @@ def test_the_roofs_heights_and_holes():
     roofs = [p for f in made.faces if f["kind"] == "roof" for p in f["rings"][0]]
     assert max(p[2] for p in roofs) == pytest.approx(14.0) and min(p[2] for p in roofs) == pytest.approx(9.0)
     assert [p.id for p in made.placed] == ["o2", "o1", "o4"]
-    assert made.notes == ["口 o3 はほかの口と重なる"]
+    assert made.notes == ["開口部 o3 は他の開口部と重なる"]
     # The gable wall's door below the roof's line; the tall one stopped under the eaves.
     o2, o1, o4 = made.placed
     assert o1.top_z == pytest.approx(10.0) and o1.bottom_z == pytest.approx(0.1)

@@ -106,7 +106,7 @@ def test_words_choose_the_operation_and_the_button_does_it(plugin, records):
     tomorrow = p.feature(Chat).today() + timedelta(days=1)
     assert r.operation.key == "planFiles" and r.systems == ["SYS-A"] and r.period == (tomorrow, tomorrow)
     assert card.title.text() == "操作: 撮像計画ファイル出力"
-    assert card.how.text() == "言葉から" and card.run_button.text() == "開いて計算" and card.run_button.isEnabled()
+    assert card.how.text() == "キーワードで判定" and card.run_button.text() == "開いて計算" and card.run_button.isEnabled()
     assert card.system.currentData() == "SYS-A" and card.first.value() == tomorrow and not card.last.isVisibleTo(card)
     assert "書き出しは" in card.will.text()
     # Nothing done before the button.
@@ -169,7 +169,7 @@ def test_the_model_chooses_apart_from_the_tables(plugin, records):
     card = send(dock, "東京のあたりを地図に")
     assert card.reading is None and not card.run_button.isVisibleTo(card) and "合う操作も見つからず" in card.state.text()
     card.operation.setCurrentIndex(card.operation.findData("jump"))
-    assert card.chosen().operation.key == "jump" and card.place.text() == "東京" and card.how.text() == "選び直し"
+    assert card.chosen().operation.key == "jump" and card.place.text() == "東京" and card.how.text() == "再選択"
     assert not [r for r in records if r[0] == "command"]
 
 
@@ -232,7 +232,7 @@ def test_a_card_pressed_after_the_roles_changed_does_what_they_allow_now(plugin,
     monkeypatch.setattr(p, "allows", lambda feature: feature != "撮像計画ファイル出力")
     card.run_button.click()
     assert not card.finished and not p.docks["SatObsPlanFiles"].isVisible()
-    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 はいまは使えない（組織の設定・担当）［E206］"
+    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 は現在は使えない（組織の設定・担当）［E206］"
 
 
 def test_every_operation_has_a_feature_that_runs_it():

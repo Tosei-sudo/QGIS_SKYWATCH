@@ -139,7 +139,7 @@ class GeoFixPanel(QDialog):
         self.look = QLabel()
         self.look.setWordWrap(True)
         layout.addWidget(self.look)
-        self.typed = QCheckBox(tr("撮像方向を入力する"))
+        self.typed = QCheckBox(tr("撮像方向を入力"))
         self.typed.toggled.connect(self._typed_toggled)
         layout.addWidget(self.typed)
         form = QFormLayout()
@@ -181,7 +181,7 @@ class GeoFixPanel(QDialog):
         self.off = QPushButton(tr("補正を解除"))
         self.off.setToolTip(tr("この画面だけ、ファイルの位置に戻す（保存した補正は残る）"))
         self.off.clicked.connect(lambda _on=False: controller.take_off())
-        self.records = QPushButton(tr("記録を合わせる…"))
+        self.records = QPushButton(tr("記録の位置合わせ…"))
         self.records.setToolTip(tr("この画像の記録を、補正した画像が示す位置へ動かす"))
         self.records.clicked.connect(lambda _on=False: controller.offer_records(asked=True))
         self.forget = QPushButton(tr("保存した補正を削除"))
@@ -572,9 +572,9 @@ class LayerFix(QObject):
             return
         box = QMessageBox(self.panel or self.iface.mainWindow())
         box.setWindowTitle(tr(ENTRY))
-        box.setText(tr("この画像の記録 {n} 件が、補正した画像の示す位置からずれている（自分 {own} 件、ほかの人 {others} 件）。"
+        box.setText(tr("この画像の記録 {n} 件が、補正した画像の示す位置からずれている（自分 {own} 件、他の人 {others} 件）。"
                        "補正に合わせて動かす？").format(n=len(moves), own=own, others=others))
-        include = QCheckBox(tr("ほかの人の記録も動かす"))
+        include = QCheckBox(tr("他の人の記録も移動"))
         include.setEnabled(others > 0)
         box.setCheckBox(include)
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
@@ -674,7 +674,7 @@ class LayerFix(QObject):
                     look_text = tr("撮像方向（{src}）: {text}").format(src=tr("入力") if look.source == "typed" else tr("ファイル"),
                                                                  text=look.text())
                 else:
-                    look_text = tr("撮像方向がファイルから分からない。地形の補正には「撮像方向を入力する」で入力"
+                    look_text = tr("撮像方向がファイルから分からない。地形の補正には「撮像方向を入力」で入力"
                                    "（衛星の方角の初期値は{hint}）").format(hint=tr("画像の向きから {d}（{a:.0f}°）").format(
                                        d=compass(hint), a=hint) if hint is not None else tr("なし"))
             except geo_fix_io.GeoFixError as error:

@@ -84,7 +84,7 @@ class InterestsDock(PluginDock):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
-        self.reload_button.setToolTip(self.tr("最新の関心地域と地点を取得（ほかの PC での変更も）"))
+        self.reload_button.setToolTip(self.tr("最新の関心地域と地点を取得（他の PC での変更も）"))
         self.reload_button.clicked.connect(lambda: self.book.load())
         top.addWidget(self.search, 1)
         top.addWidget(self.reload_button)
@@ -112,8 +112,8 @@ class InterestsDock(PluginDock):
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ地物の形から新しく作成（点は地点、面は地域）"), self.from_selection, False),
             ("delete", self.tr("削除"), self.tr("選んだものを削除"), self.delete, False),
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだものへ地図を移動（ダブルクリックでも）"), self.zoom, False),
-            ("map", self.tr("地図に表示"), self.tr("「関心地点」「関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"), self._map_toggled, True),
-            ("org", self.tr("共有の地域にする…"), self.tr("選んだ地域を共有の関心地域として登録（「共有」のタブで名前・カテゴリーなどを入れて保存。自分の地域は残る）"),
+            ("map", self.tr("地図に表示"), self.tr("「関心地点」「関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"), self._map_toggled, True),
+            ("org", self.tr("共有の地域に登録…"), self.tr("選んだ地域を共有の関心地域として登録（「共有」のタブで名前・カテゴリーなどを入れて保存。自分の地域は残る）"),
              self.to_org, False),
         ]:
             b = QPushButton(text)
@@ -160,7 +160,7 @@ class InterestsDock(PluginDock):
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(lambda _on=False: self.save())
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(self.tr("新しいものは捨て、選んだものは保存した状態に戻す"))
+        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選んだものは保存した状態に戻す"))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         actions.addStretch(1)
         actions.addWidget(self.save_button)
@@ -562,7 +562,7 @@ class InterestsDock(PluginDock):
         chosen = self.chosen()
         if not chosen:
             return
-        names = "、".join(i.name for i in chosen[:5]) + (self.tr(" ほか {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
+        names = "、".join(i.name for i in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if confirm and not ask_no(self, self.tr("関心地域・地点の削除"), self.tr("{names} を削除（復元できない）").format(names=names), yes=self.tr("削除")):
             return
         self._saving = True

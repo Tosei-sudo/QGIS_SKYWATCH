@@ -104,7 +104,7 @@ class AlertsPart:
         # What met the rules: the movable parts' change (ブーム 伏せ→起立), else the activity.
         whats = [("・".join(i.parts_met) or i.record.activity) for i in items[:3]]
         names = "・".join(f"{i.record.object_name}（{w}）" if w else i.record.object_name for i, w in zip(items, whats))
-        more = self.tr(" ほか {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
+        more = self.tr(" 他 {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
         widget = bar.createMessage(self.tr("注目の記録"), self.tr("通報の条件に合う記録: {r}{m}").format(r=names, m=more))
         button = QPushButton(self.tr("通報文を作成"))
 

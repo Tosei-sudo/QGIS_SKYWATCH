@@ -343,7 +343,7 @@ class DataChat(QObject):
         def failed(message: str) -> None:
             answer.sentence, answer.by_model = plain, False
             if message != "取消":
-                answer.notes.append(self.tr("答えの文を作れなかった（{m}）。プログラムの文にした").format(m=message))
+                answer.notes.append(self.tr("答えの文を作成できない（{m}）。プログラムの文で回答").format(m=message))
             self._followed(answer)
             finish()
 
