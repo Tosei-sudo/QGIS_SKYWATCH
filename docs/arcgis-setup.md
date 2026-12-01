@@ -7,10 +7,11 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `mikage_schema.py` | テーブル・属性の定義（docs/admin/esri-tables.md の表と同じ。テストで照合） | 標準ライブラリだけ |
 | `create_tables.py` | テーブル・フィーチャクラスを作る・足りない属性を足す・インデックス・権限 | ArcGIS Pro の ArcPy |
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
-| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）を見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
+| `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）か PLATEAU の CityGML を建物台帳と見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)・[PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
+| `plateau_buildings.py` | PLATEAU の CityGML（建物）を読む（`import_buildings.py --plateau` が使う。データカタログからの取得も） | 標準ライブラリだけ |
 | `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
-どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。3 つのファイルは同じフォルダに置く。
+どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。`.py` のファイルは同じフォルダに置く（`import_buildings.py` は `mikage_schema.py` と `plateau_buildings.py` を読む）。
 
 ```bat
 set PROPY="C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat"
@@ -406,6 +407,61 @@ OSM のデータは ODbL（© OpenStreetMap contributors）。表やそこから
 - 屋根の形のない建物の 3D（OSM・ArcGIS Pro で作ったもの）はそのまま。マルチパッチの書き方は上の取り込みと同じ（`--method`）
 - `--dry-run` で数（屋根の形のある建物・口）と形のメモだけ出す。`TBL_BUILDING` に `ROOF_SHAPE` がなければ止まる（`create_tables.py` をもう一度実行する）
 
+## PLATEAU の建物を取り込む（建物台帳・見通し）
+
+国土交通省の 3D 都市モデル（Project PLATEAU）の建物を、OSM と同じ表（建物台帳・3D・口・地名との紐付け・変更の記録）に入れる（2026-12-01 tsudo「プラトーも取り込めるようにしたい。取得方法は、サイト作るのではなく、既存のプラットフォームから取得し、ミカゲもしくはArcPyから流し込む感じ？」）。質問カードの答え:
+
+- 流し込みは **ArcPy から**（`import_buildings.py --plateau`。プラグインの画面はない）。ArcGIS Pro は Data Interoperability 拡張機能がないと CityGML を読めないので、スクリプトが CityGML を標準ライブラリで読む（`plateau_buildings.py`）
+- OSM で入れた建物と同じ場所の PLATEAU の建物は **PLATEAU で上書き**（下の「OSM の建物との重なり」）
+
+### データを用意する
+
+どれか 1 つ:
+
+1. **市区町村の zip**: G空間情報センター（<https://www.geospatial.jp/ckan/>）で「3D都市モデル（Project PLATEAU）」と市区町村名を探し、CityGML の zip（`13101_chiyoda-ku_city_2024_citygml_1_op.zip` のような名前）を落とす。展開しなくてよい（展開したフォルダーでもよい）。大きな市の zip は数 GB になる。建物は中の `udx/bldg/<メッシュ番号>_bldg_6697_op.gml`（3 次メッシュ、約 1 km 四方ごと）で、`--mesh` でメッシュを選ぶ（6 桁の 2 次メッシュを渡すとその中の全部）
+2. **gml を 1 つ**: zip の中の `udx/bldg/…_bldg_….gml` を 1 つ渡す
+3. **データカタログから落とす**（`--fetch-plateau`）: PLATEAU のデータカタログ（`https://api.plateauview.mlit.go.jp/datacatalog/`。登録は要らない）でメッシュ番号か範囲（西,南,東,北 の経度・緯度）の建物の gml を探し、新しい年度のものを落として読む（1 メッシュ 1〜40 MB ほど）。ArcGIS Pro の PC からネットに出られるとき。落としたファイルは読んだら消す（`--download-to <フォルダー>` で残す。もう一度実行すると落としてあるものは使う）
+
+```bat
+%PROPY% import_buildings.py --plateau D:\plateau\13101_chiyoda-ku_city_2024_citygml_1_op.zip --mesh 53394525,53394526 --workspace C:\gis\connections\mikage_owner.sde --check
+%PROPY% import_buildings.py --plateau D:\plateau\13101_chiyoda-ku_city_2024_citygml_1_op.zip --mesh 53394525,53394526 --workspace C:\gis\connections\mikage_owner.sde
+%PROPY% import_buildings.py --fetch-plateau 53394525 --workspace C:\gis\connections\mikage_owner.sde --check
+%PROPY% import_buildings.py --fetch-plateau 139.75,35.67,139.77,35.69 --download-to D:\plateau\dl --workspace C:\gis\connections\mikage_owner.sde
+```
+
+`--check` は OSM のときと同じ（表には書かない）。読んだ gml ごとの建物の数、入れない建物（3D の面がないなど）、ID を引き継ぐ建物も出る。範囲（`--fetch-plateau` の西,南,東,北）で探したときは、平面形の中心がその範囲に入る建物だけ入れる。メッシュ番号は zip の中のファイル名か、地理院地図などの「地域メッシュ」で見る。1 回に入れるのは数メッシュ（数千〜数万棟）までにする（全部の建物を 1 回の編集で書くため）。
+
+### 読み方
+
+| 項目 | どう作るか |
+| --- | --- |
+| ID | `BUILDING_ID` は `PLATEAU-` + PLATEAU の建物 ID（`uro:buildingID`。例 `PLATEAU-13101-bldg-12345`）。ないときは `gml:id`。口は `PLATEAU-` + 扉・窓の `gml:id` |
+| 平面形 | `bldg:lod0FootPrint`（なければ `lod0RoofEdge`、LOD1 の底、LOD2 の地面の面）。穴のある外形も |
+| 3D | いちばん細かい LOD（1〜3）の面。LOD1 は箱、LOD2 は屋根・壁・地面の面、LOD3 はさらに細かい面。部分（`bldg:BuildingPart`）・付属物の面も。屋内（LOD4）は読まない。テクスチャーは読まない |
+| 扉・窓（LOD3） | 壁の `bldg:Door`・`bldg:Window` を口（`TBL_BUILDING_OPENING`、種類「扉」「窓」、開閉「不明」）にする。PLATEAU の壁は扉・窓の所が空いているので、扉・窓の面を入れなければ 3D の穴になる。口の線は扉・窓の水平にいちばん離れた 2 点、下端・上端は足もとから、向きは建物の外向き |
+| 高さ | 3D の面の高さの幅（いちばん高い所 − 地面）。計測高さ（`bldg:measuredHeight`）とは数 cm しか違わない。台帳の高さと 3D の高さが違うとプラグインが屋根を上げ下げするので、3D に合わせる。高さのもとは「PLATEAU（計測高さ）」。計測高さが不明（-9999）の建物は PLATEAU の LOD1 が仮の 3 m の箱で、高さのもとは「PLATEAU（高さは不明。LOD1 は仮の高さ）」 |
+| 軒の高さ | 屋根の面のいちばん低い所（LOD2 があれば LOD2 の屋根。LOD1 は高さと同じ） |
+| 屋根の形 | 空にする（`ROOF_SHAPE`・`ROOF_DIRECTION`）。見通しは PLATEAU の 3D を使う（屋根の形が台帳にあると、3D の行を使わずに数値から形を作るため）。手で直していればそのまま |
+| 階数 | `bldg:storeysAboveGround`（9999 は不明で空） |
+| 地面の標高 | 3D のいちばん低い所（T.P.、東京湾平均海面からの高さ）を `BASE_ELEVATION` に。3D もその高さに置く。`--dem` は使わない |
+| 用途 | `bldg:usage` のコード（401 業務施設・411 住宅・431 運輸倉庫施設・441 工場 など。zip かフォルダーに `codelists/Building_usage.xml` があればその名前）を、OSM の `building` の値（`office`・`house`・`warehouse`・`industrial` など）に直してカテゴリーの英語名（`CATEGORY_NAME_EN`）と、合わなければ PLATEAU の用途の名前をカテゴリー名（`CATEGORY_NAME`。例「工場」）と突き合わせる |
+| 出典 | `SOURCE` は「PLATEAU 千代田区 2024年度」（データカタログの市区町村名か、zip の名前の「13101 chiyoda-ku」と年度。gml だけでは市区町村コード）、`SOURCE_DATE` と状態の確認日はデータの作成日（`core:creationDate` のいちばん新しい日）。変更の記録の確認のもとは「取り込み（PLATEAU 千代田区 2024年度 2024-01-10）」 |
+| 座標 | EPSG:6697（JGD2011 の緯度経度＋標高）を WGS84 としてそのまま使う（違いは数 cm） |
+
+### OSM の建物との重なり
+
+外形が「小さいほうの外形の半分以上」重なる建物を同じ建物と見る（2026-12-01 tsudo の質問カード「PLATEAU で上書き」）:
+
+- PLATEAU の取り込み: 台帳に同じ ID（`PLATEAU-…`）がなければ、重なる OSM か PLATEAU から入れた建物（ID が `OSM-` か、出典が「OSM」「PLATEAU」で始まる。解体済みは除く）の **ID を引き継いで** 値と 3D を PLATEAU にする（手で直した項目・メモ・口の開閉は残る。OSM の扉の口も残る）。1 つの建物を引き継ぐのは、いちばん重なる PLATEAU の建物 1 棟だけ
+- 手で入れた建物（`BLD-…` など、OSM・PLATEAU 以外）と重なる PLATEAU の建物は **入れない**（手の建物を残す）。「! 手で入れた建物と重なるので入れない PLATEAU の建物」に出るので、画像で確かめて手の建物を直すか消してから入れ直す
+- あとの OSM の取り込み: 出典が「PLATEAU」で始まる建物（OSM の ID を引き継いだものも）は台帳・3D・口を変えない。台帳にない OSM の建物で PLATEAU の建物と重なるものは足さない（どちらも数と ID を出す）
+- 読んだメッシュ（範囲）の中の、出典が PLATEAU の建物でファイルにないものは消さずに数と ID を出す（新しい年度で消えた建物。画像で確かめて「解体済み」に）
+- 地面の標高: PLATEAU の建物は T.P. の標高、OSM の建物は `--dem` なしなら 0 m。混ざると見通しの高さが合わないので、近くに 0 m の OSM の建物があると「! 近くの OSM の建物 … は地面の標高が 0 m」と出る。OSM の取り込みを `--dem` をつけてやり直す
+
+### 出典の書き方
+
+PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>、2026-12-01 に確かめた）: G空間情報センターで公開している 3D 都市モデルのオープンデータの著作権は各地方公共団体にあり、権利表記がない限り「公共データ利用規約（第1.0版）」（PDL1.0。CC BY 4.0 と互換）に沿って使える。台帳や 3D から作った図・資料を外に出すときは出典を書き、加工したことも書く（国土交通省が作ったように見せない）。例: 「出典：「3D都市モデル（Project PLATEAU）千代田区（2024年度）」（国土交通省）（データのページの URL）を加工して作成」。データのページに個別の権利表記があればそれに従う。
+
 ## うまくいかないとき
 
 | 出たこと | すること |
@@ -418,6 +474,8 @@ OSM のデータは ODbL（© OpenStreetMap contributors）。表やそこから
 | 建物の取り込みで `× TBL_…（…）の「…」で止まった: …` | どの表のどの段階で止まったか。.sde ではその回の書き込みは全部取り消してある。`ORA-01031` などは書き込みの権限（`create_tables.py --grant-edit`）、`ORA-00942` は表が見えない（接続のユーザー）。この出力と `--check` の出力を貼って相談する |
 | 建物の取り込みで `× TBL_BUILDING_3D（建物の 3D）: 形状が…（マルチパッチのはず…）` | 3D の表が別の形状で作られている。中身を退避して消し、`create_tables.py --tables TBL_BUILDING_3D` で作り直す（台帳・口・紐付けはそのまま入る） |
 | 建物の取り込みで `! 3D を入れられなかった建物 …` | 表が 3D の形を断った（はじめのエラーを出す）。その建物は前の 3D のまま。`--check` の「3D を一時のファイル ジオデータベースの表に試しに入れた」が ○ なら形は正しく、.sde 側（権限・形の格納の種類）を確かめる |
+| PLATEAU の取り込みで `ファイルを読めない: ValueError: PLATEAU の建物の gml（udx/bldg/…_bldg_….gml）が見つからない` | zip・フォルダーに建物の gml がないか、`--mesh` のメッシュがない。zip の中の `udx/bldg/` のファイル名（先頭の 8 桁がメッシュ番号）を見る |
+| PLATEAU の取り込みで `ファイルを読めない: URLError: …`（`--fetch-plateau`） | ArcGIS Pro の PC からデータカタログ（`api.plateauview.mlit.go.jp`）か配布元（`assets.cms.plateau.reearth.io`）に出られない。プロキシは環境変数 `HTTPS_PROXY` で渡す。出られなければ、ほかの PC で G空間情報センターから zip を落として `--plateau` で読む |
 | 設定ファイルに書かれない項目がある | そのテーブルを公開していない（`--skip` など）。出力の「サービスにないテーブル」を見る |
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |
 | `× TBL_…: 属性 … を足せない: …`（ロック以外） | 出たエラーの番号で調べる。多いのは、データ所有者でないユーザーで接続している（`--workspace` は表を持つユーザーの `.sde`） |
