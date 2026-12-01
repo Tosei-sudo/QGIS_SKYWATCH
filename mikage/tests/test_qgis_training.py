@@ -131,7 +131,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     assert catalog.windowTitle() == "画像カタログ" + training_mode.DOCK_MARK
     # What reaches outside the practice cannot be used meanwhile.
     menu = _menu(iface)
-    blocked = [a for a in p.actions if a.text().endswith("（練習モードでは使えない）")]
+    blocked = [a for a in p.actions if a.text().endswith("（練習モードでは使用できない）")]
     assert {a.text().split("（練習")[0] for a in blocked} >= {"設定…", "サーバー処理…", "ArcGIS Web マップを開く…"}
     assert all(not a.isEnabled() for a in blocked)
     assert not training._actions["練習モードを開始"].isEnabled() and training._actions["練習モードを終了"].isEnabled()
@@ -157,7 +157,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     # The practice's images listed no more (their server is gone).
     assert catalog.model.rowCount() == 0
     assert not iface.window.windowTitle().startswith(training_mode.WINDOW_MARK)
-    assert not [a for a in p.actions if a.text().endswith("（練習モードでは使えない）")]
+    assert not [a for a in p.actions if a.text().endswith("（練習モードでは使用できない）")]
     assert not audit.current().paused
     assert qsettings.value(training_io.ACTIVE_KEY, "") == ""
     assert training._actions["練習モードを開始"].isEnabled() and not training._actions["練習モードを終了"].isEnabled()
@@ -211,7 +211,7 @@ def test_a_practice_that_could_not_start_leaves_nothing_for_the_next_start(plugi
     training = _feature(p)
 
     def taken(*args, **kwargs):
-        raise OSError("ポートが使えない")
+        raise OSError("ポートを使用できない")
 
     monkeypatch.setattr(training_io, "start_server", taken)
     # 「判読の練習…」 starts 練習モード first: it does not, and its list is not offered by the next start.

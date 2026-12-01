@@ -239,9 +239,9 @@ class InterestsDock(PluginDock):
         s = self.settings
         user = self.book.user()
         if s is None:
-            self.note.setText(self.tr("関心地域・地点は使えない（管理者に連絡: interests）［E703］"))
+            self.note.setText(self.tr("関心地域・地点は使用できない（管理者に連絡: interests）［E703］"))
         elif not user:
-            self.note.setText(self.tr("利用者名が分からないので使えない（管理者に連絡: editTracking.user）［E205］"))
+            self.note.setText(self.tr("利用者名が不明なため使用できない（管理者に連絡: editTracking.user）［E205］"))
         else:
             self.note.setText(self.tr("{user} さんの関心地域・地点（共有の保存先に保存。どの PC でも同じ）").format(user=user))
         self.note.setVisible(True)
@@ -547,7 +547,7 @@ class InterestsDock(PluginDock):
         elif len(shape.vertices) == 1 and POINT in kinds:
             item = new_interest(POINT, self.settings, x=shape.vertices[0][0], y=shape.vertices[0][1])
         else:
-            self.say(self.tr("点（地点）か面（地域）の地物を選ぶ（線は使えない）"))
+            self.say(self.tr("点（地点）か面（地域）の地物を選ぶ（線は使用できない）"))
             return
         name = next((str(feature[f]) for f in ("name", "NAME", "名前", "名称") if f in feature.fields().names() and feature[f]), "")
         item.name = name

@@ -1216,7 +1216,7 @@ class ExerciseAuthoring(QObject):
         if editor is None:
             return
         if obs is None or getattr(obs, "book", None) is None:
-            editor.say(self.tr("観測記録ドックは使えない（担当に「観測記録」が必要）"), BAD)
+            editor.say(self.tr("観測記録ドックは使用できない（担当に「観測記録」が必要）"), BAD)
             return
         d = editor.draft()
         if not d.image_id and not d.image_source:

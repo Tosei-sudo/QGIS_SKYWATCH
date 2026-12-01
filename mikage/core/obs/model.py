@@ -364,7 +364,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
     if is_record(fields):
         for key, v in fields.items():
             if key not in DEFAULT_OBSERVATION_FIELDS:
-                problems.append(f"{at} の fields.{key} は使えない役割")
+                problems.append(f"{at} の fields.{key} は使用できない役割")
             elif isinstance(v, str) and _NAME.match(v):
                 mapped[key] = v
             else:

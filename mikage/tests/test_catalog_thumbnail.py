@@ -73,12 +73,12 @@ def test_size_and_token():
 
 @pytest.mark.parametrize("pattern, problem", [
     ("https://q/{id", "{ と } の対応が合わない"),
-    ("https://q/{name}", "{name} は使えない"),
+    ("https://q/{name}", "{name} は使用できない"),
     ("https://q/{acquired:%Y@Mars/Base}", "タイムゾーン「Mars/Base」が不明"),
     ("https://q/{bbox@4612}", "座標系「4612」"),
     ("https://q/{ur.lat:zz}", "数の書式「zz」"),
-    ("https://q/{id@3857}", "@ は使えない"),
-    ("https://q/{ul.alt}", "{ul.alt} は使えない"),
+    ("https://q/{id@3857}", "@ は使用できない"),
+    ("https://q/{ul.alt}", "{ul.alt} は使用できない"),
 ])
 def test_pattern_problems(pattern, problem):
     found = pattern_problems(pattern)
@@ -102,7 +102,7 @@ def test_thumbnail_setting():
     assert thumbnail_of(12, problems, "t") is None and problems
     problems.clear()
     assert thumbnail_of("https://q/{what}", problems, "t") is None
-    assert problems[0].startswith("t: {what} は使えない")
+    assert problems[0].startswith("t: {what} は使用できない")
     assert thumbnail_of(None, problems, "t") is None
 
 

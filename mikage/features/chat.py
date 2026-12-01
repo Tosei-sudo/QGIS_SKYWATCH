@@ -243,7 +243,7 @@ class Chat(Feature):
         feature = reading.operation.feature
         if run is None or (feature and not self.host.allows(tr(feature))):
             # (A card stays in the chat: pressed after the roles in use changed, the operation is as those allow now.)
-            raise RuntimeError(errors.tagged(tr("{o} は現在は使えない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
+            raise RuntimeError(errors.tagged(tr("{o} は現在使用できない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
         if "sensors" in reading.operation.slots:
             reading.catalog_sensors = self._catalog_sensors(reading.sensors)
         return run(reading, place)
@@ -258,7 +258,7 @@ class Chat(Feature):
         """
         port = self.ports.catalog()
         if port is None or not self.context.config.image_catalogs or not self.host.allows(tr("画像カタログ")):
-            done(None, tr("画像カタログを使えない（設定ファイルに imageCatalogs がない、または担当）"))
+            done(None, tr("画像カタログを使用できない（設定ファイルに imageCatalogs がない、または担当）"))
             return
         catalogs = port.catalogs()
         catalogs = named_catalogs(reading.text, catalogs) or catalogs
@@ -344,7 +344,7 @@ class Chat(Feature):
         """The first record in 観測記録's form (read first when the store is shared)."""
         port = self.observations_if_allowed()()
         if port is None or not ids:
-            return tr("観測記録を使えない（担当・設定）") if ids else ""
+            return tr("観測記録を使用できない（担当・設定）") if ids else ""
         first = ids[0]
 
         def show() -> None:

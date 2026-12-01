@@ -693,7 +693,7 @@ def own_condition(text: str) -> str:
     """A person's condition in parentheses, to AND with the rest; EsriError when `condition_problem` finds one."""
     problem = condition_problem(text)
     if problem:
-        raise EsriError(f"条件を使えない: {problem}（{text.strip()}）")
+        raise EsriError(f"条件を使用できない: {problem}（{text.strip()}）")
     return f"({text.strip()})"
 
 

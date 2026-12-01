@@ -193,7 +193,7 @@ def audit_log_of(value: Any, problems: list[str]) -> AuditSettings:
     folder = out.get("folder", "")
     for name in re.findall(r"\{([^{}]*)\}", folder):
         if name not in PLACEHOLDERS:
-            problems.append(f"auditLog.folder の {{{name}}} は使えない（{'・'.join('{' + p + '}' for p in PLACEHOLDERS)}）")
+            problems.append(f"auditLog.folder の {{{name}}} は使用できない（{'・'.join('{' + p + '}' for p in PLACEHOLDERS)}）")
     if "format" in value and value["format"] is not None:
         f = str(value["format"]).strip().lower()
         if f in FORMATS:

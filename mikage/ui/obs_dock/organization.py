@@ -61,7 +61,7 @@ class OrganizationPart:
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
         field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録はモノ・個体の組織のまま）")
-                                    if editing is not None else self.tr("保存した記録で使える（新しい記録はモノ・個体の組織になる）"))
+                                    if editing is not None else self.tr("保存した記録で使用できる（新しい記録はモノ・個体の組織になる）"))
 
     def _record_label(self, editing, name: str) -> str:
         image = editing.image_name if editing is not None else ""

@@ -46,16 +46,16 @@ def test_settings_and_words():
     assert config.image_reviews.fields["areaId"] == DEFAULT_REVIEW_FIELDS["areaId"]
     assert parse_config({})[0].image_reviews is None
     assert parse_config({"imageReviews": "https://x/arcgis/rest/services/M/MapServer/3"})[1]
-    assert [rating_of(x) for x in ("使える", "△", "×", "bad", "たぶん")] == [GOOD, PART, BAD, BAD, ""]
+    assert [rating_of(x) for x in ("可", "△", "×", "bad", "たぶん")] == [GOOD, PART, BAD, BAD, ""]
     assert reasons_of("雲, 霞、雲") == ("雲", "霞")
 
 
 def test_the_row():
-    a = {"OBJECTID": 4, "REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-1", "RATING": "使えない", "CLOUD_PCT": 80, "REASONS": "雲,霞",
+    a = {"OBJECTID": 4, "REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-1", "RATING": "不可", "CLOUD_PCT": 80, "REASONS": "雲,霞",
          "NAMED_AREA_ID": "NA-000012", "NAMED_AREA_NAME": "呉港", "REVIEWED_BY": "tsudo", "REVIEWED_AT": T}
     r = review_of(a, DEFAULT_REVIEW_FIELDS)
     assert (r.key, r.label, r.whole, r.oid, r.cloud, r.reasons) == ("NA-000012", "呉港", False, 4, 80.0, ("雲", "霞"))
-    assert r.detail_text() == "使えない（雲 80%・雲・霞）"
+    assert r.detail_text() == "不可（雲 80%・雲・霞）"
     assert review_of({**a, "RATING": "?"}, DEFAULT_REVIEW_FIELDS) is None and review_of({**a, "IMAGE_ID": ""}, DEFAULT_REVIEW_FIELDS) is None
     whole = review_of({**a, "NAMED_AREA_ID": None, "NAMED_AREA_NAME": None}, DEFAULT_REVIEW_FIELDS)
     assert whole.whole and whole.key == "" and whole.label == WHOLE
@@ -101,12 +101,12 @@ def test_what_is_shown():
     a = ImageReview("I", GOOD, area_id="A", area_name="呉港")
     b = ImageReview("I", BAD, area_id="B", area_name="江田島", cloud=80)
     c = ImageReview("I", PART, area_id="C", area_name="広湾")
-    assert summary_text([]) == "評価: なし" and summary_text([whole]) == "評価: 画像全体 使えない（雲）"
-    assert summary_text([a, b, c]) == "評価: 使える 1・一部 1・使えない 1"
+    assert summary_text([]) == "評価: なし" and summary_text([whole]) == "評価: 画像全体 不可（雲）"
+    assert summary_text([a, b, c]) == "評価: 可 1・一部 1・不可 1"
     assert catalog_text([whole, a]) == BAD and catalog_text([a, a]) == GOOD
-    assert catalog_text([a, b, c]) == "一部（使えない 1/3）" and catalog_text([a, c]) == "一部（一部 1/2）" and catalog_text([]) == ""
+    assert catalog_text([a, b, c]) == "一部（不可 1/3）" and catalog_text([a, c]) == "一部（一部 1/2）" and catalog_text([]) == ""
     assert catalog_rating([a, b, c]) == PART and catalog_rating([b]) == BAD and catalog_rating([]) == ""
-    assert lines_of([b]) == ["江田島: 使えない（雲 80%）"]
+    assert lines_of([b]) == ["江田島: 不可（雲 80%）"]
 
 
 def test_an_image_unusable_over_a_request_area():
@@ -114,7 +114,7 @@ def test_an_image_unusable_over_a_request_area():
     kure = ImageReview("I", BAD, area_id="A", area_name="呉港", reasons=("雲",), rings=box(132.5, 34.2, 132.6, 34.3))
     far = ImageReview("I", GOOD, area_id="B", area_name="松山", rings=box(132.7, 33.8, 132.8, 33.9))
     assert rings_overlap(kure.rings, request) and not rings_overlap(far.rings, request)
-    assert unusable_over([kure, far], request) and unusable_text([kure, far], request) == "画像の評価: 使えない（雲）"
+    assert unusable_over([kure, far], request) and unusable_text([kure, far], request) == "画像の評価: 不可（雲）"
     # One named area over it is usable (一部 too): taken.
     assert not unusable_over([kure, ImageReview("I", PART, area_id="C", rings=box(132.54, 34.24, 132.57, 34.27))], request)
     # None over it: the whole image's.
@@ -128,7 +128,7 @@ def test_first_ratings_from_the_unseen_areas(share, rating):
 
 
 def test_the_follow_up_does_not_count_an_image_unusable_over_the_area():
-    """設計 2: an image all 使えない over a request's area is not 撮像済み; a row already 撮像済み is only marked."""
+    """設計 2: an image all 不可 over a request's area is not 撮像済み; a row already 撮像済み is only marked."""
     from mikage.core.catalog import catalog_of
     from mikage.core.image_reviews import UnusableImages
     from mikage.core.request.follow import follow_up
@@ -150,13 +150,13 @@ def test_the_follow_up_does_not_count_an_image_unusable_over_the_area():
     # Not rated: taken as before.
     found, _u = follow()
     assert [(f.captured, f.image_id) for f in found] == [("撮像済み", "IMG-1")]
-    # Rated 使えない over the whole of the request's area (one named area there): not counted.
+    # Rated 不可 over the whole of the request's area (one named area there): not counted.
     layer.add({"REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-1", "RATING": BAD, "NAMED_AREA_ID": "NA-1", "NAMED_AREA_NAME": "東京湾",
                "REASONS": "雲"}, {"rings": TOKYO})
     found, unusable = follow()
-    assert found == [] and unusable.left == {"IMG-1": "画像の評価: 使えない（雲）"}
+    assert found == [] and unusable.left == {"IMG-1": "画像の評価: 不可（雲）"}
     # A row 撮像済み of it: marked (the text), not changed.
-    assert unusable.text("IMG-1", req.rings) == "画像の評価: 使えない（雲）"
+    assert unusable.text("IMG-1", req.rings) == "画像の評価: 不可（雲）"
     # 一部 over it: taken.
     layer.rows[0]["attributes"]["RATING"] = PART
     found, _u = follow()

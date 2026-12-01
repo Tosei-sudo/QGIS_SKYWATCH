@@ -239,7 +239,7 @@ class ObservationApi:
     def _b(self) -> ObservationBook:
         b = self._book()
         if b is None:
-            raise RuntimeError("観測記録は使えない")
+            raise RuntimeError("観測記録は使用できない")
         if not b.loaded:
             self._run("観測記録の取得", lambda x: x.reload())
         if b.needs_around():

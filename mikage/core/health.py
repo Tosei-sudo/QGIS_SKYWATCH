@@ -182,7 +182,7 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
             missing = [n for n in names if n.lower() not in types]
             if missing and len(missing) == len(names):
                 level = PROBLEM if role in NEEDED_ROLES else NOTE
-                what = "この表が使えない" if level == PROBLEM else "その項目を使う機能が働かない"
+                what = "この表を使用できない" if level == PROBLEM else "その項目を使う機能が働かない"
                 say(Finding(level, f"属性 {'・'.join(missing)} がない（役割 {role}。{what}）"))
             elif missing:
                 say(Finding(NOTE, f"属性 {'・'.join(missing)} がない（役割 {role}。ほかの名前は有る）"))

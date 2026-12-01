@@ -136,7 +136,7 @@ def notice_settings_of(value: Any, at: str, problems: list[str]) -> Optional[Not
     out: dict[str, Any] = {}
     for k in value:
         if k not in ("seconds", "days", "states"):
-            problems.append(f"{at}.{k} は使えないキー（seconds・days・states）")
+            problems.append(f"{at}.{k} は使用できないキー（seconds・days・states）")
     if "seconds" in value:
         raw = value["seconds"]
         if is_number(raw) and float(raw) >= 0:
@@ -192,7 +192,7 @@ def building_settings_of(value: Any, problems: list[str]) -> Optional[BuildingSe
         return None
     for k in value:
         if k not in _KEYS and k != "token":  # (a token: said once for the whole file, config.token_problem)
-            problems.append(f"{at}.{k} は使えないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
     ledger = esri_source_of({k: v for k, v in value.items() if k in ("url", "fields", "where")}, at, DEFAULT_BUILDING_FIELDS, problems,
                             editable=True)
     if ledger is None:
@@ -587,7 +587,7 @@ def differences(before: Optional[LedgerBuilding], after: LedgerBuilding) -> list
 
 def _layer(client: EsriClient, source: Optional[EsriSource], needed: Sequence[str], what: str, token: Optional[str]):
     if source is None:
-        raise EsriError(f"{what}は使えない（管理者に連絡: buildings）", code="E703")
+        raise EsriError(f"{what}は使用できない（管理者に連絡: buildings）", code="E703")
     info = client.layer(source.url, token, refresh=True)
     missing = [source.fields[r] for r in needed if source.fields[r] not in info.field_types]
     if missing:

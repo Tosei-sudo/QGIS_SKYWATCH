@@ -41,7 +41,7 @@ def test_the_settings_need_a_layer_and_the_image_id():
     assert problems == [
         "aiResultSources[0] に fields.imageId（画像 ID の入った属性名）なし",
         "aiResultSources[1] の url は …/FeatureServer/0 のようなレイヤーの URL で指定",
-        "aiResultSources[2] の fields.colour は使えない役割（imageId / id / class / score / model / detectedAt / name / kind / activity / length / heading / width / note）",
+        "aiResultSources[2] の fields.colour は使用できない役割（imageId / id / class / score / model / detectedAt / name / kind / activity / length / heading / width / note）",
         "aiResultSources[2] の fields.score は属性名（英数字と _）で指定",
         "aiResultSources[2] の minScore は 0〜1 で指定",
     ]
@@ -221,14 +221,14 @@ def test_what_is_wrong_in_a_matching_setting():
                                                    "candidateRadius": "a", "unique": 1, "radius": 5}})
     at = "aiContinuation"
     assert problems == [
-        f"{at} の radius は使えないキー（rules / candidateRadius / unique）",
+        f"{at} の radius は使用できないキー（rules / candidateRadius / unique）",
         f"{at} の rules[0] に位置の条件（near・centerInRecord・recordInAi・overlap のどれか）なし",
         f"{at} の rules[1] の near は 0〜100000（m）で指定",
         f"{at} の rules[1] に位置の条件（near・centerInRecord・recordInAi・overlap のどれか）なし",
         f"{at} の rules[2] の overlap は 0〜1 で指定",
         f"{at} の rules[2] の centerInRecord は true か false で指定",
         f"{at} の rules[2] に位置の条件（near・centerInRecord・recordInAi・overlap のどれか）なし",
-        f"{at} の rules[3] の extra は使えない条件（label / near / centerInRecord / recordInAi / overlap / kind / lengthGap / headingGap / minScore）",
+        f"{at} の rules[3] の extra は使用できない条件（label / near / centerInRecord / recordInAi / overlap / kind / lengthGap / headingGap / minScore）",
         f"{at} の rules[3] の lengthGap は 0〜1 で指定",
         f"{at} の rules[3] の kind は same / related / sibling / any で指定",
         f"{at} の rules[4] は条件のオブジェクトで指定",

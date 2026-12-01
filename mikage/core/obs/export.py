@@ -207,7 +207,7 @@ def _column_of(v: Any, at: str, problems: list[str]) -> Optional[ExportColumn]:
         return None
     source = v.get("source")
     if source is not None and source not in SOURCES:
-        problems.append(f"{at} の source「{js_string(source)}」は使えない（{'・'.join(SOURCES)}、または value）")
+        problems.append(f"{at} の source「{js_string(source)}」は使用できない（{'・'.join(SOURCES)}、または value）")
         return None
     if source is None and "value" not in v:
         problems.append(f"{at} に source か value なし")

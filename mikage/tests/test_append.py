@@ -140,7 +140,7 @@ def test_the_plan_adds_and_skips_with_reasons():
     assert p.rows[2].values["KIND"] == 3 and any("ドメインにない" in n for n in p.rows[2].notes)
     # Text that is none of the names cannot go into the coded number field either way.
     p = ap.plan([row(7, name="ひこうき", kind="飛行機")], m, schema(), ap.Options(enforce_domains=False))
-    assert p.rows[0].reasons == ["「KIND」の値がドメインにない（飛行機。使える値: 1（船）、2（車））"]
+    assert p.rows[0].reasons == ["「KIND」の値がドメインにない（飛行機。許容値: 1（船）、2（車））"]
 
 
 def test_expressions_and_fixed_values():

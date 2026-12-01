@@ -642,7 +642,7 @@ def moving_feed_of(value: Any, problems: list[str], index: int) -> Optional[Feed
         else:
             for role, name in fields.items():
                 if role not in ROLES:
-                    problems.append(f"{at} の fields.{role} は使えない役割（{'・'.join(ROLES)}）")
+                    problems.append(f"{at} の fields.{role} は使用できない役割（{'・'.join(ROLES)}）")
                 elif isinstance(name, str) and name.strip():
                     feed.fields[role] = name.strip()
                 else:

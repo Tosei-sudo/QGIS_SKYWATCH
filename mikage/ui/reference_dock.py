@@ -577,7 +577,7 @@ class ReferenceDock(PluginDock):
     def _config_changed(self) -> None:
         self.infos, self.link_cache, self.focus = None, {}, None
         s = self.settings
-        self.note.setText("" if s else self.tr("参考情報は使えない（管理者に連絡: referenceInfo）［E703］"))
+        self.note.setText("" if s else self.tr("参考情報は使用できない（管理者に連絡: referenceInfo）［E703］"))
         self.note.setVisible(s is None)
         self.render()
         if s is not None and self.isVisible():
@@ -857,7 +857,7 @@ class ReferenceDock(PluginDock):
         """The infos linked to these items ((type, id): a record, a thing, an event), listed here."""
         s = self.settings
         if s is None or s.links is None:
-            self.say(self.tr("参考情報の紐付けは使えない（管理者に連絡: referenceInfo.links）"))
+            self.say(self.tr("参考情報の紐付けは使用できない（管理者に連絡: referenceInfo.links）"))
             return
         client = self.context.esri()
         token = links_token = None
@@ -1163,7 +1163,7 @@ class ReferenceDock(PluginDock):
         """
         s = self.settings
         if s is None:
-            raise ValueError("参考情報は使えない（管理者に連絡: referenceInfo）［E703］")
+            raise ValueError("参考情報は使用できない（管理者に連絡: referenceInfo）［E703］")
         client = self.context.esri()
         token = links_token = None
         reliabilities, kinds = self.reliabilities(), self.kinds()

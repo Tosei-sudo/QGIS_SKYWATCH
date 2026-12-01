@@ -10,9 +10,9 @@ day with the catalog's images over each, to link one by hand
 (shot_link_dialog.py).
 
 With 画像の評価 (`imageReviews`, core/image_reviews.py): an image rated
-使えない all over a request's area does not count at 「照合」, and a row
+不可 all over a request's area does not count at 「照合」, and a row
 already 撮像済み whose image is rated so is marked in orange (「画像の評価:
-使えない（雲）」), left as it is to be set by hand.
+不可（雲）」), left as it is to be set by hand.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ from .fit import fit_text
 COLUMNS = ("対象日", "システム", "衛星", "依頼 ID", "依頼", "撮像", "画像 ID", "この先", MEMO)
 SHOWN = ("すべて", "未撮像", "撮像済み", "未判定")
 COLORS = {"撮像済み": "#16a34a", "未撮像": "#dc2626", "未判定": "#6b7280"}
-#: A row 撮像済み whose image is rated 使えない over the request's area.
+#: A row 撮像済み whose image is rated 不可 over the request's area.
 UNUSABLE_COLOR = "#e65100"
 
 
@@ -77,7 +77,7 @@ class PlanResultsDialog(QDialog):
         self.linking = None
         #: The target days whose history was read (first, last), once read.
         self.loaded: Optional[tuple] = None
-        #: The rows 撮像済み whose image is rated 使えない over the area (mark_key → 「画像の評価: 使えない（雲）」).
+        #: The rows 撮像済み whose image is rated 不可 over the area (mark_key → 「画像の評価: 不可（雲）」).
         self.marks: dict = {}
         self._build()
 
@@ -184,7 +184,7 @@ class PlanResultsDialog(QDialog):
                                                       problems, unusable)
                 notes.append(found_text(found) if found else "新たに判定できた依頼なし")
                 if unusable is not None and unusable.left:
-                    notes.append(f"画像の評価が「使えない」の画像 {len(unusable.left)} 枚は撮像済みに数えず")
+                    notes.append(f"画像の評価が「不可」の画像 {len(unusable.left)} 枚は撮像済みに数えず")
                 if problems:
                     notes.append("照合結果の保存に一部失敗（" + "、".join(problems[:3]) + "）")
                 if changed:
@@ -214,7 +214,7 @@ class PlanResultsDialog(QDialog):
 
     @staticmethod
     def _marks_of(unusable: Optional[UnusableImages], history, requests: dict) -> dict:
-        """The rows 撮像済み whose image is rated 使えない over the row's (or the request's) area (in the task)."""
+        """The rows 撮像済み whose image is rated 不可 over the row's (or the request's) area (in the task)."""
         if unusable is None:
             return {}
         taken = [r for r in history if r.captured == "撮像済み" and r.image_id]

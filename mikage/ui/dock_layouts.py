@@ -336,7 +336,7 @@ class DockLayoutStore:
         layouts = self.saved()
         names = [k for k, v in data["layouts"].items() if isinstance(k, str) and k.strip() and valid(v)]
         if not names:
-            raise ValueError(tr("ドックのレイアウトのファイルに使えるレイアウトがない"))
+            raise ValueError(tr("ドックのレイアウトのファイルに有効なレイアウトがない"))
         for name in names:
             layouts[name.strip()] = clean(data["layouts"][name])
         self._write(layouts)

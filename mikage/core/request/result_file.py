@@ -252,7 +252,7 @@ def result_column_of(v: Any, at: str, problems: list[str]) -> Optional[ResultCol
         return None
     target = v.get("target")
     if target is not None and target not in TARGETS:
-        problems.append(f"{at}.target「{target}」は使えない（{'・'.join(TARGETS)}）")
+        problems.append(f"{at}.target「{target}」は使用できない（{'・'.join(TARGETS)}）")
         target = None
     geometry = v.get("geometry", "wkt")
     if geometry not in GEOMETRIES:

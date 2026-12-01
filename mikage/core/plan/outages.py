@@ -224,7 +224,7 @@ class Outage:
         return bool(self.closed or self.no_night or self.max_off_nadir is not None)
 
     def impacts(self) -> list[str]:
-        """「撮像停止」, 「使えない方向: 昇交・右」, 「オフナディア角 20° まで」 … in the order of the table."""
+        """「撮像停止」, 「使用できない方向: 昇交・右」, 「オフナディア角 20° まで」 … in the order of the table."""
         out = []
         if self.stop:
             out.append(self.stop_text)
@@ -233,7 +233,7 @@ class Outage:
         if self.scenes_per_day is not None:
             out.append(f"1 日 {self.scenes_per_day} 枚まで")
         if self.closed:
-            out.append("使えない方向: " + "・".join(label.replace("・", "") for _r, a, s, label in DIRECTIONS if (a, s) in self.closed))
+            out.append("使用できない方向: " + "・".join(label.replace("・", "") for _r, a, s, label in DIRECTIONS if (a, s) in self.closed))
         if self.max_off_nadir is not None:
             out.append(f"オフナディア角 {_num(self.max_off_nadir)}° まで")
         if self.max_per_day is not None:
@@ -273,7 +273,7 @@ class Outage:
         if self.stop:
             return self.stop_text
         if (bool(ascending), side) in self.closed:
-            return "使えない方向"
+            return "使用できない方向"
         if self.max_off_nadir is not None and off_nadir is not None and off_nadir > self.max_off_nadir + 1e-9:
             return "オフナディア角の上限"
         if self.no_night and sun is not None and sun < 0:

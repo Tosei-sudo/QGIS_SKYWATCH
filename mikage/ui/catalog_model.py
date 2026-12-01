@@ -4,7 +4,7 @@ columns, 場所 (not for a catalog without image files), and, for 「類似画�
 by it, empty values last whichever way (the rows chosen follow their images).
 「続きを読む」 adds rows at the end (`add_records`). With `assignments`, 分担
 next to the image's id; with `imageReviews`, 評価 next to it (画像の評価,
-core/image_reviews.py: 「一部（使えない 1/3）」, coloured, each named area in its tip).
+core/image_reviews.py: 「一部（不可 1/3）」, coloured, each named area in its tip).
 """
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ class CatalogModel(QAbstractTableModel):
                     state = (self.work or {}).get(r.id)
                     return work_text(state) if state else None
                 if key == "review":
-                    # 使える, 一部, 使えない in that order (by how much is unusable), not rated last.
+                    # 可, 一部, 不可 in that order (by how much is unusable), not rated last.
                     rows = (self.reviews or {}).get(r.id) or []
                     rating = catalog_rating(rows)
                     return (RATINGS.index(rating), catalog_text(rows)) if rating else None

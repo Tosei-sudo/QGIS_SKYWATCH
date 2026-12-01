@@ -37,7 +37,7 @@ def preload_of(value: object, problems: list[str]) -> tuple[str, ...]:
             elif v in RETIRED:
                 continue
             else:
-                problems.append(f"preload の「{v}」は不明（使えるのは {'・'.join(ITEMS)}）")
+                problems.append(f"preload の「{v}」は不明（使用できるのは {'・'.join(ITEMS)}）")
         return tuple(out)
     problems.append("preload は true・false か、先読みするものの一覧（" + "・".join(ITEMS) + "）で指定")
     return tuple(ITEMS)

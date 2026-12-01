@@ -117,7 +117,7 @@ def test_those_who_ask_only_look(plugin):
     dialog.show()
     dialog.run()
     assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 1), dialog.status.text()
-    assert dialog.model.item(0, COLUMNS.index("影響")).text() == "使えない方向: 昇交左"
+    assert dialog.model.item(0, COLUMNS.index("影響")).text() == "使用できない方向: 昇交左"
     assert not any(b.isVisible() for b in (dialog.add_button, dialog.edit_button, dialog.recover_button, dialog.delete_button))
     dialog.table.selectRow(0)
     assert dialog.add() is None and dialog.edit() is None
@@ -159,7 +159,7 @@ def test_shots_handed_out_are_marked_in_the_schedule_and_not_changed(plugin):
     dock.reload(refresh=True)
     assert wait_for(lambda: dock._loaded and not dock.busy and dock.day == day.isoformat() and dock.outages), dock.status.text()
     notes = [dock.model.item(i, SCHEDULE_COLUMNS.index("理由")).text() for i in range(dock.model.rowCount())]
-    assert notes and all(n.startswith("衛星の障害の影響あり（使えない方向）") for n in notes), notes
+    assert notes and all(n.startswith("衛星の障害の影響あり（使用できない方向）") for n in notes), notes
     assert "衛星の障害の影響あり 2 件（予定は変えない" in dock.status.text()
     assert "片側のみ" in dock.model.item(0, SCHEDULE_COLUMNS.index("衛星")).toolTip()
     # Nothing written back.
