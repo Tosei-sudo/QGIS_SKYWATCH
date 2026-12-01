@@ -536,6 +536,69 @@ def test_the_check_and_the_command_line(gml, tables, tmp_path, monkeypatch):
     assert data["source"] == "PLATEAU 千代田区 2024年度" and len(data["buildings"]) == 5 and not os.path.exists(made["temp"])
 
 
+def test_the_3d_goes_in_where_arcpy_takes_no_multipatch(gml, tables):
+    """
+    2026-12-01 tsudo（ArcGIS Pro 3.3.2）「Shapefile だと unsupported ジオメトリ」: 3D はジオプロセシングの追加（Append）で
+    一時の表から入れ、ArcPy の Python の形（カーソルの SHAPE@）を通さない。形が読めなければ高さは確かめずに入れる。
+    """
+    arcpy = _arcpy(tables, python_multipatch=False)
+    b3 = tables[f"{WS}\\{ib.BUILDING3D}"]
+    logged = []
+    counts = ib.import_file(arcpy, pb.read([gml], log=[].append), WS, log=logged.append)
+    text = "\n".join(logged)
+    assert (counts["shapes3d"], counts["buildings3dAdded"], counts["buildings3dFailed"], counts["buildings3dHow"]) == (4, 4, 0, "追加（Append）")
+    assert "作った 3D の形を ArcPy で読んで高さを確かめられない（確かめずに入れる）: RuntimeError: unsupported geometry type（_look_over の" in text
+    assert sorted(r["BUILDING_ID"] for r in b3) == ["OSM-w1", "OSM-w5", "PLATEAU-13101-bldg-3", "PLATEAU-13101-bldg-4"]
+    w = next(r for r in b3 if r["BUILDING_ID"] == "OSM-w1")
+    assert (w["LOD"], w["SOURCE"], w["BASE_ELEVATION"], w["SHAPE@"].extent.ZMin, w["SHAPE@"].extent.ZMax) == (1, "PLATEAU（計測高さ）", 3.0, 3.0, 13.0)
+    assert w["CREATED_USER"] and "IDX" not in w
+    assert not any(p.startswith(arcpy.env.scratchGDB) for p in tables)
+    # --check tries the same way into a trial table (and drops it).
+    logged.clear()
+    assert ib.check(arcpy, pb.read([gml], log=[].append), WS, log=logged.append) == 0
+    assert "○ 3D を一時のファイル ジオデータベースの表に試しに入れた: 4 / 4 棟（追加（Append）。入れて消した）" in "\n".join(logged)
+    assert not any(p.startswith(arcpy.env.scratchGDB) for p in tables)
+
+
+def test_obj_cuts_plateaus_faces_into_triangles(gml, tables):
+    """2026-12-01 tsudo「メソッドに OBJ を指定すると KeyError: triangles」: PLATEAU の面（三角形なし）は三角形に分けて OBJ に。"""
+    data = pb.read([gml], log=[].append)
+    for b in data["buildings"]:
+        assert all("triangles" not in f for f in b["faces"])
+        text = ib.obj_of(b, 0.0, 54)
+        pts = [tuple(float(v) for v in x.split()[1:4]) for x in text.splitlines() if x.startswith("v ")]
+        tris = [[pts[int(v) - 1] for v in x.split()[1:4]] for x in text.splitlines() if x.startswith("f ")]
+
+        def area(a, b_, c):
+            u, v = [b_[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+            n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            return math.sqrt(sum(x * x for x in n)) / 2
+
+        def face_area(rings):
+            # Newell's in UTM metres: the outer ring less the holes.
+            total = 0.0
+            for k, ring in enumerate(rings):
+                ring = [(*ib.utm(p[0], p[1], 54), float(p[2])) for p in ring]
+                n = [0.0, 0.0, 0.0]
+                for i, a in enumerate(ring):
+                    c = ring[(i + 1) % len(ring)]
+                    n[0] += (a[1] - c[1]) * (a[2] + c[2])
+                    n[1] += (a[2] - c[2]) * (a[0] + c[0])
+                    n[2] += (a[0] - c[0]) * (a[1] + c[1])
+                total += (1 if k == 0 else -1) * math.sqrt(sum(x * x for x in n)) / 2
+            return total
+
+        want = sum(face_area(f["rings"]) for f in b["faces"])
+        assert sum(area(*t) for t in tris) == pytest.approx(want, rel=1e-3), b["id"]
+    # Through the 3D files' import into the tables.
+    logged = []
+    counts = ib.import_file(_arcpy(tables), pb.read([gml], log=[].append), WS, method="obj", log=logged.append)
+    assert (counts["method"], counts["shapes3d"], counts["buildings3dAdded"]) == ("obj", 4, 4)
+    assert any("3D の作り方 obj: ○ 4 / 4 棟" in x for x in logged)
+    rows3d = {r["BUILDING_ID"]: r for r in tables[f"{WS}\\{ib.BUILDING3D}"]}
+    assert (rows3d["OSM-w1"]["SHAPE@"].extent.ZMin, rows3d["OSM-w1"]["SHAPE@"].extent.ZMax) == (3.0, 13.0)
+
+
 def _city_zip(tmp_path) -> str:
     """市区町村の zip（メッシュ 2 つ: 建物 5 棟と 1 棟）。"""
     name = "13101_chiyoda-ku_city_2024_citygml_1_op"

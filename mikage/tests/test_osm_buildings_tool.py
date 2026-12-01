@@ -435,10 +435,26 @@ def read_multipatch_shapefile(path):
     return list(zip(idx, records))
 
 
-def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb"):
-    """偽の ArcPy。refuse(path, row) は表が行を断る（例外）。shapes: パス → 形状の種類（表と違う形状の表）。"""
+def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb", python_multipatch=True):
+    """
+    偽の ArcPy。refuse(path, row) は表が行を断る（例外。追加 Append は 1 行でも断られれば何も入れない）。
+    shapes: パス → 形状の種類（表と違う形状の表）。python_multipatch=False: カーソルがマルチパッチの形（SHAPE@）を
+    読めず入れられない ArcPy（2026-12-01 tsudo の Pro 3.3.2「unsupported ジオメトリ」）。
+    """
     shapes = shapes or {}
     shapefiles = []
+    columns: dict = {}  # 一時の表 → 列
+    appended = []
+
+    def no_multipatch(path, fields):
+        if not python_multipatch and "SHAPE@" in fields and any(isinstance(r.get("SHAPE@"), _Geom) and r["SHAPE@"].type == "multipatch"
+                                                                for r in tables.get(path, [])):
+            raise RuntimeError("unsupported geometry type")
+
+    def fields_of(path):
+        if path in columns:
+            return list(columns[path])
+        return [f.name for f in schema_fields(path)]
 
     def as_shape(js, esri):
         # Like ArcPy: points, multipoints, lines and polygons only.
@@ -459,7 +475,62 @@ def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb"
                                                "points": [list(p) for p in ring]} for kind, ring in parts], "spatialReference": {"wkid": 4326}}
                 rows.append({"IDX": idx, "SHAPE@": _Geom("multipatch", pts, js) if pts else None})
             return _Cursor(rows, fields)
+        no_multipatch(path, fields)
         return _Cursor(tables[path], fields, where)
+
+    def insert(path, fields):
+        def check(r):
+            if not python_multipatch and isinstance(r.get("SHAPE@"), _Geom) and r["SHAPE@"].type == "multipatch":
+                raise RuntimeError("unsupported geometry type")
+            if refuse:
+                refuse(path, r)
+        return _Cursor(tables[path], fields, refuse=check)
+
+    def append(inputs, target, schema_type="TEST", *a, **kw):
+        assert schema_type == "NO_TEST"
+        source = inputs[0] if isinstance(inputs, list) else inputs
+        if source.lower().endswith(".shp"):
+            shapefiles.append(source)
+            rows = []
+            for idx, parts in read_multipatch_shapefile(source):
+                pts = [p for _kind, ring in parts for p in ring]
+                js = {"hasZ": True, "parts": [{"type": "esriPatchTypeOuterRing" if kind == ib.OUTER_RING else "esriPatchTypeInnerRing",
+                                               "points": [list(p) for p in ring]} for kind, ring in parts], "spatialReference": {"wkid": 4326}}
+                rows.append({"IDX": idx, "SHAPE@": _Geom("multipatch", pts, js) if pts else None})
+        else:
+            rows = tables[source]
+        keep = {n.upper() for n in fields_of(target)}
+        new = []
+        for r in rows:
+            row = {k: v for k, v in r.items() if k.upper() in keep or k == "SHAPE@"}
+            if row.get("SHAPE@") is not None:
+                row["SHAPE@JSON"] = json.dumps(row["SHAPE@"].JSON)
+            if refuse:
+                refuse(target, row)
+            new.append(row)
+        for row in new:
+            row["OID@"] = next(_Cursor.oids)
+        tables[target].extend(new)
+        appended.append((source, target))
+
+    def add_field(path, name, kind, field_length=None, **kw):
+        assert path in columns and name not in columns[path]
+        columns[path].append(name)
+
+    def import_3d(folder, out, how, sr, up, kind):
+        # 3D ファイルのインポート: 1 ファイル 1 行（ファイル名の列）、形は OBJ の点（z はそのまま）。
+        assert (how, up, kind) == ("ONE_FILE_ONE_FEATURE", "Z_IS_UP", "OBJ")
+        rows = []
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), encoding="ascii") as f:
+                lines = f.read().splitlines()
+            pts = [tuple(float(v) for v in x.split()[1:4]) for x in lines if x.startswith("v ")]
+            faces = [[int(v) - 1 for v in x.split()[1:4]] for x in lines if x.startswith("f ")]
+            assert faces and all(0 <= i < len(pts) for f in faces for i in f)
+            js = {"hasZ": True, "parts": [{"type": "esriPatchTypeTriangles", "points": [list(pts[i]) for i in f]} for f in faces]}
+            rows.append({"FILE_NAME": name, "SHAPE@": _Geom("multipatch", pts, js)})
+        tables[out] = rows
+        columns[out] = ["FILE_NAME"]
 
     def describe(p):
         if p == workspace:
@@ -470,10 +541,13 @@ def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb"
                                editorTrackingEnabled=False, **({"shapeType": shape} if shape else {}))
 
     def create(gdb, name, kind, **kw):
+        assert kind == "MULTIPATCH" and kw.get("has_z") == "ENABLED"
         tables[os.path.join(gdb, name)] = []
+        columns[os.path.join(gdb, name)] = []
 
     def delete(path):
         tables.pop(path, None)
+        columns.pop(path, None)
 
     edits = []
 
@@ -484,14 +558,18 @@ def _arcpy(tables: dict, refuse=None, shapes=None, workspace="C:\\gis\\test.gdb"
         def __getattr__(self, name):
             return lambda *a: edits.append((name,) + a)
 
-    da = SimpleNamespace(SearchCursor=search, UpdateCursor=lambda path, fields, where=None: _Cursor(tables[path], fields, where),
-                         InsertCursor=lambda path, fields: _Cursor(tables[path], fields, refuse=(lambda r: refuse(path, r)) if refuse else None),
-                         Editor=Editor)
+    def update(path, fields, where=None):
+        no_multipatch(path, fields)
+        return _Cursor(tables[path], fields, where)
+
+    da = SimpleNamespace(SearchCursor=search, UpdateCursor=update, InsertCursor=insert, Editor=Editor)
     return SimpleNamespace(
         AsShape=as_shape, Exists=lambda p: p in tables, da=da, SpatialReference=lambda code: SimpleNamespace(factoryCode=code),
-        Describe=describe, ListFields=lambda p: [SimpleNamespace(name=f.name, type="String") for f in schema_fields(p)],
-        env=SimpleNamespace(scratchGDB="C:\\temp\\scratch.gdb"), management=SimpleNamespace(CreateFeatureclass=create, Delete=delete),
-        shapefiles=shapefiles, edits=edits,
+        Describe=describe, ListFields=lambda p: [SimpleNamespace(name=n, type="String", length=255) for n in fields_of(p)],
+        env=SimpleNamespace(scratchGDB="C:\\temp\\scratch.gdb"),
+        management=SimpleNamespace(CreateFeatureclass=create, Delete=delete, Append=append, AddField=add_field),
+        ddd=SimpleNamespace(Import3DFiles=import_3d), CheckExtension=lambda name: "Available", CheckOutExtension=lambda name: None,
+        shapefiles=shapefiles, edits=edits, appended=appended,
     )
 
 
@@ -737,8 +815,9 @@ def test_the_check_writes_nothing_and_says_what_would_change(made, tmp_path, mon
     # A table missing and one the 3D will not go in: said with ×, still nothing written.
     del tables[f"{ws}\\{ib.OPENING}"]
     before = _snapshot(tables)
+    # (The trial table only: the 3D is made in the scratch geodatabase too.)
     refusing = _arcpy(tables, lambda path, row: (_ for _ in ()).throw(RuntimeError("The geometry is not Z-aware"))
-                      if path.startswith(arcpy.env.scratchGDB) else None)
+                      if "mikage_check" in path else None)
     logged.clear()
     assert ib.check(refusing, file, ws, log=logged.append) == 2
     text = "\n".join(logged)

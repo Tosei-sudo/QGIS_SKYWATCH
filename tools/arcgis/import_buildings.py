@@ -41,14 +41,21 @@
 3D をその高さに置く。渡さなければ BASE_ELEVATION は 0（プラグインは点のまわりの地面を平らと見る）。
 
 3D の書き込み（2026-11-30 tsudo「SDE 書き込みツール、unsupported ジオメトリタイプエラーになる」で直した。前は Esri JSON を
-arcpy.AsShape でマルチパッチにしようとしていたが、AsShape が作れるのは点・マルチポイント・ライン・ポリゴンだけ。OBJ で
-読んだ 3D は projectAs で表の座標系にしていた）: ArcPy にはマルチパッチを点から作る方法がないので、形式の決まった
-ファイルに書いて ArcPy で読み（表の座標系にして読む）、その形を表に入れる。
+arcpy.AsShape でマルチパッチにしようとしていたが、AsShape が作れるのは点・マルチポイント・ライン・ポリゴンだけ。
+2026-12-01 tsudo（ArcGIS Pro 3.3.2）「Shapefile だと unsupported ジオメトリ、OBJ を指定すると KeyError: triangles」で
+もう一度直した: ArcPy の Python の形（カーソルの SHAPE@）ではマルチパッチを確かに扱えないので、形はジオプロセシングの
+ツールだけで動かす）: ArcPy にはマルチパッチを点から作る方法がないので、形式の決まったファイルに書き、ツールで
+一時のファイル ジオデータベース（scratchGDB）のマルチパッチの表（3D の表の座標系）に入れ、属性（BUILDING_ID など）を
+カーソルで入れて（形には触らない）、追加（arcpy.management.Append）で 3D の表に入れる。
 - shapefile（既定）: マルチパッチのシェープファイル（Esri Shapefile Technical Description の MultiPatch。面ごとに
-  外側の輪、扉・窓の穴は内側の輪）を一時フォルダに書き、SearchCursor で表の座標系にして読む。拡張機能は要らない
-- obj: 建物ごとの OBJ を書き、3D ファイルのインポート（arcpy.ddd.Import3DFiles）で読む。3D Analyst が要る場合がある
+  外側の輪、扉・窓の穴は内側の輪。WGS84）を一時フォルダに書き、追加で一時の表に入れる（座標系はツールが変える）。
+  拡張機能は要らない
+- obj: 建物ごとの OBJ（三角形のない面は三角形に分ける。PLATEAU の面）を書き、3D ファイルのインポート
+  （arcpy.ddd.Import3DFiles）で読み、追加で一時の表に入れる。3D Analyst が要る場合がある
 既定（auto）は shapefile、だめなら obj。どちらも使えなければ 3D は書かずに、台帳・口・紐付けだけ入れる
-（プラグインは台帳の外形・高さ・屋根の形で立体を作る）。一時のファイルは終わったら消す。
+（プラグインは台帳の外形・高さ・屋根の形で立体を作る）。作った形の高さは、ArcPy が形を読めれば確かめ（合わない建物は
+入れない）、読めなければ確かめずに入れる。3D の表への追加がだめなら 1 棟ずつ（カーソル）入れてみる。一時のファイルと表は
+終わったら消す。エラーにはスクリプトのどこ（関数と行）で止まったかも付けて出す。
 
 書き込みは 1 回の編集で行い、途中でエラーになれば全部取り消す（.sde のとき。表は元のまま）。3D の行だけは、入れられ
 なかった建物を飛ばして続ける（その建物の前の 3D は残す）。エラーにはどの表のどの段階かを付けて出す。
@@ -116,8 +123,8 @@ LINK_KIND = "所属"
 UNKNOWN = "不明"
 #: 3D の作り方（auto はこの順に試す）。
 METHODS = ("shapefile", "obj")
-METHOD_TEXT = {"shapefile": "マルチパッチのシェープファイルを一時フォルダに書いて読んだ",
-               "obj": "OBJ を一時フォルダに書いて 3D ファイルのインポートで読んだ"}
+METHOD_TEXT = {"shapefile": "マルチパッチのシェープファイルを一時フォルダに書き、追加（Append）で一時の表に入れた",
+               "obj": "OBJ を一時フォルダに書き、3D ファイルのインポートと追加（Append）で一時の表に入れた"}
 #: --from-ledger が作った 3D の出典（プラグインの「立体の編集」と同じ。core/building_3d.MIKAGE_SOURCE）。
 LEDGER_SOURCE = "MIKAGE（数値から）"
 BATCH = 200
@@ -712,11 +719,12 @@ def _shp_header(file_words: int, box) -> bytes:
             + struct.pack("<8d", *box))
 
 
-def write_multipatch_shapefile(path: str, records) -> None:
+def write_multipatch_shapefile(path: str, records, numbers=None) -> None:
     """
     マルチパッチのシェープファイル（path の .shp・.shx・.dbf・.prj）を書く。records: 1 行 1 棟の patches_of。
-    属性は IDX（行の番号。0 から）だけ。座標は WGS84 の経度・緯度、z は m。
+    属性は IDX（numbers。なければ行の番号。0 から）だけ。座標は WGS84 の経度・緯度、z は m。
     """
+    numbers = list(range(len(records))) if numbers is None else list(numbers)
     stem = os.path.splitext(path)[0]
     contents = [_multipatch_record(parts) for parts in records]
     pts = [p for parts in records for _kind, ring in parts for p in ring]
@@ -741,7 +749,7 @@ def write_multipatch_shapefile(path: str, records) -> None:
         dbf.write(struct.pack("<4BIHH20x", 3, today.year - 1900, today.month, today.day, len(records), 32 + 32 + 1, 1 + width))
         dbf.write(struct.pack("<11sc4xBB14x", IDX_FIELD.encode("ascii"), b"N", width, 0))
         dbf.write(b"\r")
-        for n in range(len(records)):
+        for n in numbers:
             dbf.write(b" " + str(n).rjust(width).encode("ascii"))
         dbf.write(b"\x1a")
     with open(stem + ".prj", "w", encoding="ascii") as prj:
@@ -769,16 +777,53 @@ def utm(lon: float, lat: float, zone: int) -> tuple:
     return 500000 + k0 * big_a * x, (10000000 if lat < 0 else 0) + k0 * big_a * y
 
 
+_SHAPE_MODULE = []
+
+
+def _open_ring(ring) -> list:
+    ring = [p for p in ring]
+    return ring[:-1] if len(ring) > 1 and list(ring[0]) == list(ring[-1]) else ring
+
+
+def face_triangles(rings) -> list:
+    """
+    面（外側の輪と穴。lon, lat, z。閉じない）の三角形（点の番号は輪の順）。PLATEAU の面のように三角形のない面に。
+    プラグインと同じ三角形分割（mikage/core/building_shape.triangulate3d）を、面のまわりの m にして使う。
+    """
+    if not _SHAPE_MODULE:
+        try:
+            _SHAPE_MODULE.append(shape_module())
+        except SystemExit as stop:  # (OBJ が作れないだけにする)
+            raise RuntimeError(str(stop)) from None
+    bs = _SHAPE_MODULE[0]
+    lon0, lat0 = float(rings[0][0][0]), float(rings[0][0][1])
+    kx, ky = math.cos(math.radians(lat0)) * 111_320.0, 110_574.0
+    local = [[((float(p[0]) - lon0) * kx, (float(p[1]) - lat0) * ky, float(p[2])) for p in ring] for ring in rings]
+    return [list(t) for t in bs.triangulate3d(local)]
+
+
 def obj_of(b: dict, base: float, zone: int) -> str:
-    """建物の OBJ（UTM の m、Z が上）。面は三角形（穴はファイルの三角形で抜けている）。"""
+    """
+    建物の OBJ（UTM の m、Z が上）。面は三角形（穴はファイルの三角形で抜けている。三角形のない面は face_triangles で分ける。
+    2026-12-01 tsudo「メソッドに OBJ を指定すると KeyError: triangles」: PLATEAU の面には三角形がなかった）。
+    """
     lines = [f"# MIKAGE {b['id']}"]
     done = 0
     for f in b["faces"]:
-        pts = [p for r in f["rings"] for p in r]
+        if f.get("triangles") is not None:
+            rings = f["rings"]
+            triangles = f["triangles"]
+        else:
+            rings = [_open_ring(r) for r in f["rings"]]
+            rings = [r for r in rings if len(r) >= 3]
+            if not rings:
+                continue
+            triangles = face_triangles(rings)
+        pts = [p for r in rings for p in r]
         for lon, lat, z in (p[:3] for p in pts):
             x, y = utm(lon, lat, zone)
             lines.append(f"v {x:.3f} {y:.3f} {float(z) + base:.3f}")
-        for i, j, k in f["triangles"]:
+        for i, j, k in triangles:
             lines.append(f"f {done + i + 1} {done + j + 1} {done + k + 1}")
         done += len(pts)
     return "\n".join(lines) + "\n"
@@ -818,109 +863,218 @@ def _to(arcpy, geometry, sr):
     return geometry.projectAs(sr)
 
 
-def _good_multipatch(geometry, b: dict, base: float) -> bool:
-    """作った形がマルチパッチで、高さの幅がファイルと合う。"""
-    if geometry is None or str(getattr(geometry, "type", "")).lower() != "multipatch" or not getattr(geometry, "pointCount", 0):
+def _why(error) -> str:
+    """エラーの種類と文（1 行に）と、このスクリプトのどこ（関数・行）で起きたか（どこで止まったかが分かるように）。"""
+    text = " / ".join(s.strip() for s in str(error).splitlines() if s.strip())
+    where = [f for f in traceback.extract_tb(error.__traceback__) if os.path.basename(f.filename) == os.path.basename(__file__)]
+    out = f"{type(error).__name__}: {text}"
+    if where:
+        f = where[-1]
+        out += f"（{f.name} の {f.lineno} 行目" + (f": {f.line.strip()}" if f.line else "") + "）"
+    return out
+
+
+def _z_fits(geometry, b: dict, base: float):
+    """
+    作った形がマルチパッチで高さの幅がファイルと合うか（True・False）。None は ArcPy がこの形の属性を出さず確かめられない。
+    """
+    if geometry is None:
+        return False
+    try:
+        kind = str(geometry.type).lower()
+        ext = geometry.extent
+        zmin, zmax = float(ext.ZMin), float(ext.ZMax)
+    except Exception:  # noqa: BLE001 (ArcPy の版でマルチパッチの属性の出し方が違う)
+        return None
+    if kind != "multipatch":
         return False
     lo, hi = z_range(b)
-    ext = geometry.extent
-    try:
-        return abs((ext.ZMax - ext.ZMin) - (hi - lo)) < 0.5 and abs(ext.ZMin - (lo + base)) < 0.5
-    except (TypeError, AttributeError):
-        return False
+    return abs((zmax - zmin) - (hi - lo)) < 0.5 and abs(zmin - (lo + base)) < 0.5
 
 
-def shapefile_multipatches(arcpy, buildings, bases: dict, sr=None) -> dict:
+class Made3D:
     """
-    マルチパッチのシェープファイルを一時フォルダに書いて ArcPy で読んだ形（建物 ID → 形。sr の座標系にして読む）。
-    読めなければ例外。一時フォルダは消す。
+    作った 3D: 一時のファイル ジオデータベース（scratchGDB）のマルチパッチの表（3D の表の座標系。列 IDX = 建物の番号）。
+    建物 ID の並び（ids）として数え・回せる。終わったら drop で消す。
     """
-    if not buildings:
-        return {}
-    work = tempfile.mkdtemp(prefix="mikage_3d_")
-    try:
-        path = os.path.join(work, "mikage_3d.shp")
-        write_multipatch_shapefile(path, [patches_of(b, bases.get(b["id"], 0.0)) for b in buildings])
-        got = {}
-        options = {"spatial_reference": sr} if sr is not None else {}
-        with arcpy.da.SearchCursor(path, [IDX_FIELD, "SHAPE@"], **options) as cursor:
-            for idx, g in cursor:
-                if idx is not None and 0 <= int(idx) < len(buildings) and g is not None:
-                    got[buildings[int(idx)]["id"]] = g
-        return got
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
 
+    def __init__(self, arcpy, path: str, buildings, method: str):
+        self.arcpy, self.path, self.method = arcpy, path, method
+        self.buildings = list(buildings)
+        self.index = {}  # 建物 ID → IDX（表にある建物）
 
-def obj_multipatches(arcpy, buildings, bases: dict, sr=None) -> dict:
-    """OBJ を一時フォルダに書いて 3D ファイルのインポートで読んだマルチパッチ（建物 ID → 形）。読めなければ例外。"""
-    if not buildings:
-        return {}
-    lon, lat = centre_of(buildings[0])
-    zone = utm_zone(lon)
-    utm_sr = arcpy.SpatialReference((32700 if lat < 0 else 32600) + zone)
-    work = tempfile.mkdtemp(prefix="mikage_obj_")
-    out = os.path.join(arcpy.env.scratchGDB, f"mikage_obj_{os.getpid()}")
-    try:
-        names = {}
-        for i, b in enumerate(buildings):
-            stem = f"b{i:06d}"
-            names[stem] = b["id"]
-            with open(os.path.join(work, stem + ".obj"), "w", encoding="ascii") as f:
-                f.write(obj_of(b, bases.get(b["id"], 0.0), zone))
-        if arcpy.CheckExtension("3D") == "Available":
-            arcpy.CheckOutExtension("3D")
-        if arcpy.Exists(out):
-            arcpy.management.Delete(out)
-        arcpy.ddd.Import3DFiles(work, out, "ONE_FILE_ONE_FEATURE", utm_sr, "Z_IS_UP", "OBJ")
-        texts = [f.name for f in arcpy.ListFields(out) if f.type == "String"]
-        got = {}
-        options = {"spatial_reference": sr} if sr is not None else {}
-        with arcpy.da.SearchCursor(out, ["SHAPE@"] + texts, **options) as cursor:
-            for row in cursor:
-                for value in row[1:]:
-                    stem = os.path.splitext(os.path.basename(str(value or "")))[0].lower()
-                    if stem in names:
-                        got[names[stem]] = row[0]
-                        break
-        if len(got) < len(buildings):
-            raise RuntimeError(f"3D ファイルのインポートで {len(buildings)} 棟のうち {len(got)} 棟しか読めない（ファイル名の属性がない）")
-        return got
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    @property
+    def ids(self) -> list:
+        return [b["id"] for b in self.buildings if b["id"] in self.index]
+
+    def __len__(self):
+        return len(self.index)
+
+    def __iter__(self):
+        return iter(self.ids)
+
+    def __contains__(self, bid):
+        return bid in self.index
+
+    def drop(self) -> None:
         try:
-            if arcpy.Exists(out):
-                arcpy.management.Delete(out)
+            if self.arcpy.Exists(self.path):
+                self.arcpy.management.Delete(self.path)
         except Exception:  # noqa: BLE001 - 一時の表が消せなくても続ける
             pass
 
 
+def _scratch(arcpy, stem: str) -> str:
+    """一時のファイル ジオデータベースの表のパス（前の同じ名前は消す）。"""
+    path = os.path.join(arcpy.env.scratchGDB, f"{stem}_{os.getpid()}")
+    if arcpy.Exists(path):
+        arcpy.management.Delete(path)
+    return path
+
+
+def _new_multipatch(arcpy, path: str, sr) -> None:
+    """一時のマルチパッチの表（Z あり、列 IDX）。"""
+    gdb, name = os.path.split(path)
+    arcpy.management.CreateFeatureclass(gdb, name, "MULTIPATCH", has_z="ENABLED", spatial_reference=sr)
+    arcpy.management.AddField(path, IDX_FIELD, "LONG")
+
+
+def shapefile_3d(arcpy, buildings, bases: dict, sr=None) -> Made3D:
+    """
+    マルチパッチのシェープファイル（WGS84）を一時フォルダに書き、ジオプロセシングの追加（Append）で一時の表（sr の座標系）に
+    入れる。ArcPy の Python の形（Geometry）は通さない。読めなければ例外。一時フォルダは消す。
+    """
+    work = tempfile.mkdtemp(prefix="mikage_3d_")
+    made = Made3D(arcpy, _scratch(arcpy, "mikage_3d"), buildings, "shapefile")
+    try:
+        shp = os.path.join(work, "mikage_3d.shp")
+        records = [(i, patches_of(b, bases.get(b["id"], 0.0))) for i, b in enumerate(buildings)]
+        records = [(i, parts) for i, parts in records if parts]
+        if not records:
+            raise ValueError("面のある建物がない")
+        write_multipatch_shapefile(shp, [parts for _i, parts in records], [i for i, _parts in records])
+        _new_multipatch(arcpy, made.path, sr)
+        arcpy.management.Append([shp], made.path, "NO_TEST")
+        return made
+    except BaseException:
+        made.drop()
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def obj_3d(arcpy, buildings, bases: dict, sr=None) -> Made3D:
+    """
+    建物ごとの OBJ を一時フォルダに書き、3D ファイルのインポート（Import3DFiles）で読み、追加（Append）で一時の表（sr の座標系）に
+    入れる。ArcPy の Python の形は通さない。読めなければ例外。
+    """
+    lon, lat = centre_of(buildings[0])
+    zone = utm_zone(lon)
+    utm_sr = arcpy.SpatialReference((32700 if lat < 0 else 32600) + zone)
+    work = tempfile.mkdtemp(prefix="mikage_obj_")
+    made = Made3D(arcpy, _scratch(arcpy, "mikage_3d"), buildings, "obj")
+    imported = _scratch(arcpy, "mikage_obj")
+    try:
+        names = {}
+        for i, b in enumerate(buildings):
+            stem = f"b{i:06d}"
+            names[stem] = i
+            with open(os.path.join(work, stem + ".obj"), "w", encoding="ascii") as f:
+                f.write(obj_of(b, bases.get(b["id"], 0.0), zone))
+        if arcpy.CheckExtension("3D") == "Available":
+            arcpy.CheckOutExtension("3D")
+        arcpy.ddd.Import3DFiles(work, imported, "ONE_FILE_ONE_FEATURE", utm_sr, "Z_IS_UP", "OBJ")
+        texts = [f.name for f in arcpy.ListFields(imported) if f.type == "String"]
+        arcpy.management.AddField(imported, IDX_FIELD, "LONG")
+        found = 0
+        with arcpy.da.UpdateCursor(imported, [IDX_FIELD] + texts) as cursor:
+            for row in cursor:
+                for value in row[1:]:
+                    stem = os.path.splitext(os.path.basename(str(value or "")))[0].lower()
+                    if stem in names:
+                        row[0] = names[stem]
+                        cursor.updateRow(row)
+                        found += 1
+                        break
+        if found < len(buildings):
+            raise RuntimeError(f"3D ファイルのインポートで {len(buildings)} 棟のうち {found} 棟しか読めない（ファイル名の属性がない）")
+        _new_multipatch(arcpy, made.path, sr)
+        arcpy.management.Append([imported], made.path, "NO_TEST")
+        return made
+    except BaseException:
+        made.drop()
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            if arcpy.Exists(imported):
+                arcpy.management.Delete(imported)
+        except Exception:  # noqa: BLE001 - 一時の表が消せなくても続ける
+            pass
+
+
+def _look_over(arcpy, made: Made3D, bases: dict, log) -> None:
+    """
+    一時の表の行を確かめて made.index を作る。形が読めて高さが合わない行・ない建物の行は消す。ArcPy が形を出さなければ
+    （Python の形でマルチパッチを読めない版）、確かめずに全部の行を使う。
+    """
+    by_idx = dict(enumerate(made.buildings))
+    bad, unchecked = set(), None
+    try:
+        with arcpy.da.SearchCursor(made.path, [IDX_FIELD, "SHAPE@"]) as cursor:
+            for idx, g in cursor:
+                b = by_idx.get(int(idx)) if idx is not None else None
+                fits = _z_fits(g, b, bases.get(b["id"], 0.0)) if b else False
+                if fits is None:
+                    raise RuntimeError("マルチパッチの範囲（extent）が読めない")
+                if not fits or b["id"] in made.index:
+                    bad.add(idx)
+                else:
+                    made.index[b["id"]] = int(idx)
+    except Exception as error:  # noqa: BLE001
+        unchecked = error
+        made.index.clear()
+        bad.clear()
+        with arcpy.da.SearchCursor(made.path, [IDX_FIELD]) as cursor:
+            for (idx,) in cursor:
+                b = by_idx.get(int(idx)) if idx is not None else None
+                if b is None or b["id"] in made.index:
+                    bad.add(idx)
+                else:
+                    made.index[b["id"]] = int(idx)
+        log(f"  ! 作った 3D の形を ArcPy で読んで高さを確かめられない（確かめずに入れる）: {_why(unchecked)}")
+    if bad:
+        with arcpy.da.UpdateCursor(made.path, [IDX_FIELD]) as cursor:
+            for (idx,) in cursor:
+                if idx in bad:
+                    cursor.deleteRow()
+
+
 def make_3d(arcpy, buildings, bases: dict, sr=None, method: str = "auto", log=print) -> tuple:
     """
-    3D のマルチパッチ（建物 ID → 形、sr の座標系）と使った方法。auto は shapefile、だめなら obj。
-    作れなかった建物・方法は log に出す。どの方法でも作れなければ ({}, None)。
+    3D（Made3D: 一時の表）と使った方法。auto は shapefile、だめなら obj。作れなかった建物・方法は log に出す（どこで止まったかも）。
+    どの方法でも作れなければ (None, None)。
     """
     if not buildings:
-        return {}, None
-    makers = {"shapefile": shapefile_multipatches, "obj": obj_multipatches}
+        return None, None
+    makers = {"shapefile": shapefile_3d, "obj": obj_3d}
     for m in (METHODS if method == "auto" else (method,)):
         try:
             made = makers[m](arcpy, buildings, bases, sr)
+            _look_over(arcpy, made, bases, log)
         except Exception as error:  # noqa: BLE001 (ArcPy の版で例外の種類が違う)
-            log(f"  3D の作り方 {m}: × 作れない: {type(error).__name__}: {str(error).strip()}")
+            log(f"  3D の作り方 {m}: × 作れない: {_why(error)}")
             continue
-        good = {b["id"]: made[b["id"]] for b in buildings
-                if _good_multipatch(made.get(b["id"]), b, bases.get(b["id"], 0.0))}
-        if not good:
-            kinds = sorted({str(getattr(g, "type", None)) for g in made.values()}) or ["なし"]
-            log(f"  3D の作り方 {m}: × 読めたがマルチパッチでないか高さが合わない（形: {', '.join(kinds)}）")
+        if not made:
+            made.drop()
+            log(f"  3D の作り方 {m}: × 一時の表に入ったがマルチパッチでないか高さが合わない")
             continue
-        log(f"  3D の作り方 {m}: ○ {len(good)} / {len(buildings)} 棟（{METHOD_TEXT[m]}）")
-        bad = [b["id"] for b in buildings if b["id"] not in good]
+        log(f"  3D の作り方 {m}: ○ {len(made)} / {len(buildings)} 棟（{METHOD_TEXT[m]}）")
+        bad = [b["id"] for b in buildings if b["id"] not in made]
         if bad:
             log(f"  ! 3D を作れなかった建物 {len(bad)} 棟（台帳だけ入れる）: {', '.join(bad[:10])}{' ほか' if len(bad) > 10 else ''}")
-        return good, m
-    return {}, None
+        return made, m
+    return None, None
 
 
 def dem_bases(arcpy, dem: str, buildings) -> dict:
@@ -1303,13 +1457,6 @@ def prepare(arcpy, data: dict, workspace: str, tables: dict, method: str = "auto
             what = "PLATEAU" if ours else "OSM"
             log(f"  範囲の中でファイルにない {what} の建物 {len(gone)} 棟（消していない。画像で確かめて状態を「解体済み」に）: "
                 + ", ".join(gone[:10]) + (" ほか" if len(gone) > 10 else ""))
-    # The 3D, in the 3D table's coordinates.
-    shapes3d: dict = {}
-    if have[BUILDING3D] and buildings:
-        shapes3d, counts["method"] = make_3d(arcpy, buildings, bases, tables[BUILDING3D]["sr"], method, log)
-        if counts["method"] is None:
-            log("  ! 3D を作れない: 台帳・口・紐付けだけ入れる（プラグインは台帳の外形・高さ・屋根の形で立体を作る）")
-    counts["shapes3d"] = len(shapes3d)
     # Links: the named areas holding each building's centre.
     found_links = []
     if links and have[AREA_LINK] and have[NAMED_AREA]:
@@ -1325,6 +1472,13 @@ def prepare(arcpy, data: dict, workspace: str, tables: dict, method: str = "auto
                     areas.append((str(area_id), rings))
         found_links = links_of(buildings, areas)
     counts["links"] = len(found_links)
+    # The 3D, in the 3D table's coordinates (a scratch table: last, so nothing after it stops; dropped by the caller).
+    shapes3d = None
+    if have[BUILDING3D] and buildings:
+        shapes3d, counts["method"] = make_3d(arcpy, buildings, bases, tables[BUILDING3D]["sr"], method, log)
+        if counts["method"] is None:
+            log("  ! 3D を作れない: 台帳・口・紐付けだけ入れる（プラグインは台帳の外形・高さ・屋根の形で立体を作る）")
+    counts["shapes3d"] = len(shapes3d) if shapes3d else 0
     return {"counts": counts, "plan": plan, "shapes3d": shapes3d, "links": found_links, "tables": tables, "have": have,
             "paths": paths, "bases": bases, "when": source_date(data), "ids": ids, "linking": bool(links and have[AREA_LINK] and have[NAMED_AREA])}
 
@@ -1335,8 +1489,12 @@ def import_file(arcpy, data: dict, workspace: str, method: str = "auto", dem=Non
     tables = inspect_tables(arcpy, workspace)
     log_table_problems(tables, links, log)
     state = prepare(arcpy, data, workspace, tables, method, dem, links, log)
-    if not dry_run:
-        write(arcpy, data, workspace, state, log)
+    try:
+        if not dry_run:
+            write(arcpy, data, workspace, state, log)
+    finally:
+        if state["shapes3d"] is not None:
+            state["shapes3d"].drop()
     return state["counts"]
 
 
@@ -1379,13 +1537,102 @@ def write(arcpy, data: dict, workspace: str, state: dict, log=print) -> None:
             counts["linksReplaced"], counts["linksAdded"], counts["linksKeptByHand"] = removed, added, len(manual)
 
 
-def write_3d(arcpy, path: str, buildings, shapes3d: dict, bases: dict, when, log=print) -> dict:
+#: ListFields の type → AddField の field_type（一時の表に 3D の表と同じ列を作る）。
+FIELD_TYPES = {"String": "TEXT", "Double": "DOUBLE", "Single": "FLOAT", "Integer": "LONG", "SmallInteger": "SHORT",
+               "BigInteger": "BIGINTEGER", "Date": "DATE", "DateOnly": "DATEONLY", "TimeOnly": "TIMEONLY",
+               "TimestampOffset": "TIMESTAMPOFFSET", "Guid": "GUID", "GUID": "GUID"}
+#: 3D の表への入れ方。
+HOW_TEXT = {"append": "追加（Append）", "rows": "1 棟ずつ（カーソル）"}
+
+
+def _columns_3d(arcpy, path: str) -> list:
+    """3D の表に入れる列 [(役割, 名前)]（作成者・更新者は編集者トラッキングが付けないときだけ）。"""
+    b3 = _fields(BUILDING3D)
+    stamps = _stamp_fields(arcpy, path)
+    return ([(r, b3[r]) for r in ("id", "name", "lod", "base", "source", "sourceDate")]
+            + [(r, stamps[r]) for r in ("createdAt", "createdBy", "updatedAt", "updatedBy") if r in stamps])
+
+
+def _add_columns(arcpy, path: str, like: str, names) -> None:
+    """path に like（3D の表）と同じ型・長さの列を足す（もうある列は飛ばす）。"""
+    have = {f.name.upper() for f in arcpy.ListFields(path)}
+    source = {f.name.upper(): f for f in arcpy.ListFields(like)}
+    for name in names:
+        if name.upper() in have:
+            continue
+        f = source.get(name.upper())
+        kind = FIELD_TYPES.get(str(getattr(f, "type", "String")), "TEXT")
+        length = getattr(f, "length", None) if kind == "TEXT" else None
+        arcpy.management.AddField(path, name, kind, field_length=length or None)
+
+
+def _values_3d(b: dict, bases: dict, when, now, user) -> dict:
+    """3D の表の 1 行の値（役割 → 値）。"""
+    return {"id": b["id"], "name": _fit(b.get("name"), _length(BUILDING3D, "name")), "lod": int(b.get("lod") or 1),
+            "base": bases.get(b["id"], float(b.get("base") or 0)), "source": _fit(b.get("source") or "OSM", _length(BUILDING3D, "source")),
+            "sourceDate": when, "createdAt": now, "updatedAt": now, "createdBy": user, "updatedBy": user}
+
+
+def _fill_3d(arcpy, made: Made3D, target: str, bases: dict, when) -> list:
+    """一時の表に 3D の表の列を足して値を入れる（形には触らない）。答えは列 [(役割, 名前)]。"""
+    cols = _columns_3d(arcpy, target)
+    _add_columns(arcpy, made.path, target, [n for _r, n in cols])
+    by_idx = {i: b for i, b in enumerate(made.buildings)}
+    now, user = _dt.datetime.now(), getpass.getuser()
+    with arcpy.da.UpdateCursor(made.path, [IDX_FIELD] + [n for _r, n in cols]) as cursor:
+        for row in cursor:
+            b = by_idx.get(int(row[0])) if row[0] is not None else None
+            if b is None:
+                continue
+            values = _values_3d(b, bases, when, now, user)
+            cursor.updateRow([row[0]] + [values[r] for r, _n in cols])
+    return cols
+
+
+def _append_3d(arcpy, made: Made3D, target: str, cols, old_oids, log) -> tuple:
     """
-    3D の行を入れ、入った建物の前の行を消す（入らなかった建物の前の 3D は残す）。1 棟ずつ入れ、入らない建物は飛ばす
-    （1 棟も入らずに GIVE_UP 棟続けて入らなければ 3D はあきらめる）。3D が入らなくても取り込みは止めない。
+    一時の表の 3D を target に入れる。まず追加（Append。ArcPy の Python の形を通さない）、だめなら 1 棟ずつ（カーソル）。
+    追加が途中で止まって入った行は消してから（old_oids は前からある行）。1 棟ずつでは入らない建物を飛ばし、1 棟も入らずに
+    GIVE_UP 棟続けば止める。答えは (入った建物 ID の集まり, [(建物 ID, エラー)], 入れ方)。
+    """
+    try:
+        arcpy.management.Append([made.path], target, "NO_TEST")
+        return set(made.ids), [], HOW_TEXT["append"]
+    except Exception as error:  # noqa: BLE001 (ArcPy の版で例外の種類が違う)
+        log(f"  ! 3D を追加（Append）で入れられない（1 棟ずつ入れてみる）: {_why(error)}")
+    key = _fields(BUILDING3D)["id"]
+    for chunk in _chunks(made.ids):
+        with arcpy.da.UpdateCursor(target, ["OID@", key], _where_in(key, chunk)) as cursor:
+            for oid, _bid in cursor:
+                if oid not in old_oids:
+                    cursor.deleteRow()
+    by_idx = {i: b["id"] for i, b in enumerate(made.buildings)}
+    names = [n for _r, n in cols]
+    put, failed = set(), []
+    with arcpy.da.SearchCursor(made.path, [IDX_FIELD, "SHAPE@"] + names) as rows, \
+            arcpy.da.InsertCursor(target, ["SHAPE@"] + names) as cursor:
+        for row in rows:
+            bid = by_idx.get(int(row[0])) if row[0] is not None else None
+            if bid is None:
+                continue
+            try:
+                cursor.insertRow(list(row[1:]))
+            except Exception as error:  # noqa: BLE001
+                failed.append((bid, _why(error)))
+                if not put and len(failed) >= GIVE_UP:
+                    break
+                continue
+            put.add(bid)
+    return put, failed, HOW_TEXT["rows"]
+
+
+def write_3d(arcpy, path: str, buildings, made: Made3D, bases: dict, when, log=print) -> dict:
+    """
+    3D の行を入れ、入った建物の前の行を消す（入らなかった建物の前の 3D は残す）。入れ方は _append_3d。
+    3D が入らなくても取り込みは止めない。
     """
     b3 = _fields(BUILDING3D)
-    ids = [b["id"] for b in buildings if b["id"] in shapes3d]
+    ids = made.ids
     old: dict = {}
     put, failed = set(), []
     try:
@@ -1393,26 +1640,8 @@ def write_3d(arcpy, path: str, buildings, shapes3d: dict, bases: dict, when, log
             with arcpy.da.SearchCursor(path, ["OID@", b3["id"]], _where_in(b3["id"], chunk)) as cursor:
                 for oid, bid in cursor:
                     old.setdefault(str(bid), set()).add(oid)
-        stamps = _stamp_fields(arcpy, path)
-        stamp = [r for r in ("createdAt", "createdBy", "updatedAt", "updatedBy") if r in stamps]
-        now, user = _dt.datetime.now(), getpass.getuser()
-        cols = ["SHAPE@", b3["id"], b3["name"], b3["lod"], b3["base"], b3["source"], b3["sourceDate"]] + [stamps[r] for r in stamp]
-        with arcpy.da.InsertCursor(path, cols) as cursor:
-            for b in buildings:
-                g = shapes3d.get(b["id"])
-                if g is None:
-                    continue
-                row = [g, b["id"], _fit(b.get("name"), _length(BUILDING3D, "name")), int(b.get("lod") or 1),
-                       bases.get(b["id"], float(b.get("base") or 0)), _fit(b.get("source") or "OSM", _length(BUILDING3D, "source")), when]
-                row += [now if r.endswith("At") else user for r in stamp]
-                try:
-                    cursor.insertRow(row)
-                except Exception as error:  # noqa: BLE001 (ArcPy の版で例外の種類が違う)
-                    failed.append((b["id"], f"{type(error).__name__}: {str(error).strip()}"))
-                    if not put and len(failed) >= GIVE_UP:
-                        break
-                    continue
-                put.add(b["id"])
+        cols = _fill_3d(arcpy, made, path, bases, when)
+        put, failed, how = _append_3d(arcpy, made, path, cols, {oid for oids in old.values() for oid in oids}, log)
         stale = {oid for bid in put for oid in old.get(bid, ())}
         replaced = 0
         for chunk in _chunks(sorted(put)) if stale else ():
@@ -1422,40 +1651,36 @@ def write_3d(arcpy, path: str, buildings, shapes3d: dict, bases: dict, when, log
                         cursor.deleteRow()
                         replaced += 1
     except Exception as error:  # noqa: BLE001
-        log(f"  ! {BUILDING3D}（{_title(BUILDING3D)}）に書けない（3D は入れずに続ける）: {type(error).__name__}: {str(error).strip()}")
-        return {"buildings3dAdded": len(put), "buildings3dFailed": len(buildings) - len(put)}
+        log(f"  ! {BUILDING3D}（{_title(BUILDING3D)}）に書けない（3D は入れずに続ける）: {_why(error)}")
+        return {"buildings3dAdded": len(put), "buildings3dFailed": len(ids) - len(put)}
     if failed:
         rest = len(ids) - len(put) - len(failed)
         log(f"  ! 3D を入れられなかった建物 {len(failed) + rest} 棟（前の 3D はそのまま）。はじめのエラー {failed[0][0]}: {failed[0][1]}")
         if rest:
             log(f"    （1 棟も入らずに {GIVE_UP} 棟続けて入らなかったので、残り {rest} 棟は試していない）")
-    return {"buildings3dAdded": len(put), "buildings3dReplaced": replaced, "buildings3dFailed": len(ids) - len(put)}
+    return {"buildings3dAdded": len(put), "buildings3dReplaced": replaced, "buildings3dFailed": len(ids) - len(put),
+            "buildings3dHow": how}
 
 
 # ---- --check（表には書かない） ----
-def trial_3d(arcpy, shapes: dict, sr) -> tuple:
-    """3D を一時のファイル ジオデータベース（scratchGDB）の表に試しに入れて消す。答えは (入った数, [(建物 ID, エラー)])。"""
-    gdb = arcpy.env.scratchGDB
-    name = f"mikage_check_{os.getpid()}"
-    out = os.path.join(gdb, name)
-    if arcpy.Exists(out):
-        arcpy.management.Delete(out)
+def trial_3d(arcpy, made: Made3D, target: str, sr, bases: dict, when, log=print) -> tuple:
+    """
+    3D を一時のファイル ジオデータベース（scratchGDB）の、3D の表と同じ列の表に、取り込みと同じ入れ方で試しに入れて消す。
+    答えは (入った数, [(建物 ID, エラー)], 入れ方)。
+    """
+    out = _scratch(arcpy, "mikage_check")
+    gdb, name = os.path.split(out)
     arcpy.management.CreateFeatureclass(gdb, name, "MULTIPATCH", has_z="ENABLED", spatial_reference=sr)
-    ok, failed = 0, []
     try:
-        with arcpy.da.InsertCursor(out, ["SHAPE@"]) as cursor:
-            for bid, g in shapes.items():
-                try:
-                    cursor.insertRow([g])
-                    ok += 1
-                except Exception as error:  # noqa: BLE001
-                    failed.append((bid, f"{type(error).__name__}: {str(error).strip()}"))
+        cols = _fill_3d(arcpy, made, target, bases, when)
+        _add_columns(arcpy, out, target, [n for _r, n in cols])
+        put, failed, how = _append_3d(arcpy, made, out, cols, set(), log)
+        return len(put), failed, how
     finally:
         try:
             arcpy.management.Delete(out)
         except Exception:  # noqa: BLE001
             pass
-    return ok, failed
 
 
 def _count_ids(arcpy, path: str, field: str, ids) -> int:
@@ -1488,6 +1713,16 @@ def check(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, lin
     表には何も書かずに点検し、結果を出す。答えは「×」の数（0 ならそのまま取り込める）。
     一時フォルダのシェープファイルと一時のファイル ジオデータベースの表は作って消す。
     """
+    held = []
+    try:
+        return _check(arcpy, data, workspace, method, dem, links, log, held)
+    finally:
+        for state in held:
+            if state["shapes3d"] is not None:
+                state["shapes3d"].drop()
+
+
+def _check(arcpy, data: dict, workspace: str, method: str, dem, links: bool, log, held: list) -> int:
     problems = []
 
     def bad(text):
@@ -1530,6 +1765,7 @@ def check(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, lin
     log("形と、取り込むと変わること")
     try:
         state = prepare(arcpy, data, workspace, tables, method, dem, links, log)
+        held.append(state)
     except StepError as error:
         bad(str(error))
         state = None
@@ -1566,14 +1802,16 @@ def check(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, lin
                 bad("3D（マルチパッチ）を作れない（上の「3D の作り方」の ×）")
             else:
                 try:
-                    ok, failed = trial_3d(arcpy, shapes, tables[BUILDING3D]["sr"])
+                    ok, failed, how = trial_3d(arcpy, shapes, state["paths"][BUILDING3D], tables[BUILDING3D]["sr"], state["bases"],
+                                               state["when"], log)
                 except Exception as error:  # noqa: BLE001
-                    log(f"  ! 3D を一時の表で試せなかった（取り込みでは試す）: {type(error).__name__}: {str(error).strip()}")
+                    log(f"  ! 3D を一時の表で試せなかった（取り込みでは試す）: {_why(error)}")
                 else:
-                    if failed:
-                        bad(f"3D を表に入れられない建物 {len(failed)} 棟（一時のファイル ジオデータベースで試した）: {failed[0][0]}: {failed[0][1]}")
+                    if failed or ok < len(shapes):
+                        first = f"{failed[0][0]}: {failed[0][1]}" if failed else ""
+                        bad(f"3D を表に入れられない建物 {len(shapes) - ok} 棟（一時のファイル ジオデータベースで試した）: {first}")
                     else:
-                        log(f"  ○ 3D を一時のファイル ジオデータベースの表に試しに入れた: {ok} / {len(shapes)} 棟（入れて消した）")
+                        log(f"  ○ 3D を一時のファイル ジオデータベースの表に試しに入れた: {ok} / {len(shapes)} 棟（{how}。入れて消した）")
         counts = state["counts"]
         paths = state["paths"]
         lines = []
@@ -1733,11 +1971,14 @@ def from_ledger(arcpy, workspace: str, ids=None, method: str = "auto", dry_run: 
         raise SystemExit(f"{BUILDING3D}（{_title(BUILDING3D)}）: {table['problem']}")
     bases = {b["id"]: float(b["base"] or 0.0) for b in buildings}
     shapes3d, counts["method"] = make_3d(arcpy, buildings, bases, table["sr"], method, log)
-    counts["shapes3d"] = len(shapes3d)
+    counts["shapes3d"] = len(shapes3d) if shapes3d else 0
     if not shapes3d:
         return counts
-    with editing(arcpy, workspace, [paths[BUILDING3D]]):
-        counts.update(write_3d(arcpy, paths[BUILDING3D], buildings, shapes3d, bases, _dt.datetime.now(), log))
+    try:
+        with editing(arcpy, workspace, [paths[BUILDING3D]]):
+            counts.update(write_3d(arcpy, paths[BUILDING3D], buildings, shapes3d, bases, _dt.datetime.now(), log))
+    finally:
+        shapes3d.drop()
     return counts
 
 
@@ -1820,6 +2061,7 @@ COUNT_NAMES = {"ledgerAdded": "台帳に足した", "ledgerUpdated": "台帳を�
                "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない建物（消していない）",
                "changesWritten": "変更の記録", "method": "3D の作り方", "shapes3d": "3D を作った",
                "buildings3dAdded": "3D を入れた", "buildings3dReplaced": "前の 3D を消した（入れ替え）", "buildings3dFailed": "3D を入れられなかった",
+               "buildings3dHow": "3D の入れ方",
                "openingsUpdated": "口を直した", "openingsAdded": "口を足した", "openingsNotInFile": "ファイルにない OSM の口（残した）",
                "links": "地名に入る建物", "linksAdded": "紐付けを足した", "linksReplaced": "前の自動の紐付けを消した",
                "linksKeptByHand": "手で入れた紐付け（残した）",
@@ -1875,7 +2117,7 @@ def main(argv=None) -> int:
             return 1
         names = {"ledgerRoofs": "台帳の屋根の形のある建物", "shapes": "形を作った建物", "openings": "口", "method": "3D の作り方",
                  "shapes3d": "3D を作った", "buildings3dAdded": "3D を入れた", "buildings3dReplaced": "前の 3D の行を消した",
-                 "buildings3dFailed": "3D を入れられなかった"}
+                 "buildings3dFailed": "3D を入れられなかった", "buildings3dHow": "3D の入れ方"}
         for key, label in names.items():
             if key in counts:
                 print(f"  {label}: {counts[key]}")
