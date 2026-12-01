@@ -95,6 +95,9 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     catalog = p.api.image_catalog
     catalog.show()
     catalog.area_box.setCurrentIndex(catalog.area_box.findData("none"))
+    # Every day (the dock starts with 昨日〜今日; IMG1 is of the day before yesterday).
+    catalog.acquired_from.clear()
+    catalog.acquired_to.clear()
     catalog.search()
     assert wait_for(lambda: catalog.model.rowCount() == 2)
     assert catalog.image_actions["event"].isVisible()

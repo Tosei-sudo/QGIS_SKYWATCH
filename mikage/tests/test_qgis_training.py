@@ -141,6 +141,9 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     # The sample over HTTP: the catalog's six images.
     catalog.show()
     catalog.area_box.setCurrentIndex(catalog.area_box.findData("none"))
+    # Every day (the dock starts with 昨日〜今日; the sample's images are of the past week).
+    catalog.acquired_from.clear()
+    catalog.acquired_to.clear()
     catalog.search()
     assert wait_for(lambda: catalog.search_button.isEnabled() and catalog.model.rowCount() == 6, 20000)
     # 担当 switched while practising.
