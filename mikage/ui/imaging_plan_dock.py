@@ -24,7 +24,7 @@ from qgis.PyQt.QtGui import QStandardItemModel
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateTimeEdit, QDoubleSpinBox, QFormLayout, QGridLayout,
     QFrame, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QTableView,
-    QVBoxLayout, QWidget,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..core.plan.api import Opportunity, PlanOptions, PlanResult, plan_access
@@ -39,12 +39,14 @@ from ..qgis_io.tasks import run_task
 from . import shortcuts
 from .docks import PluginDock, plain_label
 from .emphasis import LIGHT, emphasize
+from .flow_layout import FlowLayout
 from .fold import Fold
 from .plan_drag_tool import PlanDragTool
 from .plan_overlay import PlanOverlay
 from .plan_timeline import PlanTimeline
 from .last_inputs import InputMemory
 from .list_views import column_menus
+from .more_menu import MoreMenu
 from .satellite_tree import SatelliteTree
 from .satellite_kinds import daylight_names, fill_kinds, kind_combo
 from .plan_dock.satellites import SatellitesPart
@@ -121,6 +123,7 @@ class ImagingPlanDock(
         })
         self.memory.restore()
         self.memory.watch()
+        self._count_tabs()
         # Reminders are checked while QGIS runs, whether the dock is open or not.
         self.remind_timer = QTimer(self)
         self.remind_timer.setInterval(REMIND_EVERY)
@@ -179,9 +182,19 @@ class ImagingPlanDock(
         self._priority_shown = False
         more_layout = QVBoxLayout(more.body)
         more_layout.setContentsMargins(0, 0, 0, 0)
+        # Its rows on tabs 衛星・条件・地物 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): a tab's name says
+        # how many are chosen or set on it (「衛星 3」「条件 2」), so nothing set is out of sight.
+        self.more_tabs = QTabWidget()
+        self.more_tabs.setDocumentMode(True)
+        more_layout.addWidget(self.more_tabs)
+        sats_page = QWidget()
+        sats_layout = QVBoxLayout(sats_page)
+        sats_layout.setContentsMargins(0, 4, 0, 0)
         self.tree = SatelliteTree(remember_as="imaging_plan")
-        more_layout.addWidget(self.tree)
-        options = QFormLayout()
+        sats_layout.addWidget(self.tree)
+        conditions_page = QWidget()
+        options = QFormLayout(conditions_page)
+        options.setContentsMargins(0, 4, 0, 0)
         self.daylight = QComboBox()
         self.daylight.addItem(self.tr("{k}衛星は日中のみ").format(k=daylight_names()), "optical")
         self.daylight.addItem(self.tr("考慮なし"), "none")
@@ -247,31 +260,33 @@ class ImagingPlanDock(
         self.cloud_row.setLayout(cloud_row)
         self.cloud_label = QLabel(self.tr("天候"))
         options.addRow(self.cloud_label, self.cloud_row)
+        features_page = QWidget()
+        features = QFormLayout(features_page)
+        features.setContentsMargins(0, 4, 0, 0)
         self.each = QCheckBox(self.tr("地物ごとに計算"))
         self.each.setChecked(True)
         self.each.toggled.connect(self._target_changed)
-        options.addRow(self.each)
+        features.addRow(self.each)
         self.name_field = QComboBox()
         self.name_field.setToolTip(self.tr("一覧・CSV・レイヤーで対象の名前に使う属性。自動は name・名称 などを探し、なければ ID"))
         self.name_field.currentIndexChanged.connect(self._relabel)
-        options.addRow(self.tr("名前の属性"), self.name_field)
+        features.addRow(self.tr("名前の属性"), self.name_field)
         self.priority = QComboBox()
         self.priority.setToolTip(self.tr("組み合わせで、優先度の高い地物から衛星の撮像を割り当て（撮像間隔・1 日の上限で競合するときは高い方を優先）"))
         self.priority_label = QLabel(self.tr("優先度の属性"))
         self.priority_label.setToolTip(self.priority.toolTip())
-        options.addRow(self.priority_label, self.priority)
+        features.addRow(self.priority_label, self.priority)
         self.priority_order = QComboBox()
         self.priority_order.addItem(self.tr("小さいほど優先（1 が最優先）"), "small")
         self.priority_order.addItem(self.tr("大きいほど優先"), "large")
         self.priority_order_label = QLabel(self.tr("優先する値"))
-        options.addRow(self.priority_order_label, self.priority_order)
-        more_layout.addLayout(options)
+        features.addRow(self.priority_order_label, self.priority_order)
         self.tle = QPlainTextEdit()
         self.tle.setPlaceholderText("ISS (ZARYA)\n1 25544U 98067A   …\n2 25544  51.6416 …")
         self.tle.setFixedHeight(64)
         self.tle.textChanged.connect(self.list_sats)
-        more_layout.addWidget(QLabel(self.tr("TLE を貼り付けて追加")))
-        more_layout.addWidget(self.tle)
+        sats_layout.addWidget(QLabel(self.tr("TLE を貼り付けて追加")))
+        sats_layout.addWidget(self.tle)
         pasted = QGridLayout()
         self.paste_max = self._number(0, 80, BUILT_IN_DEFAULTS["maxOffNadir"], "°")
         self.paste_swath = self._number(0.1, 10000, BUILT_IN_DEFAULTS["swath"], " km")
@@ -294,7 +309,16 @@ class ImagingPlanDock(
         pasted.addWidget(QLabel(self.tr("種別")), 2, 2)
         pasted.addWidget(self.paste_kind, 2, 3)
         self.paste_kind.currentIndexChanged.connect(self.list_sats)
-        more_layout.addLayout(pasted)
+        sats_layout.addLayout(pasted)
+        self.more_tabs.addTab(sats_page, self.tr("衛星"))
+        self.more_tabs.addTab(conditions_page, self.tr("条件"))
+        self.more_tabs.addTab(features_page, self.tr("地物"))
+        self.tree.changed.connect(self._count_tabs)
+        for box in (self.min_sun, self.min_incidence, self.max_incidence, self.min_azimuth, self.max_azimuth):
+            box.valueChanged.connect(lambda _v: self._count_tabs())
+        self.max_cloud.valueChanged.connect(lambda _v: self._count_tabs())
+        for box in (self.daylight, self.pass_, self.side, self.priority):
+            box.currentIndexChanged.connect(lambda _i: self._count_tabs())
         top_layout.addWidget(more)
         top_layout.addStretch(1)
         scroll = QScrollArea()
@@ -402,7 +426,7 @@ class ImagingPlanDock(
         bottom_layout.addWidget(self.revisit_table, 1)
         self.revisit_columns = column_menus("imaging-plan-revisit", self.revisit_table, self)
 
-        actions = QHBoxLayout()
+        actions = FlowLayout()
         self.csv_button = QPushButton(self.tr("CSV で保存"))
         self.csv_button.setToolTip(self.tr("一覧を CSV で保存"))
         self.csv_button.clicked.connect(self.save_csv)
@@ -415,10 +439,14 @@ class ImagingPlanDock(
         self.move_button.setCheckable(True)
         self.move_button.setToolTip(self.tr("選んだ回の撮像範囲（青）を地図上でドラッグして移動。衛星が向けられる範囲内で、角度と被覆を再計算"))
         self.move_button.toggled.connect(self._move_toggled)
-        for b in (self.csv_button, self.layer_button, self.move_button, self.zoom_button):
+        self._later_actions()
+        # 「レイヤーとして追加」「範囲へ移動」「臨時依頼を作成 ▾」 on one row, the rest in 「その他 ▾」 and the list's
+        # right-click (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button])
+        for b in (self.layer_button, self.zoom_button, self.request_button, self.actions_more.button):
             actions.addWidget(b)
+        self.actions_more.add_to(self.table, [self.zoom_button])
         bottom_layout.addLayout(actions)
-        bottom_layout.addLayout(self._later_actions())
         bottom_layout.addWidget(self.remind_row)
         self._update_buttons()
 
@@ -432,6 +460,20 @@ class ImagingPlanDock(
         self.map_tool.deactivated.connect(lambda: self.pick.setChecked(False))
         self.drag_tool = PlanDragTool(self.canvas, lambda: self._scenes, self.drag_begin, self.drag_move, self.drag_end)
         self.drag_tool.deactivated.connect(lambda: self.move_button.setChecked(False))
+
+    def _count_tabs(self) -> None:
+        """The tabs of 「詳細条件」 named with what is chosen or set on them: the satellites checked, the conditions
+        set (not as at first), the priority."""
+        conditions = sum([
+            self.daylight.currentData() != "optical", self.min_sun.value() != 10,
+            self.min_incidence.value() >= 0 or self.max_incidence.value() >= 0, self.pass_.currentData() is not None,
+            self.side.currentData() is not None, self.min_azimuth.value() >= 0 or self.max_azimuth.value() >= 0,
+            self.max_cloud.value() >= 0,
+        ])
+        priority = int(self._priority_shown and bool(self.priority.currentData()))
+        for i, (name, n) in enumerate([(self.tr("衛星"), len(self.tree.checked())), (self.tr("条件"), conditions),
+                                       (self.tr("地物"), priority)]):
+            self.more_tabs.setTabText(i, f"{name} {n}" if n else name)
 
     @staticmethod
     def _angle(placeholder: str) -> QDoubleSpinBox:
@@ -620,6 +662,7 @@ class ImagingPlanDock(
             return
         if not sats:
             self.more.set_open(True)
+            self.more_tabs.setCurrentIndex(0)
             self.status.setText(self.tr("衛星が未選択（詳細条件で選択）") if self.tree.items() else self.tr("衛星なし。衛星カタログを確認するか、「詳細条件」に TLE を貼り付け"))
             return
         if ships:

@@ -69,6 +69,7 @@ from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
+from .more_menu import MoreMenu
 from .list_views import column_menus
 from .org_widgets import OrgField
 from .ports import Ports
@@ -351,15 +352,10 @@ class BuildingsDock(PluginDock):
             b.setToolTip(tip)
             if slot is not None:
                 b.clicked.connect(lambda _on=False, slot=slot: slot())
-            flow.addWidget(b)
             self.buttons[key] = b
         self.buttons["pick"].setCheckable(True)
         self.buttons["pick"].toggled.connect(self._pick_mode)
-        holder = QWidget()
-        holder.setLayout(flow)
-        self.body.addWidget(holder)
         # つながり (段階 2): the other features with this building.
-        links = FlowLayout()
         for key, text, tip, slot in [
             ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から開ける）"), self.offer_event),
             ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
@@ -370,11 +366,17 @@ class BuildingsDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            links.addWidget(b)
             self.buttons[key] = b
-        link_holder = QWidget()
-        link_holder.setLayout(links)
-        self.body.addWidget(link_holder)
+        # On the row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・地図へ; the rest in 「その他 ▾」 and the list's right-click.
+        self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
+                                    ("redraw", "revert", "delete", None, "pick", None, "event", "reference", "references", "request", "images")])
+        for key in ("new", "edit", "zoom"):
+            flow.addWidget(self.buttons[key])
+        flow.addWidget(self.more.button)
+        self.more.add_to(self.table, [self.buttons["edit"], self.buttons["zoom"]])
+        holder = QWidget()
+        holder.setLayout(flow)
+        self.body.addWidget(holder)
         self.detail = plain_label(QLabel())
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)

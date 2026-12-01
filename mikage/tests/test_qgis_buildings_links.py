@@ -30,6 +30,7 @@ from mikage.tests.building_fakes import _types, add_building_layers, buildings_c
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 AREAS = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/3"
 CATEGORIES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/5"
@@ -118,7 +119,7 @@ def test_a_building_in_an_event_and_opened_from_it(plugin):
     p, fake, iface = plugin
     dock = warehouse(p)
     for key in ("event", "reference", "references", "request", "images"):
-        assert dock.buttons[key].isVisibleTo(dock), key
+        assert wanted(dock.buttons[key]), key  # in 「その他 ▾」 (ui/more_menu.py)
     events = p.docks["SatObsEvents"]
     events.reload()
     assert wait_for(lambda: events.events is not None and events.task is None)
@@ -169,4 +170,4 @@ def test_its_reference_infos_a_request_over_it_and_its_images(plugin):
     # Without the role to make requests: no button.
     dock.set_allows(lambda feature: feature != "requests.edit")
     dock.roles_changed()
-    assert not dock.buttons["request"].isVisibleTo(dock)
+    assert not wanted(dock.buttons["request"])

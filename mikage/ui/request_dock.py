@@ -43,6 +43,7 @@ from .emphasis import emphasize
 from .flow_layout import FlowLayout
 from .check_filter import CheckFilter
 from .list_views import ListViews
+from .more_menu import MoreMenu
 from .memo_column import MEMO, memo_item
 from .plan_overlay import PlanOverlay
 from .request_groups import NO_GROUP_TEXT, GroupFilter
@@ -200,11 +201,6 @@ class RequestDock(PluginDock):
         self.event_button = QPushButton(self.tr("イベントに追加"))
         self.event_button.setToolTip(self.tr("選んだ依頼を対応中のイベント（地震対応など）に追加"))
         self.event_button.clicked.connect(lambda: self.add_to_event())
-        for b in (self.new_button, self.edit_button, self.bulk_button, self.delete_button, self.event_button, self.reload_button):
-            edit.addWidget(b)
-        self.body.addLayout(edit)
-
-        layers = FlowLayout()
         self.import_button = QPushButton(self.tr("レイヤーから取り込み…"))
         self.import_button.setToolTip(self.tr("レイヤーと名前・管理番号・識別番号の属性を選び、地物の範囲と名前・番号で依頼を登録。"
                                               "期間・優先度・衛星などは入力画面でまとめて指定"))
@@ -218,10 +214,13 @@ class RequestDock(PluginDock):
         self.changes_button = QPushButton(self.tr("範囲の変更記録…"))
         self.changes_button.setToolTip(self.tr("地域の形が変わって依頼の範囲を合わせた記録。合わせた変更を元に戻せる"))
         self.changes_button.clicked.connect(lambda: self.area_changes())
-        layers.addWidget(self.import_button)
-        layers.addWidget(self.export_button)
-        layers.addWidget(self.changes_button)
-        self.body.addLayout(layers)
+        # One row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・最新を取得; the rest in 「その他 ▾」 and the list's right-click.
+        self.more = MoreMenu(self, [self.bulk_button, self.delete_button, None, self.event_button, self.changes_button, None,
+                                    self.import_button, self.export_button])
+        for b in (self.new_button, self.edit_button, self.reload_button, self.more.button):
+            edit.addWidget(b)
+        self.body.addLayout(edit)
+        self.more.add_to(self.table, [self.edit_button])
 
         self._update_buttons()
 

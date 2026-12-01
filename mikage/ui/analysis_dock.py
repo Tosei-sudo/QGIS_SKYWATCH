@@ -54,6 +54,7 @@ from ..qgis_io import analysis_io
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, plain_tip
 from .flow_layout import FlowLayout
+from .more_menu import MoreMenu
 
 TITLE = "データ分析"
 #: The rows shown in the dock (all of them go to CSV, the clipboard and the layer).
@@ -147,8 +148,12 @@ class AnalysisDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            flow.addWidget(b)
             self.buttons[key] = b
+        # 「保存」 on the row, the rest in 「その他 ▾」 (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.more = MoreMenu(self, [self.buttons["new"], self.buttons["save_as"], None, self.buttons["delete"], None,
+                                    self.buttons["processing"]], tip=self.tr("新規・名前を付けて保存・削除・処理ツールで開く"))
+        flow.addWidget(self.buttons["save"])
+        flow.addWidget(self.more.button)
         holder = QWidget()
         holder.setLayout(flow)
         self.body.addWidget(holder)
@@ -231,7 +236,6 @@ class AnalysisDock(PluginDock):
         self.plan_button.clicked.connect(lambda: self.explain())
         run_row.addWidget(self.run_button)
         run_row.addWidget(self.cancel_button)
-        run_row.addWidget(self.plan_button)
         for key, text, tip, slot in [
             ("csv", self.tr("CSV で保存"), self.tr("結果をすべて CSV（UTF-8 BOM 付き）で保存"), lambda: self.save_csv()),
             ("copy", self.tr("コピー"), self.tr("結果をすべてタブ区切りでクリップボードへ（Excel に貼り付け可）"), self.copy),
@@ -240,8 +244,10 @@ class AnalysisDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            run_row.addWidget(b)
             self.buttons[key] = b
+        # 「実行」「取消」 on the row; the plan and the outputs in 「その他 ▾」, also the result's right-click.
+        self.result_more = MoreMenu(self, [self.plan_button, None, self.buttons["csv"], self.buttons["copy"], self.buttons["layer"]])
+        run_row.addWidget(self.result_more.button)
         rl.addLayout(run_row)
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.PlainText)
@@ -255,6 +261,7 @@ class AnalysisDock(PluginDock):
         self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.view.setSortingEnabled(False)
         self.view.setMinimumHeight(150)
+        self.result_more.add_to(self.view)
         rl.addWidget(self.view, 1)
         split.addWidget(results)
         split.setStretchFactor(0, 1)

@@ -102,6 +102,7 @@ def test_cloud_forecast_pairs_and_revisit_map(plugin, monkeypatch):
     at_epoch(monkeypatch)
     dock = planned(p, [("東京", 139.7, 35.68)])
     dock.more.setCollapsed(False)
+    dock.more_tabs.setCurrentIndex(1)
     assert dock.cloud_row.isVisibleTo(dock) and dock.cloud.text() == "雲量予報（社内予報）"
     # Nothing is asked until the forecast is turned on.
     assert asked == []

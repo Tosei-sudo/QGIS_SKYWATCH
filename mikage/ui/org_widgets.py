@@ -33,6 +33,7 @@ from ..core.organizations import (
 from .docks import name_cancel, plain_label
 from .fit import fit_text
 from .flow_layout import FlowLayout
+from .more_menu import MoreMenu
 from .fold import Fold
 
 #: The most organisations listed while nothing is typed (the rest are found by typing).
@@ -573,8 +574,12 @@ class OrgField(QWidget):
         self.past = QCheckBox(self.tr("以前も"))
         self.past.setToolTip(self.tr("「いつまで」を過ぎた紐付けも出す"))
         self.past.toggled.connect(lambda _on: self.render())
-        for w in (self.add_button, self.edit_button, self.remove_button, self.open_button, self.past):
-            row.addWidget(w)
+        # On the row 「＋ 組織…」 only; 直す・外す・組織を開く・以前も in 「その他 ▾」 and the list's right-click (tsudo 2026-12-01).
+        self.more = MoreMenu(self, [self.edit_button, self.remove_button, self.open_button, None, self.past],
+                             tip=self.tr("直す・外す・組織を開く・以前も（一覧の右クリックでも）"))
+        self.more.add_to(self.list)
+        row.addWidget(self.add_button)
+        row.addWidget(self.more.button)
         holder = QWidget()
         holder.setLayout(row)
         layout.addWidget(holder)

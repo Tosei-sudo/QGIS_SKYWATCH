@@ -36,6 +36,7 @@ from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.interests_dock import TAB_KEY  # noqa: E402
 from mikage.ui.request_dock import COLUMNS  # noqa: E402
 from mikage.ui.schedule_dock import COLUMNS as SCHEDULE_COLUMNS  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 PLACES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/3"
 LEDGER = "https://example.com/arcgis/rest/services/Req/FeatureServer/0"
@@ -178,7 +179,7 @@ def test_an_area_saved_with_a_new_shape_moves_its_requests_at_once(plugin, monke
     dialog.close()
 
     # 「範囲の変更記録…」: the log, newest first; the undo is the request's last change, so the 更新 is not undone again.
-    assert requests.changes_button.isVisibleTo(requests)
+    assert wanted(requests.changes_button)  # in 「その他 ▾」
     log = requests.area_changes()
     assert wait_for(lambda: log.task is None and log.tree.topLevelItemCount() == 2), log.status.text()
     actions = sorted(log.tree.topLevelItem(i).text(1) for i in range(2))

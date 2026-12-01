@@ -57,6 +57,7 @@ from .ports import Ports
 from .fit import fit_text
 from .list_views import column_menus
 from .flow_layout import FlowLayout
+from .more_menu import MoreMenu
 from .org_widgets import OrgField
 
 TITLE = "イベント"
@@ -301,8 +302,13 @@ class EventsDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            flow.addWidget(b)
             self.buttons[key] = b
+        # On the row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・範囲へ移動; the rest in 「その他 ▾」 and the list's right-click.
+        self.more = MoreMenu(self, [self.buttons[k] if k else None for k in ("close", "delete", None, "map", "search", None, "export", "summary")])
+        for key in ("new", "edit", "zoom"):
+            flow.addWidget(self.buttons[key])
+        flow.addWidget(self.more.button)
+        self.more.add_to(self.table, [self.buttons["edit"], self.buttons["zoom"]])
         holder = QWidget()
         holder.setLayout(flow)
         self.body.addWidget(holder)
@@ -363,7 +369,6 @@ class EventsDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            items.addWidget(b)
             self.buttons[key] = b
         for key, text, tip, slot in [
             ("ref_link", self.tr("紐付け…"), self.tr("参考情報を選んでこのイベントに紐付ける（新しく登録しても）"), self.link_references),
@@ -373,8 +378,15 @@ class EventsDock(PluginDock):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(lambda _on=False, slot=slot: slot())
-            items.addWidget(b)
             self.buttons[key] = b
+        # Under the items: 開く (参考情報: 紐付け・参考情報で表示); the rest in 「その他 ▾」 and the lists' right-click.
+        self.item_more = MoreMenu(self, [self.buttons[k] for k in ("catalog", "item_note", "unlink", "ref_unlink")])
+        for key in ("open", "ref_link", "ref_show"):
+            items.addWidget(self.buttons[key])
+        items.addWidget(self.item_more.button)
+        for t in TYPES:
+            self.item_more.add_to(self.item_tables[t], [self.buttons["open"]])
+        self.item_more.add_to(self.reference_table, [self.buttons["ref_show"], self.buttons["ref_link"]])
         items.addStretch(1)
         self.body.addLayout(items)
         self.tabs.currentChanged.connect(lambda _i: self._update_buttons())

@@ -135,6 +135,7 @@ class TargetsPart:
         forecast = self.context.config.cloud_forecast is not None
         self.cloud_row.setVisible(forecast)
         self.cloud_label.setVisible(forecast)
+        self._count_tabs()
 
     def targets(self) -> list[PlanTarget] | str:
         """The targets the form asks for (in WGS84), or the reason there are none (as the viewer)."""

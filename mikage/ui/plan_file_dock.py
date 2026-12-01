@@ -85,6 +85,7 @@ from .emphasis import emphasize
 from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .memo_column import MEMO, memo_item
+from .more_menu import MoreMenu
 from .plan_overlay import PlanOverlay
 from .check_filter import CheckFilter
 from .request_groups import GroupFilter
@@ -171,15 +172,16 @@ class PlanFileDock(PluginDock):
         self.sim_button = QPushButton(self.tr("上限シミュレーション…"))
         self.sim_button.setToolTip(self.tr("日ごとの上限や使うシステムを変えたときの枠超過・期限切れを、今後の日数で試算（依頼は変わらない）"))
         self.sim_button.clicked.connect(self.open_simulation)
-        top.addWidget(self.sim_button)
         self.results_button = QPushButton(self.tr("照合…"))
         self.results_button.setToolTip(self.tr("出力した依頼が撮像されたかを画像カタログと照合（計画と実績の照合）"))
         self.results_button.clicked.connect(lambda: self.show_results())
-        top.addWidget(self.results_button)
         self.quota_button = QPushButton(self.tr("年間上限…"))
         self.quota_button.setToolTip(self.tr("センサー・モードごとの年間撮像上限の消費と残り、撮像ごとの「数えない」（ノイズ・ジャミングなど）"))
         self.quota_button.clicked.connect(lambda: self.show_quotas())
-        top.addWidget(self.quota_button)
+        # The three that open their own windows in 「ツール ▾」 (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.tools = MoreMenu(self, [self.sim_button, self.results_button, self.quota_button], text=self.tr("ツール"),
+                              tip=self.tr("上限シミュレーション・照合・年間上限"))
+        top.addWidget(self.tools.button)
         layout.addLayout(top)
         # Request names and the services' messages: shown as written, never as HTML.
         self.status = plain_label(QLabel())

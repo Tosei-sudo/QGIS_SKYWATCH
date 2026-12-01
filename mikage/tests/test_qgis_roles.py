@@ -21,6 +21,7 @@ from mikage.qgis_io import roles_io, settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui.settings_dialog import SettingsDialog  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 ROLES = "https://example.com/arcgis/rest/services/MIKAGE/FeatureServer/30"
 S, T = "esriFieldTypeString", "esriFieldTypeDate"
@@ -132,7 +133,7 @@ def test_the_observer_does_not_ask_and_the_trainer_does_not_record(plugin):
     p = plugin
     requests, ai = p.docks["SatObsRequests"], p.docks["SatObsAiResults"]
     choose(p, "OBSERVER")
-    assert not requests.new_button.isVisibleTo(requests) and not requests.delete_button.isVisibleTo(requests)
+    assert not requests.new_button.isVisibleTo(requests) and not wanted(requests.delete_button)
     assert ai.import_button.isVisibleTo(ai) and not ai.train_button.isVisibleTo(ai)
     assert not visible(p, "AI 学習（物体検出）…") and "train_detector" not in algorithms(p)
     choose(p, "TRAINER")
