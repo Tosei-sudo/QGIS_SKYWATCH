@@ -281,10 +281,14 @@ def test_priorities_and_points_in_one_scene(plugin):
     # Only attributes holding numbers are offered; "rank" is not guessed (no priority in its name).
     assert [dock.priority.itemData(i) for i in range(dock.priority.count())] == ["", "rank"]
     dock.more.setCollapsed(False)
-    assert dock.priority.isVisibleTo(dock)
-    # Hidden again by collapsing 「詳細条件」, the priority still applies.
+    # On the tab 地物 of 「詳細条件」 (tsudo 2026-12-01, 同時に出る UI を減らす).
+    assert dock.more_tabs.currentIndex() == 0 and not dock.priority.isVisibleTo(dock)
+    dock.more_tabs.setCurrentIndex(2)
+    assert dock.priority.isVisibleTo(dock) and dock.more_tabs.tabText(2) == "地物"
+    # Hidden again by collapsing 「詳細条件」, the priority still applies (and its tab says so).
     dock.more.setCollapsed(True)
     dock.priority.setCurrentIndex(1)
+    assert dock.more_tabs.tabText(2) == "地物 1" and dock.more_tabs.tabText(0) == "衛星 1"
     dock.priority_order.setCurrentIndex(dock.priority_order.findData("large"))
     targets = dock.targets()
     assert [(t.label, t.priority, t.priority_text) for t in targets] == [("a", 2, "2"), ("b", 1, "1"), ("near", 2, "2")]

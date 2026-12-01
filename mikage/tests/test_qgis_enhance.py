@@ -550,14 +550,20 @@ def test_two_dates_sit_at_the_top_the_colour_scale_folded_and_the_wheel_scrolls(
         project.addMapLayers([first, second])
         iface.setActiveLayer(first)
         box = dock.colorize_box
-        page = box.pair_box.parentWidget()
-        layout = page.layout()
-        order = [layout.itemAt(i).widget() for i in range(layout.count())]
-        # Two dates right under DRA, open; the colour scale after the sliders, tone curve and buttons, folded, by the histogram.
-        dra = dock.dra_on.parentWidget()
-        assert order.index(dock.share) < order.index(dra) and order.index(box.pair_box) == order.index(dra) + 1
-        assert order.index(box.pair_box) < order.index(dock.bands_box) < order.index(dock.curve_box)
-        assert order.index(dock.curve_box) < order.index(box) < order.index(dock.histogram_box)
+
+        def order_of(widget) -> list:
+            layout = widget.parentWidget().layout()
+            return [layout.itemAt(i).widget() for i in range(layout.count())]
+
+        # Tabs 基本・詳細・色・比較 (tsudo 2026-12-01, 同時に出る UI を減らす): DRA and the brightness on 基本, where it opens;
+        # the two dates first on 比較, open; the colour scale on 色 after the bands, folded; the curve by the histogram on 詳細.
+        page = dock.pages[0]
+        assert [dock.tabs.tabText(i) for i in range(4)] == ["基本", "詳細", "色", "比較"] and dock.tabs.currentIndex() == 0
+        assert dock.dra_on.parentWidget().parentWidget() is page
+        assert box.pair_box.parentWidget() is dock.pages[3] and order_of(box.pair_box).index(box.pair_box) == 0
+        assert box.parentWidget() is dock.pages[2] and order_of(box).index(dock.bands_box) < order_of(box).index(box)
+        assert dock.curve_box.parentWidget() is dock.pages[1]
+        assert order_of(dock.curve_box).index(dock.curve_box) < order_of(dock.curve_box).index(dock.histogram_box)
         assert not box.pair_box.isCheckable() and box.pair_box.isEnabled() and box.other.currentData() == second.id()
         assert box.isCollapsed() and box.title() == "着色（単バンド画像）: なし"
         # The folded title tells the colouring in use.

@@ -101,6 +101,17 @@ def fit(canvas, west: float, south: float, east: float, north: float) -> None:
     canvas.refresh()
 
 
+def _tab_or(tabs, index: int, widgets: list):
+    """The widgets on the tab `index` while it is in front, else that tab (to press first): a form on tabs (2026-12-01)."""
+    if tabs.currentIndex() == index:
+        return widgets
+    bar = tabs.tabBar()
+    if not bar.isVisible():
+        return None
+    r = bar.tabRect(index)
+    return QRect(bar.mapToGlobal(r.topLeft()), r.size())
+
+
 def save_button(form):
     boxes = form.findChildren(QDialogButtonBox)
     return boxes[0].button(QDialogButtonBox.StandardButton.Save) if boxes else None
@@ -515,32 +526,36 @@ def request_course(p) -> Course:
         S("2-1", "名前とグループを入れる",
           f"<b>名前</b> に、あとで一覧や撮像予定で見分けられる名前を入れます（例: {REQUEST_NAME}）。"
           "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入れます。<b>依頼グループ</b> で自分のグループを選びます。",
-          target=lambda: [form().name, form().group] if form() else None, reveal=form_reveal,
+          target=lambda: _tab_or(form().tabs, 0, [form().name, form().group]) if form() else None, reveal=form_reveal,
           done=lambda _b: form() is not None and bool(form().name.text().strip()), demo=name_group),
         S("2-2", "区分・達成条件・期間を入れる",
           "<b>区分</b> と <b>達成条件</b> で、どう撮るかを選びます。期間中に 1 回撮ればよいなら「臨時」と「期間内1回」、毎日撮るなら「定点」と「毎回」です。"
           "<b>期間</b> には、撮ってほしい最初と最後の日（日本時間）を入れます。",
-          target=lambda: [form().category, form().achieve, form().start, form().end] if form() else None, reveal=form_reveal,
+          target=lambda: _tab_or(form().tabs, 0, [form().category, form().achieve, form().start, form().end]) if form() else None,
+          reveal=form_reveal,
           demo=when),
         S("2-3", "優先度を選ぶ",
           "<b>優先度</b> の ▼ を押して、5 段階から選びます。上ほど優先されます。数値で細かく決めるときは、横の 詳細 で 1〜1000 を入れます（1 ほど高い）。",
-          target=lambda: form().level if form() else None, reveal=form_reveal, demo=lambda: _set_level(form(), "高")),
+          target=lambda: _tab_or(form().tabs, 0, [form().level]) if form() else None, reveal=form_reveal,
+          demo=lambda: _set_level(form(), "高")),
         S("2-4", "撮り方の条件を選ぶ",
-          "空欄・「任意」・「指定なし」のままなら、どれでもよいという意味です。必要なところだけ入れます。"
+          "フォームのタブ <b>条件</b> を押します。空欄・「任意」・「指定なし」のままなら、どれでもよいという意味です。必要なところだけ入れます。"
           "<b>種別</b> は 光学（ふつうの写真。雲があると写らない）・SAR（電波。夜・雲でも撮れる）・IR（赤外線。夜も撮れるが雲があると写らない）・任意。"
-          "<b>衛星</b> は撮る衛星を決めるときだけチェックします。",
-          target=lambda: [form().kind, form().tree] if form() else None, reveal=form_reveal,
-          demo=lambda: form().kind.setCurrentText("光学")),
+          "<b>衛星</b> は撮る衛星を決めるときだけチェックします。入れたら、タブ <b>基本</b> に戻ります。",
+          target=lambda: _tab_or(form().tabs, 1, [form().kind, form().tree]) if form() else None, reveal=form_reveal,
+          demo=lambda: (form().tabs.setCurrentIndex(1), form().kind.setCurrentText("光学"), form().tabs.setCurrentIndex(0))),
         S("2-5", "範囲を決める",
           "<b>地図で矩形</b> を押して、地図の上で囲みたい範囲の角から反対の角までドラッグします。形を描くときは <b>地図で多角形</b>、"
           "地点で決めるときは <b>地図で点</b>、レイヤーの地物の形を使うときは <b>選択中の地物</b> です。"
           "範囲を決めると、その下に、期間内に衛星が撮れる回数が出ます。赤で「撮像機会なし」のときは、期間を延ばすか種別を任意にします。",
-          target=lambda: [form().box_button, form().polygon_button, form().selected_button] if form() else None, reveal=form_reveal,
+          target=lambda: _tab_or(form().tabs, 0, [form().box_button, form().polygon_button, form().selected_button]) if form() else None,
+          reveal=form_reveal,
           done=lambda _b: form() is not None and bool(form().rings), demo=area, ok="範囲の下に、撮れる回数が出ます"),
         S("2-6", "依頼者・メモを入れて保存する",
           "<b>依頼者</b> に自分の名前、<b>メモ</b> に撮りたい理由など、計画の担当に伝えたいことを書きます。<b>保存</b> を押します。"
           "保存できないときは、フォームの下に赤い字で理由が出ます。",
-          target=lambda: [form().requester, form().note, save_button(form())] if form() else None, reveal=form_reveal,
+          target=lambda: [_tab_or(form().tabs, 0, [form().requester, form().note]), save_button(form())] if form() else None,
+          reveal=form_reveal,
           begin=lambda: len(requests.requests), done=saved, demo=save, ok="保存した依頼が一覧に入ります"),
         S("3-1", "保存した依頼を見る",
           "保存した依頼が一覧に入ります。これで依頼は終わりです。直すときは、行を選んで <b>編集…</b> を押し、2. と同じフォームで直して保存します。",
@@ -666,8 +681,8 @@ def layer_course(p) -> Course:
                   "港・岸壁の一覧のように、依頼したい場所がレイヤーになっているとき、地物ごとに 1 件の依頼をまとめて作る（4 の手順）。",
                   "howto-request", [
         S("4-1", "レイヤーを入れて、取り込みを始める",
-          "場所のレイヤーを QGIS に入れておき（地図に紫の形で出ているもの）、撮像依頼ドックの <b>レイヤーから取り込み…</b> を押します。",
-          target=lambda: requests.import_button, reveal=reveal(requests, "撮像依頼"),
+          "場所のレイヤーを QGIS に入れておき（地図に紫の形で出ているもの）、撮像依頼ドックの <b>その他</b> を押して <b>レイヤーから取り込み…</b> を選びます。",
+          target=lambda: requests.more.button, reveal=reveal(requests, "撮像依頼"),
           ready=lambda: requests.loaded and requests.task is None, done=lambda _b: dialog() is not None, demo=start),
         S("4-2", "レイヤーと属性を選ぶ",
           "取り込む <b>レイヤー</b> を選びます。依頼の名前にする属性（練習では「名称」）を選びます。管理番号にする属性があれば、それも選びます（「管理番号」）。",
@@ -682,7 +697,7 @@ def layer_course(p) -> Course:
         S("4-4", "残りの項目を 1 回だけ入れて保存する",
           "<b>名前</b> には地物ごとの名前が入っています。区分・期間・優先度・条件など残りの項目は、1 件の依頼と同じように 1 回だけ入れます。"
           "全部の地物に同じ値が入ります。<b>範囲</b> の欄に取り込む地物の数が出るので、確かめて <b>保存</b> を押します。",
-          target=lambda: [batch().area_label, save_button(batch())] if batch() else None,
+          target=lambda: [_tab_or(batch().tabs, 0, [batch().area_label]), save_button(batch())] if batch() else None,
           begin=lambda: len(requests.requests),
           done=lambda count: count is not None and batch() is None and len(requests.requests) > count, demo=rest,
           ok="状況欄に「3 件を取り込み」と出て、地物の数だけ依頼が一覧に入ります"),

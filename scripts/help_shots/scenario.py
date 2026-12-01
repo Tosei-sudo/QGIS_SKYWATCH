@@ -547,7 +547,7 @@ def flow_request():
     yield 1500
     quiet_bar()
     # 1-1 the dock and its list.
-    under = rect_in(requests.export_button, win).bottom() + 6
+    under = rect_in(requests.more.button, win).bottom() + 6
     shoot(path("req-01-dock"), win, marks=[(dock_title(requests, win), "1"), (table_rows(requests.table, win), "2")],
           crop=dock_and_map(requests, PLAN_MAP, bottom=under), width=WIDE)
     # 1-2 自分のグループ.
@@ -557,11 +557,11 @@ def flow_request():
                 [(requests.group_filter, "1"), lambda popup: (popup_item(requests.group_filter, "自分のグループ") or global_rect(popup), "2")])
     yield 500
     # 1-3 新規….
-    shoot(path("req-03-new"), requests, marks=[(requests.new_button, "1")], crop=[requests.new_button, requests.reload_button, requests.export_button], margin=(8, 6))
+    shoot(path("req-03-new"), requests, marks=[(requests.new_button, "1")], crop=[requests.new_button, requests.reload_button, requests.more.button], margin=(8, 6))
     requests.edit(new=True)
     form = requests.form
     yield lambda: form is not None and form.isVisible()
-    form.resize(600, 1040)
+    form.resize(600, form.height())  # as the form fits itself (its two tabs about as tall)
     form.move(win.x() + 150, 5)
     form.name.setText(MINE)
     if form.group.findText("第1班") >= 0:
@@ -586,15 +586,16 @@ def flow_request():
         form.priority.setValue(form.level.itemData(high))
     yield 300
     shoot_popup("req-06-level", form.level, form, form.level, [(form.level, "1"), lambda popup: (global_rect(popup), "")])
-    # 2-4 条件.
+    # 2-4 条件 (its own tab since 2026-12-01).
+    form.tabs.setCurrentIndex(1)
     form.kind.setCurrentText("光学")
     yield 500
-    cond = form.kind.parentWidget()
-    while cond is not None and not cond.inherits("QGroupBox"):
-        cond = cond.parentWidget()
-    shoot(path("req-07-cond"), form, marks=[(with_label(form.kind, form), "1"), (form.tree, "2"),
-                                            (union(with_label(form.ona_min, form), rect_in(form.inc_max, form), with_label(form.resolution, form), rect_in(form.cloud, form), with_label(form.systems, form)), "3")],
-          crop=rect_in(cond, form).adjusted(-4, -4, 4, 4) if cond is not None else None)
+    bar = form.tabs.tabBar()
+    tab = QRect(bar.mapTo(form, bar.tabRect(1).topLeft()), bar.tabRect(1).size())
+    shoot(path("req-07-cond"), form, marks=[(tab, "1", "right"), (with_label(form.kind, form), "2"), (form.tree, "3"),
+                                            (union(with_label(form.ona_min, form), rect_in(form.inc_max, form), with_label(form.resolution, form), rect_in(form.cloud, form), with_label(form.systems, form)), "4")],
+          crop=rect_in(form.tabs, form).adjusted(-4, -4, 4, 4))
+    form.tabs.setCurrentIndex(0)
     # 2-5 範囲.
     w, south, e, n = MINE_AREA
     form._extent_drawn(QgsRectangle(w, south, e, n))
@@ -964,7 +965,7 @@ def flow_layer():
     fit_right(canvas, min(xs), min(ys), max(xs), max(ys), strip=PLAN_MAP, border=40)
     yield 1500
     quiet_bar()
-    shoot(path("imp-01-layer"), win, marks=[(requests.import_button, "1", "top")], crop=dock_and_map(requests, PLAN_MAP), width=WIDE)
+    shoot(path("imp-01-layer"), win, marks=[(requests.more.button, "1", "top")], crop=dock_and_map(requests, PLAN_MAP), width=WIDE)
     dialog = requests.import_layer(layer)
     yield lambda: dialog.isVisible()
     dialog.point_km.setValue(1.0)
@@ -975,7 +976,7 @@ def flow_layer():
     dialog.ok.click()
     yield lambda: requests.form is not None and requests.form.isVisible() and requests.form.batch is not None
     form = requests.form
-    form.resize(600, 1040)
+    form.resize(600, form.height())  # as the form fits itself (its two tabs about as tall)
     form.move(win.x() + 150, 5)
     if form.group.findText("第1班") >= 0:
         form.group.setCurrentIndex(form.group.findText("第1班"))
@@ -1011,8 +1012,8 @@ def flow_layer():
                  ("識別番号",))
     yield 800
     shoot(path("imp-07-saved"), requests, marks=[(requests.status, "1"), (union(*[table_row(requests.table, i, requests) for i in rows]), "2"),
-                                                 (requests.bulk_button, "3")],
-          crop=[requests.status, table_rows(requests.table, requests), requests.bulk_button], margin=4)
+                                                 (requests.more.button, "3", "top")],
+          crop=[requests.status, table_rows(requests.table, requests), requests.more.button], margin=4)
     log(f"imported: {requests.status.text()}")
 
 SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer}

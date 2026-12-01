@@ -36,6 +36,7 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui.org_widgets import FAINT_COLOR, OrgPickDialog  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 ORGS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/0"
 LINKS = "https://example.com/arcgis/rest/services/Organizations/FeatureServer/1"
@@ -268,14 +269,14 @@ def test_an_items_field_links_changes_and_takes_off(plugin):
         "ORG-SAMPLE04", BUILDING, "BLD-0001", "倉庫（サンプル）", "管理", "報道")
     assert a["START_AT"] is not None and a["LINK_ID"]
     assert wait_for(lambda: field.list.count() == 2)
-    # Ended: shown only with 「以前も」.
+    # Ended: shown only with 「過去分も」.
     field.list.setCurrentRow([field.list.item(i).text() for i in range(2)].index("サンプル造船・管理（2025-04-01〜）"))
     dialog = field.edit()
     dialog.end_on.setChecked(True)
     dialog.end.setDate(QDate(2025, 12, 31))
     dialog._save()
     assert wait_for(lambda: rows()[-1]["attributes"]["END_AT"] is not None and field.list.count() == 1)
-    assert field.past.isVisibleTo(field) and field.past.text() == "過去分も（1）"
+    assert wanted(field.past) and field.past.text() == "過去分も（1）"  # in 「その他 ▾」
     field.past.setChecked(True)
     assert field.list.count() == 2
     # Taken off.

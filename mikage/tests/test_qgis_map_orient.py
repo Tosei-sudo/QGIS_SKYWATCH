@@ -318,7 +318,7 @@ def test_the_enhance_row_sits_under_the_target_and_the_icons(opened, plugin):  #
     assert row.mapTo(enhance, row.rect().topLeft()).y() > label.mapTo(enhance, label.rect().topLeft()).y()
     from qgis.PyQt.QtWidgets import QScrollArea
 
-    inner = next(w for w in _ancestors(enhance.enabled) if isinstance(w, QScrollArea))
+    inner = next(w for w in _ancestors(enhance.dra_on) if isinstance(w, QScrollArea))
     assert inner not in list(_ancestors(row))
     # Icons in a row (the dock wide enough), each with its full name in the tooltip.
     tops = {b.mapTo(enhance, b.rect().topLeft()).y() for b in row.buttons.values()}

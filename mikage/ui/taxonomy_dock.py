@@ -32,7 +32,7 @@ from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
-    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -46,6 +46,7 @@ from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_label, plain_tip
 from .list_views import MenuToolButton
+from .more_menu import MoreMenu
 from .org_widgets import OrgField
 from .plan_editor import PlanEditorDialog
 from .plan_view import PlanView
@@ -149,6 +150,8 @@ class TaxonomyDock(PluginDock):
         self._armed: Optional[str] = None
         self._fields_draft: Optional[list[SpecField]] = None
         self._spec_inputs: dict[str, QLineEdit] = {}
+        #: The class or individual in the form (another one opens on the tab 基本).
+        self._form_for: Optional[tuple] = None
         self._build()
         observations.changed.connect(self._changed)
         observations.said.connect(self._say)
@@ -175,9 +178,10 @@ class TaxonomyDock(PluginDock):
         self.query.textChanged.connect(lambda _t: self.render())
         bar.addWidget(self.query, 1)
         bar.addWidget(self._button(tr("＋ 大分類"), tr("大分類の追加（「船舶 > 支援船」で階層ごと）"), lambda: self.start_add("")))
-        bar.addWidget(self._button(tr("展開"), tr("すべて展開"), self._expand_all))
-        bar.addWidget(self._button(tr("折りたたみ"), tr("すべて折りたたみ"), self._fold_all))
-        bar.addWidget(self._button(tr("最新を取得"), tr("最新の分類体系を取得（他の人の編集も）"), lambda: self.obs.reload_taxonomy()))
+        # 展開・折りたたみ・最新を取得 in 「その他 ▾」 at the foot and the tree's right-click (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.expand_button = self._button(tr("展開"), tr("すべて展開"), self._expand_all)
+        self.fold_button = self._button(tr("折りたたみ"), tr("すべて折りたたみ"), self._fold_all)
+        self.reload_button = self._button(tr("最新を取得"), tr("最新の分類体系を取得（他の人の編集も）"), lambda: self.obs.reload_taxonomy())
         self.body.addLayout(bar)
 
         split = QSplitter(Qt.Orientation.Vertical)
@@ -205,8 +209,17 @@ class TaxonomyDock(PluginDock):
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.detail.addWidget(self.hint)
+        # Tabs 基本・諸元・可動部・写真 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): opened on 基本 for each
+        # class; 「諸元 2」「写真 1」 say how many are there. 「変更」 and the rest below the tabs.
         self.form = QGroupBox()
-        f = QFormLayout(self.form)
+        form_layout = QVBoxLayout(self.form)
+        self.form_tabs = QTabWidget()
+        self.form_tabs.setDocumentMode(True)
+        form_layout.addWidget(self.form_tabs)
+        basic = QWidget()
+        f = QFormLayout(basic)
+        f.setContentsMargins(0, 6, 0, 0)
+        self.form_tabs.addTab(basic, tr("基本"))
         self.levels_note = QLabel()
         self.levels_note.setWordWrap(True)
         f.addRow(self.levels_note)
@@ -238,10 +251,11 @@ class TaxonomyDock(PluginDock):
         self.activities_input.setToolTip(tr("この分類以下で選べる活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
         f.addRow(tr("活動"), self.activities_input)
         # 可動部 (2026-12-01, 作り直し): the class's plan (平面図) and its movable parts, or the one of a class above it.
-        self.parts_box = QGroupBox(tr("可動部（平面図）"))
+        self.parts_box = QWidget()
         self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）のモノを上から見た図と、その動く部分"
                                      "（ドア・ハッチ・ブームなど）。記録のフォームで部品を押して状態を入れる"))
         self.parts_layout = QVBoxLayout(self.parts_box)
+        self.parts_layout.setContentsMargins(0, 6, 0, 0)
         self.plan_preview = PlanView(max_height=160, min_height=70)
         self.plan_preview.hide()
         self.parts_layout.addWidget(self.plan_preview)
@@ -261,14 +275,17 @@ class TaxonomyDock(PluginDock):
         row.addWidget(self.remove_plan_button)
         row.addStretch(1)
         self.parts_layout.addLayout(row)
-        f.addRow(self.parts_box)
+        self.parts_layout.addStretch(1)
         #: The class's own plan as shown (saved with 「変更」, and at once when it is drawn or removed).
         self._own_plan = None
-        self.specs_box = QGroupBox(tr("諸元"))
+        self.specs_box = QWidget()
         self.specs_form = QFormLayout(self.specs_box)
-        f.addRow(self.specs_box)
-        self.photos_box = QGroupBox(tr("参考写真"))
+        self.specs_form.setContentsMargins(0, 6, 0, 0)
+        self.form_tabs.addTab(self.specs_box, tr("諸元"))
+        self.form_tabs.addTab(self.parts_box, tr("可動部"))
+        self.photos_box = QWidget()
         pl = QVBoxLayout(self.photos_box)
+        pl.setContentsMargins(0, 6, 0, 0)
         self.photo_list = QWidget()
         self.photo_layout = FlowLayout(self.photo_list)
         pl.addWidget(self.photo_list)
@@ -283,14 +300,15 @@ class TaxonomyDock(PluginDock):
         self.photo_note = QLabel()
         self.photo_note.setWordWrap(True)
         pl.addWidget(self.photo_note)
-        f.addRow(self.photos_box)
+        pl.addStretch(1)
+        self.form_tabs.addTab(self.photos_box, tr("写真"))
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("変更"), "", self.apply))
         actions.addWidget(self._button(tr("この画像で絞り込み"), tr("観測記録の一覧（この画像）を、この分類以下の記録だけに"), self._filter_obs))
         actions.addWidget(self._button(tr("下位分類の追加"), tr("下位分類の追加（Insert）"), self._add_below))
         self.delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.delete_button)
-        f.addRow(actions)
+        form_layout.addLayout(actions)
         for edit in (self.name_input, self.levels_input, self.label_input, self.activities_input):
             edit.returnPressed.connect(self.apply)
         self.detail.addWidget(self.form)
@@ -342,11 +360,12 @@ class TaxonomyDock(PluginDock):
             (tr("JSON で保存（設定ファイルの形）"), tr("分類体系の JSON 保存（config.json の observationVocabulary.taxonomy に記載可）"),
              lambda: self.obs.save_taxonomy_file()),
         ])
-        # 「その他 ▾」: 記録の種別をそろえる (分類 ID, 2026-12-01).
-        self.more_button = self._menu_button(tr("その他"), tr("記録の分類 ID の統一など"), [
-            (tr("記録の種別を統一…"), tr("記録と確認範囲に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
-             lambda: self.obs.sync_record_classes()),
-        ])
+        # 「その他 ▾」 (also the tree's right-click): 展開・折りたたみ・最新を取得, 記録の種別を統一 (分類 ID, 2026-12-01).
+        self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録と確認範囲に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
+                                        lambda: self.obs.sync_record_classes())
+        self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.sync_button])
+        self.more_button = self.more.button
+        self.more.add_to(self.tree)
         foot.addWidget(self.import_button)
         foot.addWidget(self.export_button)
         foot.addWidget(self.more_button)
@@ -371,8 +390,16 @@ class TaxonomyDock(PluginDock):
     def _build_member_form(self) -> None:
         """The chosen known individual's form: name, class, other names, its own specifications, photos and note."""
         tr = self.tr
+        # Tabs 基本・諸元・写真, as the class's.
         self.member_form = QGroupBox()
-        f = QFormLayout(self.member_form)
+        member_layout = QVBoxLayout(self.member_form)
+        self.member_tabs = QTabWidget()
+        self.member_tabs.setDocumentMode(True)
+        member_layout.addWidget(self.member_tabs)
+        basic = QWidget()
+        f = QFormLayout(basic)
+        f.setContentsMargins(0, 6, 0, 0)
+        self.member_tabs.addTab(basic, tr("基本"))
         self.member_note = QLabel()
         self.member_note.setWordWrap(True)
         self.member_note.setStyleSheet("color: palette(placeholder-text);")
@@ -387,17 +414,19 @@ class TaxonomyDock(PluginDock):
         self.member_alias_input.setPlaceholderText(tr("艦番号・英名・旧名など"))
         self.member_alias_input.setToolTip(tr("他の名前（読点区切り）。観測記録のモノ欄にこの名前で入れても、この個体として分かる"))
         f.addRow(tr("別名（読点区切り）"), self.member_alias_input)
-        self.member_specs_box = QGroupBox(tr("諸元（空欄は分類の値）"))
+        self.member_specs_box = QWidget()
+        self.member_specs_box.setToolTip(tr("空欄は分類の値"))
         self.member_specs_form = QFormLayout(self.member_specs_box)
-        f.addRow(self.member_specs_box)
+        self.member_specs_form.setContentsMargins(0, 6, 0, 0)
         # 組織 (組織台帳, 2026-11-30): the individual's 所属 and other organisations, with their dates.
         self.member_org_label = QLabel(tr("組織"))
         self.member_org = OrgField(lambda: self._org_ledger(),
                                    add_tip=tr("この個体を組織に紐付ける（所属など。移ったときは前の紐付けに「終了」を入れて新しく追加）"))
         f.addRow(self.member_org_label, self.member_org)
         self.member_org_label.hide()
-        self.member_photos_box = QGroupBox(tr("参考写真"))
+        self.member_photos_box = QWidget()
         pl = QVBoxLayout(self.member_photos_box)
+        pl.setContentsMargins(0, 6, 0, 0)
         self.member_photo_list = QWidget()
         self.member_photo_layout = FlowLayout(self.member_photo_list)
         pl.addWidget(self.member_photo_list)
@@ -412,7 +441,9 @@ class TaxonomyDock(PluginDock):
         self.member_photo_note = QLabel()
         self.member_photo_note.setWordWrap(True)
         pl.addWidget(self.member_photo_note)
-        f.addRow(self.member_photos_box)
+        pl.addStretch(1)
+        self.member_tabs.addTab(self.member_specs_box, tr("諸元"))
+        self.member_tabs.addTab(self.member_photos_box, tr("写真"))
         self.member_note_input = QPlainTextEdit()
         self.member_note_input.setFixedHeight(52)
         self.member_note_input.setToolTip(tr("この個体の備考（識別のメモなど）"))
@@ -423,7 +454,7 @@ class TaxonomyDock(PluginDock):
         self.member_delete_button = self._button(tr("削除"), "", self._delete_key)
         actions.addWidget(self.member_delete_button)
         actions.addStretch(1)
-        f.addRow(actions)
+        member_layout.addLayout(actions)
         for edit in (self.member_name_input, self.member_alias_input):
             edit.returnPressed.connect(self.apply_member)
         self.member_form.hide()
@@ -672,6 +703,13 @@ class TaxonomyDock(PluginDock):
         self.member_delete_button.setText(self.tr("削除"))
 
     # ---- 可動部 (2026-12-01) ---------------------------------------------------
+
+    @staticmethod
+    def _count_tabs(tabs: QTabWidget, counts: list[int]) -> None:
+        """Each tab's name with how many are there (「諸元 2」), none: its name."""
+        for i, n in enumerate(counts):
+            name = tabs.tabText(i).split(" ")[0]
+            tabs.setTabText(i, f"{name} {n}" if n else name)
 
     def _render_parts(self, taxa, t: Taxon) -> None:
         """The class's plan: its own (編集・消す), else the one of the nearest class above it (shown, made its own here)."""
@@ -1195,6 +1233,9 @@ class TaxonomyDock(PluginDock):
         taxa = book.taxonomy()
         path = list(t.path)
         depth = len(path) - 1
+        if self._form_for != ("class", self.selected):
+            self._form_for = ("class", self.selected)
+            self.form_tabs.setCurrentIndex(0)
         if self._armed != self.selected:
             self._disarm()
         levels = [level_name(taxa, path, i) or "—" for i in range(len(path))]
@@ -1260,6 +1301,9 @@ class TaxonomyDock(PluginDock):
         else:
             note = "クリックで拡大"
         self.photo_note.setText(note)
+        plan, _at = plan_at(taxa, path)
+        self._count_tabs(self.form_tabs, [0, sum(bool(str(v).strip()) for v in (t.specs or {}).values()),
+                                          len(plan.recorded()) if plan is not None else 0, len(own or above_photos)])
 
     def _render_member(self, t: Taxon, name: str) -> None:
         """The chosen known individual's form: its own values, the class's faintly where it says nothing."""
@@ -1271,6 +1315,9 @@ class TaxonomyDock(PluginDock):
         if self._member_armed != (self.selected, name):
             self._member_armed = None
             self.member_delete_button.setText(self.tr("削除"))
+        if self._form_for != ("member", self.selected, name):
+            self._form_for = ("member", self.selected, name)
+            self.member_tabs.setCurrentIndex(0)
         label = name_label_of(taxa, path)
         self.member_form.setTitle(f"{kind_of(path)} ▸ {name}（{label or self.tr('個体')}）")
         note = self.tr("分類「{c}」の個体。記録のモノ欄にこの名前か別名を入れると、この個体・分類で記録").format(c=path[-1])
@@ -1330,3 +1377,4 @@ class TaxonomyDock(PluginDock):
             self.member_photo_note.setText(self.tr("ファイルの写真はこの QGIS のみ（共有には URL）"))
         else:
             self.member_photo_note.setText(self.tr("クリックで拡大"))
+        self._count_tabs(self.member_tabs, [0, sum(bool(str(v).strip()) for k, v in own.items() if k != ALIAS_FIELD), len(photos)])

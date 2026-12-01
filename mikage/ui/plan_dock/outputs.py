@@ -26,9 +26,8 @@ from ..docks import save_text
 class OutputsPart:
     """撮像計画ドックの書き出し."""
 
-    def _later_actions(self) -> QHBoxLayout:
-        """「予定・通知…」 and 「臨時依頼を作成」, and the row the first opens."""
-        actions = QHBoxLayout()
+    def _later_actions(self) -> None:
+        """「予定・通知…」 and 「臨時依頼を作成」, and the row the first opens (the dock lays the buttons out)."""
         self.remind_button = QPushButton(self.tr("予定・通知…"))
         self.remind_button.setCheckable(True)
         self.remind_button.setToolTip(self.tr("撮像前の通知を設定、予定表（.ics）に保存"))
@@ -42,9 +41,6 @@ class OutputsPart:
         self.request_all = menu.addAction(self.tr("一覧のすべての撮像機会から（対象ごとに 1 件）"))
         self.request_all.triggered.connect(lambda: self.to_requests(all_shown=True))
         self.request_button.setMenu(menu)
-        for b in (self.remind_button, self.request_button):
-            actions.addWidget(b)
-        actions.addStretch(1)
 
         self.remind_row = QWidget()
         remind = QHBoxLayout(self.remind_row)
@@ -69,8 +65,6 @@ class OutputsPart:
         remind.addStretch(1)
         self.remind_row.hide()
         self.remind_button.toggled.connect(lambda on: (self.remind_row.setVisible(on), self.count_reminders()))
-
-        return actions
 
     def to_requests(self, all_shown: bool = False):
         """

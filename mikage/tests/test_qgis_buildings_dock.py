@@ -29,6 +29,7 @@ from mikage.tests.building_fakes import REST, _types, add_building_layers, build
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.ui.more_menu import wanted  # noqa: E402
 
 AREAS = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/3"
 CATEGORIES = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/5"
@@ -252,6 +253,6 @@ def test_only_those_who_edit_see_the_buttons(plugin):
     dock.set_allows(lambda feature: feature != bl.EDIT)
     dock.roles_changed()
     assert not dock.buttons["new"].isVisibleTo(dock) and not dock.buttons["edit"].isVisibleTo(dock)
-    assert dock.buttons["zoom"].isVisibleTo(dock) and dock.buttons["pick"].isVisibleTo(dock)
+    assert dock.buttons["zoom"].isVisibleTo(dock) and wanted(dock.buttons["pick"])
     dock.choose("BLD-0001")
     assert dock.edit() is None and "計画" in dock.status.text()

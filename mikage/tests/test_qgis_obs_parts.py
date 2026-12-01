@@ -216,9 +216,11 @@ def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
     editor.show()
     editor.select(["船舶", "作業船"])
     assert editor.parts_text.text() == "なし" and editor.edit_plan_button.text() == "平面図を作成…"
-    assert not editor.remove_plan_button.isVisibleTo(editor)
+    assert not editor.remove_plan_button.isVisibleTo(editor.parts_box)
     editor.select(["船舶", "作業船", "クレーン船"])
-    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.plan_preview.isVisibleTo(editor)
+    # On the tab 可動部 (tsudo 2026-12-01, 同時に出る UI を減らす), named with the parts' count.
+    assert editor.form_tabs.currentIndex() == 0 and editor.form_tabs.tabText(2).startswith("可動部 ")
+    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.plan_preview.isVisibleTo(editor.parts_box)
     assert editor.parts_text.text() == "ブーム（起立・伏せ・格納／角度／仰角（°））、ランプ（上げ・下ろし）"
     # Below it, the plan above: made its own here (a hatch added, the parts' ids kept).
     editor.select(["船舶", "作業船", "クレーン船", "大型"])
@@ -243,7 +245,7 @@ def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
     hatch = plan.parts[3]
     assert (hatch.name, hatch.states, hatch.shape) == ("ハッチ", ("開", "閉", "半開"), "rect")
     assert find(book.kept_taxonomy(), ["船舶", "作業船", "クレーン船", "大型"]).plan == plan
-    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.remove_plan_button.isVisibleTo(editor)
+    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.remove_plan_button.isVisibleTo(editor.parts_box)
     # Removed: the one above again.
     editor.remove_plan()
     assert book.plan_for(f"{KIND} > 大型") == plan_of(PLAN)

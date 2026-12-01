@@ -70,6 +70,7 @@ from .fit import fit_text
 from .flow_layout import FlowLayout
 from .list_views import column_menus
 from .memo_column import MEMO, memo_item
+from .more_menu import MoreMenu
 from .plan_overlay import PlanOverlay
 from .check_filter import CheckFilter
 from .request_groups import GroupFilter
@@ -305,10 +306,7 @@ class ScheduleDock(PluginDock):
         self.delete_button = QPushButton(self.tr("削除"))
         self.delete_button.setToolTip(self.tr("選んだ要求外の計画を削除（依頼の行は残る）"))
         self.delete_button.clicked.connect(lambda: self.delete_unrequested())
-        for w in (self.import_button, self.add_button, self.delete_button):
-            more.addWidget(w)
         layout.addLayout(more)
-        bottom = FlowLayout()
         self.on_map = QCheckBox(self.tr("地図に表示"))
         self.on_map.setChecked(True)
         self.on_map.toggled.connect(lambda _on: self.draw())
@@ -322,11 +320,14 @@ class ScheduleDock(PluginDock):
         self.layer_button.clicked.connect(lambda: self.to_layer())
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.reload(refresh=True))
-        bottom.addWidget(self.on_map)
-        bottom.addWidget(self.shots_on_map)
-        bottom.addWidget(self.layer_button)
-        bottom.addWidget(self.reload_button)
-        layout.addLayout(bottom)
+        # 「結果ファイルの取り込み…」 on the row, the rest in 「その他 ▾」 and the list's right-click
+        # (tsudo 2026-12-01, 同時に出る UI を減らす).
+        self.more = MoreMenu(self, [self.add_button, self.delete_button, None, self.layer_button, self.reload_button])
+        more.addWidget(self.import_button)
+        more.addWidget(self.more.button)
+        more.addWidget(self.on_map)
+        more.addWidget(self.shots_on_map)
+        self.more.add_to(self.table, [self.adopt_button, self.reject_button, self.wait_button])
         self._update_buttons()
 
     # --- Settings -------------------------------------------------------------------------------
