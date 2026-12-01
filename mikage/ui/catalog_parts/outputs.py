@@ -24,11 +24,10 @@ class OutputsPart:
         from ...core.events import LinkItem
         from ...core.util import ms_of
 
-        catalog = self._shown_catalog
-        if catalog is None:
-            return []
-        return [LinkItem("image", r.id, label=" ".join(x for x in (r.id, r.sensor) if x), time=ms_of(r.acquired), source=catalog.url)
-                for r in (records if records is not None else self.chosen()) if r.id]
+        records = records if records is not None else self.chosen()
+        return [LinkItem("image", r.id, label=" ".join(x for x in (r.id, r.sensor) if x), time=ms_of(r.acquired),
+                         source=self.catalog_of(r).url)
+                for r in records if r.id and self.catalog_of(r) is not None]
 
     def add_to_event(self):
         """「イベントに追加」: the chosen images into an open event (a menu of them)."""
@@ -99,20 +98,30 @@ class OutputsPart:
         return shown
 
     def add_layer(self):
-        """The list as a layer of footprints (every attribute; the temporal controller on 撮像日時)."""
-        catalog = self._shown_catalog
-        if catalog is None or not self.model.records:
-            return None
-        info = self.layers.get(catalog.url)
-        name = f"{TITLE} {catalog.label}" if self.reference is None else f"{TITLE} {catalog.label} 類似画像"
-        layer = results_layer(self.model.records, catalog, info.types if info else {}, name)
-        QgsProject.instance().addMapLayer(layer)
-        return layer
+        """
+        The list as a layer of footprints (every attribute; the temporal controller on 撮像日時). A list of several
+        catalogs: a layer for each (their attributes differ), the first returned.
+        """
+        groups: dict[int, tuple] = {}
+        for r in self.model.records:
+            catalog = self.catalog_of(r)
+            if catalog is not None:
+                groups.setdefault(id(catalog), (catalog, []))[1].append(r)
+        layers = []
+        for catalog, records in groups.values():
+            info = self.layers.get(catalog.url)
+            name = f"{TITLE} {catalog.label}" if self.reference is None else f"{TITLE} {catalog.label} 類似画像"
+            layer = results_layer(records, catalog, info.types if info else {}, name)
+            QgsProject.instance().addMapLayer(layer)
+            layers.append(layer)
+        return layers[0] if layers else None
 
     def _watch(self) -> None:
-        catalog = self.catalog()
-        if catalog is None or self.watch_requested is None:
+        # A watch is of one catalog: a group's first version; none of 「すべてのカタログ」 (its action hidden).
+        entry = self.entry()
+        if entry is None or entry.kind == "all" or self.watch_requested is None:
             return
+        catalog = entry.first
         # A watch keeps the sensor, angle, azimuth, SQL and free word (not the days).
         problem = self.input_problem(days=False)
         if problem:

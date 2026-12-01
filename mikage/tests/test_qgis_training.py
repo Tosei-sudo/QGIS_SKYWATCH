@@ -358,7 +358,9 @@ def test_the_production_catalogs_chosen_for_practising_come_after_the_samples(pl
         text = open(session.files.config, encoding="utf-8").read()
         assert "TrainingImages" not in text and "production.invalid" not in text
         dock = p.docks["SatObsImageCatalog"]
-        assert [dock.catalog_box.itemText(i) for i in range(dock.catalog_box.count())] == ["練習用画像カタログ", "練習用の画像", "共通の画像"]
+        # (「すべてのカタログ」 last while practising: the sample first, as the tutorial has it.)
+        assert [dock.catalog_box.itemText(i) for i in range(dock.catalog_box.count())] == [
+            "練習用画像カタログ", "練習用の画像", "共通の画像", "すべてのカタログ"]
         assert dock.catalog_box.currentIndex() == 0
         assert any("画像カタログ 2 件は本番から読み込み（読むだけ）" in s for s in said), said
     finally:

@@ -48,8 +48,14 @@ PLAIN_CATALOG_NAMES = frozenset({"画像", "カタログ", "画像カタログ",
 
 
 def named_catalogs(text: str, catalogs: Sequence[Any]) -> list:
-    """The catalogs a sentence names by their `label` (「レーダーで…」), not by a plain one such as 「画像」."""
-    return [c for c in catalogs if len(c.label or "") >= 2 and c.label not in PLAIN_CATALOG_NAMES and c.label in text]
+    """
+    The catalogs a sentence names by their `label` (「レーダーで…」) or their `group` (every version of it), not by a
+    plain one such as 「画像」.
+    """
+    def named(name: Optional[str]) -> bool:
+        return len(name or "") >= 2 and name not in PLAIN_CATALOG_NAMES and name in text
+
+    return [c for c in catalogs if named(c.label) or named(getattr(c, "group", None))]
 
 
 class Chat(Feature):
@@ -290,7 +296,9 @@ class Chat(Feature):
                 done(None, "／".join(f"「{p.label}」: {p.problem}" if several else p.problem for p in parts)
                      or tr("検索できる画像カタログがない"))
                 return
-            reading.catalog_sensors = list(dict.fromkeys(x for c, *_ in results for x in picked.get(id(c), [])))
+            # (A group's versions come as their entry: core/catalog/cross.py.)
+            reading.catalog_sensors = list(dict.fromkeys(x for c, *_ in results for one in getattr(c, "catalogs", [c])
+                                                         for x in picked.get(id(one), [])))
             done(images_found(parts, runs.catalog_said(reading, where), lambda r: ms_of(r.acquired) or 0), "")
 
         port.search_every(first.isoformat() if first else "", last.isoformat() if last else "", runs.place_corners(place),

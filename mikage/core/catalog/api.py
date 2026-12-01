@@ -12,6 +12,10 @@ from ..door import lazy
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from . import saved_areas
     from .config import catalog_of, CatalogConfig, MODES
+    from .cross import (
+        ALL_LABEL, catalog_entries, CatalogEntry, entry_columns, has_file, lookup_order, merge_records, RecordMerger, unmet,
+        versions_text,
+    )
     from .images import find_images, FolderImages, patterns_for
     from .opened import OpenedImage, OpenedImages
     from .paths import folder_key, path_mappings_of, PathError, PathMapping, PathRewrite, resolve_path, rewrites_of
@@ -49,4 +53,6 @@ __all__ = [
     "WatchStore",
     "KINDS", "kind_word", "kinds_in", "OPTICAL", "pick_sensors", "SAR", "SensorPick", "sensor_kind", "sensor_list", "sensors_named", "SENSOR_SEPARATOR",
     "sensor_words_of",
+    "ALL_LABEL", "catalog_entries", "CatalogEntry", "entry_columns", "has_file", "lookup_order", "merge_records", "RecordMerger",
+    "unmet", "versions_text",
 ]

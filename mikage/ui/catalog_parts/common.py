@@ -9,7 +9,7 @@ from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtWidgets import QLineEdit
 
-from ...core.catalog.api import CatalogConfig, CatalogSearch, CatalogRecord
+from ...core.catalog.api import CatalogConfig, CatalogEntry, CatalogSearch, RecordMerger
 from ...core.util import read_clock, read_day_time, read_number
 
 TITLE = "画像カタログ"
@@ -23,24 +23,65 @@ def _number(edit: QLineEdit) -> Optional[float]:
         return None
 
 @dataclass
-
-class _Listed:
-    """The search the list shows (or is being read), to read on from with 「続きを読む」."""
+class _Part:
+    """One catalog of the search listed: what was read of it."""
     catalog: CatalogConfig
+    #: Its images read so far, in the service's order (newest first).
+    read: list = field(default_factory=list)
+    total: Optional[int] = None
+    #: Where its next images start (the service's offset); None when there are no more.
+    next_offset: Optional[int] = None
+    #: Why it is not searched or its search failed ("" when it was read, or is being read).
+    problem: str = ""
+    #: Whether it is being read now.
+    reading: bool = False
+
+
+@dataclass
+class _Listed:
+    """
+    The search the list shows (or is being read), to read on from with 「続きを読む」: the entry searched (a catalog,
+    a group's versions or 「すべてのカタログ」: core/catalog/cross.py), one part per catalog of it.
+    """
+    entry: CatalogEntry
     search: CatalogSearch
     box: Any
     #: 「類似画像の検索」: the images read → those listed (the most alike first) and their overlaps; None for the usual search.
     rank: Optional[Callable[[list], tuple[list, dict]]] = None
-    #: Every image read so far, in the service's order (newest first).
-    read: list = field(default_factory=list)
-    total: Optional[int] = None
-    #: Where the next images start (the service's offset); None when there are no more.
-    next_offset: Optional[int] = None
+    parts: list = field(default_factory=list)
+    #: Whether the list shows it yet (its first catalog answered).
+    shown: bool = False
 
+    def __post_init__(self) -> None:
+        if not self.parts:
+            self.parts = [_Part(c) for c in self.entry.catalogs]
+        #: The images read, each once (a group's versions of one image as one record).
+        self.merger = RecordMerger(self.entry.catalogs)
 
-def _key(record: CatalogRecord) -> Any:
-    """What tells an image of the catalog from the others (an image read twice, the list having moved on since, is listed once)."""
-    return ("oid", record.object_id) if record.object_id is not None else ("id", record.id, record.acquired)
+    @property
+    def catalog(self) -> CatalogConfig:
+        return self.entry.first
+
+    @property
+    def read(self) -> list:
+        """Every image read so far (each once), in the order read."""
+        return self.merger.records
+
+    @property
+    def total(self) -> Optional[int]:
+        """How many match in the catalogs searched (None when one does not say)."""
+        totals = [p.total for p in self.parts if not p.problem]
+        return None if not totals or any(t is None for t in totals) else sum(totals)
+
+    @property
+    def next_offset(self) -> Optional[int]:
+        """Where the next images start (a catalog alone; several: of the first with more); None when none has more."""
+        return next((p.next_offset for p in self.parts if p.next_offset is not None), None)
+
+    def forget_more(self) -> None:
+        """No 「続き」 any more (a catalog gone from the settings file)."""
+        for p in self.parts:
+            p.next_offset = None
 
 
 def _when(edit: QLineEdit, day: str = "") -> str:

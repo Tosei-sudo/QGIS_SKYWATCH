@@ -112,8 +112,11 @@ class ImagesFound:
 
 
 def images_found(parts: Sequence[FoundIn], said: str, newest: Callable[[Any], float]) -> ImagesFound:
-    """The parts' records together, newest first by `newest(record)` (a catalog's own order kept between equals)."""
-    pairs = [(p.catalog, r) for p in parts for r in p.records]
+    """
+    The parts' records together, newest first by `newest(record)` (a catalog's own order kept between equals), each
+    with its catalog (a record's own: a part of a group's versions holds images of each, core/catalog/cross.py).
+    """
+    pairs = [(getattr(r, "catalog", None) or p.catalog, r) for p in parts for r in p.records]
     pairs.sort(key=lambda cr: -newest(cr[1]))
     return ImagesFound(list(parts), said, [r for _c, r in pairs], [c for c, _r in pairs])
 

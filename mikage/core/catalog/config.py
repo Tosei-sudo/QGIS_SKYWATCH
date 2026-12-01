@@ -48,6 +48,11 @@ class CatalogConfig:
     #: `mode`: shown in production only ("production", the default), while practising only ("training"), or in both
     #: (MODES). A practice-only one is shown in production to 判読練習の指導者 only (their exercises' images).
     mode: str = "production"
+    #: `group` (tsudo 2026-12-02): the versions of one catalog (one with image files, one without, say) carry the same
+    #: name: listed as one catalog, an image in several of them (the same `fields.id`) once (core/catalog/cross.py).
+    group: Optional[str] = None
+    #: `crossSearch: false`: left out of 「すべてのカタログ」 (a very slow catalog, or one of very many images).
+    cross_search: bool = True
 
     def label_of(self, role: str) -> str:
         """The heading of a role: the settings file's `labels`, else the viewer's default."""
@@ -168,6 +173,17 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
     if mode not in MODES:
         problems.append(f"{at} の mode は production（本番だけ）・training（練習モードだけ）・both（両方）のいずれかで指定")
         mode = "production"
+    group = value.get("group")
+    if group is not None and not (isinstance(group, str) and group.strip()):
+        problems.append(f"{at} の group は同じカタログの版どうしで同じ名前（文字列）で指定")
+        group = None
+    elif group is not None and not mapped.get("id"):
+        problems.append(f"{at} の group は fields.id（画像 ID の属性名）があるときだけ使える（版どうしの同じ画像を画像 ID で見分けるため）")
+        group = None
+    cross = value.get("crossSearch", True)
+    if not isinstance(cross, bool):
+        problems.append(f"{at} の crossSearch は true か false で指定（false: 「すべてのカタログ」の検索に含めない）")
+        cross = True
     patterns = image_patterns_of(value["imagePatterns"], problems, f"{at}.imagePatterns") if "imagePatterns" in value else {}
     thumbnail = thumbnail_of(value.get("thumbnail"), problems, f"{at}.thumbnail")
     footprint_layers = footprint_layers_of(value.get("footprintLayers"), problems, f"{at}.footprintLayers")
@@ -187,6 +203,8 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         thumbnail=thumbnail,
         footprint_layers=footprint_layers,
         mode=mode,
+        group=group.strip() if group else None,
+        cross_search=cross,
     )
 
 
