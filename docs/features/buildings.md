@@ -9,7 +9,7 @@ tsudo 2026-11-29:「今の見通しに限った建物じゃなくて、ミカゲ
 - 表: 台帳は [`TBL_BUILDING`](../admin/esri-tables.md#tbl_building建物台帳)（ポリゴン、編集可）、変更の記録は [`TBL_BUILDING_CHANGE`](../admin/esri-tables.md#tbl_building_change建物の変更記録)（ポリゴン、足すだけ）。3D（`TBL_BUILDING_3D`）・口（`TBL_BUILDING_OPENING`）・地名の紐付け（`TBL_BUILDING_AREA_LINK`）は `BUILDING_ID` で台帳を指す。設定ファイルは `buildings`（[設定ファイルの書き方](../admin/config-file.md#設定ファイルの書き方)）。計算と読み書きは `core/buildings.py`、ドックは `ui/buildings_dock.py`
 - 台帳の項目: 建物 ID（取り込みは `OSM-w123`、手で足した建物は `BLD-` と 10 文字）・建物名・用途・状態（使用中・建設中・解体済み・不明）と状態の確認日・高さ・軒の高さ・屋根の形と棟の向き（2026-11-30 から。下の「見通しとの関係」）・階数・地面の標高・高さのもと・手で直した項目・出典と出典の日付・メモ。誰がいつ足した・直したかはエディター トラッキングの項目
 - **用途はネームドエリアの分類と同じ表**（地域のカテゴリー `TBL_AREA_CATEGORY`、`namedAreas.categories`）。建物の用途を使うなら、カテゴリーの表に「倉庫 / warehouse」「格納庫 / hangar」のような行を足す（英語名は OSM の `building` の値にしておくと、取り込みで用途が入る）。フォームの用途はカテゴリーの木の順（無効のものは出さない）
-- **手で直した値は「今の値＋変更の記録」**: 台帳の値はいつもいまの値（ダッシュボードや SQL は台帳だけ読めばよい）。直した項目は `MANUAL_FIELDS` に項目名が入り（外形は `SHAPE`、メモは入れない）、取り込み（`tools/arcgis/import_buildings.py`）はその項目を上書きしない。直すたびに 1 項目 1 行の変更の記録（前の値・後の値・確認のもと・確認した画像。誰・いつはエディター トラッキング）。外形の変更（`SHAPE`）と削除（`DELETED`）は前の外形を記録の形に残す。取り込みの記録は確認のもとが「取り込み（OSM 2026-11-29）」
+- **手で直した値は「今の値＋変更の記録」**: 台帳の値はいつもいまの値（ダッシュボードや SQL は台帳だけ読めばよい）。直した項目は `MANUAL_FIELDS` に項目名が入り（外形は `SHAPE`、メモは入れない）、取り込み（`tools/arcgis/import_buildings.py`）はその項目を上書きしない。直すたびに 1 項目 1 行の変更の記録（前の値・後の値・確認のもと・確認した画像。誰・いつはエディター トラッキング）。外形の変更（`SHAPE`）と削除（`DELETED`）は前の外形を記録の形に残す。取り込みの記録は確認のもとが「取り込み（OSM 2026-11-29）」（PLATEAU は「取り込み（PLATEAU 千代田区 2024年度 2024-01-10）」: 市区町村・年度・データの作成日）
 - 直せるのは計画担当と判読担当（担当の機能 `building.edit`。見通しの口と同じ）。ほかの担当は見るだけ
 
 ### ドック「建物」
@@ -65,3 +65,5 @@ tsudo 2026-11-30「じゃおすすめで」（数値で形を作る＋つまん�
 ### OSM から作る
 
 `tools/osm_buildings.html` で OSM の建物をファイルにし、`tools/arcgis/import_buildings.py` で台帳に入れる（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）。手で直した項目は残し、範囲の中で OSM から消えた建物は消さずに一覧に出す。
+
+国の 3D 都市モデル PLATEAU の建物（CityGML）は `import_buildings.py --plateau`（市区町村の zip・フォルダー・gml）か `--fetch-plateau`（PLATEAU のデータカタログからメッシュ番号か範囲で）で同じ表に入れる（2026-12-01 tsudo「プラトーも取り込めるようにしたい」。[PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)）。質問カードの答え: 流し込みは ArcPy から（プラグインの画面はない）、OSM で入れた建物と同じ場所（外形が半分以上重なる）の PLATEAU の建物は **PLATEAU で上書き**（前の ID のまま、値と 3D は PLATEAU、手で直した項目は残す）。出典（`SOURCE`）が「PLATEAU」で始まる建物は、あとの OSM の取り込みで変えず、重なる OSM の建物も足さない。手で入れた建物と重なる PLATEAU の建物は入れずに一覧に出す。

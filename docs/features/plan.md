@@ -161,6 +161,7 @@ tsudo 2026-11-29: 片側にだけ口がある建物の中や、軒下を隣の�
 - 建物と地名（`buildings.areaLinks`、[`TBL_BUILDING_AREA_LINK`](../admin/esri-tables.md#tbl_building_area_link建物と地名の紐付け)）: 1 棟 × 1 地名で 1 行、関係は所属・隣接・関連（tsudo 2026-11-29: 1 棟が複数の地名に入る）。ドックの「建物」に点のある建物の地名と、まわりの建物の地名ごとの棟数（地名の名前は `namedAreas` から）。対象を保存するとき、点のある建物の最初の紐付けを `NAMED_AREA_ID` に入れる。紐付けの編集は ArcGIS Pro
 - 前後の傾き（`MAX_SQUINT`）: 衛星カタログ・センサーモードの値は、カタログの最大値ではなく運用で決めた値にする（tsudo 2026-11-29）
 - 建物の表を OSM から作る（tsudo 2026-11-29）: `tools/osm_buildings.html`（ブラウザ。範囲の OSM の建物を LOD1〜3 にする）と `tools/arcgis/import_buildings.py`（ArcPy で建物台帳と 3D・口・紐付けの表に入れる。手で直した値は上書きしない）。高さは height → 階数 × 3 m → 種類の既定（推定は出典に）、屋根は `roof:shape` のタグがある建物だけ、壁の途中の出入口は扉の穴と口。手順と決めごとは [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)。3D の穴と同じ場所（同じ建物、中点 1 m・幅と上端 0.6 m 以内）に保存した口があれば、ドックの「口」には保存した口だけを出す（`unsaved_holes`）
+- 建物の表を PLATEAU（国の 3D 都市モデル）から作る（tsudo 2026-12-01）: `tools/arcgis/import_buildings.py --plateau`・`--fetch-plateau`。高さは 3D の面の高さ（計測高さと数 cm 違い。台帳と 3D を合わせて、見通しが屋根を上げ下げしない）、LOD3 の扉・窓は壁の穴と口。OSM で入れた建物と同じ場所の建物は PLATEAU で上書き。手順は [PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)
 
 ## 雲量マップ・雲量を属性に付与
 
