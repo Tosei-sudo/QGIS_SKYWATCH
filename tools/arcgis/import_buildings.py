@@ -65,10 +65,13 @@ PLATEAU（国の 3D 都市モデル）の建物（2026-12-01 tsudo「プラト�
 
     ... import_buildings.py --plateau 13101_chiyoda-ku_city_2024_citygml_1_op.zip --mesh 53394525 --workspace ….sde [--check]
     ... import_buildings.py --fetch-plateau 53394525,53394526 --workspace ….sde [--download-to D:\\plateau]
+    ... import_buildings.py --plateau 27100_osaka-shi_city_2025_citygml_1_op.zip --workspace ….sde --from 68
 
 - --plateau は市区町村の zip・それを展開したフォルダー・bldg の gml。--fetch-plateau は PLATEAU のデータカタログで
   メッシュ番号か範囲（西,南,東,北）の gml を探して落とす
 - --mesh を省くと全部のメッシュ。1 万棟ほどずつ gml の切れ目で分けて、1 回ずつ（1 回の編集で）入れる（plateau_batches）
+- 途中の回で止まったら、同じコマンドに --from <止まった回> を付けて続きから（前の回は読むだけで書かない。
+  2026-12-01 tsudo「68 回目で止まって、再度やるにもまた頭から」→ 質問カード「回の番号で続きから」。試し直しはしない）
 - 外形が半分以上重なる OSM か PLATEAU から入れた建物は、その ID を引き継いで値と 3D を PLATEAU にする（手で直した項目は残す）。
   手で入れた建物と重なる PLATEAU の建物は入れない（take_over）
 - 出典（SOURCE）が「PLATEAU」で始まる建物は、OSM のファイルの取り込みで変えない。重なる OSM の建物も足さない（keep_plateau）
@@ -2027,30 +2030,45 @@ def plateau_batches(args, log=print, fetch=None):
     --plateau・--fetch-plateau の PLATEAU の CityGML を、建物ファイルの形にして 1 回ずつ返す（--mesh がなければ全部の
     メッシュ。plateau.BATCH_BUILDINGS 棟ほどずつ gml の切れ目で分ける。2026-12-01 tsudo「メッシュ番号を省略したら
     全てインポートするようにしておいて」）。一時フォルダーに落としたものは終わったら消す。
+    --from N（args.start）: N 回目から返す。前の回は同じ切れ目にするために読むだけで、返さない（読んだ gml の行も出さない）
+    （2026-12-01 tsudo「68 回目で止まって、再度やるにもまた頭から再登録になる」→ 質問カード「回の番号で続きから」）。
     """
     meshes = [m.strip() for m in (args.mesh or "").replace("、", ",").split(",") if m.strip()]
     if any(not (m.isdigit() and len(m) in (4, 6, 8)) for m in meshes):
         raise ValueError(f"メッシュ番号は 4・6・8 桁の数字: {args.mesh}")
+    start = getattr(args, "start", None) or 1
     log("PLATEAU" + ("" if meshes or args.fetch_plateau else "（メッシュの指定なし: 全部のメッシュ）"))
+    if start > 1:
+        log(f"  --from {start}: 1〜{start - 1} 回目は読むだけで飛ばす（同じ回の切れ目にするため）")
+    quiet = [start > 1]
+
+    def say(text):
+        if not quiet[0]:
+            log(text)
+
     temp = None
     try:
         if args.fetch_plateau:
             log(f"  データカタログ（{plateau.CATALOG}）で探す: {args.fetch_plateau}")
             paths, cities, box, temp = (fetch or plateau.fetch)(args.fetch_plateau, args.download_to, log)
-            batches = plateau.read_batches(paths, meshes, box, cities, plateau.BATCH_BUILDINGS, log)
+            batches = plateau.read_batches(paths, meshes, box, cities, plateau.BATCH_BUILDINGS, say)
         else:
-            batches = plateau.read_batches(args.plateau, meshes, None, None, plateau.BATCH_BUILDINGS, log)
+            batches = plateau.read_batches(args.plateau, meshes, None, None, plateau.BATCH_BUILDINGS, say)
         given = 0
         for data in batches:
             check_file(data)
             if not data["buildings"]:
-                log("  （この回は入れる建物がない）")
+                say("  （この回は入れる建物がない）")
+                continue
+            given += 1
+            if given < start:
+                # The next one read is the first given: its files said.
+                quiet[0] = given + 1 < start
                 continue
             log(f"  出典: {data['source']}（データの作成日 {data.get('sourceDate') or '不明'}）")
-            given += 1
             yield data
-        if not given:
-            raise ValueError("入れる建物がない")
+        if given < start:
+            raise ValueError(f"{start} 回目がない（全部で {given} 回）" if start > 1 else "入れる建物がない")
     finally:
         if temp:
             shutil.rmtree(temp, ignore_errors=True)
@@ -2104,6 +2122,8 @@ def main(argv=None) -> int:
     parser.add_argument("--from-ledger", action="store_true",
                         help="ファイルからではなく、台帳の屋根の形のある建物の 3D を台帳の数値と口から作り直す（プラグインが 3D を書けないサーバーのとき）")
     parser.add_argument("--ids", help="--from-ledger で作り直す建物 ID（カンマ区切り。なければ屋根の形のある建物すべて）")
+    parser.add_argument("--from", dest="start", type=int, metavar="N",
+                        help="PLATEAU: N 回目から入れる（途中で止まったときの続き。前の回は読むだけで飛ばす。--mesh などはそのときと同じに）")
     args = parser.parse_args(argv)
     if args.from_ledger:
         import arcpy  # ArcGIS Pro の Python にだけある
@@ -2127,6 +2147,8 @@ def main(argv=None) -> int:
     given = [x for x in ("file", "plateau", "fetch_plateau") if getattr(args, x)]
     if len(given) != 1:
         parser.error("--file・--plateau・--fetch-plateau・--from-ledger のどれか 1 つを指定する")
+    if args.start is not None and (args.file or args.start < 1):
+        parser.error("--from は --plateau・--fetch-plateau で、1 以上の回の番号")
     batches = plateau_batches(args) if not args.file else None
     try:
         try:
@@ -2145,7 +2167,9 @@ def _run(args, data: dict, batches) -> int:
 
     checking = args.check or args.dry_run
     total: dict = {}
-    problems = done = 0
+    problems = 0
+    first = getattr(args, "start", None) or 1
+    done = first - 1
     while data is not None:
         done += 1
         if batches is not None:
@@ -2156,15 +2180,20 @@ def _run(args, data: dict, batches) -> int:
             print(f"  建物 {len(data.get('buildings') or [])} 棟・口 {len(data.get('openings') or [])} 個（{data.get('source')}、{data.get('sourceDate')}）")
             try:
                 counts = import_file(arcpy, data, args.workspace, args.method, args.dem, not args.no_links)
-            except StepError as error:
-                traceback.print_exc()
-                print(f"× {error}")
+            except (Exception, KeyboardInterrupt) as error:  # noqa: BLE001 (StepError のほか、ArcPy・接続の例外も続きを出す)
+                if isinstance(error, KeyboardInterrupt):
+                    print(f"× {done} 回目の途中で止めた")
+                else:
+                    traceback.print_exc()
+                    print(f"× {error if isinstance(error, StepError) else _why(error)}")
                 if args.workspace.lower().rstrip("\\/").endswith(".gdb"):
                     print("  ファイル ジオデータベースでは、止まる前に書いたものは残っている")
                 else:
                     print("  この回の書き込みは全部取り消した（表は元のまま）。--check で表を確かめる")
-                if done > 1:
-                    print(f"  {done - 1} 回目までは入れてある（もう一度全部を実行してよい。入れた建物は同じ建物として直すだけ）")
+                if batches is not None:
+                    if done > first:
+                        print(f"  {first}〜{done - 1} 回目は入れてある" if first > 1 else f"  {done - 1} 回目までは入れてある")
+                    print(f"  続きは、同じコマンドに --from {done} を付けて実行する（{done} 回目から。前の回は読むだけで飛ばす）")
                 return 1
             _add_counts(total, counts)
         data = None
@@ -2173,14 +2202,16 @@ def _run(args, data: dict, batches) -> int:
                 data = next(batches, None)
             except READ_ERRORS as error:
                 print(f"× {done + 1} 回目を読めない: {type(error).__name__}: {error}")
-                print(f"  {done} 回目までは{'点検した' if checking else '入れてある'}")
+                print(f"  {done} 回目までは{'点検した' if checking else '入れてある'}（続きは --from {done + 1}）")
                 return 1
+    span = f"{first}〜{done} 回目" if done > first else f"{done} 回目"
     if checking:
         if done > 1:
-            print(f"全部で {done} 回に分けて点検した: × {problems} 件" + ("" if problems else "（--check を外して実行すれば取り込める）"))
+            print((f"{span}を点検した" if first > 1 else f"全部で {done} 回に分けて点検した") + f": × {problems} 件"
+                  + ("" if problems else "（--check を外して実行すれば取り込める）"))
         return 1 if problems else 0
     if done > 1:
-        print(f"全部で（{done} 回に分けて入れた）")
+        print(f"{span}を入れた" if first > 1 else f"全部で（{done} 回に分けて入れた）")
     for key, label in COUNT_NAMES.items():
         if key in total:
             print(f"  {label}: {total[key]}")
