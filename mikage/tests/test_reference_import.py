@@ -306,7 +306,7 @@ def test_texts_linked_made_or_left_without_an_area_by_hand(monkeypatch):
     assert [p.action for p in plan.rows] == [ri.NEW] * 5
     assert [p.info.area_id for p in plan.rows] == ["NA-000001", "NA-000004", "NA-000002", "", ""]
     assert [p.area_how for p in plan.rows] == [ri.LINKED, ri.LINKED, ri.LINKED, ri.MADE, ri.NO_AREA]
-    assert plan.areas[0].text_of_state == "→ 横須賀港（NA-000001）　別名に足す" and plan.areas[3].text_of_state == "＋ 長浦港（取り込みで作る）"
+    assert plan.areas[0].text_of_state == "→ 横須賀港（NA-000001）　別名に追加" and plan.areas[3].text_of_state == "＋ 長浦港（取り込みで作成）"
     # The dry run wrote nothing.
     assert len(layer.rows) == 4 and infos.rows == []
 

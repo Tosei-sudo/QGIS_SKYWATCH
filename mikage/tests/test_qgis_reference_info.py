@@ -376,12 +376,12 @@ def test_json_import_settles_areas_by_hand_linked_made_or_none(plugin):
     tokyo = dock.area_book().find_id("NA-000001")
     assert dialog.link_chosen(tokyo)
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
-    assert table.item(0, 2).text() == "→ 東京湾（NA-000001）　別名に足す" and dialog.table.item(0, 4).text().startswith("東京湾（繋ぎ変え）　35.3000")
+    assert table.item(0, 2).text() == "→ 東京湾（NA-000001）　別名に追加" and dialog.table.item(0, 4).text().startswith("東京湾（紐付け変更）　35.3000")
     table.clearSelection()
     table.selectRow(2)
     dialog.none_button.click()
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
-    assert table.item(2, 2).text() == "地名なしで取り込む" and dialog.table.item(2, 4).text() == "地名なし　35.0000, 139.0000"
+    assert table.item(2, 2).text() == "地名なしで取り込み" and dialog.table.item(2, 4).text() == "地名なし　35.0000, 139.0000"
     table.clearSelection()
     table.selectRow(1)
     assert dialog.make_button.isEnabled()
@@ -393,7 +393,7 @@ def test_json_import_settles_areas_by_hand_linked_made_or_none(plugin):
     new.make()
     assert not new.isVisible()
     assert wait_for(lambda: dialog.plan is not None and idle(dock))
-    assert table.item(1, 2).text() == "＋ 久里浜港（取り込みで作る）" and dialog.table.item(1, 4).text().startswith("久里浜港（取り込みで作る）")
+    assert table.item(1, 2).text() == "＋ 久里浜港（取り込みで作成）" and dialog.table.item(1, 4).text().startswith("久里浜港（取り込みで作成）")
     assert dialog.summary.text() == "新規 4" and fold.full_title() == "地名の対応"
     # Nothing was written by the tries.
     named = p.named_layer
