@@ -1007,7 +1007,7 @@ class TextAssistant(QObject):
             self._waiting = start
             return waiting
         if self.asked is not None:
-            failed(self.tr("ほかの文章を作成中（終わってから）"))
+            failed(self.tr("他の文章を作成中（終わってから）"))
             return None
         key, base = self._key(model), self.context.source
         writer = self.writer if self._writer_key == key else None

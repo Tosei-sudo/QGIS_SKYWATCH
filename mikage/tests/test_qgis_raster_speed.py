@@ -151,7 +151,7 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     plugin, iface = start()
     wait_for(lambda: raster_speed.qgis_changed() != [], ms=5000)
     dialog = plugin.open_raster_speed()
-    assert dialog.windowTitle() == "地図の描画の速さ" and dialog.use.isChecked() and dialog.use.isEnabled()
+    assert dialog.windowTitle() == "地図の描画速度" and dialog.use.isChecked() and dialog.use.isEnabled()
     assert dialog.table.rowCount() == 6
     texts = [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert "MIKAGE が変更（元: オフ）" in texts

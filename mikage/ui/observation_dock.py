@@ -271,8 +271,8 @@ class ObservationDock(
         self.only.toggled.connect(self._apply_only)
         # 「印」: how the records are drawn on the map (filled marks hid what they mark).
         self.mark_style_select = MenuChoice(self.image_menu.addMenu(tr("地図の記録の印（H）")), self)
-        for text, style in ((tr("通常: 塗りつぶした印"), "normal"), (tr("枠だけ: 輪と枠線だけ（画像が透けて見える）"), "outline"),
-                            (tr("非表示: 入力中の点とフォームの記録だけ"), "hidden")):
+        for text, style in ((tr("通常: 塗りつぶした印"), "normal"), (tr("枠のみ: 輪と枠線のみ（画像が透けて見える）"), "outline"),
+                            (tr("非表示: 入力中の点とフォームの記録のみ"), "hidden")):
             self.mark_style_select.addItem(text, style)
         self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(settings.mark_style())))
         self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
@@ -324,7 +324,7 @@ class ObservationDock(
         times.addWidget(self.list_time, 1)
         f.addRow(tr("撮像日時"), times)
         f.addRow(self.list_box)
-        note = QLabel(tr("ファイルなしで、背景地図やほかの画像の上に記録。地図の枠のレイヤーを削除すると、一覧から除外（記録は残る）"))
+        note = QLabel(tr("ファイルなしで、背景地図や他の画像の上に記録。地図の枠のレイヤーを削除すると、一覧から除外（記録は残る）"))
         note.setWordWrap(True)
         f.addRow(note)
         actions = QHBoxLayout()
@@ -600,8 +600,8 @@ class ObservationDock(
         self.building_text = plain_label(QLabel())
         self.building_text.setWordWrap(True)
         self.building_button = MenuToolButton()
-        self.building_button.setText(tr("選ぶ"))
-        self.building_button.setToolTip(tr("近くの建物から選ぶ・外す（格納庫の前の機体など）"))
+        self.building_button.setText(tr("選択"))
+        self.building_button.setToolTip(tr("近くの建物から選択・解除（格納庫の前の機体など）"))
         self.building_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.building_menu = QMenu(self.building_button)
         self.building_menu.aboutToShow.connect(self._fill_building_menu)
@@ -815,9 +815,9 @@ class ObservationDock(
         self.reference_submenu.setToolTipsVisible(True)
         self.reference_submenu.aboutToShow.connect(lambda: self._fill_reference_menu(self.reference_submenu))
         self.reference_button = self.reference_submenu.menuAction()
-        self.reference_button.setToolTip(tr("選んだ記録・そのモノを参考情報に紐付ける、紐付けた参考情報を見る"))
+        self.reference_button.setToolTip(tr("選んだ記録・そのモノを参考情報に紐付ける、紐付けた参考情報を表示"))
         # まとめ (`textAssist.tasks.summary`): a few sentences on the records chosen (tsudo 2026-11-19).
-        self.summary_button = self.chosen_menu.addAction(tr("まとめ…"))
+        self.summary_button = self.chosen_menu.addAction(tr("要約…"))
         self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
         self.summary_button.triggered.connect(lambda _on=False: self.summarize())
         for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button):
@@ -925,7 +925,7 @@ class ObservationDock(
         # 「自分の記録」 (tsudo 2026-11-18: 過去の自分がどの画像のどの観測結果を作ったのかがわかりにくい).
         self.my_records_button = self._button(tr("自分の記録…"), tr("自分の記録を、画像をまたいで一覧で表示。ダブルクリックで画像を開いて記録を編集"),
                                               lambda: self.open_my_records())
-        self.reload_button = self._button(tr("最新を取得"), tr("最新の記録を取得（ほかの人の記録も）"), self.reload)
+        self.reload_button = self._button(tr("最新を取得"), tr("最新の記録を取得（他の人の記録も）"), self.reload)
         line = FlowLayout()
         line.addWidget(self.my_records_button)
         line.addWidget(self.reload_button)
@@ -1510,7 +1510,7 @@ class ObservationDock(
         def failed(_message: str) -> None:
             finished()  # (a later refresh tries again)
 
-        self.do(self.tr("ほかの人の記録の取得"), lambda b: b.refresh(), after=done, failed=failed, read=True)
+        self.do(self.tr("他の人の記録の取得"), lambda b: b.refresh(), after=done, failed=failed, read=True)
 
     def _editing_changed(self) -> None:
         """The record open in the form, if someone else changed it: filled again (nothing typed yet) or told."""
@@ -1520,7 +1520,7 @@ class ObservationDock(
         now = self.book.record(editing.id)
         if now is None or now == editing:
             return
-        who = now.updated_by or now.recorded_by or self.tr("ほかの人")
+        who = now.updated_by or now.recorded_by or self.tr("他の人")
         if not self._draft_id and self._filled is not None and self.form_values() == self._filled:
             self.open_form(now.lon, now.lat, editing=now)
             self.iface.messageBar().pushInfo(self.tr("観測記録"), plain_tip(self.tr("開いている記録を {who} さんが更新。最新の内容を表示").format(who=who)))

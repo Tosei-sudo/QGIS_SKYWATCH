@@ -51,7 +51,7 @@ def ask_upload(parent: Optional[QWidget], work: OfflineWork, back: bool) -> str:
     head = (tr("接続が回復。") if back else tr("オフライン中の作業がまだ送信待ち。"))
     box.setText(head + tr("送信待ちの変更を送信"))
     box.setInformativeText(counts_text(work) + "\n\n" + tr(
-        "送信: 送信待ちの変更を保存（ほかの人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元できない）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信できる"))
+        "送信: 送信待ちの変更を保存（他の人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元できない）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信できる"))
     upload = box.addButton(tr("送信"), QMessageBox.ButtonRole.AcceptRole)
     discard = box.addButton(tr("破棄"), QMessageBox.ButtonRole.DestructiveRole)
     box.addButton(tr("あとで"), QMessageBox.ButtonRole.RejectRole)

@@ -136,7 +136,7 @@ class BuildingView(QWidget):
         self.update()
 
     def facing_edge(self) -> int:
-        """The wall that faces the camera most (a door added with 「口を足す」 goes there)."""
+        """The wall that faces the camera most (a door added with 「開口部を追加」 goes there)."""
         if self.model is None:
             return 0
         cam = self.camera()

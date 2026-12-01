@@ -124,15 +124,15 @@ class RuleDialog(QDialog):
         merge_row.addWidget(QLabel(self.tr("区切り")))
         merge_row.addWidget(self.delimiter)
         merge_row.addStretch(1)
-        form.addRow(self.tr("まとめ方"), merge_row)
+        form.addRow(self.tr("結合方法"), merge_row)
         part_row = QHBoxLayout()
         self.start = QSpinBox()
         self.start.setRange(0, 100000)
-        self.start.setSpecialValueText(self.tr("はじめ"))
+        self.start.setSpecialValueText(self.tr("先頭"))
         self.start.setValue(rule.start or 0)
         self.end = QSpinBox()
         self.end.setRange(0, 100000)
-        self.end.setSpecialValueText(self.tr("おわり"))
+        self.end.setSpecialValueText(self.tr("末尾"))
         self.end.setValue(rule.end or 0)
         part_row.addWidget(self.start)
         part_row.addWidget(QLabel(self.tr("文字目から")))
@@ -256,7 +256,7 @@ class AppendDialog(QDialog):
         self.input_select.setLayer(None)
         add = QPushButton(self.tr("入力に追加"))
         add.clicked.connect(lambda: self.add_input())
-        self.remove_button = QPushButton(self.tr("選んだ入力を外す"))
+        self.remove_button = QPushButton(self.tr("入力から除外"))
         self.remove_button.clicked.connect(lambda: self.remove_input())
         row.addWidget(self.input_select, 1)
         row.addWidget(add)
@@ -311,7 +311,7 @@ class AppendDialog(QDialog):
         tl.addWidget(target)
 
         # ---- the schema type
-        schema = QGroupBox(self.tr("列の合わせ方"))
+        schema = QGroupBox(self.tr("列の対応"))
         sl = QHBoxLayout(schema)
         self.schema_buttons = []
         self.schema_group = QButtonGroup(self)
@@ -330,7 +330,7 @@ class AppendDialog(QDialog):
         self.map_box = QGroupBox(self.tr("フィールドマップ（追加先の列ごとに入れる値。セルをダブルクリックで変更）"))
         ml = QVBoxLayout(self.map_box)
         row = QHBoxLayout()
-        again = QPushButton(self.tr("列名で合わせ直す"))
+        again = QPushButton(self.tr("列名で対応付け"))
         again.setToolTip(self.tr("追加先と入力の列を名前（大文字小文字・エイリアスも）で対応"))
         again.clicked.connect(lambda: self.remap())
         empty = QPushButton(self.tr("クリア"))
@@ -362,7 +362,7 @@ class AppendDialog(QDialog):
         tl.addWidget(self.map_box, 1)
 
         # ---- updates and options
-        self.update_box = QGroupBox(self.tr("キー列が一致する地物は更新（一致しない地物だけ追加）"))
+        self.update_box = QGroupBox(self.tr("キー列が一致する地物は更新（不一致のみ追加）"))
         self.update_box.setCheckable(True)
         self.update_box.setChecked(False)
         self.update_box.toggled.connect(lambda _on: self._invalidate())
@@ -377,11 +377,11 @@ class AppendDialog(QDialog):
         ul.addWidget(self.update_geometry)
         ul.addStretch(1)
         tl.addWidget(self.update_box)
-        options = QGroupBox(self.tr("値のチェックと失敗したとき"))
+        options = QGroupBox(self.tr("値の検査と失敗時の処理"))
         ol = QVBoxLayout(options)
-        self.enforce_domains = QCheckBox(self.tr("ドメイン（使える値の一覧・範囲）に合わない値の地物は飛ばす"))
+        self.enforce_domains = QCheckBox(self.tr("ドメイン（使える値の一覧・範囲）外の値の地物を除外"))
         self.enforce_domains.setChecked(True)
-        self.truncate = QCheckBox(self.tr("長すぎる文字列は切り詰めて追加（オフなら、その地物は飛ばす）"))
+        self.truncate = QCheckBox(self.tr("長すぎる文字列は切り詰めて追加（オフ: その地物を除外）"))
         self.all_or_nothing = QCheckBox(self.tr("1 件でも失敗したら、今回の分をすべて取り消し"))
         self.all_or_nothing.setChecked(True)
         for b in (self.enforce_domains, self.truncate, self.all_or_nothing):
@@ -412,7 +412,7 @@ class AppendDialog(QDialog):
         run_row.addWidget(self.undo_button)
         run_row.addWidget(self.summary, 1)
         bl.addLayout(run_row)
-        self.problems_only = QCheckBox(self.tr("飛ばす・注意のある地物だけ表示"))
+        self.problems_only = QCheckBox(self.tr("除外・注意の地物のみ表示"))
         self.problems_only.toggled.connect(lambda _on: self._render_plan())
         bl.addWidget(self.problems_only)
         self.result_table = QTableWidget(0, 4)
@@ -709,7 +709,7 @@ class AppendDialog(QDialog):
 
     def _map_titles(self, inputs: list) -> list[str]:
         """The field map's column titles: the 追加先's column, its type, how inputs are merged, then each input."""
-        return [self.tr("追加先の列"), self.tr("型"), self.tr("まとめ方")] + [n for _l, _s, n in inputs]
+        return [self.tr("追加先の列"), self.tr("型"), self.tr("結合方法")] + [n for _l, _s, n in inputs]
 
     def _render_map(self) -> None:
         inputs = self.input_layers()
@@ -797,8 +797,8 @@ class AppendDialog(QDialog):
         menu.clear()
         menu.addAction(self.tr("名前を付けて保存…"), lambda: self.save_map())
         kept = prefs.append_maps()
-        load = menu.addMenu(self.tr("保存したものを呼び出す"))
-        remove = menu.addMenu(self.tr("保存したものを削除"))
+        load = menu.addMenu(self.tr("呼び出し"))
+        remove = menu.addMenu(self.tr("削除"))
         for name in sorted(kept):
             load.addAction(name, lambda n=name: self.load_map(n))
             remove.addAction(name, lambda n=name: self.delete_map(n))

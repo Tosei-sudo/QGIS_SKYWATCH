@@ -77,11 +77,11 @@ from .ports import Ports
 TITLE = "建物"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 COLUMNS = ("建物名", "用途", "状態", "高さ", "階数", "建物 ID")
-HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認のもと", "誰")
+HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認の根拠", "誰")
 #: The records of 観測記録 at the building (BUILDING_ID).
 RECORD_COLUMNS = ("撮像日時", "モノ", "種別", "活動", "画像")
 #: The states it went through (段階 3), the oldest first.
-STATE_COLUMNS = ("時期", "状態", "確認のもと", "誰")
+STATE_COLUMNS = ("時期", "状態", "確認の根拠", "誰")
 #: The outlines' colours by state ("" and 不明 the last), and the one chosen.
 STATE_COLORS = {bl.IN_USE: "#2563eb", bl.BUILDING_UP: "#f59e0b", bl.DEMOLISHED: "#9ca3af", bl.UNKNOWN: "#7c3aed"}
 CHOSEN_COLOR = "#f97316"
@@ -154,7 +154,7 @@ class BuildingForm(QDialog):
         state_row.addWidget(self.has_state_date)
         state_row.addWidget(self.state_date)
         form.addRow(self.tr("状態"), state_row)
-        self.height_edit = self._number(building.height, self.tr("m（屋根のいちばん上まで）"))
+        self.height_edit = self._number(building.height, self.tr("m（屋根の頂部まで）"))
         form.addRow(self.tr("高さ"), self.height_edit)
         self.eave_edit = self._number(building.eave, self.tr("m（軒まで。任意）"))
         form.addRow(self.tr("軒の高さ"), self.eave_edit)
@@ -164,7 +164,7 @@ class BuildingForm(QDialog):
         form.addRow(self.tr("地面の標高"), self.base_edit)
         self.height_source = QLineEdit(building.height_source)
         self.height_source.setPlaceholderText(self.tr("例: 画像の影から、資料の値、OSM（高さは階数から推定）"))
-        form.addRow(self.tr("高さのもと"), self.height_source)
+        form.addRow(self.tr("高さの出典"), self.height_source)
         # The outline: its size, drawn on the map by the dock (「外形を描き直す」).
         self.outline_label = plain_label(QLabel(bl.outline_text(building.rings) or self.tr("なし")))
         form.addRow(self.tr("外形"), self.outline_label)
@@ -175,7 +175,7 @@ class BuildingForm(QDialog):
         self.source_edit = QLineEdit(dock.last_source)
         self.source_edit.setPlaceholderText(self.tr("例: 画像 2026-11-28 の判読、〇〇の資料"))
         self.source_edit.setToolTip(self.tr("変更の記録に残る（何を見て直したか）"))
-        form.addRow(self.tr("確認のもと"), self.source_edit)
+        form.addRow(self.tr("確認の根拠"), self.source_edit)
         self.image_edit = QLineEdit(dock.last_image)
         self.image_edit.setPlaceholderText(self.tr("画像 ID（任意）"))
         form.addRow(self.tr("確認した画像"), self.image_edit)
@@ -312,7 +312,7 @@ class BuildingsDock(PluginDock):
         self.state_filter.currentIndexChanged.connect(lambda _i: self.render())
         self.in_view = QCheckBox(self.tr("地図の範囲"))
         self.in_view.setChecked(True)
-        self.in_view.setToolTip(self.tr("地図に見えている建物を出す（地図を動かすと読み直す）。外すと検索した建物"))
+        self.in_view.setToolTip(self.tr("地図に見えている建物を表示（地図を動かすと再取得）。外すと検索した建物"))
         self.in_view.toggled.connect(self._in_view_toggled)
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.reload())
@@ -338,15 +338,15 @@ class BuildingsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を足す（クリックで角、ダブルクリックか右クリックで閉じる、Esc でやめる）"),
+            ("new", self.tr("新規（外形を描く）"), self.tr("地図で外形を描いて建物を追加（クリックで角、ダブルクリックか右クリックで閉じる、Esc でやめる）"),
              self.create),
-            ("edit", self.tr("編集…"), self.tr("建物名・用途・状態・高さ・階数・メモを直す（直した項目は取り込みで上書きされない）"), self.edit),
+            ("edit", self.tr("編集…"), self.tr("建物名・用途・状態・高さ・階数・メモを編集（編集した項目は取り込みで上書きされない）"), self.edit),
             ("redraw", self.tr("外形を描き直す"), self.tr("地図で外形を描き直す（前の外形は変更の記録に残る）"), self.redraw),
-            ("revert", self.tr("出典の値に戻す…"), self.tr("手で直した項目を、直す前の出典（取り込み）の値に戻す。次の取り込みで上書きされる"),
+            ("revert", self.tr("出典の値に戻す…"), self.tr("手で編集した項目を、編集前の出典（取り込み）の値に戻す。次の取り込みで上書きされる"),
              self.offer_revert),
             ("delete", self.tr("削除"), self.tr("建物を台帳から消す（名前と外形は変更の記録に残る）"), self.delete),
             ("zoom", self.tr("地図へ"), self.tr("建物の外形へ地図を移動"), self.zoom),
-            ("pick", self.tr("地図で選ぶ"), self.tr("地図をクリックしてその建物を選ぶ（Esc かもう一度押すと終了）"), None),
+            ("pick", self.tr("地図で選択"), self.tr("地図をクリックしてその建物を選ぶ（Esc かもう一度押すと終了）"), None),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -359,8 +359,8 @@ class BuildingsDock(PluginDock):
         for key, text, tip, slot in [
             ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から開ける）"), self.offer_event),
             ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
-            ("references", self.tr("参考情報を見る"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに出す"), self.show_references),
-            ("request", self.tr("この建物で依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
+            ("references", self.tr("参考情報を表示"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに表示"), self.show_references),
+            ("request", self.tr("撮像依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
             ("images", self.tr("この建物の画像"), self.tr("建物の外形で画像カタログを検索（期間は指定なし）"), self.search_images),
         ]:
             b = QPushButton(text)
@@ -407,7 +407,7 @@ class BuildingsDock(PluginDock):
         self.states.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.states.horizontalHeader().setStretchLastSection(True)
         self.states.setToolTip(self.tr("状態の移り変わり（古い順）。時期は状態を変えたときの確認日（なければ変更した日）"))
-        self.states_tab = self.lower_tabs.addTab(self.states, self.tr("状態の移り変わり"))
+        self.states_tab = self.lower_tabs.addTab(self.states, self.tr("状態の推移"))
         self.records = QTableWidget(0, len(RECORD_COLUMNS))
         self.records.setHorizontalHeaderLabels([self.tr(c) for c in RECORD_COLUMNS])
         self.records.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -426,7 +426,7 @@ class BuildingsDock(PluginDock):
         self.shape_view = BuildingView(editable=False)
         self.shape_view.setMinimumHeight(180)
         shape.setMinimumHeight(240)
-        self.shape_view.setToolTip(self.tr("ドラッグで回す・ホイールで寄る（見るだけ。直すのは「立体の編集…」）"))
+        self.shape_view.setToolTip(self.tr("ドラッグで回転・ホイールで拡大・縮小（表示のみ。編集は「立体の編集…」）"))
         shape_layout.addWidget(self.shape_view, 1)
         shape_row = QHBoxLayout()
         self.shape_facts = plain_label(QLabel())
@@ -434,7 +434,7 @@ class BuildingsDock(PluginDock):
         self.shape_facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         shape_row.addWidget(self.shape_facts, 1)
         self.shape_button = QPushButton(self.tr("立体の編集…"))
-        self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の窓で図をつまんだり数値を入れたりして直す"))
+        self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の窓で図のドラッグか数値の入力で編集"))
         self.shape_button.clicked.connect(lambda: self.open_shape())
         shape_row.addWidget(self.shape_button, 0, Qt.AlignmentFlag.AlignTop)
         shape_layout.addLayout(shape_row)
@@ -626,7 +626,7 @@ class BuildingsDock(PluginDock):
         if width > s.view_width:
             self.buildings, self.listed_for = [], ("view", box)
             self.render()
-            self.say(self.tr("地図を拡大すると建物を出す（幅 {w:g} km まで。いまは {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
+            self.say(self.tr("地図を拡大すると建物を表示（幅 {w:g} km まで。現在は {n:,.0f} km）。名前か ID なら「地図の範囲」を外して検索")
                      .format(w=s.view_width / 1000, n=width / 1000))
             return
         self._read(self.tr("建物の取得"), ("view", box), lambda client: bl.load_in_box(client, s, box), then)
@@ -704,7 +704,7 @@ class BuildingsDock(PluginDock):
             try:
                 openings = bl.load_openings_of(client, s, b.id)
             except Exception as error:  # noqa: BLE001
-                problems.append(self.tr("口: {e}").format(e=error))
+                problems.append(self.tr("開口部: {e}").format(e=error))
             try:
                 links = bl.load_links_of(client, s, [b.id]).get(b.id, [])
             except Exception as error:  # noqa: BLE001
@@ -903,7 +903,7 @@ class BuildingsDock(PluginDock):
             lines.append(self.tr("地名: {a}").format(a="、".join(f"{self.area_name(a)}・{k}" if k else self.area_name(a) for a, k in links)))
         openings = self.openings.get(b.id)
         if openings:
-            lines.append(self.tr("口: {o}").format(o="、".join(f"{o.name or o.kind}（{o.state}）" if o.state else (o.name or o.kind)
+            lines.append(self.tr("開口部: {o}").format(o="、".join(f"{o.name or o.kind}（{o.state}）" if o.state else (o.name or o.kind)
                                                              for o in openings)))
         names = self.event_names.get(b.id)
         if names:
@@ -938,7 +938,7 @@ class BuildingsDock(PluginDock):
         steps = bl.state_timeline(b, changes, fields) if b is not None else []
         self.states.setRowCount(len(steps))
         for i, st in enumerate(steps):
-            values = (_local_day(st.since) or self.tr("（不明）"), st.state + (self.tr("（いま）") if st.now else ""),
+            values = (_local_day(st.since) or self.tr("（不明）"), st.state + (self.tr("（現在）") if st.now else ""),
                       st.source + (f"（{st.image}）" if st.image else ""), st.by)
             for j, v in enumerate(values):
                 item = QTableWidgetItem(v)
@@ -958,7 +958,7 @@ class BuildingsDock(PluginDock):
         """The tab 「立体」: the building's 3D as 見通し makes it, and where it came from."""
         if b is None:
             self._shape_for = ""
-            self.shape_view.set_faces([], [], empty_text=self.tr("建物を選ぶと立体を出す"))
+            self.shape_view.set_faces([], [], empty_text=self.tr("建物を選択すると立体を表示"))
             self.shape_facts.setText("")
             return
         rows = self.three_d.get(b.id)
@@ -973,7 +973,7 @@ class BuildingsDock(PluginDock):
         else:
             empty = ""
         self.shape_view.set_faces(faces, model.outer if model is not None else [], fit=fit, empty_text=empty)
-        lines = [self.tr("形のもと: {s}").format(s=self.tr(b3.shape_source(b, rows or []))) + (self.tr("・LOD {n}").format(n=lod) if faces else "")]
+        lines = [self.tr("形状の出典: {s}").format(s=self.tr(b3.shape_source(b, rows or []))) + (self.tr("・LOD {n}").format(n=lod) if faces else "")]
         roof = bs.shape_key(b.roof_shape)
         if roof:
             way = self.tr("（棟の向き {d}°）").format(d=bl.number_text(b.roof_direction)) if roof in bs.DIRECTED and b.roof_direction is not None \
@@ -984,7 +984,7 @@ class BuildingsDock(PluginDock):
             lines.append(self.tr("高さ: {h}").format(h=height))
         openings = self.openings.get(b.id)
         if openings:
-            lines.append(self.tr("口: {n} 件").format(n=len(openings)))
+            lines.append(self.tr("開口部: {n} 件").format(n=len(openings)))
         if rows is None and self.settings is not None and self.settings.three_d is not None:
             lines.append(self.tr("3D の表を読み込み中…"))
         self.shape_facts.setText("　".join(lines))
@@ -1391,7 +1391,7 @@ class BuildingsDock(PluginDock):
             self.changes.pop(saved.building.id, None)
             self.choose(saved.building.id)
             self._chosen_changed()
-            self.say(self.tr("「{b}」の{w}を出典の値に戻した").format(b=saved.building.label, w=what)
+            self.say(self.tr("「{b}」の{w}を出典の値に復元").format(b=saved.building.label, w=what)
                      + (self.tr("。{p}").format(p=saved.problem) if saved.problem else ""))
 
         self._start(self.tr("出典の値に戻す"), lambda _t: bl.revert_value(client, s, b, attribute, changes), done)
@@ -1401,7 +1401,7 @@ class BuildingsDock(PluginDock):
         s = self.settings
         if b is None or s is None or self.denied(bl.EDIT):
             return
-        if confirm and not ask_no(self, TITLE, self.tr("「{b}」を台帳から削除（名前と外形は変更の記録に残る。3D・口・地名の紐付けはそのまま）")
+        if confirm and not ask_no(self, TITLE, self.tr("「{b}」を台帳から削除（名前と外形は変更の記録に残る。3D・開口部・地名の紐付けはそのまま）")
                                   .format(b=b.label), yes=self.tr("削除")):
             return
         client = self.context.esri()

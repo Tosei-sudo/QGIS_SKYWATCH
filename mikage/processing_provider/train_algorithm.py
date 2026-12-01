@@ -299,7 +299,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         for path in external.missing[:10]:
             feedback.pushWarning(tr("ファイルなし（除外）: {path}").format(path=path))
         if len(external.missing) > 10:
-            feedback.pushWarning(tr("ほか {n} ファイルなし").format(n=len(external.missing) - 10))
+            feedback.pushWarning(tr("他 {n} ファイルなし").format(n=len(external.missing) - 10))
         for name, n in external.read.items():
             feedback.pushInfo(tr("教師データセット「{name}」: 画像 {n}").format(name=name, n=n))
         skipped = dict(gathered.skipped)

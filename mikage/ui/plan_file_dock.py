@@ -176,11 +176,10 @@ class PlanFileDock(PluginDock):
         self.results_button.setToolTip(self.tr("出力した依頼が撮像されたかを画像カタログと照合（計画と実績の照合）"))
         self.results_button.clicked.connect(lambda: self.show_results())
         self.quota_button = QPushButton(self.tr("年間上限…"))
-        self.quota_button.setToolTip(self.tr("センサー・モードごとの年間撮像上限の消費と残り、撮像ごとの「数えない」（ノイズ・ジャミングなど）"))
+        self.quota_button.setToolTip(self.tr("センサー・モードごとの年間撮像上限の消費と残り、撮像ごとの「除外」（ノイズ・ジャミングなど）"))
         self.quota_button.clicked.connect(lambda: self.show_quotas())
         # The three that open their own windows in 「ツール ▾」 (tsudo 2026-12-01, 同時に出る UI を減らす).
-        self.tools = MoreMenu(self, [self.sim_button, self.results_button, self.quota_button], text=self.tr("ツール"),
-                              tip=self.tr("上限シミュレーション・照合・年間上限"))
+        self.tools = MoreMenu(self, [self.sim_button, self.results_button, self.quota_button], text=self.tr("ツール"))
         top.addWidget(self.tools.button)
         layout.addLayout(top)
         # Request names and the services' messages: shown as written, never as HTML.
@@ -268,7 +267,7 @@ class PlanFileDock(PluginDock):
         out.addWidget(browse)
         self.write_button = emphasize(QPushButton(self.tr("書き出し")))
         self.write_button.setToolTip(self.tr("採用の依頼をシステムごとのファイルに書き出し、出力履歴と繰り上げを保存。"
-                                             "システムを選んでいればそのシステムの分だけ（ほかのシステムのファイル・出力履歴はそのまま）"))
+                                             "システムを選んでいればそのシステムの分だけ（他のシステムのファイル・出力履歴はそのまま）"))
         self.write_button.clicked.connect(lambda: self.write())
         out.addWidget(self.write_button)
         layout.addLayout(out)
@@ -616,7 +615,7 @@ class PlanFileDock(PluginDock):
                                                                          h=len(own) - taken)
             pinned = sum(1 for c in self.plan.candidates if c.pinned)
             if pinned:
-                text += self.tr("（うち ほかのシステムで書き出し済み {n} 件）").format(n=pinned)
+                text += self.tr("（うち 他のシステムで書き出し済み {n} 件）").format(n=pinned)
             text += self.merged_text() + self.shared_text() + self.chances_text()
             if not systems:
                 text += self.tr("（出力するシステムなし。管理者に連絡: requestExports）")
@@ -994,7 +993,7 @@ class PlanFileDock(PluginDock):
         if ask:
             lines = [f"{self._label(w)}: {os.path.join(f, w.file_name)}（{w.count} 件）" for w, f in targets]
             if target:
-                lines.append(self.tr("{system} の分だけ書き出し（ほかのシステムのファイルと出力履歴はそのまま）").format(system=label))
+                lines.append(self.tr("{system} の分だけ書き出し（他のシステムのファイルと出力履歴はそのまま）").format(system=label))
             if broken:
                 lines += [self.tr("書き出さないもの（スキーマに不一致など）:")] + [f"{self._label(w)}: {'、'.join(w.errors[:3])}" for w in broken]
                 if any(w.parts > 1 for w in broken):
@@ -1006,7 +1005,7 @@ class PlanFileDock(PluginDock):
                     n=len(leftovers), list="、".join(n for _, _, n in leftovers[:5]) + (" …" if len(leftovers) > 5 else "")))
             choice = self._confirm(lines, earlier, label)
             if choice is None:
-                self.status.setText(self.tr("書き出しを取りやめ"))
+                self.status.setText(self.tr("書き出しを取消"))
                 return
             replace = choice
         paths, problems = [], []

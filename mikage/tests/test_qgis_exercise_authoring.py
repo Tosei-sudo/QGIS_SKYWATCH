@@ -1,5 +1,5 @@
 """
-判読の練習の問題を作る・成績 (練習モードの段階 3 の 3) in QGIS, as an instructor
+判読の練習の問題を作成・成績 (練習モードの段階 3 の 3) in QGIS, as an instructor
 (担当「判読練習の指導者」) in the production MIKAGE: an image opened from the
 production's catalog, an exercise made of it — its area, its answers taken
 from an experienced interpreter's observation records of the image — written
@@ -86,7 +86,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     p, _iface, training, fake, layers = instructor
     obs = p.api.observation_dock
     # The instructors' entries: with the organisation's tables, for the instructor's role.
-    assert training._actions["判読の練習の問題を作る…"].isVisible() and training._actions["判読の練習の成績…"].isVisible()
+    assert training._actions["判読の練習の問題を作成…"].isVisible() and training._actions["判読の練習の成績…"].isVisible()
     e = sample_find()
     opened_image(p, layers, e)
     # An experienced interpreter's records of the image: its ships, and one outside the exercise's area.
@@ -101,7 +101,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     authoring = training.authoring
     manager = authoring.manager
     assert wait_for(lambda: manager.table.rowCount() == 1, 10000)
-    assert manager.table.item(0, 2).text() == "前からの問題" and manager.status.text() == "1 問（出す 1・作りかけ 0）"
+    assert manager.table.item(0, 2).text() == "前からの問題" and manager.status.text() == "1 問（公開 1・下書き 0）"
     editor = authoring.new()
     assert editor is not None and editor.isVisible()
     # The image the observation dock records on (opened from the catalog: by its id); the course of the one chosen, after it.
@@ -141,7 +141,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     # 保存: the exercise's row and its answers' rows.
     assert authoring.save()
     assert wait_for(lambda: not editor.dirty, 10000), editor.status.text()
-    assert "問題を保存" in editor.status.text() and "作りかけ" in editor.status.text()
+    assert "問題を保存" in editor.status.text() and "下書き" in editor.status.text()
     row = next(r for r in layers["exercises"].rows if r["attributes"]["EXERCISE_ID"] != "EX-OLD")
     a = row["attributes"]
     assert a["EXERCISE_ID"].startswith("EX-") and (a["TITLE"], a["EXERCISE_TYPE"], a["IMAGE_ID"], a["ACTIVE"], a["PASS_SCORE"]) == (
@@ -152,7 +152,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     assert (first["ANSWER_POINTS"], first["EXPLANATION"]) == (20, "甲板にコンテナが並ぶ")
     assert not any("token" in form for url, form in fake.asked if url.startswith(ORG))
     assert [manager.table.item(r, 2).text() for r in range(manager.table.rowCount())] == ["前からの問題", "港の船をすべて見つける"]
-    assert manager.table.item(1, 6).text() == "作りかけ" and manager.status.text() == "2 問（出す 1・作りかけ 1）"
+    assert manager.table.item(1, 6).text() == "下書き" and manager.status.text() == "2 問（公開 1・下書き 1）"
     # Changed and written again: the last answer taken off (its row deleted), the others' rows kept; offered now.
     kept_ids = {r["attributes"]["OBJECTID"] for r in layers["answers"].rows}
     editor.table.selectRow(len(editor.answers) - 1)
@@ -185,7 +185,7 @@ def test_an_instructor_makes_an_exercise_of_the_records_writes_it_and_tries_it(i
     run.review.close()
     # While practising, not made (the production's tables are not written then).
     assert not training.open_exercise_authoring()
-    assert not training._actions["判読の練習の問題を作る…"].isEnabled()
+    assert not training._actions["判読の練習の問題を作成…"].isEnabled()
 
 
 @pytest.mark.parametrize("plugin", [ORG_CONFIG], indirect=True)
@@ -198,12 +198,12 @@ def test_an_exercise_is_offered_or_put_aside_and_deleted_from_the_list(instructo
     authoring = training.authoring
     manager = authoring.manager
     assert wait_for(lambda: manager.table.rowCount() == 1, 10000)
-    assert manager.active_button.text() == "練習の一覧に出す"
+    assert manager.active_button.text() == "公開"
     manager.active_button.click()
     assert wait_for(lambda: layers["exercises"].rows[0]["attributes"]["ACTIVE"] == 1, 10000)
     # (the list read again after the write: shown once it is read, a moment later under load)
-    assert wait_for(lambda: manager.table.item(0, 6).text() == "出す", 10000)
-    assert manager.active_button.text() == "作りかけに変更"
+    assert wait_for(lambda: manager.table.item(0, 6).text() == "公開", 10000)
+    assert manager.active_button.text() == "下書きに変更"
     # A copy to make another from: a new id, not written until saved, 作りかけ.
     editor = authoring.copy("組織:EX-1")
     assert editor.title_edit.text() == "港の船（コピー）" and not editor.active.isChecked() and len(editor.answers) == 1
@@ -252,7 +252,7 @@ def test_everyones_results_are_read_as_a_grid_with_the_classes_taken_for_others(
     dialog = shown[0]
     grid = dialog.grid
     assert [grid.item(r, 0).text() for r in range(grid.rowCount())] == ["佐藤", "田中", "鈴木"]
-    assert [grid.horizontalHeaderItem(c).text() for c in range(grid.columnCount())] == ["解いた人", "1", "2", "3（試）", "進み具合"]
+    assert [grid.horizontalHeaderItem(c).text() for c in range(grid.columnCount())] == ["解答者", "1", "2", "3（試）", "進捗"]
     # 佐藤: 1 passed (green), 2 not (red), 3 not tried; 鈴木's best of two.
     assert (grid.item(0, 1).text(), grid.item(0, 1).background().color().name()) == ("90", PASS_BG)
     assert (grid.item(0, 2).text(), grid.item(0, 2).background().color().name()) == ("60", FAIL_BG)

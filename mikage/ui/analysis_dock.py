@@ -151,7 +151,7 @@ class AnalysisDock(PluginDock):
             self.buttons[key] = b
         # 「保存」 on the row, the rest in 「その他 ▾」 (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.more = MoreMenu(self, [self.buttons["new"], self.buttons["save_as"], None, self.buttons["delete"], None,
-                                    self.buttons["processing"]], tip=self.tr("新規・名前を付けて保存・削除・処理ツールで開く"))
+                                    self.buttons["processing"]])
         flow.addWidget(self.buttons["save"])
         flow.addWidget(self.more.button)
         holder = QWidget()
@@ -199,7 +199,7 @@ class AnalysisDock(PluginDock):
 
         # ---- かんたん集計 / SQL ----
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._builder_page(), self.tr("かんたん集計"))
+        self.tabs.addTab(self._builder_page(), self.tr("簡易集計"))
         sql_page = QWidget()
         sl = QVBoxLayout(sql_page)
         self.sql = QPlainTextEdit()

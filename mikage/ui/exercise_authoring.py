@@ -1,5 +1,5 @@
 """
-判読の練習の問題を作る (練習モードの段階 3 の 3; the instructors' 「判読の練習の問題を
+判読の練習の問題を作成 (練習モードの段階 3 の 3; the instructors' 「判読の練習の問題を
 作る…」 in the production MIKAGE, features/training.py): the organisation's
 exercises (問題の一覧: those offered and those 作りかけ), and an exercise's
 editor kept beside the map — its image (the observation dock's, as the image
@@ -130,11 +130,11 @@ class ExerciseManager(QDialog):
         super().__init__(parent)
         fit_text(self)
         self.setObjectName(MANAGER_NAME)
-        self.setWindowTitle(self.tr("判読の練習の問題を作る"))
+        self.setWindowTitle(self.tr("判読の練習の問題を作成"))
         self.setModal(False)
         self.drafts: list[Draft] = []
         box = QVBoxLayout(self)
-        lead = QLabel(self.tr("組織の問題（問題の表と正解の表）。作りかけは練習の一覧に出ない。「練習モードで試す」で、みんなと同じように解ける"))
+        lead = QLabel(self.tr("組織の問題（問題の表と正解の表）。下書きは練習の一覧に出ない。「練習モードで試行」で、みんなと同じように解ける"))
         lead.setWordWrap(True)
         box.addWidget(lead)
         self.table = QTableWidget(0, 7)
@@ -154,8 +154,8 @@ class ExerciseManager(QDialog):
         row = QHBoxLayout()
         self.new_button = QPushButton(self.tr("新規…"))
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.copy_button = QPushButton(self.tr("コピーして作る…"))
-        self.active_button = QPushButton(self.tr("練習の一覧に出す"))
+        self.copy_button = QPushButton(self.tr("複製…"))
+        self.active_button = QPushButton(self.tr("公開"))
         self.delete_button = QPushButton(self.tr("削除…"))
         for b in (self.new_button, self.edit_button, self.copy_button, self.active_button, self.delete_button):
             row.addWidget(b)
@@ -186,7 +186,7 @@ class ExerciseManager(QDialog):
         self.table.setRowCount(len(self.drafts))
         for r, d in enumerate(self.drafts):
             cells = [d.course or self.tr("（コースなし）"), str(d.order), d.title or self.tr("（題名なし）"), d.type, d.mode,
-                     str(len(d.answers)), self.tr("出す") if d.active else self.tr("作りかけ")]
+                     str(len(d.answers)), self.tr("公開") if d.active else self.tr("下書き")]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if c == 4 and d.mode == EXAM:
@@ -227,7 +227,7 @@ class ExerciseManager(QDialog):
         d = self.current()
         for b in (self.edit_button, self.copy_button, self.active_button, self.delete_button):
             b.setEnabled(d is not None)
-        self.active_button.setText(self.tr("作りかけに変更") if d is not None and d.active else self.tr("練習の一覧に出す"))
+        self.active_button.setText(self.tr("下書きに変更") if d is not None and d.active else self.tr("公開"))
 
 
 # ---- 問題の編集 ------------------------------------------------------------------------------------------
@@ -298,7 +298,7 @@ class ExerciseEditor(QDialog):
         area_row.addWidget(self.area_label, 1)
         self.draw_button = QPushButton(self.tr("範囲を描く"))
         self.draw_button.setToolTip(self.tr("地図で角をクリック。ダブルクリックか右クリックで閉じる"))
-        self.view_button = QPushButton(self.tr("いまの地図の範囲"))
+        self.view_button = QPushButton(self.tr("表示範囲"))
         self.clear_area_button = QPushButton(self.tr("消去"))
         for b in (self.draw_button, self.view_button, self.clear_area_button):
             area_row.addWidget(b)
@@ -313,7 +313,7 @@ class ExerciseEditor(QDialog):
         right = left
         mode_row = QHBoxLayout()
         self.practice = QRadioButton(self.tr("練習"))
-        self.exam = QRadioButton(self.tr("試験（1 回だけ・ヒントなし）"))
+        self.exam = QRadioButton(self.tr("試験（1 回のみ・ヒントなし）"))
         self.mode_group = QButtonGroup(self)
         for b in (self.practice, self.exam):
             self.mode_group.addButton(b)
@@ -333,7 +333,7 @@ class ExerciseEditor(QDialog):
         self.difficulty = QComboBox()
         self.difficulty.setEditable(True)
         self.difficulty.addItems(["", "易", "中", "難"])
-        right.addRow(self.tr("難しさ"), self.difficulty)
+        right.addRow(self.tr("難易度"), self.difficulty)
         course_row = QHBoxLayout()
         self.course = QComboBox()
         self.course.setEditable(True)
@@ -355,9 +355,9 @@ class ExerciseEditor(QDialog):
             self.role_actions[code] = action
         self.roles_button.setMenu(self.roles_menu)
         right.addRow(self.tr("対象の担当"), self.roles_button)
-        self.show_answers = QCheckBox(self.tr("答え合わせのあと、正解と解説を表示"))
+        self.show_answers = QCheckBox(self.tr("採点後に正解と解説を表示"))
         right.addRow("", self.show_answers)
-        self.active = QCheckBox(self.tr("練習の一覧に出す（外すと作りかけ）"))
+        self.active = QCheckBox(self.tr("公開（外すと下書き）"))
         right.addRow("", self.active)
         # 正解
         answers_box = QWidget()
@@ -384,7 +384,7 @@ class ExerciseEditor(QDialog):
         self.add_button = QPushButton(self.tr("地図で追加"))
         self.add_button.setCheckable(True)
         self.add_button.setToolTip(self.tr("地図をクリックした所に正解を追加（Esc か右クリックで終了）"))
-        self.remove_button = QPushButton(self.tr("選んだ正解を削除"))
+        self.remove_button = QPushButton(self.tr("正解を削除"))
         self.reference_button = QPushButton(self.tr("参考写真…"))
         self.show_button = QPushButton(self.tr("範囲へ移動"))
         tools = QGridLayout()
@@ -441,7 +441,7 @@ class ExerciseEditor(QDialog):
         ends.addWidget(self.either_end)
         ends.addStretch(1)
         form.addRow(self.tr("向き"), ends)
-        self.tabs.addTab(rules, self.tr("採点の決まり"))
+        self.tabs.addTab(rules, self.tr("採点基準"))
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.RichText)
@@ -451,7 +451,7 @@ class ExerciseEditor(QDialog):
         self.saved_label.setStyleSheet("color: #555;")
         row.addWidget(self.saved_label)
         row.addStretch(1)
-        self.try_button = QPushButton(self.tr("練習モードで試す"))
+        self.try_button = QPushButton(self.tr("練習モードで試行"))
         self.try_button.setToolTip(self.tr("保存してから、練習モードでみんなと同じように解く（試した結果は残らない）"))
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.setDefault(True)
@@ -519,7 +519,7 @@ class ExerciseEditor(QDialog):
         self._filling = True
         try:
             self._draft = d
-            self.setWindowTitle(self.tr("判読の練習の問題を作る — {t}").format(t=d.title or d.id))
+            self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
             self.title_edit.setText(d.title)
             self.instruction.setPlainText(d.instruction)
             self.kind.setCurrentIndex(TYPES.index(d.type) if d.type in TYPES else 0)
@@ -615,7 +615,7 @@ class ExerciseEditor(QDialog):
         for a, written in zip(self.answers, d.answers):
             a.object_id = written.object_id
         self.dirty = False
-        self.setWindowTitle(self.tr("判読の練習の問題を作る — {t}").format(t=d.title or d.id))
+        self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
         self.saved_label.setText(self.tr("保存済み（{t}）").format(t=datetime.now().strftime("%H:%M")))
 
     def say(self, text: str, color: str = "#333") -> None:
@@ -752,7 +752,7 @@ class ExerciseEditor(QDialog):
 
     def _roles_shown(self, *_args) -> None:
         names = [self.roles[c] for c, a in self.role_actions.items() if a.isChecked()]
-        self.roles_button.setText("・".join(names) if names else self.tr("だれでも"))
+        self.roles_button.setText("・".join(names) if names else self.tr("全員"))
         self._changed()
 
     def _changed(self, *_args) -> None:
@@ -762,7 +762,7 @@ class ExerciseEditor(QDialog):
     # ---- closing ------------------------------------------------------------------------------------------
 
     def _ask_close(self) -> bool:
-        return ask_no(self, self.tr("判読の練習の問題を作る"), self.tr("未保存の変更あり。閉じると変更は消える"), yes=self.tr("破棄"))
+        return ask_no(self, self.tr("判読の練習の問題を作成"), self.tr("未保存の変更あり。閉じると変更は消える"), yes=self.tr("破棄"))
 
     def close_now(self) -> None:
         """Closed without asking (練習モードで試す: saved already)."""
@@ -900,7 +900,7 @@ class ExerciseAuthoring(QObject):
 
     def _count(self) -> str:
         offered = sum(1 for d in self.drafts if d.active)
-        return self.tr("{n} 問（出す {a}・作りかけ {b}）").format(n=len(self.drafts), a=offered, b=len(self.drafts) - offered)
+        return self.tr("{n} 問（公開 {a}・下書き {b}）").format(n=len(self.drafts), a=offered, b=len(self.drafts) - offered)
 
     def _draft(self, key: str) -> Optional[Draft]:
         return next((d for d in self.drafts if d.key == key), None)
@@ -954,7 +954,7 @@ class ExerciseAuthoring(QObject):
 
         def done(written) -> None:
             self._replace(written)
-            self.manager.say((self.tr("「{t}」を練習の一覧に追加") if active else self.tr("「{t}」を作りかけに変更")).format(t=d.title or d.id)
+            self.manager.say((self.tr("「{t}」を練習の一覧に追加") if active else self.tr("「{t}」を下書きに変更")).format(t=d.title or d.id)
                              + self._count(), GOOD)
 
         self.io.set_active(d, active, done, lambda m: self.manager.say(self.tr("変更に失敗: {m}").format(m=m), BAD))
@@ -963,7 +963,7 @@ class ExerciseAuthoring(QObject):
         d = self._draft(key)
         if d is None:
             return
-        if not ask_no(self.manager, self.tr("判読の練習の問題を作る"),
+        if not ask_no(self.manager, self.tr("判読の練習の問題を作成"),
                       self.tr("「{t}」とその正解 {n} 件を削除（解いた人の結果は残る）").format(t=d.title or d.id, n=len(d.answers)),
                       yes=self.tr("削除")):
             return

@@ -77,7 +77,7 @@ class OpenAgainDialog(QDialog):
         layout.addWidget(self.note)
         buttons = QDialogButtonBox()
         self.open_button = buttons.addButton(self.tr("開く"), QDialogButtonBox.ButtonRole.AcceptRole)
-        self.catalog_button = QPushButton(self.tr("カタログで探し直す"))
+        self.catalog_button = QPushButton(self.tr("カタログで再検索"))
         self.catalog_button.setToolTip(self.tr("前回のファイルを使わず、画像カタログを画像 ID で検索"))
         buttons.addButton(self.catalog_button, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.addButton(self.tr("取消"), QDialogButtonBox.ButtonRole.RejectRole)
@@ -105,12 +105,12 @@ class OpenAgainDialog(QDialog):
             ok = bool(self.chosen()) and not gone
             self.note.setText(self.tr("チェックは前回開いたファイル。Enter で表示") if ok else
                               self.tr("開くファイルをチェックで選択") if not self.chosen() else
-                              self.tr("チェックしたファイルが見つからない。「カタログで探し直す」で検索"))
+                              self.tr("チェックしたファイルが見つからない。「カタログで再検索」で検索"))
         else:
             gone = e.missing()
             ok = not gone
             self.note.setText(self.tr("Enter で表示") if ok else
-                              self.tr("前回の場所に画像が見つからない。「カタログで探し直す」で検索"))
+                              self.tr("前回の場所に画像が見つからない。「カタログで再検索」で検索"))
         self.open_button.setEnabled(ok)
         if not ok:
             self.catalog_button.setDefault(True)

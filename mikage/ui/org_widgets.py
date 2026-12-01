@@ -96,12 +96,12 @@ class OrgForm(QWidget):
         pl.setContentsMargins(0, 0, 0, 0)
         self.parent_text = plain_label(QLabel())
         self.parent_text.setWordWrap(True)
-        self.parent_button = QPushButton(self.tr("選ぶ…"))
+        self.parent_button = QPushButton(self.tr("選択…"))
         self.parent_button.setToolTip(self.tr("この組織の上の組織を選ぶ（艦隊 ▸ 群 ▸ 隊 のように木になる）"))
         self.parent_button.clicked.connect(self._choose_parent)
         self.parent_clear = QToolButton()
         self.parent_clear.setText("×")
-        self.parent_clear.setToolTip(self.tr("上位の組織を外す（いちばん上の組織にする）"))
+        self.parent_clear.setToolTip(self.tr("上位の組織を外す（最上位の組織にする）"))
         self.parent_clear.clicked.connect(lambda: self.set_parent(""))
         pl.addWidget(self.parent_text, 1)
         pl.addWidget(self.parent_button)
@@ -157,7 +157,7 @@ class OrgForm(QWidget):
         self.active.setChecked(o.active if o else True)
         self.order.setText("" if o is None or o.order is None else f"{o.order:g}")
         self.note.setPlainText(o.note if o else "")
-        self.id_text.setText(o.id if o else self.tr("（保存で付く）"))
+        self.id_text.setText(o.id if o else self.tr("（保存時に付番）"))
         self.set_parent(o.parent if o else parent_id)
         for edit in (self.name, self.name_en, self.kana, self.aliases, self.order):
             edit.setCursorPosition(0)  # a long name from its start, not its end
@@ -172,7 +172,7 @@ class OrgForm(QWidget):
     def set_parent(self, org_id: str) -> None:
         self._parent_id = org_id or ""
         book = self._book()
-        self.parent_text.setText(book.label(org_id) if book is not None and org_id else self.tr("なし（いちばん上）"))
+        self.parent_text.setText(book.label(org_id) if book is not None and org_id else self.tr("なし（最上位）"))
         self.parent_clear.setEnabled(bool(org_id))
 
     def _choose_parent(self) -> None:
@@ -265,7 +265,7 @@ class OrgPickDialog(QDialog):
                  countries: Callable[[], list] = lambda: []):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(title or self.tr("組織を選ぶ"))
+        self.setWindowTitle(title or self.tr("組織の選択"))
         self.resize(520, 480)
         self.ledger = ledger
         self.exclude = set(exclude)
@@ -277,8 +277,8 @@ class OrgPickDialog(QDialog):
         self.search.setPlaceholderText(self.tr("名前・英語名・よみがな・別名・ID で探す（複数の語はすべて）"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
-        self.all = QCheckBox(self.tr("今はない組織も"))
-        self.all.setToolTip(self.tr("有効でない組織（解隊・再編）も出す"))
+        self.all = QCheckBox(self.tr("廃止済みの組織も"))
+        self.all.setToolTip(self.tr("有効でない組織（解隊・再編）も表示"))
         self.all.toggled.connect(lambda _on: self.render())
         top.addWidget(self.search, 1)
         top.addWidget(self.all)
@@ -294,7 +294,7 @@ class OrgPickDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.buttons = name_cancel(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("選ぶ"))  # what it does (tsudo 2026-11-30)
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("選択"))  # what it does (tsudo 2026-11-30)
         self.new_button = None
         if allow_new:
             self.new_button = self.buttons.addButton(self.tr("新しい組織…"), QDialogButtonBox.ButtonRole.ActionRole)
@@ -327,7 +327,7 @@ class OrgPickDialog(QDialog):
         rows = book.tree(wanted)
         parents: list[QTreeWidgetItem] = []
         for depth, o in rows[:MOST]:
-            item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（今はない）")), o.kind, o.country, o.id])
+            item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（廃止）")), o.kind, o.country, o.id])
             item.setData(0, Qt.ItemDataRole.UserRole, o.id)
             if not wanted(o):  # shown only as above one found
                 faint(item, 4)
@@ -337,7 +337,7 @@ class OrgPickDialog(QDialog):
         self.tree.expandAll()
         found = sum(1 for _d, o in rows if wanted(o))
         more = self.tr("（{n} 件まで表示。語を足して絞り込む）").format(n=MOST) if len(rows) > MOST else ""
-        self.status.setText(self.tr("{n} 組織").format(n=found) + more if found else self.tr("見つからない（「新しい組織…」で足せる）"))
+        self.status.setText(self.tr("{n} 組織").format(n=found) + more if found else self.tr("該当なし（「新しい組織…」で追加）"))
         self._update()
 
     def _current(self) -> Optional[Organization]:
@@ -400,7 +400,7 @@ class OrgLinkDialog(QDialog):
         ol.setContentsMargins(0, 0, 0, 0)
         self.org_text = plain_label(QLabel())
         self.org_text.setWordWrap(True)
-        choose = QPushButton(self.tr("選ぶ…"))
+        choose = QPushButton(self.tr("選択…"))
         choose.clicked.connect(self._choose)
         ol.addWidget(self.org_text, 1)
         ol.addWidget(choose)
@@ -412,13 +412,13 @@ class OrgLinkDialog(QDialog):
         form.addRow(self.tr("関係"), self.kind)
         layout.addLayout(form)
         # いつから・いつまで・出典・メモ: folded (most links are 「今」).
-        self.more = Fold(self.tr("詳細（いつから・いつまで・出典・メモ）"))
+        self.more = Fold(self.tr("詳細（開始・終了・出典・メモ）"))
         more = QFormLayout(self.more.body)
         more.setContentsMargins(0, 0, 0, 0)
         self.start_on, self.start = QCheckBox(), QDateEdit()
         self.end_on, self.end = QCheckBox(), QDateEdit()
-        for on, edit, ms, text, tip in ((self.start_on, self.start, link.start, self.tr("いつから"), self.tr("外すと「前から」")),
-                                         (self.end_on, self.end, link.end, self.tr("いつまで"), self.tr("外すと「今も」"))):
+        for on, edit, ms, text, tip in ((self.start_on, self.start, link.start, self.tr("開始"), self.tr("外すと「前から」")),
+                                         (self.end_on, self.end, link.end, self.tr("終了"), self.tr("外すと「今も」"))):
             edit.setCalendarPopup(True)
             edit.setDisplayFormat("yyyy-MM-dd")
             edit.setDate(_qdate(ms))
@@ -454,7 +454,7 @@ class OrgLinkDialog(QDialog):
 
     def _render_org(self) -> None:
         book = self.ledger.book
-        self.org_text.setText(book.label(self._org) if book is not None and self._org else self.tr("（選ぶ）"))
+        self.org_text.setText(book.label(self._org) if book is not None and self._org else self.tr("（選択）"))
 
     def _choose(self) -> None:
         dialog = OrgPickDialog(self.ledger, self, countries=self.countries)
@@ -472,9 +472,9 @@ class OrgLinkDialog(QDialog):
         x = self.value()
         out = []
         if not x.org:
-            out.append(self.tr("組織を選ぶ"))
+            out.append(self.tr("組織の選択"))
         if x.start is not None and x.end is not None and x.end < x.start:
-            out.append(self.tr("いつまでがいつからより前"))
+            out.append(self.tr("終了が開始より前"))
         return out
 
     def _save(self) -> None:
@@ -525,7 +525,7 @@ class _RowsList(QListWidget):
 
 class OrgField(QWidget):
     """
-    An item's 「組織」 row: its links (now; before too with 「以前も」), what it
+    An item's 「組織」 row: its links (now; before too with 「過去分も」), what it
     takes from above when it has none, and 「＋」「直す…」「外す」. Hidden
     without the ledger's link table.
     """
@@ -551,7 +551,7 @@ class OrgField(QWidget):
         self.list.setWordWrap(True)
         self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setToolTip(self.tr("ダブルクリックで直す。組織は「組織」ドックで開ける"))
+        self.list.setToolTip(self.tr("ダブルクリックで編集。組織は「組織」ドックで開ける"))
         self.list.itemDoubleClicked.connect(lambda _i: self.edit())
         self.list.itemSelectionChanged.connect(self._update)
         layout.addWidget(self.list)
@@ -560,23 +560,22 @@ class OrgField(QWidget):
         layout.addWidget(self.text)
         row = FlowLayout()
         self.add_button = QPushButton(add_text or self.tr("＋ 組織…"))
-        self.add_button.setToolTip(add_tip or self.tr("組織を選んで紐付ける（台帳になければ新しく足せる）"))
+        self.add_button.setToolTip(add_tip or self.tr("組織を選んで紐付ける（台帳になければ新しく追加）"))
         self.add_button.clicked.connect(lambda: self.add())
-        self.edit_button = QPushButton(self.tr("直す…"))
-        self.edit_button.setToolTip(self.tr("選んだ紐付けの組織・関係・いつから・いつまで・出典・メモを直す（移ったときは「いつまで」を入れて新しく足す）"))
+        self.edit_button = QPushButton(self.tr("編集…"))
+        self.edit_button.setToolTip(self.tr("選んだ紐付けの組織・関係・開始・終了・出典・メモを編集（移ったときは「終了」を入れて新しく追加）"))
         self.edit_button.clicked.connect(lambda: self.edit())
-        self.remove_button = QPushButton(self.tr("外す"))
-        self.remove_button.setToolTip(self.tr("選んだ紐付けを消す（間違いのとき。移ったときは「直す…」で「いつまで」を入れる）"))
+        self.remove_button = QPushButton(self.tr("解除"))
+        self.remove_button.setToolTip(self.tr("選んだ紐付けを解除（間違いのとき。移ったときは「編集…」で「終了」を入力）"))
         self.remove_button.clicked.connect(lambda: self.remove())
         self.open_button = QPushButton(self.tr("組織を開く"))
         self.open_button.setToolTip(self.tr("選んだ紐付けの組織を「組織」ドックで開く"))
         self.open_button.clicked.connect(lambda: self.open_org())
-        self.past = QCheckBox(self.tr("以前も"))
-        self.past.setToolTip(self.tr("「いつまで」を過ぎた紐付けも出す"))
+        self.past = QCheckBox(self.tr("過去分も"))
+        self.past.setToolTip(self.tr("「終了」を過ぎた紐付けも表示"))
         self.past.toggled.connect(lambda _on: self.render())
-        # On the row 「＋ 組織…」 only; 直す・外す・組織を開く・以前も in 「その他 ▾」 and the list's right-click (tsudo 2026-12-01).
-        self.more = MoreMenu(self, [self.edit_button, self.remove_button, self.open_button, None, self.past],
-                             tip=self.tr("直す・外す・組織を開く・以前も（一覧の右クリックでも）"))
+        # On the row 「＋ 組織…」 only; 編集・解除・組織を開く・過去分も in 「その他 ▾」 and the list's right-click (tsudo 2026-12-01).
+        self.more = MoreMenu(self, [self.edit_button, self.remove_button, self.open_button, None, self.past])
         self.more.add_to(self.list)
         row.addWidget(self.add_button)
         row.addWidget(self.more.button)
@@ -660,7 +659,7 @@ class OrgField(QWidget):
             self.list.addItem(item)
         self.list.setVisible(bool(shown))
         self.past.setVisible(bool(past))
-        self.past.setText(self.tr("以前も（{n}）").format(n=len(past)))
+        self.past.setText(self.tr("過去分も（{n}）").format(n=len(past)))
         lines = []
         if self.at is not None and own and not any(x.covers(self.at) for x in own):
             lines.append(self.tr("この時点の紐付けはない"))
@@ -728,7 +727,7 @@ class OrgField(QWidget):
         x = self._chosen()
         if x is None:
             return None
-        return self._dialog(replace(x, label=self.label or x.label), self.tr("組織の紐付けを直す"))
+        return self._dialog(replace(x, label=self.label or x.label), self.tr("組織の紐付けの編集"))
 
     def _dialog(self, link: OrgLink, title: str) -> OrgLinkDialog:
         dialog = OrgLinkDialog(self.ledger(), link, self, title, self.countries,
@@ -742,7 +741,7 @@ class OrgField(QWidget):
         led = self.ledger()
         if x is None or led is None:
             return
-        self.text.setText(self.tr("外しています…"))
+        self.text.setText(self.tr("解除中…"))
         led.delete_links([x], lambda _n: self.render(), lambda m: self.text.setText(m))
 
     def open_org(self) -> None:

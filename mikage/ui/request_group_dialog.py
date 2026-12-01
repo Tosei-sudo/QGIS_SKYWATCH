@@ -475,7 +475,7 @@ class RequestGroupDialog(QDialog):
             self.status.setText(self.tr("依頼があるグループは削除できない: {names}。使わなくなったグループは「編集…」で「使用中」を外して使用停止に変更").format(
                 names=names))
             return
-        names = "、".join(g.name for g in chosen[:5]) + (self.tr(" ほか {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
+        names = "、".join(g.name for g in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if ask and not ask_no(self, self.tr("依頼グループの削除"), self.tr(
                 "選んだ {n} 件の依頼グループ（{names}）を削除（元に戻せない）").format(n=len(chosen), names=names), yes=self.tr("削除")):
             return

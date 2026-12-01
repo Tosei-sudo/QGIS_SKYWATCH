@@ -78,7 +78,7 @@ class HandoverDialog(QDialog):
         g.addLayout(row)
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels([self.tr("画像"), self.tr("撮像日時"), self.tr("担当者"), self.tr("状態"), self.tr("進捗"),
-                                              self.tr("担当にした日時"), self.tr("メモ")])
+                                              self.tr("担当日時"), self.tr("メモ")])
         for c in range(6):
             self.table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
@@ -97,10 +97,10 @@ class HandoverDialog(QDialog):
         self.status_button.clicked.connect(lambda _on=False: self.change_status())
         self.note_button = QPushButton(self.tr("メモ…"))
         self.note_button.clicked.connect(lambda _on=False: self.change_note())
-        self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
+        self.hand_button = QPushButton(self.tr("引き渡し…"))
         self.hand_button.setToolTip(self.tr("選んだ画像の担当者を変更（交代で続きを任せるときなど）"))
         self.hand_button.clicked.connect(lambda _on=False: self.hand_over())
-        self.release_button = QPushButton(self.tr("手放す"))
+        self.release_button = QPushButton(self.tr("解除"))
         self.release_button.clicked.connect(lambda _on=False: self.give_back())
         row.addWidget(self.status_select)
         for b in (self.status_button, self.note_button, self.hand_button, self.release_button):
@@ -126,7 +126,7 @@ class HandoverDialog(QDialog):
         period.addWidget(self.start_edit, 1)
         period.addWidget(QLabel("〜"))
         period.addWidget(self.end_edit, 1)
-        self.now_button = QPushButton(self.tr("終わりを今に"))
+        self.now_button = QPushButton(self.tr("終了を今に"))
         self.now_button.clicked.connect(lambda: self.end_edit.setDateTime(QDateTime.currentDateTime()))
         period.addWidget(self.now_button)
         form.addRow(self.tr("期間"), period)
@@ -298,7 +298,7 @@ class HandoverDialog(QDialog):
         if x is None or (confirm and not self._mine_or_ask(x, self.tr("担当の変更"))):
             return
         if to is None:
-            to, ok = QInputDialog.getText(self, self.tr("ほかの人に渡す"), self.tr("{name} の新しい担当者（ユーザー名）").format(name=x.label))
+            to, ok = QInputDialog.getText(self, self.tr("引き渡し"), self.tr("{name} の新しい担当者（ユーザー名）").format(name=x.label))
             if not ok:
                 return
         to = to.strip()

@@ -62,7 +62,7 @@ class NoteAssist(QObject):
         self.label = QLabel()
         self.label.setWordWrap(True)
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.fix_button = QPushButton(self.tr("単語集の表記に直す"))
+        self.fix_button = QPushButton(self.tr("単語集の表記に統一"))
         self.fix_button.setAutoDefault(False)
         self.fix_button.setToolTip(self.tr("表記ゆれをすべて単語集の語に書き換える（Ctrl+Z で戻せる）"))
         self.fix_button.clicked.connect(self.fix)

@@ -221,11 +221,11 @@ class PlaceScheduleDock(PluginDock):
         places.addWidget(self.selected_only)
         self.pick = QPushButton(self.tr("地図で追加"))
         self.pick.setCheckable(True)
-        self.pick.setToolTip(self.tr("地図をクリックした地点を行に足す（もう一度押すと終わる）。地図の右クリック「この地点の撮像予定」でも足せる"))
+        self.pick.setToolTip(self.tr("地図をクリックした地点を行に追加（もう一度押すと終了）。地図の右クリック「この地点の撮像予定」でも追加"))
         self.pick.toggled.connect(self._pick_toggled)
         places.addWidget(self.pick)
         self.clear_button = QPushButton(self.tr("地点を消去"))
-        self.clear_button.setToolTip(self.tr("クリックで足した地点をすべて消去（レイヤーの地物はそのまま）"))
+        self.clear_button.setToolTip(self.tr("クリックで追加した地点をすべて消去（レイヤーの地物はそのまま）"))
         self.clear_button.clicked.connect(lambda: self.clear_points())
         places.addWidget(self.clear_button)
         # One row with the period and the options when the dock is wide (under the map), wrapped when narrow.
@@ -250,7 +250,7 @@ class PlaceScheduleDock(PluginDock):
             self.tr("すべての状態"), [(self.tr(names[k]), k, self.tr(tips.get(k, "")), COLORS[k]) for k in KINDS],
             presets=[(self.tr("見送り以外"), NOT_HELD_BACK), (self.tr("不採用・見送りを除く"), SHOWN)], key="placeSchedule/states",
             default=[] if settings.pref("placeSchedule/notTaken") == "1" else list(NOT_HELD_BACK),
-            tip=self.tr("この状態の計画（と依頼の日）だけを出す（チェックしたもののどれか）。次回も同じ選択"))
+            tip=self.tr("この状態の計画（と依頼の日）のみ表示（チェックしたもののどれか）。次回も同じ選択"))
         self.state_filter.changed.connect(self.refit)
         options.addWidget(self.state_filter)
         self.group_filter = GroupFilter("place_schedule")

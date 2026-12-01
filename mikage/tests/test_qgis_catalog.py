@@ -197,7 +197,7 @@ def test_read_more_adds_the_next_images_of_the_search_as_it_was(plugin, tmp_path
     searched(dock)
     assert [r.id for r in dock.records] == ["A", "C", "B"]
     assert dock.status.text() == "7 件中 新しい 3 件"
-    assert dock.more_button.isVisibleTo(dock) and dock.more_button.text() == "続きを読む（次の 3 件）"
+    assert dock.more_button.isVisibleTo(dock) and dock.more_button.text() == "続きを取得（次の 3 件）"
     # The form changed since (the map's extent now, a sensor): the 続き is still of the search listed.
     dock.area_box.setCurrentIndex(dock.area_box.findData("extent"))
     dock.more.set_open(True)
@@ -208,7 +208,7 @@ def test_read_more_adds_the_next_images_of_the_search_as_it_was(plugin, tmp_path
     assert wait_for(lambda: dock.more_button.isEnabled() and len(dock.records) == 6)
     assert [r.id for r in dock.records] == ["A", "C", "B", "OLD0", "OLD1", "OLD2"]
     assert [r.id for r in dock.chosen()] == ["C"]
-    assert dock.status.text() == "7 件中 新しい 6 件" and dock.more_button.text() == "続きを読む（次の 1 件）"
+    assert dock.status.text() == "7 件中 新しい 6 件" and dock.more_button.text() == "続きを取得（次の 1 件）"
     pages = [form for url, form in fake.asked[asked:] if "resultOffset" in form]
     assert [f["resultOffset"] for f in pages] == ["3"] and "geometry" not in pages[0] and "S2" not in pages[0]["where"]
     assert dock.overlay is not None and dock.overlay.all.numberOfVertices() > 0

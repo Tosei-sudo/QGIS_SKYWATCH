@@ -292,7 +292,7 @@ class PluginContext(QObject):
             self._gpkg = None
 
     def release_files(self) -> None:
-        """The local files closed (練習データを最初に戻す: the practice's are thrown away); switch_files opens them again."""
+        """The local files closed (練習データを初期化: the practice's are thrown away); switch_files opens them again."""
         self.offline.release()  # (not opened again meanwhile by what asks: the files could not be deleted)
         place_cache.PLACES.close()
         if self._gpkg is not None:

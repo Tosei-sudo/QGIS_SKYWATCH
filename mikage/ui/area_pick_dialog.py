@@ -66,7 +66,7 @@ class AreaPickDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("この地域にする"))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("この地域を選択"))
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr("閉じる"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)

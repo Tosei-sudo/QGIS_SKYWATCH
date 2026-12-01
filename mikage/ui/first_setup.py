@@ -147,7 +147,7 @@ class FirstSetupDialog(QDialog):
         layout.addWidget(intro)
 
         # 担当: as many as the person works in (core/roles.ROLES).
-        roles_box = QGroupBox(tr("担当（いくつでも）"))
+        roles_box = QGroupBox(tr("担当（複数選択）"))
         box = QVBoxLayout(roles_box)
         # One row a role: the box, and what the role is for beside it. No text here wraps: a dialog
         # (a window of its own) is not made taller for wrapped lines, which then draw over one another.
@@ -188,7 +188,7 @@ class FirstSetupDialog(QDialog):
         self._show_where()
 
         # How the docks open.
-        docks_box = QGroupBox(tr("ドックの開き方"))
+        docks_box = QGroupBox(tr("ドックの表示"))
         docks_layout = QVBoxLayout(docks_box)
         self.joined = QRadioButton(tr("メイン画面に連結（タブでまとめる）"))
         self.floating = QRadioButton(tr("別ウィンドウで表示（ドックごとに独立したウィンドウ。別の画面にも置ける）"))
@@ -242,7 +242,7 @@ class FirstSetupDialog(QDialog):
         buttons.rejected.connect(self.reject)
         if first and practise is not None:
             # 練習モード (features/training.py): the roles chosen, then the practice data before the production's.
-            self.practise = buttons.addButton(tr("この設定で、まず練習"), QDialogButtonBox.ButtonRole.ActionRole)
+            self.practise = buttons.addButton(tr("この設定で練習を開始"), QDialogButtonBox.ButtonRole.ActionRole)
             self.practise.setToolTip(tr("練習用のデータで MIKAGE を試用（本番には書き込まない）"))
             self.practise.clicked.connect(lambda: (self.accept(), QTimer.singleShot(0, practise)))
         layout.addWidget(buttons)

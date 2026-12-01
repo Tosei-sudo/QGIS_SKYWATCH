@@ -57,7 +57,7 @@ class OutputsPart:
         ics.setToolTip(self.tr("一覧の撮像を予定表（.ics）に保存。Outlook などに取り込める（設定した分前のアラーム付き）"))
         ics.clicked.connect(lambda: self.save_ics())
         clear = QPushButton(self.tr("通知をすべて解除"))
-        clear.setToolTip(self.tr("設定した撮像の通知をすべて取り消す（ほかの計画で設定したものも）"))
+        clear.setToolTip(self.tr("設定した撮像の通知をすべて取り消す（他の計画で設定したものも）"))
         clear.clicked.connect(self.clear_reminders)
         self.remind_count = QLabel()
         for w in (self.remind_minutes, notify, ics, clear, self.remind_count):

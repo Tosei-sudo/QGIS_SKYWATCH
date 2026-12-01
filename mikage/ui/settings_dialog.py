@@ -64,16 +64,16 @@ class SettingsDialog(QDialog):
         if self.locked:
             self.source.setText(shipped)
             self.source.setReadOnly(True)
-            self.source.setToolTip(self.tr("同梱の設定ファイルに固定（ほかの設定ファイルは指定できない）: {path}").format(path=shipped))
+            self.source.setToolTip(self.tr("同梱の設定ファイルに固定（他の設定ファイルは指定できない）: {path}").format(path=shipped))
             browse.setEnabled(False)
-            load.setToolTip(self.tr("同梱の設定ファイルを読み直す"))
+            load.setToolTip(self.tr("同梱の設定ファイルを再読み込み"))
         elif not may_change_source and (settings.config_source() or shipped):
             self.locked = True
             self.source.setText(settings.config_source() or shipped)
             self.source.setReadOnly(True)
             self.source.setToolTip(self.tr("設定ファイルの切り替えは担当「管理者」の機能（メニュー「担当と個人設定…」）"))
             browse.setEnabled(False)
-            load.setToolTip(self.tr("今の設定ファイルを読み直す"))
+            load.setToolTip(self.tr("今の設定ファイルを再読み込み"))
         buttons_row = QHBoxLayout()
         buttons_row.addWidget(browse)
         buttons_row.addWidget(load)
@@ -117,7 +117,7 @@ class SettingsDialog(QDialog):
         self._show_places()
         self.last_inputs = QLabel(self.tr("前回の入力を次の入力の初期値に使用（このユーザープロファイルに保存）"))
         self.last_inputs.setWordWrap(True)
-        self.forget_inputs = QPushButton(self.tr("覚えた値を消去"))
+        self.forget_inputs = QPushButton(self.tr("記憶した値を消去"))
         self.forget_inputs.setToolTip(self.tr("撮像依頼・撮像計画の衛星と条件・観測記録の種別などで覚えた前回の入力を消し、各フォームの既定値に戻す"))
         self.forget_inputs.clicked.connect(self._forget_inputs)
         form.addWidget(QLabel(self.tr("入力の初期値")), 5, 0)
@@ -126,7 +126,7 @@ class SettingsDialog(QDialog):
         # 地図の描画を速くする設定 (qgis_io/raster_speed.py): what is in use, the details and turning it off in its own window.
         self.raster = QLabel()
         self.raster.setWordWrap(True)
-        self.raster_more = QPushButton(self.tr("詳しく…"))
+        self.raster_more = QPushButton(self.tr("詳細…"))
         self.raster_more.setToolTip(self.tr("描画を速くする設定の確認と切り替え"))
         self._open_raster = raster_speed
         self.raster_more.clicked.connect(self._raster_details)
@@ -138,7 +138,7 @@ class SettingsDialog(QDialog):
         # 手元にコピーして見る (`localCopy`, qgis_io/local_copy_io.py): where the copies are, how many, and room made.
         self.copies = QLabel()
         self.copies.setWordWrap(True)
-        self.clear_copies = QPushButton(self.tr("使っていないコピーを消去"))
+        self.clear_copies = QPushButton(self.tr("未使用のコピーを消去"))
         self.clear_copies.setToolTip(self.tr("共有フォルダの大きな画像を手元にコピーしたもののうち、開いていないものを消す（次に開くとき、またコピーする）"))
         self.clear_copies.clicked.connect(self._clear_copies)
         form.addWidget(QLabel(self.tr("手元のコピー")), 7, 0)
@@ -159,8 +159,8 @@ class SettingsDialog(QDialog):
         self.sign_in = QLabel()
         self.sign_in.setWordWrap(True)
         self.sign_in.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.sign_in_again = QPushButton(self.tr("確認し直す"))
-        self.sign_in_again.setToolTip(self.tr("統合 Windows 認証のポータルに、サインインを確かめ直す"))
+        self.sign_in_again = QPushButton(self.tr("再確認"))
+        self.sign_in_again.setToolTip(self.tr("統合 Windows 認証のポータルへのサインインを再確認"))
         self.sign_in_again.clicked.connect(self._check_sign_in)
         form.addWidget(QLabel(self.tr("サインイン")), 9, 0)
         form.addWidget(self.sign_in, 9, 1)
@@ -232,10 +232,10 @@ class SettingsDialog(QDialog):
     def _show_raster(self) -> None:
         """In use or not, in plain words (GDAL's threads and cache are in 「詳しく…」 and the log: raster_speed.summary)."""
         if raster_speed.personal_off():
-            self.raster.setText(self.tr("使わない（「詳しく…」で切り替え）"))
+            self.raster.setText(self.tr("使わない（「詳細…」で切り替え）"))
             return
-        text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。中身は「詳しく…」）").format(n=len(raster_speed.qgis_changed()))
-        self.raster.setText(text + (self.tr("、MIKAGE の速い描画（試作）") if fast_draw.on() else ""))
+        text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。中身は「詳細…」）").format(n=len(raster_speed.qgis_changed()))
+        self.raster.setText(text + (self.tr("、MIKAGE の高速描画（試作）") if fast_draw.on() else ""))
 
     def _raster_details(self) -> None:
         if self._open_raster is not None:
@@ -290,7 +290,7 @@ class SettingsDialog(QDialog):
             self.folders.setText(self.tr("なし（共有フォルダの画像を開くときに選んだフォルダがここに出る）"))
         else:
             pairs = [f"{prefix} → {folder}" for prefix, folder in sorted(folders.items())]
-            self.folders.setText("、".join(pairs[:3]) + (self.tr(" ほか {n} 件").format(n=len(pairs) - 3) if len(pairs) > 3 else ""))
+            self.folders.setText("、".join(pairs[:3]) + (self.tr(" 他 {n} 件").format(n=len(pairs) - 3) if len(pairs) > 3 else ""))
         self.clear_folders.setEnabled(bool(folders))
 
     def _clear_folders(self) -> None:

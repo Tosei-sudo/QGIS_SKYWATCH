@@ -217,7 +217,7 @@ class OutageForm(QDialog):
         return w
 
     def _impacts(self, o: Optional[Outage]) -> QGroupBox:
-        group = QGroupBox(self.tr("影響（いくつでも）"))
+        group = QGroupBox(self.tr("影響（複数選択）"))
         grid = QGridLayout(group)
         self.stop = QCheckBox(self.tr("撮像停止"))
         self.stop.setToolTip(self.tr("この衛星（センサー・モード）の撮像機会を使わない"))
@@ -227,7 +227,7 @@ class OutageForm(QDialog):
         self.directions: dict = {}
         for k, (role, asc, side, label) in enumerate(DIRECTIONS):
             box = QCheckBox(self.tr(label))
-            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使わない（「昇交の左のみ撮れる」はほかの 3 つをチェック）"))
+            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使わない（「昇交の左のみ撮れる」は他の 3 つをチェック）"))
             box.setChecked(bool(o and (asc, side) in o.closed))
             self.directions[(asc, side)] = box
             grid.addWidget(box, 1 + k // 2, 1 + k % 2)
@@ -350,7 +350,7 @@ class OutageDialog(QDialog):
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
         self.show_recovered = QCheckBox(self.tr("復旧済みも表示"))
-        self.show_recovered.setToolTip(self.tr("復旧した障害（履歴）も一覧に出す"))
+        self.show_recovered.setToolTip(self.tr("復旧した障害（履歴）も一覧に表示"))
         self.show_recovered.toggled.connect(lambda _on: self.render())
         top.addWidget(self.show_recovered)
         top.addStretch(1)
@@ -515,7 +515,7 @@ class OutageDialog(QDialog):
         chosen = self.selected()
         if not chosen or not self.allows(EDIT) or self.task is not None or self.source is None:
             return
-        names = "、".join(o.target for o in chosen[:5]) + (self.tr(" ほか {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
+        names = "、".join(o.target for o in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if ask and not ask_no(self, self.tr("障害の削除"), self.tr(
                 "選んだ {n} 件の障害（{names}）を削除（復元できない）。復旧した障害は、削除せず「復旧」にすると履歴に残る").format(
                 n=len(chosen), names=names), yes=self.tr("削除")):

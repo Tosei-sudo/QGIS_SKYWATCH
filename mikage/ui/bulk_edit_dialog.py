@@ -74,7 +74,7 @@ class BulkEditDialog(QDialog):
         head = QLabel(what)
         head.setWordWrap(True)
         lay.addWidget(head)
-        note = QLabel(self.tr("チェックした項目だけを変更（ほかの項目はそれぞれのまま）"))
+        note = QLabel(self.tr("チェックした項目のみ変更（他の項目は現状のまま）"))
         note.setWordWrap(True)
         lay.addWidget(note)
         form = QFormLayout()

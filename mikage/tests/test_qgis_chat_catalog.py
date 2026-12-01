@@ -194,9 +194,9 @@ def test_images_searched_in_every_catalog_or_the_one_named(plugin):
     assert [r.id for r in card.found.records] == ["A1", "B0", "A0"]
     assert [c.label for c in card.found.catalogs] == ["本番", "レーダー", "本番"]
     assert card.said.text().endswith(": 3 枚（本番 2 枚・レーダー 1 枚）")
-    assert [b.text() for b in card.catalog_buttons] == ["本番で見る", "レーダーで見る"]
+    assert [b.text() for b in card.catalog_buttons] == ["本番で表示", "レーダーで表示"]
     assert not dock.isVisible()
-    # The second one opened with its own catalog; 「レーダーで見る」 lists its images in 画像カタログ.
+    # The second one opened with its own catalog; 「レーダーで表示」 lists its images in 画像カタログ.
     assert chat.send("2枚目を開いて")
     assert opened == [("レーダー", ["B0"])]
     card.catalog_buttons[1].click()

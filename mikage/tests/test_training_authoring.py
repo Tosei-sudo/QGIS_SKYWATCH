@@ -122,7 +122,7 @@ def test_a_write_that_fails_says_why():
 
 def test_what_keeps_a_draft_from_being_written_and_what_is_worth_a_look():
     problems, notes = authoring.check(a_draft())
-    assert problems == [] and notes == ["「出す」に印がないため、作りかけとして保存（練習の一覧には出ない）"]
+    assert problems == [] and notes == ["「公開」に印がないため、下書きとして保存（練習の一覧には出ない）"]
     problems, _notes = authoring.check(a_draft(title=" ", image_id="", answers=[]))
     assert problems[:3] == ["題名なし", "画像なし（画像 ID か画像のファイルを指定）", "正解なし（観測記録から取り込むか、地図で追加）"]
     # 測る: answers measured; 変化を見つける: the image before and what changed; 見分ける: a kind or an activity.

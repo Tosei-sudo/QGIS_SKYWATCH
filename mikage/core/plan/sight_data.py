@@ -248,7 +248,7 @@ class Opening:
         return (a + c) / 2, (b + d) / 2
 
     def label(self) -> str:
-        head = self.name or self.kind or "口"
+        head = self.name or self.kind or "開口部"
         state = f"・{self.state}" if self.state and self.state != UNKNOWN else ""
         return f"{head}（{self.kind}・幅 {self.width:.1f} m・高さ {self.bottom:g}〜{self.top:g} m{state}）"
 
@@ -322,7 +322,7 @@ def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, 
     s = settings.openings
     layer = _layer(client, s, NEEDED_OPENING, "開口部のテーブル", token)
     if opening.top <= opening.bottom:
-        raise ValueError("口の上端が下端より上にない")
+        raise ValueError("開口部の上端が下端より上にない")
     feature = opening_feature(opening, s.fields, layer)
     if opening.oid is None:
         r = _check(client.apply_edits(s.url, adds=[feature], token=token), "開口部", True)
@@ -914,7 +914,7 @@ def _doors_of(client: EsriClient, settings: SightSettings, lon_lat: Sequence[flo
     except EsriError as error:
         if "取消" in str(error):
             raise
-        problems.append(f"口を読めない（屋根の形のある建物の扉・窓は穴にしない）: {error}")
+        problems.append(f"開口部を読めない（屋根の形のある建物の扉・窓は穴にしない）: {error}")
         return out
     outers = {bid: bs.outline_rings(rings)[0] for bid, rings in outlines.items()}
     for o in openings:

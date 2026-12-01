@@ -892,7 +892,7 @@ class ScheduleDock(PluginDock):
 
         def done(reading: Reading):
             if ask and not self._confirm_reading(reading, system.label):
-                self.status.setText(self.tr("取り込みを取りやめ"))
+                self.status.setText(self.tr("取り込みを取消"))
                 return
             self._save_reading(reading)
 
@@ -920,7 +920,7 @@ class ScheduleDock(PluginDock):
             lines.append(self.tr("出力したがファイルにない依頼 {n} 件: {what}").format(
                 n=t[NOT_IN_FILE], what=REJECTED if reading.missing_as == REJECTED else self.tr("不明のまま")))
         if reading.replaced:
-            lines.append(self.tr("前に結果ファイルから入れたこのシステムの要求外 {n} 件（{d} の分と、ほかの日の同じ計画）は置き換える").format(
+            lines.append(self.tr("前に結果ファイルから入れたこのシステムの要求外 {n} 件（{d} の分と、他の日の同じ計画）は置き換える").format(
                 n=len(reading.replaced), d=days_text(reading.days or days)))
         if reading.problems:
             lines += ["", self.tr("読めなかった行など:")] + reading.problems[:8] + (["…"] if len(reading.problems) > 8 else [])
@@ -1134,7 +1134,7 @@ class UnrequestedDialog(QDialog):
         self.box_button.toggled.connect(self._tool)
         self.selected_button = QPushButton(self.tr("選択した地物から"))
         self.selected_button.clicked.connect(self._from_selection)
-        self.area_label = QLabel(self.tr("範囲なし（一覧だけに出る）"))
+        self.area_label = QLabel(self.tr("範囲なし（一覧のみに表示）"))
         area.addWidget(self.box_button)
         area.addWidget(self.selected_button)
         area.addWidget(self.area_label, 1)

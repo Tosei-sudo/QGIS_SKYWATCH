@@ -364,7 +364,7 @@ class Usage:
         if spent:
             parts.append(f"今回 {spent}")
         if self.uncounted:
-            parts.append(f"数えない {self.uncounted}")
+            parts.append(f"除外 {self.uncounted}")
         if self.quota.limit is None:
             return f"{self.quota.label}: 上限なし・" + "・".join(parts) + f"（{self.window.text}）"
         left = self.remaining - spent

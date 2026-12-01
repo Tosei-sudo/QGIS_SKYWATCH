@@ -90,12 +90,12 @@ class MovingTargetDialog(QDialog):
 
         more = QFormLayout()
         self.horizon = self._spin(1, MAX_HORIZON, MAX_HORIZON, 0, self.tr(" 時間"))
-        more.addRow(self.tr("予測する長さ"), self.horizon)
+        more.addRow(self.tr("予測時間"), self.horizon)
         self.step = self._spin(0.25, 72, 6, 2, self.tr(" 時間"))
         more.addRow(self.tr("存在予測の間隔"), self.step)
         layout.addLayout(more)
 
-        spread = QGroupBox(self.tr("誤差の広がり"))
+        spread = QGroupBox(self.tr("誤差の拡大"))
         spread_form = QFormLayout(spread)
         self.base = self._spin(0, 1000, DEFAULT_UNCERTAINTY.base, 2, " km")
         spread_form.addRow(self.tr("報告時の誤差"), self.base)

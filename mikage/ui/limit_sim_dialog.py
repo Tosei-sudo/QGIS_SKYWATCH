@@ -100,7 +100,7 @@ class LimitSimDialog(QDialog):
         self.days.setRange(1, MOST_DAYS)
         self.days.setValue(14)
         top.addWidget(self.days)
-        self.weather = QCheckBox(self.tr("雲量予報を使う"))
+        self.weather = QCheckBox(self.tr("雲量予報を考慮"))
         self.weather.setToolTip(self.tr("予報のある日だけ雲量で見送り・優先度に反映。予報のない日は晴れとして計算"))
         forecast = self.context.config.cloud_forecast
         self.weather.setChecked(forecast is not None)

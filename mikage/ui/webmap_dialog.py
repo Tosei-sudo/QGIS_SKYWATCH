@@ -113,7 +113,7 @@ class WebMapOpenDialog(QDialog):
         self.item.returnPressed.connect(self.open_typed)
         form.addRow(_tr("アイテム"), self.item)
         self.portal = PortalRow(owner.context, self)
-        form.addRow(_tr("ポータル（ID だけのとき）"), self.portal.combo)
+        form.addRow(_tr("ポータル（ID のみの場合）"), self.portal.combo)
         form.addRow(_tr("認証設定（非公開のアイテム）"), self.portal.auth)
         layout.addLayout(form)
         self.status = QLabel()

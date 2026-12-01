@@ -93,8 +93,8 @@ ENTRIES: list[Entry] = [
     Entry("moving_targets", "ドックと道具", "移動目標撮像計画", "点のレイヤー（なければ選択中のレイヤー）の移動目標の撮像計画を開く。", "dialog = api.moving_targets()"),
     Entry("satellite_pass", "ドックと道具", "衛星パス", "衛星の軌跡と時刻。", "api.satellite_pass.draw()", ["tracks", "choose", "set_time", "draw", "add_layer"]),
     Entry("sight", "ドックと道具", "見通し",
-          "建物の口やすき間から中の点が見える方位と角度（窓）と、窓に入る撮像機会。選んだ回から臨時依頼を作る。"
-          "設定ファイルの sight があれば、対象・口を表に保存し、まわりの建物（平面形と高さ・3D）から窓を作る。",
+          "建物の開口部やすき間から中の点が見える方位と角度（窓）と、窓に入る撮像機会。選んだ回から臨時依頼を作る。"
+          "設定ファイルの sight があれば、対象・開口部を表に保存し、まわりの建物（平面形と高さ・3D）から窓を作る。",
           "from mikage.core.plan.api import SightBox\napi.sight.set_point(139.7, 35.6)\n"
           "api.sight.set_box(SightBox(facing=90, width=30, bottom=0, top=5, depth=3, block_distance=8, block_height=10))\napi.sight.run()",
           ["box", "set_box", "set_point", "run", "result", "shown", "chosen", "request", "window", "buildings", "openings", "opening",

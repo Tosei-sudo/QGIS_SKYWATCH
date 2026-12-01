@@ -159,7 +159,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         self.scale.addItem(self.tr("なし（白黒）"), "")
         for key, label in SCALES:
             self.scale.addItem(self.tr(label), key)
-        self.scale.addItem(self.tr("好きな色…"), "custom")
+        self.scale.addItem(self.tr("任意の色…"), "custom")
         self.scale.currentIndexChanged.connect(self._recolor)
         form.addRow(self.tr("カラースケール"), self.scale)
         self.custom = QgsColorButton()
@@ -181,7 +181,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         cv = QVBoxLayout(self.classes_box)
         cv.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
-        self.method_label = QLabel(self.tr("分け方"))
+        self.method_label = QLabel(self.tr("分類方法"))
         row.addWidget(self.method_label)
         self.method = QComboBox()
         for key, label in METHODS:
@@ -222,7 +222,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
         for key, label, _mode in BLENDS:
             self.blend.addItem(self.tr(label), key)
         self.blend.currentIndexChanged.connect(self._blend_changed)
-        form.addRow(self.tr("下のレイヤーとの重ね方"), self.blend)
+        form.addRow(self.tr("下のレイヤーとの合成"), self.blend)
         v.addLayout(form)
         self.scale_hint = QLabel(self.tr("選ぶとすぐ地図に反映。明るさ・コントラストなどの補正は着色前に適用"))
         self.scale_hint.setWordWrap(True)
@@ -252,7 +252,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
                                "後で明るくなった所はシアン、暗くなった所は赤。片方はいつも補正の対象の画像"))
         pv = QVBoxLayout(box)
         pf = QFormLayout()
-        self.other_label = QLabel(self.tr("比べる画像"))
+        self.other_label = QLabel(self.tr("比較する画像"))
         # As wide as the dock lets it be: a long image ID (the layer's name) cut in its middle, whole in the list (2026-11-25).
         self.other = ElidedCombo(16, full_tip=True)
         self.other.setToolTip(self.tr("対象の画像と重ねる別の時期の画像"))

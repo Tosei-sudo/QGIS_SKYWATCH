@@ -296,7 +296,7 @@ class PlanCanvas(PlanView):
         i = self._vertex_at(pos)
         pid, _where = self.part_at(pos, everything=True)
         if i >= 0:
-            menu.addAction(self.tr("この角を消す"), lambda: self.dialog.remove_vertex(i))
+            menu.addAction(self.tr("この角を削除"), lambda: self.dialog.remove_vertex(i))
         elif pid:
             self.dialog.choose(pid)
             menu.addAction(self.tr("複製して並べる"), self.dialog.copy_part)
@@ -353,7 +353,7 @@ class PlanEditorDialog(QDialog):
             self.template_select.addItem(label, key)
         self.template_select.setCurrentIndex(max(0, self.template_select.findData(template)))
         bar.addWidget(self.template_select)
-        use = QPushButton(self.tr("この輪郭にする"))
+        use = QPushButton(self.tr("この輪郭を適用"))
         use.setToolTip(self.tr("輪郭をひな形に置き換える（部品はそのまま）"))
         use.clicked.connect(self._use_template)
         bar.addWidget(use)
@@ -363,7 +363,7 @@ class PlanEditorDialog(QDialog):
         for key, text, tip in (("select", self.tr("選択"), self.tr("部品・輪郭の角を選んで動かす（角のつまみで大きさ）")),
                                ("rect", self.tr("□ 四角"), self.tr("ドラッグで四角い部品（ドア・ハッチ・ランプ）を描く")),
                                ("circle", self.tr("○ 丸"), self.tr("中心から外へドラッグで丸い部品（砲塔の台座など）を描く")),
-                               ("turn", self.tr("／ 回る部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く"))):
+                               ("turn", self.tr("／ 回転部品"), self.tr("回る中心から先端へドラッグで回る部品（ブーム・砲身・アンテナ）を描く"))):
             b = QToolButton()
             b.setText(text)
             b.setToolTip(tip)
@@ -383,7 +383,7 @@ class PlanEditorDialog(QDialog):
         self.photo_select.currentIndexChanged.connect(self._photo_chosen)
         bar.addWidget(self.photo_select)
         turn = QToolButton()
-        turn.setText(self.tr("↻ 回す"))
+        turn.setText(self.tr("↻ 回転"))
         turn.setToolTip(self.tr("下絵を 90° 回す"))
         turn.clicked.connect(self._turn_photo)
         bar.addWidget(turn)
@@ -644,13 +644,13 @@ class PlanEditorDialog(QDialog):
                 edit.setText("")
             self.shape_label.setText("")
             self._clear_colors()
-            self.part_note.setText(self.tr("部品を選ぶか、上の □ ○ ／ で描く"))
+            self.part_note.setText(self.tr("部品を選択、または上の □ ○ ／ で描画"))
             return
         self.name_input.setText(part.name)
         self.shape_label.setText(PART_SHAPES.get(part.shape, ""))
         self.set_select.blockSignals(True)
         self.set_select.clear()
-        self.set_select.addItem(self.tr("選ぶ…"), None)
+        self.set_select.addItem(self.tr("選択…"), None)
         for label, states in self.state_sets:
             self.set_select.addItem(label if "・".join(states) == label else f"{label}（{'・'.join(states)}）", list(states))
         self.set_select.blockSignals(False)

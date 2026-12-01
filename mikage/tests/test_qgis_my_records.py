@@ -107,7 +107,7 @@ def test_lists_ones_records_across_the_images_and_opens_them_by_a_double_click(p
     # 「画像ごと」: one row per image, its records per 大分類, which is open here.
     dialog.modes.setCurrentIndex(1)
     assert _texts(table, 1) == ["d2.tif", "d1.tif"] and _texts(table, 2) == ["1 件", "1 件"] and _texts(table, 3) == ["航空機 1", "船舶 1"]
-    assert _texts(table, 5) == ["開いている", "開いている"] and dialog.image_button.isVisible() and not dialog.open_button.isVisible()
+    assert _texts(table, 5) == ["表示中", "表示中"] and dialog.image_button.isVisible() and not dialog.open_button.isVisible()
     table.cellDoubleClicked.emit(0, 0)
     assert book.current.name == "d2.tif" and not dock.form.isVisible()
     dialog.close()

@@ -110,7 +110,7 @@ class BuildingPart:
             text += self.tr("（近くの建物を取得中…）")
         self.building_text.setText(problem or text)
         self.building_text.setToolTip(self.tr("建物台帳の建物。点を置くと、点を含む建物が入る（解体済みは除く）。"
-                                              "「選ぶ」で近く（{m:g} m 以内）の建物に替える・外す").format(m=bl.NEAR_M))
+                                              "「選択」で近く（{m:g} m 以内）の建物に変更・解除").format(m=bl.NEAR_M))
         self._render_form_tabs()
 
     def _fill_building_menu(self) -> None:
@@ -129,7 +129,7 @@ class BuildingPart:
         if near == []:
             menu.addAction(self.tr("{m:g} m 以内に建物なし").format(m=bl.NEAR_M)).setEnabled(False)
         menu.addSeparator()
-        off = menu.addAction(self.tr("外す"))
+        off = menu.addAction(self.tr("解除"))
         off.setEnabled(bool(now))
         off.triggered.connect(lambda _on=False: self.take_building_off())
 

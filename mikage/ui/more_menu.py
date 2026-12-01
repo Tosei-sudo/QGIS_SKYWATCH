@@ -34,6 +34,7 @@ class MoreMenu(QObject):
     """
     `buttons` (None: a line between them) in a 「その他」 menu: `self.button` goes on the row, `self.menu` is its menu,
     `add_to(view)` puts the same items in a list's right-click menu (after the row's buttons named there).
+    The button's tooltip names the items (`tip` instead), and says the right-click once there is one.
     """
 
     def __init__(self, parent: QWidget, buttons: Sequence[Optional[QAbstractButton]], tip: str = "", text: str = ""):
@@ -60,7 +61,7 @@ class MoreMenu(QObject):
         self.button.setText(text or self.tr("その他"))
         self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.button.setMenu(self.menu)
-        self.button.setToolTip(tip or "・".join(b.text().rstrip("…") for b, _a in self.items if b is not None) + self.tr("（一覧の右クリックでも）"))
+        self.button.setToolTip(tip or "・".join(b.text().rstrip("…") for b, _a in self.items if b is not None))
         self._menus: list[QMenu] = []
 
     def _fill(self, menu: QMenu) -> None:
@@ -91,6 +92,8 @@ class MoreMenu(QObject):
     def add_to(self, view: QAbstractItemView, first: Iterable[QAbstractButton] = ()) -> None:
         """`view`'s right-click menu: the row's buttons `first` (those shown), then these items."""
         first = list(first)
+        if not self.button.toolTip().endswith(self.tr("（一覧の右クリックでも）")):
+            self.button.setToolTip(self.button.toolTip() + self.tr("（一覧の右クリックでも）"))
         view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         view.customContextMenuRequested.connect(lambda at: self.popup(view, at, first))
 

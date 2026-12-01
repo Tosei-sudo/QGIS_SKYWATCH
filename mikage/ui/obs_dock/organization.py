@@ -60,7 +60,7 @@ class OrganizationPart:
         levels = ([(THING, object_id, self.tr("モノ"))] if object_id else []) + self._member_level(name)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
-        field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（ほかの記録はモノ・個体の組織のまま）")
+        field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録はモノ・個体の組織のまま）")
                                     if editing is not None else self.tr("保存した記録で使える（新しい記録はモノ・個体の組織になる）"))
 
     def _record_label(self, editing, name: str) -> str:

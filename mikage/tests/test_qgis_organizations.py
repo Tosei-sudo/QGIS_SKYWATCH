@@ -158,7 +158,7 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     assert "    第11隊" in names(dock.tree)
     # The picker's button says what it does.
     picker = OrgPickDialog(p.org_ledger, dock, "上位の組織を選ぶ")
-    assert picker.buttons.button(picker.buttons.StandardButton.Ok).text() == "選ぶ"
+    assert picker.buttons.button(picker.buttons.StandardButton.Ok).text() == "選択"
     picker.reject()
     # A parent cannot be the organisation itself or one under it.
     dock.show_org("ORG-SAMPLE01")
@@ -206,7 +206,7 @@ def test_one_with_links_is_made_inactive_not_deleted(plugin):
     # Its form (kept, nothing typed) as it is now: 有効 off.
     assert dock.form.name.text() == "サンプル造船" and not dock.form.active.isChecked()
     dock.all.setChecked(True)
-    assert "サンプル造船（今はない）" in names(dock.tree)
+    assert "サンプル造船（廃止）" in names(dock.tree)
     # One with nothing linked nor under it: deleted.
     dock.create()
     dock.form.name.setText("消す組織")
@@ -269,14 +269,14 @@ def test_an_items_field_links_changes_and_takes_off(plugin):
         "ORG-SAMPLE04", BUILDING, "BLD-0001", "倉庫（サンプル）", "管理", "報道")
     assert a["START_AT"] is not None and a["LINK_ID"]
     assert wait_for(lambda: field.list.count() == 2)
-    # Ended: shown only with 「以前も」.
+    # Ended: shown only with 「過去分も」.
     field.list.setCurrentRow([field.list.item(i).text() for i in range(2)].index("サンプル造船・管理（2025-04-01〜）"))
     dialog = field.edit()
     dialog.end_on.setChecked(True)
     dialog.end.setDate(QDate(2025, 12, 31))
     dialog._save()
     assert wait_for(lambda: rows()[-1]["attributes"]["END_AT"] is not None and field.list.count() == 1)
-    assert wanted(field.past) and field.past.text() == "以前も（1）"  # in 「その他 ▾」
+    assert wanted(field.past) and field.past.text() == "過去分も（1）"  # in 「その他 ▾」
     field.past.setChecked(True)
     assert field.list.count() == 2
     # Taken off.

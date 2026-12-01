@@ -42,7 +42,7 @@ class RasterSpeedDialog(QDialog):
         self._options = options
         self._canvases = canvases
         self._fast = fast
-        self.setWindowTitle(tr("地図の描画の速さ"))
+        self.setWindowTitle(tr("地図の描画速度"))
         self.resize(820, 640)
         layout = QVBoxLayout(self)
         intro = QLabel(tr(
@@ -50,7 +50,7 @@ class RasterSpeedDialog(QDialog):
             "QGIS のオプションは、既定より遅い値のものだけをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更できる）"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        self.use = QCheckBox(tr("描画を速くする設定を使う"))
+        self.use = QCheckBox(tr("高速描画の設定を使用"))
         self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
@@ -68,7 +68,7 @@ class RasterSpeedDialog(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.fast = QCheckBox(tr("画像の色付けを MIKAGE が速く描く（試作）"))
+        self.fast = QCheckBox(tr("画像の色付けを MIKAGE で高速描画（試作）"))
         self.fast.setToolTip(tr(
             "QGIS の「マルチバンドカラー」「単バンドグレー」で描く 8・16 ビットの画像を、その設定のまま MIKAGE が同じ色で描く。"
             "外すと QGIS の描画に戻す"))
@@ -78,7 +78,7 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.fast_note)
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
-        layout.addWidget(QLabel(tr("手動で見直す設定（プラグインからは変えられないもの）")))
+        layout.addWidget(QLabel(tr("手動で見直す設定（プラグインから変更できないもの）")))
         self.manual = QTextBrowser()
         self.manual.setOpenExternalLinks(False)
         self.manual.setHtml(manual_html())

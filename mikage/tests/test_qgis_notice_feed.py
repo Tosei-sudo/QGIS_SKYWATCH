@@ -622,7 +622,7 @@ def test_new_images_in_the_message_bar_open_the_page(plugin):
     p.api.notices._say_new(Checked(new=2, earlier=30))
     item = iface.bar.currentItem()
     assert item is not None and "新着画像 2 件" in item.text() and "監視の設定前からある画像 30 件を一覧に（既読）" in item.text()
-    look = [b for b in item.findChildren(QPushButton) if b.text() == "見る"]
+    look = [b for b in item.findChildren(QPushButton) if b.text() == "表示"]
     assert look
     look[0].click()
     assert p.central.current() == FEED

@@ -146,7 +146,7 @@ def test_a_request_from_the_passes(plugin):
     assert form.inc_min.value() <= sight.op.incidence <= form.inc_max.value()
     assert form.inc_max.value() <= 90 - low + 1
     note = form.note.toPlainText()
-    assert note.startswith("見通し（東の口）: 東向き（90°）の口") and "\n見通しから: " in note
+    assert note.startswith("見通し（東の口）: 東向き（90°）の開口部") and "\n見通しから: " in note
     assert form.name.text() == "東の口"
     assert "臨時依頼のフォームを開いた" in dock.status.text()
     form.close()
