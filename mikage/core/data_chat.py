@@ -85,11 +85,12 @@ NOTES: dict[str, tuple[str, tuple[Col, ...]]] = {
         Col("aiSource", "出どころ（AI の結果から取り込んだ記録だけ値がある。NULL は人が記録）", ("AI検出", "外部AI")),
         Col("aiScore", "AI の確信度(0〜1)"), Col("aiModel", "AI のモデル", read=True),
         Col("buildingId", "建物ID（記録のある建物。建物台帳の建物ID。NULL は建物の外）"))),
-    # 可動部 (core/obs/parts.py, 2026-12-01: 「起立していたクレーンは何台？」).
-    "obsPart": ("観測記録の可動部（1 行 = 1 記録の 1 つの可動部。クレーンのブームなど。記録を消しても行は残るので観測記録と記録IDで結ぶ）", (
+    # 可動部 (core/obs/parts.py, 2026-12-01: 「ハッチが開いていた船は何隻？」「起立していたクレーンは何台？」).
+    "obsPart": ("観測記録の可動部（1 行 = 1 記録の 1 つの可動部。ドア・ハッチ・ランプ・ブームなど。記録を消しても行は残るので観測記録と"
+                "記録IDで結ぶ）", (
         Col("recordId", "観測記録の記録ID"), Col("name", "可動部の名前", read=True),
-        Col("state", "状態（NULL は状態の記録なし）", read=True), Col("direction", "向き(度。北から時計回り)"),
-        Col("length", "長さ(m)"), Col("value", "数値（仰角など）"))),
+        Col("state", "状態（開・閉・起立など。NULL は状態の記録なし）", read=True),
+        Col("angle", "回る部品の角度(度。モノの前から時計回り。90 は右、270 は左)"), Col("value", "数値（仰角など）"))),
     "namedArea": ("地名", (
         Col("name", "地名", read=True), Col("kind", "種類", read=True), Col("active", "有効（0 は使わない）"), Col("id", "管理番号"))),
     "catalog": ("画像カタログ（1 行 = 1 画像）", (

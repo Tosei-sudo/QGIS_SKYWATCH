@@ -25,7 +25,7 @@ from .areas import AreaStoreConfig, CheckedArea
 from .class_ids import ClassMark
 from .flows import now_ms, time_key
 from .model import Observation, ObservationStoreConfig, kept_quantity
-from .parts import PartTableConfig, PartValue, parts_json, parts_of, value_of, values_json, values_of
+from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, values_json, values_of
 from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
 from .taxonomy import (
     ALIAS_FIELD, FIELDS_ROW, Member, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
@@ -496,8 +496,6 @@ class PartsError(EsriError):
 
 #: How many records' parts one question asks for (OBS_ID IN (…), sent in a form POST).
 PARTS_CHUNK = 300
-#: Within this (degrees) a part's root is the record's own place (not measured: no base kept).
-_SAME_PLACE = 1e-7
 
 
 def _plain(error: Exception) -> str:
@@ -511,68 +509,51 @@ def _part_key(p: PartValue) -> str:
 
 class _EsriParts:
     """
-    The records' parts (可動部) in an Esri layer (TBL_OBS_PART, tsudo 2026-12-01): one row a part of a record, joined by
-    OBS_ID; its shape the line from the part's root to its tip when the layer has lines (none when not measured).
+    The records' parts (可動部) in an Esri table (TBL_OBS_PART, tsudo 2026-12-01): one row a part of a record, joined by
+    OBS_ID; no shape (a layer with shapes is given none).
     """
 
     def __init__(self, config: PartTableConfig, client: EsriClient, token: Optional[str]):
         self.config, self.client, self.token = config, client, token
         f = config.fields
         self.layer = _EsriLayer(client, config.url, token, "可動部の表", [f["recordId"], f["name"]])
-        #: Each record's rows as read (or last saved here): {record id: {part key: (object id, attributes, line)}}.
-        self.rows: dict[str, dict[str, tuple[int, dict[str, Any], Any]]] = {}
+        #: Each record's rows as read (or last saved here): {record id: {part key: (object id, attributes)}}.
+        self.rows: dict[str, dict[str, tuple[int, dict[str, Any]]]] = {}
         #: Rows of a part a record has twice (an add whose answer was lost, sent again): removed at its next save.
         self.extra: dict[str, list[int]] = {}
-        self._lines: Optional[bool] = None
 
-    def lines(self) -> bool:
-        """Whether the layer has line shapes (a table has none: the values alone are kept)."""
-        if self._lines is None:
-            try:
-                self._lines = "polyline" in str(self.client.layer(self.config.url, self.token).raw.get("geometryType") or "").lower()
-            except EsriError:
-                self._lines = False
-        return self._lines
-
-    def _value_of(self, a: dict[str, Any], geometry: Any, at: tuple[float, float]) -> Optional[PartValue]:
+    def _value_of(self, a: dict[str, Any]) -> Optional[PartValue]:
         f = self.config.fields
-        base = None
-        paths = (geometry or {}).get("paths") if isinstance(geometry, dict) else None
-        if paths and paths[0] and len(paths[0][0]) >= 2 and is_number(paths[0][0][0]) and is_number(paths[0][0][1]):
-            x, y = float(paths[0][0][0]), float(paths[0][0][1])
-            if abs(x - at[0]) > _SAME_PLACE or abs(y - at[1]) > _SAME_PLACE:
-                base = (x, y)
         return value_of({"id": _text(a.get(f["partId"])).strip(), "name": _text(a.get(f["name"])).strip(),
-                         "state": _text(a.get(f["state"])).strip(), "dir": _number_of(a.get(f["direction"])),
-                         "len": _number_of(a.get(f["length"])), "value": _number_of(a.get(f["value"])),
-                         "base": list(base) if base else None})
+                         "state": _text(a.get(f["state"])).strip(), "angle": _number_of(a.get(f["angle"])),
+                         "value": _number_of(a.get(f["value"]))})
 
     def read(self, records: Sequence[Observation]) -> dict[str, tuple[PartValue, ...]]:
         """The parts of some records (by record id; every one asked for is in it, those without parts with none)."""
         types, oid = self.layer.ready()
         f = self.config.fields
-        places = {o.id: (o.lon, o.lat) for o in records}
-        ids = list(places)
+        ids = list(dict.fromkeys(o.id for o in records))
         chunks = [ids[i:i + PARTS_CHUNK] for i in range(0, len(ids), PARTS_CHUNK)]
         answers = read_together(*[lambda c=c: self.client.query_all(
-            self.config.url, f"{f['recordId']} IN ({','.join(quote(i) for i in c)})", self.token, limit=200_000) for c in chunks])
-        rows: dict[str, dict[str, tuple[int, dict[str, Any], Any]]] = {i: {} for i in ids}
+            self.config.url, f"{f['recordId']} IN ({','.join(quote(i) for i in c)})", self.token, geometry=False, limit=200_000)
+            for c in chunks])
+        rows: dict[str, dict[str, tuple[int, dict[str, Any]]]] = {i: {} for i in ids}
         extra: dict[str, list[int]] = {i: [] for i in ids}
         values: dict[str, dict[str, PartValue]] = {i: {} for i in ids}
         for features in answers:
             for feature in sorted(features, key=lambda x: _number_of((x.get("attributes") or {}).get(oid)) or 0):
                 a = feature.get("attributes") or {}
                 rid = _text(a.get(f["recordId"])).strip()
-                if rid not in places or not is_number(a.get(oid)):
+                if rid not in rows or not is_number(a.get(oid)):
                     continue
-                v = self._value_of(a, feature.get("geometry"), places[rid])
+                v = self._value_of(a)
                 if v is None:
                     continue
                 key = _part_key(v)
                 if key in rows[rid]:
                     # The same part twice (an add whose answer was lost, sent again): the later one is the one read.
                     extra[rid].append(rows[rid][key][0])
-                rows[rid][key] = (int(a[oid]), self._attributes(v, rid, places[rid], types), self._line(v, places[rid]))
+                rows[rid][key] = (int(a[oid]), self._attributes(v, rid, types))
                 values[rid][key] = v
         self.rows.update(rows)
         self.extra.update({rid: x for rid, x in extra.items() if x})
@@ -581,22 +562,17 @@ class _EsriParts:
                 self.extra.pop(rid, None)
         return {rid: tuple(v.values()) for rid, v in values.items()}
 
-    def _line(self, v: PartValue, at: tuple[float, float]) -> Any:
-        line = v.line(*at) if self.lines() else None
-        return [[round(x, 9), round(y, 9)] for x, y in line] if line else None
-
-    def _attributes(self, v: PartValue, record_id: str, at: tuple[float, float], types: dict[str, str]) -> dict[str, Any]:
+    def _attributes(self, v: PartValue, record_id: str, types: dict[str, str]) -> dict[str, Any]:
         f = self.config.fields
         values = {f["recordId"]: record_id, f["partId"]: v.part_id or None, f["name"]: v.name, f["state"]: v.state or None,
-                  f["direction"]: None if v.direction is None else round(v.direction, 6),
-                  f["length"]: None if v.length is None else round(v.length, 6), f["value"]: v.value}
+                  f["angle"]: None if v.angle is None else round(v.angle, 6), f["value"]: v.value}
         return {name: fit_value(x, types[name]) for name, x in values.items() if name in types}
 
     def write(self, records: Sequence[Observation], fresh: Iterable[str] = (), skip: Iterable[str] = ()) -> None:
         """
         Makes the rows of some records (just saved) what their parts say: added, changed, removed. `fresh`: records
         made just now (no rows can be there); `skip`: records whose parts could not be read (theirs are left alone
-        unless they say some). Raises PartsError when the layer cannot be asked or refuses some.
+        unless they say some). Raises PartsError when the table cannot be asked or refuses some.
         """
         fresh, skip = set(fresh), set(skip)
         try:
@@ -606,8 +582,8 @@ class _EsriParts:
                 self.read(unread)
         except EsriError as error:
             raise PartsError(f"可動部の表を読めない（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
-        adds: list[tuple[str, str, dict, dict, Any]] = []
-        updates: list[tuple[str, str, dict, dict, Any]] = []
+        adds: list[tuple[str, str, dict, dict]] = []
+        updates: list[tuple[str, str, dict, dict]] = []
         deletes: list[tuple[str, str, int]] = []
         for o in records:
             if o.id in skip and not o.parts:
@@ -615,20 +591,11 @@ class _EsriParts:
             have = self.rows.setdefault(o.id, {})
             want = {_part_key(v): v for v in o.parts}
             for key, v in want.items():
-                attributes = self._attributes(v, o.id, (o.lon, o.lat), types)
-                line = self._line(v, (o.lon, o.lat))
-                feature: dict[str, Any] = {"attributes": attributes}
-                if self.lines():
-                    feature["geometry"] = {"paths": [line], "spatialReference": {"wkid": 4326}} if line else None
-                if key in have and line is None and have[key][2] is not None and self.lines():
-                    # A shape is not taken off by an update (a null geometry leaves it): the row is made again.
-                    deletes.append((o.id, key, have[key][0]))
-                    adds.append((o.id, key, feature, attributes, line))
-                elif key not in have:
-                    adds.append((o.id, key, feature, attributes, line))
-                elif have[key][1] != attributes or have[key][2] != line:
-                    feature["attributes"] = {**attributes, oid: have[key][0]}
-                    updates.append((o.id, key, feature, attributes, line))
+                attributes = self._attributes(v, o.id, types)
+                if key not in have:
+                    adds.append((o.id, key, {"attributes": attributes}, attributes))
+                elif have[key][1] != attributes:
+                    updates.append((o.id, key, {"attributes": {**attributes, oid: have[key][0]}}, attributes))
             deletes += [(o.id, key, row[0]) for key, row in have.items() if key not in want]
             deletes += [(o.id, "", x) for x in self.extra.get(o.id, [])]
         if not (adds or updates or deletes):
@@ -643,7 +610,6 @@ class _EsriParts:
                 self.extra.pop(rid, None)
             raise PartsError(f"可動部を保存できない（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
         failed: list[str] = []
-        # Deletes first: a row made again (its shape taken off) is deleted and added under the same part.
         for (rid, key, object_id), r in zip(deletes, result.delete_results):
             if r.get("success"):
                 if key and self.rows[rid].get(key, (None,))[0] == object_id:
@@ -652,14 +618,14 @@ class _EsriParts:
                     self.extra[rid].remove(object_id)
             else:
                 failed.append((r.get("error") or {}).get("description") or "削除失敗")
-        for (rid, key, feature, attributes, line), r in zip(adds, result.add_results):
+        for (rid, key, _feature, attributes), r in zip(adds, result.add_results):
             if r.get("success") and is_number(r.get("objectId")):
-                self.rows[rid][key] = (int(r["objectId"]), attributes, line)
+                self.rows[rid][key] = (int(r["objectId"]), attributes)
             else:
                 failed.append((r.get("error") or {}).get("description") or "追加失敗")
-        for (rid, key, feature, attributes, line), r in zip(updates, result.update_results):
+        for (rid, key, feature, attributes), r in zip(updates, result.update_results):
             if r.get("success"):
-                self.rows[rid][key] = (feature["attributes"][oid], attributes, line)
+                self.rows[rid][key] = (feature["attributes"][oid], attributes)
             else:
                 failed.append((r.get("error") or {}).get("description") or "更新失敗")
         if failed:
@@ -680,7 +646,7 @@ class _EsriParts:
                     for feature in self.client.query_all(self.config.url, where, self.token, geometry=False, limit=200_000):
                         a = feature.get("attributes") or {}
                         if is_number(a.get(oid)):
-                            self.rows.setdefault(_text(a.get(f["recordId"])).strip(), {})[str(a[oid])] = (int(a[oid]), {}, None)
+                            self.rows.setdefault(_text(a.get(f["recordId"])).strip(), {})[str(a[oid])] = (int(a[oid]), {})
             oids = [row[0] for i in ids for row in self.rows.get(i, {}).values()] + [x for i in ids for x in self.extra.get(i, [])]
             if oids:
                 self.client.apply_edits(self.config.url, deletes=oids, token=self.token)
@@ -1419,7 +1385,7 @@ class EsriAreaStore:
 #: The local table's attribute names (the default role names; the individuals' details as JSON in MEMBER_INFO).
 DEFAULT_LOCAL_FIELDS = {"path": "PATH", "levels": "LEVELS", "nameLabel": "NAME_LABEL", "members": "MEMBERS", "specs": "SPECS",
                         "photos": "PHOTOS", "activities": "ACTIVITIES", "order": "SORT_ORDER", "memberInfo": "MEMBER_INFO", "id": "CLASS_ID",
-                        "parts": "PARTS"}
+                        "plan": "PART_PLAN"}
 
 
 def _list(text: Any) -> list[str]:
@@ -1472,7 +1438,7 @@ def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
         photos=_lines(a.get(f["photos"])) or None,
         activities=_list(a.get(f["activities"])) or None,
         member_info=info,
-        parts=parts_of(_text(a.get(f["parts"]))) if f.get("parts") else None,
+        plan=plan_of(_text(a.get(f["plan"]))) if f.get("plan") else None,
         id=(_text(a.get(f["id"])).strip() or None) if f.get("id") else None,
     )
 
@@ -1485,8 +1451,8 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
     }
     if f.get("id"):
         out[f["id"]] = t.id or ""
-    if f.get("parts"):
-        out[f["parts"]] = parts_json(t.parts)
+    if f.get("plan"):
+        out[f["plan"]] = plan_json(t.plan)
     if f.get("memberInfo"):
         details = {}
         for m in t.members or []:

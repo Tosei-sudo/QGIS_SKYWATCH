@@ -14,7 +14,8 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
 from ...core.obs.api import (
     area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
-    unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of,
+    unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
+    part_changed, path_of,
 )
 from ...core import edit_stamp
 from ..obs_overlay import UNSEEN_COLOR
@@ -319,12 +320,22 @@ class ViewPart:
         many = tr("・数量 {q}").format(q=" → ".join(str(n) for n in shown)) if counts else ""
         self.flow_summary.setText(f"{local_time(flow.first)} 〜 {local_time(flow.last)}・{flow.seen} 画像で確認・移動 {km_text(flow.distance)}{many}・最新: {latest}")
         self.flow_strip.set_flow(flow)
-        defs = book.parts_for(flow.kind) if book.keeps_parts() else []
+        plan = book.plan_for(flow.kind) if book.keeps_parts() else None
+        defs = plan.recorded() if plan is not None else []
         shown = self.flow_parts.set_records(rows, defs)
         summary = parts_summary(rows, defs) if shown else ""
         self.flow_parts_label.setText(tr("可動部の推移") + (f"（{summary}）" if summary else ""))
         self.flow_parts_label.setVisible(shown)
         self.flow_parts.setVisible(shown)
+        # The thing's plan as its latest record says it, its parts changed from the one before marked 「!」.
+        seen = sorted((o for o in rows if o.present and o.deleted_at is None and o.parts), key=time_key)
+        if shown and seen:
+            now = match_parts(seen[-1].parts, defs)
+            before = match_parts(seen[-2].parts, defs) if len(seen) >= 2 else {}
+            self.flow_plan.set_plan(plan, front_of(path_of(flow.kind)))
+            self.flow_plan.set_values(now, [d.id for d in defs if part_changed(now.get(d.id), before.get(d.id))])
+            self.flow_plan.setToolTip(tr("いまの平面図（{t} の記録。! は前の記録から変わった部品）").format(t=local_time(time_key(seen[-1]))))
+        self.flow_plan.setVisible(bool(shown and seen))
         self.steps_table.setRowCount(0)
         self._steps = flow.steps
         for s in flow.steps:

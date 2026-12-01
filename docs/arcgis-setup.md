@@ -339,16 +339,17 @@ COMMIT;
 
 ## 観測記録に可動部の表を足す
 
-可動部（2026-12-01 に追加）。クレーンのブームのような動く部分の状態（起立・伏せ）・向き・長さ・数値（仰角）を、記録とは別の表 `TBL_OBS_PART`（1 記録の 1 可動部 1 行、根元→先端の線）に持つ（[観測記録](features/observations.md#可動部クレーンのブームなど)）。可動部の定義は `TBL_TAXONOMY` の `PARTS`。プラグインを新しくして `create_tables.py` をもう一度実行すると、`TBL_OBS_PART`（ライン、属性インデックス付き）が作られ `TBL_TAXONOMY` に `PARTS` が足される（型は[テーブル定義](admin/esri-tables.md#tbl_obs_part観測記録の可動部)）。続けて `publish_service.py publish` で上書き公開し、設定ファイルの `observationStores[]` に `"parts": "…/FeatureServer/<TBL_OBS_PART の番号>"` を足す（`publish_service.py config` で作り直してもよい）。
+可動部（2026-12-01 に追加し、同日に作り直し）。分類ごとの平面図で選んだ部品（ハッチ・ドア・クレーンのブームなど）の状態（開・閉など）・角度（回る部品）・数値（仰角など）を、記録とは別の表 `TBL_OBS_PART`（1 記録の 1 可動部 1 行、形なしのテーブル）に持つ（[観測記録](features/observations.md#可動部ハッチブームなど)）。平面図と部品の定義は `TBL_TAXONOMY` の `PART_PLAN`。プラグインを新しくして `create_tables.py` をもう一度実行すると、`TBL_OBS_PART`（テーブル、属性インデックス付き）が作られ `TBL_TAXONOMY` に `PART_PLAN` が足される（型は[テーブル定義](admin/esri-tables.md#tbl_obs_part観測記録の可動部)）。続けて `publish_service.py publish` で上書き公開し、設定ファイルの `observationStores[]` に `"parts": "…/FeatureServer/<TBL_OBS_PART の番号>"` を足す（`publish_service.py config` で作り直してもよい）。
 
-- `parts` を書くまで、フォームに可動部の欄は出ない（分類体系に可動部を定義しても記録しない）。ローカルの GeoPackage は表を足さなくても持つ
-- `TBL_TAXONOMY` に `PARTS` がないと、分類体系の編集で可動部を定義しても保存されない（設定ファイルの `taxonomy` の `parts` は読む）
+- `parts` を書くまで、フォームに可動部の欄は出ない（分類体系に平面図を作っても記録しない）。ローカルの GeoPackage は表を足さなくても持つ
+- `TBL_TAXONOMY` に `PART_PLAN` がないと、分類体系の編集で平面図を作っても保存されない（分類のドックに「共有の分類テーブルに PART_PLAN がない」と出る。設定ファイルの `taxonomy` の `plan` は読む）
 - 前からある記録には行がない（「記録なし」）。埋める必要はない
-- ArcGIS の地図には `TBL_OBS_PART` をそのまま置けば、可動部の向きが線で出る（シンボルを `PART_STATE` の個別値で色分け）。記録の種別・撮像日時と合わせるときは `OBS_ID` で結ぶ:
+- 最初の版（2026-12-01 の、ラインで `DIRECTION`・`LENGTH_M` を持つ `TBL_OBS_PART`、`TBL_TAXONOMY` の `PARTS`）を作っていたときは、その記録は引き継がない（tsudo「先に作った記録は後方互換は不要」）。`TBL_OBS_PART` を消してから `create_tables.py` を実行し直すと形なしの表で作り直される（消さなくても読み書きはできる。形は書かず、`PART_ANGLE` は足される）。`TBL_TAXONOMY` の `PARTS` は使わないので消してよい
+- 記録の種別・撮像日時と合わせるときは `OBS_ID` で結ぶ（ダッシュボード用のビュー `VW_OBS_PART` は[ダッシュボード](arcgis-dashboards.md#o4-可動部の状態)）:
 
 ```sql
 SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
-       p.PART_ID, p.PART_NAME, p.PART_STATE, p.DIRECTION, p.LENGTH_M, p.PART_VALUE
+       p.PART_ID, p.PART_NAME, p.PART_STATE, p.PART_ANGLE, p.PART_VALUE
   FROM TBL_OBSERVATION o JOIN TBL_OBS_PART p ON p.OBS_ID = o.OBS_ID
  WHERE o.DELETED_AT IS NULL
 ```

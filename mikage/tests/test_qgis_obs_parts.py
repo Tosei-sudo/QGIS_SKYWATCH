@@ -1,8 +1,8 @@
 """
-可動部 in QGIS (tsudo 2026-12-01; core/obs/parts.py): the form's 「可動部」 for a class with parts (states pressed,
-the direction typed or measured on the map, root then tip), 継続 from the form with the last values and 「前回と同じ」,
-the record's lines on the map in its states' colours (where they pointed before dashed), the list's 「可動部」 column
-and 「可動部の推移」 of the thing's flow; 「可動部の状態」 (the board of a part over a period).
+可動部 in QGIS (作り直し 2026-12-01; core/obs/parts.py): the form's 「可動部」 on the class's plan (a part pressed to choose
+it and again for its next state, a turning part's tip dragged), 継続 from the form with the last values, 「!」 and
+「前回と同じ」; the list's 「可動部」 column and the thing's plan in its flow; the plan drawn in 分類体系の編集
+(ui/plan_editor.py); 「可動部の状態」 (いまの一覧, a part's states over a period, the changes).
 """
 import pytest
 
@@ -11,18 +11,25 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from mikage.core.obs.parts import PartValue, parts_of  # noqa: E402
-from mikage.core.obs.taxonomy import Taxon, normalize  # noqa: E402
+from qgis.PyQt.QtCore import QPoint, Qt  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
+
+from mikage.core.obs.parts import PartValue, plan_of  # noqa: E402
+from mikage.core.obs.taxonomy import Taxon, find, normalize  # noqa: E402
 from mikage.tests.test_qgis_observations import plugin  # noqa: E402,F401 (the fixture)
 
 LON, LAT = 139.7, 35.6
-BOOM = {"id": "boom", "name": "ブーム", "states": ["起立", "伏せ", "格納"], "direction": True, "value": {"name": "仰角", "unit": "°"}}
-RAMP = {"id": "ramp", "name": "ランプ", "states": ["上げ", "下ろし"]}
+KIND = "船舶 > 作業船 > クレーン船"
+BOOM = {"id": "boom", "name": "ブーム", "states": ["起立", "伏せ", "格納"], "shape": "turn", "at": [200, 50, 70],
+        "value": {"name": "仰角", "unit": "°"}}
+RAMP = {"id": "ramp", "name": "ランプ", "states": ["上げ", "下ろし"], "shape": "rect", "at": [8, 30, 30, 40]}
+HOUSE = {"id": "house", "name": "居住区", "shape": "rect", "at": [50, 25, 40, 50]}
+PLAN = {"outline": [[0, 0], [260, 0], [300, 50], [260, 100], [0, 100]], "parts": [BOOM, RAMP, HOUSE]}
 
 
 def classes():
-    return normalize([Taxon(["船舶"]), Taxon(["船舶", "作業船"]), Taxon(["船舶", "作業船", "クレーン船"], parts=parts_of([BOOM, RAMP])),
-                      Taxon(["車両"])])
+    return normalize([Taxon(["船舶"]), Taxon(["船舶", "作業船"]), Taxon(["船舶", "作業船", "クレーン船"], plan=plan_of(PLAN)),
+                      Taxon(["船舶", "作業船", "クレーン船", "大型"]), Taxon(["車両"])])
 
 
 @pytest.fixture
@@ -32,167 +39,170 @@ def dock(plugin):
     return dock
 
 
-def chip(dock, part, state):
-    return next(b for b in dock.parts_editor.rows[part].chips if b.text() == state)
+def chip(editor, state):
+    """The chosen part's chip of `state` ('' for 記録なし)."""
+    from qgis.PyQt.QtWidgets import QToolButton
+
+    return next(b for b in editor.chips_box.findChildren(QToolButton) if b.text() == (state or "記録なし"))
 
 
-def test_the_form_records_the_parts_of_the_class(dock):
-    book = dock.book
-    assert book.keeps_parts()
+def sized(view, width=380):
+    view.resize(width, view.wanted_height(width))
+    return view
+
+
+def click_part(view, part_id):
+    part = view.plan.part(part_id)
+    p = view.to_px(*part.center())
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(round(p.x()), round(p.y())))
+
+
+def drag(widget, a, b):
+    """A press at `a`, a move to `b` (the button held) and a release there (QTest's move carries no button with Qt 5)."""
+    from qgis.PyQt.QtCore import QEvent, QPointF
+    from qgis.PyQt.QtGui import QMouseEvent
+    from qgis.PyQt.QtWidgets import QApplication
+
+    left, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    for kind, at, button, held in ((QEvent.Type.MouseButtonPress, a, left, left), (QEvent.Type.MouseMove, b, Qt.MouseButton.NoButton, left),
+                                   (QEvent.Type.MouseButtonRelease, b, left, Qt.MouseButton.NoButton)):
+        QApplication.sendEvent(widget, QMouseEvent(kind, QPointF(at), button, held, none))
+
+
+def table(editor):
+    return [[editor.table.item(r, c).text() for c in range(3)] for r in range(editor.table.rowCount())]
+
+
+def open_new(dock, kind=KIND):
     dock.set_active(True)
     dock.map_clicked(LON, LAT, None)
-    dock.kind_input.setText("車両")
+    dock.kind_input.setText(kind)
     dock._kind_changed()
-    assert not dock.parts_editor.isVisibleTo(dock.form)
-    dock.kind_input.setText("船舶 > 作業船 > クレーン船")
+    return dock.parts_editor
+
+
+def test_the_form_records_the_parts_on_the_plan(dock):
+    book = dock.book
+    assert book.keeps_parts()
+    editor = open_new(dock, "車両")
+    assert not editor.isVisibleTo(dock.form) and not editor.said()
+    dock.kind_input.setText(KIND)
     dock._kind_changed()
-    editor = dock.parts_editor
-    assert editor.isVisibleTo(dock.form) and editor.title.text() == "可動部（クレーン船）"
-    assert [r.d.name for r in editor.rows.values()] == ["ブーム", "ランプ"]
-    assert [b.text() for b in editor.rows["boom"].chips] == ["起立", "伏せ", "格納"]
-    assert not editor.previous_row.isVisibleTo(dock.form)
-    chip(dock, "boom", "起立").click()
-    chip(dock, "ramp", "下ろし").click()
-    # Pressed again: none (記録なし).
-    chip(dock, "ramp", "下ろし").click()
-    assert not chip(dock, "ramp", "下ろし").isChecked()
-    editor.rows["boom"].direction.setText("４５")
-    editor.rows["boom"].value.setText("60°")
+    assert editor.isVisibleTo(dock.form) and editor.said() and editor.title.text() == "可動部（クレーン船）"
+    # The plan shows every part (居住区 a mark); the table the ones recorded, none said yet.
+    assert [d.name for d in editor.plan_view.plan.parts] == ["ブーム", "ランプ", "居住区"]
+    assert [d.name for d in editor.plan_view.parts()] == ["ブーム", "ランプ"]
+    assert table(editor) == [["ブーム", "記録なし", ""], ["ランプ", "記録なし", ""]]
+    assert editor.chosen == "boom" and not editor.same_button.isVisibleTo(dock.form)
+    # A chip, then the ramp pressed on the plan (chosen) and pressed again (its first state), again (the next).
+    chip(editor, "起立").click()
+    sized(editor.plan_view)
+    click_part(editor.plan_view, "ramp")
+    assert editor.chosen == "ramp" and editor.values() == [PartValue("boom", "ブーム", "起立")]
+    QTest.qWait(400)  # not a double click
+    click_part(editor.plan_view, "ramp")
+    QTest.qWait(400)
+    click_part(editor.plan_view, "ramp")
+    assert [v.state for v in editor.values()] == ["起立", "下ろし"]
+    # Keys: 0 is none, 1 the first state.
+    editor.plan_view.setFocus()
+    QTest.keyClick(editor.plan_view, Qt.Key.Key_0)
+    assert [v.name for v in editor.values()] == ["ブーム"]
+    QTest.keyClick(editor.plan_view, Qt.Key.Key_1)
+    assert editor.values()[1].state == "上げ"
+    # The boom's tip dragged to the thing's right (down on the plan): 90°, said from the bow.
+    editor.choose("boom")
+    view = editor.plan_view
+    tip, pivot = view.tip_px(view.plan.part("boom")), view.to_px(200, 50)
+    drag(view, tip, QPoint(round(pivot.x()), round(pivot.y()) + 40))
+    assert editor.values()[0].angle == 90.0 and editor.angle_input.text() == "90" and editor.angle_text.text() == "船首から右 90°"
+    # Typed: an angle as words, the number.
+    editor.angle_input.setText("左 45")
+    editor.angle_input.textEdited.emit("左 45")
+    editor.value_input.setText("60°")
+    editor.value_input.textEdited.emit("60°")
+    assert table(editor)[0][1] == "起立・左 45°・仰角 60°"
     dock.object_input.setText("第一クレーン船")
-    dock.heading_input.setText("90")
     dock.submit()
     [rec] = book.living()
-    assert rec.parts == (PartValue("boom", "ブーム", "起立", 45.0, None, 60.0),)
+    assert rec.parts == (PartValue("boom", "ブーム", "起立", 315.0, 60.0), PartValue("ramp", "ランプ", "上げ"))
 
 
 def test_a_number_that_cannot_be_read_keeps_the_form_open(dock):
-    dock.set_active(True)
-    dock.map_clicked(LON, LAT, None)
-    dock.kind_input.setText("船舶 > 作業船 > クレーン船")
-    dock._kind_changed()
-    dock.parts_editor.rows["boom"].value.setText("高い")
+    editor = open_new(dock)
+    editor.value_input.setText("高い")
     dock.submit()
     assert dock.form.isVisible() and dock.book.living() == []
     assert dock.measure_note.text() == "ブームの仰角は数字で入力（「高い」は読めない）"
-
-
-def test_a_part_measured_on_the_map_root_then_tip(dock):
-    dock.set_active(True)
-    dock.map_clicked(LON, LAT, None)
-    dock.kind_input.setText("船舶 > 作業船 > クレーン船")
-    dock.heading_input.setText("90")
-    dock._kind_changed()
-    dock.parts_editor.measure.emit("boom")
-    assert dock.part_measuring == ["boom", None]
-    assert "根元" in dock.status.text()
-    root = (LON + 0.0003, LAT)
-    dock.map_clicked(*root, None)
-    assert dock.part_measuring[1] == root and dock.form.isVisible()
-    # The line follows the pointer with its direction and from the bow.
-    dock.map_hovered(root[0] + 0.0003, root[1] + 0.0003)
-    live = dock._live_scene()
-    assert live.first == root and live.cursor is not None and "船首から左" in live.rubber_label
-    # Esc: the root goes first.
-    dock.escape()
-    assert dock.part_measuring == ["boom", None] and dock.form.isVisible()
-    dock.map_clicked(*root, None)
-    dock.map_clicked(root[0] + 0.0003, root[1] + 0.0003, None)
-    assert dock.part_measuring is None
-    row = dock.parts_editor.rows["boom"]
-    assert row.direction.text() == "39" or row.direction.text().startswith("39")
-    assert float(row.length.text()) == pytest.approx(43.3, abs=1)
-    assert row.relative.text() == "船首から左 51°" or row.relative.text().startswith("船首から左")
-    dock.object_input.setText("第一クレーン船")
+    editor.value_input.setText("")
+    editor.angle_input.setText("北")
     dock.submit()
-    [rec] = dock.book.living()
-    [boom] = rec.parts
-    assert boom.base == pytest.approx(root) and boom.length == pytest.approx(43.3, abs=1)
-    # Measured from the record's own place: no root kept.
-    dock.open_form(rec.lon, rec.lat, editing=rec)
-    dock.parts_editor.measure.emit("boom")
-    dock.map_clicked(LON, LAT, None)
-    dock.map_clicked(LON, LAT + 0.0003, None)
-    dock.submit()
-    [boom] = dock.book.living()[0].parts
-    assert boom.base is None and round(boom.direction) % 360 == 0
+    assert dock.measure_note.text() == "ブームの角度は数字（「右 30」なども可）で入力（「北」は読めない）"
 
 
-def test_carried_over_from_the_form_with_the_last_values_and_the_same_again(dock):
+def test_carried_over_from_the_form_with_the_last_values_marks_and_the_same_again(dock):
     book = dock.book
-    first = book.add(LON, LAT, object="第一クレーン船", kind="船舶 > 作業船 > クレーン船", activity="停泊")
+    first = book.add(LON, LAT, object="第一クレーン船", kind=KIND, activity="停泊")
     dock.open_form(first.lon, first.lat, editing=first)
-    chip(dock, "boom", "伏せ").click()
-    dock.parts_editor.rows["boom"].direction.setText("270")
-    chip(dock, "ramp", "上げ").click()
+    editor = dock.parts_editor
+    editor.set_state("boom", "伏せ")
+    editor._dragged("boom", 270.0)
+    editor.set_state("ramp", "上げ")
     dock.submit()
     first = book.record(first.id)
     dock.step(1)
     [carried] = book.carried()
     dock.open_form(LON, LAT, source=carried.source)
-    editor = dock.parts_editor
-    # The last values filled in, and said.
-    assert chip(dock, "boom", "伏せ").isChecked() and editor.rows["boom"].direction.text() == "270"
-    assert editor.previous_row.isVisibleTo(dock.form)
-    assert editor.previous_label.text().endswith("ブーム 伏せ 270°／ランプ 上げ")
-    chip(dock, "boom", "起立").click()
-    editor.rows["boom"].direction.setText("45")
+    # The last values filled in, nothing changed yet.
+    assert [(v.state, v.angle) for v in editor.values()] == [("伏せ", 270.0), ("上げ", None)]
+    assert editor.same_button.isVisibleTo(dock.form) and editor.changed_label.text() == ""
+    assert table(editor)[0][2] == "伏せ・左 90°" and editor.before_label.text().startswith("前回 10-0")
+    # Changed: marked 「!」 and counted.
+    editor.set_state("boom", "起立")
+    editor._dragged("boom", 45.0)
+    assert editor.changed_label.text().endswith("から変わった 1") and table(editor)[0][1] == "起立・右 45°  !"
+    assert editor.plan_view.changed == {"boom"}
     editor.use_previous()
-    assert chip(dock, "boom", "伏せ").isChecked() and editor.rows["boom"].direction.text() == "270"
-    chip(dock, "boom", "起立").click()
-    editor.rows["boom"].direction.setText("45")
+    assert [(v.state, v.angle) for v in editor.values()] == [("伏せ", 270.0), ("上げ", None)] and editor.changed_label.text() == ""
+    editor.set_state("boom", "起立")
+    editor._dragged("boom", 45.0)
     dock.submit()
     second = next(o for o in book.living() if o.image_id != first.image_id)
     assert second.object_id == first.object_id
-    assert {p.name: (p.state, p.direction) for p in second.parts} == {"ブーム": ("起立", 45.0), "ランプ": ("上げ", None)}
+    assert {p.name: (p.state, p.angle) for p in second.parts} == {"ブーム": ("起立", 45.0), "ランプ": ("上げ", None)}
     # The list's 継続 says nothing of them.
     dock.step(1)
     rec = book.carry(first.object_id)
     assert rec is not None and rec.parts == ()
 
 
-def test_lines_on_the_map_the_list_column_and_the_flow(dock):
+def test_the_list_column_and_the_flow_with_the_plan(dock):
     book = dock.book
-    kind = "船舶 > 作業船 > クレーン船"
-    a = book.add(LON, LAT, object="第一クレーン船", kind=kind, activity="停泊")
+    a = book.add(LON, LAT, object="第一クレーン船", kind=KIND, activity="停泊")
     dock.open_form(a.lon, a.lat, editing=a)
-    chip(dock, "boom", "伏せ").click()
-    dock.parts_editor.rows["boom"].direction.setText("270")
-    dock.parts_editor.rows["boom"].length.setText("40")
+    dock.parts_editor.set_state("boom", "伏せ")
     dock.submit()
     dock.step(1)
     [c] = book.carried()
     dock.open_form(LON, LAT, source=c.source)
-    chip(dock, "boom", "起立").click()
-    dock.parts_editor.rows["boom"].direction.setText("45")
+    dock.parts_editor.set_state("boom", "起立")
+    dock.parts_editor._dragged("boom", 45.0)
     dock.submit()
     dock.render()
-    [mark] = [m for m in dock._base_scene().marks if m.role == "obs"]
-    [line] = mark.parts
-    assert line.color == "#d9480f" and line.previous is not None and line.turned
-    assert mark.sub == "ブーム 起立 45°"
     heads = [dock.table.horizontalHeaderItem(i).text() for i in range(dock.table.columnCount())]
     assert heads[:4] == ["モノ", "種別", "活動", "可動部"]
-    assert dock.table.item(0, 3).text() == "ブーム 起立 45°"
-    # A direction alone (no length): a short mark that way, in its state's colour.
-    rec = next(o for o in book.living() if o.image_id == book.current.id)
-    dock.open_form(rec.lon, rec.lat, editing=rec)
-    dock.parts_editor.rows["boom"].length.setText("")
-    dock.submit()
-    dock.render()
+    assert dock.table.item(0, 3).text() == "ブーム 起立・右 45°"
+    # Nothing of them on the map.
     [mark] = [m for m in dock._base_scene().marks if m.role == "obs"]
-    [line] = mark.parts
-    assert line.short and line.color == "#d9480f"
-    dock.toggle_flow(mark_object(book))
-    assert dock.flow_parts.isVisibleTo(dock.flow_box) and dock.flow_parts.height() > 100
-    assert dock.flow_parts_label.text() == "可動部の推移（ブーム 起立 1 回／伏せ 1 回・最新: 起立 45°）"
+    assert not hasattr(mark, "parts")
+    dock.toggle_flow(a.object_id)
+    assert dock.flow_parts.isVisibleTo(dock.flow_box) and dock.flow_plan.isVisibleTo(dock.flow_box)
+    assert dock.flow_parts_label.text() == "可動部の推移（ブーム 起立 1 回／伏せ 1 回・最新: 起立・右 45°）"
+    assert dock.flow_plan.values["boom"].state == "起立" and dock.flow_plan.changed == {"boom"}
 
 
-def mark_object(book):
-    return book.living()[0].object_id
-
-
-def test_the_classification_editor_adds_changes_and_removes_parts(plugin, monkeypatch):
-    from mikage.ui import part_def_dialog
+def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
+    from mikage.ui import plan_editor
 
     p, iface, dock, layers, _ = plugin
     book = dock.book
@@ -200,103 +210,164 @@ def test_the_classification_editor_adds_changes_and_removes_parts(plugin, monkey
     editor = p.docks["SatObsTaxonomy"]
     editor.show()
     editor.select(["船舶", "作業船"])
-    texts = lambda: [w.text() for w in editor.parts_list.findChildren(part_def_dialog.QLabel)]  # noqa: E731
-    assert texts() == ["なし"]
+    assert editor.parts_text.text() == "なし" and editor.edit_plan_button.text() == "平面図を作る…"
+    assert not editor.remove_plan_button.isVisibleTo(editor)
     editor.select(["船舶", "作業船", "クレーン船"])
-    assert any("ブーム" in t and "起立・伏せ・格納／向き・長さ／仰角（°）" in t for t in texts())
+    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.plan_preview.isVisibleTo(editor)
+    assert editor.parts_text.text() == "ブーム（起立・伏せ・格納／角度／仰角（°））、ランプ（上げ・下ろし）"
+    # Below it, the plan above: made its own here (a hatch added, the parts' ids kept).
+    editor.select(["船舶", "作業船", "クレーン船", "大型"])
+    assert editor.parts_text.text().startswith("上位の分類「船舶 > 作業船 > クレーン船」の平面図。")
+    assert editor.edit_plan_button.text() == "この分類用に作る…"
+    shown = []
 
-    def answer(name, states, direction=False, value=""):
-        def run(dialog):
-            dialog.name_input.setText(name)
-            dialog.states_input.setText(states)
-            dialog.direction_check.setChecked(direction)
-            dialog.value_input.setText(value)
-            return True
-        monkeypatch.setattr(part_def_dialog.PartDefDialog, "exec", run)
+    def draw(dialog):
+        shown.append([p.name for p in dialog.parts])
+        dialog.add_drawn("rect", (100, 20), (140, 60))
+        dialog.name_input.setText("ハッチ")
+        dialog._name_typed()
+        dialog.set_select.setCurrentIndex(1)  # 開閉
+        dialog.set_select.activated.emit(1)
+        return True
 
-    # A part of the class above: its classes below have it too, as they are.
-    editor.select(["船舶", "作業船"])
-    answer("クレーン", "使用中、停止", direction=True)
-    editor.add_part()
-    [crane] = find_parts(book, ["船舶", "作業船"])
-    assert (crane.name, crane.states, crane.direction) == ("クレーン", ("使用中", "停止"), True) and crane.id
-    assert [d.name for d in book.parts_for("船舶 > 作業船 > クレーン船")] == ["クレーン", "ブーム", "ランプ"]
-    # Changed: its id kept.
-    answer("クレーン", "使用中、停止、格納")
-    editor.edit_part(crane)
-    [changed] = find_parts(book, ["船舶", "作業船"])
-    assert changed.id == crane.id and changed.states == ("使用中", "停止", "格納") and not changed.direction
-    editor.remove_part(changed)
-    assert find_parts(book, ["船舶", "作業船"]) == []
-    assert [d.name for d in book.parts_for("船舶 > 作業船 > クレーン船")] == ["ブーム", "ランプ"]
-
-
-def find_parts(book, path):
-    from mikage.core.obs.taxonomy import find
-
-    return list(find(book.kept_taxonomy(), path).parts or [])
+    monkeypatch.setattr(plan_editor.PlanEditorDialog, "exec", draw)
+    editor.edit_plan()
+    assert shown == [["ブーム", "ランプ", "居住区"]]
+    plan = book.plan_for(f"{KIND} > 大型")
+    assert [(d.id, d.name) for d in plan.parts][:3] == [("boom", "ブーム"), ("ramp", "ランプ"), ("house", "居住区")]
+    hatch = plan.parts[3]
+    assert (hatch.name, hatch.states, hatch.shape) == ("ハッチ", ("開", "閉", "半開"), "rect")
+    assert find(book.kept_taxonomy(), ["船舶", "作業船", "クレーン船", "大型"]).plan == plan
+    assert editor.edit_plan_button.text() == "平面図を編集…" and editor.remove_plan_button.isVisibleTo(editor)
+    # Removed: the one above again.
+    editor.remove_plan()
+    assert book.plan_for(f"{KIND} > 大型") == plan_of(PLAN)
+    assert editor.edit_plan_button.text() == "この分類用に作る…"
 
 
-def test_the_board_of_a_part_over_a_period(dock, monkeypatch):
-    """観測記録 ▸ 可動部の状態…: the states a day, 平常との差, the rose and the things that changed (opened with a double click)."""
-    from qgis.PyQt.QtCore import QPointF
+def test_the_plan_editor():
+    from mikage.core.obs.parts import TEMPLATES
+    from mikage.ui.plan_editor import PlanEditorDialog
+
+    dialog = PlanEditorDialog(None, "船舶 > 作業船", "船首", "ship", [("開閉", ("開", "閉", "半開"))])
+    assert dialog.outline == list(TEMPLATES["ship"][1]) and dialog.parts == []
+    assert dialog.result_plan().parts == ()
+    # Drawn on the canvas: a box dragged with 四角.
+    dialog.resize(1100, 720)
+    dialog.show()
+    QTest.qWait(50)
+    canvas = dialog.canvas
+    dialog.set_tool("rect")
+    a, b = canvas.to_px(40, 20), canvas.to_px(90, 70)
+    drag(canvas, a, b)
+    [box] = dialog.parts
+    assert box.shape == "rect" and box.name == "部品 1" and abs(box.at[2] - 50) < 3 and abs(box.at[3] - 50) < 3
+    assert canvas.tool == "select" and dialog.chosen == box.id
+    # A turning part, a copy of the box beside it, a name twice (said, not kept).
+    dialog.add_drawn("turn", (200, 50), (200, 110))
+    turn = dialog.parts[1]
+    assert turn.shape == "turn" and turn.rest == 90.0 and turn.at == (200.0, 50.0, 60.0) and turn.turns
+    dialog.choose(box.id)
+    dialog.copy_part()
+    assert [p.name for p in dialog.parts] == ["部品 1", "部品 2", "回る部品 1"] and dialog.parts[1].at[0] > box.at[0]
+    dialog.name_input.setText("部品 1")
+    dialog._name_typed()
+    assert not dialog._check() and "同じ名前の部品がある: 部品 1" in dialog.problem.text()
+    dialog.name_input.setText("ハッチ 2")
+    dialog._name_typed()
+    assert dialog._check()
+    # States from a set; a number to record.
+    dialog.choose(box.id)
+    dialog.set_select.setCurrentIndex(1)
+    dialog.set_select.activated.emit(1)
+    dialog.value_input.setText("開口")
+    dialog.unit_input.setText("%")
+    dialog._value_typed()
+    part = dialog.parts[0]
+    assert part.states == ("開", "閉", "半開") and (part.value_name, part.value_unit) == ("開口", "%")
+    dialog.remove_part()
+    assert [p.name for p in dialog.parts] == ["ハッチ 2", "回る部品 1"]
+    # The outline: a corner moved, one added, removed down to three (no fewer).
+    n = len(dialog.outline)
+    dialog.move_vertex(0, (5, 5))
+    dialog.insert_vertex(1, (50, -5))
+    assert dialog.outline[0] == (5.0, 5.0) and len(dialog.outline) == n + 1
+    while len(dialog.outline) > 3:
+        dialog.remove_vertex(0)
+    dialog.remove_vertex(0)
+    assert len(dialog.outline) == 3 and "3 つより減らせない" in dialog.problem.text()
+    plan = dialog.result_plan()
+    assert plan_of(plan_json_of(plan)) == plan
+    dialog.close()
+
+
+def plan_json_of(plan):
+    from mikage.core.obs.parts import plan_json
+
+    return plan_json(plan)
+
+
+def test_the_board_of_a_class(dock, monkeypatch):
+    """観測記録 ▸ 可動部の状態…: いまの一覧, the states of a part a day (平常との差), the changes (opened with a double click)."""
     from qgis.PyQt.QtGui import QImage, QPainter
 
     from mikage.core.obs.book import FormValues
     from mikage.core.obs.parts import values_json
 
     book = dock.book
-    kind = "船舶 > 作業船 > クレーン船"
     said = [("伏せ", 0.0), ("起立", 90.0), ("起立", 100.0)]
     first = second = None
-    for i, (state, d) in enumerate(said):
-        boom = PartValue("boom", "ブーム", state, d)
+    for i, (state, a) in enumerate(said):
+        boom = PartValue("boom", "ブーム", state, a)
         # The same two things on each image (carried over).
-        first = book.submit(LON, LAT, FormValues(object="第一クレーン船", kind=kind, parts=values_json([boom])), source=first)
-        second = book.submit(LON + 0.01, LAT, FormValues(object="第二クレーン船", kind=kind,
-                                                         parts=values_json([replace_state(boom, "格納" if i else "")])), source=second)
+        first = book.submit(LON, LAT, FormValues(object="第一クレーン船", kind=KIND, parts=values_json([boom])), source=first)
+        second = book.submit(LON + 0.01, LAT, FormValues(object="第二クレーン船", kind=KIND,
+                                                         parts=values_json([PartValue("ramp", "ランプ", "上げ" if i else "")] if i else [])),
+                             source=second)
         if i < len(said) - 1:
             dock.step(1)
-    opened = []
+    opened, things = [], []
     monkeypatch.setattr(dock, "open_record", opened.append)
+    monkeypatch.setattr(dock, "open_thing", things.append)
     board = dock.open_parts_board()
-    assert board.class_select.currentText() == kind and board.part_select.currentText() == "ブーム"
-    assert [board.part_select.itemText(i) for i in range(board.part_select.count())] == ["ブーム", "ランプ"]
+    assert [board.class_select.itemText(i) for i in range(board.class_select.count())] == [KIND]
     board.period_select.setCurrentIndex(3)  # 1 年 (the images are of October)
+    assert board.summary.text().startswith(f"{KIND}: モノ 2（")
+    # いまの一覧: a thing a row, a part a column; the boom's turn of 10° is no change, the ramp said for the first time none.
+    g = board.now_grid
+    heads = [g.horizontalHeaderItem(c).text() for c in range(g.columnCount())]
+    assert heads == ["モノ", "ブーム", "ランプ", "見た日"]
+    cells = {g.item(r, 0).text(): [g.item(r, c).text() for c in (1, 2)] for r in range(g.rowCount())}
+    assert cells == {"第一クレーン船": ["起立・右 100°", "記録なし"], "第二クレーン船": ["記録なし", "上げ"]}
+    assert g.item(0, 1).background().color().name() != "#000000"
+    board.now_grid.cellDoubleClicked.emit(0, 1)
+    assert [o.object_name for o in opened] == [g.item(0, 0).text()]
+    g.setCurrentCell(0, 1)
+    assert board.thing_button.isEnabled()
+    board.thing_button.click()
+    assert len(things) == 1
+    # 変わった記録: 第一 伏せ→起立 (a turn of 10° after it is none).
+    board.tabs.setCurrentIndex(2)
+    rows = [[board.changes_table.item(r, c).text() for c in range(5)] for r in range(board.changes_table.rowCount())]
+    assert [r[1:5] for r in rows] == [["第一クレーン船", "ブーム", "伏せ→起立・角度 前→右 90°", "起立・右 90°"]]
+    # 状態の推移 of a part.
+    board.tabs.setCurrentIndex(1)
+    assert [board.part_select.itemText(i) for i in range(board.part_select.count())] == ["ブーム", "ランプ"]
     b = board.board
     assert b is not None and b.unit == "week" and b.things == 2 and b.records == 6
     board.unit_select.setCurrentIndex(1)  # 日ごと
     b = board.board
-    assert b.unit == "day" and sum(b.counts["起立"]) == 2 and sum(b.counts["格納"]) == 2 and sum(b.counts["記録なし"]) == 1
-    assert board.summary.text().startswith("ブーム: モノ 2・記録 6 件")
-    assert board.chart.height() > 300
-    # The changes, the latest first: 第一 伏せ→起立 (a turn of 10° after it is none); 第二 a turn only (its state not
-    # said before 格納).
-    rows = [[board.changes.item(r, c).text() for c in range(5)] for r in range(board.changes.rowCount())]
-    assert sorted(r[1:4] for r in rows) == [["第一クレーン船", "伏せ→起立・向き 0°→90°", "起立 90°"],
-                                            ["第二クレーン船", "向き 0°→90°", "格納 90°"]]
-    first_row = next(r for r, row in enumerate(rows) if row[1] == "第一クレーン船")
-    board.changes.cellDoubleClicked.emit(first_row, 0)
-    assert [o.object_name for o in opened] == ["第一クレーン船"]
-    board.changes.selectRow(first_row)
-    assert board.thing_button.isEnabled()
-    # Drawn (the bars' and the directions' tips).
+    assert b.unit == "day" and sum(b.counts["起立"]) == 2 and sum(b.counts["伏せ"]) == 1 and sum(b.counts["記録なし"]) == 3
+    board.part_select.setCurrentIndex(1)
+    assert sum(board.board.counts["上げ"]) == 2
+    board.chart.resize(700, board.chart.height())
     image = QImage(board.chart.width(), board.chart.height(), QImage.Format.Format_ARGB32)
     painter = QPainter(image)
     board.chart.render(painter)
     painter.end()
-    assert board.chart._bars and board.chart._wedges
-    rect, i = next((r, i) for r, i in board.chart._bars if b.total(i))
+    rect, i = next((r, i) for r, i in board.chart._bars if board.board.total(i))
     assert "件" in board.chart.tip_at(rect.center())
-    path, _k = board.chart._wedges[0]
-    assert "°" in board.chart.tip_at(path.boundingRect().center()) or board.chart.tip_at(QPointF(0, 0)) == ""
     # 表示範囲だけ: the view holds them.
     board.view_check.setChecked(True)
     board.reload()
-    assert board.board.records == 6
-
-
-def replace_state(v, state):
-    from dataclasses import replace
-
-    return replace(v, state=state)
+    assert len(board.rows) == 2

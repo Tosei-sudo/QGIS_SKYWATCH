@@ -1,9 +1,12 @@
 """
-「可動部の状態」 (観測記録 ▸ 可動部の状態…; tsudo 2026-12-01 「第二段階と最後まで進んで」, core/obs/part_stats.py):
-one part of a class (クレーン's ブーム) over a period, in the view or anywhere: how many things were in each state per
-day or week (stacked bars, 記録なし hatched), how far each state's count of the latest day is from 平常 (the 8 days
-before it; 急増 in red), which way the parts pointed (a rose of 16 directions, coloured by state), and the things whose
-part changed (a double click opens the record).
+「可動部の状態」 (観測記録 ▸ 可動部の状態…; tsudo 2026-12-01, 平面図で記録する形に作り直し; core/obs/part_stats.py): the
+movable parts of a class's things over a period, in the view or anywhere:
+
+- いまの一覧: a thing a row, a part a column: its latest record's state (and angle), in the state's colour, 「●」
+  where it changed from the thing's record before (a double click opens the record);
+- 状態の推移: of one part, how many things were in each state per day or week (stacked bars, 記録なし hatched), and
+  how far each state's count of the latest day is from 平常 (the 8 days before it; 急増 in red);
+- 変わった記録: the records whose part changed (its state, its angle by 30° or more, its number).
 
 The records are those of the class and below in the period (and the 30 days before it, for what a part was before
 the first change), asked of a shared store in a task, a local store's from those read.
@@ -16,16 +19,16 @@ from datetime import datetime
 from typing import Optional
 
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
-from qgis.PyQt.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
+from qgis.PyQt.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QScrollArea, QSizePolicy,
-    QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget,
+    QTabWidget, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget,
 )
 
 from ..core.obs.api import Observation, PartDef, RecordQuery
 from ..core.obs.api import (
-    PART_SECTOR_NAMES as SECTOR_NAMES, PART_SECTORS as SECTORS, PART_UNITS as UNITS, PartBoard, classes_with_parts,
-    definitions_at, kind_of, local_time, part_board, part_text,
+    PART_UNITS as UNITS, NowRow, PartBoard, angle_text, classes_with_parts, definitions_at, kind_of, local_time, now_table,
+    part_board, part_changes, part_text,
 )
 from ..core.dashboard import BASELINE
 from ..qgis_io.tasks import run_task
@@ -42,7 +45,6 @@ LEFT = 44
 RIGHT = 14
 BARS_H = 150
 SPARK_W = 110
-ROSE_R = 96
 DAY = 86_400_000
 #: The periods offered (days).
 PERIODS = ((7, "7 日"), (30, "30 日"), (90, "90 日"), (365, "1 年"))
@@ -63,7 +65,7 @@ def _brush(color: Optional[str]) -> QBrush:
 
 
 class BoardChart(QWidget):
-    """The board's pictures (see the module): bars, 平常との差, the rose."""
+    """The board's pictures (see the module): bars and 平常との差."""
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -72,7 +74,6 @@ class BoardChart(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMinimumWidth(420)
         self._bars: list[tuple[QRectF, int]] = []
-        self._wedges: list[tuple[QPainterPath, int]] = []
         self.setFixedHeight(0)
 
     def set_board(self, board: Optional[PartBoard]) -> None:
@@ -105,28 +106,8 @@ class BoardChart(QWidget):
     def _trends_h(self) -> int:
         return (self._line() + len(self.board.trends) * (self._line() + 4) + 12) if self.board.trends else 0
 
-    def _trends_w(self) -> float:
-        """How wide 平常との差 is drawn (its names, the counts, the text and 急増)."""
-        fm = self.fontMetrics()
-        b = self.board
-        unit = UNITS[b.unit]
-        name_w = max((fm.horizontalAdvance(t.key) for t in b.trends), default=40) + 24
-        text_w = max((fm.horizontalAdvance(self._trend_text(t)) for t in b.trends), default=0) + fm.horizontalAdvance("急増") + 24
-        title_w = fm.horizontalAdvance(f"平常との差（直近の 1 {unit}と、その前の {BASELINE} {unit}の平均）") + 24
-        return max(8 + name_w + SPARK_W + 12 + text_w, title_w)
-
-    def _rose_h(self) -> int:
-        line = self._line()
-        return line + (2 * ROSE_R + 3 * line + 14 if self.board.directions() else line) + 8
-
-    def _beside(self) -> bool:
-        """Whether 平常との差 and the rose stand side by side (wide enough for both)."""
-        return bool(self.board.trends) and self.width() >= self._trends_w() + 2 * ROSE_R + 140
-
     def _height(self) -> int:
-        if self._beside():
-            return self._bars_h() + max(self._trends_h(), self._rose_h())
-        return self._bars_h() + self._trends_h() + self._rose_h()
+        return self._bars_h() + self._trends_h()
 
     @staticmethod
     def _trend_text(t) -> str:
@@ -147,14 +128,8 @@ class BoardChart(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         y = self._draw_bars(p, 0)
-        if self._beside():
-            split = self._trends_w()
+        if self.board.trends:
             self._draw_trends(p, y)
-            self._draw_rose(p, y, split, self.width() - split)
-        else:
-            if self.board.trends:
-                y = self._draw_trends(p, y)
-            self._draw_rose(p, y, 0, self.width())
         p.end()
 
     def _title(self, p: QPainter, y: float, text: str, x: float = 0) -> float:
@@ -256,68 +231,8 @@ class BoardChart(QWidget):
             y += line + 4
         return y + 12
 
-    def _draw_rose(self, p: QPainter, y: float, x0: float, width: float) -> None:
-        b = self.board
-        y = self._title(p, y, "向き（16 方位。状態で色分け）", x0)
-        line = self._line()
-        self._wedges = []
-        if not b.directions():
-            p.setPen(QColor(MUTED))
-            p.drawText(QRectF(x0 + 8, y, width - 16, line), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       "この期間に向きの記録なし")
-            return
-        cx, cy = x0 + 8 + line + ROSE_R + 12, y + line + ROSE_R
-        totals = [sum(b.rose[s][k] for s in b.states) for k in range(SECTORS)]
-        most = max(totals) or 1
-        p.setPen(QPen(QColor(GRID), 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for k in (0.5, 1.0):
-            r = ROSE_R * math.sqrt(k)
-            p.drawEllipse(QPointF(cx, cy), r, r)
-        p.drawLine(QPointF(cx - ROSE_R, cy), QPointF(cx + ROSE_R, cy))
-        p.drawLine(QPointF(cx, cy - ROSE_R), QPointF(cx, cy + ROSE_R))
-        width = 360 / SECTORS
-        for k in range(SECTORS):
-            inner = 0.0
-            for s in b.states:
-                c = b.rose[s][k]
-                if not c:
-                    continue
-                outer = inner + c
-                path = self._wedge(cx, cy, ROSE_R * math.sqrt(inner / most), ROSE_R * math.sqrt(outer / most), k * width - width / 2 + 1,
-                                   k * width + width / 2 - 1)
-                p.setPen(QPen(QColor("#ffffff"), 0.8))
-                p.setBrush(_brush(b.color_of(s)))
-                p.drawPath(path)
-                inner = outer
-            if totals[k]:
-                self._wedges.append((self._wedge(cx, cy, 0, ROSE_R, k * width - width / 2, k * width + width / 2), k))
-        p.setPen(QColor(MUTED))
-        for text, dx, dy in (("北", 0, -1), ("東", 1, 0), ("南", 0, 1), ("西", -1, 0)):
-            x, yy = cx + dx * (ROSE_R + 12), cy + dy * (ROSE_R + line / 2 + 2)
-            p.drawText(QRectF(x - 20, yy - line / 2, 40, line), Qt.AlignmentFlag.AlignCenter, text)
-        note = QRectF(cx - ROSE_R, cy + ROSE_R + line + 6, 2 * ROSE_R + 80, line)
-        p.drawText(note, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"外の円 {most} 件（面積が件数）")
-
-    @staticmethod
-    def _wedge(cx: float, cy: float, r0: float, r1: float, a0: float, a1: float) -> QPainterPath:
-        """A ring's piece between two directions (degrees from north, clockwise)."""
-        def at(r: float, a: float) -> QPointF:
-            t = math.radians(a)
-            return QPointF(cx + r * math.sin(t), cy - r * math.cos(t))
-
-        path = QPainterPath(at(r0, a0))
-        path.lineTo(at(r1, a0))
-        # Qt's arcs: degrees counter-clockwise from 3 o'clock.
-        path.arcTo(QRectF(cx - r1, cy - r1, 2 * r1, 2 * r1), 90 - a0, -(a1 - a0))
-        path.lineTo(at(r0, a1))
-        if r0 > 0:
-            path.arcTo(QRectF(cx - r0, cy - r0, 2 * r0, 2 * r0), 90 - a1, a1 - a0)
-        path.closeSubpath()
-        return path
-
     def tip_at(self, pos: QPointF) -> str:
-        """What a bar or a direction holds (its counts by state)."""
+        """What a bar holds (its counts by state)."""
         b = self.board
         if b is None:
             return ""
@@ -325,10 +240,6 @@ class BoardChart(QWidget):
             if rect.contains(pos):
                 said = "\n".join(f"{s} {b.counts[s][i]}" for s in b.states if b.counts[s][i])
                 return f"{_day(b.starts[i], b.unit).rstrip('〜')}{'の週' if b.unit == 'week' else ''}: {b.total(i)} 件\n{said}".strip()
-        for path, k in self._wedges:
-            if path.contains(pos):
-                said = "\n".join(f"{s} {b.rose[s][k]}" for s in b.states if b.rose[s][k])
-                return f"{SECTOR_NAMES[k]}（{k * 360 / SECTORS:g}°）\n{said}"
         return ""
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
@@ -349,33 +260,31 @@ class PartsBoardDialog(QDialog):
         self.setWindowTitle(self.tr("可動部の状態"))
         self.setWindowFlag(Qt.WindowType.Window, True)
         self.setModal(False)
-        self.resize(800, 880)
+        self.resize(860, 760)
         self.board: Optional[PartBoard] = None
+        self.rows: list[NowRow] = []
+        self.changes: list = []
+        #: The records read last (the part chosen is counted again from them), and the period.
+        self.records: list[Observation] = []
+        self._period: tuple[float, float] = (0.0, 0.0)
         self._asked = 0
         layout = QVBoxLayout(self)
 
         filters = QHBoxLayout()
         self.class_select = QComboBox()
-        self.class_select.setToolTip(self.tr("可動部のある分類（その分類以下の記録を数える）"))
+        self.class_select.setToolTip(self.tr("平面図のある分類（その分類以下の記録を見る）"))
         self.class_select.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.part_select = QComboBox()
         self.period_select = QComboBox()
         for days, text in PERIODS:
             self.period_select.addItem(self.tr("直近 {t}").format(t=text), days)
         self.period_select.setCurrentIndex(1)
-        self.unit_select = QComboBox()
-        self.unit_select.addItem(self.tr("自動"), "")
-        for key, text in UNITS.items():
-            self.unit_select.addItem(self.tr("{u}ごと").format(u=text), key)
         self.view_check = QCheckBox(self.tr("表示範囲だけ"))
-        self.view_check.setToolTip(self.tr("地図に表示している範囲の記録だけを数える（変えたら「集計」）"))
+        self.view_check.setToolTip(self.tr("地図に表示している範囲の記録だけを見る（変えたら「集計」）"))
         self.count_button = QPushButton(self.tr("集計"))
         self.count_button.setToolTip(self.tr("記録を読み直して数える"))
-        for label, widget in ((self.tr("分類"), self.class_select), (self.tr("可動部"), self.part_select)):
-            filters.addWidget(QLabel(label))
-            filters.addWidget(widget)
+        filters.addWidget(QLabel(self.tr("分類")))
+        filters.addWidget(self.class_select)
         filters.addWidget(self.period_select)
-        filters.addWidget(self.unit_select)
         filters.addWidget(self.view_check)
         filters.addStretch(1)
         filters.addWidget(self.count_button)
@@ -385,21 +294,54 @@ class PartsBoardDialog(QDialog):
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
 
+        self.tabs = QTabWidget()
+        # いまの一覧: a thing a row, a part a column.
+        now = QWidget()
+        nl = QVBoxLayout(now)
+        note = QLabel(self.tr("各モノの期間内の最後の記録。● は前の記録から変わった部品（ダブルクリックで記録を開く）"))
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #57606a;")
+        nl.addWidget(note)
+        self.now_grid = QTableWidget(0, 0)
+        self.now_grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.now_grid.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.now_grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.now_grid.verticalHeader().setVisible(False)
+        nl.addWidget(self.now_grid, 1)
+        self.tabs.addTab(now, self.tr("いまの一覧"))
+        # 状態の推移: of one part.
+        trend = QWidget()
+        tl = QVBoxLayout(trend)
+        choose = QHBoxLayout()
+        self.part_select = QComboBox()
+        self.part_select.setToolTip(self.tr("推移を見る部品"))
+        self.unit_select = QComboBox()
+        self.unit_select.addItem(self.tr("自動"), "")
+        for key, text in UNITS.items():
+            self.unit_select.addItem(self.tr("{u}ごと").format(u=text), key)
+        choose.addWidget(QLabel(self.tr("部品")))
+        choose.addWidget(self.part_select)
+        choose.addWidget(self.unit_select)
+        choose.addStretch(1)
+        tl.addLayout(choose)
         self.chart = BoardChart()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.chart)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        layout.addWidget(scroll, 5)
-
-        layout.addWidget(QLabel(self.tr("変わったモノ（新しい順。ダブルクリックで記録を開く）")))
-        self.changes = QTableWidget(0, 5)
-        self.changes.setHorizontalHeaderLabels([self.tr("撮像日時"), self.tr("モノ"), self.tr("変化"), self.tr("今の値"), self.tr("記録者")])
-        self.changes.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.changes.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.changes.verticalHeader().setVisible(False)
-        self.changes.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.changes, 2)
+        tl.addWidget(scroll, 1)
+        self.tabs.addTab(trend, self.tr("状態の推移"))
+        # 変わった記録.
+        self.changes_table = QTableWidget(0, 6)
+        self.changes_table.setHorizontalHeaderLabels([self.tr("撮像日時"), self.tr("モノ"), self.tr("部品"), self.tr("変化"),
+                                                      self.tr("今の値"), self.tr("記録者")])
+        self.changes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.changes_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.changes_table.verticalHeader().setVisible(False)
+        self.changes_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.changes_table.setToolTip(self.tr("新しい順。ダブルクリックで記録を開く"))
+        self.tabs.addTab(self.changes_table, self.tr("変わった記録"))
+        layout.addWidget(self.tabs, 1)
 
         buttons = QHBoxLayout()
         self.thing_button = QPushButton(self.tr("モノの詳細"))
@@ -412,16 +354,19 @@ class PartsBoardDialog(QDialog):
         layout.addLayout(buttons)
 
         self.class_select.currentIndexChanged.connect(self._fill_parts)
-        self.part_select.currentIndexChanged.connect(lambda _i: self.reload())
+        self.part_select.currentIndexChanged.connect(lambda _i: self._count_part())
+        self.unit_select.currentIndexChanged.connect(lambda _i: self._count_part())
         self.period_select.currentIndexChanged.connect(lambda _i: self.reload())
-        self.unit_select.currentIndexChanged.connect(lambda _i: self.reload())
         self.count_button.clicked.connect(self.reload)
-        self.changes.cellDoubleClicked.connect(lambda r, _c: self._open(r))
-        self.changes.itemSelectionChanged.connect(lambda: self.thing_button.setEnabled(bool(self._chosen())))
+        self.now_grid.cellDoubleClicked.connect(lambda r, _c: self._open(self._now_record(r)))
+        self.now_grid.itemSelectionChanged.connect(self._chosen_changed)
+        self.changes_table.cellDoubleClicked.connect(lambda r, _c: self._open(self._change_record(r)))
+        self.changes_table.itemSelectionChanged.connect(self._chosen_changed)
+        self.tabs.currentChanged.connect(lambda _i: self._chosen_changed())
         self.thing_button.clicked.connect(self._open_thing)
         close.clicked.connect(self.close)
 
-    # ---- the choices -----------------------------------------------------------------------------
+    # ---- the choices -----------------------------------------------------------------------------------------------
 
     def show_again(self) -> None:
         """Shown (its classes read again), in front, and counted."""
@@ -431,7 +376,7 @@ class PartsBoardDialog(QDialog):
         self.activateWindow()
 
     def fill_classes(self) -> None:
-        """The classes with movable parts (分類体系 of the dock's store); the one chosen kept."""
+        """The classes with a plan of their own (分類体系 of the dock's store); the one chosen kept."""
         book = self.dock.book
         was = self.class_select.currentData()
         self.class_select.blockSignals(True)
@@ -445,15 +390,14 @@ class PartsBoardDialog(QDialog):
 
     def _defs(self) -> list[PartDef]:
         book, path = self.dock.book, self.class_select.currentData()
-        return definitions_at(book.taxonomy(), path) if book is not None and path else []
+        return [d for d in definitions_at(book.taxonomy(), path) if d.records()] if book is not None and path else []
 
     def _fill_parts(self, _i: int = 0) -> None:
         was = self.part_select.currentText()
         self.part_select.blockSignals(True)
         self.part_select.clear()
         for d in self._defs():
-            if d.records():
-                self.part_select.addItem(d.name, d.id)
+            self.part_select.addItem(d.name, d.id)
         at = self.part_select.findText(was)
         self.part_select.setCurrentIndex(max(0, at))
         self.part_select.blockSignals(False)
@@ -468,38 +412,39 @@ class PartsBoardDialog(QDialog):
             return chosen
         return "day" if (self.period_select.currentData() or 30) <= 90 else "week"
 
-    # ---- counting --------------------------------------------------------------------------------
+    # ---- counting --------------------------------------------------------------------------------------------------
 
     def reload(self) -> None:
         """The records of the class in the period read (a shared store's in a task) and counted."""
-        book, part, path = self.dock.book, self._part(), self.class_select.currentData()
+        book, path, defs = self.dock.book, self.class_select.currentData(), self._defs()
         if book is None:
             self._show(None, self.tr("観測記録の保存先なし"))
             return
         if not path:
-            self._show(None, self.tr("可動部のある分類なし（分類体系の編集で分類に可動部を追加）"))
+            self._show(None, self.tr("平面図のある分類なし（分類体系の編集で分類に平面図を作る）"))
             return
-        if part is None:
-            self._show(None, self.tr("この分類の可動部なし"))
+        if not defs:
+            self._show(None, self.tr("この分類の平面図に記録する部品なし"))
             return
         days = self.period_select.currentData() or 30
         end = time.time() * 1000
         start = float(datetime.fromtimestamp((end - (days - 1) * DAY) / 1000).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
         box = tuple(self.dock.view_box()) if self.view_check.isChecked() else None
         query = RecordQuery(kinds=(kind_of(path),), basis="image", start=start - LOOK_BACK, end=end, box=box, living=True)
-        unit = self._unit()
         self._asked += 1
         asked = self._asked
         self.summary.setText(self.tr("集計中…"))
         self.count_button.setEnabled(False)
 
         def work(_task):
-            return part_board(book.fetch(query), part, unit, start, end)
+            return book.fetch(query)
 
-        def done(board: PartBoard) -> None:
+        def done(records) -> None:
             if asked == self._asked:
                 self.count_button.setEnabled(True)
-                self._show(board)
+                self.records = list(records)
+                self._period = (start, end)
+                self._show(self.records)
 
         def failed(message: str) -> None:
             if asked == self._asked:
@@ -514,43 +459,103 @@ class PartsBoardDialog(QDialog):
             return
         run_task(self.tr("可動部の状態の集計"), work, done, failed)
 
-    def _show(self, board: Optional[PartBoard], note: str = "") -> None:
-        self.board = board
-        self.chart.set_board(board)
-        self.changes.setRowCount(0)
-        if board is None or not board.starts:
+    def _show(self, records: Optional[list], note: str = "") -> None:
+        defs = self._defs()
+        start, end = self._period
+        self.rows = now_table(records, defs, start, end) if records is not None else []
+        self.changes = part_changes(records, defs, start) if records is not None else []
+        self._render_now(defs)
+        self._render_changes()
+        self._count_part()
+        if records is None or not self.rows:
             self.summary.setText(note or self.tr("この期間に記録なし"))
             return
-        unit = UNITS[board.unit]
-        first, last = _day(board.starts[0], "day"), _day(board.starts[-1], board.unit)
         where = self.tr("・表示範囲") if self.view_check.isChecked() else ""
-        self.summary.setText(self.tr("{p}: モノ {t}・記録 {r} 件（{a}〜{b}、{u}ごと{w}）・変化 {c} 件").format(
-            p=board.part.name, t=board.things, r=board.records, a=first, b=last.rstrip("〜"), u=unit, w=where, c=len(board.changes)))
-        self.changes.setRowCount(len(board.changes))
-        for r, c in enumerate(board.changes):
-            o = c.record
-            cells = [local_time(o.image_time), o.object_name or o.object_id, c.what, self._now_text(c), o.recorded_by]
-            for col, text in enumerate(cells):
-                item = QTableWidgetItem(text or "")
-                if col == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, r)
-                self.changes.setItem(r, col, item)
-        self.changes.resizeColumnsToContents()
+        self.summary.setText(self.tr("{c}: モノ {t}（{a}〜{b}{w}）・変わった記録 {n} 件").format(
+            c=kind_of(self.class_select.currentData()), t=len(self.rows), a=_day(start, "day"), b=_day(end, "day"), w=where,
+            n=len(self.changes)))
 
-    @staticmethod
-    def _now_text(c) -> str:
-        return part_text(c.after, with_name=False)
+    def _count_part(self) -> None:
+        """The chosen part's 推移, counted again from the records read."""
+        part = self._part()
+        start, end = self._period
+        self.board = part_board(self.records, part, self._unit(), start, end) if part is not None and self.records else None
+        self.chart.set_board(self.board)
+
+    def _render_now(self, defs: list[PartDef]) -> None:
+        g = self.now_grid
+        g.clear()
+        g.setColumnCount(len(defs) + 2)
+        g.setHorizontalHeaderLabels([self.tr("モノ"), *[d.name for d in defs], self.tr("見た日")])
+        g.setRowCount(len(self.rows))
+        for r, row in enumerate(self.rows):
+            name = QTableWidgetItem(row.name)
+            name.setData(Qt.ItemDataRole.UserRole, r)
+            g.setItem(r, 0, name)
+            for c, d in enumerate(defs, start=1):
+                v = row.values.get(d.id)
+                bits = []
+                if v is not None and v.state:
+                    bits.append(v.state)
+                if v is not None and v.angle is not None:
+                    bits.append(angle_text(v.angle))
+                if v is not None and v.value is not None and d.value_name:
+                    bits.append(f"{d.value_name} {v.value:g}{d.value_unit}")
+                change = row.changes.get(d.id, "")
+                item = QTableWidgetItem("・".join(bits) + (" ●" if change else "") if bits else self.tr("記録なし"))
+                item.setTextAlignment(int(Qt.AlignmentFlag.AlignCenter))
+                if v is not None and v.state:
+                    color = QColor(d.color_of(v.state))
+                    item.setBackground(QBrush(color))
+                    light = (0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()) > 170
+                    item.setForeground(QBrush(QColor("#24292f" if light else "#ffffff")))
+                elif v is None:
+                    item.setBackground(QBrush(QColor("#eef0f2")))
+                    item.setForeground(QBrush(QColor("#6b7280")))
+                if change:
+                    font = QFont(item.font())
+                    font.setBold(True)
+                    item.setFont(font)
+                    item.setToolTip(self.tr("{p}: {c}（前の記録から）").format(p=d.name, c=change))
+                g.setItem(r, c, item)
+            g.setItem(r, len(defs) + 1, QTableWidgetItem(local_time(row.record.image_time)[5:10] if row.record.image_time else ""))
+        g.resizeColumnsToContents()
+
+    def _render_changes(self) -> None:
+        t = self.changes_table
+        t.setRowCount(len(self.changes))
+        for r, c in enumerate(self.changes):
+            o = c.record
+            cells = [local_time(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, with_name=False),
+                     o.recorded_by]
+            for col, text in enumerate(cells):
+                t.setItem(r, col, QTableWidgetItem(text or ""))
+        t.resizeColumnsToContents()
+
+    # ---- opening ---------------------------------------------------------------------------------------------------
+
+    def _now_record(self, row: int) -> Optional[Observation]:
+        return self.rows[row].record if 0 <= row < len(self.rows) else None
+
+    def _change_record(self, row: int) -> Optional[Observation]:
+        return self.changes[row].record if 0 <= row < len(self.changes) else None
 
     def _chosen(self) -> Optional[Observation]:
-        rows = self.changes.selectionModel().selectedRows() if self.changes.selectionModel() else []
-        if not rows or self.board is None:
-            return None
-        r = rows[0].row()
-        return self.board.changes[r].record if r < len(self.board.changes) else None
+        if self.tabs.currentIndex() == 0:
+            items = self.now_grid.selectedItems()
+            return self._now_record(items[0].row()) if items else None
+        if self.tabs.currentIndex() == 2:
+            rows = self.changes_table.selectionModel().selectedRows() if self.changes_table.selectionModel() else []
+            return self._change_record(rows[0].row()) if rows else None
+        return None
 
-    def _open(self, row: int) -> None:
-        if self.board is not None and 0 <= row < len(self.board.changes):
-            self.dock.open_record(self.board.changes[row].record)
+    def _chosen_changed(self) -> None:
+        o = self._chosen()
+        self.thing_button.setEnabled(bool(o is not None and o.object_id))
+
+    def _open(self, o: Optional[Observation]) -> None:
+        if o is not None:
+            self.dock.open_record(o)
 
     def _open_thing(self) -> None:
         o = self._chosen()

@@ -59,8 +59,6 @@ class FormPart:
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
         self._fill_confidence((known.confidence or "") if known else last.confidence)
-        if self.part_measuring is not None:
-            self._end_part_measure()
         # 可動部: a record's own; a thing carried over from here (継続 in the form), its last values to look at.
         self._open_parts(editing, source)
         # 数量: a group's (継続 too, from the record carried over); a new record is of one thing until typed.
@@ -102,8 +100,6 @@ class FormPart:
             return
         self.pending = None
         self._form_image = None
-        if self.part_measuring is not None:
-            self._end_part_measure()
         self.form.hide()
         self.many.render()
         self.offered = []
