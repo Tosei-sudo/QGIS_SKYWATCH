@@ -728,29 +728,34 @@ class ObservationDock(
 
         # The list: this image's records only (tsudo 2026-11-18: the 「モノ」 and 「分類」 tabs went; a thing's
         # flow opens below from its row's 「流れ」, and the classes are edited in 「分類体系の編集」).
+        # Its heading (a FlowLayout: in a narrow dock 「自分の記録のみ」 goes under it, rather than the dock scrolling sideways).
         self.class_filter_row = QWidget()
-        row = QHBoxLayout(self.class_filter_row)
+        row = FlowLayout(self.class_filter_row, spacing=8)
         row.setContentsMargins(0, 0, 0, 0)
         #: How many records the list shows (「この画像 4 件」, of how many when some are left out).
         self.count_label = plain_label(QLabel())
         self.count_label.setStyleSheet("font-weight: bold;")
         row.addWidget(self.count_label)
         # 大分類 (a root of the classification) the list shows.
+        roots = QWidget()
+        line = QHBoxLayout(roots)
+        line.setContentsMargins(0, 0, 0, 0)
         self.root_filter_label = QLabel(tr("大分類"))
-        row.addWidget(self.root_filter_label)
+        line.addWidget(self.root_filter_label)
         self.root_filter = QComboBox()
         self.root_filter.setToolTip(tr("一覧に表示する大分類"))
         self.root_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.root_filter.activated.connect(lambda _i: self.filter_root(self.root_filter.currentData() or None))
-        row.addWidget(self.root_filter)
+        line.addWidget(self.root_filter)
         self.class_filter_label = plain_label(QLabel())
-        row.addWidget(self.class_filter_label, 1)
+        line.addWidget(self.class_filter_label)
         unfilter = QToolButton()
         unfilter.setText("×")
         unfilter.setToolTip(tr("分類の絞り込みを解除"))
         unfilter.clicked.connect(lambda: self.filter_root(None))
-        row.addWidget(unfilter)
+        line.addWidget(unfilter)
         self.unfilter_button = unfilter
+        row.addWidget(roots)
         # 「この画像」: only one's own records (記録者 is oneself: the 「記録者」 name or the user name).
         self.mine_only = QCheckBox(tr("自分の記録のみ"))
         self.mine_only.setToolTip(tr("自分の記録だけを表示"))

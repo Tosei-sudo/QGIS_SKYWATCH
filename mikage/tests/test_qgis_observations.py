@@ -226,13 +226,13 @@ def test_clears_the_local_records_after_asking(plugin, monkeypatch):
         dock.kind_input.setText("船舶")
         dock.submit()
     dock.remove([o for o in book.living() if o.object_name == "しらせ"])
-    dock.more.set_open(True)
+    dock.tabs.setCurrentIndex(dock.manage_tab)
     # Cannot be undone: the administrators' only (担当「管理者」 with the records'), not shown otherwise.
     assert not dock.clear_button.isVisible()
     p.role_keeper.choose(["OBSERVER", "ADMIN"])
     assert dock.clear_button.isVisible() and dock.clear_button.isEnabled()
-    dock.more.set_open(False)
-    dock.more.set_open(True)
+    dock.tabs.setCurrentIndex(dock.record_tab)
+    dock.tabs.setCurrentIndex(dock.manage_tab)
     assert dock.clear_button.isVisible()
     answers = [None, True, False]
     asked = []
@@ -375,7 +375,9 @@ def test_measures_by_two_points_and_offers_the_same_thing(plugin):
     dock.map_hovered(139.7, 35.5995)
     assert dock.scene().rubber_label == "111 m・000°"
     dock.map_clicked(139.7, 35.6, None)
-    assert dock.length_input.isVisible() and float(dock.length_input.text()) == pytest.approx(166.8, abs=0.2)
+    # On 「詳細」, the form opened on 「基本」 with 「詳細 2」 saying what is there.
+    assert dock.length_input.isVisibleTo(dock.detail_page) and float(dock.length_input.text()) == pytest.approx(166.8, abs=0.2)
+    assert dock.form_tabs.currentWidget() is dock.basic_page and dock.form_tabs.tabText(1) == "詳細 2"
     assert dock.heading_input.text() == "0.0"
     dock.object_input.setText("タンカーA")
     dock.kind_input.setText("船舶")
@@ -471,7 +473,7 @@ def test_measures_the_width_by_three_or_four_points(plugin):
     scene = dock.scene()
     assert scene.rubber_outline is not None and len(scene.rubber_outline) == 4 and " × " in scene.rubber_label
     dock.map_clicked(139.7002, 35.5992, None)
-    assert dock.width_input.isVisible() and float(dock.width_input.text()) == pytest.approx(36.2, abs=0.3)
+    assert dock.width_input.isVisibleTo(dock.detail_page) and float(dock.width_input.text()) == pytest.approx(36.2, abs=0.3)
     assert float(dock.length_input.text()) == pytest.approx(166.8, abs=0.2) and dock.heading_input.text() == "0.0"
     dock.object_input.setText("タンカーB")
     dock.kind_input.setText("船舶")
@@ -1268,9 +1270,9 @@ def test_the_lists_are_filtered_by_a_top_class(plugin):
     assert dock.table.rowCount() == 1 and "絞り込み" in dock.table.item(0, 0).text() and dock.count_label.text() == "この画像 0 / 3 件"
     dock.unfilter_button.click()
     assert names() == ["あおば", "はやて", "みずほ"] and combo.currentData() == "" and dock.count_label.text() == "この画像 3 件"
-    # The classes are edited in 「分類体系の編集」, opened from 「詳細」 (at the class shown).
+    # The classes are edited in 「分類体系の編集」, opened from 「管理」 (at the class shown).
     dock.filter_root("船舶")
-    dock.more.set_open(True)
+    dock.tabs.setCurrentIndex(dock.manage_tab)
     assert dock.taxonomy_button.isVisible() and dock.taxonomy_button.text() == "分類体系の編集…"
     editor.hide()
     dock.taxonomy_button.click()
@@ -1515,7 +1517,7 @@ def _listed(image_id: str, day: int):
 def _idle(dock) -> bool:
     """Only the note shown: no list, no form, no recording (the image row and ＋ stay)."""
     return (dock.idle_note.isVisible() and not dock.work_area.isVisible() and not dock.table.isVisible() and not dock.class_filter_row.isVisible()
-            and not dock.form.isVisible() and not dock.record_button.isVisible() and not dock.more.isVisible()
+            and not dock.form.isVisible() and not dock.record_button.isVisible()
             and dock.list_button.isVisible() and not dock.active)
 
 
@@ -1903,7 +1905,7 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     assert asked[-1] == "確認範囲の記録に移る" and kept() and not dock.area_mode and not dock.area_button.isChecked()
     dock.unseen_area_button.click()
     assert asked[-1] == "不可範囲の記録に移る" and kept() and not dock.area_mode and not dock.unseen_area_button.isChecked()
-    dock.stamp_button.click()
+    dock.stamp_button.trigger()
     assert asked[-1] == "「連続」に移る" and kept() and not dock.many.mode and not dock.stamp_button.isChecked()
     assert len(asked) == 7 and len(book.living()) == 1
     # 保存: recorded, then what was asked for (the mark's record in the form).
@@ -2250,25 +2252,35 @@ def test_a_record_opened_from_its_mark_is_chosen_in_the_list(plugin):
 
 
 def test_the_form_leaves_no_blank_for_the_rows_it_hides(plugin):
-    """A point's form: 建物, 組織, 長さ・幅・向き and 出どころ hidden take no room (Qt 5 kept 6 px for each: 42 px above 備考,
-    2026-11-30); a measured one has 長さ and 向き back in their places."""
+    """「基本」 and 「詳細」: the rows hidden (建物, 組織, 出どころ, 備考's proposals…) take no room (Qt 5 kept 6 px for each:
+    42 px above 備考, 2026-11-30); 長さ・幅・向き are always on 「詳細」 (tsudo 2026-12-01: the form in tabs)."""
     p, iface, dock, layers, _ = plugin
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    form = dock.form.layout()
+    basic, detail = dock.basic_page.layout(), dock.detail_page.layout()
 
-    def row_of(widget) -> int:
+    def row_of(form, widget) -> int:
         return form.getWidgetPosition(widget)[0]
 
-    def note_row() -> int:
+    def label_row(form, text) -> int:
         return next(r for r in range(form.rowCount())
-                    if (item := form.itemAt(r, QFormLayout.ItemRole.LabelRole)) is not None and item.widget().text() == "備考")
+                    if (item := form.itemAt(r, QFormLayout.ItemRole.LabelRole)) is not None and item.widget().text() == text)
 
-    assert row_of(dock.length_input) == row_of(dock.heading_input) == row_of(dock.origin_text) == -1
-    assert note_row() == row_of(dock.quantity_row) + 1
+    # 「基本」: what a record needs, 備考 under 確度.
+    assert dock.form_tabs.currentWidget() is dock.basic_page
+    assert label_row(basic, "備考") == label_row(basic, "確度") + 1
+    assert row_of(basic, dock.length_input) == row_of(basic, dock.quantity_row) == -1
+    # 「詳細」: 数量 then 長さ・幅・向き; 建物 and 出どころ (none here) take no row.
+    assert row_of(detail, dock.origin_text) == row_of(detail, dock.building_row) == -1
+    assert row_of(detail, dock.quantity_row) < row_of(detail, dock.length_input) < row_of(detail, dock.width_input) \
+        < row_of(detail, dock.heading_input)
+    assert dock.form_tabs.tabText(1) == "詳細"
     dock.close_form()
     dock.open_form(139.7, 35.6, measured=(42.0, 90.0))
-    assert row_of(dock.quantity_row) < row_of(dock.length_input) < row_of(dock.heading_input) < note_row()
-    assert row_of(dock.width_input) == -1
-    assert form.labelForField(dock.length_input) is dock.length_label
+    assert dock.form_tabs.tabText(1) == "詳細 2" and detail.labelForField(dock.length_input) is dock.length_label
+    # A number that cannot be read: said under the tabs, 「詳細」 brought to the front.
+    dock.width_input.setText("広い")
+    dock.submit()
+    assert dock.form.isVisible() and dock.form_tabs.currentWidget() is dock.detail_page
+    assert dock.measure_note.isVisibleTo(dock.form) and dock.measure_note.text() == "幅（m）は数字で入力（「広い」は読めない）"
 

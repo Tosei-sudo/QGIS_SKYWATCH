@@ -128,7 +128,7 @@ def test_a_record_takes_its_things_or_individuals_organisation_unless_it_has_its
     dock.object_input.setText("△△")
     dock._object_typed()
     field = dock.record_org
-    assert field.isVisibleTo(dock.form) and field.text.text() == "個体「△△」から: 第1支援群（サンプル海軍）・所属"
+    assert field.isVisibleTo(dock.detail_page) and field.text.text() == "個体「△△」から: 第1支援群（サンプル海軍）・所属"
     assert not field.add_button.isEnabled()  # a new record: its own link once saved
     dock.submit()
     [record] = dock.book.living()

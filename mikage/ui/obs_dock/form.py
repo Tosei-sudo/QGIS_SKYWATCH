@@ -149,7 +149,7 @@ class FormPart:
         return FormValues(object=self.object_input.text(), kind=self.kind_input.text(), activity=self.activity_input.text(),
                           note=self.note_input.text(), confidence=self.confidence_select.currentData() or "",
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
-                          quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.form) else "",
+                          quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.detail_page) else "",
                           building=self.building_value(), parts=self.parts_text())
 
     def _unseen_reason(self) -> str:
@@ -210,7 +210,7 @@ class FormPart:
         rather than saving the record without it (or, editing, dropping the
         value it had).
         """
-        if self.quantity_input.isVisibleTo(self.form):
+        if self.quantity_input.isVisibleTo(self.detail_page):
             try:
                 read_quantity(self.quantity_input.text())
             except ValueError:

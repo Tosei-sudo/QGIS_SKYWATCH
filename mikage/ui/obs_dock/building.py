@@ -50,7 +50,7 @@ class BuildingPart:
 
     def building_value(self) -> str:
         """The form's FormValues.building: '' not said, NO_BUILDING taken off, else the id."""
-        if not self.building_row.isVisibleTo(self.form) or self._building is None:
+        if not self.building_row.isVisibleTo(self.detail_page) or self._building is None:
             return ""
         return self._building or NO_BUILDING
 

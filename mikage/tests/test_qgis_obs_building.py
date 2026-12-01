@@ -92,7 +92,7 @@ def test_a_new_record_takes_the_building_its_point_is_inside(plugin):
     assert dock.book.keeps_building()
     dock.set_active(True)
     dock.map_clicked(LON, LAT, None)
-    assert dock.building_row.isVisibleTo(dock.form)
+    assert dock.building_row.isVisibleTo(dock.detail_page)
     assert wait_for(lambda: dock._building_near is not None)
     # Not the demolished one, though it is the smallest holding the point.
     assert dock.building_text.text() == "第1格納庫（BLD-A）・点が建物の中"

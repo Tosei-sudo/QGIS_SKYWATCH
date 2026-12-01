@@ -220,7 +220,7 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     obs.render()
     row = next(i for i, records in enumerate(obs._row_records) if any(o.id == a.id for o in records))
     obs.table.selectRow(row)
-    assert obs.reference_button.isVisibleTo(obs)
+    assert obs.reference_button.isVisible() and obs.chosen_more_button.isVisibleTo(obs)  # 「その他 ▸ 参考情報」
     menu = obs.reference_menu()
     assert isinstance(menu, QMenu)
     texts = [x.text() for x in menu.actions() if x.text()]

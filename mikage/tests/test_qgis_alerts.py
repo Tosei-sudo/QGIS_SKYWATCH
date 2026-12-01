@@ -150,8 +150,9 @@ def test_records_added_by_hand_whatever_the_conditions(plugin):
     b = book.add(139.7, 35.6, object="船B", kind="船舶", activity="航行")   # inside
     # From the form of a record: 「通報」.
     dock.open_form(a.lon, a.lat, editing=a)
-    assert not dock.alert_button.isHidden()
-    dock.alert_button.click()
+    # (「その他 ▾」 of the form.)
+    assert dock.alert_button.isVisible() and dock.form_more_button.isVisibleTo(dock.form)
+    dock.alert_button.trigger()
     dialog = dock._alerts
     assert wait_for(lambda: dialog.status.text().startswith("手動で 1 件を追加"))
     assert dialog.lines_table.item(0, 1).text() == "船A|停泊|手動|手動" and dialog.lines_table.item(0, 0).text().startswith("手動 ")

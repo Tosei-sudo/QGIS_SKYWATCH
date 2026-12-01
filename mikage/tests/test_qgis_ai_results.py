@@ -141,7 +141,7 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     assert obs.table.horizontalHeaderItem(5).text() == "出どころ" and obs.table.item(row, 5).text() == "外部AI 0.90"
     assert obs.table.item(row, 5).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.open_form(o.lon, o.lat, editing=o)
-    assert obs.origin_text.isVisibleTo(obs.form) and obs.origin_text.text() == "外部AI（確信度 0.90・船舶検出 #d-1）"
+    assert obs.origin_text.isVisibleTo(obs.detail_page) and obs.origin_text.text() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.close_form()
     obs.open_form(139.75, 35.65)
     assert not obs.origin_text.isVisibleTo(obs.form)

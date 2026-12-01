@@ -161,16 +161,21 @@ def test_a_long_image_id_does_not_widen_the_observation_dock(plugin_with):
     assert dock.body.parentWidget().minimumSizeHint().width() == short_width
     box = dock.image_select
     assert box.minimumSizeHint().width() < box.fontMetrics().horizontalAdvance("X") * 30
+    dock.resize(440, dock.height())  # the usual width
     dock.step(1)
     settle()
     assert box.currentText().endswith(LONG[1] + ".tif")
     shown = box.shown_text()
-    # The time kept, the ID cut in its middle (its start and its end shown).
-    assert shown.startswith(box.currentText()[:16] + "  S2B_") and shown.endswith("12.tif") and "…" in shown
+    # The time kept, the ID cut in its middle.
+    # (At the usual width, with the dock not scrolling sideways since 2026-12-01, the ID's end may be left out too.)
+    assert shown.startswith(box.currentText()[:16] + "  S2B_") and "…" in shown
+    # Nothing scrolls sideways at the usual width (the list's heading wraps, 連続・並べる are under 「連続記録 ▾」).
+    assert dock.body.parentWidget().minimumSizeHint().width() <= 440 - dock.scroll.verticalScrollBar().sizeHint().width()
     assert LONG[1] in box.toolTip()
-    # ◀ ▶ ＋ as narrow as their marks (Qt's buttons are at least 80 pixels wide).
-    for button in (dock.prev_button, dock.next_button, dock.list_button):
+    # ◀ ▶ as narrow as their marks (Qt's buttons are at least 80 pixels wide), 「画像 ▾」 as its text.
+    for button in (dock.prev_button, dock.next_button):
         assert button.width() < 60
+    assert dock.image_menu_button.width() < 80
 
 
 def test_the_other_image_of_two_dates_does_not_widen_the_enhance_dock(tmp_path):
