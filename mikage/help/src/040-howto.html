@@ -198,15 +198,15 @@
 <p class="pic"><img src="images/req-06-level.png" alt="優先度の 5 段階"></p>
 
 <p class="step">2-4. 撮り方の条件を選ぶ</p>
-<p>ここは、空欄・「任意」・「指定なし」のままなら、どれでもよいという意味です。必要なところだけ入れます。</p>
-<p class="pic"><img src="images/req-07-cond.png" alt="種別・衛星・角度などの条件"></p>
+<p>フォームのタブ <span class="ui">条件</span>（①）を押します。ここは、空欄・「任意」・「指定なし」のままなら、どれでもよいという意味です。必要なところだけ入れます。入れた条件の数はタブの名前に出ます（「条件 2」）。入れたら、タブ <span class="ui">基本</span> に戻ります。</p>
+<p class="pic"><img src="images/req-07-cond.png" alt="タブ「条件」の種別・衛星・角度などの条件"></p>
 <table>
 <tr><th>番号</th><th>欄</th><th>入れるもの</th></tr>
-<tr><td>①</td><td>種別</td><td><span class="ui">光学</span>（ふつうの写真。雲があると写らない）・<span class="ui">SAR</span>（電波。夜・雲でも撮れる）・<span class="ui">IR</span>（赤外線。夜も撮れるが雲があると写らない）・<span class="ui">任意</span>。種別の並びは設定（<code>satelliteKinds</code>）で変わることがあります</td></tr>
-<tr><td>②</td><td>衛星</td><td>撮る衛星を決めるときだけチェック。チェックなしは、どの衛星でもよい</td></tr>
-<tr><td>③</td><td>角度・分解能・雲量・優先するシステム</td><td>撮り方を細かく決めるときだけ。<span class="ui">実施しない雲量</span> は、雲がこの値以上と予報された時刻には撮らない（光学）</td></tr>
+<tr><td>②</td><td>種別</td><td><span class="ui">光学</span>（ふつうの写真。雲があると写らない）・<span class="ui">SAR</span>（電波。夜・雲でも撮れる）・<span class="ui">IR</span>（赤外線。夜も撮れるが雲があると写らない）・<span class="ui">任意</span>。種別の並びは設定（<code>satelliteKinds</code>）で変わることがあります</td></tr>
+<tr><td>③</td><td>衛星</td><td>撮る衛星を決めるときだけチェック。チェックなしは、どの衛星でもよい</td></tr>
+<tr><td>④</td><td>角度・分解能・雲量・優先するシステム</td><td>撮り方を細かく決めるときだけ。<span class="ui">実施しない雲量</span> は、雲がこの値以上と予報された時刻には撮らない（光学）</td></tr>
 </table>
-<p>撮る時刻を決めるときは、①の並びの <span class="ui">時間帯</span> を <span class="ui">時刻</span> にして、すぐ下に出る <span class="ui">時刻（日本時間）</span> に「10:00 〜 14:00」のように入れます（<a href="#request">撮像依頼を登録する</a> の時間帯）。</p>
+<p>撮る時刻を決めるときは、②の並びの <span class="ui">時間帯</span> を <span class="ui">時刻</span> にして、すぐ下に出る <span class="ui">時刻（日本時間）</span> に「10:00 〜 14:00」のように入れます（<a href="#request">撮像依頼を登録する</a> の時間帯）。</p>
 
 <p class="step">2-5. 範囲を決める</p>
 <p><span class="ui">地図で矩形</span>（①）を押して、地図の上で囲みたい範囲の角から反対の角までドラッグします。形を描くときは <span class="ui">地図で多角形</span>、地点で決めるときは <span class="ui">地図で点</span>（横の km が範囲の一辺）、レイヤーの地物の形を使うときは <span class="ui">選択中の地物</span> を使います（②）。範囲を決めると、その下（③）に、期間内に衛星が撮れる回数が出ます。</p>
@@ -228,8 +228,8 @@
 <h4>4. たくさんの場所をまとめて依頼する（レイヤーから取り込み）</h4>
 <p>見たい港・岸壁の一覧のように、依頼したい場所がレイヤー（ポリゴン・点・線）になっているときは、地物ごとに 1 件の依頼をまとめて作れます。1 件ずつ登録するときは、ここは飛ばして 5. へ進みます。</p>
 <p class="step">4-1. レイヤーを入れて、取り込みを始める</p>
-<p>場所のレイヤーを QGIS に入れておき（地図に紫の形で出ているもの）、撮像依頼ドックの <span class="ui">レイヤーから取り込み…</span>（①）を押します。</p>
-<p class="pic"><img src="images/imp-01-layer.png" alt="見たい場所のレイヤーとレイヤーから取り込みボタン"></p>
+<p>場所のレイヤーを QGIS に入れておき（地図に紫の形で出ているもの）、撮像依頼ドックの <span class="ui">その他 ▾</span>（①）を押して <span class="ui">レイヤーから取り込み…</span> を選びます。</p>
+<p class="pic"><img src="images/imp-01-layer.png" alt="見たい場所のレイヤーと撮像依頼ドックのその他ボタン"></p>
 
 <p class="step">4-2. レイヤーと属性を選ぶ</p>
 <p>取り込む <span class="ui">レイヤー</span>（①）を選びます。依頼の名前にする属性（②）を選びます。管理番号にする属性があれば、それも選びます（③）。</p>

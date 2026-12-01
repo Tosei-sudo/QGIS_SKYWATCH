@@ -586,15 +586,16 @@ def flow_request():
         form.priority.setValue(form.level.itemData(high))
     yield 300
     shoot_popup("req-06-level", form.level, form, form.level, [(form.level, "1"), lambda popup: (global_rect(popup), "")])
-    # 2-4 条件.
+    # 2-4 条件 (its own tab since 2026-12-01).
+    form.tabs.setCurrentIndex(1)
     form.kind.setCurrentText("光学")
     yield 500
-    cond = form.kind.parentWidget()
-    while cond is not None and not cond.inherits("QGroupBox"):
-        cond = cond.parentWidget()
-    shoot(path("req-07-cond"), form, marks=[(with_label(form.kind, form), "1"), (form.tree, "2"),
-                                            (union(with_label(form.ona_min, form), rect_in(form.inc_max, form), with_label(form.resolution, form), rect_in(form.cloud, form), with_label(form.systems, form)), "3")],
-          crop=rect_in(cond, form).adjusted(-4, -4, 4, 4) if cond is not None else None)
+    bar = form.tabs.tabBar()
+    tab = QRect(bar.mapTo(form, bar.tabRect(1).topLeft()), bar.tabRect(1).size())
+    shoot(path("req-07-cond"), form, marks=[(tab, "1"), (with_label(form.kind, form), "2"), (form.tree, "3"),
+                                            (union(with_label(form.ona_min, form), rect_in(form.inc_max, form), with_label(form.resolution, form), rect_in(form.cloud, form), with_label(form.systems, form)), "4")],
+          crop=rect_in(form.tabs, form).adjusted(-4, -4, 4, 4))
+    form.tabs.setCurrentIndex(0)
     # 2-5 範囲.
     w, south, e, n = MINE_AREA
     form._extent_drawn(QgsRectangle(w, south, e, n))
@@ -964,7 +965,7 @@ def flow_layer():
     fit_right(canvas, min(xs), min(ys), max(xs), max(ys), strip=PLAN_MAP, border=40)
     yield 1500
     quiet_bar()
-    shoot(path("imp-01-layer"), win, marks=[(requests.import_button, "1", "top")], crop=dock_and_map(requests, PLAN_MAP), width=WIDE)
+    shoot(path("imp-01-layer"), win, marks=[(requests.more.button, "1", "top")], crop=dock_and_map(requests, PLAN_MAP), width=WIDE)
     dialog = requests.import_layer(layer)
     yield lambda: dialog.isVisible()
     dialog.point_km.setValue(1.0)
