@@ -40,7 +40,7 @@ from ..qgis_io.pixel_place import locator as pixel_locator
 from ..qgis_io.tasks import error_text, run_task
 from . import shortcuts
 from .docks import PluginDock, ask_no, plain_label, plain_tip
-from .elided_combo import ElidedCombo
+from .elided_combo import ElidedCombo, ShortCombo
 from .emphasis import LIGHT, emphasize
 from .fit import close_hidden_rows
 from .flow_layout import FlowLayout
@@ -73,13 +73,6 @@ from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
 from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # noqa: F401 (REPORTED_ROW: read from here too)
-
-
-class ShortCombo(ElidedCombo):
-    """A drop-down showing its choice up to 「（」 (「2 点」), the whole of each in its list (「2 点（長さ・向き）」)."""
-
-    def shown_text(self) -> str:
-        return self.currentText().split("（")[0].strip()
 
 
 class ObservationDock(
@@ -400,12 +393,11 @@ class ObservationDock(
         b = QVBoxLayout(self.work_area)
         b.setContentsMargins(0, 0, 0, 0)
 
-        # Recording: one row (it wraps in a narrow dock), 連続・並べる under 「見本記録 ▾」.
+        # Recording: one row (it wraps in a narrow dock), 連続・並べる under 「連続記録 ▾」.
         self.record_button = emphasize(self._button(tr("クリック記録"), tr("クリック地点にこの画像の観測を記録（R）"), self._record_pressed,
                                                     checkable=True))
         # 「1 点」 in the box, what each takes in its list (as narrow as that: the recording row stays one line).
-        self.points_select = ShortCombo(4)
-        self.points_select.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.points_select = ShortCombo()
         for n, label in POINT_CHOICES:
             self.points_select.addItem(tr(label), n)
         self.points_select.setToolTip(tr("記録のクリック数（L で切り替え）\n"
@@ -421,7 +413,7 @@ class ObservationDock(
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読できない範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
                                                lambda on: self.set_area_mode(on, unseen=True), checkable=True)
-        # Many alike things (ui/obs_many.py): put down as the 見本, under 「見本記録 ▾」 (pressed while one is on: it ends).
+        # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
         self.many_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.many_menu = QMenu(self.many_button)
@@ -1561,7 +1553,7 @@ class ObservationDock(
         things = len({o.object_id for o in records})
         what = self.tr("選んだ記録 {n} 件（モノ {m} 件）を削除").format(n=len(records), m=things)
         how = (self.tr("この保存先では完全に消え、復元できない") if self.book.removes_for_good()
-               else self.tr("「詳細 ▸ 削除済みも表示」で復元できる"))
+               else self.tr("「管理 ▸ 削除済みも表示」で復元できる"))
         return ask_no(self, self.tr("選んだ記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))
 
     def remove_selected(self, records: Optional[list[Observation]] = None, ask: bool = True) -> Any:

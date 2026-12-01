@@ -211,3 +211,19 @@ def test_the_other_image_of_two_dates_does_not_widen_the_enhance_dock(tmp_path):
             dock.close_down()
             dock.deleteLater()
     assert widths[0] == widths[1]
+
+
+
+def test_the_points_drop_down_is_as_narrow_as_its_short_text(plugin_with):
+    """「1 点」 in the box, 「2 点（長さ・向き）」 in its list: the recording row on one line at the usual width (tsudo 2026-12-01)."""
+    dock = plugin_with(["d1", "d2", "d3"])
+    box = dock.points_select
+    fm = box.fontMetrics()
+    for i in range(box.count()):
+        box.setCurrentIndex(i)
+        shown = box.shown_text()
+        assert "（" not in shown and "…" not in shown
+        assert fm.horizontalAdvance(shown) <= box.field_width()
+    assert "（" in box.itemText(1)  # what each takes, read in the list
+    # Before: as wide as 4 characters' room beside its arrow (98 offscreen, 82 in QGIS), the row wrapped while recording.
+    assert box.width() < fm.horizontalAdvance("1 点") * 3

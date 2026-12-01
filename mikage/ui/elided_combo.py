@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from qgis.PyQt.QtCore import QEvent, QRect, Qt
+from qgis.PyQt.QtCore import QEvent, QRect, QSize, Qt
 from qgis.PyQt.QtWidgets import QApplication, QComboBox, QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QToolTip, QWidget
 
 #: The item role holding (head, middle, tail) of an item added with `add_parts`.
@@ -124,3 +124,35 @@ class ElidedCombo(QComboBox):
         wanted = QRect(left, geometry.top(), width, geometry.height())
         if wanted != geometry:
             popup.setGeometry(wanted)
+
+
+def short_text(text: str) -> str:
+    """An item's text up to its 「（」: 「2 点（長さ・向き）」 → 「2 点」."""
+    return text.split("（")[0].strip()
+
+
+class ShortCombo(ElidedCombo):
+    """A drop-down showing its choice up to 「（」 (「2 点」), the whole of each in its list (「2 点（長さ・向き）」).
+
+    As wide as its longest short text (観測記録「1 点」, tsudo 2026-12-01: the recording row on one line at the
+    dock's usual width, also while recording and with the form open).
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(1, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def shown_text(self) -> str:
+        return short_text(self.currentText())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt's name)
+        fm = self.fontMetrics()
+        text = max((fm.horizontalAdvance(short_text(self.itemText(i))) for i in range(self.count())), default=fm.horizontalAdvance("0 点"))
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        # The text with the room `field_width` leaves around it (4), as the style puts the frame and arrow around it.
+        size = self.style().sizeFromContents(QStyle.ContentsType.CT_ComboBox, opt, QSize(text + 8, fm.height()), self)
+        return QSize(size.width(), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
