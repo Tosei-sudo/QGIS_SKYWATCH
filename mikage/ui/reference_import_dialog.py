@@ -78,8 +78,8 @@ class ReferenceImportDialog(QDialog):
         self.file_edit.setPlaceholderText(self.tr("取り込む JSON ファイル"))
         choose = QPushButton(self.tr("参照"))
         choose.clicked.connect(lambda: self.choose_file())
-        self.try_button = QPushButton(self.tr("もう一度試行"))
-        self.try_button.setToolTip(self.tr("ファイルを読み直して、いまの参考情報と照らし合わせる（保存はしない）"))
+        self.try_button = QPushButton(self.tr("再試行"))
+        self.try_button.setToolTip(self.tr("ファイルを読み直して、現在の参考情報と照らし合わせる（保存はしない）"))
         self.try_button.clicked.connect(lambda: self.try_run())
         self.try_button.setEnabled(False)
         row.addWidget(self.file_edit, 1)
@@ -96,7 +96,7 @@ class ReferenceImportDialog(QDialog):
         self.notes.hide()
         main.addWidget(self.notes)
         self._build_areas(main)
-        self.problems_only = QCheckBox(self.tr("エラーと注意の行だけ"))
+        self.problems_only = QCheckBox(self.tr("エラー・注意の行のみ"))
         self.problems_only.toggled.connect(lambda _on: self._render())
         main.addWidget(self.problems_only)
         self.table = QTableWidget(0, len(COLUMNS))
@@ -130,7 +130,7 @@ class ReferenceImportDialog(QDialog):
         top = QHBoxLayout()
         self.areas_hint = plain_label(QLabel())
         self.areas_hint.setWordWrap(True)
-        self.unsettled_only = QCheckBox(self.tr("決まらないものだけ"))
+        self.unsettled_only = QCheckBox(self.tr("未確定のみ"))
         self.unsettled_only.setChecked(True)
         self.unsettled_only.toggled.connect(lambda _on: self._render_areas())
         top.addWidget(self.areas_hint, 1)
@@ -151,13 +151,13 @@ class ReferenceImportDialog(QDialog):
         self.area_table.itemDoubleClicked.connect(lambda _i: self.link_chosen())
         box.addWidget(self.area_table)
         buttons = FlowLayout()
-        self.link_button = QPushButton(self.tr("既存の地名に繋ぐ…"))
+        self.link_button = QPushButton(self.tr("既存の地名に紐付け…"))
         self.link_button.setToolTip(self.tr("選んだ書き方を、選んだ地名にする（似た名前が候補として上に出ます）"))
         self.link_button.clicked.connect(lambda _on=False: self.link_chosen())
-        self.make_button = QPushButton(self.tr("新しい地名を作る…"))
+        self.make_button = QPushButton(self.tr("新しい地名を作成…"))
         self.make_button.setToolTip(self.tr("見つからない書き方を新しい地名にする（保存は「取り込み」のとき）"))
         self.make_button.clicked.connect(lambda _on=False: self.make_chosen())
-        self.none_button = QPushButton(self.tr("地名なしで取り込む"))
+        self.none_button = QPushButton(self.tr("地名なしで取り込み"))
         self.none_button.setToolTip(self.tr("その書き方を書いていないものとして取り込む（新規は地名なし、更新は今の地名のまま）"))
         self.none_button.clicked.connect(lambda _on=False: self.set_choice(self.chosen_lines(), ri.AreaChoice(ri.NONE)))
         self.reset_button = QPushButton(self.tr("元に戻す"))
@@ -166,7 +166,7 @@ class ReferenceImportDialog(QDialog):
         for b in (self.link_button, self.make_button, self.none_button, self.reset_button):
             buttons.addWidget(b)
         box.addLayout(buttons)
-        self.alias_check = QCheckBox(self.tr("見つからなかった書き方は、繋いだ地名の別名に足す（次からは自動で一致）"))
+        self.alias_check = QCheckBox(self.tr("見つからなかった書き方は、紐付けた地名の別名に追加（次回から自動で一致）"))
         self.alias_check.setChecked(True)
         self.alias_check.toggled.connect(lambda _on: self.try_run())
         box.addWidget(self.alias_check)
@@ -198,7 +198,7 @@ class ReferenceImportDialog(QDialog):
             self.areas_hint.setText(self.tr("地名が決まらない書き方が {n} つ（{r} 行）。選んで下のボタンで決めると、その行も取り込めます").format(
                 n=len(unsettled), r=rows))
         else:
-            self.areas_hint.setText(self.tr("ファイルの地名の書き方 {n} つ。選んで「既存の地名に繋ぐ…」で繋ぎ変えられます").format(n=len(lines)))
+            self.areas_hint.setText(self.tr("ファイルの地名の書き方 {n} つ。選んで「既存の地名に紐付け…」で紐付けを変更").format(n=len(lines)))
         chosen = {a.key for a in self.chosen_lines()}
         shown = self._shown_lines()
         self.area_table.blockSignals(True)
@@ -271,10 +271,10 @@ class ReferenceImportDialog(QDialog):
                 first += [c for c in a.candidates if c not in first]
                 if a.state in (ri.FOUND, ri.LINKED) and a.area is not None and a.area not in first:
                     first.append(a.area)
-            texts = "、".join(f"「{a.text}」" for a in lines[:3]) + (self.tr(" ほか {n} つ").format(n=len(lines) - 3) if len(lines) > 3 else "")
-            dialog = AreaPickDialog(book, self, self.tr("既存の地名に繋ぐ"), first=first,
+            texts = "、".join(f"「{a.text}」" for a in lines[:3]) + (self.tr(" 他 {n} つ").format(n=len(lines) - 3) if len(lines) > 3 else "")
+            dialog = AreaPickDialog(book, self, self.tr("既存の地名に紐付け"), first=first,
                                     intro=self.tr("ファイルの書き方 {t} を、選んだ地名にします").format(t=texts))
-            dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("この地名に繋ぐ"))
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.tr("この地名に紐付け"))
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen() is None:
                 return False
             area = dialog.chosen()
@@ -344,7 +344,7 @@ class ReferenceImportDialog(QDialog):
         if not self.data.usable:
             self.areas_fold.hide()
             self.summary.setText(self.tr("このファイルは取り込めない"))
-            self.notes.setText("\n".join(self.data.problems[:20]) + (self.tr("\nほか {n} 件").format(n=len(self.data.problems) - 20)
+            self.notes.setText("\n".join(self.data.problems[:20]) + (self.tr("\n他 {n} 件").format(n=len(self.data.problems) - 20)
                                                                     if len(self.data.problems) > 20 else ""))
             self.notes.setStyleSheet(f"color: {COLOURS[ri.ERROR]};")
             self.notes.show()
@@ -353,7 +353,7 @@ class ReferenceImportDialog(QDialog):
         self._running = True
         self.try_button.setEnabled(False)
         self.summary.setText(self.tr("{n} 件を試行中…").format(n=len(self.data.rows)))
-        self.status.setText(self.tr("いまの参考情報を読んで照らし合わせ中（保存はしない）"))
+        self.status.setText(self.tr("既存の参考情報と照合中（保存しない）"))
 
         def done(plan: ri.ImportPlan) -> None:
             if sip.isdeleted(self):
@@ -392,7 +392,7 @@ class ReferenceImportDialog(QDialog):
             self.status.setText(self.tr("試行では未保存。「取り込み」で保存") +
                                 (self.tr("（エラーの {e} 件は取り込まない）").format(e=errors) if errors else ""))
         else:
-            self.status.setText(self.tr("取り込むものなし"))
+            self.status.setText(self.tr("取り込む項目なし"))
         self._render_areas()
         self._render()
 

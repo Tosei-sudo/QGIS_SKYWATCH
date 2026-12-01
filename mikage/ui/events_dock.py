@@ -127,7 +127,7 @@ class EventForm(QDialog):
         self.area_text = QLabel()
         area.addWidget(self.area_text, 1)
         for text, tip, slot in [
-            (self.tr("地図の表示範囲"), self.tr("いまの地図の表示範囲を範囲に設定"), self.use_extent),
+            (self.tr("地図の表示範囲"), self.tr("現在の地図の表示範囲を範囲に設定"), self.use_extent),
             (self.tr("選択地物"), self.tr("アクティブなレイヤーの選択地物（ポリゴンはそのまま、ほかは外接矩形）を範囲に設定"), self.use_selection),
             (self.tr("消去"), self.tr("範囲なし"), lambda: self.set_rings(None)),
         ]:
@@ -288,7 +288,7 @@ class EventsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("new", self.tr("新規…"), self.tr("イベントを作成（いまの地図の表示範囲が範囲の初期値）"), self.create),
+            ("new", self.tr("新規…"), self.tr("イベントを作成（現在の地図の表示範囲が範囲の初期値）"), self.create),
             ("edit", self.tr("編集…"), self.tr("名前・種別・状態・期間・範囲・メモを変更"), self.edit),
             ("close", self.tr("終了"), self.tr("終了に変更（終了日時が空なら現在）。終了したイベントは追加先に出ない"), self.toggle_status),
             ("delete", self.tr("削除"), self.tr("イベントと紐付けを削除（画像・記録・依頼そのものは残る）"), self.delete),
@@ -341,7 +341,7 @@ class EventsDock(PluginDock):
         # 参考情報 (referenceInfo.links): its own tab after the items' (not an item of the event's link table).
         self.reference_table = QTableWidget(0, 5)
         self.reference_table.setHorizontalHeaderLabels([self.tr("出来事の日時"), self.tr("題名"), self.tr("出典"), self.tr("確度"),
-                                                        self.tr("紐付けた人")])
+                                                        self.tr("紐付け者")])
         self.reference_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.reference_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.reference_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -356,9 +356,9 @@ class EventsDock(PluginDock):
         for key, text, tip, slot in [
             ("open", self.tr("開く"), self.tr("画像はレイヤーとして開く、記録は「観測記録」、依頼は「撮像依頼」、建物は「建物」で表示"),
              lambda: self.open_items(self.current_type())),
-            ("catalog", self.tr("カタログで表示"), self.tr("このイベントの画像を画像カタログの一覧に出す"), self.show_in_catalog),
+            ("catalog", self.tr("カタログで表示"), self.tr("このイベントの画像を画像カタログの一覧に表示"), self.show_in_catalog),
             ("item_note", self.tr("メモ…"), self.tr("選んだ項目のメモ（このイベントでの扱い）"), self.edit_item_note),
-            ("unlink", self.tr("イベントから外す"), self.tr("選んだ項目をこのイベントから外す（項目そのものは残る）"), self.unlink),
+            ("unlink", self.tr("イベントから除外"), self.tr("選んだ項目をこのイベントから除外（項目そのものは残る）"), self.unlink),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -367,8 +367,8 @@ class EventsDock(PluginDock):
             self.buttons[key] = b
         for key, text, tip, slot in [
             ("ref_link", self.tr("紐付け…"), self.tr("参考情報を選んでこのイベントに紐付ける（新しく登録しても）"), self.link_references),
-            ("ref_show", self.tr("参考情報で表示"), self.tr("このイベントの参考情報を「参考情報」ドックに出す"), self.show_references),
-            ("ref_unlink", self.tr("外す"), self.tr("選んだ参考情報とこのイベントの紐付けを外す（参考情報そのものは残る）"), self.unlink_references),
+            ("ref_show", self.tr("参考情報で表示"), self.tr("このイベントの参考情報を「参考情報」ドックに表示"), self.show_references),
+            ("ref_unlink", self.tr("紐付けを解除"), self.tr("選んだ参考情報とこのイベントの紐付けを解除（参考情報そのものは残る）"), self.unlink_references),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -789,7 +789,7 @@ class EventsDock(PluginDock):
             return
         s = self.settings
         client, token = self.context.esri(), None
-        self._start(self.tr("イベントから外す"), lambda _t: remove_links(client, s, links, token),
+        self._start(self.tr("イベントから除外"), lambda _t: remove_links(client, s, links, token),
                     lambda n: self.reload(lambda: self.say(self.tr("{n} 件を除外").format(n=n))))
 
     def edit_item_note(self, note: Optional[str] = None) -> None:
@@ -870,7 +870,7 @@ class EventsDock(PluginDock):
         if e is None or not rows or port is None:
             return
         if confirm and not ask_no(self, TITLE, self.tr("選んだ参考情報 {n} 件とこのイベントの紐付けを外す（参考情報そのものは残る）").format(n=len(rows)),
-                                  yes=self.tr("外す")):
+                                  yes=self.tr("紐付けを解除")):
             return
         port.unlink([link for link, _info in rows], lambda: self.read_references(e))
 
@@ -1091,13 +1091,13 @@ class EventsDock(PluginDock):
         found = [o for o in found if o is not None]
         if not found:
             sources = {x.source for x in links}
-            self.say(self.tr("いまの保存先に記録なし（保存先: {s}）。観測記録ドックで保存先を切り替えて再実行").format(s="、".join(sorted(sources)) or "?"))
+            self.say(self.tr("現在の保存先に記録なし（保存先: {s}）。観測記録ドックで保存先を切り替えて再実行").format(s="、".join(sorted(sources)) or "?"))
             return
         dock.show()
         dock.raise_()
         dock.open_record(found[0])
         if len(found) < len(links):
-            self.say(self.tr("{n} 件はいまの保存先になし（別の保存先か削除済み）").format(n=len(links) - len(found)))
+            self.say(self.tr("{n} 件は現在の保存先になし（別の保存先か削除済み）").format(n=len(links) - len(found)))
 
     def _open_requests(self, links: Sequence[EventLink]) -> None:
         dock = self.requests()
@@ -1247,7 +1247,7 @@ class EventsDock(PluginDock):
             self._fit(box)
         text = self.tr("「{n}」をレイヤー {k} 枚で表示").format(n=e.name, k=len(layers))
         if missing:
-            text += self.tr("（観測記録 {m} 件はいまの保存先になく表示なし）").format(m=missing)
+            text += self.tr("（観測記録 {m} 件は現在の保存先になく表示なし）").format(m=missing)
         self.say(text)
         return layers
 

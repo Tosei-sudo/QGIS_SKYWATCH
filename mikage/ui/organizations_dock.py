@@ -40,7 +40,7 @@ from .flow_layout import FlowLayout
 from .org_widgets import OrgForm, OrgLinkDialog, faint, names_in_full
 from .ports import Ports
 
-LINK_COLUMNS = ("項目", "関係", "組織", "いつから", "いつまで", "出典")
+LINK_COLUMNS = ("項目", "関係", "組織", "開始", "終了", "出典")
 #: The longest name the form's heading shows whole (a longer one is cut there, whole in its tooltip: the dock stays narrow).
 TITLE_CHARS = 16
 SHOWN_COLOR = "#7c3aed"
@@ -74,8 +74,8 @@ class OrganizationsDock(PluginDock):
         self.country_filter = QComboBox()
         self.country_filter.addItem(self.tr("すべての国"), "")
         self.country_filter.currentIndexChanged.connect(lambda _i: self.render())
-        self.all = QCheckBox(self.tr("今はない組織も"))
-        self.all.setToolTip(self.tr("有効でない組織（解隊・再編）も出す"))
+        self.all = QCheckBox(self.tr("廃止済みの組織も"))
+        self.all.setToolTip(self.tr("有効でない組織（解隊・再編）も表示"))
         self.all.toggled.connect(lambda _on: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.ledger.load())
@@ -97,9 +97,9 @@ class OrganizationsDock(PluginDock):
         self.buttons: dict[str, QPushButton] = {}
         flow = FlowLayout()
         for key, text, tip, slot in [
-            ("new", self.tr("追加"), self.tr("いちばん上に新しい組織を足す"), lambda: self.create(below=False)),
-            ("child", self.tr("下位に追加"), self.tr("選んだ組織の下に新しい組織を足す"), lambda: self.create(below=True)),
-            ("delete", self.tr("削除"), self.tr("選んだ組織を台帳から消す（紐付けや下の組織があるときは消さずに「有効」を外す）"), self.delete),
+            ("new", self.tr("追加"), self.tr("最上位に新しい組織を追加"), lambda: self.create(below=False)),
+            ("child", self.tr("下位に追加"), self.tr("選択した組織の下に新しい組織を追加"), lambda: self.create(below=True)),
+            ("delete", self.tr("削除"), self.tr("選んだ組織を台帳から削除（紐付けや下の組織があるときは削除せず「有効」を解除）"), self.delete),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -114,7 +114,7 @@ class OrganizationsDock(PluginDock):
         self.form_box = QGroupBox(self.tr("組織"))
         fb = QVBoxLayout(self.form_box)
         # None chosen: what to do, the form not typed in (an empty form looked like one being edited, tsudo 2026-11-30).
-        self.form_hint = plain_label(QLabel(self.tr("上の一覧で組織を選ぶか、「追加」で新しい組織を作る")))
+        self.form_hint = plain_label(QLabel(self.tr("上の一覧で組織を選択（新しい組織は「追加」）")))
         self.form_hint.setWordWrap(True)
         fb.addWidget(self.form_hint)
         self.form = OrgForm(ledger, self.countries, self.form_box)
@@ -123,7 +123,7 @@ class OrganizationsDock(PluginDock):
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.clicked.connect(lambda: self.save())
         self.revert_button = QPushButton(self.tr("元に戻す"))
-        self.revert_button.setToolTip(self.tr("保存していない変更を捨てる"))
+        self.revert_button.setToolTip(self.tr("未保存の変更を破棄"))
         self.revert_button.clicked.connect(lambda: self._show_form(self._form_org(), self._new_parent, new=self._form_id == ""))
         # What 保存 says (a missing name, saved, failed), beside it rather than at the dock's foot out of view.
         self.form_status = plain_label(QLabel())
@@ -139,10 +139,10 @@ class OrganizationsDock(PluginDock):
         self.links_box = QGroupBox(self.tr("紐付いた項目"))
         lb = QVBoxLayout(self.links_box)
         checks = FlowLayout()
-        self.below = QCheckBox(self.tr("下位の組織の分も含める"))
+        self.below = QCheckBox(self.tr("下位の組織を含む"))
         self.below.toggled.connect(lambda _on: self.render_links())
-        self.past = QCheckBox(self.tr("以前の紐付けも出す"))
-        self.past.setToolTip(self.tr("「いつまで」を過ぎた紐付け（移った・やめた）も出す"))
+        self.past = QCheckBox(self.tr("過去の紐付けも表示"))
+        self.past.setToolTip(self.tr("「終了」を過ぎた紐付け（移った・やめた）も表示"))
         self.past.toggled.connect(lambda _on: self.render_links())
         checks.addWidget(self.below)
         checks.addWidget(self.past)
@@ -163,9 +163,9 @@ class OrganizationsDock(PluginDock):
         flow = FlowLayout()
         for key, text, tip, slot in [
             ("open", self.tr("開く"), self.tr("選んだ項目をそのドックで開く"), lambda: self.open_item(self.links.currentItem())),
-            ("edit_link", self.tr("直す…"), self.tr("選んだ紐付けの関係・いつから・いつまで・出典・メモ"), self.edit_link),
-            ("unlink", self.tr("外す"), self.tr("選んだ紐付けを消す（項目と組織は残る）"), self.unlink),
-            ("map", self.tr("地図で見る"), self.tr("紐付いた地名と建物の範囲を地図に出して寄る（もう一度押すと消す）"), self.show_on_map),
+            ("edit_link", self.tr("編集…"), self.tr("選んだ紐付けの関係・開始・終了・出典・メモを編集"), self.edit_link),
+            ("unlink", self.tr("解除"), self.tr("選んだ紐付けを解除（項目と組織は残る）"), self.unlink),
+            ("map", self.tr("地図に表示"), self.tr("紐付いた地名と建物の範囲を地図に表示して拡大（もう一度押すと消去）"), self.show_on_map),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -264,7 +264,7 @@ class OrganizationsDock(PluginDock):
         select = None
         for depth, o in book.tree(wanted):
             n = book.link_count(o.id)
-            item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（今はない）")), o.kind, o.country, str(n) if n else ""])
+            item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（廃止）")), o.kind, o.country, str(n) if n else ""])
             item.setData(0, Qt.ItemDataRole.UserRole, o.id)
             item.setToolTip(0, "\n".join(t for t in (o.name_en, o.kana, "、".join(o.aliases), o.id, o.note) if t))
             if not wanted(o):  # there as above one found
@@ -411,7 +411,7 @@ class OrganizationsDock(PluginDock):
             if o.active and (not confirm or ask_no(self, self.tr("組織の削除"), self.tr(
                     "「{n}」は{why}ので消せない。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
                     self.tr("有効を外す"))):
-                self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を外した").format(n=o.name)), self.say)
+                self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を解除").format(n=o.name)), self.say)
             else:
                 self.say(self.tr("「{n}」は{why}ので消せない").format(n=o.name, why="・".join(problems)))
             return
@@ -479,7 +479,7 @@ class OrganizationsDock(PluginDock):
         picked = self._picked_links()
         if len(picked) != 1:
             return None
-        dialog = OrgLinkDialog(self.ledger, picked[0], self, self.tr("組織の紐付けを直す"), self.countries)
+        dialog = OrgLinkDialog(self.ledger, picked[0], self, self.tr("組織の紐付けの編集"), self.countries)
         dialog.setModal(True)
         dialog.open()
         return dialog
@@ -488,10 +488,10 @@ class OrganizationsDock(PluginDock):
         picked = self._picked_links()
         if not picked:
             return
-        if confirm and not ask_no(self, self.tr("紐付けを外す"), self.tr("選んだ {n} 件の紐付けを消す？（項目と組織は残る。移ったときは「直す…」で「いつまで」を入れる）").format(
-                n=len(picked)), self.tr("外す")):
+        if confirm and not ask_no(self, self.tr("紐付けを解除"), self.tr("選んだ {n} 件の紐付けを解除（項目と組織は残る。移ったときは「編集…」で「終了」を入力）").format(
+                n=len(picked)), self.tr("解除")):
             return
-        self.ledger.delete_links(picked, lambda n: self.say(self.tr("{n} 件の紐付けを外した").format(n=n)), self.say)
+        self.ledger.delete_links(picked, lambda n: self.say(self.tr("{n} 件の紐付けを解除").format(n=n)), self.say)
 
     # ---- opening the items ------------------------------------------------------------------------
 
@@ -549,7 +549,7 @@ class OrganizationsDock(PluginDock):
     def _draw(self, rings: list, fit: bool) -> None:
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         if not rings:
-            self.say(self.tr("地図に出す範囲がない"))
+            self.say(self.tr("地図に表示する範囲がない"))
             return
         crs = self.canvas.mapSettings().destinationCrs()
         xf = from_wgs84(crs)
@@ -568,7 +568,7 @@ class OrganizationsDock(PluginDock):
             self.canvas.refresh()
 
     def show_on_map(self) -> None:
-        """「地図で見る」: the named areas and buildings linked (as listed) outlined, the map fitted to them."""
+        """「地図に表示」: the named areas and buildings linked (as listed) outlined, the map fitted to them."""
         if not self.buttons["map"].isChecked():
             self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
             return

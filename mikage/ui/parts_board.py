@@ -278,7 +278,7 @@ class PartsBoardDialog(QDialog):
         for days, text in PERIODS:
             self.period_select.addItem(self.tr("直近 {t}").format(t=text), days)
         self.period_select.setCurrentIndex(1)
-        self.view_check = QCheckBox(self.tr("表示範囲だけ"))
+        self.view_check = QCheckBox(self.tr("表示範囲のみ"))
         self.view_check.setToolTip(self.tr("地図に表示している範囲の記録だけを見る（変えたら「集計」）"))
         self.count_button = QPushButton(self.tr("集計"))
         self.count_button.setToolTip(self.tr("記録を読み直して数える"))
@@ -308,7 +308,7 @@ class PartsBoardDialog(QDialog):
         self.now_grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.now_grid.verticalHeader().setVisible(False)
         nl.addWidget(self.now_grid, 1)
-        self.tabs.addTab(now, self.tr("いまの一覧"))
+        self.tabs.addTab(now, self.tr("現在の状態"))
         # 状態の推移: of one part.
         trend = QWidget()
         tl = QVBoxLayout(trend)
@@ -340,7 +340,7 @@ class PartsBoardDialog(QDialog):
         self.changes_table.verticalHeader().setVisible(False)
         self.changes_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.changes_table.setToolTip(self.tr("新しい順。ダブルクリックで記録を開く"))
-        self.tabs.addTab(self.changes_table, self.tr("変わった記録"))
+        self.tabs.addTab(self.changes_table, self.tr("変化の記録"))
         layout.addWidget(self.tabs, 1)
 
         buttons = QHBoxLayout()
@@ -486,7 +486,7 @@ class PartsBoardDialog(QDialog):
         g = self.now_grid
         g.clear()
         g.setColumnCount(len(defs) + 2)
-        g.setHorizontalHeaderLabels([self.tr("モノ"), *[d.name for d in defs], self.tr("見た日")])
+        g.setHorizontalHeaderLabels([self.tr("モノ"), *[d.name for d in defs], self.tr("確認日")])
         g.setRowCount(len(self.rows))
         for r, row in enumerate(self.rows):
             name = QTableWidgetItem(row.name)

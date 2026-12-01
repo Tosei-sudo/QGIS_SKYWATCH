@@ -498,7 +498,7 @@ def test_a_new_request_whose_save_lost_its_answer_is_deleted_from_the_server_too
 
 
 def test_a_file_let_go_is_not_opened_again_until_another_is_used(tmp_path):
-    """練習データを最初に戻す: the practice's file let go is thrown away; what asks meanwhile does not open it again."""
+    """練習データを初期化: the practice's file let go is thrown away; what asks meanwhile does not open it again."""
     import os
 
     path = tmp_path / "offline.sqlite"

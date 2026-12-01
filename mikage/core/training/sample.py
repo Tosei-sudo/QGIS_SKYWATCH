@@ -589,7 +589,7 @@ def sight_features(now: int) -> dict:
                "geometry": sight_hangar()}]
     openings = [{"attributes": {"OPENING_ID": opening_id, "OPENING_NAME": "倉庫の東の軒下", "OPENING_KIND": "軒下", "BUILDING_ID": "BLD-0001",
                                 "FACING_AZIMUTH": 90.0, "BOTTOM_HEIGHT_M": 7.0, "TOP_HEIGHT_M": 9.5, "OPEN_STATE": "開",
-                                "STATE_DATE": now - 3 * DAY, "STATE_SOURCE": "モックの画像", "NOTE": "練習用の口"},
+                                "STATE_DATE": now - 3 * DAY, "STATE_SOURCE": "モックの画像", "NOTE": "練習用の開口部"},
                  "geometry": {"paths": [[_sight_at(20.0, -6.0), _sight_at(20.0, 6.0)]]}}]
     targets = [{"attributes": {"TARGET_ID": target_id, "TARGET_NAME": "倉庫の軒下の奥（サンプル）", "TARGET_HEIGHT_M": 1.5,
                                "OPENING_ID": opening_id, "NAMED_AREA_ID": "NA-000102", "NOTE": "練習用の対象"},
@@ -966,13 +966,13 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   // イベント（地震対応など）: イベントのレイヤーと紐付けテーブル
   "events": {{ "layer": "{rest}/Events/FeatureServer/0", "links": "{rest}/Events/FeatureServer/1" }},
   "referenceInfo": {{ "layer": "{rest}/Events/FeatureServer/2", "links": "{rest}/Events/FeatureServer/3" }},
-  // 建物台帳（ドック「建物」: 1 棟 1 行。用途は namedAreas のカテゴリー。変更の記録・3D・地名の紐付け・口も）
+  // 建物台帳（ドック「建物」: 1 棟 1 行。用途は namedAreas のカテゴリー。変更の記録・3D・地名の紐付け・開口部も）
   "buildings": {{ "url": "{rest}/Sight/FeatureServer/2", "changes": "{rest}/Sight/FeatureServer/5",
                  "threeD": "{rest}/Sight/FeatureServer/3", "areaLinks": "{rest}/Sight/FeatureServer/4",
                  "openings": "{rest}/Sight/FeatureServer/0" }},
   // 組織台帳（ドック「組織」: 相手方の部隊・機関・企業。個体・モノ・観測記録・地名・建物・イベント・参考情報に紐付ける）
   "organizations": {{ "url": "{rest}/Organizations/FeatureServer/0", "links": "{rest}/Organizations/FeatureServer/1" }},
-  // 見通し（ドック「見通し」: 見たい点の表。建物と口は buildings の表）
+  // 見通し（ドック「見通し」: 見たい点の表。建物と開口部は buildings の表）
   "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},
   // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「組織」で全員が編集）
   "namedAreas": {{ "url": "{rest}/Alerts/FeatureServer/3", "categories": "{rest}/Alerts/FeatureServer/5",

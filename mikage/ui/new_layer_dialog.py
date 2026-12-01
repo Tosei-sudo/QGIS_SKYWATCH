@@ -294,7 +294,7 @@ class NewLayerDialog(QDialog):
         layers = [layer for layer in QgsProject.instance().mapLayers().values()
                   if layer.type() == QgsMapLayer.LayerType.VectorLayer and layer.fields().count() > 0]
         self.copy.clear()
-        self.copy.addItem(self.tr("ほかのレイヤーの属性をコピー…"), None)
+        self.copy.addItem(self.tr("他のレイヤーの属性をコピー…"), None)
         for layer in sorted(layers, key=lambda layer: layer.name()):
             self.copy.addItem(layer.name(), layer.id())
         self.copy.setVisible(bool(layers))

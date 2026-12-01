@@ -87,7 +87,7 @@ class ImageReviewDialog(QDialog):
         self.search.textChanged.connect(lambda _t: self._filter())
         top.addWidget(self.search, 1)
         self.only_rated = QToolButton()
-        self.only_rated.setText(self.tr("付けた行のみ"))
+        self.only_rated.setText(self.tr("評価済みのみ"))
         self.only_rated.setCheckable(True)
         self.only_rated.toggled.connect(lambda _on: self._filter())
         top.addWidget(self.only_rated)

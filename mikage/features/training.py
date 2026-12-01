@@ -1,13 +1,13 @@
 """
 練習モード (2026-11-22, tsudo 「トレーニングモードを用意して、チュートリアル機能を付与したい」):
-the plugin on practice data, apart from the production. 「練習モードを始める」
+the plugin on practice data, apart from the production. 「練習モードを開始」
 starts the practice server inside QGIS (127.0.0.1 only, core/training) on the
 sample of Tokyo Bay (or the organisation's practice settings file,
 `training.config`), switches the settings file and the local files to the
 practice's (qgis_io/training_io.py), opens a new project with the practice's
 background map, marks the screens (ui/training_mode.py) and pauses the audit
-log; 「練習モードを終える」 (or QGIS closing) puts everything back and opens
-the project of before again. 「練習データを最初に戻す…」 makes the sample again.
+log; 「練習モードを終了」 (or QGIS closing) puts everything back and opens
+the project of before again. 「練習データを初期化…」 makes the sample again.
 「チュートリアル…」 (練習モードの段階 2) walks through the help's 画面つきの手順書
 one operation at a time on the practice data (ui/tutorial_guide.py and
 ui/tutorial_courses.py; 練習モード started first when not practising).
@@ -16,12 +16,12 @@ measure, find what changed — answered with the observation dock's usual
 operations, scored against an interpreter's answers and reviewed
 (ui/exercise_run.py; the sample's exercises on the built-in sample). The
 instructors (担当「判読練習の指導者」) make the organisation's in the production
-MIKAGE — 「判読の練習の問題を作る…」 writes their tables (ui/exercise_authoring.py)
+MIKAGE — 「判読の練習の問題を作成…」 writes their tables (ui/exercise_authoring.py)
 — and read everyone's results in 「判読の練習の成績…」 (ui/exercise_grades.py).
 
 MIKAGE 練習版 (core/edition.py, `scripts/build_zip.py --training-only`):
 練習モード starts by itself once QGIS has started (no question, the sample
-made first the first time) and never ends: 「練習モードを始める」「練習モード
+made first the first time) and never ends: 「練習モードを開始」「練習モード
 を終える」 and the instructors' entries are not there. The screens never get
 the production's settings file (qgis_io/settings.effective_config_source):
 of the settings file shipped in the zip (none: the built-in sample only) this
@@ -61,10 +61,10 @@ from ..ui.tutorial_guide import CourseList, Tutorial
 from .base import Feature, disconnect, tr
 
 #: The menu entries (MENU_GROUPS 「練習モード」), hidden when the settings file's `training` is false.
-START, TUTORIAL, EXERCISES, RESET, END = ("練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…",
-                                          "練習モードを終える")
+START, TUTORIAL, EXERCISES, RESET, END = ("練習モードを開始", "チュートリアル…", "判読の練習…", "練習データを初期化…",
+                                          "練習モードを終了")
 #: The instructors' (担当「判読練習の指導者」), shown when the settings file has the organisation's tables.
-AUTHOR, GRADES = "判読の練習の問題を作る…", "判読の練習の成績…"
+AUTHOR, GRADES = "判読の練習の問題を作成…", "判読の練習の成績…"
 ENTRIES = (START, TUTORIAL, EXERCISES, RESET, END, AUTHOR, GRADES)
 #: Not in MIKAGE 練習版: it is always practising, and the instructors work in the production MIKAGE.
 NOT_IN_TRAINING_EDITION = (START, END, AUTHOR, GRADES)
@@ -201,7 +201,7 @@ class Training(Feature):
         self.org_results: list = []
         self.org_problem = ""
         self._reading = False
-        #: 判読の練習の問題を作る (None when not open), and an exercise an instructor tries once 練習モード has started.
+        #: 判読の練習の問題を作成 (None when not open), and an exercise an instructor tries once 練習モード has started.
         self.authoring: Optional[ExerciseAuthoring] = None
         self._trial = None
         self.grades: Optional[GradesDialog] = None
@@ -303,7 +303,7 @@ class Training(Feature):
     # ---- starting ----------------------------------------------------------------------------------------
 
     def start_training(self, tutorial: bool = False) -> bool:
-        """「練習モードを始める」: asked first; False when it did not start (asked to stop, or already on).
+        """「練習モードを開始」: asked first; False when it did not start (asked to stop, or already on).
         `tutorial`: the question offers the courses after it (ticked); by 「判読の練習…」, its exercises instead."""
         if self.practising or self._busy:
             return False
@@ -350,8 +350,8 @@ class Training(Feature):
         if not project.isDirty():
             return True
         answer = QMessageBox.question(
-            self.window(), tr("練習モードを始める"),
-            tr("いまのプロジェクトに未保存の変更あり。練習の前に保存"),
+            self.window(), tr("練習モードを開始"),
+            tr("現在のプロジェクトに未保存の変更あり。練習の前に保存"),
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Save)
         if answer == QMessageBox.StandardButton.Cancel:
@@ -462,7 +462,7 @@ class Training(Feature):
             self.iface.messageBar().pushMessage(tr(edition.name()), tr("練習モードで開始。") + read + tr("操作の案内は地図の上の「チュートリアル」"),
                                                 Qgis.MessageLevel.Success, 8)
         else:
-            self.iface.messageBar().pushMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終えるときは地図の上の「練習モードを終える」"),
+            self.iface.messageBar().pushMessage(tr("練習モード"), tr("練習モードを開始。") + read + tr("終えるときは地図の上の「練習モードを終了」"),
                                                 Qgis.MessageLevel.Success, 8)
         tutorial, exercises, trial = self._tutorial_after_start, self._exercises_after_start, self._trial
         self._tutorial_after_start = self._exercises_after_start = False
@@ -502,7 +502,7 @@ class Training(Feature):
     # ---- ending ------------------------------------------------------------------------------------------
 
     def end_training(self) -> bool:
-        """「練習モードを終える」: back to the production and its project; False when not practising (or MIKAGE 練習版)."""
+        """「練習モードを終了」: back to the production and its project; False when not practising (or MIKAGE 練習版)."""
         if not self.practising or self._busy or edition.training_only():
             return False
         self._stop_tutorial()
@@ -538,14 +538,14 @@ class Training(Feature):
         else:
             self.iface.newProject(False)
 
-    # ---- 練習データを最初に戻す ------------------------------------------------------------------------
+    # ---- 練習データを初期化 ------------------------------------------------------------------------
 
     def reset_training(self) -> bool:
-        """「練習データを最初に戻す…」: the sample made again (asked first); while practising, practised on at once."""
+        """「練習データを初期化…」: the sample made again (asked first); while practising, practised on at once."""
         if self._busy or not self.settings.builtin:
             return False
         answer = QMessageBox.question(
-            self.window(), tr("練習データを最初に戻す"),
+            self.window(), tr("練習データを初期化"),
             tr("練習データを最初の見本に戻す。練習で記録したもの・依頼・計画ファイルなどは消える"),
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
         if answer != QMessageBox.StandardButton.Ok:
@@ -800,7 +800,7 @@ class Training(Feature):
             self.org_exercises, self.org_results = found, mine
             self.org_problem = ""
             if problems:
-                more = tr("ほか {n} 件").format(n=len(problems) - 3) if len(problems) > 3 else ""
+                more = tr("他 {n} 件").format(n=len(problems) - 3) if len(problems) > 3 else ""
                 self.iface.messageBar().pushWarning(tr("判読の練習"), tr("組織の問題で気になること: ") + " / ".join(problems[:3]) + more)
             if then is not None:
                 then()
@@ -1005,10 +1005,10 @@ class Training(Feature):
             run, self.exercise_run = self.exercise_run, None
             run.stop()
 
-    # ---- 判読の練習の問題を作る・成績 (the instructors') -----------------------------------------------------
+    # ---- 判読の練習の問題を作成・成績 (the instructors') -----------------------------------------------------
 
     def open_exercise_authoring(self) -> bool:
-        """「判読の練習の問題を作る…」: the organisation's exercises to change and make (the production's tables; not while practising)."""
+        """「判読の練習の問題を作成…」: the organisation's exercises to change and make (the production's tables; not while practising)."""
         if self._busy:
             return False
         if self.practising:

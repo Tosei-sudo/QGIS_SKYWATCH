@@ -325,7 +325,7 @@ class OperationCard(QFrame):
             self.how.setText("")
         else:
             self.state.hide()
-            self.how.setText(self.tr("言葉から") if reading.by == "words" else
+            self.how.setText(self.tr("キーワードで判定") if reading.by == "words" else
                              self.tr("生成 AI が選択（{s:.1f} 秒）").format(s=seconds) if seconds >= 0.1 else self.tr("生成 AI が選択"))
         self.caution.setText(caution)
         self.caution.setVisible(bool(caution))
@@ -339,7 +339,7 @@ class OperationCard(QFrame):
             return
         op = BY_KEY[key]
         h = self.host
-        self.how.setText(self.tr("選び直し"))
+        self.how.setText(self.tr("再選択"))
         self.state.hide()
         self._show_values(read(op, self._text, h.today(), h.systems(), h.place_names(), h.satellites(), h.screens(), by="chosen",
                                sensors=catalog_sensors(h)))
@@ -443,7 +443,7 @@ class OperationCard(QFrame):
                 text = self.tr("当たるセンサーが画像カタログにない")
         else:
             n = len(pick.sensors)
-            shown = "・".join(pick.sensors[:4]) + (self.tr(" ほか {m}").format(m=n - 4) if n > 4 else "")
+            shown = "・".join(pick.sensors[:4]) + (self.tr(" 他 {m}").format(m=n - 4) if n > 4 else "")
             text = self.tr("→ {s}（{n} センサー）").format(s=shown, n=n) if pick.listed else self.tr("→ {s}（名前のまま）").format(s=shown)
             tip = self.tr("このセンサーで検索: {s}").format(s="、".join(pick.sensors))
             if pick.unknown:
@@ -490,7 +490,7 @@ class OperationCard(QFrame):
                 self.place_note.setText(choice.label)
                 self.place_note.setToolTip(plain_tip(choice.label))
             else:
-                self.place_note.setText(problem or self.tr("見つからず（地名・緯度経度を直す）"))
+                self.place_note.setText(problem or self.tr("見つからず（地名・緯度経度を修正）"))
             self._update_button()
 
         self.host.find_place(text, point, found)

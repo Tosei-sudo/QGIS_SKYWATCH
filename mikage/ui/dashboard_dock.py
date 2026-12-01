@@ -434,7 +434,7 @@ class DashboardDock(PluginDock):
         self.tiles = QGridLayout()
         detail.addLayout(self.tiles)
         tools = QGridLayout()
-        self.in_view_box = QCheckBox(_tr("表示範囲内だけ集計"))
+        self.in_view_box = QCheckBox(_tr("表示範囲内のみ集計"))
         self.in_view_box.toggled.connect(self._in_view_toggled)
         self.heat_box = QCheckBox(_tr("ヒートマップ"))
         self.heat_box.toggled.connect(self.set_heatmap)

@@ -96,8 +96,8 @@ def test_the_sunlight_of_an_optical_pass():
 
 def test_texts():
     assert compass(0) == "北" and compass(90) == "東" and compass(200) == "南南西" and compass(359) == "北"
-    assert box_text(EAVES) == "東向き（90°）の口（幅 30 m・高さ 0〜5 m）、口から奥 3 m・高さ 0 m の点、口から 8 m 先に高さ 10 m の遮蔽物"
-    assert box_text(WALL) == "西向き（270°）の口（幅 6 m・高さ 0〜4 m）、口から奥 2 m・高さ 0 m の点"
+    assert box_text(EAVES) == "東向き（90°）の開口部（幅 30 m・高さ 0〜5 m）、開口部から奥 3 m・高さ 0 m の点、開口部から 8 m 先に高さ 10 m の遮蔽物"
+    assert box_text(WALL) == "西向き（270°）の開口部（幅 6 m・高さ 0〜4 m）、開口部から奥 2 m・高さ 0 m の点"
 
 
 def test_real_passes_in_and_out_of_the_window():
@@ -135,7 +135,7 @@ def test_the_request_s_conditions():
     assert ask.incidence_min == math.ceil(max(90 - s[1] for s in spans))
     assert ask.incidence_max == math.floor(min(90 - s[0] for s in spans))
     assert ask.incidence_min <= 40 and ask.incidence_max >= 45
-    assert ask.note.startswith("見通し（倉庫の軒下）: 東向き（90°）の口")
+    assert ask.note.startswith("見通し（倉庫の軒下）: 東向き（90°）の開口部")
     assert "窓は方位 12〜168°・入射角 31〜79°。" in ask.note
     assert "\n見通しから: 12/01 12:00 SAR-1（入射角 40.0°）、12/02 12:00 SAR-1（入射角 45.0°）" in ask.note
     assert set(ask.fill()) == {"orbit_dir", "look_side", "incidence_min", "incidence_max", "note"}

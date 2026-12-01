@@ -108,7 +108,7 @@ class OrgAreasPanel(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
-        self.reload_button.setToolTip(self.tr("地名のレイヤーとカテゴリーの最新を取得（ほかの PC や ArcGIS Pro での変更も）"))
+        self.reload_button.setToolTip(self.tr("地名のレイヤーとカテゴリーの最新を取得（他の PC や ArcGIS Pro での変更も）"))
         self.reload_button.clicked.connect(lambda: self.book.load())
         top.addWidget(self.search, 1)
         top.addWidget(self.reload_button)
@@ -152,10 +152,10 @@ class OrgAreasPanel(QWidget):
             ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・依頼グループ・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
-            ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"),
+            ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"),
              self._map_toggled, True),
             ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集できる。メニュー「基礎情報」からも）"), self.open_categories, False),
-            ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、いちばん大きい番号の次から）"),
+            ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、最大の番号の次から）"),
              self.number_blanks, False),
         ]:
             b = QPushButton(text)
@@ -264,9 +264,9 @@ class OrgAreasPanel(QWidget):
         self.reselect_button = QPushButton(self.tr("選択した地物から"))
         self.reselect_button.setToolTip(self.tr("作業中のレイヤーで選んだ面の地物の形にする（保存で決まる）"))
         self.reselect_button.clicked.connect(lambda _on=False: self.shape_from_selection())
-        self.vertex_button = QPushButton(self.tr("頂点を直す"))
+        self.vertex_button = QPushButton(self.tr("頂点を編集"))
         self.vertex_button.setCheckable(True)
-        self.vertex_button.setToolTip(self.tr("QGIS の頂点ツールで頂点を動かす・足す・消す。終わったらもう一度押す（保存でも決まる）"))
+        self.vertex_button.setToolTip(self.tr("QGIS の頂点ツールで頂点を移動・追加・削除。終わったらもう一度押す（保存でも確定）"))
         self.vertex_button.toggled.connect(self._vertex_mode)
         shape_layout.addWidget(self.shape)
         shape_buttons = FlowLayout()
@@ -300,7 +300,7 @@ class OrgAreasPanel(QWidget):
         self.save_button.setDefault(True)
         self.save_button.clicked.connect(lambda _on=False: self.save())
         self.cancel_button = QPushButton(self.tr("取消"))
-        self.cancel_button.setToolTip(self.tr("新しいものは捨て、選んだものは保存した状態に戻す"))
+        self.cancel_button.setToolTip(self.tr("新しいものは破棄、選んだものは保存した状態に戻す"))
         self.cancel_button.clicked.connect(lambda _on=False: self.cancel())
         actions.addWidget(self.problem, 1)
         actions.addWidget(self.save_button)
@@ -906,7 +906,7 @@ class OrgAreasPanel(QWidget):
         if not n or self._saving:
             return
         if ask and not ask_no(self, self.tr("管理番号の付番"), self.tr(
-                "管理番号のない {n} 件に、いちばん大きい番号の次から番号を付ける（地名だけの行も。付けた番号は通報・記録の place.id に出る）").format(n=n),
+                "管理番号のない {n} 件に、最大の番号の次から番号を付ける（地名だけの行も。付けた番号は通報・記録の place.id に出る）").format(n=n),
                 yes=self.tr("付番")):
             return
         self._saving = True
@@ -1072,7 +1072,7 @@ class OrgAreasPanel(QWidget):
         if callable(action) and action() is not None:
             action().trigger()
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
-        self.say(self.tr("頂点をドラッグで移動・辺をダブルクリックで追加・選んで Delete で削除。終わったら「頂点を直す」をもう一度押す"))
+        self.say(self.tr("頂点をドラッグで移動・辺をダブルクリックで追加・選んで Delete で削除。終わったら「頂点を編集」をもう一度押す"))
 
     def _end_vertex_edit(self, keep: bool) -> None:
         layer, self._edit_layer = self._edit_layer, None

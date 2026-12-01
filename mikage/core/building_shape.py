@@ -629,10 +629,10 @@ def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float =
                     half = d.width / 2 / length
                     t0, t1 = max(d.t - half, WALL_END / length), min(d.t + half, 1 - WALL_END / length)
                     if (t1 - t0) * length < 0.3:
-                        made.notes.append(f"口 {name} は壁に入らない（幅）")
+                        made.notes.append(f"開口部 {name} は壁に入らない（幅）")
                         continue
                     if any(o.edge == i and o.t0 < t1 and t0 < o.t1 for o in made.placed):
-                        made.notes.append(f"口 {name} はほかの口と重なる")
+                        made.notes.append(f"開口部 {name} は他の開口部と重なる")
                         continue
                     low_top = min(z_at(at(t0)), z_at(at(t1)))
                     for k in range(len(tops)):
@@ -641,7 +641,7 @@ def volume_faces(outer: Sequence, inners: Sequence[Sequence] = (), base: float =
                     bottom = base + max(d.bottom, 0.1)
                     top_z = min(base + d.top, low_top - TOP_GAP)
                     if top_z - bottom < 0.3:
-                        made.notes.append(f"口 {name} は壁に入らない（高さ）")
+                        made.notes.append(f"開口部 {name} は壁に入らない（高さ）")
                         continue
                     a, b = at(t0), at(t1)
                     holes.append([(a[0], a[1], bottom), (a[0], a[1], top_z), (b[0], b[1], top_z), (b[0], b[1], bottom)])

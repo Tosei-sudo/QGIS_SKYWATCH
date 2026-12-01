@@ -186,7 +186,7 @@ class ShadowHeightDock(PluginDock):
         self.body.addWidget(hint)
         self.measure_button = QPushButton(self.tr("計測"))
         self.measure_button.setCheckable(True)
-        self.measure_button.setToolTip(self.tr("地図のクリックで計測（ほかの道具に切り替えたあとに戻す）"))
+        self.measure_button.setToolTip(self.tr("地図のクリックで計測（他の道具に切り替えたあとに戻す）"))
         self.measure_button.toggled.connect(self._toggle_tool)
         self.image_label = QLabel()
         self.image_label.setWordWrap(True)

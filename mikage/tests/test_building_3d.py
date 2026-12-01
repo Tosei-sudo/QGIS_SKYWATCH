@@ -85,7 +85,7 @@ def test_editing_the_numbers():
     assert tiny.add_opening(0, 0.5).width == 0.8
     m.remove_opening(m.openings[0].id)
     assert [r.id for r in m.removed] == [before.openings[0].id]
-    assert m.differences(before) == ["屋根の形", "棟の高さ", "軒の高さ", "口"]
+    assert m.differences(before) == ["屋根の形", "棟の高さ", "軒の高さ", "開口部"]
     assert before.differences(before.copy()) == []
 
 

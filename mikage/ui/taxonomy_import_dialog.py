@@ -59,7 +59,7 @@ class TaxonomyImportDialog(QDialog):
         self.store_label.setWordWrap(True)
         main.addWidget(self.store_label)
 
-        source = QGroupBox(self.tr("取り込む元"))
+        source = QGroupBox(self.tr("取り込み元"))
         sl = QVBoxLayout(source)
         layer_row = QHBoxLayout()
         self.from_layer = QRadioButton(self.tr("レイヤー（プロジェクトの表）"))
@@ -126,7 +126,7 @@ class TaxonomyImportDialog(QDialog):
         cl.addWidget(self.level_names)
         main.addWidget(columns, 1)
 
-        how = QGroupBox(self.tr("取り込み方"))
+        how = QGroupBox(self.tr("取り込み方法"))
         hl = QVBoxLayout(how)
         self.add_mode = QRadioButton(self.tr("追加・更新: 表の分類を加え、値のある欄だけ書き換える。表にない分類はそのまま残す"))
         self.add_mode.setChecked(True)
@@ -155,7 +155,7 @@ class TaxonomyImportDialog(QDialog):
 
         results = QGroupBox(self.tr("試行の結果（取り込んだあとの分類体系）"))
         rl = QVBoxLayout(results)
-        self.changed_only = QCheckBox(self.tr("新規・変更・削除・注意のある分類だけ表示"))
+        self.changed_only = QCheckBox(self.tr("新規・変更・削除・注意の分類のみ表示"))
         self.changed_only.toggled.connect(lambda _on: self._render())
         rl.addWidget(self.changed_only)
         self.tree = QTreeWidget()
@@ -165,7 +165,7 @@ class TaxonomyImportDialog(QDialog):
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.header().setStretchLastSection(True)
         rl.addWidget(self.tree, 2)
-        self.errors_title = plain_label(QLabel(self.tr("取り込まない行")))
+        self.errors_title = plain_label(QLabel(self.tr("除外する行")))
         self.errors_title.setStyleSheet(f"color: {COLOURS[ti.REMOVED]}; font-weight: bold;")
         rl.addWidget(self.errors_title)
         self.errors = QTableWidget(0, 2)
@@ -352,7 +352,7 @@ class TaxonomyImportDialog(QDialog):
         self._running = True
         self.try_button.setEnabled(False)
         self.import_button.setEnabled(False)
-        self.status.setText(self.tr("分類体系を読み直して試行中…"))
+        self.status.setText(self.tr("最新の分類体系を取得して試行中…"))
 
         def work(b):
             try:
@@ -425,7 +425,7 @@ class TaxonomyImportDialog(QDialog):
             why = QTableWidgetItem(reason)
             why.setForeground(QBrush(QColor(COLOURS[ti.REMOVED])))
             self.errors.setItem(i, 1, why)
-        self.errors_title.setText(self.tr("取り込まない行（{n}）").format(n=len(plan.errors)))
+        self.errors_title.setText(self.tr("除外する行（{n}）").format(n=len(plan.errors)))
         self.errors_title.setVisible(bool(plan.errors))
         self.errors.setVisible(bool(plan.errors))
         # As tall as its rows (four at most; the rest scrolled), the tree taking the room.
@@ -439,7 +439,7 @@ class TaxonomyImportDialog(QDialog):
             return False
         removed = plan.removed()
         if confirm and removed:
-            names = "・".join(c.kind for c in removed[:5]) + (self.tr(" ほか {n} 件").format(n=len(removed) - 5) if len(removed) > 5 else "")
+            names = "・".join(c.kind for c in removed[:5]) + (self.tr(" 他 {n} 件").format(n=len(removed) - 5) if len(removed) > 5 else "")
             question = self.tr("表にない分類 {n} 件（{k}）を削除して取り込み。"
                                "記録のある分類は残り、取り込む前の分類体系は控えの JSON に保存").format(n=len(removed), k=names)
             if not ask_no(self, self.tr("分類体系の取り込み（置き換え）"), question, yes=self.tr("取り込み")):

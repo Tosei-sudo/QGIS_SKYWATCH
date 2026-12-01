@@ -319,7 +319,7 @@ class SpectralDock(PluginDock):
         top = QHBoxLayout()
         self.measure_button = QPushButton(_tr("取得"))
         self.measure_button.setCheckable(True)
-        self.measure_button.setToolTip(_tr("地図のクリックで取得（ほかの道具に切り替えたあとに戻す）"))
+        self.measure_button.setToolTip(_tr("地図のクリックで取得（他の道具に切り替えたあとに戻す）"))
         self.measure_button.toggled.connect(self._toggle_tool)
         self.mode = QComboBox()
         self.mode.addItem(_tr("クリックした点"), "point")

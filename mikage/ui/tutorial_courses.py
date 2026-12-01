@@ -181,8 +181,8 @@ def first_course(p) -> Course:
           target=lambda: p.button("使い方（ヘルプ）…") or p.toolbar,
           done=lambda _b: shown(p.help_window()), demo=lambda: p.trigger("使い方（ヘルプ）…"), ok="ヘルプが開きます"),
         S("8", "練習を終える・最初に戻す",
-          "練習を終えるときは、地図の上の <b>練習モードを終える</b> を押します（QGIS を閉じても本番に戻ります）。"
-          "<b>練習データを最初に戻す…</b> で、見本を最初の状態に戻せます。ほかのコースは <b>チュートリアル</b> から選びます。",
+          "練習を終えるときは、地図の上の <b>練習モードを終了</b> を押します（QGIS を閉じても本番に戻ります）。"
+          "<b>練習データを初期化…</b> で、見本を最初の状態に戻せます。ほかのコースは <b>チュートリアル</b> から選びます。",
           target=lambda: list(p.band.buttons.values()) if p.band is not None else None),
     ])
 
@@ -392,7 +392,7 @@ def obs_course(p) -> Course:
           target=lambda: [obs.table, obs.record_button], reveal=reveal(obs, "観測記録"),
           done=lambda _b: not obs.active, demo=lambda: obs.record_button.setChecked(False)),
         S("9-1", "完了を押す",
-          "見終わったら、分担の行の <b>完了</b> を押します。途中でやめて、ほかの人に任せるときは、完了 ではなく <b>手放す</b> を押します。",
+          "見終わったら、分担の行の <b>完了</b> を押します。途中でやめて、ほかの人に任せるときは、完了 ではなく <b>解除</b> を押します。",
           target=lambda: obs.assignment_bar.done_button if obs.assignment_bar.done_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=done_assignment,
           ok="分担の行が「担当者なし（自分の名前 さんが完了済み）」に変わります"),

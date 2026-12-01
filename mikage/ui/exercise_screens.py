@@ -126,7 +126,7 @@ class ExerciseList(QDialog):
         courses = list(dict.fromkeys(e.course for e in self.exercises if e.course))
         self.course.addItems([*courses, self.tr(ALL_COURSES)] if len(courses) > 1 else courses or [self.tr(ALL_COURSES)])
         top.addWidget(self.course)
-        self.mine = QCheckBox(self.tr("自分の担当の問題だけ"))
+        self.mine = QCheckBox(self.tr("自分の担当のみ"))
         self.mine.setChecked(any(e.roles for e in self.exercises))
         self.mine.setVisible(any(e.roles for e in self.exercises))
         top.addWidget(self.mine)
@@ -135,7 +135,7 @@ class ExerciseList(QDialog):
         where.setStyleSheet("color: #555;")
         top.addWidget(where)
         box.addLayout(top)
-        self.table = _table([self.tr("順"), self.tr("問題"), self.tr("種類"), self.tr("難しさ"), self.tr("形式"), self.tr("制限時間"),
+        self.table = _table([self.tr("順"), self.tr("問題"), self.tr("種類"), self.tr("難易度"), self.tr("形式"), self.tr("制限時間"),
                              self.tr("最高点"), self.tr("状態")])
         header = self.table.horizontalHeader()
         for c in range(self.table.columnCount()):
@@ -149,7 +149,7 @@ class ExerciseList(QDialog):
         self.detail.setStyleSheet("background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
         box.addWidget(self.detail)
         row = QHBoxLayout()
-        past = QPushButton(self.tr("これまでの結果…"))
+        past = QPushButton(self.tr("結果の履歴…"))
         past.clicked.connect(show_results)
         row.addWidget(past)
         row.addStretch(1)
@@ -215,7 +215,7 @@ class ExerciseList(QDialog):
             return
         taken = e.exam and exam_taken(self.results, e.key)
         self.start.setEnabled(not taken)
-        self.start.setText(self.tr("開始") if not tries_of(self.results, e.key) or e.exam else self.tr("もう一度"))
+        self.start.setText(self.tr("開始") if not tries_of(self.results, e.key) or e.exam else self.tr("再挑戦"))
         image = e.image_id or os.path.basename(e.image_source)
         before = f"（前の画像: {e.before_image_id or os.path.basename(e.before_image_source)}）" if e.type == CHANGE else ""
         limit = f"制限時間 {e.time_limit:g} 分・" if e.time_limit else ""
@@ -293,7 +293,7 @@ class ExerciseBar(QWidget):
         self.area.clicked.connect(self.area_pressed)
         self.quit = QPushButton(self.tr("取消"))
         self.quit.clicked.connect(self.quit_pressed)
-        self.submit = QPushButton(self.tr("提出して答え合わせ"))
+        self.submit = QPushButton(self.tr("提出・採点"))
         self.submit.setDefault(True)
         emphasize(self.submit)
         self.submit.clicked.connect(self.submit_pressed)
@@ -383,7 +383,7 @@ class ReviewWindow(QWidget):
         e = outcome.exercise
         show = e.show_answers
         self.setObjectName(REVIEW_NAME)
-        self.setWindowTitle(self.tr("答え合わせ【練習】"))
+        self.setWindowTitle(self.tr("採点結果【練習】"))
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 10)
@@ -479,7 +479,7 @@ class ReviewWindow(QWidget):
         if not show:
             self.table.hide()
             explain.hide()
-            hidden = QLabel(self.tr("この試験は、正解と解説を表示しない設定（点と合否だけ）"))
+            hidden = QLabel(self.tr("この試験は、正解と解説を表示しない設定（点と合否のみ）"))
             hidden.setWordWrap(True)
             box.addWidget(hidden)
         row = QHBoxLayout()
@@ -490,7 +490,7 @@ class ReviewWindow(QWidget):
         self.to_missed.clicked.connect(self.missed_pressed)
         row.addWidget(self.to_missed)
         row.addStretch(1)
-        self.again = QPushButton(self.tr("もう一度"))
+        self.again = QPushButton(self.tr("再挑戦"))
         self.again.setVisible(not e.exam)
         self.again.clicked.connect(self.again_pressed)
         self.next = QPushButton(self.tr("次の問題へ") if has_next else self.tr("問題の一覧へ"))
@@ -563,7 +563,7 @@ class MyResults(QDialog):
     def __init__(self, results: Sequence[dict], parent: Optional[QWidget] = None):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(self.tr("これまでの結果【練習】"))
+        self.setWindowTitle(self.tr("結果の履歴【練習】"))
         box = QVBoxLayout(self)
         tries = sorted(results, key=lambda r: r.get("finished") or "", reverse=True)
         self.table = _table([self.tr("日時"), self.tr("問題"), self.tr("形式"), self.tr("点"), self.tr("合否"), self.tr("時間"),
@@ -584,7 +584,7 @@ class MyResults(QDialog):
             for c, cell in enumerate(cells):
                 self.table.setItem(r, c, cell)
         elsewhere = any(t.get("fromTable") for t in tries)
-        box.addWidget(QLabel(self.tr("解いた問題（新しい順。組織の結果の表から、ほかの PC で解いたものも）") if elsewhere
+        box.addWidget(QLabel(self.tr("解いた問題（新しい順。組織の結果の表から、他の PC で解いたものも）") if elsewhere
                              else self.tr("この PC で解いた問題（新しい順）")))
         box.addWidget(self.table, 1)
         box.addWidget(QLabel(self.tr("<b>取り違えやすい組み合わせ</b>（正しい種別 → 答えた種別、回数）")))

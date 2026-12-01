@@ -194,7 +194,7 @@ class AnalysisDock(PluginDock):
 
         # ---- かんたん集計 / SQL ----
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._builder_page(), self.tr("かんたん集計"))
+        self.tabs.addTab(self._builder_page(), self.tr("簡易集計"))
         sql_page = QWidget()
         sl = QVBoxLayout(sql_page)
         self.sql = QPlainTextEdit()

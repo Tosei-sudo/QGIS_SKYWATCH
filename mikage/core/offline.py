@@ -264,7 +264,7 @@ class OfflineWork:
 
     def release(self) -> None:
         """
-        Its file let go until use_file (練習データを最初に戻す: the practice's
+        Its file let go until use_file (練習データを初期化: the practice's
         is thrown away and made again): closed, and not opened again by what
         asks meanwhile (another thread's read, the status bar): Windows would
         refuse to delete it then.

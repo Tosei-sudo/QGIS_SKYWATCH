@@ -171,13 +171,13 @@ def _bullets(lines: Sequence[str]) -> QLabel:
 
 
 class StartDialog(QDialog):
-    """「練習モードを始める」: what happens, whether to make the sample again with today's dates, and to open チュートリアル after."""
+    """「練習モードを開始」: what happens, whether to make the sample again with today's dates, and to open チュートリアル after."""
 
     def __init__(self, parent=None, builtin: bool = True, created: Optional[int] = None, now: Optional[datetime] = None,
                  from_production: str = "", tutorial: bool = False, exercises: bool = False):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(self.tr("練習モードを始める"))
+        self.setWindowTitle(self.tr("練習モードを開始"))
         box = QVBoxLayout(self)
         box.setContentsMargins(18, 16, 18, 14)
         title = QLabel(self.tr("<b>練習モードを開始</b>"))
@@ -192,23 +192,23 @@ class StartDialog(QDialog):
         box.addWidget(_bullets([
             data,
             *read,
-            self.tr("地図は新しいプロジェクトに変更。いまのプロジェクトに未保存の変更があれば、先に保存を確認"),
+            self.tr("地図は新しいプロジェクトに変更。現在のプロジェクトに未保存の変更があれば、先に保存を確認"),
             self.tr("通報のメールはメールソフトを開かずに画面に表示し、ファイルは練習用のフォルダに出力"),
             self.tr("担当は練習中だけ切り替え（終えると元に戻る）"),
-            self.tr("「練習モードを終える」を押すか QGIS を閉じると本番に戻る。練習データは次の練習まで残る"),
+            self.tr("「練習モードを終了」を押すか QGIS を閉じると本番に戻る。練習データは次の練習まで残る"),
         ]))
         #: Made again with today's dates (the sample's images are of the days before it was made).
         self.renew = QCheckBox()
         if builtin and created is not None:
             made = datetime.fromtimestamp(created / 1000)
             days = ((now or datetime.now()).date() - made.date()).days
-            self.renew.setText(self.tr("練習データを今日の日付で作り直し（{d} に作ったもの。練習で記録したものは消える）")
+            self.renew.setText(self.tr("練習データを今日の日付で再作成（{d} に作ったもの。練習で記録したものは消える）")
                                .format(d=made.strftime("%Y-%m-%d")))
             self.renew.setChecked(days >= 7)
             box.addWidget(self.renew)
         else:
             self.renew.hide()
-        self.first = QLabel(self.tr("初めてなので、練習用の画像と背景地図を作成（数秒〜十数秒）")) if builtin and created is None else None
+        self.first = QLabel(self.tr("初回のため、練習用の画像と背景地図を作成（数秒〜十数秒）")) if builtin and created is None else None
         if self.first is not None:
             box.addWidget(self.first)
         #: The courses offered once it has started (ticked by 「チュートリアル…」, and the first time); by 「判読の練習…」

@@ -243,7 +243,7 @@ class Chat(Feature):
         feature = reading.operation.feature
         if run is None or (feature and not self.host.allows(tr(feature))):
             # (A card stays in the chat: pressed after the roles in use changed, the operation is as those allow now.)
-            raise RuntimeError(errors.tagged(tr("{o} はいまは使えない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
+            raise RuntimeError(errors.tagged(tr("{o} は現在は使えない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
         if "sensors" in reading.operation.slots:
             reading.catalog_sensors = self._catalog_sensors(reading.sensors)
         return run(reading, place)

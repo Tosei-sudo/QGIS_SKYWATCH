@@ -56,7 +56,7 @@ class AreaCategoryForm(QDialog):
         self.name_en = QLineEdit(category.name_en if category else "")
         form.addRow(self.tr("英語名"), self.name_en)
         self.parent_select = QComboBox()
-        self.parent_select.addItem(self.tr("（いちばん上）"), "")
+        self.parent_select.addItem(self.tr("（最上位）"), "")
         below = descendants(self.categories, category.id) if category else set()
         for depth, c in category_tree(self.categories):
             if category is not None and (c.id.casefold() == category.id.casefold() or c.id.casefold() in below):

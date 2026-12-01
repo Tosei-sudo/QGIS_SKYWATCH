@@ -52,9 +52,9 @@ def test_what_each_role_sees():
     assert roles.allows("観測記録", ["NIGHT"]) and not roles.allows("監査ログ…", ["NIGHT"])
     # 判読練習の指導者: makes the exercises from the records (the observation dock too) and reads everyone's results.
     instructor = ["INSTRUCTOR"]
-    assert roles.allows("判読の練習の問題を作る…", instructor) and roles.allows("判読の練習の成績…", instructor)
+    assert roles.allows("判読の練習の問題を作成…", instructor) and roles.allows("判読の練習の成績…", instructor)
     assert roles.allows("観測記録", instructor) and not roles.allows("撮像計画ファイル出力", instructor)
-    assert not roles.allows("判読の練習の問題を作る…", observer) and not roles.allows("判読の練習の成績…", ["INTERPRETER"])
+    assert not roles.allows("判読の練習の問題を作成…", observer) and not roles.allows("判読の練習の成績…", ["INTERPRETER"])
     # Every Processing tool that is a feature is listed.
     assert set(roles.ALGORITHM_FEATURES.values()) <= set(roles.FEATURES)
 
@@ -125,4 +125,4 @@ def test_practice_catalogs_in_production_are_for_instructors_who_chose_it_only()
     assert not roles.allows(roles.PRACTICE_CATALOGS, ["OBSERVER"])
     assert not roles.allows(roles.PRACTICE_CATALOGS, [])
     # (Without any role, the others still all but the administrators')
-    assert roles.allows("判読の練習の問題を作る…", []) and not roles.allows("監査ログ…", [])
+    assert roles.allows("判読の練習の問題を作成…", []) and not roles.allows("監査ログ…", [])

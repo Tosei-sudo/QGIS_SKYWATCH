@@ -772,7 +772,7 @@ class CopyQueue:
         except OSError:
             self._given_up[place_key(path)] = (why, -1, 0.0)
         _log(f"{os.path.basename(path)} はこの QGIS ではもうコピーしない（{why}）。共有フォルダの画像が変わったら"
-             "またコピーする（空き不足は「使っていないコピーを消去」でも）")
+             "またコピーする（空き不足は「未使用のコピーを消去」でも）")
 
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded)."""

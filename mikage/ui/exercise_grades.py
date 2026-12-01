@@ -89,7 +89,7 @@ class GradesDialog(QDialog):
         self.period.addItems([self.tr(p) for p, _d in PERIODS])
         top.addWidget(self.period)
         self.best = QCheckBox(self.tr("一人一問の最高点"))
-        self.best.setToolTip(self.tr("外すと、いちばん新しい点"))
+        self.best.setToolTip(self.tr("外すと、最新の点"))
         self.best.setChecked(True)
         top.addWidget(self.best)
         top.addStretch(1)
@@ -151,10 +151,10 @@ class GradesDialog(QDialog):
         tries = self.chosen_results()
         table = grades(tries, self.columns, course, best=self.best.isChecked())
         self.table_now = table
-        heads = [self.tr("解いた人")]
+        heads = [self.tr("解答者")]
         for i, c in enumerate(table.columns):
             heads.append(f"{i + 1}{'（試）' if c.exam else ''}")
-        heads.append(self.tr("進み具合"))
+        heads.append(self.tr("進捗"))
         self.grid.clear()
         self.grid.setColumnCount(len(heads))
         self.grid.setHorizontalHeaderLabels(heads)

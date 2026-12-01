@@ -65,9 +65,9 @@ class AssignmentBar(QWidget):
         self.label.setWordWrap(True)
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         row.addWidget(self.label, 1)
-        self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、ほかの人が担当中のときは担当できない）"), self.take)
+        self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当できない）"), self.take)
         self.done_button = self._button(self.tr("完了"), self.tr("この画像の担当を完了に"), lambda: self.set_status(DONE))
-        self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（ほかの人が担当できる）"), self.give_back)
+        self.release_button = self._button(self.tr("解除"), self.tr("この画像の担当を解除（他の人が担当できる）"), self.give_back)
         self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.open_handover(0))
         self.setVisible(False)
 
@@ -345,7 +345,7 @@ class AssignmentBar(QWidget):
         self.label.setStyleSheet(style)
         busy = self._writing is not None or self.claiming is not None
         self.take_button.setVisible(image is not None and x is None)
-        self.take_button.setText(self.tr("一緒に担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))
+        self.take_button.setText(self.tr("共同担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))
         self.done_button.setVisible(mine)
         self.release_button.setVisible(mine)
         for b in (self.take_button, self.done_button, self.release_button):

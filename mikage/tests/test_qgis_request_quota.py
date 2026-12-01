@@ -70,18 +70,18 @@ def test_the_day_kept_within_the_quota_and_scenes_marked_not_counted(plugin, mon
     assert window.shot_model.item(0, SHOT_COLUMNS.index("状態")).text() == "見込み"
     assert window.shot_model.item(0, SHOT_COLUMNS.index("対象日")).text() == jst_day(T).isoformat()
 
-    # 数えない…: the scenes and why, on the shot layer (never on the image catalog).
+    # 除外…: the scenes and why, on the shot layer (never on the image catalog).
     window.shot_table.selectRow(0)
     assert window.uncount_button.isEnabled() and not window.count_button.isEnabled()
     monkeypatch.setattr(quota_dialog.UncountedDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
     window.uncount()
-    assert wait_for(lambda: window.task is None and "数えないに" in window.status.text()), window.status.text()
+    assert wait_for(lambda: window.task is None and "上限から除外" in window.status.text()), window.status.text()
     shot = fake.layers[shots_test.SHOTS].rows[0]["attributes"]
     assert (shot["UNCOUNTED_SCENES"], shot["UNCOUNTED_REASON"]) == (1, "ノイズ")
     assert (cell("見込み"), cell("残り")) == ("", "1")
     window.shot_table.selectRow(0)
     window.count_again()
-    assert wait_for(lambda: window.task is None and "を「数える」に変更" in window.status.text()), window.status.text()
+    assert wait_for(lambda: window.task is None and "の除外を解除" in window.status.text()), window.status.text()
     shot = fake.layers[shots_test.SHOTS].rows[0]["attributes"]
     assert shot["UNCOUNTED_SCENES"] is None and shot["UNCOUNTED_REASON"] is None
     window.close()

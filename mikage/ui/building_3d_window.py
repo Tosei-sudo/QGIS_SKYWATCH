@@ -115,8 +115,8 @@ class Building3DWindow(QWidget):
             looks.addWidget(b)
         looks.addStretch(1)
         left.addLayout(looks)
-        hint = QLabel(self.tr("ドラッグ: 回す　ホイール: 寄る　右ドラッグ・Shift＋ドラッグ: 動かす　"
-                              "オレンジの丸と四角: つまんで直す　壁をダブルクリック: 口を足す"))
+        hint = QLabel(self.tr("ドラッグ: 回転　ホイール: 拡大・縮小　右ドラッグ・Shift＋ドラッグ: 移動　"
+                              "オレンジの丸と四角: ドラッグで変形　壁をダブルクリック: 開口部を追加"))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: palette(mid);")
         left.addWidget(hint)
@@ -187,7 +187,7 @@ class Building3DWindow(QWidget):
         form.addRow(self.tr("階数"), self.levels)
         fields.addLayout(form)
 
-        openings = QGroupBox(self.tr("口（扉・窓）"))
+        openings = QGroupBox(self.tr("開口部（扉・窓）"))
         ol = QVBoxLayout(openings)
         self.table = QTableWidget(0, len(OPENING_COLUMNS))
         self.table.setHorizontalHeaderLabels([self.tr(c) for c in OPENING_COLUMNS])
@@ -204,8 +204,8 @@ class Building3DWindow(QWidget):
         self.table.itemSelectionChanged.connect(self._row_chosen)
         ol.addWidget(self.table)
         add_row = QHBoxLayout()
-        self.add_button = QPushButton(self.tr("口を足す"))
-        self.add_button.setToolTip(self.tr("いま見えている壁の真ん中に扉を足す（壁をダブルクリックでもその場所に足せる）"))
+        self.add_button = QPushButton(self.tr("開口部を追加"))
+        self.add_button.setToolTip(self.tr("表示中の壁の中央に扉を追加（壁のダブルクリックでもその場所に追加）"))
         self.add_button.clicked.connect(lambda: self.add_opening(self.view.facing_edge(), 0.5))
         add_row.addWidget(self.add_button)
         self.opening_hint = QLabel()
@@ -214,7 +214,7 @@ class Building3DWindow(QWidget):
         ol.addLayout(add_row)
         fields.addWidget(openings, 1)
 
-        fields.addWidget(QLabel(self.tr("確認のもと（変更の記録に残る）")))
+        fields.addWidget(QLabel(self.tr("確認の根拠（変更の記録に残る）")))
         self.source = QLineEdit()
         self.source.setPlaceholderText(self.tr("例: 画像 ID（影の長さ）・図面・現地の報告"))
         fields.addWidget(self.source)
@@ -269,8 +269,8 @@ class Building3DWindow(QWidget):
             self.raise_()
             self.activateWindow()
             return True
-        if ask and self.dirty() and not ask_no(self, self.tr(TITLE), self.tr("「{b}」の保存していない変更を捨てて「{n}」を開く").format(
-                b=self.model.building.label, n=building.label), yes=self.tr("捨てて開く")):
+        if ask and self.dirty() and not ask_no(self, self.tr(TITLE), self.tr("「{b}」の未保存の変更を破棄して「{n}」を開く").format(
+                b=self.model.building.label, n=building.label), yes=self.tr("破棄して開く")):
             return False
         self.loading = building.id
         self.setWindowTitle(self.tr("立体の編集 — {b}（{i}）").format(b=building.label, i=building.id))
@@ -281,7 +281,7 @@ class Building3DWindow(QWidget):
         if openings is not None and rows is not None:
             self._opened(building, openings, rows)
             return True
-        self.status.setText(self.tr("口と 3D を読み込み中…"))
+        self.status.setText(self.tr("開口部と 3D を読み込み中…"))
         self._enable(False)
         s, client = self.dock.settings, self.dock.context.esri()
 
@@ -295,7 +295,7 @@ class Building3DWindow(QWidget):
         def failed(message: str) -> None:
             if self.loading == building.id:
                 self._opened(building, [], [])
-                self.result.setText(self.tr("口と 3D を読めなかった（口なしで開いた）: {m}").format(m=message))
+                self.result.setText(self.tr("開口部と 3D を読めなかった（開口部なしで開いた）: {m}").format(m=message))
 
         self.read_task = run_task(self.tr("立体の読み込み"), work, done, failed, hidden=True)
         return True
@@ -370,16 +370,16 @@ class Building3DWindow(QWidget):
             self.banner.setText(self.tr("この建物には 3D の表に別に作った立体があります（出典: {s}）。数値で保存すると、その立体を置き換えます"
                                         "（保存の前に聞きます）。置き換えなければ、台帳の高さだけを保存できます。")
                                 .format(s="・".join(dict.fromkeys(r.source or self.tr("出典なし") for r in pro))))
-        source = self.tr("形のもと: 数値から") + (self.tr("（保存すると 3D の表の立体を置き換える）") if pro else "")
+        source = self.tr("形状の出典: 数値") + (self.tr("（保存すると 3D の表の立体を置き換える）") if pro else "")
         changed = m.differences(self.initial) if self.initial is not None else []
         self.status.setText(self.tr("LOD {lod}　{s}").format(lod=made.lod, s=source)
                             + (self.tr("　変更: {c}").format(c="・".join(self.tr(c) for c in changed)) if changed else ""))
         notes = list(made.notes)
         if m.off_wall:
-            notes.append(self.tr("壁にない口 {n} 件はそのまま（外形の壁から 1 m 以上離れている）").format(n=len(m.off_wall)))
+            notes.append(self.tr("壁にない開口部 {n} 件はそのまま（外形の壁から 1 m 以上離れている）").format(n=len(m.off_wall)))
         self.notes.setText("。".join(notes))
         self.notes.setVisible(bool(notes))
-        self.opening_hint.setText(self.tr("行を選ぶと図で光る") if m.openings else self.tr("壁をダブルクリックでも足せる"))
+        self.opening_hint.setText(self.tr("行を選択すると図で強調") if m.openings else self.tr("壁のダブルクリックでも追加"))
 
     def _fill_openings(self) -> None:
         m = self.model
@@ -407,7 +407,7 @@ class Building3DWindow(QWidget):
             self.table.setCellWidget(i, 4, state)
             drop = QToolButton()
             drop.setText("×")
-            drop.setToolTip(self.tr("この口を消す（保存で口の表から削除）"))
+            drop.setToolTip(self.tr("この開口部を消す（保存で開口部の表から削除）"))
             drop.clicked.connect(lambda _on=False, oid=o.id: self.remove_opening(oid))
             self.table.setCellWidget(i, 5, drop)
         self.table.blockSignals(False)
@@ -547,10 +547,10 @@ class Building3DWindow(QWidget):
         pro = self.pro_rows()
         box = QMessageBox(QMessageBox.Icon.Question, self.tr(TITLE), plain_tip(self.tr(
             "「{b}」には 3D の表に別に作った立体があります（出典: {s}）。数値で保存すると、その立体を数値から作った形に置き換えます。"
-            "置き換えなければ、台帳の高さ（棟・軒・階数）と口だけを保存します（見通しはその立体の軒と屋根を台帳の高さに上げ下げする）。")
+            "置き換えなければ、台帳の高さ（棟・軒・階数）と開口部のみを保存します（見通しはその立体の軒と屋根を台帳の高さに上げ下げする）。")
             .format(b=self.model.building.label, s="・".join(dict.fromkeys(r.source or self.tr("出典なし") for r in pro)))), parent=self)
         replace_button = box.addButton(self.tr("置き換えて保存"), QMessageBox.ButtonRole.AcceptRole)
-        heights = box.addButton(self.tr("台帳の高さだけ保存"), QMessageBox.ButtonRole.ActionRole)
+        heights = box.addButton(self.tr("台帳の高さのみ保存"), QMessageBox.ButtonRole.ActionRole)
         cancel = box.addButton(CANCEL, QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(cancel)
         box.setEscapeButton(cancel)
@@ -570,7 +570,7 @@ class Building3DWindow(QWidget):
             return False
         pro = self.pro_rows()
         if not m.differences(self.initial) and not (pro and heights_only is False):
-            self.result.setText(self.tr("変えたところはない（何も書かない）"))
+            self.result.setText(self.tr("変更なし（保存しない）"))
             return False
         if heights_only is None:
             heights_only = False
@@ -625,8 +625,8 @@ class Building3DWindow(QWidget):
         self.deleteLater()
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
-        if self.dirty() and not ask_no(self, self.tr(TITLE), self.tr("「{b}」の保存していない変更を捨てて閉じる").format(
-                b=self.model.building.label), yes=self.tr("捨てて閉じる")):
+        if self.dirty() and not ask_no(self, self.tr(TITLE), self.tr("「{b}」の未保存の変更を破棄して閉じる").format(
+                b=self.model.building.label), yes=self.tr("破棄して閉じる")):
             event.ignore()
             return
         # Opened again: read again.

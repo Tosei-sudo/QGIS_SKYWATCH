@@ -16,7 +16,7 @@ work of looking at what came in, one after another.
   of the catalog's `footprintLayers` over the image, all of them, kept with
   the notice once read.
 * 「開く」 opens the image, goes to the map and zooms to it (read);
-  「地図で見る」 goes to its footprint; 「既読」 as in the 通知 dock, whose
+  「地図に表示」 goes to its footprint; 「既読」 as in the 通知 dock, whose
   list this is (the same notices; deleting only there).
 
 Every image matching a watch is listed, those already there when it was set
@@ -321,7 +321,7 @@ class NoticeCard(QFrame):
                 ("open", self.tr("開く"), self.tr("画像をレイヤーとして開き、地図に切り替えて画像へ移動（既読に）。"
                                                  "画像ファイルの一覧があればチェックしたものを。カードのダブルクリックでも")),
                 ("record", self.tr("ファイルなしで記録"), self.tr("画像ファイルなしのカタログの画像を観測記録の画像一覧へ（ID・撮像日時・範囲はカタログから）")),
-                ("map", self.tr("地図で見る"), self.tr("地図に切り替えて画像の範囲へ移動（既読に）")),
+                ("map", self.tr("地図に表示"), self.tr("地図に切り替えて画像の範囲へ移動（既読に）")),
                 ("read", self.tr("既読"), self.tr("既読に変更"))]:
             # No 「削除」 on the card (tsudo, 2026-11-14: 用語が混乱する); the 通知 dock still has it.
             button = QPushButton(text)
@@ -378,7 +378,7 @@ class NoticeCard(QFrame):
             record = record_of(notice.feature, catalog.fields)
             rows += [(c.label, cell_text(record, c.key)) for c in list_columns(catalog) if c.key != "id"]
         else:
-            rows += [(self.tr("カタログ"), notice.catalog_label + self.tr("（いまは使われていないカタログ）")),
+            rows += [(self.tr("カタログ"), notice.catalog_label + self.tr("（現在は使われていないカタログ）")),
                      (self.tr("撮像日時"), time_text(notice.acquired)), (self.tr("センサー"), notice.sensor)]
         text = _rows_html([(label, value) for label, value in rows if value])
         self.attributes.setText(text)
@@ -1184,7 +1184,7 @@ class NoticeFeed(QWidget):
         return layers
 
     def see_on_map(self, notice: WatchNotice) -> None:
-        """「地図で見る」: the map in front at the image's footprint, flashed (read)."""
+        """「地図に表示」: the map in front at the image's footprint, flashed (read)."""
         self.show_map()
         moved = self.dock.zoom_to_notices([notice])
         self.dock.mark([notice.id])

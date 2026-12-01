@@ -284,7 +284,7 @@ class RequestForm(QDialog):
         self.times_max.setRange(0, 24)
         self.times_max.setSpecialValueText(self.tr("下限と同じ"))
         self.times_max.setSuffix(self.tr(" 回以下"))
-        self.times_max.setToolTip(self.tr("下限を超える回は、ほかの依頼を置いたあとの空いた枠で出す。空欄（0）なら下限と同じ回数だけ"))
+        self.times_max.setToolTip(self.tr("下限を超える回は、他の依頼を置いたあとの空いた枠で出す。空欄（0）なら下限と同じ回数だけ"))
         self.times_gap = _optional(0, 24, self.tr(" 時間"), 1)
         self.times_gap.setSpecialValueText(self.tr("間隔 1 時間"))
         self.times_gap.setToolTip(self.tr("同じ日の回と回の間の最短の間隔（既定 1 時間: 別のパスになる）"))
@@ -462,7 +462,7 @@ class RequestForm(QDialog):
         self.follow_check.clicked.connect(self._follow_clicked)
         self.previous_button = QPushButton(self.tr("前回と同じ条件"))
         self.previous_button.clicked.connect(lambda _on=False: self.same_as_before())
-        self.unlink_button = QPushButton(self.tr("紐付けを外す"))
+        self.unlink_button = QPushButton(self.tr("紐付けを解除"))
         self.unlink_button.setToolTip(self.tr("地域との紐付けを外す（範囲はそのまま）"))
         self.unlink_button.clicked.connect(lambda _on=False: self.set_link("", False))
         for w in (self.area_button, self.link_label, self.follow_check, self.previous_button, self.unlink_button):
@@ -475,7 +475,7 @@ class RequestForm(QDialog):
         # 撮像機会 (改修案 7): how often the satellites can take it as written, counted in the background; red when never.
         self.chances_label = plain_label(QLabel())
         self.chances_label.setWordWrap(True)
-        self.chances_label.setToolTip(self.tr("いまの範囲・期間・条件で通る衛星のパス（今後 {d} 日まで、雲は見ない）。"
+        self.chances_label.setToolTip(self.tr("現在の範囲・期間・条件で通る衛星のパス（今後 {d} 日まで、雲は見ない）。"
                                               "定点は繰り返しの日だけ数える").format(d=FORM_DAYS))
         self.chances_label.setVisible(False)
         al.addWidget(self.chances_label)

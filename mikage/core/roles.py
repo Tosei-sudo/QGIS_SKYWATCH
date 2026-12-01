@@ -77,7 +77,7 @@ FEATURES: dict[str, frozenset] = {
     "requests.edit": frozenset({REQUEST, PLAN}),
     #: 依頼グループ: 新規・編集・上へ・下へ・削除 (the list for everyone; tsudo 2026-11-23: as adding requests).
     "request_groups.edit": frozenset({REQUEST, PLAN}),
-    #: 見通し: 口と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
+    #: 見通し: 開口部と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
     "sight.edit": frozenset({PLAN, OBSERVE}),
     #: 建物台帳: 建物の新規・編集・外形・出典の値に戻す・削除 (tsudo 2026-11-29: as 見通し's openings, 計画担当と判読担当).
     "building.edit": frozenset({PLAN, OBSERVE}),
@@ -111,7 +111,7 @@ FEATURES: dict[str, frozenset] = {
     #: AI 結果: 「確認結果で追加学習…」.
     "ai_results.train": frozenset({TRAIN}),
     # 判読練習の指導
-    "判読の練習の問題を作る…": frozenset({INSTRUCT}),
+    "判読の練習の問題を作成…": frozenset({INSTRUCT}),
     "判読の練習の成績…": frozenset({INSTRUCT}),
     #: 画像カタログ: the catalogs shown while practising only (imageCatalogs[].mode "training"), in production too
     #: (the exercises' images).

@@ -245,7 +245,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     assert wheres and all(f"IMAGE_ID = '{image.id}'" in w for w in wheres)
     dock.render()
     assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。一緒に担当できる"
-    assert bar.take_button.isVisible() and bar.take_button.text() == "一緒に担当" and not bar.done_button.isVisible()
+    assert bar.take_button.isVisible() and bar.take_button.text() == "共同担当" and not bar.done_button.isVisible()
     dock.set_active(True)
     assert wait_for(lambda: dock.active)
     assert sorted(r["attributes"]["ASSIGNEE"] for r in work.rows) == ["田中", "鈴木"]

@@ -104,7 +104,7 @@ class LayerPins(QObject):
         action.setObjectName("mikagePinTop")
         action.setCheckable(True)
         action.setChecked(all(pinned_layers.is_pinned(n) for n in nodes))
-        action.setToolTip(tr("いつもレイヤーパネルの一番上に置き、地図でほかのレイヤーの上に描く。新しいレイヤーはこの下に入る"))
+        action.setToolTip(tr("いつもレイヤーパネルの一番上に置き、地図で他のレイヤーの上に描く。新しいレイヤーはこの下に入る"))
         action.triggered.connect(lambda on: self.pin(nodes, on))
         after = _after_moves(menu)
         if after is not None:

@@ -115,12 +115,12 @@ def test_it_practises_from_the_start_and_cannot_end(plugin):
     assert p.context.config.user_roles is None
     assert session.production is not None and session.production.source == shipped
     # Not ended: no entry, no button, and asked anyway, refused.
-    for text in ("練習モードを始める", "練習モードを終える", "判読の練習の問題を作る…", "判読の練習の成績…", "監査ログ…", "機能の使われ方…"):
+    for text in ("練習モードを開始", "練習モードを終了", "判読の練習の問題を作成…", "判読の練習の成績…", "監査ログ…", "機能の使われ方…"):
         assert not p.allows(text), text
-    assert not training._actions["練習モードを終える"].isVisible() and not training._actions["練習モードを始める"].isVisible()
+    assert not training._actions["練習モードを終了"].isVisible() and not training._actions["練習モードを開始"].isVisible()
     assert training._actions["チュートリアル…"].isVisible() and training._actions["判読の練習…"].isVisible()
     band = iface.canvas.findChild(training_mode.TrainingBand)
-    assert band is not None and "練習モードを終える" not in band.buttons and "チュートリアル" in band.buttons
+    assert band is not None and "練習モードを終了" not in band.buttons and "チュートリアル" in band.buttons
     assert not p.end_training() and training_io.active() is session
     # No audit log at all (nothing of the production done).
     assert p.audit is None

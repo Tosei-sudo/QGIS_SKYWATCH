@@ -335,7 +335,7 @@ class ViewPart:
             before = match_parts(seen[-2].parts, defs) if len(seen) >= 2 else {}
             self.flow_plan.set_plan(plan, front_of(path_of(flow.kind)))
             self.flow_plan.set_values(now, [d.id for d in defs if part_changed(now.get(d.id), before.get(d.id))])
-            self.flow_plan.setToolTip(tr("いまの平面図（{t} の記録。! は前の記録から変わった部品）").format(t=local_time(time_key(seen[-1]))))
+            self.flow_plan.setToolTip(tr("現在の平面図（{t} の記録。! は前の記録から変わった部品）").format(t=local_time(time_key(seen[-1]))))
         self.flow_plan.setVisible(bool(shown and seen))
         self.steps_table.setRowCount(0)
         self._steps = flow.steps

@@ -122,7 +122,7 @@ def test_the_states_it_went_through(plugin):
     assert dock.choose("BLD-1")
     assert wait_for(lambda: dock.states.rowCount() == 3 and not dock._tasks, 10000)
     rows = [[dock.states.item(r, c).text() for c in range(4)] for r in range(3)]
-    assert [r[1] for r in rows] == [bl.BUILDING_UP, bl.IN_USE, "解体済み（いま）"]
+    assert [r[1] for r in rows] == [bl.BUILDING_UP, bl.IN_USE, "解体済み（現在）"]
     assert rows[0][0] == "（不明）" and rows[2][2:] == ["画像 B", "佐藤"] and rows[2][0] == bl.day_text(now - DAY)
     assert "状態の移り変わり: 建設中 → 使用中 → 解体済み" in dock.detail.text()
     assert dock.lower_tabs.isTabVisible(dock.states_tab)

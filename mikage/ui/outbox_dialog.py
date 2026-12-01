@@ -62,7 +62,7 @@ class OutboxDialog(QDialog):
         layout = QVBoxLayout(self)
         note = QLabel(tr("まだ送っていない変更の一覧（この PC に保管）。オフライン中の作業と、保存に失敗した観測記録を表示。"
                          "「送信」は選んだもの（選んでいなければ、要確認以外のすべて）を送信。"
-                         "「要確認」はほかの人が先に変更した記録なので、「フォームで開く」で確認してから保存"))
+                         "「要確認」は他の人が先に変更した記録なので、「フォームで開く」で確認してから保存"))
         note.setWordWrap(True)
         layout.addWidget(note)
         self.tree = QTreeWidget()

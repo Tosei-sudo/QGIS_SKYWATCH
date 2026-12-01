@@ -295,8 +295,8 @@ class NoticesDock(PluginDock):
             bar.pushInfo(TITLE, text)
             return
         widget = bar.createMessage(TITLE, text)
-        button = QPushButton(self.tr("見る"))
-        button.setToolTip(self.tr("新着画像を地図の場所の大きな画面（カード）で見る"))
+        button = QPushButton(self.tr("表示"))
+        button.setToolTip(self.tr("新着画像を地図の場所の大きな画面（カード）で表示"))
 
         def look() -> None:
             self.show_feed()
@@ -423,7 +423,7 @@ class NoticesDock(PluginDock):
                 continue
             catalog = self.catalog_of_notice(n)
             if catalog is None:
-                problems.append(self.tr("{id} のカタログはいまは使われていない（管理者に連絡: imageCatalogs）").format(id=n.image_id))
+                problems.append(self.tr("{id} のカタログは現在は使われていない（管理者に連絡: imageCatalogs）").format(id=n.image_id))
                 continue
             record = record_of(n.feature, catalog.fields)
             if not catalog.image_files:
@@ -470,7 +470,7 @@ class NoticesDock(PluginDock):
         opened: list = []
         notice = next(iter(self.complete([notice])), notice)
         if catalog is None:
-            problems.append(self.tr("{id} のカタログはいまは使われていない（管理者に連絡: imageCatalogs）").format(id=notice.image_id))
+            problems.append(self.tr("{id} のカタログは現在は使われていない（管理者に連絡: imageCatalogs）").format(id=notice.image_id))
         else:
             record = record_of(notice.feature, catalog.fields)
             try:

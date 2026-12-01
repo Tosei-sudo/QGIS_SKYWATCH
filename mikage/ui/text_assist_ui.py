@@ -205,7 +205,7 @@ class NoteTidy(_TaskButton):
                  root: Callable[[], str] = lambda: "", parent: Optional[QObject] = None):
         super().__init__(assistant, QToolButton(), ProposalPanel(), parent or edit)
         button = self.button
-        button.setText(self.tr("整える"))
+        button.setText(self.tr("整形"))
         button.setToolTip(self.tr("備考を判読記録の文体と単語集の語に整えた案を、欄の下に表示（この PC の小さな生成 AI）。"
                                   "「置き換え」を押すまで備考は変わらない"))
         self.edit = edit
@@ -292,7 +292,7 @@ class NoteFields(_TaskButton):
     def __init__(self, edit: QLineEdit, assistant, form, parent: Optional[QObject] = None):
         super().__init__(assistant, QToolButton(), ProposalPanel(), parent or edit)
         button = self.button
-        button.setText(self.tr("項目を拾う"))
+        button.setText(self.tr("項目を抽出"))
         button.setToolTip(self.tr("備考から種別・活動・確度・長さ・幅・向き・モノを拾い、空いている欄に入れる案を表示。「欄に入力」を押すまで欄は変わらない"))
         self.panel.replace_button.setText(self.tr("欄に入力"))
         self.edit = edit
@@ -555,7 +555,7 @@ class SummaryDialog(QDialog):
                  parent: Optional[QWidget] = None):
         super().__init__(parent)
         fit_text(self)
-        self.setWindowTitle(self.tr("まとめ（文章の手伝い）"))
+        self.setWindowTitle(self.tr("要約（文章の手伝い）"))
         self.assistant = assistant
         self.source = summary_source(records, when)
         self.count = len(records)
@@ -574,7 +574,7 @@ class SummaryDialog(QDialog):
         row.addStretch(1)
         self.copy_button = QPushButton(self.tr("コピー"))
         self.copy_button.clicked.connect(lambda _on=False: self.copy())
-        self.again_button = QPushButton(self.tr("作り直す"))
+        self.again_button = QPushButton(self.tr("再作成"))
         self.again_button.clicked.connect(lambda _on=False: self.start())
         close = QPushButton(self.tr("閉じる"))
         close.clicked.connect(self.close)

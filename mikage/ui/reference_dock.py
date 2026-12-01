@@ -152,7 +152,7 @@ class ReferenceForm(QDialog):
         self.area_button.clicked.connect(lambda: self.choose_area())
         self.area_button.setEnabled(dock.area_book() is not None and dock.area_book().settings is not None)
         centre = QPushButton(self.tr("地図の中心"))
-        centre.setToolTip(self.tr("いまの地図の中心を地点にする"))
+        centre.setToolTip(self.tr("現在の地図の中心を地点にする"))
         centre.clicked.connect(self.use_centre)
         clear = QPushButton(self.tr("消去"))
         clear.setToolTip(self.tr("地点と地名をなしにする"))
@@ -168,7 +168,7 @@ class ReferenceForm(QDialog):
         self.links = QListWidget()
         self.links.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.links.setMaximumHeight(90)
-        self.unlink_button = QPushButton(self.tr("紐付けを外す"))
+        self.unlink_button = QPushButton(self.tr("紐付けを解除"))
         self.unlink_button.setToolTip(self.tr("選んだ紐付けを外す（イベント・モノ・記録そのものは残る）"))
         self.unlink_button.clicked.connect(lambda: self.unlink())
         holder = QVBoxLayout()
@@ -471,14 +471,14 @@ class ReferenceDock(PluginDock):
         for days, label in PERIODS:
             self.period.addItem(self.tr(label), days)
         self.period.setCurrentIndex(self.period.findData(DEFAULT_DAYS))
-        self.period.setToolTip(self.tr("出来事の日時がこの期間の参考情報を一覧に出す"))
+        self.period.setToolTip(self.tr("出来事の日時がこの期間の参考情報を一覧に表示"))
         self.period.currentIndexChanged.connect(lambda _i: self.reload())
         self.search = QLineEdit()
         self.search.setPlaceholderText(self.tr("題名・要旨・出典で絞り込み"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _t: self.render())
-        self.in_view = QCheckBox(self.tr("地図の範囲だけ"))
-        self.in_view.setToolTip(self.tr("いまの地図の表示範囲にある参考情報だけを出す"))
+        self.in_view = QCheckBox(self.tr("地図の範囲のみ"))
+        self.in_view.setToolTip(self.tr("現在の地図の表示範囲にある参考情報のみ表示"))
         self.in_view.toggled.connect(lambda _on: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.clicked.connect(lambda: self.reload())
@@ -519,7 +519,7 @@ class ReferenceDock(PluginDock):
         for key, text, tip, slot in [
             ("new", self.tr("新規…"), self.tr("参考情報を登録（地図の中心が地点の初期値）"), self.create),
             ("edit", self.tr("編集…"), self.tr("題名・日時・出典・確度・要旨・分類・場所・メモを変更"), self.edit),
-            ("delete", self.tr("削除"), self.tr("参考情報と紐付けを削除（作成者か管理者だけ）"), self.delete),
+            ("delete", self.tr("削除"), self.tr("参考情報と紐付けを削除（作成者・管理者のみ）"), self.delete),
             ("zoom", self.tr("地図へ"), self.tr("参考情報の地点へ地図を移動"), self.zoom),
             ("url", self.tr("URL を開く"), self.tr("文書番号・URL の URL をブラウザーで開く"), self.open_url),
             ("copy", self.tr("概要をコピー"), self.tr("題名・日時・出典・要旨などの数行をクリップボードへ"), self.copy_text),
@@ -906,7 +906,7 @@ class ReferenceDock(PluginDock):
             self.reload(lambda: self.offer_link(targets, parent, then))
             return None
         what = "、".join(f"{ITEM_LABELS.get(t.type, t.type)}「{t.label or t.item_id}」" for t in targets[:3]) + (
-            self.tr(" ほか {n} 件").format(n=len(targets) - 3) if len(targets) > 3 else "")
+            self.tr(" 他 {n} 件").format(n=len(targets) - 3) if len(targets) > 3 else "")
         dialog = ReferencePickDialog(self, what, parent or self)
 
         def closed(result: int) -> None:

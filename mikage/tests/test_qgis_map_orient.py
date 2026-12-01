@@ -299,7 +299,7 @@ def test_the_enhance_docks_buttons_turn_the_map_for_its_image(opened, plugin):  
     row.buttons["look"].click()
     QgsProject.instance().removeMapLayer(a.id())
     assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 0
-    assert row.note.text() == dock.status.text() == "開いた画像を閉じたので、地図の投影法と向きを元に戻した"
+    assert row.note.text() == dock.status.text() == "画像を閉じたため、地図の投影法と向きを復元"
     assert row.buttons["north"].isChecked()
 
 

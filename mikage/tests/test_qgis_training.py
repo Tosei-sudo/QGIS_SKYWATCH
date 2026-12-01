@@ -102,10 +102,10 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     p, iface = plugin
     training = _feature(p)
     # The menu's first group.
-    assert iface.menu_tree()[0] == ("練習モード", ["練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…", "練習モードを終える", "-",
-                                               "判読の練習の問題を作る…", "判読の練習の成績…"])
+    assert iface.menu_tree()[0] == ("練習モード", ["練習モードを開始", "チュートリアル…", "判読の練習…", "練習データを初期化…", "練習モードを終了", "-",
+                                               "判読の練習の問題を作成…", "判読の練習の成績…"])
     # The instructors' entries: only with the organisation's tables (training.exercises).
-    assert not training._actions["判読の練習の問題を作る…"].isVisible() and not training._actions["判読の練習の成績…"].isVisible()
+    assert not training._actions["判読の練習の問題を作成…"].isVisible() and not training._actions["判読の練習の成績…"].isVisible()
     assert settings.local_gpkg_path() == str(tmp_path / "production.gpkg")
     p.role_keeper.choose(["OBSERVER"])
     roles_before = QgsSettings().value(qsettings.key(roles_io.KEY))
@@ -134,8 +134,8 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     blocked = [a for a in p.actions if a.text().endswith("（練習モードでは使えない）")]
     assert {a.text().split("（練習")[0] for a in blocked} >= {"設定…", "サーバー処理…", "ArcGIS Web マップを開く…"}
     assert all(not a.isEnabled() for a in blocked)
-    assert not training._actions["練習モードを始める"].isEnabled() and training._actions["練習モードを終える"].isEnabled()
-    assert "練習モードを終える" in menu["練習モード"]
+    assert not training._actions["練習モードを開始"].isEnabled() and training._actions["練習モードを終了"].isEnabled()
+    assert "練習モードを終了" in menu["練習モード"]
     # Nothing is audited while practising (its start is, in the production's log).
     assert audit.current().paused
     # The sample over HTTP: the catalog's six images.
@@ -160,7 +160,7 @@ def test_practice_starts_on_its_own_server_and_files_and_ends_as_before(plugin, 
     assert not [a for a in p.actions if a.text().endswith("（練習モードでは使えない）")]
     assert not audit.current().paused
     assert qsettings.value(training_io.ACTIVE_KEY, "") == ""
-    assert training._actions["練習モードを始める"].isEnabled() and not training._actions["練習モードを終える"].isEnabled()
+    assert training._actions["練習モードを開始"].isEnabled() and not training._actions["練習モードを終了"].isEnabled()
 
 
 def test_unsaved_changes_are_asked_about_first(plugin, monkeypatch):
@@ -203,7 +203,7 @@ def test_practice_data_that_cannot_be_made_again_ends_the_practice(plugin, monke
     assert not session.server.running and p.context.source == settings.production_config_source()[0]
     assert settings.local_gpkg_path() == str(tmp_path / "production.gpkg")
     assert any("練習データを作り直せなかったため練習モードを終了" in w.text() for w in iface.bar.items())
-    assert training._actions["練習モードを始める"].isEnabled() and not training._actions["練習モードを終える"].isEnabled()
+    assert training._actions["練習モードを開始"].isEnabled() and not training._actions["練習モードを終了"].isEnabled()
 
 
 def test_a_practice_that_could_not_start_leaves_nothing_for_the_next_start(plugin, monkeypatch):
@@ -249,7 +249,7 @@ def test_training_false_hides_it(plugin):
     p, iface = plugin
     training = _feature(p)
     assert not any(a.isVisible() for a in training._actions.values())
-    assert "練習モード" not in _menu(iface) or not p.allows("練習モードを始める")
+    assert "練習モード" not in _menu(iface) or not p.allows("練習モードを開始")
     assert not p.start_training()
 
 

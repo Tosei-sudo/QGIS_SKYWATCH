@@ -311,7 +311,7 @@ class Model:
         old = {o.id: o.values() for o in before.openings}
         new = {o.id: o.values() for o in self.openings}
         if old != new:
-            out.append("口")
+            out.append("開口部")
         return out
 
 
@@ -413,7 +413,7 @@ class ShapeSaved:
     def text(self) -> str:
         parts = [f"「{self.building.label}」の立体を保存（変更の記録 {len(self.changes)} 件"]
         if self.openings_saved or self.openings_removed:
-            parts[0] += f"・口 {self.openings_saved} 件を保存" + (f"・{self.openings_removed} 件を削除" if self.openings_removed else "")
+            parts[0] += f"・開口部 {self.openings_saved} 件を保存" + (f"・{self.openings_removed} 件を削除" if self.openings_removed else "")
         parts[0] += "）"
         if self.three_d:
             parts.append(self.three_d)
@@ -456,19 +456,19 @@ def save_model(client: EsriClient, s: bl.BuildingSettings, m: Model, before: Mod
         if o.row is not None and old.get(o.id) == o.values():
             continue
         if s.openings is None:
-            out.problems.append("口の表がない（管理者に連絡: buildings.openings）。口は保存していない")
+            out.problems.append("開口部の表がない（管理者に連絡: buildings.openings）。開口部は保存していない")
             break
         try:
             o.row = sd.save_opening(client, sight, opening_row(after, o, source), token)
             out.openings_saved += 1
         except (EsriError, ValueError) as error:
-            out.problems.append(f"口「{after.label(o)}」を保存できなかった: {error}")
+            out.problems.append(f"開口部「{after.label(o)}」を保存できなかった: {error}")
     for row in m.removed:
         try:
             sd.delete_opening(client, sight, row, token)
             out.openings_removed += 1
         except EsriError as error:
-            out.problems.append(f"口を削除できなかった: {error}")
+            out.problems.append(f"開口部の削除に失敗: {error}")
     # The 3D.
     if not heights_only:
         out.three_d, out.wrote_3d = write_3d(client, s, after, token)

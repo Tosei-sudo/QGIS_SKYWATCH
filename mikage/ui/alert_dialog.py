@@ -9,7 +9,7 @@ its parts in the tooltip): untick one to leave it out, 「選択を一覧から�
 take rows off the list, edit a line by hand. 「通報」 copies the text
 (header, lines, footer) and writes the file, as the format says, then adds
 the lines to the Esri log table behind the screen (a slow server does not
-hold the 通報 back, tsudo 2026-11-28); when that fails, 「記録し直す」 tries
+hold the 通報 back, tsudo 2026-11-28); when that fails, 「再記録」 tries
 again (the rows that went in are not added twice). 「コピーのみ」 copies
 without recording anything.
 
@@ -92,7 +92,7 @@ class AlertDialog(QDialog):
         self._shown_lines: list[tuple[str, str]] = []
         self._shown_format = ""
         self._filling = False
-        #: 通報 put out but not in the log table yet (its write failed): (format, items, lines, moment, batch), for 「記録し直す」.
+        #: 通報 put out but not in the log table yet (its write failed): (format, items, lines, moment, batch), for 「再記録」.
         self._unlogged: list[tuple] = []
         #: 通報 put out whose write to the log table is under way (same shape as `_unlogged`).
         self._writing: list[tuple] = []
@@ -121,7 +121,7 @@ class AlertDialog(QDialog):
         period.addWidget(QLabel("〜"))
         period.addWidget(self.end_edit, 1)
         form.addRow(self.tr("期間"), period)
-        self.again_check = QCheckBox(self.tr("通報済みも含める"))
+        self.again_check = QCheckBox(self.tr("通報済みを含む"))
         self.again_check.setToolTip(self.tr("通報の表にすでにある記録も抽出（再通報）"))
         form.addRow(self.again_check)
         # 建物台帳's state changes too (tsudo 2026-11-30): shown with a ledger's changes table and 通報's geofences.
@@ -167,8 +167,8 @@ class AlertDialog(QDialog):
         self.copy_button = QPushButton(self.tr("記録せずにコピー"))
         self.copy_button.setToolTip(self.tr("通報の表に記録せず、クリップボードへコピー"))
         self.copy_button.clicked.connect(lambda: self.send(record=False))
-        self.relog_button = QPushButton(self.tr("記録し直す"))
-        self.relog_button.setToolTip(self.tr("出力済みで通報の表への記録に失敗した通報を、もう一度記録（記録するまでほかの人には通報済みと表示されない）"))
+        self.relog_button = QPushButton(self.tr("再記録"))
+        self.relog_button.setToolTip(self.tr("出力済みで通報の表への記録に失敗した通報を、もう一度記録（記録するまで他の人には通報済みと表示されない）"))
         self.relog_button.clicked.connect(lambda _on=False: self.log_again())
         self.relog_button.hide()
         row.addWidget(self.relog_button)
@@ -212,7 +212,7 @@ class AlertDialog(QDialog):
         row = QHBoxLayout()
         self.log_copy = QPushButton(self.tr("選択をコピー"))
         self.log_copy.clicked.connect(self.copy_log)
-        self.log_remove = QPushButton(self.tr("選択を削除（再通報できる）"))
+        self.log_remove = QPushButton(self.tr("選択を削除"))
         self.log_remove.clicked.connect(lambda _on=False: self.remove_log())
         row.addStretch(1)
         row.addWidget(self.log_copy)
@@ -656,7 +656,7 @@ class AlertDialog(QDialog):
         """
         「記録してコピー」 and the like (`_name_send`): the clipboard and the file as the format says, at once, then the
         lines to the log table (in a task: a slow server does not hold the 通報 back, tsudo 2026-11-28; when it fails,
-        「記録し直す」); 「記録せずにコピー」 (record False): the clipboard only. `after`: what was said once all is done.
+        「再記録」); 「記録せずにコピー」 (record False): the clipboard only. `after`: what was said once all is done.
         """
         s, fmt = self.settings, self._format()
         items, lines = self.chosen()
@@ -703,7 +703,7 @@ class AlertDialog(QDialog):
         self._log((fmt, items, lines, at, new_alert_batch()), said, after)
 
     def _log(self, job: tuple, said: Optional[list[str]] = None, after: Optional[Callable[[str], None]] = None) -> None:
-        """A 通報 put out written to the log table (in a task); kept for 「記録し直す」 when it fails."""
+        """A 通報 put out written to the log table (in a task); kept for 「再記録」 when it fails."""
         fmt, items, lines, at, batch = job
         again = said is None
         repo = self.log_repository()
@@ -726,7 +726,7 @@ class AlertDialog(QDialog):
             if job not in self._unlogged:
                 self._unlogged.append(job)
             self._render_relog()
-            text = self.tr("{n} 件は出力済み。通報の表への記録に失敗: {m}（「記録し直す」でもう一度。記録するまでほかの人には通報済みと表示されない）").format(
+            text = self.tr("{n} 件は出力済み。通報の表への記録に失敗: {m}（「再記録」でもう一度。記録するまで他の人には通報済みと表示されない）").format(
                 n=len(items), m=message)
             self._say(text)
             self.dock.iface.messageBar().pushWarning(self.tr("通報"), plain_tip(text))
@@ -745,7 +745,7 @@ class AlertDialog(QDialog):
         return {i.record.id for job in (*self._writing, *self._unlogged) for i in job[1]}
 
     def log_again(self) -> None:
-        """「記録し直す」: each 通報 put out and not logged written to the log table again (its rows that went in not added twice)."""
+        """「再記録」: each 通報 put out and not logged written to the log table again (its rows that went in not added twice)."""
         jobs = list(self._unlogged)
         if not jobs:
             return
@@ -756,7 +756,7 @@ class AlertDialog(QDialog):
     def _render_relog(self) -> None:
         n = len(self._unlogged)
         self.relog_button.setVisible(bool(n))
-        self.relog_button.setText(self.tr("記録し直す") if n <= 1 else self.tr("記録し直す（{n} 回分）").format(n=n))
+        self.relog_button.setText(self.tr("再記録") if n <= 1 else self.tr("再記録（{n} 回分）").format(n=n))
 
     # ---- the log ------------------------------------------------------------
 

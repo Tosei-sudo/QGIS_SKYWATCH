@@ -215,7 +215,7 @@ def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
     editor = p.docks["SatObsTaxonomy"]
     editor.show()
     editor.select(["船舶", "作業船"])
-    assert editor.parts_text.text() == "なし" and editor.edit_plan_button.text() == "平面図を作る…"
+    assert editor.parts_text.text() == "なし" and editor.edit_plan_button.text() == "平面図を作成…"
     assert not editor.remove_plan_button.isVisibleTo(editor)
     editor.select(["船舶", "作業船", "クレーン船"])
     assert editor.edit_plan_button.text() == "平面図を編集…" and editor.plan_preview.isVisibleTo(editor)
@@ -223,7 +223,7 @@ def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
     # Below it, the plan above: made its own here (a hatch added, the parts' ids kept).
     editor.select(["船舶", "作業船", "クレーン船", "大型"])
     assert editor.parts_text.text().startswith("上位の分類「船舶 > 作業船 > クレーン船」の平面図。")
-    assert editor.edit_plan_button.text() == "この分類用に作る…"
+    assert editor.edit_plan_button.text() == "この分類用に作成…"
     shown = []
 
     def draw(dialog):
@@ -247,7 +247,7 @@ def test_the_plan_drawn_in_the_classification_editor(plugin, monkeypatch):
     # Removed: the one above again.
     editor.remove_plan()
     assert book.plan_for(f"{KIND} > 大型") == plan_of(PLAN)
-    assert editor.edit_plan_button.text() == "この分類用に作る…"
+    assert editor.edit_plan_button.text() == "この分類用に作成…"
 
 
 def test_the_plan_editor():
@@ -341,7 +341,7 @@ def test_the_board_of_a_class(dock, monkeypatch):
     # いまの一覧: a thing a row, a part a column; the boom's turn of 10° is no change, the ramp said for the first time none.
     g = board.now_grid
     heads = [g.horizontalHeaderItem(c).text() for c in range(g.columnCount())]
-    assert heads == ["モノ", "ブーム", "ランプ", "見た日"]
+    assert heads == ["モノ", "ブーム", "ランプ", "確認日"]
     cells = {g.item(r, 0).text(): [g.item(r, c).text() for c in (1, 2)] for r in range(g.rowCount())}
     assert cells == {"第一クレーン船": ["起立・右 100°", "記録なし"], "第二クレーン船": ["記録なし", "上げ"]}
     assert g.item(0, 1).background().color().name() != "#000000"

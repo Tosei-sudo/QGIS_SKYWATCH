@@ -64,7 +64,7 @@ class LayerImportDialog(QDialog):
         self.point_km.setToolTip(self.tr("点の地物の範囲（正方形）の一辺"))
         form.addRow(self.tr("点の範囲の一辺"), self.point_km)
         layout.addLayout(form)
-        self.simple = QRadioButton(self.tr("範囲・名前・番号だけ取り込み、ほかの項目は入力画面でまとめて指定"))
+        self.simple = QRadioButton(self.tr("範囲・名前・番号だけ取り込み、他の項目は入力画面でまとめて指定"))
         self.simple.setChecked(True)
         self.full = QRadioButton(self.tr("台帳と同じ属性も読む（「レイヤーとして追加」したものを戻すとき。依頼 ID が同じものは上書き）"))
         layout.addWidget(self.simple)

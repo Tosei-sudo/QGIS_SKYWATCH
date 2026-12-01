@@ -114,7 +114,7 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     # The warehouse's opening.
     dock.choose("BLD-0001")
     idle(dock)
-    assert "口: 倉庫の東の軒下（開）" in dock.detail.text()
+    assert "開口部: 倉庫の東の軒下（開）" in dock.detail.text()
     # The state chosen: only those.
     dock.state_filter.setCurrentIndex(dock.state_filter.findData(bl.DEMOLISHED))
     assert dock.shown == []
@@ -134,7 +134,7 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     iface.canvas.setExtent(QgsRectangle(139.0, 35.0, 140.0, 35.6))
     dock.reload()
     idle(dock)
-    assert dock.shown == [] and "地図を拡大すると建物を出す" in dock.status.text()
+    assert dock.shown == [] and "地図を拡大すると建物を表示" in dock.status.text()
 
 
 def test_a_value_edited_by_hand_is_marked_kept_and_put_back(plugin):

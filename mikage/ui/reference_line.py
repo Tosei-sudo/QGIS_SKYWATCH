@@ -129,7 +129,7 @@ class ReferenceLine(QToolButton):
         self.setText(self.tr("参考情報 {n} 件").format(n=len(found)))
         lines = [f"{local_text(x.time)}  {x.title}" + (f"（{x.source}）" if x.source else "") for x in found[:10]]
         if len(found) > 10:
-            lines.append(self.tr("ほか {n} 件").format(n=len(found) - 10))
+            lines.append(self.tr("他 {n} 件").format(n=len(found) - 10))
         head = self.tr("撮像日時の前後 {d} 日で、画像の範囲か、写っている地名の参考情報").format(d=f"{s.days:g}")
         self.setToolTip(plain_tip("\n".join([head, *lines])))
         self.setEnabled(bool(found))

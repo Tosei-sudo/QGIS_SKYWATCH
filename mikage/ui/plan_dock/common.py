@@ -78,7 +78,7 @@ class OpportunityModel(QAbstractTableModel):
         row, column = index.row(), self.columns[index.column()]
         if row >= len(self.ops):
             if role == Qt.ItemDataRole.DisplayRole and index.column() == 0:
-                return self.tr("ほか {n} 件（並べ替えで先頭が変化。CSV とレイヤーにはすべて出力）").format(n=f"{self.rest:,}")
+                return self.tr("他 {n} 件（並べ替えで先頭が変化。CSV とレイヤーにはすべて出力）").format(n=f"{self.rest:,}")
             return None
         op = self.ops[row]
         if role == Qt.ItemDataRole.DisplayRole:

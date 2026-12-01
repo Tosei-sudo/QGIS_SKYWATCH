@@ -368,9 +368,9 @@ class HelpDialog(QDialog):
             i = self.current + step
         note = ""
         if i >= n:
-            i, note = 0, self.tr("最初に戻りました")
+            i, note = 0, self.tr("先頭に戻る")
         elif i < 0:
-            i, note = n - 1, self.tr("最後に戻りました")
+            i, note = n - 1, self.tr("末尾に戻る")
         self._show(i, note)
 
     def _show(self, i: int, note: str = "") -> None:

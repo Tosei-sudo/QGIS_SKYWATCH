@@ -110,7 +110,7 @@ class AnswerCard(QFrame):
         self.sentence.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.sentence)
         if answer.refused:
-            how = self.tr("答えられなかった")
+            how = self.tr("回答なし")
         elif answer.by_model:
             how = self.tr("文: 生成 AI（表と照合済み）")
         else:
@@ -152,7 +152,7 @@ class AnswerCard(QFrame):
         self.detail.setVisible(False)
         flow = FlowLayout()
         self.toggle = QToolButton()
-        self.toggle.setText(self.tr("どう調べたか"))
+        self.toggle.setText(self.tr("調査内容"))
         self.toggle.setCheckable(True)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setArrowType(Qt.ArrowType.RightArrow)
@@ -167,7 +167,7 @@ class AnswerCard(QFrame):
             if len(shown.ids) == 1:
                 entries.append(("open", self.tr("画像を開く"), self.tr("この画像を開く（画像 ID で開く）"),
                                 lambda: dock.open_shown(shown, [0])))
-            entries.append(("catalog", self.tr("カタログで見る"), self.tr("表の画像を画像カタログに一覧（そこから開く）"),
+            entries.append(("catalog", self.tr("カタログで表示"), self.tr("表の画像を画像カタログに一覧（そこから開く）"),
                             lambda: dock.list_in_catalog(shown)))
         elif shown is not None:
             entries.append(("record", self.tr("記録を開く"), self.tr("表の最初の記録を観測記録のフォームに（ほかは「2件目を開いて」のように）"),
@@ -255,7 +255,7 @@ class ImagesCard(QFrame):
             lay.addLayout(grid)
             more = self.tr("番号で「2枚目を開いて」「いちばん新しいのを開いて」とも書ける")
             if n > SHOWN_IMAGES:
-                more = self.tr("新しい {k} 枚を表示（ほかは「カタログで見る」で）。").format(k=SHOWN_IMAGES) + more
+                more = self.tr("新しい {k} 枚を表示（他は「カタログで表示」で）。").format(k=SHOWN_IMAGES) + more
             hint = QLabel(more)
             hint.setWordWrap(True)
             hint.setStyleSheet(NOTE_STYLE)
@@ -265,8 +265,8 @@ class ImagesCard(QFrame):
         self.catalog_buttons: list[QPushButton] = []
         parts = [p for p in found.parts if p.records] if several else found.parts[:1]
         for part in parts:
-            b = QPushButton(self.tr("{c}で見る").format(c=part.label) if several else self.tr("カタログで見る"))
-            b.setToolTip(plain_tip(self.tr("画像カタログを前に出す（この検索の一覧）")))
+            b = QPushButton(self.tr("{c}で表示").format(c=part.label) if several else self.tr("カタログで表示"))
+            b.setToolTip(plain_tip(self.tr("画像カタログを前面に表示（この検索の一覧）")))
             b.clicked.connect(lambda _on=False, part=part: dock.show_found(found, part))
             flow.addWidget(b)
             self.catalog_buttons.append(b)
