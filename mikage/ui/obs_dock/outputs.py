@@ -178,7 +178,7 @@ class OutputsPart:
         return self._alerts
 
     def open_parts_board(self):
-        """Opens 「可動部の状態」 (a class's part over a period: states a day, 平常との差, directions, changes); one kept."""
+        """Opens 「可動部の状態」 (a class's things × parts now, a part's states over a period with 平常との差, the changes); one kept."""
         from ..parts_board import PartsBoardDialog
 
         if getattr(self, "_parts_board", None) is None:

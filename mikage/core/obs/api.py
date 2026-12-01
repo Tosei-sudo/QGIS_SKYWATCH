@@ -59,12 +59,14 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .output import observation_layers, ObservationLayer
     from .parts import (
-        angle_text, DEFAULT_STATE_COLORS, front_of, match as match_parts, measured as measured_part, new_part_id, OTHER_STATE_COLOR,
-        PartDef, parts_at, PartValue, relative_text, same_state as same_part_state, turned, value_text as part_text,
+        angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
+        match as match_parts, new_part_id, OTHER_STATE_COLOR, PartDef, PartValue, Plan, PLAN_LIMIT, plan_at, plan_json, read_angle,
+        SHAPES as PART_SHAPES,
+        same_state as same_part_state, state_sets, TEMPLATES as PLAN_TEMPLATES, template_of, turned, value_text as part_text,
         values_json as parts_values_json, values_of as parts_values_of, values_text as parts_text, definitions_at,
     )
     from .part_stats import (
-        PartBoard, SECTOR_NAMES as PART_SECTOR_NAMES, SECTORS as PART_SECTORS, UNITS as PART_UNITS, classes_with_parts, part_board,
+        NowRow, now_table, PartBoard, part_changes, UNITS as PART_UNITS, classes_with_parts, part_board,
     )
     from .repository import AlertLogRepository, AssignmentRepository
     from .place_cache import areas_at, points_of
@@ -167,7 +169,7 @@ def record_out(o: Observation) -> dict[str, Any]:
         "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         # 分類 ID and 個体 ID (core/obs/class_ids.py, 2026-12-01): empty when not kept.
         "classId": o.class_id or "", "memberId": o.member_id or "",
-        # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, dir, len, value, base}], those said.
+        # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, angle, value}], those said (angle: from the thing's front).
         "parts": [p.to_json() for p in o.parts],
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
@@ -607,8 +609,9 @@ __all__ = [
     "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
-    "angle_text", "DEFAULT_STATE_COLORS", "front_of", "match_parts", "measured_part", "new_part_id", "OTHER_STATE_COLOR", "PartDef",
-    "parts_at", "PartValue", "relative_text", "same_part_state", "turned", "part_text", "parts_values_json", "parts_values_of",
-    "parts_text", "definitions_at", "PartBoard", "PART_SECTOR_NAMES", "PART_SECTORS", "PART_UNITS", "classes_with_parts",
+    "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
+    "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_json", "read_angle", "PART_SHAPES",
+    "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
+    "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
     "part_board",
 ]

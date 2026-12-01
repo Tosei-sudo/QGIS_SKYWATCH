@@ -247,8 +247,8 @@ TABLES = (
         F("SPECS", "諸元", "TEXT", 16000, "specs"),
         F("PHOTOS", "参考写真", "TEXT", 8000, "photos"),
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
-        # 可動部の定義 (2026-12-01, JSON: core/obs/parts.py).
-        F("PARTS", "可動部", "TEXT", 4000, "parts"),
+        # 可動部の平面図 (2026-12-01 作り直し, JSON: core/obs/parts.py).
+        F("PART_PLAN", "可動部の平面図", "TEXT", 4000, "plan"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_ALERT_RULE", "通報の条件", None, writable=False, setting="alertReports.rules", fields=(
@@ -262,7 +262,7 @@ TABLES = (
         F("PART_NAME", "可動部", "TEXT", 100, "part"),
         F("PART_STATES", "可動部の状態", "TEXT", 1000, "partStates"),
         F("PART_CHANGE", "状態が変わった", "SHORT", None, "partChange"),
-        F("PART_TURN_DEG", "向きの変化（度）", "DOUBLE", None, "partTurn"),
+        F("PART_TURN_DEG", "角度の変化（度）", "DOUBLE", None, "partTurn"),
     )),
     Table("TBL_ALERT_GEOFENCE", "ジオフェンス", "POLYGON", writable=False, setting="alertReports.geofences", fields=(
         F("NAME", "名前", "TEXT", 255, "name"),
@@ -721,15 +721,14 @@ TABLES = (
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
-    # 可動部 (2026-12-01 tsudo: クレーンのブームの状態・向きなどを構造的に; 「子テーブル（1 可動部 1 行）」): one row a part of
-    # a record, the line from its root to its tip (none without a direction), joined to TBL_OBSERVATION by OBS_ID.
-    Table("TBL_OBS_PART", "観測記録の可動部", "POLYLINE", writable=True, setting="observationStores[].parts", fields=(
+    # 可動部 (2026-12-01 tsudo: ドアの開閉・ブームなどの状態を構造的に; 「子テーブル（1 可動部 1 行）」、地図には出さない):
+    # one row a part of a record (a table: no shape), joined to TBL_OBSERVATION by OBS_ID.
+    Table("TBL_OBS_PART", "観測記録の可動部", None, writable=True, setting="observationStores[].parts", fields=(
         F("OBS_ID", "記録ID", "TEXT", 64, "recordId"),
         F("PART_ID", "可動部ID", "TEXT", 64, "partId"),
         F("PART_NAME", "可動部", "TEXT", 100, "name"),
         F("PART_STATE", "状態", "TEXT", 100, "state"),
-        F("DIRECTION", "向き", "DOUBLE", None, "direction"),
-        F("LENGTH_M", "長さ", "DOUBLE", None, "length"),
+        F("PART_ANGLE", "角度", "DOUBLE", None, "angle"),
         F("PART_VALUE", "数値", "DOUBLE", None, "value"),
     )),
 )

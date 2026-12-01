@@ -1,22 +1,22 @@
 """
-可動部 (tsudo 2026-12-01: 「観測対象に可動部（クレーンとか）があったときに、
-その状態を構造的に観測記録したい」「最終的にグラフィックとかで可視化できる
-ように」; design https://claude.ai/artifact/KceZFmhdtd7ZjJiJqvbhqA).
+可動部 (作り直し 2026-12-01: tsudo 「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」
+「地図上に表示できる必要はない」「角度の記録だけじゃなく、例えばドアの開閉とか」; 平面図は 「プラグインで描く」).
 
-A class of the classification names its movable parts (クレーン船: ブーム,
-ランプ), and the classes below it have them too (the same name below
-replaces one above). A part says what can be recorded of it, only what can be
-drawn:
+A class of the classification can have a plan (平面図): its thing seen from above, its front to the right, drawn in the
+plugin. An outline (from a template: 船・航空機・車両・建物, then changed by hand) and its parts' shapes:
 
-- 状態: one of its states (起立・伏せ・格納), each with a colour;
-- 向き・長さ: degrees from north, clockwise, root to tip, and its length (m),
-  measured on the map by clicking the root, then the tip (a line);
-- one number (仰角 °), drawn as a line over time.
+- 四角 (rect) and 丸 (circle): a door, a hatch, a ramp: their states (開・閉・半開), each with a colour;
+- 回る部品 (turn): a boom, a turret, an antenna: its angle from the thing's front (clockwise seen from above:
+  右 90° is the thing's right), and its states too (起立・伏せ);
+- one number a part may have (仰角 °);
+- a part with none of these is a 目印 (居住区): drawn, not recorded.
 
-A record keeps what was seen of each part (PartValue; nothing for a part not
-looked at: 「記録なし」, never 「不明」); a shared store keeps them as rows of
-their own (TBL_OBS_PART, one row a part, a line from the root to the tip,
-tsudo 2026-12-01 「子テーブル」), joined to the record by its OBS_ID.
+A class without a plan of its own has the one of the nearest class above it; one of its own starts as a copy of
+that one (its parts keep their ids, so the records of both are counted together).
+
+A record keeps what was seen of each part (PartValue; nothing for a part not looked at: 「記録なし」, never 「不明」); a
+shared store keeps them as rows of their own (TBL_OBS_PART, one row a part, a table without shapes), joined to the
+record by its OBS_ID. Nothing of them is drawn on the map.
 """
 from __future__ import annotations
 
@@ -24,17 +24,32 @@ import json
 import math
 import re
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from ..util import is_number, is_record
-from .geo import bearing, get_distance, js_round, offset
+from .geo import js_round
 
-#: The colours of a part's states when it names none, in order (checked for colour-blind readers, 2026-12-01);
-#: a state past them is drawn grey (its name is always written beside it).
+#: The colours of well-known states (the same state the same colour on every part: 開 green, 閉 grey…).
+STATE_COLORS = {
+    "開": "#2f9e44", "開放": "#2f9e44", "閉": "#868e96", "閉鎖": "#868e96", "半開": "#f08c00",
+    "起立": "#d9480f", "伏せ": "#0a9396", "格納": "#7048e8", "展開": "#d9480f",
+    "上げ": "#1971c2", "下げ": "#e8590c", "下ろし": "#e8590c",
+    "点灯": "#f59f00", "消灯": "#495057", "あり": "#2f9e44", "なし": "#868e96",
+    "稼働": "#d9480f", "停止": "#868e96",
+}
+#: The colours of a part's other states, in order (checked for colour-blind readers, 2026-12-01); a state past them is
+#: drawn grey (its name is always written beside it).
 DEFAULT_STATE_COLORS = ("#d9480f", "#0a9396", "#7048e8", "#b08800", "#c2255c")
 OTHER_STATE_COLOR = "#6b7280"
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+#: The shapes of a part on the plan.
+SHAPES = {"rect": "四角", "circle": "丸", "turn": "回る部品"}
+#: How long the JSON of a class's plan may be (the shared table's PART_PLAN is text of 4000).
+PLAN_LIMIT = 4000
+#: How far (degrees) a part turns to be a change.
+TURN = 30.0
 
 
 def new_part_id() -> str:
@@ -51,33 +66,74 @@ def default_part_id(name: str) -> str:
     return uuid.uuid5(_PART_NAMESPACE, name.strip()).hex[:12]
 
 
+def _n(v: float) -> Any:
+    """A plan's number as kept: whole when it is, else to 0.1."""
+    v = round(float(v), 1)
+    return int(v) if v.is_integer() else v
+
+
 @dataclass(frozen=True)
 class PartDef:
-    """A movable part a class names (可動部の定義)."""
+    """A movable part of a class's plan (可動部の定義)."""
     name: str
     #: Its id within the class (kept across a rename): what a record's value of it is joined by.
     id: str = ""
     #: Its states (状態の選択肢), in order; none: no 状態.
     states: tuple[str, ...] = ()
-    #: Each state's colour (#rrggbb), as `states`; '' (or missing): the default of its place.
+    #: Each state's colour (#rrggbb), as `states`; '' (or missing): its own (STATE_COLORS), else the default of its place.
     colors: tuple[str, ...] = ()
-    #: Whether its direction (and length) is recorded: measured on the map, root to tip.
-    direction: bool = False
+    #: Its shape on the plan: rect, circle or turn (its angle recorded).
+    shape: str = "rect"
+    #: Where it is on the plan (plan units, the front to the right, y down): rect (x, y, w, h); circle (cx, cy, r);
+    #: turn (pivot x, pivot y, length). () not placed (laid out under the outline).
+    at: tuple[float, ...] = ()
+    #: A turning part's angle drawn when none is recorded (degrees from the front, clockwise).
+    rest: float = 0.0
     #: Its number (仰角), and that number's unit (°); '' none.
     value_name: str = ""
     value_unit: str = ""
 
+    @property
+    def turns(self) -> bool:
+        """Whether its angle is recorded (a turning part)."""
+        return self.shape == "turn"
+
     def color_of(self, state: str) -> str:
-        """A state's colour (its own, else the default of its place; grey past them or for a state not offered)."""
+        """A state's colour (its own, a well-known state's, else the default of its place; grey past them or not offered)."""
         if state not in self.states:
-            return OTHER_STATE_COLOR
+            return STATE_COLORS.get(state, OTHER_STATE_COLOR)
         i = self.states.index(state)
         own = self.colors[i] if i < len(self.colors) else ""
-        return own or (DEFAULT_STATE_COLORS[i] if i < len(DEFAULT_STATE_COLORS) else OTHER_STATE_COLOR)
+        return own or STATE_COLORS.get(state) or (DEFAULT_STATE_COLORS[i] if i < len(DEFAULT_STATE_COLORS) else OTHER_STATE_COLOR)
 
     def records(self) -> bool:
-        """Whether it records anything (a state, a direction or a number)."""
-        return bool(self.states or self.direction or self.value_name)
+        """Whether it records anything (a state, an angle or a number); one that does not is a 目印."""
+        return bool(self.states or self.turns or self.value_name)
+
+    def placed(self) -> bool:
+        need = 3 if self.shape in ("circle", "turn") else 4
+        return len(self.at) == need and all(is_number(v) for v in self.at) and self.at[need - 1] > 0 and (
+            self.shape != "rect" or self.at[2] > 0)
+
+    def box(self) -> tuple[float, float, float, float]:
+        """What it covers on the plan (x0, y0, x1, y1): a turning part all it can reach."""
+        if not self.placed():
+            return (0.0, 0.0, 0.0, 0.0)
+        if self.shape == "rect":
+            x, y, w, h = self.at
+            return (x, y, x + w, y + h)
+        x, y, r = self.at
+        return (x - r, y - r, x + r, y + r)
+
+    def center(self) -> tuple[float, float]:
+        x0, y0, x1, y1 = self.box()
+        return ((x0 + x1) / 2, (y0 + y1) / 2) if self.shape == "rect" else (self.at[0], self.at[1]) if self.placed() else (0.0, 0.0)
+
+    def tip(self, angle: Optional[float]) -> tuple[float, float]:
+        """A turning part's tip at an angle (its rest one when None)."""
+        x, y, r = self.at if self.placed() else (0.0, 0.0, 0.0)
+        a = math.radians(self.rest if angle is None else angle)
+        return (x + r * math.cos(a), y + r * math.sin(a))
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "name": self.name}
@@ -85,20 +141,23 @@ class PartDef:
             out["states"] = list(self.states)
             if any(self.colors):
                 out["colors"] = [c or "" for c in list(self.colors)[:len(self.states)]]
-        if self.direction:
-            out["direction"] = True
+        out["shape"] = self.shape
+        if self.placed():
+            out["at"] = [_n(v) for v in self.at]
+        if self.turns and self.rest:
+            out["rest"] = _n(self.rest % 360)
         if self.value_name:
             out["value"] = {"name": self.value_name, **({"unit": self.value_unit} if self.value_unit else {})}
         return out
 
     def summary(self) -> str:
-        """What it records, in a line (「起立・伏せ・格納／向き／仰角（°）」)."""
+        """What it records, in a line (「開・閉・半開」, 「起立・伏せ／角度／仰角（°）」, 「目印」)."""
         bits = ["・".join(self.states)] if self.states else []
-        if self.direction:
-            bits.append("向き・長さ")
+        if self.turns:
+            bits.append("角度")
         if self.value_name:
             bits.append(self.value_name + (f"（{self.value_unit}）" if self.value_unit else ""))
-        return "／".join(bits) or "（記録する項目なし）"
+        return "／".join(bits) or "目印（記録しない）"
 
 
 def _words(value: Any) -> list[str]:
@@ -109,8 +168,14 @@ def _words(value: Any) -> list[str]:
     return list(dict.fromkeys(v.strip() for v in value if isinstance(v, str) and v.strip()))
 
 
+def _numbers(value: Any, n: int) -> tuple[float, ...]:
+    if isinstance(value, (list, tuple)) and len(value) == n and all(is_number(v) for v in value):
+        return tuple(float(v) for v in value)
+    return ()
+
+
 def part_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts") -> Optional[PartDef]:
-    """One part as written (`{id, name, states, colors, direction, value: {name, unit}}`); None when it has no name."""
+    """One part as written (`{id, name, states, colors, shape, at, rest, value: {name, unit}}`); None when it has no name."""
     problems = problems if problems is not None else []
     if not is_record(value) or not isinstance(value.get("name"), str) or not value["name"].strip():
         problems.append(f"{at} は name のある可動部で指定")
@@ -125,14 +190,138 @@ def part_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts")
     elif is_record(number):
         name = number.get("name").strip() if isinstance(number.get("name"), str) else ""
         unit = number.get("unit").strip() if isinstance(number.get("unit"), str) else ""
+    shape = value.get("shape") if value.get("shape") in SHAPES else "rect"
+    if shape not in SHAPES:
+        shape = "rect"
+    if value.get("shape") is not None and value.get("shape") not in SHAPES:
+        problems.append(f"{at}.shape は rect・circle・turn のどれか")
+    place = _numbers(value.get("at"), 4 if shape == "rect" else 3)
     pid = value.get("id")
-    return PartDef(name=value["name"].strip()[:100], id=pid.strip()[:64] if isinstance(pid, str) and pid.strip() else "",
-                   states=states, colors=colors if any(colors) else (), direction=value.get("direction") is True,
+    part = PartDef(name=value["name"].strip()[:100], id=pid.strip()[:64] if isinstance(pid, str) and pid.strip() else "",
+                   states=states, colors=colors if any(colors) else (), shape=shape, at=place,
+                   rest=float(value["rest"]) % 360 if is_number(value.get("rest")) else 0.0,
                    value_name=name[:50], value_unit=unit[:20])
+    return part if part.placed() or not place else replace(part, at=())
 
 
-def parts_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts") -> Optional[list[PartDef]]:
-    """A class's parts as written (a list; a JSON text too); the names kept once, ids given where missing. None: none."""
+def _parts_list(value: Any, problems: Optional[list[str]], at: str) -> list[PartDef]:
+    out: list[PartDef] = []
+    names: set[str] = set()
+    ids: set[str] = set()
+    for i, v in enumerate(value if isinstance(value, list) else []):
+        p = part_of(v, problems, f"{at}[{i}]")
+        if p is None or p.name in names:
+            continue
+        if not p.id or p.id in ids:
+            p = replace(p, id=default_part_id(p.name) if default_part_id(p.name) not in ids else new_part_id())
+        names.add(p.name)
+        ids.add(p.id)
+        out.append(p)
+    return out
+
+
+# ---- the plan --------------------------------------------------------------------------------------------------------
+
+#: The outlines a plan starts from (the front to the right): name → (label, points).
+TEMPLATES: dict[str, tuple[str, tuple[tuple[float, float], ...]]] = {
+    "ship": ("船", ((0, 4), (4, 0), (200, 0), (240, 5), (272, 20), (292, 38), (300, 50), (292, 62), (272, 80), (240, 95),
+                   (200, 100), (4, 100), (0, 96))),
+    "aircraft": ("航空機", ((300, 150), (290, 140), (270, 134), (190, 134), (120, 10), (98, 10), (140, 134), (55, 134), (25, 90),
+                          (8, 90), (18, 138), (0, 146), (0, 154), (18, 162), (8, 210), (25, 210), (55, 166), (140, 166), (98, 290),
+                          (120, 290), (190, 166), (270, 166), (290, 160))),
+    "vehicle": ("車両", ((0, 10), (10, 0), (185, 0), (200, 15), (200, 75), (185, 90), (10, 90), (0, 80))),
+    "building": ("建物（四角）", ((0, 0), (200, 0), (200, 140), (0, 140))),
+    "none": ("なし", ()),
+}
+#: The template a class starts from, by its top class (else 建物（四角）).
+DEFAULT_TEMPLATES = {"船舶": "ship", "艦船": "ship", "航空機": "aircraft", "車両": "vehicle"}
+
+#: The state sets offered (状態の組), before those the classification uses.
+STATE_SETS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("開閉", ("開", "閉", "半開")),
+    ("起伏", ("起立", "伏せ", "格納")),
+    ("上げ下げ", ("上げ", "下げ")),
+    ("展開・格納", ("展開", "格納")),
+    ("点灯", ("点灯", "消灯")),
+    ("有無", ("あり", "なし")),
+)
+
+
+def template_of(kind_path: Sequence[str]) -> str:
+    """The template a class's plan starts from."""
+    return DEFAULT_TEMPLATES.get(kind_path[0], "building") if kind_path else "building"
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A class's plan (平面図): its outline and its parts (see the module)."""
+    #: The outline (plan units, the front to the right, y down); () none.
+    outline: tuple[tuple[float, float], ...] = ()
+    parts: tuple[PartDef, ...] = ()
+
+    def recorded(self) -> list[PartDef]:
+        """The parts recorded (目印 left out)."""
+        return [p for p in self.parts if p.records()]
+
+    def part(self, part_id: str) -> Optional[PartDef]:
+        return next((p for p in self.parts if p.id == part_id), None)
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.outline:
+            out["outline"] = [[_n(x), _n(y)] for x, y in self.outline]
+        out["parts"] = [p.to_json() for p in self.parts]
+        return out
+
+    def outline_box(self) -> tuple[float, float, float, float]:
+        if not self.outline:
+            return (0.0, 0.0, 200.0, 100.0)
+        xs, ys = [p[0] for p in self.outline], [p[1] for p in self.outline]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def laid_out(self) -> "Plan":
+        """The plan with its parts not placed put in rows under the outline (a part written in a settings file)."""
+        if all(p.placed() for p in self.parts):
+            return self
+        x0, _y0, x1, y1 = self.outline_box()
+        for p in self.parts:
+            if p.placed():
+                y1 = max(y1, p.box()[3])
+        w, h, gap = 64.0, 36.0, 12.0
+        per_row = max(1, int((max(x1 - x0, 4 * (w + gap)) + gap) // (w + gap)))
+        out, k = [], 0
+        for p in self.parts:
+            if p.placed():
+                out.append(p)
+                continue
+            x = x0 + (k % per_row) * (w + gap)
+            y = y1 + 20 + (k // per_row) * (h + gap)
+            k += 1
+            if p.shape == "circle":
+                at: tuple[float, ...] = (x + w / 2, y + h / 2, h / 2)
+            elif p.shape == "turn":
+                at = (x + w / 2, y + h / 2, h / 2)  # its sweep within its place
+            else:
+                at = (x, y, w, h)
+            out.append(replace(p, at=at))
+        return replace(self, parts=tuple(out))
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        """What the plan covers (its outline and its parts), the parts laid out."""
+        plan = self.laid_out()
+        boxes = [p.box() for p in plan.parts if p.placed()]
+        if self.outline:
+            boxes.append(self.outline_box())
+        if not boxes:
+            return (0.0, 0.0, 200.0, 100.0)
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def plan_of(value: Any, problems: Optional[list[str]] = None, at: str = "plan") -> Optional[Plan]:
+    """
+    A class's plan as written (`{outline: [[x, y]…], parts: […]}`, a JSON text of it; a list: parts without an outline);
+    None when it has neither.
+    """
     if isinstance(value, str):
         if not value.strip():
             return None
@@ -140,54 +329,78 @@ def parts_of(value: Any, problems: Optional[list[str]] = None, at: str = "parts"
             value = json.loads(value)
         except ValueError:
             if problems is not None:
-                problems.append(f"{at} は可動部の配列（JSON）で指定")
+                problems.append(f"{at} は平面図（JSON）で指定")
             return None
-    if not isinstance(value, list):
+    if isinstance(value, list):
+        value = {"parts": value}
+    if not is_record(value):
         if value is not None and problems is not None:
-            problems.append(f"{at} は可動部の配列で指定")
+            problems.append(f"{at} は平面図（outline と parts）で指定")
         return None
-    out: list[PartDef] = []
-    names: set[str] = set()
-    for i, v in enumerate(value):
-        p = part_of(v, problems, f"{at}[{i}]")
-        if p is None or p.name in names:
-            continue
-        names.add(p.name)
-        out.append(p if p.id else replace(p, id=default_part_id(p.name)))
-    return out or None
+    outline = tuple((float(p[0]), float(p[1])) for p in value.get("outline") or []
+                    if isinstance(p, (list, tuple)) and len(p) == 2 and all(is_number(x) for x in p))
+    if len(outline) < 3:
+        outline = ()
+    parts = tuple(_parts_list(value.get("parts"), problems, f"{at}.parts"))
+    return Plan(outline, parts) if outline or parts else None
 
 
-def parts_json(parts: Optional[Sequence[PartDef]]) -> str:
-    """As kept in a table (PARTS): a JSON list; '' with none."""
-    return json.dumps([p.to_json() for p in parts], ensure_ascii=False, separators=(",", ":")) if parts else ""
+def plan_json(plan: Optional[Plan]) -> str:
+    """As kept in a table (PART_PLAN): a JSON object; '' with none."""
+    return json.dumps(plan.to_json(), ensure_ascii=False, separators=(",", ":")) if plan else ""
 
 
-def parts_at(items: Sequence[Any], path: Sequence[str]) -> list[tuple[PartDef, list[str]]]:
-    """
-    The parts of a class (each with the class that names it): those of the
-    classes above it and its own, from the top; one named again below takes
-    the place of the one above (where that one stood).
-    """
+def plan_at(items: Sequence[Any], path: Sequence[str]) -> tuple[Optional[Plan], list[str]]:
+    """A class's plan: its own, else that of the nearest class above it that has one (and that class's path)."""
     from .taxonomy import find
 
-    out: list[tuple[PartDef, list[str]]] = []
-    for d in range(1, len(path) + 1):
+    for d in range(len(path), 0, -1):
         t = find(list(items), list(path[:d]))
-        for p in (getattr(t, "parts", None) or []) if t else []:
-            at = next((i for i, (q, _) in enumerate(out) if q.name == p.name), None)
-            if at is None:
-                out.append((p, list(path[:d])))
-            else:
-                out[at] = (p, list(path[:d]))
-    return out
+        plan = getattr(t, "plan", None) if t else None
+        if plan is not None:
+            return plan, list(path[:d])
+    return None, []
 
 
 def definitions_at(items: Sequence[Any], path: Sequence[str]) -> list[PartDef]:
-    """The parts of a class, without where they come from."""
-    return [p for p, _ in parts_at(items, path)]
+    """The parts of a class's plan (目印 too; `records()` tells them apart)."""
+    plan, _ = plan_at(items, path)
+    return list(plan.parts) if plan else []
 
 
-# ---- what a record says of its parts ---------------------------------------
+def state_sets(items: Iterable[Any] = ()) -> list[tuple[str, tuple[str, ...]]]:
+    """The state sets offered: the usual ones, then those the classification's parts have (a set made once, used again)."""
+    out = list(STATE_SETS)
+    seen = {s for _, s in out}
+    for t in items:
+        plan = getattr(t, "plan", None)
+        for p in plan.parts if plan else ():
+            if len(p.states) >= 2 and p.states not in seen:
+                seen.add(p.states)
+                out.append(("・".join(p.states), p.states))
+    return out
+
+
+def numbered_name(name: str, taken: Iterable[str]) -> str:
+    """The name of a copy of a part (ハッチ → ハッチ 2, ハッチ 1 → ハッチ 2): the next number not taken."""
+    taken = set(taken)
+    m = re.match(r"^(.*?)\s*(\d+)$", name.strip())
+    stem = (m.group(1) if m else name).strip()
+    k = int(m.group(2)) + 1 if m else 2
+    while f"{stem} {k}" in taken:
+        k += 1
+    return f"{stem} {k}"
+
+
+def copied_part(p: PartDef, taken: Iterable[str]) -> PartDef:
+    """A copy of a part beside it (ハッチ 2): its own id, the next number, as far to the right as it is wide."""
+    x0, _y0, x1, _y1 = p.box()
+    dx = max(10.0, x1 - x0 + 8)
+    at = (p.at[0] + dx, *p.at[1:]) if p.placed() else ()
+    return replace(p, id=new_part_id(), name=numbered_name(p.name, taken), at=at)
+
+
+# ---- what a record says of its parts -----------------------------------------------------------------------------
 
 
 def _number(v: Any) -> Optional[float]:
@@ -207,53 +420,31 @@ def _number(v: Any) -> Optional[float]:
 class PartValue:
     """What a record says of one of its thing's parts (empty values: not said)."""
     part_id: str
-    #: The part's name when recorded (read even when the classification no longer names it).
+    #: The part's name when recorded (read even when the plan no longer has it).
     name: str
     state: str = ""
-    #: Degrees from north, clockwise, root to tip.
-    direction: Optional[float] = None
-    #: m, root to tip.
-    length: Optional[float] = None
+    #: A turning part's angle: degrees from the thing's front, clockwise seen from above (右 90°).
+    angle: Optional[float] = None
     #: The part's number (仰角).
     value: Optional[float] = None
-    #: Where its root is (lon, lat) when measured on the map; None: the record's place.
-    base: Optional[tuple[float, float]] = None
 
     def says(self) -> bool:
         """Whether it says anything (a part without anything said is not kept)."""
-        return bool(self.state) or self.direction is not None or self.value is not None
-
-    def root(self, lon: float, lat: float) -> tuple[float, float]:
-        """Where its root is: measured, else the record's place."""
-        return self.base if self.base is not None else (lon, lat)
-
-    def tip(self, lon: float, lat: float) -> Optional[tuple[float, float]]:
-        """Where its tip is (its root, direction and length); None without both."""
-        if self.direction is None or not self.length:
-            return None
-        x, y = offset(self.root(lon, lat), self.length, math.radians(self.direction))
-        return (x, y)
-
-    def line(self, lon: float, lat: float) -> Optional[list[tuple[float, float]]]:
-        """Root to tip (the row's shape in TBL_OBS_PART); None without a direction and a length."""
-        tip = self.tip(lon, lat)
-        return [self.root(lon, lat), tip] if tip else None
+        return bool(self.state) or self.angle is not None or self.value is not None
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.part_id, "name": self.name}
         if self.state:
             out["state"] = self.state
-        for k, v in (("dir", self.direction), ("len", self.length), ("value", self.value)):
+        for k, v in (("angle", self.angle), ("value", self.value)):
             if v is not None:
                 out[k] = round(v, 6)
-        if self.base is not None:
-            out["base"] = [round(self.base[0], 8), round(self.base[1], 8)]
         return out
 
 
 def value_of(v: Any) -> Optional[PartValue]:
-    """A part's value as kept in JSON (`{id, name, state, dir, len, value, base}`, or `part_id`, `direction`… as a dataclass
-    makes it: a draft, a record kept while offline); None when it names no part or says nothing."""
+    """A part's value as kept in JSON (`{id, name, state, angle, value}`, or `part_id` as a dataclass makes it: a draft, a
+    record kept while offline); None when it names no part or says nothing."""
     if isinstance(v, PartValue):
         return v if v.says() else None
     if not is_record(v):
@@ -262,15 +453,10 @@ def value_of(v: Any) -> Optional[PartValue]:
     name = v.get("name")
     if not isinstance(name, str) or not name.strip():
         return None
-    direction = _number(v.get("dir", v.get("direction")))
-    length = _number(v.get("len", v.get("length")))
-    base = v.get("base")
-    base = (float(base[0]), float(base[1])) if isinstance(base, (list, tuple)) and len(base) == 2 and all(is_number(x) for x in base) else None
+    angle = _number(v.get("angle"))
     out = PartValue(part_id=pid.strip() if isinstance(pid, str) else "", name=name.strip(),
                     state=v.get("state").strip() if isinstance(v.get("state"), str) else "",
-                    direction=None if direction is None else direction % 360,
-                    length=length if length is not None and length > 0 else None,
-                    value=_number(v.get("value")), base=base if direction is not None else None)
+                    angle=None if angle is None else angle % 360, value=_number(v.get("value")))
     return out if out.says() else None
 
 
@@ -283,71 +469,93 @@ def values_of(value: Any) -> tuple[PartValue, ...]:
             return ()
     if not isinstance(value, (list, tuple)):
         return ()
-    out = [p for p in (value_of(v) for v in value) if p is not None]
-    return tuple(out)
+    return tuple(p for p in (value_of(v) for v in value) if p is not None)
 
 
 def values_json(values: Iterable[PartValue]) -> str:
     return json.dumps([v.to_json() for v in values], ensure_ascii=False, separators=(",", ":"))
 
 
-def angle_text(d: Optional[float]) -> str:
-    return "" if d is None else f"{js_round(d) % 360}°"
-
-
-def value_text(p: PartValue, d: Optional[PartDef] = None, with_name: bool = True, length: bool = False) -> str:
-    """What a record says of a part (「ブーム 起立 45°・仰角 60°」; `with_name` False: without the part's name)."""
-    bits = []
-    if p.state:
-        bits.append(p.state)
-    if p.direction is not None:
-        bits.append(angle_text(p.direction) + (f" {_short(p.length)} m" if length and p.length else ""))
-    head = " ".join(bits)
-    if p.value is not None:
-        label = (d.value_name if d and d.value_name else "数値")
-        unit = d.value_unit if d else ""
-        head = "・".join(x for x in (head, f"{label} {_short(p.value)}{unit}") if x)
-    return f"{p.name} {head}".strip() if with_name else head
-
-
-def _short(v: float) -> str:
-    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
-
-
-def values_text(values: Iterable[PartValue], defs: Sequence[PartDef] = ()) -> str:
-    """A record's parts in a line (the list's 可動部 column, the map's label): 「ブーム 起立 45°／ランプ 上げ」."""
-    by_id = {d.id: d for d in defs}
-    by_name = {d.name: d for d in defs}
-    return "／".join(value_text(v, by_id.get(v.part_id) or by_name.get(v.name)) for v in values if v.says())
-
-
-#: What a thing's front is called, by its top class (else 「前」).
-FRONTS = {"船舶": "船首", "航空機": "機首"}
+#: What a thing's front is called, by its top class (else 「前」), and its back.
+FRONTS = {"船舶": "船首", "艦船": "船首", "航空機": "機首"}
+BACKS = {"船首": "船尾", "機首": "機尾", "前": "後ろ"}
 
 
 def front_of(kind_path: Sequence[str]) -> str:
     return FRONTS.get(kind_path[0], "前") if kind_path else "前"
 
 
-def relative_text(direction: Optional[float], heading: Optional[float], front: str = "前") -> str:
-    """A part's direction from its thing's front (「船首から左 45°」, 「船首方向」, 「船尾方向」); '' without both."""
-    if direction is None or heading is None:
+def angle_text(a: Optional[float], front: str = "") -> str:
+    """
+    An angle from the thing's front: 「右 30°」, 「左 45°」, 「前」, 「後ろ」 (`front` named: 「船首から右 30°」, 「船首方向」,
+    「船尾方向」); '' None.
+    """
+    if a is None:
         return ""
-    d = js_round(((direction - heading) % 360 + 360) % 360) % 360
+    d = js_round(a) % 360
     if d == 0:
-        return f"{front}方向"
+        return f"{front}方向" if front and front != "前" else "前"
     if d == 180:
-        return "後ろ方向" if front == "前" else f"{front}の反対方向"
-    return f"{front}から右 {d}°" if d < 180 else f"{front}から左 {360 - d}°"
+        back = BACKS.get(front, "後ろ") if front else "後ろ"
+        return f"{back}方向" if front and front != "前" else "後ろ"
+    side = f"右 {d}°" if d < 180 else f"左 {360 - d}°"
+    return f"{front}から{side}" if front and front != "前" else side
 
 
-def measured(root: Sequence[float], tip: Sequence[float]) -> tuple[float, float]:
-    """The direction (degrees from north) and length (m) of a part measured on the map, root then tip."""
-    return bearing(root, tip), get_distance(root, tip)
+def read_angle(text: str) -> Optional[float]:
+    """
+    An angle typed (degrees from the front, clockwise): 「30」, 「右 30」, 「左 45」 (315), 「前」 (0), 「後ろ」 (180); None
+    when it is empty. ValueError when it cannot be read.
+    """
+    t = re.sub(r"\s+", "", str(text or "")).replace("°", "").replace("度", "")
+    if not t:
+        return None
+    for word in ("船首", "機首", "船尾", "機尾"):
+        t = t.replace(word + "から", "").replace(word + "方向", "前" if word in ("船首", "機首") else "後ろ")
+    t = t.replace("方向", "")
+    if t in ("前",):
+        return 0.0
+    if t in ("後", "後ろ"):
+        return 180.0
+    sign = 1
+    if t[:1] in ("右", "左"):
+        sign = 1 if t[0] == "右" else -1
+        t = t[1:]
+    from ..util import read_number
+
+    n = read_number(t)
+    if n is None:
+        raise ValueError(text)
+    return (sign * n) % 360
+
+
+def _short(v: float) -> str:
+    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
+
+
+def value_text(p: PartValue, d: Optional[PartDef] = None, with_name: bool = True) -> str:
+    """What a record says of a part (「ブーム 起立・右 30°・仰角 60°」; `with_name` False: without the part's name)."""
+    bits = []
+    if p.state:
+        bits.append(p.state)
+    if p.angle is not None:
+        bits.append(angle_text(p.angle))
+    if p.value is not None:
+        label = d.value_name if d and d.value_name else "数値"
+        bits.append(f"{label} {_short(p.value)}{d.value_unit if d else ''}")
+    head = "・".join(bits)
+    return f"{p.name} {head}".strip() if with_name else head
+
+
+def values_text(values: Iterable[PartValue], defs: Sequence[PartDef] = ()) -> str:
+    """A record's parts in a line (the list's 可動部 column): 「ブーム 起立・右 30°／ハッチ 1 開」."""
+    by_id = {d.id: d for d in defs}
+    by_name = {d.name: d for d in defs}
+    return "／".join(value_text(v, by_id.get(v.part_id) or by_name.get(v.name)) for v in values if v.says())
 
 
 def match(values: Iterable[PartValue], defs: Sequence[PartDef]) -> dict[str, PartValue]:
-    """A record's values by its class's part ids (a value kept before an id was given, or under another id, by name)."""
+    """A record's values by its class's part ids (a value kept under another id, by name)."""
     out: dict[str, PartValue] = {}
     values = list(values)
     for d in defs:
@@ -355,6 +563,49 @@ def match(values: Iterable[PartValue], defs: Sequence[PartDef]) -> dict[str, Par
         if v is not None:
             out[d.id] = v
     return out
+
+
+def turned(a: float, b: float) -> float:
+    """How far apart two angles are (0–180°)."""
+    d = abs(((a - b) % 360 + 360) % 360)
+    return min(d, 360 - d)
+
+
+def changed(now: Optional[PartValue], before: Optional[PartValue], turn: float = TURN) -> bool:
+    """
+    Whether a part changed from a record before (「!」): its state, its angle by `turn` or more, its number; only what
+    both say (a part said now and not then, or not now, is not a change).
+    """
+    if now is None or before is None:
+        return False
+    if now.state and before.state and now.state != before.state:
+        return True
+    if now.angle is not None and before.angle is not None and turned(now.angle, before.angle) >= turn:
+        return True
+    return now.value is not None and before.value is not None and abs(now.value - before.value) > 1e-9
+
+
+def change_text(before: PartValue, now: PartValue, turn: float = TURN) -> str:
+    """How a part changed: 「閉→開」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」."""
+    bits = []
+    if now.state and before.state and now.state != before.state:
+        bits.append(f"{before.state}→{now.state}")
+    if now.angle is not None and before.angle is not None and turned(now.angle, before.angle) >= turn:
+        bits.append(f"角度 {angle_text(before.angle)}→{angle_text(now.angle)}")
+    if now.value is not None and before.value is not None and abs(now.value - before.value) > 1e-9:
+        bits.append(f"数値 {_short(before.value)}→{_short(now.value)}")
+    return "・".join(bits)
+
+
+def same_state(a: Optional[PartValue], b: Optional[PartValue], turn: float = TURN) -> bool:
+    """Whether two records say the same of a part: the same state, the angle within `turn` degrees, the same number."""
+    if a is None or b is None:
+        return a is None and b is None
+    if a.state != b.state or (a.value is None) != (b.value is None) or (a.value is not None and abs(a.value - b.value) > 1e-9):
+        return False
+    if (a.angle is None) != (b.angle is None):
+        return False
+    return a.angle is None or turned(a.angle, b.angle) < turn
 
 
 def with_states(values: Iterable[PartValue], defs: Sequence[PartDef], states: Mapping[str, str]) -> tuple[PartValue, ...]:
@@ -381,8 +632,7 @@ def with_states(values: Iterable[PartValue], defs: Sequence[PartDef], states: Ma
 
 
 #: What the columns of a part are called in 標準（CSV） (core/obs/csv.py), by what they hold: 「ブーム.状態」.
-PART_COLUMN_WHATS = {"状態": "state", "向き（度）": "direction", "向き": "direction", "長さ（m）": "length", "長さ": "length",
-                     "数値": "value"}
+PART_COLUMN_WHATS = {"状態": "state", "角度（度）": "angle", "角度": "angle", "数値": "value"}
 
 
 def part_columns_of(columns: Iterable[str]) -> dict[tuple[str, str], str]:
@@ -396,23 +646,6 @@ def part_columns_of(columns: Iterable[str]) -> dict[tuple[str, str], str]:
     return out
 
 
-def same_state(a: Optional[PartValue], b: Optional[PartValue], turn: float = 30.0) -> bool:
-    """Whether two records say the same of a part: the same state, the direction within `turn` degrees, the same number."""
-    if a is None or b is None:
-        return a is None and b is None
-    if a.state != b.state or (a.value is None) != (b.value is None) or (a.value is not None and abs(a.value - b.value) > 1e-9):
-        return False
-    if (a.direction is None) != (b.direction is None):
-        return False
-    return a.direction is None or turned(a.direction, b.direction) < turn
-
-
-def turned(a: float, b: float) -> float:
-    """How far apart two directions are (0–180°)."""
-    d = abs(((a - b) % 360 + 360) % 360)
-    return min(d, 360 - d)
-
-
 def kept_parts(values: Iterable[PartValue], present: bool, quantity: Optional[int]) -> tuple[PartValue, ...]:
     """What a record keeps: nothing on a 消失 or 不可 record, nor on one of several things (数量 2 or more)."""
     if not present or (quantity or 1) >= 2:
@@ -420,7 +653,7 @@ def kept_parts(values: Iterable[PartValue], present: bool, quantity: Optional[in
     return tuple(v for v in values if v.says())
 
 
-# ---- the shared store's table (TBL_OBS_PART) -------------------------------
+# ---- the shared store's table (TBL_OBS_PART) -------------------------------------------------------------------------
 
 #: The attributes of a table of parts' values (one row a part of a record) by role.
 DEFAULT_PART_FIELDS: dict[str, str] = {
@@ -428,21 +661,16 @@ DEFAULT_PART_FIELDS: dict[str, str] = {
     "partId": "PART_ID",
     "name": "PART_NAME",
     "state": "PART_STATE",
-    "direction": "DIRECTION",
-    "length": "LENGTH_M",
+    "angle": "PART_ANGLE",
     "value": "PART_VALUE",
 }
 
 
 @dataclass
 class PartTableConfig:
-    """`observationStores[].parts`: an editable Esri line layer (or table) of the records' parts, one row a part."""
+    """`observationStores[].parts`: an editable Esri table of the records' parts, one row a part."""
     url: str
-    fields: dict[str, str] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.fields is None:
-            self.fields = dict(DEFAULT_PART_FIELDS)
+    fields: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_PART_FIELDS))
 
 
 def part_table_of(value: Any, problems: list[str], at: str) -> Optional[PartTableConfig]:

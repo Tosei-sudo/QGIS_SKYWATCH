@@ -30,7 +30,7 @@ from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
-from .parts import PartDef, PartValue, definitions_at, kept_parts, match, values_json, values_of, with_states
+from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, values_of, with_states
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
@@ -954,9 +954,14 @@ class ObservationBook:
         """Whether the store keeps the records' 可動部 (a local one does; an Esri one with its table of parts set)."""
         return parts_supported(self.store)
 
+    def plan_for(self, kind: str) -> Optional[Plan]:
+        """The plan (平面図) of a kind's things: its class's, else the nearest class's above it; None when none has one."""
+        return plan_at(self.taxonomy(), path_of(kind))[0] if (kind or "").strip() else None
+
     def parts_for(self, kind: str) -> list[PartDef]:
-        """The movable parts (可動部) a kind's things have: its class's and those above it (one below replaces one above)."""
-        return definitions_at(self.taxonomy(), path_of(kind)) if (kind or "").strip() else []
+        """The movable parts (可動部) a kind's things have: those recorded on its plan (目印 left out)."""
+        plan = self.plan_for(kind)
+        return plan.recorded() if plan is not None else []
 
     def _form_parts(self, said: str, kind: str, editing: Optional[Observation]) -> tuple[PartValue, ...]:
         """
@@ -2497,7 +2502,7 @@ class ObservationBook:
         Changes a class: its name or parent (the records under it follow), its
         place among its siblings (`before`: a sibling's path, None last), the
         names of its branch's levels, what an individual's name is called, its
-        known individuals, specifications, photos, activities and movable parts (可動部). Its new path, or None.
+        known individuals, specifications, photos, activities and plan (平面図と可動部). Its new path, or None.
         """
         path = list(path)
         taxa = self.taxonomy()
@@ -2508,7 +2513,7 @@ class ObservationBook:
 
         new_name = re.sub(r"\s*[>›＞]\s*", " ", (name or "").strip()) or path[-1]
         to = [*(list(parent) if parent is not None else path[:-1]), new_name]
-        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "parts"}
+        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "plan"}
         if bad:
             raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
         taxa = update_taxon(taxa, path, **own)

@@ -188,7 +188,7 @@ class RecordImportDialog(QDialog):
             box.clear()
             box.addItem(self.tr("（なし）"), "")
             if key == "parts" and ri.part_columns_of(self.columns):
-                # 標準（CSV）'s 「ブーム.状態」「ブーム.向き（度）」…: read together.
+                # 標準（CSV）'s 「ブーム.状態」「ブーム.角度（度）」…: read together.
                 box.addItem(self.tr("「名前.状態」などの列（{n} 列）").format(n=len(ri.part_columns_of(self.columns))), ri.PART_COLUMNS)
             for c in self.columns:
                 box.addItem(c, c)

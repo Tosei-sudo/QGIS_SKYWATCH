@@ -458,8 +458,8 @@ TAXONOMY = TableSpec(
         Column("MEMBER_INFO", "TEXT"),
         # Added later (2026-12-01): 分類 ID, kept across a rename or a move.
         Column("CLASS_ID", "TEXT(64)"),
-        # Added later (2026-12-01): 可動部, the class's movable parts as JSON (core/obs/parts.py).
-        Column("PARTS", "TEXT"),
+        # Added later (2026-12-01, 作り直し): 可動部, the class's plan and its movable parts as JSON (core/obs/parts.py).
+        Column("PART_PLAN", "TEXT"),
     ),
     key="ROW_KEY",
     description="分類体系",

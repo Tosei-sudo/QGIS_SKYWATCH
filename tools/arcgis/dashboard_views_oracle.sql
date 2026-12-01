@@ -1133,28 +1133,26 @@ LEFT JOIN alert ON alert.NAMED_AREA_OBJECTID = a.OBJECTID;
 
 
 -- ---------------------------------------------------------------------------------------------
--- 14. VW_OBS_PART（可動部）: 削除していない観測記録の可動部 1 つ = 1 行・ライン（根元→先端。向きか長さがなければ形状なし）
---    （2026-12-01）TBL_OBS_PART（観測記録の可動部。1 記録・1 可動部 1 行）に記録のモノ・分類・見た日時・地名を付ける。
---    削除した記録の可動部の行は残るが、VW_OBS_RECORD と結ぶので出ない。
---    STATE_LABEL: 状態（空は「状態の記録なし」）。DIRECTION_16・DIRECTION_SECTOR: 向きの 16 方位（北 0・北北東 1 …）。
---    RELATIVE_DIR: モノの向き（HEADING）から時計回りの角度（船首から右 90° なら 90）。
---    同じモノの同じ可動部の前の記録（見た日時の順。状態・向きを記録したもののうち最新）と比べて:
---      PREV_STATE・STATE_CHANGED（前と違えば 1。前がなければ 0）・CHANGE_LABEL（「伏せ→起立」）、
---      PREV_DIRECTION・TURN_DEG（前からの向きの変化。0〜180°）。
---    IS_LATEST: そのモノのその可動部の最新の行なら 1（今の状態の地図・数に使う）。
+-- 14. VW_OBS_PART（可動部）: 削除していない観測記録の可動部 1 つ = 1 行（形状なしのテーブル）
+--    （2026-12-01。同じ日に平面図で記録する形に作り直し）TBL_OBS_PART（観測記録の可動部。1 記録・1 可動部 1 行）に
+--    記録のモノ・分類・見た日時・地名を付ける。削除した記録の可動部の行は残るが、VW_OBS_RECORD と結ぶので出ない。
+--    STATE_LABEL: 状態（空は「状態の記録なし」）。
+--    PART_ANGLE: 回る部品（ブームなど）の角度。モノの前から時計回り（右 90°なら 90）。ANGLE_LABEL: 「前」「右 30°」「左 45°」「後ろ」。
+--    同じモノの同じ可動部の前の記録（見た日時の順。状態・角度を記録したもののうち最新）と比べて:
+--      PREV_STATE・STATE_CHANGED（前と違えば 1。前がなければ 0）・CHANGE_LABEL（「閉→開」）、
+--      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）。
+--    IS_LATEST: そのモノのその可動部の最新の行なら 1（いまの状態の数・一覧に使う）。
 --    TBL_OBS_PART を create_tables.py で作ってから流す（docs/admin/esri-tables.md「TBL_OBS_PART」）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_PART AS
 WITH r AS (
     SELECT
         p.OBJECTID,
-        p.SHAPE,
         p.OBS_ID,
         p.PART_ID,
         p.PART_NAME,
         p.PART_STATE,
-        p.DIRECTION,
-        p.LENGTH_M,
+        p.PART_ANGLE,
         p.PART_VALUE,
         v.OBJECT_ID,
         v.OBJECT_NAME,
@@ -1162,7 +1160,6 @@ WITH r AS (
         v.ROOT_KIND,
         v.LEAF_KIND,
         v.ACTIVITY,
-        v.HEADING,
         v.IMAGE_ID,
         v.IMAGE_NAME,
         v.IMAGE_TIME,
@@ -1179,9 +1176,9 @@ WITH r AS (
         LAG(p.PART_STATE IGNORE NULLS) OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_STATE,
-        LAG(p.DIRECTION IGNORE NULLS) OVER (
+        LAG(p.PART_ANGLE IGNORE NULLS) OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
-            ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_DIRECTION,
+            ORDER BY v.SEEN_AT, v.CREATED_AT, p.OBJECTID)                                     AS PREV_ANGLE,
         ROW_NUMBER() OVER (
             PARTITION BY NVL(v.OBJECT_ID, v.OBS_ID), NVL(p.PART_ID, p.PART_NAME)
             ORDER BY v.SEEN_AT DESC, v.CREATED_AT DESC, p.OBJECTID DESC)                      AS RN
@@ -1190,24 +1187,20 @@ WITH r AS (
 )
 SELECT
     r.OBJECTID,
-    r.SHAPE,
     r.OBS_ID,
     r.PART_ID,
     r.PART_NAME,
     r.PART_STATE,
     NVL(TO_CHAR(r.PART_STATE), '状態の記録なし')                       AS STATE_LABEL,
-    r.DIRECTION,
-    CASE WHEN r.DIRECTION IS NOT NULL
-         THEN MOD(FLOOR(MOD(MOD(r.DIRECTION, 360) + 360, 360) / 22.5 + 0.5), 16) END AS DIRECTION_SECTOR,
-    CASE MOD(FLOOR(MOD(MOD(r.DIRECTION, 360) + 360, 360) / 22.5 + 0.5), 16)
-        WHEN 0 THEN '北' WHEN 1 THEN '北北東' WHEN 2 THEN '北東' WHEN 3 THEN '東北東'
-        WHEN 4 THEN '東' WHEN 5 THEN '東南東' WHEN 6 THEN '南東' WHEN 7 THEN '南南東'
-        WHEN 8 THEN '南' WHEN 9 THEN '南南西' WHEN 10 THEN '南西' WHEN 11 THEN '西南西'
-        WHEN 12 THEN '西' WHEN 13 THEN '西北西' WHEN 14 THEN '北西' WHEN 15 THEN '北北西'
-    END                                                                AS DIRECTION_16,
-    CASE WHEN r.DIRECTION IS NOT NULL AND r.HEADING IS NOT NULL
-         THEN MOD(MOD(r.DIRECTION - r.HEADING, 360) + 360, 360) END    AS RELATIVE_DIR,
-    r.LENGTH_M,
+    r.PART_ANGLE,
+    CASE
+        WHEN r.PART_ANGLE IS NULL THEN NULL
+        WHEN ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360)) IN (0, 360) THEN '前'
+        WHEN ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360)) = 180 THEN '後ろ'
+        WHEN ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360)) < 180
+            THEN '右 ' || TO_CHAR(ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360))) || '°'
+        ELSE '左 ' || TO_CHAR(360 - ROUND(MOD(MOD(r.PART_ANGLE, 360) + 360, 360))) || '°'
+    END                                                                AS ANGLE_LABEL,
     r.PART_VALUE,
     r.OBJECT_ID,
     r.OBJECT_NAME,
@@ -1215,7 +1208,6 @@ SELECT
     r.ROOT_KIND,
     r.LEAF_KIND,
     r.ACTIVITY,
-    r.HEADING,
     r.IMAGE_ID,
     r.IMAGE_NAME,
     r.IMAGE_TIME,
@@ -1234,9 +1226,9 @@ SELECT
     CASE WHEN r.PART_STATE IS NOT NULL AND r.PREV_STATE IS NOT NULL
               AND TO_CHAR(r.PART_STATE) <> TO_CHAR(r.PREV_STATE)
          THEN TO_CHAR(r.PREV_STATE) || '→' || TO_CHAR(r.PART_STATE) END AS CHANGE_LABEL,
-    r.PREV_DIRECTION,
-    CASE WHEN r.DIRECTION IS NOT NULL AND r.PREV_DIRECTION IS NOT NULL
-         THEN LEAST(MOD(MOD(r.DIRECTION - r.PREV_DIRECTION, 360) + 360, 360),
-                    360 - MOD(MOD(r.DIRECTION - r.PREV_DIRECTION, 360) + 360, 360)) END AS TURN_DEG,
+    r.PREV_ANGLE,
+    CASE WHEN r.PART_ANGLE IS NOT NULL AND r.PREV_ANGLE IS NOT NULL
+         THEN LEAST(MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360),
+                    360 - MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360)) END AS TURN_DEG,
     CASE WHEN r.RN = 1 THEN 1 ELSE 0 END                               AS IS_LATEST
 FROM r;
