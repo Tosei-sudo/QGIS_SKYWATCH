@@ -268,12 +268,12 @@ class OutputsPart:
     def add_image_to_event(self):
         """「⚑」: the image shown into an open event (a menu of them)."""
         events = self.event_linker() if self.event_linker else None
-        return events.offer(self.image_event_button, self.image_event_items) if events and self.image_event_items() else None
+        return events.offer(self.image_menu_button, self.image_event_items) if events and self.image_event_items() else None
 
     def add_to_event(self):
         """「イベントに追加」: the chosen records into an open event (a menu of them)."""
         events = self.event_linker() if self.event_linker else None
-        return events.offer(self.event_add_button, self.event_items) if events and self.selected_records() else None
+        return events.offer(self.chosen_more_button, self.event_items) if events and self.selected_records() else None
 
     #: The 「参考情報」 dock (plugin.py sets it): records and things linked to infos, and their infos listed.
     references: Optional[Callable[[], Any]] = None
@@ -292,18 +292,16 @@ class OutputsPart:
                 out.setdefault(o.object_id, LinkTarget(type_, o.object_id, " / ".join(x for x in (o.object_name or o.object_id, kind) if x)))
         return list(out.values())
 
-    def reference_menu(self, at=None):
-        """「参考情報 ▾」 (and the list's right-click): link the records or their things to infos, or list theirs."""
-        from qgis.PyQt.QtCore import QPoint
-        from qgis.PyQt.QtWidgets import QMenu
-
+    def _fill_reference_menu(self, menu) -> bool:
+        """`menu` filled anew with what is done with the chosen records' infos; False when nothing can be."""
         from ...core.reference_info import OBSERVATION, THING
 
+        menu.clear()
         dock = self.references() if self.references else None
         records = self.selected_records()
         if dock is None or not records or not dock.can_link():
-            return None
-        menu = QMenu(self)
+            menu.addAction(self.tr("記録を選択")).setEnabled(False)
+            return False
         notes = self.reference_targets(OBSERVATION, records)
         things = self.reference_targets(THING, records)
         menu.addAction(self.tr("記録を参考情報に紐付け…（{n} 件）").format(n=len(notes))).triggered.connect(
@@ -315,7 +313,17 @@ class OutputsPart:
         items = [(OBSERVATION, t.item_id) for t in notes] + [(THING, t.item_id) for t in things]
         what = self.tr("記録「{n}」・そのモノ").format(n=notes[0].label) if len(notes) == 1 else self.tr("記録 {n} 件・そのモノ").format(n=len(notes))
         menu.addAction(self.tr("この記録・モノの参考情報")).triggered.connect(lambda: dock.show_for_items(items, what))
-        anchor = self.reference_button
+        return True
+
+    def reference_menu(self, at=None):
+        """「その他 ▸ 参考情報」 on its own: link the records or their things to infos, or list theirs."""
+        from qgis.PyQt.QtCore import QPoint
+        from qgis.PyQt.QtWidgets import QMenu
+
+        menu = QMenu(self)
+        if not self._fill_reference_menu(menu):
+            return None
+        anchor = self.chosen_more_button
         menu.popup(at if at is not None else anchor.mapToGlobal(QPoint(0, anchor.height())))
         self._reference_menu = menu
         return menu
@@ -328,7 +336,8 @@ class OutputsPart:
         return dialog
 
     def open_report(self) -> None:
-        if self.book is None:
+        # From 「管理」 before an image is chosen too: the records read first.
+        if self.read_now() is None:
             return
         from ..obs_report_dialog import ReportDialog
 

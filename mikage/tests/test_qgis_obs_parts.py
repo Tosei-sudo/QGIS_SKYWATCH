@@ -85,20 +85,25 @@ def test_the_form_records_the_parts_on_the_plan(dock):
     book = dock.book
     assert book.keeps_parts()
     editor = open_new(dock, "車両")
-    assert not editor.isVisibleTo(dock.form) and not editor.said()
+    assert not editor.isVisibleTo(dock.parts_page) and not editor.said()
+    # The form's 「可動部」 tab is there only while the class has parts, its name counting those said.
+    tabs = dock.form_tabs
+    assert not tabs.isTabVisible(tabs.indexOf(dock.parts_page))
     dock.kind_input.setText(KIND)
     dock._kind_changed()
-    assert editor.isVisibleTo(dock.form) and editor.said() and editor.title.text() == "可動部（クレーン船）"
+    assert editor.isVisibleTo(dock.parts_page) and editor.said() and editor.title.text() == "可動部（クレーン船）"
+    assert tabs.isTabVisible(tabs.indexOf(dock.parts_page)) and tabs.tabText(tabs.indexOf(dock.parts_page)) == "可動部"
     # The plan shows every part (居住区 a mark); the table the ones recorded, none said yet.
     assert [d.name for d in editor.plan_view.plan.parts] == ["ブーム", "ランプ", "居住区"]
     assert [d.name for d in editor.plan_view.parts()] == ["ブーム", "ランプ"]
     assert table(editor) == [["ブーム", "記録なし", ""], ["ランプ", "記録なし", ""]]
-    assert editor.chosen == "boom" and not editor.same_button.isVisibleTo(dock.form)
+    assert editor.chosen == "boom" and not editor.same_button.isVisibleTo(dock.parts_page)
     # A chip, then the ramp pressed on the plan (chosen) and pressed again (its first state), again (the next).
     chip(editor, "起立").click()
     sized(editor.plan_view)
     click_part(editor.plan_view, "ramp")
     assert editor.chosen == "ramp" and editor.values() == [PartValue("boom", "ブーム", "起立")]
+    assert tabs.tabText(tabs.indexOf(dock.parts_page)) == "可動部 1"
     QTest.qWait(400)  # not a double click
     click_part(editor.plan_view, "ramp")
     QTest.qWait(400)
@@ -155,7 +160,7 @@ def test_carried_over_from_the_form_with_the_last_values_marks_and_the_same_agai
     dock.open_form(LON, LAT, source=carried.source)
     # The last values filled in, nothing changed yet.
     assert [(v.state, v.angle) for v in editor.values()] == [("伏せ", 270.0), ("上げ", None)]
-    assert editor.same_button.isVisibleTo(dock.form) and editor.changed_label.text() == ""
+    assert editor.same_button.isVisibleTo(dock.parts_page) and editor.changed_label.text() == ""
     assert table(editor)[0][2] == "伏せ・左 90°" and editor.before_label.text().startswith("前回 10-0")
     # Changed: marked 「!」 and counted.
     editor.set_state("boom", "起立")

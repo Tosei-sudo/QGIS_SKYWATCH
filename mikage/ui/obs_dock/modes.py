@@ -170,6 +170,19 @@ class ModesPart:
             self.draw()
         settings.set_point_count(n)
 
+    def _render_many_button(self) -> None:
+        """
+        「連続記録 ▾」 (tsudo 2026-12-01): 「連続」 and 「並べる」 in its menu; while one is on, it says which and is
+        pressed (taken off in its menu, or Esc, it ends).
+        """
+        on = "stamp" if self.stamp_button.isChecked() else "row" if self.row_button.isChecked() else ""
+        button = self.many_button
+        button.setText({"stamp": self.tr("連続中"), "row": self.tr("並べる中")}.get(on, self.tr("連続記録")))
+        button.setToolTip(self.tr("同じものが並ぶとき、見本と同じものを続けて記録（連続 S）・列や格子に並べて記録（並べる G）")
+                          if not on else self.tr("「{m}」で記録中。メニューで外すか Esc で終了").format(m=self.tr("連続") if on == "stamp" else self.tr("並べる")))
+        button.setCheckable(bool(on))
+        button.setChecked(bool(on))
+
     def set_many_mode(self, mode: str) -> None:
         """
         「連続」 ('stamp'), 「並べる」 ('row') or neither (''): many alike things
@@ -189,6 +202,7 @@ class ModesPart:
                 button.blockSignals(True)
                 button.setChecked(mode == m)
                 button.blockSignals(False)
+        self._render_many_button()
         if stays:
             return
         if mode:

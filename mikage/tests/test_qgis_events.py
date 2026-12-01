@@ -276,7 +276,7 @@ def test_images_outside_the_catalog_go_into_events(plugin, monkeypatch):
     obs = p.api.observation_dock
     obs.show()
     obs.render()
-    assert obs.image_event_button.isVisibleTo(obs)
+    assert obs.image_event_button.isVisible()  # in 「画像 ▾」
     [item] = obs.image_event_items()
     assert (item.type, item.item_id, item.source) == ("image", "hand.tif", path) and item.time is not None
     menu = obs.add_image_to_event()

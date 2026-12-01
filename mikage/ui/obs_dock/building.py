@@ -50,7 +50,7 @@ class BuildingPart:
 
     def building_value(self) -> str:
         """The form's FormValues.building: '' not said, NO_BUILDING taken off, else the id."""
-        if not self.building_row.isVisibleTo(self.form) or self._building is None:
+        if not self.building_row.isVisibleTo(self.detail_page) or self._building is None:
             return ""
         return self._building or NO_BUILDING
 
@@ -111,6 +111,7 @@ class BuildingPart:
         self.building_text.setText(problem or text)
         self.building_text.setToolTip(self.tr("建物台帳の建物。点を置くと、点を含む建物が入る（解体済みは除く）。"
                                               "「選ぶ」で近く（{m:g} m 以内）の建物に替える・外す").format(m=bl.NEAR_M))
+        self._render_form_tabs()
 
     def _fill_building_menu(self) -> None:
         menu = self.building_menu

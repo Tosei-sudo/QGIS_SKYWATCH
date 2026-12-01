@@ -161,16 +161,21 @@ def test_a_long_image_id_does_not_widen_the_observation_dock(plugin_with):
     assert dock.body.parentWidget().minimumSizeHint().width() == short_width
     box = dock.image_select
     assert box.minimumSizeHint().width() < box.fontMetrics().horizontalAdvance("X") * 30
+    dock.resize(440, dock.height())  # the usual width
     dock.step(1)
     settle()
     assert box.currentText().endswith(LONG[1] + ".tif")
     shown = box.shown_text()
-    # The time kept, the ID cut in its middle (its start and its end shown).
-    assert shown.startswith(box.currentText()[:16] + "  S2B_") and shown.endswith("12.tif") and "…" in shown
+    # The time kept, the ID cut in its middle.
+    # (At the usual width, with the dock not scrolling sideways since 2026-12-01, the ID's end may be left out too.)
+    assert shown.startswith(box.currentText()[:16] + "  S2B_") and "…" in shown
+    # Nothing scrolls sideways at the usual width (the list's heading wraps, 連続・並べる are under 「連続記録 ▾」).
+    assert dock.body.parentWidget().minimumSizeHint().width() <= 440 - dock.scroll.verticalScrollBar().sizeHint().width()
     assert LONG[1] in box.toolTip()
-    # ◀ ▶ ＋ as narrow as their marks (Qt's buttons are at least 80 pixels wide).
-    for button in (dock.prev_button, dock.next_button, dock.list_button):
+    # ◀ ▶ as narrow as their marks (Qt's buttons are at least 80 pixels wide), 「画像 ▾」 as its text.
+    for button in (dock.prev_button, dock.next_button):
         assert button.width() < 60
+    assert dock.image_menu_button.width() < 80
 
 
 def test_the_other_image_of_two_dates_does_not_widen_the_enhance_dock(tmp_path):
@@ -206,3 +211,19 @@ def test_the_other_image_of_two_dates_does_not_widen_the_enhance_dock(tmp_path):
             dock.close_down()
             dock.deleteLater()
     assert widths[0] == widths[1]
+
+
+
+def test_the_points_drop_down_is_as_narrow_as_its_short_text(plugin_with):
+    """「1 点」 in the box, 「2 点（長さ・向き）」 in its list: the recording row on one line at the usual width (tsudo 2026-12-01)."""
+    dock = plugin_with(["d1", "d2", "d3"])
+    box = dock.points_select
+    fm = box.fontMetrics()
+    for i in range(box.count()):
+        box.setCurrentIndex(i)
+        shown = box.shown_text()
+        assert "（" not in shown and "…" not in shown
+        assert fm.horizontalAdvance(shown) <= box.field_width()
+    assert "（" in box.itemText(1)  # what each takes, read in the list
+    # Before: as wide as 4 characters' room beside its arrow (98 offscreen, 82 in QGIS), the row wrapped while recording.
+    assert box.width() < fm.horizontalAdvance("1 点") * 3
