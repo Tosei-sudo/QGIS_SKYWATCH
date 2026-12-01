@@ -61,6 +61,7 @@ PLATEAU（国の 3D 都市モデル）の建物（2026-12-01 tsudo「プラト�
 
 - --plateau は市区町村の zip・それを展開したフォルダー・bldg の gml。--fetch-plateau は PLATEAU のデータカタログで
   メッシュ番号か範囲（西,南,東,北）の gml を探して落とす
+- --mesh を省くと全部のメッシュ。1 万棟ほどずつ gml の切れ目で分けて、1 回ずつ（1 回の編集で）入れる（plateau_batches）
 - 外形が半分以上重なる OSM か PLATEAU から入れた建物は、その ID を引き継いで値と 3D を PLATEAU にする（手で直した項目は残す）。
   手で入れた建物と重なる PLATEAU の建物は入れない（take_over）
 - 出典（SOURCE）が「PLATEAU」で始まる建物は、OSM のファイルの取り込みで変えない。重なる OSM の建物も足さない（keep_plateau）
@@ -1780,28 +1781,65 @@ def _write_openings(arcpy, path: str, op: dict, openings, sr, w, building_ids) -
     return {"openingsUpdated": len(updated), "openingsAdded": len(new), "openingsNotInFile": gone}
 
 
-def read_plateau(args, log=print, fetch=None) -> dict:
-    """--plateau・--fetch-plateau の PLATEAU の CityGML を建物ファイルの形にする（一時フォルダーに落としたものは読んだら消す）。"""
+def plateau_batches(args, log=print, fetch=None):
+    """
+    --plateau・--fetch-plateau の PLATEAU の CityGML を、建物ファイルの形にして 1 回ずつ返す（--mesh がなければ全部の
+    メッシュ。plateau.BATCH_BUILDINGS 棟ほどずつ gml の切れ目で分ける。2026-12-01 tsudo「メッシュ番号を省略したら
+    全てインポートするようにしておいて」）。一時フォルダーに落としたものは終わったら消す。
+    """
     meshes = [m.strip() for m in (args.mesh or "").replace("、", ",").split(",") if m.strip()]
     if any(not (m.isdigit() and len(m) in (4, 6, 8)) for m in meshes):
         raise ValueError(f"メッシュ番号は 4・6・8 桁の数字: {args.mesh}")
-    log("PLATEAU")
-    if args.fetch_plateau:
-        log(f"  データカタログ（{plateau.CATALOG}）で探す: {args.fetch_plateau}")
-        temp = None
-        try:
+    log("PLATEAU" + ("" if meshes or args.fetch_plateau else "（メッシュの指定なし: 全部のメッシュ）"))
+    temp = None
+    try:
+        if args.fetch_plateau:
+            log(f"  データカタログ（{plateau.CATALOG}）で探す: {args.fetch_plateau}")
             paths, cities, box, temp = (fetch or plateau.fetch)(args.fetch_plateau, args.download_to, log)
-            data = plateau.read(paths, meshes, box, cities, log)
-        finally:
-            if temp:
-                shutil.rmtree(temp, ignore_errors=True)
-    else:
-        data = plateau.read(args.plateau, meshes, log=log)
-    check_file(data)
-    if not data["buildings"]:
-        raise ValueError("入れる建物がない")
-    log(f"  出典: {data['source']}（データの作成日 {data.get('sourceDate') or '不明'}）")
-    return data
+            batches = plateau.read_batches(paths, meshes, box, cities, plateau.BATCH_BUILDINGS, log)
+        else:
+            batches = plateau.read_batches(args.plateau, meshes, None, None, plateau.BATCH_BUILDINGS, log)
+        given = 0
+        for data in batches:
+            check_file(data)
+            if not data["buildings"]:
+                log("  （この回は入れる建物がない）")
+                continue
+            log(f"  出典: {data['source']}（データの作成日 {data.get('sourceDate') or '不明'}）")
+            given += 1
+            yield data
+        if not given:
+            raise ValueError("入れる建物がない")
+    finally:
+        if temp:
+            shutil.rmtree(temp, ignore_errors=True)
+
+
+#: 取り込みの数の名前（終わりに出す）。
+COUNT_NAMES = {"ledgerAdded": "台帳に足した", "ledgerUpdated": "台帳を直した", "keptByHand": "手で直してあって残した項目",
+               "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない建物（消していない）",
+               "changesWritten": "変更の記録", "method": "3D の作り方", "shapes3d": "3D を作った",
+               "buildings3dAdded": "3D を入れた", "buildings3dReplaced": "前の 3D を消した（入れ替え）", "buildings3dFailed": "3D を入れられなかった",
+               "openingsUpdated": "口を直した", "openingsAdded": "口を足した", "openingsNotInFile": "ファイルにない OSM の口（残した）",
+               "links": "地名に入る建物", "linksAdded": "紐付けを足した", "linksReplaced": "前の自動の紐付けを消した",
+               "linksKeptByHand": "手で入れた紐付け（残した）",
+               "takenOver": "ID を引き継いで PLATEAU で上書きした建物", "leftForManual": "手で入れた建物と重なるので入れなかった PLATEAU の建物",
+               "keptPlateau": "PLATEAU から入れた建物なので変えなかった", "underPlateau": "PLATEAU の建物と重なるので足さなかった"}
+READ_ERRORS = (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, urllib.error.URLError)
+
+
+def _add_counts(total: dict, counts: dict) -> None:
+    for key, value in counts.items():
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            total[key] = total.get(key, 0) + value
+        elif value is not None:
+            total[key] = value
+
+
+def _batch_head(data: dict, k: int) -> str:
+    meshes = (data.get("plateau") or {}).get("meshes") or []
+    where = f"メッシュ {meshes[0]}" + (f"〜{meshes[-1]}（{len(meshes)} 個）" if len(meshes) > 1 else "") if meshes else "PLATEAU"
+    return f"── {k} 回目: {where}・建物 {len(data.get('buildings') or [])} 棟"
 
 
 def main(argv=None) -> int:
@@ -1809,7 +1847,7 @@ def main(argv=None) -> int:
     parser.add_argument("--file", help="建物のファイル（mikage_buildings_….json）")
     parser.add_argument("--plateau", nargs="+", metavar="PATH",
                         help="PLATEAU の CityGML: 市区町村の zip・それを展開したフォルダー・bldg の gml（いくつでも）")
-    parser.add_argument("--mesh", help="--plateau で読むメッシュ番号（6 桁か 8 桁。カンマ区切り）")
+    parser.add_argument("--mesh", help="--plateau で読むメッシュ番号（6 桁か 8 桁。カンマ区切り）。なければ全部のメッシュを 1 万棟ほどずつ順に入れる")
     parser.add_argument("--fetch-plateau", metavar="MESH_OR_BOX",
                         help="PLATEAU のデータカタログから探して落として読む: メッシュ番号（カンマ区切り）か範囲（西,南,東,北）")
     parser.add_argument("--download-to", help="--fetch-plateau で落とした gml を残すフォルダー（なければ一時フォルダーに落として消す）")
@@ -1847,38 +1885,63 @@ def main(argv=None) -> int:
     given = [x for x in ("file", "plateau", "fetch_plateau") if getattr(args, x)]
     if len(given) != 1:
         parser.error("--file・--plateau・--fetch-plateau・--from-ledger のどれか 1 つを指定する")
+    batches = plateau_batches(args) if not args.file else None
     try:
-        data = read_file(args.file) if args.file else read_plateau(args)
-    except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, urllib.error.URLError) as error:
-        raise SystemExit(f"ファイルを読めない: {type(error).__name__}: {error}")
+        try:
+            data = read_file(args.file) if args.file else next(batches)
+        except READ_ERRORS as error:
+            raise SystemExit(f"ファイルを読めない: {type(error).__name__}: {error}")
+        return _run(args, data, batches)
+    finally:
+        if batches is not None:
+            batches.close()
 
+
+def _run(args, data: dict, batches) -> int:
+    """読んだ建物を点検するか入れる。PLATEAU は 1 回ずつ（batches の残り）。"""
     import arcpy  # ArcGIS Pro の Python にだけある
 
-    if args.check or args.dry_run:
-        return 1 if check(arcpy, data, args.workspace, args.method, args.dem, not args.no_links) else 0
-    print(f"  建物 {len(data.get('buildings') or [])} 棟・口 {len(data.get('openings') or [])} 個（{data.get('source')}、{data.get('sourceDate')}）")
-    try:
-        counts = import_file(arcpy, data, args.workspace, args.method, args.dem, not args.no_links)
-    except StepError as error:
-        traceback.print_exc()
-        print(f"× {error}")
-        if args.workspace.lower().rstrip("\\/").endswith(".gdb"):
-            print("  ファイル ジオデータベースでは、止まる前に書いたものは残っている")
+    checking = args.check or args.dry_run
+    total: dict = {}
+    problems = done = 0
+    while data is not None:
+        done += 1
+        if batches is not None:
+            print(_batch_head(data, done))
+        if checking:
+            problems += check(arcpy, data, args.workspace, args.method, args.dem, not args.no_links)
         else:
-            print("  この回の書き込みは全部取り消した（表は元のまま）。--check で表を確かめる")
-        return 1
-    names = {"ledgerAdded": "台帳に足した", "ledgerUpdated": "台帳を直した", "keptByHand": "手で直してあって残した項目",
-             "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない建物（消していない）",
-             "changesWritten": "変更の記録", "method": "3D の作り方", "shapes3d": "3D を作った",
-             "buildings3dAdded": "3D を入れた", "buildings3dReplaced": "前の 3D を消した（入れ替え）", "buildings3dFailed": "3D を入れられなかった",
-             "openingsUpdated": "口を直した", "openingsAdded": "口を足した", "openingsNotInFile": "ファイルにない OSM の口（残した）",
-             "links": "地名に入る建物", "linksAdded": "紐付けを足した", "linksReplaced": "前の自動の紐付けを消した",
-             "linksKeptByHand": "手で入れた紐付け（残した）",
-             "takenOver": "ID を引き継いで PLATEAU で上書きした建物", "leftForManual": "手で入れた建物と重なるので入れなかった PLATEAU の建物",
-             "keptPlateau": "PLATEAU から入れた建物なので変えなかった", "underPlateau": "PLATEAU の建物と重なるので足さなかった"}
-    for key, label in names.items():
-        if key in counts:
-            print(f"  {label}: {counts[key]}")
+            print(f"  建物 {len(data.get('buildings') or [])} 棟・口 {len(data.get('openings') or [])} 個（{data.get('source')}、{data.get('sourceDate')}）")
+            try:
+                counts = import_file(arcpy, data, args.workspace, args.method, args.dem, not args.no_links)
+            except StepError as error:
+                traceback.print_exc()
+                print(f"× {error}")
+                if args.workspace.lower().rstrip("\\/").endswith(".gdb"):
+                    print("  ファイル ジオデータベースでは、止まる前に書いたものは残っている")
+                else:
+                    print("  この回の書き込みは全部取り消した（表は元のまま）。--check で表を確かめる")
+                if done > 1:
+                    print(f"  {done - 1} 回目までは入れてある（もう一度全部を実行してよい。入れた建物は同じ建物として直すだけ）")
+                return 1
+            _add_counts(total, counts)
+        data = None
+        if batches is not None:
+            try:
+                data = next(batches, None)
+            except READ_ERRORS as error:
+                print(f"× {done + 1} 回目を読めない: {type(error).__name__}: {error}")
+                print(f"  {done} 回目までは{'点検した' if checking else '入れてある'}")
+                return 1
+    if checking:
+        if done > 1:
+            print(f"全部で {done} 回に分けて点検した: × {problems} 件" + ("" if problems else "（--check を外して実行すれば取り込める）"))
+        return 1 if problems else 0
+    if done > 1:
+        print(f"全部で（{done} 回に分けて入れた）")
+    for key, label in COUNT_NAMES.items():
+        if key in total:
+            print(f"  {label}: {total[key]}")
     return 0
 
 

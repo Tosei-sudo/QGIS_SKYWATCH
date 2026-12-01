@@ -532,8 +532,51 @@ def test_the_check_and_the_command_line(gml, tables, tmp_path, monkeypatch):
         return [path], {os.path.abspath(path): {"code": "13101", "name": "千代田区", "year": 2024}}, None, made["temp"]
 
     args = SimpleNamespace(mesh=None, fetch_plateau="53394525", download_to=None, plateau=None)
-    data = ib.read_plateau(args, [].append, fetch)
+    (data,) = list(ib.plateau_batches(args, [].append, fetch))
     assert data["source"] == "PLATEAU 千代田区 2024年度" and len(data["buildings"]) == 5 and not os.path.exists(made["temp"])
+
+
+def _city_zip(tmp_path) -> str:
+    """市区町村の zip（メッシュ 2 つ: 建物 5 棟と 1 棟）。"""
+    name = "13101_chiyoda-ku_city_2024_citygml_1_op"
+    path = tmp_path / f"{name}.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(f"{name}/udx/bldg/53394525_bldg_6697_op.gml", sample_gml())
+        z.writestr(f"{name}/udx/bldg/53394526_bldg_6697_op.gml", other_gml())
+    return str(path)
+
+
+def test_without_meshes_all_go_in_a_few_meshes_at_a_time(tmp_path, tables, monkeypatch, capsys):
+    """2026-12-01 tsudo「メッシュ番号を省略したら全てインポートするようにしておいて」: 全部のメッシュを、
+    BATCH_BUILDINGS 棟ほどずつ gml の切れ目で分けて、1 回ずつ（1 回の編集で）入れる。"""
+    path = _city_zip(tmp_path)
+    # Batches end at a file's end once they reach the size; one batch when they never do.
+    sizes = [[b["id"] for b in d["buildings"]] for d in pb.read_batches([path], size=3, log=[].append)]
+    assert [len(x) for x in sizes] == [5, 1] and sizes[1] == ["PLATEAU-13101-bldg-9"]
+    assert [len(d["buildings"]) for d in pb.read_batches([path], size=100, log=[].append)] == [6]
+    assert len(pb.read([path], log=[].append)["buildings"]) == 6
+    arcpy = _arcpy(tables)
+    monkeypatch.setitem(sys.modules, "arcpy", arcpy)
+    monkeypatch.setattr(pb, "BATCH_BUILDINGS", 3)
+    before = _snapshot(tables)
+    assert ib.main(["--plateau", path, "--workspace", WS, "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "メッシュの指定なし: 全部のメッシュ" in out and "── 1 回目: メッシュ 53394525・建物 5 棟" in out
+    assert "── 2 回目: メッシュ 53394526・建物 1 棟" in out and "全部で 2 回に分けて点検した: × 0 件" in out
+    assert _snapshot(tables) == before
+    assert ib.main(["--plateau", path, "--workspace", WS]) == 0
+    out = capsys.readouterr().out
+    assert "全部で（2 回に分けて入れた）" in out and "台帳に足した: 3" in out and "ID を引き継いで PLATEAU で上書きした建物: 2" in out
+    led = tables[f"{WS}\\{ib.LEDGER}"]
+    assert {"PLATEAU-13101-bldg-3", "PLATEAU-13101-bldg-4", "PLATEAU-13101-bldg-9"} <= {r["BUILDING_ID"] for r in led}
+    # A stop in the second: the first stays in, said so.
+    refusing = _arcpy(tables, lambda p, row: (_ for _ in ()).throw(RuntimeError("ORA-01031"))
+                      if p.endswith(ib.CHANGE) and row.get("BUILDING_ID") == "PLATEAU-13101-bldg-9" else None)
+    monkeypatch.setitem(sys.modules, "arcpy", refusing)
+    led[:] = [r for r in led if r["BUILDING_ID"] != "PLATEAU-13101-bldg-9"]
+    assert ib.main(["--plateau", path, "--workspace", WS]) == 1
+    out = capsys.readouterr().out
+    assert "1 回目までは入れてある" in out and "ORA-01031" in out
 
 
 def test_overlap_and_categories():
