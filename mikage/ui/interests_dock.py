@@ -261,6 +261,21 @@ class InterestsDock(PluginDock):
         if self.org is not None and self.tabs.widget(index) is self.org:
             self.org.shown_now()
 
+    def show_shared(self) -> bool:
+        """
+        In front with its 「共有」 tab (基礎情報 ▸ 地名・共有の関心地域, 2026-12-01); False when it has none.
+        The tab read when not read yet, as when chosen by hand.
+        """
+        if self.org is None:
+            return False
+        self.show()
+        self.raise_()
+        if self.tabs.currentWidget() is self.org:
+            self.org.shown_now()
+        else:
+            self.tabs.setCurrentWidget(self.org)  # (_tab_changed reads it)
+        return True
+
     def to_org(self) -> None:
         """The chosen area as a new organisation's area of interest, in the 「共有」 tab's form (the person's own kept)."""
         chosen = self.chosen()

@@ -49,6 +49,7 @@ from .csv import observations_csv
 from .flows import time_key
 from .geo import to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
+from .parts import values_text
 from .taxonomy import kind_of, path_of
 
 #: What a column (or a schema's `x-source`) can take.
@@ -62,6 +63,8 @@ RECORD_SOURCES = (
     "buildingId",
     # The 分類 ID of its kind's class and the 個体 ID of the individual it names (core/obs/class_ids.py, 2026-12-01).
     "classId", "memberId",
+    # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, dir, len, value, base}; CSV 「ブーム 起立 45°／ランプ 上げ」.
+    "parts",
 )
 #: Of the file, the same for every record.
 FILE_SOURCES = ("count", "exportedAt", "exportedBy", "periodStart", "periodEnd", "periodBasis", "areaName", "format")
@@ -176,6 +179,8 @@ STANDARD_COLUMNS = (
     # The AI result it was made from (2026-11-27), after it.
     ("SOURCE", "aiSource"), ("AI_LAYER", "aiLayer"), ("AI_RESULT_ID", "aiResultId"), ("AI_SCORE", "aiScore"), ("AI_MODEL", "aiModel"),
     ("AI_DETECTED_AT", "aiDetectedAt"), ("AI_CONTINUATION", "aiContinuation"),
+    # 可動部 (2026-12-01), last.
+    ("PARTS", "parts"),
 )
 PLACE_COLUMNS = (("PLACE", "place"), ("PLACE_KIND", "placeKind"), ("PLACES", "places"))
 FENCE_COLUMNS = (("GEOFENCES", "geofences"),)
@@ -491,6 +496,8 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         if kind == "latlon":
             return f"{to_fixed(o.lat, digits)},{to_fixed(o.lon, digits)}"
         return f"POINT ({to_fixed(o.lon, digits)} {to_fixed(o.lat, digits)})"
+    if s == "parts":
+        return [v.to_json() for v in o.parts] if as_object else values_text(o.parts)
     point = (o.lon, o.lat)
     places = of_kinds(item.places, col.place_kinds) if col.place_kinds else item.places
     return {

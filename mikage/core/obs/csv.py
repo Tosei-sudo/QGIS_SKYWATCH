@@ -36,19 +36,45 @@ def depth_columns(records: Iterable[Observation], name: str = "分類") -> list[
     return [f"{name}{i + 1}" for i in range(depth)]
 
 
+#: A part's values as columns: (what, its title after the part's name).
+PART_VALUES = (("state", "状態"), ("direction", "向き（度）"), ("length", "長さ（m）"), ("value", "数値"))
+
+
+def part_columns(records: Iterable[Observation]) -> list[tuple[str, str, str]]:
+    """The 可動部 columns of some records: (title, part name, value), the parts in the order first met, the values said."""
+    said: dict[str, set] = {}
+    for o in records:
+        for p in o.parts:
+            have = said.setdefault(p.name, set())
+            for what, _ in PART_VALUES:
+                if getattr(p, what) not in (None, ""):
+                    have.add(what)
+    return [(f"{name}.{title}", name, what) for name, have in said.items() for what, title in PART_VALUES if what in have]
+
+
+def part_cell(o: Observation, name: str, what: str) -> str:
+    v = next((p for p in o.parts if p.name == name), None)
+    x = getattr(v, what) if v is not None else None
+    if x is None:
+        return ""
+    return x if isinstance(x, str) else to_fixed(x, 1)
+
+
 def observations_csv(records: list[Observation], places: Optional[dict] = None, fences: Optional[dict] = None) -> str:
     """
     The CSV of observations (with a BOM, for spreadsheets), by thing and in
     flow order; with `places` (record id → its named areas, smallest first)
     the columns 地名・地名の種別・含まれる地名, with `fences` (record id →
     geofence names) ジオフェンス; 数量 (2026-11-24: the things a record stands for, empty for 消失・不可), then the AI
-    result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made).
+    result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); then the 可動部
+    (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.向き（度）」…, those said).
     """
     levels = depth_columns(records)
+    parts = part_columns(records)
     head = ["観測ID", "モノID", "モノ", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
-            "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定"]
+            "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", *(c[0] for c in parts)]
     rows = []
     for o in sorted(records, key=lambda o: (o.object_id, time_key(o), o.created_at)):
         path = path_of(o.kind)
@@ -68,6 +94,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
         rows[-1] += ["", "", "", "", "", "", ""] if ai is None else [
             ai.source, ai.layer, ai.result_id, "" if ai.score is None else f"{ai.score:.4f}".rstrip("0").rstrip("."), ai.model,
             _iso(ai.detected_at), ai.continuation]
+        rows[-1] += [part_cell(o, name, what) for _, name, what in parts]
     return "\ufeff" + "\r\n".join(",".join(_cell(c) for c in r) for r in [head, *rows]) + "\r\n"
 
 

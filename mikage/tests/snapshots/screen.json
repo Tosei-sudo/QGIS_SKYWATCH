@@ -165,18 +165,6 @@
      "icon": "my_records.svg:bc7feec4618d"
     },
     {
-     "text": "分類体系の編集",
-     "name": "",
-     "checkable": true,
-     "icon": "taxonomy.svg:0a56390990cb"
-    },
-    {
-     "text": "分類体系の取り込み…",
-     "name": "SatObsTaxonomyImport",
-     "checkable": false,
-     "icon": "taxonomy_import.svg:4a4489540e37"
-    },
-    {
      "text": "通報文の作成…",
      "name": "SatObsAlert",
      "checkable": false,
@@ -492,31 +480,65 @@
     }
    ]
   },
+  {
+   "text": "基礎情報",
+   "name": "",
+   "checkable": false,
+   "icon": "",
+   "entries": [
+    {
+     "text": "地名・共有の関心地域",
+     "name": "SatObsSharedAreas",
+     "checkable": false,
+     "icon": "shared_areas.svg:7a7c51014ad3"
+    },
+    {
+     "text": "建物",
+     "name": "",
+     "checkable": true,
+     "icon": "buildings.svg:e03dc51145f1"
+    },
+    {
+     "text": "組織",
+     "name": "",
+     "checkable": true,
+     "icon": "organizations.svg:59c3bef839c1"
+    },
+    "-",
+    {
+     "text": "分類体系の編集",
+     "name": "",
+     "checkable": true,
+     "icon": "taxonomy.svg:0a56390990cb"
+    },
+    {
+     "text": "分類体系の取り込み…",
+     "name": "SatObsTaxonomyImport",
+     "checkable": false,
+     "icon": "taxonomy_import.svg:4a4489540e37"
+    },
+    {
+     "text": "地域・建物のカテゴリー…",
+     "name": "SatObsAreaCategories",
+     "checkable": false,
+     "icon": "area_categories.svg:cedfe3762bd0"
+    },
+    "-",
+    {
+     "text": "イベント",
+     "name": "",
+     "checkable": true,
+     "icon": "events.svg:bc3593e22a94"
+    },
+    {
+     "text": "参考情報",
+     "name": "",
+     "checkable": true,
+     "icon": "references.svg:0874642dcd5f"
+    }
+   ]
+  },
   "-",
-  {
-   "text": "イベント",
-   "name": "",
-   "checkable": true,
-   "icon": "events.svg:bc3593e22a94"
-  },
-  {
-   "text": "参考情報",
-   "name": "",
-   "checkable": true,
-   "icon": "references.svg:0874642dcd5f"
-  },
-  {
-   "text": "建物",
-   "name": "",
-   "checkable": true,
-   "icon": "buildings.svg:e03dc51145f1"
-  },
-  {
-   "text": "組織",
-   "name": "",
-   "checkable": true,
-   "icon": "organizations.svg:59c3bef839c1"
-  },
   {
    "text": "担当と個人設定…",
    "name": "",
@@ -614,6 +636,8 @@
   "判読の練習の成績…",
   "参考情報",
   "土地被覆分類…",
+  "地名・共有の関心地域",
+  "地域・建物のカテゴリー…",
   "地点ごとの撮像予定",
   "変化抽出（# 時期）…",
   "年間撮像上限…",
@@ -2200,6 +2224,12 @@
     "          QLineEdit",
     "          QLabel 「確度」",
     "          QComboBox 「# items」",
+    "          PartsEditor#partsEditor (hidden)",
+    "            QLabel",
+    "            QWidget",
+    "            QWidget",
+    "              QLabel",
+    "              QPushButton 「前回と同じ」",
     "          QLabel 「数量」",
     "          QWidget",
     "            QLineEdit 「#」",
@@ -2264,6 +2294,8 @@
     "          QLabel",
     "          QToolButton 「×」",
     "          FlowStrip",
+    "          QLabel",
+    "          PartsChart",
     "          QTableWidget",
     "            QWidget",
     "            QWidget (hidden)",
@@ -2379,6 +2411,10 @@
     "                  QPushButton 「＋ 個体を追加…」",
     "                QLabel 「活動」",
     "                QLineEdit",
+    "                QGroupBox 「可動部」",
+    "                  QWidget",
+    "                  QLabel",
+    "                  QPushButton 「＋ 可動部を追加…」",
     "                QGroupBox 「諸元」",
     "                QGroupBox 「参考写真」",
     "                  QWidget",

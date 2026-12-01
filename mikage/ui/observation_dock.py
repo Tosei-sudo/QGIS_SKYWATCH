@@ -48,6 +48,8 @@ from .fold import Fold
 from .kind_levels import KindLevels
 from .note_assist import NoteAssist
 from .org_widgets import OrgField
+from .part_editor import PartsEditor
+from .parts_chart import PartsChart
 from .text_assist_ui import NoteFields, NoteTidy
 from .list_views import ListViews, MenuToolButton, column_menus
 from .obs_many import ManyPanel
@@ -61,6 +63,7 @@ from .obs_dock.map_input import MapInputPart
 from .obs_dock.building import BuildingPart
 from .obs_dock.organization import OrganizationPart
 from .obs_dock.form import FormPart
+from .obs_dock.parts import PartsPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
 from .obs_dock.table import TablePart
@@ -71,7 +74,7 @@ from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # n
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
@@ -168,7 +171,7 @@ class ObservationDock(
         self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData())
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
-                                    lambda: self.active and not self.area_mode and not self.rear, self.escape,
+                                    lambda: self.active and not self.area_mode and not self.rear and self.part_measuring is None, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
         self.tool.deactivated.connect(self._tool_gone)
@@ -523,6 +526,10 @@ class ObservationDock(
         self.confidence_select = QComboBox()
         self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
         f.addRow(tr("確度"), self.confidence_select)
+        # 可動部 (2026-12-01): the class's movable parts' states, directions and numbers (ui/obs_dock/parts.py).
+        self.parts_editor = PartsEditor()
+        self.parts_editor.measure.connect(self.measure_part)
+        f.addRow(self.parts_editor)
         # 数量 (tsudo 2026-11-24): how many things of the kind this one record stands for (a group not placed one by one).
         self.quantity_input = QLineEdit()
         self.quantity_input.setPlaceholderText("1")
@@ -567,7 +574,7 @@ class ObservationDock(
         self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates()))
         self.heading_input = QLineEdit()
         self.heading_input.setToolTip(tr("北から時計回り、後端→前端"))
-        self.heading_input.textEdited.connect(lambda _t: self._render_candidates())
+        self.heading_input.textEdited.connect(lambda _t: (self._render_candidates(), self.parts_editor.set_heading(self._number(self.heading_input))))
         self.width_input = QLineEdit()
         self.width_input.setToolTip(tr("側面から側面まで（向きに直角）"))
         self.width_input.textEdited.connect(lambda _t: self._render_measure())
@@ -768,8 +775,14 @@ class ObservationDock(
         self.steps_table.cellClicked.connect(self._step_clicked)
         self.steps_table.cellDoubleClicked.connect(self._step_double_clicked)
         self.steps_columns = column_menus("observation-steps", self.steps_table, self)
+        # 可動部の推移 (2026-12-01): the thing's parts along its images (shown when it has some).
+        self.flow_parts_label = plain_label(QLabel())
+        self.flow_parts_label.setStyleSheet("font-weight: bold;")
+        self.flow_parts = PartsChart()
         fl.addLayout(head)
         fl.addWidget(self.flow_strip)
+        fl.addWidget(self.flow_parts_label)
+        fl.addWidget(self.flow_parts)
         fl.addWidget(self.steps_table)
         # 「このモノの詳細」 (ui/fold.py): closed again when another thing is chosen (records.py `choose`).
         self.flow_more = Fold(tr("このモノの詳細"))
