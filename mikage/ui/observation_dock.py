@@ -75,6 +75,13 @@ from .obs_dock.overlay import OverlayPart
 from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # noqa: F401 (REPORTED_ROW: read from here too)
 
 
+class ShortCombo(ElidedCombo):
+    """A drop-down showing its choice up to 「（」 (「2 点」), the whole of each in its list (「2 点（長さ・向き）」)."""
+
+    def shown_text(self) -> str:
+        return self.currentText().split("（")[0].strip()
+
+
 class ObservationDock(
         AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, PluginDock):
@@ -378,6 +385,7 @@ class ObservationDock(
         self.idle_note.hide()
         # Two tabs (tsudo 2026-12-01): 「記録」, what is done image by image; 「管理」, the rest (looking back, outputs, settings).
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("obsTabs")
         self.tabs.setDocumentMode(True)
         record_page = QWidget()
         rp = QVBoxLayout(record_page)
@@ -395,7 +403,9 @@ class ObservationDock(
         # Recording: one row (it wraps in a narrow dock), 連続・並べる under 「見本記録 ▾」.
         self.record_button = emphasize(self._button(tr("クリック記録"), tr("クリック地点にこの画像の観測を記録（R）"), self._record_pressed,
                                                     checkable=True))
-        self.points_select = QComboBox()
+        # 「1 点」 in the box, what each takes in its list (as narrow as that: the recording row stays one line).
+        self.points_select = ShortCombo(4)
+        self.points_select.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         for n, label in POINT_CHOICES:
             self.points_select.addItem(tr(label), n)
         self.points_select.setToolTip(tr("記録のクリック数（L で切り替え）\n"
@@ -504,6 +514,7 @@ class ObservationDock(
         self.form = QGroupBox()
         form_box = QVBoxLayout(self.form)
         self.form_tabs = QTabWidget()
+        self.form_tabs.setObjectName("obsFormTabs")
         self.form_tabs.setDocumentMode(True)
         self.basic_page = QWidget()
         f = QFormLayout(self.basic_page)
@@ -933,7 +944,8 @@ class ObservationDock(
         lv.addWidget(self.deleted_check)
         manage.addWidget(look)
         out = QGroupBox(tr("出力"))
-        line = FlowLayout(out)
+        line = FlowLayout()
+        QVBoxLayout(out).addLayout(line)
         line.addWidget(self._button(tr("報告書…"), tr("期間・分類・確度で絞って報告書を作成（保存・印刷）"), self.open_report))
         line.addWidget(self._button(tr("通報…"), tr("通報の条件に合う記録から通報文を作成"), lambda: self.open_alerts()))
         line.addWidget(self._button(tr("書き出し…"), tr("期間・場所・大分類で絞って、CSV か JSON に保存"), lambda: self.open_export()))
