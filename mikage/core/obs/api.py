@@ -157,6 +157,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "confidence": o.confidence or "", "note": o.note, "lon": o.lon, "lat": o.lat, "length": o.length, "heading": o.heading, "width": o.width, "recordedBy": o.recorded_by or "",
         "pixelX": o.pixel_x, "pixelY": o.pixel_y, "imageFile": o.image_file or "", "satellite": o.satellite or "",
         "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
+        # 分類 ID and 個体 ID (core/obs/class_ids.py, 2026-12-01): empty when not kept.
+        "classId": o.class_id or "", "memberId": o.member_id or "",
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",

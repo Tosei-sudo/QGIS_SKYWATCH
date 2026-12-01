@@ -34,6 +34,8 @@ DEFAULT_AREA_FIELDS: dict[str, str] = {
     "unseen": "UNSEEN_REASON",
     #: 衛星名 (2026-11-20), as the records': optional.
     "satellite": "SATELLITE",
+    #: 分類 ID of the kind (2026-12-01): optional, as SATELLITE.
+    "classId": "CLASS_ID",
     #: A result judged wrong (誤検出, 2026-11-27): SOURCE 「AI誤検出」 and the result (core/obs/ai_origin.py); empty for others.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",
@@ -68,6 +70,8 @@ class CheckedArea:
     satellite: str = ""
     #: The AI result it records as wrong (誤検出: source AI_REJECTED), None for an area a person drew.
     ai: Optional[AiOrigin] = None
+    #: 分類 ID of the kind looked for (2026-12-01); '' for everything, a kind that is not a class, an older area.
+    class_id: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):

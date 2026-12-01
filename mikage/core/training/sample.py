@@ -308,7 +308,9 @@ S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
 OBSERVATION_FIELDS = {
     "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},
     "OBJECT_NAME": S, "KIND": S, "ACTIVITY": S, "PRESENT": F, "NOTE": {"type": S, "length": 4000}, "LENGTH_M": D, "HEADING": D,
-    "WIDTH_M": D, "PIXEL_X": D, "PIXEL_Y": D, "IMAGE_FILE": S, "SATELLITE": S, "QUANTITY": I, "BUILDING_ID": S, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
+    "WIDTH_M": D, "PIXEL_X": D, "PIXEL_Y": D, "IMAGE_FILE": S, "SATELLITE": S, "QUANTITY": I, "BUILDING_ID": S,
+    # 分類 ID・個体 ID (core/obs/class_ids.py, 2026-12-01).
+    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
     "NAMED_AREA_OBJECTID": I, "UNSEEN_REASON": {"type": S, "length": 40},
     # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
     "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
@@ -328,11 +330,11 @@ AREA_CATEGORY_FIELDS = {"CATEGORY_ID": {"type": S, "length": 64}, "CATEGORY_NAME
                         "NOTE": {"type": S, "length": 1000}}
 AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "KIND": S,
                "NOTE": {"type": S, "length": 4000}, "OBSERVER": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T,
-               "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S,
+               "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S, "CLASS_ID": {"type": S, "length": 64},
                # A result judged wrong (誤検出, 2026-11-27).
                "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
                "AI_DETECTED_AT": T}
-TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
+TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
                    "SPECS": {"type": S, "length": 16000}, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
                    "SORT_ORDER": I}
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.

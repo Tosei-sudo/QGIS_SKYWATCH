@@ -85,6 +85,12 @@ class Observation:
     #: the one its point is inside when it was placed, or one chosen (the aircraft in front of a hangar); '' none (an older
     #: record, a store without it, taken off).
     building_id: str = ""
+    #: 分類 ID: the id of its kind's class (core/obs/class_ids.py; tsudo 2026-12-01), kept across a rename or a move of the
+    #: class; '' when its kind is not a class (typed freely, none), an older record, a store without it.
+    class_id: str = ""
+    #: 個体 ID: the known individual (TBL_TAXONOMY_MEMBER's MEMBER_ID) its モノの名前 names (its name or one of its other
+    #: names), kept when the individual is renamed; '' when it names none.
+    member_id: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -119,6 +125,9 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "quantity": "QUANTITY",
     #: 建物 ID (2026-11-29): optional, like SATELLITE; empty for older records and those at no building.
     "buildingId": "BUILDING_ID",
+    #: 分類 ID・個体 ID (2026-12-01): optional, like BUILDING_ID; empty for older records (tools/arcgis/class_ids.py fills them).
+    "classId": "CLASS_ID",
+    "memberId": "MEMBER_ID",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

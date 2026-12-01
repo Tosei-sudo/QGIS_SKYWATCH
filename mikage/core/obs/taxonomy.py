@@ -4,14 +4,16 @@ viewer (taxonomy.ts): a tree whose branches go as deep as they need, kept as
 a flat list of classes by path (parents implied).
 
 A record's kind (種別) is the path of its class written out
-(`船舶 > 支援船 > 〇〇級`).
+(`船舶 > 支援船 > 〇〇級`). Each class has an id of its own (分類 ID,
+CLASS_ID: tsudo 2026-12-01) kept across a rename or a move; records and
+checked areas keep it beside their kind (core/obs/class_ids.py).
 """
 from __future__ import annotations
 
 import re
 import unicodedata
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional
 
 from ..util import is_number, is_record, js_string
@@ -86,6 +88,9 @@ class Taxon:
     #: What its known individuals say of themselves (別名・諸元・参考写真・備考, their ids), by name: only those that
     #: say something or have an id.
     member_info: Optional[dict[str, Member]] = None
+    #: Its id (分類 ID, a UUID): kept across a rename or a move, as an individual's. None until it has one (with_ids).
+    #: Not compared: two classes saying the same are equal whatever their ids (what is kept is compared row by row).
+    id: Optional[str] = field(default=None, compare=False)
 
     def own(self) -> dict[str, Any]:
         """Its own settings, without the empty ones."""
@@ -100,8 +105,10 @@ class Taxon:
         return [self.member(m).to_json(with_id) for m in self.members or []]
 
     def to_json(self) -> dict[str, Any]:
-        """As the viewer writes a class (`nameLabel`; `members` may hold objects for individuals with details)."""
+        """As the viewer writes a class (`nameLabel`; `members` may hold objects for individuals with details; `id`)."""
         out: dict[str, Any] = {"path": list(self.path)}
+        if self.id:
+            out["id"] = self.id
         own = self.own()
         for k in ("levels", "name_label", "members", "specs", "photos", "activities"):
             if k in own:
@@ -266,7 +273,12 @@ def _own_of(levels, name_label, members, specs, photos, activities=None, member_
 
 
 def _copy(t: Taxon, path: Optional[list[str]] = None) -> Taxon:
-    return Taxon(path=list(path if path is not None else t.path), **t.own())
+    return Taxon(path=list(path if path is not None else t.path), **t.own(), id=t.id)
+
+
+def _id_of(value: Any) -> Optional[str]:
+    """A class's id as written (`id`), None when it has none."""
+    return value.strip()[:64] or None if isinstance(value, str) else None
 
 
 def normalize(items: Iterable[Taxon]) -> list[Taxon]:
@@ -296,6 +308,8 @@ def normalize(items: Iterable[Taxon]) -> list[Taxon]:
             had.photos = list(dict.fromkeys([*(had.photos or []), *t.photos]))
         if t.activities and not had.activities:
             had.activities = list(t.activities)
+        if t.id and not had.id:
+            had.id = t.id
 
     for t in items:
         path = [p for p in (_segment(s) for s in t.path) if p]
@@ -330,7 +344,7 @@ def flatten(trees: list[dict[str, Any]], parent: Optional[list[str]] = None) -> 
             path = [*above, t["name"]]
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=path, **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                         t.get("activities"), info)))
+                                                         t.get("activities"), info), id=_id_of(t.get("id"))))
             if t.get("children"):
                 out.extend(walk(t["children"], path))
         return out
@@ -343,7 +357,7 @@ def nest(items: Iterable[Taxon]) -> list[dict[str, Any]]:
     roots: list[dict[str, Any]] = []
     nodes: dict[str, dict[str, Any]] = {}
     for t in normalize(items):
-        node: dict[str, Any] = {"name": t.path[-1]}
+        node: dict[str, Any] = {"name": t.path[-1], **({"id": t.id} if t.id else {})}
         for k, v in t.own().items():
             if k != "member_info":
                 node["nameLabel" if k == "name_label" else k] = t.members_json() if k == "members" else v
@@ -380,6 +394,8 @@ def taxonomy_of(value: Any, problems: list[str], at: str = "observationTaxonomy"
         elif "children" in v:
             problems.append(f"{where}.children は配列で指定")
         node: dict[str, Any] = {"name": v["name"].strip()}
+        if _id_of(v.get("id")):
+            node["id"] = _id_of(v.get("id"))
         if _words(v.get("levels")):
             node["levels"] = _words(v.get("levels"))
         if isinstance(v.get("nameLabel"), str) and v["nameLabel"].strip():
@@ -505,7 +521,7 @@ def update_taxon(items: list[Taxon], path: list[str], **changes: Any) -> list[Ta
                    "activities": t.activities, "member_info": t.member_info}
             own.update(changes)
             out.append(Taxon(path=list(t.path), **_own_of(own["levels"], own["name_label"], own["members"], own["specs"], own["photos"],
-                                                          own["activities"], own["member_info"])))
+                                                          own["activities"], own["member_info"]), id=t.id))
         else:
             out.append(t)
     return normalize(out)
@@ -692,6 +708,73 @@ def new_member_id() -> str:
     return str(uuid.uuid4())
 
 
+#: The namespace of the ids a class's path makes (default_class_id). Never changed: tools/arcgis/class_ids.py makes the same.
+CLASS_ID_NAMESPACE = uuid.UUID("6f1d3c2a-8b4e-5d7f-9a10-4c2b7e8d1f35")
+
+
+def default_member_id(path: Iterable[str], name: str) -> str:
+    """
+    The id of a known individual kept without one (a name alone, on this
+    computer: a shared table of individuals gives each its own when read):
+    the one its class's path and its name make, kept once it is renamed or moved.
+    """
+    return str(uuid.uuid5(CLASS_ID_NAMESPACE, "member\u0000" + kind_of(path) + "\u0000" + name))
+
+
+def new_class_id() -> str:
+    """A new class's id."""
+    return str(uuid.uuid4())
+
+
+def default_class_id(path: Iterable[str]) -> str:
+    """
+    The id of a class kept before classes had ids (CLASS_ID empty): the one
+    its path makes (UUID v5 of `kind_of(path)`), so everyone reading it, and
+    tools/arcgis/class_ids.py filling the table, give it the same.
+    """
+    return str(uuid.uuid5(CLASS_ID_NAMESPACE, kind_of(path)))
+
+
+def with_ids(items: Iterable[Taxon], fresh: bool = False) -> list[Taxon]:
+    """
+    The classes with an id each: the one a class has (its first holder: a
+    copied class's is another class's); one without (or with a copied one)
+    gets the id its path makes (default_class_id: a class kept before ids;
+    the same at every read and in tools/arcgis/class_ids.py), or a new one
+    when `fresh` (a class made here, saved at once). The classes that had theirs are the same objects.
+    """
+    items = list(items)
+    holder: dict[str, int] = {}
+    for i, t in enumerate(items):
+        if t.id and t.id not in holder:
+            holder[t.id] = i
+    used = set(holder)
+    out = []
+    for i, t in enumerate(items):
+        if t.id and holder.get(t.id) == i:
+            out.append(t)
+            continue
+        cid = new_class_id() if fresh else default_class_id(t.path)
+        if cid in used:
+            # Another class holds the id this path makes (renamed from it): the same for everyone again.
+            cid = str(uuid.uuid5(CLASS_ID_NAMESPACE, "\u0000" + kind_of(t.path)))
+            if cid in used:
+                cid = new_class_id()
+        used.add(cid)
+        out.append(replace(t, id=cid))
+    return out
+
+
+def class_ids(items: Iterable[Taxon]) -> dict[str, str]:
+    """Each class's id by its kind (those that have one)."""
+    return {kind_of(t.path): t.id for t in items if t.id}
+
+
+def class_paths(items: Iterable[Taxon]) -> dict[str, list[str]]:
+    """Each class's path by its id."""
+    return {t.id: list(t.path) for t in items if t.id}
+
+
 def _with_members(items: list[Taxon], path: list[str], change) -> list[Taxon]:
     """The classification with a class's individuals changed: `change(names, info)` edits copies of them in place."""
     t = find(items, path)
@@ -727,7 +810,7 @@ def update_member(items: list[Taxon], path: list[str], name: str, specs: Optiona
             m.photos = list(dict.fromkeys(p for p in photos if p)) or None
         if note is not None:
             m.note = note.strip() or None
-        m.id = m.id or new_member_id()
+        m.id = m.id or default_member_id(path, name)
         info[name] = m
     return _with_members(items, path, change)
 
@@ -752,7 +835,7 @@ def rename_member(items: list[Taxon], path: list[str], name: str, new: str, keep
             if name not in aliases:
                 specs[ALIAS_FIELD] = "、".join([*aliases, name])
             m.specs = specs
-        m.id = m.id or new_member_id()
+        m.id = m.id or default_member_id(path, name)
         info[new] = m
         have[have.index(name)] = new
     return _with_members(items, path, change)
@@ -779,7 +862,7 @@ def move_member(items: list[Taxon], path: list[str], name: str, dst: list[str], 
     if kind_of(dst) != kind_of(path) and name in (target.members or []):
         raise ValueError(f"個体「{name}」は分類「{kind_of(dst)}」にもうある")
     member = _member_copy(src.member(name), name)
-    member.id = member.id or new_member_id()
+    member.id = member.id or default_member_id(path, name)
     out = remove_member(items, path, name)
 
     def change(have: list[str], info: dict[str, Member]) -> None:
@@ -798,7 +881,7 @@ def taxa_from_json(value: Any) -> list[Taxon]:
         if is_record(t) and isinstance(t.get("path"), list):
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=[js_string(p) for p in t["path"]], **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                                                   t.get("activities"), info)))
+                                                                                   t.get("activities"), info), id=_id_of(t.get("id"))))
     return normalize(out)
 
 
@@ -812,6 +895,8 @@ DEFAULT_TAXONOMY_FIELDS: dict[str, str] = {
     "photos": "PHOTOS",
     "activities": "ACTIVITIES",
     "order": "SORT_ORDER",
+    #: 分類 ID (2026-12-01): optional (a table without it keeps no ids: the classes get the ids their paths make).
+    "id": "CLASS_ID",
 }
 #: The table row that holds the specification fields (its PATH), not a class.
 FIELDS_ROW = "#諸元項目"

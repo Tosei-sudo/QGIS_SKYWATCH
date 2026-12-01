@@ -60,6 +60,8 @@ RECORD_SOURCES = (
     "aiSource", "aiLayer", "aiResultId", "aiScore", "aiModel", "aiDetectedAt", "aiContinuation",
     # 建物台帳's building the record is at (2026-11-29).
     "buildingId",
+    # The 分類 ID of its kind's class and the 個体 ID of the individual it names (core/obs/class_ids.py, 2026-12-01).
+    "classId", "memberId",
 )
 #: Of the file, the same for every record.
 FILE_SOURCES = ("count", "exportedAt", "exportedBy", "periodStart", "periodEnd", "periodBasis", "areaName", "format")
@@ -497,6 +499,7 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         "unseen": o.unseen,
         "confidence": o.confidence or "", "imageTime": o.image_time, "imageId": o.image_id, "imageName": o.image_name,
         "satellite": o.satellite or "", "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
+        "classId": o.class_id or "", "memberId": o.member_id or "",
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
         "aiScore": o.ai.score if o.ai else None, "aiModel": o.ai.model if o.ai else "", "aiDetectedAt": o.ai.detected_at if o.ai else None,
         "aiContinuation": o.ai.continuation if o.ai else "",

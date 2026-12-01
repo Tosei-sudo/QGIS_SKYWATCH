@@ -313,8 +313,14 @@ class TaxonomyDock(PluginDock):
             (tr("JSON に保存（設定ファイルに書ける形）…"), tr("分類体系の JSON 保存（config.json の observationVocabulary.taxonomy に記載可）"),
              lambda: self.obs.save_taxonomy_file()),
         ])
+        # 「その他 ▾」: 記録の種別をそろえる (分類 ID, 2026-12-01).
+        self.more_button = self._menu_button(tr("その他"), tr("記録の分類 ID をそろえるなど"), [
+            (tr("記録の種別をそろえる…"), tr("記録と確認範囲に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
+             lambda: self.obs.sync_record_classes()),
+        ])
         foot.addWidget(self.import_button)
         foot.addWidget(self.export_button)
+        foot.addWidget(self.more_button)
         self.body.addLayout(foot)
 
     def _menu_button(self, text: str, tip: str, entries: list) -> QToolButton:

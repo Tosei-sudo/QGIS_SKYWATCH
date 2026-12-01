@@ -24,12 +24,15 @@ naming one individual, its other names (個体の別名) and specifications
    the table removed, except those records use and the classes above them;
    a column's item as the table says, a blank clearing it). A name that
    differs from a class's only by full / half width or case is that class
-   (its name kept). Renaming and moving are not done here (the editor does
-   them, with the records under the class).
+   (its name kept). A class is renamed or moved only by its id: a 分類 ID
+   column (書き出し writes one) naming a class of the classification at
+   another path moves it there (`kind_moves`: the records and checked areas
+   under it follow when it is taken in); an id no class has is a new
+   class's. Without the column, names only (the editor renames and moves).
 4. `taxonomy_table` / `taxonomy_csv`: the classification written the same
    way (one row per class, no blank on the left; when individuals have
-   specifications of their own, a row for each of them below its class), to
-   edit in a spreadsheet and take in again.
+   specifications of their own, a row for each of them below its class; its
+   分類 ID last), to edit in a spreadsheet and take in again.
 """
 from __future__ import annotations
 
@@ -43,13 +46,15 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
 from ..util import is_number, js_string
-from .taxonomy import ALIAS_FIELD, Member, SpecField, Taxon, kind_of, normalize, segment_name, within
+from .taxonomy import ALIAS_FIELD, Member, SpecField, Taxon, kind_of, move_taxon, normalize, path_of, segment_name, within
 
 #: What a column is.
 LEVEL, LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, SPEC, NEW_SPEC, SKIP = (
     "level", "levels", "members", "nameLabel", "activities", "photos", "spec", "newSpec", "skip")
 #: An individual's specification (別名 among them; `arg` the field) and a new one (the column's name), on a row naming one.
 MEMBER_SPEC, NEW_MEMBER_SPEC = "memberSpec", "newMemberSpec"
+#: The class's 分類 ID (2026-12-01): a class of the classification found by it is renamed or moved to the row's path.
+CLASS_ID = "classId"
 #: 追加・更新 / 置き換え.
 ADD, REPLACE = "add", "replace"
 #: What happens to a class.
@@ -69,6 +74,9 @@ _NAME_LABEL_NAMES = {"個体名の呼称", "name_label", "namelabel", "呼称"}
 _LEVEL_NAMES_NAMES = {"階層名", "この枝の階層名", "levels", "level_names"}
 _ACTIVITY_NAMES = {"活動", "activities", "activity"}
 _PHOTO_NAMES = {"参考写真", "写真", "写真url", "参考写真url", "photo", "photos", "photo_url", "image_url"}
+_CLASS_ID_NAMES = {"分類id", "分類 id", "class_id", "classid", "class id"}
+#: The 分類 ID column's name as written.
+CLASS_ID_COLUMN = "分類ID"
 #: An individual's column: 個体の別名, 個体の諸元: 番号, 個体の番号.
 _MEMBER_COLUMN = re.compile(r"^個体の\s*(?:諸元\s*[:：]\s*)?(.+)$")
 #: A unit written after a column's name: 全長（m）, 全長(m), 全長[m].
@@ -95,7 +103,8 @@ class Use:
             return "個体の別名" if self.arg == ALIAS_FIELD else f"個体の諸元: {self.arg}"
         if self.kind == NEW_MEMBER_SPEC:
             return "個体の諸元に追加（列の名前で）"
-        return {LEVEL_NAMES: "階層名（この枝）", MEMBERS: "既知の個体", NAME_LABEL: "個体名の呼称", ACTIVITIES: "活動", PHOTOS: "参考写真（URL）", SKIP: "使わない"}[self.kind]
+        return {LEVEL_NAMES: "階層名（この枝）", MEMBERS: "既知の個体", NAME_LABEL: "個体名の呼称", ACTIVITIES: "活動", PHOTOS: "参考写真（URL）",
+                CLASS_ID: "分類 ID", SKIP: "使わない"}[self.kind]
 
 
 SKIPPED = Use(SKIP)
@@ -106,7 +115,7 @@ def use_choices(columns: int, spec_fields: Sequence[SpecField]) -> list[Use]:
     levels = [Use(LEVEL, n) for n in range(1, max(MIN_LEVELS, columns) + 1)]
     member = [Use(MEMBER_SPEC, ALIAS_FIELD), *(Use(MEMBER_SPEC, f.name) for f in spec_fields if f.use != "class" and f.name != ALIAS_FIELD)]
     return [*levels, Use(LEVEL_NAMES), Use(MEMBERS), Use(NAME_LABEL), Use(ACTIVITIES), Use(PHOTOS),
-            *(Use(SPEC, f.name) for f in spec_fields if f.use != "member"), Use(NEW_SPEC), *member, Use(NEW_MEMBER_SPEC), SKIPPED]
+            *(Use(SPEC, f.name) for f in spec_fields if f.use != "member"), Use(NEW_SPEC), *member, Use(NEW_MEMBER_SPEC), Use(CLASS_ID), SKIPPED]
 
 
 def parse_use(text: Any, spec_fields: Sequence[SpecField] = ()) -> Use:
@@ -142,10 +151,10 @@ def parse_use(text: Any, spec_fields: Sequence[SpecField] = ()) -> Use:
         return Use(MEMBER_SPEC, known[norm(name)])
     short = {"levels": LEVEL_NAMES, "members": MEMBERS, "namelabel": NAME_LABEL, "name_label": NAME_LABEL, "activities": ACTIVITIES,
              "photos": PHOTOS, "newspec": NEW_SPEC, "new_spec": NEW_SPEC, "newmemberspec": NEW_MEMBER_SPEC, "new_member_spec": NEW_MEMBER_SPEC,
-             "skip": SKIP, "": SKIP}
+             "skip": SKIP, "": SKIP, **{n: CLASS_ID for n in _CLASS_ID_NAMES}}
     if word in short:
         return Use(short[word])
-    for kind in (LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, NEW_SPEC, NEW_MEMBER_SPEC, SKIP):
+    for kind in (LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, NEW_SPEC, NEW_MEMBER_SPEC, CLASS_ID, SKIP):
         if word in (norm(Use(kind).label), norm(column_name(Use(kind).label)[0])):
             return Use(kind)
     raise ValueError(f"列の使い方「{raw}」が不明（階層 1・既知の個体・諸元: 全長・個体の別名・使わない など）")
@@ -223,6 +232,8 @@ def guess_uses(columns: Sequence[str], taxonomy: Sequence[Taxon] = (), spec_fiel
             use = Use(ACTIVITIES)
         elif bare in {norm(n) for n in _PHOTO_NAMES}:
             use = Use(PHOTOS)
+        elif bare in {norm(n) for n in _CLASS_ID_NAMES}:
+            use = Use(CLASS_ID)
         if use in taken and use.kind not in (LEVEL, SKIP, NEW_SPEC, NEW_MEMBER_SPEC):
             use = SKIPPED
         taken.add(use)
@@ -365,6 +376,19 @@ class ImportPlan:
     #: The specification fields with those the table adds (None: none added).
     spec_fields: Optional[list[SpecField]] = None
     rows: int = 0
+    #: The classes the 分類 ID column renames or moves: each one's kind before → after (those below too).
+    kind_moves: dict[str, str] = field(default_factory=dict)
+    #: How many records (and checked areas) those take with them (counted by ObservationBook.plan_taxonomy_import; None: not counted).
+    records_moved: Optional[int] = None
+
+    def moved_kind(self, kind: str) -> str:
+        """A record's kind after the import: under a renamed or moved class, under it at its new path."""
+        return moved_kind(kind, self.kind_moves)
+
+    def moves(self) -> int:
+        """How many classes the 分類 ID column renames or moves itself (not those that go with one above)."""
+        return sum(1 for old, new in self.kind_moves.items()
+                   if kind_of(path_of(old)[:-1]) not in self.kind_moves or self.kind_moves[kind_of(path_of(old)[:-1])] != kind_of(path_of(new)[:-1]))
 
     def counts(self) -> dict[str, int]:
         out = {s: 0 for s in (NEW, CHANGED, SAME, REMOVED, KEPT)}
@@ -380,16 +404,22 @@ class ImportPlan:
     def summary(self) -> str:
         n = self.counts()
         parts = [f"新規 {n[NEW]}", f"変更 {n[CHANGED]}"]
+        if self.kind_moves:
+            parts.append(f"うち名前・場所の変更 {self.moves()}")
         if self.mode == REPLACE:
             parts.append(f"削除 {n[REMOVED]}")
         parts.append(f"そのまま {n[SAME] + n[KEPT]}")
         parts.append(f"取り込まない行 {len(self.errors)}")
-        return "・".join(parts)
+        text = "・".join(parts)
+        if self.records_moved:
+            text += f"（種別が変わる記録 {self.records_moved} 件）"
+        return text
 
     def signature(self) -> tuple:
         """What it would do, to tell whether the classification changed between the dry run and the import."""
         return (tuple((c.kind, c.status, tuple(c.changes)) for c in self.classes),
-                tuple(f.name for f in self.spec_fields) if self.spec_fields is not None else None)
+                tuple(f.name for f in self.spec_fields) if self.spec_fields is not None else None,
+                tuple(sorted(self.kind_moves.items())))
 
     def removed(self) -> list[ClassResult]:
         return [c for c in self.classes if c.status == REMOVED]
@@ -416,15 +446,93 @@ def _names(items: Sequence[str], limit: int = 3) -> str:
     return "・".join(items[:limit]) + (f" ほか {len(items) - limit} 件" if len(items) > limit else "")
 
 
+def moved_kind(kind: str, moves: dict[str, str]) -> str:
+    """A kind with its nearest class above (or itself) that `moves` names at its new path (unchanged when none does)."""
+    if not moves:
+        return kind
+    path = path_of(kind)
+    for d in range(len(path), 0, -1):
+        new = moves.get(kind_of(path[:d]))
+        if new is not None:
+            return kind_of([*path_of(new), *path[d:]])
+    return kind
+
+
+def _same_path(a: Sequence[str], b: Sequence[str]) -> bool:
+    return len(a) == len(b) and all(norm(x) == norm(y) for x, y in zip(a, b))
+
+
+def _by_ids(existing: list[Taxon], rows: Sequence[RowClass]) -> tuple[list[Taxon], dict[str, list[str]], dict[str, str]]:
+    """
+    The classification with the classes the rows' 分類 ID names moved to
+    the rows' paths (a parent before its children; a path differing only by
+    width or case is the same), each class's notes (by its kind after), and
+    the ids no class has (by the kind of the row's path: a new class's).
+    """
+    notes: dict[str, list[str]] = {}
+    wanted: dict[str, tuple[list[str], int]] = {}
+    for r in rows:
+        cid = (r.values.get(Use(CLASS_ID)) or "").strip()[:64]
+        if r.path is None or not cid:
+            continue
+        had = wanted.get(cid)
+        if had is not None and not _same_path(had[0], r.path):
+            notes.setdefault(kind_of(r.path), []).append(f"行 {r.number} の分類 ID は行 {had[1]} と同じ（使わない）")
+            continue
+        wanted.setdefault(cid, (list(r.path), r.number))
+    taxa = list(existing)
+    unknown: dict[str, str] = {}
+    for cid, (path, number) in sorted(wanted.items(), key=lambda kv: (len(kv[1][0]), kv[1][1])):
+        now = next((t.path for t in taxa if t.id == cid), None)
+        if now is None:
+            unknown[kind_of(path)] = cid
+            continue
+        if _same_path(now, path):
+            continue
+        # The row's path as the classification has it (a parent already moved there, or the same but for width).
+        actual: list[str] = []
+        for name in path:
+            same = next((t for t in taxa if len(t.path) == len(actual) + 1 and t.path[:-1] == actual and norm(t.path[-1]) == norm(name)), None)
+            actual = list(same.path) if same is not None else [*actual, name]
+        other = next((t for t in taxa if t.path == actual), None)
+        if other is not None and other.id != cid:
+            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」には別の分類があるので移さない")
+            continue
+        if within(kind_of(actual), now):
+            notes.setdefault(kind_of(now), []).append(f"行 {number} の「{kind_of(path)}」は自分の下位なので移さない")
+            continue
+        taxa = move_taxon(taxa, now, actual)
+    return normalize(taxa), notes, unknown
+
+
 def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], rows: Sequence[RowClass], columns: Sequence[str],
                 uses: Sequence[Use], mode: str = ADD, level_names: bool = True, used_kinds: Iterable[str] = ()) -> ImportPlan:
     """The classification after the import (see the module's 3.); `used_kinds` the kinds records use (a 置き換え keeps them)."""
     taxa: dict[str, Taxon] = {}
     order: list[str] = []
-    for t in normalize(copy.deepcopy(list(existing))):
+    before = normalize(copy.deepcopy(list(existing)))
+    kinds_before = {kind_of(t.path) for t in before}
+    ids_before = {t.id: kind_of(t.path) for t in before if t.id}
+    id_notes: dict[str, list[str]] = {}
+    unknown_ids: dict[str, str] = {}
+    if Use(CLASS_ID) in uses:
+        before, id_notes, unknown_ids = _by_ids(before, rows)
+    kind_moves = {old: kind_of(t.path) for t in before if t.id in ids_before and (old := ids_before[t.id]) != kind_of(t.path)}
+    for t in before:
         taxa[_key(t.path)] = t
         order.append(_key(t.path))
     status: dict[str, ClassResult] = {}
+    for t in before:
+        k, kind = _key(t.path), kind_of(t.path)
+        if kind in kind_moves.values():
+            old = next(o for o, n in kind_moves.items() if n == kind)
+            moved = kind_of(path_of(old)[:-1]) not in kind_moves or kind_moves[kind_of(path_of(old)[:-1])] != kind_of(t.path[:-1])
+            status[k] = ClassResult(list(t.path), CHANGED, [f"「{old}」から{'名前・場所を変更' if moved else '上の分類と移動'}"])
+        elif kind not in kinds_before:
+            # A class above a moved one, made by the move.
+            status[k] = ClassResult(list(t.path), NEW)
+        for note in id_notes.get(kind, []):
+            status.setdefault(k, ClassResult(list(t.path), SAME)).notes.append(note)
     children: dict[tuple, str] = {(_key(t.path[:-1]), norm(t.path[-1])): k for k, t in taxa.items()}
     seen_order: list[str] = []
     own_rows: dict[str, list[RowClass]] = {}
@@ -636,11 +744,22 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
         kept_order = [*seen_order, *(k for k in order if k not in seen and k not in removed)]
     else:
         kept_order = [k for k in order if k not in removed]
+    # An id no class has: the new class of its row takes it (a classification written elsewhere keeps its ids).
+    held = {t.id for t in taxa.values() if t.id}
+    for kind, cid in unknown_ids.items():
+        k = next((x for x in taxa if _same_path(taxa[x].path, path_of(kind))), None)
+        if k is None or cid in held:
+            continue
+        if taxa[k].id:
+            result(k).notes.append("表の分類 ID は使わない（この分類にはもう ID がある）")
+            continue
+        taxa[k].id = cid
+        held.add(cid)
     after = normalize(taxa[k] for k in kept_order)
     shown = normalize([*(taxa[k] for k in kept_order), *(taxa[k] for k in removed)])
     classes = [result(_key(t.path)) for t in shown]
     errors = [(r.number, r.error) for r in rows if r.path is None]
-    return ImportPlan(mode, after, classes, errors, [*fields, *added_fields] if added_fields else None, len(rows))
+    return ImportPlan(mode, after, classes, errors, [*fields, *added_fields] if added_fields else None, len(rows), kind_moves)
 
 
 @dataclass
@@ -690,7 +809,7 @@ def _number(text: str) -> Any:
 
 def _use_word(u: Use) -> str:
     return {SPEC: f"{u.arg}", NEW_SPEC: f"{u.arg}", MEMBER_SPEC: f"{u.arg}", NEW_MEMBER_SPEC: f"{u.arg}", LEVEL_NAMES: "階層名", ACTIVITIES: "活動",
-            NAME_LABEL: "個体名の呼称"}.get(u.kind, "値")
+            NAME_LABEL: "個体名の呼称", CLASS_ID: "分類 ID"}.get(u.kind, "値")
 
 
 # ---------------------------------------------------------------------------
@@ -738,8 +857,10 @@ def taxonomy_table(taxa: Sequence[Taxon], spec_fields: Sequence[SpecField]) -> t
     def head_of(n: str, prefix: str = "") -> str:
         return f"{prefix}{n}（{units[n]}）" if units.get(n) else f"{prefix}{n}"
 
+    # 分類 ID last (when the classes have ids): taken in again, a class renamed or moved in the table is found by it.
+    ids = [CLASS_ID_COLUMN] if any(t.id for t in items) else []
     head = [*export_level_names(items, depth), "階層名", "個体名の呼称", "既知の個体", "活動", "参考写真", *(head_of(n) for n in specs),
-            *("個体の別名" if n == ALIAS_FIELD else head_of(n, "個体の諸元: ") for n in own)]
+            *("個体の別名" if n == ALIAS_FIELD else head_of(n, "個体の諸元: ") for n in own), *ids]
     rows = []
     for t in items:
         levels = [t.path[d] if d < len(t.path) else "" for d in range(depth)]
@@ -747,11 +868,11 @@ def taxonomy_table(taxa: Sequence[Taxon], spec_fields: Sequence[SpecField]) -> t
             *levels, "、".join(t.levels or []), t.name_label or "",
             "" if own and t.members else "、".join(t.members or []),
             "、".join(t.activities or []), "\n".join(p for p in (t.photos or []) if not p.startswith("local:")),
-            *((t.specs or {}).get(n, "") for n in specs), *("" for _ in own),
+            *((t.specs or {}).get(n, "") for n in specs), *("" for _ in own), *([t.id or ""] if ids else []),
         ])
         for name in (t.members or []) if own else ():
             mine = t.member(name).specs or {}
-            rows.append([*levels, "", "", name, "", "", *("" for _ in specs), *(mine.get(n, "") for n in own)])
+            rows.append([*levels, "", "", name, "", "", *("" for _ in specs), *(mine.get(n, "") for n in own), *("" for _ in ids)])
     return head, rows
 
 
@@ -777,5 +898,5 @@ __all__ = [
     "NEW_SPEC", "SKIP", "STATUS_LABELS", "Use", "SKIPPED", "TableRow", "RowClass", "ClassResult", "ImportPlan", "use_choices", "guess_uses",
     "check_uses", "read_rows", "plan_import", "taxonomy_table", "taxonomy_csv", "taxonomy_csv_name", "norm",
     "column_name", "cell_text", "level_names_of", "generic_level_name", "ImportRequest", "plan_request", "backup_text", "backup_name", "parse_use",
-    "export_level_names", "MEMBER_SPEC", "NEW_MEMBER_SPEC", "member_column_name",
+    "export_level_names", "MEMBER_SPEC", "NEW_MEMBER_SPEC", "member_column_name", "CLASS_ID", "CLASS_ID_COLUMN", "moved_kind",
 ]

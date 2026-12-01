@@ -2477,6 +2477,7 @@
     "      QLabel",
     "      MenuToolButton 「取り込み」",
     "      MenuToolButton 「書き出し」",
+    "      MenuToolButton 「その他」",
     "  QWidget (hidden)",
     "    QScrollBar",
     "  QWidget (hidden)",

@@ -64,6 +64,56 @@ class OutputsPart:
         self._taxonomy_import.activateWindow()
         return self._taxonomy_import
 
+    def sync_record_classes(self, ask: Optional[Callable[[str], bool]] = None) -> None:
+        """
+        「記録の種別をそろえる」 (分類 ID, 2026-12-01): what would change looked
+        at first (a shared store: in a task, its records' kinds and ids only),
+        then, when the person says so, the records and checked areas given
+        their 分類 ID and 個体 ID and old paths made the classes' now.
+        `ask(text)` instead of the question box (scripts, tests).
+        """
+        if self.book is None:
+            return
+
+        def plan(book):
+            try:
+                return book.plan_class_sync()
+            except ValueError as error:
+                return str(error)  # said here: no CLASS_ID column
+
+        def confirm(found) -> None:
+            if found is None:
+                return
+            if isinstance(found, str):
+                self.say(found)
+                return
+            if not found.changed:
+                self.say(self.tr("そろえる記録なし（{n} 件を確認）").format(n=found.looked))
+                return
+            lines = [self.tr("記録と確認範囲 {n} 件を確認しました。").format(n=found.looked), "",
+                     self.tr("・分類 ID を入れる: {n} 件").format(n=found.filled),
+                     self.tr("・種別を今の分類の名前にする: {n} 件").format(n=found.renamed),
+                     self.tr("・個体 ID を入れる: {n} 件").format(n=found.members)]
+            if found.unknown:
+                top = "、".join(f"{k}（{v}）" for k, v in found.unknown.most_common(3))
+                lines += ["", self.tr("分類体系にない種別の記録 {n} 件はそのまま: {k}").format(n=sum(found.unknown.values()), k=top)]
+            lines += ["", self.tr("記録の修正日時・更新者は変わりません。そろえますか？")]
+            text = "\n".join(lines)
+            if not (ask(text) if ask is not None else self._ask_sync(text)):
+                return
+            self.do(self.tr("記録の種別をそろえる"), lambda book: book.sync_classes(found))
+
+        self.do(self.tr("記録の種別の確認"), plan, confirm, read=True)
+
+    def _ask_sync(self, text: str) -> bool:
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        box = QMessageBox(QMessageBox.Icon.Question, self.tr("記録の種別をそろえる"), text, parent=self)
+        go = box.addButton(self.tr("そろえる"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(self.tr("やめる"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is go
+
     def load_taxonomy_file(self, path: Optional[str] = None) -> None:
         if self.book is None:
             return
