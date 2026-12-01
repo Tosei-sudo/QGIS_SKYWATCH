@@ -158,7 +158,7 @@ class Images(Feature):
         if buildings is not None:
             buildings.show_change(change_id, building_id)
         else:
-            self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックが使えない）"))
+            self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックを使用できない）"))
 
     def _category_names(self) -> dict:
         """The 用途 names by id (casefolded) of 共有の関心地域's categories (TBL_AREA_CATEGORY), as read."""

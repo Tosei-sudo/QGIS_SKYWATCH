@@ -175,7 +175,7 @@ def feature_use_of(value: Any, problems: list[str]) -> FeatureUseSettings:
         minutes = SEND_MINUTES
     unknown = sorted(set(value) - {"url", "fields", "where", "sendMinutes", "enabled"})
     if unknown:
-        problems.append(f"featureUse の {'・'.join(unknown)} は使えない項目（url・fields・where・sendMinutes・enabled）")
+        problems.append(f"featureUse の {'・'.join(unknown)} は使用できない項目（url・fields・where・sendMinutes・enabled）")
     return FeatureUseSettings(enabled=enabled, source=source, send_minutes=float(minutes))
 
 

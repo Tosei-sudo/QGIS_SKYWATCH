@@ -62,7 +62,7 @@ class OpeningPart:
         together = self._together if closing else None
         entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
         if entry is None:
-            self.status.setText(self.tr("観測記録は使えない（記録の保存先が未設定）"))
+            self.status.setText(self.tr("観測記録は使用できない（記録の保存先が未設定）"))
             return None
         if together is not None:
             # Opened with other catalogs' images (open_records_of): what was before goes once all are open.

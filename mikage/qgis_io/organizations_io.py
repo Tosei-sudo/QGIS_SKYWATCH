@@ -116,7 +116,7 @@ class OrgLedger(QObject):
     def status_text(self) -> str:
         """What a field says while there is no book: 「取得中…」 or why not."""
         if self.settings is None:
-            return "組織台帳は使えない（管理者に連絡: organizations）"
+            return "組織台帳は使用できない（管理者に連絡: organizations）"
         if self.loading or self.book is None and not self.failure:
             return "組織台帳を取得中…"
         return self.failure
@@ -162,7 +162,7 @@ class OrgLedger(QObject):
         """Adds the new links and updates the others (dates, kind, note); the book changed in place once saved."""
         s = self.settings
         if s is None or s.links is None:
-            failed("組織の紐付けは使えない（管理者に連絡: organizations.links）")
+            failed("組織の紐付けは使用できない（管理者に連絡: organizations.links）")
             return
         client, links = self.context.esri(), list(links)
 
@@ -180,7 +180,7 @@ class OrgLedger(QObject):
     def delete_links(self, links: Sequence[OrgLink], done: Callable[[int], None], failed: Callable[[str], None]) -> None:
         s = self.settings
         if s is None or s.links is None:
-            failed("組織の紐付けは使えない（管理者に連絡: organizations.links）")
+            failed("組織の紐付けは使用できない（管理者に連絡: organizations.links）")
             return
         client, links = self.context.esri(), list(links)
 

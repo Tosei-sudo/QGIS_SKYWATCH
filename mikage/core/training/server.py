@@ -772,7 +772,7 @@ class Service:
             features.append(feature)
         offset = int(float(form.get("resultOffset") or 0))
         if "resultOffset" in form and not layer.pagination:
-            raise ServiceError("ページングは使えない（supportsPagination: false）")
+            raise ServiceError("ページングは使用できない（supportsPagination: false）")
         size = layer.max_record_count
         if form.get("resultRecordCount", "").strip():
             size = max(1, min(size, int(float(form["resultRecordCount"]))))
@@ -808,7 +808,7 @@ class Service:
             on = str(x.get("onStatisticField") or "")
             name = str(x.get("outStatisticFieldName") or f"{kind}_{on}")
             if kind not in self.STATISTICS:
-                raise ServiceError("statisticType が使えない", details=[kind])
+                raise ServiceError("statisticType を使用できない", details=[kind])
             if on.upper() not in columns and not (kind == "count" and on in ("*", "1")):
                 raise ServiceError("onStatisticField に存在しない属性", details=[on])
             selects.append(f"{self.STATISTICS[kind]}({columns.get(on.upper(), '*')}) AS {q(name)}")
@@ -821,7 +821,7 @@ class Service:
         features = [{"attributes": row} for row in rows]
         offset = int(float(form.get("resultOffset") or 0))
         if "resultOffset" in form and not layer.pagination:
-            raise ServiceError("ページングは使えない（supportsPaginationOnAggregatedQueries: false）")
+            raise ServiceError("ページングは使用できない（supportsPaginationOnAggregatedQueries: false）")
         size = layer.max_record_count
         if form.get("resultRecordCount", "").strip():
             size = max(1, min(size, int(float(form["resultRecordCount"]))))

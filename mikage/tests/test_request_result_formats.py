@@ -183,7 +183,7 @@ def test_settings_problems():
         "r.columns に依頼を表す列（target が id・managementNo・identificationNo・linkId）なし",
         "s.delimiter は ,・tab・;・|・space のどれかで指定", "s.skipLines は 0 以上の整数で指定", "s.sizeKm は正の数（km）で指定",
         "s の key は columns か schema があるときは使わない（列に書く）",
-        "s.columns[1].target「colour」は使えない（" + "・".join(TARGETS) + "）",
+        "s.columns[1].target「colour」は使用できない（" + "・".join(TARGETS) + "）",
         "s.columns[2] に key（列名）・column（何列目）・value（固定値）のどれもなし",
         "s.columns[3].column は 1 からの列の番号で指定",
         "s.columns[3].pattern を正規表現として読めない（missing ), unterminated subpattern at position 0）",

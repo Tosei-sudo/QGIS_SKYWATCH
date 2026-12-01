@@ -287,7 +287,7 @@ def read_wkt(text: str) -> list[dict]:
     (`SRID=3857;`), as GeoJSON geometries (a collection's members one by one).
     """
     if not _WKT_CHARS.match(text):
-        raise LinkError("WKT に使えない文字あり")
+        raise LinkError("WKT に使用できない文字あり")
     m = re.match(r"^\s*SRID\s*=\s*(\d+)\s*;\s*", text, re.IGNORECASE)
     srid = int(m.group(1)) if m else 4326
     if srid not in (4326, 3857, 900913):

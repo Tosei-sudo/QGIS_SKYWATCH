@@ -157,7 +157,7 @@ def test_a_table_without_the_system_attribute_refuses_a_systems_outage():
 
 
 def test_a_satellites_impacts_on_a_systems_row_hit_each_of_its_satellites():
-    """Design: 使えない方向・角度・夜間… of a system's row are on every satellite of the system."""
+    """Design: 使用できない方向・角度・夜間… of a system's row are on every satellite of the system."""
     from mikage.core.plan.outages import blocking
 
     o = stop_of(stop=False, closed=frozenset({(True, "left"), (True, "right"), (False, "left"), (False, "right")}))

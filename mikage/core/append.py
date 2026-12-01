@@ -811,13 +811,13 @@ def plan(rows: Iterable[SourceRow], field_map: FieldMap, schema: TargetSchema, o
             if c.problem:
                 coded = target.domain is not None and target.domain.coded is not None and isinstance(raw, str)
                 # (Text for a coded field that is none of its names: said with the values it takes.)
-                p.reasons.append(f"「{target.name}」の値がドメインにない（{raw}。使える値: {target.domain.text()}）" if coded else c.problem)
+                p.reasons.append(f"「{target.name}」の値がドメインにない（{raw}。許容値: {target.domain.text()}）" if coded else c.problem)
                 continue
             if c.note:
                 p.notes.append(c.note)
             value, allowed = in_domain(c.value, target.domain)
             if not allowed:
-                text = f"「{target.name}」の値がドメインにない（{text_of(value)}。使える値: {target.domain.text()}）"
+                text = f"「{target.name}」の値がドメインにない（{text_of(value)}。許容値: {target.domain.text()}）"
                 if options.enforce_domains:
                     p.reasons.append(text)
                     continue

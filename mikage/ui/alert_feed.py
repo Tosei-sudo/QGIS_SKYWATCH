@@ -145,7 +145,7 @@ class AlertFeed(QWidget):
         s = self.settings()
         self.mail_button.setVisible(self._mail_settings() is not None)
         if s is None:
-            self.status.setText(self.tr("通報の表が未設定のため使えない（管理者に連絡: alertReports.table）［E703］"))
+            self.status.setText(self.tr("通報の表が未設定のため使用できない（管理者に連絡: alertReports.table）［E703］"))
         elif s.live.seconds <= 0:
             self.status.setText(self.tr("自動更新なし（組織の設定）。「最新を取得」で取得"))
         else:

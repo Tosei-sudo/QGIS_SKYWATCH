@@ -70,8 +70,8 @@ def test_what_keeps_a_pass_from_being_used():
     assert outage(stop=True).blocks(True, "right", 10, 30) == "撮像停止"
     left_only_ascending = outage(closed=frozenset({(True, "right"), (False, "right"), (False, "left")}))
     assert left_only_ascending.blocks(True, "left", 10, 30) is None
-    assert left_only_ascending.blocks(True, "right", 10, 30) == "使えない方向"
-    assert left_only_ascending.blocks(False, "left", 10, 30) == "使えない方向"
+    assert left_only_ascending.blocks(True, "right", 10, 30) == "使用できない方向"
+    assert left_only_ascending.blocks(False, "left", 10, 30) == "使用できない方向"
     # 「昇交は左のみ、降交は自由」: 昇交・右 only.
     free_descending = outage(closed=frozenset({(True, "right")}))
     assert free_descending.blocks(False, "right", 10, 30) is None and free_descending.blocks(True, "right", 10, 30)
@@ -82,7 +82,7 @@ def test_what_keeps_a_pass_from_being_used():
     # Only その他の影響: the calculation is as it was.
     other = outage(other="画質の低下")
     assert other.blocks(True, "left", 89, -90) is None and not other.limits and "画質の低下" in other.impact_text()
-    assert left_only_ascending.impacts() == ["使えない方向: 昇交右・降交右・降交左"]
+    assert left_only_ascending.impacts() == ["使用できない方向: 昇交右・降交右・降交左"]
     assert outage(max_off_nadir=20.5, max_per_day=2, min_interval=15).impact_text() == "オフナディア角 20.5° まで、1 日 2 回まで、撮像間隔 15 分以上"
 
 
@@ -134,7 +134,7 @@ def test_the_plan_leaves_out_the_passes_it_hits():
     closed = attach([plain_sat], [outage(closed=frozenset({(op.ascending, op.side)}))])
     leave_out(result, closed, T)
     assert result.outaged >= 1 and all((o.ascending, o.side) != (op.ascending, op.side) for o in result.opportunities)
-    assert "衛星の障害で使えない機会" in describe_problems([], 0, result.outaged)
+    assert "衛星の障害で使用できない機会" in describe_problems([], 0, result.outaged)
     stopped = PlanResult(list(plan_access([plain_sat], [_target()], around(T, 120)).opportunities), [])
     leave_out(stopped, attach([plain_sat], [outage(stop=True)]), T)
     assert stopped.opportunities == [] and stopped.outaged > 0
@@ -162,7 +162,7 @@ def test_a_request_with_only_passes_it_hits_is_held_back_for_it():
     ops = day_passes([req], DAY, [SAT]).of(req, DAY)
     closed = frozenset((o.ascending, side) for o in ops for side in ("right", "left"))
     [d], _ = fit([req], attach([SAT], [outage(closed=closed)]))
-    assert d.result != TAKEN and d.reason.startswith(OUTAGE) and "使えない方向" in d.reason
+    assert d.result != TAKEN and d.reason.startswith(OUTAGE) and "使用できない方向" in d.reason
     # Recovered the day before: back to normal; recovered that morning: taken, told (the outage touched the day).
     [e], _ = fit([req], attach([SAT], [outage(start=T - 72 * H, stop=True, recovered=T - 48 * H)]))
     assert e.result == TAKEN and not any(w.startswith(OUTAGE_WARNING) for w in e.warnings)
@@ -220,7 +220,7 @@ def test_shots_handed_out_are_only_told():
     assert handed_hit([stop], "ISS", "", "", [], T - 48 * H) is None
     assert handed_hit([stop], "OTHER", "", "", [], T) is None
     side = outage(closed=frozenset({(True, "left")}))
-    assert handed_hit([side], "ISS", "", "", [], T, "昇交", "左")[1] == "使えない方向"
+    assert handed_hit([side], "ISS", "", "", [], T, "昇交", "左")[1] == "使用できない方向"
     assert handed_hit([side], "ISS", "", "", [], T, "降交", "左") is None
     # Not known how it is taken: told so, not left out.
     assert handed_hit([side], "ISS", "", "", [], T)[1] == "障害中（撮り方が分からず確かめられない）"

@@ -223,7 +223,7 @@ class OutageForm(QDialog):
         self.stop.setToolTip(self.tr("この衛星（センサー・モード）の撮像機会を使わない"))
         self.stop.setChecked(bool(o and o.stop))
         grid.addWidget(self.stop, 0, 0, 1, 3)
-        grid.addWidget(QLabel(self.tr("使えない方向")), 1, 0)
+        grid.addWidget(QLabel(self.tr("使用できない方向")), 1, 0)
         self.directions: dict = {}
         for k, (role, asc, side, label) in enumerate(DIRECTIONS):
             box = QCheckBox(self.tr(label))

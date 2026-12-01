@@ -121,7 +121,7 @@ def interests_settings_of(value: Any, problems: list[str]) -> Optional[InterestS
         return None
     for k in value:
         if k not in ("points", "areas", "label", "color"):
-            problems.append(f"{at}.{k} は使えないキー（points・areas・label・color）")
+            problems.append(f"{at}.{k} は使用できないキー（points・areas・label・color）")
     sources = {}
     for key in ("points", "areas"):
         if value.get(key) is not None:

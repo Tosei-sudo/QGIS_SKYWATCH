@@ -142,7 +142,7 @@ class AnalysisDock(PluginDock):
             ("save_as", self.tr("名前を付けて保存…"), self.tr("別の名前でプロジェクトに保存"), lambda: self.save(ask=True)),
             ("delete", self.tr("削除"), self.tr("この分析をプロジェクトから削除"), lambda: self.delete()),
             ("processing", self.tr("処理ツールで開く…"), self.tr("保存した分析をプロセシングのツールとして開く（結果をファイルに出力、"
-                                                             "バッチ処理・モデラーでも使える。ツールボックスの「MIKAGE ▸ 保存した分析」）"),
+                                                             "バッチ処理・モデラーでも使用できる。ツールボックスの「MIKAGE ▸ 保存した分析」）"),
              lambda: self.open_processing()),
         ]:
             b = QPushButton(text)

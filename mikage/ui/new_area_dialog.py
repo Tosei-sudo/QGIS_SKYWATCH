@@ -299,7 +299,7 @@ class NewAreaDialog(QDialog):
                 continue
             area_id = self.area_id.text().strip() if self.single else ""
             if area_id and any(c in area_id for c in " '\"\t"):
-                problems.append(self.tr("管理番号に空白や引用符は使えない"))
+                problems.append(self.tr("管理番号に空白や引用符は使用できない"))
                 continue
             if area_id and self.book is not None and self.book.find_id(area_id) is not None:
                 problems.append(self.tr("管理番号「{i}」は使用中").format(i=area_id))

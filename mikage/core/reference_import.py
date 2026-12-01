@@ -628,7 +628,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
     links_on = settings.links is not None
     any_links = any(isinstance(r.get("links"), list) and r["links"] for r in rows)
     if any_links and not links_on:
-        plan.notes.append("紐付けは使えない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
+        plan.notes.append("紐付けは使用できない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
     linked: dict[str, set] = {}
     if any_links and links_on and there:
         for x in load_links(client, settings, list(there), token=links_token):
@@ -742,7 +742,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             if (t.type, t.item_id) not in linked.get(info.id, set()) and all((x.type, x.item_id) != (t.type, t.item_id) for x in targets):
                 targets.append(t)
         if row.get("links") and not links_on:
-            p.warnings.append("紐付けは使えない設定なので links は飛ばす")
+            p.warnings.append("紐付けは使用できない設定なので links は飛ばす")
         key = duplicate_key(info)
         if was is not None:
             p.was = was

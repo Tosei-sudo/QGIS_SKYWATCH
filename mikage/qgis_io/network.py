@@ -259,7 +259,7 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
 def _send_windows(request: QNetworkRequest, url: str, body: Optional[bytes], limit: int, feedback) -> bytes:
     """A page of an `iwa` portal, asked with the Windows logon (on this thread: these are few and small)."""
     if not windows_auth.available():
-        raise EsriError(code="E204", detail=f"{_address(url)}：統合 Windows 認証はこの PC では使えない")
+        raise EsriError(code="E204", detail=f"{_address(url)}：統合 Windows 認証はこの PC では使用できない")
     content_type = request.header(QNetworkRequest.KnownHeaders.ContentTypeHeader) or "application/x-www-form-urlencoded"
     answer = windows_auth.ask(url, body=body, content_type=str(content_type), timeout=(limit or 60_000) / 1000)
     if feedback is not None and feedback.isCanceled():

@@ -379,7 +379,7 @@ class AppendDialog(QDialog):
         tl.addWidget(self.update_box)
         options = QGroupBox(self.tr("値の検査と失敗時の処理"))
         ol = QVBoxLayout(options)
-        self.enforce_domains = QCheckBox(self.tr("ドメイン（使える値の一覧・範囲）外の値の地物を除外"))
+        self.enforce_domains = QCheckBox(self.tr("ドメイン（許容値の一覧・範囲）外の値の地物を除外"))
         self.enforce_domains.setChecked(True)
         self.truncate = QCheckBox(self.tr("長すぎる文字列は切り詰めて追加（オフ: その地物を除外）"))
         self.all_or_nothing = QCheckBox(self.tr("1 件でも失敗したら、今回の分をすべて取り消し"))
@@ -722,7 +722,7 @@ class AppendDialog(QDialog):
             name = QTableWidgetItem(f.label() + (" ＊" if required else ""))
             tips = [self.tr("必須（空にできない）")] if required else []
             if f.domain is not None:
-                tips.append(self.tr("使える値: {d}").format(d=f.domain.text()))
+                tips.append(self.tr("許容値: {d}").format(d=f.domain.text()))
             name.setToolTip("\n".join(tips))
             kind = ap.TYPE_NAMES.get(f.type, f.type) + (f"({f.length})" if f.length else "")
             type_item = QTableWidgetItem(kind)

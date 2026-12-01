@@ -608,7 +608,7 @@ class MyRecordsDialog(QDialog):
         ids = list(dict.fromkeys(o.image_id for o in records if o.image_id))
         catalog = self.dock.catalog() if self.dock.catalog is not None else None
         if not ids or catalog is None:
-            self._say(self.tr("画像カタログは使えない") if ids else "")
+            self._say(self.tr("画像カタログは使用できない") if ids else "")
             return
         catalog.show()
         catalog.raise_()

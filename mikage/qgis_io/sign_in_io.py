@@ -89,11 +89,11 @@ def _auth_ready(method: str) -> str:
     """Why QGIS cannot keep an authentication configuration of `method` ("" when it can; main thread: may ask the master password)."""
     manager = QgsApplication.authManager()
     if manager.isDisabled():
-        return "QGIS の認証の仕組みが使えない"
+        return "QGIS の認証の仕組みを使用できない"
     if method not in manager.authMethodsKeys():
         return f"QGIS に認証方式 {method} がない（QGIS の入れ直しを管理者に）"
     if not manager.masterPasswordIsSet() and not manager.setMasterPassword(True):
-        return "QGIS のマスターパスワードが必要（入れると使える）"
+        return "QGIS のマスターパスワードが必要（入れると使用できる）"
     return ""
 
 
@@ -233,7 +233,7 @@ class SignInKeeper(QObject):
         states = {r.portal or r.domains[0]: SignInState(r) for r in rules}
         if iwa and not usable:
             for r in iwa:
-                states[r.portal] = SignInState(r, problem="Windows 以外では使えない")
+                states[r.portal] = SignInState(r, problem="Windows 以外では使用できない")
         authcfgs = {}
         before, self._rules = self._rules, ({r.portal: r for r in iwa} if usable else {})
         for portal in set(self._headers) - set(self._rules):

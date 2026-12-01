@@ -198,10 +198,10 @@ def set_sign_in(config: PluginConfig, context: Optional[ssl.SSLContext] = None, 
     else:
         sign_in.set_tokens(None)
         if iwa:
-            notes.append(f"統合 Windows 認証（signIn の {'・'.join(r.label for r in iwa)}）は Windows でのみ使える")
+            notes.append(f"統合 Windows 認証（signIn の {'・'.join(r.label for r in iwa)}）は Windows でのみ使用できる")
     saml = [r for r in rules if r.method == "saml"]
     if saml:
-        notes.append(f"SAML（signIn の {'・'.join(r.label for r in saml)}）はこのツールでは使えない（--user・--credential のトークンなら使える）")
+        notes.append(f"SAML（signIn の {'・'.join(r.label for r in saml)}）はこのツールでは使用できない（--user・--credential のトークンなら使用できる）")
     return notes
 
 
@@ -299,7 +299,7 @@ def read_windows_credential(target: str) -> tuple[str, str]:
     the task runs as).
     """
     if os.name != "nt":
-        raise UsageError("--credential は Windows でのみ使える（ほかは --user と環境変数 MIKAGE_PASSWORD）")
+        raise UsageError("--credential は Windows でのみ使用できる（ほかは --user と環境変数 MIKAGE_PASSWORD）")
     import ctypes
     from ctypes import wintypes
 
@@ -560,7 +560,7 @@ def follow_store(client: EsriClient, config: PluginConfig, store: RequestStoreCo
     rows = with_settled_times(client, store, token, history, requests, cancelled)
     catalog_token = None
     problems: list[str] = []
-    # 画像の評価: an image rated 使えない all over a request's area is not counted as taken.
+    # 画像の評価: an image rated 不可 all over a request's area is not counted as taken.
     reviews = config.image_reviews
     unusable = UnusableImages(client, reviews, None) if reviews else None
     found, changed = follow_and_save(client, store, token, catalog, catalog_token, rows, requests, now, names_of(), cancelled, problems,
@@ -570,7 +570,7 @@ def follow_store(client: EsriClient, config: PluginConfig, store: RequestStoreCo
     else:
         text = f"{len(due)} 行を照合、{found_text(found)}" + ("（台帳を更新）" if changed else "")
     if unusable is not None and unusable.left:
-        text += f"（画像の評価が「使えない」の画像 {len(unusable.left)} 枚は数えず）"
+        text += f"（画像の評価が「不可」の画像 {len(unusable.left)} 枚は数えず）"
     return text, problems
 
 
@@ -642,7 +642,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
                 continue
             rule = sign_in.rule_for(store.url)
             if store.authcfg and password is None and (rule is None or rule.method == "saml"):
-                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使う設定。このツールでは使えないため"
+                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使う設定。このツールでは使用できないため"
                          " signIn の統合 Windows 認証か --user・--credential が要る")
             try:
                 text, problems = follow_store(client, config, store, names_of, time.time() * 1000, cancelled)
@@ -692,7 +692,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         handlers = start_log(folder, args.keep_days, args.quiet)
     except OSError as error:
-        print(f"ログのフォルダを使えない（{folder}: {error.strerror or error}）", file=sys.stderr)
+        print(f"ログのフォルダを使用できない（{folder}: {error.strerror or error}）", file=sys.stderr)
         return 2
     lock = RunLock(os.path.join(folder, LOCK_NAME))
     try:

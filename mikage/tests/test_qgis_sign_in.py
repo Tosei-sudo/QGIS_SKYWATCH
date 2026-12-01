@@ -192,7 +192,7 @@ def test_iwa_off_windows_says_so_and_its_domains_requests_fail_with_e204(port, m
     context = Context({"signIn": [{"method": "iwa", "portal": f"http://127.0.0.1:{port}/portal"}]})
     keeper = sign_in_io.SignInKeeper(context)
     context.configChanged.emit()
-    assert keeper.lines() == ["127.0.0.1: 統合 Windows 認証（IWA）（Windows 以外では使えない）"]
+    assert keeper.lines() == ["127.0.0.1: 統合 Windows 認証（IWA）（Windows 以外では使用できない）"]
     assert not keeper.check()
     client = EsriClient(qgis_transport(settings.auth_for))
     out = _in_task(lambda: client.ask(f"http://127.0.0.1:{port}/arcgis/rest/services/S/FeatureServer/0"))

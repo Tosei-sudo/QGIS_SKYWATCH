@@ -967,7 +967,7 @@ def pam_proxy() -> Optional[tuple]:
         if len(found) == 2:
             _pam = (found["alloc"], found["get"])
             return _pam
-    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからず（overviews.location の cache は使えず）", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからず（overviews.location の cache は使用できない）", LOG_TAG, Qgis.MessageLevel.Info)
     return None
 
 

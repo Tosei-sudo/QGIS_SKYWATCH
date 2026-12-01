@@ -423,7 +423,7 @@ def headers_for(url: str, rule: Optional[SignInRule] = None) -> dict[str, str]:
     if rule is None or rule.method != "iwa" or under_portal(rule, url):
         return {}
     if _tokens is None:
-        raise EsriError(code="E204", detail=f"{rule.label}：統合 Windows 認証はこの PC では使えない")
+        raise EsriError(code="E204", detail=f"{rule.label}：統合 Windows 認証はこの PC では使用できない")
     return {"X-Esri-Authorization": f"Bearer {_tokens.token(rule)}", "Referer": referer_of(rule)}
 
 

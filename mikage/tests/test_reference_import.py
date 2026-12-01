@@ -188,10 +188,10 @@ def test_without_the_link_table_or_the_named_areas_and_with_shorter_attributes()
                 {"title": "長い要旨", "time": "2026-11-20", "summary": "123456"},
                 {"title": "あ" * 21, "time": "2026-11-20"})
     plan = ri.plan_import(client, s, data, ri.Known())
-    assert plan.notes == ["紐付けは使えない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）",
+    assert plan.notes == ["紐付けは使用できない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）",
                           "地名のレイヤーがないので、area は確かめずに管理番号として保存する"]
     assert plan.rows[0].action == ri.NEW and plan.rows[0].info.area_id == "NA-123" and plan.rows[0].links == []
-    assert plan.rows[0].warnings == ["紐付けは使えない設定なので links は飛ばす"]
+    assert plan.rows[0].warnings == ["紐付けは使用できない設定なので links は飛ばす"]
     # Longer than the layer's attribute: an error, never cut.
     assert plan.rows[1].problems == ["要旨が 5 文字を超える（6 文字）"] and plan.rows[2].problems == ["題名が 20 文字を超える（21 文字）"]
     result = ri.apply_import(client, s, data, ri.Known())

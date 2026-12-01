@@ -965,7 +965,7 @@ def _table_of(value: Any, defaults: dict[str, str], problems: list[str], at: str
     if is_record(v.get("fields")):
         for k, name in v["fields"].items():
             if k not in defaults:
-                problems.append(f"{at}.fields.{k} は使えない役割")
+                problems.append(f"{at}.fields.{k} は使用できない役割")
             elif isinstance(name, str) and _NAME.match(name):
                 fields[k] = name
             else:

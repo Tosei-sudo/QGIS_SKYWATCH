@@ -166,7 +166,7 @@ class ExerciseRun(QObject):
         """
         obs = self.obs
         if obs is None or self.catalog is None:
-            self.problem = "観測記録と画像カタログのドックは使えない（担当に「観測記録」が必要）"
+            self.problem = "観測記録と画像カタログのドックは使用できない（担当に「観測記録」が必要）"
             return False
         if self._base is not None:
             self._begin()

@@ -634,7 +634,7 @@ def test_settings_file_problems(plugin):
                                      footprintLayers=[{"url": PLACES, "fields": ["NAME"], "format": "{NAME_EN}"}]))
     p.api.reload_config()
     problems = " / ".join(p.api.problems)
-    assert "imageCatalogs[0].thumbnail: {nope} は使えない" in problems
+    assert "imageCatalogs[0].thumbnail: {nope} は使用できない" in problems
     assert "imageCatalogs[0].footprintLayers[0].format の {NAME_EN} は fields にない属性" in problems
     # Without a thumbnail: the footprint drawn.
     p.toggle_notice_feed()

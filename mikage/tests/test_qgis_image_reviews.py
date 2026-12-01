@@ -112,7 +112,7 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
     assert bay["attributes"]["NAMED_AREA_ID"] == "NA-000001" and bay["attributes"]["IMAGE_ID"] == dock.book.current.id
     assert bay["attributes"]["REVIEWED_BY"] == "田中" and bay["geometry"]["rings"]
     assert QgsGeometry.fromWkt("POINT(139.9 35.5)").within(rings_geometry(bay["geometry"]["rings"])) is False
-    assert bar.label.text() == "評価: 使える 1・使えない 1" and "東京湾: 使えない（雲 80%・雲）" in bar.label.toolTip()
+    assert bar.label.text() == "評価: 可 1・不可 1" and "東京湾: 不可（雲 80%・雲）" in bar.label.toolTip()
     assert "画像の評価を保存" in dock.status.text()
     # Opened again: the rows saved; 東京湾 put back to empty and 画像全体 rated → one deleted, one added.
     _bar, again = _open(dock)
@@ -130,7 +130,7 @@ def test_first_ratings_come_from_the_unseen_areas(plugin):
     _setup(p, tmp_path)
     if not dock.book.keeps_unseen_areas():
         pytest.skip("この保存先は不可範囲を記録できない")
-    # 横須賀港 all under cloud: 使えない (雲) as a first rating, said as such; the whole image only partly: 一部.
+    # 横須賀港 all under cloud: 不可 (雲) as a first rating, said as such; the whole image only partly: 一部.
     assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
     _bar, dialog = _open(dock)
     i = dialog.row_of("横須賀港")
@@ -167,7 +167,7 @@ def test_done_opens_the_window_when_the_image_has_no_rating(plugin):
     bar.read_at.clear()
     bar.after_done(dock.book.current)
     assert wait_for(lambda: bar.rows(dock.book.current.id))
-    assert bar.dialog is None and bar.label.text() == "評価: 画像全体 使える"
+    assert bar.dialog is None and bar.label.text() == "評価: 画像全体 可"
 
 
 def test_the_catalog_column(plugin):
@@ -182,9 +182,9 @@ def test_the_catalog_column(plugin):
     assert model.text(records[0], "review") == "…"
     model.set_reviews({"A": [ImageReview("A", GOOD, area_name="呉港"), ImageReview("A", BAD, area_name="江田島")],
                        "B": [ImageReview("B", BAD)], "C": []})
-    assert [model.text(r, "review") for r in records] == ["一部（使えない 1/2）", BAD, ""]
+    assert [model.text(r, "review") for r in records] == ["一部（不可 1/2）", BAD, ""]
     column = 1
-    assert "江田島: 使えない" in model.data(model.index(0, column), 3)  # ToolTipRole
+    assert "江田島: 不可" in model.data(model.index(0, column), 3)  # ToolTipRole
     assert model.data(model.index(1, column), 9).name() == "#c62828"  # ForegroundRole
     model.sort(column)
     assert [r.id for r in model.records] == ["A", "B", "C"]
@@ -218,4 +218,4 @@ def test_the_window_goes_at_once_and_comes_back_as_it_was_when_the_save_did_not_
     assert dialog.rating_of(dialog.row_of("東京湾")) == BAD and dialog.save_button.isEnabled() and not reviews.rows
     dialog.save()
     assert wait_for(lambda: bar.dialog is None and len(reviews.rows) == 1)
-    assert bar.label.text() == "評価: 使えない 1"
+    assert bar.label.text() == "評価: 不可 1"

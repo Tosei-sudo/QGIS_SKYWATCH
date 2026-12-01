@@ -198,7 +198,7 @@ def needed_roles(feature: str) -> list[str]:
 def refusal(feature: str) -> str:
     """Why a feature is not offered: the roles to tick for it."""
     names = needed_roles(feature)
-    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使える）" if names else "")
+    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用できる）" if names else "")
 
 
 # ---- the settings file and the table --------------------------------------------------------

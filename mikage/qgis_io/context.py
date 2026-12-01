@@ -150,7 +150,7 @@ class PluginContext(QObject):
                     self.config = training_io.shown(config, source)
                     # (The reason's エラーコード at the end, core/errors.py.)
                     self.problems = [errors.tagged(f"設定ファイルの取得に失敗: {errors.untagged(message)}。前回{f'（{when}）' if when else ''}"
-                                                   "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使えない場合あり）",
+                                                   "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用できない場合あり）",
                                                    errors.code_of(message)), *problems]
                 else:
                     self.config, self.problems = PluginConfig(), [f"設定ファイルの取得に失敗: {message}"]

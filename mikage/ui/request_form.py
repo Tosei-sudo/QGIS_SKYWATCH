@@ -1089,7 +1089,7 @@ class RequestForm(QDialog):
         return out
 
     def _no_clock_text(self) -> str:
-        return self.tr("「時刻」は使えない: 台帳に時刻の項目がない（管理者に連絡: {c}）［E704］").format(c="・".join(self.clock_missing))
+        return self.tr("「時刻」は使用できない: 台帳に時刻の項目がない（管理者に連絡: {c}）［E704］").format(c="・".join(self.clock_missing))
 
     def _count_conditions(self) -> None:
         """「条件 3」: how many conditions are set (the satellites one, each pair of angles one)."""

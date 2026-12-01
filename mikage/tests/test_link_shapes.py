@@ -47,7 +47,7 @@ def test_values_that_cannot_be_read_say_why_and_the_rest_is_shown():
         "polygon=1,2;3,4: ポリゴンには 3 点以上が必要",
         "line=35,139: ラインには 2 点以上が必要",
         "geom=SRID=2451;POINT(1 2): SRID=2451 には非対応（4326・3857）",
-        "geom=POINT(1 2)<script>: WKT に使えない文字あり",
+        "geom=POINT(1 2)<script>: WKT に使用できない文字あり",
         "geom=POINT EMPTY: 空の図形",
     ]
     # The label goes with the first parameter it was written for (which could not be read): none on the point.

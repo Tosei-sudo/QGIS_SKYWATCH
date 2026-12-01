@@ -68,7 +68,7 @@ class TestNoticeSettings:
         assert problems == [] and s == bl.NoticeSettings(bl.MIN_NOTICE_SECONDS, 7.0, (bl.DEMOLISHED,))
         assert bl.notice_settings_of(0, "n", problems).seconds == 0 and problems == []
         bl.notice_settings_of({"states": ["壊れた"], "days": 0, "every": 3}, "buildings.notice", problems)
-        assert problems == ["buildings.notice.every は使えないキー（seconds・days・states）",
+        assert problems == ["buildings.notice.every は使用できないキー（seconds・days・states）",
                             "buildings.notice.days は 1〜3650 の日数で指定（既定 30）",
                             "buildings.notice.states は状態（使用中・建設中・解体済み・不明）の配列で指定"]
 

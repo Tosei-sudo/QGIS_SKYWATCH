@@ -72,7 +72,7 @@ ENTRIES: list[Entry] = [
           'api.set_individual("船舶 > 護衛艦 > いずも型", "かが", aliases=["DDH-184", "Kaga"], specs={"番号": "184"})'),
     Entry("import_reference_infos", "観測記録の関数", "参考情報の取り込み（JSON から）",
           "JSON ファイル（形は mikage/resources/schemas/reference-info.schema.json）の参考情報をまとめて登録・更新する。"
-          "save=False（既定）は試行だけで、各行がどうなるか（summary・rows・notes。ファイルごと使えなければ problems）を返す。"
+          "save=False（既定）は試行だけで、各行がどうなるか（summary・rows・notes。ファイルごと使用できなければ problems）を返す。"
           "save=True で保存し、added・updated・links・failures・aliases も返す。"
           "areas={書き方: 管理番号か地名, 書き方: None} で、地名が見つからない（2 つある）書き方を既存の地名に繋ぐ・地名なしにする"
           "（見つからなかった書き方は繋いだ地名の別名に足す。add_aliases=False で足さない）。結果の areas が地名の対応。",
@@ -163,7 +163,7 @@ ENTRIES: list[Entry] = [
           'import processing\nprocessing.algorithmHelp("mikage:cloud_cover")'),
 
     # ---- 式の関数 ----
-    Entry("expression:records", "式の関数", "記録の件数・モノ", "フィールド計算機・ラベル・スタイル・式による選択で使える（グループ「MIKAGE」）。"
+    Entry("expression:records", "式の関数", "記録の件数・モノ", "フィールド計算機・ラベル・スタイル・式による選択で使用できる（グループ「MIKAGE」）。"
           "観測記録ドックが読んだ記録が対象。",
           "mikage_record_count(\"IMG_ID\", '船舶')\narray_to_string(mikage_object_names(\"IMG_ID\"), '、')\n"
           "mikage_last_seen(\"OBJ_ID\")\nmikage_last_activity(\"OBJ_ID\")"),

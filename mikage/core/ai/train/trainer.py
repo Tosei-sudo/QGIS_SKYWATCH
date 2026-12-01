@@ -198,7 +198,7 @@ def band_statistics(windows: Sequence[Window]) -> tuple[list[float], list[float]
         square += (values * values).sum(axis=0)
         count += len(values)
     if not count:
-        raise TrainError("学習に使える画素なし（すべて値なし）", code="E606")
+        raise TrainError("学習に使用できる画素なし（すべて値なし）", code="E606")
     mean = total / count
     std = np.sqrt(np.maximum(square / count - mean * mean, 0))
     return [float(v) for v in mean], [float(max(s, 1e-6)) for s in std]
