@@ -22,6 +22,11 @@ class ModesPart:
     def _tool_gone(self) -> None:
         # Another map tool chosen (the pan…): recording stops; a form with something typed stays, to be saved
         # with Enter or let go with Esc (操作性点検の再検証 R4, tsudo 2026-11-23: it closed without a word).
+        if self.part_measuring is not None:
+            # A part being measured: given up (the form stays as it is).
+            self.part_measuring = None
+            self.cursor = None
+            self.draw_live()
         if self.area_mode:
             self.set_area_mode(False)
         if self.active:
@@ -275,6 +280,8 @@ class ModesPart:
         return HINT_UNSEEN if self.area_unseen else HINT_AREA
 
     def escape(self) -> None:
+        if self._escape_part():
+            return
         if self.dragging is not None:
             # A record being dragged (Esc on the map): left where it was.
             self.dragging = None

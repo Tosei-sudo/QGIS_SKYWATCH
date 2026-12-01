@@ -337,6 +337,22 @@ COMMIT;
 - 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別をそろえる…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations`・`--areas` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
 
+## 観測記録に可動部の表を足す
+
+可動部（2026-12-01 に追加）。クレーンのブームのような動く部分の状態（起立・伏せ）・向き・長さ・数値（仰角）を、記録とは別の表 `TBL_OBS_PART`（1 記録の 1 可動部 1 行、根元→先端の線）に持つ（[観測記録](features/observations.md#可動部クレーンのブームなど)）。可動部の定義は `TBL_TAXONOMY` の `PARTS`。プラグインを新しくして `create_tables.py` をもう一度実行すると、`TBL_OBS_PART`（ライン、属性インデックス付き）が作られ `TBL_TAXONOMY` に `PARTS` が足される（型は[テーブル定義](admin/esri-tables.md#tbl_obs_part観測記録の可動部)）。続けて `publish_service.py publish` で上書き公開し、設定ファイルの `observationStores[]` に `"parts": "…/FeatureServer/<TBL_OBS_PART の番号>"` を足す（`publish_service.py config` で作り直してもよい）。
+
+- `parts` を書くまで、フォームに可動部の欄は出ない（分類体系に可動部を定義しても記録しない）。ローカルの GeoPackage は表を足さなくても持つ
+- `TBL_TAXONOMY` に `PARTS` がないと、分類体系の編集で可動部を定義しても保存されない（設定ファイルの `taxonomy` の `parts` は読む）
+- 前からある記録には行がない（「記録なし」）。埋める必要はない
+- ArcGIS の地図には `TBL_OBS_PART` をそのまま置けば、可動部の向きが線で出る（シンボルを `PART_STATE` の個別値で色分け）。記録の種別・撮像日時と合わせるときは `OBS_ID` で結ぶ:
+
+```sql
+SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
+       p.PART_ID, p.PART_NAME, p.PART_STATE, p.DIRECTION, p.LENGTH_M, p.PART_VALUE
+  FROM TBL_OBSERVATION o JOIN TBL_OBS_PART p ON p.OBS_ID = o.OBS_ID
+ WHERE o.DELETED_AT IS NULL
+```
+
 ## OSM の建物を取り込む（建物台帳・見通し）
 
 [建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し口すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。

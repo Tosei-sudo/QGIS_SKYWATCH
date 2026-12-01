@@ -14,10 +14,11 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
 from ...core.obs.api import (
     area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
-    unseen_label, kind_of, member_names, origin_label, origin_text, quantity_mark, quantity_of,
+    unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of,
 )
 from ...core import edit_stamp
 from ..obs_overlay import UNSEEN_COLOR
+from ..parts_chart import parts_summary
 from .common import NO_IMAGE
 
 
@@ -201,8 +202,17 @@ class ViewPart:
         tr = self.tr
         book = self.book
         areas = book.image_areas(deleted=self.deleted_check.isChecked())
-        self._set_head(tr("モノ"), tr("種別"), tr("活動"), tr("長さ（× 幅）・向き"), tr("備考"), tr("出どころ"), tr("記録者"), tr("更新"), "",
-                       rows=len(here) + len(carried) + len(areas))
+        # 可動部 (2026-12-01): a column of its own while a record of this image says some.
+        with_parts = any(o.parts for o in here)
+        extra = [""] if with_parts else []
+        self._origin_column = 6 if with_parts else 5
+        self._set_head(tr("モノ"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
+                       tr("出どころ"), tr("記録者"), tr("更新"), "", rows=len(here) + len(carried) + len(areas))
+
+        def parts(o: Observation) -> list:
+            if not with_parts:
+                return []
+            return [parts_text(o.parts, self._once(f"parts:{o.kind}", lambda: book.parts_for(o.kind))) if o.parts else ""]
         mine = self.my_names() if self.mine_only.isChecked() else None
 
         def measure(o: Observation) -> str:
@@ -218,7 +228,7 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore([o]))) if gone else \
                 self._small((tr("流れ"), tr("このモノの流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
-            self._row([o.object_name + quantity_mark(o), o.kind, o.activity if o.present else tr(state_text(o)), measure(o), o.note,
+            self._row([o.object_name + quantity_mark(o), o.kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
                        origin_label(o.ai), self._made_by(o), local_time(o.updated_at), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
@@ -231,7 +241,7 @@ class ViewPart:
             buttons = self._small((tr("継続"), tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
                                  (tr("消失"), tr("この画像での消失を記録"), lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
-            self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {local_time(s.image_time)}）", measure(s),
+            self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {local_time(s.image_time)}）", *extra, measure(s),
                        tr("不可範囲内（記録なし）") if id(c) in hidden_ids else tr("確認範囲内（記録なし）") if id(c) in inside_ids else "",
                        "", s.recorded_by, "", ""],
                       lambda s=s: self._open_row(s, source=s),
@@ -247,7 +257,7 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した{what}を復元").format(what=what), lambda a=a: self.restore_areas([a]))) if gone else \
                 self._small((tr("削除"), tr("この不可範囲を削除（中の「不可」の記録も削除）") if a.unseen else tr("この確認範囲を削除"),
                              lambda a=a: self.remove_areas([a])))
-            self._row([area_label(a), a.kind, "", "", a.note, origin_label(a.ai), a.recorded_by, local_time(a.updated_at), ""],
+            self._row([area_label(a), a.kind, "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, local_time(a.updated_at), ""],
                       lambda a=a: self._fit_area(a), style="deleted" if gone else "unseen" if a.unseen else "area", buttons=buttons, key=f"a:{a.id}")
             self._origin_tip(a.ai)
         self._end_rows()
@@ -257,7 +267,7 @@ class ViewPart:
 
     def _origin_tip(self, ai) -> None:
         """The 出どころ cell of the row just added says all of it when pointed at (the model, the score, the result's id)."""
-        item = self.table.item(self._rows_filled - 1, 5) if ai is not None else None
+        item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if ai is not None else None
         if item is not None:
             item.setToolTip(origin_text(ai))
 
@@ -309,6 +319,12 @@ class ViewPart:
         many = tr("・数量 {q}").format(q=" → ".join(str(n) for n in shown)) if counts else ""
         self.flow_summary.setText(f"{local_time(flow.first)} 〜 {local_time(flow.last)}・{flow.seen} 画像で確認・移動 {km_text(flow.distance)}{many}・最新: {latest}")
         self.flow_strip.set_flow(flow)
+        defs = book.parts_for(flow.kind) if book.keeps_parts() else []
+        shown = self.flow_parts.set_records(rows, defs)
+        summary = parts_summary(rows, defs) if shown else ""
+        self.flow_parts_label.setText(tr("可動部の推移") + (f"（{summary}）" if summary else ""))
+        self.flow_parts_label.setVisible(shown)
+        self.flow_parts.setVisible(shown)
         self.steps_table.setRowCount(0)
         self._steps = flow.steps
         for s in flow.steps:

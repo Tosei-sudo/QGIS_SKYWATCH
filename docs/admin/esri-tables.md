@@ -91,6 +91,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) | ポリゴン（外形を変えた行だけ） | 書き込み（行を足すだけ） | 建物台帳の変更記録（1 属性の変更 1 行。外形の変更は前の外形を形に持つ。2026-11-29 に追加） | `buildings.changes` |
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
+| [`TBL_OBS_PART`](#tbl_obs_part観測記録の可動部) | ライン（2 点。向きのない行は形なし） | 書き込み | 観測記録の可動部（クレーンのブームなど）の状態・向き・長さ・数値（1 記録の 1 可動部 1 行。2026-12-01 に追加） | `observationStores[].parts` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -186,6 +187,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_ORGANIZATION` | `PARENT_ID` | 下位の組織（ダッシュボード・SQL） |
 | `TBL_ORG_LINK` | `ORG_ID` | 組織ごとの紐付け（ドック「組織」の「紐付いたもの」） |
 | `TBL_ORG_LINK` | `ITEM_ID` | 項目の組織（個体・モノ・記録・地名・建物などの「組織」欄） |
+| `TBL_OBS_PART` | `OBS_ID` | 記録の可動部を読む（記録を読むたび。記録と結ぶ） |
+| `TBL_OBS_PART` | `PART_ID` | 可動部ごとの集計（ダッシュボード・SQL） |
 
 ほかに:
 
@@ -449,6 +452,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SPECS` | 諸元 | `String(16000)` | 諸元（JSON） | `specs` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
 | `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
+| `PARTS` | 可動部 | `String(4000)` | その分類のモノの可動部の定義（JSON の配列。`[{"id", "name", "states": ["起立", "伏せ"], "colors", "direction": true, "value": {"name": "仰角", "unit": "°"}}]`）。下の分類にも効き、下で同じ名前を書くと置き換わる。「分類体系の編集」で編集する。無くても動く（2026-12-01 に追加） | `parts` |
 | `SORT_ORDER` | 並び順 | `Integer` | 並び順 | `order` |
 
 ### `TBL_ALERT_RULE`（通報の条件）
@@ -1127,6 +1131,27 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SOURCE` | 出典 | `String(255)` | 何で知ったか | `source` |
 | `NOTE` | メモ | `String(2000)` | メモ（推定の根拠など） | `note` |
 
+### `TBL_OBS_PART`（観測記録の可動部）
+
+観測記録の可動部（2026-12-01 に追加。tsudo「観測対象に可動部（クレーンとか）があったときに、その状態を構造的に観測記録したい」「最終的にグラフィックとかで可視化できるように」）。1 行が 1 記録の 1 可動部で、`OBS_ID` で [`TBL_OBSERVATION`](#tbl_observation観測記録) の記録につながる。形は根元から先端への線（2 点、WGS84）で、向き・長さを測らなかった行は形なし。ArcGIS の地図にそのまま置くと、可動部の向きが線で出る（状態で色分けするなら `PART_STATE` で）。可動部の定義（名前・状態の選択肢・向き・数値）は [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `PARTS`。`observationStores[].parts`（URL か `{ "url", "fields" }`、既定は下の名前）。書かなければ可動部は記録しない（フォームに可動部の欄が出ない）。
+
+- 記録を保存すると、その記録の行を足す・直す・消す（可動部の値が変わった行だけ）。記録を読むと、その記録の行も読む（`OBS_ID IN (…)` で 300 件ずつ）
+- 記録の分類・状態などは持たない（記録の `KIND`・`CLASS_ID` を `OBS_ID` で結んで使う。分類の名前を変えても直す行がない）
+- 何も記録しなかった可動部は行がない（「記録なし」。「不明」という値は持たない）。消失・不可の記録と、数量 2 以上の記録には可動部を持たない
+- 記録を消すと（削除日時で印を付ける既定の消し方では）行は残る。行ごと消す設定（`softDelete: false`）では行も消す
+- 根元を記録の点と違う場所で測ったとき（地図で 2 点）は、線の始点がその場所。向きだけ書いたときは記録の点から
+- 行を保存できなかったとき（表がない・断られた）は、記録は保存して「可動部を保存できない（記録は保存）」と出す。もう一度保存すると足りない行が入る
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `OBS_ID` | 記録ID | `String(64)` | 記録の `OBS_ID`。**必須** | `recordId` |
+| `PART_ID` | 可動部ID | `String(64)` | 可動部の ID（分類体系の `PARTS` の `id`。名前を変えても変わらない） | `partId` |
+| `PART_NAME` | 可動部 | `String(100)` | 可動部の名前（記録したときの名前）。**必須** | `name` |
+| `PART_STATE` | 状態 | `String(100)` | 状態（`起立`・`伏せ` など。空は記録なし） | `state` |
+| `DIRECTION` | 向き | `Double` | 根元から先端への向き（度。北から時計回り、0〜360。空は記録なし） | `direction` |
+| `LENGTH_M` | 長さ | `Double` | 根元から先端までの長さ（m） | `length` |
+| `PART_VALUE` | 数値 | `Double` | 可動部の数値（仰角など。名前と単位は分類体系の定義） | `value` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1168,7 +1193,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
       "areas": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/7",                       // TBL_OBSERVATION_AREA
       "taxonomyTable": {
         "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/8",                       // TBL_TAXONOMY
-        "members": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/38" } }               // TBL_TAXONOMY_MEMBER
+        "members": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/38" },                // TBL_TAXONOMY_MEMBER
+      "parts": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/48" }                     // TBL_OBS_PART
   ],
   "alertReports": {
     "rules": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/9",                         // TBL_ALERT_RULE

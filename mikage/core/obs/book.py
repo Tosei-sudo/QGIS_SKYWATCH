@@ -30,11 +30,13 @@ from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
+from .parts import PartDef, PartValue, definitions_at, kept_parts, match, values_json, values_of
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
 from .stores import (
-    AreaStore, ObservationStore, TaxonomyStore, ai_missing, building_supported, quantity_supported, satellite_supported, unseen_supported,
+    AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, parts_supported, quantity_supported,
+    satellite_supported, unseen_supported,
 )
 from .taxonomy import (
     MemberHit, SpecField, Taxon, activities_at, find, find_member, kind_of, move_taxon, name_label_of, normalize, path_of, place_taxon,
@@ -143,11 +145,15 @@ def _error_text(error: Exception) -> str:
 
 
 def _counted(rows: list[Observation]) -> list[Observation]:
-    """Records with their 数量 as kept: 2 or more, else none (one thing); none on a 消失 or 不可 record (すべて消失 too)."""
+    """
+    Records with their 数量 as kept: 2 or more, else none (one thing); none on a 消失 or 不可 record (すべて消失 too).
+    Their 可動部 too: none on a 消失 or 不可 record, nor on one of several things.
+    """
     out = []
     for o in rows:
         n = kept_quantity(o.quantity, o.present and not o.unseen)
-        out.append(o if n == o.quantity else replace(o, quantity=n))
+        parts = kept_parts(o.parts, o.present and not o.unseen, n)
+        out.append(o if n == o.quantity and parts == o.parts else replace(o, quantity=n, parts=parts))
     return out
 
 
@@ -167,6 +173,10 @@ class FormValues:
     #: 建物 ID (建物台帳): the building chosen; '' not said (a record changed keeps its own, a thing carried over its
     #: last one's, a new one none); NO_BUILDING taken off.
     building: str = ""
+    #: 可動部: what the form says of its class's parts (a JSON list, core/obs/parts.py; "[]" none of them); '' not said
+    #: (no parts shown: a record changed keeps its own, a new one has none). A record's values of parts its class no
+    #: longer has are kept as they are.
+    parts: str = ""
 
 
 
@@ -226,7 +236,7 @@ def _values_of(o: Observation) -> FormValues:
     """What the form would say of a record (a draft of one not made in the form)."""
     return FormValues(object=o.object_name, kind=o.kind, activity=o.activity, note=o.note, confidence=o.confidence,
                       length=_text(o.length), heading=_text(o.heading), width=_text(o.width), quantity=_text(o.quantity),
-                      building=o.building_id)
+                      building=o.building_id, parts=values_json(o.parts) if o.parts else "")
 
 
 @dataclass
@@ -932,6 +942,30 @@ class ObservationBook:
         """Whether the store keeps 数量 (its layer has QUANTITY: a local one does; an Esri one once read, 2026-11-24)."""
         return quantity_supported(self.store)
 
+    def keeps_parts(self) -> bool:
+        """Whether the store keeps the records' 可動部 (a local one does; an Esri one with its table of parts set)."""
+        return parts_supported(self.store)
+
+    def parts_for(self, kind: str) -> list[PartDef]:
+        """The movable parts (可動部) a kind's things have: its class's and those above it (one below replaces one above)."""
+        return definitions_at(self.taxonomy(), path_of(kind)) if (kind or "").strip() else []
+
+    def _form_parts(self, said: str, kind: str, editing: Optional[Observation]) -> tuple[PartValue, ...]:
+        """
+        A record's parts as the form says them (FormValues.parts): '' not said (a record changed keeps its own); else
+        its class's parts as said, and the record's values of parts its class does not have (now) kept as they are.
+        """
+        if not (said or "").strip():
+            return editing.parts if editing is not None else ()
+        given = values_of(said)
+        if editing is None or not editing.parts:
+            return given
+        defs = self.parts_for(kind)
+        shown = {d.id for d in defs} | {d.name for d in defs}
+        others = [v for v in editing.parts if v.part_id not in shown and v.name not in shown]
+        taken = {(v.part_id, v.name) for v in given}
+        return given + tuple(v for v in others if (v.part_id, v.name) not in taken)
+
     def ai_missing(self, areas: bool = False, ask: bool = False) -> list[str]:
         """
         The AI columns (SOURCE, AI_LAYER…, 2026-11-27) the store's layer (`areas`: the checked areas') lacks: no AI result
@@ -1035,8 +1069,12 @@ class ObservationBook:
         # Who made (a new record) and who changed it: the one recording now.
         rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
         rows = self._classed(self._named(self._placed(_counted(rows))))
+        problem = ""
         try:
             self._send(rows)
+        except PartsError as error:
+            # The records were saved, not (all) their 可動部: they are listed as saved, and why is said.
+            problem = f"{self.store.label}: {_error_text(error)}"
         except Exception as error:  # noqa: BLE001 (said, as the viewer)
             self._say(f"{self.store.label} への保存に失敗: {_error_text(error)}")
             return None
@@ -1044,8 +1082,8 @@ class ObservationBook:
         with self.lock:
             by_id = {o.id: o for o in rows}
             self.records = [by_id.pop(o.id, o) for o in self.records] + list(by_id.values())
-        if done:
-            self._say(done)
+        if done or problem:
+            self._say("。".join(x for x in (done, problem) if x))
         return rows
 
     def _made_now(self, rows: Iterable[Observation]) -> list[Observation]:
@@ -1150,6 +1188,7 @@ class ObservationBook:
         confidence = (values.confidence or "").strip()
         said = (values.building or "").strip()
         building = "" if said == NO_BUILDING else said or (editing.building_id if editing is not None else source.building_id if source else "")
+        measure["parts"] = self._form_parts(values.parts, kind, editing)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.
             other = self.flow_by_name(name, kind, ask=ask) if name and name != editing.object_name else None
@@ -2431,7 +2470,7 @@ class ObservationBook:
         Changes a class: its name or parent (the records under it follow), its
         place among its siblings (`before`: a sibling's path, None last), the
         names of its branch's levels, what an individual's name is called, its
-        known individuals, specifications, photos and activities. Its new path, or None.
+        known individuals, specifications, photos, activities and movable parts (可動部). Its new path, or None.
         """
         path = list(path)
         taxa = self.taxonomy()
@@ -2442,7 +2481,7 @@ class ObservationBook:
 
         new_name = re.sub(r"\s*[>›＞]\s*", " ", (name or "").strip()) or path[-1]
         to = [*(list(parent) if parent is not None else path[:-1]), new_name]
-        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities"}
+        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "parts"}
         if bad:
             raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
         taxa = update_taxon(taxa, path, **own)

@@ -18,6 +18,8 @@ class MapInputPart:
         """A click on the map while recording (or making an area)."""
         if self.book is None:
             return
+        if self._part_clicked(lon, lat):
+            return
         if self.area_mode:
             if self.area_corner is None or self.area_ring is not None:
                 self.area_corner = (lon, lat)
@@ -79,6 +81,10 @@ class MapInputPart:
         self.open_form(m.lon, m.lat, measured=(m.length, m.heading, m.width))
 
     def map_hovered(self, lon: float, lat: float) -> None:
+        if self.part_measuring is not None and self.part_measuring[1] is not None:
+            self.cursor = (lon, lat)
+            self.draw_live()
+            return
         if self.rear is not None or (self.area_mode and self.area_corner is not None and self.area_ring is None) or (
                 self.many.mode and self.active and not self.area_mode):
             self.cursor = (lon, lat)

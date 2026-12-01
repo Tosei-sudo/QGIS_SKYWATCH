@@ -197,6 +197,34 @@ def test_observations_areas_and_taxonomy_are_stored_and_read_back(server):
     assert EsriAreaStore("確認範囲", c.areas, client).load() == []
 
 
+def test_a_records_parts_go_to_their_own_layer_and_back(server):
+    from mikage.core.obs.parts import PartValue
+
+    _, store_db, _, path = server
+    config, _ = read_config_file(path)
+    c = config.observation_stores[0]
+    assert c.parts is not None
+    store = EsriObservationStore(c, EsriClient(transport))
+    store.load()
+    assert store.keeps_parts()
+    now = int(time.time() * 1000)
+    boom = PartValue("boom", "ブーム", "起立", 45.0, 40.0, 60.0)
+    new = Observation(id="mock-p", image_id="X", image_name="x.tif", image_time=now, object_id="o-p", object_name="クレーン船",
+                      kind="船舶", activity="停泊", present=True, note="", lon=139.75, lat=35.3, created_at=now, updated_at=now,
+                      parts=(boom, PartValue("ramp", "ランプ", "上げ")))
+    store.save([new])
+    assert store.parts_problem == ""
+    read = next(o for o in EsriObservationStore(c, EsriClient(transport)).load() if o.id == "mock-p")
+    assert [(p.name, p.state, p.direction and round(p.direction, 3), p.length and round(p.length, 1), p.value) for p in read.parts] == [
+        ("ブーム", "起立", 45.0, 40.0, 60.0), ("ランプ", "上げ", None, None, None)]
+    # The boom lowered and the ramp not said: one row changed, one gone.
+    again = EsriObservationStore(c, EsriClient(transport))
+    mine = next(o for o in again.load() if o.id == "mock-p")
+    again.save([replace(mine, parts=(PartValue("boom", "ブーム", "伏せ", 270.0, 40.0),), updated_at=now + 1)])
+    read = next(o for o in EsriObservationStore(c, EsriClient(transport)).load() if o.id == "mock-p")
+    assert [(p.state, round(p.direction), p.value) for p in read.parts] == [("伏せ", 270, None)]
+
+
 def test_the_attribute_rule_gives_each_record_its_named_area(server):
     """As the enterprise geodatabase's attribute rule (docs/arcgis-setup.md): NAMED_AREA_OBJECTID = the smallest named area's OBJECTID."""
     _, store, _, path = server
