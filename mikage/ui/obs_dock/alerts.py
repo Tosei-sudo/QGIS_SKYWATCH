@@ -47,7 +47,7 @@ class AlertsPart:
         reported asked each time), in a task; those notable are said in the
         message bar with 「通報文を作成」.
         """
-        from ...core.obs.api import load_geofences, load_rules, name_places, reported_ids, alert_select as select
+        from ...core.obs.api import earlier_query, load_geofences, load_rules, name_places, reported_ids, alert_select as select
         from ...core.obs.api import areas_at, points_of
 
         s = self._alert_watch()
@@ -66,7 +66,11 @@ class AlertsPart:
                 rules = load_rules(client, s.rules, None) if s.rules else None
                 fences = load_geofences(client, s.geofences, None) if s.geofences else []
             done = reported_ids(client, s, None, ids=[o.id for o in records]) if s.table else set()
-            items = select(records, s, rules, fences, levels, done, history=history)
+            # A rule asking how a movable part was before (起立になった): the things' earlier records (a shared store
+            # keeps only those read).
+            wanted = earlier_query(records, rules) if book.scoped else None
+            earlier = book.fetch(wanted) if wanted is not None else []
+            items = select(records, s, rules, fences, levels, done, history=history, earlier=earlier)
             if items and (s.named_areas or s.countries):
                 # Only for those notable: their squares from the cache (place_cache), the server asked for the others.
                 points = points_of(items)
@@ -97,7 +101,9 @@ class AlertsPart:
         if shown:
             ids = {i.record.id for i in items}
             items = [i for i in self._alert_items if i.record.id not in ids] + list(items)
-        names = "・".join(f"{i.record.object_name}（{i.record.activity}）" if i.record.activity else i.record.object_name for i in items[:3])
+        # What met the rules: the movable parts' change (ブーム 伏せ→起立), else the activity.
+        whats = [("・".join(i.parts_met) or i.record.activity) for i in items[:3]]
+        names = "・".join(f"{i.record.object_name}（{w}）" if w else i.record.object_name for i, w in zip(items, whats))
         more = self.tr(" ほか {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
         widget = bar.createMessage(self.tr("注目の記録"), self.tr("通報の条件に合う記録: {r}{m}").format(r=names, m=more))
         button = QPushButton(self.tr("通報文を作成"))

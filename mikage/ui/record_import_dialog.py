@@ -26,7 +26,7 @@ try:
 except AttributeError:  # older bindings: the enum unscoped
     VECTOR_LAYERS = QgsMapLayerProxyModel.VectorLayer
 CHANGE_LABELS = {"kind": "種別", "activity": "活動", "present": "有無", "confidence": "確度", "note": "備考", "length": "長さ",
-                 "heading": "向き", "width": "幅", "lon": "経度", "lat": "緯度", "object_name": "モノ"}
+                 "heading": "向き", "width": "幅", "lon": "経度", "lat": "緯度", "object_name": "モノ", "quantity": "数量", "parts": "可動部"}
 #: Rows shown in the dry run's table (all are counted and imported).
 SHOWN_ROWS = 2000
 
@@ -187,6 +187,9 @@ class RecordImportDialog(QDialog):
             box.blockSignals(True)
             box.clear()
             box.addItem(self.tr("（なし）"), "")
+            if key == "parts" and ri.part_columns_of(self.columns):
+                # 標準（CSV）'s 「ブーム.状態」「ブーム.向き（度）」…: read together.
+                box.addItem(self.tr("「名前.状態」などの列（{n} 列）").format(n=len(ri.part_columns_of(self.columns))), ri.PART_COLUMNS)
             for c in self.columns:
                 box.addItem(c, c)
             i = box.findData(guessed.get(key, ""))

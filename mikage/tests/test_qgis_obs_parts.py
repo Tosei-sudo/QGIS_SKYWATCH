@@ -2,7 +2,7 @@
 可動部 in QGIS (tsudo 2026-12-01; core/obs/parts.py): the form's 「可動部」 for a class with parts (states pressed,
 the direction typed or measured on the map, root then tip), 継続 from the form with the last values and 「前回と同じ」,
 the record's lines on the map in its states' colours (where they pointed before dashed), the list's 「可動部」 column
-and 「可動部の推移」 of the thing's flow.
+and 「可動部の推移」 of the thing's flow; 「可動部の状態」 (the board of a part over a period).
 """
 import pytest
 
@@ -235,3 +235,68 @@ def find_parts(book, path):
     from mikage.core.obs.taxonomy import find
 
     return list(find(book.kept_taxonomy(), path).parts or [])
+
+
+def test_the_board_of_a_part_over_a_period(dock, monkeypatch):
+    """観測記録 ▸ 可動部の状態…: the states a day, 平常との差, the rose and the things that changed (opened with a double click)."""
+    from qgis.PyQt.QtCore import QPointF
+    from qgis.PyQt.QtGui import QImage, QPainter
+
+    from mikage.core.obs.book import FormValues
+    from mikage.core.obs.parts import values_json
+
+    book = dock.book
+    kind = "船舶 > 作業船 > クレーン船"
+    said = [("伏せ", 0.0), ("起立", 90.0), ("起立", 100.0)]
+    first = second = None
+    for i, (state, d) in enumerate(said):
+        boom = PartValue("boom", "ブーム", state, d)
+        # The same two things on each image (carried over).
+        first = book.submit(LON, LAT, FormValues(object="第一クレーン船", kind=kind, parts=values_json([boom])), source=first)
+        second = book.submit(LON + 0.01, LAT, FormValues(object="第二クレーン船", kind=kind,
+                                                         parts=values_json([replace_state(boom, "格納" if i else "")])), source=second)
+        if i < len(said) - 1:
+            dock.step(1)
+    opened = []
+    monkeypatch.setattr(dock, "open_record", opened.append)
+    board = dock.open_parts_board()
+    assert board.class_select.currentText() == kind and board.part_select.currentText() == "ブーム"
+    assert [board.part_select.itemText(i) for i in range(board.part_select.count())] == ["ブーム", "ランプ"]
+    board.period_select.setCurrentIndex(3)  # 1 年 (the images are of October)
+    b = board.board
+    assert b is not None and b.unit == "week" and b.things == 2 and b.records == 6
+    board.unit_select.setCurrentIndex(1)  # 日ごと
+    b = board.board
+    assert b.unit == "day" and sum(b.counts["起立"]) == 2 and sum(b.counts["格納"]) == 2 and sum(b.counts["記録なし"]) == 1
+    assert board.summary.text().startswith("ブーム: モノ 2・記録 6 件")
+    assert board.chart.height() > 300
+    # The changes, the latest first: 第一 伏せ→起立 (a turn of 10° after it is none); 第二 a turn only (its state not
+    # said before 格納).
+    rows = [[board.changes.item(r, c).text() for c in range(5)] for r in range(board.changes.rowCount())]
+    assert sorted(r[1:4] for r in rows) == [["第一クレーン船", "伏せ→起立・向き 0°→90°", "起立 90°"],
+                                            ["第二クレーン船", "向き 0°→90°", "格納 90°"]]
+    first_row = next(r for r, row in enumerate(rows) if row[1] == "第一クレーン船")
+    board.changes.cellDoubleClicked.emit(first_row, 0)
+    assert [o.object_name for o in opened] == ["第一クレーン船"]
+    board.changes.selectRow(first_row)
+    assert board.thing_button.isEnabled()
+    # Drawn (the bars' and the directions' tips).
+    image = QImage(board.chart.width(), board.chart.height(), QImage.Format.Format_ARGB32)
+    painter = QPainter(image)
+    board.chart.render(painter)
+    painter.end()
+    assert board.chart._bars and board.chart._wedges
+    rect, i = next((r, i) for r, i in board.chart._bars if b.total(i))
+    assert "件" in board.chart.tip_at(rect.center())
+    path, _k = board.chart._wedges[0]
+    assert "°" in board.chart.tip_at(path.boundingRect().center()) or board.chart.tip_at(QPointF(0, 0)) == ""
+    # 表示範囲だけ: the view holds them.
+    board.view_check.setChecked(True)
+    board.reload()
+    assert board.board.records == 6
+
+
+def replace_state(v, state):
+    from dataclasses import replace
+
+    return replace(v, state=state)

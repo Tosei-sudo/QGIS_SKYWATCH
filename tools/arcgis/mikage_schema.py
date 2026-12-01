@@ -259,6 +259,10 @@ TABLES = (
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("NOTE", "備考", "TEXT", 1000, "note"),
         F("WEIGHT", "重み", "DOUBLE", None, "weight"),
+        F("PART_NAME", "可動部", "TEXT", 100, "part"),
+        F("PART_STATES", "可動部の状態", "TEXT", 1000, "partStates"),
+        F("PART_CHANGE", "状態が変わった", "SHORT", None, "partChange"),
+        F("PART_TURN_DEG", "向きの変化（度）", "DOUBLE", None, "partTurn"),
     )),
     Table("TBL_ALERT_GEOFENCE", "ジオフェンス", "POLYGON", writable=False, setting="alertReports.geofences", fields=(
         F("NAME", "名前", "TEXT", 255, "name"),

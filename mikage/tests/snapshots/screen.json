@@ -307,6 +307,12 @@
      "checkable": true,
      "icon": "dashboard.svg:abffa74e75c9"
     },
+    {
+     "text": "可動部の状態…",
+     "name": "SatObsPartsBoard",
+     "checkable": false,
+     "icon": "parts_board.svg:177a297313eb"
+    },
     "-",
     {
      "text": "パンシャープン…",
@@ -635,6 +641,7 @@
   "判読の練習の問題を作る…",
   "判読の練習の成績…",
   "参考情報",
+  "可動部の状態…",
   "土地被覆分類…",
   "地名・共有の関心地域",
   "地域・建物のカテゴリー…",

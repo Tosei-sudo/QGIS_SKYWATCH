@@ -526,7 +526,11 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "area": "GEOFENCE_NAME",
    "active": "ACTIVE",
    "note": "NOTE",
-   "weight": "WEIGHT"
+   "weight": "WEIGHT",
+   "part": "PART_NAME",
+   "partStates": "PART_STATES",
+   "partChange": "PART_CHANGE",
+   "partTurn": "PART_TURN_DEG"
   },
   "alertGeofences": {
    "name": "NAME",
@@ -910,7 +914,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "buildingName",
   "stateBefore",
   "stateAfter",
-  "changeSource"
+  "changeSource",
+  "parts",
+  "partsMet"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -928,7 +934,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "rule",
   "places",
   "area.en",
-  "places.en"
+  "places.en",
+  "partsMet"
  ],
  "alertMailPlaces": [
   "name",

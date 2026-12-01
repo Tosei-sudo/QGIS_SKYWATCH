@@ -622,6 +622,10 @@ class ImagesPart:
                     node.setItemVisibilityChecked(visible)
             self._shown = None
 
+    def view_box(self) -> list[float]:
+        """The map's view in WGS 84 ([west, south, east, north]): 「表示範囲だけ」 of 「可動部の状態」."""
+        return self._view_box()
+
     def _view_box(self) -> list[float]:
         e = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
         return [e.xMinimum(), e.yMinimum(), e.xMaximum(), e.yMaximum()]

@@ -50,6 +50,14 @@ A building of 建物台帳 whose state changed is a line too (tsudo 2026-11-30
 whose record stands for the change (`change`), its own sources `buildingId`,
 `buildingName`, `stateBefore`, `stateAfter`, `changeSource`, `item`; kept in
 the log as a record is (OBS_ID its CHANGE_ID, ITEM_TYPE `buildingChange`).
+
+A rule can ask about a record's movable parts (可動部, core/obs/parts.py;
+2026-12-01): a part's name (PART_NAME), its states (PART_STATES), that its
+state is not what the thing's earlier record said (PART_CHANGE: 「起立に
+なった」), that its direction turned by some degrees (PART_TURN_DEG: 「向きが
+変わった」). The earlier record is the thing's latest record before it that
+says the part's state (or direction). What of the parts met the rules is the
+source `partsMet` (「ブーム 伏せ→起立」); all of a record's parts `parts`.
 """
 from __future__ import annotations
 
@@ -72,6 +80,7 @@ from .. import sql
 from ..util import encodable, is_name, is_number, is_record, js_string, ms_of, use_legacy_names
 from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
+from .parts import PartValue, angle_text, turned, value_text, values_text
 from .taxonomy import kind_of, path_of, within
 
 #: What a field can take (`source`).
@@ -83,13 +92,14 @@ SOURCES = (
     "place", "placeKind", "places", "country", "countryName",
     "confidence.en", "area.en", "place.en", "placeKind.en", "places.en", "countryName.en", "note.en",
     "item", "buildingId", "buildingName", "stateBefore", "stateAfter", "changeSource",
+    "parts", "partsMet",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
 #: Written in degrees, minutes and seconds by a `format` (dms, dm, or a pattern of coords.format_angle).
 ANGLE_SOURCES = ("lat", "lon")
 #: Several names in one value, between them `join` (else ・, or ", " in English).
-LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en")
+LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet")
 #: What a record is matched to, whose values a field can name (`country.code`, `place.PREF_NAME`):
 #: its country, its place (the smallest named area), all its places, its geofences, the rules it met, its 確度 level.
 OBJECT_SOURCES = ("country", "place", "places", "area", "rule", "confidence")
@@ -130,6 +140,7 @@ NEWLINES = {"crlf": "\r\n", "lf": "\n"}
 DEFAULT_RULE_FIELDS = {
     "kind": "KIND", "activities": "ACTIVITIES", "minConfidence": "MIN_CONFIDENCE", "area": "GEOFENCE_NAME",
     "active": "ACTIVE", "note": "NOTE", "weight": "WEIGHT",
+    "part": "PART_NAME", "partStates": "PART_STATES", "partChange": "PART_CHANGE", "partTurn": "PART_TURN_DEG",
 }
 #: Default names before 2026-11-10 (AREA is a name ArcSDE uses inside a shape (ST_Geometry) and did
 #: not work in an Oracle enterprise geodatabase), still read from a table that has only them.
@@ -335,13 +346,32 @@ class AlertRule:
     note: str = ""
     #: How much meeting it weighs (0–1, the WEIGHT column; 1 when empty).
     weight: float = 1.0
+    #: A movable part's name (PART_NAME; '' any part when another condition of parts is set).
+    part: str = ""
+    #: Its states (PART_STATES; [] any).
+    part_states: list[str] = field(default_factory=list)
+    #: Only when its state is not what the thing's earlier record said (PART_CHANGE: 起立になった).
+    part_change: bool = False
+    #: Only when its direction turned this many degrees or more since the thing's earlier record (PART_TURN_DEG; 0 not asked).
+    part_turn: float = 0.0
     #: The row's attributes, and their names by role (for `rule.<key>`).
     attributes: dict = field(default_factory=dict, repr=False)
     roles: dict = field(default_factory=dict, repr=False)
 
+    @property
+    def asks_parts(self) -> bool:
+        """Whether it asks anything of the record's movable parts."""
+        return bool(self.part or self.part_states or self.part_change or self.part_turn > 0)
+
+    @property
+    def asks_earlier(self) -> bool:
+        """Whether it asks how a part was on the thing's earlier record (a change of state, a turn)."""
+        return self.part_change or self.part_turn > 0
+
     def values(self) -> dict[str, Any]:
         return {"kind": kind_of(self.kind), "activities": "・".join(self.activities), "minConfidence": self.min_confidence,
-                "area": self.area, "note": self.note, "weight": self.weight}
+                "area": self.area, "note": self.note, "weight": self.weight, "part": self.part,
+                "partStates": "・".join(self.part_states), "partChange": self.part_change, "partTurn": self.part_turn or None}
 
 
 @dataclass
@@ -426,6 +456,8 @@ class AlertItem:
     level: Optional[ConfidenceLevel] = None
     #: A building's state change (core/buildings.StateNotice) the record stands for (alert_buildings.py); None for a record.
     change: Any = None
+    #: What of its movable parts met the rules (「ブーム 伏せ→起立」).
+    parts_met: list[str] = field(default_factory=list)
 
     @property
     def item_type(self) -> str:
@@ -1012,6 +1044,23 @@ def _active(v: Any) -> bool:
     return not re.fullmatch(r"(0|false|no|off|いいえ|無効|停止)", _text(v), re.IGNORECASE)
 
 
+def _yes(v: Any) -> bool:
+    """A yes-or-no column (1, はい, true…); empty is no."""
+    return v is not None and v != "" and _active(v)
+
+
+def _degrees(v: Any) -> float:
+    """PART_TURN_DEG: degrees (0–180); 0 when empty, not a number or not over 0."""
+    if isinstance(v, str):
+        try:
+            v = float(v.strip().rstrip("°度")) if v.strip() else None
+        except ValueError:
+            v = None
+    if not is_number(v) or isinstance(v, bool) or not math.isfinite(v) or v <= 0:
+        return 0.0
+    return min(180.0, float(v))
+
+
 def _list(v: Any) -> list[str]:
     return [s.strip() for s in re.split(r"[,、，\n]", _text(v)) if s.strip()]
 
@@ -1048,6 +1097,10 @@ def rules_of_rows(rows: Iterable[dict[str, Any]], fields: dict[str, str]) -> lis
             area=_text(a.get(fields["area"])),
             note=_text(a.get(fields["note"])),
             weight=weight_of(a.get(fields["weight"])),
+            part=_text(a.get(fields.get("part", ""))),
+            part_states=_list(a.get(fields.get("partStates", ""))),
+            part_change=_yes(a.get(fields.get("partChange", ""))),
+            part_turn=_degrees(a.get(fields.get("partTurn", ""))),
             attributes=a, roles=fields,
         ))
     return out
@@ -1398,17 +1451,102 @@ def at_least(label: str, least: str, levels: Sequence[ConfidenceLevel]) -> bool:
     return label in order and order.index(label) <= order.index(least)
 
 
-def rule_matches(rule: AlertRule, o: Observation, areas: list[str], levels: Sequence[ConfidenceLevel]) -> bool:
-    """Whether a record meets a rule (its class and below, activity, least 確度, geofence)."""
+def rule_matches(rule: AlertRule, o: Observation, areas: list[str], levels: Sequence[ConfidenceLevel],
+                 things: Optional["ThingRecords"] = None) -> bool:
+    """
+    Whether a record meets a rule (its class and below, activity, least 確度, geofence, movable parts: the
+    thing's earlier records among `things`).
+    """
     if rule.kind and not within(o.kind, rule.kind):
         return False
     if rule.activities and o.activity not in rule.activities:
         return False
     if not at_least(o.confidence, rule.min_confidence, levels):
         return False
-    if rule.area == "*":
-        return bool(areas)
-    return not rule.area or rule.area in areas
+    if rule.area == "*" and not areas:
+        return False
+    if rule.area and rule.area != "*" and rule.area not in areas:
+        return False
+    return parts_met(rule, o, things) is not None
+
+
+def _when(o: Observation) -> tuple:
+    return (o.image_time if o.image_time is not None else o.created_at or 0, o.created_at or 0)
+
+
+class ThingRecords:
+    """Each thing's living records, latest first (for what its parts were before a record)."""
+
+    def __init__(self, records: Iterable[Observation] = ()):
+        by: dict[str, dict[str, Observation]] = {}
+        for x in records:
+            if x.object_id and x.deleted_at is None and x.parts:
+                by.setdefault(x.object_id, {})[x.id] = x
+        self._by = {k: sorted(v.values(), key=_when, reverse=True) for k, v in by.items()}
+
+    def before(self, o: Observation) -> Iterator[Observation]:
+        """The thing's records before `o` (by image time, then 登録日時), latest first."""
+        if not o.object_id:
+            return
+        t = _when(o)
+        for x in self._by.get(o.object_id, ()):
+            if x.id != o.id and _when(x) < t:
+                yield x
+
+    def earlier(self, o: Observation, p: PartValue, what: str) -> Optional[PartValue]:
+        """The part as the thing's latest record before `o` that says its `what` (state, direction) said it."""
+        for x in self.before(o):
+            for v in x.parts:
+                if ((p.part_id and v.part_id == p.part_id) or v.name == p.name) and getattr(v, what) not in (None, ""):
+                    return v
+        return None
+
+
+def parts_met(rule: AlertRule, o: Observation, things: Optional[ThingRecords] = None) -> Optional[list[str]]:
+    """
+    What of a record's movable parts meets a rule's conditions of parts (「ブーム 伏せ→起立」, 「ブーム 起立」);
+    [] when the rule asks nothing of parts, None when no part meets them.
+    """
+    if not rule.asks_parts:
+        return []
+    out = []
+    for p in o.parts:
+        if rule.part and p.name != rule.part:
+            continue
+        if (rule.part_states or rule.part_change) and not p.state:
+            continue
+        if rule.part_states and p.state not in rule.part_states:
+            continue
+        if rule.part_turn > 0 and p.direction is None:
+            continue
+        bits = []
+        if rule.part_change:
+            was = things.earlier(o, p, "state") if things else None
+            if was is None or was.state == p.state:
+                continue
+            bits.append(f"{was.state}→{p.state}")
+        if rule.part_turn > 0:
+            was = things.earlier(o, p, "direction") if things else None
+            if was is None or turned(was.direction, p.direction) < rule.part_turn:
+                continue
+            bits.append(f"向き {angle_text(was.direction)}→{angle_text(p.direction)}")
+        out.append(f"{p.name} {'・'.join(bits)}" if bits else value_text(p))
+    return out or None
+
+
+def earlier_query(records: Sequence[Observation], rules: Optional[Sequence[AlertRule]]):
+    """
+    What a shared store is asked for when a rule asks how a part was before (PART_CHANGE, PART_TURN_DEG): the
+    living records of the things of the records with parts, up to the latest of them; None when no rule asks.
+    """
+    from .scope import RecordQuery
+
+    if not rules or not any(r.asks_earlier for r in rules):
+        return None
+    ids = tuple(dict.fromkeys(o.object_id for o in records if o.object_id and o.parts and o.deleted_at is None))
+    if not ids:
+        return None
+    return RecordQuery(object_ids=ids, end=max(_when(o)[0] for o in records if o.object_id in ids), living=True)
 
 
 def select(
@@ -1424,6 +1562,7 @@ def select(
     history: Optional[Iterable[Observation]] = None,
     named: Sequence[NamedArea] = (),
     countries: Sequence[NamedArea] = (),
+    earlier: Iterable[Observation] = (),
 ) -> list[AlertItem]:
     """
     The notable records: living ones of the period (`by` 登録日時 `created`
@@ -1432,9 +1571,12 @@ def select(
     and not reported yet; highest score first (`settings.score`; the rarity
     counted among `history`, the records themselves when None), else in
     image time order. Each is given its places among the named areas `named`
-    and its country among `countries`.
+    and its country among `countries`. What a thing's parts were before is
+    read among the records, `history` and `earlier` (earlier_query).
     """
     records = list(records)
+    history = None if history is None else list(history)
+    things = ThingRecords([*records, *(history or ()), *earlier]) if rules and any(r.asks_earlier for r in rules) else None
     done = set(reported)
     out = []
     for o in records:
@@ -1456,10 +1598,12 @@ def select(
         if rules is None:
             out.append(AlertItem(o, areas, [], area_weight=area_weight, areas_en=_names_en(inside), fences=inside))
             continue
-        met = [r for r in rules if rule_matches(r, o, areas, levels)]
+        met = [r for r in rules if rule_matches(r, o, areas, levels, things)]
         if met:
+            said = [x for r in met for x in parts_met(r, o, things) or ()]
             out.append(AlertItem(o, areas, list(dict.fromkeys(r.note for r in met if r.note)), area_weight=area_weight,
-                                 rule_weight=max(r.weight for r in met), areas_en=_names_en(inside), fences=inside, met=met))
+                                 rule_weight=max(r.weight for r in met), areas_en=_names_en(inside), fences=inside, met=met,
+                                 parts_met=list(dict.fromkeys(said))))
     out.sort(key=_time_key)
     name_places(out, named, countries, levels)
     if settings.score is None:
@@ -1640,6 +1784,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "item": ITEM_NAMES.get(item.item_type, ""), "buildingId": c.building if c is not None else o.building_id,
         "buildingName": n.label if n is not None else "", "stateBefore": c.old if c is not None else "",
         "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",
+        "parts": values_text(o.parts) if n is None else "", "partsMet": joined(item.parts_met),
     }.get(s or "")
 
 

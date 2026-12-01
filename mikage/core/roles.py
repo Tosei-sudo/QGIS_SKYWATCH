@@ -84,6 +84,8 @@ FEATURES: dict[str, frozenset] = {
     # 観測記録
     "観測記録": frozenset({OBSERVE}),
     "自分の記録…": frozenset({OBSERVE}),
+    #: 可動部の状態 (the records' movable parts over a period; opened from 観測記録's book).
+    "可動部の状態…": frozenset({OBSERVE}),
     "通報文の作成…": frozenset({OBSERVE}),
     "通報記録の確認…": frozenset({OBSERVE}),
     "観測記録の書き出し…": frozenset({OBSERVE}),

@@ -25,7 +25,7 @@ import math
 import re
 import uuid
 from dataclasses import dataclass, replace
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from ..util import is_number, is_record
 from .geo import bearing, get_distance, js_round, offset
@@ -354,6 +354,45 @@ def match(values: Iterable[PartValue], defs: Sequence[PartDef]) -> dict[str, Par
         v = next((v for v in values if v.part_id and v.part_id == d.id), None) or next((v for v in values if v.name == d.name), None)
         if v is not None:
             out[d.id] = v
+    return out
+
+
+def with_states(values: Iterable[PartValue], defs: Sequence[PartDef], states: Mapping[str, str]) -> tuple[PartValue, ...]:
+    """
+    A record's parts with the states of some of its class's parts set (一括編集): {part id: state} ('' 記録なし: its state
+    cleared, the part gone when it says nothing else). Parts its class does not have are left as they are.
+    """
+    values = list(values)
+    by_id = match(values, defs)
+    out = list(values)
+    for d in defs:
+        if d.id not in states:
+            continue
+        state = (states[d.id] or "").strip()
+        v = by_id.get(d.id)
+        if v is not None:
+            out = [x for x in out if x is not v]
+            v = replace(v, state=state, part_id=v.part_id or d.id)
+        elif state:
+            v = PartValue(d.id, d.name, state)
+        if v is not None and v.says():
+            out.append(v)
+    return tuple(out)
+
+
+#: What the columns of a part are called in 標準（CSV） (core/obs/csv.py), by what they hold: 「ブーム.状態」.
+PART_COLUMN_WHATS = {"状態": "state", "向き（度）": "direction", "向き": "direction", "長さ（m）": "length", "長さ": "length",
+                     "数値": "value"}
+
+
+def part_columns_of(columns: Iterable[str]) -> dict[tuple[str, str], str]:
+    """The columns of parts among a table's (「ブーム.状態」 → ("ブーム", "state")), as 標準（CSV） writes them."""
+    out: dict[tuple[str, str], str] = {}
+    for c in columns:
+        name, dot, what = str(c).strip().rpartition(".")
+        key = PART_COLUMN_WHATS.get(what.strip()) if dot else None
+        if key and name.strip():
+            out.setdefault((name.strip(), key), c)
     return out
 
 

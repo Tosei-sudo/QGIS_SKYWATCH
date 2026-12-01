@@ -30,7 +30,7 @@ from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
-from .parts import PartDef, PartValue, definitions_at, kept_parts, match, values_json, values_of
+from .parts import PartDef, PartValue, definitions_at, kept_parts, match, values_json, values_of, with_states
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
@@ -190,6 +190,10 @@ class BulkOutcome:
     absent: int = 0
     #: 消失 and 不可 records, left without a 数量.
     uncounted: int = 0
+    #: Records whose 可動部 were not set (消失・不可, several things, a class without those parts).
+    partless: int = 0
+    #: The records were saved but not their parts (the table of parts refused them): why.
+    parts_problem: str = ""
     #: Chosen but no longer here (deleted).
     missing: int = 0
     #: Not saved: of them, changed by someone else since read.
@@ -205,6 +209,10 @@ class BulkOutcome:
             parts.append(f"消失の {self.absent} 件は活動なしのまま")
         if self.uncounted:
             parts.append(f"消失・不可の {self.uncounted} 件は数量なしのまま")
+        if self.partless:
+            parts.append(f"可動部を変えなかった {self.partless} 件（消失・不可・数量 2 以上か、その可動部のない分類）")
+        if self.parts_problem:
+            parts.append(f"可動部は保存できず（{self.parts_problem}。記録を次に保存したときに送り直す）")
         if self.failed:
             why = (f"うち {self.conflicts} 件はほかの人が先に変更。「最新を取得」を押してから変更" if self.conflicts else self.error)
             parts.append(f"保存できず {self.failed} 件（{why}）")
@@ -1628,11 +1636,14 @@ class ObservationBook:
         return saved[0] if saved else None
 
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
-                    confidence: Optional[str] = None, quantity: Optional[int] = None) -> "BulkOutcome":
+                    confidence: Optional[str] = None, quantity: Optional[int] = None,
+                    parts: Optional[Mapping[str, str]] = None) -> "BulkOutcome":
         """
-        Sets the kind, the activity, the 確度 or the 数量 (1: one thing each) of several records at once (一括編集), in one save.
-        A 消失 record keeps no activity, and no 数量 (or a 不可 one). The store's checks hold: records someone else changed since
-        they were read are not overwritten; those that went through are kept here, and the rest told.
+        Sets the kind, the activity, the 確度, the 数量 (1: one thing each) or the states of some 可動部 ({part id: state},
+        '' 記録なし) of several records at once (一括編集), in one save. A 消失 record keeps no activity, and no 数量 (or a
+        不可 one); 消失・不可 records and those of several things keep no parts, nor do records whose class has none of
+        them. The store's checks hold: records someone else changed since they were read are not overwritten; those that
+        went through are kept here, and the rest told.
         """
         outcome = BulkOutcome()
         wanted = set(record_ids)
@@ -1653,8 +1664,20 @@ class ObservationBook:
                 values["confidence"] = confidence.strip()
             if quantity is not None and o.present and not o.unseen and kept_quantity(quantity) != kept_quantity(o.quantity):
                 values["quantity"] = kept_quantity(quantity)
+                if (kept_quantity(quantity) or 1) >= 2 and o.parts:
+                    # One record of several things says nothing of a thing's parts.
+                    values["parts"] = ()
             elif quantity is not None and (not o.present or o.unseen):
                 outcome.uncounted += 1
+            if parts:
+                defs = [d for d in self.parts_for(values.get("kind", o.kind)) if d.id in parts]
+                many = (values.get("quantity", o.quantity) or 1) >= 2
+                if not defs or not o.present or o.unseen or many:
+                    outcome.partless += 1
+                else:
+                    now_parts = with_states(values.get("parts", o.parts), defs, parts)
+                    if now_parts != o.parts:
+                        values["parts"] = now_parts
             if values:
                 rows.append(replace(o, **values, updated_at=now))
             else:
@@ -1667,6 +1690,10 @@ class ObservationBook:
         try:
             self.store.save(rows)
             saved = rows
+        except PartsError as error:
+            # The records went through; their parts did not (sent again at their next save).
+            saved = rows
+            outcome.parts_problem = str(error)
         except Exception as error:  # noqa: BLE001 (told; the part that went through is kept)
             done = getattr(self.store, "last_saved", set())
             saved = [o for o in rows if o.id in done]

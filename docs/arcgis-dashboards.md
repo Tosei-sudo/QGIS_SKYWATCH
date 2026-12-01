@@ -1,6 +1,6 @@
 # ArcGIS ダッシュボード（撮像計画・観測結果・地名）の構成とビュー
 
-ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 3 つ・地名系 3 つ）と、そのためのビュー 13 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。
+ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 4 つ・地名系 3 つ）と、そのためのビュー 14 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。2026-12-01 に観測記録の可動部（クレーンのブームなど）の O4 と `VW_OBS_PART` を足した（tsudo「第二段階と最後まで進んで」）。
 
 | 系 | ダッシュボード | 主な読者 | 答える問い | 読むもの |
 | --- | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 観測結果 | [O1 モノの台帳](#o1-モノの台帳) | 観測担当・判読者 | すべてのモノについて、最後にいつどこで見たか | `VW_OBS_THING`・`VW_OBS_RECORD` |
 | 観測結果 | [O2 場所ごとの動き](#o2-場所ごとの動き) | 観測担当・管理者 | どの地名で何が増えているか | `VW_OBS_RECORD` |
 | 観測結果 | [O3 判読の進み具合](#o3-判読の進み具合) | 班長・管理者 | 画像の分担はどこまで終わったか、だれが何件記録したか | `TBL_ASSIGNMENT`・`VW_OBS_RECORD` |
+| 観測結果 | [O4 可動部の状態](#o4-可動部の状態) | 観測担当・管理者 | クレーンのブームなどが何台起きているか、いつもより多いか、いつ変わったか | `VW_OBS_PART` |
 | 地名 | [N1 いつもと違う地名](#n1-いつもと違う地名) | 観測担当・管理者 | どの地名で、いつもより多く（少なく）記録しているか | `VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_WEEK`・`VW_OBS_RECORD` |
 | 地名 | [N2 地名カルテ](#n2-地名カルテ) | 観測担当・依頼者・ほかの部署 | この地名でいま何が起きているか（管理番号のリンクで開く） | `VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_WEEK`・`VW_NAMED_AREA_THING`・`VW_OBS_RECORD`・`VW_ALERT_LOG` |
 | 地名 | [N3 地名の付け方の点検](#n3-地名の付け方の点検) | 管理者（属性ルールを入れた人） | 記録に地名が正しく付いているか、入れ直しや地名の追加が要るか | `VW_OBS_RECORD`・`VW_NAMED_AREA_STATUS` |
@@ -93,7 +94,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 ## 観測結果系
 
-3 つとも、削除していない観測記録だけを読む。分類のパス（`船舶 > 貨物船 > コンテナ船`）はビューで大分類・2 段目・いちばん下に分けてあるので、ダッシュボードのカテゴリとしてそのまま使える。「見た日」は画像の撮像日時（なければ記録した日時）で、プラグインの「流れ」と同じ（`core/obs/flows.py` の `time_key`）。
+4 つとも、削除していない観測記録だけを読む。分類のパス（`船舶 > 貨物船 > コンテナ船`）はビューで大分類・2 段目・いちばん下に分けてあるので、ダッシュボードのカテゴリとしてそのまま使える。「見た日」は画像の撮像日時（なければ記録した日時）で、プラグインの「流れ」と同じ（`core/obs/flows.py` の `time_key`）。
 
 ### O1 モノの台帳
 
@@ -142,6 +143,24 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 棒グラフ「衛星ごと」（任意） | `VW_OBS_IMAGE_WORK` | カテゴリ `SATELLITE`、値 `IMAGE_RECORDS`・`UNSEEN_AREAS` の合計（雲などで見えなかった範囲がどの衛星に多いか）。記録の件数だけなら `VW_OBS_RECORD` の `SATELLITE_LABEL` で数える |
 
 - 担当者の記録の件数（`MY_RECORDS`）は、記録の作成者 `CREATED_USER` か記録者 `OBSERVER` が担当者と同じ名前のもの（大文字・小文字は区別しない）。記録者に表示名を入れている人は、作成者のほうで合う
+
+### O4 可動部の状態
+
+分類に[可動部](features/observations.md#可動部クレーンのブームなど)（クレーンのブーム・船のランプなど）を決めて記録しているときに、その状態を期間で見る。プラグインの「解析・処理 ▸ 可動部の状態…」と同じ問い（状態ごとのモノの数・平常との差・向き・変わったモノ）を、QGIS を使わない人にも見せる。`VW_OBS_PART` は記録の可動部 1 つが 1 行で、形状は根元から先端の線（向きと長さを記録したものだけ）。
+
+| 要素 | データ | 設定 |
+| --- | --- | --- |
+| カテゴリ セレクター「分類」「可動部」 | `VW_OBS_PART` の `LEAF_KIND`・`PART_NAME` | 「可動部」は 1 つ選ぶ（状態の選択肢は可動部ごとに違うため） |
+| 日付セレクター「期間」 | — | 既定は過去 30 日。`SEEN_DATE` で絞る |
+| インジケーター「いま起立」 | `VW_OBS_PART` | `IS_LATEST` = 1 かつ `PART_STATE` = 起立 の件数（モノごとの最新の状態） |
+| 系列グラフ「状態ごとの数」 | `VW_OBS_PART` | カテゴリ `SEEN_DATE`（日）、分割 `STATE_LABEL`、積み上げ。色は分類体系の状態の色に合わせる（プラグインの既定は 1 つ目 `#d9480f`・2 つ目 `#0a9396`・3 つ目 `#7048e8`） |
+| リスト「変わったモノ」 | `VW_OBS_PART` | `STATE_CHANGED` = 1 か `TURN_DEG` >= 30。並べ替え `SEEN_AT` の新しい順。行に `OBJECT_NAME`・`CHANGE_LABEL`・`SEEN_AT`・`PLACE_LABEL` |
+| マップ | Web マップ（`VW_OBS_PART` の `IS_LATEST` = 1 を線で、`STATE_LABEL` で色分け。`VW_OBS_RECORD` を小さな点で） | ブームの向きがそのまま線で見える。表示範囲でほかの要素を絞る |
+| 棒グラフ「向き」 | `VW_OBS_PART` | カテゴリ `DIRECTION_16`（並べ替えは `DIRECTION_SECTOR`）、分割 `STATE_LABEL`。船のように向きのあるモノは `RELATIVE_DIR`（船首から時計回り）で見ると、船の向きによらない |
+
+- 1 モノ 1 日 1 件で数えるプラグインと違い、ダッシュボードは行（記録）の数。同じモノを同じ日に何枚もの画像で記録すると多く出る。ほぼ同じにしたいときは、統計を `OBJECT_ID` の個別の数にする
+- 「平常との差」（直近の日と、その前の 8 日の平均）はプラグインの「可動部の状態」で見る。ダッシュボードで見るときは系列グラフに過去 8 日の平均の参照線を手で引く
+- 通報（「起立になった」「向きが変わった」）の条件は通報の条件テーブルの `PART_NAME`・`PART_STATES`・`PART_CHANGE`・`PART_TURN_DEG`（[通報](features/observations.md#通報注目の記録alertreports)）。ダッシュボードの `STATE_CHANGED`・`TURN_DEG` と同じ考え方（前の記録は、同じモノの同じ可動部の状態・向きを記録した最新のもの）
 
 ## 地名系
 
@@ -222,13 +241,14 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_WEEK` | 地名 × 7 日の区間（直近 26） | なし | `TBL_NAMED_AREA`・`VW_OBS_RECORD` | `RECORDS`（`USUAL_RECORDS`・`SURGE_RECORDS` に分けたものも）・`THINGS`・`QUANTITY_TOTAL`（数量の合計）・`NORMAL`・`UPPER_LINE`・`CHANGE`・`SCORE`・`TREND_CLASS`・`WEEK_START_DATE` | N1・N2 |
 | `VW_NAMED_AREA_THING` | 地名 × モノ | ポイント（その地名での最後の記録） | `VW_OBS_RECORD`・`VW_OBS_THING`・`TBL_NAMED_AREA` | ここで `FIRST_SEEN_AT`・`LAST_SEEN_AT`・`SEEN_COUNT`・`SEEN_DAYS`、`WHERE_NOW`・`THING_LAST_PLACE`・`LAST_QUANTITY` | N2 |
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
+| `VW_OBS_PART` | 削除していない記録の可動部 | ライン（根元→先端。向きか長さがなければなし） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_NAME`・`PART_STATE`・`STATE_LABEL`・`DIRECTION`・`DIRECTION_16`・`DIRECTION_SECTOR`・`RELATIVE_DIR`（モノの向きから）・`LENGTH_M`・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_DIRECTION`・`TURN_DEG`・`IS_LATEST`、記録のモノ・分類・見た日時・地名 | O4 |
 
 作りの決まり:
 
 - 形状のあるビューは、形状と同じテーブルの `OBJECTID` をそのまま使う（ArcGIS の決まり）。形状のないビューも元の行の `OBJECTID` から作るので、重ならず、データが増えても変わらない
 - 状態の決め方はプラグインのコードに合わせる（撮像予定は `core/request/store.py` の `state_of`、年間上限は `core/request/quota.py` の `shot_state`・`usage_of`、見た日時は `core/obs/flows.py` の `time_key`）。プラグインの決め方を変えたら、ビューも合わせる
 - 文字の列は Oracle のジオデータベースの既定で NVARCHAR2 なので、文字の定数と混ぜる CASE・LISTAGG では `TO_CHAR` で揃える（ORA-12704 を避けるため。データベースの文字コードが AL32UTF8 の前提）
-- テスト（`mikage/tests/test_dashboard_views.py`）: ビューの順・名前・`OBJECTID` と形状の決まりを確かめ、sqlglot があれば 13 本を Oracle の構文で解析して、読む列がすべて `tools/arcgis/mikage_schema.py`（README のテーブル定義）か先に作ったビューにあることを照合する。プラグインの属性が変わったときの食い違いはここで分かる。本物の Oracle での実行はまだ（2026-11-18）
+- テスト（`mikage/tests/test_dashboard_views.py`）: ビューの順・名前・`OBJECTID` と形状の決まりを確かめ、sqlglot があれば 14 本を Oracle の構文で解析して、読む列がすべて `tools/arcgis/mikage_schema.py`（README のテーブル定義）か先に作ったビューにあることを照合する。プラグインの属性が変わったときの食い違いはここで分かる。本物の Oracle での実行はまだ（2026-11-18）
 
 ## 作り方と試す順番
 

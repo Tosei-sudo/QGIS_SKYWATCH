@@ -35,7 +35,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import audit, edit_stamp, errors
 from ..core.esri import EsriError
 from ..core.obs.api import (
-    OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, history_query, layer_key_problems, load_geofences,
+    OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked,
 )
@@ -352,13 +352,16 @@ class AlertDialog(QDialog):
             rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
             done = set() if again or not s.table else reported_ids(client, s, tokens["table"]) | held
-            period, history = records, records
+            period, history, earlier = records, records, []
             if scoped:
                 # A shared store: the records of the period, and those before them around them (for the rarity).
                 period = book.fetch(RecordQuery(basis="image" if by == "imageTime" else "created", start=start, end=end, living=True))
                 wanted = history_query(living(period), s.score)
                 history = book.fetch(wanted) if wanted is not None else period
-            picked = select(period, s, rules, fences, levels, done, start, end, by, history=history)
+                # A rule asking how a movable part was before (起立になった): the things' earlier records.
+                wanted = earlier_query(living(period), rules)
+                earlier = book.fetch(wanted) if wanted is not None else []
+            picked = select(period, s, rules, fences, levels, done, start, end, by, history=history, earlier=earlier)
             if ledger is not None:
                 # The buildings meeting a geofence whose state changed in the period (when the change was written).
                 picked = alert_ranked(picked + alert_pick_changes(client, ledger, s, fences, start, end, done, categories=categories))
@@ -614,6 +617,8 @@ class AlertDialog(QDialog):
             if item is not None and english and item.note_en:
                 check_note = self.translator.checks.get(item.record.note.strip())
                 tips.append(self.tr("備考の英訳（生成 AI）: {e}").format(e=item.note_en) + (self.tr("（確認: {c}）").format(c=check_note) if check_note else ""))
+            if item is not None and item.parts_met:
+                tips.append(self.tr("可動部: {p}").format(p="・".join(item.parts_met)))
             if item is not None and item.score is not None:
                 marks.append(f"{item.score:g}")
                 tips.append(self.tr("重要度 {s}: {p}").format(s=f"{item.score:g}", p=score_note(item)))

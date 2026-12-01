@@ -19,6 +19,7 @@ without a name, a new thing is named in turn (船舶-1, 船舶-2 …).
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional, Sequence
@@ -28,6 +29,8 @@ from .flows import flows, living, now_ms
 from .geo import get_distance
 from .image_time import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
+from .parts import PartDef, PartValue, definitions_at, kept_parts, part_columns_of, values_of, values_text
+from .stores import PartsError
 from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, path_of
 
 #: The items a column can be: key → (label, names a column is guessed by (any case)).
@@ -46,10 +49,14 @@ TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("heading", "向き（度）", ("向き（度）", "向き", "HEADING_DEG", "HEADING", "heading")),
     ("width", "幅（m）", ("幅（m）", "幅", "WIDTH_M", "width", "width_m")),
     ("quantity", "数量", ("数量", "QUANTITY", "quantity", "count", "台数", "個数", "数")),
+    # 可動部 (core/obs/parts.py, 2026-12-01): a column of JSON (標準（JSON）'s PARTS), or PART_COLUMNS: 標準（CSV）'s 「ブーム.状態」….
+    ("parts", "可動部", ("可動部", "PARTS", "parts")),
     ("lon", "経度（点がないとき）", ("経度", "LON", "lon", "lng", "longitude", "x")),
     ("lat", "緯度（点がないとき）", ("緯度", "LAT", "lat", "latitude", "y")),
 ]
 LABELS = {k: label for k, label, _names in TARGETS}
+#: The 「column」 of `parts` that stands for the columns 「ブーム.状態」「ブーム.向き（度）」… (as 標準（CSV） writes them).
+PART_COLUMNS = "*"
 #: Within this many metres, a new row of the same image, class and name (or no name) is the record already there.
 SAME_PLACE_M = 5.0
 
@@ -71,6 +78,8 @@ def guess_mapping(columns: Sequence[str]) -> dict[str, str]:
                 out[key] = c
                 used.add(c)
                 break
+    if "parts" not in out and part_columns_of(columns):
+        out["parts"] = PART_COLUMNS
     return out
 
 
@@ -109,6 +118,8 @@ class ImportOutcome:
     failed: int = 0
     conflicts: int = 0
     error: str = ""
+    #: The records were saved but not their 可動部: why.
+    parts_problem: str = ""
 
     def text(self) -> str:
         parts = [f"新規 {self.added} 件・更新 {self.updated} 件を保存"]
@@ -116,6 +127,8 @@ class ImportOutcome:
             parts.append(f"ほかの人が先に変えた {self.conflicts} 件は上書きせず")
         if self.failed:
             parts.append(f"保存できなかった {self.failed} 件" + (f"（{self.error}）" if self.error else ""))
+        if self.parts_problem:
+            parts.append(f"可動部は保存できず（{self.parts_problem}。記録を次に保存したときに送り直す）")
         return "、".join(parts)
 
 
@@ -169,6 +182,65 @@ def _time(value: Any) -> Optional[int]:
 def _get(row: SourceRow, mapping: dict[str, str], key: str) -> Any:
     column = mapping.get(key)
     return row.values.get(column) if column else None
+
+
+_PART_WHATS = {"direction": "向き", "length": "長さ", "value": "数値"}
+
+
+def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef], problems: list[str],
+               warnings: list[str]) -> tuple[Optional[tuple[PartValue, ...]], set[str]]:
+    """
+    What a row says of its thing's parts (None: the row does not say; `parts` not chosen) and the names of the parts it
+    speaks of (an empty cell of a part's column: 記録なし). The parts of the record's class only (others told).
+    """
+    column = mapping.get("parts")
+    if not column:
+        return None, set()
+    by_name = {d.name: d for d in defs}
+    by_id = {d.id: d for d in defs}
+    said: list[PartValue] = []
+    if column == PART_COLUMNS:
+        columns = part_columns_of(row.values)
+        names = list(dict.fromkeys(name for name, _what in columns))
+        for name in names:
+            cells = {what: row.values.get(c) for (n, what), c in columns.items() if n == name}
+            numbers: dict[str, Optional[float]] = {}
+            for what in ("direction", "length", "value"):
+                n, ok = _number(cells.get(what))
+                if not ok:
+                    problems.append(f"{name}の{_PART_WHATS[what]}が数でない")
+                numbers[what] = n
+            value = PartValue("", name, _text(cells.get("state")), numbers["direction"], numbers["length"], numbers["value"])
+            if value.says():
+                said.append(value)
+        spoken = set(names)
+    else:
+        text = _text(_get(row, mapping, "parts"))
+        try:
+            said = list(values_of(json.loads(text))) if text else []
+        except ValueError:
+            problems.append("可動部が JSON の配列でない")
+            said = []
+        spoken = set(by_name)
+    out: list[PartValue] = []
+    for v in said:
+        d = by_id.get(v.part_id) or by_name.get(v.name)
+        if d is None:
+            warnings.append(f"可動部「{v.name}」は種別の分類にない（取り込まない）")
+            continue
+        if v.state and d.states and v.state not in d.states:
+            warnings.append(f"{d.name}の状態「{v.state}」は分類の状態（{'・'.join(d.states)}）にない")
+        direction = None if v.direction is None else (v.direction % 360 + 360) % 360
+        length = v.length if v.length is not None and v.length > 0 else None
+        out.append(replace(v, part_id=d.id, name=d.name, direction=direction, length=length))
+    return tuple(out), spoken
+
+
+def _with_parts(was: tuple[PartValue, ...], said: tuple[PartValue, ...], spoken: set[str], defs: Sequence[PartDef]) -> tuple:
+    """A record's parts with what a row says: the parts it speaks of replaced, the others kept as they are."""
+    ids = {d.id for d in defs if d.name in spoken}
+    kept = tuple(v for v in was if v.name not in spoken and v.part_id not in ids)
+    return kept + said
 
 
 def _individual(taxonomy: Sequence[Any], name: str, kind: str) -> bool:
@@ -281,6 +353,10 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
 
         # A record there: changed (or left as it is).
         was = by_id.get(record_id) if record_id else None
+        # Its parts: of the class it will be of (the row's, else the record's).
+        part_kind = kind if was is None or mapping.get("kind") else was.kind
+        defs = definitions_at(list(taxonomy), path_of(part_kind)) if taxonomy and part_kind else []
+        said_parts, spoken = _row_parts(row, mapping, defs, problems, warnings)
         if was is not None:
             if problems:
                 out.append(Planned(row.number, ERROR, "、".join(problems), warnings, was))
@@ -313,10 +389,17 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                 wanted["lon"], wanted["lat"] = lon, lat
             if mapping.get("object") and name and name != was.object_name:
                 wanted["object_name"] = name
+            if said_parts is not None:
+                after = replace(was, **wanted)
+                parts = _kept_parts(_with_parts(was.parts, said_parts, spoken, defs), after, warnings)
+                if replace(was, parts=parts).parts != was.parts:
+                    wanted["parts"] = parts
             if not wanted:
                 out.append(Planned(row.number, SAME, "", warnings, was))
                 continue
             changes = {k: (getattr(was, k), v) for k, v in wanted.items()}
+            if "parts" in changes:
+                changes["parts"] = (values_text(was.parts, defs), values_text(replace(was, parts=wanted["parts"]).parts, defs))
             out.append(Planned(row.number, UPDATE, "", warnings, replace(was, **wanted, updated_at=now), changes))
             continue
         if record_id and was is None and mapping.get("id"):
@@ -370,9 +453,19 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             updated_at=now, deleted_at=None, length=numbers["length"], heading=numbers["heading"], width=numbers["width"], confidence=confidence,
             quantity=quantity,
         )
+        if said_parts:
+            record = replace(record, parts=_kept_parts(said_parts, record, warnings))
         planned_new.append(record)
         out.append(Planned(row.number, NEW, "", warnings, record))
     return out
+
+
+def _kept_parts(parts: tuple, record: Observation, warnings: list[str]) -> tuple:
+    """The parts a record keeps (none on a 消失 record or one of several things: told when the row gave some)."""
+    kept = kept_parts(parts, record.present, record.quantity)
+    if parts and not kept:
+        warnings.append("消失・数量 2 以上の記録には可動部を付けない")
+    return kept
 
 
 def _same_number(a: Optional[float], b: Optional[float]) -> bool:
@@ -407,6 +500,10 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     try:
         book.store.save(rows)
         saved = rows
+    except PartsError as error:
+        # The records went through, not their 可動部 (sent again at their next save).
+        saved = rows
+        outcome.parts_problem = str(error)
     except Exception as error:  # noqa: BLE001 (told; the part that went through is kept)
         done = getattr(book.store, "last_saved", set())
         saved = [o for o in rows if o.id in done]
