@@ -189,13 +189,13 @@ class AreaLine:
         if self.state == FOUND:
             return named
         if self.state == LINKED:
-            return f"→ {named}" + (("　別名に追加済み" if self.done else "　別名に足す") if self.alias else "")
+            return f"→ {named}" + (("　別名に追加済み" if self.done else "　別名に追加") if self.alias else "")
         if self.state == MADE:
             if self.done and a is not None:
                 return f"＋ {named}　作成済み"
-            return f"＋ {a.name if a is not None else ''}（取り込みで作る）"
+            return f"＋ {a.name if a is not None else ''}（取り込みで作成）"
         if self.state == NO_AREA:
-            return "地名なしで取り込む"
+            return "地名なしで取り込み"
         if self.state == UNCHECKED:
             return "確かめない（地名のレイヤーなし）"
         names = "・".join(f"{c.name}" + (f" {c.id}" if c.id else "") for c in self.candidates[:3])

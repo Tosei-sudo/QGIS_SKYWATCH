@@ -104,7 +104,7 @@ def test_names_are_trimmed_numbers_lose_their_point_and_separators_become_spaces
 def test_add_and_update_adds_classes_and_values_and_keeps_the_rest():
     p = plan()
     c = by_kind(p)
-    assert p.summary() == "新規 9・変更 3・そのまま 7・取り込まない行 1"
+    assert p.summary() == "新規 9・変更 3・そのまま 7・除外する行 1"
     assert p.errors == [(11, "途中の階層「種別」が空欄（車両 › （空欄） › 自走砲）")]
     # ｺﾝﾃﾅ船 is コンテナ船 (its name kept).
     assert c["船舶 > 貨物船 > コンテナ船"].status == ti.SAME
@@ -134,7 +134,7 @@ def test_replacing_removes_what_the_table_lacks_but_keeps_classes_records_use():
     c = by_kind(p)
     assert c["その他"].status == ti.REMOVED and "その他" not in {kind_of(t.path) for t in p.taxa}
     assert c["船舶 > 支援船 > 〇〇級"].changes == ["既知の個体に ◇◇ を追加", "既知の個体から □□ を外す"]
-    assert p.summary() == "新規 9・変更 3・削除 1・そのまま 6・取り込まない行 1"
+    assert p.summary() == "新規 9・変更 3・削除 1・そのまま 6・除外する行 1"
     assert p.removed_tops() == ["その他"]
     # A class records use stays (and the classes above it).
     existing = normalize([*EXISTING, Taxon(["その他", "ブイ"])])
@@ -198,7 +198,7 @@ def test_level_names_that_only_number_the_levels_are_not_taken():
 def test_nothing_to_do_when_the_table_is_the_classification():
     head, rows = ti.taxonomy_table(EXISTING, DEFAULT_SPEC_FIELDS)
     p = plan(rows=rows, columns=head)
-    assert not p.changed and p.summary() == "新規 0・変更 0・そのまま 10・取り込まない行 0"
+    assert not p.changed and p.summary() == "新規 0・変更 0・そのまま 10・除外する行 0"
 
 
 def test_the_table_written_reads_back_as_the_same_classification(tmp_path):
