@@ -133,7 +133,8 @@ class ViewPart:
         text = (self.tr("この画像 {n} 件").format(n=every) if listed == every else
                 self.tr("この画像 {n} / {all} 件").format(n=listed, all=every))
         # 数量 (2026-11-24): the things the records listed stand for, when one stands for several.
-        self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else ""))
+        self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
+                                 + (self.tr("・削除済みも表示") if self.deleted_check.isChecked() else ""))
         self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
                                             "数量 計: 表示中の記録が表すモノの数の合計（数量のない記録は 1、消失・不可は 0）"))
         shown_as = ("image", image.id if image is not None else None)

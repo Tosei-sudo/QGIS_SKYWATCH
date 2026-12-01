@@ -21,7 +21,7 @@ from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSigna
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateTimeEdit, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QToolButton, QVBoxLayout, QWidget,
+    QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 try:
@@ -52,6 +52,7 @@ from .part_editor import PartsEditor
 from .parts_chart import PartsChart
 from .text_assist_ui import NoteFields, NoteTidy
 from .list_views import ListViews, MenuToolButton, column_menus
+from .menu_choice import MenuChoice
 from .obs_many import ManyPanel
 from .obs_overlay import ObservationOverlay
 from .obs_tool import ObservationTool
@@ -229,14 +230,10 @@ class ObservationDock(
         self.store_select.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.store_select.currentIndexChanged.connect(self._store_picked)
         top.addWidget(self.store_select, 1)
-        # 「自分の記録」 (tsudo 2026-11-18: 過去の自分がどの画像のどの観測結果を作ったのかがわかりにくい).
-        self.my_records_button = self._button(tr("自分の記録…"), tr("自分の記録を、画像をまたいで一覧で表示。ダブルクリックで画像を開いて記録を編集"),
-                                              lambda: self.open_my_records())
-        top.addStretch(0)
-        top.addWidget(self.my_records_button)
         b.addLayout(top)
 
-        # The image.
+        # The image: ◀ ▶ through them, and what is done less often with it under 「画像 ▾」 (tsudo 2026-12-01: the buttons
+        # grew with what can be recorded; spread over tabs and menus, the screen stays plain).
         row = QHBoxLayout()
         self.prev_button = self._button("◀", tr("前の画像（撮像日時の順、PageUp）"), lambda: self.step(-1))
         # As wide as the dock lets it be, a long image ID shortened in the middle (tsudo 2026-11-25), whole in the list.
@@ -245,23 +242,44 @@ class ObservationDock(
         self.image_select.setToolTip(tr("画像"))
         self.image_select.activated.connect(self._image_chosen)
         self.next_button = self._button("▶", tr("次の画像（撮像日時の順、PageDown）"), lambda: self.step(1))
-        self.list_button = self._button("＋", tr("ファイルのない画像を一覧に追加（画像 ID と撮像日時で指定）"),
-                                        self._toggle_list_form, checkable=True)
-        self.image_event_button = self._button("⚑", tr("この画像を対応中のイベント（地震対応など）に追加"),
-                                                lambda: self.add_image_to_event())
         # The much used (ui/emphasis.py): going through the images, both ways.
         emphasize(self.prev_button, LIGHT)
         emphasize(self.next_button, LIGHT)
-        self.image_event_button.hide()
-        self.only = QCheckBox(tr("この画像のみ"))
-        self.only.setToolTip(tr("この画像だけを地図に表示"))
-        self.only.toggled.connect(self._apply_only)
-        # ◀ ▶ ＋ ⚑ as narrow as their marks: the room is the image's (Qt's buttons are at least 80 pixels wide; with ⚑
-        # at that the row was wider than the dock at its usual width, which then scrolled sideways).
-        for w in (self.prev_button, self.next_button, self.list_button, self.image_event_button):
+        # ◀ ▶ as narrow as their marks: the room is the image's (Qt's buttons are at least 80 pixels wide).
+        for w in (self.prev_button, self.next_button):
             w.setFixedWidth(max(32, w.fontMetrics().horizontalAdvance(w.text()) + 20))
-        for w in (self.prev_button, self.image_select, self.next_button, self.list_button, self.image_event_button, self.only):
+        self.image_menu_button = MenuToolButton()
+        self.image_menu_button.setText(tr("画像"))
+        self.image_menu_button.setToolTip(tr("ファイルのない画像の追加・イベントに追加・地図の表示"))
+        self.image_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.image_menu = QMenu(self.image_menu_button)
+        self.image_menu.setToolTipsVisible(True)
+        self.image_menu_button.setMenu(self.image_menu)
+        self.list_button = self.image_menu.addAction(tr("ファイルのない画像を一覧に追加…"))
+        self.list_button.setToolTip(tr("ファイルのない画像を一覧に追加（画像 ID と撮像日時で指定）"))
+        self.list_button.setCheckable(True)
+        self.list_button.toggled.connect(self._toggle_list_form)
+        self.image_event_button = self.image_menu.addAction(tr("この画像をイベントに追加…"))
+        self.image_event_button.setToolTip(tr("この画像を対応中のイベント（地震対応など）に追加"))
+        self.image_event_button.triggered.connect(lambda _on=False: self.add_image_to_event())
+        self.image_event_button.setVisible(False)
+        self.image_menu.addSeparator()
+        self.only = self.image_menu.addAction(tr("この画像のみ地図に表示"))
+        self.only.setToolTip(tr("この画像だけを地図に表示（背景の地図は隠さない）"))
+        self.only.setCheckable(True)
+        self.only.toggled.connect(self._apply_only)
+        # 「印」: how the records are drawn on the map (filled marks hid what they mark).
+        self.mark_style_select = MenuChoice(self.image_menu.addMenu(tr("地図の記録の印（H）")), self)
+        for text, style in ((tr("通常: 塗りつぶした印"), "normal"), (tr("枠だけ: 輪と枠線だけ（画像が透けて見える）"), "outline"),
+                            (tr("非表示: 入力中の点とフォームの記録だけ"), "hidden")):
+            self.mark_style_select.addItem(text, style)
+        self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(settings.mark_style())))
+        self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
+        #: The style 「H」 comes back to from 「非表示」.
+        self._shown_style = settings.mark_style() if settings.mark_style() != "hidden" else "normal"
+        for w in (self.prev_button, self.image_select, self.next_button, self.image_menu_button):
             row.addWidget(w)
+        row.setStretchFactor(self.image_select, 1)
         b.addLayout(row)
         # 分担: who holds the image (the settings file's assignments).
         from .assignment_bar import AssignmentBar
@@ -357,14 +375,23 @@ class ObservationDock(
         self.idle_note.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.idle_note.setStyleSheet("QLabel { color: #57534e; padding: 6px 2px; }")
         self.idle_note.hide()
-        b.addWidget(self.idle_note, 1)
+        # Two tabs (tsudo 2026-12-01): 「記録」, what is done image by image; 「管理」, the rest (looking back, outputs, settings).
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        record_page = QWidget()
+        rp = QVBoxLayout(record_page)
+        rp.setContentsMargins(0, 4, 0, 0)
+        rp.addWidget(self.idle_note, 1)
         self.work_area = QWidget()
-        b.addWidget(self.work_area, 1)
+        rp.addWidget(self.work_area, 1)
+        self.record_tab = self.tabs.addTab(record_page, tr("記録"))
+        self.manage_page = QWidget()
+        self.manage_tab = self.tabs.addTab(self.manage_page, tr("管理"))
+        b.addWidget(self.tabs, 1)
         b = QVBoxLayout(self.work_area)
         b.setContentsMargins(0, 0, 0, 0)
 
-        # Recording.
-        row = QHBoxLayout()
+        # Recording: one row (it wraps in a narrow dock), 連続・並べる under 「見本記録 ▾」.
         self.record_button = emphasize(self._button(tr("クリック記録"), tr("クリック地点にこの画像の観測を記録（R）"), self._record_pressed,
                                                     checkable=True))
         self.points_select = QComboBox()
@@ -383,33 +410,30 @@ class ObservationDock(
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読できない範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
                                                lambda on: self.set_area_mode(on, unseen=True), checkable=True)
-        # Many alike things (ui/obs_many.py): put down as the 見本.
-        self.stamp_button = self._button(tr("連続"), tr("見本と同じものを続けて記録（S）\n"
-                                                        "ダブルクリック: 見本と同じ向きで記録\n"
-                                                        "押してドラッグ: ドラッグした方へ向けて記録\n"
-                                                        "Backspace: 1 つ取り消し"),
-                                         lambda on: self.set_many_mode("stamp" if on else ""), checkable=True)
-        self.row_button = self._button(tr("並べる"), tr("見本と同じものを列・格子に並べて記録（G）\n"
-                                                      "列の両端（格子はさらに最後の列の始め）をクリックし、数を合わせて Enter"),
-                                       lambda on: self.set_many_mode("row" if on else ""), checkable=True)
-        for w in (self.record_button, self.points_select, self.area_button, self.unseen_area_button):
+        # Many alike things (ui/obs_many.py): put down as the 見本, under 「見本記録 ▾」 (pressed while one is on: it ends).
+        self.many_button = MenuToolButton()
+        self.many_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.many_menu = QMenu(self.many_button)
+        self.many_menu.setToolTipsVisible(True)
+        self.many_button.setMenu(self.many_menu)
+        self.stamp_button = self.many_menu.addAction(tr("連続: 見本と同じものを続けて記録（S）"))
+        self.stamp_button.setToolTip(tr("見本と同じものを続けて記録（S）\n"
+                                        "ダブルクリック: 見本と同じ向きで記録\n"
+                                        "押してドラッグ: ドラッグした方へ向けて記録\n"
+                                        "Backspace: 1 つ取り消し"))
+        self.row_button = self.many_menu.addAction(tr("並べる: 列・格子に並べて記録（G）"))
+        self.row_button.setToolTip(tr("見本と同じものを列・格子に並べて記録（G）\n"
+                                      "列の両端（格子はさらに最後の列の始め）をクリックし、数を合わせて Enter"))
+        for action, mode in ((self.stamp_button, "stamp"), (self.row_button, "row")):
+            action.setCheckable(True)
+            action.toggled.connect(lambda on, m=mode: self.set_many_mode(m if on else ""))
+        self._render_many_button()
+        row = FlowLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        for w in (self.record_button, self.points_select, self.area_button, self.unseen_area_button, self.many_button):
             row.addWidget(w)
-        row.addStretch(1)
-        # 「印」: how the records are drawn on the map (filled marks hid what they mark).
-        self.mark_style_select = QComboBox()
-        for text, style in ((tr("通常"), "normal"), (tr("枠だけ"), "outline"), (tr("非表示"), "hidden")):
-            self.mark_style_select.addItem(text, style)
-        self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(settings.mark_style())))
-        self.mark_style_select.setToolTip(tr("地図の記録の印を表示・非表示（H、どこからでも Ctrl+Alt+D）\n"
-                                             "通常: 塗りつぶした印\n"
-                                             "枠だけ: 輪と枠線だけ（画像が透けて見える）\n"
-                                             "非表示: 入力中の点とフォームの記録だけを表示"))
-        self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
-        #: The style 「H」 comes back to from 「非表示」.
-        self._shown_style = settings.mark_style() if settings.mark_style() != "hidden" else "normal"
-        row.addWidget(QLabel(tr("印")))
-        row.addWidget(self.mark_style_select)
         b.addLayout(row)
+        # What was there before: carried over or gone, all at once (those in checked or unseen areas on a line of their own).
         row = QHBoxLayout()
         self.carry_label = QLabel()
         self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。確認範囲内と不可範囲内のものは除く"),
@@ -423,15 +447,11 @@ class ObservationDock(
         row.addWidget(self.carry_label, 1)
         row.addWidget(self.carry_all_button)
         row.addWidget(self.absent_all_button)
+        b.addLayout(row)
+        row = QHBoxLayout()
+        row.addStretch(1)
         row.addWidget(self.absent_inside_button)
         row.addWidget(self.unseen_inside_button)
-        b.addLayout(row)
-        # 「見本で記録」: its own row (the recording row is full), the panel shown while 連続 or 並べる is on.
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("同じものが並ぶとき")))
-        row.addWidget(self.stamp_button)
-        row.addWidget(self.row_button)
-        row.addStretch(1)
         b.addLayout(row)
         self.many = ManyPanel(self)
         b.addWidget(self.many)
@@ -478,9 +498,25 @@ class ObservationDock(
         self.area_form.hide()
         b.addWidget(self.area_form)
 
-        # The record's form.
+        # The record's form: 「基本」 is all a record needs (Enter saves it from there); 「詳細」 and 「可動部」 hold what is
+        # recorded more deeply (tsudo 2026-12-01). It opens on 「基本」; a tab's name counts what is filled in it.
         self.form = QGroupBox()
-        f = QFormLayout(self.form)
+        form_box = QVBoxLayout(self.form)
+        self.form_tabs = QTabWidget()
+        self.form_tabs.setDocumentMode(True)
+        self.basic_page = QWidget()
+        f = QFormLayout(self.basic_page)
+        f.setContentsMargins(0, 6, 0, 0)
+        self.detail_page = QWidget()
+        fd = QFormLayout(self.detail_page)
+        fd.setContentsMargins(0, 6, 0, 0)
+        self.parts_page = QWidget()
+        fp = QVBoxLayout(self.parts_page)
+        fp.setContentsMargins(0, 6, 0, 0)
+        self.form_tabs.addTab(self.basic_page, tr("基本"))
+        self.form_tabs.addTab(self.detail_page, tr("詳細"))
+        self.form_tabs.addTab(self.parts_page, tr("可動部"))
+        form_box.addWidget(self.form_tabs)
         self.object_label = QLabel(tr("モノ"))
         self.object_input = QLineEdit()
         self.object_input.setPlaceholderText(tr("空欄で新規"))
@@ -531,13 +567,18 @@ class ObservationDock(
         # 可動部 (2026-12-01): the class's movable parts' states, directions and numbers (ui/obs_dock/parts.py).
         self.parts_editor = PartsEditor()
         self.parts_editor.measure.connect(self.measure_part)
-        f.addRow(self.parts_editor)
+        fp.addWidget(self.parts_editor)
+        fp.addStretch(1)
+        # Its tab is there while the class has parts (the editor hides itself when it has none), its name counts them.
+        self.parts_editor.on_change = self._render_form_tabs
+        self.parts_editor.installEventFilter(self)
         # 数量 (tsudo 2026-11-24): how many things of the kind this one record stands for (a group not placed one by one).
         self.quantity_input = QLineEdit()
         self.quantity_input.setPlaceholderText("1")
         self.quantity_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 9)
         self.quantity_input.setToolTip(tr("この記録 1 件が表すモノの数（空欄は 1）\n"
                                           "同じ種別がまとまって並ぶとき（駐車場の車両 30 台など）に、1 つずつ置かずに 1 件で記録"))
+        self.quantity_input.textEdited.connect(lambda _t: self._render_form_tabs())
         self.quantity_label = QLabel(tr("数量"))
         self.quantity_hint = QLabel(tr("空欄は 1。まとめて 1 件で記録するときの数"))
         self.quantity_hint.setStyleSheet("color: #6b7280;")
@@ -546,7 +587,7 @@ class ObservationDock(
         quantity_line.setContentsMargins(0, 0, 0, 0)
         quantity_line.addWidget(self.quantity_input)
         quantity_line.addWidget(self.quantity_hint, 1)
-        f.addRow(self.quantity_label, self.quantity_row)
+        fd.addRow(self.quantity_label, self.quantity_row)
         # 建物 (建物台帳 段階 2, 2026-11-29): the building the record is at (ui/obs_dock/building.py).
         self._init_building()
         self.building_label = QLabel(tr("建物"))
@@ -564,30 +605,37 @@ class ObservationDock(
         self.building_button.setMenu(self.building_menu)
         building_line.addWidget(self.building_text, 1)
         building_line.addWidget(self.building_button)
-        f.addRow(self.building_label, self.building_row)
+        fd.addRow(self.building_label, self.building_row)
         self.building_label.hide()
         self.building_row.hide()
         # 組織 (組織台帳, 2026-11-30): the record's organisation at its image's time (ui/obs_dock/organization.py).
         self.record_org_label = QLabel(tr("組織"))
         self.record_org = OrgField(lambda: self._org_ledger(), add_text=tr("この記録だけ…"))
-        f.addRow(self.record_org_label, self.record_org)
+        fd.addRow(self.record_org_label, self.record_org)
         self.record_org_label.hide()
         self.length_input = QLineEdit()
-        self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates()))
+        self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates(), self._render_form_tabs()))
         self.heading_input = QLineEdit()
         self.heading_input.setToolTip(tr("北から時計回り、後端→前端"))
         self.heading_input.textEdited.connect(lambda _t: (self._render_candidates(), self.parts_editor.set_heading(self._number(self.heading_input))))
+        self.heading_input.textEdited.connect(lambda _t: self._render_form_tabs())
         self.width_input = QLineEdit()
         self.width_input.setToolTip(tr("側面から側面まで（向きに直角）"))
-        self.width_input.textEdited.connect(lambda _t: self._render_measure())
+        self.width_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_form_tabs()))
         self.length_label = QLabel(tr("長さ（m）"))
         self.heading_label = QLabel(tr("向き（°）"))
         self.width_label = QLabel(tr("幅（m）"))
-        f.addRow(self.length_label, self.length_input)
-        f.addRow(self.width_label, self.width_input)
-        f.addRow(self.heading_label, self.heading_input)
-        self.measure_note = plain_label(QLabel())
-        f.addRow(self.measure_note)
+        fd.addRow(self.length_label, self.length_input)
+        fd.addRow(self.width_label, self.width_input)
+        fd.addRow(self.heading_label, self.heading_input)
+        # The length and width against the class's 全長・全幅 (_render_measure).
+        self.size_note = plain_label(QLabel())
+        self.size_note.setWordWrap(True)
+        fd.addRow(self.size_note)
+        self.measure_hint = plain_label(QLabel(tr("長さ・幅・向きは、2〜4 点で記録すると地図から入る。手でも入力できる")))
+        self.measure_hint.setWordWrap(True)
+        self.measure_hint.setStyleSheet("color: #6b7280;")
+        fd.addRow(self.measure_hint)
         self.note_input = QLineEdit()
         self.note_tidy = NoteTidy(self.note_input, self.context.text_assist, self.context.glossary, self.kind_input.text,
                                   lambda: (path_of(self.kind_input.text()) or [""])[0], self)
@@ -605,7 +653,13 @@ class ObservationDock(
         self.origin_text = plain_label(QLabel())
         self.origin_text.setWordWrap(True)
         self.origin_text.setToolTip(tr("この記録を作った AI の結果（記録を直しても変わらない）"))
-        f.addRow(self.origin_label, self.origin_text)
+        fd.addRow(self.origin_label, self.origin_text)
+        # What cannot be read (a number, a part's value): said under the tabs, whichever is open.
+        self.measure_note = plain_label(QLabel())
+        self.measure_note.setWordWrap(True)
+        self.measure_note.setStyleSheet("color: #b91c1c;")
+        self.measure_note.hide()
+        form_box.addWidget(self.measure_note)
         actions = QHBoxLayout()
         self.submit_button = self._button(tr("記録（Enter）"), "", lambda: self.submit(True))
         self.absent_button = self._button(tr("消失"), tr("この画像での消失（見当たらず）を記録"), lambda: self.submit(False))
@@ -621,16 +675,30 @@ class ObservationDock(
         emphasize(self.submit_button)
         emphasize(self.absent_button, LIGHT)
         emphasize(self.unseen_button, LIGHT)
-        self.delete_button = self._button(tr("削除"), tr("この記録を削除（「詳細 ▸ 削除済みも表示」で復元できる）"), self._delete_pending)
-        self.alert_button = self._button(tr("通報"), tr("この記録を通報文に追加（通報の条件に合わなくても）"),
-                                         lambda: self.add_to_alerts([self.pending[2]]) if self.pending and self.pending[2] else None)
-        for w in (self.submit_button, self.absent_button, self.unseen_button, self.delete_button, self.alert_button,
-                  self._button(tr("取消（Esc）"), "", self.close_form)):
+        # Less often (a record changed): 「その他 ▾」.
+        self.form_more_button = MenuToolButton()
+        self.form_more_button.setText(tr("その他"))
+        self.form_more_button.setToolTip(tr("この記録の削除・通報"))
+        self.form_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.form_more_menu = QMenu(self.form_more_button)
+        self.form_more_menu.setToolTipsVisible(True)
+        self.form_more_button.setMenu(self.form_more_menu)
+        self.delete_button = self.form_more_menu.addAction(tr("この記録を削除"))
+        self.delete_button.setToolTip(tr("この記録を削除（「管理 ▸ 削除済みも表示」で復元できる）"))
+        self.delete_button.triggered.connect(lambda _on=False: self._delete_pending())
+        self.alert_button = self.form_more_menu.addAction(tr("この記録を通報文に追加"))
+        self.alert_button.setToolTip(tr("この記録を通報文に追加（通報の条件に合わなくても）"))
+        self.alert_button.triggered.connect(
+            lambda _on=False: self.add_to_alerts([self.pending[2]]) if self.pending and self.pending[2] else None)
+        for w in (self.submit_button, self.absent_button, self.unseen_button, self._button(tr("取消（Esc）"), "", self.close_form),
+                  self.form_more_button):
             actions.addWidget(w)
-        f.addRow(actions)
+        actions.setStretchFactor(self.submit_button, 1)
+        form_box.addLayout(actions)
         # The rows shown only sometimes (建物, 組織, 長さ・幅・向き, 備考's proposals, 出どころ…) leave no blank while hidden
         # (Qt 5 kept 6 px for each: 42 px above 備考 for a point, 2026-11-30).
         close_hidden_rows(f)
+        close_hidden_rows(fd)
         for edit in (self.object_input, self.kind_input, self.activity_input, self.quantity_input, self.length_input, self.width_input,
                      self.heading_input, self.note_input):
             edit.returnPressed.connect(lambda: self.submit(True))
@@ -714,36 +782,45 @@ class ObservationDock(
         self.bulk_button = self._button(tr("一括編集…"), tr("選んだ記録（Ctrl・Shift + クリックで複数）の種別・活動・確度をまとめて変更"),
                                         lambda: self.bulk_edit())
         self.bulk_button.hide()
-        self.remove_chosen_button = self._button(tr("選んだ記録を削除…"), tr("選んだ記録（Ctrl・Shift + クリックで複数）をまとめて削除。Delete キーでも削除"),
-                                                 lambda: self.remove_selected())
-        self.remove_chosen_button.hide()
+        # The rest of what is done with the records chosen: 「その他 ▾」, also the list's right-click.
+        self.chosen_more_button = MenuToolButton()
+        self.chosen_more_button.setText(tr("その他"))
+        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・通報・イベント・参考情報・まとめ（一覧の右クリックでも同じ）"))
+        self.chosen_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.chosen_menu = QMenu(self.chosen_more_button)
+        self.chosen_menu.setToolTipsVisible(True)
+        self.chosen_more_button.setMenu(self.chosen_menu)
+        self.chosen_more_button.hide()
+        self.remove_chosen_button = self.chosen_menu.addAction(tr("選んだ記録を削除…（Delete）"))
+        self.remove_chosen_button.setToolTip(tr("選んだ記録（Ctrl・Shift + クリックで複数）をまとめて削除"))
+        self.remove_chosen_button.triggered.connect(lambda _on=False: self.remove_selected())
         delete_key = QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.table)
         delete_key.setContext(Qt.ShortcutContext.WidgetShortcut)
         delete_key.activated.connect(lambda: self.remove_selected())
-        self.alert_add_button = self._button(tr("通報に追加"), tr("選んだ記録を通報文に追加（通報の条件に合わなくても）"),
-                                             lambda: self.add_to_alerts())
-        self.alert_add_button.hide()
-        self.event_add_button = self._button(tr("イベントに追加"), tr("選んだ記録を対応中のイベント（地震対応など）に追加"),
-                                             lambda: self.add_to_event())
-        self.event_add_button.hide()
+        self.alert_add_button = self.chosen_menu.addAction(tr("通報に追加"))
+        self.alert_add_button.setToolTip(tr("選んだ記録を通報文に追加（通報の条件に合わなくても）"))
+        self.alert_add_button.triggered.connect(lambda _on=False: self.add_to_alerts())
+        self.event_add_button = self.chosen_menu.addAction(tr("イベントに追加…"))
+        self.event_add_button.setToolTip(tr("選んだ記録を対応中のイベント（地震対応など）に追加"))
+        self.event_add_button.triggered.connect(lambda _on=False: self.add_to_event())
         # 参考情報 (referenceInfo.links): the records and their things linked to infos, and their infos listed.
-        self.reference_button = self._button(tr("参考情報 ▾"), tr("選んだ記録・そのモノを参考情報に紐付ける、紐付けた参考情報を見る"),
-                                             lambda: self.reference_menu())
-        self.reference_button.hide()
-        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(lambda at: self.reference_menu(self.table.viewport().mapToGlobal(at)))
+        self.reference_submenu = self.chosen_menu.addMenu(tr("参考情報"))
+        self.reference_submenu.setToolTipsVisible(True)
+        self.reference_submenu.aboutToShow.connect(lambda: self._fill_reference_menu(self.reference_submenu))
+        self.reference_button = self.reference_submenu.menuAction()
+        self.reference_button.setToolTip(tr("選んだ記録・そのモノを参考情報に紐付ける、紐付けた参考情報を見る"))
         # まとめ (`textAssist.tasks.summary`): a few sentences on the records chosen (tsudo 2026-11-19).
-        self.summary_button = self._button(tr("まとめ…"), tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"),
-                                           lambda: self.summarize())
-        self.summary_button.hide()
+        self.summary_button = self.chosen_menu.addAction(tr("まとめ…"))
+        self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
+        self.summary_button.triggered.connect(lambda _on=False: self.summarize())
+        for action in (self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button):
+            action.setVisible(False)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(lambda at: self.chosen_context_menu(self.table.viewport().mapToGlobal(at)))
         self.table.itemSelectionChanged.connect(self._selection_changed)
         chosen = QHBoxLayout()
         chosen.addWidget(self.bulk_button)
-        chosen.addWidget(self.remove_chosen_button)
-        chosen.addWidget(self.alert_add_button)
-        chosen.addWidget(self.event_add_button)
-        chosen.addWidget(self.reference_button)
-        chosen.addWidget(self.summary_button)
+        chosen.addWidget(self.chosen_more_button)
         chosen.addStretch(1)
         # 「ビュー」: the list's columns and the 大分類 shown, kept under a name (per user). The key is the one
         # 「この画像」 had while there were tabs, so the views saved then still apply.
@@ -829,37 +906,48 @@ class ObservationDock(
         self.flow_box.hide()
         b.addWidget(self.flow_box)
 
-        # 詳細.
-        # 「詳細」 (ui/fold.py): open or closed as the user left it; 「削除済みも表示」 works closed too (its heading says so).
-        self.more = Fold(tr("詳細"), "observations/more")
-        mf = QFormLayout(self.more.body)
-        mf.setContentsMargins(0, 0, 0, 0)
+        # 「管理」 (tsudo 2026-12-01; the 「詳細」 fold under the list before): looking back, outputs and settings.
+        manage = QVBoxLayout(self.manage_page)
+        manage.setContentsMargins(0, 6, 0, 0)
+        look = QGroupBox(tr("閲覧"))
+        lv = QVBoxLayout(look)
+        # 「自分の記録」 (tsudo 2026-11-18: 過去の自分がどの画像のどの観測結果を作ったのかがわかりにくい).
+        self.my_records_button = self._button(tr("自分の記録…"), tr("自分の記録を、画像をまたいで一覧で表示。ダブルクリックで画像を開いて記録を編集"),
+                                              lambda: self.open_my_records())
+        self.reload_button = self._button(tr("最新を取得"), tr("最新の記録を取得（ほかの人の記録も）"), self.reload)
+        line = FlowLayout()
+        line.addWidget(self.my_records_button)
+        line.addWidget(self.reload_button)
+        lv.addLayout(line)
         self.deleted_check = QCheckBox(tr("削除済みも表示"))
+        self.deleted_check.setToolTip(tr("削除した記録と確認範囲も一覧と地図に表示（行の「復元」で戻せる）"))
         self.deleted_check.toggled.connect(lambda _on: self.render())
+        lv.addWidget(self.deleted_check)
+        manage.addWidget(look)
+        out = QGroupBox(tr("出力"))
+        line = FlowLayout(out)
+        line.addWidget(self._button(tr("報告書…"), tr("期間・分類・確度で絞って報告書を作成（保存・印刷）"), self.open_report))
+        line.addWidget(self._button(tr("通報…"), tr("通報の条件に合う記録から通報文を作成"), lambda: self.open_alerts()))
+        line.addWidget(self._button(tr("書き出し…"), tr("期間・場所・大分類で絞って、CSV か JSON に保存"), lambda: self.open_export()))
+        line.addWidget(self._button(tr("レイヤーとして追加"), tr("記録とモノの流れを、レイヤーとして地図に追加"), self.to_layers))
+        manage.addWidget(out)
+        setting = QGroupBox(tr("設定"))
+        sf = QFormLayout(setting)
         # The name typed, else the user name (USERNAME, tsudo 2026-11-25): shown as it is written on the records.
         self.observer_input = QLineEdit(settings.recorder_shown())
         self.observer_input.setToolTip(tr("記録に付ける名前。既定は Windows のユーザー名。空欄にするとユーザー名に戻る"))
         self.observer_input.editingFinished.connect(self._observer_typed)
-        mf.addRow(self.deleted_check)
-        mf.addRow(tr("記録者"), self.observer_input)
-        actions = QHBoxLayout()
-        actions.addWidget(self._button(tr("報告書…"), tr("期間・分類・確度で絞って報告書を作成（保存・印刷）"), self.open_report))
-        actions.addWidget(self._button(tr("通報…"), tr("通報の条件に合う記録から通報文を作成"),
-                                       lambda: self.open_alerts()))
-        actions.addWidget(self._button(tr("最新を取得"), tr("最新の記録を取得（ほかの人の記録も）"), self.reload))
+        sf.addRow(tr("記録者"), self.observer_input)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
-        actions.addWidget(self.taxonomy_button)
-        actions.addWidget(self._button(tr("書き出し…"), tr("期間・場所・大分類で絞って、CSV か JSON に保存"),
-                                       lambda: self.open_export()))
-        actions.addWidget(self._button(tr("レイヤーとして追加"), tr("記録とモノの流れを、レイヤーとして地図に追加"),
-                                       self.to_layers))
-        mf.addRow(actions)
         self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と確認範囲を消去（復元できない）"),
                                          lambda: self.clear_local())
-        mf.addRow(self.clear_button)
-        self.deleted_check.toggled.connect(lambda on: self.more.set_summary(tr("削除済みも表示") if on else ""))
-        b.addWidget(self.more)
+        line = FlowLayout()
+        line.addWidget(self.taxonomy_button)
+        line.addWidget(self.clear_button)
+        sf.addRow(line)
+        manage.addWidget(setting)
+        manage.addStretch(1)
 
         # Keys, while the dock has the focus (changeable in Settings ▸ Keyboard Shortcuts).
         key = shortcuts.dock_key
@@ -883,6 +971,12 @@ class ObservationDock(
             key(self, f"ObsActivity{n}", f"観測記録（ドック内）: 活動 {n} 番目", str(n), lambda n=n: self._chip(n))
         for n in range(1, 6):
             key(self, f"ObsCandidate{n}", f"観測記録（ドック内）: 候補 {n} 番目", f"Alt+{n}", lambda n=n: self._candidate_key(n))
+
+    def reveal(self, widget: QWidget) -> None:
+        """A widget just shown scrolled to, the 「記録」 tab in front when it is there (the form, the 連続・並べる panel…)."""
+        if self.work_area.isAncestorOf(widget) and self.tabs.currentIndex() != self.record_tab:
+            self.tabs.setCurrentIndex(self.record_tab)
+        super().reveal(widget)
 
     # ---- the stores ----------------------------------------------------
 

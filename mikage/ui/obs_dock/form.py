@@ -9,7 +9,7 @@ import re
 from dataclasses import asdict
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
 from ...core.obs.api import (
@@ -41,11 +41,9 @@ class FormPart:
         self.length_input.setText("" if length is None else f"{length:.1f}")
         self.heading_input.setText("" if heading is None else f"{heading:.1f}")
         self.width_input.setText("" if width is None else f"{width:.1f}")
-        measuring = self.points > 1 or length is not None
-        for w in (self.length_label, self.length_input, self.heading_label, self.heading_input, self.measure_note):
-            w.setVisible(measuring)
-        for w in (self.width_label, self.width_input):
-            w.setVisible(self.points > 2 or width is not None)
+        # 長さ・幅・向き are always on 「詳細」 (typed there by hand, or put there by 2–4 points on the map).
+        self.measure_note.clear()
+        self.measure_note.hide()
         last = self.book.last
         self.object_input.setText(known.object_name if known else "")
         self.kind_input.setText(known.kind if known else (last.kind or (self.book.vocabulary.kinds[0] if self.book.vocabulary.kinds else "")))
@@ -72,6 +70,7 @@ class FormPart:
         self._render_record_org()
         self.delete_button.setVisible(editing is not None)
         self.alert_button.setVisible(editing is not None and self.context.config.alert_reports is not None)
+        self.form_more_button.setVisible(self.delete_button.isVisible() or self.alert_button.isVisible())
         self.absent_button.setVisible(known is not None)
         # 「不可」: a thing known (carried over, or a record changed) that this image does not show.
         self.unseen_button.setVisible(known is not None and self.book.keeps_unseen())
@@ -81,6 +80,9 @@ class FormPart:
         self.submit_button.setText(self.tr("更新（Enter）") if editing else self.tr("継続（Enter）") if source else self.tr("記録（Enter）"))
         title = editing.object_name if editing else source.object_name if source else self.tr("新規の記録")
         self.form.setTitle(f"{title}（{unseen_label(editing.unseen)}）" if editing is not None and editing.unseen else title)
+        # Always 「基本」 first: what a record needs; the other tabs say by their names what is in them.
+        self.form_tabs.setCurrentIndex(0)
+        self._render_form_tabs()
         self.form.show()
         self.reveal(self.form)
         typed = self.object_input.text().strip()
@@ -96,6 +98,42 @@ class FormPart:
         self._filled = self.form_values()
         if editing is not None:
             self.refresh(force=True)
+
+    def _detail_count(self) -> int:
+        """How many of 「詳細」's fields say something (数量, 長さ, 幅, 向き, 建物; 組織 is the ledger's, not the form's)."""
+        n = sum(1 for e in (self.length_input, self.width_input, self.heading_input) if e.text().strip())
+        if self.quantity_input.isVisibleTo(self.detail_page) and self.quantity_input.text().strip():
+            n += 1
+        if self.building_row.isVisibleTo(self.detail_page) and self.building_now():
+            n += 1
+        return n
+
+    def _render_form_tabs(self) -> None:
+        """The form's tab names with how much is in them (「詳細 2」「可動部 1」), 「可動部」 there while the class has parts."""
+        tabs = self.form_tabs
+        n = self._detail_count()
+        tabs.setTabText(tabs.indexOf(self.detail_page), self.tr("詳細 {n}").format(n=n) if n else self.tr("詳細"))
+        parts = self.parts_editor.said()
+        at = tabs.indexOf(self.parts_page)
+        if parts:
+            k = len(self.parts_editor.values())
+            tabs.setTabText(at, self.tr("可動部 {n}").format(n=k) if k else self.tr("可動部"))
+        elif tabs.currentIndex() == at:
+            tabs.setCurrentIndex(0)
+        tabs.setTabVisible(at, parts)
+
+    def _show_form_tab(self, widget: QWidget) -> None:
+        """The form's tab holding `widget` brought to the front (a field that cannot be read)."""
+        for page in (self.basic_page, self.detail_page, self.parts_page):
+            if page is widget or page.isAncestorOf(widget):
+                self.form_tabs.setCurrentWidget(page)
+                return
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 (Qt's name)
+        # The parts editor shown or hidden (its class has parts, or none): its tab with it.
+        if watched is getattr(self, "parts_editor", None) and event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self._render_form_tabs()
+        return super().eventFilter(watched, event)
 
     def close_form(self) -> None:
         if self.pending is None and not self.form.isVisible():
@@ -139,7 +177,10 @@ class FormPart:
         target = image if image is not None else (
             current if opened_on is None or (current is not None and current.id == opened_on.id) else opened_on)
         lon, lat, editing, source = self.pending
-        if not self._numbers_readable() or not self._parts_readable():
+        if not self._numbers_readable():
+            return
+        if not self._parts_readable():
+            self._show_form_tab(self.parts_editor)
             return
         values = self.form_values()
         draft = self._draft_id
@@ -179,6 +220,7 @@ class FormPart:
             except ValueError:
                 self.measure_note.setText(self.tr("数量は 1 以上の整数で入力（「{text}」は読めない）").format(text=self.quantity_input.text().strip()))
                 self.measure_note.setVisible(True)
+                self._show_form_tab(self.quantity_input)
                 self.quantity_input.setFocus()
                 self.quantity_input.selectAll()
                 return False
@@ -188,7 +230,7 @@ class FormPart:
             except ValueError:
                 self.measure_note.setText(self.tr("{label}は数字で入力（「{text}」は読めない）").format(label=label.text(), text=edit.text().strip()))
                 self.measure_note.setVisible(True)
-                edit.setVisible(True)
+                self._show_form_tab(edit)
                 edit.setFocus()
                 edit.selectAll()
                 return False
@@ -375,7 +417,8 @@ class FormPart:
                 full = 0
             if size > 0 and full > 0:
                 parts.append(f"{name} {spec[0]} m（{spec[1][-1]}）の {js_round(size / full * 100)}%")
-        self.measure_note.setText("・".join(parts))
+        self.size_note.setText("・".join(parts))
+        self.size_note.setVisible(bool(parts))
 
     def _object_typed(self) -> None:
         """A known thing's name typed: its kind and latest activity come with it; a known individual's name (or one of its

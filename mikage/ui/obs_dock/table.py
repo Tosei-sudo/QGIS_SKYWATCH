@@ -41,8 +41,9 @@ class TablePart:
         self._row_records = []
         self._row_keys = []
         self.bulk_button.hide()
-        self.remove_chosen_button.hide()
-        self.alert_add_button.hide()
+        self.remove_chosen_button.setVisible(False)
+        self.alert_add_button.setVisible(False)
+        self._render_chosen_more()
 
     def _end_rows(self) -> None:
         """The rows made room for and not filled dropped (those left out: another 大分類, someone else's)."""
@@ -167,6 +168,31 @@ class TablePart:
         refs = self.context.config.reference_info
         self.reference_button.setVisible(bool(rows) and refs is not None and refs.links is not None and bool(self.selected_records()))
         self.summary_button.setVisible(bool(rows) and self.context.text_assist.has("summary") and bool(self.selected_records()))
+        self._render_chosen_more()
+
+    def _render_chosen_more(self) -> None:
+        """「その他 ▾」 under the list: there while something in it can be done with the records chosen."""
+        self.chosen_more_button.setVisible(any(a.isVisible() for a in self._chosen_actions()))
+
+    def _chosen_actions(self) -> list:
+        return [self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button]
+
+    def chosen_context_menu(self, at) -> None:
+        """The list's right-click: what 「その他 ▾」 offers (and 「一括編集…」 with several chosen), where it was clicked."""
+        from qgis.PyQt.QtWidgets import QMenu
+
+        if not any(a.isVisible() for a in self._chosen_actions()):
+            return
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        if self.bulk_button.isVisible():
+            menu.addAction(self.bulk_button.text(), lambda: self.bulk_edit()).setToolTip(self.bulk_button.toolTip())
+            menu.addSeparator()
+        for action in self._chosen_actions():
+            if action.isVisible():
+                menu.addAction(action)
+        menu.popup(at)
+        self._chosen_context = menu
 
     def summarize(self, records: Optional[list[Observation]] = None) -> Optional[SummaryDialog]:
         """「まとめ…」: the records chosen (or `records`) in a few sentences, written in a window (文章の手伝い)."""
