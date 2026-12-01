@@ -53,11 +53,12 @@ the log as a record is (OBS_ID its CHANGE_ID, ITEM_TYPE `buildingChange`).
 
 A rule can ask about a record's movable parts (可動部, core/obs/parts.py;
 2026-12-01): a part's name (PART_NAME), its states (PART_STATES), that its
-state is not what the thing's earlier record said (PART_CHANGE: 「起立に
-なった」), that its direction turned by some degrees (PART_TURN_DEG: 「向きが
-変わった」). The earlier record is the thing's latest record before it that
-says the part's state (or direction). What of the parts met the rules is the
-source `partsMet` (「ブーム 伏せ→起立」); all of a record's parts `parts`.
+state is not what the thing's earlier record said (PART_CHANGE: 「開に
+なった」), that a turning part's angle changed by some degrees
+(PART_TURN_DEG: 「ブームが回った」). The earlier record is the thing's latest
+record before it that says the part's state (or angle). What of the parts met
+the rules is the source `partsMet` (「ハッチ 1 閉→開」); all of a record's
+parts `parts`.
 """
 from __future__ import annotations
 
@@ -352,7 +353,8 @@ class AlertRule:
     part_states: list[str] = field(default_factory=list)
     #: Only when its state is not what the thing's earlier record said (PART_CHANGE: 起立になった).
     part_change: bool = False
-    #: Only when its direction turned this many degrees or more since the thing's earlier record (PART_TURN_DEG; 0 not asked).
+    #: Only when its angle (a turning part's) changed this many degrees or more since the thing's earlier record
+    #: (PART_TURN_DEG; 0 not asked).
     part_turn: float = 0.0
     #: The row's attributes, and their names by role (for `rule.<key>`).
     attributes: dict = field(default_factory=dict, repr=False)
@@ -1494,7 +1496,7 @@ class ThingRecords:
                 yield x
 
     def earlier(self, o: Observation, p: PartValue, what: str) -> Optional[PartValue]:
-        """The part as the thing's latest record before `o` that says its `what` (state, direction) said it."""
+        """The part as the thing's latest record before `o` that says its `what` (state, angle) said it."""
         for x in self.before(o):
             for v in x.parts:
                 if ((p.part_id and v.part_id == p.part_id) or v.name == p.name) and getattr(v, what) not in (None, ""):
@@ -1517,7 +1519,7 @@ def parts_met(rule: AlertRule, o: Observation, things: Optional[ThingRecords] = 
             continue
         if rule.part_states and p.state not in rule.part_states:
             continue
-        if rule.part_turn > 0 and p.direction is None:
+        if rule.part_turn > 0 and p.angle is None:
             continue
         bits = []
         if rule.part_change:
@@ -1526,10 +1528,10 @@ def parts_met(rule: AlertRule, o: Observation, things: Optional[ThingRecords] = 
                 continue
             bits.append(f"{was.state}→{p.state}")
         if rule.part_turn > 0:
-            was = things.earlier(o, p, "direction") if things else None
-            if was is None or turned(was.direction, p.direction) < rule.part_turn:
+            was = things.earlier(o, p, "angle") if things else None
+            if was is None or turned(was.angle, p.angle) < rule.part_turn:
                 continue
-            bits.append(f"向き {angle_text(was.direction)}→{angle_text(p.direction)}")
+            bits.append(f"角度 {angle_text(was.angle)}→{angle_text(p.angle)}")
         out.append(f"{p.name} {'・'.join(bits)}" if bits else value_text(p))
     return out or None
 

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional
 
 from ..util import is_number, is_record, js_string
-from .parts import PartDef, parts_of
+from .parts import Plan, plan_of
 
 #: Written between the levels of a kind.
 SEPARATOR = " > "
@@ -89,8 +89,9 @@ class Taxon:
     #: What its known individuals say of themselves (別名・諸元・参考写真・備考, their ids), by name: only those that
     #: say something or have an id.
     member_info: Optional[dict[str, Member]] = None
-    #: Its movable parts (可動部, core/obs/parts.py), for this class and below (a part named again below replaces it).
-    parts: Optional[list[PartDef]] = None
+    #: Its plan (平面図) with its movable parts (可動部, core/obs/parts.py), for this class and the classes below it
+    #: without one of their own.
+    plan: Optional[Plan] = None
     #: Its id (分類 ID, a UUID): kept across a rename or a move, as an individual's. None until it has one (with_ids).
     #: Not compared: two classes saying the same are equal whatever their ids (what is kept is compared row by row).
     id: Optional[str] = field(default=None, compare=False)
@@ -98,7 +99,7 @@ class Taxon:
     def own(self) -> dict[str, Any]:
         """Its own settings, without the empty ones."""
         return _own_of(self.levels, self.name_label, self.members, self.specs, self.photos, self.activities, self.member_info,
-                       self.parts)
+                       self.plan)
 
     def member(self, name: str) -> Member:
         """A known individual's details (a bare one when it says nothing)."""
@@ -117,8 +118,8 @@ class Taxon:
         for k in ("levels", "name_label", "members", "specs", "photos", "activities"):
             if k in own:
                 out["nameLabel" if k == "name_label" else k] = self.members_json(True) if k == "members" else own[k]
-        if "parts" in own:
-            out["parts"] = [p.to_json() for p in own["parts"]]
+        if "plan" in own:
+            out["plan"] = own["plan"].to_json()
         return out
 
 
@@ -255,7 +256,7 @@ def _member_copy(m: Member, name: str) -> Member:
                   (m.note or "").strip() or None, m.id or None)
 
 
-def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, parts=None) -> dict[str, Any]:
+def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, plan=None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if levels:
         out["levels"] = list(levels)
@@ -275,9 +276,9 @@ def _own_of(levels, name_label, members, specs, photos, activities=None, member_
     acts = _words(activities)
     if acts:
         out["activities"] = acts
-    kept = parts if isinstance(parts, list) and all(isinstance(p, PartDef) for p in parts) else parts_of(parts)
-    if kept:
-        out["parts"] = list(kept)
+    kept = plan if isinstance(plan, Plan) else plan_of(plan)
+    if kept is not None and (kept.outline or kept.parts):
+        out["plan"] = kept
     return out
 
 
@@ -317,8 +318,8 @@ def normalize(items: Iterable[Taxon]) -> list[Taxon]:
             had.photos = list(dict.fromkeys([*(had.photos or []), *t.photos]))
         if t.activities and not had.activities:
             had.activities = list(t.activities)
-        if t.parts and not had.parts:
-            had.parts = list(t.parts)
+        if t.plan and not had.plan:
+            had.plan = t.plan
         if t.id and not had.id:
             had.id = t.id
 
@@ -355,7 +356,7 @@ def flatten(trees: list[dict[str, Any]], parent: Optional[list[str]] = None) -> 
             path = [*above, t["name"]]
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=path, **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                         t.get("activities"), info, t.get("parts")), id=_id_of(t.get("id"))))
+                                                         t.get("activities"), info, t.get("plan")), id=_id_of(t.get("id"))))
             if t.get("children"):
                 out.extend(walk(t["children"], path))
         return out
@@ -370,8 +371,8 @@ def nest(items: Iterable[Taxon]) -> list[dict[str, Any]]:
     for t in normalize(items):
         node: dict[str, Any] = {"name": t.path[-1], **({"id": t.id} if t.id else {})}
         for k, v in t.own().items():
-            if k == "parts":
-                node["parts"] = [p.to_json() for p in v]
+            if k == "plan":
+                node["plan"] = v.to_json()
             elif k != "member_info":
                 node["nameLabel" if k == "name_label" else k] = t.members_json() if k == "members" else v
         nodes[_key(t.path)] = node
@@ -425,10 +426,10 @@ def taxonomy_of(value: Any, problems: list[str], at: str = "observationTaxonomy"
                 problems.append(f"{where}.activities は活動の文字列の配列で指定")
             elif _words(v.get("activities")):
                 node["activities"] = _words(v.get("activities"))
-        if "parts" in v:
-            parts = parts_of(v.get("parts"), problems, f"{where}.parts")
-            if parts:
-                node["parts"] = [p.to_json() for p in parts]
+        if "plan" in v:
+            plan = plan_of(v.get("plan"), problems, f"{where}.plan")
+            if plan:
+                node["plan"] = plan.to_json()
         if children:
             node["children"] = children
         return node
@@ -535,10 +536,10 @@ def update_taxon(items: list[Taxon], path: list[str], **changes: Any) -> list[Ta
     for t in items:
         if _key(t.path) == k:
             own = {"levels": t.levels, "name_label": t.name_label, "members": t.members, "specs": t.specs, "photos": t.photos,
-                   "activities": t.activities, "member_info": t.member_info, "parts": t.parts}
+                   "activities": t.activities, "member_info": t.member_info, "plan": t.plan}
             own.update(changes)
             out.append(Taxon(path=list(t.path), **_own_of(own["levels"], own["name_label"], own["members"], own["specs"], own["photos"],
-                                                          own["activities"], own["member_info"], own["parts"]), id=t.id))
+                                                          own["activities"], own["member_info"], own["plan"]), id=t.id))
         else:
             out.append(t)
     return normalize(out)
@@ -898,7 +899,7 @@ def taxa_from_json(value: Any) -> list[Taxon]:
         if is_record(t) and isinstance(t.get("path"), list):
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=[js_string(p) for p in t["path"]], **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                                                   t.get("activities"), info, t.get("parts")), id=_id_of(t.get("id"))))
+                                                                                   t.get("activities"), info, t.get("plan")), id=_id_of(t.get("id"))))
     return normalize(out)
 
 
@@ -912,8 +913,9 @@ DEFAULT_TAXONOMY_FIELDS: dict[str, str] = {
     "photos": "PHOTOS",
     "activities": "ACTIVITIES",
     "order": "SORT_ORDER",
-    #: 可動部 (2026-12-01): the class's movable parts as JSON (core/obs/parts.py); optional (a table without it keeps none).
-    "parts": "PARTS",
+    #: 可動部 (作り直し 2026-12-01): the class's plan and its movable parts as JSON (core/obs/parts.py); optional (a table
+    #: without it keeps none).
+    "plan": "PART_PLAN",
     #: 分類 ID (2026-12-01): optional (a table without it keeps no ids: the classes get the ids their paths make).
     "id": "CLASS_ID",
 }

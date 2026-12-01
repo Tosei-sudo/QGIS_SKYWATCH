@@ -336,11 +336,11 @@ AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME"
                "AI_DETECTED_AT": T}
 TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
                    "SPECS": {"type": S, "length": 16000}, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
-                   # 可動部の定義 (core/obs/parts.py, 2026-12-01).
-                   "PARTS": {"type": S, "length": 4000}, "SORT_ORDER": I}
-#: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row, its line root to tip.
+                   # 可動部の平面図 (core/obs/parts.py, 2026-12-01).
+                   "PART_PLAN": {"type": S, "length": 4000}, "SORT_ORDER": I}
+#: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
 OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
-                   "PART_STATE": {"type": S, "length": 100}, "DIRECTION": D, "LENGTH_M": D, "PART_VALUE": D}
+                   "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D}
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
 TAXONOMY_MEMBER_FIELDS = {"MEMBER_ID": {"type": S, "length": 64}, "CLASS_PATH": {"type": S, "length": 1000}, "MEMBER_NAME": S,
                           "ALIASES": {"type": S, "length": 1000}, "SPECS": {"type": S, "length": 16000}, "PHOTOS": {"type": S, "length": 8000},
@@ -701,7 +701,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 1, "name": "分類体系", "fields": TAXONOMY_FIELDS, "features": feats(taxonomy)},
             {"id": 2, "name": "確認範囲", "geometryType": "polygon", "fields": AREA_FIELDS, "features": []},
             {"id": 3, "name": "分類の既知の個体", "fields": TAXONOMY_MEMBER_FIELDS, "features": feats(members)},
-            {"id": 4, "name": "観測記録の可動部", "geometryType": "polyline", "fields": OBS_PART_FIELDS, "features": []}]},
+            {"id": 4, "name": "観測記録の可動部", "fields": OBS_PART_FIELDS, "features": []}]},
         {"name": "AI", "layers": [{
             "id": 0, "name": "外部AI結果", "geometryType": "polygon",
             "fields": {"DET_ID": {"type": S, "length": 128}, "IMAGE_ID": S, "CLASS": S, "SCORE": D, "MODEL": S, "DETECTED_AT": T,

@@ -37,7 +37,7 @@ def depth_columns(records: Iterable[Observation], name: str = "分類") -> list[
 
 
 #: A part's values as columns: (what, its title after the part's name).
-PART_VALUES = (("state", "状態"), ("direction", "向き（度）"), ("length", "長さ（m）"), ("value", "数値"))
+PART_VALUES = (("state", "状態"), ("angle", "角度（度）"), ("value", "数値"))
 
 
 def part_columns(records: Iterable[Observation]) -> list[tuple[str, str, str]]:
@@ -67,7 +67,8 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     the columns 地名・地名の種別・含まれる地名, with `fences` (record id →
     geofence names) ジオフェンス; 数量 (2026-11-24: the things a record stands for, empty for 消失・不可), then the AI
     result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); then the 可動部
-    (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.向き（度）」…, those said).
+    (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.角度（度）」…, those said; the angle
+    from the thing's front, clockwise).
     """
     levels = depth_columns(records)
     parts = part_columns(records)

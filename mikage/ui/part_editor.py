@@ -1,28 +1,35 @@
 """
-記録フォームの「可動部」 (core/obs/parts.py; tsudo 2026-12-01): one row a part of the record's class, with its
-states as buttons (pressed again: none), its direction and length (typed, or 「地図で測る」: the root, then the tip)
-and its number. With the last record of the thing (継続 from the form: 「フォームのときだけ引き継ぐ」), its values are
-filled in and said under the parts, with 「前回と同じ」.
+記録フォームの「可動部」 (作り直し 2026-12-01; core/obs/parts.py): the plan of the record's class (ui/plan_view.py).
+A part pressed is chosen, pressed again goes to its next state (then 記録なし); a turning part's tip dragged sets its
+angle (from the thing's front). Under the plan, the chosen part's states as buttons (and 記録なし), its angle and its
+number typed, what the thing's record before said of it; then all the parts in a table (部品・今回・前回).
+
+With the thing's record before (継続 from the form: 「フォームのときだけ引き継ぐ」), its values are filled in; a part
+changed from it is marked 「!」, counted at the top, with 「前回と同じ」.
 """
 from __future__ import annotations
 
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPixmap
-from qgis.PyQt.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import (
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QToolButton,
+    QVBoxLayout, QWidget,
+)
 
-from ..core.obs.api import PartDef, PartValue, js_round, match_parts as match, part_text as value_text, relative_text
+from ..core.obs.api import (
+    PartDef, PartValue, Plan, angle_text, js_round, match_parts as match, part_changed, part_text as value_text, read_angle,
+)
 from ..core.util import read_number
 from .docks import plain_label
+from .flow_layout import FlowLayout
+from .plan_view import NO_RECORD, PlanView
 
-#: Within this (m) a root measured on the map is the record's own place (nothing kept for it).
-SAME_ROOT_M = 1.0
 
-
-def _swatch(color: str) -> QIcon:
+def _swatch(color: Optional[str]) -> QIcon:
     p = QPixmap(10, 10)
-    p.fill(QColor(color))
+    p.fill(QColor(color or "#f3f4f6"))
     return QIcon(p)
 
 
@@ -30,24 +37,8 @@ def _number_text(v: Optional[float]) -> str:
     return "" if v is None else (str(js_round(v)) if abs(v - round(v)) < 1e-9 else f"{v:.1f}")
 
 
-class _Row:
-    """One part's inputs."""
-
-    def __init__(self, d: PartDef):
-        self.d = d
-        self.state = ""
-        self.base: Optional[tuple[float, float]] = None
-        self.chips: list[QToolButton] = []
-        self.direction: Optional[QLineEdit] = None
-        self.length: Optional[QLineEdit] = None
-        self.value: Optional[QLineEdit] = None
-        self.relative: Optional[QLabel] = None
-
-
 class PartsEditor(QWidget):
-    """The 可動部 of the record's class: `measure` (a part's id) when 「地図で測る」 is pressed."""
-
-    measure = pyqtSignal(str)
+    """The 可動部 of the record's class on its plan (see the module)."""
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -57,238 +48,327 @@ class PartsEditor(QWidget):
         self.setStyleSheet("QWidget#partsEditor { border: 1px solid #d0d7de; border-radius: 4px; }")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(6, 4, 6, 4)
-        outer.setSpacing(2)
+        outer.setSpacing(3)
+        head = QHBoxLayout()
         self.title = QLabel()
         self.title.setStyleSheet("font-weight: bold;")
-        outer.addWidget(self.title)
-        self.grid_box = QWidget()
-        self.grid = QGridLayout(self.grid_box)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(6)
-        self.grid.setVerticalSpacing(2)
-        outer.addWidget(self.grid_box)
-        self.previous_row = QWidget()
-        line = QHBoxLayout(self.previous_row)
-        line.setContentsMargins(0, 2, 0, 0)
-        self.previous_label = plain_label(QLabel())
-        self.previous_label.setWordWrap(True)
-        self.previous_label.setStyleSheet("color: #57606a;")
-        line.addWidget(self.previous_label, 1)
+        head.addWidget(self.title)
+        head.addStretch(1)
         self.same_button = QPushButton(self.tr("前回と同じ"))
-        self.same_button.setToolTip(self.tr("可動部を前回の記録と同じ値にする（変わっていないとき）"))
+        self.same_button.setToolTip(self.tr("可動部を前回の記録と同じにする（変わったところだけ押し直す）"))
         self.same_button.clicked.connect(lambda _on=False: self.use_previous())
-        line.addWidget(self.same_button)
-        outer.addWidget(self.previous_row)
-        self.rows: dict[str, _Row] = {}
+        head.addWidget(self.same_button)
+        outer.addLayout(head)
+        # 「前回 11-28 から変わった 2」 on a line of its own (the form is narrow).
+        self.changed_label = plain_label(QLabel())
+        self.changed_label.setStyleSheet("color: #cf222e;")
+        self.changed_label.hide()
+        outer.addWidget(self.changed_label)
+        self.plan_view = PlanView(interactive=True)
+        self.plan_view.setToolTip(self.tr("部品を押して選び、もう一度押すと次の状態。回る部品は先端をドラッグして角度。"
+                                          "キー: ←→ 部品、Space 次の状態、1〜9 状態、0 記録なし"))
+        self.plan_view.picked.connect(self.choose)
+        self.plan_view.stepped.connect(self.step)
+        self.plan_view.turned.connect(self._dragged)
+        self.plan_view.keyed.connect(self.set_state)
+        outer.addWidget(self.plan_view)
+        # The chosen part: its states, its angle, its number, what was said before.
+        self.chosen_box = QWidget()
+        cl = QVBoxLayout(self.chosen_box)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(2)
+        self.chips_box = QWidget()
+        self.chips = FlowLayout(self.chips_box)
+        cl.addWidget(self.chips_box)
+        self.angle_row = QWidget()
+        ar = QHBoxLayout(self.angle_row)
+        ar.setContentsMargins(0, 0, 0, 0)
+        ar.addWidget(QLabel(self.tr("角度")))
+        self.angle_input = QLineEdit()
+        self.angle_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 10)
+        self.angle_input.setToolTip(self.tr("前から時計回りの角度（°）。「右 30」「左 45」「前」「後ろ」でも入力できる"))
+        self.angle_input.textEdited.connect(lambda _t: self._typed())
+        ar.addWidget(self.angle_input)
+        ar.addWidget(QLabel("°"))
+        self.angle_text = plain_label(QLabel())
+        self.angle_text.setStyleSheet("color: #57606a;")
+        ar.addWidget(self.angle_text, 1)
+        cl.addWidget(self.angle_row)
+        self.value_row = QWidget()
+        vr = QHBoxLayout(self.value_row)
+        vr.setContentsMargins(0, 0, 0, 0)
+        self.value_label = QLabel()
+        vr.addWidget(self.value_label)
+        self.value_input = QLineEdit()
+        self.value_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 10)
+        self.value_input.textEdited.connect(lambda _t: self._typed())
+        vr.addWidget(self.value_input)
+        self.value_unit = QLabel()
+        vr.addWidget(self.value_unit)
+        vr.addStretch(1)
+        cl.addWidget(self.value_row)
+        self.before_label = plain_label(QLabel())
+        self.before_label.setStyleSheet("color: #57606a;")
+        cl.addWidget(self.before_label)
+        outer.addWidget(self.chosen_box)
+        # Every part: 部品・今回・前回 (a row pressed chooses its part).
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels([self.tr("部品"), self.tr("今回"), self.tr("前回")])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.itemSelectionChanged.connect(self._table_chosen)
+        outer.addWidget(self.table)
+        self.plan: Optional[Plan] = None
         self.defs: list[PartDef] = []
-        #: The record's own values of parts its class does not have (kept, not shown).
+        #: What is said of each part (by part id).
+        self.current: dict[str, PartValue] = {}
+        #: What the thing's record before said (by part id), and of parts its class does not have (kept, not shown).
+        self.before: dict[str, PartValue] = {}
         self.previous: tuple[PartValue, ...] = ()
-        self.heading: Optional[float] = None
+        self.previous_when = ""
         self.front = "前"
+        self.chosen = ""
+        self._filling = False
         self.on_change: Optional[Callable[[], None]] = None
         self.hide()
 
-    # ---- what is shown -------------------------------------------------------------------------------
+    # ---- what is shown -------------------------------------------------------------------------------------------
 
-    def show_for(self, defs: Sequence[PartDef], values: Sequence[PartValue] = (), title: str = "",
-                 previous: Sequence[PartValue] = (), previous_when: str = "", heading: Optional[float] = None, front: str = "前") -> None:
+    def show_for(self, plan: Optional[Plan], values: Sequence[PartValue] = (), title: str = "",
+                 previous: Sequence[PartValue] = (), previous_when: str = "", front: str = "前") -> None:
         """
-        The parts of a class (none: hidden) with a record's values; `previous` the thing's last record's (said, with
-        「前回と同じ」); `heading` the thing's 向き and `front` what its front is called (船首), for 「船首から左 45°」.
+        The plan of a class (none, or no part recorded: hidden) with a record's values; `previous` the thing's last
+        record's (said, with 「前回と同じ」); `front` what its front is called (船首).
         """
-        self.defs = [d for d in defs if d.records()]
-        self.heading, self.front = heading, front
+        self.plan = plan
+        self.defs = plan.recorded() if plan is not None else []
+        self.front = front or "前"
         self.previous = tuple(previous)
-        self._clear()
-        self.rows = {}
+        self.previous_when = previous_when
         if not self.defs:
+            self.current, self.before, self.chosen = {}, {}, ""
             self.hide()
             return
         self.title.setText(self.tr("可動部（{c}）").format(c=title) if title else self.tr("可動部"))
-        self.title.setToolTip(self.tr("見えた可動部だけ入力（空欄は「記録なし」）"))
-        by_id = match(values, self.defs)
-        r = 0
-        for d in self.defs:
-            row = _Row(d)
-            self.rows[d.id] = row
-            name = QLabel(d.name)
-            name.setToolTip(d.summary())
-            self.grid.addWidget(name, r, 0, Qt.AlignmentFlag.AlignTop)
-            v = by_id.get(d.id)
-            if d.states:
-                # A line of buttons (a part has a few states; a wrapping layout in the grid was given less than a line).
-                chips = QWidget()
-                flow = QHBoxLayout(chips)
-                flow.setContentsMargins(0, 0, 0, 0)
-                flow.setSpacing(4)
-                for state in self._states(d, v):
-                    b = QToolButton()
-                    b.setText(state)
-                    b.setIcon(_swatch(d.color_of(state)))
-                    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                    b.setCheckable(True)
-                    b.setToolTip(self.tr("{p}: {s}（もう一度押すと記録なし）").format(p=d.name, s=state))
-                    b.clicked.connect(lambda _on=False, row=row, state=state: self._pick(row, state))
-                    row.chips.append(b)
-                    flow.addWidget(b)
-                flow.addStretch(1)
-                self.grid.addWidget(chips, r, 1)
-                r += 1
-            if d.direction:
-                line = QWidget()
-                h = QHBoxLayout(line)
-                h.setContentsMargins(0, 0, 0, 0)
-                row.direction = QLineEdit()
-                row.direction.setToolTip(self.tr("根元から先端への向き（北から時計回り、°）"))
-                row.length = QLineEdit()
-                row.length.setToolTip(self.tr("根元から先端までの長さ（m）"))
-                for edit in (row.direction, row.length):
-                    edit.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 8)
-                    edit.textEdited.connect(lambda _t, row=row: self._typed(row))
-                h.addWidget(QLabel(self.tr("向き")))
-                h.addWidget(row.direction)
-                h.addWidget(QLabel("°"))
-                h.addWidget(QLabel(self.tr("長さ")))
-                h.addWidget(row.length)
-                h.addWidget(QLabel("m"))
-                b = QPushButton(self.tr("地図で測る"))
-                b.setToolTip(self.tr("地図で ① 根元 → ② 先端 の順にクリック（向き・長さが入る）"))
-                b.clicked.connect(lambda _on=False, pid=d.id: self.measure.emit(pid))
-                h.addWidget(b)
-                row.relative = plain_label(QLabel())
-                row.relative.setStyleSheet("color: #57606a;")
-                h.addWidget(row.relative, 1)
-                self.grid.addWidget(line, r, 1)
-                r += 1
-            if d.value_name:
-                line = QWidget()
-                h = QHBoxLayout(line)
-                h.setContentsMargins(0, 0, 0, 0)
-                h.addWidget(QLabel(d.value_name))
-                row.value = QLineEdit()
-                row.value.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 8)
-                row.value.textEdited.connect(lambda _t: self._changed())
-                h.addWidget(row.value)
-                if d.value_unit:
-                    h.addWidget(QLabel(d.value_unit))
-                h.addStretch(1)
-                self.grid.addWidget(line, r, 1)
-                r += 1
-            self._fill(row, v)
-        self._render_previous(previous_when)
+        self.title.setToolTip(self.tr("見えた部品だけ入力（入れていない部品は「記録なし」）"))
+        self.current = match(values, self.defs)
+        self.before = match(self.previous, self.defs)
+        if self.chosen not in {d.id for d in self.defs}:
+            self.chosen = self.defs[0].id
+        self.plan_view.set_plan(plan, self.front)
+        self.plan_view.set_chosen(self.chosen)
+        self.same_button.setVisible(bool(self.before))
+        self._render()
         self.show()
 
-    def _states(self, d: PartDef, v: Optional[PartValue]) -> list[str]:
-        """Its states, and a record's state its class no longer offers (kept until changed)."""
-        return [*d.states, *([v.state] if v is not None and v.state and v.state not in d.states else [])]
+    def _changed_ids(self) -> set[str]:
+        return {d.id for d in self.defs if part_changed(self.current.get(d.id), self.before.get(d.id))}
 
-    def _clear(self) -> None:
-        while self.grid.count():
-            item = self.grid.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.setParent(None)
-                w.deleteLater()
+    def _render(self) -> None:
+        """The plan's values, the chosen part's inputs, the table and the count of changes."""
+        changed = self._changed_ids()
+        self.plan_view.set_values(self.current, changed)
+        when = f" {self.previous_when}" if self.previous_when else ""
+        self.changed_label.setText(self.tr("前回{w}から変わった {n}").format(w=when, n=len(changed)) if changed else "")
+        self.changed_label.setVisible(bool(changed))
+        self._render_chosen()
+        self._render_table(changed)
 
-    def _fill(self, row: _Row, v: Optional[PartValue]) -> None:
-        row.state = v.state if v is not None else ""
-        row.base = v.base if v is not None else None
-        for b in row.chips:
-            b.setChecked(b.text() == row.state)
-        if row.direction is not None:
-            row.direction.setText(_number_text(v.direction) if v is not None else "")
-            row.length.setText(_number_text(v.length) if v is not None else "")
-        if row.value is not None:
-            row.value.setText(_number_text(v.value) if v is not None else "")
-        self._render_relative(row)
+    def _part(self, part_id: str) -> Optional[PartDef]:
+        return next((d for d in self.defs if d.id == part_id), None)
 
-    def _render_previous(self, when: str) -> None:
-        said = [value_text(v, next((d for d in self.defs if d.id == v.part_id or d.name == v.name), None)) for v in self.previous]
-        self.previous_label.setText(self.tr("前回 {w} {v}").format(w=when, v="／".join(said)).replace("  ", " ") if said else "")
-        self.previous_row.setVisible(bool(said))
-
-    def _render_relative(self, row: _Row) -> None:
-        if row.relative is None:
+    def _render_chosen(self) -> None:
+        d = self._part(self.chosen)
+        self.chosen_box.setVisible(d is not None)
+        if d is None:
             return
-        d = self._number(row.direction)
-        row.relative.setText(relative_text(d, self.heading, self.front) if d is not None and self.heading is not None else "")
+        v = self.current.get(d.id)
+        self.chips.clear()
+        name = QLabel(d.name)
+        name.setStyleSheet("font-weight: bold;")
+        self.chips.addWidget(name)
+        state = v.state if v is not None else ""
+        if d.states:
+            for i, s in enumerate([*d.states, *([state] if state and state not in d.states else [])]):
+                self.chips.addWidget(self._chip(d, s, s == state, f"{i + 1}"))
+            self.chips.addWidget(self._chip(d, "", not state, "0"))
+        self._filling = True
+        self.angle_row.setVisible(d.turns)
+        if d.turns:
+            if not self.angle_input.hasFocus():
+                self.angle_input.setText(_number_text(v.angle) if v is not None and v.angle is not None else "")
+            self.angle_text.setText(angle_text(v.angle, self.front) if v is not None and v.angle is not None
+                                    else self.tr("記録なし（平面図で先端をドラッグ）"))
+        self.value_row.setVisible(bool(d.value_name))
+        if d.value_name:
+            self.value_label.setText(d.value_name)
+            self.value_unit.setText(d.value_unit)
+            if not self.value_input.hasFocus():
+                self.value_input.setText(_number_text(v.value) if v is not None and v.value is not None else "")
+        self._filling = False
+        b = self.before.get(d.id)
+        when = f" {self.previous_when}" if self.previous_when else ""
+        self.before_label.setText(self.tr("前回{w}: {v}").format(w=when, v=value_text(b, d, with_name=False)) if b is not None else "")
+        self.before_label.setVisible(b is not None)
 
-    # ---- input ---------------------------------------------------------------------------------------
+    def _chip(self, d: PartDef, state: str, on: bool, key: str) -> QToolButton:
+        b = QToolButton()
+        b.setText(state or self.tr("記録なし"))
+        b.setIcon(_swatch(d.color_of(state) if state else NO_RECORD))
+        b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        b.setCheckable(True)
+        b.setChecked(on)
+        b.setToolTip(self.tr("{p}: {s}（キー {k}）").format(p=d.name, s=state or self.tr("記録なし"), k=key))
+        b.clicked.connect(lambda _on=False, pid=d.id, s=state: self.set_state(pid, s))
+        return b
 
-    def _pick(self, row: _Row, state: str) -> None:
-        row.state = "" if row.state == state else state
-        for b in row.chips:
-            b.setChecked(b.text() == row.state)
+    def _render_table(self, changed: set[str]) -> None:
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(self.defs))
+        for r, d in enumerate(self.defs):
+            v, b = self.current.get(d.id), self.before.get(d.id)
+            now = value_text(v, d, with_name=False) if v is not None else self.tr("記録なし")
+            cells = [d.name, now + ("  !" if d.id in changed else ""), value_text(b, d, with_name=False) if b is not None else ""]
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if c == 1:
+                    item.setIcon(_swatch(d.color_of(v.state) if v is not None and v.state else NO_RECORD))
+                    if d.id in changed:
+                        item.setForeground(QColor("#cf222e"))
+                    elif v is None:
+                        item.setForeground(QColor("#57606a"))
+                if c == 2:
+                    item.setForeground(QColor("#57606a"))
+                self.table.setItem(r, c, item)
+            if d.id == self.chosen:
+                self.table.selectRow(r)
+        self.table.resizeColumnToContents(0)
+        rows = min(len(self.defs), 8)
+        self.table.setFixedHeight(self.table.horizontalHeader().height() + sum(self.table.rowHeight(r) for r in range(rows)) + 4)
+        self.table.setColumnHidden(2, not self.before)
+        self.table.blockSignals(False)
+
+    # ---- input ---------------------------------------------------------------------------------------------------
+
+    def choose(self, part_id: str) -> None:
+        """A part chosen (on the plan, in the table)."""
+        if self._part(part_id) is None:
+            return
+        self.chosen = part_id
+        self.plan_view.set_chosen(part_id)
+        self._render_chosen()
+        self._render_table(self._changed_ids())
+
+    def _table_chosen(self) -> None:
+        rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+        if rows and rows[0].row() < len(self.defs):
+            self.choose(self.defs[rows[0].row()].id)
+
+    def step(self, part_id: str) -> None:
+        """A part pressed again: its next state (after the last, 記録なし; then the first)."""
+        d = self._part(part_id)
+        if d is None or not d.states:
+            return
+        v = self.current.get(part_id)
+        order = [*d.states, ""]
+        now = v.state if v is not None else ""
+        self.set_state(part_id, order[(order.index(now) + 1) % len(order)] if now in order else order[0])
+
+    def _put(self, d: PartDef, state: Optional[str] = None, angle=..., value=...) -> None:
+        v = self.current.get(d.id) or PartValue(d.id, d.name)
+        v = PartValue(d.id, d.name, v.state if state is None else state, v.angle if angle is ... else angle,
+                      v.value if value is ... else value)
+        if v.says():
+            self.current[d.id] = v
+        else:
+            self.current.pop(d.id, None)
+
+    def set_state(self, part_id: str, state: str) -> None:
+        d = self._part(part_id)
+        if d is None:
+            return
+        self.chosen = part_id
+        self.plan_view.set_chosen(part_id)
+        self._put(d, state=state)
+        self._render()
         self._changed()
 
-    def _typed(self, row: _Row) -> None:
-        if row.direction is not None and not row.direction.text().strip():
-            row.base = None
-        self._render_relative(row)
+    def _dragged(self, part_id: str, angle: float) -> None:
+        d = self._part(part_id)
+        if d is None or not d.turns:
+            return
+        self.chosen = part_id
+        self.plan_view.set_chosen(part_id)
+        self._put(d, angle=angle % 360)
+        self._render()
+        self._changed()
+
+    def _typed(self) -> None:
+        """The angle or the number typed (one that cannot be read is said when saving)."""
+        if self._filling:
+            return
+        d = self._part(self.chosen)
+        if d is None:
+            return
+        angle = value = ...
+        if d.turns:
+            try:
+                angle = read_angle(self.angle_input.text())
+            except ValueError:
+                angle = ...
+        if d.value_name:
+            try:
+                value = read_number(self.value_input.text())
+            except ValueError:
+                value = ...
+        self._put(d, angle=angle, value=value)
+        changed = self._changed_ids()
+        self.plan_view.set_values(self.current, changed)
+        v = self.current.get(d.id)
+        if d.turns:
+            self.angle_text.setText(angle_text(v.angle, self.front) if v is not None and v.angle is not None else "")
+        when = f" {self.previous_when}" if self.previous_when else ""
+        self.changed_label.setText(self.tr("前回{w}から変わった {n}").format(w=when, n=len(changed)) if changed else "")
+        self.changed_label.setVisible(bool(changed))
+        self._render_table(changed)
         self._changed()
 
     def _changed(self) -> None:
         if self.on_change is not None:
             self.on_change()
 
-    def set_heading(self, heading: Optional[float]) -> None:
-        """The thing's 向き changed (typed or measured): the parts' 「船首から…」 again."""
-        self.heading = heading
-        for row in self.rows.values():
-            self._render_relative(row)
-
-    def set_measured(self, part_id: str, direction: float, length: float, base: Optional[tuple[float, float]]) -> None:
-        """A part measured on the map (root to tip); `base` its root when it is not the record's place."""
-        row = self.rows.get(part_id)
-        if row is None or row.direction is None:
-            return
-        row.direction.setText(_number_text(round(direction % 360, 1)))
-        row.length.setText(_number_text(round(length, 1)))
-        row.base = base
-        self._render_relative(row)
-        self._changed()
-
     def use_previous(self) -> None:
-        """「前回と同じ」: each part as the last record says it (a part it says nothing of: none)."""
-        by_id = match(self.previous, self.defs)
-        for pid, row in self.rows.items():
-            self._fill(row, by_id.get(pid))
+        """「前回と同じ」: each part as the record before says it (a part it says nothing of: none)."""
+        self.current = dict(self.before)
+        self._render()
         self._changed()
-
-    @staticmethod
-    def _number(edit: Optional[QLineEdit]) -> Optional[float]:
-        if edit is None or not edit.text().strip():
-            return None
-        try:
-            return read_number(edit.text())
-        except ValueError:
-            return None
 
     def unreadable(self) -> Optional[tuple[QLineEdit, str]]:
-        """A number typed that cannot be read (its box and what to say), else None."""
-        for row in self.rows.values():
-            for edit, what in ((row.direction, self.tr("向き")), (row.length, self.tr("長さ")), (row.value, row.d.value_name)):
-                if edit is None or not edit.text().strip():
-                    continue
-                try:
-                    read_number(edit.text())
-                except ValueError:
-                    return edit, self.tr("{p}の{w}は数字で入力（「{t}」は読めない）").format(p=row.d.name, w=what, t=edit.text().strip())
+        """The chosen part's angle or number typed that cannot be read (its box and what to say), else None."""
+        d = self._part(self.chosen)
+        if d is None or self.isHidden():
+            return None
+        if d.turns and self.angle_input.text().strip():
+            try:
+                read_angle(self.angle_input.text())
+            except ValueError:
+                return self.angle_input, self.tr("{p}の角度は数字（「右 30」なども可）で入力（「{t}」は読めない）").format(
+                    p=d.name, t=self.angle_input.text().strip())
+        if d.value_name and self.value_input.text().strip():
+            try:
+                read_number(self.value_input.text())
+            except ValueError:
+                return self.value_input, self.tr("{p}の{w}は数字で入力（「{t}」は読めない）").format(
+                    p=d.name, w=d.value_name, t=self.value_input.text().strip())
         return None
 
     def values(self) -> list[PartValue]:
-        """What is said of the class's parts (those with nothing said left out)."""
-        out = []
-        for d in self.defs:
-            row = self.rows[d.id]
-            direction = self._number(row.direction)
-            length = self._number(row.length)
-            v = PartValue(d.id, d.name, row.state, None if direction is None else direction % 360,
-                          length if length is not None and length > 0 else None, self._number(row.value),
-                          row.base if direction is not None else None)
-            if v.says():
-                out.append(v)
-        return out
+        """What is said of the class's parts (those with nothing said left out), in the plan's order."""
+        return [self.current[d.id] for d in self.defs if d.id in self.current and self.current[d.id].says()]
 
     def said(self) -> bool:
         """Whether the class has parts shown (the form then says them, none too)."""

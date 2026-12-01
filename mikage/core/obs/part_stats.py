@@ -1,8 +1,12 @@
 """
-「可動部の状態」 (tsudo 2026-12-01 「第二段階と最後まで進んで」; the dashboard of movable parts, core/obs/parts.py):
-of one part of a class over a period, how many things were in each state per day or week, how far each state's
-count of the latest day (week) is from 平常 (the 8 before it, core/dashboard.trends), which way the parts pointed
-(a rose of 16 directions), and when a thing's part changed (its state, or its direction by 30° or more).
+「可動部の状態」 (tsudo 2026-12-01; the movable parts of a class's plan, core/obs/parts.py), of the records of a class
+over a period:
+
+- いまの一覧: each thing's latest record, its parts' states (and angles) a row, those changed from the thing's record
+  before marked;
+- 状態の推移: of one part, how many things were in each state per day or week, and how far each state's count of the
+  latest day (week) is from 平常 (the 8 before it, core/dashboard.trends);
+- 変わった記録: when a thing's part changed (its state, its angle by 30° or more, its number).
 
 A thing counts once a step: its latest record in it (a record without a thing counts as itself). A record not saying
 the part's state is 記録なし. 消失・不可 records and those of several things (数量 2 or more) have no parts: not counted.
@@ -14,20 +18,14 @@ from typing import Iterable, Optional, Sequence
 
 from ..dashboard import BASELINE, Trend, add_time, floor_time, trends
 from .model import Observation, quantity_of
-from .parts import PartDef, PartValue, angle_text, match, turned
+from .parts import TURN, PartDef, PartValue, change_text, changed, match
 
 #: A record not saying the part's state.
 UNSAID = "記録なし"
-#: The rose's directions (北 first, clockwise).
-SECTORS = 16
-SECTOR_NAMES = ("北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東",
-                "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西")
 #: The steps a board counts in.
 UNITS = {"day": "日", "week": "週"}
 #: The most steps drawn (a year of days).
 MAX_STEPS = 400
-#: How far a part turns (degrees) to be a change.
-TURN = 30.0
 
 
 def time_of(o: Observation) -> Optional[float]:
@@ -39,18 +37,22 @@ def counted(o: Observation) -> bool:
     return o.deleted_at is None and o.present and not o.unseen and (quantity_of(o) or 1) < 2 and time_of(o) is not None
 
 
-def sector_of(direction: float) -> int:
-    """The rose's direction (0 北 … 15 北北西) a direction is in."""
-    return int(((direction % 360) + 360 / SECTORS / 2) // (360 / SECTORS)) % SECTORS
+def _order(o: Observation) -> tuple:
+    return (time_of(o) or 0, o.created_at or 0)
+
+
+def _thing(o: Observation) -> str:
+    return o.object_id or "#" + o.id
 
 
 @dataclass
 class PartChange:
     """A record whose part is not what the thing's record before it said."""
     record: Observation
+    part: str
     before: PartValue
     after: PartValue
-    #: 「伏せ→起立」, 「向き 0°→90°」, both 「伏せ→起立・向き 0°→90°」.
+    #: 「伏せ→起立」, 「角度 前→右 30°」, both 「伏せ→起立・角度 前→右 30°」.
     what: str
 
 
@@ -64,11 +66,9 @@ class PartBoard:
     states: list = field(default_factory=list)
     #: Things a step, by state (as `starts`).
     counts: dict = field(default_factory=dict)
-    #: Directions by state: as SECTORS (北 first).
-    rose: dict = field(default_factory=dict)
     #: 平常との差 by state (記録なし aside): the latest step against the BASELINE before it.
     trends: list = field(default_factory=list)
-    #: The changes, the latest first.
+    #: The changes of the part, the latest first.
     changes: list = field(default_factory=list)
     #: The things (and records without one) counted, and the records read.
     things: int = 0
@@ -81,8 +81,10 @@ class PartBoard:
     def total(self, i: int) -> int:
         return sum(c[i] for c in self.counts.values())
 
-    def directions(self) -> int:
-        return sum(sum(r) for r in self.rose.values())
+
+def _inside(o: Observation, start: Optional[float], end: Optional[float]) -> bool:
+    t = time_of(o)
+    return (start is None or t >= start) and (end is None or t <= end)
 
 
 def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day", start: Optional[float] = None,
@@ -93,9 +95,9 @@ def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day",
     """
     unit = unit if unit in UNITS else "day"
     board = PartBoard(part, unit)
-    seen = sorted((o for o in records if counted(o)), key=lambda o: (time_of(o), o.created_at or 0))
+    seen = sorted((o for o in records if counted(o)), key=_order)
     said: list[tuple[Observation, Optional[PartValue]]] = [(o, match(o.parts, [part]).get(part.id)) for o in seen]
-    inside = [(o, v) for o, v in said if (start is None or time_of(o) >= start) and (end is None or time_of(o) <= end)]
+    inside = [(o, v) for o, v in said if _inside(o, start, end)]
     board.records = len(inside)
     if not inside:
         return board
@@ -108,7 +110,7 @@ def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day",
     # A thing once a step: its latest record there.
     latest: dict[tuple, tuple[Observation, Optional[PartValue]]] = {}
     for o, v in inside:
-        latest[(o.object_id or "#" + o.id, floor_time(time_of(o), unit))] = (o, v)
+        latest[(_thing(o), floor_time(time_of(o), unit))] = (o, v)
     board.things = len({k[0] for k in latest})
     offered = list(part.states)
     met = [v.state for _o, v in latest.values() if v is not None and v.state and v.state not in offered]
@@ -116,55 +118,83 @@ def part_board(records: Iterable[Observation], part: PartDef, unit: str = "day",
     unsaid = any(v is None or not v.state for _o, v in latest.values())
     board.states = states + ([UNSAID] if unsaid else [])
     board.counts = {s: [0] * len(starts) for s in board.states}
-    board.rose = {s: [0] * SECTORS for s in board.states}
     index = {t: i for i, t in enumerate(starts)}
-    for (_thing, step), (o, v) in latest.items():
+    for (_thing_id, step), (_o, v) in latest.items():
         i = index.get(step)
-        if i is None:
-            continue
-        state = v.state if v is not None and v.state else UNSAID
-        board.counts[state][i] += 1
-        if v is not None and v.direction is not None:
-            board.rose[state][sector_of(v.direction)] += 1
+        if i is not None:
+            board.counts[v.state if v is not None and v.state else UNSAID][i] += 1
     if part.states:
         rows = [(v.state, time_of(o)) for o, v in latest.values() if v is not None and v.state]
         found = {t.key: t for t in trends(rows, unit, BASELINE, end if end is not None else time_of(inside[-1][0]))[1]}
         board.trends = [found.get(s) or Trend(s, [0] * (BASELINE + 1), 0.0, 1.0, 0.0, False) for s in states]
-    board.changes = part_changes(said, start, turn)
+    board.changes = part_changes(seen, [part], start, turn)
     return board
 
 
-def part_changes(said: Sequence[tuple[Observation, Optional[PartValue]]], start: Optional[float] = None,
+def part_changes(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
                  turn: float = TURN) -> list[PartChange]:
     """
-    Where a thing's part changed (its state, or its direction by `turn` or more) from what its record before said
-    (the latest one saying it), in records from `start` on; the latest first.
+    Where a thing's part changed from what its record before said (the latest one saying it), in records (any order)
+    from `start` on, of the parts `defs`; the latest first.
     """
     out = []
-    state_was: dict[str, PartValue] = {}
-    direction_was: dict[str, PartValue] = {}
-    for o, v in sorted(said, key=lambda x: (time_of(x[0]), x[0].created_at or 0)):
-        if v is None or not o.object_id:
+    was: dict[tuple[str, str], PartValue] = {}
+    for o in sorted((o for o in records if counted(o)), key=_order):
+        if not o.object_id:
             continue
-        bits, before = [], None
-        was = state_was.get(o.object_id)
-        if v.state:
-            if was is not None and was.state != v.state:
-                bits.append(f"{was.state}→{v.state}")
-                before = was
-            state_was[o.object_id] = v
-        was = direction_was.get(o.object_id)
-        if v.direction is not None:
-            if was is not None and turned(was.direction, v.direction) >= turn:
-                bits.append(f"向き {angle_text(was.direction)}→{angle_text(v.direction)}")
-                before = before or was
-            direction_was[o.object_id] = v
-        if bits and (start is None or time_of(o) >= start):
-            out.append(PartChange(o, before, v, "・".join(bits)))
+        values = match(o.parts, defs)
+        for d in defs:
+            v = values.get(d.id)
+            if v is None:
+                continue
+            before = was.get((o.object_id, d.id))
+            if before is not None and changed(v, before, turn) and (start is None or time_of(o) >= start):
+                out.append(PartChange(o, d.name, before, v, change_text(before, v, turn)))
+            # What the thing's next record is compared with: what this one says, and what it does not say kept.
+            was[(o.object_id, d.id)] = PartValue(v.part_id, v.name, v.state or (before.state if before else ""),
+                                                 v.angle if v.angle is not None else (before.angle if before else None),
+                                                 v.value if v.value is not None else (before.value if before else None))
     out.reverse()
     return out
 
 
+@dataclass
+class NowRow:
+    """A thing in 「いまの一覧」: its latest record and its parts."""
+    thing: str
+    name: str
+    record: Observation
+    #: Its parts as the record says them, by part id.
+    values: dict = field(default_factory=dict)
+    #: How the parts changed from the thing's record before (「閉→開」), by part id.
+    changes: dict = field(default_factory=dict)
+
+
+def now_table(records: Iterable[Observation], defs: Sequence[PartDef], start: Optional[float] = None,
+              end: Optional[float] = None, turn: float = TURN) -> list[NowRow]:
+    """
+    「いまの一覧」: each thing's latest record in the period (`start`, `end`; None: any) and its parts, changed from what
+    the thing's records before it said (records before `start` too); by name.
+    """
+    seen = sorted((o for o in records if counted(o) and (end is None or time_of(o) <= end)), key=_order)
+    latest: dict[str, Observation] = {}
+    for o in seen:
+        if start is None or time_of(o) >= start:
+            latest[_thing(o)] = o
+    changes = {(c.record.id, c.part): c.what for c in part_changes(seen, defs, None, turn)}
+    out = []
+    for thing, o in latest.items():
+        values = match(o.parts, defs)
+        out.append(NowRow(thing, o.object_name or o.object_id or "（名前なし）", o, values,
+                          {d.id: changes[(o.id, d.name)] for d in defs if (o.id, d.name) in changes}))
+    return sorted(out, key=lambda r: (r.name, r.thing))
+
+
 def classes_with_parts(taxa: Sequence) -> list[list[str]]:
-    """The classes naming movable parts of their own (分類体系), in its order."""
-    return [list(t.path) for t in taxa if getattr(t, "parts", None)]
+    """The classes whose own plan (分類体系) has parts recorded, in its order."""
+    out = []
+    for t in taxa:
+        plan = getattr(t, "plan", None)
+        if plan is not None and plan.recorded():
+            out.append(list(t.path))
+    return out

@@ -1,9 +1,10 @@
 """
-可動部 (tsudo 2026-12-01: 「観測対象に可動部（クレーンとか）があったときに、その状態を構造的に観測記録したい」
-「最終的にグラフィックとかで可視化できるように」; design https://claude.ai/artifact/KceZFmhdtd7ZjJiJqvbhqA,
-継続 「フォームのときだけ引き継ぐ」, データ 「子テーブル（1 可動部 1 行）」). A class names its parts (inherited
-below); a record keeps a state, a direction and length (root to tip) and a number of each; a shared store keeps them
-in TBL_OBS_PART (one row a part, a line root to tip), the local one in a column of its own.
+可動部 (作り直し 2026-12-01: tsudo 「対象の分類の平面図があって、可動部が選べて、そこがどういう状態かを記録できる」
+「地図上に表示できる必要はない」「角度の記録だけじゃなく、例えばドアの開閉とか」; 平面図は 「プラグインで描く」;
+継続 「フォームのときだけ引き継ぐ」, データ 「子テーブル（1 可動部 1 行）」). A class has a plan (its outline and its
+parts' shapes; the nearest class's above when it has none); a record keeps a state, an angle (a turning part's, from
+the thing's front) and a number of each part; a shared store keeps them in TBL_OBS_PART (one row a part, no shape),
+the local one in a column of its own.
 """
 import json
 from dataclasses import asdict, replace
@@ -18,8 +19,9 @@ from mikage.core.obs.flows import carried_into
 from mikage.core.obs.model import Observation, ObservationVocabulary, observation_store_of
 from mikage.core.obs.offline_stores import record_of
 from mikage.core.obs.parts import (
-    DEFAULT_STATE_COLORS, OTHER_STATE_COLOR, PartDef, PartValue, default_part_id, definitions_at, kept_parts, match, measured,
-    parts_at, parts_json, parts_of, relative_text, same_state, value_of, value_text, values_json, values_of, values_text,
+    DEFAULT_STATE_COLORS, OTHER_STATE_COLOR, STATE_COLORS, TEMPLATES, PartDef, PartValue, angle_text, change_text, changed,
+    copied_part, default_part_id, definitions_at, kept_parts, match, numbered_name, plan_at, plan_json, plan_of, read_angle,
+    same_state, state_sets, template_of, value_of, value_text, values_json, values_of, values_text,
 )
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore, PartsError
 from mikage.core.obs.taxonomy import Taxon, find, normalize, taxa_from_json, taxonomy_of
@@ -28,9 +30,13 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 OBS_URL = "https://x/FeatureServer/0"
 PARTS_URL = "https://x/FeatureServer/7"
-CRANE = ["構造物", "クレーン"]
-QUAY = [*CRANE, "岸壁クレーン"]
-BOOM = {"id": "boom", "name": "ブーム", "states": ["起立", "伏せ", "格納"], "direction": True, "value": {"name": "仰角", "unit": "°"}}
+CRANE_SHIP = ["船舶", "クレーン船"]
+BIG = [*CRANE_SHIP, "大型クレーン船"]
+BOOM = {"id": "boom", "name": "ブーム", "states": ["起立", "伏せ", "格納"], "shape": "turn", "at": [220, 50, 70],
+        "value": {"name": "仰角", "unit": "°"}}
+HATCH = {"id": "hatch1", "name": "ハッチ 1", "states": "開、閉、半開", "shape": "rect", "at": [60, 20, 50, 60]}
+HOUSE = {"id": "house", "name": "居住区", "shape": "rect", "at": [10, 20, 40, 60]}
+PLAN = {"outline": [list(p) for p in TEMPLATES["ship"][1]], "parts": [BOOM, HATCH, HOUSE]}
 
 
 def day(d: int) -> int:
@@ -38,116 +44,166 @@ def day(d: int) -> int:
 
 
 def obs(**o) -> Observation:
-    base = dict(id="o1", image_id="d1", image_name="d1.tif", image_time=day(1), object_id="A", object_name="C1", kind="構造物 > クレーン",
+    base = dict(id="o1", image_id="d1", image_name="d1.tif", image_time=day(1), object_id="A", object_name="K1", kind="船舶 > クレーン船",
                 activity="", present=True, note="", lon=139.7, lat=35.6, created_at=day(20), updated_at=day(20), deleted_at=None)
     base.update(o)
     return Observation(**base)
 
 
 def classes():
-    return normalize([Taxon(["構造物"]), Taxon(CRANE, parts=parts_of([BOOM, {"name": "フック", "states": "上・下"}])),
-                      Taxon(QUAY, parts=parts_of([{"id": "boom", "name": "ブーム", "states": ["起立", "伏せ"], "direction": True}])),
-                      Taxon(["船舶"])])
+    return normalize([Taxon(["船舶"]), Taxon(CRANE_SHIP, plan=plan_of(PLAN)), Taxon(BIG), Taxon(["車両"])])
 
 
-# ---- what a class names ----------------------------------------------------------------------------------
+# ---- the plan --------------------------------------------------------------------------------------------------
 
 
-class TestDefinitions:
-    def test_a_part_as_written_and_back(self):
+class TestPlan:
+    def test_a_plan_as_written_and_back(self):
         problems: list[str] = []
-        (boom, hook) = parts_of(json.dumps([BOOM, {"name": "フック", "states": "上、下", "colors": ["#123456", "red"]}]), problems)
+        plan = plan_of(json.dumps(PLAN, ensure_ascii=False), problems)
         assert problems == []
-        assert boom == PartDef("ブーム", "boom", ("起立", "伏せ", "格納"), (), True, "仰角", "°")
-        assert hook.id == default_part_id("フック") and hook.states == ("上", "下") and hook.colors == ("#123456", "")
-        assert parts_of(parts_json([boom, hook])) == [boom, hook]
-        assert boom.summary() == "起立・伏せ・格納／向き・長さ／仰角（°）"
+        boom, hatch, house = plan.parts
+        assert boom == PartDef("ブーム", "boom", ("起立", "伏せ", "格納"), (), "turn", (220.0, 50.0, 70.0), 0.0, "仰角", "°")
+        assert hatch.states == ("開", "閉", "半開") and hatch.shape == "rect" and hatch.at == (60.0, 20.0, 50.0, 60.0)
+        assert len(plan.outline) == len(TEMPLATES["ship"][1])
+        assert plan_of(plan_json(plan)) == plan
+        assert [p.name for p in plan.recorded()] == ["ブーム", "ハッチ 1"]
+        assert boom.summary() == "起立・伏せ・格納／角度／仰角（°）" and house.summary() == "目印（記録しない）"
+        assert boom.turns and boom.records() and not house.records()
 
-    def test_colours_and_problems(self):
-        boom = parts_of([BOOM])[0]
-        assert [boom.color_of(s) for s in boom.states] == list(DEFAULT_STATE_COLORS[:3])
-        assert boom.color_of("ほか") == OTHER_STATE_COLOR
-        assert parts_of([{"name": "a", "colors": ["#000000"], "states": ["x"]}])[0].color_of("x") == "#000000"
+    def test_colours_shapes_and_problems(self):
+        hatch = plan_of(PLAN).parts[1]
+        # Well-known states have their own colour (開 green, 閉 grey…); others the default of their place.
+        assert hatch.color_of("開") == STATE_COLORS["開"] and hatch.color_of("閉") == STATE_COLORS["閉"]
+        odd = PartDef("x", "x", ("甲", "乙"))
+        assert [odd.color_of(s) for s in odd.states] == list(DEFAULT_STATE_COLORS[:2]) and odd.color_of("丙") == OTHER_STATE_COLOR
+        assert plan_of({"parts": [{"name": "a", "colors": ["#000000"], "states": ["開"]}]}).parts[0].color_of("開") == "#000000"
         problems: list[str] = []
-        assert parts_of([{"states": ["x"]}, {"name": "a"}, {"name": "a"}], problems) == [PartDef("a", default_part_id("a"))]
-        assert problems == ["parts[0] は name のある可動部で指定"]
-        parts_of("{", problems)
-        assert problems[-1] == "parts は可動部の配列（JSON）で指定"
+        plan = plan_of({"parts": [{"states": ["x"]}, {"name": "a", "shape": "star"}, {"name": "a"}, {"name": "b", "at": [1, 2]}]}, problems)
+        assert [p.name for p in plan.parts] == ["a", "b"] and plan.parts[0].shape == "rect" and plan.parts[1].at == ()
+        assert problems == ["plan.parts[0] は name のある可動部で指定", "plan.parts[1].shape は rect・circle・turn のどれか"]
+        plan_of("{", problems)
+        assert problems[-1] == "plan は平面図（JSON）で指定"
+        # A list: parts without an outline (written by hand); ids made from their names.
+        listed = plan_of([{"name": "ランプ", "states": ["上げ", "下げ"]}])
+        assert listed.outline == () and listed.parts[0].id == default_part_id("ランプ")
+        assert plan_of(None) is None and plan_of({"outline": [[0, 0], [1, 1]]}) is None
 
-    def test_parts_are_inherited_and_one_named_below_replaces_the_one_above(self):
+    def test_parts_not_placed_are_laid_out_under_the_outline(self):
+        plan = plan_of({"outline": [[0, 0], [100, 0], [100, 40], [0, 40]],
+                        "parts": [{"name": "a"}, {"name": "b", "shape": "circle"}, {"name": "c", "shape": "turn"}]})
+        laid = plan.laid_out()
+        assert all(p.placed() for p in laid.parts)
+        assert all(p.box()[1] >= 40 for p in laid.parts)
+        x0, y0, x1, y1 = plan.bounds()
+        assert (x0, y0) == (0, 0) and y1 > 40
+
+    def test_geometry_of_a_turning_part(self):
+        boom = plan_of(PLAN).parts[0]
+        # Its front to the right: 0° the front, 90° the thing's right (down on the plan).
+        assert boom.tip(0) == (290.0, 50.0)
+        x, y = boom.tip(90)
+        assert abs(x - 220) < 1e-9 and abs(y - 120) < 1e-9
+        assert boom.box() == (150.0, -20.0, 290.0, 120.0)
+
+    def test_the_nearest_plan_is_the_one_used(self):
         taxa = classes()
-        assert [(p.name, at) for p, at in parts_at(taxa, CRANE)] == [("ブーム", CRANE), ("フック", CRANE)]
-        quay = parts_at(taxa, QUAY)
-        assert [(p.name, at) for p, at in quay] == [("ブーム", QUAY), ("フック", CRANE)]
-        assert quay[0][0].states == ("起立", "伏せ")
-        assert definitions_at(taxa, ["船舶"]) == []
+        plan, at = plan_at(taxa, BIG)
+        assert at == CRANE_SHIP and plan == find(taxa, CRANE_SHIP).plan
+        assert [p.name for p in definitions_at(taxa, BIG)] == ["ブーム", "ハッチ 1", "居住区"]
+        assert plan_at(taxa, ["車両"]) == (None, []) and definitions_at(taxa, ["船舶"]) == []
+        # A class's own plan made from the one above keeps the parts' ids.
+        own = replace(plan, parts=(*plan.parts, copied_part(plan.parts[1], [p.name for p in plan.parts])))
+        taxa = normalize([*taxa[:2], Taxon(BIG, plan=own), *taxa[3:]])
+        assert plan_at(taxa, BIG) == (own, BIG)
+        assert [p.name for p in own.parts] == ["ブーム", "ハッチ 1", "居住区", "ハッチ 2"]
+        assert own.parts[3].id != own.parts[1].id and own.parts[3].states == own.parts[1].states
+        assert own.parts[3].at[0] > own.parts[1].at[0]
 
-    def test_the_classification_keeps_its_parts(self):
+    def test_names_of_copies_and_state_sets(self):
+        assert numbered_name("ハッチ", []) == "ハッチ 2"
+        assert numbered_name("ハッチ 1", ["ハッチ 2"]) == "ハッチ 3"
+        sets = state_sets(classes())
+        assert sets[0] == ("開閉", ("開", "閉", "半開"))
+        # One made once is offered again (and the usual ones once).
+        taxa = normalize([Taxon(["a"], plan=plan_of({"parts": [{"name": "扉", "states": ["全開", "閉"]}]}))])
+        assert state_sets(taxa)[-1] == ("全開・閉", ("全開", "閉"))
+        assert template_of(["船舶", "x"]) == "ship" and template_of(["航空機"]) == "aircraft" and template_of(["建物"]) == "building"
+
+    def test_the_classification_keeps_its_plan(self):
         taxa = classes()
         again = taxa_from_json(json.loads(json.dumps([t.to_json() for t in taxa], ensure_ascii=False)))
-        assert find(again, CRANE).parts == find(taxa, CRANE).parts
+        assert find(again, CRANE_SHIP).plan == find(taxa, CRANE_SHIP).plan
         problems: list[str] = []
-        tree = taxonomy_of([{"name": "構造物", "children": [{"name": "クレーン", "parts": [BOOM]}]}], problems)
-        assert problems == [] and find(tree, CRANE).parts[0].name == "ブーム"
+        tree = taxonomy_of([{"name": "船舶", "children": [{"name": "クレーン船", "plan": PLAN}]}], problems)
+        assert problems == [] and find(tree, CRANE_SHIP).plan.parts[0].name == "ブーム"
 
-    def test_a_local_classification_keeps_its_parts(self, tmp_path):
+    def test_a_local_classification_keeps_its_plan(self, tmp_path):
         db = open_local(str(tmp_path / "o.gpkg"))
         store = LocalTaxonomyStore(db, "ローカル")
         store.save(classes())
-        assert find(store.load(), QUAY).parts == find(classes(), QUAY).parts
+        assert find(store.load(), CRANE_SHIP).plan == find(classes(), CRANE_SHIP).plan
         db.close()
 
+    def test_a_shared_classification_keeps_its_plan_in_part_plan(self):
+        from mikage.core.obs.stores import _row_of_taxon, _taxon_of_row
+        from mikage.core.obs.taxonomy import DEFAULT_TAXONOMY_FIELDS
 
-# ---- what a record says --------------------------------------------------------------------------------
+        assert DEFAULT_TAXONOMY_FIELDS["plan"] == "PART_PLAN"
+        t = find(classes(), CRANE_SHIP)
+        row = _row_of_taxon(t, 0, dict(DEFAULT_TAXONOMY_FIELDS))
+        assert json.loads(row["PART_PLAN"])["parts"][0]["shape"] == "turn"
+        assert _taxon_of_row(row, dict(DEFAULT_TAXONOMY_FIELDS)).plan == t.plan
+
+
+# ---- what a record says ----------------------------------------------------------------------------------------
 
 
 class TestValues:
     def test_a_value_as_kept_and_back(self):
-        v = value_of({"id": "boom", "name": "ブーム", "state": "起立", "dir": 400, "len": "45 m", "value": 60, "base": [139.7, 35.6]})
-        assert v == PartValue("boom", "ブーム", "起立", 40.0, 45.0, 60.0, (139.7, 35.6))
+        v = value_of({"id": "boom", "name": "ブーム", "state": "起立", "angle": 400, "value": "60"})
+        assert v == PartValue("boom", "ブーム", "起立", 40.0, 60.0)
         assert values_of(values_json([v])) == (v,)
         # As a dataclass makes it (a draft, a record kept while offline).
         assert value_of(asdict(v)) == v
-        # Nothing said: none; a base without a direction: none.
-        assert value_of({"name": "ブーム"}) is None
-        assert value_of({"name": "ブーム", "state": "伏せ", "base": [1, 2]}).base is None
-        assert values_of("not json") == ()
+        assert value_of({"name": "ブーム"}) is None and values_of("not json") == ()
 
     def test_a_record_keeps_its_parts_in_one_order(self):
-        a = PartValue("b", "フック", "上")
-        b = PartValue("a", "ブーム", "起立")
+        a = PartValue("h", "ハッチ 1", "開")
+        b = PartValue("boom", "ブーム", "起立")
         o = obs(parts=[b, asdict(a)])
-        # By name (the screens show them in their class's order).
-        assert o.parts == (a, b)
+        assert o.parts == (a, b)  # by name
         assert Observation(**asdict(o)) == o
 
-    def test_the_tip_and_the_line(self):
-        v = PartValue("boom", "ブーム", direction=90.0, length=100.0)
-        line = v.line(139.7, 35.6)
-        assert line[0] == (139.7, 35.6) and line[1][0] > 139.7 and abs(line[1][1] - 35.6) < 1e-5
-        direction, length = measured(*line)
-        assert round(direction) == 90 and round(length) == 100
-        assert PartValue("boom", "ブーム", "起立").line(1, 2) is None
+    def test_angles(self):
+        assert [angle_text(a) for a in (0, 30, 180, 315, 359.6)] == ["前", "右 30°", "後ろ", "左 45°", "前"]
+        assert angle_text(30, "船首") == "船首から右 30°" and angle_text(0, "船首") == "船首方向" and angle_text(180, "機首") == "機尾方向"
+        assert [read_angle(t) for t in ("30", "右 30°", "左45", "前", "後ろ", "船首から左 90", "-30", "")] == [
+            30.0, 30.0, 315.0, 0.0, 180.0, 270.0, 330.0, None]
+        with pytest.raises(ValueError):
+            read_angle("北")
 
     def test_texts(self):
-        boom = parts_of([BOOM])[0]
-        v = PartValue("boom", "ブーム", "起立", 45.0, 52.0, 60.0)
-        assert value_text(v, boom) == "ブーム 起立 45°・仰角 60°"
-        assert value_text(v, boom, with_name=False, length=True) == "起立 45° 52 m・仰角 60°"
-        assert values_text([v, PartValue("h", "フック", "上")], [boom]) == "ブーム 起立 45°・仰角 60°／フック 上"
-        assert relative_text(315, 0, "船首") == "船首から左 45°"
-        assert relative_text(90, 45, "船首") == "船首から右 45°"
-        assert relative_text(10, 10, "船首") == "船首方向"
+        boom = plan_of(PLAN).parts[0]
+        v = PartValue("boom", "ブーム", "起立", 30.0, 60.0)
+        assert value_text(v, boom) == "ブーム 起立・右 30°・仰角 60°"
+        assert value_text(v, boom, with_name=False) == "起立・右 30°・仰角 60°"
+        assert values_text([v, PartValue("h", "ハッチ 1", "開")], [boom]) == "ブーム 起立・右 30°・仰角 60°／ハッチ 1 開"
 
-    def test_matching_and_sameness(self):
-        defs = parts_of([BOOM])
+    def test_matching_changes_and_sameness(self):
+        defs = plan_of(PLAN).parts
         by_name = PartValue("", "ブーム", "起立")
         assert match([by_name], defs) == {"boom": by_name}
-        a, b = PartValue("boom", "ブーム", "起立", 10.0), PartValue("boom", "ブーム", "起立", 35.0)
-        assert same_state(a, b) and not same_state(a, replace(b, direction=45.0)) and not same_state(a, replace(b, state="伏せ"))
+        a, b = PartValue("boom", "ブーム", "伏せ", 0.0), PartValue("boom", "ブーム", "起立", 90.0)
+        assert changed(b, a) and change_text(a, b) == "伏せ→起立・角度 前→右 90°"
+        # Only what both say: a part not said then (or now) is not a change; a turn under 30° is not one.
+        assert not changed(b, PartValue("boom", "ブーム", "", None, 3.0)) and not changed(None, a) and not changed(a, None)
+        assert not changed(replace(a, angle=20.0), a) and change_text(a, replace(a, value=5.0)) == ""
+        assert changed(replace(a, value=6.0), replace(a, value=5.0))
+        assert same_state(a, replace(a, angle=20.0)) and not same_state(a, replace(a, angle=45.0)) and not same_state(a, b)
 
     def test_none_on_a_gone_record_nor_on_several_things(self):
-        v = (PartValue("boom", "ブーム", "起立"),)
+        v = (PartValue("hatch1", "ハッチ 1", "開"),)
         assert kept_parts(v, True, None) == v
         assert kept_parts(v, False, None) == () and kept_parts(v, True, 3) == ()
         assert _counted([obs(parts=v, present=False)])[0].parts == ()
@@ -155,16 +211,16 @@ class TestValues:
 
     def test_a_thing_carried_over_from_the_list_has_none(self):
         img = ObservedImage("d2", "d2.tif", day(2), [139.6, 35.5, 139.8, 35.7], "L1")
-        o = carried_into(obs(parts=(PartValue("boom", "ブーム", "起立"),)), img)
+        o = carried_into(obs(parts=(PartValue("hatch1", "ハッチ 1", "開"),)), img)
         assert o.parts == ()
 
     def test_a_record_waiting_offline_keeps_them(self):
-        o = obs(parts=(PartValue("boom", "ブーム", "起立", 30.0, 40.0, None, (139.70001, 35.6)),))
+        o = obs(parts=(PartValue("boom", "ブーム", "起立", 30.0, 40.0),))
         p = Pending("record", "共有", o.id, "save", json.loads(json.dumps({"record": asdict(o)})))
         assert record_of(p) == o
 
 
-# ---- the form ------------------------------------------------------------------------------------------
+# ---- the form --------------------------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -188,46 +244,54 @@ def said(*values: PartValue) -> str:
 class TestForm:
     def test_a_record_keeps_what_the_form_says(self, book):
         assert book.keeps_parts()
-        assert [p.name for p in book.parts_for("構造物 > クレーン > 岸壁クレーン")] == ["ブーム", "フック"]
-        boom = PartValue("boom", "ブーム", "起立", 45.0, 50.0, 60.0)
-        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)))
+        assert book.plan_for("船舶 > クレーン船 > 大型クレーン船") == find(classes(), CRANE_SHIP).plan
+        # The parts recorded (居住区, a 目印, left out).
+        assert [p.name for p in book.parts_for("船舶 > クレーン船 > 大型クレーン船")] == ["ブーム", "ハッチ 1"]
+        assert book.parts_for("車両") == [] and book.plan_for("") is None
+        boom = PartValue("boom", "ブーム", "起立", 30.0, 60.0)
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(boom)))
         assert rec.parts == (boom,)
         book.reload()
         assert book.record(rec.id).parts == (boom,)
 
     def test_a_change_without_parts_said_keeps_the_records(self, book):
-        boom = PartValue("boom", "ブーム", "起立")
-        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)))
-        again = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", note="x"), editing=rec)
-        assert again.parts == (boom,)
-        cleared = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts="[]"), editing=again)
+        hatch = PartValue("hatch1", "ハッチ 1", "開")
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(hatch)))
+        again = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", note="x"), editing=rec)
+        assert again.parts == (hatch,)
+        cleared = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts="[]"), editing=again)
         assert cleared.parts == ()
 
-    def test_values_of_parts_the_class_no_longer_has_are_kept(self, book):
-        old = PartValue("arm", "アーム", "伸長")
-        boom = PartValue("boom", "ブーム", "伏せ")
-        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(old, PartValue("boom", "ブーム", "起立"))))
-        again = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)), editing=rec)
-        assert {p.name: p.state for p in again.parts} == {"アーム": "伸長", "ブーム": "伏せ"}
+    def test_values_of_parts_the_plan_no_longer_has_are_kept(self, book):
+        old = PartValue("door", "舷側ドア", "開")
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(old, PartValue("hatch1", "ハッチ 1", "開"))))
+        again = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(PartValue("hatch1", "ハッチ 1", "閉"))),
+                            editing=rec)
+        assert {p.name: p.state for p in again.parts} == {"舷側ドア": "開", "ハッチ 1": "閉"}
 
     def test_a_gone_record_and_several_things_have_none(self, book):
-        boom = PartValue("boom", "ブーム", "起立")
-        assert book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)), present=False).parts == ()
-        assert book.submit(139.7, 35.6, FormValues(object="C2", kind="構造物 > クレーン", quantity="3", parts=said(boom))).parts == ()
+        hatch = PartValue("hatch1", "ハッチ 1", "開")
+        assert book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(hatch)), present=False).parts == ()
+        assert book.submit(139.7, 35.6, FormValues(object="K2", kind="船舶 > クレーン船", quantity="3", parts=said(hatch))).parts == ()
 
     def test_a_thing_carried_over_from_the_form_has_what_the_form_says(self, book):
-        boom = PartValue("boom", "ブーム", "起立")
-        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)))
+        hatch = PartValue("hatch1", "ハッチ 1", "開")
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(hatch)))
         book.set_open_images([ObservedImage("d2", "d2.tif", day(2), [139.6, 35.5, 139.8, 35.7], "L2")], "L2")
-        # The form opened by 継続 says the last values (the dock fills them in): kept as said.
-        carried = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)), source=rec)
-        assert carried.object_id == rec.object_id and carried.parts == (boom,)
-        # Not said (the list's 継続): none.
-        other = book.carry(rec.object_id)
-        assert other is None or other.parts == ()
+        carried = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(hatch)), source=rec)
+        assert carried.object_id == rec.object_id and carried.parts == (hatch,)
+
+    def test_the_plan_is_changed_with_the_class(self, book):
+        plan = plan_of({"parts": [HATCH]})
+        assert book.update_class(BIG, plan=plan) == BIG
+        assert book.plan_for("船舶 > クレーン船 > 大型クレーン船") == plan
+        assert book.update_class(BIG, plan=None) == BIG
+        assert book.plan_for("船舶 > クレーン船 > 大型クレーン船") == find(classes(), CRANE_SHIP).plan
+        with pytest.raises(ValueError):
+            book.update_class(BIG, parts=[])
 
 
-# ---- the shared store (TBL_OBS_PART) ---------------------------------------------------------------------
+# ---- the shared store (TBL_OBS_PART) ---------------------------------------------------------------------------
 
 
 def obs_layer(fake):
@@ -237,10 +301,9 @@ def obs_layer(fake):
     return fake.add_layer(OBS_URL, FakeLayer(types))
 
 
-def parts_layer(fake, geometry="esriGeometryPolyline"):
+def parts_layer(fake, geometry=""):
     types = {"OBS_ID": "esriFieldTypeString", "PART_ID": "esriFieldTypeString", "PART_NAME": "esriFieldTypeString",
-             "PART_STATE": "esriFieldTypeString", "DIRECTION": "esriFieldTypeDouble", "LENGTH_M": "esriFieldTypeDouble",
-             "PART_VALUE": "esriFieldTypeDouble"}
+             "PART_STATE": "esriFieldTypeString", "PART_ANGLE": "esriFieldTypeDouble", "PART_VALUE": "esriFieldTypeDouble"}
     return fake.add_layer(PARTS_URL, FakeLayer(types, geometry))
 
 
@@ -252,8 +315,8 @@ def store_of(fake, parts=True):
 
 
 def rows(layer):
-    return sorted(([r["attributes"]["OBS_ID"], r["attributes"]["PART_NAME"], r["attributes"].get("PART_STATE"), r["geometry"]]
-                   for r in layer.rows), key=lambda r: (r[0], r[1]))
+    return sorted(([r["attributes"]["OBS_ID"], r["attributes"]["PART_NAME"], r["attributes"].get("PART_STATE"),
+                    r["attributes"].get("PART_ANGLE")] for r in layer.rows), key=lambda r: (r[0], r[1]))
 
 
 class TestSharedStore:
@@ -261,96 +324,71 @@ class TestSharedStore:
         problems: list[str] = []
         config = observation_store_of({"url": OBS_URL, "parts": {"url": PARTS_URL, "fields": {"state": "STATE"}}}, problems, 0)
         assert problems == [] and config.parts.url == PARTS_URL and config.parts.fields["state"] == "STATE"
-        assert config.parts.fields["recordId"] == "OBS_ID"
+        assert config.parts.fields["recordId"] == "OBS_ID" and config.parts.fields["angle"] == "PART_ANGLE"
         observation_store_of({"url": OBS_URL, "parts": OBS_URL}, problems, 0)
         assert problems == ["observationStores[0].parts は観測記録とは別のレイヤーで指定"]
 
-    def test_parts_are_rows_of_their_own_with_a_line(self):
+    def test_parts_are_rows_of_their_own_without_a_shape(self):
         fake = FakeEsri()
         obs_layer(fake)
         layer = parts_layer(fake)
         store = store_of(fake)
         assert store.keeps_parts()
-        boom = PartValue("boom", "ブーム", "起立", 90.0, 100.0, 60.0)
-        hook = PartValue("hook", "フック", "上")
+        boom = PartValue("boom", "ブーム", "起立", 90.0, 60.0)
+        hatch = PartValue("hatch1", "ハッチ 1", "開")
         store.expect_new(["r1"])
-        store.save([obs(id="r1", parts=(boom, hook)), obs(id="r2", object_id="B")])
-        got = rows(layer)
-        assert [r[:3] for r in got] == [["r1", "フック", "上"], ["r1", "ブーム", "起立"]]
-        assert got[0][3] is None
-        path = got[1][3]["paths"][0]
-        assert path[0] == [139.7, 35.6] and path[1][0] > 139.7
-        # Read back as saved.
+        store.save([obs(id="r1", parts=(boom, hatch)), obs(id="r2", object_id="B")])
+        assert rows(layer) == [["r1", "ハッチ 1", "開", None], ["r1", "ブーム", "起立", 90.0]]
+        assert all(r.get("geometry") is None for r in layer.rows)
         read = {o.id: o.parts for o in store_of(fake).load()}
-        assert read == {"r1": (hook, boom), "r2": ()}
+        assert read == {"r1": (hatch, boom), "r2": ()}
 
     def test_a_change_updates_adds_and_removes_rows(self):
         fake = FakeEsri()
         obs_layer(fake)
         layer = parts_layer(fake)
         store = store_of(fake)
-        boom = PartValue("boom", "ブーム", "起立", 90.0, 100.0)
-        store.save([obs(id="r1", parts=(boom, PartValue("hook", "フック", "上")))])
+        store.save([obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 90.0), PartValue("hatch1", "ハッチ 1", "開")))])
         first = {r["attributes"]["PART_NAME"]: r["attributes"]["OBJECTID"] for r in layer.rows}
-        # Read by someone else, then changed: the boom laid down (its line gone), the hook not seen, an arm added.
+        # Read by someone else, then changed: the boom laid down (its angle not seen), the hatch not seen, a door added.
         other = store_of(fake)
         rec = other.load()[0]
-        other.save([replace(rec, updated_at=day(21), parts=(PartValue("boom", "ブーム", "伏せ"), PartValue("arm", "アーム", "伸長")))])
-        got = rows(layer)
-        assert [r[:3] for r in got] == [["r1", "アーム", "伸長"], ["r1", "ブーム", "伏せ"]]
-        assert all(r[3] is None for r in got)
-        assert first["ブーム"] not in {r["attributes"]["OBJECTID"] for r in layer.rows}
+        now = (PartValue("boom", "ブーム", "伏せ"), PartValue("door", "舷側ドア", "閉"))
+        other.save([replace(rec, updated_at=day(21), parts=now)])
+        assert rows(layer) == [["r1", "ブーム", "伏せ", None], ["r1", "舷側ドア", "閉", None]]
+        assert first["ブーム"] in {r["attributes"]["OBJECTID"] for r in layer.rows}
         # Saved again unchanged: nothing sent to the table of parts.
         asked = len(fake.asked)
-        other.save([replace(rec, updated_at=day(22), parts=(PartValue("boom", "ブーム", "伏せ"), PartValue("arm", "アーム", "伸長")))])
+        other.save([replace(rec, updated_at=day(22), parts=now)])
         assert [u for u, _ in fake.asked[asked:] if u.startswith(PARTS_URL)] == []
 
-    def test_a_record_moved_moves_its_lines(self):
+    def test_a_layer_with_shapes_is_given_none(self):
         fake = FakeEsri()
         obs_layer(fake)
-        layer = parts_layer(fake)
-        store = store_of(fake)
-        boom = PartValue("boom", "ブーム", "起立", 0.0, 50.0)
-        store.save([obs(id="r1", parts=(boom,))])
-        store.save([obs(id="r1", lon=139.71, updated_at=day(21), parts=(boom,))])
-        assert layer.rows[0]["geometry"]["paths"][0][0] == [139.71, 35.6]
-
-    def test_a_root_measured_away_from_the_record_is_read_back(self):
-        fake = FakeEsri()
-        obs_layer(fake)
-        parts_layer(fake)
-        boom = PartValue("boom", "ブーム", "起立", 45.0, 30.0, None, (139.7002, 35.6001))
-        store_of(fake).save([obs(id="r1", parts=(boom,))])
-        assert store_of(fake).load()[0].parts == (boom,)
-
-    def test_a_table_without_lines_keeps_the_values(self):
-        fake = FakeEsri()
-        obs_layer(fake)
-        layer = parts_layer(fake, geometry="")
-        boom = PartValue("boom", "ブーム", "起立", 45.0, 30.0)
-        store_of(fake).save([obs(id="r1", parts=(boom,))])
-        assert layer.rows[0]["geometry"] is None and layer.rows[0]["attributes"]["DIRECTION"] == 45.0
-        assert store_of(fake).load()[0].parts == (boom,)
+        layer = parts_layer(fake, geometry="esriGeometryPolyline")
+        store_of(fake).save([obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0),))])
+        assert layer.rows[0].get("geometry") is None and layer.rows[0]["attributes"]["PART_ANGLE"] == 45.0
+        assert store_of(fake).load()[0].parts == (PartValue("boom", "ブーム", "起立", 45.0),)
 
     def test_without_the_table_no_parts_are_kept(self):
         fake = FakeEsri()
         obs_layer(fake)
         store = store_of(fake, parts=False)
         assert not store.keeps_parts()
-        assert store.as_kept([obs(parts=(PartValue("boom", "ブーム", "起立"),))])[0].parts == ()
+        assert store.as_kept([obs(parts=(PartValue("hatch1", "ハッチ 1", "開"),))])[0].parts == ()
 
     def test_a_table_that_cannot_be_read_leaves_the_rows_alone(self):
         fake = FakeEsri()
         obs_layer(fake)
         layer = parts_layer(fake)
-        store_of(fake).save([obs(id="r1", parts=(PartValue("boom", "ブーム", "起立"),))])
+        store_of(fake).save([obs(id="r1", parts=(PartValue("hatch1", "ハッチ 1", "開"),))])
         broken = store_of(fake)
         del fake.layers[PARTS_URL]
         rec = broken.load()[0]
         assert rec.parts == () and broken.parts_problem
         fake.add_layer(PARTS_URL, layer)
         broken.save([replace(rec, note="x", updated_at=day(21))])
-        assert [r[:3] for r in rows(layer)] == [["r1", "ブーム", "起立"]]
+        assert rows(layer) == [["r1", "ハッチ 1", "開", None]]
 
     def test_parts_refused_say_so_and_the_records_are_saved(self):
         fake = FakeEsri()
@@ -368,7 +406,7 @@ class TestSharedStore:
 
         fake._apply = refuse
         with pytest.raises(PartsError) as raised:
-            store.save([obs(id="r1", updated_at=day(21), parts=(PartValue("boom", "ブーム", "起立"),))])
+            store.save([obs(id="r1", updated_at=day(21), parts=(PartValue("hatch1", "ハッチ 1", "開"),))])
         assert "記録は保存" in str(raised.value) and "r1" in store.last_saved
 
     def test_a_book_lists_the_record_and_says_the_parts_were_not_saved(self, tmp_path):
@@ -376,113 +414,102 @@ class TestSharedStore:
         obs_layer(fake)
         parts_layer(fake)
         db = open_local(str(tmp_path / "o.gpkg"))
-        said: list[str] = []
+        told: list[str] = []
         b = ObservationBook(store_of(fake), LocalAreaStore(db, "x"), LocalTaxonomyStore(db, "x"), ObservationVocabulary(),
-                            observer=lambda: "田中", prefs=Prefs(), say=said.append)
+                            observer=lambda: "田中", prefs=Prefs(), say=told.append)
         b.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.6, 35.5, 139.8, 35.7], "L1")], "L1")
         b.reload()
         del fake.layers[PARTS_URL]
-        rec = b.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said_parts()))
+        rec = b.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(PartValue("hatch1", "ハッチ 1", "開"))))
         assert rec is not None and b.record(rec.id) is not None
-        assert "可動部" in said[-1] and "記録は保存" in said[-1]
+        assert "可動部" in told[-1] and "記録は保存" in told[-1]
         db.close()
 
     def test_a_record_removed_for_good_takes_its_parts(self):
         fake = FakeEsri()
         obs_layer(fake)
         layer = parts_layer(fake)
-        store = EsriObservationStore(observation_store_of({"url": OBS_URL, "parts": PARTS_URL, "softDelete": False}, [], 0),
-                                     EsriClient(fake))
-        rec = obs(id="r1", parts=(PartValue("boom", "ブーム", "起立"),))
-        store.save([rec, obs(id="r2", parts=(PartValue("boom", "ブーム", "伏せ"),))])
-        assert store.removes_for_good()
-        again = EsriObservationStore(observation_store_of({"url": OBS_URL, "parts": PARTS_URL, "softDelete": False}, [], 0),
-                                     EsriClient(fake))
+        settings = {"url": OBS_URL, "parts": PARTS_URL, "softDelete": False}
+        store = EsriObservationStore(observation_store_of(settings, [], 0), EsriClient(fake))
+        rec = obs(id="r1", parts=(PartValue("hatch1", "ハッチ 1", "開"),))
+        store.save([rec, obs(id="r2", parts=(PartValue("hatch1", "ハッチ 1", "閉"),))])
+        again = EsriObservationStore(observation_store_of(settings, [], 0), EsriClient(fake))
         again.load()
         again.remove([rec])
-        assert [r[:3] for r in rows(layer)] == [["r2", "ブーム", "伏せ"]]
+        assert rows(layer) == [["r2", "ハッチ 1", "閉", None]]
 
     def test_the_same_part_twice_is_read_once_and_tidied(self):
         fake = FakeEsri()
         obs_layer(fake)
         layer = parts_layer(fake)
         store_of(fake).save([obs(id="r1")])
-        layer.add({"OBS_ID": "r1", "PART_ID": "boom", "PART_NAME": "ブーム", "PART_STATE": "伏せ"})
-        layer.add({"OBS_ID": "r1", "PART_ID": "boom", "PART_NAME": "ブーム", "PART_STATE": "起立"})
+        layer.add({"OBS_ID": "r1", "PART_ID": "hatch1", "PART_NAME": "ハッチ 1", "PART_STATE": "閉"})
+        layer.add({"OBS_ID": "r1", "PART_ID": "hatch1", "PART_NAME": "ハッチ 1", "PART_STATE": "開"})
         store = store_of(fake)
         rec = store.load()[0]
-        assert rec.parts == (PartValue("boom", "ブーム", "起立"),)
+        assert rec.parts == (PartValue("hatch1", "ハッチ 1", "開"),)
         store.save([replace(rec, updated_at=day(21))])
-        assert [r[:3] for r in rows(layer)] == [["r1", "ブーム", "起立"]]
+        assert rows(layer) == [["r1", "ハッチ 1", "開", None]]
 
 
-def said_parts() -> str:
-    return values_json([PartValue("boom", "ブーム", "起立")])
-
-
-# ---- the local store -----------------------------------------------------------------------------------
+# ---- the local store -------------------------------------------------------------------------------------------
 
 
 def test_the_local_store_keeps_them(tmp_path):
     db = open_local(str(tmp_path / "o.gpkg"))
     store = LocalObservationStore(db)
-    v = (PartValue("boom", "ブーム", "起立", 45.0, 30.0, 60.0, (139.7001, 35.6)),)
+    v = (PartValue("boom", "ブーム", "起立", 45.0, 60.0),)
     store.save([obs(parts=v), obs(id="o2")])
     assert {o.id: o.parts for o in store.load()} == {"o1": v, "o2": ()}
     db.close()
 
 
-# ---- what goes out ---------------------------------------------------------------------------------------
+# ---- what goes out ---------------------------------------------------------------------------------------------
 
 
 def test_the_csv_has_a_column_a_part_and_value_said():
     from mikage.core.obs.api import record_out
     from mikage.core.obs.csv import observations_csv
 
-    a = obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0, 52.0, 60.0), PartValue("ramp", "ランプ", "上げ")))
+    a = obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0, 60.0), PartValue("hatch1", "ハッチ 1", "開")))
     b = obs(id="r2", object_id="B", parts=(PartValue("boom", "ブーム", "伏せ"),))
-    head, *rows = observations_csv([a, b, obs(id="r3", object_id="C")]).lstrip("﻿").strip().split("\r\n")
-    columns = head.split(",")
-    assert columns[-5:] == ["ブーム.状態", "ブーム.向き（度）", "ブーム.長さ（m）", "ブーム.数値", "ランプ.状態"]
-    assert [r.split(",")[-5:] for r in rows] == [["起立", "45.0", "52.0", "60.0", "上げ"], ["伏せ", "", "", "", ""], ["", "", "", "", ""]]
-    assert record_out(a)["parts"][0] == {"id": "boom", "name": "ブーム", "state": "起立", "dir": 45.0, "len": 52.0, "value": 60.0}
+    head, *lines = observations_csv([a, b, obs(id="r3", object_id="C")]).lstrip("﻿").strip().split("\r\n")
+    assert head.split(",")[-4:] == ["ハッチ 1.状態", "ブーム.状態", "ブーム.角度（度）", "ブーム.数値"]
+    assert [r.split(",")[-4:] for r in lines] == [["開", "起立", "45.0", "60.0"], ["", "伏せ", "", ""], ["", "", "", ""]]
+    assert record_out(a)["parts"][1] == {"id": "boom", "name": "ブーム", "state": "起立", "angle": 45.0, "value": 60.0}
 
 
 def test_the_export_has_them_as_a_list_in_json_and_a_line_in_csv():
-    import json
-
     from mikage.core.obs.export import ExportColumn, ExportContext, ExportFilter, ExportFormat, items_of, render, settings_for
 
-    rows = [obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0, 52.0),)), obs(id="r2", object_id="B")]
-    data = json.loads(render(items_of(rows), ExportContext(settings_for(None).format("標準（JSON）"), ExportFilter(), 0)).text)
+    records = [obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0),)), obs(id="r2", object_id="B")]
+    data = json.loads(render(items_of(records), ExportContext(settings_for(None).format("標準（JSON）"), ExportFilter(), 0)).text)
     assert list(data[0])[-1] == "PARTS"
-    assert data[0]["PARTS"] == [{"id": "boom", "name": "ブーム", "state": "起立", "dir": 45.0, "len": 52.0}] and data[1]["PARTS"] == []
+    assert data[0]["PARTS"] == [{"id": "boom", "name": "ブーム", "state": "起立", "angle": 45.0}] and data[1]["PARTS"] == []
     own = ExportFormat("自分の", "csv", [ExportColumn("OBS_ID", "id"), ExportColumn("PARTS", "parts")])
-    text = render(items_of(rows), ExportContext(own, ExportFilter(), 0)).text
-    assert text.splitlines()[1:] == ["r1,ブーム 起立 45°", "r2,"]
+    text = render(items_of(records), ExportContext(own, ExportFilter(), 0)).text
+    assert text.splitlines()[1:] == ["r1,ブーム 起立・右 45°", "r2,"]
 
 
-# ---- 段階 2: many at once ----------------------------------------------------------------------------------
+# ---- many at once ----------------------------------------------------------------------------------------------
 
 
 class TestMany:
     def test_bulk_edit_sets_a_state_and_keeps_the_rest(self, book):
         from mikage.core.obs.parts import with_states
 
-        boom = PartValue("boom", "ブーム", "起立", 45.0, 50.0)
-        a = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)))
-        b = book.submit(139.71, 35.6, FormValues(object="C2", kind="構造物 > クレーン"))
-        gone = book.submit(139.72, 35.6, FormValues(object="C3", kind="構造物 > クレーン"), present=False)
-        ship = book.submit(139.73, 35.6, FormValues(object="S1", kind="船舶"))
-        out = book.update_many([a.id, b.id, gone.id, ship.id], parts={"boom": "伏せ"})
+        boom = PartValue("boom", "ブーム", "起立", 45.0)
+        a = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(boom)))
+        b = book.submit(139.71, 35.6, FormValues(object="K2", kind="船舶 > クレーン船"))
+        gone = book.submit(139.72, 35.6, FormValues(object="K3", kind="船舶 > クレーン船"), present=False)
+        car = book.submit(139.73, 35.6, FormValues(object="V1", kind="車両"))
+        out = book.update_many([a.id, b.id, gone.id, car.id], parts={"boom": "伏せ"})
         assert len(out.saved) == 2 and out.partless == 2
         assert book.record(a.id).parts == (replace(boom, state="伏せ"),)
         assert book.record(b.id).parts == (PartValue("boom", "ブーム", "伏せ"),)
         assert "可動部を変えなかった 2 件" in out.text()
-        # 記録なし: the state cleared; a part saying nothing else gone.
         book.update_many([a.id, b.id], parts={"boom": ""})
         assert book.record(a.id).parts == (replace(boom, state=""),) and book.record(b.id).parts == ()
-        # Several things: no parts.
         book.update_many([a.id], quantity=3)
         assert book.record(a.id).parts == ()
         assert with_states((), [], {"boom": "x"}) == ()
@@ -492,27 +519,28 @@ class TestMany:
         from mikage.core.obs.csv import observations_csv
         from mikage.core.obs.record_import import SourceRow
 
-        boom = PartValue("boom", "ブーム", "起立", 45.0, 52.0, 60.0)
-        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom, PartValue("hook", "フック", "上・下"))))
+        boom = PartValue("boom", "ブーム", "起立", 45.0, 60.0)
+        rec = book.submit(139.7, 35.6, FormValues(object="K1", kind="船舶 > クレーン船", parts=said(boom, PartValue("hatch1", "ハッチ 1", "開"))))
         text = observations_csv([book.record(rec.id)]).lstrip("﻿")
         head, line = text.strip().split("\r\n")
         columns = head.split(",")
         values = dict(zip(columns, line.split(",")))
         mapping = ri.guess_mapping(columns)
         assert mapping["parts"] == ri.PART_COLUMNS
-        # A new record of another image with the same parts; one changed by its 観測ID.
-        new = dict(values, **{"観測ID": "", "画像ID": "d2", "ブーム.状態": "伏せ", "ブーム.向き（度）": "-90"})
+        new = dict(values, **{"観測ID": "", "画像ID": "d2", "ブーム.状態": "伏せ", "ブーム.角度（度）": "左 90"})
+        [p] = ri.plan([SourceRow(1, new)], mapping, book.records, taxonomy=book.kept_taxonomy())
+        assert p.action == ri.ERROR and "ブームの角度が数でない" in p.reason
+        new["ブーム.角度（度）"] = "-90"
         [p] = ri.plan([SourceRow(1, new)], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.action == ri.NEW and p.warnings == []
-        assert {v.name: (v.state, v.direction, v.length, v.value) for v in p.record.parts} == {
-            "ブーム": ("伏せ", 270.0, 52.0, 60.0), "フック": ("上・下", None, None, None)}
-        changed = dict(values, **{"ブーム.状態": "格納", "ブーム.向き（度）": "", "ブーム.長さ（m）": "", "ブーム.数値": "", "フック.状態": ""})
-        [p] = ri.plan([SourceRow(1, changed)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
+        assert {v.name: (v.state, v.angle, v.value) for v in p.record.parts} == {"ブーム": ("伏せ", 270.0, 60.0), "ハッチ 1": ("開", None, None)}
+        changed_row = dict(values, **{"ブーム.状態": "格納", "ブーム.角度（度）": "", "ブーム.数値": "", "ハッチ 1.状態": ""})
+        [p] = ri.plan([SourceRow(1, changed_row)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
         assert p.action == ri.UPDATE and p.record.parts == (PartValue("boom", "ブーム", "格納"),)
-        assert p.changes["parts"] == ("フック 上・下／ブーム 起立 45°・仰角 60°", "ブーム 格納")
+        assert p.changes["parts"] == ("ハッチ 1 開／ブーム 起立・右 45°・仰角 60°", "ブーム 格納")
         ri.apply(book, [p])
         assert book.record(rec.id).parts == (PartValue("boom", "ブーム", "格納"),)
-        [p] = ri.plan([SourceRow(1, changed)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
+        [p] = ri.plan([SourceRow(1, changed_row)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
         assert p.action == ri.SAME
 
     def test_the_import_reads_json_and_says_what_it_leaves_out(self, book):
@@ -521,18 +549,17 @@ class TestMany:
 
         mapping = ri.guess_mapping(["画像ID", "種別", "経度", "緯度", "PARTS", "有無", "数量"])
         assert mapping["parts"] == "PARTS"
-        row = {"画像ID": "d1", "種別": "構造物 > クレーン", "経度": "139.7", "緯度": "35.6", "有無": "あり", "数量": "",
-               "PARTS": json.dumps([{"name": "ブーム", "state": "跳ね上げ", "dir": 10}, {"name": "アーム", "state": "上"}], ensure_ascii=False)}
+        row = {"画像ID": "d1", "種別": "船舶 > クレーン船", "経度": "139.7", "緯度": "35.6", "有無": "あり", "数量": "",
+               "PARTS": json.dumps([{"name": "ブーム", "state": "跳ね上げ", "angle": 10}, {"name": "ハッチ 1", "angle": 5},
+                                    {"name": "アーム", "state": "上"}, {"name": "居住区", "state": "x"}], ensure_ascii=False)}
         [p] = ri.plan([SourceRow(1, row)], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.record.parts == (PartValue("boom", "ブーム", "跳ね上げ", 10.0),)
-        assert p.warnings == ["ブームの状態「跳ね上げ」は分類の状態（起立・伏せ・格納）にない", "可動部「アーム」は種別の分類にない（取り込まない）"]
+        assert p.warnings == ["ブームの状態「跳ね上げ」は分類の状態（起立・伏せ・格納）にない", "ハッチ 1は回る部品でない（角度は取り込まない）",
+                              "可動部「アーム」は種別の分類にない（取り込まない）", "可動部「居住区」は種別の分類にない（取り込まない）"]
         [p] = ri.plan([SourceRow(1, dict(row, 有無="なし"))], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.record.parts == () and "消失・数量 2 以上の記録には可動部を付けない" in p.warnings
         [p] = ri.plan([SourceRow(1, dict(row, PARTS="[{"))], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.action == ri.ERROR and "可動部が JSON の配列でない" in p.reason
-        cols = ri.guess_mapping(["画像ID", "ブーム.向き（度）"])
-        [p] = ri.plan([SourceRow(1, {"画像ID": "d1", "ブーム.向き（度）": "北"})], cols, book.records, taxonomy=book.kept_taxonomy())
-        assert p.action == ri.ERROR and "ブームの向きが数でない" in p.reason
 
 
 def test_the_setup_check_asks_for_the_parts_table():
@@ -541,11 +568,14 @@ def test_the_setup_check_asks_for_the_parts_table():
     rest = "https://x/arcgis/rest/services/MIKAGE/FeatureServer"
     config = observation_store_of({"url": f"{rest}/0", "parts": f"{rest}/48"}, [], 0)
     [t] = [t for t in targets(config) if t.url == f"{rest}/48"]
-    assert t.written and t.fields["recordId"] == ["OBS_ID"] and t.fields["state"] == ["PART_STATE"]
+    assert t.written and t.fields["recordId"] == ["OBS_ID"] and t.fields["angle"] == ["PART_ANGLE"]
+
+
+# ---- 通報 ------------------------------------------------------------------------------------------------------
 
 
 class TestAlerts:
-    """通報の条件: a part's state, that it changed since the thing's earlier record (起立になった), that it turned."""
+    """通報の条件: a part's state, that it changed since the thing's earlier record (開になった), that it turned."""
 
     @staticmethod
     def settings():
@@ -556,8 +586,8 @@ class TestAlerts:
 
     @staticmethod
     def flow():
-        """A crane: 伏せ (day 1), not said (day 2), 起立 90° (day 3), 起立 150° (day 4); another crane 起立 from the start."""
-        boom = lambda state="", d=None: (PartValue("boom", "ブーム", state, d),) if state or d is not None else ()  # noqa: E731
+        """A crane ship: 伏せ 前 (day 1), not said (day 2), 起立 右 90° (day 3), 起立 右 150° (day 4); another 起立 from the start."""
+        boom = lambda state="", a=None: (PartValue("boom", "ブーム", state, a),) if state or a is not None else ()  # noqa: E731
         return [
             obs(id="a1", object_id="A", image_time=day(1), created_at=day(1), parts=boom("伏せ", 0.0)),
             obs(id="a2", object_id="A", image_time=day(2), created_at=day(2)),
@@ -566,32 +596,26 @@ class TestAlerts:
             obs(id="b1", object_id="B", image_time=day(3), created_at=day(3), parts=boom("起立", 90.0)),
         ]
 
-    def picked(self, rows, records, earlier=()):
+    def picked(self, rule_rows, records, earlier=()):
         from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, rules_of_rows, select
 
-        rules = rules_of_rows([{"KIND": "構造物", **r} for r in rows], dict(DEFAULT_RULE_FIELDS))
+        rules = rules_of_rows([{"KIND": "船舶", **r} for r in rule_rows], dict(DEFAULT_RULE_FIELDS))
         return {i.record.id: i.parts_met for i in select(records, self.settings(), rules, (), (), earlier=earlier)}
 
     def test_a_state_a_change_and_a_turn(self):
         records = self.flow()
         assert self.picked([{"PART_NAME": "ブーム", "PART_STATES": "起立"}], records) == {
-            "a3": ["ブーム 起立 90°"], "a4": ["ブーム 起立 150°"], "b1": ["ブーム 起立 90°"]}
-        # 起立になった: a3 (伏せ on day 1, day 2 said nothing of it); not a4 (still 起立), not b1 (nothing before).
+            "a3": ["ブーム 起立・右 90°"], "a4": ["ブーム 起立・右 150°"], "b1": ["ブーム 起立・右 90°"]}
         assert self.picked([{"PART_NAME": "ブーム", "PART_STATES": "起立", "PART_CHANGE": 1}], records) == {"a3": ["ブーム 伏せ→起立"]}
-        # Any change of state, of any part.
         assert self.picked([{"PART_CHANGE": "はい"}], records) == {"a3": ["ブーム 伏せ→起立"]}
-        # 向きが変わった (45° or more): a3 (0 → 90) and a4 (90 → 150); 100° or more: none.
         assert self.picked([{"PART_NAME": "ブーム", "PART_TURN_DEG": 45}], records) == {
-            "a3": ["ブーム 向き 0°→90°"], "a4": ["ブーム 向き 90°→150°"]}
+            "a3": ["ブーム 角度 前→右 90°"], "a4": ["ブーム 角度 右 90°→右 150°"]}
         assert self.picked([{"PART_TURN_DEG": "100°"}], records) == {}
-        # Both at once.
-        assert self.picked([{"PART_CHANGE": 1, "PART_TURN_DEG": 45}], records) == {"a3": ["ブーム 伏せ→起立・向き 0°→90°"]}
-        # A rule asking nothing of parts meets every record of the class; another part's name meets none.
+        assert self.picked([{"PART_CHANGE": 1, "PART_TURN_DEG": 45}], records) == {"a3": ["ブーム 伏せ→起立・角度 前→右 90°"]}
         assert set(self.picked([{}], records)) == {"a1", "a2", "a3", "a4", "b1"}
-        assert self.picked([{"PART_NAME": "フック"}], records) == {}
+        assert self.picked([{"PART_NAME": "ハッチ 1"}], records) == {}
 
     def test_the_earlier_records_can_come_from_elsewhere(self):
-        """A shared store: the records picked are the period's; the things' earlier ones are asked for (earlier_query)."""
         from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, earlier_query, rules_of_rows
 
         records = self.flow()
@@ -607,66 +631,87 @@ class TestAlerts:
     def test_the_line_and_the_rule_values(self):
         from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, Moment, build_lines, rules_of_rows, select
 
-        rules = rules_of_rows([{"KIND": "構造物", "PART_STATES": "起立", "PART_CHANGE": 1, "PART_TURN_DEG": "x"}],
-                              dict(DEFAULT_RULE_FIELDS))
+        rules = rules_of_rows([{"KIND": "船舶", "PART_STATES": "起立", "PART_CHANGE": 1, "PART_TURN_DEG": "x"}], dict(DEFAULT_RULE_FIELDS))
         assert rules[0].part_turn == 0 and rules[0].values()["partStates"] == "起立" and rules[0].values()["partChange"] is True
         s = self.settings()
         items = select(self.flow(), s, rules, (), ())
-        assert build_lines(items, s.format("速報"), Moment(0)) == ["C1|ブーム 伏せ→起立|ブーム 起立 90°"]
+        assert build_lines(items, s.format("速報"), Moment(0)) == ["K1|ブーム 伏せ→起立|ブーム 起立・右 90°"]
+
+
+# ---- 可動部の状態 ----------------------------------------------------------------------------------------------
 
 
 class TestBoard:
-    """「可動部の状態」: things a day by state, 平常との差, the rose, the changes."""
+    """「可動部の状態」: いまの一覧, things a day by state with 平常との差, the changes."""
 
     @staticmethod
-    def part():
-        return PartDef("ブーム", "boom", ("起立", "伏せ", "格納"), direction=True)
+    def defs():
+        return plan_of(PLAN).recorded()
 
     def test_a_thing_counts_once_a_day_by_its_latest_record(self):
         from mikage.core.obs.part_stats import UNSAID, part_board
 
-        boom = lambda state="", d=None: (PartValue("boom", "ブーム", state, d),)  # noqa: E731
+        boom = lambda state="", a=None: (PartValue("boom", "ブーム", state, a),)  # noqa: E731
         records = [
             obs(id="a1", object_id="A", image_time=day(1), parts=boom("伏せ", 0.0)),
             obs(id="a1b", object_id="A", image_time=day(1) + 3_600_000, parts=boom("起立", 10.0)),  # the latest of day 1
             obs(id="b1", object_id="B", image_time=day(1), parts=boom("起立", 95.0)),
             obs(id="c1", object_id="C", image_time=day(1)),  # 記録なし
-            obs(id="a3", object_id="A", image_time=day(3), parts=boom("格納", 182.0)),
+            obs(id="a3", object_id="A", image_time=day(3), parts=boom("格納", 180.4)),
             obs(id="x3", object_id="", image_time=day(3), parts=boom("点検中")),  # a state not offered, no thing
             obs(id="gone", object_id="D", image_time=day(3), present=False),  # 消失: not counted
             obs(id="del", object_id="E", image_time=day(3), parts=boom("起立"), deleted_at=day(4)),
         ]
-        board = part_board(records, self.part(), "day", start=day(1) - 3_600_000, end=day(3))
+        part = self.defs()[0]
+        board = part_board(records, part, "day", start=day(1) - 3_600_000, end=day(3))
         assert len(board.starts) == 3 and board.records == 6 and board.things == 4
         assert board.states == ["起立", "伏せ", "格納", "点検中", UNSAID]
         assert board.counts == {"起立": [2, 0, 0], "伏せ": [0, 0, 0], "格納": [0, 0, 1], "点検中": [0, 0, 1], UNSAID: [1, 0, 0]}
-        assert board.total(0) == 3 and board.color_of(UNSAID) is None and board.color_of("起立") == self.part().color_of("起立")
-        # The rose: 北 (10°), 東 (95°), 南 (182°).
-        assert board.rose["起立"][0] == 1 and board.rose["起立"][4] == 1 and board.rose["格納"][8] == 1 and board.directions() == 3
-        # The changes of A: 伏せ→起立 (and a turn under 30° is not one), then 起立→格納 with a turn.
-        assert [(c.record.id, c.what) for c in board.changes] == [
-            ("a3", "起立→格納・向き 10°→182°"), ("a1b", "伏せ→起立")]
+        assert board.total(0) == 3 and board.color_of(UNSAID) is None and board.color_of("起立") == part.color_of("起立")
+        assert [(c.record.id, c.part, c.what) for c in board.changes] == [
+            ("a3", "ブーム", "起立→格納・角度 右 10°→後ろ"), ("a1b", "ブーム", "伏せ→起立")]
 
     def test_the_latest_day_against_the_normal_ones(self):
         from mikage.core.obs.part_stats import part_board
 
-        records = [obs(id=f"{t}{d}", object_id=t, image_time=day(d), parts=(PartValue("boom", "ブーム", "起立" if d < 10 or t in "AB" else "伏せ"),))
+        records = [obs(id=f"{t}{d}", object_id=t, image_time=day(d),
+                       parts=(PartValue("boom", "ブーム", "起立" if d < 10 or t in "AB" else "伏せ"),))
                    for d in range(1, 11) for t in "ABCDE"]
-        board = part_board(records, self.part(), "day")
+        board = part_board(records, self.defs()[0], "day")
         rising = {t.key: t for t in board.trends}
         assert [t.key for t in board.trends] == ["起立", "伏せ", "格納"]
         assert rising["起立"].latest == 2 and rising["起立"].normal == 5 and rising["伏せ"].latest == 3 and rising["伏せ"].surge
-        # Weeks: one step a week.
-        assert len(part_board(records, self.part(), "week").starts) in (2, 3)
+        assert len(part_board(records, self.defs()[0], "week").starts) in (2, 3)
 
     def test_records_before_the_period_say_what_it_was(self):
         from mikage.core.obs.part_stats import part_board
 
         records = [obs(id="a1", object_id="A", image_time=day(1), parts=(PartValue("boom", "ブーム", "伏せ"),)),
                    obs(id="a5", object_id="A", image_time=day(5), parts=(PartValue("boom", "ブーム", "起立"),))]
-        board = part_board(records, self.part(), start=day(4))
+        board = part_board(records, self.defs()[0], start=day(4))
         assert board.records == 1 and [c.what for c in board.changes] == ["伏せ→起立"]
-        assert part_board([], self.part()).starts == []
+        assert part_board([], self.defs()[0]).starts == []
+
+    def test_the_things_now_and_what_changed(self):
+        from mikage.core.obs.part_stats import classes_with_parts, now_table, part_changes
+
+        hatch = lambda s: PartValue("hatch1", "ハッチ 1", s)  # noqa: E731
+        records = [
+            obs(id="a1", object_id="A", object_name="第一", image_time=day(1), parts=(hatch("閉"), PartValue("boom", "ブーム", "伏せ"))),
+            obs(id="a2", object_id="A", object_name="第一", image_time=day(5), parts=(hatch("開"),)),
+            obs(id="b1", object_id="B", object_name="第二", image_time=day(2), parts=(hatch("閉"),)),
+            obs(id="b2", object_id="B", object_name="第二", image_time=day(6), present=False),
+            obs(id="c1", object_id="C", object_name="第三", image_time=day(1), parts=(hatch("開"),)),
+        ]
+        rows = now_table(records, self.defs(), start=day(4))
+        assert [(r.name, r.record.id) for r in rows] == [("第一", "a2")]
+        [row] = rows
+        assert row.values == {"hatch1": hatch("開")} and row.changes == {"hatch1": "閉→開"}
+        everything = now_table(records, self.defs())
+        assert [(r.name, r.record.id, r.changes) for r in everything] == [("第一", "a2", {"hatch1": "閉→開"}), ("第三", "c1", {}),
+                                                                          ("第二", "b1", {})]
+        assert [(c.record.id, c.part, c.what) for c in part_changes(records, self.defs())] == [("a2", "ハッチ 1", "閉→開")]
+        assert classes_with_parts(classes()) == [CRANE_SHIP]
 
 
 def test_the_analysis_and_the_data_chat_read_the_parts_table():
@@ -684,5 +729,5 @@ def test_the_analysis_and_the_data_chat_read_the_parts_table():
     assert suggest_join(parts, records) == ("OBS_ID", "OBS_ID")
     schema = schema_of(offered_tables(tables))
     shown = schema.of("obsPart")
-    assert [c for c, _ in shown.columns] == ["OBS_ID", "PART_NAME", "PART_STATE", "DIRECTION", "LENGTH_M", "PART_VALUE"]
+    assert [c for c, _ in shown.columns] == ["OBS_ID", "PART_NAME", "PART_STATE", "PART_ANGLE", "PART_VALUE"]
     assert "観測記録と記録IDで結ぶ" in shown.title

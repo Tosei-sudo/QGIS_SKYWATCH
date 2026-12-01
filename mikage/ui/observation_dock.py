@@ -50,6 +50,7 @@ from .note_assist import NoteAssist
 from .org_widgets import OrgField
 from .part_editor import PartsEditor
 from .parts_chart import PartsChart
+from .plan_view import PlanView
 from .text_assist_ui import NoteFields, NoteTidy
 from .list_views import ListViews, MenuToolButton, column_menus
 from .menu_choice import MenuChoice
@@ -174,7 +175,7 @@ class ObservationDock(
         self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData())
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
-                                    lambda: self.active and not self.area_mode and not self.rear and self.part_measuring is None, self.escape,
+                                    lambda: self.active and not self.area_mode and not self.rear, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
         self.tool.deactivated.connect(self._tool_gone)
@@ -564,9 +565,8 @@ class ObservationDock(
         self.confidence_select = QComboBox()
         self.confidence_select.currentIndexChanged.connect(lambda _i: self._render_confidence())
         f.addRow(tr("確度"), self.confidence_select)
-        # 可動部 (2026-12-01): the class's movable parts' states, directions and numbers (ui/obs_dock/parts.py).
+        # 可動部 (2026-12-01, 作り直し): the plan of the class, its parts' states and angles (ui/obs_dock/parts.py).
         self.parts_editor = PartsEditor()
-        self.parts_editor.measure.connect(self.measure_part)
         fp.addWidget(self.parts_editor)
         fp.addStretch(1)
         # Its tab is there while the class has parts (the editor hides itself when it has none), its name counts them.
@@ -617,8 +617,7 @@ class ObservationDock(
         self.length_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_candidates(), self._render_form_tabs()))
         self.heading_input = QLineEdit()
         self.heading_input.setToolTip(tr("北から時計回り、後端→前端"))
-        self.heading_input.textEdited.connect(lambda _t: (self._render_candidates(), self.parts_editor.set_heading(self._number(self.heading_input))))
-        self.heading_input.textEdited.connect(lambda _t: self._render_form_tabs())
+        self.heading_input.textEdited.connect(lambda _t: (self._render_candidates(), self._render_form_tabs()))
         self.width_input = QLineEdit()
         self.width_input.setToolTip(tr("側面から側面まで（向きに直角）"))
         self.width_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_form_tabs()))
@@ -854,13 +853,17 @@ class ObservationDock(
         self.steps_table.cellClicked.connect(self._step_clicked)
         self.steps_table.cellDoubleClicked.connect(self._step_double_clicked)
         self.steps_columns = column_menus("observation-steps", self.steps_table, self)
-        # 可動部の推移 (2026-12-01): the thing's parts along its images (shown when it has some).
+        # 可動部の推移 (2026-12-01): the thing's plan as its latest record says it, and its parts along its images
+        # (shown when it has some).
         self.flow_parts_label = plain_label(QLabel())
         self.flow_parts_label.setStyleSheet("font-weight: bold;")
+        self.flow_plan = PlanView(max_height=150, min_height=80)
+        self.flow_plan.hide()
         self.flow_parts = PartsChart()
         fl.addLayout(head)
         fl.addWidget(self.flow_strip)
         fl.addWidget(self.flow_parts_label)
+        fl.addWidget(self.flow_plan)
         fl.addWidget(self.flow_parts)
         fl.addWidget(self.steps_table)
         # 「このモノの詳細」 (ui/fold.py): closed again when another thing is chosen (records.py `choose`).

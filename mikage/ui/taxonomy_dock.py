@@ -39,15 +39,16 @@ from qgis.PyQt.QtWidgets import (
 from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_url
 from ..core.obs.api import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, kind_of, level_name, member_names, member_photos_at, member_specs_at,
-    name_label_of, parts_at, path_of, photos_at, same_name, spec_text, specs_at, within,
+    name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, plan_at, state_sets, template_of,
 )
 from ..core.organizations import MEMBER
 from ..qgis_io.context import PluginContext
 from . import shortcuts
-from .docks import PluginDock, plain_tip
+from .docks import PluginDock, plain_label, plain_tip
 from .list_views import MenuToolButton
 from .org_widgets import OrgField
-from .part_def_dialog import PartDefDialog
+from .plan_editor import PlanEditorDialog
+from .plan_view import PlanView
 from .flow_layout import FlowLayout
 from .fold import Fold
 
@@ -236,23 +237,33 @@ class TaxonomyDock(PluginDock):
         self.activities_input = QLineEdit()
         self.activities_input.setToolTip(tr("この分類以下で選べる活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
         f.addRow(tr("活動"), self.activities_input)
-        # 可動部 (2026-12-01): the class's movable parts (クレーンのブーム), with those of the classes above it.
-        self.parts_box = QGroupBox(tr("可動部"))
-        self.parts_box.setToolTip(tr("この分類（と下位の分類）のモノの動く部分。記録のフォームで状態・向き・数値を入力する"))
+        # 可動部 (2026-12-01, 作り直し): the class's plan (平面図) and its movable parts, or the one of a class above it.
+        self.parts_box = QGroupBox(tr("可動部（平面図）"))
+        self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）のモノを上から見た図と、その動く部分"
+                                     "（ドア・ハッチ・ブームなど）。記録のフォームで部品を押して状態を入れる"))
         self.parts_layout = QVBoxLayout(self.parts_box)
-        self.parts_list = QWidget()
-        self.parts_rows = QVBoxLayout(self.parts_list)
-        self.parts_rows.setContentsMargins(0, 0, 0, 0)
-        self.parts_layout.addWidget(self.parts_list)
+        self.plan_preview = PlanView(max_height=160, min_height=70)
+        self.plan_preview.hide()
+        self.parts_layout.addWidget(self.plan_preview)
+        self.parts_text = plain_label(QLabel())
+        self.parts_text.setWordWrap(True)
+        self.parts_layout.addWidget(self.parts_text)
         self.parts_note = QLabel()
         self.parts_note.setWordWrap(True)
         self.parts_note.setStyleSheet("color: #57606a;")
         self.parts_layout.addWidget(self.parts_note)
-        self.add_part_button = self._button(tr("＋ 可動部を追加…"), tr("動く部分（ブーム・ランプなど）と、記録する状態・向き・数値"), self.add_part)
-        self.parts_layout.addWidget(self.add_part_button)
+        row = QHBoxLayout()
+        self.edit_plan_button = self._button(tr("平面図を作る…"), tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"),
+                                             self.edit_plan)
+        self.remove_plan_button = self._button(tr("この分類の平面図を消す"), tr("この分類の平面図をなくす（上位の分類に平面図があればそれを使う。"
+                                                                          "記録済みの値は残る）"), self.remove_plan)
+        row.addWidget(self.edit_plan_button)
+        row.addWidget(self.remove_plan_button)
+        row.addStretch(1)
+        self.parts_layout.addLayout(row)
         f.addRow(self.parts_box)
-        #: The class's own parts as shown (saved with 「変更」, and at once when one is added, changed or removed).
-        self._own_parts: list = []
+        #: The class's own plan as shown (saved with 「変更」, and at once when it is drawn or removed).
+        self._own_plan = None
         self.specs_box = QGroupBox(tr("諸元"))
         self.specs_form = QFormLayout(self.specs_box)
         f.addRow(self.specs_box)
@@ -663,70 +674,62 @@ class TaxonomyDock(PluginDock):
     # ---- 可動部 (2026-12-01) ---------------------------------------------------
 
     def _render_parts(self, taxa, t: Taxon) -> None:
-        """The class's parts: its own (編集・削除), then those it has from the classes above it (shown, changed there)."""
+        """The class's plan: its own (編集・消す), else the one of the nearest class above it (shown, made its own here)."""
         path = list(t.path)
-        self._own_parts = list(t.parts or [])
-        while self.parts_rows.count():
-            item = self.parts_rows.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.setParent(None)
-                w.deleteLater()
-        for p, at in parts_at(taxa, path):
-            row = QWidget()
-            line = QHBoxLayout(row)
-            line.setContentsMargins(0, 0, 0, 0)
-            mine = kind_of(at) == kind_of(path)
-            text = QLabel(f"<b>{p.name}</b>　{p.summary()}" + ("" if mine else self.tr("（上位の分類「{c}」）").format(c=at[-1])))
-            text.setWordWrap(True)
-            if not mine:
-                text.setStyleSheet("color: #57606a;")
-                text.setToolTip(self.tr("上位の分類「{c}」の可動部（変えるには上位の分類で。同じ名前で追加するとこの分類以下だけ置き換え）")
-                                .format(c=kind_of(at)))
-            line.addWidget(text, 1)
-            if mine:
-                line.addWidget(self._button(self.tr("編集"), self.tr("この可動部の名前・状態・向き・数値を変更"),
-                                            lambda p=p: self.edit_part(p)))
-                line.addWidget(self._button(self.tr("削除"), self.tr("この分類の可動部から外す（記録済みの値は残る）"),
-                                            lambda p=p: self.remove_part(p)))
-            self.parts_rows.addWidget(row)
-        if not parts_at(taxa, path):
-            self.parts_rows.addWidget(QLabel(self.tr("なし")))
+        self._own_plan = t.plan
+        plan, at = plan_at(taxa, path)
+        mine = plan is not None and kind_of(at) == kind_of(path)
+        self.plan_preview.set_plan(plan, front_of(path))
+        self.plan_preview.setVisible(plan is not None)
+        if plan is None:
+            self.parts_text.setText(self.tr("なし"))
+        else:
+            parts = plan.recorded()
+            listed = "、".join(f"{p.name}（{p.summary()}）" for p in parts) or self.tr("記録する部品なし")
+            whose = "" if mine else self.tr("上位の分類「{c}」の平面図。").format(c=kind_of(at))
+            self.parts_text.setText(f"{whose}{listed}")
+        self.edit_plan_button.setText(self.tr("平面図を編集…") if mine else self.tr("この分類用に作る…") if plan is not None
+                                      else self.tr("平面図を作る…"))
+        self.edit_plan_button.setToolTip(
+            self.tr("平面図と部品・状態を変える") if mine else
+            self.tr("上位の分類の平面図をもとに、この分類（と下位の分類）だけの平面図を作る（部品の ID は引き継ぐので、記録は上位の分類と一緒に数えられる）")
+            if plan is not None else self.tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"))
+        self.remove_plan_button.setVisible(mine)
         notes = []
         store = self.book.taxonomy_store
         lacks = getattr(store, "lacks", None)
         try:
-            missing = lacks("parts") if callable(lacks) else None
+            missing = lacks("plan") if callable(lacks) else None
         except Exception:  # noqa: BLE001 (said when saved)
             missing = None
         if missing:
-            notes.append(self.tr("共有の分類テーブルに {f} がないため、可動部は保存されない（管理者に連絡）").format(f=missing))
+            notes.append(self.tr("共有の分類テーブルに {f} がないため、平面図は保存されない（管理者に連絡）").format(f=missing))
         if not self.book.keeps_parts():
             notes.append(self.tr("観測記録の保存先に可動部の表（parts）がないため、記録のフォームには出ない（管理者に連絡: TBL_OBS_PART）"))
         self.parts_note.setText("\n".join(notes))
         self.parts_note.setVisible(bool(notes))
 
-    def add_part(self) -> None:
-        """「＋ 可動部を追加…」: a part of this class (saved at once, with what is typed in the form)."""
-        if self.book is None or not self.selected:
+    def edit_plan(self) -> None:
+        """「平面図を作る…・編集…・この分類用に作る…」: the plan drawn (saved at once, with what is typed in the form)."""
+        t = self._taxon()
+        if self.book is None or t is None or self.member:
             return
-        dialog = PartDefDialog(None, tuple(p.name for p in self._own_parts), self)
+        taxa = self.book.taxonomy()
+        path = list(t.path)
+        plan, _at = plan_at(taxa, path)
+        photos = []
+        refs, _whose = photos_at(taxa, path)
+        for i, ref in enumerate(refs):
+            pixmap = self._pixmap(ref)
+            if pixmap is not None:
+                photos.append((self.tr("参考写真 {n}").format(n=i + 1), pixmap))
+        dialog = PlanEditorDialog(plan, kind_of(path), front_of(path), template_of(path), state_sets(taxa), photos, self)
         if dialog.exec():
-            part = dialog.result_part()
-            if part is not None:
-                self._own_parts.append(part)
-                self.apply()
+            self._own_plan = dialog.result_plan()
+            self.apply()
 
-    def edit_part(self, part) -> None:
-        dialog = PartDefDialog(part, tuple(p.name for p in self._own_parts), self)
-        if dialog.exec():
-            changed = dialog.result_part()
-            if changed is not None:
-                self._own_parts = [changed if p.id == part.id else p for p in self._own_parts]
-                self.apply()
-
-    def remove_part(self, part) -> None:
-        self._own_parts = [p for p in self._own_parts if p.id != part.id]
+    def remove_plan(self) -> None:
+        self._own_plan = None
         self.apply()
 
     def _filter_obs(self) -> None:
@@ -745,7 +748,7 @@ class TaxonomyDock(PluginDock):
         parent = path_of(self.parent_select.currentData() or "")
         specs = {k: e.text().strip() for k, e in self._spec_inputs.items() if e.text().strip()}
         own = {"levels": _split(self.levels_input.text()), "name_label": self.label_input.text().strip(), "specs": specs,
-               "activities": _split(self.activities_input.text()), "parts": list(self._own_parts) or None}
+               "activities": _split(self.activities_input.text()), "plan": self._own_plan}
         self.selected = kind_of([*parent, name])
         self.obs.do(self.tr("分類の変更"), lambda b: b.update_class(path, name=name, parent=parent, **own))
 

@@ -63,7 +63,7 @@ RECORD_SOURCES = (
     "buildingId",
     # The 分類 ID of its kind's class and the 個体 ID of the individual it names (core/obs/class_ids.py, 2026-12-01).
     "classId", "memberId",
-    # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, dir, len, value, base}; CSV 「ブーム 起立 45°／ランプ 上げ」.
+    # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
 )
 #: Of the file, the same for every record.

@@ -7,19 +7,12 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Optional
 
-from dataclasses import replace
-
 from ...core.obs.api import (
     area_label, box_ring, local_time, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
-    unseen_label, path_of, quantity_mark, match_parts, OTHER_STATE_COLOR, parts_text, turned,
+    unseen_label, path_of, quantity_mark,
 )
 from ...qgis_io import settings
-from ..obs_overlay import Mark, PartLine, Scene, color_of
-
-#: A part's line without a state (only its direction): dark grey.
-NO_STATE_COLOR = "#1f2937"
-#: How far (°) a part turned since the image before for an arc to show it.
-TURN_SHOWN = 30.0
+from ..obs_overlay import Mark, Scene, color_of
 
 
 @lru_cache(maxsize=20000)
@@ -94,7 +87,6 @@ class OverlayPart:
         waiting = self.waiting_ids()
         sending = self.sending_ids()
         dragged = self.dragging[0] if self.dragging else None
-        self._parts_before = self._records_before(living, image.id)
         for o in living:
             if o.image_id != image.id or o.id == dragged:
                 continue  # the one dragged follows the pointer (_live_scene)
@@ -109,54 +101,9 @@ class OverlayPart:
         sure = f"（{o.confidence}）" if o.confidence and o.confidence != surest else ""
         late = self.tr("（送信中）") if o.id in sending else self.tr("（送信待ち）") if o.id in waiting else ""
         ends, outline = _shape(lon, lat, o.length, o.width, o.heading)
-        parts, sub = self._part_lines(o, lon, lat)
         return Mark("obs", lon, lat, color(o.kind), f"{o.object_name}{quantity_mark(o)}{what}{sure}{late}", o.present, ring_of.get(o.confidence or ""),
                     ends=None if o.unseen else ends, heading=o.heading, editing=o.id == editing,
-                    key=o.id, outline=outline if o.present else None, reported=o.id in self.reported, unseen=bool(o.unseen),
-                    parts=parts, sub=sub)
-
-    @staticmethod
-    def _records_before(living, image_id: str) -> dict:
-        """For each thing with parts on this image, its record seen last before this image (by the record's id)."""
-        here = {o.object_id: o for o in living if o.image_id == image_id and o.parts and o.image_time is not None}
-        if not here:
-            return {}
-        best: dict = {}
-        for o in living:
-            mine = here.get(o.object_id)
-            if (mine is None or o.id == mine.id or not o.present or not o.parts or o.image_time is None
-                    or o.image_time >= mine.image_time):
-                continue
-            if o.object_id not in best or o.image_time > best[o.object_id].image_time:
-                best[o.object_id] = o
-        return {here[k].id: v for k, v in best.items()}
-
-    def _part_lines(self, o, lon: float, lat: float) -> tuple:
-        """A record's parts on the map (lines in their states' colours, where they pointed before) and what it says of them."""
-        if not o.parts or not o.present or self.book is None:
-            return (), ""
-        defs = self._once(f"parts:{o.kind}", lambda: self.book.parts_for(o.kind))
-        by_id = match_parts(o.parts, defs)
-        known = {id(v): d for d in defs for v in [by_id.get(d.id)] if v is not None}
-        before = getattr(self, "_parts_before", {}).get(o.id)
-        earlier = match_parts(before.parts, defs) if before is not None else {}
-        lines = []
-        for said in o.parts:
-            # A direction without a length: a short mark that way (its size on the screen, SHORT_PART_PX).
-            short = said.direction is not None and not said.length
-            v = replace(said, length=10.0) if short else said
-            tip = v.tip(lon, lat)
-            if tip is None:
-                continue
-            d = known.get(id(said))
-            color = (d.color_of(v.state) if d is not None else OTHER_STATE_COLOR) if v.state else NO_STATE_COLOR
-            last = earlier.get(d.id) if d is not None else None
-            previous, turn = None, False
-            if last is not None and last.direction is not None:
-                previous = replace(v, direction=last.direction).tip(lon, lat)
-                turn = turned(v.direction, last.direction) >= TURN_SHOWN
-            lines.append(PartLine(v.root(lon, lat), tip, color, previous, turn, short))
-        return tuple(lines), parts_text([by_id[d.id] for d in defs if d.id in by_id] + [v for v in o.parts if id(v) not in known], defs)
+                    key=o.id, outline=outline if o.present else None, reported=o.id in self.reported, unseen=bool(o.unseen))
 
     def _live_scene(self) -> Scene:
         """What follows the pointer (painted over the picture each time): the place clicked, the line or area being made, a record dragged."""
@@ -184,12 +131,7 @@ class OverlayPart:
                 s.area_pending = box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)])
             elif self.area_corner:
                 s.pending = self.area_corner
-        if self.part_measuring is not None and self.part_measuring[1] is not None:
-            # A part measured: its root, and the line to the pointer with its direction and length.
-            s.first = self.part_measuring[1]
-            s.cursor = self.cursor
-            s.rubber_label = self._part_label()
-        elif self.rear:
+        if self.rear:
             s.first = self.rear
             s.placed = list(self.placed)
             if self.placed:

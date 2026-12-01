@@ -1,8 +1,9 @@
 """
-「可動部の推移」 (このモノの流れ, 2026-12-01; core/obs/parts.py): a thing's movable parts along its images. One row of
-bands a part with states (its state's colour; hatched grey where the image's record says nothing of it: 記録なし),
-its direction as dots from 北 0° down to 北 360° (the thing's own 向き dashed), its number as dots with their values.
-The images are placed by their time, as the flow's strip above.
+「可動部の推移」 (このモノの流れ, 2026-12-01, 作り直し; core/obs/parts.py): a thing's movable parts along its images.
+One row of bands a part with states (its state's colour; hatched grey where the image's record says nothing of it:
+記録なし), a turning part's angle as dots from 前 0° (右 90°, 後ろ 180°, 左 270°) down to 前 360°, its number as dots
+with their values. The images are placed by their time, as the flow's strip above; the thing's plan as its latest
+record says it is above them (ui/obs_dock/view.py).
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ DOT = "#1f2937"
 
 LEFT = 92
 RIGHT = 14
-DIRECTION_H = 120
+ANGLE_H = 120
 VALUE_H = 70
 AXIS_H = 18
 
@@ -37,7 +38,7 @@ class _Column:
 
 
 def parts_summary(records: Sequence[Observation], defs: Sequence[PartDef]) -> str:
-    """「ブーム 起立 4 回／伏せ 3 回／記録なし 1 回・最新: 起立 45°」 for the first part with states (else its latest)."""
+    """「ハッチ 1 開 4 回／閉 3 回／記録なし 1 回・最新: 開」 for the first part with states (else its latest)."""
     seen = [o for o in records if o.present]
     if not seen or not defs:
         return ""
@@ -121,7 +122,7 @@ class PartsChart(QWidget):
     def _height(self) -> int:
         h = 6
         h += self._band() * sum(1 for d in self.defs if d.states) + (6 if any(d.states for d in self.defs) else 0)
-        h += (DIRECTION_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.direction)
+        h += (ANGLE_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.turns)
         h += (VALUE_H + 8 + self._title_h()) * sum(1 for d in self.defs if d.value_name)
         return h + AXIS_H + 18 * len(self._legend_rows(max(self.width(), 200))) + 4
 
@@ -177,42 +178,33 @@ class PartsChart(QWidget):
             y += band
         if any(d.states for d in self.defs):
             y += 6
-        for d in [d for d in self.defs if d.direction]:
+        for d in [d for d in self.defs if d.turns]:
             p.setFont(font)
             p.setPen(QColor(TEXT))
             p.drawText(QRectF(8, y, width - 16, title_h), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                       f"{d.name}の向き（北から時計回り。破線はモノの向き）")
+                       f"{d.name}の角度（前から時計回り）")
             y += title_h
-            top, bottom = y + 6, y + DIRECTION_H - 4
+            top, bottom = y + 6, y + ANGLE_H - 4
 
-            def yd(deg: float) -> float:
+            def ya(deg: float) -> float:
                 return top + (deg % 360) / 360 * (bottom - top)
 
             p.setFont(small)
-            for deg, name in ((0, "北 0°"), (90, "東 90°"), (180, "南 180°"), (270, "西 270°"), (360, "北 360°")):
+            for deg, name in ((0, "前 0°"), (90, "右 90°"), (180, "後ろ 180°"), (270, "左 270°"), (360, "前 360°")):
                 yy = top + deg / 360 * (bottom - top)
                 p.setPen(QPen(QColor(GRID), 1))
                 p.drawLine(QPointF(LEFT, yy), QPointF(width - RIGHT, yy))
                 p.setPen(QColor(MUTED))
                 p.drawText(QRectF(0, yy - 8, LEFT - 8, 16), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), name)
-            # The thing's own 向き (船首), dashed, where recorded.
-            heads = [(x, c.record.heading) for x, c in zip(xs, self.columns) if c.record.present and c.record.heading is not None]
-            pen = QPen(QColor(MUTED), 1)
-            pen.setDashPattern([4, 3])
-            p.setPen(pen)
-            for (x0, h0), (x1, h1) in zip(heads, heads[1:]):
-                p.drawLine(QPointF(x0, yd(h0)), QPointF(x1, yd(h1)))
-            if len(heads) == 1:
-                p.drawLine(QPointF(heads[0][0] - 10, yd(heads[0][1])), QPointF(heads[0][0] + 10, yd(heads[0][1])))
-            points = [(x, c.values[d.id]) for x, c in zip(xs, self.columns) if d.id in c.values and c.values[d.id].direction is not None]
+            points = [(x, c.values[d.id]) for x, c in zip(xs, self.columns) if d.id in c.values and c.values[d.id].angle is not None]
             p.setPen(QPen(QColor("#8c959f"), 1.5))
             for (x0, v0), (x1, v1) in zip(points, points[1:]):
-                p.drawLine(QPointF(x0, yd(v0.direction)), QPointF(x1, yd(v1.direction)))
+                p.drawLine(QPointF(x0, ya(v0.angle)), QPointF(x1, ya(v1.angle)))
             for x, v in points:
                 p.setPen(QPen(QColor("white"), 1.5))
                 p.setBrush(QBrush(QColor(d.color_of(v.state) if v.state else DOT)))
-                p.drawEllipse(QPointF(x, yd(v.direction)), 4.5, 4.5)
-            y += DIRECTION_H + 8
+                p.drawEllipse(QPointF(x, ya(v.angle)), 4.5, 4.5)
+            y += ANGLE_H + 8
         for d in [d for d in self.defs if d.value_name]:
             p.setFont(font)
             p.setPen(QColor(TEXT))

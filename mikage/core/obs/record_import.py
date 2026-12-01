@@ -55,7 +55,7 @@ TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("lat", "緯度（点がないとき）", ("緯度", "LAT", "lat", "latitude", "y")),
 ]
 LABELS = {k: label for k, label, _names in TARGETS}
-#: The 「column」 of `parts` that stands for the columns 「ブーム.状態」「ブーム.向き（度）」… (as 標準（CSV） writes them).
+#: The 「column」 of `parts` that stands for the columns 「ブーム.状態」「ブーム.角度（度）」… (as 標準（CSV） writes them).
 PART_COLUMNS = "*"
 #: Within this many metres, a new row of the same image, class and name (or no name) is the record already there.
 SAME_PLACE_M = 5.0
@@ -184,7 +184,7 @@ def _get(row: SourceRow, mapping: dict[str, str], key: str) -> Any:
     return row.values.get(column) if column else None
 
 
-_PART_WHATS = {"direction": "向き", "length": "長さ", "value": "数値"}
+_PART_WHATS = {"angle": "角度", "value": "数値"}
 
 
 def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef], problems: list[str],
@@ -205,12 +205,12 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
         for name in names:
             cells = {what: row.values.get(c) for (n, what), c in columns.items() if n == name}
             numbers: dict[str, Optional[float]] = {}
-            for what in ("direction", "length", "value"):
+            for what in ("angle", "value"):
                 n, ok = _number(cells.get(what))
                 if not ok:
                     problems.append(f"{name}の{_PART_WHATS[what]}が数でない")
                 numbers[what] = n
-            value = PartValue("", name, _text(cells.get("state")), numbers["direction"], numbers["length"], numbers["value"])
+            value = PartValue("", name, _text(cells.get("state")), numbers["angle"], numbers["value"])
             if value.says():
                 said.append(value)
         spoken = set(names)
@@ -230,9 +230,12 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
             continue
         if v.state and d.states and v.state not in d.states:
             warnings.append(f"{d.name}の状態「{v.state}」は分類の状態（{'・'.join(d.states)}）にない")
-        direction = None if v.direction is None else (v.direction % 360 + 360) % 360
-        length = v.length if v.length is not None and v.length > 0 else None
-        out.append(replace(v, part_id=d.id, name=d.name, direction=direction, length=length))
+        if v.angle is not None and not d.turns:
+            warnings.append(f"{d.name}は回る部品でない（角度は取り込まない）")
+        angle = None if v.angle is None or not d.turns else (v.angle % 360 + 360) % 360
+        value = replace(v, part_id=d.id, name=d.name, angle=angle)
+        if value.says():
+            out.append(value)
     return tuple(out), spoken
 
 
@@ -355,7 +358,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
         was = by_id.get(record_id) if record_id else None
         # Its parts: of the class it will be of (the row's, else the record's).
         part_kind = kind if was is None or mapping.get("kind") else was.kind
-        defs = definitions_at(list(taxonomy), path_of(part_kind)) if taxonomy and part_kind else []
+        defs = [d for d in definitions_at(list(taxonomy), path_of(part_kind)) if d.records()] if taxonomy and part_kind else []
         said_parts, spoken = _row_parts(row, mapping, defs, problems, warnings)
         if was is not None:
             if problems:
