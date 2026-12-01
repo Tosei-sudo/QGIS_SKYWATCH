@@ -68,6 +68,9 @@ class RecordQuery:
     building_ids: tuple = ()
     #: Of these classes (each a kind `A > B`, with what is below it); any of them.
     kinds: tuple = ()
+    #: With `kinds`: the 分類 ID of those classes and the classes below (ObservationBook.fetch adds them): a record kept
+    #: with a path no longer the class's (a rename not written to it) is of them too.
+    class_ids: tuple = ()
     #: The period (ms, inclusive; None open) of a time (BASES).
     basis: str = "image"
     start: Optional[float] = None
@@ -93,7 +96,8 @@ class RecordQuery:
         if self.lists and not (o.id in self.ids or o.image_id in self.image_ids or o.object_id in self.object_ids
                                or o.object_name in self.names or (o.building_id and o.building_id in self.building_ids)):
             return False
-        if self.kinds and not any(within(o.kind, path_of(k)) for k in self.kinds):
+        if self.kinds and not (any(within(o.kind, path_of(k)) for k in self.kinds)
+                               or (o.class_id and o.class_id in self.class_ids)):
             return False
         if self.start is not None or self.end is not None:
             t = basis_time(o, self.basis)
@@ -125,11 +129,7 @@ class RecordQuery:
         if self.living and has("deleted"):
             ands.append(f"{fields['deleted']} IS NULL")
         if self.kinds and has("kind"):
-            k = fields["kind"]
-            parts = []
-            for kind in dict.fromkeys(kind_of(path_of(x)) for x in self.kinds):
-                parts += [f"{k} = {quote(kind)}", f"{k} LIKE '{like_text(kind)} > %' ESCAPE '\\'"]
-            ands.append("(" + " OR ".join(parts) + ")")
+            ands.append(kind_condition(fields, self.kinds, self.class_ids if has("classId") else ()))
         if self.start is not None or self.end is not None:
             ands += self._period(fields, types)
         if self.observers and has("recordedBy"):
@@ -161,6 +161,23 @@ class RecordQuery:
             return [timed]
         untimed = " AND ".join([f"{image} IS NULL", *_between(created, types.get(created), self.start, self.end)])
         return [f"(({timed}) OR ({untimed}))"]
+
+
+#: The most 分類 ID a kind's condition asks for (a large branch: its records by their kinds only).
+MAX_CLASS_IDS = 300
+
+
+def kind_condition(fields: dict, kinds: Iterable[str], class_ids: Iterable[str] = ()) -> str:
+    """The where of some classes (with those below): the kind is one of them or below; or the 分類 ID is one of `class_ids`."""
+    k = fields["kind"]
+    parts = []
+    for kind in dict.fromkeys(kind_of(path_of(x)) for x in kinds):
+        parts += [f"{k} = {quote(kind)}", f"{k} LIKE '{like_text(kind)} > %' ESCAPE '\\'"]
+    ids = [i for i in dict.fromkeys(class_ids) if i]
+    if ids and len(ids) <= MAX_CLASS_IDS:
+        c = fields["classId"]
+        parts += [f"{c} IN ({','.join(quote(v) for v in ids[i:i + IN_CHUNK])})" for i in range(0, len(ids), IN_CHUNK)]
+    return "(" + " OR ".join(parts) + ")"
 
 
 def grown(box: Sequence[float], metres: float) -> tuple:

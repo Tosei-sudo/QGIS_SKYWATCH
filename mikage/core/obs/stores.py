@@ -22,11 +22,13 @@ from ..together import read_together
 from ..util import is_number, js_string, ms_of
 from .ai_origin import AREA_ROLES, RECORD_ROLES, origin_values, read_origin
 from .areas import AreaStoreConfig, CheckedArea
+from .class_ids import ClassMark
 from .flows import now_ms, time_key
 from .model import Observation, ObservationStoreConfig, kept_quantity
-from .scope import RecordQuery, envelope, merged, time_condition
+from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
 from .taxonomy import (
     ALIAS_FIELD, FIELDS_ROW, Member, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
+    with_ids, within,
     segment_name, spec_fields_of, specs_of, split_list, taxa_from_json,
 )
 
@@ -194,6 +196,7 @@ class LocalObservationStore:
                 pixel_x=r.get("PIXEL_X"), pixel_y=r.get("PIXEL_Y"), image_file=r.get("IMAGE_FILE") or "",
                 satellite=r.get("SATELLITE") or "", quantity=_quantity_of(r.get("QUANTITY")) if not unseen and r.get("PRESENT") != 0 else None,
                 ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
+                class_id=r.get("CLASS_ID") or "", member_id=r.get("MEMBER_ID") or "",
             ))
         return out
 
@@ -203,7 +206,8 @@ class LocalObservationStore:
             "IMAGE_NAME": o.image_name, "IMAGE_TIME": datetime_text(o.image_time), "KIND": o.kind, "ACTIVITY": o.activity,
             "PRESENT": present_value(o), "UNSEEN_REASON": o.unseen or None, "CONFIDENCE": o.confidence, "LENGTH_M": o.length, "HEADING": o.heading, "WIDTH_M": o.width,
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
-            "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
+            "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "CLASS_ID": o.class_id or None, "MEMBER_ID": o.member_id or None,
+            "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
         } for o in records])
@@ -225,8 +229,26 @@ class LocalObservationStore:
     def keeps_building(self) -> bool:
         return True
 
+    def keeps_class_ids(self) -> bool:
+        return True
+
     def missing_ai(self, ask: bool = False) -> list[str]:
         return []
+
+    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
+        """Every record's kind, 分類 ID, モノの名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
+        query = RecordQuery(kinds=tuple(kinds))
+        wanted = set(ids)
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in self.load()
+                if (not kinds or query.matches(o) or (o.class_id and o.class_id in wanted))]
+
+    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
+        """Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind, class_id, member_id}}, those given), nothing else
+        (not their 修正日時: tidying the classification's names); the ids done."""
+        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID"}
+        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items()}}
+                                        for rid, c in changes.items()])
+        return set(changes)
 
     def clear(self, deleted_only: bool = False) -> int:
         """Removes the records for good (only the deleted ones when asked); how many."""
@@ -259,6 +281,7 @@ class LocalAreaStore:
                 created_at=created, updated_at=datetime_ms(r.get("UPDATED_AT")) or created,
                 deleted_at=datetime_ms(r.get("DELETED_AT")), recorded_by=r.get("OBSERVER") or "",
                 unseen=(r.get("UNSEEN_REASON") or "").strip(), satellite=r.get("SATELLITE") or "", ai=_local_origin(r, AREA_ROLES),
+                class_id=r.get("CLASS_ID") or "",
             ))
         return out
 
@@ -267,7 +290,7 @@ class LocalAreaStore:
             "AREA_ID": a.id, "IMAGE_ID": a.image_id, "IMAGE_NAME": a.image_name, "IMAGE_TIME": datetime_text(a.image_time),
             "KIND": a.kind, "NOTE": a.note, "OBSERVER": a.recorded_by, "CREATED_AT": datetime_text(a.created_at),
             "UPDATED_AT": datetime_text(a.updated_at), "DELETED_AT": datetime_text(a.deleted_at), "STORE": self.of,
-            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "geom": encode_polygon([a.ring]),
+            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "CLASS_ID": a.class_id or None, "geom": encode_polygon([a.ring]),
             **_local_origin_values(a.ai, AREA_ROLES),
         } for a in areas])
 
@@ -293,6 +316,20 @@ class LocalAreaStore:
         """The checked areas of some images, or of a period (area_in)."""
         return [a for a in self.load() if area_in(a, image_ids, start, end)]
 
+    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
+        """Every area's kind and 分類 ID (as the records', LocalObservationStore.class_marks)."""
+        paths = [path_of(k) for k in kinds]
+        wanted = set(ids)
+        return [ClassMark(a.id, a.kind, a.class_id) for a in self.load()
+                if not kinds or any(within(a.kind, p) for p in paths) or (a.class_id and a.class_id in wanted)]
+
+    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
+        """Sets some areas' kind and 分類 ID ({area id: {kind, class_id}}), nothing else; the ids done."""
+        names = {"kind": "KIND", "class_id": "CLASS_ID"}
+        self.gpkg.upsert(AREAS, [{"AREA_ID": aid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items() if k in names}}
+                                 for aid, c in changes.items()])
+        return set(changes)
+
 
 def area_in(a: CheckedArea, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> bool:
     """Whether a checked area is of one of the images (none given: any) and in the period (its image's time, else when made)."""
@@ -311,6 +348,10 @@ class LocalTaxonomyStore:
 
     label = LOCAL_LABEL
     keeps_members = True
+    #: 分類 ID kept (CLASS_ID; a file made before gets the column when opened).
+    keeps_class_ids = True
+    #: Kept on this computer only (not with a shared store's records).
+    shared = False
 
     def __init__(self, gpkg: GeoPackage, name: str):
         self.gpkg = gpkg
@@ -324,7 +365,7 @@ class LocalTaxonomyStore:
         if not rows:
             return None
         rows.sort(key=lambda r: (r.get("SORT_ORDER") if is_number(r.get("SORT_ORDER")) else 1e12))
-        return normalize(_taxon_of_row(r, DEFAULT_LOCAL_FIELDS) for r in rows if path_of(r["PATH"]))
+        return with_ids(normalize(_taxon_of_row(r, DEFAULT_LOCAL_FIELDS) for r in rows if path_of(r["PATH"])))
 
     def save(self, taxa: list[Taxon]) -> None:
         taxa = normalize(taxa)
@@ -471,7 +512,8 @@ class EsriObservationStore:
             f["objectId"]: o.object_id, f["objectName"]: o.object_name, f["kind"]: o.kind, f["activity"]: o.activity,
             f["present"]: None if o.unseen else o.present, f["note"]: o.note, f["length"]: o.length, f["heading"]: o.heading, f["width"]: o.width,
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
-            f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["classId"]: o.class_id or None,
+            f["memberId"]: o.member_id or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -498,6 +540,69 @@ class EsriObservationStore:
     def keeps_building(self) -> bool:
         """Whether the layer (as read) has the 建物 ID attribute (BUILDING_ID, 2026-11-29)."""
         return self._layer.has(self.config.fields["buildingId"])
+
+    def keeps_class_ids(self) -> bool:
+        """Whether the layer (as read) has the 分類 ID attribute (CLASS_ID, 2026-12-01)."""
+        return self._layer.has(self.config.fields["classId"])
+
+    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
+        """
+        Every record's kind, 分類 ID, モノの名前 and 個体 ID (only those
+        attributes: 「記録の種別をそろえる」 looks over the whole layer), or
+        those of some classes (`kinds` and below, or with one of `ids`).
+        """
+        types, oid = self._layer.ready()
+        f = self.config.fields
+        base = [f"({self.config.where})"] if self.config.where else []
+        if kinds:
+            base.append(kind_condition(f, kinds, ids if f["classId"] in types else ()))
+        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], oid) if n in types or n == oid]
+        out = []
+        for feature in self.client.query_all(self.config.url, " AND ".join(base) or "1=1", self.token, out_fields=",".join(names),
+                                             geometry=False, limit=5_000_000):
+            a = feature.get("attributes") or {}
+            record_id = _text(a.get(f["id"]))
+            if not record_id:
+                continue
+            if is_number(a.get(oid)):
+                self.oids[record_id] = int(a[oid])
+            out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
+                                 _text(a.get(f["memberId"])).strip()))
+        return out
+
+    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
+        """
+        Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind,
+        class_id, member_id}}, those given) and nothing else: not their
+        修正日時 (tidying the classification's names is not a change of
+        what was seen). The ids done; raises when some are not (last_saved: those done).
+        """
+        types, oid = self._layer.ready()
+        f = self.config.fields
+        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"]}
+        rows, ids = [], []
+        for rid, c in changes.items():
+            if rid not in self.oids:
+                continue
+            attributes = {names[k]: fit_value(v or (None if k != "kind" else ""), types[names[k]]) for k, v in c.items()
+                          if k in names and names[k] in types}
+            if attributes:
+                rows.append({"attributes": {**attributes, oid: self.oids[rid]}})
+                ids.append(rid)
+        done: set[str] = set()
+        reason = ""
+        if rows:
+            result = self.client.apply_edits(self.config.url, updates=rows, token=self.token)
+            for rid, r in zip(ids, result.update_results):
+                if r.get("success"):
+                    done.add(rid)
+                else:
+                    reason = reason or (r.get("error") or {}).get("description") or ""
+        self.last_saved = done
+        missed = len(changes) - len(done)
+        if missed:
+            raise EsriError(f"記録 {missed} 件の種別・分類 ID をサーバーが受け付けない", code="E305", detail=reason)
+        return done
 
     def missing_ai(self, ask: bool = False) -> list[str]:
         """The AI columns the layer lacks (as read; `ask`: asked first when not read yet)."""
@@ -529,13 +634,14 @@ class EsriObservationStore:
             recorded_by=_text(a.get(f["recordedBy"])), updated_by=_text(a.get(f["updatedBy"])), lon=float(x), lat=float(y),
             created_at=created, updated_at=ms_of(a.get(f["updated"])) or created, deleted_at=ms_of(a.get(f["deleted"])),
             ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
+            class_id=_text(a.get(f["classId"])).strip(), member_id=_text(a.get(f["memberId"])).strip(),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
         """
         The records as the layer keeps them: the values of the optional
         attributes it does not have left out (a layer made before PIXEL_X・PIXEL_Y・IMAGE_FILE, 2026-11-19, SATELLITE, 2026-11-20,
-        QUANTITY, 2026-11-24, or BUILDING_ID, 2026-11-29),
+        QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, or CLASS_ID・MEMBER_ID, 2026-12-01),
         so a record read back is the one saved (not 「ほかの人の記録」 changed since).
         """
         types = self._layer.known_types()
@@ -545,7 +651,8 @@ class EsriObservationStore:
         blank = {name: value for role, name, value in (
             ("length", "length", None), ("heading", "heading", None), ("width", "width", None), ("pixelX", "pixel_x", None),
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
-            ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""),
+            ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""), ("classId", "class_id", ""),
+            ("memberId", "member_id", ""),
         ) if f[role] not in types}
         return [replace(o, **blank) for o in records] if blank else records
 
@@ -864,7 +971,7 @@ class EsriAreaStore:
             f["id"]: a.id, f["imageId"]: a.image_id, f["imageName"]: a.image_name, f["imageTime"]: a.image_time,
             f["kind"]: a.kind, f["note"]: a.note, f["recordedBy"]: a.recorded_by or "", f["created"]: a.created_at,
             f["updated"]: a.updated_at, f["deleted"]: a.deleted_at, f["unseen"]: a.unseen or None, f["satellite"]: a.satellite or None,
-            **origin_values(a.ai, f, AREA_ROLES),
+            f["classId"]: a.class_id or None, **origin_values(a.ai, f, AREA_ROLES),
         }
         if a.unseen and f["unseen"] not in types:
             # Without it the area would read back as a 確認範囲 (everything there recorded): not saved.
@@ -894,7 +1001,7 @@ class EsriAreaStore:
         types = self._layer.known_types()
         if types is None:
             return areas
-        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None))
+        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None), ("classId", "class_id", ""))
                  if self.config.fields[role] not in types}
         return [replace(a, **blank) for a in areas] if blank else areas
 
@@ -942,8 +1049,52 @@ class EsriAreaStore:
                 recorded_by=_text(a.get(f["recordedBy"])), created_at=created, updated_at=ms_of(a.get(f["updated"])) or created,
                 deleted_at=ms_of(a.get(f["deleted"])), unseen=_text(a.get(f["unseen"])).strip(),
                 satellite=_text(a.get(f["satellite"])), ai=read_origin(a.get, f, AREA_ROLES, _text, _number_of, ms_of),
+                class_id=_text(a.get(f["classId"])).strip(),
             ))
         return out
+
+    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
+        """Every area's kind and 分類 ID, or those of some classes (as EsriObservationStore.class_marks)."""
+        types, oid = self._layer.ready()
+        f = self.config.fields
+        where = kind_condition(f, kinds, ids if f["classId"] in types else ()) if kinds else "1=1"
+        names = [n for n in (f["id"], f["kind"], f["classId"], oid) if n in types or n == oid]
+        out = []
+        for feature in self.client.query_all(self.config.url, where, self.token, out_fields=",".join(names), geometry=False, limit=5_000_000):
+            a = feature.get("attributes") or {}
+            area_id = _text(a.get(f["id"]))
+            if not area_id:
+                continue
+            if is_number(a.get(oid)):
+                self.oids[area_id] = int(a[oid])
+            out.append(ClassMark(area_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip()))
+        return out
+
+    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
+        """Sets some areas' kind and 分類 ID, nothing else (as EsriObservationStore.relabel); the ids done, raises when some are not."""
+        types, oid = self._layer.ready()
+        f = self.config.fields
+        names = {"kind": f["kind"], "class_id": f["classId"]}
+        rows, ids = [], []
+        for aid, c in changes.items():
+            attributes = {names[k]: fit_value(v or (None if k != "kind" else ""), types[names[k]]) for k, v in c.items()
+                          if k in names and names[k] in types}
+            if aid in self.oids and attributes:
+                rows.append({"attributes": {**attributes, oid: self.oids[aid]}})
+                ids.append(aid)
+        done: set[str] = set()
+        reason = ""
+        if rows:
+            result = self.client.apply_edits(self.config.url, updates=rows, token=self.token)
+            for aid, r in zip(ids, result.update_results):
+                if r.get("success"):
+                    done.add(aid)
+                else:
+                    reason = reason or (r.get("error") or {}).get("description") or ""
+        missed = len(changes) - len(done)
+        if missed:
+            raise EsriError(f"確認範囲 {missed} 件の種別・分類 ID をサーバーが受け付けない", code="E305", detail=reason)
+        return done
 
     def save(self, areas: list[CheckedArea]) -> None:
         if not areas:
@@ -1018,7 +1169,7 @@ class EsriAreaStore:
 
 #: The local table's attribute names (the default role names; the individuals' details as JSON in MEMBER_INFO).
 DEFAULT_LOCAL_FIELDS = {"path": "PATH", "levels": "LEVELS", "nameLabel": "NAME_LABEL", "members": "MEMBERS", "specs": "SPECS",
-                        "photos": "PHOTOS", "activities": "ACTIVITIES", "order": "SORT_ORDER", "memberInfo": "MEMBER_INFO"}
+                        "photos": "PHOTOS", "activities": "ACTIVITIES", "order": "SORT_ORDER", "memberInfo": "MEMBER_INFO", "id": "CLASS_ID"}
 
 
 def _list(text: Any) -> list[str]:
@@ -1071,6 +1222,7 @@ def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
         photos=_lines(a.get(f["photos"])) or None,
         activities=_list(a.get(f["activities"])) or None,
         member_info=info,
+        id=(_text(a.get(f["id"])).strip() or None) if f.get("id") else None,
     )
 
 
@@ -1080,6 +1232,8 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
         f["members"]: ",".join(t.members or []), f["specs"]: json.dumps(t.specs, ensure_ascii=False, separators=(",", ":")) if t.specs else "",
         f["photos"]: "\n".join(t.photos or []), f["activities"]: ",".join(t.activities or []), f["order"]: i,
     }
+    if f.get("id"):
+        out[f["id"]] = t.id or ""
     if f.get("memberInfo"):
         details = {}
         for m in t.members or []:
@@ -1136,9 +1290,22 @@ class EsriTaxonomyStore:
         self.member_rows: dict[str, dict[str, Any]] = {}
         self.member_ids: dict[tuple[str, str], str] = {}
 
+    #: The same classification for everyone using the store (its records' 分類 ID are everyone's).
+    shared = True
+
     @property
     def keeps_members(self) -> bool:
         return self._members is not None
+
+    @property
+    def keeps_class_ids(self) -> bool:
+        """
+        Whether the table keeps 分類 ID (CLASS_ID, 2026-12-01), as read
+        (nothing is asked here: False before it was read): without it the
+        ids are the paths' (not kept across a rename).
+        """
+        types = self._layer.known_types()
+        return types is not None and self.config.fields.get("id") in types
 
     def load(self) -> Optional[list[Taxon]]:
         """
@@ -1172,7 +1339,13 @@ class EsriTaxonomyStore:
         members = None
         if rows:
             rows.sort(key=lambda r: r[1])
-            taxa = normalize(t for t, _ in rows)
+            taxa = with_ids(normalize(t for t, _ in rows))
+            # A class kept before ids (CLASS_ID empty) has its path's id: not a change to send on its own.
+            keeps_ids = self.keeps_class_ids
+            for t in taxa:
+                seen = kept.get(kind_of(t.path))
+                if seen is not None and keeps_ids and not seen.get(f["id"]):
+                    seen[f["id"]] = t.id
             if self._members is not None:
                 taxa, members = self._load_members(taxa)
         _replace(self.oids, oids)

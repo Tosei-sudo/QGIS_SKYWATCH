@@ -101,6 +101,9 @@ RELATIONS: list[tuple[tuple[str, str], tuple[str, str]]] = [
     (("eventLink", "item"), ("building", "id")),
     (("buildingChange", "building"), ("building", "id")),
     (("observation", "buildingId"), ("building", "id")),
+    # 分類 ID (core/obs/class_ids.py, 2026-12-01): a record's (and an area's) class, whatever it is called now.
+    (("observation", "classId"), ("taxonomy", "id")),
+    (("area", "classId"), ("taxonomy", "id")),
     (("building", "category"), ("areaCategory", "id")),
     (("requestHistory", "requestId"), ("request", "id")),
     (("requestHistory", "satellite"), ("satellite", "name")),

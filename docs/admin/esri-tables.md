@@ -126,10 +126,13 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_OBSERVATION` | `OBJECT_NAME` | 個体（艦名・機番）の名前で引く（作り直し） |
 | `TBL_OBSERVATION` | `KIND` | 分類ごとの記録（分類の名前の変更・削除、報告書。作り直し） |
 | `TBL_OBSERVATION` | `BUILDING_ID` | 建物ごとの記録（ドック「建物」のタブ「観測記録」。追加） |
+| `TBL_OBSERVATION` | `CLASS_ID` | 分類ごとの記録（分類 ID で。古い名前のままの記録も引く。追加） |
+| `TBL_OBSERVATION` | `MEMBER_ID` | 個体ごとの記録（個体 ID で。ダッシュボード・SQL。追加） |
 | `TBL_OBSERVATION_AREA` | `AREA_ID` | 保存前の確認 |
 | `TBL_OBSERVATION_AREA` | `IMAGE_ID` | 画像ごとの確認範囲 |
 | `TBL_OBSERVATION_AREA` | `UPDATED_AT` | ほかの人の変更（追加） |
 | `TBL_OBSERVATION_AREA` | `IMAGE_TIME` | 期間での確認範囲（報告書。作り直し） |
+| `TBL_OBSERVATION_AREA` | `CLASS_ID` | 分類ごとの確認範囲（分類の名前の変更・削除。追加） |
 | `TBL_NAMED_AREA` | `NAMED_AREA_ID` | 地名 ID で引く |
 | `TBL_NAMED_AREA` | `CATEGORY_ID` | カテゴリーごとの地域（カテゴリーの ID を変えたとき） |
 | `TBL_ALERT_LOG` | `OBS_ID` | 記録ごとの通報済み |
@@ -166,6 +169,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_REFERENCE_LINK` | `ITEM_ID` | イベント・モノ・記録の参考情報 |
 | `TBL_TAXONOMY_MEMBER` | `CLASS_PATH` | 分類ごとの個体（ダッシュボード・SQL） |
 | `TBL_TAXONOMY_MEMBER` | `MEMBER_NAME` | 個体の名前で引く（ほかの人が同じ個体を足していないかの確認） |
+| `TBL_TAXONOMY` | `CLASS_ID` | 分類 ID で引く（ダッシュボード・SQL で記録と結ぶ。追加） |
 | `TBL_FEATURE_USE` | `USE_DATE` | 期間の使われ方（「機能の使われ方…」の集計） |
 | `TBL_FEATURE_USE` | `SEND_ID` | 送ったかどうかの確認（答えが届かなかった送信だけ） |
 | `TBL_BUILDING_OPENING` | `OPENING_ID` | 口を ID で引く・更新する（対象の口） |
@@ -383,6 +387,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SATELLITE` | 衛星名 | `String(255)` | 画像を撮った衛星（センサー）。カタログの画像はカタログの「センサー」、カタログ外の画像はメタデータ・ファイル名から、分からなければ手入力（[衛星名](../features/observations.md#観測記録)）。書き方は画像カタログにそろえる。以前の記録は空。無くても動く（2026-11-20 に追加） | `satellite` |
 | `QUANTITY` | 数量 | `Integer` | その記録 1 件が表すモノの数（駐車場の車両 30 台を 1 点で記録したときの 30。[数量](../features/observations.md#数量まとめて-1-件で記録)）。2 以上のときだけ入り、空は 1（1 つずつの記録と以前の記録）。消失・不可の記録は空。台数などの集計は件数でなく数量の合計（空は 1）で。無くても動く（入力欄の「数量」が出ない。2026-11-24 に追加） | `quantity` |
 | `BUILDING_ID` | 建物ID | `String(64)` | 記録のある建物（[`TBL_BUILDING`](#tbl_building建物台帳) の `BUILDING_ID`）。点を置いたとき、その点を外形に含む建物が入る（解体済みは除く）。入力欄の「建物」で近くの建物に替える・外すこともできる（格納庫の前の機体など）。建物の外の記録と以前の記録は空。無くても動く（入力欄の「建物」が出ない。2026-11-29 に追加） | `buildingId` |
+| `CLASS_ID` | 分類ID | `String(64)` | 記録の種別の分類の ID（[`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `CLASS_ID`）。保存するたびに種別から入る。分類の名前を変えても同じなので、分類と記録を結ぶキー。種別が分類体系にない記録（自由に書いた種別）は空。以前の記録は空のまま（ツール [`class_ids.py`](../arcgis-setup.md#既存の記録に分類-id-を入れる) か「記録の種別をそろえる…」で入る）。無くても動く（2026-12-01 に追加） | `classId` |
+| `MEMBER_ID` | 個体ID | `String(64)` | モノの名前が既知の個体（[`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `MEMBER_ID`）の名前か別名と同じとき、その個体の ID。種別の分類（とその上下）の個体で 1 つに決まるときだけ入る。モノの名前は書き換えない。個体の名前を変えても ID は残る。無くても動く（2026-12-01 に追加） | `memberId` |
 | `CONFIDENCE` | 確度 | `String(64)` | 確定・推定・不明など | `confidence` |
 | `OBSERVER` | 記録者 | `String(255)` | 記録した人 | `recordedBy` |
 | `UPDATED_BY` | 更新者名 | `String(255)` | 最後に直した人（記録者と同じ名前の欄） | `updatedBy` |
@@ -417,6 +423,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `DELETED_AT` | 削除日時 | `Date` | 削除した日時 | `deleted` |
 | `UNSEEN_REASON` | 不可の理由 | `String(40)` | 不可範囲の理由（雲・霞など）。空なら確認範囲。無ければ不可範囲は使えない（2026-11-19 に追加） | `unseen` |
 | `SATELLITE` | 衛星名 | `String(255)` | その画像の衛星名（観測記録と同じ）。以前の範囲は空。無くても動く（2026-11-20 に追加） | `satellite` |
+| `CLASS_ID` | 分類ID | `String(64)` | 対象の種別の分類の ID（観測記録と同じ。空の種別は空）。無くても動く（2026-12-01 に追加） | `classId` |
 | `SOURCE` | 出どころ | `String(20)` | AI の結果を誤検出にした範囲は `AI誤検出`（AI 学習で必ず背景にする範囲）。人が描いた範囲は空（2026-11-27 に追加。以下の AI の列も同じ） | `aiSource` |
 | `AI_LAYER` | AI結果のレイヤー | `String(255)` | 誤検出にした結果のある表・レイヤー（観測記録と同じ） | `aiLayer` |
 | `AI_RESULT_ID` | AI結果ID | `String(64)` | その表での結果の ID（観測記録と同じ） | `aiResultId` |
@@ -435,6 +442,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `PATH` | 分類 | `String(1000)` | 分類のパス（`船舶 > 貨物船`）。**必須** | `path` |
+| `CLASS_ID` | 分類ID | `String(64)` | 分類の ID（UUID）。名前・場所を変えても変わらない。新しい分類は乱数の UUID、この列を足す前からある分類はパスから決まる UUID（v5。だれの PC でもツールでも同じ値）を、次に分類体系を保存したとき・ツールで入れる。観測記録・確認範囲の `CLASS_ID` がこれを指す。無ければ分類 ID は使わない（前と同じ動き。2026-12-01 に追加） | `id` |
 | `LEVELS` | 階層名 | `String(1000)` | 階層の名前（`大分類,種別,級`。大分類の行） | `levels` |
 | `NAME_LABEL` | 名前の見出し | `String(255)` | モノの名前の見出し（船名・機番） | `nameLabel` |
 | `MEMBERS` | 個体 | `String(8000)` | その分類の既知の個体の名前（カンマ区切り）。別名・個体の諸元は [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | `members` |

@@ -20,6 +20,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from .ai_origin import AiOrigin, of_layer_run
 from .areas import CheckedArea, area_contains, area_label, box_ring, covering_areas, new_area_id
+from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_into, carry_overs, flow_of, flows, living, match_candidates,
@@ -37,7 +38,7 @@ from .stores import (
 )
 from .taxonomy import (
     MemberHit, SpecField, Taxon, activities_at, find, find_member, kind_of, move_taxon, name_label_of, normalize, path_of, place_taxon,
-    remove_taxon, rewrite, segment_name, taxonomy_of, update_taxon, with_kinds, within,
+    remove_taxon, rewrite, segment_name, taxonomy_of, update_taxon, with_ids, with_kinds, within,
 )
 from . import taxonomy as _tx
 from ..together import read_together
@@ -278,7 +279,9 @@ class ObservationBook:
         #: Every record and area (deleted ones too).
         self.records: list[Observation] = []
         self.areas: list[CheckedArea] = []
-        self._taxonomy: list[Taxon] = list(vocabulary.taxonomy)
+        self._taxonomy: list[Taxon] = with_ids(vocabulary.taxonomy)
+        #: The classes by kind and id, and the individuals' ids by name, of the classification they were made of (_class_index).
+        self._classes_index: tuple = (None, None, None)
         #: Whether `_taxonomy` is the store's: CLASSES_UNREAD (not asked yet), CLASSES_READ (read once at least; a read
         #: that fails after keeps it), CLASSES_FAILED (never read: the configured one is shown, and not saved over the
         #: store's, as a save deletes the rows it does not have).
@@ -371,7 +374,19 @@ class ObservationBook:
                 self._read_at = started
             self.areas = self._with_areas_sending(areas)
             self.loaded = True
+        self._fill_local_ids(records, areas)
         return self._say(message or text)
+
+    def _fill_local_ids(self, records: list[Observation], areas: list[CheckedArea]) -> None:
+        """A store on this computer: its records and areas (as read, before _resolved) given their 分類 ID and 個体 ID (and
+        old paths made the classes' now) as soon as read, quietly (「記録の種別をそろえる」 without asking: the person's own records)."""
+        if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)) \
+                or not callable(getattr(self.area_store, "relabel", None)):
+            return
+        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in records],
+                         [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.spec_fields, self._kept_member_ids())
+        if plan.changed:
+            self.sync_classes(plan, quiet=True)
 
     def _read_classes(self) -> None:
         """Reads the classification and specification fields (as the viewer: one that fails is not told here)."""
@@ -460,7 +475,7 @@ class ObservationBook:
         self._around_failed.pop(image.id, None)
         with self.lock:
             self.records = self._with_sending(merged(self.records, records))
-            self.areas = merged(self.areas, areas)
+            self.areas = merged(self.areas, self._resolved_areas(areas))
             self._around[image.id] = self._around_key(image)
         here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
         return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
@@ -477,7 +492,11 @@ class ObservationBook:
                 self.reload()
             with self.lock:
                 return [o for o in self.records if query.matches(o)]
-        found = self.store.find(query)
+        if query.kinds and not query.class_ids and self.class_ids_kept:
+            # A record kept with an old path of the class (a rename not written to it) is of it too.
+            index = self._class_index()[0]
+            query = replace(query, class_ids=tuple(dict.fromkeys(i for k in query.kinds for i in index.below(k))))
+        found = self._resolved(self.store.find(query))
         with self.lock:
             self.records = self._with_sending(merged(self.records, found))
         return found
@@ -491,7 +510,7 @@ class ObservationBook:
                 self.reload()
             with self.lock:
                 return [a for a in self.areas if area_in(a, image_ids, start, end)]
-        found = self._find_areas(image_ids, start, end)
+        found = self._resolved_areas(self._find_areas(image_ids, start, end))
         with self.lock:
             self.areas = merged(self.areas, found)
         return found
@@ -531,6 +550,8 @@ class ObservationBook:
             return None
         with self.lock:
             sending = set(self._held) | set(self._flight)
+            if changed is not None:
+                changed = self._resolved(changed)
             if changed is not None and self.scoped:
                 changed = self._relevant(changed)
             if changed is not None and sending:
@@ -593,9 +614,12 @@ class ObservationBook:
                     self._classes = CLASSES_FAILED
             raise
         with self.lock:
-            self._taxonomy = kept if kept is not None else list(self.vocabulary.taxonomy)
+            self._taxonomy = with_ids(kept if kept is not None else self.vocabulary.taxonomy)
             self.spec_fields = fields if fields is not None else list(self.vocabulary.spec_fields)
             self._classes = CLASSES_READ
+            # Records read before with a path renamed since (by someone else): read as their classes' now.
+            self.records = self._resolved(self.records)
+            self.areas = self._resolved_areas(self.areas)
 
     def flows(self) -> list[ObjectFlow]:
         """Every thing's flow."""
@@ -1010,7 +1034,7 @@ class ObservationBook:
         known = {o.id for o in self.records}
         # Who made (a new record) and who changed it: the one recording now.
         rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
-        rows = self._named(self._placed(_counted(rows)))
+        rows = self._classed(self._named(self._placed(_counted(rows))))
         try:
             self._send(rows)
         except Exception as error:  # noqa: BLE001 (said, as the viewer)
@@ -1330,7 +1354,8 @@ class ObservationBook:
             return set(self._held) | set(self._flight)
 
     def _with_sending(self, records: list[Observation]) -> list[Observation]:
-        """Records read from the store with those being sent put over them (call with the lock held)."""
+        """Records read from the store (read as their classes say: _resolved) with those being sent put over them (call with the lock held)."""
+        records = self._resolved(records)
         if not self._held and not self._flight:
             return records
         return merged(records, [h.record for h in (*self._flight.values(), *self._held.values())])
@@ -1354,6 +1379,7 @@ class ObservationBook:
         for h in batch:
             if h.resolve is not None:
                 self._resolve(h)
+            h.record = self._classed([h.record])[0]
         rows = [h.record for h in batch]
         error: Optional[Exception] = None
         try:
@@ -1598,7 +1624,7 @@ class ObservationBook:
             self._say(outcome.text())
             return outcome
         by = self.observer()
-        rows = [replace(o, updated_by=by) for o in rows]
+        rows = self._classed([replace(o, updated_by=by) for o in rows])
         try:
             self.store.save(rows)
             saved = rows
@@ -1900,9 +1926,10 @@ class ObservationBook:
         if points[0] != points[-1]:
             points.append(list(points[0]))
         now = now_ms()
+        kind = "" if unseen else kind_of(path_of(kind))
         return CheckedArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
-                           kind="" if unseen else kind_of(path_of(kind)), note=note.strip(), created_at=now, updated_at=now, deleted_at=None,
-                           recorded_by=self.observer(), unseen=unseen, satellite=info.satellite)
+                           kind=kind, note=note.strip(), created_at=now, updated_at=now, deleted_at=None,
+                           recorded_by=self.observer(), unseen=unseen, satellite=info.satellite, class_id=self._class_id_of(kind))
 
     def _send_areas(self, areas: list[CheckedArea]) -> None:
         """Areas made just now saved: added without asking the store about them first (one request; a slow server)."""
@@ -1977,7 +2004,8 @@ class ObservationBook:
             return set(self._areas_sending)
 
     def _with_areas_sending(self, areas: list[CheckedArea]) -> list[CheckedArea]:
-        """Areas read from the store with those being sent put over them (call with the lock held)."""
+        """Areas read from the store (as their classes say) with those being sent put over them (call with the lock held)."""
+        areas = self._resolved_areas(areas)
         return merged(areas, list(self._areas_sending.values())) if self._areas_sending else areas
 
     def add_areas(self, rings: Sequence[tuple], image: Optional[str] = None) -> Optional[list[CheckedArea]]:
@@ -2004,7 +2032,8 @@ class ObservationBook:
                 points.append(list(points[0]))
             made.append(CheckedArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
                                     kind=kind_of(path_of(kind)), note=note.strip(), created_at=now, updated_at=now, deleted_at=None,
-                                    recorded_by=self.observer(), satellite=info.satellite, ai=ai))
+                                    recorded_by=self.observer(), satellite=info.satellite, ai=ai,
+                                    class_id=self._class_id_of(kind_of(path_of(kind)))))
         if not made:
             return []
         try:
@@ -2122,6 +2151,210 @@ class ObservationBook:
             return []
         return [a for a in self.areas if a.image_id == image.id and (deleted or a.deleted_at is None)]
 
+    # ---- 分類 ID・個体 ID (core/obs/class_ids.py) -------------------------
+
+    @property
+    def class_ids_kept(self) -> bool:
+        """
+        Whether records are saved with 分類 ID and 個体 ID: the classification's
+        store keeps the ids (an Esri table with CLASS_ID, the local one) and is
+        the records' own (a shared store's records with a classification kept
+        on this computer: its ids are this computer's, not written).
+        """
+        t = self.taxonomy_store
+        return bool(getattr(t, "keeps_class_ids", False)) and (bool(getattr(t, "shared", False)) or not self.scoped)
+
+    def _class_index(self) -> tuple[ClassIndex, MemberIds]:
+        """The kept classification's classes by kind and id, and its individuals' ids by name (the same while it is the same)."""
+        taxa = self._taxonomy
+        if self._classes_index[0] is not taxa or self._classes_index[1] is None:
+            self._classes_index = (taxa, ClassIndex(taxa), MemberIds(taxa, self.spec_fields, self._kept_member_ids()))
+        return self._classes_index[1], self._classes_index[2]
+
+    def _kept_member_ids(self) -> Optional[set]:
+        """
+        The individuals' ids that are kept (MemberIds' `kept`): a shared table
+        of individuals' rows; a shared classification without one, those it
+        says; None on this computer (one kept without an id has the one its class and name make).
+        """
+        t = self.taxonomy_store
+        if not getattr(t, "shared", False):
+            return None
+        if getattr(t, "keeps_members", False):
+            return set(getattr(t, "member_oids", None) or {})
+        return {x.member(n).id for x in self._taxonomy for n in (x.members or []) if x.member(n).id}
+
+    def _class_id_of(self, kind: str) -> str:
+        """The 分類 ID an area (or record) of a kind is saved with ('' when not kept, or the kind is no class)."""
+        return self._class_index()[0].class_id(kind) if self.class_ids_kept else ""
+
+    def _resolved(self, records: list[Observation]) -> list[Observation]:
+        """Records read: one kept with a path no longer any class's read as its 分類 ID's class now (ClassIndex.kind)."""
+        if not any(o.class_id for o in records):
+            return records
+        index = self._class_index()[0]
+        out = []
+        for o in records:
+            kind = index.kind(o.kind, o.class_id) if o.class_id else o.kind
+            out.append(o if kind == o.kind else replace(o, kind=kind))
+        return out
+
+    def _resolved_areas(self, areas: list[CheckedArea]) -> list[CheckedArea]:
+        """Checked areas read, as _resolved."""
+        if not any(a.class_id for a in areas):
+            return areas
+        index = self._class_index()[0]
+        out = []
+        for a in areas:
+            kind = index.kind(a.kind, a.class_id) if a.class_id else a.kind
+            out.append(a if kind == a.kind else replace(a, kind=kind))
+        return out
+
+    def _classed(self, rows: list[Observation]) -> list[Observation]:
+        """
+        Records with the 分類 ID of their kind's class and the 個体 ID of the
+        individual their モノの名前 names (MemberIds.find: kept while the
+        name is the one saved before), as they are saved. As they were when
+        the store does not keep the ids.
+        """
+        if not rows or not self.class_ids_kept:
+            return rows
+        index, members = self._class_index()
+        with self.lock:
+            before = {o.id: o.object_name for o in self.records}
+        out = []
+        for o in rows:
+            class_id = index.class_id(o.kind)
+            member_id = members.find(o.object_name, o.kind, o.member_id, keep=before.get(o.id) == o.object_name)
+            out.append(o if (class_id, member_id) == (o.class_id, o.member_id) else replace(o, class_id=class_id, member_id=member_id))
+        return out
+
+    def _relabel_areas(self, kinds: Sequence[str], change: Callable[[str], Optional[str]], ids: Sequence[str] = ()) -> int:
+        """
+        The checked areas of some classes (and below; or with one of `ids`)
+        given another kind: `change(kind)` the new kind (None: unchanged; one
+        kept with an old path is written as its class's now), saved with its
+        分類 ID (not their 修正日時). A shared store's are asked for. How
+        many; -1 (said) when they could not be read or saved.
+        """
+        index = self._class_index()[0]
+        marks_of = getattr(self.area_store, "class_marks", None)
+        try:
+            if marks_of is not None:
+                marks = marks_of(kinds=list(kinds), ids=list(ids))
+            else:
+                marks = [ClassMark(a.id, a.kind, a.class_id) for a in self.areas]
+        except Exception as error:  # noqa: BLE001
+            self._say(f"{self.area_store.label} から確認範囲の取得に失敗（種別は書き換えない）: {_error_text(error)}")
+            return -1
+        changes: dict[str, dict[str, str]] = {}
+        for m in marks:
+            now = index.kind(m.kind, m.class_id)
+            new = change(now)
+            c = {"kind": now if new is None else new}
+            if self.class_ids_kept:
+                c["class_id"] = index.class_id(c["kind"])
+            if c["kind"] != m.kind or c.get("class_id", m.class_id) != m.class_id:
+                changes[m.id] = c
+        if not changes:
+            return 0
+        relabel = getattr(self.area_store, "relabel", None)
+        try:
+            if relabel is None:
+                raise ValueError("確認範囲の種別を書き換えられない保存先")
+            done = relabel(changes)
+        except Exception as error:  # noqa: BLE001
+            done = set(getattr(self.area_store, "last_saved", set()) or ())
+            self._say(f"{self.area_store.label} の確認範囲の種別の書き換えに失敗: {_error_text(error)}")
+            self._apply_area_changes({k: v for k, v in changes.items() if k in done})
+            return -1
+        self._apply_area_changes({k: v for k, v in changes.items() if k in done})
+        return len(done)
+
+    def _apply_area_changes(self, changes: dict[str, dict[str, str]]) -> None:
+        if not changes:
+            return
+        with self.lock:
+            self.areas = [replace(a, **changes[a.id]) if a.id in changes else a for a in self.areas]
+
+    def _apply_record_changes(self, changes: dict[str, dict[str, str]]) -> None:
+        if not changes:
+            return
+        with self.lock:
+            self.records = [replace(o, **changes[o.id]) if o.id in changes else o for o in self.records]
+
+    def plan_class_sync(self) -> ClassSync:
+        """
+        「記録の種別をそろえる」's look (nothing saved): the classification
+        read again, every record's and area's kind and ids (a shared store
+        asked for those attributes only), and what would change
+        (class_ids.plan_sync). Raises ValueError when the store keeps no ids,
+        and what the stores raise.
+        """
+        if not self.class_ids_kept:
+            raise ValueError(f"{self.taxonomy_store.label}に分類 ID の列（CLASS_ID）がないため、記録に分類 ID を入れられない")
+        self._read_taxonomy()
+        if not self.scoped and not self.loaded:
+            self.reload()
+        return plan_sync(*self._class_marks(), self._taxonomy, self.spec_fields, self._kept_member_ids())
+
+    def _class_marks(self) -> tuple[list[ClassMark], list[ClassMark]]:
+        """What every record and area says of its class, as kept (those read are read by their ids: _resolved)."""
+        records_of = getattr(self.store, "class_marks", None)
+        areas_of = getattr(self.area_store, "class_marks", None)
+        if records_of is not None:
+            records = records_of()
+        else:
+            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in self.records]
+        if areas_of is not None:
+            areas = areas_of()
+        else:
+            areas = [ClassMark(a.id, a.kind, a.class_id) for a in self.areas]
+        return records, areas
+
+    def sync_classes(self, plan: Optional[ClassSync] = None, quiet: bool = False) -> Optional[ClassSync]:
+        """
+        「記録の種別をそろえる」: the records and areas of a plan (planned now
+        when not given) given their 分類 ID and 個体 ID, and their kinds the
+        classes' paths now; nothing else of them changes (not their 修正日時).
+        The plan done, None (said) when it could not be (part may be: said).
+        """
+        try:
+            plan = plan if plan is not None else self.plan_class_sync()
+        except ValueError as error:
+            self._say(str(error))
+            return None
+        except Exception as error:  # noqa: BLE001
+            self._say(f"{self.store.label} から記録の分類の取得に失敗: {_error_text(error)}")
+            return None
+        if not plan.changed:
+            if not quiet:
+                self._say(f"そろえる記録なし（{plan.looked} 件を確認）")
+            return plan
+        failed = ""
+        for store, changes, apply in ((self.store, plan.records, self._apply_record_changes),
+                                      (self.area_store, plan.areas, self._apply_area_changes)):
+            if not changes:
+                continue
+            relabel = getattr(store, "relabel", None)
+            try:
+                if relabel is None:
+                    raise ValueError("種別を書き換えられない保存先")
+                done = relabel(changes)
+            except Exception as error:  # noqa: BLE001
+                done = set(getattr(store, "last_saved", set()) or ()) if store is self.store else set()
+                failed = failed or f"{store.label}: {_error_text(error)}"
+            apply({k: v for k, v in changes.items() if k in done})
+        from .. import audit
+
+        audit.record("edit", "class-sync", self.store.label, count=len(plan.records) + len(plan.areas), detail={"summary": plan.summary()})
+        if failed:
+            self._say(f"記録の種別をそろえる途中で失敗（{failed}）。もう一度実行すると残りをそろえる")
+            return None
+        if not quiet:
+            self._say(f"記録の種別をそろえた: {plan.summary()}")
+        return plan
+
     # ---- the classification --------------------------------------------
 
     def taxonomy(self) -> list[Taxon]:
@@ -2150,13 +2383,20 @@ class ObservationBook:
             # The configured classification is shown: saved, it would delete the store's classes it has not.
             self._say(f"{self.taxonomy_store.label} から分類を取得できていないので保存しない（分類を「更新」で取得してから）")
             return False
+        # A class without an id: the one of the class kept at its path (a classification set again from a file without ids),
+        # unless another class holds it (renamed from there); else a new one (one kept before ids has its path's: with_ids).
+        kept = {kind_of(t.path): t.id for t in self._taxonomy if t.id}
+        taxa = normalize(taxa)
+        held = {t.id for t in taxa if t.id}
+        taxa = with_ids([replace(t, id=kept[kind_of(t.path)]) if not t.id and kept.get(kind_of(t.path)) not in (None, *held) else t
+                         for t in taxa], fresh=True)
         try:
             self.taxonomy_store.save(taxa)
         except Exception as error:  # noqa: BLE001
             self._say(f"{self.taxonomy_store.label} への分類の保存に失敗: {_error_text(error)}")
             return False
         with self.lock:
-            self._taxonomy = normalize(taxa)
+            self._taxonomy = taxa
         if records:
             return self._save_records(records, done) is not None
         self._say(done)
@@ -2233,7 +2473,15 @@ class ObservationBook:
         missing = lacks("activities") if own.get("activities") and lacks else None
         if missing:
             done += f"（分類の表に属性 {missing} がなく、活動は未保存）"
-        return to if self._save_taxonomy(taxa, records, done) else None
+        ids = self._class_index()[0].below(kind_of(path)) if moved else []
+        if not self._save_taxonomy(taxa, records, done):
+            return None
+        if moved:
+            # The checked areas of the class follow it too (before 2026-12-01 they kept the old path).
+            n = self._relabel_areas([kind_of(path)], lambda k: rewrite(k, path, to) if within(k, path) else None, ids)
+            if n > 0:
+                self._say(f"{done}・確認範囲 {n} 件")
+        return to
 
     def remove_class(self, path: Sequence[str]) -> bool:
         """Removes a class and its branch; the records under it keep the class above."""
@@ -2244,7 +2492,15 @@ class ObservationBook:
         up = path[:-1]
         records = [replace(o, kind=kind_of(up), updated_at=now) for o in self.records if within(o.kind, path)]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
-        return self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, f"分類「{kind_of(path)}」を削除{note}")
+        ids = self._class_index()[0].below(kind_of(path))
+        done = f"分類「{kind_of(path)}」を削除{note}"
+        if not self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, done):
+            return False
+        # Its checked areas go to the class above too.
+        n = self._relabel_areas([kind_of(path)], lambda k: kind_of(up) if within(k, path) else None, ids)
+        if n > 0:
+            self._say(f"{done}・確認範囲 {n} 件は「{kind_of(up) or '種別なし'}」に")
+        return True
 
     # ---- known individuals (既知の個体) -----------------------------------
 
@@ -2365,15 +2621,22 @@ class ObservationBook:
         """
         from . import taxonomy_import as ti
 
-        if request.mode == ti.REPLACE and not self.scoped and not self.loaded:
-            self.reload()  # a local store's records (the classes they use are kept)
+        if (request.mode == ti.REPLACE or ti.Use(ti.CLASS_ID) in request.uses) and not self.scoped and not self.loaded:
+            self.reload()  # a local store's records (the classes they use are kept; those moved by id follow)
         self._read_taxonomy()
         if request.mode != ti.REPLACE:
-            return ti.plan_request(request, self.taxonomy(), self.spec_fields)
-        plan = ti.plan_request(request, self.taxonomy(), self.spec_fields, [o.kind for o in self.records])
-        if plan.removed() and self.scoped:
-            self.fetch(RecordQuery(kinds=tuple(plan.removed_tops())))
+            plan = ti.plan_request(request, self.taxonomy(), self.spec_fields)
+        else:
             plan = ti.plan_request(request, self.taxonomy(), self.spec_fields, [o.kind for o in self.records])
+            if plan.removed() and self.scoped:
+                self.fetch(RecordQuery(kinds=tuple(plan.removed_tops())))
+                plan = ti.plan_request(request, self.taxonomy(), self.spec_fields, [o.kind for o in self.records])
+        if plan.kind_moves:
+            # The records the classes moved by 分類 ID take with them (a shared store's asked for), counted for the 試行.
+            tops = [k for k in plan.kind_moves if kind_of(path_of(k)[:-1]) not in plan.kind_moves]
+            if self.scoped:
+                self.fetch(RecordQuery(kinds=tuple(tops)))
+            plan.records_moved = sum(1 for o in self.records if plan.moved_kind(o.kind) != o.kind)
         return plan
 
     def import_taxonomy(self, request: Any, tried: Optional[tuple] = None, backup: Optional[Callable[[str], str]] = None) -> Any:
@@ -2416,8 +2679,19 @@ class ObservationBook:
             done += f"（分類の表に属性 {missing} がなく、活動は未保存）"
         if kept:
             done += f"（取り込む前の分類体系の控え: {kept}）"
-        if not self._save_taxonomy(plan.taxa, [], done):
+        now = now_ms()
+        records = [replace(o, kind=plan.moved_kind(o.kind), updated_at=now) for o in self.records if plan.moved_kind(o.kind) != o.kind]
+        if records:
+            done += f"（種別が変わった記録 {len(records)} 件）"
+        moved_ids = self._class_index()[0]
+        ids = [i for k in plan.kind_moves for i in moved_ids.below(k)]
+        if not self._save_taxonomy(plan.taxa, records, done):
             return None
+        if plan.kind_moves:
+            tops = [k for k in plan.kind_moves if kind_of(path_of(k)[:-1]) not in plan.kind_moves]
+            n = self._relabel_areas(tops, lambda k: plan.moved_kind(k) if plan.moved_kind(k) != k else None, ids)
+            if n > 0:
+                self._say(f"{done}・確認範囲 {n} 件")
         from .. import audit
 
         n = plan.counts()

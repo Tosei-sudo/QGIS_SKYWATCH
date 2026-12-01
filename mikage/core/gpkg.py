@@ -381,6 +381,9 @@ OBSERVATIONS = TableSpec(
         Column("QUANTITY", "INTEGER"),
         # 建物台帳's building the record is at (2026-11-29).
         Column("BUILDING_ID", "TEXT(64)"),
+        # 分類 ID and 個体 ID (2026-12-01).
+        Column("CLASS_ID", "TEXT(64)"),
+        Column("MEMBER_ID", "TEXT(64)"),
         # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),
         Column("AI_LAYER", "TEXT(255)"),
@@ -419,6 +422,8 @@ AREAS = TableSpec(
         Column("STORE", "TEXT(100)"),
         Column("UNSEEN_REASON", "TEXT(40)"),
         Column("SATELLITE", "TEXT(255)"),
+        # 分類 ID of the kind (2026-12-01).
+        Column("CLASS_ID", "TEXT(64)"),
         # The AI result an area records as wrong (誤検出, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),
         Column("AI_LAYER", "TEXT(255)"),
@@ -449,6 +454,8 @@ TAXONOMY = TableSpec(
         Column("ACTIVITIES", "TEXT(1000)"),
         # Added later: what its known individuals say of themselves, {name: {specs, photos, note, id}} as JSON.
         Column("MEMBER_INFO", "TEXT"),
+        # Added later (2026-12-01): 分類 ID, kept across a rename or a move.
+        Column("CLASS_ID", "TEXT(64)"),
     ),
     key="ROW_KEY",
     description="分類体系",
