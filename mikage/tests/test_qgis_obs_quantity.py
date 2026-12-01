@@ -24,7 +24,7 @@ def test_a_group_typed_in_the_form_is_one_record_of_its_number(plugin):
     assert book.keeps_quantity()
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    assert dock.quantity_input.isVisibleTo(dock.form) and dock.quantity_input.text() == ""
+    assert dock.quantity_input.isVisibleTo(dock.detail_page) and dock.quantity_input.text() == ""
     assert dock.quantity_input.placeholderText() == "1"
     dock.object_input.setText("駐車場の車両")
     dock.kind_input.setText("車両")
