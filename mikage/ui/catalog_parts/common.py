@@ -23,7 +23,7 @@ def _number(edit: QLineEdit) -> Optional[float]:
         return None
 
 @dataclass
-class _Part:
+class _CatalogRead:
     """One catalog of the search listed: what was read of it."""
     catalog: CatalogConfig
     #: Its images read so far, in the service's order (newest first).
@@ -54,7 +54,7 @@ class _Listed:
 
     def __post_init__(self) -> None:
         if not self.parts:
-            self.parts = [_Part(c) for c in self.entry.catalogs]
+            self.parts = [_CatalogRead(c) for c in self.entry.catalogs]
         #: The images read, each once (a group's versions of one image as one record).
         self.merger = RecordMerger(self.entry.catalogs)
 

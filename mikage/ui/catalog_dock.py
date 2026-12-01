@@ -574,6 +574,8 @@ class CatalogDock(
         for e in self.entries():
             self.catalog_box.addItem(e.label)
         i = self.catalog_box.findText(current)
+        if i > 0 and self.entries()[i].kind == "all":
+            i = 0  # Practice started with 「すべてのカタログ」 chosen: the sample catalog, first, as the tutorial has it.
         self.catalog_box.setCurrentIndex(i if i >= 0 else 0)
         self.catalog_box.blockSignals(False)
         self.layers = {}
