@@ -39,6 +39,29 @@ STYLES = ("normal", "outline", "hidden")
 PALETTE = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5"]
 
 
+@dataclass(frozen=True)
+class PartLine:
+    """A movable part of a record drawn on the map (可動部, 2026-12-01): its root to its tip in its state's colour."""
+    root: tuple
+    tip: tuple
+    color: str
+    #: Where it pointed in the thing's image before (the same root and length): dashed, with an arc when it turned.
+    previous: Optional[tuple] = None
+    turned: bool = False
+    #: No length recorded (a direction alone): a short mark of a fixed size on the screen, pointing that way.
+    short: bool = False
+
+
+#: How long (px) a part with a direction and no length is drawn.
+SHORT_PART_PX = 26
+
+
+def _short(root: QPointF, toward: QPointF, length: float) -> QPointF:
+    dx, dy = toward.x() - root.x(), toward.y() - root.y()
+    d = math.hypot(dx, dy) or 1.0
+    return QPointF(root.x() + dx / d * length, root.y() + dy / d * length)
+
+
 @dataclass
 class Mark:
     """
@@ -66,6 +89,9 @@ class Mark:
     reported: bool = False
     #: 「不可」 (a record, or a step of a flow): could not be seen (under cloud…).
     unseen: bool = False
+    #: Its movable parts (可動部) drawn as lines, and what it says of them (a line under the mark: 「ブーム 起立 45°」).
+    parts: tuple = ()
+    sub: str = ""
 
 
 #: The colour of what could not be seen (不可範囲, 不可 records).
@@ -213,12 +239,17 @@ class ScenePainter:
             painter.setPen(pen)
             painter.drawPolyline(points)
         placed = self._placed(marks, view)
+        #: Where the flow's steps are (their times are written under them: a record's parts go below those).
+        self._steps = [at for m, at, _e, _o in placed if m.role == "step"]
         for mark, _at, _ends, outline in placed:
             if outline:
                 self._outline(painter, outline, mark.color, mark.role in ("ghost", "slot"))
         for mark, _at, ends, _outline in placed:
             if ends:
                 self._line(painter, mark, ends)
+        for mark, _at, _ends, _outline in placed:
+            for part in mark.parts:
+                self._part(painter, part)
         for mark, at, _ends, _outline in placed:
             self._mark(painter, mark, at)
         if s.pending:
@@ -257,13 +288,13 @@ class ScenePainter:
         out = []
         for m in marks:
             at = self.to_pixel(m.lon, m.lat)
-            if near is not None and not near.contains(at) and not (m.ends or m.outline):
+            if near is not None and not near.contains(at) and not (m.ends or m.outline or m.parts):
                 continue
             ends = (self.to_pixel(*m.ends[0]), self.to_pixel(*m.ends[1])) if m.ends else None
             outline = [self.to_pixel(p[0], p[1]) for p in m.outline] if m.outline else None
             if near is not None and not near.contains(at):
                 # A long thing (a ship at a close scale) may cross the map with its middle off it.
-                points = [*(ends or ()), *(outline or ())]
+                points = [*(ends or ()), *(outline or ()), *(self.to_pixel(*p.tip) for p in m.parts)] or [at]
                 xs, ys = [p.x() for p in points], [p.y() for p in points]
                 if not near.intersects(QRectF(QPointF(min(xs), min(ys)), QPointF(max(xs), max(ys)))):
                     continue
@@ -303,6 +334,39 @@ class ScenePainter:
         fill.setAlpha(20 if dashed else 45)
         painter.setBrush(Qt.BrushStyle.NoBrush if self.hollow else QBrush(fill))
         painter.drawPolygon(points)
+
+    def _part(self, painter, part: PartLine) -> None:
+        """A part: the line before (dashed, an arc when it turned), then the line now in its state's colour."""
+        k = self.scale
+        root, tip = self.to_pixel(*part.root), self.to_pixel(*part.tip)
+        if part.short:
+            tip = _short(root, tip, SHORT_PART_PX * k)
+        if part.previous is not None and not self.hollow:
+            before = self.to_pixel(*part.previous)
+            if part.short:
+                before = _short(root, before, SHORT_PART_PX * k)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(0, 0, 0, 110), 3.5 * k))
+            painter.drawLine(root, before)
+            pen = QPen(QColor("white"), 1.8 * k)
+            pen.setDashPattern([3, 2])
+            painter.setPen(pen)
+            painter.drawLine(root, before)
+            if part.turned:
+                r = 16 * k
+                a0 = math.degrees(math.atan2(-(before.y() - root.y()), before.x() - root.x()))
+                a1 = math.degrees(math.atan2(-(tip.y() - root.y()), tip.x() - root.x()))
+                span = (a1 - a0 + 540) % 360 - 180
+                painter.setPen(QPen(QColor("white"), 1.5 * k))
+                painter.drawArc(QRectF(root.x() - r, root.y() - r, 2 * r, 2 * r), int(a0 * 16), int(span * 16))
+        if not self.hollow:
+            painter.setPen(QPen(QColor("white"), 6 * k, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(root, tip)
+        painter.setPen(QPen(QColor(part.color), (2 if self.hollow else 3.5) * k, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(root, tip)
+        painter.setPen(QPen(QColor("white"), 1.2 * k))
+        painter.setBrush(QBrush(QColor(part.color)))
+        painter.drawEllipse(tip, 2.5 * k, 2.5 * k)
 
     def _cross(self, painter, at: QPointF) -> None:
         r = 10 * self.scale
@@ -384,6 +448,12 @@ class ScenePainter:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPolygon(QPolygonF([QPointF(at.x(), at.y() - d), QPointF(at.x() + d, at.y()), QPointF(at.x(), at.y() + d), QPointF(at.x() - d, at.y())]))
             _halo_text(painter, QPointF(at.x(), at.y() - 12 * k), mark.label, "#111111", self._bold)
+            if mark.sub:
+                # Its parts, under it (its name and activity stay above); under the flow's times when a step is here.
+                below = 22 * k
+                if any(abs(p.x() - at.x()) < 6 * k and abs(p.y() - at.y()) < 6 * k for p in getattr(self, "_steps", ())):
+                    below += 16 * k
+                _halo_text(painter, QPointF(at.x(), at.y() + below), mark.sub, "#111111", self._font)
         elif mark.role == "ghost":
             pen = QPen(color, 2 * k)
             pen.setDashPattern([2, 2])

@@ -22,6 +22,7 @@ from ..listed_image import ListedImage, rings_of  # noqa: F401 (read from here t
 from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
 from .areas import AreaStoreConfig, area_store_of
+from .parts import PartTableConfig, PartValue, part_table_of, values_of
 from .taxonomy import DEFAULT_SPEC_FIELDS, SpecField, Taxon, TaxonomyTableConfig, from_kinds, spec_fields_of, taxonomy_of, taxonomy_table_of
 
 
@@ -91,11 +92,20 @@ class Observation:
     #: 個体 ID: the known individual (TBL_TAXONOMY_MEMBER's MEMBER_ID) its モノの名前 names (its name or one of its other
     #: names), kept when the individual is renamed; '' when it names none.
     member_id: str = ""
+    #: 可動部: what was seen of its thing's movable parts (core/obs/parts.py; tsudo 2026-12-01), one each; () none (not
+    #: looked at, a class without parts, a store without the table of parts: TBL_OBS_PART).
+    parts: tuple[PartValue, ...] = ()
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
             # As kept in JSON (a draft, a record kept while offline).
             self.ai = origin_of(self.ai)
+        if not isinstance(self.parts, tuple) or not all(isinstance(p, PartValue) for p in self.parts):
+            # As kept in JSON (a list of dicts), or a list.
+            self.parts = values_of(self.parts)
+        if len(self.parts) > 1:
+            # In one order whatever the order read (a record read back is the one saved).
+            self.parts = tuple(sorted(self.parts, key=lambda p: (p.name, p.part_id)))
 
 
 #: The record's attributes by role, the names used when the settings do not map them.
@@ -280,6 +290,8 @@ class ObservationStoreConfig:
     authcfg: Optional[str] = None
     #: Minutes between quiet reads of others' records (`refreshMinutes`); None: only on another image, after a conflict and 「最新を取得」.
     refresh_minutes: Optional[float] = None
+    #: The table of the records' parts (可動部, `parts`: TBL_OBS_PART, one row a part); None: parts are not kept.
+    parts: Optional[PartTableConfig] = None
 
 
 _COLOR = re.compile(r"^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%]+\))$", re.IGNORECASE)
@@ -341,6 +353,10 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
     else:
         classes = from_kinds(kinds) if kinds else None
     table = taxonomy_table_of(value["taxonomyTable"], problems, f"{at}.taxonomyTable") if "taxonomyTable" in value else None
+    parts = part_table_of(value["parts"], problems, f"{at}.parts") if value.get("parts") is not None else None
+    if parts is not None and parts.url == layer_url(url):
+        problems.append(f"{at}.parts は観測記録とは別のレイヤーで指定")
+        parts = None
     levels = confidences_of(value["confidences"], problems, f"{at}.confidences") if "confidences" in value else None
     areas = area_store_of(value["areas"], problems, f"{at}.areas") if "areas" in value else None
     mapped = dict(DEFAULT_OBSERVATION_FIELDS)
@@ -372,6 +388,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
         taxonomy=classes or None,
         taxonomy_table=table,
         refresh_minutes=float(refresh) if refresh is not None else None,
+        parts=parts,
     )
 
 

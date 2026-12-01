@@ -19,8 +19,9 @@ from ..offline import OfflineWork, Pending, UploadReport, now_ms, tried_of
 from .areas import CheckedArea
 from .drafts import KIND as DRAFT, Draft, OutboxDrafts
 from .model import NO_BUILDING, Observation
+from .parts import values_json
 from .scope import RecordQuery
-from .stores import EsriAreaStore, EsriObservationStore, _marked, area_in
+from .stores import EsriAreaStore, EsriObservationStore, PartsError, _marked, area_in
 
 _RECORD_FIELDS = {f.name for f in fields(Observation)}
 _AREA_FIELDS = {f.name for f in fields(CheckedArea)}
@@ -196,6 +197,11 @@ class OfflineObservationStore(_Waiting):
                 self.last_saved, self.last_conflicts = set(self.inner.last_saved), set(self.inner.last_conflicts)
                 self._sent(self.last_saved)
                 return
+            except PartsError:
+                # The records saved, not their parts (said): nothing of them waits.
+                self.last_saved, self.last_conflicts = set(self.inner.last_saved), set(self.inner.last_conflicts)
+                self._sent(self.last_saved)
+                raise
             except EsriError:
                 # Cut off on the way (its checks may then have read the cache): what was not saved waits.
                 if not self.offline:
@@ -274,6 +280,9 @@ class OfflineObservationStore(_Waiting):
                 self.inner.save(saves)
             except ConflictError:
                 pass
+            except PartsError as error:
+                # The records sent, not (all) their parts: said, nothing waits for them.
+                report.notes.append(f"{KIND_NAME}（{self.label}）: {error}")
             except EsriError as error:
                 for o in saves:
                     if o.id not in self.inner.last_saved:
@@ -318,7 +327,7 @@ def _form_values(o: Observation) -> dict[str, str]:
     return {"object": o.object_name, "kind": o.kind, "activity": o.activity, "note": o.note, "confidence": o.confidence,
             "length": text(o.length), "heading": text(o.heading), "width": text(o.width), "quantity": text(o.quantity),
             # As changed offline: its building, or taken off (not the server's).
-            "building": o.building_id or NO_BUILDING}
+            "building": o.building_id or NO_BUILDING, "parts": values_json(o.parts)}
 
 
 class OfflineAreaStore(_Waiting):

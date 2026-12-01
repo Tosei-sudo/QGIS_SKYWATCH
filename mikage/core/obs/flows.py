@@ -201,7 +201,10 @@ def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None
     """A copy of `source` for another image (the same thing, its place and activity), stamped now."""
     now = now_ms() if now is None else now
     # Its pixels are the other image's: found again in this one when saved (book._placed); its 衛星名 this image's.
-    return replace(source, **{"note": "", "unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "", **changes}, id=new_observation_id(),
+    # Its parts (可動部) not: what was not looked at in this image is not said (tsudo 2026-12-01: carried over only
+    # through the form, where they are seen: 「フォームのときだけ引き継ぐ」).
+    return replace(source, **{"note": "", "unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "", "parts": (), **changes},
+                   id=new_observation_id(),
                    image_id=image.id, image_name=image.name, satellite=image.satellite,
                    image_time=image.time, created_at=now, updated_at=now, deleted_at=None)
 

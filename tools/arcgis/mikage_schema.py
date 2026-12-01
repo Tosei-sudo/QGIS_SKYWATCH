@@ -247,6 +247,8 @@ TABLES = (
         F("SPECS", "諸元", "TEXT", 16000, "specs"),
         F("PHOTOS", "参考写真", "TEXT", 8000, "photos"),
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
+        # 可動部の定義 (2026-12-01, JSON: core/obs/parts.py).
+        F("PARTS", "可動部", "TEXT", 4000, "parts"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_ALERT_RULE", "通報の条件", None, writable=False, setting="alertReports.rules", fields=(
@@ -715,6 +717,17 @@ TABLES = (
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
     )),
+    # 可動部 (2026-12-01 tsudo: クレーンのブームの状態・向きなどを構造的に; 「子テーブル（1 可動部 1 行）」): one row a part of
+    # a record, the line from its root to its tip (none without a direction), joined to TBL_OBSERVATION by OBS_ID.
+    Table("TBL_OBS_PART", "観測記録の可動部", "POLYLINE", writable=True, setting="observationStores[].parts", fields=(
+        F("OBS_ID", "記録ID", "TEXT", 64, "recordId"),
+        F("PART_ID", "可動部ID", "TEXT", 64, "partId"),
+        F("PART_NAME", "可動部", "TEXT", 100, "name"),
+        F("PART_STATE", "状態", "TEXT", 100, "state"),
+        F("DIRECTION", "向き", "DOUBLE", None, "direction"),
+        F("LENGTH_M", "長さ", "DOUBLE", None, "length"),
+        F("PART_VALUE", "数値", "DOUBLE", None, "value"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -753,6 +766,7 @@ INDEXES = {
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_TAXONOMY_MEMBER": ("CLASS_PATH", "MEMBER_NAME"),
     "TBL_TAXONOMY": ("CLASS_ID",),
+    "TBL_OBS_PART": ("OBS_ID", "PART_ID"),
     "TBL_FEATURE_USE": ("USE_DATE", "SEND_ID"),
     "TBL_BUILDING_OPENING": ("OPENING_ID", "BUILDING_ID"),
     "TBL_SIGHT_TARGET": ("TARGET_ID", "OPENING_ID"),
@@ -840,6 +854,8 @@ def plugin_config(urls: dict) -> dict:
             store["taxonomyTable"] = {"url": urls["TBL_TAXONOMY"], "members": urls["TBL_TAXONOMY_MEMBER"]}
         elif has("TBL_TAXONOMY"):
             store["taxonomyTable"] = urls["TBL_TAXONOMY"]
+        if has("TBL_OBS_PART"):
+            store["parts"] = urls["TBL_OBS_PART"]
         config["observationStores"] = [store]
     alerts = {key: urls[t] for key, t in (("rules", "TBL_ALERT_RULE"), ("geofences", "TBL_ALERT_GEOFENCE"),
                                           ("namedAreas", "TBL_NAMED_AREA"), ("table", "TBL_ALERT_LOG"),

@@ -58,6 +58,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .model import ListedImage, quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .output import observation_layers, ObservationLayer
+    from .parts import (
+        angle_text, DEFAULT_STATE_COLORS, front_of, match as match_parts, measured as measured_part, new_part_id, OTHER_STATE_COLOR,
+        PartDef, parts_at, PartValue, relative_text, same_state as same_part_state, turned, value_text as part_text,
+        values_json as parts_values_json, values_of as parts_values_of, values_text as parts_text,
+    )
     from .repository import AlertLogRepository, AssignmentRepository
     from .place_cache import areas_at, points_of
     from .record_import import SourceRow
@@ -159,6 +164,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         # 分類 ID and 個体 ID (core/obs/class_ids.py, 2026-12-01): empty when not kept.
         "classId": o.class_id or "", "memberId": o.member_id or "",
+        # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, dir, len, value, base}], those said.
+        "parts": [p.to_json() for p in o.parts],
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
@@ -597,4 +604,7 @@ __all__ = [
     "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
+    "angle_text", "DEFAULT_STATE_COLORS", "front_of", "match_parts", "measured_part", "new_part_id", "OTHER_STATE_COLOR", "PartDef",
+    "parts_at", "PartValue", "relative_text", "same_part_state", "turned", "part_text", "parts_values_json", "parts_values_of",
+    "parts_text",
 ]

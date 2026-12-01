@@ -446,6 +446,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "photos": "PHOTOS",
    "activities": "ACTIVITIES",
    "order": "SORT_ORDER",
+   "parts": "PARTS",
    "id": "CLASS_ID"
   },
   "taxonomyMembers": {
@@ -457,6 +458,15 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "photos": "PHOTOS",
    "note": "NOTE",
    "order": "SORT_ORDER"
+  },
+  "observationParts": {
+   "recordId": "OBS_ID",
+   "partId": "PART_ID",
+   "name": "PART_NAME",
+   "state": "PART_STATE",
+   "direction": "DIRECTION",
+   "length": "LENGTH_M",
+   "value": "PART_VALUE"
   },
   "movingFeeds": [
    "id",
@@ -1060,6 +1070,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "buildingId",
   "classId",
   "memberId",
+  "parts",
   "count",
   "exportedAt",
   "exportedBy",
@@ -2035,6 +2046,7 @@ const SPEC = [
         J("confidences", "確度", { ph: '["確実", { "label": "推定", "color": "#f59e0b", "en": "Probable" }]', help: "文字列か { label, color, note, en, ほかのキー }。en は英語の名前（通報の confidence.en）、ほかのキー（code など）は通報の confidence.code など" }), J("taxonomy", "分類の木（taxonomy）"),
         TJ("areas", "確認範囲のレイヤー", { ph: "URL か { \"url\", \"fields\", \"softDelete\" }" }),
         TJ("taxonomyTable", "共有の分類テーブル", { ph: "URL か { \"url\", \"fields\", \"members\" }", help: "役割: " + Object.keys(K.roles.taxonomyTable).join("・") + "。members は既知の個体の別名・諸元の表（TBL_TAXONOMY_MEMBER。URL か { url, fields }。役割: " + Object.entries(K.roles.taxonomyMembers).map(([k, v]) => `${k}（${v}）`).join("・") + "）" }),
+        TJ("parts", "可動部の表", { ph: "URL か { \"url\", \"fields\" }", help: "記録の可動部（クレーンのブームの状態・向きなど）を 1 可動部 1 行で持つ編集できるラインレイヤー（TBL_OBS_PART。根元→先端の線）。書かなければ可動部は記録しない。役割: " + Object.entries(K.roles.observationParts).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TZ, STZ]) },
     { key: "localObservations", label: "ローカルの観測記録", doc: "観測記録", help: "false でローカルの GeoPackage を保存先にしない（observationStores だけ）。",
       field: B("localObservations", "ローカルを使う", { help: "既定 true" }) },

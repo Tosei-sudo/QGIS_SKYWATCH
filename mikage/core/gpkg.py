@@ -384,6 +384,8 @@ OBSERVATIONS = TableSpec(
         # 分類 ID and 個体 ID (2026-12-01).
         Column("CLASS_ID", "TEXT(64)"),
         Column("MEMBER_ID", "TEXT(64)"),
+        # 可動部 (2026-12-01): the parts' values as JSON (core/obs/parts.py; the shared store keeps them in TBL_OBS_PART).
+        Column("PARTS", "TEXT"),
         # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),
         Column("AI_LAYER", "TEXT(255)"),
@@ -456,6 +458,8 @@ TAXONOMY = TableSpec(
         Column("MEMBER_INFO", "TEXT"),
         # Added later (2026-12-01): 分類 ID, kept across a rename or a move.
         Column("CLASS_ID", "TEXT(64)"),
+        # Added later (2026-12-01): 可動部, the class's movable parts as JSON (core/obs/parts.py).
+        Column("PARTS", "TEXT"),
     ),
     key="ROW_KEY",
     description="分類体系",

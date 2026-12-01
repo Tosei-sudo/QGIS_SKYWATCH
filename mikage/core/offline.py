@@ -146,6 +146,8 @@ class UploadReport:
     drafts: int = 0
     #: Left waiting, with why.
     kept: list = field(default_factory=list)
+    #: Sent, but with something not saved that does not wait (the records' 可動部), with why.
+    notes: list = field(default_factory=list)
 
     def add(self, kind: str, n: int = 1) -> None:
         if n:
@@ -159,6 +161,8 @@ class UploadReport:
                     "（一覧の「フォームで開く」で確認してから送信）")
         if self.kept:
             out += f"。送れず残したもの {len(self.kept)} 件（{self.kept[0]}{' ほか' if len(self.kept) > 1 else ''}）"
+        if self.notes:
+            out += f"。{self.notes[0]}"
         return out
 
 

@@ -59,6 +59,10 @@ class FormPart:
         for w in (self.origin_label, self.origin_text):
             w.setVisible(bool(origin))
         self._fill_confidence((known.confidence or "") if known else last.confidence)
+        if self.part_measuring is not None:
+            self._end_part_measure()
+        # 可動部: a record's own; a thing carried over from here (継続 in the form), its last values to look at.
+        self._open_parts(editing, source)
         # 数量: a group's (継続 too, from the record carried over); a new record is of one thing until typed.
         many = quantity_of(known) if known else 1
         self.quantity_input.setText(str(many) if many >= 2 else "")
@@ -98,6 +102,8 @@ class FormPart:
             return
         self.pending = None
         self._form_image = None
+        if self.part_measuring is not None:
+            self._end_part_measure()
         self.form.hide()
         self.many.render()
         self.offered = []
@@ -110,7 +116,7 @@ class FormPart:
                           note=self.note_input.text(), confidence=self.confidence_select.currentData() or "",
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
                           quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.form) else "",
-                          building=self.building_value())
+                          building=self.building_value(), parts=self.parts_text())
 
     def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
@@ -133,7 +139,7 @@ class FormPart:
         target = image if image is not None else (
             current if opened_on is None or (current is not None and current.id == opened_on.id) else opened_on)
         lon, lat, editing, source = self.pending
-        if not self._numbers_readable():
+        if not self._numbers_readable() or not self._parts_readable():
             return
         values = self.form_values()
         draft = self._draft_id
@@ -208,6 +214,7 @@ class FormPart:
         self._fill_confidence(values.confidence)
         self.quantity_input.setText(values.quantity)
         self._restore_building(values.building)
+        self._restore_parts(values.parts)
         for edit, text in ((self.length_input, values.length), (self.heading_input, values.heading), (self.width_input, values.width)):
             edit.setText(text)
             if text:
@@ -324,6 +331,7 @@ class FormPart:
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
         self._render_specs(taxa, path)
         self._render_measure()
+        self._render_parts()
 
     def _member_typed(self, path: list[str]) -> Optional[str]:
         """The known individual of the class at `path` whose name (or other name) is in 「モノ」, else None."""
