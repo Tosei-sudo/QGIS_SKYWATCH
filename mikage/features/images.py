@@ -196,6 +196,31 @@ class Images(Feature):
     def add_actions(self) -> None:
         feed_action = self.entry("notice_feed", "新着画像（大きな画面）", "toggle_notice_feed", name="SatObsNoticeFeed")
         feed_action.setToolTip(tr("新着画像をカードで並べた大きな画面と地図を切り替え（地図の上のタブでも）"))
+        # 基礎情報 (2026-12-01): the named areas and their categories (also those of 建物's 用途) from the menu too.
+        shared = self.entry("shared_areas", "地名・共有の関心地域", self.open_shared_areas, name="SatObsSharedAreas")
+        shared.setToolTip(tr("地名と共有の関心地域の一覧と編集（関心地域・地点の「共有」タブ）"))
+        categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
+        categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集できる）"))
+
+    def open_shared_areas(self) -> None:
+        """関心地域・地点 in front with its 「共有」 tab."""
+        dock = self.docks.get("SatObsInterests")
+        if dock is not None:
+            dock.show_shared()
+
+    def open_area_categories(self) -> None:
+        """The categories of the named areas (TBL_AREA_CATEGORY; 建物's 用途 too), read when not read yet."""
+        dock, book = self.docks.get("SatObsInterests"), self.host.org_areas
+        panel = dock.org if dock is not None else None
+        if panel is None or book is None:
+            return
+        s = book.settings
+        if s is None or s.categories is None:
+            self.iface.messageBar().pushWarning(
+                tr("地域・建物のカテゴリー"), tr("カテゴリーの表が未設定（管理者に連絡: {key}）［E703］").format(key="namedAreas" if s is None else "namedAreas.categories"))
+            return
+        book.want()
+        panel.open_categories()
 
     def map_menu(self) -> dict:
         return {"この地点の新着画像を監視…": lambda x, y: self.docks["SatObsNotices"].watch_point(x, y)}

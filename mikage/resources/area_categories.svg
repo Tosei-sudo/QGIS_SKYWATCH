@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 地域・建物のカテゴリー: tags of a tree of categories, one for an area and one for a building -->
+  <path d="M7 9v16M7 16h5M7 25h5" fill="none" stroke="#475569" stroke-width="2"/>
+  <path d="M3 3h10l3 3.5-3 3.5H3z" fill="#64748b"/>
+  <path d="M12 12.5h11l3 3.5-3 3.5H12z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <path d="M12 21.5h11l3 3.5-3 3.5H12z" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+  <path d="M15 16h5" stroke="#1d4ed8" stroke-width="1.4"/>
+  <path d="M15 23.5v3h2v-3zM18.5 22.5v4h2v-4z" fill="#334155"/>
+</svg>

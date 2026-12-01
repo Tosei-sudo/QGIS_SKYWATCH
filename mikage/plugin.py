@@ -51,12 +51,14 @@ NOT_IN_TRAINING_EDITION = ("監査ログ…", "機能の使われ方…")
 #: The plugin's menu by area (tsudo, 2026-11-07): each group a submenu, its entries by their text in this order
 #: (None: a separator). The entries after the groups stay in the menu itself, 「設定…」 last. 2026-11-28 (点検 13):
 #: 移動体 with 画像's reading tools (as the help's 判読), ダッシュボード with データ分析, so 観測記録 holds the records' only.
+#: 2026-12-01 (tsudo 「建物と、ネームドエリアと、組織とかをまとめて、基礎情報みたいな項目にして」): the ledgers the
+#: other screens link to in 「基礎情報」, last of the groups: 地名・建物・組織, the classes and categories, イベント・参考情報.
 MENU_GROUPS = [
     ("練習モード", ["練習モードを始める", "チュートリアル…", "判読の練習…", "練習データを最初に戻す…", "練習モードを終える", None,
                "判読の練習の問題を作る…", "判読の練習の成績…"]),
     ("撮像計画", ["撮像計画", "衛星パス", "見通し", "移動目標撮像計画…", None, "雲量マップ", "雲量を属性に付与…"]),
     ("撮像依頼", ["撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "依頼グループ…", "年間撮像上限…", "衛星・システムの障害情報…"]),
-    ("観測記録", ["観測記録", "自分の記録…", "分類体系の編集", "分類体系の取り込み…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "引き継ぎメモ…"]),
+    ("観測記録", ["観測記録", "自分の記録…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "引き継ぎメモ…"]),
     ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", None, "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", None, "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
     ("解析・処理", ["データ分析", "ミカゲと話す", "ダッシュボード", None, "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", None,
                 "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", None, "サーバー処理…"]),
@@ -64,9 +66,11 @@ MENU_GROUPS = [
             "AI 学習（物体検出）…"]),
     ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", None,
                    "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
+    ("基礎情報", ["地名・共有の関心地域", "建物", "組織", None, "分類体系の編集", "分類体系の取り込み…", "地域・建物のカテゴリー…", None,
+              "イベント", "参考情報"]),
 ]
 #: In the menu itself, after the groups (behind a separator).
-MENU_TOP = ["イベント", "参考情報", "建物", "組織", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…"]
+MENU_TOP = ["担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…"]
 #: Where the docks start: each group docked on one side, as tabs (the first in front).
 DOCK_GROUPS = [
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsImagingPlan", "SatObsSatellitePass", "SatObsSight", "SatObsRequests", "SatObsPlanFiles",

@@ -154,7 +154,7 @@ class OrgAreasPanel(QWidget):
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に出す（次に QGIS を開いたときも）"),
              self._map_toggled, True),
-            ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリーの一覧と追加・変更（全員が編集できる）"), self.open_categories, False),
+            ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集できる。メニュー「基礎情報」からも）"), self.open_categories, False),
             ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、いちばん大きい番号の次から）"),
              self.number_blanks, False),
         ]:
