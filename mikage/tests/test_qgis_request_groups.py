@@ -128,10 +128,10 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     assert dock.views.state()["filters"]["group"] == {"checked": ["第2班", NO_GROUP]}
     box.toggle(MINE)
     assert names(dock) == ["大阪湾", "東京湾", "横浜"] and box.chosen() == [MINE, "第2班", NO_GROUP]
-    # A view saved by the single-choice box (before) still applies.
-    dock.views.apply({"filters": {"group": {"data": "第1班"}, "status": {"text": "すべての状態"}}})
+    # A view applied: its ticks; none ticked is all.
+    dock.views.apply({"filters": {"group": {"checked": ["第1班"]}, "status": {"checked": []}}})
     assert names(dock) == ["東京湾"]
-    dock.views.apply({"filters": {"group": {"text": "すべてのグループ"}}})
+    dock.views.apply({"filters": {"group": {"checked": []}}})
     assert len(dock.shown) == 4
     # The status filter too: 停止 and 完了 together.
     dock.status_filter.choose(["停止", "完了"])
