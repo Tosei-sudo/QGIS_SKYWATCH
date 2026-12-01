@@ -261,11 +261,19 @@ def _assist(p, tmp_path, replies, text_assist=None, glossary=False, extra=None, 
 
     a._writer_of = writer_of
     a._folder_of = lambda source, base, cancelled=lambda: False: os.path.join(os.path.dirname(base), source)
-    _write_config(p, tmp_path, text_assist or {"model": "models/sarashina"}, extra)
+    _write_config(p, tmp_path, text_assist or _one("models/sarashina"), extra)
     assert wait_for(lambda: a.available)
     # The map drawn first (a test this short would otherwise end while it draws: QGIS 3.34 does not survive it).
     assert wait_for(lambda: not p.iface.mapCanvas().isDrawing())
     return a, loaded, gate
+
+
+def _one(path, threads=None, keep_minutes=None, max_tokens=None):
+    """`textAssist` of one model for 備考を整える and 申し送りの下書き."""
+    model = {"path": path, **({"threads": threads} if threads is not None else {})}
+    tidy = {"model": "model", **({"maxTokens": max_tokens} if max_tokens is not None else {})}
+    return {"models": {"model": model}, "tasks": {"tidyNote": tidy, "handoverDraft": "model"},
+            **({"keepMinutes": keep_minutes} if keep_minutes is not None else {})}
 
 
 def _write_config(p, tmp_path, text_assist, extra=None):
@@ -357,19 +365,19 @@ def test_another_note_typed_drops_the_proposal_and_one_request_at_a_time(plugin,
 
 def test_the_model_is_let_go_after_a_while_and_when_the_settings_change(plugin, tmp_path):
     p, iface, dock, layers, _ = plugin
-    a, loaded, _gate = _assist(p, tmp_path, ["案。", "案。", "案。"], {"model": "models/a", "keepMinutes": 0, "maxTokens": 40})
+    a, loaded, _gate = _assist(p, tmp_path, ["案。", "案。", "案。"], _one("models/a", keep_minutes=0, max_tokens=40))
     tidy = _record_form(dock)
     dock.note_input.setText("とまってる")
     tidy.tidy()
     assert wait_for(lambda: tidy.panel.draft is not None)
     assert a.writer is None and loaded[0].asked[0][1] == 40  # keepMinutes 0: let go at once
-    _write_config(p, tmp_path, {"model": "models/a", "threads": 2})
+    _write_config(p, tmp_path, _one("models/a", threads=2))
     assert wait_for(lambda: a.settings.models[0].threads == 2)
     tidy.tidy()
     assert wait_for(lambda: a.writer is not None)
     assert len(loaded) == 2 and loaded[1].threads == 2
     # Another model: the one loaded is let go.
-    _write_config(p, tmp_path, {"model": "models/b"})
+    _write_config(p, tmp_path, _one("models/b"))
     assert wait_for(lambda: a.settings.models[0].path == "models/b") and a.writer is None
     # No textAssist any more: the buttons go.
     _write_config(p, tmp_path, None)
@@ -463,7 +471,7 @@ def test_the_real_runtime_from_the_settings_to_the_proposal(genai, plugin, tmp_p
     """The settings' model folder, ONNX Runtime GenAI and the tiny model: 「整える」 as on a PC (the folder used where it is)."""
     p, iface, dock, layers, _ = plugin
     write_model(str(tmp_path / "models" / "tiny"), "Tidy note.")
-    _write_config(p, tmp_path, {"model": "models", "threads": 1})
+    _write_config(p, tmp_path, _one("models", threads=1))
     a = p.context.text_assist
     assert wait_for(lambda: a.available)
     assert wait_for(lambda: not p.iface.mapCanvas().isDrawing())
@@ -621,7 +629,7 @@ def test_the_cpu_one_moved_to_stays_when_its_rewrite_is_cancelled(plugin, tmp_pa
 
 def test_nothing_is_read_ahead_for_a_model_let_go_after_each_ask(plugin, tmp_path):
     p, iface, dock, layers, _ = plugin
-    a, loaded, gate = _assist(p, tmp_path, [], {"model": "models/a", "keepMinutes": 0})
+    a, loaded, gate = _assist(p, tmp_path, [], _one("models/a", keep_minutes=0))
     # keepMinutes 0 (let go at once): a model loaded ahead would stay loaded for good.
     assert not a.prime("tidyNote", MESSAGES) and a.writer is None and loaded == []
 

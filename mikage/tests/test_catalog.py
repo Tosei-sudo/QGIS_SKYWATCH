@@ -25,8 +25,9 @@ from mikage.core.catalog.search import (
 from mikage.core.catalog.similar import DEFAULT_TOLERANCE, SimilarTolerance, azimuth_difference, rank_similar, similar_search
 from mikage.core.catalog.watch import (
     CatalogWatch, WatchNotice, add_areas, areas_of, areas_of_shape, check_watch, conditions_text, join_areas, layer_origin, new_watch,
-    replace_areas, since_condition, watch_query,
+    replace_areas, watch_query,
 )
+from mikage.core.sql import since_condition
 from mikage.core.catalog.watch_store import WatchStore, check_due
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient, EsriError, UnreachableError
@@ -647,7 +648,7 @@ def test_a_new_watch_lists_every_image_already_there_read_and_dated_when_registe
     fake, _layer, image, ask = catalog_service()
     w = new_watch("東京", WATCHED, {"ACQ": "esriFieldTypeDate", "REG": "esriFieldTypeDate"}, EMPTY_SEARCH.with_(sensor="S1", max_angle=20),
                   [{"kind": "points", "points": [[139.7, 35.6]]}], now=CREATED)
-    assert w.past == {"areas": None, "before": None}
+    assert w.past == {"areas": None}
     first = check_watch(w, ask, CREATED + 1000)
     # Nothing announced as new; every image matching it, whenever registered, listed as read.
     assert first.notices == [] and first.watch.past is None and first.watch.past_left == 0 and first.watch.last_error is None
@@ -671,32 +672,17 @@ def test_a_new_watch_lists_every_image_already_there_read_and_dated_when_registe
     assert WatchNotice.from_json(json.loads(json.dumps(n.to_json()))).earlier and "earlier" not in second.notices[0].to_json()
 
 
-def test_a_watch_kept_before_lists_the_images_registered_before_it_was_set_once():
-    _fake, _layer, image, ask = catalog_service(max_record_count=1000, pagination=True)
-    image("NOTIFIED", CREATED + 2 * DAYS)
-    image("NEW", CREATED + 5 * DAYS)
-    kept = watch(last_checked=CREATED + 4 * DAYS, seen=["LAST_WEEK", "YESTERDAY", "NOTIFIED"]).to_json()
-    del kept["past"]  # as a watch was kept before
-    old = CatalogWatch.from_json(kept)
-    assert old.past == {"areas": None, "before": CREATED}
-    result = check_watch(old, ask, CREATED + 6 * DAYS)
-    # The one new since its last check announced; those there when it was set listed read; the one notified then not again.
-    assert [n.image_id for n in result.notices] == ["NEW"]
-    assert [n.image_id for n in result.earlier] == ["YESTERDAY", "LAST_WEEK", "LAST_YEAR", "OLD"]
-    assert result.watch.past is None
-
-
 def test_a_point_added_or_the_area_changed_lists_the_images_already_over_it():
     _fake, _layer, image, ask = catalog_service()
     image("THERE", CREATED - 50 * DAYS, where={"rings": [[[135.0, 34.0], [135.0, 34.1], [135.1, 34.1], [135.0, 34.0]]]})
     before = watch(last_checked=CREATED, seen=["YESTERDAY"])
     point = [{"kind": "points", "points": [[135.05, 34.05]]}]
     after = add_areas(before, point, ask, CREATED + 1)
-    assert after.past == {"areas": point, "before": None}
+    assert after.past == {"areas": point}
     result = check_watch(after, ask, CREATED + 2)
     assert result.notices == [] and [n.image_id for n in result.earlier] == ["THERE"] and result.watch.past is None
     changed = replace_areas(result.watch, point, ask, CREATED + 3)
-    assert changed.past == {"areas": None, "before": None}
+    assert changed.past == {"areas": None}
     assert [n.image_id for n in check_watch(changed, ask, CREATED + 4).earlier] == ["THERE"]
 
 
@@ -705,7 +691,7 @@ def test_too_many_images_already_there_the_newest_kept_and_told(monkeypatch):
 
     monkeypatch.setattr(watch_module, "MAX_NOTICES", 2)
     _fake, _layer, _image, ask = catalog_service()
-    result = check_watch(watch(past={"areas": None, "before": None}), ask, CREATED + 1)
+    result = check_watch(watch(past={"areas": None}), ask, CREATED + 1)
     # Object ids are in the order rows were added: the last added kept.
     assert [n.image_id for n in result.earlier] == ["YESTERDAY", "LAST_WEEK"] and result.watch.past_left == 2
     assert CatalogWatch.from_json(result.watch.to_json()).past_left == 2
@@ -719,7 +705,7 @@ def test_the_past_not_read_is_read_next_time():
             raise RuntimeError("つながりません")
         return ask(url, params)
 
-    result = check_watch(watch(past={"areas": None, "before": None}, last_checked=CREATED), refusing, CREATED + 1)
+    result = check_watch(watch(past={"areas": None}, last_checked=CREATED), refusing, CREATED + 1)
     assert result.earlier == [] and result.watch.past is not None and "前からある画像を読めない" in result.watch.last_error
     assert check_watch(result.watch, ask, CREATED + 2).watch.past is None
     # A service that refuses ids: asked plainly (what one answer holds).
@@ -729,14 +715,14 @@ def test_the_past_not_read_is_read_next_time():
             raise RuntimeError("not supported")
         return ask(url, params)
 
-    plain = check_watch(watch(past={"areas": None, "before": None}, last_checked=CREATED), no_ids, CREATED + 1)
+    plain = check_watch(watch(past={"areas": None}, last_checked=CREATED), no_ids, CREATED + 1)
     assert len(plain.earlier) == 2 and plain.watch.past is None  # maxRecordCount 2: what one answer held
 
 
 def test_the_store_lists_notices_without_their_images_and_keeps_what_was_read(tmp_path):
     store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
     _fake, _layer, image, ask = catalog_service()
-    w = watch(past={"areas": None, "before": None})
+    w = watch(past={"areas": None})
     store.put_watch(w)
     checked = check_due(store, lambda x: (x, ask), 600000, now=CREATED + 1)
     assert (checked.new, checked.earlier, checked.left) == (0, 4, 0)
@@ -761,21 +747,8 @@ def test_a_watch_with_its_past_to_read_is_due_at_once(tmp_path):
     _fake, _layer, _image, ask = catalog_service()
     store.put_watch(watch(last_checked=CREATED, last_tried=CREATED, seen=["YESTERDAY"]))
     assert check_due(store, lambda x: (x, ask), 600000, now=CREATED + 1).earlier == 0  # not due
-    store.put_watch(replace(store.watch("w1"), past={"areas": None, "before": None}))
+    store.put_watch(replace(store.watch("w1"), past={"areas": None}))
     assert check_due(store, lambda x: (x, ask), 600000, now=CREATED + 2).earlier == 4
-
-
-def test_notices_kept_before_get_the_lists_columns(tmp_path):
-    from mikage.core.catalog.watch_store import NOTICES
-
-    store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
-    old = WatchNotice(id="w1|A", watch_id="w1", watch_name="東京", catalog_label="カタログ", found=CREATED, read=False, image_id="A",
-                      acquired=CREATED - 5, sensor="S1", feature={"attributes": {"IMG_ID": "A"}, "geometry": None})
-    # As an older plugin wrote it: the first five columns only.
-    store.gpkg.upsert(NOTICES, [{"NOTICE_ID": old.id, "WATCH_ID": "w1", "FOUND": CREATED, "IS_READ": 0, "DATA": json.dumps(old.to_json())}])
-    listed = store.notices()
-    assert [(n.image_id, n.watch_name, n.acquired, n.sensor, n.read) for n in listed] == [("A", "東京", CREATED - 5, "S1", False)]
-    assert store.complete(listed)[0].feature == {"attributes": {"IMG_ID": "A"}, "geometry": None}
 
 
 def test_the_oldest_notices_go_beyond_the_most_kept(tmp_path, monkeypatch):

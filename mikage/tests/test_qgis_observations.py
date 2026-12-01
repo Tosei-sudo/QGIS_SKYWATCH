@@ -25,7 +25,8 @@ from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFormLayout, QLabel, 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID, image_layer, observed_image  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -65,7 +66,7 @@ def plugin(tmp_path, request):
     # Layers another test of this process left in the project would be images here too.
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
 
     iface = FakeIface()
@@ -585,12 +586,12 @@ def test_the_marks_style_is_chosen_kept_and_toggled_by_a_key(plugin):
     alpha, hit = paint()
     assert alpha == 255 and hit.key == a.id
     dock.mark_style_select.setCurrentIndex(dock.mark_style_select.findData("outline"))
-    assert settings.mark_style() == "outline" and dock.overlay.style == "outline"
+    assert obs_prefs.mark_style() == "outline" and dock.overlay.style == "outline"
     alpha, hit = paint()
     assert alpha == 0 and hit.key == a.id
     # 「H」: hidden (nothing to click: a click records a new thing), then back to the outlines.
     dock.toggle_marks()
-    assert dock.mark_style_select.currentData() == "hidden" and settings.mark_style() == "hidden"
+    assert dock.mark_style_select.currentData() == "hidden" and obs_prefs.mark_style() == "hidden"
     alpha, hit = paint()
     assert alpha == 0 and hit is None
     dock.toggle_marks()
@@ -715,7 +716,7 @@ def test_lists_an_image_without_its_file_and_types_a_time(plugin):
     dock._set_image_time()
     assert [i.id for i in book.images] == ["d1.tif", "d2.tif", "EXT-1", "d3.tif"]
     assert not dock.time_row.isVisible()
-    assert "EXT-1" in settings.SettingsPrefs().get("listed_images/ローカル")
+    assert "EXT-1" in obs_prefs.SettingsPrefs().get("listed_images/ローカル")
 
 
 def test_saves_csv_adds_layers_and_makes_a_report(plugin):
@@ -1436,7 +1437,6 @@ def test_records_not_saved_are_kept_sent_again_and_never_twice(plugin, monkeypat
     """Records not saved: kept in 送信待ち when the save fails, even with another form open; sent again with the same id."""
     from mikage.core.obs.book import ObservationBook
     from mikage.core.obs.drafts import OutboxDrafts
-    from mikage.qgis_io import settings as qs
 
     p, iface, dock, layers, tmp_path = plugin
     book = dock.book
@@ -1469,7 +1469,7 @@ def test_records_not_saved_are_kept_sent_again_and_never_twice(plugin, monkeypat
     assert len(book.drafts()) == 2 and dock.drafts_button.text() == "送信待ち 2 件…"
     dock.close_form()
     # Kept in the offline work's file: another book of the same store (QGIS started again) has them.
-    again = ObservationBook(book.store, book.area_store, book.taxonomy_store, book.vocabulary, prefs=qs.SettingsPrefs(),
+    again = ObservationBook(book.store, book.area_store, book.taxonomy_store, book.vocabulary, prefs=obs_prefs.SettingsPrefs(),
                             drafts=OutboxDrafts(p.offline.work))
     assert [d.record.note for d in again.drafts()] == ["一つ目", "二つ目"]
     # The network is back: one opened in the form and saved, the other sent from the list.
@@ -1494,7 +1494,7 @@ def bare(tmp_path):
     """The plugin with no image open: nothing chosen in 「観測記録」."""
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
 
     iface = FakeIface()
@@ -1509,7 +1509,7 @@ def bare(tmp_path):
 
 
 def _listed(image_id: str, day: int):
-    from mikage.core.obs.model import ListedImage
+    from mikage.core.listed_image import ListedImage
 
     return ListedImage(image_id, image_id, ms(day), [139.6, 35.5, 139.8, 35.7])
 

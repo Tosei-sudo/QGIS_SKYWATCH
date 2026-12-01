@@ -22,7 +22,7 @@ from mikage.core.organizations import MEMBER, OBSERVATION, THING  # noqa: E402
 from mikage.core.training import sample  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.features.organizations import Organizations  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import _types  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -44,7 +44,7 @@ CLASS = ["船舶", "支援船", "〇〇級"]
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     monkeypatch.setenv("USERNAME", "田中")
     fake = FakeEsri()

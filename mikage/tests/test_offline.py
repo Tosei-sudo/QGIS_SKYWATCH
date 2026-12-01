@@ -212,7 +212,7 @@ def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_p
     switch.down = False
     assert work.probe(switch)
     cfg, _ = parse_config({"observationStores": [{"label": "共有", "url": URL}], "localObservations": False})
-    report = upload_all(cfg, lambda: client_of(work, switch), prefs, lambda: db, now=lambda: day(26))
+    report = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(26))
     server = {o.id: o for o in theirs.load()}
     assert (server["a"].confidence, server["c"].object_name) == ("確定", "船舶-3")
     assert (server["b"].confidence, server["b"].note) == ("", "ほかの人")
@@ -223,11 +223,11 @@ def test_records_made_offline_wait_and_are_sent_without_overwriting_others(tmp_p
     assert [d.id for d in drafts] == ["b"] and drafts[0].editing and "ほかの人が先に更新" in drafts[0].reason
     assert drafts[0].needs_check and work.sendable() == 0 and work.pending("draft")[0].op == "check"
     assert "送信待ちに保管" in report.text()
-    again = upload_all(cfg, lambda: client_of(work, switch), prefs, lambda: db, now=lambda: day(27))
+    again = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(27))
     assert again.sent == {} and work.counts() == {"draft": 1}
     # Chosen in the list: tried, and still not saved over the other's change.
     chosen = {("draft", "共有", "b")}
-    again = upload_all(cfg, lambda: client_of(work, switch), prefs, lambda: db, now=lambda: day(28),
+    again = upload_all(cfg, lambda: client_of(work, switch), lambda: db, now=lambda: day(28),
                        only=chosen)
     assert again.sent == {} and again.drafts == 1 and work.counts() == {"draft": 1}
     assert next(o for o in theirs.load() if o.id == "b").note == "ほかの人"
@@ -254,7 +254,7 @@ def test_deletes_made_offline_are_sent_and_new_ones_just_forgotten(tmp_path):
     work.probe(switch)
     cfg, _ = parse_config({"observationStores": [{"label": "共有", "url": URL, "softDelete": False}]})
     db = open_local(str(tmp_path / "local.gpkg"))
-    report = upload_all(cfg, lambda: client_of(work, switch), Prefs(), lambda: db)
+    report = upload_all(cfg, lambda: client_of(work, switch), lambda: db)
     assert fake.layers[URL].rows == [] and report.sent == {"observation": 1} and work.total() == 0
     db.close()
 
@@ -294,7 +294,7 @@ def test_requests_saved_and_deleted_offline_are_sent(tmp_path):
     switch.down = False
     work.probe(switch)
     cfg, _ = parse_config({"requestStores": [{"label": "依頼", "url": LEDGER}]})
-    report = upload_all(cfg, lambda: client_of(work, switch), Prefs(), lambda: None)
+    report = upload_all(cfg, lambda: client_of(work, switch), lambda: None)
     assert report.sent == {"request": 3} and work.total() == 0
     online = {r.id: r for r in load_requests(EsriClient(fake), store, None)}
     assert set(online) == {"R1", "R3"} and online["R1"].priority == 100
@@ -316,23 +316,11 @@ def test_a_request_changed_by_someone_else_meanwhile_stays_waiting(tmp_path):
     switch.down = False
     work.probe(switch)
     cfg, _ = parse_config({"requestStores": [{"label": "依頼", "url": LEDGER}]})
-    report = upload_all(cfg, lambda: client_of(work, switch), Prefs(), lambda: None)
+    report = upload_all(cfg, lambda: client_of(work, switch), lambda: None)
     assert report.sent == {} and len(report.kept) == 1 and "ほかの人" in report.kept[0]
     assert load_requests(EsriClient(fake), store, None)[0].priority == 900
     assert work.pending("request")[0].note
     assert work.discard() == 1 and work.total() == 0
-
-
-def test_plans_an_older_version_saved_offline_are_kept_and_said_so(tmp_path):
-    # 撮像計画の保存 is gone (2026-11-09): what is still waiting is neither sent nor lost.
-    fake = FakeEsri()
-    work = OfflineWork(str(tmp_path / "offline.sqlite"))
-    work.keep("plan", "計画", "P1", "add", {"attributes": {"PLAN_ID": "P1"}})
-    report, _ = _upload(work, Switch(fake))
-    assert report.sent == {} and work.counts() == {"plan": 1}
-    assert report.kept == ["撮像計画の保存はなくなった（撮像依頼に一本化）ため送らない「計画」の撮像計画 1 件"]
-    # Listed and counted, but never what the reconnection / start asks to send (it would ask every time).
-    assert work.total() == 1 and work.sendable() == 0
 
 
 def test_the_settings_key(tmp_path):
@@ -373,9 +361,8 @@ class Lossy(Switch):
 def _upload(work, transport, **stores):
     cfg, _ = parse_config({**stores, "localObservations": False})
     db = open_local(str(work.path) + ".gpkg")
-    prefs = Prefs()
     try:
-        return upload_all(cfg, lambda: client_of(work, transport), prefs, lambda: db, now=lambda: day(30)), prefs
+        return upload_all(cfg, lambda: client_of(work, transport), lambda: db, now=lambda: day(30))
     finally:
         db.close()
 
@@ -396,7 +383,7 @@ def test_a_save_whose_answer_was_lost_is_no_conflict_when_sent(tmp_path):
     assert work.pending("observation")[0].data["tried"] == [day(25)]
     lossy.losing = False
     work.probe(lossy)
-    report, prefs = _upload(work, lossy, observationStores=[{"label": "共有", "url": URL}])
+    report = _upload(work, lossy, observationStores=[{"label": "共有", "url": URL}])
     assert report.sent == {"observation": 1} and report.drafts == 0 and work.total() == 0
     assert OutboxDrafts(work).all("共有") == []
     server = EsriObservationStore(config, EsriClient(fake)).load()
@@ -424,7 +411,7 @@ def test_a_record_saved_on_the_server_after_its_offline_change_is_not_overwritte
     assert store.last_saved == {"n", "a"} and store.last_conflicts == set()
     # What waited is superseded: never sent later over the newer save (it was, for the new record).
     assert work.total() == 0
-    report, _ = _upload(work, switch, observationStores=[{"label": "共有", "url": URL}])
+    report = _upload(work, switch, observationStores=[{"label": "共有", "url": URL}])
     assert report.sent == {} and report.drafts == 0
     assert {o.id: o.note for o in theirs.load()} == {"a": "あとで直した", "n": "あとで直した"}
 
@@ -443,7 +430,7 @@ def test_requests_lost_answers_and_saves_after_coming_back(tmp_path):
     assert work.offline and work.pending("request")[0].data["tried"] == [2000]
     lossy.losing = False
     work.probe(lossy)
-    report, _ = _upload(work, lossy, requestStores=[{"label": "依頼", "url": LEDGER}])
+    report = _upload(work, lossy, requestStores=[{"label": "依頼", "url": LEDGER}])
     assert report.sent == {"request": 1} and report.kept == [] and work.total() == 0
     assert {r.id: r.priority for r in load_requests(EsriClient(fake), store, None)}["R1"] == 100
 
@@ -462,7 +449,6 @@ def test_requests_lost_answers_and_saves_after_coming_back(tmp_path):
     assert work.total() == 0
     online = {r.id: r.priority for r in load_requests(EsriClient(fake), store, None)}
     assert (online["R2"], online["R3"]) == (400, 700)
-
 
 
 def test_a_new_request_whose_save_lost_its_answer_is_deleted_from_the_server_too(tmp_path):
@@ -488,7 +474,7 @@ def test_a_new_request_whose_save_lost_its_answer_is_deleted_from_the_server_too
     delete_request(client, store, None, made_offline)
     assert [(p.item_id, p.op) for p in work.pending("request")] == [("R1", "remove")]
     work.probe(lossy)
-    report, _ = _upload(work, lossy, requestStores=[{"label": "依頼", "url": LEDGER}])
+    report = _upload(work, lossy, requestStores=[{"label": "依頼", "url": LEDGER}])
     assert report.kept == [] and work.total() == 0 and online() == set()
     # Deleted once it answers again (before sending): from the server at once.
     r3 = lost("R3")

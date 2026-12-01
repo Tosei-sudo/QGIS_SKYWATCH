@@ -44,6 +44,7 @@ from ..core.catalog.api import CatalogRecord, catalog_info, record_of, sensor_vi
 from ..core.catalog.api import areas_of, areas_of_shape, layer_origin
 from ..core.util import is_number, ms_of
 from . import settings
+from .prefs import images as image_prefs
 from .obs_images import IMAGE_FILE, IMAGE_ID, SATELLITE, file_name, image_layer, image_path
 from . import local_copy_io
 from .overviews_io import before_open, place_beside
@@ -337,13 +338,13 @@ def _as_written(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequenc
 
 def _resolved(path: str, mappings: Sequence[PathMapping | PathRewrite], choose_folder: Callable[[PathMapping], Optional[str]]):
     """resolve_path, the folder of its prefix asked through `choose_folder` (and kept) when none was chosen on this computer yet."""
-    resolved = resolve_path(path, mappings, settings.path_folder)
+    resolved = resolve_path(path, mappings, image_prefs.path_folder)
     if resolved.kind == "folder":
         folder = choose_folder(resolved.mapping)
         if not folder:
             raise Cancelled()
-        settings.set_path_folder(resolved.mapping.prefix, folder)
-        resolved = resolve_path(path, mappings, settings.path_folder)
+        image_prefs.set_path_folder(resolved.mapping.prefix, folder)
+        resolved = resolve_path(path, mappings, image_prefs.path_folder)
     return resolved
 
 
@@ -359,7 +360,7 @@ def local_path(path: str, mappings: Sequence[PathMapping | PathRewrite]) -> str:
         if os.path.exists(target):
             return target
     try:
-        resolved = resolve_path(path, mappings, settings.path_folder)
+        resolved = resolve_path(path, mappings, image_prefs.path_folder)
     except PathError:
         return path
     return resolved.value if resolved.kind in ("file", "url") and resolved.value else path

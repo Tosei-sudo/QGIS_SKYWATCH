@@ -20,8 +20,9 @@ from mikage.core.time_zone import parse_time_zone
 from mikage.core.plan.weather import CloudSeries, key_of
 from mikage.core.request.daily import HELD, TAKEN, allocate, carries_over, gather, room_text
 from mikage.core.request.export import (
-    Context, convert_priority, csv_text, file_name_of, format_time, geometry_value, json_text, render,
+    Context, convert_priority, csv_text, file_name_of, geometry_value, json_text, render,
 )
+from mikage.core.time_zone import format_time
 from mikage.core.request.follow import (
     Finding, accepted_names, fitting_images, follow_and_save, follow_up, history_changes, in_days, marked, missed_ids, next_step,
     request_changes, save_marked, tally, undone_changes,
@@ -31,7 +32,7 @@ from mikage.core.request.model import (
     square_rings,
 )
 from mikage.core.request.route import fitting, scenes_of, system_of_satellite, why_not
-from mikage.core.request.schema import validate
+from mikage.core.json_schema import validate
 from mikage.core.request.store import (
     DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS, HistoryRow, add_history, count_history, delete_history, delete_request, history_where,
     load_history,

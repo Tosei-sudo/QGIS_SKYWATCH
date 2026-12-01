@@ -25,7 +25,8 @@ from ..request.model import ImagingRequest
 from ..time_zone import UTC, TimeZone, parse_time_zone
 from .. import sql
 from ..util import encodable, is_number, is_record, js_string, ms_of
-from .alerts import ENCODINGS, NEWLINES, EsriSource, FileOutput, LogRow, esri_source_of
+from .alerts import ENCODINGS, NEWLINES, FileOutput, LogRow
+from ..sources import EsriSource, esri_source_of
 from .assignments import Assignment, Progress, assignees, progress_of, progress_text, same_person
 from .model import Observation
 from .taxonomy import path_of

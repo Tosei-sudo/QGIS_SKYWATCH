@@ -24,7 +24,7 @@ from mikage.features.buildings import Buildings  # noqa: E402
 from mikage.features.events import Events  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import _types, add_building_layers, buildings_config  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -47,7 +47,7 @@ S, T = "esriFieldTypeString", "esriFieldTypeDate"
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setenv("USERNAME", "田中")
     fake = FakeEsri()
     add_building_layers(fake)

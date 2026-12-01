@@ -49,8 +49,7 @@ from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_number, is_record, js_string, ms_of
 
-#: TBL_BUILDING's attributes by role. The roles the 見通し reads (id, name, height, eave, base, source, sourceDate) are
-#: TBL_BUILDING_FOOTPRINT's, which this table took the place of (sight_data.DEFAULT_FOOTPRINT_FIELDS).
+#: TBL_BUILDING's attributes by role (the 見通し reads id, name, height, eave, base, source, sourceDate).
 DEFAULT_BUILDING_FIELDS = {
     "id": "BUILDING_ID", "name": "BUILDING_NAME", "category": "CATEGORY_ID", "state": "BUILDING_STATE", "stateDate": "STATE_DATE",
     "height": "HEIGHT_M", "eave": "EAVE_HEIGHT_M", "levels": "LEVELS", "base": "BASE_ELEVATION", "heightSource": "HEIGHT_SOURCE",

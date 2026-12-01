@@ -182,38 +182,6 @@ def set_reporter(reporter: Optional[Callable[[str, bool], None]]) -> None:
                 pass
 
 
-def keep_off_path(folder: str = FOLDER) -> None:
-    """
-    Takes the Windows zip's folder (ext/win64) off Python's path: its
-    packages would be imported from there, DLLs and all (an older version
-    of the plugin, before 2026-11-24, put it there for tzdata, and the path
-    outlives an update of the plugin).
-    """
-    own = os.path.normcase(os.path.abspath(folder))
-    sys.path[:] = [p for p in sys.path if not (isinstance(p, str) and p and os.path.normcase(os.path.abspath(p)) == own)]
-
-
-def loaded_in_place(module, folder: str = FOLDER) -> bool:
-    """Whether `module` was imported from the Windows zip's folder itself (its DLLs then lock the plugin's folder)."""
-    f = getattr(module, "__file__", None)
-    own = os.path.normcase(os.path.abspath(folder)) + os.sep
-    return isinstance(f, str) and os.path.normcase(os.path.abspath(f)).startswith(own)
-
-
-def warn_in_place(module, folder: str = FOLDER) -> bool:
-    """
-    Tells the log when `module` was already imported from the Windows zip's
-    folder itself in this QGIS (by an older version of the plugin): QGIS
-    cannot update or uninstall the plugin until it is closed. Whether so.
-    """
-    if not loaded_in_place(module, folder):
-        return False
-    name = getattr(module, "__name__", "?")
-    _tell(name, f"{name} はこの QGIS でプラグインのフォルダから読み込み済み（以前の版）。QGIS を閉じて開き直すまで、"
-                "プラグインの更新・アンインストールは失敗する", True)
-    return True
-
-
 def _import_alone(package: str, package_dir: str) -> None:
     """Imports the pure-Python `package` from `package_dir` without putting its folder on the path (its subpackages from there too)."""
     if package in sys.modules:
@@ -241,7 +209,6 @@ def add_package(package: str, folder: str = FOLDER, root: Optional[str] = None, 
     outside the plugin's folder could be made. The zip's folder itself is
     never on sys.path.
     """
-    keep_off_path(folder)
     key = os.path.join(folder, package)
     if key in _added:
         return _added[key]

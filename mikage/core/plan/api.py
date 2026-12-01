@@ -49,7 +49,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         sight_pass, sight_search, SightAsk, SightBox, SightPass, squint_word, SUN_IN, SUN_NONE, SUN_OPENING, swung, window_profile, window_text,
     )
     from .sight_data import (
-        BuildingsRead, CLOSED, DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_FOOTPRINT_FIELDS, DEFAULT_OPENING_FIELDS,
+        BuildingsRead, CLOSED, DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS,
         DEMOLISHED_STATE, delete_opening, delete_target, lift_roof, line_of_rect, LINK_KINDS, load_area_links, load_buildings, load_openings,
         load_targets, opening_of,
         multipatch_polygons, new_sight_id, OPEN, OPEN_STATES, Opening, OPENING_KINDS, opening_rect, save_opening, save_target,
@@ -101,7 +101,7 @@ __all__ = [
     "ask_of", "asks_of", "box_text", "compass", "depth_text", "elevation_range", "is_box", "overlap_text", "pass_time", "sees", "SIGHT_TEMPLATES", "sight_pass",
     "sight_search", "SightAsk", "SightBox", "SightPass", "squint_word", "SUN_IN", "SUN_NONE", "SUN_OPENING", "swung", "window_profile",
     "window_text",
-    "BuildingsRead", "CLOSED", "DEFAULT_AREA_LINK_FIELDS", "DEFAULT_BUILDING3D_FIELDS", "DEFAULT_FOOTPRINT_FIELDS",
+    "BuildingsRead", "CLOSED", "DEFAULT_AREA_LINK_FIELDS", "DEFAULT_BUILDING3D_FIELDS",
     "DEFAULT_OPENING_FIELDS", "DEMOLISHED_STATE", "delete_opening", "delete_target", "lift_roof", "line_of_rect", "LINK_KINDS", "load_area_links",
     "load_buildings", "load_openings", "load_targets", "opening_of",
     "multipatch_polygons", "new_sight_id", "OPEN", "OPEN_STATES", "Opening", "OPENING_KINDS", "opening_rect", "save_opening",

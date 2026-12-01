@@ -21,7 +21,7 @@ from mikage.core.ai.review import ACCEPTED, REJECTED_STATE  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
-from mikage.qgis_io import ai_transfer_io, settings  # noqa: E402
+from mikage.qgis_io import ai_transfer_io, qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -39,7 +39,7 @@ AT = "2026-11-07T01:00:00Z"
 @pytest.fixture
 def plugin(tmp_path, monkeypatch):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     config = {
         "aiModels": [{"label": "港湾モデル", "url": "./harbour.onnx", "kinds": {"boat": "船舶"}}],
         "detectionOutputs": [{"label": "検出DB", "url": URL, "fields": {

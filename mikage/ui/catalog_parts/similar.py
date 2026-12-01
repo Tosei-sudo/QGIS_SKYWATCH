@@ -5,7 +5,7 @@ chosen one. A part of CatalogDock (ui/catalog_dock.py): its methods as they were
 from __future__ import annotations
 
 from ...core.catalog.api import CatalogConfig, CatalogRecord, SimilarTolerance, rank_similar, similar_search
-from ...qgis_io import settings
+from ...qgis_io.prefs import images as image_prefs
 from ...qgis_io.catalog_io import footprint, overlap_measure, record_of_layer
 from .common import _Listed
 
@@ -14,7 +14,7 @@ class SimilarPart:
     """画像カタログドックの類似画像."""
 
     def _load_tolerance(self) -> None:
-        t = SimilarTolerance.from_json(settings.similar_tolerance())
+        t = SimilarTolerance.from_json(image_prefs.similar_tolerance())
         self.same_sensor.setChecked(t.same_sensor)
         self.angle_tolerance.setValue(t.angle if t.angle is not None else 5)
         self.azimuth_tolerance.setValue(t.azimuth if t.azimuth is not None else 20)
@@ -52,7 +52,7 @@ class SimilarPart:
     def _search_similar(self) -> None:
         record, catalog = self.reference
         tolerance = self.tolerance()
-        settings.set_similar_tolerance(tolerance.to_json())
+        image_prefs.set_similar_tolerance(tolerance.to_json())
         search = similar_search(catalog, record, tolerance, self.conditions())
         reference = footprint(record.geometry)
         box = None

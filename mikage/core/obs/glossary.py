@@ -366,7 +366,7 @@ def glossary_of_rows(rows: Sequence[dict], fields: dict) -> Glossary:
 
 def glossary_source_of(value: Any, problems: list[str]):
     """`glossary`: the table of words (URL or `{ "url", "fields", "where" }`)."""
-    from .alerts import esri_source_of
+    from ..sources import esri_source_of
 
     return esri_source_of(value, "glossary", DEFAULT_GLOSSARY_FIELDS, problems)
 

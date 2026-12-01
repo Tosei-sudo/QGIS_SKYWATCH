@@ -34,6 +34,7 @@ from ..core.obs.api import (
     store_sets,
 )
 from ..qgis_io import settings
+from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
@@ -72,7 +73,7 @@ from .obs_dock.table import TablePart
 from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
-from .obs_dock.common import POINT_CHOICES, REPORTED_ROW, FlowStrip, _Saved  # noqa: F401 (REPORTED_ROW: read from here too)
+from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
@@ -140,7 +141,7 @@ class ObservationDock(
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
         self.active = False
-        self.points = settings.point_count_setting()
+        self.points = obs_prefs.point_count_setting()
         self.area_mode = False
         #: The area being made is a 不可範囲 (not a 確認範囲).
         self.area_unseen = False
@@ -274,10 +275,10 @@ class ObservationDock(
         for text, style in ((tr("通常: 塗りつぶした印"), "normal"), (tr("枠のみ: 輪と枠線のみ（画像が透けて見える）"), "outline"),
                             (tr("非表示: 入力中の点とフォームの記録のみ"), "hidden")):
             self.mark_style_select.addItem(text, style)
-        self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(settings.mark_style())))
+        self.mark_style_select.setCurrentIndex(max(0, self.mark_style_select.findData(obs_prefs.mark_style())))
         self.mark_style_select.currentIndexChanged.connect(lambda _i: self.set_mark_style(self.mark_style_select.currentData()))
         #: The style 「H」 comes back to from 「非表示」.
-        self._shown_style = settings.mark_style() if settings.mark_style() != "hidden" else "normal"
+        self._shown_style = obs_prefs.mark_style() if obs_prefs.mark_style() != "hidden" else "normal"
         for w in (self.prev_button, self.image_select, self.next_button, self.image_menu_button):
             row.addWidget(w)
         row.setStretchFactor(self.image_select, 1)
@@ -1049,9 +1050,8 @@ class ObservationDock(
         if book is None:
             # Who records is read here (QgsSettings, the authentication database), never in a task.
             book = ObservationBook(s.records, s.areas, s.taxonomy, s.vocabulary, observer=lambda: self._observer_cache,
-                                   prefs=settings.SettingsPrefs(), say=self.said.emit,
-                                   drafts=OutboxDrafts(self.context.offline, settings.SettingsPrefs()))
-            book.drafts()  # those kept in QgsSettings before moved to the outbox, here on the main thread
+                                   prefs=obs_prefs.SettingsPrefs(), say=self.said.emit,
+                                   drafts=OutboxDrafts(self.context.offline))
             self.books[s.label] = book
         return book
 

@@ -74,7 +74,7 @@ def plugin(tmp_path, monkeypatch, made, request):
     QgsProject.instance().removeAllMapLayers()
     QgsProject.instance().setDirty(False)
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "production.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "production.gpkg"))
     settings.set_config_source(_production_config(tmp_path, getattr(request, "param", None)))
     from mikage import classFactory
 

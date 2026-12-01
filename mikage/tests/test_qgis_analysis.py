@@ -13,7 +13,7 @@ from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsSettings, QgsVecto
 
 from mikage.core.analysis import PROJECT_KEY, PROJECT_SCOPE, Builder, Figure  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -30,7 +30,7 @@ DAY = 86400000
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().clear()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     config = {
         "imageCatalogs": [{"label": "衛星画像", "url": IMAGES, "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH"}}],
         "aiResultSources": [{"label": "船舶検出", "url": AI, "fields": {"imageId": "IMAGE_ID", "class": "CLS", "score": "SCORE", "model": "MODEL"}}],

@@ -11,7 +11,7 @@ from ...core.obs.api import (
     area_label, box_ring, local_time, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
     unseen_label, path_of, quantity_mark,
 )
-from ...qgis_io import settings
+from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark, Scene, color_of
 
 
@@ -162,8 +162,8 @@ class OverlayPart:
 
     def set_mark_style(self, style: str) -> None:
         """「印」: 'normal', 'outline' or 'hidden', kept for next time (per user)."""
-        settings.set_mark_style(style)
-        style = settings.mark_style()
+        obs_prefs.set_mark_style(style)
+        style = obs_prefs.mark_style()
         if style != "hidden":
             self._shown_style = style
         if self.mark_style_select.currentData() != style:

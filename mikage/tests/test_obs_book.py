@@ -9,7 +9,8 @@ import pytest
 from mikage.core.gpkg import open_local
 from mikage.core.obs.areas import box_ring
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, joined_image
-from mikage.core.obs.image_time import image_time, metadata_items_of_xml, nitf_time, parse_time, time_from_metadata, time_from_name
+from mikage.core.obs.image_time import image_time, metadata_items_of_xml, nitf_time, time_from_metadata, time_from_name
+from mikage.core.time_text import parse_time
 from mikage.core.obs.model import ObservationVocabulary
 from mikage.core.obs.report import ReportOptions
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
@@ -308,7 +309,7 @@ def test_lists_images_without_their_file_per_store(book):
 
 def test_lists_the_catalog_images_without_their_files_at_once(book):
     """The catalog's 「ファイルなしで記録」 (tsudo, 2026-11-09: raw data in another system only, the catalog only here)."""
-    from mikage.core.obs.model import ListedImage
+    from mikage.core.listed_image import ListedImage
 
     book.list_image("EXT-2", "手入力", None)
     entry = book.list_images([ListedImage("EXT-2", "EXT-2", day(4), [1, 2, 3, 4]), ListedImage(" EXT-3 ", "", day(1), None),
@@ -329,7 +330,7 @@ def test_lists_the_catalog_images_without_their_files_at_once(book):
 
 def test_listing_catalog_images_can_take_those_listed_before_off(book):
     """The catalog's 「前の画像を閉じる」 for images without their files (tsudo 2026-11-25): in the same save, their records kept."""
-    from mikage.core.obs.model import ListedImage
+    from mikage.core.listed_image import ListedImage
 
     book.list_images([ListedImage("EXT-1", "EXT-1", day(2), None)])
     rec = book.submit(1, 2, FormValues(object="Z", kind="車両"))

@@ -14,7 +14,8 @@ from mikage.core.plan.scene import sub_satellite_point
 from mikage.core.request.adoption import answer_changes, match_answers
 from mikage.core.request.daily import BUSY, NO_PASS, OVER, PART, TAKEN, allocate, gather, merge_text, pass_text, room_text
 from mikage.core.request.export import Context, csv_text, files_of, raw_value, render
-from mikage.core.request.model import ImagingRequest, in_rings, jst_day, square_rings
+from mikage.core.request.model import ImagingRequest, jst_day, square_rings
+from mikage.core.shapes import in_rings
 from mikage.core.request.passes import day_passes, size_km, target_of
 from mikage.core.request.result_file import ADOPTED, Answer, result_file_of
 from mikage.core.request.simulate import run_passes, simulate
@@ -193,7 +194,7 @@ def test_the_systems_answer_for_a_shot_goes_to_each_request_in_it():
             HistoryRow(run_id="X", run_date=T, day=DAY.isoformat(), request_id="R2", system="SYS", object_id=2, merged_into="R1"),
             HistoryRow(run_id="X", run_date=T, day=DAY.isoformat(), request_id="R4", system="SYS", object_id=3)]
     requests = [point(1, BELOW), point(2, along(2.5)), point(4, along(120))]
-    spec = result_file_of({"key": "ID", "result": "R"}, "x", [])
+    spec = result_file_of({"columns": [{"key": "ID", "target": "id"}, {"key": "R", "target": "result"}]}, "x", [])
     answers = [Answer(2, "R1", ADOPTED, keys={"id": "R1"}, stated=True)]
     reading = match_answers(answers, rows, requests, "SYS", DAY.isoformat(), spec, "r.csv")
     assert [r.request_id for r in reading.missing] == ["R4"]

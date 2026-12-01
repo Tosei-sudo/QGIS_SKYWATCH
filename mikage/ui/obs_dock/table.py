@@ -15,7 +15,8 @@ from ...core.obs.api import Observation, class_by_name, find, kind_of, path_of, 
 from ..text_assist_ui import SummaryDialog
 from ..obs_overlay import UNSEEN_COLOR
 from ..row_buttons import RowButton
-from .common import REPORTED_ROW, SENDING_ROW, WAITING_ROW
+from .common import REPORTED_ROW, WAITING_ROW
+from ..docks import SENDING_ROW
 
 
 class TablePart:

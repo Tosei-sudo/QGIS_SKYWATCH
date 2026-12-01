@@ -408,8 +408,8 @@ class OfflineAreaStore(_Waiting):
             report.kept.append(f"確認範囲（{self.label}）: {error}")
 
 
-def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, prefs: Any = None,
-                  now: Callable[[], int] = now_ms, only: Only = None) -> None:
+def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Callable[[], int] = now_ms,
+                  only: Only = None) -> None:
     """
     Sends the records of a store whose save did not go through (drafts,
     core/obs/drafts.py), as they were made, the same way as the work kept
@@ -420,7 +420,7 @@ def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, prefs: An
     go only when chosen (`only`). `store`: the store itself (an Esri store,
     past its offline wrapper, or the local one).
     """
-    shelf = OutboxDrafts(work, prefs)
+    shelf = OutboxDrafts(work)
     label = store.label
     drafts = [d for d in shelf.all(label)
               if ((DRAFT, label, d.id) in only if only is not None else not d.needs_check)]

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Sequence
 
-from ..shapes import in_rings, polygons_of, ring_area  # noqa: F401 (read from here too)
+from ..shapes import polygons_of
 
 #: Days are cut in Japan Standard Time.
 JST = timezone(timedelta(hours=9))

@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 from urllib.parse import quote
 
-from ..util import is_color, is_number, is_record, js_string, time_of  # noqa: F401 (is_color: read from here too)
+from ..util import is_color, is_number, is_record, js_string, time_of
 
 #: The size asked for (and shown on the card) when the settings file does not say: 200 pixels high (tsudo, 2026-11-14: 「縦200pixelぐらいでいいよ」).
 DEFAULT_WIDTH, DEFAULT_HEIGHT = 270, 200

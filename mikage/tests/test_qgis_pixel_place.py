@@ -23,7 +23,7 @@ from qgis.core import (  # noqa: E402
     QgsSettings,
 )
 
-from mikage.qgis_io import pixel_place, settings, shift_io  # noqa: E402
+from mikage.qgis_io import pixel_place, qsettings, settings, shift_io  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_FILE, IMAGE_ID, file_name, observed_image  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -211,7 +211,7 @@ def plugin(tmp_path):
 
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     iface = FakeIface()
     p = small_plugin(iface, Observations)

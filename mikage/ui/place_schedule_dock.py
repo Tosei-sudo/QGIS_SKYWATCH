@@ -36,7 +36,8 @@ from ..core.request.api import (
 )
 from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
 from ..qgis_io.tasks import run_task
-from ..qgis_io import map_tools, settings
+from ..qgis_io import map_tools
+from ..qgis_io import qsettings
 from .check_filter import CheckFilter
 from .docks import PluginDock, plain_label
 from .flow_layout import FlowLayout
@@ -234,14 +235,13 @@ class PlaceScheduleDock(PluginDock):
         self.days_choice = QComboBox()
         for n in DAY_CHOICES:
             self.days_choice.addItem(self.tr("今日から {n} 日").format(n=n), n)
-        saved = settings.pref("placeSchedule/days", str(DAYS))
+        saved = qsettings.pref("placeSchedule/days", str(DAYS))
         index = self.days_choice.findData(int(saved) if saved.isdigit() else DAYS)
         self.days_choice.setCurrentIndex(index if index >= 0 else self.days_choice.findData(DAYS))
         self.days_choice.currentIndexChanged.connect(self._days_chosen)
         options.addWidget(self.days_choice)
         # 状態 and 依頼グループ: check boxes, several at once. Unless chosen: all but 見送り (tsudo, 2026-11-16:
-        # 「初期値を、見送り以外にしてほしい」), or all of them when 「不採用・見送りも」 (the check box before,
-        # placeSchedule/notTaken) was ticked.
+        # 「初期値を、見送り以外にしてほしい」).
         names = {PLANNED: "採用", UNREQUESTED: "要求外", AWAITING: "不明", DECLINED: "不採用", HELD_BACK: "見送り",
                  REQUEST: "依頼の日（計画前）"}
         tips = {UNREQUESTED: "システムの定常の計画", AWAITING: "採否の分からない計画", DECLINED: "システムが採用しなかった計画",
@@ -249,7 +249,7 @@ class PlaceScheduleDock(PluginDock):
         self.state_filter = CheckFilter(
             self.tr("すべての状態"), [(self.tr(names[k]), k, self.tr(tips.get(k, "")), COLORS[k]) for k in KINDS],
             presets=[(self.tr("見送り以外"), NOT_HELD_BACK), (self.tr("不採用・見送りを除く"), SHOWN)], key="placeSchedule/states",
-            default=[] if settings.pref("placeSchedule/notTaken") == "1" else list(NOT_HELD_BACK),
+            default=list(NOT_HELD_BACK),
             tip=self.tr("この状態の計画（と依頼の日）のみ表示（チェックしたもののどれか）。次回も同じ選択"))
         self.state_filter.changed.connect(self.refit)
         options.addWidget(self.state_filter)
@@ -258,8 +258,8 @@ class PlaceScheduleDock(PluginDock):
         options.addWidget(self.group_filter)
         self.by_next = QCheckBox(self.tr("次が早い順"))
         self.by_next.setToolTip(self.tr("次の計画が早い地点を上に（計画がなく依頼だけの地点、予定なしの地点はその下）"))
-        self.by_next.setChecked(settings.pref("placeSchedule/byNext") == "1")
-        self.by_next.toggled.connect(lambda on: (settings.set_pref("placeSchedule/byNext", "1" if on else "0"), self.refit()))
+        self.by_next.setChecked(qsettings.pref("placeSchedule/byNext") == "1")
+        self.by_next.toggled.connect(lambda on: (qsettings.set_pref("placeSchedule/byNext", "1" if on else "0"), self.refit()))
         options.addWidget(self.by_next)
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.setToolTip(self.tr("最新の撮像予定と依頼を取得"))
@@ -331,7 +331,7 @@ class PlaceScheduleDock(PluginDock):
         return int(self.days_choice.currentData() or DAYS)
 
     def _days_chosen(self, _index: int) -> None:
-        settings.set_pref("placeSchedule/days", str(self.days()))
+        qsettings.set_pref("placeSchedule/days", str(self.days()))
         if self._loaded and self.days() <= self.read_days and self.first == jst_day(_now_ms()):
             self.refit()
         else:
@@ -343,12 +343,12 @@ class PlaceScheduleDock(PluginDock):
         map keeps most of the window. After that QGIS keeps the size it is
         given, as for any dock.
         """
-        if settings.pref("placeSchedule/sized") == "1" or self.isFloating():
+        if qsettings.pref("placeSchedule/sized") == "1" or self.isFloating():
             return
         window = self.iface.mainWindow()
         if window.dockWidgetArea(self) == Qt.DockWidgetArea.BottomDockWidgetArea:
             window.resizeDocks([self], [HEIGHT], Qt.Orientation.Vertical)
-            settings.set_pref("placeSchedule/sized", "1")
+            qsettings.set_pref("placeSchedule/sized", "1")
 
     def _visibility(self, visible: bool) -> None:
         if visible:

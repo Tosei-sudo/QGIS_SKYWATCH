@@ -20,7 +20,6 @@ from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox, QToolButton, QWidge
 
 from ..core import audit
 from ..core.obs.api import OutboxDrafts
-from ..core.obs.api import LOCAL_LABEL
 from ..core.offline import KINDS, OfflineWork, UploadReport
 from ..core.offline_upload import upload_all
 from ..qgis_io import settings
@@ -165,7 +164,7 @@ class OfflineController(QObject):
 
     def _config_changed(self) -> None:
         self.timer.setInterval(int(self.context.config.offline_work.probe_seconds * 1000))
-        self._move_old_drafts()
+        self._take_left_over()
         self._update()
         if not self._asked_at_start:
             # Work left from an earlier session: asked once, a little after the start.
@@ -176,17 +175,10 @@ class OfflineController(QObject):
     def uploading(self) -> bool:
         return self._uploading
 
-    def _move_old_drafts(self) -> None:
-        """The records not saved kept in QgsSettings before (each store's), moved to the outbox (core/obs/drafts.py)."""
-        shelf = OutboxDrafts(self.work, settings.SettingsPrefs())
-        for label in [s.label for s in self.context.config.observation_stores] + [LOCAL_LABEL]:
-            try:
-                shelf.all(label)
-            except Exception:  # noqa: BLE001 (left where it was; moved next time)
-                pass
+    def _take_left_over(self) -> None:
+        """Records an earlier session was sending when QGIS ended: drafts now (core/obs/drafts.py left_over)."""
         try:
-            # Records an earlier session was sending when QGIS ended: drafts now (core/obs/drafts.py left_over).
-            shelf.left_over()
+            OutboxDrafts(self.work).left_over()
         except Exception:  # noqa: BLE001 (left; taken next time)
             pass
 
@@ -348,8 +340,7 @@ class OfflineController(QObject):
         context = self.context
         config = context.config
         def work(task) -> UploadReport:
-            # The drafts of before were moved out of QgsSettings on the main thread (_move_old_drafts).
-            return upload_all(config, context.esri, None, context.gpkg, only=only, outbox=self.work)
+            return upload_all(config, context.esri, context.gpkg, only=only, outbox=self.work)
 
         def done(report: UploadReport) -> None:
             self._uploading = False

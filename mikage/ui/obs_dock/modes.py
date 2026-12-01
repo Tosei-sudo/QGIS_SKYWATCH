@@ -5,7 +5,8 @@ methods as they were, on the dock's widgets and state.
 """
 from __future__ import annotations
 
-from ...qgis_io import map_tools, settings
+from ...qgis_io import map_tools
+from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from .common import HINT, HINT_POINTS, HINT_AREA, HINT_UNSEEN, NO_IMAGE
 
@@ -149,7 +150,7 @@ class ModesPart:
             self.points_select.blockSignals(False)
         self.points = n
         self._clear_points()
-        settings.set_point_count(n)
+        obs_prefs.set_point_count(n)
         if self.many.mode:
             # Measuring is by the form: 連続・並べる end.
             self.set_many_mode("")
@@ -168,7 +169,7 @@ class ModesPart:
             self.points = n
             self._clear_points()
             self.draw()
-        settings.set_point_count(n)
+        obs_prefs.set_point_count(n)
 
     def _render_many_button(self) -> None:
         """

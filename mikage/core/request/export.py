@@ -76,13 +76,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Callable, Optional, Sequence
 
-from ..file_values import cell_text, coerce as _coerce, printf  # noqa: F401 (now of the shared base: read from here too)
+from ..file_values import cell_text, coerce as _coerce, printf
 from ..json_schema import resolve, validate
 from ..plan.api import R
-from ..time_zone import format_time  # noqa: F401 (now of the shared base: read from here too)
+from ..time_zone import format_time
 from .daily import TAKEN, Candidate
 from .link_id import link_id, link_ids
-from .model import bbox_of, center_of, clock_text, day_bounds, polygons_of, rotated_box
+from .model import bbox_of, center_of, clock_text, day_bounds, rotated_box
+from ..shapes import polygons_of
 from .systems import Column, ExportSystem, PriorityRule
 
 #: The sources a column or property can take.

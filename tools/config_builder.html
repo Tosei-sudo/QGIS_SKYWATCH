@@ -793,15 +793,6 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "namedArea": "NAMED_AREA_ID",
    "note": "NOTE"
   },
-  "sightFootprints": {
-   "id": "BUILDING_ID",
-   "name": "BUILDING_NAME",
-   "height": "HEIGHT_M",
-   "eave": "EAVE_HEIGHT_M",
-   "base": "BASE_ELEVATION",
-   "source": "SOURCE",
-   "sourceDate": "SOURCE_DATE"
-  },
   "sightBuildings3d": {
    "id": "BUILDING_ID",
    "name": "BUILDING_NAME",
@@ -1856,9 +1847,8 @@ const RESULT_FILE = O("resultFile", "採否の結果ファイル", [
   S("missing", "出したのにファイルにない依頼", [["不採用", "不採用"], ["不明", "不明（そのまま）"]], { ph: "採否の列があれば 不明、なければ 不採用" }),
   N("sizeKm", "点のときの範囲の一辺（km）", { ph: "10", help: "要求外の行が点（中心）だけのとき、この大きさの正方形にする" }),
   N("linkDays", "外部連携ID を探す日数", { min: 0, max: 60, ph: "7", help: "linkId の列の ID を、ファイルの行の日（対象日、なければ撮像予定の日）とその何日前（と翌日）までの出力の行から探すか。近い日の行を使う（前の日に出した依頼への答えはその日の行に付く）" }),
-  { k: "", t: "resultLegacy", l: "はじめの形" },
-  { k: "columns", t: "columns", l: "列", profile: PROFILES.result, showIf: (it) => !isLegacyResult(it) && ((it.format || "csv") === "csv" || it.schema === undefined) },
-  { k: "schema", t: "schema", l: "JSON Schema", profile: PROFILES.result, showIf: (it) => !isLegacyResult(it) && it.format === "json" },
+  { k: "columns", t: "columns", l: "列", profile: PROFILES.result, showIf: (it) => (it.format || "csv") === "csv" || it.schema === undefined },
+  { k: "schema", t: "schema", l: "JSON Schema", profile: PROFILES.result, showIf: (it) => it.format === "json" },
   { k: "", t: "resultSample", l: "試し読み" },
 ], { check: (rf, at, p) => checkResultFile(rf, at, p) });
 
@@ -2075,7 +2065,7 @@ const SPEC = [
       ]) },
     { key: "glossary", label: "備考の単語集", doc: "備考の単語集glossary", help: "観測記録・確認範囲の備考に使う語を 1 語 1 行で置く Esri のテーブル（読むだけ）。備考を打っている間、打っている語の候補（よみ・表記ゆれからも）を出し、表記ゆれは欄の下に知らせて直せる。語はテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: TJ("glossary", "単語集のテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_GLOSSARY。役割: " + Object.entries(K.roles.glossary).map(([k, v]) => `${k}（${v}）`).join("・") + "。必須は term（語）。variants（表記ゆれ）・reading（よみ）・kinds（大分類）はカンマ区切り" }) },
-    { key: "textAssist", label: "文章の手伝い（この PC の生成 AI）", doc: "文章の手伝い小さな生成-aitextassist", help: "この PC で動く小さな生成 AI（ONNX Runtime GenAI のモデル。sarashina2.2 の 1B・3B の int4 など）で、文章の案を出す。モデルの一覧（models）に名前と置き場所を書き、タスクごとにどのモデルを使うかを選ぶ（tasks）。モデルを割り当てないタスクはボタンを出さない（使う人がモデルを選ぶ場面はない）。どのタスクも案を出すだけで、押すまで欄は変わらない。モデルは zip に入れず、置き場所を書く。読んでおくモデルは一度に 1 つ（別のモデルのタスクでは読み込み直しで数秒）。以前の書き方（\"textAssist\": \"パス\"、model・maxTokens など）も読め、そのモデルを「備考を整える」と「申し送りの下書き」に割り当てたものになる。",
+    { key: "textAssist", label: "文章の手伝い（この PC の生成 AI）", doc: "文章の手伝い小さな生成-aitextassist", help: "この PC で動く小さな生成 AI（ONNX Runtime GenAI のモデル。sarashina2.2 の 1B・3B の int4 など）で、文章の案を出す。モデルの一覧（models）に名前と置き場所を書き、タスクごとにどのモデルを使うかを選ぶ（tasks）。モデルを割り当てないタスクはボタンを出さない（使う人がモデルを選ぶ場面はない）。どのタスクも案を出すだけで、押すまで欄は変わらない。モデルは zip に入れず、置き場所を書く。読んでおくモデルは一度に 1 つ（別のモデルのタスクでは読み込み直しで数秒）。",
       field: O("textAssist", "文章の手伝い", [
         M("models", "モデルの一覧", { value: "auto", keyHelp: "名前（small・large など）", valueHelp: "置き場所か { \"path\", \"threads\", \"gpu\" }、サーバーなら { \"url\", \"model\" }", help: "置き場所は genai_config.json のあるフォルダ、その .zip、または .zip の URL。相対パスは設定ファイルのフォルダから。共有フォルダ・zip・URL は初回に QGIS のプロファイルへコピー（展開）。threads はスレッド数（0 でコア数 − 1、最大 8）。gpu は同じモデルを GPU 用（builder の -e dml）に変換したものの置き場所で、先にそれを読み、読めないか GPU で書けなければ path で動く。社内サーバーの生成 AI は { \"url\": \"https://…/v1\", \"model\": \"サーバーでのモデル名\", \"timeoutSeconds\": 300 }（OpenAI 互換の chat/completions。vLLM・llama.cpp の server など。QGIS の認証設定とプロキシを使う）" }),
         TM("tasks", "タスクごとのモデル", [
@@ -2084,7 +2074,7 @@ const SPEC = [
           ["summary", "まとめ（選んだ記録を数文に）", "3B 級向け"], ["translate", "英訳（通報の note.en）", "3B 級向け"],
           ["requestDraft", "依頼文から下書き（撮像依頼のフォーム）", "3B 級向け"],
           ["chat", "ミカゲと話す（表への質問と操作の頼みを一つのチャットで。生成 AI は SQL・答えの文・操作の名前だけ）", "9B 級以上（社内 GPU なら 27B）"],
-        ], { help: "選べるのは上のモデルの一覧の名前。3B 級向けのタスクに小さいモデル（2B 未満）、chat に 6B 未満を割り当てると、案に「精度が低いことがある」と添える。タスクの値は { \"model\": \"large\", \"maxTokens\": 200, \"prompt\": \"…\" } とも書け（最大の長さ・指示文の置き換え。tidyNote と requestDraft は examples も、chat は tables（見せる表: [\"TBL_OBSERVATION\", …]）・rules（決まりの文の追加）・examples（[{ \"question\", \"sql\" }]）・words（{ \"計画ファイル出力\": [\"発注ファイル\"] }: その操作だけを指す言葉の追加）も）、ここで選び直してもほかの指定は残す。2026-11-28 までの command（文で操作）・dataChat（データに質問）は chat として読む（chat に書き換えを）" }),
+        ], { help: "選べるのは上のモデルの一覧の名前。3B 級向けのタスクに小さいモデル（2B 未満）、chat に 6B 未満を割り当てると、案に「精度が低いことがある」と添える。タスクの値は { \"model\": \"large\", \"maxTokens\": 200, \"prompt\": \"…\" } とも書け（最大の長さ・指示文の置き換え。tidyNote と requestDraft は examples も、chat は tables（見せる表: [\"TBL_OBSERVATION\", …]）・rules（決まりの文の追加）・examples（[{ \"question\", \"sql\" }]）・words（{ \"計画ファイル出力\": [\"発注ファイル\"] }: その操作だけを指す言葉の追加）も）、ここで選び直してもほかの指定は残す。" }),
         N("keepMinutes", "使い終えてからモデルを残す分数", { min: 0, ph: "10", help: "過ぎるとメモリーを返す（次は読み込み直しで数秒）。0 ですぐ外す" }),
       ]) },
     { key: "alertReports", label: "通報（注目の記録）", doc: "通報注目の記録alertreports", help: "注目の記録を区切り文字の 1 件 1 行の通報文に。条件（分類・活動・確度・ジオフェンス）と通報した記録は Esri に置き、ここには URL・属性名と、名前付きのフォーマット（複数）を書く。抽出した記録は重要度スコアの高い順。",
@@ -2228,13 +2218,9 @@ const SPEC = [
         WHERE,
         TJ("links", "組織の紐付けのテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_ORG_LINK。1 項目 × 1 組織で 1 行。なければ台帳は見られるが紐付けは使えない。役割: " + Object.entries(K.roles.orgLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
       ]) },
-    { key: "sight", label: "見通し（開口部・すき間から中が見える回）", doc: "見通し開口部すき間から中が見える回", help: "ドック「見通し」で、建物の開口部（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、開口部と見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ、3D のマルチパッチ）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。buildings を書いたら、ここには targets と radius だけでよい（openings・footprints・buildings3d・areaLinks は buildings の値を使う）。書かなければ開口部と遮蔽物は手入力、対象はその PC にだけ保存。開口部と対象は計画担当と判読担当が書く。3D と地名の紐付けは ArcGIS Pro で作り、プラグインは読むだけ。",
+    { key: "sight", label: "見通し（開口部・すき間から中が見える回）", doc: "見通し開口部すき間から中が見える回", help: "ドック「見通し」で、建物の開口部（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ・3D のマルチパッチ・開口部）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。建物・3D・地名の紐付け・開口部は buildings に書く。書かなければ対象はその PC にだけ保存（buildings もなければ開口部と遮蔽物は手入力）。対象は計画担当と判読担当が書く。",
       field: O("sight", "見通し", [
-        TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("targets", "見通しの対象のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_SIGHT_TARGET。役割: " + Object.entries(K.roles.sightTargets).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("footprints", "建物の平面形のレイヤー（ポリゴン）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "古い書き方（buildings があればそちら）。高さまでの箱にする。役割: " + Object.entries(K.roles.sightFootprints).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("buildings3d", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。LOD3 の扉・窓は壁の穴（開口部として選べる）。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK。1 棟 × 1 地名で 1 行（1 棟が複数の地名に入ってよい）。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
         N("radius", "建物を読む半径（m）", { min: 10, max: K.sightRadius[1], ph: String(K.sightRadius[0]), help: "見たい点からこの半径の建物と開口部を読む" }),
       ]) },
     { key: "interests", label: "個人の関心地域・地点", doc: "個人の関心地域地点interests", help: "一人ひとりが自分の関心地点・関心地域を決め、新着画像のカードの「写っている地物」のいちばん上に出す（ドック「関心地域・地点」で編集）。footprintLayers とは別にここに 1 回だけ書き、すべてのカタログのカードに出る。属性はプラグインが知っているので fields・format は不要（名前を変えたときだけ）。",
@@ -2313,7 +2299,7 @@ const SPEC = [
         B("aiResults", "「AI結果」で読む", { help: "既定 true。転記した検出結果をほかの人も「AI結果」ドックで確かめられる（fields.imageId が要る）。false で読まない" }), TZ, STZ]) },
     { key: "aiResultSources", label: "外部 AI の結果", doc: "ai-結果外部aiプラグイン内の物体検出", help: "カタログから開いた画像の外部 AI の結果を出す。fields.imageId が必須。",
       field: I("aiResultSources", "結果", [LABEL, URL_(), R("fields", "属性名", K.roles.aiResultSources, { required: ["imageId"] }), M("kinds", "クラス → 種別"),
-        N("minScore", "最低の確信度（0〜1）", { min: 0, max: 1 }), N("continueRadius", "続きとみなす半径（m）", { help: "古い書き方（continuation の rules があればそちら）" }), N("candidateRadius", "候補の半径（m）", { help: "0 で照合しない" }), N("maxResults", "最大件数"),
+        N("minScore", "最低の確信度（0〜1）", { min: 0, max: 1 }), N("maxResults", "最大件数"),
         CONTINUATION("この出どころだけの継続の判定（書いたキーだけ aiContinuation より優先）"),
         T("activity", "取り込み時の活動"), T("confidence", "取り込み時の確度"), WHERE, TZ, STZ]) },
     { key: "aiContinuation", label: "AI結果の継続の判定", doc: "継続の判定aicontinuation", help: "AI結果を取り込むとき、前後の画像のモノの続き（継続）とみなすルール。ルールの中の条件はすべて満たし、ルールはどれか 1 つで自動継続（上から順）。書かなければ 50 m 以内（か長さの半分）・分類が同じか上下・長さの差 30% 以内。外部 AI・転記先・プラグイン内の検出すべてに効く（aiResultSources の continuation が優先）。",
@@ -2462,7 +2448,6 @@ function field(f, obj, commit, item) {
   const v = obj[f.k];
   if (f.t === "sample") return sampleBox(obj);
   if (f.t === "resultSample") return resultSampleBox(obj);
-  if (f.t === "resultLegacy") return resultLegacyBox(obj, commit);
   if (f.t === "priority") return priorityField(f, obj, commit);
   if (f.t === "columns") return columnsField(f, obj, commit);
   if (f.t === "schema") return schemaField(f, obj, commit);
@@ -3520,19 +3505,14 @@ function checkExport(it, at, p) {
 }
 function isIana(z) { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return true; } catch (e) { return false; } }
 
-// ---------------------------------------------------------------- 結果ファイル（採否）: はじめの形・確認・試し読み
+// ---------------------------------------------------------------- 結果ファイル（採否）: 確認・試し読み
 // 読み方はプラグインの core/request/result_file.py と同じ（試し読み用の写し）。
 
-const RF_LEGACY = ["key", "keySource", "result", "adopted", "rejected", "reason", "plannedAt", "timeFormat", "satellite", "name", "externalId", "geometry"];
 const RF_DELIMITERS = { ",": ",", "\t": "\t", tab: "\t", "\\t": "\t", ";": ";", "|": "|", " ": " ", space: " " };
 const RF_JOINED = ["plannedAt", "day", "reason", "name"];
 const RF_NUMBERS = ["centerLat", "centerLon", "bboxWest", "bboxSouth", "bboxEast", "bboxNorth"];
 const RF_ANSWERS = ["採用", "不採用", "不明"];
 
-/** はじめの形（key・result・adopted … を 1 つずつ書く）か。 */
-function isLegacyResult(rf) {
-  return isObj(rf) && !("columns" in rf) && rf.schema === undefined && RF_LEGACY.some((k) => k in rf);
-}
 function rfText(v) {
   if (v === null || v === undefined) return "";
   if (typeof v === "boolean") return v ? "true" : "false";
@@ -3550,47 +3530,6 @@ function rfMap(m) {
   const o = {};
   if (isObj(m)) for (const [k, x] of Object.entries(m)) o[String(k).trim().toUpperCase()] = x;
   return o;
-}
-
-/** はじめの形を列（columns）に直したもの。 */
-function legacyResultColumns(rf) {
-  const name = (v) => (typeof v === "string" ? v.trim() : "");
-  const key = name(rf.key);
-  if (!key) return [];
-  const cols = [{ key, target: K.resultMatchKeys.includes(rf.keySource) ? rf.keySource : "id" }];
-  if (name(rf.result)) {
-    const vals = (v, d) => {
-      const w = (Array.isArray(v) ? v : [v]).filter((x) => ["string", "number"].includes(typeof x) && rfText(x)).map(rfWord);
-      return w.length ? w : d;
-    };
-    const map = {};
-    for (const w of vals(rf.rejected, K.resultWords["不採用"])) map[w] = "不採用";
-    for (const w of vals(rf.adopted, K.resultWords["採用"])) map[w] = "採用";
-    cols.push({ key: name(rf.result), target: "result", map });
-  }
-  for (const k of ["reason", "plannedAt", "satellite", "name"])
-    if (name(rf[k])) cols.push(k === "plannedAt" && name(rf.timeFormat) ? { key: name(rf[k]), target: k, format: name(rf.timeFormat) } : { key: name(rf[k]), target: k });
-  cols.push({ key: name(rf.externalId) || key, target: "externalId" });
-  const g = isObj(rf.geometry) ? rf.geometry : {};
-  if (g.wkt || g.geojson) cols.push({ key: name(g.wkt || g.geojson), target: "geometry", geometry: g.wkt ? "wkt" : "geojson" });
-  else if (g.lon && g.lat) cols.push({ key: name(g.lon), target: "centerLon" }, { key: name(g.lat), target: "centerLat" });
-  else if (Array.isArray(g.bbox) && g.bbox.length === 4) g.bbox.forEach((c, i) => cols.push({ key: name(c), target: ["bboxWest", "bboxSouth", "bboxEast", "bboxNorth"][i] }));
-  return cols;
-}
-/** はじめの形を新しい形（columns）に書き換える。 */
-function legacyToColumns(rf) {
-  const cols = legacyResultColumns(rf);
-  const g = isObj(rf.geometry) ? rf.geometry : {};
-  if (typeof g.sizeKm === "number" && g.sizeKm > 0 && rf.sizeKm === undefined) rf.sizeKm = g.sizeKm;
-  for (const k of RF_LEGACY) delete rf[k];
-  if (cols.length) rf.columns = cols;
-}
-function resultLegacyBox(rf, commit) {
-  if (!isLegacyResult(rf)) return null;
-  return el("fieldset", {}, el("legend", { text: "はじめの形（key・result などを 1 つずつ）" }),
-    el("div", { class: "note", text: "この形のままでもプラグインは読む（中では下の列と同じ）。列（columns）の形に直すと、列ごとの読み替え・書式・抜き出し・何列目・読む行の絞り込み、JSON Schema が使える。" }),
-    el("pre", { class: "sample", text: JSON.stringify(Object.fromEntries(RF_LEGACY.filter((k) => k in rf).map((k) => [k, rf[k]])), null, 2) }),
-    el("div", { class: "bar" }, el("button", { type: "button", class: "small", text: "列（columns）の形に直す", onclick: () => { legacyToColumns(rf); commit(); changed(); render(); } })));
 }
 
 /** スキーマの x-target のある節（key はその場所）。 */
@@ -3615,7 +3554,6 @@ function rfSchemaColumn(n, path) {
 
 function checkResultFile(rf, at, p) {
   const fmt = rf.format || "csv";
-  if (isLegacyResult(rf)) { if (!rf.key) p.push(`${at}: key（依頼を表す列）がない`); return; }
   if (rf.schema !== undefined && fmt !== "json") p.push(`${at}.schema: 形式が JSON のときだけ`);
   const keyTargets = K.resultMatchKeys;
   if (typeof rf.linkDays === "number" && !Number.isInteger(rf.linkDays)) p.push(`${at}.linkDays: 整数（日）`);
@@ -3798,7 +3736,7 @@ function readResultText(text, rf, sys) {
   }
   text = text.replace(/^﻿/, "");
   let rows = [];
-  let cols = isLegacyResult(rf) ? legacyResultColumns(rf) : (Array.isArray(rf.columns) ? rf.columns.filter(isObj) : []);
+  let cols = Array.isArray(rf.columns) ? rf.columns.filter(isObj) : [];
   const isFixed = (c) => "value" in c;
   if (fmt === "json") {
     let value;

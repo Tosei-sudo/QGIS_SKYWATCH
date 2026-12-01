@@ -35,30 +35,13 @@ from typing import Any, Callable, Iterable, Optional, Union
 from qgis.PyQt.QtCore import QObject, QSize, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QStyle, QToolButton, QTreeView, QVBoxLayout, QWidget,
+    QLineEdit, QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QDoubleSpinBox, QStyle, QToolButton, QTreeView, QVBoxLayout, QWidget,
 )
 from ..qgis_io import qsettings
 from .docks import name_cancel
 from .fit import fit_text
 
-try:
-    from qgis.PyQt.QtWidgets import QDoubleSpinBox
-except ImportError:  # pragma: no cover
-    QDoubleSpinBox = QSpinBox
-
 ROOT = "listViews"
-#: Column titles renamed since a person may have kept an arrangement or a view naming them: old → new
-#: (2026-11-29, 用語の統一: 画像 ID・依頼 ID・名前).
-RENAMED_TITLES = {"画像ID": "画像 ID", "依頼ID": "依頼 ID", "撮像ID": "撮像 ID", "名称": "名前", "関連付け": "紐付け", "確からしさ": "確度",
-                  # 2026-12-01 (文言の締め直し)
-                  "紐付けた人": "紐付け者", "担当にした日時": "担当日時", "解いた人": "解答者", "最後に記録": "最終記録", "この PC で": "表示状態",
-                  "見た日": "確認日", "使う所": "対象", "進み具合": "進捗", "まとめ方": "結合方法", "数えない": "除外", "難しさ": "難易度"}
-
-
-def renamed(title: Any, titles: list) -> Any:
-    """A kept column title as the list names it now: the old name only where the list has no column of that name."""
-    return RENAMED_TITLES.get(title, title) if isinstance(title, str) and title not in titles else title
-
 #: A filter: (read its value, set a value).
 Filter = tuple[Callable[[], Any], Callable[[Any], None]]
 
@@ -258,7 +241,7 @@ class ListViews(QObject):
                 h.setSectionHidden(i, self.standard_hidden(titles[i]))
             target = 0
             for c in columns or []:
-                title = renamed(c.get("title"), titles) if isinstance(c, dict) else None
+                title = c.get("title") if isinstance(c, dict) else None
                 if title not in titles:
                     continue
                 i = titles.index(title)
@@ -278,8 +261,6 @@ class ListViews(QObject):
         self.apply_columns(state.get("columns") or [])
         sort = state.get("sort")
         titles = self.titles()
-        if isinstance(sort, list) and len(sort) == 2:
-            sort = [renamed(sort[0], titles), sort[1]]
         if self.view.isSortingEnabled() and isinstance(sort, list) and len(sort) == 2 and sort[0] in titles:
             order = Qt.SortOrder.DescendingOrder if sort[1] == "desc" else Qt.SortOrder.AscendingOrder
             self.view.sortByColumn(titles.index(sort[0]), order)

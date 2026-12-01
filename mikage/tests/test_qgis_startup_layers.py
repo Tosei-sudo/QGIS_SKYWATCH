@@ -11,6 +11,7 @@ APP = start_app()
 from qgis.core import QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.maps import Maps  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -169,7 +170,7 @@ def test_added_to_each_new_project(config):
     assert wait_for(lambda: len(QgsProject.instance().mapLayers()) == 2)
     assert names() == ["stations.geojson", "ortho.tif"]
     # Turned off: a new project stays empty.
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     QgsProject.instance().clear()
     iface.newProjectCreated.emit()
     wait_for(lambda: False, 500)
@@ -201,7 +202,7 @@ def test_not_added_to_a_project_with_layers_nor_when_turned_off(config):
     assert names() == ["stations.geojson", "ortho.tif", "mine"]
     plugin.unload()
     QgsProject.instance().clear()
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     plugin, iface = start()
     wait_for(lambda: False, 500)
     assert QgsProject.instance().mapLayers() == {}

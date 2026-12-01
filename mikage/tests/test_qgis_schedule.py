@@ -21,7 +21,7 @@ from qgis.PyQt.QtGui import QFont  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.request.model import jst_day  # noqa: E402
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS, HistoryRow  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -40,8 +40,10 @@ CONFIG = {
     "requestExports": [
         {"system": "SYS-A", "label": "A", "kind": "光学", "format": "csv", "timeZone": "Asia/Tokyo",
          "columns": [{"key": "ID", "source": "id"}],
-         "resultFile": {"key": "ID", "result": "判定", "adopted": ["OK"], "rejected": ["NG"], "missing": "不採用", "plannedAt": "予定",
-                        "name": "名称", "geometry": {"bbox": ["W", "S", "E", "N"]}}},
+         "resultFile": {"missing": "不採用", "columns": [
+             {"key": "ID", "target": "id"}, {"key": "判定", "target": "result", "map": {"OK": "採用", "NG": "不採用"}},
+             {"key": "予定", "target": "plannedAt"}, {"key": "名称", "target": "name"}, {"key": "W", "target": "bboxWest"},
+             {"key": "S", "target": "bboxSouth"}, {"key": "E", "target": "bboxEast"}, {"key": "N", "target": "bboxNorth"}]}},
         # SYS-B answers in JSON, read by its JSON Schema (a file beside the settings file, x-target).
         {"system": "SYS-B", "label": "B", "kind": "SAR", "format": "csv", "columns": [{"key": "ID", "source": "id"}],
          "resultFile": {"format": "json", "schema": "b.result.schema.json"}},
@@ -160,9 +162,9 @@ def test_the_days_plan_answered_by_hand_and_by_file(plugin):
     plan.choose(["採用", "要求外"])
     assert sorted(r.name for r in dock.shown) == ["定常 2", "定常 東京"]
     # The preset's name in the box; kept for next time.
-    assert plan.text() == "計画に入ったもの（採用・要求外）" and json.loads(settings._get("schedule/states")) == ["採用", "要求外"]
+    assert plan.text() == "計画に入ったもの（採用・要求外）" and json.loads(qsettings.pref("schedule/states")) == ["採用", "要求外"]
     plan.choose([])
-    assert plan.text() == "すべての状態" and settings._get("schedule/states") == ""
+    assert plan.text() == "すべての状態" and qsettings.pref("schedule/states") == ""
     dock.search.setText("大阪")
     assert [r.name for r in dock.shown] == ["大阪湾"]
     dock.search.clear()

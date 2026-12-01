@@ -61,9 +61,9 @@ from ..core.ai.api import DetectModelConfig
 from ..core.ai.api import ACCEPTED, REJECTED_STATE, SURE_SCORE, TO_REVIEW, is_rejection, queue, rejected_tags, review_order, state_of
 from ..core.ai_results import (
     AiResult, AiResultSource, detected_kind, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for,
-    same_run, score_text,
+    same_run,
 )
-from ..core.obs.api import AUTO, CANDIDATE, Continuation, ContinuationFound as Found, continuations
+from ..core.obs.api import AUTO, CANDIDATE, Continuation, ContinuationFound as Found, continuations, score_text
 from ..core.obs.api import living, of_layer_run, outline_of
 from ..qgis_io.ai_results_io import RESULTS_OF, ROW, add_above, fetch, geometry_of, mark_imported, place_of, results_layer, ring_of
 from ..qgis_io.ai_transfer_io import sent_ids
@@ -1240,7 +1240,7 @@ class AiResultsDock(PluginDock):
     def training_inputs(self) -> dict:
         """What 「AI 学習（物体検出）」 opens with: this image, and the trained model that found its results (to train further)."""
         from ..processing_provider.train_algorithm import TrainAlgorithm
-        from ..qgis_io.settings import trained_models
+        from ..qgis_io.prefs.ai import trained_models
 
         out: dict = {TrainAlgorithm.SOURCE: 0}
         layer = self._image_layer()

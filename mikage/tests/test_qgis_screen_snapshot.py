@@ -29,6 +29,7 @@ from qgis.PyQt.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, 
                                  QTabWidget, QWidget)
 
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.tests import architecture  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
 
@@ -210,7 +211,7 @@ def test_the_screens_are_as_they_were():
     from mikage import classFactory
 
     settings.set_config_source(os.path.join(HERE, "data", "viewer-config.jsonc"))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()

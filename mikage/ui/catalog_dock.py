@@ -43,7 +43,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import roles
 from ..core.map_view import ORIENTATION_LABELS, ORIENTATIONS
 from ..core.catalog.api import CatalogConfig, CatalogLayerInfo, CatalogRecord
-from ..qgis_io import settings
+from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.file_manager import show_folder
 from .catalog_model import CatalogModel
 from .catalog_overlay import DrawTool, FootprintOverlay, FootprintTool
@@ -316,8 +316,8 @@ class CatalogDock(
         self.close_previous = QCheckBox(self.tr("前の画像を閉じる"))
         self.close_previous.setToolTip(self.tr("画像を開く・ファイルなしで記録するとき、前にここから開いた画像を地図から外す"
                                                "（ファイルなしの画像は観測記録の一覧から外す。記録は残る。PC ごとに記憶）"))
-        self.close_previous.setChecked(settings.close_previous())
-        self.close_previous.toggled.connect(settings.set_close_previous)
+        self.close_previous.setChecked(image_prefs.close_previous())
+        self.close_previous.toggled.connect(image_prefs.set_close_previous)
         #: The layers opened last with 「前の画像を閉じる」 on (their ids), which close when the next images open.
         self.last_opened: list[str] = []
         #: The images recorded here last without their files with it on (their ids), which go off 観測記録's list then.
@@ -328,19 +328,19 @@ class CatalogDock(
         # 「開いた画像へ移動」 (tsudo, 2026-11-10): the map goes to the images opened (all of a record's files, or of several records).
         self.zoom_opened = QCheckBox(self.tr("開いた画像へ移動"))
         self.zoom_opened.setToolTip(self.tr("画像を開くとき、その画像の範囲へ地図を移動（PC ごとに記憶）"))
-        self.zoom_opened.setChecked(settings.zoom_to_opened())
-        self.zoom_opened.toggled.connect(settings.set_zoom_to_opened)
+        self.zoom_opened.setChecked(image_prefs.zoom_to_opened())
+        self.zoom_opened.toggled.connect(image_prefs.set_zoom_to_opened)
         # 「投影法を画像に合わせる」・「向き」 (tsudo, 2026-11-25): the map in the image's CRS, turned as it was taken (ui/map_orient.py).
         self.match_crs = QCheckBox(self.tr("投影法を画像に合わせる"))
         self.match_crs.setToolTip(self.tr(
             "画像を開くとき、地図の投影法をその画像の座標系に（経緯度の画像・GCP や RPC で置かれた画像は、画像の中心の UTM 帯）。"
             "開いた画像をすべて閉じると元に戻す（PC ごとに記憶）"))
-        self.match_crs.setChecked(settings.match_crs())
-        self.match_crs.toggled.connect(settings.set_match_crs)
+        self.match_crs.setChecked(image_prefs.match_crs())
+        self.match_crs.toggled.connect(image_prefs.set_match_crs)
         self.orientation_box = QComboBox()
         for key in ORIENTATIONS:
             self.orientation_box.addItem(self.tr(ORIENTATION_LABELS[key]), key)
-        self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(settings.map_orientation())))
+        self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(image_prefs.map_orientation())))
         self.orientation_box.setToolTip(self.tr(
             "画像を開くとき、地図を回してこの向きを上に（PC ごとに記憶）\n"
             "北が上: 回さない\n"
@@ -349,7 +349,7 @@ class CatalogDock(
             "進行方向が上: 衛星の進む向きを上に（SAR）\n"
             "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に探す。"
             "わからないとき・ほぼ真下から撮った光学画像は北が上のまま。開いた画像をすべて閉じると元に戻す"))
-        self.orientation_box.currentIndexChanged.connect(lambda _i: settings.set_map_orientation(self.orientation_box.currentData()))
+        self.orientation_box.currentIndexChanged.connect(lambda _i: image_prefs.set_map_orientation(self.orientation_box.currentData()))
         #: Puts the map in the image's CRS and turns it, and back when those images close (ui/map_orient.py; shared with 画像補正).
         self.orienter = shared_orienter(self.canvas, self)
         self.orienter.said.connect(self._orienter_said)
@@ -423,7 +423,7 @@ class CatalogDock(
         self.footprint_box = QComboBox()
         for text, style in ((self.tr("塗りつぶし"), "fill"), (self.tr("枠のみ"), "outline"), (self.tr("非表示"), "hidden")):
             self.footprint_box.addItem(text, style)
-        self.footprint_box.setCurrentIndex(max(0, self.footprint_box.findData(settings.footprint_style())))
+        self.footprint_box.setCurrentIndex(max(0, self.footprint_box.findData(image_prefs.footprint_style())))
         self.footprint_box.setToolTip(self.tr("地図上の画像の範囲（フットプリント）の表示\n"
                                               "塗りつぶし: 範囲を薄く塗る\n"
                                               "枠だけ: 塗らずに枠線だけ（画像 ID は範囲の上端に）\n"

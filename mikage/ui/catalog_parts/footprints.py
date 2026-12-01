@@ -6,7 +6,8 @@ state.
 from __future__ import annotations
 
 from ...core.catalog.api import CatalogRecord
-from ...qgis_io import map_tools, settings
+from ...qgis_io import map_tools
+from ...qgis_io.prefs import images as image_prefs
 from ...qgis_io.catalog_io import footprint, layers_extent
 from ...qgis_io.geometry import WGS84, from_wgs84
 from ...qgis_io.map_view_io import fitted_boxes, fitted_extent
@@ -32,7 +33,7 @@ class FootprintsPart:
 
     def set_footprint_style(self, style: str) -> None:
         """「フットプリント」: 'fill', 'outline' or 'hidden', kept for next time (per user)."""
-        settings.set_footprint_style(style)
+        image_prefs.set_footprint_style(style)
         if self.footprint_box.currentData() != style:
             self.footprint_box.setCurrentIndex(max(0, self.footprint_box.findData(style)))
         if self.overlay is not None:

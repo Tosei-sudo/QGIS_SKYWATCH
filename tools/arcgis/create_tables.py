@@ -97,20 +97,6 @@ def _field_matches(existing, wanted) -> bool:
     return wanted.type != "TEXT" or not wanted.length or int(existing.length or 0) >= wanted.length
 
 
-def _copy_legacy(arcpy, path: str, table, old: str, new: str, report: Report, dry_run: bool) -> None:
-    """前の名前の属性の値を、足したばかりの今の名前の属性に写す（前の属性は消さない）。"""
-    if dry_run:
-        report.did(f"{old} の値を {new} に写す")
-        return
-    try:
-        arcpy.management.CalculateField(path, new, f"!{old}!", "PYTHON3")
-    except Exception as e:  # noqa: BLE001 - 写せなくてもテーブルは使える
-        report.warn(f"{table.name}.{old} の値を {new} に写せない: {e}。ArcGIS Pro で写す（プラグインは {new} を読む）")
-        return
-    report.did(f"{old} の値を {new} に写した")
-    report.warn(f"{table.name}.{old} は前の名前（値は {new} に写した）。古いプラグインが使っていなければ消してよい")
-
-
 def _pending(arcpy, path: str, table, edit_tracking: bool) -> tuple[list, list]:
     """既にある表に足す属性と、張るインデックス。"""
     existing = {f.name.upper() for f in arcpy.ListFields(path)}
@@ -189,7 +175,6 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
             report.warn(f"{table.name} のエイリアスを付けられない: {e}")
 
     existing = {f.name.upper(): f for f in arcpy.ListFields(path)}
-    legacy = schema.LEGACY_FIELDS.get(table.name, {})
     for wanted in schema.all_fields(table, edit_tracking):
         have = existing.get(wanted.name.upper())
         if have is None:
@@ -201,9 +186,6 @@ def ensure_table(arcpy, workspace: str, table, spatial_reference, report: Report
                     _cannot(report, table, f"属性 {wanted.name} を足せない", e)
                     return path
             report.did(f"属性を足した {wanted.name}（{wanted.type}{f'({wanted.length})' if wanted.length else ''}）")
-            old = existing.get(legacy.get(wanted.name, "").upper())
-            if old is not None:
-                _copy_legacy(arcpy, path, table, old.name, wanted.name, report, dry_run)
             continue
         if not _field_matches(have, wanted):
             report.warn(f"{table.name}.{have.name} は {have.type}({have.length})（表は {wanted.type}"

@@ -29,7 +29,8 @@ from qgis.PyQt.QtWidgets import (
 from ..core import roles as role_list
 from ..core.coords import NOTATIONS
 from ..qgis_io import qsettings, roles_io, settings
-from .dock_layouts import DockLayoutStore, apply as apply_layout, float_docks, merged  # noqa: F401 (float_docks also from here)
+from ..qgis_io.prefs import observations as obs_prefs
+from .dock_layouts import DockLayoutStore, apply as apply_layout, float_docks, merged
 from .docks import CANCEL
 from .fit import fit_text
 
@@ -210,7 +211,7 @@ class FirstSetupDialog(QDialog):
         self.points = QComboBox()
         for n, label in POINT_CHOICES:
             self.points.addItem(tr(label), n)
-        self.points.setCurrentIndex(max(0, settings.point_count_setting() - 1))
+        self.points.setCurrentIndex(max(0, obs_prefs.point_count_setting() - 1))
         form.addRow(tr("観測記録のクリック数"), self.points)
         self.notation = QComboBox()
         for id_, label, _ in NOTATIONS:
@@ -319,7 +320,7 @@ class FirstSetupDialog(QDialog):
         if self.text_assist is not None and self.ai.isEnabled():
             self.text_assist.set_enabled(self.ai.isChecked())
         n = int(self.points.currentData())
-        settings.set_point_count(n)
+        obs_prefs.set_point_count(n)
         if obs is not None and hasattr(obs, "use_points"):
             obs.use_points(n)
         notation = self.notation.currentData()

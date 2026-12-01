@@ -46,7 +46,7 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import settings
+from . import qsettings
 
 KEY = "rasterSpeed/fastDraw"
 CE = QgsContrastEnhancement.ContrastEnhancementAlgorithm
@@ -55,20 +55,19 @@ TYPES = {
     Qgis.DataType.Byte: (np.uint8, 0, 255),
     Qgis.DataType.UInt16: (np.uint16, 0, 65535),
     Qgis.DataType.Int16: (np.int16, -32768, 32767),
+    Qgis.DataType.Int8: (np.int8, -128, 127),
 }
-if hasattr(Qgis.DataType, "Int8"):
-    TYPES[Qgis.DataType.Int8] = (np.int8, -128, 127)
 #: qgsDoubleNear's default epsilon.
 EPSILON = 4 * np.finfo(np.float64).eps
 OPAQUE = np.uint32(0xFF000000)
 
 
 def on() -> bool:
-    return settings.pref(KEY) == "1"
+    return qsettings.pref(KEY) == "1"
 
 
 def set_on(value: bool) -> None:
-    settings.set_pref(KEY, "1" if value else "0")
+    qsettings.set_pref(KEY, "1" if value else "0")
 
 
 # ---- the tables: what QGIS's contrast enhancement gives each value of a type -------------------------------

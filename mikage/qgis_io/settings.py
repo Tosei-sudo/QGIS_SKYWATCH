@@ -16,29 +16,7 @@ from qgis.core import QgsApplication, QgsAuthMethodConfig
 from ..core import edit_stamp, edition, sign_in
 from . import training_io
 from . import qsettings
-from .qsettings import pref, set_pref  # noqa: F401 (pref and set_pref: read from here too)
-
-# Each feature's own (qgis_io/prefs): read through here as before.
-from .prefs.images import (  # noqa: F401
-    overview_cache_setting, set_overview_cache_setting, overview_temp_setting, set_overview_temp_setting, overview_cache_to_clear,
-    set_overview_cache_to_clear, central_views,
-    set_central_views, feed_close_previous, set_feed_close_previous, feed_unread_only, set_feed_unread_only, FOOTPRINT_STYLES,
-    footprint_style, set_footprint_style, close_previous, set_close_previous, zoom_to_opened, set_zoom_to_opened, match_crs,
-    set_match_crs, map_orientation, set_map_orientation, saved_areas,
-    set_saved_areas, path_folders, path_folder, set_path_folder, clear_path_folders, similar_tolerance, set_similar_tolerance,
-)
-from .prefs.observations import (  # noqa: F401
-    SettingsPrefs, point_count_setting, set_point_count, MARK_STYLES, mark_style, set_mark_style,
-)
-from .prefs.plan import plan_reminders, set_plan_reminders, plan_cloud, set_plan_cloud  # noqa: F401
-from .prefs.maps import startup_layers_on, set_startup_layers_on  # noqa: F401
-from .prefs.ai import TRAINED_MAX, trained_models, remember_trained_model, text_assist_on, set_text_assist_on  # noqa: F401
-from .prefs.requests import (  # noqa: F401
-    request_export_folder, set_request_export_folder, plan_file_filter, set_plan_file_filter, group_filter, set_group_filter,
-    area_follow_stamp, set_area_follow_stamp,
-)
-
-_get, _set = pref, set_pref
+from .qsettings import pref, set_pref
 
 
 #: The plugin's folder, where a settings file shipped in the zip sits.
@@ -51,7 +29,7 @@ LOCK_NAME = "config.lock"
 
 def config_source() -> str:
     """The settings file chosen in the settings dialog: a path or an http(s) URL ('' for none)."""
-    return _get("config_source")
+    return pref("config_source")
 
 
 def bundled_config() -> str:
@@ -100,7 +78,7 @@ def effective_config_source() -> tuple[str, bool]:
 
 
 def set_config_source(source: str) -> None:
-    _set("config_source", source.strip())
+    set_pref("config_source", source.strip())
 
 
 #: A URL's query parameters that carry a secret (`?token=…` of a moving feed, an API key).
@@ -125,7 +103,7 @@ def _without_tokens(value):
 def cached_config(source: str) -> Optional[tuple[object, str]]:
     """The settings file last read from `source` (a URL), without its tokens, and when: None when there is none (#85)."""
     try:
-        value = json.loads(_get("config_cache", "{}"))
+        value = json.loads(pref("config_cache", "{}"))
     except ValueError:
         return None
     if not isinstance(value, dict) or value.get("source") != source or "config" not in value:
@@ -135,20 +113,20 @@ def cached_config(source: str) -> Optional[tuple[object, str]]:
 
 def set_cached_config(source: str, config: object, when: str) -> None:
     """Keeps the settings file read from `source` (tokens left out) for when it cannot be read next time."""
-    _set("config_cache", json.dumps({"source": source, "when": when, "config": _without_tokens(config)}, ensure_ascii=False))
+    set_pref("config_cache", json.dumps({"source": source, "when": when, "config": _without_tokens(config)}, ensure_ascii=False))
 
 
 def auth_map() -> dict[str, str]:
     """authcfg ids by service URL."""
     try:
-        value = json.loads(_get("auth", "{}"))
+        value = json.loads(pref("auth", "{}"))
     except ValueError:
         return {}
     return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(value, dict) else {}
 
 
 def set_auth_map(mapping: dict[str, str]) -> None:
-    _set("auth", json.dumps({k: v for k, v in mapping.items() if v}, ensure_ascii=False))
+    set_pref("auth", json.dumps({k: v for k, v in mapping.items() if v}, ensure_ascii=False))
 
 
 def auth_for(url: str) -> Optional[str]:
@@ -172,7 +150,7 @@ def auth_for(url: str) -> Optional[str]:
 
 def recorder_setting() -> str:
     """The 「記録者」 name typed ('' when none is: the user name is used)."""
-    return _get("recorder")
+    return pref("recorder")
 
 
 def default_recorder() -> str:
@@ -197,7 +175,7 @@ def set_recorder(name: str) -> None:
     editTracking) until another name is typed.
     """
     name = name.strip()
-    _set("recorder", "" if name == default_recorder().strip() else name)
+    set_pref("recorder", "" if name == default_recorder().strip() else name)
 
 
 def auth_user_name(authcfg: Optional[str]) -> str:
@@ -242,7 +220,7 @@ def local_gpkg_path() -> str:
     practice = _practice()
     if practice is not None:
         return practice.gpkg
-    return _get("local_gpkg") or os.path.join(profile_folder(), "observations.gpkg")
+    return pref("local_gpkg") or os.path.join(profile_folder(), "observations.gpkg")
 
 
 def offline_path() -> str:
@@ -250,7 +228,7 @@ def offline_path() -> str:
     practice = _practice()
     if practice is not None:
         return practice.offline
-    return _get("offline_file") or os.path.join(profile_folder(), "offline_work.sqlite")
+    return pref("offline_file") or os.path.join(profile_folder(), "offline_work.sqlite")
 
 
 def place_cache_path() -> str:

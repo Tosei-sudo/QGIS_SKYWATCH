@@ -75,10 +75,10 @@ import numpy as np
 
 from ..coords import angle_pattern, format_angle
 from ..esri import EsriClient, EsriError, fit_value, quote
-from ..sources import EsriSource, esri_source_of  # noqa: F401 (EsriSource: read from here too)
+from ..sources import EsriSource, esri_source_of
 from ..time_zone import UTC, TimeZone, format_time, parse_time_zone
 from .. import sql
-from ..util import encodable, is_name, is_number, is_record, js_string, ms_of, use_legacy_names
+from ..util import encodable, is_name, is_number, is_record, js_string, ms_of
 from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
@@ -143,9 +143,6 @@ DEFAULT_RULE_FIELDS = {
     "active": "ACTIVE", "note": "NOTE", "weight": "WEIGHT",
     "part": "PART_NAME", "partStates": "PART_STATES", "partChange": "PART_CHANGE", "partTurn": "PART_TURN_DEG",
 }
-#: Default names before 2026-11-10 (AREA is a name ArcSDE uses inside a shape (ST_Geometry) and did
-#: not work in an Oracle enterprise geodatabase), still read from a table that has only them.
-LEGACY_RULE_FIELDS: dict[str, str] = {"area": "AREA"}
 #: The geofence layer's attributes by role.
 DEFAULT_FENCE_FIELDS = {"name": "NAME", "active": "ACTIVE", "weight": "WEIGHT", "nameEn": "NAME_EN"}
 #: The named area layer's attributes by role (place and facility names; `id` the organisation's own management
@@ -666,9 +663,6 @@ def _affix(v: dict, key: str, at: str, problems: list[str]) -> str:
     return ""
 
 
-#: An Esri layer or table of the settings file (core/sources.py; read from here too).
-_source_of = esri_source_of
-
 def _lines_of(v: Any, at: str, problems: list[str]) -> str:
     if v is None:
         return ""
@@ -930,15 +924,15 @@ def alert_settings_of(value: Any, problems: list[str]) -> Optional[AlertSettings
     if "score" in value:
         settings.score = score_settings_of(value["score"], f"{at}.score", problems)
     if "rules" in value:
-        settings.rules = _source_of(value["rules"], f"{at}.rules", DEFAULT_RULE_FIELDS, problems)
+        settings.rules = esri_source_of(value["rules"], f"{at}.rules", DEFAULT_RULE_FIELDS, problems)
     if "geofences" in value:
-        settings.geofences = _source_of(value["geofences"], f"{at}.geofences", DEFAULT_FENCE_FIELDS, problems)
+        settings.geofences = esri_source_of(value["geofences"], f"{at}.geofences", DEFAULT_FENCE_FIELDS, problems)
     if "namedAreas" in value and value["namedAreas"] not in (None, False, ""):
-        settings.named_areas = _source_of(value["namedAreas"], f"{at}.namedAreas", DEFAULT_PLACE_FIELDS, problems)
+        settings.named_areas = esri_source_of(value["namedAreas"], f"{at}.namedAreas", DEFAULT_PLACE_FIELDS, problems)
     if "countries" in value and value["countries"] not in (None, False, ""):
-        settings.countries = _source_of(value["countries"], f"{at}.countries", DEFAULT_COUNTRY_FIELDS, problems)
+        settings.countries = esri_source_of(value["countries"], f"{at}.countries", DEFAULT_COUNTRY_FIELDS, problems)
     if "table" in value:
-        settings.table = _source_of(value["table"], f"{at}.table", DEFAULT_LOG_FIELDS, problems, editable=True)
+        settings.table = esri_source_of(value["table"], f"{at}.table", DEFAULT_LOG_FIELDS, problems, editable=True)
     for where, source, what, _key in object_keys(settings):
         if what in OBJECT_LAYERS and getattr(settings, OBJECT_LAYERS[what][0]) is None:
             problems.append(f"{at}.formats{where}: {source} は {OBJECT_LAYERS[what][1]}がないので常に空")
@@ -1012,8 +1006,6 @@ def layer_key_problems(settings: AlertSettings, layer_fields: dict[str, Iterable
             continue
         names = list(layer_fields[name])
         roles = dict(src.fields)
-        if name == "rules":
-            use_legacy_names(roles, set(names), DEFAULT_RULE_FIELDS, LEGACY_RULE_FIELDS)
         role = "nameEn" if key == "en" else key
         if role in roles:
             if roles[role] not in names:
@@ -1084,9 +1076,6 @@ def weight_of(v: Any) -> float:
 
 def rules_of_rows(rows: Iterable[dict[str, Any]], fields: dict[str, str]) -> list[AlertRule]:
     """The active rules of the table's rows (attributes)."""
-    rows = list(rows)
-    fields = dict(fields)
-    use_legacy_names(fields, {k for a in rows for k in a}, DEFAULT_RULE_FIELDS, LEGACY_RULE_FIELDS)
     out = []
     for a in rows:
         if fields["active"] in a and not _active(a.get(fields["active"])):

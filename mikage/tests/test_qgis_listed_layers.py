@@ -15,8 +15,9 @@ APP = start_app()
 from qgis.core import QgsGeometry, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
 
 from mikage.core.catalog.search import CatalogRecord, listed_image  # noqa: E402
-from mikage.core.obs.model import ListedImage  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.core.listed_image import ListedImage  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.qgis_io.listed_layers import GROUP, IMAGE_PROPERTY, listed_image_of  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
@@ -35,7 +36,7 @@ def bare(tmp_path):
     """The plugin with no image open."""
     QgsProject.instance().clear()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
 
     iface = FakeIface()
@@ -97,7 +98,7 @@ def test_the_catalogs_images_without_files_are_layers_of_their_footprints(bare):
     iface.setActiveLayer(one)
     assert dock.book.current.id == "IMG1"
     # The listing kept in QgsSettings keeps the shape (the plugin loaded again draws it again).
-    assert "rings" in settings.SettingsPrefs().get("listed_images/ローカル")
+    assert "rings" in obs_prefs.SettingsPrefs().get("listed_images/ローカル")
 
 
 def test_removing_a_footprints_layer_takes_its_image_off_the_list_and_keeps_its_records(bare):
@@ -124,7 +125,7 @@ def test_removing_a_footprints_layer_takes_its_image_off_the_list_and_keeps_its_
     APP.processEvents()
     assert [i.id for i in book.listed] == ["IMG3"] and book.current.id == "IMG3" and iface.activeLayer() is _layers()[0]
     assert [o.image_id for o in book.living()] == ["IMG1"]
-    assert "IMG2" not in settings.SettingsPrefs().get("listed_images/ローカル")
+    assert "IMG2" not in obs_prefs.SettingsPrefs().get("listed_images/ローカル")
     # The group removed: every image of it off the list, nothing chosen.
     root = project.layerTreeRoot()
     root.removeChildNode(_group())
@@ -235,7 +236,7 @@ def test_the_next_qgis_starts_without_them_and_their_records_stay(bare, monkeypa
 def test_only_the_listing_of_this_run_of_qgis_is_read(bare, monkeypatch):
     from mikage.qgis_io.prefs.observations import RUN_ENV, qgis_run
 
-    prefs = settings.SettingsPrefs()
+    prefs = obs_prefs.SettingsPrefs()
     prefs.set("listed_images/A", "[1]")
     prefs.set("last_values/A", "{}")
     run = qgis_run()
@@ -296,7 +297,8 @@ def test_each_store_has_its_own_images_without_files(bare, tmp_path):
 
 
 def test_rings_are_read_back_only_when_they_are_rings():
-    from mikage.core.obs.model import parse_listed_images, rings_of
+    from mikage.core.obs.model import parse_listed_images
+    from mikage.core.listed_image import rings_of
 
     assert rings_of([[[1, 2], [3, 4], [5, 6, 7]]]) == [[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]]
     for bad in (None, [], [[[1, 2], [3, 4]]], [[[1, 2], [3, "x"], [5, 6]]], [[[1, 2], [3, float("nan")], [5, 6]]], [[1, 2, 3]]):

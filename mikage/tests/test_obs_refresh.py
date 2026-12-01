@@ -161,22 +161,3 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     assert book.drop_draft(d.id) and book.drafts() == [] and work.total() == 0
     db.close()
     work.close()
-
-
-def test_drafts_kept_in_qgis_settings_before_move_to_the_outbox(tmp_path):
-    from mikage.core.obs.drafts import Draft, OutboxDrafts, PrefsDrafts
-    from mikage.core.offline import OfflineWork
-
-    prefs = Prefs()
-    old = PrefsDrafts(prefs)
-    old.keep("共有", Draft(obs(id="x1", object_name="あおば"), reason="通信の失敗"))
-    old.keep("共有", Draft(obs(id="x2"), editing_id="x2", base_updated=day(3), reason="ほかの人", needs_check=True))
-    work = OfflineWork(str(tmp_path / "offline.sqlite"))
-    shelf = OutboxDrafts(work, prefs)
-    assert [d.id for d in shelf.all("共有")] == ["x1", "x2"]
-    assert not prefs.get("drafts/共有")  # moved, not kept twice
-    assert work.counts() == {"draft": 2} and work.sendable() == 1
-    [first, second] = work.pending("draft")
-    assert first.title.startswith("あおば: 新規") and (first.op, second.op) == ("retry", "check")
-    assert shelf.get("共有", "x2").base_updated == day(3)
-    work.close()

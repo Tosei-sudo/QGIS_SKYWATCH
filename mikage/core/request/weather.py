@@ -20,7 +20,8 @@ from datetime import date
 from typing import Optional, Sequence
 
 from ..plan.api import GRID, CloudSeries, cloud_at, key_of
-from .model import ImagingRequest, bbox_of, center_of, clamp_priority, day_bounds, in_rings
+from .model import ImagingRequest, bbox_of, center_of, clamp_priority, day_bounds
+from ..shapes import in_rings
 
 #: Local solar hours whose cover counts.
 DAYLIGHT = (9, 15)

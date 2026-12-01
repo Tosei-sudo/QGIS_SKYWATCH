@@ -13,7 +13,8 @@ from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRaster
 
 from mikage.core import audit  # noqa: E402
 from mikage.core.audit import AuditLog, AuditSettings  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 
 
@@ -29,12 +30,12 @@ def records(folder):
 @pytest.fixture
 def plugin(tmp_path):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"auditLog": {"folder": str(tmp_path / "share" / "{computer}"), "localFolder": str(tmp_path / "here")}}),
                       encoding="utf-8")
     settings.set_config_source(str(config))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     from mikage import classFactory
 
     iface = FakeIface()
@@ -181,11 +182,11 @@ def test_settings_file_problems_are_an_error(tmp_path):
     from mikage.ui import audit_status
 
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"auditLog": {"localFolder": str(tmp_path / "here"), "format": "xml"}}), encoding="utf-8")
     settings.set_config_source(str(config))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     from mikage import classFactory
 
     p = classFactory(FakeIface())

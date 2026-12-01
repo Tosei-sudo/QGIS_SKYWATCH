@@ -14,8 +14,8 @@ from typing import Any, Callable, Optional, Sequence
 
 from ..esri import EDIT_BATCH, ConflictError, EsriClient, EsriError, UnreachableError, deleted_count, quote
 from ..offline import OfflineWork, Pending, UploadReport, offline_of, tried_of
-from ..shapes import esri_rings  # noqa: F401 (read from here too)
-from ..util import is_number, is_record, layer_url, time_of, use_legacy_names
+from ..shapes import esri_rings
+from ..util import is_number, is_record, layer_url, time_of
 from .groups import DEFAULT_GROUP_FIELDS
 from .model import (
     ACHIEVES, CATEGORIES, KINDS, LOOK_SIDES, ORBIT_DIRS, SHAPE_KINDS, STATUSES, TIMES_OF_DAY, ImagingRequest, clamp_priority,
@@ -73,8 +73,6 @@ MANUAL = "手入力"
 #: ADOPTION_SOURCE of a row found taken (an image of it came in): it was in the system's plan after all
 #: (tsudo, 2026-11-09: 「採否がわからないやつもある。入ってきたら、採用されてたんだなとなる」).
 IMAGE_ARRIVED = "画像の入着"
-#: Default names before 2026-11-08 (FILE is an Oracle / SQL Server reserved word), still read from a table that has them.
-LEGACY_HISTORY_FIELDS: dict[str, str] = {"file": "FILE"}
 #: What a history row says about whether the request was taken.
 CAPTURED = ("未判定", "撮像済み", "未撮像")
 _FEATURE_LAYER = re.compile(r"/FeatureServer/\d+/?$", re.IGNORECASE)
@@ -315,12 +313,9 @@ def request_of(a: dict, geometry: Any, f: dict, oid: str) -> Optional[ImagingReq
 
 # --- The ledger ------------------------------------------------------------------------------
 
-def _layer(client: EsriClient, url: str, token: Optional[str], label: str, needed: Sequence[str],
-           history: Optional[dict] = None) -> tuple[set, str]:
-    info = client.layer_with(url, token, () if history is not None else needed)
+def _layer(client: EsriClient, url: str, token: Optional[str], label: str, needed: Sequence[str]) -> tuple[set, str]:
+    info = client.layer_with(url, token, needed)
     names = set(info.field_types)
-    if history is not None:
-        use_legacy_names(history, names, DEFAULT_HISTORY_FIELDS, LEGACY_HISTORY_FIELDS)
     missing = [n for n in needed if n not in names]
     if missing:
         raise EsriError(f"{label}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
@@ -987,7 +982,7 @@ def add_history(client: EsriClient, store: RequestStoreConfig, token: Optional[s
     if not store.history or not rows:
         return Saved()
     hf = store.history_fields
-    names, _ = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]), history=hf)
+    names, _ = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]))
     shapes = _polygons(client, store.history, token)
     adds = []
     for r in rows:
@@ -1107,7 +1102,7 @@ def load_history(client: EsriClient, store: RequestStoreConfig, token: Optional[
     if not store.history:
         return []
     hf = store.history_fields
-    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]), history=hf)
+    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]))
     shapes = shapes and _polygons(client, store.history, token)
     rows = client.query_all(store.history, where, token, geometry=shapes, limit=100000, cancelled=cancelled)
     out = []
@@ -1126,7 +1121,7 @@ def _load_rows(client: EsriClient, store: RequestStoreConfig, token: Optional[st
     if not store.history:
         return []
     hf = store.history_fields
-    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]), history=hf)
+    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]))
     shapes = _polygons(client, store.history, token)
     rows = client.query_all(store.history, where, token, geometry=shapes, limit=100000, cancelled=cancelled)
     out = [history_row_of(row.get("attributes") or {}, row.get("geometry"), hf, oid) for row in rows]
@@ -1170,7 +1165,7 @@ def load_system_rows(client: EsriClient, store: RequestStoreConfig, token: Optio
     if not store.history:
         return []
     hf = store.history_fields
-    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]), history=hf)
+    _, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]))
     rows = client.query_all(store.history, system_rows_where(store, system, first, last), token, geometry=False, limit=100000,
                             cancelled=cancelled)
     out = [history_row_of(row.get("attributes") or {}, None, hf, oid) for row in rows]
@@ -1186,7 +1181,7 @@ def day_counts(client: EsriClient, store: RequestStoreConfig, token: Optional[st
     if not store.history:
         return {}
     hf = store.history_fields
-    names, _ = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]), history=hf)
+    names, _ = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"], hf["day"]))
     fields = ",".join(n for n in (hf["day"], hf["result"], hf["adoption"], hf["captured"]) if n in names)
     rows = client.query_all(store.history, f"{hf['day']} >= {quote(first)} AND {hf['day']} <= {quote(last)}", token,
                             out_fields=fields, geometry=False, limit=200000)
@@ -1252,7 +1247,7 @@ def update_history(client: EsriClient, store: RequestStoreConfig, token: Optiona
     if not store.history or not changes:
         return Saved()
     hf = store.history_fields
-    names, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"],), history=hf)
+    names, oid = _layer(client, store.history, token, f"{store.label} の出力履歴", (hf["requestId"],))
     updates = [{"attributes": _only({oid: o, **{hf[k]: v for k, v in values.items()}}, names | {oid})} for o, values in changes]
     return _batches(lambda batch: client.apply_edits(store.history, updates=batch, token=token), updates,
                     lambda r: r.update_results, "出力履歴の更新")

@@ -28,12 +28,10 @@ from .tasks import run_task
 
 KEY = "roles"
 PENDING_KEY = "rolesPending"
-#: Before 2026-11-15: one role (a layout's name) chosen.
-OLD_KEY = "role"
 
 
 def stored_codes() -> list[str]:
-    """The roles kept in this profile (the one role of before, too)."""
+    """The roles kept in this profile."""
     raw = qsettings.value(KEY, None)
     if isinstance(raw, str) and raw:
         try:
@@ -41,8 +39,7 @@ def stored_codes() -> list[str]:
         except ValueError:
             value = []
         return roles.clean_codes(value if isinstance(value, list) else [])
-    old = qsettings.value(OLD_KEY, "")
-    return roles.codes_of([old]) if isinstance(old, str) and old else []
+    return []
 
 
 def store_codes(codes: Sequence[str]) -> None:
@@ -51,7 +48,7 @@ def store_codes(codes: Sequence[str]) -> None:
 
 def chosen_before() -> bool:
     """Whether roles were ever chosen in this profile (none ticked counts)."""
-    return qsettings.contains(KEY) or bool(qsettings.value(OLD_KEY, ""))
+    return qsettings.contains(KEY)
 
 
 def pending() -> bool:

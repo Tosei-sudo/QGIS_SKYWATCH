@@ -4,6 +4,7 @@ model's reply read, and the values read from the sentence by code (the
 sentences of the study, 2026-11-21: the real 3B chose the operation of 30
 of these 32, and the code read the values of all of them).
 """
+import dataclasses
 from datetime import date
 from types import SimpleNamespace as NS
 
@@ -102,7 +103,8 @@ def test_the_words_name_one_operation_or_leave_it_to_the_model():
 
 
 def test_the_conversation_lists_the_operations_and_ends_with_the_sentence():
-    task = ta.task_of("command", "large")
+    # As ミカゲと話す asks which operation: its task with the operations' prompt (qgis_io/data_chat_io).
+    task = dataclasses.replace(ta.task_of("chat", "large"), prompt=ta.COMMAND_PROMPT)
     ops = [tc.BY_KEY[k] for k in ("planFiles", "catalog", "jump")]
     messages = tc.command_messages(task, ops, " 呉の画像 ")
     system = messages[0]["content"]
@@ -155,7 +157,7 @@ def test_the_names_agree_with_the_settings():
 
 
 def test_the_task_and_its_words_in_the_settings():
-    """The words are ミカゲと話す's (chat); 文で操作's command is read as chat (2026-11-28: 文で操作 abolished)."""
+    """The words are ミカゲと話す's (chat)."""
     problems = []
     s = ta.text_assist_settings_of({"models": {"large": "m"}, "tasks": {"chat": {
         "model": "large", "words": {"計画ファイル出力": ["発注書"], "jump": "飛んで", "天気": ["x"], "画像検索": [1]}}}}, problems)
@@ -163,11 +165,6 @@ def test_the_task_and_its_words_in_the_settings():
     assert t.label == "ミカゲと話す" and t.max_tokens == 400 and t.prompt == ta.DATA_PROMPT and ta.COMMAND_TOKENS == 24
     assert t.words == (("planFiles", ("発注書",)), ("jump", ("飛んで",)))
     assert len(problems) == 2 and "「天気」は操作にない" in problems[0] and "画像検索" in problems[1]
-    problems = []
-    s = ta.text_assist_settings_of({"models": {"large": "m"}, "tasks": {"command": {"model": "large", "words": {"jump": "飛んで"}}}},
-                                   problems)
-    assert s.task("command") is None and s.has("chat") and s.task("chat").words == (("jump", ("飛んで",)),)
-    assert len(problems) == 1 and "「ミカゲと話す」（chat）にまとめた" in problems[0]
     # words is ミカゲと話す's only.
     problems = []
     ta.text_assist_settings_of({"models": {"large": "m"}, "tasks": {"tidyNote": {"model": "large", "words": {}}}}, problems)

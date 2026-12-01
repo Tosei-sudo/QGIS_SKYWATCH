@@ -15,8 +15,9 @@ import math
 
 from mikage.core.request.daily import TAKEN, allocate, gather
 from mikage.core.request.export import Context, csv_text, geometry_value
-from mikage.core.request.model import bbox_of, in_rings, polygons_of, ring_area, rotated_box, shape_text, square_rings
-from mikage.core.request.store import esri_rings
+from mikage.core.request.model import bbox_of, rotated_box, shape_text, square_rings
+from mikage.core.shapes import in_rings, polygons_of, ring_area
+from mikage.core.shapes import esri_rings
 from mikage.core.request.systems import export_systems_of
 from mikage.tests.test_request import DAY, FIRST, SATS, TOKYO, request
 

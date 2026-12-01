@@ -776,7 +776,7 @@ def test_layer_attributes_the_formats_read_are_checked_against_the_layers():
     """
     抽出 reads each layer's attribute names: a role whose attribute the layer
     lacks, or a name it has not (any case), is told (written empty); a named
-    area's `code` with no such role is the attribute CODE; the rules' old AREA.
+    area's `code` with no such role is the attribute CODE.
     """
     from mikage.core.obs.alerts import NamedArea, attribute_of, layer_key_problems
 
@@ -789,7 +789,7 @@ def test_layer_attributes_the_formats_read_are_checked_against_the_layers():
     }, problems)
     assert problems == []
     fields = {"countries": ["OBJECTID", "COUNTRY_CODE", "COUNTRY_NAME", "ISO_A3"], "named_areas": ["NAME", "KIND", "CODE", "PREF"],
-              "rules": ["KIND", "AREA", "NOTE"]}
+              "rules": ["KIND", "GEOFENCE_NAME", "NOTE"]}
     assert layer_key_problems(s, fields) == [
         "通報フォーマット「a」: country.en は alertReports.countries（国）に nameEn の属性「COUNTRY_NAME_EN」がないので空",
         "通報フォーマット「a」: country.ISO_A2 は alertReports.countries（国）に属性「ISO_A2」がないので空（属性: OBJECTID・COUNTRY_CODE・COUNTRY_NAME・ISO_A3）",

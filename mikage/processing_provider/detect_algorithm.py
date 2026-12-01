@@ -52,7 +52,7 @@ def set_models(models: Callable[[], tuple[list, str]]) -> None:
 
 def detect_models() -> tuple[list[DetectModelConfig], str]:
     """The settings file's detection models, then those trained in QGIS (「学習済み」, absolute paths)."""
-    from ..qgis_io.settings import trained_models
+    from ..qgis_io.prefs.ai import trained_models
 
     models, base = _models()
     own = [m for m in models if isinstance(m, DetectModelConfig)]

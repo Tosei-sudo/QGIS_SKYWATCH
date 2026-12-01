@@ -12,7 +12,8 @@ import json
 from datetime import datetime
 
 from mikage.core.request.daily import HELD, TAKEN, allocate, gather
-from mikage.core.request.export import Context, csv_text, geometry_value, json_text, printf, render
+from mikage.core.request.export import Context, csv_text, geometry_value, json_text, render
+from mikage.core.file_values import printf
 from mikage.core.request.model import JST
 from mikage.core.request.rows import field_roles, request_of_row, row_of
 from mikage.core.request.store import DEFAULT_REQUEST_FIELDS, attributes_of, request_of
@@ -212,7 +213,7 @@ def test_the_docs_samples_hold():
     import os
 
     from mikage.core.config import parse_config_text
-    from mikage.core.request.schema import validate
+    from mikage.core.json_schema import validate
 
     root = os.path.join(os.path.dirname(__file__), "..", "..", "docs", "request-samples")
     with open(os.path.join(root, "config.sample.jsonc"), encoding="utf-8") as f:

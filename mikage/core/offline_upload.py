@@ -25,7 +25,7 @@ from .offline import KINDS, OfflineWork, UploadReport, now_ms
 from .request.api import upload_requests
 
 
-def upload_all(config: Any, client: Callable[[], EsriClient], prefs: Any, gpkg: Callable[[], GeoPackage], now: Callable[[], int] = now_ms,
+def upload_all(config: Any, client: Callable[[], EsriClient], gpkg: Callable[[], GeoPackage], now: Callable[[], int] = now_ms,
                only: Optional[set] = None, outbox: Optional[OfflineWork] = None) -> UploadReport:
     report = UploadReport()
     esri = client()
@@ -35,7 +35,7 @@ def upload_all(config: Any, client: Callable[[], EsriClient], prefs: Any, gpkg: 
         return report
     # The work kept offline is sent only while the offline work is on; drafts always.
     work = outbox if outbox.enabled else None
-    shelf = OutboxDrafts(outbox, prefs)
+    shelf = OutboxDrafts(outbox)
     known: dict[str, set] = {k: set() for k in KINDS}
     for s in store_sets(config.observation_stores, config.observation_vocabulary, gpkg, client, local=False):
         known["observation"].add(s.label)
@@ -45,10 +45,10 @@ def upload_all(config: Any, client: Callable[[], EsriClient], prefs: Any, gpkg: 
         if work is not None and isinstance(s.areas, OfflineAreaStore):
             known["area"].add(s.areas.label)
             s.areas.upload(report, now, only)
-        upload_drafts(s.records, outbox, report, prefs, now, only)
+        upload_drafts(s.records, outbox, report, now, only)
     if shelf.all(LOCAL_LABEL):
         known[DRAFT].add(LOCAL_LABEL)
-        upload_drafts(LocalObservationStore(gpkg()), outbox, report, prefs, now, only)
+        upload_drafts(LocalObservationStore(gpkg()), outbox, report, now, only)
     for r in config.request_stores:
         known["request"].add(r.label)
         if work is not None:
@@ -56,9 +56,6 @@ def upload_all(config: Any, client: Callable[[], EsriClient], prefs: Any, gpkg: 
     for kind, label, n in [(k, s, n) for k in KINDS for s, n in _stores_of(outbox, k, only).items()]:
         if work is None and kind != DRAFT:
             report.kept.append(f"オフライン作業を使わない組織の設定のため送らない「{label}」の{KINDS.get(kind, kind)} {n} 件")
-        elif kind == "plan":
-            # Saved before 撮像計画 became 臨時 requests (2026-11-09): there is no plan store to send it to.
-            report.kept.append(f"撮像計画の保存はなくなった（撮像依頼に一本化）ため送らない「{label}」の撮像計画 {n} 件")
         elif label not in known.get(kind, set()):
             report.kept.append(f"設定ファイルにない保存先「{label}」の{KINDS[kind]} {n} 件")
     return report

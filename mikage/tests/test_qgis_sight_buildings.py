@@ -21,7 +21,7 @@ from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FI
 from mikage.core.training import sample  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import add_building_layers, buildings_config  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -44,7 +44,7 @@ def _layers(fake):
 def _plugin(tmp_path, monkeypatch, sight: bool):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setenv("USERNAME", "tsudo")
     fake = FakeEsri()
     types = {n: S for n in DEFAULT_REQUEST_FIELDS.values()}

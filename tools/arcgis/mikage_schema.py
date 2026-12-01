@@ -784,14 +784,6 @@ INDEXES = {
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
 BY_NAME = {t.name: t for t in TABLES}
 
-#: 名前を変えた既定の属性: テーブル → {今の名前: 前の名前}。前の名前だけがあるテーブルに今の名前を足すときは値を写す
-#: （プラグインは今の名前があればそちらを読むので、空のままだと前の値が使われなくなる）。
-#: FILE は Oracle・SQL Server の予約語（2026-11-08）。AREA は ArcSDE（ST_Geometry）が形状の面積に使う名前（2026-11-10）。
-LEGACY_FIELDS = {
-    "TBL_REQUEST_HISTORY": {"OUTPUT_FILE": "FILE"},
-    "TBL_ALERT_RULE": {"GEOFENCE_NAME": "AREA"},
-}
-
 
 def all_fields(table: Table, edit_tracking: bool = True) -> tuple:
     """そのテーブルに作る属性（書き込みのテーブルは作成者・更新者の 4 属性も。機能の使われ方は除く）。"""

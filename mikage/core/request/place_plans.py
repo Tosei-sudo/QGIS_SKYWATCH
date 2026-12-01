@@ -38,7 +38,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Callable, Collection, Optional, Sequence
 
-from .model import JST, ImagingRequest, bbox_of, day_bounds, in_rings, jst_day, occurs_on
+from .model import JST, ImagingRequest, bbox_of, day_bounds, jst_day, occurs_on
+from ..shapes import in_rings
 from .store import AWAITING, DECLINED, HELD_BACK, PLANNED, UNREQUESTED, HistoryRow, ShotRow, state_of
 
 #: The days ahead that may be shown, and the default.

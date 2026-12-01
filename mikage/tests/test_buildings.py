@@ -38,9 +38,10 @@ def test_the_settings_and_the_sight_reading_the_ledger():
     assert problems == []
     assert config.sight.footprints is config.buildings.ledger and config.sight.buildings3d.url == f"{REST}/3"
     assert config.sight.openings.url == f"{REST}/0" and config.sight.targets.url == f"{REST}/1"
-    # The old way (sight.footprints) still read without `buildings`.
+    # The tables are the ledger's only: `sight` names none.
     config, problems = parse_config({"sight": {"footprints": f"{REST}/2", "openings": f"{REST}/0"}})
-    assert problems == [] and config.buildings is None and config.sight.footprints.url == f"{REST}/2"
+    assert problems == ["sight.footprints は使えないキー（targets・radius）", "sight.openings は使えないキー（targets・radius）"]
+    assert config.buildings is None and config.sight.footprints is None and config.sight.openings is None
 
 
 def test_values_as_the_change_rows_keep_them():

@@ -1,7 +1,7 @@
 """
 The filters of check boxes (ui/check_filter.py; tsudo, 2026-11-16: 状態 and 依頼グループ ticked several at once): the
-list stays open while items are ticked, 「すべて」 and the presets, the box's words, what is kept and read back
-(also what the single-choice boxes kept), and a 「ビュー」's filters.
+list stays open while items are ticked, 「すべて」 and the presets, the box's words, what is kept and read back,
+and a 「ビュー」's filters.
 """
 import json
 
@@ -18,7 +18,7 @@ from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QTableView  # noqa: E402
 
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.ui.check_filter import CheckFilter, keep_values, kept_values  # noqa: E402
 from mikage.ui.list_views import ListViews  # noqa: E402
 
@@ -69,9 +69,9 @@ def test_items_ticked_in_the_open_list():
     assert box.passes("不採用") and not box.passes("不明")
     assert "表示中: 採用・不採用" in box.toolTip()
     # Kept as a list; a click again takes the tick off.
-    assert json.loads(settings._get("test/states")) == ["採用", "不採用"]
+    assert json.loads(qsettings.pref("test/states")) == ["採用", "不採用"]
     click(box, "採用")
-    assert box.chosen() == ["不採用"] and settings._get("test/states") == "不採用"
+    assert box.chosen() == ["不採用"] and qsettings.pref("test/states") == "不採用"
     # Space ticks the entry the keys are on.
     box.view().setCurrentIndex(box.model().index(row_of(box, "見送り"), 0))
     QTest.keyClick(box.view(), Qt.Key.Key_Space)
@@ -84,7 +84,7 @@ def test_items_ticked_in_the_open_list():
     click(box, "不明")
     # 「すべての状態」: the ticks off.
     click(box, "すべての状態")
-    assert box.is_all() and settings._get("test/states") == "" and ticked(box) == ["すべての状態"]
+    assert box.is_all() and qsettings.pref("test/states") == "" and ticked(box) == ["すべての状態"]
     # The line between the parts does nothing.
     model = box.model()
     line = next(i for i in range(model.rowCount()) if not model.item(i).isCheckable())
@@ -106,16 +106,16 @@ def test_items_ticked_in_the_open_list():
     box.deleteLater()
 
 
-def test_kept_values_and_old_single_choices():
+def test_kept_values():
     assert kept_values("test/none") is None
     keep_values("test/one", ["採用"])
-    assert settings._get("test/one") == "採用" and kept_values("test/one") == ["採用"]
+    assert qsettings.pref("test/one") == "採用" and kept_values("test/one") == ["採用"]
     keep_values("test/two", ["採用", "不採用"])
     assert kept_values("test/two") == ["採用", "不採用"]
     keep_values("test/all", [])
     assert kept_values("test/all") == []
     # A name that only looks like a list is one value.
-    settings._set("test/odd", "[A]班")
+    qsettings.set_pref("test/odd", "[A]班")
     assert kept_values("test/odd") == ["[A]班"]
     # Read back when the box is made; values no longer listed go; the default when nothing was kept.
     keep_values("test/states", ["不明", "古い状態"])
@@ -133,7 +133,7 @@ def test_kept_values_and_old_single_choices():
         b.deleteLater()
 
 
-def test_a_view_keeps_the_ticks_and_reads_the_old_choices():
+def test_a_view_keeps_the_ticks():
     model = QStandardItemModel()
     model.setHorizontalHeaderLabels(["名称", "状態"])
     model.appendRow([QStandardItem("a"), QStandardItem("採用")])
@@ -145,14 +145,7 @@ def test_a_view_keeps_the_ticks_and_reads_the_old_choices():
     assert views.state()["filters"]["state"] == {"checked": ["採用", "見送り"]}
     views.apply({"filters": {"state": {"checked": ["不明"]}}})
     assert box.chosen() == ["不明"]
-    # What a single-choice box kept in a view: its data, its text (a name, or 「すべて…」).
-    views.apply({"filters": {"state": {"data": "不採用"}}})
-    assert box.chosen() == ["不採用"]
-    views.apply({"filters": {"state": {"text": "見送り"}}})
-    assert box.chosen() == ["見送り"]
-    views.apply({"filters": {"state": {"text": "すべての状態"}}})
-    assert box.is_all()
-    views.apply({"filters": {"state": {"data": None}}})
+    views.apply({"filters": {"state": {"checked": []}}})
     assert box.is_all()
     box.deleteLater()
     table.deleteLater()

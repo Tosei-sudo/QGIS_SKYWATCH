@@ -13,7 +13,7 @@ person's own choice on top.
 * An entry the roles do not use (core/roles.FEATURES) is neither shown nor offered.
 
 Entries are named by their menu text (as MENU_GROUPS does); a text no longer
-there (renamed in a later version) is left out.
+there is left out.
 """
 from __future__ import annotations
 
@@ -67,15 +67,6 @@ ROLE_SETS = {
     ],
     "管理者": ["接続と表の点検…", "監査ログ…", "設定…", "使い方（ヘルプ）…", "ツールバーのボタン…"],
 }
-#: Menu entries renamed since a person may have kept their buttons: old text → new (2026-11-24: システムの障害 too;
-#: 2026-11-28, tsudo: 取り込み・書き出し throughout; データに質問 became ミカゲと話す, with 文で操作 in it).
-RENAMED = {"衛星の障害情報…": "衛星・システムの障害情報…", "観測記録の一括取込み…": "観測記録の一括取り込み…",
-           "観測記録のエクスポート…": "観測記録の書き出し…", "データに質問": "ミカゲと話す",
-           # 2026-11-29 (用語の統一): 英数字と和文の間に半角スペース、「サーバー」.
-           "AI結果": "AI 結果", "サーバ処理…": "サーバー処理…",
-           # 2026-12-01 (文言の締め直し): 動詞の言い方を「〇〇を開始」などに.
-           "練習モードを始める": "練習モードを開始", "練習モードを終える": "練習モードを終了", "練習データを最初に戻す…": "練習データを初期化…",
-           "判読の練習の問題を作る…": "判読の練習の問題を作成…"}
 #: Several roles: these stay at the end.
 LAST = ("使い方（ヘルプ）…", "ツールバーのボタン…")
 #: Between the roles' names in the key of several (as RoleKeeper.key writes it).
@@ -100,7 +91,7 @@ def _own_all() -> dict:
 def own(role: str) -> Optional[list[str]]:
     """The person's own buttons for `role` (None: the role's standard)."""
     value = _own_all().get(role)
-    return [RENAMED.get(t, t) for t in value if isinstance(t, str)] if isinstance(value, list) else None
+    return [t for t in value if isinstance(t, str)] if isinstance(value, list) else None
 
 
 def set_own(role: str, texts: Optional[list[str]]) -> None:

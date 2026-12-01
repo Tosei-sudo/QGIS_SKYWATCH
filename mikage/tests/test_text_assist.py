@@ -12,26 +12,6 @@ GLOSSARY = Glossary([
 ])
 
 
-def test_one_model_is_given_the_first_two_tasks():
-    """The first settings (2026-11-19): one model, for 備考を整える and 申し送りの下書き."""
-    problems = []
-    s = ta.text_assist_settings_of("models/sarashina-1b-int4", problems)
-    assert not problems and s.models == (ta.TextModel("model", "models/sarashina-1b-int4"),)
-    assert [t.name for t in s.tasks] == ["tidyNote", "handoverDraft"] and s.keep_minutes == 10.0
-    assert s.has("tidyNote") and s.has("handoverDraft") and not s.has("noteFields")
-    tidy = s.task("tidyNote")
-    assert (tidy.max_tokens, tidy.prompt, tidy.examples) == (160, ta.NOTE_PROMPT, ta.NOTE_EXAMPLES)
-    assert s.task("handoverDraft").max_tokens == 320 and s.model_for("handoverDraft").path == "models/sarashina-1b-int4"
-    s = ta.text_assist_settings_of({"model": "m.zip", "threads": 4, "maxTokens": 80, "handoverMaxTokens": 400, "keepMinutes": 0,
-                                    "notePrompt": "短く", "handoverPrompt": "申し送りを", "noteExamples": [
-                                        {"kind": "船舶", "note": "とまってる", "tidy": "停泊中。"}]}, problems)
-    assert not problems
-    assert s.models[0].threads == 4 and s.keep_minutes == 0.0
-    tidy, handover = s.task("tidyNote"), s.task("handoverDraft")
-    assert (tidy.max_tokens, tidy.prompt, handover.max_tokens, handover.prompt) == (80, "短く", 400, "申し送りを")
-    assert tidy.examples == (("種別: 船舶\n備考: とまってる", "停泊中。"),)
-
-
 def test_models_by_name_and_a_model_for_each_task():
     """tsudo 2026-11-19: 「モデル一覧のコンフィグと、やることに対してどのモデルをはめるか…はめがない場合機能しない」."""
     problems = []
@@ -74,13 +54,12 @@ def test_a_model_may_be_given_converted_for_the_gpu_too():
 
 def test_wrong_settings_are_said_and_what_is_left_works():
     problems = []
-    assert ta.text_assist_settings_of({"threads": 2}, problems) is None
     assert ta.text_assist_settings_of(3, problems) is None
-    s = ta.text_assist_settings_of({"model": "m", "threads": -1, "maxTokens": 1.5, "keepMinutes": "x", "notePrompt": "",
-                                    "noteExamples": [{"note": 1}], "modle": "typo"}, problems)
-    assert s.models == (ta.TextModel("model", "m"),) and s.task("tidyNote") == ta.task_of("tidyNote", "model")
+    assert ta.text_assist_settings_of("models/sarashina-1b-int4", problems) is None
+    s = ta.text_assist_settings_of({"model": "m", "threads": 2, "keepMinutes": "x"}, problems)
+    assert s.models == () and s.tasks == ()
     joined = "\n".join(problems)
-    for word in ("textAssist.model", "textAssist は", "threads", "maxTokens", "keepMinutes", "notePrompt", "noteExamples[0]", "modle"):
+    for word in ("textAssist は", "textAssist.models", "textAssist.tasks", "keepMinutes", "model・threads は使わない"):
         assert word in joined, word
     problems = []
     s = ta.text_assist_settings_of({"models": {"a": "x", "b": 3, "": "y"}, "model": "z",
@@ -89,7 +68,7 @@ def test_wrong_settings_are_said_and_what_is_left_works():
     assert [m.name for m in s.models] == ["a"]
     assert [t.name for t in s.tasks] == ["tidyNote", "noteFields", "translate"] and s.task("noteFields").max_tokens == 160
     joined = "\n".join(problems)
-    for word in ("model と models", "models.b", "名前が空", "tasks.summary のモデル「nothing」は models にない", "tasks.dream",
+    for word in ("textAssist の model は使わない", "models.b", "名前が空", "tasks.summary のモデル「nothing」は models にない", "tasks.dream",
                  "tasks.translate の examples", "tasks.noteFields.maxTokens"):
         assert word in joined, word
     problems = []

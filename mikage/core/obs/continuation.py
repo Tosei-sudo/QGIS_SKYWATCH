@@ -22,9 +22,9 @@ What is sure can be set (`aiContinuation`, tsudo 2026-11-26: 「AIの重心が�
 hold (near, the AI's centre inside the thing's outline, the thing inside the
 AI's polygon, how much their outlines overlap, the kind, length, heading and
 the AI's score); a pair that one rule holds for (the first from the top names
-it) is sure. With none set, the one rule is the old one: within `radius` m
-(or half the length), of the same class or one above or below it, and of a
-like length.
+it) is sure. With none set, the one rule is the default one (default_rules):
+within `radius` m (or half the length), of the same class or one above or
+below it, and of a like length.
 """
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ class Rule:
     heading_gap: Optional[float] = None
     #: The AI's score at least this, when it has one.
     min_score: Optional[float] = None
-    #: The judgement before rules could be set (old_rules): AI_CONTINUATION says only 「自動継続」.
+    #: The default judgement (default_rules): AI_CONTINUATION says only 「自動継続」.
     default: bool = False
 
     @property
@@ -139,9 +139,9 @@ class Rules:
         return max([self.candidate_radius] + [r.near for r in self.rules if r.near is not None])
 
 
-def old_rules(radius: float = CONTINUE_METRES, candidate_radius: float = CANDIDATE_METRES) -> Rules:
+def default_rules(radius: float = CONTINUE_METRES, candidate_radius: float = CANDIDATE_METRES) -> Rules:
     """
-    The judgement before rules could be set: within `radius` m (or half the
+    The judgement when no rules are set: within `radius` m (or half the
     length; 0 never sure), the same class or one above or below, a length
     within 30 %, and unconfused.
     """
@@ -157,18 +157,12 @@ class Found:
     kind: str = ""
     length: Optional[float] = None
     heading: Optional[float] = None
-    radius: float = CONTINUE_METRES
-    candidate_radius: float = CANDIDATE_METRES
     #: The AI's score (0–1), None when it gave none.
     score: Optional[float] = None
     #: Its polygon's outer ring, [lon, lat] (WGS 84), else its outline when measured; None for a point.
     ring: Optional[list] = None
-    #: How it is matched; None: by `radius` and `candidate_radius` as before rules (old_rules).
-    rules: Optional[Rules] = None
-
-    @property
-    def settings(self) -> Rules:
-        return self.rules if self.rules is not None else old_rules(self.radius, self.candidate_radius)
+    #: How it is matched.
+    rules: Rules = field(default_factory=default_rules)
 
 
 @dataclass
@@ -367,7 +361,7 @@ def _holds(rule: Rule, found: Found, source: Observation, d: float, near_by_leng
 
 def _option(found: Found, source: Observation, known: Optional[Sequence[Taxon]],
             shapes: Optional[_Shapes] = None) -> Optional[ContinueOption]:
-    settings = found.settings
+    settings = found.rules
     shapes = shapes or _shapes(found)
     sizes = [x for x in (found.length, source.length) if x is not None and x > 0]
     size = max(sizes) if sizes else 0.0
@@ -435,7 +429,7 @@ def continuations(found: Sequence[Found], carried: Iterable[CarryOver], known: O
         return out
     # A grid of cells (in degrees, as wide as the farthest reach) so each found thing looks only near itself.
     longest = max([f.length or 0 for f in found] + [s.length or 0 for s in sources])
-    reach = max([f.settings.reach for f in found] + [longest * 3, 1.0])
+    reach = max([f.rules.reach for f in found] + [longest * 3, 1.0])
     lat_most = max(abs(f.lat) for f in found)
     size = reach / 111_320 / max(math.cos(math.radians(min(lat_most, 89.0))), 0.01)
     grid: dict[tuple[int, int], list[int]] = {}
@@ -444,7 +438,7 @@ def continuations(found: Sequence[Found], carried: Iterable[CarryOver], known: O
     pairs: list[tuple[float, int, int]] = []
     options: list[dict[int, ContinueOption]] = [{} for _ in found]
     for i, f in enumerate(found):
-        if not f.settings.on:
+        if not f.rules.on:
             continue
         cx, cy = _cells(f.lon, f.lat, size)
         shapes = _shapes(f)
@@ -476,7 +470,7 @@ def continuations(found: Sequence[Found], carried: Iterable[CarryOver], known: O
         ranked = sorted(options[i].items(), key=lambda x: (x[0] != mine, x[1].score, x[1].distance))
         listed = [o for _j, o in ranked]
         sure = mine is not None and options[i][mine].strong
-        if sure and found[i].settings.unique:
+        if sure and found[i].rules.unique:
             sure = sum(1 for o in options[i].values() if o.strong) == 1 and strong_of_source.get(mine, 0) == 1
         out[i] = Continuation(AUTO if sure else CANDIDATE, listed)
     return out

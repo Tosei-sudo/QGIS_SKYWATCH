@@ -11,7 +11,7 @@ back when the last closes or the plugin unloads). QGIS goes back to the map
 by itself when a layer is added (an image opened) or a project opened, and
 the tabs follow whatever page is in front.
 
-Which pages were open is kept per user (`settings.central_views`): they are
+Which pages were open is kept per user (`image_prefs.central_views`): they are
 open again (the map in front) when QGIS starts next.
 
 QGIS's message bar lies over the top of the map area (over the map, as QGIS
@@ -29,7 +29,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, Q
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QBoxLayout, QGridLayout, QStackedWidget, QTabBar, QWidget
 
-from ..qgis_io import settings
+from ..qgis_io.prefs import images as image_prefs
 
 
 def tr(text: str) -> str:
@@ -206,12 +206,12 @@ class CentralViews(QObject):
 
     def restore(self) -> None:
         """The pages open when QGIS was last closed open again, behind the map."""
-        for key in settings.central_views():
+        for key in image_prefs.central_views():
             if key in self.views:
                 self.open(key, front=False)
 
     def _remember(self) -> None:
-        settings.set_central_views(list(self.order))
+        image_prefs.set_central_views(list(self.order))
 
     # --- The tabs ---------------------------------------------------------------------------------
 

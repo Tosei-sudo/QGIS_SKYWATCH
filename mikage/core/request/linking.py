@@ -31,7 +31,8 @@ from ..plan.api import NO_NAMES, SatelliteNames
 from ..time_query import between_condition, text_sample
 from .follow import Finding, _moment, fitting_images, image_id_of
 from .model import JST, ImagingRequest, day_bounds
-from .store import HistoryRow, RequestStoreConfig, ShotRow, esri_rings, load_history, shot_outcome
+from .store import HistoryRow, RequestStoreConfig, ShotRow, load_history, shot_outcome
+from ..shapes import esri_rings
 
 #: Images read for one shot at most (in the catalog's order: more are told on screen, to look fewer days around).
 MAX_IMAGES = 300

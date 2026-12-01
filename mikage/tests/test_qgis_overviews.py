@@ -23,7 +23,8 @@ from osgeo import gdal, osr  # noqa: E402
 from qgis.core import QgsProject, QgsRasterLayer  # noqa: E402
 
 from mikage.core.overviews import OverviewOptions  # noqa: E402
-from mikage.qgis_io import overviews_io, settings  # noqa: E402
+from mikage.qgis_io import overviews_io  # noqa: E402
+from mikage.qgis_io.prefs import images as image_prefs  # noqa: E402
 from mikage.qgis_io.overviews_io import (  # noqa: E402
     BUILT, CACHED, HAS_OVERVIEWS, READ_ONLY, SMALL, OverviewQueue, build_external,
 )
@@ -210,7 +211,7 @@ def test_cache_location_without_cache(tmp_path, no_cache):
 
 def test_start_configure_and_clear_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(overviews_io, "default_cache_folder", lambda: str(tmp_path / "default"))
-    settings.set_overview_cache_setting("")
+    image_prefs.set_overview_cache_setting("")
     gdal.SetConfigOption("GDAL_PAM_PROXY_DIR", None)
     try:
         # Nothing set: the plugin's folder in the profile.
@@ -223,21 +224,21 @@ def test_start_configure_and_clear_cache(tmp_path, monkeypatch):
         # A cacheFolder in the settings file: used from the next start.
         mine = tmp_path / "mine"
         assert overviews_io.configure_cache(OverviewOptions(cache_folder=str(mine))) == str(mine)
-        assert settings.overview_cache_setting() == str(mine) and overviews_io.current.cache_folder == str(mine)
+        assert image_prefs.overview_cache_setting() == str(mine) and overviews_io.current.cache_folder == str(mine)
         assert overviews_io.start_cache() == str(mine) and mine.is_dir()
         assert overviews_io.configure_cache(OverviewOptions(cache_folder=str(mine))) is None
         for name in ("gdal_pam_proxy.dat", "000000__x.tif.ovr", "0123456789ab_y.tif.ovr", "notes.txt"):
             (mine / name).write_text("x")
         assert overviews_io.cache_size(str(mine)) == (2, 2)
         assert overviews_io.clear_cache_next_start() == str(mine)
-        assert settings.overview_cache_to_clear() == str(mine)
+        assert image_prefs.overview_cache_to_clear() == str(mine)
         overviews_io.start_cache()
         # Only the cache's files go.
-        assert sorted(os.listdir(mine)) == ["notes.txt"] and not settings.overview_cache_to_clear()
+        assert sorted(os.listdir(mine)) == ["notes.txt"] and not image_prefs.overview_cache_to_clear()
     finally:
         gdal.SetConfigOption("GDAL_PAM_PROXY_DIR", None)
-        settings.set_overview_cache_to_clear("")
-        settings.set_overview_cache_setting("")
+        image_prefs.set_overview_cache_to_clear("")
+        image_prefs.set_overview_cache_setting("")
         overviews_io.current = OverviewOptions()
 
 
@@ -564,13 +565,13 @@ def test_temp_swept_at_start_and_remembered(tmp_path, monkeypatch):
         # The settings file's tempFolder is remembered for the next start (its variables filled in then).
         monkeypatch.setenv("MIKAGE_TEST_ROOT", str(tmp_path))
         overviews_io.configure_cache(OverviewOptions(location="temp", temp_folder="%MIKAGE_TEST_ROOT%/custom"))
-        assert settings.overview_temp_setting() == "%MIKAGE_TEST_ROOT%/custom"
+        assert image_prefs.overview_temp_setting() == "%MIKAGE_TEST_ROOT%/custom"
         overviews_io.start_cache()
         assert not system.exists() and not custom.exists()
     finally:
         gdal.SetConfigOption("GDAL_PAM_PROXY_DIR", None)
-        settings.set_overview_temp_setting("")
-        settings.set_overview_cache_setting("")
+        image_prefs.set_overview_temp_setting("")
+        image_prefs.set_overview_cache_setting("")
         overviews_io.current = OverviewOptions()
 
 
@@ -584,7 +585,7 @@ def test_cache_folder_with_variables(tmp_path, monkeypatch):
         assert overviews_io.configure_cache(OverviewOptions(cache_folder="%MIKAGE_TEST_ROOT%/c")) is None
     finally:
         gdal.SetConfigOption("GDAL_PAM_PROXY_DIR", None)
-        settings.set_overview_cache_setting("")
+        image_prefs.set_overview_cache_setting("")
         overviews_io.current = OverviewOptions()
 
 

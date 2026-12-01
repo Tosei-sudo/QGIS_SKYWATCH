@@ -41,6 +41,7 @@ import time
 from typing import Callable, Iterable, Optional
 
 from qgis.core import Qgis, QgsMessageLog
+from qgis.gui import QgsCollapsibleGroupBoxBasic, QgsGroupBoxCollapseButton
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
@@ -119,14 +120,6 @@ def plugin_menu(iface, title: str):
     return None
 
 
-def _collapse_classes() -> tuple:
-    try:
-        from qgis.gui import QgsCollapsibleGroupBoxBasic, QgsGroupBoxCollapseButton
-        return QgsCollapsibleGroupBoxBasic, QgsGroupBoxCollapseButton
-    except ImportError:  # pragma: no cover (every QGIS 3 has them)
-        return (), ()
-
-
 def heading_of(box) -> str:
     """A folded group's name: a fold's (ui/fold.py) without the conditions its closed heading shows."""
     heading = getattr(box, "heading", None)
@@ -189,7 +182,6 @@ class FeatureUseKeeper(QObject):
         #: Every control seen in a dock (dock title, label): listed with 0 when not used.
         self.controls: dict[tuple[str, str], None] = {}
         self._connections: list = []
-        self._group_box, self._collapse_button = _collapse_classes()
         # 迷い: the clock of QGIS in front, the menu, the docks opened, the windows of the plugin open.
         self._away_total = 0.0
         self._away_since: Optional[float] = None
@@ -563,7 +555,7 @@ class FeatureUseKeeper(QObject):
             if b.property(MARK) or QWidget.window(b) is not window:
                 continue
             b.setProperty(MARK, True)
-            if self._collapse_button and isinstance(b, self._collapse_button):
+            if isinstance(b, QgsGroupBoxCollapseButton):
                 continue  # its group's opening is counted (below)
             if qt_part(b):
                 continue  # e.g. the dock's own close and float: its showing is counted
@@ -587,14 +579,13 @@ class FeatureUseKeeper(QObject):
                 self.controls[(title, f"タブ: {fu.label_of(bar.tabText(i))}")] = None
             bar.tabBarClicked.connect(lambda i, bar=bar, title=title:
                                       self.used(f"タブ: {fu.label_of(bar.tabText(i))}", fu.DOCK, title) if i >= 0 else None)
-        if self._group_box:
-            for box in dock.findChildren(self._group_box):
-                if box.property(MARK) or QWidget.window(box) is not window or not fu.label_of(heading_of(box)):
-                    continue
-                box.setProperty(MARK, True)
-                found += 1
-                self.controls[(title, f"開く: {fu.label_of(heading_of(box))}")] = None
-                box.collapsedStateChanged.connect(lambda collapsed, box=box, title=title: self._group_opened(title, box, collapsed))
+        for box in dock.findChildren(QgsCollapsibleGroupBoxBasic):
+            if box.property(MARK) or QWidget.window(box) is not window or not fu.label_of(heading_of(box)):
+                continue
+            box.setProperty(MARK, True)
+            found += 1
+            self.controls[(title, f"開く: {fu.label_of(heading_of(box))}")] = None
+            box.collapsedStateChanged.connect(lambda collapsed, box=box, title=title: self._group_opened(title, box, collapsed))
         combos = [c for c in dock.findChildren(QComboBox) if not c.property(MARK) and QWidget.window(c) is window]
         if combos:
             buddies = {label.buddy(): label.text() for label in dock.findChildren(QLabel) if label.buddy() is not None}
@@ -629,7 +620,7 @@ class FeatureUseKeeper(QObject):
             return
         try:
             # Its ▶ button: a child of the group (QGIS's collapseButton() is not in the Python bindings).
-            button = box.findChild(self._collapse_button, "", Qt.FindChildOption.FindDirectChildrenOnly) if self._collapse_button else None
+            button = box.findChild(QgsGroupBoxCollapseButton, "", Qt.FindChildOption.FindDirectChildrenOnly)
             by_person = box.underMouse() or (button is not None and button.hasFocus())
         except RuntimeError:
             return

@@ -33,8 +33,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from .esri import quote
 from .obs.api import AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin
-from .obs.api import score_text as score_text
-from .obs.continuation import CANDIDATE_METRES, CONTINUE_METRES, KIND_LEVELS, Rule, Rules, old_rules
+from .obs.continuation import KIND_LEVELS, Rule, Rules, default_rules
 from .util import is_name, is_number, is_record, is_url, layer_url, ms_of, text_of
 
 #: What an attribute of a result can be, by role (imageId is needed).
@@ -75,16 +74,12 @@ class AiResultSource:
     activity: str = ""
     confidence: str = ""
     max_results: int = 2000
-    #: Nearer than this (m) to a thing of the image before or after (and sure) is recorded as it (継続); 0 never without asking.
-    continue_radius: float = CONTINUE_METRES
-    #: Nearer than this (m) is offered as what it may continue; 0 offers nothing.
-    candidate_radius: float = CANDIDATE_METRES
     #: The plugin's own detection (物体検出（AI）) read from a layer of the project, not a feature service.
     local: bool = False
     #: A `detectionOutputs` table read back (detections sent there by the plugin or the viewer).
     detections: bool = False
-    #: Its own matching (継続), the keys it writes only: `continuation` (rules / candidate_radius / unique / on), and
-    #: the older `continueRadius` (rules) and `candidateRadius` (0: on False); the rest from `aiContinuation`.
+    #: Its own matching (継続), the keys its `continuation` writes only (rules / candidate_radius / unique / on); the
+    #: rest from `aiContinuation`.
     continuation: dict[str, Any] = field(default_factory=dict)
 
 
@@ -125,24 +120,7 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
     least = value.get("minScore")
     if "minScore" in value and not (is_number(least) and 0 <= least <= 1):
         problems.append(f"{at} の minScore は 0〜1 で指定")
-    radii = {}
-    own: dict[str, Any] = {}
-    for key, default in (("continueRadius", CONTINUE_METRES), ("candidateRadius", CANDIDATE_METRES)):
-        v = value.get(key)
-        if key in value and not (is_number(v) and 0 <= v <= 100_000):
-            problems.append(f"{at} の {key} は 0〜100000（m）で指定")
-        radii[key] = float(v) if is_number(v) and 0 <= v <= 100_000 else default
-        if key in value and is_number(v) and 0 <= v <= 100_000:
-            if key == "continueRadius":
-                own["rules"] = old_rules(float(v)).rules
-            elif v > 0:
-                own["candidate_radius"] = float(v)
-            else:
-                # 「0 で照合しない」 as it always was.
-                own["on"] = False
-    if "continuation" in value:
-        # Its own rules win over the older keys.
-        own.update(continuation_parts(value["continuation"], problems, f"{at} の continuation"))
+    own = continuation_parts(value["continuation"], problems, f"{at} の continuation") if "continuation" in value else {}
     most = value.get("maxResults")
     label, where = value.get("label"), value.get("where")
     activity, confidence = value.get("activity"), value.get("confidence")
@@ -156,8 +134,6 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
         activity=activity.strip() if isinstance(activity, str) else "",
         confidence=confidence.strip() if isinstance(confidence, str) else "",
         max_results=min(most, 20000) if isinstance(most, int) and not isinstance(most, bool) and most > 0 else 2000,
-        continue_radius=radii["continueRadius"],
-        candidate_radius=radii["candidateRadius"],
         continuation=own,
     )
 
@@ -262,9 +238,9 @@ def ai_continuation_of(value: Any, problems: list[str]) -> dict[str, Any]:
 def rules_for(source: AiResultSource, config: Any = None) -> Rules:
     """
     How a source's results are matched (継続): the keys the source writes,
-    else `aiContinuation`'s, else the judgement before rules could be set.
+    else `aiContinuation`'s, else the default judgement (default_rules).
     """
-    base = old_rules()
+    base = default_rules()
     parts = dict(getattr(config, "ai_continuation", None) or {})
     parts.update(source.continuation)
     return Rules(

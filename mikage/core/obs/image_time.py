@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Iterable, Optional
 
-from ..time_text import local_ms, number, parse_time  # noqa: F401 (parse_time: read from here too)
+from ..time_text import local_ms, number, parse_time
 
 #: Where an image's time came from, as the viewer names it.
 ORIGINS = {

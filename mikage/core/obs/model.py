@@ -18,7 +18,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Optional
 
-from ..listed_image import ListedImage, rings_of  # noqa: F401 (read from here too)
+from ..listed_image import ListedImage, rings_of
 from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
 from .areas import AreaStoreConfig, area_store_of

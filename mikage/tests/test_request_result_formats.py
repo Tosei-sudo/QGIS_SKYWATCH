@@ -175,14 +175,13 @@ def test_settings_problems():
     assert result_file_of({"columns": [{"key": "A", "target": "result"}]}, "r", problems) is None
     assert result_file_of({"columns": [{"key": "A", "target": "id"}, {"key": "B", "target": "colour"}, {"target": "id"},
                                        {"key": "C", "target": "plannedAt", "column": 0, "pattern": "("}, "x"],
-                           "key": "A", "delimiter": "/", "skipLines": -1, "sizeKm": 0}, "s", problems)
+                           "delimiter": "/", "skipLines": -1, "sizeKm": 0}, "s", problems)
     assert result_file_of({"format": "csv", "schema": SCHEMA, "columns": [{"key": "A", "target": "id"}]}, "c", problems)
     assert result_file_of({"format": "json", "schema": {"type": "array", "items": {"x-target": "id"}}}, "j", problems) is None
     assert result_file_of({"format": "json", "schema": 3}, "k", problems) is None
     assert problems == [
         "r.columns に依頼を表す列（target が id・managementNo・identificationNo・linkId）なし",
         "s.delimiter は ,・tab・;・|・space のどれかで指定", "s.skipLines は 0 以上の整数で指定", "s.sizeKm は正の数（km）で指定",
-        "s の key は columns か schema があるときは使わない（列に書く）",
         "s.columns[1].target「colour」は使えない（" + "・".join(TARGETS) + "）",
         "s.columns[2] に key（列名）・column（何列目）・value（固定値）のどれもなし",
         "s.columns[3].column は 1 からの列の番号で指定",

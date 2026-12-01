@@ -43,7 +43,8 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QMessageBox, QWidget  # noqa: E402
 
 import mikage  # noqa: E402
-from mikage.qgis_io import map_tools, settings  # noqa: E402
+from mikage.qgis_io import map_tools, qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -215,8 +216,8 @@ def day(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
     settings.set_config_source(os.path.join(HERE, "data", "viewer-config.jsonc"))
-    settings.set_startup_layers_on(False)
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    map_prefs.set_startup_layers_on(False)
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     errors: list = []
     monkeypatch.setattr(sys, "excepthook", lambda kind, value, tb: errors.append("".join(traceback.format_exception(kind, value, tb))))

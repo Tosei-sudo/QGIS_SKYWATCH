@@ -22,7 +22,7 @@ from mikage.core.gpkg import open_local  # noqa: E402
 from mikage.core.obs.satellites import SatelliteChoices  # noqa: E402
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore  # noqa: E402
 from mikage.core.plan.names import SatelliteNames  # noqa: E402
-from mikage.qgis_io import obs_images, settings  # noqa: E402
+from mikage.qgis_io import obs_images, qsettings, settings  # noqa: E402
 from mikage.qgis_io.catalog_io import CATALOG_URL, FEATURE, remember  # noqa: E402
 from mikage.qgis_io.obs_images import (  # noqa: E402
     IMAGE_ID, SATELLITE, SATELLITE_TYPED, SatelliteLookup, image_satellite, observed_image, open_images,
@@ -115,7 +115,7 @@ def test_an_image_of_the_catalog(tmp_path):
 def plugin(tmp_path):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
 
     iface = FakeIface()

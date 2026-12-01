@@ -5,7 +5,8 @@ import random
 import pytest
 
 from mikage.core.esri import EsriClient, EsriError
-from mikage.core.obs.alerts import DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, EsriSource, NamedArea, inside_rings, places_of
+from mikage.core.obs.alerts import DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, NamedArea, inside_rings, places_of
+from mikage.core.sources import EsriSource
 from mikage.core.obs.place_cache import CHECK_SECONDS, KEEP_SECONDS, PlaceCache, cell_of, runs_of
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
