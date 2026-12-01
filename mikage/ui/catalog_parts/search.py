@@ -10,11 +10,12 @@ from typing import Callable, Optional, Union
 from qgis.PyQt.QtCore import Qt
 
 from ...core.catalog.api import (
-    SENSOR_SEPARATOR, CatalogConfig, CatalogLayerInfo, CatalogRecord, CatalogSearch, read_catalog_layer, search_catalog, sensors_of,
+    SENSOR_SEPARATOR, CatalogConfig, CatalogEntry, CatalogLayerInfo, CatalogRecord, CatalogSearch, catalog_entries, merge_records,
+    read_catalog_layer, search_catalog, sensors_of, unmet,
 )
 from ...core.obs.api import AssignmentRepository
 from ...qgis_io.tasks import run_task
-from .common import _Listed, _key
+from .common import _Listed
 
 
 class SearchPart:
@@ -47,8 +48,8 @@ class SearchPart:
         if self.reference is not None:
             self._search_similar()
             return
-        catalog = self.catalog()
-        if catalog is None:
+        entry = self.entry()
+        if entry is None:
             return
         search = self.conditions()
         box = self.area()
@@ -67,7 +68,7 @@ class SearchPart:
             else:
                 refuse(self.tr("「{name}」に形のある地物なし").format(name=layer.name()))
             return
-        self._read(_Listed(catalog, search, box))
+        self._read(_Listed(entry, search, box))
 
     def search_every(self, start: str, end: str, corners: Optional[list], catalogs: list[CatalogConfig],
                      sensors_for: Callable[[CatalogConfig, Optional[list]], Union[list, str]],
@@ -88,7 +89,7 @@ class SearchPart:
         def over(i: int, result: tuple) -> None:
             got[i] = result
             if all(g is not None for g in got):
-                done(list(got))
+                done(self._merged_versions(list(got)))
 
         for i, catalog in enumerate(catalogs):
             def work(task, catalog=catalog) -> tuple:
@@ -108,6 +109,27 @@ class SearchPart:
         if not catalogs:
             done([])
 
+    def _merged_versions(self, results: list) -> list:
+        """
+        search_every's results with a group's versions as one (its entry; an image in several of them once, the
+        version with its file first: core/catalog/cross.py); a catalog alone as it was.
+        """
+        out = []
+        for entry in catalog_entries([r[0] for r in results], every=False):
+            parts = [r for r in results if entry.holds(r[0])]
+            if not entry.several:
+                out += parts
+                continue
+            searched = [r for r in parts if not r[3]]
+            if not searched:
+                out.append((entry, [], None, "／".join(dict.fromkeys(r[3] for r in parts))))
+                continue
+            records = merge_records([x for r in searched for x in r[1]], entry.catalogs)
+            # Every version read whole: as many as merged; else unknown (the versions' counts overlap).
+            whole = all(r[2] is not None and r[2] == len(r[1]) for r in searched)
+            out.append((entry, records, len(records) if whole else None, ""))
+        return out
+
     def read_more(self) -> None:
         """「続きを読む」: the next `maxResults` images of the search listed added to the list."""
         listed = self._listed
@@ -116,51 +138,97 @@ class SearchPart:
         self._read(listed, more=True)
 
     def _read(self, listed: _Listed, more: bool = False) -> None:
-        """Reads the newest images of `listed` (a new search; in a task), or with `more` the next ones."""
-        catalog = listed.catalog
+        """
+        Reads the newest images of `listed` (a new search), or with `more` the next ones, each catalog of it in a
+        task of its own (core/catalog/cross.py): the list shows those of the first to answer and takes in the others'
+        as they come; one that fails or cannot apply a condition is named under the count, the others go on.
+        """
         client = self.context.esri()
         token = None
-        offset = (listed.next_offset or 0) if more else 0
         similar = listed.rank is not None
+        several = listed.entry.several
         if not more:
             self._listed = listed
             self.more_button.hide()
+            for part in listed.parts:
+                missing = unmet(part.catalog, listed.search) if several else []
+                if missing:
+                    part.problem = self.tr("{label}: {what}の属性がないため対象外").format(
+                        label=part.catalog.label, what="・".join(missing))
+        parts = [p for p in listed.parts if not p.problem and (p.next_offset is not None if more else True)]
+        if not parts:
+            # Every catalog left out (several, a condition none can apply): an empty list saying why.
+            self.show_records(listed.entry, [], listed=listed)
+            listed.shown = True
+            self._show_count()
+            return
+        what = self.tr("続きの取得") if more else self.tr("類似画像の検索") if similar else self.tr("画像カタログの検索")
 
-        def work(task):
-            # Read here (once) so that opening a record's folder finds the imagePatterns of a sensor's other names.
-            self.context.satellite_names(client, task.isCanceled)
-            return search_catalog(client, catalog, self._layer_of(client, catalog, token), listed.search, listed.box, token,
-                                  offset, task.isCanceled)
+        for part in parts:
+            offset = (part.next_offset or 0) if more else 0
+            part.reading = True
 
-        def done(result) -> None:
-            self._reading(False)
-            if listed is not self._listed or (similar and self.reference is None):
-                return  # searched again since (another list shown, 「類似画像の検索」 left)
-            listed.total, listed.next_offset = result.total, result.next_offset
-            known = {_key(r) for r in listed.read}
-            new = [r for r in result.records if _key(r) not in known]
-            listed.read += new
-            if similar:
-                chosen = self.chosen() if more else []
-                records, overlaps = listed.rank(listed.read)
-                self.show_records(catalog, records, overlaps, listed)
-                self.choose(chosen)
-                self._show_count()
-            elif more:
-                self._add_records(new)
-            else:
-                self.show_records(catalog, new, listed=listed)
-                self._show_count()
+            def work(task, part=part, offset=offset):
+                # Read here (once) so that opening a record's folder finds the imagePatterns of a sensor's other names.
+                self.context.satellite_names(client, task.isCanceled)
+                return search_catalog(client, part.catalog, self._layer_of(client, part.catalog, token), listed.search,
+                                      listed.box, token, offset, task.isCanceled)
 
-        def failed(message: str) -> None:
-            self._reading(False)
-            what = self.tr("続きの取得") if more else self.tr("類似画像の検索") if similar else self.tr("画像カタログの検索")
-            self.status.setText(self.tr("{what}に失敗: {m}").format(what=what, m=message))
+            def done(result, part=part) -> None:
+                self._reading(False)
+                part.reading = False
+                if listed is not self._listed or (similar and self.reference is None):
+                    return  # searched again since (another list shown, 「類似画像の検索」 left)
+                part.total, part.next_offset = result.total, result.next_offset
+                part.read += result.records
+                new, changed = listed.merger.add(result.records)
+                self._list_read(listed, new, changed)
 
-        self._reading(True)
+            def failed(message: str, part=part) -> None:
+                self._reading(False)
+                part.reading = False
+                if listed is not self._listed:
+                    return
+                if not several:
+                    self.status.setText(self.tr("{what}に失敗: {m}").format(what=what, m=message))
+                    return
+                failure = self.tr("{label}: {what}に失敗（{m}）").format(label=part.catalog.label, what=what, m=message)
+                if more:
+                    # Its 続き kept (asked again with the next 「続きを取得」).
+                    self._list_read(listed, [], [], failure)
+                    return
+                part.problem = failure
+                self._list_read(listed, [], [])
+
+            self._reading(True)
+            self._start(self.tr("画像カタログの続き") if more else self.tr("類似画像の検索") if similar else self.tr("画像カタログの検索"),
+                        work, done, failed)
         self.status.setText(self.tr("続きを取得中") if more else self.tr("類似画像の検索中") if similar else self.tr("検索中"))
-        self._start(self.tr("画像カタログの続き") if more else self.tr("類似画像の検索") if similar else self.tr("画像カタログの検索"),
-                    work, done, failed)
+
+    def _list_read(self, listed: _Listed, new: list, changed: list, failure: str = "") -> None:
+        """
+        A catalog of the search listed answered: its new images in the list (the first answer: the list itself), those
+        listed that another version of changed drawn again, the count said (`failure`: a 続き that failed).
+        """
+        similar = listed.rank is not None
+        if similar:
+            chosen = self.chosen() if listed.shown else []
+            records, overlaps = listed.rank(listed.read)
+            self.show_records(listed.entry, records, overlaps, listed)
+            listed.shown = True
+            self.choose(chosen)
+            self._show_count()
+        elif not listed.shown:
+            self.show_records(listed.entry, listed.read, listed=listed)
+            listed.shown = True
+            self._show_count()
+        else:
+            if changed:
+                self.model.records_changed()
+                self._redraw()
+            self._add_records(new)
+        if failure:
+            self.status.setText(self.status.text() + "\n" + failure)
 
     def _reading(self, on: bool) -> None:
         """A search (or its 続き) started (`on`) or ended: while any is read, neither button asks again."""
@@ -178,6 +246,8 @@ class SearchPart:
             if listed.next_offset is not None:
                 text += (self.tr("（候補 {total} 件中 新しい {read} 件から）").format(total=listed.total, read=len(listed.read))
                          if listed.total is not None else self.tr("（候補の新しい {read} 件から）").format(read=len(listed.read)))
+        elif listed is not None and listed.entry.several:
+            text = self._several_count(listed, n)
         elif listed is not None and listed.total is not None and listed.total > n:
             text = self.tr("{total} 件中 新しい {n} 件").format(total=listed.total, n=n)
         elif listed is not None and listed.next_offset is not None:
@@ -187,15 +257,41 @@ class SearchPart:
         self.status.setText(text)
         self._show_more()
 
+    def _several_count(self, listed: _Listed, n: int) -> str:
+        """
+        The count of a search of several catalogs: of how many (the catalogs' sum while some have more), the images of
+        a group's versions put together, the catalogs still read, and why some are not listed (one line each).
+        """
+        searched = [p for p in listed.parts if not p.problem]
+        more = any(p.next_offset is not None for p in searched)
+        total = listed.total
+        if not searched:
+            text = self.tr("検索できるカタログなし")
+        elif more and total is not None:
+            text = self.tr("{c} カタログ {total} 件中 新しい {n} 件").format(c=len(searched), total=total, n=n)
+        elif more:
+            text = self.tr("{c} カタログ 新しい {n} 件").format(c=len(searched), n=n)
+        else:
+            text = self.tr("{c} カタログ {n} 件").format(c=len(searched), n=n)
+        merged = listed.merger.read - len(listed.read)
+        if merged > 0:
+            text += self.tr("（同じ画像 {m} 件を 1 件に）").format(m=merged)
+        waiting = [p.catalog.label for p in searched if p.reading]
+        if waiting:
+            text += self.tr("。{labels} を待っています").format(labels="・".join(waiting))
+        problems = [p.problem for p in listed.parts if p.problem]
+        return "\n".join([text, *problems])
+
     def _show_more(self) -> None:
-        """「続きを読む（次の n 件）」 while the search listed has more images."""
+        """「続きを読む（次の n 件）」 while the search listed has more images (of any of its catalogs)."""
         listed = self._listed
-        if listed is None or listed.next_offset is None:
+        parts = [p for p in listed.parts if p.next_offset is not None and not p.problem] if listed is not None else []
+        if not parts:
             self.more_button.hide()
             return
-        n = listed.catalog.max_results
-        if listed.total is not None:
-            n = max(1, min(n, listed.total - listed.next_offset))
+        n = 0
+        for p in parts:
+            n += max(1, min(p.catalog.max_results, p.total - p.next_offset)) if p.total is not None else p.catalog.max_results
         self.more_button.setText(self.tr("続きを取得（次の {n} 件）").format(n=n))
         self.more_button.show()
 
@@ -220,13 +316,19 @@ class SearchPart:
         self.load_work()
         self.load_ratings(new_only=True)
 
-    def show_records(self, catalog: CatalogConfig, records, overlaps=None, listed: Optional[_Listed] = None) -> None:
-        """Lists `records` of `catalog`; `listed`: the search they are of (「続きを読む」), None for other lists (an event's images)."""
-        self._shown_catalog = catalog
+    def show_records(self, catalog: Union[CatalogConfig, CatalogEntry, None], records, overlaps=None,
+                     listed: Optional[_Listed] = None) -> None:
+        """
+        Lists `records` of `catalog` (or of an entry of several: core/catalog/cross.py, each record's `catalog` its
+        own); `listed`: the search they are of (「続きを読む」), None for other lists (an event's images).
+        """
+        entry = catalog if isinstance(catalog, CatalogEntry) or catalog is None else CatalogEntry(catalog.label, [catalog])
+        self._shown_entry = entry
+        self._shown_catalog = entry.first if entry is not None else None
         self._listed = listed
         self._show_more()
         self._show_file_buttons()
-        self.model.set_records(catalog, records, overlaps, work=self.context.config.assignments is not None,
+        self.model.set_records(entry, records, overlaps, work=self.context.config.assignments is not None,
                                reviews=self.context.config.image_reviews is not None)
         # The list comes newest first (類似画像: the most alike first): the heading says so without sorting again.
         header = self.table.horizontalHeader()
@@ -244,6 +346,7 @@ class SearchPart:
         self.reference = None
         self.similar.hide()
         self._shown_catalog = None
+        self._shown_entry = None
         self._listed = None
         self._show_more()
         self.model.set_records(None, [])

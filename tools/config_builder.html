@@ -1869,10 +1869,13 @@ const SPEC = [
            } }) },
   ] },
   { group: "画像カタログ・通知・画像", keys: [
-    { key: "imageCatalogs", label: "画像カタログ", doc: "画像カタログ", help: "撮像済み画像の一覧（ArcGIS のレイヤーかテーブル）。url と fields.source が必須（imageFiles: false のカタログは source 不要）。",
+    { key: "imageCatalogs", label: "画像カタログ", doc: "画像カタログ", help: "撮像済み画像の一覧（ArcGIS のレイヤーかテーブル）。url と fields.source が必須（imageFiles: false のカタログは source 不要）。2 つ以上あると、画像カタログのプルダウンの先頭に「すべてのカタログ」（まとめて検索）が出る。",
       field: I("imageCatalogs", "画像カタログ", [
         LABEL, URL_(), R("fields", "属性名", K.roles.imageCatalogs, { required: ["source"], requiredUnless: (it) => it.imageFiles === false, multi: ["source", "keywords"] }),
         B("imageFiles", "画像ファイル（imageFiles）", { help: "false: 画像ファイルのないカタログ（生データは別システムだけ）。「開く」の代わりに「ファイルなしで記録」（観測記録へ ID・撮像日時・範囲ごと）。fields.source は不要。既定 true" }),
+        T("group", "同じカタログの版（group）", { ph: "衛星画像",
+          help: "同じカタログを画像あり版・画像なし版（台帳）のように分けて登録したとき、版どうしに同じ名前を書く。画像カタログのプルダウンでは 1 つ（この名前）になり、同じ画像 ID（fields.id。前後の空白・大文字小文字は区別しない）の画像は 1 行にまとめて、ファイルの場所がある版から開く。fields.id が必要" }),
+        B("crossSearch", "「すべてのカタログ」で探す（crossSearch）", { help: "false: プルダウンの「すべてのカタログ」の検索に含めない（とても遅いカタログ・件数の多いカタログ）。そのカタログを選べば今までどおり探せる。既定 true" }),
         S("mode", "出すモード（mode）", [["production", "本番だけ"], ["training", "練習モードだけ"], ["both", "両方"]],
           { help: "練習モードだけ: 本番では出さない（判読練習の指導者の担当には「（練習用）」付きで出す。問題の画像を開くため）。練習モードだけ・両方は、練習データのカタログの後ろに出す（読むだけ）。既定は本番だけ" }),
         M("labels", "列見出し（labels）", { keyHelp: "役割（id・acquired …）", valueHelp: "見出し" }),
@@ -1892,7 +1895,7 @@ const SPEC = [
             help: "1 件ごとの行の背景色を属性から。colors は属性の値 → 色（#rrggbb・色の名前）。属性名だけなら値そのものを色に。当たらない行は default（なければ背景なし）" }),
         ]),
         TZ, STZ,
-      ]) },
+      ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`); } }) },
     { key: "watchInterval", label: "新着画像の確認間隔", doc: "通知", help: "新着画像を確かめる間隔（分）。",
       field: N("watchInterval", "間隔（分）", { min: 1, max: 1440, ph: "10" }) },
     { key: "pathMappings", label: "パスの読み替え", doc: "パスの読み替えpathmappings", help: "レコードのパスの先頭を、http(s) の URL か各自が選ぶフォルダに読み替える。pattern・to なら先に試す読み替え（なければ元のパス）。",

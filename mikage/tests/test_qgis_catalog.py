@@ -1800,16 +1800,18 @@ def test_a_practice_only_catalog_is_shown_in_production_to_instructors_only(plug
         return [dock.catalog_box.itemText(i) for i in range(dock.catalog_box.count())]
 
     # No role chosen yet: not shown (the other features are, but the administrators').
-    assert listed() == ["衛星画像", "共通の画像"]
+    assert listed() == ["すべてのカタログ", "衛星画像", "共通の画像"]
     assert [c.label for c in p.api.config.practice_catalogs] == ["練習用の画像"]
     p.role_keeper.choose(["INSTRUCTOR"])
-    assert listed() == ["衛星画像", "共通の画像", "練習用の画像（練習用）"]
-    dock.catalog_box.setCurrentIndex(2)
+    # (Not in 「すべてのカタログ」: production's catalogs only.)
+    assert listed() == ["すべてのカタログ", "衛星画像", "共通の画像", "練習用の画像（練習用）"]
+    assert [c.label for c in dock.entries()[0].catalogs] == ["衛星画像", "共通の画像"]
+    dock.catalog_box.setCurrentIndex(3)
     assert dock.catalog().url == practice and not dock.image_actions["watch"].isVisible()
     assert any(c.url == practice for c in dock.catalogs())  # (opened by image id too)
-    dock.catalog_box.setCurrentIndex(0)
+    dock.catalog_box.setCurrentIndex(1)
     assert dock.image_actions["watch"].isVisible()
     # Their sign-in chosen as the others'.
     assert [s.label for s in p.context.services() if s.role == "画像カタログ"] == ["衛星画像", "共通の画像", "練習用の画像（練習用）"]
     p.role_keeper.choose(["OBSERVER"])
-    assert listed() == ["衛星画像", "共通の画像"]
+    assert listed() == ["すべてのカタログ", "衛星画像", "共通の画像"]

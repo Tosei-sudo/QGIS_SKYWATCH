@@ -25,6 +25,10 @@ cannot be opened.
 opening images puts the map in the first one's CRS and turns it so that
 the way it was taken is up, and puts it back once they are all closed.
 
+「すべてのカタログ」 and `group` (tsudo, 2026-12-02; core/catalog/cross.py): the catalog box offers every
+catalog at once first, and a group's versions (one with image files, one without, say) as one entry; their images
+are listed together, newest first, an image of several versions once, with the catalog each is from.
+
 「保存した範囲」 (tsudo, 2026-11-19): an area drawn is kept under a name
 (「保存…」 beside 「範囲を描く」) and chosen again later from 「範囲 ▸ 保存した
 範囲」, newest first (core/catalog/saved_areas.py; per user, as the views).
@@ -42,7 +46,8 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import roles
 from ..core.map_view import ORIENTATION_LABELS, ORIENTATIONS
-from ..core.catalog.api import CatalogConfig, CatalogLayerInfo, CatalogRecord
+from ..core.catalog.api import ALL_LABEL, CatalogConfig, CatalogEntry, CatalogLayerInfo, CatalogRecord, catalog_entries
+from ..qgis_io import training_io
 from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.file_manager import show_folder
 from .catalog_model import CatalogModel
@@ -89,6 +94,10 @@ class CatalogDock(
         #: keywords `area` (the kind of area searched), `layer` and `selected_only` (the layer searched over, for 「レイヤー」).
         self.watch_requested: Optional[Callable[..., None]] = None
         self._shown_catalog: Optional[CatalogConfig] = None
+        #: The entry the list is of (a catalog, a group's versions or 「すべてのカタログ」: core/catalog/cross.py).
+        self._shown_entry: Optional[CatalogEntry] = None
+        #: The catalog box's entries, made again when the catalogs shown change (`entries`).
+        self._entries: tuple[tuple, list[CatalogEntry]] = ((), [])
         #: The search listed (「続きを読む」); None for a list that is not a search (an event's images).
         self._listed: Optional[_Listed] = None
         #: Searches (and 続き) being read.
@@ -515,24 +524,58 @@ class CatalogDock(
         practice = config.practice_catalogs if self.allows(roles.PRACTICE_CATALOGS) else []
         return [*config.image_catalogs, *practice]
 
-    def catalog_label(self, catalog: CatalogConfig) -> str:
-        """A catalog's name in the list: 「（練習用）」 after a practice-only one's (shown in production to 判読練習の指導者)."""
+    def catalog_label(self, catalog) -> str:
+        """
+        A catalog's name in the list: 「（練習用）」 after a practice-only one's (shown in production to 判読練習の
+        指導者); an entry's (a group's versions, 「すべてのカタログ」) its own.
+        """
+        if isinstance(catalog, CatalogEntry):
+            return catalog.label
         if any(catalog is c for c in self.context.config.practice_catalogs):
             return self.tr("{label}（練習用）").format(label=catalog.label)
         return catalog.label
 
-    def catalog(self) -> Optional[CatalogConfig]:
-        i = self.catalog_box.currentIndex()
+    def entries(self) -> list[CatalogEntry]:
+        """
+        The catalog box's entries (tsudo 2026-12-02, core/catalog/cross.py): 「すべてのカタログ」 first (two or more to
+        search; while practising last, the sample catalog first as the tutorial has it), then each catalog, a group's
+        versions as one (its name); the practice-only ones last, as one each.
+        """
         catalogs = self.catalogs()
-        return catalogs[i] if 0 <= i < len(catalogs) else None
+        key = tuple(id(c) for c in catalogs)
+        if self._entries[0] != key:
+            practice = self.context.config.practice_catalogs
+            shown = [c for c in catalogs if not any(c is p for p in practice)]
+            extra = [c for c in catalogs if any(c is p for p in practice)]
+            self._entries = (key, catalog_entries(shown, lambda text: self.tr(text) if text == ALL_LABEL else text,
+                                                  every_last=training_io.active() is not None) +
+                             catalog_entries(extra, lambda text: self.tr("{label}（練習用）").format(label=text), every=False))
+        return self._entries[1]
+
+    def entry(self) -> Optional[CatalogEntry]:
+        """The entry chosen in the catalog box; None without catalogs."""
+        i = self.catalog_box.currentIndex()
+        entries = self.entries()
+        return entries[i] if 0 <= i < len(entries) else None
+
+    def catalog(self) -> Optional[CatalogConfig]:
+        """The catalog of the entry chosen (a group's or 「すべてのカタログ」's first: where one catalog is needed)."""
+        entry = self.entry()
+        return entry.first if entry is not None else None
+
+    def catalog_of(self, record: CatalogRecord) -> Optional[CatalogConfig]:
+        """The catalog a listed record is of (its own; else the list's)."""
+        return record.catalog or self._shown_catalog
 
     def _config_changed(self) -> None:
         current = self.catalog_box.currentText()
         self.catalog_box.blockSignals(True)
         self.catalog_box.clear()
-        for c in self.catalogs():
-            self.catalog_box.addItem(self.catalog_label(c))
+        for e in self.entries():
+            self.catalog_box.addItem(e.label)
         i = self.catalog_box.findText(current)
+        if i > 0 and self.entries()[i].kind == "all":
+            i = 0  # Practice started with 「すべてのカタログ」 chosen: the sample catalog, first, as the tutorial has it.
         self.catalog_box.setCurrentIndex(i if i >= 0 else 0)
         self.catalog_box.blockSignals(False)
         self.layers = {}
@@ -547,17 +590,23 @@ class CatalogDock(
         elif self.status.text() == none:
             # Said while the settings file was not read yet (the dock is made before it is): no longer so.
             self.status.setText("")
-        if self._shown_catalog is not None:
-            # The list's catalog as the settings file says now (`imageFiles` changed, say).
-            self._shown_catalog = next((c for c in self.catalogs() if c.url == self._shown_catalog.url and c.label == self._shown_catalog.label),
-                                       self._shown_catalog)
+
+        def now(catalog: CatalogConfig) -> Optional[CatalogConfig]:
+            return next((c for c in self.catalogs() if c.url == catalog.url and c.label == catalog.label), None)
+
+        if self._shown_entry is not None:
+            # The list's catalogs as the settings file says now (`imageFiles` changed, say).
+            e = self._shown_entry
+            self._shown_entry = CatalogEntry(e.label, [now(c) or c for c in e.catalogs], e.kind)
+            self._shown_catalog = self._shown_entry.first
         if self._listed is not None:
-            # 「続きを読む」 asks the catalog as it is now (`maxResults`, the token); one no longer there has no 続き.
-            now = next((c for c in self.catalogs() if c.url == self._listed.catalog.url and c.label == self._listed.catalog.label), None)
-            if now is None:
-                self._listed.next_offset = None
-            else:
-                self._listed.catalog = now
+            # 「続きを読む」 asks the catalogs as they are now (`maxResults`, the token); one no longer there has no 続き.
+            for part in self._listed.parts:
+                found = now(part.catalog)
+                if found is None:
+                    part.next_offset = None
+                else:
+                    part.catalog = found
             self._show_more()
         self._catalog_changed()
 
@@ -567,7 +616,7 @@ class CatalogDock(
         for 判読練習の指導者 (core/roles.py).
         """
         self._show_file_buttons()
-        if [self.catalog_box.itemText(i) for i in range(self.catalog_box.count())] != [self.catalog_label(c) for c in self.catalogs()]:
+        if [self.catalog_box.itemText(i) for i in range(self.catalog_box.count())] != [e.label for e in self.entries()]:
             self._config_changed()
 
 

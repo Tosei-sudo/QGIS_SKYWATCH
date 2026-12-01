@@ -56,6 +56,11 @@ class CatalogRecord:
     azimuth: Optional[float]
     source: Optional[CatalogSource]
     object_id: Any = None
+    #: The catalog it was read from (search_catalog, records_by_ids); None for a record made otherwise.
+    catalog: Optional[CatalogConfig] = field(default=None, repr=False)
+    #: The same image in the other versions of its catalog's `group` (core/catalog/cross.py merges them; this
+    #: record is the version opened, its empty roles filled from them).
+    other_versions: list["CatalogRecord"] = field(default_factory=list, repr=False)
 
     def feature(self) -> dict[str, Any]:
         """The record as an Esri feature (for keeping in a notice or on a layer)."""
@@ -146,6 +151,7 @@ def records_by_ids(client: EsriClient, catalog: CatalogConfig, ids: Sequence[str
         values = ",".join(part if numeric else [quote(v) for v in part])
         for f in client.query_all(catalog.url, f"{id_field} IN ({values})", token, limit=10_000):
             r = record_of(f, catalog.fields, info.object_id_field)
+            r.catalog = catalog
             found.setdefault(r.id, r)
     return [found[i] for i in ids if i in found]
 
@@ -262,6 +268,8 @@ def search_catalog(client: EsriClient, catalog: CatalogConfig, layer: CatalogLay
         if total is None and not answer.get("exceededTransferLimit"):
             total = len(features)
     records = [record_of(f, catalog.fields, oid) for f in features]
+    for r in records:
+        r.catalog = catalog
     if not layer.paging:
         records = sort_records(records, "acquired", True)[:catalog.max_results]
     if total is None and next_offset is None and layer.paging:
@@ -327,7 +335,7 @@ def sort_value(record: CatalogRecord, key: str) -> Any:
         return getattr(record, key)
     if key in ("id", "sensor"):
         return getattr(record, key) or None
-    v = record.attributes.get(key[len("column:"):]) if key.startswith("column:") else None
+    v = column_value(record, key)
     if v is None or v == "":
         return None
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else js_string(v)
@@ -428,8 +436,26 @@ def cell_text(record: CatalogRecord, key: str) -> str:
         return angle_text(getattr(record, key))
     if key in ("id", "sensor"):
         return getattr(record, key)
-    v = record.attributes.get(key[len("column:"):]) if key.startswith("column:") else None
+    v = column_value(record, key)
     return "" if v is None else js_string(v)
+
+
+def column_value(record: CatalogRecord, key: str) -> Any:
+    """
+    A record's value of an extra column: `column:<field>` (its attribute), or `heading:<見出し>` (a list of several
+    catalogs: the attribute its catalog's `columns` heads so, else the first of its other versions that has one).
+    """
+    if key.startswith("column:"):
+        return record.attributes.get(key[len("column:"):])
+    if not key.startswith("heading:"):
+        return None
+    heading = key[len("heading:"):]
+    for r in (record, *record.other_versions):
+        name = next((c["field"] for c in r.catalog.columns if c["label"] == heading), None) if r.catalog is not None else None
+        v = r.attributes.get(name) if name else None
+        if v is not None and v != "":
+            return v
+    return None
 
 
 def place_text(record: CatalogRecord) -> str:

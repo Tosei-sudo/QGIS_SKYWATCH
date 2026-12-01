@@ -10,7 +10,7 @@ from qgis.core import Qgis, QgsProject
 from qgis.PyQt.QtWidgets import QFileDialog, QPushButton
 
 from ...core.catalog.api import (
-    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, listed_image, record_of, records_by_ids,
+    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, listed_image, lookup_order, record_of, records_by_ids,
 )
 from ...core.obs.api import local_time
 from ...qgis_io.obs_images import IMAGE_ID
@@ -36,11 +36,8 @@ class OpeningPart:
         return QFileDialog.getExistingDirectory(self, self.tr("「{label}」（{prefix}）のフォルダの選択").format(label=mapping.label, prefix=mapping.prefix)) or None
 
     def _activated(self, record: CatalogRecord) -> None:
-        """A double click: the image opened, or recorded without its file in a catalog without image files."""
-        if self.has_files():
-            self.open_records([record])
-        else:
-            self.record_without_files([record])
+        """A double click: the image opened, or recorded without its file when its catalog has no image files."""
+        self.open_records([record])
 
     def record_without_files(self, records=None):
         """
@@ -95,10 +92,13 @@ class OpeningPart:
         the map goes to those opened. In a catalog without image files, they
         are recorded without their files instead (「前の画像を閉じる」 too).
         """
-        catalog = self._shown_catalog
-        if catalog is None:
-            return []
-        return self.open_catalog_records(catalog, records)
+        groups: dict[int, tuple] = {}
+        for r in records:
+            catalog = self.catalog_of(r)
+            if catalog is not None:
+                groups.setdefault(id(catalog), (catalog, []))[1].append(r)
+        # A list of several catalogs (core/catalog/cross.py): each image as its own catalog says, together.
+        return self.open_records_of(list(groups.values()))
 
     def open_records_of(self, groups: list) -> list:
         """
@@ -310,8 +310,8 @@ class OpeningPart:
             if ids:
                 self.open_image_id(ids[0])
             return
-        chosen = self.catalog()
-        catalogs = sorted((c for c in self.catalogs() if c.fields.get("id")), key=lambda c: c is not chosen)
+        # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
+        catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not catalogs:
             self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］"))
             return
@@ -352,8 +352,8 @@ class OpeningPart:
     def open_from_catalogs(self, image_id: str, then: Optional[Callable[[list], None]] = None,
                            missing: Optional[Callable[[], None]] = None) -> None:
         """The catalogs (the one chosen first) asked for an image id in a task, the image opened as from the list."""
-        chosen = self.catalog()
-        catalogs = sorted((c for c in self.catalogs() if c.fields.get("id")), key=lambda c: c is not chosen)
+        # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
+        catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not catalogs:
             self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］"))
             if missing is not None:
@@ -404,8 +404,8 @@ class OpeningPart:
     def show_image_ids(self, ids: list[str], title: str = "") -> None:
         """「画像カタログで表示」: the images of these ids listed (from the first catalog that has any of them; in a task)."""
         ids = [i for i in dict.fromkeys(ids) if i]
-        chosen = self.catalog()
-        catalogs = sorted((c for c in self.catalogs() if c.fields.get("id")), key=lambda c: c is not chosen)
+        # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
+        catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not ids or not catalogs:
             self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］") if ids else "")
             return

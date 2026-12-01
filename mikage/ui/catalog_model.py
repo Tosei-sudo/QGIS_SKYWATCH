@@ -2,7 +2,8 @@
 The image catalog's list (a QTableView model): the catalog's roles and
 columns, 場所 (not for a catalog without image files), and, for 「類似画像の検索」, 重なり. A click on a heading sorts
 by it, empty values last whichever way (the rows chosen follow their images).
-「続きを読む」 adds rows at the end (`add_records`). With `assignments`, 分担
+「続きを読む」 adds rows at the end (`add_records`). A list of several catalogs (「すべてのカタログ」, a group's
+versions: core/catalog/cross.py) has 「カタログ」 next to the image's id: where each image is from. With `assignments`, 分担
 next to the image's id; with `imageReviews`, 評価 next to it (画像の評価,
 core/image_reviews.py: 「一部（不可 1/3）」, coloured, each named area in its tip).
 """
@@ -13,8 +14,7 @@ from typing import Any, Optional, Sequence
 from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, Qt
 from qgis.PyQt.QtGui import QColor
 
-from ..core.catalog.api import CatalogConfig
-from ..core.catalog.api import CatalogRecord, Column, cell_text, list_columns, place_text, sort_records
+from ..core.catalog.api import CatalogEntry, CatalogRecord, Column, cell_text, entry_columns, place_text, sort_records, versions_text
 from ..core.obs.api import work_text
 from ..core.image_reviews import COLORS, RATINGS, ImageReview, catalog_rating, catalog_text, lines_of
 
@@ -22,6 +22,8 @@ PLACE = Column("place", "場所")
 OVERLAP = Column("overlap", "重なり")
 WORK = Column("work", "分担")
 REVIEW = Column("review", "評価")
+#: Which catalog an image is of, in a list of several (tsudo 2026-12-02, core/catalog/cross.py).
+SOURCE = Column("catalog", "カタログ")
 #: The 分担 (and 評価) cell before the table has been read.
 WORK_UNKNOWN = "…"
 
@@ -38,14 +40,21 @@ class CatalogModel(QAbstractTableModel):
         #: 画像の評価 of each image by its id (`imageReviews` only, else None: no column). Images not in it are not read yet.
         self.reviews: Optional[dict[str, list[ImageReview]]] = None
 
-    def set_records(self, catalog: Optional[CatalogConfig], records: Sequence[CatalogRecord],
+    def set_records(self, entry: Optional[CatalogEntry], records: Sequence[CatalogRecord],
                     overlaps: Optional[dict[int, Optional[float]]] = None, work: bool = False, reviews: bool = False) -> None:
+        """
+        Lists `records` of `entry` (a catalog, or several: core/catalog/cross.py; a CatalogConfig is taken as its
+        own entry).
+        """
+        if entry is not None and not isinstance(entry, CatalogEntry):
+            entry = CatalogEntry(entry.label, [entry])
         self.beginResetModel()
         # 場所 says nothing of a catalog without image files (`imageFiles: false`).
-        place = [PLACE] if catalog is None or catalog.image_files else []
-        columns = (list_columns(catalog) if catalog else []) + place + ([OVERLAP] if overlaps is not None else [])
-        # 分担 and 評価 next to the image's id (seen without scrolling sideways).
-        self.columns = columns[:1] + ([WORK] if work else []) + ([REVIEW] if reviews else []) + columns[1:]
+        place = [PLACE] if entry is None or entry.image_files else []
+        columns = (entry_columns(entry) if entry else []) + place + ([OVERLAP] if overlaps is not None else [])
+        # 分担 and 評価 next to the image's id (seen without scrolling sideways), then (several catalogs) its catalog.
+        source = [SOURCE] if entry is not None and entry.several else []
+        self.columns = columns[:1] + ([WORK] if work else []) + ([REVIEW] if reviews else []) + source + columns[1:]
         self.work = {} if work else None
         self.reviews = {} if reviews else None
         self.records = list(records)
@@ -60,6 +69,11 @@ class CatalogModel(QAbstractTableModel):
         self.beginInsertRows(QModelIndex(), len(self.records), len(self.records) + len(records) - 1)
         self.records.extend(records)
         self.endInsertRows()
+
+    def records_changed(self) -> None:
+        """Listed records changed in place (a version of their image read from another catalog): drawn again."""
+        if self.records and self.columns:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.records) - 1, len(self.columns) - 1))
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802 (Qt's name)
         return 0 if parent.isValid() else len(self.records)
@@ -79,6 +93,8 @@ class CatalogModel(QAbstractTableModel):
         if key == "review":
             rows = (self.reviews or {}).get(record.id)
             return WORK_UNKNOWN if rows is None else catalog_text(rows)
+        if key == "catalog":
+            return record.catalog.label if record.catalog is not None else ""
         return cell_text(record, key)
 
     def work_state(self, record: CatalogRecord) -> Optional[tuple[str, str]]:
@@ -112,6 +128,8 @@ class CatalogModel(QAbstractTableModel):
             return self.text(record, key)
         if role == Qt.ItemDataRole.ToolTipRole and key == "place" and record.source:
             return record.source.value
+        if role == Qt.ItemDataRole.ToolTipRole and key == "catalog" and record.other_versions:
+            return "この画像があるカタログ: " + versions_text(record)
         if key == "review" and role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.ForegroundRole):
             rows = (self.reviews or {}).get(record.id) or []
             if role == Qt.ItemDataRole.ToolTipRole:
@@ -134,7 +152,7 @@ class CatalogModel(QAbstractTableModel):
         descending = order == Qt.SortOrder.DescendingOrder
         self.layoutAboutToBeChanged.emit()
         before = list(self.records)
-        if key in ("place", "overlap", "work", "review"):
+        if key in ("place", "overlap", "work", "review", "catalog"):
             def value(r: CatalogRecord):
                 if key == "work":
                     state = (self.work or {}).get(r.id)
@@ -144,6 +162,8 @@ class CatalogModel(QAbstractTableModel):
                     rows = (self.reviews or {}).get(r.id) or []
                     rating = catalog_rating(rows)
                     return (RATINGS.index(rating), catalog_text(rows)) if rating else None
+                if key == "catalog":
+                    return r.catalog.label if r.catalog is not None else None
                 return (self.overlaps or {}).get(id(r)) if key == "overlap" else (r.source.kind if r.source else None)
             present = sorted((r for r in self.records if value(r) is not None), key=value, reverse=descending)
             self.records = present + [r for r in self.records if value(r) is None]

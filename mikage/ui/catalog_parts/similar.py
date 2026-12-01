@@ -4,7 +4,7 @@ chosen one. A part of CatalogDock (ui/catalog_dock.py): its methods as they were
 """
 from __future__ import annotations
 
-from ...core.catalog.api import CatalogConfig, CatalogRecord, SimilarTolerance, rank_similar, similar_search
+from ...core.catalog.api import CatalogConfig, CatalogEntry, CatalogRecord, SimilarTolerance, rank_similar, similar_search
 from ...qgis_io.prefs import images as image_prefs
 from ...qgis_io.catalog_io import footprint, overlap_measure, record_of_layer
 from .common import _Listed
@@ -27,7 +27,8 @@ class SimilarPart:
     def find_similar(self, record: CatalogRecord, catalog: CatalogConfig) -> None:
         """Lists the images like `record` (an image of `catalog`), the most alike first."""
         self.reference = (record, catalog)
-        i = next((n for n, c in enumerate(self.catalogs()) if c.url == catalog.url), -1)
+        # The entry of its catalog (its group's when it has one; not 「すべてのカタログ」): searched in its catalog.
+        i = next((n for n, e in enumerate(self.entries()) if e.kind != "all" and any(c.url == catalog.url for c in e.catalogs)), -1)
         if i >= 0:
             self.catalog_box.setCurrentIndex(i)
         self.reference_label.setText(self.tr("比較元: {id}").format(id=record.id or self.tr("（画像 ID なし）")))
@@ -46,8 +47,9 @@ class SimilarPart:
 
     def _similar_of_chosen(self) -> None:
         chosen = self.chosen()
-        if chosen and self._shown_catalog is not None:
-            self.find_similar(chosen[0], self._shown_catalog)
+        catalog = self.catalog_of(chosen[0]) if chosen else None
+        if catalog is not None:
+            self.find_similar(chosen[0], catalog)
 
     def _search_similar(self) -> None:
         record, catalog = self.reference
@@ -65,4 +67,4 @@ class SimilarPart:
             ranked = rank_similar(record, records, tolerance, measure)
             return [s.record for s in ranked], {id(s.record): s.overlap for s in ranked}
 
-        self._read(_Listed(catalog, search, box, rank))
+        self._read(_Listed(CatalogEntry(catalog.label, [catalog]), search, box, rank))

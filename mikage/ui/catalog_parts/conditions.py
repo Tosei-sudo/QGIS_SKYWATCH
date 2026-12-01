@@ -11,7 +11,8 @@ from typing import Optional
 
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QWidget
 
-from ...core.catalog.api import CatalogConfig, CatalogSearch, sensors_of
+from ...core.catalog.api import CatalogEntry, CatalogSearch, sensors_of
+from ...core.plan.api import natural_key
 from ...core.util import read_day_time, read_number
 from ...qgis_io.geometry import to_wgs84
 from .common import _number, _is_clock, _period, PERIOD_TIP
@@ -46,23 +47,37 @@ class ConditionsPart:
     def _catalog_changed(self) -> None:
         self.sensor_box.clear()
         self.sensor_box.addItem("")
-        catalog = self.catalog()
-        self._show_keyword(catalog)
+        entry = self.entry()
+        self._show_keyword(entry)
         self._show_file_buttons()
-        #: The sensors the catalog lists (ミカゲと話す's SAR・光学 and satellites); None without a sensor attribute.
+        #: The sensors the entry's catalogs list (ミカゲと話す's SAR・光学 and satellites); None without a sensor attribute.
         self._sensor_values = None
-        if catalog is None or not catalog.fields.get("sensor"):
+        catalogs = [c for c in entry.catalogs if c.fields.get("sensor")] if entry is not None else []
+        if not catalogs:
             return
         self._sensor_values = []
         client = self.context.esri()
         token = None
 
         def listed(sensors: list) -> None:
-            if self.catalog() is catalog:
+            if self.entry() is not entry:
+                return  # another catalog chosen since
+            if not self._sensor_values:
                 self._sensor_values = list(sensors)
                 self.sensor_box.addItems(sensors)
+                return
+            # Several catalogs: their sensors together, each once (what is typed kept).
+            typed = self.sensor_box.currentText()
+            self._sensor_values = sorted(set(self._sensor_values) | set(sensors), key=natural_key)
+            self.sensor_box.blockSignals(True)
+            self.sensor_box.clear()
+            self.sensor_box.addItem("")
+            self.sensor_box.addItems(self._sensor_values)
+            self.sensor_box.setEditText(typed)
+            self.sensor_box.blockSignals(False)
 
-        self._start(self.tr("センサーの取得"), lambda task: sensors_of(client, catalog, token), listed, lambda m: None)
+        for catalog in catalogs:
+            self._start(self.tr("センサーの取得"), lambda task, catalog=catalog: sensors_of(client, catalog, token), listed, lambda m: None)
 
     def sensor_values(self) -> Optional[list]:
         """The sensors the catalog chosen lists (none before they are read, or when it can not list them); None without a sensor attribute."""
@@ -70,12 +85,16 @@ class ConditionsPart:
         return None if values is None else list(values)
 
     def has_files(self) -> bool:
-        """Whether the list's catalog (else the one chosen) has image files to open (not `imageFiles: false`)."""
-        catalog = self._shown_catalog or self.catalog()
-        return catalog is None or catalog.image_files
+        """Whether the list's catalog (else the one chosen) has image files to open (not `imageFiles: false`; several: any)."""
+        entry = getattr(self, "_shown_entry", None) or self.entry()
+        return entry is None or entry.image_files
 
     def _show_file_buttons(self) -> None:
-        """A catalog without image files: 「ファイルなしで記録」 instead of 「開く」, and no paths to copy or folders to open."""
+        """
+        A catalog without image files: 「ファイルなしで記録」 instead of 「開く」, and no paths to copy or folders to open.
+        A list of several catalogs with and without files: 「開く」 (each image as its catalog: opened, or recorded
+        without its file).
+        """
         files = self.has_files()
         for key in ("open", "copy", "folder"):
             self.image_actions[key].setVisible(files)
@@ -85,18 +104,20 @@ class ConditionsPart:
         self.close_previous.setVisible(files or self.allows("catalog.record"))
         self.image_actions["record"].setVisible(not files and self.allows("catalog.record"))
         # A practice-only catalog in production (判読練習の指導者's): not watched (no new-image notices of it in production).
-        chosen = self.catalog()
-        self.image_actions["watch"].setVisible(chosen is None or not any(chosen is c for c in self.context.config.practice_catalogs))
+        # 「すべてのカタログ」: not watched either (a watch is of one catalog).
+        entry = self.entry()
+        self.image_actions["watch"].setVisible(entry is None or (
+            entry.kind != "all" and not any(entry.first is c for c in self.context.config.practice_catalogs)))
         self._summarize_options()
 
-    def _show_keyword(self, catalog: Optional[CatalogConfig]) -> None:
-        """「フリーワード」 only for a catalog with an image id or `fields.keywords`, its hint naming them."""
-        fields = catalog.keyword_fields if catalog is not None else []
-        self.keyword_label.setVisible(bool(fields))
-        self.keyword.setVisible(bool(fields))
-        if not fields:
+    def _show_keyword(self, entry: Optional[CatalogEntry]) -> None:
+        """「フリーワード」 only for a catalog with an image id or `fields.keywords` (several: any), its hint naming them."""
+        shown = entry is not None and entry.keyword_fields
+        self.keyword_label.setVisible(shown)
+        self.keyword.setVisible(shown)
+        if not shown:
             return
-        labels = "・".join(catalog.keyword_labels())
+        labels = "・".join(entry.keyword_labels())
         self.keyword.setPlaceholderText(self.tr("{labels} に部分一致").format(labels=labels))
         self.keyword.setToolTip(self.tr(
             "{labels} のどれかに入力した語を含む画像を検索。空白で区切ると、すべての語を含む画像。"
@@ -107,8 +128,8 @@ class ConditionsPart:
         The search the form describes (the free word only when the catalog has keyword fields). 詳細条件's
         conditions open or closed (tsudo 2026-11-28, ui/fold.py): its closed heading says those set.
         """
-        catalog = self.catalog()
-        keyword = self.keyword.text().strip() if catalog is not None and catalog.keyword_fields else ""
+        entry = self.entry()
+        keyword = self.keyword.text().strip() if entry is not None and entry.keyword_fields else ""
         acquired = _period(self.acquired_from, self.acquired_to)
         search = CatalogSearch(acquired_from=acquired[0], acquired_to=acquired[1], keyword=keyword)
         registered, system = _period(self.registered_from, self.registered_to), _period(self.system_from, self.system_to)
