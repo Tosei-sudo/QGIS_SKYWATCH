@@ -6,6 +6,7 @@ as they were, on the dock's widgets and state.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, timedelta
 from typing import Optional
 
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QWidget
@@ -24,6 +25,12 @@ class ConditionsPart:
         for box in (a, b):
             box.setToolTip(self.tr(PERIOD_TIP))
         return self._range(a, b, "YYYY-MM-DD [hh:mm]", "YYYY-MM-DD [hh:mm]")
+
+    def yesterday_to_today(self) -> None:
+        """撮像日時 昨日〜今日 (this PC's days): the dock starts with it (tsudo 2026-12-02 「撮像時間をデフォルトで昨日から今日とかで」)."""
+        today = date.today()
+        self.acquired_from.setText((today - timedelta(days=1)).isoformat())
+        self.acquired_to.setText(today.isoformat())
 
     def _range(self, a: QLineEdit, b: QLineEdit, pa: str = "YYYY-MM-DD", pb: str = "YYYY-MM-DD") -> QWidget:
         a.setPlaceholderText(pa)

@@ -1,7 +1,7 @@
 """
 画像カタログ: searching the image catalogs of the settings file (over the
 map's extent, an area drawn, an area saved before, a vector layer's geometry as it is, or anywhere, by dates, a free word, sensor, angle,
-azimuth and SQL), the list
+azimuth and SQL; 撮像日時 昨日〜今日 from the start), the list
 of images found with their footprints on the map, opening them as raster
 layers (a COG through /vsicurl/, a local path through `pathMappings`), the
 list as a layer, 「類似画像の検索」 and 「この条件で監視…」 (the watches are in
@@ -190,6 +190,7 @@ class CatalogDock(
         self._show_layer_row()
         self.acquired_from, self.acquired_to = QLineEdit(), QLineEdit()
         form.addRow(self.tr("撮像日時"), self._period_row(self.acquired_from, self.acquired_to))
+        self.yesterday_to_today()
         # 「フリーワード」: words looked for in the catalog's image id and `fields.keywords` (shown only for a catalog that has either).
         self.keyword = QLineEdit()
         self.keyword.setClearButtonEnabled(True)

@@ -65,6 +65,9 @@ def test_catalog_image_ai_results_and_observations_from_the_mock(plugin):
     dock = p.api.image_catalog
     dock.show()
     dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
+    # Every day (the dock starts with 昨日〜今日; the mock's images are of the past week).
+    dock.acquired_from.clear()
+    dock.acquired_to.clear()
     dock.search()
     assert wait_for(lambda: dock.search_button.isEnabled() and dock.model.rowCount() == 6)
     newest = max(dock.records, key=lambda r: r.attributes["ACQ_TIME"])
