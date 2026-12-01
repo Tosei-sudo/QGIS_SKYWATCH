@@ -53,6 +53,19 @@ arcpy.AsShape でマルチパッチにしようとしていたが、AsShape が�
 書き込みは 1 回の編集で行い、途中でエラーになれば全部取り消す（.sde のとき。表は元のまま）。3D の行だけは、入れられ
 なかった建物を飛ばして続ける（その建物の前の 3D は残す）。エラーにはどの表のどの段階かを付けて出す。
 
+PLATEAU（国の 3D 都市モデル）の建物（2026-12-01 tsudo「プラトーも取り込めるようにしたい」→ 質問カード「ArcPy から」
+「PLATEAU で上書き」）: CityGML を plateau_buildings.py で建物ファイルと同じ形にして、上と同じ手順で入れる。
+
+    ... import_buildings.py --plateau 13101_chiyoda-ku_city_2024_citygml_1_op.zip --mesh 53394525 --workspace ….sde [--check]
+    ... import_buildings.py --fetch-plateau 53394525,53394526 --workspace ….sde [--download-to D:\\plateau]
+
+- --plateau は市区町村の zip・それを展開したフォルダー・bldg の gml。--fetch-plateau は PLATEAU のデータカタログで
+  メッシュ番号か範囲（西,南,東,北）の gml を探して落とす
+- 外形が半分以上重なる OSM か PLATEAU から入れた建物は、その ID を引き継いで値と 3D を PLATEAU にする（手で直した項目は残す）。
+  手で入れた建物と重なる PLATEAU の建物は入れない（take_over）
+- 出典（SOURCE）が「PLATEAU」で始まる建物は、OSM のファイルの取り込みで変えない。重なる OSM の建物も足さない（keep_plateau）
+- 地面の標高は PLATEAU の標高（T.P.）。--dem は使わない
+
 台帳の数値から 3D を作り直す（--from-ledger。2026-11-30 tsudo「プラグインからも書く」: 3D の表への書き込みを受けない
 サーバーでは、プラグインは台帳の数値と口だけ保存する）: 屋根の形（ROOF_SHAPE）のある建物の 3D を、台帳の屋根の形・棟の向き・
 棟と軒の高さと口（TBL_BUILDING_OPENING）から作り、TBL_BUILDING_3D の行を入れ替える（3D の作り方と書き込みは上と同じ）（出典「MIKAGE（数値から）」）。
@@ -74,10 +87,14 @@ import struct
 import sys
 import tempfile
 import traceback
+import urllib.error
 import uuid
+import xml.etree.ElementTree as ET
+import zipfile
 from contextlib import contextmanager
 
 import mikage_schema as schema
+import plateau_buildings as plateau
 
 FORMAT = "mikage-buildings"
 LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA, CATEGORY = (
@@ -116,6 +133,10 @@ NEEDED = {"TBL_BUILDING": ("id",), "TBL_BUILDING_CHANGE": ("building", "field", 
           "TBL_AREA_CATEGORY": ("id", "nameEn")}
 #: 3D の行を入れるエラーがこの数続いたら（1 棟も入らずに）3D はあきらめる（同じエラーを全部の建物で出さない）。
 GIVE_UP = 3
+#: 同じ建物と見る外形の重なり（小さいほうの外形の割合）。2026-12-01 tsudo の質問カード「PLATEAU で上書き」: 半分以上。
+SAME_BUILDING = 0.5
+#: 台帳の行を読む範囲を、ファイルの範囲からこれだけ（度、約 50 m）広げる（範囲の縁にかかる建物も重なりを見る）。
+NEAR_MARGIN = 0.0005
 
 
 class StepError(RuntimeError):
@@ -333,6 +354,176 @@ def outline_text(rings) -> str:
     return f"面積 {total:,.0f} m²・頂点 {sum(len(r) for r in rs)}"
 
 
+def is_plateau(source) -> bool:
+    """出典が PLATEAU（台帳の SOURCE・ファイルの source が「PLATEAU」で始まる）。"""
+    return str(source or "").strip().upper().startswith(plateau.SOURCE)
+
+
+def from_osm(bid, source) -> bool:
+    """OSM から入れた建物（ID が OSM- か、出典が OSM）。"""
+    return str(bid or "").startswith("OSM-") or str(source or "").strip().upper().startswith("OSM")
+
+
+def category_of(b: dict, categories: dict):
+    """建物の用途のカテゴリー ID: kind（OSM の building の値）、なければ kindNames（PLATEAU の用途の名前）で。なければ None。"""
+    for key in [b.get("kind")] + list(b.get("kindNames") or []):
+        found = categories.get(str(key or "").strip().casefold())
+        if found:
+            return found
+    return None
+
+
+def _box_of(rings):
+    pts = [p for r in rings for p in r]
+    return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)) if pts else None
+
+
+def outline_area(rings) -> float:
+    """外形の面積（経度・緯度のまま。穴は引く。比べるだけに使う）。"""
+    rs = clean_rings(rings)
+    if not rs:
+        return 0.0
+    outer = max(abs(_area(r)) for r in rs)
+    return max(0.0, 2 * outer - sum(abs(_area(r)) for r in rs)) if len(rs) > 1 else outer
+
+
+def overlap(a, b, grid: int = 12) -> float:
+    """
+    2 つの外形（(経度, 緯度) の輪）の重なり: 小さいほうの外形のうち、もう一方に入る割合（0〜1）。小さいほうの外形の箱に
+    grid × grid の点を置き、小さいほうに入る点のうちもう一方にも入る点の割合で見る（点が入らない細い外形は頂点で）。
+    """
+    ra, rb = clean_rings(a), clean_rings(b)
+    if not ra or not rb:
+        return 0.0
+    if outline_area(ra) > outline_area(rb):
+        ra, rb = rb, ra
+    x0, y0, x1, y1 = _box_of(ra)
+    pts = [(x0 + (x1 - x0) * (i + 0.5) / grid, y0 + (y1 - y0) * (j + 0.5) / grid) for i in range(grid) for j in range(grid)]
+    pts = [p for p in pts if inside(p[0], p[1], ra)] or [p for r in ra for p in r]
+    return sum(1 for x, y in pts if inside(x, y, rb)) / len(pts)
+
+
+class OutlineIndex:
+    """台帳の行の外形を、経度・緯度の升目で引けるようにする（重なりを見る相手を近くの行だけにする）。"""
+    CELL = 0.001
+
+    def __init__(self, rows):
+        self.cells: dict = {}
+        for row in rows:
+            box = _box_of(clean_rings(row["rings"]))
+            if box is None:
+                continue
+            row["box"] = box
+            for key in self._keys(box):
+                self.cells.setdefault(key, []).append(row)
+
+    def _keys(self, box):
+        c = self.CELL
+        for i in range(int(math.floor(box[0] / c)), int(math.floor(box[2] / c)) + 1):
+            for j in range(int(math.floor(box[1] / c)), int(math.floor(box[3] / c)) + 1):
+                yield i, j
+
+    def near(self, rings):
+        """外形の箱と箱が重なる行。"""
+        box = _box_of(clean_rings(rings))
+        if box is None:
+            return []
+        seen, out = set(), []
+        for key in self._keys(box):
+            for row in self.cells.get(key, ()):
+                b = row["box"]
+                if id(row) in seen or b[2] < box[0] or b[0] > box[2] or b[3] < box[1] or b[1] > box[3]:
+                    continue
+                seen.add(id(row))
+                out.append(row)
+        return out
+
+
+def same_place(b: dict, rows, index: OutlineIndex):
+    """建物と同じ場所（外形が SAME_BUILDING 以上重なる）の台帳の行 [(重なり, 行)]（重なりの大きい順）。"""
+    out = []
+    for row in index.near(b["footprint"]):
+        k = overlap(b["footprint"], row["rings"])
+        if k >= SAME_BUILDING:
+            out.append((k, row))
+    return sorted(out, key=lambda x: -x[0])
+
+
+def _rename(data: dict, renames: dict) -> None:
+    for b in data.get("buildings") or []:
+        if b["id"] in renames:
+            b["id"] = renames[b["id"]]
+    for o in data.get("openings") or []:
+        if o.get("building") in renames:
+            o["building"] = renames[o["building"]]
+
+
+def _drop(data: dict, ids) -> None:
+    ids = set(ids)
+    data["buildings"] = [b for b in data.get("buildings") or [] if b["id"] not in ids]
+    data["openings"] = [o for o in data.get("openings") or [] if o.get("building") not in ids]
+
+
+def take_over(data: dict, rows) -> dict:
+    """
+    PLATEAU のファイルの建物を台帳の建物に合わせる（2026-12-01 tsudo の質問カード「PLATEAU で上書き」）。data を書き換える。
+    rows: 範囲の近くの台帳の行（ledger_near）。
+    - 台帳に同じ ID の行があればその行（前の取り込みの PLATEAU の建物）
+    - なければ、外形が半分以上重なる OSM か PLATEAU から入れた行（解体済みは除く）の ID を引き継ぐ（値と 3D は PLATEAU に
+      なり、手で直した項目は残る）。1 つの行を引き継ぐのは、いちばん重なる 1 棟だけ
+    - 手で入れた建物（OSM・PLATEAU 以外。解体済みは除く）と半分以上重なる建物は入れない（手の建物を残す）
+    答え: {"renamed": [(PLATEAU の ID, 引き継いだ ID)], "manual": [(PLATEAU の ID, 手の建物の ID)]}。
+    """
+    have = {r["id"] for r in rows}
+    file_ids = {b["id"] for b in data.get("buildings") or []}
+    live = [r for r in rows if r.get("state") != DEMOLISHED and r["id"] not in file_ids]
+    index = OutlineIndex(live)
+    pairs, manual = [], []
+    for b in data.get("buildings") or []:
+        if b["id"] in have:
+            continue
+        hits = same_place(b, live, index)
+        hand = next((r for _k, r in hits if not (from_osm(r["id"], r.get("source")) or is_plateau(r.get("source"))
+                                                 or str(r["id"]).startswith(plateau.PREFIX))), None)
+        if hand is not None:
+            manual.append((b["id"], hand["id"]))
+            continue
+        pairs += [(k, b["id"], r["id"]) for k, r in hits]
+    renames, taken = {}, set()
+    for _k, bid, rid in sorted(pairs, key=lambda x: -x[0]):
+        if bid in renames or rid in taken:
+            continue
+        renames[bid] = rid
+        taken.add(rid)
+    _drop(data, [bid for bid, _ in manual])
+    _rename(data, renames)
+    return {"renamed": sorted(renames.items()), "manual": manual}
+
+
+def keep_plateau(data: dict, existing: dict, rows) -> dict:
+    """
+    OSM のファイルの取り込みで、PLATEAU から入れた建物を変えない（2026-12-01 tsudo の質問カード「PLATEAU で上書き」）。
+    data を書き換える。existing: read_ledger の答え（ID → 行）。rows: 範囲の近くの台帳の行。
+    - 台帳の出典が PLATEAU の建物（OSM の ID を引き継いだものも）は、台帳・3D・口を入れない
+    - 台帳にない建物で、出典が PLATEAU の建物と外形が半分以上重なるものは足さない
+    答え: {"kept": [ID], "under": [(ファイルの ID, PLATEAU の建物の ID)]}。
+    """
+    kept = sorted(bid for bid, row in existing.items() if is_plateau(row.get("source")))
+    ours = [r for r in rows if is_plateau(r.get("source")) and r.get("state") != DEMOLISHED]
+    index = OutlineIndex(ours)
+    under = []
+    for b in data.get("buildings") or []:
+        if b["id"] in existing:
+            continue
+        hits = same_place(b, ours, index)
+        if hits:
+            under.append((b["id"], hits[0][1]["id"]))
+    _drop(data, kept + [bid for bid, _ in under])
+    for bid in kept:
+        existing.pop(bid, None)
+    return {"kept": kept, "under": under}
+
+
 def kind_state(b: dict) -> str:
     """ファイルの建物の状態: building=construction は建設中、ほかは使用中。"""
     return BUILDING_UP if str(b.get("kind") or "").lower() == "construction" else IN_USE
@@ -353,7 +544,7 @@ def file_values(b: dict, data: dict, base: float, categories: dict) -> dict:
         # A file of the tool before 2026-11-30 says nothing of the roof: the ledger's left as it is.
         out["roofShape"] = b.get("roof") or None
         out["roofDirection"] = b.get("roofDirection")
-    category = categories.get(str(b.get("kind") or "").strip().casefold())
+    category = category_of(b, categories)
     if category:
         out["category"] = category
     return out
@@ -416,21 +607,33 @@ def plan_ledger(data: dict, existing: dict, categories: dict, bases: dict) -> di
 
 
 def vanished(data: dict, rows) -> list:
-    """範囲の中の台帳の OSM の建物（解体済みは除く）でファイルにないものの ID。rows: (ID, 外形の輪, 状態)。"""
-    box = bbox_of(data)
-    if box is None:
-        return []
-    w, s, e, n = box
+    """
+    範囲の中の台帳の建物（解体済みは除く）でファイルにないものの ID。rows: 台帳の行（ledger_near）。
+    OSM のファイルは ID が OSM- の建物（出典が PLATEAU のものは除く）、PLATEAU のファイルは出典が PLATEAU の建物で、
+    読んだ範囲（data["boxes"]: メッシュごと。なければ bbox）の中のもの。
+    """
+    boxes = [tuple(b) for b in data.get("boxes") or [] if len(b) == 4]
+    if not boxes:
+        box = bbox_of(data)
+        if box is None:
+            return []
+        boxes = [box]
     ids = {b["id"] for b in data.get("buildings") or []}
+    ours = is_plateau(data.get("source"))
     out = []
-    for bid, rings, state in rows:
-        if not str(bid).startswith("OSM-") or bid in ids or state == DEMOLISHED:
+    for row in rows:
+        bid, state, source = row["id"], row.get("state"), row.get("source")
+        if bid in ids or state == DEMOLISHED:
             continue
-        pts = [p for r in clean_rings(rings) for p in r]
+        if ours and not is_plateau(source):
+            continue
+        if not ours and (not str(bid).startswith("OSM-") or is_plateau(source)):
+            continue
+        pts = [p for r in clean_rings(row["rings"]) for p in r]
         if not pts:
             continue
         x, y = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
-        if w <= x <= e and s <= y <= n:
+        if any(w <= x <= e and s <= y <= n for w, s, e, n in boxes):
             out.append(str(bid))
     return sorted(out)
 
@@ -810,19 +1013,26 @@ def _stamp_fields(arcpy, path: str) -> dict:
 
 
 def categories_of(arcpy, path: str) -> dict:
-    """TBL_AREA_CATEGORY の英語名（小文字）→ カテゴリー ID（無効のものは除く。同じ名前は先の行）。"""
+    """
+    TBL_AREA_CATEGORY の英語名（小文字）と名前 → カテゴリー ID（無効のものは除く。同じ名前は先の行。英語名と名前が
+    同じなら英語名の行）。名前は PLATEAU の用途の名前（工場・共同住宅など）を合わせる。
+    """
     c = _fields(CATEGORY)
     names = {f.name.upper() for f in arcpy.ListFields(path)}
-    cols = [c["id"], c["nameEn"]] + ([c["active"]] if c["active"].upper() in names else [])
-    out = {}
+    ja = c["name"].upper() in names
+    cols = [c["id"], c["nameEn"]] + ([c["name"]] if ja else []) + ([c["active"]] if c["active"].upper() in names else [])
+    english, japanese = {}, {}
     with arcpy.da.SearchCursor(path, cols) as cursor:
         for row in cursor:
-            if len(row) > 2 and row[2] is not None and not row[2]:
+            row = list(row) + [None] * (4 - len(row))
+            active = row[3] if ja else row[2]
+            if len(cols) > (3 if ja else 2) and active is not None and not active:
                 continue
-            key = str(row[1] or "").strip().casefold()
-            if key and row[0] and key not in out:
-                out[key] = str(row[0])
-    return out
+            for out, value in ((english, row[1]), (japanese, row[2] if ja else None)):
+                key = str(value or "").strip().casefold()
+                if key and row[0] and key not in out:
+                    out[key] = str(row[0])
+    return {**japanese, **english}
 
 
 def _present(arcpy, path: str, fields: dict) -> dict:
@@ -832,18 +1042,20 @@ def _present(arcpy, path: str, fields: dict) -> dict:
 
 
 def read_ledger(arcpy, path: str, ids) -> dict:
-    """台帳のファイルの建物の行（plan_ledger の existing の形）。"""
+    """台帳のファイルの建物の行（plan_ledger の existing の形。出典 "source" も）。"""
     f = _present(arcpy, path, _fields(LEDGER))
     roles = [r for r, _k in IMPORTED if r in f]
-    cols = [f["id"], "SHAPE@JSON"] + [f[r] for r in roles] + ([f["manual"]] if "manual" in f else [])
+    extra = [r for r in ("manual", "source") if r in f]
+    cols = [f["id"], "SHAPE@JSON"] + [f[r] for r in roles] + [f[r] for r in extra]
     out = {}
     for chunk in _chunks(ids):
         with arcpy.da.SearchCursor(path, cols, _where_in(f["id"], chunk), spatial_reference=_wgs84(arcpy)) as cursor:
             for row in cursor:
                 rings = (json.loads(row[1]) if row[1] else {}).get("rings") or []
                 values = dict(zip(roles, row[2:2 + len(roles)]))
-                out[str(row[0])] = {"manual": manual_names(row[-1]) if "manual" in f else set(), "rings": rings, "values": values,
-                                    "names": {r: f[r] for r in roles}}
+                more = dict(zip(extra, row[2 + len(roles):]))
+                out[str(row[0])] = {"manual": manual_names(more.get("manual")), "rings": rings, "values": values,
+                                    "names": {r: f[r] for r in roles}, "source": more.get("source")}
     return out
 
 
@@ -913,16 +1125,47 @@ def write_changes(arcpy, path: str, changes, data: dict, sr) -> int:
     return len(changes)
 
 
-def ledger_in_box(arcpy, path: str) -> list:
-    """台帳の OSM の建物 (ID, 外形の輪, 状態)。"""
+def near_box(data: dict):
+    """台帳の行を読む範囲 (西, 南, 東, 北): ファイルの範囲か建物の外形の範囲を NEAR_MARGIN 広げたもの。建物がなければ None。"""
+    box = bbox_of(data)
+    pts = [p for b in data.get("buildings") or [] for r in b.get("footprint") or [] for p in r]
+    if pts:
+        fp = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+        box = fp if box is None else (min(box[0], fp[0]), min(box[1], fp[1]), max(box[2], fp[2]), max(box[3], fp[3]))
+    if box is None:
+        return None
+    m = NEAR_MARGIN
+    return box[0] - m, box[1] - m, box[2] + m, box[3] + m
+
+
+def ledger_near(arcpy, path: str, box) -> list:
+    """
+    範囲の中の台帳の行 [{"id", "rings", "state", "source", "base"}]（外形の箱が範囲にかかるもの）。範囲で引く
+    （SearchCursor の spatial_filter）。その版の ArcPy・表で引けなければ全部読んで範囲で絞る。
+    """
+    if box is None:
+        return []
     f = _present(arcpy, path, _fields(LEDGER))
-    cols = [f["id"], "SHAPE@JSON"] + ([f["state"]] if "state" in f else [])
-    out = []
-    with arcpy.da.SearchCursor(path, cols, f"{f['id']} LIKE 'OSM-%'", spatial_reference=_wgs84(arcpy)) as cursor:
-        for row in cursor:
-            rings = (json.loads(row[1]) if row[1] else {}).get("rings") or []
-            out.append((str(row[0]), rings, row[2] if len(row) > 2 else None))
-    return out
+    extra = [r for r in ("state", "source", "base") if r in f]
+    cols = [f["id"], "SHAPE@JSON"] + [f[r] for r in extra]
+    w = _wgs84(arcpy)
+
+    def rows(**options):
+        out = []
+        with arcpy.da.SearchCursor(path, cols, spatial_reference=w, **options) as cursor:
+            for row in cursor:
+                rings = (json.loads(row[1]) if row[1] else {}).get("rings") or []
+                got = _box_of(clean_rings(rings))
+                if not row[0] or got is None or got[2] < box[0] or got[0] > box[2] or got[3] < box[1] or got[1] > box[3]:
+                    continue
+                out.append({"id": str(row[0]), "rings": rings, **dict(zip(extra, row[2:]))})
+        return out
+
+    try:
+        area = arcpy.Extent(box[0], box[1], box[2], box[3], spatial_reference=w).polygon
+        return rows(spatial_filter=area)
+    except Exception:  # noqa: BLE001 - spatial_filter is Pro 3.2 and later
+        return rows()
 
 
 ALL_TABLES = (LEDGER, CHANGE, BUILDING3D, OPENING, AREA_LINK, NAMED_AREA, CATEGORY)
@@ -992,33 +1235,72 @@ def log_table_problems(tables: dict, links: bool, log=print) -> None:
 
 
 def prepare(arcpy, data: dict, workspace: str, tables: dict, method: str = "auto", dem=None, links: bool = True, log=print) -> dict:
-    """取り込みの前の、読むだけの段階: 台帳に書くこと・3D の形・紐付けと数。"""
-    buildings = data.get("buildings") or []
-    openings = data.get("openings") or []
-    ids = [b["id"] for b in buildings]
+    """
+    取り込みの前の、読むだけの段階: 台帳に書くこと・3D の形・紐付けと数。PLATEAU のファイルは重なる OSM の建物の ID を
+    引き継ぎ（take_over）、OSM のファイルは PLATEAU から入れた建物を外す（keep_plateau）。どちらも data を書き換える。
+    """
     paths = {t: _path(workspace, t) for t in ALL_TABLES}
     have = {t: info["usable"] for t, info in tables.items()}
-    counts = {"buildings": len(buildings), "openings": len(openings)}
-    with _step("標高", f"ラスター {dem} を読む"):
-        bases = dem_bases(arcpy, dem, buildings) if dem else {}
-    if dem:
-        log(f"  標高: {len(bases)} / {len(buildings)} 棟（ラスターの外・NoData は 0 m）")
+    ours = is_plateau(data.get("source"))
+    counts = {"buildings": len(data.get("buildings") or []), "openings": len(data.get("openings") or [])}
+    # The ledger near the file: the same buildings (PLATEAU over OSM), the ones no longer in the file.
+    near, existing = [], {}
+    if have[LEDGER]:
+        with _step(LEDGER, "範囲の中の建物を読む"):
+            near = ledger_near(arcpy, paths[LEDGER], near_box(data))
+        if ours:
+            taken = take_over(data, near)
+            counts["takenOver"], counts["leftForManual"] = len(taken["renamed"]), len(taken["manual"])
+            if taken["renamed"]:
+                log(f"  OSM などの建物の ID を引き継いで PLATEAU で上書きする {len(taken['renamed'])} 棟（手で直した項目は残す）: "
+                    + ", ".join(f"{a}→{b}" for a, b in taken["renamed"][:5]) + (" ほか" if len(taken["renamed"]) > 5 else ""))
+            if taken["manual"]:
+                log(f"  ! 手で入れた建物と重なるので入れない PLATEAU の建物 {len(taken['manual'])} 棟（手の建物を残す）: "
+                    + ", ".join(f"{a}（{b}）" for a, b in taken["manual"][:5]) + (" ほか" if len(taken["manual"]) > 5 else ""))
+        with _step(LEDGER, "ファイルの建物の行を読む"):
+            existing = read_ledger(arcpy, paths[LEDGER], [b["id"] for b in data.get("buildings") or []])
+        if not ours:
+            kept = keep_plateau(data, existing, near)
+            counts["keptPlateau"], counts["underPlateau"] = len(kept["kept"]), len(kept["under"])
+            if kept["kept"]:
+                log(f"  PLATEAU から入れた建物なので変えない {len(kept['kept'])} 棟: " + ", ".join(kept["kept"][:10])
+                    + (" ほか" if len(kept["kept"]) > 10 else ""))
+            if kept["under"]:
+                log(f"  PLATEAU の建物と重なるので足さない {len(kept['under'])} 棟: "
+                    + ", ".join(f"{a}（{b}）" for a, b in kept["under"][:5]) + (" ほか" if len(kept["under"]) > 5 else ""))
+    buildings = data.get("buildings") or []
+    ids = [b["id"] for b in buildings]
+    # The ground: the file's (PLATEAU's T.P.), else the raster's at the building's centre.
+    bases = {b["id"]: float(b.get("base") or 0) for b in buildings}
+    if dem and ours:
+        log("  標高: PLATEAU の標高（T.P.）を使う（--dem は使わない）")
+    elif dem:
+        with _step("標高", f"ラスター {dem} を読む"):
+            found = dem_bases(arcpy, dem, buildings)
+        bases.update(found)
+        log(f"  標高: {len(found)} / {len(buildings)} 棟（ラスターの外・NoData は 0 m）")
+    if ours and near:
+        low = [r["id"] for r in near if from_osm(r["id"], r.get("source")) and not is_plateau(r.get("source"))
+               and not r.get("base") and r["id"] not in ids and r.get("state") != DEMOLISHED]
+        high = [v for v in bases.values() if v > 2]
+        if low and len(high) > len(bases) / 2:
+            log(f"  ! 近くの OSM の建物 {len(low)} 棟は地面の標高が 0 m（PLATEAU の建物は T.P. の標高）。見通しの高さが合うように、"
+                "OSM の取り込みを --dem をつけてやり直す")
     # The ledger: what to add and put right (the values edited by hand left).
     plan = None
     if have[LEDGER]:
         with _step(CATEGORY, "カテゴリーを読む"):
             categories = categories_of(arcpy, paths[CATEGORY]) if have[CATEGORY] else {}
-        with _step(LEDGER, "ファイルの建物の行を読む"):
-            plan = plan_ledger(data, read_ledger(arcpy, paths[LEDGER], ids), categories, bases)
+        plan = plan_ledger(data, existing, categories, bases)
         counts["ledgerNew"] = len(plan["adds"])
         counts["ledgerChanged"] = sum(1 for v in plan["updates"].values() if v)
         counts["keptByHand"] = plan["kept"]
-        counts["categories"] = sum(1 for b in buildings if str(b.get("kind") or "").strip().casefold() in categories)
-        with _step(LEDGER, "範囲の中の OSM の建物を読む"):
-            gone = vanished(data, ledger_in_box(arcpy, paths[LEDGER]))
+        counts["categories"] = sum(1 for b in buildings if category_of(b, categories))
+        gone = vanished(data, near)
         counts["notInFile"] = len(gone)
         if gone:
-            log(f"  範囲の中でファイルにない OSM の建物 {len(gone)} 棟（消していない。画像で確かめて状態を「解体済み」に）: "
+            what = "PLATEAU" if ours else "OSM"
+            log(f"  範囲の中でファイルにない {what} の建物 {len(gone)} 棟（消していない。画像で確かめて状態を「解体済み」に）: "
                 + ", ".join(gone[:10]) + (" ほか" if len(gone) > 10 else ""))
     # The 3D, in the 3D table's coordinates.
     shapes3d: dict = {}
@@ -1250,6 +1532,9 @@ def check(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, lin
     except StepError as error:
         bad(str(error))
         state = None
+    # (PLATEAU's buildings over hand-made ones, OSM's under PLATEAU's: left out by prepare.)
+    buildings = data.get("buildings") or []
+    openings = data.get("openings") or []
     # The outlines and openings as the tables keep them.
     broken = []
     for b in buildings:
@@ -1292,8 +1577,14 @@ def check(arcpy, data: dict, workspace: str, method: str = "auto", dem=None, lin
         paths = state["paths"]
         lines = []
         if "ledgerNew" in counts:
+            what = "PLATEAU" if is_plateau(data.get("source")) else "OSM"
             lines.append(f"台帳に足す {counts['ledgerNew']} 棟・値が変わる {counts['ledgerChanged']} 棟・手で直してあって残す項目 {counts['keptByHand']}"
-                         f"・用途が合う {counts['categories']} 棟・範囲の中でファイルにない OSM の建物 {counts.get('notInFile', 0)} 棟（消さない）")
+                         f"・用途が合う {counts['categories']} 棟・範囲の中でファイルにない {what} の建物 {counts.get('notInFile', 0)} 棟（消さない）")
+        if "takenOver" in counts:
+            lines.append(f"OSM などの建物の ID を引き継いで PLATEAU で上書き {counts['takenOver']} 棟"
+                         f"・手で入れた建物と重なるので入れない {counts['leftForManual']} 棟")
+        if "keptPlateau" in counts and (counts["keptPlateau"] or counts["underPlateau"]):
+            lines.append(f"PLATEAU から入れた建物なので変えない {counts['keptPlateau']} 棟・PLATEAU の建物と重なるので足さない {counts['underPlateau']} 棟")
         if tables[BUILDING3D]["usable"] and shapes:
             try:
                 lines.append(f"3D を入れる {len(shapes)} 棟（うち前の 3D を入れ替える {_count_ids(arcpy, paths[BUILDING3D], _fields(BUILDING3D)['id'], list(shapes))} 棟）")
@@ -1489,9 +1780,39 @@ def _write_openings(arcpy, path: str, op: dict, openings, sr, w, building_ids) -
     return {"openingsUpdated": len(updated), "openingsAdded": len(new), "openingsNotInFile": gone}
 
 
+def read_plateau(args, log=print, fetch=None) -> dict:
+    """--plateau・--fetch-plateau の PLATEAU の CityGML を建物ファイルの形にする（一時フォルダーに落としたものは読んだら消す）。"""
+    meshes = [m.strip() for m in (args.mesh or "").replace("、", ",").split(",") if m.strip()]
+    if any(not (m.isdigit() and len(m) in (4, 6, 8)) for m in meshes):
+        raise ValueError(f"メッシュ番号は 4・6・8 桁の数字: {args.mesh}")
+    log("PLATEAU")
+    if args.fetch_plateau:
+        log(f"  データカタログ（{plateau.CATALOG}）で探す: {args.fetch_plateau}")
+        temp = None
+        try:
+            paths, cities, box, temp = (fetch or plateau.fetch)(args.fetch_plateau, args.download_to, log)
+            data = plateau.read(paths, meshes, box, cities, log)
+        finally:
+            if temp:
+                shutil.rmtree(temp, ignore_errors=True)
+    else:
+        data = plateau.read(args.plateau, meshes, log=log)
+    check_file(data)
+    if not data["buildings"]:
+        raise ValueError("入れる建物がない")
+    log(f"  出典: {data['source']}（データの作成日 {data.get('sourceDate') or '不明'}）")
+    return data
+
+
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="建物のファイル（tools/osm_buildings.html）を建物台帳と見通しの表に入れる")
-    parser.add_argument("--file", help="建物のファイル（mikage_buildings_….json）。--from-ledger では要らない")
+    parser = argparse.ArgumentParser(description="建物のファイル（tools/osm_buildings.html）か PLATEAU の CityGML を建物台帳と見通しの表に入れる")
+    parser.add_argument("--file", help="建物のファイル（mikage_buildings_….json）")
+    parser.add_argument("--plateau", nargs="+", metavar="PATH",
+                        help="PLATEAU の CityGML: 市区町村の zip・それを展開したフォルダー・bldg の gml（いくつでも）")
+    parser.add_argument("--mesh", help="--plateau で読むメッシュ番号（6 桁か 8 桁。カンマ区切り）")
+    parser.add_argument("--fetch-plateau", metavar="MESH_OR_BOX",
+                        help="PLATEAU のデータカタログから探して落として読む: メッシュ番号（カンマ区切り）か範囲（西,南,東,北）")
+    parser.add_argument("--download-to", help="--fetch-plateau で落とした gml を残すフォルダー（なければ一時フォルダーに落として消す）")
     parser.add_argument("--workspace", required=True, help="表のある .sde（試すならファイル ジオデータベース .gdb も可）")
     parser.add_argument("--dem", help="標高のラスター（建物の中心の標高を BASE_ELEVATION に入れる）")
     parser.add_argument("--method", default="auto", choices=("auto",) + METHODS,
@@ -1523,12 +1844,13 @@ def main(argv=None) -> int:
         if args.dry_run:
             print("（--dry-run: 何も変えていない）")
         return 0
-    if not args.file:
-        parser.error("--file か --from-ledger を指定する")
+    given = [x for x in ("file", "plateau", "fetch_plateau") if getattr(args, x)]
+    if len(given) != 1:
+        parser.error("--file・--plateau・--fetch-plateau・--from-ledger のどれか 1 つを指定する")
     try:
-        data = read_file(args.file)
-    except (OSError, ValueError) as error:
-        raise SystemExit(f"ファイルを読めない: {error}")
+        data = read_file(args.file) if args.file else read_plateau(args)
+    except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, urllib.error.URLError) as error:
+        raise SystemExit(f"ファイルを読めない: {type(error).__name__}: {error}")
 
     import arcpy  # ArcGIS Pro の Python にだけある
 
@@ -1546,12 +1868,14 @@ def main(argv=None) -> int:
             print("  この回の書き込みは全部取り消した（表は元のまま）。--check で表を確かめる")
         return 1
     names = {"ledgerAdded": "台帳に足した", "ledgerUpdated": "台帳を直した", "keptByHand": "手で直してあって残した項目",
-             "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない OSM の建物（消していない）",
+             "categories": "用途（カテゴリー）が合った建物", "notInFile": "範囲の中でファイルにない建物（消していない）",
              "changesWritten": "変更の記録", "method": "3D の作り方", "shapes3d": "3D を作った",
              "buildings3dAdded": "3D を入れた", "buildings3dReplaced": "前の 3D を消した（入れ替え）", "buildings3dFailed": "3D を入れられなかった",
              "openingsUpdated": "口を直した", "openingsAdded": "口を足した", "openingsNotInFile": "ファイルにない OSM の口（残した）",
              "links": "地名に入る建物", "linksAdded": "紐付けを足した", "linksReplaced": "前の自動の紐付けを消した",
-             "linksKeptByHand": "手で入れた紐付け（残した）"}
+             "linksKeptByHand": "手で入れた紐付け（残した）",
+             "takenOver": "ID を引き継いで PLATEAU で上書きした建物", "leftForManual": "手で入れた建物と重なるので入れなかった PLATEAU の建物",
+             "keptPlateau": "PLATEAU から入れた建物なので変えなかった", "underPlateau": "PLATEAU の建物と重なるので足さなかった"}
     for key, label in names.items():
         if key in counts:
             print(f"  {label}: {counts[key]}")
