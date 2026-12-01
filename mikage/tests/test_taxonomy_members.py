@@ -117,7 +117,7 @@ class TestMembers:
                                   problems, "t")
         assert table.members.url == "https://x/FeatureServer/2"
         assert table.members.fields["aliases"] == "OTHER_NAMES"
-        assert problems == ["t.members.fields.x は使えない役割"]
+        assert problems == ["t.members.fields.x は使用できない役割"]
         assert taxonomy_table_of({"url": "https://x/FeatureServer/1", "members": "https://x/FeatureServer/1"}, problems, "t").members is None
         assert problems[-1] == "t.members は分類のテーブルとは別のテーブルで指定"
 

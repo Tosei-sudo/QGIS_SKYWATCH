@@ -413,7 +413,7 @@ class EventsDock(PluginDock):
         if self.task is None:
             self._then, self._failed = [], []
         s = self.settings
-        self.note.setText("" if s else self.tr("イベントは使えない（管理者に連絡: events）［E703］"))
+        self.note.setText("" if s else self.tr("イベントは使用できない（管理者に連絡: events）［E703］"))
         self.note.setVisible(s is None)
         self.render()
         if s is not None and self.isVisible():
@@ -1133,7 +1133,7 @@ class EventsDock(PluginDock):
     def _open_buildings(self, links: Sequence[EventLink]) -> None:
         port = self.buildings() if self.buildings else None
         if port is None:
-            self.say(self.tr("建物台帳が使えない（管理者に連絡: buildings）"))
+            self.say(self.tr("建物台帳を使用できない（管理者に連絡: buildings）"))
             return
         port.show_building(links[0].item_id)
         if len(links) > 1:

@@ -2,7 +2,7 @@
 画像の評価 (tsudo, 2026-11-24: 「4,5,7を実装して」「4は、形状ありで、ネームド
 エリアごと1行にしようか」; 設計方針案「画像の評価・システムの障害・参考情報」):
 when the person reading an image is done with it, they say for each named
-area the image shows whether it can be used (使える・一部・使えない), the
+area the image shows whether it can be used (可・一部・不可), the
 cloud they saw and why, one row per image × named area in an Esri polygon
 layer (`imageReviews`, TBL_IMAGE_REVIEW). Its shape is the part of the
 named area the image shows (the named area's polygon cut by the image's
@@ -16,11 +16,11 @@ area without a 管理番号 is told apart by its name. Clearing a rating deletes
 its row.
 
 What it is used for (pure here; the windows in ui/image_review_dialog.py):
-- the 分担 line of the observation dock: 「評価: 使える 2・使えない 1」 and
+- the 分担 line of the observation dock: 「評価: 可 2・不可 1」 and
   the window, opened by 完了 when the image has none yet;
 - the image catalog's column 「評価」 (catalog_text);
 - the follow-up of requests (照合, core/request/follow.py): an image whose
-  ratings over the request's area are all 使えない does not count as taken
+  ratings over the request's area are all 不可 does not count as taken
   (unusable_over); a row already 撮像済み is only marked (unusable_text).
 """
 from __future__ import annotations
@@ -35,8 +35,8 @@ from .sources import EsriSource, esri_source_of
 from .util import is_number, js_string, ms_of
 from . import edit_stamp
 
-#: The ratings, best first; 使えない is what the follow-up of requests leaves aside.
-GOOD, PART, BAD = "使える", "一部", "使えない"
+#: The ratings, best first; 不可 is what the follow-up of requests leaves aside.
+GOOD, PART, BAD = "可", "一部", "不可"
 RATINGS = (GOOD, PART, BAD)
 #: The row of the whole image (no named area).
 WHOLE = "画像全体"
@@ -66,7 +66,7 @@ def reasons_of(value: Any) -> tuple[str, ...]:
 
 
 def rating_of(value: Any) -> str:
-    """A rating as written (使える・一部・使えない; ○△× and the English words too); '' for another."""
+    """A rating as written (可・一部・不可; ○△× and the English words too); '' for another."""
     t = _text(value)
     if t in RATINGS:
         return t
@@ -118,7 +118,7 @@ class ImageReview:
         return self.area_name or self.area_id or WHOLE
 
     def detail_text(self) -> str:
-        """`使えない（雲 80%・霞）` — the rating, the cloud and the reasons."""
+        """`不可（雲 80%・霞）` — the rating, the cloud and the reasons."""
         extra = ([f"雲 {self.cloud:g}%"] if self.cloud is not None else []) + list(self.reasons)
         return self.rating + (f"（{'・'.join(extra)}）" if extra else "")
 
@@ -291,7 +291,7 @@ def counts_of(rows: Iterable[ImageReview]) -> dict[str, int]:
 
 
 def summary_text(rows: Sequence[ImageReview]) -> str:
-    """`評価: 使える 2・使えない 1`, `評価: 画像全体 使えない（雲）`, `評価: なし`."""
+    """`評価: 可 2・不可 1`, `評価: 画像全体 不可（雲）`, `評価: なし`."""
     if not rows:
         return "評価: なし"
     if len(rows) == 1 and rows[0].whole:
@@ -302,8 +302,8 @@ def summary_text(rows: Sequence[ImageReview]) -> str:
 def catalog_text(rows: Sequence[ImageReview]) -> str:
     """
     The catalog's column: the whole image's rating, else the named areas'
-    together: one rating when they all agree, else `一部（使えない 1/3）`
-    (`一部（一部 2/3）` without 使えない); '' with none.
+    together: one rating when they all agree, else `一部（不可 1/3）`
+    (`一部（一部 2/3）` without 不可); '' with none.
     """
     if not rows:
         return ""
@@ -326,7 +326,7 @@ def catalog_rating(rows: Sequence[ImageReview]) -> str:
 
 
 def lines_of(rows: Sequence[ImageReview]) -> list[str]:
-    """One line a row for a tooltip: `呉港: 使えない（雲 80%）`, the person and when kept out."""
+    """One line a row for a tooltip: `呉港: 不可（雲 80%）`, the person and when kept out."""
     return [f"{r.label}: {r.detail_text()}" + (f"　{r.note}" if r.note else "") for r in rows]
 
 
@@ -341,8 +341,8 @@ def over(rows: Sequence[ImageReview], rings: Sequence) -> list[ImageReview]:
 def unusable_over(rows: Sequence[ImageReview], rings: Sequence) -> bool:
     """
     Whether an image cannot be used for an area (設計 2): the ratings of the
-    named areas over it are all 使えない; with none over it, the whole
-    image's is 使えない. 一部 is used (it counts as taken).
+    named areas over it are all 不可; with none over it, the whole
+    image's is 不可. 一部 is used (it counts as taken).
     """
     near = over(rows, rings) if rings else []
     if near:
@@ -352,7 +352,7 @@ def unusable_over(rows: Sequence[ImageReview], rings: Sequence) -> bool:
 
 
 def unusable_text(rows: Sequence[ImageReview], rings: Sequence) -> str:
-    """`画像の評価: 使えない（雲）` for an image unusable over an area (the reasons of its rows); '' otherwise."""
+    """`画像の評価: 不可（雲）` for an image unusable over an area (the reasons of its rows); '' otherwise."""
     if not unusable_over(rows, rings):
         return ""
     near = over(rows, rings) if rings else []
@@ -392,7 +392,7 @@ class UnusableImages:
             self.rows[i] = found.get(i, [])
 
     def __call__(self, image_id: str, rings: Sequence) -> bool:
-        """Whether the image is all 使えない over the area (its ratings read first when not read yet)."""
+        """Whether the image is all 不可 over the area (its ratings read first when not read yet)."""
         self.read([image_id])
         text = unusable_text(self.rows.get(image_id, []), rings)
         if text:
@@ -400,7 +400,7 @@ class UnusableImages:
         return bool(text)
 
     def text(self, image_id: str, rings: Sequence) -> str:
-        """`画像の評価: 使えない（雲）` of an image over an area ('' when it is usable or not rated)."""
+        """`画像の評価: 不可（雲）` of an image over an area ('' when it is usable or not rated)."""
         self.read([image_id])
         return unusable_text(self.rows.get(image_id, []), rings)
 
@@ -411,7 +411,7 @@ class UnusableImages:
 def from_unseen(share: float, reasons: Sequence[str], half: float = 0.5) -> tuple[str, tuple[str, ...]]:
     """
     A first rating of a named area from the 不可範囲 over it (設計: half or
-    more of it → 使えない, some → 一部, none → '' (nothing said)); its reasons.
+    more of it → 不可, some → 一部, none → '' (nothing said)); its reasons.
     """
     if share >= half - 1e-9:
         return BAD, tuple(dict.fromkeys(reasons))

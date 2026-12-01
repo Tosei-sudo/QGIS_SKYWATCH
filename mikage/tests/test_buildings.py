@@ -40,7 +40,7 @@ def test_the_settings_and_the_sight_reading_the_ledger():
     assert config.sight.openings.url == f"{REST}/0" and config.sight.targets.url == f"{REST}/1"
     # The tables are the ledger's only: `sight` names none.
     config, problems = parse_config({"sight": {"footprints": f"{REST}/2", "openings": f"{REST}/0"}})
-    assert problems == ["sight.footprints は使えないキー（targets・radius）", "sight.openings は使えないキー（targets・radius）"]
+    assert problems == ["sight.footprints は使用できないキー（targets・radius）", "sight.openings は使用できないキー（targets・radius）"]
     assert config.buildings is None and config.sight.footprints is None and config.sight.openings is None
 
 

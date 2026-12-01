@@ -155,7 +155,7 @@ def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAre
         return None
     for k in value:
         if k not in _KEYS and k != "token":  # (a token: said once for the whole file, config.token_problem)
-            problems.append(f"{at}.{k} は使えないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
     areas = esri_source_of({k: v for k, v in value.items() if k in ("url", "fields", "where")}, at,
                            DEFAULT_PLACE_FIELDS, problems)
     if areas is None:
@@ -481,7 +481,7 @@ def check_area(area: OrgArea, others: Iterable[OrgArea], settings: Optional[Name
     if area.oid is None and not area.has_shape:
         problems.append("形が必要（地図に描くか、選択した地物から）")
     if area.id and not re.fullmatch(r"[^'\"\s]{1,255}", area.id):
-        problems.append("管理番号に空白や引用符は使えない")
+        problems.append("管理番号に空白や引用符は使用できない")
     if area.id:
         same = [o for o in others if o.id.casefold() == area.id.casefold() and (area.oid is None or o.oid != area.oid)]
         if same:

@@ -1,6 +1,6 @@
 """
 画像の評価 under the observation dock's 分担 line (core/image_reviews.py): the
-image's ratings in short (「評価: 使える 2・使えない 1」) and 「評価…」, the
+image's ratings in short (「評価: 可 2・不可 1」) and 「評価…」, the
 window of its ratings (ui/image_review_dialog.py). Shown when the settings
 file has `imageReviews` and an image is chosen, with or without 分担.
 分担's 完了 opens the window when the image has no rating yet (「あとで」
@@ -47,7 +47,7 @@ class ReviewBar(QWidget):
         row.addWidget(self.label)
         self.button = QToolButton()
         self.button.setText(self.tr("評価…"))
-        self.button.setToolTip(self.tr("この画像が判読に使えるかを、地名ごとに付ける（画像の評価）"))
+        self.button.setToolTip(self.tr("この画像が判読に使用できるかを、地名ごとに付ける（画像の評価）"))
         self.button.clicked.connect(lambda _on=False: self.open())
         row.addWidget(self.button)
         self.setVisible(False)

@@ -487,7 +487,7 @@ class BuildingsDock(PluginDock):
         self.event_names, self.infos, self.records_of = {}, {}, {}
         self._shape_for = ""
         s = self.settings
-        self.note.setText("" if s else self.tr("建物台帳は使えない（管理者に連絡: buildings）［E703］"))
+        self.note.setText("" if s else self.tr("建物台帳は使用できない（管理者に連絡: buildings）［E703］"))
         self.note.setVisible(s is None)
         self._show_tabs()
         self.render()

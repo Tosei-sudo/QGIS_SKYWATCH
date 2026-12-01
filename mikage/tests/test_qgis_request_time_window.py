@@ -102,7 +102,7 @@ def test_a_ledger_without_the_times_does_not_offer_by_the_clock(plugin):  # noqa
     form.name.setText("横須賀港 昼前")
     form._point_clicked(QgsPointXY(139.67, 35.28))
     form.time_of_day.setCurrentText(BY_CLOCK)
-    assert "「時刻」は使えない" in form.message.text()
+    assert "「時刻」は使用できない" in form.message.text()
     form._save_clicked()
     assert "TIME_FROM・TIME_TO" in form.message.text() and form.isVisible() and dock.task is None
     assert fake.layers[LEDGER].rows == []

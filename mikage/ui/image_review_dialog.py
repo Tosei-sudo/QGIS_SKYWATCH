@@ -4,13 +4,13 @@ first row is the whole image (画像全体: the sea far from any named place
 too), then the named areas the image shows (the named area layer, cut by
 the footprint): those the image's records are in first, then the smaller
 first; a search box narrows a long list. Each row: the rating (empty ·
-使える · 一部 · 使えない), the cloud seen, the reasons (不可の理由's words) and
+可 · 一部 · 不可), the cloud seen, the reasons (不可の理由's words) and
 a note. The row chosen is lit on the map. 「保存」 puts the window away at once
 and saves behind (a slow server, tsudo 2026-11-28): it comes back as it was
 when the save does not go.
 
 A row not rated yet takes a first rating from the 不可範囲 drawn on the
-image (half or more of it covered → 使えない, some → 一部; their reasons),
+image (half or more of it covered → 不可, some → 一部; their reasons),
 said as such until saved. Saving writes the rows rated and deletes those
 put back to empty.
 """
@@ -77,7 +77,7 @@ class ImageReviewDialog(QDialog):
         head = plain_label(QLabel(f"{when}  {image.name or image.id}"))
         head.setStyleSheet("font-weight: bold;")
         layout.addWidget(head)
-        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使えるかを付ける（付けた行だけ保存。空に戻すとその行を消す）")))
+        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを付ける（付けた行だけ保存。空に戻すとその行を消す）")))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         top = QHBoxLayout()

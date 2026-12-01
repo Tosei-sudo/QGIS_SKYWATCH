@@ -20,9 +20,9 @@ A shot handed out that a satellite outage entered since hits (衛星の障害情
 list (「衛星の障害の影響あり」, the satellite in orange); nothing is changed:
 whether to hand it out again is the planner's (tsudo 2026-11-16, decision 4).
 
-A row 撮像済み whose image is rated 使えない all over the request's area
+A row 撮像済み whose image is rated 不可 all over the request's area
 (画像の評価, `imageReviews`) is marked too: 「撮像済み（要確認）」 in orange,
-「画像の評価: 使えない（雲）」 in 理由; it stays 撮像済み (設計 2).
+「画像の評価: 不可（雲）」 in 理由; it stays 撮像済み (設計 2).
 """
 from __future__ import annotations
 
@@ -122,8 +122,8 @@ def image_text(row: HistoryRow) -> str:
 
 def unusable_marks(unusable: Optional[UnusableImages], rows, areas: dict) -> dict:
     """
-    Of a day's rows 撮像済み, those whose image is rated 使えない over the row's
-    area (else the request's): object id → 「画像の評価: 使えない（雲）」 (in the task).
+    Of a day's rows 撮像済み, those whose image is rated 不可 over the row's
+    area (else the request's): object id → 「画像の評価: 不可（雲）」 (in the task).
     """
     if unusable is None:
         return {}
@@ -205,7 +205,7 @@ class ScheduleDock(PluginDock):
         #: 衛星の障害情報 as read with the day (and kept up to date), and the satellites known (the imaging plan's catalog,
         #: set by the plugin) for their other names and series.
         self.outages: list = []
-        #: Rows 撮像済み whose image is rated 使えない over the area: their object id → 「画像の評価: 使えない（雲）」.
+        #: Rows 撮像済み whose image is rated 不可 over the area: their object id → 「画像の評価: 不可（雲）」.
         self.review_marks: dict = {}
         self.satellites_known = lambda: []
         context.outagesChanged.connect(self._outages_changed)

@@ -33,7 +33,7 @@ def preload_of(value: object, problems: list[str]) -> tuple[str, ...]:
                 if v not in out:
                     out.append(v)
             else:
-                problems.append(f"preload の「{v}」は不明（使えるのは {'・'.join(ITEMS)}）")
+                problems.append(f"preload の「{v}」は不明（使用できるのは {'・'.join(ITEMS)}）")
         return tuple(out)
     problems.append("preload は true・false か、先読みするものの一覧（" + "・".join(ITEMS) + "）で指定")
     return tuple(ITEMS)

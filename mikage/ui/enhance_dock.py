@@ -644,7 +644,7 @@ class EnhanceDock(PluginDock):
         if len({self._look(t) for t in self.targets}) > 1:
             lines.append(self.tr("補正の違うレイヤーあり。変更すると全部この補正にそろう"))
         if not self._same:
-            lines.append(self.tr("バンド構成の違う画像あり。バンド割当と範囲の共通化は使えない（バンド割当は各レイヤーのまま）"))
+            lines.append(self.tr("バンド構成の違う画像あり。バンド割当と範囲の共通化は使用できない（バンド割当は各レイヤーのまま）"))
         return "\n".join(lines)
 
     def _look(self, layer) -> tuple:

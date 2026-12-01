@@ -1301,7 +1301,7 @@ class ObservationDock(
         """
         book, s = self.book, self.store_set
         if book is None or s is None:
-            raise RuntimeError("観測記録は使えない")
+            raise RuntimeError("観測記録は使用できない")
         self._place_records(book)
         if not s.remote:
             try:

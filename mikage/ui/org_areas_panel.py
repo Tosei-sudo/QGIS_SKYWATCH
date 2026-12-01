@@ -532,7 +532,7 @@ class OrgAreasPanel(QWidget):
     def _config_changed(self) -> None:
         s = self.settings
         if s is None:
-            self.note.setText(self.tr("共有の関心地域は使えない（管理者に連絡: namedAreas）［E703］"))
+            self.note.setText(self.tr("共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
         else:
             self._note()
         self._clear_form()

@@ -119,7 +119,7 @@ class RasterSpeedDialog(QDialog):
         text = tr(
             "QGIS の色付け（引き伸ばし・no data・不透明度）を MIKAGE が代わりに描画。"
             "色は QGIS と画素単位で同じで、大きな 16 ビット画像の 1 画面が約 0.12 秒から約 0.05 秒に短縮。"
-            "QGIS のシンボロジの設定はそのまま使え、プロジェクトには QGIS の設定として保存（MIKAGE のない QGIS でも開ける）。"
+            "QGIS のシンボロジの設定はそのまま使用でき、プロジェクトには QGIS の設定として保存（MIKAGE のない QGIS でも開ける）。"
             "このプロファイルだけの設定")
         if self._fast is not None and fast_draw.on():
             text += "。" + tr("今 MIKAGE が描いている画像: {n} 件").format(n=self._fast.count())

@@ -100,7 +100,7 @@ def ai_result_source_of(value: Any, problems: list[str], index: int) -> Optional
     mapped: dict[str, str] = {}
     for role, name in fields.items():
         if role not in RESULT_ROLES:
-            problems.append(f"{at} の fields.{role} は使えない役割（{' / '.join(RESULT_ROLES)}）")
+            problems.append(f"{at} の fields.{role} は使用できない役割（{' / '.join(RESULT_ROLES)}）")
         elif is_name(name):
             mapped[role] = name
         elif name not in (None, ""):
@@ -158,7 +158,7 @@ def _rule_of(value: Any, problems: list[str], at: str) -> Optional[Rule]:
         return None
     for key in value:
         if key not in RULE_KEYS:
-            problems.append(f"{at} の {key} は使えない条件（{' / '.join(RULE_KEYS)}）")
+            problems.append(f"{at} の {key} は使用できない条件（{' / '.join(RULE_KEYS)}）")
     rule = Rule()
     label = value.get("label")
     if isinstance(label, str):
@@ -209,7 +209,7 @@ def continuation_parts(value: Any, problems: list[str], at: str = "aiContinuatio
     out: dict[str, Any] = {"on": True}
     for key in value:
         if key not in ("rules", "candidateRadius", "unique"):
-            problems.append(f"{at} の {key} は使えないキー（rules / candidateRadius / unique）")
+            problems.append(f"{at} の {key} は使用できないキー（rules / candidateRadius / unique）")
     if "rules" in value:
         rules = value["rules"]
         if isinstance(rules, list):

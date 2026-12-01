@@ -1,4 +1,4 @@
-"""担当と使える機能: the roles, what each lets a person see, and the settings file's table of the people's roles."""
+"""担当と使用できる機能: the roles, what each lets a person see, and the settings file's table of the people's roles."""
 import pytest
 
 from mikage.core import roles
@@ -60,7 +60,7 @@ def test_what_each_role_sees():
 
 
 def test_a_feature_not_offered_says_which_roles_have_it():
-    assert roles.refusal("撮像計画ファイル出力") == "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使える）"
+    assert roles.refusal("撮像計画ファイル出力") == "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用できる）"
     assert "「撮像計画の担当」「撮像を依頼する人」" in roles.refusal("requests.edit")
     assert roles.refusal("画像カタログ") == ""
 

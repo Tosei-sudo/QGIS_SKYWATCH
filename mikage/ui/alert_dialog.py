@@ -322,7 +322,7 @@ class AlertDialog(QDialog):
     def _open_change(self, change_id: str, building_id: str = "") -> None:
         opener = self.dock.open_building_change
         if opener is None:
-            self._say(self.tr("建物の状態の変化（{i}）: 建物ドックが使えない").format(i=building_id or change_id))
+            self._say(self.tr("建物の状態の変化（{i}）: 建物ドックを使用できない").format(i=building_id or change_id))
             return
         opener(change_id, building_id)
 

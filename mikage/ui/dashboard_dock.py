@@ -448,7 +448,7 @@ class DashboardDock(PluginDock):
         self.clear_button.setVisible(False)
         self.clear_button.clicked.connect(self.clear_filter)
         self.select_button = QPushButton(_tr("地物を選択"))
-        self.select_button.setToolTip(_tr("絞り込んだ地物を選択（属性テーブル・書き出し・プロセッシングで使える）"))
+        self.select_button.setToolTip(_tr("絞り込んだ地物を選択（属性テーブル・書き出し・プロセッシングで使用できる）"))
         self.select_button.clicked.connect(self.select_shown)
         tools.addWidget(self.in_view_box, 0, 0)
         tools.addWidget(self.heat_box, 0, 1)

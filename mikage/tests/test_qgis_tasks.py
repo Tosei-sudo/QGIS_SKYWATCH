@@ -267,7 +267,7 @@ def test_a_request_that_takes_too_long_gives_up(silent_server, monkeypatch):
 
 def test_an_authentication_that_cannot_be_used_is_told(http):
     kind, message = in_task(lambda: get_bytes(http + "/ok", "nosuchcfg"))
-    assert (kind, message) == ("failed", "サインインの設定を使えない［E204］")
+    assert (kind, message) == ("failed", "サインインの設定を使用できない［E204］")
 
 
 def test_tasks_wait_while_qgis_starts():

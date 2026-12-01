@@ -232,7 +232,7 @@ def test_a_card_pressed_after_the_roles_changed_does_what_they_allow_now(plugin,
     monkeypatch.setattr(p, "allows", lambda feature: feature != "撮像計画ファイル出力")
     card.run_button.click()
     assert not card.finished and not p.docks["SatObsPlanFiles"].isVisible()
-    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 は現在は使えない（組織の設定・担当）［E206］"
+    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 は現在使用できない（組織の設定・担当）［E206］"
 
 
 def test_every_operation_has_a_feature_that_runs_it():

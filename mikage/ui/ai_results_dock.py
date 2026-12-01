@@ -978,7 +978,7 @@ class AiResultsDock(PluginDock):
         dock = self.observations()
         book = self._book()
         if dock is None or book is None:
-            self.status.setText(_tr("観測記録は使えない"))
+            self.status.setText(_tr("観測記録は使用できない"))
             return []
         if not book.loaded:
             self.status.setText(_tr("観測記録の取得待ち"))
@@ -1186,7 +1186,7 @@ class AiResultsDock(PluginDock):
         dock = self.observations()
         book = self._book()
         if dock is None or book is None:
-            self.status.setText(_tr("観測記録は使えない"))
+            self.status.setText(_tr("観測記録は使用できない"))
             return []
         if not book.loaded:
             self.status.setText(_tr("観測記録の取得待ち"))

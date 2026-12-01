@@ -385,7 +385,7 @@ class ChatDock(PluginDock):
         self.field.setEnabled(on)
         self._update_buttons()
         if not on:
-            self.say(self.tr("使えない: 生成 AI のモデルがないか（管理者に連絡: textAssist.tasks.chat）、個人の設定で生成 AI の機能を使わない"))
+            self.say(self.tr("使用できない: 生成 AI のモデルがないか（管理者に連絡: textAssist.tasks.chat）、個人の設定で生成 AI の機能を使わない"))
         elif not self.busy:
             self.say("")
 

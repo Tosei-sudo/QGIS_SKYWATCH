@@ -124,7 +124,7 @@ def sight_settings_of(value: Any, problems: list[str]) -> Optional[SightSettings
         return None
     for k in value:
         if k not in keys:
-            problems.append(f"{at}.{k} は使えないキー（{'・'.join(keys)}）")
+            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(keys)}）")
     out = SightSettings()
     if value.get("targets") is not None:
         out.targets = esri_source_of(value["targets"], f"{at}.targets", DEFAULT_TARGET_FIELDS, problems, editable=True)
@@ -284,7 +284,7 @@ def opening_feature(opening: Opening, fields: dict, layer) -> dict:
 
 def _layer(client: EsriClient, source: Optional[EsriSource], needed: Sequence[str], what: str, token: Optional[str]):
     if source is None:
-        raise EsriError(f"{what}は使えない（管理者に連絡: sight）", code="E703")
+        raise EsriError(f"{what}は使用できない（管理者に連絡: sight）", code="E703")
     info = client.layer(source.url, token, refresh=True)
     _need(info.field_types, source.fields, needed, what)
     return info

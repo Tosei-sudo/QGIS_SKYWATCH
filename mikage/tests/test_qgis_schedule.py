@@ -470,14 +470,14 @@ def test_a_result_file_of_another_day_goes_on_its_days(plugin, monkeypatch):
 
 
 def test_a_plan_taken_in_an_image_rated_unusable_is_marked(plugin):
-    """画像の評価 (2026-11-24, 設計 2): a row 撮像済み whose image is 使えない over the request is marked, not changed."""
+    """画像の評価 (2026-11-24, 設計 2): a row 撮像済み whose image is 不可 over the request is marked, not changed."""
     from mikage.core.image_reviews import DEFAULT_REVIEW_FIELDS
     from mikage.ui.schedule_dock import COLUMNS
 
     p, iface, fake, history, tmp_path = plugin
     reviews_url = "https://example.com/arcgis/rest/services/Work/FeatureServer/2"
     reviews = fake.add_layer(reviews_url, FakeLayer({n: "esriFieldTypeString" for n in DEFAULT_REVIEW_FIELDS.values()}, "esriGeometryPolygon"))
-    reviews.add({"REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-42", "RATING": "使えない", "NAMED_AREA_ID": "NA-1", "NAMED_AREA_NAME": "東京湾",
+    reviews.add({"REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-42", "RATING": "不可", "NAMED_AREA_ID": "NA-1", "NAMED_AREA_NAME": "東京湾",
                  "REASONS": "雲"}, {"rings": TOKYO})
     (tmp_path / "config.json").write_text(json.dumps({**CONFIG, "imageReviews": reviews_url}, ensure_ascii=False), encoding="utf-8")
     p.context.reload()
@@ -492,8 +492,8 @@ def test_a_plan_taken_in_an_image_rated_unusable_is_marked(plugin):
     dock.state_filter.choose([])
     tokyo = next(i for i, r in enumerate(dock.shown) if r.name == "東京湾")
     taken = dock.model.item(tokyo, COLUMNS.index("撮像"))
-    assert taken.text() == "撮像済み（要確認）" and "画像の評価: 使えない（雲）" in taken.toolTip()
-    assert dock.model.item(tokyo, COLUMNS.index("理由")).text().startswith("画像の評価: 使えない（雲）")
+    assert taken.text() == "撮像済み（要確認）" and "画像の評価: 不可（雲）" in taken.toolTip()
+    assert dock.model.item(tokyo, COLUMNS.index("理由")).text().startswith("画像の評価: 不可（雲）")
     assert dock.shown[tokyo].captured == "撮像済み"  # not changed
     osaka = next(i for i, r in enumerate(dock.shown) if r.name == "大阪湾")
     assert dock.model.item(osaka, COLUMNS.index("撮像")).text() == "未判定"
