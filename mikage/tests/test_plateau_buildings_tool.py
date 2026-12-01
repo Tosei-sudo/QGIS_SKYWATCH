@@ -640,6 +640,45 @@ def test_without_meshes_all_go_in_a_few_meshes_at_a_time(tmp_path, tables, monke
     assert ib.main(["--plateau", path, "--workspace", WS]) == 1
     out = capsys.readouterr().out
     assert "1 回目までは入れてある" in out and "ORA-01031" in out
+    assert "続きは、同じコマンドに --from 2 を付けて実行する（2 回目から。前の回は読むだけで飛ばす）" in out
+
+
+def test_from_goes_on_at_the_batch_it_stopped(tmp_path, tables, monkeypatch, capsys):
+    """
+    2026-12-01 tsudo「68 回目で止まって、再度やるにもまた頭から再登録になる」→ 質問カード「回の番号で続きから」:
+    --from N は N 回目から入れる（前の回は同じ切れ目にするために読むだけ。入れない・gml の行も出さない）。
+    """
+    path = _city_zip(tmp_path)
+    monkeypatch.setattr(pb, "BATCH_BUILDINGS", 3)
+    led, b3 = tables[f"{WS}\\{ib.LEDGER}"], tables[f"{WS}\\{ib.BUILDING3D}"]
+    # Stopped in the second (a lost connection; stopped by hand, Ctrl+C): the way on said.
+    for error, said in ((ConnectionError("ORA-03113: end-of-file on communication channel"), "ORA-03113"),
+                        (KeyboardInterrupt(), "× 2 回目の途中で止めた")):
+        broken = _arcpy(tables, lambda p, row, e=error: (_ for _ in ()).throw(e)
+                        if p.endswith(ib.LEDGER) and row.get("BUILDING_ID") == "PLATEAU-13101-bldg-9" else None)
+        monkeypatch.setitem(sys.modules, "arcpy", broken)
+        assert ib.main(["--plateau", path, "--workspace", WS]) == 1
+        out = capsys.readouterr().out
+        assert said in out and "1 回目までは入れてある" in out and "--from 2 を付けて" in out
+    assert "PLATEAU-13101-bldg-9" not in {r["BUILDING_ID"] for r in led}
+    # Again from the second: the first only read (not written, its files not listed), the second in.
+    monkeypatch.setitem(sys.modules, "arcpy", _arcpy(tables))
+    before = {r["BUILDING_ID"]: dict(r) for r in led}
+    rows3d = len(b3)
+    assert ib.main(["--plateau", path, "--workspace", WS, "--from", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "--from 2: 1〜1 回目は読むだけで飛ばす" in out and "── 2 回目: メッシュ 53394526・建物 1 棟" in out
+    assert "── 1 回目" not in out and "53394525_bldg_6697_op.gml" not in out and "53394526_bldg_6697_op.gml: 建物 1 棟" in out
+    assert "2 回目を入れた" in out and "台帳に足した: 1" in out
+    assert {k: v for k, v in ((r["BUILDING_ID"], r) for r in led) if k in before} == before
+    assert "PLATEAU-13101-bldg-9" in {r["BUILDING_ID"] for r in led} and len(b3) == rows3d + 1
+    # --check from a batch; past the last, and with a single file: said.
+    assert ib.main(["--plateau", path, "--workspace", WS, "--from", "2", "--check"]) == 0
+    assert "2 回目を点検した: × 0 件" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="3 回目がない（全部で 2 回）"):
+        ib.main(["--plateau", path, "--workspace", WS, "--from", "3"])
+    with pytest.raises(SystemExit):
+        ib.main(["--file", path, "--workspace", WS, "--from", "2"])
 
 
 def test_overlap_and_categories():
