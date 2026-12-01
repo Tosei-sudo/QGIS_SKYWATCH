@@ -380,7 +380,8 @@ def _user() -> str:
         return "mock"
 
 ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S,
-                     "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D}
+                     "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D, "PART_NAME": {"type": S, "length": 100},
+                     "PART_STATES": {"type": S, "length": 1000}, "PART_CHANGE": F, "PART_TURN_DEG": D}
 ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT": {"type": S, "length": 4000}, "REPORTED_AT": T,
                     "REPORTED_BY": S, "BATCH_ID": {"type": S, "length": 64}, "MANUAL": F, "KIND": S,
                     "ITEM_TYPE": {"type": S, "length": 32}}

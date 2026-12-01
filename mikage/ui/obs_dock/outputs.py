@@ -177,6 +177,15 @@ class OutputsPart:
         self._alerts.activateWindow()
         return self._alerts
 
+    def open_parts_board(self):
+        """Opens 「可動部の状態」 (a class's part over a period: states a day, 平常との差, directions, changes); one kept."""
+        from ..parts_board import PartsBoardDialog
+
+        if getattr(self, "_parts_board", None) is None:
+            self._parts_board = PartsBoardDialog(self, self)
+        self._parts_board.show_again()
+        return self._parts_board
+
     def open_export(self):
         """Opens 「観測記録の書き出し」 (one kept while the dock lives; not modal, so the map can be drawn on)."""
         from ..obs_export_dialog import ExportDialog

@@ -134,6 +134,8 @@ class ObservationDock(
         self.catalog: Optional[Callable[[], Any]] = None
         #: 「自分の記録」 (ui/my_records_dialog.py), made when first opened.
         self._my_records = None
+        #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
+        self._parts_board = None
         self.offered: list[MatchCandidate] = []
         self.active = False
         self.points = settings.point_count_setting()
@@ -1491,6 +1493,8 @@ class ObservationDock(
             self._handover.close()
         if self._my_records is not None:
             self._my_records.close()
+        if self._parts_board is not None:
+            self._parts_board.close()
         scene = self.canvas.scene()
         if scene is not None:
             scene.removeItem(self.overlay)

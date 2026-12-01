@@ -468,6 +468,12 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で停止 | `active` |
 | `NOTE` | 備考 | `String(1000)` | 条件の説明 | `note` |
 | `WEIGHT` | 重み | `Double` | 重要度スコアの条件の重み（0〜1 か 0〜100、空欄は 1） | `weight` |
+| `PART_NAME` | 可動部 | `String(100)` | 可動部の名前（ブームなど。空欄でどの可動部でも。下の 3 つがどれも空欄なら可動部を問わない） | `part` |
+| `PART_STATES` | 可動部の状態 | `String(1000)` | 可動部の状態（カンマ区切り。空欄で問わない） | `partStates` |
+| `PART_CHANGE` | 状態が変わった | `SmallInteger` | 1 でそのモノの前の記録から状態が変わったときだけ（「起立になった」） | `partChange` |
+| `PART_TURN_DEG` | 向きの変化（度） | `Double` | この角度以上、そのモノの前の記録から向きが変わったときだけ（空欄・0 で問わない） | `partTurn` |
+
+`PART_NAME`〜`PART_TURN_DEG` は 2026-12-01 から。ない表はそのまま読む（可動部の条件なし）。「前の記録」は同じモノの、その記録より前でその可動部の状態（向き）を記録した最新の記録。
 
 ### `TBL_ALERT_GEOFENCE`（ジオフェンス）
 

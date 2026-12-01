@@ -33,6 +33,8 @@ _LAYER = re.compile(r"/(FeatureServer|MapServer)/\d+/?$", re.IGNORECASE)
 WRITTEN = {
     "ObservationStoreConfig", "AreaStoreConfig", "TaxonomyTableConfig", "RequestStoreConfig",
     "AssignmentSource", "DetectionOutput",
+    # 観測記録の可動部 (TBL_OBS_PART, core/obs/parts.py).
+    "PartTableConfig",
 }
 #: Entries written to by where they are in the settings (their path ends so).
 WRITTEN_PATHS = ("assignments", "handover.table", "alertReports.table", "events.layer", "events.links", "history", "interests.points",
@@ -40,7 +42,7 @@ WRITTEN_PATHS = ("assignments", "handover.table", "alertReports.table", "events.
                  "referenceInfo.layer", "referenceInfo.links", "sight.openings", "sight.targets", "organizations.table",
                  "organizations.links")
 #: Roles without which the entry cannot be used at all (the others: only the feature that uses them).
-NEEDED_ROLES = {"id", "imageId", "objectId", "assignee", "text", "itemId", "eventId", "term"}
+NEEDED_ROLES = {"id", "imageId", "objectId", "assignee", "text", "itemId", "eventId", "term", "recordId"}
 
 OK, NOTE, PROBLEM = "OK", "注意", "問題"
 

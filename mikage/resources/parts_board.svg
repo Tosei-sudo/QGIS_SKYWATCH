@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 可動部の状態: a crane's boom over stacked bars of its states -->
+  <rect x="3" y="4" width="26" height="24" rx="2.5" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6"/>
+  <path d="M8 25v-4M12 25v-6M16 25v-3M20 25v-7M24 25v-5" stroke="#0a9396" stroke-width="2.8" stroke-linecap="butt"/>
+  <path d="M8 21v-2M12 19v-2M16 22v-3M20 18v-2M24 20v-3" stroke="#d9480f" stroke-width="2.8" stroke-linecap="butt"/>
+  <path d="M7 14L23 7.5" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="7" cy="14" r="1.8" fill="#1f2937"/>
+</svg>

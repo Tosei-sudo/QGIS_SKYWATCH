@@ -460,3 +460,229 @@ def test_the_export_has_them_as_a_list_in_json_and_a_line_in_csv():
     own = ExportFormat("自分の", "csv", [ExportColumn("OBS_ID", "id"), ExportColumn("PARTS", "parts")])
     text = render(items_of(rows), ExportContext(own, ExportFilter(), 0)).text
     assert text.splitlines()[1:] == ["r1,ブーム 起立 45°", "r2,"]
+
+
+# ---- 段階 2: many at once ----------------------------------------------------------------------------------
+
+
+class TestMany:
+    def test_bulk_edit_sets_a_state_and_keeps_the_rest(self, book):
+        from mikage.core.obs.parts import with_states
+
+        boom = PartValue("boom", "ブーム", "起立", 45.0, 50.0)
+        a = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom)))
+        b = book.submit(139.71, 35.6, FormValues(object="C2", kind="構造物 > クレーン"))
+        gone = book.submit(139.72, 35.6, FormValues(object="C3", kind="構造物 > クレーン"), present=False)
+        ship = book.submit(139.73, 35.6, FormValues(object="S1", kind="船舶"))
+        out = book.update_many([a.id, b.id, gone.id, ship.id], parts={"boom": "伏せ"})
+        assert len(out.saved) == 2 and out.partless == 2
+        assert book.record(a.id).parts == (replace(boom, state="伏せ"),)
+        assert book.record(b.id).parts == (PartValue("boom", "ブーム", "伏せ"),)
+        assert "可動部を変えなかった 2 件" in out.text()
+        # 記録なし: the state cleared; a part saying nothing else gone.
+        book.update_many([a.id, b.id], parts={"boom": ""})
+        assert book.record(a.id).parts == (replace(boom, state=""),) and book.record(b.id).parts == ()
+        # Several things: no parts.
+        book.update_many([a.id], quantity=3)
+        assert book.record(a.id).parts == ()
+        assert with_states((), [], {"boom": "x"}) == ()
+
+    def test_the_csv_written_is_read_back_by_the_import(self, book):
+        from mikage.core.obs import record_import as ri
+        from mikage.core.obs.csv import observations_csv
+        from mikage.core.obs.record_import import SourceRow
+
+        boom = PartValue("boom", "ブーム", "起立", 45.0, 52.0, 60.0)
+        rec = book.submit(139.7, 35.6, FormValues(object="C1", kind="構造物 > クレーン", parts=said(boom, PartValue("hook", "フック", "上・下"))))
+        text = observations_csv([book.record(rec.id)]).lstrip("﻿")
+        head, line = text.strip().split("\r\n")
+        columns = head.split(",")
+        values = dict(zip(columns, line.split(",")))
+        mapping = ri.guess_mapping(columns)
+        assert mapping["parts"] == ri.PART_COLUMNS
+        # A new record of another image with the same parts; one changed by its 観測ID.
+        new = dict(values, **{"観測ID": "", "画像ID": "d2", "ブーム.状態": "伏せ", "ブーム.向き（度）": "-90"})
+        [p] = ri.plan([SourceRow(1, new)], mapping, book.records, taxonomy=book.kept_taxonomy())
+        assert p.action == ri.NEW and p.warnings == []
+        assert {v.name: (v.state, v.direction, v.length, v.value) for v in p.record.parts} == {
+            "ブーム": ("伏せ", 270.0, 52.0, 60.0), "フック": ("上・下", None, None, None)}
+        changed = dict(values, **{"ブーム.状態": "格納", "ブーム.向き（度）": "", "ブーム.長さ（m）": "", "ブーム.数値": "", "フック.状態": ""})
+        [p] = ri.plan([SourceRow(1, changed)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
+        assert p.action == ri.UPDATE and p.record.parts == (PartValue("boom", "ブーム", "格納"),)
+        assert p.changes["parts"] == ("フック 上・下／ブーム 起立 45°・仰角 60°", "ブーム 格納")
+        ri.apply(book, [p])
+        assert book.record(rec.id).parts == (PartValue("boom", "ブーム", "格納"),)
+        [p] = ri.plan([SourceRow(1, changed)], mapping, book.records, taxonomy=book.kept_taxonomy(), update_existing=True)
+        assert p.action == ri.SAME
+
+    def test_the_import_reads_json_and_says_what_it_leaves_out(self, book):
+        from mikage.core.obs import record_import as ri
+        from mikage.core.obs.record_import import SourceRow
+
+        mapping = ri.guess_mapping(["画像ID", "種別", "経度", "緯度", "PARTS", "有無", "数量"])
+        assert mapping["parts"] == "PARTS"
+        row = {"画像ID": "d1", "種別": "構造物 > クレーン", "経度": "139.7", "緯度": "35.6", "有無": "あり", "数量": "",
+               "PARTS": json.dumps([{"name": "ブーム", "state": "跳ね上げ", "dir": 10}, {"name": "アーム", "state": "上"}], ensure_ascii=False)}
+        [p] = ri.plan([SourceRow(1, row)], mapping, book.records, taxonomy=book.kept_taxonomy())
+        assert p.record.parts == (PartValue("boom", "ブーム", "跳ね上げ", 10.0),)
+        assert p.warnings == ["ブームの状態「跳ね上げ」は分類の状態（起立・伏せ・格納）にない", "可動部「アーム」は種別の分類にない（取り込まない）"]
+        [p] = ri.plan([SourceRow(1, dict(row, 有無="なし"))], mapping, book.records, taxonomy=book.kept_taxonomy())
+        assert p.record.parts == () and "消失・数量 2 以上の記録には可動部を付けない" in p.warnings
+        [p] = ri.plan([SourceRow(1, dict(row, PARTS="[{"))], mapping, book.records, taxonomy=book.kept_taxonomy())
+        assert p.action == ri.ERROR and "可動部が JSON の配列でない" in p.reason
+        cols = ri.guess_mapping(["画像ID", "ブーム.向き（度）"])
+        [p] = ri.plan([SourceRow(1, {"画像ID": "d1", "ブーム.向き（度）": "北"})], cols, book.records, taxonomy=book.kept_taxonomy())
+        assert p.action == ri.ERROR and "ブームの向きが数でない" in p.reason
+
+
+def test_the_setup_check_asks_for_the_parts_table():
+    from mikage.core.health import targets
+
+    rest = "https://x/arcgis/rest/services/MIKAGE/FeatureServer"
+    config = observation_store_of({"url": f"{rest}/0", "parts": f"{rest}/48"}, [], 0)
+    [t] = [t for t in targets(config) if t.url == f"{rest}/48"]
+    assert t.written and t.fields["recordId"] == ["OBS_ID"] and t.fields["state"] == ["PART_STATE"]
+
+
+class TestAlerts:
+    """通報の条件: a part's state, that it changed since the thing's earlier record (起立になった), that it turned."""
+
+    @staticmethod
+    def settings():
+        from mikage.core.obs.alerts import alert_settings_of
+
+        return alert_settings_of({"rules": "https://x/FeatureServer/10", "minConfidence": "", "score": False,
+                                  "formats": [{"name": "速報", "delimiter": "|", "fields": ["objectName", "partsMet", "parts"]}]}, [])
+
+    @staticmethod
+    def flow():
+        """A crane: 伏せ (day 1), not said (day 2), 起立 90° (day 3), 起立 150° (day 4); another crane 起立 from the start."""
+        boom = lambda state="", d=None: (PartValue("boom", "ブーム", state, d),) if state or d is not None else ()  # noqa: E731
+        return [
+            obs(id="a1", object_id="A", image_time=day(1), created_at=day(1), parts=boom("伏せ", 0.0)),
+            obs(id="a2", object_id="A", image_time=day(2), created_at=day(2)),
+            obs(id="a3", object_id="A", image_time=day(3), created_at=day(3), parts=boom("起立", 90.0)),
+            obs(id="a4", object_id="A", image_time=day(4), created_at=day(4), parts=boom("起立", 150.0)),
+            obs(id="b1", object_id="B", image_time=day(3), created_at=day(3), parts=boom("起立", 90.0)),
+        ]
+
+    def picked(self, rows, records, earlier=()):
+        from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, rules_of_rows, select
+
+        rules = rules_of_rows([{"KIND": "構造物", **r} for r in rows], dict(DEFAULT_RULE_FIELDS))
+        return {i.record.id: i.parts_met for i in select(records, self.settings(), rules, (), (), earlier=earlier)}
+
+    def test_a_state_a_change_and_a_turn(self):
+        records = self.flow()
+        assert self.picked([{"PART_NAME": "ブーム", "PART_STATES": "起立"}], records) == {
+            "a3": ["ブーム 起立 90°"], "a4": ["ブーム 起立 150°"], "b1": ["ブーム 起立 90°"]}
+        # 起立になった: a3 (伏せ on day 1, day 2 said nothing of it); not a4 (still 起立), not b1 (nothing before).
+        assert self.picked([{"PART_NAME": "ブーム", "PART_STATES": "起立", "PART_CHANGE": 1}], records) == {"a3": ["ブーム 伏せ→起立"]}
+        # Any change of state, of any part.
+        assert self.picked([{"PART_CHANGE": "はい"}], records) == {"a3": ["ブーム 伏せ→起立"]}
+        # 向きが変わった (45° or more): a3 (0 → 90) and a4 (90 → 150); 100° or more: none.
+        assert self.picked([{"PART_NAME": "ブーム", "PART_TURN_DEG": 45}], records) == {
+            "a3": ["ブーム 向き 0°→90°"], "a4": ["ブーム 向き 90°→150°"]}
+        assert self.picked([{"PART_TURN_DEG": "100°"}], records) == {}
+        # Both at once.
+        assert self.picked([{"PART_CHANGE": 1, "PART_TURN_DEG": 45}], records) == {"a3": ["ブーム 伏せ→起立・向き 0°→90°"]}
+        # A rule asking nothing of parts meets every record of the class; another part's name meets none.
+        assert set(self.picked([{}], records)) == {"a1", "a2", "a3", "a4", "b1"}
+        assert self.picked([{"PART_NAME": "フック"}], records) == {}
+
+    def test_the_earlier_records_can_come_from_elsewhere(self):
+        """A shared store: the records picked are the period's; the things' earlier ones are asked for (earlier_query)."""
+        from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, earlier_query, rules_of_rows
+
+        records = self.flow()
+        period = [o for o in records if o.id in ("a3", "a4")]
+        change = [{"PART_STATES": "起立", "PART_CHANGE": 1}]
+        assert self.picked(change, period) == {}
+        assert self.picked(change, period, earlier=records) == {"a3": ["ブーム 伏せ→起立"]}
+        rules = rules_of_rows(change, dict(DEFAULT_RULE_FIELDS))
+        query = earlier_query(period, rules)
+        assert query.object_ids == ("A",) and query.end == day(4) and query.living
+        assert earlier_query(period, rules_of_rows([{"PART_STATES": "起立"}], dict(DEFAULT_RULE_FIELDS))) is None
+
+    def test_the_line_and_the_rule_values(self):
+        from mikage.core.obs.alerts import DEFAULT_RULE_FIELDS, Moment, build_lines, rules_of_rows, select
+
+        rules = rules_of_rows([{"KIND": "構造物", "PART_STATES": "起立", "PART_CHANGE": 1, "PART_TURN_DEG": "x"}],
+                              dict(DEFAULT_RULE_FIELDS))
+        assert rules[0].part_turn == 0 and rules[0].values()["partStates"] == "起立" and rules[0].values()["partChange"] is True
+        s = self.settings()
+        items = select(self.flow(), s, rules, (), ())
+        assert build_lines(items, s.format("速報"), Moment(0)) == ["C1|ブーム 伏せ→起立|ブーム 起立 90°"]
+
+
+class TestBoard:
+    """「可動部の状態」: things a day by state, 平常との差, the rose, the changes."""
+
+    @staticmethod
+    def part():
+        return PartDef("ブーム", "boom", ("起立", "伏せ", "格納"), direction=True)
+
+    def test_a_thing_counts_once_a_day_by_its_latest_record(self):
+        from mikage.core.obs.part_stats import UNSAID, part_board
+
+        boom = lambda state="", d=None: (PartValue("boom", "ブーム", state, d),)  # noqa: E731
+        records = [
+            obs(id="a1", object_id="A", image_time=day(1), parts=boom("伏せ", 0.0)),
+            obs(id="a1b", object_id="A", image_time=day(1) + 3_600_000, parts=boom("起立", 10.0)),  # the latest of day 1
+            obs(id="b1", object_id="B", image_time=day(1), parts=boom("起立", 95.0)),
+            obs(id="c1", object_id="C", image_time=day(1)),  # 記録なし
+            obs(id="a3", object_id="A", image_time=day(3), parts=boom("格納", 182.0)),
+            obs(id="x3", object_id="", image_time=day(3), parts=boom("点検中")),  # a state not offered, no thing
+            obs(id="gone", object_id="D", image_time=day(3), present=False),  # 消失: not counted
+            obs(id="del", object_id="E", image_time=day(3), parts=boom("起立"), deleted_at=day(4)),
+        ]
+        board = part_board(records, self.part(), "day", start=day(1) - 3_600_000, end=day(3))
+        assert len(board.starts) == 3 and board.records == 6 and board.things == 4
+        assert board.states == ["起立", "伏せ", "格納", "点検中", UNSAID]
+        assert board.counts == {"起立": [2, 0, 0], "伏せ": [0, 0, 0], "格納": [0, 0, 1], "点検中": [0, 0, 1], UNSAID: [1, 0, 0]}
+        assert board.total(0) == 3 and board.color_of(UNSAID) is None and board.color_of("起立") == self.part().color_of("起立")
+        # The rose: 北 (10°), 東 (95°), 南 (182°).
+        assert board.rose["起立"][0] == 1 and board.rose["起立"][4] == 1 and board.rose["格納"][8] == 1 and board.directions() == 3
+        # The changes of A: 伏せ→起立 (and a turn under 30° is not one), then 起立→格納 with a turn.
+        assert [(c.record.id, c.what) for c in board.changes] == [
+            ("a3", "起立→格納・向き 10°→182°"), ("a1b", "伏せ→起立")]
+
+    def test_the_latest_day_against_the_normal_ones(self):
+        from mikage.core.obs.part_stats import part_board
+
+        records = [obs(id=f"{t}{d}", object_id=t, image_time=day(d), parts=(PartValue("boom", "ブーム", "起立" if d < 10 or t in "AB" else "伏せ"),))
+                   for d in range(1, 11) for t in "ABCDE"]
+        board = part_board(records, self.part(), "day")
+        rising = {t.key: t for t in board.trends}
+        assert [t.key for t in board.trends] == ["起立", "伏せ", "格納"]
+        assert rising["起立"].latest == 2 and rising["起立"].normal == 5 and rising["伏せ"].latest == 3 and rising["伏せ"].surge
+        # Weeks: one step a week.
+        assert len(part_board(records, self.part(), "week").starts) in (2, 3)
+
+    def test_records_before_the_period_say_what_it_was(self):
+        from mikage.core.obs.part_stats import part_board
+
+        records = [obs(id="a1", object_id="A", image_time=day(1), parts=(PartValue("boom", "ブーム", "伏せ"),)),
+                   obs(id="a5", object_id="A", image_time=day(5), parts=(PartValue("boom", "ブーム", "起立"),))]
+        board = part_board(records, self.part(), start=day(4))
+        assert board.records == 1 and [c.what for c in board.changes] == ["伏せ→起立"]
+        assert part_board([], self.part()).starts == []
+
+
+def test_the_analysis_and_the_data_chat_read_the_parts_table():
+    """データ分析 lists TBL_OBS_PART joined to the records by OBS_ID; データに質問 is told of its columns."""
+    from mikage.core.analysis import esri_tables, suggest_join
+    from mikage.core.config import parse_config
+    from mikage.core.data_chat import offered_tables, schema_of
+
+    rest = "https://x/arcgis/rest/services/MIKAGE/FeatureServer"
+    config, problems = parse_config({"observationStores": [{"label": "共有", "url": f"{rest}/2", "parts": f"{rest}/48"}]})
+    assert problems == []
+    tables = esri_tables(config)
+    records, parts = tables[:2]
+    assert (parts.name, parts.kind, parts.title) == ("TBL_OBS_PART", "obsPart", "観測記録の可動部（共有）")
+    assert suggest_join(parts, records) == ("OBS_ID", "OBS_ID")
+    schema = schema_of(offered_tables(tables))
+    shown = schema.of("obsPart")
+    assert [c for c, _ in shown.columns] == ["OBS_ID", "PART_NAME", "PART_STATE", "DIRECTION", "LENGTH_M", "PART_VALUE"]
+    assert "観測記録と記録IDで結ぶ" in shown.title
