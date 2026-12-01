@@ -58,6 +58,8 @@ USAGE = {
 SURFACES = {"RoofSurface": "roof", "WallSurface": "wall", "GroundSurface": "floor", "ClosureSurface": "wall",
             "OuterCeilingSurface": "roof", "OuterFloorSurface": "floor"}
 OPENINGS = {"Door": "扉", "Window": "窓"}
+#: 1 回の取り込みの建物の数のめやす（gml の切れ目で分ける。read_batches）。
+BATCH_BUILDINGS = 10_000
 #: 高さ・階数の「不明」（PLATEAU は -9999・9999）。
 UNKNOWN_LEVELS = 999
 LOD_TAG = re.compile(r"lod([0-4])(Solid|MultiSurface|Geometry|FootPrint|RoofEdge)$")
@@ -461,10 +463,19 @@ def _clip(a, b):
 
 def read(paths=(), meshes=None, box=None, cities=None, log=print) -> dict:
     """
-    PLATEAU の gml・zip・フォルダーを読んで、MIKAGE の建物ファイルの形（dict）にする。
-    meshes: メッシュ番号で絞る（ファイルより細かいメッシュなら、平面形の中心がそのメッシュに入る建物だけ）。
+    PLATEAU の gml・zip・フォルダーを読んで、MIKAGE の建物ファイルの形（dict）にする（全部を 1 つに）。
+    meshes: メッシュ番号で絞る（なければ全部。ファイルより細かいメッシュなら、平面形の中心がそのメッシュに入る建物だけ）。
     box: (西, 南, 東, 北) に平面形の中心が入る建物だけ。cities: gml のパス → 市区町村の情報（fetch から）。
     同じ ID の建物が 2 度出てきたら先のものだけ。data["boxes"] は読んだ範囲（ファイルのメッシュ・絞った範囲）。
+    """
+    return next(iter(read_batches(paths, meshes, box, cities, None, log)))
+
+
+def read_batches(paths=(), meshes=None, box=None, cities=None, size=BATCH_BUILDINGS, log=print):
+    """
+    read と同じだが、建物が size 棟以上になったら gml（メッシュ）の切れ目でそこまでを 1 つの dict にして順に返す
+    （2026-12-01 tsudo「メッシュ番号を省略したら全てインポートするようにしておいて」: 市全体の数十万棟を 1 回に
+    読んで 1 回の編集で書かないため）。size が None なら全部で 1 つ。同じ ID の建物は、ほかの回に出ても先のものだけ。
     """
     meshes = [str(m).strip() for m in meshes or [] if str(m).strip()]
     opened = []
@@ -472,72 +483,85 @@ def read(paths=(), meshes=None, box=None, cities=None, log=print) -> dict:
         sources = gml_sources(paths, meshes, opened)
         if not sources:
             raise ValueError("PLATEAU の建物の gml（udx/bldg/…_bldg_….gml）が見つからない" + (f"（メッシュ {', '.join(meshes)}）" if meshes else ""))
-        return _read_sources(sources, meshes, box, cities or {}, log)
+        state = {"seen": set(), "seenOpenings": set(), "usages": {}}
+        parts = _parts()
+        for k, src in enumerate(sources):
+            _read_one(src, meshes, box, cities or {}, state, parts, log)
+            if size and len(parts["buildings"]) >= size and k < len(sources) - 1:
+                yield _finish(parts, log)
+                parts = _parts()
+        yield _finish(parts, log)
     finally:
         for z in opened:
             z.close()
 
 
-def _read_sources(sources, meshes, box, cities, log) -> dict:
-    buildings, openings, boxes, places = [], [], [], []
-    skipped: dict = {}
-    seen, seen_op = set(), set()
-    twice = 0
-    usages = {}
-    for src in sources:
-        names = {}
-        if src["usage"]:
-            key, opener = src["usage"]
-            if key not in usages:
-                try:
-                    with opener() as f:
-                        usages[key] = read_usage(f)
-                except (OSError, ET.ParseError, KeyError):
-                    usages[key] = {}
-            names = usages[key]
-        mesh = mesh_of(src["name"])
-        # The areas kept: meshes finer than the file's, the box.
-        finer = [mesh_box(m) for m in meshes if mesh and len(m) > len(mesh) and m.startswith(mesh)]
-        finer = [a for a in finer if a]
-        areas = finer or ([mesh_box(mesh)] if mesh_box(mesh) else [])
-        limited = bool(finer)
-        if box:
-            areas = [a for a in (_clip(a, box) for a in areas) if a] if areas else [tuple(box)]
-            limited = True
+def _parts() -> dict:
+    return {"buildings": [], "openings": [], "boxes": [], "places": [], "skipped": {}, "twice": 0}
 
-        def keep(b, areas=areas, limited=limited):
-            if not limited:
-                return True
-            x, y = centre(b)
-            return any(w <= x <= e and s <= y <= n for w, s, e, n in areas)
 
-        with src["open"]() as f:
-            got = read_gml(f, names, keep)
-        for why, n in got["skipped"].items():
-            skipped[why] = skipped.get(why, 0) + n
-        file_areas = areas or ([got["envelope"]] if got["envelope"] else [])
-        boxes += [list(a) for a in file_areas]
-        city = cities.get(os.path.abspath(src["name"])) or src["city"]
-        kept = 0
-        for b in got["buildings"]:
-            if b["id"] in seen:
-                twice += 1
-                continue
-            seen.add(b["id"])
-            buildings.append(b)
-            kept += 1
-        for o in got["openings"]:
-            if o["building"] in seen and o["id"] not in seen_op:
-                seen_op.add(o["id"])
-                openings.append(o)
-        code = (city or {}).get("code") or next((b["plateauId"][:5] for b in got["buildings"] if re.match(r"^\d{5}-", b["plateauId"])), "")
-        places.append({"file": src["name"], "mesh": mesh, "buildings": kept, "city": (city or {}).get("name") or code,
-                       "year": (city or {}).get("year")})
-        short = src["name"].replace("\\", "/").rsplit("/", 1)[-1]
-        log(f"  {short}: 建物 {kept} 棟" + (f"（メッシュ {mesh}）" if mesh else ""))
-    if twice:
-        log(f"  同じ ID の建物が 2 度あった {twice} 棟（先のものだけ）")
-    for why, n in sorted(skipped.items()):
+def _read_one(src, meshes, box, cities, state, parts, log) -> None:
+    """1 つの gml を読んで parts に足す。"""
+    names = {}
+    if src["usage"]:
+        key, opener = src["usage"]
+        if key not in state["usages"]:
+            try:
+                with opener() as f:
+                    state["usages"][key] = read_usage(f)
+            except (OSError, ET.ParseError, KeyError):
+                state["usages"][key] = {}
+        names = state["usages"][key]
+    mesh = mesh_of(src["name"])
+    # The areas kept: meshes finer than the file's, the box.
+    finer = [mesh_box(m) for m in meshes if mesh and len(m) > len(mesh) and m.startswith(mesh)]
+    finer = [a for a in finer if a]
+    areas = finer or ([mesh_box(mesh)] if mesh_box(mesh) else [])
+    limited = bool(finer)
+    if box:
+        areas = [a for a in (_clip(a, box) for a in areas) if a] if areas else [tuple(box)]
+        limited = True
+
+    def keep(b):
+        if not limited:
+            return True
+        x, y = centre(b)
+        return any(w <= x <= e and s <= y <= n for w, s, e, n in areas)
+
+    with src["open"]() as f:
+        got = read_gml(f, names, keep)
+    for why, n in got["skipped"].items():
+        parts["skipped"][why] = parts["skipped"].get(why, 0) + n
+    file_areas = areas or ([got["envelope"]] if got["envelope"] else [])
+    parts["boxes"] += [list(a) for a in file_areas]
+    city = cities.get(os.path.abspath(src["name"])) or src["city"]
+    seen = state["seen"]
+    kept = 0
+    for b in got["buildings"]:
+        if b["id"] in seen:
+            parts["twice"] += 1
+            continue
+        seen.add(b["id"])
+        parts["buildings"].append(b)
+        kept += 1
+    ids = {b["id"] for b in parts["buildings"]}
+    for o in got["openings"]:
+        if o["building"] in ids and o["id"] not in state["seenOpenings"]:
+            state["seenOpenings"].add(o["id"])
+            parts["openings"].append(o)
+    code = (city or {}).get("code") or next((b["plateauId"][:5] for b in got["buildings"] if re.match(r"^\d{5}-", b["plateauId"])), "")
+    parts["places"].append({"file": src["name"], "mesh": mesh, "buildings": kept, "city": (city or {}).get("name") or code,
+                            "year": (city or {}).get("year")})
+    short = src["name"].replace("\\", "/").rsplit("/", 1)[-1]
+    log(f"  {short}: 建物 {kept} 棟" + (f"（メッシュ {mesh}）" if mesh else ""))
+
+
+def _finish(parts, log) -> dict:
+    """読んだ gml の parts を建物ファイルの形にする。"""
+    buildings, boxes, places = parts["buildings"], parts["boxes"], parts["places"]
+    if parts["twice"]:
+        log(f"  同じ ID の建物が 2 度あった {parts['twice']} 棟（先のものだけ）")
+    for why, n in sorted(parts["skipped"].items()):
         log(f"  ! 入れない建物 {n} 棟: {why}")
     days = sorted(b["created"] for b in buildings if b.get("created"))
     labels = []
@@ -546,8 +570,9 @@ def _read_sources(sources, meshes, box, cities, log) -> dict:
         if label and label not in labels:
             labels.append(label)
     data = {"format": FORMAT, "version": 1, "source": SOURCE + (" " + labels[0] if labels else "") + (" ほか" if len(labels) > 1 else ""),
-            "sourceDate": days[-1][:10] if days else None, "buildings": buildings, "openings": openings, "boxes": boxes,
-            "plateau": {"files": places, "skipped": skipped, "twice": twice, "places": labels}}
+            "sourceDate": days[-1][:10] if days else None, "buildings": buildings, "openings": parts["openings"], "boxes": boxes,
+            "plateau": {"files": places, "skipped": parts["skipped"], "twice": parts["twice"], "places": labels,
+                        "meshes": [p["mesh"] for p in places if p["mesh"]]}}
     if boxes:
         data["bbox"] = {"w": min(b[0] for b in boxes), "s": min(b[1] for b in boxes), "e": max(b[2] for b in boxes),
                         "n": max(b[3] for b in boxes)}
