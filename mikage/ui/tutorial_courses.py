@@ -332,11 +332,12 @@ def obs_course(p) -> Course:
           target=lambda: [catalog.area_box, catalog.draw_button], reveal=reveal(catalog, "画像カタログ"),
           demo=lambda: (catalog.area_box.setCurrentIndex(max(0, catalog.area_box.findData("extent"))), p.builtin and p.to_sample())),
         S("1-3", "撮像日時を入れる",
-          f"<b>撮像日時</b> の左に最初の日、右に最後の日を入れます（例: {first_day} と {last_day}。練習の見本は、この 1 週間に撮った画像です）。"
+          f"<b>撮像日時</b> の左に最初の日、右に最後の日を入れます。最初は昨日と今日の日付が入っています。"
+          f"練習の見本は、この 1 週間に撮った画像なので、左を {first_day} にします（右は {last_day} のまま）。"
           "日付だけなら、その日いっぱい（0:00〜23:59）が入ります。",
           target=lambda: [catalog.acquired_from, catalog.acquired_to], reveal=reveal(catalog, "画像カタログ"),
-          done=lambda _b: bool(catalog.acquired_from.text().strip()) and bool(catalog.acquired_to.text().strip())
-          and catalog.input_problem() is None,
+          done=lambda _b: bool(catalog.acquired_to.text().strip()) and catalog.input_problem() is None
+          and "" < catalog.conditions().acquired_from[:10] <= first_day,
           demo=lambda: (catalog.acquired_from.setText(first_day), catalog.acquired_to.setText(last_day))),
         S("1-4", "検索する",
           "<b>検索</b> を押します。見つかった件数が横に出て、一覧に画像が新しい順に並びます。"

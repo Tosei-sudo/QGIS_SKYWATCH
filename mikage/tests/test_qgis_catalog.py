@@ -7,6 +7,7 @@ watches turning new images into notices. Every service is a fake.
 """
 import json
 import time
+from datetime import date, timedelta
 
 import pytest
 
@@ -80,6 +81,13 @@ def plugin(tmp_path, monkeypatch, request):
     for dock in p.docks.values():
         dock.hide()
     assert p.api.problems == [], p.api.problems
+    # The dock starts with 撮像日時 昨日〜今日 (test_the_period_starts_as_yesterday_to_today); the images here are
+    # 10 to 20 days old, so searched over every day.
+    today = date.today()
+    assert (p.api.image_catalog.acquired_from.text(), p.api.image_catalog.acquired_to.text()) == (
+        (today - timedelta(days=1)).isoformat(), today.isoformat())
+    p.api.image_catalog.acquired_from.clear()
+    p.api.image_catalog.acquired_to.clear()
     yield p, iface, folder, fake, layer
     p.unload()
     QgsProject.instance().removeAllMapLayers()
@@ -91,6 +99,24 @@ def searched(dock):
     dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
     dock.search()
     assert wait_for(lambda: dock.search_button.isEnabled() and dock.model.rowCount() > 0)
+
+
+def test_the_period_starts_as_yesterday_to_today(plugin):
+    """
+    撮像日時 is 昨日〜今日 (this PC's days) when the dock is made (tsudo 2026-12-02 「撮像時間をデフォルトで昨日から今日
+    とかで」): yesterday's and today's images are listed, the day before yesterday's not.
+    """
+    p, _iface, _folder, _fake, layer = plugin
+    dock = p.api.image_catalog
+    now = time.time() * 1000
+    for name, days in (("TODAY", 0), ("YESTERDAY", 1), ("BEFORE", 2)):
+        layer.add({"IMG_ID": name, "ACQ": now - days * DAY, "SENSOR": "S1", "OFF_NADIR": 10, "AZ": 100, "PATH": None},
+                  ring(139.6, 35.5, 139.8, 35.7))
+    dock.yesterday_to_today()
+    today = date.today()
+    assert (dock.acquired_from.text(), dock.acquired_to.text()) == ((today - timedelta(days=1)).isoformat(), today.isoformat())
+    searched(dock)
+    assert sorted(r.id for r in dock.model.records) == ["TODAY", "YESTERDAY"]
 
 
 def test_the_dock_open_at_start_does_not_say_there_is_no_catalog(plugin):
