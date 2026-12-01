@@ -22,7 +22,7 @@ from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.training import sample  # noqa: E402
 from mikage.features.buildings import Buildings  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import REST, add_building_layers  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri  # noqa: E402
@@ -48,7 +48,7 @@ LEDGER = [("BLD-A", "第1格納庫", "使用中", square(LON, LAT, 20)), ("BLD-D
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     fake = FakeEsri()
     add_building_layers(fake, rows=False, only={2, 5})

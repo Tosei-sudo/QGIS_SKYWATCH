@@ -27,9 +27,10 @@ from .flows import (
     now_ms,
 )
 from .model import (
-    NO_BUILDING, UNSEEN, ConfidenceLevel, ListedImage, Observation, ObservationVocabulary, new_object_id, new_observation_id,
+    NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
+from ..listed_image import ListedImage
 from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, values_of, with_states
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite

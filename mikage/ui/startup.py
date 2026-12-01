@@ -11,7 +11,7 @@ from __future__ import annotations
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QObject
 
-from ..qgis_io import settings
+from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.basemap_layer import base_map_layers
 from ..qgis_io.startup_layers import add_startup_layers
 
@@ -38,12 +38,12 @@ class StartupLayers(QObject):
         if not self.pending or self.context.loading:
             return
         self.pending = False
-        if settings.startup_layers_on() and self.context.config.startup_layers and _empty():
+        if map_prefs.startup_layers_on() and self.context.config.startup_layers and _empty():
             self.add(only_if_empty=True)
 
     def _new_project(self) -> None:
         # While the first settings file is being read, that read adds them.
-        if not self.pending and settings.startup_layers_on() and self.context.config.startup_layers and _empty():
+        if not self.pending and map_prefs.startup_layers_on() and self.context.config.startup_layers and _empty():
             self.add(only_if_empty=True)
 
     def close(self) -> None:

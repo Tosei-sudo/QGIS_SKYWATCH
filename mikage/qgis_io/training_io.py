@@ -44,7 +44,7 @@ SAVED_KEY = "training/saved"
 #: The practice server's last port (the data's URLs carry it: the same one again when it is free).
 PORT_KEY = "training/port"
 #: The profile's settings that are data (kept aside while practising, put back after).
-SAVED_KEYS = ("roles", "rolesPending", "role", "plan_reminders", "request_export_folder")
+SAVED_KEYS = ("roles", "rolesPending", "plan_reminders", "request_export_folder")
 #: A base for the data made before the server has a port (moved to the server's when it starts: core/training/server.rebase).
 NO_BASE = "http://127.0.0.1:0"
 

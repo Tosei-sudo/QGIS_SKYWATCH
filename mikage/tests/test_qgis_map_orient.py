@@ -22,7 +22,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsP
 from mikage.features.enhance import Enhance  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import images as image_prefs  # noqa: E402
 from mikage.qgis_io.map_view_io import directions_of, file_directions  # noqa: E402
 from mikage.tests.test_qgis_catalog import plugin, ring, searched  # noqa: E402,F401 (the fixture)
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
@@ -100,7 +100,7 @@ def opened(plugin, monkeypatch):  # noqa: F811 (the fixture imported above)
 
 def test_off_by_default_nothing_changes(opened):
     dock, canvas, records = opened
-    assert not settings.match_crs() and settings.map_orientation() == "north"
+    assert not image_prefs.match_crs() and image_prefs.map_orientation() == "north"
     assert not dock.match_crs.isChecked() and dock.orientation_box.currentData() == "north"
     [layer] = dock.open_records([records["A"]])
     assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 0
@@ -112,7 +112,7 @@ def test_the_map_in_the_images_crs_turned_to_the_look_and_put_back_when_closed(o
     dock, canvas, records = opened
     dock.match_crs.setChecked(True)
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
-    assert settings.match_crs() and settings.map_orientation() == "look"
+    assert image_prefs.match_crs() and image_prefs.map_orientation() == "look"
     [layer] = dock.open_records([records["A"]])
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
     assert QgsProject.instance().crs().authid() == "EPSG:32654"

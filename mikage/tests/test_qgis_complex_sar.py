@@ -190,6 +190,7 @@ def test_settings_file_entry():
 def test_the_plugin_shows_a_sicd_added_in_any_way_as_db(tmp_path, monkeypatch):
     """Added like any layer (Add Layer, drag and drop): converted before the docks see it, its overviews from the dB."""
     from mikage.qgis_io import overviews_io, settings
+    from mikage.qgis_io.prefs import maps as map_prefs
     from mikage.tests.qgis_fakes import FakeIface
 
     monkeypatch.setattr(complex_sar, "default_folder", lambda: str(tmp_path / "cache"))
@@ -198,7 +199,7 @@ def test_the_plugin_shows_a_sicd_added_in_any_way_as_db(tmp_path, monkeypatch):
     config = tmp_path / "config.json"
     config.write_text("{}", encoding="utf-8")
     settings.set_config_source(str(config))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     plugin = small_plugin(FakeIface(), Rendering)
     plugin.initGui()
     try:
@@ -239,6 +240,7 @@ def test_image_rules_choose_the_mode_by_file_name(tmp_path, monkeypatch):
 
     from mikage.core.enhance.rules import image_rules_of
     from mikage.qgis_io import overviews_io, settings
+    from mikage.qgis_io.prefs import maps as map_prefs
     from mikage.tests.qgis_fakes import FakeIface
 
     problems = []
@@ -254,7 +256,7 @@ def test_image_rules_choose_the_mode_by_file_name(tmp_path, monkeypatch):
         {"match": "^amp_", "label": "振幅", "complexImages": "amplitude"},
     ]}), encoding="utf-8")
     settings.set_config_source(str(config))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     iface = FakeIface()
     plugin = small_plugin(iface, Rendering)
     plugin.initGui()

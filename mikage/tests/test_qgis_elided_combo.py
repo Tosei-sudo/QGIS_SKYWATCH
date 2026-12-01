@@ -15,7 +15,7 @@ from qgis.PyQt.QtGui import QFontMetrics, QHelpEvent  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QHBoxLayout, QStyleFactory, QToolTip, QWidget  # noqa: E402
 
 from mikage.features.observations import Observations  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
@@ -126,7 +126,7 @@ def plugin_with(tmp_path):
             made.pop().unload()
         QgsProject.instance().removeAllMapLayers()
         QgsSettings().remove("mikage")
-        settings._set("local_gpkg", str(tmp_path / f"local{len(names)}.gpkg"))
+        qsettings.set_pref("local_gpkg", str(tmp_path / f"local{len(names)}.gpkg"))
         settings.set_recorder("田中")
         iface = FakeIface()
         layers = []

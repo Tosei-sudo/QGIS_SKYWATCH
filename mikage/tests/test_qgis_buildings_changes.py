@@ -21,7 +21,7 @@ from mikage.core import buildings as bl  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.features.buildings import Buildings  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import REST, add_building_layers  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -44,7 +44,7 @@ def square(lon, lat, half_m):
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     fake = FakeEsri()
     add_building_layers(fake, rows=False, only={2, 5})
     ledger, changes = fake.layers[f"{REST}/2"], fake.layers[f"{REST}/5"]

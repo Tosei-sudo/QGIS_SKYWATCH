@@ -13,7 +13,7 @@ import math
 from mikage.core.plan.orbit import R, ecef_of, track_angles, unit
 from mikage.core.request.daily import BUSY, TAKEN
 from mikage.core.request.export import Context, raw_value
-from mikage.core.request.model import in_rings
+from mikage.core.shapes import in_rings
 from mikage.core.request.shots import area_box
 from mikage.core.request.systems import export_systems_of
 from mikage.tests.test_plan import BELOW, T

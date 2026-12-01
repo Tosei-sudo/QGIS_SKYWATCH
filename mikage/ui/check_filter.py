@@ -13,11 +13,9 @@ preset (「計画に入ったもの（採用・要求外）」) ticks its items 
 The box shows what is ticked (「採用・不採用」), shortened to its width, in
 full in its tooltip.
 
-The choice can be kept per user (QgsSettings, `key`): one value as it is
-(as the single-choice filters kept it, so an older plugin still reads it),
+The choice can be kept per user (QgsSettings, `key`): one value as it is,
 several as a JSON list. A 「ビュー」 of a list (ui/list_views.py) keeps it
-as {"checked": [...]}, and still reads what the single-choice box kept
-({"data": ...} / {"text": ...}).
+as {"checked": [...]}.
 """
 from __future__ import annotations
 
@@ -28,7 +26,7 @@ from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import QComboBox, QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStylePainter
 
-from ..qgis_io import settings
+from ..qgis_io import qsettings
 from .docks import plain_tip
 
 #: An item's value, the entry's role (a check box, the first 「すべて」, a preset), a preset's values.
@@ -60,7 +58,7 @@ def kept_values(key: str) -> Optional[list]:
     The values kept under `key` (QgsSettings): [] for all, None when nothing
     was kept. One value is kept as it is, several as a JSON list.
     """
-    text = settings.pref(key, "\0")
+    text = qsettings.pref(key, "\0")
     if text == "\0":
         return None
     if not text:
@@ -78,7 +76,7 @@ def kept_values(key: str) -> Optional[list]:
 def keep_values(key: str, values: Sequence[str]) -> None:
     """Keeps the values ticked under `key` (none: "" for all)."""
     values = [str(v) for v in values]
-    settings.set_pref(key, "" if not values else values[0] if len(values) == 1 else json.dumps(values, ensure_ascii=False))
+    qsettings.set_pref(key, "" if not values else values[0] if len(values) == 1 else json.dumps(values, ensure_ascii=False))
 
 
 class _Delegate(QStyledItemDelegate):
@@ -300,25 +298,9 @@ class CheckFilter(QComboBox):
         return {"checked": [v for v in self.chosen() if isinstance(v, (str, int, float, bool))]}
 
     def set_view_state(self, state) -> None:
-        """Puts a view's choice back: {"checked": [...]}, or what a single-choice box kept ({"data": v} / {"text": t})."""
-        if not isinstance(state, dict):
-            return
-        if isinstance(state.get("checked"), list):
+        """Puts a view's choice back: {"checked": [...]}."""
+        if isinstance(state, dict) and isinstance(state.get("checked"), list):
             self.choose(state["checked"])
-        elif "data" in state:
-            self.choose([] if state["data"] in (None, "") else [state["data"]])
-        elif "text" in state:
-            text = str(state.get("text", ""))
-            if text == self.all_text:
-                self.choose([])
-                return
-            preset = next((v for t, v in self.presets if t == text), None)
-            if preset is not None:
-                self.choose(list(preset))
-                return
-            value = next((v for t, v, _tip in self._items if t == text), None)
-            if value is not None:
-                self.choose([value])
 
     # --- The list kept open ---------------------------------------------------------------------
 

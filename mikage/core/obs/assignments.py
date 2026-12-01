@@ -32,7 +32,7 @@ from typing import Any, Iterable, Optional, Sequence
 from ..esri import ConflictError, EsriClient, EsriError, fit_value, quote
 from .. import sql
 from ..util import is_number, js_string, ms_of
-from .alerts import EsriSource, esri_source_of
+from ..sources import EsriSource, esri_source_of
 from .model import Observation
 
 #: The states of an assignment; 完了 is done (the image no longer held: anyone may take it again, e.g. a second look).

@@ -42,9 +42,10 @@ from ..file_values import coerce as _coerce, printf
 from ..time_zone import format_time
 from ..json_schema import resolve, validate
 from .alerts import (
-    DEFAULT_FENCE_FIELDS, DEFAULT_PLACE_FIELDS, EsriSource, Geofence, NamedArea, at_least, esri_source_of, inside_rings, of_kinds,
+    DEFAULT_FENCE_FIELDS, DEFAULT_PLACE_FIELDS, Geofence, NamedArea, at_least, inside_rings, of_kinds,
     place_kinds_of, places_of,
 )
+from ..sources import EsriSource, esri_source_of
 from .csv import observations_csv
 from .flows import time_key
 from .geo import to_fixed

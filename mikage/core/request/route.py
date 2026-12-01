@@ -12,7 +12,8 @@ import math
 from typing import Optional, Sequence
 
 from ..plan.api import ANY_KIND, SatelliteSpec
-from .model import ImagingRequest, bbox_of, in_rings
+from .model import ImagingRequest, bbox_of
+from ..shapes import in_rings
 from .systems import ExportSystem
 
 

@@ -17,7 +17,8 @@ from mikage.core.obs.api import area_out, record_out
 from mikage.core.obs.areas import CheckedArea, area_store_of, box_ring
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, joined_image
 from mikage.core.obs.flows import ImageRef, carried_into
-from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS, ListedImage, Observation, ObservationVocabulary, observation_store_of, parse_listed_images, recorded_images
+from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS, Observation, ObservationVocabulary, observation_store_of, parse_listed_images, recorded_images
+from mikage.core.listed_image import ListedImage
 from mikage.core.obs.output import observation_layers
 from mikage.core.obs.satellites import SatelliteChoices, clean, load_satellite_choices, satellite_in_metadata
 from mikage.core.obs.stores import EsriAreaStore, EsriObservationStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore, satellite_supported

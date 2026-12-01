@@ -17,6 +17,7 @@ from qgis.gui import QgsGui  # noqa: E402
 from qgis.PyQt.QtGui import QKeySequence  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
 from mikage.ui import shortcuts  # noqa: E402
 
@@ -38,7 +39,7 @@ def plugin():
     from mikage import classFactory
 
     settings.set_config_source(os.path.join(HERE, "data", "viewer-config.jsonc"))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     iface = FakeIface()
     p = classFactory(iface)
     p.initGui()

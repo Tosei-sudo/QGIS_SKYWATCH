@@ -89,8 +89,8 @@ def test_several_results_recorded_at_once_are_things_of_their_class(book):  # no
 
 
 def test_a_result_near_a_thing_of_the_image_before_continues_it(book):  # noqa: F811
-    s, problems = source(continueRadius=80, candidateRadius=500)
-    assert problems == [] and (s.continue_radius, s.candidate_radius) == (80, 500)
+    s, problems = source()
+    assert problems == []
     a = book.submit(139.7, 35.6, FormValues(object="あおば", kind="船舶 > 支援船", activity="停泊", length="100"))
     book.step(1)
     r = result_of(s, {"attributes": {"OBJECTID": 1, "IMAGE_ID": "d3", "CLS": "ship"}}, "OBJECTID")
@@ -102,8 +102,6 @@ def test_a_result_near_a_thing_of_the_image_before_continues_it(book):  # noqa: 
     assert (first.object_id, first.object_name, first.kind, first.activity, first.length) == (a.object_id, "あおば", "船舶 > 支援船", "停泊", 100)
     assert second.object_id != a.object_id
     assert book.said[-1] == "2 件を記録（継続 1 件）"
-    _, problems = source(continueRadius=-1)
-    assert problems == ["aiResultSources[0] の continueRadius は 0〜100000（m）で指定"]
 
 
 def test_the_kind_of_a_class_found_by_the_plugins_own_detection():
@@ -195,18 +193,14 @@ def test_how_results_are_matched_is_set_in_the_settings_file():
     assert (first.center_in_record, first.kind, first.near) == (True, "sibling", None)
     assert (second.near, second.length_gap, second.heading_gap, second.min_score, second.default) == (50, 0.3, 30, 0.6, False)
     assert second.text == "50 m 以内・同系の分類・長さの差 30% 以内・向きの差 30° 以内・確信度 0.60 以上"
-    # None written: as before rules could be set.
+    # None written: the default judgement.
     r = rules_for(s, parse_config({})[0])
     assert (r.on, r.candidate_radius, r.unique) == (True, 300, True) and [(x.near, x.default) for x in r.rules] == [(50, True)]
-    # A source's own keys win, key by key; the older ones too.
+    # A source's own keys win, key by key.
     own, problems = source(continuation={"rules": [{"recordInAi": True}]})
     assert problems == []
     r = rules_for(own, config)
     assert (r.candidate_radius, r.unique, [x.record_in_ai for x in r.rules]) == (200, False, [True])
-    old, _ = source(continueRadius=80)
-    r = rules_for(old, config)
-    assert [(x.near, x.default) for x in r.rules] == [(80, True)] and r.candidate_radius == 200
-    assert not rules_for(source(candidateRadius=0)[0], config).on
     assert not rules_for(source(continuation=False)[0], config).on
     assert not rules_for(s, parse_config({"aiContinuation": False})[0]).on
     # The plugin's own detections and the tables read back follow aiContinuation.

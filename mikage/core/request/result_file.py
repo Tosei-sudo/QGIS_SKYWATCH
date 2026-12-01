@@ -36,10 +36,6 @@ Columns of one target are joined by a space (a date and a time in two columns:
       "missing": "不採用", "sizeKm": 10
     }
 
-The first (2026-11-09) form of one name per item (`key`, `keySource`,
-`result`, `adopted`, `rejected`, `reason`, `plannedAt`, `timeFormat`,
-`satellite`, `name`, `externalId`, `geometry`) is read as those columns.
-
 A column of target `linkId` holds the 外部連携ID the order file gave the row
 (export source `linkId`, core/request/link_id.py; through a `pattern` when
 the system writes it inside a name, `SW-7K3Q…`): such a row answers the very
@@ -92,10 +88,6 @@ MISSING = (REJECTED, WAITING)
 DEFAULT_ADOPTED = ("採用", "OK", "○", "〇", "1", "TRUE", "YES", "Y", "ACCEPTED", "ADOPTED", "PLANNED")
 DEFAULT_REJECTED = ("不採用", "NG", "×", "✕", "0", "FALSE", "NO", "N", "REJECTED", "DECLINED")
 DEFAULT_WAITING = ("不明", "未定", "保留", "回答待ち", "PENDING", "WAITING", "UNKNOWN", "TBD", "HOLD")
-#: The keys of the first form (one name per item), read as columns.
-LEGACY_KEYS = ("key", "keySource", "result", "adopted", "rejected", "reason", "plannedAt", "timeFormat", "satellite", "name",
-               "externalId", "geometry")
-LEGACY_GEOMETRY = ("wkt", "geojson", "lon", "bbox")
 ENCODINGS = {"utf-8": "utf-8", "utf8": "utf-8", "utf-8-sig": "utf-8-sig", "utf-8-bom": "utf-8-sig",
              "cp932": "cp932", "shift_jis": "cp932", "sjis": "cp932", "shift-jis": "cp932",
              "euc-jp": "euc-jp", "eucjp": "euc-jp", "utf-16": "utf-16", "utf16": "utf-16", "unicode": "utf-16"}
@@ -205,15 +197,6 @@ def _word(v: Any) -> str:
     return _text(v).upper()
 
 
-def _values(v: Any, fallback: tuple) -> tuple:
-    if isinstance(v, list):
-        out = tuple(_word(x) for x in v if isinstance(x, (str, int, float)) and _text(x))
-        return out or fallback
-    if isinstance(v, (str, int, float)) and _text(v):
-        return (_word(v),)
-    return fallback
-
-
 def _words(v: Any) -> Optional[tuple]:
     if isinstance(v, list):
         return tuple(_word(x) for x in v if isinstance(x, (str, int, float, bool)))
@@ -265,43 +248,6 @@ def result_column_of(v: Any, at: str, problems: list[str]) -> Optional[ResultCol
         only=_words(v.get("only")), skip=_words(v.get("skip")))
 
 
-def _legacy_columns(value: dict, at: str, problems: list[str]) -> Optional[list[ResultColumn]]:
-    """The columns of the first form (one name per item)."""
-    key = _column(value.get("key"))
-    if not key:
-        problems.append(f"{at} に key（依頼を表す列）なし")
-        return None
-    source = value.get("keySource", "id")
-    if source not in MATCH_KEYS:
-        problems.append(f"{at}.keySource は id・managementNo・identificationNo・linkId のどれかで指定")
-        source = "id"
-    cols = [ResultColumn(key=key, target=source)]
-    result = _column(value.get("result"))
-    if result:
-        adopted = _values(value.get("adopted"), DEFAULT_ADOPTED)
-        rejected = _values(value.get("rejected"), DEFAULT_REJECTED)
-        words = {w: REJECTED for w in rejected}
-        words.update({w: ADOPTED for w in adopted})
-        cols.append(ResultColumn(key=result, target="result", map=words))
-    time_format = _column(value.get("timeFormat"))
-    for name in ("reason", "plannedAt", "satellite", "name"):
-        if _column(value.get(name)):
-            cols.append(ResultColumn(key=_column(value[name]), target=name, format=time_format if name == "plannedAt" else ""))
-    cols.append(ResultColumn(key=_column(value.get("externalId")) or key, target="externalId"))
-    geometry = value.get("geometry") or {}
-    if not is_record(geometry) or (geometry and not any(k in geometry for k in LEGACY_GEOMETRY)):
-        problems.append(f"{at}.geometry は wkt・geojson・lon と lat・bbox のどれかで指定")
-        geometry = {}
-    if geometry.get("wkt") or geometry.get("geojson"):
-        kind = "wkt" if geometry.get("wkt") else "geojson"
-        cols.append(ResultColumn(key=_column(geometry[kind]), target="geometry", geometry=kind))
-    elif geometry.get("lon") and geometry.get("lat"):
-        cols += [ResultColumn(key=_column(geometry["lon"]), target="centerLon"), ResultColumn(key=_column(geometry["lat"]), target="centerLat")]
-    elif isinstance(geometry.get("bbox"), list) and len(geometry["bbox"]) == 4:
-        cols += [ResultColumn(key=_column(c), target=t) for c, t in zip(geometry["bbox"], ("bboxWest", "bboxSouth", "bboxEast", "bboxNorth"))]
-    return cols
-
-
 def _has_key(cols: Sequence[ResultColumn]) -> bool:
     return any(c.target in MATCH_KEYS for c in cols)
 
@@ -336,38 +282,31 @@ def result_file_of(value: Any, at: str, problems: list[str], zone: TimeZone = UT
         problems.append(f"{at}.sizeKm は正の数（km）で指定")
         size = None
     schema = value.get("schema")
-    new_form = "columns" in value or schema is not None
     columns: list[ResultColumn] = []
-    if new_form:
-        old = [k for k in LEGACY_KEYS if k in value]
-        if old:
-            problems.append(f"{at} の {'・'.join(old)} は columns か schema があるときは使わない（列に書く）")
-        if schema is not None:
-            if fmt != "json":
-                problems.append(f"{at}.schema は format が json のときだけ")
-                schema = None
-            elif not (is_record(schema) or isinstance(schema, str) and schema.strip()):
-                problems.append(f"{at}.schema は JSON Schema かそのファイルのパスで指定")
-                return None
-        if isinstance(value.get("columns"), list):
-            columns = [c for c in (result_column_of(c, f"{at}.columns[{i}]", problems) for i, c in enumerate(value["columns"])) if c]
-        elif "columns" in value:
-            problems.append(f"{at}.columns は配列で指定")
-        if is_record(schema):
-            if not any(c.target == "records" for c in _schema_nodes(schema)):
-                problems.append(f"{at}.schema に x-target: records の配列（結果の一覧）なし")
-                return None
-            if not _has_key(schema_columns(schema)):
-                problems.append(f"{at}.schema に依頼を表すプロパティ（x-target が id・managementNo・identificationNo・linkId）なし")
-                return None
-        elif schema is None and not _has_key(columns):
-            problems.append(f"{at}.columns に依頼を表す列（target が id・managementNo・identificationNo・linkId）なし")
+    if "columns" not in value and schema is None:
+        problems.append(f"{at} に columns（列）か schema（JSON Schema）なし")
+        return None
+    if schema is not None:
+        if fmt != "json":
+            problems.append(f"{at}.schema は format が json のときだけ")
+            schema = None
+        elif not (is_record(schema) or isinstance(schema, str) and schema.strip()):
+            problems.append(f"{at}.schema は JSON Schema かそのファイルのパスで指定")
             return None
-    else:
-        legacy = _legacy_columns(value, at, problems)
-        if legacy is None:
+    if isinstance(value.get("columns"), list):
+        columns = [c for c in (result_column_of(c, f"{at}.columns[{i}]", problems) for i, c in enumerate(value["columns"])) if c]
+    elif "columns" in value:
+        problems.append(f"{at}.columns は配列で指定")
+    if is_record(schema):
+        if not any(c.target == "records" for c in _schema_nodes(schema)):
+            problems.append(f"{at}.schema に x-target: records の配列（結果の一覧）なし")
             return None
-        columns = legacy
+        if not _has_key(schema_columns(schema)):
+            problems.append(f"{at}.schema に依頼を表すプロパティ（x-target が id・managementNo・identificationNo・linkId）なし")
+            return None
+    elif schema is None and not _has_key(columns):
+        problems.append(f"{at}.columns に依頼を表す列（target が id・managementNo・identificationNo・linkId）なし")
+        return None
     link_days = value.get("linkDays", DEFAULT_LINK_DAYS)
     if not (is_number(link_days) and 0 <= link_days <= MAX_LINK_DAYS and float(link_days).is_integer()):
         problems.append(f"{at}.linkDays は 0 から {MAX_LINK_DAYS} の整数（日）で指定")
@@ -377,8 +316,6 @@ def result_file_of(value: Any, at: str, problems: list[str], zone: TimeZone = UT
         problems.append(f"{at}.missing は 不採用・不明 のどちらかで指定")
         missing = None
     size_km = float(size) if size is not None else 10.0
-    if not new_form and is_record(value.get("geometry")) and is_number(value["geometry"].get("sizeKm")) and value["geometry"]["sizeKm"] > 0:
-        size_km = float(value["geometry"]["sizeKm"])
     reverse = {t: {str(w).strip().upper(): k for k, w in m.items() if isinstance(w, (str, int, float))}
                for t, m in (values or {}).items() if t in TARGETS and is_record(m)}
     return ResultFile(

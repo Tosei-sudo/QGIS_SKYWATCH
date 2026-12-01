@@ -29,7 +29,8 @@ from ..core.raster_speed import (
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, RasterSpeedOptions, Change,
     as_bool, as_int, cache_for, qgis_changes, shown, threads_for,
 )
-from . import fast_draw, settings
+from . import fast_draw
+from . import qsettings
 
 THREADS = "GDAL_NUM_THREADS"
 CACHE = "GDAL_CACHEMAX"
@@ -73,16 +74,16 @@ def gdal_version() -> int:
 
 
 def personal_off() -> bool:
-    return settings.pref(OFF_KEY) == "1"
+    return qsettings.pref(OFF_KEY) == "1"
 
 
 def set_personal_off(off: bool) -> None:
-    settings.set_pref(OFF_KEY, "1" if off else "0")
+    qsettings.set_pref(OFF_KEY, "1" if off else "0")
 
 
 def last_options() -> RasterSpeedOptions:
     """The settings file's `rasterSpeed` as last read (the defaults before any)."""
-    text = settings.pref(OPTIONS_KEY)
+    text = qsettings.pref(OPTIONS_KEY)
     if not text:
         return DEFAULT_RASTER_SPEED
     try:
@@ -92,7 +93,7 @@ def last_options() -> RasterSpeedOptions:
 
 
 def remember_options(options: RasterSpeedOptions) -> None:
-    settings.set_pref(OPTIONS_KEY, json.dumps(options.to_json()))
+    qsettings.set_pref(OPTIONS_KEY, json.dumps(options.to_json()))
 
 
 def in_use(options: Optional[RasterSpeedOptions] = None) -> RasterSpeedOptions:
@@ -184,7 +185,7 @@ def qgis_values() -> dict:
 def qgis_changed() -> list[Change]:
     """QGIS's options this plugin changed (and not put back)."""
     try:
-        raw = json.loads(settings.pref(CHANGED_KEY) or "[]")
+        raw = json.loads(qsettings.pref(CHANGED_KEY) or "[]")
     except ValueError:
         return []
     return [c for c in (Change.from_json(v) for v in raw if isinstance(raw, list)) if c is not None]
@@ -221,15 +222,15 @@ def apply_qgis(canvases: Iterable = ()) -> list[Change]:
         _live(change.key, change.after, canvases)
     kept = {c.key: c for c in qgis_changed()}
     kept.update({c.key: c for c in changes})
-    settings.set_pref(CHANGED_KEY, json.dumps([c.to_json() for c in kept.values()]))
-    settings.set_pref(DONE_KEY, "1")
+    qsettings.set_pref(CHANGED_KEY, json.dumps([c.to_json() for c in kept.values()]))
+    qsettings.set_pref(DONE_KEY, "1")
     return changes
 
 
 def apply_qgis_once(options: Optional[RasterSpeedOptions] = None, canvases: Iterable = ()) -> list[Change]:
     """apply_qgis the first time in this profile (when `qgisSettings` and not turned off); [] after."""
     options = in_use(options)
-    if not options.enabled or not options.qgis_settings or settings.pref(DONE_KEY) == "1":
+    if not options.enabled or not options.qgis_settings or qsettings.pref(DONE_KEY) == "1":
         return []
     try:
         return apply_qgis(canvases)
@@ -251,7 +252,7 @@ def revert_qgis(canvases: Iterable = ()) -> list[Change]:
             s.setValue(change.key, change.before)
         _live(change.key, change.before, canvases)
         back.append(change)
-    settings.set_pref(CHANGED_KEY, "[]")
+    qsettings.set_pref(CHANGED_KEY, "[]")
     return back
 
 

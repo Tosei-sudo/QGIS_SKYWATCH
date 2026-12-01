@@ -530,7 +530,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
 
     def postProcessAlgorithm(self, context, feedback) -> dict:  # noqa: N802 (QGIS's name)
         if getattr(self, "_remember", False) and getattr(self, "_path", ""):
-            from ..qgis_io.settings import remember_trained_model
+            from ..qgis_io.prefs.ai import remember_trained_model
 
             remember_trained_model(os.path.splitext(os.path.basename(self._path))[0], self._path)
         return {}

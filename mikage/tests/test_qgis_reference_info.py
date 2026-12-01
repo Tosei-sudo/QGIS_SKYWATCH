@@ -25,7 +25,7 @@ from mikage.core.reference_info import DELETE_ANY, EVENT, OBSERVATION, THING  # 
 from mikage.features.events import Events  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -54,7 +54,7 @@ def box(w, s, e, n):
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     monkeypatch.setenv("USERNAME", "田中")
     config = {"referenceInfo": {"layer": INFOS, "links": LINKS}, "events": {"layer": EVENTS, "links": EVENT_LINKS},

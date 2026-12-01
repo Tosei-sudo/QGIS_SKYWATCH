@@ -8,8 +8,7 @@ Since 2026-11-09 the drafts wait in the 送信待ち outbox of the offline work
 (core/offline.py, kind "draft"), beside the changes made while a server was
 down: one list (ui/outbox_dialog.py) of everything not on the server yet,
 with why, sent the same way (core/obs/offline_stores.upload_drafts), opened
-in the form again, or thrown away. Drafts kept before (QgsSettings, per
-store) are moved there the first time their store is read.
+in the form again, or thrown away.
 
 The record keeps its own id from the first try: a save whose answer was lost
 (the server may hold it) becomes an update when sent again (#73), never a
@@ -104,7 +103,7 @@ def drafts_text(drafts: list[Draft]) -> str:
 
 
 def prefs_key(store_label: str) -> str:
-    """Where a store's drafts were kept before the outbox (book.Prefs / QgsSettings `observations/drafts/<store>`)."""
+    """Where a book without an outbox keeps a store's drafts (book.Prefs, PrefsDrafts)."""
     return f"drafts/{store_label}"
 
 
@@ -145,36 +144,20 @@ class OutboxDrafts:
     """
     Drafts in the 送信待ち outbox (core/offline.py OfflineWork, kind "draft"):
     the item's data is the draft, its op "check" when it needs the person,
-    its note the reason. `prefs` (QgsSettings): where drafts were kept
-    before, moved here the first time a store's drafts are read.
+    its note the reason.
     """
 
-    def __init__(self, work: Any, prefs: Any = None):
+    def __init__(self, work: Any):
         self.work = work
-        self.prefs = prefs
-        self._moved: set[str] = set()
-
-    def _move_old(self, store: str) -> None:
-        if self.prefs is None or store in self._moved:
-            return
-        self._moved.add(store)
-        old = parse_drafts(self.prefs.get(prefs_key(store)))
-        for d in old:
-            self.keep(store, d)
-        if old or self.prefs.get(prefs_key(store)):
-            self.prefs.set(prefs_key(store), "")
 
     def all(self, store: str) -> list[Draft]:
-        self._move_old(store)
         return [d for d in (draft_of(p.data) for p in self.work.pending(KIND, store)) if d is not None]
 
     def get(self, store: str, draft_id: str) -> Optional[Draft]:
-        self._move_old(store)
         p = self.work.item(KIND, store, draft_id)
         return draft_of(p.data) if p is not None else None
 
     def keep(self, store: str, draft: Draft, replaces: Optional[str] = None) -> None:
-        self._move_old(store)
         if replaces and replaces != draft.id:
             self.work.drop(KIND, store, [replaces])
         self.work.keep(KIND, store, draft.id, "check" if draft.needs_check else "retry", draft.to_json(),
@@ -184,7 +167,6 @@ class OutboxDrafts:
             self.work.drop(KIND, store, [p.item_id for p in waiting[:len(waiting) - LIMIT]])
 
     def drop(self, store: str, draft_ids: list[str]) -> int:
-        self._move_old(store)
         return self.work.drop(KIND, store, draft_ids)
 
     def hold(self, store: str, draft: Draft) -> None:

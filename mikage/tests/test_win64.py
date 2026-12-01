@@ -60,30 +60,6 @@ def test_python_s_own_pure_package_comes_first(tmp_path):
     assert not colorsys.__file__.startswith(str(folder))
 
 
-def test_the_folder_left_on_the_path_by_an_older_version_is_taken_off(tmp_path):
-    """The path outlives an update of the plugin: an older version's ext/win64 entry would still expose the DLLs."""
-    folder = tmp_path / "win64"
-    package(folder, "nativepkg_left_for_test", {"__init__.py": b"", "_core.pyd": b"MZ"})
-    sys.path.append(str(folder))
-    sys.path.append(str(folder) + os.sep)
-    win64.add_package("sgp4", str(folder), str(tmp_path / "cache"))  # Any package of the zip, even one it lacks.
-    assert not any(os.path.abspath(p) == str(folder) for p in sys.path if p)
-
-
-def test_a_module_an_older_version_loaded_in_place_is_told(tmp_path):
-    import types
-
-    folder = tmp_path / "win64"
-    told = []
-    win64.set_reporter(lambda text, problem: told.append((text, problem)))
-    module = types.ModuleType("onnxruntime")
-    module.__file__ = str(folder / "onnxruntime" / "__init__.py")
-    assert win64.warn_in_place(module, str(folder))
-    assert told and told[0][1] and "QGIS を閉じて開き直すまで" in told[0][0]
-    module.__file__ = str(tmp_path / "cache" / "onnxruntime-1" / "onnxruntime" / "__init__.py")
-    assert not win64.warn_in_place(module, str(folder))
-
-
 def test_a_package_with_a_dll_is_loaded_from_a_copy_so_qgis_can_replace_the_plugin(tmp_path):
     """A DLL loaded from the plugin's folder stays locked, and QGIS then fails to update or uninstall the plugin."""
     folder, cache = tmp_path / "win64", tmp_path / "cache"

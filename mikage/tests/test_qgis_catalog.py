@@ -20,7 +20,8 @@ from qgis.PyQt.QtCore import QPoint, Qt, QTimer  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.catalog.query import EMPTY_SEARCH  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import images as image_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -44,7 +45,7 @@ def ring(x0, y0, x1, y1):
 @pytest.fixture
 def plugin(tmp_path, monkeypatch, request):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     config = {
         "imageCatalogs": [{"label": "衛星画像", "url": IMAGES, "fields": {
             "id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "angle": "OFF_NADIR", "azimuth": "AZ", "source": "PATH"},
@@ -244,7 +245,7 @@ def test_the_footprints_filled_as_outlines_or_hidden(plugin):
     p, iface, folder, fake, _ = plugin
     dock = p.api.image_catalog
     # Outlines unless chosen otherwise.
-    assert dock.footprint_box.currentData() == "outline" and settings.footprint_style() == "outline"
+    assert dock.footprint_box.currentData() == "outline" and image_prefs.footprint_style() == "outline"
     searched(dock)
     overlay = dock.overlay
     assert overlay.style == "outline"
@@ -258,14 +259,14 @@ def test_the_footprints_filled_as_outlines_or_hidden(plugin):
     assert label._map_point.x() == pytest.approx(139.7)
     # Filled: as before, the id in the middle.
     dock.footprint_box.setCurrentIndex(dock.footprint_box.findData("fill"))
-    assert settings.footprint_style() == "fill" and overlay.style == "fill"
+    assert image_prefs.footprint_style() == "fill" and overlay.style == "fill"
     assert overlay.all.fillColor().alpha() > 0 and overlay.chosen.fillColor().alpha() > 0
     assert overlay.chosen.numberOfVertices() > 0
     [label] = overlay.labels
     assert 35.5 < label._map_point.y() < 35.7
     # Hidden: nothing on the map, the choice and a click on the map still work.
     dock.set_footprint_style("hidden")
-    assert dock.footprint_box.currentData() == "hidden" and settings.footprint_style() == "hidden"
+    assert dock.footprint_box.currentData() == "hidden" and image_prefs.footprint_style() == "hidden"
     assert overlay.all.numberOfVertices() == overlay.chosen.numberOfVertices() == 0 and overlay.labels == []
     assert [r.id for r in dock.chosen()] == ["A"]
     dock._picked(139.72, 35.62, 0.001, True)
@@ -290,7 +291,7 @@ def test_a_local_image_opens_through_the_folder_chosen_and_finds_similar_images(
     asked = []
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: asked.append(mapping.prefix) or str(folder))
     [layer] = dock.open_records([r for r in dock.records if r.id == "A"])
-    assert asked == ["\\\\nas\\images"] and settings.path_folder("\\\\nas\\images") == str(folder)
+    assert asked == ["\\\\nas\\images"] and image_prefs.path_folder("\\\\nas\\images") == str(folder)
     assert layer.isValid() and layer.source().endswith("A.TIF")
     assert layer.customProperty(IMAGE_ID) == "A" and layer.customProperty("satobs/catalog") == "衛星画像"
     assert layer.customProperty("satobs/sensorAzimuth") == 100 and layer.customProperty("satobs/sensorElevation") > 0
@@ -311,7 +312,7 @@ def test_a_local_image_opens_through_the_folder_chosen_and_finds_similar_images(
     assert dock.model.headerData(dock.model.columnCount() - 1, Qt.Orientation.Horizontal) == "重なり"
     assert dock.model.index(0, dock.model.columnCount() - 1).data() == "75%"
     assert dock.overlay.reference.numberOfVertices() > 0
-    assert settings.similar_tolerance()["angle"] == 5
+    assert image_prefs.similar_tolerance()["angle"] == 5
     dock.normal_search()
     assert wait_for(lambda: dock.status.text() == "3 件") and dock.similar.isHidden()
     # Forgetting the folders: in 「設定…」 (tsudo 2026-11-19: the dock's button became 「フォルダを開く」).
@@ -321,7 +322,7 @@ def test_a_local_image_opens_through_the_folder_chosen_and_finds_similar_images(
     dialog = SettingsDialog(p.context)
     assert f"//nas/images → {folder}" in dialog.folders.text() and dialog.clear_folders.isEnabled()
     dialog.clear_folders.click()
-    assert settings.path_folder("\\\\nas\\images") is None
+    assert image_prefs.path_folder("\\\\nas\\images") is None
     assert dialog.folders.text().startswith("なし") and not dialog.clear_folders.isEnabled()
     dialog.close()
 
@@ -435,7 +436,7 @@ def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     monkeypatch.setattr(saved_part.QInputDialog, "getText", staticmethod(lambda *a: ("東京湾", True)))
     dock.ask_save_area()
     assert dock.area_box.currentData() == "saved" and dock.saved_box.currentText() == "東京湾"
-    assert [a.name for a in settings.saved_areas()] == ["東京湾"]
+    assert [a.name for a in image_prefs.saved_areas()] == ["東京湾"]
     # The search goes over it.
     fake.asked.clear()
     dock.search()
@@ -452,7 +453,7 @@ def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     monkeypatch.setattr(saved_part, "ask_no", lambda parent, title, text, **_k: asked.append(text) or False)
     dock.set_drawn([[135.0, 34.0], [135.1, 34.0], [135.1, 34.1]])
     dock.ask_save_area()
-    assert asked and "大阪湾" in asked[0] and settings.saved_areas()[0].ring[0] == (135.1, 34.6)
+    assert asked and "大阪湾" in asked[0] and image_prefs.saved_areas()[0].ring[0] == (135.1, 34.6)
 
     # The area forgotten in the dock: a new dock (QGIS started again) still offers the saved ones.
     dock.set_drawn(None)
@@ -483,9 +484,9 @@ def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     # Deleted (asked first).
     monkeypatch.setattr(saved_part, "ask_no", lambda parent, title, text, **_k: True)
     dock.ask_delete_saved_area()
-    assert [a.name for a in settings.saved_areas()] == ["大阪湾"] and dock.saved_box.currentText() == "大阪湾"
+    assert [a.name for a in image_prefs.saved_areas()] == ["大阪湾"] and dock.saved_box.currentText() == "大阪湾"
     dock.delete_saved_area()
-    assert settings.saved_areas() == [] and not dock.saved_box.isEnabled() and dock.area() is None
+    assert image_prefs.saved_areas() == [] and not dock.saved_box.isEnabled() and dock.area() is None
 
 
 def test_the_list_as_a_layer_with_its_time(plugin):
@@ -1020,7 +1021,7 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
     assert {first.id(), second.id()} <= set(project.mapLayers())
     # On: the next opens, then those opened since it was on close (the one opened before it was turned on stays).
     dock.close_previous.setChecked(True)
-    assert settings.close_previous()
+    assert image_prefs.close_previous()
     tiles = dock.open_records([g])
     assert [l.name() for l in tiles] == ["PAN/a_P.tif", "PAN/b_P.tif"] and first.id() in project.mapLayers()
     tile_ids = [t.id() for t in tiles]
@@ -1052,7 +1053,7 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
     assert one.name() == "G" and root.findGroup("G") is None and project.mapLayer(third_id) is None
     # Off again: nothing closes, and turning it on later does not close what was opened while it was off.
     dock.close_previous.setChecked(False)
-    assert not settings.close_previous()
+    assert not image_prefs.close_previous()
     [fourth] = dock.open_records([a_as("A4")])
     dock.close_previous.setChecked(True)
     [fifth] = dock.open_records([a_as("A5")])
@@ -1099,7 +1100,7 @@ def test_the_map_goes_to_the_images_opened_all_of_them_when_several(plugin, monk
     far = QgsRectangle(-1e6, -1e6, -9e5, -9e5)
     canvas.setExtent(far)
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
-    assert dock.zoom_opened.isChecked() and not dock.zoom_opened.isHidden() and settings.zoom_to_opened()
+    assert dock.zoom_opened.isChecked() and not dock.zoom_opened.isHidden() and image_prefs.zoom_to_opened()
     # One image (A.TIF: 139.6–139.8, 35.5–35.7).
     a = next(r for r in dock.records if r.id == "A")
     [layer] = dock.open_records([a])
@@ -1127,11 +1128,11 @@ def test_the_map_goes_to_the_images_opened_all_of_them_when_several(plugin, monk
     assert canvas.extent() == before
     # Off (kept for the PC): the map is not moved.
     dock.zoom_opened.setChecked(False)
-    assert not settings.zoom_to_opened()
+    assert not image_prefs.zoom_to_opened()
     assert len(dock.open_records([a])) == 1
     assert canvas.extent() == before
     dock.zoom_opened.setChecked(True)
-    assert settings.zoom_to_opened()
+    assert image_prefs.zoom_to_opened()
     # A catalog without image files has no 開く, so no such option either.
     catalog.image_files = False
     dock._show_file_buttons()
@@ -1190,7 +1191,7 @@ def test_a_rewritten_path_is_opened_when_it_is_there_and_the_path_as_written_oth
         {"prefix": "\\\\nas\\images", "label": "画像サーバー"},
     ], problems)
     assert not problems
-    settings.set_path_folder("\\\\nas\\images", str(nas))
+    image_prefs.set_path_folder("\\\\nas\\images", str(nas))
     catalog = catalog_of({"url": IMAGES, "fields": {"id": "IMG_ID", "source": "PATH"}}, problems, 0)
 
     def where(path):
@@ -1237,7 +1238,7 @@ def test_a_rewrite_with_overviews_beside_marks_where_it_found_the_images(tmp_pat
     ], problems)
     assert not problems
     QgsSettings().remove("mikage")
-    settings.set_path_folder("\\\\nas\\img", str(nas))
+    image_prefs.set_path_folder("\\\\nas\\img", str(nas))
     catalog = catalog_of({"url": IMAGES, "fields": {"id": "IMG_ID", "source": "PATH"}}, problems, 0)
 
     def where(path):
@@ -1286,7 +1287,7 @@ def test_open_folders_shows_the_folder_of_the_chosen_images_the_rewritten_one_fi
     assert button.isEnabled()
     button.trigger()
     # A file as written: its folder, the file selected; the NAS prefix's folder chosen first (as 「開く」) and kept.
-    assert asked == ["\\\\nas\\images"] and settings.path_folder("\\\\nas\\images") == str(folder)
+    assert asked == ["\\\\nas\\images"] and image_prefs.path_folder("\\\\nas\\images") == str(folder)
     assert shown == [(str(folder / "2026"), str(folder / "2026" / "A.TIF"))]
     assert dock.status.text() == f"フォルダを開く: {folder / '2026'}"
     # A URL or no place: why; the others still open (each folder once).
@@ -1335,7 +1336,7 @@ def test_open_folders_shows_the_folder_of_the_chosen_images_the_rewritten_one_fi
     dock.open_folders([record(f"S{i}", f"//nas/images/S{i}") for i in range(7)])
     assert len(shown) == 5 and dock.status.text() == "フォルダ 5 件を開く（先頭の 5 件）"
     # No folder chosen for the prefix: nothing opens.
-    settings.clear_path_folders()
+    image_prefs.clear_path_folders()
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: None)
     shown.clear()
     assert dock.open_folders([a]) == [] and shown == []
@@ -1688,7 +1689,7 @@ def test_close_previous_takes_the_images_recorded_without_files_off_the_list(plu
     assert listed() == ["A", "B"] and _footprints(obs) == ["A", "B"]
     # On: those listed before it was turned on stay.
     dock.close_previous.setChecked(True)
-    assert settings.close_previous()
+    assert image_prefs.close_previous()
     dock.record_without_files([c])
     assert listed() == ["A", "B", "C"] and obs.book.current.id == "C"
     rec = obs.book.submit(139.72, 35.62, FormValues(object="船 1", kind="船舶"))

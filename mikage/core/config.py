@@ -34,7 +34,8 @@ from .overviews import DEFAULT_OVERVIEWS, OverviewOptions, overviews_of
 from .raster_speed import DEFAULT_RASTER_SPEED, RasterSpeedOptions, raster_speed_of
 from .local_copy import DEFAULT_LOCAL_COPY, LocalCopyOptions, local_copy_of
 from .complex_images import DEFAULT_MODE as DEFAULT_COMPLEX_MODE, complex_images_of
-from .obs.alerts import AlertSettings, EsriSource, alert_settings_of, level_key_problems
+from .obs.alerts import AlertSettings, alert_settings_of, level_key_problems
+from .sources import EsriSource
 from .obs.assignments import assignment_source_of
 from .obs.glossary import glossary_source_of
 from .image_reviews import review_source_of
@@ -172,8 +173,8 @@ class PluginConfig:
     #: `organizations`: the other side's organisations (組織台帳, TBL_ORGANIZATION) and their links (TBL_ORG_LINK;
     #: core/organizations.py); None: no 組織 dock nor 組織 rows.
     organizations: Optional[OrgSettings] = None
-    #: `sight`: 見通し's tables (openings, targets, footprints, buildings3d) and radius (core/plan/sight_data.py); None: typed in only.
-    #: The ledger's tables (`buildings`) take the place of its footprints, 3D, links and openings.
+    #: `sight`: 見通し's targets and radius (core/plan/sight_data.py), with the ledger's tables (`buildings`: footprints, 3D, links
+    #: and openings); None: typed in only.
     sight: Optional[SightSettings] = None
     #: `interests`: each person's own points and areas of interest (関心地域・地点), on the cards and in their dock.
     interests: Optional[InterestSettings] = None
@@ -472,16 +473,12 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
 
 
 def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[BuildingSettings]) -> Optional[SightSettings]:
-    """
-    `sight` with the building ledger's tables (`buildings`) in the place of
-    its footprints, 3D, links and openings; `sight` as it is without a
-    ledger.
-    """
+    """`sight` with the building ledger's tables (`buildings`: footprints, 3D, links and openings); as it is without a ledger."""
     if buildings is None:
         return sight
     base = sight if sight is not None else SightSettings()
-    return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d or base.buildings3d,
-                   area_links=buildings.area_links or base.area_links, openings=buildings.openings or base.openings)
+    return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d, area_links=buildings.area_links,
+                   openings=buildings.openings)
 
 
 def kind_problems(config: PluginConfig) -> list[str]:

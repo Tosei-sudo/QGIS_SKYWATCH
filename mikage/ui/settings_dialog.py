@@ -27,6 +27,8 @@ from qgis.PyQt.QtWidgets import (
 from ..core import sign_in
 from ..core.obs.api import place_cache
 from ..qgis_io import fast_draw, local_copy_io, overviews_io, raster_speed, settings
+from ..qgis_io.prefs import images as image_prefs
+from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.context import PluginContext
 from . import last_inputs
 from .docks import name_cancel
@@ -98,7 +100,7 @@ class SettingsDialog(QDialog):
         form.addWidget(QLabel(self.tr("記録者")), 1, 0)
         form.addWidget(self.recorder, 1, 1, 1, 2)
         self.startup_layers = QCheckBox(self.tr("起動時と新規プロジェクトで、組織で決めたレイヤーを追加"))
-        self.startup_layers.setChecked(settings.startup_layers_on())
+        self.startup_layers.setChecked(map_prefs.startup_layers_on())
         form.addWidget(self.startup_layers, 2, 1, 1, 2)
         self.cache = QLabel()
         self.cache.setWordWrap(True)
@@ -267,10 +269,10 @@ class SettingsDialog(QDialog):
             return
         n, size = overviews_io.cache_size(folder)
         text = self.tr("{folder}（{n} 件、{mb:.1f} MB）").format(folder=folder, n=n, mb=size / 1048576)
-        if settings.overview_cache_to_clear():
+        if image_prefs.overview_cache_to_clear():
             text += self.tr("。次回起動時に消去")
         self.cache.setText(temp + "\n" + self.tr("控え ") + text if temp else text)
-        self.clear_cache.setEnabled(n > 0 and not settings.overview_cache_to_clear())
+        self.clear_cache.setEnabled(n > 0 and not image_prefs.overview_cache_to_clear())
 
     def _show_copies(self) -> None:
         options = local_copy_io.current
@@ -294,7 +296,7 @@ class SettingsDialog(QDialog):
         self._show_cache()
 
     def _show_folders(self) -> None:
-        folders = settings.path_folders()
+        folders = image_prefs.path_folders()
         if not folders:
             self.folders.setText(self.tr("なし（共有フォルダの画像を開くときに選んだフォルダがここに出る）"))
         else:
@@ -303,7 +305,7 @@ class SettingsDialog(QDialog):
         self.clear_folders.setEnabled(bool(folders))
 
     def _clear_folders(self) -> None:
-        settings.clear_path_folders()
+        image_prefs.clear_path_folders()
         self._show_folders()
 
     def _show_places(self) -> None:
@@ -389,7 +391,7 @@ class SettingsDialog(QDialog):
     def accept(self) -> None:
         self._keep_auth()
         settings.set_recorder(self.recorder.text())
-        settings.set_startup_layers_on(self.startup_layers.isChecked())
+        map_prefs.set_startup_layers_on(self.startup_layers.isChecked())
         if not self.locked and self.source.text().strip() != settings.config_source():
             settings.set_config_source(self.source.text())
             self.context.reload()

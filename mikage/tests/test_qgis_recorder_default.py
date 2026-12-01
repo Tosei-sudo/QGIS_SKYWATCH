@@ -18,7 +18,7 @@ from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsProject, QgsRaster
 from mikage.core import edit_stamp  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.features.rendering import Rendering  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
@@ -78,7 +78,7 @@ def test_the_name_typed_else_the_user_name_else_the_sign_in(monkeypatch):
 @pytest.fixture
 def dock(tmp_path, request):
     QgsProject.instance().removeAllMapLayers()
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     iface = FakeIface()
     # 「設定…」 has 描画の速さ (rendering) too.
     p = small_plugin(iface, Observations, Rendering, request=request)

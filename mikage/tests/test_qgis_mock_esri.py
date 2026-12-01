@@ -17,7 +17,7 @@ APP = start_app()
 from qgis.core import QgsProject, QgsRasterLayer, QgsSettings, QgsVectorLayer  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.network import qgis_transport  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -41,7 +41,7 @@ def plugin(tmp_path, files, monkeypatch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_config_source(str(config))
     # The real network, not the tests' offline client.
     monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(qgis_transport(settings.auth_for)))

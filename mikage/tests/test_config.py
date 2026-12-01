@@ -145,12 +145,6 @@ class TestSensorCatalogs:
 
 
 class TestStationsForecast:
-    def test_the_retired_plan_stores_are_ignored(self):
-        # 撮像計画の保存・追跡 went into 撮像依頼 (2026-11-09); old configs still load.
-        config, problems = parse_config({"planStores": [{"url": "https://gis.example/arcgis/rest/services/Plans/FeatureServer/0"}]})
-        assert problems == []
-        assert not hasattr(config, "plan_stores")
-
     def test_reads_ground_stations_with_a_default_lowest_elevation(self):
         problems = []
         assert ground_stations_of([{"name": "勝浦", "lon": 140.3, "lat": 35.15}, {"lon": 200, "lat": 0}, {"name": "S", "lon": 15.4, "lat": 78.2, "minElevation": 10}], problems) == [

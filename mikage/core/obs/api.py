@@ -25,7 +25,7 @@ from .areas import CheckedArea, box_ring
 from .book import ObservationBook
 from .flows import ObjectFlow, living, time_key
 from .geo import js_round
-from .image_time import parse_time
+from ..time_text import parse_time
 from .model import Observation, quantity_of
 from .report import ReportOptions
 from .scope import RecordQuery
@@ -55,7 +55,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .glossary import Glossary, load_glossary, NO_GLOSSARY, Suggestion, Variant
     from .image_time import image_time
     from .mine import is_mine, my_names
-    from .model import ListedImage, quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
+    from .model import quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
+    from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .output import observation_layers, ObservationLayer
     from .parts import (

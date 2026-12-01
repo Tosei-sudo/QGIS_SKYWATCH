@@ -23,7 +23,7 @@ WATCHES = TableSpec("catalog_watches", None, (Column("WATCH_ID", "TEXT(40)"), Co
                     key="WATCH_ID", description="新着画像の監視条件")
 NOTICES = TableSpec("watch_notices", None, (
     Column("NOTICE_ID", "TEXT"), Column("WATCH_ID", "TEXT(40)"), Column("FOUND", "DOUBLE"), Column("IS_READ", "SMALLINT"), Column("DATA", "TEXT"),
-    # What the lists show (added later: filled from DATA for the rows written before, see WatchStore._fill).
+    # What the lists show.
     Column("WATCH_NAME", "TEXT(255)"), Column("IMAGE_ID", "TEXT"), Column("ACQUIRED", "TEXT"), Column("TAKEN", "DOUBLE"),
     Column("SENSOR", "TEXT"), Column("CATALOG_LABEL", "TEXT(255)"), Column("KIND", "TEXT(20)"), Column("EARLIER", "SMALLINT"),
 ), key="NOTICE_ID", description="新着画像の通知")
@@ -89,24 +89,11 @@ class WatchStore:
         self.gpkg.delete(WATCHES, '"WATCH_ID" = ?', (watch_id,))
         self.gpkg.delete(NOTICES, '"WATCH_ID" = ?', (watch_id,))
 
-    def _fill(self) -> None:
-        """The list's columns of rows written before they were there (or by an older plugin): from their DATA, once."""
-        for fid, data in self.gpkg.select(NOTICES, ("fid", "DATA"), '"IMAGE_ID" IS NULL'):
-            try:
-                n = WatchNotice.from_json(json.loads(data))
-            except (ValueError, KeyError, TypeError):
-                n = None
-            if n is None:
-                self.gpkg.delete(NOTICES, "fid = ?", (fid,))  # unreadable: never listed before either
-                continue
-            self.gpkg.update(NOTICES, _columns(n), "fid = ?", (fid,))
-
     def notices(self) -> list[WatchNotice]:
         """
         The notices, newest first, without their features (`complete` False;
         `complete` reads them): tens of thousands are listed quickly.
         """
-        self._fill()
         out = []
         for (notice_id, watch_id, found, read, watch_name, image_id, acquired, sensor, label, kind, earlier) in self.gpkg.select(
                 NOTICES, _LIST, order=_ORDER):

@@ -24,7 +24,7 @@ from mikage.core.request.groups import NO_GROUP  # noqa: E402
 from mikage.core.request.model import JST, jst_day  # noqa: E402
 from mikage.core.request.place_plans import HEAD, ROW, Place, share_of  # noqa: E402
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS, DEFAULT_SHOT_FIELDS, HistoryRow, history_attributes  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -127,7 +127,7 @@ def test_the_plans_ahead_of_points_clicked_and_a_layer_s_features(plugin):
     dock.show()
     assert wait_for(lambda: dock._loaded and dock.task is None), dock.status.text()
     # Low the first time, so that the map keeps most of the window.
-    assert wait_for(lambda: settings._get("placeSchedule/sized") == "1")
+    assert wait_for(lambda: qsettings.pref("placeSchedule/sized") == "1")
     # Today's and the 13 days after: the old row is not read.
     assert dock.read_days == 14 and {r.day for r in dock.rows} == {(today + timedelta(days=k)).isoformat() for k in (1, 2, 3, 4)}
     assert dock.lanes == [] and "地図で追加" in dock.timeline.empty_text
@@ -150,7 +150,7 @@ def test_the_plans_ahead_of_points_clicked_and_a_layer_s_features(plugin):
     assert [(m.state, m.row.name) for m in dock.lanes[0].marks if m.is_plan] == [("採用", "東京湾"), ("不採用", "東京湾")]
     # Without 依頼の日 ticked, no request's day either.
     assert all(m.is_plan for m in dock.lanes[0].marks)
-    assert json.loads(settings._get("placeSchedule/states")) == ["採用", "不採用"]
+    assert json.loads(qsettings.pref("placeSchedule/states")) == ["採用", "不採用"]
     dock.state_filter.choose([])
     assert ("不採用", "東京湾") in [(m.state, m.row.name) for m in dock.lanes[0].marks if m.is_plan]
     dock.state_filter.choose(dock.state_filter.presets[1][1])
@@ -198,7 +198,7 @@ def test_the_plans_ahead_of_points_clicked_and_a_layer_s_features(plugin):
     dock.days_choice.setCurrentIndex(dock.days_choice.findData(3))
     assert dock.task is None and dock.read_days == reads
     assert [(m.row.name) for m in dock.lanes[0].marks if m.is_plan] == ["東京湾"]
-    assert settings._get("placeSchedule/days") == "3"
+    assert qsettings.pref("placeSchedule/days") == "3"
 
     # The timeline: the tooltip of the plan, a click draws it on the map.
     lay = dock.timeline.lay

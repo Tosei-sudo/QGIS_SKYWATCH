@@ -13,7 +13,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
@@ -29,7 +29,7 @@ LOG = "https://x/arcgis/rest/services/Alerts/FeatureServer/2"
 @pytest.fixture
 def plugin(tmp_path, request):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
 
     iface = FakeIface()
@@ -267,7 +267,7 @@ def test_a_saved_record_meeting_the_conditions_is_said_in_the_message_bar(plugin
 
 
 def test_reported_records_are_highlighted_in_the_table_and_on_the_map(plugin):
-    from mikage.ui.observation_dock import REPORTED_ROW
+    from mikage.ui.obs_dock.common import REPORTED_ROW
 
     p, iface, dock, tmp_path = plugin
     _, log = _setup(p, tmp_path, {"notifyOnSave": False})

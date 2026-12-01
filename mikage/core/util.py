@@ -136,14 +136,6 @@ def formula_safe(text: str) -> str:
     return text
 
 
-def use_legacy_names(fields: dict[str, str], names: set, defaults: dict[str, str], legacy: dict[str, str]) -> None:
-    """Points a role left at its default at the old default name, when the layer has only the old one."""
-    lower = {n.lower() for n in names}
-    for role, old in legacy.items():
-        if fields.get(role) == defaults[role] and defaults[role].lower() not in lower and old.lower() in lower:
-            fields[role] = next(n for n in names if n.lower() == old.lower())
-
-
 def encodable(text: str, encoding: str) -> tuple[str, bool]:
     """
     `text` as a file in `encoding` can hold it: characters it cannot (in

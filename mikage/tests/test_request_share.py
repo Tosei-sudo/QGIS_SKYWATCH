@@ -22,7 +22,8 @@ from mikage.core.request.daily import (
 )
 from mikage.core.request.export import Context, raw_value, render, row_rings
 from mikage.core.request.follow import follow_and_save, follow_up, found_text, next_step
-from mikage.core.request.model import ImagingRequest, bbox_of, day_bounds, in_rings, square_rings
+from mikage.core.request.model import ImagingRequest, bbox_of, day_bounds, square_rings
+from mikage.core.shapes import in_rings
 from mikage.core.request.passes import day_passes
 from mikage.core.request.result_file import read_answers, result_file_of
 from mikage.core.plan.orbit import ecef_of, track_angles, unit

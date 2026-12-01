@@ -3,7 +3,7 @@ What found things continue (core/obs/continuation.py): near, of a like class
 and length, and unconfused is sure; unsure ones are offered; other top
 classes never match; one found thing per thing.
 """
-from mikage.core.obs.continuation import AUTO, CANDIDATE, NEW, Found, class_relation, continuations
+from mikage.core.obs.continuation import AUTO, CANDIDATE, NEW, Found, class_relation, continuations, default_rules
 from mikage.core.obs.flows import CarryOver
 from mikage.core.obs.geo import offset
 from mikage.core.obs.model import Observation
@@ -60,7 +60,7 @@ def test_unsure_ones_are_offered():
     # Another top class: never.
     assert continuations([found(5, "航空機")], carried, TAXA)[0].tier == NEW
     # 0: never without asking.
-    assert continuations([found(1, "船舶", radius=0)], carried, TAXA)[0].tier == CANDIDATE
+    assert continuations([found(1, "船舶", rules=default_rules(0))], carried, TAXA)[0].tier == CANDIDATE
 
 
 def test_two_near_each_other_are_not_sure_and_each_thing_is_matched_once():
@@ -77,7 +77,7 @@ def test_two_near_each_other_are_not_sure_and_each_thing_is_matched_once():
 
 # Rules (aiContinuation, 2026-11-26): what is sure can be set.
 
-from mikage.core.obs.continuation import Rule, Rules, _overlap, _xy, old_rules  # noqa: E402
+from mikage.core.obs.continuation import Rule, Rules, _overlap, _xy  # noqa: E402
 from mikage.core.obs.flows import outline_of  # noqa: E402
 
 
@@ -101,12 +101,12 @@ def ruled(metres: float, kind: str = "船舶", *rules: Rule, ring=None, score=No
 INSIDE = Rule(label="外形の中", center_in_record=True)
 
 
-def test_the_old_rule_is_what_was_sure_before():
-    rules = old_rules(80, 500)
+def test_the_default_rule():
+    rules = default_rules(80, 500)
     assert (rules.candidate_radius, len(rules.rules)) == (500, 1)
     r = rules.rules[0]
     assert (r.near, r.kind, r.length_gap, r.default) == (80, "related", 0.3, True)
-    assert old_rules(0).rules == []
+    assert default_rules(0).rules == []
     out = continuations([found(10, "船舶", 100)], [thing("あおば", "船舶 > 護衛艦", 0, 105)], TAXA)
     # Its note says 「[自動継続]」 as it always did.
     assert out[0].tag == "自動継続" and out[0].pick.rule.default

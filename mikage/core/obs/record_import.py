@@ -27,7 +27,7 @@ from typing import Any, Iterable, Optional, Sequence
 from .. import errors
 from .flows import flows, living, now_ms
 from .geo import get_distance
-from .image_time import parse_time
+from ..time_text import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
 from .parts import PartDef, PartValue, definitions_at, kept_parts, part_columns_of, values_of, values_text
 from .stores import PartsError

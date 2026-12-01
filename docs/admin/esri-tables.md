@@ -83,11 +83,11 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_REFERENCE_LINK`](#tbl_reference_link参考情報の紐付け) | なし | 書き込み | 参考情報とイベント・モノ・観測記録の紐付け（同じ組は 1 行） | `referenceInfo.links` |
 | [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | なし | 書き込み | 分類体系の既知の個体の別名・個体の諸元・参考写真・備考（1 個体 1 行。2026-11-27 に追加） | `observationStores[].taxonomyTable.members` |
 | [`TBL_FEATURE_USE`](#tbl_feature_use機能の使われ方) | なし | 書き込み（行を足すだけ。作成者・更新者の 4 属性は付けない） | 機能の使われ方（日・利用者の符号・機能・どこからごとの回数。2026-11-28 に追加） | `featureUse` |
-| [`TBL_BUILDING_OPENING`](#tbl_building_opening開口部) | ライン（2 点） | 書き込み（計画担当と判読担当） | 見通しの口（扉・窓・軒下・すき間）の線・向き・高さ・開閉（2026-11-29 に追加） | `buildings.openings`（`sight.openings` も） |
+| [`TBL_BUILDING_OPENING`](#tbl_building_opening開口部) | ライン（2 点） | 書き込み（計画担当と判読担当） | 見通しの口（扉・窓・軒下・すき間）の線・向き・高さ・開閉（2026-11-29 に追加） | `buildings.openings` |
 | [`TBL_SIGHT_TARGET`](#tbl_sight_target見通しの対象) | ポイント | 書き込み（計画担当と判読担当） | 見通しで中を見たい点・高さ・見る口・遮蔽物（2026-11-29 に追加） | `sight.targets` |
 | [`TBL_BUILDING`](#tbl_building建物台帳) | ポリゴン | 書き込み（計画担当と判読担当。外形も。取り込みスクリプトも） | 建物台帳: 1 棟 1 行の外形・名前・用途（カテゴリー）・状態・高さ・手で直した項目（2026-11-29 に追加） | `buildings` |
-| [`TBL_BUILDING_3D`](#tbl_building_3d建物の-3d) | マルチパッチ | 書き込み（計画担当と判読担当が「立体の編集」で。ArcGIS Pro・OSM の取り込みも作る） | 建物の 3D（LOD1〜3。LOD3 の扉・窓は壁の穴。2026-11-29 に追加） | `buildings.threeD`（`sight.buildings3d` も） |
-| [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 読み（ArcGIS Pro で編集） | 建物と地名（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地名で 1 行。1 棟が複数の地名に入る。2026-11-29 に追加） | `buildings.areaLinks`（`sight.areaLinks` も） |
+| [`TBL_BUILDING_3D`](#tbl_building_3d建物の-3d) | マルチパッチ | 書き込み（計画担当と判読担当が「立体の編集」で。ArcGIS Pro・OSM の取り込みも作る） | 建物の 3D（LOD1〜3。LOD3 の扉・窓は壁の穴。2026-11-29 に追加） | `buildings.threeD` |
+| [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 読み（ArcGIS Pro で編集） | 建物と地名（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地名で 1 行。1 棟が複数の地名に入る。2026-11-29 に追加） | `buildings.areaLinks` |
 | [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) | ポリゴン（外形を変えた行だけ） | 書き込み（行を足すだけ） | 建物台帳の変更記録（1 属性の変更 1 行。外形の変更は前の外形を形に持つ。2026-11-29 に追加） | `buildings.changes` |
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
@@ -349,7 +349,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `SCENES` | シーン数 | `Integer` | 見積もったシーン数（まとめた撮像は、その行になった依頼に全部。同乗した依頼は 0） | `scenes` |
 | `RESULT` | 結果 | `String(64)` | `採用`（出力した）・`見送り`・`要求外`（システムが依頼なしで計画したもの） | `result` |
 | `REASON` | 理由 | `String(1000)` | 見送り・警告の理由 | `reason` |
-| `OUTPUT_FILE` | 出力ファイル | `String(1000)` | 書き出したファイル（古い既定の `FILE` だけがあるテーブルはそれを使う） | `file` |
+| `OUTPUT_FILE` | 出力ファイル | `String(1000)` | 書き出したファイル | `file` |
 | `CAPTURED` | 撮像結果 | `String(16)` | `未判定`・`撮像済み`・`未撮像` | `captured` |
 | `IMAGE_ID` | 画像ID | `String(255)` | 撮像済みにした画像の ID | `imageId` |
 | `BOOST_DONE` | 繰り上げ済み | `Integer` | 繰り上げを済ませた量 | `boostDone` |
@@ -1009,7 +1009,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_OPENING`（開口部）
 
-見通し（[撮像計画の見通し](../features/plan.md#見通し開口部すき間から中が見える回)）の口: 扉・窓・軒下・すき間など、建物の中や軒下が見える開いたところ（2026-11-29 に追加）。形状は壁に沿った 2 点のライン（口の幅。WGS 84 でも投影座標でもよい）、向きは口が外へ向く方位。ドック「見通し」で「口を描く」（壁に沿って両端、最後に外側をクリック）か、3D の建物の穴（LOD3 の扉・窓）を選んで「口を保存」で足す。計画担当と判読担当が足し・直し・消し、開閉を変える（`sight.edit`）。ドック「建物」は選んだ建物の口を並べる。`buildings.openings`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`sight.openings` も読む）。
+見通し（[撮像計画の見通し](../features/plan.md#見通し開口部すき間から中が見える回)）の口: 扉・窓・軒下・すき間など、建物の中や軒下が見える開いたところ（2026-11-29 に追加）。形状は壁に沿った 2 点のライン（口の幅。WGS 84 でも投影座標でもよい）、向きは口が外へ向く方位。ドック「見通し」で「口を描く」（壁に沿って両端、最後に外側をクリック）か、3D の建物の穴（LOD3 の扉・窓）を選んで「口を保存」で足す。計画担当と判読担当が足し・直し・消し、開閉を変える（`sight.edit`）。ドック「建物」は選んだ建物の口を並べる。`buildings.openings`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1042,7 +1042,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING`（建物台帳）
 
-建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で屋根の形（`ROOF_SHAPE`）のあるものをその形と高さ・軒・棟の向きから作り（扉・窓は `TBL_BUILDING_OPENING` の口を壁の穴にする。3D の行は使わない）、屋根の形も 3D もないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）、PLATEAU（国の 3D 都市モデル）からは `import_buildings.py --plateau`（[PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)。`SOURCE` は「PLATEAU 千代田区 2024年度」、`BASE_ELEVATION` は T.P. の標高。`SOURCE` が「PLATEAU」で始まる建物は OSM の取り込みで上書きしない）。以前の `TBL_BUILDING_FOOTPRINT`（`sight.footprints`）はこの表に置き換えた（`sight.footprints` も読む）。
+建物台帳（2026-11-29 に追加。tsudo「今の見通しに限った建物じゃなくて、ミカゲとして汎用的に建物を管理したい」）。1 棟 1 行で、ほかの表（3D・口・地名の紐付け・変更記録・観測記録）は `BUILDING_ID` でこの表を指す。ドック「建物」で探す・直す・外形を描く（計画担当と判読担当）。直した属性は `MANUAL_FIELDS` に名前が入り、変更は 1 属性 1 行で [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) に残る（今の値はこの表だけ読めばわかる）。取り込みスクリプト（`tools/arcgis/import_buildings.py`）は `MANUAL_FIELDS` にある属性を上書きしない。見通しは、点のまわり（`sight.radius`、既定 300 m）の建物で屋根の形（`ROOF_SHAPE`）のあるものをその形と高さ・軒・棟の向きから作り（扉・窓は `TBL_BUILDING_OPENING` の口を壁の穴にする。3D の行は使わない）、屋根の形も 3D もないものを高さまでの箱にし、`解体済み` の建物を除き、3D の高さが台帳の高さと違う建物は軒と屋根をその差だけ上げ下げする。`buildings`（URL か `{ "url", "fields", "where", "threeD", "areaLinks", "changes", "openings", "viewWidth", "notice" }`、既定は下の名前）。OSM から作るなら `tools/osm_buildings.html` と `tools/arcgis/import_buildings.py`（[OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)）、PLATEAU（国の 3D 都市モデル）からは `import_buildings.py --plateau`（[PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)。`SOURCE` は「PLATEAU 千代田区 2024年度」、`BASE_ELEVATION` は T.P. の標高。`SOURCE` が「PLATEAU」で始まる建物は OSM の取り込みで上書きしない）。以前の `TBL_BUILDING_FOOTPRINT` はこの表に置き換えた。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1065,7 +1065,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_3D`（建物の 3D）
 
-建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読み（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）、計画担当と判読担当がドック「建物」の「立体の編集」で保存すると、台帳の数値と口から作った形を書く（2026-11-30 から。tsudo のカード「プラグインからも書く」）: その建物の行の 1 つを直して（`applyEdits` の更新）ほかの行は消し、行がなければ足す。`SOURCE` は「MIKAGE（数値から）」、`LOD` は 1〜3、`BASE_ELEVATION` は台帳の地面の標高（空は 0）、`SOURCE_DATE` は保存した日時、形は Z つきのマルチパッチ（面のリング、WGS84、Z は地面の標高＋足もとからの高さ）。書くのはサービスが受けるときだけ（レイヤーがマルチパッチ、`capabilities` に Create・Update か Editing がある、`allowGeometryUpdates` が false でない、`BUILDING_ID` がある）。受けないときやサーバーが断ったときは、台帳の数値と口だけ保存して理由を出す。そのときは ArcGIS Pro の `import_buildings.py --from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](../arcgis-setup.md#台帳の数値から-3d-を作り直すarcgis-pro)）。書き込みの表になったので、`create_tables.py` をもう一度実行すると作成者・更新者の 4 属性と編集の権限が付く（サービスで編集を有効にして公開し直す）。ArcGIS Pro・OSM の取り込みで作った行（`SOURCE` が「MIKAGE」で始まらない）のある建物を「立体の編集」で保存するときは、置き換えるか台帳の高さだけ保存するかを聞く。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。台帳（`TBL_BUILDING`）の高さが 3D の高さと違う建物は、見通しで軒と屋根をその差だけ上げ下げする（屋根の形と壁の穴はそのまま）。台帳に屋根の形（`ROOF_SHAPE`）が入っている建物は、3D の行を使わず台帳の数値から形を作る。`buildings.threeD`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`sight.buildings3d` も読む）。OSM から作るなら [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)（扉は穴と `TBL_BUILDING_OPENING` の両方に入り、ドックには開閉のある口として 1 つだけ出る）。PLATEAU からは [PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)（Z は T.P. の標高。LOD3 の扉・窓は壁の切り欠き・穴と `TBL_BUILDING_OPENING` の口）。
+建物の 3D（マルチパッチ、2026-11-29 に追加）。LOD1（箱）・LOD2（屋根の形）・LOD3（扉・窓）。プラグインは読み（`returnZ=true`、`multipatchOption=stripMaterials`。答えないサーバーには付けずに聞き直す）、計画担当と判読担当がドック「建物」の「立体の編集」で保存すると、台帳の数値と口から作った形を書く（2026-11-30 から。tsudo のカード「プラグインからも書く」）: その建物の行の 1 つを直して（`applyEdits` の更新）ほかの行は消し、行がなければ足す。`SOURCE` は「MIKAGE（数値から）」、`LOD` は 1〜3、`BASE_ELEVATION` は台帳の地面の標高（空は 0）、`SOURCE_DATE` は保存した日時、形は Z つきのマルチパッチ（面のリング、WGS84、Z は地面の標高＋足もとからの高さ）。書くのはサービスが受けるときだけ（レイヤーがマルチパッチ、`capabilities` に Create・Update か Editing がある、`allowGeometryUpdates` が false でない、`BUILDING_ID` がある）。受けないときやサーバーが断ったときは、台帳の数値と口だけ保存して理由を出す。そのときは ArcGIS Pro の `import_buildings.py --from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](../arcgis-setup.md#台帳の数値から-3d-を作り直すarcgis-pro)）。書き込みの表になったので、`create_tables.py` をもう一度実行すると作成者・更新者の 4 属性と編集の権限が付く（サービスで編集を有効にして公開し直す）。ArcGIS Pro・OSM の取り込みで作った行（`SOURCE` が「MIKAGE」で始まらない）のある建物を「立体の編集」で保存するときは、置き換えるか台帳の高さだけ保存するかを聞く。面のリング（外側のリングの次の、同じ面の中のリングは穴）と、三角形の面（つないで穴のある面に戻す）のどちらでも読む。**LOD3 の扉・窓は壁の穴（内側のリング）にする**: ドックの「口」に「3D の穴」として出て、選ぶとその向き・幅・高さで窓を作り、「口を保存」で `TBL_BUILDING_OPENING` に足せる。地面まで届く扉は壁のリングの切り欠きではなく穴にする（下端を 0.1 m ほど上げる）。Z は標高（`BASE_ELEVATION` と同じ基準）でも建物の足もとからの高さ（0 から）でもよい。台帳（`TBL_BUILDING`）の高さが 3D の高さと違う建物は、見通しで軒と屋根をその差だけ上げ下げする（屋根の形と壁の穴はそのまま）。台帳に屋根の形（`ROOF_SHAPE`）が入っている建物は、3D の行を使わず台帳の数値から形を作る。`buildings.threeD`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。OSM から作るなら [OSM の建物を取り込む](../arcgis-setup.md#osm-の建物を取り込む建物台帳見通し)（扉は穴と `TBL_BUILDING_OPENING` の両方に入り、ドックには開閉のある口として 1 つだけ出る）。PLATEAU からは [PLATEAU の建物を取り込む](../arcgis-setup.md#plateau-の建物を取り込む建物台帳見通し)（Z は T.P. の標高。LOD3 の扉・窓は壁の切り欠き・穴と `TBL_BUILDING_OPENING` の口）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1078,7 +1078,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_AREA_LINK`（建物と地名の紐付け）
 
-建物とその地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の紐付け（2026-11-29 に追加。tsudo「この地名にはこの建物が関連してるって情報がほしい」）。1 行が 1 棟 × 1 地名で、1 棟が複数の地名に入ってよい（港の中の基地など）。プラグインは読むだけで、ドック「見通し」の「建物」に点のある建物の地名と、まわりの建物の地名ごとの棟数を出す。紐付けは ArcGIS Pro で編集する（取り込みスクリプトも作る）。ドック「建物」は選んだ建物の地名を出す。`buildings.areaLinks`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`sight.areaLinks` も読む）。
+建物とその地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の紐付け（2026-11-29 に追加。tsudo「この地名にはこの建物が関連してるって情報がほしい」）。1 行が 1 棟 × 1 地名で、1 棟が複数の地名に入ってよい（港の中の基地など）。プラグインは読むだけで、ドック「見通し」の「建物」に点のある建物の地名と、まわりの建物の地名ごとの棟数を出す。紐付けは ArcGIS Pro で編集する（取り込みスクリプトも作る）。ドック「建物」は選んだ建物の地名を出す。`buildings.areaLinks`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |

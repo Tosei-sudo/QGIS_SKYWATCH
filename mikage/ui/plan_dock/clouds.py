@@ -14,6 +14,7 @@ from ...core.plan.api import (
 )
 from ...core.plan.api import apply_clouds, fetch_clouds, places_for
 from ...qgis_io import settings
+from ...qgis_io.prefs import plan as plan_prefs
 from ...qgis_io.network import get_bytes
 from ...qgis_io.tasks import run_task
 from .common import _now_ms
@@ -23,7 +24,7 @@ class CloudsPart:
     """撮像計画ドックの雲量."""
 
     def _cloud_toggled(self, on: bool) -> None:
-        settings.set_plan_cloud(on)
+        plan_prefs.set_plan_cloud(on)
         if not self.plan:
             return
         if on:

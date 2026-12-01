@@ -10,9 +10,8 @@ written.
 - TBL_SIGHT_TARGET (points, written): the points to see inside, their height,
   the opening they are seen through, and the obstacle typed in where there
   are no buildings.
-- TBL_BUILDING (polygons, read here; the building ledger, core/buildings.py,
-  2026-11-29 in the place of TBL_BUILDING_FOOTPRINT): footprints and
-  heights, raised to boxes where there is no 3D. A building whose state is
+- TBL_BUILDING (polygons, read here; the building ledger, core/buildings.py):
+  footprints and heights, raised to boxes where there is no 3D. A building whose state is
   解体済み is left out, its 3D too; a 3D building whose height in the ledger
   is not the 3D's own has its eaves and roof moved up or down by the
   difference (tsudo 2026-11-29: 軒と屋根を上げ下げする), its roof's shape and
@@ -29,8 +28,8 @@ written.
   several (a base in a port), a row each (tsudo 2026-11-29).
 
 The settings file's `buildings` (the ledger) gives the footprints, the 3D,
-the links and the openings when it is there (core/config.py), `sight` the
-rest.
+the links and the openings (core/config.py), `sight` the targets and the
+radius.
 
 Both openings and targets are written by those who plan and those who read
 the images (tsudo 2026-11-29: 計画担当と判読担当の両方; core/roles.py
@@ -66,10 +65,6 @@ DEFAULT_OPENING_FIELDS = {
 DEFAULT_TARGET_FIELDS = {
     "id": "TARGET_ID", "name": "TARGET_NAME", "height": "TARGET_HEIGHT_M", "opening": "OPENING_ID", "blockDistance": "BLOCK_DISTANCE_M",
     "blockHeight": "BLOCK_HEIGHT_M", "namedArea": "NAMED_AREA_ID", "note": "NOTE",
-}
-DEFAULT_FOOTPRINT_FIELDS = {
-    "id": "BUILDING_ID", "name": "BUILDING_NAME", "height": "HEIGHT_M", "eave": "EAVE_HEIGHT_M", "base": "BASE_ELEVATION",
-    "source": "SOURCE", "sourceDate": "SOURCE_DATE",
 }
 DEFAULT_BUILDING3D_FIELDS = {
     "id": "BUILDING_ID", "name": "BUILDING_NAME", "lod": "LOD", "base": "BASE_ELEVATION", "source": "SOURCE", "sourceDate": "SOURCE_DATE",
@@ -121,9 +116,9 @@ class SightSettings:
 
 
 def sight_settings_of(value: Any, problems: list[str]) -> Optional[SightSettings]:
-    """`sight`: `{ "openings", "targets", "footprints", "buildings3d", "areaLinks", "radius" }`."""
+    """`sight`: `{ "targets", "radius" }` (the buildings' tables come from `buildings`, core/config.sight_with_buildings)."""
     at = "sight"
-    keys = ("openings", "targets", "footprints", "buildings3d", "areaLinks", "radius")
+    keys = ("targets", "radius")
     if not is_record(value):
         problems.append(f"{at} はオブジェクト（{'・'.join(keys)}）で指定")
         return None
@@ -131,12 +126,8 @@ def sight_settings_of(value: Any, problems: list[str]) -> Optional[SightSettings
         if k not in keys:
             problems.append(f"{at}.{k} は使用できないキー（{'・'.join(keys)}）")
     out = SightSettings()
-    for key, defaults, editable in (("openings", DEFAULT_OPENING_FIELDS, True), ("targets", DEFAULT_TARGET_FIELDS, True),
-                                    ("footprints", DEFAULT_FOOTPRINT_FIELDS, False), ("buildings3d", DEFAULT_BUILDING3D_FIELDS, False),
-                                    ("areaLinks", DEFAULT_AREA_LINK_FIELDS, False)):
-        if value.get(key) is not None:
-            attr = "area_links" if key == "areaLinks" else key
-            setattr(out, attr, esri_source_of(value[key], f"{at}.{key}", defaults, problems, editable=editable))
+    if value.get("targets") is not None:
+        out.targets = esri_source_of(value["targets"], f"{at}.targets", DEFAULT_TARGET_FIELDS, problems, editable=True)
     if "radius" in value:
         raw = value["radius"]
         if is_number(raw) and 10 <= float(raw) <= MAX_RADIUS:

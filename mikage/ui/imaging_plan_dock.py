@@ -34,7 +34,7 @@ from ..core.plan.api import MAX_HORIZON, MAX_SHIPS, ShipState, plan_ships
 from ..core.plan.api import attach, leave_out
 from ..core.request.api import system_names
 from ..core.plan.api import BUILT_IN_DEFAULTS, SatelliteSpec, sample_satellites
-from ..qgis_io import settings
+from ..qgis_io.prefs import plan as plan_prefs
 from ..qgis_io.tasks import run_task
 from . import shortcuts
 from .docks import PluginDock, plain_label
@@ -241,7 +241,7 @@ class ImagingPlanDock(
         options.addRow(label, azimuth)
         self.cloud = QCheckBox()
         self.cloud.setToolTip(self.tr("光学衛星の撮像機会ごとに、その時刻・地点の雲量予報（16 日先まで）を表示。対象の位置を予報サービスへ送信"))
-        self.cloud.setChecked(settings.plan_cloud())
+        self.cloud.setChecked(plan_prefs.plan_cloud())
         self.cloud.toggled.connect(self._cloud_toggled)
         self.max_cloud = QSpinBox()
         self.max_cloud.setRange(-1, 100)

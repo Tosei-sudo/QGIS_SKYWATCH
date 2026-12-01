@@ -23,9 +23,10 @@ from .area_link import rings_moved
 from .model import ImagingRequest
 from .model import day_bounds, jst_day
 from .store import (
-    IMAGE_ARRIVED, HistoryRow, RequestStoreConfig, Saved, esri_rings, history_where, load_history, sync_shots, update_history,
+    IMAGE_ARRIVED, HistoryRow, RequestStoreConfig, Saved, history_where, load_history, sync_shots, update_history,
     update_requests,
 )
+from ..shapes import esri_rings
 
 
 @dataclass

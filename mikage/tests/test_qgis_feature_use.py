@@ -19,7 +19,8 @@ from mikage.core import feature_use as fu  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.training import sample  # noqa: E402
 from mikage.core.training import server as mock_esri  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui import feature_use  # noqa: E402
@@ -41,11 +42,11 @@ def usage(tmp_path):
 
 def start(tmp_path, monkeypatch, config: dict):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     settings.set_config_source(str(path))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     monkeypatch.setattr(PluginContext, "esri", lambda self, background=False: EsriClient(transport))
     from mikage import classFactory
 

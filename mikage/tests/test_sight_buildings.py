@@ -12,7 +12,7 @@ import pytest
 from mikage.core.esri import EsriClient, EsriError
 from mikage.core.plan.sight import SightBox, box_text, elevation_range, is_box, note_of, sees, sight_pass, window_text
 from mikage.core.plan.sight_data import (
-    DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_FOOTPRINT_FIELDS, DEFAULT_OPENING_FIELDS, DEFAULT_TARGET_FIELDS, Opening, SightTarget,
+    DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS, DEFAULT_TARGET_FIELDS, Opening, SightTarget,
     delete_opening, load_buildings, load_openings, load_targets, merge_triangles, multipatch_polygons, opening_rect, save_opening,
     save_target, sight_settings_of, target_from_dict, targets_through,
 )
@@ -137,14 +137,14 @@ def test_the_multipatch_in_either_form():
 
 def test_the_settings():
     problems = []
-    s = sight_settings_of({"openings": f"{REST}/0", "targets": {"url": f"{REST}/1", "fields": {"name": "NAME"}},
-                           "footprints": f"{REST}/2", "buildings3d": f"{REST}/3", "radius": 500}, problems)
-    assert problems == [] and s.radius == 500 and s.targets.fields["name"] == "NAME" and s.has_buildings
+    s = sight_settings_of({"targets": {"url": f"{REST}/1", "fields": {"name": "NAME"}}, "radius": 500}, problems)
+    assert problems == [] and s.radius == 500 and s.targets.fields["name"] == "NAME" and not s.has_buildings
     problems = []
     assert sight_settings_of("x", problems) is None and problems
     problems = []
     s = sight_settings_of({"openings": f"{REST}/0", "radius": 1, "other": 1}, problems)
-    assert len(problems) == 2 and s.radius == 300 and not s.has_buildings
+    # The tables are the building ledger's (`buildings`), not the sight's.
+    assert len(problems) == 3 and "sight.openings は使用できないキー" in problems[0] and s.radius == 300 and not s.has_buildings
 
 
 def _fake():

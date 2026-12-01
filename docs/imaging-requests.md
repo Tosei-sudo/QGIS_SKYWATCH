@@ -732,10 +732,6 @@ unix / unixms はタイムゾーンに関係なく同じ値になる。
 
 `format` がなければ（`iso`）、ISO 8601（`2026-11-10T10:30`・`2026-11-10 10:30:00+09:00`・`…Z`）、`2026/11/10 10:30`・`2026/11/8 9:30`（Excel の書き方）、日付だけ（その日の 0 時）、数字だけ（10 桁 エポック秒・13 桁 エポックミリ秒・8 桁 `20261110`・12 桁 `202611101030`・14 桁 `20261110103000`）、JSON の数（エポック秒かミリ秒）を読む。ゾーンのない時刻はシステムの `timeZone`。
 
-#### はじめの形（2026-11-09）
-
-`key`・`keySource`・`result`・`adopted`・`rejected`・`reason`・`plannedAt`・`timeFormat`・`satellite`・`name`・`externalId`・`geometry`（`{"wkt": 列}`・`{"geojson": 列}`・`{"lon": 列, "lat": 列, "sizeKm": 10}`・`{"bbox": [西, 南, 東, 北 の列]}`）を 1 つずつ書く形も、そのまま読む（中では同じ列にする: `result` の列の `map` は `adopted` → 採用、`rejected` → 不採用、`externalId` がなければ `key` の列）。設定ファイル作成ツールの「列（columns）の形に直す」で書き換えられる。`columns` か `schema` を書いたときは、この形のキーは使わない（そう知らせる）。
-
 突き合わせ（`core/request/adoption.py`）:
 
 1. システム（`system`）の列があれば、取り込むシステムと違う行を読み飛ばす（件数を知らせる）。
@@ -778,7 +774,6 @@ unix / unixms はタイムゾーンに関係なく同じ値になる。
   - 備考: 「撮像計画から: 11/10 10:32 OPT-X 1（オフナディア 12.3°）、…」（最初の 5 回、ほか N 回）。
   - 優先度・依頼者・条件などは、撮像依頼の新規と同じく前回の入力（入力の初期値の記憶）から。
 - 1 件ならふつうの依頼の入力画面、複数ならまとめての入力画面（「撮像計画から臨時依頼（N 件）」）。まとめての画面の期間・衛星・モード・種別は全件を合わせたもので、ここで変えなければ保存する依頼はそれぞれ対象ごとの値、変えれば全件その値。備考は画面の備考のあとに対象ごとの撮像の一覧。
-- 前の版でオフライン中に保存した撮像計画が送られずに残っていれば、送らずに「撮像計画の保存はなくなった…」と知らせる（ステータスバーの「送信待ち」から破棄できる）。古い設定ファイルの `planStores` と `preload` の `savedPlans` は読み飛ばす。
 
 ## 22. 1 ファイルの件数の上限（2026-11-11 追加）
 
@@ -795,7 +790,7 @@ unix / unixms はタイムゾーンに関係なく同じ値になる。
 - ファイル名: `fileName` に `{part}`（1, 2 …）・`{part:%02d}`（01, 02 …）・`{parts}`（ファイルの数）を書けばその番号。`{part}` がなければ、分けた日だけ拡張子の前に `_1`・`_2` … を付ける（1 ファイルに収まる日は付けない）。`{part}` を書いた場合は 1 ファイルの日も `1`。
 - 書き出しの確認画面: ファイルごとに「A システム（2/3）: …（500 件）」。どれか 1 つのファイルがスキーマに合わないシステムは、全部のファイルを書き出さない（そのシステムの依頼は見送り「書き出しに失敗」）。書き込みの途中で失敗したときは、書けたファイルの依頼だけ採用、残りは見送り。
 - 前の書き出しで残っているファイル: 同じフォルダに、その日・そのシステムの名前で番号だけ違うファイル（前に 3 つに分けて今回は 2 つ、分けずに書いたあとに分けた、など）があれば、確認画面に出し、そのシステムのファイルを全部書けたあとに削除する（残すとシステムに二重に渡るため）。`{run}` を名前に入れている場合は書き出しの時刻ごとに名前が違うので対象にならない。同じフォルダに書き出す別のシステムのファイルとも読める名前（システム `ALOS` の 2 番目 `…_ALOS_2.csv` と、システム `ALOS_2` のその日のファイル）は削除しない。
-- 出力履歴: 各依頼の行の `FILE` は、その依頼が入ったファイルの名前。完了のメッセージは「A システム 1234 件（3 ファイル）」。
+- 出力履歴: 各依頼の行の `OUTPUT_FILE` は、その依頼が入ったファイルの名前。完了のメッセージは「A システム 1234 件（3 ファイル）」。
 - 1 日の上限（`limit`）とは別。`limit` はシステムに出す件数そのもの、`maxPerFile` はファイルの分け方だけ。JSON Schema の `maxItems` でシステムの上限が分かる場合も、`maxPerFile` に同じ数を書く（書かないと 1 ファイルに入れて検査で止まる）。
 - 設定ファイル作成ツールの見本も `maxPerFile` で分けて出す（架空の依頼 2 件なので、1 を書くと 2 ファイル）。
 
@@ -1202,7 +1197,7 @@ tsudo「衛星の障害情報を登録できるようにしてほしい 理由�
 - **TLE のない衛星**（件数で詰める）: その日に撮像停止がかかれば使わない。1 日の回数は `on_day` で効く。方向・角度・夜間は分からないので注意だけ。
 - **注意**: 障害のある衛星に割り振った依頼に「衛星の障害あり（…）」（詰め直しで重ねない、`_manual_warning`）。日の注意の先頭に「障害中の衛星: …」（`summary_text`）。手動の採用はそのまま通す。
 - **出した予定**（決定 4）: 変えない。撮像予定で、出力した撮像（不採用・撮像済みを除く）に障害がかかれば衛星と理由を橙色にし「衛星の障害の影響あり（…）」（`handed_hit`。撮像の向き・角度・中心が分かればそれで判定、分からなければ撮像停止だけを確かめ、ほかは「障害中（撮り方が分からず確かめられない）」）。
-- **登録**（決定 3）: メニュー「撮像依頼 ▸ 衛星・システムの障害情報…」（2026-11-24 に「衛星の障害情報…」から改名。ツールバーに置いた前の名前のボタンはそのまま使える、`toolbar_buttons.RENAMED`）。一覧（状態・衛星・センサー・モード・発生・復旧見込み・復旧・影響・理由・メモ、既定は復旧していないものだけ）と 新規・編集・復旧・削除。編集は撮像計画の担当（`outages.edit`）、見るのは撮像を依頼する人も。保存のあと読み直して `PluginContext.set_outages` → `outagesChanged` で撮像計画の衛星の木と撮像予定がすぐ変わる。計算はそのたびに表を読む（読めなければ前に読んだ障害で計算し、理由を出す）。
+- **登録**（決定 3）: メニュー「撮像依頼 ▸ 衛星・システムの障害情報…」（2026-11-24 に「衛星の障害情報…」から改名）。一覧（状態・衛星・センサー・モード・発生・復旧見込み・復旧・影響・理由・メモ、既定は復旧していないものだけ）と 新規・編集・復旧・削除。編集は撮像計画の担当（`outages.edit`）、見るのは撮像を依頼する人も。保存のあと読み直して `PluginContext.set_outages` → `outagesChanged` で撮像計画の衛星の木と撮像予定がすぐ変わる。計算はそのたびに表を読む（読めなければ前に読んだ障害で計算し、理由を出す）。
 
 実装: `core/plan/outages.py`（`Outage`・`attach`・`blocking`・`leave_out`・`on_day`・`stopped`・`handed_hit`・`load_outages`・`save_outage`・`delete_outages`）、`core/plan/satellites.py`（`SatelliteSpec.outages`）、`core/request/passes.py`（`Passes.blocked`・`blocked_on`）、`core/request/daily.py`、`core/request/simulate.py`（`DayResult.outage`）、`qgis_io/context.py`（`read_outages`・`set_outages`・`outagesChanged`）、`ui/outage_dialog.py`、`ui/imaging_plan_dock.py`・`ui/satellite_tree.py`・`ui/plan_file_dock.py`・`ui/limit_sim_dialog.py`・`ui/schedule_dock.py`。テスト: `tests/test_satellite_outages.py`・`tests/test_qgis_outages.py`。
 
@@ -1223,7 +1218,7 @@ tsudo「特に撮像計画系の画面において、状態を複数（例えば
 | 地点ごとの撮像予定 | 採用・要求外・不明・不採用・見送り・依頼の日（「不採用・見送りも」のチェックボックスに代えて） | あり（新規） |
 | 照合…・画像と関連付け… | 撮像の状態: 未撮像・撮像済み・未判定 | — |
 
-- **覚えるもの**: 人ごと（QgsSettings）に次回も同じ。依頼グループは今までと同じ `request_groups/<ドック>`、状態は `requests/status`・`schedule/states`・`plan_files/results`・`placeSchedule/states`（照合の 2 画面は覚えない）。1 つだけなら値をそのまま（前の版のプラグインもそのまま読める）、複数なら JSON の配列で書く。前の版で選んでいたグループはそのまま 1 つチェックした状態になる。地点ごとの撮像予定は、前の「不採用・見送りも」がオンならすべての状態、オフなら「見送り以外」から始まる。
+- **覚えるもの**: 人ごと（QgsSettings）に次回も同じ。依頼グループは今までと同じ `request_groups/<ドック>`、状態は `requests/status`・`schedule/states`・`plan_files/results`・`placeSchedule/states`（照合の 2 画面は覚えない）。1 つだけなら値をそのまま、複数なら JSON の配列で書く。地点ごとの撮像予定は「見送り以外」から始まる。
 - **ビュー**: 撮像依頼の「ビュー」は `{"checked": [...]}` で保存する。前に保存したビュー（`{"data": ...}`・`{"text": ...}`）もそのまま読める（その 1 つをチェック、「すべての〜」ならチェックなし）。
 
 実装: `ui/check_filter.py`（`CheckFilter`・`kept_values`・`keep_values`）、`ui/request_groups.py`（`GroupFilter` は `CheckFilter` を継ぐ）、`core/request/groups.py`（`matches`・`filter_text` が複数を受ける）、`core/request/view.py`（`CandidateFilter.result`・`group` に複数）、`core/request/place_plans.py`（`lanes_of` の `states`・`row_ok`・`request_ok`）、`ui/list_views.py`（`view_state` を持つ欄）。テスト: `tests/test_qgis_check_filter.py` ほか。
@@ -1300,7 +1295,7 @@ tsudo「既存の他に管理できそうなデータ、情報がないか検討
 - **出した予定**: 衛星の障害と同じく変えない。撮像予定で、出した撮像のシステムに受付停止がかかれば「システムの障害の影響あり（受付停止）」とシステムの列を橙色に（`handed_hit(system=)`）。臨時の上限は出したあとの行には印を付けない（どれを減らすかは担当が決める）。ステータスは「衛星の障害の影響あり」「システムの障害の影響あり」「衛星・システムの障害の影響あり」。
 - **名前**: メニュー・画面の題名を「衛星・システムの障害情報」に。一覧の「対象」は衛星名か「システム: SYS-A」。理由・注意は見出しが「システムの…」のとき名前だけ（「システムの障害あり（SYS-A: …）」）。
 
-実装: `core/plan/outages.py`（`Outage.system`・`orders_per_day`・`scenes_per_day`・`for_system`・`system_limits`・`stop_text`・`takes_systems`）、`core/request/route.py`（`system_names`）、`core/request/daily.py`（`day_limit`・`Room.limit`）、`ui/outage_dialog.py`、`ui/schedule_dock.py`、`ui/toolbar_buttons.py`（`RENAMED`）。テスト: `tests/test_system_outages.py`・`tests/test_qgis_outages.py`。
+実装: `core/plan/outages.py`（`Outage.system`・`orders_per_day`・`scenes_per_day`・`for_system`・`system_limits`・`stop_text`・`takes_systems`）、`core/request/route.py`（`system_names`）、`core/request/daily.py`（`day_limit`・`Room.limit`）、`ui/outage_dialog.py`、`ui/schedule_dock.py`、`ui/toolbar_buttons.py`。テスト: `tests/test_system_outages.py`・`tests/test_qgis_outages.py`。
 
 ## 42. 地域の形に合わせる（2026-11-24 追加）
 

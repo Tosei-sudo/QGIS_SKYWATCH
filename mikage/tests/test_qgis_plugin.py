@@ -20,6 +20,7 @@ from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsSettings  # noqa: 
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import maps as map_prefs  # noqa: E402
 from mikage.qgis_io.network import qgis_transport  # noqa: E402
 from mikage.qgis_io.tasks import run_task  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -66,7 +67,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
 
     settings.set_config_source(os.path.join(HERE, "data", "viewer-config.jsonc"))
     # Its `layers` are examples on example.com: not opened here (test_qgis_startup_layers covers them).
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()
@@ -140,7 +141,7 @@ def test_the_settings_file_is_chosen_from_the_menu_only_and_its_problems_go_to_t
     broken = tmp_path / "broken.json"
     broken.write_text('{"imageCatalogs": 1}', encoding="utf-8")
     settings.set_config_source(str(broken))
-    settings.set_startup_layers_on(False)
+    map_prefs.set_startup_layers_on(False)
     iface = FakeIface()
     plugin = classFactory(iface)
     plugin.initGui()

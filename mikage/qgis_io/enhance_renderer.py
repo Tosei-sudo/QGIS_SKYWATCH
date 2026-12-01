@@ -101,17 +101,13 @@ def canceled(feedback) -> bool:
         return True
 
 
-EIGHT_BIT = {Qgis.DataType.Byte}
-if hasattr(Qgis.DataType, "Int8"):
-    EIGHT_BIT.add(Qgis.DataType.Int8)
+EIGHT_BIT = {Qgis.DataType.Byte, Qgis.DataType.Int8}
 
 _NUMPY = {
     Qgis.DataType.Byte: np.uint8, Qgis.DataType.UInt16: np.uint16, Qgis.DataType.Int16: np.int16,
     Qgis.DataType.UInt32: np.uint32, Qgis.DataType.Int32: np.int32,
-    Qgis.DataType.Float32: np.float32, Qgis.DataType.Float64: np.float64,
+    Qgis.DataType.Float32: np.float32, Qgis.DataType.Float64: np.float64, Qgis.DataType.Int8: np.int8,
 }
-if hasattr(Qgis.DataType, "Int8"):
-    _NUMPY[Qgis.DataType.Int8] = np.int8
 
 
 def numpy_type(data_type):

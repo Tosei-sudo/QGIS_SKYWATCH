@@ -19,7 +19,8 @@ from mikage.core.request.bulk import RequestChange  # noqa: E402
 from mikage.core.request.groups import MINE, NO_GROUP  # noqa: E402
 from mikage.core.request.model import jst_day  # noqa: E402
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS, HistoryRow, history_attributes  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import requests as request_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -111,7 +112,7 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     assert dock.model.item(row, 2).text() == "第2班"
 
     box.choose(MINE)
-    assert names(dock) == ["東京湾"] and settings.group_filter("requests") == MINE
+    assert names(dock) == ["東京湾"] and request_prefs.group_filter("requests") == MINE
     box.choose("第2班")
     assert names(dock) == ["大阪湾"]
     box.choose(NO_GROUP)
@@ -123,23 +124,23 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     # Several groups at once (2026-11-16): any of them; kept as a list, also in a view.
     box.choose(["第2班", NO_GROUP])
     assert names(dock) == ["大阪湾", "横浜"] and box.text() == "第2班・グループなし"
-    assert json.loads(settings.group_filter("requests")) == ["第2班", NO_GROUP]
+    assert json.loads(request_prefs.group_filter("requests")) == ["第2班", NO_GROUP]
     assert dock.views.state()["filters"]["group"] == {"checked": ["第2班", NO_GROUP]}
     box.toggle(MINE)
     assert names(dock) == ["大阪湾", "東京湾", "横浜"] and box.chosen() == [MINE, "第2班", NO_GROUP]
-    # A view saved by the single-choice box (before) still applies.
-    dock.views.apply({"filters": {"group": {"data": "第1班"}, "status": {"text": "すべての状態"}}})
+    # A view applied: its ticks; none ticked is all.
+    dock.views.apply({"filters": {"group": {"checked": ["第1班"]}, "status": {"checked": []}}})
     assert names(dock) == ["東京湾"]
-    dock.views.apply({"filters": {"group": {"text": "すべてのグループ"}}})
+    dock.views.apply({"filters": {"group": {"checked": []}}})
     assert len(dock.shown) == 4
     # The status filter too: 停止 and 完了 together.
     dock.status_filter.choose(["停止", "完了"])
     assert dock.shown == []
     dock.status_filter.choose(["有効", "停止"])
-    assert len(dock.shown) == 4 and json.loads(settings._get("requests/status")) == ["有効", "停止"]
+    assert len(dock.shown) == 4 and json.loads(qsettings.pref("requests/status")) == ["有効", "停止"]
     dock.status_filter.choose([])
     box.choose(None)
-    assert len(dock.shown) == 4 and settings.group_filter("requests") == ""
+    assert len(dock.shown) == 4 and request_prefs.group_filter("requests") == ""
     # The request chosen filtered out: no longer chosen, so 「編集…」「削除」 do not act on it unseen (操作性点検 9, 2026-11-23).
     dock._row(next(i for i, r in enumerate(dock.shown) if r.name == "大阪湾"))
     assert dock.chosen.name == "大阪湾" and dock.edit_button.isEnabled() and dock.delete_button.isEnabled()
@@ -203,18 +204,18 @@ def test_the_day_and_the_schedule_filter_by_group(plugin):
     daily = p.api.plan_files
     daily.show()
     daily.group_filter.choose(MINE)
-    assert daily.group_filter.chosen() == [MINE] and settings.group_filter("plan_files") == MINE
+    assert daily.group_filter.chosen() == [MINE] and request_prefs.group_filter("plan_files") == MINE
     # A choice kept from last time is there when the dock opens, before the groups are read.
     from mikage.ui.request_groups import GroupFilter
     again = GroupFilter("plan_files")
     assert again.chosen() == [MINE] and not again.isHidden() and again.passes("") is False
     again.deleteLater()
     # Several kept (a JSON list), and a single one kept by the plugin before (as it is).
-    settings.set_group_filter("plan_files", json.dumps(["第2班", NO_GROUP], ensure_ascii=False))
+    request_prefs.set_group_filter("plan_files", json.dumps(["第2班", NO_GROUP], ensure_ascii=False))
     again = GroupFilter("plan_files")
     assert again.chosen() == ["第2班", NO_GROUP] and again.passes("") and again.passes(" 第2班") and not again.passes("第1班")
     again.deleteLater()
-    settings.set_group_filter("plan_files", MINE)
+    request_prefs.set_group_filter("plan_files", MINE)
     daily.run()
     assert wait_for(lambda: daily.plan is not None and daily.task is None), daily.status.text()
     assert len(daily.plan.candidates) == 4

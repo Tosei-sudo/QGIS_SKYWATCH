@@ -30,7 +30,7 @@ from mikage.core.esri import EsriClient, EsriError  # noqa: E402
 from mikage.core.text_assist import TextModel  # noqa: E402
 from mikage.features.analysis import Analysis  # noqa: E402
 from mikage.features.chat import Chat  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.ai_runtime import AiError  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.text_assist_io import (  # noqa: E402
@@ -67,7 +67,7 @@ def _config(tmp_path, text_assist):
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().clear()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     _config(tmp_path, {"models": {"pc": "models/qwen"}, "tasks": {"chat": "pc"}})
     fake = FakeEsri()
     obs = fake.add_layer(OBS, FakeLayer({"OBS_ID": S, "IMAGE_ID": S, "IMAGE_TIME": D, "OBJECT_ID": S, "KIND": S, "ACTIVITY": S,
@@ -155,10 +155,6 @@ def test_the_entry_shows_only_while_the_task_has_a_model(plugin):
     assert "ミカゲと話す" in p.hidden_entries
     p.context.text_assist.set_enabled(True)
     assert "ミカゲと話す" not in p.hidden_entries
-    # The older データに質問 alone: read as the chat.
-    _config(tmp_path, {"models": {"pc": "models/qwen"}, "tasks": {"dataChat": "pc"}})
-    p.context.reload()
-    assert wait_for(lambda: "ミカゲと話す" not in p.hidden_entries) and dock.chat.offered
 
 
 def test_the_place_names_are_those_of_the_settings_read_now(plugin):

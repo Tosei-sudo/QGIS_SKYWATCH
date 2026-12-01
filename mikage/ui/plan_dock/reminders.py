@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ...core.plan.api import due_reminders, merge_reminders, new_reminders, plan_ics, reminder_of, reminder_text
-from ...qgis_io import settings
+from ...qgis_io.prefs import plan as plan_prefs
 from ...qgis_io.geometry import from_wgs84
 from ..docks import ask_no, save_text
 from .common import _now_ms
@@ -22,7 +22,7 @@ class RemindersPart:
     """撮像計画ドックの通知と予定表."""
 
     def reminders(self) -> list:
-        return [r for r in (reminder_of(v) for v in settings.plan_reminders()) if r is not None]
+        return [r for r in (reminder_of(v) for v in plan_prefs.plan_reminders()) if r is not None]
 
     def count_reminders(self) -> None:
         n = sum(1 for r in self.reminders() if r.time > _now_ms())
@@ -34,7 +34,7 @@ class RemindersPart:
         if not plan or not self.shown:
             return 0
         fresh = new_reminders(self.shown, plan["sats"], plan["targets"], self.remind_minutes.value(), self._rings_of, _now_ms())
-        settings.set_plan_reminders([r.to_json() for r in merge_reminders(self.reminders(), fresh)])
+        plan_prefs.set_plan_reminders([r.to_json() for r in merge_reminders(self.reminders(), fresh)])
         self.count_reminders()
         bar = self.iface.messageBar()
         if fresh:
@@ -47,7 +47,7 @@ class RemindersPart:
         n = len(self.reminders())
         if n and not ask_no(self, self.tr("通知をすべて解除"), self.tr("撮像の通知 {n} 件をすべて解除").format(n=n), yes=self.tr("解除")):
             return
-        settings.set_plan_reminders([])
+        plan_prefs.set_plan_reminders([])
         self.count_reminders()
         self.iface.messageBar().pushInfo(self.tr("撮像計画"), self.tr("撮像の通知をすべて解除"))
 
@@ -58,7 +58,7 @@ class RemindersPart:
         due, rest = due_reminders(kept, now)
         if len(rest) == len(kept):
             return 0
-        settings.set_plan_reminders([r.to_json() for r in rest])
+        plan_prefs.set_plan_reminders([r.to_json() for r in rest])
         for r in due:
             text = reminder_text(r, now)
             QgsMessageLog.logMessage(text, self.tr("撮像計画"), Qgis.MessageLevel.Info)

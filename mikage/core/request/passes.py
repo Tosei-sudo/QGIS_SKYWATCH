@@ -37,7 +37,8 @@ from ..plan.api import Outage, blocking
 from ..plan.api import Orbit, ecef_of, unit
 from ..plan.api import SatelliteSpec
 from ..plan.api import MAX_POINTS, spread_out
-from .model import ImagingRequest, bbox_of, center_of, day_bounds, in_rings, in_window
+from .model import ImagingRequest, bbox_of, center_of, day_bounds, in_window
+from ..shapes import in_rings
 from .route import why_not
 
 #: About how many points sample an area larger than one shot (fewer than the imaging plan's 600: every request,

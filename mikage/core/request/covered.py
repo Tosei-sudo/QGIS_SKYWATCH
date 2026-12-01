@@ -28,7 +28,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Callable, Optional, Sequence
 
-from .model import ImagingRequest, bbox_of, center_of, day_bounds, in_rings
+from .model import ImagingRequest, bbox_of, center_of, day_bounds
+from ..shapes import in_rings
 
 #: The share of an area that counts as taken (as the imaging plan's goal).
 GOAL = 0.95
@@ -206,7 +207,7 @@ def taken_outlines(client, catalog, token: Optional[str], req: ImagingRequest, r
     from ..plan.api import NO_NAMES
     from ..time_query import between_condition, text_sample
     from .follow import fitting_images, image_id_of
-    from .store import esri_rings
+    from ..shapes import esri_rings
 
     names = names or NO_NAMES
     rows = [r for r in rows if r.result == "採用" and r.captured == "撮像済み"]

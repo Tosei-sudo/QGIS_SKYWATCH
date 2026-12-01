@@ -22,6 +22,7 @@ from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.request.model import day_bounds, jst_day  # noqa: E402
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import requests as request_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -225,7 +226,7 @@ def test_requests_dock_form_layers_and_the_day(plugin):
 
     daily.system_filter.setCurrentIndex(daily.system_filter.findData("SYS-A"))
     assert listed() == ["横須賀", "呉"] and daily.room.text() == "表示 2/3 件　A 1/1 件・1 枚"
-    assert settings.plan_file_filter()["system"] == "SYS-A"
+    assert request_prefs.plan_file_filter()["system"] == "SYS-A"
     daily.system_filter.setCurrentIndex(daily.system_filter.findData("SYS-B"))
     assert listed() == ["大阪湾"]
     daily.system_filter.setCurrentIndex(0)
@@ -235,7 +236,7 @@ def test_requests_dock_form_layers_and_the_day(plugin):
     daily.search.setText("大阪")
     assert listed() == ["大阪湾"]
     daily.search.setText("")
-    assert len(listed()) == 3 and daily.room.text().startswith("A ") and settings.plan_file_filter()["system"] == ""
+    assert len(listed()) == 3 and daily.room.text().startswith("A ") and request_prefs.plan_file_filter()["system"] == ""
 
     # 上限シミュレーション: SYS-A at 2 a day takes 呉 too; SYS-B off leaves 大阪湾 without a system. Nothing is written.
     ledger_before = json.dumps(fake.layers[LEDGER].rows, sort_keys=True, default=str)
@@ -299,7 +300,7 @@ def test_requests_dock_form_layers_and_the_day(plugin):
     b = json.load(open(next(x for x in paths if "SYS-B" in x), encoding="utf-8"))
     assert b["tasks"][0]["priority"] == 150 and b["tasks"][0]["from"].endswith("Z")
     assert wait_for(lambda: daily.task is None and len(fake.layers[HISTORY].rows) == 3), daily.status.text()
-    assert settings.request_export_folder() == str(tmp_path / "out")
+    assert request_prefs.request_export_folder() == str(tmp_path / "out")
     assert {r["attributes"]["RESULT"] for r in fake.layers[HISTORY].rows} == {"採用", "見送り"}
     yokosuka = next(x.id for x in dock.requests if x.name == "横須賀")
     assert {r["attributes"]["REQ_ID"]: r["attributes"]["RESULT"] for r in fake.layers[HISTORY].rows}[yokosuka] == "見送り"
@@ -681,7 +682,7 @@ def test_the_form_tells_how_often_the_satellites_can_take_it(plugin):
 
 def test_polygons_of_any_shape_drawn_taken_and_saved(plugin):
     """2026-11-14: a polygon drawn on the map, a multipart feature with a hole taken whole, and the ledger's rings."""
-    from mikage.core.request.model import polygons_of, ring_area
+    from mikage.core.shapes import polygons_of, ring_area
     from mikage.qgis_io.request_layers import layer_rows, requests_layer
 
     p, iface, fake, tmp_path = plugin

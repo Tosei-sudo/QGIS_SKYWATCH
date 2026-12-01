@@ -235,7 +235,7 @@ def test_the_systems_answer_for_one_time():
             HistoryRow("X", T, day, "R1", "SYS", result=TAKEN, object_id=2, occurrence=2, shot_id="X-2"),
             HistoryRow("X", T, day, "R2", "SYS", result=TAKEN, object_id=3, merged_into="R1", shot_id="X-2")]
     requests = [point(1, BELOW, times_min=2), point(2, BELOW)]
-    spec = result_file_of({"key": "ID", "result": "R"}, "x", [])
+    spec = result_file_of({"columns": [{"key": "ID", "target": "id"}, {"key": "R", "target": "result"}]}, "x", [])
     # The time named (occurrenceId): that row, and the request put into its shot.
     answers = [Answer(2, "R1-2", "不採用", keys={"id": "R1-2"}, stated=True)]
     reading = match_answers(answers, rows, requests, "SYS", day, spec, "r.csv")

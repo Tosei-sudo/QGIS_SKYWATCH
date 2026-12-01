@@ -7,7 +7,7 @@ history one row per request with its own area naming its shot (SHOT_ID).
 from __future__ import annotations
 
 from mikage.core.request.export import files_of, render
-from mikage.core.request.model import in_rings
+from mikage.core.shapes import in_rings
 from mikage.core.request.passes import day_passes
 from mikage.core.request.shot_view import companions, shot_text, shot_tip
 from mikage.core.request.store import (

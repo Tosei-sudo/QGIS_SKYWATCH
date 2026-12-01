@@ -19,7 +19,7 @@ from qgis.core import QgsGeometry, QgsPointXY, QgsProject, QgsRasterLayer, QgsSe
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.ai_results_io import RESULTS_OF  # noqa: E402
 from mikage.qgis_io.catalog_io import CATALOG_URL  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
@@ -44,7 +44,7 @@ def box(lon, lat, dx, dy):
 @pytest.fixture
 def plugin(tmp_path, monkeypatch, request):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     # More of the settings file (indirect parameters): "top" its keys, "ships" the first source's.
     more = getattr(request, "param", {})
     config = {"aiResultSources": [

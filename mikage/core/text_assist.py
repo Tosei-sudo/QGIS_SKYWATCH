@@ -32,8 +32,7 @@ takes or leaves:
   (which screen to open and what to put in it, the model only choosing the
   operation and every value read by code; core/text_command.py). A model of
   about 9B (a computer's), or one on an internal server (`url`: an
-  OpenAI-compatible API, e.g. a 27B on a GPU). The older tasks `dataChat`
-  and `command` are still read when `chat` is not given.
+  OpenAI-compatible API, e.g. a 27B on a GPU).
 
 A small model writes well-formed sentences but can get facts wrong, so what
 it writes is checked here: numbers that are not in what it was given are
@@ -156,34 +155,27 @@ HANDOVER_LIMIT = 3000
 TERMS_LIMIT = 30
 
 #: What the model can be asked to do (`textAssist.tasks`), in the order they are listed.
-TASKS = ("tidyNote", "handoverDraft", "noteFields", "searchWords", "summary", "translate", "requestDraft", "chat", "command", "dataChat")
-#: The tasks 「ミカゲと話す」 (chat) took the place of (2026-11-28): read as chat when it is not given.
-OLD_CHAT_TASKS = ("dataChat", "command")
+TASKS = ("tidyNote", "handoverDraft", "noteFields", "searchWords", "summary", "translate", "requestDraft", "chat")
 TASK_LABELS = {"tidyNote": "備考を整える", "handoverDraft": "申し送りの下書き", "noteFields": "項目の提案", "searchWords": "言葉で探す",
-               "summary": "まとめ", "translate": "英訳", "requestDraft": "依頼文から下書き", "chat": "ミカゲと話す",
-               "command": "文で操作（廃止: chat に）", "dataChat": "データに質問（廃止: chat に）"}
+               "summary": "まとめ", "translate": "英訳", "requestDraft": "依頼文から下書き", "chat": "ミカゲと話す"}
 #: The tasks a model of about 3B is meant for: a smaller one is said to be (not refused).
-LARGE_TASKS = frozenset({"noteFields", "searchWords", "summary", "translate", "requestDraft", "command"})
+LARGE_TASKS = frozenset({"noteFields", "searchWords", "summary", "translate", "requestDraft"})
 #: Smaller than this (billions of parameters) is a small model for LARGE_TASKS.
 LARGE_MODEL = 2.0
 #: The tasks a model of about 9B is meant for (2026-11-24, 30 questions: 4B 22, 9B 26, 27B 28 of 30 SQL right).
-CHAT_TASKS = frozenset({"chat", "dataChat"})
+CHAT_TASKS = frozenset({"chat"})
 #: Smaller than this (billions) is a small model for CHAT_TASKS.
 CHAT_MODEL = 6.0
 #: Each task's own: how long it may write (tokens) and its instructions.
 TASK_DEFAULTS: dict[str, tuple[int, str]] = {
     "tidyNote": (160, NOTE_PROMPT), "handoverDraft": (320, HANDOVER_PROMPT), "noteFields": (160, FIELDS_PROMPT),
     "searchWords": (160, SEARCH_PROMPT), "summary": (480, SUMMARY_PROMPT), "translate": (240, TRANSLATE_PROMPT),
-    "requestDraft": (240, REQUEST_PROMPT), "chat": (400, DATA_PROMPT), "command": (24, COMMAND_PROMPT),
-    "dataChat": (400, DATA_PROMPT),
+    "requestDraft": (240, REQUEST_PROMPT), "chat": (400, DATA_PROMPT),
 }
 #: How long the model may write when it chooses an operation in ミカゲと話す (「操作: 名前」).
 COMMAND_TOKENS = 24
 #: How long a server's model may take for one reply (s; `timeoutSeconds`).
 SERVER_TIMEOUT = 300.0
-#: The name of the one model of the shorter settings (`"textAssist": "…"`, or `{ "model": … }`).
-ONE_MODEL = "model"
-
 
 @dataclass(frozen=True)
 class TextModel:
@@ -223,11 +215,11 @@ class TextTask:
     prompt: str
     #: Examples shown before what is asked (input, what it should write); 備考を整える, 申し送りの下書き and 依頼文から下書き only.
     examples: tuple[tuple[str, str], ...] = ()
-    #: 文で操作 only: more words naming an operation on their own ((operation key, words), core/text_command.py).
+    #: chat only: more words naming an operation on their own ((operation key, words), core/text_command.py).
     words: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    #: データに質問 only: the tables offered (SQL names or kinds; empty: those of core/data_chat.KINDS the settings have).
+    #: chat only: the tables offered (SQL names or kinds; empty: those of core/data_chat.KINDS the settings have).
     tables: tuple[str, ...] = ()
-    #: データに質問 only: more rules said to the model (one line each: the organisation's words).
+    #: chat only: more rules said to the model (one line each: the organisation's words).
     rules: tuple[str, ...] = ()
 
     @property
@@ -303,42 +295,13 @@ def _unknown(value: dict, known: Sequence[str], at: str, problems: list[str]) ->
 def text_assist_settings_of(value: Any, problems: list[str]) -> Optional[TextAssistSettings]:
     """
     `textAssist`: `{ models: { 名前: 場所 | { path, threads, gpu } | { url, model, timeoutSeconds } }, tasks: { タスク: 名前 |
-    { model, maxTokens, prompt, examples } }, keepMinutes }`. The shorter one model (a string, or `{ model, threads, maxTokens, handoverMaxTokens,
-    keepMinutes, notePrompt, noteExamples, handoverPrompt }`) is that model given 備考を整える and 申し送りの下書き.
+    { model, maxTokens, prompt, examples } }, keepMinutes }`.
     """
     at = "textAssist"
-    if isinstance(value, str):
-        value = {"model": value}
     if not is_record(value):
-        problems.append(f"{at} は {{ models, tasks }}（モデルの一覧とタスクごとの割り当て）か、モデルの場所（文字列）で指定")
+        problems.append(f"{at} は {{ models, tasks }}（モデルの一覧とタスクごとの割り当て）で指定")
         return None
-    if "models" in value or "tasks" in value:
-        if "model" in value:
-            problems.append(f"{at} の model と models は一緒に使わない（models に名前を付けて書き、tasks で割り当てる）")
-        return _settings_of(value, at, problems)
-    return _one_model_of(value, at, problems)
-
-
-def _one_model_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssistSettings]:
-    """The shorter settings: one model, given 備考を整える and 申し送りの下書き (the first settings, 2026-11-19)."""
-    model = value.get("model")
-    if not isinstance(model, str) or not model.strip():
-        problems.append(f"{at}.model にモデルのフォルダ（genai_config.json のあるフォルダ）か .zip を指定"
-                        "（モデルを使い分けるなら models と tasks）")
-        return None
-    threads = _int_of(value["threads"], f"{at}.threads", 0, 64, problems) if "threads" in value else None
-    note_tokens = _int_of(value["maxTokens"], f"{at}.maxTokens", 16, 2048, problems) if "maxTokens" in value else None
-    handover_tokens = (_int_of(value["handoverMaxTokens"], f"{at}.handoverMaxTokens", 16, 4096, problems)
-                       if "handoverMaxTokens" in value else None)
-    note_prompt = _text_of(value["notePrompt"], f"{at}.notePrompt", problems) if "notePrompt" in value else None
-    handover_prompt = _text_of(value["handoverPrompt"], f"{at}.handoverPrompt", problems) if "handoverPrompt" in value else None
-    examples = _examples_of(value["noteExamples"], f"{at}.noteExamples", problems) if "noteExamples" in value else None
-    _unknown(value, ("model", "threads", "maxTokens", "handoverMaxTokens", "keepMinutes", "notePrompt", "noteExamples",
-                     "handoverPrompt"), at, problems)
-    return TextAssistSettings(
-        (TextModel(ONE_MODEL, model.strip(), threads or 0),),
-        (task_of("tidyNote", ONE_MODEL, note_tokens, note_prompt, examples), task_of("handoverDraft", ONE_MODEL, handover_tokens, handover_prompt)),
-        _keep_minutes(value, at, problems))
+    return _settings_of(value, at, problems)
 
 
 def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssistSettings]:
@@ -405,41 +368,19 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
         elif name == "requestDraft":
             known.append("examples")
             examples = _request_examples_of(t["examples"], f"{where}.examples", problems) if "examples" in t else None
-        elif name in ("chat", "dataChat"):
+        elif name == "chat":
             known += ["examples", "tables", "rules"]
             examples = _chat_examples_of(t["examples"], f"{where}.examples", problems) if "examples" in t else None
         words: tuple = ()
-        if name in ("chat", "command"):
+        if name == "chat":
             known.append("words")
             words = _command_words_of(t["words"], f"{where}.words", problems) if "words" in t else ()
-        tables = _lines_of(t["tables"], f"{where}.tables", "表の名前（TBL_OBSERVATION など）", problems) if name in ("chat", "dataChat") and "tables" in t else ()
-        rules = _lines_of(t["rules"], f"{where}.rules", "決まりの文", problems) if name in ("chat", "dataChat") and "rules" in t else ()
+        tables = _lines_of(t["tables"], f"{where}.tables", "表の名前（TBL_OBSERVATION など）", problems) if name == "chat" and "tables" in t else ()
+        rules = _lines_of(t["rules"], f"{where}.rules", "決まりの文", problems) if name == "chat" and "rules" in t else ()
         _unknown(t, known, where, problems)
         tasks.append(task_of(name, model, tokens, prompt, examples, words, tables, rules))
-    _unknown(value, ("models", "tasks", "keepMinutes", "model"), at, problems)
-    tasks = _chat_of(tasks, at, problems)
+    _unknown(value, ("models", "tasks", "keepMinutes"), at, problems)
     return TextAssistSettings(tuple(models), tuple(tasks), _keep_minutes(value, at, problems))
-
-
-def _chat_of(tasks: list[TextTask], at: str, problems: list[str]) -> list[TextTask]:
-    """
-    「ミカゲと話す」 (chat) took the place of データに質問 (dataChat) and 文で操作 (command), 2026-11-28: when the settings
-    give only those, chat is made of them (dataChat's model, else command's; dataChat's prompt, examples, tables and
-    rules; command's words), and the older ones are told to be written as chat.
-    """
-    old = {t.name: t for t in tasks if t.name in OLD_CHAT_TASKS}
-    if not old:
-        return tasks
-    kept = [t for t in tasks if t.name not in OLD_CHAT_TASKS]
-    if any(t.name == "chat" for t in tasks):
-        problems.append(f"{at}.tasks の {'・'.join(old)} は使わない（chat があるため。ミカゲと話すは chat のモデルで動く）")
-        return kept
-    problems.append(f"{at}.tasks の {'・'.join(old)} は「ミカゲと話す」（chat）にまとめた。chat に書き換えを（いまは chat として読む）")
-    d, c = old.get("dataChat"), old.get("command")
-    base = d or c
-    kept.append(task_of("chat", base.model, d.max_tokens if d else None, d.prompt if d else None, d.examples if d else None,
-                        c.words if c else (), d.tables if d else (), d.rules if d else ()))
-    return kept
 
 
 def _server_model_of(name: str, m: dict, where: str, problems: list[str]) -> Optional[TextModel]:

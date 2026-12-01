@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QApplication, QMenu  # noqa: E402
 
 from mikage.core.esri import EsriClient, EsriError  # noqa: E402
 from mikage.core.events import CLOSED, LinkItem, new_event  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -34,7 +34,7 @@ DAY = 86400000
 @pytest.fixture
 def plugin(tmp_path, monkeypatch):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_recorder("田中")
     config = {
         "imageCatalogs": [{"label": "衛星画像", "url": IMAGES, "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH"}}],
@@ -205,7 +205,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
 
 def test_without_settings_the_dock_says_so(tmp_path):
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     settings.set_config_source("")
 
     iface = FakeIface()

@@ -51,7 +51,8 @@ import numpy as np
 
 from ..esri import EsriClient, EsriError
 from ..util import is_number
-from .alerts import EsriSource, NamedArea, named_area_of, places_of
+from .alerts import NamedArea, named_area_of, places_of
+from ..sources import EsriSource
 
 #: The side of a square (degrees).
 CELL_DEGREES = 1.0

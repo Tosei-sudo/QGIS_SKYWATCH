@@ -24,7 +24,7 @@ from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
 from mikage.core.obs.areas import CheckedArea  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import ai as ai_prefs  # noqa: E402
 from mikage.qgis_io.ai_io import Grid  # noqa: E402
 from mikage.qgis_io.train_io import area_geometries, labels_from_book, windows_of  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
@@ -105,7 +105,7 @@ def test_training_opens_on_the_image_and_the_trained_model(plugin, monkeypatch):
     dock = p.api.ai_results
     model = tmp_path / "harbour2.onnx"
     model.write_bytes(b"onnx")
-    settings.remember_trained_model("harbour2", str(model))
+    ai_prefs.remember_trained_model("harbour2", str(model))
     image = open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
     QgsProject.instance().addMapLayer(detection_layer("d1.tif", [("boat", 0.4, ship_box(139.70, 35.60))], model="学習済み: harbour2"))
     assert wait_for(lambda: len(dock.rows) == 1)

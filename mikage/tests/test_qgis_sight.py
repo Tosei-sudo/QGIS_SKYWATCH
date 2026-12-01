@@ -22,7 +22,7 @@ from mikage.core.plan.api import SIGHT_TEMPLATES, SightBox, elevation_range, squ
 from mikage.core.request.store import DEFAULT_HISTORY_FIELDS, DEFAULT_REQUEST_FIELDS  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -42,7 +42,7 @@ PLACE = (139.0, 35.0)
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setenv("USERNAME", "tsudo")
     fake = FakeEsri()
     types = {n: S for n in DEFAULT_REQUEST_FIELDS.values()}

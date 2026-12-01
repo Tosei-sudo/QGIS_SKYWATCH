@@ -23,8 +23,9 @@ from mikage.core.obs.flows import (
 )
 from mikage.core.obs.geo import bearing, get_distance, offset
 from mikage.core.obs.model import (
-    ConfidenceLevel, ListedImage, Observation, observation_store_of, parse_listed_images, recorded_images, vocabulary_of,
+    ConfidenceLevel, Observation, observation_store_of, parse_listed_images, recorded_images, vocabulary_of,
 )
+from mikage.core.listed_image import ListedImage
 from mikage.core.obs.report import ReportContext, ReportOptions, report_file_name, report_html, select_for_report
 from mikage.core.obs.stores import (
     EsriAreaStore, EsriObservationStore, EsriTaxonomyStore, LocalAreaStore, LocalObservationStore, LocalPhotoStore,

@@ -8,9 +8,8 @@ Every image matching a watch is listed, those already there when it was set
 too (tsudo, 2026-11-18: 「条件に合うやつはすべからく過去も未来もカードテーブルに」):
 the watch's first check reads them all (`past`), as notices already read
 (`earlier`, not announced as new), dated by when they were registered so that
-they sit in their place in time; later checks add the new ones. A watch kept
-before this had its past read on its next check; an area added or changed has
-the images already over it read the same way.
+they sit in their place in time; later checks add the new ones. An area added
+or changed has the images already over it read the same way.
 
 QGIS checks while it is open, as it starts (for what came while it was
 closed) and every `watchInterval` minutes. Watches and notices are kept in
@@ -31,7 +30,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
-from ..sql import since_condition  # noqa: F401 (read from here too)
+from ..sql import since_condition
 from ..util import js_string, new_id, time_of
 from .config import CatalogConfig
 from .query import EMPTY_SEARCH, CatalogSearch, FieldTypes, where_of
@@ -92,9 +91,8 @@ class CatalogWatch:
     seen: list[str] = field(default_factory=list)
     #: The layer the areas were taken from (a copy of its features' shapes when taken), see `layer_origin`; None otherwise.
     area_layer: Optional[dict[str, Any]] = None
-    #: The images already there still to be read (by its next check): `{"areas": [...] or None (all), "before": ms or None}`
-    #: (`before`: only those registered before it, for a watch kept before the past was read); None once read.
-    past: Optional[dict[str, Any]] = field(default_factory=lambda: {"areas": None, "before": None})
+    #: The images already there still to be read (by its next check): `{"areas": [...] or None (all)}`; None once read.
+    past: Optional[dict[str, Any]] = field(default_factory=lambda: {"areas": None})
     #: How many images already there were left out when the past was read (more than MAX_NOTICES); 0 normally.
     past_left: int = 0
 
@@ -107,7 +105,6 @@ class CatalogWatch:
             "areas": self.areas, "enabled": self.enabled, "created": self.created, "lastChecked": self.last_checked,
             "lastTried": self.last_tried, "lastError": self.last_error, "seen": self.seen,
             **({"areaLayer": self.area_layer} if self.area_layer else {}),
-            # Always written: a watch without it was kept before the past was read (see from_json).
             "past": self.past, **({"pastLeft": self.past_left} if self.past_left else {}),
         }
 
@@ -124,28 +121,20 @@ class CatalogWatch:
 
 
 def _past_from(d: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """
-    The past still to be read: a watch kept before it was read (no `past`)
-    has the images registered before it was set read (those after came as notices).
-    """
-    if "past" not in d:
-        created = float(d.get("created") or 0)
-        return {"areas": None, "before": created or None}
+    """The past still to be read (None once read)."""
     past = d.get("past")
     if not isinstance(past, dict):
         return None
     areas = past.get("areas")
-    before = past.get("before")
-    return {"areas": list(areas) if isinstance(areas, list) else None,
-            "before": float(before) if isinstance(before, (int, float)) and not isinstance(before, bool) else None}
+    return {"areas": list(areas) if isinstance(areas, list) else None}
 
 
 def more_past(past: Optional[dict[str, Any]], areas: Optional[Sequence[dict]]) -> dict[str, Any]:
     """The past still to be read with `areas` more (None: all the watch's areas)."""
     if areas is None or (past is not None and past.get("areas") is None):
-        return {"areas": None, "before": None}
+        return {"areas": None}
     have = list(past["areas"]) if past else []
-    return {"areas": join_areas(have, areas), "before": None}
+    return {"areas": join_areas(have, areas)}
 
 
 #: The watch area kinds by the key of their coordinates, with the Esri geometry type of more than one point.
@@ -367,9 +356,8 @@ def read_past(watch: CatalogWatch, ask: EsriAsk, cancelled: Optional[Callable[[]
     a time): every service answers that, and nothing depends on ordering or
     paging. One that refuses ids is asked plainly (what one answer holds).
     """
-    past = watch.past or {"areas": None, "before": None}
+    past = watch.past or {"areas": None}
     areas = past.get("areas")
-    before = past.get("before")
     catalog = watch.catalog
     url = f"{catalog.url}/query"
     size = PAST_CHUNK
@@ -424,8 +412,6 @@ def read_past(watch: CatalogWatch, ask: EsriAsk, cancelled: Optional[Callable[[]
         if key in out:
             continue
         t = _registered(feature, catalog)
-        if before is not None and not math.isnan(t) and t >= before:
-            continue  # came after the watch was set: a notice then (or deleted since)
         found = watch.created if math.isnan(t) else min(t, watch.last_checked or watch.created)
         out[key] = _notice_of(watch, key, feature, found, earlier=True)
     notices = sorted(out.values(), key=lambda n: (n.found, _taken(n)), reverse=True)

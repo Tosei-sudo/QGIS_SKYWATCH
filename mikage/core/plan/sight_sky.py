@@ -1,7 +1,7 @@
 """
 見通しの窓を建物から作る (tsudo, 2026-11-29: 「すべて作業して」; the 見通し
 design's steps 3 and 4): the sky seen from a point among buildings, their
-footprints raised to their heights (平面形と高さ, TBL_BUILDING_FOOTPRINT) or
+footprints raised to their heights (平面形と高さ, TBL_BUILDING) or
 their own 3D faces (マルチパッチ, TBL_BUILDING_3D), as cells of AZ_STEP ×
 EL_STEP degrees (天空図). A cell is seen when the line from the point in its
 middle direction meets no face.

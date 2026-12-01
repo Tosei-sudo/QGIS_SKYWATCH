@@ -11,7 +11,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit
 
 from ...core.catalog.api import saved_areas as saved_area_list
-from ...qgis_io import settings
+from ...qgis_io.prefs import images as image_prefs
 from ...qgis_io.geometry import from_wgs84
 from ..docks import ask_no
 from .common import local_now
@@ -22,7 +22,7 @@ class SavedAreasPart:
 
     def saved_areas(self) -> list:
         """The areas saved (newest first)."""
-        return settings.saved_areas()
+        return image_prefs.saved_areas()
 
     def saved_area(self):
         """The saved area chosen (a SavedArea), or None."""
@@ -90,7 +90,7 @@ class SavedAreasPart:
             areas, area = saved_area_list.add_area(self.saved_areas(), name, self.drawn, local_now())
         except ValueError as e:
             return str(e)
-        settings.set_saved_areas(areas)
+        image_prefs.set_saved_areas(areas)
         self._fill_saved_areas(area.id)
         self.area_box.setCurrentIndex(self.area_box.findData("saved"))
         self.status.setText(self.tr("範囲「{name}」を保存。「保存した範囲」から選べる").format(name=area.name))
@@ -119,7 +119,7 @@ class SavedAreasPart:
             areas = saved_area_list.rename_area(self.saved_areas(), area.id, name)
         except ValueError as e:
             return str(e)
-        settings.set_saved_areas(areas)
+        image_prefs.set_saved_areas(areas)
         self._fill_saved_areas(area.id)
         return None
 
@@ -138,7 +138,7 @@ class SavedAreasPart:
         area = self.saved_area()
         if area is None:
             return
-        settings.set_saved_areas(saved_area_list.delete_area(self.saved_areas(), area.id))
+        image_prefs.set_saved_areas(saved_area_list.delete_area(self.saved_areas(), area.id))
         self._fill_saved_areas("")
         self.status.setText(self.tr("範囲「{name}」を削除").format(name=area.name))
 

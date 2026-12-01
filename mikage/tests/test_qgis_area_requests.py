@@ -55,7 +55,7 @@ def plugin(tmp_path, monkeypatch):
     QgsSettings().remove("mikage")
     QgsSettings().remove(qsettings.key(org_areas_panel.ON_MAP_KEY))
     QgsSettings().remove(qsettings.key(TAB_KEY))
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setenv("USERNAME", "tsudo")
     fake = FakeEsri()
     places = fake.add_layer(PLACES, FakeLayer(dict(FIELDS), "esriGeometryPolygon"))

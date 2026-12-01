@@ -23,7 +23,8 @@ from qgis.PyQt.QtWidgets import QPushButton, QTabBar  # noqa: E402
 
 from mikage.core.catalog.watch import WatchNotice  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.prefs import images as image_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -83,7 +84,7 @@ def start(iface):
 def plugin(tmp_path, monkeypatch):
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     write_config(tmp_path, config_of(tmp_path))
     (tmp_path / "ql").mkdir()
     (tmp_path / "img").mkdir()
@@ -171,7 +172,7 @@ def test_the_page_and_the_map_switch_by_tabs(plugin):
     p.central.close(FEED)
     assert p.central.bar is None and iface.stack.indexOf(p.notice_feed) < 0
     assert {grid.itemAt(i).widget(): grid.getItemPosition(i) for i in range(grid.count())} == positions
-    assert settings.central_views() == []
+    assert image_prefs.central_views() == []
 
 
 def test_back_from_the_welcome_page_and_open_again_after_restart(plugin):
@@ -181,7 +182,7 @@ def test_back_from_the_welcome_page_and_open_again_after_restart(plugin):
     p.toggle_notice_feed()
     # QGIS's own page that was in front before.
     assert iface.stack.currentWidget() is iface.welcome
-    assert settings.central_views() == [FEED]
+    assert image_prefs.central_views() == [FEED]
     p.unload()
     assert iface.stack.indexOf(p.notice_feed) < 0 and iface.window.findChild(QTabBar, "MikageCentralTabs") is None
     again = start(iface)
@@ -443,7 +444,7 @@ def test_open_goes_to_the_image_on_the_map(plugin):
     left = set(QgsProject.instance().mapLayers())
     assert not second & left and left == before and b_id in left
     assert sum(layer.source().endswith("B.tif") for layer in QgsProject.instance().mapLayers().values()) == 1
-    assert settings.feed_close_previous()
+    assert image_prefs.feed_close_previous()
 
 
 def test_image_files_on_the_card_checked_or_opened_alone(plugin):
@@ -557,7 +558,7 @@ def test_filters(plugin):
     feed.unread_only.setChecked(False)
     feed.unread_only.setChecked(True)
     assert shown() == ["C", "D"]
-    assert settings.feed_unread_only()
+    assert image_prefs.feed_unread_only()
     feed.unread_only.setChecked(False)
     feed.watch_box.setCurrentIndex(feed.watch_box.findData("v"))
     assert shown() == ["D"]

@@ -76,6 +76,7 @@ from ..core.request.api import (
     orbiting, plan_day, radar_of, shots_of, written_summary,
 )
 from ..qgis_io import settings
+from ..qgis_io.prefs import requests as request_prefs
 from ..qgis_io.geometry import from_wgs84
 from ..qgis_io.network import get_bytes
 from ..qgis_io.request_io import load_schema
@@ -128,7 +129,7 @@ class PlanFileDock(PluginDock):
         #: The candidates the table shows (row → candidate), after the filters.
         self.shown: list = []
         #: The system and series filters kept from last time, until their choices are there.
-        self._kept_filter = settings.plan_file_filter()
+        self._kept_filter = request_prefs.plan_file_filter()
         #: The files last written.
         self.paths: list = []
         #: The 依頼グループ of the store's table, as last read (core/request/groups.py).
@@ -259,7 +260,7 @@ class PlanFileDock(PluginDock):
         layout.addWidget(self.quota_text)
         out = QHBoxLayout()
         out.addWidget(QLabel(self.tr("出力先")))
-        self.folder = QLineEdit(settings.request_export_folder())
+        self.folder = QLineEdit(request_prefs.request_export_folder())
         self.folder.setPlaceholderText(self.tr("出力先が決まっていないシステムのフォルダ"))
         out.addWidget(self.folder, 1)
         browse = QPushButton(self.tr("参照"))
@@ -378,7 +379,7 @@ class PlanFileDock(PluginDock):
         system, series = self.system_filter.currentData(), self.series_filter.currentData()
         kept = _NO_SYSTEM_KEPT if system == NO_SYSTEM else system or ""
         self._kept_filter = {"system": kept, "series": series or ""}
-        settings.set_plan_file_filter(kept, series or "")
+        request_prefs.set_plan_file_filter(kept, series or "")
         if self.plan is not None and self.task is None and self.plan.target != self.target():
             # What the other systems' people wrote is pinned only when another system is written from here.
             self.plan.target = self.target()
@@ -405,7 +406,7 @@ class PlanFileDock(PluginDock):
         if areas is None or self.store is None:
             return None
         key = f"{self.store.url}|{areas.areas.url}"
-        return key, areas, None, settings.area_follow_stamp(key)
+        return key, areas, None, request_prefs.area_follow_stamp(key)
 
     def repository(self) -> ScheduleRepository:
         """The store's reads and writes (データ窓口)."""
@@ -594,7 +595,7 @@ class PlanFileDock(PluginDock):
             if followed is not None and follow is not None:
                 # Kept when nothing was held back (those are tried again at the next 「計算」).
                 if followed.stamp is not None and not (followed.result and followed.result.held):
-                    settings.set_area_follow_stamp(follow[0], followed.stamp, now)
+                    request_prefs.set_area_follow_stamp(follow[0], followed.stamp, now)
             if groups is not None:
                 self.groups = groups
             self.group_filter.set_groups(self.groups, (r.group for r in requests))
@@ -1042,7 +1043,7 @@ class PlanFileDock(PluginDock):
                 problems.append(self.tr("{name} の削除に失敗: {m}").format(name=name, m=errors.describe(error)[0]))
         self.paths = paths
         if fallback:
-            settings.set_request_export_folder(fallback)
+            request_prefs.set_request_export_folder(fallback)
         repo = self.repository()
         # A request taken for a system whose file was not written is kept as 見送り, its raise left for later.
         run_id = new_run_id()

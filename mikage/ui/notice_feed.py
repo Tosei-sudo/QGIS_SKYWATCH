@@ -54,6 +54,7 @@ from ..core.catalog.api import WatchNotice
 from ..core.interests import section_lines
 from ..core.named_areas import section_lines as org_section_lines
 from ..qgis_io import settings
+from ..qgis_io.prefs import images as image_prefs
 from ..core.catalog.api import PathError
 from ..qgis_io.catalog_io import RecordImages, close_layers, footprint, layers_extent, record_files
 from ..qgis_io.thumbnails import CardWork, cached, fetch, prune
@@ -666,14 +667,14 @@ class NoticeFeed(QWidget):
         self.watch_box.currentIndexChanged.connect(lambda _i: self._filter())
         bar.addWidget(self.watch_box)
         self.unread_only = QCheckBox(self.tr("未読のみ"))
-        self.unread_only.setChecked(settings.feed_unread_only())
+        self.unread_only.setChecked(image_prefs.feed_unread_only())
         self.unread_only.toggled.connect(self._unread_only_toggled)
         bar.addWidget(self.unread_only)
         self.close_previous = QCheckBox(self.tr("前の画像を閉じる"))
         self.close_previous.setToolTip(self.tr("「開く」で画像を開いたら、その前にここから開いた画像のレイヤーをプロジェクトから外す"
                                                "（順に見ていくときに。PC ごとに記憶）"))
-        self.close_previous.setChecked(settings.feed_close_previous())
-        self.close_previous.toggled.connect(settings.set_feed_close_previous)
+        self.close_previous.setChecked(image_prefs.feed_close_previous())
+        self.close_previous.toggled.connect(image_prefs.set_feed_close_previous)
         bar.addWidget(self.close_previous)
         self.all_read = QPushButton(self.tr("すべて既読"))
         self.all_read.clicked.connect(lambda: self.dock.mark(None))
@@ -940,7 +941,7 @@ class NoticeFeed(QWidget):
         return self.unread_only.isChecked() or bool(self.watch_box.currentData())
 
     def _unread_only_toggled(self, on: bool) -> None:
-        settings.set_feed_unread_only(on)
+        image_prefs.set_feed_unread_only(on)
         self._kept = set()
         self._filter()
 

@@ -76,7 +76,6 @@ def plugin_constants() -> dict:
             "orgLinks": dict(organizations.DEFAULT_LINK_FIELDS),
             "sightOpenings": dict(sight_data.DEFAULT_OPENING_FIELDS),
             "sightTargets": dict(sight_data.DEFAULT_TARGET_FIELDS),
-            "sightFootprints": dict(sight_data.DEFAULT_FOOTPRINT_FIELDS),
             "sightBuildings3d": dict(sight_data.DEFAULT_BUILDING3D_FIELDS),
             "sightAreaLinks": dict(sight_data.DEFAULT_AREA_LINK_FIELDS),
         },

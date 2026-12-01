@@ -20,6 +20,7 @@ from qgis.core import QgsProject, QgsSettings  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.request.model import day_bounds, jst_day  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import plan as plan_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -109,7 +110,7 @@ def test_cloud_forecast_pairs_and_revisit_map(plugin, monkeypatch):
     dock.cloud.setChecked(True)
     assert wait_for(lambda: dock.cloud_task is None)
     assert len(asked) == 1 and asked[0].startswith(FORECAST + "?")
-    assert settings.plan_cloud()
+    assert plan_prefs.plan_cloud()
     headers = [c.label for c in dock.model.columns]
     assert "雲量" in headers
     sats = dock.plan["sats"]
@@ -197,18 +198,18 @@ def test_reminders_and_calendar_file(plugin, monkeypatch):
     dock.remind_minutes.setValue(15)
     n = dock.set_reminders()
     assert n > 0 and dock.remind_count.text() == f"通知予定 {n} 件"
-    kept = settings.plan_reminders()
+    kept = plan_prefs.plan_reminders()
     assert len(kept) == n and kept[0]["rings"]
     # Set again: replaced, not doubled. Tokens never go there: only the shot.
     dock.set_reminders()
-    assert len(settings.plan_reminders()) == n
+    assert len(plan_prefs.plan_reminders()) == n
     assert set(kept[0]) == {"id", "time", "notifyAt", "satellite", "target", "offNadir", "rings"}
     first = min(r["notifyAt"] for r in kept)
     shown_before = len(iface.bar.items())
     assert dock.fire_reminders(first - 1) == 0
     assert dock.fire_reminders(first + 1000) == 1
     assert len(iface.bar.items()) > shown_before
-    assert len(settings.plan_reminders()) == n - 1
+    assert len(plan_prefs.plan_reminders()) == n - 1
     path = str(tmp / "plan.ics")
     dock.save_ics(path)
     text = open(path, encoding="utf-8", newline="").read()
@@ -216,10 +217,10 @@ def test_reminders_and_calendar_file(plugin, monkeypatch):
     assert text.count("BEGIN:VEVENT") == len(dock.shown)
     monkeypatch.setattr("mikage.ui.plan_dock.reminders.ask_no", lambda *a, **k: False)
     dock.clear_reminders()
-    assert settings.plan_reminders() != []
+    assert plan_prefs.plan_reminders() != []
     monkeypatch.setattr("mikage.ui.plan_dock.reminders.ask_no", lambda *a, **k: True)
     dock.clear_reminders()
-    assert settings.plan_reminders() == []
+    assert plan_prefs.plan_reminders() == []
 
 
 def test_opportunities_become_temporary_requests(plugin, monkeypatch):

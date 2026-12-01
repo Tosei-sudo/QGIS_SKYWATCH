@@ -26,6 +26,7 @@ from mikage.features.images import Images  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.features.requests import Requests  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
+from mikage.qgis_io.prefs import requests as request_prefs  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -55,7 +56,7 @@ def plugin(tmp_path, monkeypatch, request):
     QgsSettings().remove("mikage")
     QgsSettings().remove(qsettings.key(org_areas_panel.ON_MAP_KEY))
     QgsSettings().remove(qsettings.key(TAB_KEY))
-    settings._set("local_gpkg", str(tmp_path / "local.gpkg"))
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setenv("USERNAME", "tsudo")
     fake = FakeEsri()
     places = fake.add_layer(PLACES, FakeLayer({**{v: S for v in DEFAULT_PLACE_FIELDS.values()}, "ACTIVE": "esriFieldTypeSmallInteger",
@@ -219,7 +220,7 @@ def test_an_area_changed_elsewhere_is_marked_and_followed_before_the_calculation
     assert taken.request.rings[0][2][0] == 139.72
     # The list shows it as read there: no longer marked.
     assert wait_for(lambda: requests.model.item(0, AREA_COLUMN).text() == "↻ 横須賀港")
-    stamp, checked = settings.area_follow_stamp(f"{LEDGER}|{PLACES}")
+    stamp, checked = request_prefs.area_follow_stamp(f"{LEDGER}|{PLACES}")
     assert stamp == 2000 and checked is not None
 
     # Again without an edit of the layer: the areas are not read again.
@@ -284,9 +285,9 @@ def test_ticking_follow_again_takes_the_areas_shape(plugin):
 
 
 def test_the_last_look_is_kept_per_store_and_layer(plugin):
-    settings.set_area_follow_stamp("a|b", 10.0, 20.0)
-    settings.set_area_follow_stamp("c|d", 30.0, 40.0)
-    assert settings.area_follow_stamp("a|b") == (10.0, 20.0) and settings.area_follow_stamp("c|d") == (30.0, 40.0)
-    assert settings.area_follow_stamp("x|y") == (None, None)
-    settings._set("area_follow/stamps", "not json")
-    assert settings.area_follow_stamp("a|b") == (None, None)
+    request_prefs.set_area_follow_stamp("a|b", 10.0, 20.0)
+    request_prefs.set_area_follow_stamp("c|d", 30.0, 40.0)
+    assert request_prefs.area_follow_stamp("a|b") == (10.0, 20.0) and request_prefs.area_follow_stamp("c|d") == (30.0, 40.0)
+    assert request_prefs.area_follow_stamp("x|y") == (None, None)
+    qsettings.set_pref("area_follow/stamps", "not json")
+    assert request_prefs.area_follow_stamp("a|b") == (None, None)

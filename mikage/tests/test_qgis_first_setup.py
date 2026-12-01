@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io import roles_io, settings  # noqa: E402
+from mikage.qgis_io.prefs import observations as obs_prefs  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui import first_setup  # noqa: E402
 
@@ -93,7 +94,7 @@ def test_a_role_with_docks_in_windows_of_their_own_and_own_settings():
     assert plugin.dock_layouts.store.last == "観測記録の担当"
     obs = plugin.docks["SatObsObservations"]
     assert settings.recorder_setting() == "佐藤" and obs.observer_input.text() == "佐藤"
-    assert settings.point_count_setting() == 2 and obs.points == 2 and obs.points_select.currentData() == 2
+    assert obs_prefs.point_count_setting() == 2 and obs.points == 2 and obs.points_select.currentData() == 2
     assert not obs.active  # choosing the clicks does not start recording
     assert plugin.coordinates.notation == "mgrs"
 
@@ -161,15 +162,4 @@ def test_the_docks_stay_where_they_are_when_asked():
     APP.processEvents()
     # Only the docks of features the roles do not have went away (観測記録 is the observers').
     assert open_names(plugin) == [n for n in before if plugin.allows(plugin._dock_features.get(n, ""))]
-    plugin.unload()
-
-
-def test_the_one_role_chosen_before_becomes_the_ticked_one():
-    QgsSettings().setValue(qsettings.key(first_setup.DONE_KEY), "1")
-    QgsSettings().setValue("mikage/role", "画像判読")
-    plugin = start(fresh=False)
-    assert plugin.role_keeper.names == ["画像判読"] and first_setup.roles() == ["画像判読"]
-    page = plugin.open_first_setup()
-    assert page.chosen_roles() == ["画像判読"]
-    page.reject()
     plugin.unload()

@@ -299,7 +299,7 @@ def test_polygon_labels_keep_their_outline(provider, tmp_path):
 
 def test_a_trained_model_is_listed_for_detection(provider, tmp_path):
     from mikage.processing_provider.detect_algorithm import detect_models
-    from mikage.qgis_io import settings
+    from mikage.qgis_io import qsettings
 
     centres = objects(8, 4)
     layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres), "train")
@@ -312,7 +312,7 @@ def test_a_trained_model_is_listed_for_detection(provider, tmp_path):
         models, _ = detect_models()
         assert [(m.label, m.url) for m in models][:1] == [("学習済み: listed", os.path.abspath(model))]
     finally:
-        settings._set("trained_models", "[]")
+        qsettings.set_pref("trained_models", "[]")
 
 
 def test_a_wrong_result_of_the_review_is_trained_as_background(provider, tmp_path):

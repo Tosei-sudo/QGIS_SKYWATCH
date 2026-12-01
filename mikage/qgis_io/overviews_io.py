@@ -67,6 +67,7 @@ from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsMessageLog, QgsProje
 from ..core import errors
 from ..core.overviews import OverviewOptions, build_threads, expand_folder, overview_factors, temp_root
 from . import settings
+from .prefs import images as image_prefs
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
 
 
@@ -114,14 +115,14 @@ def start_cache() -> Optional[str]:
     image is opened. The folder in use, None when none.
     """
     global _ours
-    pending = settings.overview_cache_to_clear()
+    pending = image_prefs.overview_cache_to_clear()
     if pending:
         clear_folder(pending)
-        settings.set_overview_cache_to_clear("")
+        image_prefs.set_overview_cache_to_clear("")
     # The temporary .ovr a QGIS closed before could not delete (still open then), before any image is opened.
-    for root in dict.fromkeys([temp_root(OverviewOptions()), temp_root(OverviewOptions(temp_folder=settings.overview_temp_setting()))]):
+    for root in dict.fromkeys([temp_root(OverviewOptions()), temp_root(OverviewOptions(temp_folder=image_prefs.overview_temp_setting()))]):
         sweep_temp(root)
-    chosen = expand_folder(settings.overview_cache_setting())
+    chosen = expand_folder(image_prefs.overview_cache_setting())
     now = gdal.GetConfigOption(PROXY_DIR)
     if now and not chosen:
         # QGIS's own (the profile's gdal_pam), or one set in its options or the environment.
@@ -146,11 +147,11 @@ def configure_cache(options: OverviewOptions) -> Optional[str]:
     global current
     current = options
     wanted = options.cache_folder
-    if wanted != settings.overview_cache_setting():
-        settings.set_overview_cache_setting(wanted)
+    if wanted != image_prefs.overview_cache_setting():
+        image_prefs.set_overview_cache_setting(wanted)
     # Where the next start looks for a temporary folder left over (sweep_temp).
-    if options.temp_folder != settings.overview_temp_setting():
-        settings.set_overview_temp_setting(options.temp_folder)
+    if options.temp_folder != image_prefs.overview_temp_setting():
+        image_prefs.set_overview_temp_setting(options.temp_folder)
     wanted = expand_folder(wanted)
     now = cache_folder()
     if not wanted or not now:
@@ -191,7 +192,7 @@ def clear_cache_next_start() -> Optional[str]:
     """The cache folder in use is cleared when QGIS starts next (its files may be open now); the folder."""
     folder = cache_folder()
     if folder:
-        settings.set_overview_cache_to_clear(folder)
+        image_prefs.set_overview_cache_to_clear(folder)
     return folder
 
 
