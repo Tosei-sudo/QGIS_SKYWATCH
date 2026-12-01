@@ -409,7 +409,7 @@ class ImportPlan:
         if self.mode == REPLACE:
             parts.append(f"削除 {n[REMOVED]}")
         parts.append(f"そのまま {n[SAME] + n[KEPT]}")
-        parts.append(f"取り込まない行 {len(self.errors)}")
+        parts.append(f"除外する行 {len(self.errors)}")
         text = "・".join(parts)
         if self.records_moved:
             text += f"（種別が変わる記録 {self.records_moved} 件）"

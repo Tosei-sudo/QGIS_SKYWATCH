@@ -40,7 +40,7 @@ AREA_COLUMNS = ("ファイルの書き方", "行", "対応")
 #: The lines 地名の対応 shows without scrolling.
 AREA_ROWS = 5
 #: How a row's area was settled by hand, after its name in 「場所」.
-AREA_HOW = {ri.LINKED: "（繋ぎ変え）", ri.MADE: "（取り込みで作る）"}
+AREA_HOW = {ri.LINKED: "（紐付け変更）", ri.MADE: "（取り込みで作成）"}
 #: The actions' colours in the table.
 COLOURS = {ri.NEW: "#15803d", ri.UPDATE: "#1d4ed8", ri.SAME: "#6b7280", ri.DUPLICATE: "#6b7280", ri.ERROR: "#b91c1c"}
 WARNING_COLOUR = "#b45309"
