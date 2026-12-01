@@ -132,7 +132,7 @@ class AreaCategoryDialog(QDialog):
         self.busy = False
         self.note = ""
         self.form: Optional[AreaCategoryForm] = None
-        self.setWindowTitle(self.tr("地域のカテゴリー"))
+        self.setWindowTitle(self.tr("地域・建物のカテゴリー"))
         self.resize(760, 460)
         layout = QVBoxLayout(self)
         self.status = plain_label(QLabel())

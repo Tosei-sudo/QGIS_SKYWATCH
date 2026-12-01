@@ -76,7 +76,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_TRAINING_ANSWER`](#tbl_training_answer判読の練習の正解) | ポイント | 書き込み（指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の正解（1 つのモノで 1 点） | `training.exercises.answers` |
 | [`TBL_TRAINING_RESULT`](#tbl_training_result判読の練習の結果) | なし | 書き込み | 判読の練習の結果（提出 1 回で 1 行） | `training.exercises.results` |
 | [`TBL_IMAGE_CORRECTION`](#tbl_image_correction画像の幾何補正) | なし | 書き込み | 画像ごとのクイック幾何補正（目印の点・地形の補正。2026-11-23 に追加） | `imageCorrections` |
-| [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「共有」の「カテゴリー…」） | 共有の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
+| [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「共有」の「カテゴリー…」、メニュー「基礎情報 ▸ 地域・建物のカテゴリー…」） | 共有の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
 | [`TBL_REQUEST_AREA_CHANGE`](#tbl_request_area_change依頼の範囲の変更記録) | ポリゴン | 書き込み（行を足すだけ） | 地域の形が変わって依頼の範囲を合わせた記録と、合わせる前の範囲（2026-11-24 に追加） | `requestStores[].areaChanges` |
 | [`TBL_IMAGE_REVIEW`](#tbl_image_review画像の評価) | ポリゴン | 書き込み | 画像の評価（画像 × 地名ごとに 1 行。判読に使えるか・雲量・理由。2026-11-24 に追加） | `imageReviews` |
 | [`TBL_REFERENCE_INFO`](#tbl_reference_info参考情報) | ポイント | 書き込み（削除は作成者か管理者） | 出典つきの参考情報（発表・報道・通報など。場所と日時と出典・確度。2026-11-24 に追加） | `referenceInfo.layer` |
@@ -880,7 +880,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_AREA_CATEGORY`（地域のカテゴリー）
 
-共有の関心地域のカテゴリー（2026-11-24 に追加。tsudo「新しいテーブルとして、カテゴリーを整理しよう」）。1 行 1 カテゴリー、`PARENT_ID` で木にする（港湾 ▸ 軍港 など）。地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の `CATEGORY_ID` がこの表の `CATEGORY_ID` を持つ（名前を変えても地域とのつながりは変わらない）。追加・変更・並べ替え・削除は「関心地域・地点」の「共有」の「カテゴリー…」で全員ができる。ID を変えると、そのカテゴリーの地域の `CATEGORY_ID` も直す。地域が 1 件でもあるカテゴリーは削除できない（使わなくなったら `ACTIVE` を 0 に）。`namedAreas.categories`（URL か `{ "url", "fields" }`、既定は下の名前）。
+共有の関心地域のカテゴリー（2026-11-24 に追加。tsudo「新しいテーブルとして、カテゴリーを整理しよう」）。1 行 1 カテゴリー、`PARENT_ID` で木にする（港湾 ▸ 軍港 など）。地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の `CATEGORY_ID` がこの表の `CATEGORY_ID` を持つ（名前を変えても地域とのつながりは変わらない）。追加・変更・並べ替え・削除は「関心地域・地点」の「共有」の「カテゴリー…」（メニュー「基礎情報 ▸ 地域・建物のカテゴリー…」でも）で全員ができる。ID を変えると、そのカテゴリーの地域の `CATEGORY_ID` も直す。地域が 1 件でもあるカテゴリーは削除できない（使わなくなったら `ACTIVE` を 0 に）。`namedAreas.categories`（URL か `{ "url", "fields" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
