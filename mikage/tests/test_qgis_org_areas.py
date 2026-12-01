@@ -290,3 +290,35 @@ def test_the_categories_dialog(org):
     d.delete(ask=False)
     assert wait_for(lambda: not d.busy and len(categories.rows) == 2)
     assert AreaCategory  # (imported for the reader)
+
+
+def test_the_named_areas_and_their_categories_from_the_menu(org, tmp_path):
+    # 基礎情報 (tsudo 2026-12-01): the named areas and their categories from the plugin's menu too.
+    p, iface, _places, _c, _fake = org
+    dock = p.api.interests
+    dock.hide()
+    dock.tabs.setCurrentIndex(0)
+    panel = dock.org
+    assert panel.book.list is None
+    # 地域・建物のカテゴリー…: the window opens before the areas are read and fills once they are.
+    p.entry_action("地域・建物のカテゴリー…").trigger()
+    d = panel.dialog
+    assert d is not None and d.isVisible() and d.windowTitle() == "地域・建物のカテゴリー"
+    assert wait_for(lambda: d.tree.topLevelItemCount() == 1 and d.tree.topLevelItem(0).child(0).text(0) == "軍港")
+    d.close()
+    # 地名・共有の関心地域: 関心地域・地点 in front on its 「共有」 tab, the list shown.
+    p.entry_action("地名・共有の関心地域").trigger()
+    assert dock.isVisible() and dock.tabs.currentWidget() is panel
+    assert wait_for(lambda: panel.tree.topLevelItemCount() == 1)
+    # Chosen again on that tab: stays there.
+    p.entry_action("地名・共有の関心地域").trigger()
+    assert dock.tabs.currentWidget() is panel
+    # Without the categories' table: told who to ask (its key, the code of 対処法), no window.
+    panel.dialog = None
+    config = config_of(tmp_path)
+    config["namedAreas"] = {"url": PLACES}
+    write_config(tmp_path, config)
+    p.api.reload_config()
+    p.entry_action("地域・建物のカテゴリー…").trigger()
+    assert panel.dialog is None
+    assert "管理者に連絡: namedAreas.categories）［E703］" in iface.bar.currentItem().text()

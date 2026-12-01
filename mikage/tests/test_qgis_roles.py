@@ -107,6 +107,9 @@ def test_the_person_who_asks_sees_no_plan_files_nor_records(plugin):
     # 移動体 (画像) and ダッシュボード (解析・処理) moved out of 観測記録 (2026-11-28): no 観測記録 menu for this role.
     assert menus["撮像依頼"].menuAction().isVisible() and not menus["観測記録"].menuAction().isVisible()
     assert menus["画像"].menuAction().isVisible() and menus["解析・処理"].menuAction().isVisible()
+    # 基礎情報 (2026-12-01) stays: 地名・建物・組織 are everyone's, the classes the recorders' only.
+    assert menus["基礎情報"].menuAction().isVisible() and visible(p, "地名・共有の関心地域") and visible(p, "建物")
+    assert not visible(p, "分類体系の編集") and not visible(p, "分類体系の取り込み…")
     # The records' dock put away, and kept away (QGIS's own Panels menu, a layout).
     assert not observations.isVisible()
     observations.show()
