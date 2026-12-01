@@ -19,6 +19,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -30,7 +31,6 @@ from ..qgis_io.context import PluginContext
 from . import last_inputs
 from .docks import name_cancel
 from .fit import fit_text
-from .fold import Fold
 
 
 class SettingsDialog(QDialog):
@@ -39,15 +39,15 @@ class SettingsDialog(QDialog):
         """
         `may_change_source`: the roles in use have 「設定ファイルの切り替え」 (管理者,
         core/roles.py); without it the settings file can be chosen only while none is.
-        `admin_rows`: the settings file, the connections and the settings file's problems shown open (担当「管理者」
-        and no role); else they are kept in 「▶ 管理者向け」 below the rows of this PC (tsudo 2026-11-28, 点検 6).
+        `admin_rows`: the settings file on 基本, the connections and the settings file's problems on 「接続」 (担当「管理者」
+        and no role); else all three on the last tab 「管理者向け」 (tsudo 2026-11-28, 点検 6).
         `raster_speed(parent)`: opens 「地図の描画の速さ」 (plugin.open_raster_speed) for 「地図の描画」's 「詳しく…」.
         """
         super().__init__(parent)
         fit_text(self)
         self.context = context
         self.setWindowTitle(self.tr("MIKAGE の設定"))
-        self.resize(760, 680)
+        self.resize(760, 560)
 
         self.source = QLineEdit(settings.config_source())
         shipped = settings.bundled_config()
@@ -82,10 +82,13 @@ class SettingsDialog(QDialog):
         self.recorder.setPlaceholderText(self.tr("空欄なら Windows のユーザー名"))
         self.recorder.setToolTip(self.tr("観測記録に付ける名前。既定は Windows のユーザー名"))
 
-        # A grid, not a form: a form row of a wrapped text and a button was given one line's height where the text
-        # needed two (drawn over the next row; found 2026-11-15 in a real QGIS).
+        # Tabs 基本・控えと消去・接続 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録). Each a grid, not a form: a
+        # form row of a wrapped text and a button was given one line's height where the text needed two (drawn over
+        # the next row; found 2026-11-15 in a real QGIS).
         form = QGridLayout()
         form.setColumnStretch(1, 1)
+        kept = QGridLayout()
+        kept.setColumnStretch(1, 1)
         # 設定ファイル: the first row for the administrators, else in 「管理者向け」 (below).
         source_grid = form if admin_rows else QGridLayout()
         source_grid.setColumnStretch(1, 1)
@@ -102,27 +105,27 @@ class SettingsDialog(QDialog):
         self.clear_cache = QPushButton(self.tr("縮小版を消去"))
         self.clear_cache.setToolTip(self.tr("書き込めないフォルダの画像に作った縮小版（表示を速くする控え）を消す。使用中のことがあるので、次に QGIS を起動したときに消去"))
         self.clear_cache.clicked.connect(self._clear_cache)
-        form.addWidget(QLabel(self.tr("画像の縮小版")), 3, 0)
-        form.addWidget(self.cache, 3, 1)
-        form.addWidget(self.clear_cache, 3, 2)
+        kept.addWidget(QLabel(self.tr("画像の縮小版")), 0, 0)
+        kept.addWidget(self.cache, 0, 1)
+        kept.addWidget(self.clear_cache, 0, 2)
         self._show_cache()
         self.places = QLabel()
         self.places.setWordWrap(True)
         self.clear_places = QPushButton(self.tr("控えを消去"))
         self.clear_places.setToolTip(self.tr("通報・書き出し・式の関数で使った地名と国の形の控えを消去（次に使うとき取得し直す）"))
         self.clear_places.clicked.connect(self._clear_places)
-        form.addWidget(QLabel(self.tr("地名・国の控え")), 4, 0)
-        form.addWidget(self.places, 4, 1)
-        form.addWidget(self.clear_places, 4, 2)
+        kept.addWidget(QLabel(self.tr("地名・国の控え")), 1, 0)
+        kept.addWidget(self.places, 1, 1)
+        kept.addWidget(self.clear_places, 1, 2)
         self._show_places()
         self.last_inputs = QLabel(self.tr("前回の入力を次の入力の初期値に使用（このユーザープロファイルに保存）"))
         self.last_inputs.setWordWrap(True)
         self.forget_inputs = QPushButton(self.tr("記憶した値を消去"))
         self.forget_inputs.setToolTip(self.tr("撮像依頼・撮像計画の衛星と条件・観測記録の種別などで覚えた前回の入力を消し、各フォームの既定値に戻す"))
         self.forget_inputs.clicked.connect(self._forget_inputs)
-        form.addWidget(QLabel(self.tr("入力の初期値")), 5, 0)
-        form.addWidget(self.last_inputs, 5, 1)
-        form.addWidget(self.forget_inputs, 5, 2)
+        kept.addWidget(QLabel(self.tr("入力の初期値")), 2, 0)
+        kept.addWidget(self.last_inputs, 2, 1)
+        kept.addWidget(self.forget_inputs, 2, 2)
         # 地図の描画を速くする設定 (qgis_io/raster_speed.py): what is in use, the details and turning it off in its own window.
         self.raster = QLabel()
         self.raster.setWordWrap(True)
@@ -141,9 +144,9 @@ class SettingsDialog(QDialog):
         self.clear_copies = QPushButton(self.tr("未使用のコピーを消去"))
         self.clear_copies.setToolTip(self.tr("共有フォルダの大きな画像を手元にコピーしたもののうち、開いていないものを消す（次に開くとき、またコピーする）"))
         self.clear_copies.clicked.connect(self._clear_copies)
-        form.addWidget(QLabel(self.tr("手元のコピー")), 7, 0)
-        form.addWidget(self.copies, 7, 1)
-        form.addWidget(self.clear_copies, 7, 2)
+        kept.addWidget(QLabel(self.tr("手元のコピー")), 3, 0)
+        kept.addWidget(self.copies, 3, 1)
+        kept.addWidget(self.clear_copies, 3, 2)
         self._show_copies()
         # Moved here from 画像カタログ (tsudo, 2026-11-19: its button became 「フォルダを開く」).
         self.folders = QLabel()
@@ -151,9 +154,9 @@ class SettingsDialog(QDialog):
         self.clear_folders = QPushButton(self.tr("対応を消去"))
         self.clear_folders.setToolTip(self.tr("画像のフォルダの読み替えで、この PC で選んだフォルダを消去（次に画像を開くとき、フォルダを選び直す）"))
         self.clear_folders.clicked.connect(self._clear_folders)
-        form.addWidget(QLabel(self.tr("画像のフォルダの対応")), 8, 0)
-        form.addWidget(self.folders, 8, 1)
-        form.addWidget(self.clear_folders, 8, 2)
+        kept.addWidget(QLabel(self.tr("画像のフォルダの対応")), 4, 0)
+        kept.addWidget(self.folders, 4, 1)
+        kept.addWidget(self.clear_folders, 4, 2)
         self._show_folders()
         # 設定ファイルの signIn (qgis_io/sign_in_io.py): each portal's way of signing in, and who is signed in.
         self.sign_in = QLabel()
@@ -182,25 +185,31 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        admin = QVBoxLayout()
-        admin.setContentsMargins(0, 0, 0, 0)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        layout.addWidget(self.tabs, 1)
+        for grid, name in ((form, self.tr("基本")), (kept, self.tr("控えと消去"))):
+            page = QWidget()
+            v = QVBoxLayout(page)
+            v.setContentsMargins(0, 8, 0, 0)
+            v.addLayout(grid)
+            v.addStretch(1)
+            self.tabs.addTab(page, name)
+        admin_page = QWidget()
+        admin = QVBoxLayout(admin_page)
+        admin.setContentsMargins(0, 8, 0, 0)
         if not admin_rows:
             admin.addLayout(source_grid)
         admin.addWidget(QLabel(self.tr("接続の認証（設定ファイルの signIn にないサーバーは、QGIS の認証設定を選べる）")))
         admin.addWidget(self.services, 2)
         admin.addWidget(QLabel(self.tr("設定ファイルの問題")))
         admin.addWidget(self.problems, 1)
-        #: 「管理者向け」 (ui/fold.py), closed, for the roles without 管理者; None when the rows are shown open.
-        self.admin_fold: Optional[Fold] = None
-        if admin_rows:
-            layout.addLayout(admin, 3)
-        else:
-            self.admin_fold = Fold(self.tr("管理者向け"))
-            self.admin_fold.setToolTip(self.tr("設定ファイル・接続の認証・設定ファイルの問題（ふだんは使わない。管理者に言われたときに）"))
-            self.admin_fold.body.setLayout(admin)
-            layout.addWidget(self.admin_fold, 3)
-            layout.addStretch(1)
+        #: The tab of the connections and the problems: 「接続」, or for the roles without 管理者 「管理者向け」, with the
+        #: settings file too (tsudo 2026-11-28, 点検 6: they are not for every day).
+        self.admin_name = self.tr("接続") if admin_rows else self.tr("管理者向け")
+        self.admin_tab = self.tabs.addTab(admin_page, self.admin_name)
+        if not admin_rows:
+            self.tabs.setTabToolTip(self.admin_tab, self.tr("設定ファイル・接続の認証・設定ファイルの問題（ふだんは使わない。管理者に言われたときに）"))
         layout.addWidget(self.status)
         layout.addWidget(buttons)
 
@@ -361,11 +370,11 @@ class SettingsDialog(QDialog):
         self.services.resizeRowsToContents()
         self.problems.clear()
         self.problems.addItems(self.context.problems)
-        if self.admin_fold is not None:
-            # The message bar's 「問題 n 件」 opens this to show them: they are in 「管理者向け」, open then.
-            self.admin_fold.set_summary(self.tr("問題 {n} 件").format(n=len(self.context.problems)) if self.context.problems else "")
-            if self.context.problems:
-                self.admin_fold.set_open(True)
+        # The message bar's 「問題 n 件」 opens this to show them: their tab says so, in front.
+        n = len(self.context.problems)
+        self.tabs.setTabText(self.admin_tab, self.tr("{t}（問題 {n}）").format(t=self.admin_name, n=n) if n else self.admin_name)
+        if n:
+            self.tabs.setCurrentIndex(self.admin_tab)
         if not self.context.source:
             self.status.setText(self.tr("設定ファイルなし（サンプルの衛星とローカル保存で動作）"))
         elif self.context.locked and not self.context.problems:

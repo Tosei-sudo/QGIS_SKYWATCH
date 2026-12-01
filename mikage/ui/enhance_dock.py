@@ -42,8 +42,8 @@ from qgis.core import QgsCoordinateTransform, QgsLayerTreeGroup, QgsMapLayerType
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..core.enhance.api import OP_INFO
@@ -85,6 +85,9 @@ SLIDERS = [
     ("sharpen", "radius", "シャープ 半径", 0.3, 5, 0.1),
 ]
 SLIDER_OPS = {s[0] for s in SLIDERS}
+#: The sliders on the tabs 詳細 and 色 (the rest on 基本).
+DETAIL_OPS = ("levels", "sharpen")
+COLOR_OPS = ("temperature", "tint", "saturation")
 METHODS = [("percentClip", "パーセントクリップ"), ("minMax", "最小〜最大"), ("standardDeviation", "標準偏差（±2σ）")]
 #: The pause after a change before drawing, ms.
 DELAY = 150
@@ -196,14 +199,6 @@ class EnhanceDock(PluginDock):
         self.orient_row = OrientRow(self.canvas, lambda: self.layer, found_of=self.catalog_record)
         self.body.addWidget(self.orient_row)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        page = QWidget()
-        v = QVBoxLayout(page)
-        scroll.setWidget(page)
-        self.body.addWidget(scroll, 1)
-
         top = QHBoxLayout()
         self.enabled = QCheckBox(self.tr("補正"))
         self.enabled.toggled.connect(self.changed)
@@ -215,17 +210,33 @@ class EnhanceDock(PluginDock):
             self.preset.addItem(label, name)
         self.preset.activated.connect(lambda _i: self.use_preset(self.preset.currentData()))
         top.addWidget(self.preset, 1)
-        v.addLayout(top)
+        self.body.addLayout(top)
         self.share = QCheckBox(self.tr("グループで範囲を共通化"))
         self.share.setToolTip(self.tr("グループ内の画像を合わせて明るさの範囲（DRA・16 bit 画像の引き伸ばし）を決め、"
                                       "タイルの境目などで明るさが変わらないように表示"))
         self.share.toggled.connect(self._share_toggled)
         self.share.hide()
-        v.addWidget(self.share)
-        # クイックパンシャープン: shown only while the layer is in it (started from the layer panel or the menu).
-        self.quick_box = QuickPanBox()
-        v.addWidget(self.quick_box)
+        self.body.addWidget(self.share)
 
+        # Tabs 基本・詳細・色・比較 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): the switch and the preset
+        # above them; each tab scrolls on its own; 「詳細 2」「色 1」 say how many are changed there.
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.body.addWidget(self.tabs, 1)
+        self.pages: list[QWidget] = []
+        layouts = {}
+        for key, name in (("basic", self.tr("基本")), ("detail", self.tr("詳細")), ("color", self.tr("色")),
+                          ("compare", self.tr("比較"))):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            page = QWidget()
+            layouts[key] = QVBoxLayout(page)
+            scroll.setWidget(page)
+            self.tabs.addTab(scroll, name)
+            self.pages.append(page)
+        v = layouts["basic"]
 
         dra = QGroupBox(self.tr("DRA（表示範囲で自動レンジ）"))
         form = QFormLayout(dra)
@@ -251,11 +262,14 @@ class EnhanceDock(PluginDock):
         form.addRow(self.dra_locked)
         v.addWidget(dra)
 
-        # Two dates (used often) under DRA; the colour scale itself further down, folded (below).
+        # 比較: two dates; クイックパンシャープン, shown only while the layer is in it (started from the layer panel or the menu).
         self.colorize_box = ColorizeBox(lambda text: self.iface.messageBar().pushInfo(TITLE, text))
         self.colorize_box.changed.connect(self._colorize_changed)
         self.colorize_box.colored.connect(self.refresh)
-        v.addWidget(self.colorize_box.pair_box)
+        layouts["compare"].addWidget(self.colorize_box.pair_box)
+        self.quick_box = QuickPanBox()
+        layouts["compare"].addWidget(self.quick_box)
+        layouts["compare"].addStretch(1)
 
         self.bands_box = QGroupBox(self.tr("バンド割当"))
         form = QFormLayout(self.bands_box)
@@ -265,9 +279,8 @@ class EnhanceDock(PluginDock):
             combo.currentIndexChanged.connect(self.changed)
             form.addRow(self.tr(label), combo)
             self.band_combos.append(combo)
-        v.addWidget(self.bands_box)
 
-        adjust = QGroupBox(self.tr("補正"))
+        adjust = QGroupBox(self.tr("明るさ"))
         form = QFormLayout(adjust)
         self.opacity = QSlider(Qt.Orientation.Horizontal)
         self.opacity.setRange(0, 100)
@@ -275,17 +288,24 @@ class EnhanceDock(PluginDock):
         self.opacity.valueChanged.connect(self.changed)
         form.addRow(self.tr("不透明度"), self.opacity)
         self.rows = [SliderRow(*s, changed=self.changed) for s in SLIDERS]
+        fine = QGroupBox(self.tr("レベル・シャープ"))
+        fine_form = QFormLayout(fine)
+        tones = QGroupBox(self.tr("色調"))
+        tones_form = QFormLayout(tones)
         # The value boxes one width (each was as wide as its range and decimals: the sliders ended unevenly).
         box_width = max(row.box.sizeHint().width() for row in self.rows)
         for row in self.rows:
             row.box.setMinimumWidth(box_width)
-            form.addRow(row.label, row.widget)
+            {**{op: fine_form for op in DETAIL_OPS}, **{op: tones_form for op in COLOR_OPS}}.get(row.op, form).addRow(row.label, row.widget)
         self.extra_label = QLabel()
         self.extra_label.setWordWrap(True)
         form.addRow(self.extra_label)
         # 色温度・色かぶり・彩度 hidden for one band leave no blank (Qt 5 kept 6 px for each, 2026-11-30).
-        close_hidden_rows(form)
+        close_hidden_rows(tones_form)
         v.addWidget(adjust)
+        layouts["detail"].addWidget(fine)
+        layouts["color"].addWidget(tones)
+        layouts["color"].addWidget(self.bands_box)
 
         # 「トーンカーブ」 (ui/fold.py): the curve works open or closed; a preset with one opens it.
         self.curve_box = Fold(self.tr("トーンカーブ"))
@@ -294,7 +314,7 @@ class EnhanceDock(PluginDock):
         self.curve = CurveEditor()
         self.curve.changed.connect(self.changed)
         cv.addWidget(self.curve)
-        v.addWidget(self.curve_box)
+        layouts["detail"].addWidget(self.curve_box)
 
         buttons = QHBoxLayout()
         reset = QPushButton(self.tr("標準に戻す"))
@@ -304,8 +324,10 @@ class EnhanceDock(PluginDock):
         self.off_button.clicked.connect(lambda: self.enabled.setChecked(False))
         buttons.addWidget(self.off_button)
         v.addLayout(buttons)
+        v.addStretch(1)
 
-        v.addWidget(self.colorize_box)
+        layouts["color"].addWidget(self.colorize_box)
+        layouts["color"].addStretch(1)
 
         # 「ヒストグラム」 (ui/fold.py): taken only while it is open.
         self.histogram_box = Fold(self.tr("ヒストグラム（表示範囲）"))
@@ -333,10 +355,10 @@ class EnhanceDock(PluginDock):
         self.histogram_note.setWordWrap(True)
         hv.addWidget(self.histogram_note)
         self.histogram_box.opened.connect(self._histogram_toggled)
-        v.addWidget(self.histogram_box)
-        v.addStretch(1)
-        #: The wheel scrolls the dock; a choice or slider takes it only once clicked.
-        self.wheel_guard = guard_wheel(page)
+        layouts["detail"].addWidget(self.histogram_box)
+        layouts["detail"].addStretch(1)
+        #: The wheel scrolls the tab; a choice or slider takes it only once clicked.
+        self.wheel_guards = [guard_wheel(page) for page in self.pages]
 
         #: The last histograms ({"before", "after"}, 256 counts per channel), and the number of the request whose answer is still wanted.
         self.histograms: Optional[dict] = None
@@ -698,6 +720,7 @@ class EnhanceDock(PluginDock):
             self.extra_label.setVisible(bool(self._extra))
         finally:
             self._loading = quiet
+        self._count_tabs()
 
     def use_preset(self, name: str) -> None:
         if not name:
@@ -720,7 +743,19 @@ class EnhanceDock(PluginDock):
         if self._loading:
             return
         self._show_color_rows()
+        self._count_tabs()
         self._timer.start()
+
+    def _count_tabs(self) -> None:
+        """「詳細 2」「色 1」: the sliders moved there (the curve, the colour scale one each)."""
+        moved = {op: 0 for op in (*DETAIL_OPS, *COLOR_OPS)}
+        for row in self.rows:
+            if row.op in moved and not row.widget.isHidden() and abs(row.value() - row.neutral) > row.step / 2:
+                moved[row.op] += 1
+        detail = sum(moved[op] for op in DETAIL_OPS) + (self.curve.step() is not None)
+        color = sum(moved[op] for op in COLOR_OPS) + (self.colorize_box.color() is not None)
+        for i, (name, n) in enumerate([(self.tr("詳細"), detail), (self.tr("色"), color)], start=1):
+            self.tabs.setTabText(i, f"{name} {n}" if n else name)
 
     def _show_color_rows(self) -> None:
         gray = len(self.bands()) == 1

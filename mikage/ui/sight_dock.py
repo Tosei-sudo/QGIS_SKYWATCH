@@ -29,7 +29,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QDate, QDateTime, QPointF, QSize,
 from qgis.PyQt.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QPushButton, QSizePolicy, QSpinBox, QTableView, QWidget,
+    QLineEdit, QPushButton, QSizePolicy, QSpinBox, QTableView, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..core.plan.api import PlanOptions, PlanTarget, attach, leave_out, squint_text, squint_title, squinting
@@ -349,7 +349,25 @@ class SightDock(PluginDock):
 
     # --- The form ---------------------------------------------------------------------------
 
+    def _say_window(self, text: str) -> None:
+        """What the window is, under the chart and on the tab 開口部."""
+        self.window_label.setText(text)
+        self.window_note.setText(text)
+
     def _build(self) -> None:
+        # Tabs 基本・開口部 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): the point, the window, the period and
+        # the passes on 基本; the buildings, the openings and what stands in front of them on 開口部 (its window said there too).
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        basic_page = QWidget()
+        basic = QVBoxLayout(basic_page)
+        basic.setContentsMargins(0, 4, 0, 0)
+        self.opening_page = QWidget()
+        openings = QVBoxLayout(self.opening_page)
+        openings.setContentsMargins(0, 4, 0, 0)
+        self.tabs.addTab(basic_page, self.tr("基本"))
+        self.tabs.addTab(self.opening_page, self.tr("開口部"))
+        self.body.addWidget(self.tabs, 1)
         form = QFormLayout()
         self.target_combo = QComboBox()
         self.target_combo.setToolTip(self.tr("保存した見たい点（対象）。選ぶと名前・点・高さ・開口部・遮蔽物を入れる。"
@@ -390,7 +408,7 @@ class SightDock(PluginDock):
             self.template.setItemData(i + 1, self.tr(hint), Qt.ItemDataRole.ToolTipRole)
         self.template.activated.connect(self._use_template)
         form.addRow(self.tr("ひな形"), self.template)
-        self.body.addLayout(form)
+        basic.addLayout(form)
 
         # The buildings around the point and the openings saved, drawn or in their 3D (with the settings file's `sight`).
         places = QGroupBox(self.tr("建物と開口部"))
@@ -456,12 +474,12 @@ class SightDock(PluginDock):
         opening_buttons.addWidget(self.opening_save)
         opening_buttons.addWidget(self.opening_delete)
         places_form.addRow(opening_buttons)
+        # (the warning of a closed opening under the window, on 基本 where the passes are)
         self.closed_label = QLabel()
         self.closed_label.setWordWrap(True)
         self.closed_label.setStyleSheet("color: #b91c1c;")
         self.closed_label.hide()
-        places_form.addRow(self.closed_label)
-        self.body.addWidget(places)
+        openings.addWidget(places)
 
         # Always shown: what the window is made of (a Fold opened before the dock is first shown would not draw).
         opening = QGroupBox(self.tr("開口部と遮蔽物"))
@@ -511,7 +529,11 @@ class SightDock(PluginDock):
         self.block_label = QLabel(self.tr("開口部からの距離"))
         box_form.addRow(self.block_label, block_row)
         self._put(SIGHT_TEMPLATES[0][1])
-        self.body.addWidget(opening)
+        openings.addWidget(opening)
+        self.window_note = QLabel()
+        self.window_note.setWordWrap(True)
+        openings.addWidget(self.window_note)
+        openings.addStretch(1)
         for w in (self.facing, self.wide, self.low, self.high, self.deep, self.point_height, self.block_distance, self.block_height):
             w.valueChanged.connect(self.box_changed)
         self.blocked.toggled.connect(self.box_changed)
@@ -519,10 +541,11 @@ class SightDock(PluginDock):
         self.lat.valueChanged.connect(self._point_moved)
 
         self.chart = SkyChart()
-        self.body.addWidget(self.chart)
+        basic.addWidget(self.chart)
         self.window_label = QLabel()
         self.window_label.setWordWrap(True)
-        self.body.addWidget(self.window_label)
+        basic.addWidget(self.window_label)
+        basic.addWidget(self.closed_label)
 
         search = QFormLayout()
         self.start = QDateEdit(QDate.currentDate())
@@ -540,14 +563,14 @@ class SightDock(PluginDock):
         self.sun_inside.setToolTip(self.tr("光学衛星の撮像機会のうち、太陽も窓の中にあるもの（点まで日が差す）のみ表示"))
         self.sun_inside.toggled.connect(lambda _on: self._list())
         search.addRow(self.sun_inside)
-        self.body.addLayout(search)
+        basic.addLayout(search)
         self.sats = Fold(self.tr("衛星"), "sight_satellites")
         sats_layout = QHBoxLayout(self.sats.body)
         sats_layout.setContentsMargins(0, 0, 0, 0)
         self.tree = SatelliteTree(remember_as="sight")
         self.tree.changed.connect(self._sats_changed)
         sats_layout.addWidget(self.tree)
-        self.body.addWidget(self.sats)
+        basic.addWidget(self.sats)
 
         actions = QHBoxLayout()
         self.run_button = QPushButton(self.tr("計算"))
@@ -555,10 +578,10 @@ class SightDock(PluginDock):
         self.run_button.clicked.connect(self.run)
         actions.addStretch(1)
         actions.addWidget(self.run_button)
-        self.body.addLayout(actions)
+        basic.addLayout(actions)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        self.body.addWidget(self.status)
+        basic.addWidget(self.status)
 
         self.model = QStandardItemModel(0, len(COLUMNS))
         self.model.setHorizontalHeaderLabels([self.tr(c) for c in COLUMNS])
@@ -571,7 +594,7 @@ class SightDock(PluginDock):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.setMinimumHeight(160)
         self.table.selectionModel().selectionChanged.connect(self._chosen_changed)
-        self.body.addWidget(self.table, 1)
+        basic.addWidget(self.table, 1)
         self.table_columns = column_menus("sight-passes", self.table, self)
         buttons = QHBoxLayout()
         self.request_button = QPushButton(self.tr("臨時依頼を作成"))
@@ -580,7 +603,7 @@ class SightDock(PluginDock):
         self.request_button.clicked.connect(self.request)
         buttons.addStretch(1)
         buttons.addWidget(self.request_button)
-        self.body.addLayout(buttons)
+        basic.addLayout(buttons)
 
         self.map_tool = QgsMapToolEmitPoint(self.canvas)
         self.map_tool.canvasClicked.connect(self._map_clicked)
@@ -672,7 +695,7 @@ class SightDock(PluginDock):
         key = self._key(box)
         if self._sky():
             if key != self.window_key:
-                self.window_label.setText(self.tr("窓を建物から計算中…"))
+                self._say_window(self.tr("窓を建物から計算中…"))
                 self._window_timer.start()
         else:
             self._window_timer.stop()
@@ -692,11 +715,11 @@ class SightDock(PluginDock):
         text = window_text(window)
         if text == "なし":
             why = self.tr("開口部の高さ・点の高さ・遮蔽物を確認") if is_box(window) else self.tr("建物に囲まれている。開口部・点の高さを確認")
-            self.window_label.setText(self.tr("窓なし: この開口部からは点が見えない（{why}）").format(why=why))
+            self._say_window(self.tr("窓なし: この開口部からは点が見えない（{why}）").format(why=why))
         elif is_box(window):
-            self.window_label.setText(self.tr("窓: {w}").format(w=text))
+            self._say_window(self.tr("窓: {w}").format(w=text))
         else:
-            self.window_label.setText(self.tr("窓: {w}（建物 {b} から）").format(w=text, b=window.made_from or "—"))
+            self._say_window(self.tr("窓: {w}（建物 {b} から）").format(w=text, b=window.made_from or "—"))
 
     def _draw_map(self, *_args) -> None:
         if not self.isVisible():
@@ -983,7 +1006,7 @@ class SightDock(PluginDock):
                 return
             self.window_task = None
             self._run_after = False
-            self.window_label.setText(self.tr("建物から窓を作れない: {m}").format(m=message))
+            self._say_window(self.tr("建物から窓を作れない: {m}").format(m=message))
 
         task = run_task(self.tr("見通しの窓の計算"), work, done, failed, hidden=True)
         self.window_task = task

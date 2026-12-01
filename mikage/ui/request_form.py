@@ -34,7 +34,7 @@ from qgis.gui import QgsMapToolEmitPoint, QgsMapToolExtent
 from qgis.PyQt.QtCore import QDate, QEvent, QObject, Qt, QTime, QTimer
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTimeEdit, QVBoxLayout, QWidget,
+    QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from ..core.request.api import FORM_DAYS, form_span, form_text
@@ -186,14 +186,19 @@ class RequestForm(QDialog):
     def _build(self, known: dict) -> None:
         # The fields scroll when the window is shorter than they are (the satellite tree makes the form tall).
         outer = QVBoxLayout(self)
+        # Tabs 基本・条件 (tsudo 2026-12-01, 同時に出る UI を減らす, as 観測記録): what to take, when and where on
+        # 基本, where it opens; the satellites and the angles on 条件, named 「条件 2」 with how many are set.
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        outer.addWidget(self.tabs, 1)
         body = QWidget()
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 6, 0, 0)
         # As wide as the fields (the satellite tree and the rows of choices widen them after the window opens).
         scroll = VerticalScroll()
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
+        self.tabs.addTab(scroll, self.tr("基本"))
         self._body = body
         form = QFormLayout()
         self._fields = form
@@ -316,8 +321,9 @@ class RequestForm(QDialog):
         form.addRow("", self.priority_label)
         layout.addLayout(form)
 
-        cond = QGroupBox(self.tr("条件（空欄・指定なしは問わない）"))
+        cond = QWidget()
         cf = QFormLayout(cond)
+        cf.setContentsMargins(0, 6, 0, 0)
         kinds = QHBoxLayout()
         self.kind = QComboBox()
         self.kind.addItems(list(KINDS))
@@ -414,7 +420,20 @@ class RequestForm(QDialog):
         self.systems = QLineEdit()
         self.systems.setPlaceholderText("、".join(known.get("systems", [])) or self.tr("先に試すシステム（カンマ区切り）"))
         cf.addRow(self.tr("優先するシステム"), self.systems)
-        layout.addWidget(cond)
+        cond_note = QLabel(self.tr("空欄・指定なしは問わない"))
+        cond_note.setStyleSheet("color: palette(placeholder-text);")
+        cf.insertRow(0, cond_note)
+        cond_scroll = VerticalScroll()
+        cond_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        cond_scroll.setWidget(cond)
+        self._cond_body = cond
+        self.tabs.addTab(cond_scroll, self.tr("条件"))
+        for combo in (self.kind, self.look, self.orbit, self.time_of_day):
+            combo.currentIndexChanged.connect(lambda _i: self._count_conditions())
+        for edit in (self.series, self.satellites, self.modes, self.systems):
+            edit.textChanged.connect(lambda _t: self._count_conditions())
+        for box in (self.ona_min, self.ona_max, self.inc_min, self.inc_max, self.resolution, self.cloud):
+            box.valueChanged.connect(lambda _v: self._count_conditions())
 
         area = QGroupBox(self.tr("範囲"))
         al = QVBoxLayout(area)
@@ -555,6 +574,7 @@ class RequestForm(QDialog):
         self._repeat_changed(rep.kind)
         self._priority_changed(r.priority)
         self._area_changed()
+        self._count_conditions()
 
     def _set_group(self, group: str) -> None:
         """Shows a request's group (one no longer in use, or not in the table, is listed for it)."""
@@ -576,9 +596,10 @@ class RequestForm(QDialog):
 
     def _fit(self) -> None:
         """As tall as the fields, but no taller than the screen (the rest scrolls)."""
-        want = self._body.sizeHint()
+        want = self._body.sizeHint().expandedTo(self._cond_body.sizeHint())
         screen = self.screen().availableGeometry() if self.screen() else None
-        height = want.height() + 110
+        # The fields, the tab bar, the message and the buttons.
+        height = want.height() + 110 + self.tabs.tabBar().sizeHint().height()
         if screen is not None:
             height = min(height, int(screen.height() * 0.9))
         self.resize(max(self.sizeHint().width(), want.width() + 40), height)
@@ -1070,11 +1091,25 @@ class RequestForm(QDialog):
     def _no_clock_text(self) -> str:
         return self.tr("「時刻」は使えない: 台帳に時刻の項目がない（管理者に連絡: {c}）［E704］").format(c="・".join(self.clock_missing))
 
+    def _count_conditions(self) -> None:
+        """「条件 3」: how many conditions are set (the satellites one, each pair of angles one)."""
+        n = sum([self.kind.currentIndex() > 0, self.look.currentIndex() > 0, self.orbit.currentIndex() > 0,
+                 self.time_of_day.currentIndex() > 0,
+                 bool(_words(self.series.text()) or _words(self.satellites.text()) or _words(self.modes.text())),
+                 _get(self.ona_min) is not None or _get(self.ona_max) is not None,
+                 _get(self.inc_min) is not None or _get(self.inc_max) is not None,
+                 _get(self.resolution) is not None, _get(self.cloud) is not None, bool(_words(self.systems.text()))])
+        self.tabs.setTabText(1, self.tr("条件 {n}").format(n=n) if n else self.tr("条件"))
+
     def _save_clicked(self) -> None:
         r = self.value()
         problems = self.problems(r)
         if problems:
             self.message.setText("・".join(problems))
+            # A problem only with a condition brings 条件 forward (the message is under the tabs).
+            conditions = (self.tr("オフナディア角"), self.tr("入射角"), self.tr("時刻"))
+            if all(any(c in p for c in conditions) for p in problems):
+                self.tabs.setCurrentIndex(1)
             return
         self.message.setText("")
         self.memory.save()

@@ -155,20 +155,24 @@ def test_the_settings_file_is_changed_by_the_administrators_only(plugin, tmp_pat
     assert dialog.source.isReadOnly() and "管理者" in dialog.source.toolTip()
     dialog.deleteLater()
     dialog = SettingsDialog(p.context, p.iface.mainWindow(), may_change_source=True)
-    assert not dialog.source.isReadOnly() and dialog.admin_fold is None
+    # Tabs 基本・控えと消去・接続 (tsudo 2026-12-01, 同時に出る UI を減らす): the settings file on 基本 for 管理者.
+    tabs = dialog.tabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["基本", "控えと消去", "接続"] and tabs.currentIndex() == 0
+    assert tabs.widget(0).isAncestorOf(dialog.source) and tabs.widget(2).isAncestorOf(dialog.services)
+    assert tabs.widget(1).isAncestorOf(dialog.clear_cache)
     dialog.deleteLater()
-    # Another role than 管理者 (tsudo 2026-11-28): the settings file, the connections and the problems in 「管理者向け」, closed.
+    # Another role than 管理者 (tsudo 2026-11-28): the settings file, the connections and the problems on 「管理者向け」.
     dialog = SettingsDialog(p.context, p.iface.mainWindow(), may_change_source=False, admin_rows=False)
-    fold = dialog.admin_fold
-    assert fold is not None and not fold.is_open() and fold.isAncestorOf(dialog.source) and fold.isAncestorOf(dialog.services)
-    assert not fold.isAncestorOf(dialog.recorder)
+    tabs = dialog.tabs
+    page = tabs.widget(dialog.admin_tab)
+    assert tabs.tabText(dialog.admin_tab) == "管理者向け" and tabs.currentIndex() == 0
+    assert page.isAncestorOf(dialog.source) and page.isAncestorOf(dialog.services) and not page.isAncestorOf(dialog.recorder)
     dialog.deleteLater()
-    # Problems in the settings file (the message bar's 設定…): shown, the fold open and its heading counting them.
+    # Problems in the settings file (the message bar's 設定…): shown, their tab in front and counting them.
     monkeypatch.setattr(p.context, "problems", ["satellites: 読めない"])
     dialog = SettingsDialog(p.context, p.iface.mainWindow(), may_change_source=False, admin_rows=False)
-    assert dialog.admin_fold.is_open() and dialog.problems.count() == 1
-    dialog.admin_fold.set_open(False)
-    assert dialog.admin_fold.title() == "管理者向け（問題 1 件）"
+    assert dialog.tabs.currentIndex() == dialog.admin_tab and dialog.problems.count() == 1
+    assert dialog.tabs.tabText(dialog.admin_tab) == "管理者向け（問題 1）"
     dialog.deleteLater()
 
 
