@@ -434,6 +434,22 @@ def test_an_image_with_rpc_is_corrected_with_its_own_model_and_the_dem(files):
     assert placement_of(layer).place(*after.pixel(*files.centre)) == pytest.approx(files.centre, abs=1e-6)
 
 
+def test_the_incidence_runs_along_the_image_s_range_columns_or_rows(files):
+    """ICEYE's images have their range down the rows (the satellite at the top), most SAR images across the columns."""
+    from mikage.core.geo_fix import LookGeometry
+
+    base = geo_fix_io.open_base(files.sar)
+    # The scene's columns go east (a little turned), its rows south.
+    assert base.range_axis(270.0) == ("x", True)    # the satellite west: range east along the columns
+    assert base.range_axis(90.0) == ("x", False)    # east: the far range at the first column
+    assert base.range_axis(0.0) == ("y", True)      # north (as ICEYE's): range down the rows
+    assert base.range_axis(185.0) == ("y", False)
+    look = LookGeometry(toward=0.0, incidence=25.0, near=20.0, far=30.0)
+    model = geo_fix_io.Model(base, GeoFix("sar.tif", "sar.tif"), None, look=look)
+    inc = look.incidence_at(model._range_fraction(np.array([0.0, W, 0.0]), np.array([0.0, 0.0, H])))
+    assert inc.tolist() == pytest.approx([20.0, 20.0, 30.0])
+
+
 def test_after_the_panel_is_closed_and_its_image_closed_opening_images_raises_nothing(plugin, files, monkeypatch):
     """tsudo 2026-11-24: 「ウィンドウを閉じたら、それ以降画像を開くたびにPythonエラーが起きる」 (the closed image read by each open's refresh)."""
     import sys
