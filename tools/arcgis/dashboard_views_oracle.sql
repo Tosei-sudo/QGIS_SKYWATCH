@@ -550,10 +550,75 @@ FROM g;
 --    SOURCE_LABEL は空なら「人」。AI_LAYER・AI_RESULT_ID でどの AI の結果（転記先・外部 AI の表の行）かが分かり、
 --    AI_SCORE・AI_MODEL・AI_DETECTED_AT はその結果の確信度・モデル・検出日時、AI_CONTINUATION は継続の判定。
 --    TBL_OBSERVATION に AI の列を足してから作る（docs/arcgis-setup.md「観測記録に AI の出どころの列を足す」）。
+--    組織（2026-12-02）: 記録の組織（組織台帳 TBL_ORG_LINK の紐付け）。プラグインの記録のフォームの「組織」と同じ決め方
+--    （core/organizations.py の resolve）で、見た日時（撮像日時、なければ記録した日時）に有効な紐付けのうち、
+--    記録そのもの（例外）→ モノ（OBJECT_ID）→ 既知の個体（MEMBER_ID）の最初に当たる段のもの。関係（所属・関連など）は問わない。
+--    有効 = いつから（START_AT）が空かその後、いつまで（END_AT）が空かその日のうち。
+--    ORG_NAME はその組織の名前（同じ段に 2 つ以上あれば名前の順に「、」でつなぐ）、ORG_ID はその最初の組織の ID。
+--    ORG_LABEL は空なら「（組織なし）」。ROOT_ORG_LABEL はいちばん上の組織（PARENT_ID をたどった先。
+--    「海軍 ▸ 艦隊 ▸ 護衛隊群」の「海軍」。上位が台帳にない組織は自分）。ORG_FROM はどこから（記録・モノ・個体）。
+--    台帳から消した組織は組織 ID のまま出る。TBL_ORGANIZATION・TBL_ORG_LINK と、TBL_OBSERVATION の MEMBER_ID を
+--    作ってから作る（create_tables.py をもう一度実行。docs/arcgis-dashboards.md「組織の列を足す」）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
     SELECT TRUNC(CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) + 9 / 24) AS TODAY FROM DUAL
+),
+org_link AS (
+    -- 記録と、その記録・モノ・既知の個体の紐付けの組（段 1 = 記録そのもの、2 = モノ、3 = 既知の個体）。
+    -- 紐付けの表（小さい）から記録を ID（属性インデックスあり）で引く。SEEN_AT は下の o と同じ見た日時
+    SELECT x.OBJECTID AS REC_OID, 1 AS ORG_LEVEL, l.ORG_ID, l.START_AT, l.END_AT,
+           CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE) AS SEEN_AT
+    FROM TBL_ORG_LINK l
+    JOIN TBL_OBSERVATION x ON x.OBS_ID = l.ITEM_ID
+    WHERE l.ITEM_TYPE = 'observation' AND x.DELETED_AT IS NULL
+    UNION ALL
+    SELECT x.OBJECTID, 2, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)
+    FROM TBL_ORG_LINK l
+    JOIN TBL_OBSERVATION x ON x.OBJECT_ID = l.ITEM_ID
+    WHERE l.ITEM_TYPE = 'thing' AND x.DELETED_AT IS NULL
+    UNION ALL
+    SELECT x.OBJECTID, 3, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)
+    FROM TBL_ORG_LINK l
+    JOIN TBL_OBSERVATION x ON x.MEMBER_ID = l.ITEM_ID
+    WHERE l.ITEM_TYPE = 'member' AND x.DELETED_AT IS NULL
+),
+org_tree AS (
+    -- 組織ごとのいちばん上の組織（組織 ID は大文字・小文字を区別しない。上位が空・自分・台帳にない組織が木の頂点。プラグインと同じ）
+    SELECT UPPER(g.ORG_ID) AS ORG_KEY, CONNECT_BY_ROOT g.ORG_NAME AS ROOT_NAME
+    FROM TBL_ORGANIZATION g
+    START WITH g.PARENT_ID IS NULL
+            OR UPPER(g.PARENT_ID) = UPPER(g.ORG_ID)
+            OR UPPER(g.PARENT_ID) NOT IN (SELECT UPPER(p.ORG_ID) FROM TBL_ORGANIZATION p WHERE p.ORG_ID IS NOT NULL)
+    CONNECT BY NOCYCLE UPPER(g.PARENT_ID) = UPPER(PRIOR g.ORG_ID) AND UPPER(g.PARENT_ID) <> UPPER(g.ORG_ID)
+),
+org_name AS (
+    -- 組織 ID 1 つ = 1 行（同じ ID の行が 2 つあっても記録の行を増やさない）
+    SELECT UPPER(g.ORG_ID) AS ORG_KEY, MIN(g.ORG_NAME) AS ORG_NAME, MIN(r.ROOT_NAME) AS ROOT_NAME
+    FROM TBL_ORGANIZATION g
+    LEFT JOIN org_tree r ON r.ORG_KEY = UPPER(g.ORG_ID)
+    WHERE g.ORG_ID IS NOT NULL
+    GROUP BY UPPER(g.ORG_ID)
+),
+rec_org AS (
+    -- 記録 1 件 = 1 行: いちばん前の段の組織
+    SELECT
+        h.REC_OID,
+        MIN(h.ORG_LEVEL)                                                                     AS ORG_LEVEL,
+        MIN(h.ORG_ID) KEEP (DENSE_RANK FIRST ORDER BY TO_CHAR(NVL(n.ORG_NAME, h.ORG_ID)), h.ORG_ID) AS ORG_ID,
+        LISTAGG(DISTINCT TO_CHAR(NVL(n.ORG_NAME, h.ORG_ID)), '、' ON OVERFLOW TRUNCATE '…' WITHOUT COUNT)
+            WITHIN GROUP (ORDER BY TO_CHAR(NVL(n.ORG_NAME, h.ORG_ID)))                       AS ORG_NAME,
+        LISTAGG(DISTINCT TO_CHAR(COALESCE(n.ROOT_NAME, n.ORG_NAME, h.ORG_ID)), '、' ON OVERFLOW TRUNCATE '…' WITHOUT COUNT)
+            WITHIN GROUP (ORDER BY TO_CHAR(COALESCE(n.ROOT_NAME, n.ORG_NAME, h.ORG_ID)))     AS ROOT_ORG_NAME
+    FROM (
+        -- 見た日時に有効な紐付け（いつから が空かその後、いつまで が空かその日のうち）と、記録ごとのいちばん前の段
+        SELECT k.REC_OID, k.ORG_LEVEL, k.ORG_ID, MIN(k.ORG_LEVEL) OVER (PARTITION BY k.REC_OID) AS FIRST_LEVEL
+        FROM org_link k
+        WHERE (k.START_AT IS NULL OR k.SEEN_AT >= k.START_AT) AND (k.END_AT IS NULL OR k.SEEN_AT < k.END_AT + 1)
+    ) h
+    LEFT JOIN org_name n ON n.ORG_KEY = UPPER(h.ORG_ID)
+    WHERE h.ORG_LEVEL = h.FIRST_LEVEL
+    GROUP BY h.REC_OID
 )
 SELECT
     o.OBJECTID,
@@ -612,7 +677,12 @@ SELECT
         WHEN a.OBJECTID IS NULL            THEN '地名が見つからない'
         WHEN a.ACTIVE = 0                  THEN '無効な地名'
         ELSE '地名あり'
-    END                                                                AS PLACE_STATE
+    END                                                                AS PLACE_STATE,
+    og.ORG_ID,
+    og.ORG_NAME,
+    NVL(og.ORG_NAME, '（組織なし）')                                   AS ORG_LABEL,
+    NVL(og.ROOT_ORG_NAME, '（組織なし）')                              AS ROOT_ORG_LABEL,
+    CASE og.ORG_LEVEL WHEN 1 THEN '記録' WHEN 2 THEN 'モノ' WHEN 3 THEN '個体' END AS ORG_FROM
 FROM (
     SELECT x.*,
            CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)                    AS SEEN_AT,
@@ -621,7 +691,8 @@ FROM (
     WHERE x.DELETED_AT IS NULL
 ) o
 CROSS JOIN clock c
-LEFT JOIN TBL_NAMED_AREA a ON a.OBJECTID = o.NAMED_AREA_OBJECTID;
+LEFT JOIN TBL_NAMED_AREA a ON a.OBJECTID = o.NAMED_AREA_OBJECTID
+LEFT JOIN rec_org og ON og.REC_OID = o.OBJECTID;
 
 
 -- ---------------------------------------------------------------------------------------------
@@ -637,6 +708,8 @@ LEFT JOIN TBL_NAMED_AREA a ON a.OBJECTID = o.NAMED_AREA_OBJECTID;
 --    UNSEEN_COUNT: 不可の記録の数。
 --    LAST_QUANTITY（2026-11-24）: 最後の記録の数量（まとめて記録したモノの数。1 つずつの記録は 1、最後が消失なら 0）。
 --    MAX_QUANTITY: これまでの記録でいちばん多かった数量。
+--    LAST_ORG_*（2026-12-02）: 最後の記録の組織（その画像の撮像日時の時点。VW_OBS_RECORD の ORG_* と同じ決め方）。
+--    群を移った艦は、最後に見たときの群になる。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_THING AS
 WITH clock AS (
@@ -664,6 +737,10 @@ r AS (
         v.IMAGE_ID,
         v.IMAGE_NAME,
         v.OBSERVER,
+        v.ORG_ID,
+        v.ORG_NAME,
+        v.ORG_LABEL,
+        v.ROOT_ORG_LABEL,
         ROW_NUMBER() OVER (PARTITION BY v.OBJECT_ID
                            ORDER BY v.LOOKED DESC, v.SEEN_AT DESC, v.CREATED_AT DESC, v.OBJECTID DESC) AS RN,
         MAX(v.QUANTITY) OVER (PARTITION BY v.OBJECT_ID)                                       AS MAX_QUANTITY,
@@ -712,6 +789,10 @@ SELECT
     r.IMAGE_ID                                                         AS LAST_IMAGE_ID,
     r.IMAGE_NAME                                                       AS LAST_IMAGE_NAME,
     r.OBSERVER                                                         AS LAST_OBSERVER,
+    r.ORG_ID                                                           AS LAST_ORG_ID,
+    r.ORG_NAME                                                         AS LAST_ORG_NAME,
+    r.ORG_LABEL                                                        AS LAST_ORG_LABEL,
+    r.ROOT_ORG_LABEL                                                   AS LAST_ROOT_ORG_LABEL,
     CASE WHEN r.UNSEEN_AT > r.SEEN_AT THEN r.UNSEEN_AT END             AS LAST_UNSEEN_AT,
     CASE WHEN r.UNSEEN_AT > r.SEEN_AT THEN r.UNSEEN_REASON END         AS LAST_UNSEEN_REASON,
     r.UNSEEN_COUNT,

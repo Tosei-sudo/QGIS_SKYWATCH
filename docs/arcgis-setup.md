@@ -9,7 +9,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
 | `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）か PLATEAU の CityGML を建物台帳と見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)・[PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
 | `plateau_buildings.py` | PLATEAU の CityGML（建物）を読む（`import_buildings.py --plateau` が使う。データカタログからの取得も） | 標準ライブラリだけ |
-| `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 13 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
+| `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 14 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
 どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。`.py` のファイルは同じフォルダに置く（`import_buildings.py` は `mikage_schema.py` と `plateau_buildings.py` を読む）。
 
