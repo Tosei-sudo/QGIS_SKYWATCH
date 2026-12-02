@@ -198,14 +198,21 @@ def test_the_forms_kinds_and_individuals_are_narrowed_to_an_organisation(plugin)
     assert [combo.itemText(i) for i in range(combo.count())] == ["すべて", "サンプル海軍", "　第1支援群", "　第2支援群", "選ぶ…"]
     assert combo.currentText() == "すべて" and not dock.org_filter_clear.isVisibleTo(dock.org_filter_row)
     assert dock.kind_level_rows()[0][1] == ["船舶", "航空機", "車両"]
-    # 第1支援群: only 船舶, and its individual △△ right away (whatever level is chosen); a click brings its class.
+    # 第1支援群: only 船舶; its individual △△ as soon as a 大分類 is chosen (whatever level); a click brings its class.
     choose_org(dock, "第1支援群")
     assert dock.org_filter == "ORG-SAMPLE02" and dock.org_filter_clear.isVisibleTo(dock.org_filter_row)
     assert dock.kind_level_rows() == [("大分類", ["船舶"], "")]
-    assert [b.text() for b in levels.buttons()] == ["船舶", "△△"]
+    assert [b.text() for b in levels.buttons()] == ["船舶"]
+    levels.press("船舶")
+    assert [b.text() for b in levels.buttons()] == ["船舶", "支援船", "△△"]
     levels.press("△△")
     assert dock.object_input.text() == "△△" and dock.kind_input.text() == "船舶 > 支援船 > 〇〇級"
     assert [r[1] for r in dock.kind_level_rows()] == [["船舶"], ["支援船"], ["〇〇級"]]
+    # 大分類 let go after an individual (tsudo 2026-12-02: 「大分類を選択外すと、個体がすべて列挙される」): no individuals.
+    levels.press("船舶")
+    assert dock.kind_input.text() == "" and [b.text() for b in levels.buttons()] == ["船舶"]
+    levels.press("船舶")
+    levels.press("△△")
     # 長さからの候補 asks the same.
     assert dock.org_keeps(["船舶", "支援船", "〇〇級"], "△△") and not dock.org_keeps(["船舶", "支援船", "〇〇級"], "□□")
     assert dock.org_keeps(["船舶"]) and not dock.org_keeps(["船舶", "護衛艦"]) and not dock.org_keeps(["航空機"])

@@ -18,7 +18,7 @@ from ...core.obs.api import (
 )
 from ...core.util import read_number
 from ...qgis_io.prefs import observations as obs_prefs
-from ..docks import plain_tip
+from ..docks import plain_tip, settle_layouts
 from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
 
@@ -29,6 +29,10 @@ MEMBER_CHIPS_MAX = 24
 
 class FormPart:
     """観測記録ドックの入力欄."""
+
+    #: The form kept where it opened (_hold_form), and the tallest it has been at a width: (width, height).
+    _form_held = False
+    _form_tallest = (0, 0)
 
     def open_form(self, lon: float, lat: float, editing: Optional[Observation] = None, source: Optional[Observation] = None,
                   measured: Optional[tuple] = None) -> None:
@@ -94,7 +98,6 @@ class FormPart:
         self.form_tabs.setCurrentIndex(0)
         self._render_form_tabs()
         self.form.show()
-        self.reveal(self.form)
         typed = self.object_input.text().strip()
         self._render_member_hint(typed, self.book.find_member(typed) if typed else None)
         self._render_chips()
@@ -103,6 +106,8 @@ class FormPart:
         self.draw()
         # A new thing gets its name typed; a known one is saved with Enter (or 1–9 picks its activity first).
         self.many.render()
+        # Brought into view once filled and laid out (its rows are shown by Qt after this), and kept where it is then.
+        self.reveal(self.form)
         self.raise_()
         (self.submit_button if known else self.object_input).setFocus()
         self._filled = self.form_values()
@@ -144,7 +149,69 @@ class FormPart:
         # The parts editor shown or hidden (its class has parts, or none): its tab with it.
         if watched is getattr(self, "parts_editor", None) and event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
             self._render_form_tabs()
+        # The form grown (a level chosen, candidates…): the room the next one is opened with.
+        if watched is getattr(self, "form", None) and event.type() == QEvent.Type.Resize and self._form_held:
+            self._note_form_height()
         return super().eventFilter(watched, event)
+
+    def _note_form_height(self) -> int:
+        """The tallest the form has been at its width (another width: from now)."""
+        width, tallest = self._form_tallest
+        if width != self.form.width():
+            tallest = 0
+        self._form_tallest = (self.form.width(), max(tallest, self.form.height()))
+        return self._form_tallest[1]
+
+    def _form_shown(self) -> None:
+        """The form just opened, laid out: kept where it is (_hold_form) and scrolled into view."""
+        try:
+            if self.pending is None or not self.form.isVisible():
+                return
+            self._hold_form()
+            self.scroll_to(self.form)
+        except RuntimeError:  # the dock closed meanwhile
+            pass
+
+    def _hold_form(self) -> None:
+        """
+        The form kept where it opens while it is open (tsudo 2026-12-02:
+        「分類の選択肢の数によって、同じモノでも選択ボタンの位置が変わるのが非常に
+        ストレス」). The list above it fills the room the dock has, so the form
+        sat at the dock's bottom: a row coming (a level chosen, its choices on
+        two lines, candidates) pushed all of the form up, by how many choices
+        there were. Now the list keeps the height it has when the form opens,
+        and what the form gains or loses goes under it. The list leaves room
+        for the tallest form seen at this width, so a record's form opens
+        where the last one did (and fits once grown) unless the dock changed.
+        """
+        self._release_form()
+        if not self.form.isVisible() or not self.isVisible():
+            return
+        settle_layouts()
+        now = self.form.height()
+        tallest = self._note_form_height()
+        table = self.table
+        # The list as it is now, less what the tallest form needs more; not below its usual size (a dock too short
+        # for the list and the form scrolls anyway: the list smaller would only move the form).
+        natural = table.height()
+        room = min(natural, max(table.sizeHint().height(), natural - (tallest - now)))
+        table.setFixedHeight(room)
+        b = self.work_layout
+        b.setStretchFactor(table, 0)
+        b.setStretch(b.count() - 1, 1)
+        self._form_held = True
+
+    def _release_form(self) -> None:
+        """The list filling the room again (the form closed)."""
+        if not self._form_held:
+            return
+        self._form_held = False
+        table = self.table
+        table.setMinimumHeight(0)
+        table.setMaximumHeight(16777215)  # QWIDGETSIZE_MAX
+        b = self.work_layout
+        b.setStretch(b.count() - 1, 0)
+        b.setStretchFactor(table, 1)
 
     def close_form(self) -> None:
         if self.pending is None and not self.form.isVisible():
@@ -156,6 +223,7 @@ class FormPart:
         self.picked = None
         self._form_image = None
         self.form.hide()
+        self._release_form()
         self.many.render()
         self.offered = []
         self._clear(self.candidates_layout)
@@ -205,6 +273,10 @@ class FormPart:
         # Offered first by the next new record, in later sessions too.
         self.book.remember(values.kind, values.activity if present else None, values.confidence)
         self.close_form()
+        # 「記録したらクリック記録を止める」 (管理 ▸ 設定, opt-in): the map's own tool back, to move the map at once
+        # (not in 連続・並べる, made for many in a row; nor when saved on the way to something else, `image`: 保存 asked).
+        if image is None and self.active and not self.many.mode and obs_prefs.stop_after_record():
+            self.set_active(False)
 
         def lost(message: str) -> None:
             # Not saved (the network, the token, a conflict): the form comes back as it was typed.
@@ -299,7 +371,13 @@ class FormPart:
         layout.clear()
 
     def _chip_button(self, text: str, tip: str, run: Callable, pressed: bool = False) -> QToolButton:
-        return chip_button(text, tip, run, pressed)
+        return chip_button(text, tip, lambda: (run(), self._settle_held()), pressed)
+
+    def _settle_held(self) -> None:
+        """After a click in the held form (_hold_form), its new rows laid out before the screen is drawn: the dock
+        grows under the form at once, never squeezing it upwards for a moment."""
+        if self._form_held:
+            settle_layouts()
 
     def _activity_words(self) -> list[str]:
         if self.book is None:
@@ -363,6 +441,7 @@ class FormPart:
     def choose_kind(self, path: list[str]) -> None:
         self.kind_input.setText(kind_of(path))
         self._kind_changed()
+        self._settle_held()
 
     def _render_kind_path(self) -> None:
         """The kind's levels, one row each from 大分類 down (ui/kind_levels.py: a click picks at that level, a click on the
@@ -378,7 +457,11 @@ class FormPart:
         scope = self._render_org_filter(taxa)
         self.kind_levels.render(taxa, self.kind_input.text(), only=scope.keeps_class if scope is not None else None)
         label = name_label_of(taxa, path)
-        if scope is not None:
+        if not path:
+            # No 大分類 chosen (cleared after an individual, tsudo 2026-12-02: 「大分類を選択外すと、個体がすべて列挙される」):
+            # no individuals, with 「組織」 too (they are offered from a class down).
+            members = []
+        elif scope is not None:
             members = scope.members_under(taxa, path)
         else:
             here = find(taxa, path)

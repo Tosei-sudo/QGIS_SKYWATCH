@@ -5,6 +5,19 @@ from qgis.PyQt.QtCore import QPoint, QRect, QSize, Qt
 from qgis.PyQt.QtWidgets import QLayout
 
 
+def show_now(widget, parent) -> None:
+    """
+    A widget just put in a shown layout shown now, as Qt would show it a moment later (QLayout's addChildWidget queues
+    it; one hidden on purpose stays hidden): a row of buttons filled on a click is laid out before the screen is drawn,
+    and what is under it does not move up for that moment (tsudo 2026-12-02, ui/obs_dock/form.py _hold_form).
+    """
+    if widget is None or parent is None or not parent.isVisible():
+        return
+    if widget.isHidden() and widget.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide):
+        return
+    widget.show()
+
+
 class FlowLayout(QLayout):
     def __init__(self, parent=None, spacing: int = 4):
         super().__init__(parent)
@@ -14,6 +27,7 @@ class FlowLayout(QLayout):
 
     def addItem(self, item) -> None:  # noqa: N802 (Qt's name)
         self._items.append(item)
+        show_now(item.widget(), self.parentWidget())
 
     def count(self) -> int:
         return len(self._items)
@@ -53,6 +67,9 @@ class FlowLayout(QLayout):
             item = self._items.pop()
             w = item.widget()
             if w is not None:
+                # Hidden for good first: Qt may still have its showing queued (a row filled and cleared in one go),
+                # which would show it as a window of its own once it has no parent.
+                w.hide()
                 w.setParent(None)
                 w.deleteLater()
         self.invalidate()

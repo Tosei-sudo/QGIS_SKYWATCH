@@ -87,3 +87,15 @@ def carry_last_values() -> bool:
 
 def set_carry_last_values(on: bool) -> None:
     set_pref("observations/carryLast", "1" if on else "0")
+
+
+def stop_after_record() -> bool:
+    """
+    「記録したらクリック記録を止める」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-02: 「記録モードにして、確定したとき、マップ
+    移動するために外す人もいるので、一回確定したら記録モードが外せるオプションがほしい」): off unless turned on.
+    """
+    return pref("observations/stopAfterRecord") == "1"
+
+
+def set_stop_after_record(on: bool) -> None:
+    set_pref("observations/stopAfterRecord", "1" if on else "0")

@@ -575,6 +575,8 @@ class ObservationDock(
         self.kind_path_layout = QVBoxLayout(self.kind_path_box)
         self.kind_path_layout.setContentsMargins(0, 0, 0, 0)
         self.kind_levels = KindLevels()
+        # The individuals' row (form.py) counted in the captions' width: the buttons stay where they are when it comes.
+        self.kind_levels.more_captions = ("個体",)
         self.kind_levels.chosen.connect(self.choose_kind)
         self.kind_path_layout.addWidget(self.kind_levels)
         # 「組織」 above 大分類 (組織で絞る, 2026-12-02; ui/obs_dock/organization.py).
@@ -610,6 +612,8 @@ class ObservationDock(
         self.quantity_label = QLabel(tr("数量"))
         self.quantity_hint = QLabel(tr("空欄は 1。まとめて 1 件で記録するときの数"))
         self.quantity_hint.setStyleSheet("color: #6b7280;")
+        # Wrapped: one line of it made the form (and the dock) wider than a narrow dock, its right edge cut off.
+        self.quantity_hint.setWordWrap(True)
         self.quantity_row = QWidget()
         quantity_line = QHBoxLayout(self.quantity_row)
         quantity_line.setContentsMargins(0, 0, 0, 0)
@@ -956,6 +960,10 @@ class ObservationDock(
         fl.addWidget(self.flow_more)
         self.flow_box.hide()
         b.addWidget(self.flow_box)
+        # The room the list leaves goes here while a record's form is open: the form stays where it opened (form.py _hold_form).
+        b.addStretch(0)
+        self.work_layout = b
+        self.form.installEventFilter(self)
 
         # 「管理」 (tsudo 2026-12-01; the 「詳細」 fold under the list before): looking back, outputs and settings.
         manage = QVBoxLayout(self.manage_page)
@@ -997,6 +1005,14 @@ class ObservationDock(
         self.carry_check.setChecked(obs_prefs.carry_last_values())
         self.carry_check.toggled.connect(obs_prefs.set_carry_last_values)
         sf.addRow(self.carry_check)
+        # Opt-in (tsudo 2026-12-02: 一回確定したら記録モードが外せるオプションがほしい; 置き場所は管理タブ): recording goes on by default.
+        self.stop_after_check = QCheckBox(tr("記録したらクリック記録を止める"))
+        self.stop_after_check.setToolTip(tr("オンのとき、フォームで記録・継続・更新（Enter）や消失・不可を確定すると「クリック記録」が止まり、"
+                                            "すぐ地図を動かせる。次の記録は R か「クリック記録」で始める。\n"
+                                            "オフ（最初）は止まらずに次の記録を続けられる。連続・並べるの間は止めない（PC ごとに記憶）"))
+        self.stop_after_check.setChecked(obs_prefs.stop_after_record())
+        self.stop_after_check.toggled.connect(obs_prefs.set_stop_after_record)
+        sf.addRow(self.stop_after_check)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
         self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と確認範囲を消去（復元できない）"),
@@ -1036,6 +1052,11 @@ class ObservationDock(
         """A widget just shown scrolled to, the 「記録」 tab in front when it is there (the form, the 連続・並べる panel…)."""
         if self.work_area.isAncestorOf(widget) and self.tabs.currentIndex() != self.record_tab:
             self.tabs.setCurrentIndex(self.record_tab)
+        if widget is self.form:
+            # The record's form: kept where it opens, then scrolled to (form.py _form_shown), after what Qt shows of it
+            # later (the rows filled after it opened are shown by a call of its own, queued after this one: so twice).
+            QTimer.singleShot(0, lambda: QTimer.singleShot(0, self._form_shown))
+            return
         super().reveal(widget)
 
     # ---- the stores ----------------------------------------------------
