@@ -555,6 +555,8 @@ class ObservationDock(
         self.kind_levels = KindLevels()
         self.kind_levels.chosen.connect(self.choose_kind)
         self.kind_path_layout.addWidget(self.kind_levels)
+        # 「組織」 above 大分類 (組織で絞る, 2026-12-02; ui/obs_dock/organization.py).
+        self._init_org_filter()
         f.addRow(self.kind_path_box)
         self.specs_label = plain_label(QLabel())
         self.specs_label.setWordWrap(True)

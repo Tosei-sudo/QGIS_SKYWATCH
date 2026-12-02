@@ -9,16 +9,42 @@ the organisation at its image's time — its own link, else its thing's, else it
 individual's (core/organizations.resolve) — and 「この記録だけ…」 links the
 record itself (a saved one) when it is an exception.
 
-The port's open_member / open_thing / open_record_id open what 「組織」's dock
-lists. A part of ObservationDock (ui/observation_dock.py), on the dock's widgets
-and state.
+「組織で絞る」 (tsudo 2026-12-02: 「分類が増えると大変になってくるので、所属
+組織でフィルターする方法があってもいいかも」「場所は、大分類の上に」): a row
+「組織」 above the form's 大分類 narrows its 種別 buttons and its 個体 row to what
+an organisation (and those under it) has at the image's time
+(core/obs/org_scope.py), kept across records and images and in this QGIS
+profile; 長さからの候補 asks `org_keeps` (tsudo: 「候補もそれを考慮するように」).
+Typing is never narrowed.
+
+The port's open_member / open_class / open_thing / open_record_id open what
+「組織」's dock lists. A part of ObservationDock (ui/observation_dock.py), on the
+dock's widgets and state.
 """
 from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from ...core.obs.api import find
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
+
+from ...core.obs.api import OrgScope, find, org_scope, orgs_with_classes
 from ...core.organizations import MEMBER, OBSERVATION, THING
+from .. import last_inputs
+from ..elided_combo import ElidedCombo, shortened
+from ..org_widgets import OrgPickDialog
+
+#: Where the organisation narrowed to is kept (ui/last_inputs.py: QgsSettings last_inputs/<form>, never the settings file).
+ORG_FILTER_FORM = "observation_org"
+#: The drop-down's last item: an organisation chosen from the whole ledger.
+PICK = "\u0000pick"
+
+
+class OrgFilterCombo(ElidedCombo):
+    """「組織」's drop-down: its list indented as the tree of organisations, the box without the indent."""
+
+    def shown_text(self) -> str:
+        return shortened(self.fontMetrics(), self.currentText().lstrip("\u3000"), self.field_width())
 
 
 class OrganizationPart:
@@ -81,6 +107,149 @@ class OrganizationPart:
         if shown:
             field.set_item(THING, flow.object_id, flow.name or flow.object_id, self._member_level(flow.name))
 
+    # ---- 組織で絞る: the form's 種別 and 個体 (and 長さからの候補) -------------------------------------
+
+    def _init_org_filter(self) -> None:
+        """The row 「組織 [すべて ▾] ×」 above 大分類 (shown with the ledger's links)."""
+        row = QWidget()
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        self.org_filter_select = OrgFilterCombo(chars=12)
+        self.org_filter_select.setObjectName("obsOrgFilter")
+        self.org_filter_select.setToolTip(self.tr("種別のボタンと個体を、この組織（とその下の組織）のものに絞る\n"
+                                                  "個体・モノ・分類の組織の紐付け（画像の撮影時点）から。手入力は絞らない"))
+        self.org_filter_select.activated.connect(self._org_filter_activated)
+        self.org_filter_clear = QToolButton()
+        self.org_filter_clear.setText("×")
+        self.org_filter_clear.setAutoRaise(True)
+        self.org_filter_clear.setToolTip(self.tr("組織での絞り込みを解除"))
+        self.org_filter_clear.clicked.connect(lambda: self.set_org_filter(""))
+        self.org_filter_note = QLabel()
+        self.org_filter_note.setStyleSheet("color: #6b7280;")
+        line.addWidget(self.org_filter_select, 1)
+        line.addWidget(self.org_filter_clear)
+        line.addWidget(self.org_filter_note)
+        self.org_filter_row = row
+        #: The organisation narrowed to ("" none), as kept.
+        self.org_filter = str(last_inputs.read(ORG_FILTER_FORM).get("org") or "")
+        self._org_filter_items: Optional[list] = None
+        self._org_filter_ledger = None
+        self.kind_levels.set_head(self.tr("組織"), row)
+
+    def _org_time(self) -> Optional[float]:
+        """The time the organisations are looked at: the form's record's image's, else the form's image's, else the image's."""
+        editing = self.pending[2] if self.pending is not None else None
+        if editing is not None and editing.image_time is not None:
+            return editing.image_time
+        image = getattr(self, "_form_image", None) or (self.book.current if self.book is not None else None)
+        return getattr(image, "time", None) if image is not None else None
+
+    def org_scope(self) -> Optional[OrgScope]:
+        """What the organisation narrowed to has of the classification now (None: not narrowed, or its ledger not read)."""
+        led = self._org_ledger()
+        book = led.book if led is not None and led.has_links else None
+        if not self.org_filter or book is None or self.book is None or book.find(self.org_filter) is None:
+            return None
+        records = self.book.records
+        return org_scope(book, self.org_filter, self.book.taxonomy(),
+                         ((o.object_id, o.kind) for o in records if o.deleted_at is None), at=self._org_time())
+
+    def org_keeps(self, path: list, member: str = "") -> bool:
+        """Whether a class (`member` "") or a known individual of the class at `path` is offered: always when not narrowed."""
+        scope = self.org_scope()
+        return scope is None or scope.keeps(path, member)
+
+    def set_org_filter(self, org_id: str) -> None:
+        """The organisation narrowed to ("" none): kept, and the form drawn again."""
+        self.org_filter = org_id or ""
+        last_inputs.write(ORG_FILTER_FORM, {"org": self.org_filter})
+        self._org_filter_changed()
+
+    def _org_filter_changed(self) -> None:
+        """The form's 種別 and 個体 drawn again (and 長さからの候補, made in its own part)."""
+        if self.book is None:
+            return
+        self._render_kind_path()
+        if self.pending is not None and hasattr(self, "_render_size_candidates"):
+            self._render_size_candidates()
+
+    def _org_filter_activated(self, index: int) -> Optional[OrgPickDialog]:
+        value = self.org_filter_select.itemData(index)
+        if value != PICK:
+            self.set_org_filter(value or "")
+            return None
+        led = self._org_ledger()
+        self._select_org_filter()  # back to what is narrowed to until one is chosen
+        if led is None:
+            return None
+        dialog = OrgPickDialog(led, self, self.tr("絞り込む組織"), allow_new=False)
+        dialog.accepted.connect(lambda: dialog.chosen() is not None and self.set_org_filter(dialog.chosen().id))
+        dialog.setModal(True)
+        dialog.open()
+        return dialog
+
+    def _org_ledger_changed(self) -> None:
+        if self.pending is not None and self.form.isVisible():
+            self._org_filter_changed()
+
+    def _render_org_filter(self, taxa: list) -> Optional[OrgScope]:
+        """The row 「組織」 (shown with the ledger's links): its choices, what is narrowed to; the scope it narrows to."""
+        led = self._org_ledger()
+        usable = led is not None and led.has_links
+        self.kind_levels.show_head(usable)
+        if not usable:
+            return None
+        if self._org_filter_ledger is not led:
+            if self._org_filter_ledger is not None:
+                try:
+                    self._org_filter_ledger.changed.disconnect(self._org_ledger_changed)
+                except (TypeError, RuntimeError):
+                    pass
+            self._org_filter_ledger = led
+            led.changed.connect(self._org_ledger_changed)
+        led.want()
+        book = led.book
+        items = [(self.tr("すべて"), "", "")]
+        if book is not None:
+            wanted = orgs_with_classes(book, taxa)
+            for depth, o in book.tree(lambda o: o.id.casefold() in wanted):
+                items.append(("\u3000" * depth + o.name + ("" if o.active else self.tr("（廃止）")), o.id, book.label(o.id)))
+            if self.org_filter and not any(i[1].casefold() == self.org_filter.casefold() for i in items[1:]):
+                o = book.find(self.org_filter)
+                if o is not None:
+                    items.append((o.name, o.id, book.label(o.id)))
+            items.append((self.tr("選ぶ…"), PICK, self.tr("組織台帳から選ぶ（名前・よみがな・別名で探す）")))
+        elif self.org_filter:
+            items.append((self.org_filter, self.org_filter, led.status_text()))
+        if items != self._org_filter_items:
+            combo = self.org_filter_select
+            combo.blockSignals(True)
+            combo.clear()
+            for text, data, tip in items:
+                combo.addItem(text, data)
+                if tip:
+                    combo.setItemData(combo.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
+            combo.blockSignals(False)
+            self._org_filter_items = items
+        self._select_org_filter()
+        scope = self.org_scope()
+        self.org_filter_clear.setVisible(bool(self.org_filter))
+        if scope is not None and scope.is_empty():
+            self.org_filter_note.setText(self.tr("紐付けなし"))
+            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・モノ・分類がない"))
+        else:
+            self.org_filter_note.setText("")
+            self.org_filter_note.setToolTip("")
+        self.org_filter_note.setVisible(bool(self.org_filter_note.text()))
+        return scope
+
+    def _select_org_filter(self) -> None:
+        combo = self.org_filter_select
+        at = next((i for i in range(combo.count()) if (combo.itemData(i) or "").casefold() == self.org_filter.casefold()), 0)
+        combo.blockSignals(True)
+        combo.setCurrentIndex(at)
+        combo.blockSignals(False)
+
     # ---- the port: what 「組織」 opens ----------------------------------------------------------
 
     def open_member(self, member_id: str) -> bool:
@@ -93,6 +262,17 @@ class OrganizationPart:
                     self.edit_taxonomy(list(t.path), name)
                     return True
         self.status.setText(self.tr("個体（{i}）が分類体系にない").format(i=member_id))
+        return False
+
+    def open_class(self, class_id: str) -> bool:
+        """A class (CLASS_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
+        if self.book is None or self.edit_taxonomy is None:
+            return False
+        for t in self.book.taxonomy():
+            if t.id == class_id:
+                self.edit_taxonomy(list(t.path))
+                return True
+        self.status.setText(self.tr("分類（{i}）が分類体系にない").format(i=class_id))
         return False
 
     def open_thing(self, object_id: str) -> None:

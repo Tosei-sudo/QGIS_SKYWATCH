@@ -16,8 +16,8 @@ Both tables live in Esri (the settings file's `organizations` only says where):
   海軍 ▸ 艦隊 ▸ 護衛隊群), its kind (軍・政府機関・企業…), country
   (TBL_COUNTRY's code), 有効 (0: dissolved or reorganised), order and a note;
 - TBL_ORG_LINK (no shape): one row per organisation and item — which item
-  (ITEM_TYPE and ITEM_ID: a known individual, a thing, a record, a named area, a
-  building, an event or a reference info), how they are related (LINK_KIND:
+  (ITEM_TYPE and ITEM_ID: a known individual, a class of the classification, a
+  thing, a record, a named area, a building, an event or a reference info), how they are related (LINK_KIND:
   所属・拠点・使用…), since and until when (START_AT, END_AT: empty until =
   still), where it was learnt and a note. Several rows per item may be (a base
   used by two units; a ship moved from one group to another, the old link kept
@@ -62,12 +62,16 @@ NEEDED_LINK = ("org", "type", "item")
 #: What an organisation is linked to (ITEM_TYPE) and what the plugin calls them.
 MEMBER, THING, OBSERVATION, NAMED_AREA, BUILDING, EVENT, REFERENCE = (
     "member", "thing", "observation", "namedArea", "building", "event", "referenceInfo")
-ITEM_TYPES = (MEMBER, THING, OBSERVATION, NAMED_AREA, BUILDING, EVENT, REFERENCE)
-ITEM_LABELS = {MEMBER: "既知の個体", THING: "モノ", OBSERVATION: "観測記録", NAMED_AREA: "地名", BUILDING: "建物",
+#: A class of the classification (ITEM_ID its 分類 ID, CLASS_ID; 2026-12-02): a type an organisation uses, for the classes
+#: whose individuals are not known one by one (core/obs/org_scope.py). Older plugins skip these links.
+CLASS = "class"
+ITEM_TYPES = (MEMBER, CLASS, THING, OBSERVATION, NAMED_AREA, BUILDING, EVENT, REFERENCE)
+ITEM_LABELS = {MEMBER: "既知の個体", CLASS: "分類", THING: "モノ", OBSERVATION: "観測記録", NAMED_AREA: "地名", BUILDING: "建物",
                EVENT: "イベント", REFERENCE: "参考情報"}
 #: How they are related: the words offered for each kind of item (the first is the default); any other may be typed.
 KINDS_FOR = {
     MEMBER: ("所属", "関連"),
+    CLASS: ("使用", "関連"),
     THING: ("所属", "関連"),
     OBSERVATION: ("所属", "関与", "関連"),
     NAMED_AREA: ("拠点", "管理", "使用", "関連"),

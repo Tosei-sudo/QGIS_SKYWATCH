@@ -49,6 +49,9 @@ class ObservationsPort(Protocol):
     def open_member(self, member_id: str) -> bool:
         """A known individual (MEMBER_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
 
+    def open_class(self, class_id: str) -> bool:
+        """A class (CLASS_ID) opened in 「分類体系の編集」; False when it is not in the classification."""
+
     def records_of_building(self, building_id: str, then: Callable[[list], Any], failed: Callable[[str], Any]) -> bool:
         """The records at a building (建物台帳's BUILDING_ID), not deleted, the newest image first; False without a store."""
 

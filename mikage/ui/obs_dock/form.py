@@ -22,6 +22,10 @@ from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
 
 
+#: Known individuals shown as buttons at most (the others are typed, or the kind chosen deeper).
+MEMBER_CHIPS_MAX = 24
+
+
 class FormPart:
     """観測記録ドックの入力欄."""
 
@@ -331,10 +335,11 @@ class FormPart:
         self._render_candidates()
 
     def kind_level_rows(self) -> list[tuple[str, list[str], str]]:
-        """The kind selector's rows: (the level's name, its choices, the chosen one or "")."""
+        """The kind selector's rows: (the level's name, its choices, the chosen one or ""), narrowed by 「組織」."""
         if self.book is None:
             return []
-        return kind_level_rows(self.book.taxonomy(), self.kind_input.text())
+        scope = self.org_scope()
+        return kind_level_rows(self.book.taxonomy(), self.kind_input.text(), scope.keeps_class if scope is not None else None)
 
     def choose_kind(self, path: list[str]) -> None:
         self.kind_input.setText(kind_of(path))
@@ -342,30 +347,42 @@ class FormPart:
 
     def _render_kind_path(self) -> None:
         """The kind's levels, one row each from 大分類 down (ui/kind_levels.py: a click picks at that level, a click on the
-        pressed one clears it); then the class's known individuals."""
+        pressed one clears it); then the class's known individuals. With 「組織」 (above 大分類), the classes the
+        organisation has, and its individuals anywhere below the kind (a click brings the individual's class)."""
         if self.book is None:
             self.kind_levels.clear()
+            self.kind_levels.show_head(False)
             self.kind_path_box.hide()
             return
         taxa = self.book.taxonomy()
         path = path_of(self.kind_input.text())
-        self.kind_levels.render(taxa, self.kind_input.text())
+        scope = self._render_org_filter(taxa)
+        self.kind_levels.render(taxa, self.kind_input.text(), only=scope.keeps_class if scope is not None else None)
         label = name_label_of(taxa, path)
-        here = find(taxa, path)
-        members = (here.members if here else None) or []
+        if scope is not None:
+            members = scope.members_under(taxa, path)
+        else:
+            here = find(taxa, path)
+            members = [(list(here.path), m) for m in here.members or []] if here is not None else []
         if members:
             chips = QWidget()
             flow = FlowLayout(chips)
             typed = self.object_input.text().strip()
-            for m in members[:24]:
-                others = member_names(here, m, self.book.spec_fields)
-                own = {k: v for k, v in (here.member(m).specs or {}).items() if k not in ("別名",)}
-                tip = f"{m} として記録" + (f"（別名: {'、'.join(others)}）" if others else "")
+            for at, m in members[:MEMBER_CHIPS_MAX]:
+                t = find(taxa, at)
+                others = member_names(t, m, self.book.spec_fields)
+                own = {k: v for k, v in (t.member(m).specs or {}).items() if k not in ("別名",)}
+                tip = f"{m} として記録" + (f"（{kind_of(at)}）" if at != path else "") + (f"（別名: {'、'.join(others)}）" if others else "")
                 if own:
                     tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
                 flow.addWidget(self._chip_button(m, tip, lambda m=m: (self.object_input.setText(m), self._object_typed()), typed == m))
+            if len(members) > MEMBER_CHIPS_MAX:
+                more = QLabel(self.tr("ほか {n}").format(n=len(members) - MEMBER_CHIPS_MAX))
+                more.setToolTip(self.tr("種別を選ぶと絞れる。モノ欄に名前を入力しても選べる"))
+                more.setStyleSheet("color: #6b7280;")
+                flow.addWidget(more)
             self.kind_levels.add_row(label or "個体", chips)
-        self.kind_path_box.setVisible(self.kind_levels.rows > 0)
+        self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
         self._render_specs(taxa, path)
         self._render_measure()
