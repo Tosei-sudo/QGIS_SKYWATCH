@@ -1131,7 +1131,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>いちばん上: 保存先（2 つ以上あるとき）、画像の行（◀ 画像 ▶ と <span class="ui">画像 ▾</span>）、分担・評価の行</li>
 <li><span class="ui">画像 ▾</span>: <span class="ui">ファイルのない画像を一覧に追加…</span>・<span class="ui">この画像をイベントに追加…</span>（イベントを使っているとき）・<span class="ui">この画像のみ地図に表示</span>・<span class="ui">地図の記録の印（H）</span></li>
 <li>タブ <span class="ui">記録</span>: 記録の道具（<span class="ui">クリック記録</span>・点数・<span class="ui">確認範囲</span>・<span class="ui">不可範囲</span>・<span class="ui">連続記録 ▾</span>）、前後の画像のモノ（<span class="ui">すべて継続</span>・<span class="ui">すべて消失</span>）、この画像の一覧、記録のフォーム、モノの流れ</li>
-<li>タブ <span class="ui">管理</span>: 閲覧（<span class="ui">自分の記録…</span>・<span class="ui">最新を取得</span>・<span class="ui">削除済みも表示</span>）、出力（<span class="ui">報告書…</span>・<span class="ui">通報…</span>・<span class="ui">書き出し…</span>・<span class="ui">レイヤーとして追加</span>）、設定（<span class="ui">記録者</span>・<span class="ui">分類体系の編集…</span>・<span class="ui">この PC の記録を消去…</span>）。画像を選ぶ前でも使用できます</li>
+<li>タブ <span class="ui">管理</span>: 閲覧（<span class="ui">自分の記録…</span>・<span class="ui">最新を取得</span>・<span class="ui">削除済みも表示</span>）、出力（<span class="ui">報告書…</span>・<span class="ui">通報…</span>・<span class="ui">書き出し…</span>・<span class="ui">レイヤーとして追加</span>）、設定（<span class="ui">記録者</span>・<span class="ui">新規の記録は前回の値から始める</span>・<span class="ui">分類体系の編集…</span>・<span class="ui">この PC の記録を消去…</span>）。画像を選ぶ前でも使用できます</li>
 <li>一覧で記録を選ぶと、一覧の下に <span class="ui">一括編集…</span>（2 件以上のとき）と <span class="ui">その他 ▾</span>（<span class="ui">削除…</span>・<span class="ui">通報に追加</span>・<span class="ui">イベントに追加…</span>・<span class="ui">参考情報</span>・<span class="ui">要約…</span>。使用できるものだけ）が出ます。一覧の右クリックでも同じものが出ます</li>
 </ul>
 <p>記録のフォームは 3 つのタブに分かれています。開くといつも <span class="ui">基本</span> が出ます。</p>
@@ -1148,7 +1148,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li><a href="#images">画像カタログ</a> で画像を開く（ファイルのない画像は <span class="ui">ファイルなしで記録</span>）。観測記録ドックの ◀ ▶（<span class="key">PageUp</span>・<span class="key">PageDown</span>）で撮像日時の順に画像をたどれます。ドックの幅に収まらない長い画像 ID は、真ん中を「…」で省略して出ます（撮像日時と ID の頭・末尾は残ります）。リストを開くと全文が出て、ツールチップにも全文が出ます。選んだ画像は、ほかの画像に隠れていれば地図でいちばん上に出ます。<span class="ui">画像 ▾ ▸ この画像のみ地図に表示</span> でほかの画像を隠します（背景の地図は隠しません）。画像を選ぶまで、ドックには案内だけが出ます（記録の一覧や入力は画像を選んでから）</li>
 <li>分担を使っている職場では、画像の下の行で <span class="ui">この画像を担当</span>（記録を始めると自動で担当になります）</li>
 <li><span class="ui">クリック記録</span>（<span class="key">R</span>）を押し、地図でモノをクリック</li>
-<li>フォームで種別（ボタンで階層をたどる）・活動（<span class="key">1</span>〜<span class="key">9</span>）・確度・備考を入れて <span class="key">Enter</span></li>
+<li>フォームで種別（ボタンで階層をたどる）・活動（<span class="key">1</span>〜<span class="key">9</span>）・確度・備考を入れて <span class="key">Enter</span>。新規の記録は種別・活動・確度が空で始まります。前回記録した値から始めたいときは <span class="ui">管理 ▸ 設定</span> の <span class="ui">新規の記録は前回の値から始める</span> をオンにします（PC ごとに記憶。<span class="ui">継続</span>・記録の修正・<span class="ui">連続記録</span> には関係しません）</li>
 <li>前の画像にいたモノは白抜きの印で出ます。まだいるなら印をクリックするか <span class="ui">継続</span>、いなければ <span class="ui">消失</span>。全部まだいるなら <span class="ui">すべて継続</span>、全部いなければ <span class="ui">すべて消失</span></li>
 <li>見終わった範囲を残すときは <span class="ui">確認範囲</span>（<span class="key">A</span>）。範囲内で記録のないモノを <span class="ui">確認範囲内 n 件を消失に</span> でまとめて消失にできます</li>
 <li>雲などで判読できないところは <span class="ui">不可範囲</span>（<span class="key">K</span>）で囲んで理由（雲・霞・影など）を選びます。中の前の画像のモノは「不可（雲）」として記録され、消失にはなりません。次の画像では、最後に見えた記録からまた白抜きの印で出ます。画像全体が雲なら <span class="ui">画像の範囲</span>。1 つだけ判読できないときは、印をクリックしてフォームの <span class="ui">不可</span></li>
@@ -1240,6 +1240,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 
 <h3 id="obs-fix">直す・消す・まとめて変える</h3>
 <ul>
+<li id="obs-chosen">一覧で選んだ記録（複数でも）と、フォームで開いている記録は、地図で黄色の縁取りで出ます（点は大きな黄色の輪、3・4 点の外形は太い黄色の枠）。ほかの記録の色はそのままです。黄色は QGIS の選択色の設定に合わせます</li>
+<li id="obs-label">地図のラベル（モノの名前・活動）の大きさは 12 ポイントです。職場で変えるときは、管理者が設定ファイルの <code>observationMap.labelSize</code>（6〜36）で決めます</li>
 <li>印が画像の邪魔なとき: <span class="ui">画像 ▾ ▸ 地図の記録の印（H）</span> で <span class="ui">枠のみ</span>（塗らずに輪と枠線だけ）か <span class="ui">非表示</span>。<span class="key">H</span>（どこからでも <span class="key">Ctrl+Alt+D</span>）で隠す・戻すを切り替えられます</li>
 <li>場所を直す: 地図の印をドラッグ</li>
 <li>中身を直す: 印をクリックしてフォームで変えて <span class="ui">更新</span></li>
@@ -1529,7 +1531,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td>AI が遅い・GPU を使っていない</td><td>解析の表示が「CPU」なら GPU を使用できていません。理由はログメッセージの「MIKAGE」タブに出ます。GPU のない PC（仮想マシンなど）や、GPU を使用できる部品が入っていない Windows 版では CPU で動きます（部品は管理者に確認）。GPU があるのに使用できないときは、GPU のドライバーを新しくしてから QGIS を開き直す</td></tr>
 <tr><td>黄色い帯に「監査ログ」の「送信先フォルダに送れません」</td><td>作業はそのまま続けられます。操作の記録はこの PC に残り、送れるようになったら自動で送ります。続くときは管理者へ（管理者はメニュー <a class="open" href="mikage:open/監査ログ…">監査ログ…</a> で確かめられます）</td></tr>
 <tr><td>AutoMap で「MIKAGE に接続できない」と出る</td><td>QGIS を起動してから送り直す。起動しているのに出るときは、MIKAGE の入った QGIS を 2 つ開いていないか確かめる（受け取れるのは先に開いた方）。続くときは管理者へ</td></tr>
-<tr><td>前回の入力が残っていて困る</td><td>メニュー <span class="ui">設定…</span> の「入力の初期値」→「記憶した値を消去」</td></tr>
+<tr><td>前回の入力が残っていて困る</td><td>観測記録の新規のフォームなら <span class="ui">管理 ▸ 設定</span> の <span class="ui">新規の記録は前回の値から始める</span> をオフに。ほかの入力の初期値は、メニュー <span class="ui">設定…</span> の「入力の初期値」→「記憶した値を消去」</td></tr>
 </table>
 <p>管理者に聞くときは、何をしたら・どんな表示が出たか（メッセージバーの文や画面の写し）を添えると早く解決します（管理者の担当なら <span class="ui">接続と表の点検…</span> の <span class="ui">結果をコピー</span> も）。出たエラーは監査ログにも自動で記録されるので、おおよその時刻を伝えると管理者が詳しい内容を確かめられます。</p>
 

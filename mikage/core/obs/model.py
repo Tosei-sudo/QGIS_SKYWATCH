@@ -272,6 +272,32 @@ class ObservationVocabulary:
     unseen_reasons: list[str] = field(default_factory=lambda: list(DEFAULT_UNSEEN_REASONS))
 
 
+#: The map's labels of the records (their names, activities…), in points: 12 since tsudo 2026-12-02 (9 before, small).
+LABEL_SIZE = 12.0
+#: How small and how large `observationMap.labelSize` may be (points).
+LABEL_SIZES = (6.0, 36.0)
+
+
+@dataclass
+class ObservationMap:
+    """`observationMap`: how the records are drawn on the map while 観測記録 is open (the same for everyone)."""
+    #: `labelSize`: the size of the labels (points; the records' names, activities, the areas' names).
+    label_size: float = LABEL_SIZE
+
+
+def observation_map_of(value: Any, problems: list[str]) -> ObservationMap:
+    """`observationMap`."""
+    if not is_record(value):
+        problems.append("observationMap はオブジェクトで指定（例: { \"labelSize\": 14 }）")
+        return ObservationMap()
+    size = value.get("labelSize", LABEL_SIZE)
+    low, high = LABEL_SIZES
+    if not is_number(size) or not low <= size <= high:
+        problems.append(f"observationMap.labelSize は地図のラベルの大きさ（ポイント）を {low:g}〜{high:g} の数で指定")
+        size = LABEL_SIZE
+    return ObservationMap(label_size=float(size))
+
+
 @dataclass
 class ObservationStoreConfig:
     """One entry of `observationStores`."""

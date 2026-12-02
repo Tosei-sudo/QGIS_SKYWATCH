@@ -17,6 +17,7 @@ from ...core.obs.api import (
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, spec_text, specs_at,
 )
 from ...core.util import read_number
+from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
@@ -44,9 +45,12 @@ class FormPart:
         # 長さ・幅・向き are always on 「詳細」 (typed there by hand, or put there by 2–4 points on the map).
         self.measure_note.clear()
         self.measure_note.hide()
-        last = self.book.last
+        # A new record: empty, or (「管理 ▸ 設定」, tsudo 2026-12-02: opt-in) the last record's kind, activity and 確度.
+        carry = obs_prefs.carry_last_values()
+        last = self.book.last if carry else FormValues()
+        first = self.book.vocabulary.kinds[0] if carry and self.book.vocabulary.kinds else ""
         self.object_input.setText(known.object_name if known else "")
-        self.kind_input.setText(known.kind if known else (last.kind or (self.book.vocabulary.kinds[0] if self.book.vocabulary.kinds else "")))
+        self.kind_input.setText(known.kind if known else (last.kind or first))
         self.activity_input.setText(known.activity if known else last.activity)
         if not known:
             self._fit_activity()

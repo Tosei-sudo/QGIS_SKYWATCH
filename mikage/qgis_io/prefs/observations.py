@@ -75,3 +75,15 @@ def mark_style() -> str:
 
 def set_mark_style(style: str) -> None:
     set_pref("observations/marks", style if style in MARK_STYLES else "normal")
+
+
+def carry_last_values() -> bool:
+    """
+    「新規の記録に前回の種別・活動・確度を入れる」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-02: the last ones carried over
+    into every new record, to be chosen): off unless turned on, a new record then starts empty.
+    """
+    return pref("observations/carryLast") == "1"
+
+
+def set_carry_last_values(on: bool) -> None:
+    set_pref("observations/carryLast", "1" if on else "0")
