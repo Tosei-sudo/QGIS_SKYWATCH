@@ -55,7 +55,7 @@ class OpeningPart:
             return None
         dock = self.observations() if self.observations else None
         # 「前の画像を閉じる」 (tsudo 2026-11-25: ファイルなしの画像も): those listed here before go off the list once these are on it.
-        closing = self.close_previous.isChecked()
+        closing = self.close_previous.isChecked() and not self._keeping
         together = self._together if closing else None
         entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
         if entry is None:
@@ -64,6 +64,8 @@ class OpeningPart:
         if together is not None:
             # Opened with other catalogs' images (open_records_of): what was before goes once all are open.
             together[1].extend(i.id.strip() for i in images)
+        elif self._keeping:
+            pass  # (beside those before: neither closing them nor closed by the next)
         elif closing:
             # The images opened here before with their files close too: the one looked at now is this one
             # (one of the same id stays: 観測記録 records on it).
@@ -175,7 +177,9 @@ class OpeningPart:
             note = self.orient_map(layers)
             # Only those opened with it on close (an image opened before it was turned on stays).
             opened_ids = [layer.id() for layer in layers]
-            if self.close_previous.isChecked() and self._together is not None:
+            if self._keeping:
+                pass  # (beside those before: neither closing them nor closed by the next)
+            elif self.close_previous.isChecked() and self._together is not None:
                 # Opened with other catalogs' images (open_records_of): what was before goes once all are open.
                 self._together[0].extend(opened_ids)
             elif self.close_previous.isChecked():
@@ -350,8 +354,12 @@ class OpeningPart:
         self._start(self.tr("画像 ID の検索"), work, done, failed)
 
     def open_from_catalogs(self, image_id: str, then: Optional[Callable[[list], None]] = None,
-                           missing: Optional[Callable[[], None]] = None) -> None:
-        """The catalogs (the one chosen first) asked for an image id in a task, the image opened as from the list."""
+                           missing: Optional[Callable[[], None]] = None, keep_previous: bool = False) -> None:
+        """
+        The catalogs (the one chosen first) asked for an image id in a task, the image opened as from the list.
+        `keep_previous`: opened beside the images opened before whatever 「前の画像を閉じる」 says, and not closed by the
+        next (判読の練習: the two images of 変化, tsudo 2026-12-02 「前の画像を閉じる」 on as it starts).
+        """
         # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
         catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not catalogs:
@@ -377,15 +385,19 @@ class OpeningPart:
                     missing()
                 return
             catalog, record = result
+            self._keeping = keep_previous
+            try:
+                entry = self.record_without_files([record]) if not catalog.image_files else None
+                layers = self.open_catalog_records(catalog, [record]) if catalog.image_files else []
+            finally:
+                self._keeping = False
             if not catalog.image_files:
-                entry = self.record_without_files([record])
                 if entry is None:
                     if missing is not None:
                         missing()
                 elif then is not None:
                     then([])
                 return
-            layers = self.open_catalog_records(catalog, [record])
             if layers:
                 note = getattr(self, "orient_note", "")
                 self.status.setText(self.tr("{id} を表示（{n} ファイル）").format(id=image_id, n=len(layers)) + ("\n" + note if note else ""))
