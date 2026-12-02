@@ -37,7 +37,8 @@ from ..core.esri import EsriError
 from ..core.obs.api import (
     OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
-    uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked,
+    uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
+    alert_sensor_needs, alert_sensor_note,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
@@ -64,6 +65,23 @@ def layer_fields(client, s: AlertSettings, tokens: dict) -> dict[str, list[str]]
         except EsriError:
             pass
     return out
+
+
+def sensor_reader(context, s: Optional[AlertSettings]) -> Optional[Callable]:
+    """
+    What reads the sensors of the records' images (センサーの種類, core/obs/alert_sensors.py; call it in a task with
+    the client and the items: what could not be read comes back) when a format writes them (`sensorKind`,
+    `satellite.<key>`, `satellite`); None when none does (nothing is read).
+    """
+    if not any(alert_sensor_needs(s)):
+        return None
+    config = context.config
+    sats, images = list(config.satellite_catalogs), [*config.image_catalogs, *config.practice_catalogs]
+
+    def read(client, items) -> list[str]:
+        return alert_read_sensors(client, items, s, sats, images, lambda: context.satellite_names(client))
+
+    return read
 
 
 def _ms(edit: QDateTimeEdit) -> int:
@@ -347,6 +365,7 @@ class AlertDialog(QDialog):
         scoped = book.scoped
         ledger = self.building_settings() if self.buildings_check.isChecked() else None
         categories = self._categories() if ledger is not None else {}
+        sensors = sensor_reader(self.dock.context, s)
 
         def work(_task):
             rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
@@ -371,11 +390,13 @@ class AlertDialog(QDialog):
             named = areas_at(client, s.named_areas, points, tokens["named_areas"], fresh=True)
             countries = areas_at(client, s.countries, points, tokens["countries"], fresh=True)
             name_places(picked, named, countries, levels)
-            return picked, rules, layer_key_problems(s, layer_fields(client, s, tokens))
+            # What took their images (センサーの種類) when a format writes it.
+            notes = sensors(client, picked) if sensors is not None else []
+            return picked, rules, layer_key_problems(s, layer_fields(client, s, tokens)), notes
 
         def finished(result) -> None:
             self.pick_button.setEnabled(True)
-            picked, rules, problems = result
+            picked, rules, problems, notes = result
             if not again:
                 # Put out while this was read (not in the log table yet): not listed again.
                 out = self._not_logged()
@@ -392,6 +413,9 @@ class AlertDialog(QDialog):
                 # country.CODE… the layer has no attribute for: written empty (a typo, or a field not added yet).
                 said += self.tr("。フォーマットの属性に注意: ") + " / ".join(problems)
                 self.dock.iface.messageBar().pushWarning(self.tr("通報"), plain_tip(" / ".join(problems)))
+            if notes:
+                # A satellite catalog not read, satellite.X no row has: written empty.
+                said += self.tr("。センサーの種類に注意: ") + " / ".join(notes)
             self._say(said)
 
         def failed(message: str) -> None:
@@ -419,6 +443,7 @@ class AlertDialog(QDialog):
         history, levels = (list(book.records), book.confidences()) if book else ([], [])
         scoped = book is not None and book.scoped
         held = self._not_logged()
+        sensors = sensor_reader(self.dock.context, s)
 
         def work(_task):
             nonlocal history
@@ -430,14 +455,17 @@ class AlertDialog(QDialog):
             points = points_of(records)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"])
             countries = areas_at(client, s.countries, points, tokens["countries"])
-            return manual_items(records, fences, s, levels, history, named, countries), done
+            items = manual_items(records, fences, s, levels, history, named, countries)
+            notes = sensors(client, items) if sensors is not None else []
+            return items, done, notes
 
         def finished(result) -> None:
-            added, done = result
+            added, done, notes = result
             added = self.add_items(added)
             again = sum(1 for i in added if i.record.id in done)
             note = self.tr("（うち通報済み {n} 件）").format(n=again) if again else ""
-            self._say(self.tr("手動で {n} 件を追加{a}").format(n=len(added), a=note))
+            said = self.tr("手動で {n} 件を追加{a}").format(n=len(added), a=note)
+            self._say(said + (self.tr("。センサーの種類に注意: ") + " / ".join(notes) if notes else ""))
 
         def failed(message: str) -> None:
             # Added all the same: only the geofence names are missing.
@@ -468,6 +496,7 @@ class AlertDialog(QDialog):
         tokens = {k: self._token(getattr(s, k)) for k in ("geofences", "named_areas", "countries", "table")}
         chosen = [i.change for i in first]
         held = self._not_logged()
+        sensors = sensor_reader(self.dock.context, s)
 
         def work(_task):
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
@@ -477,6 +506,8 @@ class AlertDialog(QDialog):
             named = areas_at(client, s.named_areas, points, tokens["named_areas"])
             countries = areas_at(client, s.countries, points, tokens["countries"])
             name_places(items, named, countries)
+            if sensors is not None:
+                sensors(client, items)  # (the image the change was seen on: the image catalog's sensor)
             return items, done
 
         def finished(result) -> None:
@@ -619,6 +650,8 @@ class AlertDialog(QDialog):
                 tips.append(self.tr("備考の英訳（生成 AI）: {e}").format(e=item.note_en) + (self.tr("（確認: {c}）").format(c=check_note) if check_note else ""))
             if item is not None and item.parts_met:
                 tips.append(self.tr("可動部: {p}").format(p="・".join(item.parts_met)))
+            if item is not None and item.sensor is not None:
+                tips.append(alert_sensor_note(item.sensor))
             if item is not None and item.score is not None:
                 marks.append(f"{item.score:g}")
                 tips.append(self.tr("重要度 {s}: {p}").format(s=f"{item.score:g}", p=score_note(item)))

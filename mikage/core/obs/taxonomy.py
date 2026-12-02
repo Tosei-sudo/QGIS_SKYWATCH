@@ -918,6 +918,9 @@ DEFAULT_TAXONOMY_FIELDS: dict[str, str] = {
     "plan": "PART_PLAN",
     #: 分類 ID (2026-12-01): optional (a table without it keeps no ids: the classes get the ids their paths make).
     "id": "CLASS_ID",
+    #: 全長 (m) on its own (tsudo 2026-12-02: searched and summed in the database): the 諸元's 全長 as a number, written
+    #: with SPECS; read, it wins over SPECS's (a value set in ArcGIS Pro or SQL). Optional.
+    "length": "LENGTH_M",
 }
 #: The table row that holds the specification fields (its PATH), not a class.
 FIELDS_ROW = "#諸元項目"
@@ -933,6 +936,8 @@ DEFAULT_MEMBER_FIELDS: dict[str, str] = {
     "photos": "PHOTOS",
     "note": "NOTE",
     "order": "SORT_ORDER",
+    #: The individual's own 全長 (m), as the classes' LENGTH_M. Optional.
+    "length": "LENGTH_M",
 }
 
 
