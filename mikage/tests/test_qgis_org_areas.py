@@ -222,6 +222,74 @@ def test_the_vertex_tool_let_go_while_the_shape_is_read_does_not_start_after(org
     assert not any(layer.customProperty(org_areas_panel.EDIT_LAYER) for layer in QgsProject.instance().mapLayers().values())
 
 
+def _edit_vertices_of(panel, key):
+    """「頂点を編集」 on a saved area, one vertex added to its copy (a box: 4 vertices, then 5)."""
+    panel.choose(key)
+    assert panel.draft.key == key and panel.shape.text() == "頂点 4"
+    assert not panel.save_button.isEnabled()
+    panel.vertex_button.setChecked(True)
+    editing = panel._edit_layer
+    assert editing is not None and editing.isEditable()
+    assert "クリックで掴んで移動先でクリック" in panel.status.text() and "ドラッグ" not in panel.status.text()
+    fid = next(editing.getFeatures()).id()
+    editing.changeGeometry(fid, QgsGeometry.fromWkt(
+        "MULTIPOLYGON(((139.65 35.55, 139.65 35.60, 139.675 35.62, 139.70 35.60, 139.70 35.55, 139.65 35.55)))"))
+    return editing
+
+
+def test_the_vertex_tool_saves_with_its_button_and_keeps_the_shape_when_its_layer_goes(org):
+    """tsudo 2026-12-02 (頂点編集の使い方): 「保存」 was grey while editing, and the copy was dropped unasked."""
+    p, _iface, places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    editing = _edit_vertices_of(panel, "NA-000101")
+    # A vertex moved: 「保存」 usable at once (it takes the copy's shape).
+    assert panel.save_button.isEnabled()
+    # A click on the list's empty space (nothing chosen) or on another area: the copy and the form stay.
+    panel.tree.clearSelection()
+    assert panel._edit_layer is editing and panel.draft is not None and panel.draft.key == "NA-000101"
+    panel.choose(next(k for k in panel._items if k != "NA-000101"))  # (長浦)
+    assert panel._edit_layer is editing and panel.draft.key == "NA-000101" and "頂点を編集中" in panel.status.text()
+    # Its layer removed by hand: what was done is in the form (to be saved), the button let go.
+    QgsProject.instance().removeMapLayer(editing.id())
+    assert panel._edit_layer is None and not panel.vertex_button.isChecked()
+    assert panel.shape.text() == "頂点 5" and panel.shape_changed and panel.save_button.isEnabled()
+    assert "そこまでの形をフォームに入れた" in panel.status.text()
+    panel.save()
+    assert wait_for(lambda: not panel._saving)
+    row = next(r for r in places.rows if r["attributes"].get("NAMED_AREA_ID") == "NA-000101")
+    assert len(row["geometry"]["rings"][0]) == 6
+
+
+def test_the_vertex_tool_saved_straight_away_and_kept_through_another_project(org):
+    p, _iface, places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    _edit_vertices_of(panel, "NA-000101")
+    # 「保存」 while editing: the copy's shape saved, the copy gone.
+    panel.save_button.click()
+    assert wait_for(lambda: not panel._saving)
+    assert panel._edit_layer is None and not panel.vertex_button.isChecked()
+    assert not any(layer.customProperty(org_areas_panel.EDIT_LAYER) for layer in QgsProject.instance().mapLayers().values())
+    row = next(r for r in places.rows if r["attributes"].get("NAMED_AREA_ID") == "NA-000101")
+    assert len(row["geometry"]["rings"][0]) == 6
+    # Another project (every layer removed) while a copy is edited: its shape stays in the form.
+    panel.choose("NA-000101")
+    editing_id = _edit_vertices_of_again(panel).id()
+    QgsProject.instance().clear()
+    assert panel._edit_layer is None and not panel.vertex_button.isChecked()
+    assert panel.draft.key == "NA-000101" and panel.shape_changed and panel.shape.text() == "頂点 3"
+    assert editing_id not in QgsProject.instance().mapLayers()
+
+
+def _edit_vertices_of_again(panel):
+    """The saved 5-vertex area's copy cut to a triangle."""
+    panel.vertex_button.setChecked(True)
+    editing = panel._edit_layer
+    fid = next(editing.getFeatures()).id()
+    editing.changeGeometry(fid, QgsGeometry.fromWkt("MULTIPOLYGON(((139.65 35.55, 139.675 35.62, 139.70 35.55, 139.65 35.55)))"))
+    assert panel.save_button.isEnabled()
+    return editing
+
+
 def test_a_personal_area_becomes_the_organisations(org):
     p, _iface, places, _c, _fake = org
     dock = p.api.interests

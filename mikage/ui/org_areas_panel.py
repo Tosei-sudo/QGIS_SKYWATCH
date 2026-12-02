@@ -9,8 +9,9 @@ The list shows the rows by カテゴリー (the category table's tree), by 上�
 国. A chosen row is edited in the form below: every attribute the layer has
 (an attribute the layer lacks has no field), and its shape: 「地図で描き直す」
 (a polygon drawn), 「選択した地物から」 (the feature selected in the current
-layer) or 「頂点を直す」 (QGIS's vertex tool on a copy of the shape, taken
-back when the button is let go or the area saved). 「新しい地域」 draws a new
+layer) or 「頂点を編集」 (QGIS's vertex tool on a copy of the shape, taken
+back when the button is let go or the area saved; also when the copy's layer
+is removed or another project opened, never dropped unasked: tsudo 2026-12-02). 「新しい地域」 draws a new
 one, which waits in the form until it has a name. 管理番号 left empty is given
 on saving (NA-000123); 「管理番号のない n 件に付番…」 numbers the rows from
 before. 「地図に表示」 keeps the areas of interest as the layer 「共有の関心地域」.
@@ -479,6 +480,8 @@ class OrgAreasPanel(QWidget):
         d = self.draft
         if d is None:
             return False
+        if self._vertices_edited():
+            return True  # 「保存」 takes the copy's shape (it said 「保存でも確定」 but stayed grey, tsudo 2026-12-02)
         saved = self.book.find(d.key) if d.oid is not None else None
         if saved is None:
             return True
@@ -795,7 +798,12 @@ class OrgAreasPanel(QWidget):
     def _chosen_changed(self) -> None:
         chosen = self.chosen()
         select_on_map([a.key for a in chosen])
-        if len(chosen) == 1 and not self._editing_vertices():
+        if self._editing_vertices():
+            # The form stays on the area being edited (its copy is not dropped by a click in the list).
+            if self.draft is not None and any(a.key != self.draft.key for a in chosen):
+                self.say(self.tr("「{name}」の頂点を編集中。ほかの地域は「頂点を編集」をもう一度押して（または保存して）から選ぶ")
+                         .format(name=self.draft.name or self.tr("新しい地域")))
+        elif len(chosen) == 1:
             self._fill(replace(chosen[0]))
         elif self.draft is not None and self.draft.oid is not None and not chosen:
             self._clear_form()
@@ -1061,10 +1069,18 @@ class OrgAreasPanel(QWidget):
         self._update_buttons()
         self.say(self.tr("形を選んだ地物にした（保存で決まる）"))
 
-    # ---- 頂点を直す: QGIS's vertex tool on a copy -----------------------------------------------------
+    # ---- 頂点を編集: QGIS's vertex tool on a copy ---------------------------------------------------
 
     def _editing_vertices(self) -> bool:
         return self._edit_layer is not None
+
+    def _vertices_edited(self) -> bool:
+        """Whether the copy being edited was changed (so 「保存」 has something to save)."""
+        layer = self._edit_layer
+        try:
+            return layer is not None and layer.isModified()
+        except RuntimeError:
+            return False
 
     def _vertex_mode(self, on: bool) -> None:
         if not on:
@@ -1081,7 +1097,7 @@ class OrgAreasPanel(QWidget):
             def got(area: OrgArea) -> None:
                 if self.draft is not None and self.draft.key == area.key:
                     self.draft = replace(self.draft, rings=area.rings)
-                    # Not started when 「頂点を直す」 was pressed again (cancelled) while it was read.
+                    # Not started when 「頂点を編集」 was pressed again (cancelled) while it was read.
                     if self.vertex_button.isChecked():
                         self._start_vertex_edit()
 
@@ -1108,17 +1124,26 @@ class OrgAreasPanel(QWidget):
         project.layerTreeRoot().insertLayer(0, layer)
         layer.startEditing()
         self._edit_layer = layer
+        # 「保存」 usable as soon as a vertex moved (and grey again when undone to the start).
+        layer.layerModified.connect(self._update_buttons)
         self.iface.setActiveLayer(layer)
         action = getattr(self.iface, "actionVertexTool", None)
         if callable(action) and action() is not None:
             action().trigger()
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
-        self.say(self.tr("頂点をドラッグで移動・辺をダブルクリックで追加・選んで Delete で削除。終わったら「頂点を編集」をもう一度押す"))
+        # QGIS's vertex tool moves click, click (a drag draws a box that picks vertices).
+        self.say(self.tr("頂点はクリックで掴んで移動先でクリック・辺をダブルクリックで追加・選んで Delete で削除・Ctrl+Z で戻す。"
+                         "終わったら「頂点を編集」をもう一度押すか「保存」"))
 
-    def _end_vertex_edit(self, keep: bool) -> None:
+    def _end_vertex_edit(self, keep: bool, gone: bool = False) -> bool:
+        """The copy's shape into the form (keep) and the copy's layer removed (unless it is going already: gone).
+
+        True when the shape taken differs from the form's.
+        """
         layer, self._edit_layer = self._edit_layer, None
         if layer is None:
-            return
+            return False
+        moved = False
         try:
             if keep and self.draft is not None:
                 feature = next(layer.getFeatures(), None)
@@ -1126,9 +1151,10 @@ class OrgAreasPanel(QWidget):
                 rings = shape_rings(shape) if shape is not None and shape.polygons else None
                 if rings and rings != self.draft.rings:
                     self.draft = replace(self._read_form(), rings=rings)
-                    self.shape_changed = True
+                    self.shape_changed = moved = True
             layer.rollBack()
-            QgsProject.instance().removeMapLayer(layer.id())
+            if not gone:
+                QgsProject.instance().removeMapLayer(layer.id())
         except RuntimeError:
             pass
         self.vertex_button.blockSignals(True)
@@ -1136,6 +1162,7 @@ class OrgAreasPanel(QWidget):
         self.vertex_button.blockSignals(False)
         self._show_shape()
         self._update_buttons()
+        return moved
 
     # ---- moving, the map -----------------------------------------------------------------------
 
@@ -1189,10 +1216,22 @@ class OrgAreasPanel(QWidget):
         self._update_buttons()
 
     def _project_changed(self, *_args) -> None:
-        self._edit_layer = None
+        if self._edit_layer is not None:  # (its shape was taken back when its layer went, in _layers_going)
+            self._end_vertex_edit(keep=False, gone=True)
         QTimer.singleShot(0, lambda: self._place_layer(True))
 
     def _layers_going(self, ids) -> None:
+        edit = self._edit_layer
+        if edit is not None:
+            try:
+                going = edit.id() in set(ids)
+            except RuntimeError:
+                going = True
+            if going:
+                # Removed by hand (or with the project): what was done so far kept in the form, not dropped.
+                moved = self._end_vertex_edit(keep=True, gone=True)
+                self.say(self.tr("編集中のレイヤーが消えたので、そこまでの形をフォームに入れた（「保存」で決まる。「取消」で元の形）")
+                         if moved else self.tr("編集中のレイヤーが消えたので頂点の編集を終了（形は変わっていない）"))
         layer = layer_of()
         if self._removing or layer is None or layer.id() not in set(ids):
             return
