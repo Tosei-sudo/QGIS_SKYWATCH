@@ -335,6 +335,9 @@ class CatalogDock(
         #: While several catalogs' images open at once (open_records_of): the layers opened and the images listed
         #: so far, closed by none of them (those opened before close once all are).
         self._together: Optional[tuple[list[str], list[str]]] = None
+        #: While images open that must stay with those opened before (判読の練習's two images of 変化): 「前の画像を閉じる」
+        #: neither closes anything for them nor counts them as 「前の画像」 (open_from_catalogs keep_previous).
+        self._keeping = False
         # 「開いた画像へ移動」 (tsudo, 2026-11-10): the map goes to the images opened (all of a record's files, or of several records).
         self.zoom_opened = QCheckBox(self.tr("開いた画像へ移動"))
         self.zoom_opened.setToolTip(self.tr("画像を開くとき、その画像の範囲へ地図を移動（PC ごとに記憶）"))
@@ -498,7 +501,7 @@ class CatalogDock(
         """「開き方と表示」's closed heading: the options changed from the first ones (those shown for the catalog), shortly."""
         if getattr(self, "options_fold", None) is None:  # the catalog chosen while the dock is still being made
             return
-        parts = [text for check, on, text in ((self.close_previous, True, self.tr("前を閉じる")),
+        parts = [text for check, on, text in ((self.close_previous, False, self.tr("前を閉じない")),
                                               (self.zoom_opened, False, self.tr("移動しない")),
                                               (self.match_crs, True, self.tr("投影法を合わせる")))
                  if not check.isHidden() and check.isChecked() == on]

@@ -1037,12 +1037,15 @@ def test_close_previous_closes_the_images_opened_before_once_the_next_are_open(p
 
     monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
     # A record of one file: its layer and its image in 観測記録 are named by its id (tsudo 2026-11-10: not by the file).
-    assert not dock.close_previous.isChecked() and not dock.close_previous.isHidden()
+    # On as it starts (tsudo 2026-12-02: 「デフォルトチェックで」); off here first.
+    assert dock.close_previous.isChecked() and not dock.close_previous.isHidden() and image_prefs.close_previous()
+    dock.close_previous.setChecked(False)
+    assert not image_prefs.close_previous()
     [first] = dock.open_records([a])
     assert first.name() == "A" and [(i.id, i.name) for i in open_images()] == [("A", "A")]
     # The same image again: its layer, not a second one (操作性点検 3, tsudo 2026-11-23).
     assert dock.open_records([a]) == [first] and len(project.mapLayers()) == 1 and "開いている画像" in dock.status.text()
-    # Off (as it starts): the images stay.
+    # Off: the images stay.
     [second] = dock.open_records([a_as("A2")])
     assert {first.id(), second.id()} <= set(project.mapLayers())
     # On: the next opens, then those opened since it was on close (the one opened before it was turned on stays).
@@ -1584,6 +1587,8 @@ def test_images_without_their_files_are_recorded_on_from_the_catalog(plugin):
     p, iface, folder, fake, _ = plugin
     dock, obs = p.api.image_catalog, p.api.observation_dock
     searched(dock)
+    # Images recorded on one after another without files, all kept (「前の画像を閉じる」 is on as it starts).
+    dock.close_previous.setChecked(False)
     # A usual catalog: 「開く」 as before.
     assert dock.buttons["open"].isVisibleTo(dock) and not dock.buttons["record"].isVisibleTo(dock)
     # C has no place: the reason, with 「ファイルなしで記録」 beside it.
@@ -1701,15 +1706,18 @@ def test_close_previous_takes_the_images_recorded_without_files_off_the_list(plu
     p.context.reload()
     dock, obs = p.api.image_catalog, p.api.observation_dock
     searched(dock)
-    # In 「開き方と表示」 (closed: its heading says the options, those of a catalog without files only).
-    assert dock.close_previous.isVisibleTo(dock.options_fold.body) and not dock.close_previous.isChecked()
+    # In 「開き方と表示」 (closed: its heading says the options, those of a catalog without files only), on as it starts
+    # (tsudo 2026-12-02); turned off here first.
+    assert dock.close_previous.isVisibleTo(dock.options_fold.body) and dock.close_previous.isChecked()
     assert dock.options_fold.is_open() or "移動" not in dock.options_fold.title()
+    dock.close_previous.setChecked(False)
+    assert "前を閉じない" in dock.options_fold.title()
     a, b, c = (next(r for r in dock.records if r.id == i) for i in "ABC")
 
     def listed():
         return sorted(i.id for i in obs.book.listed)
 
-    # Off (as it starts): they add up, as before.
+    # Off: they add up, as before.
     dock.record_without_files([a])
     dock.record_without_files([b])
     assert listed() == ["A", "B"] and _footprints(obs) == ["A", "B"]
