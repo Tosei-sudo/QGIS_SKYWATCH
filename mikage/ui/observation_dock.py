@@ -7,7 +7,7 @@ The workings are core.obs.book.ObservationBook; this dock shows it, sends
 the map's clicks to it, and runs what an Esri store answers in a task (the
 local GeoPackage answers at once, on this thread). Keys work while the dock
 has the focus: PageUp / PageDown step through the images, R records by
-clicks, L by two points, A a checked area, S 「連続」 and G 「並べる」 (many
+clicks, L by two to four points, M measures the thing in the form on the map, A a checked area, S 「連続」 and G 「並べる」 (many
 alike things as a 見本, ui/obs_many.py), 1–9 pick an activity, Alt+1–5 a
 match candidate, Esc steps back.
 """
@@ -143,6 +143,8 @@ class ObservationDock(
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
+        #: The 同一候補 chosen in a new record's form: the record is saved as that thing's 継続 (while 「モノ」 says its name).
+        self.picked: Optional[MatchCandidate] = None
         #: 長さからの候補 shown (ui/obs_dock/form.py _render_size_candidates).
         self.size_offered: list = []
         self.active = False
@@ -153,6 +155,10 @@ class ObservationDock(
         self.rear: Optional[tuple] = None
         #: The points clicked after the rear: the front, then the sides.
         self.placed: list[tuple] = []
+        #: 「地図で測る」 (tsudo 2026-12-02): the clicks the open form's thing is being measured by (0: none).
+        self.measuring = 0
+        #: What 「地図で測る」 measured for the open form (drawn until it closes).
+        self.form_measure = None
         self.cursor: Optional[tuple] = None
         self.area_corner: Optional[tuple] = None
         self.area_ring: Optional[list] = None
@@ -184,7 +190,7 @@ class ObservationDock(
         self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData())
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
-                                    lambda: self.active and not self.area_mode and not self.rear, self.escape,
+                                    lambda: self.active and not self.area_mode and not self.rear and not self.measuring, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
         self.tool.deactivated.connect(self._tool_gone)
@@ -649,10 +655,25 @@ class ObservationDock(
         self.size_note = plain_label(QLabel())
         self.size_note.setWordWrap(True)
         fd.addRow(self.size_note)
-        self.measure_hint = plain_label(QLabel(tr("長さ・幅・向きは、2〜4 点で記録すると地図から入る。手でも入力できる")))
+        # 「地図で測る」 (tsudo 2026-12-02): a thing carried over (or a record) measured on the map, the form staying open.
+        self.measure_button = QToolButton()
+        self.measure_button.setText(tr("地図で測る"))
+        self.measure_button.setToolTip(tr("地図で後端 → 前端 → 側面をクリックして、長さ・幅・向きを入力（M）\n"
+                                          "点数はドックの点数（1 点のときは 3 点）。▼ で点数を選択\n記録の位置は測った中心に移る"))
+        self.measure_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.measure_button.clicked.connect(lambda _on=False: self.measure_form())
+        measure_menu = QMenu(self.measure_button)
+        for n, label in ((2, tr("2 点（長さ・向き）")), (3, tr("3 点（＋片側面）")), (4, tr("4 点（＋両側面）"))):
+            measure_menu.addAction(label, lambda n=n: self.measure_form(n))
+        self.measure_button.setMenu(measure_menu)
+        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力できる")))
         self.measure_hint.setWordWrap(True)
         self.measure_hint.setStyleSheet("color: #6b7280;")
-        fd.addRow(self.measure_hint)
+        measure_line = QHBoxLayout()
+        measure_line.setContentsMargins(0, 0, 0, 0)
+        measure_line.addWidget(self.measure_button)
+        measure_line.addWidget(self.measure_hint, 1)
+        fd.addRow(measure_line)
         self.note_input = QLineEdit()
         self.note_tidy = NoteTidy(self.note_input, self.context.text_assist, self.context.glossary, self.kind_input.text,
                                   lambda: (path_of(self.kind_input.text()) or [""])[0], self)
@@ -985,6 +1006,7 @@ class ObservationDock(
         key(self, "ObsEscape", "観測記録（ドック内）: 取消・終了", "Esc", self.escape)
         key(self, "ObsRecord", "観測記録（ドック内）: 記録の開始・終了", "R", self.toggle_recording)
         key(self, "ObsPoints", "観測記録（ドック内）: 入力点数の切り替え", "L", lambda: self.set_points(self.points % 4 + 1))
+        key(self, "ObsMeasureForm", "観測記録（ドック内）: フォームのモノを地図で測る", "M", lambda: self.measure_form())
         key(self, "ObsArea", "観測記録（ドック内）: 確認範囲の記録", "A", lambda: self.set_area_mode(not (self.area_mode and not self.area_unseen)))
         key(self, "ObsUnseenArea", "観測記録（ドック内）: 不可範囲（雲など）の記録", "K",
             lambda: self.set_area_mode(not (self.area_mode and self.area_unseen), unseen=True))
