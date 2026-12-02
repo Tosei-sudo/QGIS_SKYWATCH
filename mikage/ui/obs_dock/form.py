@@ -21,6 +21,7 @@ from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip, settle_layouts
 from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
+from ..pick_list import PickItem, PickList
 
 
 #: Known individuals shown as buttons at most (the others are typed, or the kind chosen deeper).
@@ -33,6 +34,12 @@ class FormPart:
     #: The form kept where it opened (_hold_form), and the tallest it has been at a dock's width: (width, height).
     _form_held = False
     _form_tallest = (0, 0)
+    #: 「ほか n ▾」 after the individuals' buttons (when there are more), the list it opened last, and what it lists.
+    member_more: Optional[QToolButton] = None
+    member_list: Optional[PickList] = None
+    _member_rows: tuple = ((), [], "", [])
+    #: The individuals' buttons: (name, button).
+    _member_chips: list = []
 
     def open_form(self, lon: float, lat: float, editing: Optional[Observation] = None, source: Optional[Observation] = None,
                   measured: Optional[tuple] = None) -> None:
@@ -448,6 +455,7 @@ class FormPart:
         """The kind's levels, one row each from 大分類 down (ui/kind_levels.py: a click picks at that level, a click on the
         pressed one clears it); then the class's known individuals. With 「組織」 (above 大分類), the classes the
         organisation has, and its individuals anywhere below the kind (a click brings the individual's class)."""
+        self.member_more, self._member_chips = None, []
         if self.book is None:
             self.kind_levels.clear()
             self.kind_levels.show_head(False)
@@ -470,26 +478,83 @@ class FormPart:
         if members:
             chips = QWidget()
             flow = FlowLayout(chips)
-            typed = self.object_input.text().strip()
             for at, m in members[:MEMBER_CHIPS_MAX]:
-                t = find(taxa, at)
-                others = member_names(t, m, self.book.spec_fields)
-                own = {k: v for k, v in (t.member(m).specs or {}).items() if k not in ("別名",)}
-                tip = f"{m} として記録" + (f"（{kind_of(at)}）" if at != path else "") + (f"（別名: {'、'.join(others)}）" if others else "")
-                if own:
-                    tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
-                flow.addWidget(self._chip_button(m, tip, lambda m=m: (self.object_input.setText(m), self._object_typed(chosen=True)), typed == m))
-            if len(members) > MEMBER_CHIPS_MAX:
-                more = QLabel(self.tr("ほか {n}").format(n=len(members) - MEMBER_CHIPS_MAX))
-                more.setToolTip(self.tr("種別を選ぶと絞れる。モノ欄に名前を入力しても選べる"))
-                more.setStyleSheet("color: #6b7280;")
+                b = self._chip_button(m, self._member_tip(taxa, path, at, m), lambda m=m: self._pick_member(m))
+                flow.addWidget(b)
+                self._member_chips.append((m, b))
+            rest = members[MEMBER_CHIPS_MAX:]
+            if rest:
+                # 「ほか n ▾」 (tsudo 2026-12-02: 「かなり量が多い個体があるとき、その他でまとめられると選べない」): every
+                # individual of the row in a list narrowed by name or other name; its text never changes, so nothing moves.
+                more = chip_button(self.tr("ほか {n} ▾").format(n=len(rest)), "", self.open_member_list)
+                more.setObjectName("obsMemberMore")
                 flow.addWidget(more)
+                self.member_more = more
+            self._member_rows = (taxa, path, label, members)
+            self._mark_member()
             self.kind_levels.add_row(label or "個体", chips)
         self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
         self._render_specs(taxa, path)
         self._render_measure()
         self._render_parts()
+
+    def _member_tip(self, taxa, path: list[str], at: list[str], m: str) -> str:
+        """An individual's button's tooltip: its class when not the kind's, its other names and own specifications."""
+        t = find(taxa, at)
+        others = member_names(t, m, self.book.spec_fields)
+        own = {k: v for k, v in (t.member(m).specs or {}).items() if k not in ("別名",)}
+        tip = f"{m} として記録" + (f"（{kind_of(at)}）" if at != path else "") + (f"（別名: {'、'.join(others)}）" if others else "")
+        if own:
+            tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
+        return tip
+
+    def _pick_member(self, name: str) -> None:
+        """An individual chosen (its button, or 「ほか n ▾」's list): its name in 「モノ」, its class as the kind."""
+        self.object_input.setText(name)
+        self._object_typed(chosen=True)
+
+    def _mark_member(self) -> None:
+        """The individual in 「モノ」 pressed in its row: its button, else 「ほか n ▾」 when it is one of the list's (only one
+        pressed; a name typed too)."""
+        typed = self.object_input.text().strip()
+        try:
+            for m, b in self._member_chips:
+                b.setChecked(m == typed)
+            more = self.member_more
+            if more is None:
+                return
+            _taxa, _path, label, members = self._member_rows
+            chosen = typed if typed in {m for _at, m in members[MEMBER_CHIPS_MAX:]} else ""
+            more.setChecked(bool(chosen))
+            more.setProperty("chosen", bool(chosen))
+            tip = self.tr("{label}をすべて（{all} 件）一覧で選ぶ。名前・別名で絞り込める").format(label=label or "個体", all=len(members))
+            more.setToolTip(tip + (self.tr("\n選択中: {m}").format(m=chosen) if chosen else ""))
+        except RuntimeError:
+            # The row was let go (drawn again later in this click).
+            pass
+
+    def open_member_list(self) -> Optional[PickList]:
+        """「ほか n ▾」: the row's individuals, all of them, in a list under it narrowed by what is typed (name, other names,
+        class); a pick is as the individual's button. The list opened, else None."""
+        more = self.member_more
+        if more is None or self.book is None:
+            return None
+        # Pressed only while one of the list is the chosen individual (a click does not change that).
+        more.setChecked(bool(more.property("chosen")))
+        taxa, path, label, members = self._member_rows
+        items = []
+        for at, m in members:
+            t = find(taxa, at)
+            others = member_names(t, m, self.book.spec_fields)
+            items.append(PickItem(m + (f"（{'、'.join(others)}）" if others else ""), m, keys=[m, *others],
+                                  note=at[-1] if at != path else "", tip=self._member_tip(taxa, path, at, m)))
+        typed = self.object_input.text().strip()
+        self.member_list = PickList(items, lambda m: (self._pick_member(m), self._settle_held()), more.window(),
+                                    self.tr("{label}・別名で絞り込み").format(label=label or "名前"),
+                                    typed if typed in {m for _at, m in members} else None)
+        self.member_list.open_under(more)
+        return self.member_list
 
     def _member_typed(self, path: list[str]) -> Optional[str]:
         """The known individual of the class at `path` whose name (or other name) is in 「モノ」, else None."""
@@ -552,6 +617,7 @@ class FormPart:
                 self.object_input.setText(name)
         hit = self.book.find_member(name) if name else None
         self._render_member_hint(name, hit)
+        self._mark_member()
         self._render_record_org()
         if name == self._object_said and not chosen:
             # Left (the focus out, Enter) as it was (tsudo 2026-12-02, 更新していないのに保存・破棄を聞かれる): the kind and
