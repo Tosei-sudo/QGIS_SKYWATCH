@@ -20,7 +20,7 @@ from qgis.core import QgsMapLayerType, QgsProject, QgsRasterLayer, QgsSettings, 
 from qgis.gui import QgsMapToolPan  # noqa: E402
 from qgis.PyQt.QtCore import QDateTime, QItemSelectionModel, QPoint, Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFormLayout, QLabel, QPushButton, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QFormLayout, QFrame, QLabel, QPushButton, QToolButton  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
@@ -308,6 +308,11 @@ def test_the_kind_is_chosen_level_by_level_with_every_top_class_shown(plugin):
     dock.kind_input.setText("船舶 > 未知の艦")
     dock._kind_changed()
     assert dock.kind_level_rows()[1][2] == "未知の艦" and "未知の艦" in dock.kind_level_rows()[1][1]
+    # A thin line between two levels (tsudo 2026-12-02: 「改行されたりするとどこまでどの階層かわからなくなる」).
+    levels = dock.kind_levels
+    assert levels.rows >= 2 and levels.row_at[:2] == [0, 2]
+    line = levels.grid.itemAtPosition(1, 0).widget()
+    assert isinstance(line, QFrame) and line.frameShape() == QFrame.Shape.HLine and levels.grid.itemAtPosition(1, 1).widget() is line
     dock.close_form()
 
 

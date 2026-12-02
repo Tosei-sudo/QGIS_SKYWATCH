@@ -1130,7 +1130,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | --- | --- | --- | --- | --- |
 | `LINK_ID` | 紐付けID | `String(64)` | 紐付けの ID（UUID） | `id` |
 | `ORG_ID` | 組織ID | `String(64)` | 組織の `ORG_ID`。**必須** | `org` |
-| `ITEM_TYPE` | 項目の種類 | `String(16)` | `member`（分類の既知の個体）・`thing`（モノ）・`observation`（観測記録）・`namedArea`（地名・共有の関心地域）・`building`（建物台帳の建物）・`event`（イベント）・`referenceInfo`（参考情報）。**必須** | `type` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `member`（分類の既知の個体）・`class`（分類。`CLASS_ID`、2026-12-02 から）・`thing`（モノ）・`observation`（観測記録）・`namedArea`（地名・共有の関心地域）・`building`（建物台帳の建物）・`event`（イベント）・`referenceInfo`（参考情報）。**必須** | `type` |
 | `ITEM_ID` | 項目ID | `String(255)` | 個体の `MEMBER_ID`・モノの `OBJECT_ID`・記録の `OBS_ID`・地名の `NAMED_AREA_ID`・`BUILDING_ID`・`EVENT_ID`・`INFO_ID`。**必須** | `item` |
 | `ITEM_LABEL` | 項目名 | `String(255)` | 一覧に出す名前（紐付けたときの名前） | `label` |
 | `LINK_KIND` | 関係 | `String(32)` | `所属`・`拠点`・`使用`・`管理`・`関与`・`発表元`・`対象`・`関連`（ほかの言葉でもよい） | `kind` |

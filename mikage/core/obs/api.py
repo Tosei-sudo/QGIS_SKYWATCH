@@ -58,6 +58,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .model import quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
     from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
+    from .org_scope import OrgScope, org_scope, orgs_with_classes
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
@@ -596,7 +597,7 @@ __all__ = [
     "load_satellite_choices", "LOCAL_LABEL", "local_time", "LocalAreaStore", "LocalObservationStore", "LocalPhotoStore", "LogRow",
     "MatchCandidate", "Member", "MemberHit", "member_index", "member_names", "member_photos_at", "member_specs_at", "merged", "Moment", "MOST", "my_names", "name_label_of", "nest", "NO_CHOICES",
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
-    "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OfflineObservationStore", "OutboxDrafts",
+    "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "OfflineObservationStore", "OutboxDrafts",
     "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",

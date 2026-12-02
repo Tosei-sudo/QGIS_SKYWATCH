@@ -41,7 +41,7 @@ from ..core.obs.api import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, kind_of, level_name, member_names, member_photos_at, member_specs_at,
     name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, plan_at, state_sets, template_of,
 )
-from ..core.organizations import MEMBER
+from ..core.organizations import CLASS, MEMBER
 from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_label, plain_tip
@@ -250,6 +250,13 @@ class TaxonomyDock(PluginDock):
         self.activities_input = QLineEdit()
         self.activities_input.setToolTip(tr("この分類以下で選べる活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
         f.addRow(tr("活動"), self.activities_input)
+        # 組織 (2026-12-02): the organisations that use this type (and the classes below it), for the classes whose
+        # individuals are not known one by one; 観測記録's 「組織」 narrows to them (core/obs/org_scope.py).
+        self.class_org_label = QLabel(tr("組織"))
+        self.class_org = OrgField(lambda: self._org_ledger(), add_tip=tr(
+            "この分類を使う組織を紐付ける（個体を登録しない型など。下位の分類にも効く）。観測記録の「組織」で絞ると出る"))
+        f.addRow(self.class_org_label, self.class_org)
+        self.class_org_label.hide()
         # 可動部 (2026-12-01, 作り直し): the class's plan (平面図) and its movable parts, or the one of a class above it.
         self.parts_box = QWidget()
         self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）のモノを上から見た図と、その動く部分"
@@ -820,6 +827,17 @@ class TaxonomyDock(PluginDock):
     def _org_ledger(self):
         return self.organizations() if self.organizations is not None else None
 
+    def _render_class_org(self, taxa: list, t) -> None:
+        """The class's 「組織」: its own links, else those of the nearest class above that has some."""
+        shown = self.class_org.usable() and bool(t.id)
+        self.class_org_label.setVisible(shown)
+        if shown:
+            above = [find(taxa, t.path[:d]) for d in range(len(t.path) - 1, 0, -1)]
+            levels = [(CLASS, a.id, self.tr("上位「{c}」").format(c=a.path[-1])) for a in above if a is not None and a.id]
+            self.class_org.set_item(CLASS, t.id, kind_of(t.path), levels)
+        else:
+            self.class_org.setVisible(False)
+
     def _render_member_org(self, path: list[str], name: str, said) -> None:
         shown = self.member_org.usable()
         self.member_org_label.setVisible(shown)
@@ -1254,6 +1272,7 @@ class TaxonomyDock(PluginDock):
         shown = "・".join(members[:12]) + (self.tr(" 他 {n}").format(n=len(members) - 12) if len(members) > 12 else "")
         self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録のモノ欄で選べる）").format(l=label or self.tr("個体名")))
         self.activities_input.setText("、".join(t.activities or []))
+        self._render_class_org(taxa, t)
         self._render_parts(taxa, t)
         above, at = activities_at(taxa, path[:-1])
         self.activities_input.setPlaceholderText(f"{'、'.join(above)}（{at[-1]}）" if above else "、".join(book.vocabulary.activities) + "（既定）")
