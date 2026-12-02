@@ -77,6 +77,7 @@ class DraftsPart:
         self.open_form(r.lon, r.lat, editing=editing, source=source)
         v = d.values
         self.object_input.setText(v.get("object", ""))
+        self._object_said = v.get("object", "").strip()
         self.kind_input.setText(v.get("kind", ""))
         self.activity_input.setText(v.get("activity", ""))
         self.note_input.setText(v.get("note", ""))

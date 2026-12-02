@@ -498,7 +498,7 @@ class CatalogDock(
         """「開き方と表示」's closed heading: the options changed from the first ones (those shown for the catalog), shortly."""
         if getattr(self, "options_fold", None) is None:  # the catalog chosen while the dock is still being made
             return
-        parts = [text for check, on, text in ((self.close_previous, True, self.tr("前を閉じる")),
+        parts = [text for check, on, text in ((self.close_previous, False, self.tr("前を閉じない")),
                                               (self.zoom_opened, False, self.tr("移動しない")),
                                               (self.match_crs, True, self.tr("投影法を合わせる")))
                  if not check.isHidden() and check.isChecked() == on]
