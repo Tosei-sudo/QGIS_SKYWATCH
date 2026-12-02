@@ -31,6 +31,7 @@ class FormPart:
         if self.book is None:
             return
         self.pending = (lon, lat, editing, source)
+        self.picked = None
         #: The image the form is about (its record goes there, asked about when the image changes: _keep_typing).
         self._form_image = self.book.current
         self._draft_id = ""
@@ -137,6 +138,7 @@ class FormPart:
         if self.pending is None and not self.form.isVisible():
             return
         self.pending = None
+        self.picked = None
         self._form_image = None
         self.form.hide()
         self.many.render()
@@ -173,6 +175,8 @@ class FormPart:
         target = image if image is not None else (
             current if opened_on is None or (current is not None and current.id == opened_on.id) else opened_on)
         lon, lat, editing, source = self.pending
+        if editing is None and source is None:
+            source = self._picked_source()
         if not self._numbers_readable():
             return
         if not self._parts_readable():
@@ -489,17 +493,38 @@ class FormPart:
             return
         self.offered = self.book.candidates(p[0], p[1], self.kind_input.text(), self._number(self.length_input), self._number(self.heading_input))
         typed = self.object_input.text().strip()
+        picked = self._picked_source()
         self.candidates_layout.addWidget(QLabel(self.tr("同一候補:")))
         for i, c in enumerate(self.offered):
             tip = f"{c.kind or '種別なし'}・{'・'.join(c.reasons)}・{local_time(c.source.image_time)} の記録（Alt+{i + 1}）"
-            self.candidates_layout.addWidget(self._chip_button(f"{i + 1} {c.name}", tip, lambda c=c: self.pick_candidate(c), typed == c.name))
+            # The one chosen pressed (things of a class share its name: 車両), else those of the name typed.
+            pressed = c.object_id == picked.object_id if picked is not None else typed == c.name
+            self.candidates_layout.addWidget(self._chip_button(f"{i + 1} {c.name}", tip, lambda c=c: self.pick_candidate(c), pressed))
         self.candidates_box.setVisible(bool(self.offered))
 
     def pick_candidate(self, c: MatchCandidate) -> None:
-        """A candidate chosen: the record is of that thing (its kind and activity come with it)."""
+        """
+        A candidate chosen: the record is of that thing, saved as its 継続 (its
+        kind and activity come with it). A thing told apart only by 継続 and
+        同一候補 (車両: its name is its class's) too, not only an individual.
+        """
+        self.picked = c
         self.object_input.setText(c.name)
         self._object_typed()
+        if self.book is not None and c.kind and self.book.flow_by_name(c.name) is None:
+            self.kind_input.setText(c.kind)
+            self._render_kind_path()
+            self._fit_activity()
+            if not self.activity_input.text():
+                self.activity_input.setText(c.source.activity)
+            self._render_chips()
+            self._render_candidates()
         self.submit_button.setFocus()
+
+    def _picked_source(self) -> Optional[Observation]:
+        """The record of the 同一候補 chosen, while 「モノ」 still says its name (another name typed: not that thing)."""
+        c = self.picked
+        return c.source if c is not None and self.object_input.text().strip() == c.name else None
 
     def _submit_key(self) -> None:
         """Ctrl+Enter: the open form saved, wherever in the dock the focus is (Enter alone only in its text boxes)."""

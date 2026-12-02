@@ -461,6 +461,43 @@ def test_measures_by_two_points_and_offers_the_same_thing(plugin):
     assert not dock.area_mode
 
 
+def test_a_same_thing_chosen_is_carried_over_though_its_name_is_its_classs(plugin):
+    """tsudo 2026-12-02: a 車両 recorded by a point, measured by 3 points on the next image and chosen among the 同一候補 (Alt+1),
+    was a new thing: only an individual's name (艦名) was its key. The one chosen is carried over, whatever its name."""
+    p, iface, dock, layers, _ = plugin
+    dock.set_active(True)
+    for lon in (139.7, 139.7003):
+        dock.map_clicked(lon, 35.6, None)
+        dock.kind_input.setText("車両")
+        dock._pick_activity("停泊")
+        dock.submit()
+    a, b = sorted(dock.book.living(), key=lambda o: o.lon)
+    assert a.object_name == b.object_name == "車両" and a.object_id != b.object_id
+    dock.step(1)
+    dock.set_points(3)
+    for lon, lat in ((139.7003, 35.5996), (139.7003, 35.6004), (139.70033, 35.6)):
+        dock.map_clicked(lon, lat, None)
+    assert [c.object_id for c in dock.offered] == [b.object_id, a.object_id]
+    dock.kind_input.clear()
+    dock.activity_input.clear()
+    dock._candidate_key(2)
+    # Its kind and activity come with it; the one chosen is pressed, not every 「車両」.
+    assert (dock.object_input.text(), dock.kind_input.text(), dock.activity_input.text()) == ("車両", "車両", "停泊")
+    pressed = [w.isChecked() for w in dock.candidates_box.findChildren(QToolButton)]
+    assert pressed == [False, True]
+    dock.submit()
+    assert [o.image_name for o in dock.book.flow(a.object_id).observations] == ["d1.tif", "d2.tif"]
+    assert dock.book.flow(a.object_id).observations[-1].width is not None
+    # Another name typed after choosing: not that thing.
+    dock.map_clicked(139.71, 35.5996, None)
+    dock.map_clicked(139.71, 35.6004, None)
+    dock.map_clicked(139.71003, 35.6, None)
+    dock._candidate_key(1)
+    dock.object_input.setText("トラックX")
+    dock.submit()
+    assert len(dock.book.flow(b.object_id).observations) == 1
+
+
 def test_measures_the_width_by_three_or_four_points(plugin):
     p, iface, dock, layers, _ = plugin
     dock.set_points(3)

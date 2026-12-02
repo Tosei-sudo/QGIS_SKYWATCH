@@ -140,6 +140,8 @@ class ObservationDock(
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
+        #: The 同一候補 chosen in a new record's form: the record is saved as that thing's 継続 (while 「モノ」 says its name).
+        self.picked: Optional[MatchCandidate] = None
         self.active = False
         self.points = obs_prefs.point_count_setting()
         self.area_mode = False
