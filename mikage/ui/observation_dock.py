@@ -143,6 +143,8 @@ class ObservationDock(
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
+        #: 長さからの候補 shown (ui/obs_dock/form.py _render_size_candidates).
+        self.size_offered: list = []
         self.active = False
         self.points = obs_prefs.point_count_setting()
         self.area_mode = False
@@ -549,6 +551,12 @@ class ObservationDock(
         self.candidates_box = QWidget()
         self.candidates_layout = FlowLayout(self.candidates_box)
         f.addRow(self.candidates_box)
+        # 長さからの候補 (tsudo 2026-12-02): a new record's classes and individuals by the length measured (form.py).
+        self.size_box = QWidget()
+        self.size_box.setObjectName("obsSizeCandidates")
+        self.size_layout = FlowLayout(self.size_box)
+        f.addRow(self.size_box)
+        self.size_box.hide()
         self.kind_input = QLineEdit()
         self.kind_input.setPlaceholderText("船舶 > 支援船 > 〇〇級")
         self.kinds_model = self._completer(self.kind_input)
@@ -630,7 +638,7 @@ class ObservationDock(
         self.heading_input.textEdited.connect(lambda _t: (self._render_candidates(), self._render_form_tabs()))
         self.width_input = QLineEdit()
         self.width_input.setToolTip(tr("側面から側面まで（向きに直角）"))
-        self.width_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_form_tabs()))
+        self.width_input.textEdited.connect(lambda _t: (self._render_measure(), self._render_size_candidates(), self._render_form_tabs()))
         self.length_label = QLabel(tr("長さ（m）"))
         self.heading_label = QLabel(tr("向き（°）"))
         self.width_label = QLabel(tr("幅（m）"))
