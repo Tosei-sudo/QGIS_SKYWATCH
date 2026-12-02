@@ -91,6 +91,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         reported_ids, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
+    from .alert_sensors import (
+        forget_satellite_rows, needs as alert_sensor_needs, read_sensors as alert_read_sensors, sensor_note as alert_sensor_note,
+    )
     from .assignments import (
         DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, own_row, roots_by_person,
         work_state,
@@ -611,6 +614,7 @@ __all__ = [
     "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
+    "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",
     "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
     "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_json", "read_angle", "PART_SHAPES",
     "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",

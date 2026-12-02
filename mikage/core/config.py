@@ -34,7 +34,7 @@ from .overviews import DEFAULT_OVERVIEWS, OverviewOptions, overviews_of
 from .raster_speed import DEFAULT_RASTER_SPEED, RasterSpeedOptions, raster_speed_of
 from .local_copy import DEFAULT_LOCAL_COPY, LocalCopyOptions, local_copy_of
 from .complex_images import DEFAULT_MODE as DEFAULT_COMPLEX_MODE, complex_images_of
-from .obs.alerts import AlertSettings, alert_settings_of, level_key_problems
+from .obs.alerts import AlertSettings, alert_settings_of, level_key_problems, sensor_problems
 from .sources import EsriSource
 from .obs.assignments import assignment_source_of
 from .obs.glossary import glossary_source_of
@@ -466,6 +466,8 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         # confidence.<key>: a key some 確度 level has (the vocabulary's or a store's own).
         levels = [*config.observation_vocabulary.confidences, *(c for st in config.observation_stores for c in st.confidences or [])]
         problems.extend(level_key_problems(config.alert_reports, levels))
+        # sensorKind・satellite.<key>: read from the satellite catalogs (core/obs/alert_sensors.py).
+        problems.extend(sensor_problems(config.alert_reports, config.satellite_catalogs))
     leftover = token_problem(value)
     if leftover:
         problems.append(leftover)

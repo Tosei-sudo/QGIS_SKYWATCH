@@ -59,6 +59,14 @@ state is not what the thing's earlier record said (PART_CHANGE: 「開に
 record before it that says the part's state (or angle). What of the parts met
 the rules is the source `partsMet` (「ハッチ 1 閉→開」); all of a record's
 parts `parts`.
+
+What took a record's image (tsudo 2026-12-02: 「通報で、画像の情報と衛星カタ
+ログ、衛星読み替えを活用して、どのセンサー(光学か、SARか〜)みたいな情報を入
+れたい」; core/obs/alert_sensors.py): its sensor's kind `sensorKind` (光学・
+SAR・IR, the kinds of `satelliteKinds`; `sensorKind.en` in English) and the
+satellite catalog's values of its satellite (`satellite.name`,
+`satellite.RESOLUTION`…), found by its 衛星名 through the alias table, else by
+the image catalog's sensor of its image.
 """
 from __future__ import annotations
 
@@ -87,11 +95,11 @@ from .taxonomy import kind_of, path_of, within
 #: What a field can take (`source`).
 SOURCES = (
     "id", "imageId", "imageName", "imageTime", "objectId", "objectName", "kind", "activity", "present", "confidence", "note",
-    "lon", "lat", "length", "heading", "width", "recordedBy", "updatedBy", "created", "updated", "satellite", "quantity",
+    "lon", "lat", "length", "heading", "width", "recordedBy", "updatedBy", "created", "updated", "satellite", "sensorKind", "quantity",
     "aiSource", "aiLayer", "aiResultId", "aiScore", "aiModel", "aiDetectedAt", "aiContinuation",
     "area", "rule", "manual", "report", "reportedAt", "reportedBy", "index", "count", "score", "similar",
     "place", "placeKind", "places", "country", "countryName",
-    "confidence.en", "area.en", "place.en", "placeKind.en", "places.en", "countryName.en", "note.en",
+    "confidence.en", "area.en", "place.en", "placeKind.en", "places.en", "countryName.en", "note.en", "sensorKind.en",
     "item", "buildingId", "buildingName", "stateBefore", "stateAfter", "changeSource",
     "parts", "partsMet",
 )
@@ -99,14 +107,17 @@ TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
 #: Written in degrees, minutes and seconds by a `format` (dms, dm, or a pattern of coords.format_angle).
 ANGLE_SOURCES = ("lat", "lon")
+#: The sources of what took a record's image that need the satellite catalogs' rows (alert_sensors.py).
+KIND_SOURCES = ("sensorKind", "sensorKind.en")
 #: Several names in one value, between them `join` (else ・, or ", " in English).
 LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet")
 #: What a record is matched to, whose values a field can name (`country.code`, `place.PREF_NAME`):
-#: its country, its place (the smallest named area), all its places, its geofences, the rules it met, its 確度 level.
-OBJECT_SOURCES = ("country", "place", "places", "area", "rule", "confidence")
-#: Of those, the ones that are several (their values joined by `join`).
-LIST_OBJECTS = ("places", "area", "rule")
-_OBJECT_KEY = re.compile(r"^(country|place|places|area|rule|confidence)\.([A-Za-z_][A-Za-z0-9_]*)$")
+#: its country, its place (the smallest named area), all its places, its geofences, the rules it met, its 確度 level,
+#: its satellite's rows of the satellite catalogs (`satellite.name`, `satellite.RESOLUTION`; alert_sensors.py).
+OBJECT_SOURCES = ("country", "place", "places", "area", "rule", "confidence", "satellite")
+#: Of those, the ones that are several (their values joined by `join`; a satellite's modes are rows of their own).
+LIST_OBJECTS = ("places", "area", "rule", "satellite")
+_OBJECT_KEY = re.compile(r"^(country|place|places|area|rule|confidence|satellite)\.([A-Za-z_][A-Za-z0-9_]*)$")
 #: The settings' layer each of those (but confidence) is read from: its AlertSettings attribute and its name.
 OBJECT_LAYERS = {
     "country": ("countries", "alertReports.countries（国）"),
@@ -424,6 +435,23 @@ class NamedArea:
 
 
 @dataclass
+class SensorOf:
+    """What took a record's image (core/obs/alert_sensors.py): its sensor's kind and the satellite catalog's rows of it."""
+    #: Its kind of `satelliteKinds` (光学・SAR・IR …); "" when not known.
+    kind: str = ""
+    #: That kind in English (the kind's `en`).
+    en: str = ""
+    #: The satellite it was found by: the record's 衛星名, else the image catalog's sensor of its image ("" none).
+    satellite: str = ""
+    #: Whether `satellite` is the image catalog's (the record has no 衛星名: written as its `satellite` too).
+    from_catalog: bool = False
+    #: The satellite catalogs' rows of that satellite (alert_sensors.SatelliteRow; its modes may be rows of their own).
+    rows: list = field(default_factory=list)
+    #: How the kind was known: "catalog" (the satellite catalog's kind), "name" (its name says it: TerraSAR-X), "".
+    by: str = ""
+
+
+@dataclass
 class AlertItem:
     """A notable record, the geofences it is in and the rules it met."""
     record: Observation
@@ -457,6 +485,8 @@ class AlertItem:
     change: Any = None
     #: What of its movable parts met the rules (「ブーム 伏せ→起立」).
     parts_met: list[str] = field(default_factory=list)
+    #: What took its image (alert_sensors.name_sensors; None until read: a format writes none of it).
+    sensor: Optional["SensorOf"] = None
 
     @property
     def item_type(self) -> str:
@@ -966,6 +996,26 @@ def object_keys(settings: AlertSettings, fixed: bool = False) -> list[tuple[str,
                 elif fixed and f.source in FIXED_ROLES:
                     out.setdefault((where, f.source), (where, f.source, *FIXED_ROLES[f.source]))
     return list(out.values())
+
+
+def satellite_keys(settings: AlertSettings) -> list[tuple[str, str, str]]:
+    """The formats' `satellite.<key>` (where, source, key), each once a format (or a column)."""
+    return [(where, source, key) for where, source, what, key in object_keys(settings) if what == "satellite"]
+
+
+def sensor_problems(settings: Optional[AlertSettings], satellite_catalogs: Sequence[Any]) -> list[str]:
+    """What the settings file can not give the formats: `satellite.<key>` and `sensorKind` without a satellite catalog."""
+    if settings is None or satellite_catalogs:
+        return []
+    out = [f"alertReports.formats{where}: {source} は satelliteCatalogs（衛星カタログ）がないので常に空"
+           for where, source, _key in satellite_keys(settings)]
+    for fmt in settings.formats:
+        tops = [*fmt.fields, *fmt.columns.values()]
+        used = [s for s in KIND_SOURCES if any(f.source == s for top in tops for f in _fields_in(top))]
+        if used:
+            out.append(f"alertReports.formats「{fmt.name}」: {'・'.join(used)} は satelliteCatalogs（衛星カタログ）がないので、"
+                       "衛星名の文字（TerraSAR-X の SAR など）からだけ判断")
+    return out
 
 
 def place_kind_uses(settings: AlertSettings) -> list[tuple[str, str]]:
@@ -1742,7 +1792,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
     if keyed:
         what, key = keyed.groups()
         found = {"country": item.countries[:1], "place": places[:1], "places": places, "area": item.fences,
-                 "rule": item.met, "confidence": [item.level] if item.level else []}[what]
+                 "rule": item.met, "confidence": [item.level] if item.level else [],
+                 "satellite": item.sensor.rows if item.sensor is not None else []}[what]
         if what not in LIST_OBJECTS:
             return attribute_of(found[0], key) if found else None
         values = [v for v in (attribute_of(x, key) for x in found) if v is not None and v != ""]
@@ -1752,6 +1803,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
                       else js_string(v).strip() for v in values)
     place = places[0] if places else None
     country = item.countries[0] if item.countries else None
+    sensor = item.sensor
     n = item.change
     c = n.change if n is not None else None
     return {
@@ -1759,7 +1811,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "objectName": o.object_name, "activity": o.activity, "present": o.present, "confidence": o.confidence,
         "note": o.note, "lon": o.lon, "lat": o.lat, "length": o.length, "heading": o.heading, "width": o.width,
         "recordedBy": o.recorded_by, "updatedBy": o.updated_by, "created": o.created_at, "updated": o.updated_at,
-        "satellite": o.satellite or "", "quantity": quantity_of(o) or None,
+        "satellite": o.satellite or (sensor.satellite if sensor is not None else ""), "quantity": quantity_of(o) or None,
+        "sensorKind": sensor.kind if sensor is not None else "", "sensorKind.en": sensor.en if sensor is not None else "",
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
         "aiScore": o.ai.score if o.ai else None, "aiModel": o.ai.model if o.ai else "", "aiDetectedAt": o.ai.detected_at if o.ai else None,
         "aiContinuation": o.ai.continuation if o.ai else "", "area": joined(item.areas), "rule": joined(item.rules), "report": report.name, "reportedAt": at.now,
@@ -1788,7 +1841,7 @@ def _english(source: str) -> bool:
 def attribute_of(thing: Any, key: str) -> Any:
     """
     A value of what a record was matched to (a country, a named area, a
-    geofence, a rule, a 確度 level) by key: `en` for its English name, a
+    geofence, a rule, a 確度 level, a satellite catalog's row) by key: `en` for its English name, a
     role of the settings' `fields` (`code`, `name`, `nameEn`, `kind`…), else
     an attribute of its layer by name (any case; a 確度 level: a key the
     settings give it). None when it has none.
