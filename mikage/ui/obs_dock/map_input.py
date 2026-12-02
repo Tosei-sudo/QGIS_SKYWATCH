@@ -5,9 +5,9 @@ on the dock's widgets and state.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
-from ...core.obs.api import box_ring, side_points, get_distance, km_text, UNSEEN
+from ...core.obs.api import box_ring, side_points, get_distance, heading_text, km_text, UNSEEN
 from ..obs_overlay import Mark
 
 
@@ -30,6 +30,12 @@ class MapInputPart:
             return
         if not self.active:
             return
+        if self.measuring and (self.rear is not None or mark is None or not mark.key or self._form_mark(mark)):
+            # 「地図で測る」 (tsudo 2026-12-02): the open form's thing measured; another mark before the rear opens that one.
+            m = self._point_clicked(lon, lat, self.measuring)
+            if m is not None:
+                self._measured(m)
+            return
         if self.many.mode and self.many.clicked(lon, lat, mark):
             return
         if self.rear is None and mark is not None and mark.key:
@@ -49,6 +55,9 @@ class MapInputPart:
                     if self._form_holds(source=c.source) or self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(c.source))):
                         if not self._form_holds(source=c.source):
                             self.open_form(c.source.lon, c.source.lat, source=c.source)
+                            if self.points > 1:
+                                # 2–4 点 (tsudo 2026-12-02): measured from its rear on, or carried over as it was with Enter.
+                                self.measure_form(self.points, carried=True)
                         self.show_row(f"c:{c.source.object_id}")
                     return None
         # Elsewhere: a new record there; something typed asked about first (再検証 R2).
@@ -56,27 +65,94 @@ class MapInputPart:
             return None
         if self.points < 2:
             return self.open_form(lon, lat)
-        # The rear, then the front (tsudo, 2026-11-02), then a side or both (tsudo, 2026-11-03).
         if self.rear is None:
             self.close_form()
+        m = self._point_clicked(lon, lat, self.points)
+        if m is not None:
+            self._clear_points()
+            self.open_form(m.lon, m.lat, measured=(m.length, m.heading, m.width))
+
+    def _point_clicked(self, lon: float, lat: float, points: int) -> Optional[Any]:
+        """
+        A point of a thing measured by `points` clicks: the rear, then the front
+        (tsudo, 2026-11-02), then a side or both (tsudo, 2026-11-03). The
+        measure once the last is clicked (the points are left to the caller).
+        """
+        if self.rear is None:
             self.rear = (lon, lat)
             self.cursor = None
             self.say(self.tr("前端をクリック（Esc で取消）"))
             self.draw()
-            return
+            return None
         clicked = [*self.placed, (lon, lat)]
-        if len(clicked) < self.points - 1:
+        if len(clicked) < points - 1:
             self.placed = clicked
             self.cursor = None
             if len(clicked) == 1:
-                self.say(self.tr("側面（舷側）をクリック（Esc で取消）") if self.points == 3 else self.tr("片側の側面をクリック（Esc で取消）"))
+                self.say(self.tr("側面（舷側）をクリック（Esc で取消）") if points == 3 else self.tr("片側の側面をクリック（Esc で取消）"))
             else:
                 self.say(self.tr("反対側の側面をクリック（Esc で取消）"))
             self.draw()
+            return None
+        return side_points(clicked[0], self.rear, clicked[1:])
+
+    def _form_mark(self, mark: Mark) -> bool:
+        """Whether a mark is the open form's own: the record changed, or the thing carried over."""
+        p = self.pending
+        if p is None:
+            return False
+        own = p[2] if mark.role == "obs" else p[3] if mark.role == "ghost" else None
+        return own is not None and mark.key == own.id
+
+    def measure_form(self, points: Optional[int] = None, carried: bool = False) -> None:
+        """
+        「地図で測る」 (M, tsudo 2026-12-02): the thing in the open form (a
+        thing carried over, a record changed, a new one) measured by clicks on
+        the map, the form staying open: its length, width and heading put in
+        it, the record moved to the centre measured. `points`: 2–4 (else the
+        dock's, 3 when it is 1 点). `carried`: started by a click on a thing
+        carried over (2–4 点), which Enter carries over unmeasured.
+        """
+        if self.book is None or self.pending is None or not self.form.isVisible():
             return
-        m = side_points(clicked[0], self.rear, clicked[1:])
+        points = points if points in (2, 3, 4) else self.points if self.points > 1 else 3
+        if self.area_mode:
+            return
+        if self.many.mode:
+            self.set_many_mode("")
+        if not self.active:
+            self.set_active(True, quiet=True)
+            if not self.active:
+                return
         self._clear_points()
-        self.open_form(m.lon, m.lat, measured=(m.length, m.heading, m.width))
+        self.measuring = points
+        steps = {2: self.tr("後端 → 前端"), 3: self.tr("後端 → 前端 → 側面"), 4: self.tr("後端 → 前端 → 両側面")}[points]
+        if carried:
+            self.say(self.tr("{s}をクリックで測って継続（測らずに継続は Enter、Esc で取消）").format(s=steps))
+        else:
+            self.say(self.tr("{s}をクリックで測る（Esc で取消）").format(s=steps))
+        self.draw()
+
+    def _measured(self, m) -> None:
+        """The open form's thing measured: its length, heading (and width) in the form, the record at the centre measured."""
+        self._clear_points()
+        if self.pending is None:
+            return
+        _lon, _lat, editing, source = self.pending
+        self.pending = (m.lon, m.lat, editing, source)
+        self.form_measure = m
+        self.length_input.setText(f"{m.length:.1f}")
+        self.heading_input.setText(f"{m.heading:.1f}")
+        if m.width is not None:
+            self.width_input.setText(f"{m.width:.1f}")
+        self.measure_note.hide()
+        self._render_measure()
+        self._render_candidates()
+        self._render_form_tabs()
+        size = f"{km_text(m.length)} × {km_text(m.width)}" if m.width else km_text(m.length)
+        what = self.tr("更新") if editing is not None else self.tr("継続") if source is not None else self.tr("記録")
+        self.say(self.tr("測った長さ・幅・向き（{s}・{h}）をフォームに入力。Enter で{w}").format(s=size, h=heading_text(m.heading), w=what))
+        self.draw()
 
     def map_hovered(self, lon: float, lat: float) -> None:
         if self.rear is not None or (self.area_mode and self.area_corner is not None and self.area_ring is None) or (

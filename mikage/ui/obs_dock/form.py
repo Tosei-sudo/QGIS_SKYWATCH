@@ -30,6 +30,9 @@ class FormPart:
         """Opens the form for a new record at a place, a record to change, or a thing carried over."""
         if self.book is None:
             return
+        if self.measuring:
+            self._clear_points()
+        self.form_measure = None
         self.pending = (lon, lat, editing, source)
         self.picked = None
         #: The image the form is about (its record goes there, asked about when the image changes: _keep_typing).
@@ -137,6 +140,9 @@ class FormPart:
     def close_form(self) -> None:
         if self.pending is None and not self.form.isVisible():
             return
+        if self.measuring:
+            self._clear_points()
+        self.form_measure = None
         self.pending = None
         self.picked = None
         self._form_image = None

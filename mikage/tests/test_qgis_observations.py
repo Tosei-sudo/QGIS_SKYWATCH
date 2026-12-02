@@ -498,6 +498,76 @@ def test_a_same_thing_chosen_is_carried_over_though_its_name_is_its_classs(plugi
     assert len(dock.book.flow(b.object_id).observations) == 1
 
 
+def test_a_thing_recorded_by_a_point_is_measured_by_three_points_as_it_is_carried_over(plugin):
+    """tsudo 2026-12-02 「1点の記録を継続なんだけど3点にする方法」: with 2–4 点, a click on a thing carried over opens its form and
+    measures it from the rear on (Enter alone carries it over as before); 「地図で測る」 (M) measures the thing of any form."""
+    p, iface, dock, layers, _ = plugin
+    dock.set_active(True)
+    for lon, name in ((139.7, "タンカーP"), (139.75, "タンカーQ")):
+        dock.map_clicked(lon, 35.6, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
+        dock.submit()
+    a = dock.book.flow_by_name("タンカーP")
+    # 1 点: a click on the mark carries over at once, nothing measured.
+    dock.step(1)
+    ghost = next(m for m in dock.scene().marks if m.label.startswith("タンカーP"))
+    dock.map_clicked(ghost.lon, ghost.lat, ghost)
+    assert dock.submit_button.text() == "継続（Enter）" and dock.measuring == 0
+    dock.close_form()
+    # 3 点: the form opens measuring; the rear may be on the thing's own mark.
+    dock.set_points(3)
+    assert dock.status.text().endswith("（白抜きの印は、クリックして測ると継続）")
+    dock.map_clicked(ghost.lon, ghost.lat, ghost)
+    assert dock.form.isVisible() and dock.submit_button.text() == "継続（Enter）" and dock.measuring == 3
+    assert dock.status.text() == "後端 → 前端 → 側面をクリックで測って継続（測らずに継続は Enter、Esc で取消）"
+    dock.map_clicked(139.7, 35.5985, ghost)
+    assert dock.rear == (139.7, 35.5985) and dock.form.isVisible()
+    # Esc takes back the rear, measuring goes on; the next Esc closes the form.
+    dock.escape()
+    assert dock.rear is None and dock.measuring == 3 and dock.form.isVisible()
+    dock.map_clicked(139.7, 35.5985, None)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.map_hovered(139.7002, 35.5992)
+    assert dock.scene().rubber_outline is not None
+    dock.map_clicked(139.7002, 35.5992, None)
+    # The form stays the thing's 継続, with what was measured; the place is the centre measured.
+    assert dock.form.isVisible() and dock.submit_button.text() == "継続（Enter）" and dock.measuring == 0
+    assert float(dock.length_input.text()) == pytest.approx(166.8, abs=0.2) and float(dock.width_input.text()) == pytest.approx(36.2, abs=0.3)
+    assert dock.heading_input.text() == "0.0" and dock.form_tabs.tabText(1) == "詳細 3"
+    assert dock.pending[1] == pytest.approx(35.59925, abs=1e-6) and dock.status.text().endswith("Enter で継続")
+    scene = dock.scene()
+    assert scene.rubber_outline is not None and len(scene.rubber_outline) == 4 and " × " in scene.rubber_label
+    dock.submit()
+    flow = dock.book.flow(a.object_id)
+    assert [o.image_name for o in flow.observations] == ["d1.tif", "d2.tif"]
+    last = flow.observations[-1]
+    assert last.width == pytest.approx(36.2, abs=0.3) and last.lat == pytest.approx(35.59925, abs=1e-6) and dock.scene().rubber_outline is None
+    # Another thing's mark clicked before the rear: that one's form instead.
+    other = next(m for m in dock.scene().marks if m.label.startswith("タンカーQ"))
+    dock.map_clicked(other.lon, other.lat, other)
+    assert dock.object_input.text() == "タンカーQ" and dock.measuring == 3
+    # Enter alone: carried over as it was.
+    dock.submit()
+    assert dock.measuring == 0 and len(dock.book.flow_by_name("タンカーQ").observations) == 2
+    # 「地図で測る」 on a record changed (1 点: by 3 points; ▼ 2 点 keeps the width).
+    dock.set_points(1)
+    mark = next(m for m in dock.scene().marks if m.key == last.id)
+    dock.map_clicked(mark.lon, mark.lat, mark)
+    assert dock.submit_button.text() == "更新（Enter）" and dock.measure_button.isVisibleTo(dock.detail_page)
+    dock.measure_form()
+    assert dock.measuring == 3
+    dock.set_points(2)
+    assert dock.measuring == 2 and dock.form.isVisible()
+    dock.map_clicked(139.7, 35.599, None)
+    dock.map_clicked(139.7, 35.6, None)
+    assert float(dock.length_input.text()) == pytest.approx(111.2, abs=0.2) and float(dock.width_input.text()) == pytest.approx(36.2, abs=0.3)
+    dock.submit()
+    changed = dock.book.record(last.id)
+    assert changed.length == pytest.approx(111.2, abs=0.2) and changed.lat == pytest.approx(35.5995, abs=1e-6)
+    assert len(dock.book.flow(a.object_id).observations) == 2
+
+
 def test_measures_the_width_by_three_or_four_points(plugin):
     p, iface, dock, layers, _ = plugin
     dock.set_points(3)

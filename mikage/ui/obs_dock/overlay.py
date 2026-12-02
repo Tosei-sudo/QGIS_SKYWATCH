@@ -144,6 +144,15 @@ class OverlayPart:
                 s.cursor = self.cursor
                 m = two_point(self.cursor, self.rear)
                 s.rubber_label = f"{km_text(m.length)}・{heading_text(m.heading)}"
+        elif p is not None and self.form_measure is not None:
+            # 「地図で測る」 done: what was measured stays drawn until the form is saved or closed.
+            m = self.form_measure
+            ends = ends_of(m.lon, m.lat, m.length, m.heading)
+            if ends:
+                s.first, s.placed = ends[1], [ends[0]]
+                s.rubber_outline = outline_of(m.lon, m.lat, m.length, m.width, m.heading)
+                size = f"{km_text(m.length)} × {km_text(m.width)}" if m.width else km_text(m.length)
+                s.rubber_label = f"{size}・{heading_text(m.heading)}"
         self.many.paint_live(s, self._mark_color, self.cursor if self.many.mode and self.active and not self.area_mode else None)
         return s
 
