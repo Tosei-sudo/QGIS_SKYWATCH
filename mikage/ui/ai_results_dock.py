@@ -39,6 +39,11 @@ rejected) from either, it is 取り込み済み (誤) in both: the record's note
 the table's tag too, and one recorded from the layer before it was sent is
 known by its run and place.
 
+The results follow the image's 位置ずらし (ai_shift_io, tsudo 2026-12-02):
+another system's, placed by the image's own file, are drawn and recorded
+moved as far as the image is (their pixel the file's, as before); a detection
+layer is moved with its image, and its rows read again.
+
 The viewer has no such dock (its AI only writes results, 「DB へ転記」).
 """
 from __future__ import annotations
@@ -65,6 +70,7 @@ from ..core.ai_results import (
 )
 from ..core.obs.api import AUTO, CANDIDATE, Continuation, ContinuationFound as Found, continuations, score_text
 from ..core.obs.api import living, of_layer_run, outline_of
+from ..qgis_io import ai_shift_io, shift_io
 from ..qgis_io.ai_results_io import RESULTS_OF, ROW, add_above, fetch, geometry_of, mark_imported, place_of, results_layer, ring_of
 from ..qgis_io.ai_transfer_io import sent_ids
 from ..qgis_io.catalog_io import CATALOG_URL, images_closed, results_of_closed
@@ -166,6 +172,9 @@ class AiResultsDock(PluginDock):
         self.picks: dict[str, str] = {}
         #: The rows of the plugin's own detection: the layer and the feature, by row.
         self.local_rows: dict[int, tuple[QgsVectorLayer, int]] = {}
+        #: Another system's results as they came (where the image's file puts them), by tag, for those drawn moved with
+        #: their image (位置ずらし): their pixel is found from it.
+        self.as_read: dict[str, AiResult] = {}
         #: The detection layers followed (their edits read the list again), by layer id.
         self.watched: dict[str, tuple[QgsVectorLayer, list]] = {}
         #: The tags of results of detection layers recorded on the image, with the run and the point (or ring).
@@ -185,7 +194,9 @@ class AiResultsDock(PluginDock):
         self._again = QTimer(self)
         self._again.setSingleShot(True)
         self._again.setInterval(200)
-        self._again.timeout.connect(lambda: self.image_id and self.show_results())
+        self._again.timeout.connect(self._show_again)
+        #: The rows chosen are chosen again when the list is next read again (the image moved: the same results, moved).
+        self._keep_chosen = False
         #: The result layers of images closed, taken out a moment later (not while the project removes the images).
         self._going: list[str] = []
         #: Those images (not shown again meanwhile as a layer of theirs is chosen).
@@ -297,6 +308,9 @@ class AiResultsDock(PluginDock):
         project.layersWillBeRemoved.connect(self._layers_removed)
         self.iface.currentLayerChanged.connect(self._layer_chosen)
         context.configChanged.connect(self._config_changed)
+        # 位置ずらし: the results follow their image (another system's drawn again, a detection layer read again once moved).
+        shift_io.signals().moved.connect(self._image_moved)
+        ai_shift_io.signals().followed.connect(self._layer_followed)
         for layer in detection_layers(project):
             self._watch(layer)
         self._render_head()
@@ -346,6 +360,32 @@ class AiResultsDock(PluginDock):
             image_id = own if own and own in self._detected_ids() else None
         if image_id and image_id != self.image_id and image_id not in self._closed:
             self.load(image_id)
+
+    def _image_moved(self, layer_id: str) -> None:
+        """An image moved by 位置ずらし: the image shown, its results drawn again where it lies (a moment later: a group's all moved)."""
+        layer = QgsProject.instance().mapLayer(layer_id)
+        if self.image_id and isinstance(layer, QgsRasterLayer) and self.image_id in (ai_shift_io.image_id_of(layer), catalog_image_id(layer)):
+            self._keep_chosen = True
+            self._again.start()
+
+    def _layer_followed(self, layer_id: str) -> None:
+        """A detection layer moved with its image (its data changed, not in its edit buffer): read again."""
+        if layer_id in self.watched and self.image_id:
+            self._keep_chosen = True
+            self._again.start()
+
+    def _show_again(self) -> None:
+        """The list read again (a detection layer edited, the image moved: then the rows chosen stay chosen)."""
+        keep, self._keep_chosen = self._keep_chosen, False
+        if not self.image_id:
+            return
+        chosen = {self.rows[i][1].tag for i in self.selected_rows() if i < len(self.rows)} if keep else set()
+        self.show_results()
+        for i, (_s, r) in enumerate(self.rows):
+            if r.tag in chosen:
+                item = self.list.topLevelItem(i)
+                if item is not None:
+                    item.setSelected(True)
 
     def _watch(self, layer: QgsVectorLayer) -> None:
         if layer.id() in self.watched:
@@ -701,9 +741,15 @@ class AiResultsDock(PluginDock):
             for s, ids in sent:
                 own.setdefault(s.url, set()).update(ids.values())
         self.hidden = 0
+        # 位置ずらし: another system's results (placed by the image's own file) drawn as far moved as the image.
+        rasters = ai_shift_io.rasters_of(self.image_id or "") if found else []
+        moved = ai_shift_io.any_moved(rasters)
+        self.as_read = {}
         for index, (source, results, error) in enumerate(found):
             if error:
                 problems.append(f"{source.label}: {error}")
+            if moved:
+                results = [self._moved(r, rasters) for r in results]
             if source.detections:
                 # The classes as the plugin's own detection records them (the model's kinds, else the classification).
                 mine = own.get(source.url, set())
@@ -769,6 +815,14 @@ class AiResultsDock(PluginDock):
             self.show()
             if not self._behind_another():
                 self.raise_()
+
+    def _moved(self, r: AiResult, rasters: list) -> AiResult:
+        """Another system's result where it is drawn on its image moved by 位置ずらし (as read kept, by its tag)."""
+        g = geometry_of(r.geometry)
+        if g is None or g.isEmpty():
+            return r
+        self.as_read[r.tag] = r
+        return replace(r, geometry=ai_shift_io.shown(g, rasters))
 
     def _behind_another(self) -> bool:
         """
@@ -1017,10 +1071,13 @@ class AiResultsDock(PluginDock):
                 continue
             entry = import_entry(r, source, place[0], place[1], place[2], place[3], sent=self._sent_as(row))
             if not source.local:
-                # Another system's result is placed by the file's own georeferencing: its pixel too (not the image as moved now).
+                # Another system's result is placed by the file's own georeferencing: its pixel too, from where it came
+                # (recorded where it is shown, moved with the image by 位置ずらし; its pixel not the image's as corrected now).
                 if own is None:
                     own = self._own_placements(book, image_id)
-                found = pixel_in(own, place[0], place[1]) if own else None
+                came = self.as_read.get(r.tag)
+                at = place_of(came) if came is not None else place
+                found = pixel_in(own, at[0], at[1]) if own and at else None
                 entry.pixel = found
             if entry.confidence and entry.confidence not in levels:
                 entry.confidence = ""
@@ -1270,7 +1327,8 @@ class AiResultsDock(PluginDock):
             self._unwatch(layer_id)
         project = QgsProject.instance()
         for signal, slot in ((project.layersAdded, self._layers_added), (project.layersWillBeRemoved, self._layers_removed),
-                             (self.iface.currentLayerChanged, self._layer_chosen), (self.context.configChanged, self._config_changed)):
+                             (self.iface.currentLayerChanged, self._layer_chosen), (self.context.configChanged, self._config_changed),
+                             (shift_io.signals().moved, self._image_moved), (ai_shift_io.signals().followed, self._layer_followed)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):

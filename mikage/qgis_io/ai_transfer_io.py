@@ -1,7 +1,9 @@
 """
 「検出結果を DB へ転記」 in QGIS: what the model made and what was sent where
 are kept on the layer (custom properties, saved with the project), the
-features measured on the ellipsoid and sent as Esri JSON in WGS 84.
+features measured on the ellipsoid and sent as Esri JSON in WGS 84, where
+the image's own file shows them (a layer moved with its image by 位置ずらし
+sent without the move, ai_shift_io: as other systems' results are).
 """
 from __future__ import annotations
 
@@ -202,15 +204,20 @@ def plan(layer: QgsVectorLayer, features: Iterable[QgsFeature], output: Detectio
     sent = _property(layer, SENT).get(output.url, {})
     sent_at = output.fields.get("sentAt")
     sent_at = target.fields[sent_at.lower()].name if sent_at and sent_at.lower() in target.fields else None
+    from .ai_shift_io import filed
+
     for f in features:
-        geometry = f.geometry()
-        shape = esri_geometry(measure.wgs84(geometry), target.geometry_type) if not geometry.isEmpty() else None
+        geometry = filed(layer, f)
+        shape = esri_geometry(measure.wgs84(geometry), target.geometry_type) if geometry is not None and not geometry.isEmpty() else None
         if shape is None:
             out.skipped += 1
             continue
         state = status(layer, f, origin)
         out.statuses[state] += 1
-        attributes = transfer_attributes(role_values(f, measure, state, now_ms), output, target.fields)
+        # Measured where the file shows it too (its place's roles).
+        at_file = QgsFeature(f)
+        at_file.setGeometry(geometry)
+        attributes = transfer_attributes(role_values(at_file, measure, state, now_ms), output, target.fields)
         signature = signature_of(attributes, shape, sent_at)
         kind, oid = action_of(sent.get(str(f.id())), signature)
         if kind == "add":

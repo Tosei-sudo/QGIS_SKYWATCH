@@ -20,7 +20,9 @@ The layer keeps its CRS (one set by hand too) and its correction's state
 (the view and a 範囲を固定 range) across the move. While the layer is pointed
 at its new source, QGIS draws it for a moment with its renderer's fallback:
 `moving(layer)` tells what listens to the layer's signals (クイックパンシャープン)
-that this is a move, and `signals().moved` tells when it is done.
+that this is a move, and `signals().moved` tells when it is done
+(`moved_from` with how far it was moved before: the AI results follow it,
+ai_shift_io).
 """
 from __future__ import annotations
 
@@ -42,13 +44,18 @@ _signals = None
 
 
 def signals():
-    """`moved(layer_id)`: a layer has been moved (pointed at its new source, its CRS and correction put back)."""
+    """
+    `moved(layer_id)`: a layer has been moved (pointed at its new source, its
+    CRS and correction put back); `moved_from(layer_id, dx, dy)` then, with
+    how far it was moved before (its CRS's units).
+    """
     global _signals
     if _signals is None:
         from qgis.PyQt.QtCore import QObject, pyqtSignal
 
         class Signals(QObject):
             moved = pyqtSignal(str)
+            moved_from = pyqtSignal(str, float, float)
 
         _signals = Signals()
     return _signals
@@ -213,6 +220,7 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
     from . import geo_fix_io
 
     dx, dy = shift
+    before = get_shift(layer)
     old = layer.source() if layer.customProperty(SOURCE) else ""
     crs = layer.crs()
     corrected = er.enhance_renderer(layer)
@@ -241,6 +249,7 @@ def point_at(layer, target: str, source: str, shift: tuple, properties: Optional
         if layer.customProperty(er.PROPERTY):
             er.restore_layer(layer, state)
     signals().moved.emit(layer.id())
+    signals().moved_from.emit(layer.id(), float(before[0]), float(before[1]))
     layer.triggerRepaint()
     # The VRT moved from is no longer needed.
     if old and old != target:

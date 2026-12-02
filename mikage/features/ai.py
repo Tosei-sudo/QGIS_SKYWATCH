@@ -8,6 +8,7 @@ from qgis.core import QgsProject
 
 from ..core.ai_results import result_sources
 from ..processing_provider import train_algorithm
+from ..qgis_io.ai_shift_io import AiShiftKeeper
 from ..ui.ai_results_dock import AiResultsDock
 from ..ui.segment_tool import SegmentTool
 from ..ui.transfer_dialog import TransferDialog
@@ -26,6 +27,12 @@ class Ai(Feature):
         #: 「クリック抽出（AI）」's map tool and 「検出結果を DB へ転記」, once opened.
         host.segment = None
         host.transfer_dialog = None
+        #: The layers of the plugin's AI moved with their images (位置ずらし).
+        host.ai_shift_keeper = None
+
+    def start(self) -> None:
+        # Before the docks: a layer of the plugin's AI follows its image from the start (the dock reads it once moved).
+        self.host.ai_shift_keeper = AiShiftKeeper()
 
     def dock_specs(self) -> dict:
         iface, context, settings, window, ports = self.iface, self.context, self.host.open_settings, self.window(), self.ports
@@ -120,6 +127,9 @@ class Ai(Feature):
 
     def unload(self) -> None:
         host = self.host
+        if host.ai_shift_keeper is not None:
+            host.ai_shift_keeper.unload()
+            host.ai_shift_keeper = None
         train_algorithm.set_book(lambda: None)
         close(host.segment)
         host.segment = None

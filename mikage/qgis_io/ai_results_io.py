@@ -3,7 +3,8 @@ External AI results in QGIS: one image's results read from a source
 (`aiResultSources`), their Esri geometries (points, multipoints, lines or
 polygons) as QGIS geometries, drawn as a memory layer per source, and the
 point an observation is recorded at (a polygon's point inside it, with its
-long side as the length).
+long side as the length). A result drawn moved with its image (位置ずらし,
+ai_shift_io) has a QGIS geometry in place of its Esri one.
 """
 from __future__ import annotations
 
@@ -62,7 +63,14 @@ def geometry_of(esri: Optional[dict[str, Any]]) -> Optional[QgsGeometry]:
 def family_of(results: Sequence[AiResult]) -> str:
     """The layer type that holds a source's results: polygons, lines or points (the most common geometry)."""
     counts = {"MultiPolygon": 0, "MultiLineString": 0, "MultiPoint": 0}
+    kinds = {QgsWkbTypes.GeometryType.PolygonGeometry: "MultiPolygon", QgsWkbTypes.GeometryType.LineGeometry: "MultiLineString",
+             QgsWkbTypes.GeometryType.PointGeometry: "MultiPoint"}
     for r in results:
+        if isinstance(r.geometry, QgsGeometry):
+            # (Drawn moved with its image: ai_shift_io.)
+            if not r.geometry.isEmpty() and r.geometry.type() in kinds:
+                counts[kinds[r.geometry.type()]] += 1
+            continue
         g = r.geometry if isinstance(r.geometry, dict) else {}
         if "rings" in g or "xmin" in g:
             counts["MultiPolygon"] += 1
