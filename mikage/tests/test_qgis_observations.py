@@ -251,8 +251,19 @@ def test_clears_the_local_records_after_asking(plugin, monkeypatch):
 
 
 def test_the_kind_chosen_is_the_next_new_records_default_in_later_sessions_too(plugin):
+    """
+    With 「管理 ▸ 設定」's 「新規の記録は前回の値から始める」 on (tsudo 2026-12-02: opt-in; off, a new record starts
+    empty): the last kind, activity and 確度 start the next new record, in later sessions too.
+    """
     p, iface, dock, layers, tmp_path = plugin
     dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    # Off as it starts: empty.
+    assert not dock.carry_check.isChecked() and not obs_prefs.carry_last_values()
+    assert (dock.kind_input.text(), dock.activity_input.text(), dock.confidence_select.currentData()) == ("", "", "")
+    dock.close_form()
+    dock.carry_check.setChecked(True)
+    assert obs_prefs.carry_last_values()
     dock.map_clicked(139.7, 35.6, None)
     assert dock.kind_input.text() == "船舶"
     dock.kind_input.setText("船舶 > 護衛艦")
@@ -284,6 +295,11 @@ def test_the_kind_chosen_is_the_next_new_records_default_in_later_sessions_too(p
     dock.escape()
     dock.map_clicked(139.65, 35.65, None)
     assert dock.kind_input.text() == "船舶 > 護衛艦"
+    # Off again: empty, the last one still kept for when it is on.
+    dock.close_form()
+    dock.carry_check.setChecked(False)
+    dock.map_clicked(139.66, 35.66, None)
+    assert dock.kind_input.text() == "" and dock.book.last.kind == "船舶 > 護衛艦"
 
 
 def test_the_kind_is_chosen_level_by_level_with_every_top_class_shown(plugin):
@@ -456,6 +472,7 @@ def test_measures_by_two_points_and_offers_the_same_thing(plugin):
     dock.map_clicked(139.71, 35.61, None)
     assert dock.form.isVisible()
     dock.object_input.setText("タグボートB")
+    dock.kind_input.setText("船舶")
     dock.canvas.setFocus()
     assert enter_on_map(Qt.Key.Key_Enter) and not dock.form.isVisible()
     assert len(dock.book.here()) == before + 1 and dock.book.flow_by_name("タグボートB") is not None
@@ -2161,6 +2178,90 @@ def test_leaving_the_name_as_it_was_keeps_the_kind_and_activity(plugin, monkeypa
     dock.object_input.setText("あおば")
     dock._object_typed(chosen=True)
     assert dock.kind_input.text() == "船舶 > 護衛艦"
+
+
+def test_the_records_chosen_in_the_list_are_edged_in_yellow_on_the_map(plugin):
+    """
+    tsudo 2026-12-02 「観測記録ドックでどれを選んでいるか、マップ上でわかりにくい（特にポリゴン）」: the rows chosen (several
+    too, a thing carried over too) and the record open in the form are drawn chosen (a yellow edge, over the others).
+    """
+    from qgis.PyQt.QtGui import QColor, QImage, QPainter
+
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    dock.set_active(True)
+    dock.set_points(3)
+    for x in (139.70, 139.73, 139.76):
+        # Rear, front, a side: a ship 160 m long, 30 m wide (an outline on the map).
+        dock.map_clicked(x, 35.5993, None)
+        dock.map_clicked(x, 35.6007, None)
+        dock.map_clicked(x + 0.00016, 35.60, None)
+        dock.object_input.setText(f"船{x:.2f}")
+        dock.kind_input.setText("船舶")
+        dock.submit()
+    dock.set_points(1)
+    a, b, c = sorted(book.living(), key=lambda o: o.lon)
+    assert a.width and a.length
+
+    def chosen() -> set:
+        QApplication.processEvents()
+        return {m.key for m in dock.scene().marks if m.chosen}
+
+    assert chosen() == set()
+    # A row chosen (opened in the form), then several with Ctrl.
+    dock.show_row(f"o:{a.id}")
+    assert chosen() == {a.id}
+    flags = QItemSelectionModel.SelectionFlag
+    dock.table.selectionModel().select(dock.table.model().index(dock._row_keys.index(f"o:{c.id}"), 0), flags.Select | flags.Rows)
+    assert chosen() == {a.id, c.id}
+    # The map drawn again with them (the overlay's picture: the chosen outline edged in QGIS's selection colour).
+    assert {m.key for m in dock.overlay.scene_.marks if m.chosen} == {a.id, c.id}
+    from qgis.core import QgsRectangle
+
+    dock.canvas.resize(800, 300)
+    dock.canvas.setExtent(QgsRectangle(139.69, 35.59, 139.77, 35.61))
+    dock.canvas.refresh()
+    image = QImage(dock.canvas.width(), dock.canvas.height(), QImage.Format.Format_ARGB32)
+    image.fill(QColor("black"))
+    painter = QPainter(image)
+    dock.overlay.paint(painter)
+    painter.end()
+    yellow = QColor(dock.canvas.selectionColor()).name()
+
+    def edged(o) -> bool:
+        at = dock.overlay.to_pixel(o.lon, o.lat)
+        return any(QColor(image.pixel(round(at.x()) + dx, round(at.y()) + dy)).name() == yellow
+                   for dx in range(-25, 26) for dy in range(-25, 26)
+                   if 0 <= round(at.x()) + dx < image.width() and 0 <= round(at.y()) + dy < image.height())
+
+    assert edged(a) and edged(c) and not edged(b)
+    # The record open in the form is chosen though its row is not.
+    dock.table.clearSelection()
+    dock.open_form(b.lon, b.lat, editing=b)
+    assert chosen() == {b.id}
+    dock.close_form()
+    assert chosen() == set()
+    # A thing carried over, chosen by its row on the next image.
+    dock.step(1)
+    dock.show_row(f"c:{a.object_id}")
+    assert {m.key for m in dock.scene().marks if m.chosen and m.role == "ghost"} == {a.id}
+
+
+def test_the_labels_size_is_the_settings_files(plugin, tmp_path):
+    """`observationMap.labelSize` (tsudo 2026-12-02: 大きく、コンフィグで): 12 pt unless set; the map painted anew when it changes."""
+    import json as _json
+
+    p, iface, dock, layers, _ = plugin
+    assert dock.overlay._painter.label_size == 12 and dock.overlay._painter._bold.pointSizeF() == 12
+    path = tmp_path / "config.json"
+    path.write_text(_json.dumps({"observationMap": {"labelSize": 16}}), encoding="utf-8")
+    settings.set_config_source(str(path))
+    p.context.reload()
+    assert dock.overlay._painter.label_size == 16 and dock.overlay._live_painter.label_size == 16
+    # The report's map keeps its own (9 pt, times its scale).
+    from mikage.ui.obs_overlay import ScenePainter
+
+    assert ScenePainter(lambda lon, lat: None).label_size == 9
 
 
 def test_a_form_kept_in_the_drafts_is_asked_about_only_when_changed(plugin, monkeypatch):

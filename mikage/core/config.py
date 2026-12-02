@@ -41,7 +41,9 @@ from .obs.glossary import glossary_source_of
 from .image_reviews import review_source_of
 from .geo_fix import DemSettings, dem_settings_of, fix_source_of
 from .obs.handover import HandoverSettings, handover_settings_of
-from .obs.model import ObservationStoreConfig, ObservationVocabulary, observation_store_of, vocabulary_of
+from .obs.model import (
+    ObservationMap, ObservationStoreConfig, ObservationVocabulary, observation_map_of, observation_store_of, vocabulary_of,
+)
 from .plan.names import AliasTableConfig, alias_tables_of
 from .plan.outages import satellite_outages_of
 from .plan.api import DEFAULT_KINDS, SatelliteKinds, satellite_kinds_of, SightSettings, sight_settings_of
@@ -106,6 +108,8 @@ class PluginConfig:
     #: `preload`: what is read from Esri in the background right after QGIS has started (core/preload.ITEMS; all by default).
     preload: tuple = tuple(PRELOAD_ITEMS)
     observation_vocabulary: ObservationVocabulary = field(default_factory=ObservationVocabulary)
+    #: `observationMap`: how the records are drawn on the map (the labels' size).
+    observation_map: ObservationMap = field(default_factory=ObservationMap)
     #: `glossary`: the Esri table of the words the 備考 should use (備考の単語集, core/obs/glossary.py); None for none.
     glossary: Optional[EsriSource] = None
     #: `dem`: the heights クイック幾何補正 corrects the terrain with (an ArcGIS image service or a file, core/geo_fix.py); None for none.
@@ -387,6 +391,7 @@ SECTIONS = (
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),
     Section("observationVocabulary", "observation_vocabulary", vocabulary_of),
+    Section("observationMap", "observation_map", observation_map_of),
     Section("glossary", "glossary", glossary_source_of),
     Section("dem", "dem", dem_settings_of),
     Section("imageCorrections", "image_corrections", fix_source_of),

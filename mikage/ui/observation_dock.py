@@ -187,7 +187,8 @@ class ObservationDock(
         # The wheel scrolls the dock (tsudo 2026-12-02, 更新していないのに保存・破棄を聞かれる): scrolling down to the form
         # turned 「確度」 (or the image, the points…) under the pointer, and the form looked typed (wheel_guard).
         self.wheel_guard = guard_wheel(self)
-        self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData())
+        self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData(),
+                                          context.config.observation_map.label_size)
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
                                     lambda: self.active and not self.area_mode and not self.rear and not self.measuring, self.escape,
@@ -204,6 +205,7 @@ class ObservationDock(
         self.iface.currentLayerChanged.connect(self._layer_chosen)
         self._offer_record_on_action()
         context.configChanged.connect(self.reset_stores)
+        context.configChanged.connect(lambda: self.overlay.set_label_size(self.context.config.observation_map.label_size))
         context.configChanged.connect(self.assignment_bar.reset)
         context.configChanged.connect(self.review_bar.reset)
         context.configChanged.connect(self.reference_line.reset)
@@ -988,6 +990,13 @@ class ObservationDock(
         self.observer_input.setToolTip(tr("記録に付ける名前。既定は Windows のユーザー名。空欄にするとユーザー名に戻る"))
         self.observer_input.editingFinished.connect(self._observer_typed)
         sf.addRow(tr("記録者"), self.observer_input)
+        # Opt-in (tsudo 2026-12-02: 次の観測記録を作るとき、モノの引き継ぎ…をオプトインにしたい): a new record starts empty.
+        self.carry_check = QCheckBox(tr("新規の記録は前回の値から始める"))
+        self.carry_check.setToolTip(tr("オンのとき、新規の記録は前回記録した種別・活動・確度から始まる（同じ種類を続けて記録するとき）。\n"
+                                       "オフ（最初）は空から始まる。継続・記録の編集・連続記録には関係しない（PC ごとに記憶）"))
+        self.carry_check.setChecked(obs_prefs.carry_last_values())
+        self.carry_check.toggled.connect(obs_prefs.set_carry_last_values)
+        sf.addRow(self.carry_check)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
         self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と確認範囲を消去（復元できない）"),

@@ -300,3 +300,16 @@ class TestObservationSettings:
         ]
         assert problems == ["specFields[2].type は text・number・list・url のいずれかで指定"]
         assert vocabulary_of({"specFields": ["艦番号"]}, []).spec_fields == [SpecField("艦番号", "text")]
+
+
+def test_observation_map_sets_the_labels_size():
+    """`observationMap.labelSize` (tsudo 2026-12-02: 地図のモノの名前のラベルを大きく、コンフィグで): 12 pt unless set."""
+    config, problems = parse_config({})
+    assert config.observation_map.label_size == 12 and problems == []
+    config, problems = parse_config({"observationMap": {"labelSize": 15}})
+    assert config.observation_map.label_size == 15 and problems == []
+    for wrong in ({"labelSize": 3}, {"labelSize": "大"}, {"labelSize": 40}):
+        config, problems = parse_config({"observationMap": wrong})
+        assert config.observation_map.label_size == 12 and any("observationMap.labelSize" in p for p in problems)
+    config, problems = parse_config({"observationMap": 14})
+    assert config.observation_map.label_size == 12 and any("observationMap" in p for p in problems)

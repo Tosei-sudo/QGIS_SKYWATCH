@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from qgis.PyQt.QtCore import QItemSelection, QItemSelectionModel, Qt
+from qgis.PyQt.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
 
@@ -170,6 +170,20 @@ class TablePart:
         self.reference_button.setVisible(bool(rows) and refs is not None and refs.links is not None and bool(self.selected_records()))
         self.summary_button.setVisible(bool(rows) and self.context.text_assist.has("summary") and bool(self.selected_records()))
         self._render_chosen_more()
+        # The rows chosen show on the map (a yellow edge, ui/obs_overlay.py): drawn again once the choice settles (a list
+        # drawn anew lets go of its rows and chooses them again), only when it changed.
+        timer = getattr(self, "_chosen_timer", None)
+        if timer is None:
+            timer = self._chosen_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(0)
+            timer.timeout.connect(self._draw_chosen)
+        timer.start()
+
+    def _draw_chosen(self) -> None:
+        """The map drawn again when what is chosen in the list is not what it shows."""
+        if self._chosen_keys() != getattr(self, "_chosen_drawn", None):
+            self.draw()
 
     def _render_chosen_more(self) -> None:
         """「その他 ▾」 under the list: there while something in it can be done with the records chosen."""
