@@ -58,6 +58,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .model import quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
     from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
+    from .org_scope import OrgScope, org_scope, orgs_with_classes
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
@@ -77,6 +78,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .scope import merged
     from .setup import LOCAL_LABEL, store_sets, StoreSet
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
+    from .size_match import candidate_text as size_candidate_text, SizeCandidate
     from .stamps import default_count, entry_of, Layout, MOST, Sample, sample_of, sample_text, StampEntry
     from .stores import is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
     from .taxonomy import (
@@ -90,6 +92,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         reported_ids, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
+    from .alert_sensors import (
+        forget_satellite_rows, needs as alert_sensor_needs, read_sensors as alert_read_sensors, sensor_note as alert_sensor_note,
+    )
     from .assignments import (
         DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, own_row, roots_by_person,
         work_state,
@@ -592,7 +597,7 @@ __all__ = [
     "load_satellite_choices", "LOCAL_LABEL", "local_time", "LocalAreaStore", "LocalObservationStore", "LocalPhotoStore", "LogRow",
     "MatchCandidate", "Member", "MemberHit", "member_index", "member_names", "member_photos_at", "member_specs_at", "merged", "Moment", "MOST", "my_names", "name_label_of", "nest", "NO_CHOICES",
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
-    "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OfflineObservationStore", "OutboxDrafts",
+    "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "OfflineObservationStore", "OutboxDrafts",
     "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
@@ -602,7 +607,7 @@ __all__ = [
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
     "HandoverData", "IMAGE_TIME_ORIGINS", "ImageRow", "MineFilter", "OBJECT_LAYERS", "SATELLITE_ORIGINS",
-    "SimilarFound", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
+    "SimilarFound", "SizeCandidate", "size_candidate_text", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
     "changed_by_other", "continuations", "file_name_of", "gray_of", "half_sizes", "handover_text",
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
@@ -610,6 +615,7 @@ __all__ = [
     "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
+    "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",
     "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
     "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_json", "read_angle", "PART_SHAPES",
     "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",

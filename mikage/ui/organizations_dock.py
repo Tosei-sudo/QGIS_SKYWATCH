@@ -30,7 +30,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import buildings as bl
 from ..core.organizations import (
-    BUILDING, EVENT, ITEM_LABELS, ITEM_TYPES, MEMBER, NAMED_AREA, OBSERVATION, REFERENCE, THING, OrgLink, Organization, day_text,
+    BUILDING, CLASS, EVENT, ITEM_LABELS, ITEM_TYPES, MEMBER, NAMED_AREA, OBSERVATION, REFERENCE, THING, OrgLink, Organization, day_text,
     delete_problems, link_sort_key,
 )
 from ..qgis_io.geometry import from_wgs84, rings_geometry
@@ -519,9 +519,9 @@ class OrganizationsDock(PluginDock):
             return False
         what = x.label or x.item
         port = None
-        if x.type in (MEMBER, THING, OBSERVATION):
+        if x.type in (MEMBER, CLASS, THING, OBSERVATION):
             port = self.ports.observations()
-            opener = {MEMBER: "open_member", THING: "open_thing", OBSERVATION: "open_record_id"}[x.type]
+            opener = {MEMBER: "open_member", CLASS: "open_class", THING: "open_thing", OBSERVATION: "open_record_id"}[x.type]
             if port is not None and getattr(port, opener, None) is not None:
                 getattr(port, opener)(x.item)
                 return True

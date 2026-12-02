@@ -149,6 +149,7 @@ class ModesPart:
             self.points_select.setCurrentIndex(n - 1)
             self.points_select.blockSignals(False)
         self.points = n
+        measuring = self.measuring
         self._clear_points()
         obs_prefs.set_point_count(n)
         if self.many.mode:
@@ -156,6 +157,10 @@ class ModesPart:
             self.set_many_mode("")
         if n > 1 and not self.active:
             self.set_active(True, quiet=True)
+        if measuring and n > 1:
+            # 「地図で測る」 under way (L): measured again by as many points.
+            self.measure_form(n)
+            return
         self.say(HINT_POINTS.get(n, HINT))
         self.draw()
 
@@ -233,8 +238,10 @@ class ModesPart:
         return self.points > 1
 
     def _clear_points(self) -> None:
+        """The points clicked let go, and 「地図で測る」 ended."""
         self.rear = None
         self.placed = []
+        self.measuring = 0
 
     def set_area_mode(self, on: bool, unseen: bool = False) -> None:
         """
@@ -307,7 +314,8 @@ class ModesPart:
                 self.placed.pop()
                 self.say(self.tr("側面を取り消し") if self.placed else self.tr("前端を取り消し"))
             else:
-                self._clear_points()
+                # (「地図で測る」 goes on: the rear clicked again, or Esc closes the form.)
+                self.rear = None
                 self.say(self.tr("後端を取り消し"))
             self.draw()
         elif self.form.isVisible():

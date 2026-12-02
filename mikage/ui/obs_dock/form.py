@@ -14,13 +14,17 @@ from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
 from ...core.obs.api import (
     FormValues, local_time, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
-    member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, spec_text, specs_at,
+    member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at,
 )
 from ...core.util import read_number
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from ..flow_layout import FlowLayout
 from ..kind_levels import chip_button, kind_level_rows
+
+
+#: Known individuals shown as buttons at most (the others are typed, or the kind chosen deeper).
+MEMBER_CHIPS_MAX = 24
 
 
 class FormPart:
@@ -31,7 +35,11 @@ class FormPart:
         """Opens the form for a new record at a place, a record to change, or a thing carried over."""
         if self.book is None:
             return
+        if self.measuring:
+            self._clear_points()
+        self.form_measure = None
         self.pending = (lon, lat, editing, source)
+        self.picked = None
         #: The image the form is about (its record goes there, asked about when the image changes: _keep_typing).
         self._form_image = self.book.current
         self._draft_id = ""
@@ -141,13 +149,20 @@ class FormPart:
     def close_form(self) -> None:
         if self.pending is None and not self.form.isVisible():
             return
+        if self.measuring:
+            self._clear_points()
+        self.form_measure = None
         self.pending = None
+        self.picked = None
         self._form_image = None
         self.form.hide()
         self.many.render()
         self.offered = []
         self._clear(self.candidates_layout)
         self.candidates_box.hide()
+        self._clear(self.size_layout)
+        self.size_offered = []
+        self.size_box.hide()
         self.draw()
 
     def form_values(self) -> FormValues:
@@ -178,6 +193,8 @@ class FormPart:
         target = image if image is not None else (
             current if opened_on is None or (current is not None and current.id == opened_on.id) else opened_on)
         lon, lat, editing, source = self.pending
+        if editing is None and source is None:
+            source = self._picked_source()
         if not self._numbers_readable():
             return
         if not self._parts_readable():
@@ -337,10 +354,11 @@ class FormPart:
         self._render_candidates()
 
     def kind_level_rows(self) -> list[tuple[str, list[str], str]]:
-        """The kind selector's rows: (the level's name, its choices, the chosen one or "")."""
+        """The kind selector's rows: (the level's name, its choices, the chosen one or ""), narrowed by 「組織」."""
         if self.book is None:
             return []
-        return kind_level_rows(self.book.taxonomy(), self.kind_input.text())
+        scope = self.org_scope()
+        return kind_level_rows(self.book.taxonomy(), self.kind_input.text(), scope.keeps_class if scope is not None else None)
 
     def choose_kind(self, path: list[str]) -> None:
         self.kind_input.setText(kind_of(path))
@@ -348,30 +366,42 @@ class FormPart:
 
     def _render_kind_path(self) -> None:
         """The kind's levels, one row each from 大分類 down (ui/kind_levels.py: a click picks at that level, a click on the
-        pressed one clears it); then the class's known individuals."""
+        pressed one clears it); then the class's known individuals. With 「組織」 (above 大分類), the classes the
+        organisation has, and its individuals anywhere below the kind (a click brings the individual's class)."""
         if self.book is None:
             self.kind_levels.clear()
+            self.kind_levels.show_head(False)
             self.kind_path_box.hide()
             return
         taxa = self.book.taxonomy()
         path = path_of(self.kind_input.text())
-        self.kind_levels.render(taxa, self.kind_input.text())
+        scope = self._render_org_filter(taxa)
+        self.kind_levels.render(taxa, self.kind_input.text(), only=scope.keeps_class if scope is not None else None)
         label = name_label_of(taxa, path)
-        here = find(taxa, path)
-        members = (here.members if here else None) or []
+        if scope is not None:
+            members = scope.members_under(taxa, path)
+        else:
+            here = find(taxa, path)
+            members = [(list(here.path), m) for m in here.members or []] if here is not None else []
         if members:
             chips = QWidget()
             flow = FlowLayout(chips)
             typed = self.object_input.text().strip()
-            for m in members[:24]:
-                others = member_names(here, m, self.book.spec_fields)
-                own = {k: v for k, v in (here.member(m).specs or {}).items() if k not in ("別名",)}
-                tip = f"{m} として記録" + (f"（別名: {'、'.join(others)}）" if others else "")
+            for at, m in members[:MEMBER_CHIPS_MAX]:
+                t = find(taxa, at)
+                others = member_names(t, m, self.book.spec_fields)
+                own = {k: v for k, v in (t.member(m).specs or {}).items() if k not in ("別名",)}
+                tip = f"{m} として記録" + (f"（{kind_of(at)}）" if at != path else "") + (f"（別名: {'、'.join(others)}）" if others else "")
                 if own:
                     tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
                 flow.addWidget(self._chip_button(m, tip, lambda m=m: (self.object_input.setText(m), self._object_typed(chosen=True)), typed == m))
+            if len(members) > MEMBER_CHIPS_MAX:
+                more = QLabel(self.tr("ほか {n}").format(n=len(members) - MEMBER_CHIPS_MAX))
+                more.setToolTip(self.tr("種別を選ぶと絞れる。モノ欄に名前を入力しても選べる"))
+                more.setStyleSheet("color: #6b7280;")
+                flow.addWidget(more)
             self.kind_levels.add_row(label or "個体", chips)
-        self.kind_path_box.setVisible(self.kind_levels.rows > 0)
+        self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
         self._render_specs(taxa, path)
         self._render_measure()
@@ -492,25 +522,100 @@ class FormPart:
             return None
 
     def _render_candidates(self) -> None:
-        """The things offered as the same one, under 「モノ」 in a new record's form."""
+        """The things offered as the same one, under 「モノ」 in a new record's form (and what it may be, by its length)."""
         self._clear(self.candidates_layout)
         p = self.pending
         if self.book is None or p is None or p[2] is not None or p[3] is not None:
             self.offered = []
             self.candidates_box.hide()
+            self._render_size_candidates()
             return
         self.offered = self.book.candidates(p[0], p[1], self.kind_input.text(), self._number(self.length_input), self._number(self.heading_input))
         typed = self.object_input.text().strip()
+        picked = self._picked_source()
         self.candidates_layout.addWidget(QLabel(self.tr("同一候補:")))
         for i, c in enumerate(self.offered):
             tip = f"{c.kind or '種別なし'}・{'・'.join(c.reasons)}・{local_time(c.source.image_time)} の記録（Alt+{i + 1}）"
-            self.candidates_layout.addWidget(self._chip_button(f"{i + 1} {c.name}", tip, lambda c=c: self.pick_candidate(c), typed == c.name))
+            # The one chosen pressed (things of a class share its name: 車両), else those of the name typed.
+            pressed = c.object_id == picked.object_id if picked is not None else typed == c.name
+            self.candidates_layout.addWidget(self._chip_button(f"{i + 1} {c.name}", tip, lambda c=c: self.pick_candidate(c), pressed))
         self.candidates_box.setVisible(bool(self.offered))
+        self._render_size_candidates()
 
     def pick_candidate(self, c: MatchCandidate) -> None:
-        """A candidate chosen: the record is of that thing (its kind and activity come with it)."""
+        """
+        A candidate chosen: the record is of that thing, saved as its 継続 (its
+        kind and activity come with it). A thing told apart only by 継続 and
+        同一候補 (車両: its name is its class's) too, not only an individual.
+        """
+        self.picked = c
         self.object_input.setText(c.name)
         self._object_typed(chosen=True)
+        if self.book is not None and c.kind and self.book.flow_by_name(c.name) is None:
+            self.kind_input.setText(c.kind)
+            self._render_kind_path()
+            self._fit_activity()
+            if not self.activity_input.text():
+                self.activity_input.setText(c.source.activity)
+            self._render_chips()
+            self._render_candidates()
+        self.submit_button.setFocus()
+
+    def _picked_source(self) -> Optional[Observation]:
+        """The record of the 同一候補 chosen, while 「モノ」 still says its name (another name typed: not that thing)."""
+        c = self.picked
+        return c.source if c is not None and self.object_input.text().strip() == c.name else None
+
+    def _render_size_candidates(self) -> None:
+        """
+        長さからの候補 (tsudo 2026-12-02): under 「モノ」 in a new record's form
+        with a length, the classes and known individuals whose 全長 is near it
+        (at most 3, under the 大分類 chosen and within the 所属組織 filter:
+        `org_keeps`), one click each. Not for a record changed or carried over,
+        nor once 「モノ」 names a thing already recorded (a 同一候補 chosen, an
+        individual's name typed: it is that thing).
+        """
+        self._clear(self.size_layout)
+        p = self.pending
+        name = self.object_input.text().strip()
+        length = self._number(self.length_input)
+        new = self.book is not None and p is not None and p[2] is None and p[3] is None
+        if (not new or not length or length <= 0
+                or name and (any(c.name == name for c in self.offered) or self.book.flow_by_name(name) is not None)):
+            self.size_offered = []
+            self.size_box.hide()
+            return
+        width = self._number(self.width_input)
+        self.size_offered = self.book.size_candidates(self.kind_input.text(), length, width, getattr(self, "org_keeps", None))
+        if not self.size_offered:
+            self.size_box.hide()
+            return
+        self.size_layout.addWidget(QLabel(self.tr("長さから:")))
+        kind = kind_of(path_of(self.kind_input.text()))
+        for c in self.size_offered:
+            chosen = kind == c.kind and (c.member == name if c.member else True)
+            self.size_layout.addWidget(self._chip_button(size_candidate_text(c), self._size_tip(c, length, width),
+                                                         lambda c=c: self.pick_size_candidate(c), chosen))
+        self.size_box.show()
+
+    def _size_tip(self, c, length: float, width: Optional[float]) -> str:
+        lines = [c.kind + (self.tr(" の {m}").format(m=c.member) if c.member else ""),
+                 self.tr("全長 {f:g} m・測った長さ {n:g} m").format(f=c.length, n=round(length, 1))]
+        if c.width:
+            lines.append(self.tr("全幅 {f:g} m").format(f=c.width) + (self.tr("・測った幅 {n:g} m").format(n=round(width, 1)) if width else ""))
+        if c.members:
+            lines.append(self.tr("同じ全長の個体: {m}").format(m="、".join(c.members)))
+        lines.append(self.tr("押すと種別とモノの名前を入れる") if c.member else self.tr("押すと種別を入れる"))
+        return "\n".join(lines)
+
+    def pick_size_candidate(self, c) -> None:
+        """A 長さからの候補 chosen: the record's kind is its class (an individual's name goes to 「モノ」 too)."""
+        if c.member:
+            self.object_input.setText(c.member)
+        self.kind_input.setText(c.kind)
+        self._kind_changed()
+        if c.member:
+            self._object_typed()
         self.submit_button.setFocus()
 
     def _submit_key(self) -> None:

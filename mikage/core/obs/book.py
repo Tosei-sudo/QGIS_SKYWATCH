@@ -35,6 +35,7 @@ from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, v
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
+from .size_match import SizeCandidate, size_candidates
 from .stores import (
     AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, parts_supported, quantity_supported,
     satellite_supported, unseen_supported,
@@ -1003,6 +1004,19 @@ class ObservationBook:
         if info is None:
             return []
         return match_candidates(self.records, info.ref, lon, lat, kind, length, heading, radius=self.vocabulary.match_radius)
+
+    def size_candidates(self, kind: str, length: Optional[float], width: Optional[float] = None,
+                        keep: Optional[Callable[[list[str], str], bool]] = None) -> list[SizeCandidate]:
+        """
+        長さからの候補: the classes and known individuals whose 全長 is near a
+        length measured (size_match.py), under the 大分類 of `kind` when it is
+        one of the classification's, likeliest first.
+        """
+        taxa = self.taxonomy()
+        root = (path_of(kind) or [""])[0]
+        if root and not any(t.path[0] == root for t in taxa):
+            root = ""
+        return size_candidates(taxa, length, width, root, self.vocabulary.length_tolerance, keep=keep)
 
     def _image(self, image: Optional[str]) -> Optional[ObservedImage]:
         if image:

@@ -245,6 +245,8 @@ TABLES = (
         F("NAME_LABEL", "名前の見出し", "TEXT", 255, "nameLabel"),
         F("MEMBERS", "個体", "TEXT", 8000, "members"),
         F("SPECS", "諸元", "TEXT", 16000, "specs"),
+        # 諸元の全長を数値で（2026-12-02。SPECS にも書く。ここに値があれば読むときはこちら）。
+        F("LENGTH_M", "全長（m）", "DOUBLE", None, "length"),
         F("PHOTOS", "参考写真", "TEXT", 8000, "photos"),
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
         # 可動部の平面図 (2026-12-01 作り直し, JSON: core/obs/parts.py).
@@ -607,6 +609,7 @@ TABLES = (
         F("MEMBER_NAME", "個体名", "TEXT", 255, "name"),
         F("ALIASES", "別名", "TEXT", 1000, "aliases"),
         F("SPECS", "諸元", "TEXT", 16000, "specs"),
+        F("LENGTH_M", "全長（m）", "DOUBLE", None, "length"),
         F("PHOTOS", "参考写真", "TEXT", 8000, "photos"),
         F("NOTE", "備考", "TEXT", 4000, "note"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),

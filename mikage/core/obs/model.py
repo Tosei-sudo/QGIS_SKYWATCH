@@ -23,6 +23,7 @@ from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
 from .areas import AreaStoreConfig, area_store_of
 from .parts import PartTableConfig, PartValue, part_table_of, values_of
+from .size_match import DEFAULT_LENGTH_TOLERANCE
 from .taxonomy import DEFAULT_SPEC_FIELDS, SpecField, Taxon, TaxonomyTableConfig, from_kinds, spec_fields_of, taxonomy_of, taxonomy_table_of
 
 
@@ -266,6 +267,8 @@ class ObservationVocabulary:
     activities: list[str] = field(default_factory=lambda: list(DEFAULT_ACTIVITIES))
     confidences: list[ConfidenceLevel] = field(default_factory=lambda: list(DEFAULT_CONFIDENCES))
     match_radius: float = MATCH_METRES
+    #: 長さからの候補 (size_match.py): how far (percent of 全長) a measured length may be (`lengthTolerance`).
+    length_tolerance: float = DEFAULT_LENGTH_TOLERANCE
     taxonomy: list[Taxon] = field(default_factory=default_taxonomy)
     spec_fields: list[SpecField] = field(default_factory=lambda: list(DEFAULT_SPEC_FIELDS))
     #: Why a thing could not be seen (「不可」), the first offered first.
@@ -442,6 +445,7 @@ def vocabulary_of(value: Any, problems: list[str]) -> ObservationVocabulary:
         spec_fields=spec_fields if spec_fields is not None else base.spec_fields,
         confidences=confidences if confidences is not None else base.confidences,
         match_radius=_match_radius_of(value.get("matchRadius"), "matchRadius" in value, problems),
+        length_tolerance=_length_tolerance_of(value.get("lengthTolerance"), "lengthTolerance" in value, problems),
         unseen_reasons=_unseen_reasons_of(value["unseenReasons"], problems) if "unseenReasons" in value else base.unseen_reasons,
     )
 
@@ -461,6 +465,15 @@ def _match_radius_of(value: Any, given: bool, problems: list[str]) -> float:
         return value
     problems.append("observationVocabulary.matchRadius は正の数（m）で指定")
     return MATCH_METRES
+
+
+def _length_tolerance_of(value: Any, given: bool, problems: list[str]) -> float:
+    if not given:
+        return DEFAULT_LENGTH_TOLERANCE
+    if is_number(value) and 0 < value <= 100:
+        return float(value)
+    problems.append("observationVocabulary.lengthTolerance は 0 より大きく 100 以下の数（%）で指定")
+    return DEFAULT_LENGTH_TOLERANCE
 
 
 def new_observation_id() -> str:

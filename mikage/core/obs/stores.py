@@ -27,6 +27,7 @@ from .flows import now_ms, time_key
 from .model import Observation, ObservationStoreConfig, kept_quantity
 from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, values_json, values_of
 from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
+from .size_match import LENGTH_SPEC, spec_number
 from .taxonomy import (
     ALIAS_FIELD, FIELDS_ROW, Member, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
     with_ids, within,
@@ -1422,6 +1423,23 @@ def _lines(v: Any) -> list[str]:
     return [p for p in re.split(r"\s*\n\s*", _text(v)) if p]
 
 
+def _with_length(specs: Optional[dict[str, str]], a: dict[str, Any], f: dict[str, str]) -> Optional[dict[str, str]]:
+    """
+    The specifications with the row's LENGTH_M as their 全長 when it says
+    another number (set in ArcGIS Pro or SQL: it wins); SPECS's text kept
+    when it says the same number (「約 248」).
+    """
+    v = a.get(f["length"]) if f.get("length") else None
+    if not is_number(v) or v <= 0 or spec_number((specs or {}).get(LENGTH_SPEC)) == float(v):
+        return specs
+    return {**(specs or {}), LENGTH_SPEC: js_string(v)}
+
+
+def _length_of(specs: Optional[dict[str, str]]) -> Optional[float]:
+    """LENGTH_M of a class or an individual: the number its own 全長 says (None: empty)."""
+    return spec_number((specs or {}).get(LENGTH_SPEC))
+
+
 def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
     members = _list(a.get(f["members"])) or None
     info = None
@@ -1434,7 +1452,7 @@ def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
         levels=_list(a.get(f["levels"])) or None,
         name_label=_text(a.get(f["nameLabel"])).strip() or None,
         members=members,
-        specs=_json_of(a.get(f["specs"]), specs_of),
+        specs=_with_length(_json_of(a.get(f["specs"]), specs_of), a, f),
         photos=_lines(a.get(f["photos"])) or None,
         activities=_list(a.get(f["activities"])) or None,
         member_info=info,
@@ -1451,6 +1469,8 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
     }
     if f.get("id"):
         out[f["id"]] = t.id or ""
+    if f.get("length"):
+        out[f["length"]] = _length_of(t.specs)
     if f.get("plan"):
         out[f["plan"]] = plan_json(t.plan)
     if f.get("memberInfo"):
@@ -1466,7 +1486,7 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
 
 def _member_of_row(a: dict[str, Any], f: dict[str, str], member_id: str, name: str) -> Member:
     """An individual as its row in a table of individuals says (ALIASES back into its 別名)."""
-    specs = dict(_json_of(a.get(f["specs"]), specs_of) or {}) if f.get("specs") else {}
+    specs = dict(_with_length(_json_of(a.get(f["specs"]), specs_of), a, f) or {}) if f.get("specs") else {}
     aliases = split_list(_text(a.get(f["aliases"]))) if f.get("aliases") else []
     if aliases:
         specs[ALIAS_FIELD] = "、".join(aliases)
@@ -1479,11 +1499,14 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
     """An individual's row in a table of individuals (its 別名 in ALIASES, comma separated; the rest of its specs as JSON)."""
     specs = dict(specs_of(m.specs) or {})
     aliases = split_list(specs.pop(ALIAS_FIELD, ""))
-    return {
+    out = {
         f["id"]: m.id, f["path"]: kind_of(path), f["name"]: m.name, f["aliases"]: ",".join(aliases),
         f["specs"]: json.dumps(specs, ensure_ascii=False, separators=(",", ":")) if specs else "",
         f["photos"]: "\n".join(m.photos or []), f["note"]: (m.note or "").strip(), f["order"]: i,
     }
+    if f.get("length"):
+        out[f["length"]] = _length_of(specs)
+    return out
 
 
 class EsriTaxonomyStore:
