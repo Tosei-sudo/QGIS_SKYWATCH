@@ -49,6 +49,7 @@ class AlertsPart:
         """
         from ...core.obs.api import earlier_query, load_geofences, load_rules, name_places, reported_ids, alert_select as select
         from ...core.obs.api import areas_at, points_of
+        from ..alert_dialog import sensor_reader
 
         s = self._alert_watch()
         book = self.book
@@ -58,6 +59,7 @@ class AlertsPart:
         cached = self._alert_conditions if self._alert_conditions and self._alert_conditions[0] is s and now - self._alert_conditions[1] < 600 else None
         levels = book.confidences()
         history = list(book.records)
+        sensors = sensor_reader(self.context, s)
 
         def work(_task):
             if cached:
@@ -77,6 +79,9 @@ class AlertsPart:
                 named = areas_at(client, s.named_areas, points, None) if s.named_areas else []
                 countries = areas_at(client, s.countries, points, None) if s.countries else []
                 name_places(items, named, countries, levels)
+            if items and sensors is not None:
+                # What took their images (センサーの種類), for the lines 「通報文を作成」 makes.
+                sensors(client, items)
             return rules, fences, items
 
         def finished(result) -> None:

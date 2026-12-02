@@ -43,7 +43,7 @@
   - 画像の一覧に「（WV03）」のように出し、どこから分かったか（カタログ・メタデータ・ファイル名・手入力）は一覧のツールチップに出る
   - 入るのは新しい記録・範囲と、衛星名が空の記録を直して保存したとき（その画像が開いているか一覧にあり、衛星名が分かるとき）。前からある記録はプラグインからは埋めない（カタログの画像の記録は [docs/arcgis-setup.md](../arcgis-setup.md#前からある記録に衛星名を入れる任意) の手順で埋められる）。継続で作った記録はその画像の衛星名
   - Esri のレイヤーに `SATELLITE` がなければ送らず、「衛星名なし」も出さない（読み込んでから判断）。前の版の MIKAGE が記録を直しても、送らない属性なので衛星名は消えない
-  - 使い道: 書き出し・通報の項目 `satellite`、「レイヤーとして追加」の「衛星名」、ダッシュボードの `VW_OBS_RECORD.SATELLITE`・`VW_OBS_IMAGE_WORK.SATELLITE`（衛星ごとの件数、雲などの不可範囲の割合）。分解能や光学・SAR の別は、衛星名で衛星カタログ（`TBL_SATELLITE`）と結べば引ける
+  - 使い道: 書き出し・通報の項目 `satellite`、「レイヤーとして追加」の「衛星名」、ダッシュボードの `VW_OBS_RECORD.SATELLITE`・`VW_OBS_IMAGE_WORK.SATELLITE`（衛星ごとの件数、雲などの不可範囲の割合）。分解能や光学・SAR の別は、衛星名で衛星カタログ（`TBL_SATELLITE`）と結べば引ける（通報は `sensorKind`・`satellite.属性名` で書ける。[センサーの種類](#通報のセンサーの種類sensorkind)）
 - 印はドラッグで場所を直せる。削除は削除日時を入れて残し、「詳細」の「削除済みも表示」から復元
 - 「クリック記録」の行の「印」で地図の記録の表示を選ぶ（PC ごとに記憶）: 「通常」（既定）・「枠のみ」（何も塗らない。点は分類の色の輪（外側に確度の色の輪）、幅のある記録は外形の枠と前端の矢印だけで中心線なし、2 点の記録は細い線、確認範囲・通報済みの円も枠だけ。下の画像が透けて見える）・「非表示」（入力中の点・外形とフォームで開いている記録だけ。印のクリック・ドラッグはできず、クリックは新しい記録になる）。H（ドック内）・Ctrl+Alt+D（どこからでも）で「非表示」と元の表示を切り替え
 - 「一括編集…」: 一覧で Ctrl・Shift + クリックで複数の記録を選ぶと出る。種別・活動・確度・数量・可動部の状態のうちチェックした項目をまとめて変更（消失の記録は活動なしのまま）。種別は欄の下に記録フォームと同じ段ごとのボタン（大分類 → 種別 → 級、押すと「種別」にチェック）。Esri の保存先でほかの人が先に変えた記録は保存せず件数を表示し、残りは保存
@@ -364,7 +364,7 @@
 | `file` | パスの文字列か `{ "path", "encoding": "utf-8"・"utf-8-sig"・"cp932", "append" }`。パスに `{name}`・`{now:%Y%m%d}`（`{now:%Y%m%d@UTC}` も可）。その文字コードで書けない文字（cp932 の —・é・絵文字など）はファイルだけ ? にして画面に出す | なし |
 | `columns` | 通報テーブルに書く記録の値 `{ "属性名": 項目 }`（項目は `fields` と同じ書き方。属性が文字列でなければ、使った項目の値そのもの） | なし |
 
-項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
+項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名。記録になければ画像カタログのセンサー）・`sensorKind`（センサーの種類。光学・SAR・IR など。下の「[センサーの種類](#通報のセンサーの種類sensorkind)」）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`sensorKind.en`（センサーの種類の英語名。既定 Optical・SAR・IR）・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`・`satellite.属性名`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
 
 #### 通報の項目の書き方（度分秒・複数の値・代わりの項目・属性）
 
@@ -381,11 +381,32 @@
   | `area` | 入っているジオフェンスすべて（`geofences`） | `area.name`・`area.en`・`area.FENCE_CODE` |
   | `rule` | 合った条件すべて（`rules`。手動で追加した記録はなし） | `rule.note`・`rule.NOTE_EN`・`rule.PRIORITY` |
   | `confidence` | 記録の確度（設定の `confidences`） | `confidence.en`・`confidence.code`（`{ "label": "確定", "code": "A" }` のように書いたキー）・`confidence.note` |
+  | `satellite` | 画像を撮った衛星の、衛星カタログ（`satelliteCatalogs`）の行（下の「センサーの種類」と同じ結び方。モードごとの行やシリーズの衛星はすべて） | `satellite.name`（衛星カタログの名前。記録の `WV03` に `WorldView-3`）・`satellite.series`・`satellite.RESOLUTION`・`satellite.OPERATOR` |
 
-  属性名は、まずその設定の `fields` の役割（国は `code`・`name`・`nameEn`、地名は `name`・`kind`・`nameEn`・`kindEn`・`id`（管理番号 `NAMED_AREA_ID`）、ジオフェンスは `name`・`nameEn`・`weight`、条件は `kind`・`note`・`area`・`minConfidence`・`weight` など）、なければレイヤーの属性名そのもの（大文字小文字は問わない。`fields` に書かなくてよい）。`.en` は役割 `nameEn`（確度は `en`）。ないもの・当てはまらないときは空（`fallback`・`empty` で補う）。`places`・`area`・`rule` は値が複数なら `join`（既定「・」、英語の属性（`.en`・`…En`・`…_EN`）は「, 」）でつなぎ、`digits` はそれぞれの数に効く。値が 1 つの数なら、通報テーブルの数の属性（`columns`）には数のまま書く
+  属性名は、まずその設定の `fields` の役割（国は `code`・`name`・`nameEn`、地名は `name`・`kind`・`nameEn`・`kindEn`・`id`（管理番号 `NAMED_AREA_ID`）、ジオフェンスは `name`・`nameEn`・`weight`、条件は `kind`・`note`・`area`・`minConfidence`・`weight` など）、なければレイヤーの属性名そのもの（大文字小文字は問わない。`fields` に書かなくてよい）。`.en` は役割 `nameEn`（確度は `en`）。ないもの・当てはまらないときは空（`fallback`・`empty` で補う）。`places`・`area`・`rule`・`satellite` は値が複数なら `join`（既定「・」、英語の属性（`.en`・`…En`・`…_EN`）は「, 」）でつなぎ、`digits` はそれぞれの数に効く。値が 1 つの数なら、通報テーブルの数の属性（`columns`）には数のまま書く
 - **地名を種類で選ぶ**（`placeKinds`）: 地名の項目（`place`・`placeKind`・`places`・`place.en`・`placeKind.en`・`places.en`・`place.属性名`・`places.属性名`）に `placeKinds` を書くと、その種類（地名の `KIND` の値。文字列か配列、大文字小文字は問わない）の地名だけから選ぶ。記録を含むその種類の地名のうち、いちばん小さいものがその項目の地名。たとえば「舞鶴港」（`KIND` が 港）の中に「北吸桟橋」（`KIND` が 桟橋、属性 `PIER_NO` が 3）があれば、`{ "source": "place", "placeKinds": "港" }` は `舞鶴港`、`{ "source": "place", "placeKinds": "桟橋" }` は `北吸桟橋`、`{ "source": "place.PIER_NO", "placeKinds": "桟橋", "prefix": "No." }` は `No.3`（1 行に港と桟橋の両方を書ける）。`placeKinds` のない項目は今までどおり種類を問わずいちばん小さいもの。その種類の地名に入っていなければ空（`empty`・`omitEmpty`、別の種類なら `"fallback": { "source": "place", "placeKinds": "湾" }`）。`source` が配列のときは、地名の項目にだけ効く。地名のレイヤーに種類の属性（`namedAreas` の `fields.kind`、既定 `KIND`）がなければ、「抽出」のときに知らせる
 - **属性名の確かめ**: 設定を読むとき、読むレイヤーの設定がない `対象.属性名`（`alertReports.countries` なしの `country.code` など）と、どの確度にもないキーの `confidence.キー` は、常に空なので設定の問題として知らせる。レイヤーにある属性はファイルからはわからないので、「抽出」のときにそのレイヤーの属性の一覧を読んで照らし、ない属性（打ち間違い・まだ足していない属性。`place.en` の `NAME_EN` のような役割の属性も）を抽出の結果の欄とメッセージバーで知らせる（その値は空のまま書く）。[設定ファイル作成ツール](../admin/config-file.md#設定ファイル作成ツールtoolsconfig_builderhtml) も同じ設定の問題を出し、役割でも設定に書いた属性名でもない名前は「確かめて」の注意にする（レイヤーは読まない）
 - **英語**: 項目名に `.en`（上の属性の書き方の 1 つ）。`confidence.en` は確度の英語名（[`observationVocabulary.confidences`](../admin/config-file.md#設定ファイルの書き方) の `{ "label": "確定", "en": "Confirmed" }`。既定の確定・推定・不明は `Confirmed`・`Probable`・`Unknown`）、`area.en` はジオフェンスの `NAME_EN`、`place.en`・`places.en`・`placeKind.en` は地名の `NAME_EN`・`KIND_EN`、`countryName.en` は国の `COUNTRY_NAME_EN`。英語名のないものは空（ジオフェンス・地名を並べる `area.en`・`places.en` では、英語名のあるものだけ）。日本語で書くなら `{ "source": "place.en", "fallback": "place" }`。並べる項目の間は日本語が「・」、英語が「, 」（`join` で変えられる。`area`・`rule`・`places` と英語のものだけ）
+
+#### 通報のセンサーの種類（`sensorKind`）
+
+2026-12-02 tsudo「通報で、画像の情報と衛星カタログ、衛星読み替えを活用して、どのセンサー(光学か、SARか〜)みたいな情報を入れたい」。記録の画像を撮ったセンサーの種類を、通報の項目 `sensorKind`（[`satelliteKinds`](plan.md#衛星の種別satellitekinds) の名前。既定は `光学`・`SAR`・`IR`）、`sensorKind.en`（英語名。`satelliteKinds` の `en`、既定は `Optical`・`SAR`・`IR`）、`satellite.属性名`（衛星カタログのその衛星の値）で書く。次の順で最初にわかったもの:
+
+1. 記録の衛星名（`SATELLITE`。画像カタログのセンサー・画像のメタデータ・ファイル名・手入力で入ったもの）を、[衛星名の対応表](plan.md#衛星名の対応表satellitealiases)で読み替えて衛星カタログ（`satelliteCatalogs`）の衛星に結び（名前・ID・別名。`WV03` は WorldView-3）、なければそのシリーズの衛星（`ICEYE-X27` は ICEYE の衛星）。その衛星の種別の属性（`fields.kind`、`SENSOR_TYPE`）の種別。画像カタログの「SAR」「光学」の検索と同じ結び方
+2. 衛星名のない記録（衛星名を残す前の記録、建物の状態の変化）は、画像 ID で画像カタログ（`imageCatalogs` の `fields.id`・`fields.sensor`）を引き、そのセンサー名で 1 と同じ。このとき `satellite` にもそのセンサー名を書く
+3. 衛星カタログにない名前・種別の属性が空の衛星・種別の違う衛星にまたがる名前は、名前の文字から（`TerraSAR-X` は SAR。`satelliteKinds` の `match`）。ただし種別の違う衛星にまたがるときは空
+4. それでもわからなければ空（`empty` で「不明」、`fallback` などで補う）
+
+- 衛星カタログ・画像カタログを読むのは、フォーマット（`fields`・`columns`・`fallback` の中も）がこれらの項目か `satellite` を使うときだけ。「抽出」「通報に追加」と保存したときの通報の条件の確認で読む。衛星カタログは 10 分控える（TLE のない行も読む）。画像カタログは衛星名のない記録の画像だけを引く
+- 既定の項目（`fields` を書かないフォーマット）には入れない（区切りテキストを受け取る側の列がずれないように）。使うフォーマットの `fields` に書く。通報テーブルに残すなら `columns`（`{ "SENSOR_KIND": "sensorKind" }`。テーブルに属性を足す）
+- 通報の画面の一覧では、行のツールチップに「センサー: SAR（ICEYE-X27）」（画像カタログのセンサーなら「センサー: 光学（WV03・画像カタログ）」、衛星名がなければ「センサー: 不明（衛星名なし）」）
+- 衛星カタログ・画像カタログが読めなかったとき、衛星カタログのどの行にもない `satellite.属性名` は、抽出の結果の欄に「センサーの種類に注意」で知らせる（読めたぶんで書く）。設定に `satelliteCatalogs` がないときは、`satellite.属性名` は常に空、`sensorKind` は名前の文字からだけ、と設定の問題で知らせる
+
+```jsonc
+"fields": ["imageTime", "objectName", { "source": "sensorKind", "empty": "不明" }, "satellite", "satellite.name"],
+// → 2026-12-02 10:15|船A|SAR|ICEYE-X27|ICEYE-X2・ICEYE-X4（ICEYE-X27 が衛星カタログになく、シリーズ ICEYE の衛星）
+"columns": { "SENSOR_KIND": "sensorKind" }
+```
 
 **重要度スコア**（`score`。書かなければ既定の重みで付ける）:
 
