@@ -30,7 +30,7 @@ MEMBER_CHIPS_MAX = 24
 class FormPart:
     """観測記録ドックの入力欄."""
 
-    #: The form kept where it opened (_hold_form), and the tallest it has been at a width: (width, height).
+    #: The form kept where it opened (_hold_form), and the tallest it has been at a dock's width: (width, height).
     _form_held = False
     _form_tallest = (0, 0)
 
@@ -155,11 +155,12 @@ class FormPart:
         return super().eventFilter(watched, event)
 
     def _note_form_height(self) -> int:
-        """The tallest the form has been at its width (another width: from now)."""
+        """The tallest the form has been at the dock's width (another width: from now; not the form's own width,
+        which the dock's scroll bar coming and going changes)."""
         width, tallest = self._form_tallest
-        if width != self.form.width():
+        if width != self.width():
             tallest = 0
-        self._form_tallest = (self.form.width(), max(tallest, self.form.height()))
+        self._form_tallest = (self.width(), max(tallest, self.form.height()))
         return self._form_tallest[1]
 
     def _form_shown(self) -> None:

@@ -87,14 +87,23 @@ def test_the_kind_buttons_stay_where_they_are_while_levels_are_chosen(docked, he
     assert at(dock, "船舶") == first and at(dock, "種別0") == kind
     dock.kind_levels.press("船舶")
     assert at(dock, "船舶") == first
-    # The next record's form opens where this one did (the list keeps the room it gave), its buttons there too.
+    # The next record's form leaves room for the tallest one so far (in a tall dock: it fits once grown), and every one
+    # after it opens there.
     dock.close_form()
     settle()
     assert dock.table.maximumHeight() > 10000
     dock.map_clicked(139.71, 35.61, None)
-    assert at(dock, "船舶") == first
+    second = at(dock, "船舶")
+    for t in ("船舶", "種別0", "級0-3"):
+        dock.kind_levels.press(t)
+        assert at(dock, "船舶") == second
+    if height == 1400:
+        assert in_view(dock, dock.form)
+    dock.close_form()
+    dock.map_clicked(139.72, 35.62, None)
+    assert at(dock, "船舶") == second
     dock.kind_levels.press("航空機")
-    assert at(dock, "航空機")[1] == first[1]
+    assert at(dock, "航空機")[1] == second[1]
 
 
 def test_the_captions_column_is_as_wide_as_any_caption_of_the_classification():
