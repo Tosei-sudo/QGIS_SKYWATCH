@@ -200,7 +200,7 @@ class RecordsPart:
         taxa = self._once("taxonomy", self.book.taxonomy)
         t = find(taxa, hit.path)
         said = t.member(hit.name) if t is not None else None
-        others = member_names(t, hit.name, self.book.spec_fields) if t is not None else []
+        others = member_names(t, hit.name, self.book.known_fields()) if t is not None else []
         parts = [f"{hit.name}（{kind_of(hit.path)}）"]
         if others:
             parts.append(self.tr("別名 {a}").format(a="、".join(others)))

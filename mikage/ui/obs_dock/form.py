@@ -502,7 +502,7 @@ class FormPart:
     def _member_tip(self, taxa, path: list[str], at: list[str], m: str) -> str:
         """An individual's button's tooltip: its class when not the kind's, its other names and own specifications."""
         t = find(taxa, at)
-        others = member_names(t, m, self.book.spec_fields)
+        others = member_names(t, m, self.book.known_fields())
         own = {k: v for k, v in (t.member(m).specs or {}).items() if k not in ("別名",)}
         tip = f"{m} として記録" + (f"（{kind_of(at)}）" if at != path else "") + (f"（別名: {'、'.join(others)}）" if others else "")
         if own:
@@ -546,7 +546,7 @@ class FormPart:
         items = []
         for at, m in members:
             t = find(taxa, at)
-            others = member_names(t, m, self.book.spec_fields)
+            others = member_names(t, m, self.book.known_fields())
             items.append(PickItem(m + (f"（{'、'.join(others)}）" if others else ""), m, keys=[m, *others],
                                   note=at[-1] if at != path else "", tip=self._member_tip(taxa, path, at, m)))
         typed = self.object_input.text().strip()
@@ -569,13 +569,16 @@ class FormPart:
         return member_specs_at(taxa, path, member) if member else specs_at(taxa, path)
 
     def _render_specs(self, taxa, path: list[str]) -> None:
-        specs = self._specs_here(taxa, path)
-        fields = {f.name: f for f in self.book.spec_fields}
-        member = self._member_typed(path)
+        specs = self._specs_here(taxa, path) if path else {}
+        member = self._member_typed(path) if path else None
+        # The fields of the class (or the individual) in their order; a value of a field it does not use (この分類以下では
+        # 使わない) is not shown, one of a field set nowhere is (last).
+        used = {x.field.name: x.field for x in self.book.fields_for(path, member)} if path else {}
+        known = {f.name for f in self.book.known_fields()}
         own = [k for k in specs if member and specs[k][1][-1:] == [member]]
-        order = [*[f.name for f in self.book.spec_fields if f.name in own], *[k for k in own if k not in fields],
-                 *[f.name for f in self.book.spec_fields if f.name not in own], *[k for k in specs if k not in fields and k not in own]]
-        text = "・".join(f"{k} {spec_text(fields.get(k), specs[k][0])}" for k in order if k in specs)
+        order = [*[k for k in used if k in own], *[k for k in own if k not in used and k not in known],
+                 *[k for k in used if k not in own], *[k for k in specs if k not in used and k not in known and k not in own]]
+        text = "・".join(f"{k} {spec_text(used.get(k), specs[k][0])}" for k in order if k in specs)
         self.specs_label.setText(text)
         self.specs_label.setVisible(bool(text))
 

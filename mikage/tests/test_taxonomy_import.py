@@ -174,9 +174,20 @@ def test_a_new_specification_field_is_added_with_its_unit_and_type():
     columns = ["大分類", "排水量（t）", "備考欄"]
     uses = [ti.Use(ti.LEVEL, 1), ti.Use(ti.NEW_SPEC), ti.Use(ti.NEW_SPEC)]
     p = plan(rows=[["船舶", "1,500", "主力"]], columns=columns, existing=[], fields=[SpecField("別名", "list")], uses=uses)
+    # The rows under one 大分類: the fields are that 大分類's (2026-12-02), the whole's are left.
+    assert p.spec_fields is None
+    assert [f.to_json() for f in p.taxa[0].fields] == [{"name": "排水量", "type": "number", "unit": "t"}, {"name": "備考欄", "type": "text"}]
+    assert p.taxa[0].specs == {"排水量": "1,500", "備考欄": "主力"}
+    assert "諸元の項目「排水量・備考欄」を追加" in by_kind(p)["船舶"].changes
+    # Under two: the whole's.
+    p = plan(rows=[["船舶", "1,500", "主力"], ["航空機", "", "x"]], columns=columns, existing=[], fields=[SpecField("別名", "list")], uses=uses)
     assert [f.to_json() for f in p.spec_fields] == [{"name": "別名", "type": "list"}, {"name": "排水量", "type": "number", "unit": "t"},
                                                      {"name": "備考欄", "type": "text"}]
-    assert p.taxa[0].specs == {"排水量": "1,500", "備考欄": "主力"}
+    assert not p.taxa[0].fields
+    # A field a class sets is known: its column is its values, not a new field.
+    existing = [Taxon(["船舶"], fields=[SpecField("排水量", "number", "t")])]
+    p = plan(rows=[["船舶", "2,000", ""]], columns=columns, existing=existing, fields=[], uses=uses)
+    assert [f.name for f in p.taxa[0].fields] == ["排水量", "備考欄"] and p.taxa[0].specs == {"排水量": "2,000"}
 
 
 def test_too_long_values_are_not_taken():

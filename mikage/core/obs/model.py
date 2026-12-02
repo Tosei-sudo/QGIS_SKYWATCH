@@ -246,7 +246,8 @@ def state_text(o: "Observation") -> str:
 def default_taxonomy() -> list[Taxon]:
     """The classes offered at first: each branch with its own levels."""
     return [
-        Taxon(["船舶"], levels=["大分類", "種別", "級"], name_label="船名", activities=["停泊", "航行", "入港", "出港", "荷役", "活動なし"]),
+        Taxon(["船舶"], levels=["大分類", "種別", "級"], name_label="船名", activities=["停泊", "航行", "入港", "出港", "荷役", "活動なし"],
+              fields=[SpecField("排水量", "number", "t")]),
         Taxon(["航空機"], levels=["大分類", "種別", "型式"], name_label="機番", activities=["駐機", "移動", "離陸準備", "整備", "活動なし"]),
         Taxon(["車両"], levels=["大分類", "種別", "車種"], activities=["駐車", "移動", "集積", "活動なし"]),
         Taxon(["建物"], levels=["大分類", "用途"], activities=["工事", "使用中", "活動なし"]),

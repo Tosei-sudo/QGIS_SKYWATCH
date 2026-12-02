@@ -251,6 +251,8 @@ TABLES = (
         F("ACTIVITIES", "活動", "TEXT", 2000, "activities"),
         # 可動部の平面図 (2026-12-01 作り直し, JSON: core/obs/parts.py).
         F("PART_PLAN", "可動部の平面図", "TEXT", 4000, "plan"),
+        # その分類（以下）の諸元の項目 (2026-12-02, JSON: specFields と同じ形 + {"name", "off": true})。
+        F("SPEC_FIELDS", "諸元の項目", "TEXT", 4000, "fields"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_ALERT_RULE", "通報の条件", None, writable=False, setting="alertReports.rules", fields=(
@@ -612,6 +614,8 @@ TABLES = (
         F("LENGTH_M", "全長（m）", "DOUBLE", None, "length"),
         F("PHOTOS", "参考写真", "TEXT", 8000, "photos"),
         F("NOTE", "備考", "TEXT", 4000, "note"),
+        # この個体だけの諸元の項目 (2026-12-02)。
+        F("SPEC_FIELDS", "諸元の項目", "TEXT", 4000, "fields"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_FEATURE_USE", "機能の使われ方", None, writable=True, setting="featureUse", stamped=False, fields=(

@@ -27,7 +27,7 @@ def test_the_records_kept_before_are_given_their_ids_once_the_person_says_so(plu
     book = dock.book
     assert book.set_taxonomy(SHIPS)
     # 「その他 ▾」 (tsudo 2026-12-01, 同時に出る UI を減らす): 展開・折りたたみ・最新を取得 too.
-    assert [a.text() for a in editor.more.actions()] == ["展開", "折りたたみ", "最新を取得", "記録の種別を統一…"]
+    assert [a.text() for a in editor.more.actions()] == ["展開", "折りたたみ", "最新を取得", "全体の諸元の項目…", "記録の種別を統一…"]
     # Written by an older plugin, behind this one's back.
     book.store.save([_old("r1", "船舶 > 護衛艦", "かが"), _old("r2", "自由な種別")])
     asked: list[str] = []

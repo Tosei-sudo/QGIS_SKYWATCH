@@ -246,7 +246,7 @@ class TaxonomyImportDialog(QDialog):
             note = self.tr("読み込みに失敗: {m}").format(m=error_text(error))
         self.source_note.setText(note)
         book = self.dock.book
-        taxonomy, fields = (book.taxonomy(), book.spec_fields) if book is not None else ([], [])
+        taxonomy, fields = (book.taxonomy(), book.known_fields()) if book is not None else ([], [])
         self.uses = ti.guess_uses(self.columns, taxonomy, fields)
         self.choices = ti.use_choices(len(self.columns), fields)
         for u in self.uses:

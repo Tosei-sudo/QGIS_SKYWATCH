@@ -114,7 +114,7 @@ class ViewPart:
         for t in taxa:
             for m in t.members or []:
                 known.append(m)
-                known.extend(f"{m}（{a}）" for a in member_names(t, m, book.spec_fields))
+                known.extend(f"{m}（{a}）" for a in member_names(t, m, book.known_fields()))
         self.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
         kinds = list(dict.fromkeys(k for k in [*book.vocabulary.kinds, *(kind_of(t.path) for t in taxa), *(f.kind for f in objects)] if k))
         self.kinds_model.setStringList(kinds)

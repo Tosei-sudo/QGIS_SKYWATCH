@@ -41,7 +41,7 @@ from .stores import (
     satellite_supported, unseen_supported,
 )
 from .taxonomy import (
-    MemberHit, SpecField, Taxon, activities_at, find, find_member, kind_of, move_taxon, name_label_of, normalize, path_of, place_taxon,
+    FieldAt, MemberHit, SpecField, Taxon, activities_at, fields_at, find, find_member, kind_of, known_fields, move_taxon, name_label_of, normalize, path_of, place_taxon,
     remove_taxon, rewrite, segment_name, taxonomy_of, update_taxon, with_ids, with_kinds, within,
 )
 from . import taxonomy as _tx
@@ -308,6 +308,8 @@ class ObservationBook:
         self._classes = CLASSES_UNREAD
         #: The individuals' words for 備考 (note_words) and the classification they are of.
         self._note_words: tuple[Optional[list[Taxon]], tuple] = (None, ())
+        #: known_fields() as made last: (the classification, the whole's fields, the fields).
+        self._known_fields: tuple[Any, Any, list[SpecField]] = (None, None, [])
         self.spec_fields: list[SpecField] = list(vocabulary.spec_fields)
         #: The images in time order: the open ones and those listed without their file.
         self.images: list[ObservedImage] = []
@@ -404,7 +406,7 @@ class ObservationBook:
                 or not callable(getattr(self.area_store, "relabel", None)):
             return
         plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in records],
-                         [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.spec_fields, self._kept_member_ids())
+                         [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.known_fields(), self._kept_member_ids())
         if plan.changed:
             self.sync_classes(plan, quiet=True)
 
@@ -2254,7 +2256,7 @@ class ObservationBook:
         """The kept classification's classes by kind and id, and its individuals' ids by name (the same while it is the same)."""
         taxa = self._taxonomy
         if self._classes_index[0] is not taxa or self._classes_index[1] is None:
-            self._classes_index = (taxa, ClassIndex(taxa), MemberIds(taxa, self.spec_fields, self._kept_member_ids()))
+            self._classes_index = (taxa, ClassIndex(taxa), MemberIds(taxa, self.known_fields(), self._kept_member_ids()))
         return self._classes_index[1], self._classes_index[2]
 
     def _kept_member_ids(self) -> Optional[set]:
@@ -2382,7 +2384,7 @@ class ObservationBook:
         self._read_taxonomy()
         if not self.scoped and not self.loaded:
             self.reload()
-        return plan_sync(*self._class_marks(), self._taxonomy, self.spec_fields, self._kept_member_ids())
+        return plan_sync(*self._class_marks(), self._taxonomy, self.known_fields(), self._kept_member_ids())
 
     def _class_marks(self) -> tuple[list[ClassMark], list[ClassMark]]:
         """What every record and area says of its class, as kept (those read are read by their ids: _resolved)."""
@@ -2517,7 +2519,8 @@ class ObservationBook:
         Changes a class: its name or parent (the records under it follow), its
         place among its siblings (`before`: a sibling's path, None last), the
         names of its branch's levels, what an individual's name is called, its
-        known individuals, specifications, photos, activities and plan (平面図と可動部). Its new path, or None.
+        known individuals, specifications, photos, activities, plan (平面図と可動部) and its own specification fields
+        (fields: 諸元の項目 for it and below). Its new path, or None.
         """
         path = list(path)
         taxa = self.taxonomy()
@@ -2528,7 +2531,7 @@ class ObservationBook:
 
         new_name = re.sub(r"\s*[>›＞]\s*", " ", (name or "").strip()) or path[-1]
         to = [*(list(parent) if parent is not None else path[:-1]), new_name]
-        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "plan"}
+        bad = set(own) - {"levels", "name_label", "members", "specs", "photos", "activities", "plan", "fields"}
         if bad:
             raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
         taxa = update_taxon(taxa, path, **own)
@@ -2559,6 +2562,9 @@ class ObservationBook:
         missing = lacks("activities") if own.get("activities") and lacks else None
         if missing:
             done += f"（分類の表に属性 {missing} がなく、活動は未保存）"
+        missing = self.fields_lacking() if own.get("fields") else None
+        if missing:
+            done += f"（{missing}がなく、諸元の項目は未保存）"
         ids = self._class_index()[0].below(kind_of(path)) if moved else []
         if not self._save_taxonomy(taxa, records, done):
             return None
@@ -2596,6 +2602,42 @@ class ObservationBook:
         store (else their names only: an Esri store needs `taxonomyTable.members`)."""
         return bool(getattr(self.taxonomy_store, "keeps_members", False))
 
+    # ---- specification fields (諸元の項目) ----------------------------------
+
+    def fields_lacking(self, member: bool = False) -> Optional[str]:
+        """
+        What the classification's store lacks to keep a class's own (or an
+        individual's, `member`) specification fields (「分類の表に属性
+        SPEC_FIELDS」), None when it keeps them. The fields of the whole
+        classification are kept anyway.
+        """
+        store = self.taxonomy_store
+        if member and not self.members_kept:
+            return f"{store.label}に個体の表"
+        lacks = getattr(store, "lacks_member" if member else "lacks", None)
+        missing = lacks("fields") if lacks else None
+        return f"{'個体' if member else '分類'}の表に属性 {missing} " if missing else None
+
+    def known_fields(self) -> list[SpecField]:
+        """Every specification field set anywhere (taxonomy.known_fields; the same list while nothing changes)."""
+        taxa, fields = self._taxonomy, self.spec_fields
+        kept = self._known_fields
+        if kept[0] is not taxa or kept[1] is not fields:
+            kept = self._known_fields = (taxa, fields, known_fields(fields, taxa))
+        return kept[2]
+
+    def fields_for(self, path: Sequence[str], member: Optional[str] = None) -> list[FieldAt]:
+        """The specification fields of a class (or of its individual): taxonomy.fields_at."""
+        return fields_at(self.spec_fields, self.taxonomy(), list(path), member)
+
+    def set_class_fields(self, path: Sequence[str], fields: list[SpecField]) -> bool:
+        """Sets a class's own specification fields (for it and below; SpecField.off takes one from above off)."""
+        return self.update_class(path, fields=list(fields)) is not None
+
+    def set_member_fields(self, path: Sequence[str], name: str, fields: list[SpecField]) -> bool:
+        """Sets an individual's own specification fields."""
+        return self.update_member(path, name, fields=list(fields)) is not None
+
     def note_words(self) -> tuple:
         """The known individuals' names and other names, offered in 備考 besides the glossary's words (glossary.member_terms;
         the same tuple while the classification is the same)."""
@@ -2608,7 +2650,7 @@ class ObservationBook:
 
     def find_member(self, name: str) -> Optional[MemberHit]:
         """The known individual a name (its own, or one of its other names) stands for."""
-        return find_member(self.taxonomy(), name, self.spec_fields)
+        return find_member(self.taxonomy(), name, self.known_fields())
 
     def _member_edit(self, change: Callable[[list[Taxon]], list[Taxon]], done: str, action: str, target: str,
                      records: Sequence[Observation] = ()) -> bool:
@@ -2643,12 +2685,13 @@ class ObservationBook:
         return added if ok else []
 
     def update_member(self, path: Sequence[str], name: str, new_name: Optional[str] = None, specs: Optional[dict[str, str]] = None,
-                      photos: Optional[list[str]] = None, note: Optional[str] = None) -> Optional[str]:
+                      photos: Optional[list[str]] = None, note: Optional[str] = None,
+                      fields: Optional[list[SpecField]] = None) -> Optional[str]:
         """
         Changes a known individual: its name (records written with the old
         name keep it, and it becomes one of the individual's 別名 so they still
-        find it), its specifications (別名 among them), photos and note
-        (each given replaces; None keeps). Its name after, or None.
+        find it), its specifications (別名 among them), photos, note and own
+        specification fields (each given replaces; None keeps). Its name after, or None.
         """
         path = list(path)
         t = find(self.taxonomy(), path)
@@ -2662,15 +2705,17 @@ class ObservationBook:
         used = to != name and any(o.object_name == name for o in self.records if o.deleted_at is None)
 
         def change(taxa: list[Taxon]) -> list[Taxon]:
-            if specs is not None or photos is not None or note is not None:
-                taxa = _tx.update_member(taxa, path, name, specs, photos, note)
+            if specs is not None or photos is not None or note is not None or fields is not None:
+                taxa = _tx.update_member(taxa, path, name, specs, photos, note, fields)
             if to != name:
                 taxa = _tx.rename_member(taxa, path, name, to, keep_old=used)
             return taxa
 
         done = (f"個体「{name}」を「{to}」に変更" + ("（記録の古い名前は別名に）" if used else "")) if to != name else f"個体「{name}」を変更"
-        if not self.members_kept and (specs or photos or (note or "").strip()):
+        if not self.members_kept and (specs or photos or (note or "").strip() or fields):
             done += f"（{self.taxonomy_store.label}には個体の表がなく、別名・諸元などは未保存）"
+        elif fields and self.fields_lacking(member=True):
+            done += f"（{self.fields_lacking(member=True)}がなく、諸元の項目は未保存）"
         return to if self._member_edit(change, done, "taxonomy-member", to) else None
 
     def move_member(self, path: Sequence[str], name: str, dst: Sequence[str], before: Optional[str] = None) -> bool:
