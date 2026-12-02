@@ -14,7 +14,7 @@ import math
 import re
 from typing import Iterable, Mapping, Optional
 
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QSizePolicy, QToolTip, QWidget
 
@@ -440,6 +440,21 @@ class PlanView(QWidget):
             self.stepped.emit(pid)
         else:
             self.picked.emit(pid)
+
+    #: The keys the plan takes (keyPressEvent) while it has the focus.
+    KEYS = (Qt.Key.Key_Right, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Up, Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter,
+            Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
+            Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9)
+
+    def event(self, event) -> bool:
+        # Its keys are its own while it has the focus, before the dock's keys of the same (観測記録: 1–9 pick an
+        # activity, Backspace takes back a 連続 record): a key that is a shortcut never reached keyPressEvent.
+        if (event.type() == QEvent.Type.ShortcutOverride and self.interactive and self.plan is not None and self.parts()
+                and event.key() in self.KEYS
+                and event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier == Qt.KeyboardModifier.NoModifier):
+            event.accept()
+            return True
+        return super().event(event)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
         if not self.interactive or self.plan is None:

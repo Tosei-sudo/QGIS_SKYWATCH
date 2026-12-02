@@ -17,7 +17,7 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QComboBox, QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ..core.obs.api import children_of, kind_of, level_name, path_of
-from .flow_layout import FlowLayout
+from .flow_layout import FlowLayout, show_now
 
 #: More choices than this at a level go in a drop-down instead of buttons.
 KIND_CHIPS_MAX = 16
@@ -43,6 +43,32 @@ def kind_level_rows(taxa: Sequence, kind: str, only: Optional[Callable[[list], b
         name = level_name(taxa, path, d) or ("大分類" if d == 0 else f"第 {d + 1} 階層")
         rows.append((name, choices, chosen))
     return rows
+
+
+def level_captions(taxa: Sequence) -> set[str]:
+    """
+    Every caption the classification's rows can have (kind_level_rows: each
+    level's name, else 大分類 / 第 n 階層; and what its individuals are
+    called, Taxon.name_label), whichever kind is chosen.
+    """
+    taxa = list(taxa)
+    by = {tuple(t.path): t for t in taxa}
+    parents = {tuple(t.path[:-1]) for t in taxa}
+    out = {"大分類"} if taxa else set()
+    for t in taxa:
+        path = tuple(t.path)
+        # The rows down to the class's own, and the one under it when it has classes below.
+        for depth in range(len(path) + (1 if path in parents else 0)):
+            name = ""
+            for d in range(min(len(path), depth + 1), 0, -1):
+                x = by.get(path[:d])
+                if x is not None and x.levels and depth < len(x.levels) and x.levels[depth]:
+                    name = x.levels[depth]
+                    break
+            out.add(name or ("大分類" if depth == 0 else f"第 {depth + 1} 階層"))
+        if t.name_label:
+            out.add(t.name_label)
+    return out
 
 
 def chip_button(text: str, tip: str, run: Callable, pressed: bool = False) -> QToolButton:
@@ -73,6 +99,12 @@ class KindLevels(QWidget):
     click. `render` draws them again. `set_head` puts a row of the caller's
     above 大分類 (the form's 「組織」, tsudo 2026-12-02: 「場所は、大分類の上に」),
     kept across drawings, its caption lined up with the levels'.
+
+    The captions' column is as wide as the widest caption the classification
+    can show (level_captions, and `more_captions`: the caller's rows), not
+    only those shown, so the buttons do not move right when a row with a
+    longer name comes (tsudo 2026-12-02: 「分類の選択肢の数によって、同じモノでも
+    選択ボタンの位置が変わるのが非常にストレス」).
     """
 
     chosen = pyqtSignal(list)
@@ -102,11 +134,18 @@ class KindLevels(QWidget):
         self.captions: list[QLabel] = []
         #: The levels drawn (kind_level_rows), None when cleared.
         self.drawn: Optional[list] = None
+        #: Captions of rows the caller adds after the levels (the form's 「個体」), counted in the captions' width.
+        self.more_captions: tuple[str, ...] = ()
+        #: The captions' width for the classification drawn last (and what it was worked out from).
+        self.caption_room = 0
+        self._room_of: Optional[tuple] = None
         self.clear()
 
     def clear(self) -> None:
         if self.box is not None:
-            # Off the widget at once (a click being handled may be on one of its buttons), deleted later.
+            # Off the widget at once (a click being handled may be on one of its buttons), deleted later; hidden first,
+            # so a showing Qt still has queued does not make it a window of its own.
+            self.box.hide()
             self.box.setParent(None)
             self.box.deleteLater()
         self.box = QWidget()
@@ -114,6 +153,7 @@ class KindLevels(QWidget):
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setColumnStretch(1, 1)
         self.layout().addWidget(self.box)
+        show_now(self.box, self)
         self.rows = 0
         self.row_at = []
         self.captions = []
@@ -131,11 +171,16 @@ class KindLevels(QWidget):
         (tsudo 2026-12-02: 「改行されたりするとどこまでどの階層かわからなくなる」)."""
         at = self.row_at[-1] + 1 if self.row_at else 0
         if self.rows:
-            self.grid.addWidget(level_line(), at, 0, 1, 2)
+            line = level_line()
+            self.grid.addWidget(line, at, 0, 1, 2)
+            show_now(line, self.box)
             at += 1
         caption = self._caption(label)
         self.grid.addWidget(caption, at, 0)
         self.grid.addWidget(widget, at, 1)
+        # Shown at once (Qt shows them a moment later): the rows are laid out before the screen is drawn.
+        show_now(caption, self.box)
+        show_now(widget, self.box)
         self.captions.append(caption)
         self.row_at.append(at)
         self.rows += 1
@@ -157,13 +202,31 @@ class KindLevels(QWidget):
         """Whether the head row is shown (while this is)."""
         return self.head.isVisibleTo(self)
 
+    def _room_for(self, taxa: Sequence) -> None:
+        """The captions' width for the classification `taxa` (worked out again only when its levels or labels change)."""
+        key = (tuple((tuple(t.path), tuple(t.levels or ()), t.name_label or "") for t in taxa), self.more_captions)
+        if key == self._room_of:
+            return
+        self._room_of = key
+        texts = level_captions(taxa) | set(self.more_captions)
+        probe = self._caption("")
+        width = 0
+        for text in texts:
+            probe.setText(f"{text}:")
+            width = max(width, probe.sizeHint().width())
+        probe.deleteLater()
+        self.caption_room = width
+
     def _line_up(self) -> None:
         """The captions of the head and of the levels as wide as the widest (one column, as one grid)."""
-        if self.head_caption is None or self.grid is None:
+        if self.grid is None:
             return
-        width = max(c.sizeHint().width() for c in [self.head_caption, *self.captions])
-        self.head_grid.setColumnMinimumWidth(0, width)
+        shown = [c for c in [self.head_caption, *self.captions] if c is not None]
+        width = max([self.caption_room, *(c.sizeHint().width() for c in shown)])
         self.grid.setColumnMinimumWidth(0, width)
+        if self.head_caption is None:
+            return
+        self.head_grid.setColumnMinimumWidth(0, width)
         spacing = self.grid.horizontalSpacing()
         if spacing >= 0:
             self.head_grid.setHorizontalSpacing(spacing)
@@ -179,6 +242,7 @@ class KindLevels(QWidget):
         levels = kind_level_rows(taxa, kind, only)
         if keep and levels == self.drawn:
             return self.rows
+        self._room_for(taxa)
         self.clear()
         self.drawn = levels
         path = path_of(kind)

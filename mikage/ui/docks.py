@@ -15,7 +15,7 @@ from __future__ import annotations
 import html
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QTimer, Qt
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QTimer, Qt
 from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import QDialogButtonBox, QDockWidget, QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
@@ -25,6 +25,18 @@ from . import error_help
 
 #: A row saved from here and not answered yet (送信中: a slow server, tsudo 2026-11-28), in every dock's list.
 SENDING_ROW = "#e0f2fe"
+
+
+def settle_layouts(depth: int = 24) -> None:
+    """
+    The layouts waiting to be done, done now: sizes and places are then those
+    the screen will show, not those of before a widget was shown, hidden or
+    filled. Each layout done asks the one of the widget above it, which Qt
+    does in its next turn only (a row of buttons in a dock's form: a dozen
+    widgets up to the dock's scroll area), so up to `depth` turns.
+    """
+    for _ in range(depth):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
 
 
 def plain_tip(text: str) -> str:
@@ -148,15 +160,36 @@ class PluginDock(QDockWidget):
         return True
 
     def reveal(self, widget: QWidget) -> None:
-        """Scrolls the dock so that a part just shown (as a form under a list) is in view, once it is laid out."""
+        """Scrolls the dock so that a part just shown (as a form under a list) is in view, once it is laid out (scroll_to)."""
         def show() -> None:
             try:
                 if widget.isVisible():
-                    self.scroll.ensureWidgetVisible(widget, 0, 0)
+                    self.scroll_to(widget)
             except RuntimeError:  # closed meanwhile
                 pass
 
         QTimer.singleShot(0, show)
+
+    def scroll_to(self, widget: QWidget) -> None:
+        """
+        Scrolls the dock so that `widget` is in view: all of it when it fits,
+        else its top and left (Qt's own would show its middle). Its size is
+        the one laid out at last (filled after it was shown, as the record
+        form's candidates: tsudo 2026-12-02 「ちょっと見切れている気がする」).
+        """
+        settle_layouts()
+        scroll = self.scroll
+        at = widget.mapTo(scroll.widget(), widget.rect().topLeft())
+        view = scroll.viewport().size()
+        bars = ((scroll.verticalScrollBar(), at.y(), widget.height(), view.height()),
+                (scroll.horizontalScrollBar(), at.x(), widget.width(), view.width()))
+        for bar, start, size, room in bars:
+            if size > room:
+                bar.setValue(start)
+            elif start < bar.value():
+                bar.setValue(start)
+            elif start + size > bar.value() + room:
+                bar.setValue(start + size - room)
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().showEvent(event)
