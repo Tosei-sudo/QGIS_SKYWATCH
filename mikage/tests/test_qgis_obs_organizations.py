@@ -25,6 +25,7 @@ from mikage.features.organizations import Organizations  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.ui import last_inputs  # noqa: E402
+from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
 from mikage.tests.building_fakes import _types  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -276,3 +277,27 @@ def test_a_class_used_by_an_organisation_keeps_the_classes_below_it(plugin):
     dock.edit_taxonomy(["船舶"])
     assert dock.open_class(mpa) and editor.selected == "航空機 > 哨戒機"
     assert not dock.open_class("no-such-class")
+
+
+def test_the_length_candidates_follow_the_organisation(plugin):
+    # tsudo 2026-12-02: 「所属組織からフィルターの方と連携し、候補もそれを考慮するようにね」.
+    p, fake, dock = plugin
+    assert dock.book.set_taxonomy([{"name": "船舶", "children": [
+        {"name": "A型", "specs": {"全長": "170"}, "members": [{"name": "あ1", "id": "m-1"}]},
+        {"name": "B型", "specs": {"全長": "165"}, "members": [{"name": "い1", "id": "m-2"}]}]}])
+    linked(p, fake, ("ORG-SAMPLE02", MEMBER, "m-1", "あ1"))
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.choose_kind(["船舶"])
+    dock.length_input.setText("168")
+    dock._render_size_candidates()
+
+    def offered():
+        return [b.text().split(" ")[0] for b in dock.size_box.findChildren(QToolButton)] if dock.size_box.isVisibleTo(dock.basic_page) else []
+
+    assert set(offered()) == {"A型", "B型"}
+    # Narrowed to the 1st group: B型 is not its; choosing it draws the candidates again.
+    choose_org(dock, "第1支援群")
+    assert offered() == ["A型"]
+    dock.org_filter_clear.click()
+    assert set(offered()) == {"A型", "B型"}

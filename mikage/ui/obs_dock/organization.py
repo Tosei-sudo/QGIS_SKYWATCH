@@ -134,6 +134,8 @@ class OrganizationPart:
         self.org_filter = str(last_inputs.read(ORG_FILTER_FORM).get("org") or "")
         self._org_filter_items: Optional[list] = None
         self._org_filter_ledger = None
+        #: The scope last worked out and what it was made of (org_scope).
+        self._org_scope_memo = None
         self.kind_levels.set_head(self.tr("組織"), row)
 
     def _org_time(self) -> Optional[float]:
@@ -144,19 +146,32 @@ class OrganizationPart:
         image = getattr(self, "_form_image", None) or (self.book.current if self.book is not None else None)
         return getattr(image, "time", None) if image is not None else None
 
-    def org_scope(self) -> Optional[OrgScope]:
-        """What the organisation narrowed to has of the classification now (None: not narrowed, or its ledger not read)."""
+    def org_scope(self, fresh: bool = True) -> Optional[OrgScope]:
+        """
+        What the organisation narrowed to has of the classification now (None:
+        not narrowed, or its ledger not read). Worked out again unless `fresh`
+        is False and nothing it is made of looks changed (`org_keeps`, asked
+        for each class and individual 長さからの候補 looks at).
+        """
         led = self._org_ledger()
         book = led.book if led is not None and led.has_links else None
         if not self.org_filter or book is None or self.book is None or book.find(self.org_filter) is None:
+            self._org_scope_memo = None
             return None
+        at = self._org_time()
         records = self.book.records
-        return org_scope(book, self.org_filter, self.book.taxonomy(),
-                         ((o.object_id, o.kind) for o in records if o.deleted_at is None), at=self._org_time())
+        key = (self.org_filter, at, id(book), len(book.links or []), id(self.book), len(records))
+        memo = getattr(self, "_org_scope_memo", None)
+        if not fresh and memo is not None and memo[0] == key:
+            return memo[1]
+        scope = org_scope(book, self.org_filter, self.book.taxonomy(), ((o.object_id, o.kind) for o in records if o.deleted_at is None),
+                          at=at)
+        self._org_scope_memo = (key, scope)
+        return scope
 
     def org_keeps(self, path: list, member: str = "") -> bool:
         """Whether a class (`member` "") or a known individual of the class at `path` is offered: always when not narrowed."""
-        scope = self.org_scope()
+        scope = self.org_scope(fresh=False)
         return scope is None or scope.keeps(path, member)
 
     def set_org_filter(self, org_id: str) -> None:
@@ -170,7 +185,7 @@ class OrganizationPart:
         if self.book is None:
             return
         self._render_kind_path()
-        if self.pending is not None and hasattr(self, "_render_size_candidates"):
+        if self.pending is not None:
             self._render_size_candidates()
 
     def _org_filter_activated(self, index: int) -> Optional[OrgPickDialog]:
@@ -189,6 +204,7 @@ class OrganizationPart:
         return dialog
 
     def _org_ledger_changed(self) -> None:
+        self._org_scope_memo = None
         if self.pending is not None and self.form.isVisible():
             self._org_filter_changed()
 
