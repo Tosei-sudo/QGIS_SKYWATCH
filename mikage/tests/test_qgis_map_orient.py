@@ -86,6 +86,8 @@ def opened(plugin, monkeypatch):  # noqa: F811 (the fixture imported above)
         layer.add({"ACQ": 0, **attrs}, ring(*box))
     dock = p.api.image_catalog
     monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    # Images opened one after another and looked at together (「前の画像を閉じる」 is on as it starts).
+    dock.close_previous.setChecked(False)
     searched(dock)
     canvas = iface.canvas
     project_crs = QgsProject.instance().crs()

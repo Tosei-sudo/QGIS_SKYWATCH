@@ -94,6 +94,7 @@ class FormPart:
         self.raise_()
         (self.submit_button if known else self.object_input).setFocus()
         self._filled = self.form_values()
+        self._object_said = self.object_input.text().strip()
         if editing is not None:
             self.refresh(force=True)
 
@@ -249,6 +250,7 @@ class FormPart:
             self._form_image = image
         self._draft_id = self.book.last_draft_id
         self.object_input.setText(values.object)
+        self._object_said = values.object.strip()
         self.kind_input.setText(values.kind)
         self.activity_input.setText(values.activity)
         self.note_input.setText(values.note)
@@ -366,7 +368,7 @@ class FormPart:
                 tip = f"{m} として記録" + (f"（別名: {'、'.join(others)}）" if others else "")
                 if own:
                     tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
-                flow.addWidget(self._chip_button(m, tip, lambda m=m: (self.object_input.setText(m), self._object_typed()), typed == m))
+                flow.addWidget(self._chip_button(m, tip, lambda m=m: (self.object_input.setText(m), self._object_typed(chosen=True)), typed == m))
             self.kind_levels.add_row(label or "個体", chips)
         self.kind_path_box.setVisible(self.kind_levels.rows > 0)
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
@@ -419,9 +421,10 @@ class FormPart:
         self.size_note.setText("・".join(parts))
         self.size_note.setVisible(bool(parts))
 
-    def _object_typed(self) -> None:
+    def _object_typed(self, chosen: bool = False) -> None:
         """A known thing's name typed: its kind and latest activity come with it; a known individual's name (or one of its
-        other names) brings its class, and an other name is offered its individual's own name (one click)."""
+        other names) brings its class, and an other name is offered its individual's own name (one click). Only a name
+        changed does that (or one `chosen`: a candidate, an individual's button), not leaving 「モノ」 as it was."""
         if self.book is None or not self.form.isVisible():
             return
         name = self.object_input.text().strip()
@@ -435,6 +438,11 @@ class FormPart:
         hit = self.book.find_member(name) if name else None
         self._render_member_hint(name, hit)
         self._render_record_org()
+        if name == self._object_said and not chosen:
+            # Left (the focus out, Enter) as it was (tsudo 2026-12-02, 更新していないのに保存・破棄を聞かれる): the kind and
+            # activity stay as the record has them or as chosen since, not those of the thing's latest record.
+            return
+        self._object_said = name
         flow = self.book.flow_by_name(name)
         if flow is None:
             if hit is not None and kind_of(hit.path) != self.kind_input.text().strip():
@@ -474,7 +482,7 @@ class FormPart:
         name = getattr(self, "_hinted_member", None)
         if name:
             self.object_input.setText(name)
-            self._object_typed()
+            self._object_typed(chosen=True)
 
     def _number(self, edit: QLineEdit) -> Optional[float]:
         try:
@@ -503,7 +511,7 @@ class FormPart:
     def pick_candidate(self, c: MatchCandidate) -> None:
         """A candidate chosen: the record is of that thing (its kind and activity come with it)."""
         self.object_input.setText(c.name)
-        self._object_typed()
+        self._object_typed(chosen=True)
         self.submit_button.setFocus()
 
     def _render_size_candidates(self) -> None:
