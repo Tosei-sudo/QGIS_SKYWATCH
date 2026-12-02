@@ -53,6 +53,7 @@ from .part_editor import PartsEditor
 from .parts_chart import PartsChart
 from .plan_view import PlanView
 from .text_assist_ui import NoteFields, NoteTidy
+from .wheel_guard import guard_wheel
 from .list_views import ListViews, MenuToolButton, column_menus
 from .menu_choice import MenuChoice
 from .obs_many import ManyPanel
@@ -126,6 +127,8 @@ class ObservationDock(
         self.pending: Optional[tuple] = None
         #: What the form said when opened (to tell whether anything was typed since).
         self._filled: Optional[FormValues] = None
+        #: The name in 「モノ」 whose thing's kind and activity were put in last (_object_typed: again only when changed).
+        self._object_said = ""
         #: The image the form is about (FormPart.open_form), None when it is closed.
         self._form_image = None
         #: The kept record (保存できなかった記録) the form is open on again, '' for none.
@@ -173,6 +176,9 @@ class ObservationDock(
         self.footprints = ListedLayers(self, self._footprints_removed)
 
         self._build()
+        # The wheel scrolls the dock (tsudo 2026-12-02, 更新していないのに保存・破棄を聞かれる): scrolling down to the form
+        # turned 「確度」 (or the image, the points…) under the pointer, and the form looked typed (wheel_guard).
+        self.wheel_guard = guard_wheel(self)
         self.overlay = ObservationOverlay(self.canvas, self.mark_style_select.currentData())
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
