@@ -335,6 +335,30 @@ COMMIT;
 - 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別を統一…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations`・`--areas` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
 
+## 全長の列を足す
+
+分類体系の諸元の「全長」を、独立した数値の列 `LENGTH_M`（`Double`、NULL を許可）にも持つ（2026-12-02 に追加。tsudo「諸元の長さだけは独立した列にしてもいいかも」）。`TBL_TAXONOMY` と `TBL_TAXONOMY_MEMBER` に足す（型は[テーブル定義](admin/esri-tables.md#tbl_taxonomy分類体系)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。
+
+- 列を足すまでは前と同じ（全長は `SPECS` の中だけ）。観測記録の「長さからの候補」は列がなくても `SPECS` の全長で出る
+- プラグインは分類体系を保存したとき、変えた分類・個体の `LENGTH_M` を `SPECS` と一緒に書く。読むときは `LENGTH_M` が正（ArcGIS Pro や SQL で直した値が効く）
+- 前からある行は下のツールで入れる。分類体系をまとめて取り込むときは、諸元の全長の列（`全長（m）` など）がそのまま `LENGTH_M` にも入る
+- ダッシュボード・SQL では `TBL_TAXONOMY.LENGTH_M` で長さを検索・集計できる（`SPECS` の JSON を読まなくてよい）
+
+### 既存の分類に全長を入れる
+
+`tools/arcgis/spec_lengths.py`（ArcGIS Pro の Python。MIKAGE のフォルダーの `tools/arcgis` から実行する）。まず `--dry-run` で件数を見る:
+
+```bat
+"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" spec_lengths.py ^
+    --workspace C:\gis\connections\mikage_owner.sde --dry-run
+```
+
+1. `TBL_TAXONOMY`・`TBL_TAXONOMY_MEMBER` の `LENGTH_M` が空の行に、`SPECS` の「全長」の数値を入れる（「約 248 m」は 248）
+2. 数値の読めない全長（「不明」など）と、`LENGTH_M` と `SPECS` の全長が違う行を件数で出す（そのまま）
+
+- 何度実行してもよい（2 回目からは足りないものだけ）。`SPECS`・修正日時は変えない
+- 表の名前は `--taxonomy`・`--members` で変えられる（属性名は既定の名前で読む）
+
 ## 観測記録に可動部の表を足す
 
 可動部（2026-12-01 に追加し、同日に作り直し）。分類ごとの平面図で選んだ部品（ハッチ・ドア・クレーンのブームなど）の状態（開・閉など）・角度（回る部品）・数値（仰角など）を、記録とは別の表 `TBL_OBS_PART`（1 記録の 1 可動部 1 行、形なしのテーブル）に持つ（[観測記録](features/observations.md#可動部ハッチブームなど)）。平面図と部品の定義は `TBL_TAXONOMY` の `PART_PLAN`。プラグインを新しくして `create_tables.py` をもう一度実行すると、`TBL_OBS_PART`（テーブル、属性インデックス付き）が作られ `TBL_TAXONOMY` に `PART_PLAN` が足される（型は[テーブル定義](admin/esri-tables.md#tbl_obs_part観測記録の可動部)）。続けて `publish_service.py publish` で上書き公開し、設定ファイルの `observationStores[]` に `"parts": "…/FeatureServer/<TBL_OBS_PART の番号>"` を足す（`publish_service.py config` で作り直してもよい）。
