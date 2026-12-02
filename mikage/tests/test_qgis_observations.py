@@ -2079,6 +2079,85 @@ def test_nothing_is_asked_about_a_form_unchanged_after_the_list_is_drawn_again(p
     assert asked == ["別の場所に記録する"]
 
 
+def wheel(widget, steps: int = -1) -> None:
+    """A turn of the mouse wheel over `widget` (down: negative), as the pointer passes over it while the dock scrolls."""
+    from qgis.PyQt.QtCore import QPointF
+    from qgis.PyQt.QtGui import QWheelEvent
+
+    at = QPointF(5, 5)
+    QApplication.sendEvent(widget, QWheelEvent(at, QPointF(widget.mapToGlobal(QPoint(5, 5))), QPoint(0, 0), QPoint(0, 120 * steps),
+                                               Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+
+
+def test_the_wheel_scrolls_the_dock_and_leaves_the_form_as_it_was(plugin, monkeypatch):
+    """
+    tsudo 2026-12-02 (「未だに、内容を更新してないのに、更新破棄確認が出る」): scrolling the dock down to the form with the
+    wheel turned 「確度」 (or the image, the points) under the pointer, so the form looked typed and 保存・破棄 was asked.
+    The wheel now scrolls the dock; a choice takes it only once clicked (ui/wheel_guard.py).
+    """
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    asked = []
+    monkeypatch.setattr(dock, "ask_leave", lambda title, doing: asked.append(doing) or "back")
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.submit()
+    [a] = book.living()
+    dock.map_clicked(a.lon, a.lat, next(m for m in dock.scene().marks if m.key == a.id))
+    assert dock.pending[2].id == a.id and not dock.confidence_select.hasFocus()
+    for widget in (dock.confidence_select, dock.image_select, dock.points_select):
+        before = widget.currentIndex()
+        wheel(widget)
+        wheel(widget, 1)
+        wheel(widget)
+        assert widget.currentIndex() == before, widget
+    assert book.current.name == "d1.tif" and not dock._typed()
+    dock.map_clicked(139.74, 35.64, None)
+    assert asked == [] and dock.pending[2] is None
+
+
+def test_leaving_the_name_as_it_was_keeps_the_kind_and_activity(plugin, monkeypatch):
+    """
+    tsudo 2026-12-02 (更新破棄確認): a record opened, 「モノ」 clicked and left (or Enter in it) put in the kind and activity of
+    the thing's latest record, so the record looked changed (and would have been). Only a name changed (or a candidate
+    chosen) brings them now.
+    """
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    asked = []
+    monkeypatch.setattr(dock, "ask_leave", lambda title, doing: asked.append(doing) or "back")
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
+    dock.submit()
+    [a] = book.living()
+    dock.step(1)
+    dock.map_clicked(139.71, 35.61, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶 > 護衛艦")
+    dock.activity_input.setText("航行")
+    dock.submit()
+    dock.step(-1)
+    dock.open_form(a.lon, a.lat, editing=a)
+    dock.object_input.editingFinished.emit()
+    assert (dock.kind_input.text(), dock.activity_input.text()) == ("船舶", "") and not dock._typed()
+    dock.map_clicked(139.74, 35.64, None)
+    assert asked == []
+    # A name typed: its thing's kind and activity, as before; the kind changed by hand stays when 「モノ」 is left.
+    dock.object_input.setText("あおば")
+    dock.object_input.textEdited.emit("あおば")
+    assert (dock.kind_input.text(), dock.activity_input.text()) == ("船舶 > 護衛艦", "航行")
+    dock.kind_input.setText("船舶 > 補給艦")
+    dock.object_input.editingFinished.emit()
+    assert dock.kind_input.text() == "船舶 > 補給艦"
+    # The thing chosen (a candidate, an individual's button): its kind again, the name being the same.
+    dock.object_input.setText("あおば")
+    dock._object_typed(chosen=True)
+    assert dock.kind_input.text() == "船舶 > 護衛艦"
+
+
 def test_a_form_kept_in_the_drafts_is_asked_about_only_when_changed(plugin, monkeypatch):
     """
     tsudo 2026-11-28: a form that came back after its save failed (kept in 「保存できなかった観測記録」), or opened

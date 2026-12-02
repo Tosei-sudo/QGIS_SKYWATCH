@@ -241,7 +241,7 @@ class ExerciseRun(QObject):
                 self._open(rest, then)
 
             # (from the catalogs, not asked whether to open the files of last time: the exercise's image as it is)
-            open_id = getattr(self.catalog, "open_from_catalogs", None) or self.catalog.open_image_id
+            from_catalogs = getattr(self.catalog, "open_from_catalogs", None)
 
             def missing() -> None:
                 if self._ended:
@@ -252,7 +252,11 @@ class ExerciseRun(QObject):
                 else:
                     fail()
 
-            open_id(image_id, then=opened, missing=missing)
+            if from_catalogs is not None:
+                # Beside the exercise's other image (変化), whatever 「前の画像を閉じる」 says.
+                from_catalogs(image_id, then=opened, missing=missing, keep_previous=True)
+            else:
+                self.catalog.open_image_id(image_id, then=opened, missing=missing)
             return
         if QgsProject.instance().mapLayer(self._file_layers.get(source, "")) is not None:
             self._open(rest, then)

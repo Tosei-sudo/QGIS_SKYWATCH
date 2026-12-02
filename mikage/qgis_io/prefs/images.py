@@ -82,9 +82,9 @@ def close_previous() -> bool:
     """
     「前の画像を閉じる」 (tsudo, 2026-11-10: looking through images one after
     another): opening images from the catalog closes those it opened before.
-    Off unless turned on.
+    On unless turned off (tsudo 2026-12-02: 「デフォルトチェックで」).
     """
-    return pref("catalog/closePrevious") == "1"
+    return pref("catalog/closePrevious") != "0"
 
 
 def set_close_previous(on: bool) -> None:

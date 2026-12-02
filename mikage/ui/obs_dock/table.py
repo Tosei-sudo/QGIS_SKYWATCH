@@ -255,7 +255,7 @@ class TablePart:
             self._render_candidates()
         if "object" in values:
             self.object_input.setText(values["object"])
-            self._object_typed()
+            self._object_typed(chosen=True)
 
     def bulk_edit(self, records: Optional[list[Observation]] = None):
         """Asks what to set on the chosen records (the kind, the activity, the 確度, the 数量), then saves it on all of them."""
