@@ -2337,6 +2337,7 @@
     "                        QLabel",
     "                        QPushButton",
     "                      QWidget",
+    "                      QWidget#obsSizeCandidates (hidden)",
     "                      QLabel 「種別」",
     "                      QLineEdit 「船舶 > 支援船 > 〇〇級」",
     "                      QWidget",

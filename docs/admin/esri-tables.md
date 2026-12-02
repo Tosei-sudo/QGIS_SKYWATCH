@@ -450,6 +450,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAME_LABEL` | 名前の見出し | `String(255)` | モノの名前の見出し（船名・機番） | `nameLabel` |
 | `MEMBERS` | 個体 | `String(8000)` | その分類の既知の個体の名前（カンマ区切り）。別名・個体の諸元は [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | `members` |
 | `SPECS` | 諸元 | `String(16000)` | 諸元（JSON） | `specs` |
+| `LENGTH_M` | 全長（m） | `Double` | 諸元の「全長」の数値（「約 248 m」なら 248）。分類体系を保存すると `SPECS` と一緒に書く。読むときは、`SPECS` の全長と違う数ならこちらを正とする（ArcGIS Pro や SQL で直した値が効き、次の保存で `SPECS` もそろう）。全長のない分類は空。前からある行はツール [`spec_lengths.py`](../arcgis-setup.md#全長の列を足す) で入る。観測記録の「長さからの候補」と、ダッシュボード・SQL での長さの検索・集計に。無くても動く（`SPECS` の中だけ。2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
 | `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
 | `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類のモノを上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
@@ -980,6 +981,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `MEMBER_NAME` | 個体名 | `String(255)` | 個体の名前（`MEMBERS` の名前と同じ）。**必須** | `name` |
 | `ALIASES` | 別名 | `String(1000)` | 別名（カンマ区切り。`DDH-184,Kaga`） | `aliases` |
 | `SPECS` | 諸元 | `String(16000)` | 個体の諸元（JSON。別名のほか。書いていない項目は分類の値） | `specs` |
+| `LENGTH_M` | 全長（m） | `Double` | 個体が自分で持つ諸元の「全長」の数値（`TBL_TAXONOMY` の `LENGTH_M` と同じ扱い。自分の全長がなければ空で、分類の全長を使う）。無くても動く（2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 個体の参考写真（URL を改行区切り） | `photos` |
 | `NOTE` | 備考 | `String(4000)` | 備考 | `note` |
 | `SORT_ORDER` | 並び順 | `Integer` | 分類の中での並び順 | `order` |
