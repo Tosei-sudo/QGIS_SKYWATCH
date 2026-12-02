@@ -40,10 +40,12 @@ class Member:
     note: Optional[str] = None
     #: Its id (UUID) in a table of individuals: kept across a rename or a move. None until it has one.
     id: Optional[str] = None
+    #: Its own specification fields (諸元の項目, この個体だけ), after its class's (fields_at).
+    fields: Optional[list[SpecField]] = None
 
     def says(self) -> bool:
         """Whether it says anything besides its name (its id aside)."""
-        return bool(specs_of(self.specs) or self.photos or (self.note or "").strip())
+        return bool(specs_of(self.specs) or self.photos or (self.note or "").strip() or self.fields)
 
     def to_json(self, with_id: bool = False) -> Any:
         """As written in `members`: its name alone, or `{name, specs, photos, note}` (and `id` when asked and known)."""
@@ -58,6 +60,8 @@ class Member:
             out["photos"] = list(self.photos)
         if (self.note or "").strip():
             out["note"] = self.note.strip()
+        if self.fields:
+            out["fields"] = [f.to_json() for f in self.fields]
         return out
 
     def aliases(self) -> list[str]:
@@ -95,11 +99,14 @@ class Taxon:
     #: Its id (分類 ID, a UUID): kept across a rename or a move, as an individual's. None until it has one (with_ids).
     #: Not compared: two classes saying the same are equal whatever their ids (what is kept is compared row by row).
     id: Optional[str] = field(default=None, compare=False)
+    #: The specification fields (諸元の項目) it sets for itself and the classes and individuals below it (fields_at):
+    #: added ones, and those from above it takes off (SpecField.off).
+    fields: Optional[list[SpecField]] = None
 
     def own(self) -> dict[str, Any]:
         """Its own settings, without the empty ones."""
         return _own_of(self.levels, self.name_label, self.members, self.specs, self.photos, self.activities, self.member_info,
-                       self.plan)
+                       self.plan, self.fields)
 
     def member(self, name: str) -> Member:
         """A known individual's details (a bare one when it says nothing)."""
@@ -120,6 +127,8 @@ class Taxon:
                 out["nameLabel" if k == "name_label" else k] = self.members_json(True) if k == "members" else own[k]
         if "plan" in own:
             out["plan"] = own["plan"].to_json()
+        if "fields" in own:
+            out["fields"] = fields_json(own["fields"])
         return out
 
 
@@ -129,25 +138,36 @@ SPEC_USES = ("both", "class", "member")
 
 @dataclass
 class SpecField:
-    """One specification field (諸元の項目)."""
+    """
+    One specification field (諸元の項目). The fields of the whole
+    classification (全体) come first; a class adds its own for itself and
+    the classes below it, and an individual its own (fields_at). One set
+    again below says how the field is from there (its type and unit), and
+    `off` takes one from above away there.
+    """
     name: str
     #: text; number; list (several, 読点区切り); url.
     type: str = "text"
     unit: Optional[str] = None
     #: Where it is used (SPEC_USES): both (default), class, member (individuals only).
     use: str = "both"
-    #: The roots (大分類) it is offered under; None for all.
-    roots: Optional[list[str]] = None
+    #: Not used here and below (この分類以下では使わない): a class's (or an individual's) word on a field from above.
+    off: bool = False
 
     def to_json(self) -> dict[str, Any]:
+        if self.off:
+            return {"name": self.name, "off": True}
         return {"name": self.name, "type": self.type, **({"unit": self.unit} if self.unit else {}),
-                **({"use": self.use} if self.use != "both" else {}), **({"roots": list(self.roots)} if self.roots else {})}
+                **({"use": self.use} if self.use != "both" else {})}
 
-    def offered(self, path: list[str], member: bool) -> bool:
-        """Whether it is offered for a class (`member` False) or an individual of the class at `path`."""
-        if self.use == ("member" if not member else "class"):
-            return False
-        return not self.roots or bool(path) and path[0] in self.roots
+    def used_by(self, member: bool) -> bool:
+        """Whether it is used by classes (`member` False) or by individuals."""
+        return self.use != ("class" if member else "member")
+
+
+def fields_json(fields: Iterable[SpecField]) -> list[dict[str, Any]]:
+    """Specification fields as written (`specFields`, a class's or an individual's `fields`)."""
+    return [f.to_json() for f in fields]
 
 
 #: The fields offered at first.
@@ -159,7 +179,7 @@ DEFAULT_SPEC_FIELDS: list[SpecField] = [
     SpecField("全長", "number", "m"),
     SpecField("全幅", "number", "m"),
     SpecField("全高", "number", "m"),
-    SpecField("排水量", "number", "t"),
+    # 排水量 is 船舶's (default_taxonomy: a field of a 大分類, tsudo 2026-12-02).
     SpecField("就役", "text"),
     SpecField("識別の特徴", "text"),
     SpecField("資料", "url"),
@@ -238,7 +258,8 @@ def members_of(value: Any) -> tuple[Optional[list[str]], Optional[dict[str, Memb
             name = v["name"].strip()
             note = v["note"].strip() if isinstance(v.get("note"), str) else ""
             mid = v["id"].strip() if isinstance(v.get("id"), str) else ""
-            member = Member(name, specs_of(v.get("specs")), _words(v.get("photos")) or None, note or None, mid or None)
+            member = Member(name, specs_of(v.get("specs")), _words(v.get("photos")) or None, note or None, mid or None,
+                            spec_fields_of(v["fields"], [], marks=True) or None if "fields" in v else None)
         else:
             continue
         if not name:
@@ -253,10 +274,19 @@ def members_of(value: Any) -> tuple[Optional[list[str]], Optional[dict[str, Memb
 def _member_copy(m: Member, name: str) -> Member:
     specs = specs_of(m.specs)
     return Member(name, dict(specs) if specs else None, list(dict.fromkeys(m.photos)) if m.photos else None,
-                  (m.note or "").strip() or None, m.id or None)
+                  (m.note or "").strip() or None, m.id or None, _fields_copy(m.fields))
 
 
-def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, plan=None) -> dict[str, Any]:
+def _fields_copy(fields: Optional[Iterable[SpecField]]) -> Optional[list[SpecField]]:
+    """Fields as kept: each name once (the first), copies (the caller's may change)."""
+    out: list[SpecField] = []
+    for f in fields or []:
+        if isinstance(f, SpecField) and f.name.strip() and not any(x.name == f.name for x in out):
+            out.append(replace(f))
+    return out or None
+
+
+def _own_of(levels, name_label, members, specs, photos, activities=None, member_info=None, plan=None, fields=None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if levels:
         out["levels"] = list(levels)
@@ -279,6 +309,11 @@ def _own_of(levels, name_label, members, specs, photos, activities=None, member_
     kept = plan if isinstance(plan, Plan) else plan_of(plan)
     if kept is not None and (kept.outline or kept.parts):
         out["plan"] = kept
+    if isinstance(fields, list) and not all(isinstance(f, SpecField) for f in fields):
+        fields = spec_fields_of(fields, [], marks=True)  # as written (JSON)
+    own_fields = _fields_copy(fields)
+    if own_fields:
+        out["fields"] = own_fields
     return out
 
 
@@ -320,6 +355,8 @@ def normalize(items: Iterable[Taxon]) -> list[Taxon]:
             had.activities = list(t.activities)
         if t.plan and not had.plan:
             had.plan = t.plan
+        if t.fields and not had.fields:
+            had.fields = _fields_copy(t.fields)
         if t.id and not had.id:
             had.id = t.id
 
@@ -356,7 +393,7 @@ def flatten(trees: list[dict[str, Any]], parent: Optional[list[str]] = None) -> 
             path = [*above, t["name"]]
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=path, **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                         t.get("activities"), info, t.get("plan")), id=_id_of(t.get("id"))))
+                                                         t.get("activities"), info, t.get("plan"), t.get("fields")), id=_id_of(t.get("id"))))
             if t.get("children"):
                 out.extend(walk(t["children"], path))
         return out
@@ -373,6 +410,8 @@ def nest(items: Iterable[Taxon]) -> list[dict[str, Any]]:
         for k, v in t.own().items():
             if k == "plan":
                 node["plan"] = v.to_json()
+            elif k == "fields":
+                node["fields"] = fields_json(v)
             elif k != "member_info":
                 node["nameLabel" if k == "name_label" else k] = t.members_json() if k == "members" else v
         nodes[_key(t.path)] = node
@@ -430,6 +469,10 @@ def taxonomy_of(value: Any, problems: list[str], at: str = "observationTaxonomy"
             plan = plan_of(v.get("plan"), problems, f"{where}.plan")
             if plan:
                 node["plan"] = plan.to_json()
+        if "fields" in v:
+            own_fields = spec_fields_of(v.get("fields"), problems, f"{where}.fields", marks=True)
+            if own_fields:
+                node["fields"] = fields_json(own_fields)
         if children:
             node["children"] = children
         return node
@@ -536,17 +579,21 @@ def update_taxon(items: list[Taxon], path: list[str], **changes: Any) -> list[Ta
     for t in items:
         if _key(t.path) == k:
             own = {"levels": t.levels, "name_label": t.name_label, "members": t.members, "specs": t.specs, "photos": t.photos,
-                   "activities": t.activities, "member_info": t.member_info, "plan": t.plan}
+                   "activities": t.activities, "member_info": t.member_info, "plan": t.plan, "fields": t.fields}
             own.update(changes)
             out.append(Taxon(path=list(t.path), **_own_of(own["levels"], own["name_label"], own["members"], own["specs"], own["photos"],
-                                                          own["activities"], own["member_info"], own["plan"]), id=t.id))
+                                                          own["activities"], own["member_info"], own["plan"], own["fields"]), id=t.id))
         else:
             out.append(t)
     return normalize(out)
 
 
-def spec_fields_of(value: Any, problems: list[str], at: str = "specFields") -> Optional[list[SpecField]]:
-    """`specFields` (names alone are text fields); None when it cannot be used."""
+def spec_fields_of(value: Any, problems: list[str], at: str = "specFields", marks: bool = False) -> Optional[list[SpecField]]:
+    """
+    `specFields`, or a class's or an individual's `fields` (`marks`: with
+    `{name, off: true}`, a field from above not used there); names alone
+    are text fields. None when it cannot be used.
+    """
     if not isinstance(value, list):
         problems.append(f"{at} は諸元の項目の配列で指定")
         return None
@@ -556,6 +603,15 @@ def spec_fields_of(value: Any, problems: list[str], at: str = "specFields") -> O
         if not is_record(f) or not isinstance(f.get("name"), str) or not f["name"].strip():
             problems.append(f"{at}[{i}] は name のある項目（または名前の文字列）で指定")
             continue
+        # As the viewer: the untrimmed name decides a repeat.
+        if any(x.name == f["name"] for x in out):
+            continue
+        if f.get("off") is True:
+            if marks:
+                out.append(SpecField(f["name"].strip(), off=True))
+            else:
+                problems.append(f"{at}[{i}].off は分類・個体の項目（fields）だけで指定")
+            continue
         kind = f.get("type", "text")
         if kind not in ("text", "number", "list", "url"):
             problems.append(f"{at}[{i}].type は text・number・list・url のいずれかで指定")
@@ -564,16 +620,88 @@ def spec_fields_of(value: Any, problems: list[str], at: str = "specFields") -> O
         if use not in SPEC_USES:
             problems.append(f"{at}[{i}].use は both・class・member のいずれかで指定")
             use = "both"
-        roots = f.get("roots")
-        if roots is not None and _words(roots) is None:
-            problems.append(f"{at}[{i}].roots は大分類の名前の配列で指定")
-        # As the viewer: the untrimmed name decides a repeat.
-        if any(x.name == f["name"] for x in out):
-            continue
         unit = f.get("unit")
-        out.append(SpecField(f["name"].strip(), kind, unit.strip() if isinstance(unit, str) and unit.strip() else None, use,
-                             _words(roots) or None))
+        out.append(SpecField(f["name"].strip(), kind, unit.strip() if isinstance(unit, str) and unit.strip() else None, use))
     return out
+
+
+@dataclass
+class FieldAt:
+    """A specification field as used by a class or an individual, and where it is set."""
+    field: SpecField
+    #: Where it is set: [] for the whole classification (全体), a class's path, or [*path, name] for an individual's own.
+    at: list[str]
+    #: Whether an individual sets it (`at` ends with its name).
+    member: bool = False
+
+
+def _fields_on(base: Iterable[SpecField], items: list[Taxon], path: list[str], member: Optional[str] = None) -> dict[str, FieldAt]:
+    """fields_at before the uses are looked at: every field by name, in order."""
+    out: dict[str, FieldAt] = {}
+
+    def put(fields: Optional[Iterable[SpecField]], at: list[str], by_member: bool) -> None:
+        for f in fields or []:
+            if f.off:
+                out.pop(f.name, None)
+            else:
+                out[f.name] = FieldAt(f, at, by_member)
+
+    put(base, [], False)
+    t = None
+    for d in range(1, len(path) + 1):
+        t = find(items, path[:d])
+        if t is not None:
+            put(t.fields, path[:d], False)
+    if member is not None and t is not None and len(t.path) == len(path):
+        put(t.member(member).fields, [*path, member], True)
+    return out
+
+
+def fields_at(base: Iterable[SpecField], items: list[Taxon], path: list[str], member: Optional[str] = None) -> list[FieldAt]:
+    """
+    The specification fields of the class at `path` (or of its individual
+    `member`): the whole classification's, then those of each class on the
+    path from the root down, then the individual's own. One set again
+    further down says how the field is from there (its place is kept); one
+    taken off (off) is gone from there, until set again (then it comes
+    last). Only those used by classes (or individuals: SpecField.use).
+    """
+    return [x for x in _fields_on(base, items, path, member).values() if x.field.used_by(member is not None)]
+
+
+def inherited_fields(base: Iterable[SpecField], items: list[Taxon], path: list[str], member: Optional[str] = None) -> list[FieldAt]:
+    """
+    What a class (or its individual `member`) gets from above it, before
+    its own fields: for a class, every field of the class above (classes'
+    and individuals' alike: its 使わない is for both); for an individual,
+    those its class gives individuals.
+    """
+    if member is None:
+        return list(_fields_on(base, items, path[:-1]).values())
+    return [x for x in _fields_on(base, items, path).values() if x.field.used_by(True)]
+
+
+def known_fields(base: Iterable[SpecField], items: Iterable[Taxon]) -> list[SpecField]:
+    """
+    Every specification field set anywhere (全体's, then the classes', then
+    their individuals'), each name once: how the first that sets it says it
+    is (for the tables written and read, and the names fields).
+    """
+    out: dict[str, SpecField] = {}
+    for f in base:
+        if not f.off:
+            out.setdefault(f.name, f)
+    items = list(items)
+    for t in items:
+        for f in t.fields or []:
+            if not f.off:
+                out.setdefault(f.name, f)
+    for t in items:
+        for name in t.members or []:
+            for f in t.member(name).fields or []:
+                if not f.off:
+                    out.setdefault(f.name, f)
+    return list(out.values())
 
 
 def specs_at(items: list[Taxon], path: list[str]) -> dict[str, tuple[str, list[str]]]:
@@ -816,7 +944,8 @@ def add_members(items: list[Taxon], path: list[str], names: Iterable[str]) -> li
 
 
 def update_member(items: list[Taxon], path: list[str], name: str, specs: Optional[dict[str, str]] = None,
-                  photos: Optional[list[str]] = None, note: Optional[str] = None) -> list[Taxon]:
+                  photos: Optional[list[str]] = None, note: Optional[str] = None,
+                  fields: Optional[list[SpecField]] = None) -> list[Taxon]:
     """The classification with an individual's details set (each given replaces; None keeps; empty clears)."""
     def change(have: list[str], info: dict[str, Member]) -> None:
         if name not in have:
@@ -828,6 +957,8 @@ def update_member(items: list[Taxon], path: list[str], name: str, specs: Optiona
             m.photos = list(dict.fromkeys(p for p in photos if p)) or None
         if note is not None:
             m.note = note.strip() or None
+        if fields is not None:
+            m.fields = _fields_copy(fields)
         m.id = m.id or default_member_id(path, name)
         info[name] = m
     return _with_members(items, path, change)
@@ -899,7 +1030,8 @@ def taxa_from_json(value: Any) -> list[Taxon]:
         if is_record(t) and isinstance(t.get("path"), list):
             names, info = members_of(t.get("members"))
             out.append(Taxon(path=[js_string(p) for p in t["path"]], **_own_of(t.get("levels"), t.get("nameLabel"), names, t.get("specs"), t.get("photos"),
-                                                                                   t.get("activities"), info, t.get("plan")), id=_id_of(t.get("id"))))
+                                                                                   t.get("activities"), info, t.get("plan"), t.get("fields")),
+                             id=_id_of(t.get("id"))))
     return normalize(out)
 
 
@@ -921,8 +1053,11 @@ DEFAULT_TAXONOMY_FIELDS: dict[str, str] = {
     #: 全長 (m) on its own (tsudo 2026-12-02: searched and summed in the database): the 諸元's 全長 as a number, written
     #: with SPECS; read, it wins over SPECS's (a value set in ArcGIS Pro or SQL). Optional.
     "length": "LENGTH_M",
+    #: 諸元の項目 of the class (tsudo 2026-12-02: per 大分類, per class), JSON as `specFields` with {name, off: true}; for
+    #: it and below. Optional (a table without it: the fields of the whole classification only).
+    "fields": "SPEC_FIELDS",
 }
-#: The table row that holds the specification fields (its PATH), not a class.
+#: The table row that holds the specification fields of the whole classification (its PATH), not a class.
 FIELDS_ROW = "#諸元項目"
 
 
@@ -938,6 +1073,8 @@ DEFAULT_MEMBER_FIELDS: dict[str, str] = {
     "order": "SORT_ORDER",
     #: The individual's own 全長 (m), as the classes' LENGTH_M. Optional.
     "length": "LENGTH_M",
+    #: The individual's own 諸元の項目 (JSON, as a class's SPEC_FIELDS). Optional.
+    "fields": "SPEC_FIELDS",
 }
 
 

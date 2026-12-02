@@ -82,9 +82,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .stamps import default_count, entry_of, Layout, MOST, Sample, sample_of, sample_text, StampEntry
     from .stores import is_local_photo, LocalAreaStore, LocalObservationStore, LocalPhotoStore, photo_url
     from .taxonomy import (
-        activities_at, ALIAS_FIELD, children_of, class_by_name, find, find_member, level_name, Member, member_index, member_names,
-        member_photos_at, member_specs_at, MemberHit, name_label_of, nest, photos_at, same_name, spec_text, SpecField, specs_at,
-        Taxon,
+        activities_at, ALIAS_FIELD, children_of, class_by_name, FieldAt, fields_at, find, find_member, inherited_fields, level_name, Member,
+        member_index, member_names, member_photos_at, member_specs_at, MemberHit, name_label_of, nest, photos_at, same_name, spec_text,
+        SpecField, specs_at, Taxon,
     )
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
@@ -533,17 +533,17 @@ class ObservationApi:
             else:
                 table.append(ti.TableRow(n, dict(zip(columns, list(r)))))
         if uses is None:
-            chosen = ti.guess_uses(columns, b.taxonomy(), b.spec_fields)
+            chosen = ti.guess_uses(columns, b.taxonomy(), b.known_fields())
         elif isinstance(uses, dict):
             unknown = set(uses) - set(columns)
             if unknown:
                 raise ValueError(f"表にない列: {', '.join(sorted(map(str, unknown)))}")
-            chosen = [ti.parse_use(uses.get(c), b.spec_fields) for c in columns]
+            chosen = [ti.parse_use(uses.get(c), b.known_fields()) for c in columns]
         else:
             uses = list(uses)
             if len(uses) != len(columns):
                 raise ValueError(f"uses は列の数（{len(columns)}）だけ")
-            chosen = [ti.parse_use(u, b.spec_fields) for u in uses]
+            chosen = [ti.parse_use(u, b.known_fields()) for u in uses]
         problem = ti.check_uses(chosen)
         if problem:
             raise ValueError(problem)
@@ -602,7 +602,7 @@ __all__ = [
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
-    "SpecField", "specs_at", "StampEntry", "state_text", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
+    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",

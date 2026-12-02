@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
 from ..util import is_number, js_string
-from .taxonomy import ALIAS_FIELD, Member, SpecField, Taxon, kind_of, move_taxon, normalize, path_of, segment_name, within
+from .taxonomy import ALIAS_FIELD, Member, SpecField, Taxon, kind_of, known_fields, move_taxon, normalize, path_of, segment_name, within
 
 #: What a column is.
 LEVEL, LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, SPEC, NEW_SPEC, SKIP = (
@@ -373,7 +373,8 @@ class ImportPlan:
     taxa: list[Taxon]
     classes: list[ClassResult]
     errors: list[tuple[int, str]]
-    #: The specification fields with those the table adds (None: none added).
+    #: The whole classification's specification fields with those the table adds, when its rows are under more than one
+    #: 大分類 (None: none added there; under one, they are that 大分類's: its class's changes say so).
     spec_fields: Optional[list[SpecField]] = None
     rows: int = 0
     #: The classes the 分類 ID column renames or moves: each one's kind before → after (those below too).
@@ -537,6 +538,8 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
     seen_order: list[str] = []
     own_rows: dict[str, list[RowClass]] = {}
     noted: set[tuple[str, str]] = set()
+    # The 大分類 the table's rows are under (one alone: the fields the table adds are that 大分類's).
+    tops: list[str] = []
 
     def result(k: str) -> ClassResult:
         if k not in status:
@@ -567,24 +570,28 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             if k not in seen_order:
                 seen_order.append(k)
         own_rows.setdefault(_key(actual), []).append(r)
+        if _key(actual[:1]) not in tops:
+            tops.append(_key(actual[:1]))
 
     # The items the table has columns for, in the columns' order.
     columns_used = list(dict.fromkeys(_resolved(u, columns[i]) for i, u in enumerate(uses)))
     fields = list(spec_fields)
-    known_fields = {f.name for f in fields} | {ALIAS_FIELD}
+    # Those set anywhere (全体's, a class's, an individual's) are known: a column of one is its values.
+    every = known_fields(fields, before)
+    known_names = {f.name for f in every} | {ALIAS_FIELD}
     added_fields: list[SpecField] = []
     for i, u in enumerate(uses):
         if u.kind not in (NEW_SPEC, NEW_MEMBER_SPEC):
             continue
         name, unit = (column_name if u.kind == NEW_SPEC else member_column_name)(columns[i])
-        if name and name not in known_fields:
+        if name and name not in known_names:
             values = [r.values.get(Use(u.kind, name), "") for r in rows if r.path is not None]
             numeric = [v for v in values if v]
             kind = "number" if numeric and all(is_number(_number(v)) for v in numeric) else "text"
             added_fields.append(SpecField(name, kind, unit, use="both" if u.kind == NEW_SPEC else "member"))
-            known_fields.add(name)
+            known_names.add(name)
     member_uses = [u for u in columns_used if u.kind in (MEMBER_SPEC, NEW_MEMBER_SPEC) and u.arg]
-    units = {f.name: f.unit for f in [*fields, *added_fields]}
+    units = {f.name: f.unit for f in [*every, *added_fields]}
 
     def spec_text(name: str, value: str) -> str:
         return f"{value} {units[name]}" if units.get(name) and value else value
@@ -690,7 +697,7 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             if len(json.dumps(mine, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
                 c.notes.append(f"{name}の諸元が長すぎて保存できないため取り込まない（{MAX_SPECS} 文字まで）")
                 continue
-            t.member_info = {**(t.member_info or {}), name: Member(name, mine or None, m.photos, m.note, m.id)}
+            t.member_info = {**(t.member_info or {}), name: Member(name, mine or None, m.photos, m.note, m.id, m.fields)}
             changes.extend(said)
         for use, attr, word in ((Use(LEVEL_NAMES), "levels", "階層名"), (Use(ACTIVITIES), "activities", "活動"),
                                 (Use(NAME_LABEL), "name_label", "個体名の呼称")):
@@ -755,11 +762,22 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             continue
         taxa[k].id = cid
         held.add(cid)
+    # The fields the table adds: its 大分類's when its rows are under one (tsudo 2026-12-02: 大分類ごとの諸元の項目), else the whole's.
+    whole_fields = None
+    if added_fields and len(tops) == 1 and tops[0] in taxa:
+        top = taxa[tops[0]]
+        top.fields = [*(top.fields or []), *added_fields]
+        c = result(tops[0])
+        c.changes.append(f"諸元の項目「{'・'.join(f.name for f in added_fields)}」を追加")
+        if c.status != NEW:
+            c.status = CHANGED
+    elif added_fields:
+        whole_fields = [*fields, *added_fields]
     after = normalize(taxa[k] for k in kept_order)
     shown = normalize([*(taxa[k] for k in kept_order), *(taxa[k] for k in removed)])
     classes = [result(_key(t.path)) for t in shown]
     errors = [(r.number, r.error) for r in rows if r.path is None]
-    return ImportPlan(mode, after, classes, errors, [*fields, *added_fields] if added_fields else None, len(rows), kind_moves)
+    return ImportPlan(mode, after, classes, errors, whole_fields, len(rows), kind_moves)
 
 
 @dataclass
@@ -843,6 +861,7 @@ def taxonomy_table(taxa: Sequence[Taxon], spec_fields: Sequence[SpecField]) -> t
     """
     items = normalize(taxa)
     depth = max([1, *(len(t.path) for t in items)])
+    spec_fields = known_fields(spec_fields, items)
     specs = [f.name for f in spec_fields if f.use != "member"]
     for t in items:
         for name in (t.specs or {}):

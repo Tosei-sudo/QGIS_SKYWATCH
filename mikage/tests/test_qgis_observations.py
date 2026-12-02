@@ -1261,11 +1261,11 @@ def test_edits_the_classification_as_a_tree(plugin, tmp_path):
     assert editor._item_of("航空機 > 補助艦") is not None and "もう一度で" in editor.status.text()
     editor._delete_key()
     assert editor._item_of("航空機 > 補助艦") is None and dock.book.living()[0].kind == "航空機"
-    # 「諸元の項目」: one added and saved.
-    editor.fields_box.set_open(True)
-    editor._add_field()
-    editor.save_fields()
-    assert dock.book.spec_fields[-1].name == "項目15" and dock.status.text() == "諸元の項目 15 件を設定"
+    # 「全体の諸元の項目…」: one added and saved.
+    d = editor.fields_dialog("all")
+    d.add_field()
+    editor.save_fields("all", d.fields())
+    assert dock.book.spec_fields[-1].name == "項目14" and dock.status.text() == "諸元の項目 14 件を設定"
     # 「更新」: the classification as someone else saved it since.
     dock.book.taxonomy_store.save([Taxon(["船舶"]), Taxon(["船舶", "新型"])])
     editor.select(["車両"])

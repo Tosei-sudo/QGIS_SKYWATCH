@@ -438,7 +438,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_TAXONOMY`（分類体系）
 
-1 分類 1 行（形状なし）。`PATH` が `#諸元項目` の行は分類ではなく諸元の項目の定義。`observationStores[].taxonomyTable.fields`（既定は下の名前）。
+1 分類 1 行（形状なし）。`PATH` が `#諸元項目` の行は分類ではなく全体（すべての分類・個体）の諸元の項目の定義（`SPECS` に JSON。大分類ごと・分類ごとの項目は各分類の行の `SPEC_FIELDS`）。`observationStores[].taxonomyTable.fields`（既定は下の名前）。
 
 - 保存は、読んだ分類と比べて足す・直す・消す（読んでいない行は消さない）。読めなかったとき（通信の失敗）は前に読んだ分類のまま。一度も読めていないあいだは設定ファイルの分類を出すが、それで表を上書きしないよう分類の保存を断る（「分類を取得できていないので保存しない」。分類体系の編集の「更新」で読めてから。2026-11-29）
 
@@ -454,6 +454,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
 | `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
 | `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類のモノを上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
+| `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | その分類とその下の分類・個体で使う諸元の項目（JSON。`[{"name": "排水量", "type": "number", "unit": "t"}, {"name": "就役", "off": true}]`。形は全体の項目と同じで `use` も書ける。同じ名前を下の分類で書くとそこから種類・単位を上書き、`"off": true` は上の項目をそこ以下で使わない）。大分類の行に書けば大分類ごとの項目。「分類体系の編集」の分類の「諸元」タブの「項目の追加・整理…」で書く。無くても動く（全体の項目だけ。2026-12-02 に追加） | `fields` |
 | `SORT_ORDER` | 並び順 | `Integer` | 並び順 | `order` |
 
 ### `TBL_ALERT_RULE`（通報の条件）
@@ -984,6 +985,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `LENGTH_M` | 全長（m） | `Double` | 個体が自分で持つ諸元の「全長」の数値（`TBL_TAXONOMY` の `LENGTH_M` と同じ扱い。自分の全長がなければ空で、分類の全長を使う）。無くても動く（2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 個体の参考写真（URL を改行区切り） | `photos` |
 | `NOTE` | 備考 | `String(4000)` | 備考 | `note` |
+| `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | この個体だけの諸元の項目と、分類から来る項目のうちこの個体で使わないもの（JSON。`TBL_TAXONOMY` の `SPEC_FIELDS` と同じ形）。個体の「諸元」タブの「この個体の項目…」で書く。無くても動く（2026-12-02 に追加） | `fields` |
 | `SORT_ORDER` | 並び順 | `Integer` | 分類の中での並び順 | `order` |
 
 ### `TBL_FEATURE_USE`（機能の使われ方）

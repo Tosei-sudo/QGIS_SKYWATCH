@@ -29,7 +29,7 @@ from .parts import PartTableConfig, PartValue, plan_json, plan_of, value_of, val
 from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
 from .size_match import LENGTH_SPEC, spec_number
 from .taxonomy import (
-    ALIAS_FIELD, FIELDS_ROW, Member, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
+    ALIAS_FIELD, FIELDS_ROW, Member, fields_json, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
     with_ids, within,
     segment_name, spec_fields_of, specs_of, split_list, taxa_from_json,
 )
@@ -1386,7 +1386,7 @@ class EsriAreaStore:
 #: The local table's attribute names (the default role names; the individuals' details as JSON in MEMBER_INFO).
 DEFAULT_LOCAL_FIELDS = {"path": "PATH", "levels": "LEVELS", "nameLabel": "NAME_LABEL", "members": "MEMBERS", "specs": "SPECS",
                         "photos": "PHOTOS", "activities": "ACTIVITIES", "order": "SORT_ORDER", "memberInfo": "MEMBER_INFO", "id": "CLASS_ID",
-                        "plan": "PART_PLAN"}
+                        "plan": "PART_PLAN", "fields": "SPEC_FIELDS"}
 
 
 def _list(text: Any) -> list[str]:
@@ -1458,7 +1458,17 @@ def _taxon_of_row(a: dict[str, Any], f: dict[str, str]) -> Taxon:
         member_info=info,
         plan=plan_of(_text(a.get(f["plan"]))) if f.get("plan") else None,
         id=(_text(a.get(f["id"])).strip() or None) if f.get("id") else None,
+        fields=_fields_of(a.get(f["fields"])) if f.get("fields") else None,
     )
+
+
+def _fields_of(text: Any) -> Optional[list[SpecField]]:
+    """A class's or an individual's own specification fields as kept (SPEC_FIELDS: JSON)."""
+    return _json_of(text, lambda v: spec_fields_of(v, [], marks=True))
+
+
+def _fields_text(fields: Optional[list[SpecField]]) -> str:
+    return json.dumps(fields_json(fields), ensure_ascii=False, separators=(",", ":")) if fields else ""
 
 
 def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
@@ -1473,6 +1483,8 @@ def _row_of_taxon(t: Taxon, i: int, f: dict[str, str]) -> dict[str, Any]:
         out[f["length"]] = _length_of(t.specs)
     if f.get("plan"):
         out[f["plan"]] = plan_json(t.plan)
+    if f.get("fields"):
+        out[f["fields"]] = _fields_text(t.fields)
     if f.get("memberInfo"):
         details = {}
         for m in t.members or []:
@@ -1492,7 +1504,7 @@ def _member_of_row(a: dict[str, Any], f: dict[str, str], member_id: str, name: s
         specs[ALIAS_FIELD] = "、".join(aliases)
     photos = _lines(a.get(f["photos"])) if f.get("photos") else []
     note = _text(a.get(f["note"])).strip() if f.get("note") else ""
-    return Member(name, specs or None, photos or None, note or None, member_id)
+    return Member(name, specs or None, photos or None, note or None, member_id, _fields_of(a.get(f["fields"])) if f.get("fields") else None)
 
 
 def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dict[str, Any]:
@@ -1506,6 +1518,8 @@ def _row_of_member(path: list[str], m: Member, i: int, f: dict[str, str]) -> dic
     }
     if f.get("length"):
         out[f["length"]] = _length_of(specs)
+    if f.get("fields"):
+        out[f["fields"]] = _fields_text(m.fields)
     return out
 
 
@@ -1726,7 +1740,7 @@ class EsriTaxonomyStore:
                 if member_id in wanted:  # The same id twice (a copied class): the second is another individual.
                     member_id = new_member_id()
                 self.member_ids[(kind, name)] = member_id
-                row = _row_of_member(t.path, Member(name, m.specs, m.photos, m.note, member_id), i, f)
+                row = _row_of_member(t.path, Member(name, m.specs, m.photos, m.note, member_id, m.fields), i, f)
                 wanted[member_id] = {k: v for k, v in row.items() if k in types}
         new = [k for k in wanted if k not in self.member_oids]
         if new:

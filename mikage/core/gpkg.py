@@ -460,6 +460,8 @@ TAXONOMY = TableSpec(
         Column("CLASS_ID", "TEXT(64)"),
         # Added later (2026-12-01, 作り直し): 可動部, the class's plan and its movable parts as JSON (core/obs/parts.py).
         Column("PART_PLAN", "TEXT"),
+        # Added later (2026-12-02): the class's own 諸元の項目 as JSON (taxonomy.SpecField; individuals' in MEMBER_INFO).
+        Column("SPEC_FIELDS", "TEXT"),
     ),
     key="ROW_KEY",
     description="分類体系",

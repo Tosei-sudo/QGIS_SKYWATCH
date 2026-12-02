@@ -38,7 +38,8 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_url
 from ..core.obs.api import (
-    ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, kind_of, level_name, member_names, member_photos_at, member_specs_at,
+    ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, inherited_fields, kind_of, level_name, member_names, member_photos_at,
+    member_specs_at,
     name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, plan_at, state_sets, template_of,
 )
 from ..core.organizations import CLASS, MEMBER
@@ -51,7 +52,7 @@ from .org_widgets import OrgField
 from .plan_editor import PlanEditorDialog
 from .plan_view import PlanView
 from .flow_layout import FlowLayout
-from .fold import Fold
+from .spec_fields_dialog import SpecFieldsDialog, where_tip
 
 KIND_ROLE = Qt.ItemDataRole.UserRole
 ADDING_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -148,7 +149,6 @@ class TaxonomyDock(PluginDock):
         self._member_armed: Optional[tuple[str, str]] = None
         self._rendering = False
         self._armed: Optional[str] = None
-        self._fields_draft: Optional[list[SpecField]] = None
         self._spec_inputs: dict[str, QLineEdit] = {}
         #: The class or individual in the form (another one opens on the tab 基本).
         self._form_for: Optional[tuple] = None
@@ -285,9 +285,19 @@ class TaxonomyDock(PluginDock):
         self.parts_layout.addStretch(1)
         #: The class's own plan as shown (saved with 「変更」, and at once when it is drawn or removed).
         self._own_plan = None
+        # 諸元: the class's fields (全体's, those of the classes above, its own) and 「項目の追加・整理…」 (2026-12-02).
         self.specs_box = QWidget()
-        self.specs_form = QFormLayout(self.specs_box)
-        self.specs_form.setContentsMargins(0, 6, 0, 0)
+        sl = QVBoxLayout(self.specs_box)
+        sl.setContentsMargins(0, 6, 0, 0)
+        self.specs_form = QFormLayout()
+        sl.addLayout(self.specs_form)
+        row = QHBoxLayout()
+        self.class_fields_button = self._button(tr("項目の追加・整理…"), tr("この分類以下で使う諸元の項目を足す・外す（大分類に足せば大分類ごとの項目）"),
+                                                lambda: self.edit_fields("class"))
+        row.addWidget(self.class_fields_button)
+        row.addStretch(1)
+        sl.addLayout(row)
+        sl.addStretch(1)
         self.form_tabs.addTab(self.specs_box, tr("諸元"))
         self.form_tabs.addTab(self.parts_box, tr("可動部"))
         self.photos_box = QWidget()
@@ -330,25 +340,6 @@ class TaxonomyDock(PluginDock):
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
 
-        # 「諸元の項目」.
-        self.fields_box = Fold(tr("諸元の項目"))
-        fl = QVBoxLayout(self.fields_box.body)
-        fl.setContentsMargins(0, 0, 0, 0)
-        self.fields_table = QTableWidget(0, 6)
-        self.fields_table.setHorizontalHeaderLabels([tr("項目"), tr("種類"), tr("単位"), tr("対象"), tr("大分類"), ""])
-        self.fields_table.horizontalHeaderItem(3).setToolTip(tr("分類・個体のどちらの欄に表示するか"))
-        self.fields_table.horizontalHeaderItem(4).setToolTip(tr("この大分類の分類・個体のみに表示（読点区切り。空: すべて）"))
-        self.fields_table.verticalHeader().hide()
-        self.fields_table.horizontalHeader().setStretchLastSection(True)
-        fl.addWidget(self.fields_table)
-        row = QHBoxLayout()
-        row.addWidget(self._button(tr("項目の追加"), "", self._add_field))
-        row.addWidget(self._button(tr("項目の保存"), "", self.save_fields))
-        row.addWidget(self._button(tr("取消"), "", self._reset_fields))
-        fl.addLayout(row)
-        self.fields_box.opened.connect(self._fields_toggled)
-        self.body.addWidget(self.fields_box)
-
         foot = QHBoxLayout()
         self.note = QLabel()
         self.note.setWordWrap(True)
@@ -370,7 +361,11 @@ class TaxonomyDock(PluginDock):
         # 「その他 ▾」 (also the tree's right-click): 展開・折りたたみ・最新を取得, 記録の種別を統一 (分類 ID, 2026-12-01).
         self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録と確認範囲に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
                                         lambda: self.obs.sync_record_classes())
-        self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.sync_button])
+        # 全体の諸元の項目 (the fields every class and individual uses; a class's own in its 諸元 tab, 2026-12-02).
+        self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使う諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),
+                                                lambda: self.edit_fields("all"))
+        self.more = MoreMenu(self, [self.expand_button, self.fold_button, None, self.reload_button, None, self.whole_fields_button,
+                                    self.sync_button])
         self.more_button = self.more.button
         self.more.add_to(self.tree)
         foot.addWidget(self.import_button)
@@ -423,8 +418,17 @@ class TaxonomyDock(PluginDock):
         f.addRow(tr("別名（読点区切り）"), self.member_alias_input)
         self.member_specs_box = QWidget()
         self.member_specs_box.setToolTip(tr("空欄は分類の値"))
-        self.member_specs_form = QFormLayout(self.member_specs_box)
-        self.member_specs_form.setContentsMargins(0, 6, 0, 0)
+        ml = QVBoxLayout(self.member_specs_box)
+        ml.setContentsMargins(0, 6, 0, 0)
+        self.member_specs_form = QFormLayout()
+        ml.addLayout(self.member_specs_form)
+        row = QHBoxLayout()
+        self.member_fields_button = self._button(tr("この個体の項目…"), tr("この個体だけの諸元の項目を足す・分類の項目を外す"),
+                                                 lambda: self.edit_fields("member"))
+        row.addWidget(self.member_fields_button)
+        row.addStretch(1)
+        ml.addLayout(row)
+        ml.addStretch(1)
         # 組織 (組織台帳, 2026-11-30): the individual's 所属 and other organisations, with their dates.
         self.member_org_label = QLabel(tr("組織"))
         self.member_org = OrgField(lambda: self._org_ledger(),
@@ -981,99 +985,55 @@ class TaxonomyDock(PluginDock):
 
     # ---- 「諸元の項目」 ------------------------------------------------------
 
-    def _fields_toggled(self, on: bool) -> None:
-        if on:
-            self._render_fields()
+    def fields_dialog(self, where: str) -> Optional[SpecFieldsDialog]:
+        """
+        The small window of the fields set at one place (`where`): 全体 ("all"),
+        the chosen class ("class") or the chosen individual ("member"). None
+        when nothing is chosen there.
+        """
+        book = self.book
+        if book is None:
+            return None
+        if where == "all":
+            return SpecFieldsDialog(self.tr("全体の諸元の項目"), book.spec_fields, None, False, None,
+                                    self.tr("すべての分類・個体で使う項目。大分類ごと・分類ごとの項目は、分類を選んで「諸元」タブの"
+                                            "「項目の追加・整理…」で足す"), self)
+        t = self._taxon()
+        if t is None:
+            return None
+        path = list(t.path)
+        taxa = book.taxonomy()
+        if where == "member":
+            if not self.member or self.member not in (t.members or []):
+                return None
+            name = self.member
+            return SpecFieldsDialog(self.tr("諸元の項目: {m}（{c}）").format(m=name, c=kind_of(path)), t.member(name).fields or [],
+                                    inherited_fields(book.spec_fields, taxa, path, name), True, book.fields_lacking(member=True),
+                                    self.tr("個体「{m}」だけに足す項目と、分類から来る項目のうちこの個体で使わないもの").format(m=name), self)
+        return SpecFieldsDialog(self.tr("諸元の項目: {c}").format(c=kind_of(path)), t.fields or [], inherited_fields(book.spec_fields, taxa, path),
+                                False, book.fields_lacking(),
+                                self.tr("「{c}」とその下の分類・個体で使う項目。大分類に足せば、その大分類だけの項目になる").format(c=kind_of(path)), self)
 
-    def _render_fields(self) -> None:
-        if self.book is None:
+    def edit_fields(self, where: str) -> None:
+        """「項目の追加・整理…」「この個体の項目…」「全体の諸元の項目…」: the small window, saved with 「保存」."""
+        dialog = self.fields_dialog(where)
+        if dialog is not None and dialog.exec():
+            self.save_fields(where, dialog.fields())
+
+    def save_fields(self, where: str, fields: list[SpecField]) -> None:
+        """Saves the fields set at one place (as fields_dialog)."""
+        if where == "all":
+            self.obs.do(self.tr("諸元の項目の保存"), lambda b: b.set_spec_fields(fields))
             return
-        if self._fields_draft is None:
-            self._fields_draft = [SpecField(f.name, f.type, f.unit, f.use, list(f.roots) if f.roots else None) for f in self.book.spec_fields]
-        draft = self._fields_draft
-        t = self.fields_table
-        t.setRowCount(0)
-        for i, f in enumerate(draft):
-            t.insertRow(i)
-            name = QLineEdit(f.name)
-            name.editingFinished.connect(lambda f=f, name=name: setattr(f, "name", name.text().strip() or f.name))
-            kind = QComboBox()
-            for v, label in FIELD_TYPES:
-                kind.addItem(label, v)
-            kind.setCurrentIndex(max(0, kind.findData(f.type)))
-            kind.currentIndexChanged.connect(lambda _i, f=f, kind=kind: setattr(f, "type", kind.currentData()))
-            unit = QLineEdit(f.unit or "")
-            unit.editingFinished.connect(lambda f=f, unit=unit: setattr(f, "unit", unit.text().strip() or None))
-            use = QComboBox()
-            for v, label in FIELD_USES:
-                use.addItem(label, v)
-            use.setCurrentIndex(max(0, use.findData(f.use)))
-            use.currentIndexChanged.connect(lambda _i, f=f, use=use: setattr(f, "use", use.currentData()))
-            roots = QLineEdit("、".join(f.roots or []))
-            roots.setPlaceholderText(self.tr("すべて"))
-            roots.editingFinished.connect(lambda f=f, roots=roots: setattr(f, "roots", _split(roots.text()) or None))
-            tools = QWidget()
-            tl = QHBoxLayout(tools)
-            tl.setContentsMargins(0, 0, 0, 0)
-            for text, tip, run in (("↑", self.tr("上へ"), lambda i=i: self._move_field(i, -1)), ("↓", self.tr("下へ"), lambda i=i: self._move_field(i, 1)),
-                                   ("×", self.tr("項目の削除（入力済みの値は分類に残存）"), lambda i=i: self._drop_field(i))):
-                b = QToolButton()
-                b.setText(text)
-                b.setToolTip(tip)
-                b.clicked.connect(lambda _on=False, run=run: run())
-                tl.addWidget(b)
-            for c, w in enumerate((name, kind, unit, use, roots, tools)):
-                t.setCellWidget(i, c, w)
-
-    def _read_fields(self) -> None:
-        """What is typed but not yet left (no editingFinished)."""
-        for i, f in enumerate(self._fields_draft or []):
-            name, unit, roots = self.fields_table.cellWidget(i, 0), self.fields_table.cellWidget(i, 2), self.fields_table.cellWidget(i, 4)
-            if isinstance(name, QLineEdit):
-                f.name = name.text().strip() or f.name
-            if isinstance(unit, QLineEdit):
-                f.unit = unit.text().strip() or None
-            if isinstance(roots, QLineEdit):
-                f.roots = _split(roots.text()) or None
-
-    def _move_field(self, i: int, by: int) -> None:
-        self._read_fields()
-        d = self._fields_draft or []
-        j = i + by
-        if 0 <= j < len(d):
-            d[i], d[j] = d[j], d[i]
-        self._render_fields()
-
-    def _drop_field(self, i: int) -> None:
-        self._read_fields()
-        if self._fields_draft and 0 <= i < len(self._fields_draft):
-            del self._fields_draft[i]
-        self._render_fields()
-
-    def _add_field(self) -> None:
-        self._read_fields()
-        d = self._fields_draft if self._fields_draft is not None else []
-        n = len(d) + 1
-        while any(f.name == f"項目{n}" for f in d):
-            n += 1
-        d.append(SpecField(f"項目{n}", "text"))
-        self._fields_draft = d
-        self._render_fields()
-
-    def save_fields(self) -> None:
-        self._read_fields()
-        seen: set[str] = set()
-        fields = []
-        for f in self._fields_draft or []:
-            if f.name and f.name not in seen:
-                seen.add(f.name)
-                fields.append(f)
-        self._fields_draft = None
-        self.obs.do(self.tr("諸元の項目の保存"), lambda b: b.set_spec_fields(fields))
-
-    def _reset_fields(self) -> None:
-        self._fields_draft = None
-        self._render_fields()
+        t = self._taxon()
+        if t is None:
+            return
+        path = list(t.path)
+        if where == "member" and self.member:
+            name = self.member
+            self.obs.do(self.tr("個体の諸元の項目の保存"), lambda b: b.set_member_fields(path, name, fields))
+        elif where == "class":
+            self.obs.do(self.tr("分類の諸元の項目の保存"), lambda b: b.set_class_fields(path, fields))
 
     # ---- showing -------------------------------------------------------------
 
@@ -1142,7 +1102,7 @@ class TaxonomyDock(PluginDock):
 
             def member_hit(t: Taxon, m: str) -> bool:
                 said = t.member(m)
-                words = [m, *member_names(t, m, book.spec_fields), *((said.specs or {}).values()), said.note or ""]
+                words = [m, *member_names(t, m, book.known_fields()), *((said.specs or {}).values()), said.note or ""]
                 return any(q in w.lower() or (qn and qn in same_name(w)) for w in words)
 
             hits = {kind_of(t.path): [m for m in t.members or [] if member_hit(t, m)] for t in taxa} if q else {}
@@ -1202,7 +1162,7 @@ class TaxonomyDock(PluginDock):
                         row.setForeground(1, teal)
                         row.setData(0, KIND_ROLE, kind)
                         row.setData(0, MEMBER_ROLE, m)
-                        others = member_names(t, m, book.spec_fields)
+                        others = member_names(t, m, book.known_fields())
                         tip = f"{kind} の個体「{m}」" + (f"（別名: {'、'.join(others)}）" if others else "")
                         if said.note:
                             tip += f"\n{said.note}"
@@ -1227,8 +1187,6 @@ class TaxonomyDock(PluginDock):
         finally:
             self._rendering = False
         self._render_detail()
-        if self.fields_box.is_open():
-            self._render_fields()
 
     def _render_detail(self) -> None:
         book = self.book
@@ -1286,10 +1244,8 @@ class TaxonomyDock(PluginDock):
         while self.specs_form.rowCount():
             self.specs_form.removeRow(0)
         inherited = specs_at(taxa, path)
-        fields = [f for f in book.spec_fields if f.offered(path, False) or f.name in (t.specs or {})]
-        extra = [k for k in (t.specs or {}) if not any(f.name == k for f in book.spec_fields)]
         self._spec_inputs = {}
-        for f in [*fields, *(SpecField(k, "text") for k in extra)]:
+        for f, tip in self._spec_rows(book.fields_for(path), t.specs or {}):
             box = QLineEdit((t.specs or {}).get(f.name, ""))
             above = inherited.get(f.name)
             if above and kind_of(above[1]) != kind_of(path):
@@ -1298,10 +1254,12 @@ class TaxonomyDock(PluginDock):
             elif f.type == "list":
                 box.setPlaceholderText("読点区切り")
             box.returnPressed.connect(self.apply)
-            self.specs_form.addRow(f"{f.name}（{f.unit}）" if f.unit else f.name, box)
+            self.specs_form.addRow(self._spec_label(f, tip), box)
             self._spec_inputs[f.name] = box
         if not self._spec_inputs:
-            self.specs_form.addRow(QLabel(self.tr("項目なし（下の「諸元の項目」で追加）")))
+            self.specs_form.addRow(QLabel(self.tr("項目なし（「項目の追加・整理…」で追加）")))
+        n = len(t.fields or [])
+        self.class_fields_button.setText(self.tr("項目の追加・整理…（この分類 {n}）").format(n=n) if n else self.tr("項目の追加・整理…"))
         # Photos: its own (× takes one away), or those of a class above.
         self.photo_layout.clear()
         own = list(t.photos or [])
@@ -1323,6 +1281,27 @@ class TaxonomyDock(PluginDock):
         plan, _at = plan_at(taxa, path)
         self._count_tabs(self.form_tabs, [0, sum(bool(str(v).strip()) for v in (t.specs or {}).values()),
                                           len(plan.recorded()) if plan is not None else 0, len(own or above_photos)])
+
+    def _spec_rows(self, used: list, values: dict) -> list[tuple[SpecField, str]]:
+        """
+        The rows of a 諸元 tab: the fields used there (where each is set in
+        its tip), then the values of fields not used there (taken off, or
+        set nowhere): kept, so shown as text.
+        """
+        rows = [(x.field, where_tip(x)) for x in used]
+        names = {x.field.name for x in used}
+        known = {f.name for f in self.book.known_fields()} if self.book is not None else set()
+        for k in values:
+            if k not in names:
+                tip = self.tr("ここでは使わない項目（入っている値）") if k in known else self.tr("どの項目にもない値（取り込みなどで入ったもの）")
+                rows.append((SpecField(k, "text"), tip))
+        return rows
+
+    @staticmethod
+    def _spec_label(f: SpecField, tip: str) -> QLabel:
+        label = QLabel(f"{f.name}（{f.unit}）" if f.unit else f.name)
+        label.setToolTip(tip)
+        return label
 
     def _render_member(self, t: Taxon, name: str) -> None:
         """The chosen known individual's form: its own values, the class's faintly where it says nothing."""
@@ -1354,11 +1333,10 @@ class TaxonomyDock(PluginDock):
         while self.member_specs_form.rowCount():
             self.member_specs_form.removeRow(0)
         inherited = member_specs_at(taxa, path, name)
-        fields = [f for f in book.spec_fields if f.name != ALIAS_FIELD and (f.offered(path, True) or f.name in own)]
-        extra = [k for k in own if k != ALIAS_FIELD and not any(f.name == k for f in book.spec_fields)]
         self._member_spec_inputs = {}
         orgs = self.member_org.usable()
-        for f in [*fields, *(SpecField(k, "text") for k in extra)]:
+        for f, tip in self._spec_rows([x for x in book.fields_for(path, name) if x.field.name != ALIAS_FIELD],
+                                      {k: v for k, v in own.items() if k != ALIAS_FIELD}):
             if f.name == AFFILIATION and orgs and not own.get(f.name):
                 continue  # 組織 below
             box = QLineEdit(own.get(f.name, ""))
@@ -1374,10 +1352,13 @@ class TaxonomyDock(PluginDock):
                 # Written before (2026-11-30: not a default item now), shown as it is: the organisation is the link below.
                 box.setReadOnly(True)
                 box.setToolTip(self.tr("前に文字で書いた所属（読むだけ）。組織は下の「組織」で紐付ける"))
-            self.member_specs_form.addRow(f"{f.name}（{f.unit}）" if f.unit else f.name, box)
+            self.member_specs_form.addRow(self._spec_label(f, tip), box)
             self._member_spec_inputs[f.name] = box
         if not self._member_spec_inputs:
-            self.member_specs_form.addRow(QLabel(self.tr("項目なし（下の「諸元の項目」で追加）")))
+            self.member_specs_form.addRow(QLabel(self.tr("項目なし（「この個体の項目…」で追加）")))
+        n = len(said.fields or [])
+        self.member_fields_button.setText(self.tr("この個体の項目…（{n}）").format(n=n) if n else self.tr("この個体の項目…"))
+        self.member_fields_button.setEnabled(kept)
         for w in (self.member_alias_input, self.member_note_input, self.member_photos_box):
             w.setEnabled(kept)
         self.member_note_input.setPlainText(said.note or "")

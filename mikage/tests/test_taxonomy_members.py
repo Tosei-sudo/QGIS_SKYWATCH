@@ -97,17 +97,16 @@ class TestMembers:
         assert find(taxa, IZUMO).members == ["くまの"]
         assert "出雲" not in (find(taxa, IZUMO).member_info or {})
 
-    def test_a_specification_field_is_for_classes_individuals_or_both_and_may_be_for_some_roots(self):
+    def test_a_specification_field_is_for_classes_individuals_or_both(self):
         problems: list[str] = []
-        fields = spec_fields_of(["全長", {"name": "番号", "use": "member"}, {"name": "排水量", "use": "class", "roots": ["船舶"]},
-                                 {"name": "x", "use": "?"}], problems)
+        fields = spec_fields_of(["全長", {"name": "番号", "use": "member"}, {"name": "排水量", "use": "class"},
+                                 {"name": "x", "use": "?"}, {"name": "y", "off": True}], problems)
         assert [f.to_json() for f in fields] == [{"name": "全長", "type": "text"}, {"name": "番号", "type": "text", "use": "member"},
-                                                 {"name": "排水量", "type": "text", "use": "class", "roots": ["船舶"]},
-                                                 {"name": "x", "type": "text"}]
-        assert problems == ["specFields[3].use は both・class・member のいずれかで指定"]
+                                                 {"name": "排水量", "type": "text", "use": "class"}, {"name": "x", "type": "text"}]
+        assert problems == ["specFields[3].use は both・class・member のいずれかで指定", "specFields[4].off は分類・個体の項目（fields）だけで指定"]
         number, tonnage = fields[1], fields[2]
-        assert number.offered(["船舶"], True) and not number.offered(["船舶"], False)
-        assert tonnage.offered(["船舶", "いずも型"], False) and not tonnage.offered(["航空機"], False)
+        assert number.used_by(True) and not number.used_by(False)
+        assert tonnage.used_by(False) and not tonnage.used_by(True)
         assert [f.name for f in DEFAULT_SPEC_FIELDS if f.use == "member"] == ["番号", "拠点", "状態"]
 
     def test_the_table_of_individuals_is_set_beside_the_classification_table(self):
@@ -336,8 +335,8 @@ class TestTable:
         assert "いずもの別名 DDH-183、Izumo" in changes.changes and "かがの番号 184 → 185" in changes.changes
         assert "行 4 の個体の別名・諸元は使わない（個体が 2 つ以上。1 行に 1 個体で）" in changes.notes
         assert "行 5 の個体の別名・諸元は使わない（既知の個体が空欄）" in {c.kind: c for c in p.classes}["船舶 > ひゅうが型"].notes
-        # The new field is for individuals.
-        assert [(f.name, f.type, f.use) for f in p.spec_fields[-1:]] == [("母港", "text", "member")]
+        # The new field is for individuals, the 大分類's (the rows are under 船舶 alone).
+        assert [(f.name, f.type, f.use) for f in find(p.taxa, ["船舶"]).fields] == [("母港", "text", "member")]
         # Replacing: a blank clears the individual's value.
         _, p = self.plan([["船舶", "いずも型", "かが", "", "", "185", ""]], mode="replace")
         assert find(p.taxa, IZUMO).member("かが").specs == {"番号": "185", "全長": "250"}
