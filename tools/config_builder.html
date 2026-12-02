@@ -869,6 +869,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "created",
   "updated",
   "satellite",
+  "sensorKind",
   "quantity",
   "aiSource",
   "aiLayer",
@@ -899,6 +900,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "places.en",
   "countryName.en",
   "note.en",
+  "sensorKind.en",
   "item",
   "buildingId",
   "buildingName",
@@ -950,12 +952,14 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "places",
   "area",
   "rule",
-  "confidence"
+  "confidence",
+  "satellite"
  ],
  "alertListObjects": [
   "places",
   "area",
-  "rule"
+  "rule",
+  "satellite"
  ],
  "alertPlaceSources": [
   "place",
@@ -1664,6 +1668,16 @@ function checkObjectKey(what, key, src, at, p) {
     if (!K.alertLevelKeys.includes(key) && !extra.has(key.toLowerCase())) p.push(`${at}: ${src} は確度に「${key}」がないので常に空（${K.alertLevelKeys.join("・")} か確度に書いたキー）`);
     return;
   }
+  if (what === "satellite") {
+    // 衛星カタログ（satelliteCatalogs）の行: 記録の衛星名を衛星名の対応表で読み替えて結んだ衛星の属性。
+    const cats = Array.isArray(state.satelliteCatalogs) ? state.satelliteCatalogs.filter(isObj) : [];
+    if (!cats.length) { p.push(`${at}: ${src} は satelliteCatalogs（衛星カタログ）がないので常に空`); return; }
+    const roles = cats.reduce((o, c) => ({ ...o, ...(isObj(c.fields) ? c.fields : {}) }), {});
+    if (["name", "id", "series", "kind"].includes(key) || key in roles) return;
+    if (Object.values(roles).some((n) => typeof n === "string" && n.toLowerCase() === key.toLowerCase())) return;
+    p.push({ warn: true, text: `${at}: ${src} の「${key}」は衛星カタログの役割（${["name", "id", "series", "kind", ...Object.keys(roles).filter((k) => !["name", "id", "series", "kind"].includes(k))].join("・")}）でも設定の属性名でもない。衛星カタログにこの名前の属性がなければ空（プラグインは「抽出」のときに衛星カタログの属性と照らして知らせる）` });
+    return;
+  }
   const layer = K.alertObjectLayers[what];
   const v = (state.alertReports || {})[layer.key];
   if (v === undefined || v === null || v === false || v === "") { p.push(`${at}: ${src} は ${layer.label}がないので常に空`); return; }
@@ -1967,6 +1981,7 @@ const SPEC = [
         L("words", "文で読む言葉", { ph: "IR, 赤外, 熱赤外, サーマル", help: "ミカゲと話すの画像検索・依頼文から下書きで、この種別と読む言葉（名前も読む）" }),
         B("daylight", "日中のみ撮像", { help: "true: 撮像計画の日照条件の対象・依頼の時間帯「夜」には使わない（光学）。false: 夜も撮像（SAR・熱赤外）" }),
         B("clouds", "雲があると写らない", { help: "true: 雲量予報・実施しない雲量の対象（光学・IR）。false: 雲を通して撮像（SAR。干渉ペアの対象）" }),
+        T("en", "英語の名前", { ph: "Thermal IR", help: "通報の項目 sensorKind.en に書く名前。書かなければ 光学は Optical・SAR は SAR・IR は IR、ほかは英数字の名前ならその名前（日本語の名前は空）" }),
       ], { title: (it) => it.name || "種別" }) },
     { key: "satelliteCatalogs", label: "衛星カタログ（TLE）", doc: "撮像計画", help: "衛星の TLE と諸元。fields に tle か tle1＋tle2 が必須。",
       field: I("satelliteCatalogs", "衛星カタログ", [
@@ -2131,7 +2146,7 @@ const SPEC = [
         I("formats", "フォーマット", [
           T("name", "名前", { req: true, help: "メニューに出す名前（通報テーブルの REPORT_NAME）" }),
           J("fields", "項目と順番", { ph: '["imageTime", { "source": "kind", "level": 1 }, "objectName", { "source": ["lat", "lon"], "format": "dms" }, { "source": "place", "fallback": ["lat", "lon"] }, { "text": "固定" }]',
-            help: "項目名か { source, format, timeZone, digits, level, map, empty, prefix, suffix, omitEmpty, join, fallback, placeKinds }、固定の文字は { text }。日時の項目は format でその項目だけの書式（%Y/%m/%d で日付だけ、%H:%M で時刻だけ）、timeZone でその項目だけのタイムゾーン（UTC など）。lat・lon は format で度分秒: dms（35°26'31\"N）・dm（35°26.51'N）か {d}・{dd}・{m}・{mm}・{s}・{ss}・{h}（N S E W）・{hj}（北緯・東経…）・{sign} の書式（{dd}{mm}{ss}{h} で 352631N）、digits はいちばん小さい単位の小数の桁。1 つの項目に複数の値: source を配列に（[\"lat\", \"lon\"]、間は join、既定は空白。名前には format・digits などが合うものだけ効く）、項目そのものを配列にしても同じ。fallback は値が空のときに代わりに書く項目（{ \"source\": \"place\", \"fallback\": [\"lat\", \"lon\"] } で地名がなければ座標。fallback の中にも fallback 可）。当てはまったものの属性: country.属性名（国）・place.属性名（いちばん小さい地名）・places.属性名（含む地名すべて）・area.属性名（ジオフェンス）・rule.属性名（合った条件）・confidence.キー（確度。設定の確度に書いたキー）。属性名は fields の役割（country.code・country.name・place.kind など）か、レイヤーの属性名そのもの（country.ISO_A3。大文字小文字は問わない）。.en は英語名（nameEn の役割）、confidence.en は確度の en。ないものは空。読むレイヤーの設定がないもの・どの確度にもないキーはここでも問題に、役割でも設定の属性名でもない名前は注意に（レイヤーの属性はここでは読めない。プラグインが「抽出」のときにレイヤーの属性と照らして知らせる）。empty は値が空のとき（fallback も空のとき）の文字、prefix・suffix は値があるときだけ前後に付ける、omitEmpty: true で空なら区切りごと省く、join は複数の値・名前の並び（" + K.alertListSources.join("・") + "）の間の文字。placeKinds は地名の項目（place・placeKind・places・.en・place.属性名・places.属性名）をその種類（地名の KIND の値）の地名だけから選ぶ: { \"source\": \"place\", \"placeKinds\": \"港\" } と { \"source\": \"place\", \"placeKinds\": \"桟橋\" } で港と桟橋を別の項目に（重なっていても、それぞれの種類でいちばん小さいもの）。項目: " + K.alertSources.join("・") }),
+            help: "項目名か { source, format, timeZone, digits, level, map, empty, prefix, suffix, omitEmpty, join, fallback, placeKinds }、固定の文字は { text }。日時の項目は format でその項目だけの書式（%Y/%m/%d で日付だけ、%H:%M で時刻だけ）、timeZone でその項目だけのタイムゾーン（UTC など）。lat・lon は format で度分秒: dms（35°26'31\"N）・dm（35°26.51'N）か {d}・{dd}・{m}・{mm}・{s}・{ss}・{h}（N S E W）・{hj}（北緯・東経…）・{sign} の書式（{dd}{mm}{ss}{h} で 352631N）、digits はいちばん小さい単位の小数の桁。1 つの項目に複数の値: source を配列に（[\"lat\", \"lon\"]、間は join、既定は空白。名前には format・digits などが合うものだけ効く）、項目そのものを配列にしても同じ。fallback は値が空のときに代わりに書く項目（{ \"source\": \"place\", \"fallback\": [\"lat\", \"lon\"] } で地名がなければ座標。fallback の中にも fallback 可）。当てはまったものの属性: country.属性名（国）・place.属性名（いちばん小さい地名）・places.属性名（含む地名すべて）・area.属性名（ジオフェンス）・rule.属性名（合った条件）・confidence.キー（確度。設定の確度に書いたキー）・satellite.属性名（衛星カタログのその衛星。satellite.name で衛星カタログの名前、satellite.series・satellite.RESOLUTION など。モードごとの行は join で並ぶ）。センサーの種類: sensorKind（光学・SAR・IR など satelliteKinds の名前）・sensorKind.en（英語。satelliteKinds の en）。記録の衛星名を衛星名の対応表で読み替えて衛星カタログの種別から決め、衛星名のない記録は画像カタログのセンサー（satellite にも入る）、衛星カタログにない名前は名前の文字から（TerraSAR-X は SAR）。属性名は fields の役割（country.code・country.name・place.kind など）か、レイヤーの属性名そのもの（country.ISO_A3。大文字小文字は問わない）。.en は英語名（nameEn の役割）、confidence.en は確度の en。ないものは空。読むレイヤーの設定がないもの・どの確度にもないキーはここでも問題に、役割でも設定の属性名でもない名前は注意に（レイヤーの属性はここでは読めない。プラグインが「抽出」のときにレイヤーの属性と照らして知らせる）。empty は値が空のとき（fallback も空のとき）の文字、prefix・suffix は値があるときだけ前後に付ける、omitEmpty: true で空なら区切りごと省く、join は複数の値・名前の並び（" + K.alertListSources.join("・") + "）の間の文字。placeKinds は地名の項目（place・placeKind・places・.en・place.属性名・places.属性名）をその種類（地名の KIND の値）の地名だけから選ぶ: { \"source\": \"place\", \"placeKinds\": \"港\" } と { \"source\": \"place\", \"placeKinds\": \"桟橋\" } で港と桟橋を別の項目に（重なっていても、それぞれの種類でいちばん小さいもの）。項目: " + K.alertSources.join("・") }),
           T("delimiter", "区切り文字", { ph: "|", help: "タブは \\t（JSON の \"\\t\"）" }), T("escape", "値の中の区切り文字・改行の置き換え", { ph: "空白" }),
           TJ("header", "ヘッダー", { ph: "【注目】{date} {count}件", help: "文字列か行の配列。{date}・{now:%Y%m%d}・{count}・{name}・{user}。@ のあとにタイムゾーンでそのゾーン（{now:%H:%M@UTC}・{date@UTC}）" }),
           TJ("footer", "フッター", { ph: "以上" }),

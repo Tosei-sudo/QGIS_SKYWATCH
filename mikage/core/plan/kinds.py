@@ -11,7 +11,7 @@ Each kind says whether it images only in daylight (`daylight`: the imaging plan'
 request) and whether clouds hide the ground from it (`clouds`: the cloud forecast, a request's 実施しない雲量,
 either-kind requests going to a satellite clouds do not stop). A kind clouds do not stop is a radar (SAR: the
 interferometric pairs, its satellites' `sar`). Its `words` are what sentences call it (ミカゲと話す's 画像検索, a
-request's text).
+request's text). Its `en` is its name in English (通報's `sensorKind.en`, 2026-12-02: Optical・SAR・IR).
 
 Without the key: 光学, SAR and IR (thermal infrared: by night too, not through clouds).
 
@@ -69,6 +69,8 @@ class SatelliteKind:
     daylight: bool = True
     #: Clouds hide the ground from it (cloud forecasts, 実施しない雲量).
     clouds: bool = True
+    #: Its name in English (通報's `sensorKind.en`; "" when it has none).
+    en: str = ""
 
     @property
     def radar(self) -> bool:
@@ -95,13 +97,14 @@ def _pattern(words: Sequence[str], loose: bool = False) -> re.Pattern:
 
 
 _OPTICAL = SatelliteKind(
-    "光学", None, ("光学", "可視", "可視光", "optical", "パンクロ", "マルチスペクトル", "カラー画像"), daylight=True, clouds=True)
+    "光学", None, ("光学", "可視", "可視光", "optical", "パンクロ", "マルチスペクトル", "カラー画像"), daylight=True, clouds=True,
+    en="Optical")
 _SAR = SatelliteKind(
     "SAR", re.compile(r"SAR|radar|レーダ", re.IGNORECASE), ("SAR", "レーダー", "レーダ", "合成開口", "合成開口レーダー", "radar"),
-    daylight=False, clouds=False)
+    daylight=False, clouds=False, en="SAR")
 _IR = SatelliteKind(
     "IR", re.compile(r"赤外|サーマル|(?<![A-Za-z])(?:T|LW|MW)?IR(?![A-Za-z])|thermal|infrared", re.IGNORECASE),
-    ("IR", "赤外", "赤外線", "熱赤外", "熱赤外線", "サーマル", "thermal", "infrared"), daylight=False, clouds=True)
+    ("IR", "赤外", "赤外線", "熱赤外", "熱赤外線", "サーマル", "thermal", "infrared"), daylight=False, clouds=True, en="IR")
 #: The kinds without `satelliteKinds`, and what a kind of one of these names takes from it when it does not say.
 BUILT_IN = (_OPTICAL, _SAR, _IR)
 
@@ -215,7 +218,7 @@ def _bool(v: Any, key: str, at: str, problems: list[str], fallback: bool) -> boo
 def satellite_kinds_of(value: Any, problems: list[str]) -> SatelliteKinds:
     """The kinds of `satelliteKinds`; the built-in ones (the reason in `problems`) when none can be used."""
     if not isinstance(value, list) or not value:
-        problems.append("satelliteKinds は種別（name・match・words・daylight・clouds）の配列で指定")
+        problems.append("satelliteKinds は種別（name・match・words・daylight・clouds・en）の配列で指定")
         return DEFAULT_KINDS
     out: list[SatelliteKind] = []
     for i, v in enumerate(value):
@@ -253,10 +256,18 @@ def satellite_kinds_of(value: Any, problems: list[str]) -> SatelliteKinds:
         else:
             problems.append(f"{at} の words は文字列の配列で指定")
             listed = tuple(base.words) if base is not None else ()
+        # English: given, else the built-in kind's, else a latin name itself (「EO」); none for 「熱赤外」.
+        en = base.en if base is not None else (name if name.isascii() else "")
+        given_en = v.get("en")
+        if isinstance(given_en, str):
+            en = _nfkc(given_en).strip()
+        elif given_en is not None:
+            problems.append(f"{at} の en（英語の名前）は文字列で指定")
         out.append(SatelliteKind(
             name=name, match=match, words=listed,
             daylight=_bool(v.get("daylight"), "daylight", at, problems, base.daylight if base is not None else True),
             clouds=_bool(v.get("clouds"), "clouds", at, problems, base.clouds if base is not None else True),
+            en=en,
         ))
     if not out:
         return DEFAULT_KINDS

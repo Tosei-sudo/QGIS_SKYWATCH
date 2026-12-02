@@ -702,3 +702,55 @@ def test_an_alert_logged_again_after_a_lost_answer_is_not_logged_twice(plugin):
     assert wait_for(lambda: "件を通報" in dialog.status.text())
     assert sorted(r["attributes"]["OBS_ID"] for r in log.rows) == sorted([b.id, c.id])
     assert len({r["attributes"]["BATCH_ID"] for r in log.rows}) == 1 and dock.reported >= {b.id, c.id}
+
+
+def test_the_sensor_kind_from_the_satellite_catalog_and_the_image_catalog(plugin):
+    """
+    sensorKind・satellite.<key> (2026-12-02): the record's 衛星名 through the alias table to the satellite catalog, else
+    the image catalog's sensor of its image; in 抽出 and when added by hand, said in the line's tip.
+    """
+    from dataclasses import replace
+
+    from mikage.core.obs.api import forget_satellite_rows
+
+    p, iface, dock, tmp_path = plugin
+    forget_satellite_rows()
+    fake = FakeEsri()
+    sats_url = "https://x/arcgis/rest/services/Satellites/FeatureServer/0"
+    aliases_url = "https://x/arcgis/rest/services/Satellites/FeatureServer/2"
+    images_url = "https://x/arcgis/rest/services/Images/FeatureServer/0"
+    sats = fake.add_layer(sats_url, FakeLayer({n: "esriFieldTypeString" for n in ("SAT_NAME", "SERIES", "SENSOR_TYPE", "TLE")}, ""))
+    tle = ("1 90001U 26901A   26280.50000000  .00000100  00000-0  40000-4 0  9990\n"
+           "2 90001  98.5700 350.5000 0001100  90.0000 270.0000 14.30820000    13")
+    sats.add({"SAT_NAME": "WorldView-3", "SENSOR_TYPE": "光学", "TLE": tle})
+    sats.add({"SAT_NAME": "ICEYE-X2", "SERIES": "ICEYE", "SENSOR_TYPE": "SAR", "TLE": tle})
+    aliases = fake.add_layer(aliases_url, FakeLayer({"SAT_NAME": "esriFieldTypeString", "ALIAS": "esriFieldTypeString"}, ""))
+    aliases.add({"SAT_NAME": "WorldView-3", "ALIAS": "WV03"})
+    images = fake.add_layer(images_url, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "SENSOR": "esriFieldTypeString"}))
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({
+        "satelliteCatalogs": [{"label": "衛星", "url": sats_url, "fields": {"name": "SAT_NAME", "series": "SERIES", "kind": "SENSOR_TYPE", "tle": "TLE"}}],
+        "satelliteAliases": {"url": aliases_url, "fields": {"satellite": "SAT_NAME", "alias": "ALIAS"}},
+        "imageCatalogs": [{"label": "衛星画像", "url": images_url, "imageFiles": False, "fields": {"id": "IMAGE_ID", "sensor": "SENSOR"}}],
+        "alertReports": {"notifyOnSave": False, "formats": [
+            {"name": "速報", "fields": ["objectName", "satellite", {"source": "sensorKind", "empty": "不明"}, "sensorKind.en", "satellite.name"]}]},
+    }), encoding="utf-8")
+    settings.set_config_source(str(config))
+    p.context.esri = lambda: EsriClient(fake)
+    p.context.reload()
+    a = dock.book.add(139.7, 35.6, object="船A", kind="船舶", activity="航行")
+    assert a is not None and not a.satellite
+    images.add({"IMAGE_ID": a.image_id, "SENSOR": "WV03"})
+    dialog = dock.open_alerts()
+    dialog.pick()
+    assert wait_for(lambda: dialog.status.text().startswith("1 件を抽出"))
+    # No 衛星名 on the record: the image catalog's WV03, WorldView-3 by the alias table, 光学 by the satellite catalog.
+    assert dialog.lines_table.item(0, 1).text() == "船A|WV03|光学|Optical|WorldView-3"
+    assert "センサー: 光学（WV03・画像カタログ）" in dialog.lines_table.item(0, 1).toolTip()
+    dialog.items = []
+    dialog.add_records([replace(a, id="other", satellite="ICEYE-X27")])
+    assert wait_for(lambda: "手動で 1 件を追加" in dialog.status.text())
+    # Its own 衛星名: of the series ICEYE in the satellite catalog.
+    assert dialog.lines_table.item(0, 1).text() == "船A|ICEYE-X27|SAR|SAR|ICEYE-X2"
+    assert "センサー: SAR（ICEYE-X27）" in dialog.lines_table.item(0, 1).toolTip()
+    forget_satellite_rows()
