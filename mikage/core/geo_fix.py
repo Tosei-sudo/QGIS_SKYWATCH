@@ -52,8 +52,9 @@ class LookGeometry:
     """
     How the satellite saw the ground: `toward`, the direction from the ground
     to the satellite (degrees clockwise from north); the incidence angle
-    (degrees from the vertical), or `near` and `far` across the image's
-    columns (range) when it varies so; where it was found.
+    (degrees from the vertical), or `near` and `far` across the image's range
+    (its columns for most SAR images, its rows for ICEYE's) when it varies so;
+    where it was found.
     """
     toward: float
     incidence: float
@@ -62,7 +63,7 @@ class LookGeometry:
     source: str = ""
 
     def incidence_at(self, fraction):
-        """The incidence angle at a fraction (0 first column … 1 last) across the image (an array too)."""
+        """The incidence angle at a fraction (0 near range … 1 far) across the image (an array too)."""
         if self.near is None or self.far is None:
             return np.full(np.shape(fraction), self.incidence, dtype=np.float64) if np.ndim(fraction) else self.incidence
         f = np.clip(fraction, -0.25, 1.25)
@@ -99,6 +100,24 @@ def _angles(text: str, word: str) -> list[tuple[str, float]]:
     return out
 
 
+def azimuth_from_text(text: str) -> Optional[float]:
+    """
+    The direction from the ground to the satellite (degrees clockwise from
+    north) when the metadata says it outright: SICD's AzimAng, or STAC's
+    `view:azimuth` (ICEYE's files carry it in ICEYE_PROPERTIES); None when
+    it does not.
+    """
+    if not text:
+        return None
+    for key, value in _angles(text, "azimang"):
+        if 0 <= value <= 360:
+            return value % 360
+    m = re.search(r"view:azimuth[\"'\s:=>]{1,6}(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", text, re.IGNORECASE)
+    if m and -360 <= float(m.group(1)) <= 360:
+        return float(m.group(1)) % 360
+    return None
+
+
 def _side(text: str) -> Optional[str]:
     """'R' or 'L': which side of its track the radar looked to, when the text says."""
     m = re.search(r"(?:look_?side|side_?of_?track|antenna_?pointing|look_?direction|pointing|observation_?direction)"
@@ -131,14 +150,19 @@ def look_side(text: str) -> Optional[str]:
 def heading_from_text(text: str, lat: Optional[float] = None) -> Optional[float]:
     """
     The satellite's way over the ground (degrees clockwise from north) as the
-    metadata text says: a heading or track angle, else the pass direction
-    (ascending, descending) at `lat`; None when it says neither.
+    metadata text says: a heading or track angle; else the direction to the
+    satellite it says outright (`azimuth_from_text`) turned 90° to the side
+    the radar looked from, when it says the side; else the pass direction
+    (ascending, descending) at `lat`; None when it says none of them.
     """
     if not text:
         return None
     for key, value in _angles(text, "heading") + _angles(text, "track_?angle"):
         if -360 <= value <= 360 and "sun" not in key:
             return value % 360
+    toward, side = azimuth_from_text(text), _side(text)
+    if toward is not None and side is not None:
+        return (toward + (-90 if side == "L" else 90)) % 360
     direction = _pass(text)
     if direction is not None and lat is not None:
         return heading_of_pass(direction, lat)
@@ -170,11 +194,7 @@ def look_from_text(text: str, lat: Optional[float] = None) -> Optional[LookGeome
         centre = (near + far) / 2
     if centre is None:
         return None
-    toward = None
-    for key, value in _angles(text, "azimang"):
-        if 0 <= value <= 360:
-            toward = value % 360
-            break
+    toward = azimuth_from_text(text)
     if toward is None:
         heading = None
         for key, value in _angles(text, "heading") + _angles(text, "track_?angle"):

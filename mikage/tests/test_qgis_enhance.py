@@ -138,6 +138,47 @@ def test_single_band_gray_and_the_map_render(tmp_path):
     assert not job.errors()
 
 
+def gcp_tif(path, w=120, h=90, turn=30.0, value=200):
+    """An image placed by GCPs only, turned `turn`° (as an ICEYE quicklook: no no-data value), all one value."""
+    import math
+
+    from osgeo import osr
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), w, h, 1, gdal.GDT_Byte)
+    ds.GetRasterBand(1).WriteArray(np.full((h, w), value, dtype=np.uint8))
+    a = math.radians(turn)
+
+    def place(c, r):
+        u, v = (c - w / 2) * 0.0001, -(r - h / 2) * 0.0001
+        return 139.7 + u * math.cos(a) - v * math.sin(a), 35.6 + u * math.sin(a) + v * math.cos(a)
+
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(4326)
+    ds.SetGCPs([gdal.GCP(*place(w * i / 4, h * j / 4), 0, w * i / 4, h * j / 4) for i in range(5) for j in range(5)],
+               srs.ExportToWkt())
+    ds = None
+    return str(path)
+
+
+def test_a_turned_image_placed_by_gcps_is_not_drawn_in_a_black_box(tmp_path):
+    # tsudo 2026-12-02: ICEYE looked turned wrong on the map. QGIS warps an image placed by GCPs (or RPC)
+    # without a no-data value with an alpha band, 0 in the north-up box around the turned image: the
+    # correction drew those pixels black (and counted them in its stretch).
+    layer = layer_of(gcp_tif(tmp_path / "turned.tif"))
+    assert layer.bandCount() == 2 and er.alpha_band(layer.dataProvider()) == 2
+    assert er.picture_bands(layer) == 1 and er.default_settings(layer).bands == (1,)
+    r = er.apply(layer, er.default_settings(layer))
+    ext = layer.extent()
+    rgba = draw(r, ext, 120, 90)
+    # The box's corners are outside the turned image: clear, not black.
+    for y, x in ((0, 0), (0, 119), (89, 0), (89, 119)):
+        assert rgba[y, x, 3] == 0
+    assert rgba[45, 60, 3] == 255
+    # Only the image's own pixels make the statistics: its one value, the bands read say so.
+    bands, valid = er.read_bands(layer.dataProvider(), (1,), ext, 120, 90)
+    assert not valid[0, 0] and valid[45, 60]
+    assert set(np.unique(bands[0][valid])) == {200}
+
+
 def test_project_keeps_qgis_renderer_and_the_correction(tmp_path):
     rng = np.random.default_rng(3)
     path = write_tif(tmp_path / "r.tif", [rng.normal(3000, 200, (40, 40)).astype(np.uint16) for _ in range(3)], gdal.GDT_UInt16)

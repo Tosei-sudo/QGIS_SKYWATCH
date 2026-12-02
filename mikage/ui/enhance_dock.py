@@ -657,7 +657,7 @@ class EnhanceDock(PluginDock):
                 tuple(s.bands) if self._same else len(s.bands), json.dumps(s.color, sort_keys=True))
 
     def _fill_bands(self, layer, bands) -> None:
-        n = layer.bandCount() if layer is not None else 0
+        n = er.picture_bands(layer) if layer is not None else 0
         shown = list(bands) * 3 if len(bands) == 1 else list(bands)
         for i, combo in enumerate(self.band_combos):
             combo.clear()
@@ -671,7 +671,7 @@ class EnhanceDock(PluginDock):
 
     def bands(self) -> tuple:
         """The bands shown: three for R, G, B, or one (gray) when there is one band or the same band thrice."""
-        if self.layer is None or self.layer.bandCount() < 2:
+        if self.layer is None or er.picture_bands(self.layer) < 2:
             return (1,)
         chosen = tuple(int(c.currentData() or 1) for c in self.band_combos)
         return chosen[:1] if len(set(chosen)) == 1 else chosen
