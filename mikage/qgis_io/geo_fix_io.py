@@ -206,6 +206,29 @@ class Base:
             return None
         return float(lon[ok].min()), float(lat[ok].min()), float(lon[ok].max()), float(lat[ok].max())
 
+    def range_axis(self, toward: float) -> tuple[str, bool]:
+        """
+        The image's axis across the track, "x" (columns: most SAR images) or
+        "y" (rows: ICEYE's, the satellite at the top), whichever runs most
+        nearly along the look at the middle, and whether it runs away from
+        the satellite (`toward`: from the ground to it), the far range last.
+        """
+        cx, cy = self.width / 2, self.height / 2
+        dx, dy = max(1.0, self.width / 100), max(1.0, self.height / 100)
+        lon, lat = self.ground(np.array([cx - dx, cx + dx, cx, cx]), np.array([cy, cy, cy - dy, cy + dy]))
+        if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
+            return "x", True
+        c = math.cos(math.radians(float(np.mean(lat))))
+        away = (-math.sin(math.radians(toward)), -math.cos(math.radians(toward)))
+
+        def along(i: int) -> float:
+            east, north = (lon[i + 1] - lon[i]) * M_LON * c, (lat[i + 1] - lat[i]) * M_LAT
+            length = math.hypot(east, north)
+            return (east * away[0] + north * away[1]) / length if length else 0.0
+
+        ax, ay = along(0), along(2)
+        return ("x", ax >= 0) if abs(ax) >= abs(ay) else ("y", ay >= 0)
+
     def column_direction(self) -> Optional[float]:
         """For a file placed by GCPs: the direction to the satellite, against the columns' way on the ground."""
         cx, cy = self.width / 2, self.height / 2
@@ -344,6 +367,8 @@ class Model:
         self.shift = (float(shift[0]), float(shift[1]))
         self.look = look
         self.terrain = bool(fix.terrain and heights is not None and (base.how == "rpc" or look is not None))
+        #: The image's range axis and whether the far range is last (incidence from near to far along it).
+        self._range = base.range_axis(look.toward) if look is not None and look.near is not None else ("x", True)
         box = base.footprint()
         if box is None:
             raise GeoFixError("画像の範囲が求められない", code="E508")
@@ -362,11 +387,18 @@ class Model:
     def _towards(self, lon, lat, x, y, h):
         """The terrain's move (east, north metres) of places shown at pixels x, y, h their DEM height; 0 where unknown."""
         look = self.look
-        inc = np.radians(np.clip(look.incidence_at(np.asarray(x) / max(1, self.base.width)), 5, 85))
+        inc = np.radians(np.clip(look.incidence_at(self._range_fraction(x, y)), 5, 85))
         d = (np.asarray(h) + self.geoid - self.base.reference_height(x, y)) / np.tan(inc)
         d = np.where(np.isfinite(d), d, 0.0)
         ue, un = look.unit()
         return d * ue, d * un
+
+    def _range_fraction(self, x, y):
+        """Where pixels are across the image's range: 0 nearest the satellite … 1 furthest."""
+        axis, far_last = self._range
+        f = np.asarray(x, dtype=np.float64) / max(1, self.base.width) if axis == "x" \
+            else np.asarray(y, dtype=np.float64) / max(1, self.base.height)
+        return f if far_last else 1.0 - f
 
     def _model_ground(self, x, y, h):
         """For pixels and their true heights: the places (WGS 84) the model takes before the tie points' correction."""

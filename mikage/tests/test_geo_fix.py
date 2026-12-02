@@ -7,9 +7,9 @@ import pytest
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
 from mikage.core.geo_fix import (
-    DEFAULT_FIX_FIELDS, GeoFix, LookGeometry, TiePoint, apply_affine, attributes_of, compass, delete_fix, describe_ground, fit_ground,
-    fit_rpc, fix_from_json, fix_of_row, heading_of_pass, kind_name, load_fixes, look_from_text, newest_for, points_of, rpc_pixel,
-    save_fix, toward_from_columns,
+    DEFAULT_FIX_FIELDS, GeoFix, LookGeometry, TiePoint, apply_affine, attributes_of, azimuth_from_text, compass, delete_fix,
+    describe_ground, fit_ground, fit_rpc, fix_from_json, fix_of_row, heading_from_text, heading_of_pass, kind_name, load_fixes,
+    look_from_text, newest_for, points_of, rpc_pixel, save_fix, toward_from_columns,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -38,6 +38,22 @@ def test_the_direction_from_a_makers_items():
     # Without an angle or without a direction: none.
     assert look_from_text("heading = 350") is None and look_from_text("incidence_angle = 35") is None
     assert look_from_text("") is None and look_from_text("incidence_angle = 135\nheading = 10") is None
+
+
+def test_the_direction_iceye_s_files_say_outright():
+    # ICEYE (GRD/SLC/CSI/QLK GeoTIFFs, 2025 on): STAC properties in ICEYE_PROPERTIES; view:azimuth is from the
+    # ground to the satellite (left-looking ascending here: the satellite east-north-east). The pass alone
+    # gave about 10° off (77.6°).
+    text = ('{"platform":"ICEYE-X55","sar:observation_direction":"left","sat:orbit_state":"ascending",'
+            '"sar:resolution_azimuth":1,"sar:looks_azimuth":2,"view:azimuth":67.663202,"view:incidence_angle":23.793023,'
+            '"iceye:incidence_angle_near":23.566281,"iceye:incidence_angle_far":24.019079}')
+    assert azimuth_from_text(text) == pytest.approx(67.663202)
+    look = look_from_text(text, lat=51.42)
+    assert look.toward == pytest.approx(67.663202) and (look.near, look.far) == (23.566281, 24.019079)
+    # Its way over the ground: the look turned to the side it says (the pass is the last resort).
+    assert heading_from_text(text, 51.42) == pytest.approx(337.663202)
+    assert heading_from_text(text.replace('"left"', '"right"'), 51.42) == pytest.approx(157.663202)
+    assert azimuth_from_text('"sar:looks_azimuth":2,"sun_azimuth":120') is None and azimuth_from_text("") is None
 
 
 def test_the_incidence_across_the_columns_and_the_compass():

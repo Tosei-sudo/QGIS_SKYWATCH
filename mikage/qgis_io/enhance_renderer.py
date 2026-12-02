@@ -302,13 +302,41 @@ def _flat(reads: list) -> Optional[tuple]:
 
 
 def default_settings(layer: QgsRasterLayer) -> EnhanceSettings:
-    """Bands 1, 2, 3 (or the first alone for fewer than three), no correction."""
+    """Bands 1, 2, 3 (or the first alone for fewer than three picture bands), no correction."""
+    return EnhanceSettings(bands=(1, 2, 3) if picture_bands(layer) >= 3 else (1,))
+
+
+def picture_bands(layer: QgsRasterLayer) -> int:
+    """The layer's bands that hold the picture: all but the alpha band QGIS's warp puts last (`alpha_band`)."""
     n = layer.bandCount()
-    return EnhanceSettings(bands=(1, 2, 3) if n >= 3 else (1,))
+    provider = layer.dataProvider()
+    return n - 1 if n > 1 and provider is not None and alpha_band(provider) == n else n
+
+
+#: GDAL's alpha band (QGIS's colour interpretation AlphaBand).
+ALPHA_BAND = 6
+
+
+def alpha_band(provider) -> int:
+    """
+    The provider's alpha band, 0 for none. QGIS shows an image placed by GCPs
+    or RPC (a SAR image in its radar's geometry, an optical L1) warped with an
+    alpha band when the file has no no-data value: 0 around the turned image,
+    in the north-up box it is read in.
+    """
+    try:
+        n = provider.bandCount()
+        return next((b for b in range(n, 0, -1) if int(provider.colorInterpretation(b)) == ALPHA_BAND), 0)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return 0
 
 
 def read_bands(provider, bands, extent: QgsRectangle, width: int, height: int, no_data=(), feedback=None) -> tuple:
-    """The picture bands as H×W arrays of their own type (float64 where unreadable) and the mask of pixels that count."""
+    """
+    The picture bands as H×W arrays of their own type (float64 where
+    unreadable) and the mask of pixels that count: not no data, and inside
+    the image where the provider has an alpha band (`alpha_band`).
+    """
     arrays = []
     valid = np.ones((height, width), dtype=bool)
     for b in bands:
@@ -326,6 +354,12 @@ def read_bands(provider, bands, extent: QgsRectangle, width: int, height: int, n
                     if block.isNoData(int(y), int(x)):
                         valid[y, x] = False
         arrays.append(a)
+    alpha = alpha_band(provider)
+    if alpha and alpha not in bands:
+        block = provider.block(alpha, extent, width, height, feedback)
+        dtype = _NUMPY.get(block.dataType())
+        if dtype is not None and not block.isEmpty():
+            valid &= np.frombuffer(bytes(block.data()), dtype=dtype, count=width * height).reshape(height, width) > 0
     valid &= valid_mask(arrays, no_data)
     return arrays, valid
 
