@@ -2,8 +2,9 @@
 種別の段ごとのボタン: the classification's levels from 大分類 down, one row
 each (the level's name, its choices, the chosen one pressed). A click picks at
 that level; a click on the pressed one clears that level and the ones below.
-A level with more than KIND_CHIPS_MAX choices is a drop-down instead. A kind
-outside the classification still shows on its level.
+A level with more than KIND_CHIPS_MAX choices is a drop-down instead, its list
+narrowed by what is typed in it once open (ui/pick_list.py SearchCombo). A
+kind outside the classification still shows on its level.
 
 Made for the record form (tsudo 2026-11-07, PR #46); the same rows are used by
 the flow's 「このモノの詳細 ▸ 種別」 and 「一括編集」's 種別 (tsudo 2026-11-25:
@@ -14,10 +15,11 @@ from __future__ import annotations
 from typing import Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QComboBox, QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ..core.obs.api import children_of, kind_of, level_name, path_of
 from .flow_layout import FlowLayout, show_now
+from .pick_list import SearchCombo
 
 #: More choices than this at a level go in a drop-down instead of buttons.
 KIND_CHIPS_MAX = 16
@@ -250,7 +252,7 @@ class KindLevels(QWidget):
         for d, (name, choices, chosen) in enumerate(levels):
             up = path[:d]
             if len(choices) > KIND_CHIPS_MAX:
-                combo = QComboBox()
+                combo = SearchCombo(f"{name}を名前で絞り込み")
                 combo.addItem(self.tr("（指定なし）"), "")
                 for c in choices:
                     combo.addItem(c, c)
