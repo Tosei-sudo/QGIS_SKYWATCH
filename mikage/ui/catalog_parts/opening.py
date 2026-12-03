@@ -49,7 +49,8 @@ class OpeningPart:
         if self.denied("catalog.record"):
             return None
         records = self.chosen() if records is None else list(records)
-        images = [i for i in (listed_image(r) for r in records) if i is not None]
+        listed = [(r, i) for r, i in ((r, listed_image(r)) for r in records) if i is not None]
+        images = [i for _r, i in listed]
         if not images:
             self.status.setText(self.tr("画像 ID のある画像を一覧で選択（Ctrl・Shift + クリックで複数）"))
             return None
@@ -57,7 +58,10 @@ class OpeningPart:
         # 「前の画像を閉じる」 (tsudo 2026-11-25: ファイルなしの画像も): those listed here before go off the list once these are on it.
         closing = self.close_previous.isChecked() and not self._keeping
         together = self._together if closing else None
-        entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
+        # The map not put back as those before go (their footprints' layers): it is turned for these next.
+        with self.orienter.holding():
+            entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
+            note = self._orient_listed(listed[0][0], dock, images[0].id) if entry is not None else ""
         if entry is None:
             self.status.setText(self.tr("観測記録は使用できない（記録の保存先が未設定）"))
             return None
@@ -78,10 +82,36 @@ class OpeningPart:
         else:
             self.last_listed = []
         if len(images) == 1:
-            self.status.setText(self.tr("{id} を観測記録へ（ファイルなし）").format(id=entry.name))
+            text = self.tr("{id} を観測記録へ（ファイルなし）").format(id=entry.name)
         else:
-            self.status.setText(self.tr("{n} 件を観測記録へ（ファイルなし）。◀ ▶ で次の画像").format(n=len(images)))
+            text = self.tr("{n} 件を観測記録へ（ファイルなし）。◀ ▶ で次の画像").format(n=len(images))
+        self.status.setText(text + ("\n" + note if note else ""))
+        #: What 「向き」 did at the last opening (kept for the status lines set after).
+        self.orient_note = note
         return entry
+
+    def _orient_listed(self, record: CatalogRecord, dock, image_id: str) -> str:
+        """
+        「向き」 for an image recorded without its file (tsudo 2026-12-03: 画像なしのカタログのときも、地図の回転だけは): the
+        map turned for its footprint's layer by its catalog's 方位角 (「投影法を画像に合わせる」 when shown: a list with
+        images that have files), fitted to it as turned; put back when that layer goes. What was done ("" for nothing).
+        """
+        layer = dock.listed_layer(image_id) if dock is not None else None
+        if layer is None or (self._together is not None and self._together_turned):
+            return ""
+        catalog = self.catalog_of(record)
+        match = self.match_crs.isChecked() and not self.match_crs.isHidden()
+        orientation = (self.orientation_box.currentData() or "north") if not self.orientation_row.isHidden() else "north"
+        canvas = self.canvas
+        before = (canvas.mapSettings().destinationCrs().authid(), canvas.rotation())
+        note = self.orienter.orient([layer], match, orientation,
+                                    found_of=lambda _layer: (record, catalog) if catalog is not None else None)
+        if self._together is not None:
+            self._together_turned = True
+        if (canvas.mapSettings().destinationCrs().authid(), canvas.rotation()) != before:
+            # (listed: the map went to its box before it was turned)
+            self.zoom_to_layers([layer])
+        return note
 
     def open_records(self, records) -> list:
         """
@@ -112,6 +142,7 @@ class OpeningPart:
         if len(groups) <= 1:
             return self.open_catalog_records(*groups[0]) if groups else []
         self._together = ([], [])
+        self._together_turned = False
         layers: list = []
         try:
             for catalog, records in groups:
@@ -119,6 +150,7 @@ class OpeningPart:
         finally:
             opened, listed = self._together
             self._together = None
+            self._together_turned = False
         if self.close_previous.isChecked() and (opened or listed):
             project = QgsProject.instance()
             close_layers([i for i in self.last_opened if i not in opened and (
@@ -174,7 +206,10 @@ class OpeningPart:
         """
         note = ""
         if layers:
-            note = self.orient_map(layers)
+            # Several catalogs' images opened together (open_records_of): the first turns the map, as the first of a catalog's.
+            if self._together is None or not self._together_turned:
+                note = self.orient_map(layers)
+                self._together_turned = self._together is not None
             # Only those opened with it on close (an image opened before it was turned on stays).
             opened_ids = [layer.id() for layer in layers]
             if self._keeping:

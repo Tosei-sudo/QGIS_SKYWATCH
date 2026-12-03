@@ -10,6 +10,12 @@ once every image it was done for has left the project; a CRS or rotation
 the person changes meanwhile (QGIS's own boxes, the north arrow) is theirs
 and is not put back. A project opened or cleared forgets it all.
 
+An image recorded without its file (「ファイルなしで記録」, tsudo 2026-12-03:
+「画像なしのカタログのときも、地図の回転だけはしてほしい」) is turned for as
+its footprint's layer (「ファイルなしの画像」): its catalog's 方位角, the map put
+back when that layer goes. `holding` keeps the map while the images before
+go and the next are listed (put back after only when none was turned for).
+
 `MapOrienter.turn` (画像補正ドック「地図の向き」, tsudo 2026-11-26): the map
 turned for one image as a button asks, its CRS changed only when it is in
 degrees; the map left as it is (and why) when the way is not known.
@@ -23,7 +29,8 @@ right corner shows where north is; a click turns the map back north up.
 from __future__ import annotations
 
 import math
-from typing import Callable, Optional
+from contextlib import contextmanager
+from typing import Callable, Iterator, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject
 from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QSize, Qt, pyqtSignal
@@ -130,6 +137,9 @@ class MapOrienter(QObject):
         #: The layers it was done for (their ids): when the last of them goes, the map is put back.
         self.layer_ids: set[str] = set()
         self._busy = False
+        #: Inside `holding`: the images it turned for gone meanwhile (the map put back after, unless turned again).
+        self._held = 0
+        self._missed = False
         #: The way up it last put the map (ORIENTATIONS' key) and the rotation for it; None when not, or turned since.
         self.way: Optional[tuple[str, float]] = None
         #: The docks holding it (`shared_orienter`).
@@ -175,6 +185,7 @@ class MapOrienter(QObject):
     def forget(self, *_args) -> None:
         self.before = None
         self.layer_ids.clear()
+        self._missed = False
 
     def _crs_changed(self) -> None:
         if not self._busy and self.before is not None:
@@ -197,7 +208,27 @@ class MapOrienter(QObject):
             return
         self.layer_ids -= set(ids)
         if not self.layer_ids and self.before is not None:
-            self.put_back()
+            if self._held:
+                self._missed = True
+            else:
+                self.put_back()
+
+    @contextmanager
+    def holding(self) -> Iterator[None]:
+        """
+        The images it turned for going meanwhile do not put the map back yet (the next are about to be turned for:
+        images recorded without their files, those before off the list first); after, it is put back only when
+        none is left.
+        """
+        self._held += 1
+        try:
+            yield
+        finally:
+            self._held -= 1
+            if not self._held:
+                missed, self._missed = self._missed, False
+                if missed and not self.layer_ids and self.before is not None:
+                    self.put_back()
 
     def put_back(self) -> None:
         """The CRS and rotation the map had before images changed them (those the person did not change since)."""

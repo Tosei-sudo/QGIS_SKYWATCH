@@ -335,6 +335,8 @@ class CatalogDock(
         #: While several catalogs' images open at once (open_records_of): the layers opened and the images listed
         #: so far, closed by none of them (those opened before close once all are).
         self._together: Optional[tuple[list[str], list[str]]] = None
+        #: Whether the map was turned for one of them already (「向き」: the first decides, as among a catalog's images).
+        self._together_turned = False
         #: While images open that must stay with those opened before (判読の練習's two images of 変化): 「前の画像を閉じる」
         #: neither closes anything for them nor counts them as 「前の画像」 (open_from_catalogs keep_previous).
         self._keeping = False
@@ -355,12 +357,12 @@ class CatalogDock(
             self.orientation_box.addItem(self.tr(ORIENTATION_LABELS[key]), key)
         self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(image_prefs.map_orientation())))
         self.orientation_box.setToolTip(self.tr(
-            "画像を開くとき、地図を回してこの向きを上に（PC ごとに記憶）\n"
+            "画像を開くとき（ファイルなしで記録するときも）、地図を回してこの向きを上に（PC ごとに記憶）\n"
             "北が上: 回さない\n"
             "撮像方向が上: 衛星から地上を見る向きを上に（衛星が画面の下。光学の斜め撮りではビルが上へ倒れて見える）\n"
             "衛星が上: 衛星を画面の上に（SAR の影が下へ伸びる）\n"
             "進行方向が上: 衛星の進む向きを上に（SAR）\n"
-            "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に探す。"
+            "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に探す（ファイルなしの画像はカタログの方位角だけ）。"
             "わからないとき・ほぼ真下から撮った光学画像は北が上のまま。開いた画像をすべて閉じると元に戻す"))
         self.orientation_box.currentIndexChanged.connect(lambda _i: image_prefs.set_map_orientation(self.orientation_box.currentData()))
         #: Puts the map in the image's CRS and turns it, and back when those images close (ui/map_orient.py; shared with 画像補正).

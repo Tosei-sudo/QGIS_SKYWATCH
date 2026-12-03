@@ -34,6 +34,9 @@ class ObservationsPort(Protocol):
     def unlist_catalog_images(self, image_ids: Sequence[str]) -> int:
         """Images listed without their files taken off the list, their records kept (「前の画像を閉じる」): how many were on it."""
 
+    def listed_layer(self, image_id: str) -> Any:
+        """The footprint's layer of an image listed without its file (「ファイルなしの画像」; the catalog's 「向き」), None for none."""
+
     def with_records(self, ids: Sequence[str], then: Callable[[], Any]) -> bool:
         """True when those records are read; else read first, `then` once they are."""
 

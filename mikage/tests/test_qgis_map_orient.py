@@ -3,7 +3,8 @@
 qgis_io/map_view_io.py): opening an image puts the map in its CRS and turns
 it so the way it was taken is up; closing the images puts it back; the
 north arrow; a turned map's 「開いた画像へ移動」 and 「表示範囲」; the options
-one to a row under the buttons. 画像補正ドック「地図の向き」 (tsudo,
+one to a row under the buttons; images recorded without their files turned
+for by their catalog's 方位角 (tsudo, 2026-12-03). 画像補正ドック「地図の向き」 (tsudo,
 2026-11-25/26; ui/orient_row.py): its icon buttons turn the map for the
 image worked on, with the catalog's orienter.
 """
@@ -143,6 +144,116 @@ def test_the_map_in_the_images_crs_turned_to_the_look_and_put_back_when_closed(o
     assert not dock.orienter.arrow.isVisibleTo(canvas)
 
 
+def _whole_in_view(canvas, box):
+    """The corners of a box (WGS 84) inside the map's view as it is turned."""
+    from qgis.core import QgsGeometry
+
+    polygon = canvas.mapSettings().visiblePolygon()
+    to_map = QgsCoordinateTransform(WGS84, canvas.mapSettings().destinationCrs(), QgsProject.instance())
+    view = QgsGeometry.fromPolygonXY([[QgsPointXY(q.x(), q.y()) for q in [*polygon, polygon[0]]]])
+    west, south, east, north = box
+    for lon, lat in ((west, south), (east, south), (east, north), (west, north)):
+        assert view.contains(QgsGeometry.fromPointXY(to_map.transform(QgsPointXY(lon, lat)))), (lon, lat)
+
+
+@pytest.fixture
+def without_files(opened, plugin):  # noqa: F811 (the fixture imported above)
+    """The catalog of `opened` without image files (`imageFiles: false`): its images recorded on without them."""
+    dock, canvas, records = opened
+    p, *_ = plugin
+    catalog = dock._shown_catalog
+    catalog.image_files = False
+    dock._show_file_buttons()
+    yield dock, canvas, records, p.api.observation_dock
+    catalog.image_files = True
+
+
+def test_images_recorded_without_their_files_turn_the_map_by_the_catalogs_azimuth(without_files):
+    """
+    tsudo 2026-12-03 (画像なしのカタログのときも、地図の回転だけはしてほしい。撮像方向を上だけはできるんじゃないかな):
+    「ファイルなしで記録」 turns the map as 「向き」 says, by the catalog's 方位角, for the footprint's layer
+    (「ファイルなしの画像」); the map goes back when that layer goes.
+    """
+    dock, canvas, records, obs = without_files
+    # (Remembered on from images with files: not used while it is not shown.)
+    dock.match_crs.setChecked(True)
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
+    entry = dock.record_without_files([records["A"]])
+    assert entry.id == "A" and not entry.file
+    footprint = obs.listed_layer("A")
+    assert footprint is not None and footprint.id() in dock.orienter.layer_ids
+    # A map in degrees: the UTM zone of the footprint's middle; the look (方位角 100° + 180°) up.
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
+    assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
+    assert dock.status.text() == "A を観測記録へ（ファイルなし）\n地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）", \
+        dock.status.text()
+    assert dock.orienter.arrow.isVisibleTo(canvas)
+    # The whole footprint in the turned view.
+    _whole_in_view(canvas, (139.6, 35.5, 139.8, 35.7))
+    # The next one, the one before off the list (「前の画像を閉じる」): turned for it, never north up in between.
+    dock.close_previous.setChecked(True)
+    dock.last_listed = ["A"]
+    rotations = []
+    canvas.rotationChanged.connect(rotations.append)
+    try:
+        dock.record_without_files([records["D"]])
+    finally:
+        canvas.rotationChanged.disconnect(rotations.append)
+    assert [i.id for i in obs.book.listed] == ["D"] and obs.listed_layer("A") is None
+    assert abs(screen_way(canvas, 140.0, 35.6, 20)) < 0.2
+    assert rotations and all(abs(r) > 1 for r in rotations), rotations
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
+    _whole_in_view(canvas, (139.9, 35.5, 140.1, 35.7))
+    # ◀ ▶ (or the list) to an image out of view on the turned map: the whole footprint shown, still turned.
+    dock.close_previous.setChecked(False)
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
+    dock.record_without_files([records["U"], records["D"]])
+    assert obs.book.current.id == "U" and abs(screen_way(canvas, 140.0, 35.6, 20)) < 0.2
+    obs.go_to("D")
+    from qgis.core import QgsRectangle
+
+    from mikage.qgis_io.geometry import from_wgs84
+
+    canvas.setExtent(from_wgs84(canvas.mapSettings().destinationCrs()).transformBoundingBox(QgsRectangle(0, 0, 1, 1)))
+    obs.go_to("U")
+    obs.show_image_area(obs.book.current)
+    _whole_in_view(canvas, (139.6, 35.6, 139.65, 35.65))
+    # Every footprint it was turned for gone (taken off by hand): the map as it was.
+    for image_id in ("U", "D"):
+        QgsProject.instance().removeMapLayer(obs.listed_layer(image_id).id())
+    assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 0
+    assert not dock.orienter.arrow.isVisibleTo(canvas)
+
+
+def test_without_their_files_the_flight_and_why_not(without_files, plugin):  # noqa: F811
+    dock, canvas, records, obs = without_files
+    *_, layer = plugin
+    # A radar (its sensor's name): right-looking, so 90° on from the satellite (260° → 350°).
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("flight"))
+    dock.record_without_files([records["R"]])
+    assert abs(screen_way(canvas, 140.0, 35.6, 350)) < 0.2
+    assert "観測の向きから" in dock.status.text()
+    QgsProject.instance().removeMapLayer(obs.listed_layer("R").id())
+    assert canvas.rotation() == 0 and canvas.mapSettings().destinationCrs() == WGS84
+    # Optical from nearly straight down: north up, said why.
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
+    dock.record_without_files([records["N"]])
+    assert canvas.rotation() == 0 and "ほぼ真下" in dock.status.text()
+    QgsProject.instance().removeMapLayer(obs.listed_layer("N").id())
+    # No 方位角 in the catalog (and no file to read): north up, said why.
+    layer.add({"IMG_ID": "Z", "ACQ": 0, "SENSOR": "S1", "OFF_NADIR": 20, "PATH": "x"}, ring(139.6, 35.5, 139.8, 35.7))
+    searched(dock)
+    z = next(r for r in dock.records if r.id == "Z")
+    assert z.azimuth is None
+    dock.record_without_files([z])
+    assert canvas.rotation() == 0 and canvas.mapSettings().destinationCrs() == WGS84
+    assert dock.status.text().split("\n")[1].startswith("地図: 北が上のまま（衛星の方位がわからない"), dock.status.text()
+    # 北が上 chosen: nothing said, nothing changed.
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
+    dock.record_without_files([records["A"]])
+    assert dock.status.text() == "A を観測記録へ（ファイルなし）" and canvas.rotation() == 0
+
+
 def test_the_satellite_up_the_flight_and_why_not(opened):
     dock, canvas, records = opened
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("satellite"))
@@ -248,11 +359,11 @@ def test_the_options_are_one_to_a_row_under_the_buttons(opened):
     tops = [o.mapTo(dock, o.rect().topLeft()).y() for o in options]
     assert tops == sorted(tops) and len(set(tops)) == len(tops)
     assert tops[0] > max(b.mapTo(dock, b.rect().bottomLeft()).y() for b in dock.buttons.values() if b.isVisible())
-    # Not shown for a catalog without image files.
+    # A catalog without image files: 「向き」 only (tsudo 2026-12-03: 地図の回転だけは), no image to match or go to.
     catalog = dock._shown_catalog
     catalog.image_files = False
     dock._show_file_buttons()
-    assert dock.match_crs.isHidden() and dock.orientation_row.isHidden()
+    assert dock.match_crs.isHidden() and dock.zoom_opened.isHidden() and not dock.orientation_row.isHidden()
     catalog.image_files = True
     dock._show_file_buttons()
 
