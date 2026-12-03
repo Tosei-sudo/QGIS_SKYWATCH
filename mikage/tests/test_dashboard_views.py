@@ -152,3 +152,140 @@ def test_record_org_follows_the_plugins_order():
     thing = _statements()["VW_OBS_THING"].rsplit("\nSELECT", 1)[1]
     for col in ("LAST_ORG_ID", "LAST_ORG_NAME", "LAST_ORG_LABEL", "LAST_ROOT_ORG_LABEL"):
         assert f"AS {col}" in thing, col
+
+
+# ---- 色・透明度（2026-12-03）-------------------------------------------------------------------------
+
+HEX = re.compile(r"'(#[0-9a-f]{6})'")
+
+
+def _final(name: str) -> str:
+    """ビューの列（最後の SELECT）。"""
+    return _statements()[name].rsplit("\nSELECT", 1)[1]
+
+
+def _expr(text: str, alias: str) -> str:
+    """最後の SELECT の、`AS alias` で終わる式（その前の列の , の後から）。"""
+    m = re.search(rf",\n((?:(?!,\n    [a-zA-Z]).)*?)\s+AS {alias},?\n", text, re.DOTALL)
+    assert m, alias
+    return m.group(1)
+
+
+def _pairs(expr: str) -> dict:
+    """DECODE・CASE の「'値', '#色'」の組。"""
+    return dict(re.findall(r"'([^'#]+)', '(#[0-9a-f]{6})'", expr))
+
+
+def _schedule_colors() -> dict:
+    """撮像予定ドック（ui/schedule_dock.py。Qt なしで読む）の STATE_COLORS を状態の言葉で。"""
+    import ast
+
+    from mikage.core.request import store
+
+    path = os.path.join(os.path.dirname(__file__), "..", "ui", "schedule_dock.py")
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    node = next(n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "STATE_COLORS")
+    return {getattr(store, k.id): v.value for k, v in zip(node.value.keys, node.value.values)}
+
+
+def test_color_columns_are_hex_texts():
+    """色の列は '#rrggbb' の文字（Pro の属性による色・Dashboards の Arcade にそのまま渡せる）。"""
+    cols = {
+        "VW_PLAN_HISTORY": ["PLAN_COLOR"], "VW_PLAN_REQUEST_DAY": ["PLAN_COLOR"], "VW_PLAN_QUOTA_USAGE": ["QUOTA_COLOR"],
+        "VW_PLAN_FIXED_POINT": ["GAP_COLOR"], "VW_OBS_RECORD": ["PLACE_COLOR", "FADE_PCT"],
+        "VW_OBS_THING": ["AGE_COLOR", "FADE_PCT"], "VW_NAMED_AREA_THING": ["FADE_PCT"],
+        "VW_NAMED_AREA_STATUS": ["PLACE_COLOR", "TREND_COLOR"], "VW_OBS_PART": ["STATE_COLOR"],
+    }
+    for name, wanted in cols.items():
+        final = _final(name)
+        for col in wanted:
+            assert re.search(rf"\b{col}\b,?\n", final), f"{name}.{col}"
+    body = "\n".join(_statements().values())  # コメントの #RRGGBB は除く
+    for literal in re.findall(r"'#[^']*'", body):
+        assert re.fullmatch(r"'#[0-9a-f]{6}'", literal), literal
+
+
+def test_plan_colors_follow_the_schedule_dock():
+    dock = _schedule_colors()
+    assert _pairs(_expr(_final("VW_PLAN_HISTORY"), "PLAN_COLOR")) == dock
+    # 依頼 × 対象日: 0 要求外・1 採用・2 不明・3 不採用・それ以外 見送り
+    day = _expr(_final("VW_PLAN_REQUEST_DAY"), "PLAN_COLOR")
+    order = dict(re.findall(r"(\d), '(#[0-9a-f]{6})'", day))
+    assert order == {"0": dock["要求外"], "1": dock["採用"], "2": dock["不明"], "3": dock["不採用"]}
+    assert day.rstrip(") ").endswith(f"'{dock['見送り']}'")
+
+
+def test_state_color_cases_mirror_the_state_cases():
+    """状態と色を別の CASE で出すものは、条件が同じ順で同じ（片方だけ直すと色がずれる）。"""
+    for name, state, color in (("VW_PLAN_QUOTA_USAGE", "QUOTA_STATE", "QUOTA_COLOR"),
+                               ("VW_PLAN_FIXED_POINT", "GAP_CLASS", "GAP_COLOR")):
+        final = _final(name)
+        whens = [re.findall(r"WHEN (.+?)\s+THEN", _expr(final, a)) for a in (state, color)]
+        assert whens[0] and whens[0] == whens[1], name
+        assert len(HEX.findall(_expr(final, color))) == len(whens[1]) + 1, name  # ELSE も色
+
+
+def test_fade_follows_the_age_classes():
+    """FADE_PCT（VW_OBS_RECORD）の区切りは VW_OBS_THING の AGE_CLASS と同じ。モノ・地名 × モノは最後の記録のもの。"""
+    record, thing = _statements()["VW_OBS_RECORD"], _statements()["VW_OBS_THING"]
+    month = re.compile(r"TRUNC\(ADD_MONTHS\(d\.TODAY, -1\), 'MM'\)\s+\+ LEAST\(.*?\) - 1 AS MONTH_AGO", re.DOTALL)
+    assert month.search(record).group(0) == month.search(thing).group(0)
+    fade = re.findall(r"WHEN o\.JST_DAY >= (.+?)\s+THEN (\d+)", _expr(_final("VW_OBS_RECORD"), "FADE_PCT"))
+    ages = re.findall(r"WHEN r\.SEEN_DATE \+ 9 / 24 >= (.+?)\s+THEN '", _expr(_final("VW_OBS_THING"), "AGE_CLASS"))
+    assert [b for b, _ in fade] == ages
+    assert [int(v) for _, v in fade] == [0, 30, 60] and "ELSE 80" in _expr(_final("VW_OBS_RECORD"), "FADE_PCT")
+    age_color = _expr(_final("VW_OBS_THING"), "AGE_COLOR")
+    assert re.findall(r"(\d+), '#", age_color) == ["0", "30", "60"] and len(HEX.findall(age_color)) == 4
+    for name in ("VW_OBS_THING", "VW_NAMED_AREA_THING"):
+        assert re.search(r"^\s+v\.FADE_PCT,$", _statements()[name], re.MULTILINE), name
+        assert re.search(r"^\s+r\.FADE_PCT$", _final(name), re.MULTILINE), name
+
+
+def test_place_color_follows_the_plugin():
+    """地名の色: 地名の COLOR → カテゴリー（とその上位）の COLOR → 既定（core/named_areas.py の area_color）。"""
+    from mikage.core import named_areas, util
+
+    record, status = _statements()["VW_OBS_RECORD"], _statements()["VW_NAMED_AREA_STATUS"]
+    cat = re.compile(r"area_cat AS \(.*?GROUP BY k\.CAT_KEY\n\)", re.DOTALL)
+    assert cat.search(record).group(0).split("\n", 2)[2] == cat.search(status).group(0).split("\n", 2)[2]
+    patterns = set(re.findall(r"REGEXP_LIKE\([^,]+, '(\^\(#[^']+)'\)", record + status))
+    assert len(patterns) == 1
+    sql_color = re.compile(patterns.pop())
+    for sample in ("#abc", "#0ea5e9", "#0ea5e980", "red", "SteelBlue", "#ab", "#abcd", "rgb(1,2,3)", "re", "a" * 31, "#0ea5e9 "):
+        assert bool(sql_color.fullmatch(sample)) == bool(util._COLOR.fullmatch(sample)), sample
+    for name in ("VW_OBS_RECORD", "VW_NAMED_AREA_STATUS"):
+        expr = _expr(_final(name), "PLACE_COLOR")
+        assert re.search(r"THEN TRIM\(TO_CHAR\(a\.COLOR\)\) END,\s+ac\.COLOR, '(#[0-9a-f]{6})'\)", expr).group(1) == \
+            named_areas.DEFAULT_COLOR, name
+    assert "CONNECT BY NOCYCLE UPPER(g.CATEGORY_ID) = UPPER(PRIOR g.PARENT_ID)" in record
+
+
+def test_trend_colors():
+    expr = _expr(_final("VW_NAMED_AREA_STATUS"), "TREND_COLOR")
+    assert set(_pairs(expr)) == {"急に増えた", "急に減った", "平常"}  # 記録なしは空（塗らない）
+
+
+def test_part_state_color_follows_the_plugin():
+    """可動部の状態の色: 平面図の色 → 決まった状態の色 → 並び順の既定 → 灰（core/obs/parts.py の color_of）。"""
+    from mikage.core.obs import parts
+
+    stmt = _statements()["VW_OBS_PART"]
+    expr = _expr(_final("VW_OBS_PART"), "STATE_COLOR")
+    own, known, order, other = re.split(r",\n\s+(?=DECODE|'#)", expr.split("COALESCE(", 1)[1])
+    assert own.strip() == "pc.OWN_COLOR"
+    assert _pairs(known) == parts.STATE_COLORS
+    assert tuple(HEX.findall(order)) == parts.DEFAULT_STATE_COLORS
+    assert re.findall(r"(\d), '#", order) == [str(i + 1) for i in range(len(parts.DEFAULT_STATE_COLORS))]
+    assert HEX.findall(other) == [parts.OTHER_STATE_COLOR]
+    # 平面図で付けた色は #RRGGBB だけ（parts._COLOR）
+    assert "REGEXP_LIKE(c.COLOR, '^#[0-9A-Fa-f]{6}$')" in stmt and parts._COLOR.pattern == "^#[0-9a-fA-F]{6}$"
+    # JSON_TABLE の列（sqlglot は照合しない）: 読む j.〜 は COLUMNS にあるもの
+    declared = set(re.findall(r"(\w+) (?:FOR ORDINALITY|VARCHAR2\(\d+\) PATH)", stmt))
+    used = set(re.findall(r"\bj\.(\w+)", stmt))
+    assert used and used <= declared, used - declared
+    # 平面図の JSON の書き方はプラグインが書くもの（plan_json）と同じ
+    plan = parts.plan_of({"parts": [{"id": "h1", "name": "ハッチ", "states": ["開", "閉"], "colors": ["#123456", ""]}]})
+    written = __import__("json").loads(parts.plan_json(plan))
+    assert set(written["parts"][0]) >= {"id", "name", "states", "colors"}
+    assert "'$.parts[*]'" in stmt and "'$.states[*]'" in stmt and "'$.colors[*]'" in stmt

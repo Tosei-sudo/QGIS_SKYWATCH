@@ -1,6 +1,6 @@
 # ArcGIS ダッシュボード（撮像計画・観測結果・地名）の構成とビュー
 
-ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 4 つ・地名系 3 つ）と、そのためのビュー 14 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。2026-12-01 に観測記録の可動部（クレーンのブームなど）の O4 と `VW_OBS_PART` を足した（tsudo「第二段階と最後まで進んで」）。
+ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 4 つ・地名系 3 つ）と、そのためのビュー 14 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。2026-12-01 に観測記録の可動部（クレーンのブームなど）の O4 と `VW_OBS_PART` を足した（tsudo「第二段階と最後まで進んで」）。2026-12-03 に、地図・リスト・表の色と古さの透明度をビューの列にした（tsudo「透明度とか色を属性から接続して公開すれば変えられるじゃん？そのための属性をビューに追加してもいいかな」。[色・透明度の列](#色透明度の列)）。
 
 | 系 | ダッシュボード | 主な読者 | 答える問い | 読むもの |
 | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 ## 撮像計画系
 
-4 つとも、出力履歴・撮像の範囲・年間上限のテーブルから作ったビューを読む。状態の言葉（採用・不明・不採用・見送り・要求外）と色は、プラグインの「撮像予定」ドックと同じ（採用 = 緑、不明 = 青、不採用 = 赤、見送り = 灰、要求外 = 紫）。
+4 つとも、出力履歴・撮像の範囲・年間上限のテーブルから作ったビューを読む。状態の言葉（採用・不明・不採用・見送り・要求外）と色は、プラグインの「撮像予定」ドックと同じ（採用 = 緑、不明 = 青、不採用 = 赤、見送り = 灰、要求外 = 紫）。色は `PLAN_COLOR` の列に入っている（[色・透明度の列](#色透明度の列)）。
 
 ### P1 撮像予定（今日・明日）
 
@@ -40,8 +40,8 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 日付セレクター「対象日」（ヘッダー） | — | 既定「今日」、「明日」も選べる。下の全要素を `TARGET_DATE` で絞る |
 | カテゴリ セレクター「依頼グループ」「依頼者」 | `VW_PLAN_REQUEST_DAY` の `GROUP_LABEL`・`REQUESTER` | 既定はすべて。URL パラメーターで既定のグループを渡せるようにし、グループごとのブックマークを配る |
 | インジケーター「計画に入った」「不明」「不採用」「見送り」「要求外」 | `VW_PLAN_REQUEST_DAY` | `PLAN_STATE` ごとの件数。「計画に入った」は参照値を全件にして `{percentage}` も出す |
-| マップ | Web マップ（`VW_PLAN_HISTORY` を `PLAN_STATE` の個別値で塗り、`VW_PLAN_SHOT` を塗りなしの破線） | 依頼の範囲と、まとめて撮る範囲を重ねる |
-| テーブル「その日の計画」 | `VW_PLAN_HISTORY` | 列 `PLAN_STATE`・`REQ_NAME`・`MANAGEMENT_NO`・`SYSTEM`・`SATELLITE`・`PASS_TIME`・`ADOPTION_REASON`。並べ替え `PASS_TIME`。行を選ぶと地図がその範囲へ |
+| マップ | Web マップ（`VW_PLAN_HISTORY` を `PLAN_COLOR` で塗り（[属性による色](#地図を色の列で塗る)。個別値で塗るなら `PLAN_STATE`）、`VW_PLAN_SHOT` を塗りなしの破線） | 依頼の範囲と、まとめて撮る範囲を重ねる |
+| テーブル「その日の計画」 | `VW_PLAN_HISTORY` | 列 `PLAN_STATE`・`REQ_NAME`・`MANAGEMENT_NO`・`SYSTEM`・`SATELLITE`・`PASS_TIME`・`ADOPTION_REASON`。並べ替え `PASS_TIME`。`PLAN_STATE` のセルを `PLAN_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)）。行を選ぶと地図がその範囲へ |
 | 系列グラフ「日ごとの採否」 | `VW_PLAN_REQUEST_DAY` | カテゴリ `TARGET_DATE`（日）、分割 `PLAN_STATE`、積み上げ。日付セレクターは効かせず、固定の絞り込み `DAY_OFFSET` が -30〜1 |
 
 - 壁に映す用途なら日付セレクターをやめ、各要素の固定の絞り込みを `DAY_OFFSET` = 0（今日）・1（明日）にすると、日が変わってもそのまま使える
@@ -69,7 +69,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 要素 | データ | 設定 |
 | --- | --- | --- |
 | カテゴリ セレクター「センサー・モード」 | `VW_PLAN_QUOTA_USAGE` の `QUOTA_LABEL` | 1 つ選ぶ。右のゲージ・累計グラフ・撮像の一覧を絞る（撮像は `SENSOR`・`SENSOR_MODE` で） |
-| 系列グラフ「上限ごとの消化」 | `VW_PLAN_QUOTA_USAGE` | フィーチャごと、横棒で `CONSUMED`・`PENDING_SCENES`・`REMAINING` を積み上げ。`QUOTA_STATE`（上限超過・残りわずか・ペース超過・順調）のラベルを横に |
+| 系列グラフ「上限ごとの消化」 | `VW_PLAN_QUOTA_USAGE` | フィーチャごと、横棒で `CONSUMED`・`PENDING_SCENES`・`REMAINING` を積み上げ。`QUOTA_STATE`（上限超過・残りわずか・ペース超過・順調）のラベルを横に。リストで並べるなら行の印を `QUOTA_COLOR` で |
 | ゲージ「使った割合」 | `VW_PLAN_QUOTA_USAGE` | 値 `USED_PCT`、目安の線を `YEAR_PCT`（年の過ぎた割合） |
 | 詳細「このままだと」 | `VW_PLAN_QUOTA_USAGE` | `YEAR_TEXT`・`REMAINING`・`PACE`・`RUNS_OUT_DATE`（上限に届く日の見込み） |
 | 系列グラフ「月ごとの消費と累計」 | `VW_PLAN_QUOTA_MONTH` | フィーチャごと、カテゴリ `MONTH_TEXT`。棒 `USED_SCENES`、線 `CUM_CONSUMED`、破線 `PACE_LINE`（均等に使ったとき） |
@@ -85,8 +85,8 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | --- | --- | --- |
 | カテゴリ セレクター「依頼グループ」 | `VW_PLAN_FIXED_POINT` の `GROUP_LABEL` | 複数選択 |
 | インジケーター「3 回分以上あき」「まだ撮れていない」「有効な定点」 | `VW_PLAN_FIXED_POINT` | `GAP_CLASS` ごとの件数 |
-| マップ | Web マップ（`VW_PLAN_FIXED_POINT` を `GAP_CLASS` で色分け） | ポップアップに最後に撮れた日・直近 30 日の内訳 |
-| リスト「あいている順」 | `VW_PLAN_FIXED_POINT` | 並べ替え `LATE_TURNS` の多い順。行に `REQ_NAME`、最後に撮れた日、「30 日で 出した n 日・計画に入った n 日・撮れた n 日」。選ぶと地図がその範囲へ |
+| マップ | Web マップ（`VW_PLAN_FIXED_POINT` を `GAP_COLOR` で塗る。個別値なら `GAP_CLASS`） | ポップアップに最後に撮れた日・直近 30 日の内訳 |
+| リスト「あいている順」 | `VW_PLAN_FIXED_POINT` | 並べ替え `LATE_TURNS` の多い順。行に `GAP_COLOR` の印、`REQ_NAME`、最後に撮れた日、「30 日で 出した n 日・計画に入った n 日・撮れた n 日」。選ぶと地図がその範囲へ |
 | 棒グラフ「30 日の内訳」 | `VW_PLAN_FIXED_POINT` | フィーチャごと、カテゴリ `REQ_NAME`、系列 `IN_PLAN_30`・`DECLINED_30`・`HELD_30`（どこで止まっているか） |
 | リスト「衛星の障害（復旧前）」 | `TBL_SATELLITE_OUTAGE` | 絞り込み `RECOVERED_AT` が空。`SAT_NAME`・`OUTAGE_REASON`・`EXPECTED_END` |
 
@@ -106,8 +106,8 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | カテゴリ セレクター「組織」（組織台帳を使うとき） | `VW_OBS_THING` の `LAST_ROOT_ORG_LABEL`・`LAST_ORG_LABEL` | 上の組織（海軍など）で選んでから下の組織で絞る。最後に見たときの組織（[組織の列](#組織の列を足す)） |
 | カテゴリ セレクター「モノの名前」 | `VW_OBS_THING` の `THING_NAME` | ドロップダウンにして検索を有効に（船名・機番を打って探す） |
 | インジケーター「モノの数」「うち 1 か月より前」 | `VW_OBS_THING` | 2 つ目は `IN_LAST_MONTH` = 0（1 か月以上見ていないもの） |
-| リスト「モノ」 | `VW_OBS_THING` | 並べ替え `LAST_SEEN_AT` の新しい順。行に `THING_NAME`・`LEAF_KIND`・最後に見た日と場所・`SEEN_COUNT` 回、`LAST_QUANTITY` が 2 以上なら「×n」（まとめて記録したモノの最後の数量）。選ぶと下の記録を `OBJECT_ID` で絞り、地図をその位置へ |
-| マップ | Web マップ（`VW_OBS_THING` を `AGE_CLASS` で色分け、`VW_OBS_RECORD` を小さな点で） | モノを選ぶと、その記録の点だけが残り、動いた跡が見える |
+| リスト「モノ」 | `VW_OBS_THING` | 並べ替え `LAST_SEEN_AT` の新しい順。行に `AGE_COLOR` の印、`THING_NAME`・`LEAF_KIND`・最後に見た日と場所・`SEEN_COUNT` 回、`LAST_QUANTITY` が 2 以上なら「×n」（まとめて記録したモノの最後の数量）。選ぶと下の記録を `OBJECT_ID` で絞り、地図をその位置へ |
+| マップ | Web マップ（`VW_OBS_THING` を `AGE_COLOR` で塗り（個別値なら `AGE_CLASS`）、`VW_OBS_RECORD` を小さな点で。点は `FADE_PCT` で古いほど薄く） | モノを選ぶと、その記録の点だけが残り、動いた跡が見える |
 | 系列グラフ「見た日」 | `VW_OBS_RECORD` | カテゴリ `SEEN_DATE`（週）、分割 `ACTIVITY`。モノの選択で絞られる |
 | テーブル「記録」 | `VW_OBS_RECORD` | 列 `SEEN_AT`・`IMAGE_NAME`・`ACTIVITY`・`PRESENT_LABEL`・`QUANTITY`・`PLACE_LABEL`・`NOTE`・`SOURCE_LABEL`・`OBSERVER` |
 
@@ -125,7 +125,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | カテゴリ セレクター「組織」（組織台帳を使うとき） | `VW_OBS_RECORD` の `ROOT_ORG_LABEL`・`ORG_LABEL` | 複数選択。棒グラフの分割を `ROOT_ORG_LABEL` にすると、地名ごとにどこの組織のモノが多いかが見える |
 | 系列グラフ「月ごとの件数」 | `VW_OBS_RECORD` | カテゴリ `SEEN_MONTH`、分割 `ROOT_KIND`、積み上げ。台数で見るときは統計を「合計」・フィールド `QUANTITY` に（まとめて記録した 30 台は 30、消失・不可は 0） |
 | 棒グラフ「地名ごと」 | `VW_OBS_RECORD` | カテゴリ `PLACE_LABEL`、件数の多い順に 15 件。棒を選ぶと地図とグラフをその地名で絞る |
-| マップ | Web マップ（`VW_OBS_RECORD` をヒートマップ、拡大すると `ROOT_KIND` で色分けした点。`TBL_NAMED_AREA` を塗りなしで） | 表示範囲でほかの要素を絞る |
+| マップ | Web マップ（`VW_OBS_RECORD` をヒートマップ、拡大すると `ROOT_KIND` で色分けした点（`FADE_PCT` で古いほど薄く）。`TBL_NAMED_AREA` を塗りなしで） | 表示範囲でほかの要素を絞る |
 | テーブル「最新の記録」 | `VW_OBS_RECORD` | 並べ替え `SEEN_AT` の新しい順。列 `SEEN_AT`・`PLACE_LABEL`・`LEAF_KIND`・`OBJECT_NAME`・`ACTIVITY`・`NOTE` |
 
 - 地名ごとの「平常との差」（前の 8 区間と比べて急に増えたもの）は [N1](#n1-いつもと違う地名) で見る。地名で絞らない全体の推移は、プラグインの「活動の推移」に任せる
@@ -155,8 +155,8 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | カテゴリ セレクター「分類」「可動部」 | `VW_OBS_PART` の `LEAF_KIND`・`PART_NAME` | 「可動部」は 1 つ選ぶ（状態の選択肢は可動部ごとに違うため） |
 | 日付セレクター「期間」 | — | 既定は過去 30 日。`SEEN_DATE` で絞る |
 | インジケーター「いま開」 | `VW_OBS_PART` | `IS_LATEST` = 1 かつ `PART_STATE` = 開 の件数（モノごとの最新の状態） |
-| 表「いまの一覧」 | `VW_OBS_PART` の `IS_LATEST` = 1 | 行 `OBJECT_NAME`、列 `PART_NAME`、値 `STATE_LABEL`（と `ANGLE_LABEL`）。セルの色は `STATE_LABEL` の個別値（プラグインの既定: 開 `#2f9e44`・閉 `#868e96` など、[可動部](features/observations.md#可動部ハッチブームなど)の状態の色）。`STATE_CHANGED` = 1 の行を太字 |
-| 系列グラフ「状態ごとの数」 | `VW_OBS_PART` | カテゴリ `SEEN_DATE`（日）、分割 `STATE_LABEL`、積み上げ。色は上の表と同じ |
+| 表「いまの一覧」 | `VW_OBS_PART` の `IS_LATEST` = 1 | 行 `OBJECT_NAME`、列 `PART_NAME`、値 `STATE_LABEL`（と `ANGLE_LABEL`）。セルを `STATE_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)。プラグインと同じ状態の色: 平面図で付けた色、開 `#2f9e44`・閉 `#868e96` などの決まった色、並び順の既定の色）。`STATE_CHANGED` = 1 の行を太字 |
+| 系列グラフ「状態ごとの数」 | `VW_OBS_PART` | カテゴリ `SEEN_DATE`（日）、分割 `STATE_LABEL`、積み上げ。系列の色は列から取れないので、上の表と同じ色（`STATE_COLOR` の値）を系列ごとに手で付ける |
 | リスト「変わったモノ」 | `VW_OBS_PART` | `STATE_CHANGED` = 1 か `TURN_DEG` >= 30。並べ替え `SEEN_AT` の新しい順。行に `OBJECT_NAME`・`PART_NAME`・`CHANGE_LABEL`・`SEEN_AT`・`PLACE_LABEL` |
 | マップ | Web マップ（`VW_OBS_RECORD` の点） | 可動部は地図に描かない。表やリストの選択で記録の点を絞る |
 
@@ -180,7 +180,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | --- | --- | --- |
 | カテゴリ セレクター「地名の種類」「動き」 | `VW_NAMED_AREA_STATUS` の `PLACE_KIND`・`TREND_CLASS` | 複数選択。固定の絞り込み `ACTIVE_LABEL` = 有効 |
 | インジケーター「急に増えた」「急に減った」「7 日に記録あり」「30 日に通報あり」 | `VW_NAMED_AREA_STATUS` | 地名の数。`TREND_CLASS` = 急に増えた・急に減った、`LAST_7D` > 0、`ALERTS_30D` > 0 |
-| マップ | Web マップ（`VW_NAMED_AREA_STATUS` を `TREND_CLASS` で塗る: 急に増えた = 赤、急に減った = 青、平常 = 灰、記録なし = 枠だけ） | ラベル `PLACE_NAME`。表示範囲で一覧を絞る |
+| マップ | Web マップ（`VW_NAMED_AREA_STATUS` を `TREND_COLOR` で塗る: 急に増えた = 赤、急に減った = 青、平常 = 灰、記録なしは空なので枠だけ。個別値なら `TREND_CLASS`） | ラベル `PLACE_NAME`。表示範囲で一覧を絞る |
 | テーブル「地名」 | `VW_NAMED_AREA_STATUS` | 並べ替え `TREND_SCORE` の高い順。列 `PLACE_LABEL`（地名（管理番号））・`PLACE_KIND`・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`THINGS_7D`・`ALERTS_30D`。行を選ぶと下の 2 つを `NAMED_AREA_OBJECTID`（地名側は `OBJECTID`）で絞り、地図をその地名へ |
 | 系列グラフ「7 日ごとの件数と平常」 | `VW_NAMED_AREA_WEEK` | 統計（地名を選ぶまでは全地名の合計）、カテゴリ `WEEK_START_DATE`、棒 `USUAL_RECORDS` と `SURGE_RECORDS`（赤。急に増えた地名・区間の分）の合計を積み上げ、線 `NORMAL` の合計。地名を 1 つ選ぶと、その地名の件数と平常になる |
 | テーブル「直近 7 日の記録」 | `VW_OBS_RECORD` | 固定の絞り込み `DAYS_AGO` が 0〜6・`PRESENT_LABEL` が消失以外。列 `SEEN_AT`・`LEAF_KIND`・`OBJECT_NAME`・`ACTIVITY`・`NOTE` |
@@ -196,9 +196,9 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | URL パラメーター `area`（カテゴリ） | 5 つのデータの `NAMED_AREA_ID` | ダッシュボードの設定で、`VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_WEEK`・`VW_NAMED_AREA_THING`・`VW_OBS_RECORD`・`VW_ALERT_LOG` の `NAMED_AREA_ID` を絞る |
 | カテゴリ セレクター「地名」（ヘッダー） | `VW_NAMED_AREA_STATUS` の `PLACE_LABEL` | ドロップダウン・検索あり・1 つだけ選ぶ（URL なしで開いたとき用）。ほかの要素を `NAMED_AREA_ID` で絞る |
 | 詳細「地名」 | `VW_NAMED_AREA_STATUS` | `PLACE_NAME`・`NAME_EN`・`PLACE_KIND`・`ACTIVE_LABEL`・`NAMED_AREA_ID`・`FIRST_SEEN_AT`〜`LAST_SEEN_AT`・`RECORDS_TOTAL` 件 |
-| インジケーター「直近 7 日の記録」 | `VW_NAMED_AREA_STATUS` | 値 `LAST_7D`、参照値 `NORMAL_7D`（「平常 n より +n」）。`TREND_CLASS` = 急に増えた なら赤（条件付き書式） |
+| インジケーター「直近 7 日の記録」 | `VW_NAMED_AREA_STATUS` | 値 `LAST_7D`、参照値 `NORMAL_7D`（「平常 n より +n」）。数字の色を `TREND_COLOR` に（Arcade の書式設定。急に増えた = 赤） |
 | インジケーター「いまいそうなモノ」「30 日の通報」 | `VW_NAMED_AREA_STATUS` | `THINGS_LAST_HERE`（最後に見たのがここで 1 か月以内のモノ。下に `QUANTITY_LAST_HERE`「数量 計 n」: まとめて記録したモノの数量を足した数）・`ALERTS_30D`（下に `LAST_ALERT_AT`） |
-| マップ | Web マップ（`VW_NAMED_AREA_STATUS` を枠だけ、`VW_OBS_RECORD` を `ROOT_KIND` で色分けした小さな点、`VW_NAMED_AREA_THING` を `WHERE_NOW` で色分けした大きな点） | 地名を選ぶとその範囲へ |
+| マップ | Web マップ（`VW_NAMED_AREA_STATUS` を `PLACE_COLOR` の枠だけ、`VW_OBS_RECORD` を `ROOT_KIND` で色分けした小さな点、`VW_NAMED_AREA_THING` を `WHERE_NOW` で色分けした大きな点。点は `FADE_PCT` で古いほど薄く） | 地名を選ぶとその範囲へ |
 | 系列グラフ「7 日ごとの件数と平常」 | `VW_NAMED_AREA_WEEK` | フィーチャごと、カテゴリ `WEEK_START_DATE`、棒 `USUAL_RECORDS` と `SURGE_RECORDS`（赤）を積み上げ（急に増えた区間だけ赤くなる）、線 `NORMAL`、破線 `UPPER_LINE`（超えると急に増えた） |
 | 系列グラフ「何を見たか」 | `VW_OBS_RECORD` | 固定の絞り込み `DAYS_AGO` が 0〜90、カテゴリ `SEEN_DATE`（週）、分割 `ROOT_KIND`、積み上げ |
 | リスト「この地名のモノ」 | `VW_NAMED_AREA_THING` | 並べ替え `LAST_SEEN_AT` の新しい順。行に `THING_NAME`・`LEAF_KIND`・ここで最後に見た日・`SEEN_DAYS` 日・`WHERE_NOW`（その後ほかで見たなら `THING_LAST_PLACE`）、`LAST_QUANTITY` が 2 以上なら「×n」。選ぶと地図をそのモノへ |
@@ -286,12 +286,99 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
 | `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（モノの前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`IS_LATEST`、記録のモノ・分類・見た日時・地名 | O4 |
 
+色・透明度の列（`PLAN_COLOR`・`QUOTA_COLOR`・`GAP_COLOR`・`PLACE_COLOR`・`FADE_PCT`・`AGE_COLOR`・`TREND_COLOR`・`STATE_COLOR`）は上の表に入れず、[色・透明度の列](#色透明度の列)の表にまとめた。
+
 作りの決まり:
 
 - 形状のあるビューは、形状と同じテーブルの `OBJECTID` をそのまま使う（ArcGIS の決まり）。形状のないビューも元の行の `OBJECTID` から作るので、重ならず、データが増えても変わらない
 - 状態の決め方はプラグインのコードに合わせる（撮像予定は `core/request/store.py` の `state_of`、年間上限は `core/request/quota.py` の `shot_state`・`usage_of`、見た日時は `core/obs/flows.py` の `time_key`）。プラグインの決め方を変えたら、ビューも合わせる
+- 色は `'#rrggbb'` の文字で、プラグインの画面と同じ色はプラグインのコードに合わせる（撮像予定ドックの `STATE_COLORS`、可動部の `color_of`、地名の `area_color`）。テストがプラグインの色と照合する
 - 文字の列は Oracle のジオデータベースの既定で NVARCHAR2 なので、文字の定数と混ぜる CASE・LISTAGG では `TO_CHAR` で揃える（ORA-12704 を避けるため。データベースの文字コードが AL32UTF8 の前提）
 - テスト（`mikage/tests/test_dashboard_views.py`）: ビューの順・名前・`OBJECTID` と形状の決まりを確かめ、sqlglot があれば 14 本を Oracle の構文で解析して、読む列がすべて `tools/arcgis/mikage_schema.py`（README のテーブル定義）か先に作ったビューにあることを照合する。プラグインの属性が変わったときの食い違いはここで分かる。本物の Oracle での実行はまだ（2026-11-18）
+
+## 色・透明度の列
+
+2026-12-03 tsudo:「ダッシュボードで可視化するとき、透明度とか色？を属性から接続して公開すれば変えられるじゃん？ そのための属性をビューに追加してもいいかなと思った」。地図・リスト・表・インジケーターが同じ列を指すだけで同じ色になるよう、色と古さの透明度をビューの列にした。Web マップで状態ごとの色を手で付ける手間がなくなり、プラグインの画面の色ともそろう。
+
+- 色（`…_COLOR`）: `'#rrggbb'` の文字。ArcGIS Pro の「属性による色」と、Dashboards のリスト・テーブル・インジケーターの Arcade の書式設定にそのまま渡せる
+- 透明度（`FADE_PCT`）: 0〜100（0 がくっきり）。古さで 4 段（1 か月以内 0・1〜3 か月前 30・3〜12 か月前 60・1 年以上前 80。O1 の `AGE_CLASS` と同じ区切り）。Map Viewer・Pro の「属性で透明度を変える」に使う
+
+| ビュー | 列 | 値 |
+| --- | --- | --- |
+| `VW_PLAN_HISTORY`・`VW_PLAN_REQUEST_DAY` | `PLAN_COLOR` | `PLAN_STATE` の色（撮像予定ドックと同じ）: 採用 `#16a34a`・不明 `#2563eb`・不採用 `#dc2626`・見送り `#9ca3af`・要求外 `#7c3aed` |
+| `VW_PLAN_QUOTA_USAGE` | `QUOTA_COLOR` | `QUOTA_STATE` の色: 上限超過 `#dc2626`・残りわずか `#ea580c`・ペース超過 `#ca8a04`・順調 `#16a34a`・上限なし `#9ca3af` |
+| `VW_PLAN_FIXED_POINT` | `GAP_COLOR` | `GAP_CLASS` の色: 間隔どおり `#16a34a`・1〜2 回分あき `#d97706`・3 回分以上あき `#dc2626`・まだ撮れていない `#7c3aed` |
+| `VW_OBS_RECORD` | `PLACE_COLOR` | 記録の地名の色。プラグインの地名の色（`core/named_areas.py` の `area_color`）と同じく、地名の `COLOR`、なければ地域のカテゴリー（`TBL_AREA_CATEGORY`）の色、なければその上位のカテゴリーを順にたどって最初の色、なければ既定 `#0ea5e9`。地名のない記録は空。色は台帳に書いたまま（`#rrggbb`・`#rgb`・`#rrggbbaa` か色の名前） |
+| `VW_OBS_RECORD` | `FADE_PCT` | 見た日の古さの透明度 |
+| `VW_OBS_THING` | `AGE_COLOR`・`FADE_PCT` | `AGE_CLASS` の色（1 か月以内 `#16a34a`・1〜3 か月前 `#ca8a04`・3〜12 か月前 `#ea580c`・1 年以上前 `#8d6e63`）と、最後の記録の古さの透明度 |
+| `VW_NAMED_AREA_THING` | `FADE_PCT` | その地名での最後の記録の古さの透明度 |
+| `VW_NAMED_AREA_STATUS` | `PLACE_COLOR`・`TREND_COLOR` | 地名の色（上と同じ決め方）と、`TREND_CLASS` の色（急に増えた `#dc2626`・急に減った `#2563eb`・平常 `#9ca3af`・記録なしは空） |
+| `VW_OBS_PART` | `STATE_COLOR` | 状態の色。プラグインの「可動部の状態」と同じ（`core/obs/parts.py` の `color_of`）: 記録の分類（なければいちばん近い上の分類）の平面図にその可動部・状態があれば、平面図で付けた色、なければ決まった状態の色（開 `#2f9e44`・閉 `#868e96` など）、なければ状態の並び順の既定の色（5 つ目まで）、なければ `#6b7280`。平面図にない状態は決まった状態の色か `#6b7280`。状態の記録なしは空 |
+
+足していないもの:
+
+- 大分類の色: プラグインは設定の分類の並びで色を回すので、ビューでは同じ色を出せない。大分類は数が少ないので、Web マップの個別値（`ROOT_KIND`）で付ける
+- 組織の色: 組織台帳（`TBL_ORGANIZATION`）に色の列がない
+- 確度の色: 設定ファイル（`confidences`）にあり、ビューからは読めない
+- ダッシュボードの系列グラフの色は列から取れない（系列ごとに手で付ける）。同じ色にするなら上の表の値を使う
+
+### 地図を色の列で塗る
+
+色の列でそのまま塗るのは、ArcGIS Pro で「属性による色」を付けたレイヤーを Web レイヤーとして共有する方法。
+
+1. ArcGIS Pro でビューのレイヤーを単一シンボル（か個別値）にし、シンボルの色のプロパティを属性に接続して `PLAN_COLOR` などを選ぶ（マップのプロパティで「シンボル プロパティの接続を許可」をオンにしておく）。式は Arcade にする
+2. Web レイヤーとして共有するとき、すべてのクライアントと互換性のあるシンボルにする設定をオフにする（オンだと単純なシンボルに置き換わり、色がなくなる）
+3. 新しい Map Viewer と Dashboards の地図で、行ごとの色で描かれる。Map Viewer Classic は描けない。凡例は色ごとに分かれない（地図の横に凡例のテキストを置く）
+
+- Esri の説明では、Web のフィーチャ レイヤーでの属性による色に Enterprise 11.2 で直った不具合がある。11.3 なら描ける見込みだが、本物のサーバーではまだ試していない（2026-12-03）。描けないときは個別値（`PLAN_STATE` など）で塗り、色を上の表の値に合わせる
+- 透明度だけなら Pro を使わずに Map Viewer でできる: スタイルのオプションの「Transparency by attribute（属性による透過表示）」をオンにし、属性に `FADE_PCT` を選ぶ。スライダーの両端を 0 と 80、透過表示の範囲を 0%〜80% にすると、値がそのまま透明度になる（ヒートマップなど使えないスタイルもある）。Pro なら「属性によるシンボルの変更」の透過表示で同じ
+- 色と透明度を 1 つの式で（Pro の属性による色は透明度を色の文字の最後の 2 桁で受ける）:
+
+```
+// 地名の色を、古い記録ほど薄く（#rrggbb に透明度の 2 桁を足す。色の名前などはそのまま）
+var a = Decode($feature.FADE_PCT, 30, 'B3', 60, '66', 80, '33', 'FF');
+var c = $feature.PLACE_COLOR;
+return IIF(Count(c) == 7 && Left(c, 1) == '#', c + a, c);
+```
+
+### リスト・テーブル・インジケーターの色
+
+Dashboards の要素の「詳細な書式設定」（Arcade）で、行の値（`$datapoint`）の色の列を返す。Esri の説明で書式設定ができるのはリスト・インジケーター・テーブルで、色は `#rrggbb` などの文字で受ける（2026-12-03 に Esri のヘルプで確認。式の画面で一度試してから使う）。
+
+```
+// テーブル（O4 いまの一覧）: 状態のセルを状態の色で塗る
+return {
+  cells: {
+    STATE_LABEL: { displayText: $datapoint.STATE_LABEL, backgroundColor: $datapoint.STATE_COLOR, textColor: '#ffffff' }
+  }
+}
+```
+
+```
+// リスト（P4 あいている順）: 行の頭の印を GAP_COLOR に。行のテンプレートに <span style="color:{expression/mark}">●</span>
+return { attributes: { mark: $datapoint.GAP_COLOR } }
+```
+
+```
+// インジケーター（N2 直近 7 日の記録）: 数字の色を TREND_COLOR に（記録なし・空なら既定の色）
+return { middleTextColor: DefaultValue($datapoint.TREND_COLOR, ''), attributes: {} }
+```
+
+### 本番での適用手順（ビューの作り直し）
+
+[組織の列を足す](#組織の列を足す)と同じ手順で、列が増えた 9 本を登録し直す。ほかのビュー（`VW_PLAN_SHOT`・`VW_PLAN_QUOTA_MONTH`・`VW_OBS_IMAGE_WORK`・`VW_ALERT_LOG`・`VW_NAMED_AREA_WEEK`）は流し直すだけでよい。
+
+1. 前提を確かめる: `TBL_AREA_CATEGORY` があり、`TBL_NAMED_AREA` に `COLOR`・`CATEGORY_ID`、`TBL_TAXONOMY` に `PART_PLAN` がある（なければ、サービスを止めて `create_tables.py` をもう一度実行し、編集用の `MIKAGE` サービスを上書き公開する）
+2. 開発用のデータベースで、ファイル全体を流して確かめる。`SELECT PLACE_STATE, PLACE_COLOR, COUNT(*) FROM VW_OBS_RECORD GROUP BY PLACE_STATE, PLACE_COLOR` と `SELECT PART_NAME, STATE_LABEL, STATE_COLOR, COUNT(*) FROM VW_OBS_PART GROUP BY PART_NAME, STATE_LABEL, STATE_COLOR` を見て、プラグインの地名の色・「可動部の状態」の色と突き合わせる
+3. 本番: ダッシュボード用のサービス（例 `MIKAGE_DASHBOARD`）を止める
+4. ArcGIS Pro でデータ所有者として接続し、カタログで 9 本を作った順の逆に削除する: `VW_OBS_PART`・`VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_THING`・`VW_OBS_THING`・`VW_OBS_RECORD`・`VW_PLAN_FIXED_POINT`・`VW_PLAN_QUOTA_USAGE`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_HISTORY`
+5. `dashboard_views_oracle.sql` の全体を流し、無効なビューが残っていないか見る（[組織の列を足す](#組織の列を足す)の手順 6 の SQL。すべて `VALID`）
+6. 消した 9 本に `GRANT SELECT ON … TO MIKAGE_VIEWER` を付け直す（閲覧する人に `TBL_AREA_CATEGORY`・`TBL_TAXONOMY` の権限は要らない）
+7. ArcGIS Pro で 9 本を「ジオデータベースに登録」する（ObjectID は `OBJECTID`。形状のあるビューは元のテーブルと同じ形状の種類・座標系: `VW_PLAN_HISTORY`・`VW_PLAN_FIXED_POINT`・`VW_NAMED_AREA_STATUS` はポリゴン、`VW_OBS_RECORD`・`VW_OBS_THING`・`VW_NAMED_AREA_THING` はポイント、ほかの 3 本は形状なし）
+8. ダッシュボード用の地図でレイヤーのデータ ソースを付け直し（地図のレイヤーの順は変えない）、色を使うレイヤーは[上](#地図を色の列で塗る)のとおりに塗り直して、Web レイヤーを上書きしてサービスを起動する。今のダッシュボードは列を足しただけなのでそのまま動く
+
+- 重さ: 地名の色はカテゴリーの木（数十〜数百の想定）を問い合わせのたびにたどる。可動部の色は平面図のある分類（数十の想定）の JSON を問い合わせのたびに読む（Oracle 19c の `JSON_TABLE`）
+- 色を変えたいとき: 色はビューの SQL に書いてある。プラグインの色を変えたらビューも合わせる（テストが知らせる）。地名・カテゴリー・平面図の色は台帳を直せばすぐ変わる
 
 ## 作り方と試す順番
 
