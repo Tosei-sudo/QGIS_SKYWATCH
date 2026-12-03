@@ -923,7 +923,7 @@ tsudo「とりあえず定期的に照合したいので、QGISに依存せず�
 - **撮像（ショット）**: 照合で変わった出力履歴の行の撮像の `CAPTURED`・`IMAGE_ID` も、`follow_and_save` の中で入れ直す（§27。`store.sync_shots`）。このツールに別の処理はない。
 - **間隔**: 5 分で問題ない（[定期照合（タスクスケジューラ）](features/requests.md#定期照合タスクスケジューラ)）。画像カタログの登録がそれより遅い間隔なら、間隔を延ばしても遅れは変わらない。
 
-実装: `core/request/follow_job.py`（`url_transport`・`SignIn`・`RunLock`・`RunAudit`・`follow_store`・`main`）、`core/request/follow.py`（`with_settled_times`）、`core/request/store.py`（`load_requests` の `where`）、`scheduled_follow.py`。テスト: `tests/test_follow_job.py`。
+実装: `core/request/follow_job.py`（`follow_store`・`main`）、`core/job_tools.py`（`url_transport`・`SignIn`・`RunLock`・`RunAudit`・`run_main`。2026-12-03 に観測記録の取り込み `import_observations.py` と共通にするため切り出し）、`core/job_settings.py`（設定ファイルを読む）、`core/request/follow.py`（`with_settled_times`）、`core/request/store.py`（`load_requests` の `where`）、`scheduled_follow.py`。テスト: `tests/test_follow_job.py`。
 
 ## 27. 年間撮像上限（2026-11-11 追加）
 

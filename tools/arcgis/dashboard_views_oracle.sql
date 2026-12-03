@@ -577,6 +577,7 @@ FROM g;
 --    1 つずつの記録と、足す前の記録）、消失・不可の記録は 0。台数・隻数などは COUNT(*) でなく SUM(QUANTITY) で数える。
 --    TBL_OBSERVATION に QUANTITY を足してから作る（docs/arcgis-setup.md「観測記録に数量の列を足す」）。
 --    出どころ（2026-11-27）: SOURCE は AI の結果から取り込んだ記録の出どころ（AI検出・外部AI）、人の記録は空。
+--    ほかの判読システムから取り込んだ記録は 外部判読（2026-12-03。AI_LAYER はそのシステム、AI_RESULT_ID はその記録の ID）。
 --    SOURCE_LABEL は空なら「人」。AI_LAYER・AI_RESULT_ID でどの AI の結果（転記先・外部 AI の表の行）かが分かり、
 --    AI_SCORE・AI_MODEL・AI_DETECTED_AT はその結果の確信度・モデル・検出日時、AI_CONTINUATION は継続の判定。
 --    TBL_OBSERVATION に AI の列を足してから作る（docs/arcgis-setup.md「観測記録に AI の出どころの列を足す」）。

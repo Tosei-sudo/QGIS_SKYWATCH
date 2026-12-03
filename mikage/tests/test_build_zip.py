@@ -197,10 +197,10 @@ def test_builds_mikage_training_from_the_same_code(tmp_path):
     assert all(n.startswith("mikage_training/") for n in names)
     assert {"mikage_training/training.only", "mikage_training/config.jsonc", "mikage_training/core/edition.py",
             "mikage_training/resources/icon-training.svg", "mikage_training/help/index.html"} <= set(names)
-    # A production job left out; the same code otherwise (every file of the regular zip but that one).
-    assert "mikage_training/scheduled_follow.py" not in names
+    # The production jobs left out; the same code otherwise (every file of the regular zip but those).
+    assert "mikage_training/scheduled_follow.py" not in names and "mikage_training/import_observations.py" not in names
     regular = {n.split("/", 1)[1] for n in zipfile.ZipFile(b.main("", str(tmp_path / "r"))).namelist()}
-    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py"}
+    assert regular - {n.split("/", 1)[1] for n in names} == {"scheduled_follow.py", "import_observations.py"}
     meta = configparser.ConfigParser(interpolation=None)
     meta.read_string(z.read("mikage_training/metadata.txt").decode("utf-8"))
     general = meta["general"]

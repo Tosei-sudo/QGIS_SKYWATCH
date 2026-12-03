@@ -1,0 +1,40 @@
+{
+  "$schema": "../../mikage/resources/schemas/observation-import.schema.json",
+  "format": "mikage-observations",
+  "version": 1,
+  "system": "判読システムA",
+  "defaults": { "confidence": "推定" },
+  "records": [
+    {
+      "id": "A-20261203-0001",
+      "time": "2026-12-03T09:12:00+09:00",
+      "lon": 139.6512, "lat": 35.2931,
+      "kind": "船舶 > 艦艇 > 護衛艦",
+      "name": "かが",
+      "thing": "A-TRK-0042",
+      "activity": "停泊",
+      "length": 248,
+      "heading": 135,
+      "image": { "id": "SCENE-778", "name": "SCENE-778", "satellite": "WV03" }
+    },
+    {
+      "id": "A-20261203-0002",
+      "time": "2026-12-03T09:12:00+09:00",
+      "lon": 139.6608, "lat": 35.2875,
+      "kind": "車両",
+      "quantity": 30,
+      "note": "駐車場の車両をまとめて 1 件",
+      "image": { "id": "SCENE-778", "satellite": "WV03" }
+    },
+    {
+      "id": "A-20261203-0003",
+      "time": "2026-12-03T14:40:00+09:00",
+      "lon": 139.6512, "lat": 35.2931,
+      "kind": "船舶 > 艦艇 > 護衛艦",
+      "thing": "A-TRK-0042",
+      "present": false,
+      "confidence": "確定",
+      "recordedBy": "判読システムA（夜間）"
+    }
+  ]
+}

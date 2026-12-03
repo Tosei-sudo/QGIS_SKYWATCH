@@ -65,7 +65,7 @@ python3 scripts/build_zip.py --training-only
 python3 scripts/build_zip.py --training-only --win64 --config /path/to/config.json
 ```
 
-- `dist/mikage_training-<版>[-win64].zip` を作る。zip の中のフォルダ（QGIS のプラグイン ID）は `mikage_training`、名前は「MIKAGE 練習版」、アイコンは MIKAGE のものに橙色の「練」の印。目印のファイル `mikage_training/training.only` があると練習版として動く（`mikage/core/edition.py`）。本番の仕事の `scheduled_follow.py`（定期照合）は入れない
+- `dist/mikage_training-<版>[-win64].zip` を作る。zip の中のフォルダ（QGIS のプラグイン ID）は `mikage_training`、名前は「MIKAGE 練習版」、アイコンは MIKAGE のものに橙色の「練」の印。目印のファイル `mikage_training/training.only` があると練習版として動く（`mikage/core/edition.py`）。本番の仕事の `scheduled_follow.py`（定期照合）と `import_observations.py`（観測記録の取り込み）は入れない
 - 動き: QGIS を起動すると確認なしで練習モードに入り（初回だけ練習用の画像を作る）、終えられない（「練習モードを開始」「練習モードを終了」・帯の「練習モードを終了」なし）。練習モードに入る前も、ドックに本番の設定ファイルを渡さない。開いているプロジェクトはそのまま（新しいプロジェクトにしない）。監査ログは書かない。「判読の練習の問題を作成…」「判読の練習の成績…」は出さない（指導者は本番の MIKAGE で使う）。「設定…」は練習モードと同じく使えない（「最初の設定」の「設定ファイルの指定・接続の認証…」も出さない）
 - 設定ファイル: 同梱しなければ内蔵の見本（横須賀）だけで練習し、ネットワークには出ない。同梱すれば、練習モードが本番の設定ファイルから読むもの（`training` の設定、`training.fromProduction` の台帳、`mode` が `training`・`both` の画像カタログ、`training.exercises` の組織の問題と成績の書き込み）だけを使い、ほかの表（本番の依頼・記録・カタログなど）は読まない。各自が「設定…」で指定した設定ファイルは読まない（同梱のものだけ）。そのため `--lock-config` は付けない（付けると zip を作らない）。本番の表を読むのにサインインが要る場合は、設定ファイルの `token` を使う（各自の QGIS の認証設定は「設定…」で選ぶため、練習版では選べない）
 - 個人設定（`QgsSettings`）は `mikage_training/…`、プロファイルの中のフォルダは `mikage_training/`（練習データは `mikage_training/training`）で、MIKAGE の `mikage/…` とは混ざらない。担当は練習版の中で選んだものがそのまま残る（MIKAGE の練習モードのように終えると戻す、ということはない）
@@ -140,6 +140,7 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | `pathMappings` で選んだフォルダ、類似画像の許容差、カーソル位置の表記、担当とドックの表示（最初の設定）、新規スクラッチレイヤーの保存済みテンプレート、Web マップのポータル | `QgsSettings` |
 | 入力の初期値（前回の入力） | `QgsSettings`（`mikage/last_inputs/…`） |
 | 定期照合（`scheduled_follow.py`）のログ・ロック・監査ログの控え | `%LOCALAPPDATA%\MIKAGE\scheduled_follow`（`--folder` で変更） |
+| 観測記録の取り込み（`import_observations.py`、[外部判読](../observation-import/README.md)）のログ・ロック・監査ログの控え | `%LOCALAPPDATA%\MIKAGE\import_observations`（`--folder` で変更） |
 | 送信待ち（オフライン作業の変更・保存できなかった観測記録）とサーバーの控え | ユーザープロファイルの `mikage/offline_work.sqlite` |
 | 地名・国のポリゴンの控え（通報・書き出し・式の関数で使った場所の分） | ユーザープロファイルの `mikage/place_cache.sqlite` |
 | 監査ログ（日ごとのファイルと、送り先に送った位置 `sent.json`） | ユーザープロファイルの `mikage/audit/`（`auditLog.localFolder` で変更） |

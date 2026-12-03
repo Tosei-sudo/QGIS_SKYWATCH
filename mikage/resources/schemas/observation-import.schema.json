@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MIKAGE 観測記録の取り込みファイル（外部判読）",
+  "description": "ほかの判読システムの観測記録を MIKAGE の観測記録（TBL_OBSERVATION）に書き込むための JSON（版 1）。コマンド import_observations.py と関数 import_observations が読み、このスキーマで点検してから取り込む。1 ファイルに 1 システムの記録を 10,000 件まで。記録 ID は system と id から決まるので、同じファイルを何度送っても結果は同じ（送り直した記録は送った中身で上書き。ただし MIKAGE で人が直した記録と削除された記録はそのまま）。文字数の上限は既定のテーブル定義（TBL_OBSERVATION）の長さ。説明と見本は docs/observation-import/。",
+  "type": "object",
+  "required": ["system", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "このスキーマの場所（エディターの補完用。MIKAGE は読まない）"
+    },
+    "format": {
+      "const": "mikage-observations",
+      "description": "ファイルの種類（省略可）"
+    },
+    "version": {
+      "const": 1,
+      "description": "形の版（省略可。いまは 1）"
+    },
+    "system": {
+      "type": "string",
+      "description": "外部の判読システムの名前。記録の出どころ（AI_LAYER）と既定の記録者（OBSERVER）に入り、id・thing の名前空間にもなる（同じ id でも system が違えば別の記録）。変えると別のシステムの記録として入るので、決めたら変えない",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^\\S(.*\\S)?$",
+      "examples": ["判読システムA"]
+    },
+    "defaults": {
+      "type": "object",
+      "description": "records の各要素に書いていない項目に入れる値（同じ確度・同じ画像の記録をまとめて送るとき）。id・time・lon・lat・kind・classId・name・thing・objectId は書けない",
+      "additionalProperties": false,
+      "properties": {
+        "present": { "$ref": "#/$defs/present" },
+        "activity": { "$ref": "#/$defs/activity" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "quantity": { "$ref": "#/$defs/quantity" },
+        "length": { "$ref": "#/$defs/length" },
+        "width": { "$ref": "#/$defs/width" },
+        "heading": { "$ref": "#/$defs/heading" },
+        "note": { "$ref": "#/$defs/note" },
+        "recordedBy": { "$ref": "#/$defs/recordedBy" },
+        "image": { "$ref": "#/$defs/imageOrNull" }
+      }
+    },
+    "records": {
+      "type": "array",
+      "description": "観測記録（1 ファイル 10,000 件まで）",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/record" }
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "description": "観測記録 1 件（1 つのモノを 1 回見た記録）",
+      "required": ["id", "time", "lon", "lat"],
+      "additionalProperties": false,
+      "anyOf": [{ "required": ["kind"] }, { "required": ["classId"] }],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "外部システムでの記録の ID（AI_RESULT_ID に入る）。system と合わせて MIKAGE の記録 ID（OBS_ID、UUID）が決まる。1 ファイルに同じ id は 1 件",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^\\S(.*\\S)?$",
+          "examples": ["A-20261203-0001"]
+        },
+        "time": {
+          "type": "string",
+          "description": "観測日時（IMAGE_TIME に入る）。画像があればその撮像日時。ISO 8601 で時差（Z か +09:00）まで書く: 2026-12-03T09:12:00+09:00、2026-12-03T00:12:00Z",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+          "examples": ["2026-12-03T09:12:00+09:00"]
+        },
+        "lon": {
+          "type": "number",
+          "description": "経度（WGS 84、度）",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "lat": {
+          "type": "number",
+          "description": "緯度（WGS 84、度）",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "kind": {
+          "type": "string",
+          "description": "種別: 分類体系の分類のパス（大分類から > でつなぐ）。分類体系にないものはエラー（自由な種別は入れない）。kind か classId のどちらかは必須",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "\\S",
+          "examples": ["船舶 > 艦艇 > 護衛艦"]
+        },
+        "classId": {
+          "type": "string",
+          "description": "分類 ID（分類の表 TBL_TAXONOMY の CLASS_ID）。kind と両方書くときは同じ分類のもの",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^\\S(.*\\S)?$"
+        },
+        "name": {
+          "type": ["string", "null"],
+          "description": "モノの名前（艦名・機番など。OBJECT_NAME）。既知の個体の名前か別名なら、個体 ID（MEMBER_ID）も入る。省くと、続きのモノの名前か分類の名前",
+          "maxLength": 255,
+          "examples": ["かが"]
+        },
+        "thing": {
+          "type": ["string", "null"],
+          "description": "外部システムでのモノの ID（同じモノを追う ID）。system と合わせて MIKAGE のモノ ID（OBJECT_ID）が決まり、同じ thing の記録は毎回同じモノの続きになる",
+          "maxLength": 255,
+          "examples": ["A-TRK-0042"]
+        },
+        "objectId": {
+          "type": ["string", "null"],
+          "description": "MIKAGE のモノ ID（OBJECT_ID、OBJ-… の形）が分かっているとき。そのモノの続きとして入る（thing より先）",
+          "maxLength": 64,
+          "examples": ["OBJ-K3F9Q2TX7M"]
+        },
+        "present": { "$ref": "#/$defs/present" },
+        "activity": { "$ref": "#/$defs/activity" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "quantity": { "$ref": "#/$defs/quantity" },
+        "length": { "$ref": "#/$defs/length" },
+        "width": { "$ref": "#/$defs/width" },
+        "heading": { "$ref": "#/$defs/heading" },
+        "note": { "$ref": "#/$defs/note" },
+        "recordedBy": { "$ref": "#/$defs/recordedBy" },
+        "image": { "$ref": "#/$defs/imageOrNull" }
+      }
+    },
+    "present": {
+      "type": ["boolean", "null"],
+      "description": "在不在。true（既定）は在、false は消失（活動と数量は入らない）"
+    },
+    "activity": {
+      "type": ["string", "null"],
+      "description": "活動（停泊・航行など）",
+      "maxLength": 255,
+      "examples": ["停泊"]
+    },
+    "confidence": {
+      "type": ["string", "null"],
+      "description": "確度。保存先の確度の段階（既定は 確定・推定・不明）のどれか。ほかの言葉はエラー",
+      "maxLength": 64,
+      "examples": ["推定"]
+    },
+    "quantity": {
+      "type": ["integer", "null"],
+      "description": "数量: その記録 1 件が表すモノの数（駐車場の車両 30 台を 1 点で記録したときの 30）。1 は省くのと同じ",
+      "minimum": 1
+    },
+    "length": {
+      "type": ["number", "null"],
+      "description": "長さ（m）",
+      "exclusiveMinimum": 0
+    },
+    "width": {
+      "type": ["number", "null"],
+      "description": "幅（m）",
+      "exclusiveMinimum": 0
+    },
+    "heading": {
+      "type": ["number", "null"],
+      "description": "向き（度、北から時計回り。後ろから前へ）",
+      "minimum": 0,
+      "maximum": 360
+    },
+    "note": {
+      "type": ["string", "null"],
+      "description": "備考",
+      "maxLength": 4000
+    },
+    "recordedBy": {
+      "type": ["string", "null"],
+      "description": "記録者（OBSERVER と更新者名 UPDATED_BY に入る）。省くと system",
+      "maxLength": 255
+    },
+    "imageOrNull": {
+      "description": "記録した画像（画像のない記録は省くか null）",
+      "anyOf": [{ "$ref": "#/$defs/image" }, { "type": "null" }]
+    },
+    "image": {
+      "type": "object",
+      "description": "記録した画像。MIKAGE の画像カタログにない画像でもよい",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "画像 ID（IMAGE_ID）。カタログの画像ならその画像 ID（画像を開いたときに記録が出る）",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S(.*\\S)?$",
+          "examples": ["SCENE-778"]
+        },
+        "name": {
+          "type": ["string", "null"],
+          "description": "画像名（IMAGE_NAME）。省くと画像 ID",
+          "maxLength": 255
+        },
+        "satellite": {
+          "type": ["string", "null"],
+          "description": "衛星名（SATELLITE）。書き方は画像カタログのセンサー名にそろえる",
+          "maxLength": 255,
+          "examples": ["WV03"]
+        }
+      }
+    }
+  }
+}
