@@ -9,6 +9,8 @@ CSV の読み取りと分類への対応付けは外部側で行い、このペ�
 | [`mikage/resources/schemas/observation-import.schema.json`](../../mikage/resources/schemas/observation-import.schema.json) | JSON Schema（draft 2020-12）。取り込みの前に MIKAGE もこのファイルで点検する |
 | [`sample.json`](sample.json) | 見本（画像つき・数量つき・画像なしの消失の 3 件） |
 | `mikage/import_observations.py`（プラグインのフォルダ） | 取り込みのコマンドと関数（中身は `mikage/core/observation_import_job.py`・`mikage/core/obs/external_import.py`） |
+| [`python.md`](python.md) | Python から関数で呼ぶときの詳しい説明（引数・サインイン・戻り値・うまくいかないとき） |
+| [`example_from_csv.py`](example_from_csv.py)・[`example.csv`](example.csv) | 例: 外部の CSV を規定形式に直して関数で取り込むスクリプト |
 
 ## 形
 
@@ -102,23 +104,23 @@ CSV の読み取りと分類への対応付けは外部側で行い、このペ�
 
 ### 関数（Python から）
 
-外部側の変換を Python で書くなら、ファイルを置かずに関数で渡せる。
+外部側の変換を Python で書くなら、ファイルを置かずに関数で渡せる。詳しくは [python.md](python.md)（引数・サインイン・戻り値・うまくいかないとき）、動く例は [`example_from_csv.py`](example_from_csv.py)。
 
 ```python
-import sys
-sys.path.insert(0, r"C:\Users\<ユーザー>\AppData\Roaming\QGIS\QGIS3\profiles\default\python\plugins")
+import os, sys
+sys.path.insert(0, os.path.expandvars(r"%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins"))
 from mikage.import_observations import import_observations
 
 result = import_observations(
-    {"system": "判読システムA", "records": [...]},       # 辞書、JSON の文字列、またはファイルのパス
-    r"\\fileserver\gis\mikage\config.json",             # 設定ファイル（パスか URL。省略するとプラグインの config.json）
+    {"format": "mikage-observations", "version": 1, "system": "判読システムA", "records": [...]},  # 辞書、JSON の文字列、またはファイルのパス
+    r"\\fileserver\gis\mikage\config.json",        # 設定ファイル（パスか URL。省略するとプラグインの config.json）
     save=True,                                          # False は試行
 )
 print(result.text())          # 新規 3・更新 1・変更なし 2・エラー 1（…）
 result.as_json()              # 結果ファイルと同じ中身（辞書）
 ```
 
-キーワード引数: `store`（保存先のラベル）、`user`・`password`・`credential`（サインイン。省略すると設定ファイルの `signIn`）、`editor`、`ca_file`。設定ファイルや保存先が使えないときは `UsageError` を出す。サーバーに届かないときは例外にせず、結果の `problems` と `stopped` で返す（同じデータを後で送り直す）。書き込みは監査ログ（`auditLog`）に残る。
+キーワード引数: `store`（保存先のラベル）、`user`・`password`・`credential`（サインイン。省略すると設定ファイルの `signIn`）、`editor`、`ca_file`、`name`。設定ファイルや保存先が使えないときは `UsageError` を出す。サーバーに届かないときは例外にせず、結果の `stopped` で返す（同じデータを後で送り直す）。書き込みは監査ログ（`auditLog`）に残る。
 
 ## 結果ファイル（`〈名前〉.result.json`）
 
@@ -143,4 +145,4 @@ result.as_json()              # 結果ファイルと同じ中身（辞書）
 
 ## スキーマを変えたら
 
-`mikage/tests/test_observation_import.py` が、見本がスキーマに合うこと、取り込みの決まり（ID・送り直し・モノの続き・分類・出どころ・建物）とコマンドの受け口の扱いを確かめる。
+`mikage/tests/test_observation_import.py` が、見本がスキーマに合うこと、取り込みの決まり（ID・送り直し・モノの続き・分類・出どころ・建物）、コマンドの受け口の扱い、CSV の例（`example_from_csv.py`）が動くことを確かめる。

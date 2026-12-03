@@ -437,3 +437,38 @@ def test_the_script_is_the_command():
     spec.loader.exec_module(module)
     assert module.main is job.main and module.import_observations is job.import_observations
     assert copy.copy(module.__all__) == ["import_observations", "main"]
+
+
+def test_the_csv_example_of_the_docs_runs(tmp_path, served, monkeypatch, capsys):
+    """docs/observation-import/example_from_csv.py (python.md): the CSV made into the file and imported by the function."""
+    import importlib.util
+
+    fake, layer, config = served
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "local"))
+    folder = os.path.join(ROOT, "docs", "observation-import")
+    spec = importlib.util.spec_from_file_location("example_from_csv", os.path.join(folder, "example_from_csv.py"))
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    csv_path = os.path.join(folder, "example.csv")
+    value, skipped = example.to_data(csv_path)
+    assert skipped == ["A-20261203-0004"]
+    read = ei.parse_value(value)
+    assert read.usable and read.record_problems == {}
+    assert [r["time"] for r in value["records"]] == ["2026-12-03T09:12:00+09:00", "2026-12-03T09:12:00+09:00",
+                                                    "2026-12-03T14:40:00+09:00"]
+    assert value["records"][0]["thing"] == "A-TRK-0042" and value["records"][0]["image"] == {"id": "SCENE-778", "satellite": "WV03"}
+    assert "image" not in value["records"][2]
+    # The script itself, its constants pointed at this repository and a settings file of the fake server.
+    (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(example, "CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setattr(example, "PLUGINS", ROOT)
+    assert example.main([csv_path, "--dry-run", "--json", str(tmp_path / "made.json")]) == 1
+    assert layer.rows == [] and json.loads((tmp_path / "made.json").read_text(encoding="utf-8")) == value
+    assert "試行: 新規 3" in capsys.readouterr().out
+    assert example.main([csv_path]) == 1
+    assert set(rows(layer)) == {"A-20261203-0001", "A-20261203-0002", "A-20261203-0003"}
+    out = capsys.readouterr().out
+    assert "種別の対応がないため送らない: A-20261203-0004" in out and "新規 3" in out
+    example.main([csv_path])
+    assert "変更なし 3" in capsys.readouterr().out
