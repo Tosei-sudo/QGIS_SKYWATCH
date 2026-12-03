@@ -26,6 +26,11 @@
 --   * 列の型: 日付は DATE、数は NUMBER（ArcGIS では Double か Integer）
 --   * 文字コード: データベースは AL32UTF8 の前提。文字の列（Oracle のジオデータベースの既定で NVARCHAR2）を
 --     文字の定数と CASE・LISTAGG で混ぜるところは TO_CHAR で揃えている（ORA-12704 を避けるため）
+--   * 色・透明度（2026-12-03）: 地図やダッシュボードの色を列で持つ。..._COLOR は '#RRGGBB' の文字（ArcGIS Pro の
+--     「属性による色」と Dashboards の Arcade の書式設定にそのまま渡せる）。状態の色はプラグインの画面と同じ
+--     （撮像予定 = ui/schedule_dock.py の STATE_COLORS、可動部 = core/obs/parts.py の color_of、地名 =
+--     core/named_areas.py の area_color）。FADE_PCT は古さの透明度（0〜100、0 = くっきり。1 か月以内 0・
+--     1〜3 か月前 30・3〜12 か月前 60・1 年以上前 80 = VW_OBS_THING の AGE_CLASS と同じ区切り）
 --
 -- 元のテーブルを形状なしで作った場合（create_tables.py --geometry TBL_REQUEST_HISTORY=NONE など）は、
 -- そのビューの SHAPE の行を消す。属性が足りない（古い create_tables.py で作った）ときは、
@@ -47,6 +52,7 @@
 -- 1. VW_PLAN_HISTORY（撮像予定の行）: 出力履歴 1 行 = 1 行・ポリゴン
 --    プラグインの「撮像予定」ドックと同じ状態（PLAN_STATE: 採用・不明・不採用・見送り・要求外。
 --    core/request/store.py の state_of）と、今日から何日先か（DAY_OFFSET: 0 = 今日、1 = 明日）。
+--    PLAN_COLOR（2026-12-03）: その状態の色（撮像予定ドックと同じ。採用 緑・不明 青・不採用 赤・見送り 灰・要求外 紫）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_PLAN_HISTORY AS
 WITH clock AS (
@@ -78,13 +84,9 @@ SELECT
     NVL(h.RESULT, '採用')                                      AS RESULT,
     h.ADOPTION,
     h.CAPTURED,
-    CASE
-        WHEN h.RESULT = '要求外'                 THEN '要求外'
-        WHEN NVL(h.RESULT, '採用') <> '採用'     THEN '見送り'
-        WHEN h.CAPTURED = '撮像済み'             THEN '採用'
-        WHEN h.ADOPTION IN ('採用', '不採用')    THEN TO_CHAR(h.ADOPTION)
-        ELSE '不明'
-    END                                                        AS PLAN_STATE,
+    h.PLAN_STATE,
+    DECODE(h.PLAN_STATE, '採用', '#16a34a', '不明', '#2563eb', '不採用', '#dc2626',
+           '見送り', '#9ca3af', '要求外', '#7c3aed')           AS PLAN_COLOR,
     CASE
         WHEN h.RESULT = '要求外' THEN 1
         WHEN NVL(h.RESULT, '採用') = '採用' AND (h.CAPTURED = '撮像済み' OR h.ADOPTION = '採用') THEN 1
@@ -107,7 +109,14 @@ SELECT
     s.PASS_TIME,
     s.REQ_COUNT                                                AS SHOT_REQ_COUNT
 FROM (
-    SELECT x.*, TO_DATE(SUBSTR(x.TARGET_DAY, 1, 10) DEFAULT NULL ON CONVERSION ERROR, 'YYYY-MM-DD') AS JST_DAY
+    SELECT x.*, TO_DATE(SUBSTR(x.TARGET_DAY, 1, 10) DEFAULT NULL ON CONVERSION ERROR, 'YYYY-MM-DD') AS JST_DAY,
+           CASE
+               WHEN x.RESULT = '要求外'                 THEN '要求外'
+               WHEN NVL(x.RESULT, '採用') <> '採用'     THEN '見送り'
+               WHEN x.CAPTURED = '撮像済み'             THEN '採用'
+               WHEN x.ADOPTION IN ('採用', '不採用')    THEN TO_CHAR(x.ADOPTION)
+               ELSE '不明'
+           END AS PLAN_STATE
     FROM TBL_REQUEST_HISTORY x
 ) h
 CROSS JOIN clock c
@@ -118,7 +127,7 @@ LEFT JOIN shot s ON s.SHOT_ID = h.SHOT_ID;
 -- 2. VW_PLAN_REQUEST_DAY（依頼 × 対象日）: 1 依頼・1 日 1 行・形状なし
 --    1 日に何回も撮る依頼（OCCURRENCE）・衛星で分担した依頼（PART_NO）の行を 1 つにまとめ、
 --    「依頼が何件計画に入ったか」を数えられるようにする。要求外は 1 計画 1 行のまま。
---    PLAN_STATE は行の中でいちばん良いもの（要求外 > 採用 > 不明 > 不採用 > 見送り）。
+--    PLAN_STATE は行の中でいちばん良いもの（要求外 > 採用 > 不明 > 不採用 > 見送り）。PLAN_COLOR はその色（VW_PLAN_HISTORY と同じ）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_PLAN_REQUEST_DAY AS
 SELECT
@@ -134,6 +143,8 @@ SELECT
     NVL(MAX(v.REQUEST_GROUP), '（グループなし）')              AS GROUP_LABEL,
     DECODE(MIN(DECODE(v.PLAN_STATE, '要求外', 0, '採用', 1, '不明', 2, '不採用', 3, 4)),
            0, '要求外', 1, '採用', 2, '不明', 3, '不採用', '見送り') AS PLAN_STATE,
+    DECODE(MIN(DECODE(v.PLAN_STATE, '要求外', 0, '採用', 1, '不明', 2, '不採用', 3, 4)),
+           0, '#7c3aed', 1, '#16a34a', 2, '#2563eb', 3, '#dc2626', '#9ca3af') AS PLAN_COLOR,
     MAX(v.IN_PLAN)                                             AS IN_PLAN,
     CASE
         WHEN SUM(CASE WHEN v.CAPTURED = '撮像済み' THEN 1 ELSE 0 END) > 0 THEN '撮像済み'
@@ -235,6 +246,7 @@ LEFT JOIN r ON r.SHOT_ID = s.SHOT_ID;
 --      見込み = 出力して結果がまだの撮像の枚数（− 数えない枚数）。残り = 上限 − 消費 − 見込み
 --      ペース = 上限に対する（消費 + 見込み）の割合 ÷ 年の過ぎた割合（1/12 以上）。1.1 を超えたら超過
 --    撮像は SENSOR（なければ衛星名）と SENSOR_MODE（上限の行が空なら全モード）で照合する。
+--    QUOTA_COLOR（2026-12-03）: QUOTA_STATE の色（上限超過 赤・残りわずか 橙・ペース超過 黄・順調 緑・上限なし 灰）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_PLAN_QUOTA_USAGE AS
 WITH clock AS (
@@ -349,6 +361,13 @@ SELECT
         ELSE '順調'
     END                                                              AS QUOTA_STATE,
     CASE
+        WHEN m.ANNUAL_LIMIT IS NULL                                  THEN '#9ca3af'
+        WHEN m.REMAINING < 0                                         THEN '#dc2626'
+        WHEN m.REMAINING <= m.ANNUAL_LIMIT * 0.1                     THEN '#ea580c'
+        WHEN m.USED_SHARE / GREATEST(m.ELAPSED, 1 / 12) > 1.1        THEN '#ca8a04'
+        ELSE '#16a34a'
+    END                                                              AS QUOTA_COLOR,
+    CASE
         WHEN m.ANNUAL_LIMIT > 0 AND m.CONSUMED + m.PENDING_SCENES > 0
          AND m.YEAR_FIRST + CEIL(m.ANNUAL_LIMIT / ((m.CONSUMED + m.PENDING_SCENES)
                                  / GREATEST(1, m.TODAY - m.YEAR_FIRST + 1))) - 1 < m.YEAR_END
@@ -436,6 +455,7 @@ LEFT JOIN u ON u.QUOTA_OBJECTID = qm.QUOTA_OBJECTID AND u.MONTH_NO = qm.MONTH_NO
 --    台帳は計画立案の材料なので属性は足さず、出力履歴から「最後に撮れた日」と直近 30 日を数える。
 --    EVERY_DAYS: 繰り返し（REPEAT）から見た撮る間隔の目安（毎日 1、間隔:3 は 3、曜日:月水金 は 7/3）。
 --    LATE_TURNS: 最後に撮れてから、間隔で数えて何回分あいたか（前日に撮れた毎日の依頼は 0）。
+--    GAP_COLOR（2026-12-03）: GAP_CLASS の色（間隔どおり 緑・1〜2 回分あき 黄・3 回分以上あき 赤・まだ撮れていない 紫）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_PLAN_FIXED_POINT AS
 WITH clock AS (
@@ -524,6 +544,12 @@ SELECT
         WHEN GREATEST(0, FLOOR(g.DAYS_SINCE / g.EVERY_DAYS) - 1) <= 2 THEN '1〜2 回分あき'
         ELSE '3 回分以上あき'
     END                                                                AS GAP_CLASS,
+    CASE
+        WHEN g.LAST_CAPTURED IS NULL                                   THEN '#7c3aed'
+        WHEN GREATEST(0, FLOOR(g.DAYS_SINCE / g.EVERY_DAYS) - 1) = 0  THEN '#16a34a'
+        WHEN GREATEST(0, FLOOR(g.DAYS_SINCE / g.EVERY_DAYS) - 1) <= 2 THEN '#d97706'
+        ELSE '#dc2626'
+    END                                                                AS GAP_COLOR,
     NVL(g.HANDED_30, 0)                                                AS HANDED_30,
     NVL(g.IN_PLAN_30, 0)                                               AS IN_PLAN_30,
     NVL(g.DECLINED_30, 0)                                              AS DECLINED_30,
@@ -539,6 +565,10 @@ FROM g;
 --    地名は観測記録の NAMED_AREA_OBJECTID（属性ルールで入れる）で TBL_NAMED_AREA を引く。
 --    PLACE_STATE（地名の点検用）: 地名あり・地名なし（値が空: どの地名にも入らないか、ルールを入れる前の記録）・
 --    地名が見つからない（値の OBJECTID の地名がない: 地名を入れ直した）・無効な地名（後から ACTIVE を 0 にした）。
+--    色・透明度（2026-12-03）: PLACE_COLOR は記録の地名の色（プラグインの area_color と同じ: 地名の COLOR、なければ
+--    地域のカテゴリー（TBL_AREA_CATEGORY）とその上位を順にたどって最初の色、なければ既定 #0ea5e9。地名のない記録は空）。
+--    色は台帳に書いたまま（#RRGGBB・#RGB・#RRGGBBAA か色の名前。それ以外の書き方は無視）。
+--    FADE_PCT は見た日の古さの透明度（1 か月以内 0・1〜3 か月前 30・3〜12 か月前 60・1 年以上前 80）。
 --    不可（2026-11-19）: 雲などで見えなかった記録は UNSEEN_REASON に理由が入り PRESENT は空。PRESENT_LABEL は
 --    「不可」、LOOKED は 0（見て在・消失を記録したものは 1）。TBL_OBSERVATION に UNSEEN_REASON を足してから作る。
 --    衛星名（2026-11-20）: SATELLITE は画像を撮った衛星（画像カタログのセンサーの書き方。カタログ外の画像も）。
@@ -562,7 +592,24 @@ FROM g;
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
-    SELECT TRUNC(CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) + 9 / 24) AS TODAY FROM DUAL
+    -- 今日と、1 か月前の同じ日（VW_OBS_THING の MONTH_AGO と同じ）
+    SELECT
+        d.TODAY,
+        TRUNC(ADD_MONTHS(d.TODAY, -1), 'MM')
+            + LEAST(EXTRACT(DAY FROM d.TODAY), EXTRACT(DAY FROM LAST_DAY(ADD_MONTHS(d.TODAY, -1)))) - 1 AS MONTH_AGO
+    FROM (SELECT TRUNC(CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) + 9 / 24) AS TODAY FROM DUAL) d
+),
+area_cat AS (
+    -- 地域のカテゴリーごとの色: 自分の色、なければ上位のカテゴリーをたどって最初に色のあるもの（ID は大文字・小文字を区別しない）
+    SELECT k.CAT_KEY, MIN(k.COLOR) KEEP (DENSE_RANK FIRST ORDER BY k.LVL) AS COLOR
+    FROM (
+        SELECT CONNECT_BY_ROOT UPPER(g.CATEGORY_ID) AS CAT_KEY, LEVEL AS LVL, TRIM(TO_CHAR(g.COLOR)) AS COLOR
+        FROM TBL_AREA_CATEGORY g
+        START WITH g.CATEGORY_ID IS NOT NULL
+        CONNECT BY NOCYCLE UPPER(g.CATEGORY_ID) = UPPER(PRIOR g.PARENT_ID)
+    ) k
+    WHERE REGEXP_LIKE(k.COLOR, '^(#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|[A-Za-z]{3,30})$')
+    GROUP BY k.CAT_KEY
 ),
 org_link AS (
     -- 記録と、その記録・モノ・既知の個体の紐付けの組（段 1 = 記録そのもの、2 = モノ、3 = 既知の個体）。
@@ -678,6 +725,16 @@ SELECT
         WHEN a.ACTIVE = 0                  THEN '無効な地名'
         ELSE '地名あり'
     END                                                                AS PLACE_STATE,
+    CASE WHEN a.OBJECTID IS NOT NULL THEN COALESCE(
+        CASE WHEN REGEXP_LIKE(TRIM(TO_CHAR(a.COLOR)), '^(#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|[A-Za-z]{3,30})$')
+             THEN TRIM(TO_CHAR(a.COLOR)) END,
+        ac.COLOR, '#0ea5e9') END                                       AS PLACE_COLOR,
+    CASE
+        WHEN o.JST_DAY >= c.MONTH_AGO                 THEN 0
+        WHEN o.JST_DAY >= ADD_MONTHS(c.TODAY, -3)     THEN 30
+        WHEN o.JST_DAY >= ADD_MONTHS(c.TODAY, -12)    THEN 60
+        ELSE 80
+    END                                                                AS FADE_PCT,
     og.ORG_ID,
     og.ORG_NAME,
     NVL(og.ORG_NAME, '（組織なし）')                                   AS ORG_LABEL,
@@ -692,6 +749,7 @@ FROM (
 ) o
 CROSS JOIN clock c
 LEFT JOIN TBL_NAMED_AREA a ON a.OBJECTID = o.NAMED_AREA_OBJECTID
+LEFT JOIN area_cat ac ON ac.CAT_KEY = UPPER(a.CATEGORY_ID)
 LEFT JOIN rec_org og ON og.REC_OID = o.OBJECTID;
 
 
@@ -710,6 +768,8 @@ LEFT JOIN rec_org og ON og.REC_OID = o.OBJECTID;
 --    MAX_QUANTITY: これまでの記録でいちばん多かった数量。
 --    LAST_ORG_*（2026-12-02）: 最後の記録の組織（その画像の撮像日時の時点。VW_OBS_RECORD の ORG_* と同じ決め方）。
 --    群を移った艦は、最後に見たときの群になる。
+--    色・透明度（2026-12-03）: FADE_PCT は最後の記録の古さの透明度（VW_OBS_RECORD の FADE_PCT。AGE_CLASS と同じ区切り）、
+--    AGE_COLOR は AGE_CLASS の色（1 か月以内 緑・1〜3 か月前 黄・3〜12 か月前 橙・1 年以上前 茶）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_THING AS
 WITH clock AS (
@@ -737,6 +797,7 @@ r AS (
         v.IMAGE_ID,
         v.IMAGE_NAME,
         v.OBSERVER,
+        v.FADE_PCT,
         v.ORG_ID,
         v.ORG_NAME,
         v.ORG_LABEL,
@@ -803,7 +864,9 @@ SELECT
         WHEN r.SEEN_DATE + 9 / 24 >= ADD_MONTHS(c.TODAY, -3)     THEN '1〜3 か月前'
         WHEN r.SEEN_DATE + 9 / 24 >= ADD_MONTHS(c.TODAY, -12)    THEN '3〜12 か月前'
         ELSE '1 年以上前'
-    END                                                                AS AGE_CLASS
+    END                                                                AS AGE_CLASS,
+    DECODE(r.FADE_PCT, 0, '#16a34a', 30, '#ca8a04', 60, '#ea580c', '#8d6e63') AS AGE_COLOR,
+    r.FADE_PCT
 FROM r
 CROSS JOIN clock c
 WHERE r.RN = 1;
@@ -1046,6 +1109,7 @@ FROM t;
 --       ここ（1 か月以内）・ここ（1 か月より前）・消失を確認（最後の記録がここの「消失」）・その後ほかで見た
 --     （「ほか」には地名の外も入る）。
 --     LAST_QUANTITY（2026-11-24）: その地名での最後の記録の数量（1 つずつの記録は 1、消失は 0）。
+--     FADE_PCT（2026-12-03）: その地名での最後の記録の古さの透明度（VW_OBS_RECORD の FADE_PCT）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_NAMED_AREA_THING AS
 WITH clock AS (
@@ -1062,6 +1126,7 @@ r AS (
         v.ACTIVITY,
         v.PRESENT_LABEL,
         v.QUANTITY,
+        v.FADE_PCT,
         ROW_NUMBER() OVER (PARTITION BY v.NAMED_AREA_OBJECTID, v.OBJECT_ID
                            ORDER BY v.LOOKED DESC, v.SEEN_AT DESC, v.CREATED_AT DESC, v.OBJECTID DESC) AS RN,
         MIN(v.SEEN_AT) OVER (PARTITION BY v.NAMED_AREA_OBJECTID, v.OBJECT_ID)                 AS FIRST_SEEN_AT,
@@ -1104,7 +1169,8 @@ SELECT
         WHEN t.LAST_PRESENT = 0                                            THEN '消失を確認'
         WHEN t.IN_LAST_MONTH = 1                                           THEN 'ここ（1 か月以内）'
         ELSE 'ここ（1 か月より前）'
-    END                                                                AS WHERE_NOW
+    END                                                                AS WHERE_NOW,
+    r.FADE_PCT
 FROM r
 JOIN TBL_NAMED_AREA a ON a.OBJECTID = r.NAMED_AREA_OBJECTID
 JOIN VW_OBS_THING t ON t.OBJECT_ID = r.OBJECT_ID
@@ -1120,10 +1186,24 @@ WHERE r.RN = 1;
 --     PLACE_LABEL は「地名（管理番号）」: 同じ名前の地名があっても選び分けられるように。
 --     数量の合計（2026-11-24）: QUANTITY_7D・QUANTITY_30D は直近 7 日・30 日に見えたモノの数量の合計（同じモノは期間内で
 --     いちばん多かった数量）、QUANTITY_LAST_HERE はいまいそうなモノの最後の数量の合計。件数・モノの数は今まで通り。
+--     色（2026-12-03）: PLACE_COLOR は地名の色（VW_OBS_RECORD の PLACE_COLOR と同じ決め方）、TREND_COLOR は TREND_CLASS の色
+--     （急に増えた 赤・急に減った 青・平常 灰・記録なし 空 = 塗らない）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_NAMED_AREA_STATUS AS
 WITH clock AS (
     SELECT TRUNC(CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) + 9 / 24) AS TODAY FROM DUAL
+),
+area_cat AS (
+    -- 地域のカテゴリーごとの色（VW_OBS_RECORD の area_cat と同じ）
+    SELECT k.CAT_KEY, MIN(k.COLOR) KEEP (DENSE_RANK FIRST ORDER BY k.LVL) AS COLOR
+    FROM (
+        SELECT CONNECT_BY_ROOT UPPER(g.CATEGORY_ID) AS CAT_KEY, LEVEL AS LVL, TRIM(TO_CHAR(g.COLOR)) AS COLOR
+        FROM TBL_AREA_CATEGORY g
+        START WITH g.CATEGORY_ID IS NOT NULL
+        CONNECT BY NOCYCLE UPPER(g.CATEGORY_ID) = UPPER(PRIOR g.PARENT_ID)
+    ) k
+    WHERE REGEXP_LIKE(k.COLOR, '^(#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|[A-Za-z]{3,30})$')
+    GROUP BY k.CAT_KEY
 ),
 rec AS (
     SELECT
@@ -1183,6 +1263,10 @@ SELECT
                             THEN '（' || TO_CHAR(a.NAMED_AREA_ID) || '）' END AS PLACE_LABEL,
     a.ACTIVE,
     CASE WHEN a.ACTIVE = 0 THEN '無効' ELSE '有効' END                 AS ACTIVE_LABEL,
+    COALESCE(
+        CASE WHEN REGEXP_LIKE(TRIM(TO_CHAR(a.COLOR)), '^(#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|[A-Za-z]{3,30})$')
+             THEN TRIM(TO_CHAR(a.COLOR)) END,
+        ac.COLOR, '#0ea5e9')                                           AS PLACE_COLOR,
     NVL(wk.RECORDS, 0)                                                 AS LAST_7D,
     NVL(wk.THINGS, 0)                                                  AS THINGS_7D,
     NVL(wk.QUANTITY_TOTAL, 0)                                          AS QUANTITY_7D,
@@ -1191,6 +1275,7 @@ SELECT
     NVL(wk.CHANGE, 0)                                                  AS CHANGE_7D,
     NVL(wk.SCORE, 0)                                                   AS TREND_SCORE,
     NVL(wk.TREND_CLASS, '記録なし')                                    AS TREND_CLASS,
+    DECODE(wk.TREND_CLASS, '急に増えた', '#dc2626', '急に減った', '#2563eb', '平常', '#9ca3af') AS TREND_COLOR,
     NVL(rec.RECORDS_TOTAL, 0)                                          AS RECORDS_TOTAL,
     NVL(rec.RECORDS_30D, 0)                                            AS RECORDS_30D,
     NVL(rec.THINGS_30D, 0)                                             AS THINGS_30D,
@@ -1206,6 +1291,7 @@ SELECT
     alert.LAST_ALERT_AT
 FROM TBL_NAMED_AREA a
 CROSS JOIN clock c
+LEFT JOIN area_cat ac ON ac.CAT_KEY = UPPER(a.CATEGORY_ID)
 LEFT JOIN wk    ON wk.NAMED_AREA_OBJECTID = a.OBJECTID
 LEFT JOIN rec   ON rec.NAMED_AREA_OBJECTID = a.OBJECTID
 LEFT JOIN q30   ON q30.NAMED_AREA_OBJECTID = a.OBJECTID
@@ -1224,9 +1310,78 @@ LEFT JOIN alert ON alert.NAMED_AREA_OBJECTID = a.OBJECTID;
 --      PREV_ANGLE・TURN_DEG（前からの角度の変化。0〜180°）。
 --    IS_LATEST: そのモノのその可動部の最新の行なら 1（いまの状態の数・一覧に使う）。
 --    TBL_OBS_PART を create_tables.py で作ってから流す（docs/admin/esri-tables.md「TBL_OBS_PART」）。
+--    STATE_COLOR（2026-12-03）: 状態の色。プラグインの「可動部の状態」と同じ決め方（core/obs/parts.py の color_of）:
+--      記録の分類（なければいちばん近い上の分類）の平面図（TBL_TAXONOMY の PART_PLAN）で、行の可動部（可動部 ID が合うもの、
+--      なければ名前が合うもの）にその状態があれば、平面図で付けた色 → 決まった状態の色（開 緑・閉 灰など） → 状態の並び順の
+--      既定の色（5 つ目まで） → 灰。平面図にない状態は、決まった状態の色か灰。状態の記録なしは空。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_PART AS
-WITH r AS (
+WITH taxon AS (
+    -- 平面図のある分類（パスの区切り > › ＞ と前後の空白を「 > 」にそろえる。平面図は長い文字の属性なので、NVARCHAR2 でも NCLOB でも読めるよう CLOB にする）
+    SELECT t.OBJECTID AS TAXON_OID,
+           REGEXP_REPLACE(TRIM(TO_CHAR(t.PATH)), '\s*[>›＞]\s*', ' > ') AS CLASS_PATH,
+           TO_CLOB(t.PART_PLAN) AS PLAN_TEXT
+    FROM TBL_TAXONOMY t
+    WHERE t.PATH IS NOT NULL AND t.PART_PLAN IS NOT NULL
+),
+plan_row AS (
+    -- 平面図の JSON（{"parts": [{"id", "name", "states": [...], "colors": [...]}…]}）を、状態 1 つ・色 1 つ = 1 行に。
+    -- 状態と色は並んだ 2 つの配列なので、別々の行（STATE_NO か COLOR_NO の片方だけが入る）で出し、下で番号で結ぶ
+    SELECT x.TAXON_OID, j.PART_NO, j.PART_ID, j.PART_NAME, j.STATE_NO, TRIM(j.STATE) AS STATE,
+           j.COLOR_NO, TRIM(j.COLOR) AS COLOR
+    FROM taxon x,
+         JSON_TABLE(x.PLAN_TEXT, '$.parts[*]' COLUMNS (
+             PART_NO FOR ORDINALITY,
+             PART_ID VARCHAR2(64) PATH '$.id',
+             PART_NAME VARCHAR2(100) PATH '$.name',
+             NESTED PATH '$.states[*]' COLUMNS (STATE_NO FOR ORDINALITY, STATE VARCHAR2(100) PATH '$'),
+             NESTED PATH '$.colors[*]' COLUMNS (COLOR_NO FOR ORDINALITY, COLOR VARCHAR2(32) PATH '$'))) j
+),
+plan_state AS (
+    -- 可動部の状態 1 つ = 1 行: 並び順（1 から）と、平面図で付けた色（#RRGGBB だけ。プラグインと同じ）
+    SELECT s.TAXON_OID, s.PART_NO, TRIM(s.PART_ID) AS PART_ID, TRIM(s.PART_NAME) AS PART_NAME, s.STATE_NO, s.STATE,
+           c.COLOR AS OWN_COLOR
+    FROM plan_row s
+    LEFT JOIN plan_row c
+           ON c.TAXON_OID = s.TAXON_OID AND c.PART_NO = s.PART_NO AND c.COLOR_NO = s.STATE_NO
+          AND REGEXP_LIKE(c.COLOR, '^#[0-9A-Fa-f]{6}$')
+    WHERE s.STATE_NO IS NOT NULL AND s.STATE IS NOT NULL
+),
+part_hit AS (
+    -- 可動部の行ごとに、平面図のある分類のうち記録の分類にいちばん近いもの（自分か上の分類。プラグインの plan_at）
+    SELECT p.OBJECTID AS PART_OID,
+           MIN(x.TAXON_OID) KEEP (DENSE_RANK LAST ORDER BY LENGTH(x.CLASS_PATH)) AS TAXON_OID
+    FROM TBL_OBS_PART p
+    JOIN TBL_OBSERVATION o ON o.OBS_ID = p.OBS_ID
+    JOIN taxon x
+      ON x.CLASS_PATH = REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > ')
+      OR x.CLASS_PATH || ' > ' = SUBSTR(REGEXP_REPLACE(TRIM(TO_CHAR(o.KIND)), '\s*[>›＞]\s*', ' > '), 1, LENGTH(x.CLASS_PATH) + 3)
+    WHERE o.DELETED_AT IS NULL AND p.PART_STATE IS NOT NULL
+    GROUP BY p.OBJECTID
+),
+part_def AS (
+    -- その平面図の中の、行の可動部（可動部 ID が合うもの、なければ名前が合うもの。プラグインの match）
+    SELECT h.PART_OID, h.TAXON_OID,
+           MIN(s.PART_NO) KEEP (DENSE_RANK FIRST ORDER BY
+               CASE WHEN s.PART_ID = TO_CHAR(p.PART_ID) THEN 0 ELSE 1 END, s.PART_NO) AS PART_NO
+    FROM part_hit h
+    JOIN TBL_OBS_PART p ON p.OBJECTID = h.PART_OID
+    JOIN plan_state s
+      ON s.TAXON_OID = h.TAXON_OID
+     AND (s.PART_ID = TO_CHAR(p.PART_ID) OR s.PART_NAME = TRIM(TO_CHAR(p.PART_NAME)))
+    GROUP BY h.PART_OID, h.TAXON_OID
+),
+part_color AS (
+    -- 行の状態が、その可動部の状態の何番目か（1 から）と、平面図で付けた色
+    SELECT d.PART_OID, MIN(s.STATE_NO) AS STATE_NO,
+           MIN(s.OWN_COLOR) KEEP (DENSE_RANK FIRST ORDER BY s.STATE_NO) AS OWN_COLOR
+    FROM part_def d
+    JOIN TBL_OBS_PART p ON p.OBJECTID = d.PART_OID
+    JOIN plan_state s
+      ON s.TAXON_OID = d.TAXON_OID AND s.PART_NO = d.PART_NO AND s.STATE = TRIM(TO_CHAR(p.PART_STATE))
+    GROUP BY d.PART_OID
+),
+r AS (
     SELECT
         p.OBJECTID,
         p.OBS_ID,
@@ -1273,6 +1428,16 @@ SELECT
     r.PART_NAME,
     r.PART_STATE,
     NVL(TO_CHAR(r.PART_STATE), '状態の記録なし')                       AS STATE_LABEL,
+    CASE WHEN r.PART_STATE IS NOT NULL THEN COALESCE(
+        pc.OWN_COLOR,
+        DECODE(TRIM(TO_CHAR(r.PART_STATE)),
+               '開', '#2f9e44', '開放', '#2f9e44', '閉', '#868e96', '閉鎖', '#868e96', '半開', '#f08c00',
+               '起立', '#d9480f', '伏せ', '#0a9396', '格納', '#7048e8', '展開', '#d9480f',
+               '上げ', '#1971c2', '下げ', '#e8590c', '下ろし', '#e8590c',
+               '点灯', '#f59f00', '消灯', '#495057', 'あり', '#2f9e44', 'なし', '#868e96',
+               '稼働', '#d9480f', '停止', '#868e96'),
+        DECODE(pc.STATE_NO, 1, '#d9480f', 2, '#0a9396', 3, '#7048e8', 4, '#b08800', 5, '#c2255c'),
+        '#6b7280') END                                                 AS STATE_COLOR,
     r.PART_ANGLE,
     CASE
         WHEN r.PART_ANGLE IS NULL THEN NULL
@@ -1312,4 +1477,5 @@ SELECT
          THEN LEAST(MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360),
                     360 - MOD(MOD(r.PART_ANGLE - r.PREV_ANGLE, 360) + 360, 360)) END AS TURN_DEG,
     CASE WHEN r.RN = 1 THEN 1 ELSE 0 END                               AS IS_LATEST
-FROM r;
+FROM r
+LEFT JOIN part_color pc ON pc.PART_OID = r.OBJECTID;
