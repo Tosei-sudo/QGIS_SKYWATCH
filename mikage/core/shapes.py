@@ -5,7 +5,7 @@ grouped into polygons with their holes, a ring's area and whether a point is ins
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 
 @dataclass
@@ -48,11 +48,14 @@ def polygons_of(rings: Sequence) -> list[list]:
     """
     rs = [r for r in rings if len(r) >= 3]
     areas = [abs(ring_area(r)) for r in rs]
+    # Each ring's box first (an island's many rings: only the rings whose box holds the point are walked).
+    boxes = [_box([r]) for r in rs]
     holders = []
     for i, r in enumerate(rs):
         # A point of the ring not on another ring's edge (the first vertex mostly is not).
         x, y = r[0][0], r[0][1]
-        holders.append([j for j, other in enumerate(rs) if j != i and in_rings([other], x, y)])
+        holders.append([j for j, other in enumerate(rs) if j != i and boxes[j][0] <= x <= boxes[j][2]
+                        and boxes[j][1] <= y <= boxes[j][3] and in_rings([other], x, y)])
     depth = [len(h) for h in holders]
     out: dict = {}
     order = []
@@ -181,3 +184,77 @@ def circle_around(points: Sequence[Sequence[float]], margin_m: float, sides: int
     ring = [[lon0 + r * math.cos(2 * math.pi * k / sides) / across, lat0 + r * math.sin(2 * math.pi * k / sides) / _M_PER_DEG_LAT]
             for k in range(sides)]
     return [ring + [list(ring[0])]]
+
+
+# ---- an area of several parts (関心地域, tsudo 2026-12-03 「関心地域、マルチポリゴン対応できないかな」) ----------------
+# An area of interest (共有 and 自分) is one polygon or several apart (a base and its piers), its rings in one list
+# as Esri keeps them; polygons_of tells the parts and their holes apart by how they lie in one another.
+
+
+def is_ring(value: Any) -> bool:
+    """Whether `value` is one ring (corners: [[lon, lat], …]) rather than a list of rings."""
+    return bool(value) and isinstance(value[0], (list, tuple)) and bool(value[0]) and not isinstance(value[0][0], (list, tuple))
+
+
+def as_rings(value: Any) -> list:
+    """
+    A ring (corners) or several rings as a list of closed rings of [lon, lat]
+    (a ring of fewer than three corners left out); [] for none.
+    """
+    if not value:
+        return []
+    out = []
+    for ring in ([value] if is_ring(value) else value):
+        r = [[float(p[0]), float(p[1])] for p in ring]
+        if r and r[0] != r[-1]:
+            r.append(list(r[0]))
+        if len(r) >= 4:
+            out.append(r)
+    return out
+
+
+def corner_count(ring: Sequence) -> int:
+    """A ring's corners (the closing point not counted)."""
+    return max(0, len(ring) - (1 if len(ring) > 1 and list(ring[0]) == list(ring[-1]) else 0))
+
+
+def parts_text(rings: Sequence) -> str:
+    """An area's shape in words: 「頂点 12」, 「3 か所・頂点 24」, 「頂点 12・穴 1」."""
+    polygons = polygons_of(rings)
+    corners = sum(corner_count(r) for polygon in polygons for r in polygon)
+    holes = sum(len(polygon) - 1 for polygon in polygons)
+    text = f"頂点 {corners}"
+    if len(polygons) > 1:
+        text = f"{len(polygons)} か所・{text}"
+    return text + (f"・穴 {holes}" if holes else "")
+
+
+def _gap_to_ring(x: float, y: float, ring: Sequence) -> float:
+    """The distance (degrees, flat) from a point to a ring's edges."""
+    best = float("inf")
+    for i in range(len(ring)):
+        (x1, y1), (x2, y2) = ring[i - 1][:2], ring[i][:2]
+        dx, dy = x2 - x1, y2 - y1
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
+        best = min(best, ((x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2) ** 0.5)
+    return best
+
+
+def part_at(rings: Sequence, x: float, y: float, reach: float = 0.0) -> Optional[int]:
+    """
+    Which part (its index in polygons_of(rings)) is at a point: the smallest
+    holding it (not in one of its holes), else the one whose edge is nearest
+    within `reach` (degrees); None when none is.
+    """
+    polygons = polygons_of(rings)
+    inside = [i for i, p in enumerate(polygons) if in_rings(p, x, y)]
+    if inside:
+        return min(inside, key=lambda i: abs(ring_area(polygons[i][0])))
+    gaps = [(min(_gap_to_ring(x, y, r) for r in p), i) for i, p in enumerate(polygons)]
+    gap, i = min(gaps, default=(float("inf"), None))
+    return i if gap <= reach else None
+
+
+def without_part(rings: Sequence, index: int) -> list:
+    """The rings with one part (polygons_of's `index`, its holes too) left out."""
+    return [[list(p) for p in r] for i, polygon in enumerate(polygons_of(rings)) if i != index for r in polygon]

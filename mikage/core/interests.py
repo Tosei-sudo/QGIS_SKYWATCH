@@ -85,14 +85,14 @@ class Interest:
         return bool(self.rings and any(len(r) >= 3 for r in self.rings))
 
     def shape_text(self) -> str:
-        """The shape in words: 「地点 139.65000, 35.28000」, 「地域（頂点 5）」, or 「形なし」."""
+        """The shape in words: 「地点 139.65000, 35.28000」, 「地域（頂点 5）」, 「地域（2 か所・頂点 9）」 or 「形なし」."""
+        from .shapes import parts_text
+
         if not self.has_shape:
             return "形なし"
         if self.kind == POINT:
             return f"地点 {self.x:.5f}, {self.y:.5f}"
-        corners = sum(max(0, len(r) - (1 if len(r) > 1 and r[0] == r[-1] else 0)) for r in self.rings or [])
-        parts = len(self.rings or [])
-        return f"地域（頂点 {corners}）" if parts == 1 else f"地域（{parts} 輪・頂点 {corners}）"
+        return f"地域（{parts_text(self.rings or [])}）"
 
     def esri_geometry(self) -> Optional[dict[str, Any]]:
         from .shapes import esri_rings

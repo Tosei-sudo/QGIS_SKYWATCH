@@ -27,6 +27,7 @@ from ..core.named_areas import (
     areas_at, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
     save_category, settings_for,
 )
+from .area_parts import area_geometry
 from .catalog_io import footprint
 from .pinned_layers import top_index
 from .tasks import run_task
@@ -42,7 +43,7 @@ def geometry_of(area: OrgArea) -> Optional[QgsGeometry]:
     """An area's shape as a QGIS geometry (WGS 84); None without one (or not read)."""
     if not area.has_shape:
         return None
-    return footprint({"rings": area.rings})
+    return area_geometry(area.rings)
 
 
 class OrgAreaBook(QObject):
@@ -361,6 +362,8 @@ def _style(layer: QgsVectorLayer) -> None:
     labels = QgsPalLayerSettings()
     labels.fieldName = "name"
     labels.setFormat(text)
+    # An area of several parts named on each (QGIS names only the largest otherwise).
+    labels.labelPerPart = True
     layer.setLabeling(QgsVectorLayerSimpleLabeling(labels))
     layer.setLabelsEnabled(True)
 

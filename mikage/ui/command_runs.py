@@ -164,10 +164,13 @@ def catalog(dock, r: Reading, place) -> str:
 
 
 def place_corners(place) -> Optional[list]:
-    """The corners 画像検索 searches of a place found: a 範囲's ring, else the corners around its shapes; None without one."""
+    """
+    Where 画像検索 searches a place found: a 範囲's rings (every part of an area of interest apart in several places,
+    tsudo 2026-12-03; holes too), else the corners around its shapes; None without one.
+    """
     if place is None or not place.rings:
         return None
-    return [list(p) for p in place.rings[0]] if place.kind == "範囲" else corners_of(place.rings)
+    return [[list(p) for p in ring] for ring in place.rings] if place.kind == "範囲" else corners_of(place.rings)
 
 
 def catalog_said(r: Reading, where: str) -> str:

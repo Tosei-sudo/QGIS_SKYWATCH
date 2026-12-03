@@ -2,6 +2,9 @@
 画像カタログドックの検索の範囲 (ui/catalog_parts, docs/architecture.md): the area searched over: the map's extent, an area drawn, a
 layer's geometry, anywhere. A part of CatalogDock (ui/catalog_dock.py): its methods as they were, on the dock's
 widgets and state.
+
+The area drawn (`drawn`) is a list of rings: one drawn on the map, or several parts handed over (文で操作's 画像検索 of
+an area of interest apart in several places, tsudo 2026-12-03), searched over as one Esri polygon.
 """
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ from typing import Optional
 from qgis.core import QgsMapLayer
 
 from ...core.catalog.api import CatalogConfig, areas_of
+from ...core.shapes import as_rings, polygons_of
 from ...qgis_io.catalog_io import layer_area
 from ...qgis_io.map_view_io import visible_ring
 
@@ -38,10 +42,10 @@ class AreasPart:
         self._show_area()
 
     def drawn_shape(self) -> Optional[list]:
-        """The polygon the search is over: the saved area chosen in 「保存した範囲」, else the area drawn (None for neither)."""
+        """The rings the search is over: the saved area chosen in 「保存した範囲」, else the area drawn (None for neither)."""
         if self.area_box.currentData() == "saved":
             area = self.saved_area()
-            return [list(p) for p in area.ring] if area is not None else None
+            return [[list(p) for p in ring] for ring in area.rings] if area is not None else None
         return self.drawn
 
     def _show_area(self) -> None:
@@ -56,13 +60,12 @@ class AreasPart:
         self.area_box.setCurrentIndex(self.area_box.findData("layer"))
 
     def set_drawn(self, corners: Optional[list]) -> None:
-        """The area to search (and watch) drawn on the map: its corners in WGS 84; None forgets it."""
-        self.drawn = None
-        if corners:
-            ring = [list(p) for p in corners]
-            if ring[0] != ring[-1]:
-                ring.append(list(ring[0]))
-            self.drawn = ring
+        """
+        The area to search (and watch) drawn on the map: its corners in WGS 84, or several rings (an area of
+        several parts; holes too); None forgets it.
+        """
+        self.drawn = as_rings(corners) or None
+        if self.drawn:
             self.area_box.setCurrentIndex(self.area_box.findData("drawn"))
         elif self.area_box.currentData() == "drawn":
             self.area_box.setCurrentIndex(0)
@@ -73,7 +76,8 @@ class AreasPart:
                            sensor: Optional[str] = None, extent: bool = False) -> None:
         """
         Searched over a period (its first and last days, "" open) and an area (its corners in WGS 84; `anywhere`:
-        no area, not whatever area the dock had before; `extent`: the map's extent when there are no corners), the
+        no area, not whatever area the dock had before; `extent`: the map's extent when there are no corners; several
+        rings for an area of several parts), the
         dock in front (イベント's 「カタログで検索」, 文で操作's 画像検索).
         `sensor` (文で操作's 画像検索): the センサー box's, 詳細条件 opened to show it ("" every sensor; None: as it is).
         """
@@ -109,11 +113,8 @@ class AreasPart:
         return self.extent()
 
     def corners_area(self, corners: list):
-        """An area given by its corners in WGS 84 (closed when it is not), as searched (an Esri polygon)."""
-        ring = [list(p) for p in corners]
-        if ring[0] != ring[-1]:
-            ring.append(list(ring[0]))
-        return areas_of([], [[ring]])[0]
+        """An area given by its corners in WGS 84 (closed when it is not) or by several rings, as searched (an Esri polygon)."""
+        return areas_of([], polygons_of(as_rings(corners)))[0]
 
     def area(self):
         """
@@ -125,10 +126,10 @@ class AreasPart:
         if kind == "extent":
             return self.view_area()
         if kind == "drawn" and self.drawn:
-            return areas_of([], [[self.drawn]])[0]
+            return areas_of([], polygons_of(self.drawn))[0]
         if kind == "saved":
             area = self.saved_area()
-            return areas_of([], [[[list(p) for p in area.ring]]])[0] if area is not None else None
+            return areas_of([], polygons_of(area.rings))[0] if area is not None else None
         if kind == "layer":
             return layer_area(self.area_layer.currentLayer(), self.selected_only.isChecked())
         return None

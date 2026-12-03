@@ -22,7 +22,7 @@ from qgis.gui import QgsMapCanvas, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 
-from ..qgis_io.geometry import WGS84, from_wgs84, to_wgs84
+from ..qgis_io.geometry import WGS84, from_wgs84, rings_geometry, to_wgs84
 from .plan_overlay import LabelItem
 
 
@@ -136,11 +136,11 @@ class FootprintOverlay:
         hits = [(g.area(), i) for i, g in enumerate(self._geometries) if g is not None and g.intersects(point)]
         return min(hits)[1] if hits else None
 
-    def show_area(self, ring: Optional[Sequence[Sequence[float]]]) -> None:
-        """The area drawn for the search (green, dashed); None hides it."""
+    def show_area(self, rings: Optional[Sequence]) -> None:
+        """The area drawn for the search (its rings; green, dashed); None hides it."""
         self.area.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
-        if ring:
-            self.area.addGeometry(QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in ring]]), WGS84)
+        if rings:
+            self.area.addGeometry(rings_geometry(rings), WGS84)
 
     def clear(self) -> None:
         self.show([])

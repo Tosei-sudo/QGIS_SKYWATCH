@@ -21,6 +21,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core.catalog.api import CatalogConfig
 from ..core.catalog.api import CatalogSearch
 from ..core.catalog.api import CatalogWatch, areas_of, conditions_text
+from ..core.shapes import polygons_of
 from ..qgis_io.catalog_io import layer_watch_areas
 from ..qgis_io.geometry import to_wgs84
 from .docks import name_cancel, plain_label
@@ -171,7 +172,7 @@ class AreaChoice(QWidget):
         if kind == "extent":
             return extent_area(self.canvas), None
         if kind == "drawn" and self.drawn:
-            return areas_of([], [[self.drawn]]), None
+            return areas_of([], polygons_of(self.drawn)), None
         if kind == "layer":
             return layer_watch_areas(self.layer.currentLayer(), self.selected_only.isChecked())
         return [], None

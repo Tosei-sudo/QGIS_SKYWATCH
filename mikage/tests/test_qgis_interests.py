@@ -225,3 +225,67 @@ def test_without_the_settings_or_a_user_name(plugin, monkeypatch):  # noqa: F811
     p.toggle_notice_feed()
     assert loaded(feed)
     assert "関心" not in feed.cards["w|A"].contents.text()
+
+
+def view_around(canvas, w, s, e, n):
+    """The map shown around a box (WGS 84), 800 × 600 pixels: a click reaches a part 8 pixels away."""
+    from qgis.core import QgsRectangle
+
+    from mikage.qgis_io.geometry import from_wgs84
+
+    canvas.resize(800, 600)
+    canvas.setExtent(from_wgs84(canvas.mapSettings().destinationCrs()).transformBoundingBox(QgsRectangle(w, s, e, n)))
+
+
+def test_an_area_of_several_parts(interests):
+    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」 and several features as one area."""
+    p, iface, _points, areas, _fake = interests
+    dock = p.api.interests
+    dock.show()
+    assert wait_for(lambda: dock.table.rowCount() == 2)
+    dock.choose("a1")
+    assert dock.shape.text() == "地域（頂点 4）" and not dock.add_part_button.isHidden() and dock.add_part_button.isEnabled()
+    assert not dock.remove_part_button.isEnabled()  # one part: none to take away
+    # 部分を足す: a polygon apart added as it is.
+    dock.add_part_button.setChecked(True)
+    assert iface.canvas.mapTool() is dock.draw_tool
+    dock._drawn([[140.5, 35.7], [140.6, 35.7], [140.6, 35.8]])
+    assert dock.shape.text() == "地域（2 か所・頂点 7）" and "部分を足した（2 か所" in dock.status.text()
+    assert not dock.add_part_button.isChecked() and dock.remove_part_button.isEnabled() and dock.save_button.isEnabled()
+    # One overlapping a part: merged with it.
+    dock.add_part_button.setChecked(True)
+    dock._drawn([[140.35, 35.7], [140.45, 35.7], [140.45, 35.8], [140.35, 35.8]])
+    assert dock.shape.text().startswith("地域（2 か所") and "まとめた" in dock.status.text()
+    dock.save()
+    assert wait_for(lambda: not dock._saving and len(areas.rows[0]["geometry"]["rings"]) == 2)
+    # 部分を消す: a click beside every part does nothing; one on the part apart takes it (the last one stays).
+    view_around(iface.canvas, 139.0, 35.0, 141.0, 36.5)
+    dock.remove_part_button.setChecked(True)
+    assert iface.canvas.mapTool() is dock.point_tool
+    dock._clicked(QgsPointXY(139.0, 30.0))
+    assert "部分がない" in dock.status.text() and dock.remove_part_button.isChecked()
+    dock._clicked(QgsPointXY(140.58, 35.72))
+    assert dock.shape.text().startswith("地域（頂点") and "残り 1 か所" in dock.status.text()
+    assert not dock.remove_part_button.isChecked() and iface.canvas.mapTool() is not dock.point_tool
+    dock.cancel()
+    assert dock.shape.text().startswith("地域（2 か所")
+    # A point has no parts.
+    dock.choose("p1")
+    assert dock.add_part_button.isHidden() and dock.remove_part_button.isHidden()
+    # Several polygons selected: one area of their parts (the overlapping ones merged).
+    layer = QgsVectorLayer("Polygon?crs=EPSG:4326&field=name:string", "港湾区域", "memory")
+    features = []
+    for name, wkt in (("", "POLYGON((139.6 35.4, 139.7 35.4, 139.7 35.5, 139.6 35.5, 139.6 35.4))"),
+                      ("横浜港", "POLYGON((139.9 35.4, 140.0 35.4, 140.0 35.5, 139.9 35.4))"),
+                      ("", "POLYGON((139.65 35.45, 139.75 35.45, 139.75 35.55, 139.65 35.45))")):
+        f = QgsFeature(layer.fields())
+        f.setAttributes([name])
+        f.setGeometry(QgsGeometry.fromWkt(wkt))
+        features.append(f)
+    layer.dataProvider().addFeatures(features)
+    QgsProject.instance().addMapLayer(layer)
+    iface.setActiveLayer(layer)
+    layer.selectAll()
+    dock.from_selection()
+    assert dock.draft.kind == "area" and dock.name.text() == "横浜港" and dock.shape.text().startswith("地域（2 か所")
+    assert "選択 3 件を 1 つの地域に: 2 か所" in dock.status.text()

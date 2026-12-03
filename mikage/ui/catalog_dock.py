@@ -194,7 +194,8 @@ class CatalogDock(
         area_column.addWidget(self.saved_row)
         area_column.addWidget(self.layer_row)
         form.addRow(self.tr("範囲"), area_column)
-        #: The area drawn on the map (its corners, longitude / latitude; the ring closed); None before one is drawn.
+        #: The area drawn on the map (its rings of longitude / latitude, each closed: one drawn, or an area of interest's
+        #: parts handed over); None before one is drawn.
         self.drawn: Optional[list] = None
         self._show_layer_row()
         self.acquired_from, self.acquired_to = QLineEdit(), QLineEdit()

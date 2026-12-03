@@ -25,6 +25,7 @@ from ..core import edit_stamp
 from ..core.interests import (
     AREA, KINDS, POINT, Interest, InterestSettings, delete_interests, load_interests, save_interest,
 )
+from .area_parts import area_geometry
 from .catalog_io import footprint
 from .pinned_layers import top_index
 from .tasks import run_task
@@ -42,7 +43,7 @@ def geometry_of(item: Interest) -> Optional[QgsGeometry]:
         return None
     if item.kind == POINT:
         return QgsGeometry.fromPointXY(QgsPointXY(item.x, item.y))
-    return footprint({"rings": item.rings})
+    return area_geometry(item.rings)
 
 
 class InterestBook(QObject):
@@ -246,6 +247,8 @@ def _style(layer: QgsVectorLayer, kind: str, default: str) -> None:
     labels = QgsPalLayerSettings()
     labels.fieldName = "name"
     labels.setFormat(text)
+    # An area of several parts named on each (QGIS names only the largest otherwise).
+    labels.labelPerPart = True
     layer.setLabeling(QgsVectorLayerSimpleLabeling(labels))
     layer.setLabelsEnabled(True)
 

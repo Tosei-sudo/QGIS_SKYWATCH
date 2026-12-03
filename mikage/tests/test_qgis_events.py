@@ -167,7 +167,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
 
     # 画像を検索: over the event's area and period.
     dock.search_images()
-    assert catalog.area_box.currentData() == "drawn" and catalog.drawn[0] == ring[0]
+    assert catalog.area_box.currentData() == "drawn" and catalog.drawn[0][0] == list(ring[0][:2])
     assert catalog.acquired_from.text() and not catalog.acquired_to.text()
     assert wait_for(lambda: catalog.search_button.isEnabled())
 
