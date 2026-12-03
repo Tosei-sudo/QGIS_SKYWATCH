@@ -226,29 +226,34 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 ## 組織の列を足す
 
-2026-12-02 tsudo:「OBS_Record のビューに、所属組織の列がほしい」。`VW_OBS_RECORD` に記録の組織、`VW_OBS_THING` に最後の記録の組織の列を足した（組織台帳: [docs/features/organizations.md](features/organizations.md)）。
+2026-12-02 tsudo:「OBS_Record のビューに、所属組織の列がほしい」。`VW_OBS_RECORD` に記録の組織、`VW_OBS_THING` に最後の記録の組織の列を足した（組織台帳: [docs/features/organizations.md](features/organizations.md)）。2026-12-03 tsudo:「個体IDが空で、分類ID？だけのときに組織が出ない？」→ 確認カードで「分類を 4 段目に足す」。フォームの「組織」とビューの両方に分類の段を足した。
 
 ### 決め方
 
-プラグインの記録のフォームの「組織」と同じ（`core/organizations.py` の `resolve`。[観測記録の組織](features/organizations.md#観測記録の組織記録モノ個体)）。見た日時（画像の撮像日時、なければ記録した日時）に有効な紐付け（`TBL_ORG_LINK`）のうち、次の最初に当たる段のもの:
+プラグインの記録のフォームの「組織」と同じ（`core/organizations.py` の `resolve`。[観測記録の組織](features/organizations.md#観測記録の組織記録モノ個体分類)）。見た日時（画像の撮像日時、なければ記録した日時）に有効な紐付け（`TBL_ORG_LINK`）のうち、次の最初に当たる段のもの:
 
 1. 記録そのもの（`ITEM_TYPE` = `observation`、`ITEM_ID` = `OBS_ID`。「この記録だけ…」で付けた例外）
 2. その記録のモノ（`thing`、`OBJECT_ID`）
 3. その記録の既知の個体（`member`、記録の `MEMBER_ID`）
+4. その記録の分類（`class`、2026-12-03）: 記録の種別（`KIND`）の分類か、その上位の分類のうち、いちばん近いもの。紐付けの `ITEM_ID`（分類 ID）で `TBL_TAXONOMY` の `PATH` を引き、種別がそのパスと同じか、その下（`パス > …`）の記録に当てる。個体を 1 つずつ登録しない分類（航空機の型・車両など）の記録向け
 
 - 有効 = 「いつから」（`START_AT`）が空かその後、かつ「いつまで」（`END_AT`）が空かその日のうち。群を移った艦は、画像の日によって前の群・新しい群に分かれる
-- 関係（所属・関連・関与）は問わない（フォームの「組織」と同じ）。分類（`class`）・地名・建物の紐付けは記録の組織にしない（分類の「使用」は種別ボタンの絞り込み用、地名の「拠点」は場所の組織）
+- 関係（所属・使用・関連・関与）は問わない（フォームの「組織」と同じ）。地名・建物の紐付けは記録の組織にしない（地名の「拠点」は場所の組織）
+- 個体に紐付けがあれば、その分類の組織より先（ほかの組織に移った個体は分類の組織にならない）。1 つの分類を複数の組織が使っていれば、組織名が「A、B」と並ぶ
 - 同じ段に組織が 2 つ以上あれば、`ORG_NAME` は名前の順に「、」でつなぎ、`ORG_ID` はその最初の組織
 - `ROOT_ORG_LABEL`: いちばん上の組織（`PARENT_ID` をたどった先。「海軍 ▸ 艦隊 ▸ 護衛隊群」の「海軍」）。上位が空・自分・台帳にない組織は自分がいちばん上。組織 ID は大文字・小文字を区別しない（プラグインと同じ）
 - 台帳から消した組織は、名前の代わりに組織 ID が出る
-- `ORG_FROM` は記録・モノ・個体のどれから来たか（組織なしは空）
+- `ORG_FROM` は記録・モノ・個体・分類のどれから来たか（組織なしは空）
+- 分類の段は、共有の分類体系（`TBL_TAXONOMY`）の `CLASS_ID` が入っているときだけ効く（分類 ID の列を足す前の分類は、`class_ids.py` で入れる）。プラグインだけで分類体系を持っている（設定ファイル・ローカル）ときは、ビューには分類の段の組織が出ない
 - 古い記録は `MEMBER_ID` が空のことがある（2026-12-01 より前の記録）。空だと個体からの組織が付かないので、`tools/arcgis/class_ids.py`（[既存の記録に分類 ID を入れる](arcgis-setup.md#既存の記録に分類-id-を入れる)。個体 ID も入る）で埋めておく。プラグインのフォームはモノの名前から個体を引くので、埋める前はフォームとビューで違って見える
 
 ### 本番での適用手順（ビューの作り直し）
 
+2026-12-02 の手順（下）をもう済ませていれば、2026-12-03 の分類の段は列を変えないので、`dashboard_views_oracle.sql` の全体を流し直すだけでよい（登録・権限・Web レイヤーはそのまま）。
+
 列を足したビューは、ジオデータベースに登録し直す（登録の情報は `CREATE OR REPLACE VIEW` では変わらず、登録だけを外すこともできない。Esri の勧めは、ビューを消して作り直し、登録し直す）。登録し直すのは列が増えた `VW_OBS_RECORD` と `VW_OBS_THING` の 2 本。ほかのビューは流し直すだけでよい。
 
-1. 前提を確かめる: `TBL_ORGANIZATION`・`TBL_ORG_LINK` があり、`TBL_OBSERVATION` に `MEMBER_ID` がある（組織台帳・分類 ID を入れたときに `create_tables.py` をもう一度実行していれば済んでいる。まだなら、サービスを止めて `create_tables.py` を実行し、編集用の `MIKAGE` サービスを上書き公開する）
+1. 前提を確かめる: `TBL_ORGANIZATION`・`TBL_ORG_LINK` があり、`TBL_OBSERVATION` に `MEMBER_ID`、`TBL_TAXONOMY` に `CLASS_ID` がある（組織台帳・分類 ID を入れたときに `create_tables.py` をもう一度実行していれば済んでいる。まだなら、サービスを止めて `create_tables.py` を実行し、編集用の `MIKAGE` サービスを上書き公開する）
 2. 開発用のデータベースで、ファイル全体を流して確かめる。`SELECT ORG_FROM, ORG_LABEL, COUNT(*) FROM VW_OBS_RECORD GROUP BY ORG_FROM, ORG_LABEL` で件数を見て、何件かをプラグインの記録のフォームの「組織」と突き合わせる
 3. 本番: ダッシュボード用のサービス（例 `MIKAGE_DASHBOARD`）を止める
 4. ArcGIS Pro でデータ所有者として接続し、カタログで `VW_OBS_THING`、`VW_OBS_RECORD` の順に削除する（ビューと登録が消える）。この 2 本を読むほかのビューは、次の手順まで無効（INVALID）になる
@@ -258,7 +263,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 8. ArcGIS Pro で 2 本を「ジオデータベースに登録」する（ObjectID は `OBJECTID`、ポイント、`TBL_OBSERVATION` と同じ座標系）
 9. ダッシュボード用の地図で 2 つのレイヤーのデータ ソースを付け直し（地図のレイヤーの順は変えない）、Web レイヤーを上書きしてサービスを起動する。今のダッシュボードは列を足しただけなのでそのまま動く。組織の要素は上の O1・O2 の「組織」の行のとおりに足す
 
-- 重さ: 紐付けの表から記録を `OBS_ID`・`OBJECT_ID`・`MEMBER_ID`（どれも属性インデックスあり）で引くので、記録の数より紐付けの数に比例する。組織の木（`CONNECT BY`）は問い合わせのたびにたどる（組織は数百の想定）
+- 重さ: 紐付けの表から記録を `OBS_ID`・`OBJECT_ID`・`MEMBER_ID`・`KIND`（どれも属性インデックスあり）で引くので、記録の数より紐付けの数に比例する。分類の下の記録は種別の前方一致（`LIKE 'パス > %'`）で引く。組織の木（`CONNECT BY`）は問い合わせのたびにたどる（組織は数百の想定）
 
 ## ビュー（`tools/arcgis/dashboard_views_oracle.sql`）
 
@@ -272,7 +277,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |
 | `VW_PLAN_QUOTA_MONTH` | 年間上限 × 今年度の月 | なし | `VW_PLAN_QUOTA_USAGE`・`VW_PLAN_SHOT` | `USED_SCENES`・`CUM_CONSUMED`（累計）・`PACE_LINE` | P3 |
 | `VW_PLAN_FIXED_POINT` | 有効な定点の依頼 | ポリゴン | `TBL_IMAGING_REQUEST`・`VW_PLAN_HISTORY` | `LAST_CAPTURED_DATE`・`EVERY_DAYS`・`LATE_TURNS`・`GAP_CLASS`・直近 30 日の日数 | P4 |
-| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体） | O1・O2・O3・N1・N2・N3 |
+| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類） | O1・O2・O3・N1・N2・N3 |
 | `VW_OBS_THING` | モノ（`OBJECT_ID`） | ポイント（最後の記録） | `VW_OBS_RECORD` | `THING_NAME`・`LAST_SEEN_AT`・`FIRST_SEEN_AT`・`SEEN_COUNT`・`IMAGE_COUNT`・`IN_LAST_MONTH`・`AGE_CLASS`・`LAST_NAMED_AREA_OBJECTID`・`LAST_UNSEEN_AT`・`LAST_UNSEEN_REASON`・`UNSEEN_COUNT`・`LAST_QUANTITY`・`MAX_QUANTITY`・`LAST_ORG_ID`・`LAST_ORG_NAME`・`LAST_ORG_LABEL`・`LAST_ROOT_ORG_LABEL`（最後の記録の組織） | O1 |
 | `VW_OBS_IMAGE_WORK` | 分担の 1 行 | なし | `TBL_ASSIGNMENT`・`VW_OBS_RECORD`・`TBL_OBSERVATION_AREA` | `MY_RECORDS`・`IMAGE_RECORDS`・`IMAGE_AREAS`・`UNSEEN_AREAS`・`SATELLITE`（その画像の記録・範囲の衛星名）・`HOURS`・`DONE_EMPTY` | O3 |
 | `VW_ALERT_LOG` | 通報記録の 1 行 | なし | `TBL_ALERT_LOG`・`VW_OBS_RECORD` | 通報した記録の地名・モノ・分類、`REPORTED_DATE`・`DAYS_AGO`・`MANUAL_LABEL` | N2 |

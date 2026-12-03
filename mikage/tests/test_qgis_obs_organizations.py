@@ -2,8 +2,9 @@
 組織台帳 with the records (tsudo, 2026-11-30: 「個体には紐付けて、モノも紐付け
 られて」「例外だけ記録に付けられる」): a known individual's 「組織」 in
 「分類体系の編集」 (a 所属 written as text before kept read only), a thing's in 「このモノの詳細」, and a record's in
-its form: its own link, else its thing's, else its individual's, at the image's
-time; and 「組織」's dock opening an individual, a thing and a record.
+its form: its own link, else its thing's, else its individual's, else its
+class's (2026-12-03), at the image's time; and 「組織」's dock opening an
+individual, a thing and a record.
 """
 import json
 
@@ -284,6 +285,41 @@ def test_a_class_used_by_an_organisation_keeps_the_classes_below_it(plugin):
     dock.edit_taxonomy(["船舶"])
     assert dock.open_class(mpa) and editor.selected == "航空機 > 哨戒機"
     assert not dock.open_class("no-such-class")
+
+
+
+def test_a_record_without_an_organisation_of_its_own_takes_its_classes(plugin):
+    # tsudo 2026-12-03: 「個体IDが空で、分類IDだけのときに組織が出ない？」 → 「分類を 4 段目に足す」.
+    p, fake, dock = plugin
+    assert dock.book.set_taxonomy(TREE)
+    taxa = dock.book.taxonomy()
+    mpa, p1, oo = (find(taxa, c).id for c in (["航空機", "哨戒機"], ["航空機", "哨戒機", "P-1"], ["船舶", "支援船", "〇〇級"]))
+    linked(p, fake, ("ORG-SAMPLE01", CLASS_ITEM, mpa, "航空機 > 哨戒機"), ("ORG-SAMPLE02", MEMBER, "m-1", "△△"),
+           ("ORG-SAMPLE04", CLASS_ITEM, oo, "船舶 > 支援船 > 〇〇級"))
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    field = dock.record_org
+    # A P-1 (no individual known): the nearest class above with an organisation.
+    dock.choose_kind(["航空機", "哨戒機", "P-1"])
+    assert field.text.text() == "分類「哨戒機」から: サンプル海軍・所属"
+    # P-1 linked itself: the nearest wins.
+    linked(p, fake, ("ORG-SAMPLE03", CLASS_ITEM, p1, "航空機 > 哨戒機 > P-1"))
+    assert wait_for(lambda: field.text.text() == "分類「P-1」から: 第2支援群（サンプル海軍）・所属")
+    # A known individual's own link comes before its class's; one without a link takes the class's.
+    dock.object_input.setText("△△")
+    dock._object_typed()
+    assert dock.kind_input.text() == "船舶 > 支援船 > 〇〇級"
+    assert field.text.text() == "個体「△△」から: 第1支援群（サンプル海軍）・所属"
+    dock.object_input.setText("□□")
+    dock._object_typed()
+    assert field.text.text() == "分類「〇〇級」から: サンプル造船・所属"
+    # The thing's details the same.
+    dock.submit()
+    [record] = dock.book.living()
+    dock.choose(record.object_id)
+    dock.flow_more.set_open(True)
+    dock._render_rekind()
+    assert dock.flow_org.text.text() == "分類「〇〇級」から: サンプル造船・所属"
 
 
 def test_the_length_candidates_follow_the_organisation(plugin):

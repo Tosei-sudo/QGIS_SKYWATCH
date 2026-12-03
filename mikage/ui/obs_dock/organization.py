@@ -4,10 +4,12 @@ organisation of a record and of a thing (core/organizations.py).
 
 tsudo: 「個体には紐付けて、モノも紐付けられて」「例外だけ記録に付けられる」.
 A thing's 「このモノの詳細 ▸ 組織」 links the thing (a thing of 所属不明 linked
-later), and shows its known individual's when it has none. A record's form shows
-the organisation at its image's time — its own link, else its thing's, else its
-individual's (core/organizations.resolve) — and 「この記録だけ…」 links the
-record itself (a saved one) when it is an exception.
+later), and shows its known individual's when it has none, else its class's. A
+record's form shows the organisation at its image's time — its own link, else
+its thing's, else its individual's, else its class's or the nearest class's
+above (2026-12-03, tsudo chose 「分類を 4 段目に足す」 for the records of
+classes whose individuals are not known: core/organizations.resolve) — and
+「この記録だけ…」 links the record itself (a saved one) when it is an exception.
 
 「組織で絞る」 (tsudo 2026-12-02: 「分類が増えると大変になってくるので、所属
 組織でフィルターする方法があってもいいかも」「場所は、大分類の上に」): a row
@@ -28,8 +30,8 @@ from typing import Any, Callable, Optional
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
-from ...core.obs.api import OrgScope, find, org_scope, orgs_with_classes
-from ...core.organizations import MEMBER, OBSERVATION, THING
+from ...core.obs.api import OrgScope, classes_up, find, org_scope, orgs_with_classes, path_of
+from ...core.organizations import CLASS, MEMBER, OBSERVATION, THING
 from .. import last_inputs
 from ..elided_combo import ElidedCombo, shortened
 from ..org_widgets import OrgPickDialog
@@ -67,6 +69,12 @@ class OrganizationPart:
             return []
         return [(MEMBER, m.id, self.tr("個体「{n}」").format(n=hit.name))]
 
+    def _class_levels(self, kind: str) -> list:
+        """A kind's class, then the classes above it (those with an id), as the last levels of `resolve`: 「分類「哨戒機」」."""
+        if self.book is None or not (kind or "").strip():
+            return []
+        return [(CLASS, t.id, self.tr("分類「{c}」").format(c=t.path[-1])) for t in classes_up(self.book.taxonomy(), path_of(kind))]
+
     # ---- the record's form ---------------------------------------------------------------------
 
     def _render_record_org(self) -> None:
@@ -83,7 +91,8 @@ class OrganizationPart:
         name = self.object_input.text().strip() or (known.object_name if known is not None else "")
         image = getattr(self, "_form_image", None)
         at = editing.image_time if editing is not None else (getattr(image, "time", None) if image is not None else None)
-        levels = ([(THING, object_id, self.tr("モノ"))] if object_id else []) + self._member_level(name)
+        kind = self.kind_input.text().strip() or (known.kind if known is not None else "")
+        levels = ([(THING, object_id, self.tr("モノ"))] if object_id else []) + self._member_level(name) + self._class_levels(kind)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
         field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録はモノ・個体の組織のまま）")
@@ -96,7 +105,7 @@ class OrganizationPart:
     # ---- the thing's details -------------------------------------------------------------------
 
     def _render_flow_org(self) -> None:
-        """「このモノの詳細 ▸ 組織」: the thing's links, and its individual's when it has none."""
+        """「このモノの詳細 ▸ 組織」: the thing's links, and its individual's (else its class's) when it has none."""
         field = self.flow_org
         flow = self._chosen_flow() if self.book is not None else None
         shown = field.usable() and flow is not None
@@ -105,7 +114,7 @@ class OrganizationPart:
             if w is not None:
                 w.setVisible(shown)
         if shown:
-            field.set_item(THING, flow.object_id, flow.name or flow.object_id, self._member_level(flow.name))
+            field.set_item(THING, flow.object_id, flow.name or flow.object_id, self._member_level(flow.name) + self._class_levels(flow.kind))
 
     # ---- 組織で絞る: the form's 種別 and 個体 (and 長さからの候補) -------------------------------------
 

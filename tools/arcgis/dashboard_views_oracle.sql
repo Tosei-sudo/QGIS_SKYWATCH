@@ -552,36 +552,52 @@ FROM g;
 --    TBL_OBSERVATION に AI の列を足してから作る（docs/arcgis-setup.md「観測記録に AI の出どころの列を足す」）。
 --    組織（2026-12-02）: 記録の組織（組織台帳 TBL_ORG_LINK の紐付け）。プラグインの記録のフォームの「組織」と同じ決め方
 --    （core/organizations.py の resolve）で、見た日時（撮像日時、なければ記録した日時）に有効な紐付けのうち、
---    記録そのもの（例外）→ モノ（OBJECT_ID）→ 既知の個体（MEMBER_ID）の最初に当たる段のもの。関係（所属・関連など）は問わない。
+--    記録そのもの（例外）→ モノ（OBJECT_ID）→ 既知の個体（MEMBER_ID）→ 分類（2026-12-03。種別 KIND の分類か、
+--    いちばん近い上位の分類。TBL_TAXONOMY の PATH と CLASS_ID で引く）の最初に当たる段のもの。関係（所属・使用など）は問わない。
 --    有効 = いつから（START_AT）が空かその後、いつまで（END_AT）が空かその日のうち。
 --    ORG_NAME はその組織の名前（同じ段に 2 つ以上あれば名前の順に「、」でつなぐ）、ORG_ID はその最初の組織の ID。
 --    ORG_LABEL は空なら「（組織なし）」。ROOT_ORG_LABEL はいちばん上の組織（PARENT_ID をたどった先。
---    「海軍 ▸ 艦隊 ▸ 護衛隊群」の「海軍」。上位が台帳にない組織は自分）。ORG_FROM はどこから（記録・モノ・個体）。
---    台帳から消した組織は組織 ID のまま出る。TBL_ORGANIZATION・TBL_ORG_LINK と、TBL_OBSERVATION の MEMBER_ID を
---    作ってから作る（create_tables.py をもう一度実行。docs/arcgis-dashboards.md「組織の列を足す」）。
+--    「海軍 ▸ 艦隊 ▸ 護衛隊群」の「海軍」。上位が台帳にない組織は自分）。ORG_FROM はどこから（記録・モノ・個体・分類）。
+--    台帳から消した組織は組織 ID のまま出る。TBL_ORGANIZATION・TBL_ORG_LINK と、TBL_OBSERVATION の MEMBER_ID・
+--    TBL_TAXONOMY の CLASS_ID を作ってから作る（create_tables.py をもう一度実行。docs/arcgis-dashboards.md「組織の列を足す」）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
     SELECT TRUNC(CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) + 9 / 24) AS TODAY FROM DUAL
 ),
 org_link AS (
-    -- 記録と、その記録・モノ・既知の個体の紐付けの組（段 1 = 記録そのもの、2 = モノ、3 = 既知の個体）。
-    -- 紐付けの表（小さい）から記録を ID（属性インデックスあり）で引く。SEEN_AT は下の o と同じ見た日時
+    -- 記録と、その記録・モノ・既知の個体・分類の紐付けの組（段 1 = 記録そのもの、2 = モノ、3 = 既知の個体、4 = 分類）。
+    -- 紐付けの表（小さい）から記録を ID・種別（属性インデックスあり）で引く。SEEN_AT は下の o と同じ見た日時。
+    -- CLASS_DEPTH: 分類のパスの長さ（同じ記録の分類の段では、長いほど記録の種別に近い。ほかの段は 0）
     SELECT x.OBJECTID AS REC_OID, 1 AS ORG_LEVEL, l.ORG_ID, l.START_AT, l.END_AT,
-           CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE) AS SEEN_AT
+           CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE) AS SEEN_AT, 0 AS CLASS_DEPTH
     FROM TBL_ORG_LINK l
     JOIN TBL_OBSERVATION x ON x.OBS_ID = l.ITEM_ID
     WHERE l.ITEM_TYPE = 'observation' AND x.DELETED_AT IS NULL
     UNION ALL
-    SELECT x.OBJECTID, 2, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)
+    SELECT x.OBJECTID, 2, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE), 0
     FROM TBL_ORG_LINK l
     JOIN TBL_OBSERVATION x ON x.OBJECT_ID = l.ITEM_ID
     WHERE l.ITEM_TYPE = 'thing' AND x.DELETED_AT IS NULL
     UNION ALL
-    SELECT x.OBJECTID, 3, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)
+    SELECT x.OBJECTID, 3, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE), 0
     FROM TBL_ORG_LINK l
     JOIN TBL_OBSERVATION x ON x.MEMBER_ID = l.ITEM_ID
     WHERE l.ITEM_TYPE = 'member' AND x.DELETED_AT IS NULL
+    UNION ALL
+    -- 分類: 種別がその分類のもの
+    SELECT x.OBJECTID, 4, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE), LENGTH(t.PATH)
+    FROM TBL_ORG_LINK l
+    JOIN TBL_TAXONOMY t ON t.CLASS_ID = l.ITEM_ID
+    JOIN TBL_OBSERVATION x ON x.KIND = t.PATH
+    WHERE l.ITEM_TYPE = 'class' AND x.DELETED_AT IS NULL
+    UNION ALL
+    -- 分類: 種別がその分類の下のもの（「航空機 > 哨戒機」なら「航空機 > 哨戒機 > P-1」。SUBSTR で % _ を文字どおりに比べる）
+    SELECT x.OBJECTID, 4, l.ORG_ID, l.START_AT, l.END_AT, CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE), LENGTH(t.PATH)
+    FROM TBL_ORG_LINK l
+    JOIN TBL_TAXONOMY t ON t.CLASS_ID = l.ITEM_ID
+    JOIN TBL_OBSERVATION x ON x.KIND LIKE t.PATH || ' > %' AND SUBSTR(x.KIND, 1, LENGTH(t.PATH) + 3) = t.PATH || ' > '
+    WHERE l.ITEM_TYPE = 'class' AND x.DELETED_AT IS NULL
 ),
 org_tree AS (
     -- 組織ごとのいちばん上の組織（組織 ID は大文字・小文字を区別しない。上位が空・自分・台帳にない組織が木の頂点。プラグインと同じ）
@@ -601,7 +617,7 @@ org_name AS (
     GROUP BY UPPER(g.ORG_ID)
 ),
 rec_org AS (
-    -- 記録 1 件 = 1 行: いちばん前の段の組織
+    -- 記録 1 件 = 1 行: いちばん前の段（分類の段では記録の種別にいちばん近い分類）の組織
     SELECT
         h.REC_OID,
         MIN(h.ORG_LEVEL)                                                                     AS ORG_LEVEL,
@@ -612,12 +628,13 @@ rec_org AS (
             WITHIN GROUP (ORDER BY TO_CHAR(COALESCE(n.ROOT_NAME, n.ORG_NAME, h.ORG_ID)))     AS ROOT_ORG_NAME
     FROM (
         -- 見た日時に有効な紐付け（いつから が空かその後、いつまで が空かその日のうち）と、記録ごとのいちばん前の段
-        SELECT k.REC_OID, k.ORG_LEVEL, k.ORG_ID, MIN(k.ORG_LEVEL) OVER (PARTITION BY k.REC_OID) AS FIRST_LEVEL
+        SELECT k.REC_OID, k.ORG_LEVEL, k.ORG_ID, k.ORG_LEVEL * 10000 - k.CLASS_DEPTH AS ORG_RANK,
+               MIN(k.ORG_LEVEL * 10000 - k.CLASS_DEPTH) OVER (PARTITION BY k.REC_OID) AS FIRST_RANK
         FROM org_link k
         WHERE (k.START_AT IS NULL OR k.SEEN_AT >= k.START_AT) AND (k.END_AT IS NULL OR k.SEEN_AT < k.END_AT + 1)
     ) h
     LEFT JOIN org_name n ON n.ORG_KEY = UPPER(h.ORG_ID)
-    WHERE h.ORG_LEVEL = h.FIRST_LEVEL
+    WHERE h.ORG_RANK = h.FIRST_RANK
     GROUP BY h.REC_OID
 )
 SELECT
@@ -682,7 +699,7 @@ SELECT
     og.ORG_NAME,
     NVL(og.ORG_NAME, '（組織なし）')                                   AS ORG_LABEL,
     NVL(og.ROOT_ORG_NAME, '（組織なし）')                              AS ROOT_ORG_LABEL,
-    CASE og.ORG_LEVEL WHEN 1 THEN '記録' WHEN 2 THEN 'モノ' WHEN 3 THEN '個体' END AS ORG_FROM
+    CASE og.ORG_LEVEL WHEN 1 THEN '記録' WHEN 2 THEN 'モノ' WHEN 3 THEN '個体' WHEN 4 THEN '分類' END AS ORG_FROM
 FROM (
     SELECT x.*,
            CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)                    AS SEEN_AT,

@@ -127,13 +127,23 @@ def test_columns_exist():
 
 
 def test_record_org_follows_the_plugins_order():
-    """記録の組織（2026-12-02）: プラグインの resolve と同じ段（記録そのもの → モノ → 既知の個体）と、紐付けの期間の決め方。"""
-    from mikage.core.organizations import MEMBER, OBSERVATION, THING
+    """記録の組織（2026-12-02）: プラグインの resolve と同じ段（記録そのもの → モノ → 既知の個体 → 分類（2026-12-03））と、
+    紐付けの期間の決め方。"""
+    from mikage.core.organizations import CLASS, MEMBER, OBSERVATION, THING
 
     stmt = _statements()["VW_OBS_RECORD"]
     levels = re.findall(r"SELECT x\.OBJECTID(?: AS REC_OID)?, (\d)\b.*?JOIN TBL_OBSERVATION x ON x\.(\w+) = l\.ITEM_ID\s+"
                         r"WHERE l\.ITEM_TYPE = '(\w+)'", stmt, re.DOTALL)
     assert levels == [("1", "OBS_ID", OBSERVATION), ("2", "OBJECT_ID", THING), ("3", "MEMBER_ID", MEMBER)]
+    # 分類: 種別がその分類か、その下（近い分類ほど先: パスの長さ）
+    classes = re.findall(r"SELECT x\.OBJECTID, (\d), .*?, LENGTH\(t\.PATH\)\s+FROM TBL_ORG_LINK l\s+"
+                         r"JOIN TBL_TAXONOMY t ON t\.CLASS_ID = l\.ITEM_ID\s+JOIN TBL_OBSERVATION x ON (.*?)\s+"
+                         r"WHERE l\.ITEM_TYPE = '(\w+)'", stmt)
+    assert classes == [("4", "x.KIND = t.PATH", CLASS),
+                       ("4", "x.KIND LIKE t.PATH || ' > %' AND SUBSTR(x.KIND, 1, LENGTH(t.PATH) + 3) = t.PATH || ' > '", CLASS)]
+    assert "k.ORG_LEVEL * 10000 - k.CLASS_DEPTH" in stmt and "WHEN 4 THEN '分類'" in stmt
+    from mikage.core.obs.taxonomy import SEPARATOR
+    assert SEPARATOR == " > "  # 記録の種別・分類のパスの書き方（ビューはこれで分類の下を見分ける）
     # いつまで はその日のうち（OrgLink.covers: END_AT + 1 日より前）、いつから はその時から
     assert "(k.START_AT IS NULL OR k.SEEN_AT >= k.START_AT) AND (k.END_AT IS NULL OR k.SEEN_AT < k.END_AT + 1)" in stmt
     final = stmt.rsplit("\nSELECT", 1)[1]
