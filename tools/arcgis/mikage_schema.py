@@ -685,7 +685,7 @@ TABLES = (
         F("SOURCE", "出典", "TEXT", 255, "source"),
         F("SOURCE_DATE", "出典の日付", "DATE", None, "sourceDate"),
     )),
-    Table("TBL_BUILDING_AREA_LINK", "建物と地名の紐付け", None, writable=False, setting="buildings.areaLinks", fields=(
+    Table("TBL_BUILDING_AREA_LINK", "建物と地名の紐付け", None, writable=True, setting="buildings.areaLinks", fields=(
         F("BUILDING_ID", "建物ID", "TEXT", 64, "building"),
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "namedArea"),
         F("LINK_KIND", "関係", "TEXT", 16, "kind"),

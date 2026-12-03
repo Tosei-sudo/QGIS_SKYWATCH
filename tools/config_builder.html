@@ -2234,7 +2234,7 @@ const SPEC = [
         WHERE,
         TJ("changes", "変更の記録のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_CHANGE。なければ値は直せるが記録は残らず、「出典の値に戻す」も使えない。役割: " + Object.entries(K.roles.buildingChanges).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("threeD", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。台帳の高さと違えば見通しで屋根を上げ下げする。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK。1 棟 × 1 地名で 1 行。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK（編集可。建物ドックの欄「地域」で足す・直す・外す）。1 棟 × 1 地域で 1 行。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
         N("viewWidth", "地図に出す範囲（m）", { min: 100, max: K.buildingsViewWidth[1], ph: String(K.buildingsViewWidth[0]), help: "地図の表示がこの幅より広いと、ドックは建物を読まない（検索は使える）" }),
         TJ("notice", "状態の変化の通知（通知ドックの「建物」）", { ph: "false か秒数か { \"seconds\": 60, \"days\": 30, \"states\": [\"建設中\", \"解体済み\"] }", help: "changes と通報のジオフェンス（alertReports.geofences）があれば既定で使う。ジオフェンスに当たる建物だけ（60 秒ごと・30 日以内・建設中と解体済み）。false で使わない、0 秒は手動だけ。変更の記録のエディター トラッキング（作成日時）が要る" }),

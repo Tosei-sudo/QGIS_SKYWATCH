@@ -77,6 +77,9 @@ DEMOLISHED_STATE = "解体済み"
 LIFT_MIN = 0.1
 #: How a building is linked to a named area (LINK_KIND): in it, next to it, otherwise.
 LINK_KINDS = ("所属", "隣接", "関連")
+#: LINK_KIND of a link taken off by hand that the import had made (core/building_areas.py, 2026-12-03): kept as a row so that the
+#: import does not make it again, never read as a link.
+REMOVED_KIND = "外した"
 NEEDED_OPENING = ("id", "facing", "top")
 NEEDED_TARGET = ("id", "name")
 NEEDED_FOOTPRINT = ("id", "height")
@@ -695,7 +698,7 @@ def load_area_links(client: EsriClient, settings: SightSettings, building_ids: S
     """
     Each building's named areas and how it is linked to them
     (TBL_BUILDING_AREA_LINK): id → [(area id, 所属・隣接・関連)], 所属 first,
-    then in the table's order.
+    then in the table's order (the rows 外した left out).
     """
     s = settings.area_links
     out: dict[str, list[tuple[str, str]]] = {}
@@ -713,6 +716,8 @@ def load_area_links(client: EsriClient, settings: SightSettings, building_ids: S
             bid, area = _text(a.get(f["building"])), _text(a.get(f["namedArea"]))
             if bid and area:
                 kind = _text(a.get(f.get("kind", ""))) if f.get("kind") else ""
+                if kind == REMOVED_KIND:
+                    continue
                 out.setdefault(bid, []).append((area, kind if kind in LINK_KINDS else "関連"))
     for bid, links in out.items():
         out[bid] = sorted(dict.fromkeys(links), key=lambda x: order.get(x[1], 9))

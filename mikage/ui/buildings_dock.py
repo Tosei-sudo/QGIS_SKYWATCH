@@ -30,6 +30,13 @@ it; a request made over its outline (「この建物で依頼…」) and the ima
 catalog searched over it (「この建物の画像」), through the other features'
 ports (ui/ports.py).
 
+地域 (tsudo 2026-12-03 「建物ドックに追加しよう。ジオメトリ的に関係があるところを簡単に
+紐付けられるように。ただ、重なってなくてもできるようにして」): the chosen building's
+named areas (地名・共有の関心地域, TBL_BUILDING_AREA_LINK) in the box 「地域」, added
+from the areas near its outline (「＋ 地域…」), changed and taken off there;
+「地域にまとめて紐付け…」 links the buildings in and around one area at once
+(ui/building_areas.py, core/building_areas.py).
+
 立体 (tsudo 2026-11-30 「じゃおすすめで」, the card 「別ウィンドウ＋読むタブ」): the
 tab 「立体」 shows the chosen building's 3D as 見通し makes it (from its
 numbers when its roof's shape is set, else its row in TBL_BUILDING_3D, else
@@ -54,6 +61,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import building_3d as b3
+from ..core import building_areas as ba
 from ..core import building_shape as bs
 from ..core import buildings as bl
 from ..core import events as ev
@@ -64,6 +72,7 @@ from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
 from ..qgis_io.tasks import run_task
 from .building_3d_window import Building3DWindow
+from .building_areas import AreaLinkField, BulkAreaLinkDialog, save_in_task, saved_text
 from .building_view import BuildingView
 from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
@@ -272,10 +281,13 @@ class BuildingsDock(PluginDock):
         self.shown: list[bl.LedgerBuilding] = []
         #: Where the list came from: "view" (the map's view: its box) or "search" (its words).
         self.listed_for: tuple = ("", None)
-        #: Each building's changes, openings and named areas, read as it is chosen.
+        #: Each building's changes, openings and named areas (its rows of TBL_BUILDING_AREA_LINK, 外した too), read as it is chosen.
         self.changes: dict[str, list[bl.BuildingChange]] = {}
         self.openings: dict[str, list] = {}
-        self.links: dict[str, list] = {}
+        self.links: dict[str, list[ba.AreaLink]] = {}
+        #: 「地域にまとめて紐付け…」 (made when opened) and its saving.
+        self.bulk_dialog: Optional[BulkAreaLinkDialog] = None
+        self.bulk_task = None
         #: Each building's rows in TBL_BUILDING_3D (b3.ThreeDRow, faces about its centre), read as it is chosen.
         self.three_d: dict[str, list] = {}
         #: 「立体の編集」 (made when first opened) and the building the tab 「立体」 was last fitted to.
@@ -360,6 +372,8 @@ class BuildingsDock(PluginDock):
             ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から開ける）"), self.offer_event),
             ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
             ("references", self.tr("参考情報を表示"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに表示"), self.show_references),
+            ("areas", self.tr("地域にまとめて紐付け…"), self.tr("地域を 1 つ選び、その中と周りの建物をまとめて地域に紐付ける"),
+             self.link_area_buildings),
             ("request", self.tr("撮像依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
             ("images", self.tr("この建物の画像"), self.tr("建物の外形で画像カタログを検索（期間は指定なし）"), self.search_images),
         ]:
@@ -369,7 +383,8 @@ class BuildingsDock(PluginDock):
             self.buttons[key] = b
         # On the row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・地図へ; the rest in 「その他 ▾」 and the list's right-click.
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
-                                    ("redraw", "revert", "delete", None, "pick", None, "event", "reference", "references", "request", "images")])
+                                    ("redraw", "revert", "delete", None, "pick", None, "event", "reference", "references", "areas", "request",
+                                     "images")])
         for key in ("new", "edit", "zoom"):
             flow.addWidget(self.buttons[key])
         flow.addWidget(self.more.button)
@@ -389,6 +404,14 @@ class BuildingsDock(PluginDock):
         ob.addWidget(self.org_field)
         self.org_box.hide()
         self.body.addWidget(self.org_box)
+        # 地域 (2026-12-03): the named areas (地名・共有の関心地域) it is linked to; ＋・編集・外す for those who edit, saved at once.
+        self.area_box = QGroupBox(self.tr("地域"))
+        ab = QVBoxLayout(self.area_box)
+        ab.setContentsMargins(6, 2, 6, 2)
+        self.area_field = AreaLinkField(self)
+        ab.addWidget(self.area_field)
+        self.area_box.hide()
+        self.body.addWidget(self.area_box)
         self.lower_tabs = QTabWidget()
         self.history = QTableWidget(0, len(HISTORY_COLUMNS))
         self.history.setHorizontalHeaderLabels([self.tr(c) for c in HISTORY_COLUMNS])
@@ -705,10 +728,11 @@ class BuildingsDock(PluginDock):
                 openings = bl.load_openings_of(client, s, b.id)
             except Exception as error:  # noqa: BLE001
                 problems.append(self.tr("開口部: {e}").format(e=error))
-            try:
-                links = bl.load_links_of(client, s, [b.id]).get(b.id, [])
-            except Exception as error:  # noqa: BLE001
-                problems.append(self.tr("地名: {e}").format(e=error))
+            if s.area_links is not None:
+                try:
+                    links = ba.load_links(client, s, [b.id]).get(b.id, [])
+                except Exception as error:  # noqa: BLE001
+                    problems.append(self.tr("地域: {e}").format(e=error))
             if s.three_d is not None:
                 try:
                     three_d = b3.load_3d(client, s, b.id, b.centre)
@@ -863,6 +887,7 @@ class BuildingsDock(PluginDock):
         if b is not None:
             self.org_field.set_item(ORG_BUILDING, b.id, b.label)
         self.org_box.setVisible(b is not None and self.org_field.usable())
+        self.area_box.setVisible(b is not None and self.area_field.usable())
         self._update_buttons()
         self.draw()
         # 「立体の編集」 open: it follows the building chosen (asking first about changes not saved).
@@ -898,9 +923,6 @@ class BuildingsDock(PluginDock):
             lines.append(self.tr("手で直した項目: {f}（取り込みで上書きしない）").format(f=self._manual_text(b)))
         if b.source:
             lines.append(self.tr("出典: {s}").format(s=b.source) + (f"（{_local_day(b.source_date)}）" if b.source_date else ""))
-        links = self.links.get(b.id)
-        if links:
-            lines.append(self.tr("地名: {a}").format(a="、".join(f"{self.area_name(a)}・{k}" if k else self.area_name(a) for a, k in links)))
         openings = self.openings.get(b.id)
         if openings:
             lines.append(self.tr("開口部: {o}").format(o="、".join(f"{o.name or o.kind}（{o.state}）" if o.state else (o.name or o.kind)
@@ -921,6 +943,7 @@ class BuildingsDock(PluginDock):
     def _show_detail(self) -> None:
         b = self.chosen()
         self.detail.setText("" if b is None else "\n".join(self.detail_lines(b)))
+        self.area_field.set_building(b, self.links.get(b.id) if b is not None else None)
         records = self.records_of.get(b.id, []) if b is not None else []
         self.records.setRowCount(len(records))
         for i, o in enumerate(records):
@@ -1004,6 +1027,68 @@ class BuildingsDock(PluginDock):
         self.shape_window.open_building(b)
         return self.shape_window
 
+    # ---- 地域 (建物と地域の紐付け) ------------------------------------------------------------------
+
+    def links_read(self, building_id: str, rows: list) -> None:
+        """A building's rows of TBL_BUILDING_AREA_LINK as read again (after the box 「地域」 saved): shown when it is chosen."""
+        self.links[building_id] = list(rows)
+        b = self.chosen()
+        if b is not None and b.id == building_id:
+            self.area_field.set_building(b, self.links[building_id])
+
+    def link_area_buildings(self, area=None) -> Optional[BulkAreaLinkDialog]:
+        """「地域にまとめて紐付け…」: one area's buildings (in it and around it), linked to it when 「紐付ける」 is pressed."""
+        s, book = self.settings, self.area_book()
+        if s is None or s.area_links is None or book is None or book.settings is None or self.denied(bl.EDIT):
+            return None
+        d = self.bulk_dialog
+        if d is not None and not sip.isdeleted(d) and d.isVisible():
+            if area is not None:
+                d.set_area(area)
+            d.raise_()
+            return d
+        if area is None:
+            # The chosen building's 所属 first (the area most likely meant), else none chosen yet.
+            b = self.chosen()
+            first = next((x for x in self.links.get(b.id, []) if x.kind == ba.IN), None) if b is not None else None
+            area = book.find_id(first.area) if first is not None else None
+        d = BulkAreaLinkDialog(book, lambda: self.settings, self.context.esri, self.canvas, area, self)
+        d.accepted.connect(lambda: self._save_bulk(d))
+        self.bulk_dialog = d
+        d.show()
+        return d
+
+    def _save_bulk(self, dialog: BulkAreaLinkDialog) -> None:
+        s = self.settings
+        edits, ids = dialog.edits(), dialog.building_ids()
+        if s is None or not edits:
+            return
+        area = dialog.area.name if dialog.area is not None else ""
+
+        def done(result) -> None:
+            self.bulk_task = None
+            saved, rows = result
+            if sip.isdeleted(self):
+                return
+            for bid in ids:
+                self.links[bid] = rows.get(bid, [])
+            b = self.chosen()
+            if b is not None and b.id in self.links:
+                self.area_field.set_building(b, self.links[b.id])
+            self.say(self.tr("「{a}」に {n} 棟: {t}").format(a=area, n=len(ids), t=self.tr(saved_text(saved))))
+            self._update_buttons()
+
+        def failed(message: str) -> None:
+            self.bulk_task = None
+            if sip.isdeleted(self):
+                return
+            self.say(self.tr("紐付けの保存に失敗: {m}").format(m=message))
+            self._update_buttons()
+
+        self.bulk_task = save_in_task(self.context.esri(), s, edits, ids, done, failed)
+        self.say(self.tr("紐付けを保存中…"))
+        self._update_buttons()
+
     def shape_saved(self, saved: b3.ShapeSaved) -> None:
         """「立体の編集」 saved: the building listed again with its values, its records read again."""
         b = saved.building
@@ -1041,6 +1126,10 @@ class BuildingsDock(PluginDock):
         self.buttons["reference"].setEnabled(b is not None)
         self.buttons["references"].setVisible(linkable)
         self.buttons["references"].setEnabled(b is not None and bool(self.infos.get(b.id)))
+        book = self.area_book()
+        self.buttons["areas"].setVisible(edits and s.area_links is not None and book is not None and book.settings is not None)
+        self.buttons["areas"].setEnabled(self.bulk_task is None)
+        self.area_field.update_buttons()
         self.buttons["request"].setVisible(ready and (self.requests() if self.requests else None) is not None and self.allows("requests.edit"))
         self.buttons["request"].setEnabled(has_outline)
         self.buttons["images"].setVisible(ready and (self.catalog() if self.catalog else None) is not None)

@@ -51,7 +51,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .sight_data import (
         BuildingsRead, CLOSED, DEFAULT_AREA_LINK_FIELDS, DEFAULT_BUILDING3D_FIELDS, DEFAULT_OPENING_FIELDS,
         DEMOLISHED_STATE, delete_opening, delete_target, lift_roof, line_of_rect, LINK_KINDS, load_area_links, load_buildings, load_openings,
-        load_targets, opening_of,
+        load_targets, NEEDED_AREA_LINK, opening_of, REMOVED_KIND,
         multipatch_polygons, new_sight_id, OPEN, OPEN_STATES, Opening, OPENING_KINDS, opening_rect, save_opening, save_target,
         sight_settings_of, SightSettings, SightTarget, target_from_dict, targets_through, UNKNOWN, unsaved_holes,
     )
@@ -103,7 +103,7 @@ __all__ = [
     "window_text",
     "BuildingsRead", "CLOSED", "DEFAULT_AREA_LINK_FIELDS", "DEFAULT_BUILDING3D_FIELDS",
     "DEFAULT_OPENING_FIELDS", "DEMOLISHED_STATE", "delete_opening", "delete_target", "lift_roof", "line_of_rect", "LINK_KINDS", "load_area_links",
-    "load_buildings", "load_openings", "load_targets", "opening_of",
+    "load_buildings", "load_openings", "load_targets", "NEEDED_AREA_LINK", "opening_of", "REMOVED_KIND",
     "multipatch_polygons", "new_sight_id", "OPEN", "OPEN_STATES", "Opening", "OPENING_KINDS", "opening_rect", "save_opening",
     "save_target", "sight_settings_of", "SightSettings", "SightTarget", "target_from_dict", "targets_through", "UNKNOWN", "unsaved_holes",
     "Building", "box_faces", "Face", "Hole", "holes_of", "OpeningRect", "SkyWindow", "window_of",

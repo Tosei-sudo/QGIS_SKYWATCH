@@ -87,7 +87,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_SIGHT_TARGET`](#tbl_sight_target見通しの対象) | ポイント | 書き込み（計画担当と判読担当） | 見通しで中を見たい点・高さ・見る口・遮蔽物（2026-11-29 に追加） | `sight.targets` |
 | [`TBL_BUILDING`](#tbl_building建物台帳) | ポリゴン | 書き込み（計画担当と判読担当。外形も。取り込みスクリプトも） | 建物台帳: 1 棟 1 行の外形・名前・用途（カテゴリー）・状態・高さ・手で直した項目（2026-11-29 に追加） | `buildings` |
 | [`TBL_BUILDING_3D`](#tbl_building_3d建物の-3d) | マルチパッチ | 書き込み（計画担当と判読担当が「立体の編集」で。ArcGIS Pro・OSM の取り込みも作る） | 建物の 3D（LOD1〜3。LOD3 の扉・窓は壁の穴。2026-11-29 に追加） | `buildings.threeD` |
-| [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 読み（ArcGIS Pro で編集） | 建物と地名（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地名で 1 行。1 棟が複数の地名に入る。2026-11-29 に追加） | `buildings.areaLinks` |
+| [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 書き込み（計画担当と判読担当がドック「建物」で。取り込みスクリプトも作る。2026-12-03 から） | 建物と地名・共有の関心地域（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地域で 1 行。1 棟が複数の地域に入る。2026-11-29 に追加） | `buildings.areaLinks` |
 | [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) | ポリゴン（外形を変えた行だけ） | 書き込み（行を足すだけ） | 建物台帳の変更記録（1 属性の変更 1 行。外形の変更は前の外形を形に持つ。2026-11-29 に追加） | `buildings.changes` |
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
@@ -507,7 +507,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAME_ALIAS` | 別名 | `String(1000)` | 略称・旧名・通称（カンマか読点で区切っていくつでも。検索に使う） | `alias` |
 | `COUNTRY_CODE` | 国 | `String(8)` | 国コード（[`TBL_COUNTRY`](#tbl_country国) の `COUNTRY_CODE`。1 地域に 1 つ。「形から」で国のレイヤーから入る） | `country` |
 | `CATEGORY_ID` | カテゴリー | `String(64)` | カテゴリーの ID（[`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) の `CATEGORY_ID`。名前ではなく ID でつなぐ） | `category` |
-| `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「共有」の一覧の「上位の地域別」の木） | `parent` |
+| `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「共有」の一覧の「上位の地域別」の木。「カテゴリー別」でも上位の地域の下にぶら下げる） | `parent` |
 | `OWNER_GROUP` | 担当グループ | `String(255)` | 受け持つ依頼グループ（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) の `GROUP_NAME`） | `ownerGroup` |
 | `PRIORITY` | 重要度 | `Integer` | 1（最も高い）〜1000。空は依頼の既定と同じ 500 | `priority` |
 | `COLOR` | 色 | `String(32)` | 地図とカードの色（`#rrggbb`）。空はカテゴリーの色 | `color` |
@@ -1082,14 +1082,18 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_BUILDING_AREA_LINK`（建物と地名の紐付け）
 
-建物とその地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の紐付け（2026-11-29 に追加。tsudo「この地名にはこの建物が関連してるって情報がほしい」）。1 行が 1 棟 × 1 地名で、1 棟が複数の地名に入ってよい（港の中の基地など）。プラグインは読むだけで、ドック「見通し」の「建物」に点のある建物の地名と、まわりの建物の地名ごとの棟数を出す。紐付けは ArcGIS Pro で編集する（取り込みスクリプトも作る）。ドック「建物」は選んだ建物の地名を出す。`buildings.areaLinks`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+建物とその地名・共有の関心地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の紐付け（2026-11-29 に追加。tsudo「この地名にはこの建物が関連してるって情報がほしい」）。1 行が 1 棟 × 1 地域で、1 棟が複数の地域に入ってよい（港の中の基地など）。ドック「見通し」の「建物」に点のある建物の地域と、まわりの建物の地域ごとの棟数を出す。ドック「建物」の欄「地域」が選んだ建物の紐付けを出し、計画担当と判読担当が足す・直す・外す（2026-12-03 に書き込みのテーブルにした。tsudo「建物ドックに追加しよう。ジオメトリ的に関係があるところを簡単に紐付けられるように。ただ、重なってなくてもできるようにして」）。建物の外形から近い地域（既定 500 m まで）を距離つきで出し、建物の中心が入る地域を `所属`、ほかを `隣接` として勧める。「地域にまとめて紐付け…」は 1 つの地域の中と周りの建物をまとめて紐付ける。`buildings.areaLinks`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。
+
+取り込みスクリプト（`tools/arcgis/import_buildings.py`）とのすみ分け: スクリプトは建物の中心が入る地域に `SOURCE`「建物の取り込み（自動）」の `所属` を作り、次の取り込みでは自分の行だけを入れ替える（同じ建物と地域の行がほかにあれば作らない）。プラグインで足した・直した行は `SOURCE`「手で紐付け」になり、取り込みで消えない。取り込みが作った紐付けをプラグインで外すと、その行は `LINK_KIND` が `外した` の行として残り（紐付けとしては読まない）、次の取り込みで作り直されない。同じ地域にもう一度紐付けると、その行が紐付けに戻る。
+
+2026-12-03 より前に作ったテーブルには作成者・更新者の 4 属性がない。`tools/arcgis/create_tables.py --grant-edit …` をもう一度流して 4 属性と編集の権限を足し、サービスで編集（追加・更新・削除）を有効にする。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `BUILDING_ID` | 建物ID | `String(64)` | 建物の ID（`TBL_BUILDING` の `BUILDING_ID`）。**必須** | `building` |
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 地名の管理番号。**必須** | `namedArea` |
-| `LINK_KIND` | 関係 | `String(16)` | `所属`（その地名の施設の建物）・`隣接`（隣にある）・`関連`（そのほか。空も） | `kind` |
-| `SOURCE` | 出典 | `String(255)` | 何で知ったか | `source` |
+| `LINK_KIND` | 関係 | `String(16)` | `所属`（その地域の施設の建物）・`隣接`（隣にある）・`関連`（そのほか。空も）。`外した` は取り込みが作った紐付けを外した印（紐付けではない） | `kind` |
+| `SOURCE` | 出典 | `String(255)` | 誰が作ったか: `建物の取り込み（自動）`（取り込みスクリプト）・`手で紐付け`（プラグイン）など | `source` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
 
 ### `TBL_BUILDING_CHANGE`（建物の変更記録）

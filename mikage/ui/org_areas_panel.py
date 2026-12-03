@@ -3,8 +3,8 @@
 interest, kept in the named area layer (core/named_areas.py,
 qgis_io/org_areas_io.py), which everyone may edit (tsudo 11:20Z).
 
-The list shows the rows by カテゴリー (the category table's tree), by 上位の
-地域 (PARENT_ID) or as one list, narrowed by a word (名前・よみがな・別名・管理
+The list shows the rows by カテゴリー (the category table's tree; an area under
+its 上位の地域 when that is shown too, 2026-12-03), by 上位の地域 (PARENT_ID) or as one list, narrowed by a word (名前・よみがな・別名・管理
 番号・メモ), by 用途 (関心地域 by default: the place names are thousands) and by
 国. A chosen row is edited in the form below: every attribute the layer has
 (an attribute the layer lacks has no field), and its shape: 「地図で描き直す」
@@ -34,7 +34,7 @@ from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
 from ..core.named_areas import (
     AREA_USES, ORG_ROLES, PRIORITY_DEFAULT, PRIORITY_MAX, USE_BOTH, USE_INTEREST, USE_PLACE, OrgArea, alias_text, aliases_of,
-    blank_count, category_names, category_tree, children_of,
+    area_tree, blank_count, category_names, category_tree,
 )
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.geometry import from_wgs84, shape_of, shape_rings, to_wgs84
@@ -667,19 +667,38 @@ class OrgAreasPanel(QWidget):
         bold = QFont()
         bold.setBold(True)
         if way == BY_CATEGORY:
-            by: dict[str, list[OrgArea]] = {}
+            # Each area under its 上位の地域 when that one is shown too, whatever its own category (tsudo 2026-12-03
+            # 「上位の共有の関心地域があるとき、そのツリーぶら下がりとして関心地域をだせないかな」): the top ones by their category,
+            # the category's count the areas under it with those hanging from them.
             known = {c.id.casefold() for c in book.categories}
-            for a in self.shown:
-                by.setdefault(a.category.casefold() if a.category.casefold() in known else "", []).append(a)
+            tops: list[tuple[OrgArea, list[tuple[int, OrgArea]]]] = []
+            for depth, a in area_tree(self.shown):
+                if depth == 0:
+                    tops.append((a, []))
+                else:
+                    tops[-1][1].append((depth, a))
+            by: dict[str, list[tuple[OrgArea, list[tuple[int, OrgArea]]]]] = {}
+            for a, below in tops:
+                by.setdefault(a.category.casefold() if a.category.casefold() in known else "", []).append((a, below))
+
+            def add_with_below(node: QTreeWidgetItem, a: OrgArea, below: list[tuple[int, OrgArea]]) -> None:
+                stack = [area_item(a)]
+                node.addChild(stack[0])
+                for depth, child in below:
+                    del stack[depth:]
+                    it = area_item(child)
+                    stack[-1].addChild(it)
+                    stack.append(it)
             nodes: dict[str, QTreeWidgetItem] = {}
             tree = category_tree(book.categories)
             counts: dict[str, int] = {}
             parents = {c.id.casefold(): c.parent.casefold() for c in book.categories}
             for key, areas in by.items():
                 k, seen = key, set()
+                n = sum(1 + len(below) for _a, below in areas)
                 while k and k not in seen:
                     seen.add(k)
-                    counts[k] = counts.get(k, 0) + len(areas)
+                    counts[k] = counts.get(k, 0) + n
                     k = parents.get(k, "")
             for depth, c in tree:
                 k = c.id.casefold()
@@ -694,35 +713,23 @@ class OrgAreasPanel(QWidget):
                 (nodes[p].addChild(node) if p in nodes else self.tree.addTopLevelItem(node))
                 nodes[k] = node
             for k, node in nodes.items():  # the categories under a category first, then its areas
-                for a in by.get(k, []):
-                    node.addChild(area_item(a))
+                for a, below in by.get(k, []):
+                    add_with_below(node, a, below)
             if by.get(""):
-                node = QTreeWidgetItem([self.tr("（カテゴリーなし）（{n}）").format(n=len(by[""]))])
+                node = QTreeWidgetItem([self.tr("（カテゴリーなし）（{n}）").format(n=sum(1 + len(b) for _a, b in by[""]))])
                 node.setFont(0, bold)
                 node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 self.tree.addTopLevelItem(node)
-                for a in by[""]:
-                    node.addChild(area_item(a))
+                for a, below in by[""]:
+                    add_with_below(node, a, below)
             self.tree.expandAll()
         elif way == BY_PARENT:
-            kids = children_of(self.shown)
-            done: set[str] = set()
-
-            def add(parent_item: Optional[QTreeWidgetItem], key: str) -> None:
-                for a in kids.get(key, []):
-                    if a.key in done:
-                        continue
-                    done.add(a.key)
-                    it = area_item(a)
-                    (parent_item.addChild(it) if parent_item is not None else self.tree.addTopLevelItem(it))
-                    if a.id:
-                        add(it, a.id.casefold())
-
-            add(None, "")
-            for a in self.shown:  # in a loop of parents: at the top
-                if a.key not in done:
-                    done.add(a.key)
-                    self.tree.addTopLevelItem(area_item(a))
+            stack: list[QTreeWidgetItem] = []
+            for depth, a in area_tree(self.shown):  # in a loop of parents: at the top
+                it = area_item(a)
+                del stack[depth:]
+                (stack[-1].addChild(it) if depth and stack else self.tree.addTopLevelItem(it))
+                stack.append(it)
             self.tree.expandAll()
         else:
             for a in self.shown:
