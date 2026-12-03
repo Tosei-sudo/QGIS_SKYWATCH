@@ -372,13 +372,16 @@ class LayerFix(QObject):
             dem = self.keeper.dem
             self.fix = GeoFix(image_id=image_id, image_file=image_file, terrain=bool(dem is not None and dem.configured))
             self.dirty = False
+            if self.keeper.is_read(image_id):
+                self._show_default()
         if not self.keeper.is_read(image_id):
+            # (Once read: the kept one, else the default as the panel shows it.)
             self.keeper.load([image_id], lambda _f: self._kept_read(layer))
         self._markers_for()
         self.show_state()
 
     def _kept_read(self, layer) -> None:
-        """The kept corrections read: a layer not corrected yet and not changed here gets its own."""
+        """The kept corrections read: a layer not corrected yet and not changed here gets its own, else the default."""
         if layer is not self.layer or self.layer is None or sip.isdeleted(layer):
             return
         if not self.dirty and not geo_fix_io.is_fixed(layer):
@@ -386,7 +389,24 @@ class LayerFix(QObject):
             if kept is not None:
                 self.fix = kept
                 self._show()
+            else:
+                self._show_default()
         self.show_state()
+
+    def _show_default(self) -> None:
+        """
+        An image with no correction (none shown, none kept) corrected as the
+        panel says when it opens: 「地形（DEM）で補正」 checked (with `dem`) is
+        the terrain put on at once, not only after it is unchecked and checked
+        again (tsudo 2026-12-04). Not when the terrain cannot be corrected
+        without typing the satellite's direction (the panel asks for it).
+        """
+        layer, fix = self._alive(), self.fix
+        if layer is None or fix is None or fix.is_empty() or self.dirty or geo_fix_io.is_fixed(layer):
+            return
+        if fix.terrain and not fix.typed_look and not fix.points and not geo_fix_io.terrain_known(layer):
+            return
+        self._changed(fix)
 
     def saved(self) -> Optional[GeoFix]:
         layer = self._alive()

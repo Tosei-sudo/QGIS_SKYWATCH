@@ -482,3 +482,64 @@ def test_after_the_panel_is_closed_and_its_image_closed_opening_images_raises_no
     tool.take_off()
     assert tool.records_to_move() == ({}, 0, 0) and errors == []
     tool.set_active(False)
+
+
+def test_opening_the_panel_corrects_the_image_for_the_terrain_as_its_box_says(plugin, files):
+    """tsudo 2026-12-04: 「最初開いたときって適用されてる？チェックを外してつけ直して初めて適用されてる気がする」."""
+    p, iface, _plain = plugin
+    # A SAR image whose file says where the satellite was (right-looking, heading north: the satellite to the west).
+    ds = gdal.Open(files.sar, gdal.GA_Update)
+    ds.SetMetadata({"HEADING": "0", "INCIDENCE_ANGLE": "35"})
+    ds = None
+    layer = QgsRasterLayer(files.sar, "looked")
+    QgsProject.instance().addMapLayers([layer])
+    iface.setActiveLayer(layer)
+    tool = p.geo_fix
+    tool.set_active(True)
+    # 「地形（DEM）で補正」 checked: the image corrected for the terrain without touching the box.
+    assert tool.panel.terrain.isChecked() and tool.fix.terrain
+    assert wait_for(lambda: geo_fix_io.is_fixed(layer))
+    record = geo_fix_io.record_of(layer)
+    assert record["dem"] == files.dem and record["report"]["terrain"] and tool.dirty
+    # The direction read from the file, nothing typed.
+    assert geo_fix_io.fix_of(layer).toward is None and "ファイル" in tool.panel.look.text()
+    wait_for(lambda: False, 100)
+    assert "地形" in tool.panel.report.text() and "未保存" in tool.panel.saved.text()
+    # Unchecked: as the file places it; checked: corrected again.
+    tool.panel.terrain.setChecked(False)
+    assert not geo_fix_io.is_fixed(layer)
+    tool.panel.terrain.setChecked(True)
+    assert wait_for(lambda: geo_fix_io.is_fixed(layer))
+    tool.set_active(False)
+    # Opened again on the corrected image: as it is (not made again).
+    source = layer.source()
+    tool.set_active(True)
+    assert layer.source() == source and tool.dirty and tool.panel.terrain.isChecked()
+    tool.set_active(False)
+
+
+def test_opening_the_panel_puts_a_kept_correction_on_not_the_default(plugin, files):
+    """The kept corrections read after the panel opened (shared: a task): the kept one, not the default terrain."""
+    p, iface, _plain = plugin
+    ds = gdal.Open(files.sar, gdal.GA_Update)
+    ds.SetMetadata({"HEADING": "0", "INCIDENCE_ANGLE": "35"})
+    ds = None
+    keeper = p.geo_fix_keeper
+    kept = GeoFix("sar.tif", "sar.tif", points=(TiePoint(60, 50, LON0, LAT0 + 0.0001),), terrain=False)
+    keeper.local.save(kept)
+    layer = QgsRasterLayer(files.sar, "kept")
+    # As read in a task after the panel opened: not known when it opens.
+    keeper.layers_added = lambda _layers: None
+    loads = []
+    real_load = keeper.load
+    keeper.load = lambda ids, done=None, failed=None: loads.append((ids, done, failed))
+    keeper._known = {}
+    QgsProject.instance().addMapLayers([layer])
+    iface.setActiveLayer(layer)
+    tool = p.geo_fix
+    tool.set_active(True)
+    assert not geo_fix_io.is_fixed(layer) and len(loads) == 1
+    real_load(*loads[0])
+    assert wait_for(lambda: geo_fix_io.is_fixed(layer))
+    assert geo_fix_io.fix_of(layer).points == kept.points and not geo_fix_io.fix_of(layer).terrain and not tool.dirty
+    tool.set_active(False)

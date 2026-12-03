@@ -345,6 +345,20 @@ def file_look(base: Base) -> Optional[LookGeometry]:
     return look
 
 
+def terrain_known(layer) -> bool:
+    """
+    Whether the terrain can be corrected on the layer's file as it is, with
+    nothing typed: its own RPC, or the satellite's direction in its file.
+    """
+    from . import shift_io
+
+    try:
+        base = open_base(shift_io.original_source(layer).split("|")[0])
+        return base.how == "rpc" or file_look(base) is not None
+    except GeoFixError:
+        return False
+
+
 def guessed_toward(base: Base) -> Optional[float]:
     """A hint for the direction to type: the file's, else the columns' (an image placed by GCPs)."""
     look = file_look(base)
