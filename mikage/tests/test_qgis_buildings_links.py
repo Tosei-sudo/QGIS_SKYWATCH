@@ -166,7 +166,7 @@ def test_its_reference_infos_a_request_over_it_and_its_images(plugin):
     # 「この建物の画像」: the catalog searched over the outline.
     dock.search_images()
     catalog = p.docks["SatObsImageCatalog"]
-    assert catalog.area_box.currentData() == "drawn" and bl.same_outline([catalog.drawn], dock.chosen().rings)
+    assert catalog.area_box.currentData() == "drawn" and bl.same_outline(catalog.drawn, dock.chosen().rings)
     # Without the role to make requests: no button.
     dock.set_allows(lambda feature: feature != "requests.edit")
     dock.roles_changed()

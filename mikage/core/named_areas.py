@@ -37,7 +37,7 @@ from .esri import EsriClient, EsriError, fit_value, quote
 from .obs.api import (
     AREA_USES, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, USE_BOTH, USE_INTEREST, USE_PLACE, area_use_of,
 )
-from .shapes import in_rings, ring_area
+from .shapes import in_rings, parts_text, ring_area
 from .sources import EsriSource, esri_source_of
 from .util import is_color, is_number, is_record, js_string, ms_of
 
@@ -261,9 +261,7 @@ class OrgArea:
             return "形は未取得" if self.oid is not None else "形なし"
         if not self.has_shape:
             return "形なし"
-        corners = sum(max(0, len(r) - (1 if len(r) > 1 and r[0] == r[-1] else 0)) for r in self.rings)
-        parts = len(self.rings)
-        return f"頂点 {corners}" if parts == 1 else f"{parts} 輪・頂点 {corners}"
+        return parts_text(self.rings)
 
     def esri_geometry(self) -> Optional[dict[str, Any]]:
         from .shapes import esri_rings

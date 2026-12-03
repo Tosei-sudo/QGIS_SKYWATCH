@@ -367,7 +367,7 @@ def test_the_extent_by_default_and_an_area_drawn_on_the_map(plugin, monkeypatch)
     dock.draw_tool.points = [QgsPointXY(139.71, 35.61), QgsPointXY(139.74, 35.61), QgsPointXY(139.74, 35.64)]
     dock.draw_tool.finish()
     assert dock.area_box.currentData() == "drawn" and not dock.draw_button.isChecked()
-    assert dock.drawn[0] == dock.drawn[-1] and len(dock.drawn) == 4
+    assert len(dock.drawn) == 1 and dock.drawn[0][0] == dock.drawn[0][-1] and len(dock.drawn[0]) == 4
     assert dock.overlay.area.numberOfVertices() > 0
     fake.asked.clear()
     dock.search()
@@ -382,6 +382,37 @@ def test_the_extent_by_default_and_an_area_drawn_on_the_map(plugin, monkeypatch)
     # Forgotten: back to the extent.
     dock.set_drawn(None)
     assert dock.area_box.currentData() == "extent" and dock.overlay.area.numberOfVertices() == 0
+
+
+def test_an_area_of_several_parts_is_searched_over_every_part(plugin):
+    """
+    文で操作's 画像検索 of an area of interest apart in several places (tsudo 2026-12-03 「関心地域、マルチポリゴン対応できない
+    かな」): every part handed to the catalog, searched as one Esri polygon, shown and saved with all of them.
+    """
+    from types import SimpleNamespace
+
+    from mikage.ui.command_runs import place_corners
+
+    p, iface, folder, fake, _ = plugin
+    dock = p.api.image_catalog
+    dock.show()
+    near = [[139.71, 35.61], [139.74, 35.61], [139.74, 35.64], [139.71, 35.61]]
+    far = [[140.0, 35.0], [140.1, 35.0], [140.1, 35.1], [140.0, 35.0]]
+    place = SimpleNamespace(kind="範囲", rings=[near, far])
+    corners = place_corners(place)
+    assert corners == [near, far]
+    fake.asked.clear()
+    dock.search_area_period("", "", corners)
+    assert dock.area_box.currentData() == "drawn" and len(dock.drawn) == 2
+    assert wait_for(lambda: dock.search_button.isEnabled() and dock.status.text().endswith("件"))
+    form = next(f for u, f in fake.asked if u.endswith("/query") and "returnCountOnly" not in f)
+    rings = json.loads(form["geometry"])["rings"]
+    assert len(rings) == 2 and {tuple(r[0]) for r in rings} == {(139.71, 35.61), (140.0, 35.0)}
+    assert dock.overlay.area.numberOfVertices() >= 8
+    # The search behind the screen (ミカゲと話す) takes them too.
+    area = dock.corners_area(corners)
+    assert len(area["rings"]) == 2
+    dock.set_drawn(None)
 
 
 def test_the_polygon_shows_while_it_is_drawn(plugin):
@@ -419,7 +450,7 @@ def test_the_polygon_shows_while_it_is_drawn(plugin):
     assert canvas.mapTool() is tool and dock.drawn is None
     tool.canvasReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 400, 400))
     assert canvas.mapTool() is not tool
-    assert dock.area_box.currentData() == "drawn" and len(dock.drawn) == 4
+    assert dock.area_box.currentData() == "drawn" and len(dock.drawn) == 1 and len(dock.drawn[0]) == 4
     assert tool.points == [] and not tool.band.isVisible() and not tool.corners.isVisible()
     assert dock.overlay.area.isVisible()
 
@@ -479,7 +510,7 @@ def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     monkeypatch.setattr(saved_part, "ask_no", lambda parent, title, text, **_k: asked.append(text) or False)
     dock.set_drawn([[135.0, 34.0], [135.1, 34.0], [135.1, 34.1]])
     dock.ask_save_area()
-    assert asked and "大阪湾" in asked[0] and image_prefs.saved_areas()[0].ring[0] == (135.1, 34.6)
+    assert asked and "大阪湾" in asked[0] and image_prefs.saved_areas()[0].rings[0][0] == (135.1, 34.6)
 
     # The area forgotten in the dock: a new dock (QGIS started again) still offers the saved ones.
     dock.set_drawn(None)
@@ -491,12 +522,12 @@ def test_an_area_drawn_is_saved_and_chosen_again_later(plugin, monkeypatch):
     dock.saved_box.setCurrentIndex(tokyo)
     dock._saved_chosen(move=True)
     assert iface.canvas.extent().contains(QgsPointXY(139.72, 35.62))
-    assert dock.overlay.area.numberOfVertices() > 0 and dock.drawn_shape()[0] == [139.71, 35.61]
+    assert dock.overlay.area.numberOfVertices() > 0 and dock.drawn_shape()[0][0] == [139.71, 35.61]
     # The watch dialog gets it as the area drawn.
     seen = []
     dock.watch_requested = lambda catalog, types, conditions, drawn, **where: seen.append((drawn, where))
     dock._watch()
-    assert seen and seen[0][0][0] == [139.71, 35.61] and seen[0][1]["area"] == "drawn"
+    assert seen and seen[0][0][0][0] == [139.71, 35.61] and seen[0][1]["area"] == "drawn"
 
     # Renamed; a name another area has is refused.
     assert dock.rename_saved_area("大阪湾") and dock.saved_box.currentText() == "東京湾"

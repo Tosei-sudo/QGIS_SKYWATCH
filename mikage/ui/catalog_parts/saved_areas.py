@@ -6,13 +6,14 @@ from __future__ import annotations
 
 from typing import Optional
 
-from qgis.core import QgsGeometry, QgsPointXY, QgsRectangle
+from qgis.core import QgsGeometry, QgsRectangle
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit
 
 from ...core.catalog.api import saved_areas as saved_area_list
+from ...core.shapes import parts_text
 from ...qgis_io.prefs import images as image_prefs
-from ...qgis_io.geometry import from_wgs84
+from ...qgis_io.geometry import from_wgs84, rings_geometry
 from ..docks import ask_no
 from .common import local_now
 
@@ -36,8 +37,8 @@ class SavedAreasPart:
         self.saved_box.clear()
         for a in areas:
             self.saved_box.addItem(a.name, a.id)
-            self.saved_box.setItemData(self.saved_box.count() - 1, self.tr("{name}\n保存: {when}・頂点 {n}").format(
-                name=a.name, when=a.saved or "-", n=len(a.ring) - 1), Qt.ItemDataRole.ToolTipRole)
+            self.saved_box.setItemData(self.saved_box.count() - 1, self.tr("{name}\n保存: {when}・{shape}").format(
+                name=a.name, when=a.saved or "-", shape=parts_text(a.rings)), Qt.ItemDataRole.ToolTipRole)
         if not areas:
             self.saved_box.addItem(self.tr("（保存した範囲なし）"), None)
         i = self.saved_box.findData(chosen) if chosen else -1
@@ -58,20 +59,19 @@ class SavedAreasPart:
         if area is None:
             self.status.setText(self._no_saved_area())
             return
-        if move and not self._in_view(area.ring):
+        if move and not self._in_view(area.rings):
             self.zoom_to_saved_area()
 
-    def _in_view(self, ring) -> bool:
+    def _in_view(self, rings) -> bool:
         view = self.extent()
-        shape = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in ring]])
-        return shape.intersects(QgsGeometry.fromRect(QgsRectangle(*view)))
+        return rings_geometry(rings).intersects(QgsGeometry.fromRect(QgsRectangle(*view)))
 
     def zoom_to_saved_area(self) -> None:
         """The map moved to the saved area chosen, with a margin."""
         area = self.saved_area()
         if area is None:
             return
-        xs, ys = [p[0] for p in area.ring], [p[1] for p in area.ring]
+        xs, ys = [p[0] for r in area.rings for p in r], [p[1] for r in area.rings for p in r]
         box = from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(QgsRectangle(min(xs), min(ys), max(xs), max(ys)))
         if box.isEmpty():
             box = box.buffered(max(self.canvas.mapUnitsPerPixel() * 200, 1e-6))

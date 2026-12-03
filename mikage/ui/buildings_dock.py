@@ -1321,7 +1321,7 @@ class BuildingsDock(PluginDock):
         rings = bl.clean_rings(b.rings) if b is not None else []
         if port is None or not rings:
             return
-        port.search_area_period("", "", [tuple(p[:2]) for p in rings[0]])
+        port.search_area_period("", "", [[list(p[:2]) for p in ring] for ring in rings])
 
     # ---- drawing an outline --------------------------------------------------------------------
 

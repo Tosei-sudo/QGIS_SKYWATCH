@@ -22,7 +22,7 @@ from mikage.qgis_io.org_areas_io import layer_of  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
-from mikage.tests.test_qgis_interests import AREAS as MY_AREAS, FIELDS as MY_FIELDS, POINTS as MY_POINTS  # noqa: E402
+from mikage.tests.test_qgis_interests import AREAS as MY_AREAS, FIELDS as MY_FIELDS, POINTS as MY_POINTS, view_around  # noqa: E402
 from mikage.tests.test_qgis_notice_feed import config_of, loaded, plugin, write_config  # noqa: E402,F401
 from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.interests_dock import TAB_KEY  # noqa: E402
@@ -318,6 +318,8 @@ def test_on_the_map(org):
     layer = layer_of()
     assert layer is not None and sorted(f["name"] for f in layer.getFeatures()) == ["横須賀港", "長浦"]
     assert {f["name"]: f["color"] for f in layer.getFeatures()} == {"横須賀港": "#0ea5e9", "長浦": "#dc2626"}
+    # An area of several parts is named on each.
+    assert layer.labeling().settings().labelPerPart
     panel.choose("NA-000101")
     assert layer.selectedFeatureCount() == 1
     panel.buttons["map"].setChecked(False)
@@ -391,3 +393,58 @@ def test_the_named_areas_and_their_categories_from_the_menu(org, tmp_path):
     p.entry_action("地域・建物のカテゴリー…").trigger()
     assert panel.dialog is None
     assert "管理者に連絡: namedAreas.categories）［E703］" in iface.bar.currentItem().text()
+
+
+def test_an_area_of_several_parts(org):
+    """関心地域のマルチポリゴン (tsudo 2026-12-03): 「部分を足す」「部分を消す」「選択した地物から」 several, saved as one row."""
+    from qgis.core import QgsPointXY
+
+    from mikage.qgis_io.geometry import from_wgs84
+
+    p, iface, places, _c, _fake = org
+    dock, panel = panel_of(p)
+    panel.choose("NA-000101")
+    assert panel.shape.text() == "頂点 4" and panel.add_part_button.isEnabled() and not panel.remove_part_button.isEnabled()
+    # 部分を足す: a polygon apart added as it is.
+    panel.add_part_button.setChecked(True)
+    assert iface.canvas.mapTool() is panel.draw_tool
+    panel._drawn([[139.80, 35.55], [139.85, 35.55], [139.85, 35.60]])
+    assert panel.shape.text() == "2 か所・頂点 7" and "部分を足した（2 か所" in panel.status.text()
+    assert not panel.add_part_button.isChecked() and panel.remove_part_button.isEnabled() and panel.save_button.isEnabled()
+    # One overlapping the first part: merged with it.
+    panel.add_part_button.setChecked(True)
+    panel._drawn([[139.69, 35.56], [139.75, 35.56], [139.75, 35.59], [139.69, 35.59]])
+    assert panel.shape.text().startswith("2 か所") and "まとめた" in panel.status.text()
+    panel.save()
+    assert wait_for(lambda: not panel._saving and len(places.rows[1]["geometry"]["rings"]) == 2)
+    # Read back: one area of two parts, the cards' matching and the map layer take both.
+    assert panel.book.find("NA-000101").shape_text() == "2 か所・頂点 11"
+    # 部分を消す: a click on the part apart takes it; the last part stays.
+    view_around(iface.canvas, 139.5, 35.3, 140.2, 35.8)
+    to_map = from_wgs84(iface.canvas.mapSettings().destinationCrs())
+    panel.remove_part_button.setChecked(True)
+    assert iface.canvas.mapTool() is panel.pick_tool
+    panel._part_clicked(to_map.transform(QgsPointXY(139.0, 30.0)))
+    assert "部分がない" in panel.status.text() and panel.remove_part_button.isChecked()
+    panel._part_clicked(to_map.transform(QgsPointXY(139.82, 35.57)))
+    assert panel.shape.text().startswith("頂点") and "残り 1 か所" in panel.status.text()
+    assert not panel.remove_part_button.isChecked() and iface.canvas.mapTool() is not panel.pick_tool
+    panel.cancel()
+    assert panel.shape.text().startswith("2 か所")
+    # 選択した地物から with several features: one area of their parts (the overlapping ones merged).
+    layer = QgsVectorLayer("Polygon?crs=EPSG:4326&field=name:string", "港湾区域", "memory")
+    features = []
+    for name, wkt in (("", "POLYGON((139.6 35.4, 139.7 35.4, 139.7 35.5, 139.6 35.5, 139.6 35.4))"),
+                      ("横浜港", "POLYGON((139.9 35.4, 140.0 35.4, 140.0 35.5, 139.9 35.4))"),
+                      ("", "POLYGON((139.65 35.45, 139.75 35.45, 139.75 35.55, 139.65 35.45))")):
+        f = QgsFeature(layer.fields())
+        f.setAttributes([name])
+        f.setGeometry(QgsGeometry.fromWkt(wkt))
+        features.append(f)
+    layer.dataProvider().addFeatures(features)
+    QgsProject.instance().addMapLayer(layer)
+    iface.setActiveLayer(layer)
+    layer.selectAll()
+    panel.from_selection()
+    assert panel.name.text() == "横浜港" and panel.shape.text().startswith("2 か所") and panel.draft.oid is None
+    assert "選択 3 件を 1 つの地域に: 2 か所" in panel.status.text()
