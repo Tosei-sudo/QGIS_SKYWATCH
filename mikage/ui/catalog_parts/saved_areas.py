@@ -13,7 +13,7 @@ from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit
 from ...core.catalog.api import saved_areas as saved_area_list
 from ...core.shapes import parts_text
 from ...qgis_io.prefs import images as image_prefs
-from ...qgis_io.geometry import from_wgs84, rings_geometry
+from ...qgis_io.geometry import map_box, rings_geometry
 from ..docks import ask_no
 from .common import local_now
 
@@ -72,7 +72,9 @@ class SavedAreasPart:
         if area is None:
             return
         xs, ys = [p[0] for r in area.rings for p in r], [p[1] for r in area.rings for p in r]
-        box = from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(QgsRectangle(min(xs), min(ys), max(xs), max(ys)))
+        box = map_box(self.canvas.mapSettings().destinationCrs(), QgsRectangle(min(xs), min(ys), max(xs), max(ys)))
+        if box is None:
+            return
         if box.isEmpty():
             box = box.buffered(max(self.canvas.mapUnitsPerPixel() * 200, 1e-6))
         box.scale(1.3)

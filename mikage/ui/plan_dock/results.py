@@ -20,7 +20,7 @@ from ...core.plan.api import (
 )
 from ...core.plan.api import satellite_label
 from ...core.plan.api import pass_shapes
-from ...qgis_io.geometry import from_wgs84
+from ...qgis_io.geometry import crs_name, fit_map
 from .common import Column
 
 
@@ -281,9 +281,15 @@ class ResultsPart:
         for x, y in [t.center, *t.points]:
             box.combineExtentWith(x, y)
         box = box.buffered(max(box.width(), box.height()) * 0.1 + 0.01)
-        canvas_crs = self.canvas.mapSettings().destinationCrs()
-        self.canvas.setExtent(from_wgs84(canvas_crs).transformBoundingBox(box))
+        if not fit_map(self.canvas, box):
+            self.status.setText(self.out_of_map())
+            return
         self.canvas.refresh()
+
+    def out_of_map(self) -> str:
+        """Why the map did not move: a place its CRS cannot show (90° and more from a UTM map's meridian)."""
+        return self.tr("地図の投影法（{crs}）では表示できない場所。WGS 84 などに切り替えると表示").format(
+            crs=crs_name(self.canvas.mapSettings().destinationCrs()))
 
     def _rings_of(self, op: Opportunity) -> list:
         plan = self.plan

@@ -5,14 +5,14 @@ within what the satellite can reach (core.plan.scene.shift_scene).
 """
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Optional
 
 from qgis.core import QgsPointXY
 from qgis.gui import QgsMapTool
 from qgis.PyQt.QtCore import Qt
 
 from ..core.plan.api import in_polygon
-from ..qgis_io.geometry import to_wgs84
+from ..qgis_io.geometry import place_of
 
 
 class PlanDragTool(QgsMapTool):
@@ -25,8 +25,9 @@ class PlanDragTool(QgsMapTool):
         self._dragging = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
-    def _lon_lat(self, event) -> QgsPointXY:
-        return to_wgs84(self.canvas().mapSettings().destinationCrs()).transform(event.mapPoint())
+    def _lon_lat(self, event) -> Optional[QgsPointXY]:
+        """Where the mouse is (WGS84); None off the earth the map shows (a wide UTM view)."""
+        return place_of(self.canvas().mapSettings().destinationCrs(), event.mapPoint())
 
     def on_scene(self, lon: float, lat: float) -> bool:
         return any(in_polygon([ring], lon, lat) for ring in self._scenes())
@@ -35,12 +36,14 @@ class PlanDragTool(QgsMapTool):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         p = self._lon_lat(event)
-        if self.on_scene(p.x(), p.y()) and self._begin(p.x(), p.y()):
+        if p is not None and self.on_scene(p.x(), p.y()) and self._begin(p.x(), p.y()):
             self._dragging = True
             self.canvas().setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def canvasMoveEvent(self, event) -> None:  # noqa: N802
         p = self._lon_lat(event)
+        if p is None:
+            return
         if self._dragging:
             self._move(p.x(), p.y())
         else:

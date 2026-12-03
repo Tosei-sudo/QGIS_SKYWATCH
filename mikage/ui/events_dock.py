@@ -47,7 +47,7 @@ from ..core.events import (
     export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
 from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_record
-from ..qgis_io.geometry import from_wgs84, to_wgs84
+from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import make_field
 from ..qgis_io.overviews_io import queue as overview_queue
@@ -168,7 +168,7 @@ class EventForm(QDialog):
 
     def use_extent(self) -> None:
         canvas = self.dock.iface.mapCanvas()
-        box = to_wgs84(canvas.mapSettings().destinationCrs()).transformBoundingBox(canvas.extent())
+        box = view_box(canvas)
         self.set_rings([_box_ring(box)])
 
     def use_selection(self) -> None:
@@ -1142,10 +1142,9 @@ class EventsDock(PluginDock):
     # ---- the map -------------------------------------------------------------------------------
 
     def _fit(self, box: QgsRectangle) -> None:
-        crs = self.canvas.mapSettings().destinationCrs()
         pad = max(box.width(), box.height()) * 0.1 + 0.001
-        self.canvas.setExtent(from_wgs84(crs).transformBoundingBox(box.buffered(pad)))
-        self.canvas.refresh()
+        if fit_map(self.canvas, box.buffered(pad)):
+            self.canvas.refresh()
 
     def zoom(self) -> None:
         e = self.chosen()

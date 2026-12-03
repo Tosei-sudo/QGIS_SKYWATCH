@@ -24,7 +24,7 @@ from __future__ import annotations
 import time
 from typing import Callable, Optional, Sequence
 
-from qgis.core import QgsPointXY, QgsRectangle, QgsWkbTypes
+from qgis.core import QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDateTime, QStringListModel, Qt, QUrl
@@ -43,7 +43,7 @@ from ..core.reference_info import (
     is_url, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
 )
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, to_wgs84
+from ..qgis_io.geometry import centre_map, fit_map, map_point, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
@@ -222,9 +222,9 @@ class ReferenceForm(QDialog):
         if sip.isdeleted(self.band):
             return
         self.band.reset(QgsWkbTypes.GeometryType.PointGeometry)
-        if self.place is not None:
-            crs = self.dock.canvas.mapSettings().destinationCrs()
-            self.band.addPoint(from_wgs84(crs).transform(QgsPointXY(*self.place)))
+        p = map_point(self.dock.canvas.mapSettings().destinationCrs(), *self.place) if self.place is not None else None
+        if p is not None:
+            self.band.addPoint(p)
 
     def use_centre(self) -> None:
         c = self.dock.canvas.extent().center()
@@ -749,7 +749,7 @@ class ReferenceDock(PluginDock):
     def _view_box(self) -> Optional[tuple]:
         if not self.in_view.isChecked():
             return None
-        box = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+        box = view_box(self.canvas)
         return box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
 
     def render(self) -> None:
@@ -814,15 +814,17 @@ class ReferenceDock(PluginDock):
                 band.reset(QgsWkbTypes.GeometryType.PointGeometry)
         if not self.isVisible() or sip.isdeleted(self.points):
             return
-        to_map = from_wgs84(self.canvas.mapSettings().destinationCrs())
+        crs = self.canvas.mapSettings().destinationCrs()
         chosen = self.chosen()
         for x in self.shown:
-            if x.has_place:
-                self.points.addPoint(to_map.transform(QgsPointXY(x.lon, x.lat)), False)
+            p = map_point(crs, x.lon, x.lat) if x.has_place else None
+            if p is not None:
+                self.points.addPoint(p, False)
         self.points.updatePosition()
         self.points.update()
-        if chosen is not None and chosen.has_place:
-            self.chosen_point.addPoint(to_map.transform(QgsPointXY(chosen.lon, chosen.lat)))
+        p = map_point(crs, chosen.lon, chosen.lat) if chosen is not None and chosen.has_place else None
+        if p is not None:
+            self.chosen_point.addPoint(p)
 
     def set_focus(self, focus: Optional[tuple[str, list[ReferenceInfo]]]) -> None:
         """Infos listed on their own ((what, infos)), or the period again (None)."""
@@ -1112,12 +1114,11 @@ class ReferenceDock(PluginDock):
         x = self.chosen()
         if x is None or not x.has_place:
             return
-        crs = self.canvas.mapSettings().destinationCrs()
-        current = to_wgs84(crs).transformBoundingBox(self.canvas.extent())
+        current = view_box(self.canvas)
         if current.width() > 1 or current.height() > 1:
-            self.canvas.setExtent(from_wgs84(crs).transformBoundingBox(QgsRectangle(x.lon - 0.05, x.lat - 0.05, x.lon + 0.05, x.lat + 0.05)))
+            fit_map(self.canvas, QgsRectangle(x.lon - 0.05, x.lat - 0.05, x.lon + 0.05, x.lat + 0.05))
         else:
-            self.canvas.setCenter(from_wgs84(crs).transform(QgsPointXY(x.lon, x.lat)))
+            centre_map(self.canvas, x.lon, x.lat)
         self.canvas.refresh()
 
     def open_url(self) -> bool:

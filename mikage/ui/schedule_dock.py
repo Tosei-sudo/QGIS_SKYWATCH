@@ -61,7 +61,7 @@ from ..core.request.api import (
 from ..core.request.api import companions, shot_text, shot_tip
 from ..core.request.api import FOLLOW_REDO, redo_mark, redo_text
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, multipolygon_of, polygon_of, shape_of, to_wgs84
+from ..qgis_io.geometry import fit_map, multipolygon_of, polygon_of, shape_of, to_wgs84
 from ..qgis_io.request_io import load_schema
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
@@ -778,8 +778,8 @@ class ScheduleDock(PluginDock):
         if box is None:
             return
         box = box.buffered(max(box.width(), box.height()) * 0.2 + 0.01)
-        self.canvas.setExtent(from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
-        self.canvas.refresh()
+        if fit_map(self.canvas, box):
+            self.canvas.refresh()
 
     def _update_buttons(self) -> None:
         ready = self.store is not None and bool(self.store and self.store.history) and self.task is None and bool(self.day)
@@ -1087,7 +1087,7 @@ class ScheduleDock(PluginDock):
         if self.unrequested_dialog is not None:
             self.unrequested_dialog.close()
             self.unrequested_dialog = None
-        self.overlay.unpaint()
+        self.overlay.remove()
 
 
 class UnrequestedDialog(QDialog):

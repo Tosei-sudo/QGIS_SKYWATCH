@@ -69,7 +69,7 @@ from ..core.named_areas import category_names, category_tree
 from ..core.organizations import BUILDING as ORG_BUILDING
 from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
+from ..qgis_io.geometry import fit_map, rings_geometry, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
 from .building_3d_window import Building3DWindow
 from .building_areas import AreaLinkField, BulkAreaLinkDialog, save_in_task, saved_text
@@ -612,7 +612,7 @@ class BuildingsDock(PluginDock):
     # ---- reading -------------------------------------------------------------------------------
 
     def _view_box(self) -> Optional[tuple]:
-        box = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+        box = view_box(self.canvas)
         if box.isEmpty():
             return None
         return round(box.xMinimum(), 7), round(box.yMinimum(), 7), round(box.xMaximum(), 7), round(box.yMaximum(), 7)
@@ -1266,9 +1266,8 @@ class BuildingsDock(PluginDock):
             return
         w, s, e, n = min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
         pad = max(e - w, n - s, 0.0005)
-        crs = self.canvas.mapSettings().destinationCrs()
-        self.canvas.setExtent(from_wgs84(crs).transformBoundingBox(QgsRectangle(w - pad, s - pad, e + pad, n + pad)))
-        self.canvas.refresh()
+        if fit_map(self.canvas, QgsRectangle(w - pad, s - pad, e + pad, n + pad)):
+            self.canvas.refresh()
 
     # ---- つながり (段階 2) ----------------------------------------------------------------------
 

@@ -77,7 +77,7 @@ from ..core.request.api import (
 )
 from ..qgis_io import settings
 from ..qgis_io.prefs import requests as request_prefs
-from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.geometry import fit_map
 from ..qgis_io.network import get_bytes
 from ..qgis_io.request_io import load_schema
 from ..qgis_io.tasks import Cancelled, error_text, run_task
@@ -416,7 +416,7 @@ class PlanFileDock(PluginDock):
         """Stops nothing running but forgets the day (when the plugin is unloaded)."""
         self.plan = None
         self.chosen = None
-        self.overlay.unpaint()
+        self.overlay.remove()
         if self.simulation is not None:
             self.simulation.close()
             self.simulation = None
@@ -801,8 +801,8 @@ class PlanFileDock(PluginDock):
         xs, ys = [p[0] for p in points], [p[1] for p in points]
         box = QgsRectangle(min(xs), min(ys), max(xs), max(ys))
         box = box.buffered(max(box.width(), box.height()) * 0.2 + 0.01)
-        self.canvas.setExtent(from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
-        self.canvas.refresh()
+        if fit_map(self.canvas, box):
+            self.canvas.refresh()
 
     def _item_changed(self, item: QStandardItem) -> None:
         if self.plan is None or self._rendering:

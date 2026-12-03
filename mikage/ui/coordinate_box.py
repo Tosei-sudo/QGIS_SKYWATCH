@@ -31,6 +31,7 @@ from ..core.coords import NOTATIONS, LonLat, format_as, format_lat_lon, format_m
 from ..core.geocode import Place, PlaceSearch
 from ..qgis_io import qsettings
 from ..qgis_io.context import PluginContext
+from ..qgis_io.geometry import crs_name, map_box, map_point
 from ..qgis_io.place_search import place_search_of
 from ..qgis_io.tasks import run_task
 from .docks import plain_tip
@@ -180,14 +181,16 @@ class CoordinateBox(QObject):
         if lon_lat is None:
             self.warn(self.tr("座標として読めない: {text}（緯度経度・MGRS・UTM に対応）").format(text=text))
             return None
-        self._go_to(lon_lat)
+        if not self._go_to(lon_lat):
+            return lon_lat
         self.say(self.tr("移動: {at}").format(at=format_lat_lon(lon_lat)))
         return lon_lat
 
     def go_to_place(self, place: Place) -> None:
         """Goes to a place found by name: its extent when known, else its point."""
         self.hide_places()
-        self._go_to(place.lon_lat, place.extent)
+        if not self._go_to(place.lon_lat, place.extent):
+            return
         self.field.setText(place.name)
         self.field.selectAll()
         self.say(self.tr("移動: {name}（{source}）").format(name=place.name, source=place.source))
@@ -197,10 +200,15 @@ class CoordinateBox(QObject):
         """Where the mark is, in the map's CRS (None before the first jump)."""
         return self._marker.center() if self._marker is not None else None
 
-    def _go_to(self, lon_lat: LonLat, extent=None) -> None:
+    def _go_to(self, lon_lat: LonLat, extent=None) -> bool:
+        """Marks a place and moves the map to it; False (with why) where the map's CRS cannot show it."""
         canvas = self.canvas
-        to_map = QgsCoordinateTransform(WGS84, canvas.mapSettings().destinationCrs(), QgsProject.instance())
-        center = to_map.transform(QgsPointXY(*lon_lat))
+        crs = canvas.mapSettings().destinationCrs()
+        center = map_point(crs, *lon_lat)
+        if center is None:
+            self.warn(self.tr("地図の投影法（{crs}）では表示できない場所: {at}。WGS 84 などに切り替えると移動できる").format(
+                crs=crs_name(crs), at=format_lat_lon(lon_lat)))
+            return False
         if self._marker is None:
             self._marker = QgsVertexMarker(canvas)
             self._marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
@@ -213,8 +221,8 @@ class CoordinateBox(QObject):
             self._marker.setZValue(10_001)
         self._marker.setCenter(center)
         self._marker.show()
-        if extent and extent[2] > extent[0] and extent[3] > extent[1]:
-            box = to_map.transformBoundingBox(QgsRectangle(*extent))
+        box = map_box(crs, QgsRectangle(*extent)) if extent and extent[2] > extent[0] and extent[3] > extent[1] else None
+        if box is not None:
             pad = PADDING * canvas.mapUnitsPerPixel()
             box.grow(pad)
             canvas.setExtent(box)
@@ -229,6 +237,7 @@ class CoordinateBox(QObject):
             if empty or canvas.scale() > JUMP_SCALE:
                 canvas.zoomScale(JUMP_SCALE)
         canvas.refresh()
+        return True
 
     def submit(self) -> None:
         """Enter: the chosen place, a coordinate, else the first place found for the text."""

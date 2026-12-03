@@ -1127,5 +1127,5 @@ class RequestForm(QDialog):
             if self.canvas.mapTool() is tool:
                 self.canvas.unsetMapTool(tool)
         self.draw_tool.remove()
-        self.overlay.unpaint()
+        self.overlay.remove()
         self.canvas.refresh()

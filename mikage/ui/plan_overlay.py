@@ -3,6 +3,9 @@ What the imaging plan draws on the map while its dock is open, as the
 viewer's overlay: the targets, the chosen pass (its ground track, reach,
 scenes and the satellite), and in a combination the other passes numbered.
 Rubber bands and canvas items only: nothing is added to the project.
+What it draws follows the map's CRS: drawn again when that changes (a UTM
+map after an image was opened in its own CRS), and on a map in a local
+projection only what that map can show (qgis_io.geometry.map_reach).
 """
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ from qgis.PyQt.QtCore import QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF, QPainterPath, QPen
 
 from ..core.plan.api import split_antimeridian
-from ..qgis_io.geometry import WGS84, from_wgs84, line_of, polygon_of, rings_geometry
+from ..qgis_io.geometry import WGS84, clip_to_map, line_of, map_point, polygon_of, rings_geometry
 
 STYLES = {
     # kind: (stroke, width, dash, fill)
@@ -83,6 +86,44 @@ class PlanOverlay:
         #: Rubber bands each with its own colour (the revisit map's cells, the saved plan's shots).
         self._painted: list[QgsRubberBand] = []
         self._painted_items: list = []
+        #: What is drawn, as given (geometries and their CRS by kind; the markers and labels; what `paint` was given), to
+        #: draw it again in the map's new CRS.
+        self._shapes: dict[str, list] = {}
+        self._marks: list = []
+        self._paint_args: Optional[tuple] = None
+        canvas.destinationCrsChanged.connect(self._crs_changed)
+
+    def _crs(self):
+        return self.canvas.mapSettings().destinationCrs()
+
+    def _put(self, band: QgsRubberBand, geometry: QgsGeometry, crs) -> None:
+        """A geometry on a band, as much of it as the map can show (a WGS84 one cut to the map's reach)."""
+        if crs == WGS84:
+            geometry = clip_to_map(geometry, self._crs())
+            if geometry is None:
+                return
+        band.addGeometry(geometry, crs)
+
+    def _crs_changed(self) -> None:
+        """Everything drawn again in the map's new CRS (rubber bands and canvas items keep map coordinates)."""
+        try:
+            shapes, marks, painted = {k: list(v) for k, v in self._shapes.items()}, list(self._marks), self._paint_args
+            for kind, band in self._bands.items():
+                band.reset(_geometry_type(kind))
+            for kind, entries in shapes.items():
+                band = self._band(kind)
+                for geometry, crs in entries:
+                    self._put(band, geometry, crs)
+            for item in self._items:
+                self.canvas.scene().removeItem(item)
+            self._items, self._marks = [], []
+            for what, args in marks:
+                getattr(self, what)(*args)
+            if painted is not None:
+                self.paint(*painted)
+        except RuntimeError:
+            # The canvas or its scene already gone (QGIS closing).
+            pass
 
     def _band(self, kind: str) -> QgsRubberBand:
         band = self._bands.get(kind)
@@ -102,7 +143,8 @@ class PlanOverlay:
         return band
 
     def _add(self, kind: str, geometry: QgsGeometry) -> None:
-        self._band(kind).addGeometry(geometry, WGS84)
+        self._shapes.setdefault(kind, []).append((geometry, WGS84))
+        self._put(self._band(kind), geometry, WGS84)
         box = geometry.boundingBox()
         self._extent.setdefault(kind, QgsRectangle(box)).combineExtentWith(box)
 
@@ -113,10 +155,11 @@ class PlanOverlay:
             if kinds is None or kind in kinds:
                 band.reset(_geometry_type(kind))
                 self._extent.pop(kind, None)
+                self._shapes.pop(kind, None)
         if kinds is None or "label" in kinds:
             for item in self._items:
                 self.canvas.scene().removeItem(item)
-            self._items = []
+            self._items, self._marks = [], []
 
     def paint(self, polygons: Sequence[tuple], z: float = 900) -> None:
         """
@@ -126,6 +169,8 @@ class PlanOverlay:
         requests' areas in the request docks). Replaces what was painted before.
         """
         self.unpaint()
+        polygons = list(polygons)
+        self._paint_args = (polygons, z)
         for polygon in polygons:
             rings, color, width, label = polygon[:4]
             outline = len(polygon) > 4 and bool(polygon[4])
@@ -144,14 +189,15 @@ class PlanOverlay:
                 band.setLineStyle(Qt.PenStyle.DashLine)
             # Outlines over the filled areas.
             band.setZValue(z + 1 if outline else z)
-            band.addGeometry(geometry, WGS84)
+            self._put(band, geometry, WGS84)
             self._painted.append(band)
             box = geometry.boundingBox()
             self._extent.setdefault("painted", QgsRectangle(box)).combineExtentWith(box)
             if label:
                 c = geometry.pointOnSurface().asPoint()
-                p = from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(c)
-                self._painted_items.append(LabelItem(self.canvas, p, label, "#111111", False))
+                p = map_point(self._crs(), c.x(), c.y())
+                if p is not None:
+                    self._painted_items.append(LabelItem(self.canvas, p, label, "#111111", False))
 
     def painted(self) -> bool:
         """Whether `paint` left polygons on the map."""
@@ -163,6 +209,7 @@ class PlanOverlay:
         for item in self._painted_items:
             self.canvas.scene().removeItem(item)
         self._painted, self._painted_items = [], []
+        self._paint_args = None
         self._extent.pop("painted", None)
 
     def remove(self) -> None:
@@ -171,17 +218,24 @@ class PlanOverlay:
         for band in self._bands.values():
             self.canvas.scene().removeItem(band)
         self._bands = {}
+        try:
+            self.canvas.destinationCrsChanged.disconnect(self._crs_changed)
+        except (TypeError, RuntimeError):
+            pass
 
     def targets(self, geometries: Sequence[QgsGeometry], crs) -> None:
         """The targets' features (in `crs`)."""
         self.clear(["target", "target_point"])
         for g in geometries:
-            point = g.type() == QgsWkbTypes.GeometryType.PointGeometry
-            self._band("target_point" if point else "target").addGeometry(g, crs)
+            kind = "target_point" if g.type() == QgsWkbTypes.GeometryType.PointGeometry else "target"
+            self._shapes.setdefault(kind, []).append((QgsGeometry(g), crs))
+            self._put(self._band(kind), g, crs)
 
     def point_target(self, lon: float, lat: float) -> None:
         self.clear(["target", "target_point"])
-        self._band("target_point").addGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, lat)), WGS84)
+        g = QgsGeometry.fromPointXY(QgsPointXY(lon, lat))
+        self._shapes.setdefault("target_point", []).append((g, WGS84))
+        self._put(self._band("target_point"), g, WGS84)
 
     def numbered_points(self, points: Sequence[tuple], color: str) -> None:
         """Points (longitude, latitude, text) as markers with their text beside them; replaces those shown before."""
@@ -191,9 +245,13 @@ class PlanOverlay:
             if text:
                 self._label(lon, lat, text, color, True, 0, True)
 
-    def _marker(self, lon: float, lat: float, color: str) -> QgsVertexMarker:
+    def _marker(self, lon: float, lat: float, color: str) -> Optional[QgsVertexMarker]:
+        """A marker at a place (WGS84); none where the map's CRS cannot show it."""
+        self._marks.append(("_marker", (lon, lat, color)))
+        p = map_point(self._crs(), lon, lat)
+        if p is None:
+            return None
         marker = QgsVertexMarker(self.canvas)
-        p = from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(lon, lat))
         marker.setCenter(p)
         marker.setColor(QColor("white"))
         marker.setFillColor(QColor(color))
@@ -204,8 +262,10 @@ class PlanOverlay:
         return marker
 
     def _label(self, lon: float, lat: float, text: str, color: str, bold: bool = True, offset_y: float = 0, beside: bool = False) -> None:
-        p = from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(lon, lat))
-        self._items.append(LabelItem(self.canvas, p, text, color, bold, offset_y, beside))
+        self._marks.append(("_label", (lon, lat, text, color, bold, offset_y, beside)))
+        p = map_point(self._crs(), lon, lat)
+        if p is not None:
+            self._items.append(LabelItem(self.canvas, p, text, color, bold, offset_y, beside))
 
     def chosen(self, shapes, label: str, steps: Sequence[tuple] = (), circle: Optional[Sequence[tuple]] = None) -> None:
         """

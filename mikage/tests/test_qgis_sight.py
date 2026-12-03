@@ -26,7 +26,7 @@ from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, map_crs, wait_for  # noqa: E402
 from mikage.tests.test_plan import EPOCH  # noqa: E402
 from mikage.ui import sight_dock  # noqa: E402
 from mikage.ui.sight_dock import COLUMNS, SQUINT_COLUMN  # noqa: E402
@@ -195,3 +195,26 @@ def test_passes_looking_forward_or_back(plugin, monkeypatch):
     # Asked and not wanted: no form.
     monkeypatch.setattr(sight_dock, "ask_no", lambda *_a, **_k: False)
     assert dock.request() is None
+
+
+def test_the_point_follows_the_maps_crs(plugin):
+    from qgis.gui import QgsVertexMarker
+
+    p, iface = plugin
+    dock = p.api.sight
+    dock.show()
+    dock.set_point(*PLACE)
+    dock._draw_map()
+
+    def point():
+        [marker] = [m for m in dock.overlay.items if isinstance(m, QgsVertexMarker)]
+        return marker.center()
+
+    assert point().x() == pytest.approx(139.0)
+    # The map in UTM 54N: drawn again there; a point the map cannot show (90° from its meridian at the equator): no marker.
+    with map_crs(iface, "EPSG:32654"):
+        assert 300000 < point().x() < 400000 and 3.8e6 < point().y() < 3.9e6
+        dock.set_point(51.0, 0.0)
+        dock._draw_map()
+        assert not [m for m in dock.overlay.items if isinstance(m, QgsVertexMarker)]
+    dock.hide()

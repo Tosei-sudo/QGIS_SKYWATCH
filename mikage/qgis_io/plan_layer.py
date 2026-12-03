@@ -7,7 +7,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QDateTime, QMetaType, QTimeZone, QVariant
 
 from ..core.plan.api import PlanLayer
-from .geometry import multipolygon_of
+from .geometry import clip_to_map, multipolygon_of
 
 _META = {"date": "QDateTime", "string": "QString", "double": "Double", "integer": "Int"}
 _VARIANT = {"date": "DateTime", "string": "String", "double": "Double", "integer": "Int"}
@@ -26,11 +26,13 @@ def qdatetime(ms: float) -> QDateTime:
     return QDateTime.fromMSecsSinceEpoch(int(ms), QTimeZone.utc())
 
 
-def memory_layer(plan: PlanLayer, name: str, geometry: str = "MultiPolygon") -> QgsVectorLayer:
+def memory_layer(plan: PlanLayer, name: str, geometry: str = "MultiPolygon", clip_to=None) -> QgsVectorLayer:
     """
     A memory layer (WGS84) of a plan's features, its `time` field (when it
     has one) driving the temporal controller. `geometry`: `MultiPolygon`
     (each feature a list of rings) or `MultiLineString` (a list of lines).
+    `clip_to`: a map's CRS, the features cut to what it can show (a local
+    projection's reach, geometry.map_reach; those left with nothing not added).
     """
     lines = geometry == "MultiLineString"
     layer = QgsVectorLayer(f"{geometry}?crs=EPSG:4326", name, "memory")
@@ -47,8 +49,18 @@ def memory_layer(plan: PlanLayer, name: str, geometry: str = "MultiPolygon") -> 
     features = []
     for rings, attributes in plan.features:
         feature = QgsFeature(layer.fields())
-        feature.setGeometry(QgsGeometry.fromMultiPolylineXY([[QgsPointXY(x, y) for x, y in part] for part in rings]) if lines
-                            else multipolygon_of(rings))
+        if clip_to is None:
+            shape = QgsGeometry.fromMultiPolylineXY([[QgsPointXY(x, y) for x, y in part] for part in rings]) if lines else multipolygon_of(rings)
+        else:
+            # Part by part: a satellite's bands overlap one another (not a valid multipolygon to cut whole).
+            parts = [clip_to_map(QgsGeometry.fromPolylineXY([QgsPointXY(x, y) for x, y in part]) if lines else multipolygon_of([part]), clip_to)
+                     for part in rings]
+            pieces = [piece for part in parts if part is not None for piece in part.asGeometryCollection()]
+            if not pieces:
+                continue
+            shape = QgsGeometry.collectGeometry(pieces)
+            shape.convertToMultiType()
+        feature.setGeometry(shape)
         values = []
         for f in plan.fields:
             v = attributes.get(f.name)

@@ -46,7 +46,7 @@ from ..core.esri import EsriError
 from ..core.named_areas import areas_by_id, settings_for
 from ..core.request.api import system_names
 from ..qgis_io import map_tools, qsettings
-from ..qgis_io.geometry import WGS84, from_wgs84, line_of, polygon_of, to_wgs84
+from ..qgis_io.geometry import WGS84, clip_to_map, crs_name, line_of, map_point, place_of, polygon_of
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no
 from .flow_layout import FlowLayout
@@ -209,6 +209,12 @@ class SightOverlay:
             self.canvas.scene().removeItem(item)
         self.items = []
 
+    def _shape(self, band: QgsRubberBand, g) -> None:
+        """A shape (WGS84) on a band: what the map can show of it (QGIS puts a place a UTM map cannot show at inf)."""
+        g = clip_to_map(g, self.canvas.mapSettings().destinationCrs())
+        if g is not None:
+            band.addGeometry(g, WGS84)
+
     def _band(self, kind, color: str, width: int, z: int) -> QgsRubberBand:
         band = QgsRubberBand(self.canvas, kind)
         band.setStrokeColor(QColor(color))
@@ -230,17 +236,19 @@ class SightOverlay:
             walls = self._band(QgsWkbTypes.GeometryType.PolygonGeometry, "#52606d", 1, 1300)
             walls.setFillColor(QColor(82, 96, 109, 40))
             for ring in outlines:
-                walls.addGeometry(polygon_of([ring]), WGS84)
-        to_map = from_wgs84(self.canvas.mapSettings().destinationCrs())
-        marker = QgsVertexMarker(self.canvas)
-        marker.setCenter(to_map.transform(QgsPointXY(lon, lat)))
-        marker.setColor(QColor("#ffffff"))
-        marker.setFillColor(QColor("#dc2626"))
-        marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
-        marker.setIconSize(10)
-        marker.setPenWidth(2)
-        marker.setZValue(1500)
-        self.items.append(marker)
+                self._shape(walls, polygon_of([ring]))
+        crs = self.canvas.mapSettings().destinationCrs()
+        at_point = map_point(crs, lon, lat)
+        if at_point is not None:
+            marker = QgsVertexMarker(self.canvas)
+            marker.setCenter(at_point)
+            marker.setColor(QColor("#ffffff"))
+            marker.setFillColor(QColor("#dc2626"))
+            marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
+            marker.setIconSize(10)
+            marker.setPenWidth(2)
+            marker.setZValue(1500)
+            self.items.append(marker)
         k = max(0.01, math.cos(lat * math.pi / 180))
 
         def at(east: float, north: float) -> list:
@@ -255,20 +263,23 @@ class SightOverlay:
         if opening is None:
             pass
         elif line:
-            opening.addGeometry(line_of([list(line[0]), list(line[1])]), WGS84)
+            self._shape(opening, line_of([list(line[0]), list(line[1])]))
         else:
-            opening.addGeometry(line_of([at(mid[0] - across[0] * w, mid[1] - across[1] * w),
-                                         at(mid[0] + across[0] * w, mid[1] + across[1] * w)]), WGS84)
+            self._shape(opening, line_of([at(mid[0] - across[0] * w, mid[1] - across[1] * w),
+                                          at(mid[0] + across[0] * w, mid[1] + across[1] * w)]))
         if box.blocked and blocker:
             g = d + max(0.0, box.block_distance)
             wall = self._band(QgsWkbTypes.GeometryType.LineGeometry, "#52606d", 2, 1400)
             far = (out[0] * g, out[1] * g)
             span = max(w, box.block_distance) * 1.5
-            wall.addGeometry(line_of([at(far[0] - across[0] * span, far[1] - across[1] * span),
-                                      at(far[0] + across[0] * span, far[1] + across[1] * span)]), WGS84)
+            self._shape(wall, line_of([at(far[0] - across[0] * span, far[1] - across[1] * span),
+                                       at(far[0] + across[0] * span, far[1] + across[1] * span)]))
         for c_lon, c_lat in clicks:
+            c = map_point(crs, c_lon, c_lat)
+            if c is None:
+                continue
             dot = QgsVertexMarker(self.canvas)
-            dot.setCenter(to_map.transform(QgsPointXY(c_lon, c_lat)))
+            dot.setCenter(c)
             dot.setColor(QColor("#2563eb"))
             dot.setIconType(QgsVertexMarker.IconType.ICON_CROSS)
             dot.setIconSize(12)
@@ -336,6 +347,8 @@ class SightDock(PluginDock):
         self._window_timer.timeout.connect(self._make_window)
         self._build()
         self.visibilityChanged.connect(self._visibility)
+        # Drawn again in the map's new CRS (the marker and bands keep map coordinates).
+        self.canvas.destinationCrsChanged.connect(self._draw_map)
         context.configChanged.connect(self._config_changed)
         #: The inputs last used are offered first (入力の初期値の記憶).
         self.memory = InputMemory("sight", {
@@ -744,9 +757,19 @@ class SightDock(PluginDock):
             map_tools.give_back(self.canvas, self.map_tool)
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(point)
+        p = self._place(point)
+        if p is None:
+            return
         self.set_point(p.x(), p.y())
         self.pick.setChecked(False)
+
+    def _place(self, point: QgsPointXY) -> Optional[QgsPointXY]:
+        """A click on the map as a place (WGS84); None (and why) off the earth the map shows."""
+        crs = self.canvas.mapSettings().destinationCrs()
+        p = place_of(crs, point)
+        if p is None:
+            self.status.setText(self.tr("地図の投影法（{crs}）では位置を読めない場所").format(crs=crs_name(crs)))
+        return p
 
     def set_point(self, lon: float, lat: float) -> None:
         """Makes a point (WGS84) the one to see."""
@@ -1155,8 +1178,9 @@ class SightDock(PluginDock):
         self._draw_map()
 
     def _draw_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(point)
-        self.add_click(p.x(), p.y())
+        p = self._place(point)
+        if p is not None:
+            self.add_click(p.x(), p.y())
 
     def add_click(self, lon: float, lat: float) -> Optional[Opening]:
         """A click of 開口部を描く (WGS84): two along the wall, the third outside; the opening drawn after the third."""
@@ -1646,6 +1670,10 @@ class SightDock(PluginDock):
         self.cancel()
         self._read_timer.stop()
         self._window_timer.stop()
+        try:
+            self.canvas.destinationCrsChanged.disconnect(self._draw_map)
+        except (TypeError, RuntimeError):
+            pass
         self.overlay.clear()
         map_tools.forget(self.canvas, self.map_tool)
         map_tools.forget(self.canvas, self.draw_tool)

@@ -12,8 +12,8 @@ import time
 from typing import Optional
 
 from qgis.core import (
-    QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsLineSymbol, QgsPointXY, QgsProject, QgsRectangle, QgsRendererCategory,
-    QgsWkbTypes,
+    QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsGeometry, QgsLineSymbol, QgsPointXY, QgsProject, QgsRectangle,
+    QgsRendererCategory, QgsWkbTypes,
 )
 from qgis.gui import QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QCoreApplication, QDateTime, Qt, QTimer
@@ -28,7 +28,7 @@ from ..core.plan.api import BUILT_IN_DEFAULTS, platform_key, satellite_label, sa
 from ..core.plan.api import (
     MAX_DAYS, TRACK_COLORS, sample_at, satellite_track, track_layers, track_rows, track_shapes, track_ticks,
 )
-from ..qgis_io.geometry import WGS84, from_wgs84, line_of, polygon_of
+from ..qgis_io.geometry import LOCAL_REACH, WGS84, clip_to_map, crs_name, fit_map, line_of, map_point, map_reach, polygon_of
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import memory_layer
 from ..qgis_io.tasks import run_task
@@ -50,7 +50,13 @@ def _now_ms() -> float:
 
 
 class TrackOverlay:
-    """The tracks on the map while the dock is open: rubber bands and labels, nothing in the project."""
+    """
+    The tracks on the map while the dock is open: rubber bands and labels,
+    nothing in the project. Drawn again when the map's CRS changes; on a map
+    in a local projection (UTM…) only what it can show (geometry.map_reach:
+    a day's tracks go round the world, which such a map stretches into stripes
+    and cannot place 90° from its meridian).
+    """
 
     def __init__(self, canvas):
         self.canvas = canvas
@@ -58,11 +64,35 @@ class TrackOverlay:
         self.items: list = []
         #: Each satellite's extent (WGS84), by its label; ticks left out.
         self.extents: dict[str, QgsRectangle] = {}
+        #: What `draw` was given, to draw it again in the map's new CRS.
+        self.drawn: list[tuple] = []
+        canvas.destinationCrsChanged.connect(self._crs_changed)
 
     def clear(self) -> None:
         for item in [*self.bands, *self.items]:
             self.canvas.scene().removeItem(item)
-        self.bands, self.items, self.extents = [], [], {}
+        self.bands, self.items, self.extents, self.drawn = [], [], {}, []
+
+    def remove(self) -> None:
+        self.clear()
+        try:
+            self.canvas.destinationCrsChanged.disconnect(self._crs_changed)
+        except (TypeError, RuntimeError):
+            pass
+
+    def _crs_changed(self) -> None:
+        try:
+            drawn = list(self.drawn)
+            self.clear()
+            for args in drawn:
+                self.draw(*args)
+        except RuntimeError:
+            pass
+
+    def _put(self, band: QgsRubberBand, g) -> None:
+        g = clip_to_map(g, self.canvas.mapSettings().destinationCrs())
+        if g is not None:
+            band.addGeometry(g, WGS84)
 
     def _grow(self, name: str, box: QgsRectangle) -> None:
         if name in self.extents:
@@ -70,10 +100,12 @@ class TrackOverlay:
         else:
             self.extents[name] = QgsRectangle(box)
 
-    def _point(self, lon: float, lat: float) -> QgsPointXY:
-        return from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(lon, lat))
+    def _point(self, lon: float, lat: float) -> Optional[QgsPointXY]:
+        """A place on the map; None where its CRS cannot show it."""
+        return map_point(self.canvas.mapSettings().destinationCrs(), lon, lat)
 
     def draw(self, track, color: str, at: Optional[float], ticks: bool) -> None:
+        self.drawn.append((track, color, at, ticks))
         name = satellite_label(track.sat)
         lines, rings = track_shapes(track)
         c = QColor(color)
@@ -88,7 +120,7 @@ class TrackOverlay:
         reach.setZValue(950)
         for ring in rings:
             g = polygon_of([ring])
-            reach.addGeometry(g, WGS84)
+            self._put(reach, g)
             self._grow(name, g.boundingBox())
         if track.squint:
             # 前後の傾き: what it can image at the moment, looking forward or back (dashed, over the bands).
@@ -103,7 +135,7 @@ class TrackOverlay:
             for ring in track.squint:
                 for part in wrap_polygon(ring):
                     g = polygon_of([part])
-                    squint.addGeometry(g, WGS84)
+                    self._put(squint, g)
                     self._grow(name, g.boundingBox())
             self.bands.append(squint)
         line = QgsRubberBand(self.canvas, QgsWkbTypes.GeometryType.LineGeometry)
@@ -112,27 +144,32 @@ class TrackOverlay:
         line.setZValue(960)
         for part in lines:
             g = line_of(part)
-            line.addGeometry(g, WGS84)
+            self._put(line, g)
             self._grow(name, g.boundingBox())
         self.bands += [reach, line]
         if ticks:
             long = track.end - track.start > 86400000
             for i, t in track_ticks(track, at):
                 lon, lat = track.track[i]
-                self.items.append(self._marker(lon, lat, color, 6))
+                p = self._point(lon, lat)
+                if p is None:
+                    continue
+                self.items.append(self._marker(p, color, 6))
                 text = local_text(t)
-                self.items.append(LabelItem(self.canvas, self._point(lon, lat), text[5:] if long else text[11:], "#111111", False, 0, True))
+                self.items.append(LabelItem(self.canvas, p, text[5:] if long else text[11:], "#111111", False, 0, True))
         i = 0 if at is None else sample_at(track, at)
         if i >= 0:
             lon, lat = track.track[i]
-            self.items.append(self._marker(lon, lat, color, 14))
-            label = f"{name}（開始）" if at is None else f"{name} {local_text(track.times[i])[11:]}"
-            self.items.append(LabelItem(self.canvas, self._point(lon, lat), label, "#111111", True, -14))
+            p = self._point(lon, lat)
+            if p is not None:
+                self.items.append(self._marker(p, color, 14))
+                label = f"{name}（開始）" if at is None else f"{name} {local_text(track.times[i])[11:]}"
+                self.items.append(LabelItem(self.canvas, p, label, "#111111", True, -14))
             self._grow(name, QgsRectangle(lon, lat, lon, lat))
 
-    def _marker(self, lon: float, lat: float, color: str, size: int) -> QgsVertexMarker:
+    def _marker(self, point: QgsPointXY, color: str, size: int) -> QgsVertexMarker:
         marker = QgsVertexMarker(self.canvas)
-        marker.setCenter(self._point(lon, lat))
+        marker.setCenter(point)
         marker.setColor(QColor("white"))
         marker.setFillColor(QColor(color))
         marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
@@ -533,7 +570,7 @@ class SatellitePassDock(PluginDock):
         for track, color in tracks:
             self.overlay.draw(track, color, at, self.ticks.isChecked())
         self.canvas.refresh()
-        self.status.setText(text)
+        self.status.setText(text + self._reach_note())
         self.model.removeRows(0, self.model.rowCount())
         for (track, color), row in zip(tracks, track_rows([t for t, _ in tracks], at)):
             items = [QStandardItem(v) for v in row]
@@ -547,20 +584,38 @@ class SatellitePassDock(PluginDock):
         self.layer_button.setEnabled(bool(self.tracks))
         self.zoom_button.setEnabled(bool(self.tracks))
 
+    def _reach_note(self) -> str:
+        """On a map in a local projection (UTM…) that cannot show all of the tracks: what it shows of them."""
+        crs = self.canvas.mapSettings().destinationCrs()
+        reach = map_reach(crs)
+        if reach is None or all(reach.contains(QgsGeometry.fromRect(box)) for box in self.overlay.extents.values()):
+            return ""
+        return self.tr("。地図の投影法（{crs}）で描けるのは中央の経線から ±{deg}° まで（全体は WGS 84 などで）").format(
+            crs=crs_name(crs), deg=round(LOCAL_REACH))
+
     def zoom_to(self, row: Optional[int] = None) -> None:
-        """Fits the map to the tracks drawn (or one satellite's)."""
+        """Fits the map to the tracks drawn (or one satellite's): to the part of them the map's CRS can show."""
         name = satellite_label(self.tracks[row][0].sat) if row is not None and 0 <= row < len(self.tracks) else None
         box = self.overlay.extent(name)
         if box is None:
             return
         box = box.buffered(max(box.width(), box.height()) * 0.05 + 0.01)
-        self.canvas.setExtent(from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
+        if not fit_map(self.canvas, box):
+            crs = self.canvas.mapSettings().destinationCrs()
+            self.status.setText(self.tr("地図の投影法（{crs}）では表示できない範囲。WGS 84 などに切り替えると表示").format(crs=crs_name(crs)))
+            return
         self.canvas.refresh()
 
     def add_layer(self) -> Optional[tuple]:
-        """The tracks and reach drawn now as two layers in a group: 地上軌跡 (lines) and 撮像できる範囲 (areas), coloured per satellite."""
+        """
+        The tracks and reach drawn now as two layers in a group: 地上軌跡
+        (lines) and 撮像できる範囲 (areas), coloured per satellite. On a map in
+        a local projection (UTM…) as drawn: what that map can show of them
+        (the rest drawn as stripes across it, or not at all).
+        """
         if not self.tracks:
             return None
+        crs = self.canvas.mapSettings().destinationCrs()
         fields, lines, areas = track_layers([t for t, _ in self.tracks])
         colors = {satellite_label(t.sat): c for t, c in self.tracks}
         first = self.tracks[0][0]
@@ -569,7 +624,7 @@ class SatellitePassDock(PluginDock):
         group = project.layerTreeRoot().insertGroup(top_index(project.layerTreeRoot()), title)
         made = []
         for name, features, geometry in ((self.tr("撮像できる範囲"), areas, "MultiPolygon"), (self.tr("地上軌跡"), lines, "MultiLineString")):
-            layer = memory_layer(PlanLayer(name, fields, features), name, geometry)
+            layer = memory_layer(PlanLayer(name, fields, features), name, geometry, clip_to=crs)
             categories = []
             for label, color in colors.items():
                 if geometry == "MultiPolygon":
@@ -590,4 +645,4 @@ class SatellitePassDock(PluginDock):
         self.timer.stop()
         self.live_timer.stop()
         self.cancel()
-        self.overlay.clear()
+        self.overlay.remove()

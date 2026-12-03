@@ -14,7 +14,8 @@ APP = start_app()
 from qgis.core import QgsProject  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
-from mikage.tests.qgis_fakes import wait_for  # noqa: E402
+from mikage.qgis_io.geometry import map_reach  # noqa: E402
+from mikage.tests.qgis_fakes import map_crs, wait_for  # noqa: E402
 from mikage.tests.test_plan import EPOCH, LINE1, LINE2  # noqa: E402
 from mikage.tests.test_qgis_imaging_plan import plugin  # noqa: E402,F401
 
@@ -84,3 +85,70 @@ def test_the_catalog_and_pasted_tles(plugin):
     assert wait_for(lambda: dock.task is None and dock.tracks)
     assert [t.sat.name for t, _ in dock.tracks] == ["ISS"]
     assert QgsProject.instance().count() == 0
+
+
+def _on_the_map(extent) -> bool:
+    """A box (map units) the map can show: finite and this side of the pole (UTM's far side comes back past 10,000 km)."""
+    import math
+
+    values = (extent.xMinimum(), extent.yMinimum(), extent.xMaximum(), extent.yMaximum())
+    return all(math.isfinite(v) for v in values) and abs(extent.yMaximum()) < 1.2e7 and abs(extent.yMinimum()) < 1.2e7
+
+
+def test_a_day_of_tracks_on_a_utm_map(plugin):
+    # tsudo, 2026-12-03: 「投影法が UTM とかに変わってるとき撮像計画ドックからのレイヤーがエラーを出す場合がある」.
+    p, iface, tmp = plugin
+    settings.set_config_source("")
+    p.context.reload()
+    dock = p.api.satellite_pass
+    with map_crs(iface, "EPSG:32654") as crs:
+        dock.show()
+        assert wait_for(lambda: len([l for l in dock.tree.items() if l.checked]) == 2)
+        dock.ticks.setChecked(True)
+        dock.set_time(start=EPOCH, end=EPOCH + 86400000)
+        assert wait_for(lambda: dock.task is None and dock.tracks, 60000), dock.status.text()
+        # Was 「衛星パスの計算: 結果の表示で失敗」 (QgsCsException: the tracks cross the equator 90° from 141°E), the status left
+        # at 「計算中」. Now drawn, with what the map shows of them.
+        assert "2 機の軌跡と撮像できる範囲" in dock.status.text()
+        assert "地図の投影法（WGS 84 / UTM zone 54N）で描けるのは中央の経線から ±75° まで" in dock.status.text()
+        drawn = [b.asGeometry() for b in dock.overlay.bands if not b.asGeometry().isEmpty()]
+        assert drawn and all(_on_the_map(g.boundingBox()) for g in drawn)
+        from qgis.core import QgsRectangle
+        from qgis.gui import QgsVertexMarker
+
+        markers = [m.center() for m in dock.overlay.items if isinstance(m, QgsVertexMarker)]
+        assert markers and all(_on_the_map(QgsRectangle(c, c)) for c in markers)
+        dock.zoom_to()
+        from mikage.qgis_io.geometry import map_point
+
+        shown = iface.canvas.extent()
+        assert shown.isFinite() and shown.contains(map_point(crs, 139.7, 35.7)) and abs(shown.center().y()) < 1e7
+        # The layers: what the map shows of the tracks (the rest drawn as stripes across it, or not at all).
+        reach = map_reach(crs)
+        areas, lines = dock.add_layer()
+        assert areas.featureCount() == 2 and lines.featureCount() == 2
+        for layer in (areas, lines):
+            assert all(reach.contains(part) for f in layer.getFeatures() for part in f.geometry().asGeometryCollection())
+
+
+def test_the_tracks_follow_the_maps_crs(plugin):
+    p, iface, tmp = plugin
+    settings.set_config_source("")
+    p.context.reload()
+    dock = p.api.satellite_pass
+    dock.show()
+    assert wait_for(lambda: len([l for l in dock.tree.items() if l.checked]) == 2)
+    dock.set_time(at=EPOCH + 3600000)
+    assert wait_for(lambda: dock.task is None and dock.tracks), dock.status.text()
+    from qgis.gui import QgsVertexMarker
+
+    def satellites():
+        return [m.center() for m in dock.overlay.items if isinstance(m, QgsVertexMarker)]
+
+    assert satellites() and all(abs(c.x()) <= 180 for c in satellites())
+    # The map turned to UTM (画像カタログ's 「投影法を画像に合わせる」): drawn again in it, not left in degrees.
+    with map_crs(iface, "EPSG:32654"):
+        assert all(abs(c.x()) > 1000 or abs(c.y()) > 1000 for c in satellites())
+        assert all(_on_the_map(b.asGeometry().boundingBox()) for b in dock.overlay.bands if not b.asGeometry().isEmpty())
+    assert all(abs(c.x()) <= 180 for c in satellites())
+    dock.hide()

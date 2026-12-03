@@ -13,7 +13,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ...core.plan.api import due_reminders, merge_reminders, new_reminders, plan_ics, reminder_of, reminder_text
 from ...qgis_io.prefs import plan as plan_prefs
-from ...qgis_io.geometry import from_wgs84
+from ...qgis_io.geometry import fit_map
 from ..docks import ask_no, save_text
 from .common import _now_ms
 
@@ -82,9 +82,10 @@ class RemindersPart:
                 for ring in rings:
                     for x, y in ring:
                         box.combineExtentWith(x, y)
-                crs = self.canvas.mapSettings().destinationCrs()
-                self.canvas.setExtent(from_wgs84(crs).transformBoundingBox(box.buffered(max(box.width(), box.height()) * 0.5 + 0.01)))
-                self.canvas.refresh()
+                if fit_map(self.canvas, box.buffered(max(box.width(), box.height()) * 0.5 + 0.01)):
+                    self.canvas.refresh()
+                else:
+                    self.iface.messageBar().pushInfo(self.tr("撮像の通知"), self.out_of_map())
 
             go.clicked.connect(zoom)
             widget.layout().addWidget(go)

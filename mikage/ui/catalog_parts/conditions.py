@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QWidget
 from ...core.catalog.api import CatalogEntry, CatalogSearch, sensors_of
 from ...core.plan.api import natural_key
 from ...core.util import read_day_time, read_number
-from ...qgis_io.geometry import to_wgs84
+from ...qgis_io.geometry import view_box
 from .common import _number, _is_clock, _period, PERIOD_TIP
 
 
@@ -205,5 +205,5 @@ class ConditionsPart:
 
     def extent(self) -> Optional[list[float]]:
         """The map's extent in WGS 84 ([xmin, ymin, xmax, ymax])."""
-        box = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+        box = view_box(self.canvas)
         return [box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()]

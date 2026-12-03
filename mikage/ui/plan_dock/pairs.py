@@ -24,7 +24,7 @@ from ...core.plan.api import (
     box_of, cell_targets, grid_cells, hours_text, revisit_color, revisit_stats,
 )
 from ...core.plan.api import satellite_label
-from ...qgis_io.geometry import from_wgs84
+from ...qgis_io.geometry import centre_map
 from ...qgis_io.tasks import run_task
 from .common import MAX_ROWS, Column
 
@@ -229,8 +229,9 @@ class PairsPart:
         x0, y0 = revisit["cells"][revisit["chosen"]].ring[0]
         x1, y1 = revisit["cells"][revisit["chosen"]].ring[2]
         box = QgsRectangle(x0, y0, x1, y1)
-        crs = self.canvas.mapSettings().destinationCrs()
-        self.canvas.setCenter(from_wgs84(crs).transform(box.center()))
+        if not centre_map(self.canvas, box.center().x(), box.center().y()):
+            self.status.setText(self.out_of_map())
+            return
         self.canvas.refresh()
 
     def revisit_shown(self) -> bool:

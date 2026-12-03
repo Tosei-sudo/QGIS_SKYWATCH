@@ -34,7 +34,8 @@ from ..core.request.api import (
 from ..core.request.api import (
     AWAITING, DECLINED, HELD_BACK, PLANNED, UNREQUESTED, RequestStoreConfig, shot_days_where,
 )
-from ..qgis_io.geometry import from_wgs84, rings_geometry, to_wgs84
+from ..qgis_io.geometry import centre_map, fit_map, rings_geometry, to_wgs84, view_box
+from ..qgis_io.geometry import place_of as clicked_place
 from ..qgis_io.tasks import run_task
 from ..qgis_io import map_tools
 from ..qgis_io import qsettings
@@ -532,8 +533,9 @@ class PlaceScheduleDock(PluginDock):
             map_tools.give_back(self.canvas, self.point_tool)
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(point)
-        self.add_point(p.x(), p.y())
+        p = clicked_place(self.canvas.mapSettings().destinationCrs(), point)
+        if p is not None:
+            self.add_point(p.x(), p.y())
 
     # --- The lines ------------------------------------------------------------------------------
 
@@ -627,7 +629,7 @@ class PlaceScheduleDock(PluginDock):
         self.overlay.paint(polygons)
         box = self._box([ring for p in polygons for ring in p[0]] + [place.coords()])
         if box is not None:
-            view = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+            view = view_box(self.canvas)
             if not view.contains(box):
                 self._zoom(box)
         self.canvas.refresh()
@@ -639,7 +641,7 @@ class PlaceScheduleDock(PluginDock):
 
     def _zoom(self, box: QgsRectangle) -> None:
         box = box.buffered(max(box.width(), box.height()) * 0.2 + 0.01)
-        self.canvas.setExtent(from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
+        fit_map(self.canvas, box)
 
     def go_to(self, index: int) -> None:
         """Goes to a line's place on the map (a point: the map moved to it at its scale)."""
@@ -652,8 +654,7 @@ class PlaceScheduleDock(PluginDock):
         if place.rings or place.lines or len(place.points) > 1:
             self._zoom(QgsRectangle(*box))
         else:
-            p = from_wgs84(self.canvas.mapSettings().destinationCrs()).transform(QgsPointXY(box[0], box[1]))
-            self.canvas.setCenter(p)
+            centre_map(self.canvas, box[0], box[1])
         self.canvas.refresh()
 
     def close_all(self) -> None:

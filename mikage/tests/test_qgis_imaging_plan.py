@@ -20,7 +20,7 @@ from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, map_crs, wait_for  # noqa: E402
 from mikage.features.plan import Plan  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.test_plan import EPOCH, LINE1, LINE2  # noqa: E402
@@ -457,3 +457,41 @@ def test_a_sar_that_squints_looks_from_the_asked_direction(plugin):
     path = str(tmp / "plan.csv")
     dock.save_csv(path)
     assert "前後の傾き（前が正）,視線の方位" in open(path, encoding="utf-8").read().splitlines()[0]
+
+
+def test_a_utm_map_follows_and_a_place_it_cannot_show(plugin):
+    # tsudo, 2026-12-03: 「投影法が UTM とかに変わってるとき撮像計画ドックからのレイヤーがエラーを出す場合がある」.
+    p, iface, tmp = plugin
+    points_layer([("東京", 139.7, 35.68), ("赤道の西", 50.0, 1.0)])
+    dock = p.api.imaging_plan
+    dock.show()
+    assert wait_for(lambda: dock.loading_task is None)
+    start_at(dock, EPOCH)
+    plan(dock)
+    targets = dock.plan["targets"]
+
+    def row_of(label):
+        return next(i for i, op in enumerate(dock.shown) if targets[op.target].label == label)
+
+    dock.table.selectRow(row_of("東京"))
+    scenes = dock.overlay._bands["scene"]
+    assert scenes.asGeometry().boundingBox().xMaximum() < 180
+    # The map turned to UTM 54N (画像カタログ's 「投影法を画像に合わせる」, or the project's CRS): the pass drawn again in it,
+    # not left at (139 m, 35 m) off Africa.
+    with map_crs(iface, "EPSG:32654"):
+        c = scenes.asGeometry().boundingBox().center()
+        assert 300000 < c.x() < 500000 and 3.8e6 < c.y() < 4.1e6
+        # A target 90° from the map's meridian near the equator: drawn as far as the map can (nothing), no QgsCsException
+        # (the satellite's marker, 「移動」); 「移動」 tells why the map stays.
+        dock.table.selectRow(row_of("赤道の西"))
+        assert scenes.asGeometry().isEmpty()
+        before = iface.canvas.extent()
+        dock.zoom_to_chosen()
+        assert iface.canvas.extent() == before
+        assert dock.status.text() == "地図の投影法（WGS 84 / UTM zone 54N）では表示できない場所。WGS 84 などに切り替えると表示"
+        dock.table.selectRow(row_of("東京"))
+        dock.zoom_to_chosen()
+        assert iface.canvas.extent().contains(scenes.asGeometry().boundingBox())
+        # The layer keeps every scene (WGS84 data; QGIS draws what the map can show).
+        added = dock.add_layer()
+        assert added.featureCount() == len(dock.shown)
