@@ -98,8 +98,11 @@ class ConditionsPart:
         files = self.has_files()
         for key in ("open", "copy", "folder"):
             self.image_actions[key].setVisible(files)
-        for option in (self.zoom_opened, self.match_crs, self.orientation_row):
+        for option in (self.zoom_opened, self.match_crs):
             option.setVisible(files)
+        # 「向き」 for images recorded without their files too (tsudo 2026-12-03: 画像なしのカタログのときも、地図の回転だけは):
+        # the map turned by their catalog's 方位角 (no image CRS to match, the map always goes to them).
+        self.orientation_row.setVisible(files or self.allows("catalog.record"))
         # 「前の画像を閉じる」 for images recorded without their files too (tsudo 2026-11-25).
         self.close_previous.setVisible(files or self.allows("catalog.record"))
         self.image_actions["record"].setVisible(not files and self.allows("catalog.record"))

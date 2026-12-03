@@ -19,7 +19,8 @@ except ImportError:  # Qt5
 from ...core.obs.api import FormValues, ObservationBook, ObservedImage, read_quantity
 from ...core.obs.api import SATELLITE_ORIGINS
 from ...core.util import read_number
-from ...qgis_io.geometry import from_wgs84, to_wgs84
+from ...qgis_io.geometry import WGS84, from_wgs84, to_wgs84
+from ...qgis_io.map_view_io import fitted_boxes
 from ...qgis_io.image_order import bring_up
 from ...qgis_io.listed_layers import listed_image_of
 from ...qgis_io.obs_images import (
@@ -461,9 +462,14 @@ class ImagesPart:
             return
         if not always and self.canvas.extent().intersects(extent):
             return
-        extent.scale(1.2)
+        rotation = self.canvas.rotation()
         if extent.isEmpty():
             extent = extent.buffered(max(self.canvas.mapUnitsPerPixel() * 200, 1e-6))
+        elif abs(rotation) > 1e-9:
+            # A turned map (画像カタログ「向き」): the footprint fitted to the turned view (QGIS's extent is before the rotation).
+            extent = fitted_boxes([(box, WGS84)], self.canvas.mapSettings().destinationCrs(), rotation, 1.2) or extent
+        else:
+            extent.scale(1.2)
         self.canvas.setExtent(extent)
         self.canvas.refresh()
 
@@ -554,6 +560,10 @@ class ImagesPart:
             now = book.current
             self._unlisted(book, was is None or now is None or now.id != was.id or now.layer_ids != was.layer_ids)
         return count
+
+    def listed_layer(self, image_id: str):
+        """The footprint's layer of an image listed without its file (the catalog's 「向き」 turns the map for it), None for none."""
+        return self.footprints.layer_of(image_id)
 
     def _unlisted(self, book: ObservationBook, moved: bool) -> None:
         if self.book is not book:

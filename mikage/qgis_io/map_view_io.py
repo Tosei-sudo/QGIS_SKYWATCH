@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable, Optional, Sequence
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsRectangle
+from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle
 
 from ..core.catalog.api import CatalogConfig, CatalogRecord, sensor_kind
 from ..core.plan.api import kinds
@@ -107,7 +107,7 @@ def file_directions(layer, radar: bool = False) -> dict[str, Any]:
     What the image's file says of how it was taken (the metadata as クイック
     幾何補正 and 簡易オルソ補正 read it, and its rows and columns on the
     ground): {"toward", "off_nadir", "heading", "side", "rows", "radar"}; {}
-    when the file can not be read.
+    when the file can not be read (or the layer is no image's: a footprint).
     """
     from ..core.geo_fix import heading_from_text, look_side
     from ..core.simple_ortho import sensor_view_from_text
@@ -115,6 +115,8 @@ def file_directions(layer, radar: bool = False) -> dict[str, Any]:
     from .complex_sar import COMPLEX_SOURCE
     from .shift_io import original_source
 
+    if not isinstance(layer, QgsRasterLayer):
+        return {}  # (an image without its file: its footprint's layer, the catalog only)
     try:
         base = geo_fix_io.open_base(original_source(layer).split("|")[0])
     except Exception:  # noqa: BLE001 (no placing, unreadable: nothing from the file)
