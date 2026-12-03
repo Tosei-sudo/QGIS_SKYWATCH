@@ -74,9 +74,11 @@ plugin.py ── features/<機能>.py（登録票） ── ui/ ── qgis_io/ 
 
 ## 共通基盤（`KERNEL`）
 
-`core.esri`（EsriClient・Transport）、`core.util`、`core.time_zone`・`core.time_text`（日時）、`core.sql`（SQL の日時の書き方・`since_condition`）、`core.sources`（Esri の表の指定）、`core.shapes`（図形・`esri_rings`）、`core.listed_image`（一覧の画像）、`core.json_schema`（JSON Schema の確かめ）、`core.file_values`（ファイルに書く値の形）、`core.audit`・`core.edit_stamp`・`core.offline`・`core.auth`・`core.gpkg`・`core.edition`（MIKAGE か MIKAGE 練習版か）ほか、`qgis_io.tasks`・`qgis_io.network`・`qgis_io.geometry`・`qgis_io.pinned_layers`（「一番上に固定」の下に置く位置）、`qgis_io.map_tools`（地図のツールの受け渡し: ツールを終えると利用者の元のツールに戻し、プラグインのほかのツールには戻さない）、`ui.fit` など。一覧は `architecture.py` の `KERNEL`。
+`core.esri`（EsriClient・Transport）、`core.util`、`core.time_zone`・`core.time_text`（日時）、`core.sql`（SQL の日時の書き方・`since_condition`）、`core.sources`（Esri の表の指定）、`core.shapes`（図形・`esri_rings`）、`core.listed_image`（一覧の画像）、`core.json_schema`（JSON Schema の確かめ）、`core.file_values`（ファイルに書く値の形）、`core.audit`・`core.edit_stamp`・`core.offline`・`core.auth`・`core.gpkg`・`core.edition`（MIKAGE か MIKAGE 練習版か）、`core.job_tools`（QGIS なしで動くツールの通信・サインイン・ロック・ログ・監査ログ・共通のオプション）ほか、`qgis_io.tasks`・`qgis_io.network`・`qgis_io.geometry`・`qgis_io.pinned_layers`（「一番上に固定」の下に置く位置）、`qgis_io.map_tools`（地図のツールの受け渡し: ツールを終えると利用者の元のツールに戻し、プラグインのほかのツールには戻さない）、`ui.fit` など。一覧は `architecture.py` の `KERNEL`。
 
-二つの機能が使う小さな部品は、どちらかの機能に置かずに基盤へ移す（機能どうしの依存を一方向に保つため）。いまの向きは ai → obs → (request, catalog, plan)、request → (catalog, plan)、catalog → plan。
+二つの機能が使う小さな部品は、どちらかの機能に置かずに基盤へ移す（機能どうしの依存を一方向に保つため）。
+
+QGIS なしで動くツール（`scheduled_follow.py`・`import_observations.py`）は、設定ファイルを読む部品（`core/job_settings.py`）が `core/config.py`（すべての機能を知る）を読む。`core/config.py` からは観測記録の窓口へ戻る import がある（`core/ai_results.py` など）ので、観測記録の取り込みは機能の外の `core/observation_import_job.py` に置き、観測記録の部品は窓口（`core/obs/api.py` の `external_import`・`import_file` など）から使う（窓口に置くと循環になる）。定期照合（`core/request/follow_job.py`）は依頼の窓口へ戻る import がないので機能の中にある。いまの向きは ai → obs → (request, catalog, plan)、request → (catalog, plan)、catalog → plan。
 
 ## データ窓口（リポジトリ）
 

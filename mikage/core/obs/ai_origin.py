@@ -4,7 +4,8 @@ Where a record came from when an AI result made it (tsudo 2026-11-27:
 of their own, the note left to the person.
 
 - 観測記録 (TBL_OBSERVATION): SOURCE (出どころ: AI検出 / 外部AI; empty for a
-  record a person made), AI_LAYER (the AI results' layer: the label of the
+  record a person made; 外部判読 for a record of another reading system,
+  core/obs/external_import.py), AI_LAYER (the AI results' layer: the label of the
   `aiResultSources` / `detectionOutputs` entry, else the detection layer's
   name), AI_RESULT_ID (the result's id there: its own id, else its
   OBJECTID; a detection layer's feature id), AI_SCORE (0–1), AI_MODEL,
@@ -32,8 +33,11 @@ AI_DETECTED = "AI検出"
 AI_EXTERNAL = "外部AI"
 #: SOURCE of a checked area recording a result as wrong (誤検出): a hard negative for training.
 AI_REJECTED = "AI誤検出"
+#: SOURCE of a record another reading system made, written by 観測記録の取り込み (core/obs/external_import.py; tsudo
+#: 2026-12-03): AI_LAYER its system, AI_RESULT_ID its id there. Not an AI result: nothing of the AI's goes by it.
+EXTERNAL_READING = "外部判読"
 #: The SOURCE values a record may have.
-RECORD_SOURCES = (AI_DETECTED, AI_EXTERNAL)
+RECORD_SOURCES = (AI_DETECTED, AI_EXTERNAL, EXTERNAL_READING)
 
 #: The AI columns of a record by role (DEFAULT_OBSERVATION_FIELDS), and the AiOrigin attribute each holds.
 RECORD_ROLES: dict[str, tuple[str, str]] = {
@@ -74,6 +78,11 @@ class AiOrigin:
     def rejected(self) -> bool:
         """Whether it records a result as wrong (a checked area of 誤検出)."""
         return self.source == AI_REJECTED
+
+    @property
+    def from_reading(self) -> bool:
+        """Whether it names a record of another reading system (外部判読), not an AI result: no AI table or layer row is it."""
+        return self.source == EXTERNAL_READING
 
 
 def origin_of(value: Any) -> Optional[AiOrigin]:
@@ -145,7 +154,7 @@ def of_layer_run(ai: Optional[AiOrigin], result_id: str, detected_at: Optional[i
     row, `tables`: their labels): its id, of the same run (検出日時; with
     none known, of a layer of that name).
     """
-    if ai is None or ai.layer in tables or ai.result_id != str(result_id):
+    if ai is None or ai.from_reading or ai.layer in tables or ai.result_id != str(result_id):
         return False
     if detected_at is None and ai.detected_at is None:
         return bool(layer) and ai.layer == layer

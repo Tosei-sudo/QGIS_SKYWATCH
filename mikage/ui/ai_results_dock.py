@@ -611,7 +611,8 @@ class AiResultsDock(PluginDock):
         self.rejected = rejected_tags(areas)
         tables = self._table_labels()
         # Those made from a detection layer's feature (not a table's row yet): known by its run and id, and by place in a table.
-        self._run_marks = [(o.ai, QgsPointXY(o.lon, o.lat)) for o in here if o.ai is not None and o.ai.layer not in tables]
+        self._run_marks = [(o.ai, QgsPointXY(o.lon, o.lat)) for o in here
+                           if o.ai is not None and not o.ai.from_reading and o.ai.layer not in tables]
         self._run_rejects = []
         for a in areas:
             if is_rejection(a) and a.ai.layer not in tables and len(a.ring) >= 3:

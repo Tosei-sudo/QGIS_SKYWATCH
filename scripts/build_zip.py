@@ -15,7 +15,7 @@ folder (QGIS's plugin id) is mikage_training, its metadata.txt names it
 (--config) is read only for what 練習モード takes of a production (the
 `training` settings, the masters, the practice catalogs, the
 organisation's exercises); without one it practises on the built-in sample.
-scheduled_follow.py (a production job) is left out of it.
+scheduled_follow.py and import_observations.py (production jobs) are left out of it.
 
 The Windows zip carries ONNX Runtime (for the AI tools, built for QGIS's
 Python 3.12: its DirectML build with GenAI's Windows ML build when that runs
@@ -58,8 +58,8 @@ FOLDERS = {False: "mikage", True: "mikage_training"}
 #: MIKAGE 練習版's marker (core/edition.MARKER) and its text.
 TRAINING_MARKER = "training.only"
 TRAINING_MARKER_TEXT = "MIKAGE 練習版: 練習モードだけで動く（scripts/build_zip.py --training-only）\n"
-#: What MIKAGE 練習版 leaves out of the plugin's folder: a production job run without QGIS.
-NOT_IN_TRAINING = {"scheduled_follow.py"}
+#: What MIKAGE 練習版 leaves out of the plugin's folder: the production jobs run without QGIS (定期照合, 観測記録の取り込み).
+NOT_IN_TRAINING = {"scheduled_follow.py", "import_observations.py"}
 #: MIKAGE 練習版's metadata.txt lines (the rest as metadata.txt has them).
 TRAINING_METADATA = {
     "name": "MIKAGE 練習版",

@@ -35,7 +35,11 @@ from ..door import lazy
 # What the rest of the plugin imports of 観測記録 (its door, docs/architecture.md R2).
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from . import place_cache, record_import, taxonomy_import
-    from .ai_origin import AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin, of_layer_run, origin_label, origin_text, score_text
+    from .ai_origin import (
+        AI_DETECTED, AI_EXTERNAL, AI_REJECTED, AiOrigin, EXTERNAL_READING, of_layer_run, origin_label, origin_text, score_text,
+    )
+    from . import external_import
+    from .import_target import import_file, ImportTarget, read_data, result_path, store_config, write_result
     from .alert_mail import build_mail
     from .alerts import (
         AlertSettings, AREA_USES, area_use_of, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, load_geofences, load_named_areas, LogRow,
@@ -585,7 +589,8 @@ class ObservationApi:
 
 
 __all__ = [
-    "AI_DETECTED", "AI_EXTERNAL", "AI_REJECTED", "AiOrigin", "of_layer_run", "origin_label", "origin_text", "score_text",
+    "AI_DETECTED", "AI_EXTERNAL", "AI_REJECTED", "AiOrigin", "EXTERNAL_READING", "of_layer_run", "origin_label", "origin_text",
+    "score_text", "external_import", "import_file", "ImportTarget", "read_data", "result_path", "store_config", "write_result",
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",

@@ -388,7 +388,8 @@ def recorded_tags(items: Iterable[Any]) -> set[str]:
     out: set[str] = set()
     for x in items:
         ai = getattr(x, "ai", None)
-        if ai is not None and ai.layer and ai.result_id:
+        # A record of another reading system (外部判読) names its system and id there, no AI result.
+        if ai is not None and ai.layer and ai.result_id and not getattr(ai, "from_reading", False):
             out.add(result_tag(ai.layer, ai.result_id))
     return out
 
