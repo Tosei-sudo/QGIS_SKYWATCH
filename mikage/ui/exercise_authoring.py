@@ -52,7 +52,7 @@ from ..core.training.api import (
     kind_text, MEASURE, metres, new_exercise_id, PRACTICE, Scoring, TYPES,
 )
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import to_wgs84
+from ..qgis_io.geometry import view_box
 from ..qgis_io.obs_images import IMAGE_ID, image_path
 from .catalog_overlay import DrawTool
 from .exercise_map import ClickTool, ExerciseMarks, fit_into, free_part, Spot
@@ -1146,7 +1146,7 @@ class ExerciseAuthoring(QObject):
     def view_area(self) -> None:
         if self.editor is None:
             return
-        box = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+        box = view_box(self.canvas)
         w, s, e, n = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
         self.editor.set_area([[[w, s], [w, n], [e, n], [e, s], [w, s]]])
 

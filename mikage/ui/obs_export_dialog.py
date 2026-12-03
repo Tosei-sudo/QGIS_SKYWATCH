@@ -30,7 +30,7 @@ from ..core.obs.api import now_ms
 from ..core.obs.api import areas_at, points_of
 from ..core.obs.api import RecordQuery
 from ..qgis_io import map_tools
-from ..qgis_io.geometry import from_wgs84, shape_of, to_wgs84
+from ..qgis_io.geometry import from_wgs84, shape_of, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
 from .fit import fit_text
@@ -406,8 +406,7 @@ class ExportDialog(QDialog):
         """The place's polygons (WGS 84; None anywhere) and its name; ([], why) when it cannot be told."""
         key = self.place_select.currentData()
         if key == "extent":
-            crs = self.canvas.mapSettings().destinationCrs()
-            box: QgsRectangle = to_wgs84(crs).transformBoundingBox(self.canvas.extent())
+            box: QgsRectangle = view_box(self.canvas)
             w, s, e, n = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
             return [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]], self.tr("地図の表示範囲")
         if key == "drawn":

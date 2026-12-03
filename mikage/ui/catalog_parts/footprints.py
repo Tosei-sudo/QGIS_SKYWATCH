@@ -9,7 +9,7 @@ from ...core.catalog.api import CatalogRecord
 from ...qgis_io import map_tools
 from ...qgis_io.prefs import images as image_prefs
 from ...qgis_io.catalog_io import footprint, layers_extent
-from ...qgis_io.geometry import WGS84, from_wgs84
+from ...qgis_io.geometry import WGS84, map_box
 from ...qgis_io.map_view_io import fitted_boxes, fitted_extent
 from ..catalog_overlay import FootprintOverlay
 
@@ -94,8 +94,9 @@ class FootprintsPart:
             # A turned map (「向き」): QGIS's extent is before the rotation, so the box is fitted to the turned view.
             extent = fitted_boxes([(box, WGS84)], crs, self.canvas.rotation(), 1.2)
         else:
-            extent = from_wgs84(crs).transformBoundingBox(box)
-            extent.scale(1.2)
+            extent = map_box(crs, box)
+            if extent is not None:
+                extent.scale(1.2)
         if extent is None:
             return
         self.canvas.setExtent(extent)

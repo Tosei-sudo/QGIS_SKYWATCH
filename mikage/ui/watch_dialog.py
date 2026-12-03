@@ -23,7 +23,7 @@ from ..core.catalog.api import CatalogSearch
 from ..core.catalog.api import CatalogWatch, areas_of, conditions_text
 from ..core.shapes import polygons_of
 from ..qgis_io.catalog_io import layer_watch_areas
-from ..qgis_io.geometry import to_wgs84
+from ..qgis_io.geometry import view_box
 from .docks import name_cancel, plain_label
 from .fit import fit_text
 from .last_inputs import InputMemory
@@ -43,7 +43,7 @@ MANY_VERTICES = 20000
 
 def extent_area(canvas) -> list[dict]:
     """The map's extent as a watch area (WGS 84)."""
-    box = to_wgs84(canvas.mapSettings().destinationCrs()).transformBoundingBox(canvas.extent())
+    box = view_box(canvas)
     x0, y0 = max(-180.0, box.xMinimum()), max(-90.0, box.yMinimum())
     x1, y1 = min(180.0, box.xMaximum()), min(90.0, box.yMaximum())
     return areas_of([], [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]])

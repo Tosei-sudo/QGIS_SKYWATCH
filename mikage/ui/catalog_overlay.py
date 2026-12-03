@@ -12,6 +12,9 @@ image made it hard to see): 'fill' as above, 'outline' (no fill, the ids at
 the footprints' top so the image's middle stays clear), 'hidden' (no
 footprints; picking by a click still works, the area drawn stays as a
 frame).
+
+Drawn again when the map's CRS changes (「投影法を画像に合わせる」 puts the map
+in an image's UTM): rubber bands and labels keep map coordinates.
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from qgis.gui import QgsMapCanvas, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 
-from ..qgis_io.geometry import WGS84, from_wgs84, rings_geometry, to_wgs84
+from ..qgis_io.geometry import WGS84, clip_to_map, from_wgs84, map_point, place_of, rings_geometry
 from .plan_overlay import LabelItem
 
 
@@ -55,8 +58,26 @@ class FootprintOverlay:
         self._geometries: list[Optional[QgsGeometry]] = []
         self._reference: Optional[QgsGeometry] = None
         self._chosen: tuple[list, list] = ([], [])
+        self._area_rings: Optional[Sequence] = None
         self.style = style if style in STYLES else "fill"
         self._fill()
+        canvas.destinationCrsChanged.connect(self._crs_changed)
+
+    def _crs_changed(self) -> None:
+        """Everything drawn again in the map's new CRS."""
+        try:
+            chosen = self._chosen
+            self.show(self._geometries, self._reference)
+            self.choose(*chosen)
+            self.show_area(self._area_rings)
+        except RuntimeError:
+            pass
+
+    def _put(self, band: QgsRubberBand, g: QgsGeometry) -> None:
+        """A footprint (WGS84) on a band: what the map can show of it (QGIS puts a place a UTM map cannot show at inf)."""
+        g = clip_to_map(g, self.canvas.mapSettings().destinationCrs())
+        if g is not None:
+            band.addGeometry(g, WGS84)
 
     def _fill(self) -> None:
         for name in ("all", "chosen", "reference", "area"):
@@ -82,10 +103,10 @@ class FootprintOverlay:
         self.all.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         for g in self._geometries:
             if g is not None and drawn:
-                self.all.addGeometry(g, WGS84)
+                self._put(self.all, g)
         self.reference.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         if reference is not None and drawn:
-            self.reference.addGeometry(reference, WGS84)
+            self._put(self.reference, reference)
         self.choose([], [])
 
     def choose(self, indexes: Sequence[int], labels: Sequence[str]) -> None:
@@ -102,15 +123,19 @@ class FootprintOverlay:
             g = self._geometries[i] if 0 <= i < len(self._geometries) else None
             if g is None:
                 continue
-            self.chosen.addGeometry(g, WGS84)
+            self._put(self.chosen, g)
             if not label:
                 continue
             if self.style == "outline":
                 # Just above the footprint's top corner: the image's middle stays clear.
-                self._labels.append(LabelItem(self.canvas, _top_vertex(g, crs), label, "#111111", False, offset_y=-6))
+                p = _top_vertex(g, crs)
+                if p is not None:
+                    self._labels.append(LabelItem(self.canvas, p, label, "#111111", False, offset_y=-6))
             else:
-                p = from_wgs84(crs).transform(g.pointOnSurface().asPoint())
-                self._labels.append(LabelItem(self.canvas, p, label, "#111111", False))
+                c = g.pointOnSurface().asPoint()
+                p = map_point(crs, c.x(), c.y())
+                if p is not None:
+                    self._labels.append(LabelItem(self.canvas, p, label, "#111111", False))
 
     @property
     def labels(self) -> list:
@@ -138,9 +163,10 @@ class FootprintOverlay:
 
     def show_area(self, rings: Optional[Sequence]) -> None:
         """The area drawn for the search (its rings; green, dashed); None hides it."""
+        self._area_rings = rings
         self.area.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         if rings:
-            self.area.addGeometry(rings_geometry(rings), WGS84)
+            self._put(self.area, rings_geometry(rings))
 
     def clear(self) -> None:
         self.show([])
@@ -149,18 +175,28 @@ class FootprintOverlay:
         self.clear()
         for band in (self.all, self.chosen, self.reference, self.area):
             self.canvas.scene().removeItem(band)
+        try:
+            self.canvas.destinationCrsChanged.disconnect(self._crs_changed)
+        except (TypeError, RuntimeError):
+            pass
 
 
-def _top_vertex(g: QgsGeometry, crs) -> QgsPointXY:
-    """The footprint's top on the map (in the canvas's CRS): its highest corner, or the middle of a level top edge."""
+def _top_vertex(g: QgsGeometry, crs) -> Optional[QgsPointXY]:
+    """
+    The footprint's top on the map (in the canvas's CRS): its highest corner,
+    or the middle of a level top edge; None where the map cannot show it.
+    """
+    middle = g.pointOnSurface().asPoint()
+    if map_point(crs, middle.x(), middle.y()) is None:
+        return None
     shown = QgsGeometry(g)
     try:
         shown.transform(from_wgs84(crs))
     except Exception:  # noqa: BLE001 (a place the CRS cannot show: its middle as before)
-        return from_wgs84(crs).transform(g.pointOnSurface().asPoint())
+        return map_point(crs, middle.x(), middle.y())
     points = [(v.x(), v.y()) for v in shown.vertices()]
     if not points:
-        return from_wgs84(crs).transform(g.pointOnSurface().asPoint())
+        return map_point(crs, middle.x(), middle.y())
     box = shown.boundingBox()
     top = max(y for _x, y in points)
     level = [x for x, y in points if top - y <= box.height() * 1e-6]
@@ -180,9 +216,11 @@ class FootprintTool(QgsMapTool):
             return
         canvas = self.canvas()
         crs = canvas.mapSettings().destinationCrs()
-        p = to_wgs84(crs).transform(event.mapPoint())
+        p = place_of(crs, event.mapPoint())
         # Three pixels around the click, in degrees.
-        q = to_wgs84(crs).transform(QgsPointXY(event.mapPoint().x() + 3 * canvas.mapUnitsPerPixel(), event.mapPoint().y()))
+        q = place_of(crs, QgsPointXY(event.mapPoint().x() + 3 * canvas.mapUnitsPerPixel(), event.mapPoint().y()))
+        if p is None or q is None:
+            return
         add = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
         self._picked(p.x(), p.y(), abs(q.x() - p.x()) or 1e-6, add)
 
@@ -260,8 +298,10 @@ class DrawTool(QgsMapTool):
         self._show()
         if len(unique) < 3:
             return
-        transform = to_wgs84(self.canvas().mapSettings().destinationCrs())
-        corners = [transform.transform(p) for p in unique]
+        crs = self.canvas().mapSettings().destinationCrs()
+        corners = [place_of(crs, p) for p in unique]
+        if any(p is None for p in corners):
+            return
         self._drawn([[p.x(), p.y()] for p in corners])
 
     def deactivate(self) -> None:

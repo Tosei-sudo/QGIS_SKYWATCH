@@ -28,7 +28,7 @@ from ..core.request.api import (
 )
 from ..core.request.api import jst_day
 from ..core.request.api import history_where
-from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.geometry import fit_map
 from ..qgis_io.tasks import run_task
 from .docks import ask_no
 from .check_filter import CheckFilter
@@ -438,8 +438,8 @@ class ShotLinkDialog(QDialog):
             return
         box = box.buffered(max(box.width(), box.height()) * 0.5 + 0.01)
         canvas = self.dock.canvas
-        canvas.setExtent(from_wgs84(canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
-        canvas.refresh()
+        if fit_map(canvas, box):
+            canvas.refresh()
 
     # --- Linking --------------------------------------------------------------------------------
 

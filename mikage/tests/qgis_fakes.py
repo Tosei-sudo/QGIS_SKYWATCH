@@ -179,3 +179,30 @@ def wait_for(condition, ms=15000):
     loop.exec()
     timer.stop()
     return condition()
+
+
+class map_crs:  # noqa: N801 (used as a context manager, as a function)
+    """
+    The project and a fake map in a CRS (EPSG code) for a `with` block,
+    as when QGIS's project CRS changes: both put back after (a UTM project
+    left behind breaks later tests in the same worker).
+    """
+
+    def __init__(self, iface, code: str):
+        self.canvas, self.code = iface.mapCanvas(), code
+
+    def __enter__(self):
+        from qgis.core import QgsCoordinateReferenceSystem, QgsProject
+
+        self.before = (QgsProject.instance().crs(), self.canvas.mapSettings().destinationCrs())
+        crs = QgsCoordinateReferenceSystem(self.code)
+        QgsProject.instance().setCrs(crs)
+        self.canvas.setDestinationCrs(crs)
+        return crs
+
+    def __exit__(self, *_exc):
+        from qgis.core import QgsProject
+
+        QgsProject.instance().setCrs(self.before[0])
+        self.canvas.setDestinationCrs(self.before[1])
+        return False

@@ -19,7 +19,7 @@ except ImportError:  # Qt5
 from ...core.obs.api import FormValues, ObservationBook, ObservedImage, read_quantity
 from ...core.obs.api import SATELLITE_ORIGINS
 from ...core.util import read_number
-from ...qgis_io.geometry import WGS84, from_wgs84, to_wgs84
+from ...qgis_io.geometry import WGS84, from_wgs84, view_box
 from ...qgis_io.map_view_io import fitted_boxes
 from ...qgis_io.image_order import bring_up
 from ...qgis_io.listed_layers import listed_image_of
@@ -637,5 +637,5 @@ class ImagesPart:
         return self._view_box()
 
     def _view_box(self) -> list[float]:
-        e = to_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(self.canvas.extent())
+        e = view_box(self.canvas)
         return [e.xMinimum(), e.yMinimum(), e.xMaximum(), e.yMaximum()]

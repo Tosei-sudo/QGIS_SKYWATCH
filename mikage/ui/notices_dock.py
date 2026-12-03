@@ -32,7 +32,7 @@ from ..core.catalog.api import (
 from ..core.catalog.api import Checked, WatchStore, check_due, check_one
 from ..qgis_io.overviews_io import queue as overview_queue
 from ..qgis_io.catalog_io import Cancelled, RecordImages, add_or_choose, footprint, open_located, open_record
-from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.geometry import fit_map
 from ..qgis_io.tasks import error_text, run_task
 from .alert_feed import AlertFeed
 from .building_feed import BuildingFeed
@@ -402,8 +402,8 @@ class NoticesDock(PluginDock):
                 box.combineExtentWith(g.boundingBox())
         if box is None:
             return False
-        extent = from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box.buffered(max(box.width(), box.height()) * 0.2 + 0.001))
-        self.canvas.setExtent(extent)
+        if not fit_map(self.canvas, box.buffered(max(box.width(), box.height()) * 0.2 + 0.001)):
+            return False
         self.canvas.refresh()
         return True
 

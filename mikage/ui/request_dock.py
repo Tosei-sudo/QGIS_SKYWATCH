@@ -33,7 +33,7 @@ from ..core.request.api import code_text, field_roles, request_of_row, row_probl
 from ..core.request.api import (RequestStoreConfig, new_request_id, waiting_ids)
 from ..core.request.api import from_area, previous_for
 from ..core.request.api import FOLLOW_CHANGED, FOLLOW_SKIP, FOLLOW_UPDATE, follow_area, follows
-from ..qgis_io.geometry import from_wgs84
+from ..qgis_io.geometry import fit_map
 from ..qgis_io.org_areas_io import LAYER_PROPERTY as ORG_LAYER_PROPERTY
 from ..qgis_io.request_layers import layer_rows, requests_layer
 from ..qgis_io.tasks import run_task
@@ -728,8 +728,8 @@ class RequestDock(PluginDock):
         if box is None:
             return
         box = box.buffered(max(box.width(), box.height()) * 0.2 + 0.01)
-        self.canvas.setExtent(from_wgs84(self.canvas.mapSettings().destinationCrs()).transformBoundingBox(box))
-        self.canvas.refresh()
+        if fit_map(self.canvas, box):
+            self.canvas.refresh()
 
     def _update_buttons(self) -> None:
         ready = self.store is not None and self.task is None
@@ -1280,4 +1280,4 @@ class RequestDock(PluginDock):
             self.form.close()
             self.form.deleteLater()
         self.form = None
-        self.overlay.unpaint()
+        self.overlay.remove()

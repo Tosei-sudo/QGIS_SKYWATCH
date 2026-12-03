@@ -17,7 +17,7 @@ from ...core.plan.api import (
 from ...core.plan.api import shift_scene, track_place
 from ...core.plan.api import MAX_TARGETS, name_of, priority_of, target_of
 from ...qgis_io import map_tools
-from ...qgis_io.geometry import WGS84, shape_of, to_wgs84
+from ...qgis_io.geometry import WGS84, place_of, shape_of, to_wgs84
 from .common import _plain
 
 
@@ -257,7 +257,10 @@ class TargetsPart:
             map_tools.give_back(self.canvas, self.map_tool)
 
     def _map_clicked(self, point: QgsPointXY, _button=None) -> None:
-        p = to_wgs84(self.canvas.mapSettings().destinationCrs()).transform(point)
+        p = place_of(self.canvas.mapSettings().destinationCrs(), point)
+        if p is None:
+            self.status.setText(self.out_of_map())
+            return
         self.set_point(p.x(), p.y())
         self.pick.setChecked(False)
 
