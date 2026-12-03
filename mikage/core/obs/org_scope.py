@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence
 
 from ..organizations import CLASS, MEMBER, THING, OrgBook
-from .taxonomy import Taxon, path_of
+from .taxonomy import Taxon, find, path_of
 
 
 def _at_or_below(path: tuple, top: tuple) -> bool:
@@ -140,4 +140,20 @@ def orgs_with_classes(book: OrgBook, taxa: Iterable[Taxon], things: Optional[Ite
         if (x.type == MEMBER and x.item in member_ids) or (x.type == CLASS and x.item in class_ids) or (
                 x.type == THING and (thing_ids is None or x.item in thing_ids)):
             out.update(o.id.casefold() for o in book.chain(x.org))
+    return out
+
+
+def classes_up(taxa: Sequence[Taxon], path: Sequence[str]) -> list[Taxon]:
+    """
+    The classes at `path` and above it that are in the classification with an
+    id, nearest first: a record's (and a thing's) last levels of
+    core/organizations.resolve — its class's organisation (ITEM_TYPE class,
+    「使用」), else the nearest class above that has one (tsudo 2026-12-03:
+    「個体IDが空で、分類IDだけのときに組織が出ない？」 → 分類を 4 段目に).
+    """
+    taxa, out = list(taxa), []
+    for d in range(len(path), 0, -1):
+        t = find(taxa, list(path[:d]))
+        if t is not None and t.id:
+            out.append(t)
     return out

@@ -27,8 +27,11 @@ Everyone adds and edits (tsudo 2026-11-30, as the named areas); an organisation
 with links or organisations under it is not deleted (set 有効 off).
 
 A record's organisation at its image's time (tsudo 2026-11-30: 「例外だけ記録に
-付けられる」): its own links, else its thing's, else its known individual's —
-the first of these that has a link covering that time (`resolve`).
+付けられる」): its own links, else its thing's, else its known individual's,
+else its class's or the nearest class's above (2026-12-03: 「個体IDが空で、分類
+IDだけのときに組織が出ない？」, tsudo chose 「分類を 4 段目に足す」) — the first
+of these that has a link covering that time (`resolve`). The dashboards' view
+VW_OBS_RECORD (tools/arcgis/dashboard_views_oracle.sql) follows the same order.
 """
 from __future__ import annotations
 
@@ -474,7 +477,8 @@ def resolve(book: OrgBook, levels: Sequence[tuple[str, str, str]], at: Optional[
     The organisations of the first level that has links covering `at` (ms;
     None now): levels are (item type, item id, how it is shown), the item's
     own first — for a record ((observation, OBS_ID, ""), (thing, OBJECT_ID,
-    "モノ"), (member, MEMBER_ID, "個体「かが」")). Nothing found: no links.
+    "モノ"), (member, MEMBER_ID, "個体「かが」"), (class, CLASS_ID, "分類「哨戒機」"),
+    the classes above it…). Nothing found: no links.
     """
     for kind_of_item, item_id, shown in levels:
         if not item_id:

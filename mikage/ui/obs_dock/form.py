@@ -456,6 +456,7 @@ class FormPart:
         pressed one clears it); then the class's known individuals. With 「組織」 (above 大分類), the classes the
         organisation has, and its individuals anywhere below the kind (a click brings the individual's class)."""
         self.member_more, self._member_chips = None, []
+        self._render_record_org()  # 「組織」 follows the kind: the class's when the record has no other (分類, 2026-12-03)
         if self.book is None:
             self.kind_levels.clear()
             self.kind_levels.show_head(False)
