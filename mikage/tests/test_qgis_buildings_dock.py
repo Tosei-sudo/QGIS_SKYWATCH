@@ -109,7 +109,9 @@ def test_the_buildings_in_view_their_use_state_and_changes(plugin):
     idle(dock)
     text = dock.detail.text()
     assert "用途: 建物" in text and "高さ: 12 m（画像の影から（モック））" in text and "手で直した項目: 高さ（取り込みで上書きしない）" in text
-    assert "地名: 横須賀本港・隣接" in text
+    # Its named area: in the box 「地域」 (2026-12-03; no longer a line of the details).
+    assert "地名:" not in text
+    assert [dock.area_field.list.item(i).text() for i in range(dock.area_field.list.count())] == ["横須賀本港（隣接）"]
     assert dock.history.rowCount() == 1
     assert [dock.history.item(0, j).text() for j in range(1, 6)] == ["高さ", "9", "12", "画像の影から（モック）", "モック"]
     # The warehouse's opening.

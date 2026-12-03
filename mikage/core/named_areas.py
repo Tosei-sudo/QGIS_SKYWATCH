@@ -383,6 +383,33 @@ def areas_at(client: EsriClient, settings: NamedAreaSettings, lon: float, lat: f
     return sorted(out, key=lambda a: (size_of(a.rings), area_sort_key(a)))
 
 
+#: Rows read at most around a building (areas_near).
+MOST_NEAR = 1000
+
+
+def areas_near(client: EsriClient, settings: NamedAreaSettings, box: Sequence[float], token: Optional[str] = None,
+               cancelled: Optional[Callable[[], bool]] = None) -> list[OrgArea]:
+    """
+    The active rows (any 用途) meeting a box (west, south, east, north), with
+    their shapes (建物と地域の紐付け: the areas near a building, core/building_areas.py).
+    """
+    source = settings.areas
+    info = _layer(client, source, token)
+    w, s, e, n = (float(v) for v in box)
+    extra = {"geometry": json.dumps({"xmin": w, "ymin": s, "xmax": e, "ymax": n, "spatialReference": {"wkid": 4326}}),
+             "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+    rows = client.query_all(source.url, source.where or "1=1", token, extra=extra, limit=MOST_NEAR, cut=True, cancelled=cancelled)
+    out = []
+    for r in rows:
+        rings = (r.get("geometry") or {}).get("rings")
+        if not isinstance(rings, list):
+            continue
+        area = area_of(r.get("attributes") or {}, source.fields, info.object_id_field, rings)
+        if area.active:
+            out.append(area)
+    return out
+
+
 def areas_by_id(client: EsriClient, settings: NamedAreaSettings, ids: Iterable[str], token: Optional[str] = None,
                 cancelled: Optional[Callable[[], bool]] = None) -> dict[str, list[OrgArea]]:
     """
@@ -750,6 +777,36 @@ def children_of(areas: Sequence[OrgArea]) -> dict[str, list[OrgArea]]:
     for a in areas:
         p = a.parent.casefold() if a.parent and a.parent.casefold() in ids and a.parent.casefold() != a.id.casefold() else ""
         out.setdefault(p, []).append(a)
+    return out
+
+
+def area_tree(areas: Sequence[OrgArea]) -> list[tuple[int, OrgArea]]:
+    """
+    The areas with each under its 上位の地域 (PARENT_ID) when that one is
+    among them too (tsudo 2026-12-03 「上位の共有の関心地域があるとき、そのツリー
+    ぶら下がりとして関心地域をだせないかな」): (depth, area) in tree order, each
+    level in the order given; those in a loop of parents at the top.
+    """
+    kids = children_of(areas)
+    out: list[tuple[int, OrgArea]] = []
+    done: set[str] = set()
+
+    def add(key: str, depth: int) -> None:
+        for a in kids.get(key, []):
+            if a.key in done:
+                continue
+            done.add(a.key)
+            out.append((depth, a))
+            if a.id:
+                add(a.id.casefold(), depth + 1)
+
+    add("", 0)
+    for a in areas:
+        if a.key not in done:
+            done.add(a.key)
+            out.append((0, a))
+            if a.id:
+                add(a.id.casefold(), 1)
     return out
 
 

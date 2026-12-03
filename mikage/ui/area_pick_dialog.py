@@ -2,7 +2,8 @@
 「地域から…」 (共有の関心地域, 2026-11-24): an area of the named area layer
 chosen by its name, よみがな, alias or 管理番号, for a request's area. The
 organisation's areas of interest first, then the place names (any of them
-can be a request's area); the active ones only.
+can be a request's area); the active ones only, each under its 上位の地域
+when that is listed too (2026-12-03).
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout,
 )
 
+from ..core.named_areas import area_tree
 from .docks import plain_label
 from .fit import fit_text
 
@@ -106,7 +108,12 @@ class AreaPickDialog(QDialog):
         found = first + [a for a in found if a.key not in keys]
         bold = QFont()
         bold.setBold(True)
-        for i, a in enumerate(found[:MOST]):
+        listed = found[:MOST]
+        # 候補 at the top as they are; the rest each under its 上位の地域 when that is listed too (2026-12-03).
+        rows = [(0, a) for a in listed if a.key in keys] + area_tree([a for a in listed if a.key not in keys])
+        stack: list[QTreeWidgetItem] = []
+        nested = False
+        for i, (depth, a) in enumerate(rows):
             item = QTreeWidgetItem([a.name, a.id or self.tr("（未付番）"), names.get(a.category, a.category), a.use, a.kind])
             item.setData(0, Qt.ItemDataRole.UserRole, i)
             if a.kana or a.aliases:
@@ -114,8 +121,16 @@ class AreaPickDialog(QDialog):
             if a.key in keys:
                 item.setText(0, self.tr("{n}（候補）").format(n=a.name))
                 item.setFont(0, bold)
-            self.tree.addTopLevelItem(item)
+            del stack[depth:]
+            if depth and stack:
+                stack[-1].addChild(item)
+                nested = True
+            else:
+                self.tree.addTopLevelItem(item)
+            stack.append(item)
             self._areas[i] = a
+        self.tree.setRootIsDecorated(nested)
+        self.tree.expandAll()
         if len(found) > MOST:
             self.status.setText(self.tr("{n} 件のうち {m} 件を表示（名前などで絞り込み）").format(n=len(found), m=MOST))
         else:
