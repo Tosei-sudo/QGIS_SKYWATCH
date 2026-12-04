@@ -392,6 +392,40 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
  WHERE o.DELETED_AT IS NULL
 ```
 
+## 観測記録の確認の流れを入れる
+
+観測記録の品質保証（2026-12-05 に追加。tsudo「データガバナンスの確立に向けた品質保証の機能（特に観測結果）」）。`TBL_OBSERVATION` に判読の種別 `READ_KIND` と確認の状態 `REVIEW_STATE`、確認の記録の表 `TBL_OBS_REVIEW`（形なしのテーブル）を足す（[判読と同定](features/observations.md#判読と同定あとから分かった種別)・[確認の流れ](features/observations.md#確認の流れ)。型は[テーブル定義](admin/esri-tables.md#tbl_obs_review観測記録の確認)）。
+
+本番の移行の手順:
+
+1. ArcGIS Server のサービスを止める（参照で公開しているとき。属性を足す間、表がロックされるため）
+2. プラグインを新しくして `create_tables.py` をもう一度実行する（2 つの列と `TBL_OBS_REVIEW`、索引が足される。ほかの表・属性・データはそのまま）
+3. 下の `obs_quality_migrate.py` で、前からある記録を確認済みにし、判読の種別と同定を入れる
+4. `publish_service.py publish` で上書き公開し、サービスを動かす。設定ファイルの `observationStores[]` に `"reviews": "…/FeatureServer/<TBL_OBS_REVIEW の番号>"` を足す（`publish_service.py config` で作り直してもよい）
+5. 利用者のプラグインを新しくし、確認する人に担当「記録の確認者」（`REVIEWER`）を付ける（[担当](features/screen.md#担当と使える機能userroles)）
+
+- `reviews` を書くまでは前と同じ（確認の流れは使わない。判読の種別は列があれば入る）
+- 3 を飛ばしても動く（状態が空の記録は確認済み、判読の種別が空の記録は種別と同じとみなす）。ダッシュボード・SQL・ほかのシステムから見て値をそろえるために入れる
+
+### 既存の記録を確認済みにする
+
+`tools/arcgis/obs_quality_migrate.py`（ArcGIS Pro の Python。MIKAGE のフォルダーの `tools/arcgis` から実行する。同定は同じフォルダーの `class_ids.py` を使うので、フォルダーごとそろえておく。tsudo 2026-12-05「過去データはいったんすべて確認済みの状態にしたい 同定も埋めるように」）。まず `--dry-run` で件数を見る:
+
+```bat
+"C:\Program Files\ArcGIS\Pro\bin\Python\scripts\propy.bat" obs_quality_migrate.py ^
+    --workspace C:\gis\connections\mikage_owner.sde --dry-run
+```
+
+1. `TBL_OBSERVATION` の確認の状態（`REVIEW_STATE`）が空の記録を「確認済み」にする（消した記録も）
+2. 判読の種別（`READ_KIND`）が空の記録に、種別（`KIND`）を入れる（前の記録は判読と同定が同じ値だったため）。種別も空の記録は件数を出してそのまま
+3. 同定の分類 ID・個体 ID（`CLASS_ID`・`MEMBER_ID`）を入れる（`class_ids.py` と同じ。[既存の記録に分類 ID を入れる](#既存の記録に分類-id-を入れる)）。分類体系の表か `CLASS_ID` がなければ飛ばす（`--no-class-ids` で飛ばす）
+4. 作業中・確認待ち・差し戻しの記録（新しいプラグインで記録したもの）は件数を出してそのまま。`--all-states` を付けると、それも確認済みにし、`TBL_OBS_REVIEW` の確認待ち・確認中・差し戻しの確認を確認済みにする（完了日時は実行した時、メモに「移行で確認済み」）
+
+- 何度実行してもよい（2 回目からは足りないものだけ）。修正日時（`UPDATED_AT`）・更新者・種別は変えない（修正日時を変えると、通報の記録で「通報後に訂正あり」になり、訂正としてもう一度抽出される）
+- `create_tables.py` で列を足す前に実行すると「`READ_KIND`・`REVIEW_STATE` がない」で止まる
+- 属性名は既定の名前で読む。表の名前は `--observations`・`--reviews` で変えられる
+- 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
+
 ## OSM の建物を取り込む（建物台帳・見通し）
 
 [建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し開口部すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。

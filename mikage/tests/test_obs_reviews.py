@@ -281,3 +281,110 @@ def test_a_record_changed_after_it_was_reported_is_taken_again_as_a_correction()
     assert build_lines(items, AlertFormat("既定"), Moment(now=day(6)))[0].endswith("|訂正")
     alert_format_of({"name": "x", "correctionText": ""}, problems, "f")
     assert problems == ["f.correctionText は訂正の行に入れる文字列（「【訂正】」など）で指定"]
+
+
+# ---- 過去の記録の移行 (tools/arcgis/obs_quality_migrate.py; tsudo 2026-12-05) ----------------------------
+
+
+class _Field:
+    def __init__(self, name):
+        self.name = name
+
+
+class _Cursor:
+    def __init__(self, rows, names, write=False):
+        self.rows, self.names, self.write, self.i = rows, names, write, -1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def __iter__(self):
+        for self.i, r in enumerate(self.rows):
+            yield [r.get(n) for n in self.names]
+
+    def updateRow(self, row):
+        assert self.write
+        self.rows[self.i].update(zip(self.names, row))
+
+
+class _Arcpy:
+    """A file geodatabase's tables ({name: [{field: value}]}) as the tool reads and writes them."""
+
+    def __init__(self, tables):
+        self.tables, self.updated = tables, []
+        arcpy = self
+
+        class da:
+            @staticmethod
+            def SearchCursor(path, names):
+                return _Cursor(arcpy._table(path)["rows"], names)
+
+            @staticmethod
+            def UpdateCursor(path, names):
+                arcpy.updated.append(path.rsplit("\\", 1)[-1])
+                return _Cursor(arcpy._table(path)["rows"], names, write=True)
+
+        self.da = da
+
+    def _table(self, path):
+        return self.tables[path.rsplit("\\", 1)[-1]]
+
+    def Exists(self, path):
+        return path.rsplit("\\", 1)[-1] in self.tables
+
+    def ListFields(self, path):
+        return [_Field(n) for n in self._table(path)["fields"]]
+
+
+@pytest.fixture
+def migrate(monkeypatch):
+    import os
+    import sys
+
+    tools = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "arcgis")
+    monkeypatch.syspath_prepend(tools)
+    import obs_quality_migrate
+
+    yield obs_quality_migrate
+    sys.modules.pop("obs_quality_migrate", None)
+
+
+def test_the_migration_makes_the_records_kept_before_sure_and_fills_the_read_kind(migrate, monkeypatch, capsys):
+    rows = [{"OBS_ID": "r1", "KIND": "船舶 > 護衛艦", "READ_KIND": None, "REVIEW_STATE": None, "UPDATED_AT": day(1)},
+            {"OBS_ID": "r2", "KIND": "船舶 > 護衛艦", "READ_KIND": "船舶", "REVIEW_STATE": ""},
+            {"OBS_ID": "r3", "KIND": "船舶", "READ_KIND": "", "REVIEW_STATE": WORKING},
+            {"OBS_ID": "r4", "KIND": "", "READ_KIND": None, "REVIEW_STATE": WAITING},
+            {"OBS_ID": "r5", "KIND": "航空機", "READ_KIND": "航空機", "REVIEW_STATE": DONE}]
+    reviews = [{"REVIEW_ID": "v1", "STATE": WAITING, "NOTE": None}, {"REVIEW_ID": "v2", "STATE": RETURNED, "NOTE": "位置"},
+               {"REVIEW_ID": "v3", "STATE": DONE, "NOTE": None}]
+    arcpy = _Arcpy({"TBL_OBSERVATION": {"fields": ["OBJECTID", "OBS_ID", "KIND", "READ_KIND", "REVIEW_STATE", "UPDATED_AT"], "rows": rows},
+                    "TBL_OBS_REVIEW": {"fields": ["REVIEW_ID", "STATE", "DONE_AT", "NOTE"], "rows": reviews}})
+    monkeypatch.setitem(__import__("sys").modules, "arcpy", arcpy)
+    p = migrate.plan(rows)
+    assert p.changes == {"r1": {"REVIEW_STATE": DONE, "READ_KIND": "船舶 > 護衛艦"}, "r2": {"REVIEW_STATE": DONE},
+                         "r3": {"READ_KIND": "船舶"}}
+    assert (p.states, p.read_kinds, p.no_kind, dict(p.left)) == (2, 2, 1, {WORKING: 1, WAITING: 1})
+    # A try first: nothing changed.
+    base = ["--workspace", "C:/gis/test.gdb", "--no-class-ids"]
+    assert migrate.main([*base, "--dry-run"]) == 0 and arcpy.updated == []
+    assert "3 件が変わる" in capsys.readouterr().out
+    migrate.main(base)
+    assert [(r["REVIEW_STATE"], r["READ_KIND"]) for r in rows] == [
+        (DONE, "船舶 > 護衛艦"), (DONE, "船舶"), (WORKING, "船舶"), (WAITING, None), (DONE, "航空機")]
+    assert rows[0]["UPDATED_AT"] == day(1) and [r["STATE"] for r in reviews] == [WAITING, RETURNED, DONE]
+    # Again: only what is left (the states not sure), asked for (--all-states), the open reviews closed too.
+    assert not migrate.plan(rows).changes
+    migrate.main([*base, "--all-states"])
+    assert [r["REVIEW_STATE"] for r in rows] == [DONE] * 5
+    assert [r["STATE"] for r in reviews] == [DONE] * 3 and reviews[0]["NOTE"] == "移行で確認済み"
+    assert reviews[1]["NOTE"] == "位置（移行で確認済み）" and reviews[0]["DONE_AT"] is not None and reviews[2].get("DONE_AT") is None
+    # The 同定 (class_ids.py) skipped without a classification table, and a table without the columns stopped.
+    capsys.readouterr()
+    migrate.main(base[:2])
+    assert "同定（分類 ID・個体 ID）:\n  飛ばした（分類体系の表がない" in capsys.readouterr().out
+    arcpy.tables["TBL_OBSERVATION"]["fields"].remove("REVIEW_STATE")
+    with pytest.raises(SystemExit, match="REVIEW_STATE がない"):
+        migrate.main(base)
