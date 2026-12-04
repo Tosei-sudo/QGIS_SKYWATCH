@@ -60,6 +60,8 @@ class RecordsPart:
         return result
 
     def carry(self, object_id: str, present: bool = True) -> None:
+        if not self.owns(self.book.current if self.book else None, lambda: self.carry(object_id, present)):
+            return
         if self.holds():
             # Listed now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28).
             self.hold(lambda b: b.hold_carry(object_id, present))
@@ -76,32 +78,49 @@ class RecordsPart:
             (not mine or is_mine(c.source.recorded_by, mine))
 
     def carry_all(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.carry_all):
+            return
         only = self._carry_shown()
         self.do(self.tr("すべて継続"), lambda b: b.carry_all(only), watch=True)
 
     def absent_all(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.absent_all):
+            return
         only = self._carry_shown()
         self.do(self.tr("すべて消失"), lambda b: b.absent_all(only))
 
     def absent_inside(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.absent_inside):
+            return
         only = self._carry_shown()
         self.do(self.tr("確認範囲内の消失"), lambda b: b.absent_inside(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
+        if not self.owns(self.book.current if self.book else None, self.mark_unseen):
+            return
         only = self._carry_shown()
         self.do(self.tr("不可範囲内の不可"), lambda b: b.mark_unseen(only))
 
     def remove(self, rows: list[Observation]) -> None:
+        # On one image: one's 担当 of it (records of several images at once: as a correction, without).
+        if not self.owns(self.image_of_records(rows), lambda: self.remove(rows)):
+            return
         self.do(self.tr("記録の削除"), lambda b: b.remove(rows))
 
     def restore(self, rows: list[Observation]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.restore(rows)):
+            return
         self.do(self.tr("記録の復元"), lambda b: b.restore(rows), watch=True)
 
     def remove_areas(self, rows: list[CheckedArea]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.remove_areas(rows)):
+            return
         self.do(self.tr("確認範囲の削除"), lambda b: b.remove_areas(rows))
 
     def restore_areas(self, rows: list[CheckedArea]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.restore_areas(rows)):
+            return
         self.do(self.tr("確認範囲の復元"), lambda b: b.restore_areas(rows))
 
     def choose(self, object_id: Optional[str]) -> None:

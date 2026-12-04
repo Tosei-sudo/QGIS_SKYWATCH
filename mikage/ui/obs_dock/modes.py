@@ -55,11 +55,10 @@ class ModesPart:
             self.say(NO_IMAGE)
             on = False
         if on and not claimed and not self.active and self.assignment_bar.needs_claim(self.book.current):
-            if self.assignment_bar.shared:
-                # 協業: recording starts now, the image is taken behind it (nothing waits for a slow server).
-                self.claim_behind(self.book.current)
-            else:
-                self._claim_then_record(self.book.current, quiet)
+            # One's own 担当 (ui/obs_dock/ownership.py): 協業 taken behind the recording, which starts now (nothing waits
+            # for a slow server); 排他 taken first; one's 担当 on another image closed first (tsudo 2026-12-05).
+            image = self.book.current
+            if not self.owns(image, lambda: self._record_on(image, quiet), take=lambda i, _again: self._claim_then_record(i, quiet)):
                 on = False
         if self.record_button.isChecked() != on:
             self.record_button.blockSignals(True)
@@ -97,6 +96,12 @@ class ModesPart:
             self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
         self.assignment_bar.claim_behind(image, done, failed)
+
+    def _record_on(self, image, quiet: bool) -> None:
+        """「クリック記録」 asked again once one's 担当 elsewhere are closed (still the image shown, the dock still open)."""
+        current = self.book.current if self.book is not None else None
+        if current is not None and current.id == image.id and self.isVisible():
+            self.set_active(True, quiet=quiet)
 
     def _claim_then_record(self, image, quiet: bool) -> None:
         """Takes the image (分担), then starts 「クリック記録」 on it; refused: an error, and no recording."""

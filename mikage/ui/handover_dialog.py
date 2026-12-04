@@ -19,6 +19,7 @@ import time
 from typing import Optional
 
 from qgis.PyQt.QtCore import QDateTime
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
@@ -31,7 +32,7 @@ from ..core.obs.api import (
 from ..core.obs.api import (
     HOUR_MS, HandoverData, handover_text, keep_memo, last_memo, open_requests, handover_write_file as write_file,
 )
-from ..core.obs.api import RecordQuery, merged
+from ..core.obs.api import DONE, RecordQuery, is_stale, merged
 from ..core.time_zone import format_time
 from ..qgis_io.tasks import Cancelled, error_text, run_task
 from .list_views import column_menus
@@ -214,17 +215,28 @@ class HandoverDialog(QDialog):
                  and (not self.mine_check.isChecked() or same_person(x.assignee, user))]
         self.shown_items = items
         zone = self.settings.time_zone
+        hours = getattr(self.bar.source, "stale_hours", 0) or 0
+        now = int(time.time() * 1000)
         self.table.setRowCount(0)
         for r, x in enumerate(items):
             self.table.insertRow(r)
             when = (lambda ms: "" if ms is None else str(format_time(ms, "%Y-%m-%d %H:%M", zone)))
-            values = (x.label, when(x.image_time), x.assignee, x.status, progress_text(progress_of(x, records)), when(x.taken_at), x.note)
+            progress = progress_of(x, records)
+            # Not moving for `staleHours` (QGIS closed half way, or forgotten; tsudo 2026-12-05): said, to be taken over.
+            stale = is_stale(x, progress.last, now, hours)
+            status = self.tr("{s}（{h} 時間以上動きなし）").format(s=x.status, h=f"{hours:g}") if stale else x.status
+            values = (x.label, when(x.image_time), x.assignee, status, progress_text(progress), when(x.taken_at), x.note)
             for c, v in enumerate(values):
                 item = QTableWidgetItem(v)
                 if same_person(x.assignee, user):
                     font = item.font()
                     font.setBold(True)
                     item.setFont(font)
+                if stale:
+                    item.setBackground(QColor("#fff3e0"))
+                    if c == 3:
+                        item.setForeground(QColor("#e65100"))
+                        item.setToolTip(self.tr("長く記録がない作業中の担当。本人に確かめてから「引き渡し」で引き取れる"))
                 self.table.setItem(r, c, item)
         if self.bar.source is None:
             self._say(self.tr("分担の表なし（管理者に連絡: assignments）"))
@@ -277,7 +289,13 @@ class HandoverDialog(QDialog):
     def change_status(self, confirm: bool = True) -> None:
         x = self.selected()
         status = self.status_select.currentText()
-        if x is None or status == x.status or (confirm and not self._mine_or_ask(x, self.tr("状態の変更"))):
+        if x is None or status == x.status:
+            return
+        if status == DONE and same_person(x.assignee, edit_stamp.user_name()):
+            # One's own 完了: 点検 first (tsudo 2026-12-05), 完了 from its window.
+            self.dock.check_assignment(x, then=self.render_assignments)
+            return
+        if confirm and not self._mine_or_ask(x, self.tr("状態の変更")):
             return
         self._write(x, with_status(x, status, int(time.time() * 1000)), self.tr("{name}: {s}").format(name=x.label, s=status))
 

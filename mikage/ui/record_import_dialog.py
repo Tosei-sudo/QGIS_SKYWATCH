@@ -305,6 +305,10 @@ class RecordImportDialog(QDialog):
 
         def after(outcome) -> None:
             self._finish(outcome.text() if outcome is not None else "")
+            if outcome is not None and outcome.saved:
+                # Each image recorded on: one's 担当, 完了 at once (the dry run was its 点検; tsudo 2026-12-05).
+                images = {o.image_id: (o.image_id, o.image_name, o.image_time) for o in outcome.saved if o.image_id}
+                self.dock.assignment_bar.finish_imported(list(images.values()))
 
         def failed(message: str) -> None:
             self._finish(self.tr("保存できない: {m}").format(m=message))

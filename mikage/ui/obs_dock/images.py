@@ -259,8 +259,11 @@ class ImagesPart:
         self._clear_points()
         self.many.went()
         image = self.book.current if self.book else None
-        if self.active and self.assignment_bar.needs_claim(image):
-            if self.assignment_bar.shared:
+        bar = self.assignment_bar
+        if self.active and bar.needs_claim(image) and (self.exercise_store is not None or not bar.open_elsewhere(image)):
+            # Taken as recording goes on (one's 担当 on another image open: not yet; asked at the first change, tsudo
+            # 2026-12-05: looking through the images stays free).
+            if bar.shared:
                 # 協業: recording goes on, the image is taken behind it.
                 self.claim_behind(image)
             else:
