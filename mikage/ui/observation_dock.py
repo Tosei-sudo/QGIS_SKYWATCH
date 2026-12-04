@@ -950,9 +950,25 @@ class ObservationDock(
         more.addRow(tr("組織"), self.flow_org)
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
+        # 同定 (tsudo 2026-12-05, 判読と同定): a kind changed here is what the thing was found out to be, written back on its
+        # records (each keeps its 判読の種別); why (根拠) and how sure (確度) are kept with it.
+        self.identify_basis = QLineEdit()
+        self.identify_basis.setPlaceholderText(tr("例: 光学画像で艦番号を確認"))
+        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（同定の記録に残る）"))
+        self.identify_confidence = QComboBox()
+        self.identify_confidence.setToolTip(tr("同定の確度（記録ごとの判読の確度とは別）"))
+        more.addRow(tr("同定の根拠"), self.identify_basis)
+        more.addRow(tr("同定の確度"), self.identify_confidence)
+        # 判読と矛盾: records of the thing read as another branch than the kind typed.
+        self.identify_warning = plain_label(QLabel())
+        self.identify_warning.setWordWrap(True)
+        self.identify_warning.setStyleSheet("color: #b45309;")
+        self.identify_warning.hide()
+        more.addRow(self.identify_warning)
         more.addRow(tr("同一のモノとして統合"), self.merge_select)
         actions = QHBoxLayout()
-        actions.addWidget(self._button(tr("名前・種別の変更"), tr("このモノのすべての記録の名前・種別を上の値に変える"), self._rename_chosen))
+        actions.addWidget(self._button(tr("名前・種別の変更"), tr("このモノのすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
+                                       self._rename_chosen))
         actions.addWidget(self._button(tr("統合"), tr("このモノの記録を、選んだ統合先のモノの記録にする（同じモノを別々に記録していたとき）"),
                                        self._merge_chosen))
         actions.addWidget(self._button(tr("範囲へ移動"), tr("このモノの記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self._chosen_flow())))

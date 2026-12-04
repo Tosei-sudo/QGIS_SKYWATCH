@@ -203,6 +203,29 @@
 - Esri のテーブル・列は足さない（出どころは今ある `SOURCE`・`AI_LAYER`・`AI_RESULT_ID` に入る）。MIKAGE の画面も変わらない（「出どころ」に「外部判読」が出るだけ）
 - 作らないもの: HTTP の受け口、訂正・取り消し、可動部、不可の記録、確認範囲
 
+### 判読と同定（あとから分かった種別）
+
+観測記録の種別は 2 層（tsudo 2026-12-05、観測記録の品質保証）:
+
+- **判読の種別**（`READ_KIND`）: その画像で見えたまま記録した種別。記録ごとに残り、あとから分かったことでは変わらない（SAR で「船舶」と見たら「船舶」のまま）
+- **種別**（`KIND`・`CLASS_ID`・`MEMBER_ID`）: そのモノが何か（同定）。あとで分かれば、そのモノのすべての記録で書き換わる（光学で「〇〇」と分かれば、SAR の記録も「〇〇」に）
+
+操作と層:
+
+- 記録のフォームで種別を変えて保存: その記録の判読の直し（訂正）。判読の種別も種別も新しい値に。一括編集で種別を変えたときも同じ
+- 流れの「このモノの詳細」で種別を変えて「名前・種別の変更」: **同定**。そのモノのすべての記録の種別を変え、判読の種別はそのまま。「同定の根拠」（例: 光学画像で艦番号を確認）と「同定の確度」を入れておくと監査ログに残る。入れた種別が、記録の判読の種別と違う系統（「船舶」と判読した記録を「航空機」にするなど。上下の分類は同じ系統）なら「判読と矛盾」と出る（保存はできる）
+- 統合: 統合先のモノの種別になり、判読の種別はそのまま
+- 分類の名前の変更・削除（分類体系の編集）: 判読の種別も新しい名前（削除なら上の分類）に。「記録の種別をそろえる」でも、判読の種別が種別と同じ名前だった記録はいっしょにそろう
+- 判読の種別が空の記録（列を足す前の記録）は、種別が判読の種別とみなす。保存し直すと種別が入る
+
+どちらを使うか:
+
+- 記録の一覧・通報・書き出し・ダッシュボード: 種別（同定）。一覧では判読の種別が違うとき「船舶 > 護衛艦（判読: 船舶）」と出す。書き出しには列 `READ_KIND`（「判読の種別」）がある（独自の形式では `"source": "readKind"`、`level` も使える）
+- AI 学習データ: 判読の種別（その画像で見えたもの。あとで分かった艦名などは画像に写っていない）
+- スクリプト（`record_out`）: `kind` と `readKind`
+
+`READ_KIND` がない保存先でも動く（判読の種別を残さず、種別だけ）。外部判読の取り込みは判読の種別と種別を同じ値で書く（人が直した記録は上書きしない）。
+
 ### モノの名前（個体だけが名前で決まる）
 
 2026-11-18 から、名前でモノを決めるのは**個体**だけ。分類体系でその分類（か上位の分類）に「個体名の呼称」（`nameLabel`。艦名・機番など）がある種別のモノが個体。
@@ -558,7 +581,7 @@
 | `dateFormat` | 日時の書式 | `iso` |
 | `digits` | 経度・緯度の小数の桁（長さ・向き・幅は 1 桁） | `7` |
 
-項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の最後の `PARTS`）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
+項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の `PARTS`）・`readKind`（[判読の種別](#判読と同定あとから分かった種別)。空の記録は種別。`level` も使える。標準（JSON）の最後の `READ_KIND`）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
 
 ```jsonc
 "observationExports": {
@@ -630,7 +653,7 @@ Python からは `api.observation_dock.open_import()`（`choose_csv(path)`・`se
 - 一覧は 1 分ごと（別の画像を表示したとき）と変更の後に読み直す
 - 「画像カタログ」ドックの一覧にも画像ごとの分担（未着手・作業中・保留・完了。協業では担当中の全員の名前、だれか 1 人でも作業中なら作業中）が出て、「未着手のみ」で誰も手を付けていない画像に絞れる（[画像カタログ](images.md#画像カタログ)）
 
-テーブル（`assignments`。URL か `{ "url", "fields", "where", "claimOnRecord", "mode", "staleHours", "checks" }`。`claimOnRecord`（既定 `true`）は記録を作る・変えるときに担当を取るか（`false` で担当の決まり・次の画像の前の確認もなし）。`mode` は `"shared"`（協業、既定）か `"exclusive"`（排他）。`staleHours`（既定 12、0 で出さない）は「動きなし」と出すまでの時間。`checks` は点検の設定 `{ "nearMeters": 10, "off": [] }`（`nearMeters`: ほかの人の記録と「重なる」とみる距離 m。`off`: 外す点検 `"twice"`・`"overlap"`・`"unhandled"`・`"noArea"`・`"unknownKind"`）。編集できる …/FeatureServer/n）の属性: `IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`ASSIGNEE`（必須）・`STATUS`（作業中・保留・完了）・`NOTE`・`TAKEN_AT`（日付）・`DONE_AT`（日付）。名前は `fields` で変更可（役割 `imageId`・`imageName`・`imageTime`・`assignee`・`status`・`note`・`takenAt`・`doneAt`）。
+テーブル（`assignments`。URL か `{ "url", "fields", "where", "claimOnRecord", "mode", "staleHours", "checks" }`。`claimOnRecord`（既定 `true`）は記録を作る・変えるときに担当を取るか（`false` で担当の決まり・次の画像の前の確認もなし）。`mode` は `"shared"`（協業、既定）か `"exclusive"`（排他）。`staleHours`（既定 12、0 で出さない）は「動きなし」と出すまでの時間。`checks` は点検の設定 `{ "nearMeters": 10, "off": [] }`（`nearMeters`: ほかの人の記録と「重なる」とみる距離 m。`off`: 外す点検 `"twice"`・`"overlap"`・`"unhandled"`・`"noArea"`・`"unknownKind"`・`"readConflict"`）。編集できる …/FeatureServer/n）の属性: `IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`ASSIGNEE`（必須）・`STATUS`（作業中・保留・完了）・`NOTE`・`TAKEN_AT`（日付）・`DONE_AT`（日付）。名前は `fields` で変更可（役割 `imageId`・`imageName`・`imageTime`・`assignee`・`status`・`note`・`takenAt`・`doneAt`）。
 
 #### 点検して完了と、次の画像の前に担当を閉じる
 
@@ -642,6 +665,7 @@ Python からは `api.observation_dock.open_import()`（`choose_csv(path)`・`se
   - **前の画像のモノが未処理**: 前の画像のモノで、この画像で継続・消失・不可のどれにもしていないもの（画像の範囲内）。協業では、この画像でほかの人だけが見ている大分類は外す。画像を開いていなければこの点検はしない（窓に「点検できなかったもの」）
   - **確認範囲がない**: 自分の確認範囲がこの画像にない（どこまで見たかが残らない）
   - **分類にない種別**: 分類体系にない種別の記録
+  - **判読と矛盾**: モノの種別（同定）が、その記録の判読の種別とも、その上下の分類とも違う系統（[判読と同定](#判読と同定あとから分かった種別)）。判読の種別が分類体系にない古い名前なら見ない
   - 結果の行を選ぶと、その記録へ移って地図で見せる
   - 注意なし: 「完了」（Enter）。注意あり: 直してから点検し直すか、理由を書いて「このまま完了」。Enter と Esc は「取消」（くせで押しても通さない）。点検の結果と理由は監査ログに残す
   - 共有の保存先では、点検の前にその画像の記録を読み直す

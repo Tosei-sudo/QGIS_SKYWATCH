@@ -76,7 +76,7 @@ KEY_LABELS = {
 _TYPE_WORDS = {"string": "文字", "number": "数", "integer": "整数", "null": "null", "array": "配列", "object": "オブジェクト",
                "boolean": "true か false"}
 #: The fields a resent record is compared by (変更なし: none differs).
-_COMPARED = ("image_id", "image_name", "image_time", "object_id", "object_name", "kind", "class_id", "member_id", "activity",
+_COMPARED = ("image_id", "image_name", "image_time", "object_id", "object_name", "kind", "read_kind", "class_id", "member_id", "activity",
              "present", "note", "length", "heading", "width", "confidence", "recorded_by", "satellite", "quantity", "ai",
              "building_id")
 
@@ -471,7 +471,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
         heading = _number(r.get("heading"))
         values = dict(
             image_id=image_id, image_name=(_text(image.get("name")) or image_id) if image_id else "", image_time=time,
-            object_id=object_id, object_name=object_name, kind=kind, activity=_text(r.get("activity")) if present else "",
+            object_id=object_id, object_name=object_name, kind=kind, read_kind=kind, activity=_text(r.get("activity")) if present else "",
             present=present, note=_text(r.get("note")), lon=float(r["lon"]), lat=float(r["lat"]), length=_number(r.get("length")),
             heading=None if heading is None else heading % 360, width=_number(r.get("width")), confidence=confidence,
             recorded_by=recorded_by, updated_by=recorded_by, satellite=_text(image.get("satellite")) if image_id else "",

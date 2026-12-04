@@ -405,7 +405,7 @@ class ObservationBook:
         if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)) \
                 or not callable(getattr(self.area_store, "relabel", None)):
             return
-        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in records],
+        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in records],
                          [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.known_fields(), self._kept_member_ids())
         if plan.changed:
             self.sync_classes(plan, quiet=True)
@@ -1226,7 +1226,7 @@ class ObservationBook:
             return replace(editing, object_id=other.object_id if other else editing.object_id,
                            object_name=other.name if other else (name or editing.object_name), kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
-                           building_id=building, **measure)
+                           building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind, **measure)
         if source is not None and (not name or name == source.object_name or not self.names_a_thing(name, kind)):
             # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it here).
             known = (source.object_id, name or source.object_name)
@@ -1677,7 +1677,9 @@ class ObservationBook:
         for o in targets:
             values: dict[str, Any] = {}
             if new_kind is not None and new_kind != o.kind:
+                # As read (訂正 of the 判読): its 判読の種別 too.
                 values["kind"] = new_kind
+                values["read_kind"] = new_kind
             if activity is not None and o.present and activity.strip() != o.activity:
                 values["activity"] = activity.strip()
             elif activity is not None and not o.present:
@@ -1878,14 +1880,32 @@ class ObservationBook:
             self._say(f"{self.store.label} から記録の取得に失敗: {_error_text(error)}")
             return False
 
-    def rename(self, object_id: str, name: str, kind: Optional[str] = None) -> bool:
-        """Renames a thing in all its records (and changes its kind, when given)."""
+    def rename(self, object_id: str, name: str, kind: Optional[str] = None, basis: str = "", confidence: str = "") -> bool:
+        """
+        Renames a thing in all its records, and changes its kind when given:
+        同定 (tsudo 2026-12-05), what it was found out to be, written back on
+        every record of it; each record's 判読の種別 stays as it was read.
+        `basis` (根拠) and `confidence` (確度) of the 同定 go to the audit
+        log (the review of it reads them).
+        """
         if not self.read_whole([object_id]):
             return False
         now = now_ms()
-        rows = [replace(o, object_name=name, **({"kind": kind} if kind is not None else {}), updated_at=now)
-                for o in self.records if o.object_id == object_id]
-        return self._save_records(rows, f"モノの名前を「{name}」に変更") is not None
+        mine = [o for o in self.records if o.object_id == object_id]
+        before = flow_of(living(mine)).kind if living(mine) else ""
+        identified = kind is not None and path_of(kind) != path_of(before)
+        rows = [replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
+                        updated_at=now)
+                for o in mine]
+        done = f"「{name}」を「{kind}」と同定（記録 {len(rows)} 件）" if identified else f"モノの名前を「{name}」に変更"
+        if self._save_records(rows, done) is None:
+            return False
+        if identified:
+            from .. import audit
+
+            audit.record("edit", "identify", name, count=len(rows),
+                         detail={"objectId": object_id, "from": before, "to": kind, "basis": basis.strip(), "confidence": confidence.strip()})
+        return True
 
     def merge(self, source: str, into: str) -> bool:
         """Makes `source`'s records `into`'s (the same thing recorded as two)."""
@@ -1898,7 +1918,9 @@ class ObservationBook:
             return False
         target = flow_of(target_rows)
         now = now_ms()
-        rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, updated_at=now)
+        # The kind is the thing's (同定); what each record read stays its 判読の種別.
+        rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
+                        updated_at=now)
                 for o in self.records if o.object_id == source]
         return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合") is not None
 
@@ -2305,6 +2327,8 @@ class ObservationBook:
         name is the one saved before), as they are saved. As they were when
         the store does not keep the ids.
         """
+        # 判読の種別 (2026-12-05): a record saved without it was read as its kind (a new one, an older one).
+        rows = [replace(o, read_kind=o.kind) if not o.read_kind and o.kind else o for o in rows]
         if not rows or not self.class_ids_kept:
             return rows
         index, members = self._class_index()
@@ -2393,7 +2417,7 @@ class ObservationBook:
         if records_of is not None:
             records = records_of()
         else:
-            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in self.records]
+            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.records]
         if areas_of is not None:
             areas = areas_of()
         else:
@@ -2551,7 +2575,11 @@ class ObservationBook:
         if moved and not self._under(path):
             return None
         now = now_ms()
-        records = [replace(o, kind=rewrite(o.kind, path, to), updated_at=now) for o in self.records if within(o.kind, path)] if moved else []
+        # A class renamed (moved): its records' 判読の種別 too (the same thing read, its class's name now).
+        records = [replace(o, kind=rewrite(o.kind, path, to) if within(o.kind, path) else o.kind,
+                           read_kind=rewrite(o.read_kind, path, to) if o.read_kind and within(o.read_kind, path) else o.read_kind,
+                           updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))] if moved else []
         if moved:
             done = f"分類「{kind_of(path)}」を「{kind_of(to)}」に変更（記録 {len(records)} 件）"
         elif reordered:
@@ -2582,7 +2610,9 @@ class ObservationBook:
             return False
         now = now_ms()
         up = path[:-1]
-        records = [replace(o, kind=kind_of(up), updated_at=now) for o in self.records if within(o.kind, path)]
+        records = [replace(o, kind=kind_of(up) if within(o.kind, path) else o.kind,
+                           read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind, updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
         ids = self._class_index()[0].below(kind_of(path))
         done = f"分類「{kind_of(path)}」を削除{note}"
@@ -2811,7 +2841,10 @@ class ObservationBook:
         if kept:
             done += f"（取り込む前の分類体系の控え: {kept}）"
         now = now_ms()
-        records = [replace(o, kind=plan.moved_kind(o.kind), updated_at=now) for o in self.records if plan.moved_kind(o.kind) != o.kind]
+        # 判読の種別 follows its class's new name too (2026-12-05).
+        records = [replace(o, kind=plan.moved_kind(o.kind), read_kind=plan.moved_kind(o.read_kind) if o.read_kind else "", updated_at=now)
+                   for o in self.records
+                   if plan.moved_kind(o.kind) != o.kind or (o.read_kind and plan.moved_kind(o.read_kind) != o.read_kind)]
         if records:
             done += f"（種別が変わった記録 {len(records)} 件）"
         moved_ids = self._class_index()[0]

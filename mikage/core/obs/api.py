@@ -26,7 +26,7 @@ from .book import ObservationBook
 from .flows import ObjectFlow, living, time_key
 from .geo import js_round
 from ..time_text import parse_time
-from .model import Observation, quantity_of
+from .model import Observation, quantity_of, read_kind_of
 from .report import ReportOptions
 from .scope import RecordQuery
 from .taxonomy import ALIAS_FIELD as _ALIAS, Taxon as _Taxon, find as _find, find_member as _find_member, kind_of, path_of, split_list as _split_list, within
@@ -103,7 +103,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, is_stale, open_elsewhere, own_row,
         roots_by_person, TakenError, work_state,
     )
-    from .self_check import CHECK_LABELS, CheckResult, CheckSettings, Finding as CheckFinding, check_image
+    from .self_check import CHECK_LABELS, CheckResult, CheckSettings, Finding as CheckFinding, check_image, conflicts_with
     from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, continuations
     from .export import file_name_of
     from .handover import (
@@ -180,6 +180,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         # 分類 ID and 個体 ID (core/obs/class_ids.py, 2026-12-01): empty when not kept.
         "classId": o.class_id or "", "memberId": o.member_id or "",
+        # 判読の種別 (2026-12-05): the kind as read in that image (`kind` is the thing's, 同定).
+        "readKind": read_kind_of(o),
         # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, angle, value}], those said (angle: from the thing's front).
         "parts": [p.to_json() for p in o.parts],
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
@@ -605,7 +607,7 @@ __all__ = [
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
     "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "classes_up", "OfflineObservationStore", "OutboxDrafts",
     "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
-    "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
+    "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
     "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
@@ -618,7 +620,7 @@ __all__ = [
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
     "object_keys",
-    "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "report_text", "reported_ids", "root_of", "roots_by_person",
+    "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "report_text", "reported_ids", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
     "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",

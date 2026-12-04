@@ -49,7 +49,7 @@ from ..sources import EsriSource, esri_source_of
 from .csv import observations_csv
 from .flows import time_key
 from .geo import to_fixed
-from .model import ConfidenceLevel, Observation, quantity_of
+from .model import ConfidenceLevel, Observation, quantity_of, read_kind_of
 from .parts import values_text
 from .taxonomy import kind_of, path_of
 
@@ -64,6 +64,8 @@ RECORD_SOURCES = (
     "buildingId",
     # The 分類 ID of its kind's class and the 個体 ID of the individual it names (core/obs/class_ids.py, 2026-12-01).
     "classId", "memberId",
+    # 判読の種別 (2026-12-05): the kind as read in that image; `kind` is the thing's (同定), rewritten when found out later.
+    "readKind",
     # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
 )
@@ -182,6 +184,8 @@ STANDARD_COLUMNS = (
     ("AI_DETECTED_AT", "aiDetectedAt"), ("AI_CONTINUATION", "aiContinuation"),
     # 可動部 (2026-12-01), last.
     ("PARTS", "parts"),
+    # 判読の種別 (2026-12-05), after it.
+    ("READ_KIND", "readKind"),
 )
 PLACE_COLUMNS = (("PLACE", "place"), ("PLACE_KIND", "placeKind"), ("PLACES", "places"))
 FENCE_COLUMNS = (("GEOFENCES", "geofences"),)
@@ -481,8 +485,8 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
     if item is None:
         return _MISSING
     o = item.record
-    if s == "kind":
-        p = path_of(o.kind)
+    if s in ("kind", "readKind"):
+        p = path_of(o.kind if s == "kind" else read_kind_of(o))
         if col.level is None:
             return kind_of(p)
         i = col.level - 1 if col.level > 0 else len(p) + col.level

@@ -96,6 +96,10 @@ class Observation:
     #: 可動部: what was seen of its thing's movable parts (core/obs/parts.py; tsudo 2026-12-01), one each; () none (not
     #: looked at, a class without parts, a store without the table of parts: TBL_OBS_PART).
     parts: tuple[PartValue, ...] = ()
+    #: 判読の種別 (READ_KIND; tsudo 2026-12-05, 判読と同定): the kind as read in this image (what its sensor showed), kept
+    #: when the thing's kind is narrowed later from another image (同定: `kind` rewritten on all its records). '' for a
+    #: record not saved since (then its `kind`: read_kind_of), a store without it.
+    read_kind: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -107,6 +111,11 @@ class Observation:
         if len(self.parts) > 1:
             # In one order whatever the order read (a record read back is the one saved).
             self.parts = tuple(sorted(self.parts, key=lambda p: (p.name, p.part_id)))
+
+
+def read_kind_of(o: "Observation") -> str:
+    """A record's 判読の種別: as read in its image (READ_KIND), its kind for a record without it."""
+    return o.read_kind or o.kind
 
 
 #: The record's attributes by role, the names used when the settings do not map them.
@@ -139,6 +148,8 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     #: 分類 ID・個体 ID (2026-12-01): optional, like BUILDING_ID; empty for older records (tools/arcgis/class_ids.py fills them).
     "classId": "CLASS_ID",
     "memberId": "MEMBER_ID",
+    #: 判読の種別 (2026-12-05): optional, like CLASS_ID; empty for older records (tools/arcgis/obs_quality_migrate.py fills them).
+    "readKind": "READ_KIND",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

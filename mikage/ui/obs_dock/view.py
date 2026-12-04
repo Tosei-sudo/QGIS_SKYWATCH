@@ -230,7 +230,9 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore([o]))) if gone else \
                 self._small((tr("流れ"), tr("このモノの流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
-            self._row([o.object_name + quantity_mark(o), o.kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
+            # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
+            kind = o.kind + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
+            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
                        origin_label(o.ai), self._made_by(o), local_time(o.updated_at), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
