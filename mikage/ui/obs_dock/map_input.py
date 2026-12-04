@@ -175,7 +175,8 @@ class MapInputPart:
             return
         key = mark.key
         moved = self.book.record(key)
-        if moved is not None and not self.owns(self.image_named(moved.image_id), lambda: self.map_dragged(mark, lon, lat, True)):
+        if moved is not None and not self.owns(self.image_named(moved.image_id), lambda: self.map_dragged(mark, lon, lat, True),
+                                               records=[moved]):
             # Not one's 担当 yet (another one to close first, or being taken): left where it was meanwhile.
             self.dragging = None
             self.draw()

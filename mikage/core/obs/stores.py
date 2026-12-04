@@ -205,7 +205,7 @@ class LocalObservationStore:
                 satellite=r.get("SATELLITE") or "", quantity=_quantity_of(r.get("QUANTITY")) if not unseen and r.get("PRESENT") != 0 else None,
                 ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
                 class_id=r.get("CLASS_ID") or "", member_id=r.get("MEMBER_ID") or "", parts=values_of(r.get("PARTS") or ""),
-                read_kind=r.get("READ_KIND") or "",
+                read_kind=r.get("READ_KIND") or "", review_state=r.get("REVIEW_STATE") or "",
             ))
         return out
 
@@ -216,7 +216,7 @@ class LocalObservationStore:
             "PRESENT": present_value(o), "UNSEEN_REASON": o.unseen or None, "CONFIDENCE": o.confidence, "LENGTH_M": o.length, "HEADING": o.heading, "WIDTH_M": o.width,
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
             "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "CLASS_ID": o.class_id or None, "MEMBER_ID": o.member_id or None,
-            "READ_KIND": o.read_kind or None,
+            "READ_KIND": o.read_kind or None, "REVIEW_STATE": o.review_state or None,
             "PARTS": values_json(o.parts) if o.parts else None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
@@ -262,6 +262,11 @@ class LocalObservationStore:
         self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items()}}
                                         for rid, c in changes.items()])
         return set(changes)
+
+    def set_review_states(self, states: dict[str, str]) -> set[str]:
+        """Sets some records' 確認の状態 ({record id: state}) and nothing else (not 更新者名・修正日時); the ids done."""
+        self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, "REVIEW_STATE": s or None} for rid, s in states.items()])
+        return set(states)
 
     def clear(self, deleted_only: bool = False) -> int:
         """Removes the records for good (only the deleted ones when asked); how many."""
@@ -660,6 +665,102 @@ class _EsriParts:
             self.extra.pop(i, None)
 
 
+class ReviewTaken(EsriError):
+    """A review someone else took (or finished) since it was read."""
+
+
+class EsriReviewStore:
+    """
+    確認の記録 (TBL_OBS_REVIEW, core/obs/reviews.py; tsudo 2026-12-05): the
+    reviews of a store's records, the queue and their record in one table.
+    """
+
+    def __init__(self, config: "ReviewConfig", client: EsriClient, token: Optional[str], label: str = "確認の記録"):
+        self.config, self.client, self.token, self.label = config, client, token, label
+        self.layer = _EsriLayer(client, config.url, token, label, [config.fields["id"], config.fields["kind"], config.fields["state"]])
+        #: Each review's object id, as read.
+        self.oids: dict[str, int] = {}
+
+    def find(self, where: str = "1=1") -> list:
+        """The reviews of a condition (the table's attribute names), the newest first."""
+        from .reviews import review_of
+
+        _, oid = self.layer.ready()
+        out = []
+        for feature in self.client.query_all(self.config.url, where or "1=1", self.token, geometry=False, limit=FIND_LIMIT):
+            a = feature.get("attributes") or {}
+            r = review_of(a, self.config.fields)
+            if r is None:
+                continue
+            if is_number(a.get(oid)):
+                self.oids[r.id] = int(a[oid])
+            out.append(r)
+        return sorted(out, key=lambda r: -(r.submitted_at or 0))
+
+    def of_states(self, states: Sequence[str]) -> list:
+        f = self.config.fields
+        return self.find(f"{f['state']} IN ({','.join(quote(s) for s in states)})")
+
+    def of_image(self, image_id: str) -> list:
+        return self.find(f"{self.config.fields['imageId']} = {quote(image_id)}")
+
+    def get(self, review_id: str):
+        found = self.find(f"{self.config.fields['id']} = {quote(review_id)}")
+        return found[0] if found else None
+
+    def save(self, reviews: Sequence) -> None:
+        """Adds or updates reviews (by their ids: those read or saved here are updated); raises when the table refuses one."""
+        from .reviews import attributes_of
+
+        types, oid = self.layer.ready()
+        unknown = [r.id for r in reviews if r.id not in self.oids]
+        if unknown:
+            f = self.config.fields
+            for feature in self.client.query_all(self.config.url, f"{f['id']} IN ({','.join(quote(i) for i in unknown)})", self.token,
+                                                 out_fields=f"{f['id']},{oid}", geometry=False, limit=FIND_LIMIT):
+                a = feature.get("attributes") or {}
+                if is_number(a.get(oid)):
+                    self.oids[_text(a.get(f["id"]))] = int(a[oid])
+        adds, updates = [], []
+        for r in reviews:
+            attributes = {name: fit_value(v, types[name]) for name, v in attributes_of(r, self.config.fields).items() if name in types}
+            if r.id in self.oids:
+                updates.append((r, {"attributes": {**attributes, oid: self.oids[r.id]}}))
+            else:
+                adds.append((r, {"attributes": attributes}))
+        if not adds and not updates:
+            return
+        result = self.client.apply_edits(self.config.url, [x[1] for x in adds], [x[1] for x in updates], token=self.token)
+        failed = []
+        for (r, _feature), answer in zip(adds, result.add_results):
+            if answer.get("success") and is_number(answer.get("objectId")):
+                self.oids[r.id] = int(answer["objectId"])
+            else:
+                failed.append((answer.get("error") or {}).get("description") or "追加失敗")
+        for (_r, _feature), answer in zip(updates, result.update_results):
+            if not answer.get("success"):
+                failed.append((answer.get("error") or {}).get("description") or "更新失敗")
+        if failed:
+            raise EsriError(f"{self.label}に {len(failed)} 件を保存できない", code="E305", detail=failed[0])
+
+    def take(self, review_id: str, reviewer: str, now: float, self_review: bool = False):
+        """
+        A review in the queue taken (確認中, the reviewer's): read again
+        first, ReviewTaken when someone took or finished it meanwhile.
+        """
+        from .reviews import REVIEWING, WAITING
+
+        r = self.get(review_id)
+        if r is None:
+            raise ReviewTaken("確認の記録が見つからない（消された?）", code="E305")
+        if r.state != WAITING and not (r.state == REVIEWING and r.reviewer == reviewer):
+            who = f"{r.reviewer} さんが" if r.reviewer else ""
+            raise ReviewTaken(f"{who}{r.state}にしている", code="E305")
+        r = replace(r, state=REVIEWING, reviewer=reviewer, taken_at=now, self_review=self_review)
+        self.save([r])
+        return r
+
+
 class EsriObservationStore:
     """Observations in an Esri point feature layer (one record per feature)."""
 
@@ -686,6 +787,8 @@ class EsriObservationStore:
         self._layer = _EsriLayer(client, config.url, token, config.label, [config.fields["id"], config.fields["objectId"]])
         #: The table of the records' parts (可動部, TBL_OBS_PART); None: not kept.
         self.parts = _EsriParts(config.parts, client, token) if config.parts else None
+        #: 確認の記録 (TBL_OBS_REVIEW); None: the records are not reviewed.
+        self.reviews = EsriReviewStore(config.reviews, client, token, f"{config.label}の確認の記録") if config.reviews else None
         #: Records whose parts could not be read (the table refused): theirs are not removed by a save.
         self.parts_unread: set[str] = set()
         #: Why the parts could not be read or saved last ('' when they were).
@@ -717,7 +820,7 @@ class EsriObservationStore:
             f["present"]: None if o.unseen else o.present, f["note"]: o.note, f["length"]: o.length, f["heading"]: o.heading, f["width"]: o.width,
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
             f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["classId"]: o.class_id or None,
-            f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["reviewState"]: o.review_state or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -783,7 +886,8 @@ class EsriObservationStore:
         """
         types, oid = self._layer.ready()
         f = self.config.fields
-        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"], "read_kind": f["readKind"]}
+        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"], "read_kind": f["readKind"],
+                 "review_state": f["reviewState"]}
         rows, ids = [], []
         for rid, c in changes.items():
             if rid not in self.oids:
@@ -807,6 +911,17 @@ class EsriObservationStore:
         if missed:
             raise EsriError(f"記録 {missed} 件の種別・分類 ID をサーバーが受け付けない", code="E305", detail=reason)
         return done
+
+    def set_review_states(self, states: dict[str, str]) -> set[str]:
+        """
+        Sets some records' 確認の状態 ({record id: state}) and nothing else (not
+        更新者名・修正日時: a review is not a change of what was seen); the ids
+        done (none when the layer has no REVIEW_STATE). Raises as relabel.
+        """
+        types, _ = self._layer.ready()
+        if self.config.fields["reviewState"] not in types:
+            return set()
+        return self.relabel({rid: {"review_state": s} for rid, s in states.items()})
 
     def missing_ai(self, ask: bool = False) -> list[str]:
         """The AI columns the layer lacks (as read; `ask`: asked first when not read yet)."""
@@ -839,7 +954,7 @@ class EsriObservationStore:
             created_at=created, updated_at=ms_of(a.get(f["updated"])) or created, deleted_at=ms_of(a.get(f["deleted"])),
             ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
             class_id=_text(a.get(f["classId"])).strip(), member_id=_text(a.get(f["memberId"])).strip(),
-            read_kind=_text(a.get(f["readKind"])).strip(),
+            read_kind=_text(a.get(f["readKind"])).strip(), review_state=_text(a.get(f["reviewState"])).strip(),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
@@ -858,7 +973,7 @@ class EsriObservationStore:
             ("length", "length", None), ("heading", "heading", None), ("width", "width", None), ("pixelX", "pixel_x", None),
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
             ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""), ("classId", "class_id", ""),
-            ("memberId", "member_id", ""), ("readKind", "read_kind", ""),
+            ("memberId", "member_id", ""), ("readKind", "read_kind", ""), ("reviewState", "review_state", ""),
         ) if f[role] not in types}
         if self.parts is None:
             blank["parts"] = ()
