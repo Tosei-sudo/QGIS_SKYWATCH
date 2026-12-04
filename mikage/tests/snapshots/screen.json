@@ -1021,7 +1021,7 @@
     "            QScrollBar",
     "          QWidget (hidden)",
     "            QScrollBar",
-    "      QCheckBox 「地域ごと」 (hidden)",
+    "      QCheckBox 「地域を表示」 (hidden)",
     "      QPushButton (hidden)",
     "      MenuToolButton 「ビュー」",
     "      QWidget",

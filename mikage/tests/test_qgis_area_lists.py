@@ -44,8 +44,8 @@ def box(w, s, e, n):
 
 def fill(fake: FakeEsri) -> dict:
     """
-    横須賀港 holds 横須賀本港; 長浦港 is apart; 旧港 is inactive. Image A covers 横須賀港 and 横須賀本港, B 長浦港, C the
-    east of 横須賀港 (and the edge of 横須賀本港), D none of them.
+    横須賀港 holds 横須賀本港; 長浦港 and 久里浜港 are apart; 旧港 is inactive. Image A covers 横須賀港 and 横須賀本港, B 長浦港,
+    C the east of 横須賀港 (and the edge of 横須賀本港), D none of them; none covers 久里浜港.
     """
     images = fake.add_layer(IMAGES, FakeLayer({"IMG_ID": S, "ACQ": T, "SENSOR": S, "OFF_NADIR": D}, "esriGeometryPolygon"))
     now = time.time() * 1000
@@ -58,12 +58,15 @@ def fill(fake: FakeEsri) -> dict:
               box(139.735, 35.285, 139.765, 35.315))
     areas.add({"NAME": "長浦港", "KIND": "港", "NAMED_AREA_ID": "NA-000103", "AREA_USE": "関心地域", "ACTIVE": 1},
               box(139.62, 35.30, 139.66, 35.33))
+    areas.add({"NAME": "久里浜港", "KIND": "港", "NAMED_AREA_ID": "NA-000104", "AREA_USE": "関心地域", "ACTIVE": 1},
+              box(139.70, 35.20, 139.73, 35.23))
     areas.add({"NAME": "旧港", "KIND": "港", "NAMED_AREA_ID": "NA-000050", "ACTIVE": 0}, box(139.0, 35.0, 139.1, 35.1))
     lists = fake.add_layer(LISTS, FakeLayer({"LIST_ID": S, "LIST_NAME": S, "SHARE_LEVEL": S, "TEAM_NAME": S, "OWNER_USER": S, "NOTE": S,
                                              **EDIT}, None))
     items = fake.add_layer(ITEMS, FakeLayer({"LIST_ID": S, "NAMED_AREA_ID": S, "SORT_ORDER": I, **EDIT}, None))
     for n, (list_id, name, share, team, owner, ids) in enumerate((
-            (FIXED, "横須賀の定点", EVERYONE, "", "yamada", ["NA-000101", "NA-000102", "NA-000103", "NA-000050", "NA-999999"]),
+            (FIXED, "横須賀の定点", EVERYONE, "", "yamada", ["NA-000101", "NA-000102", "NA-000103", "NA-000104", "NA-000050",
+                                                       "NA-999999"]),
             ("L2", "第1班の港", TEAM, "第1班", "yamada", ["NA-000103"]),
             ("L3", "第2班の港", TEAM, "第2班", "sato", ["NA-000101"]),
             ("L4", "自分の確認用", PERSONAL, "", "田中", ["NA-000102"]),
@@ -142,15 +145,14 @@ def searched_by_list(dock, name="横須賀の定点"):
 
 
 def tree_rows(dock):
-    """Each area's row and, under it, each image with its 評価 cell."""
+    """Each image's row (its id and 評価 cell) and, under it, each area with its 評価 cell."""
     model = dock.area_tree_model
     column = next(n for n, c in enumerate(dock.model.columns) if c.key == "review")
-    out = []
+    out = {}
     for n in range(model.rowCount()):
         top = model.index(n, 0)
-        under = [(dock.model.records[model.record_row(model.index(k, 0, top))].id, model.index(k, column, top).data())
-                 for k in range(model.rowCount(top))]
-        out.append((top.data(), under))
+        out[top.data()] = (model.index(n, column).data(),
+                           [(model.index(k, 0, top).data(), model.index(k, column, top).data()) for k in range(model.rowCount(top))])
     return out
 
 
@@ -163,45 +165,48 @@ def test_the_lists_the_user_sees_and_their_teams(plugin):
     # The range is offered only with the tables, and its box lists them with their counts.
     assert dock.area_box.findData("list") >= 0
     assert [dock.list_box.itemText(i) for i in range(dock.list_box.count())] == [
-        "横須賀の定点（5 件）", "第1班の港（1 件）", "自分の確認用（1 件）"]
+        "横須賀の定点（6 件）", "第1班の港（1 件）", "自分の確認用（1 件）"]
 
 
-def test_the_list_searched_and_the_images_by_area_with_their_ratings(plugin):
+def test_the_list_searched_and_each_image_with_its_areas_and_their_ratings(plugin):
+    """「地域が親じゃなくて、画像が親」: the images, each with the list's areas it covers and its rating of each."""
     _p, _iface, dock, _layers = plugin
     searched_by_list(dock)
     # The areas as one: A, B and C, not D (under 旧港, inactive, not searched over).
     assert sorted(r.id for r in dock.model.records) == ["A", "B", "C"]
     assert dock.by_area.isChecked() and dock.area_tree.isVisibleTo(dock) and not dock.table.isVisibleTo(dock)
-    rows = dict(tree_rows(dock))
-    assert list(rows) == ["横須賀港（NA-000101）　画像 2 件・可 1・未評価 1", "横須賀本港（NA-000102）　画像 2 件・不可 1・未評価 1",
-                          "長浦港（NA-000103）　画像 1 件・可 1", "旧港（NA-000050）　停止中（検索の対象外）",
-                          "NA-999999　見つからない（検索の対象外）"], list(rows)
-    # The image's rating of that area; else of the whole image.
-    assert sorted(rows["横須賀港（NA-000101）　画像 2 件・可 1・未評価 1"]) == [("A", "可"), ("C", "")]
-    assert sorted(rows["横須賀本港（NA-000102）　画像 2 件・不可 1・未評価 1"]) == [("A", "不可"), ("C", "")]
-    assert rows["長浦港（NA-000103）　画像 1 件・可 1"] == [("B", "可（画像全体）")]
-    assert "リスト「横須賀の定点」" in dock.status.text() and "見つからない: NA-999999" in dock.status.text()
-    assert "停止中: NA-000050" in dock.status.text()
+    rows = tree_rows(dock)
+    # The images in the list's order, their own cells as in the list.
+    assert list(rows) == [r.id for r in dock.model.records]
+    # Under each, the areas it covers in the list's order with its rating of that area; else of the whole image.
+    assert rows["A"] == ("一部（不可 1/2）", [("横須賀港（NA-000101）", "可"), ("横須賀本港（NA-000102）", "不可")])
+    assert rows["C"] == ("", [("横須賀港（NA-000101）", "未評価"), ("横須賀本港（NA-000102）", "未評価")])
+    assert rows["B"] == ("可", [("長浦港（NA-000103）", "可（画像全体）")])
+    status = dock.status.text()
+    assert "リスト「横須賀の定点」" in status and "見つからない: NA-999999" in status and "停止中: NA-000050" in status
+    assert "画像なし 久里浜港（NA-000104）" in status
 
 
-def test_choosing_in_the_tree_chooses_the_image_everywhere(plugin):
+def test_choosing_in_the_tree_chooses_the_image(plugin):
     _p, _iface, dock, _layers = plugin
     searched_by_list(dock)
     model, tree = dock.area_tree_model, dock.area_tree
+    flags = tree.selectionModel().SelectionFlag.ClearAndSelect | tree.selectionModel().SelectionFlag.Rows
     a = next(i for i, r in enumerate(dock.model.records) if r.id == "A")
-    first = model.image_indexes(a)[0]
-    tree.selectionModel().select(first, tree.selectionModel().SelectionFlag.ClearAndSelect | tree.selectionModel().SelectionFlag.Rows)
+    tree.selectionModel().select(model.index(a, 0), flags)
     assert [i.row() for i in dock.table.selectionModel().selectedRows()] == [a]
-    chosen = {(model.area_of(i), model.record_row(i)) for i in tree.selectionModel().selectedRows()}
-    assert chosen == {(0, a)}
-    # Chosen on the map (the list's choice): under both areas it covers.
-    dock.choose([dock.model.records[a]])
-    chosen = {(model.area_of(i), model.record_row(i)) for i in tree.selectionModel().selectedRows()}
-    assert chosen == {(0, a), (1, a)}
-    # An area's row chooses its images.
-    tree.selectionModel().select(model.index(2, 0), tree.selectionModel().SelectionFlag.ClearAndSelect | tree.selectionModel().SelectionFlag.Rows)
+    # An area's row chooses its image.
+    b = next(i for i, r in enumerate(dock.model.records) if r.id == "B")
+    tree.selectionModel().select(model.index(0, 0, model.index(b, 0)), flags)
     assert [dock.model.records[i.row()].id for i in dock.table.selectionModel().selectedRows()] == ["B"]
-    # 地域ごと off: the list one image a row again.
+    # Chosen on the map (the list's choice): the image's row.
+    dock.choose([dock.model.records[a]])
+    assert [(model.record_row(i), model.area_of(i)) for i in tree.selectionModel().selectedRows()] == [(a, None)]
+    # Sorted: the images follow, each keeping its areas.
+    column = next(n for n, c in enumerate(dock.model.columns) if c.key == "id")
+    tree.sortByColumn(column, Qt.SortOrder.AscendingOrder)
+    assert list(tree_rows(dock)) == ["A", "B", "C"] and len(tree_rows(dock)["A"][1]) == 2
+    # 地域を表示 off: the list one image a row again.
     dock.by_area.setChecked(False)
     assert dock.table.isVisibleTo(dock) and not dock.area_tree.isVisibleTo(dock)
     dock.by_area.setChecked(True)
@@ -222,8 +227,8 @@ def test_the_window_makes_and_fills_a_list(plugin, monkeypatch):
     assert [window.lists.item(r, 0).text() for r in range(window.lists.rowCount())] == ["横須賀の定点", "第1班の港", "自分の確認用"]
     # Only its maker deletes a list (yamada's here).
     assert not window.buttons["delete"].isEnabled()
-    assert wait_for(lambda: window.items.item(3, 4) is not None and window.items.item(3, 4).text() != "")
-    assert [window.items.item(r, 4).text() for r in range(window.items.rowCount())] == ["", "", "", "停止中", "⚠ 見つからない"]
+    assert wait_for(lambda: window.items.item(4, 4) is not None and window.items.item(4, 4).text() != "")
+    assert [window.items.item(r, 4).text() for r in range(window.items.rowCount())] == ["", "", "", "", "停止中", "⚠ 見つからない"]
     # A new list (the form's answer stood in), then 管理番号 added by name, pasted, taken out, moved.
     made = []
     monkeypatch.setattr(window, "_form", lambda lst, _title: made.append(lst) or lst.__class__(**{**lst.__dict__, "name": "新しい港"}))
@@ -250,7 +255,7 @@ def test_the_window_makes_and_fills_a_list(plugin, monkeypatch):
     window.search_in_catalog()
     assert wait_for(lambda: dock.search_button.isEnabled() and dock.area_box.currentData() == "list"
                     and dock.list_box.currentData() == lst.id and dock.model.rowCount() == 2)
-    assert [t for t, _ in tree_rows(dock)][0].startswith("横須賀本港（NA-000102）")
+    assert [area for _image, (_r, areas) in tree_rows(dock).items() for area, _rating in areas][0] == "横須賀本港（NA-000102）"
     assert len(book.lists) == 4
 
 
@@ -289,7 +294,7 @@ def test_areas_added_from_the_shared_tab(plugin, monkeypatch):
 
     monkeypatch.setattr(area_list_dialog.QInputDialog, "getItem", get_item)
     images.add_to_area_list(["NA-000103", "NA-000101", ""])
-    assert asked[0] == ("2 件の地域を追加するリスト", ["横須賀の定点（5 件・全員）", "第1班の港（1 件・チーム（第1班））",
+    assert asked[0] == ("2 件の地域を追加するリスト", ["横須賀の定点（6 件・全員）", "第1班の港（1 件・チーム（第1班））",
                                                    "自分の確認用（1 件・個人）", area_list_dialog.NEW_LIST])
     assert wait_for(lambda: area_list_dialog._open is not None and area_list_dialog._open.chosen().name == "第1班の港")
     assert area_list_dialog._open.chosen().ids == ("NA-000103", "NA-000101")

@@ -339,7 +339,7 @@ class SearchPart:
         self._show_file_buttons()
         self.model.set_records(entry, records, overlaps, work=self.context.config.assignments is not None,
                                reviews=self.context.config.image_reviews is not None)
-        # 「地域ごと」: a search over a 管理番号リスト by area; another list as it is.
+        # 「地域を表示」: a search over a 管理番号リスト with each image's areas; another list as it is.
         self._tree_areas_for(listed)
         # The list comes newest first (類似画像: the most alike first): the heading says so without sorting again.
         header = self.table.horizontalHeader()

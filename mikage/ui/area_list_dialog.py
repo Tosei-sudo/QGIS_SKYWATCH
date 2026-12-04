@@ -147,7 +147,7 @@ class AreaListDialog(QDialog):
 
         layout = QVBoxLayout(self)
         intro = plain_label(QLabel(self.tr("地名・共有の関心地域の管理番号を並べたリスト。画像カタログの範囲「管理番号リスト」で、"
-                                           "リストの地域すべてに掛かる画像をまとめて検索し、地域ごとに表示する")))
+                                           "リストの地域すべてに掛かる画像をまとめて検索し、画像ごとに掛かる地域とその評価を表示する")))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -228,7 +228,7 @@ class AreaListDialog(QDialog):
         item_row = QHBoxLayout()
         for key, text, tip, slot in (
                 ("remove", self.tr("外す"), self.tr("選んだ管理番号をリストから外す（Delete キーでも）"), self.remove_chosen),
-                ("up", self.tr("上へ"), self.tr("選んだ管理番号を上へ（画像カタログの地域ごとの表示順）"), lambda: self.move_chosen(-1)),
+                ("up", self.tr("上へ"), self.tr("選んだ管理番号を上へ（画像カタログで画像の下に並ぶ地域の順）"), lambda: self.move_chosen(-1)),
                 ("down", self.tr("下へ"), self.tr("選んだ管理番号を下へ"), lambda: self.move_chosen(1)),
                 ("zoom", self.tr("地図で表示"), self.tr("リストの地域へ地図を移動"), self.zoom_to_list),
                 ("search", self.tr("画像カタログで検索"), self.tr("このリストを範囲にして画像カタログで検索"), self.search_in_catalog),

@@ -29,7 +29,7 @@ LIST_KIND = "list"
 
 
 class AreaListsPart:
-    """画像カタログドックの範囲「管理番号リスト」と地域ごとの一覧."""
+    """画像カタログドックの範囲「管理番号リスト」と地域つきの一覧."""
 
     #: The plugin's 管理番号リスト (qgis_io/area_lists_io.AreaListBook; set by the images feature), None without it.
     area_list_book = None
@@ -235,7 +235,10 @@ class AreaListsPart:
     # ---- the images by area ---------------------------------------------------------------------------
 
     def _build_area_tree(self) -> None:
-        """The list by area (under the list, in its place while 「地域ごと」 is on) and the check box that switches them."""
+        """
+        The list with each image's areas (under the list, in its place while 「地域を表示」 is on; tsudo 2026-12-04
+        「地域が親じゃなくて、画像が親」) and the check box that switches them.
+        """
         self.area_tree_model = AreaTreeModel(self.model, self)
         tree = QTreeView()
         tree.setModel(self.area_tree_model)
@@ -261,10 +264,10 @@ class AreaListsPart:
         self._syncing = False
         self.body.insertWidget(self.body.indexOf(self.table) + 1, tree, 1)
         self.table.selectionModel().selectionChanged.connect(lambda *_: self._chosen_to_tree())
-        self.by_area = QCheckBox(self.tr("地域ごと"))
+        self.by_area = QCheckBox(self.tr("地域を表示"))
         self.by_area.setChecked(True)
-        self.by_area.setToolTip(self.tr("リストの地域ごとに、その地域に掛かる画像を表示（1 枚が複数の地域に掛かればそれぞれに）。"
-                                        "評価はその画像のその地域の評価（なければ画像全体の評価）"))
+        self.by_area.setToolTip(self.tr("画像の下に、その画像に掛かるリストの地域と、その地域の評価を表示"
+                                        "（地域ごとの評価がなければ画像全体の評価）"))
         self.by_area.toggled.connect(lambda _on: self._show_tree())
         self.by_area.hide()
 
@@ -273,7 +276,7 @@ class AreaListsPart:
         return listed.areas if listed is not None and listed.areas is not None else None
 
     def _show_tree(self) -> None:
-        """The list by area in the list's place while the search listed was over a list and 「地域ごと」 is on."""
+        """The list with the areas in the list's place while the search listed was over a list and 「地域を表示」 is on."""
         areas = self._listed_areas()
         self.by_area.setVisible(areas is not None)
         on = areas is not None and self.by_area.isChecked()
@@ -289,10 +292,8 @@ class AreaListsPart:
         self._show_tree()
 
     def _tree_reset(self) -> None:
-        """The tree read again: every area open, its row across the columns, the rows hidden as the list's, the choice kept."""
+        """The tree read again: every image open, the rows hidden as the list's, the choice kept."""
         tree, model = self.area_tree, self.area_tree_model
-        for n in range(model.rowCount()):
-            tree.setFirstColumnSpanned(n, tree.rootIndex(), True)
         tree.expandAll()
         self._hide_tree_rows()
         header = tree.header()
@@ -307,28 +308,18 @@ class AreaListsPart:
             self.area_tree.resizeColumnToContents(column)
 
     def _hide_tree_rows(self) -> None:
-        """「未着手のみ」: the image rows hidden in the list hidden under every area."""
+        """「未着手のみ」: the images hidden in the list hidden in the tree."""
         if getattr(self, "area_tree", None) is None:
             return
-        model = self.area_tree_model
-        for n, rows in enumerate(model.members):
-            parent = model.index(n, 0)
-            for k, r in enumerate(rows):
-                self.area_tree.setRowHidden(k, parent, self.table.isRowHidden(r))
+        root = self.area_tree.rootIndex()
+        for r in range(self.area_tree_model.rowCount()):
+            self.area_tree.setRowHidden(r, root, self.table.isRowHidden(r))
 
     def _tree_rows_chosen(self) -> list[int]:
-        """The list's rows chosen in the tree: the images chosen, and every image of an area chosen."""
+        """The list's rows chosen in the tree: the images chosen, and those whose areas are chosen."""
         model = self.area_tree_model
-        rows: list[int] = []
-        for index in self.area_tree.selectionModel().selectedRows():
-            row = model.record_row(index)
-            if row is not None:
-                rows.append(row)
-            else:
-                n = model.area_of(index)
-                parent = model.index(n, 0)
-                rows += [r for k, r in enumerate(model.members[n]) if not self.area_tree.isRowHidden(k, parent)]
-        return sorted(set(rows))
+        rows = {model.record_row(i) for i in self.area_tree.selectionModel().selectedRows()}
+        return sorted(r for r in rows if r is not None)
 
     def _tree_chosen(self, *_args) -> None:
         """Images chosen in the tree: chosen in the list (the map and the buttons follow it)."""
@@ -342,7 +333,7 @@ class AreaListsPart:
             self._syncing = False
 
     def _chosen_to_tree(self) -> None:
-        """The images chosen in the list (on the map, say) chosen in the tree under every area."""
+        """The images chosen in the list (on the map, say) chosen in the tree."""
         if self._syncing or getattr(self, "area_tree", None) is None or not self.area_tree.isVisible():
             return
         model = self.area_tree_model
@@ -352,16 +343,14 @@ class AreaListsPart:
         selection = QItemSelection()
         last = max(0, model.columnCount() - 1)
         for r in rows:
-            for index in model.image_indexes(r):
-                selection.select(index, index.siblingAtColumn(last))
+            index = model.index(r, 0)
+            selection.select(index, index.siblingAtColumn(last))
         self._syncing = True
         try:
             flags = QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows
             self.area_tree.selectionModel().select(selection, flags)
             if len(rows) == 1:
-                found = model.image_indexes(rows[0])
-                if found:
-                    self.area_tree.scrollTo(found[0])
+                self.area_tree.scrollTo(model.index(rows[0], 0))
         finally:
             self._syncing = False
 
@@ -371,10 +360,19 @@ class AreaListsPart:
             self._activated(self.model.records[row])
 
     def tree_count_text(self) -> str:
-        """Under the count: the 管理番号 not searched over."""
+        """Under the count: the 管理番号 not searched over, and the areas no image listed covers."""
         areas = self._listed_areas()
-        why = problems_text(areas.areas) if areas is not None else ""
-        return self.tr("検索の対象外 {why}").format(why=why) if why else ""
+        if areas is None:
+            return ""
+        lines = []
+        why = problems_text(areas.areas)
+        if why:
+            lines.append(self.tr("検索の対象外 {why}").format(why=why))
+        empty = self.area_tree_model.empty_areas() if self.model.records else [a for a in areas.areas if a.usable]
+        if empty:
+            shown = "・".join(a.label for a in empty[:5]) + (self.tr(" ほか {n} 件").format(n=len(empty) - 5) if len(empty) > 5 else "")
+            lines.append(self.tr("画像なし {areas}").format(areas=shown))
+        return "\n".join(lines)
 
 
 __all__ = ["AreaListsPart", "LIST_KIND"]

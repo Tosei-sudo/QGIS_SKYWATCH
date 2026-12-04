@@ -26,14 +26,14 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
-from .image_reviews import BAD, GOOD, PART, ImageReview
+from .image_reviews import ImageReview
 from .sources import EsriSource, esri_source_of
 from .util import is_number, js_string, ms_of
 
 __all__ = [
     "AreaIdList", "DEFAULT_ITEM_FIELDS", "DEFAULT_LIST_FIELDS", "EVERYONE", "ListedArea", "PERSONAL", "SHARES", "TEAM",
     "area_rating", "check_list", "copy_name", "delete_list", "list_sources_of", "load_lists", "new_list", "parse_ids",
-    "rating_tally", "resolve", "save_ids", "save_list", "visible_where",
+    "UNRATED", "resolve", "save_ids", "save_list", "visible_where",
 ]
 
 #: The list table's attributes by role.
@@ -499,14 +499,5 @@ def area_rating(rows: Optional[Sequence[ImageReview]], area_id: str, area_name: 
     return AreaRating(whole.rating, True, whole) if whole is not None else AreaRating()
 
 
-#: 未評価 in the tally.
+#: An image with no rating of an area (nor of the whole image).
 UNRATED = "未評価"
-
-
-def rating_tally(ratings: Iterable[str]) -> str:
-    """The ratings of an area's images: 「可 2・不可 1・未評価 3」 (those with none left out; '' for no image)."""
-    counts: dict[str, int] = {}
-    for r in ratings:
-        key = r if r in (GOOD, PART, BAD) else UNRATED
-        counts[key] = counts.get(key, 0) + 1
-    return "・".join(f"{k} {counts[k]}" for k in (GOOD, PART, BAD, UNRATED) if counts.get(k))

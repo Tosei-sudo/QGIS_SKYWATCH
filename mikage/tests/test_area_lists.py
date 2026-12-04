@@ -1,7 +1,7 @@
 """管理番号リスト (core/area_lists.py, 2026-12-04): the lists, who sees them, their 管理番号 saved, and the ratings by area."""
 from mikage.core.area_lists import (
     EVERYONE, NOT_FOUND, PERSONAL, STOPPED, TEAM, AreaIdList, ListedArea, area_rating, check_list, copy_name, delete_list,
-    load_lists, new_list, parse_ids, problems_text, rating_tally, resolve, save_ids, save_list, share_of, visible_where,
+    load_lists, new_list, parse_ids, problems_text, resolve, save_ids, save_list, share_of, visible_where,
 )
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
@@ -122,5 +122,3 @@ def test_rating_by_area():
     whole = area_rating(rows, "NA-000001", "東京湾")
     assert whole.rating == "不可" and whole.whole and whole.text == "不可（画像全体）"
     assert area_rating(None, "NA-000101").text == ""
-    assert rating_tally(["可", "可", "", "不可", "可"]) == "可 3・不可 1・未評価 1"
-    assert rating_tally([]) == ""
