@@ -62,6 +62,7 @@ from .obs_tool import ObservationTool
 from .row_buttons import RowButtons
 from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
+from .obs_dock.lineup import LineupPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
 from .obs_dock.building import BuildingPart
@@ -79,7 +80,7 @@ from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
@@ -472,12 +473,18 @@ class ObservationDock(
         emphasize(self.carry_all_button, LIGHT)
         self.absent_all_button = self._button(tr("すべて消失"), tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
                                               self.absent_all)
+        # 自動位置補正 (tsudo 2026-12-05): the image moved under the things of the images before (ui/obs_dock/lineup.py).
+        self.lineup_button = self._button(tr("自動位置補正"), tr(
+            "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
+            "補正基準: 前後の画像のモノと AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
+            "戻すにはメッセージの「元に戻す」"), self.auto_lineup)
         self.absent_inside_button = self._button("", tr("確認範囲内で記録のない前後の画像のモノを、この画像での消失として一括記録"), self.absent_inside)
         self.unseen_inside_button = self._button("", tr("不可範囲内で記録のない前後の画像のモノを、この画像で「不可」として一括記録"),
                                                  self.mark_unseen)
         row.addWidget(self.carry_label, 1)
         row.addWidget(self.carry_all_button)
         row.addWidget(self.absent_all_button)
+        row.addWidget(self.lineup_button)
         b.addLayout(row)
         row = QHBoxLayout()
         row.addStretch(1)

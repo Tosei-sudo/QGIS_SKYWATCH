@@ -2157,6 +2157,7 @@
     "              QLabel",
     "              QPushButton 「すべて継続」",
     "              QPushButton 「すべて消失」",
+    "              QPushButton 「自動位置補正」",
     "              QPushButton",
     "              QPushButton",
     "              ManyPanel 「見本で記録」 (hidden)",

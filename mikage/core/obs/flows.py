@@ -224,10 +224,15 @@ def carried_places(records: Iterable[Observation]) -> set[str]:
     A record placed on its image (clicked, moved, measured, an AI result) is
     elsewhere: its pixel is where it was put on the picture.
     """
+    return set(carried_from(records))
+
+
+def carried_from(records: Iterable[Observation]) -> dict[str, str]:
+    """{the id of a record whose place was carried (carried_places): the image it was carried from (the earliest record there)}."""
     by_thing: dict[str, list[Observation]] = {}
     for o in records:
         by_thing.setdefault(o.object_id, []).append(o)
-    out: set[str] = set()
+    out: dict[str, str] = {}
     for rows in by_thing.values():
         if len(rows) < 2:
             continue
@@ -235,9 +240,10 @@ def carried_places(records: Iterable[Observation]) -> set[str]:
         for i, o in enumerate(rows):
             if o.deleted_at is not None:
                 continue
-            if any(e.image_id != o.image_id and abs(e.lon - o.lon) <= SAME_PLACE and abs(e.lat - o.lat) <= SAME_PLACE
-                   for e in rows[:i]):
-                out.add(o.id)
+            e = next((e for e in rows[:i] if e.image_id != o.image_id and abs(e.lon - o.lon) <= SAME_PLACE
+                      and abs(e.lat - o.lat) <= SAME_PLACE), None)
+            if e is not None:
+                out[o.id] = e.image_id
     return out
 
 

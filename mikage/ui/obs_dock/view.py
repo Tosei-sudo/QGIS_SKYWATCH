@@ -110,6 +110,8 @@ class ViewPart:
         objects = self._once("flows", book.flows)
         taxa = self._once("taxonomy", book.taxonomy)
         every = len([o for o in here if o.deleted_at is None])
+        # 「自動位置補正」: an image open as a file, with things of the images before (to carry, or carried here).
+        self.lineup_button.setVisible(self.can_line_up(image, len(carried), every))
         # What the form offers.
         # Things' names, then the known individuals' (and 「いずも（DDH-183）」 for each other name: chosen, its own name goes in).
         known = []
