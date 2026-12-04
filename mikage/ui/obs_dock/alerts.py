@@ -47,7 +47,7 @@ class AlertsPart:
         reported asked each time), in a task; those notable are said in the
         message bar with 「通報文を作成」.
         """
-        from ...core.obs.api import earlier_query, load_geofences, load_rules, name_places, reported_ids, alert_select as select
+        from ...core.obs.api import earlier_query, load_geofences, load_rules, name_places, reported_times, alert_select as select
         from ...core.obs.api import areas_at, points_of
         from ..alert_dialog import sensor_reader
 
@@ -67,12 +67,13 @@ class AlertsPart:
             else:
                 rules = load_rules(client, s.rules, None) if s.rules else None
                 fences = load_geofences(client, s.geofences, None) if s.geofences else []
-            done = reported_ids(client, s, None, ids=[o.id for o in records]) if s.table else set()
+            # A record reported and changed now (訂正) is said again (the 通報 then writes the format's correctionText).
+            times = reported_times(client, s, None, ids=[o.id for o in records]) if s.table else {}
             # A rule asking how a movable part was before (起立になった): the things' earlier records (a shared store
             # keeps only those read).
             wanted = earlier_query(records, rules) if book.scoped else None
             earlier = book.fetch(wanted) if wanted is not None else []
-            items = select(records, s, rules, fences, levels, done, history=history, earlier=earlier)
+            items = select(records, s, rules, fences, levels, set(times), history=history, earlier=earlier, reported_at=times)
             if items and (s.named_areas or s.countries):
                 # Only for those notable: their squares from the cache (place_cache), the server asked for the others.
                 points = points_of(items)
@@ -108,6 +109,8 @@ class AlertsPart:
             items = [i for i in self._alert_items if i.record.id not in ids] + list(items)
         # What met the rules: the movable parts' change (ブーム 伏せ→起立), else the activity.
         whats = [("・".join(i.parts_met) or i.record.activity) for i in items[:3]]
+        # Reported before and changed now: a 訂正 to report.
+        whats = [(self.tr("訂正") + (f"・{w}" if w else "")) if i.correction else w for i, w in zip(items, whats)]
         names = "・".join(f"{i.record.object_name}（{w}）" if w else i.record.object_name for i, w in zip(items, whats))
         more = self.tr(" 他 {n} 件").format(n=len(items) - 3) if len(items) > 3 else ""
         widget = bar.createMessage(self.tr("注目の記録"), self.tr("通報の条件に合う記録: {r}{m}").format(r=names, m=more))

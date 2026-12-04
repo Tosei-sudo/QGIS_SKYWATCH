@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 from ...core.obs.api import (
     area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
     unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
-    part_changed, path_of,
+    part_changed, path_of, reviews as rv,
 )
 from ...core import edit_stamp
 from ..obs_overlay import UNSEEN_COLOR
@@ -235,7 +235,7 @@ class ViewPart:
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             kind = o.kind + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
             self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
-                       origin_label(o.ai), self._made_by(o), local_time(o.updated_at), ""],
+                       origin_label(o.ai), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
                       waiting=o.id in waiting, sending=o.id in sending, key=f"o:{o.id}")
@@ -276,6 +276,11 @@ class ViewPart:
         item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if ai is not None else None
         if item is not None:
             item.setToolTip(origin_text(ai))
+
+    def _updated(self, o: Observation) -> str:
+        """「更新」 of a row: when, and the 確認の状態 while it is not looked over (tsudo 2026-12-05)."""
+        when = local_time(o.updated_at)
+        return f"{when}・{self.tr(o.review_state)}" if rv.unconfirmed(o) else when
 
     def _made_by(self, o: Observation) -> str:
         """「記録者」 of a row: who made the record, and who changed it last when someone else did."""

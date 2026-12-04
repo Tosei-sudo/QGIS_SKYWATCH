@@ -591,6 +591,10 @@ FROM g;
 --    「海軍 ▸ 艦隊 ▸ 護衛隊群」の「海軍」。上位が台帳にない組織は自分）。ORG_FROM はどこから（記録・モノ・個体・分類）。
 --    台帳から消した組織は組織 ID のまま出る。TBL_ORGANIZATION・TBL_ORG_LINK と、TBL_OBSERVATION の MEMBER_ID・
 --    TBL_TAXONOMY の CLASS_ID を作ってから作る（create_tables.py をもう一度実行。docs/arcgis-dashboards.md「組織の列を足す」）。
+--    確認の状態（2026-12-05）: REVIEW_STATE は記録の確認の状態（作業中・確認待ち・差し戻し・確認済み。空は確認の流れを
+--    入れる前の記録）。REVIEW_LABEL は空なら「確認済み」。SUBMITTED は作業中（担当が完了していない記録）なら 0、ほかは 1。
+--    ダッシュボードの要素は既定で SUBMITTED = 1 に絞る（書き出しと同じ「確認待ち以降」。docs/arcgis-dashboards.md「確認の状態」）。
+--    TBL_OBSERVATION に REVIEW_STATE を足してから作る（create_tables.py をもう一度実行）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
@@ -724,6 +728,9 @@ SELECT
     o.AI_MODEL,
     o.AI_DETECTED_AT,
     o.AI_CONTINUATION,
+    o.REVIEW_STATE,
+    NVL(TO_CHAR(o.REVIEW_STATE), '確認済み')                           AS REVIEW_LABEL,
+    CASE WHEN o.REVIEW_STATE = '作業中' THEN 0 ELSE 1 END              AS SUBMITTED,
     o.SEEN_AT,
     o.JST_DAY - 9 / 24                                                 AS SEEN_DATE,
     TO_CHAR(o.JST_DAY, 'YYYY-MM')                                      AS SEEN_MONTH,
