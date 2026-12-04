@@ -16,6 +16,9 @@ is removed or another project opened, never dropped unasked: tsudo 2026-12-02). 
 one, which waits in the form until it has a name. 管理番号 left empty is given
 on saving (NA-000123); 「管理番号のない n 件に付番…」 numbers the rows from
 before. 「地図に表示」 keeps the areas of interest as the layer 「共有の関心地域」.
+種類 is picked from the settings' `namedAreas.kinds` (tsudo 2026-12-05), its
+English shown beside it and written on saving; 「種類の英語名をそろえる（n 件）…」
+writes it on the rows whose English differs (the list's English changed later).
 """
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
 from ..core.named_areas import (
     AREA_USES, ORG_ROLES, PRIORITY_DEFAULT, PRIORITY_MAX, USE_BOTH, USE_INTEREST, USE_PLACE, OrgArea, alias_text, aliases_of,
-    area_tree, blank_count, category_names, category_tree,
+    area_tree, blank_count, category_names, category_tree, kind_en_differs,
 )
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
@@ -65,7 +68,7 @@ USE_TIPS = {USE_PLACE: "地名だけ（通報・観測記録の場所の名前�
 #: The vertex tool's copy of the shape (taken back into the form).
 EDIT_LAYER = "mikage/orgAreaEditing"
 #: The form's rows on its tab 「詳細」 (the rest on 「基本」).
-DETAIL_ROLES = frozenset({"alias", "id", "parent", "ownerGroup", "priority", "color", "active", "nameEn", "kindEn", "note"})
+DETAIL_ROLES = frozenset({"alias", "id", "parent", "ownerGroup", "priority", "color", "active", "nameEn", "note"})
 
 
 def _local(ms: Optional[int]) -> str:
@@ -165,6 +168,9 @@ class OrgAreasPanel(QWidget):
             ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集できる。メニュー「基礎情報」からも）"), self.open_categories, False),
             ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、最大の番号の次から）"),
              self.number_blanks, False),
+            ("kindEn", self.tr("種類の英語名をそろえる…"),
+             self.tr("種類（英語）が設定ファイルの英語名と違う行を、設定の英語名にする（英語名のない種類・設定にない種類は空）"),
+             self.align_kind_en, False),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -177,7 +183,7 @@ class OrgAreasPanel(QWidget):
         # 「新しい地域」「範囲へ移動」 on the row, the rest in 「その他 ▾」 and the list's right-click
         # (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
-                                    ("selection", None, "request", None, "map", "categories", "number")])
+                                    ("selection", None, "request", None, "map", "categories", "number", "kindEn")])
         for key in ("new", "zoom"):
             flow.addWidget(self.buttons[key])
         flow.addWidget(self.more.button)
@@ -253,8 +259,18 @@ class OrgAreasPanel(QWidget):
         for u in AREA_USES:
             self.use.addItem(u, u)
             self.use.setItemData(self.use.count() - 1, self.tr(USE_TIPS[u]), Qt.ItemDataRole.ToolTipRole)
-        self.kind = row("kind", "種類", QComboBox(), self.tr("階層の管理（都道府県・市町村・港・施設など）。通報の placeKinds にも使う"))
-        self.kind.setEditable(True)
+        # 種類: picked from the settings' list (tsudo 2026-12-05), its English beside it (written on saving).
+        kind_row = QWidget()
+        kind_layout = QHBoxLayout(kind_row)
+        kind_layout.setContentsMargins(0, 0, 0, 0)
+        self.kind = QComboBox()
+        self.kind_en = plain_label(QLabel())
+        self.kind_en.setStyleSheet("color: #6b7280")
+        self.kind_en.setToolTip(self.tr("種類（英語）。設定ファイルの英語名が保存で入る（なければ空）"))
+        kind_layout.addWidget(self.kind, 1)
+        kind_layout.addWidget(self.kind_en)
+        row("kind", "種類", kind_row, self.tr("階層の管理（都道府県・市町村・港・施設など）。設定ファイルの namedAreas.kinds から選ぶ。"
+                                             "通報の placeKinds にも使う"))
         self.category = row("category", "カテゴリー", QComboBox(), self.tr("地域のカテゴリー（「カテゴリー…」で追加・変更）"))
         country_row = QWidget()
         country_layout = QHBoxLayout(country_row)
@@ -280,7 +296,6 @@ class OrgAreasPanel(QWidget):
         self.color.setNoColorString(self.tr("カテゴリーの色"))
         self.active = row("active", "有効", QCheckBox(self.tr("使用中")), self.tr("外すと関心地域・地名のどちらにも使わない（行は残る）"))
         self.name_en = row("nameEn", "英語名", QLineEdit())
-        self.kind_en = row("kindEn", "種類（英語）", QLineEdit())
         self.memo = row("note", "メモ", QPlainTextEdit())
         self.memo.setMaximumHeight(60)
         shape_row = QWidget()
@@ -312,12 +327,12 @@ class OrgAreasPanel(QWidget):
             shape_buttons.addWidget(b)
         shape_layout.addLayout(shape_buttons)
         row("shape", "形", shape_row)
-        for w in (self.name, self.kana, self.alias, self.area_id, self.name_en, self.kind_en):
+        for w in (self.name, self.kana, self.alias, self.area_id, self.name_en):
             w.textEdited.connect(lambda _t: self._form_edited())
         self.name.returnPressed.connect(self.save)
-        for w in (self.use, self.category):
+        for w in (self.use, self.kind, self.category):
             w.currentIndexChanged.connect(lambda _i: self._form_edited())
-        for w in (self.kind, self.country, self.parent_area, self.owner_group):
+        for w in (self.country, self.parent_area, self.owner_group):
             w.editTextChanged.connect(lambda _t: self._form_edited())
             w.currentIndexChanged.connect(lambda _i: self._form_edited())
         self.priority.valueChanged.connect(lambda _v: self._form_edited())
@@ -347,17 +362,26 @@ class OrgAreasPanel(QWidget):
         self.form.setVisible(False)
 
     def _fill_choices(self) -> None:
-        """The form's lists: kinds, categories, countries, areas and groups as read."""
+        """The form's lists: kinds (the settings'), categories, countries, areas and groups as read."""
         areas = self.book.areas or []
-        for combo, values in ((self.kind, sorted({a.kind for a in areas if a.kind})),
-                              (self.owner_group, sorted({*(a.owner_group for a in areas if a.owner_group), *self.group_names}))):
-            text = combo.currentText()
-            combo.blockSignals(True)
-            combo.clear()
-            combo.addItem("")
-            combo.addItems(values)
-            combo.setEditText(text)
-            combo.blockSignals(False)
+        self.kind.blockSignals(True)
+        chosen = self.kind.currentData()
+        self.kind.clear()
+        self.kind.addItem(self.tr("（なし）"), "")
+        s = self.settings
+        for k in (s.kinds if s is not None else ()):
+            self.kind.addItem(k.name, k.name)
+            if k.en:
+                self.kind.setItemData(self.kind.count() - 1, k.en, Qt.ItemDataRole.ToolTipRole)
+        self._show_kind(chosen or "")
+        self.kind.blockSignals(False)
+        text = self.owner_group.currentText()
+        self.owner_group.blockSignals(True)
+        self.owner_group.clear()
+        self.owner_group.addItem("")
+        self.owner_group.addItems(sorted({*(a.owner_group for a in areas if a.owner_group), *self.group_names}))
+        self.owner_group.setEditText(text)
+        self.owner_group.blockSignals(False)
         self.category.blockSignals(True)
         chosen = self.category.currentData()
         self.category.clear()
@@ -398,6 +422,20 @@ class OrgAreasPanel(QWidget):
             return str(combo.itemData(i))
         return text.split()[0] if text else ""
 
+    def _show_kind(self, value: str) -> None:
+        """Chooses the 種類 `value`; one not in the settings' list is kept as 「X（設定にない）」 (saved as it is when not changed)."""
+        i = self.kind.findData(value)
+        if i < 0:
+            self.kind.addItem(self.tr("{k}（設定にない）").format(k=value), value)
+            i = self.kind.count() - 1
+        self.kind.setCurrentIndex(i)
+        self._show_kind_en()
+
+    def _show_kind_en(self) -> None:
+        """The chosen 種類's English as saving writes it (the settings'; nothing for one without)."""
+        s = self.settings
+        self.kind_en.setText(s.kind_en(self.kind.currentData() or "") if s is not None else "")
+
     @staticmethod
     def _show_code(combo: QComboBox, value: str) -> None:
         i = combo.findData(value) if value else 0
@@ -418,7 +456,7 @@ class OrgAreasPanel(QWidget):
         saved = area.oid is not None
         self.form.setTitle(self.tr("「{name}」の編集").format(name=area.name) if saved else self.tr("新しい共有の関心地域"))
         widgets = (self.name, self.kana, self.alias, self.area_id, self.use, self.kind, self.category, self.country, self.parent_area,
-                   self.owner_group, self.priority, self.color, self.active, self.name_en, self.kind_en, self.memo)
+                   self.owner_group, self.priority, self.color, self.active, self.name_en, self.memo)
         for w in widgets:
             w.blockSignals(True)
         self.name.setText(area.name)
@@ -426,7 +464,7 @@ class OrgAreasPanel(QWidget):
         self.alias.setText(alias_text(area.aliases))
         self.area_id.setText(area.id)
         self.use.setCurrentIndex(max(0, self.use.findData(area.use)))
-        self.kind.setEditText(area.kind)
+        self._show_kind(area.kind)
         self.category.setCurrentIndex(max(0, self.category.findData(area.category)))
         if area.category and self.category.findData(area.category) < 0:
             self.category.addItem(self.tr("{id}（カテゴリーの表にない）").format(id=area.category), area.category)
@@ -441,7 +479,6 @@ class OrgAreasPanel(QWidget):
             self.color.setToNoColor()
         self.active.setChecked(area.active)
         self.name_en.setText(area.name_en)
-        self.kind_en.setText(area.kind_en)
         self.memo.setPlainText(area.note)
         for w in widgets:
             w.blockSignals(False)
@@ -461,24 +498,25 @@ class OrgAreasPanel(QWidget):
         colour = self.color.color()
         return replace(
             d, name=self.name.text().strip(), kana=self.kana.text().strip(), aliases=aliases_of(self.alias.text()),
-            id=self.area_id.text().strip(), use=self.use.currentData() or USE_PLACE, kind=self.kind.currentText().strip(),
+            id=self.area_id.text().strip(), use=self.use.currentData() or USE_PLACE, kind=self.kind.currentData() or "",
             category=self.category.currentData() or "", country=self._code(self.country), parent=self._code(self.parent_area),
             owner_group=self.owner_group.currentText().strip(), priority=self.priority.value() or None,
             color=colour.name() if colour.isValid() and colour.alpha() > 0 else "", active=self.active.isChecked(),
-            name_en=self.name_en.text().strip(), kind_en=self.kind_en.text().strip(), note=self.memo.toPlainText().strip())
+            name_en=self.name_en.text().strip(), note=self.memo.toPlainText().strip())
 
     def _form_edited(self) -> None:
         if self.draft is None:
             return
         self.draft = self._read_form()
         self.problem.setText("")
+        self._show_kind_en()
         self._count_detail()
         self._update_buttons()
 
     def _count_detail(self) -> None:
         """「詳細」 named with how many are filled in there (the inactive switch counts when off)."""
         n = sum(bool(t) for t in (self.alias.text().strip(), self.area_id.text().strip(), self.parent_area.currentText().strip(),
-                                  self.owner_group.currentText().strip(), self.name_en.text().strip(), self.kind_en.text().strip(),
+                                  self.owner_group.currentText().strip(), self.name_en.text().strip(),
                                   self.memo.toPlainText().strip()))
         colour = self.color.color()
         n += (self.priority.value() > 0) + (colour.isValid() and colour.alpha() > 0) + (not self.active.isChecked())
@@ -794,12 +832,19 @@ class OrgAreasPanel(QWidget):
         self.buttons["number"].setVisible(editing and blanks > 0)
         self.buttons["number"].setText(self.tr("管理番号のない {n} 件に付番…").format(n=blanks))
         self.buttons["number"].setEnabled(idle)
+        differ = (len(kind_en_differs(self.book.areas or [], s))
+                  if ready and all(r in s.areas.fields and s.areas.fields[r] in self.book.list.fields for r in ("kind", "kindEn")) else 0)
+        self.buttons["kindEn"].setVisible(editing and differ > 0)
+        self.buttons["kindEn"].setText(self.tr("種類の英語名をそろえる（{n} 件）…").format(n=differ))
+        self.buttons["kindEn"].setEnabled(idle)
         self.reload_button.setEnabled(s is not None and not self.book.loading)
         self.form.setVisible(self.draft is not None)
         if self.book.list is not None and s is not None:
             have = self.book.list.fields
             for role, (label, widget) in self.rows.items():
                 on = role in ("shape",) or (role in s.areas.fields and s.areas.fields[role] in have)
+                if role == "kind":
+                    on = on and bool(s.kinds)  # 種類 is picked from the settings' list only
                 label.setVisible(on)
                 widget.setVisible(on)
         self.save_button.setVisible(editing)
@@ -999,6 +1044,31 @@ class OrgAreasPanel(QWidget):
             self._update_buttons()
 
         self.book.number_blanks(done, failed)
+
+    def align_kind_en(self, ask: bool = True) -> None:
+        s = self.settings
+        n = len(kind_en_differs(self.book.areas or [], s)) if s is not None else 0
+        if not n or self._saving:
+            return
+        if ask and not ask_no(self, self.tr("種類の英語名をそろえる"), self.tr(
+                "種類（英語）が設定ファイルの英語名と違う {n} 件を、設定の英語名にする（英語名のない種類・設定にない種類は空。"
+                "通報の placeKind.en に出る）").format(n=n), yes=self.tr("そろえる")):
+            return
+        self._saving = True
+        self.say(self.tr("種類の英語名をそろえています…"))
+        self._update_buttons()
+
+        def done(count: int, problems: list) -> None:
+            self._saving = False
+            self.say(self.tr("{n} 件の種類の英語名をそろえた").format(n=count) + ("。" + " / ".join(problems[:3]) if problems else ""))
+            self._update_buttons()
+
+        def failed(message: str) -> None:
+            self._saving = False
+            self.say(self.tr("種類の英語名をそろえられない: {m}").format(m=message))
+            self._update_buttons()
+
+        self.book.align_kind_en(done, failed)
 
     def country_from_shape(self) -> None:
         d, s = self.draft, self.settings

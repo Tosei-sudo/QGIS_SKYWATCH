@@ -24,7 +24,7 @@ from qgis.PyQt.QtGui import QColor
 
 from ..core.named_areas import (
     DEFAULT_COLOR, AreaCategory, AreaList, NamedAreaSettings, OrgArea, area_color, area_sort_key, category_counts,
-    areas_at, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
+    align_kind_en, areas_at, delete_categories, load_areas, number_blanks, read_shapes, rename_category_in_areas, save_area,
     save_category, settings_for,
 )
 from .area_parts import area_geometry
@@ -245,6 +245,22 @@ class OrgAreaBook(QObject):
             self.load(lambda: done(n, problems))
 
         self._start("管理番号の付番", work, finished, failed)
+
+    def align_kind_en(self, done: Callable[[int, list], None], failed: Callable[[str], None]) -> None:
+        """Writes KIND_EN as the settings' English of each row's 種類, then reads the rows again."""
+        s = self.settings
+        if s is None:
+            return
+        client, token = self.context.esri(), self._token(s.areas)
+
+        def work(task):
+            return align_kind_en(client, s, token, task.isCanceled)
+
+        def finished(result) -> None:
+            n, problems = result
+            self.load(lambda: done(n, problems))
+
+        self._start("種類の英語名をそろえる", work, finished, failed)
 
     def save_category(self, category: AreaCategory, original: Optional[AreaCategory], done: Callable[[AreaCategory, int], None],
                       failed: Callable[[str], None]) -> None:

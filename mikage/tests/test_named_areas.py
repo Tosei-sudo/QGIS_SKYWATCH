@@ -1,12 +1,15 @@
 """共有の関心地域 (2026-11-24): the named area layer's new attributes, 管理番号 given on saving, and the categories."""
+from dataclasses import replace
+
 import pytest
 
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
 from mikage.core.named_areas import (
-    USE_BOTH, USE_INTEREST, USE_PLACE, AreaCategory, OrgArea, aliases_of, area_color, area_use_of, category_counts,
-    category_order_changes, category_tree, check_area, check_category, delete_categories, duplicate_ids, load_areas, next_number,
-    number_blanks, rename_category_in_areas, save_area, save_category, section_lines, settings_for,
+    USE_BOTH, USE_INTEREST, USE_PLACE, AreaCategory, AreaKind, OrgArea, aliases_of, align_kind_en, area_color, area_use_of,
+    category_counts, category_order_changes, category_tree, check_area, check_category, delete_categories, duplicate_ids,
+    kind_en_differs, load_areas, make_area, next_number, number_blanks, rename_category_in_areas, save_area, save_category,
+    section_lines, settings_for,
 )
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS, named_areas_of_features
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -137,6 +140,58 @@ def test_every_row_without_a_number_is_numbered():
     ids = {r["attributes"]["NAME"]: r["attributes"]["NAMED_AREA_ID"] for r in areas.rows}
     assert ids["長浦港"] == "NA-000102" and ids["旧地名"] == "NA-000103"
     assert number_blanks(client, s) == (0, [])
+
+
+KINDS = [{"name": "海域", "en": "Sea area"}, {"name": "港", "en": "Port"}, "施設"]
+
+
+def test_kinds_are_read_from_the_settings_in_order():
+    """種類 from namedAreas.kinds (tsudo 2026-12-05): "施設" or { "name", "en" }, the English empty when not written."""
+    c, problems = parse_config({"namedAreas": {"url": AREAS, "kinds": KINDS}})
+    s = c.named_areas
+    assert problems == [] and s.kinds == (AreaKind("海域", "Sea area"), AreaKind("港", "Port"), AreaKind("施設"))
+    assert s.kind_names() == ["海域", "港", "施設"]
+    assert s.kind_en("港") == "Port" and s.kind_en(" 港 ") == "Port" and s.kind_en("施設") == "" and s.kind_en("湾") == ""
+    assert parse_config({"namedAreas": AREAS})[0].named_areas.kinds == ()
+    c, problems = parse_config({"namedAreas": {"url": AREAS, "kinds": ["港", {"name": "港"}, {"en": "x"}, 3, {"name": "湾", "en": 1, "a": 1}]}})
+    assert c.named_areas.kind_names() == ["港", "湾"] and c.named_areas.kind_en("湾") == ""
+    assert len(problems) == 5 and any("重なって" in p for p in problems) and any("kinds[4].a" in p for p in problems)
+    c, problems = parse_config({"namedAreas": {"url": AREAS, "kinds": "港"}})
+    assert c.named_areas.kinds == () and len(problems) == 1
+
+
+def test_kind_en_is_the_settings_english_on_saving():
+    """「英名の方は、コンフィグに書いてある場合はそれ、無い場合は空白で」."""
+    client, s, areas, _c = setup(kinds=KINDS)
+    ring = box(139.74, 35.30, 139.75, 35.31)["rings"]
+    saved = save_area(client, s, OrgArea(name="岸壁", kind="港", kind_en="typed", rings=ring))
+    assert saved.kind_en == "Port" and areas.rows[-1]["attributes"]["KIND_EN"] == "Port"
+    saved = save_area(client, s, replace(saved, kind="施設"), shape_changed=False)
+    assert saved.kind_en == "" and areas.rows[-1]["attributes"]["KIND_EN"] is None
+    saved = save_area(client, s, replace(saved, kind="湾"), shape_changed=False)  # not in the list: kept, no English
+    assert areas.rows[-1]["attributes"]["KIND"] == "湾" and areas.rows[-1]["attributes"]["KIND_EN"] is None
+    made, there = make_area(client, s, OrgArea(name="参考の海域", kind="海域", rings=ring))
+    assert not there and made.kind_en == "Sea area"
+    # Without the list the plugin leaves KIND_EN as it is.
+    client, s, areas, _c = setup()
+    areas.rows[0]["attributes"]["KIND_EN"] = "Sea"
+    first = load_areas(client, s).areas
+    tokyo = next(a for a in first if a.name == "東京湾")
+    save_area(client, s, replace(tokyo, note="メモ"), shape_changed=False)
+    assert areas.rows[0]["attributes"]["KIND_EN"] == "Sea" and kind_en_differs(first, s) == []
+
+
+def test_rows_whose_english_differs_are_aligned():
+    client, s, areas, _c = setup(kinds=KINDS)
+    areas.rows[0]["attributes"]["KIND_EN"] = "Sea"  # 東京湾 海域: not the list's
+    areas.rows[1]["attributes"]["KIND_EN"] = "Port"  # 横須賀港 港: already so
+    areas.rows[3]["attributes"].update({"KIND": "昔の種類", "KIND_EN": "old"})  # not in the list: emptied
+    got = load_areas(client, s).areas
+    assert sorted(a.name for a in kind_en_differs(got, s)) == ["旧地名", "東京湾"]
+    assert align_kind_en(client, s) == (2, [])
+    en = {r["attributes"]["NAME"]: r["attributes"].get("KIND_EN") for r in areas.rows}
+    assert en == {"東京湾": "Sea area", "横須賀港": "Port", "長浦港": None, "旧地名": None}
+    assert kind_en_differs(load_areas(client, s).areas, s) == [] and align_kind_en(client, s) == (0, [])
 
 
 def test_checks_before_saving():

@@ -17,6 +17,11 @@ OWNER_GROUP (a 依頼グループ), 重要度 PRIORITY (1–1000, 500 when empty
 requests), 色 COLOR (the category's when empty), メモ NOTE, 有効 ACTIVE and
 the English NAME_EN and KIND_EN.
 
+種類 is picked from the settings' list (`namedAreas.kinds`, tsudo 2026-12-05:
+「コンフィグから選択性に」), never typed; KIND_EN is that list's English of
+the 種類 written on saving, empty when it has none (「コンフィグに書いてある場合は
+それ、無い場合は空白で」). Without the list the plugin leaves both as they are.
+
 Everyone may edit the areas and the categories (tsudo 11:20Z: no role).
 
 管理番号 is given when a row has none (tsudo 11:52Z: every row, NA-000123):
@@ -43,7 +48,7 @@ from .util import is_color, is_number, is_record, js_string, ms_of
 
 __all__ = [
     "AREA_USES", "USE_BOTH", "USE_INTEREST", "USE_PLACE", "area_use_of",
-    "AreaCategory", "NamedAreaSettings", "OrgArea", "AreaList",
+    "AreaCategory", "AreaKind", "NamedAreaSettings", "OrgArea", "AreaList",
 ]
 
 #: The category table's attributes by role.
@@ -111,6 +116,13 @@ def priority_of(value: Any) -> Optional[int]:
 
 
 @dataclass(frozen=True)
+class AreaKind:
+    """One 種類 of `namedAreas.kinds`: its name (KIND) and its English (KIND_EN; "" when not written)."""
+    name: str
+    en: str = ""
+
+
+@dataclass(frozen=True)
 class NamedAreaSettings:
     """
     Where the named areas are (`namedAreas` of the settings file, else the
@@ -124,6 +136,16 @@ class NamedAreaSettings:
     label: str = DEFAULT_LABEL
     #: Whether the settings file has `namedAreas` itself (False: alertReports' or observationExports' layer).
     own: bool = True
+    #: The 種類 to pick from, in order (`namedAreas.kinds`; none: the 種類 is not edited).
+    kinds: tuple[AreaKind, ...] = ()
+
+    def kind_names(self) -> list[str]:
+        return [k.name for k in self.kinds]
+
+    def kind_en(self, kind: str) -> str:
+        """The English of a 種類 (KIND_EN): the list's, "" for a 種類 without one or not in the list."""
+        k = kind.strip()
+        return next((x.en for x in self.kinds if x.name == k), "")
 
     def id_text(self, number: int) -> str:
         return f"{self.id_prefix}{number:0{self.id_digits}d}"
@@ -137,15 +159,49 @@ class NamedAreaSettings:
         return int(rest) if rest.isdigit() else None
 
 
-_KEYS = ("url", "fields", "where", "categories", "countries", "idPrefix", "idDigits", "label")
+_KEYS = ("url", "fields", "where", "categories", "countries", "idPrefix", "idDigits", "label", "kinds")
+
+
+def kinds_of(value: Any, at: str, problems: list[str]) -> tuple[AreaKind, ...]:
+    """`namedAreas.kinds`: the 種類 in order, each "施設" or { "name": "港", "en": "Port" }."""
+    if value in (None, False):
+        return ()
+    if not isinstance(value, list):
+        problems.append(f'{at} は種類の配列（"施設" か {{ "name": "港", "en": "Port" }}）')
+        return ()
+    out: list[AreaKind] = []
+    for i, v in enumerate(value):
+        here = f"{at}[{i}]"
+        if isinstance(v, str):
+            name, en = v, ""
+        elif is_record(v):
+            for k in v:
+                if k not in ("name", "en"):
+                    problems.append(f"{here}.{k} は使用できないキー（name・en）")
+            name, en = v.get("name"), v.get("en", "")
+            if en is None:
+                en = ""
+            if not isinstance(en, str):
+                problems.append(f"{here}.en は文字列（英語の種類）")
+                en = ""
+        else:
+            name, en = None, ""
+        if not isinstance(name, str) or not name.strip():
+            problems.append(f'{here} は種類の名前（"施設" か {{ "name": "港", "en": "Port" }}）')
+            continue
+        if any(o.name == name.strip() for o in out):
+            problems.append(f"{here} の「{name.strip()}」が重なっている")
+            continue
+        out.append(AreaKind(name.strip(), en.strip()))
+    return tuple(out)
 
 
 def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAreaSettings]:
     """
     `namedAreas`: the named area layer's URL, or `{ "url", "fields", "where",
-    "categories", "countries", "idPrefix", "idDigits", "label" }`
-    (`categories` the TBL_AREA_CATEGORY table, `countries` TBL_COUNTRY);
-    None when it cannot be used.
+    "categories", "countries", "idPrefix", "idDigits", "label", "kinds" }`
+    (`categories` the TBL_AREA_CATEGORY table, `countries` TBL_COUNTRY,
+    `kinds` the 種類 to pick from); None when it cannot be used.
     """
     at = "namedAreas"
     if isinstance(value, str):
@@ -176,7 +232,8 @@ def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAre
     if label is not None and not (isinstance(label, str) and label.strip()):
         problems.append(f"{at}.label は文字列で指定（カードの見出し）")
     return NamedAreaSettings(areas=areas, categories=categories, countries=countries, id_prefix=prefix, id_digits=digits,
-                             label=label.strip() if isinstance(label, str) and label.strip() else DEFAULT_LABEL)
+                             label=label.strip() if isinstance(label, str) and label.strip() else DEFAULT_LABEL,
+                             kinds=kinds_of(value.get("kinds"), f"{at}.kinds", problems))
 
 
 def settings_for(config: Any) -> Optional[NamedAreaSettings]:
@@ -642,6 +699,8 @@ def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, to
     problems = check_area(area, same_id(client, source, area.id, token) if area.id.strip() else [], settings)
     if problems:
         raise ValueError("、".join(problems))
+    if settings.kinds:
+        area = replace(area, kind_en=settings.kind_en(area.kind))
     attributes = _values(area, source, types, info.field_lengths)
     feature: dict[str, Any] = {"attributes": attributes}
     if area.oid is None or shape_changed:
@@ -733,6 +792,55 @@ def number_blanks(client: EsriClient, settings: NamedAreaSettings, token: Option
     dup = duplicate_ids(ids_in_use(client, source, token))
     if dup:
         problems.append("管理番号が重なっている: " + "、".join(dup[:5]) + ("…" if len(dup) > 5 else ""))
+    return done, problems
+
+
+def kind_en_differs(areas: Iterable[OrgArea], settings: NamedAreaSettings) -> list[OrgArea]:
+    """The rows whose KIND_EN is not the settings' English of their 種類 (none without `kinds`)."""
+    if not settings.kinds:
+        return []
+    return [a for a in areas if a.oid is not None and a.kind_en != settings.kind_en(a.kind)]
+
+
+def align_kind_en(client: EsriClient, settings: NamedAreaSettings, token: Optional[str] = None,
+                  cancelled: Optional[Callable[[], bool]] = None) -> tuple[int, list[str]]:
+    """
+    Writes KIND_EN of every row (of the settings' `where`) whose English is
+    not the settings' for its 種類 (empty for a 種類 without one or not in
+    the list); how many, and why some were not.
+    """
+    source = settings.areas
+    f = source.fields
+    info = _layer(client, source, token)
+    if not settings.kinds:
+        return 0, []
+    for role in ("kind", "kindEn"):
+        if role not in f or f[role] not in info.field_types:
+            raise EsriError(f"地名のレイヤーに{'種類' if role == 'kind' else '種類（英語）'}の項目がない（管理者に連絡: "
+                            f"namedAreas.fields.{role}）", code="E704")
+    oid_field = info.object_id_field
+    rows = client.query_all(source.url, source.where or "1=1", token, out_fields=f"{oid_field},{f['kind']},{f['kindEn']}",
+                            geometry=False, limit=LIMIT, cancelled=cancelled)
+    length = info.field_lengths.get(f["kindEn"])
+    updates = []
+    for r in rows:
+        a = r.get("attributes") or {}
+        if not is_number(a.get(oid_field)):
+            continue
+        want = settings.kind_en(_text(a.get(f["kind"])))
+        if _text(a.get(f["kindEn"])) != want:
+            value = want[:length] if length else want
+            updates.append({"attributes": {oid_field: int(a[oid_field]), f["kindEn"]: fit_value(value or None, info.field_types[f["kindEn"]])}})
+    done, problems = 0, []
+    for k in range(0, len(updates), 100):
+        if cancelled and cancelled():
+            break
+        result = client.apply_edits(source.url, updates=updates[k:k + 100], token=token)
+        for r in result.update_results:
+            if r.get("success"):
+                done += 1
+            else:
+                problems.append(f"#{r.get('objectId')}: " + ((r.get("error") or {}).get("description") or "更新失敗"))
     return done, problems
 
 

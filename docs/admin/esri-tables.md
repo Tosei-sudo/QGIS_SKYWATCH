@@ -497,10 +497,10 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `NAME` | 地名 | `String(255)` | 地名・施設名・関心地域の名前 | `name` |
-| `KIND` | 種類 | `String(64)` | 階層の管理（都道府県・市町村・港・施設など。通報の `placeKinds` にも使う） | `kind` |
+| `KIND` | 種類 | `String(64)` | 階層の管理（都道府県・市町村・港・施設など。通報の `placeKinds` にも使う）。プラグインでは設定ファイルの `namedAreas.kinds` から選ぶ | `kind` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で使わない（地名にも関心地域にも） | `active` |
 | `NAME_EN` | 英語名 | `String(255)` | 英語の地名（通報の `place.en`・`places.en`。なくてもよい） | `nameEn` |
-| `KIND_EN` | 種類（英語） | `String(64)` | 英語の種類（通報の `placeKind.en`。なくてもよい） | `kindEn` |
+| `KIND_EN` | 種類（英語） | `String(64)` | 英語の種類（通報の `placeKind.en`。なくてもよい）。プラグインは保存のとき `namedAreas.kinds` のその種類の `en` を入れる（`en` がなければ空。`kinds` を書かなければ変えない） | `kindEn` |
 | `NAMED_AREA_ID` | 管理番号 | `String(255)` | 組織内の管理番号（全体で重ならない。空なら保存時に付番。通報の項目 `place.id`・`places.id`。観測記録の `NAMED_AREA_OBJECTID` はこれではなく `OBJECTID`） | `id` |
 | `AREA_USE` | 用途 | `String(16)` | `地名`・`関心地域`・`両方`（空は `地名`）。`関心地域` だけの行は通報・観測記録の場所の名前に使わない | `use` |
 | `NAME_KANA` | よみがな | `String(255)` | ひらがなの読み（一覧の並べ替えと検索） | `kana` |
