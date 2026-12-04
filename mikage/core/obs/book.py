@@ -23,7 +23,7 @@ from .areas import CheckedArea, area_contains, area_label, box_ring, covering_ar
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .flows import (
-    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_into, carried_places, carry_overs, flow_of, flows, living,
+    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_from, carried_into, carried_places, carry_overs, flow_of, flows, living,
     match_candidates, now_ms,
 )
 from .model import (
@@ -917,6 +917,35 @@ class ObservationBook:
         if info is None:
             return []
         return carry_overs(self.records, info.ref, self.inside() if info is self.current else None)
+
+    def lineup_things(self) -> tuple[list[tuple[Observation, str]], list[Observation]]:
+        """
+        自動位置補正 on this image: (the things where they stood in the images
+        before, each once with the image it stood there in: the records
+        carried into this one (継続・すべて継続, present) and the things that
+        may still be here (白抜きの印) but in a checked or unseen area; the
+        records placed on this image by hand (clicked, moved; not carried):
+        they lie on the picture, so they move with it if the person says).
+        """
+        image = self.current
+        if image is None:
+            return [], []
+        here = [o for o in self.records if o.image_id == image.id and o.deleted_at is None]
+        source = carried_from(self.records)
+        things: list[tuple[Observation, str]] = []
+        seen: set[str] = set()
+        for o in here:
+            if o.id in source and o.present and o.object_id not in seen:
+                things.append((o, source[o.id]))
+                seen.add(o.object_id)
+        carried = self.carried()
+        left = {id(c) for c in self.inside_carried(carried)} | {id(c) for c in self.unseen_carried(carried)}
+        for c in carried:
+            if id(c) not in left and c.source.present and c.source.object_id not in seen:
+                things.append((c.source, c.source.image_id))
+                seen.add(c.source.object_id)
+        placed = [o for o in here if o.id not in source]
+        return things, placed
 
     def inside_carried(self, carried: Optional[list[CarryOver]] = None) -> list[CarryOver]:
         """

@@ -106,7 +106,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         roots_by_person, TakenError, work_state,
     )
     from .self_check import CHECK_LABELS, CheckResult, CheckSettings, Finding as CheckFinding, check_image, conflicts_with
-    from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, continuations
+    from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, class_relation, continuations
+    from . import lineup
     from .export import file_name_of
     from .handover import (
         HOUR_MS, HandoverData, handover_text, write_file as handover_write_file, keep_memo, last_memo, open_requests,
@@ -618,7 +619,7 @@ __all__ = [
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
     "HandoverData", "IMAGE_TIME_ORIGINS", "ImageRow", "MineFilter", "OBJECT_LAYERS", "SATELLITE_ORIGINS",
     "SimilarFound", "SizeCandidate", "size_candidate_text", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
-    "changed_by_other", "continuations", "file_name_of", "gray_of", "half_sizes", "handover_text",
+    "changed_by_other", "class_relation", "continuations", "lineup", "file_name_of", "gray_of", "half_sizes", "handover_text",
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
     "object_keys",
