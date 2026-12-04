@@ -280,7 +280,7 @@ class TablePart:
         if book is None or not records:
             return None
         # Records of one image: on one's 担当 of it, asked before the window (several images: as a correction, without).
-        if not self.owns(self.image_of_records(records), lambda: self.bulk_edit(records)):
+        if not self.owns(self.image_of_records(records), lambda: self.bulk_edit(records), records=records):
             return None
         things = len({o.object_id for o in records})
         first = records[0]

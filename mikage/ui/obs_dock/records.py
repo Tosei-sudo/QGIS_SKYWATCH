@@ -104,7 +104,7 @@ class RecordsPart:
 
     def remove(self, rows: list[Observation]) -> None:
         # On one image: one's 担当 of it (records of several images at once: as a correction, without).
-        if not self.owns(self.image_of_records(rows), lambda: self.remove(rows)):
+        if not self.owns(self.image_of_records(rows), lambda: self.remove(rows), records=rows):
             return
         self.do(self.tr("記録の削除"), lambda b: b.remove(rows))
 
@@ -404,6 +404,15 @@ class RecordsPart:
         self.say(self.tr("{n} を表示中…").format(n=name or image_id))
         dock.open_image_id(image_id, then=opened, missing=listed)
         return False
+
+    def open_reviews(self):
+        """「記録の確認」: the review queue of the store recorded on (a window of its own, one per session)."""
+        from ..obs_review_dialog import ReviewDialog
+
+        if getattr(self, "_reviews_dialog", None) is None:
+            self._reviews_dialog = ReviewDialog(self, self)
+        self._reviews_dialog.show_again()
+        return self._reviews_dialog
 
     def open_my_records(self):
         """「自分の記録」: the records one made, across the images (a window of its own, one per session)."""

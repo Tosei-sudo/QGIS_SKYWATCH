@@ -16,7 +16,7 @@ import secrets
 import unicodedata
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ..listed_image import ListedImage, rings_of
 from ..util import is_number, is_record, layer_url, words
@@ -25,6 +25,9 @@ from .areas import AreaStoreConfig, area_store_of
 from .parts import PartTableConfig, PartValue, part_table_of, values_of
 from .size_match import DEFAULT_LENGTH_TOLERANCE
 from .taxonomy import DEFAULT_SPEC_FIELDS, SpecField, Taxon, TaxonomyTableConfig, from_kinds, spec_fields_of, taxonomy_of, taxonomy_table_of
+
+if TYPE_CHECKING:
+    from .reviews import ReviewConfig
 
 
 @dataclass
@@ -100,6 +103,9 @@ class Observation:
     #: when the thing's kind is narrowed later from another image (同定: `kind` rewritten on all its records). '' for a
     #: record not saved since (then its `kind`: read_kind_of), a store without it.
     read_kind: str = ""
+    #: 確認の状態 (REVIEW_STATE; tsudo 2026-12-05, 確認の流れ: core/obs/reviews.py): 作業中・確認待ち・差し戻し・確認済み;
+    #: '' kept before the reviews (taken as 確認済み) or a store without them.
+    review_state: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -150,6 +156,7 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     "memberId": "MEMBER_ID",
     #: 判読の種別 (2026-12-05): optional, like CLASS_ID; empty for older records (tools/arcgis/obs_quality_migrate.py fills them).
     "readKind": "READ_KIND",
+    "reviewState": "REVIEW_STATE",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",
@@ -333,6 +340,8 @@ class ObservationStoreConfig:
     refresh_minutes: Optional[float] = None
     #: The table of the records' parts (可動部, `parts`: TBL_OBS_PART, one row a part); None: parts are not kept.
     parts: Optional[PartTableConfig] = None
+    #: 確認の流れ (`reviews`: TBL_OBS_REVIEW, core/obs/reviews.py); None: records are not reviewed.
+    reviews: Optional["ReviewConfig"] = None
 
 
 _COLOR = re.compile(r"^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%]+\))$", re.IGNORECASE)
@@ -398,6 +407,14 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
     if parts is not None and parts.url == layer_url(url):
         problems.append(f"{at}.parts は観測記録とは別のレイヤーで指定")
         parts = None
+    reviews = None
+    if value.get("reviews") is not None:
+        from .reviews import review_table_of
+
+        reviews = review_table_of(value["reviews"], problems, f"{at}.reviews")
+        if reviews is not None and reviews.url == layer_url(url):
+            problems.append(f"{at}.reviews は観測記録とは別のテーブルで指定")
+            reviews = None
     levels = confidences_of(value["confidences"], problems, f"{at}.confidences") if "confidences" in value else None
     areas = area_store_of(value["areas"], problems, f"{at}.areas") if "areas" in value else None
     mapped = dict(DEFAULT_OBSERVATION_FIELDS)
@@ -430,6 +447,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
         taxonomy_table=table,
         refresh_minutes=float(refresh) if refresh is not None else None,
         parts=parts,
+        reviews=reviews,
     )
 
 

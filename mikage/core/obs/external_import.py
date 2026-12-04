@@ -513,11 +513,23 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
     rows = [o.record for o in outcomes if o.action in (NEW, UPDATE) and o.record is not None]
     if not rows:
         return Saved()
+    reviews = getattr(store, "reviews", None)
+    if reviews is not None:
+        # 確認の流れ (tsudo 2026-12-05): what a system sends waits for a person's review (system × image).
+        from .reviews import WAITING
+
+        rows = [replace(r, review_state=WAITING) for r in rows]
+        by_id = {r.id: r for r in rows}
+        for o in outcomes:
+            if o.record is not None and o.record.id in by_id:
+                o.record = by_id[o.record.id]
     expect = getattr(store, "expect_new", None)
     if expect is not None:
         expect([o.record.id for o in outcomes if o.action == NEW and o.record is not None])
     try:
         store.save(rows)
+        if reviews is not None:
+            _queue_external(reviews, rows)
         return Saved()
     except Exception as error:  # noqa: BLE001 (told on each record; the part that went through is kept)
         done = set(getattr(store, "last_saved", set()))
@@ -534,7 +546,48 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
             else:
                 o.action = ERROR
                 o.reason = f"保存できない（{text}）" + ("。同じファイルをもう一度送ると残りだけ入る" if stopped else "")
+        if reviews is not None:
+            _queue_external(reviews, [r for r in rows if r.id in done])
         return Saved(stopped, text)
+
+
+def _queue_external(reviews: Any, rows: Sequence[Observation]) -> None:
+    """
+    Records a system sent, put in the review queue: one review per system ×
+    image (× day, the records without an image), joined while it waits.
+    Best done: the records are saved whatever happens here.
+    """
+    from .flows import now_ms
+    from .reviews import ASSIGNMENT, WAITING, new_review
+    from datetime import datetime, timezone
+
+    groups: dict[tuple[str, str], list[Observation]] = {}
+    for r in rows:
+        system = (r.ai.layer if r.ai else "") or r.recorded_by or "外部"
+        when = r.image_time or r.created_at or 0
+        key = r.image_id or "day:" + datetime.fromtimestamp(when / 1000, timezone.utc).strftime("%Y-%m-%d")
+        groups.setdefault((system, key), []).append(r)
+    if not groups:
+        return
+    now = now_ms()
+    try:
+        for (system, key), items in groups.items():
+            first = items[0]
+            area_id = f"system:{system}" + ("" if first.image_id else f":{key[4:]}")
+            area_name = f"外部判読 {system}" + ("" if first.image_id else f"・{key[4:]}")
+            open_rows = [r for r in (reviews.of_image(first.image_id) if first.image_id else reviews.find(
+                f"{reviews.config.fields['areaId']} = '{area_id.replace(chr(39), chr(39) * 2)}'"))
+                if r.kind == ASSIGNMENT and r.area_id == area_id and r.state == WAITING]
+            ids = [r.id for r in items]
+            if open_rows:
+                r = open_rows[0]
+                review = replace(r, record_ids=tuple(dict.fromkeys([*r.record_ids, *ids])))
+            else:
+                review = new_review(ASSIGNMENT, image_id=first.image_id, image_name=first.image_name, area_id=area_id, area_name=area_name,
+                                    subjects=(system,), submitted_at=now, record_ids=tuple(ids))
+            reviews.save([review])
+    except Exception:  # noqa: BLE001
+        return
 
 
 # ---- the result ----------------------------------------------------------------------------------
