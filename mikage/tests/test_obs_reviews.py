@@ -3,6 +3,8 @@
 records' states as saved, a 担当's 完了 put in the queue by image × 地域,
 訂正 and 同定 queued, 確認済み・差し戻し・変更前に戻す, external records.
 """
+import json
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -216,3 +218,66 @@ def test_areas_of_the_records():
     moved = Observation(**{**near1.__dict__, "lon": 139.8, "activity": "航行"})
     assert changed_fields(near1, moved) == {"lon": 139.70, "activity": ""}
     assert restored(moved, changed_fields(near1, moved)) == near1
+
+
+# ---- 通報・書き出し by the state (段階 4) ----------------------------------------------------------
+
+
+def _states() -> list[Observation]:
+    base = dict(image_id="IMG1", image_name="a.tif", image_time=day(1), kind="船舶", activity="停泊", present=True, note="", created_at=day(1),
+                updated_at=day(1))
+    return [Observation(id=i, object_id=f"T{i}", object_name=i, lon=139.7, lat=35.6, review_state=s, **base)
+            for i, s in (("w", "作業中"), ("q", "確認待ち"), ("r", "差し戻し"), ("d", "確認済み"), ("o", ""))]
+
+
+def test_alerts_mark_what_is_not_looked_over_and_leave_a_sure_line_as_before():
+    from mikage.core.obs.alerts import AlertFormat, AlertItem, AlertField, Moment, build_lines
+
+    rows = _states()
+    items = [AlertItem(record=o) for o in rows]
+    default = AlertFormat("既定")
+    lines = build_lines(items, default, Moment(now=day(2)))
+    # 作業中も通報に使う（未確認の印付き）: the mark last, and only on those not looked over.
+    assert [line.endswith("|未確認") for line in lines] == [True, True, True, False, False]
+    assert lines[3].count("|") == lines[0].count("|") - 1
+    own = AlertFormat("独自", fields=[AlertField(source="objectName"), AlertField(source="reviewState"), AlertField(source="unconfirmed")])
+    assert build_lines(items, own, Moment(now=day(2))) == ["w|作業中|未確認", "q|確認待ち|未確認", "r|差し戻し|未確認", "d|確認済み|", "o||"]
+
+
+def test_exports_leave_work_in_progress_out_unless_asked():
+    from mikage.core.obs.csv import observations_csv
+    from mikage.core.obs.export import BUILTIN_JSON, ExportContext, ExportFilter, builtin_formats, items_of, render, select_records
+
+    rows = _states()
+    assert [o.id for o in select_records(rows, ExportFilter())] == ["d", "o", "q", "r"]
+    assert [o.id for o in select_records(rows, ExportFilter(review="sure"))] == ["d", "o"]
+    assert len(select_records(rows, ExportFilter(review="all"))) == 5
+    fmt = next(f for f in builtin_formats() if f.name == BUILTIN_JSON)
+    out = render(items_of(select_records(rows, ExportFilter())), ExportContext(fmt, ExportFilter(), day(3)))
+    data = json.loads(out.text)
+    assert [d["REVIEW_STATE"] for d in data] == ["確認済み", "", "確認待ち", "差し戻し"] and list(data[0])[-1] == "REVIEW_STATE"
+    # The standard CSV: a column while some record has a state (a store without the reviews: as before).
+    head = observations_csv(rows).splitlines()[0]
+    assert head.endswith("継続の判定,確認の状態")
+    assert "確認の状態" not in observations_csv([replace(o, review_state="") for o in rows]).splitlines()[0]
+
+
+def test_a_record_changed_after_it_was_reported_is_taken_again_as_a_correction():
+    # tsudo 2026-12-05: 訂正の場合、通報に、その趣旨の文言（コンフィグで指定）を入れられるように.
+    from mikage.core.obs.alerts import AlertField, AlertFormat, AlertSettings, Moment, alert_format_of, build_lines, select
+
+    rows = [replace(o, review_state="") for o in _states()[3:]]  # d, o: sure, made on day 1
+    fixed = replace(rows[0], updated_at=day(5), activity="航行")
+    settings = AlertSettings(present_only=True)
+    reported = {"d": day(2), "o": day(2)}
+    # Reported, then changed on day 5: taken again (the period by its change), the other not.
+    items = select([fixed, rows[1]], settings, reported=set(reported), start=day(4), end=day(6), reported_at=reported)
+    assert [(i.record.id, i.correction) for i in items] == [("d", True)]
+    assert select([fixed, rows[1]], settings, reported=set(reported), start=day(4), end=day(6)) == []
+    problems = []
+    fmt = alert_format_of({"name": "速報", "correctionText": "【訂正】", "fields": [{"source": "correction", "omitEmpty": True}, "objectName", "activity"]},
+                          problems, "f")
+    assert problems == [] and build_lines(items, fmt, Moment(now=day(6))) == ["【訂正】|d|航行"]
+    assert build_lines(items, AlertFormat("既定"), Moment(now=day(6)))[0].endswith("|訂正")
+    alert_format_of({"name": "x", "correctionText": ""}, problems, "f")
+    assert problems == ["f.correctionText は訂正の行に入れる文字列（「【訂正】」など）で指定"]

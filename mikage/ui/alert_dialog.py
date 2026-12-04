@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QDateTime, Qt
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
@@ -38,11 +39,11 @@ from ..core.obs.api import (
     OBJECT_LAYERS, AlertItem, AlertSettings, LogRow, Moment, build_lines, earlier_query, history_query, layer_key_problems, load_geofences,
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
-    alert_sensor_needs, alert_sensor_note,
+    alert_sensor_needs, alert_sensor_note, alert_corrected, reported_times,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
-from ..core.obs.api import AlertLogRepository, RecordQuery
+from ..core.obs.api import AlertLogRepository, RecordQuery, reviews as rv
 from ..core.time_zone import format_time
 from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label, plain_tip
@@ -106,6 +107,8 @@ class AlertDialog(QDialog):
         self.resize(900, 600)
         self.items: list[AlertItem] = []
         self.log_rows: list[LogRow] = []
+        #: The reported records as they are now (通報後に訂正あり), by id.
+        self.log_records: dict = {}
         #: The rows shown: (record id, the line as made) and the format they were made in.
         self._shown_lines: list[tuple[str, str]] = []
         self._shown_format = ""
@@ -216,8 +219,10 @@ class AlertDialog(QDialog):
         row.addWidget(self.log_button)
         row.addStretch(1)
         g.addLayout(row)
-        self.log_table = QTableWidget(0, 5)
-        self.log_table.setHorizontalHeaderLabels([self.tr("通報日時"), self.tr("フォーマット"), self.tr("通報者"), self.tr("行"), self.tr("観測ID")])
+        self.log_table = QTableWidget(0, 6)
+        self.log_table.setHorizontalHeaderLabels([self.tr("通報日時"), self.tr("フォーマット"), self.tr("通報者"), self.tr("行"), self.tr("観測ID"),
+                                                  self.tr("通報後")])
+        self.log_table.horizontalHeaderItem(5).setToolTip(self.tr("通報した後に記録を直した（訂正あり）・消した（削除あり）"))
         for c in (0, 1, 2):
             self.log_table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.log_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
@@ -370,17 +375,24 @@ class AlertDialog(QDialog):
         def work(_task):
             rules = load_rules(client, s.rules, tokens["rules"]) if s.rules else None
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
-            done = set() if again or not s.table else reported_ids(client, s, tokens["table"]) | held
+            # When each was reported (訂正: changed since, taken again with the format's correctionText).
+            times = reported_times(client, s, tokens["table"]) if s.table else {}
+            done = set() if again else set(times) | held
             period, history, earlier = records, records, []
             if scoped:
                 # A shared store: the records of the period, and those before them around them (for the rarity).
                 period = book.fetch(RecordQuery(basis="image" if by == "imageTime" else "created", start=start, end=end, living=True))
+                if times:
+                    # Those changed in the period (a 訂正 of one reported before, whenever it was made).
+                    have = {o.id for o in period}
+                    period += [o for o in book.fetch(RecordQuery(basis="updated", start=start, end=end, living=True))
+                               if o.id not in have and o.id in times]
                 wanted = history_query(living(period), s.score)
                 history = book.fetch(wanted) if wanted is not None else period
                 # A rule asking how a movable part was before (起立になった): the things' earlier records.
                 wanted = earlier_query(living(period), rules)
                 earlier = book.fetch(wanted) if wanted is not None else []
-            picked = select(period, s, rules, fences, levels, done, start, end, by, history=history, earlier=earlier)
+            picked = select(period, s, rules, fences, levels, done, start, end, by, history=history, earlier=earlier, reported_at=times)
             if ledger is not None:
                 # The buildings meeting a geofence whose state changed in the period (when the change was written).
                 picked = alert_ranked(picked + alert_pick_changes(client, ledger, s, fences, start, end, done, categories=categories))
@@ -451,11 +463,14 @@ class AlertDialog(QDialog):
                 wanted = history_query(records, s.score)
                 history = book.fetch(wanted) if wanted is not None else records
             fences = load_geofences(client, s.geofences, tokens["geofences"]) if s.geofences else []
-            done = reported_ids(client, s, tokens["table"], ids=[o.id for o in records]) | held if s.table else set()
+            times = reported_times(client, s, tokens["table"], ids=[o.id for o in records]) if s.table else {}
+            done = set(times) | held
             points = points_of(records)
             named = areas_at(client, s.named_areas, points, tokens["named_areas"])
             countries = areas_at(client, s.countries, points, tokens["countries"])
             items = manual_items(records, fences, s, levels, history, named, countries)
+            for i in items:
+                i.correction = alert_corrected(i.record, times)
             notes = sensors(client, items) if sensors is not None else []
             return items, done, notes
 
@@ -645,6 +660,13 @@ class AlertDialog(QDialog):
             if item is not None and item.manual:
                 tips.append(self.tr("手動で追加（条件に関係なく通報）"))
                 marks.append(self.tr("手動"))
+            if item is not None and item.correction:
+                marks.append(self.tr("訂正"))
+                tips.append(self.tr("訂正: 通報した後に直した記録（行に「{t}」）").format(t=fmt.correction_text))
+            if item is not None and rv.unconfirmed(item.record):
+                # 確認の流れ (tsudo 2026-12-05): 作業中 records go too, marked.
+                marks.append(self.tr("未確認"))
+                tips.append(self.tr("未確認（{s}）: 記録の確認者がまだ見ていない記録").format(s=item.record.review_state))
             if item is not None and english and item.note_en:
                 check_note = self.translator.checks.get(item.record.note.strip())
                 tips.append(self.tr("備考の英訳（生成 AI）: {e}").format(e=item.note_en) + (self.tr("（確認: {c}）").format(c=check_note) if check_note else ""))
@@ -804,6 +826,7 @@ class AlertDialog(QDialog):
             self.log_button.setEnabled(True)
             self.log_rows = rows
             self._render_log()
+            self._read_log_records(rows)
             self._say(self.tr("通報記録 {n} 件").format(n=len(rows)))
 
         def failed(message: str) -> None:
@@ -812,6 +835,30 @@ class AlertDialog(QDialog):
 
         self.log_button.setEnabled(False)
         run_task(self.tr("通報記録の取得"), lambda _t: repo.load_log(start, end), finished, failed)
+
+    def _read_log_records(self, rows: list[LogRow]) -> None:
+        """The records reported, read now (whether they were changed after: 通報後に訂正あり, tsudo 2026-12-05)."""
+        book = getattr(self.dock, "book", None)
+        ids = sorted({r.obs_id for r in rows if r.obs_id and not r.building_change})
+        if book is None or not ids:
+            return
+
+        def found(records) -> None:
+            self.log_records = {o.id: o for o in records}
+            self._render_log()
+
+        self.dock.do(self.tr("通報した記録の取得"), lambda b: b.read_ids(ids), after=found, failed=lambda _m: None, read=True)
+
+    def after_report(self, row: LogRow) -> str:
+        """「訂正あり」 when the record was changed after it was reported, 「削除あり」 when deleted; '' otherwise."""
+        o = self.log_records.get(row.obs_id)
+        if o is None or row.reported_at is None:
+            return ""
+        if o.deleted_at is not None and o.deleted_at > row.reported_at:
+            return self.tr("削除あり")
+        if o.updated_at is not None and o.updated_at > row.reported_at:
+            return self.tr("訂正あり")
+        return ""
 
     def _shown_log(self) -> list[LogRow]:
         name = self.log_format.currentData() or ""
@@ -824,10 +871,14 @@ class AlertDialog(QDialog):
         for r, row in enumerate(self._shown_log()):
             self.log_table.insertRow(r)
             when = "" if row.reported_at is None or fmt is None else str(format_time(row.reported_at, "%Y-%m-%d %H:%M:%S", fmt.time_zone))
-            for c, v in enumerate((when, row.format, row.reported_by, row.text, row.obs_id)):
+            after = self.after_report(row)
+            for c, v in enumerate((when, row.format, row.reported_by, row.text, row.obs_id, after)):
                 cell = QTableWidgetItem(v)
                 if c == 4 and row.building_change:
                     cell.setToolTip(self.tr("建物の状態の変化（変更 ID）。ダブルクリックで建物ドック"))
+                if c == 5 and after:
+                    cell.setForeground(QColor("#c2410c"))
+                    cell.setToolTip(self.tr("通報した後に記録が変わった。いまの記録はダブルクリックで"))
                 self.log_table.setItem(r, c, cell)
 
     def _selected_log(self) -> list[LogRow]:

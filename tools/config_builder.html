@@ -944,7 +944,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "stateAfter",
   "changeSource",
   "parts",
-  "partsMet"
+  "partsMet",
+  "reviewState",
+  "unconfirmed",
+  "correction"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -1108,6 +1111,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "classId",
   "memberId",
   "readKind",
+  "reviewState",
   "parts",
   "count",
   "exportedAt",
@@ -2197,6 +2201,7 @@ const SPEC = [
           T("timeZone", "日時のタイムゾーン", { ph: "Asia/Tokyo", help: "項目の timeZone・{now:…@ゾーン} で別に書いたもの以外" }),
           S("newline", "改行", [["crlf", "CRLF"], ["lf", "LF"]], { ph: "crlf" }),
           B("clipboard", "クリップボードへコピー", { help: "既定 true" }),
+          T("correctionText", "訂正の文言", { ph: "訂正", help: "通報した後に直した記録（訂正）の行に項目 correction が書く文字（【訂正】など）。既定の項目では行の最後に入る" }),
           TJ("file", "ファイル", { ph: 'パスか { "path": "D:/alerts/alert_{now:%Y%m%d}.txt", "encoding": "cp932", "append": true }', help: "encoding は " + K.encodings.join("・") + "。パスに {name}・{now:%Y%m%d}" }),
           J("columns", "通報テーブルに書く記録の値", { ph: '{ "KIND": "kind", "LAT": { "source": "lat", "digits": 5 } }' }),
         ], { title: (it) => it.name, unique: "name", check: (it, at, p) => {

@@ -90,6 +90,7 @@ from ..util import encodable, is_name, is_number, is_record, js_string, ms_of
 from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
+from .reviews import unconfirmed
 from .taxonomy import kind_of, path_of, within
 
 #: What a field can take (`source`).
@@ -102,6 +103,10 @@ SOURCES = (
     "confidence.en", "area.en", "place.en", "placeKind.en", "places.en", "countryName.en", "note.en", "sensorKind.en",
     "item", "buildingId", "buildingName", "stateBefore", "stateAfter", "changeSource",
     "parts", "partsMet",
+    # 確認の流れ (2026-12-05): the record's state, and 「未確認」 while it is not looked over (作業中・確認待ち・差し戻し).
+    "reviewState", "unconfirmed",
+    # 訂正 (tsudo 2026-12-05: 訂正の場合、通報にその趣旨の文言を): the format's `correctionText` for a record changed after it was reported.
+    "correction",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -140,7 +145,11 @@ FIXED_ROLES = {
 LEVEL_KEYS = ("label", "name", "en", "nameEn", "note", "color")
 #: Between the values of a field of several (`source` as an array) when `join` is not given.
 DEFAULT_JOIN = " "
-#: The fields written when the settings give none.
+#: What `unconfirmed` writes for a record not looked over yet (tsudo 2026-12-05: 作業中も通報に使う、未確認の印付きで).
+UNCONFIRMED = "未確認"
+#: What `correction` writes when a format does not say (`correctionText`).
+CORRECTION_TEXT = "訂正"
+#: The fields written when the settings give none (and `unconfirmed`, left out when empty: a sure record's line as before).
 DEFAULT_FIELDS = ("imageTime", "kind", "objectName", "activity", "confidence", "lat", "lon", "area", "note")
 DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M"
 DEFAULT_TIME_ZONE = "Asia/Tokyo"
@@ -243,7 +252,9 @@ class FileOutput:
 class AlertFormat:
     """One of `alertReports.formats`: how the text is written, and where it goes."""
     name: str
-    fields: list[AlertField] = field(default_factory=lambda: [AlertField(source=s) for s in DEFAULT_FIELDS])
+    fields: list[AlertField] = field(default_factory=lambda: [*(AlertField(source=s) for s in DEFAULT_FIELDS),
+                                                              AlertField(source="correction", omit_empty=True),
+                                                              AlertField(source="unconfirmed", omit_empty=True)])
     delimiter: str = "|"
     #: What the delimiter and line breaks inside a value become.
     escape: str = " "
@@ -256,6 +267,8 @@ class AlertFormat:
     columns: dict[str, AlertField] = field(default_factory=dict)
     clipboard: bool = True
     file: Optional[FileOutput] = None
+    #: What `correction` writes for a record changed after it was reported (「【訂正】」, 「Correction」…).
+    correction_text: str = CORRECTION_TEXT
 
 
 @dataclass
@@ -487,6 +500,8 @@ class AlertItem:
     parts_met: list[str] = field(default_factory=list)
     #: What took its image (alert_sensors.name_sensors; None until read: a format writes none of it).
     sensor: Optional["SensorOf"] = None
+    #: Reported before and changed since (訂正): its lines say so (`correction`).
+    correction: bool = False
 
     @property
     def item_type(self) -> str:
@@ -766,6 +781,11 @@ def alert_format_of(value: Any, problems: list[str], at: str) -> Optional[AlertF
         if f is not None:
             fmt.columns[attr] = f
     fmt.clipboard = _bool(value, "clipboard", at, problems, True)
+    if "correctionText" in value:
+        if isinstance(value["correctionText"], str) and value["correctionText"].strip():
+            fmt.correction_text = value["correctionText"].strip()
+        else:
+            problems.append(f"{at}.correctionText は訂正の行に入れる文字列（「【訂正】」など）で指定")
     if "file" in value:
         f = value["file"]
         f = {"path": f} if isinstance(f, str) else f
@@ -1338,9 +1358,15 @@ def reported_ids(client: EsriClient, settings: AlertSettings, token: Optional[st
     table); with `ids`, only which of those (a few records just saved: the
     whole log is not read each time).
     """
+    return set(reported_times(client, settings, token, ids))
+
+
+def reported_times(client: EsriClient, settings: AlertSettings, token: Optional[str] = None,
+                   ids: Optional[Iterable[str]] = None) -> dict[str, float]:
+    """The records already reported, as reported_ids, with when each was reported last (ms; 0 when the log does not say)."""
     table = settings.table
     if table is None:
-        return set()
+        return {}
     f = table.fields
     _log_types(client, settings, token)
     if ids is None:
@@ -1348,14 +1374,24 @@ def reported_ids(client: EsriClient, settings: AlertSettings, token: Optional[st
     else:
         wanted = sorted({i for i in ids if i})
         if not wanted:
-            return set()
+            return {}
         wheres = [" AND ".join(f"({c})" for c in (table.where, f"{f['obsId']} IN ({', '.join(quote(i) for i in wanted[k:k + 100])})") if c)
                   for k in range(0, len(wanted), 100)]
-    out: set[str] = set()
+    out: dict[str, float] = {}
     for where in wheres:
-        rows = client.query_all(table.url, where, token, out_fields=f["obsId"], geometry=False, limit=1_000_000)
-        out |= {_text((r.get("attributes") or {}).get(f["obsId"])) for r in rows}
-    return out - {""}
+        rows = client.query_all(table.url, where, token, out_fields=f"{f['obsId']},{f['reportedAt']}", geometry=False, limit=1_000_000)
+        for r in rows:
+            a = r.get("attributes") or {}
+            record_id = _text(a.get(f["obsId"]))
+            if record_id:
+                out[record_id] = max(out.get(record_id, 0), ms_of(a.get(f["reportedAt"])) or 0)
+    return out
+
+
+def corrected(o: Observation, reported_at: dict[str, float]) -> bool:
+    """訂正: a record reported (`reported_at`: reported_times) and changed by a person since (修正日時 after the last report)."""
+    at = reported_at.get(o.id)
+    return bool(at) and o.updated_at is not None and o.updated_at > at
 
 
 @dataclass
@@ -1604,6 +1640,7 @@ def select(
     named: Sequence[NamedArea] = (),
     countries: Sequence[NamedArea] = (),
     earlier: Iterable[Observation] = (),
+    reported_at: Optional[dict[str, float]] = None,
 ) -> list[AlertItem]:
     """
     The notable records: living ones of the period (`by` 登録日時 `created`
@@ -1614,6 +1651,9 @@ def select(
     image time order. Each is given its places among the named areas `named`
     and its country among `countries`. What a thing's parts were before is
     read among the records, `history` and `earlier` (earlier_query).
+    With `reported_at` (reported_times), a record reported and changed since
+    is taken again as a 訂正 (marked: `correction`) when it was changed in
+    the period, whatever its 登録日時 or 撮像日時.
     """
     records = list(records)
     history = None if history is None else list(history)
@@ -1621,14 +1661,15 @@ def select(
     done = set(reported)
     out = []
     for o in records:
-        if o.deleted_at is not None or o.id in done:
+        fixed = reported_at is not None and corrected(o, reported_at)
+        if o.deleted_at is not None or o.id in done and not fixed:
             continue
         if settings.present_only and not o.present or o.unseen:
             # 不可: nothing was seen there to report.
             continue
         if not at_least(o.confidence, settings.min_confidence, levels):
             continue
-        t = o.image_time if by == "imageTime" else o.created_at
+        t = o.updated_at if fixed and o.id in done else o.image_time if by == "imageTime" else o.created_at
         if (start is not None or end is not None) and t is None:
             continue
         if (start is not None and t < start) or (end is not None and t > end):
@@ -1637,14 +1678,14 @@ def select(
         areas = list(dict.fromkeys(g.name for g in inside))
         area_weight = max((g.weight for g in inside), default=0.0) if fences else None
         if rules is None:
-            out.append(AlertItem(o, areas, [], area_weight=area_weight, areas_en=_names_en(inside), fences=inside))
+            out.append(AlertItem(o, areas, [], area_weight=area_weight, areas_en=_names_en(inside), fences=inside, correction=fixed))
             continue
         met = [r for r in rules if rule_matches(r, o, areas, levels, things)]
         if met:
             said = [x for r in met for x in parts_met(r, o, things) or ()]
             out.append(AlertItem(o, areas, list(dict.fromkeys(r.note for r in met if r.note)), area_weight=area_weight,
                                  rule_weight=max(r.weight for r in met), areas_en=_names_en(inside), fences=inside, met=met,
-                                 parts_met=list(dict.fromkeys(said))))
+                                 parts_met=list(dict.fromkeys(said)), correction=fixed))
     out.sort(key=_time_key)
     name_places(out, named, countries, levels)
     if settings.score is None:
@@ -1825,6 +1866,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "place.en": place.name_en if place else "", "placeKind.en": place.kind_en if place else "",
         "places.en": joined(a.name_en for a in places), "countryName.en": country.name_en if country else "",
         "note.en": item.note_en,
+        "reviewState": o.review_state, "unconfirmed": UNCONFIRMED if unconfirmed(o) else "",
+        "correction": report.correction_text if item.correction else "",
         "item": ITEM_NAMES.get(item.item_type, ""), "buildingId": c.building if c is not None else o.building_id,
         "buildingName": n.label if n is not None else "", "stateBefore": c.old if c is not None else "",
         "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",

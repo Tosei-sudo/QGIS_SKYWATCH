@@ -23,7 +23,7 @@ WORK = "https://example.com/arcgis/rest/services/Work/FeatureServer/0"
 S, D = "esriFieldTypeString", "esriFieldTypeDate"
 
 
-def _setup(p, dock, tmp_path):
+def _setup(p, dock, tmp_path, **more):
     fake = FakeEsri()
     records = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, S) for n in [*FIELDS, "READ_KIND", "REVIEW_STATE"]}))
     reviews = fake.add_layer(REVIEWS, FakeLayer({n: D if n.endswith("_AT") else "esriFieldTypeSmallInteger" if n == "SELF_REVIEW" else S
@@ -32,13 +32,13 @@ def _setup(p, dock, tmp_path):
                                            "TAKEN_AT": D, "DONE_AT": D}, ""))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"observationStores": [{"label": "共有", "url": URL, "reviews": REVIEWS}], "assignments": WORK,
-                                  "editTracking": {"user": "田中"}}), encoding="utf-8")
+                                  "editTracking": {"user": "田中"}, **more}), encoding="utf-8")
     settings.set_config_source(str(config))
     p.context.esri = lambda: EsriClient(fake)
     p.context.reload()
     dock.list_catalog_images([_listed("IMG1", 1)])
     assert wait_for(lambda: dock.book is not None and dock.book.loaded and not dock._running and not dock._queue)
-    return records, reviews, work
+    return (records, reviews, work, fake) if more else (records, reviews, work)
 
 
 def _state(layer, record_id):
@@ -107,3 +107,56 @@ def test_a_sure_record_is_changed_outside_the_assignment(bare, tmp_path):
     assert _state(records, o.id) == WAITING
     assert wait_for(lambda: len(reviews.rows) == 1)
     assert reviews.rows[0]["attributes"]["REVIEW_KIND"] == "訂正" and "停泊" in reviews.rows[0]["attributes"]["BEFORE_VALUES"]
+
+
+LOG = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/2"
+
+
+def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare, tmp_path):
+    # 段階 4 (tsudo 2026-12-05): 作業中も通報に使う（未確認の印付き）; 通報後に訂正あり; 書き出しは確認待ち以降が既定.
+    p, iface, dock, _ = bare
+    records, reviews, work, fake = _setup(p, dock, tmp_path, alertReports={"table": LOG, "formats": [{"name": "既定"}]})
+    log = fake.add_layer(LOG, FakeLayer({"OBS_ID": S, "REPORT_NAME": S, "TEXT": S, "REPORTED_AT": D, "REPORTED_BY": S}, ""))
+    o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    sure = dock.book.add(139.71, 35.61, object="いずも", kind="船舶", activity="停泊")
+    dock.book._set_states({sure.id: DONE})
+    # (The fake server does not answer a period's time conditions: the records here are the period's.)
+    dock.book.fetch = lambda _query: list(dock.book.records)
+    dock.open_alerts(0)
+    dialog = dock._alerts
+    dialog.pick()
+    assert wait_for(lambda: dialog.status.text().startswith("2 件を抽出"))
+    rows = {dialog.lines_table.item(r, 1).text().split("|")[2]: r for r in range(2)}
+    # (After the mark, the 重要度 score.)
+    assert dialog.lines_table.item(rows["あおば"], 0).text().startswith("未確認") and dialog.lines_table.item(rows["あおば"], 1).text().endswith("|未確認")
+    assert "未確認" not in dialog.lines_table.item(rows["いずも"], 0).text() + dialog.lines_table.item(rows["いずも"], 1).text()
+    dialog.send()
+    assert wait_for(lambda: len(log.rows) == 2)
+    # Changed after it was reported: 「通報後」 says so.
+    assert all(r["attributes"]["REPORTED_AT"] >= max(o.updated_at, sure.updated_at) for r in log.rows)
+    dock.book.update(sure.id, activity="航行")
+    dock.open_alerts(1)
+    dialog.read_log()
+    assert wait_for(lambda: dialog.log_table.rowCount() == 2 and any(dialog.log_table.item(r, 5).text() for r in range(2)))
+    after = {dialog.log_table.item(r, 4).text(): dialog.log_table.item(r, 5).text() for r in range(2)}
+    assert after == {sure.id: "訂正あり", o.id: ""}
+    # Picked again as a 訂正 (tsudo 2026-12-05: その趣旨の文言を通報に), the other one not (reported, unchanged).
+    dock.open_alerts(0)
+    from qgis.PyQt.QtCore import QDateTime
+
+    dialog.end_edit.setDateTime(QDateTime.currentDateTime().addSecs(3600))  # (the period ends when the window was made)
+    dialog.pick()
+    assert wait_for(lambda: dialog.status.text().startswith("1 件を抽出"))
+    assert dialog.lines_table.item(0, 0).text().startswith("訂正 未確認")
+    assert dialog.lines_table.item(0, 1).text().endswith("|訂正|未確認")
+    # 観測記録の書き出し: 作業中 left out by default, all on asking (not remembered).
+    dock.open_export()
+    export = dock._export
+    assert export.review_select.isVisible() and export.review_select.currentData() == "submitted"
+    from mikage.core.obs.export import ExportFilter, select_records
+
+    flt, _ = export.options()
+    assert flt.review == "submitted" and [r.id for r in select_records(dock.book.records, ExportFilter(review=flt.review))] == [sure.id]
+    export.review_select.setCurrentIndex(export.review_select.findData("all"))
+    flt, _ = export.options()
+    assert len(select_records(dock.book.records, ExportFilter(review=flt.review))) == 2

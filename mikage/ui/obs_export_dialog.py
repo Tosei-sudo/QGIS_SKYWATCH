@@ -28,7 +28,7 @@ from ..core.obs.api import (
 )
 from ..core.obs.api import now_ms
 from ..core.obs.api import areas_at, points_of
-from ..core.obs.api import RecordQuery
+from ..core.obs.api import RecordQuery, reviews as rv
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, shape_of, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
@@ -168,6 +168,14 @@ class ExportDialog(QDialog):
             self.presence_select.addItem(self.tr(label), key)
         self.presence_select.currentIndexChanged.connect(lambda _i: self.count())
         form.addRow(self.tr("有無"), self.presence_select)
+        # 確認の状態 (tsudo 2026-12-05: 書き出しは確認待ち以降が既定、作業中も選べる). Not remembered: the default each time.
+        self.review_select = QComboBox()
+        for key, label in rv.REVIEW_FILTERS.items():
+            self.review_select.addItem(self.tr(label), key)
+        self.review_select.setToolTip(self.tr("観測記録の確認の流れの状態で絞る（既定は担当が完了していない作業中の記録を除く）"))
+        self.review_select.currentIndexChanged.connect(lambda _i: self.count())
+        form.addRow(self.tr("確認の状態"), self.review_select)
+        self.review_label = form.labelForField(self.review_select)
         self.deleted_check = QCheckBox(self.tr("削除済みの記録を含む"))
         self.deleted_check.toggled.connect(lambda _on: self.count())
         form.addRow("", self.deleted_check)
@@ -262,6 +270,10 @@ class ExportDialog(QDialog):
             self.confidence_select.addItem(c.label if i == len(levels) - 1 else f"{c.label} 以上", c.label)
         self.confidence_select.setCurrentIndex(max(0, self.confidence_select.findData(was)))
         self.confidence_select.blockSignals(False)
+        # Only a store with the reviews has states to choose by.
+        reviewed = book is not None and getattr(book, "reviews", None) is not None
+        self.review_select.setVisible(reviewed)
+        self.review_label.setVisible(reviewed)
         named = s.named_areas is not None
         i = self.place_select.findData("named")
         self.place_select.model().item(i).setEnabled(named)
@@ -452,7 +464,7 @@ class ExportDialog(QDialog):
             end=self.end_edit.dateTime().toMSecsSinceEpoch() + 59_999 if self.end_check.isChecked() else None,
             basis=self.basis_select.currentData() or "image", polygons=polygons, area_name=name, roots=roots,
             confidence=self.confidence_select.currentData() or "", presence=self.presence_select.currentData() or "all",
-            deleted=self.deleted_check.isChecked(),
+            deleted=self.deleted_check.isChecked(), review=self.review_select.currentData() or "submitted",
         ), ""
 
     @staticmethod

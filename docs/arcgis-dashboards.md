@@ -142,6 +142,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 系列グラフ「日ごとの記録」 | `VW_OBS_RECORD` | カテゴリ `SEEN_DATE` ではなく記録した日 `CREATED_AT`（日）、分割 `OBSERVER` |
 | リスト「保留の画像」 | `VW_OBS_IMAGE_WORK` | `STATUS` = 保留。`IMAGE_NAME`・`ASSIGNEE`・`NOTE`・`DAYS_SINCE_TAKEN` 日 |
 | リスト「完了だが記録 0 件」 | `VW_OBS_IMAGE_WORK` | `DONE_EMPTY` = 1（何もなかったのか、付け忘れかを確かめる） |
+| 棒グラフ「確認の状態」（確認の流れを使うとき） | `VW_OBS_RECORD` | カテゴリ `REVIEW_LABEL`。この要素だけ `SUBMITTED` で絞らない（作業中の件数も見る）。確認待ちが積もっていれば確認者が足りない |
 | 棒グラフ「衛星ごと」（任意） | `VW_OBS_IMAGE_WORK` | カテゴリ `SATELLITE`、値 `IMAGE_RECORDS`・`UNSEEN_AREAS` の合計（雲などで見えなかった範囲がどの衛星に多いか）。記録の件数だけなら `VW_OBS_RECORD` の `SATELLITE_LABEL` で数える |
 
 - 担当者の記録の件数（`MY_RECORDS`）は、記録の作成者 `CREATED_USER` か記録者 `OBSERVER` が担当者と同じ名前のもの（大文字・小文字は区別しない）。記録者に表示名を入れている人は、作成者のほうで合う
@@ -224,6 +225,15 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 - `PLACE_STATE`: 地名あり・地名なし（値が空: どの地名にも入らないか、ルールを入れる前の記録）・地名が見つからない（値の `OBJECTID` の地名がない: 地名のデータを入れ直した）・無効な地名（記録の後で地名の `ACTIVE` を 0 にした）
 - 地名のポリゴンを直した後、前の記録の値が今の形と合っているか（別の地名に入るべきか）は、空間の結合をしないと分からないので、ここでは見ない。ポリゴンを直したらフィールド演算をかけ直す（[arcgis-setup.md](arcgis-setup.md#属性ルール記録の地名の-objectid)）
 
+## 確認の状態
+
+2026-12-05（観測記録の品質保証、[確認の流れ](features/observations.md#確認の流れ)）: `VW_OBS_RECORD` に記録の確認の状態の列を足した。`REVIEW_STATE`（作業中・確認待ち・差し戻し・確認済み。空は確認の流れを入れる前の記録）、`REVIEW_LABEL`（空なら「確認済み」）、`SUBMITTED`（作業中なら 0、ほかは 1）。
+
+- 観測結果系・地名系の要素は、既定で **`SUBMITTED` = 1** に絞る（担当が完了していない作業中の記録を除く。プラグインの書き出しの既定「確認待ち以降」と同じ。tsudo「書き出し・ダッシュボードは確認待ち以降、作業中も選べる」）。データのフィルターに足す
+- 作業中も見たいときは、カテゴリ セレクター「確認の状態」（`REVIEW_LABEL`、複数選択）を置いて、要素のフィルターの代わりにする。確認済みだけにするときは `REVIEW_LABEL` = 確認済み
+- `VW_OBS_THING`・`VW_NAMED_AREA_*` は状態で絞らない（モノの最後の記録・地名の件数は作業中の記録も数える）
+- 作り直し: `TBL_OBSERVATION` に `REVIEW_STATE` を足してから（`create_tables.py` をもう一度実行）。列が増えるのは `VW_OBS_RECORD` だけなので、[組織の列の手順](#本番での適用手順ビューの作り直し)と同じく、このビューを消して作り直し、ジオデータベースに登録し直す（ほかのビューは流し直すだけ）
+
 ## 組織の列を足す
 
 2026-12-02 tsudo:「OBS_Record のビューに、所属組織の列がほしい」。`VW_OBS_RECORD` に記録の組織、`VW_OBS_THING` に最後の記録の組織の列を足した（組織台帳: [docs/features/organizations.md](features/organizations.md)）。2026-12-03 tsudo:「個体IDが空で、分類ID？だけのときに組織が出ない？」→ 確認カードで「分類を 4 段目に足す」。フォームの「組織」とビューの両方に分類の段を足した。
@@ -277,7 +287,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |
 | `VW_PLAN_QUOTA_MONTH` | 年間上限 × 今年度の月 | なし | `VW_PLAN_QUOTA_USAGE`・`VW_PLAN_SHOT` | `USED_SCENES`・`CUM_CONSUMED`（累計）・`PACE_LINE` | P3 |
 | `VW_PLAN_FIXED_POINT` | 有効な定点の依頼 | ポリゴン | `TBL_IMAGING_REQUEST`・`VW_PLAN_HISTORY` | `LAST_CAPTURED_DATE`・`EVERY_DAYS`・`LATE_TURNS`・`GAP_CLASS`・直近 30 日の日数 | P4 |
-| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかの判読システムから取り込んだ記録は「外部判読」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類） | O1・O2・O3・N1・N2・N3 |
+| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかの判読システムから取り込んだ記録は「外部判読」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`REVIEW_STATE`・`REVIEW_LABEL`（確認の状態。空なら「確認済み」）・`SUBMITTED`（作業中は 0）・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類） | O1・O2・O3・N1・N2・N3 |
 | `VW_OBS_THING` | モノ（`OBJECT_ID`） | ポイント（最後の記録） | `VW_OBS_RECORD` | `THING_NAME`・`LAST_SEEN_AT`・`FIRST_SEEN_AT`・`SEEN_COUNT`・`IMAGE_COUNT`・`IN_LAST_MONTH`・`AGE_CLASS`・`LAST_NAMED_AREA_OBJECTID`・`LAST_UNSEEN_AT`・`LAST_UNSEEN_REASON`・`UNSEEN_COUNT`・`LAST_QUANTITY`・`MAX_QUANTITY`・`LAST_ORG_ID`・`LAST_ORG_NAME`・`LAST_ORG_LABEL`・`LAST_ROOT_ORG_LABEL`（最後の記録の組織） | O1 |
 | `VW_OBS_IMAGE_WORK` | 分担の 1 行 | なし | `TBL_ASSIGNMENT`・`VW_OBS_RECORD`・`TBL_OBSERVATION_AREA` | `MY_RECORDS`・`IMAGE_RECORDS`・`IMAGE_AREAS`・`UNSEEN_AREAS`・`SATELLITE`（その画像の記録・範囲の衛星名）・`HOURS`・`DONE_EMPTY` | O3 |
 | `VW_ALERT_LOG` | 通報記録の 1 行 | なし | `TBL_ALERT_LOG`・`VW_OBS_RECORD` | 通報した記録の地名・モノ・分類、`REPORTED_DATE`・`DAYS_AGO`・`MANUAL_LABEL` | N2 |

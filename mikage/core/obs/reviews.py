@@ -58,6 +58,24 @@ OPEN_STATES = (WAITING, REVIEWING)
 #: A record's state (REVIEW_STATE): 作業中 and those of the reviews (not 確認中: the review is).
 WORKING = "作業中"
 RECORD_STATES = (WORKING, WAITING, RETURNED, DONE)
+#: Not looked over yet (通報: 未確認). Empty (kept before the reviews) is sure.
+UNSURE_STATES = (WORKING, WAITING, RETURNED)
+#: Which records an export (or a dashboard) takes by their state (ExportFilter.review).
+REVIEW_FILTERS = {"submitted": "確認待ち以降（作業中を除く）", "sure": "確認済みのみ", "all": "すべて（作業中も）"}
+
+
+def unconfirmed(o: Observation) -> bool:
+    """Whether a record is not looked over yet (作業中・確認待ち・差し戻し)."""
+    return o.review_state in UNSURE_STATES
+
+
+def taken_by(review_filter: str, o: Observation) -> bool:
+    """Whether a record goes out by `review_filter` (REVIEW_FILTERS; submitted: all but 作業中)."""
+    if review_filter == "sure":
+        return o.review_state in (DONE, "")
+    if review_filter == "all":
+        return True
+    return o.review_state != WORKING
 
 #: The table's attributes by role.
 DEFAULT_REVIEW_FIELDS = {
@@ -375,5 +393,5 @@ __all__ = [
     "ASSIGNMENT", "CORRECTION", "IDENTIFY", "REVIEW_KINDS", "WAITING", "REVIEWING", "DONE", "RETURNED", "REVIEW_STATES",
     "OPEN_STATES", "WORKING", "RECORD_STATES", "DEFAULT_REVIEW_FIELDS", "READ_FIELDS", "FIELD_LABELS", "ReviewConfig",
     "review_table_of", "Review", "new_review", "changed_fields", "restored", "is_correction", "UnitArea", "unit_areas",
-    "virtual_areas", "attributes_of", "review_of", "area_key", "joined_note",
+    "virtual_areas", "attributes_of", "review_of", "area_key", "joined_note", "UNSURE_STATES", "REVIEW_FILTERS", "unconfirmed", "taken_by",
 ]
