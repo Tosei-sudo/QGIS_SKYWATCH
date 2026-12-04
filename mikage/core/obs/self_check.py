@@ -20,6 +20,10 @@ else's (the same thing recorded twice by two people).
 - 確認範囲がない: no 確認範囲 of one's own on the image (where one looked is
   not kept).
 - 分類にない種別: a record of a kind not in the classification.
+- 判読と矛盾: a record whose thing's kind (同定, rewritten later) is not its
+  判読の種別 nor one above or below it (another branch: what was read and
+  what was found out do not agree). Not said when the 判読の種別 is no
+  longer in the classification (an old name).
 
 `assignments.checks.off` (the settings file) leaves some checks out.
 """
@@ -34,11 +38,11 @@ from .model import Observation
 from .taxonomy import find, path_of, within
 
 #: The checks (`assignments.checks.off` names them).
-TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND = "twice", "overlap", "unhandled", "noArea", "unknownKind"
-CHECKS = (TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND)
+TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "unhandled", "noArea", "unknownKind", "readConflict"
+CHECKS = (TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND, READ_CONFLICT)
 CHECK_LABELS = {
     TWICE: "同じモノを 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像のモノが未処理",
-    NO_AREA: "確認範囲がない", UNKNOWN_KIND: "分類にない種別",
+    NO_AREA: "確認範囲がない", UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
 NEAR_M = 10.0
@@ -125,6 +129,19 @@ def _alike(a: str, b: str) -> bool:
     return within(a, pb) or within(b, pa)
 
 
+def conflicts_with(read: str, kind: str, taxonomy: Sequence[Any] = ()) -> bool:
+    """
+    判読と矛盾: a kind (同定) not the 判読の種別 `read` nor one above or below
+    it. False when either is empty, or `read` is not in the classification
+    given (an old name: nothing to say of it).
+    """
+    if not read or not kind or path_of(read) == path_of(kind):
+        return False
+    if taxonomy and find(list(taxonomy), path_of(read)) is None:
+        return False
+    return not _alike(read, kind)
+
+
 def check_image(image_id: str, image_name: str, records: Iterable[Observation], mine: Callable[[str], bool], *,
                 areas: Sequence[Any] = (), carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
                 settings: CheckSettings = CheckSettings(), shared: bool = True) -> CheckResult:
@@ -193,5 +210,11 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
         for o in own:
             if o.kind and find(items, path_of(o.kind)) is None:
                 out.append(Finding(UNKNOWN_KIND, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」が分類にない",
+                                   (o.id,), o.lon, o.lat))
+
+    if settings.on(READ_CONFLICT):
+        for o in own:
+            if conflicts_with(o.read_kind, o.kind, taxonomy):
+                out.append(Finding(READ_CONFLICT, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」（同定）が判読「{o.read_kind}」と系統が違う",
                                    (o.id,), o.lon, o.lat))
     return result

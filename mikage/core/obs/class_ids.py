@@ -32,6 +32,8 @@ class ClassMark:
     class_id: str = ""
     object_name: str = ""
     member_id: str = ""
+    #: 判読の種別 (READ_KIND, 2026-12-05): renamed with the kind when it was the same path (the class renamed, not re-read).
+    read_kind: str = ""
 
 
 def plain_kind(kind: str) -> str:
@@ -191,6 +193,8 @@ def plan_sync(records: Iterable[ClassMark], areas: Iterable[ClassMark], taxa: Se
                 out.unknown[m.kind] += 1
             if not fix:
                 continue
+            if "kind" in fix and m.read_kind and plain_kind(m.read_kind) == plain_kind(m.kind):
+                fix = {**fix, "read_kind": fix["kind"]}
             changes[m.id] = fix
             out.filled += 1 if fix.get("class_id") and not m.class_id else 0
             out.renamed += 1 if "kind" in fix else 0

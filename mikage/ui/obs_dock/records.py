@@ -11,8 +11,8 @@ from qgis.core import QgsRectangle
 from qgis.PyQt.QtWidgets import QMessageBox
 
 from ...core.obs.api import (
-    CheckedArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, find, kind_of, member_names, path_of,
-    within,
+    CheckedArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, conflicts_with, find, kind_of, member_names,
+    path_of, read_kind_of, within,
 )
 from ...qgis_io.geometry import from_wgs84
 
@@ -193,7 +193,9 @@ class RecordsPart:
             return
         name = self.rename_input.text().strip() or flow.name
         kind = self.rekind_input.text().strip()
-        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None))
+        basis, confidence = self.identify_basis.text().strip(), self.identify_confidence.currentData() or ""
+        self.identify_basis.clear()
+        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None, basis, confidence))
 
     def _render_rekind(self) -> None:
         """「このモノの詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
@@ -203,6 +205,36 @@ class RecordsPart:
         self.rekind_levels.render(self._once("taxonomy", self.book.taxonomy), self.rekind_input.text(), keep=True)
         self._render_flow_member()
         self._render_flow_org()
+        self._render_identify()
+
+    def _render_identify(self) -> None:
+        """
+        「このモノの詳細」's 同定: its 確度 offered (the store's words), and
+        the records whose 判読の種別 is another branch than the kind typed
+        (判読と矛盾) said; saving is not stopped (what was read may be wrong).
+        """
+        flow = self._chosen_flow()
+        combo = self.identify_confidence
+        words = ["", *(c.label for c in self.book.vocabulary.confidences)]
+        if [combo.itemData(i) for i in range(combo.count())] != words:
+            combo.blockSignals(True)
+            combo.clear()
+            for w in words:
+                combo.addItem(w or self.tr("（なし）"), w)
+            combo.blockSignals(False)
+        typed = kind_of(path_of(self.rekind_input.text().strip()))
+        if flow is None or not typed:
+            self.identify_warning.hide()
+            return
+        taxa = self._once("taxonomy", self.book.taxonomy)
+        reads = [o for o in self.book.living() if o.object_id == flow.object_id and conflicts_with(read_kind_of(o), typed, taxa)]
+        if not reads:
+            self.identify_warning.hide()
+            return
+        kinds = "・".join(dict.fromkeys(read_kind_of(o) for o in reads))
+        self.identify_warning.setText(self.tr("判読と矛盾: 記録 {n} 件の判読の種別（{k}）と系統が違う。変えると確認で見直される")
+                                      .format(n=len(reads), k=kinds))
+        self.identify_warning.show()
 
     def _render_flow_member(self) -> None:
         """「このモノの詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its

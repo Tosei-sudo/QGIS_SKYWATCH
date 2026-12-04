@@ -201,6 +201,8 @@ TABLES = (
         # 分類 ID・個体 ID (2026-12-01 tsudo「やりましょうか」): the class and the known individual by id, kept across a rename.
         F("CLASS_ID", "分類ID", "TEXT", 64, "classId"),
         F("MEMBER_ID", "個体ID", "TEXT", 64, "memberId"),
+        # 判読の種別 (2026-12-05 tsudo, 判読と同定): the kind as read in that image; KIND is the thing's (同定), rewritten later.
+        F("READ_KIND", "判読の種別", "TEXT", 255, "readKind"),
         F("CONFIDENCE", "確度", "TEXT", 64, "confidence"),
         F("OBSERVER", "記録者", "TEXT", 255, "recordedBy"),
         F("UPDATED_BY", "更新者名", "TEXT", 255, "updatedBy"),

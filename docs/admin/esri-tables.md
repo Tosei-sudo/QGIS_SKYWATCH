@@ -392,6 +392,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `BUILDING_ID` | 建物ID | `String(64)` | 記録のある建物（[`TBL_BUILDING`](#tbl_building建物台帳) の `BUILDING_ID`）。点を置いたとき、その点を外形に含む建物が入る（解体済みは除く）。入力欄の「建物」で近くの建物に替える・外すこともできる（格納庫の前の機体など）。建物の外の記録と以前の記録は空。無くても動く（入力欄の「建物」が出ない。2026-11-29 に追加） | `buildingId` |
 | `CLASS_ID` | 分類ID | `String(64)` | 記録の種別の分類の ID（[`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `CLASS_ID`）。保存するたびに種別から入る。分類の名前を変えても同じなので、分類と記録を結ぶキー。種別が分類体系にない記録（自由に書いた種別）は空。以前の記録は空のまま（ツール [`class_ids.py`](../arcgis-setup.md#既存の記録に分類-id-を入れる) か「記録の種別をそろえる…」で入る）。無くても動く（2026-12-01 に追加） | `classId` |
 | `MEMBER_ID` | 個体ID | `String(64)` | モノの名前が既知の個体（[`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `MEMBER_ID`）の名前か別名と同じとき、その個体の ID。種別の分類（とその上下）の個体で 1 つに決まるときだけ入る。モノの名前は書き換えない。個体の名前を変えても ID は残る。無くても動く（2026-12-01 に追加） | `memberId` |
+| `READ_KIND` | 判読の種別 | `String(255)` | その画像で見えたまま記録した種別（判読）。`KIND` はモノの同定で、あとで分かればそのモノのすべての記録で書き換わるが、`READ_KIND` は記録のフォーム・一括編集で直したときだけ変わる。空なら `KIND` と同じとみなす。AI 学習データはこちらを使う（[判読と同定](../features/observations.md#判読と同定あとから分かった種別)）。無くても動く（2026-12-05 に追加） | `readKind` |
 | `CONFIDENCE` | 確度 | `String(64)` | 確定・推定・不明など | `confidence` |
 | `OBSERVER` | 記録者 | `String(255)` | 記録した人 | `recordedBy` |
 | `UPDATED_BY` | 更新者名 | `String(255)` | 最後に直した人（記録者と同じ名前の欄） | `updatedBy` |

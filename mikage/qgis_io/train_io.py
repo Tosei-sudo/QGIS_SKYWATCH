@@ -99,15 +99,17 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
         if not o.present:
             out.skip("消失の記録")
             continue
-        cls = class_of(o.kind, taxonomy, depth, within_kinds)
+        # As read in the image (判読の種別, 2026-12-05): what its sensor showed, not what was known of it later (同定).
+        read = o.read_kind or o.kind
+        cls = class_of(read, taxonomy, depth, within_kinds)
         if not cls:
-            out.skip("種別なし" if not o.kind else "対象外の種別")
+            out.skip("種別なし" if not read else "対象外の種別")
             continue
         if quantity_of(o) >= 2:
             out.skip("数量 2 以上の記録（まとめて記録）")
             groups.setdefault(o.image_id, []).append(QgsPointXY(o.lon, o.lat))
             continue
-        size = object_size(kind_path(o.kind, taxonomy), taxonomy, o.length, o.heading, default_size, o.width)
+        size = object_size(kind_path(read, taxonomy), taxonomy, o.length, o.heading, default_size, o.width)
         ring = [QgsPointXY(x, y) for x, y in footprint(o.lon, o.lat, size)]
         pixel = (o.image_file or "", o.pixel_x, o.pixel_y) if o.pixel_x is not None and o.pixel_y is not None else None
         out.labels.append(Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, o.image_id or None, size.source,

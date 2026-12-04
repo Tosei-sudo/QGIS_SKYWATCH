@@ -205,6 +205,7 @@ class LocalObservationStore:
                 satellite=r.get("SATELLITE") or "", quantity=_quantity_of(r.get("QUANTITY")) if not unseen and r.get("PRESENT") != 0 else None,
                 ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
                 class_id=r.get("CLASS_ID") or "", member_id=r.get("MEMBER_ID") or "", parts=values_of(r.get("PARTS") or ""),
+                read_kind=r.get("READ_KIND") or "",
             ))
         return out
 
@@ -215,6 +216,7 @@ class LocalObservationStore:
             "PRESENT": present_value(o), "UNSEEN_REASON": o.unseen or None, "CONFIDENCE": o.confidence, "LENGTH_M": o.length, "HEADING": o.heading, "WIDTH_M": o.width,
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
             "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "CLASS_ID": o.class_id or None, "MEMBER_ID": o.member_id or None,
+            "READ_KIND": o.read_kind or None,
             "PARTS": values_json(o.parts) if o.parts else None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
@@ -250,13 +252,13 @@ class LocalObservationStore:
         """Every record's kind, 分類 ID, モノの名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
         query = RecordQuery(kinds=tuple(kinds))
         wanted = set(ids)
-        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in self.load()
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.load()
                 if (not kinds or query.matches(o) or (o.class_id and o.class_id in wanted))]
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
         """Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind, class_id, member_id}}, those given), nothing else
         (not their 修正日時: tidying the classification's names); the ids done."""
-        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID"}
+        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND"}
         self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items()}}
                                         for rid, c in changes.items()])
         return set(changes)
@@ -715,7 +717,7 @@ class EsriObservationStore:
             f["present"]: None if o.unseen else o.present, f["note"]: o.note, f["length"]: o.length, f["heading"]: o.heading, f["width"]: o.width,
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
             f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["classId"]: o.class_id or None,
-            f["memberId"]: o.member_id or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -758,7 +760,7 @@ class EsriObservationStore:
         base = [f"({self.config.where})"] if self.config.where else []
         if kinds:
             base.append(kind_condition(f, kinds, ids if f["classId"] in types else ()))
-        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], oid) if n in types or n == oid]
+        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], oid) if n in types or n == oid]
         out = []
         for feature in self.client.query_all(self.config.url, " AND ".join(base) or "1=1", self.token, out_fields=",".join(names),
                                              geometry=False, limit=5_000_000):
@@ -769,7 +771,7 @@ class EsriObservationStore:
             if is_number(a.get(oid)):
                 self.oids[record_id] = int(a[oid])
             out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
-                                 _text(a.get(f["memberId"])).strip()))
+                                 _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip()))
         return out
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
@@ -781,7 +783,7 @@ class EsriObservationStore:
         """
         types, oid = self._layer.ready()
         f = self.config.fields
-        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"]}
+        names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"], "read_kind": f["readKind"]}
         rows, ids = [], []
         for rid, c in changes.items():
             if rid not in self.oids:
@@ -837,13 +839,14 @@ class EsriObservationStore:
             created_at=created, updated_at=ms_of(a.get(f["updated"])) or created, deleted_at=ms_of(a.get(f["deleted"])),
             ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
             class_id=_text(a.get(f["classId"])).strip(), member_id=_text(a.get(f["memberId"])).strip(),
+            read_kind=_text(a.get(f["readKind"])).strip(),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
         """
         The records as the layer keeps them: the values of the optional
         attributes it does not have left out (a layer made before PIXEL_X・PIXEL_Y・IMAGE_FILE, 2026-11-19, SATELLITE, 2026-11-20,
-        QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, or CLASS_ID・MEMBER_ID, 2026-12-01),
+        QUANTITY, 2026-11-24, BUILDING_ID, 2026-11-29, CLASS_ID・MEMBER_ID, 2026-12-01, or READ_KIND, 2026-12-05),
         so a record read back is the one saved (not 「ほかの人の記録」 changed since).
         """
         types = self._layer.known_types()
@@ -855,7 +858,7 @@ class EsriObservationStore:
             ("length", "length", None), ("heading", "heading", None), ("width", "width", None), ("pixelX", "pixel_x", None),
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
             ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""), ("classId", "class_id", ""),
-            ("memberId", "member_id", ""),
+            ("memberId", "member_id", ""), ("readKind", "read_kind", ""),
         ) if f[role] not in types}
         if self.parts is None:
             blank["parts"] = ()

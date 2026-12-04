@@ -384,6 +384,8 @@ OBSERVATIONS = TableSpec(
         # 分類 ID and 個体 ID (2026-12-01).
         Column("CLASS_ID", "TEXT(64)"),
         Column("MEMBER_ID", "TEXT(64)"),
+        # 判読の種別 (2026-12-05): the kind as read in the image (the thing's kind may be narrowed later: 同定).
+        Column("READ_KIND", "TEXT(255)"),
         # 可動部 (2026-12-01): the parts' values as JSON (core/obs/parts.py; the shared store keeps them in TBL_OBS_PART).
         Column("PARTS", "TEXT"),
         # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
