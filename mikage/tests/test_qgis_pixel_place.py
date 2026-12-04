@@ -269,6 +269,125 @@ def test_a_record_on_a_moved_image_keeps_the_files_pixel_moved_or_carried(plugin
     assert (row["pixel_x"], row["pixel_y"], row["image_file"]) == (pytest.approx(11.5), pytest.approx(9.5), "d1.tif")
 
 
+def _settle():
+    from qgis.PyQt.QtWidgets import QApplication
+
+    for _ in range(5):
+        QApplication.processEvents()
+
+
+def test_a_carried_record_follows_its_image_lined_up_and_a_drawn_one_keeps_its_pixel(plugin):
+    """
+    tsudo 2026-12-04: 「観測記録がすべて継続のとき、正しくずらさずに、継続のはこと実の画像がずれてたら、間違ったところに着くよね」.
+    A record carried (すべて継続) stands at the thing's place in the image before: its pixel is where that place lies
+    on this image as the person lines it up (位置ずらし), found again on each lineup; the records stay on the map.
+    """
+    from dataclasses import replace
+
+    p, iface, dock, layers, tmp_path = plugin
+    book = dock.book
+    dock.refresh_images()
+    # The ship at d1's pixel (10.5, 9.5).
+    _record(dock, 139.705, 35.605)
+    [a] = book.living()
+    # d2's file lies 0.02° west of the ground: the same ship is at its pixel (12.5, 9.5).
+    dock.step(1)
+    # A boat drawn on d2 as it shows now (on the picture): its pixel is the picture's, whatever d2's lineup after.
+    _record(dock, 139.655, 35.655, "はしけ")
+    dock.carry_all()
+    carried = next(o for o in book.here() if o.object_id == a.object_id)
+    drawn = next(o for o in book.here() if o.object_name == "はしけ")
+    assert (carried.pixel_x, carried.pixel_y) == (pytest.approx(10.5), pytest.approx(9.5))
+    assert (drawn.pixel_x, drawn.pixel_y) == (pytest.approx(5.5), pytest.approx(4.5))
+    # The marks carried lie off the ship on d2: the person moves d2 under them (0.02° east of where its file puts it).
+    shift_io.set_shift(layers[1], 0.02, 0.0, folder=str(tmp_path))
+    _settle()
+    carried = book.record(carried.id)
+    assert (carried.image_file, carried.pixel_x, carried.pixel_y) == ("d2.tif", pytest.approx(8.5), pytest.approx(9.5))
+    assert (carried.lon, carried.lat) == (a.lon, a.lat)
+    assert (book.record(drawn.id).pixel_x, book.record(drawn.id).pixel_y) == (pytest.approx(5.5), pytest.approx(4.5))
+    assert dock.status.text() == "継続の記録 1 件の画素位置を、合わせた画像の位置で求め直した"
+    # Taken back: as the file puts it again.
+    shift_io.set_shift(layers[1], 0.0, 0.0, folder=str(tmp_path))
+    _settle()
+    assert book.record(carried.id).pixel_x == pytest.approx(10.5)
+    # Lined up the other way (the image to the ship's mark): found there.
+    shift_io.set_shift(layers[1], -0.02, 0.0, folder=str(tmp_path))
+    _settle()
+    assert book.record(carried.id).pixel_x == pytest.approx(12.5)
+    # An image open moved the first time its records are looked at (a correction put on it when it opened): found
+    # there too (as a pixel kept from another lineup before this fix).
+    book._save_records([replace(book.record(carried.id), pixel_x=1.0, pixel_y=1.0)], "")
+    dock._lineup_seen.clear()
+    dock.render()
+    _settle()
+    assert (book.record(carried.id).pixel_x, book.record(carried.id).pixel_y) == (pytest.approx(12.5), pytest.approx(9.5))
+    # Put on the ship by the person (dragged): its own place now, its pixel the picture's, not moved by a lineup.
+    mark = next(m for m in dock.scene().marks if m.key == carried.id)
+    dock.map_dragged(mark, 139.715, 35.605, True)
+    assert book.record(carried.id).pixel_x == pytest.approx(13.5)
+    shift_io.set_shift(layers[1], 0.0, 0.0, folder=str(tmp_path))
+    _settle()
+    assert book.record(carried.id).pixel_x == pytest.approx(13.5)
+    # d1 (where the ship was first recorded) is no carried place: its record keeps its pixel when d1 moves.
+    shift_io.set_shift(layers[0], 0.01, 0.0, folder=str(tmp_path))
+    _settle()
+    assert book.record(a.id).pixel_x == pytest.approx(10.5)
+
+
+def test_the_pixel_boxes_and_training_put_a_carried_record_on_its_image_as_lined_up(tmp_path):
+    """Records carried (継続) on an image lined up now: where their place lies on it, not the pixel kept (an older lineup)."""
+    from types import SimpleNamespace
+
+    from mikage.core.obs.flows import ImageRef, carried_into
+    from mikage.core.obs.model import Observation
+    from mikage.qgis_io.pixel_box_io import FROM_PIXEL, FROM_PLACE, ImageFile, records_as_features
+    from mikage.qgis_io.train_io import labels_from_book, placed_by_pixels
+
+    QgsProject.instance().removeAllMapLayers()
+    layer = QgsRasterLayer(small(tmp_path / "d2.tif", 2), "d2")
+    shift_io.set_shift(layer, 0.02, 0.0, folder=str(tmp_path))
+    QgsProject.instance().addMapLayer(layer)
+    try:
+        now = pixel_place.cached_placement(layer)
+        first = Observation(id="r1", image_id="d1.tif", image_name="d1", image_time=1, object_id="A", object_name="A", kind="船舶",
+                            activity="", present=True, note="", lon=139.705, lat=35.605, created_at=1, updated_at=1, deleted_at=None,
+                            length=10.0, heading=90.0, pixel_x=10.5, pixel_y=9.5, image_file="d1.tif")
+        # Kept pixel (1, 1): an older lineup of d2. Carried: d2 as lined up now says (8.5, 9.5).
+        carried = replace_pixel(carried_into(first, ImageRef("d2.tif", "d2", 2), 2), 1.0, 1.0)
+        drawn = replace_pixel(carried_into(first, ImageRef("d2.tif", "d2", 2), 3), 1.0, 1.0, lon=139.665)
+        files = [ImageFile("d2.tif", "d2", now, None, moved=True)]
+        records = [first, carried, drawn]
+        written = records_as_features([carried, drawn], files, [], carried=_carried(records))
+        by_id = {f["properties"]["obs_id"]: f["properties"] for f in written.features}
+        assert (by_id[carried.id]["cx"], by_id[carried.id]["position_from"]) == (pytest.approx(8.5), FROM_PLACE)
+        assert (by_id[drawn.id]["cx"], by_id[drawn.id]["position_from"]) == (pytest.approx(1.0), FROM_PIXEL)
+        # Not lined up now: the pixel kept.
+        still = records_as_features([carried], [ImageFile("d2.tif", "d2", now, None, moved=False)], [], carried=_carried(records))
+        assert still.features[0]["properties"]["cx"] == pytest.approx(1.0)
+        # Training: the label of the carried record stays at its place on the image lined up; the drawn one goes to its pixel.
+        gathered = labels_from_book([carried, drawn], [], [], known=[first])
+        assert [l.carried for l in gathered.labels] == [True, False]
+        placed, moved = placed_by_pixels(gathered.labels, "d2.tif", now, lined_up=True)
+        assert moved == 1 and placed[0].centre == (139.705, 35.605)
+        placed, moved = placed_by_pixels(gathered.labels, "d2.tif", now, lined_up=False)
+        assert moved == 2
+    finally:
+        QgsProject.instance().removeAllMapLayers()
+
+
+def replace_pixel(o, x, y, **more):
+    from dataclasses import replace
+
+    return replace(o, pixel_x=x, pixel_y=y, image_file="d2.tif", **more)
+
+
+def _carried(records):
+    from mikage.core.obs.flows import carried_places
+
+    return carried_places(records)
+
+
 def test_an_esri_store_keeps_the_pixel_where_it_has_the_attributes_and_is_quiet_without(plugin, tmp_path):
     from mikage.core.esri import EsriClient
     from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -300,3 +419,34 @@ def test_an_esri_store_keeps_the_pixel_where_it_has_the_attributes_and_is_quiet_
         assert wait_for(lambda: not dock._refreshing)
         assert mine.id not in dock.book.changed_by_others
         dock.close_form()
+
+
+def test_a_shared_store_gets_the_pixel_of_a_carried_record_found_again_when_its_image_is_lined_up(plugin, tmp_path):
+    from mikage.core.esri import EsriClient
+    from mikage.tests.fake_esri import FakeEsri, FakeLayer
+    from mikage.tests.qgis_fakes import wait_for
+
+    p, iface, dock, layers, _ = plugin
+    fake = FakeEsri()
+    layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in FIELDS + ["PIXEL_X", "PIXEL_Y", "IMAGE_FILE"]}))
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"observationStores": [{"label": "共有", "url": URL}]}), encoding="utf-8")
+    settings.set_config_source(str(config))
+    p.context.esri = lambda: EsriClient(fake)
+    p.context.reload()
+    assert wait_for(lambda: dock.book is not None and dock.book.label == "共有" and dock.book.loaded)
+    _record(dock, 139.705, 35.605)
+    assert wait_for(lambda: len(layer.rows) == 1)
+    dock.close_form()
+    dock.step(1)
+    assert wait_for(lambda: not dock.book.needs_around() and dock.book.carried())
+    dock.carry_all()
+    assert wait_for(lambda: len(layer.rows) == 2)
+    row = next(r["attributes"] for r in layer.rows if r["attributes"]["IMAGE_ID"] == "d2.tif")
+    assert (row["PIXEL_X"], row["IMAGE_FILE"]) == (pytest.approx(10.5), "d2.tif")
+    shift_io.set_shift(layers[1], 0.02, 0.0, folder=str(tmp_path))
+    assert wait_for(lambda: next(r["attributes"] for r in layer.rows if r["attributes"]["IMAGE_ID"] == "d2.tif")["PIXEL_X"] == pytest.approx(8.5))
+    assert wait_for(lambda: dock.status.text() == "継続の記録 1 件の画素位置を、合わせた画像の位置で求め直した")
+    # The first record (on d1) stays as it was.
+    first = next(r["attributes"] for r in layer.rows if r["attributes"]["IMAGE_ID"] == "d1.tif")
+    assert first["PIXEL_X"] == pytest.approx(10.5)

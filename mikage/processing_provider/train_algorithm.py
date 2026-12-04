@@ -48,6 +48,7 @@ from ..core.ai.api import DatasetError
 from ..core.obs.api import RecordQuery
 from ..qgis_io.ai_runtime import AiError
 from ..qgis_io.dataset_io import DatasetImage, dataset_labels, image_grid, open_image, pixel_rows, read_datasets, whole_image
+from ..qgis_io import shift_io
 from ..qgis_io.pixel_place import cached_placement
 from ..qgis_io.train_io import (
     Gathered, area_geometries, labels_from_book, labels_from_features, pixel_boxes, placed_by_pixels, thin, windows_of,
@@ -220,7 +221,8 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             # Read off the main thread: a copy of the layer, as QGIS's own map rendering algorithms do.
             self._layers.append(layer.clone())
             self._images.append({"name": name, "id": image_id, "crs": layer.crs(), "extent": layer.extent(),
-                                 "pixel": pixel, "bands": layer.bandCount(), "placement": cached_placement(layer)})
+                                 "pixel": pixel, "bands": layer.bandCount(), "placement": cached_placement(layer),
+                                 "lined_up": bool(layer.customProperty(shift_io.SOURCE))})
         self._transform_context = context.transformContext()
         book = _book()
         taxonomy = list(book.taxonomy()) if book is not None else []
@@ -240,6 +242,8 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                 # A shared store: the records and checked areas of the images are asked of it in the run (off the main thread).
                 self._gathered = None
                 self._label_book = book
+                # The records read (around the images: the other images' too), to tell those carried from another image.
+                self._label_known = list(book.records)
             else:
                 self._gathered = labels_from_book(list(book.records), list(book.areas), taxonomy, depth, kinds, default_size)
             self._source_label = tr("観測記録（{label}）").format(label=book.label)
@@ -280,7 +284,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
                 areas = book.fetch_areas(image_ids=ids) if ids else []
             except Exception as error:  # noqa: BLE001
                 raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
-            self._gathered = labels_from_book(records, areas, *self._label_options)
+            self._gathered = labels_from_book(records, areas, *self._label_options, known=self._label_known)
         gathered: Gathered = self._gathered
         bands = parse_bands(self.parameterAsString(parameters, self.BANDS, context))
         options = TrainOptions(
@@ -458,7 +462,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
 
     def _labels_of(self, gathered: Gathered, image: dict, feedback=None) -> Callable:
         """The objects and checked areas of a map image, in a grid's pixels (records that know their pixel in the file there)."""
-        placed, moved = placed_by_pixels(gathered.labels, image["id"], image.get("placement"))
+        placed, moved = placed_by_pixels(gathered.labels, image["id"], image.get("placement"), image.get("lined_up", False))
         if moved and feedback is not None:
             feedback.pushInfo(tr("{name}: 記録のピクセル位置で置いた物体 {n} 件").format(name=image["name"], n=moved))
 

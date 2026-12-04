@@ -23,8 +23,8 @@ from .areas import CheckedArea, area_contains, area_label, box_ring, covering_ar
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .flows import (
-    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_into, carry_overs, flow_of, flows, living, match_candidates,
-    now_ms,
+    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_into, carried_places, carry_overs, flow_of, flows, living,
+    match_candidates, now_ms,
 )
 from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, new_object_id, new_observation_id,
@@ -1056,6 +1056,46 @@ class ObservationBook:
             out.append(replace(o, image_file=found[0], pixel_x=found[1], pixel_y=found[2]) if found
                        else replace(o, pixel_x=None, pixel_y=None, image_file=""))
         return out
+
+    #: Off by more than this (pixels) from where its place lies now, a carried record's pixel is found again (follow_lineup).
+    PIXEL_SLACK = 0.05
+
+    def follow_lineup(self, image_id: str) -> list[Observation]:
+        """
+        The records of an image whose place was carried from another image
+        (継続・すべて継続: carried_places) with their pixel found again where
+        that place lies on the image as it lies now, after it was lined up
+        (位置ずらし・クイック幾何補正, or either taken back): the person lines
+        the image up with the things carried (tsudo 2026-12-04). The records
+        stay where they are on the map; only those whose pixel changed are
+        saved (quietly but for how many). Those being sent are left as they
+        are, and so is everything when the store keeps no pixels.
+        """
+        if self.locate is None:
+            return []
+        carried = carried_places(self.records)
+        sending = self.sending_ids()
+        now = now_ms()
+        rows = []
+        for o in self.records:
+            if o.image_id != image_id or o.id not in carried or o.id in sending:
+                continue
+            try:
+                found = self.locate(o.image_id, o.lon, o.lat)
+            except Exception:  # noqa: BLE001 (left as it is)
+                found = None
+            if found is None:
+                continue
+            if (o.image_file == found[0] and o.pixel_x is not None and o.pixel_y is not None
+                    and abs(o.pixel_x - found[1]) <= self.PIXEL_SLACK and abs(o.pixel_y - found[2]) <= self.PIXEL_SLACK):
+                continue
+            rows.append(replace(o, image_file=found[0], pixel_x=found[1], pixel_y=found[2], updated_at=now))
+        if not rows or self._kept(rows[:1])[0].pixel_x is None:
+            return []
+        saved = self._save_records(rows, "")
+        if saved:
+            self._say(f"継続の記録 {len(saved)} 件の画素位置を、合わせた画像の位置で求め直した")
+        return saved or []
 
     def _kept(self, rows: list[Observation]) -> list[Observation]:
         """The records as the store keeps them (an Esri layer without some optional attributes: those left out)."""

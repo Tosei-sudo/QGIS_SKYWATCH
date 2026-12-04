@@ -77,6 +77,8 @@ class ViewPart:
         elif book.needs_around():
             # Another image of a shared store: its records and those around it are read now (shown once read).
             self._read_around()
+        # The records carried into an image lined up (位置ずらし・クイック幾何補正): their pixels follow.
+        self._lineups_later()
         if not self.status.text() and book.status:
             self.status.setText(book.status)
         # The flows, the classification and what carries over: worked out once for the list, the form and the map.

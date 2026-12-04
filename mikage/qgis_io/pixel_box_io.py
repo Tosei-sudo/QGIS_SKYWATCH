@@ -7,7 +7,12 @@ box placed on the ground by the file's own georeferencing (tsudo 2026-11-27:
 Which pixel: the one the record kept (PIXEL_X・PIXEL_Y of its IMAGE_FILE: the
 file's pixel whatever the image's 位置ずらし or クイック幾何補正 when it was
 recorded, qgis_io/pixel_place), else its longitude and latitude on the image
-as it lies now. The box's shape: the record's ground rectangle (its length,
+as it lies now. A record carried from another image (継続・すべて継続: its
+place is that image's, core/obs/flows.carried_places) on an image lined up
+now (moved or corrected) is where its place lies on the image as lined up:
+the person lines the image up with the things carried (tsudo 2026-12-04:
+「継続のはこと実の画像がずれてたら、間違ったところに着くよね」; the 観測記録 dock
+finds their kept pixel again on each lineup too). The box's shape: the record's ground rectangle (its length,
 heading and width; else the classification's 全長・全幅, else a default)
 through the image as it lies now, about the record's place (a move shifts
 the image, not its shape). The polygon: the box's corners through the file's
@@ -22,7 +27,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional, Sequence
+from typing import Collection, Optional, Sequence
 
 from ..core.ai.api import METRES_PER_DEGREE, footprint, kind_path, object_size
 from ..core.ai.api import METRE_DIGITS, PixelRect, box_properties, feature, turned_box, upright_box
@@ -95,15 +100,19 @@ def _metres(v) -> Optional[float]:
     return round(float(v), METRE_DIGITS) if v is not None and math.isfinite(v) else None
 
 
-def file_for(o, files: Sequence[ImageFile]) -> tuple[Optional[ImageFile], Optional[tuple[float, float]], str]:
+def file_for(o, files: Sequence[ImageFile], carried: bool = False) -> tuple[Optional[ImageFile], Optional[tuple[float, float]], str]:
     """
     The file of an image a record is in, its pixel there and where that
     came from: the pixel it kept when its file is one of these, else its
-    place on the file over it (as the image lies now).
+    place on the file over it (as the image lies now). `carried`: its place
+    is another image's (継続): on a file lined up now (moved or corrected),
+    its place there, not the pixel it kept.
     """
     if o.pixel_x is not None and o.pixel_y is not None:
         for f in files:
             if o.image_file == f.file or (not o.image_file and len(files) == 1):
+                if carried and f.moved:
+                    break
                 return f, (float(o.pixel_x), float(o.pixel_y)), FROM_PIXEL
     now = choose([f.now for f in files], o.lon, o.lat)
     f = next((f for f in files if f.now is now), None)
@@ -149,13 +158,14 @@ def ring_of(box: PixelRect, raw: Optional[Placement]) -> Optional[list[tuple[flo
 
 
 def records_as_features(records, files: Sequence[ImageFile], taxonomy, wanted=None, default_size: float = 20.0,
-                        measured_only: bool = False) -> Written:
+                        measured_only: bool = False, carried: Collection[str] = ()) -> Written:
     """
     The records of the images (`files`: their open files) as GeoJSON
     features of their boxes in the files' pixels. Left out: deleted, 消失 and
     不可 records (no thing to draw), those of several things (数量 2 or more:
     one box is not 30 cars), those `wanted` (kind → bool) refuses, those not
     measured when `measured_only`, and those whose pixel cannot be found.
+    `carried`: the ids of the records whose place is another image's (file_for).
     """
     out = Written()
     by_image: dict[str, list[ImageFile]] = {}
@@ -183,7 +193,7 @@ def records_as_features(records, files: Sequence[ImageFile], taxonomy, wanted=No
         if measured_only and size.source not in SIZE_FROM_MEASURE:
             out.skip("長さを測っていない記録")
             continue
-        f, centre, position_from = file_for(o, image_files)
+        f, centre, position_from = file_for(o, image_files, o.id in carried)
         if f is None or centre is None:
             out.skip("画像の上で位置が求まらない記録")
             continue

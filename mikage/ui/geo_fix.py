@@ -545,13 +545,18 @@ class LayerFix(QObject):
     # ---- the records made on the image ----
 
     def records_to_move(self) -> tuple[dict, int, int]:
-        """({record id: (lon, lat)} of the image's records not where the corrected image shows them, own count, others' count)."""
+        """
+        ({record id: (lon, lat)} of the image's records not where the corrected image shows them, own count, others' count).
+        Not those carried from another image (継続: their place is that image's, and the correction brings this one under
+        them; their pixel follows it, ObservationDock.follow_lineups, tsudo 2026-12-04).
+        """
         dock = self.observations()
         book = getattr(dock, "book", None)
         layer = self._alive()
         if book is None or layer is None:
             return {}, 0, 0
         from ..core import edit_stamp
+        from ..core.obs.api import carried_places
 
         image_id, image_file = image_key(layer)
         now = cached_placement(layer)
@@ -560,8 +565,10 @@ class LayerFix(QObject):
             return {}, 0, 0
         me = edit_stamp.user_name().strip().casefold()
         moves, own, others = {}, 0, 0
-        for o in list(book.records):
-            if o.deleted_at is not None or o.image_id != image_id:
+        records = list(book.records)
+        carried = carried_places(records)
+        for o in records:
+            if o.deleted_at is not None or o.image_id != image_id or o.id in carried:
                 continue
             if o.image_file and image_file and o.image_file.casefold() != image_file.casefold():
                 continue

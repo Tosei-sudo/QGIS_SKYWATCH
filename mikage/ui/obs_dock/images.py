@@ -21,6 +21,7 @@ from ...core.obs.api import SATELLITE_ORIGINS
 from ...core.util import read_number
 from ...qgis_io.geometry import WGS84, from_wgs84, view_box
 from ...qgis_io.map_view_io import fitted_boxes
+from ...qgis_io import shift_io
 from ...qgis_io.image_order import bring_up
 from ...qgis_io.listed_layers import listed_image_of
 from ...qgis_io.obs_images import (
@@ -97,6 +98,52 @@ class ImagesPart:
 
     def _layers_changed(self, *_args) -> None:
         self.refresh_images()
+
+    # ---- an image lined up anew: the pixels of the records carried into it ----
+
+    def _image_lined_up(self, layer_id: str) -> None:
+        """A layer moved (位置ずらし, クイック幾何補正, or either taken back): its image's carried records follow, soon (follow_lineups)."""
+        self._lineup_layers.add(layer_id)
+        self._lineup_timer.start(0)
+
+    def _lineups_later(self) -> None:
+        """follow_lineups soon, when an image was lined up or one is not looked at yet (cheap: called on every render)."""
+        book = self.book
+        if book is None or not book.loaded or self._lineup_timer.isActive():
+            return
+        seen = self._lineup_seen.get(id(book), set())
+        if self._lineup_layers or any(i.id not in seen and i.layer_ids and not book.needs_around(i.id) for i in book.images):
+            self._lineup_timer.start(0)
+
+    def follow_lineups(self) -> None:
+        """
+        The records carried into an image (継続・すべて継続: their place is
+        another image's, core/obs/flows.carried_places) get their pixel
+        (PIXEL_X・PIXEL_Y) found again where they lie on it once it is lined
+        up (tsudo 2026-12-04: 「すべて継続のとき…継続のはこと実の画像がずれてたら、
+        間違ったところに着くよね」): after 位置ずらし or クイック幾何補正 (or
+        either taken back), and the first time an image open moved (a
+        correction applied when it opened) has its records read. The records
+        stay where they are on the map. An image whose records are not read
+        yet (a shared store's other images) waits until they are.
+        """
+        book = self.book
+        if book is None or self.store_set is None or not book.loaded:
+            return
+        project = QgsProject.instance()
+        self._lineup_layers = {i for i in self._lineup_layers if project.mapLayer(i) is not None}
+        seen = self._lineup_seen.setdefault(id(book), set())
+        for image in list(book.images):
+            rasters = [layer for layer in (project.mapLayer(i) for i in image.layer_ids) if isinstance(layer, QgsRasterLayer)]
+            if not rasters or book.needs_around(image.id):
+                continue
+            first = image.id not in seen
+            seen.add(image.id)
+            lined = {layer.id() for layer in rasters} & self._lineup_layers
+            if not lined and not (first and any(layer.customProperty(shift_io.SOURCE) for layer in rasters)):
+                continue
+            self._lineup_layers -= lined
+            self.do(self.tr("継続の記録の画素位置"), lambda b, image_id=image.id: b.follow_lineup(image_id))
 
     def _image_closing(self, layer_ids) -> None:
         """
