@@ -360,19 +360,10 @@ class AreaListsPart:
             self._activated(self.model.records[row])
 
     def tree_count_text(self) -> str:
-        """Under the count: the 管理番号 not searched over, and the areas no image listed covers."""
+        """Under the count: the 管理番号 not searched over."""
         areas = self._listed_areas()
-        if areas is None:
-            return ""
-        lines = []
-        why = problems_text(areas.areas)
-        if why:
-            lines.append(self.tr("検索の対象外 {why}").format(why=why))
-        empty = self.area_tree_model.empty_areas() if self.model.records else [a for a in areas.areas if a.usable]
-        if empty:
-            shown = "・".join(a.label for a in empty[:5]) + (self.tr(" ほか {n} 件").format(n=len(empty) - 5) if len(empty) > 5 else "")
-            lines.append(self.tr("画像なし {areas}").format(areas=shown))
-        return "\n".join(lines)
+        why = problems_text(areas.areas) if areas is not None else ""
+        return self.tr("検索の対象外 {why}").format(why=why) if why else ""
 
 
 __all__ = ["AreaListsPart", "LIST_KIND"]

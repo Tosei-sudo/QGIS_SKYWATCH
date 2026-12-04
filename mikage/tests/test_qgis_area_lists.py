@@ -184,7 +184,8 @@ def test_the_list_searched_and_each_image_with_its_areas_and_their_ratings(plugi
     assert rows["B"] == ("可", [("長浦港（NA-000103）", "可（画像全体）")])
     status = dock.status.text()
     assert "リスト「横須賀の定点」" in status and "見つからない: NA-999999" in status and "停止中: NA-000050" in status
-    assert "画像なし 久里浜港（NA-000104）" in status
+    # (an area no image covers is not said: tsudo 「画像なしの表示はいらないな」)
+    assert "画像なし" not in status and "久里浜港" not in status
 
 
 def test_choosing_in_the_tree_chooses_the_image(plugin):

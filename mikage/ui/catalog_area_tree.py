@@ -77,11 +77,6 @@ class AreaTreeModel(QAbstractItemModel):
             self.members.append([n for n, s, b in shapes if g is not None and box.intersects(b) and g.intersects(s)])
         self.endResetModel()
 
-    def empty_areas(self) -> list[ListedArea]:
-        """The areas searched over that no image listed covers (in the list's order)."""
-        covered = {n for rows in self.members for n in rows}
-        return [a for n, a in enumerate(self.areas) if a.usable and n not in covered]
-
     def _source_changed(self, top: QModelIndex, bottom: QModelIndex, roles=None) -> None:
         """Cells of the list changed (分担, 評価 read): the same cells of the images, and their areas' ratings."""
         if not self.members:
