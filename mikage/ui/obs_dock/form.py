@@ -280,7 +280,8 @@ class FormPart:
             self._show_form_tab(self.parts_editor)
             return
         # Saved on one's own 担当 of the image (taken now; one's 担当 on another image closed first: the form waits).
-        if image is None and not self.owns(target, lambda: self.submit(present, unseen, target) if self.pending is not None else None):
+        if image is None and not self.owns(target, lambda: self.submit(present, unseen, target) if self.pending is not None else None,
+                                           records=[editing] if editing is not None else ()):
             return
         values = self.form_values()
         draft = self._draft_id

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 記録の確認: a list of records looked over (a magnifier with a check) -->
+  <rect x="3" y="3" width="17" height="23" rx="2" fill="#f0fdf4" stroke="#14532d" stroke-width="2"/>
+  <path d="M7 9h9M7 13h9M7 17h5" stroke="#16a34a" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="21" cy="20" r="6" fill="#ffffff" stroke="#1e3a8a" stroke-width="2.4"/>
+  <path d="M25.5 24.5l4 4" stroke="#1e3a8a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M18.2 20.2l2 2 3.6-4" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

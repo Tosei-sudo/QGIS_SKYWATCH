@@ -26,7 +26,7 @@ from qgis.PyQt.QtCore import QTimer
 
 from ...core import audit
 from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, same_person
-from ...core.obs.api import DONE
+from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
@@ -71,14 +71,21 @@ class OwnershipPart:
 
     # ---- the rule: one's own 担当 before a change ----------------------------------------
 
-    def owns(self, image, again: Callable[[], Any], take: Optional[Callable[[Any, Callable[[], Any]], None]] = None) -> bool:
+    def owns(self, image, again: Callable[[], Any], take: Optional[Callable[[Any, Callable[[], Any]], None]] = None,
+             records: Iterable[Any] = ()) -> bool:
         """
         Whether a change on `image` may be made now: it is one's own 担当, or
         taken now (協業: behind the change). Otherwise (one's 担当 on another
         image not closed; 排他: being taken) False, and `again` runs once it
         may (nothing, when given up). `take(image, again)`: how 排他 takes it
-        (「クリック記録」 its own way), instead of _claim_first.
+        (「クリック記録」 its own way), instead of _claim_first. `records`: the
+        records changed, when sure ones only: a 訂正, outside the 担当
+        (tsudo 2026-12-05; queued for review as it is saved).
         """
+        records = list(records)
+        book = getattr(self, "book", None)
+        if records and book is not None and book.reviews is not None and all(review_model.is_correction(o) for o in records):
+            return True
         bar = getattr(self, "assignment_bar", None)
         if bar is None or image is None or not bar.needs_claim(image):
             return True
@@ -284,7 +291,27 @@ class OwnershipPart:
             audit.record("assignment", "obs-check", x.label, result="ok" if result.clean else "warning", count=len(result.findings),
                          detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note})
             self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
-            bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
+            book = self.book
+            if book is None or book.reviews is None:
+                bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
+                return
+            # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails).
+            names = self.my_names()
+            areas_for = self.review_areas_for(book)
+
+            def queued(reviews) -> None:
+                if reviews:
+                    self.say(self.tr("{name}: 確認待ちに {n} 件（{w}）").format(
+                        name=x.label, n=len(reviews), w="・".join(r.area_name or r.area_id for r in reviews)))
+                bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
+
+            def failed(message: str) -> None:
+                self.say(self.tr("{name}: 確認待ちにできない（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+                if cancelled:
+                    cancelled()
+
+            self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
+                                                                areas_for), after=queued, failed=failed)
 
         dialog.accepted.connect(finish)
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
@@ -293,6 +320,26 @@ class OwnershipPart:
         if not result.findings:
             self.say(self.tr("{name}: 注意なし").format(name=x.label))
         return dialog
+
+    def review_areas_for(self, book) -> Optional[Callable[[list], list]]:
+        """
+        The named areas a review's 地域 is chosen among (`reviews.areaWhere`
+        on the named area layer; from the cache of places), as a function of
+        the records' points; None without a named area layer (virtual areas only).
+        """
+        from dataclasses import replace
+
+        from ...core.named_areas import settings_for
+
+        s = settings_for(self.context.config)
+        if s is None or book.reviews is None:
+            return None
+        source = s.areas
+        extra = book.reviews.config.area_where
+        if extra:
+            source = replace(source, where=f"({source.where}) AND ({extra})" if source.where else extra)
+        client = self.context.esri()
+        return lambda points: areas_at(client, source, points, None)
 
     def check_dialog(self) -> Optional[CheckDialog]:
         """The 点検 window open (None when none is)."""

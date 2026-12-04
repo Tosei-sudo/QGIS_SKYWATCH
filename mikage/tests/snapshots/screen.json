@@ -195,6 +195,12 @@
      "icon": "assignments.svg:789509dbc995"
     },
     {
+     "text": "記録の確認…",
+     "name": "SatObsReviews",
+     "checkable": false,
+     "icon": "reviews.svg:d714b8c37d1d"
+    },
+    {
      "text": "引き継ぎメモ…",
      "name": "SatObsHandover",
      "checkable": false,
@@ -686,6 +692,7 @@
   "観測記録の一括取り込み…",
   "観測記録の書き出し…",
   "観測記録をピクセル座標で書き出す…",
+  "記録の確認…",
   "設定…",
   "設定ファイルのレイヤーを追加",
   "通報文の作成…",

@@ -26,6 +26,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import export as obs_export
     from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model
     from mikage.core.obs import parts as obs_parts
+    from mikage.core.obs import reviews as obs_reviews
     from mikage.core.obs import taxonomy as obs_taxonomy
     from mikage.core.plan import modes, names, outages, satellites, sight_data
     from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
@@ -47,6 +48,7 @@ def plugin_constants() -> dict:
             "taxonomyTable": dict(obs_taxonomy.DEFAULT_TAXONOMY_FIELDS),
             "taxonomyMembers": dict(obs_taxonomy.DEFAULT_MEMBER_FIELDS),
             "observationParts": dict(obs_parts.DEFAULT_PART_FIELDS),
+            "observationReviews": dict(obs_reviews.DEFAULT_REVIEW_FIELDS),
             "movingFeeds": list(moving.ROLES),
             "detectionOutputs": list(transfer.TRANSFER_ROLES),
             "aiResultSources": list(ai_results.RESULT_ROLES),

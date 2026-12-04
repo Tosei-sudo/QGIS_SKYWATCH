@@ -60,6 +60,11 @@ PRESETS = [
         ("right", ["SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral"]),
         ("right", ["SatObsObservations"]),
     ]),
+    # 記録の確認 (2026-12-05): the records looked over on the image (the queue is 「記録の確認…」).
+    ("記録の確認者", [
+        ("left", ["SatObsImageCatalog", "SatObsEnhance"]),
+        ("right", ["SatObsObservations", "SatObsTaxonomy"]),
+    ]),
     ("AI 学習の担当", [
         ("left", ["SatObsImageCatalog"]),
         ("right", ["SatObsAiResults"]),

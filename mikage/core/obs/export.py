@@ -51,6 +51,7 @@ from .flows import time_key
 from .geo import to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of, read_kind_of
 from .parts import values_text
+from .reviews import taken_by
 from .taxonomy import kind_of, path_of
 
 #: What a column (or a schema's `x-source`) can take.
@@ -66,6 +67,8 @@ RECORD_SOURCES = (
     "classId", "memberId",
     # 判読の種別 (2026-12-05): the kind as read in that image; `kind` is the thing's (同定), rewritten when found out later.
     "readKind",
+    # 確認の状態 (2026-12-05): 作業中・確認待ち・差し戻し・確認済み ('' kept before the reviews).
+    "reviewState",
     # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
 )
@@ -186,6 +189,8 @@ STANDARD_COLUMNS = (
     ("PARTS", "parts"),
     # 判読の種別 (2026-12-05), after it.
     ("READ_KIND", "readKind"),
+    # 確認の状態 (2026-12-05), after it.
+    ("REVIEW_STATE", "reviewState"),
 )
 PLACE_COLUMNS = (("PLACE", "place"), ("PLACE_KIND", "placeKind"), ("PLACES", "places"))
 FENCE_COLUMNS = (("GEOFENCES", "geofences"),)
@@ -389,6 +394,8 @@ class ExportFilter:
     #: "all", "present" (あり), "absent" (なし) or "unseen" (不可).
     presence: str = "all"
     deleted: bool = False
+    #: By the 確認の状態 (reviews.REVIEW_FILTERS): "submitted" all but 作業中 (tsudo 2026-12-05: 書き出しは確認待ち以降), "sure", "all".
+    review: str = "submitted"
 
 
 def basis_time(o: Observation, basis: str) -> Optional[float]:
@@ -431,6 +438,8 @@ def select_records(records: Iterable[Observation], flt: ExportFilter, levels: Se
                 or flt.presence == "unseen" and not o.unseen):
             continue
         if flt.polygons is not None and not in_polygons(o.lon, o.lat, flt.polygons):
+            continue
+        if not taken_by(flt.review, o):
             continue
         out.append(o)
     return sorted(out, key=lambda o: (o.object_id, time_key(o), o.created_at))
@@ -511,7 +520,7 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         "unseen": o.unseen,
         "confidence": o.confidence or "", "imageTime": o.image_time, "imageId": o.image_id, "imageName": o.image_name,
         "satellite": o.satellite or "", "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
-        "classId": o.class_id or "", "memberId": o.member_id or "",
+        "classId": o.class_id or "", "memberId": o.member_id or "", "reviewState": o.review_state or "",
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
         "aiScore": o.ai.score if o.ai else None, "aiModel": o.ai.model if o.ai else "", "aiDetectedAt": o.ai.detected_at if o.ai else None,
         "aiContinuation": o.ai.continuation if o.ai else "",

@@ -310,7 +310,7 @@ OBSERVATION_FIELDS = {
     "OBJECT_NAME": S, "KIND": S, "ACTIVITY": S, "PRESENT": F, "NOTE": {"type": S, "length": 4000}, "LENGTH_M": D, "HEADING": D,
     "WIDTH_M": D, "PIXEL_X": D, "PIXEL_Y": D, "IMAGE_FILE": S, "SATELLITE": S, "QUANTITY": I, "BUILDING_ID": S,
     # 分類 ID・個体 ID (core/obs/class_ids.py, 2026-12-01).
-    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "READ_KIND": S, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
+    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "READ_KIND": S, "REVIEW_STATE": {"type": S, "length": 20}, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
     "NAMED_AREA_OBJECTID": I, "UNSEEN_REASON": {"type": S, "length": 40},
     # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
     "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
@@ -341,6 +341,14 @@ TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, 
 #: 観測記録の可動部 (TBL_OBS_PART, 2026-12-01): a part of a record a row (a table: no shape).
 OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
                    "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D}
+#: 観測記録の確認 (TBL_OBS_REVIEW, 2026-12-05): the queue and record of the reviews (a table: no shape).
+OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "REVIEW_KIND": {"type": S, "length": 20}, "IMAGE_ID": S, "IMAGE_NAME": S,
+                     "AREA_ID": S, "AREA_NAME": S, "AREA_SHAPE": {"type": S, "length": 4000}, "OBJECT_ID": {"type": S, "length": 64},
+                     "SUBJECT_USER": {"type": S, "length": 1000}, "STATE": {"type": S, "length": 20}, "SUBMITTED_AT": T, "REVIEWER": S,
+                     "TAKEN_AT": T, "DONE_AT": T, "RECORD_IDS": {"type": S, "length": 4000}, "BEFORE_VALUES": {"type": S, "length": 4000},
+                     "FINDINGS": {"type": S, "length": 4000}, "CHECK_NOTES": {"type": S, "length": 1000}, "BASIS": {"type": S, "length": 1000},
+                     "CONFIDENCE": {"type": S, "length": 64}, "NOTE": {"type": S, "length": 2000}, "PREVIOUS_ID": {"type": S, "length": 1000},
+                     "SELF_REVIEW": F}
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
 TAXONOMY_MEMBER_FIELDS = {"MEMBER_ID": {"type": S, "length": 64}, "CLASS_PATH": {"type": S, "length": 1000}, "MEMBER_NAME": S,
                           "ALIASES": {"type": S, "length": 1000}, "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000},
@@ -701,7 +709,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 1, "name": "分類体系", "fields": TAXONOMY_FIELDS, "features": feats(taxonomy)},
             {"id": 2, "name": "確認範囲", "geometryType": "polygon", "fields": AREA_FIELDS, "features": []},
             {"id": 3, "name": "分類の既知の個体", "fields": TAXONOMY_MEMBER_FIELDS, "features": feats(members)},
-            {"id": 4, "name": "観測記録の可動部", "fields": OBS_PART_FIELDS, "features": []}]},
+            {"id": 4, "name": "観測記録の可動部", "fields": OBS_PART_FIELDS, "features": []},
+            {"id": 5, "name": "観測記録の確認", "fields": OBS_REVIEW_FIELDS, "features": []}]},
         {"name": "AI", "layers": [{
             "id": 0, "name": "外部AI結果", "geometryType": "polygon",
             "fields": {"DET_ID": {"type": S, "length": 128}, "IMAGE_ID": S, "CLASS": S, "SCORE": D, "MODEL": S, "DETECTED_AT": T,
@@ -896,7 +905,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
     {{ "label": "モック観測記録", "url": "{rest}/Observations/FeatureServer/0",
       "areas": "{rest}/Observations/FeatureServer/2",
       "taxonomyTable": {{ "url": "{rest}/Observations/FeatureServer/1", "members": "{rest}/Observations/FeatureServer/3" }},
-      "parts": "{rest}/Observations/FeatureServer/4" }}
+      "parts": "{rest}/Observations/FeatureServer/4",
+      "reviews": "{rest}/Observations/FeatureServer/5" }}
   ],
   "aiResultSources": [
     {{ "label": "モック外部AI", "url": "{rest}/AI/FeatureServer/0",

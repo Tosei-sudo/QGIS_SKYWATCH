@@ -74,6 +74,8 @@ class Observations(Feature):
         # 「分担」 (assignments: who holds which image) and 「引き継ぎメモ」 (the shift handover).
         for name, text, tab in (("assignments", "分担…", 0), ("handover", "引き継ぎメモ…", 1)):
             self.entry(name, text, lambda tab=tab: dock().open_handover(tab), name="SatObsAssignments" if tab == 0 else "SatObsHandover")
+        # 「記録の確認」 (tsudo 2026-12-05, 観測記録の品質保証): the review queue, what was sent back.
+        self.entry("reviews", "記録の確認…", lambda: dock().open_reviews(), name="SatObsReviews")
 
     def text_operations(self) -> dict:
         c, dock = self.context.config, lambda: self.docks["SatObsObservations"]  # noqa: E731

@@ -95,7 +95,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
         layer_key_problems, load_rules, manual_items, name_places, new_batch as new_alert_batch, object_keys, report_text,
-        reported_ids, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
+        reported_ids, reported_times, corrected as alert_corrected, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
     from .alert_sensors import (
@@ -106,6 +106,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         roots_by_person, TakenError, work_state,
     )
     from .self_check import CHECK_LABELS, CheckResult, CheckSettings, Finding as CheckFinding, check_image, conflicts_with
+    from . import reviews
+    from .review_flow import superseded as reviews_superseded
+    from .stores import ReviewTaken
     from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, class_relation, continuations
     from . import lineup
     from .export import file_name_of
@@ -623,7 +626,7 @@ __all__ = [
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
     "object_keys",
-    "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "report_text", "reported_ids", "root_of", "roots_by_person",
+    "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
     "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",

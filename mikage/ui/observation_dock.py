@@ -142,6 +142,7 @@ class ObservationDock(
         self.catalog: Optional[Callable[[], Any]] = None
         #: 「自分の記録」 (ui/my_records_dialog.py), made when first opened.
         self._my_records = None
+        self._reviews_dialog = None
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
@@ -1669,7 +1670,7 @@ class ObservationDock(
         records = self.selected_records() if records is None else records
         if book is None or not records:
             return None
-        if not self.owns(self.image_of_records(records), lambda: self.remove_selected(records, ask)):
+        if not self.owns(self.image_of_records(records), lambda: self.remove_selected(records, ask), records=records):
             return None
         if ask and not self.ask_remove(records):
             return None

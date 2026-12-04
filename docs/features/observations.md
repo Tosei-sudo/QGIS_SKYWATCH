@@ -413,6 +413,8 @@
 - **建物の状態の変化**（2026-11-30、tsudo「通報の方にも入れようやっぱり」）: [建物台帳](buildings.md)の建物のうち、外形が有効なジオフェンスに当たるもので、状態が建設中・解体済み（`buildings.notice.states`。`notice` が `false` でもこの 2 つ）に変わったものも通報の行になる。「抽出」で「建物の状態の変化も抽出」（既定でオン。建物台帳の変更記録 `buildings.changes` とジオフェンスがあるときだけ出る）にしておくと、期間内に記録された変化（変更記録の作成日時で。撮像日時を選んでも同じ）を記録と一緒に並べる。一覧の左の列に「建物」、ダブルクリックで「建物」ドックにその建物。通知ドックの「建物」タブの「通報に追加」で選んだ変化を手で入れることもできる（手動の通報と同じ）。フォーマットはそのままで書ける（記録の項目に当てはめる: `id` は変更 ID（`CHANGE_ID`）、`kind` は「建物」（用途があれば「建物 > 格納庫」）、`objectId` は建物 ID、`objectName` は建物の名前、`activity` は変わった先の状態、`present` は解体済みなら「なし」、`note` は「使用中 → 解体済み（画像 B）」、`imageId` は変更記録の画像 ID、`imageTime` は確認日（`STATE_DATE`。その状態のままのとき。違えば変更を記録した日時）、`lon`・`lat` は外形の中心、`recordedBy`・`created` は変更を記録した人と日時、`confidence` は空）。建物用の項目もある（`buildingId`・`buildingName`・`stateBefore`・`stateAfter`・`changeSource`・`item`）。重要度スコアは場所（当たるジオフェンスの `WEIGHT` のいちばん大きいもの）だけで決める（確度・条件・珍しさは建物にはない。手で入れたものは条件も 1）。条件テーブル（`rules`）は記録の分類の条件なので建物には使わない。通報テーブルには記録と同じく 1 変化 1 行で、`OBS_ID` に変更 ID、`ITEM_TYPE` に `buildingChange`（列がなくても書けるが、通知ドックの「通報」タブ・「通報記録」タブから建物を開けない）。通報済みの変化は次から抽出しない
 - **通報済みのハイライト**: 通報テーブルにある記録は、「観測記録」ドックの一覧で行が黄色、地図では印の後ろにオレンジ色の円（行にマウスを乗せると「通報済み」）。記録の読み込み（「再読込」・設定ファイルの読み直し）のときに通報テーブルを読み、「通報」した記録はすぐ、「通報記録」で行を削除した記録は読み直して消える。ほかの人の通報は次の読み込みで反映
 - 対象は削除されていない記録。`presentOnly`（既定 `true`）で消失を除き、`minConfidence` で確度の下限
+- **未確認の記録**（[確認の流れ](#確認の流れ)、tsudo 2026-12-05「作業中も通報に使う（未確認）」）: まだ確認していない記録（作業中・確認待ち・差し戻し）も通報できる。「通報文の作成」の行の左に「未確認」、既定の項目（`fields` を書かないフォーマット）では行の最後に「未確認」が付く（確認済みの記録の行は前と同じ）。`fields` を書いたフォーマットは `unconfirmed`（「未確認」か空）・`reviewState` を足す。「通報記録」タブの「通報後」に、通報した後に記録を直した（「訂正あり」）・消した（「削除あり」）ものが出る（取得のあと、記録を読んで）
+- **訂正の通報**（tsudo 2026-12-05「訂正の場合、通報にその趣旨の文言（コンフィグで指定）を入れられるように」）: 通報した後に人が直した記録（修正日時が最後の通報より後）は、「抽出」でもう一度出る（期間はその修正日時で見る。登録日時・撮像日時が期間の前でも出る）。行の左に「訂正」、行にはフォーマットの `correctionText`（既定「訂正」）。既定の項目では行の最後（「未確認」の前）、`fields` を書いたフォーマットは `correction` を好きな位置に（`{ "source": "correction", "omitEmpty": true }` で訂正でない行は区切りごと省く）。保存時のお知らせ・手動の追加でも訂正と分かる。消した記録は訂正の通報にならない（「通報後」の「削除あり」だけ）
 - **手動の通報**: 条件に合わない記録も、記録のフォームの「通報」、または一覧で選んだ行（Ctrl・Shift + クリックで複数）の「通報に追加」で通報文の先頭に入る（「手動」と表示。抽出し直しても残る）。項目 `rule` は「手動」、項目 `manual` は「手動」か空欄、通報テーブルの `MANUAL` は 1
 - **通知ドックの「通報」タブ**: 通報テーブルの直近 `live.days` 日（既定 7 日）の行を新しい順に一覧し、`live.seconds` 秒ごと（既定 30 秒。「通報」タブ以外を見ているときと QGIS が前面にないときは 2 倍）に読み直す。ほかの人の通報も間隔ごとに入り、タブに件数（例:「通報（2）」）、新しい行は太字、「観測記録」ドックの通報済みのハイライトにもすぐ反映（削除された行は消える）。読み直しは変わった分だけ（行の ID の一覧 1 回と、新しい行だけ）で、ドックが表示されていない間（ほかのタブの裏も）は止まり、表示したときにすぐ読む。失敗が続くと間隔を延ばす（最長 5 分）。ダブルクリック・「記録へ移動」でその記録へ（建物の状態の変化の行は「建物」ドックでその建物）、「選択をコピー」、「メールを作成」（`mail` があるとき。下の「[メールで送る](#通報をメールで送るmail)」）、「最新を取得」、「通報記録の確認…」。Esri の REST は変更を知らせないため、リアルタイムではなく間隔ごとの更新。`"live": false` で自動更新なし（「最新を取得」のみ）、`"live": 30` で 30 秒ごと、`{ "seconds": 10, "days": 3 }`
 - **保存時のお知らせ**: 記録を保存（記録・継続・位置の修正・復元・一括編集）したとき、条件に合い通報済みでない記録があれば、メッセージバーに「注目の記録」と「通報文を作成」ボタン（その記録を入れて「通報」を開く）。条件・ジオフェンスは 10 分ごとに読み直す。`"notifyOnSave": false` で出さない
@@ -445,10 +447,11 @@
 | `timeZone` | 日時のタイムゾーン（項目・`{now}` で別のゾーンを書いたもの以外） | `Asia/Tokyo` |
 | `newline` | `crlf`・`lf` | `crlf` |
 | `clipboard` | 「通報」でクリップボードへコピー | `true` |
+| `correctionText` | 訂正の行（通報した後に直した記録）に項目 `correction` が書く文言（「【訂正】」・「Correction」など。2026-12-05） | `訂正` |
 | `file` | パスの文字列か `{ "path", "encoding": "utf-8"・"utf-8-sig"・"cp932", "append" }`。パスに `{name}`・`{now:%Y%m%d}`（`{now:%Y%m%d@UTC}` も可）。その文字コードで書けない文字（cp932 の —・é・絵文字など）はファイルだけ ? にして画面に出す | なし |
 | `columns` | 通報テーブルに書く記録の値 `{ "属性名": 項目 }`（項目は `fields` と同じ書き方。属性が文字列でなければ、使った項目の値そのもの） | なし |
 
-項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名。記録になければ画像カタログのセンサー）・`sensorKind`（センサーの種類。光学・SAR・IR など。下の「[センサーの種類](#通報のセンサーの種類sensorkind)」）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`sensorKind.en`（センサーの種類の英語名。既定 Optical・SAR・IR）・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`・`satellite.属性名`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
+項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名。記録になければ画像カタログのセンサー）・`sensorKind`（センサーの種類。光学・SAR・IR など。下の「[センサーの種類](#通報のセンサーの種類sensorkind)」）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`sensorKind.en`（センサーの種類の英語名。既定 Optical・SAR・IR）・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。確認の状態（[確認の流れ](#確認の流れ)）: `reviewState`（作業中・確認待ち・差し戻し・確認済み。前からの記録は空）・`unconfirmed`（まだ確認していない記録（作業中・確認待ち・差し戻し）は「未確認」、ほかは空）。訂正: `correction`（通報した後に直した記録はフォーマットの `correctionText`、ほかは空）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`・`satellite.属性名`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
 
 #### 通報の項目の書き方（度分秒・複数の値・代わりの項目・属性）
 
@@ -576,6 +579,7 @@
 - **期間**: 基準（撮像日時・登録日時・更新日時）と、から・まで（それぞれ指定するときだけ。日時は QGIS のローカル時刻）。撮像日時のない記録は登録日時で比べる
 - **場所**: すべての場所／地図の表示範囲（保存するときの範囲）／地図上に描いた範囲（「範囲を描く」でクリックして頂点、ダブルクリックか右クリックで閉じる。描いた範囲は紫で表示）／レイヤーの地物（ポリゴンレイヤー。「選択した地物のみ」も可）／地名（`namedAreas` の地名を選ぶ。同じ名前のポリゴンはどれに入っていてもよい）。記録の位置（点）が範囲の中にあるものだけ
 - **大分類**: 「すべての大分類」（既定。一覧の大分類の絞り込みに関わらずすべて）か、チェックした大分類だけ。確度（〜以上）、有無（ありのみ・なしのみ）、「削除済みの記録を含む」
+- **確認の状態**（[確認の流れ](#確認の流れ)を使う保存先だけ）: 「確認待ち以降（作業中を除く）」（既定）・「確認済みのみ」・「すべて（作業中も）」。毎回既定に戻る（覚えない）。スクリプト・ミカゲと話すからの書き出しも既定は作業中を除く
 - 該当件数がすぐ出る。「保存…」でファイル名（フォーマットの `fileName`）を確かめて保存。地名・ジオフェンスを書くフォーマットなら保存のときに Esri から読む（地名は記録のある場所の分だけ、[控え](#地名国の控え)から。ジオフェンスは 10 分間覚えておく）。「地名で絞る」の選択肢だけは名前の一覧が要るので、地名のレイヤー全体を読む
 - **付加できる値**: 通報と同じ地名（`place`・`placeKind`・`places`。列の `placeKinds`、スキーマの `x-placeKinds` で通報と同じく種類で選ぶ）、ジオフェンス（`geofences`）、座標の表記（`latLon`・`dms`・`mgrs`・`utm`）、点の形（`geometry`）、ファイル全体の値（`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`）。地名・ジオフェンスのレイヤーは `observationExports.namedAreas`・`geofences`、なければ [`alertReports`](#通報注目の記録alertreports) の `namedAreas`・`geofences` を使う。どちらかがあれば組み込みのフォーマットにも列が付く（CSV は「地名」「地名の種別」「含まれる地名」「ジオフェンス」、JSON は `PLACE`・`PLACE_KIND`・`PLACES`・`GEOFENCES`）
 
@@ -596,7 +600,7 @@
 | `dateFormat` | 日時の書式 | `iso` |
 | `digits` | 経度・緯度の小数の桁（長さ・向き・幅は 1 桁） | `7` |
 
-項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の `PARTS`）・`readKind`（[判読の種別](#判読と同定あとから分かった種別)。空の記録は種別。`level` も使える。標準（JSON）の最後の `READ_KIND`）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
+項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の `PARTS`）・`readKind`（[判読の種別](#判読と同定あとから分かった種別)。空の記録は種別。`level` も使える。標準（JSON）の `READ_KIND`）・`reviewState`（確認の状態。前からの記録は空。標準（JSON）の最後の `REVIEW_STATE`、標準（CSV）は状態のある記録があるとき「継続の判定」の後に「確認の状態」）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
 
 ```jsonc
 "observationExports": {
@@ -713,6 +717,57 @@ Python からは `api.observation_dock.open_import()`（`choose_csv(path)`・`se
 "handover": { "table": "https://…/Work/FeatureServer/1", "hours": 8,
               "file": { "path": "D:/handover/handover_{now:%Y%m%d_%H%M}.txt", "encoding": "cp932" } }
 ```
+
+### 確認の流れ
+
+記録した人とは別の人（記録の確認者）が見てから、記録を確かなものとして扱う（tsudo 2026-12-05、観測記録の品質保証）。保存先に `reviews`（[`TBL_OBS_REVIEW`](../admin/esri-tables.md#tbl_obs_review観測記録の確認)）を書いたときだけ使う。書かなければ今までどおり（完了で記録の状態は変わらない）。
+
+記録の状態（`REVIEW_STATE`）:
+
+- **作業中**: 保存したが、その画像の担当がまだ完了していない（新しい記録、作業中に直した記録、差し戻されて直している記録）
+- **確認待ち**: 担当を[点検して完了](#点検して完了と次の画像の前に担当を閉じる)した、または確認済みの記録を直した（訂正）。確認者を待つ
+- **差し戻し**: 確認者が理由を付けて戻した。直して、もう一度点検して完了
+- **確認済み**: 確認者が見た。確認しない記録（下の `skipKinds`・`skipRecorders`）は完了で確認済み。空（確認の流れを入れる前の記録）も確認済みとみなす
+
+状態は状態だけを書く（更新者名・修正日時は変えない。確認は見たものの変更ではない）。
+
+記録の一覧の「更新」に、まだ確認していない記録の状態が付く（「12-05 10:00・確認待ち」）。確認済みは付かない。
+
+確認の単位（1 件の確認）:
+
+- **担当**: 画像 × 地域。地域は `areaWhere` の地名（[`namedAreas`](../admin/config-file.md) の地名のレイヤー）のうち記録を含むいちばん小さいもの。どの地名にも入らない記録は、`clusterMeters`（既定 3000 m）以内の記録どうしを寄せた仮想の地域（範囲は記録の外接矩形を `bufferMeters`（既定 500 m）広げたもの。あとから同じ範囲に入った記録も同じ地域）。その画像のその地域に記録した全員の担当が完了したとき（作業中の記録がなくなったとき）確認待ちになる。協業でほかの人がまだ作業中なら、その地域は待つ（先に完了した人の記録は確認待ちのまま）
+- **訂正**: 確認済みの記録を人が直した・動かした・消した・戻した（記録のフォーム・一括編集・地図で移動・削除・復元）。記録は確認待ちに戻り、画像 × 直した人ごとに 1 件（確認者が取るまでは同じ件に足す）。最初に直す前の値を残す。訂正は担当の決まりの外（自分の担当でない画像の確認済みの記録も、担当を取らずに直せる）
+- **同定**: 流れの「このモノの詳細」でモノの種別を変えた（[判読と同定](#判読と同定あとから分かった種別)）。モノごとに 1 件。同定の根拠・確度、変更前の種別を残す。記録の状態は変えない（判読は変わらないため）
+- **外部判読**: [外部の判読システムから取り込んだ](#外部の判読システムから取り込む外部判読)記録は確認待ちで入り、判読システム × 画像ごとに 1 件（画像のない記録は判読システム × 観測日）
+
+メニュー「観測記録 ▸ 記録の確認…」（観測記録の担当と記録の確認者に出る。確認できるのは記録の確認者。[担当](screen.md#担当と使える機能userroles)）:
+
+- 上の「表示」: 確認待ち・確認中（既定）・自分に差し戻し・確認済み・すべて。一覧の列は種類・対象（画像 × 地域、訂正は画像 × 直した人、同定はモノ）・対象者・状態・確認待ちから（経過時間）・確認者
+- 行を選ぶと、下に記録の一覧（名前・種別（判読の種別が違えば「（判読: 船舶）」）・活動・記録者・変更（訂正の「活動: 停泊 → 航行」など）・指摘）と、点検の結果・同定の根拠・メモ。記録をクリックすると地図でその記録へ（画像が開いていなければ開く）
+- 「確認する」: その確認を取る（確認中。ほかの人は取れない。同時に 2 人が押したら後の人は「ほかの人が確認中」）。記録の確認者（`REVIEWER`）の担当がない人は押せない（どの担当もチェックしていなければ押せる）
+  - **自分の記録の確認**: 確認される人（記録者・直した人・同定した人）の中に自分がいると、「自分の記録（直した記録・同定）の確認になる…続けますか？」と聞く（既定は「いいえ」）。続けると確認の記録に「本人の確認」（`SELF_REVIEW` = 1）が残り、一覧の状態に「（本人）」と出る（tsudo 2026-12-05「同じ人でも注意付きでできるようにしてほしい」）
+- 確認中のとき: 記録の「指摘」の欄に記録ごとの指摘を書ける。下の欄にメモ
+  - 「確認済み」: その件の記録を確認済みに
+  - 「差し戻し」: 理由（下の欄）が必須。その件の記録を差し戻しにし、記録した人（直した人）に戻す
+  - 「確認をやめる」: 確認待ちに戻す（ほかの人が取れる）
+- 差し戻された人: 「自分に差し戻し」で理由と指摘を見て、記録を直し、もう一度その画像の担当を点検して完了する。新しい確認が前の確認（`PREVIOUS_ID`）につながって確認待ちに入る。差し戻された訂正・同定は「変更前に戻す」で直す前の値に戻せる（戻したことも確認済みの確認として残る）
+
+担当の完了のとき（分担の「点検…」から「完了」）: 自分の記録を確認待ちにし、確認待ちになった地域を一覧に入れてから担当を完了にする（「〈画像〉: 確認待ちに 2 件（地域 1）」）。確認の記録に書けなければ担当は作業中のまま（「確認待ちにできない（担当は作業中のまま）」。もう一度完了すれば、二重には入らない）。
+
+設定（`observationStores[].reviews`）:
+
+```jsonc
+"observationStores": [
+  { "url": "https://…/Obs/FeatureServer/0",
+    "reviews": { "url": "https://…/Obs/FeatureServer/5",
+                 "areaWhere": "CATEGORY_ID IN ('C01','C02')",   // 確認の単位にする地名（既定はすべて）
+                 "clusterMeters": 3000, "bufferMeters": 500,    // 仮想の地域
+                 "skipKinds": ["その他"],                       // 確認しない大分類（完了で確認済み）
+                 "skipRecorders": ["練習用"] } }                // 確認しない記録者
+]
+```
+
+URL だけでもよい（`"reviews": "https://…/Obs/FeatureServer/5"`）。記録のレイヤーに `REVIEW_STATE` がなければ、確認の記録だけを書き、記録の状態は持たない。
 
 ### 画像の評価（`imageReviews`）
 
