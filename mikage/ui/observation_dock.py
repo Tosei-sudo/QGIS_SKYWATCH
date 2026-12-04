@@ -33,7 +33,7 @@ from ..core.obs.api import (
     FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
     store_sets,
 )
-from ..qgis_io import settings
+from ..qgis_io import settings, shift_io
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.listed_layers import ListedLayers
@@ -218,6 +218,13 @@ class ObservationDock(
         self._refreshed_at = 0.0
         self._refresh_timer = QTimer(self)
         self._refresh_timer.timeout.connect(lambda: self.refresh(force=True))
+        # An image lined up anew (位置ずらし・クイック幾何補正): the pixels of the records carried into it follow (follow_lineups).
+        self._lineup_layers: set[str] = set()
+        self._lineup_seen: dict[int, set[str]] = {}
+        self._lineup_timer = QTimer(self)
+        self._lineup_timer.setSingleShot(True)
+        self._lineup_timer.timeout.connect(self.follow_lineups)
+        shift_io.signals().moved.connect(self._image_lined_up)
         self.reset_stores()
         self.assignment_bar.reset()
 
@@ -1658,11 +1665,13 @@ class ObservationDock(
                              (self.iface.currentLayerChanged, self._layer_chosen), (self.canvas.extentsChanged, self._extent_changed),
                              (self.context.configChanged, self.reset_stores), (self.context.configChanged, self.assignment_bar.reset),
                              (self.context.configChanged, self.review_bar.reset),
-                             (self.context.configChanged, self.reference_line.reset)):
+                             (self.context.configChanged, self.reference_line.reset),
+                             (shift_io.signals().moved, self._image_lined_up)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
+        self._lineup_timer.stop()
         self.footprints.close()
         if self._alerts is not None:
             try:

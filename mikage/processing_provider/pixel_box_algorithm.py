@@ -25,7 +25,7 @@ from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
 
 from ..core.ai.api import class_of, collection
-from ..core.obs.api import RecordQuery
+from ..core.obs.api import RecordQuery, carried_places
 from ..qgis_io.pixel_box_io import ImageFile, placed, records_as_features
 from ..qgis_io.pixel_place import cached_placement, original_placement
 from ..qgis_io.shift_io import SOURCE
@@ -113,7 +113,8 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             "AI の学習用。\n\n"
             "画素: 画像ファイルのフル解像度の画素。左上が原点、x は右、y は下。記録時に残した画素（PIXEL_X・PIXEL_Y）を使うので、"
             "位置ずらし・クイック幾何補正をした画像でも生画像の画素。残していない古い記録は、現在の画像の上の経緯度から求める"
-            "（属性 position_from）。\n"
+            "（属性 position_from）。継続・すべて継続で付けた記録は前の画像の位置を写したものなので、画像を位置ずらし・"
+            "クイック幾何補正で合わせてあれば、合わせた画像の上の位置で書く（合わせていなければ、地図で見える印のずれのまま）。\n"
             "長さ・幅・角度: 記録の長さ・向き・幅（2〜4 点入力）の地上の矩形を画像の画素に移し、長さの向きにそろえた矩形に。"
             "角度は前（後端→前端）の向きで、画像の上から時計回りの度（0〜360）。向きの分からない記録は角度なし、画像の軸にそろえた枠。"
             "長さを測っていない記録は分類体系の全長・全幅（なければ既定の大きさ）で書くか、書かない。\n"
@@ -163,6 +164,8 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(tr("観測記録が開かれていない（観測記録パネルで保存先を選択）"))
         self._taxonomy = list(book.taxonomy())
         ids = tuple(dict.fromkeys(f.image_id for f in self._files))
+        # The records read (the other images' too): which records' places were carried from another image (継続).
+        self._known = list(book.records)
         if getattr(book, "scoped", False):
             # A shared store: the images' records are asked of it in the run (off the main thread).
             self._book, self._records = book, None
@@ -188,7 +191,8 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         wanted = (lambda kind: class_of(kind, taxonomy, 0, kinds) is not None) if kinds else None
         measured_only = UNMEASURED[self.parameterAsEnum(parameters, self.UNMEASURED, context)] == "skip"
         default_size = self.parameterAsDouble(parameters, self.DEFAULT_SIZE, context) or 20.0
-        written = records_as_features(records, self._files, taxonomy, wanted, default_size, measured_only)
+        carried = carried_places(list({o.id: o for o in [*self._known, *records]}.values()))
+        written = records_as_features(records, self._files, taxonomy, wanted, default_size, measured_only, carried)
         global _last
         _last = written
         path = geojson_path(self.parameterAsFileOutput(parameters, self.OUTPUT, context))

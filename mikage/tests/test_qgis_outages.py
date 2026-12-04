@@ -10,6 +10,7 @@ import pytest
 
 pytest.importorskip("qgis.core")
 
+from qgis.PyQt.QtCore import QDate, QDateTime, QTime  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication  # noqa: E402
 
 from mikage.core.plan.outages import OUTAGE, ONGOING, RECOVERED  # noqa: E402
@@ -62,7 +63,9 @@ def test_entered_held_back_and_recovered(plugin, monkeypatch):
     form.satellite.setCurrentText("OPT 1")
     form.reason.setText("姿勢制御の不具合")
     form.stop.setChecked(True)
-    form.start.setDateTime(form.start.dateTime().addDays(-60))
+    # Long before the day calculated (2026-10-07), whatever today is: 60 days before today reached into that day from
+    # 2026-12-04 on, and its recovery a day later then fell on it.
+    form.start.setDateTime(QDateTime(QDate(2026, 9, 1), QTime(9, 0)))
     assert form.no_expected.isChecked() and not form.expected.isEnabled()
     form._accept()
     assert wait_for(lambda: dialog.task is None and len(fake.layers[OUTAGES].rows) == 1), dialog.status.text()
