@@ -396,9 +396,9 @@ ALERT_RULES = [
 #: 地名 (alertReports.namedAreas): nested areas around the sample (the smallest one holding a record is its place),
 #: with the organisation's management number (NAMED_AREA_ID).
 NAMED_AREAS = [
-    ("東京湾", "海域", (139.60, 35.00, 140.10, 35.70), "Tokyo Bay", "bay", "NA-000001"),
-    ("横須賀港", "港", (139.70, 35.26, 139.80, 35.34), "Port of Yokosuka", "port", "NA-000101"),
-    ("横須賀本港", "施設", (139.735, 35.285, 139.765, 35.315), "Yokosuka Main Port", "facility", "NA-000102"),
+    ("東京湾", "海域", (139.60, 35.00, 140.10, 35.70), "Tokyo Bay", "Sea area", "NA-000001"),
+    ("横須賀港", "港", (139.70, 35.26, 139.80, 35.34), "Port of Yokosuka", "Port", "NA-000101"),
+    ("横須賀本港", "施設", (139.735, 35.285, 139.765, 35.315), "Yokosuka Main Port", "Facility", "NA-000102"),
 ]
 #: The same rows' attributes of the organisation's areas of interest (共有の関心地域, 2026-11-24), by name, and one more
 #: area of interest only (用途 関心地域: not a place of records), with no 管理番号 (the server's stand-in of the rule on
@@ -974,9 +974,10 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "organizations": {{ "url": "{rest}/Organizations/FeatureServer/0", "links": "{rest}/Organizations/FeatureServer/1" }},
   // 見通し（ドック「見通し」: 見たい点の表。建物と開口部は buildings の表）
   "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},
-  // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「組織」で全員が編集）
+  // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「共有」で全員が編集。種類は kinds から選ぶ）
   "namedAreas": {{ "url": "{rest}/Alerts/FeatureServer/3", "categories": "{rest}/Alerts/FeatureServer/5",
-                  "countries": "{rest}/Alerts/FeatureServer/4" }},
+                  "countries": "{rest}/Alerts/FeatureServer/4",
+                  "kinds": [{{ "name": "海域", "en": "Sea area" }}, {{ "name": "港", "en": "Port" }}, {{ "name": "施設", "en": "Facility" }}, "島"] }},
   // 個人の関心地域・地点（持ち主の列で一人ずつ。新着画像のカードの「写っている地物」のいちばん上に）
   "interests": {{ "points": "{rest}/Interests/FeatureServer/0", "areas": "{rest}/Interests/FeatureServer/1" }},
   // 担当（「担当と個人設定…」でチェックしたものを利用者名ごとに。別の PC でも同じ担当）
