@@ -1,7 +1,8 @@
 """
 The 分担 line of the observation dock, under the image: who holds the image
 shown (core/obs/assignments.py), and a button to take it (「この画像を担当」),
-or, when it is yours, to finish it or give it back. An image someone else
+or, when it is yours, to look it over and finish it (「点検…」, tsudo
+2026-12-05) or give it back (「手放す」, only with none of one's records on it). An image someone else
 holds says so in orange, so that nobody records it twice. In 協業 (the
 default, `mode: "shared"`) everyone holding it is named, each with the
 大分類 of the records they made in it, and anyone may join.
@@ -21,10 +22,11 @@ from ..core import edit_stamp
 from ..core.obs.api import AssignmentRepository
 from ..core.obs.api import (
     DONE, Assignment, holder_of, holders_of, is_shared, own_row, roots_by_person, assignment_roots_text as roots_text,
-    same_person, with_status,
+    open_elsewhere, same_person, TakenError, with_status,
 )
 from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label
+from .obs_check_dialog import CHECK_STYLE
 
 #: Seconds the assignments read stay fresh.
 FRESH_S = 60
@@ -58,6 +60,8 @@ class AssignmentBar(QWidget):
         self.claiming = None
         #: 協業: the image to take behind the recording once the one being taken is (claim_behind()), and what to call then.
         self._behind: Optional[tuple] = None
+        #: Images recorded on while the table could not be reached (offline): taken once it answers (tsudo 2026-12-05).
+        self.owed: dict[str, object] = {}
         self.image = None
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -66,8 +70,12 @@ class AssignmentBar(QWidget):
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         row.addWidget(self.label, 1)
         self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当できない）"), self.take)
-        self.done_button = self._button(self.tr("完了"), self.tr("この画像の担当を完了に"), lambda: self.set_status(DONE))
-        self.release_button = self._button(self.tr("解除"), self.tr("この画像の担当を解除（他の人が担当できる）"), self.give_back)
+        # 「完了」 is 「点検…」 (tsudo 2026-12-05): one's records looked over first, 完了 from its window; it stands out.
+        self.check_button = self._button(self.tr("点検…"), self.tr("この画像の自分の記録を点検して、担当を完了に（途中の見直しにも）"),
+                                         lambda: self.dock.check_assignment(self.holder()))
+        self.check_button.setStyleSheet(CHECK_STYLE)
+        self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（自分の記録がないときだけ。あるときは点検して完了か、「分担…」でほかの人に渡す）"),
+                                           self.give_back)
         self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.open_handover(0))
         self.setVisible(False)
 
@@ -203,6 +211,38 @@ class AssignmentBar(QWidget):
             return own_row(self.items, image.id, self.user()) is None
         x = holder_of(self.items, image.id)
         return x is None or not same_person(x.assignee, self.user())
+
+    def open_elsewhere(self, image) -> list[Assignment]:
+        """One's 担当 not closed (作業中・保留) on other images than `image`, as last read: closed before recording on it."""
+        return open_elsewhere(self.items, self.user(), image.id if image is not None else "")
+
+    def offline(self) -> bool:
+        """Whether the table's server is treated as down (一時的なオフライン作業): the gate waits, recording goes on."""
+        work, source = getattr(self.dock.context, "offline", None), self.source
+        return work is not None and source is not None and work.down(source.url)
+
+    def owe(self, image) -> None:
+        """Recorded on `image` offline: taken once the table answers (take_owed)."""
+        if image is not None:
+            self.owed[image.id] = image
+
+    def take_owed(self, then: Optional[Callable[[], None]] = None) -> None:
+        """The images recorded on offline, taken now one after another (協業: beside the others); `then` once all were tried."""
+        if not self.owed or self.offline():
+            return
+        image_id, image = next(iter(self.owed.items()))
+        del self.owed[image_id]
+
+        def next_(_value=None) -> None:
+            if self.owed:
+                self.take_owed(then)
+            elif then:
+                then()
+
+        if self.needs_claim(image):
+            self.claim(image, next_, next_)
+        else:
+            next_()
 
     @property
     def shared(self) -> bool:
@@ -346,15 +386,23 @@ class AssignmentBar(QWidget):
         busy = self._writing is not None or self.claiming is not None
         self.take_button.setVisible(image is not None and x is None)
         self.take_button.setText(self.tr("共同担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))
-        self.done_button.setVisible(mine)
+        self.check_button.setVisible(mine)
         self.release_button.setVisible(mine)
-        for b in (self.take_button, self.done_button, self.release_button):
+        for b in (self.take_button, self.check_button, self.release_button):
             b.setEnabled(not busy)
 
     # ---- changing ------------------------------------------------------------
 
-    def _run(self, what: str, work, done_text: str, image_id: str = "", then: Optional[Callable[[], None]] = None) -> None:
+    def _known(self, x: Assignment, new: Optional[Assignment]) -> None:
+        """A row written here known at once (None: gone), before it is read again: what is asked next sees it."""
+        same = (lambda i: i.oid == x.oid) if x.oid is not None else (lambda i: i is x)
+        self.items = [new if same(i) else i for i in self.items if new is not None or not same(i)]
+
+    def _run(self, what: str, work, done_text: str, image_id: str = "", then: Optional[Callable[[], None]] = None,
+             failed_then: Optional[Callable[[str], None]] = None) -> None:
         if self._writing is not None:
+            if failed_then:
+                failed_then(self.tr("分担の更新中"))
             return
 
         def done(_result) -> None:
@@ -372,6 +420,8 @@ class AssignmentBar(QWidget):
             self.dock.status.setText(message)
             self.read_at = 0.0
             self.reload()
+            if failed_then:
+                failed_then(message)
 
         self._writing = run_task(what, work, done, failed)
         self.render()
@@ -393,7 +443,9 @@ class AssignmentBar(QWidget):
 
         self._run(self.tr("分担の取得"), work, self.tr("{name} を担当に").format(name=image.name or image.id), image.id)
 
-    def set_status(self, status: str, x: Optional[Assignment] = None) -> None:
+    def set_status(self, status: str, x: Optional[Assignment] = None, then: Optional[Callable[[], None]] = None,
+                   failed: Optional[Callable[[str], None]] = None) -> None:
+        """The row's 状態 (完了 comes from 点検: ObservationDock.check_assignment); `then` once written, `failed` if not."""
         x = x or self.holder()
         source = self.source
         if source is None or x is None:
@@ -402,21 +454,110 @@ class AssignmentBar(QWidget):
         new = with_status(x, status, int(time.time() * 1000))
         image = self.image if self.image is not None and self.image.id == x.image_id else None
 
-        def then() -> None:
+        def written() -> None:
+            self._known(x, new)
             # 完了 of an image not rated yet: the window of 画像の評価 (ui/review_bar.py; 「あとで」 closes it).
             bar = getattr(self.dock, "review_bar", None)
             if status == DONE and bar is not None and image is not None:
                 bar.after_done(image)
+            if then:
+                then()
 
         self._run(self.tr("分担の更新"), lambda _t: repo.update(new, x),
-                  self.tr("{name}: {s}").format(name=x.label, s=status), x.image_id, then)
+                  self.tr("{name}: {s}").format(name=x.label, s=status), x.image_id, written, failed)
 
-    def give_back(self, x: Optional[Assignment] = None, confirm: bool = True) -> None:
+    def finish_imported(self, images: list[tuple], then: Optional[Callable[[], None]] = None) -> None:
+        """
+        観測記録の一括取り込み: each image recorded on taken and 完了 at once (its
+        dry run was the 点検, tsudo 2026-12-05); an image someone else holds
+        (排他) is left as it is and said.
+        """
+        source, user = self.source, self.user()
+        if source is None or not user or not images:
+            return
+        repo = self.repository()
+        now = int(time.time() * 1000)
+
+        def work(_task):
+            done, held = 0, []
+            for image_id, name, t in images:
+                try:
+                    x = repo.take(image_id, user, now, name or "", t)
+                except TakenError as e:
+                    held.append(e.holder.label)
+                    continue
+                if not x.done:
+                    repo.update(with_status(x, DONE, now), x)
+                done += 1
+            return done, held
+
+        def finished(result) -> None:
+            done, held = result
+            text = self.tr("取り込んだ画像 {n} 件の担当を完了に").format(n=done)
+            if held:
+                text += self.tr("（ほかの人が担当中で残した画像: {names}）").format(names="・".join(held))
+            self.dock.status.setText(text)
+            self.read_at = 0.0
+            self.reload()
+            for image_id, _name, _t in images:
+                self.written.emit(image_id)
+            if then:
+                then()
+
+        def failed(message: str) -> None:
+            self.dock.status.setText(self.tr("取り込んだ画像の担当を記録できない: {m}").format(m=message))
+
+        run_task(self.tr("分担の更新"), work, finished, failed)
+
+    def hand_to(self, x: Assignment, to: str, then: Optional[Callable[[], None]] = None,
+                failed: Optional[Callable[[str], None]] = None) -> None:
+        """「ほかの人に渡す」: the row's 担当者 becomes `to` (the records stay; they finish it)."""
+        from dataclasses import replace
+
+        to = to.strip()
+        if self.source is None or x is None or not to or same_person(to, x.assignee):
+            if failed:
+                failed(self.tr("渡す相手がいない"))
+            return
+        repo = self.repository()
+        new = replace(x, assignee=to)
+
+        def written() -> None:
+            self._known(x, new)
+            if then:
+                then()
+
+        self._run(self.tr("分担の更新"), lambda _t: repo.update(new, x),
+                  self.tr("{name} を {who} さんに").format(name=x.label, who=to), x.image_id, written, failed)
+
+    def give_back(self, x: Optional[Assignment] = None, confirm: bool = True, then: Optional[Callable[[], None]] = None,
+                  failed: Optional[Callable[[str], None]] = None) -> None:
+        """
+        「解除」 (手放す): the row deleted. Not with one's records left on the image
+        (tsudo 2026-12-05: they would stay 作業中 with nobody to finish them):
+        点検して完了 or ほかの人に渡す instead.
+        """
         x = x or self.holder()
         source = self.source
         if source is None or x is None:
             return
-        if confirm and not ask_no(self, self.tr("分担を手放す"), self.tr("{name} の担当を解除（記録は残る）").format(name=x.label), yes=self.tr("解除")):
+        own = self.dock.own_records_on(x.image_id, x.assignee) if hasattr(self.dock, "own_records_on") else 0
+        if own:
+            message = self.tr("{name} に自分の記録が {n} 件あるので手放せない（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)
+            self.dock.status.setText(message)
+            if failed:
+                failed(message)
+            return
+        if confirm and not ask_no(self, self.tr("分担を手放す"), self.tr("{name} の担当を解除").format(name=x.label), yes=self.tr("手放す")):
+            if failed:
+                failed("")
             return
         repo = self.repository()
-        self._run(self.tr("分担の解除"), lambda _t: repo.release(x), self.tr("{name} の担当を解除").format(name=x.label), x.image_id)
+
+        def written() -> None:
+            self._known(x, None)
+            if then:
+                then()
+
+        self._run(self.tr("分担の解除"), lambda _t: repo.release(x), self.tr("{name} の担当を解除").format(name=x.label), x.image_id,
+                  written, failed)

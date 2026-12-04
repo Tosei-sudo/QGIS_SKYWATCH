@@ -74,12 +74,13 @@ from .obs_dock.table import TablePart
 from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
+from .obs_dock.ownership import OwnershipPart
 from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
         AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
-        DraftsPart, ViewPart, OverlayPart, PluginDock):
+        DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -304,6 +305,8 @@ class ObservationDock(
 
         self.assignment_bar = AssignmentBar(self)
         b.addWidget(self.assignment_bar)
+        # One's 担当 left open by a QGIS closed half way: shown once they are read (tsudo 2026-12-05).
+        self.assignment_bar.changed.connect(self._assignments_read)
         # 画像の評価 under it (the settings file's imageReviews): whether the image can be used, per named area. A line
         # of its own: beside 分担 in a narrow dock, the names of those holding the image were cut.
         from .review_bar import ReviewBar
@@ -1214,6 +1217,9 @@ class ObservationDock(
         elif sending:
             self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの返事待ち）。そのまま記録を続けられる").format(n=sending))
         self.offline_note.setVisible(down or bool(n) or bool(sending))
+        if not down:
+            # Back online: the images recorded on meanwhile taken (分担), then their 担当 shown to be closed.
+            self.back_online()
 
     def say(self, message: str) -> None:
         if self.book is not None:
@@ -1457,6 +1463,9 @@ class ObservationDock(
 
         def after(_r) -> None:
             self.refresh_reported()
+            # A form being typed when QGIS closed half way: kept as a record not saved (tsudo 2026-12-05).
+            if book is self.book:
+                self.restore_backup()
             for f in self._after_read.pop(key, []):
                 f()
 
@@ -1629,6 +1638,8 @@ class ObservationDock(
         book = self.book
         records = self.selected_records() if records is None else records
         if book is None or not records:
+            return None
+        if not self.owns(self.image_of_records(records), lambda: self.remove_selected(records, ask)):
             return None
         if ask and not self.ask_remove(records):
             return None

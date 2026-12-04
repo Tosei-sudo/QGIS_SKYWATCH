@@ -368,7 +368,7 @@ class ManyPanel(QGroupBox):
         if mark is not None and mark.role == "ghost" and mark.key:
             book = self._book()
             c = next((x for x in book.carried() if x.source.id == mark.key), None)
-            if c is not None:
+            if c is not None and self.dock.owns(book.current, lambda: None):
                 image = book.current.id
                 object_id = c.source.object_id
                 self.dock.do(tr("継続の記録"), lambda b: b.carry(object_id, True),
@@ -499,6 +499,9 @@ class ManyPanel(QGroupBox):
         book = self._book()
         image = book.current if book else None
         if image is None:
+            return
+        if not self.dock.owns(image, lambda: self.put(places)):
+            # One's 担当 on another image to close first (tsudo 2026-12-05): put down once it is.
             return
         sample = self._sample()
         self._group += 1

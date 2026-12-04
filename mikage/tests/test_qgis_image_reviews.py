@@ -155,7 +155,7 @@ def test_done_opens_the_window_when_the_image_has_no_rating(plugin):
     work, bar = dock.assignment_bar, dock.review_bar
     assert wait_for(lambda: work.read_at > 0)
     work.take()
-    assert wait_for(lambda: work.done_button.isVisible())
+    assert wait_for(lambda: work.check_button.isVisible())
     work.set_status("完了")
     assert wait_for(lambda: bar.dialog is not None)
     assert bar.dialog.later_button.text() == "あとで"

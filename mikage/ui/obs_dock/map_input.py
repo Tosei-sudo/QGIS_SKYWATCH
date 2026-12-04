@@ -18,6 +18,9 @@ class MapInputPart:
         """A click on the map while recording (or making an area)."""
         if self.book is None:
             return
+        if (self.area_mode or self.active) and self.dragging is None and not self.owns(self.book.current, lambda: None):
+            # One's 担当 on another image not closed (tsudo 2026-12-05): asked before anything is clicked here.
+            return
         if self.area_mode:
             if self.area_corner is None or self.area_ring is not None:
                 self.area_corner = (lon, lat)
@@ -171,6 +174,12 @@ class MapInputPart:
             self.draw() if started else self.draw_live()
             return
         key = mark.key
+        moved = self.book.record(key)
+        if moved is not None and not self.owns(self.image_named(moved.image_id), lambda: self.map_dragged(mark, lon, lat, True)):
+            # Not one's 担当 yet (another one to close first, or being taken): left where it was meanwhile.
+            self.dragging = None
+            self.draw()
+            return
         # Shown where it was let go until saved (a shared store saves in a task), then as the book has it.
         self.dragging = (key, lon, lat)
 
@@ -219,6 +228,8 @@ class MapInputPart:
     def _submit_area(self) -> None:
         if not self.area_ring:
             self.say(self.tr("範囲を指定（地図で 2 点クリック、または「表示範囲」「画像の範囲」）"))
+            return
+        if not self.owns(self.book.current, self._submit_area):
             return
         ring, kind, note = self.area_ring, self.area_kind.text(), self.area_note.text()
 

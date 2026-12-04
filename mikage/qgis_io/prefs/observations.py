@@ -99,3 +99,26 @@ def stop_after_record() -> bool:
 
 def set_stop_after_record(on: bool) -> None:
     set_pref("observations/stopAfterRecord", "1" if on else "0")
+
+
+def form_backup() -> Optional[dict]:
+    """
+    The form being typed, kept every few seconds (tsudo 2026-12-05: QGIS closed half way): what it said, its
+    store, image and place; None when nothing is kept (the form saved, let go, or closed as usual).
+    """
+    import json
+
+    text = pref("observations/formBackup")
+    if not text:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def set_form_backup(value: Optional[dict]) -> None:
+    import json
+
+    set_pref("observations/formBackup", json.dumps(value, ensure_ascii=False) if value else "")

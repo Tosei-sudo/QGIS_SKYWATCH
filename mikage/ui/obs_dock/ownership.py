@@ -1,0 +1,400 @@
+"""
+観測記録ドックの担当の決まり (tsudo 2026-12-05, 観測記録の品質保証): every
+change to an image's records or areas is made on one's own 担当 of it,
+taken without a word (as 「クリック記録」 took it before); before that, one's
+担当 not closed on other images are closed first (点検して完了・ほかの人に
+渡す・手放す, ui/obs_check_dialog.py). 「点検…」 looks over one's work on
+an image before its 完了 (core/obs/self_check.py). QGIS closed half way: at
+the next start one's 担当 still open are shown, and the form being typed
+comes back as a record not saved (保存できなかった観測記録).
+
+Not under it: a store without the 分担 table (or `claimOnRecord: false`),
+changes over several images at once (一括編集 of many images, a thing's
+records removed), 判読の練習 (taken as before, nothing asked), what follows the classification or the image's own facts
+(名前・統合・分類の同期・撮像日時), and while the table's server cannot be
+reached (offline: the images recorded on are taken when it answers, then
+their 担当 are shown to be closed).
+
+A part of ObservationDock (ui/observation_dock.py), on its widgets and state.
+"""
+from __future__ import annotations
+
+import time
+from typing import Any, Callable, Iterable, Optional
+
+from qgis.PyQt.QtCore import QTimer
+
+from ...core import audit
+from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, same_person
+from ...core.obs.api import DONE
+from ...qgis_io.geometry import from_wgs84
+from ...qgis_io.prefs import observations as obs_prefs
+from ..docks import plain_tip
+from ..obs_check_dialog import BACK_ONLINE, GATE, START, CheckDialog, OpenWorkDialog
+
+#: How often (ms) the form being typed is kept (QGIS closed half way).
+BACKUP_MS = 5_000
+
+
+class OwnershipPart:
+    """観測記録ドックの担当の決まり."""
+
+    # ---- whose records ----------------------------------------------------------
+
+    def own_records_on(self, image_id: str, user: str = "") -> Optional[int]:
+        """One's living records on an image, of those read (None: the image's records are not read)."""
+        book = self.book
+        if book is None:
+            return 0
+        names = self.my_names() if not user or any(same_person(user, n) for n in self.my_names()) else [user]
+        with book.lock:
+            return sum(1 for o in book.records if o.image_id == image_id and o.deleted_at is None and is_mine(o.recorded_by, names))
+
+    def image_named(self, image_id: str, name: str = "", t: Optional[int] = None) -> Optional[ObservedImage]:
+        """An image by its id: the open one, else as a record (or a 担当) names it."""
+        book = self.book
+        if book is None or not image_id:
+            return None
+        found = next((e for e in book.images if e.id == image_id), None)
+        if found is not None:
+            return found
+        o = next((r for r in book.records if r.image_id == image_id), None)
+        return ObservedImage(image_id, name or (o.image_name if o else "") or image_id, t if t is not None else (o.image_time if o else None))
+
+    def image_of_records(self, rows: Iterable[Any]) -> Optional[ObservedImage]:
+        """The one image some records (or areas) are on; None when on several (or none)."""
+        ids = {getattr(r, "image_id", "") for r in rows}
+        ids.discard("")
+        if len(ids) != 1:
+            return None
+        return self.image_named(next(iter(ids)))
+
+    # ---- the rule: one's own 担当 before a change ----------------------------------------
+
+    def owns(self, image, again: Callable[[], Any], take: Optional[Callable[[Any, Callable[[], Any]], None]] = None) -> bool:
+        """
+        Whether a change on `image` may be made now: it is one's own 担当, or
+        taken now (協業: behind the change). Otherwise (one's 担当 on another
+        image not closed; 排他: being taken) False, and `again` runs once it
+        may (nothing, when given up). `take(image, again)`: how 排他 takes it
+        (「クリック記録」 its own way), instead of _claim_first.
+        """
+        bar = getattr(self, "assignment_bar", None)
+        if bar is None or image is None or not bar.needs_claim(image):
+            return True
+        if bar.offline():
+            # The table cannot be reached: the work goes on, the image taken once it answers (tsudo 2026-12-05).
+            bar.owe(image)
+            return True
+        # 判読の練習 (an exercise running): its own flow, image after image; taken as before, nothing asked.
+        practising = getattr(self, "exercise_store", None) is not None
+        dialog = self.open_work_dialog()
+        if dialog is not None and dialog.why == GATE and not practising:
+            # Already asked (for this change or another): that window first.
+            dialog.raise_()
+            dialog.activateWindow()
+            return False
+        rows = bar.open_elsewhere(image) if not practising else []
+        if rows:
+            self.ask_open_work(rows, GATE, image, again)
+            return False
+        if bar.shared:
+            self.claim_behind(image)
+            return True
+        (take or self._claim_first)(image, again)
+        return False
+
+    def _claim_first(self, image, again: Callable[[], Any]) -> None:
+        """排他: the image taken first; the change once it is one's own, refused when someone else holds it."""
+        bar = self.assignment_bar
+        if bar.claiming is not None:
+            self.say(self.tr("{name} の担当を取得中…").format(name=bar.claiming.name or bar.claiming.id))
+            return
+        self.say(self.tr("{name} の担当を取得中…").format(name=image.name or image.id))
+
+        def done(_x) -> None:
+            self.say(self.tr("{name} の担当を開始").format(name=image.name or image.id))
+            again()
+
+        def failed(message: str) -> None:
+            text = self.tr("担当を取得できないので記録しない: {m}").format(m=message)
+            self.say(text)
+            self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
+
+        bar.claim(image, done, failed)
+
+    # ---- one's 担当 not closed --------------------------------------------------------
+
+    def ask_open_work(self, rows: list, why: str, image=None, again: Optional[Callable[[], Any]] = None) -> Optional[OpenWorkDialog]:
+        """The window of one's 担当 not closed (GATE: before `image`; then `again` once all are closed)."""
+        old = getattr(self, "_open_work", None)
+        if old is not None:
+            try:
+                old.close()
+            except RuntimeError:
+                pass
+        target = (image.name or image.id) if image is not None else ""
+        dialog = OpenWorkDialog(rows, why, self._open_work_act, lambda image_id: self._count_or_read(image_id), target, self)
+        self._open_work = dialog
+        if again is not None:
+            dialog.accepted.connect(lambda: QTimer.singleShot(0, again))
+        dialog.finished.connect(lambda _r: setattr(self, "_open_work", None) if getattr(self, "_open_work", None) is dialog else None)
+        dialog.open()
+        self._read_for(rows, dialog)
+        return dialog
+
+    def _count_or_read(self, image_id: str) -> Optional[int]:
+        book = self.book
+        if book is not None and book.scoped and image_id not in getattr(self, "_read_images", set()):
+            return None
+        return self.own_records_on(image_id)
+
+    def _read_for(self, rows: list, dialog: OpenWorkDialog) -> None:
+        """A shared store: the records of those images read (to count one's own: 手放す only without)."""
+        book = self.book
+        if book is None or not book.scoped:
+            return
+        read = getattr(self, "_read_images", None)
+        if read is None:
+            read = self._read_images = set()
+        ids = tuple(x.image_id for x in rows if x.image_id not in read)
+        if not ids:
+            return
+
+        def after(_found) -> None:
+            read.update(ids)
+            try:
+                dialog.render()
+            except RuntimeError:
+                pass
+
+        def failed(message: str) -> None:
+            try:
+                dialog.say(self.tr("記録を取得できない: {m}").format(m=message))
+            except RuntimeError:
+                pass
+
+        self.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=ids)), after=after, failed=failed, read=True)
+
+    def _open_work_act(self, what: str, x, then: Callable[..., None], *args) -> None:
+        """What OpenWorkDialog asks: 'check' (点検して完了), 'hand' (to someone), 'release' (手放す), 'open'."""
+        bar = self.assignment_bar
+        if what == "check":
+            self.check_assignment(x, then=lambda: then(True), cancelled=lambda: then(False))
+        elif what == "hand":
+            bar.hand_to(x, args[0], then=lambda: then(True), failed=lambda _m: then(False))
+        elif what == "release":
+            bar.give_back(x, confirm=False, then=lambda: then(True), failed=lambda _m: then(False))
+        elif what == "open":
+            if not self.go_to(x.image_id):
+                self.open_image(x.image_id, x.image_name, x.image_time)
+            then(True)
+
+    def prompt_open_work(self, why: str = START) -> Optional[OpenWorkDialog]:
+        """At the start (QGIS closed half way) or back online: one's 担当 not closed, shown once."""
+        bar = getattr(self, "assignment_bar", None)
+        if bar is None or bar.source is None or not self.isVisible():
+            return None
+        rows = open_elsewhere(bar.items, bar.user())
+        if not rows:
+            return None
+        return self.ask_open_work(rows, why)
+
+    def _assignments_read(self) -> None:
+        """The 分担 read: the first time this QGIS, one's 担当 left open are shown (tsudo 2026-12-05)."""
+        bar = self.assignment_bar
+        if getattr(self, "_open_work_asked", False) or bar.source is None or not bar.read_at or not self.isVisible() \
+                or getattr(self, "exercise_store", None) is not None:
+            return
+        self._open_work_asked = True
+        image = self.book.current if self.book is not None else None
+        rows = [x for x in open_elsewhere(bar.items, bar.user()) if image is None or x.image_id != image.id]
+        if rows:
+            self.ask_open_work(rows, START)
+
+    def back_online(self) -> None:
+        """The table answers again: the images recorded on offline taken, then their 担当 shown to be closed."""
+        bar = getattr(self, "assignment_bar", None)
+        if bar is None or not bar.owed or bar.offline():
+            return
+        bar.take_owed(lambda: QTimer.singleShot(0, lambda: self.prompt_open_work(BACK_ONLINE)))
+
+    # ---- 点検 -----------------------------------------------------------------------
+
+    def check_assignment(self, x, then: Optional[Callable[[], None]] = None,
+                         cancelled: Optional[Callable[[], None]] = None) -> Optional[CheckDialog]:
+        """
+        「点検…」: one's work on the 担当's image looked over (its records read
+        first for a shared store), the window with what was found; 完了 from
+        it (the 担当 then 完了, what was found kept in the audit log), 取消
+        leaves it 作業中.
+        """
+        book, bar = self.book, self.assignment_bar
+        if x is None or book is None:
+            if cancelled:
+                cancelled()
+            return None
+        image_id = x.image_id
+
+        def run(_found=None) -> None:
+            if self.book is not book:
+                if cancelled:
+                    cancelled()
+                return
+            self.show_check(x, then, cancelled)
+
+        if book.scoped:
+            def read(b):
+                b.fetch(RecordQuery(image_ids=(image_id,)))
+                b.fetch_areas([image_id])
+
+            self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
+            self.do(self.tr("点検する記録の取得"), read, after=run, failed=lambda _m: cancelled() if cancelled else None, read=True)
+            return None
+        run()
+        return getattr(self, "_check_dialog", None)
+
+    def check_result(self, image_id: str, image_name: str = ""):
+        """What 点検 finds on one's work on an image, of the records read (core/obs/self_check.py)."""
+        book, bar = self.book, self.assignment_bar
+        names = self.my_names()
+        open_image = next((e for e in book.images if e.id == image_id), None)
+        with book.lock:
+            records = list(book.records)
+            areas = list(book.areas)
+        carried = book.carried_for(image_id) if open_image is not None else None
+        return check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
+                           lambda n: is_mine(n, names), areas=areas, carried=carried, taxonomy=book.kept_taxonomy(),
+                           settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared)
+
+    def show_check(self, x, then: Optional[Callable[[], None]] = None, cancelled: Optional[Callable[[], None]] = None) -> CheckDialog:
+        result = self.check_result(x.image_id, x.image_name)
+        old = getattr(self, "_check_dialog", None)
+        if old is not None:
+            try:
+                old.close()
+            except RuntimeError:
+                pass
+        dialog = CheckDialog(result, self, show=self.show_finding)
+        self._check_dialog = dialog
+        bar = self.assignment_bar
+
+        def finish() -> None:
+            note = dialog.note
+            audit.record("assignment", "obs-check", x.label, result="ok" if result.clean else "warning", count=len(result.findings),
+                         detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note})
+            self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
+            bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
+
+        dialog.accepted.connect(finish)
+        dialog.rejected.connect(lambda: cancelled() if cancelled else None)
+        dialog.finished.connect(lambda _r: setattr(self, "_check_dialog", None) if getattr(self, "_check_dialog", None) is dialog else None)
+        dialog.open()
+        if not result.findings:
+            self.say(self.tr("{name}: 注意なし").format(name=x.label))
+        return dialog
+
+    def check_dialog(self) -> Optional[CheckDialog]:
+        """The 点検 window open (None when none is)."""
+        dialog = getattr(self, "_check_dialog", None)
+        try:
+            return dialog if dialog is not None and dialog.isVisible() else None
+        except RuntimeError:
+            return None
+
+    def open_work_dialog(self) -> Optional[OpenWorkDialog]:
+        """The window of one's 担当 not closed, when open."""
+        dialog = getattr(self, "_open_work", None)
+        try:
+            return dialog if dialog is not None and dialog.isVisible() else None
+        except RuntimeError:
+            return None
+
+    def show_finding(self, f) -> None:
+        """A finding chosen in the 点検 window: its record shown (its image, the map on it, its row chosen)."""
+        book = self.book
+        if book is None:
+            return
+        record = next((r for r in (book.record(i) for i in f.record_ids) if r is not None), None)
+        if record is not None:
+            if self.go_to_record(record, quiet=True) and book.current is not None:
+                here = record.image_id == book.current.id
+                self.show_row(f"o:{record.id}" if here else f"c:{record.object_id}")
+            return
+        if f.lon is not None and f.lat is not None:
+            transform = from_wgs84(self.canvas.mapSettings().destinationCrs())
+            try:
+                self.canvas.setCenter(transform.transform(f.lon, f.lat))
+                self.canvas.refresh()
+            except Exception:  # noqa: BLE001
+                pass
+
+    # ---- the form kept every few seconds (QGIS closed half way) ----------------------------
+
+    def _start_backup(self) -> None:
+        timer = getattr(self, "_backup_timer", None)
+        if timer is None:
+            timer = self._backup_timer = QTimer(self)
+            timer.setInterval(BACKUP_MS)
+            timer.timeout.connect(self.backup_form)
+        timer.start()
+
+    def _stop_backup(self) -> None:
+        timer = getattr(self, "_backup_timer", None)
+        if timer is not None:
+            timer.stop()
+        if getattr(self, "_backed_up", False):
+            obs_prefs.set_form_backup(None)
+            self._backed_up = False
+
+    def backup_form(self) -> None:
+        """The form, when something is typed in it, kept (its store, image, place and what it says)."""
+        book, image = self.book, getattr(self, "_form_image", None)
+        if book is None or self.pending is None or image is None or not self._typed():
+            return
+        lon, lat, editing, source = self.pending
+        values = self.form_values()
+        obs_prefs.set_form_backup({
+            "store": book.store.label, "image": image.id, "imageName": image.name, "imageTime": image.time,
+            "satellite": image.satellite, "lon": lon, "lat": lat, "editing": editing.id if editing else "",
+            "editingThing": editing.object_id if editing else "", "source": source.id if source else "",
+            "values": {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, "at": int(time.time() * 1000),
+            "draft": getattr(self, "_draft_id", "") or "",
+        })
+        self._backed_up = True
+
+    def restore_backup(self) -> bool:
+        """
+        A form kept by a QGIS that closed half way (this store's): made a record
+        not saved (保存できなかった観測記録, in 送信待ち), to be opened and saved.
+        """
+        kept = obs_prefs.form_backup()
+        book = self.book
+        if not kept or book is None or kept.get("store") != book.store.label or self.pending is not None:
+            return False
+        obs_prefs.set_form_backup(None)
+        image = ObservedImage(str(kept.get("image", "")), str(kept.get("imageName", "")), kept.get("imageTime"),
+                              satellite=str(kept.get("satellite", "")))
+        values = FormValues(**{k: str(v) for k, v in (kept.get("values") or {}).items() if k in FormValues.__dataclass_fields__})
+        editing_id, thing, source_id = kept.get("editing") or "", kept.get("editingThing") or "", kept.get("source") or ""
+        lon, lat, draft = float(kept.get("lon", 0)), float(kept.get("lat", 0)), kept.get("draft") or None
+        reason = self.tr("QGIS が途中で終わったときに入力中だったフォーム")
+
+        def work(b):
+            if editing_id and b.record(editing_id) is None and thing:
+                b.read_whole([thing])
+            editing = b.record(editing_id) if editing_id else None
+            if editing_id and editing is None:
+                return None
+            source = b.record(source_id) if source_id else None
+            return b.keep_typed(image, lon, lat, values, editing, source, draft=draft, reason=reason)
+
+        def after(d) -> None:
+            self.render_drafts()
+            if d is not None:
+                text = self.tr("前回 QGIS が途中で終わったときの入力中のフォームを「保存できなかった観測記録」に保管（送信待ちから開いて保存）")
+                self.say(text)
+                self.iface.messageBar().pushInfo(self.tr("観測記録"), plain_tip(text))
+
+        self.do(self.tr("入力中だったフォームの保管"), work, after=after)
+        return True

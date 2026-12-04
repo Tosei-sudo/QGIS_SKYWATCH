@@ -45,7 +45,7 @@ def test_take_an_image_and_someone_else_sees_it_held(plugin):
     bar.take()
     assert wait_for(lambda: bar.label.text().startswith("分担: 自分が担当中"))
     assert work.rows[0]["attributes"]["ASSIGNEE"] == "田中" and work.rows[0]["attributes"]["IMAGE_ID"] == dock.book.current.id
-    assert bar.done_button.isVisible() and not bar.take_button.isVisible()
+    assert bar.check_button.isVisible() and not bar.take_button.isVisible()
     # Another person (another user name) sees it held, and cannot take it.
     p.context.config.edit_tracking = type(p.context.config.edit_tracking)(user="鈴木")
     from mikage.core import edit_stamp
@@ -209,20 +209,28 @@ def test_recording_is_refused_when_the_table_cannot_be_reached(plugin):
 
 
 def test_recording_takes_each_image_it_goes_to(plugin):
+    """
+    排他: 「クリック記録」 takes the image; another image is looked at freely, and taken only once the
+    first one's 担当 is closed (tsudo 2026-12-05: 担当を終わらせないと次に行けない).
+    """
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path, mode="exclusive")
     first = dock.book.current
     dock.set_active(True)
     assert wait_for(lambda: dock.active)
-    work.add({"IMAGE_ID": "B", "ASSIGNEE": "鈴木", "STATUS": "作業中", "TAKEN_AT": 0})
     dock.book.list_image("A", "a.tif", None, None)
     dock._went()
-    assert wait_for(lambda: dock.active and dock.book.current.id == "A")
-    assert {r["attributes"]["IMAGE_ID"] for r in work.rows} == {first.id, "A", "B"}
-    dock.book.list_image("B", "b.tif", None, None)
-    dock._went()
-    assert wait_for(lambda: "クリック記録の開始に失敗" in dock.status.text())
-    assert not dock.active and len(work.rows) == 3
+    assert dock.active and dock.book.current.id == "A"
+    assert {r["attributes"]["IMAGE_ID"] for r in work.rows} == {first.id}
+    # A click to record on it: the first image's 担当 to be closed first (nothing recorded there: 手放す may).
+    dock.map_clicked(139.7, 35.6, None)
+    gate = dock.open_work_dialog()
+    assert gate is not None and [x.image_id for x in gate.rows] == [first.id] and dock.pending is None
+    assert gate.release_button.isEnabled() and gate.check_button.isEnabled()
+    gate._do("release")
+    assert wait_for(lambda: not gate.isVisible() and not work.rows)
+    dock.map_clicked(139.7, 35.6, None)
+    assert wait_for(lambda: {r["attributes"]["IMAGE_ID"] for r in work.rows} == {"A"})
 
 
 def test_shared_recording_starts_beside_someone_else(plugin):
@@ -245,7 +253,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     assert wheres and all(f"IMAGE_ID = '{image.id}'" in w for w in wheres)
     dock.render()
     assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。一緒に担当できる"
-    assert bar.take_button.isVisible() and bar.take_button.text() == "共同担当" and not bar.done_button.isVisible()
+    assert bar.take_button.isVisible() and bar.take_button.text() == "共同担当" and not bar.check_button.isVisible()
     dock.set_active(True)
     assert wait_for(lambda: dock.active)
     assert sorted(r["attributes"]["ASSIGNEE"] for r in work.rows) == ["田中", "鈴木"]
@@ -254,7 +262,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     assert wait_for(lambda: bar.read_at > 0 and len(bar.items) == 2)
     dock.render()
     assert bar.label.text() == "分担: 自分（船舶 1）・鈴木 さん（航空機 1）で担当中（協業）"
-    assert bar.done_button.isVisible() and bar.release_button.isVisible() and not bar.take_button.isVisible()
+    assert bar.check_button.isVisible() and bar.release_button.isVisible() and not bar.take_button.isVisible()
     # 完了 marks one's own row only.
     bar.set_status("完了")
     assert wait_for(lambda: any(r["attributes"]["ASSIGNEE"] == "田中" and r["attributes"]["STATUS"] == "完了" for r in work.rows))
