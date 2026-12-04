@@ -88,7 +88,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
         ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", "-",
                        "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
         # 基礎情報 (tsudo 2026-12-01): the ledgers the other screens link to, together.
-        ("基礎情報", ["地名・共有の関心地域", "建物", "組織", "-", "分類体系の編集", "分類体系の取り込み…", "地域・建物のカテゴリー…", "-", "イベント", "参考情報"]),
+        ("基礎情報", ["地名・共有の関心地域", "管理番号リスト…", "建物", "組織", "-", "分類体系の編集", "分類体系の取り込み…", "地域・建物のカテゴリー…", "-", "イベント", "参考情報"]),
         "-", "担当と個人設定…", "ツールバーのボタン…", "ドックのレイアウト", "ドックを初期位置に戻す", "接続と表の点検…", "監査ログ…", "機能の使われ方…", "使い方（ヘルプ）…", "Python API リファレンス…", "設定…",
     ]
     # Every entry of the plugin is in the menu once.
@@ -367,7 +367,7 @@ def test_each_feature_has_its_own_icon():
     drawn = [png(a) for a in plugin.actions]
     assert all(not a.icon().isNull() for a in plugin.actions)
     # No two menu entries look the same.
-    assert len(set(drawn)) == len(plugin.actions) == 87
+    assert len(set(drawn)) == len(plugin.actions) == 88
     plugin.unload()
 
 

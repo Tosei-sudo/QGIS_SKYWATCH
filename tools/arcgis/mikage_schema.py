@@ -738,6 +738,21 @@ TABLES = (
         F("PART_ANGLE", "角度", "DOUBLE", None, "angle"),
         F("PART_VALUE", "数値", "DOUBLE", None, "value"),
     )),
+    # 管理番号リスト (2026-12-04 tsudo: 画像カタログの範囲「管理番号リスト」; 公開範囲は全員・チーム・個人): one row a list,
+    # and one row a 管理番号 of a list (TBL_NAMED_AREA's NAMED_AREA_ID), in its order. Tables: no shape.
+    Table("TBL_NAMED_AREA_LIST", "管理番号リスト", None, writable=True, setting="namedAreas.lists", fields=(
+        F("LIST_ID", "リストID", "TEXT", 64, "id"),
+        F("LIST_NAME", "リスト名", "TEXT", 255, "name"),
+        F("SHARE_LEVEL", "公開範囲", "TEXT", 16, "share"),
+        F("TEAM_NAME", "チーム", "TEXT", 255, "team"),
+        F("OWNER_USER", "作成者", "TEXT", 255, "owner"),
+        F("NOTE", "メモ", "TEXT", 1000, "note"),
+    )),
+    Table("TBL_NAMED_AREA_LIST_ITEM", "管理番号リストの中身", None, writable=True, setting="namedAreas.listItems", fields=(
+        F("LIST_ID", "リストID", "TEXT", 64, "list"),
+        F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "areaId"),
+        F("SORT_ORDER", "並び順", "LONG", None, "order"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -786,6 +801,8 @@ INDEXES = {
     "TBL_BUILDING_AREA_LINK": ("BUILDING_ID", "NAMED_AREA_ID"),
     "TBL_ORGANIZATION": ("ORG_ID", "PARENT_ID"),
     "TBL_ORG_LINK": ("ORG_ID", "ITEM_ID"),
+    "TBL_NAMED_AREA_LIST": ("LIST_ID", "OWNER_USER"),
+    "TBL_NAMED_AREA_LIST_ITEM": ("LIST_ID", "NAMED_AREA_ID"),
 }
 
 TABLES = tuple(t._replace(indexes=INDEXES.get(t.name, ())) for t in TABLES)
@@ -900,6 +917,9 @@ def plugin_config(urls: dict) -> dict:
     if has("TBL_NAMED_AREA"):
         # 共有の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
         config["namedAreas"] = {"url": urls["TBL_NAMED_AREA"], **({"categories": urls["TBL_AREA_CATEGORY"]} if has("TBL_AREA_CATEGORY") else {})}
+        if has("TBL_NAMED_AREA_LIST") and has("TBL_NAMED_AREA_LIST_ITEM"):
+            # 管理番号リスト (2026-12-04): the image catalog's 範囲「管理番号リスト」.
+            config["namedAreas"].update(lists=urls["TBL_NAMED_AREA_LIST"], listItems=urls["TBL_NAMED_AREA_LIST_ITEM"])
     if has("TBL_AI_RESULT"):
         config["aiResultSources"] = [{"url": urls["TBL_AI_RESULT"], "fields": _fields_of("TBL_AI_RESULT")}]
     if has("TBL_DETECTION"):
