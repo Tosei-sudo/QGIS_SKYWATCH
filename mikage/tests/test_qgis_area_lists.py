@@ -88,7 +88,7 @@ def fill(fake: FakeEsri) -> dict:
     groups.add({"GROUP_NAME": "第1班", "MEMBERS": "田中, yamada", "SORT_ORDER": 1, "ACTIVE": 1})
     groups.add({"GROUP_NAME": "第2班", "MEMBERS": "sato", "SORT_ORDER": 2, "ACTIVE": 1})
     groups.add({"GROUP_NAME": "旧体制", "MEMBERS": "田中", "SORT_ORDER": 9, "ACTIVE": 0})
-    return {"lists": lists, "items": items}
+    return {"lists": lists, "items": items, "images": images}
 
 
 @pytest.fixture
@@ -301,3 +301,39 @@ def test_areas_added_from_the_shared_tab(plugin, monkeypatch):
     assert area_list_dialog._open.chosen().ids == ("NA-000103", "NA-000101")
     assert sorted(r["attributes"]["NAMED_AREA_ID"] for r in layers["items"].rows if r["attributes"]["LIST_ID"] == "L2") == [
         "NA-000101", "NA-000103"]
+
+
+def test_a_long_image_id_is_cut_to_the_lists_width(plugin):
+    """tsudo 「長い画像IDを、現在の幅にあわせて適切に省略できる？」: cut in the middle as the list is narrow, whole as it is wide."""
+    from qgis.PyQt.QtWidgets import QApplication
+
+    _p, _iface, dock, layers = plugin
+    long_id = "WV03_20261202012345_0123456789ABCDEF0123-P1BS-R1C1-058123456789_01_P001"
+    layers["images"].add({"IMG_ID": long_id, "ACQ": time.time() * 1000 - DAY, "SENSOR": "S1", "OFF_NADIR": 10},
+                         box(139.72, 35.27, 139.78, 35.33))
+    dock.setFloating(True)
+    dock.show()
+    dock.resize(420, 700)
+    dock.area_box.setCurrentIndex(dock.area_box.findData("none"))
+    dock.search()
+    assert wait_for(lambda: dock.search_button.isEnabled() and dock.model.rowCount() == 5)
+    for _ in range(5):
+        QApplication.processEvents()
+    table, fit = dock.table, dock.table_fit
+    header, column = table.horizontalHeader(), dock.id_column()
+    assert table.textElideMode() == Qt.TextElideMode.ElideMiddle
+    row = next(i for i, r in enumerate(dock.model.records) if r.id == long_id)
+    assert dock.model.index(row, column).data(Qt.ItemDataRole.ToolTipRole) == long_id
+    # Narrow: the column cut (not under its least), the others beside it.
+    assert fit.least() <= header.sectionSize(column) < fit.full
+    # Wide: whole again.
+    dock.resize(1800, 700)
+    assert wait_for(lambda: header.sectionSize(column) == fit.full)
+    # Dragged by the user: kept as the list's width changes, until the list is filled again.
+    header.resizeSection(column, 150)
+    dock.resize(500, 700)
+    for _ in range(5):
+        QApplication.processEvents()
+    assert header.sectionSize(column) == 150
+    dock.search()
+    assert wait_for(lambda: dock.search_button.isEnabled() and not fit.user_width)

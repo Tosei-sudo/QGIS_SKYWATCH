@@ -53,6 +53,7 @@ from ..qgis_io.file_manager import show_folder
 from .catalog_model import CatalogModel
 from .catalog_overlay import DrawTool, FootprintOverlay, FootprintTool
 from .docks import PluginDock, plain_label
+from .elided_column import ElidedColumn
 from .emphasis import LIGHT, emphasize
 from .flow_layout import FlowLayout
 from .fold import Fold
@@ -300,7 +301,9 @@ class CatalogDock(
         self.model.layoutChanged.connect(self._redraw)
         self.model.layoutChanged.connect(self._apply_work_filter)
         self.body.addWidget(self.table, 1)
-        # 「地域ごと」: a search over a 管理番号リスト shown by area (ui/catalog_area_tree.py), in the list's place.
+        # A long 画像 ID cut in the middle to the list's width (tsudo 2026-12-04).
+        self.table_fit = ElidedColumn(self.table, self.id_column)
+        # 「地域を表示」: a search over a 管理番号リスト with each image's areas (ui/catalog_area_tree.py), in the list's place.
         self._build_area_tree()
         row.insertWidget(row.indexOf(self.unworked_only), self.by_area)
         # 「続きを読む」: the next `maxResults` (older) images of the search listed, under the list.
@@ -530,6 +533,10 @@ class CatalogDock(
             self.search()
 
     # --- Form -------------------------------------------------------------------------------------
+
+    def id_column(self) -> int:
+        """The list's column of the image ID (-1 for none)."""
+        return next((i for i, c in enumerate(self.model.columns) if c.key == "id"), -1)
 
     def catalogs(self) -> list[CatalogConfig]:
         """

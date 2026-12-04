@@ -21,6 +21,7 @@ from ...core.catalog.api import areas_of
 from ...core.shapes import polygons_of
 from ...qgis_io.geometry import map_box, rings_geometry
 from ..catalog_area_tree import AreaTreeModel
+from ..elided_column import ElidedColumn
 from ..list_views import MenuToolButton
 from .common import _Listed
 
@@ -261,6 +262,7 @@ class AreaListsPart:
         self.area_tree_model.dataChanged.connect(lambda *_: self._tree_widen.start())
         tree.hide()
         self.area_tree = tree
+        self.tree_fit = ElidedColumn(tree, self.id_column)
         self._syncing = False
         self.body.insertWidget(self.body.indexOf(self.table) + 1, tree, 1)
         self.table.selectionModel().selectionChanged.connect(lambda *_: self._chosen_to_tree())
@@ -300,6 +302,7 @@ class AreaListsPart:
         for c in range(model.columnCount()):
             tree.resizeColumnToContents(c)
         header.setMinimumSectionSize(40)
+        self.tree_fit.fit()
         self._chosen_to_tree()
 
     def _widen_tree_ratings(self) -> None:

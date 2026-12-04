@@ -348,6 +348,7 @@ class SearchPart:
         header.setSortIndicator(acquired if overlaps is None else -1, Qt.SortOrder.DescendingOrder)
         header.blockSignals(False)
         self.table.resizeColumnsToContents()
+        self.table_fit.fit()
         self._redraw()
         self.load_work()
         self.load_ratings()

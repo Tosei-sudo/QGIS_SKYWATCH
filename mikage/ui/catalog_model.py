@@ -126,6 +126,9 @@ class CatalogModel(QAbstractTableModel):
         key = self.columns[index.column()].key
         if role == Qt.ItemDataRole.DisplayRole:
             return self.text(record, key)
+        if role == Qt.ItemDataRole.ToolTipRole and key == "id" and record.id:
+            # The whole image ID (cut in the middle when the list is narrow: ui/elided_column.py).
+            return record.id
         if role == Qt.ItemDataRole.ToolTipRole and key == "place" and record.source:
             return record.source.value
         if role == Qt.ItemDataRole.ToolTipRole and key == "catalog" and record.other_versions:
