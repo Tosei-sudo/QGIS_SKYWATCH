@@ -78,10 +78,35 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .tasks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 45%); gap: 4px 8px; align-items: center; }
 .tasks span { font-size: 12px; }
 .tasks span code, .tasks span em { color: var(--muted); font-size: 11px; margin-left: 4px; font-style: normal; }
+.row.wide { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.row.wide > .lab { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; padding-top: 2px; }
+.row.wide > .lab code { display: inline; }
+.rows th { white-space: nowrap; }
+.rows td { vertical-align: top; }
+.rows td > .cell input, .rows td > .cell select, .rows td > .cell textarea { padding: 3px 6px; font-size: 13px; }
+.rows td.tools { white-space: nowrap; width: 1%; }
+.rows tr.more-row > td { padding: 2px 4px 8px 16px; }
+.rows tr.more-row .row:not(.wide) { grid-template-columns: 170px minmax(0, 1fr); }
+.color { display: flex; gap: 4px; align-items: center; }
+.color input[type=color] { width: 30px; height: 28px; padding: 0 2px; border: 1px solid var(--line); border-radius: 4px; flex: none; background: var(--panel); }
+.enh { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: start; }
+.enh > label { display: inline-flex; gap: 4px; align-items: center; padding-top: 4px; white-space: nowrap; }
+.enh .params { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.enh .params label { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; }
+.enh .params input[type=number] { width: 84px; padding: 3px 6px; }
+.enh .params input[type=text] { width: 170px; padding: 3px 6px; }
+.enh .params select { width: auto; padding: 3px 6px; }
+.tree .tnode { border-left: 2px solid var(--line); margin: 3px 0 3px 6px; padding-left: 8px; }
+.tree .thead { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.tree .thead input.tname { width: 170px; padding: 3px 6px; }
+.tree .thead .tag { cursor: default; }
+.tree .tmore { margin: 4px 0 6px; padding: 4px 8px; background: var(--panel2); border-radius: 6px; }
+.tree .tmore .row:not(.wide) { grid-template-columns: 150px minmax(0, 1fr); }
+.tree .twist { width: 18px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); }
 details.more { margin-top: 4px; }
 details.more > summary { cursor: pointer; font-size: 12px; color: var(--accent); width: max-content; }
 details.more > .inner { border-left: 2px solid var(--line); padding: 2px 0 4px 10px; margin: 4px 0 0 2px; }
-details.more .row { grid-template-columns: 180px minmax(0, 1fr); }
+details.more .row:not(.wide) { grid-template-columns: 180px minmax(0, 1fr); }
 details.more .roles { grid-template-columns: minmax(120px, 45%) minmax(0, 1fr); }
 details.more h4 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 6px 0 2px; }
 .fieldhelp { display: block; color: var(--muted); font-size: 12px; margin: 0 0 4px; }
@@ -1620,7 +1645,340 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
  "assignmentModes": [
   "shared",
   "exclusive"
- ]
+ ],
+ "specUses": [
+  "both",
+  "class",
+  "member"
+ ],
+ "satelliteDefaults": {
+  "maxOffNadir": 30,
+  "minOffNadir": 0,
+  "swath": 10,
+  "scenesPerPass": 1,
+  "minInterval": 0,
+  "maxPerDay": 0,
+  "leadTime": 0,
+  "shotsPerPass": 0,
+  "maxSquint": 0
+ },
+ "enhanceOps": {
+  "brightness": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "contrast": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "exposure": {
+   "params": {
+    "ev": {
+     "type": "number",
+     "min": -10,
+     "max": 10,
+     "default": 0,
+     "step": 0.05
+    }
+   },
+   "value": "ev"
+  },
+  "gamma": {
+   "params": {
+    "gamma": {
+     "type": "number",
+     "min": 0.1,
+     "max": 10,
+     "default": 1,
+     "step": 0.01
+    }
+   },
+   "value": "gamma"
+  },
+  "saturation": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "temperature": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "tint": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "whiteBalance": {
+   "params": {
+    "r": {
+     "type": "number",
+     "min": 0.00392156862745098,
+     "max": 1,
+     "default": 0.5,
+     "step": 0.00392156862745098
+    },
+    "g": {
+     "type": "number",
+     "min": 0.00392156862745098,
+     "max": 1,
+     "default": 0.5,
+     "step": 0.00392156862745098
+    },
+    "b": {
+     "type": "number",
+     "min": 0.00392156862745098,
+     "max": 1,
+     "default": 0.5,
+     "step": 0.00392156862745098
+    }
+   },
+   "value": null
+  },
+  "shadows": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "highlights": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": -1.0,
+     "max": 1.0,
+     "default": 0.0,
+     "step": 0.01
+    }
+   },
+   "value": "amount"
+  },
+  "curve": {
+   "params": {
+    "points": {
+     "type": "curve",
+     "default": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "red": {
+     "type": "curve",
+     "default": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "green": {
+     "type": "curve",
+     "default": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "blue": {
+     "type": "curve",
+     "default": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    }
+   },
+   "value": null
+  },
+  "levels": {
+   "params": {
+    "inBlack": {
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0.00392156862745098
+    },
+    "inWhite": {
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0.00392156862745098
+    },
+    "gamma": {
+     "type": "number",
+     "min": 0.1,
+     "max": 10,
+     "default": 1,
+     "step": 0.01
+    },
+    "outBlack": {
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0.00392156862745098
+    },
+    "outWhite": {
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0.00392156862745098
+    }
+   },
+   "value": null
+  },
+  "stretch": {
+   "params": {
+    "black": {
+     "type": "rgb",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0.00392156862745098
+    },
+    "white": {
+     "type": "rgb",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0.00392156862745098
+    }
+   },
+   "value": null
+  },
+  "autoStretch": {
+   "params": {
+    "method": {
+     "type": "enum",
+     "values": [
+      "percentClip",
+      "minMax",
+      "standardDeviation"
+     ],
+     "default": "percentClip"
+    },
+    "lowPercent": {
+     "type": "number",
+     "min": 0,
+     "max": 50,
+     "default": 0.5,
+     "step": 0.1
+    },
+    "highPercent": {
+     "type": "number",
+     "min": 0,
+     "max": 50,
+     "default": 0.5,
+     "step": 0.1
+    },
+    "stdDevs": {
+     "type": "number",
+     "min": 0.1,
+     "max": 10,
+     "default": 2,
+     "step": 0.1
+    },
+    "linked": {
+     "type": "boolean",
+     "default": false
+    }
+   },
+   "value": null
+  },
+  "sharpen": {
+   "params": {
+    "amount": {
+     "type": "number",
+     "min": 0,
+     "max": 5,
+     "default": 0.5,
+     "step": 0.05
+    },
+    "radius": {
+     "type": "number",
+     "min": 0.1,
+     "max": 50,
+     "default": 1,
+     "step": 0.1
+    },
+    "threshold": {
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0.00392156862745098
+    }
+   },
+   "value": "amount"
+  }
+ }
 }
 </script>
 <script>
@@ -1980,6 +2338,15 @@ const LINES = (k, l, o = {}) => ({ k, t: "lines", l, ...o });
 const PICK = (k, l, items, o = {}) => ({ k, t: "pick", l, items, ...o });
 /** "auto"（自動）・数・false（変えない）。 */
 const AUTO = (k, l, o = {}) => ({ k, t: "autoNumber", l, ...o });
+/** 色（#rrggbb か色の名前）: 色を選ぶボタンと文字の欄。 */
+const C = (k, l, o = {}) => ({ k, t: "color", l, ...o });
+/**
+ * 行の表: cols は 1 行の欄（T・N・S・B・C・L・LINES）、more は行の「詳しく」で開く欄。
+ * short: そのキーだけの行は値そのもので書く（"確実" = { "label": "確実" }）。
+ * keyed: 値がオブジェクト（キー → 値）のときのキーの欄の名前。valueKey: そのほかがこのキーだけなら値そのものを書く。
+ * anyKey: 文字列・配列だけの値をこのキーの値として読む（imagePatterns の "*"）。
+ */
+const ROWS = (k, l, cols, o = {}) => ({ k, t: "rows", l, cols, ...o });
 /** 画像ごとの補正の no data: 数・数の配列・{ auto: false, values }。 */
 const NODATA = { k: "noData", t: "noData", l: "no data（noData）" };
 /** ArcGIS のイメージサーバーのモザイクの方法（mosaicRule.mosaicMethod）。 */
@@ -2037,6 +2404,49 @@ const RESULT_FILE = O("resultFile", "採否の結果ファイル", [
   { k: "", t: "resultSample", l: "試し読み" },
 ], { check: (rf, at, p) => checkResultFile(rf, at, p) });
 
+/** 確度の一覧（observationStores[].confidences と observationVocabulary.confidences）。 */
+const CONFIDENCES = ROWS("confidences", "確度", [T("label", "名前", { req: true, ph: "推定" }), C("color", "色"), T("en", "英語の名前", { ph: "Probable" }),
+  T("note", "説明"), T("code", "コード", { help: "通報の confidence.code（ほかのキーも confidence.キー名）" })],
+  { short: "label", help: "上から順にフォームに出る。名前だけの行は文字列で書き出す。英語の名前は通報の confidence.en。既定の確定・推定・不明は Confirmed・Probable・Unknown" });
+/** 通報の項目（formats[].fields・columns）の選べる項目。 */
+const alertSourceList = () => [...new Set([...K.alertSources, ...K.alertListSources, ...K.alertPlaceSources, ...K.alertObjectSources.map((o) => o + ".属性名")])];
+const ALERT_FIELD_COLS = [
+  L("source", "項目", { single: true, list: alertSourceList, ph: "kind・lat, lon", w: 150, help: "複数はカンマ区切り（つなぐ文字は詳しくの join）" }),
+  T("text", "固定の文字", { help: "項目を空けた行だけ" }), T("format", "書式", { ph: "%Y/%m/%d・dms", help: "日時（%Y/%m/%d %H:%M）か緯度経度（dms・dm）" }),
+  N("digits", "桁", { min: 0, max: 12, help: "小数の桁数" }), N("level", "段", { help: "分類の段（1 が大分類、-1 がいちばん下）" })];
+const ALERT_FIELD_MORE = [
+  T("prefix", "前に付ける（prefix）"), T("suffix", "後に付ける（suffix）"), T("empty", "空のときの文字（empty）"),
+  B("omitEmpty", "空なら前後の区切りごと省く（omitEmpty）"), T("join", "複数の値をつなぐ文字（join）", { ph: "、" }),
+  L("fallback", "空のときの代わりの項目（fallback）", { single: true, list: alertSourceList, ph: "lat, lon" }),
+  M("map", "値の読み替え（map）", { keyHelp: "元の値", valueHelp: "書く値" }), L("placeKinds", "地名の種類（placeKinds）", { ph: "港, 飛行場" }),
+  T("timeZone", "タイムゾーン（timeZone）", { ph: "Asia/Tokyo・UTC" })];
+/** 諸元の項目（specFields と分類ごとの fields）の欄。off: 分類・個体で上の項目を外す。 */
+const SPEC_TYPES = [["text", "文字"], ["number", "数"], ["list", "列挙（読点区切り）"], ["url", "URL"]];
+const SPEC_USE_LABELS = { both: "分類と個体", class: "分類だけ", member: "個体だけ" };
+const SPEC_COLS = (off) => [
+  T("name", "名前", { req: true, ph: "全長" }), S("type", "型", SPEC_TYPES, { ph: "text" }), T("unit", "単位", { ph: "m" }),
+  S("use", "使う所", K.specUses.map((u) => [u, SPEC_USE_LABELS[u] || u]), { ph: "both" }),
+  ...(off ? [B("off", "ここから外す", { help: "true: 上（全体・上の分類）の項目をこの分類以下では使わない" })] : [])];
+/** 分類の木の 1 つの分類の欄（詳しく）。 */
+const TAXON_FIELDS = [
+  L("activities", "活動", { ph: "停泊, 航行", help: "この分類の活動（書かなければ上の分類のもの）" }),
+  T("id", "分類 ID", { ph: "C-0001" }),
+  L("levels", "下の段の名前", { ph: "艦種, 艦級", help: "フォームの段の名前（上から）" }),
+  T("nameLabel", "個体名の見出し", { ph: "艦名" }),
+  ROWS("members", "既知の個体", [T("name", "名前", { req: true }), T("id", "個体 ID"), T("note", "備考")], { short: "name", help: "諸元・写真などは「この表にないキー」として残す" }),
+  M("specs", "諸元の値", { keyHelp: "項目", valueHelp: "値" }),
+  L("photos", "写真", { ph: "https://…/a.jpg" }),
+  ROWS("fields", "諸元の項目（この分類から）", SPEC_COLS(true), { short: "name" }),
+];
+
+/** センサー・モードの値（sensorCatalogs[].sensors）。モードに書かなければセンサーの値。 */
+const SENSOR_ROLE_FIELDS = [
+  T("kind", "種別", { ph: "SAR", help: "衛星の種別（satelliteKinds）に当てる" }), N("swath", ROLE_LABELS.swath), N("length", ROLE_LABELS.length),
+  N("maxOffNadir", ROLE_LABELS.maxOffNadir), N("minOffNadir", ROLE_LABELS.minOffNadir), T("lookSide", ROLE_LABELS.lookSide, { ph: "R・L・B" }),
+  N("resolution", ROLE_LABELS.resolution), N("scenesPerPass", ROLE_LABELS.scenesPerPass), N("minInterval", ROLE_LABELS.minInterval),
+  N("maxPerDay", ROLE_LABELS.maxPerDay), N("leadTime", ROLE_LABELS.leadTime), N("shotsPerPass", ROLE_LABELS.shotsPerPass),
+  N("minSunElevation", ROLE_LABELS.minSunElevation), N("maxSquint", ROLE_LABELS.maxSquint)];
+
 const SPEC = [
   { group: "サインイン", keys: [
     { key: "signIn", label: "サインイン（ポータル・サーバーごと）", doc: "サインインsignin", help: "ArcGIS のサーバーへのサインインを、通信先のドメインごとに決める。iwa: Windows のログオン（AD）でポータルのトークンを取り、ドメインのサービスに付ける。saml: QGIS の OAuth2 の認証設定を自動で作り、初回にブラウザでサインイン。none: 何も付けない。書いていないサーバーは各自が「設定…」で選んだ QGIS の認証設定。",
@@ -2064,11 +2474,13 @@ const SPEC = [
         S("mode", "出すモード（mode）", [["production", "本番だけ"], ["training", "練習モードだけ"], ["both", "両方"]],
           { help: "練習モードだけ: 本番では出さない（判読練習の指導者の担当には「（練習用）」付きで出す。問題の画像を開くため）。練習モードだけ・両方は、練習データのカタログの後ろに出す（読むだけ）。既定は本番だけ" }),
         M("labels", "列見出し（labels）", { keyHelp: "役割（id・acquired …）", valueHelp: "見出し" }),
-        J("columns", "追加の列（columns）", { ph: '[{ "field": "CLOUD", "label": "雲量" }]', help: "属性名か { \"field\", \"label\" } の配列" }),
+        ROWS("columns", "追加の列（columns）", [T("field", "属性名", { req: true, ph: "CLOUD" }), T("label", "見出し", { ph: "雲量" })], { short: "field", help: "一覧に足す列。見出しを書かなければ属性名" }),
         WHERE, N("maxResults", "1 回に読む件数", { min: 1, max: 5000, ph: "500", help: "検索と「続きを読む」で 1 回に読む画像の数（新しい順）。サービスの maxRecordCount より多くても分けて読む" }),
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { ph: "600" }),
-        J("imagePatterns", "フォルダのレコードの画像（imagePatterns）", { ph: '{ "WV03": "_PAN\\\\.tif$", "*": "\\\\.tif$" }', help: "{ センサー名: 正規表現か配列, \"*\": … }、文字列か配列も可" }),
+        ROWS("imagePatterns", "フォルダのレコードの画像（imagePatterns）", [T("sensor", "センサー", { req: true, ph: "*（ほかのセンサー）" }),
+          LINES("patterns", "ファイル名の正規表現（1 行に 1 つ）", { req: true, ph: "_PAN\\.tif$" })],
+          { keyed: "sensor", valueKey: "patterns", anyKey: "*", help: "フォルダの中で開く画像。センサーごとの正規表現（* はほかのセンサー）。上の行から順に当てる" }),
         SRC("thumbnail", "サムネイル（thumbnail）", null, { ph: "https://ql.example/{id}.jpg?bbox={bbox}", more: "大きさ（width・height）",
           extra: [N("width", "幅（画素）", { min: 1 }), N("height", "高さ（画素）", { min: 1 })],
           help: "新着画像のカードのサムネイルのアドレスのパターン（URL かファイルのパス）。{id}・{sensor}・{acquired:%Y%m%d@Asia/Tokyo}・{attr.属性名}・{xmin}…{bbox}・{center.lat}・{ur.lat:.6f}（四隅 ul・ur・lr・ll）・{bbox@3857}・{width}・{height}・{token}。大きさの既定は 270×200（縦 200）" }),
@@ -2077,8 +2489,9 @@ const SPEC = [
           L("fields", "出す属性", { req: true, ph: "NAME, NAME_EN" }),
           T("format", "1 件の書き方", { ph: "{NAME}（{NAME_EN}）", help: "{属性名}（fields にある属性だけ）。値が空なら囲む括弧ごと消える。省略すると fields の値を空白でつなぐ" }),
           WHERE, N("max", "上限の件数", { min: 1, max: 10000, help: "書かなければすべて出す" }),
-          TJ("background", "行の背景色（background）", { ph: 'KIND か { "field": "KIND", "colors": { "port": "#e0f2fe" }, "default": "#f1f5f9" }',
-            help: "1 件ごとの行の背景色を属性から。colors は属性の値 → 色（#rrggbb・色の名前）。属性名だけなら値そのものを色に。当たらない行は default（なければ背景なし）" }),
+          SRC("background", "行の背景色（background）", null, { main: "field", ph: "KIND", more: "値ごとの色・既定の色", extra: [
+            M("colors", "値ごとの色（colors）", { keyHelp: "属性の値", valueHelp: "色（#rrggbb・色の名前）" }), C("default", "当たらない行の色（default）")],
+            help: "1 件ごとの行の背景色を属性から。値ごとの色を書かなければ値そのものを色に。当たらない行は既定の色（なければ背景なし）" }),
         ]),
         TZ, STZ,
       ], { check: (it, at, p) => { if (it.group && !(it.fields && it.fields.id)) p.push(`${at}: group は fields.id（画像 ID）が必要`); } }) },
@@ -2129,7 +2542,7 @@ const SPEC = [
     { key: "imageRules", label: "画像ごとの補正", doc: "画像補正", help: "ファイル名に合う画像に補正・バンド・no data を当てる。",
       field: I("imageRules", "規則", [
         LABEL, T("match", "ファイル名（正規表現）", { req: true, ph: "^WV03_.*\\.tif$" }), B("caseSensitive", "大文字小文字を区別"),
-        S("preset", "プリセット", K.presets), J("enhance", "補正（enhance）", { ph: '{ "contrast": 0.2, "autoStretch": { "lowPercent": 1 } }' }),
+        S("preset", "プリセット", K.presets), { k: "enhance", t: "enhance", l: "補正（enhance）", help: "プリセットの上に重ねる。チェックした補正だけ書き出す（値を空けた補正は既定の値）" },
         L("bands", "バンド（bands）", { ph: "3, 2, 1", mixed: true, single: true, help: "赤, 緑, 青 の 3 つか 1 つ（1 から数えた番号かバンド名）" }),
         NODATA,
         S("complexImages", "複素 SAR の表示", [["dB", "dB"], ["amplitude", "amplitude"]], { ph: "設定ファイルの complexImages", falseLabel: "false（QGIS のまま I・Q）" }),
@@ -2165,12 +2578,18 @@ const SPEC = [
     { key: "satelliteCatalogs", label: "衛星カタログ（TLE）", doc: "撮像計画", help: "衛星の TLE と諸元。fields に tle か tle1＋tle2 が必須。",
       field: I("satelliteCatalogs", "衛星カタログ", [
         LABEL, URL_(), R("fields", "属性名", K.roles.satelliteCatalogs, { requiredAny: [["tle"], ["tle1", "tle2"]] }),
-        J("defaults", "属性がないときの値（defaults）", { ph: '{ "maxOffNadir": 30, "swath": 10 }' }), SWATH_UNIT, SAR, WHERE, TZ, STZ,
+        M("defaults", "属性がないときの値（defaults）", { keys: Object.keys(K.satelliteDefaults), labels: ROLE_LABELS, value: "number", ph: K.satelliteDefaults, help: "衛星カタログの属性が空のときの値（薄字は既定）" }), SWATH_UNIT, SAR, WHERE, TZ, STZ,
       ]) },
     { key: "sensorCatalogs", label: "センサーモード", doc: "撮像計画", help: "センサーごとのモード。設定ファイルに sensors で書くか、テーブルの url と fields（sensor 必須）。",
       field: I("sensorCatalogs", "センサーモード", [
         LABEL, T("url", "テーブルの URL", { ph: "https://…/FeatureServer/1" }), R("fields", "属性名", K.roles.sensorCatalogs),
-        J("sensors", "ファイルに書くモード（sensors）", { ph: '[{ "sensor": "SAR-1", "modes": [{ "mode": "Stripmap", "swath": 30 }] }]' }),
+        I("sensors", "センサー（sensors）", [
+          T("sensor", "センサー名", { req: true, ph: "SAR-1" }),
+          ROWS("modes", "モード", [T("mode", "モード名", { ph: "Stripmap" }), N("swath", "観測幅"), N("length", "シーンの長さ"), N("maxOffNadir", "最大オフナディア角"), N("resolution", "分解能"),
+            B("primary", "既定")], { more: SENSOR_ROLE_FIELDS.filter((g) => !["swath", "length", "maxOffNadir", "resolution"].includes(g.k)),
+            help: "観測幅・シーンの長さは swathUnit の単位。空欄はセンサー全体の値（下）" }),
+          ...SENSOR_ROLE_FIELDS,
+        ], { title: (it) => it.sensor || "センサー", help: "テーブルの代わりに設定ファイルに書くモード" }),
         SWATH_UNIT, SAR, WHERE, TZ, STZ,
       ], { check: (it, at, p) => { if (!it.url && !it.sensors) p.push(`${at}: url か sensors が必要`); if (it.url && !(it.fields && it.fields.sensor)) p.push(`${at}: fields.sensor が必要`); } }) },
     { key: "satelliteAliases", label: "衛星名の対応表", doc: "衛星名の対応表satellitealiases", help: "衛星カタログの名前と画像カタログでの名前（WV03 など）の対応。対応表のデータは Esri のテーブルに置き、ここにはテーブルと属性名だけを書く。",
@@ -2225,7 +2644,7 @@ const SPEC = [
         T("timeZone", "出力のタイムゾーン", { ph: "UTC・Asia/Tokyo・+09:00" }),
         T("dateFormat", "日時の書式", { ph: "iso", list: () => DATE_FORMATS, help: "iso・iso-date・unix・unixms か strftime（%Y%m%d など）" }),
         N("digits", "座標の小数の桁", { min: 0, max: 12, ph: "6" }), PRIORITY,
-        J("values", "値の読み替え（values）", { ph: '{ "lookSide": { "右": "R", "左": "L", "任意": "B" } }', help: "項目ごとに { 値: 書き方 }。全部の列・プロパティに効く" }),
+        { k: "values", t: "grouped", l: "値の読み替え（values）", list: () => K.exportSources, help: "項目ごとに 元の値 → ファイルに書く値。全部の列・プロパティに効く" },
         RESULT_FILE,
         COLUMNS, SCHEMA, SAMPLE,
       ], { title: (it) => it.label || it.system, check: checkExport, unique: "system" }) },
@@ -2236,7 +2655,7 @@ const SPEC = [
         B("softDelete", "削除は印だけ（softDelete）", { help: "既定 true" }),
         N("refreshMinutes", "読み直しの間隔（分）", { min: 0.5, max: 1440, ph: "なし", help: "ほかの人の記録をこの間隔でも読み直す。書かなければ、画像の切り替え・記録を直すときだけ" }),
         L("kinds", "種別"), L("activities", "活動"),
-        J("confidences", "確度", { ph: '["確実", { "label": "推定", "color": "#f59e0b", "en": "Probable" }]', help: "文字列か { label, color, note, en, ほかのキー }。en は英語の名前（通報の confidence.en）、ほかのキー（code など）は通報の confidence.code など" }), J("taxonomy", "分類の木（taxonomy）"),
+        CONFIDENCES, { k: "taxonomy", t: "taxonomy", l: "分類の木（taxonomy）", help: "この保存先だけの分類の木（書かなければ observationVocabulary・共有の分類テーブル）" },
         SRC("areas", "不可範囲・誤検出のレイヤー", K.roles.observationAreas, { where: false, help: "編集できるポリゴンレイヤー（記録と別のレイヤー）",
           extra: [B("softDelete", "削除は印だけ（softDelete）", { help: "既定 true" })] }),
         SRC("taxonomyTable", "共有の分類テーブル", K.roles.taxonomyTable, { where: false, extra: [
@@ -2260,10 +2679,10 @@ const SPEC = [
       field: PICK("preload", "先読みするもの", K.preloadItems, { noneLabel: "先読みしない（false）" }) },
     { key: "observationVocabulary", label: "観測記録の語彙", doc: "活動大分類ごとの切り替え", help: "分類の木・種別・活動・確度・諸元の項目。書かなければ既定の分類体系。",
       field: O("observationVocabulary", "語彙", [
-        J("taxonomy", "分類の木", { ph: '[{ "name": "船舶", "activities": ["停泊", "航行"], "children": ["護衛艦", "貨物船"] }]' }),
+        { k: "taxonomy", t: "taxonomy", l: "分類の木", help: "大分類 ▸ 分類 ▸ … の木。名前だけの分類は文字列で書き出す" },
         L("kinds", "種別（taxonomy がないとき）"), L("activities", "既定の活動"),
-        J("confidences", "確度", { ph: '["確実", "推定", { "label": "要確認", "color": "#dc2626", "en": "To be confirmed" }]', help: "文字列か { label, color, note, en, ほかのキー }。en は英語の名前（通報の confidence.en）、ほかのキー（code など）は通報の confidence.code など。既定の確定・推定・不明は Confirmed・Probable・Unknown" }),
-        J("specFields", "諸元の項目", { ph: '["全長", { "name": "幅", "type": "number", "unit": "m" }, { "name": "番号", "use": "member" }]', help: "全体（すべての分類・個体）の項目。名前か { name, type, unit, use }。use は both（分類と個体、既定）・class（分類だけ）・member（個体だけ）。大分類ごと・分類ごとの項目は taxonomy の各分類の fields（同じ形。{ name, off: true } で上の項目を外す）" }),
+        CONFIDENCES,
+        ROWS("specFields", "諸元の項目", SPEC_COLS(false), { short: "name", help: "全体（すべての分類・個体）の項目。大分類・分類ごとの項目は分類の木の「詳しく」の「諸元の項目」（上の項目を外すこともできる）" }),
         N("matchRadius", "同一候補の半径（m）"),
         N("lengthTolerance", "長さからの候補の許容（%）", { min: 1, max: 100, ph: "10", help: "新しい記録で測った長さと、分類体系の全長との差がこの割合までの分類・個体を「長さから:」に出す（既定 10）" }),
         L("unseenReasons", "不可の理由", { help: "雲などで判読できないとき（不可）の理由の候補（観測記録の「不可」・不可範囲）。既定は 雲・霞・影・画像の欠け・その他" }),
@@ -2336,8 +2755,7 @@ const SPEC = [
         S("default", "既定のフォーマット", () => ((state.alertReports && state.alertReports.formats) || []).map((f) => f && f.name).filter(Boolean)),
         I("formats", "フォーマット", [
           T("name", "名前", { req: true, help: "メニューに出す名前（通報テーブルの REPORT_NAME）" }),
-          J("fields", "項目と順番", { ph: '["imageTime", { "source": "kind", "level": 1 }, "objectName", { "source": ["lat", "lon"], "format": "dms" }, { "source": "place", "fallback": ["lat", "lon"] }, { "text": "固定" }]',
-            help: "項目名か { source, format, timeZone, digits, level, map, empty, prefix, suffix, omitEmpty, join, fallback, placeKinds }、固定の文字は { text }。日時の項目は format でその項目だけの書式（%Y/%m/%d で日付だけ、%H:%M で時刻だけ）、timeZone でその項目だけのタイムゾーン（UTC など）。lat・lon は format で度分秒: dms（35°26'31\"N）・dm（35°26.51'N）か {d}・{dd}・{m}・{mm}・{s}・{ss}・{h}（N S E W）・{hj}（北緯・東経…）・{sign} の書式（{dd}{mm}{ss}{h} で 352631N）、digits はいちばん小さい単位の小数の桁。1 つの項目に複数の値: source を配列に（[\"lat\", \"lon\"]、間は join、既定は空白。名前には format・digits などが合うものだけ効く）、項目そのものを配列にしても同じ。fallback は値が空のときに代わりに書く項目（{ \"source\": \"place\", \"fallback\": [\"lat\", \"lon\"] } で地名がなければ座標。fallback の中にも fallback 可）。当てはまったものの属性: country.属性名（国）・place.属性名（いちばん小さい地名）・places.属性名（含む地名すべて）・area.属性名（ジオフェンス）・rule.属性名（合った条件）・confidence.キー（確度。設定の確度に書いたキー）・satellite.属性名（衛星カタログのその衛星。satellite.name で衛星カタログの名前、satellite.series・satellite.RESOLUTION など。モードごとの行は join で並ぶ）。センサーの種類: sensorKind（光学・SAR・IR など satelliteKinds の名前）・sensorKind.en（英語。satelliteKinds の en）。記録の衛星名を衛星名の対応表で読み替えて衛星カタログの種別から決め、衛星名のない記録は画像カタログのセンサー（satellite にも入る）、衛星カタログにない名前は名前の文字から（TerraSAR-X は SAR）。属性名は fields の役割（country.code・country.name・place.kind など）か、レイヤーの属性名そのもの（country.ISO_A3。大文字小文字は問わない）。.en は英語名（nameEn の役割）、confidence.en は確度の en。ないものは空。読むレイヤーの設定がないもの・どの確度にもないキーはここでも問題に、役割でも設定の属性名でもない名前は注意に（レイヤーの属性はここでは読めない。プラグインが「抽出」のときにレイヤーの属性と照らして知らせる）。empty は値が空のとき（fallback も空のとき）の文字、prefix・suffix は値があるときだけ前後に付ける、omitEmpty: true で空なら区切りごと省く、join は複数の値・名前の並び（" + K.alertListSources.join("・") + "）の間の文字。placeKinds は地名の項目（place・placeKind・places・.en・place.属性名・places.属性名）をその種類（地名の KIND の値）の地名だけから選ぶ: { \"source\": \"place\", \"placeKinds\": \"港\" } と { \"source\": \"place\", \"placeKinds\": \"桟橋\" } で港と桟橋を別の項目に（重なっていても、それぞれの種類でいちばん小さいもの）。項目: " + K.alertSources.join("・") }),
+          ROWS("fields", "項目と順番", ALERT_FIELD_COLS, { short: "source", more: ALERT_FIELD_MORE, help: "上から順に区切り文字でつなぐ。項目は lat, lon のように複数でも（join でつなぐ）。固定の文字だけの行は項目を空けて固定の文字に" }),
           T("delimiter", "区切り文字", { ph: "|", help: "タブは \\t（JSON の \"\\t\"）" }), T("escape", "値の中の区切り文字・改行の置き換え", { ph: "空白" }),
           LINES("header", "ヘッダー", { ph: "【注目】{date} {count}件", help: "複数行なら行ごと。{date}・{now:%Y%m%d}・{count}・{name}・{user}。@ のあとにタイムゾーンでそのゾーン（{now:%H:%M@UTC}・{date@UTC}）" }),
           LINES("footer", "フッター", { ph: "以上" }),
@@ -2347,7 +2765,7 @@ const SPEC = [
           B("clipboard", "クリップボードへコピー", { help: "既定 true" }),
           T("correctionText", "訂正の文言", { ph: "訂正", help: "通報した後に直した記録（訂正）の行に項目 correction が書く文字（【訂正】など）。既定の項目では行の最後に入る" }),
           FILE("file", "ファイル", { ph: "D:/alerts/alert_{now:%Y%m%d}.txt", help: "パスに {name}・{now:%Y%m%d}" }),
-          J("columns", "通報テーブルに書く記録の値", { ph: '{ "KIND": "kind", "LAT": { "source": "lat", "digits": 5 } }' }),
+          ROWS("columns", "通報テーブルに書く記録の値", [T("column", "列（属性名）", { req: true, ph: "KIND" }), ...ALERT_FIELD_COLS], { keyed: "column", valueKey: "source", more: ALERT_FIELD_MORE }),
         ], { title: (it) => it.name, unique: "name", check: (it, at, p) => {
           if (it.delimiter === "") p.push(`${at}.delimiter: 空の区切り文字は不可`);
           for (const [i, x] of (Array.isArray(it.fields) ? it.fields : []).entries()) checkAlertField(x, `${at}.fields[${i}]`, p);
@@ -2505,7 +2923,9 @@ const SPEC = [
     { key: "layerTemplates", label: "新規スクラッチレイヤーのテンプレート", doc: "新規スクラッチレイヤーテンプレート", help: "組み込みのテンプレートのあとに出す。",
       field: I("layerTemplates", "テンプレート", [T("name", "名前", { req: true }), T("title", "見出し"), T("description", "説明"),
         S("geometryType", "ジオメトリ", K.geometryTypes, { nullLabel: "なし（属性だけ）" }),
-        J("fields", "属性", { ph: '[{ "name": "NAME", "type": "string", "alias": "名前", "required": true, "length": 50 }]', help: "type は " + K.fieldTypes.join("・") }),
+        ROWS("fields", "属性", [T("name", "属性名", { req: true, ph: "NAME" }), S("type", "型", K.fieldTypes, { ph: "string" }), T("alias", "別名", { ph: "名前" }),
+          B("required", "必須"), N("length", "長さ", { min: 1 })],
+          { more: [N("min", "最小"), N("max", "最大"), L("codes", "選択肢（codes）", { single: true, ph: "A, B, C" }), T("defaultValue", "既定値")] }),
       ], { title: (it) => it.name }) },
     { key: "arcgisPortals", label: "ArcGIS ポータル", doc: "arcgis-web-マップ", help: "Web マップを開くポータル（OAuth の clientId が必須）。",
       field: I("arcgisPortals", "ポータル", [LABEL, T("url", "ポータルの URL", { req: true, ph: "https://portal.example/portal" }), T("clientId", "clientId", { req: true })], { unique: "url" }) },
@@ -2682,7 +3102,7 @@ function changed() {
 // ---------------------------------------------------------------- 入力欄
 
 /** 1 項目の欄。obj[f.k] を読み書きし、変えたら commit()（親への反映）と changed()。 */
-function field(f, obj, commit, item) {
+function field(f, obj, commit, item, bare) {
   if (f.showIf && !f.showIf(item || obj)) return null;
   const set = (v) => {
     if (v === undefined) delete obj[f.k]; else obj[f.k] = v;
@@ -2698,6 +3118,10 @@ function field(f, obj, commit, item) {
   if (f.t === "items") return itemsField(f, obj, commit);
   if (f.t === "object") return objectField(f, obj, commit);
   if (f.t === "source") return sourceField(f, obj, commit);
+  if (f.t === "rows") return rowsField(f, obj, commit);
+  if (f.t === "grouped") return groupedField(f, obj, commit);
+  if (f.t === "enhance") return enhanceField(f, obj, commit);
+  if (f.t === "taxonomy") return taxonomyField(f, obj, commit);
   let control;
   // 読み込んだ値が欄の形と違うときは JSON のまま見せて壊さない。
   const mismatch = v !== undefined && !fits(f, v);
@@ -2726,14 +3150,24 @@ function field(f, obj, commit, item) {
       f.falseLabel ? el("option", { value: "\u0000false", text: f.falseLabel, selected: v === false }) : null,
       ...opts.map(([x, label]) => el("option", { value: x, text: label === x ? x : `${label}`, selected: v === x })));
     control = sel;
+  } else if (t === "color") {
+    const hex = (x) => (typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x.trim()) ? x.trim() : null);
+    const text = el("input", { type: "text", value: v ?? "", placeholder: f.ph || "#rrggbb", oninput: (e) => {
+      set(e.target.value === "" ? undefined : e.target.value);
+      if (hex(e.target.value)) pick.value = hex(e.target.value);
+    } });
+    const pick = el("input", { type: "color", value: hex(v) || "#000000", title: "色を選ぶ", oninput: (e) => { text.value = e.target.value; set(e.target.value); } });
+    control = el("div", { class: "color" }, pick, text);
   } else if (t === "list") {
-    control = el("input", { type: "text", value: Array.isArray(v) ? v.join(", ") : v ?? "", placeholder: f.ph || "カンマ区切り", oninput: (e) => {
+    const dl = f.list ? el("datalist", { id: "dl" + Math.random().toString(36).slice(2) }, ...f.list().map((x) => el("option", { value: x }))) : null;
+    control = el("input", { type: "text", list: dl ? dl.id : null, value: Array.isArray(v) ? v.join(", ") : v ?? "", placeholder: f.ph || "カンマ区切り", oninput: (e) => {
       const parts = e.target.value.split(/[,、\n]/).map((s) => s.trim()).filter(Boolean);
       const vals = f.numbers ? parts.map(Number) : f.mixed ? parts.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) : parts;
       e.target.classList.toggle("invalid", f.numbers && vals.some((x) => !isFinite(x)));
       const one = vals.length === 1 && (f.single || (f.singleOnly && f.singleOnly.includes(vals[0])));
       set(!vals.length ? undefined : one ? vals[0] : vals);
     } });
+    if (dl) control = el("span", {}, control, dl);
   } else if (t === "textOrJson") {
     control = el("input", { type: "text", class: "mono", value: v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v), placeholder: f.ph || "", oninput: (e) => {
       const s = e.target.value.trim();
@@ -2764,9 +3198,22 @@ function field(f, obj, commit, item) {
   } else {
     control = jsonArea(v, (x) => set(x), f.ph);
   }
+  if (bare) return el("div", { class: "cell", title: f.help || "" }, control, mismatch ? el("small", { class: "err", text: "形が違うため JSON のまま" }) : null);
   return el("div", { class: "row" },
     el("div", { class: "lab" }, f.l, f.req ? el("span", { class: "req", text: "*" }) : null, el("code", { text: f.k })),
     el("div", {}, control, f.help ? el("small", { text: f.help }) : null, mismatch ? el("small", { class: "err", text: "読み込んだ値の形がこの欄と違うため JSON のまま表示" }) : null));
+}
+
+/** 名前（とキー）・説明つきの 1 項目の行。表・木は名前の下に全幅で。 */
+function labeled(f, control, wide = true) {
+  return el("div", { class: wide ? "row wide" : "row" },
+    el("div", { class: "lab" }, f.l, f.req ? el("span", { class: "req", text: "*" }) : null, el("code", { text: f.k })),
+    el("div", {}, control, f.help ? el("small", { text: f.help }) : null));
+}
+/** 欄の形と違う値: JSON のまま直す。 */
+function badShape(f, obj, commit, text) {
+  return labeled(f, el("div", {}, jsonArea(obj[f.k], (x) => { if (x === undefined) delete obj[f.k]; else obj[f.k] = x; commit(); changed(); }),
+    el("small", { class: "err", text: text || "読み込んだ値の形がこの欄と違うため JSON のまま表示" })));
 }
 
 function fits(f, v) {
@@ -2780,6 +3227,7 @@ function fits(f, v) {
       return ((f.single || (f.singleOnly && f.singleOnly.includes(v))) && !Array.isArray(v) && item(v)) || (Array.isArray(v) && v.every(item));
     }
     case "roles": case "map": case "taskModels": return isObj(v);
+    case "color": return typeof v === "string";
     case "lines": return typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
     case "pick": return (typeof v === "boolean" && !f.only) || (Array.isArray(v) && v.every((x) => typeof x === "string"));
     case "autoNumber": return v === "auto" || v === false || typeof v === "number";
@@ -2834,7 +3282,7 @@ function mapField(f, obj, commit) {
     const grid = el("div", { class: "roles" });
     for (const key of f.keys) {
       grid.append(el("span", {}, f.labels && f.labels[key] ? f.labels[key] : key, f.labels && f.labels[key] ? el("code", { text: key }) : null),
-        el("input", { type: f.value === "number" ? "number" : "text", step: "any", value: showAuto(get()[key]), oninput: (e) => {
+        el("input", { type: f.value === "number" ? "number" : "text", step: "any", value: showAuto(get()[key]), placeholder: f.ph && isObj(f.ph) && f.ph[key] !== undefined ? String(f.ph[key]) : "", oninput: (e) => {
         const m = { ...get() };
         const x = conv(e.target.value);
         if (x === undefined) delete m[key]; else m[key] = x;
@@ -2983,7 +3431,7 @@ function sourceField(f, obj, commit) {
     } }), text);
     wrap.append(el("div", { class: "choices" }, radio("", `未指定（${f.unset || "既定"}）`), radio("false", f.allowFalse), radio("use", "テーブルを指定する")));
   }
-  body.append(el("input", { type: "text", class: "mono", value: inner[main] ?? "", placeholder: f.ph || (main === "url" ? "https://…/FeatureServer/0" : "パス"), oninput: (e) => {
+  body.append(el("input", { type: "text", class: "mono", value: inner[main] ?? "", placeholder: f.ph || (main === "url" ? "https://…/FeatureServer/0" : main === "path" ? "パス" : main), oninput: (e) => {
     if (e.target.value === "") delete inner[main]; else inner[main] = e.target.value;
     store();
     changed();
@@ -3001,6 +3449,251 @@ function sourceField(f, obj, commit) {
   wrap.append(body);
   return row;
 }
+
+/** 行の表（ROWS）の行: 値をオブジェクトにしたもの（文字列・配列の short は { short: 値 }）。 */
+function rowsOf(f, v) {
+  if (f.keyed) {
+    const m = f.anyKey && (typeof v === "string" || Array.isArray(v)) ? { [f.anyKey]: v } : v;
+    return isObj(m) ? Object.entries(m).map(([k, x]) => ({ [f.keyed]: k, ...(isObj(x) ? x : { [f.valueKey]: x }) })) : null;
+  }
+  if (!Array.isArray(v)) return null;
+  return v.map((x) => (f.short && (typeof x === "string" || Array.isArray(x)) ? { [f.short]: x } : isObj(x) ? { ...x } : x));
+}
+/** 行をファイルに書く形に: short・valueKey だけなら値そのもの。 */
+function rowValue(f, r) {
+  if (!isObj(r)) return r;
+  const o = {};
+  for (const [k, x] of Object.entries(r)) if (x !== undefined && !(f.keyed && k === f.keyed)) o[k] = x;
+  const ks = Object.keys(o);
+  const one = f.keyed ? f.valueKey : f.short;
+  if (one && ks.length === 1 && ks[0] === one) return o[one];
+  return ks.length ? o : undefined;
+}
+
+function rowsField(f, obj, commit) {
+  const v = obj[f.k];
+  const rows = v === undefined ? [] : rowsOf(f, v);
+  if (!rows) return badShape(f, obj, commit);
+  const store = () => {
+    if (f.keyed) {
+      const m = {};
+      for (const r of rows) {
+        const key = isObj(r) && typeof r[f.keyed] === "string" ? r[f.keyed].trim() : "";
+        const x = rowValue(f, r);
+        if (key && x !== undefined) m[key] = x;
+      }
+      if (isEmpty(m)) delete obj[f.k]; else obj[f.k] = m;
+    } else {
+      const list = rows.map((r) => rowValue(f, r)).filter((x) => x !== undefined);
+      if (list.length) obj[f.k] = list; else delete obj[f.k];
+    }
+    commit();
+  };
+  const cols = f.keyed ? f.cols : f.cols;
+  const known = new Set([...cols.map((g) => g.k), ...(f.more || []).map((g) => g.k), ...(f.keyed ? [f.keyed] : [])]);
+  const table = el("table", { class: "cols rows" });
+  const notes = el("div", {});
+  const draw = () => {
+    table.replaceChildren(el("tr", {}, ...cols.map((g) => el("th", { text: g.l, title: g.help || g.k, style: g.w ? `min-width:${g.w}px` : null })), el("th")));
+    notes.replaceChildren();
+    rows.forEach((r, i) => {
+      const tools = el("td", { class: "tools" });
+      const tr = el("tr", {});
+      const move = (d) => { rows.splice(i + d, 0, rows.splice(i, 1)[0]); store(); changed(); draw(); };
+      if (!isObj(r)) {
+        tr.append(el("td", { colspan: cols.length }, jsonArea(r, (x) => { rows[i] = x; store(); changed(); })), tools);
+      } else {
+        for (const g of cols) tr.append(el("td", {}, field(g, r, store, r, true)));
+        tr.append(tools);
+        const unknown = Object.keys(r).filter((k) => !known.has(k));
+        if (unknown.length) notes.append(el("small", { class: "note", text: `${i + 1} 行目のこの表にないキー（そのまま残す）: ${unknown.join("・")}` }));
+      }
+      table.append(tr);
+      if (f.more && isObj(r)) {
+        const set = f.more.filter((g) => r[g.k] !== undefined).length;
+        const sub = el("tr", { class: "more-row" + (set ? "" : " hidden") }, el("td", { colspan: cols.length + 1 }));
+        for (const g of f.more) { const x = field(g, r, store, r); if (x) sub.firstChild.append(x); }
+        tools.append(el("button", { type: "button", class: "small", text: set ? `詳しく（${set}）` : "詳しく", title: f.more.map((g) => g.l).join("・"),
+          onclick: () => sub.classList.toggle("hidden") }));
+        table.append(sub);
+      }
+      tools.append(...[i > 0 ? el("button", { type: "button", class: "small", text: "↑", onclick: () => move(-1) }) : null,
+        i < rows.length - 1 ? el("button", { type: "button", class: "small", text: "↓", onclick: () => move(1) }) : null,
+        el("button", { type: "button", class: "small danger", text: "×", onclick: () => { rows.splice(i, 1); store(); changed(); draw(); } })].filter(Boolean));
+    });
+  };
+  draw();
+  return labeled(f, el("div", {}, table, notes,
+    el("button", { type: "button", class: "small", text: "＋ 行を追加", onclick: () => { rows.push({}); draw(); } })));
+}
+
+/** 項目ごとの値の読み替え（{ 項目: { 値: 書き方 } }）: 1 行 1 つの読み替え。 */
+function groupedField(f, obj, commit) {
+  const v = obj[f.k];
+  if (v !== undefined && !(isObj(v) && Object.values(v).every(isObj))) return badShape(f, obj, commit);
+  const rows = Object.entries(v || {}).flatMap(([item, m]) => Object.entries(m).map(([from, to]) => ({ item, from, to })));
+  const store = () => {
+    const out = {};
+    for (const r of rows) if (r.item.trim() && r.from !== "") (out[r.item.trim()] ||= {})[r.from] = r.to;
+    if (isEmpty(out)) delete obj[f.k]; else obj[f.k] = out;
+    commit();
+    changed();
+  };
+  const dl = el("datalist", { id: "dl" + Math.random().toString(36).slice(2) }, ...(f.list ? f.list() : []).map((x) => el("option", { value: x })));
+  const table = el("table", { class: "cols rows" });
+  const draw = () => {
+    table.replaceChildren(el("tr", {}, el("th", { text: "項目" }), el("th", { text: "元の値" }), el("th", { text: "ファイルに書く値" }), el("th")));
+    rows.forEach((r, i) => {
+      const input = (k, attrs = {}) => el("input", { type: "text", value: typeof r[k] === "string" ? r[k] : JSON.stringify(r[k]), ...attrs, oninput: (e) => { r[k] = e.target.value; store(); } });
+      table.append(el("tr", {}, el("td", {}, input("item", { list: dl.id, placeholder: "lookSide" })), el("td", {}, input("from", { placeholder: "右" })),
+        el("td", {}, input("to", { placeholder: "R" })),
+        el("td", { class: "tools" }, el("button", { type: "button", class: "small danger", text: "×", onclick: () => { rows.splice(i, 1); store(); draw(); } }))));
+    });
+  };
+  draw();
+  return labeled(f, el("div", {}, table, dl, el("button", { type: "button", class: "small", text: "＋ 行を追加",
+    onclick: () => { rows.push({ item: rows.length ? rows[rows.length - 1].item : "", from: "", to: "" }); draw(); } })));
+}
+
+/** 補正の種類と、その値の名前。 */
+const ENHANCE_LABELS = { brightness: "明るさ", contrast: "コントラスト", exposure: "露出", gamma: "ガンマ", saturation: "彩度", temperature: "色温度", tint: "色かぶり",
+  whiteBalance: "ホワイトバランス", shadows: "シャドウ", highlights: "ハイライト", curve: "トーンカーブ", levels: "レベル", stretch: "ストレッチ", autoStretch: "自動ストレッチ", sharpen: "シャープ" };
+const PARAM_LABELS = { amount: "量", ev: "EV", gamma: "ガンマ", r: "R", g: "G", b: "B", points: "全体（入力,出力 …）", red: "赤", green: "緑", blue: "青",
+  inBlack: "入力の黒", inWhite: "入力の白", outBlack: "出力の黒", outWhite: "出力の白", black: "黒（1 つか R, G, B）", white: "白（1 つか R, G, B）", method: "方法",
+  lowPercent: "下を切る %", highPercent: "上を切る %", stdDevs: "σ の数", linked: "色を連動", radius: "半径", threshold: "しきい値" };
+
+/** 画像ごとの補正（{ 補正: 値 か { 値の名前: 値 } }）: 使う補正にチェックして値を入れる。保存した補正の形（ops）は JSON のまま。 */
+function enhanceField(f, obj, commit) {
+  const v = obj[f.k];
+  if (v !== undefined && !(isObj(v) && !("ops" in v))) return badShape(f, obj, commit, "保存した補正の形（ops の並び）のため JSON のまま表示");
+  const cur = isObj(v) ? v : {};
+  const store = () => { if (isEmpty(cur)) delete obj[f.k]; else obj[f.k] = cur; commit(); changed(); };
+  const grid = el("div", { class: "enh" });
+  for (const [op, info] of Object.entries(K.enhanceOps)) {
+    const params = el("div", { class: "params" });
+    const now = () => (isObj(cur[op]) ? cur[op] : typeof cur[op] === "number" && info.value ? { [info.value]: cur[op] } : {});
+    const put = (name, x) => {
+      const o = { ...now() };
+      if (x === undefined) delete o[name]; else o[name] = x;
+      const ks = Object.keys(o);
+      cur[op] = info.value && ks.length === 1 && ks[0] === info.value && typeof o[info.value] === "number" ? o[info.value] : o;
+      store();
+    };
+    const fill = () => {
+      params.replaceChildren();
+      for (const [name, p] of Object.entries(info.params)) {
+        const x = now()[name];
+        let input;
+        if (p.type === "enum") {
+          input = el("select", { onchange: (e) => put(name, e.target.value || undefined) }, el("option", { value: "", text: `未指定（${p.default}）` }),
+            ...p.values.map((m) => el("option", { value: m, text: m, selected: x === m })));
+        } else if (p.type === "boolean") {
+          input = el("select", { onchange: (e) => put(name, e.target.value === "" ? undefined : e.target.value === "true") },
+            el("option", { value: "", text: "未指定" }), el("option", { value: "true", text: "true", selected: x === true }), el("option", { value: "false", text: "false", selected: x === false }));
+        } else if (p.type === "curve") {
+          input = el("input", { type: "text", placeholder: "0,0 0.5,0.6 1,1", value: Array.isArray(x) ? x.map((q) => (Array.isArray(q) ? q.join(",") : q)).join(" ") : "", oninput: (e) => {
+            const pts = e.target.value.trim().split(/\s+/).filter(Boolean).map((q) => q.split(",").map(Number));
+            e.target.classList.toggle("invalid", pts.some((q) => q.length !== 2 || q.some((n) => !isFinite(n))));
+            put(name, pts.length ? pts : undefined);
+          } });
+        } else if (p.type === "rgb") {
+          input = el("input", { type: "text", placeholder: String(p.default), value: Array.isArray(x) ? x.join(", ") : x ?? "", oninput: (e) => {
+            const ns = e.target.value.split(/[,\s]+/).filter(Boolean).map(Number);
+            e.target.classList.toggle("invalid", ns.some((n) => !isFinite(n)) || ![0, 1, 3].includes(ns.length));
+            put(name, !ns.length ? undefined : ns.length === 1 ? ns[0] : ns);
+          } });
+        } else {
+          input = el("input", { type: "number", step: "any", min: p.min, max: p.max, placeholder: String(+p.default.toFixed(3)), value: typeof x === "number" ? x : "", oninput: (e) => {
+            const t = e.target.value;
+            put(name, t === "" ? undefined : Number(t));
+          } });
+        }
+        params.append(el("label", { title: p.min !== undefined ? `${p.min}〜${p.max}` : "" }, PARAM_LABELS[name] || name, input));
+      }
+    };
+    const on = op in cur;
+    if (on) fill();
+    grid.append(el("label", {}, el("input", { type: "checkbox", checked: on, onchange: (e) => {
+      if (e.target.checked) { cur[op] = {}; fill(); } else { delete cur[op]; params.replaceChildren(); }
+      store();
+    } }), ENHANCE_LABELS[op] || op, el("code", { text: op })), params);
+  }
+  const unknown = Object.keys(cur).filter((op) => !(op in K.enhanceOps));
+  return labeled(f, el("div", {}, grid,
+    unknown.length ? el("small", { class: "err", text: `プラグインの知らない補正（そのまま残す）: ${unknown.join("・")}` }) : null));
+}
+
+/** 分類の木（taxonomy）: 分類を入れ子に並べる。名前だけの分類は文字列で書く。 */
+function taxonomyField(f, obj, commit) {
+  const v = obj[f.k];
+  if (v !== undefined && !Array.isArray(v)) return badShape(f, obj, commit);
+  const root = Array.isArray(v) ? v : [];
+  // 下の分類がなくなった分類の children を消し、名前だけの分類は文字列に。
+  const tidy = (list) => list.forEach((n, i) => {
+    if (!isObj(n)) return;
+    if (Array.isArray(n.children)) { tidy(n.children); if (!n.children.length) delete n.children; }
+    const ks = Object.keys(n);
+    if (ks.length === 1 && ks[0] === "name" && typeof n.name === "string") list[i] = n.name;
+  });
+  const store = () => { tidy(root); if (root.length) obj[f.k] = root; else delete obj[f.k]; commit(); changed(); };
+  const box = el("div", { class: "tree" });
+  const known = new Set(["name", "children", "plan", ...TAXON_FIELDS.map((g) => g.k)]);
+  const nodeView = (list, i) => (isObj(list[i]) ? list[i] : { name: typeof list[i] === "string" ? list[i] : "" });
+  const put = (list, i, n) => {
+    const ks = Object.keys(n).filter((k) => n[k] !== undefined && !(k === "children" && Array.isArray(n.children) && !n.children.length));
+    if (n.children && !n.children.length) delete n.children;
+    list[i] = ks.length === 1 && ks[0] === "name" ? n.name : n;
+  };
+  const draw = (list, holder, depth) => {
+    holder.replaceChildren();
+    list.forEach((raw, i) => {
+      if (!(typeof raw === "string" || isObj(raw))) {
+        holder.append(el("div", { class: "tnode" }, jsonArea(raw, (x) => { list[i] = x; store(); })));
+        return;
+      }
+      const n = nodeView(list, i);
+      const kids = Array.isArray(n.children) ? n.children : [];
+      const node = el("div", { class: "tnode" });
+      const kidsBox = el("div", { class: "tkids" });
+      const more = el("div", { class: "tmore hidden" });
+      const open = openNodes.has(raw) || (depth === 0 && list.length <= 12);
+      kidsBox.classList.toggle("hidden", !open);
+      const save = () => { put(list, i, n); store(); };
+      const extra = TAXON_FIELDS.filter((g) => n[g.k] !== undefined).length;
+      const head = el("div", { class: "thead" },
+        el("button", { type: "button", class: "twist", text: kids.length ? (open ? "▾" : "▸") : "・", onclick: (e) => {
+          if (!kids.length) return;
+          const now = kidsBox.classList.toggle("hidden");
+          e.target.textContent = now ? "▸" : "▾";
+          if (now) openNodes.delete(list[i]); else openNodes.add(list[i]);
+        } }),
+        el("input", { type: "text", class: "tname", value: n.name ?? "", placeholder: depth ? "分類の名前" : "大分類の名前", oninput: (e) => { n.name = e.target.value; save(); } }),
+        kids.length ? el("span", { class: "tag", text: `下に ${kids.length}` }) : null,
+        el("button", { type: "button", class: "small", text: "＋ 下に分類", onclick: () => { n.children = kids; kids.push(""); put(list, i, n); openNodes.add(list[i]); store(); draw(root, box, 0); } }),
+        el("button", { type: "button", class: "small", text: extra ? `詳しく（${extra}）` : "詳しく", onclick: () => more.classList.toggle("hidden") }),
+        i > 0 ? el("button", { type: "button", class: "small", text: "↑", onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); store(); draw(root, box, 0); } }) : null,
+        i < list.length - 1 ? el("button", { type: "button", class: "small", text: "↓", onclick: () => { list.splice(i + 1, 0, list.splice(i, 1)[0]); store(); draw(root, box, 0); } }) : null,
+        el("button", { type: "button", class: "small danger", text: "×", title: "この分類（と下の分類）を消す", onclick: () => {
+          if (kids.length && !confirm(`「${n.name}」と下の ${kids.length} 分類を消す？`)) return;
+          list.splice(i, 1); store(); draw(root, box, 0);
+        } }));
+      for (const g of TAXON_FIELDS) { const r = field(g, n, save, n); if (r) more.append(r); }
+      if (n.plan !== undefined) more.append(el("div", { class: "row" }, el("div", { class: "lab" }, "可動部の平面図", el("code", { text: "plan" })),
+        el("div", {}, jsonArea(n.plan, (x) => { if (x === undefined) delete n.plan; else n.plan = x; save(); }), el("small", { text: "平面図はプラグインの「分類体系」の画面で描く。ここでは JSON のまま" }))));
+      const unknown = Object.keys(n).filter((k) => !known.has(k));
+      if (unknown.length) more.append(el("small", { class: "note", text: `この欄にないキー（そのまま残す）: ${unknown.join("・")}` }));
+      node.append(head, more, kidsBox);
+      if (kids.length) draw(kids, kidsBox, depth + 1);
+      holder.append(node);
+    });
+  };
+  draw(root, box, 0);
+  return labeled(f, el("div", {}, box, el("div", { class: "bar" },
+    el("button", { type: "button", class: "small", text: "＋ 大分類を追加", onclick: () => { root.push(""); store(); draw(root, box, 0); } }),
+    el("button", { type: "button", class: "small", text: "すべて開く", onclick: () => { box.querySelectorAll(".tkids").forEach((k) => k.classList.remove("hidden")); box.querySelectorAll(".twist").forEach((b) => { if (b.textContent === "▸") b.textContent = "▾"; }); } }),
+    el("button", { type: "button", class: "small", text: "すべて閉じる", onclick: () => { box.querySelectorAll(".tkids").forEach((k) => k.classList.add("hidden")); box.querySelectorAll(".twist").forEach((b) => { if (b.textContent === "▾") b.textContent = "▸"; }); } }))));
+}
+const openNodes = new WeakSet();
 
 /** true（すべて）・false（なし）・選んだものの配列。f.only なら選ぶだけ（何も選ばなければ未指定）。 */
 function pickField(f, v, set) {
@@ -4328,7 +5021,7 @@ function checkField(f, obj, at, p) {
   } else if (f.t === "source") {
     if (v === false && f.allowFalse) return;
     const main = f.main || "url";
-    const what = main === "url" ? "URL" : "パス";
+    const what = main === "url" ? "URL" : main === "path" ? "パス" : "属性名";
     const o = typeof v === "string" ? { [main]: v } : v;
     if (!isObj(o)) { p.push(`${at}: ${what}か { "${main}", … } で指定`); return; }
     if (typeof o[main] !== "string" || !o[main].trim()) p.push(`${at}: ${what}（${main}）がない`);
@@ -4336,6 +5029,37 @@ function checkField(f, obj, at, p) {
     if (f.roles && o.fields !== undefined) checkField({ k: "fields", t: "roles", roles: f.roles }, o, `${at}.fields`, p);
     if (f.roles && f.where !== false) checkField(WHERE, o, `${at}.where`, p);
     for (const g of f.extra || []) checkField(g, o, `${at}.${g.k}`, p);
+  } else if (f.t === "rows") {
+    const rows = rowsOf(f, v);
+    if (!rows) { p.push(`${at}: ` + (f.keyed ? "{ キー: 値 } で指定" : "配列で指定")); return; }
+    rows.forEach((r, i) => {
+      const a = f.keyed ? `${at}.${isObj(r) ? r[f.keyed] : i}` : `${at}[${i}]`;
+      if (!isObj(r)) { p.push(`${a}: 形が違う`); return; }
+      for (const g of [...f.cols, ...(f.more || [])]) if (!(f.keyed && g.k === f.keyed)) checkField(g, r, `${a}.${g.k}`, p);
+      if (f.check) f.check(r, a, p);
+    });
+  } else if (f.t === "grouped") {
+    if (!isObj(v) || !Object.values(v).every(isObj)) p.push(`${at}: { 項目: { 値: 書き方 } } で指定`);
+  } else if (f.t === "enhance") {
+    if (!isObj(v) || "ops" in v) return;
+    for (const [op, x] of Object.entries(v)) {
+      if (!(op in K.enhanceOps)) p.push({ warn: true, text: `${at}.${op}: プラグインの知らない補正` });
+      else if (!(typeof x === "number" || isObj(x))) p.push(`${at}.${op}: 数か値のオブジェクトで指定`);
+    }
+  } else if (f.t === "taxonomy") {
+    if (!Array.isArray(v)) { p.push(`${at}: 分類の配列で指定`); return; }
+    const walk = (list, a) => list.forEach((n, i) => {
+      const b = `${a}[${i}]`;
+      const name = typeof n === "string" ? n : isObj(n) ? n.name : undefined;
+      if (typeof name !== "string" || !name.trim()) p.push(`${b}: 分類の名前がない`);
+      if (isObj(n)) {
+        for (const g of TAXON_FIELDS) checkField(g, n, `${b}.${g.k}`, p);
+        if (n.children !== undefined) { if (Array.isArray(n.children)) walk(n.children, `${b}.children`); else p.push(`${b}.children: 配列で指定`); }
+      }
+    });
+    walk(v, at);
+  } else if (f.t === "color") {
+    if (typeof v !== "string") p.push(`${at}: 色（#rrggbb か色の名前）で指定`);
   } else if (f.t === "lines") {
     if (!fits(f, v)) p.push(`${at}: 文字列か行の配列で指定`);
   } else if (f.t === "pick") {
