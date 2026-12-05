@@ -22,6 +22,7 @@ from .ai_origin import AiOrigin, of_layer_run
 from .areas import CheckedArea, area_contains, area_label, box_ring, covering_areas, new_area_id
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
+from .gaps import GapMemory, GapReader
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_from, carried_into, carried_places, carry_overs, flow_of, flows, living,
     match_candidates, now_ms,
@@ -31,6 +32,7 @@ from .model import (
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
 from ..listed_image import ListedImage
+from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
@@ -75,6 +77,8 @@ class ObservedImage:
     #: 衛星名 (core/obs/satellites.py), '' when not known; where it came from (satellites.ORIGINS), '' when unknown.
     satellite: str = ""
     satellite_origin: str = ""
+    #: The catalog's footprint (rings, WGS 84) of an image listed without its file, when known (its box is `box`).
+    rings: Optional[list] = None
 
     @property
     def ref(self) -> ImageRef:
@@ -350,6 +354,10 @@ class ObservationBook(ReviewFlowPart):
         #: Where a place (lon, lat) is in an image's file as the image lies on the map now: (image id, lon, lat) →
         #: (file, pixel x, pixel y), None when the image is not open (set by the plugin: qgis_io/pixel_place.py).
         self.locate: Optional[Callable[[str, float, float], Optional[tuple[str, float, float]]]] = None
+        #: 画像の欠け (core/obs/gaps.py): what is known of the open images' gaps, and how they are read (set by the
+        #: plugin: qgis_io/image_gaps.py; None: not read, every thing shown).
+        self.gaps = GapMemory()
+        self.read_gaps: Optional[GapReader] = None
 
     # ---- what is said --------------------------------------------------
 
@@ -719,7 +727,8 @@ class ObservationBook(ReviewFlowPart):
         for listed in self.listed:
             if listed.id not in ids:
                 entries.append(self._with_manual(ObservedImage(listed.id, listed.name, listed.time, listed.box, None,
-                                                               "manual" if listed.time is not None else "", satellite=listed.satellite)))
+                                                               "manual" if listed.time is not None else "", satellite=listed.satellite,
+                                                               rings=listed.rings or None)))
         entries.sort(key=lambda e: (e.time if e.time is not None else float("inf"), e.name))
         was = self.current
         keep = None
@@ -898,7 +907,20 @@ class ObservationBook(ReviewFlowPart):
 
     def inside(self) -> Optional[Callable[[float, float], bool]]:
         """The current image's footprint test."""
-        box = self.current.box if self.current else None
+        return self._footprint(self.current)
+
+    @staticmethod
+    def _footprint(info: Optional[ObservedImage]) -> Optional[Callable[[float, float], bool]]:
+        """
+        An image's footprint test: its box; for one listed without its file, the
+        catalog's outline when known (the box of a slanted strip is mostly outside it).
+        """
+        if info is None:
+            return None
+        rings = info.rings if not info.file else None
+        box = info.box
+        if rings:
+            return lambda lon, lat: in_rings(rings, lon, lat)
         if not box:
             return None
         w, s, e, n = box
@@ -906,18 +928,67 @@ class ObservationBook(ReviewFlowPart):
 
     # ---- what may still be there ---------------------------------------
 
+    def _carry_split(self, info: Optional[ObservedImage]) -> tuple[list[CarryOver], list[CarryOver]]:
+        """
+        (What may still be there in an image (the things of the images before and
+        after, within its footprint), those of them in its gap: 画像の欠け, left out).
+        """
+        if info is None:
+            return [], []
+        every = carry_overs(self.records, info.ref, self._footprint(info))
+        if not every or not info.file:
+            return every, []
+        gap = [c for c in every if self.gaps.in_gap(info.id, c.source)]
+        if not gap:
+            return every, []
+        left = {id(c) for c in gap}
+        return [c for c in every if id(c) not in left], gap
+
     def carried(self) -> list[CarryOver]:
-        """What may still be there in this image (the things of the images before and after)."""
-        if self.current is None:
-            return []
-        return carry_overs(self.records, self.current.ref, self.inside())
+        """What may still be there in this image (the things of the images before and after; not those in its gap)."""
+        return self._carry_split(self.current)[0]
 
     def carried_for(self, image: Optional[str] = None) -> list[CarryOver]:
-        """What may still be there in this image or the one of `image` (its id); within the footprint for this one."""
+        """What may still be there in this image or the one of `image` (its id): within its footprint, not in its gap."""
+        return self._carry_split(self._image(image))[0]
+
+    def carried_split(self, image: Optional[str] = None) -> tuple[list[CarryOver], list[CarryOver]]:
+        """(carried_for, gap_carried) of this image (or `image`), worked out once."""
+        return self._carry_split(self._image(image))
+
+    def gap_carried(self, image: Optional[str] = None) -> list[CarryOver]:
+        """The things of the images before and after that lie in this image's gap (画像の欠け: not carried into it)."""
+        return self._carry_split(self._image(image))[1]
+
+    def unknown_gaps(self, image: Optional[str] = None) -> list:
+        """The places of the things that may be in this image (or `image`) whose gap is not read yet ([] for one with no file)."""
         info = self._image(image)
-        if info is None:
+        if info is None or not info.file:
             return []
-        return carry_overs(self.records, info.ref, self.inside() if info is self.current else None)
+        return self.gaps.unknown(info.id, [c.source for c in self._carry_split(info)[0]])
+
+    def find_gaps(self, image: Optional[str] = None) -> int:
+        """
+        Reads (read_gaps: the image's pixels; may be slow, run off the screen's
+        thread) whether the things that may be in this image (or `image`) lie
+        in its gap, those not read yet; how many were found in it.
+        """
+        reader = self.read_gaps
+        info = self._image(image)
+        if reader is None or info is None or not info.file:
+            return 0
+        places = self.unknown_gaps(info.id)
+        if not places:
+            return 0
+        look = self.gaps.look_of(info.id)
+        try:
+            found = reader(info.id, places)
+        except Exception:  # noqa: BLE001 (a file that cannot be read: its things are shown)
+            return 0
+        if found is None or len(found) != len(places):
+            return 0
+        self.gaps.note(info.id, places, found, look)
+        return sum(1 for f in found if f)
 
     def lineup_things(self) -> tuple[list[tuple[Observation, str]], list[Observation]]:
         """
@@ -2051,6 +2122,7 @@ class ObservationBook(ReviewFlowPart):
         with `only`, just the ones it keeps (those the list shows).
         """
         image = self.current
+        self.find_gaps()
         carried = [c for c in self.carried() if only is None or only(c)]
         inside = self.inside_carried(carried)
         hidden = self.unseen_carried(carried)
@@ -2070,6 +2142,7 @@ class ObservationBook(ReviewFlowPart):
         keeps (those the list shows).
         """
         image = self.current
+        self.find_gaps()
         carried = [c for c in self.carried() if only is None or only(c)]
         hidden = self.unseen_carried(carried)
         rows = [c for c in carried if c not in hidden]
