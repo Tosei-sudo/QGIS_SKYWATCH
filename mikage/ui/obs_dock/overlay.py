@@ -80,7 +80,7 @@ class OverlayPart:
         s.unseen_areas = [(a.ring, area_label(a) + (late if a.id in held else "")) for a in areas if a.unseen]
         chosen = self._chosen_keys()
         self._chosen_drawn = chosen
-        for c in self._once("carried", book.carried):
+        for c in self._carried_now(book):
             o = c.source
             ends, outline = _shape(o.lon, o.lat, o.length, o.width, o.heading)
             s.marks.append(Mark("ghost", o.lon, o.lat, color(o.kind), o.object_name + quantity_mark(o), ends=ends, heading=o.heading, key=o.id,
@@ -185,6 +185,14 @@ class OverlayPart:
         if name not in memo:
             memo[name] = make()
         return memo[name]
+
+    def _carried_now(self, book, gaps: bool = False):
+        """
+        What may still be in the image recorded on (book.carried), worked out
+        once while the dock shows; `gaps`: those left out as they lie in its
+        gap instead (画像の欠け, core/obs/gaps.py).
+        """
+        return self._once("carried_split", book.carried_split)[1 if gaps else 0]
 
     def set_mark_style(self, style: str) -> None:
         """「印」: 'normal', 'outline' or 'hidden', kept for next time (per user)."""

@@ -156,6 +156,8 @@ class ImagesPart:
         typed was lost). What the form says is kept at once in 「保存できなかった観測記録」 (QGIS quit before the
         question: still there, not sent by itself), then 保存 or 破棄 is asked, as when another image is chosen.
         """
+        # 画像の欠け: their files let go of at once (a file held open cannot be moved or deleted on Windows).
+        self._image_gaps.let_go(layer_ids)
         book, was = self.book, self._form_image
         if book is None or was is None or self.pending is None:
             return

@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsGeometry, QgsPointXY, QgsProject
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
@@ -18,6 +18,7 @@ from ...core.obs.api import (
     part_changed, path_of, reviews as rv,
 )
 from ...core import edit_stamp
+from ...qgis_io.tasks import run_task
 from ..obs_overlay import UNSEEN_COLOR
 from ..parts_chart import parts_summary
 from .common import NO_IMAGE
@@ -88,13 +89,45 @@ class ViewPart:
         finally:
             self._memo = outer
 
+    def _gaps_later(self, book, image) -> None:
+        """
+        画像の欠け (core/obs/gaps.py): the places of the things that may be in
+        the image, not read yet, read in a task (each set once); shown again
+        when it is done, the things in the gap left out. Until then they are shown.
+        """
+        if image is None or not image.file or not book.loaded or self._gaps_reading is not None:
+            return
+        forgot = self._prepare_gaps(book)
+        places = book.gaps.unknown(image.id, [c.source for c in self._carried_now(book)]) if not forgot else book.unknown_gaps(image.id)
+        asked = (id(book), image.id, book.gaps.look_of(image.id), tuple(places))
+        if not places or asked == self._gaps_asked:
+            if forgot:
+                QTimer.singleShot(0, self.render)
+            return
+        self._gaps_asked = asked
+        self._gaps_reading = image.id
+
+        def done(found) -> None:
+            self._gaps_reading = None
+            if self.book is book and (found or forgot):
+                self.render()
+
+        def failed(_message) -> None:
+            self._gaps_reading = None
+
+        run_task(self.tr("画像の欠けの確認"), lambda _task: book.find_gaps(image.id), done, failed, hidden=True)
+
     def _render_shown(self, book, image) -> None:
         """The image's list, its counts and buttons, the form's offers, the flow and the map (render, an image chosen)."""
         # Only what the list shows (大分類), which is all 「すべて継続」「すべて消失」 record.
         shown_carry = self._carry_shown()
-        carried = [c for c in self._once("carried", book.carried) if shown_carry is None or shown_carry(c)]
+        carried = [c for c in self._carried_now(book) if shown_carry is None or shown_carry(c)]
         hidden = book.unseen_carried(carried)
-        self.carry_label.setText(self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) if carried else "")
+        # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
+        gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
+        gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
+        self.carry_label.setText(self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note if carried or gaps else "")
+        self._gaps_later(book, image)
         # Those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
         rest = len(carried) - len(hidden)
         self.carry_all_button.setVisible(rest > 0)
