@@ -33,8 +33,8 @@ HEADINGS = {
     "timesMin": "1日の回数下限", "timesMax": "1日の回数上限", "timesGap": "回の間隔", "systems": "優先システム", "shapeKind": "範囲の種類",
     "namedAreaId": "地域の管理番号", "areaFollow": "地域の形に合わせる", "requester": "依頼者", "note": "メモ",
 }
-#: The items written out (the ledger's own times left out).
-WRITTEN = [k for k in DEFAULT_REQUEST_FIELDS if k not in ("created", "updated")]
+#: The items written out (the ledger's own times, and who approved it and when, left out: the approving decides those).
+WRITTEN = [k for k in DEFAULT_REQUEST_FIELDS if k not in ("created", "updated", "approvedBy", "approvedAt")]
 NUMBERS = ("priority", "boost", "offNadirMin", "offNadirMax", "incidenceMin", "incidenceMax", "resolution", "cloudNoGo",
            "timesMin", "timesMax", "timesGap", "areaFollow")
 
@@ -164,6 +164,8 @@ def request_of_row(values: dict, roles: dict, rings: list, shape_kind: str, exis
         r.time_of_day = BY_CLOCK
     if existing is not None:
         r.object_id, r.created = existing.object_id, existing.created
+        # Who approved it stays the ledger's (撮像依頼の承認制: the save decides whether it still holds).
+        r.approved_by, r.approved_at = existing.approved_by, existing.approved_at
         # Its area changed in the layer: no longer the area's shape (the link kept, for reference).
         if r.area_follow and rings_moved(rings, existing.rings):
             r.area_follow = False

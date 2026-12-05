@@ -1,5 +1,5 @@
 """
-撮像依頼: 撮像依頼, 撮像計画ファイル出力, 撮像予定, 地点ごとの撮像予定, 「依頼グループ…」, 「年間撮像上限…」,
+撮像依頼: 撮像依頼, 撮像計画ファイル出力, 撮像予定, 地点ごとの撮像予定, 「依頼グループ…」, 「依頼の承認…」, 「年間撮像上限…」,
 「衛星・システムの障害情報…」, 「この地点の撮像予定」 on the map, the plan's 「臨時依頼を作成」 and the ledger read ahead.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ GROUP_DOCKS = (("SatObsRequests", "render"), ("SatObsPlanFiles", "render"), ("Sa
 
 
 class Requests(Feature):
-    COMMANDS = ("open_quotas", "open_outages", "open_request_groups")
+    COMMANDS = ("open_quotas", "open_outages", "open_request_groups", "open_request_approvals")
 
     def __init__(self, host):
         super().__init__(host)
@@ -28,6 +28,8 @@ class Requests(Feature):
         host.outage_dialog = None
         #: 「依頼グループ」 (ui/request_group_dialog.py), once opened.
         host.request_group_dialog = None
+        #: 「依頼の承認」 (ui/request_approval_dialog.py, 撮像依頼の承認制), once opened.
+        host.request_approval_dialog = None
         # Its port: 撮像依頼 (イベント chooses requests there, 撮像計画 makes 臨時 ones).
         host.ports.requests = lambda: host.docks.get("SatObsRequests")
 
@@ -94,6 +96,8 @@ class Requests(Feature):
         self.docks["SatObsRequests"].event_linker = self.ports.events
         # Its 「依頼グループ…」 opens the groups' list.
         self.docks["SatObsRequests"].group_editor = self.open_request_groups
+        # Its 「承認待ち n 件」 opens 「依頼の承認」 (まとめ役).
+        self.docks["SatObsRequests"].approval_window = self.open_request_approvals
         # 共有の関心地域: 「地域から…」 in its form, 「この地域で撮像依頼…」 on the map; the ledger read is told (each area's requests).
         self.docks["SatObsRequests"].org_areas = self.ports.org_areas
         self.docks["SatObsRequests"].read_done.connect(self.host.signals.requests_read)
@@ -101,6 +105,8 @@ class Requests(Feature):
     def add_actions(self) -> None:
         # 「依頼グループ」: the groups of the requests added and changed from the plugin (tsudo, 2026-11-23).
         self.entry("request_groups", "依頼グループ…", "open_request_groups", name="SatObsRequestGroups")
+        # 「依頼の承認」: まとめ役 approve, send back or turn down the requests of their groups (撮像依頼の承認制, 2026-12-05).
+        self.entry("request_approvals", "依頼の承認…", "open_request_approvals", name="SatObsRequestApprovals")
         # 「年間撮像上限」: what each sensor's (mode's) yearly quota has used and left, and shots not counted (tsudo, 2026-11-11).
         self.entry("quotas", "年間撮像上限…", "open_quotas", name="SatObsQuotas")
         # 「衛星の障害情報」: the satellites' outages (reason, when, impacts) that the calculations leave passes out for (tsudo, 2026-11-16).
@@ -201,6 +207,23 @@ class Requests(Feature):
         dialog.run()
         return dialog
 
+    def open_request_approvals(self):
+        """Opens 「依頼の承認」 for the 「撮像依頼」 dock's store (once; the ledger got again each time it is opened)."""
+        host = self.host
+        dock = self.docks["SatObsRequests"]
+        if dock.store is None:
+            self.iface.messageBar().pushInfo("MIKAGE", tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］"))
+            return None
+        if host.request_approval_dialog is None:
+            from ..ui.request_approval_dialog import RequestApprovalDialog
+
+            host.request_approval_dialog = RequestApprovalDialog(dock, self.window())
+        dialog = host.request_approval_dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.run()
+        return dialog
+
     def _groups_changed(self, store, groups, requests_moved: bool = False) -> None:
         """
         The groups of a store's table as got (or just changed) in 「依頼グループ」: the docks of that
@@ -230,6 +253,8 @@ class Requests(Feature):
     def unload_after_docks(self) -> None:
         close(self.host.outage_dialog)
         self.host.outage_dialog = None
+        close(self.host.request_approval_dialog)
+        self.host.request_approval_dialog = None
         if self.host.request_group_dialog is not None:
             try:
                 self.host.request_group_dialog.close_all()

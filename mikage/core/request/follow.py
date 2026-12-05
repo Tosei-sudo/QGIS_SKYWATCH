@@ -517,6 +517,7 @@ def _save_outcomes(client: EsriClient, store: RequestStoreConfig, token: Optiona
     """
     ledger = update_requests(client, store, token, changes, now) if changes else Saved()
     problems += ledger.problems
+    _log_auto(client, store, token, requests, changes, ledger, now, problems)
     waiting = {object_id for object_id, _ in changes if object_id not in ledger.ok}
     findings = [f for f in findings if getattr(requests.get(f.row.request_id), "object_id", None) not in waiting]
     saved = update_history(client, store, token, history_changes(findings))
@@ -525,6 +526,26 @@ def _save_outcomes(client: EsriClient, store: RequestStoreConfig, token: Optiona
     settle(findings)
     save_shots(client, store, token, findings, problems)
     return findings, bool(ledger.ok)
+
+
+def _log_auto(client: EsriClient, store: RequestStoreConfig, token: Optional[str], requests: dict,
+              changes: list[tuple[int, dict]], ledger: Saved, now: float, problems: list) -> None:
+    """
+    撮像依頼の承認制: an approved request made 完了 (or 有効 again) here keeps its
+    approval; the change is logged 「自動」 (approval.auto_records).
+    """
+    if not store.approvals:
+        return
+    from .approval import add_records, auto_records
+
+    by_oid = {r.object_id: r for r in requests.values() if getattr(r, "object_id", None) is not None}
+    done = [(by_oid[oid], c["status"]) for oid, c in changes if "status" in c and oid in ledger.ok and oid in by_oid]
+    records = [x for status in ("完了", "有効") for x in auto_records([r for r, s in done if s == status], now,
+                                                                     "撮像済みで完了" if status == "完了" else "未撮像に戻して有効")]
+    try:
+        add_records(client, store, token, records)
+    except Exception as error:  # noqa: BLE001 (the log never stops the follow-up)
+        problems.append(f"承認の記録を保存できない（{error}）")
 
 
 def found_text(found: Sequence[Finding]) -> str:

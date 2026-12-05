@@ -78,6 +78,10 @@ FEATURES: dict[str, frozenset] = {
     "requests.edit": frozenset({REQUEST, PLAN}),
     #: 依頼グループ: 新規・編集・上へ・下へ・削除 (the list for everyone; tsudo 2026-11-23: as adding requests).
     "request_groups.edit": frozenset({REQUEST, PLAN}),
+    #: 依頼グループのまとめ役 (撮像依頼の承認制, 2026-12-05: who approve a group's requests): set by those who plan.
+    "request_groups.coordinators": frozenset({PLAN}),
+    #: 依頼の承認 (the まとめ役's list of requests waiting; whether one is まとめ役 is the group's, not a role).
+    "依頼の承認…": frozenset({REQUEST, PLAN}),
     #: 見通し: 開口部と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
     "sight.edit": frozenset({PLAN, OBSERVE}),
     #: 建物台帳: 建物の新規・編集・外形・出典の値に戻す・削除 (tsudo 2026-11-29: as 見通し's openings, 計画担当と判読担当).

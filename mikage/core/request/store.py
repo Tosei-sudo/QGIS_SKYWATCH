@@ -34,6 +34,7 @@ DEFAULT_REQUEST_FIELDS: dict[str, str] = {
     "cloudNoGo": "CLOUD_NO_GO", "timesMin": "TIMES_MIN", "timesMax": "TIMES_MAX", "timesGap": "TIMES_GAP", "systems": "SYSTEMS",
     "shapeKind": "SHAPE_KIND", "namedAreaId": "NAMED_AREA_ID", "areaFollow": "AREA_FOLLOW",
     "requester": "REQUESTER", "note": "NOTE", "created": "CREATED_AT", "updated": "UPDATED_AT",
+    "approvedBy": "APPROVED_BY", "approvedAt": "APPROVED_AT",
 }
 DEFAULT_HISTORY_FIELDS: dict[str, str] = {
     "runId": "RUN_ID", "runDate": "RUN_DATE", "day": "TARGET_DAY", "targetDate": "TARGET_DATE", "requestId": "REQ_ID",
@@ -63,6 +64,11 @@ DEFAULT_QUOTA_FIELDS: dict[str, str] = {
 #: the row's shape is the request's area before the change).
 DEFAULT_AREA_CHANGE_FIELDS: dict[str, str] = {
     "id": "CHANGE_ID", "areaId": "NAMED_AREA_ID", "requestId": "REQ_ID", "name": "REQ_NAME", "action": "CHANGE_ACTION", "reason": "REASON",
+}
+#: The log of 申請・承認 (TBL_REQUEST_APPROVAL, core/request/approval.py): one row an action on a request.
+DEFAULT_APPROVAL_FIELDS: dict[str, str] = {
+    "id": "APPROVAL_ID", "requestId": "REQ_ID", "name": "REQ_NAME", "group": "REQUEST_GROUP", "action": "ACTION",
+    "actor": "ACTOR", "at": "ACTED_AT", "note": "NOTE", "changes": "CHANGES",
 }
 #: The history's 採否 (the system's own answer to what was handed out; core/request/adoption.py).
 ADOPTION_ROLES = ("adoption", "adoptionReason", "plannedAt", "externalId", "adoptionSource")
@@ -108,6 +114,9 @@ class RequestStoreConfig:
     #: the changes still made but not undone later).
     area_changes: Optional[str] = None
     area_change_fields: dict = field(default_factory=lambda: dict(DEFAULT_AREA_CHANGE_FIELDS))
+    #: The log of 申請・承認・差し戻し… (撮像依頼の承認制, approval.py; None: not kept, and no 差し戻し・却下 without a reason kept).
+    approvals: Optional[str] = None
+    approval_fields: dict = field(default_factory=lambda: dict(DEFAULT_APPROVAL_FIELDS))
     #: Days after the day planned whose passes tell a 期間内1回 request's chances left (chances.py; 0: not looked at).
     look_ahead_days: int = 7
     #: Whether a 定点 request prefers the way its last image was taken (satellite, direction, side, incidence; geometry.py).
@@ -158,6 +167,10 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
     if changes is not None and (not isinstance(changes, str) or not _FEATURE_LAYER.search(changes.split("?", 1)[0])):
         problems.append(f"{at} の areaChanges は依頼の範囲の変更記録のポリゴンレイヤーの URL（…/FeatureServer/34 など）で指定")
         changes = None
+    approvals = value.get("approvals")
+    if approvals is not None and (not isinstance(approvals, str) or not _FEATURE_LAYER.search(approvals.split("?", 1)[0])):
+        problems.append(f"{at} の approvals は承認の記録のテーブルの URL（…/FeatureServer/52 など）で指定")
+        approvals = None
     label, catalog = value.get("label"), value.get("catalog")
     miss = value.get("missAfterDays")
     from .chances import MOST_DAYS, look_ahead_days
@@ -184,6 +197,8 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         quota_fields=_fields(value.get("quotaFields"), DEFAULT_QUOTA_FIELDS, f"{at}.quotaFields", problems),
         area_changes=layer_url(changes) if changes else None,
         area_change_fields=_fields(value.get("areaChangeFields"), DEFAULT_AREA_CHANGE_FIELDS, f"{at}.areaChangeFields", problems),
+        approvals=layer_url(approvals) if approvals else None,
+        approval_fields=_fields(value.get("approvalFields"), DEFAULT_APPROVAL_FIELDS, f"{at}.approvalFields", problems),
         look_ahead_days=look_ahead_days(ahead),
         same_geometry=same if isinstance(same, bool) else True,
     )
@@ -258,6 +273,7 @@ def attributes_of(req: ImagingRequest, f: dict) -> dict[str, Any]:
         f["areaFollow"]: 1 if req.area_follow and req.named_area_id else 0,
         f["requester"]: req.requester[:250], f["note"]: req.note[:1000],
         f["created"]: req.created, f["updated"]: req.updated,
+        f["approvedBy"]: req.approved_by[:255] or None, f["approvedAt"]: req.approved_at,
     }
 
 
@@ -306,6 +322,7 @@ def request_of(a: dict, geometry: Any, f: dict, oid: str) -> Optional[ImagingReq
         named_area_id=_text(a.get(f["namedAreaId"])), area_follow=bool(_number(a.get(f["areaFollow"]))) and bool(_text(a.get(f["namedAreaId"]))),
         requester=_text(a.get(f["requester"])), note=_text(a.get(f["note"])),
         created=_number(a.get(f["created"])), updated=_number(a.get(f["updated"])),
+        approved_by=_text(a.get(f["approvedBy"])), approved_at=_number(a.get(f["approvedAt"])),
         rings=[[list(p[:2]) for p in r] for r in rings] if isinstance(rings, list) else [],
         object_id=int(a[oid]) if is_number(a.get(oid)) else None,
     )

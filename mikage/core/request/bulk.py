@@ -100,12 +100,23 @@ class BulkResult:
 
 def apply_change(client: EsriClient, store: RequestStoreConfig, token: Optional[str], requests: Sequence[ImagingRequest],
                  change: RequestChange, now: Callable[[], float], canceled: Callable[[], bool] = lambda: False,
-                 progress: Callable[[float], None] = lambda _p: None) -> BulkResult:
-    """Saves the change on the requests (together); one that fails does not stop the others."""
+                 progress: Callable[[float], None] = lambda _p: None,
+                 settle: Optional[Callable[[ImagingRequest, ImagingRequest], ImagingRequest]] = None) -> BulkResult:
+    """
+    Saves the change on the requests (together); one that fails does not stop
+    the others. `settle(before, after)`: the request as the approving leaves it
+    (撮像依頼の承認制, approval.settle; ValueError: not saved, why told).
+    """
     result = BulkResult()
     todo = []
     for r in requests:
         c = changed(r, change)
+        if c is not None and settle is not None:
+            try:
+                c = settle(r, c)
+            except ValueError as error:
+                result.failed.append((r.name or r.id, str(error)))
+                continue
         if c is None:
             result.unchanged += 1
         else:

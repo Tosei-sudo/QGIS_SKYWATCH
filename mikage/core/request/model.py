@@ -39,7 +39,12 @@ DEFAULT_TIMES_GAP = 1.0
 
 CATEGORIES = ("定点", "臨時")
 ACHIEVES = ("毎回", "期間内1回")
-STATUSES = ("有効", "停止", "完了")
+#: 撮像依頼の承認制 (2026-12-05, core/request/approval.py): a request of a group with まとめ役 is 申請中 until one
+#: of them approves it (有効); 差し戻し goes back to its 申請者 to put right, 却下 is for good. Only 有効 is handed out.
+PENDING, RETURNED, REJECTED = "申請中", "差し戻し", "却下"
+STATUSES = ("有効", "停止", "完了", PENDING, RETURNED, REJECTED)
+#: The statuses chosen by hand (the others come with 申請 and 承認).
+PLAIN_STATUSES = ("有効", "停止", "完了")
 
 
 class _Kinds:
@@ -196,6 +201,9 @@ class ImagingRequest:
     note: str = ""
     created: Optional[float] = None
     updated: Optional[float] = None
+    #: Who approved it and when (撮像依頼の承認制; "" / None: not approved, or from before approving began).
+    approved_by: str = ""
+    approved_at: Optional[float] = None
     #: Longitude / latitude rings (WGS 84).
     rings: list = field(default_factory=list)
     #: The feature's object id (None until saved).

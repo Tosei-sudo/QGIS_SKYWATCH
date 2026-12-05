@@ -5,6 +5,12 @@ requests are added and changed in a form; 「レイヤーから取り込み…�
 areas and names of a layer's features and asks the rest once in the form
 (or reads every item from a layer written out by 「レイヤーとして追加」) (docs/imaging-requests.md). The day's files are
 written in a dock of its own, 「撮像計画ファイル出力」 (plan_file_dock.py). Every request to the service runs in a QgsTask.
+
+撮像依頼の承認制 (2026-12-05, core/request/approval.py): every save made here
+goes through `settle` (a 申請者's request in a group with まとめ役 is 申請中
+until approved; the まとめ役's own go at once), and its action is added to
+the log (`requestStores[].approvals`). まとめ役 see 「承認待ち n 件」, which
+opens 「依頼の承認」 (ui/request_approval_dialog.py).
 """
 from __future__ import annotations
 
@@ -26,6 +32,9 @@ from ..core.esri import EsriError
 from ..core.request.api import RequestChange, RequestRepository
 from ..core.request.api import requests_of_plan
 from ..core.request.api import first_group, offered
+from ..core.request.api import (
+    APPROVE, NotAllowed, PLAIN_STATUSES, REQUEST_PENDING, coordinated, direct, own_choices, same, settle, waiting_approval,
+)
 from ..core.request.api import remembered, with_remembered
 from ..core.request.api import REQUEST_KINDS as KINDS, STATUSES, ImagingRequest, jst_day, priority_text, window_text
 from ..core.plan.api import kinds as kinds_in_use
@@ -48,7 +57,8 @@ from .memo_column import MEMO, memo_item
 from .plan_overlay import PlanOverlay
 from .request_groups import NO_GROUP_TEXT, GroupFilter
 
-STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a"}
+STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a", "申請中": "#d97706", "差し戻し": "#dc2626",
+                 "却下": "#7f1d1d"}
 #: The list's columns; 「時間帯」 (任意・昼・夜 or its 時刻 「10:00〜14:00」) and 「メモ」 (the request's note) hidden until shown
 #: from the header's menu. 「地域」: the organisation's area it was made from (共有の関心地域), ↻ when its area follows the area's shape.
 TIME_OF_DAY = "時間帯"
@@ -113,6 +123,8 @@ class RequestDock(PluginDock):
         #: The 依頼グループ of the store's table (core/request/groups.py), and whether the table was read.
         self.groups: list = []
         self.groups_read = False
+        #: Opens 「依頼の承認」 (features/requests.py; None in a small assembly).
+        self.approval_window: Optional[Callable] = None
         #: The ledger's names of the 時刻 (時間帯 「時刻」) its layer lacks, read with the requests (None: not known yet):
         #: the form does not offer 「時刻」 then (tsudo 2026-11-28; it was refused only at the save, E704).
         self.clock_missing: Optional[list[str]] = None
@@ -157,6 +169,12 @@ class RequestDock(PluginDock):
         self.groups_button.setToolTip(self.tr("依頼グループの一覧を表示。依頼する人と撮像計画の担当は、グループの作成・名前やメンバーの変更もできる"))
         self.groups_button.clicked.connect(lambda: self.group_editor() if self.group_editor else None)
         top.addWidget(self.groups_button)
+        # 撮像依頼の承認制: the requests waiting for this user's approval (まとめ役 only), opening 「依頼の承認」.
+        self.approvals_button = QPushButton(self.tr("承認待ち"))
+        self.approvals_button.setToolTip(self.tr("自分がまとめ役のグループの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
+        self.approvals_button.clicked.connect(lambda: self.approval_window() if self.approval_window else None)
+        self.approvals_button.setVisible(False)
+        top.addWidget(self.approvals_button)
         for c in (self.status_filter, self.group_filter):
             c.changed.connect(self.render)
         self.body.addLayout(top)
@@ -359,6 +377,9 @@ class RequestDock(PluginDock):
             self.render()
             active = sum(1 for r in requests if r.status == "有効")
             text = self.tr("{label}: {n} 件（有効 {a} 件）").format(label=store.label, n=len(requests), a=active)
+            pending = sum(1 for r in requests if r.status == REQUEST_PENDING)
+            if pending:
+                text += self.tr("。申請中 {p} 件").format(p=pending)
             self.status.setText(text + (f"。{note}" if note else ""))
             self.read_done.emit()
             if then:
@@ -485,7 +506,7 @@ class RequestDock(PluginDock):
         stopped, gone, or its 管理番号 on two rows. The areas' shapes are read
         once when they are not (the list shown again then).
         """
-        linked = [r for r in self.requests if r.named_area_id and r.status in ("有効", "停止")]
+        linked = [r for r in self.requests if r.named_area_id and r.status in ("有効", "停止", "申請中", "差し戻し")]
         book = self.area_book() if linked else None
         if book is None or book.areas is None:
             return {}
@@ -745,8 +766,97 @@ class RequestDock(PluginDock):
         self.event_button.setVisible(self.context.config.events is not None)
         self.event_button.setEnabled(bool(self.selected()))
         self.groups_button.setVisible(self.store is not None and bool(self.store.groups))
+        self._show_waiting()
         self.export_button.setEnabled(bool(self.shown))
         self.changes_button.setVisible(self.store is not None and bool(self.store.area_changes))
+
+    # --- 撮像依頼の承認制 ---------------------------------------------------------------------------
+
+    def user(self) -> str:
+        return edit_stamp.user_name()
+
+    def waiting(self) -> list[ImagingRequest]:
+        """The requests waiting for this user's approval (申請中 in the groups they are まとめ役 of)."""
+        return waiting_approval(self.requests, self.groups, self.user()) if self.groups else []
+
+    def _show_waiting(self) -> None:
+        """「承認待ち n 件」 for まとめ役 (of any group of the table)."""
+        coordinator = bool(self.groups) and bool(coordinated(self.groups, self.user()))
+        n = len(self.waiting()) if coordinator else 0
+        self.approvals_button.setVisible(coordinator)
+        self.approvals_button.setText(self.tr("承認待ち {n} 件").format(n=n) if n else self.tr("承認待ちなし"))
+
+    def _before(self, request: ImagingRequest) -> Optional[ImagingRequest]:
+        """The request as the ledger has it (as last read or saved from here); None for a new one."""
+        if request.object_id is None:
+            return None
+        kept = self.sending.get(request.id) if request.id in self.sending else None
+        return kept or next((r for r in self.requests if r.id == request.id and r.id not in self.sending), None)
+
+    def settled(self, request: ImagingRequest, before: Optional[ImagingRequest], decision: Optional[str] = None,
+                note: str = ""):
+        """`approval.settle` with the store's groups and this user (NotAllowed when the save may not be made)."""
+        return settle(request, before, self.groups, self.user(), _now_ms(), decision, note)
+
+    def add_records(self, repo: RequestRepository, records: list) -> str:
+        """Adds the actions to the log (in a task); "" or why they could not be kept."""
+        records = [r for r in records if r is not None]
+        if not records or self.store is None or not self.store.approvals:
+            return ""
+        try:
+            repo.add_records(records)
+        except Exception as error:  # noqa: BLE001 (the request is saved; the log told missing)
+            return self.tr("承認の記録を保存できない（{e}）").format(e=error)
+        return ""
+
+    def read_records(self, ids: list, then: Callable[[list], None]) -> None:
+        """The log of the requests of `ids` read in a task (nothing without a log)."""
+        if self.store is None or not self.store.approvals or not ids:
+            return
+        repo = self.repository()
+        run_task(self.tr("承認の記録の取得"), lambda task: repo.load_records(ids, task.isCanceled), then, lambda _m: None)
+
+    def decide(self, requests: list, decision: str, note: str = "", then: Optional[Callable[[str], None]] = None) -> bool:
+        """
+        承認・差し戻し・却下 of several requests (「依頼の承認」): each settled
+        as the ledger has it, saved together, logged; `then` gets what became of it.
+        """
+        if self.store is None or not requests:
+            return False
+        todo, records, refused = [], {}, []
+        for r in requests:
+            try:
+                s = self.settled(replace(r), self._before(r) or r, decision, note)
+            except NotAllowed as error:
+                refused.append(f"{r.name}: {error}")
+                continue
+            todo.append(self._based(s.request))
+            records[r.id] = s.record
+        repo = self.repository()
+
+        def work(task):
+            out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
+            problem = self.add_records(repo, [records.get(x.id) for x in out.saved])
+            return len(out.saved), [f"{x.name}: {e}" for x, e in out.failed] + refused, problem
+
+        def done(result):
+            saved, failed, problem = result
+            text = self.tr("{d}: {n} 件").format(d=decision, n=saved)
+            if failed:
+                text += self.tr("（できなかったもの {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3]))
+            if problem:
+                text += "。" + problem
+            self.reload(lambda: (self.status.setText(text), then(text) if then else None))
+
+        if not todo:
+            text = "、".join(refused)
+            self.status.setText(text)
+            if then:
+                then(text)
+            return False
+        self.status.setText(self.tr("{n} 件を{d}中…").format(n=len(todo), d=decision))
+        return self._start(self.tr("撮像依頼の承認"), work, done, lambda m: (self.status.setText(m), then(m) if then else None),
+                           wait=True)
 
     def roles_changed(self) -> None:
         """Adding, changing and deleting requests: for those who ask for images or plan (core/roles.py)."""
@@ -768,12 +878,18 @@ class RequestDock(PluginDock):
         use: `groupTable`), or else those of the requests (typed freely).
         """
         table = self.groups_read and self.store is not None and self.store.groups is not None
+        # 撮像依頼の承認制: the people of a group whose requests are approved put theirs in their own groups only.
+        own = own_choices(self.groups, self.user()) if table else None
         return {
             "systems": [s.system for s in self.context.config.request_exports],
             "series": sorted({s for r in self.requests for s in r.series}),
             "modes": sorted({m for r in self.requests for m in r.modes}),
-            "groups": offered(self.groups) if table else sorted({r.group for r in self.requests if r.group}, key=str.casefold),
+            "groups": (own if own is not None else offered(self.groups)) if table
+            else sorted({r.group for r in self.requests if r.group}, key=str.casefold),
             "groupTable": table,
+            "noGroup": own is None,
+            "approval": {"groups": list(self.groups), "user": self.user(),
+                         "log": self.store is not None and bool(self.store.approvals)} if table else None,
             # 共有の関心地域: 「地域から…」 and 「前回と同じ条件」.
             "areas": self.area_book(), "previous": self.previous_of,
         }
@@ -787,6 +903,10 @@ class RequestDock(PluginDock):
         base = with_remembered(ImagingRequest(id=new_request_id()), last_inputs.read("request"))
         table = self.groups_read and self.store is not None and self.store.groups is not None
         base.group = first_group(self.groups, edit_stamp.user_name(), base.group, table)
+        own = own_choices(self.groups, self.user()) if table else None
+        if own is not None and not any(same(base.group, n) for n in own):
+            # (撮像依頼の承認制: one of their own groups, the one they are directly in first)
+            base.group = next((n for n in direct(self.groups, self.user()) if any(same(n, o) for o in own)), own[0] if own else "")
         return base
 
     def edit(self, new: bool = False, request: Optional[ImagingRequest] = None) -> None:
@@ -804,6 +924,17 @@ class RequestDock(PluginDock):
             base = request or self.chosen
         self.form = RequestForm(self.iface, base, self._save, self.known(), self, self.satellites, draft_host=self.draft_host)
         self.form.show()
+        if base.object_id is not None:
+            form = self.form
+
+            def shown(records):
+                try:
+                    if self.form is form:
+                        form.show_records(records)
+                except RuntimeError:  # closed meanwhile
+                    pass
+
+            self.read_records([base.id], shown)
 
     def _draft_batch(self, template: ImagingRequest, items: list, names: str):
         """
@@ -823,15 +954,25 @@ class RequestDock(PluginDock):
         self.form.show()
         return self.form
 
-    def _save(self, request: ImagingRequest) -> None:
+    def _save(self, request: ImagingRequest, decision: Optional[str] = None, note: str = "") -> None:
         """
         「保存」 on the form: closed now and the request listed as typed (送信中), saved in a task after those
         waiting (a slow server, tsudo 2026-11-28); only it is put in the list once saved (the ledger is not read
-        again). Not saved: the list as it was and the form open again with it, why told.
+        again). Not saved: the list as it was and the form open again with it, why told. 撮像依頼の承認制: its
+        status as `settle` leaves it (`decision`: the まとめ役's 承認・差し戻し・却下, `note` its reason), the action logged.
         """
         store, form = self.store, self.form
         if store is None:
             return
+        try:
+            settled = self.settled(request, self._before(request), decision, note)
+        except NotAllowed as error:
+            if form is not None:
+                form.message.setText(str(error))
+            else:
+                self.status.setText(str(error))
+            return
+        request, record = settled.request, settled.record
         repo = self.repository()
         last_inputs.write("request", remembered(request))
         at = next((i for i, r in enumerate(self.requests) if r.id == request.id), None)
@@ -849,14 +990,21 @@ class RequestDock(PluginDock):
         base = sent.updated
 
         def work(task):
-            return repo.save_request(self._based(sent), _now_ms())
+            saved = repo.save_request(self._based(sent), _now_ms())
+            return saved, self.add_records(repo, [record])
 
-        def done(saved):
+        def done(result):
+            saved, problem = result
             if store is not self.store:
                 return
             self._stamps[saved.id] = (base, saved.updated, saved.object_id)
             self._settle(saved.id, saved, shown, saved)
-            self.status.setText(self.tr("「{name}」を保存").format(name=saved.name))
+            said = {REQUEST_PENDING: self.tr("「{name}」を申請（まとめ役の承認待ち）"), "差し戻し": self.tr("「{name}」を差し戻し"),
+                    "却下": self.tr("「{name}」を却下")}.get(saved.status, self.tr("「{name}」を保存"))
+            if decision == APPROVE:
+                said = self.tr("「{name}」を承認")
+            self.status.setText(said.format(name=saved.name) + (f"。{problem}" if problem else ""))
+            self._show_waiting()
             self.read_done.emit()  # the ledger's requests changed (as read): the org tab's count…
 
         def failed(message):
@@ -980,13 +1128,19 @@ class RequestDock(PluginDock):
         fields = [
             BulkField("priority", self.tr("優先度"), priority=True, value=first.priority,
                       tip=self.tr("1 が最も高い（最優先 1〜200・高・中・低・最低）"), extra=("reset_boost", self.tr("繰り上げも解除"))),
-            BulkField("status", self.tr("状態"), choices=STATUSES, value=first.status),
+            BulkField("status", self.tr("状態"), choices=PLAIN_STATUSES,
+                      value=first.status if first.status in PLAIN_STATUSES else PLAIN_STATUSES[0]),
             BulkField("kind", self.tr("種別"), choices=tuple(KINDS), value=first.kind),
         ]
         known = self.known()
         if known["groupTable"]:
-            fields.append(BulkField("group", self.tr("依頼グループ"), choices=(NO_GROUP_TEXT, *offered(self.groups, first.group)),
-                                    value=first.group or NO_GROUP_TEXT))
+            # (撮像依頼の承認制: the people of a group whose requests are approved choose among their own groups only)
+            if known["noGroup"]:
+                choices, value = (NO_GROUP_TEXT, *offered(self.groups, first.group)), first.group or NO_GROUP_TEXT
+            else:
+                choices = tuple(known["groups"])
+                value = first.group if first.group in choices else (choices[0] if choices else "")
+            fields.append(BulkField("group", self.tr("依頼グループ"), choices=choices, value=value))
         else:
             fields.append(BulkField("group", self.tr("依頼グループ"), words=known["groups"], value=first.group,
                                     tip=self.tr("空欄でグループなし")))
@@ -1005,15 +1159,27 @@ class RequestDock(PluginDock):
         repo = self.repository()
         ids = [r.id for r in chosen]
         self.status.setText(self.tr("{n} 件を変更中（{what}）…").format(n=len(chosen), what=change.text()))
+        # 撮像依頼の承認制: each changed request as the approving leaves it (an approved one whose conditions a 申請者
+        # changed: 申請中 again), its action logged.
+        records = {}
 
-        def done(result):
-            self.reload(lambda: (self.select(ids), self.status.setText(result.text())))
+        def settle_one(before, after):
+            s = self.settled(after, before)
+            records[after.id] = s.record
+            return s.request
+
+        def work(task):
+            result = repo.apply_change([self._based(replace(r)) for r in chosen], change, _now_ms, task.isCanceled, task.progress,
+                                       settle_one)
+            return result, self.add_records(repo, [records.get(r.id) for r in result.saved])
+
+        def done(out):
+            result, problem = out
+            self.reload(lambda: (self.select(ids), self.status.setText(result.text() + (f"。{problem}" if problem else ""))))
 
         # Waits its turn behind the saves before it (a slow server, tsudo 2026-11-28: not refused).
-        return self._start(self.tr("撮像依頼の一括編集"),
-                           lambda task: repo.apply_change([self._based(replace(r)) for r in chosen], change, _now_ms, task.isCanceled,
-                                                          task.progress),
-                           done, lambda m: self.status.setText(self.tr("一括編集に失敗: {m}").format(m=m)), wait=True)
+        return self._start(self.tr("撮像依頼の一括編集"), work, done,
+                           lambda m: self.status.setText(self.tr("一括編集に失敗: {m}").format(m=m)), wait=True)
 
     # --- Layers ---------------------------------------------------------------------------------
 
@@ -1183,20 +1349,29 @@ class RequestDock(PluginDock):
                 setattr(r, key, value)
             r.note = "\n".join(x for x in (template.note, numbers.get("note") or "") if x)
             todo.append(r)
+        # 撮像依頼の承認制: each new request as the approving leaves it (申請中 for a 申請者).
+        records = {}
+        for i, r in enumerate(todo):
+            s = self.settled(r, None)
+            todo[i], records[r.id] = s.request, s.record
 
         def work(task):
             # Together (a few requests to the ledger), each one checked and reported on its own.
             out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
-            return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed]
+            problem = self.add_records(repo, [records.get(r.id) for r in out.saved])
+            return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed], problem, sum(
+                1 for r in out.saved if r.status == REQUEST_PENDING)
 
         def done(result):
-            saved, failed = result
+            saved, failed, problem, pending = result
             last_inputs.write("request", remembered(template))
             if form is not None:
                 form.accept()
             self.reload(lambda: self.status.setText(
                 self.tr("{n} 件を取り込み").format(n=saved)
-                + (self.tr("（失敗 {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3])) if failed else "")))
+                + (self.tr("（申請中 {p} 件: まとめ役の承認待ち）").format(p=pending) if pending else "")
+                + (self.tr("（失敗 {m} 件: {list}）").format(m=len(failed), list="、".join(failed[:3])) if failed else "")
+                + (f"。{problem}" if problem else "")))
 
         self._start(self.tr("撮像依頼の取り込み"), work, done,
                     lambda m: form.message.setText(self.tr("取り込みに失敗: {m}").format(m=m)) if form else self.status.setText(m), wait=True)
@@ -1249,19 +1424,28 @@ class RequestDock(PluginDock):
             if not ask_no(self, self.tr("レイヤーから取り込み"), text, yes=self.tr("取り込み")):
                 return
         repo = self.repository()
+        groups, user = list(self.groups), self.user()
 
         def work(task):
             # The ledger as it is now (not as the dock last read it): ids already there are changed, not added again (#72).
             fresh = {r.id: r for r in repo.load_requests(task.isCanceled)}
-            todo = []
+            todo, records, refused = [], {}, []
             for values, rings, kind, key in kept:
                 existing = fresh.get(key) if key is not None else None
                 r = request_of_row(values, roles, rings, kind, existing)
                 if existing is not None:
                     r.updated = existing.updated
-                todo.append(r)
+                # 撮像依頼の承認制: as a save from the form (a 申請者's rows 申請中; a 却下 one not changed).
+                try:
+                    s = settle(r, existing, groups, user, _now_ms())
+                except NotAllowed as error:
+                    refused.append(f"{r.name}: {error}")
+                    continue
+                todo.append(s.request)
+                records[r.id] = s.record
             out = repo.save_requests(todo, _now_ms(), task.isCanceled, task.progress)
-            return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed]
+            problem = self.add_records(repo, [records.get(r.id) for r in out.saved])
+            return len(out.saved), [f"{r.name}: {error}" for r, error in out.failed] + refused + ([problem] if problem else [])
 
         def done(result):
             saved, failed = result

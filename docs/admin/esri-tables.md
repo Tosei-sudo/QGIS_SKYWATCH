@@ -95,6 +95,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは観測記録の担当） | 観測記録の確認の流れ: 画像 × 地域の確認の 1 件 1 行と、確認者・指摘（2026-12-05 に追加） | `observationStores[].reviews` |
 | [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
 | [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
+| [`TBL_REQUEST_APPROVAL`](#tbl_request_approval撮像依頼の承認の記録) | なし（テーブル） | 書き込み（行を足すだけ） | 撮像依頼の承認制: 申請・承認・差し戻し・却下などの 1 操作 1 行と、直した項目の前後（2026-12-05 に追加） | `requestStores[].approvals` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -198,6 +199,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_NAMED_AREA_LIST` | `OWNER_USER` | 自分のリスト（個人）を読む |
 | `TBL_NAMED_AREA_LIST_ITEM` | `LIST_ID` | リストの中身を読む・直す |
 | `TBL_NAMED_AREA_LIST_ITEM` | `NAMED_AREA_ID` | 地名ごとのリスト（ダッシュボード・SQL） |
+| `TBL_REQUEST_APPROVAL` | `REQ_ID` | 依頼ごとの承認の記録（依頼の入力画面・「依頼の承認…」を開くたび） |
+| `TBL_REQUEST_APPROVAL` | `ACTED_AT` | 期間の承認の記録（ダッシュボード・SQL） |
 
 ほかに:
 
@@ -335,6 +338,10 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
 | `CREATED_AT` | 登録日時 | `Date` | 登録した日時 | `created` |
 | `UPDATED_AT` | 更新日時 | `Date` | 更新した日時 | `updated` |
+| `APPROVED_BY` | 承認者 | `String(255)` | 撮像依頼の承認制で依頼を承認したまとめ役のユーザー名（2026-12-05 に追加）。空は承認していない（申請中など）か、承認制の前からある依頼。無くても動く（承認者が残らない） | `approvedBy` |
+| `APPROVED_AT` | 承認日時 | `Date` | 承認した日時（2026-12-05 に追加） | `approvedAt` |
+
+`STATUS` は `有効`・`停止`・`完了` と、撮像依頼の承認制（2026-12-05）の `申請中`・`差し戻し`・`却下`。撮像計画ファイルに出るのは `有効` だけ。まとめ役（`TBL_REQUEST_GROUP` の `COORDINATOR_GROUP`・`COORDINATORS`）のいるグループの依頼は、まとめ役が承認するまで `申請中`。
 
 ### `TBL_REQUEST_HISTORY`（撮像依頼の出力履歴）
 
@@ -673,6 +680,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NOTE` | メモ | `String(1000)` | グループの説明（絞り込みの吹き出し） | `note` |
 | `PARENT_GROUP` | 親グループ | `String(255)` | 上のグループの `GROUP_NAME`（部の下の課など。空はいちばん上。2026-12-05 に追加）。下のグループの人は上のグループの人でもあり（「自分のグループ」・管理番号リストの「チーム」）、上のグループで絞り込むと下のグループの依頼も出る。輪になる親は「依頼グループ…」で保存できない | `parent` |
 | `PORTAL_GROUP` | ポータルのグループ | `String(64)` | メンバーを持つポータル（ArcGIS Enterprise）のグループの ID（2026-12-05 に追加）。入っていれば、そのグループの人がメンバーで `MEMBERS` は使わない（人の出入りはポータルで行う）。プラグインはサインインした人が入っているグループをポータルの `community/self` で知る（`signIn` の `iwa`・`saml` のポータル） | `portalGroup` |
+| `COORDINATOR_GROUP` | まとめ役のポータルのグループ | `String(64)` | まとめ役（依頼を承認する人）を持つポータルのグループの ID（2026-12-05 に追加。撮像依頼の承認制）。入っていれば、そのグループの人がまとめ役で `COORDINATORS` は使わない | `coordinatorGroup` |
+| `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるグループと、その下のグループの依頼は、まとめ役が承認するまで `申請中`（下のグループにまとめ役がいなければ、いちばん近い上のグループのまとめ役が承認する。上のグループのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
 
 「依頼グループ…」でグループの名前を変えると、台帳の `REQUEST_GROUP` もその名前に直す（一括編集と同じ保存。ほかの人が先に変えた依頼は上書きせずに伝える）。ArcGIS Pro などで名前を変えたときは、台帳も同じ名前に直す（「撮像依頼」ドックで古いグループで絞り込み、全件を選んで「一括編集…」）。出力履歴の過去の行は書き出したときの名前のまま。依頼が 1 件でも入っているグループは「依頼グループ…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
 
@@ -1235,6 +1244,22 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 地名・共有の関心地域の `NAMED_AREA_ID`（大文字・小文字は区別しない）。**必須** | `areaId` |
 | `SORT_ORDER` | 並び順 | `Integer` | リストの中の順（1 から。画像カタログで画像の下に並ぶ地域の順） | `order` |
 
+### `TBL_REQUEST_APPROVAL`（撮像依頼の承認の記録）
+
+撮像依頼の承認制（2026-12-05 に追加。tsudo「各組織の現場の末端の人が依頼を申請して、それぞれのまとめ役が調整承認」）の記録。1 行が依頼への 1 操作。プラグインは行を足すだけで、変えも消しもしない。依頼の入力画面（差し戻し・却下の理由、まとめ役が直した項目）と「依頼の承認…」（前の承認からの変更）で読む。テーブルがなくても承認はできるが、記録が残らず、差し戻し・却下（理由が要る）はできない。`requestStores[].approvals`（属性名が違えば `requestStores[].approvalFields`、既定は下の名前）。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで追加を許可する（`tools/arcgis/create_tables.py --grant-edit`）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `APPROVAL_ID` | 記録ID | `String(64)` | 記録の ID（UUID） | `id` |
+| `REQ_ID` | 依頼ID | `String(64)` | 依頼の `REQ_ID`。**必須** | `requestId` |
+| `REQ_NAME` | 依頼の名称 | `String(255)` | そのときの依頼の名称 | `name` |
+| `REQUEST_GROUP` | 依頼グループ | `String(255)` | そのときの依頼グループ | `group` |
+| `ACTION` | 操作 | `String(32)` | `申請`・`出し直し`・`調整`（まとめ役が直した）・`承認`・`差し戻し`・`却下`・`取り下げ`・`停止`・`再開`・`まとめ役の依頼`（まとめ役が出してそのまま有効）・`自動`（地域の形に合わせる・撮像済みで完了。承認はそのまま） | `action` |
+| `ACTOR` | 操作した人 | `String(255)` | ユーザー名（`自動` は空） | `actor` |
+| `ACTED_AT` | 操作日時 | `Date` | 操作した日時 | `at` |
+| `NOTE` | 理由・メモ | `String(1000)` | 差し戻し・却下の理由（申請者のフォームに出る）、`承認後の変更` など | `note` |
+| `CHANGES` | 変更した項目 | `String(4000)` | 直した項目の前後（JSON。`{"優先度": ["中（500）", "高（300）"]}`） | `changes` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1269,7 +1294,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
       "groups": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/21",                     // TBL_REQUEST_GROUP
       "shots": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/22",                      // TBL_REQUEST_SHOT
       "quotas": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/23",                     // TBL_IMAGING_QUOTA
-      "areaChanges": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/34" }               // TBL_REQUEST_AREA_CHANGE
+      "areaChanges": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/34",                // TBL_REQUEST_AREA_CHANGE
+      "approvals": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/52" }                 // TBL_REQUEST_APPROVAL
   ],
   "observationStores": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/6",                         // TBL_OBSERVATION

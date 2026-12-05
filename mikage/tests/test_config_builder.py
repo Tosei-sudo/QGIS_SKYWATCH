@@ -46,6 +46,7 @@ def plugin_constants() -> dict:
             "requestShots": dict(request_store.DEFAULT_SHOT_FIELDS),
             "requestQuotas": dict(request_store.DEFAULT_QUOTA_FIELDS),
             "requestAreaChanges": dict(request_store.DEFAULT_AREA_CHANGE_FIELDS),
+            "requestApprovals": dict(request_store.DEFAULT_APPROVAL_FIELDS),
             "observationStores": dict(obs_model.DEFAULT_OBSERVATION_FIELDS),
             "observationAreas": dict(obs_areas.DEFAULT_AREA_FIELDS),
             "taxonomyTable": dict(obs_taxonomy.DEFAULT_TAXONOMY_FIELDS),

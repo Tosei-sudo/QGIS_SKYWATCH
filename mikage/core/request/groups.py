@@ -41,6 +41,14 @@ Since 2026-12-05 (撮像依頼の承認制, tsudo: 「依頼グループも階�
   group's, MEMBERS is not used. Only the signed-in person's own portal
   groups are known, so `RequestGroup.has` of a linked group says whether
   the person using the plugin is in it.
+- A group may have まとめ役 (coordinators, 撮像依頼の承認制): the people of
+  another portal group (COORDINATOR_GROUP, tsudo 2026-12-05 「まとめ役の
+  グループにしよう」) or, without one, the user names of COORDINATORS. The
+  requests of a group with まとめ役, or under one (`needs_approval`), are
+  申請中 until one of them approves (core/request/approval.py); those of the
+  nearest group above with まとめ役 approve when the group has none, and
+  those above may approve what is below (`approvers`, `coordinates`,
+  `coordinated`).
 """
 from __future__ import annotations
 
@@ -61,6 +69,7 @@ if TYPE_CHECKING:
 DEFAULT_GROUP_FIELDS: dict[str, str] = {
     "name": "GROUP_NAME", "users": "MEMBERS", "order": "SORT_ORDER", "active": "ACTIVE", "note": "NOTE",
     "parent": "PARENT_GROUP", "portalGroup": "PORTAL_GROUP",
+    "coordinatorGroup": "COORDINATOR_GROUP", "coordinators": "COORDINATORS",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None
@@ -93,6 +102,9 @@ class RequestGroup:
     parent: str = ""
     #: The portal group whose members are its people (the portal group's id; "" for MEMBERS).
     portal_group: str = ""
+    #: まとめ役 (who approve its requests): the portal group whose members they are (its id), or else the user names.
+    coordinator_group: str = ""
+    coordinators: tuple = ()
 
     @property
     def linked(self) -> bool:
@@ -107,6 +119,20 @@ class RequestGroup:
         if self.linked:
             return portal_groups.is_member(self.portal_group)
         return bool(user.strip()) and any(same(u, user) for u in self.users)
+
+    @property
+    def coordinated(self) -> bool:
+        """Whether it has まとめ役 of its own (its requests need approving)."""
+        return bool(self.coordinator_group.strip()) or bool(self.coordinators)
+
+    def coordinates(self, user: str) -> bool:
+        """
+        Whether a user is one of its own まとめ役: in its まとめ役 portal group
+        (the signed-in person, as `has`), or else among COORDINATORS.
+        """
+        if self.coordinator_group.strip():
+            return portal_groups.is_member(self.coordinator_group)
+        return bool(user.strip()) and any(same(u, user) for u in self.coordinators)
 
 
 def same(a: str, b: str) -> bool:
@@ -151,7 +177,9 @@ def group_of(a: dict, f: dict, oid: str = "") -> Optional[RequestGroup]:
                         order=float(order) if is_number(order) and math.isfinite(order) else None,
                         active=_active(a.get(f["active"])) if f["active"] in a else True, note=_text(a.get(f["note"])),
                         object_ids=(int(object_id),) if is_number(object_id) else (),
-                        parent=_text(a.get(f.get("parent") or "")), portal_group=_text(a.get(f.get("portalGroup") or "")))
+                        parent=_text(a.get(f.get("parent") or "")), portal_group=_text(a.get(f.get("portalGroup") or "")),
+                        coordinator_group=_text(a.get(f.get("coordinatorGroup") or "")),
+                        coordinators=users_of(a.get(f.get("coordinators") or "")))
 
 
 def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup]:
@@ -170,7 +198,9 @@ def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup
             first = out[key]
             users = first.users + tuple(u for u in g.users if not any(same(u, x) for x in first.users))
             out[key] = RequestGroup(first.name, users, first.order, first.active or g.active, first.note or g.note,
-                                    first.object_ids + g.object_ids, first.parent or g.parent, first.portal_group or g.portal_group)
+                                    first.object_ids + g.object_ids, first.parent or g.parent, first.portal_group or g.portal_group,
+                                    first.coordinator_group or g.coordinator_group,
+                                    first.coordinators + tuple(u for u in g.coordinators if not any(same(u, x) for x in first.coordinators)))
         else:
             out[key] = g
     return sorted(out.values(), key=lambda g: (g.order is None, g.order or 0, g.name.casefold()))
@@ -184,10 +214,10 @@ def load_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
     info = _table(client, url, fields, token)
     rows = client.query_all(url, "1=1", token, geometry=False, limit=LIMIT, cancelled=cancelled)
     groups = groups_of((r.get("attributes") or {} for r in rows), fields, info.object_id_field)
-    if any(g.linked for g in groups):
+    if any(g.linked or g.coordinator_group for g in groups):
         portal = portal_groups.portal_of(url)
         if portal:
-            # The signed-in person's portal groups, for the linked groups (read again when old; kept on failure).
+            # The signed-in person's portal groups, for the linked groups and まとめ役 (read again when old; kept on failure).
             portal_groups.refresh(client, portal)
     return groups
 
@@ -309,6 +339,55 @@ def shown_mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
     return [g.name for g in groups if any(same(g.name, n) for n in names)]
 
 
+def approvers(groups: Sequence[RequestGroup], name: str) -> list[str]:
+    """
+    The groups whose まとめ役 approve a request of group `name`: itself when
+    it has まとめ役, and every group above with まとめ役 (nearest first). []:
+    its requests need no approving.
+    """
+    if find(groups, name) is None:
+        return []
+    out = []
+    for n in [name, *ancestors(groups, name)]:
+        g = find(groups, n)
+        if g is not None and g.coordinated:
+            out.append(g.name)
+    return out
+
+
+def needs_approval(groups: Sequence[RequestGroup], name: str) -> bool:
+    """Whether a request of group `name` is 申請中 until a まとめ役 approves it."""
+    return bool(approvers(groups, name))
+
+
+def coordinates(groups: Sequence[RequestGroup], name: str, user: str) -> bool:
+    """Whether a user is a まとめ役 for the requests of group `name` (its own, or of a group above)."""
+    return any(find(groups, n).coordinates(user) for n in approvers(groups, name))
+
+
+def coordinated(groups: Sequence[RequestGroup], user: str) -> list[str]:
+    """The groups whose requests a user approves (those they are まとめ役 of, and every group below), in the table's order."""
+    names: list[str] = []
+    for g in groups:
+        if g.coordinates(user):
+            names += [n for n in [g.name, *below(groups, g.name)] if not any(same(n, x) for x in names)]
+    return [g.name for g in groups if any(same(g.name, n) for n in names)]
+
+
+def own_choices(groups: Sequence[RequestGroup], user: str) -> Optional[list[str]]:
+    """
+    The groups a user may put a request in, when any of their groups needs
+    approving (tsudo 2026-12-05: 自分のグループで出す; グループなし・ほかの
+    グループは選べない): their own groups (`mine`) and those they are まとめ役
+    of, in use. None: any group (and none).
+    """
+    own = mine(groups, user)
+    if not any(needs_approval(groups, n) for n in own):
+        return None
+    names = own + [n for n in coordinated(groups, user) if not any(same(n, x) for x in own)]
+    return [g.name for g in groups if g.active and any(same(g.name, n) for n in names)]
+
+
 def widen(groups: Sequence[RequestGroup], chosen: Union[None, str, Iterable[str]]) -> Union[None, str, tuple]:
     """A filter's choice with each group's name followed by those of the groups under it (MINE, NO_GROUP as they are)."""
     if chosen is ALL or chosen == "":
@@ -417,8 +496,10 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
         problems.append(f"メンバーが長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     if len(g.note) > NOTE_MAX:
         problems.append(f"メモは {NOTE_MAX} 文字まで")
-    if len(g.portal_group.strip()) > PORTAL_GROUP_MAX:
+    if len(g.portal_group.strip()) > PORTAL_GROUP_MAX or len(g.coordinator_group.strip()) > PORTAL_GROUP_MAX:
         problems.append(f"ポータルのグループの ID は {PORTAL_GROUP_MAX} 文字まで")
+    if len(members_text(g.coordinators)) > MEMBERS_MAX:
+        problems.append(f"まとめ役が長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     parent = g.parent.strip()
     if parent:
         # The group as it is in the table (its old name: the groups under it are found by that).
@@ -443,7 +524,8 @@ def group_attributes(g: RequestGroup, fields: dict, types: dict, lengths: dict) 
     """The row of a group as the table takes it (only the attributes it has; 有効 as 1 / 0, or 「1」「0」 in text)."""
     values = {"name": g.name.strip(), "users": members_text(g.users) or None, "order": g.order,
               "active": g.active, "note": g.note.strip() or None, "parent": g.parent.strip() or None,
-              "portalGroup": g.portal_group.strip() or None}
+              "portalGroup": g.portal_group.strip() or None, "coordinatorGroup": g.coordinator_group.strip() or None,
+              "coordinators": members_text(g.coordinators) or None}
     out = {}
     for role, v in values.items():
         name = fields.get(role)
@@ -481,8 +563,10 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     there = {i for x in now for i in x.object_ids}
     if g.object_ids and not set(g.object_ids) & there:
         raise EsriError(code="E302", detail=f"依頼グループ「{g.name}」")
-    g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip())
-    missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group))
+    g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip(),
+                coordinator_group=g.coordinator_group.strip())
+    missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group),
+                                                            ("coordinatorGroup", g.coordinator_group), ("coordinators", g.coordinators))
                if value and fields.get(role) not in info.field_types]
     if missing:
         raise ValueError(f"依頼グループの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
