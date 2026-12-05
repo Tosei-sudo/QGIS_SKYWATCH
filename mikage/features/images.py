@@ -17,6 +17,8 @@ from ..qgis_io.catalog_io import FEATURE
 from ..qgis_io.interests_io import InterestBook
 from ..qgis_io.map_view_io import typed_toward
 from ..qgis_io.org_areas_io import OrgAreaBook
+from ..qgis_io.area_lists_io import AreaListBook
+from ..ui import area_list_dialog
 from ..ui import command_runs as runs
 from ..ui.catalog_dock import CatalogDock
 from ..ui.central_views import CentralViews
@@ -62,6 +64,8 @@ class Images(Feature):
         host.interests = None
         #: 共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the 「共有」 tab of 関心地域・地点 and the cards.
         host.org_areas = None
+        #: 管理番号リスト (qgis_io/area_lists_io.AreaListBook): the window 「管理番号リスト」 and the catalog's 範囲.
+        host.area_lists = None
         host.similar_action = None
         # Its ports: 画像カタログ (to open and list images) and 通知 (the imaging plan's reminders).
         host.ports.catalog = lambda: host.docks.get("SatObsImageCatalog")
@@ -74,6 +78,8 @@ class Images(Feature):
         self.host.interests = InterestBook(self.context, self.window())
         # 共有の関心地域: the named area layer's areas of interest, for the same dock's 「共有」 and the cards (qgis_io/org_areas_io.py).
         self.host.org_areas = OrgAreaBook(self.context, self.window())
+        # 管理番号リスト: lists of named areas made beforehand, searched over in the catalog (qgis_io/area_lists_io.py).
+        self.host.area_lists = AreaListBook(self.context, self.window())
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -96,6 +102,8 @@ class Images(Feature):
         # 「向き」: the satellite's direction typed in クイック幾何補正 (its corrections as read; the enhance feature's keeper).
         catalog.typed_toward = lambda layer: typed_toward(layer, getattr(host, "geo_fix_keeper", None))
         notices.drawn_area = catalog.drawn_shape
+        # 範囲「管理番号リスト」 and its 「リストの管理…」.
+        catalog.set_area_list_book(host.area_lists, self.open_area_lists)
         notices.choose_folder = catalog.choose_folder
         notices.choose_images = catalog.choose_images
         host.notices_action = notices.toggleViewAction()
@@ -128,6 +136,8 @@ class Images(Feature):
             interests.org.requests = self.ports.requests
             # 組織台帳: the area's 「組織」.
             interests.org.organizations = self.ports.organizations
+            # 「管理番号リストに追加…」: the areas chosen added to a list (the window opened on it).
+            interests.org.add_to_area_list = self.add_to_area_list
             host.signals.requests_read.connect(interests.org.requests_read)
         # 通知 ▸ 通報: reports polled from the log table are highlighted in 観測記録 and open there.
         observations = self.ports.observations()
@@ -199,6 +209,8 @@ class Images(Feature):
         # 基礎情報 (2026-12-01): the named areas and their categories (also those of 建物's 用途) from the menu too.
         shared = self.entry("shared_areas", "地名・共有の関心地域", self.open_shared_areas, name="SatObsSharedAreas")
         shared.setToolTip(tr("地名と共有の関心地域の一覧と編集（関心地域・地点の「共有」タブ）"))
+        lists = self.entry("area_lists", "管理番号リスト…", self.open_area_lists, name="SatObsAreaLists")
+        lists.setToolTip(tr("地名・共有の関心地域の管理番号のリストの作成と編集（画像カタログの範囲「管理番号リスト」で検索）"))
         categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
         categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集できる）"))
 
@@ -207,6 +219,36 @@ class Images(Feature):
         dock = self.docks.get("SatObsInterests")
         if dock is not None:
             dock.show_shared()
+
+    def open_area_lists(self, list_id=None):
+        """The window 「管理番号リスト」 (`list_id` chosen), or why it cannot open in the message bar."""
+        book = self.host.area_lists
+        if book is None:
+            return None
+        if book.sources is None:
+            self.iface.messageBar().pushWarning(tr("管理番号リスト"), tr(
+                "管理番号リストの表が未設定（管理者に連絡: namedAreas.lists・listItems）［E703］"))
+            return None
+        if self.host.org_areas is not None:
+            self.host.org_areas.want()
+        return area_list_dialog.open_area_lists(book, self.host.org_areas, self.iface, self.window(), list_id,
+                                                search_catalog=self.search_area_list)
+
+    def search_area_list(self, list_id: str) -> None:
+        """「画像カタログで検索」: the catalog in front, its 範囲 the list, searched."""
+        catalog = self.docks.get("SatObsImageCatalog")
+        if catalog is None:
+            return
+        catalog.search_area_list_id(list_id)
+
+    def add_to_area_list(self, ids) -> None:
+        """「共有」's 「管理番号リストに追加…」: the areas' 管理番号 added to a list asked for, the window opened on it."""
+        book = self.host.area_lists
+        if book is None:
+            return
+        bar = self.iface.messageBar()
+        area_list_dialog.add_to_list(book, ids, self.window(), lambda list_id: self.open_area_lists(list_id),
+                                     lambda m: bar.pushWarning(tr("管理番号リスト"), plain_tip(m)))
 
     def open_area_categories(self) -> None:
         """The categories of the named areas (TBL_AREA_CATEGORY; 建物's 用途 too), read when not read yet."""
@@ -272,6 +314,10 @@ class Images(Feature):
             host.notice_feed = None
 
     def unload_after_docks(self) -> None:
+        area_list_dialog.forget()
+        if self.host.area_lists is not None:
+            self.host.area_lists.deleteLater()
+            self.host.area_lists = None
         if self.host.interests is not None:
             self.host.interests.deleteLater()
             self.host.interests = None

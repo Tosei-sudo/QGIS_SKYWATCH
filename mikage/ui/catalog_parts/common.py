@@ -51,6 +51,9 @@ class _Listed:
     parts: list = field(default_factory=list)
     #: Whether the list shows it yet (its first catalog answered).
     shown: bool = False
+    #: A search over a 管理番号リスト: its areas as read (qgis_io/area_lists_io.ListAreas; the list by area), its name.
+    areas: Any = None
+    list_name: str = ""
 
     def __post_init__(self) -> None:
         if not self.parts:

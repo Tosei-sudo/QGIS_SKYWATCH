@@ -377,6 +377,10 @@ SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "leng
 AREA_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S,
                       "CHANGE_ACTION": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000},
                       "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+#: 管理番号リスト (TBL_NAMED_AREA_LIST, TBL_NAMED_AREA_LIST_ITEM; core/area_lists.py, 2026-12-04).
+AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE_LEVEL": {"type": S, "length": 16}, "TEAM_NAME": S,
+                    "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}}
+AREA_LIST_ITEM_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "SORT_ORDER": I}
 GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000}}
 
 
@@ -386,6 +390,21 @@ def _user() -> str:
         return os.environ.get("USERNAME") or getpass.getuser()
     except Exception:  # noqa: BLE001
         return "mock"
+
+def _area_lists() -> tuple[list, list]:
+    """
+    The sample 管理番号リスト: one for everyone, one for the team 第1班 (the user's), one of the user's own (with a
+    管理番号 the named areas lack: 「見つからない」).
+    """
+    lists = [(str(uuid.UUID(int=9500)), "横須賀の定点", "全員", "", "モック", "毎日見る港と施設", ["NA-000101", "NA-000102", "NA-000103"]),
+             (str(uuid.UUID(int=9501)), "東京湾の広域", "チーム", "第1班", "モック", "", ["NA-000001", "NA-000101"]),
+             (str(uuid.UUID(int=9502)), "自分の確認用", "個人", "", _user(), "練習用", ["NA-000102", "NA-999999"])]
+    rows = [{"attributes": {"LIST_ID": i, "LIST_NAME": n, "SHARE_LEVEL": s, "TEAM_NAME": t or None, "OWNER_USER": o, "NOTE": note or None}}
+            for i, n, s, t, o, note, _ids in lists]
+    items = [{"attributes": {"LIST_ID": i, "NAMED_AREA_ID": a, "SORT_ORDER": k}}
+             for i, *_rest, ids in lists for k, a in enumerate(ids, start=1)]
+    return rows, items
+
 
 ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type": S, "length": 2000}, "MIN_CONFIDENCE": S, "GEOFENCE_NAME": S,
                      "ACTIVE": F, "NOTE": {"type": S, "length": 1000}, "WEIGHT": D, "PART_NAME": {"type": S, "length": 100},
@@ -753,7 +772,9 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                                  "geometry": {"rings": [_box_ring(b)]}} for c, n, ne, b in COUNTRIES])},
             {"id": 5, "name": "地域のカテゴリー", "fields": AREA_CATEGORY_FIELDS,
              "features": feats([{"attributes": {"CATEGORY_ID": i, "CATEGORY_NAME": n, "CATEGORY_NAME_EN": ne, "PARENT_ID": p or None,
-                                                "SORT_ORDER": o, "COLOR": c, "ACTIVE": 1}} for i, n, ne, p, o, c in AREA_CATEGORIES])}]},
+                                                "SORT_ORDER": o, "COLOR": c, "ACTIVE": 1}} for i, n, ne, p, o, c in AREA_CATEGORIES])},
+            {"id": 6, "name": "管理番号リスト", "fields": AREA_LIST_FIELDS, "features": feats(_area_lists()[0])},
+            {"id": 7, "name": "管理番号リストの中身", "fields": AREA_LIST_ITEM_FIELDS, "features": feats(_area_lists()[1])}]},
         {"name": "Work", "layers": [
             {"id": 0, "name": "分担", "fields": ASSIGNMENT_FIELDS, "features": []},
             {"id": 1, "name": "引き継ぎメモ", "fields": HANDOVER_FIELDS, "features": []},
@@ -984,9 +1005,10 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "organizations": {{ "url": "{rest}/Organizations/FeatureServer/0", "links": "{rest}/Organizations/FeatureServer/1" }},
   // 見通し（ドック「見通し」: 見たい点の表。建物と開口部は buildings の表）
   "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},
-  // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「共有」で全員が編集。種類は kinds から選ぶ）
+  // 共有の関心地域（地名のレイヤーに用途・よみがな・別名・国・カテゴリーなど。ドック「関心地域・地点」の「共有」で全員が編集。種類は kinds から選ぶ。管理番号リストの表も）
   "namedAreas": {{ "url": "{rest}/Alerts/FeatureServer/3", "categories": "{rest}/Alerts/FeatureServer/5",
                   "countries": "{rest}/Alerts/FeatureServer/4",
+                  "lists": "{rest}/Alerts/FeatureServer/6", "listItems": "{rest}/Alerts/FeatureServer/7",
                   "kinds": [{{ "name": "海域", "en": "Sea area" }}, {{ "name": "港", "en": "Port" }}, {{ "name": "施設", "en": "Facility" }}, "島"] }},
   // 個人の関心地域・地点（持ち主の列で一人ずつ。新着画像のカードの「写っている地物」のいちばん上に）
   "interests": {{ "points": "{rest}/Interests/FeatureServer/0", "areas": "{rest}/Interests/FeatureServer/1" }},

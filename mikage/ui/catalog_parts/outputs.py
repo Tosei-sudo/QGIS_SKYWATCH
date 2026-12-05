@@ -131,7 +131,11 @@ class OutputsPart:
         kind = self.area_box.currentData()
         # A saved area: watched as an area drawn (the watch keeps its own copy).
         drawn = self.drawn_shape()
-        kind = "drawn" if kind == "saved" and drawn else kind
+        if kind == "list" and not drawn:
+            self.status.setText(self.tr("リストの地域が未取得。先に「検索」"))
+            return
+        # A 管理番号リスト: watched as an area drawn too (its areas as they are now).
+        kind = "drawn" if kind in ("saved", "list") and drawn else kind
         where = {"area": kind, **({"layer": self.area_layer.currentLayer(), "selected_only": self.selected_only.isChecked()}
                                   if kind == "layer" and self.area_layer.currentLayer() is not None else {})}
         info = self.layers.get(catalog.url)

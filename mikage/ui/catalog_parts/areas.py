@@ -32,20 +32,30 @@ class AreasPart:
         self._show_layer_row()
         if kind == "saved":
             self._saved_chosen(move=True)
+        if kind == "list":
+            self._area_list_chosen(move=True)
 
     def _show_layer_row(self) -> None:
         kind = self.area_box.currentData()
         self.layer_row.setVisible(kind == "layer")
         self.saved_row.setVisible(kind == "saved")
+        if getattr(self, "list_row", None) is not None:
+            self.list_row.setVisible(kind == "list")
         self.save_area_button.setVisible(kind == "drawn")
         self.save_area_button.setEnabled(bool(self.drawn))
         self._show_area()
 
     def drawn_shape(self) -> Optional[list]:
-        """The rings the search is over: the saved area chosen in 「保存した範囲」, else the area drawn (None for neither)."""
+        """
+        The rings the search is over: the saved area chosen in 「保存した範囲」, the list's areas as one (「管理番号リスト」,
+        once read), else the area drawn (None for none).
+        """
         if self.area_box.currentData() == "saved":
             area = self.saved_area()
             return [[list(p) for p in ring] for ring in area.rings] if area is not None else None
+        if self.area_box.currentData() == "list":
+            rings = self.area_list_rings()
+            return [[list(p) for p in ring] for ring in rings] if rings else None
         return self.drawn
 
     def _show_area(self) -> None:
@@ -119,8 +129,8 @@ class AreasPart:
     def area(self):
         """
         Where to search: the map's extent (a box), the area drawn (an Esri
-        polygon), a layer's geometry (an Esri polygon, polyline or multipoint)
-        or None for anywhere.
+        polygon), a layer's geometry (an Esri polygon, polyline or multipoint),
+        a 管理番号リスト's areas once read (an Esri polygon) or None for anywhere.
         """
         kind = self.area_box.currentData()
         if kind == "extent":
@@ -130,6 +140,9 @@ class AreasPart:
         if kind == "saved":
             area = self.saved_area()
             return areas_of([], polygons_of(area.rings))[0] if area is not None else None
+        if kind == "list":
+            rings = self.area_list_rings()
+            return areas_of([], polygons_of(rings))[0] if rings else None
         if kind == "layer":
             return layer_area(self.area_layer.currentLayer(), self.selected_only.isChecked())
         return None

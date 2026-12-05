@@ -162,6 +162,8 @@ class OrgAreasPanel(QWidget):
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
             ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・依頼グループ・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
+            ("lists", self.tr("管理番号リストに追加…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）を管理番号リストに追加"
+                                                         "（画像カタログの範囲「管理番号リスト」で検索）"), self.add_chosen_to_list, False),
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"),
              self._map_toggled, True),
@@ -183,7 +185,7 @@ class OrgAreasPanel(QWidget):
         # 「新しい地域」「範囲へ移動」 on the row, the rest in 「その他 ▾」 and the list's right-click
         # (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
-                                    ("selection", None, "request", None, "map", "categories", "number", "kindEn")])
+                                    ("selection", None, "request", "lists", None, "map", "categories", "number", "kindEn")])
         for key in ("new", "zoom"):
             flow.addWidget(self.buttons[key])
         flow.addWidget(self.more.button)
@@ -818,6 +820,8 @@ class OrgAreasPanel(QWidget):
         port = self.requests()
         self.buttons["request"].setVisible(port is not None and port.store is not None)
         self.buttons["request"].setEnabled(bool(chosen) and idle)
+        self.buttons["lists"].setVisible(self.add_to_area_list is not None and s is not None and s.lists is not None)
+        self.buttons["lists"].setEnabled(bool(chosen))
         # 管理番号: not changed while requests are linked to the area (they find it by it).
         linked = self._linked(self.draft)
         self.area_id.setEnabled(not linked)
@@ -886,6 +890,20 @@ class OrgAreasPanel(QWidget):
     requests: Callable[[], Optional[object]] = staticmethod(lambda: None)
     #: 組織台帳 (ui/ports.OrganizationsPort, None without it): features/images.py sets it.
     organizations: Callable[[], Optional[object]] = staticmethod(lambda: None)
+    #: 「管理番号リストに追加…」: the 管理番号 of the areas chosen added to a list (features/images.py sets it).
+    add_to_area_list: Optional[Callable[[list], None]] = None
+
+    def add_chosen_to_list(self) -> None:
+        """「管理番号リストに追加…」: the chosen areas (those with a 管理番号) added to a list asked for."""
+        chosen = self.chosen()
+        if self.add_to_area_list is None or not chosen:
+            return
+        unnumbered = [a.name for a in chosen if not a.id]
+        if unnumbered:
+            self.say(self.tr("管理番号のない地域は先に付番（{names}）").format(names="、".join(unnumbered[:3])))
+        ids = [a.id for a in chosen if a.id]
+        if ids:
+            self.add_to_area_list(ids)
 
     def links(self) -> Optional[dict]:
         """Each area's requests (core/request/area_link.AreaLinks by 管理番号), None while the ledger is not read or there is none."""

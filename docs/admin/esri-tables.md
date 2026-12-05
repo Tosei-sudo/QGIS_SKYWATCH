@@ -93,6 +93,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
 | [`TBL_OBS_PART`](#tbl_obs_part観測記録の可動部) | なし（テーブル） | 書き込み | 観測記録の可動部（ハッチ・ブームなど）の状態・角度・数値（1 記録の 1 可動部 1 行。2026-12-01 に追加、同日に作り直し） | `observationStores[].parts` |
 | [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは「記録の確認者」） | 観測記録の確認の流れ: 画像 × 地域の確認待ち・訂正・同定の 1 件 1 行と、確認者・指摘・変更前の値（2026-12-05 に追加） | `observationStores[].reviews` |
+| [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
+| [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -194,6 +196,10 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_OBS_REVIEW` | `IMAGE_ID` | 画像の確認（同じ画像 × 地域の確認があるか） |
 | `TBL_OBS_REVIEW` | `STATE` | 確認待ち・確認中の一覧（「記録の確認…」を開くたび） |
 | `TBL_OBS_REVIEW` | `OBJECT_ID` | モノごとの同定の確認（ダッシュボード・SQL） |
+| `TBL_NAMED_AREA_LIST` | `LIST_ID` | リストを ID で引く・更新する |
+| `TBL_NAMED_AREA_LIST` | `OWNER_USER` | 自分のリスト（個人）を読む |
+| `TBL_NAMED_AREA_LIST_ITEM` | `LIST_ID` | リストの中身を読む・直す |
+| `TBL_NAMED_AREA_LIST_ITEM` | `NAMED_AREA_ID` | 地名ごとのリスト（ダッシュボード・SQL） |
 
 ほかに:
 
@@ -1208,9 +1214,35 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PREVIOUS_ID` | 前の確認ID | `String(1000)` | 差し戻した前の確認の `REVIEW_ID`（`,` で区切る）。最初の確認は空 | `previous` |
 | `SELF_REVIEW` | 本人の確認 | `SmallInteger` | 確認者が対象者のひとりなら 1（注意を出して確認した）。ほかは 0 | `selfReview` |
 
+### `TBL_NAMED_AREA_LIST`（管理番号リスト）
+
+地名・共有の関心地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の管理番号を並べたリスト（2026-12-04 に追加。tsudo「画像カタログなんだけど、検索時、ネームドエリアから事前に作った管理番号のリストを条件に検索する範囲モードがほしいな」）。1 行が 1 リストで、中身（管理番号）は [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) に 1 番号 1 行で置く。形は持たない（テーブル）。メニュー「基礎情報 ▸ 管理番号リスト…」で作る・直す（全員）。画像カタログの範囲「管理番号リスト」で、リストの地域すべてに掛かる画像をまとめて検索し、画像ごとに掛かる地域とその評価を出す。`namedAreas.lists`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`listItems` と両方書く）。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する（`tools/arcgis/create_tables.py --grant-edit`）。
+
+- 公開範囲（`SHARE_LEVEL`）: `全員`（利用者すべてが見て使え、名前・中身を変えられる）・`チーム`（`TEAM_NAME` の依頼グループ（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ)）のメンバーと作成者。選べるのは自分が入っているグループだけ）・`個人`（作成者だけ）。空は `全員` として読む
+- 公開範囲の変更とリストの削除は作成者（`OWNER_USER`）だけ。見えるかどうかはプラグインが読み分けるだけで、サービスの権限ではない（表を読める人は全行を読める）
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LIST_ID` | リストID | `String(64)` | リストの ID（UUID）。中身の表とつなぐ。**必須** | `id` |
+| `LIST_NAME` | リスト名 | `String(255)` | 名前（見えるリストの中で重ならない）。**必須** | `name` |
+| `SHARE_LEVEL` | 公開範囲 | `String(16)` | `全員`・`チーム`・`個人` | `share` |
+| `TEAM_NAME` | チーム | `String(255)` | 公開範囲が `チーム` のときの依頼グループの名前（`GROUP_NAME`） | `team` |
+| `OWNER_USER` | 作成者 | `String(255)` | 作った人の利用者名（`editTracking` の利用者名。公開範囲と削除はこの人だけ）。**必須** | `owner` |
+| `NOTE` | メモ | `String(1000)` | メモ（何のリストか） | `note` |
+
+### `TBL_NAMED_AREA_LIST_ITEM`（管理番号リストの中身）
+
+管理番号リストの中身（2026-12-04 に追加）。1 行が 1 リストの 1 管理番号で、`LIST_ID` で [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) につながる。形は持たない（テーブル）。リストを保存するたびに、その `LIST_ID` の行を読み直し、外した番号の行を消し、足した番号の行を足し、並びが変わった行の `SORT_ORDER` を直す。`namedAreas.listItems`（URL か `{ "url", "fields", "where" }`）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LIST_ID` | リストID | `String(64)` | リストの `LIST_ID`。**必須** | `list` |
+| `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 地名・共有の関心地域の `NAMED_AREA_ID`（大文字・小文字は区別しない）。**必須** | `areaId` |
+| `SORT_ORDER` | 並び順 | `Integer` | リストの中の順（1 から。画像カタログで画像の下に並ぶ地域の順） | `order` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1304,7 +1336,9 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "imageCorrections": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/32",              // TBL_IMAGE_CORRECTION
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
-    "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33"                    // TBL_AREA_CATEGORY
+    "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY
+    "lists": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/50",                        // TBL_NAMED_AREA_LIST
+    "listItems": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/51"                     // TBL_NAMED_AREA_LIST_ITEM
   },
   "aiResultSources": [
     { "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/17",                        // TBL_AI_RESULT

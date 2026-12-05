@@ -52,6 +52,10 @@ class SearchPart:
         if entry is None:
             return
         search = self.conditions()
+        if self.area_box.currentData() == "list":
+            # Over a 管理番号リスト: its areas read first (their shapes), then searched.
+            self._search_area_list(entry, search)
+            return
         box = self.area()
         if self.area_box.currentData() == "drawn" and box is None:
             refuse(self.tr("範囲が未作成。「範囲を描く」で地図に描画"))
@@ -254,6 +258,11 @@ class SearchPart:
             text = self.tr("新しい {n} 件").format(n=n)
         else:
             text = self.tr("{n} 件").format(n=n)
+        if listed is not None and listed.list_name:
+            text = self.tr("リスト「{name}」: ").format(name=listed.list_name) + text
+            skipped = self.tree_count_text()
+            if skipped:
+                text += "\n" + skipped
         self.status.setText(text)
         self._show_more()
 
@@ -330,6 +339,8 @@ class SearchPart:
         self._show_file_buttons()
         self.model.set_records(entry, records, overlaps, work=self.context.config.assignments is not None,
                                reviews=self.context.config.image_reviews is not None)
+        # 「地域を表示」: a search over a 管理番号リスト with each image's areas; another list as it is.
+        self._tree_areas_for(listed)
         # The list comes newest first (類似画像: the most alike first): the heading says so without sorting again.
         header = self.table.horizontalHeader()
         header.blockSignals(True)
@@ -337,6 +348,7 @@ class SearchPart:
         header.setSortIndicator(acquired if overlaps is None else -1, Qt.SortOrder.DescendingOrder)
         header.blockSignals(False)
         self.table.resizeColumnsToContents()
+        self.table_fit.fit()
         self._redraw()
         self.load_work()
         self.load_ratings()
@@ -350,6 +362,7 @@ class SearchPart:
         self._listed = None
         self._show_more()
         self.model.set_records(None, [])
+        self._tree_areas_for(None)
         self._redraw()
         self.status.setText("")
 
@@ -475,6 +488,7 @@ class SearchPart:
             hide = only and (state is None or state[0] != UNWORKED)
             self.table.setRowHidden(row, hide)
             shown += not hide
+        self._hide_tree_rows()
         base = self.status.text().split(self.tr("（表示: 未着手"))[0]
         self.status.setText(base + (self.tr("（表示: 未着手 {n} 件）").format(n=shown) if only and self.model.records else ""))
 

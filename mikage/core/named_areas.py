@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence
 
 from . import edit_stamp
 from .esri import EsriClient, EsriError, fit_value, quote
@@ -45,6 +45,9 @@ from .obs.api import (
 from .shapes import in_rings, parts_text, ring_area
 from .sources import EsriSource, esri_source_of
 from .util import is_color, is_number, is_record, js_string, ms_of
+
+if TYPE_CHECKING:
+    from .area_lists import ListSources
 
 __all__ = [
     "AREA_USES", "USE_BOTH", "USE_INTEREST", "USE_PLACE", "area_use_of",
@@ -138,6 +141,8 @@ class NamedAreaSettings:
     own: bool = True
     #: The 種類 to pick from, in order (`namedAreas.kinds`; none: the 種類 is not edited).
     kinds: tuple[AreaKind, ...] = ()
+    #: 管理番号リスト (`lists` and `listItems`: core/area_lists.py); None without them.
+    lists: Optional["ListSources"] = None
 
     def kind_names(self) -> list[str]:
         return [k.name for k in self.kinds]
@@ -159,7 +164,7 @@ class NamedAreaSettings:
         return int(rest) if rest.isdigit() else None
 
 
-_KEYS = ("url", "fields", "where", "categories", "countries", "idPrefix", "idDigits", "label", "kinds")
+_KEYS = ("url", "fields", "where", "categories", "countries", "idPrefix", "idDigits", "label", "kinds", "lists", "listItems")
 
 
 def kinds_of(value: Any, at: str, problems: list[str]) -> tuple[AreaKind, ...]:
@@ -199,9 +204,11 @@ def kinds_of(value: Any, at: str, problems: list[str]) -> tuple[AreaKind, ...]:
 def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAreaSettings]:
     """
     `namedAreas`: the named area layer's URL, or `{ "url", "fields", "where",
-    "categories", "countries", "idPrefix", "idDigits", "label", "kinds" }`
-    (`categories` the TBL_AREA_CATEGORY table, `countries` TBL_COUNTRY,
-    `kinds` the 種類 to pick from); None when it cannot be used.
+    "categories", "countries", "idPrefix", "idDigits", "label", "kinds",
+    "lists", "listItems" }` (`categories` the TBL_AREA_CATEGORY table,
+    `countries` TBL_COUNTRY, `kinds` the 種類 to pick from, `lists` and
+    `listItems` the 管理番号リスト's TBL_NAMED_AREA_LIST and
+    TBL_NAMED_AREA_LIST_ITEM); None when it cannot be used.
     """
     at = "namedAreas"
     if isinstance(value, str):
@@ -231,9 +238,12 @@ def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAre
     label = value.get("label")
     if label is not None and not (isinstance(label, str) and label.strip()):
         problems.append(f"{at}.label は文字列で指定（カードの見出し）")
+    from .area_lists import list_sources_of
+
     return NamedAreaSettings(areas=areas, categories=categories, countries=countries, id_prefix=prefix, id_digits=digits,
                              label=label.strip() if isinstance(label, str) and label.strip() else DEFAULT_LABEL,
-                             kinds=kinds_of(value.get("kinds"), f"{at}.kinds", problems))
+                             kinds=kinds_of(value.get("kinds"), f"{at}.kinds", problems),
+                             lists=list_sources_of(value, at, problems))
 
 
 def settings_for(config: Any) -> Optional[NamedAreaSettings]:

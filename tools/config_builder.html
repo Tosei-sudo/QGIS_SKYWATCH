@@ -2311,7 +2311,11 @@ const SPEC = [
           T("en", "英語の種類", { ph: "Port", help: "保存のとき KIND_EN に入る（通報の placeKind.en）。書かなければ空" }),
         ], { title: (it) => it.name || "種類", unique: "name", strings: true,
              help: "種類の選択肢（都道府県・市町村・港・施設など）。書かなければフォームに種類の欄を出さず、種類・英語の種類は変えない" }),
-      ]) },
+        T("lists", "管理番号リストの表（編集可）", { ph: "https://…/FeatureServer/50", help: "TBL_NAMED_AREA_LIST。画像カタログの範囲「管理番号リスト」とメニュー「基礎情報 ▸ 管理番号リスト…」。listItems と両方書く" }),
+        T("listItems", "管理番号リストの中身の表（編集可）", { ph: "https://…/FeatureServer/51", help: "TBL_NAMED_AREA_LIST_ITEM（1 行 1 リスト × 1 管理番号）" }),
+      ], { check: (it, at, p) => {
+        if (!it.lists !== !it.listItems) p.push(`${at}: lists と listItems は両方書く`);
+      } }) },
     { key: "userRoles", label: "担当と使える機能", doc: "担当と使える機能userroles", help: "一人ひとりが「最初の設定」「担当と個人設定…」でチェックした担当（いくつでも）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人 × 1 担当）。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
       field: TJ("userRoles", "担当のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_USER_ROLE。役割: " + Object.entries(K.roles.userRoles).map(([k, v]) => `${k}（${v}）`).join("・") + "。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
   ] },

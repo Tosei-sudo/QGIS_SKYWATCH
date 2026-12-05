@@ -53,6 +53,7 @@ from ..qgis_io.file_manager import show_folder
 from .catalog_model import CatalogModel
 from .catalog_overlay import DrawTool, FootprintOverlay, FootprintTool
 from .docks import PluginDock, plain_label
+from .elided_column import ElidedColumn
 from .emphasis import LIGHT, emphasize
 from .flow_layout import FlowLayout
 from .fold import Fold
@@ -64,6 +65,7 @@ from .catalog_parts.similar import SimilarPart
 from .catalog_parts.footprints import FootprintsPart
 from .catalog_parts.areas import AreasPart
 from .catalog_parts.saved_areas import SavedAreasPart
+from .catalog_parts.area_lists import AreaListsPart
 from .catalog_parts.opening import OpeningPart
 from .catalog_parts.outputs import OutputsPart
 from .catalog_parts.common import TITLE, _Listed
@@ -81,8 +83,8 @@ except AttributeError:  # older bindings: the enum unscoped
 
 
 class CatalogDock(
-        ConditionsPart, SearchPart, SimilarPart, FootprintsPart, AreasPart, SavedAreasPart, OpeningPart, OutputsPart,
-        PluginDock):
+        ConditionsPart, SearchPart, SimilarPart, FootprintsPart, AreasPart, SavedAreasPart, AreaListsPart, OpeningPart,
+        OutputsPart, PluginDock):
     def __init__(self, iface, context, open_settings: Callable[[], None], parent=None):
         super().__init__("SatObsImageCatalog", TITLE, context, open_settings, parent)
         self.iface = iface
@@ -192,6 +194,8 @@ class CatalogDock(
         area_column = QVBoxLayout()
         area_column.addLayout(area_row)
         area_column.addWidget(self.saved_row)
+        # 「管理番号リスト」 (2026-12-04): a list of named areas made beforehand (shown when the settings file has the lists).
+        area_column.addWidget(self._build_area_list_row())
         area_column.addWidget(self.layer_row)
         form.addRow(self.tr("範囲"), area_column)
         #: The area drawn on the map (its rings of longitude / latitude, each closed: one drawn, or an area of interest's
@@ -297,6 +301,11 @@ class CatalogDock(
         self.model.layoutChanged.connect(self._redraw)
         self.model.layoutChanged.connect(self._apply_work_filter)
         self.body.addWidget(self.table, 1)
+        # A long 画像 ID cut in the middle to the list's width (tsudo 2026-12-04).
+        self.table_fit = ElidedColumn(self.table, self.id_column)
+        # 「地域を表示」: a search over a 管理番号リスト with each image's areas (ui/catalog_area_tree.py), in the list's place.
+        self._build_area_tree()
+        row.insertWidget(row.indexOf(self.unworked_only), self.by_area)
         # 「続きを読む」: the next `maxResults` (older) images of the search listed, under the list.
         self.more_button = QPushButton()
         self.more_button.setToolTip(self.tr("この検索の続き（さらに古い画像）を一覧に追加。範囲と条件は検索したときのまま"))
@@ -305,7 +314,7 @@ class CatalogDock(
         self.body.addWidget(self.more_button)
         # 「ビュー」: the columns, the sort and the search conditions kept under a name (per user).
         self.views = ListViews("catalog", self.table, {
-            "catalog": self.catalog_box, "area": self.area_box, "savedArea": self.saved_box, "acquiredFrom": self.acquired_from, "acquiredTo": self.acquired_to,
+            "catalog": self.catalog_box, "area": self.area_box, "savedArea": self.saved_box, "areaList": self.list_box, "acquiredFrom": self.acquired_from, "acquiredTo": self.acquired_to,
             "registeredFrom": self.registered_from, "registeredTo": self.registered_to, "systemFrom": self.system_from,
             "systemTo": self.system_to, "sensor": self.sensor_box, "maxAngle": self.max_angle, "azimuthFrom": self.azimuth_from,
             "azimuthTo": self.azimuth_to, "where": self.where, "unworkedOnly": self.unworked_only, "keyword": self.keyword,
@@ -489,16 +498,20 @@ class CatalogDock(
         self._load_tolerance()
         self._config_changed()
 
-    def _list_menu(self, at) -> None:
-        """The list's right-click menu: what the buttons and 「その他」 do with the chosen images (those shown now)."""
-        menu = QMenu(self.table)
+    def _list_menu(self, at, view=None) -> None:
+        """
+        The list's right-click menu (`view`: the list by area, else the list): what the buttons and 「その他」 do with the
+        chosen images (those shown now).
+        """
+        view = view or self.table
+        menu = QMenu(view)
         for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "watch", "event"):
             if key is None:
                 menu.addSeparator()
             elif self.image_actions[key].isVisible():
                 menu.addAction(self.image_actions[key])
         self._menu = menu
-        menu.popup(self.table.viewport().mapToGlobal(at))
+        menu.popup(view.viewport().mapToGlobal(at))
 
     def _summarize_options(self, *_args) -> None:
         """「開き方と表示」's closed heading: the options changed from the first ones (those shown for the catalog), shortly."""
@@ -520,6 +533,10 @@ class CatalogDock(
             self.search()
 
     # --- Form -------------------------------------------------------------------------------------
+
+    def id_column(self) -> int:
+        """The list's column of the image ID (-1 for none)."""
+        return next((i for i, c in enumerate(self.model.columns) if c.key == "id"), -1)
 
     def catalogs(self) -> list[CatalogConfig]:
         """
