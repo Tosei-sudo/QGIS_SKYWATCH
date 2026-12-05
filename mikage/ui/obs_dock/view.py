@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 from ...core.obs.api import (
     area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
     unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
-    part_changed, path_of,
+    part_changed, path_of, reviews as rv,
 )
 from ...core import edit_stamp
 from ..obs_overlay import UNSEEN_COLOR
@@ -77,6 +77,8 @@ class ViewPart:
         elif book.needs_around():
             # Another image of a shared store: its records and those around it are read now (shown once read).
             self._read_around()
+        # The records carried into an image lined up (位置ずらし・クイック幾何補正): their pixels follow.
+        self._lineups_later()
         if not self.status.text() and book.status:
             self.status.setText(book.status)
         # The flows, the classification and what carries over: worked out once for the list, the form and the map.
@@ -108,6 +110,8 @@ class ViewPart:
         objects = self._once("flows", book.flows)
         taxa = self._once("taxonomy", book.taxonomy)
         every = len([o for o in here if o.deleted_at is None])
+        # 「自動位置補正」: an image open as a file, with things of the images before (to carry, or carried here).
+        self.lineup_button.setVisible(self.can_line_up(image, len(carried), every))
         # What the form offers.
         # Things' names, then the known individuals' (and 「いずも（DDH-183）」 for each other name: chosen, its own name goes in).
         known = []
@@ -230,8 +234,10 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore([o]))) if gone else \
                 self._small((tr("流れ"), tr("このモノの流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
-            self._row([o.object_name + quantity_mark(o), o.kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
-                       origin_label(o.ai), self._made_by(o), local_time(o.updated_at), ""],
+            # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
+            kind = o.kind + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
+            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
+                       origin_label(o.ai), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
                       waiting=o.id in waiting, sending=o.id in sending, key=f"o:{o.id}")
@@ -272,6 +278,11 @@ class ViewPart:
         item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if ai is not None else None
         if item is not None:
             item.setToolTip(origin_text(ai))
+
+    def _updated(self, o: Observation) -> str:
+        """「更新」 of a row: when, and the 確認の状態 while it is not looked over (tsudo 2026-12-05)."""
+        when = local_time(o.updated_at)
+        return f"{when}・{self.tr(o.review_state)}" if rv.unconfirmed(o) else when
 
     def _made_by(self, o: Observation) -> str:
         """「記録者」 of a row: who made the record, and who changed it last when someone else did."""

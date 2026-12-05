@@ -302,10 +302,20 @@ def obs_course(p) -> Course:
         catalog.open_records(records[:1])
 
     def done_assignment() -> None:
-        button = obs.assignment_bar.done_button
+        button = obs.assignment_bar.check_button
         if not button.isVisible():
             raise ValueError("この画像はまだ自分の担当ではありません（4. のクリック記録で自分の担当になります）")
         button.click()
+
+        def accept(tries: int = 100) -> None:
+            # The 点検 window (a shared store reads the image's records first): 完了 (or このまま完了) from it.
+            dialog = obs.check_dialog()
+            if dialog is not None:
+                dialog.accept()
+            elif tries:
+                QTimer.singleShot(100, lambda: accept(tries - 1))
+
+        accept()
 
     def searched(c) -> bool:
         return c is not None and c.count > 0 and catalog.model.rowCount() > 0 and catalog.search_button.isEnabled()
@@ -403,9 +413,11 @@ def obs_course(p) -> Course:
           "全部終わったら、<b>クリック記録中</b> を押して（R）記録を止めます。",
           target=lambda: [obs.table, obs.record_button], reveal=reveal(obs, "観測記録"),
           done=lambda _b: not obs.active, demo=lambda: obs.record_button.setChecked(False)),
-        S("9-1", "完了を押す",
-          "見終わったら、分担の行の <b>完了</b> を押します。途中でやめて、ほかの人に任せるときは、完了 ではなく <b>解除</b> を押します。",
-          target=lambda: obs.assignment_bar.done_button if obs.assignment_bar.done_button.isVisible() else obs.assignment_bar,
+        S("9-1", "点検して完了する",
+          "見終わったら、分担の行の緑の <b>点検…</b> を押します。自分の記録の点検結果（同じモノを 2 回・前の画像のモノが未処理など）が出るので、"
+          "注意がなければ <b>完了</b>、注意があれば直してから点検し直すか、理由を書いて <b>このまま完了</b> を押します。"
+          "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
+          target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=done_assignment,
           ok="分担の行が「担当者なし（自分の名前 さんが完了済み）」に変わります"),
         S("9-2", "画像カタログでも完了を確かめる",

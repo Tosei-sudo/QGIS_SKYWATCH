@@ -422,6 +422,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "buildingId": "BUILDING_ID",
    "classId": "CLASS_ID",
    "memberId": "MEMBER_ID",
+   "readKind": "READ_KIND",
+   "reviewState": "REVIEW_STATE",
    "aiSource": "SOURCE",
    "aiLayer": "AI_LAYER",
    "aiResultId": "AI_RESULT_ID",
@@ -471,6 +473,31 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "state": "PART_STATE",
    "angle": "PART_ANGLE",
    "value": "PART_VALUE"
+  },
+  "observationReviews": {
+   "id": "REVIEW_ID",
+   "kind": "REVIEW_KIND",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "areaId": "AREA_ID",
+   "areaName": "AREA_NAME",
+   "areaShape": "AREA_SHAPE",
+   "objectId": "OBJECT_ID",
+   "subject": "SUBJECT_USER",
+   "state": "STATE",
+   "submittedAt": "SUBMITTED_AT",
+   "reviewer": "REVIEWER",
+   "takenAt": "TAKEN_AT",
+   "doneAt": "DONE_AT",
+   "records": "RECORD_IDS",
+   "before": "BEFORE_VALUES",
+   "findings": "FINDINGS",
+   "checkNotes": "CHECK_NOTES",
+   "basis": "BASIS",
+   "confidence": "CONFIDENCE",
+   "note": "NOTE",
+   "previous": "PREVIOUS_ID",
+   "selfReview": "SELF_REVIEW"
   },
   "movingFeeds": [
    "id",
@@ -840,6 +867,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "画像判読"
   ],
   [
+   "REVIEWER",
+   "記録の確認者"
+  ],
+  [
    "TRAINER",
    "AI 学習の担当"
   ],
@@ -913,7 +944,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "stateAfter",
   "changeSource",
   "parts",
-  "partsMet"
+  "partsMet",
+  "reviewState",
+  "unconfirmed",
+  "correction"
  ],
  "alertTimeSources": [
   "imageTime",
@@ -1076,6 +1110,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "buildingId",
   "classId",
   "memberId",
+  "readKind",
+  "reviewState",
   "parts",
   "count",
   "exportedAt",
@@ -2066,6 +2102,7 @@ const SPEC = [
         TJ("areas", "確認範囲のレイヤー", { ph: "URL か { \"url\", \"fields\", \"softDelete\" }" }),
         TJ("taxonomyTable", "共有の分類テーブル", { ph: "URL か { \"url\", \"fields\", \"members\" }", help: "役割: " + Object.keys(K.roles.taxonomyTable).join("・") + "。members は既知の個体の別名・諸元の表（TBL_TAXONOMY_MEMBER。URL か { url, fields }。役割: " + Object.entries(K.roles.taxonomyMembers).map(([k, v]) => `${k}（${v}）`).join("・") + "）" }),
         TJ("parts", "可動部の表", { ph: "URL か { \"url\", \"fields\" }", help: "記録の可動部（クレーンのブームの状態・向きなど）を 1 可動部 1 行で持つ編集できるラインレイヤー（TBL_OBS_PART。根元→先端の線）。書かなければ可動部は記録しない。役割: " + Object.entries(K.roles.observationParts).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        TJ("reviews", "確認の表", { ph: "URL か { \"url\", \"fields\", \"areaWhere\", \"clusterMeters\", \"bufferMeters\", \"skipKinds\", \"skipRecorders\" }", help: "観測記録の確認の流れ（TBL_OBS_REVIEW。確認待ちの一覧と確認の記録、記録のレイヤーとは別のテーブル）。書かなければ確認の流れは使わない。areaWhere: 確認の単位にする地名の SQL の条件（既定はすべて）、clusterMeters: 地名の外の記録を仮想の地域に寄せる距離（m、既定 3000）、bufferMeters: 仮想の地域を広げる幅（m、既定 500）、skipKinds・skipRecorders: 確認しない大分類・記録者。役割: " + Object.entries(K.roles.observationReviews).map(([k, v]) => `${k}（${v}）`).join("・") }),
         TZ, STZ]) },
     { key: "localObservations", label: "ローカルの観測記録", doc: "観測記録", help: "false でローカルの GeoPackage を保存先にしない（observationStores だけ）。",
       field: B("localObservations", "ローカルを使う", { help: "既定 true" }) },
@@ -2164,6 +2201,7 @@ const SPEC = [
           T("timeZone", "日時のタイムゾーン", { ph: "Asia/Tokyo", help: "項目の timeZone・{now:…@ゾーン} で別に書いたもの以外" }),
           S("newline", "改行", [["crlf", "CRLF"], ["lf", "LF"]], { ph: "crlf" }),
           B("clipboard", "クリップボードへコピー", { help: "既定 true" }),
+          T("correctionText", "訂正の文言", { ph: "訂正", help: "通報した後に直した記録（訂正）の行に項目 correction が書く文字（【訂正】など）。既定の項目では行の最後に入る" }),
           TJ("file", "ファイル", { ph: 'パスか { "path": "D:/alerts/alert_{now:%Y%m%d}.txt", "encoding": "cp932", "append": true }', help: "encoding は " + K.encodings.join("・") + "。パスに {name}・{now:%Y%m%d}" }),
           J("columns", "通報テーブルに書く記録の値", { ph: '{ "KIND": "kind", "LAT": { "source": "lat", "digits": 5 } }' }),
         ], { title: (it) => it.name, unique: "name", check: (it, at, p) => {
@@ -2196,7 +2234,7 @@ const SPEC = [
         ], { title: (it) => it.name, unique: "name", check: checkObsExport }),
       ]) },
     { key: "assignments", label: "分担（画像ごとの担当）", doc: "分担と引き継ぎメモassignmentshandover", help: "誰がどの画像を担当中かを置く Esri の編集できるテーブル（1 行 1 人 × 1 画像）。各自が「この画像を担当」で取る。協業（既定）は同じ画像を何人でも、排他（mode: exclusive）はほかの人が担当中の画像は取れない。",
-      field: TJ("assignments", "分担のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\", \"claimOnRecord\", \"mode\" }", help: "役割: " + Object.entries(K.roles.assignments).map(([k, v]) => `${k}（${v}）`).join("・") + "。担当者は editTracking のユーザー名（既定は環境変数 USERNAME）。「クリック記録」の開始で画像を自動で担当にする（\"claimOnRecord\": false で止める）。\"mode\": \"shared\"（協業、既定）は同じ画像を何人でも担当でき、\"exclusive\"（排他）はほかの人が担当中なら記録できない" }) },
+      field: TJ("assignments", "分担のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\", \"claimOnRecord\", \"mode\", \"staleHours\", \"checks\" }", help: "役割: " + Object.entries(K.roles.assignments).map(([k, v]) => `${k}（${v}）`).join("・") + "。担当者は editTracking のユーザー名（既定は環境変数 USERNAME）。記録を作る・変えるときに画像を自動で担当にし、ほかの画像の担当を閉じてから次へ（\"claimOnRecord\": false で止める）。\"mode\": \"shared\"（協業、既定）は同じ画像を何人でも担当でき、\"exclusive\"（排他）はほかの人が担当中なら記録できない。\"staleHours\"（既定 12）: 動きのない担当を目立たせるまでの時間。\"checks\": 点検の { \"nearMeters\": 10, \"off\": [\"twice\", \"overlap\", \"unhandled\", \"noArea\", \"unknownKind\", \"readConflict\"] }" }) },
     { key: "imageReviews", label: "画像の評価", doc: "画像の評価imagereviews", help: "画像が判読に使用できるか（可・一部・不可）を地名ごとに置く Esri の編集できるポリゴンのレイヤー（1 行 1 画像 × 1 地名。形状は地名のうち画像に写っている部分）。観測記録の分担の行の下の「評価…」で付け、分担の「完了」でまだ評価のない画像なら窓が開く。画像カタログの「評価」の列に出て、撮像依頼の照合ではすべて「不可」の画像を撮像済みに数えない。地名は namedAreas から読む。",
       field: TJ("imageReviews", "画像の評価のレイヤー（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_IMAGE_REVIEW。役割: " + Object.entries(K.roles.imageReviews).map(([k, v]) => `${k}（${v}）`).join("・") }) },
     { key: "handover", label: "引き継ぎメモ", doc: "分担と引き継ぎメモassignmentshandover", help: "交代時の引き継ぎメモ（期間の観測記録・通報・未処理の撮像依頼・分担・申し送り）。すべて任意。",
@@ -2268,8 +2306,13 @@ const SPEC = [
         T("idPrefix", "管理番号の頭", { ph: "NA-", help: "空の管理番号に付ける番号の頭（英数字と - _）。ジオデータベースの属性ルールで付けるならその式と同じに" }),
         N("idDigits", "管理番号の桁数", { help: "既定 6（NA-000123）" }),
         T("label", "カードの見出し", { ph: "共有の関心地域" }),
-        T("lists", "管理番号リストの表（編集可）", { ph: "https://…/FeatureServer/49", help: "TBL_NAMED_AREA_LIST。画像カタログの範囲「管理番号リスト」とメニュー「基礎情報 ▸ 管理番号リスト…」。listItems と両方書く" }),
-        T("listItems", "管理番号リストの中身の表（編集可）", { ph: "https://…/FeatureServer/50", help: "TBL_NAMED_AREA_LIST_ITEM（1 行 1 リスト × 1 管理番号）" }),
+        I("kinds", "種類", [
+          T("name", "名前", { req: true, ph: "港", help: "KIND に入る値。フォームの「種類」に書いた順に出る（打ち込みはできない）" }),
+          T("en", "英語の種類", { ph: "Port", help: "保存のとき KIND_EN に入る（通報の placeKind.en）。書かなければ空" }),
+        ], { title: (it) => it.name || "種類", unique: "name", strings: true,
+             help: "種類の選択肢（都道府県・市町村・港・施設など）。書かなければフォームに種類の欄を出さず、種類・英語の種類は変えない" }),
+        T("lists", "管理番号リストの表（編集可）", { ph: "https://…/FeatureServer/50", help: "TBL_NAMED_AREA_LIST。画像カタログの範囲「管理番号リスト」とメニュー「基礎情報 ▸ 管理番号リスト…」。listItems と両方書く" }),
+        T("listItems", "管理番号リストの中身の表（編集可）", { ph: "https://…/FeatureServer/51", help: "TBL_NAMED_AREA_LIST_ITEM（1 行 1 リスト × 1 管理番号）" }),
       ], { check: (it, at, p) => {
         if (!it.lists !== !it.listItems) p.push(`${at}: lists と listItems は両方書く`);
       } }) },
@@ -2707,6 +2750,7 @@ function itemsField(f, obj, commit) {
     else return el("div", {}, el("div", { class: "err", text: `${f.k} は配列で指定。JSON で直す:` }), jsonArea(obj[f.k], (x) => { if (x === undefined) delete obj[f.k]; else obj[f.k] = x; changed(); }));
   }
   const list = obj[f.k] || [];
+  if (f.strings) list.forEach((it, i) => { if (typeof it === "string") list[i] = { name: it }; }); // "施設" は { "name": "施設" } と同じ
   const wrap = el("div", {});
   const store = () => { if (list.length) obj[f.k] = list; else delete obj[f.k]; commit(); changed(); };
   const probs = check();
@@ -3972,7 +4016,7 @@ function checkField(f, obj, at, p) {
     const seen = new Set();
     v.forEach((it, i) => {
       const a = `${at}[${i}]`;
-      if (!isObj(it)) { p.push(`${a}: オブジェクトで指定`); return; }
+      if (!isObj(it)) { if (!(f.strings && typeof it === "string" && it.trim())) p.push(`${a}: オブジェクトで指定`); return; }
       for (const g of f.fields) if (g.k && !(g.showIf && !g.showIf(it)) && !["sample", "priority", "columns", "schema"].includes(g.t)) checkField(g, it, `${a}.${g.k}`, p);
       if (f.check) f.check(it, a, p);
       if (f.unique && it[f.unique] !== undefined) { if (seen.has(it[f.unique])) p.push(`${a}: ${f.unique}「${it[f.unique]}」が重複`); seen.add(it[f.unique]); }

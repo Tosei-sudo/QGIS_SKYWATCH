@@ -1124,6 +1124,9 @@ class AiResultsDock(PluginDock):
             if then is not None:
                 then()
 
+        # On one's 担当 of the image (tsudo 2026-12-05): taken now, or one's 担当 on another image closed first (then again).
+        if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then)):
+            return []
         result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
         return result or []
 
@@ -1285,6 +1288,8 @@ class AiResultsDock(PluginDock):
             self.status.setText(_tr("{n} 件を誤検出として確認範囲に記録").format(n=len(saved)) + self._review_text())
             self.next_to_review()
 
+        if not dock.owns(dock.image_named(image_id), lambda: self.reject_rows(rows)):
+            return []
         result = dock.do(_tr("AI誤検出の記録"), lambda b: b.add_areas(specs, image=image_id), after)
         return result or []
 

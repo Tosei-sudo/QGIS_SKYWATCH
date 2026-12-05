@@ -17,6 +17,7 @@ from typing import Callable, Optional, Sequence
 
 from qgis.core import QgsGeometry, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsRubberBand
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
@@ -90,11 +91,15 @@ class NewAreaDialog(QDialog):
         listed = book.list if book is not None else None
         fields = listed.fields if listed is not None else set()
         roles = book.settings.areas.fields if book is not None and book.settings is not None else {}
+        # 種類: picked from the settings' list (namedAreas.kinds, tsudo 2026-12-05); no list, no row.
         self.kind = QComboBox()
-        self.kind.setEditable(True)
-        kinds = sorted({a.kind for a in (book.areas or []) if a.kind}) if book is not None else []
-        self.kind.addItems([""] + kinds)
-        if roles.get("kind") in fields:
+        self.kind.addItem(self.tr("（なし）"), "")
+        kinds = book.settings.kinds if book is not None and book.settings is not None else ()
+        for k in kinds:
+            self.kind.addItem(k.name, k.name)
+            if k.en:
+                self.kind.setItemData(self.kind.count() - 1, k.en, Qt.ItemDataRole.ToolTipRole)
+        if roles.get("kind") in fields and kinds:
             form.addRow(self.tr("種類"), self.kind)
         self.category = QComboBox()
         self.category.addItem(self.tr("（なし）"), "")
@@ -186,7 +191,7 @@ class NewAreaDialog(QDialog):
             self.name.setText(draft.name)
             self.area_id.setText(draft.id)
             self.use.setCurrentIndex(max(0, self.use.findData(draft.use)))
-            self.kind.setCurrentText(draft.kind)
+            self.kind.setCurrentIndex(max(0, self.kind.findData(draft.kind)))
             self.category.setCurrentIndex(max(0, self.category.findData(draft.category)))
             self.drawn_rings = draft.rings
             self.drawn.setChecked(True)
@@ -285,7 +290,7 @@ class NewAreaDialog(QDialog):
     def drafts(self) -> tuple[dict, list[str]]:
         """The drafts by line key, and why some cannot be made."""
         out, problems = {}, []
-        use, kind, category = self.use.currentData(), self.kind.currentText().strip(), self.category.currentData() or ""
+        use, kind, category = self.use.currentData(), self.kind.currentData() or "", self.category.currentData() or ""
         note = NOTE + (self.tr("（形は地点のまわり {r:,} m）").format(r=self.radius.value()) if self.way() == CIRCLE else "")
         for line in self.lines:
             rings = self.rings_of(line)

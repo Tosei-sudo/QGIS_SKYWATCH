@@ -201,6 +201,10 @@ TABLES = (
         # 分類 ID・個体 ID (2026-12-01 tsudo「やりましょうか」): the class and the known individual by id, kept across a rename.
         F("CLASS_ID", "分類ID", "TEXT", 64, "classId"),
         F("MEMBER_ID", "個体ID", "TEXT", 64, "memberId"),
+        # 判読の種別 (2026-12-05 tsudo, 判読と同定): the kind as read in that image; KIND is the thing's (同定), rewritten later.
+        F("READ_KIND", "判読の種別", "TEXT", 255, "readKind"),
+        # 確認の状態 (2026-12-05 tsudo, 観測記録の品質保証): 作業中・確認待ち・差し戻し・確認済み（空は前からの記録で確認済み扱い）.
+        F("REVIEW_STATE", "確認の状態", "TEXT", 20, "reviewState"),
         F("CONFIDENCE", "確度", "TEXT", 64, "confidence"),
         F("OBSERVER", "記録者", "TEXT", 255, "recordedBy"),
         F("UPDATED_BY", "更新者名", "TEXT", 255, "updatedBy"),
@@ -738,6 +742,32 @@ TABLES = (
         F("PART_ANGLE", "角度", "DOUBLE", None, "angle"),
         F("PART_VALUE", "数値", "DOUBLE", None, "value"),
     )),
+    # 確認の流れ (2026-12-05 tsudo, 観測記録の品質保証): 画像 × 地域の確認待ち・訂正・同定、確認者・指摘・変更前の値.
+    Table("TBL_OBS_REVIEW", "観測記録の確認", None, writable=True, setting="observationStores[].reviews", fields=(
+        F("REVIEW_ID", "確認ID", "TEXT", 64, "id"),
+        F("REVIEW_KIND", "確認の種類", "TEXT", 20, "kind"),
+        F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
+        F("IMAGE_NAME", "画像名", "TEXT", 255, "imageName"),
+        F("AREA_ID", "地域ID", "TEXT", 255, "areaId"),
+        F("AREA_NAME", "地域名", "TEXT", 255, "areaName"),
+        F("AREA_SHAPE", "地域の範囲", "TEXT", 4000, "areaShape"),
+        F("OBJECT_ID", "モノID", "TEXT", 64, "objectId"),
+        F("SUBJECT_USER", "対象者", "TEXT", 1000, "subject"),
+        F("STATE", "状態", "TEXT", 20, "state"),
+        F("SUBMITTED_AT", "確認待ちの日時", "DATE", None, "submittedAt"),
+        F("REVIEWER", "確認者", "TEXT", 255, "reviewer"),
+        F("TAKEN_AT", "確認の開始日時", "DATE", None, "takenAt"),
+        F("DONE_AT", "確認の終了日時", "DATE", None, "doneAt"),
+        F("RECORD_IDS", "記録ID", "TEXT", 4000, "records"),
+        F("BEFORE_VALUES", "変更前の値", "TEXT", 4000, "before"),
+        F("FINDINGS", "指摘", "TEXT", 4000, "findings"),
+        F("CHECK_NOTES", "点検の結果", "TEXT", 1000, "checkNotes"),
+        F("BASIS", "同定の根拠", "TEXT", 1000, "basis"),
+        F("CONFIDENCE", "確度", "TEXT", 64, "confidence"),
+        F("NOTE", "メモ", "TEXT", 2000, "note"),
+        F("PREVIOUS_ID", "前の確認ID", "TEXT", 1000, "previous"),
+        F("SELF_REVIEW", "本人の確認", "SHORT", None, "selfReview"),
+    )),
     # 管理番号リスト (2026-12-04 tsudo: 画像カタログの範囲「管理番号リスト」; 公開範囲は全員・チーム・個人): one row a list,
     # and one row a 管理番号 of a list (TBL_NAMED_AREA's NAMED_AREA_ID), in its order. Tables: no shape.
     Table("TBL_NAMED_AREA_LIST", "管理番号リスト", None, writable=True, setting="namedAreas.lists", fields=(
@@ -792,6 +822,7 @@ INDEXES = {
     "TBL_TAXONOMY_MEMBER": ("CLASS_PATH", "MEMBER_NAME"),
     "TBL_TAXONOMY": ("CLASS_ID",),
     "TBL_OBS_PART": ("OBS_ID", "PART_ID"),
+    "TBL_OBS_REVIEW": ("REVIEW_ID", "IMAGE_ID", "STATE", "OBJECT_ID"),
     "TBL_FEATURE_USE": ("USE_DATE", "SEND_ID"),
     "TBL_BUILDING_OPENING": ("OPENING_ID", "BUILDING_ID"),
     "TBL_SIGHT_TARGET": ("TARGET_ID", "OPENING_ID"),
@@ -875,6 +906,8 @@ def plugin_config(urls: dict) -> dict:
             store["taxonomyTable"] = urls["TBL_TAXONOMY"]
         if has("TBL_OBS_PART"):
             store["parts"] = urls["TBL_OBS_PART"]
+        if has("TBL_OBS_REVIEW"):
+            store["reviews"] = urls["TBL_OBS_REVIEW"]
         config["observationStores"] = [store]
     alerts = {key: urls[t] for key, t in (("rules", "TBL_ALERT_RULE"), ("geofences", "TBL_ALERT_GEOFENCE"),
                                           ("namedAreas", "TBL_NAMED_AREA"), ("table", "TBL_ALERT_LOG"),

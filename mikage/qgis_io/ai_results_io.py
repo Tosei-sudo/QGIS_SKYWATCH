@@ -91,7 +91,11 @@ def place_of(result: AiResult) -> Optional[tuple[float, float, Optional[float], 
     (and the long and short sides of its smallest rotated rectangle, m), a
     line's middle; None without a geometry. (lon, lat, length, width)
     """
-    g = geometry_of(result.geometry)
+    return measured(geometry_of(result.geometry))
+
+
+def measured(g: Optional[QgsGeometry]) -> Optional[tuple[float, float, Optional[float], Optional[float]]]:
+    """place_of a geometry (WGS 84): (lon, lat, length, width), None without one."""
     if g is None or g.isEmpty():
         return None
     kind = g.type()

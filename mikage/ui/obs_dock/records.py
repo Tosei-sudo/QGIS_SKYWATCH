@@ -11,8 +11,8 @@ from qgis.core import QgsRectangle
 from qgis.PyQt.QtWidgets import QMessageBox
 
 from ...core.obs.api import (
-    CheckedArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, find, kind_of, member_names, path_of,
-    within,
+    CheckedArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, conflicts_with, find, kind_of, member_names,
+    path_of, read_kind_of, within,
 )
 from ...qgis_io.geometry import from_wgs84
 
@@ -60,6 +60,8 @@ class RecordsPart:
         return result
 
     def carry(self, object_id: str, present: bool = True) -> None:
+        if not self.owns(self.book.current if self.book else None, lambda: self.carry(object_id, present)):
+            return
         if self.holds():
             # Listed now (送信中), sent behind the screen (a slow server, tsudo 2026-11-28).
             self.hold(lambda b: b.hold_carry(object_id, present))
@@ -76,32 +78,49 @@ class RecordsPart:
             (not mine or is_mine(c.source.recorded_by, mine))
 
     def carry_all(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.carry_all):
+            return
         only = self._carry_shown()
         self.do(self.tr("すべて継続"), lambda b: b.carry_all(only), watch=True)
 
     def absent_all(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.absent_all):
+            return
         only = self._carry_shown()
         self.do(self.tr("すべて消失"), lambda b: b.absent_all(only))
 
     def absent_inside(self) -> None:
+        if not self.owns(self.book.current if self.book else None, self.absent_inside):
+            return
         only = self._carry_shown()
         self.do(self.tr("確認範囲内の消失"), lambda b: b.absent_inside(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
+        if not self.owns(self.book.current if self.book else None, self.mark_unseen):
+            return
         only = self._carry_shown()
         self.do(self.tr("不可範囲内の不可"), lambda b: b.mark_unseen(only))
 
     def remove(self, rows: list[Observation]) -> None:
+        # On one image: one's 担当 of it (records of several images at once: as a correction, without).
+        if not self.owns(self.image_of_records(rows), lambda: self.remove(rows), records=rows):
+            return
         self.do(self.tr("記録の削除"), lambda b: b.remove(rows))
 
     def restore(self, rows: list[Observation]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.restore(rows)):
+            return
         self.do(self.tr("記録の復元"), lambda b: b.restore(rows), watch=True)
 
     def remove_areas(self, rows: list[CheckedArea]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.remove_areas(rows)):
+            return
         self.do(self.tr("確認範囲の削除"), lambda b: b.remove_areas(rows))
 
     def restore_areas(self, rows: list[CheckedArea]) -> None:
+        if not self.owns(self.image_of_records(rows), lambda: self.restore_areas(rows)):
+            return
         self.do(self.tr("確認範囲の復元"), lambda b: b.restore_areas(rows))
 
     def choose(self, object_id: Optional[str]) -> None:
@@ -174,7 +193,9 @@ class RecordsPart:
             return
         name = self.rename_input.text().strip() or flow.name
         kind = self.rekind_input.text().strip()
-        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None))
+        basis, confidence = self.identify_basis.text().strip(), self.identify_confidence.currentData() or ""
+        self.identify_basis.clear()
+        self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None, basis, confidence))
 
     def _render_rekind(self) -> None:
         """「このモノの詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
@@ -184,6 +205,36 @@ class RecordsPart:
         self.rekind_levels.render(self._once("taxonomy", self.book.taxonomy), self.rekind_input.text(), keep=True)
         self._render_flow_member()
         self._render_flow_org()
+        self._render_identify()
+
+    def _render_identify(self) -> None:
+        """
+        「このモノの詳細」's 同定: its 確度 offered (the store's words), and
+        the records whose 判読の種別 is another branch than the kind typed
+        (判読と矛盾) said; saving is not stopped (what was read may be wrong).
+        """
+        flow = self._chosen_flow()
+        combo = self.identify_confidence
+        words = ["", *(c.label for c in self.book.vocabulary.confidences)]
+        if [combo.itemData(i) for i in range(combo.count())] != words:
+            combo.blockSignals(True)
+            combo.clear()
+            for w in words:
+                combo.addItem(w or self.tr("（なし）"), w)
+            combo.blockSignals(False)
+        typed = kind_of(path_of(self.rekind_input.text().strip()))
+        if flow is None or not typed:
+            self.identify_warning.hide()
+            return
+        taxa = self._once("taxonomy", self.book.taxonomy)
+        reads = [o for o in self.book.living() if o.object_id == flow.object_id and conflicts_with(read_kind_of(o), typed, taxa)]
+        if not reads:
+            self.identify_warning.hide()
+            return
+        kinds = "・".join(dict.fromkeys(read_kind_of(o) for o in reads))
+        self.identify_warning.setText(self.tr("判読と矛盾: 記録 {n} 件の判読の種別（{k}）と系統が違う。変えると確認で見直される")
+                                      .format(n=len(reads), k=kinds))
+        self.identify_warning.show()
 
     def _render_flow_member(self) -> None:
         """「このモノの詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its
@@ -353,6 +404,15 @@ class RecordsPart:
         self.say(self.tr("{n} を表示中…").format(n=name or image_id))
         dock.open_image_id(image_id, then=opened, missing=listed)
         return False
+
+    def open_reviews(self):
+        """「記録の確認」: the review queue of the store recorded on (a window of its own, one per session)."""
+        from ..obs_review_dialog import ReviewDialog
+
+        if getattr(self, "_reviews_dialog", None) is None:
+            self._reviews_dialog = ReviewDialog(self, self)
+        self._reviews_dialog.show_again()
+        return self._reviews_dialog
 
     def open_my_records(self):
         """「自分の記録」: the records one made, across the images (a window of its own, one per session)."""

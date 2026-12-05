@@ -34,6 +34,7 @@ from .. import sql
 from ..util import is_number, js_string, ms_of
 from ..sources import EsriSource, esri_source_of
 from .model import Observation
+from .self_check import CheckSettings, check_settings_of
 
 #: The states of an assignment; 完了 is done (the image no longer held: anyone may take it again, e.g. a second look).
 STATUSES = ("作業中", "保留", "完了")
@@ -77,6 +78,10 @@ class TakenError(EsriError):
         self.holder = holder
 
 
+#: `assignments.staleHours`'s default (tsudo 2026-12-05: QGIS closed half way, a 担当 left 作業中).
+STALE_HOURS = 12.0
+
+
 @dataclass
 class AssignmentSource(EsriSource):
     """`assignments`: the table, and whether starting 「クリック記録」 takes the image."""
@@ -84,6 +89,10 @@ class AssignmentSource(EsriSource):
     claim_on_record: bool = True
     #: `mode: "shared"` (協業): several people may take the same image (nobody is refused for someone else's row).
     shared: bool = True
+    #: `staleHours`: a 作業中 row with no new record of its holder for this long is shown as 「止まっている」 (0: never).
+    stale_hours: float = STALE_HOURS
+    #: `checks`: the 点検 before 完了 (core/obs/self_check.py): which checks, how near is 「重なる」.
+    checks: CheckSettings = field(default_factory=CheckSettings)
 
 
 #: `assignments.mode`: several people together (協業, the default), or one person per image.
@@ -91,7 +100,7 @@ MODES = ("shared", "exclusive")
 
 
 def assignment_source_of(value: Any, problems: list[str]) -> Optional[AssignmentSource]:
-    """`assignments`: the URL of an editable table, or { url, fields, where, token, claimOnRecord, mode }."""
+    """`assignments`: the URL of an editable table, or { url, fields, where, token, claimOnRecord, mode, staleHours, checks }."""
     source = esri_source_of(value, "assignments", DEFAULT_ASSIGNMENT_FIELDS, problems, editable=True)
     if source is None:
         return None
@@ -103,8 +112,13 @@ def assignment_source_of(value: Any, problems: list[str]) -> Optional[Assignment
     if mode not in MODES:
         problems.append("assignments.mode は \"shared\"（協業: 何人でも）か \"exclusive\"（画像ごとに 1 人）で指定")
         mode = MODES[0]
+    stale = value.get("staleHours", STALE_HOURS) if isinstance(value, dict) else STALE_HOURS
+    if isinstance(stale, bool) or not isinstance(stale, (int, float)) or stale < 0:
+        problems.append("assignments.staleHours は 0 以上の数（時間、0 で目立たせない）で指定")
+        stale = STALE_HOURS
+    checks = check_settings_of(value.get("checks") if isinstance(value, dict) else None, problems)
     return AssignmentSource(**{f.name: getattr(source, f.name) for f in dataclass_fields(EsriSource)}, claim_on_record=claim,
-                            shared=mode == "shared")
+                            shared=mode == "shared", stale_hours=float(stale), checks=checks)
 
 
 def is_shared(source: Any) -> bool:
@@ -194,6 +208,35 @@ def holder_of(items: Iterable[Assignment], image_id: str) -> Optional[Assignment
 def own_row(items: Iterable[Assignment], image_id: str, user: str) -> Optional[Assignment]:
     """`user`'s row holding an image, of rows already read."""
     return next((x for x in holders_of(items, image_id) if same_person(x.assignee, user)), None)
+
+
+def open_elsewhere(items: Iterable[Assignment], user: str, image_id: str = "") -> list[Assignment]:
+    """
+    `user`'s 担当 not 完了 (作業中 or 保留) on images other than `image_id`, of
+    rows already read, the oldest first: what has to be closed before
+    recording on another image (tsudo 2026-12-05: 完了・渡す・手放す, 保留 is
+    still open).
+    """
+    rows = [x for x in items if not x.done and same_person(x.assignee, user) and x.image_id != image_id]
+    seen: set[str] = set()
+    out = []
+    for x in sorted(rows, key=lambda x: (x.taken_at or 0, x.oid or 0)):
+        if x.image_id not in seen:
+            seen.add(x.image_id)
+            out.append(x)
+    return out
+
+
+def is_stale(x: Assignment, last_record: Optional[int], now: int, hours: float) -> bool:
+    """
+    A 担当 not moving: 作業中 or 保留, and neither taken nor recorded on by its
+    holder for `hours` (the last record's time, None when none): QGIS closed
+    half way, or forgotten (tsudo 2026-12-05). 0 hours: never.
+    """
+    if x.done or hours <= 0:
+        return False
+    since = max(x.taken_at or 0, last_record or 0)
+    return bool(since) and now - since > hours * 3_600_000
 
 
 def take(client: EsriClient, source: EsriSource, image_id: str, user: str, now: int, image_name: str = "",

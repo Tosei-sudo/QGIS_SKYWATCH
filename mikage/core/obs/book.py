@@ -23,8 +23,8 @@ from .areas import CheckedArea, area_contains, area_label, box_ring, covering_ar
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .flows import (
-    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_into, carry_overs, flow_of, flows, living, match_candidates,
-    now_ms,
+    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_from, carried_into, carried_places, carry_overs, flow_of, flows, living,
+    match_candidates, now_ms,
 )
 from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, new_object_id, new_observation_id,
@@ -32,6 +32,7 @@ from .model import (
 )
 from ..listed_image import ListedImage
 from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, values_of, with_states
+from .review_flow import ReviewFlowPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
@@ -279,7 +280,7 @@ class Sent:
     lost: list[tuple[Held, str, str]] = field(default_factory=list)
 
 
-class ObservationBook:
+class ObservationBook(ReviewFlowPart):
     """The records of one store, and what is done with them."""
 
     def __init__(self, store: ObservationStore, area_store: AreaStore, taxonomy_store: TaxonomyStore,
@@ -405,7 +406,7 @@ class ObservationBook:
         if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)) \
                 or not callable(getattr(self.area_store, "relabel", None)):
             return
-        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in records],
+        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in records],
                          [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.known_fields(), self._kept_member_ids())
         if plan.changed:
             self.sync_classes(plan, quiet=True)
@@ -918,6 +919,35 @@ class ObservationBook:
             return []
         return carry_overs(self.records, info.ref, self.inside() if info is self.current else None)
 
+    def lineup_things(self) -> tuple[list[tuple[Observation, str]], list[Observation]]:
+        """
+        自動位置補正 on this image: (the things where they stood in the images
+        before, each once with the image it stood there in: the records
+        carried into this one (継続・すべて継続, present) and the things that
+        may still be here (白抜きの印) but in a checked or unseen area; the
+        records placed on this image by hand (clicked, moved; not carried):
+        they lie on the picture, so they move with it if the person says).
+        """
+        image = self.current
+        if image is None:
+            return [], []
+        here = [o for o in self.records if o.image_id == image.id and o.deleted_at is None]
+        source = carried_from(self.records)
+        things: list[tuple[Observation, str]] = []
+        seen: set[str] = set()
+        for o in here:
+            if o.id in source and o.present and o.object_id not in seen:
+                things.append((o, source[o.id]))
+                seen.add(o.object_id)
+        carried = self.carried()
+        left = {id(c) for c in self.inside_carried(carried)} | {id(c) for c in self.unseen_carried(carried)}
+        for c in carried:
+            if id(c) not in left and c.source.present and c.source.object_id not in seen:
+                things.append((c.source, c.source.image_id))
+                seen.add(c.source.object_id)
+        placed = [o for o in here if o.id not in source]
+        return things, placed
+
     def inside_carried(self, carried: Optional[list[CarryOver]] = None) -> list[CarryOver]:
         """
         The carried-over things that lie in one of this image's checked areas (so were not there),
@@ -1057,6 +1087,46 @@ class ObservationBook:
                        else replace(o, pixel_x=None, pixel_y=None, image_file=""))
         return out
 
+    #: Off by more than this (pixels) from where its place lies now, a carried record's pixel is found again (follow_lineup).
+    PIXEL_SLACK = 0.05
+
+    def follow_lineup(self, image_id: str) -> list[Observation]:
+        """
+        The records of an image whose place was carried from another image
+        (継続・すべて継続: carried_places) with their pixel found again where
+        that place lies on the image as it lies now, after it was lined up
+        (位置ずらし・クイック幾何補正, or either taken back): the person lines
+        the image up with the things carried (tsudo 2026-12-04). The records
+        stay where they are on the map; only those whose pixel changed are
+        saved (quietly but for how many). Those being sent are left as they
+        are, and so is everything when the store keeps no pixels.
+        """
+        if self.locate is None:
+            return []
+        carried = carried_places(self.records)
+        sending = self.sending_ids()
+        now = now_ms()
+        rows = []
+        for o in self.records:
+            if o.image_id != image_id or o.id not in carried or o.id in sending:
+                continue
+            try:
+                found = self.locate(o.image_id, o.lon, o.lat)
+            except Exception:  # noqa: BLE001 (left as it is)
+                found = None
+            if found is None:
+                continue
+            if (o.image_file == found[0] and o.pixel_x is not None and o.pixel_y is not None
+                    and abs(o.pixel_x - found[1]) <= self.PIXEL_SLACK and abs(o.pixel_y - found[2]) <= self.PIXEL_SLACK):
+                continue
+            rows.append(replace(o, image_file=found[0], pixel_x=found[1], pixel_y=found[2], updated_at=now))
+        if not rows or self._kept(rows[:1])[0].pixel_x is None:
+            return []
+        saved = self._save_records(rows, "")
+        if saved:
+            self._say(f"継続の記録 {len(saved)} 件の画素位置を、合わせた画像の位置で求め直した")
+        return saved or []
+
     def _kept(self, rows: list[Observation]) -> list[Observation]:
         """The records as the store keeps them (an Esri layer without some optional attributes: those left out)."""
         as_kept = getattr(self.store, "as_kept", None)
@@ -1090,15 +1160,19 @@ class ObservationBook:
             out.append(replace(o, satellite=satellite) if satellite else o)
         return out
 
-    def _save_records(self, rows: list[Observation], done: str) -> Optional[list[Observation]]:
-        """Saves records in the store and in the list; the records as saved, None when the store refused."""
+    def _save_records(self, rows: list[Observation], done: str, corrects: bool = False) -> Optional[list[Observation]]:
+        """
+        Saves records in the store and in the list; the records as saved, None
+        when the store refused. `corrects`: a person's change (the form,
+        一括編集, moved): a sure record changed is a 訂正 (review_flow.py).
+        """
         if not rows:
             return []
         by = self.observer()
         known = {o.id for o in self.records}
         # Who made (a new record) and who changed it: the one recording now.
         rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
-        rows = self._classed(self._named(self._placed(_counted(rows))))
+        rows = self._reviewed(self._classed(self._named(self._placed(_counted(rows)))), corrects)
         problem = ""
         try:
             self._send(rows)
@@ -1106,6 +1180,7 @@ class ObservationBook:
             # The records were saved, not (all) their 可動部: they are listed as saved, and why is said.
             problem = f"{self.store.label}: {_error_text(error)}"
         except Exception as error:  # noqa: BLE001 (said, as the viewer)
+            self._corrections = []
             self._say(f"{self.store.label} への保存に失敗: {_error_text(error)}")
             return None
         rows = self._kept(rows)
@@ -1114,6 +1189,7 @@ class ObservationBook:
             self.records = [by_id.pop(o.id, o) for o in self.records] + list(by_id.values())
         if done or problem:
             self._say("。".join(x for x in (done, problem) if x))
+        self._queue_corrections(rows)
         return rows
 
     def _made_now(self, rows: Iterable[Observation]) -> list[Observation]:
@@ -1226,7 +1302,7 @@ class ObservationBook:
             return replace(editing, object_id=other.object_id if other else editing.object_id,
                            object_name=other.name if other else (name or editing.object_name), kind=kind, activity=activity,
                            present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat, updated_at=now,
-                           building_id=building, **measure)
+                           building_id=building, read_kind=kind if kind != editing.kind else editing.read_kind, **measure)
         if source is not None and (not name or name == source.object_name or not self.names_a_thing(name, kind)):
             # 継続・同一候補: the same thing (a name typed for a thing that is not an individual renames it here).
             known = (source.object_id, name or source.object_name)
@@ -1275,7 +1351,7 @@ class ObservationBook:
             record = replace(record, id=kept.record.id, created_at=kept.record.created_at)
         self.last = FormValues(kind=record.kind, activity=record.activity if present else self.last.activity, confidence=record.confidence)
         what = (f"（{record.activity}）" if record.activity else "") if present else f"（{state_text(record)}）"
-        saved = self._save_records([record], f"{record.object_name}{what}を{'更新' if editing else '記録'}")
+        saved = self._save_records([record], f"{record.object_name}{what}を{'更新' if editing else '記録'}", corrects=editing is not None)
         if saved:
             if kept is not None:
                 self.drop_draft(kept.id)
@@ -1654,7 +1730,7 @@ class ObservationBook:
         if changes.get("present") is False:
             changes["activity"] = ""
         record = replace(was, **changes, updated_at=now_ms())
-        saved = self._save_records([record], f"{record.object_name} を更新")
+        saved = self._save_records([record], f"{record.object_name} を更新", corrects=True)
         return saved[0] if saved else None
 
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
@@ -1677,7 +1753,9 @@ class ObservationBook:
         for o in targets:
             values: dict[str, Any] = {}
             if new_kind is not None and new_kind != o.kind:
+                # As read (訂正 of the 判読): its 判読の種別 too.
                 values["kind"] = new_kind
+                values["read_kind"] = new_kind
             if activity is not None and o.present and activity.strip() != o.activity:
                 values["activity"] = activity.strip()
             elif activity is not None and not o.present:
@@ -1708,7 +1786,7 @@ class ObservationBook:
             self._say(outcome.text())
             return outcome
         by = self.observer()
-        rows = self._classed([replace(o, updated_by=by) for o in rows])
+        rows = self._reviewed(self._classed([replace(o, updated_by=by) for o in rows]), True)
         try:
             self.store.save(rows)
             saved = rows
@@ -1727,6 +1805,7 @@ class ObservationBook:
             self.records = [by_id.get(o.id, o) for o in self.records]
         outcome.saved = saved
         self._say(outcome.text())
+        self._queue_corrections(saved)
         return outcome
 
     def move_many(self, moves: Mapping[str, tuple]) -> "BulkOutcome":
@@ -1774,7 +1853,7 @@ class ObservationBook:
         if was is None:
             return None
         record = replace(was, lon=lon, lat=lat, updated_at=now_ms())
-        saved = self._save_records([record], f"{record.object_name} の位置を修正")
+        saved = self._save_records([record], f"{record.object_name} の位置を修正", corrects=True)
         return saved[0] if saved else None
 
     def remove(self, rows: Iterable[Observation]) -> bool:
@@ -1792,6 +1871,7 @@ class ObservationBook:
             kept = {o.id: o for o in marked}
             self.records = [kept.get(o.id, o) for o in self.records if o.id not in ids or o.id in kept]
         self._say(f"{len(rows)} 件の記録を削除")
+        self._removed_reviewed(rows, list(kept.values()))
         return True
 
     def removes_for_good(self) -> bool:
@@ -1826,13 +1906,14 @@ class ObservationBook:
             self.records = [kept.get(o.id, o) for o in self.records if o.id not in done or o.id in kept]
         outcome.removed = [o for o in targets if o.id in done]
         self._say(outcome.text())
+        self._removed_reviewed(outcome.removed, list(kept.values()))
         return outcome
 
     def restore(self, rows: Iterable[Observation]) -> bool:
         """Brings deleted records back."""
         now = now_ms()
         back = [replace(o, deleted_at=None, updated_at=now) for o in rows]
-        return self._save_records(back, f"{len(back)} 件の記録を復元") is not None
+        return self._save_records(back, f"{len(back)} 件の記録を復元", corrects=True) is not None
 
     def can_clear(self) -> bool:
         """Whether the store can remove its records for good (the local GeoPackage)."""
@@ -1878,14 +1959,36 @@ class ObservationBook:
             self._say(f"{self.store.label} から記録の取得に失敗: {_error_text(error)}")
             return False
 
-    def rename(self, object_id: str, name: str, kind: Optional[str] = None) -> bool:
-        """Renames a thing in all its records (and changes its kind, when given)."""
+    def rename(self, object_id: str, name: str, kind: Optional[str] = None, basis: str = "", confidence: str = "",
+               queue: bool = True) -> bool:
+        """
+        Renames a thing in all its records, and changes its kind when given:
+        同定 (tsudo 2026-12-05), what it was found out to be, written back on
+        every record of it; each record's 判読の種別 stays as it was read.
+        `basis` (根拠) and `confidence` (確度) of the 同定 go to the audit
+        log, and the 同定 to the review queue (unless `queue` is false: put
+        back after it was sent back).
+        """
         if not self.read_whole([object_id]):
             return False
         now = now_ms()
-        rows = [replace(o, object_name=name, **({"kind": kind} if kind is not None else {}), updated_at=now)
-                for o in self.records if o.object_id == object_id]
-        return self._save_records(rows, f"モノの名前を「{name}」に変更") is not None
+        mine = [o for o in self.records if o.object_id == object_id]
+        before = flow_of(living(mine)).kind if living(mine) else ""
+        identified = kind is not None and path_of(kind) != path_of(before)
+        rows = [replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
+                        updated_at=now)
+                for o in mine]
+        done = f"「{name}」を「{kind}」と同定（記録 {len(rows)} 件）" if identified else f"モノの名前を「{name}」に変更"
+        if self._save_records(rows, done) is None:
+            return False
+        if identified:
+            from .. import audit
+
+            audit.record("edit", "identify", name, count=len(rows),
+                         detail={"objectId": object_id, "from": before, "to": kind, "basis": basis.strip(), "confidence": confidence.strip()})
+            if queue:
+                self._queue_identify(object_id, living(rows), before, kind, basis.strip(), confidence.strip())
+        return True
 
     def merge(self, source: str, into: str) -> bool:
         """Makes `source`'s records `into`'s (the same thing recorded as two)."""
@@ -1898,7 +2001,9 @@ class ObservationBook:
             return False
         target = flow_of(target_rows)
         now = now_ms()
-        rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, updated_at=now)
+        # The kind is the thing's (同定); what each record read stays its 判読の種別.
+        rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
+                        updated_at=now)
                 for o in self.records if o.object_id == source]
         return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合") is not None
 
@@ -2305,6 +2410,8 @@ class ObservationBook:
         name is the one saved before), as they are saved. As they were when
         the store does not keep the ids.
         """
+        # 判読の種別 (2026-12-05): a record saved without it was read as its kind (a new one, an older one).
+        rows = [replace(o, read_kind=o.kind) if not o.read_kind and o.kind else o for o in rows]
         if not rows or not self.class_ids_kept:
             return rows
         index, members = self._class_index()
@@ -2393,7 +2500,7 @@ class ObservationBook:
         if records_of is not None:
             records = records_of()
         else:
-            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id) for o in self.records]
+            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.records]
         if areas_of is not None:
             areas = areas_of()
         else:
@@ -2551,7 +2658,11 @@ class ObservationBook:
         if moved and not self._under(path):
             return None
         now = now_ms()
-        records = [replace(o, kind=rewrite(o.kind, path, to), updated_at=now) for o in self.records if within(o.kind, path)] if moved else []
+        # A class renamed (moved): its records' 判読の種別 too (the same thing read, its class's name now).
+        records = [replace(o, kind=rewrite(o.kind, path, to) if within(o.kind, path) else o.kind,
+                           read_kind=rewrite(o.read_kind, path, to) if o.read_kind and within(o.read_kind, path) else o.read_kind,
+                           updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))] if moved else []
         if moved:
             done = f"分類「{kind_of(path)}」を「{kind_of(to)}」に変更（記録 {len(records)} 件）"
         elif reordered:
@@ -2582,7 +2693,9 @@ class ObservationBook:
             return False
         now = now_ms()
         up = path[:-1]
-        records = [replace(o, kind=kind_of(up), updated_at=now) for o in self.records if within(o.kind, path)]
+        records = [replace(o, kind=kind_of(up) if within(o.kind, path) else o.kind,
+                           read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind, updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
         ids = self._class_index()[0].below(kind_of(path))
         done = f"分類「{kind_of(path)}」を削除{note}"
@@ -2811,7 +2924,10 @@ class ObservationBook:
         if kept:
             done += f"（取り込む前の分類体系の控え: {kept}）"
         now = now_ms()
-        records = [replace(o, kind=plan.moved_kind(o.kind), updated_at=now) for o in self.records if plan.moved_kind(o.kind) != o.kind]
+        # 判読の種別 follows its class's new name too (2026-12-05).
+        records = [replace(o, kind=plan.moved_kind(o.kind), read_kind=plan.moved_kind(o.read_kind) if o.read_kind else "", updated_at=now)
+                   for o in self.records
+                   if plan.moved_kind(o.kind) != o.kind or (o.read_kind and plan.moved_kind(o.read_kind) != o.read_kind)]
         if records:
             done += f"（種別が変わった記録 {len(records)} 件）"
         moved_ids = self._class_index()[0]

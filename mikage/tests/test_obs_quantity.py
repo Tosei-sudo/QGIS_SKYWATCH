@@ -189,7 +189,7 @@ class TestOutputs:
         s = settings_for(None)
         out = render(items_of(rows), ExportContext(s.format("標準（JSON）"), ExportFilter(), day(20)))
         data = json.loads(out.text)
-        assert [d["QUANTITY"] for d in data] == [30, 1, None] and list(data[0])[-9:-7] == ["QUANTITY", "SOURCE"]
+        assert [d["QUANTITY"] for d in data] == [30, 1, None] and list(data[0])[-11:-9] == ["QUANTITY", "SOURCE"]
         points = observation_layers(rows, [])[0]
         assert [f.name for f in points.fields if f.name == "quantity"] == ["quantity"]
         assert [values["quantity"] for _g, values in points.features] == [30, 1, None]

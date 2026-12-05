@@ -1,0 +1,241 @@
+"""
+担当の点検と、閉じていない担当 (tsudo 2026-12-05, 観測記録の品質保証):
+
+- CheckDialog: what 「点検…」 found on one's work on an image
+  (core/obs/self_check.py), each finding shown on the map when chosen. No
+  finding: 「完了」 (Enter); some: 「このまま完了」 with why (kept with the
+  完了), or 「取消」 to put them right first (Esc, and Enter: a key pressed by
+  habit does not let them through).
+- OpenWorkDialog: one's 担当 not closed (作業中・保留) — asked before
+  recording on another image (each closed first: 点検して完了・ほかの人に
+  渡す・手放す; 保留 is not closing), and at the start (QGIS closed half way:
+  開いて続ける too). 手放す only for an image with none of one's records left
+  (they would be left 作業中 with nobody to finish them).
+"""
+from __future__ import annotations
+
+import time
+from typing import Callable, Optional, Sequence
+
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtWidgets import (
+    QDialog, QDialogButtonBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+    QVBoxLayout, QWidget,
+)
+
+from .docks import CANCEL, plain_label
+from .fit import fit_text
+
+#: The 点検 button's look, on the 分担 line and here (tsudo 2026-12-05: 「点検ボタンはちょっと目立たせよう」).
+CHECK_STYLE = ("QToolButton, QPushButton { background: #2e7d32; color: white; font-weight: bold; border: 1px solid #1b5e20;"
+               " border-radius: 3px; padding: 2px 10px; } QToolButton:disabled, QPushButton:disabled { background: #a5d6a7; }")
+
+#: Why an OpenWorkDialog is shown.
+GATE, START, BACK_ONLINE = "gate", "start", "online"
+
+
+def _when(ms: Optional[int]) -> str:
+    return time.strftime("%m-%d %H:%M", time.localtime(ms / 1000)) if ms else ""
+
+
+def _bold(label: QLabel) -> QLabel:
+    font = label.font()
+    font.setBold(True)
+    label.setFont(font)
+    label.setWordWrap(True)
+    return label
+
+
+class CheckDialog(QDialog):
+    """「点検: <画像>」: the findings, then 完了 / このまま完了 / 取消."""
+
+    def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None):
+        super().__init__(parent)
+        fit_text(self)
+        self.result = result
+        self._show = show
+        self.setWindowTitle(self.tr("点検: {name}").format(name=result.image_name or result.image_id))
+        self.setMinimumWidth(520)
+        layout = QVBoxLayout(self)
+        n = len(result.findings)
+        if n:
+            lead = self.tr("注意 {n} 件。選ぶと地図で表示。直してから完了するか、理由を書いてこのまま完了").format(n=n)
+        else:
+            lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了できる").format(n=result.own_records)
+        self.lead = _bold(plain_label(QLabel(lead)))
+        layout.addWidget(self.lead)
+        self.findings = QListWidget()
+        for f in result.findings:
+            item = QListWidgetItem(f"［{f.label}］ {f.text}")
+            item.setData(Qt.ItemDataRole.UserRole, f)
+            item.setForeground(QColor("#b45309"))
+            self.findings.addItem(item)
+        self.findings.setVisible(bool(n))
+        self.findings.currentItemChanged.connect(lambda item, _before: self._chosen(item))
+        layout.addWidget(self.findings, 1)
+        if result.skipped:
+            skipped = plain_label(QLabel(self.tr("点検できなかったもの: {s}").format(s="、".join(result.skipped))))
+            skipped.setWordWrap(True)
+            skipped.setStyleSheet("color: #6b7280;")
+            layout.addWidget(skipped)
+        reason_row = QHBoxLayout()
+        self.reason_label = QLabel(self.tr("理由"))
+        self.reason = QLineEdit()
+        self.reason.setPlaceholderText(self.tr("このまま完了する理由（任意。確認する人に残る）"))
+        reason_row.addWidget(self.reason_label)
+        reason_row.addWidget(self.reason, 1)
+        layout.addLayout(reason_row)
+        for w in (self.reason_label, self.reason):
+            w.setVisible(bool(n))
+        buttons = QDialogButtonBox()
+        self.done_button = QPushButton(self.tr("このまま完了") if n else self.tr("完了"))
+        self.done_button.setAutoDefault(False)
+        buttons.addButton(self.done_button, QDialogButtonBox.ButtonRole.AcceptRole)
+        self.cancel_button = buttons.addButton(CANCEL, QDialogButtonBox.ButtonRole.RejectRole)
+        self.cancel_button.setAutoDefault(False)
+        # Enter: 完了 when nothing was found; else 取消 (the findings are not let through by habit).
+        (self.cancel_button if n else self.done_button).setDefault(True)
+        if not n:
+            self.done_button.setStyleSheet(CHECK_STYLE)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _chosen(self, item: Optional[QListWidgetItem]) -> None:
+        if item is not None and self._show is not None:
+            self._show(item.data(Qt.ItemDataRole.UserRole))
+
+    @property
+    def note(self) -> str:
+        """What the 完了 keeps: the findings counted, and why it went 完了 with them."""
+        reason = self.reason.text().strip()
+        return self.result.summary() + (self.tr("。理由: {r}").format(r=reason) if reason else "")
+
+
+class OpenWorkDialog(QDialog):
+    """
+    One's 担当 not closed. `rows`: their Assignment; `own_count(image_id)`:
+    one's records on an image (None: not read, 手放す waits); `act(what, x,
+    then)`: 'check', 'hand', 'release', 'open' done by the dock, `then()`
+    once written (the row is then gone from here; none left: accepted).
+    """
+
+    def __init__(self, rows: Sequence, why: str, act: Callable, own_count: Callable[[str], Optional[int]],
+                 target: str = "", parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        fit_text(self)
+        self.rows = list(rows)
+        self.why = why
+        self._act = act
+        self._own_count = own_count
+        self.busy = False
+        self.setWindowTitle(self.tr("作業中の担当"))
+        self.setMinimumWidth(560)
+        layout = QVBoxLayout(self)
+        if why == GATE:
+            lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・手放す）").format(target=target)
+        elif why == BACK_ONLINE:
+            lead = self.tr("オフラインの間に記録した画像を担当にした。点検して完了するか、続けるなら開く")
+        else:
+            lead = self.tr("前回から作業中の担当がある（QGIS が途中で終わった?）。開いて続けるか、点検して完了・渡す")
+        self.lead = _bold(plain_label(QLabel(lead)))
+        layout.addWidget(self.lead)
+        self.list = QListWidget()
+        self.list.currentRowChanged.connect(lambda _r: self._update())
+        self.list.itemDoubleClicked.connect(lambda _i: self.open_chosen())
+        layout.addWidget(self.list, 1)
+        self.note = plain_label(QLabel())
+        self.note.setWordWrap(True)
+        layout.addWidget(self.note)
+        row = QHBoxLayout()
+        self.check_button = QPushButton(self.tr("点検…"))
+        self.check_button.setStyleSheet(CHECK_STYLE)
+        self.check_button.setToolTip(self.tr("自分の記録を点検してから完了"))
+        self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
+        self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))
+        self.release_button = QPushButton(self.tr("手放す"))
+        self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
+        self.open_button = QPushButton(self.tr("開いて続ける") if why != GATE else self.tr("開く"))
+        self.open_button.setToolTip(self.tr("その画像を表示（担当はそのまま）"))
+        for b in (self.check_button, self.hand_button, self.release_button, self.open_button):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        row.addStretch(1)
+        self.cancel_button = QPushButton(CANCEL if why == GATE else self.tr("閉じる"))
+        self.cancel_button.setAutoDefault(False)
+        row.addWidget(self.cancel_button)
+        layout.addLayout(row)
+        self.check_button.clicked.connect(lambda _on=False: self._do("check"))
+        self.hand_button.clicked.connect(lambda _on=False: self.hand_chosen())
+        self.release_button.clicked.connect(lambda _on=False: self._do("release"))
+        self.open_button.clicked.connect(lambda _on=False: self.open_chosen())
+        self.cancel_button.clicked.connect(lambda _on=False: self.reject())
+        self.render()
+
+    def render(self) -> None:
+        at = max(0, self.list.currentRow())
+        self.list.clear()
+        for x in self.rows:
+            n = self._own_count(x.image_id)
+            count = self.tr("自分の記録 {n} 件").format(n=n) if n is not None else self.tr("記録を取得中…")
+            item = QListWidgetItem(f"{x.label}    {x.status}    {self.tr('担当')} {_when(x.taken_at)}    {count}")
+            self.list.addItem(item)
+        if self.rows:
+            self.list.setCurrentRow(min(at, len(self.rows) - 1))
+        self._update()
+
+    def chosen(self):
+        r = self.list.currentRow()
+        return self.rows[r] if 0 <= r < len(self.rows) else None
+
+    def _update(self) -> None:
+        x = self.chosen()
+        for b in (self.check_button, self.hand_button, self.open_button):
+            b.setEnabled(x is not None and not self.busy)
+        n = self._own_count(x.image_id) if x is not None else None
+        self.release_button.setEnabled(x is not None and not self.busy and n == 0)
+        if x is not None and n:
+            self.release_button.setToolTip(self.tr("自分の記録が {n} 件あるので手放せない（点検して完了か、ほかの人に渡す）").format(n=n))
+        else:
+            self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
+
+    def say(self, text: str) -> None:
+        self.note.setText(text)
+
+    def _do(self, what: str, *args) -> None:
+        x = self.chosen()
+        if x is None or self.busy:
+            return
+        self.busy = True
+        self._update()
+
+        def then(ok: bool = True) -> None:
+            self.busy = False
+            if ok:
+                self.rows = [r for r in self.rows if r.image_id != x.image_id]
+            self.render()
+            if not self.rows:
+                self.accept()
+
+        self._act(what, x, then, *args)
+
+    def hand_chosen(self, to: Optional[str] = None) -> None:
+        x = self.chosen()
+        if x is None:
+            return
+        if to is None:
+            to, ok = QInputDialog.getText(self, self.tr("ほかの人に渡す"), self.tr("{name} の新しい担当者（ユーザー名）").format(name=x.label))
+            if not ok:
+                return
+        to = (to or "").strip()
+        if to:
+            self._do("hand", to)
+
+    def open_chosen(self) -> None:
+        x = self.chosen()
+        if x is None:
+            return
+        self._act("open", x, lambda _ok=True: None)
+        # The work goes on there: what was asked before (another image) is given up.
+        self.reject()

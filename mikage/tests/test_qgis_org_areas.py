@@ -17,7 +17,7 @@ from qgis.PyQt.QtGui import QColor  # noqa: E402
 
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.core.obs.alerts import DEFAULT_PLACE_FIELDS  # noqa: E402
-from mikage.core.named_areas import AreaCategory  # noqa: E402
+from mikage.core.named_areas import AreaCategory, OrgArea  # noqa: E402
 from mikage.qgis_io.org_areas_io import layer_of  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
@@ -156,6 +156,59 @@ def test_everyone_adds_and_edits_areas_and_numbers_them(org):
     panel.number_blanks(ask=False)
     assert wait_for(lambda: not panel._saving and places.rows[2]["attributes"]["NAMED_AREA_ID"] == "NA-000103")
     assert not wanted(panel.buttons["number"])
+
+
+def test_kinds_are_picked_from_the_settings(org, tmp_path):
+    """種類 from namedAreas.kinds, never typed; its English beside it, written on saving (tsudo 2026-12-05)."""
+    p, iface, places, _c, _fake = org
+    dock, panel = panel_of(p)
+    # Without the list the 種類 row is not shown (the column still is).
+    panel.choose("NA-000101")
+    assert not panel.rows["kind"][1].isVisibleTo(panel.form) and "kindEn" not in panel.rows
+    places.rows[2]["attributes"]["KIND"] = "湾"  # 長浦: a 種類 not in the list
+    places.rows[0]["attributes"]["KIND_EN"] = "Sea"
+    config = config_of(tmp_path)
+    config["namedAreas"] = {"url": PLACES, "categories": CATEGORIES,
+                            "kinds": [{"name": "海域", "en": "Sea area"}, {"name": "港", "en": "Port"}, "施設"]}
+    write_config(tmp_path, config)
+    p.api.reload_config()
+    assert p.api.problems == [], p.api.problems
+    assert wait_for(lambda: panel.book.list is not None and not panel.book.loading)
+    panel.show_select.setCurrentIndex(panel.show_select.findData(org_areas_panel.SHOW_ALL))
+    panel.choose("NA-000101")
+    assert panel.rows["kind"][1].isVisibleTo(panel.form) and not panel.kind.isEditable()
+    assert [panel.kind.itemText(i) for i in range(panel.kind.count())] == ["（なし）", "海域", "港", "施設"]
+    assert panel.kind.currentIndex() == 0 and panel.kind_en.text() == ""
+    panel.kind.setCurrentIndex(panel.kind.findData("港"))
+    assert panel.kind_en.text() == "Port" and panel.save_button.isEnabled()
+    panel.save()
+    assert wait_for(lambda: not panel._saving and places.rows[1]["attributes"].get("KIND") == "港")
+    assert places.rows[1]["attributes"]["KIND_EN"] == "Port"
+    # A 種類 not in the list: shown as such and kept when not changed.
+    panel.choose("#3")
+    assert panel.kind.currentText() == "湾（設定にない）" and panel.kind.currentData() == "湾" and not panel.save_button.isEnabled()
+    panel.priority.setValue(10)
+    panel.save()
+    assert wait_for(lambda: not panel._saving and places.rows[2]["attributes"].get("PRIORITY") == 10)
+    assert places.rows[2]["attributes"]["KIND"] == "湾" and places.rows[2]["attributes"].get("KIND_EN") is None
+    # 種類の英語名をそろえる: 東京湾's "Sea" is not the list's.
+    assert wanted(panel.buttons["kindEn"]) and "（1 件）" in panel.buttons["kindEn"].text()
+    panel.align_kind_en(ask=False)
+    assert wait_for(lambda: not panel._saving and places.rows[0]["attributes"]["KIND_EN"] == "Sea area")
+    assert not wanted(panel.buttons["kindEn"])
+    # 参考情報の取り込みの「新しい地名」: the same list.
+    from mikage.core import reference_import as ri
+    from mikage.ui.new_area_dialog import NewAreaDialog
+
+    made = []
+    d = NewAreaDialog(panel.book, iface.mapCanvas(), iface, [ri.AreaLine(key="k", text="新港", rows=[0])], made.append,
+                      {"k": OrgArea(name="新港", kind="港", rings=box(139.7, 35.6, 139.8, 35.7)["rings"])})
+    assert not d.kind.isEditable() and [d.kind.itemText(i) for i in range(d.kind.count())] == ["（なし）", "海域", "港", "施設"]
+    assert d.kind.currentData() == "港"
+    d.kind.setCurrentIndex(d.kind.findData("施設"))
+    drafts, problems = d.drafts()
+    assert problems == [] and drafts["k"].kind == "施設"
+    d.close()
 
 
 def test_the_form_fits_a_narrow_dock(org):

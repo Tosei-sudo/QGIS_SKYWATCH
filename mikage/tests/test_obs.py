@@ -19,7 +19,8 @@ from mikage.core.obs.areas import (
 )
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.flows import (
-    ImageRef, carried_into, carry_overs, ends_of, flows, heading_text, match_candidates, next_name, outline_of, side_points, two_point,
+    ImageRef, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates, next_name, outline_of, side_points,
+    two_point,
 )
 from mikage.core.obs.geo import bearing, get_distance, offset
 from mikage.core.obs.model import (
@@ -109,6 +110,25 @@ class TestCarryOvers:
         assert (copy.object_id, copy.image_id, copy.image_name, copy.image_time, copy.created_at, copy.updated_at, copy.deleted_at, copy.activity) == \
             ("A", "d4", "d4.tif", day(4), day(30), day(30), None, "航行")
         assert copy.id != self.records[1].id
+
+    def test_tells_the_records_whose_place_was_carried_from_another_image(self):
+        # tsudo 2026-12-04: a record carried (継続・すべて継続) stands where the thing was in another image, not looked for here.
+        a1 = obs(object_id="A", image_id="d1", created_at=day(20))
+        a2 = carried_into(a1, ImageRef("d2", time=day(2)), day(21))
+        a3 = carried_into(a2, ImageRef("d3", time=day(3)), day(22))
+        # Put on its image by a person (clicked, dragged, measured): elsewhere, if only by a few centimetres.
+        a4 = replace(carried_into(a3, ImageRef("d4", time=day(4)), day(23)), lon=a1.lon + 3e-7)
+        # Carried into an earlier image (the thing seen later first): still the later record's place.
+        a0 = carried_into(a1, ImageRef("d0", time=day(1) - 3600000), day(24))
+        # Another thing at the same place.
+        b1 = obs(object_id="B", image_id="d2", created_at=day(25))
+        # The ones read back from a store: within a centimetre (its xy resolution).
+        a5 = replace(carried_into(a1, ImageRef("d5", time=day(5)), day(27)), lon=a1.lon + 5e-8, lat=a1.lat - 5e-8)
+        gone = replace(carried_into(a1, ImageRef("d6", time=day(6)), day(28)), deleted_at=day(29))
+        records = [a4, a3, b1, a2, a0, a1, a5, gone]
+        assert carried_places(records) == {a2.id, a3.id, a0.id, a5.id}
+        # The first record of a thing is its own, whatever is listed first.
+        assert carried_places([a1]) == set() and carried_places(reversed(records)) == {a2.id, a3.id, a0.id, a5.id}
 
 
 class TestNamesCsvAndConfig:

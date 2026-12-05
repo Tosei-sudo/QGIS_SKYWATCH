@@ -336,19 +336,23 @@ def test_the_records_made_before_are_moved_to_the_corrected_image(plugin, files)
     tool = p.geo_fix
     before = placement_of(layer)
     old = before.place(100, 80)
-    other_image = SimpleNamespace(id="z", deleted_at=None, image_id="other", image_file="", pixel_x=100.0, pixel_y=80.0, lon=old[0],
-                                  lat=old[1], recorded_by="tsudo")
+
+    def rec(id, **o):
+        return SimpleNamespace(**{"id": id, "object_id": f"thing-{id}", "created_at": 1, "deleted_at": None, "image_id": "sar.tif",
+                                  "image_file": "sar.tif", "pixel_x": 100.0, "pixel_y": 80.0, "lon": old[0], "lat": old[1],
+                                  "recorded_by": "tsudo", **o})
+
+    other_image = rec("z", image_id="other", image_file="")
     records = [
-        SimpleNamespace(id="a", deleted_at=None, image_id="sar.tif", image_file="sar.tif", pixel_x=100.0, pixel_y=80.0, lon=old[0], lat=old[1],
-                        recorded_by="tsudo"),
+        rec("a"),
         # Without its pixels: from where the file showed it.
-        SimpleNamespace(id="b", deleted_at=None, image_id="sar.tif", image_file="", pixel_x=None, pixel_y=None, lon=old[0], lat=old[1],
-                        recorded_by="TSUDO"),
-        SimpleNamespace(id="c", deleted_at=None, image_id="sar.tif", image_file="sar.tif", pixel_x=100.0, pixel_y=80.0, lon=old[0], lat=old[1],
-                        recorded_by="ito"),
-        SimpleNamespace(id="d", deleted_at=1, image_id="sar.tif", image_file="sar.tif", pixel_x=100.0, pixel_y=80.0, lon=old[0], lat=old[1],
-                        recorded_by="tsudo"),
+        rec("b", image_file="", pixel_x=None, pixel_y=None, recorded_by="TSUDO"),
+        rec("c", recorded_by="ito"),
+        rec("d", deleted_at=1),
         other_image,
+        # Carried (継続) from the image before, where the thing stood: the correction brings the image under it, it stays.
+        rec("e0", object_id="ship", image_id="before", image_file="before.tif"),
+        rec("e", object_id="ship", created_at=2),
     ]
     moves_done = []
     book = SimpleNamespace(records=records, move_many=lambda moves: moves_done.append(dict(moves)) or SimpleNamespace(saved=list(moves), failed=0))

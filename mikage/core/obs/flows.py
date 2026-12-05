@@ -209,6 +209,44 @@ def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None
                    image_time=image.time, created_at=now, updated_at=now, deleted_at=None)
 
 
+#: How near (degrees, about 1 cm) a record is to an earlier one of its thing to stand at its place (継続 copies it).
+SAME_PLACE = 1e-7
+
+
+def carried_places(records: Iterable[Observation]) -> set[str]:
+    """
+    The ids of the records (not deleted) whose place was carried from another
+    image: the place of an earlier record of the same thing on another image
+    (「継続」「すべて継続」 copy it, carried_into), not found on this one. Their
+    pixel is where that place lies on their image as the person has lined it
+    up (位置ずらし・クイック幾何補正), found again when it is lined up anew
+    (tsudo 2026-12-04: 「継続のはこと実の画像がずれてたら、間違ったところに着く」).
+    A record placed on its image (clicked, moved, measured, an AI result) is
+    elsewhere: its pixel is where it was put on the picture.
+    """
+    return set(carried_from(records))
+
+
+def carried_from(records: Iterable[Observation]) -> dict[str, str]:
+    """{the id of a record whose place was carried (carried_places): the image it was carried from (the earliest record there)}."""
+    by_thing: dict[str, list[Observation]] = {}
+    for o in records:
+        by_thing.setdefault(o.object_id, []).append(o)
+    out: dict[str, str] = {}
+    for rows in by_thing.values():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda o: (o.created_at or 0, o.id))
+        for i, o in enumerate(rows):
+            if o.deleted_at is not None:
+                continue
+            e = next((e for e in rows[:i] if e.image_id != o.image_id and abs(e.lon - o.lon) <= SAME_PLACE
+                      and abs(e.lat - o.lat) <= SAME_PLACE), None)
+            if e is not None:
+                out[o.id] = e.image_id
+    return out
+
+
 @dataclass
 class MatchCandidate:
     """A thing recorded in other images that may be the one at a place (同一候補)."""

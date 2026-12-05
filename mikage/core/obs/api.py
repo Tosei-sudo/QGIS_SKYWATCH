@@ -26,7 +26,7 @@ from .book import ObservationBook
 from .flows import ObjectFlow, living, time_key
 from .geo import js_round
 from ..time_text import parse_time
-from .model import Observation, quantity_of
+from .model import Observation, quantity_of, read_kind_of
 from .report import ReportOptions
 from .scope import RecordQuery
 from .taxonomy import ALIAS_FIELD as _ALIAS, Taxon as _Taxon, find as _find, find_member as _find_member, kind_of, path_of, split_list as _split_list, within
@@ -54,7 +54,9 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         BASES, ExportContext, ExportFilter, ExportSettings, FENCE_SOURCES, items_of, PLACE_SOURCES, render, select_records,
         settings_for,
     )
-    from .flows import CarryOver, ends_of, flow_of, flows, heading_text, MatchCandidate, now_ms, outline_of, side_points, two_point
+    from .flows import (
+        CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, now_ms, outline_of, side_points, two_point,
+    )
     from .geo import bearing, get_distance, km_text
     from .glossary import Glossary, load_glossary, NO_GLOSSARY, Suggestion, Variant
     from .image_time import image_time
@@ -93,17 +95,22 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .alerts import (
         AlertItem, OBJECT_LAYERS, select as alert_select, write_file as alert_write_file, build_lines, earlier_query, history_query,
         layer_key_problems, load_rules, manual_items, name_places, new_batch as new_alert_batch, object_keys, report_text,
-        reported_ids, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
+        reported_ids, reported_times, corrected as alert_corrected, score_note, uses_source, ITEM_BUILDING_CHANGE, ranked as alert_ranked,
     )
     from .alert_buildings import change_items as alert_change_items, pick_changes as alert_pick_changes
     from .alert_sensors import (
         forget_satellite_rows, needs as alert_sensor_needs, read_sensors as alert_read_sensors, sensor_note as alert_sensor_note,
     )
     from .assignments import (
-        DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, own_row, roots_by_person,
-        work_state,
+        DONE, UNWORKED, roots_text as assignment_roots_text, holder_of, holders_of, is_shared, is_stale, open_elsewhere, own_row,
+        roots_by_person, TakenError, work_state,
     )
-    from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, continuations
+    from .self_check import CHECK_LABELS, CheckResult, CheckSettings, Finding as CheckFinding, check_image, conflicts_with
+    from . import reviews
+    from .review_flow import superseded as reviews_superseded
+    from .stores import ReviewTaken
+    from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, class_relation, continuations
+    from . import lineup
     from .export import file_name_of
     from .handover import (
         HOUR_MS, HandoverData, handover_text, write_file as handover_write_file, keep_memo, last_memo, open_requests,
@@ -179,6 +186,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "quantity": quantity_of(o) or None, "buildingId": o.building_id or "",
         # 分類 ID and 個体 ID (core/obs/class_ids.py, 2026-12-01): empty when not kept.
         "classId": o.class_id or "", "memberId": o.member_id or "",
+        # 判読の種別 (2026-12-05): the kind as read in that image (`kind` is the thing's, 同定).
+        "readKind": read_kind_of(o),
         # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, angle, value}], those said (angle: from the thing's front).
         "parts": [p.to_json() for p in o.parts],
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
@@ -594,7 +603,7 @@ __all__ = [
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
-    "bearing", "box_ring", "build_mail", "Cancelled", "CarryOver", "CheckedArea", "children_of", "class_by_name", "clean",
+    "bearing", "box_ring", "build_mail", "Cancelled", "carried_places", "CarryOver", "CheckedArea", "children_of", "class_by_name", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",
@@ -604,7 +613,7 @@ __all__ = [
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
     "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "classes_up", "OfflineObservationStore", "OutboxDrafts",
     "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
-    "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
+    "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
     "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
@@ -613,11 +622,11 @@ __all__ = [
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
     "HandoverData", "IMAGE_TIME_ORIGINS", "ImageRow", "MineFilter", "OBJECT_LAYERS", "SATELLITE_ORIGINS",
     "SimilarFound", "SizeCandidate", "size_candidate_text", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
-    "changed_by_other", "continuations", "file_name_of", "gray_of", "half_sizes", "handover_text",
+    "changed_by_other", "class_relation", "continuations", "lineup", "file_name_of", "gray_of", "half_sizes", "handover_text",
     "earlier_query", "handover_write_file", "history_query", "holder_of", "holders_of", "is_shared", "keep_memo", "last_memo",
     "layer_key_problems", "load_rules", "manual_items", "mine_roots_text", "mine_select", "name_places", "new_alert_batch",
     "object_keys",
-    "observer_names", "open_requests", "own_row", "report_text", "reported_ids", "root_of", "roots_by_person",
+    "observer_names", "open_requests", "own_row", "is_stale", "open_elsewhere", "TakenError", "CHECK_LABELS", "CheckResult", "CheckSettings", "CheckFinding", "check_image", "conflicts_with", "reviews", "reviews_superseded", "ReviewTaken", "report_text", "reported_ids", "reported_times", "alert_corrected", "root_of", "roots_by_person",
     "score_note", "since_of", "uses_source", "work_state",
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
     "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",

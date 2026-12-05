@@ -20,7 +20,7 @@ def setup(value=URL):
 
 
 def test_the_roles_and_their_codes():
-    assert [r.code for r in roles.ROLES] == ["PLANNER", "REQUESTER", "OBSERVER", "INTERPRETER", "TRAINER", "INSTRUCTOR", "ADMIN"]
+    assert [r.code for r in roles.ROLES] == ["PLANNER", "REQUESTER", "OBSERVER", "INTERPRETER", "REVIEWER", "TRAINER", "INSTRUCTOR", "ADMIN"]
     assert roles.clean_codes(["admin", " observer ", "NOPE", 3, "OBSERVER"]) == ["OBSERVER", "ADMIN"]
     assert roles.codes_of(["管理者", "画像判読", "夜間当番"]) == ["INTERPRETER", "ADMIN"]
     assert roles.names_of(["ADMIN", "PLANNER"]) == ["撮像計画の担当", "管理者"]

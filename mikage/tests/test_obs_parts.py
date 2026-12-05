@@ -484,7 +484,7 @@ def test_the_export_has_them_as_a_list_in_json_and_a_line_in_csv():
 
     records = [obs(id="r1", parts=(PartValue("boom", "ブーム", "起立", 45.0),)), obs(id="r2", object_id="B")]
     data = json.loads(render(items_of(records), ExportContext(settings_for(None).format("標準（JSON）"), ExportFilter(), 0)).text)
-    assert list(data[0])[-1] == "PARTS"
+    assert list(data[0])[-3:] == ["PARTS", "READ_KIND", "REVIEW_STATE"]
     assert data[0]["PARTS"] == [{"id": "boom", "name": "ブーム", "state": "起立", "angle": 45.0}] and data[1]["PARTS"] == []
     own = ExportFormat("自分の", "csv", [ExportColumn("OBS_ID", "id"), ExportColumn("PARTS", "parts")])
     text = render(items_of(records), ExportContext(own, ExportFilter(), 0)).text

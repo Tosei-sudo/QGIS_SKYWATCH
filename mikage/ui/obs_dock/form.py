@@ -51,6 +51,8 @@ class FormPart:
         self.form_measure = None
         self.pending = (lon, lat, editing, source)
         self.picked = None
+        # Kept every few seconds while open (QGIS closed half way: ui/obs_dock/ownership.py).
+        self._start_backup()
         #: The image the form is about (its record goes there, asked about when the image changes: _keep_typing).
         self._form_image = self.book.current
         self._draft_id = ""
@@ -230,6 +232,7 @@ class FormPart:
         self.pending = None
         self.picked = None
         self._form_image = None
+        self._stop_backup()
         self.form.hide()
         self._release_form()
         self.many.render()
@@ -275,6 +278,10 @@ class FormPart:
             return
         if not self._parts_readable():
             self._show_form_tab(self.parts_editor)
+            return
+        # Saved on one's own 担当 of the image (taken now; one's 担当 on another image closed first: the form waits).
+        if image is None and not self.owns(target, lambda: self.submit(present, unseen, target) if self.pending is not None else None,
+                                           records=[editing] if editing is not None else ()):
             return
         values = self.form_values()
         draft = self._draft_id

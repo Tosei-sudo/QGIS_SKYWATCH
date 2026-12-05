@@ -33,7 +33,7 @@ from ..core.obs.api import (
     FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
     store_sets,
 )
-from ..qgis_io import settings
+from ..qgis_io import settings, shift_io
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.listed_layers import ListedLayers
@@ -62,6 +62,7 @@ from .obs_tool import ObservationTool
 from .row_buttons import RowButtons
 from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
+from .obs_dock.lineup import LineupPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
 from .obs_dock.building import BuildingPart
@@ -74,12 +75,13 @@ from .obs_dock.table import TablePart
 from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
+from .obs_dock.ownership import OwnershipPart
 from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
-        DraftsPart, ViewPart, OverlayPart, PluginDock):
+        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -140,6 +142,7 @@ class ObservationDock(
         self.catalog: Optional[Callable[[], Any]] = None
         #: 「自分の記録」 (ui/my_records_dialog.py), made when first opened.
         self._my_records = None
+        self._reviews_dialog = None
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
@@ -217,6 +220,13 @@ class ObservationDock(
         self._refreshed_at = 0.0
         self._refresh_timer = QTimer(self)
         self._refresh_timer.timeout.connect(lambda: self.refresh(force=True))
+        # An image lined up anew (位置ずらし・クイック幾何補正): the pixels of the records carried into it follow (follow_lineups).
+        self._lineup_layers: set[str] = set()
+        self._lineup_seen: dict[int, set[str]] = {}
+        self._lineup_timer = QTimer(self)
+        self._lineup_timer.setSingleShot(True)
+        self._lineup_timer.timeout.connect(self.follow_lineups)
+        shift_io.signals().moved.connect(self._image_lined_up)
         self.reset_stores()
         self.assignment_bar.reset()
 
@@ -304,6 +314,8 @@ class ObservationDock(
 
         self.assignment_bar = AssignmentBar(self)
         b.addWidget(self.assignment_bar)
+        # One's 担当 left open by a QGIS closed half way: shown once they are read (tsudo 2026-12-05).
+        self.assignment_bar.changed.connect(self._assignments_read)
         # 画像の評価 under it (the settings file's imageReviews): whether the image can be used, per named area. A line
         # of its own: beside 分担 in a narrow dock, the names of those holding the image were cut.
         from .review_bar import ReviewBar
@@ -461,12 +473,18 @@ class ObservationDock(
         emphasize(self.carry_all_button, LIGHT)
         self.absent_all_button = self._button(tr("すべて消失"), tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
                                               self.absent_all)
+        # 自動位置補正 (tsudo 2026-12-05): the image moved under the things of the images before (ui/obs_dock/lineup.py).
+        self.lineup_button = self._button(tr("自動位置補正"), tr(
+            "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
+            "補正基準: 前後の画像のモノと AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
+            "戻すにはメッセージの「元に戻す」"), self.auto_lineup)
         self.absent_inside_button = self._button("", tr("確認範囲内で記録のない前後の画像のモノを、この画像での消失として一括記録"), self.absent_inside)
         self.unseen_inside_button = self._button("", tr("不可範囲内で記録のない前後の画像のモノを、この画像で「不可」として一括記録"),
                                                  self.mark_unseen)
         row.addWidget(self.carry_label, 1)
         row.addWidget(self.carry_all_button)
         row.addWidget(self.absent_all_button)
+        row.addWidget(self.lineup_button)
         b.addLayout(row)
         row = QHBoxLayout()
         row.addStretch(1)
@@ -947,9 +965,25 @@ class ObservationDock(
         more.addRow(tr("組織"), self.flow_org)
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
+        # 同定 (tsudo 2026-12-05, 判読と同定): a kind changed here is what the thing was found out to be, written back on its
+        # records (each keeps its 判読の種別); why (根拠) and how sure (確度) are kept with it.
+        self.identify_basis = QLineEdit()
+        self.identify_basis.setPlaceholderText(tr("例: 光学画像で艦番号を確認"))
+        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（同定の記録に残る）"))
+        self.identify_confidence = QComboBox()
+        self.identify_confidence.setToolTip(tr("同定の確度（記録ごとの判読の確度とは別）"))
+        more.addRow(tr("同定の根拠"), self.identify_basis)
+        more.addRow(tr("同定の確度"), self.identify_confidence)
+        # 判読と矛盾: records of the thing read as another branch than the kind typed.
+        self.identify_warning = plain_label(QLabel())
+        self.identify_warning.setWordWrap(True)
+        self.identify_warning.setStyleSheet("color: #b45309;")
+        self.identify_warning.hide()
+        more.addRow(self.identify_warning)
         more.addRow(tr("同一のモノとして統合"), self.merge_select)
         actions = QHBoxLayout()
-        actions.addWidget(self._button(tr("名前・種別の変更"), tr("このモノのすべての記録の名前・種別を上の値に変える"), self._rename_chosen))
+        actions.addWidget(self._button(tr("名前・種別の変更"), tr("このモノのすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
+                                       self._rename_chosen))
         actions.addWidget(self._button(tr("統合"), tr("このモノの記録を、選んだ統合先のモノの記録にする（同じモノを別々に記録していたとき）"),
                                        self._merge_chosen))
         actions.addWidget(self._button(tr("範囲へ移動"), tr("このモノの記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self._chosen_flow())))
@@ -1214,6 +1248,9 @@ class ObservationDock(
         elif sending:
             self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの返事待ち）。そのまま記録を続けられる").format(n=sending))
         self.offline_note.setVisible(down or bool(n) or bool(sending))
+        if not down:
+            # Back online: the images recorded on meanwhile taken (分担), then their 担当 shown to be closed.
+            self.back_online()
 
     def say(self, message: str) -> None:
         if self.book is not None:
@@ -1457,6 +1494,9 @@ class ObservationDock(
 
         def after(_r) -> None:
             self.refresh_reported()
+            # A form being typed when QGIS closed half way: kept as a record not saved (tsudo 2026-12-05).
+            if book is self.book:
+                self.restore_backup()
             for f in self._after_read.pop(key, []):
                 f()
 
@@ -1630,6 +1670,8 @@ class ObservationDock(
         records = self.selected_records() if records is None else records
         if book is None or not records:
             return None
+        if not self.owns(self.image_of_records(records), lambda: self.remove_selected(records, ask), records=records):
+            return None
         if ask and not self.ask_remove(records):
             return None
         ids = [o.id for o in records]
@@ -1647,11 +1689,13 @@ class ObservationDock(
                              (self.iface.currentLayerChanged, self._layer_chosen), (self.canvas.extentsChanged, self._extent_changed),
                              (self.context.configChanged, self.reset_stores), (self.context.configChanged, self.assignment_bar.reset),
                              (self.context.configChanged, self.review_bar.reset),
-                             (self.context.configChanged, self.reference_line.reset)):
+                             (self.context.configChanged, self.reference_line.reset),
+                             (shift_io.signals().moved, self._image_lined_up)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
+        self._lineup_timer.stop()
         self.footprints.close()
         if self._alerts is not None:
             try:
