@@ -462,6 +462,7 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         for m in c.modes:
             m.set_kind(config.satellite_kinds, c.sar_pattern)
     problems.extend(kind_problems(config))
+    problems.extend(review_problems(config))
     # 建物台帳: 見通し reads the ledger's tables (its own keys for what the ledger leaves out).
     config.sight = sight_with_buildings(config.sight, config.buildings)
     # 練習モードだけのカタログ: aside (tsudo 2026-11-23).
@@ -486,6 +487,18 @@ def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[Bui
     base = sight if sight is not None else SightSettings()
     return replace(base, footprints=buildings.ledger, buildings3d=buildings.three_d, area_links=buildings.area_links,
                    openings=buildings.openings)
+
+
+def review_problems(config: PluginConfig) -> list[str]:
+    """
+    確認の流れ without 分担: records are 作業中 until their 担当 is 完了
+    (「点検…」), so a store with `reviews` needs `assignments` (else they
+    would stay 作業中, unreported as sure and left out of 書き出し).
+    """
+    if config.assignments is not None:
+        return []
+    return [f"observationStores[{i}].reviews は assignments（分担）といっしょに指定（記録は担当の完了で確認待ちになる）"
+            for i, st in enumerate(config.observation_stores) if st.reviews is not None]
 
 
 def kind_problems(config: PluginConfig) -> list[str]:

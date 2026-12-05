@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import (
     QRadioButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core.obs.api import record_import as ri
+from ..core.obs.api import is_mine, record_import as ri
 from ..qgis_io import record_import_io
 from ..qgis_io.tasks import error_text
 from .docks import ask_no, plain_label
@@ -313,7 +313,16 @@ class RecordImportDialog(QDialog):
         def failed(message: str) -> None:
             self._finish(self.tr("保存できない: {m}").format(m=message))
 
-        result = self.dock.do(self.tr("観測記録の一括取り込み"), lambda b: ri.apply(b, planned), after, watch=True, failed=failed)
+        # 確認の流れ: the images recorded on 確認待ち at once (the dry run was their 点検), then their 担当 完了 (after).
+        names = self.dock.my_names()
+        areas_for = self.dock.review_areas_for(book) if book is not None and book.reviews is not None else None
+
+        def run(b):
+            outcome = ri.apply(b, planned)
+            ri.submit_imported(b, outcome, lambda n: is_mine(n, names), areas_for)
+            return outcome
+
+        result = self.dock.do(self.tr("観測記録の一括取り込み"), run, after, watch=True, failed=failed)
         return result is not None or self._running
 
     def _finish(self, text: str) -> None:

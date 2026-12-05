@@ -237,9 +237,12 @@ class ReviewDialog(QDialog):
             return ""
         lines = []
         if r.kind == rv.IDENTIFY:
-            before = (r.before.get(r.object_id) or {}).get("kind", "")
+            was = r.before.get(r.object_id) or {}
+            before = was.get("kind", "")
             now = records[0].kind if records else ""
             lines.append(self.tr("同定: {a} → {b}").format(a=before or "（なし）", b=now or "（なし）"))
+            if was.get("name") is not None:
+                lines.append(self.tr("名前: {a} → {b}").format(a=was["name"] or "（なし）", b=(records[0].object_name if records else "") or "（なし）"))
             reads = sorted({read_kind_of(o) for o in records})
             if reads:
                 lines.append(self.tr("判読の種別: {k}").format(k="・".join(reads)))
@@ -344,10 +347,34 @@ class ReviewDialog(QDialog):
             self._act(self.tr("変更前に戻す"), lambda b: b.undo_review(r), self.tr("変更前に戻した: {l}").format(l=r.label))
 
     def open_image(self) -> None:
-        first = next((o for o in self.rows if o.image_id == (self.chosen.image_id if self.chosen else "")), None)
-        if first is not None:
-            self.dock.go_to_record(first, quiet=True)
+        """「画像を開く」: the chosen review's image, the map on its first record there (its records not read yet: the image)."""
+        r = self.chosen
+        if r is None or not r.image_id:
+            return
+        first = next((o for o in self.rows if o.image_id == r.image_id), None)
+        self._show(r.image_id, r.image_name, first)
 
     def _record_clicked(self, row: int, _col: int) -> None:
         if 0 <= row < len(self.rows):
-            self.dock.go_to_record(self.rows[row], quiet=True)
+            o = self.rows[row]
+            self._show(o.image_id, o.image_name, o)
+
+    def _show(self, image_id: str, name: str, o) -> None:
+        """
+        An image of the review gone to, the map on the record `o` (None: the
+        image only). An image not open is opened (as 「自分の記録」 does: the
+        files of last time, else the catalog, else listed without its file),
+        tsudo 2026-12-05 「画像を開く」 only moved the map then. A 担当 with
+        one's records not 完了, or a form typed, asks first as ever.
+        """
+        book = self.dock.book
+        if book is None:
+            return
+        if not image_id or any(e.id == image_id for e in book.images):
+            if o is not None:
+                self.dock.go_to_record(o, quiet=True)
+            elif image_id and (book.current is None or book.current.id != image_id):
+                self.dock.go_to(image_id)
+            return
+        then = (lambda: self.dock.go_to_record(o, quiet=True)) if o is not None else None
+        self.dock.open_image(image_id, name, o.image_time if o is not None else None, then=then)

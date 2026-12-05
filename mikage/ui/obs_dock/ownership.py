@@ -393,9 +393,11 @@ class OwnershipPart:
             if book is None or book.reviews is None:
                 bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
                 return
-            # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails).
+            # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails);
+            # with them, the 作業中 ones nobody else works on any more (a 担当 handed over: review_flow.taken_over).
             names = self.my_names()
             areas_for = self.review_areas_for(book)
+            holders = bar.holders_now(x.image_id)
 
             def queued(reviews) -> None:
                 if reviews:
@@ -409,7 +411,7 @@ class OwnershipPart:
                     cancelled()
 
             self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
-                                                                areas_for), after=queued, failed=failed)
+                                                                areas_for, holders), after=queued, failed=failed)
 
         dialog.accepted.connect(finish)
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)

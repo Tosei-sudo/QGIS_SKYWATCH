@@ -281,6 +281,8 @@ class Held:
     #: A typed name of an individual not among the records read (name, kind, the record changed): which thing it
     #: is, looked for in the store when it is sent (send_held), not while the person waits.
     resolve: Optional[tuple] = None
+    #: 確認の流れ: the 訂正 of a sure record changed (review_flow._review_states), queued once it is saved.
+    corrections: list = field(default_factory=list)
 
 
 @dataclass
@@ -1479,7 +1481,7 @@ class ObservationBook(ReviewFlowPart):
         d = Draft(record, {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, present, editing.id if editing else "",
                   editing.updated_at if editing else None, source.id if source else "", now_ms(), "送信中")
         held = self._hold(record, d, kept.id if kept else "", (lon, lat, editing, source, values),
-                          f"{record.object_name}{what}を{'更新' if editing else '記録'}")
+                          f"{record.object_name}{what}を{'更新' if editing else '記録'}", corrects=editing is not None)
         if resolve:
             held.resolve = (values.object.strip(), kind_of(path_of(values.kind)), editing)
         return held
@@ -1518,15 +1520,23 @@ class ObservationBook(ReviewFlowPart):
         self._say(f"{len(out)} のモノを不可として記録（送信中）")
         return out
 
-    def _hold(self, record: Observation, draft: Draft, replaces: str, form: Optional[tuple], done: str) -> Held:
+    def _hold(self, record: Observation, draft: Draft, replaces: str, form: Optional[tuple], done: str,
+              corrects: bool = False) -> Held:
         by = self.observer()
         with self.lock:
             listed = {o.id: o for o in self.records}
             prev = self._held.get(record.id) or self._flight.get(record.id)
         record = replace(record, updated_by=by) if record.id in listed else replace(record, recorded_by=by, updated_by=by)
         record = self._named(self._placed(_counted([record])))[0]
+        before = prev.before if prev is not None else listed.get(record.id)
+        corrections: list = []
+        if self.reviews is not None:
+            # 確認の流れ as _save_records has it (a new one 作業中, a sure one changed by a person a 訂正), against the
+            # record as listed before it was held (one being sent again: before the first): the queue once saved.
+            rows, corrections = self._review_states([record], corrects, {record.id: before} if before is not None else {})
+            record = rows[0]
         draft = replace(draft, record=record)
-        held = Held(record, prev.before if prev is not None else listed.get(record.id), draft, replaces, form, done)
+        held = Held(record, before, draft, replaces, form, done, corrections=corrections)
         with self.lock:
             self._held[record.id] = held
             self.records = merged(self.records, [record])
@@ -1664,6 +1674,9 @@ class ObservationBook(ReviewFlowPart):
             self._say(out.lost[0][1] + (f"（ほか {len(out.lost) - 1} 件も送信待ちに保管）" if len(out.lost) > 1 else ""))
         elif out.saved:
             self._say(batch[0].done if len(out.saved) == 1 else f"{len(out.saved)} 件を記録")
+        corrections = [c for h in batch if h.record.id in saved for c in h.corrections]
+        if corrections:
+            self._queue_corrections(out.saved, corrections)
         return out
 
     def keep_typed(self, image: ObservedImage, lon: float, lat: float, values: FormValues, editing: Optional[Observation] = None,
@@ -2059,13 +2072,15 @@ class ObservationBook(ReviewFlowPart):
             return False
         now = now_ms()
         mine = [o for o in self.records if o.object_id == object_id]
-        before = flow_of(living(mine)).kind if living(mine) else ""
+        was = flow_of(living(mine)) if living(mine) else None
+        before = was.kind if was is not None else ""
         identified = kind is not None and path_of(kind) != path_of(before)
         rows = [replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
                         updated_at=now)
                 for o in mine]
         done = f"「{name}」を「{kind}」と同定（記録 {len(rows)} 件）" if identified else f"モノの名前を「{name}」に変更"
-        if self._save_records(rows, done) is None:
+        # A 同定 is reviewed once, as a 同定 (below); a name changed alone is a 訂正 of the sure records (確認の流れ).
+        if self._save_records(rows, done, corrects=not identified and queue) is None:
             return False
         if identified:
             from .. import audit
@@ -2073,7 +2088,8 @@ class ObservationBook(ReviewFlowPart):
             audit.record("edit", "identify", name, count=len(rows),
                          detail={"objectId": object_id, "from": before, "to": kind, "basis": basis.strip(), "confidence": confidence.strip()})
             if queue:
-                self._queue_identify(object_id, living(rows), before, kind, basis.strip(), confidence.strip())
+                self._queue_identify(object_id, living(rows), before, kind, basis.strip(), confidence.strip(),
+                                     was.name if was is not None and was.name != name else None)
         return True
 
     def merge(self, source: str, into: str) -> bool:
@@ -2091,7 +2107,8 @@ class ObservationBook(ReviewFlowPart):
         rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
                         updated_at=now)
                 for o in self.records if o.object_id == source]
-        return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合") is not None
+        # Sure records made another thing's: a 訂正 (確認の流れ; 「変更前に戻す」 makes them their own thing again).
+        return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合", corrects=True) is not None
 
     def carry(self, object_id: str, present: bool = True, unseen: str = "", **changes: Any) -> Optional[Observation]:
         """Records a carried-over thing in this image: still there (with changes), gone, or 不可 (`unseen`: why)."""

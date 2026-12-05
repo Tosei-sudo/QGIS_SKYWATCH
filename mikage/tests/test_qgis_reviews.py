@@ -182,3 +182,62 @@ def test_an_assignment_on_an_image_not_read_is_not_given_back_with_ones_records(
     bar.give_back(bar.items[0], confirm=False, failed=failed.append)
     assert wait_for(lambda: failed)
     assert "自分の記録が 1 件あるので手放せない" in failed[0] and len(work.rows) == 1 and dock.records_read("OLD")
+
+
+def test_the_form_on_a_shared_store_sends_behind_reviewed_and_a_sure_record_changed_there_is_a_correction(bare, tmp_path):
+    # 不具合 (tsudo 2026-12-05 「すべての分岐操作を経由するチェック」): what the form sent behind the screen (送信中)
+    # skipped the states: a new record was taken as sure, a sure one changed made no 訂正.
+    p, iface, dock, _ = bare
+    records, reviews, work = _setup(p, dock, tmp_path)
+    assert dock.holds()
+    dock.set_active(True)
+    assert wait_for(lambda: any(r["attributes"]["ASSIGNEE"] == "田中" for r in work.rows))
+    dock.map_clicked(139.7, 35.6, None)
+    assert dock.form.isVisible()
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶")
+    dock._pick_activity("停泊")
+    dock.submit()
+    assert wait_for(lambda: len(records.rows) == 1 and not dock.book.sending_ids())
+    rid = records.rows[0]["attributes"]["OBS_ID"]
+    assert _state(records, rid) == "作業中"
+    dock.book._set_states({rid: DONE})
+    # Opened in the form and changed: a 訂正 with its values before, once the server took it.
+    dock.open_record(dock.book.record(rid))
+    assert dock.form.isVisible()
+    dock._pick_activity("航行")
+    dock.submit()
+    assert wait_for(lambda: len(reviews.rows) == 1 and not dock.book.sending_ids())
+    assert _state(records, rid) == WAITING
+    row = reviews.rows[0]["attributes"]
+    assert row["REVIEW_KIND"] == "訂正" and json.loads(row["BEFORE_VALUES"]) == {rid: {"activity": "停泊"}}
+
+
+def test_open_image_opens_the_reviews_image_when_it_is_not_open(bare, tmp_path):
+    # tsudo 2026-12-05 「画像を開くを押したときの挙動を実機で確認」: an image not open only moved the map (nothing opened).
+    p, iface, dock, _ = bare
+    records, reviews, work = _setup(p, dock, tmp_path)
+    o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    [r] = dock.book.submit_work("IMG1", "IMG1", lambda n: n == "田中")
+    dock.unlist_catalog_images(["IMG1"])
+    assert not any(e.id == "IMG1" for e in dock.book.images)
+    dock.catalog = None  # (no image catalog: listed without its file, as one no catalog has)
+    next(a for a in p.actions if a.objectName() == "SatObsReviews").trigger()
+    dialog = dock._reviews_dialog
+    assert wait_for(lambda: dialog.table.rowCount() == 1)
+    dialog.table.selectRow(0)
+    assert wait_for(lambda: dialog.records.rowCount() == 1)
+    dialog.open_button.click()
+    assert wait_for(lambda: dock.book.current is not None and dock.book.current.id == r.image_id)
+    assert dock.book.record(o.id) is not None
+
+
+def test_who_holds_an_image_is_read_again_for_the_completion(bare, tmp_path):
+    # A 担当 handed over: its 完了 takes the records of the one who handed it (review_flow.taken_over), as the table says now.
+    p, iface, dock, _ = bare
+    records, reviews, work = _setup(p, dock, tmp_path)
+    work.add({"IMAGE_ID": "IMG1", "IMAGE_NAME": "IMG1", "ASSIGNEE": "田中", "STATUS": "完了", "TAKEN_AT": 1, "DONE_AT": 2})
+    work.add({"IMAGE_ID": "IMG1", "IMAGE_NAME": "IMG1", "ASSIGNEE": "鈴木", "STATUS": "作業中", "TAKEN_AT": 3})
+    work.add({"IMAGE_ID": "IMG2", "IMAGE_NAME": "IMG2", "ASSIGNEE": "佐藤", "STATUS": "作業中", "TAKEN_AT": 3})
+    holders = dock.assignment_bar.holders_now("IMG1")
+    assert holders() == ["鈴木"]

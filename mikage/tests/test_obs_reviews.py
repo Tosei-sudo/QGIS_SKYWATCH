@@ -181,13 +181,15 @@ def test_identifying_a_thing_is_reviewed_once(world):
     a = book.submit(139.70, 35.60, FormValues(object="不明船", kind="船舶"))
     assert book.rename(a.object_id, "いずも", "船舶 > 護衛艦", basis="光学で確認", confidence="確定")
     [r] = [x for x in book.reviews.find() if x.kind == IDENTIFY]
-    assert (r.object_id, r.before, r.basis, r.confidence, r.record_ids) == (a.object_id, {a.object_id: {"kind": "船舶"}}, "光学で確認",
-                                                                             "確定", (a.id,))
+    # Its name before too (put back with the kind).
+    assert (r.object_id, r.before, r.basis, r.confidence, r.record_ids) == (a.object_id, {a.object_id: {"kind": "船舶", "name": "不明船"}},
+                                                                             "光学で確認", "確定", (a.id,))
     # The record's own state is its 判読's: not changed by the 同定.
     assert world.state(a.id) == WORKING
     sent_back = world.book("佐藤").return_review(world.book("佐藤").take_review(r), "根拠が弱い")
     assert book.undo_review(sent_back)
-    assert book.record(a.id).kind == "船舶" and len([x for x in book.reviews.find() if x.kind == IDENTIFY]) == 2
+    assert (book.record(a.id).kind, book.record(a.id).object_name) == ("船舶", "不明船")
+    assert len([x for x in book.reviews.find() if x.kind == IDENTIFY]) == 2
 
 
 def test_records_a_system_sends_wait_by_system_and_image(world):
