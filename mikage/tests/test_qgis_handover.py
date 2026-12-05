@@ -87,6 +87,13 @@ def test_dialog_lists_changes_state_and_hands_over(plugin):
     dialog.hand_over("佐藤", confirm=False)
     assert wait_for(lambda: work.rows[0]["attributes"]["ASSIGNEE"] == "佐藤")
     assert wait_for(lambda: "佐藤 さんが担当中" in dock.assignment_bar.label.text())
+    # Someone else's 完了: theirs, from 点検 (tsudo 2026-12-05: 抜け穴), not written from here.
+    assert wait_for(lambda: dialog.table.rowCount() == 1 and dialog.table.item(0, 2).text() == "佐藤")
+    dialog.table.selectRow(0)
+    dialog.status_select.setCurrentText("完了")
+    dialog.change_status(confirm=False)
+    assert "担当者（佐藤 さん）が「点検…」から" in dialog.status.text() and dialog.status_select.currentText() == "保留"
+    assert work.rows[0]["attributes"]["STATUS"] == "保留"
 
 
 def test_handover_memo_made_kept_and_read_next_time(plugin):
@@ -143,7 +150,7 @@ def test_the_buttons_ask_as_when_clicked(plugin, monkeypatch):
     assert wait_for(lambda: work.rows[0]["attributes"]["NOTE"] == "北側から")
     # Someone else's row: asked first, and left as it is on いいえ.
     dialog.table.selectRow(0)
-    dialog.status_select.setCurrentText("完了")
+    dialog.status_select.setCurrentText("保留")
     dialog.status_button.click()
     monkeypatch.setattr(handover_dialog.QInputDialog, "getText", staticmethod(lambda *a: ("佐藤", True)))
     dialog.hand_button.click()

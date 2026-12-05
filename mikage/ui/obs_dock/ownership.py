@@ -8,6 +8,12 @@ an image before its 完了 (core/obs/self_check.py). QGIS closed half way: at
 the next start one's 担当 still open are shown, and the form being typed
 comes back as a record not saved (保存できなかった観測記録).
 
+One's 担当 with one's records on it is not left (tsudo 2026-12-05 「担当をとって
+記録した場合はそこから離れられないような仕組みに」): another image chosen in any
+way (▶◀, the image list, the layer panel, the catalog, a record's image) takes
+the dock back to it and asks it closed first (点検して完了・ほかの人に渡す);
+then the dock goes on to the image asked for. Its image closed: asked too.
+
 Not under it: a store without the 分担 table (or `claimOnRecord: false`),
 changes over several images at once (一括編集 of many images, a thing's
 records removed), 判読の練習 (taken as before, nothing asked), what follows the classification or the image's own facts
@@ -30,7 +36,7 @@ from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
-from ..obs_check_dialog import BACK_ONLINE, GATE, START, CheckDialog, OpenWorkDialog
+from ..obs_check_dialog import BACK_ONLINE, GATE, LEAVE, START, CheckDialog, OpenWorkDialog
 
 #: How often (ms) the form being typed is kept (QGIS closed half way).
 BACKUP_MS = 5_000
@@ -130,6 +136,70 @@ class OwnershipPart:
 
         bar.claim(image, done, failed)
 
+    # ---- one's 担当 with one's records not left (tsudo 2026-12-05) ----------------------------
+
+    def work_to_finish(self, image) -> list:
+        """
+        One's 担当 not closed on images other than `image` with one's records
+        on them (of those read): what keeps the dock from going to `image`.
+        None under it: no 分担 table (or `claimOnRecord: false`), offline, 判読の練習.
+        """
+        bar = getattr(self, "assignment_bar", None)
+        if bar is None or image is None or bar.source is None or not getattr(bar.source, "claim_on_record", True) \
+                or bar.offline() or getattr(self, "exercise_store", None) is not None:
+            return []
+        return [x for x in bar.open_elsewhere(image) if self.own_records_on(x.image_id)]
+
+    def hold_to_work(self) -> bool:
+        """
+        The image recorded on changed (_went): with one's 担当 with records
+        open on another image, the dock goes back to it (when it is still
+        open or listed) and asks it closed first; once it is, on to the image
+        asked for. True when it went back (nothing else to do).
+        """
+        book = self.book
+        target = book.current if book is not None else None
+        rows = self.work_to_finish(target)
+        if not rows:
+            return False
+        back = next((i for x in rows for i in book.images if i.id == x.image_id), None)
+        if back is not None:
+            book.go_to(back.id)
+            self.choose_layer_of(book.current)
+            self.render()
+        self.say(self.tr("{name} の担当が完了していないため移れない（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        dialog = self.open_work_dialog()
+        if dialog is not None and dialog.why == LEAVE:
+            dialog.raise_()
+            dialog.activateWindow()
+        else:
+            target_id = target.id
+            self.ask_open_work(rows, LEAVE, target, lambda: self._move_on(target_id))
+        return back is not None
+
+    def _move_on(self, image_id: str) -> None:
+        """The 担当 closed: on to the image that was asked for (when still there)."""
+        book = self.book
+        if book is None or (book.current is not None and book.current.id == image_id):
+            return
+        self.go_to(image_id)
+
+    def image_left(self, was) -> None:
+        """
+        The image recorded on went from the project (its layers removed, its
+        listing ended) while one's 担当 with records on it is open: asked
+        closed (its image opened again from the window to go on).
+        """
+        if was is None or self.book is None or not self.isVisible():
+            return
+        if any(i.id == was.id for i in self.book.images):
+            return
+        rows = [x for x in self.work_to_finish(self.book.current) if x.image_id == was.id]
+        if not rows or self.open_work_dialog() is not None:
+            return
+        self.say(self.tr("{name} を閉じたが、担当が完了していない（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        self.ask_open_work(rows, LEAVE, self.book.current)
+
     # ---- one's 担当 not closed --------------------------------------------------------
 
     def ask_open_work(self, rows: list, why: str, image=None, again: Optional[Callable[[], Any]] = None) -> Optional[OpenWorkDialog]:
@@ -151,10 +221,26 @@ class OwnershipPart:
         return dialog
 
     def _count_or_read(self, image_id: str) -> Optional[int]:
+        return self.own_records_on(image_id) if self.records_read(image_id) else None
+
+    def records_read(self, image_id: str) -> bool:
+        """Whether one's records on an image can be counted: a local store, or a shared one's image read (open, or read for this)."""
         book = self.book
-        if book is not None and book.scoped and image_id not in getattr(self, "_read_images", set()):
-            return None
-        return self.own_records_on(image_id)
+        if book is None or not book.scoped or image_id in getattr(self, "_read_images", set()):
+            return True
+        return any(i.id == image_id for i in book.images) and not book.needs_around(image_id)
+
+    def read_records_of(self, image_id: str, then: Callable[[], None], failed: Callable[[str], None]) -> None:
+        """A shared store: the records of an image read (to count one's own: 手放す only without), then `then`."""
+        read = getattr(self, "_read_images", None)
+        if read is None:
+            read = self._read_images = set()
+
+        def after(_found) -> None:
+            read.add(image_id)
+            then()
+
+        self.do(self.tr("担当の画像の記録の取得"), lambda b: b.fetch(RecordQuery(image_ids=(image_id,))), after=after, failed=failed, read=True)
 
     def _read_for(self, rows: list, dialog: OpenWorkDialog) -> None:
         """A shared store: the records of those images read (to count one's own: 手放す only without)."""
@@ -285,6 +371,16 @@ class OwnershipPart:
         dialog = CheckDialog(result, self, show=self.show_finding)
         self._check_dialog = dialog
         bar = self.assignment_bar
+        after_done = then
+
+        def then() -> None:
+            # 完了 recorded: 「クリック記録」 off (管理 ▸ 設定, on unless turned off; tsudo 2026-12-05); what asked for the
+            # 完了 (a change on another image, a move) goes on after it.
+            if self.active and obs_prefs.stop_after_done():
+                self.set_active(False)
+                self.say(self.tr("{name} の担当を完了（クリック記録を止めた）").format(name=x.label))
+            if after_done:
+                after_done()
 
         def finish() -> None:
             note = dialog.note

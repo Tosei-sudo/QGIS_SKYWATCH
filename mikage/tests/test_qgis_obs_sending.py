@@ -33,8 +33,8 @@ AREA_FIELDS = ("AREA_ID", "IMAGE_ID", "IMAGE_NAME", "IMAGE_TIME", "KIND", "NOTE"
                "UNSEEN_REASON")
 
 
-def _shared(p, dock, tmp_path, fake, areas=False):
-    layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in FIELDS}))
+def _shared(p, dock, tmp_path, fake, areas=False, more=()):
+    layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in [*FIELDS, *more]}))
     store = {"label": "共有", "url": URL}
     if areas:
         fake.add_layer(AREAS, FakeLayer({n: "esriFieldTypeDate" if n.endswith(("_AT", "_TIME")) else "esriFieldTypeString"
@@ -234,3 +234,41 @@ def test_a_checked_area_whose_send_never_ran_is_not_left_sending(bare, monkeypat
     dock._submit_area()
     assert wait_for(lambda: len(fake.layers[AREAS].rows) == 1 and not dock.area_mode and not dock.book.areas_sending())
     assert len(dock.book.image_areas()) == 1
+
+
+def test_the_things_in_a_unseen_area_are_unseen_at_once(bare):
+    # tsudo 2026-12-05: 不可を送信中のとき、観測記録の方は結果を待たず不可にしてほしい.
+    p, iface, dock, tmp_path = bare
+    fake = SlowEsri()
+    layer = _shared(p, dock, tmp_path, fake, areas=True, more=("UNSEEN_REASON",))
+    dock.set_active(True)
+    for name, lon in (("あおば", 139.7), ("しらせ", 139.75)):
+        dock.map_clicked(lon, 35.6, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("車両")
+        dock.submit()
+    assert wait_for(lambda: len(layer.rows) == 2 and not dock.sending_ids() and not dock._running and not dock._queue)
+    dock.list_catalog_images([_listed("IMG2", 2)])
+    assert wait_for(lambda: dock.book.current.id == "IMG2" and not dock._running and not dock._queue)
+    fake.hold.clear()
+    dock.set_area_mode(True, unseen=True)
+    dock.map_clicked(139.69, 35.59, None)
+    dock.map_clicked(139.72, 35.62, None)
+    dock._submit_area()
+    # The area and the thing inside it (あおば) 不可 now, 送信中, while the server has not answered; しらせ (outside) not.
+    [o] = [o for o in dock.book.here() if o.unseen]
+    assert o.object_name == "あおば" and o.id in dock.sending_ids() and dock.book.areas_sending()
+    assert not dock.unseen_inside_button.isVisible()
+    fake.hold.set()
+    assert wait_for(lambda: len(layer.rows) == 3 and not dock.sending_ids() and not dock.book.areas_sending())
+    assert wait_for(lambda: not dock._running and not dock._queue)
+    assert [o.object_name for o in dock.book.here() if o.unseen] == ["あおば"]
+    # 「不可範囲内 n 件を不可に」 the same: しらせ in a 不可範囲 recorded later (a carried thing listed after) is held too.
+    fake.hold.clear()
+    dock.book.hold_area([[139.74, 35.59], [139.76, 35.59], [139.76, 35.61], [139.74, 35.61]], unseen="雲")
+    dock.render()
+    assert dock.unseen_inside_button.isVisible()
+    dock.unseen_inside_button.click()
+    assert sorted(o.object_name for o in dock.book.here() if o.unseen) == ["あおば", "しらせ"]
+    fake.hold.set()
+    assert wait_for(lambda: len(layer.rows) == 4 and not dock.sending_ids())

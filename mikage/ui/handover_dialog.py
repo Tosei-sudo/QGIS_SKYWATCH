@@ -295,6 +295,13 @@ class HandoverDialog(QDialog):
             # One's own 完了: 点検 first (tsudo 2026-12-05), 完了 from its window.
             self.dock.check_assignment(x, then=self.render_assignments)
             return
+        if status == DONE:
+            # Someone else's 完了 skipped their 点検 and left their records 作業中 (tsudo 2026-12-05: 抜け穴): theirs to close,
+            # or handed to oneself first.
+            self.status_select.setCurrentText(x.status)
+            self._say(self.tr("{name} の完了は担当者（{who} さん）が「点検…」から。代わりに閉じるなら「引き渡し」で自分に替えてから点検").format(
+                name=x.label, who=x.assignee or self.tr("（名前なし）")))
+            return
         if confirm and not self._mine_or_ask(x, self.tr("状態の変更")):
             return
         self._write(x, with_status(x, status, int(time.time() * 1000)), self.tr("{name}: {s}").format(name=x.label, s=status))

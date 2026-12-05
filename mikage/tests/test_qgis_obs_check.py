@@ -69,7 +69,11 @@ def test_nothing_found_finishes_with_enter(plugin):
 
 
 def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
-    """協業: recording on another image asks to close one's 担当 first (保留 is not closing); 手放す only without one's records."""
+    """
+    協業: one's 担当 with one's records is not left (tsudo 2026-12-05 「担当をとって記録した場合はそこから離れられない」):
+    another image chosen takes the dock back to it and asks it closed (保留 is not closing; 手放す only without one's
+    records); once 完了, on to the image asked for, 「クリック記録」 stopped (管理 ▸ 設定, on by default).
+    """
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path)
     p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
@@ -77,21 +81,60 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     dock.set_active(True)
     assert wait_for(lambda: _own_row(work, first.id) is not None)
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
-    dock.set_active(False)
     dock.book.list_image("A", "a.tif", None, None)
-    dock._went()
-    dock.set_active(True)
-    gate = dock.open_work_dialog()
-    assert gate is not None and not dock.active and [x.image_id for x in gate.rows] == [first.id]
-    assert "a.tif で記録する前に" in gate.lead.text()
+    assert not dock._went()
+    leave = dock.open_work_dialog()
+    assert dock.book.current.id == first.id and leave is not None and [x.image_id for x in leave.rows] == [first.id]
+    assert "a.tif に移る前に" in leave.lead.text() and leave.cancel_button.text() == "この画像に残る"
+    assert "完了していないため移れない" in dock.status.text()
+    # Every way of going: ▶◀ and the image list too (the window raised again, the dock kept on its image).
+    dock.step(1)
+    assert dock.book.current.id == first.id and dock.open_work_dialog() is leave
     # One's record is on it: not given back (it would stay 作業中 with nobody to finish it).
-    assert not gate.release_button.isEnabled() and "1 件" in gate.release_button.toolTip()
-    gate._do("check")
+    assert not leave.release_button.isEnabled() and "1 件" in leave.release_button.toolTip()
+    assert dock.active
+    leave._do("check")
     check = dock.check_dialog()
     assert check is not None
     check.accept()
-    # 完了 written: the window closes and the recording asked for starts, on the image taken now.
-    assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了" and not gate.isVisible())
+    # 完了 written: the window closes, the dock goes on to the image asked for, 「クリック記録」 stopped.
+    assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了" and not leave.isVisible())
+    assert wait_for(lambda: dock.book.current.id == "A" and not dock.active)
+
+
+def test_recording_goes_on_after_the_assignment_is_done_when_turned_off(plugin):
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path)
+    p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
+    assert dock.stop_after_done_check.isChecked() and obs_prefs.stop_after_done()
+    dock.stop_after_done_check.setChecked(False)
+    assert not obs_prefs.stop_after_done()
+    first = dock.book.current
+    dock.set_active(True)
+    assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.check_button.isVisible())
+    dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    dock.assignment_bar.check_button.click()
+    dock.check_dialog().accept()
+    assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了")
+    assert dock.active
+    dock.stop_after_done_check.setChecked(True)
+
+
+def test_an_assignment_without_ones_records_is_left_freely_and_given_back_at_the_next(plugin):
+    """Taken, nothing recorded: looking through the images stays free; recording on another asks it given back (手放す)."""
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path)
+    first = dock.book.current
+    dock.set_active(True)
+    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    dock.set_active(False)
+    dock.book.list_image("A", "a.tif", None, None)
+    assert dock._went() and dock.book.current.id == "A" and dock.open_work_dialog() is None
+    dock.set_active(True)
+    gate = dock.open_work_dialog()
+    assert gate is not None and "a.tif で記録する前に" in gate.lead.text() and gate.release_button.isEnabled()
+    gate._do("release")
+    assert wait_for(lambda: _own_row(work, first.id) is None and not gate.isVisible())
     assert wait_for(lambda: dock.active and _own_row(work, "A") is not None)
 
 
@@ -105,12 +148,13 @@ def test_handing_over_closes_it_too(plugin):
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.book.list_image("A", "a.tif", None, None)
     dock._went()
-    dock.carry_all()
     gate = dock.open_work_dialog()
-    assert gate is not None
+    assert gate is not None and dock.book.current.id == first.id
     gate.hand_chosen("佐藤")
     assert wait_for(lambda: work.rows[0]["attributes"]["ASSIGNEE"] == "佐藤" and not gate.isVisible())
-    # Then 「すべて継続」 goes on, on the image taken now.
+    # Then on to the image asked for; 「すべて継続」 there takes it.
+    assert wait_for(lambda: dock.book.current.id == "A")
+    dock.carry_all()
     assert wait_for(lambda: _own_row(work, "A") is not None)
 
 
@@ -187,3 +231,27 @@ def test_offline_the_work_goes_on_and_the_images_are_taken_when_back(plugin):
     assert wait_for(lambda: dock.open_work_dialog() is not None)
     dialog = dock.open_work_dialog()
     assert "オフラインの間" in dialog.lead.text() and {x.image_id for x in dialog.rows} == {first.id, "OLD"}
+
+
+def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
+    from qgis.core import QgsProject, QgsRasterLayer
+
+    from mikage.tests.test_qgis_alerts import geotiff
+
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path)
+    first = dock.book.current
+    dock.set_active(True)
+    assert wait_for(lambda: _own_row(work, first.id) is not None)
+    dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    dock.set_active(False)
+    # The next image opened from the catalog with 「前の画像を閉じる」: the first one's layer goes.
+    later = QgsRasterLayer(geotiff(tmp_path / "d2.tif", "2026-10-02T01:00:00Z"), "d2")
+    QgsProject.instance().addMapLayers([later])
+    QgsProject.instance().removeMapLayers(list(first.layer_ids))
+    assert wait_for(lambda: dock.open_work_dialog() is not None)
+    dialog = dock.open_work_dialog()
+    assert [x.image_id for x in dialog.rows] == [first.id] and "移る前に" in dialog.lead.text()
+    assert "閉じたが、担当が完了していない" in dock.status.text()
+    # Not open any more: 開く brings it back to go on (or 点検 / 渡す from here).
+    assert dialog.open_button.isEnabled() and not dialog.release_button.isEnabled()

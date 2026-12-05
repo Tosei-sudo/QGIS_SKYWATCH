@@ -1432,6 +1432,29 @@ class ObservationBook(ReviewFlowPart):
                   c.source.id, now_ms(), "送信中")
         return self._hold(record, d, "", None, f"{record.object_name} を{'継続' if present else '消失'}として記録")
 
+    def hold_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, area: Optional[CheckedArea] = None) -> list[Held]:
+        """
+        As mark_unseen, held as hold_carry is: the things carried over into a
+        不可範囲 (`area`: that one only, being sent) listed 不可 at once (送信中),
+        not when the store has answered (tsudo 2026-12-05 「不可を送信中のとき、
+        観測記録の方は結果を待たず不可にしてほしい」).
+        """
+        image = self.current
+        rows = [c for c in self.unseen_carried() if (only is None or only(c)) and (
+            area is None or covering_areas([area], image.id, c.source.lon, c.source.lat, "", unseen=True))] if image is not None else []
+        if image is None or not rows:
+            return []
+        now = now_ms()
+        made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="",
+                                           unseen=self.unseen_reason_at(c.source.lon, c.source.lat) or UNSEEN) for c in rows)
+        out = []
+        for record, c in zip(made, rows):
+            d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, False, "", None,
+                      c.source.id, now_ms(), "送信中")
+            out.append(self._hold(record, d, "", None, f"{record.object_name} を{unseen_label(record.unseen)}として記録"))
+        self._say(f"{len(out)} のモノを不可として記録（送信中）")
+        return out
+
     def _hold(self, record: Observation, draft: Draft, replaces: str, form: Optional[tuple], done: str) -> Held:
         by = self.observer()
         with self.lock:
