@@ -78,6 +78,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .tasks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 45%); gap: 4px 8px; align-items: center; }
 .tasks span { font-size: 12px; }
 .tasks span code, .tasks span em { color: var(--muted); font-size: 11px; margin-left: 4px; font-style: normal; }
+details.more { margin-top: 4px; }
+details.more > summary { cursor: pointer; font-size: 12px; color: var(--accent); width: max-content; }
+details.more > .inner { border-left: 2px solid var(--line); padding: 2px 0 4px 10px; margin: 4px 0 0 2px; }
+details.more .row { grid-template-columns: 180px minmax(0, 1fr); }
+details.more .roles { grid-template-columns: minmax(120px, 45%) minmax(0, 1fr); }
+details.more h4 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 6px 0 2px; }
+.fieldhelp { display: block; color: var(--muted); font-size: 12px; margin: 0 0 4px; }
 .pairs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 3px 6px; align-items: center; }
 .card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin: 10px 0; }
 .card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel2); border-radius: 8px; }
@@ -439,6 +446,25 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "deleted": "DELETED_AT",
    "unseen": "UNSEEN_REASON",
    "namedAreaObjectId": "NAMED_AREA_OBJECTID"
+  },
+  "observationAreas": {
+   "id": "AREA_ID",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "imageTime": "IMAGE_TIME",
+   "note": "NOTE",
+   "recordedBy": "OBSERVER",
+   "created": "CREATED_AT",
+   "updated": "UPDATED_AT",
+   "deleted": "DELETED_AT",
+   "unseen": "UNSEEN_REASON",
+   "satellite": "SATELLITE",
+   "aiSource": "SOURCE",
+   "aiLayer": "AI_LAYER",
+   "aiResultId": "AI_RESULT_ID",
+   "aiScore": "AI_SCORE",
+   "aiModel": "AI_MODEL",
+   "aiDetectedAt": "AI_DETECTED_AT"
   },
   "taxonomyTable": {
    "path": "PATH",
@@ -1504,6 +1530,96 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "none",
    "サインインなし"
   ]
+ ],
+ "preloadItems": [
+  [
+   "satellites",
+   "衛星カタログ"
+  ],
+  [
+   "requests",
+   "撮像依頼"
+  ],
+  [
+   "events",
+   "イベント"
+  ]
+ ],
+ "trainingMasters": [
+  [
+   "satellites",
+   "衛星"
+  ],
+  [
+   "taxonomy",
+   "分類体系"
+  ],
+  [
+   "places",
+   "地名"
+  ],
+  [
+   "eventKinds",
+   "イベントの種類"
+  ],
+  [
+   "glossary",
+   "備考の単語集"
+  ]
+ ],
+ "scoringItems": [
+  [
+   "find",
+   "見つける"
+  ],
+  [
+   "kind",
+   "種別"
+  ],
+  [
+   "activity",
+   "活動"
+  ],
+  [
+   "measure",
+   "測る"
+  ],
+  [
+   "change",
+   "変化"
+  ]
+ ],
+ "buildingStates": [
+  "使用中",
+  "建設中",
+  "解体済み",
+  "不明"
+ ],
+ "selfChecks": [
+  [
+   "twice",
+   "同じモノを 2 回"
+  ],
+  [
+   "overlap",
+   "ほかの人の記録と重なる"
+  ],
+  [
+   "unhandled",
+   "前の画像のモノが未処理"
+  ],
+  [
+   "unknownKind",
+   "分類にない種別"
+  ],
+  [
+   "readConflict",
+   "判読と矛盾"
+  ]
+ ],
+ "assignmentModes": [
+  "shared",
+  "exclusive"
  ]
 }
 </script>
@@ -1848,6 +1964,29 @@ const R = (k, l, roles, o = {}) => ({ k, t: "roles", l, roles, ...o });
 const M = (k, l, o = {}) => ({ k, t: "map", l, ...o });
 const I = (k, l, fields, o = {}) => ({ k, t: "items", l, fields, ...o });
 const O = (k, l, fields, o = {}) => ({ k, t: "object", l, fields, ...o });
+/**
+ * 表・レイヤーの指定（URL か { url, fields, where, … }）。roles: 役割と既定の属性名（K.roles.…。null で役割なし）、
+ * extra: その欄だけの設定の欄、where: false で絞り込みの欄を出さない、allowFalse: false（使わない）を選べるときの名前。
+ * URL だけなら文字列で、ほかも書けばオブジェクトで保存する。main: "path" はファイルのパス（{ path, … }）。
+ */
+const SRC = (k, l, roles, o = {}) => ({ k, t: "source", l, roles, ...o });
+/** 書き出すファイル（パスか { path, encoding, append }）。 */
+const FILE = (k, l, o = {}) => SRC(k, l, null, { main: "path", more: "文字コード・追記", extra: [
+  S("encoding", "文字コード（encoding）", K.encodings, { ph: "utf-8" }),
+  B("append", "追記する（append）", { help: "true: 同じファイルに書き足す。既定 false（上書き）" })], ...o });
+/** 文字か行の配列: 1 行なら文字列、2 行以上なら行の配列で保存する。 */
+const LINES = (k, l, o = {}) => ({ k, t: "lines", l, ...o });
+/** true（すべて）・false（なし）・選んだものの配列。items は [キー, 名前]。only: 選ぶだけ（配列だけ）。 */
+const PICK = (k, l, items, o = {}) => ({ k, t: "pick", l, items, ...o });
+/** "auto"（自動）・数・false（変えない）。 */
+const AUTO = (k, l, o = {}) => ({ k, t: "autoNumber", l, ...o });
+/** 画像ごとの補正の no data: 数・数の配列・{ auto: false, values }。 */
+const NODATA = { k: "noData", t: "noData", l: "no data（noData）" };
+/** ArcGIS のイメージサーバーのモザイクの方法（mosaicRule.mosaicMethod）。 */
+const MOSAIC_METHODS = [["esriMosaicNone", "esriMosaicNone（順番どおり）"], ["esriMosaicCenter", "esriMosaicCenter（中心が近いもの）"],
+  ["esriMosaicNadir", "esriMosaicNadir（直下に近いもの）"], ["esriMosaicNorthwest", "esriMosaicNorthwest（北西に近いもの）"],
+  ["esriMosaicLockRaster", "esriMosaicLockRaster（ID で決める）"], ["esriMosaicAttribute", "esriMosaicAttribute（属性の値）"],
+  ["esriMosaicSeamline", "esriMosaicSeamline（シームライン）"], ["esriMosaicViewpoint", "esriMosaicViewpoint（視点に近いもの）"]];
 /** タスクごとのモデル（textAssist.tasks）: tasks は [キー, 名前, 目安] の並び。選べるのは同じオブジェクトの models の名前。 */
 const TM = (k, l, tasks, o = {}) => ({ k, t: "taskModels", l, tasks, ...o });
 
@@ -1930,7 +2069,8 @@ const SPEC = [
         S("angleKind", "角度の種類", [["offNadir", "オフナディア角"], ["incidence", "入射角"], ["elevation", "仰角"]]),
         N("orbitHeight", "軌道高度（km）", { ph: "600" }),
         J("imagePatterns", "フォルダのレコードの画像（imagePatterns）", { ph: '{ "WV03": "_PAN\\\\.tif$", "*": "\\\\.tif$" }', help: "{ センサー名: 正規表現か配列, \"*\": … }、文字列か配列も可" }),
-        TJ("thumbnail", "サムネイル（thumbnail）", { ph: "https://ql.example/{id}.jpg?bbox={bbox} か { \"url\", \"width\", \"height\" }",
+        SRC("thumbnail", "サムネイル（thumbnail）", null, { ph: "https://ql.example/{id}.jpg?bbox={bbox}", more: "大きさ（width・height）",
+          extra: [N("width", "幅（画素）", { min: 1 }), N("height", "高さ（画素）", { min: 1 })],
           help: "新着画像のカードのサムネイルのアドレスのパターン（URL かファイルのパス）。{id}・{sensor}・{acquired:%Y%m%d@Asia/Tokyo}・{attr.属性名}・{xmin}…{bbox}・{center.lat}・{ur.lat:.6f}（四隅 ul・ur・lr・ll）・{bbox@3857}・{width}・{height}・{token}。大きさの既定は 270×200（縦 200）" }),
         I("footprintLayers", "写っている地物（footprintLayers）", [
           LABEL, URL_("フットプリントと重なる地物の名前をカードに出すレイヤー"),
@@ -1972,8 +2112,8 @@ const SPEC = [
     { key: "rasterSpeed", label: "地図の描画を速くする設定", doc: "地図の描画を速くする設定rasterspeed", help: "大きな画像の地図の描画が速くなるように、GDAL の読み込みのスレッドとブロックキャッシュをこの QGIS の中だけで設定し（起動のたび。環境変数で決めてあればそのまま）、QGIS のオプションのうち既定より遅い値のもの（並列描画・コア数・描画キャッシュ・早期リサンプリング）をプロファイルで 1 回だけ直す（各自が「設定…」の「地図の描画」で元に戻せる）。書かなければ使う。",
       field: O("rasterSpeed", "描画の設定", [
         B("enabled", "使う", { help: "既定 true" }),
-        TJ("gdalThreads", "GDAL の読み込みのスレッド", { ph: "auto", help: "auto（既定）= PC のコア数 − 1（2 未満なら変えない）。数（コア数）か false（変えない）" }),
-        TJ("gdalCacheMB", "GDAL のブロックキャッシュ（MB）", { ph: "auto", help: "auto（既定）= RAM の 10 %（最大 2048 MB。GDAL の既定 5 % より小さくはしない）。数（MB。RAM の半分まで）か false（変えない）" }),
+        AUTO("gdalThreads", "GDAL の読み込みのスレッド", { min: 1, unit: "コア", help: "自動（既定）= PC のコア数 − 1（2 未満なら変えない）" }),
+        AUTO("gdalCacheMB", "GDAL のブロックキャッシュ（MB）", { min: 1, unit: "MB", help: "自動（既定）= RAM の 10 %（最大 2048 MB。GDAL の既定 5 % より小さくはしない）。数は RAM の半分まで" }),
         B("qgisSettings", "QGIS のオプションを直す", { help: "既定 true。false で QGIS のオプションは変えない" }),
       ], { allowFalse: "何も変えない（false）" }) },
     { key: "localCopy", label: "手元にコピーして見る", doc: "手元にコピーして見るlocalcopy", help: "共有フォルダ（\\\\server\\… やネットワークドライブ）の大きな画像を開いたら、裏で手元の PC に丸ごとコピーし、終わったら手元から表示する（ピラミッドも手元のコピーから作り、書ければ共有フォルダの画像の隣にも置く）。書かなければ 300 MB 以上の画像を一時フォルダにコピー（QGIS を閉じたら消す）。",
@@ -1990,7 +2130,8 @@ const SPEC = [
       field: I("imageRules", "規則", [
         LABEL, T("match", "ファイル名（正規表現）", { req: true, ph: "^WV03_.*\\.tif$" }), B("caseSensitive", "大文字小文字を区別"),
         S("preset", "プリセット", K.presets), J("enhance", "補正（enhance）", { ph: '{ "contrast": 0.2, "autoStretch": { "lowPercent": 1 } }' }),
-        J("bands", "バンド（bands）", { ph: "[3, 2, 1]" }), J("noData", "no data", { ph: "0" }),
+        L("bands", "バンド（bands）", { ph: "3, 2, 1", mixed: true, single: true, help: "赤, 緑, 青 の 3 つか 1 つ（1 から数えた番号かバンド名）" }),
+        NODATA,
         S("complexImages", "複素 SAR の表示", [["dB", "dB"], ["amplitude", "amplitude"]], { ph: "設定ファイルの complexImages", falseLabel: "false（QGIS のまま I・Q）" }),
       ], { title: (it) => it.label || it.match }) },
     { key: "dem", label: "クイック幾何補正の標高（DEM）", doc: "クイック幾何補正", help: "クイック幾何補正で SAR 画像の地形の倒れ込み（高い所ほど衛星の側に写る）を直す標高。ArcGIS のイメージサーバー（…/ImageServer）なら画像の範囲だけを exportImage で読み、この PC（QGIS のプロファイル）に残す（同じ範囲は読み直さない）。標高ファイル（GeoTIFF など）でもよい。標高が海面からの高さならジオイド高を書く（画像の高さは楕円体から）。",
@@ -1998,12 +2139,18 @@ const SPEC = [
         T("url", "イメージサーバー", { ph: "https://gis.example/arcgis/rest/services/DEM/ImageServer", help: "…/ImageServer。サインインは signIn（なければ「設定…」の認証設定）" }),
         T("file", "標高ファイル", { ph: "\\\\server\\dem\\japan_dem.tif", help: "イメージサーバーの代わりに（url があれば url）" }),
         N("geoidHeight", "ジオイド高（m）", { min: -150, max: 150, ph: "0", help: "標高（海面から）に足して楕円体高にする値。日本ならおよそ 30〜40 m。0 なら足さない" }),
-        J("renderingRule", "ラスター関数（renderingRule）", { ph: '{ "rasterFunction": "None" }', help: "既定は None（サービスの値のまま。表示用の陰影などではなく標高の値）" }),
-        J("mosaicRule", "モザイクの決まり（mosaicRule）", { ph: '{ "mosaicMethod": "esriMosaicNone" }' }),
+        O("renderingRule", "ラスター関数（renderingRule）", [
+          T("rasterFunction", "ラスター関数の名前", { ph: "None", help: "既定は None（サービスの値のまま。表示用の陰影などではなく標高の値）" }),
+        ]),
+        O("mosaicRule", "モザイクの決まり（mosaicRule）", [
+          S("mosaicMethod", "モザイクの方法", MOSAIC_METHODS, { help: "重なった DEM のどれを使うか（サービスの既定のままなら未指定）" }),
+          T("where", "使う DEM の条件（where）", { ph: "Name = 'JAPAN_5M'" }),
+          L("lockRasterIds", "使うラスターの ID（lockRasterIds）", { numbers: true, ph: "12, 15", showIf: (it) => it.mosaicMethod === "esriMosaicLockRaster" }),
+        ]),
         N("maxSize", "最大の画素数（一辺）", { min: 256, max: 16384, ph: "4096", help: "画像の範囲を読む DEM の一辺の画素数の上限（細かすぎるサービスは粗くして読む）" }),
       ]) },
     { key: "imageCorrections", label: "クイック幾何補正の共有", doc: "クイック幾何補正", help: "クイック幾何補正で直した画像ごとの補正（目印の点・地形の補正・撮像方向）を残す Esri のテーブル（編集可、画像のファイル 1 つで 1 行）。書けば補正をみんなで共有し、だれが開いても補正した位置で表示する。書かなければ補正はその PC だけに残す。",
-      field: TJ("imageCorrections", "補正のテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_IMAGE_CORRECTION。役割: " + Object.entries(K.roles.imageCorrections).map(([k, v]) => `${k}（${v}）`).join("・") + "。必須は imageId（画像 ID）と points（目印の点）" }) },
+      field: SRC("imageCorrections", "補正のテーブル", K.roles.imageCorrections, { help: "TBL_IMAGE_CORRECTION。必須は imageId（画像 ID）と points（目印の点）" }) },
   ] },
   { group: "撮像計画・撮像依頼", keys: [
     { key: "satelliteKinds", label: "衛星の種別", doc: "撮像計画", help: "衛星の大分類（撮像計画・撮像依頼の衛星の一覧のいちばん上、依頼の種別）。並べた順に画面に出る。書かなければ 光学・SAR・IR。衛星がどの種別かは衛星カタログの種別の属性（fields.kind）で決め、名前と同じか match に当たる種別、どれにも当たらなければ match のない種別（既定は光学）。name が 光学・SAR・IR なら、書かない項目は組み込みの値。",
@@ -2029,7 +2176,7 @@ const SPEC = [
     { key: "satelliteAliases", label: "衛星名の対応表", doc: "衛星名の対応表satellitealiases", help: "衛星カタログの名前と画像カタログでの名前（WV03 など）の対応。対応表のデータは Esri のテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: I("satelliteAliases", "対応表", [LABEL, URL_("対応表のテーブル", "https://…/FeatureServer/2"), R("fields", "属性名", K.roles.satelliteAliases, { required: ["satellite", "alias"] }), WHERE]) },
     { key: "satelliteOutages", label: "衛星・システムの障害情報", doc: "衛星の障害情報satelliteoutages", help: "衛星の障害（理由・発生日時・復旧見込み・影響）と、システム（発注先）の受付停止・臨時の 1 日の上限を 1 件 1 行で置く Esri の編集できるテーブル。メニュー「撮像依頼」→「衛星・システムの障害情報…」で撮像計画の担当が登録し、撮像計画・撮像計画ファイル出力・上限シミュレーションの計算が影響を守る。障害そのものはテーブルに置き、ここにはテーブルと属性名だけを書く。",
-      field: TJ("satelliteOutages", "障害情報のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_SATELLITE_OUTAGE。役割: " + Object.entries(K.roles.satelliteOutages).map(([k, v]) => `${k}（${v}）`).join("・") }) },
+      field: SRC("satelliteOutages", "障害情報のテーブル（編集可）", K.roles.satelliteOutages, { help: "TBL_SATELLITE_OUTAGE" }) },
     { key: "groundStations", label: "地上局", doc: "撮像計画", help: "受信可能を判定する地上局。",
       field: I("groundStations", "地上局", [T("name", "名前", { req: true }), N("lon", "経度", { req: true }), N("lat", "緯度", { req: true }), N("minElevation", "最低仰角（°）", { ph: "5" })], { title: (it) => it.name }) },
     { key: "cloudForecast", label: "雲量予報", doc: "", ext: "docs/cloud-forecast-file.md", help: "既定は Open-Meteo。閉じたネットワークでは予報ファイル（file）か、いちばん新しいファイルを読むフォルダ（folder）。url・file・folder のどれか 1 つ。",
@@ -2090,10 +2237,16 @@ const SPEC = [
         N("refreshMinutes", "読み直しの間隔（分）", { min: 0.5, max: 1440, ph: "なし", help: "ほかの人の記録をこの間隔でも読み直す。書かなければ、画像の切り替え・記録を直すときだけ" }),
         L("kinds", "種別"), L("activities", "活動"),
         J("confidences", "確度", { ph: '["確実", { "label": "推定", "color": "#f59e0b", "en": "Probable" }]', help: "文字列か { label, color, note, en, ほかのキー }。en は英語の名前（通報の confidence.en）、ほかのキー（code など）は通報の confidence.code など" }), J("taxonomy", "分類の木（taxonomy）"),
-        TJ("areas", "不可範囲・誤検出のレイヤー", { ph: "URL か { \"url\", \"fields\", \"softDelete\" }" }),
-        TJ("taxonomyTable", "共有の分類テーブル", { ph: "URL か { \"url\", \"fields\", \"members\" }", help: "役割: " + Object.keys(K.roles.taxonomyTable).join("・") + "。members は既知の個体の別名・諸元の表（TBL_TAXONOMY_MEMBER。URL か { url, fields }。役割: " + Object.entries(K.roles.taxonomyMembers).map(([k, v]) => `${k}（${v}）`).join("・") + "）" }),
-        TJ("parts", "可動部の表", { ph: "URL か { \"url\", \"fields\" }", help: "記録の可動部（クレーンのブームの状態・向きなど）を 1 可動部 1 行で持つ編集できるラインレイヤー（TBL_OBS_PART。根元→先端の線）。書かなければ可動部は記録しない。役割: " + Object.entries(K.roles.observationParts).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("reviews", "確認の表", { ph: "URL か { \"url\", \"fields\", \"areaWhere\", \"clusterMeters\", \"bufferMeters\", \"skipKinds\", \"skipRecorders\" }", help: "観測記録の確認の流れ（TBL_OBS_REVIEW。確認待ちの一覧と確認の記録、記録のレイヤーとは別のテーブル）。書かなければ確認の流れは使わない。areaWhere: 確認の単位にする地名の SQL の条件（既定はすべて）、clusterMeters: 地名の外の記録を仮想の地域に寄せる距離（m、既定 3000）、bufferMeters: 仮想の地域を広げる幅（m、既定 500）、skipKinds・skipRecorders: 確認しない大分類・記録者。役割: " + Object.entries(K.roles.observationReviews).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("areas", "不可範囲・誤検出のレイヤー", K.roles.observationAreas, { where: false, help: "編集できるポリゴンレイヤー（記録と別のレイヤー）",
+          extra: [B("softDelete", "削除は印だけ（softDelete）", { help: "既定 true" })] }),
+        SRC("taxonomyTable", "共有の分類テーブル", K.roles.taxonomyTable, { where: false, extra: [
+          SRC("members", "既知の個体の表（members）", K.roles.taxonomyMembers, { where: false, help: "TBL_TAXONOMY_MEMBER。既知の個体の別名・諸元（分類のテーブルとは別のテーブル）" })] }),
+        SRC("parts", "可動部の表", K.roles.observationParts, { where: false, help: "記録の可動部（クレーンのブームの状態・向きなど）を 1 可動部 1 行で持つ編集できるラインレイヤー（TBL_OBS_PART。根元→先端の線）。書かなければ可動部は記録しない" }),
+        SRC("reviews", "確認の表", K.roles.observationReviews, { where: false, help: "観測記録の確認の流れ（TBL_OBS_REVIEW。確認待ちの一覧と確認の記録、記録のレイヤーとは別のテーブル）。書かなければ確認の流れは使わない", extra: [
+          T("areaWhere", "確認の単位にする地名（areaWhere）", { ph: "KIND IN ('港', '飛行場')", help: "地名のレイヤーへの SQL の条件。既定はすべての地名" }),
+          N("clusterMeters", "地名の外の記録を寄せる距離（m）", { min: 0, max: 100000, ph: "3000", help: "地名の外の記録を、この距離で仮想の地域にまとめる" }),
+          N("bufferMeters", "仮想の地域を広げる幅（m）", { min: 0, max: 100000, ph: "500" }),
+          L("skipKinds", "確認しない大分類", { ph: "車両, 雲" }), L("skipRecorders", "確認しない記録者", { ph: "ai-bot" })] }),
         TZ, STZ]) },
     { key: "localObservations", label: "ローカルの観測記録", doc: "観測記録", help: "false でローカルの GeoPackage を保存先にしない（observationStores だけ）。",
       field: B("localObservations", "ローカルを使う", { help: "既定 true" }) },
@@ -2104,7 +2257,7 @@ const SPEC = [
         N("probeSeconds", "復旧の確認間隔（秒）", { min: 5, ph: "30" }),
       ]) },
     { key: "preload", label: "先読み（起動直後に Esri の表を読む）", doc: "先読み", help: "QGIS の起動が終わったら、開いたときに初めて読む表を裏で読んでおく（開いたときに待たない）。true ですべて（既定）、false で先読みしない、一覧で選ぶ: satellites（衛星カタログ）・requests（撮像依頼）・events（イベント）。",
-      field: J("preload", "先読みするもの", { ph: 'true / false / ["satellites", "requests", "events"]', help: "既定 true（すべて）" }) },
+      field: PICK("preload", "先読みするもの", K.preloadItems, { noneLabel: "先読みしない（false）" }) },
     { key: "observationVocabulary", label: "観測記録の語彙", doc: "活動大分類ごとの切り替え", help: "分類の木・種別・活動・確度・諸元の項目。書かなければ既定の分類体系。",
       field: O("observationVocabulary", "語彙", [
         J("taxonomy", "分類の木", { ph: '[{ "name": "船舶", "activities": ["停泊", "航行"], "children": ["護衛艦", "貨物船"] }]' }),
@@ -2120,7 +2273,7 @@ const SPEC = [
         N("labelSize", "ラベルの大きさ（pt）", { min: 6, max: 36, ph: "12", help: "地図のモノの名前・活動・不可範囲の名前の文字の大きさ。6〜36、既定 12" }),
       ]) },
     { key: "glossary", label: "備考の単語集", doc: "備考の単語集glossary", help: "観測記録・不可範囲の備考に使う語を 1 語 1 行で置く Esri のテーブル（読むだけ）。備考を打っている間、打っている語の候補（よみ・表記ゆれからも）を出し、表記ゆれは欄の下に知らせて直せる。語はテーブルに置き、ここにはテーブルと属性名だけを書く。",
-      field: TJ("glossary", "単語集のテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_GLOSSARY。役割: " + Object.entries(K.roles.glossary).map(([k, v]) => `${k}（${v}）`).join("・") + "。必須は term（語）。variants（表記ゆれ）・reading（よみ）・kinds（大分類）はカンマ区切り" }) },
+      field: SRC("glossary", "単語集のテーブル", K.roles.glossary, { help: "TBL_GLOSSARY。必須は term（語）。variants（表記ゆれ）・reading（よみ）・kinds（大分類）はカンマ区切り" }) },
     { key: "textAssist", label: "文章の手伝い（この PC の生成 AI）", doc: "文章の手伝い小さな生成-aitextassist", help: "この PC で動く小さな生成 AI（ONNX Runtime GenAI のモデル。sarashina2.2 の 1B・3B の int4 など）で、文章の案を出す。モデルの一覧（models）に名前と置き場所を書き、タスクごとにどのモデルを使うかを選ぶ（tasks）。モデルを割り当てないタスクはボタンを出さない（使う人がモデルを選ぶ場面はない）。どのタスクも案を出すだけで、押すまで欄は変わらない。モデルは zip に入れず、置き場所を書く。読んでおくモデルは一度に 1 つ（別のモデルのタスクでは読み込み直しで数秒）。",
       field: O("textAssist", "文章の手伝い", [
         M("models", "モデルの一覧", { value: "auto", keyHelp: "名前（small・large など）", valueHelp: "置き場所か { \"path\", \"threads\", \"gpu\" }、サーバーなら { \"url\", \"model\" }", help: "置き場所は genai_config.json のあるフォルダ、その .zip、または .zip の URL。相対パスは設定ファイルのフォルダから。共有フォルダ・zip・URL は初回に QGIS のプロファイルへコピー（展開）。threads はスレッド数（0 でコア数 − 1、最大 8）。gpu は同じモデルを GPU 用（builder の -e dml）に変換したものの置き場所で、先にそれを読み、読めないか GPU で書けなければ path で動く。社内サーバーの生成 AI は { \"url\": \"https://…/v1\", \"model\": \"サーバーでのモデル名\", \"timeoutSeconds\": 300 }（OpenAI 互換の chat/completions。vLLM・llama.cpp の server など。QGIS の認証設定とプロキシを使う）" }),
@@ -2135,11 +2288,11 @@ const SPEC = [
       ]) },
     { key: "alertReports", label: "通報（注目の記録）", doc: "通報注目の記録alertreports", help: "注目の記録を区切り文字の 1 件 1 行の通報文に。条件（分類・活動・確度・ジオフェンス）と通報した記録は Esri に置き、ここには URL・属性名と、名前付きのフォーマット（複数）を書く。抽出した記録は重要度スコアの高い順。",
       field: O("alertReports", "通報", [
-        TJ("rules", "条件テーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "1 行 1 条件。役割: " + Object.entries(K.roles.alertRules).map(([k, v]) => `${k}（${v}）`).join("・") + "。なければ固定の条件に合う記録すべて" }),
-        TJ("geofences", "ジオフェンス", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "ポリゴンのレイヤー。役割: " + Object.entries(K.roles.alertGeofences).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("namedAreas", "地名（NamedArea）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "地名・施設名のポリゴンのレイヤー（なくてもよい）。役割: " + Object.entries(K.roles.alertPlaces).map(([k, v]) => `${k}（${v}）`).join("・") + "。記録を含むいちばん小さいものが項目 place（種類 placeKind、全部 places、管理番号 place.id）。10 分ごと・「抽出」で読み直す" }),
-        TJ("countries", "国", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "国のポリゴンのレイヤー（なくてもよい。領海・EEZ を含めれば海上の記録にも付く）。役割: " + Object.entries(K.roles.alertCountries).map(([k, v]) => `${k}（${v}）`).join("・") + "。記録を含むもの（重なればいちばん小さいもの）が項目 country（国コード）・countryName（国名）・countryName.en。10 分ごと・「抽出」で読み直す" }),
-        TJ("table", "通報テーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "通報した記録（1 記録 1 行）。役割: " + Object.entries(K.roles.alertLog).map(([k, v]) => `${k}（${v}）`).join("・") + "。ここにある記録は次から抽出しない" }),
+        SRC("rules", "条件テーブル", K.roles.alertRules, { help: "1 行 1 条件。なければ固定の条件に合う記録すべて" }),
+        SRC("geofences", "ジオフェンス", K.roles.alertGeofences, { help: "ポリゴンのレイヤー" }),
+        SRC("namedAreas", "地名（NamedArea）", K.roles.alertPlaces, { help: "地名・施設名のポリゴンのレイヤー（なくてもよい）。記録を含むいちばん小さいものが項目 place（種類 placeKind、全部 places、管理番号 place.id）。10 分ごと・「抽出」で読み直す" }),
+        SRC("countries", "国", K.roles.alertCountries, { help: "国のポリゴンのレイヤー（なくてもよい。領海・EEZ を含めれば海上の記録にも付く）。記録を含むもの（重なればいちばん小さいもの）が項目 country（国コード）・countryName（国名）・countryName.en。10 分ごと・「抽出」で読み直す" }),
+        SRC("table", "通報テーブル（編集可）", K.roles.alertLog, { help: "通報した記録（1 記録 1 行）。ここにある記録は次から抽出しない" }),
         T("minConfidence", "確度の下限", { help: "この確度以上（確度の並びで上のもの）だけ。空ならすべて" }),
         B("presentOnly", "消失を除く", { help: "既定 true" }),
         B("notifyOnSave", "保存時に知らせる", { help: "既定 true。保存した記録が条件に合えばメッセージバーに「注目の記録」" }),
@@ -2151,8 +2304,8 @@ const SPEC = [
           L("to", "宛先（To）", { single: true, ph: "duty@example.jp, watch@example.jp" }),
           L("cc", "CC", { single: true }), L("bcc", "BCC", { single: true }),
           T("subject", "件名", { ph: "通報 {now:%Y/%m/%d %H:%M} {count}件", help: "{now:%Y/%m/%d}（今を書式で）・{date}（今を既定のフォーマットの dateFormat で）・{count}（件数）・{name}（行のフォーマットの名前）・{user}・{first:%H:%M}・{last:%H:%M}（いちばん古い・新しい行の通報日時）。@ のあとにタイムゾーンでそのゾーン（{now:%H%M@UTC}）、なければ既定のフォーマットの timeZone" }),
-          TJ("header", "本文の前の文", { ph: '["各位", "", "通報は以下のとおり。"]', help: "文字列か行の配列。件名と同じ埋め込み" }),
-          TJ("footer", "本文の後の文", { ph: "以上" }),
+          LINES("header", "本文の前の文", { ph: "各位\n\n通報は以下のとおり。", help: "件名と同じ埋め込み" }),
+          LINES("footer", "本文の後の文", { ph: "以上" }),
           S("encoding", "リンクの文字コード", [["utf-8", "UTF-8"], ["cp932", "cp932（Outlook で文字化けするとき）"]], { ph: "utf-8" }),
           N("maxLength", "リンクの長さの上限（文字）", { min: K.alertMailLength[1], ph: String(K.alertMailLength[0]), help: "Windows・Outlook は約 2,000 文字を超えるリンクを開かない・切ることがある。日本語はリンクで 1 文字 9 文字（cp932 は 6 文字）。入らない行は省き、全文をクリップボードへ" }),
         ], { help: "選んだ行（選んでいなければ一覧すべて）の通報文を本文に、既定のメールソフトで新しいメールを開く（mailto:）。送信はメールソフトで。添付は付けられない。true で宛先なし・既定の件名",
@@ -2186,14 +2339,14 @@ const SPEC = [
           J("fields", "項目と順番", { ph: '["imageTime", { "source": "kind", "level": 1 }, "objectName", { "source": ["lat", "lon"], "format": "dms" }, { "source": "place", "fallback": ["lat", "lon"] }, { "text": "固定" }]',
             help: "項目名か { source, format, timeZone, digits, level, map, empty, prefix, suffix, omitEmpty, join, fallback, placeKinds }、固定の文字は { text }。日時の項目は format でその項目だけの書式（%Y/%m/%d で日付だけ、%H:%M で時刻だけ）、timeZone でその項目だけのタイムゾーン（UTC など）。lat・lon は format で度分秒: dms（35°26'31\"N）・dm（35°26.51'N）か {d}・{dd}・{m}・{mm}・{s}・{ss}・{h}（N S E W）・{hj}（北緯・東経…）・{sign} の書式（{dd}{mm}{ss}{h} で 352631N）、digits はいちばん小さい単位の小数の桁。1 つの項目に複数の値: source を配列に（[\"lat\", \"lon\"]、間は join、既定は空白。名前には format・digits などが合うものだけ効く）、項目そのものを配列にしても同じ。fallback は値が空のときに代わりに書く項目（{ \"source\": \"place\", \"fallback\": [\"lat\", \"lon\"] } で地名がなければ座標。fallback の中にも fallback 可）。当てはまったものの属性: country.属性名（国）・place.属性名（いちばん小さい地名）・places.属性名（含む地名すべて）・area.属性名（ジオフェンス）・rule.属性名（合った条件）・confidence.キー（確度。設定の確度に書いたキー）・satellite.属性名（衛星カタログのその衛星。satellite.name で衛星カタログの名前、satellite.series・satellite.RESOLUTION など。モードごとの行は join で並ぶ）。センサーの種類: sensorKind（光学・SAR・IR など satelliteKinds の名前）・sensorKind.en（英語。satelliteKinds の en）。記録の衛星名を衛星名の対応表で読み替えて衛星カタログの種別から決め、衛星名のない記録は画像カタログのセンサー（satellite にも入る）、衛星カタログにない名前は名前の文字から（TerraSAR-X は SAR）。属性名は fields の役割（country.code・country.name・place.kind など）か、レイヤーの属性名そのもの（country.ISO_A3。大文字小文字は問わない）。.en は英語名（nameEn の役割）、confidence.en は確度の en。ないものは空。読むレイヤーの設定がないもの・どの確度にもないキーはここでも問題に、役割でも設定の属性名でもない名前は注意に（レイヤーの属性はここでは読めない。プラグインが「抽出」のときにレイヤーの属性と照らして知らせる）。empty は値が空のとき（fallback も空のとき）の文字、prefix・suffix は値があるときだけ前後に付ける、omitEmpty: true で空なら区切りごと省く、join は複数の値・名前の並び（" + K.alertListSources.join("・") + "）の間の文字。placeKinds は地名の項目（place・placeKind・places・.en・place.属性名・places.属性名）をその種類（地名の KIND の値）の地名だけから選ぶ: { \"source\": \"place\", \"placeKinds\": \"港\" } と { \"source\": \"place\", \"placeKinds\": \"桟橋\" } で港と桟橋を別の項目に（重なっていても、それぞれの種類でいちばん小さいもの）。項目: " + K.alertSources.join("・") }),
           T("delimiter", "区切り文字", { ph: "|", help: "タブは \\t（JSON の \"\\t\"）" }), T("escape", "値の中の区切り文字・改行の置き換え", { ph: "空白" }),
-          TJ("header", "ヘッダー", { ph: "【注目】{date} {count}件", help: "文字列か行の配列。{date}・{now:%Y%m%d}・{count}・{name}・{user}。@ のあとにタイムゾーンでそのゾーン（{now:%H:%M@UTC}・{date@UTC}）" }),
-          TJ("footer", "フッター", { ph: "以上" }),
+          LINES("header", "ヘッダー", { ph: "【注目】{date} {count}件", help: "複数行なら行ごと。{date}・{now:%Y%m%d}・{count}・{name}・{user}。@ のあとにタイムゾーンでそのゾーン（{now:%H:%M@UTC}・{date@UTC}）" }),
+          LINES("footer", "フッター", { ph: "以上" }),
           T("dateFormat", "日時の書式", { ph: "%Y-%m-%d %H:%M", list: () => DATE_FORMATS, help: "strftime か iso・iso-date・unix・unixms" }),
           T("timeZone", "日時のタイムゾーン", { ph: "Asia/Tokyo", help: "項目の timeZone・{now:…@ゾーン} で別に書いたもの以外" }),
           S("newline", "改行", [["crlf", "CRLF"], ["lf", "LF"]], { ph: "crlf" }),
           B("clipboard", "クリップボードへコピー", { help: "既定 true" }),
           T("correctionText", "訂正の文言", { ph: "訂正", help: "通報した後に直した記録（訂正）の行に項目 correction が書く文字（【訂正】など）。既定の項目では行の最後に入る" }),
-          TJ("file", "ファイル", { ph: 'パスか { "path": "D:/alerts/alert_{now:%Y%m%d}.txt", "encoding": "cp932", "append": true }', help: "encoding は " + K.encodings.join("・") + "。パスに {name}・{now:%Y%m%d}" }),
+          FILE("file", "ファイル", { ph: "D:/alerts/alert_{now:%Y%m%d}.txt", help: "パスに {name}・{now:%Y%m%d}" }),
           J("columns", "通報テーブルに書く記録の値", { ph: '{ "KIND": "kind", "LAT": { "source": "lat", "digits": 5 } }' }),
         ], { title: (it) => it.name, unique: "name", check: (it, at, p) => {
           if (it.delimiter === "") p.push(`${at}.delimiter: 空の区切り文字は不可`);
@@ -2206,8 +2359,8 @@ const SPEC = [
       } }) },
     { key: "observationExports", label: "観測記録の書き出し", doc: "観測記録の書き出しobservationexports", help: "観測記録を期間・場所・大分類で絞って CSV・JSON に保存するときのフォーマット（名前付き、複数）。組み込みの「標準（CSV）」「標準（JSON）」はいつも選べる。撮像依頼の日次出力と同じく、CSV は列、JSON は列か JSON Schema（x-source）で組む。",
       field: O("observationExports", "書き出し", [
-        TJ("namedAreas", "地名（NamedArea）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "項目 place・placeKind・places に使う地名のポリゴンのレイヤー。役割: " + Object.entries(K.roles.alertPlaces).map(([k, v]) => `${k}（${v}）`).join("・") + "。なければ alertReports の namedAreas" }),
-        TJ("geofences", "ジオフェンス", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "項目 geofences に使うポリゴンのレイヤー。役割: " + Object.entries(K.roles.alertGeofences).map(([k, v]) => `${k}（${v}）`).join("・") + "。なければ alertReports の geofences" }),
+        SRC("namedAreas", "地名（NamedArea）", K.roles.alertPlaces, { help: "項目 place・placeKind・places に使う地名のポリゴンのレイヤー。なければ alertReports の namedAreas" }),
+        SRC("geofences", "ジオフェンス", K.roles.alertGeofences, { help: "項目 geofences に使うポリゴンのレイヤー。なければ alertReports の geofences" }),
         S("default", "既定のフォーマット", () => [K.obsBuiltinFormats[0], K.obsBuiltinFormats[1], ...((state.observationExports && state.observationExports.formats) || []).map((f) => f && f.name).filter(Boolean)]),
         I("formats", "フォーマット", [
           T("name", "名前", { req: true, help: "画面に出す名前（" + K.obsBuiltinFormats.join("・") + " は使えない）" }),
@@ -2225,24 +2378,31 @@ const SPEC = [
         ], { title: (it) => it.name, unique: "name", check: checkObsExport }),
       ]) },
     { key: "assignments", label: "分担（画像ごとの担当）", doc: "分担と引き継ぎメモassignmentshandover", help: "誰がどの画像を担当中かを置く Esri の編集できるテーブル（1 行 1 人 × 1 画像）。各自が「この画像を担当」で取る。協業（既定）は同じ画像を何人でも、排他（mode: exclusive）はほかの人が担当中の画像は取れない。",
-      field: TJ("assignments", "分担のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\", \"claimOnRecord\", \"mode\", \"staleHours\", \"checks\" }", help: "役割: " + Object.entries(K.roles.assignments).map(([k, v]) => `${k}（${v}）`).join("・") + "。担当者は editTracking のユーザー名（既定は環境変数 USERNAME）。記録を作る・変えるときに画像を自動で担当にし、ほかの画像の担当を閉じてから次へ（\"claimOnRecord\": false で止める）。\"mode\": \"shared\"（協業、既定）は同じ画像を何人でも担当でき、\"exclusive\"（排他）はほかの人が担当中なら記録できない。\"staleHours\"（既定 12）: 動きのない担当を目立たせるまでの時間。\"checks\": 点検の { \"nearMeters\": 10, \"off\": [\"twice\", \"overlap\", \"unhandled\", \"unknownKind\", \"readConflict\"] }" }) },
+      field: SRC("assignments", "分担のテーブル（編集可）", K.roles.assignments, { help: "担当者は editTracking のユーザー名（既定は環境変数 USERNAME）", extra: [
+        B("claimOnRecord", "記録したら自動で担当にする（claimOnRecord）", { help: "既定 true: 記録を作る・変えるときに画像を自動で担当にし、ほかの画像の担当を閉じてから次へ。false で止める" }),
+        S("mode", "担当の方式（mode）", K.assignmentModes.map((m) => [m, { shared: "協業（shared）", exclusive: "排他（exclusive）" }[m] || m]), { ph: "shared", help: "協業は同じ画像を何人でも担当でき、排他はほかの人が担当中なら記録できない" }),
+        N("staleHours", "止まっている担当を目立たせるまで（時間）", { min: 0, ph: "12", help: "動きのない担当を目立たせるまでの時間。0 で目立たせない" }),
+        O("checks", "点検（checks）", [
+          N("nearMeters", "同じモノとみなす距離（m）", { min: 0, ph: "10" }),
+          PICK("off", "しない点検", K.selfChecks, { only: true, help: "チェックした点検はしない" }),
+        ])] }) },
     { key: "imageReviews", label: "画像の評価", doc: "画像の評価imagereviews", help: "画像が判読に使用できるか（可・一部・不可）を地名ごとに置く Esri の編集できるポリゴンのレイヤー（1 行 1 画像 × 1 地名。形状は地名のうち画像に写っている部分）。観測記録の分担の行の下の「評価…」で付け、分担の「完了」でまだ評価のない画像なら窓が開く。画像カタログの「評価」の列に出て、撮像依頼の照合ではすべて「不可」の画像を撮像済みに数えない。地名は namedAreas から読む。",
-      field: TJ("imageReviews", "画像の評価のレイヤー（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_IMAGE_REVIEW。役割: " + Object.entries(K.roles.imageReviews).map(([k, v]) => `${k}（${v}）`).join("・") }) },
+      field: SRC("imageReviews", "画像の評価のレイヤー（編集可）", K.roles.imageReviews, { help: "TBL_IMAGE_REVIEW" }) },
     { key: "handover", label: "引き継ぎメモ", doc: "分担と引き継ぎメモassignmentshandover", help: "交代時の引き継ぎメモ（期間の観測記録・通報・未処理の撮像依頼・分担・申し送り）。すべて任意。",
       field: O("handover", "引き継ぎメモ", [
-        TJ("table", "保存先のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "次の担当者が前回のメモを読み、期間がその終わりから始まる。役割: " + Object.entries(K.roles.handoverMemos).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("table", "保存先のテーブル（編集可）", K.roles.handoverMemos, { help: "次の担当者が前回のメモを読み、期間がその終わりから始まる" }),
         N("hours", "1 交代の長さ（時間）", { help: "前回のメモがないときの期間（既定 12）" }),
         N("dueHours", "期限間近（時間）", { help: "この時間内に期限の依頼に印（既定 24）" }),
         N("limit", "一覧の最大行数", { help: "既定 20（残りは件数のみ）" }),
         T("dateFormat", "日時の書式", { ph: "%m/%d %H:%M", list: () => DATE_FORMATS }),
         T("timeZone", "日時のタイムゾーン", { ph: "Asia/Tokyo" }),
         S("newline", "改行", [["crlf", "CRLF"], ["lf", "LF"]], { ph: "crlf" }),
-        TJ("file", "ファイル", { ph: 'パスか { "path": "D:/handover/handover_{now:%Y%m%d_%H%M}.txt", "encoding": "cp932", "append": false }', help: "encoding は " + K.encodings.join("・") }),
+        FILE("file", "ファイル", { ph: "D:/handover/handover_{now:%Y%m%d_%H%M}.txt" }),
       ]) },
     { key: "events", label: "イベント（地震対応など）", doc: "イベント地震対応などevents", help: "地震・風水害・事故などの対応で使った画像・観測記録・撮像依頼を束ねる。イベントと紐付け（多対多）は Esri に置き、ここには URL と属性名だけ。",
       field: O("events", "イベント", [
-        TJ("layer", "イベントのレイヤー（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "ポリゴン（範囲あり）かテーブル。役割: " + Object.entries(K.roles.eventLayer).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("links", "紐付けテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "1 項目 1 行。役割: " + Object.entries(K.roles.eventLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("layer", "イベントのレイヤー（編集可）", K.roles.eventLayer, { help: "ポリゴン（範囲あり）かテーブル" }),
+        SRC("links", "紐付けテーブル（編集可）", K.roles.eventLinks, { help: "1 項目 1 行" }),
         L("kinds", "種別の候補", { help: "フォームの種別に出す候補（この順）。書くと既定の候補（地震・津波など）と使用済みの種別は出さない。候補にない種別も手で入力できる" }),
       ], { check: (it, at, p) => {
         if (!it.layer) p.push(`${at}.layer: イベントのレイヤーが必要`);
@@ -2250,8 +2410,8 @@ const SPEC = [
       } }) },
     { key: "referenceInfo", label: "参考情報（出典つき）", doc: "出典つきの参考情報referenceinfo", help: "画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確からしさをつけて場所と日時で置く。ドック「参考情報」で登録し、観測記録で画像を選ぶと撮像日時の前後 days 日の、画像の範囲か写っている地名の参考情報の件数が出る。イベント・モノ・観測記録に紐付けられる。Esri に置き、ここには URL と属性名だけ。",
       field: O("referenceInfo", "参考情報", [
-        TJ("layer", "参考情報のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_REFERENCE_INFO。役割: " + Object.entries(K.roles.referenceInfo).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("links", "紐付けテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_REFERENCE_LINK。なければ紐付けは使わない。役割: " + Object.entries(K.roles.referenceLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("layer", "参考情報のレイヤー（ポイント、編集可）", K.roles.referenceInfo, { help: "TBL_REFERENCE_INFO" }),
+        SRC("links", "紐付けテーブル（編集可）", K.roles.referenceLinks, { help: "TBL_REFERENCE_LINK。なければ紐付けは使わない" }),
         N("days", "画像の前後の日数", { min: 1, max: 366, ph: "7", help: "観測記録で画像を選んだとき、撮像日時の前後この日数の参考情報を数える" }),
       ], { check: (it, at, p) => {
         if (!it.layer) p.push(`${at}.layer: 参考情報のレイヤーが必要`);
@@ -2261,29 +2421,33 @@ const SPEC = [
         URL_("TBL_BUILDING（ポリゴン、編集可）", "https://…/FeatureServer/42"),
         R("fields", "属性名", K.roles.buildings),
         WHERE,
-        TJ("changes", "変更の記録のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_CHANGE。なければ値は直せるが記録は残らず、「出典の値に戻す」も使えない。役割: " + Object.entries(K.roles.buildingChanges).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("threeD", "建物の 3D のレイヤー（マルチパッチ）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_3D。台帳の高さと違えば見通しで屋根を上げ下げする。役割: " + Object.entries(K.roles.sightBuildings3d).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("areaLinks", "建物と地名の紐付けテーブル", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_AREA_LINK（編集可。建物ドックの欄「地域」で足す・直す・外す）。1 棟 × 1 地域で 1 行。役割: " + Object.entries(K.roles.sightAreaLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("openings", "開口部のレイヤー（ライン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_BUILDING_OPENING。役割: " + Object.entries(K.roles.sightOpenings).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("changes", "変更の記録のテーブル（編集可）", K.roles.buildingChanges, { help: "TBL_BUILDING_CHANGE。なければ値は直せるが記録は残らず、「出典の値に戻す」も使えない" }),
+        SRC("threeD", "建物の 3D のレイヤー（マルチパッチ）", K.roles.sightBuildings3d, { help: "TBL_BUILDING_3D。台帳の高さと違えば見通しで屋根を上げ下げする" }),
+        SRC("areaLinks", "建物と地名の紐付けテーブル", K.roles.sightAreaLinks, { help: "TBL_BUILDING_AREA_LINK（編集可。建物ドックの欄「地域」で足す・直す・外す）。1 棟 × 1 地域で 1 行" }),
+        SRC("openings", "開口部のレイヤー（ライン、編集可）", K.roles.sightOpenings, { help: "TBL_BUILDING_OPENING" }),
         N("viewWidth", "地図に出す範囲（m）", { min: 100, max: K.buildingsViewWidth[1], ph: String(K.buildingsViewWidth[0]), help: "地図の表示がこの幅より広いと、ドックは建物を読まない（検索は使える）" }),
-        TJ("notice", "状態の変化の通知（通知ドックの「建物」）", { ph: "false か秒数か { \"seconds\": 60, \"days\": 30, \"states\": [\"建設中\", \"解体済み\"] }", help: "changes と通報のジオフェンス（alertReports.geofences）があれば既定で使う。ジオフェンスに当たる建物だけ（60 秒ごと・30 日以内・建設中と解体済み）。false で使わない、0 秒は手動だけ。変更の記録のエディター トラッキング（作成日時）が要る" }),
+        O("notice", "状態の変化の通知（通知ドックの「建物」）", [
+          N("seconds", "読み直す間隔（秒）", { min: 0, ph: "60", help: "0 で手動だけ（10 秒未満は 10 秒）" }),
+          N("days", "さかのぼる日数", { min: 1, max: 3650, ph: "30" }),
+          PICK("states", "知らせる状態", K.buildingStates.map((x) => [x, x]), { only: true, help: "既定は 建設中・解体済み" }),
+        ], { allowFalse: "使わない（false）", shorthand: "seconds", help: "changes と通報のジオフェンス（alertReports.geofences）があれば既定で使う。ジオフェンスに当たる建物だけ（60 秒ごと・30 日以内・建設中と解体済み）。false で使わない、0 秒は手動だけ。変更の記録のエディター トラッキング（作成日時）が要る" }),
       ]) },
     { key: "organizations", label: "組織台帳", doc: "組織台帳organizations", help: "相手方の部隊・機関・企業などを 1 組織 1 行で持つ台帳（TBL_ORGANIZATION）。上位の組織で木にする。既知の個体・モノ・観測記録・地名（共有の関心地域）・建物・イベント・参考情報を、組織の紐付け（TBL_ORG_LINK）で組織に結ぶ（関係といつから・いつまでつき）。ドック「組織」で探して直し、紐付いた項目を種類ごとに見る。全員が直せる。自分たちの組織（依頼グループ・担当）とは別。",
       field: O("organizations", "組織台帳", [
         URL_("TBL_ORGANIZATION（表、編集可）", "https://…/FeatureServer/46"),
         R("fields", "属性名", K.roles.organizations),
         WHERE,
-        TJ("links", "組織の紐付けのテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_ORG_LINK。1 項目 × 1 組織で 1 行。なければ台帳は見られるが紐付けは使えない。役割: " + Object.entries(K.roles.orgLinks).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("links", "組織の紐付けのテーブル（編集可）", K.roles.orgLinks, { help: "TBL_ORG_LINK。1 項目 × 1 組織で 1 行。なければ台帳は見られるが紐付けは使えない" }),
       ]) },
     { key: "sight", label: "見通し（開口部・すき間から中が見える回）", doc: "見通し開口部すき間から中が見える回", help: "ドック「見通し」で、建物の開口部（扉・窓・軒下・すき間）から中が見える撮像機会を探す。ここに書くと、見たい点（対象）を表に保存し、点のまわりの建物（建物台帳 buildings の外形と高さ・3D のマルチパッチ・開口部）から窓を作る（SAR は同じ距離に重なる屋根・壁も出す）。建物・3D・地名の紐付け・開口部は buildings に書く。書かなければ対象はその PC にだけ保存（buildings もなければ開口部と遮蔽物は手入力）。対象は計画担当と判読担当が書く。",
       field: O("sight", "見通し", [
-        TJ("targets", "見通しの対象のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_SIGHT_TARGET。役割: " + Object.entries(K.roles.sightTargets).map(([k, v]) => `${k}（${v}）`).join("・") }),
+        SRC("targets", "見通しの対象のレイヤー（ポイント、編集可）", K.roles.sightTargets, { help: "TBL_SIGHT_TARGET" }),
         N("radius", "建物を読む半径（m）", { min: 10, max: K.sightRadius[1], ph: String(K.sightRadius[0]), help: "見たい点からこの半径の建物と開口部を読む" }),
       ]) },
     { key: "interests", label: "個人の関心地域・地点", doc: "個人の関心地域地点interests", help: "一人ひとりが自分の関心地点・関心地域を決め、新着画像のカードの「写っている地物」のいちばん上に出す（ドック「関心地域・地点」で編集）。footprintLayers とは別にここに 1 回だけ書き、すべてのカタログのカードに出る。属性はプラグインが知っているので fields・format は不要（名前を変えたときだけ）。",
       field: O("interests", "関心地域・地点", [
-        TJ("points", "関心地点のレイヤー（ポイント、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_INTEREST_POINT。役割: " + Object.entries(K.roles.interests).map(([k, v]) => `${k}（${v}）`).join("・") + "。持ち主（owner）は editTracking のユーザー名（既定は環境変数 USERNAME）で、自分の行だけ読み書きする" }),
-        TJ("areas", "関心地域のレイヤー（ポリゴン、編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_INTEREST_AREA。役割は points と同じ" }),
+        SRC("points", "関心地点のレイヤー（ポイント、編集可）", K.roles.interests, { help: "TBL_INTEREST_POINT。持ち主（owner）は editTracking のユーザー名（既定は環境変数 USERNAME）で、自分の行だけ読み書きする" }),
+        SRC("areas", "関心地域のレイヤー（ポリゴン、編集可）", K.roles.interests, { help: "TBL_INTEREST_AREA。持ち主の扱いは points と同じ" }),
         T("label", "カードの見出し", { ph: "関心地域・地点" }),
         T("color", "新しく作るときの色", { ph: "#f97316", help: "#rrggbb か色の名前" }),
       ], { check: (it, at, p) => {
@@ -2292,8 +2456,8 @@ const SPEC = [
     { key: "namedAreas", label: "共有の関心地域", doc: "共有の関心地域namedareas", help: "地名のレイヤー（TBL_NAMED_AREA）を共有の関心地域としても使う。行ごとの用途（AREA_USE: 地名・関心地域・両方）で、関心地域は新着画像のカードの「写っている地物」（自分の関心地域・地点の次）とドック「関心地域・地点」の「組織」に出し、全員が編集できる。関心地域だけの行は通報・観測記録の場所の名前に使わない。書かなければ alertReports の namedAreas を使う。",
       field: O("namedAreas", "共有の関心地域", [
         T("url", "地名のレイヤー（ポリゴン、編集可）", { req: true, ph: "https://…/FeatureServer/11", help: "TBL_NAMED_AREA。役割: " + Object.entries(K.roles.alertPlaces).map(([k, v]) => `${k}（${v}）`).join("・") + "。名前が違うときだけ fields で合わせる" }),
-        TJ("categories", "カテゴリーの表（編集可）", { ph: "URL か { \"url\", \"fields\" }", help: "TBL_AREA_CATEGORY。役割: " + Object.entries(K.roles.areaCategories).map(([k, v]) => `${k}（${v}）`).join("・") }),
-        TJ("countries", "国のレイヤー", { ph: "URL か { \"url\", \"fields\" }", help: "TBL_COUNTRY（国の選択肢と「形から」）。なければ alertReports の countries" }),
+        SRC("categories", "カテゴリーの表（編集可）", K.roles.areaCategories, { help: "TBL_AREA_CATEGORY" }),
+        SRC("countries", "国のレイヤー", K.roles.alertCountries, { help: "TBL_COUNTRY（国の選択肢と「形から」）。なければ alertReports の countries" }),
         T("idPrefix", "管理番号の頭", { ph: "NA-", help: "空の管理番号に付ける番号の頭（英数字と - _）。ジオデータベースの属性ルールで付けるならその式と同じに" }),
         N("idDigits", "管理番号の桁数", { help: "既定 6（NA-000123）" }),
         T("label", "カードの見出し", { ph: "共有の関心地域" }),
@@ -2308,7 +2472,7 @@ const SPEC = [
         if (!it.lists !== !it.listItems) p.push(`${at}: lists と listItems は両方書く`);
       } }) },
     { key: "userRoles", label: "担当と使える機能", doc: "担当と使える機能userroles", help: "一人ひとりが「最初の設定」「担当と個人設定…」でチェックした担当（いくつでも）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人 × 1 担当）。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
-      field: TJ("userRoles", "担当のテーブル（編集可）", { ph: "URL か { \"url\", \"fields\", \"where\" }", help: "TBL_USER_ROLE。役割: " + Object.entries(K.roles.userRoles).map(([k, v]) => `${k}（${v}）`).join("・") + "。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
+      field: SRC("userRoles", "担当のテーブル（編集可）", K.roles.userRoles, { help: "TBL_USER_ROLE。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
   ] },
   { group: "地図・レイヤー・場所", keys: [
     { key: "baseMaps", label: "背景地図", doc: "背景地図", help: "書くと一覧をこれで置き換える（既定は地理院・OSM）。",
@@ -2320,7 +2484,7 @@ const SPEC = [
     { key: "layers", label: "起動時のレイヤー", doc: "起動時のレイヤー", help: "空のプロジェクトで起動したときに追加する（先頭がいちばん下）。",
       field: I("layers", "レイヤー", [S("type", "種類", K.layerTypes, { req: true }), T("url", "URL・パス", { req: true }), T("layer", "レイヤー名", { help: "サービスのとき必須。esri はレイヤー番号（…/FeatureServer/0 の 0）かサービスでのレイヤー名。URL が …/FeatureServer/0・…/MapServer・…/ImageServer なら省略可" }),
         T("matrixSet", "タイル行列（WMTS）"), T("format", "形式"), L("bbox", "範囲（西, 南, 東, 北）", { numbers: true }), T("filter", "絞り込み"),
-        J("settings", "設定（esri）"), N("zmin", "最小ズーム"), N("zmax", "最大ズーム"),
+        N("zmin", "最小ズーム"), N("zmax", "最大ズーム"),
         B("visible", "最初から表示（visible）", { help: "既定 true。false: 追加はするがレイヤーパネルのチェックを外しておく（チェックを入れるまで描かない）" }),
         B("pinned", "一番上に固定（pinned）", { help: "既定 false。true: レイヤーパネルの一番上に固定して追加する（右クリックの「一番上に固定」と同じ。新しいレイヤーはこの下に入る）" }), TZ, STZ],
         { title: (it) => `${it.type || "?"} ${it.layer || it.url || ""}`, check: (it, at, p) => { if (it.type && it.type !== "cog" && it.type !== "file" && it.type !== "xyz" && !it.layer
@@ -2353,8 +2517,8 @@ const SPEC = [
   ] },
   { group: "AI", keys: [
     { key: "aiModels", label: "AI のモデル", doc: "ai物体検出クリック抽出", help: "物体検出は url、クリック抽出（SAM）は encoder と decoder。",
-      field: I("aiModels", "モデル", [LABEL, T("url", "モデル（.onnx）"), S("task", "タスク", K.detectTasks), J("inputSize", "入力の大きさ", { ph: "640 か [640, 640]" }),
-        J("classes", "クラス", { ph: '"coco" か ["ship", "plane"]' }), S("format", "出力の形式", K.detectFormats), J("channels", "チャンネル", { ph: "[1, 2, 3]" }),
+      field: I("aiModels", "モデル", [LABEL, T("url", "モデル（.onnx）"), S("task", "タスク", K.detectTasks), L("inputSize", "入力の大きさ（画素）", { numbers: true, single: true, ph: "640 か 640, 480", help: "正方形なら 1 つ。違うときは 幅, 高さ" }),
+        L("classes", "クラス", { ph: "coco か ship, plane", singleOnly: ["coco"], help: "coco（COCO の 80 クラス）か、クラスの名前を出力の順に" }), S("format", "出力の形式", K.detectFormats), S("channels", "チャンネルの順", [["rgb", "rgb"], ["bgr", "bgr"]], { ph: "rgb" }),
         L("mean", "mean", { numbers: true }), L("std", "std", { numbers: true }), N("maxDetections", "最大検出数"), L("strides", "strides", { numbers: true }),
         N("score", "確信度のしきい値", { min: 0.001, max: 0.999, ph: "0.25", help: "0 と 1 の間。これ未満の検出は捨てる（既定 0.25、Detectron2 は 0.5）" }),
         N("iou", "重なりのしきい値", { min: 0.001, max: 0.999, ph: "0.45", help: "0 と 1 の間。同じ物の重なった検出をまとめる IoU（既定 0.45）" }),
@@ -2393,7 +2557,9 @@ const SPEC = [
         T("localFolder", "この PC の保存先", { help: "既定は QGIS のプロファイルの mikage/audit" }),
       ]) },
     { key: "featureUse", label: "機能の使われ方", doc: "機能の使われ方featureuse", help: "どのメニュー・ボタン・ドックがどれだけ使われたか（日・担当・機能・どこからごとの回数）と、迷った時間（使うまでの時間・使わずに閉じた回数・ヘルプ・エラーコード）を数え、1 時間ごとに増えた分を Esri の表に行として足す（メニュー「機能の使われ方…」で集計）。利用者名・入力した文字（ヘルプで見つからなかった検索語のほか）・画像や記録の中身は記録しない。書かなければこの PC の中だけで数える。false で数えない。",
-      field: TJ("featureUse", "使われ方のテーブル（行を足すだけ）", { ph: "URL か { \"url\", \"fields\", \"sendMinutes\" } か false", help: "TBL_FEATURE_USE。役割: " + Object.entries(K.roles.featureUse).map(([k, v]) => `${k}（${v}）`).join("・") + "。sendMinutes は送る間隔（分、既定 60・5 以上）。作成者・更新者の属性は付けない" }) },
+      field: SRC("featureUse", "使われ方のテーブル（行を足すだけ）", K.roles.featureUse, { allowFalse: "数えない（false）", unset: "この PC の中だけで数える",
+        help: "TBL_FEATURE_USE。作成者・更新者の属性は付けない", extra: [
+        N("sendMinutes", "送る間隔（分）", { min: 5, ph: "60", help: "増えた分をこの間隔でテーブルに足す（5 以上）" })] }) },
   ] },
   { group: "日時", keys: [
     { key: "timeZones", label: "タイムゾーンの規則", doc: "日時のタイムゾーンtimezonetimezones", help: "URL に合うサービスの日時の本当のタイムゾーン。各項目の timeZone が優先。",
@@ -2404,8 +2570,18 @@ const SPEC = [
       field: O("training", "練習モード", [
         B("enabled", "練習モードを出す", { help: "既定 true（false で出さない。training: false と同じ）" }),
         T("config", "組織の練習用の設定ファイル", { ph: "\\\\fileserver\\mikage\\config.training.jsonc", help: "パスか URL。相対パスはこの設定ファイルのフォルダから。なしで内蔵の見本" }),
-        J("fromProduction", "本番から読む台帳", { ph: "[\"satellites\", \"taxonomy\", \"places\", \"eventKinds\", \"glossary\"]", help: "内蔵の見本で練習するとき、この設定ファイルから読む読むだけの台帳（衛星 satellites・分類体系 taxonomy・地名 places・イベントの種類 eventKinds・備考の単語集 glossary）。既定 true（すべて）。false で見本だけ。書き込む表は練習用のまま" }),
-        J("scoring", "判読の練習の採点", { ph: "{\"tolerance\": 50, \"weights\": {\"find\": 50, \"kind\": 30, \"activity\": 10, \"measure\": 10}, \"passScore\": 70}", help: "組織の採点の既定（問題ごとに上書きできる）。tolerance 位置の許容 m（既定 50。toleranceByLength 0.5 でモノの長さの半分のほうが大きければそちら）、weights 配点の割合（find 見つける・kind 種別・activity 活動・measure 測る・change 変化。問題の種類にない項目は除いて 100 点に換算）、kindCredit 種別の部分点（exact 1・parent 0.5・top 0.2）、extraPenalty 誤り 1 件の減点（5）、lengthTolerance 長さ・幅の許容 %（15）、headingTolerance 向きの許容 度（15）、headingEitherEnd 船首・船尾を問わない、passScore 合格点（70）" }),
+        PICK("fromProduction", "本番から読む台帳", K.trainingMasters, { noneLabel: "見本だけ（false）", help: "内蔵の見本で練習するとき、この設定ファイルから読む読むだけの台帳。書き込む表は練習用のまま" }),
+        O("scoring", "判読の練習の採点（組織の既定。問題ごとに上書きできる）", [
+          N("tolerance", "位置の許容（m）", { min: 0, ph: "50" }),
+          N("toleranceByLength", "モノの長さに対する許容（割合）", { min: 0, ph: "0.5", help: "長さ × この割合のほうが大きければそちら" }),
+          M("weights", "配点の割合", { keys: K.scoringItems.map(([k]) => k), labels: Object.fromEntries(K.scoringItems), value: "number", help: "問題の種類にない項目は除いて 100 点に換算" }),
+          M("kindCredit", "種別の部分点（0〜1）", { keys: ["exact", "parent", "top"], labels: { exact: "同じ分類（既定 1）", parent: "1 つ上の分類（0.5）", top: "大分類だけ（0.2）" }, value: "number" }),
+          N("extraPenalty", "誤り 1 件の減点", { min: 0, ph: "5" }),
+          N("lengthTolerance", "長さ・幅の許容（%）", { min: 0, ph: "15" }),
+          N("headingTolerance", "向きの許容（度）", { min: 0, ph: "15" }),
+          B("headingEitherEnd", "船首・船尾を問わない", { help: "SAR のように前後の区別がつかないとき true" }),
+          N("passScore", "合格点", { min: 0, max: 100, ph: "70" }),
+        ]),
         O("exercises", "判読の練習の組織の問題", [
           T("exercises", "問題の表（TBL_TRAINING_EXERCISE）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/29", help: "範囲のポリゴン 1 つで 1 問。判読の練習の指導者が ArcGIS Pro・Portal で入れる" }),
           T("answers", "正解の表（TBL_TRAINING_ANSWER）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/30", help: "正解のモノ 1 つで 1 点（EXERCISE_ID で問題と結ぶ）" }),
@@ -2521,6 +2697,7 @@ function field(f, obj, commit, item) {
   if (f.t === "schema") return schemaField(f, obj, commit);
   if (f.t === "items") return itemsField(f, obj, commit);
   if (f.t === "object") return objectField(f, obj, commit);
+  if (f.t === "source") return sourceField(f, obj, commit);
   let control;
   // 読み込んだ値が欄の形と違うときは JSON のまま見せて壊さない。
   const mismatch = v !== undefined && !fits(f, v);
@@ -2552,9 +2729,10 @@ function field(f, obj, commit, item) {
   } else if (t === "list") {
     control = el("input", { type: "text", value: Array.isArray(v) ? v.join(", ") : v ?? "", placeholder: f.ph || "カンマ区切り", oninput: (e) => {
       const parts = e.target.value.split(/[,、\n]/).map((s) => s.trim()).filter(Boolean);
-      const vals = f.numbers ? parts.map(Number) : parts;
+      const vals = f.numbers ? parts.map(Number) : f.mixed ? parts.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) : parts;
       e.target.classList.toggle("invalid", f.numbers && vals.some((x) => !isFinite(x)));
-      set(!vals.length ? undefined : f.single && vals.length === 1 ? vals[0] : vals);
+      const one = vals.length === 1 && (f.single || (f.singleOnly && f.singleOnly.includes(vals[0])));
+      set(!vals.length ? undefined : one ? vals[0] : vals);
     } });
   } else if (t === "textOrJson") {
     control = el("input", { type: "text", class: "mono", value: v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v), placeholder: f.ph || "", oninput: (e) => {
@@ -2563,6 +2741,20 @@ function field(f, obj, commit, item) {
         try { set(loadJsonc(s)); e.target.classList.remove("invalid"); } catch (err) { e.target.classList.add("invalid"); }
       } else set(s === "" ? undefined : s === "false" ? false : s === "true" ? true : s);
     } });
+  } else if (t === "lines") {
+    const ta = el("textarea", { placeholder: f.ph || "", oninput: (e) => {
+      const lines = e.target.value.split("\n");
+      set(e.target.value === "" ? undefined : lines.length === 1 ? lines[0] : lines);
+    } });
+    ta.value = Array.isArray(v) ? v.join("\n") : v ?? "";
+    ta.rows = Math.min(8, Math.max(2, ta.value.split("\n").length + 1));
+    control = ta;
+  } else if (t === "pick") {
+    control = pickField(f, v, set);
+  } else if (t === "autoNumber") {
+    control = autoNumberField(f, v, set);
+  } else if (t === "noData") {
+    control = noDataField(v, set);
   } else if (t === "roles") {
     control = rolesField(f, obj, commit);
   } else if (t === "map") {
@@ -2583,8 +2775,15 @@ function fits(f, v) {
     case "number": return typeof v === "number";
     case "bool": return typeof v === "boolean";
     case "select": return typeof v === "string" || (v === null && !!f.nullLabel) || (v === false && !!f.falseLabel);
-    case "list": return (f.single && typeof v === "string") || (Array.isArray(v) && v.every((x) => typeof x === (f.numbers ? "number" : "string")));
+    case "list": {
+      const item = (x) => (f.mixed ? typeof x === "string" || typeof x === "number" : typeof x === (f.numbers ? "number" : "string"));
+      return ((f.single || (f.singleOnly && f.singleOnly.includes(v))) && !Array.isArray(v) && item(v)) || (Array.isArray(v) && v.every(item));
+    }
     case "roles": case "map": case "taskModels": return isObj(v);
+    case "lines": return typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+    case "pick": return (typeof v === "boolean" && !f.only) || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+    case "autoNumber": return v === "auto" || v === false || typeof v === "number";
+    case "noData": return typeof v === "number" || (Array.isArray(v) && v.every((x) => typeof x === "number")) || (isObj(v) && Object.keys(v).every((k) => k === "auto" || k === "values"));
     default: return true;
   }
 }
@@ -2634,7 +2833,8 @@ function mapField(f, obj, commit) {
   if (f.keys) {
     const grid = el("div", { class: "roles" });
     for (const key of f.keys) {
-      grid.append(el("span", { text: key }), el("input", { type: f.value === "number" ? "number" : "text", value: showAuto(get()[key]), oninput: (e) => {
+      grid.append(el("span", {}, f.labels && f.labels[key] ? f.labels[key] : key, f.labels && f.labels[key] ? el("code", { text: key }) : null),
+        el("input", { type: f.value === "number" ? "number" : "text", step: "any", value: showAuto(get()[key]), oninput: (e) => {
         const m = { ...get() };
         const x = conv(e.target.value);
         if (x === undefined) delete m[key]; else m[key] = x;
@@ -2706,21 +2906,23 @@ function taskModelsField(f, obj, commit) {
 
 function objectField(f, obj, commit) {
   const v = obj[f.k];
-  const box = el("fieldset", {}, el("legend", { text: `${f.l}（${f.k}）` }));
+  const box = el("fieldset", {}, el("legend", { text: `${f.l}（${f.k}）` }), f.help ? el("small", { class: "fieldhelp", text: f.help }) : null);
+  const short = f.shorthand && typeof v === "number";
   if (f.allowFalse) {
     const mode = v === false ? "false" : v === undefined ? "" : "obj";
     const radio = (val, label) => el("label", {}, el("input", { type: "radio", name: "m" + f.k + Math.random(), checked: mode === val, onchange: () => {
-      if (val === "") delete obj[f.k]; else if (val === "false") obj[f.k] = false; else obj[f.k] = isObj(obj[f.k]) ? obj[f.k] : {};
+      if (val === "") delete obj[f.k]; else if (val === "false") obj[f.k] = false;
+      else obj[f.k] = isObj(obj[f.k]) ? obj[f.k] : typeof obj[f.k] === "number" && f.shorthand ? { [f.shorthand]: obj[f.k] } : {};
       commit(); changed(); render();
     } }), label);
     box.append(el("div", { class: "choices" }, radio("", "未指定（既定）"), radio("false", f.allowFalse), radio("obj", "指定する")));
     if (mode !== "obj") return box;
   }
-  if (v !== undefined && !isObj(v) && !f.allowFalse) {
+  if (v !== undefined && !isObj(v) && !short && !f.allowFalse) {
     box.append(el("div", { class: "err", text: "オブジェクト以外の値。JSON で直す:" }), jsonArea(v, (x) => { if (x === undefined) delete obj[f.k]; else obj[f.k] = x; commit(); changed(); }));
     return box;
   }
-  const sub = isObj(obj[f.k]) ? obj[f.k] : {};
+  const sub = isObj(obj[f.k]) ? obj[f.k] : short ? { [f.shorthand]: v } : {};
   const subCommit = () => {
     if (isEmpty(sub) && !f.allowFalse) delete obj[f.k]; else obj[f.k] = sub;
     commit();
@@ -2734,6 +2936,131 @@ function extraNote(obj, fields, box) {
   const known = new Set(fields.map((g) => g.k));
   const extra = Object.keys(obj).filter((k) => !known.has(k));
   if (extra.length) box.append(el("small", { class: "note", text: `この欄にないキー（そのまま残す）: ${extra.join("・")}` }));
+}
+
+/**
+ * 表・レイヤーの指定の欄（SRC）: URL（パス）の欄と、開くと出る属性名・絞り込み・その欄だけの設定。
+ * URL だけなら文字列、ほかも書けばオブジェクト。書いたキーのほかはそのまま残す。
+ */
+function sourceField(f, obj, commit) {
+  const main = f.main || "url";
+  const v = obj[f.k];
+  const wrap = el("div", {});
+  const row = el("div", { class: "row" },
+    el("div", { class: "lab" }, f.l, f.req ? el("span", { class: "req", text: "*" }) : null, el("code", { text: f.k })),
+    el("div", {}, wrap, f.help ? el("small", { text: f.help }) : null));
+  if (!(v === undefined || typeof v === "string" || isObj(v) || (v === false && f.allowFalse))) {
+    wrap.append(jsonArea(v, (x) => { if (x === undefined) delete obj[f.k]; else obj[f.k] = x; commit(); changed(); }),
+      el("small", { class: "err", text: "読み込んだ値の形がこの欄と違うため JSON のまま表示" }));
+    return row;
+  }
+  const inner = typeof v === "string" ? { [main]: v } : isObj(v) ? v : {};
+  const where = !!f.roles && f.where !== false;
+  const keys = [main, ...(f.roles ? ["fields"] : []), ...(where ? ["where"] : []), ...(f.extra || []).map((g) => g.k)];
+  const more = el("details", { class: "more" });
+  const summary = el("summary", {});
+  const label = f.more || [f.roles ? "属性名" : "", where ? "絞り込み" : "", (f.extra || []).length ? "ほかの設定" : ""].filter(Boolean).join("・");
+  const count = () => Object.keys(inner).filter((k) => k !== main && inner[k] !== undefined && !(isObj(inner[k]) && isEmpty(inner[k]))).length;
+  const showCount = () => { summary.textContent = label + (count() ? `（${count()} 件を指定）` : ""); };
+  const store = () => {
+    for (const k of Object.keys(inner)) if (inner[k] === undefined) delete inner[k];
+    const ks = Object.keys(inner);
+    if (!ks.length) delete obj[f.k];
+    else if (ks.length === 1 && ks[0] === main && typeof inner[main] === "string") obj[f.k] = inner[main];
+    else obj[f.k] = inner;
+    showCount();
+    commit();
+  };
+  const body = el("div", {});
+  if (f.allowFalse) {
+    const name = "s" + Math.random().toString(36).slice(2);
+    const mode = v === false ? "false" : v === undefined ? "" : "use";
+    body.classList.toggle("hidden", mode !== "use");
+    const radio = (val, text) => el("label", {}, el("input", { type: "radio", name, checked: mode === val, onchange: () => {
+      body.classList.toggle("hidden", val !== "use");
+      if (val === "false") { obj[f.k] = false; commit(); } else if (val === "") { delete obj[f.k]; commit(); } else store();
+      changed();
+    } }), text);
+    wrap.append(el("div", { class: "choices" }, radio("", `未指定（${f.unset || "既定"}）`), radio("false", f.allowFalse), radio("use", "テーブルを指定する")));
+  }
+  body.append(el("input", { type: "text", class: "mono", value: inner[main] ?? "", placeholder: f.ph || (main === "url" ? "https://…/FeatureServer/0" : "パス"), oninput: (e) => {
+    if (e.target.value === "") delete inner[main]; else inner[main] = e.target.value;
+    store();
+    changed();
+  } }));
+  const box = el("div", { class: "inner" });
+  if (f.roles) box.append(el("h4", { text: "属性名（fields）" }), rolesField({ k: "fields", roles: f.roles, multi: f.multi }, inner, store));
+  if (where) { const r = field(WHERE, inner, store, inner); if (r) box.append(r); }
+  for (const g of f.extra || []) { const r = field(g, inner, store, inner); if (r) box.append(r); }
+  const unknown = Object.keys(inner).filter((k) => !keys.includes(k));
+  if (unknown.length) box.append(el("small", { class: "note", text: `この欄にないキー（そのまま残す）: ${unknown.join("・")}` }));
+  more.append(summary, box);
+  more.open = count() > 0;
+  showCount();
+  body.append(more);
+  wrap.append(body);
+  return row;
+}
+
+/** true（すべて）・false（なし）・選んだものの配列。f.only なら選ぶだけ（何も選ばなければ未指定）。 */
+function pickField(f, v, set) {
+  const box = el("div", {});
+  const known = f.items.map(([k]) => k);
+  const others = Array.isArray(v) ? v.filter((x) => !known.includes(x)) : [];
+  const chosen = new Set(Array.isArray(v) ? v : v === true || (v === undefined && !f.only) ? known : []);
+  const checks = el("div", { class: "choices" }, ...f.items.map(([k, label]) => el("label", {},
+    el("input", { type: "checkbox", checked: chosen.has(k), onchange: (e) => {
+      if (e.target.checked) chosen.add(k); else chosen.delete(k);
+      const list = known.filter((x) => chosen.has(x)).concat(others);
+      set(f.only && !list.length ? undefined : list);
+    } }), label === k ? k : `${label}（${k}）`)));
+  if (!f.only) {
+    const mode = v === undefined ? "" : v === true ? "all" : v === false ? "none" : "some";
+    const name = "p" + Math.random().toString(36).slice(2);
+    checks.classList.toggle("hidden", mode !== "some");
+    const radio = (val, text) => el("label", {}, el("input", { type: "radio", name, checked: mode === val, onchange: () => {
+      checks.classList.toggle("hidden", val !== "some");
+      if (val === "some") set(known.filter((x) => chosen.has(x)).concat(others));
+      else set(val === "" ? undefined : val === "all");
+    } }), text);
+    box.append(el("div", { class: "choices" }, radio("", `未指定（${f.unset || "すべて"}）`), radio("all", "すべて（true）"), radio("none", f.noneLabel || "なし（false）"), radio("some", "選ぶ")));
+  }
+  if (others.length) box.append(el("small", { class: "err", text: `プラグインの知らない名前（そのまま残す）: ${others.join("・")}` }));
+  box.append(checks);
+  return box;
+}
+
+/** "auto"（自動）・数・false（変えない）。 */
+function autoNumberField(f, v, set) {
+  const mode = v === undefined ? "" : v === "auto" ? "auto" : v === false ? "off" : "num";
+  const num = el("input", { type: "number", step: "any", min: f.min, value: typeof v === "number" ? v : "", placeholder: f.unit || "", class: mode === "num" ? "" : "hidden",
+    oninput: (e) => { e.target.classList.toggle("invalid", e.target.value !== "" && !isFinite(Number(e.target.value))); set(e.target.value === "" ? undefined : Number(e.target.value)); } });
+  const sel = el("select", { onchange: (e) => {
+    const m = e.target.value;
+    num.classList.toggle("hidden", m !== "num");
+    if (m === "num") { set(num.value === "" ? undefined : Number(num.value)); num.focus(); }
+    else set(m === "" ? undefined : m === "auto" ? "auto" : false);
+  } }, el("option", { value: "", text: "未指定（自動）", selected: mode === "" }), el("option", { value: "auto", text: "自動（auto）", selected: mode === "auto" }),
+    el("option", { value: "num", text: `数を指定${f.unit ? `（${f.unit}）` : ""}`, selected: mode === "num" }), el("option", { value: "off", text: "変えない（false）", selected: mode === "off" }));
+  return el("div", { class: "pairs" }, sel, num, el("span"));
+}
+
+/** no data: 値（カンマ区切りで複数）と「自動で探さない」（{ auto: false, values }）。 */
+function noDataField(v, set) {
+  const values = isObj(v) ? (Array.isArray(v.values) ? v.values : []) : Array.isArray(v) ? v : typeof v === "number" ? [v] : [];
+  let auto = !(isObj(v) && v.auto === false);
+  let list = values.slice();
+  const put = () => {
+    if (!auto) set({ auto: false, values: list });
+    else set(!list.length ? undefined : list.length === 1 ? list[0] : list);
+  };
+  const input = el("input", { type: "text", value: values.join(", "), placeholder: "0 か 0, 65535", oninput: (e) => {
+    list = e.target.value.split(/[,、\s]+/).filter(Boolean).map(Number);
+    e.target.classList.toggle("invalid", list.some((x) => !isFinite(x)));
+    put();
+  } });
+  return el("div", {}, input, el("label", { class: "note" }, el("input", { type: "checkbox", checked: !auto, onchange: (e) => { auto = !e.target.checked; put(); } }),
+    " 自動で探さない（書いた値だけを no data にする）"));
 }
 
 function itemsField(f, obj, commit) {
@@ -3998,8 +4325,31 @@ function checkField(f, obj, at, p) {
     if (!(f.requiredUnless && f.requiredUnless(obj))) for (const r of f.required || []) if (!v[r]) p.push(`${at}.${r}: ${ROLE_LABELS[r] || r} の属性名がない`);
     if (f.requiredAny && !f.requiredAny.some((set) => set.every((r) => v[r]))) p.push(`${at}: ${f.requiredAny.map((s) => s.join("＋")).join(" か ")} が必要`);
     if (f.requiredSome && isEmpty(v)) p.push(`${at}: 書き込む属性がない`);
+  } else if (f.t === "source") {
+    if (v === false && f.allowFalse) return;
+    const main = f.main || "url";
+    const what = main === "url" ? "URL" : "パス";
+    const o = typeof v === "string" ? { [main]: v } : v;
+    if (!isObj(o)) { p.push(`${at}: ${what}か { "${main}", … } で指定`); return; }
+    if (typeof o[main] !== "string" || !o[main].trim()) p.push(`${at}: ${what}（${main}）がない`);
+    else if (main === "url" && f.roles && !/\/(Feature|Map)Server\/\d+\/?$/i.test(o.url.split("?")[0].trim())) p.push({ warn: true, text: `${at}: …/FeatureServer/0 のようなレイヤー・テーブルの URL ではない` });
+    if (f.roles && o.fields !== undefined) checkField({ k: "fields", t: "roles", roles: f.roles }, o, `${at}.fields`, p);
+    if (f.roles && f.where !== false) checkField(WHERE, o, `${at}.where`, p);
+    for (const g of f.extra || []) checkField(g, o, `${at}.${g.k}`, p);
+  } else if (f.t === "lines") {
+    if (!fits(f, v)) p.push(`${at}: 文字列か行の配列で指定`);
+  } else if (f.t === "pick") {
+    if (!fits(f, v)) p.push(`${at}: ` + (f.only ? "" : "true・false か") + "名前の配列で指定");
+    else if (Array.isArray(v)) { const bad = v.filter((x) => !f.items.some(([k]) => k === x)); if (bad.length) p.push(`${at}: 知らない名前「${bad.join("・")}」（${f.items.map(([k]) => k).join("・")}）`); }
+  } else if (f.t === "autoNumber") {
+    if (!fits(f, v) || (typeof v === "number" && !(isFinite(v) && v >= (f.min ?? -Infinity)))) p.push(`${at}: "auto"・${f.min ?? ""} 以上の数・false のどれか`);
+  } else if (f.t === "noData") {
+    if (!fits(f, v)) p.push(`${at}: 数・数の配列・{ "auto": false, "values": [0] } のどれか`);
+  } else if (f.t === "list") {
+    if (!fits(f, v)) p.push(`${at}: ` + (f.numbers ? "数" : "文字列") + "の配列で指定");
   } else if (f.t === "object") {
     if (v === false && f.allowFalse) return;
+    if (typeof v === "number" && f.shorthand) return;
     if (!isObj(v)) { p.push(`${at}: オブジェクトで指定`); return; }
     for (const g of f.fields) checkField(g, v, `${at}.${g.k}`, p);
     if (f.check) f.check(v, at, p);

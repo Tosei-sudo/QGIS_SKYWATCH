@@ -12,6 +12,8 @@
 
 - 左の項目を選んで入力すると、右に `config.json` ができていく。「config.json を保存」で書き出し、プラグインのメニュー「設定…」で読み込む
 - 「開く…」で既存の設定ファイル（JSONC も可）を読み込んで直せる。保存するとコメントは消える。プラグインが読まない項目（ビューアだけの項目）はそのまま残す
+- JSON を手で書かずに入れられる。Esri のレイヤー・テーブルを指す項目（`URL` か `{ "url", "fields", "where", … }`）は URL の欄に入れ、属性名・絞り込み・その項目だけの設定（分担の `mode`、確認の表の `clusterMeters` など）は「属性名・絞り込み・ほかの設定」を開いて入れる。URL だけなら文字列、ほかも入れればオブジェクトで書き出す。`true`・`false`・名前の配列の項目（`preload` など）は「すべて／なし／選ぶ」とチェック、`"auto"`・数・`false` の項目（`rasterSpeed.gdalThreads` など）は選択と数の欄、文字か行の配列の項目（通報のヘッダーなど）は複数行の欄で入れる
+- 欄の形と違う値を読み込んだときは、その欄を JSON のまま見せて値は壊さない
 - 必須の項目・属性名の形・数の範囲・重複などを「確認」に出す（最後はプラグインの「設定…」の問題の一覧で確かめる）
 - 撮像依頼の日次出力（`requestExports`、オーダー用ファイル）: CSV の列（`columns`）を表で、JSON の JSON Schema（`x-source` など）を木で組める。システムから受け取ったスキーマを読み込んで `x-source` を書き添え、`.schema.json` として保存もできる。架空の依頼 2 件での出力の見本と、スキーマでの検査結果を出す
   - 項目ごとに「既定値」（`default`。値が空のときに書く。必須の項目に）と固定値（`const`）を指定できる。配列は JSON で書く（`[]`・`[""]`・`["On"]`）。型が `string` の固定値・既定値は書いたとおりの文字（`001` も `001`）
@@ -190,7 +192,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | --- | --- | --- | --- | --- |
 | `baseMaps` | 配列 | `id`・`label`・`url`・`type`（`xyz`・`mvt`・`style`・`esri`。省略時は URL から判断）・`style`・`maxZoom`・`attributions`。書くと一覧をこれで置き換え | 地理院・OSM | [背景地図](../features/map.md#背景地図) |
 | `defaultBaseMap` | 文字列 | 起動時の背景地図の `id` | なし | [背景地図](../features/map.md#背景地図) |
-| `layers` | 配列 | 空のプロジェクトで起動したときに追加。`type`（`cog`・`file`・`wms`・`wmts`・`wfs`・`esri`・`ogc-features`・`ogc-tiles`・`wcs`・`ogc-coverage`・`xyz`）、`url`、`layer`（サービスのとき必須。`esri` はレイヤー番号か、サービスでのレイヤー名。URL が `…/FeatureServer/0`・`…/MapServer`・`…/ImageServer` なら省略可）、`matrixSet`・`format`・`bbox`・`filter`・`settings`（`esri`）、`visible`（`false` で最初は非表示。既定 `true`）、`pinned`（`true` で一番上に固定。既定 `false`） | なし | [起動時のレイヤー](../features/map.md#起動時のレイヤー) |
+| `layers` | 配列 | 空のプロジェクトで起動したときに追加。`type`（`cog`・`file`・`wms`・`wmts`・`wfs`・`esri`・`ogc-features`・`ogc-tiles`・`wcs`・`ogc-coverage`・`xyz`）、`url`、`layer`（サービスのとき必須。`esri` はレイヤー番号か、サービスでのレイヤー名。URL が `…/FeatureServer/0`・`…/MapServer`・`…/ImageServer` なら省略可）、`matrixSet`・`format`・`bbox`・`filter`（`settings` はビューアだけの表示ルールで、プラグインは使わない）、`visible`（`false` で最初は非表示。既定 `true`）、`pinned`（`true` で一番上に固定。既定 `false`） | なし | [起動時のレイヤー](../features/map.md#起動時のレイヤー) |
 | `geocoders` | 配列 | `type`（`gsi`・`nominatim`・`arcgis`・`features`・`csv`）、`url`、`label`、`field`（`features` のとき必須。`features` は属性名の配列で複数可、先頭が地名） | なし（地名は検索しない） | [座標・地名へ移動](../features/map.md#座標地名へ移動) |
 | `shapeReceiver` | `true`・`false`・オブジェクト | AutoMap・リンク・この PC のプログラムから図形を受け取って地図に表示（`127.0.0.1` だけで待ち受け）。`enabled`、`port`（既定 `47631`）、`origins`（受け取る送信元。既定 `["chrome-extension://*"]`） | 有効 | [外部から図形を受け取る](../features/map.md#外部から図形を受け取るautomap-などshapereceiver) |
 | `layerTemplates` | 配列 | `name`（必須）・`geometryType`・`fields`（`[{ "name", "type", "alias", "required", "length", "min", "max", "defaultValue", "codes" }]`）・`title`・`description` | 組み込みのテンプレートだけ | [新規スクラッチレイヤー](../features/map.md#新規スクラッチレイヤーテンプレート) |
@@ -202,7 +204,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |
 | --- | --- | --- | --- | --- |
-| `aiModels` | 配列 | 検出: `url`（必須）・`task`（`detect`・`obb`・`segment`）・`inputSize`・`classes`（配列か `"coco"`）・`format`・`channels`・`mean`・`std`・`maxDetections`・`strides`・`score`・`iou`（確信度と重なりのしきい値、0 と 1 の間）・`kinds`（クラス → 種別、プラグインだけ）。SAM: `encoder`・`decoder`・`inputSize` | なし | [AI](../features/ai.md#ai物体検出クリック抽出) |
+| `aiModels` | 配列 | 検出: `url`（必須）・`task`（`detect`・`obb`・`segment`）・`inputSize`・`classes`（配列か `"coco"`）・`format`・`channels`（`rgb`・`bgr`）・`mean`・`std`・`maxDetections`・`strides`・`score`・`iou`（確信度と重なりのしきい値、0 と 1 の間）・`kinds`（クラス → 種別、プラグインだけ）。SAM: `encoder`・`decoder`・`inputSize` | なし | [AI](../features/ai.md#ai物体検出クリック抽出) |
 | `detectionOutputs` | 配列 | 検出結果の転記先。`url`、`fields`（`imageId`・`class`・`score`・`status` など）、`statusValues`、`constants`、`aiResults`（`false` で「AI 結果」に読まない。既定 `true`） | なし | [AI](../features/ai.md#ai物体検出クリック抽出)・[AI 結果](../features/ai.md#ai-結果外部aiプラグイン内の物体検出) |
 | `aiResultSources` | 配列 | 外部 AI の結果。`url`、`fields`（`imageId`・`id`・`class`・`score`・`model`・`detectedAt`・`name`・`kind`・`activity`・`length`・`heading`・`width`・`note`）、`kinds`、`minScore`（0〜1）、`continuation`（この出どころだけの継続の判定。形は `aiContinuation` と同じで、書いたキーだけ優先）、`maxResults`、`activity`・`confidence`（取り込み時の既定）、`where` | なし | [AI 結果](../features/ai.md#ai-結果外部aiプラグイン内の物体検出) |
 | `aiContinuation` | オブジェクトか `false` | AI 結果を取り込むときの継続の判定。`rules`（自動継続のルールの配列。ルールの中の条件はすべて満たし、どれか 1 つのルールで自動継続: `label`・`near`（m）・`centerInRecord`・`recordInAi`・`overlap`（0〜1）・`kind`（`same`・`related`・`sibling`・`any`）・`lengthGap`（0〜1）・`headingGap`（°）・`minScore`（0〜1））、`candidateRadius`（m）、`unique`。外部 AI・転記先・プラグイン内の検出すべてに効く。`false` で照合しない | 50 m 以内（か長さの半分）・分類が同じか上下・長さの差 30% 以内、候補は 300 m | [継続の判定](../features/ai.md#継続の判定aicontinuation) |
