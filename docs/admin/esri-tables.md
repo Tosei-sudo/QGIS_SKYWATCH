@@ -92,7 +92,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
 | [`TBL_OBS_PART`](#tbl_obs_part観測記録の可動部) | なし（テーブル） | 書き込み | 観測記録の可動部（ハッチ・ブームなど）の状態・角度・数値（1 記録の 1 可動部 1 行。2026-12-01 に追加、同日に作り直し） | `observationStores[].parts` |
-| [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは「記録の確認者」） | 観測記録の確認の流れ: 画像 × 地域の確認の 1 件 1 行と、確認者・指摘（2026-12-05 に追加） | `observationStores[].reviews` |
+| [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは観測記録の担当） | 観測記録の確認の流れ: 画像 × 地域の確認の 1 件 1 行と、確認者・指摘（2026-12-05 に追加） | `observationStores[].reviews` |
 | [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
 | [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
 

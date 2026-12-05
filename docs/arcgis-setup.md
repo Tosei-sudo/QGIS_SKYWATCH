@@ -400,7 +400,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 2. プラグインを新しくして `create_tables.py` をもう一度実行する（2 つの列と `TBL_OBS_REVIEW`、索引が足される。ほかの表・属性・データはそのまま）
 3. 下の `obs_quality_migrate.py` で、前からある記録を確認済みにし、判読の種別と同定を入れる
 4. `publish_service.py publish` で上書き公開し、サービスを動かす。設定ファイルの `observationStores[]` に `"reviews": "…/FeatureServer/<TBL_OBS_REVIEW の番号>"` を足す（`publish_service.py config` で作り直してもよい）
-5. 利用者のプラグインを新しくし、確認する人に担当「記録の確認者」（`REVIEWER`）を付ける（[担当](features/screen.md#担当と使える機能userroles)）
+5. 利用者のプラグインを新しくする（確認するのは担当「観測記録の担当」の人。確認だけの担当はない。[担当](features/screen.md#担当と使える機能userroles)）
 
 - `reviews` を書くまでは前と同じ（確認の流れは使わない。判読の種別は列があれば入る）
 - 3 を飛ばしても動く（状態が空の記録は確認済み、判読の種別が空の記録は種別と同じとみなす）。ダッシュボード・SQL・ほかのシステムから見て値をそろえるために入れる

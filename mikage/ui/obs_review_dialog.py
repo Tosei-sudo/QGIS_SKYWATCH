@@ -13,8 +13,8 @@ the review queue of the store recorded on, in a window of its own
   required) with a word on each record (指摘); 「確認をやめる」 puts it
   back in the queue. Those reviewed see what was sent back to them.
 
-Taking and deciding is for 記録の確認者 (`reviews.decide`; everyone when
-no role is ticked); the list is for everyone who records.
+Taking and deciding is for those who record (`reviews.decide` = 観測記録;
+tsudo 2026-12-05: no separate reviewer role), everyone when no role is ticked.
 """
 from __future__ import annotations
 

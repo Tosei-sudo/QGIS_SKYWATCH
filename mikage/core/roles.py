@@ -32,8 +32,6 @@ from .sources import EsriSource, esri_source_of
 REQUEST, PLAN, OBSERVE, TRAIN, ADMIN = "request", "plan", "observe", "train", "admin"
 #: 判読の練習's exercises made and the people's results read (練習モードの段階 3 の 3).
 INSTRUCT = "instruct"
-#: 記録の確認 (tsudo 2026-12-05, 観測記録の品質保証): others' records looked over, 確認済み or 差し戻し.
-REVIEW = "review"
 
 
 @dataclass(frozen=True)
@@ -51,9 +49,9 @@ class Role:
 ROLES: tuple[Role, ...] = (
     Role("PLANNER", "撮像計画の担当", frozenset({REQUEST, PLAN}), "撮像計画・撮像依頼・計画ファイルの出力と採否の入力・年間撮像上限・衛星・システムの障害情報"),
     Role("REQUESTER", "撮像を依頼する人", frozenset({REQUEST}), "撮像依頼の登録と、撮像予定（採否）の確認"),
-    Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}), "観測記録の記録・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI 結果の取り込み"),
+    Role("OBSERVER", "観測記録の担当", frozenset({OBSERVE}),
+         "観測記録の記録・ほかの人の記録の確認・通報・分担・画像の評価・引き継ぎ・分類体系の編集・AI 結果の取り込み"),
     Role("INTERPRETER", "画像判読", frozenset({OBSERVE}), "画像補正・影から高さ・スペクトルで判読して観測記録へ"),
-    Role("REVIEWER", "記録の確認者", frozenset({REVIEW, OBSERVE}), "ほかの人の観測記録の確認（確認済み・差し戻し）と、記録の担当の機能"),
     Role("TRAINER", "AI 学習の担当", frozenset({TRAIN}), "教師データセットの作成・アノテーション変換・AI 学習"),
     #: (the records of the images are the answers taken: the observation dock too)
     Role("INSTRUCTOR", "判読練習の指導者", frozenset({INSTRUCT, OBSERVE}),
@@ -64,8 +62,7 @@ BY_CODE = {r.code: r for r in ROLES}
 BY_NAME = {r.name: r for r in ROLES}
 
 #: What each permission is called (in the messages: 「…の機能」).
-PERMISSION_LABELS = {REQUEST: "撮像依頼", PLAN: "撮像計画", OBSERVE: "観測記録", TRAIN: "AI 学習", INSTRUCT: "判読練習の指導", ADMIN: "管理",
-                     REVIEW: "記録の確認"}
+PERMISSION_LABELS = {REQUEST: "撮像依頼", PLAN: "撮像計画", OBSERVE: "観測記録", TRAIN: "AI 学習", INSTRUCT: "判読練習の指導", ADMIN: "管理"}
 
 #: Features some roles only use: menu entry text or a dock's key → the permissions, any of which allows it.
 FEATURES: dict[str, frozenset] = {
@@ -96,9 +93,9 @@ FEATURES: dict[str, frozenset] = {
     "観測記録の一括取り込み…": frozenset({OBSERVE}),
     "分担…": frozenset({OBSERVE}),
     "引き継ぎメモ…": frozenset({OBSERVE}),
-    #: 記録の確認: the queue (and what was sent back to oneself) for those who record; 確認する・確認済み・差し戻し for reviewers.
-    "記録の確認…": frozenset({OBSERVE, REVIEW}),
-    "reviews.decide": frozenset({REVIEW}),
+    #: 記録の確認 (tsudo 2026-12-05: 「確認担当ってロールはいらない 観測結果の人がやる」): the queue, 確認する・確認済み・差し戻し, for those who record.
+    "記録の確認…": frozenset({OBSERVE}),
+    "reviews.decide": frozenset({OBSERVE}),
     "検出結果を DB へ転記…": frozenset({OBSERVE}),
     #: The classes of the records: changed by those who record (also from 観測記録's 「詳細」), not the administrators' only.
     "分類体系の編集": frozenset({OBSERVE}),
