@@ -160,3 +160,24 @@ def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare
     export.review_select.setCurrentIndex(export.review_select.findData("all"))
     flt, _ = export.options()
     assert len(select_records(dock.book.records, ExportFilter(review=flt.review))) == 2
+
+
+def test_an_assignment_on_an_image_not_read_is_not_given_back_with_ones_records(bare, tmp_path):
+    # 抜け穴 (tsudo 2026-12-05): a shared store's image not read here counted 0 of one's records, so 手放す let them go 作業中.
+    p, iface, dock, _ = bare
+    records, reviews, work = _setup(p, dock, tmp_path)
+    records.add({"OBS_ID": "r-old", "IMAGE_ID": "OLD", "IMAGE_NAME": "old.tif", "IMAGE_TIME": 1, "OBJECT_ID": "T1",
+                 "OBJECT_NAME": "あおば", "KIND": "船舶", "PRESENT": 1, "NOTE": "", "OBSERVER": "田中", "UPDATED_BY": "田中",
+                 "CREATED_AT": 1, "UPDATED_AT": 1, "REVIEW_STATE": "作業中"}, {"x": 139.7, "y": 35.6})
+    work.add({"IMAGE_ID": "OLD", "IMAGE_NAME": "old.tif", "ASSIGNEE": "田中", "STATUS": "作業中", "TAKEN_AT": 1})
+    bar = dock.assignment_bar
+    bar.reload()
+    assert wait_for(lambda: len(bar.items) == 1)
+    dialog = dock.open_work_dialog()
+    if dialog is not None:
+        dialog.reject()
+    assert not dock.records_read("OLD")
+    failed = []
+    bar.give_back(bar.items[0], confirm=False, failed=failed.append)
+    assert wait_for(lambda: failed)
+    assert "自分の記録が 1 件あるので手放せない" in failed[0] and len(work.rows) == 1 and dock.records_read("OLD")

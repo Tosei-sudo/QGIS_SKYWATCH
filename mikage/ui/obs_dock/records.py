@@ -100,6 +100,10 @@ class RecordsPart:
         if not self.owns(self.book.current if self.book else None, self.mark_unseen):
             return
         only = self._carry_shown()
+        if self.holds():
+            # Listed 不可 now (送信中), sent behind the screen (tsudo 2026-12-05: 結果を待たず).
+            self.hold(lambda b: b.hold_unseen(only))
+            return
         self.do(self.tr("不可範囲内の不可"), lambda b: b.mark_unseen(only))
 
     def remove(self, rows: list[Observation]) -> None:

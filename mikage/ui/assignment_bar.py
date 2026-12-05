@@ -541,6 +541,12 @@ class AssignmentBar(QWidget):
         source = self.source
         if source is None or x is None:
             return
+        if hasattr(self.dock, "records_read") and not self.dock.records_read(x.image_id):
+            # A shared store's image not read here (the 分担 window's other rows): its records read first, so that one's
+            # records there are not left 作業中 with nobody to finish them (tsudo 2026-12-05: 抜け穴).
+            self.dock.read_records_of(x.image_id, lambda: self.give_back(x, confirm, then, failed),
+                                      lambda m: failed(m) if failed else self.dock.status.setText(m))
+            return
         own = self.dock.own_records_on(x.image_id, x.assignee) if hasattr(self.dock, "own_records_on") else 0
         if own:
             message = self.tr("{name} に自分の記録が {n} 件あるので手放せない（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)

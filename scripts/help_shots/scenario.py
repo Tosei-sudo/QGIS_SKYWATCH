@@ -445,9 +445,11 @@ def flow_obs():
     log(f"obs rows: done {done} grey {grey}")
     obs.record_button.setChecked(False)
     yield 500
-    # 9 完了.
-    shoot(path("obs-20-done-before"), obs, marks=[(obs.assignment_bar.done_button, "1")], crop=[obs.assignment_bar], margin=(4, 5))
-    obs.assignment_bar.done_button.click()
+    # 9 点検して完了 (「完了」 is 「点検…」 since 2026-12-05: its window's 完了).
+    shoot(path("obs-20-done-before"), obs, marks=[(obs.assignment_bar.check_button, "1")], crop=[obs.assignment_bar], margin=(4, 5))
+    obs.assignment_bar.check_button.click()
+    yield lambda: obs.check_dialog() is not None
+    obs.check_dialog().accept()
     yield lambda: "完了" in obs.assignment_bar.label.text()
     yield 500
     shoot(path("obs-21-done-after"), obs, marks=[(obs.assignment_bar.label, "")], crop=[obs.assignment_bar], margin=(4, 5))

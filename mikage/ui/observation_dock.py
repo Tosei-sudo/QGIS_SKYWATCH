@@ -1047,6 +1047,14 @@ class ObservationDock(
         self.stop_after_check.setChecked(obs_prefs.stop_after_record())
         self.stop_after_check.toggled.connect(obs_prefs.set_stop_after_record)
         sf.addRow(self.stop_after_check)
+        # Opt-out (tsudo 2026-12-05: 完了を記録したら、観測記録の作成モードから抜けるオプション。オプトアウト): on by default.
+        self.stop_after_done_check = QCheckBox(tr("担当を完了したらクリック記録を止める"))
+        self.stop_after_done_check.setToolTip(tr("オン（最初）のとき、「点検…」から担当を完了すると「クリック記録」が止まり、地図の道具に戻る。"
+                                                 "次の画像では R か「クリック記録」で始める。\n"
+                                                 "オフのとき、完了しても「クリック記録」は続く（PC ごとに記憶）"))
+        self.stop_after_done_check.setChecked(obs_prefs.stop_after_done())
+        self.stop_after_done_check.toggled.connect(obs_prefs.set_stop_after_done)
+        sf.addRow(self.stop_after_done_check)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
         self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と確認範囲を消去（復元できない）"),
@@ -1277,16 +1285,16 @@ class ObservationDock(
 
     def hold(self, make: Callable[[ObservationBook], Any]) -> Any:
         """
-        A record confirmed (`make`: book.hold_submit, book.hold_carry): listed
-        and drawn now as 送信中, sent in a task (send_held); the Held, None
-        when nothing was held.
+        A record confirmed (`make`: book.hold_submit, book.hold_carry; several:
+        book.hold_unseen): listed and drawn now as 送信中, sent in a task
+        (send_held); the Held (a list of them), None (empty) when nothing was held.
         """
         book = self.book
         if book is None:
             return None
         self._place_records(book)
         held = make(book)
-        if held is not None:
+        if held:
             self.send_held()
         self.render()
         self._show_offline()

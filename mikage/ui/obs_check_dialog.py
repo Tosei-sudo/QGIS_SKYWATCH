@@ -10,7 +10,10 @@
   recording on another image (each closed first: 点検して完了・ほかの人に
   渡す・手放す; 保留 is not closing), and at the start (QGIS closed half way:
   開いて続ける too). 手放す only for an image with none of one's records left
-  (they would be left 作業中 with nobody to finish them).
+  (they would be left 作業中 with nobody to finish them). And before going
+  to another image from a 担当 with one's records on it (tsudo 2026-12-05
+  「担当をとって記録した場合はそこから離れられないような仕組みに」: the dock
+  stays on it until it is 完了 or handed over).
 """
 from __future__ import annotations
 
@@ -31,8 +34,8 @@ from .fit import fit_text
 CHECK_STYLE = ("QToolButton, QPushButton { background: #2e7d32; color: white; font-weight: bold; border: 1px solid #1b5e20;"
                " border-radius: 3px; padding: 2px 10px; } QToolButton:disabled, QPushButton:disabled { background: #a5d6a7; }")
 
-#: Why an OpenWorkDialog is shown.
-GATE, START, BACK_ONLINE = "gate", "start", "online"
+#: Why an OpenWorkDialog is shown (LEAVE: about to go to another image from a 担当 with one's records; tsudo 2026-12-05).
+GATE, START, BACK_ONLINE, LEAVE = "gate", "start", "online", "leave"
 
 
 def _when(ms: Optional[int]) -> str:
@@ -135,6 +138,9 @@ class OpenWorkDialog(QDialog):
         layout = QVBoxLayout(self)
         if why == GATE:
             lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・手放す）").format(target=target)
+        elif why == LEAVE:
+            lead = self.tr("{target} に移る前に、自分の記録がある担当を閉じる（点検して完了・ほかの人に渡す）。閉じるまでこの画像から移れない").format(
+                target=target or self.tr("ほかの画像"))
         elif why == BACK_ONLINE:
             lead = self.tr("オフラインの間に記録した画像を担当にした。点検して完了するか、続けるなら開く")
         else:
@@ -156,13 +162,13 @@ class OpenWorkDialog(QDialog):
         self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))
         self.release_button = QPushButton(self.tr("手放す"))
         self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
-        self.open_button = QPushButton(self.tr("開いて続ける") if why != GATE else self.tr("開く"))
+        self.open_button = QPushButton(self.tr("開く") if why in (GATE, LEAVE) else self.tr("開いて続ける"))
         self.open_button.setToolTip(self.tr("その画像を表示（担当はそのまま）"))
         for b in (self.check_button, self.hand_button, self.release_button, self.open_button):
             b.setAutoDefault(False)
             row.addWidget(b)
         row.addStretch(1)
-        self.cancel_button = QPushButton(CANCEL if why == GATE else self.tr("閉じる"))
+        self.cancel_button = QPushButton(CANCEL if why == GATE else self.tr("この画像に残る") if why == LEAVE else self.tr("閉じる"))
         self.cancel_button.setAutoDefault(False)
         row.addWidget(self.cancel_button)
         layout.addLayout(row)
