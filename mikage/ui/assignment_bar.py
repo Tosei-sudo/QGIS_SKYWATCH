@@ -212,6 +212,21 @@ class AssignmentBar(QWidget):
         x = holder_of(self.items, image.id)
         return x is None or not same_person(x.assignee, self.user())
 
+    def holders_now(self, image_id: str) -> Optional[Callable[[], list[str]]]:
+        """
+        Who holds an image now (its 担当 not 完了), read again from the table:
+        a function to call in a task (確認の流れ: a 完了 takes over the records
+        nobody else works on, review_flow.taken_over). None without the table.
+        """
+        source = self.source
+        if source is None or not image_id:
+            return None
+        from ..core.esri import quote
+
+        repo = self.repository()
+        where = f"{source.fields['imageId']} = {quote(image_id)}"
+        return lambda: [x.assignee for x in repo.load_assignments(where) if not x.done]
+
     def open_elsewhere(self, image) -> list[Assignment]:
         """One's 担当 not closed (作業中・保留) on other images than `image`, as last read: closed before recording on it."""
         return open_elsewhere(self.items, self.user(), image.id if image is not None else "")

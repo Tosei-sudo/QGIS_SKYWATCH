@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .. import errors
 from .flows import flows, living, now_ms
@@ -30,6 +30,7 @@ from .geo import get_distance
 from ..time_text import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
 from .parts import PartDef, PartValue, definitions_at, kept_parts, part_columns_of, values_of, values_text
+from .scope import RecordQuery
 from .stores import PartsError
 from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, path_of
 
@@ -120,9 +121,16 @@ class ImportOutcome:
     error: str = ""
     #: The records were saved but not their 可動部: why.
     parts_problem: str = ""
+    #: 確認の流れ (submit_imported): the reviews put in the queue, and why some image's records could not be.
+    queued: int = 0
+    review_problem: str = ""
 
     def text(self) -> str:
         parts = [f"新規 {self.added} 件・更新 {self.updated} 件を保存"]
+        if self.queued:
+            parts.append(f"確認待ちに {self.queued} 件")
+        if self.review_problem:
+            parts.append(f"確認待ちにできない画像あり（{self.review_problem}）")
         if self.conflicts:
             parts.append(f"ほかの人が先に変えた {self.conflicts} 件は上書きせず")
         if self.failed:
@@ -263,8 +271,6 @@ def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequ
     records of the rows' 観測ID, images and individuals' names (the records
     there already are left out or changed; a name links to its thing).
     """
-    from .scope import RecordQuery
-
     ids, images, names = [], [], []
     finder = member_finder(list(taxonomy)) if taxonomy else None
     for row in rows:
@@ -500,6 +506,11 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     known = {o.id for o in book.records}
     by = book.observer()
     rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
+    # 確認の流れ as the form has it: a new record 作業中 (確認待ち once its image's 担当 is 完了, after the import), a
+    # sure record changed a 訂正 (its values before queued once saved).
+    reviewed = getattr(book, "_reviewed", None)
+    if callable(reviewed):
+        rows = reviewed(rows, True)
     try:
         book.store.save(rows)
         saved = rows
@@ -520,7 +531,32 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     outcome.added = sum(1 for o in saved if o.id not in known)
     outcome.updated = len(saved) - outcome.added
     book._say(outcome.text())
+    queue = getattr(book, "_queue_corrections", None)
+    if callable(queue):
+        queue(saved)
     return outcome
+
+
+def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], bool],
+                    areas_for: Optional[Callable[[list], list]] = None) -> None:
+    """
+    確認の流れ of an import (tsudo 2026-12-05: the dry run is its 点検): on
+    each image recorded on, one's records 確認待ち and their 地域 in the
+    queue at once, as 「点検…」's 完了 does (the image's records read first);
+    its 担当 is 完了 after (assignment_bar.finish_imported). Nothing without
+    the store's reviews.
+    """
+    if getattr(book, "reviews", None) is None or not outcome.saved:
+        return
+    images = {o.image_id: o.image_name for o in outcome.saved if o.image_id}
+    for image_id, name in images.items():
+        try:
+            if getattr(book, "scoped", False):
+                book.fetch(RecordQuery(image_ids=(image_id,)))
+            outcome.queued += len(book.submit_work(image_id, name or image_id, mine, "一括取り込み（取り込み前の確認で点検）",
+                                                   areas_for) or [])
+        except Exception as error:  # noqa: BLE001 (told; its records stay 作業中, 完了 again from 「点検…」)
+            outcome.review_problem = f"{name or image_id}: {getattr(error, 'message', '') or error}"
 
 
 def read_csv(path: str) -> tuple[list[str], list[SourceRow]]:

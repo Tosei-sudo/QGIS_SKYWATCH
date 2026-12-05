@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
+from ..esri import UnreachableError
+from .assignments import same_person
 from .flows import now_ms
 from .model import Observation
 from .reviews import (
@@ -22,6 +24,70 @@ from .reviews import (
 
 def _error_text(error: Exception) -> str:
     return getattr(error, "message", "") or str(error)
+
+
+def put_corrections(store: Any, me: str, images: dict, pending: Sequence[tuple], now: int) -> dict[str, str]:
+    """
+    訂正 put in the queue (`store`: the reviews' EsriReviewStore): one review
+    per image × the person who changed them (`me`), joined while nobody has
+    taken it; each record's values before kept from its first change (the
+    last sure ones). `images`: {record id: (image id, image name)};
+    `pending`: (record id, {field: value before}, sure) of records saved.
+    A record 確認待ち changed by a person, not in a 訂正 of their own waiting,
+    is back in work: {record id: 作業中} to be written (its 担当 taken by the
+    change; 確認待ち again at its 完了, and a review of it meanwhile leaves it:
+    finish_review takes only those still 確認待ち). Raises what the store raises.
+    """
+    by_image: dict[str, list] = {}
+    for p in pending:
+        if p[0] in images:
+            by_image.setdefault(images[p[0]][0], []).append(p)
+    back: dict[str, str] = {}
+    for image_id, items in by_image.items():
+        rows = store.of_image(image_id)
+        mine = next((r for r in rows if r.kind == CORRECTION and r.state == WAITING and r.subjects == (me,)), None)
+        gone = superseded(rows)
+        returned = [r for r in rows if r.kind == CORRECTION and r.state == RETURNED and r.id not in gone]
+        definite = [p for p in items if p[2] or (mine is not None and p[0] in mine.record_ids)]
+        joined = {p[0] for p in definite}
+        back.update({p[0]: WORKING for p in items if p[0] not in joined})
+        if not definite:
+            continue
+        r = mine or new_review(CORRECTION, image_id=image_id, image_name=images[definite[0][0]][1], subjects=(me,), submitted_at=now)
+        values = {k: dict(v) for k, v in r.before.items()}
+        ids = list(r.record_ids)
+        earlier: list[str] = [x for x in (r.previous or "").split(",") if x]
+        for rid, changed, _sure in definite:
+            # Sent back before: its values before are those of then (the last sure ones).
+            back_of = next((x for x in returned if rid in x.before), None)
+            if back_of is not None:
+                changed = {**changed, **back_of.before[rid]}
+                if back_of.id not in earlier:
+                    earlier.append(back_of.id)
+            kept = values.setdefault(rid, {})
+            for k, v in changed.items():
+                kept.setdefault(k, v)
+            if rid not in ids:
+                ids.append(rid)
+        store.save([replace(r, before=values, record_ids=tuple(ids), previous=",".join(earlier))])
+    return back
+
+
+def taken_over(o: Observation, mine: Callable[[str], bool], held: Optional[Sequence[str]]) -> bool:
+    """
+    Whether a record 作業中 not made by oneself is one's to finish at one's
+    完了: its maker and its last changer are oneself or no longer hold the
+    image (`held`: who does now; None, not known: only one changed last by
+    oneself). A 担当 handed over (「ほかの人に渡す」), a record sent back and
+    put right by someone else, one changed after it was 確認待ち (tsudo
+    2026-12-05: none is left 作業中 with nobody to finish it).
+    """
+    if o.review_state != WORKING or mine(o.recorded_by):
+        return False
+    if held is None:
+        return bool(o.updated_by) and mine(o.updated_by)
+    others = [p for p in (o.recorded_by, o.updated_by) if p and not mine(p)]
+    return not any(same_person(p, h) for p in others for h in held)
 
 
 def superseded(reviews: Iterable[Review]) -> set[str]:
@@ -50,10 +116,23 @@ class ReviewFlowPart:
             return rows
         with self.lock:
             before = {o.id: o for o in self.records}
-        out = []
-        pending = getattr(self, "_corrections", None)
-        if pending is None:
-            pending = self._corrections = []
+        out, pending = self._review_states(rows, corrects, before)
+        if getattr(self, "_corrections", None) is None:
+            self._corrections = []
+        self._corrections.extend(pending)
+        return out
+
+    def _review_states(self, rows: list[Observation], corrects: bool,
+                       before: dict[str, Observation]) -> tuple[list[Observation], list[tuple]]:
+        """
+        _reviewed's work on records against `before` (each one's record as
+        it was, by id; missing: a new one): the records with their state,
+        and the 訂正 to queue once they are saved ((id, values before, sure)).
+        Also for records sent behind the screen (送信中, book._hold), whose
+        record before is the one listed before they were held.
+        """
+        out: list[Observation] = []
+        pending: list[tuple] = []
         for o in rows:
             was = before.get(o.id)
             if was is None:
@@ -73,55 +152,49 @@ class ReviewFlowPart:
             elif corrects and state == RETURNED:
                 state = WORKING
             out.append(replace(o, review_state=state) if state != o.review_state else o)
-        return out
+        return out, pending
 
-    def _queue_corrections(self, saved: Sequence[Observation]) -> None:
+    def _queue_corrections(self, saved: Sequence[Observation], pending: Optional[Sequence[tuple]] = None) -> None:
         """
-        The 訂正 of records just saved put in the queue: one review per image ×
-        the person who changed them, joined while nobody has taken it; each
-        record's values before kept from its first change (the last sure ones).
+        The 訂正 of records just saved put in the queue (put_corrections).
+        `pending`: those of records sent behind the screen (send_held); else
+        those _reviewed kept for this save. The server not reached (offline):
+        kept to be sent after the records (送信待ち).
         """
-        pending = getattr(self, "_corrections", None) or []
-        self._corrections = []
+        if pending is None:
+            pending = getattr(self, "_corrections", None) or []
+            self._corrections = []
         store = self.reviews
         done = {o.id: o for o in saved}
-        pending = [p for p in pending if p[0] in done]
+        pending = [tuple(p) for p in pending if p[0] in done]
         if store is None or not pending:
             return
         me = self.observer()
-        now = now_ms()
-        by_image: dict[str, list] = {}
-        for p in pending:
-            by_image.setdefault(done[p[0]].image_id, []).append(p)
+        images = {o.id: (o.image_id, o.image_name) for o in done.values()}
         try:
-            for image_id, items in by_image.items():
-                rows = store.of_image(image_id)
-                mine = next((r for r in rows if r.kind == CORRECTION and r.state == WAITING and r.subjects == (me,)), None)
-                gone = superseded(rows)
-                returned = [r for r in rows if r.kind == CORRECTION and r.state == RETURNED and r.id not in gone]
-                definite = [p for p in items if p[2] or (mine is not None and p[0] in mine.record_ids)]
-                if not definite:
-                    continue
-                r = mine or new_review(CORRECTION, image_id=image_id, image_name=done[definite[0][0]].image_name, subjects=(me,),
-                                       submitted_at=now)
-                values = {k: dict(v) for k, v in r.before.items()}
-                ids = list(r.record_ids)
-                earlier: list[str] = [x for x in (r.previous or "").split(",") if x]
-                for rid, changed, _sure in definite:
-                    # Sent back before: its values before are those of then (the last sure ones).
-                    back = next((x for x in returned if rid in x.before), None)
-                    if back is not None:
-                        changed = {**changed, **back.before[rid]}
-                        if back.id not in earlier:
-                            earlier.append(back.id)
-                    kept = values.setdefault(rid, {})
-                    for k, v in changed.items():
-                        kept.setdefault(k, v)
-                    if rid not in ids:
-                        ids.append(rid)
-                store.save([replace(r, before=values, record_ids=tuple(ids), previous=",".join(earlier))])
+            back = put_corrections(store, me, images, pending, now_ms())
+            self._set_states(back)
         except Exception as error:  # noqa: BLE001 (said: the records are saved)
+            if self._keep_review_work(error, me, {}, pending, images):
+                return
             self._say(f"訂正を確認の記録に入れられない（記録は保存）: {_error_text(error)}")
+
+    def _keep_review_work(self, error: Exception, me: str, states: dict, pending: Sequence[tuple], images: dict) -> bool:
+        """
+        A 訂正 (its records' states, its review) the server did not take
+        because it cannot be reached: kept on this computer and sent after the
+        records (OfflineObservationStore.keep_review_work); False when it
+        is not kept (another failure, a store without 送信待ち).
+        """
+        keep = getattr(self.store, "keep_review_work", None)
+        if not callable(keep) or not (isinstance(error, UnreachableError) or getattr(self.store, "offline", False)):
+            return False
+        try:
+            keep(me, states, list(pending), images)
+        except Exception:  # noqa: BLE001 (not kept: said as a failure)
+            return False
+        self._say("訂正はサーバーにつながったら確認に回す（送信待ち）")
+        return True
 
     def _removed_reviewed(self, removed: Sequence[Observation], kept: Sequence[Observation]) -> None:
         """Sure records deleted by a person (kept, marked): a 訂正 too (確認待ち; 「変更前に戻す」 brings them back)."""
@@ -131,12 +204,17 @@ class ReviewFlowPart:
         marked = [o for o in kept if o.id in sure]
         if not marked:
             return
-        self._corrections = [(o.id, {"deleted_at": None}, True) for o in marked]
+        pending = [(o.id, {"deleted_at": None}, True) for o in marked]
+        states = {o.id: WAITING for o in marked}
         try:
-            self._set_states({o.id: WAITING for o in marked})
+            self._set_states(states)
         except Exception as error:  # noqa: BLE001
+            if self._keep_review_work(error, self.observer(), states, pending, {o.id: (o.image_id, o.image_name) for o in marked}):
+                with self.lock:
+                    self.records = [replace(o, review_state=WAITING) if o.id in states else o for o in self.records]
+                return
             self._say(f"削除した記録の確認の状態を書けない: {_error_text(error)}")
-        self._queue_corrections(marked)
+        self._queue_corrections(marked, pending)
 
     def _set_states(self, states: dict[str, str]) -> None:
         """Records' 確認の状態 written (that column only) and kept here; raises what the store raises."""
@@ -151,7 +229,8 @@ class ReviewFlowPart:
     # ---- 完了 ----------------------------------------------------------------------------------------
 
     def submit_work(self, image_id: str, image_name: str, mine: Callable[[str], bool], check_notes: str = "",
-                    areas_for: Optional[Callable[[list], list]] = None) -> Optional[list[Review]]:
+                    areas_for: Optional[Callable[[list], list]] = None,
+                    holders: Optional[Callable[[], Iterable[str]]] = None) -> Optional[list[Review]]:
         """
         A 担当's 完了 (点検 passed): one's records on the image 作業中 (or sent
         back) 確認待ち (確認済み those left out of reviewing), then, for each
@@ -160,6 +239,11 @@ class ReviewFlowPart:
         areas of `areaWhere` around them. The reviews written; None when the
         records are not reviewed. Raises when a write fails (the 担当 is then
         not 完了: done again, nothing is put twice).
+
+        One's records are also the 作業中 ones nobody else works on any more
+        (taken_over): changed last by oneself, or of a 担当 handed to one
+        (「ほかの人に渡す」). `holders()`: who holds the image now (read as
+        the 完了 is made); without it, only those one changed last.
         """
         store = self.reviews
         if store is None:
@@ -167,7 +251,8 @@ class ReviewFlowPart:
         config = store.config
         with self.lock:
             here = [o for o in self.records if o.image_id == image_id and o.deleted_at is None]
-        own = [o for o in here if o.review_state in (WORKING, RETURNED) and mine(o.recorded_by)]
+        held = list(holders()) if holders is not None else None
+        own = [o for o in here if (o.review_state in (WORKING, RETURNED) and mine(o.recorded_by)) or taken_over(o, mine, held)]
         states = {o.id: DONE if config.skips(o) else WAITING for o in own}
         self._set_states(states)
         here = [replace(o, review_state=states.get(o.id, o.review_state)) for o in here]
@@ -214,8 +299,12 @@ class ReviewFlowPart:
     # ---- 同定 -----------------------------------------------------------------------------------------
 
     def _queue_identify(self, object_id: str, records: Sequence[Observation], before: str, kind: str, basis: str,
-                        confidence: str) -> None:
-        """A thing's 同定 put in the queue (one review; one sent back before is followed)."""
+                        confidence: str, name_before: Optional[str] = None) -> None:
+        """
+        A thing's 同定 put in the queue (one review; one sent back before is
+        followed): its kind before, and its name before when that changed too
+        (「変更前に戻す」 puts both back).
+        """
         store = self.reviews
         if store is None:
             return
@@ -227,7 +316,8 @@ class ReviewFlowPart:
             store.save([new_review(IDENTIFY, object_id=object_id, image_id=latest.image_id if latest else "",
                                    image_name=latest.image_name if latest else "", subjects=(self.observer(),),
                                    submitted_at=now_ms(), record_ids=tuple(o.id for o in records),
-                                   before={object_id: {"kind": before}}, basis=basis, confidence=confidence, previous=",".join(back))])
+                                   before={object_id: {"kind": before, **({"name": name_before} if name_before is not None else {})}},
+                                   basis=basis, confidence=confidence, previous=",".join(back))])
         except Exception as error:  # noqa: BLE001 (said: the records are saved)
             self._say(f"同定を確認の記録に入れられない（記録は保存）: {_error_text(error)}")
 
@@ -237,10 +327,24 @@ class ReviewFlowPart:
         """A review taken (確認中); raises ReviewTaken when someone else has it."""
         return self.reviews.take(review.id, self.observer(), now_ms(), self_review)
 
+    def _still_waiting(self, ids: Sequence[str]) -> list[str]:
+        """
+        Of a review's records, those still 確認待ち as the store has them now
+        (read again): one changed meanwhile (作業中 again) is left to its next
+        完了, not made sure (or sent back) unseen. One not found: as before.
+        """
+        ids = list(ids)
+        if ids and getattr(self, "scoped", False):
+            from .scope import RecordQuery
+
+            self.fetch(RecordQuery(ids=tuple(ids)))
+        now = {i: self.record(i) for i in ids}
+        return [i for i in ids if now[i] is None or now[i].review_state == WAITING]
+
     def finish_review(self, review: Review, findings: Optional[dict] = None, note: str = "") -> Review:
-        """確認済み: the review and its records (a 担当's, a 訂正's) sure."""
+        """確認済み: the review and its records (a 担当's, a 訂正's) sure (those still 確認待ち)."""
         if review.kind != IDENTIFY:
-            self._set_states({i: DONE for i in review.record_ids})
+            self._set_states({i: DONE for i in self._still_waiting(review.record_ids)})
         r = replace(review, state=DONE, reviewer=review.reviewer or self.observer(), done_at=now_ms(), findings=dict(findings or {}),
                     note=joined_note(review.note, note))
         self.reviews.save([r])
@@ -251,7 +355,7 @@ class ReviewFlowPart:
         if not note.strip():
             raise ValueError("差し戻しの理由を入力")
         if review.kind != IDENTIFY:
-            self._set_states({i: RETURNED for i in review.record_ids})
+            self._set_states({i: RETURNED for i in self._still_waiting(review.record_ids)})
         r = replace(review, state=RETURNED, reviewer=review.reviewer or self.observer(), done_at=now_ms(), findings=dict(findings or {}),
                     note=joined_note(review.note, note))
         self.reviews.save([r])
@@ -270,9 +374,10 @@ class ReviewFlowPart:
         review, 確認済み, follows the one sent back.
         """
         if review.kind == IDENTIFY:
-            kind = (review.before.get(review.object_id) or {}).get("kind")
+            was = review.before.get(review.object_id) or {}
+            kind = was.get("kind")
             flow = self.flow(review.object_id) if hasattr(self, "flow") else None
-            if kind is None or flow is None or not self.rename(review.object_id, flow.name, kind, queue=False):
+            if kind is None or flow is None or not self.rename(review.object_id, was.get("name") or flow.name, kind, queue=False):
                 return False
         else:
             self.read_ids([i for i in review.before])
@@ -303,4 +408,4 @@ class ReviewFlowPart:
         return [r for r in rows if r.state == RETURNED and r.id not in gone and r.reviewed_by_self(names)]
 
 
-__all__ = ["ReviewFlowPart", "superseded"]
+__all__ = ["ReviewFlowPart", "put_corrections", "superseded", "taken_over"]

@@ -383,6 +383,8 @@ class RecordsPart:
                 self.refresh_images()
                 if not self.go_to(image_id):
                     return
+            # (「…を表示中…」 said while it opened: done now.)
+            self.say(self.tr("{n} を表示").format(n=name or image_id))
             if then is not None:
                 then()
 
