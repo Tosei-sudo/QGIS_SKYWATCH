@@ -130,6 +130,8 @@ class Images(Feature):
         # a building's state change too (tsudo 2026-11-30 「通報の方にも入れようやっぱり」).
         notices.buildings.open_building = self._open_building
         notices.alerts.open_change = self._open_change
+        # 通知 ▸ 依頼 (撮像依頼の承認制): the 「撮像依頼」 dock's ledger, its form for 「依頼を開く」 and its 「依頼の承認…」.
+        notices.requests.requests_dock = self.ports.requests
         # 共有の関心地域's 「撮像依頼…」 and each area's requests: those of 撮像依頼 (read again there: counted again).
         interests = docks.get("SatObsInterests")
         if interests is not None and interests.org is not None:

@@ -199,3 +199,37 @@ def test_the_log_is_written_and_read_back():
     assert approval.adjusted(returned, records) == {"優先度": ["中（500）", "高（300）"]}
     assert approval.add_records(log, RequestStoreConfig("台帳", "u"), None, [first]) == 0  # no log: nothing
     assert approval.changes_text({"優先度": ["中（500）", "高（300）"], "範囲": ["矩形", "矩形（形を変更）"]}) == "優先度 中（500）→高（300）、範囲"
+
+
+def test_who_is_told_of_what():
+    """通知 ▸ 依頼: a 申請者 of what まとめ役 did on their requests, a まとめ役 of the 申請 in their groups; not of one's own."""
+    from mikage.core.request.approval import AS_APPLICANT, AS_COORDINATOR, notices, unknown_applicants
+
+    pending = _req(status=PENDING, object_id=3)
+    asked = settle(_req(), None, GROUPS, "ta", NOW - 30).record
+    adjusted = settle(replace(pending, priority=300), pending, GROUPS, "kacho", NOW - 20).record
+    approved = settle(pending, pending, GROUPS, "kacho", NOW - 10, APPROVE).record
+    other = settle(_req(id="R2", name="空港", group="第2課"), None, GROUPS, "tc", NOW - 5).record
+    records = [asked, adjusted, approved, other]
+
+    told = notices(records, GROUPS, "ta")
+    assert [(n.record.action, n.told_as, n.now) for n in told] == [(APPROVE, AS_APPLICANT, "承認済み"),
+                                                                    (ADJUST, AS_APPLICANT, "承認済み")]
+    # 第1課's まとめ役: the 申請 in their group (their own 承認 not told); 第2課's is not theirs.
+    assert [(n.record.action, n.told_as) for n in notices(records, GROUPS, "kacho")] == [(APPLY, AS_COORDINATOR)]
+    # 企画部's まとめ役 approves both 課 below.
+    assert [n.record.request_id for n in notices(records, GROUPS, "bucho")] == ["R2", "R1"]
+    assert notices(records, GROUPS, "tb") == [] and notices(records, GROUPS, "") == []
+    # The 申請 older than the days read: its log read to know who asked.
+    assert unknown_applicants([approved], "ta") == ["R1"] and unknown_applicants(records, "ta") == []
+    assert notices([approved], GROUPS, "ta") == []
+    assert [n.record.action for n in notices([approved], GROUPS, "ta", earlier=[asked, approved])] == [APPROVE]
+    # The days read: those at `since` or later.
+    log = _Log()
+    store = RequestStoreConfig("台帳", "https://h/arcgis/rest/services/M/FeatureServer/0",
+                               approvals="https://h/arcgis/rest/services/M/FeatureServer/52")
+    asked_where = []
+    log.query_all = lambda url, where, token, **_kw: asked_where.append(where) or []
+    approval.load_records(log, store, None, since=NOW)
+    approval.load_records(log, store, None, ["R1"], since=NOW)
+    assert asked_where[0].startswith("ACTED_AT >= TIMESTAMP '") and " AND (REQ_ID IN ('R1'))" in asked_where[1]

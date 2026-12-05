@@ -1107,6 +1107,25 @@ class RequestDock(PluginDock):
         events = self.event_linker() if self.event_linker else None
         return events.offer(self.event_button, self.event_items) if events and self.selected() else None
 
+    def open_request(self, request_id: str) -> None:
+        """
+        通知 ▸ 依頼's 「依頼を開く」: the dock shown, the ledger read again and
+        the request chosen and opened in the form (as it is now).
+        """
+        self.show()
+        self.raise_()
+
+        def go() -> None:
+            r = next((x for x in self.requests if x.id == request_id), None)
+            if r is None:
+                self.status.setText(self.tr("その依頼は台帳にない（削除済み）"))
+                return
+            self.chosen = r
+            self.select([r.id])
+            self.edit(request=r)
+
+        self.reload(go)
+
     def select(self, ids) -> None:
         """Chooses the listed requests of these ids."""
         ids = set(ids)

@@ -203,3 +203,49 @@ def test_a_coordinator_approves_sends_back_and_turns_down(plugin, monkeypatch):
     assert ledger_row(fake, "館山")["STATUS"] == "有効" and ledger_row(fake, "館山")["APPROVED_BY"] == "kacho"
     assert rows(fake, LOG)[-1]["ACTION"] == "まとめ役の依頼"
     dialog.close()
+
+
+def test_the_notices_of_the_approving(plugin):
+    """通知 ▸ 依頼: a 申請者 told of 承認・差し戻し (bold until looked at, kept across starts), a まとめ役 of 申請."""
+    from mikage.ui.request_feed import RequestFeed
+
+    p, fake, user = plugin
+    dock = p.api.requests
+    now = time.time() * 1000
+    log = fake.layers[LOG]
+    for rid, name, action, actor, at, note in (
+            ("R-2", "大阪湾", "申請", "tsudo", now - 50000, ""),
+            ("R-3", "横浜", "申請", "yamada", now - 40000, ""),
+            ("R-2", "大阪湾", "差し戻し", "kacho", now - 30000, "範囲が広い"),
+            ("R-9", "古い", "承認", "kacho", now - 20 * 86400000, "")):
+        log.add({"APPROVAL_ID": f"{rid}-{action}", "REQ_ID": rid, "REQ_NAME": name, "REQUEST_GROUP": "第1課", "ACTION": action,
+                 "ACTOR": actor, "ACTED_AT": at, "NOTE": note})
+    told = []
+    feed = RequestFeed(p.context)
+    feed.requests_dock = lambda: dock
+    feed.message_bar = lambda: type("B", (), {"pushInfo": lambda _s, title, text: told.append(text)})()
+    feed.watched = lambda: False
+    assert feed.store() is not None
+    feed.set_active(True)
+    assert wait_for(lambda: not feed._polling and feed.rows), feed.status.text()
+    assert [(n.record.name, n.record.action, n.now) for n in feed.rows] == [("大阪湾", "差し戻し", "差し戻し中")]
+    assert feed.table.item(0, 5).text() == "範囲が広い" and feed.table.item(0, 1).font().bold()
+    assert told == ["承認の知らせ 1 件（通知 ▸ 依頼）"] and not feed.approvals_button.isVisibleTo(feed)
+    # Looked at: no longer new, and not new again at the next start.
+    feed.seen()
+    assert not feed.unseen and not feed.table.item(0, 1).font().bold()
+    feed.close_down()
+
+    # The まとめ役 of 第1課: the 申請 of both (their own 差し戻し not told); 「依頼の承認…」 there.
+    user["name"] = "kacho"
+    feed = RequestFeed(p.context)
+    feed.requests_dock = lambda: dock
+    feed.set_active(True)
+    assert wait_for(lambda: not feed._polling and feed.rows), feed.status.text()
+    assert [(n.record.name, n.record.action) for n in feed.rows] == [("横浜", "申請"), ("大阪湾", "申請")]
+    assert feed.approvals_button.isVisibleTo(feed)
+    assert not feed.unseen  # older than the time last looked at (kept per user profile)
+    # 「依頼を開く」: the ledger read again and the request opened in the form.
+    assert feed.go(0)
+    assert wait_for(lambda: dock.task is None and dock.form is not None and dock.form.name.text() == "横浜"), dock.status.text()
+    feed.close_down()
