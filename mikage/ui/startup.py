@@ -4,13 +4,16 @@ been read and the project is still empty (QGIS started without a project),
 and to each new project (「新規プロジェクト」), as the viewer opens them at
 start. 「設定ファイルのレイヤーを追加」 adds them at any time. Added at start
 or in a new project, they leave the project not changed (no 「保存しますか」
-when another project is opened right after).
+when another project is opened right after). Those on a portal of
+統合 Windows 認証 (`signIn` iwa) wait for its first token (QGIS's own
+requests carry it: without it the server refuses them).
 """
 from __future__ import annotations
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QObject
 
+from ..core.startup_layers import resolve_url
 from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.basemap_layer import base_map_layers
 from ..qgis_io.startup_layers import add_startup_layers
@@ -58,9 +61,12 @@ class StartupLayers(QObject):
         if not entries:
             self.iface.messageBar().pushInfo(TITLE, self.tr("組織で決めたレイヤーなし（管理者に連絡: layers）"))
             return
+        source = self.context.source
         # At start and in a new project the plugin adds them on its own: the project is still not changed.
-        add_startup_layers(entries, self.context.source, self._finished, _empty if only_if_empty else (lambda: True),
-                           unchanged=only_if_empty)
+        self.context.sign_in.when_ready(
+            [resolve_url(e.url, source) for e in entries],
+            lambda: add_startup_layers(entries, source, self._finished, _empty if only_if_empty else (lambda: True),
+                                       unchanged=only_if_empty))
 
     def _finished(self, layers, problems) -> None:
         if layers:

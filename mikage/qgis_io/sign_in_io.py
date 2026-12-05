@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 import time
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
@@ -48,6 +48,8 @@ RENEW_AHEAD_MS = 4 * 60 * 1000
 RETRY_MS = 2 * 60 * 1000
 #: How often a token asked by a request (on its own thread) is looked for, to write it into the portal's authcfg (ms).
 WATCH_MS = 5 * 1000
+#: The longest what opens QGIS's own layers at start waits for the first token (ms): then it goes on without it.
+FIRST_TOKEN_WAIT_MS = (TOKEN_TIMEOUT + 5) * 1000
 
 
 def oauth2_config(rule: SignInRule) -> str:
@@ -218,6 +220,10 @@ class SignInKeeper(QObject):
         self._watch = QTimer(self)
         self._watch.setInterval(WATCH_MS)
         self._watch.timeout.connect(self._write_tokens)
+        #: The first token of the `iwa` portals is being asked (since the settings were read).
+        self._first_pending = False
+        #: What waits for it (when_ready).
+        self._waiting: list[Callable[[], None]] = []
         context.configChanged.connect(self._config_changed)
 
     def _config_changed(self) -> None:
@@ -258,6 +264,9 @@ class SignInKeeper(QObject):
             self._watch.start()
         else:
             self._watch.stop()
+        # (What waited for the settings before goes on: these are asked again.)
+        self._let_go()
+        self._first_pending = usable and bool(self._headers)
         if usable:
             # Once every other part has taken the new settings: the token first, so the layers read at start have it.
             generation = self._generation
@@ -329,9 +338,10 @@ class SignInKeeper(QObject):
         def done(found: dict) -> None:
             if generation == self._generation:
                 self.states.update(found)
-                self.changed.emit()
                 self._write_tokens()
+                self.changed.emit()
                 self._plan_renewal(RETRY_MS if any(s.problem for s in found.values()) else None)
+                self._let_go()
 
         def failed(message: str) -> None:
             if generation == self._generation:
@@ -339,9 +349,34 @@ class SignInKeeper(QObject):
                     self.states[r.portal] = SignInState(r, problem=message, note=notes.get(r.portal, ""))
                 self.changed.emit()
                 self._plan_renewal(RETRY_MS)
+                self._let_go()
 
         run_task("サインインの確認", work, done, failed)
         return True
+
+    def when_ready(self, urls: Iterable[str], then: Callable[[], None]) -> None:
+        """
+        Calls `then` now, or once the first token of the `iwa` portal one of
+        `urls` belongs to is in its authcfg (asked in a task when the settings
+        are read): QGIS's own layers opened before would go without it, and the
+        server refuses them (the layers of the settings file and the base map
+        at start). Not longer than FIRST_TOKEN_WAIT_MS: then it goes on without.
+        """
+        portals = {r.portal for r in (sign_in.rule_for(u) for u in urls) if r is not None and r.method == "iwa"}
+        if not self._first_pending or not portals & set(self._headers):
+            then()
+            return
+        self._waiting.append(then)
+        if len(self._waiting) == 1:
+            generation = self._generation
+            QTimer.singleShot(FIRST_TOKEN_WAIT_MS, lambda: self._let_go() if generation == self._generation else None)
+
+    def _let_go(self) -> None:
+        """What waits for the first token goes on (it is written, could not be asked, or took too long)."""
+        self._first_pending = False
+        waiting, self._waiting = self._waiting, []
+        for then in waiting:
+            then()
 
     def lines(self) -> list[str]:
         """One line per entry, for the screens."""
@@ -350,6 +385,8 @@ class SignInKeeper(QObject):
     def close(self) -> None:
         """The plugin is unloaded: nothing of `signIn` stays in QGIS's requests (the iwa authcfgs without their token)."""
         self._generation += 1
+        self._first_pending = False
+        self._waiting = []
         self._renew.stop()
         self._watch.stop()
         for portal in list(self._headers):

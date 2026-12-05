@@ -4,6 +4,12 @@ reads them (config.ts `layerOf`), and what each is in QGIS (its provider and
 data source). The first entry is the bottom layer. `visible: false` (the
 plugin's own; the viewer does not read it) adds the layer unchecked,
 `pinned: true` (the plugin's own too) adds it 「一番上に固定」.
+
+An `esri` entry's `layer` is the layer's number (as the viewer writes it,
+`"0"` or 0), its name in the service (the plugin's own: looked up in the
+service's list, esri_lookup / esri_layer_id), `map` (a map service's whole
+map) or `image` (an image service); without it, the URL says (`…/FeatureServer/0`,
+`…/MapServer`, `…/ImageServer`).
 """
 from __future__ import annotations
 
@@ -16,13 +22,15 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 TYPES = ("cog", "file", "wms", "wmts", "wfs", "esri", "ogc-features", "ogc-tiles", "wcs", "ogc-coverage", "xyz")
 _SERVICES = ("wms", "wmts", "wfs", "esri", "ogc-features", "ogc-tiles", "wcs", "ogc-coverage")
 _URL = re.compile(r"^(https?:)?//|^\.{0,2}/")
+#: An Esri service's URL: the service, its kind and the layer's number in it.
+_ESRI = re.compile(r"^(?P<service>.*?/(?P<kind>FeatureServer|MapServer|ImageServer))(?:/(?P<id>\d+))?/*$", re.IGNORECASE)
 
 
 @dataclass
 class StartupLayer:
     type: str
     url: str
-    #: The layer name (WMS, WMTS, WFS, OGC API), id (Esri) or collection ("*": the whole dataset).
+    #: The layer name (WMS, WMTS, WFS, OGC API), number or name (Esri) or collection ("*": the whole dataset).
     layer: str = ""
     matrix_set: str = ""
     format: str = ""
@@ -59,6 +67,16 @@ def startup_layer_of(value: Any, problems: list[str], index: int) -> Optional[St
         return StartupLayer(kind, url, visible=shown, pinned=pinned)
     if kind == "xyz":
         return StartupLayer(kind, url, "tiles", visible=shown, pinned=pinned)
+    if kind == "esri":
+        # The number as a number too, and none when the URL says which (as an ArcGIS layer's URL is copied).
+        if isinstance(layer, int) and not isinstance(layer, bool):
+            layer = str(layer)
+        layer = layer.strip() if isinstance(layer, str) else ""
+        if not layer:
+            layer = _esri_layer_in(url)
+            if not layer:
+                problems.append(f"layers[{index}] に layer（esri はレイヤー番号か名前。URL を …/FeatureServer/0 にしても可）なし")
+                return None
     if isinstance(kind, str) and kind in _SERVICES:
         bbox = value.get("bbox")
         box = None
@@ -121,6 +139,8 @@ class LayerSource:
     subset: str = ""
     #: What QGIS cannot do of the entry (shown with the layer's name).
     notes: list[str] = field(default_factory=list)
+    #: An Esri feature layer's own address (asked for why it does not open; "" for the others).
+    url: str = ""
 
 
 def _name_of(url: str) -> str:
@@ -136,6 +156,77 @@ def _esri_name(url: str) -> str:
         if p.lower() in ("featureserver", "mapserver", "imageserver") and i > 0:
             return unquote(parts[i - 1])
     return _name_of(url)
+
+
+def esri_parts(url: str) -> Optional[tuple[str, str, str]]:
+    """An Esri service URL's service (…/FeatureServer), its kind (featureserver, mapserver, imageserver) and the layer's number in it ("" when none)."""
+    m = _ESRI.match(url.split("?", 1)[0].split("#", 1)[0])
+    if not m:
+        return None
+    return m.group("service"), m.group("kind").lower(), m.group("id") or ""
+
+
+def _esri_layer_in(url: str) -> str:
+    """The layer an Esri URL names on its own: its number, a map service's whole map, an image service ("" when it does not)."""
+    parts = esri_parts(url)
+    if parts is None:
+        return ""
+    _service, kind, number = parts
+    return number or {"mapserver": "map", "imageserver": "image"}.get(kind, "")
+
+
+def esri_lookup(layer: StartupLayer, config_source: str) -> Optional[str]:
+    """
+    The service whose list says which layer an `esri` entry names (its
+    `layer` a name, on a FeatureServer or MapServer URL without a number);
+    None when it needs no looking up.
+    """
+    if layer.type != "esri" or _NUMBER.fullmatch(layer.layer):
+        return None
+    parts = esri_parts(resolve_url(layer.url, config_source))
+    if parts is None:
+        return None
+    service, kind, number = parts
+    if number or kind == "imageserver" or (kind == "mapserver" and layer.layer == "map"):
+        return None
+    return service
+
+
+def esri_layer_id(service: Any, name: str) -> Optional[str]:
+    """The number of the layer or table called `name` in a service's information (its name as written, else ignoring case)."""
+    rows = [x for key in ("layers", "tables") for x in ((service or {}).get(key) or []) if isinstance(x, dict)
+            and isinstance(x.get("id"), int) and isinstance(x.get("name"), str)] if isinstance(service, dict) else []
+    wanted = name.strip().casefold()
+    for same in (lambda x: x["name"] == name, lambda x: x["name"].strip().casefold() == wanted):
+        for x in rows:
+            if same(x):
+                return str(x["id"])
+    return None
+
+
+def esri_names(service: Any) -> list[str]:
+    """The names of a service's layers and tables (for saying which there are)."""
+    if not isinstance(service, dict):
+        return []
+    return [x["name"] for key in ("layers", "tables") for x in service.get(key) or [] if isinstance(x, dict) and isinstance(x.get("name"), str)]
+
+
+def esri_layer_problem(answer: Any) -> str:
+    """
+    Why an Esri URL is not a layer QGIS can open, from what it answers
+    (`?f=json`): a service's information instead of a layer's ("" when it
+    is a layer's).
+    """
+    if not isinstance(answer, dict):
+        return "レイヤーの情報でない応答"
+    if "fields" in answer or "geometryType" in answer or answer.get("type") in ("Feature Layer", "Table"):
+        return ""
+    if "layers" in answer or "tables" in answer:
+        return "URL がサービス（レイヤー番号か名前を layer に）"
+    return "レイヤーの情報でない応答"
+
+
+_NUMBER = re.compile(r"\d+")
 
 
 def _vsi(url: str) -> str:
@@ -218,11 +309,15 @@ def layer_source(layer: StartupLayer, config_source: str, authcfg: Optional[str]
     if t == "ogc-coverage":
         return LayerSource("raster", "gdal", f"OGCAPI:{url.rstrip('/')}/collections/{layer.layer}", layer.layer)
     if t == "esri":
-        lower = url.lower()
-        if "/featureserver" in lower or ("/mapserver" in lower and re.fullmatch(r"\d+", layer.layer)):
-            target = f"{_service_base(url, 'service')}/{layer.layer}" if re.fullmatch(r"\d+", layer.layer) else url
+        parts = esri_parts(url)
+        kind = parts[1] if parts else ("featureserver" if "/featureserver/" in url.lower() else "")
+        number = layer.layer if _NUMBER.fullmatch(layer.layer) else (parts[2] if parts else "")
+        if kind == "featureserver" or (kind == "mapserver" and layer.layer != "map" and number):
+            # A layer's own number (or the one in the URL, the layer named by name): ArcGIS's feature layer.
+            target = (f"{parts[0]}/{number}" if number else parts[0]) if parts else url
             source = f"crs='EPSG:4326' url='{target}'" + (f" authcfg='{authcfg}'" if authcfg else "")
-            return LayerSource("vector", "arcgisfeatureserver", source, f"{_esri_name(url)} {layer.layer}")
+            name = layer.layer if not _NUMBER.fullmatch(layer.layer) else f"{_esri_name(url)} {number}"
+            return LayerSource("vector", "arcgisfeatureserver", source, name, url=target)
         if layer.settings:
             notes.append("表示ルール（settings）は QGIS の ArcGIS プロバイダーで未対応")
         base = _service_base(url, "service")

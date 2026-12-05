@@ -207,3 +207,69 @@ def test_not_added_to_a_project_with_layers_nor_when_turned_off(config):
     wait_for(lambda: False, 500)
     assert QgsProject.instance().mapLayers() == {}
     plugin.unload()
+
+
+@pytest.fixture
+def esri(tmp_path):
+    """The mock ArcGIS server (core/training/server.py) with its sample services, one asking for a token."""
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    from mikage.tests.test_mock_esri import mock_esri, sample
+
+    files = tmp_path / "files"
+    files.mkdir()
+    servers = []
+    for token in (None, "secret"):
+        store = mock_esri.Store(str(tmp_path / f"mock{len(servers)}.sqlite"))
+        service = mock_esri.Service(store, token=token, log=lambda *_: None)
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), mock_esri.make_handler(service, str(files), quiet=True))
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        mock_esri.load_services(store, sample.services(str(files), base))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        servers.append((httpd, base + "/arcgis/rest/services"))
+    QgsSettings().remove("mikage")
+    QgsProject.instance().clear()
+    yield [rest for _, rest in servers]
+    QgsProject.instance().clear()
+    QgsSettings().remove("mikage")
+    for httpd, _ in servers:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_an_esri_feature_service_by_number_name_or_url_and_why_not(esri, tmp_path):
+    # (2026-12-05 tsudo: 「エスリのフィーチャーサーバー、デフォルトレイヤーに追加できなくない？」)
+    rest, locked = esri
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"layers": [
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer", "layer": "0"},
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer/1"},
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer", "layer": "不可範囲・誤検出"},
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer", "layer": 0, "visible": False},
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer", "layer": "points"},
+        {"type": "esri", "url": f"{rest}/Observations/FeatureServer/9"},
+        {"type": "esri", "url": f"{locked}/Observations/FeatureServer/0"},
+    ]}), encoding="utf-8")
+    settings.set_config_source(str(path))
+    plugin, iface = start()
+    assert plugin.context.problems == []
+    seen = []
+    plugin.startup_layers._finished = lambda layers, problems: seen.append(problems)
+    assert wait_for(lambda: len(QgsProject.instance().mapLayers()) == 4)
+    # By number (also as a number, or in the URL alone): the layer's own name; by name: that name.
+    assert names() == ["観測記録", "不可範囲・誤検出", "分類体系", "観測記録"]
+    layers = [l.layer() for l in QgsProject.instance().layerTreeRoot().findLayers()]
+    assert all(l.providerType() == "arcgisfeatureserver" and l.isValid() for l in layers)
+    # (The layer panel lists the top first: the name looked up is the third entry, the service's layer 2.)
+    assert layers[1].source().endswith("url='" + rest + "/Observations/FeatureServer/2'")
+    assert [l.isVisible() for l in QgsProject.instance().layerTreeRoot().findLayers()] == [False, True, True, True]
+    # Those that cannot be opened say why.
+    plugin.startup_layers.add()
+    assert wait_for(lambda: seen)
+    assert seen[0] == [
+        "points（esri）を開けない: サービスにこの名前のレイヤーなし（あるのは 観測記録・不可範囲・誤検出・分類体系・分類の既知の個体・観測記録の可動部・観測記録の確認）",
+        "Observations 9（esri）を開けない: サーバーが要求を受け付けない［E104］（400 レイヤーなし Observations/FeatureServer/9）",
+        "Observations 0（esri）を開けない: サインインが必要［E203］",
+    ]
+    plugin.unload()

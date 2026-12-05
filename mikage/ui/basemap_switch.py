@@ -2,7 +2,8 @@
 「背景地図」: switches the background map in one click, as the viewer's
 header does. The toolbar button opens the list (なし, then the settings
 file's `baseMaps` in order); the one shown is checked. `defaultBaseMap` is
-shown when QGIS starts with an empty project and in each new project.
+shown when QGIS starts with an empty project and in each new project. One on
+a portal of 統合 Windows 認証 waits for its first token (qgis_io/sign_in_io.py).
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction, QActionGroup
 
+from ..core.basemaps import resolve_url
 from ..qgis_io.basemap_layer import current_base_map, switch_base_map
 
 TITLE = "背景地図"
@@ -71,7 +73,13 @@ class BaseMapSwitch(QObject):
         self.serial += 1
         serial = self.serial
         self.opening = base_id
-        self.task = switch_base_map(base, self.context.source, lambda shown, problems: self._finished(serial, problems), unchanged)
+        source = self.context.source
+
+        def start() -> None:
+            if serial == self.serial:
+                self.task = switch_base_map(base, source, lambda shown, problems: self._finished(serial, problems), unchanged)
+
+        self.context.sign_in.when_ready([resolve_url(base.url, source)] if base is not None else [], start)
 
     def _finished(self, serial: int, problems: list[str]) -> None:
         if serial != self.serial:

@@ -2,7 +2,10 @@
 import os
 
 from mikage.core.config import parse_config, read_config_file
-from mikage.core.startup_layers import StartupLayer, layer_source, resolve_url, startup_layers_of
+from mikage.core.startup_layers import (
+    StartupLayer, esri_layer_id, esri_layer_problem, esri_lookup, esri_names, esri_parts, layer_source, resolve_url,
+    startup_layers_of,
+)
 
 HERE = os.path.dirname(__file__)
 
@@ -101,3 +104,59 @@ def test_each_type_becomes_a_qgis_layer():
     assert src(type="ogc-coverage", url="https://x/api", layer="dem").source == "OGCAPI:https://x/api/collections/dem"
     xyz = src(type="xyz", url="https://x/t/{z}/{x}/{y}.png#name=%E8%88%AA%E7%A9%BA%E5%86%99%E7%9C%9F&zmax=18", layer="tiles")
     assert xyz.name == "航空写真" and "zmax=18" in xyz.source and "url=https://x/t/{z}/{x}/{y}.png" in xyz.source
+
+
+def test_an_esri_layer_by_its_number_its_name_or_the_url_alone():
+    # (2026-12-05 tsudo: an Esri feature service in `layers` gave an error in QGIS.)
+    rest = "https://gis.example/server/rest/services"
+    problems = []
+    layers = startup_layers_of([
+        {"type": "esri", "url": f"{rest}/Ports/FeatureServer", "layer": 0},
+        {"type": "esri", "url": f"{rest}/Ports/FeatureServer/2"},
+        {"type": "esri", "url": f"{rest}/Ports/FeatureServer", "layer": " 港湾 "},
+        {"type": "esri", "url": f"{rest}/Base/MapServer"},
+        {"type": "esri", "url": f"{rest}/Scenes/ImageServer"},
+        {"type": "esri", "url": f"{rest}/Ports/FeatureServer"},
+        {"type": "esri", "url": f"{rest}/Ports/FeatureServer", "layer": True},
+    ], problems)
+    assert [l.layer for l in layers] == ["0", "2", "港湾", "map", "image"]
+    assert problems == [f"layers[{i}] に layer（esri はレイヤー番号か名前。URL を …/FeatureServer/0 にしても可）なし" for i in (5, 6)]
+
+    assert esri_parts(f"{rest}/Ports/FeatureServer/3/?f=json") == (f"{rest}/Ports/FeatureServer", "featureserver", "3")
+    assert esri_parts(f"{rest}/Base/MapServer") == (f"{rest}/Base/MapServer", "mapserver", "")
+    assert esri_parts("https://x/wms") is None
+    # Only a name on a service without a number is looked up in the service's list.
+    lookup = [esri_lookup(l, "") for l in layers]
+    assert lookup == [None, None, f"{rest}/Ports/FeatureServer", None, None]
+    assert esri_lookup(StartupLayer("esri", f"{rest}/Ports/FeatureServer/1", "港湾"), "") is None
+    assert esri_lookup(StartupLayer("esri", f"{rest}/Base/MapServer", "道路"), "") == f"{rest}/Base/MapServer"
+    assert esri_lookup(StartupLayer("wms", "https://x/wms", "roads"), "") is None
+
+    service = {"layers": [{"id": 0, "name": "港湾"}, {"id": 3, "name": "Berths"}], "tables": [{"id": 5, "name": "TBL_PORT"}]}
+    assert [esri_layer_id(service, n) for n in ("港湾", "berths", "tbl_port ", "なし")] == ["0", "3", "5", None]
+    assert esri_layer_id({"error": {"code": 400}}, "港湾") is None and esri_layer_id(None, "港湾") is None
+    assert esri_names(service) == ["港湾", "Berths", "TBL_PORT"]
+
+    # The service's information where a layer's is wanted says so.
+    assert esri_layer_problem({"type": "Feature Layer", "fields": []}) == ""
+    assert esri_layer_problem({"type": "Table"}) == ""
+    assert esri_layer_problem(service) == "URL がサービス（レイヤー番号か名前を layer に）"
+    assert esri_layer_problem([]) == "レイヤーの情報でない応答"
+
+
+def test_an_esri_feature_layer_in_qgis():
+    rest = "https://gis.example/server/rest/services"
+
+    def src(url, layer):
+        return layer_source(StartupLayer("esri", url, layer), "", None)
+
+    by_number = src(f"{rest}/Ports/FeatureServer/0", "2")
+    assert by_number.url == f"{rest}/Ports/FeatureServer/2" and by_number.name == "Ports 2"
+    assert f"url='{rest}/Ports/FeatureServer/2'" in by_number.source
+    # Named, with the number in the URL: that layer, under the name written.
+    named = src(f"{rest}/Ports/FeatureServer/1/", "港湾")
+    assert named.provider == "arcgisfeatureserver" and named.url == f"{rest}/Ports/FeatureServer/1" and named.name == "港湾"
+    # A map service's layer by number; its whole map as a picture.
+    assert src(f"{rest}/Base/MapServer", "4").url == f"{rest}/Base/MapServer/4"
+    whole = src(f"{rest}/Base/MapServer", "map")
+    assert whole.provider == "arcgismapserver" and whole.url == "" and f"url='{rest}/Base/MapServer'" in whole.source

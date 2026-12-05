@@ -111,7 +111,7 @@ ArcGIS の「アペンド」（Append）と同じく、ほかのレイヤーの�
 | `file` | GeoJSON などは OGR、Shapefile の .zip は `/vsizip/`、画像・GeoTIFF は GDAL。相対パスは設定ファイルの場所から |
 | `wms`・`wmts`・`xyz` | WMS プロバイダー（WMTS の `matrixSet` 省略時は GoogleMapsCompatible、XYZ の `#name=`・`zmin`・`zmax` も読む） |
 | `wfs`・`ogc-features` | WFS・OAPIF プロバイダー（`filter` はレイヤーのフィルター） |
-| `esri` | フィーチャーサービスは ArcGIS フィーチャーサーバー、マップ・イメージサービスは ArcGIS マップサーバーのプロバイダー |
+| `esri` | フィーチャーサービスのレイヤー・表、マップサービスの番号のレイヤーは ArcGIS フィーチャーサーバー、マップサービスの地図全体（`map`）・イメージサービスは ArcGIS マップサーバーのプロバイダー |
 | `wcs`・`ogc-coverage` | WCS プロバイダー・GDAL の OGCAPI ドライバー |
 | `ogc-tiles` | XYZ のタイル（ベクタータイルはベクタータイルレイヤー） |
 
@@ -123,13 +123,26 @@ ArcGIS の「アペンド」（Append）と同じく、ほかのレイヤーの�
 "layers": [
   { "type": "xyz", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg#name=写真" },
   // 追加はするが、最初はチェックを外しておく
-  { "type": "esri", "url": "https://gis.example/arcgis/rest/services/Ports/FeatureServer", "layer": "0", "visible": false }
+  { "type": "esri", "url": "https://gis.example/arcgis/rest/services/Ports/FeatureServer", "layer": "0", "visible": false },
+  // Esri はレイヤー名でも、URL の番号だけでもよい
+  { "type": "esri", "url": "https://gis.example/arcgis/rest/services/Ports/FeatureServer", "layer": "港湾" },
+  { "type": "esri", "url": "https://gis.example/arcgis/rest/services/Ports/FeatureServer/1" }
 ]
 ```
 
 境界や地名など、いつも画像の上に見せたいレイヤーには `"pinned": true` を書く（このプラグインだけが読む項目）。追加したときから「[一番上に固定](#一番上に固定)」になる。固定したものどうしは、後に書いたものが上。
 
-読み込みは QgsTask の中で行い、開けないレイヤーはメッセージバーに理由を出して残りを追加する。サービスの認証は「設定…」で選んだ認証設定を使う。
+Esri のフィーチャーサービスのレイヤーは、`layer` に次のどれかを書く（2026-12-05 から。それまではサービスの URL にレイヤー名を書くと開けなかった）。
+
+| 書き方 | 例 | 開くレイヤー | レイヤーパネルの名前 |
+| --- | --- | --- | --- |
+| レイヤー番号（文字でも数でも） | `"url": "…/Ports/FeatureServer", "layer": "0"`（`0` も可） | `…/FeatureServer/0` | サービスでのレイヤー名 |
+| URL に番号、`layer` なし | `"url": "…/Ports/FeatureServer/0"` | `…/FeatureServer/0` | サービスでのレイヤー名 |
+| サービスでのレイヤー名 | `"url": "…/Ports/FeatureServer", "layer": "港湾"` | サービスのレイヤー・表の一覧から同じ名前のもの（大文字・小文字は区別しない） | 書いた名前 |
+
+マップサービス（`…/MapServer`）も同じで、`layer` が `map` か省略なら地図全体を絵として、番号か名前ならそのレイヤーを地物として開く。イメージサービス（`…/ImageServer`）は `layer` を省略できる。
+
+読み込みは QgsTask の中で行い、開けないレイヤーはメッセージバーに理由を出して残りを追加する。Esri のレイヤーは、開けなかったときにプラグインからもう一度問い合わせて、理由を出す（サインインが必要［E203］・使う権限がない［E202］・サーバーが要求を受け付けない［E104］とサーバーの言葉、URL がサービス、名前のレイヤーがないときはサービスにあるレイヤー名の一覧）。サービスの認証は「設定…」で選んだ認証設定を使う。設定ファイルの `signIn` で統合 Windows 認証（`iwa`）のポータルに置いたレイヤーは、起動時と新規プロジェクトのとき、最初のトークンが QGIS の認証設定に入るのを待ってから開く（待つのは最長 20 秒。それまでに開くとトークンなしで断られていた）。起動時の背景地図（`defaultBaseMap`）も同じ。
 
 ## 一番上に固定
 
