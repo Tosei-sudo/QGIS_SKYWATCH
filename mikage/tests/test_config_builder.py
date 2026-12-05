@@ -18,18 +18,20 @@ def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import (
         ai_results, audit, basemaps, buildings, config, coords, edit_stamp, events, feature_use, geo_fix, geocode, image_reviews, interests, layer_templates, moving,
-        named_areas, organizations, overviews, reference_info, roles, sign_in, startup_layers,
+        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers,
     )
     from mikage.core.ai import model_config, transfer
     from mikage.core.catalog import config as catalog_config
-    from mikage.core.enhance import pipeline
+    from mikage.core.enhance import ops as enhance_ops, pipeline
     from mikage.core.obs import export as obs_export
-    from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model
+    from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model, self_check
+    from mikage.core.obs import areas as obs_areas
     from mikage.core.obs import parts as obs_parts
     from mikage.core.obs import reviews as obs_reviews
     from mikage.core.obs import taxonomy as obs_taxonomy
     from mikage.core.plan import modes, names, outages, satellites, sight_data
     from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
+    from mikage.core.training import exercises as training_exercises, settings as training_settings
 
     return {
         "keys": list(config.KEYS),
@@ -45,6 +47,7 @@ def plugin_constants() -> dict:
             "requestQuotas": dict(request_store.DEFAULT_QUOTA_FIELDS),
             "requestAreaChanges": dict(request_store.DEFAULT_AREA_CHANGE_FIELDS),
             "observationStores": dict(obs_model.DEFAULT_OBSERVATION_FIELDS),
+            "observationAreas": dict(obs_areas.DEFAULT_AREA_FIELDS),
             "taxonomyTable": dict(obs_taxonomy.DEFAULT_TAXONOMY_FIELDS),
             "taxonomyMembers": dict(obs_taxonomy.DEFAULT_MEMBER_FIELDS),
             "observationParts": dict(obs_parts.DEFAULT_PART_FIELDS),
@@ -140,6 +143,15 @@ def plugin_constants() -> dict:
         "geometryTypes": list(layer_templates.GEOMETRY_NAMES),
         "fieldTypes": list(layer_templates.DESIGN_TYPES),
         "signInMethods": [[k, v] for k, v in sign_in.METHODS.items()],
+        "preloadItems": [[k, v] for k, v in preload.ITEMS.items()],
+        "trainingMasters": [[k, v] for k, v in training_settings.MASTERS.items()],
+        "scoringItems": [[k, v] for k, v in training_exercises.ITEM_NAMES.items()],
+        "buildingStates": list(buildings.STATES),
+        "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],
+        "assignmentModes": list(assignments.MODES),
+        "specUses": list(obs_taxonomy.SPEC_USES),
+        "satelliteDefaults": dict(satellites.BUILT_IN_DEFAULTS),
+        "enhanceOps": {op: {"params": {k: dict(v) for k, v in info["params"].items()}, "value": info["value"]} for op, info in enhance_ops.OP_INFO.items()},
     }
 
 
