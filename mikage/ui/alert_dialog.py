@@ -666,7 +666,7 @@ class AlertDialog(QDialog):
             if item is not None and rv.unconfirmed(item.record):
                 # 確認の流れ (tsudo 2026-12-05): 作業中 records go too, marked.
                 marks.append(self.tr("未確認"))
-                tips.append(self.tr("未確認（{s}）: 記録の確認者がまだ見ていない記録").format(s=item.record.review_state))
+                tips.append(self.tr("未確認（{s}）: まだ確認されていない記録").format(s=item.record.review_state))
             if item is not None and english and item.note_en:
                 check_note = self.translator.checks.get(item.record.note.strip())
                 tips.append(self.tr("備考の英訳（生成 AI）: {e}").format(e=item.note_en) + (self.tr("（確認: {c}）").format(c=check_note) if check_note else ""))
