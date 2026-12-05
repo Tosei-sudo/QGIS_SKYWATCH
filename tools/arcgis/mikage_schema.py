@@ -144,6 +144,9 @@ TABLES = (
         F("NOTE", "メモ", "TEXT", 4000, "note"),
         F("CREATED_AT", "登録日時", "DATE", None, "created"),
         F("UPDATED_AT", "更新日時", "DATE", None, "updated"),
+        # 2026-12-05 に追加（撮像依頼の承認制）: まとめ役が承認した人と日時。
+        F("APPROVED_BY", "承認者", "TEXT", 255, "approvedBy"),
+        F("APPROVED_AT", "承認日時", "DATE", None, "approvedAt"),
     )),
     Table("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴", "POLYGON", writable=True, setting="requestStores[].history", fields=(
         F("RUN_ID", "出力ID", "TEXT", 64, "runId"),
@@ -395,6 +398,9 @@ TABLES = (
         # 2026-12-05 に追加（撮像依頼の承認制）: 上のグループ（部の下の課など）と、メンバーを持つポータルのグループ。
         F("PARENT_GROUP", "親グループ", "TEXT", 255, "parent"),
         F("PORTAL_GROUP", "ポータルのグループ", "TEXT", 64, "portalGroup"),
+        # まとめ役（依頼を承認する人）: まとめ役用のポータルのグループ、なければ利用者名のカンマ区切り。
+        F("COORDINATOR_GROUP", "まとめ役のポータルのグループ", "TEXT", 64, "coordinatorGroup"),
+        F("COORDINATORS", "まとめ役", "TEXT", 4000, "coordinators"),
     )),
     # 2026-11-11 に追加（一覧の最後: 既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_SHOT", "撮像の範囲", "POLYGON", writable=True, setting="requestStores[].shots", fields=(
@@ -779,6 +785,19 @@ TABLES = (
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "areaId"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
+    # 撮像依頼の承認制 (2026-12-05 tsudo): 申請・承認・差し戻し・却下… one row an action on a request (CHANGES: the items
+    # changed, before and after, as JSON). Rows are only added (a log).
+    Table("TBL_REQUEST_APPROVAL", "撮像依頼の承認の記録", None, writable=True, setting="requestStores[].approvals", fields=(
+        F("APPROVAL_ID", "記録ID", "TEXT", 64, "id"),
+        F("REQ_ID", "依頼ID", "TEXT", 64, "requestId"),
+        F("REQ_NAME", "依頼の名称", "TEXT", 255, "name"),
+        F("REQUEST_GROUP", "依頼グループ", "TEXT", 255, "group"),
+        F("ACTION", "操作", "TEXT", 32, "action"),
+        F("ACTOR", "操作した人", "TEXT", 255, "actor"),
+        F("ACTED_AT", "操作日時", "DATE", None, "at"),
+        F("NOTE", "理由・メモ", "TEXT", 1000, "note"),
+        F("CHANGES", "変更した項目", "TEXT", 4000, "changes"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -815,6 +834,7 @@ INDEXES = {
     "TBL_IMAGE_CORRECTION": ("IMAGE_ID",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
+    "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
     "TBL_TAXONOMY_MEMBER": ("CLASS_PATH", "MEMBER_NAME"),
     "TBL_TAXONOMY": ("CLASS_ID",),
     "TBL_OBS_PART": ("OBS_ID", "PART_ID"),
@@ -891,6 +911,8 @@ def plugin_config(urls: dict) -> dict:
             store["quotas"] = urls["TBL_IMAGING_QUOTA"]
         if has("TBL_REQUEST_AREA_CHANGE"):
             store["areaChanges"] = urls["TBL_REQUEST_AREA_CHANGE"]
+        if has("TBL_REQUEST_APPROVAL"):
+            store["approvals"] = urls["TBL_REQUEST_APPROVAL"]
         config["requestStores"] = [store]
     if has("TBL_OBSERVATION"):
         store = {"url": urls["TBL_OBSERVATION"]}

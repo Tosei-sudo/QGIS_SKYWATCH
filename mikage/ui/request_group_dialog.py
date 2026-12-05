@@ -24,6 +24,11 @@ in it, whether it is in use and its note; the user's own groups in bold.
   of `signIn`, be linked to a group of the portal (ポータルのグループ): its
   people are then the portal group's (shown, read only, when the portal
   lets the user read them), MEMBERS is not used (core/portal_groups.py).
+- まとめ役 (who approve the group's requests: those of a group with まとめ役,
+  or under one, are 申請中 until approved): the people of a まとめ役用 portal
+  group, or user names. Set by those who plan only
+  (`request_groups.coordinators`); the list shows them, or the group above
+  whose まとめ役 approve.
 """
 from __future__ import annotations
 
@@ -42,20 +47,22 @@ from qgis.PyQt.QtWidgets import (
 from ..core import edit_stamp, portal_groups
 from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
-    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, below, check_group,
-    children_of, group_tree, members_text, move_in_tree, same, users_of,
+    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, approvers, below,
+    check_group, children_of, group_tree, members_text, move_in_tree, same, users_of,
 )
 from ..qgis_io.tasks import Cancelled, run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton, column_menus
 
-COLUMNS = ("グループ名", "メンバー", "依頼", "状態", "メモ")
+COLUMNS = ("グループ名", "メンバー", "まとめ役", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 #: The indent of a group under another in the list and the choices (one per level).
 INDENT = "\u3000"
 #: The feature of 新規・編集・上へ・下へ・削除 (core/roles.FEATURES).
 EDIT = "request_groups.edit"
+#: The feature of setting a group's まとめ役 (撮像依頼の承認制: those who plan, core/roles.FEATURES).
+COORDINATORS = "request_groups.coordinators"
 _MAP_SERVICE = re.compile(r"/MapServer/\d+/?$", re.IGNORECASE)
 
 
@@ -77,7 +84,8 @@ class RequestGroupForm(QDialog):
     def __init__(self, groups: list, group: Optional[RequestGroup] = None, count: Optional[int] = None,
                  users: Optional[list] = None, parent=None, portal: Optional[str] = None,
                  portal_choices: Sequence[PortalGroup] = (),
-                 read_members: Optional[Callable[[str, Callable[[str], None]], None]] = None):
+                 read_members: Optional[Callable[[str, Callable[[str], None]], None]] = None,
+                 coordinators_editable: bool = True):
         super().__init__(parent)
         fit_text(self)
         self.groups = list(groups)
@@ -143,6 +151,7 @@ class RequestGroupForm(QDialog):
         self.portal_members.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addRow("", self.portal_members)
         self._asked_members = ""
+        self._build_coordinators(form, group, portal_choices, coordinators_editable)
         self.active = QCheckBox(self.tr("使用中（新しい依頼で選べる）"))
         self.active.setToolTip(self.tr("外すと使用停止。新しい依頼では選べなくなる。一覧の絞り込みには残る"))
         self.active.setChecked(group.active if group else True)
@@ -168,6 +177,73 @@ class RequestGroupForm(QDialog):
         self._renamed_note()
         self._linked_changed()
         self.resize(560, self.sizeHint().height())
+
+    def _build_coordinators(self, form: QFormLayout, group: Optional[RequestGroup], choices: Sequence[PortalGroup],
+                            editable: bool) -> None:
+        """
+        まとめ役 (撮像依頼の承認制): a まとめ役用 portal group (with a portal), or
+        user names. Only those who plan set them (`editable`).
+        """
+        self.coordinator_group = QComboBox()
+        self.coordinator_group.setToolTip(self.tr("このポータルのグループの人がまとめ役（依頼を承認する人）。人の出入りはポータルで行う"))
+        self.coordinator_group.addItem(self.tr("（使わない: まとめ役を下に入力）"), "")
+        for g in choices:
+            self.coordinator_group.addItem(g.shown, g.id)
+        now = group.coordinator_group.strip() if group else ""
+        if now:
+            at = self.coordinator_group.findData(now)
+            if at < 0:
+                self.coordinator_group.addItem(self.tr("（ID: {id}）").format(id=now), now)
+                at = self.coordinator_group.count() - 1
+            self.coordinator_group.setCurrentIndex(at)
+        self.coordinator_group.currentIndexChanged.connect(lambda _i: self._coordinators_changed())
+        if self.portal:
+            form.addRow(self.tr("まとめ役のグループ"), self.coordinator_group)
+        else:
+            self.coordinator_group.hide()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        self.coordinators = QLineEdit(members_text(group.coordinators) if group else "")
+        self.coordinators.setMaxLength(MEMBERS_MAX)
+        self.coordinators.setPlaceholderText(self.tr("なし（承認なし）"))
+        row.addWidget(self.coordinators, 1)
+        self.coordinator_me = QPushButton(self.tr("自分を追加"))
+        self.coordinator_me.setEnabled(bool(self.user))
+        self.coordinator_me.clicked.connect(lambda: self.add_coordinator(self.user))
+        row.addWidget(self.coordinator_me)
+        holder = QWidget()
+        holder.setLayout(row)
+        self.coordinators_holder = holder
+        form.addRow(self.tr("まとめ役"), holder)
+        self.coordinators_note = plain_label(QLabel())
+        self.coordinators_note.setWordWrap(True)
+        self.coordinators_note.setStyleSheet("color: #6b7280")
+        form.addRow("", self.coordinators_note)
+        self.coordinators_editable = editable
+        if not editable:
+            for w in (self.coordinator_group, self.coordinators, self.coordinator_me):
+                w.setEnabled(False)
+                w.setToolTip(self.tr("まとめ役は撮像計画の担当が設定する"))
+        self._coordinators_changed()
+
+    def coordinator_id(self) -> str:
+        return str(self.coordinator_group.currentData() or "").strip()
+
+    def add_coordinator(self, user: str) -> None:
+        user = (user or "").strip()
+        now = users_of(self.coordinators.text())
+        if user and not any(same(user, u) for u in now):
+            self.coordinators.setText(members_text(now + (user,)))
+
+    def _coordinators_changed(self) -> None:
+        linked = bool(self.coordinator_id())
+        if self.coordinators_editable:
+            self.coordinators_holder.setEnabled(not linked)
+            self.coordinators.setToolTip(self.tr("まとめ役のグループを選んでいるので使わない") if linked else self.tr(
+                "まとめ役（依頼を承認する人）のユーザー名をカンマ区切りで入力。空なら承認なし（上のグループにまとめ役がいれば、その人が承認）"))
+        self.coordinators_note.setText(self.tr(
+            "まとめ役がいると、このグループと下のグループの依頼は、まとめ役が承認するまで「申請中」（撮像計画ファイルに出ない）。"
+            "まとめ役の依頼はそのまま有効"))
 
     def _fill_parents(self, group: Optional[RequestGroup]) -> None:
         """（なし） and every group but this one and those under it, as a tree."""
@@ -269,7 +345,8 @@ class RequestGroupForm(QDialog):
         return RequestGroup(name=self.name.text().strip(), users=users_of(self.members.text()),
                             order=o.order if o else None, active=self.active.isChecked(), note=self.note.text().strip(),
                             object_ids=o.object_ids if o else (), parent=str(self.parent_group.currentData() or "").strip(),
-                            portal_group=self.linked_id())
+                            portal_group=self.linked_id(), coordinator_group=self.coordinator_id(),
+                            coordinators=() if self.coordinator_id() else users_of(self.coordinators.text()))
 
     def _accept(self) -> None:
         problems = check_group(self.group(), self.groups)
@@ -339,7 +416,7 @@ class RequestGroupDialog(QDialog):
         self.add_button.setToolTip(self.tr("依頼グループを作成（自分がメンバーに入った状態で開始）"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.edit_button.setToolTip(self.tr("選んだグループの名前・親グループ・メンバー（ポータルのグループ）・使用中か・メモを変更"))
+        self.edit_button.setToolTip(self.tr("選んだグループの名前・親グループ・メンバー（ポータルのグループ）・まとめ役・使用中か・メモを変更"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.up_button = QPushButton(self.tr("上へ"))
         self.up_button.setToolTip(self.tr("選んだグループを、同じ親グループの中で 1 つ上に表示"))
@@ -469,7 +546,8 @@ class RequestGroupDialog(QDialog):
             count = self.count_of(g)
             members = (self.tr("ポータル: {t}").format(t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked
                        else members_text(g.users))
-            cells = [INDENT * depth + g.name, members, "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
+            cells = [INDENT * depth + g.name, members, self.coordinators_text(g, titles), "?" if count is None else str(count),
+                     IN_USE if g.active else STOPPED, g.note]
             items = [QStandardItem(c) for c in cells]
             if g.has(me):
                 items[0].setFont(bold)
@@ -478,13 +556,14 @@ class RequestGroupDialog(QDialog):
                 items[0].setToolTip(plain_tip(self.tr("親グループ: {p}").format(p=g.parent.strip())))
             items[1].setToolTip(plain_tip(self.tr("ポータルのグループ「{t}」の人（ポータルで変える）").format(
                 t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked else cells[1]))
-            items[2].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            items[2].setToolTip(self.tr("台帳でこのグループに入っている依頼の件数") if count is not None
+            items[2].setToolTip(self.tr("依頼を承認する人（まとめ役がいると、依頼はまとめ役が承認するまで申請中）"))
+            items[3].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            items[3].setToolTip(self.tr("台帳でこのグループに入っている依頼の件数") if count is not None
                                 else self.tr("依頼の件数を取得できない"))
             if not g.active:
                 for item in items:
                     item.setForeground(QBrush(QColor("#6b7280")))
-            items[4].setToolTip(plain_tip(cells[4]))
+            items[5].setToolTip(plain_tip(cells[5]))
             self.model.appendRow(items)
             self.rows.append(g)
         for r, g in enumerate(self.rows):
@@ -505,6 +584,15 @@ class RequestGroupDialog(QDialog):
         self.status.setText("。".join(t for t in (self.note, text) if t))
         self.note = ""
         self._update_buttons()
+
+    def coordinators_text(self, g: RequestGroup, titles: dict) -> str:
+        """「ポータル: 第1課まとめ役」「yamada」, or 「（上: 企画部）」 when the まとめ役 of a group above approve."""
+        if g.coordinator_group.strip():
+            return self.tr("ポータル: {t}").format(t=titles.get(g.coordinator_group.strip(), g.coordinator_group.strip()))
+        if g.coordinators:
+            return members_text(g.coordinators)
+        above = approvers(self.groups, g.name)
+        return self.tr("（上: {g}）").format(g=above[0]) if above else ""
 
     def selected(self) -> list[RequestGroup]:
         rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
@@ -535,7 +623,8 @@ class RequestGroupDialog(QDialog):
 
     def _form(self, group: Optional[RequestGroup] = None) -> RequestGroupForm:
         form = RequestGroupForm(self.groups, group, self.count_of(group) if group else None, self.users, self,
-                                portal=self.portal, portal_choices=self.portal_choices, read_members=self.read_members)
+                                portal=self.portal, portal_choices=self.portal_choices, read_members=self.read_members,
+                                coordinators_editable=self.allows(COORDINATORS))
         self.form = form
         return form
 

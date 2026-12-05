@@ -42,14 +42,18 @@ from ..core.request.api import conditions_of, from_area, rings_moved
 from ..core.request.api import find_passes
 from ..core.request.api import Picked, checks_of, picked, summary, unknown
 from ..core.request.api import (
-    ACHIEVES, BY_CLOCK, CATEGORIES, REQUEST_KINDS as KINDS, LOOK_SIDES, ORBIT_DIRS, PRIORITY_LEVELS, STATUSES, TIMES_OF_DAY,
+    APPROVE, NEEDS_REASON, PLAIN_STATUSES, REJECT, REQUEST_PENDING, REQUEST_REJECTED, REQUEST_RETURNED, SEND_BACK,
+    approval_adjusted, approval_text, approvers, changes_text, conditions_changed, coordinates, needs_approval,
+)
+from ..core.request.api import (
+    ACHIEVES, BY_CLOCK, CATEGORIES, REQUEST_KINDS as KINDS, LOOK_SIDES, ORBIT_DIRS, PRIORITY_LEVELS, TIMES_OF_DAY,
     ImagingRequest, clock_minutes, bbox_of, day_bounds, jst_day, level_of, priority_text, repeat_of, repeat_text, shape_text, square_rings,
 )
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import shape_of, shape_rings, to_wgs84
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
-from .docks import plain_label
+from .docks import ask_no, plain_label
 from .emphasis import emphasize
 from .fit import VerticalScroll, fit_text
 from .flow_layout import FlowLayout
@@ -138,6 +142,10 @@ class RequestForm(QDialog):
         #: The ledger's names of the 時刻 that its layer lacks (the dock read them with the requests): 「時刻」 not
         #: offered then, rather than refused at the save (tsudo 2026-11-28).
         self.clock_missing = list(getattr(parent, "clock_missing", None) or ())
+        #: 撮像依頼の承認制: the groups and the user (who approves, who asks), whether the log is kept, and the log of this
+        #: request once read (`show_records`).
+        self.approval = dict((known or {}).get("approval") or {})
+        self.records: list = []
         self._build(known or {})
         self._fill(request)
         #: 依頼文から下書き (ui/request_draft.py): the row 「依頼文」 at the top, not for a batch.
@@ -218,7 +226,9 @@ class RequestForm(QDialog):
         self.group.setToolTip(self.tr("だれの依頼か（依頼グループ）。撮像依頼・撮像計画ファイル出力・撮像予定の一覧をグループで絞り込める"))
         self._group_table = bool(known.get("groupTable"))
         if self._group_table:
-            self.group.addItem(self.tr(NO_GROUP_TEXT), "")
+            # (グループなし is not offered to the people of a group whose requests are approved: 自分のグループで出す)
+            if known.get("noGroup", True):
+                self.group.addItem(self.tr(NO_GROUP_TEXT), "")
             for name in known.get("groups", []):
                 self.group.addItem(name, name)
         else:
@@ -241,12 +251,19 @@ class RequestForm(QDialog):
         self.achieve.addItems(ACHIEVES)
         self.achieve.setToolTip(self.tr("毎回: 対象の日ごとに撮像。期間内1回: 期間内に 1 回撮れれば完了"))
         self.status = QComboBox()
-        self.status.addItems(STATUSES)
+        # 申請中・差し戻し・却下 come with 申請 and 承認 (core/request/approval.py), not chosen here.
+        self.status.addItems(PLAIN_STATUSES)
         for w, label in ((self.category, "区分"), (self.achieve, "達成条件"), (self.status, "状態")):
             row.addWidget(QLabel(self.tr(label)))
             row.addWidget(w)
         row.addStretch(1)
         form.addRow(row)
+        # 撮像依頼の承認制: where the request stands (申請中, 差し戻し and why…) and what まとめ役 changed.
+        self.approval_label = plain_label(QLabel())
+        self.approval_label.setWordWrap(True)
+        self.approval_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        form.addRow(self.approval_label)
+        self.group.currentIndexChanged.connect(lambda _i: self._update_approval())
 
         period = QHBoxLayout()
         self.start = QDateEdit()
@@ -513,17 +530,30 @@ class RequestForm(QDialog):
         self.message.setWordWrap(True)
         outer.addWidget(self.message)
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        box.button(QDialogButtonBox.StandardButton.Save).setText(self.tr("保存"))
-        emphasize(box.button(QDialogButtonBox.StandardButton.Save))
+        self.save_button = box.button(QDialogButtonBox.StandardButton.Save)
+        self.save_button.setText(self.tr("保存"))
+        emphasize(self.save_button)
         box.button(QDialogButtonBox.StandardButton.Cancel).setText(self.tr("閉じる"))
         box.accepted.connect(self._save_clicked)
         box.rejected.connect(self.reject)
+        # まとめ役 on a request waiting (申請中・差し戻し): 承認 (with what they changed), 差し戻し… and 却下… with a reason.
+        self.decision_buttons = {}
+        for decision, text, tip in ((APPROVE, "承認", "直した内容で承認し、有効にする（撮像計画ファイルに出る）"),
+                                    (SEND_BACK, "差し戻し…", "理由をつけて申請者に戻す（申請者が直して出し直す）"),
+                                    (REJECT, "却下…", "理由をつけて却下する（終わり。行は残る）")):
+            b = box.addButton(self.tr(text), QDialogButtonBox.ButtonRole.ActionRole)
+            b.setToolTip(self.tr(tip))
+            b.clicked.connect(lambda _on=False, d=decision: self.decide(d))
+            b.setVisible(False)
+            self.decision_buttons[decision] = b
         outer.addWidget(box)
 
     def _fill(self, r: ImagingRequest) -> None:
         self.name.setText(r.name)
         self.category.setCurrentText(r.category)
         self.achieve.setCurrentText(r.achieve)
+        if self.status.findText(r.status) < 0:
+            self.status.addItem(r.status)
         self.status.setCurrentText(r.status)
         today = jst_day(datetime.now().timestamp() * 1000)
         first = jst_day(r.start) if math.isfinite(r.start) else today
@@ -575,6 +605,92 @@ class RequestForm(QDialog):
         self._priority_changed(r.priority)
         self._area_changed()
         self._count_conditions()
+        self._update_approval()
+
+    # --- 撮像依頼の承認制 -------------------------------------------------------------------------
+
+    def _approval_groups(self) -> list:
+        return list(self.approval.get("groups") or [])
+
+    def needs_approval(self) -> bool:
+        """Whether the request (in the group chosen) is approved by a まとめ役."""
+        return bool(self.approval) and needs_approval(self._approval_groups(), self.group_value())
+
+    def coordinating(self) -> bool:
+        """Whether the user is a まとめ役 of the request's group (or of one above)."""
+        return bool(self.approval) and coordinates(self._approval_groups(), self.group_value(), self.approval.get("user", ""))
+
+    def _update_approval(self) -> None:
+        """The save button's words, the まとめ役's buttons and the line telling where the request stands."""
+        if not hasattr(self, "save_button"):
+            return
+        r = self.request
+        new = r.object_id is None or self.batch is not None
+        needs, coord = self.needs_approval(), self.coordinating()
+        asking = needs and not coord and (new or r.status in (REQUEST_PENDING, REQUEST_RETURNED, "停止", "完了"))
+        self.save_button.setText(self.tr("申請") if asking else self.tr("保存"))
+        self.save_button.setToolTip(self.tr("まとめ役の承認を申請（承認されるまで撮像計画ファイルに出ない）") if asking else "")
+        waiting = not new and coord and r.status in (REQUEST_PENDING, REQUEST_RETURNED)
+        for decision, b in self.decision_buttons.items():
+            b.setVisible(waiting)
+            needs_log = decision in NEEDS_REASON and not self.approval.get("log")
+            b.setEnabled(not needs_log)
+            if needs_log:
+                b.setToolTip(self.tr("承認の記録の表がないので理由を残せない（管理者に連絡: requestStores[].approvals）"))
+        rejected = not new and needs and not coord and r.status == REQUEST_REJECTED
+        self.save_button.setEnabled(not rejected)
+        lines = []
+        if not new:
+            text = approval_text(r, self.records)
+            if text:
+                lines.append(text)
+        if needs:
+            above = approvers(self._approval_groups(), self.group_value())
+            if coord:
+                lines.append(self.tr("あなたはこのグループのまとめ役（保存するとそのまま有効）") if new
+                             else self.tr("あなたはこのグループのまとめ役"))
+            elif new:
+                lines.append(self.tr("申請すると「申請中」になり、まとめ役（{g}）が承認すると有効").format(g="・".join(above)))
+            elif rejected:
+                lines.append(self.tr("却下された依頼は直せない（新しく依頼する）"))
+            if not coord and not new:
+                adjusted = approval_adjusted(r, self.records)
+                if adjusted:
+                    lines.append(self.tr("まとめ役が直した項目: {c}").format(c=changes_text(adjusted)))
+        self.approval_label.setText("\n".join(lines))
+        self.approval_label.setVisible(bool(lines))
+        color = {REQUEST_PENDING: "#b45309", REQUEST_RETURNED: "#b91c1c", REQUEST_REJECTED: "#7f1d1d"}.get(r.status, "#374151")
+        self.approval_label.setStyleSheet(f"color: {color}")
+
+    def show_records(self, records: list) -> None:
+        """The log of this request (newest first), read after the form opened."""
+        self.records = list(records)
+        self._update_approval()
+
+    def ask_reason(self, decision: str) -> Optional[str]:
+        """The reason of a 差し戻し or 却下 (shown to the 申請者); None when not given."""
+        from qgis.PyQt.QtWidgets import QInputDialog
+
+        text, ok = QInputDialog.getMultiLineText(self, self.tr("{d}の理由").format(d=decision.rstrip("…")),
+                                                 self.tr("理由（申請者のフォームと通知に出る）"))
+        return text.strip() if ok and text.strip() else None
+
+    def decide(self, decision: str) -> None:
+        """承認・差し戻し・却下 by a まとめ役: saved with what the form has (their changes, 調整, go with it)."""
+        r = self.value()
+        problems = self.problems(r)
+        if problems:
+            self.message.setText("・".join(problems))
+            return
+        note = ""
+        if decision in NEEDS_REASON:
+            note = self.ask_reason(decision)
+            if not note:
+                self.message.setText(self.tr("{d}の理由を入力").format(d=decision))
+                return
+        self.message.setText("")
+        self.memory.save()
+        self.save(r, decision, note)
 
     def _set_group(self, group: str) -> None:
         """Shows a request's group (one no longer in use, or not in the table, is listed for it)."""
@@ -1111,9 +1227,21 @@ class RequestForm(QDialog):
             if all(any(c in p for c in conditions) for p in problems):
                 self.tabs.setCurrentIndex(1)
             return
+        before = self.request
+        if (self.batch is None and before.object_id is not None and before.status == "有効" and r.status == "有効"
+                and self.needs_approval() and not self.coordinating() and conditions_changed(before, r)):
+            # (tsudo 2026-12-05, card 「承認待ちに戻す」)
+            if not self.confirm_back():
+                return
         self.message.setText("")
         self.memory.save()
         self.save(r)
+
+    def confirm_back(self) -> bool:
+        """Asked before an approved request whose conditions were changed goes back to 申請中."""
+        return ask_no(self, self.tr("撮像依頼"), self.tr(
+            "条件を変えたので、この依頼は「申請中」に戻り、まとめ役が承認するまで撮像計画ファイルに出ない（名前・番号・依頼者・メモだけなら戻らない）"),
+            yes=self.tr("申請"))
 
     def _closed(self, _result=None) -> None:
         self._closing = True

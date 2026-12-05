@@ -357,7 +357,7 @@ REQUEST_FIELDS = {
     "INCIDENCE_MIN": D, "INCIDENCE_MAX": D, "LOOK_SIDE": S, "ORBIT_DIR": S, "RESOLUTION_MAX": D, "TIME_OF_DAY": S,
     "TIME_FROM": {"type": S, "length": 5}, "TIME_TO": {"type": S, "length": 5}, "CLOUD_NO_GO": I,
     "TIMES_MIN": I, "TIMES_MAX": I, "TIMES_GAP": D, "SYSTEMS": S, "SHAPE_KIND": S, "REQUESTER": S, "NOTE": {"type": S, "length": 4000}, "CREATED_AT": T, "UPDATED_AT": T,
-    "NAMED_AREA_ID": S, "AREA_FOLLOW": F,
+    "NAMED_AREA_ID": S, "AREA_FOLLOW": F, "APPROVED_BY": S, "APPROVED_AT": T,
 }
 HISTORY_FIELDS = {"RUN_ID": {"type": S, "length": 64}, "RUN_DATE": T, "TARGET_DAY": S, "TARGET_DATE": T, "REQ_ID": {"type": S, "length": 64},
                   "REQ_NAME": S, "MANAGEMENT_NO": S, "REQUESTER": S, "REQUEST_GROUP": S, "SYSTEM": S,
@@ -380,7 +380,12 @@ AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE
                     "OWNER_USER": S, "NOTE": {"type": S, "length": 1000}}
 AREA_LIST_ITEM_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "SORT_ORDER": I}
 GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000},
-                "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}}
+                "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}, "COORDINATOR_GROUP": {"type": S, "length": 64},
+                "COORDINATORS": {"type": S, "length": 4000}}
+#: 撮像依頼の承認の記録 (TBL_REQUEST_APPROVAL, core/request/approval.py, 2026-12-05).
+APPROVAL_FIELDS = {"APPROVAL_ID": {"type": S, "length": 64}, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "REQUEST_GROUP": S,
+                   "ACTION": {"type": S, "length": 32}, "ACTOR": S, "ACTED_AT": T, "NOTE": {"type": S, "length": 1000},
+                   "CHANGES": {"type": S, "length": 4000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
 
 
 def _user() -> str:
@@ -752,7 +757,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                 {"GROUP_NAME": "第2班", "MEMBERS": "sato", "SORT_ORDER": 2, "ACTIVE": 1, "NOTE": "臨時の依頼"},
                 {"GROUP_NAME": "旧体制", "MEMBERS": "", "SORT_ORDER": 9, "ACTIVE": 0, "NOTE": "使用停止（古い依頼のため残す）"})])},
             {"id": 3, "name": "撮像の範囲", "geometryType": "polygon", "fields": SHOT_FIELDS, "features": []},
-            {"id": 4, "name": "依頼の範囲の変更記録", "geometryType": "polygon", "fields": AREA_CHANGE_FIELDS, "features": []}]},
+            {"id": 4, "name": "依頼の範囲の変更記録", "geometryType": "polygon", "fields": AREA_CHANGE_FIELDS, "features": []},
+            {"id": 5, "name": "撮像依頼の承認の記録", "fields": APPROVAL_FIELDS, "features": []}]},
         {"name": "Alerts", "layers": [
             {"id": 0, "name": "通報条件", "fields": ALERT_RULE_FIELDS, "features": feats([{"attributes": r} for r in ALERT_RULES])},
             {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
@@ -949,7 +955,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "requestStores": [
     {{ "label": "モック撮像依頼", "url": "{rest}/Requests/FeatureServer/0", "history": "{rest}/Requests/FeatureServer/1",
       "groups": "{rest}/Requests/FeatureServer/2", "shots": "{rest}/Requests/FeatureServer/3",
-      "areaChanges": "{rest}/Requests/FeatureServer/4", "catalog": "モック画像カタログ",
+      "areaChanges": "{rest}/Requests/FeatureServer/4", "approvals": "{rest}/Requests/FeatureServer/5", "catalog": "モック画像カタログ",
       "fields": {{}} }}
   ],
   "requestExports": [

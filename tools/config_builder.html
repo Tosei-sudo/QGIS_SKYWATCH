@@ -342,7 +342,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "requester": "REQUESTER",
    "note": "NOTE",
    "created": "CREATED_AT",
-   "updated": "UPDATED_AT"
+   "updated": "UPDATED_AT",
+   "approvedBy": "APPROVED_BY",
+   "approvedAt": "APPROVED_AT"
   },
   "requestHistory": {
    "runId": "RUN_ID",
@@ -384,7 +386,9 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "active": "ACTIVE",
    "note": "NOTE",
    "parent": "PARENT_GROUP",
-   "portalGroup": "PORTAL_GROUP"
+   "portalGroup": "PORTAL_GROUP",
+   "coordinatorGroup": "COORDINATOR_GROUP",
+   "coordinators": "COORDINATORS"
   },
   "requestShots": {
    "shotId": "SHOT_ID",
@@ -433,6 +437,17 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "name": "REQ_NAME",
    "action": "CHANGE_ACTION",
    "reason": "REASON"
+  },
+  "requestApprovals": {
+   "id": "APPROVAL_ID",
+   "requestId": "REQ_ID",
+   "name": "REQ_NAME",
+   "group": "REQUEST_GROUP",
+   "action": "ACTION",
+   "actor": "ACTOR",
+   "at": "ACTED_AT",
+   "note": "NOTE",
+   "changes": "CHANGES"
   },
   "observationStores": {
    "id": "OBS_ID",
@@ -2613,7 +2628,9 @@ const SPEC = [
         T("quotas", "年間撮像上限のテーブル", { ph: "https://…/FeatureServer/23", help: "TBL_IMAGING_QUOTA。センサー・モードごとの年間撮像枚数の上限（年の始まりの月・当初の消費枚数）。行のないセンサー・モードは上限なし。撮像ごとに数えるので撮像の範囲のレイヤーも要る。値は衛星・センサー編集ツールで" }),
         R("quotaFields", "年間撮像上限の属性名", K.roles.requestQuotas),
         T("areaChanges", "依頼の範囲の変更記録のレイヤー", { ph: "https://…/FeatureServer/34", help: "TBL_REQUEST_AREA_CHANGE（ポリゴン）。地域（共有の関心地域）の形が変わって MIKAGE が依頼の範囲を合わせた記録と、合わせる前の範囲。撮像依頼ドックの「範囲の変更記録…」で見て、元に戻せる。なくても合わせる（元に戻せない）" }),
-        R("areaChangeFields", "範囲の変更記録の属性名", K.roles.requestAreaChanges), CATALOG,
+        R("areaChangeFields", "範囲の変更記録の属性名", K.roles.requestAreaChanges),
+        T("approvals", "承認の記録のテーブル", { ph: "https://…/FeatureServer/52", help: "TBL_REQUEST_APPROVAL。撮像依頼の承認制（依頼グループにまとめ役がいるとき）の申請・承認・差し戻し・却下の記録。なくても承認はできるが、記録と差し戻し・却下の理由が残らない（差し戻し・却下はできない）" }),
+        R("approvalFields", "承認の記録の属性名", K.roles.requestApprovals), CATALOG,
         N("missAfterDays", "未撮像とする日数"),
         N("lookAheadDays", "残りの撮像機会を見る日数", { ph: "7", help: "期間内1回の依頼の締め切りまでの撮像機会を、計算の日のあと何日分のパスと雲量予報で数えるか（0〜16、0 で見ない）。残り 1 回なら先に、あとのほうが晴れるなら後に置く" }),
         B("sameGeometry", "定点は前回と同じ撮り方を優先", { help: "既定 true: 定点の依頼は前回の撮像と同じ衛星・軌道方向・観測方向・入射角のパスを先に試す（順番だけ。撮像の範囲のレイヤーが要る）" }),

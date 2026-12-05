@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 from ..esri import EsriClient
 from ..plan.api import NO_NAMES, SatelliteNames
+from .approval import add_records, load_records
 from .bulk import apply_change
 from .covered import read_covered
 from .follow import follow_and_save, save_marked, with_settled_times
@@ -30,6 +31,7 @@ from .use_time import read_other_uses
 
 if TYPE_CHECKING:
     from ..catalog.api import CatalogConfig
+    from .approval import ApprovalRecord
     from .bulk import BulkResult, RequestChange
     from .follow import Finding
     from .groups import RequestGroup
@@ -108,8 +110,18 @@ class RequestRepository:
         return update_requests(self.client, self.store, self.token, changes, now)
 
     def apply_change(self, requests: Sequence[ImagingRequest], change: RequestChange, now: Callable[[], float],
-            canceled: Callable[[], bool] = lambda: False, progress: Callable[[float], None] = lambda _p: None) -> BulkResult:
-        return apply_change(self.client, self.store, self.token, requests, change, now, canceled, progress)
+            canceled: Callable[[], bool] = lambda: False, progress: Callable[[float], None] = lambda _p: None,
+            settle: Optional[Callable] = None) -> BulkResult:
+        return apply_change(self.client, self.store, self.token, requests, change, now, canceled, progress, settle)
+
+    # 撮像依頼の承認制 (core/request/approval.py): the log of 申請・承認・差し戻し…
+
+    def add_records(self, records: Sequence[ApprovalRecord]) -> int:
+        return add_records(self.client, self.store, self.token, records)
+
+    def load_records(self, request_ids: Optional[Sequence[str]] = None, cancelled: Optional[Callable[[], bool]] = None,
+                     most: int = 5000) -> list[ApprovalRecord]:
+        return load_records(self.client, self.store, self.token, request_ids, cancelled, most)
 
     def requests_of(self, ids: Sequence[str], cancelled: Optional[Callable[[], bool]] = None) -> dict[str, ImagingRequest]:
         return requests_of(self.client, self.store, self.token, ids, cancelled)

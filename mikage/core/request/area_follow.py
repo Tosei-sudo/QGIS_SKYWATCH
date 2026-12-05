@@ -41,7 +41,7 @@ UPDATE, HOLD, SKIP, UNDO = "更新", "保留", "対象外", "元に戻す"
 #: A request whose area is not its area's any more, not following it (shown, never logged).
 CHANGED = "形が違う"
 #: The requests whose area follows their area's (完了 ones keep theirs).
-FOLLOWED = ("有効", "停止")
+FOLLOWED = ("有効", "停止", "申請中", "差し戻し")
 #: How many changes the log list reads at most.
 MOST_CHANGES = 2000
 
@@ -176,6 +176,14 @@ def apply_follows(client: EsriClient, store: RequestStoreConfig, token: Optional
     if log_skips:
         logged += [change_of(f, SKIP, f.reason) for f in out.skipped]
     out.changes = logged
+    if out.saved and store.approvals:
+        # 撮像依頼の承認制: an approved request whose area followed keeps its approval (logged 「自動」).
+        from .approval import add_records, auto_records
+
+        try:
+            add_records(client, store, token, auto_records(out.saved, now, "地域の形に合わせる"))
+        except EsriError as error:
+            out.problems.append(f"承認の記録を保存できない（{error}）")
     if logged and store.area_changes:
         try:
             add_changes(client, store, token, logged)
