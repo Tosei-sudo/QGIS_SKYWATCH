@@ -16,7 +16,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from ..esri import ConflictError, EsriError, UnreachableError
 from ..offline import OfflineWork, Pending, UploadReport, now_ms, tried_of
-from .areas import CheckedArea
+from .areas import ObsArea
 from .drafts import KIND as DRAFT, Draft, OutboxDrafts
 from .model import NO_BUILDING, Observation
 from .parts import values_json
@@ -24,7 +24,7 @@ from .scope import RecordQuery
 from .stores import EsriAreaStore, EsriObservationStore, PartsError, _marked, area_in
 
 _RECORD_FIELDS = {f.name for f in fields(Observation)}
-_AREA_FIELDS = {f.name for f in fields(CheckedArea)}
+_AREA_FIELDS = {f.name for f in fields(ObsArea)}
 #: Items chosen to send ((kind, store, item id)); None: everything that is sent without being chosen.
 Only = Optional[set]
 
@@ -41,9 +41,9 @@ def record_of(p: Pending) -> Optional[Observation]:
         return None
 
 
-def area_of(p: Pending) -> Optional[CheckedArea]:
+def area_of(p: Pending) -> Optional[ObsArea]:
     try:
-        return CheckedArea(**{k: v for k, v in (p.data.get("area") or {}).items() if k in _AREA_FIELDS})
+        return ObsArea(**{k: v for k, v in (p.data.get("area") or {}).items() if k in _AREA_FIELDS})
     except TypeError:
         return None
 
@@ -341,11 +341,11 @@ class OfflineAreaStore(_Waiting):
     def _item_of(self, p: Pending):
         return area_of(p)
 
-    def find(self, image_ids=(), start: Optional[float] = None, end: Optional[float] = None) -> list[CheckedArea]:
-        """The checked areas of some images or a period (the cache's answer while offline), with what waits for them."""
+    def find(self, image_ids=(), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
+        """The areas of some images or a period (the cache's answer while offline), with what waits for them."""
         return self._overlay(self.inner.find(image_ids, start, end), test=lambda a: area_in(a, image_ids, start, end))
 
-    def _title(self, a: CheckedArea) -> str:
+    def _title(self, a: ObsArea) -> str:
         return a.image_name
 
     def _for_good(self) -> bool:
@@ -354,7 +354,7 @@ class OfflineAreaStore(_Waiting):
         except UnreachableError:
             return not self.inner.config.soft_delete
 
-    def save(self, areas: list[CheckedArea]) -> None:
+    def save(self, areas: list[ObsArea]) -> None:
         if not areas:
             return
         if not self.offline:
@@ -367,7 +367,7 @@ class OfflineAreaStore(_Waiting):
                     raise
         self._keep(areas, "save")
 
-    def remove(self, areas: list[CheckedArea], now: Optional[int] = None) -> list[CheckedArea]:
+    def remove(self, areas: list[ObsArea], now: Optional[int] = None) -> list[ObsArea]:
         if not self.offline:
             try:
                 out = self.inner.remove(areas, now)
@@ -405,7 +405,7 @@ class OfflineAreaStore(_Waiting):
                 self.work.drop(self.kind, self.label, [a.id for a in gone])
                 report.add(self.kind, len(gone))
         except EsriError as error:
-            report.kept.append(f"確認範囲（{self.label}）: {error}")
+            report.kept.append(f"不可範囲・誤検出（{self.label}）: {error}")
 
 
 def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Callable[[], int] = now_ms,

@@ -3,8 +3,8 @@
 「やりましょうか」; design https://claude.ai/artifact/2TiXVDMMGUUH9HmeJEcLj5).
 
 A record keeps the id of its kind's class (CLASS_ID) beside the kind's text
-(KIND), and the id of the known individual its モノの名前 names (MEMBER_ID);
-a checked area keeps its kind's class id. The text stays what people and
+(KIND), and the id of the known individual its モノの名前 names (MEMBER_ID).
+The text stays what people and
 the dashboards read, kept to the class's path now (a rename rewrites it).
 
 - `ClassIndex.kind`: how a record is read: its kind when that is a class
@@ -12,7 +12,7 @@ the dashboards read, kept to the class's path now (a rename rewrites it).
   written by an older plugin) its class's path now, found by its id. An
   empty kind is never read from the id (an older plugin cleared it).
 - `ClassIndex.class_id` / `MemberIds.find`: the ids a record is saved with.
-- `plan_sync`: 「記録の種別をそろえる」: the records and areas whose ids
+- `plan_sync`: 「記録の種別をそろえる」: the records whose ids
   are missing or whose kind is an old path, and what they become.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names
 
 @dataclass(frozen=True)
 class ClassMark:
-    """What a record (or a checked area) says of its class: its kind, 分類 ID, モノの名前 and 個体 ID ('' for an area)."""
+    """What a record says of its class: its kind, 分類 ID, モノの名前 and 個体 ID."""
     id: str
     kind: str
     class_id: str = ""
@@ -131,20 +131,19 @@ class MemberIds:
 class ClassSync:
     """「記録の種別をそろえる」: the changes ({id: {kind, class_id, member_id}}, those that change) and what they are."""
     records: dict[str, dict[str, str]] = field(default_factory=dict)
-    areas: dict[str, dict[str, str]] = field(default_factory=dict)
-    #: Records and areas given a 分類 ID, and their kinds written as their classes' paths now.
+    #: Records given a 分類 ID, and their kinds written as their classes' paths now.
     filled: int = 0
     renamed: int = 0
     #: Records given (or changed) a 個体 ID.
     members: int = 0
     #: Kinds that are no class (typed freely, a class removed by hand), with how many records: left as they are.
     unknown: Counter = field(default_factory=Counter)
-    #: How many records and areas were looked at.
+    #: How many records were looked at.
     looked: int = 0
 
     @property
     def changed(self) -> bool:
-        return bool(self.records or self.areas)
+        return bool(self.records)
 
     def summary(self) -> str:
         parts = [f"分類 ID を入れる {self.filled} 件", f"種別を今の名前にする {self.renamed} 件", f"個体 ID を入れる {self.members} 件"]
@@ -155,7 +154,7 @@ class ClassSync:
 
 
 def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = None) -> dict[str, str]:
-    """What a record (`members` given) or area changes to: its kind (an old path made the class's now), its ids."""
+    """What a record changes to: its kind (an old path made the class's now), its ids."""
     out: dict[str, str] = {}
     kind = mark.kind or ""
     if not kind.strip():
@@ -179,26 +178,25 @@ def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = No
     return out
 
 
-def plan_sync(records: Iterable[ClassMark], areas: Iterable[ClassMark], taxa: Sequence[Taxon],
-              fields: Optional[Sequence[SpecField]] = None, kept_members: Optional[Iterable[str]] = None) -> ClassSync:
+def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optional[Sequence[SpecField]] = None,
+              kept_members: Optional[Iterable[str]] = None) -> ClassSync:
     """What 「記録の種別をそろえる」 changes (see the module; `kept_members` as MemberIds' `kept`)."""
     index = ClassIndex(taxa)
     members = MemberIds(taxa, fields, kept_members)
     out = ClassSync()
-    for marks, changes, people in ((records, out.records, members), (areas, out.areas, None)):
-        for m in marks:
-            out.looked += 1
-            fix = fix_of(m, index, people)
-            if (m.kind or "").strip() and not index.class_id(m.kind) and "kind" not in fix and people is not None:
-                out.unknown[m.kind] += 1
-            if not fix:
-                continue
-            if "kind" in fix and m.read_kind and plain_kind(m.read_kind) == plain_kind(m.kind):
-                fix = {**fix, "read_kind": fix["kind"]}
-            changes[m.id] = fix
-            out.filled += 1 if fix.get("class_id") and not m.class_id else 0
-            out.renamed += 1 if "kind" in fix else 0
-            out.members += 1 if fix.get("member_id") else 0
+    for m in records:
+        out.looked += 1
+        fix = fix_of(m, index, members)
+        if (m.kind or "").strip() and not index.class_id(m.kind) and "kind" not in fix:
+            out.unknown[m.kind] += 1
+        if not fix:
+            continue
+        if "kind" in fix and m.read_kind and plain_kind(m.read_kind) == plain_kind(m.kind):
+            fix = {**fix, "read_kind": fix["kind"]}
+        out.records[m.id] = fix
+        out.filled += 1 if fix.get("class_id") and not m.class_id else 0
+        out.renamed += 1 if "kind" in fix else 0
+        out.members += 1 if fix.get("member_id") else 0
     return out
 
 

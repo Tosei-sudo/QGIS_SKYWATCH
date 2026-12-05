@@ -14,7 +14,7 @@ from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
 from mikage.core.obs import alerts, export
 from mikage.core.obs.api import area_out, record_out
-from mikage.core.obs.areas import CheckedArea, area_store_of, box_ring
+from mikage.core.obs.areas import ObsArea, area_store_of, box_ring
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, joined_image
 from mikage.core.obs.flows import ImageRef, carried_into
 from mikage.core.obs.model import DEFAULT_OBSERVATION_FIELDS, Observation, ObservationVocabulary, observation_store_of, parse_listed_images, recorded_images
@@ -124,7 +124,7 @@ class TestTheBook:
     def test_a_new_record_and_area_take_the_images_satellite(self, book):
         rec = book.submit(139.7, 35.6, FormValues(object="あおば", kind="船舶"))
         assert rec.satellite == "WV03"
-        area = book.add_area(box_ring([139.65, 35.55, 139.75, 35.65]), "船舶")
+        area = book.add_area(box_ring([139.65, 35.55, 139.75, 35.65]), unseen="雲")
         assert area.satellite == "WV03"
         # Kept in the store, read back.
         assert LocalObservationStore(book.db).load()[0].satellite == "WV03"
@@ -238,21 +238,21 @@ class TestEsri:
         # As kept: none (so a record read back is the one saved, not someone else's change).
         assert store.as_kept([self.record()])[0].satellite == ""
 
-    def test_checked_areas(self):
+    def test_unseen_areas(self):
         fake = FakeEsri()
         url = "https://x/FeatureServer/2"
-        names = ("AREA_ID", "IMAGE_ID", "KIND", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT")
+        names = ("AREA_ID", "IMAGE_ID", "UNSEEN_REASON", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT")
         with_it = fake.add_layer(url, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString"
                                                  for n in (*names, "SATELLITE")}, "esriGeometryPolygon"))
         ring = box_ring([139.6, 35.5, 139.7, 35.6])
-        store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
-        store.save([CheckedArea("n1", "d1", "d1.tif", day(1), ring, "", "", day(20), day(20), satellite="WV03")])
+        store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
+        store.save([ObsArea("n1", "d1", "d1.tif", day(1), ring, "", day(20), day(20), unseen="雲", satellite="WV03")])
         assert with_it.rows[0]["attributes"]["SATELLITE"] == "WV03" and store.keeps_satellite()
-        assert EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake)).load()[0].satellite == "WV03"
+        assert EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake)).load()[0].satellite == "WV03"
         old = "https://x/FeatureServer/3"
         fake.add_layer(old, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString" for n in names}, "esriGeometryPolygon"))
-        store = EsriAreaStore("確認範囲", area_store_of(old, [], "a"), EsriClient(fake))
-        area = CheckedArea("n2", "d1", "d1.tif", day(1), ring, "", "", day(20), day(20), satellite="WV03")
+        store = EsriAreaStore("不可範囲", area_store_of(old, [], "a"), EsriClient(fake))
+        area = ObsArea("n2", "d1", "d1.tif", day(1), ring, "", day(20), day(20), unseen="雲", satellite="WV03")
         store.save([area])
         assert not store.keeps_satellite() and store.as_kept([area])[0].satellite == ""
 
@@ -260,12 +260,12 @@ class TestEsri:
 def test_outputs_say_it():
     o = Observation(id="o", image_id="d1", image_name="d1.tif", image_time=day(1), object_id="A", object_name="A", kind="船舶",
                     activity="停泊", present=True, note="", lon=139.7, lat=35.6, created_at=day(2), updated_at=day(2), satellite="WV03")
-    area = CheckedArea("n1", "d1", "d1.tif", day(1), box_ring([139.6, 35.5, 139.8, 35.7]), "", "", day(2), day(2), satellite="WV03")
+    area = ObsArea("n1", "d1", "d1.tif", day(1), box_ring([139.6, 35.5, 139.8, 35.7]), "", day(2), day(2), unseen="雲", satellite="WV03")
     assert record_out(o)["satellite"] == "WV03" and area_out(area)["satellite"] == "WV03"
     assert "satellite" in export.RECORD_SOURCES and ("SATELLITE", "satellite") in export.STANDARD_COLUMNS
     assert "satellite" in alerts.SOURCES
     layers = {layer.title: layer for layer in observation_layers([o], [area])}
     point = layers["観測記録"]
     assert any(f.name == "satellite" and f.alias == "衛星名" for f in point.fields) and point.features[0][1]["satellite"] == "WV03"
-    assert layers["確認範囲"].features[0][1]["satellite"] == "WV03"
+    assert layers["不可範囲"].features[0][1]["satellite"] == "WV03"
     assert ListedImage("x", "x", satellite="WV03").to_json()["satellite"] == "WV03" and "satellite" not in ListedImage("x", "x").to_json()

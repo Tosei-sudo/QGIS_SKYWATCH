@@ -77,6 +77,27 @@ def taken_by(review_filter: str, o: Observation) -> bool:
         return True
     return o.review_state != WORKING
 
+def looked_over(records: Iterable[Observation]) -> dict[str, set[str]]:
+    """
+    By image: the 大分類 looked over as a whole there — those it has living
+    records of (any: 継続・消失・不可), none of them 作業中 or 差し戻し (their
+    担当 is 完了). With its 不可範囲 left out, the image is background for
+    their classes (AI 学習; it took the place of 確認範囲, tsudo 2026-12-05).
+    """
+    roots: dict[str, set[str]] = {}
+    open_: dict[str, set[str]] = {}
+    for o in records:
+        if o.deleted_at is not None or not o.image_id:
+            continue
+        root = (path_of(read_kind_of(o)) or [""])[0]
+        if not root:
+            continue
+        roots.setdefault(o.image_id, set()).add(root)
+        if o.review_state in (WORKING, RETURNED):
+            open_.setdefault(o.image_id, set()).add(root)
+    return {image: done - open_.get(image, set()) for image, done in roots.items()}
+
+
 #: The table's attributes by role.
 DEFAULT_REVIEW_FIELDS = {
     "id": "REVIEW_ID", "kind": "REVIEW_KIND", "imageId": "IMAGE_ID", "imageName": "IMAGE_NAME", "areaId": "AREA_ID",
@@ -393,5 +414,5 @@ __all__ = [
     "ASSIGNMENT", "CORRECTION", "IDENTIFY", "REVIEW_KINDS", "WAITING", "REVIEWING", "DONE", "RETURNED", "REVIEW_STATES",
     "OPEN_STATES", "WORKING", "RECORD_STATES", "DEFAULT_REVIEW_FIELDS", "READ_FIELDS", "FIELD_LABELS", "ReviewConfig",
     "review_table_of", "Review", "new_review", "changed_fields", "restored", "is_correction", "UnitArea", "unit_areas",
-    "virtual_areas", "attributes_of", "review_of", "area_key", "joined_note", "UNSURE_STATES", "REVIEW_FILTERS", "unconfirmed", "taken_by",
+    "virtual_areas", "attributes_of", "review_of", "area_key", "joined_note", "UNSURE_STATES", "REVIEW_FILTERS", "unconfirmed", "taken_by", "looked_over",
 ]

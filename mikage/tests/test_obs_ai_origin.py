@@ -16,7 +16,7 @@ from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
 from mikage.core.obs.ai_origin import AiOrigin, of_layer_run, origin_label, origin_of, origin_text, same_time
 from mikage.core.obs.api import record_out
-from mikage.core.obs.areas import CheckedArea
+from mikage.core.obs.areas import ObsArea
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.export import ExportContext, ExportFilter, items_of, render, settings_for
@@ -81,7 +81,7 @@ class TestWords:
         assert origin_of(asdict(DETECTED)) == DETECTED and origin_of(None) is None and origin_of({"source": ""}) is None
         back = Observation(**json.loads(json.dumps(asdict(obs(ai=DETECTED)))))
         assert back.ai == DETECTED
-        area = CheckedArea(**json.loads(json.dumps(asdict(CheckedArea("a", "d1", "d1", None, [], "", "", 0, 0, ai=AiOrigin("AI誤検出", "x", "1"))))))
+        area = ObsArea(**json.loads(json.dumps(asdict(ObsArea("a", "d1", "d1", None, [], "", 0, 0, ai=AiOrigin("AI誤検出", "x", "1"))))))
         assert area.rejection and area.ai.layer == "x"
 
     def test_a_feature_of_a_detection_run_is_known_by_its_id_and_time(self):
@@ -104,7 +104,7 @@ class TestLocal:
         areas = LocalAreaStore(db, "ローカル")
         wrong = AiOrigin("AI誤検出", "検出DB", "12", 0.3, "港湾モデル", RUN)
         ring = [[139.6, 35.5], [139.61, 35.5], [139.61, 35.51], [139.6, 35.5]]
-        areas.save([CheckedArea("a1", "d1", "d1.tif", day(1), ring, "", "", day(20), day(20), None, ai=wrong)])
+        areas.save([ObsArea("a1", "d1", "d1.tif", day(1), ring, "", day(20), day(20), None, ai=wrong)])
         [a] = areas.load()
         assert a.ai == wrong and a.rejection and a.note == ""
 
@@ -126,7 +126,7 @@ class TestLocal:
     def test_sent_to_a_table_the_records_and_wrong_ones_name_its_rows(self, book):
         [kept, other] = book.add_many([entry(DETECTED), entry(replace(DETECTED, result_id="5"), lon=139.71)])
         ring = [[139.6, 35.5], [139.61, 35.5], [139.61, 35.51], [139.6, 35.5]]
-        [wrong] = book.add_areas([(ring, "", "", AiOrigin("AI誤検出", DETECTED.layer, "9", 0.2, "港湾モデル", RUN))])
+        [wrong] = book.add_rejections([(ring, AiOrigin("AI誤検出", DETECTED.layer, "9", 0.2, "港湾モデル", RUN))])
         # The database keeps the time to the second.
         moves = [(RUN + 300, "3", "検出DB", "101"), (RUN, "9", "検出DB", "109"), (RUN + 5000, "5", "検出DB", "105")]
         assert book.repoint_ai(moves, ["検出DB"], DETECTED.layer) == 2

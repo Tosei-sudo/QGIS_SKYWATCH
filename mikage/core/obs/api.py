@@ -1,8 +1,8 @@
 """
 The observations for scripts (the viewer's script/observations.ts), as
 `plugin.api` gives them to the Python console and Processing scripts: the
-records, things (with their flows), images and checked areas read; records
-and checked areas added, changed and deleted; the candidates of the same
+records, things (with their flows), images and 不可範囲 read; records
+and 不可範囲 added, changed and deleted; the candidates of the same
 thing at a place; the report. Records come out as dicts with ISO times, as
 the viewer's scripts see them.
 
@@ -21,7 +21,7 @@ import math
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 
-from .areas import CheckedArea, box_ring
+from .areas import ObsArea, box_ring
 from .book import ObservationBook
 from .flows import ObjectFlow, living, time_key
 from .geo import js_round
@@ -217,9 +217,9 @@ def flow_out(f: ObjectFlow) -> dict[str, Any]:
     }
 
 
-def area_out(a: CheckedArea) -> dict[str, Any]:
+def area_out(a: ObsArea) -> dict[str, Any]:
     return {
-        "id": a.id, "imageId": a.image_id, "imageName": a.image_name, "imageTime": _iso(a.image_time), "kind": a.kind, "note": a.note,
+        "id": a.id, "imageId": a.image_id, "imageName": a.image_name, "imageTime": _iso(a.image_time), "note": a.note,
         "unseen": a.unseen, "satellite": a.satellite or "", "recordedBy": a.recorded_by or "", "polygon": {"type": "Polygon", "coordinates": [a.ring]}, "createdAt": _iso(a.created_at),
         "deletedAt": _iso(a.deleted_at),
     }
@@ -409,12 +409,12 @@ class ObservationApi:
         return [{"objectId": c.object_id, "name": c.name, "kind": c.kind, "distance": js_round(c.distance),
                  "score": js_round(c.score * 1000) / 1000, "reasons": list(c.reasons), "record": record_out(c.source)} for c in found]
 
-    def checked_areas(self, image: Optional[str] = None, deleted: bool = False) -> list[dict[str, Any]]:
-        """The checked areas (of an image; a shared store without one: those read, of the images opened)."""
+    def unseen_areas(self, image: Optional[str] = None, deleted: bool = False) -> list[dict[str, Any]]:
+        """The 不可範囲 (of an image; a shared store without one: those read, of the images opened)."""
         b = self._b()
         if b.scoped and image is not None:
-            self._run("確認範囲の取得", lambda x: x.fetch_areas(image_ids=[str(image)]))
-        return [area_out(a) for a in b.areas if (deleted or a.deleted_at is None) and (image is None or a.image_id == image)]
+            self._run("不可範囲の取得", lambda x: x.fetch_areas(image_ids=[str(image)]))
+        return [area_out(a) for a in b.areas if a.unseen and (deleted or a.deleted_at is None) and (image is None or a.image_id == image)]
 
     # ---- writing -------------------------------------------------------
 
@@ -495,30 +495,33 @@ class ObservationApi:
         return len(rows)
 
     def clear_observations(self, deleted_only: bool = False) -> dict[str, int]:
-        """Removes the local store's records and checked areas for good (only the deleted ones when asked)."""
+        """Removes the local store's records and areas (不可範囲・誤検出) for good (only the deleted ones when asked)."""
         b = self._b()
         if not b.can_clear():
             raise RuntimeError(f"{b.label} の記録は消去できない（この PC の記録だけ）")
         records, areas = self._said(b, self._run("観測記録の消去", lambda bk: bk.clear(bool(deleted_only))), "消去")
         return {"observations": records, "areas": areas}
 
-    def add_checked_area(self, bbox: Any = None, polygon: Any = None, kind: Optional[str] = None, note: Optional[str] = None,
-                         image: Optional[str] = None) -> dict[str, Any]:
-        """Records a checked area on this image (or `image`): `bbox` or `polygon`, the kind looked for (None all)."""
+    def add_unseen_area(self, bbox: Any = None, polygon: Any = None, reason: Optional[str] = None, note: Optional[str] = None,
+                        image: Optional[str] = None) -> dict[str, Any]:
+        """
+        Records a 不可範囲 on this image (or `image`): `bbox` or `polygon`, why it could not be looked at (雲・霞…; None
+        不可); the things carried over into it there are recorded 不可.
+        """
         b = self._b()
         self._image(b, _str(image, "image"))
         ring = ring_of(bbox, polygon)
-        area = self._run("確認範囲の記録", lambda bk: bk.add_area(ring, _str(kind, "kind") or "", _str(note, "note") or "", image))
-        return area_out(self._said(b, area, "確認範囲"))
+        area = self._run("不可範囲の記録", lambda bk: bk.add_area(ring, _str(reason, "reason") or "", _str(note, "note") or "", image))
+        return area_out(self._said(b, area, "不可範囲"))
 
-    def delete_checked_areas(self, ids: Any) -> int:
-        """Deletes checked areas (a shared store: of those read, checked_areas(image) first for an image not opened)."""
+    def delete_unseen_areas(self, ids: Any) -> int:
+        """Deletes 不可範囲, with their 不可 records (a shared store: of those read, unseen_areas(image) first for an image not opened)."""
         b = self._b()
         want = {str(i) for i in (ids if isinstance(ids, (list, tuple)) else [ids])}
-        rows = [a for a in b.areas if a.id in want and a.deleted_at is None]
+        rows = [a for a in b.areas if a.id in want and a.unseen and a.deleted_at is None]
         if len(rows) != len(want):
-            raise LookupError("確認範囲の ID に該当なし")
-        self._said(b, self._run("確認範囲の削除", lambda bk: bk.remove_areas(rows)), "削除")
+            raise LookupError("不可範囲の ID に該当なし")
+        self._said(b, self._run("不可範囲の削除", lambda bk: bk.remove_areas(rows)), "削除")
         return len(rows)
 
     def import_taxonomy(self, columns: Sequence[str], rows: Sequence[Any], uses: Any = None, mode: str = "add", save: bool = False,
@@ -603,7 +606,7 @@ __all__ = [
     "AlertLogRepository", "AssignmentRepository", "AREA_USES", "area_use_of", "DEFAULT_COUNTRY_FIELDS", "DEFAULT_PLACE_FIELDS",
     "USE_BOTH", "USE_INTEREST", "USE_PLACE",
     "activities_at", "ALIAS_FIELD", "AlertSettings", "ANGLES_ALL", "ANGLES_NEAR", "area_label", "area_out", "areas_at", "Assignment", "BASES",
-    "bearing", "box_ring", "build_mail", "Cancelled", "carried_places", "CarryOver", "CheckedArea", "children_of", "class_by_name", "clean",
+    "bearing", "box_ring", "build_mail", "Cancelled", "carried_places", "CarryOver", "ObsArea", "children_of", "class_by_name", "clean",
     "csv_file_name", "default_count", "ends_of", "entry_of", "ExportContext", "ExportFilter", "ExportSettings",
     "FENCE_SOURCES", "find", "find_member", "find_similar", "flow_of", "flow_out", "flows", "FormValues", "NO_BUILDING", "get_distance", "Glossary",
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",

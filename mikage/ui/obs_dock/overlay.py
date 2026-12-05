@@ -29,7 +29,7 @@ class OverlayPart:
         s = self._base_scene()
         live = self._live_scene()
         s.marks.extend(live.marks)
-        for name in ("pending", "area_pending", "area_pending_unseen", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
+        for name in ("pending", "area_pending", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
             setattr(s, name, getattr(live, name))
         return s
 
@@ -141,7 +141,6 @@ class OverlayPart:
         if p and not p[2]:
             s.pending = (p[0], p[1])
         if self.area_mode:
-            s.area_pending_unseen = self.area_unseen
             if self.area_ring:
                 s.area_pending = self.area_ring
             elif self.area_corner and self.cursor:

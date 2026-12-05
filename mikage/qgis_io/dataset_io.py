@@ -170,7 +170,7 @@ def pixel_rows(boxes: Sequence[tuple[str, PixelBox]], native: Grid, grid: Grid, 
 
 
 def whole_image(grid: Grid) -> QgsGeometry:
-    """The image as a checked area, in its pixels."""
+    """The whole image as background (every object labelled), in its pixels."""
     w, h = grid.width, grid.height
     return QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in ((0, 0), (w, 0), (w, h), (0, h), (0, 0))]])
 

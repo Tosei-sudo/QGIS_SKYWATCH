@@ -354,10 +354,9 @@ class OwnershipPart:
         open_image = next((e for e in book.images if e.id == image_id), None)
         with book.lock:
             records = list(book.records)
-            areas = list(book.areas)
         carried = book.carried_for(image_id) if open_image is not None else None
         return check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
-                           lambda n: is_mine(n, names), areas=areas, carried=carried, taxonomy=book.kept_taxonomy(),
+                           lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
                            settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared)
 
     def show_check(self, x, then: Optional[Callable[[], None]] = None, cancelled: Optional[Callable[[], None]] = None) -> CheckDialog:

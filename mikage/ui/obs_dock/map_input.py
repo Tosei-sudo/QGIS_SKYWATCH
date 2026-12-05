@@ -203,7 +203,7 @@ class MapInputPart:
         self.area_ring = ring
         self.area_corner = None
         self._render_area_range()
-        (self.area_reason if self.area_unseen else self.area_kind).setFocus()
+        self.area_reason.setFocus()
 
     def _area_view(self) -> None:
         self._set_area_ring(box_ring(self._view_box()))
@@ -232,7 +232,7 @@ class MapInputPart:
             return
         if not self.owns(self.book.current, self._submit_area):
             return
-        ring, kind, note = self.area_ring, self.area_kind.text(), self.area_note.text()
+        ring, note = self.area_ring, self.area_note.text()
 
         def after(area) -> None:
             if area is not None:
@@ -240,22 +240,21 @@ class MapInputPart:
                 self.set_area_mode(False)
                 self.say(message)
 
-        reason = (self.area_reason.currentText().strip() or UNSEEN) if self.area_unseen else ""
-        what = self.tr("不可範囲の記録") if reason else self.tr("確認範囲の記録")
+        reason = self.area_reason.currentText().strip() or UNSEEN
+        what = self.tr("不可範囲の記録")
         if self.holds():
             # A shared store (a slow server, tsudo 2026-11-28): shown now as 送信中, saved behind; back in the form when not.
-            area = self.book.hold_area(ring, "" if reason else kind, note, unseen=reason)
+            area = self.book.hold_area(ring, reason, note)
             if area is None:
                 return
-            if reason:
-                # The things inside 不可 now too (送信中), not once the area is saved (tsudo 2026-12-05: 結果を待たず).
-                said = self.status.text()
-                self.hold(lambda b: b.hold_unseen(area=area))
-                self.say(said)
+            # The things inside 不可 now too (送信中), not once the area is saved (tsudo 2026-12-05: 結果を待たず).
+            said = self.status.text()
+            self.hold(lambda b: b.hold_unseen(area=area))
+            self.say(said)
             message = self.status.text()
             self.set_area_mode(False)
             self.say(message)
-            back = (ring, kind, note, reason)
+            back = (ring, note, reason)
             book = self.book
 
             def not_sent(_message: str) -> None:
@@ -266,27 +265,25 @@ class MapInputPart:
             self.do(what, lambda b: b.send_area(area), lambda saved: saved is None and self._area_not_saved(back),
                     failed=not_sent)
             return
-        self.do(what, lambda b: b.add_area(ring, "" if reason else kind, note, unseen=reason), after)
+        self.do(what, lambda b: b.add_area(ring, reason, note), after)
 
     def _area_not_saved(self, back: tuple) -> None:
-        """A checked area held and not saved: drawn again in its form as it was (unless something else is being recorded)."""
-        ring, kind, note, reason = back
+        """A 不可範囲 held and not saved: drawn again in its form as it was (unless something else is being recorded)."""
+        ring, note, reason = back
         message = self.status.text()
         self.iface.messageBar().pushWarning(self.tr("観測記録"), message)
         if self.book is None or self.area_mode or self.form.isVisible() or self.many.mode:
             self.render()
             return
-        self.set_area_mode(True, unseen=bool(reason))
+        self.set_area_mode(True)
         if not self.area_mode:
             return
-        self.area_kind.setText(kind)
         self.area_note.setText(note)
-        if reason:
-            at = self.area_reason.findText(reason)
-            if at < 0:
-                self.area_reason.addItem(reason)
-                at = self.area_reason.count() - 1
-            self.area_reason.setCurrentIndex(at)
+        at = self.area_reason.findText(reason)
+        if at < 0:
+            self.area_reason.addItem(reason)
+            at = self.area_reason.count() - 1
+        self.area_reason.setCurrentIndex(at)
         self._set_area_ring(ring)
         self.say(message)
         self.draw()

@@ -29,11 +29,13 @@ class SlowEsri(FakeEsri):
 
 
 AREAS = "https://example.com/arcgis/rest/services/Obs/FeatureServer/1"
-AREA_FIELDS = ("AREA_ID", "IMAGE_ID", "IMAGE_NAME", "IMAGE_TIME", "KIND", "NOTE", "OBSERVER", "CREATED_AT", "UPDATED_AT", "DELETED_AT",
+AREA_FIELDS = ("AREA_ID", "IMAGE_ID", "IMAGE_NAME", "IMAGE_TIME", "NOTE", "OBSERVER", "CREATED_AT", "UPDATED_AT", "DELETED_AT",
                "UNSEEN_REASON")
 
 
 def _shared(p, dock, tmp_path, fake, areas=False, more=()):
+    # 不可範囲 need 不可 records: UNSEEN_REASON in both layers.
+    more = (*more, *(["UNSEEN_REASON"] if areas and "UNSEEN_REASON" not in more else []))
     layer = fake.add_layer(URL, FakeLayer({n: TYPES.get(n, "esriFieldTypeString") for n in [*FIELDS, *more]}))
     store = {"label": "共有", "url": URL}
     if areas:
@@ -174,7 +176,7 @@ def _area(dock, note):
     dock._submit_area()
 
 
-def test_a_checked_area_is_shown_at_once_and_sent_behind(bare):
+def test_an_unseen_area_is_shown_at_once_and_sent_behind(bare):
     p, iface, dock, tmp_path = bare
     fake = SlowEsri()
     _shared(p, dock, tmp_path, fake, areas=True)
@@ -187,16 +189,16 @@ def test_a_checked_area_is_shown_at_once_and_sent_behind(bare):
     assert not dock.area_mode and not areas.rows
     [a] = dock.book.image_areas()
     assert dock.book.areas_sending() == {a.id} and a.note == "港内"
-    assert any(label.endswith("（送信中）") for _ring, label in dock.scene().areas)
+    assert any(label.endswith("（送信中）") for _ring, label in dock.scene().unseen_areas)
     fake.hold.set()
     assert wait_for(lambda: len(areas.rows) == 1 and not dock.book.areas_sending())
     assert wait_for(lambda: not dock._running and not dock._queue)
-    assert not any(label.endswith("（送信中）") for _ring, label in dock.scene().areas)
+    assert not any(label.endswith("（送信中）") for _ring, label in dock.scene().unseen_areas)
     # Made just now: added without asking the layer about it first (one request, not two).
     assert not [u for u, _f in fake.asked if u.startswith(AREAS) and u.endswith("/query")]
 
 
-def test_a_checked_area_not_saved_comes_back_in_its_form(bare):
+def test_an_unseen_area_not_saved_comes_back_in_its_form(bare):
     p, iface, dock, tmp_path = bare
     fake = FakeEsri()
     _shared(p, dock, tmp_path, fake, areas=True)
@@ -206,12 +208,12 @@ def test_a_checked_area_not_saved_comes_back_in_its_form(bare):
     assert wait_for(lambda: dock.area_mode)
     assert dock.book.image_areas() == [] and not dock.book.areas_sending()
     assert dock.area_note.text() == "港内" and dock.area_ring[0] == [139.69, 35.59]
-    assert any("確認範囲の保存に失敗" in w.text() for w in iface.bar.items())
+    assert any("不可範囲の保存に失敗" in w.text() for w in iface.bar.items())
     dock._submit_area()
     assert wait_for(lambda: len(fake.layers[AREAS].rows) == 1 and not dock.area_mode)
 
 
-def test_a_checked_area_whose_send_never_ran_is_not_left_sending(bare, monkeypatch):
+def test_an_unseen_area_whose_send_never_ran_is_not_left_sending(bare, monkeypatch):
     from mikage.ui import observation_dock
 
     p, iface, dock, tmp_path = bare
@@ -220,7 +222,7 @@ def test_a_checked_area_whose_send_never_ran_is_not_left_sending(bare, monkeypat
     real, cancelled = observation_dock.run_task, []
 
     def run_task(description, work, done, failed):
-        if description == "確認範囲の記録" and not cancelled:
+        if description == "不可範囲の記録" and not cancelled:
             cancelled.append(description)
             return failed("取消")  # (in QGIS's task list, before it ran)
         return real(description, work, done, failed)
@@ -251,7 +253,7 @@ def test_the_things_in_a_unseen_area_are_unseen_at_once(bare):
     dock.list_catalog_images([_listed("IMG2", 2)])
     assert wait_for(lambda: dock.book.current.id == "IMG2" and not dock._running and not dock._queue)
     fake.hold.clear()
-    dock.set_area_mode(True, unseen=True)
+    dock.set_area_mode(True)
     dock.map_clicked(139.69, 35.59, None)
     dock.map_clicked(139.72, 35.62, None)
     dock._submit_area()

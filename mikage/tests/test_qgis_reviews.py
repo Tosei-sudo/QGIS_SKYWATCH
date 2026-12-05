@@ -53,7 +53,6 @@ def test_completing_queues_the_area_and_a_review_is_sent_back(bare, tmp_path):
     assert wait_for(lambda: any(r["attributes"]["ASSIGNEE"] == "田中" for r in work.rows) and bar.check_button.isVisible())
     o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     assert _state(records, o.id) == "作業中"
-    p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
     bar.check_button.click()
     assert wait_for(lambda: dock.check_dialog() is not None)
     dock.check_dialog().accept()

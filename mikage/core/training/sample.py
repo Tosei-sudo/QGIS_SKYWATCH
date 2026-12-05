@@ -328,9 +328,9 @@ NAMED_AREA_RULES = [{"field": "NAMED_AREA_ID", "sequence": {"prefix": "NA-", "di
 AREA_CATEGORY_FIELDS = {"CATEGORY_ID": {"type": S, "length": 64}, "CATEGORY_NAME": S, "CATEGORY_NAME_EN": S,
                         "PARENT_ID": {"type": S, "length": 64}, "SORT_ORDER": I, "COLOR": {"type": S, "length": 32}, "ACTIVE": F,
                         "NOTE": {"type": S, "length": 1000}}
-AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "KIND": S,
+AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T,
                "NOTE": {"type": S, "length": 4000}, "OBSERVER": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T,
-               "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S, "CLASS_ID": {"type": S, "length": 64},
+               "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S,
                # A result judged wrong (誤検出, 2026-11-27).
                "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
                "AI_DETECTED_AT": T}
@@ -726,7 +726,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 0, "name": "観測記録", "geometryType": "point", "fields": OBSERVATION_FIELDS, "attributeRules": OBSERVATION_RULES,
              "features": feats(observations)},
             {"id": 1, "name": "分類体系", "fields": TAXONOMY_FIELDS, "features": feats(taxonomy)},
-            {"id": 2, "name": "確認範囲", "geometryType": "polygon", "fields": AREA_FIELDS, "features": []},
+            {"id": 2, "name": "不可範囲・誤検出", "geometryType": "polygon", "fields": AREA_FIELDS, "features": []},
             {"id": 3, "name": "分類の既知の個体", "fields": TAXONOMY_MEMBER_FIELDS, "features": feats(members)},
             {"id": 4, "name": "観測記録の可動部", "fields": OBS_PART_FIELDS, "features": []},
             {"id": 5, "name": "観測記録の確認", "fields": OBS_REVIEW_FIELDS, "features": []}]},
@@ -1016,7 +1016,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "userRoles": "{rest}/Roles/FeatureServer/0",
   // 機能の使われ方（メニュー・ドックのボタンを使った回数を日・担当ごとに。利用者名は入れない）
   "featureUse": "{rest}/Usage/FeatureServer/0",
-  // 備考の単語集（観測記録・確認範囲の備考に語の候補を出し、表記ゆれを知らせる）
+  // 備考の単語集（観測記録・不可範囲の備考に語の候補を出し、表記ゆれを知らせる）
   "glossary": "{rest}/Glossary/FeatureServer/0",
   // 書き込むレイヤーの作成日時・作成者・更新日時・更新者（既定の属性名。作成者・更新者は環境変数 USERNAME）
   "editTracking": {{ "userVariable": "USERNAME" }}

@@ -15,7 +15,7 @@ blue; T 型: it turns teal but keeps its lightness) and in black and white:
 
 A button that cannot be pressed (「開く」 before an image is chosen) loses its
 colour and goes grey, so the colour also says it can be pressed. A checkable
-one (「クリック記録」, 「確認範囲」) is darker while it is down.
+one (「クリック記録」) is darker while it is down.
 
 The colours are here only: a dock marks its buttons with `emphasize(button,
 STRONG)`. The button keeps the size QGIS gave it (its height, and its width

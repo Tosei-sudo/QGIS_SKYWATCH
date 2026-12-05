@@ -1,6 +1,6 @@
 """
 観測記録ドックの記録のしかた (ui/obs_dock, docs/architecture.md 段階7): recording on or off, the points a record takes,
-many at once, the checked and unseen areas. A part of ObservationDock (ui/observation_dock.py): its
+many at once, the 不可範囲. A part of ObservationDock (ui/observation_dock.py): its
 methods as they were, on the dock's widgets and state.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from ...qgis_io import map_tools
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
-from .common import HINT, HINT_POINTS, HINT_AREA, HINT_UNSEEN, NO_IMAGE
+from .common import HINT, HINT_POINTS, HINT_UNSEEN, NO_IMAGE
 
 
 class ModesPart:
@@ -248,38 +248,24 @@ class ModesPart:
         self.placed = []
         self.measuring = 0
 
-    def set_area_mode(self, on: bool, unseen: bool = False) -> None:
-        """
-        Turns 「確認範囲」 on (two corners on the map, the view or the image, then its kind) or off;
-        `unseen`: 「不可範囲」 instead (then why: 雲・霞…).
-        """
+    def set_area_mode(self, on: bool) -> None:
+        """Turns 「不可範囲」 on (two corners on the map, the view or the image, then why: 雲・霞…) or off."""
         if on and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             on = False
-        if on and unseen and not self.book.keeps_unseen_areas():
+        if on and not self.book.keeps_unseen_areas():
             self.say(self.tr("この保存先では不可範囲を記録できない（管理者に連絡: UNSEEN_REASON）［E704］"))
             on = False
-        if on and not self.area_mode and not self._let_form_go(
-                self.tr("不可範囲の記録に移る") if unseen else self.tr("確認範囲の記録に移る")):
+        if on and not self.area_mode and not self._let_form_go(self.tr("不可範囲の記録に移る")):
             # Something typed in the form (再検証 R5): asked first; 入力に戻る: no area, the form as it was.
             on = False
-        unseen = on and unseen
-        for button, want in ((self.area_button, on and not unseen), (self.unseen_area_button, unseen)):
-            if button.isChecked() != want:
-                button.blockSignals(True)
-                button.setChecked(want)
-                button.blockSignals(False)
+        if self.unseen_area_button.isChecked() != on:
+            self.unseen_area_button.blockSignals(True)
+            self.unseen_area_button.setChecked(on)
+            self.unseen_area_button.blockSignals(False)
         self.area_mode = on
-        self.area_unseen = unseen
         self.area_ring = None
         self.area_corner = None
-        tr = self.tr
-        self.area_form.setTitle(tr("不可範囲（雲など）") if unseen else tr("確認範囲"))
-        for w in (self.area_kind_label, self.area_kind):
-            w.setVisible(not unseen)
-        for w in (self.area_reason_label, self.area_reason):
-            w.setVisible(unseen)
-        self.area_submit_button.setText(tr("不可範囲を記録（Enter）") if unseen else tr("確認範囲を記録（Enter）"))
         self.area_form.setVisible(on)
         self._use_tool(on or self.active)
         if on:
@@ -287,19 +273,17 @@ class ModesPart:
                 self.set_many_mode("")
             self.close_form()
             self._clear_points()
-            self.area_kind.clear()
             self.area_note.clear()
-            if unseen:
-                self.area_reason.clear()
-                self.area_reason.addItems(self.book.vocabulary.unseen_reasons)
-                self.area_reason.setCurrentIndex(0)
+            self.area_reason.clear()
+            self.area_reason.addItems(self.book.vocabulary.unseen_reasons)
+            self.area_reason.setCurrentIndex(0)
             self.area_image_button.setEnabled(bool(self.book.current.box))
             self.say(self._area_hint())
         self._render_area_range()
         self.draw()
 
     def _area_hint(self) -> str:
-        return HINT_UNSEEN if self.area_unseen else HINT_AREA
+        return HINT_UNSEEN
 
     def escape(self) -> None:
         if self.dragging is not None:

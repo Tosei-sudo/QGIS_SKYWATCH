@@ -15,7 +15,7 @@ import pytest
 from mikage.core.esri import ConflictError, EsriClient, EsriError
 from mikage.core.gpkg import open_local
 from mikage.core.obs.areas import (
-    CheckedArea, area_contains, area_store_of, box_ring, covering_areas,
+    ObsArea, area_contains, area_store_of, box_ring, covering_areas,
 )
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.flows import (
@@ -230,45 +230,50 @@ class TestCandidates:
         assert match_candidates(self.records, self.image, 139.7, 35.6003, radius=10) == []
 
 
-def area(**a) -> CheckedArea:
-    base = dict(id=f"a{next(_n)}", image_id="d3", image_name="d3.tif", image_time=day(3), ring=box_ring([139.69, 35.59, 139.71, 35.61]), kind="",
-                note="", created_at=day(20), updated_at=day(20), deleted_at=None)
+def area(**a) -> ObsArea:
+    base = dict(id=f"a{next(_n)}", image_id="d3", image_name="d3.tif", image_time=day(3), ring=box_ring([139.69, 35.59, 139.71, 35.61]),
+                note="", created_at=day(20), updated_at=day(20), deleted_at=None, unseen="雲")
     base.update(a)
-    return CheckedArea(**base)
+    return ObsArea(**base)
 
 
-class TestCheckedAreas:
-    def test_holds_a_place_inside_its_outline_and_covers_a_kind_and_below(self):
-        a = area(kind="船舶")
+class TestAreas:
+    def test_a_cloud_holds_a_place_inside_its_outline_of_its_image(self):
+        a = area()
         assert area_contains(a, 139.7, 35.6) and not area_contains(a, 139.72, 35.6)
-        assert covering_areas([a], "d3", 139.7, 35.6, "船舶 > タンカー") == [a]
-        assert covering_areas([a], "d3", 139.7, 35.6, "航空機") == []
-        assert covering_areas([a], "d1", 139.7, 35.6, "船舶") == []
-        assert covering_areas([replace(a, deleted_at=1)], "d3", 139.7, 35.6, "船舶") == []
-        assert len(covering_areas([area(kind="")], "d3", 139.7, 35.6, "航空機")) == 1
+        assert covering_areas([a], "d3", 139.7, 35.6) == [a]
+        assert covering_areas([a], "d1", 139.7, 35.6) == []
+        assert covering_areas([replace(a, deleted_at=1)], "d3", 139.7, 35.6) == []
+        # A 誤検出 covers nothing (only a 不可範囲 hides what is there).
+        assert covering_areas([replace(a, unseen="")], "d3", 139.7, 35.6) == []
 
     def test_reads_its_layer_from_the_settings(self):
         problems: list[str] = []
-        a = area_store_of({"url": "https://x/FeatureServer/3", "fields": {"kind": "TARGET", "bad": "X"}, "softDelete": False}, problems, "a")
-        assert (a.url, a.soft_delete, a.fields["kind"], a.fields["id"]) == ("https://x/FeatureServer/3", False, "TARGET", "AREA_ID")
+        a = area_store_of({"url": "https://x/FeatureServer/3", "fields": {"unseen": "WHY", "kind": "TARGET"}, "softDelete": False}, problems, "a")
+        assert (a.url, a.soft_delete, a.fields["unseen"], a.fields["id"]) == ("https://x/FeatureServer/3", False, "WHY", "AREA_ID")
         assert area_store_of("https://x/MapServer/3", problems, "b") is None
-        assert problems == ["a の fields.bad は使用できない役割", "b は編集できる …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定"]
+        # 確認範囲's kind went with it (2026-12-05).
+        assert problems == ["a の fields.kind は使用できない役割", "b は編集できる …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定"]
 
-    def test_is_kept_in_an_esri_polygon_layer(self):
+    def test_is_kept_in_an_esri_polygon_layer_and_old_checked_areas_are_not_read(self):
         fake = FakeEsri()
         url = "https://x/FeatureServer/2"
         layer = fake.add_layer(url, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString"
-                                               for n in ("AREA_ID", "IMAGE_ID", "KIND", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT")}, "esriGeometryPolygon"))
-        store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
-        store.save([area(id="n1", kind="船舶", note="メモ")])
+                                               for n in ("AREA_ID", "IMAGE_ID", "KIND", "NOTE", "UNSEEN_REASON", "CREATED_AT", "UPDATED_AT", "DELETED_AT")},
+                                              "esriGeometryPolygon"))
+        store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
+        store.save([area(id="n1", note="メモ")])
         adds = json.loads(next(f for u, f in fake.asked if u.endswith("/applyEdits"))["adds"])
-        assert {k: adds[0]["attributes"][k] for k in ("AREA_ID", "IMAGE_ID", "KIND", "NOTE")} == {"AREA_ID": "n1", "IMAGE_ID": "d3", "KIND": "船舶", "NOTE": "メモ"}
-        assert "OBSERVER" not in adds[0]["attributes"]
+        assert {k: adds[0]["attributes"][k] for k in ("AREA_ID", "IMAGE_ID", "UNSEEN_REASON", "NOTE")} == {
+            "AREA_ID": "n1", "IMAGE_ID": "d3", "UNSEEN_REASON": "雲", "NOTE": "メモ"}
+        assert "OBSERVER" not in adds[0]["attributes"] and "KIND" not in adds[0]["attributes"]
         assert len(adds[0]["geometry"]["rings"][0]) == 5
+        # A 確認範囲 made before (no reason, no AI result): not read.
+        layer.add({"AREA_ID": "old", "IMAGE_ID": "d3", "KIND": "船舶"}, {"rings": [box_ring([139.69, 35.59, 139.71, 35.61])]})
         # Another person reads it back and deletes it (marked).
-        other = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
+        other = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
         [loaded] = other.load()
-        assert (loaded.id, loaded.image_id, loaded.kind, loaded.deleted_at) == ("n1", "d3", "船舶", None)
+        assert (loaded.id, loaded.image_id, loaded.unseen, loaded.deleted_at) == ("n1", "d3", "雲", None)
         [marked] = other.remove([loaded], day(21))
         assert marked.deleted_at == day(21)
         assert layer.rows[0]["attributes"]["DELETED_AT"] == day(21)
@@ -494,7 +499,7 @@ class TestLocalStores:
             assert {o.id: o for o in store.load()}["x1"].deleted_at == day(22) == marked.deleted_at
             # Areas: one set per observation store.
             mine, theirs = LocalAreaStore(db, "観測"), LocalAreaStore(db, "別")
-            mine.save([area(id="z1", kind="船舶")])
+            mine.save([area(id="z1"), area(id="old", unseen="")])
             assert [x.id for x in mine.load()] == ["z1"] and theirs.load() == []
             assert mine.load()[0].ring == box_ring([139.69, 35.59, 139.71, 35.61])
             # The classification and its fields, per store.
@@ -532,19 +537,19 @@ class TestReport:
         assert len(select_for_report(self.records, [], replace(base, kind="船舶"), self.levels).records) == 2
         # At least 推定: 不明 and records without a level are left out.
         assert [o.confidence for o in select_for_report(self.records, [], replace(base, confidence="推定"), self.levels).records] == ["確定", "推定"]
-        s = select_for_report(self.records, [area(kind="船舶"), area(kind="航空機"), area(image_time=day(9))], replace(base, kind="船舶 > タンカー"), self.levels)
-        assert [a.kind for a in s.areas] == ["船舶"]
+        s = select_for_report(self.records, [area(id="s1"), area(id="s2", unseen=""), area(image_time=day(9))], replace(base, kind="船舶 > タンカー"), self.levels)
+        assert [a.id for a in s.areas] == ["s1"]
         assert [i.id for i in s.images] == ["d1", "d3"]
 
     def test_is_one_page_with_the_summary_counts_flows_and_areas_its_text_escaped(self):
         options = ReportOptions(title="週報", records=True)
-        s = select_for_report(self.records, [area(note="港内すべて")], options, self.levels)
+        s = select_for_report(self.records, [area(note="港の上に雲")], options, self.levels)
         page = report_html(s, options, ReportContext("ローカル", "田中", day(25), self.levels, "data:image/jpeg;base64,AAAA"))
         assert "<title>週報</title>" in page
-        assert "モノ 3 件（最新で所在 3・消失 0）・記録 4 件・画像 3 枚・確認範囲 1 件" in page
+        assert "モノ 3 件（最新で所在 3・消失 0）・記録 4 件・画像 3 枚・不可範囲 1 件" in page
         assert '<img src="data:image/jpeg;base64,AAAA"' in page
         assert "タンカー&lt;A&gt;" in page and "タンカー<A>" not in page
-        assert "港内すべて" in page and "<h2>記録一覧</h2>" in page and "田中" in page
+        assert "港の上に雲" in page and "<h2>不可範囲</h2>" in page and "<h2>記録一覧</h2>" in page and "田中" in page
         made = int(datetime(2026, 10, 25, 12).timestamp() * 1000)
         assert report_file_name("週報 10/25", made) == "週報_10_25_20261025.html"
 
@@ -621,8 +626,8 @@ class TestEsriSavesTwiceAndTogether:
         fake = FakeEsri()
         url = "https://x/FeatureServer/1"
         layer = fake.add_layer(url, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString"
-                                               for n in ("AREA_ID", "IMAGE_ID", "CREATED_AT", "UPDATED_AT")}, "esriGeometryPolygon"))
-        store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
+                                               for n in ("AREA_ID", "IMAGE_ID", "UNSEEN_REASON", "CREATED_AT", "UPDATED_AT")}, "esriGeometryPolygon"))
+        store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
         _losing_answers(fake)
         with pytest.raises(EsriError):
             store.save([area(id="A1")])
@@ -651,13 +656,13 @@ def test_an_area_the_server_keeps_stays_known():
     """#81: an area whose delete was refused is not forgotten (it would come back on reading)."""
     fake = FakeEsri()
     url = "https://x/FeatureServer/1"
-    fake.add_layer(url, FakeLayer({n: "esriFieldTypeString" for n in ("AREA_ID", "IMAGE_ID")}, "esriGeometryPolygon"))
-    store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
+    fake.add_layer(url, FakeLayer({n: "esriFieldTypeString" for n in ("AREA_ID", "IMAGE_ID", "UNSEEN_REASON")}, "esriGeometryPolygon"))
+    store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
     a = area(id="KEEP")
     store.save([a])
     oid = store.oids["KEEP"]
     fake.fail_next = {"deleteResults": [{"objectId": oid, "success": False, "error": {"description": "ロック中"}}]}
-    with pytest.raises(EsriError, match="確認範囲 1 件の削除をサーバーが受け付けない［E305］") as said:
+    with pytest.raises(EsriError, match="不可範囲・誤検出 1 件の削除をサーバーが受け付けない［E305］") as said:
         store.remove([a])
     assert "ロック中" in said.value.detail and store.oids["KEEP"] == oid
     assert store.remove([a]) == [] and "KEEP" not in store.oids

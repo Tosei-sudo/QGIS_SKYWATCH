@@ -151,7 +151,7 @@ def test_typed_in_the_dock_for_an_image_that_does_not_say(plugin):
     dock.render()
     assert dock.satellite_row.isVisibleTo(dock) and "衛星名: 不明" in dock.image_select.toolTip()
     first = book.add(139.71, 35.61, object="", kind="車両")
-    area = book.add_area([[139.65, 35.55], [139.75, 35.55], [139.75, 35.65], [139.65, 35.65]], "車両")
+    area = book.add_area([[139.80, 35.55], [139.85, 35.55], [139.85, 35.58], [139.80, 35.58]], unseen="雲")
     assert first.satellite == "" and area.satellite == ""
     dock.satellite_input.setEditText("GE01")
     dock._set_image_satellite()

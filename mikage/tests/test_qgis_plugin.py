@@ -101,7 +101,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
     assert plugin.api.problems == []
     assert plugin.api.config.satellite_catalogs[0].label == "衛星カタログ"
     roles = [s.role for s in plugin.context.services()]
-    assert roles.count("確認範囲") == 1 and "計画の保存先" not in roles
+    assert roles.count("不可範囲・誤検出") == 1 and "計画の保存先" not in roles
     plugin.docks["SatObsObservations"].show()
     assert not plugin.docks["SatObsObservations"].isHidden()
     from mikage.ui.settings_dialog import SettingsDialog

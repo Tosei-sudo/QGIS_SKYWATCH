@@ -1,6 +1,6 @@
 """
-The QGIS side of the AI results' review (core/ai/review): the checked area
-(確認範囲) that records a wrong result, a rectangle around it a little
+The QGIS side of the AI results' review (core/ai/review): the area (誤検出)
+that records a wrong result, a rectangle around it a little
 larger than it, in longitude / latitude.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from .ai_results_io import WGS84, _local_crs, geometry_of
 
 
 def rejection_ring(result: AiResult) -> Optional[list[list[float]]]:
-    """The outline (longitude / latitude, closed) of the checked area recording a result as wrong; None without a place."""
+    """The outline (longitude / latitude, closed) of the 誤検出 area recording a result as wrong; None without a place."""
     g = geometry_of(result.geometry)
     if g is None or g.isEmpty():
         return None

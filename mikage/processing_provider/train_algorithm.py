@@ -4,8 +4,9 @@ in QGIS on images and their labelled objects, written as an ONNX file that
 「物体検出（AI）」 runs (and lists as 「学習済み」).
 
 The labels are the observation records of each image (the boxes from their
-length and heading, else the classification's 全長・全幅), with the image's
-checked areas as places where everything is labelled; or the features of a
+length and heading, else the classification's 全長・全幅), with each image
+looked over as a whole (its 担当 完了) as a place where everything is
+labelled, less its 不可範囲; or the features of a
 vector layer (points or polygons) and a class field. Classes are kinds of
 the classification (分類体系), cut to a depth if asked, so what is found
 can go straight back into the observation book.
@@ -144,8 +145,9 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             "どちらか、または両方。データセットの画像はすべて注釈済みとみなし背景も学習。画素は画像のまま"
             "（地図上にある画像なら「画素の大きさ」も適用）。\n"
             "教師データ: 観測記録なら各画像の記録（消失を除く）。枠の大きさは記録の長さ・向き、なければ分類体系の諸元（全長・全幅）、"
-            "なければ既定の大きさ。その画像の確認範囲は「すべて記録済み」とみなし背景も学習。"
-            "「AI 結果」で誤検出とした結果（その周りの確認範囲）は、必ずその周りを背景として学習。"
+            "なければ既定の大きさ。担当が完了した画像（学習する大分類の記録がどれも作業中・差し戻しでない）は、"
+            "不可範囲を除く画像全体を「すべて記録済み」とみなし背景も学習。"
+            "「AI 結果」で誤検出とした結果は、必ずその周りを背景として学習。"
             "ベクタレイヤーなら点・ポリゴンとクラスのフィールド（種別、または分類の名前・別名）。image_id のある地物はその画像だけに使用。\n"
             "クラス: 分類体系の種別。深さを指定すると上位の分類にまとめて学習（例 1 で「船舶」）。対象の種別を指定するとその配下だけ。\n"
             "バンド: 空なら表示のまま（RGB）。番号を指定するとバンドの値で学習（1 つなら単バンド、例 1,2,3,4 でマルチバンド）。"
@@ -164,7 +166,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFile(self.DATASET, tr("教師データセット（外部の画像と注釈、.json）"),
                                                      fileFilter=tr("教師データセット (*.json)"), optional=True))
         self.addParameter(QgsProcessingParameterEnum(self.SOURCE, tr("教師データ"),
-                                                     [tr("観測記録（各画像の記録と確認範囲）"), tr("ベクタレイヤー（下の欄）")], defaultValue=0))
+                                                     [tr("観測記録（各画像の記録と不可範囲・誤検出）"), tr("ベクタレイヤー（下の欄）")], defaultValue=0))
         self.addParameter(QgsProcessingParameterFeatureSource(
             self.LABELS, tr("教師データのレイヤー（点・ポリゴン）"),
             [QgsProcessing.SourceType.TypeVectorPoint, QgsProcessing.SourceType.TypeVectorPolygon], optional=True))
@@ -239,7 +241,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             if book is None:
                 raise QgsProcessingException(tr("観測記録が開かれていない（観測記録パネルで保存先を選択、またはベクタレイヤーを指定）"))
             if getattr(book, "scoped", False):
-                # A shared store: the records and checked areas of the images are asked of it in the run (off the main thread).
+                # A shared store: the records and areas (不可範囲・誤検出) of the images are asked of it in the run (off the main thread).
                 self._gathered = None
                 self._label_book = book
                 # The records read (around the images: the other images' too), to tell those carried from another image.
@@ -461,7 +463,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         return answer
 
     def _labels_of(self, gathered: Gathered, image: dict, feedback=None) -> Callable:
-        """The objects and checked areas of a map image, in a grid's pixels (records that know their pixel in the file there)."""
+        """The objects and background of a map image, in a grid's pixels (records that know their pixel in the file there)."""
         placed, moved = placed_by_pixels(gathered.labels, image["id"], image.get("placement"), image.get("lined_up", False))
         if moved and feedback is not None:
             feedback.pushInfo(tr("{name}: 記録のピクセル位置で置いた物体 {n} 件").format(name=image["name"], n=moved))

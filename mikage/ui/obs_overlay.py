@@ -4,8 +4,8 @@ viewer's overlay: this image's records (filled marks, the ring in the colour
 of their 確度, a diamond for 「消失」, a grey dashed ring with 「?」 for
 「不可」), the things carried over from other images (hollow marks),
 records measured by two points (a line with an arrow at the front) and by
-three or four (their outline too), the chosen thing's track, the checked
-areas, the 不可範囲 (grey, hatched), the place clicked and the line to
+three or four (their outline too), the chosen thing's track, the AI results
+judged wrong (誤検出), the 不可範囲 (grey, hatched), the place clicked and the line to
 the pointer while measuring.
 
 One canvas item paints everything (nothing is added to the project); the
@@ -85,7 +85,7 @@ CHOSEN_COLOR = "#ffff00"
 @dataclass
 class Scene:
     marks: list[Mark] = field(default_factory=list)
-    #: (ring, label) of the checked areas of this image.
+    #: (ring, label) of the 誤検出 of this image (AI results judged wrong).
     areas: list[tuple] = field(default_factory=list)
     #: (ring, label) of the 不可範囲 of this image (雲…).
     unseen_areas: list[tuple] = field(default_factory=list)
@@ -93,9 +93,8 @@ class Scene:
     #: More tracks (the report map: every thing's).
     tracks: list[list[tuple]] = field(default_factory=list)
     pending: Optional[tuple] = None
-    #: The area being made (a 不可範囲: grey and hatched as it will be).
+    #: The 不可範囲 being made (grey and hatched as it will be).
     area_pending: Optional[list] = None
-    area_pending_unseen: bool = False
     #: The first point clicked while measuring (the rear), the pointer, and the line's label.
     first: Optional[tuple] = None
     cursor: Optional[tuple] = None
@@ -227,10 +226,8 @@ class ScenePainter:
             self._area(painter, ring, label, "#0f766e", QColor(15, 118, 110, 18))
         for ring, label in [] if hidden else s.unseen_areas:
             self._area(painter, ring, label, UNSEEN_COLOR, QColor(107, 114, 128, 40), hatched=True)
-        if s.area_pending and s.area_pending_unseen:
+        if s.area_pending:
             self._area(painter, s.area_pending, "", UNSEEN_COLOR, QColor(107, 114, 128, 40), hatched=True)
-        elif s.area_pending:
-            self._area(painter, s.area_pending, "", "#e11d48", QColor(225, 29, 72, 20))
         for track in [] if hidden else [s.track, *s.tracks]:
             if len(track) < 2:
                 continue

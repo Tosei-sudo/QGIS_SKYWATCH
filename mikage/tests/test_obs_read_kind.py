@@ -88,7 +88,7 @@ def test_the_sync_renames_a_read_kind_that_was_the_kind():
     marks = [ClassMark("r1", "船舶 > 補助艦", ship, read_kind="船舶 > 補助艦"),
              ClassMark("r2", "船舶 > 補助艦", ship, read_kind="船舶"),
              ClassMark("r3", "船舶 > 補助艦", ship)]
-    plan = plan_sync(marks, [], taxa)
+    plan = plan_sync(marks, taxa)
     assert plan.records["r1"]["read_kind"] == "船舶 > 支援船"
     assert "read_kind" not in plan.records["r2"] and "read_kind" not in plan.records["r3"]
 
@@ -102,12 +102,11 @@ def test_read_and_identified_kinds_that_do_not_agree():
     assert not conflicts_with("艦艇", "航空機", taxa) and not conflicts_with("", "航空機", taxa)
     mine = obs(id="m", kind="航空機", read_kind="船舶", recorded_by="田中")
     fine = obs(id="f", object_id="B", kind="船舶 > 護衛艦", read_kind="船舶", recorded_by="田中")
-    r = check_image("d1", "d1.tif", [mine, fine], lambda n: n == "田中", carried=[], taxonomy=taxa,
-                    settings=CheckSettings(off=("noArea",)))
+    r = check_image("d1", "d1.tif", [mine, fine], lambda n: n == "田中", carried=[], taxonomy=taxa)
     assert [f.check for f in r.findings] == [READ_CONFLICT] and r.findings[0].record_ids == ("m",)
     assert "判読「船舶」" in r.findings[0].text and r.summary() == "点検: 判読と矛盾 1 件"
     assert check_image("d1", "d1.tif", [mine], lambda n: n == "田中", carried=[], taxonomy=taxa,
-                       settings=CheckSettings(off=("noArea", READ_CONFLICT))).clean
+                       settings=CheckSettings(off=(READ_CONFLICT,))).clean
 
 
 def test_exports_and_scripts_have_both():

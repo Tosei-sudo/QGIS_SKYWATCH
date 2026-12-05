@@ -7,7 +7,7 @@ The workings are core.obs.book.ObservationBook; this dock shows it, sends
 the map's clicks to it, and runs what an Esri store answers in a task (the
 local GeoPackage answers at once, on this thread). Keys work while the dock
 has the focus: PageUp / PageDown step through the images, R records by
-clicks, L by two to four points, M measures the thing in the form on the map, A a checked area, S 「連続」 and G 「並べる」 (many
+clicks, L by two to four points, M measures the thing in the form on the map, K a 不可範囲, S 「連続」 and G 「並べる」 (many
 alike things as a 見本, ui/obs_many.py), 1–9 pick an activity, Alt+1–5 a
 match candidate, Esc steps back.
 """
@@ -153,8 +153,6 @@ class ObservationDock(
         self.active = False
         self.points = obs_prefs.point_count_setting()
         self.area_mode = False
-        #: The area being made is a 不可範囲 (not a 確認範囲).
-        self.area_unseen = False
         self.rear: Optional[tuple] = None
         #: The points clicked after the rear: the front, then the sides.
         self.placed: list[tuple] = []
@@ -390,7 +388,7 @@ class ObservationDock(
         self.satellite_input.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.satellite_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.satellite_input.setToolTip(tr("この画像を撮った衛星（センサー）を選択か入力。"
-                                           "衛星名が空の、この画像の記録と確認範囲にも入力"))
+                                           "衛星名が空の、この画像の記録と不可範囲にも入力"))
         self.satellite_input.lineEdit().setPlaceholderText(tr("例: WV03"))
         self.satellite_input.lineEdit().returnPressed.connect(self._set_image_satellite)
         t.addWidget(self.satellite_input, 1)
@@ -436,12 +434,10 @@ class ObservationDock(
                                          "4 点: さらに両側の側面で幅"))
         self.points_select.setCurrentIndex(max(0, self.points - 1))
         self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
-        self.area_button = self._button(tr("確認範囲"), tr("確認済みの範囲を記録（A）。範囲内で記録のないモノは消失"),
-                                        self.set_area_mode, checkable=True)
-        emphasize(self.area_button, LIGHT)
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
+        # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
         self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読できない範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
-                                               lambda on: self.set_area_mode(on, unseen=True), checkable=True)
+                                               self.set_area_mode, checkable=True)
         # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
         self.many_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -462,13 +458,13 @@ class ObservationDock(
         self._render_many_button()
         row = FlowLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        for w in (self.record_button, self.points_select, self.area_button, self.unseen_area_button, self.many_button):
+        for w in (self.record_button, self.points_select, self.unseen_area_button, self.many_button):
             row.addWidget(w)
         b.addLayout(row)
-        # What was there before: carried over or gone, all at once (those in checked or unseen areas on a line of their own).
+        # What was there before: carried over or gone, all at once (those in a 不可範囲 on a line of their own).
         row = QHBoxLayout()
         self.carry_label = QLabel()
-        self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。確認範囲内と不可範囲内のものは除く"),
+        self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"),
                                              self.carry_all)
         emphasize(self.carry_all_button, LIGHT)
         self.absent_all_button = self._button(tr("すべて消失"), tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
@@ -478,7 +474,6 @@ class ObservationDock(
             "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
             "補正基準: 前後の画像のモノと AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
             "戻すにはメッセージの「元に戻す」"), self.auto_lineup)
-        self.absent_inside_button = self._button("", tr("確認範囲内で記録のない前後の画像のモノを、この画像での消失として一括記録"), self.absent_inside)
         self.unseen_inside_button = self._button("", tr("不可範囲内で記録のない前後の画像のモノを、この画像で「不可」として一括記録"),
                                                  self.mark_unseen)
         row.addWidget(self.carry_label, 1)
@@ -488,14 +483,13 @@ class ObservationDock(
         b.addLayout(row)
         row = QHBoxLayout()
         row.addStretch(1)
-        row.addWidget(self.absent_inside_button)
         row.addWidget(self.unseen_inside_button)
         b.addLayout(row)
         self.many = ManyPanel(self)
         b.addWidget(self.many)
 
-        # A checked area.
-        self.area_form = QGroupBox(tr("確認範囲"))
+        # A 不可範囲.
+        self.area_form = QGroupBox(tr("不可範囲（雲など）"))
         f = QFormLayout(self.area_form)
         self.area_range = QLabel()
         f.addRow(self.area_range)
@@ -504,33 +498,24 @@ class ObservationDock(
         self.area_image_button = self._button(tr("画像の範囲"), tr("画像の範囲全体を範囲に（画像全体が雲のときなど）"), self._area_image)
         actions.addWidget(self.area_image_button)
         f.addRow(actions)
-        self.area_kind = QLineEdit()
-        self.area_kind.setPlaceholderText(tr("空欄ですべての種別"))
-        self.area_kinds_model = self._completer(self.area_kind)
         self.area_note = QLineEdit()
-        self.area_kind_label = QLabel(tr("対象の種別"))
-        f.addRow(self.area_kind_label, self.area_kind)
-        # 不可範囲: why (雲・霞…, `observationVocabulary.unseenReasons`; another may be typed).
+        # Why (雲・霞…, `observationVocabulary.unseenReasons`; another may be typed).
         self.area_reason = QComboBox()
         self.area_reason.setEditable(True)
         self.area_reason.setToolTip(tr("不可の理由（一覧にないものは入力）"))
-        self.area_reason_label = QLabel(tr("理由"))
-        f.addRow(self.area_reason_label, self.area_reason)
+        f.addRow(tr("理由"), self.area_reason)
         # 文章の手伝い (`textAssist`): 「整える」 beside the field, the proposal under it (tsudo 2026-11-19).
-        self.area_note_tidy = NoteTidy(self.area_note, self.context.text_assist, self.context.glossary, self.area_kind.text,
-                                       lambda: (path_of(self.area_kind.text()) or [""])[0], self)
+        self.area_note_tidy = NoteTidy(self.area_note, self.context.text_assist, self.context.glossary, lambda: "", lambda: "", self)
         f.addRow(tr("備考"), self.area_note_tidy.row())
         # 備考の単語集 (`glossary`): suggestions while typing, and the other spellings found (tsudo 2026-11-17).
-        self.area_note_assist = NoteAssist(self.area_note, self.context.glossary, lambda: (path_of(self.area_kind.text()) or [""])[0], self,
-                                           self._note_words)
+        self.area_note_assist = NoteAssist(self.area_note, self.context.glossary, lambda: "", self, self._note_words)
         f.addRow(self.area_note_assist.notice)
         f.addRow(self.area_note_tidy.panel)
         actions = QHBoxLayout()
-        self.area_submit_button = self._button(tr("確認範囲を記録（Enter）"), "", self._submit_area)
+        self.area_submit_button = self._button(tr("不可範囲を記録（Enter）"), "", self._submit_area)
         actions.addWidget(self.area_submit_button)
         actions.addWidget(self._button(tr("取消（Esc）"), "", lambda: self.set_area_mode(False)))
         f.addRow(actions)
-        self.area_kind.returnPressed.connect(self._submit_area)
         self.area_note.returnPressed.connect(self._submit_area)
         self.area_reason.lineEdit().returnPressed.connect(self._submit_area)
         self.area_form.hide()
@@ -843,7 +828,7 @@ class ObservationDock(
         self._row_actions: list[tuple[Callable, Optional[Callable]]] = []
         #: The record each row stands for (none for a thing carried over or an area), for 「一括編集」.
         self._row_records: list[list[Observation]] = []
-        #: What each row stands for (`o:` a record, `c:` a thing carried over, `a:` a checked area),
+        #: What each row stands for (`o:` a record, `c:` a thing carried over, `a:` a 不可範囲 or 誤検出),
         #: so the rows chosen stay chosen when the list is shown again (a read in a task, a refresh).
         self._row_keys: list[str] = []
         #: The list shown last (the image), whose chosen rows are chosen again.
@@ -1013,7 +998,7 @@ class ObservationDock(
         line.addWidget(self.reload_button)
         lv.addLayout(line)
         self.deleted_check = QCheckBox(tr("削除済みも表示"))
-        self.deleted_check.setToolTip(tr("削除した記録と確認範囲も一覧と地図に表示（行の「復元」で戻せる）"))
+        self.deleted_check.setToolTip(tr("削除した記録と不可範囲も一覧と地図に表示（行の「復元」で戻せる）"))
         self.deleted_check.toggled.connect(lambda _on: self.render())
         lv.addWidget(self.deleted_check)
         manage.addWidget(look)
@@ -1057,7 +1042,7 @@ class ObservationDock(
         sf.addRow(self.stop_after_done_check)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
-        self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と確認範囲を消去（復元できない）"),
+        self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と不可範囲を消去（復元できない）"),
                                          lambda: self.clear_local())
         line = FlowLayout()
         line.addWidget(self.taxonomy_button)
@@ -1076,9 +1061,7 @@ class ObservationDock(
         key(self, "ObsRecord", "観測記録（ドック内）: 記録の開始・終了", "R", self.toggle_recording)
         key(self, "ObsPoints", "観測記録（ドック内）: 入力点数の切り替え", "L", lambda: self.set_points(self.points % 4 + 1))
         key(self, "ObsMeasureForm", "観測記録（ドック内）: フォームのモノを地図で測る", "M", lambda: self.measure_form())
-        key(self, "ObsArea", "観測記録（ドック内）: 確認範囲の記録", "A", lambda: self.set_area_mode(not (self.area_mode and not self.area_unseen)))
-        key(self, "ObsUnseenArea", "観測記録（ドック内）: 不可範囲（雲など）の記録", "K",
-            lambda: self.set_area_mode(not (self.area_mode and self.area_unseen), unseen=True))
+        key(self, "ObsUnseenArea", "観測記録（ドック内）: 不可範囲（雲など）の記録", "K", lambda: self.set_area_mode(not self.area_mode))
         key(self, "ObsMarks", "観測記録（ドック内）: 地図の印の表示・非表示", "H", self.toggle_marks)
         key(self, "ObsStamp", "観測記録（ドック内）: 連続（見本で続けて記録）", "S", lambda: self.stamp_button.setChecked(not self.stamp_button.isChecked()))
         key(self, "ObsRow", "観測記録（ドック内）: 並べる（見本を列・格子に）", "G", lambda: self.row_button.setChecked(not self.row_button.isChecked()))

@@ -106,32 +106,24 @@ def test_remembers_what_the_next_record_offers_per_store_across_sessions(book):
     assert ObservationBook(book.store, book.area_store, book.taxonomy_store, ObservationVocabulary(), prefs=book.prefs).last == FormValues()
 
 
-def test_carries_all_but_those_in_a_checked_area_which_are_gone(book):
+def test_carries_all_and_a_cloud_is_deleted_marked_and_brought_back(book):
     a = book.submit(139.70, 35.60, FormValues(object="A", kind="船舶"))
     b = book.submit(139.75, 35.65, FormValues(object="B", kind="船舶"))
-    c = book.submit(139.71, 35.61, FormValues(object="C", kind="航空機"))
     book.step(1)
-    area = book.add_area(box_ring([139.69, 35.59, 139.72, 35.62]), kind="船舶", note="港内")
-    assert area.recorded_by == "田中" and area.kind == "船舶"
-    assert "確認範囲（船舶）を記録（範囲内で記録のない前後の画像のモノ 1 件）" in book.said[-1]
-    assert [x.source.object_id for x in book.inside_carried()] == [a.object_id]
     made = book.carry_all()
-    assert sorted(o.object_id for o in made) == sorted([b.object_id, c.object_id])
-    assert "（確認範囲内の 1 件を除く）" in book.status
-    gone = book.absent_inside()
-    assert [(o.object_id, o.present) for o in gone] == [(a.object_id, False)]
-    assert book.carried() == []
+    assert sorted(o.object_id for o in made) == sorted([a.object_id, b.object_id]) and book.carried() == []
+    area = book.add_area(box_ring([139.69, 35.59, 139.72, 35.62]), unseen="雲", note="港の上")
+    assert area.recorded_by == "田中" and (area.unseen, area.note) == ("雲", "港の上")
     # Areas are deleted (marked) and brought back.
     assert book.remove_areas([area]) and book.image_areas() == [] and len(book.image_areas(deleted=True)) == 1
     assert book.restore_areas(book.image_areas(deleted=True)) and len(book.image_areas()) == 1
 
 
-def test_records_every_thing_carried_over_as_gone_those_in_a_checked_area_too(book):
+def test_records_every_thing_carried_over_as_gone(book):
     a = book.submit(139.70, 35.60, FormValues(object="A", kind="船舶", activity="停泊"))
     b = book.submit(139.75, 35.65, FormValues(object="B", kind="船舶", activity="航行"))
     c = book.submit(139.71, 35.61, FormValues(object="C", kind="航空機"))
     book.step(1)
-    book.add_area(box_ring([139.69, 35.59, 139.72, 35.62]), kind="船舶")
     # Only the ones kept (as the list shows them).
     made = book.absent_all(lambda x: x.source.kind == "船舶")
     assert sorted((o.object_id, o.present, o.activity) for o in made) == sorted([(a.object_id, False, ""), (b.object_id, False, "")])
@@ -177,15 +169,15 @@ def test_changes_deletes_restores_renames_and_merges(book):
 def test_clears_the_deleted_records_then_everything_for_good(book):
     a = book.submit(139.7, 35.6, FormValues(object="A", kind="船舶"))
     b = book.submit(139.8, 35.6, FormValues(object="B", kind="船舶"))
-    kept_area = book.add_box_area([139.69, 35.59, 139.72, 35.62], "船舶")
-    gone_area = book.add_box_area([139.79, 35.59, 139.82, 35.62], "船舶")
+    kept_area = book.add_area(box_ring([139.69, 35.59, 139.72, 35.62]), unseen="雲")
+    gone_area = book.add_area(box_ring([139.79, 35.59, 139.82, 35.62]), unseen="霞")
     book.remove_areas([gone_area])
     book.remove([book.record(a.id)])
     book.list_image("nofile", "nofile.tif", day(5))
     assert book.can_clear()
     # Only the deleted ones: the rest stay, and nothing comes back on reading again.
     assert book.clear(deleted_only=True) == (1, 1)
-    assert book.said[-1] == "ローカル の削除済みの記録 1 件・確認範囲 1 件を消去"
+    assert book.said[-1] == "ローカル の削除済みの記録 1 件・不可範囲など 1 件を消去"
     assert [o.id for o in book.records] == [b.id] and [x.id for x in book.areas] == [kept_area.id]
     book.reload()
     assert [o.id for o in book.records] == [b.id] and [x.id for x in book.areas] == [kept_area.id]
@@ -447,16 +439,17 @@ def test_gives_scripts_the_records_things_and_areas(book):
     [thing] = api.observed_things(kind="船舶")
     assert thing["name"] == "第一" and thing["steps"][0]["activity"] == "停泊" and api.observed_things(kind="航空機") == []
     assert [o["id"] for o in api.observations(object="第一", start="2026-09-30", end=datetime(2026, 10, 2))] == [a["id"]]
-    area = api.add_checked_area(bbox=[139.69, 35.59, 139.72, 35.62], kind="船舶")
-    assert area["polygon"]["coordinates"][0][0] == [139.69, 35.59] and area["imageId"] == "d3"
+    area = api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")
+    assert area["polygon"]["coordinates"][0][0] == [139.69, 35.59] and (area["imageId"], area["unseen"]) == ("d3", "雲")
     with pytest.raises(TypeError):
-        api.add_checked_area(polygon=[[0, 0], [1, 1]])
-    assert api.delete_checked_areas(area["id"]) == 1 and api.checked_areas() == [] and len(api.checked_areas(deleted=True)) == 1
+        api.add_unseen_area(polygon=[[0, 0], [1, 1]])
+    assert api.delete_unseen_areas(area["id"]) == 1 and api.unseen_areas() == [] and len(api.unseen_areas(deleted=True)) == 1
     report = api.observation_report(title="週報", map=False)
     assert report["things"] == 1 and "<title>週報</title>" in report["html"]
     assert api.delete_observations([a["id"]]) == 1 and api.observations() == []
-    assert api.clear_observations(deleted_only=True) == {"observations": 1, "areas": 1}
-    assert api.observations(deleted=True) == [] and api.checked_areas(deleted=True) == []
+    # (the 不可 record the cloud made on d3 went with it)
+    assert api.clear_observations(deleted_only=True) == {"observations": 2, "areas": 1}
+    assert api.observations(deleted=True) == [] and api.unseen_areas(deleted=True) == []
     api.add_observation(139.7, 35.6, object="次", kind="船舶")
     assert api.clear_observations() == {"observations": 1, "areas": 0} and api.observations() == []
     assert api.confidences()[0] == {"label": "確定", "color": "#15803d", "note": "識別済み"}

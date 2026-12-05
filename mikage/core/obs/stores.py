@@ -21,7 +21,7 @@ from ..gpkg import AREAS, OBSERVATIONS, PHOTOS, TAXONOMY, GeoPackage, datetime_m
 from ..together import read_together
 from ..util import is_number, js_string, ms_of
 from .ai_origin import AREA_ROLES, RECORD_ROLES, origin_values, read_origin
-from .areas import AreaStoreConfig, CheckedArea
+from .areas import AreaStoreConfig, ObsArea, used
 from .class_ids import ClassMark
 from .flows import now_ms, time_key
 from .model import Observation, ObservationStoreConfig, kept_quantity
@@ -30,7 +30,7 @@ from .scope import RecordQuery, envelope, kind_condition, merged, time_condition
 from .size_match import LENGTH_SPEC, spec_number
 from .taxonomy import (
     ALIAS_FIELD, FIELDS_ROW, Member, fields_json, SpecField, Taxon, TaxonomyTableConfig, kind_of, members_of, new_member_id, normalize, path_of,
-    with_ids, within,
+    with_ids,
     segment_name, spec_fields_of, specs_of, split_list, taxa_from_json,
 )
 
@@ -57,11 +57,11 @@ class ObservationStore(Protocol):
 class AreaStore(Protocol):
     label: str
 
-    def load(self) -> list[CheckedArea]: ...
+    def load(self) -> list[ObsArea]: ...
 
-    def save(self, areas: list[CheckedArea]) -> None: ...
+    def save(self, areas: list[ObsArea]) -> None: ...
 
-    def remove(self, areas: list[CheckedArea], now: Optional[int] = None) -> list[CheckedArea]: ...
+    def remove(self, areas: list[ObsArea], now: Optional[int] = None) -> list[ObsArea]: ...
 
 
 class TaxonomyStore(Protocol):
@@ -278,7 +278,7 @@ class LocalObservationStore:
 
 
 class LocalAreaStore:
-    """Checked areas in the local GeoPackage (`checked_areas`), one set per observation store."""
+    """不可範囲 and 誤検出 in the local GeoPackage (`checked_areas`), one set per observation store."""
 
     label = LOCAL_LABEL
 
@@ -286,33 +286,32 @@ class LocalAreaStore:
         self.gpkg = gpkg
         self.of = of
 
-    def load(self) -> list[CheckedArea]:
+    def load(self) -> list[ObsArea]:
         out = []
         for r in self.gpkg.rows(AREAS, '"STORE" = ?', [self.of]):
             g = r.get("geom")
             if not isinstance(g, list) or not g or len(g[0]) < 4 or not r.get("AREA_ID"):
                 continue
             created = datetime_ms(r.get("CREATED_AT")) or 0
-            out.append(CheckedArea(
+            out.append(ObsArea(
                 id=r["AREA_ID"], image_id=r.get("IMAGE_ID") or "", image_name=r.get("IMAGE_NAME") or "",
-                image_time=datetime_ms(r.get("IMAGE_TIME")), ring=g[0], kind=r.get("KIND") or "", note=r.get("NOTE") or "",
+                image_time=datetime_ms(r.get("IMAGE_TIME")), ring=g[0], note=r.get("NOTE") or "",
                 created_at=created, updated_at=datetime_ms(r.get("UPDATED_AT")) or created,
                 deleted_at=datetime_ms(r.get("DELETED_AT")), recorded_by=r.get("OBSERVER") or "",
                 unseen=(r.get("UNSEEN_REASON") or "").strip(), satellite=r.get("SATELLITE") or "", ai=_local_origin(r, AREA_ROLES),
-                class_id=r.get("CLASS_ID") or "",
             ))
-        return out
+        return [a for a in out if used(a)]
 
-    def save(self, areas: list[CheckedArea]) -> None:
+    def save(self, areas: list[ObsArea]) -> None:
         self.gpkg.upsert(AREAS, [{
             "AREA_ID": a.id, "IMAGE_ID": a.image_id, "IMAGE_NAME": a.image_name, "IMAGE_TIME": datetime_text(a.image_time),
-            "KIND": a.kind, "NOTE": a.note, "OBSERVER": a.recorded_by, "CREATED_AT": datetime_text(a.created_at),
+            "NOTE": a.note, "OBSERVER": a.recorded_by, "CREATED_AT": datetime_text(a.created_at),
             "UPDATED_AT": datetime_text(a.updated_at), "DELETED_AT": datetime_text(a.deleted_at), "STORE": self.of,
-            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "CLASS_ID": a.class_id or None, "geom": encode_polygon([a.ring]),
+            "UNSEEN_REASON": a.unseen or None, "SATELLITE": a.satellite or None, "geom": encode_polygon([a.ring]),
             **_local_origin_values(a.ai, AREA_ROLES),
         } for a in areas])
 
-    def remove(self, areas: list[CheckedArea], now: Optional[int] = None) -> list[CheckedArea]:
+    def remove(self, areas: list[ObsArea], now: Optional[int] = None) -> list[ObsArea]:
         marked = _marked(areas, now)
         self.save(marked)
         return marked
@@ -327,30 +326,16 @@ class LocalAreaStore:
         return []
 
     def clear(self, deleted_only: bool = False) -> int:
-        """Removes this store's checked areas for good (only the deleted ones when asked); how many."""
+        """Removes this store's areas for good (only the deleted ones when asked); how many."""
         return self.gpkg.delete(AREAS, '"STORE" = ?' + (' AND "DELETED_AT" IS NOT NULL' if deleted_only else ""), [self.of])
 
-    def find(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[CheckedArea]:
-        """The checked areas of some images, or of a period (area_in)."""
+    def find(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
+        """The areas of some images, or of a period (area_in)."""
         return [a for a in self.load() if area_in(a, image_ids, start, end)]
 
-    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
-        """Every area's kind and 分類 ID (as the records', LocalObservationStore.class_marks)."""
-        paths = [path_of(k) for k in kinds]
-        wanted = set(ids)
-        return [ClassMark(a.id, a.kind, a.class_id) for a in self.load()
-                if not kinds or any(within(a.kind, p) for p in paths) or (a.class_id and a.class_id in wanted)]
 
-    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
-        """Sets some areas' kind and 分類 ID ({area id: {kind, class_id}}), nothing else; the ids done."""
-        names = {"kind": "KIND", "class_id": "CLASS_ID"}
-        self.gpkg.upsert(AREAS, [{"AREA_ID": aid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items() if k in names}}
-                                 for aid, c in changes.items()])
-        return set(changes)
-
-
-def area_in(a: CheckedArea, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> bool:
-    """Whether a checked area is of one of the images (none given: any) and in the period (its image's time, else when made)."""
+def area_in(a: ObsArea, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> bool:
+    """Whether an area is of one of the images (none given: any) and in the period (its image's time, else when made)."""
     if image_ids and a.image_id not in image_ids:
         return False
     t = a.image_time if a.image_time is not None else a.created_at
@@ -1287,7 +1272,7 @@ class EsriObservationStore:
 
 
 class EsriAreaStore:
-    """Checked areas in an Esri polygon feature layer."""
+    """不可範囲 and 誤検出 in an Esri polygon feature layer (TBL_OBSERVATION_AREA)."""
 
     def __init__(self, label: str, config: AreaStoreConfig, client: EsriClient, token: Optional[str] = None):
         self.label = label
@@ -1299,16 +1284,16 @@ class EsriAreaStore:
         #: Areas just made here and never sent (expect_new): added without asking the layer about them first.
         self.new: set[str] = set()
 
-    def _feature_of(self, a: CheckedArea, types: dict[str, str], oid: str) -> dict[str, Any]:
+    def _feature_of(self, a: ObsArea, types: dict[str, str], oid: str) -> dict[str, Any]:
         f = self.config.fields
         values = {
             f["id"]: a.id, f["imageId"]: a.image_id, f["imageName"]: a.image_name, f["imageTime"]: a.image_time,
-            f["kind"]: a.kind, f["note"]: a.note, f["recordedBy"]: a.recorded_by or "", f["created"]: a.created_at,
+            f["note"]: a.note, f["recordedBy"]: a.recorded_by or "", f["created"]: a.created_at,
             f["updated"]: a.updated_at, f["deleted"]: a.deleted_at, f["unseen"]: a.unseen or None, f["satellite"]: a.satellite or None,
-            f["classId"]: a.class_id or None, **origin_values(a.ai, f, AREA_ROLES),
+            **origin_values(a.ai, f, AREA_ROLES),
         }
         if a.unseen and f["unseen"] not in types:
-            # Without it the area would read back as a 確認範囲 (everything there recorded): not saved.
+            # Without it the area would read back as nothing (no reason, no AI result): not saved.
             raise EsriError(f"{self.label}では不可範囲を保存できない（管理者に連絡: {f['unseen']}）", code="E704")
         attributes = {name: fit_value(v, types[name]) for name, v in values.items() if name in types}
         if a.id in self.oids:
@@ -1327,7 +1312,7 @@ class EsriAreaStore:
         """The AI columns the layer lacks (as read; `ask`: asked first when not read yet)."""
         return _missing_of(self._layer, self.config.fields, AREA_ROLES, ask)
 
-    def as_kept(self, areas: list[CheckedArea]) -> list[CheckedArea]:
+    def as_kept(self, areas: list[ObsArea]) -> list[ObsArea]:
         """
         The areas as the layer keeps them: 衛星名 left out when it has no such attribute (a layer made before 2026-11-20),
         the AI result without SOURCE (before 2026-11-27).
@@ -1335,18 +1320,18 @@ class EsriAreaStore:
         types = self._layer.known_types()
         if types is None:
             return areas
-        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None), ("classId", "class_id", ""))
+        blank = {name: value for role, name, value in (("satellite", "satellite", ""), ("aiSource", "ai", None))
                  if self.config.fields[role] not in types}
         return [replace(a, **blank) for a in areas] if blank else areas
 
     scoped = True
 
-    def load(self) -> list[CheckedArea]:
-        """Every checked area. Not used by the plugin (find)."""
+    def load(self) -> list[ObsArea]:
+        """Every area. Not used by the plugin (find)."""
         return self._read("1=1")
 
-    def find(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[CheckedArea]:
-        """The checked areas of some images (none given: any), or of a period (their image's time, else when made)."""
+    def find(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
+        """The areas of some images (none given: any), or of a period (their image's time, else when made)."""
         types, _ = self._layer.ready()
         f = self.config.fields
         ands = []
@@ -1357,14 +1342,14 @@ class EsriAreaStore:
             if not ands:
                 raise EsriError("条件なしで全件は読まない（画像・期間を指定）")
             return [a for a in self._read(" AND ".join(ands)) if area_in(a, (), start, end)]
-        out: dict[str, CheckedArea] = {}
+        out: dict[str, ObsArea] = {}
         for i in range(0, len(ids), 100):
             listed = f"{f['imageId']} IN ({','.join(quote(x) for x in ids[i:i + 100])})"
             for a in self._read(" AND ".join([*ands, listed])):
                 out[a.id] = a
         return [a for a in out.values() if area_in(a, ids, start, end)]
 
-    def _read(self, where: str) -> list[CheckedArea]:
+    def _read(self, where: str) -> list[ObsArea]:
         _, oid = self._layer.ready()
         f = self.config.fields
         out = []
@@ -1377,60 +1362,17 @@ class EsriAreaStore:
             if is_number(a.get(oid)):
                 self.oids[area_id] = int(a[oid])
             created = ms_of(a.get(f["created"])) or 0
-            out.append(CheckedArea(
+            out.append(ObsArea(
                 id=area_id, image_id=_text(a.get(f["imageId"])), image_name=_text(a.get(f["imageName"])),
-                image_time=ms_of(a.get(f["imageTime"])), ring=rings[0], kind=_text(a.get(f["kind"])), note=_text(a.get(f["note"])),
+                image_time=ms_of(a.get(f["imageTime"])), ring=rings[0], note=_text(a.get(f["note"])),
                 recorded_by=_text(a.get(f["recordedBy"])), created_at=created, updated_at=ms_of(a.get(f["updated"])) or created,
                 deleted_at=ms_of(a.get(f["deleted"])), unseen=_text(a.get(f["unseen"])).strip(),
                 satellite=_text(a.get(f["satellite"])), ai=read_origin(a.get, f, AREA_ROLES, _text, _number_of, ms_of),
-                class_id=_text(a.get(f["classId"])).strip(),
             ))
-        return out
+        # 確認範囲 made before 2026-12-05 (no reason, no AI result) are not read.
+        return [a for a in out if used(a)]
 
-    def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
-        """Every area's kind and 分類 ID, or those of some classes (as EsriObservationStore.class_marks)."""
-        types, oid = self._layer.ready()
-        f = self.config.fields
-        where = kind_condition(f, kinds, ids if f["classId"] in types else ()) if kinds else "1=1"
-        names = [n for n in (f["id"], f["kind"], f["classId"], oid) if n in types or n == oid]
-        out = []
-        for feature in self.client.query_all(self.config.url, where, self.token, out_fields=",".join(names), geometry=False, limit=5_000_000):
-            a = feature.get("attributes") or {}
-            area_id = _text(a.get(f["id"]))
-            if not area_id:
-                continue
-            if is_number(a.get(oid)):
-                self.oids[area_id] = int(a[oid])
-            out.append(ClassMark(area_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip()))
-        return out
-
-    def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
-        """Sets some areas' kind and 分類 ID, nothing else (as EsriObservationStore.relabel); the ids done, raises when some are not."""
-        types, oid = self._layer.ready()
-        f = self.config.fields
-        names = {"kind": f["kind"], "class_id": f["classId"]}
-        rows, ids = [], []
-        for aid, c in changes.items():
-            attributes = {names[k]: fit_value(v or (None if k != "kind" else ""), types[names[k]]) for k, v in c.items()
-                          if k in names and names[k] in types}
-            if aid in self.oids and attributes:
-                rows.append({"attributes": {**attributes, oid: self.oids[aid]}})
-                ids.append(aid)
-        done: set[str] = set()
-        reason = ""
-        if rows:
-            result = self.client.apply_edits(self.config.url, updates=rows, token=self.token)
-            for aid, r in zip(ids, result.update_results):
-                if r.get("success"):
-                    done.add(aid)
-                else:
-                    reason = reason or (r.get("error") or {}).get("description") or ""
-        missed = len(changes) - len(done)
-        if missed:
-            raise EsriError(f"確認範囲 {missed} 件の種別・分類 ID をサーバーが受け付けない", code="E305", detail=reason)
-        return done
-
-    def save(self, areas: list[CheckedArea]) -> None:
+    def save(self, areas: list[ObsArea]) -> None:
         if not areas:
             return
         types, oid = self._layer.ready()
@@ -1478,7 +1420,7 @@ class EsriAreaStore:
         types, _ = self._layer.ready()
         return not (self.config.soft_delete and self.config.fields["deleted"] in types)
 
-    def remove(self, areas: list[CheckedArea], now: Optional[int] = None) -> list[CheckedArea]:
+    def remove(self, areas: list[ObsArea], now: Optional[int] = None) -> list[ObsArea]:
         marked = _marked(areas, now)
         types, _ = self._layer.ready()
         if self.config.soft_delete and self.config.fields["deleted"] in types:
@@ -1497,7 +1439,7 @@ class EsriAreaStore:
             if self.oids.get(a.id, -1) not in failed:
                 self.oids.pop(a.id, None)
         if failed:
-            raise EsriError(f"確認範囲 {len(failed)} 件の削除をサーバーが受け付けない", code="E305", detail=reason)
+            raise EsriError(f"不可範囲・誤検出 {len(failed)} 件の削除をサーバーが受け付けない", code="E305", detail=reason)
         return []
 
 

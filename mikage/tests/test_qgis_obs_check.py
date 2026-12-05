@@ -38,7 +38,7 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
     dialog = dock.check_dialog()
     assert dialog is not None
     texts = [dialog.findings.item(i).text() for i in range(dialog.findings.count())]
-    assert any("同じモノを 2 回" in t for t in texts) and any("確認範囲がない" in t for t in texts)
+    assert any("同じモノを 2 回" in t for t in texts)
     # Findings: 「このまま完了」, with why; Enter answers 取消.
     assert dialog.done_button.text() == "このまま完了" and dialog.cancel_button.isDefault() and dialog.reason.isVisible()
     dialog.findings.setCurrentRow(0)
@@ -55,7 +55,6 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
 def test_nothing_found_finishes_with_enter(plugin):
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path, mode="exclusive")
-    p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
     dock.set_active(True)
     image = dock.book.current
     assert wait_for(lambda: _own_row(work, image.id) is not None and dock.assignment_bar.check_button.isVisible())
@@ -76,7 +75,6 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     """
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path)
-    p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
     first = dock.book.current
     dock.set_active(True)
     assert wait_for(lambda: _own_row(work, first.id) is not None)
@@ -105,7 +103,6 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
 def test_recording_goes_on_after_the_assignment_is_done_when_turned_off(plugin):
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path)
-    p.context.config.assignments.checks = type(p.context.config.assignments.checks)(off=("noArea",))
     assert dock.stop_after_done_check.isChecked() and obs_prefs.stop_after_done()
     dock.stop_after_done_check.setChecked(False)
     assert not obs_prefs.stop_after_done()

@@ -18,7 +18,7 @@ from mikage.ui.emphasis import LIGHT, STRONG, emphasize, level_of  # noqa: E402
 EXPECTED = {
     # 「ファイルなしで記録」 is shown instead of 「開く」 (a catalog of images without files): never both.
     "SatObsImageCatalog": {STRONG: {"検索", "開く", "ファイルなしで記録"}, LIGHT: {"範囲を描く"}},
-    "SatObsObservations": {STRONG: {"クリック記録", "記録（Enter）"}, LIGHT: {"◀", "▶", "消失", "不可", "すべて継続", "確認範囲"}},
+    "SatObsObservations": {STRONG: {"クリック記録", "記録（Enter）"}, LIGHT: {"◀", "▶", "消失", "不可", "すべて継続"}},
     "SatObsImagingPlan": {STRONG: {"計算"}, LIGHT: {"地図で指定", "レイヤーとして追加"}},
     "SatObsRequests": {STRONG: {"新規…"}, LIGHT: set()},
     "SatObsPlanFiles": {STRONG: {"計算", "書き出し"}, LIGHT: set()},

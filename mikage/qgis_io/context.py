@@ -322,7 +322,7 @@ class PluginContext(QObject):
         for x in c.observation_stores:
             out.append(Service("観測記録の保存先", x.label, x.url))
             if x.areas:
-                out.append(Service("確認範囲", x.label, x.areas.url))
+                out.append(Service("不可範囲・誤検出", x.label, x.areas.url))
             if x.taxonomy_table:
                 out.append(Service("分類体系", x.label, x.taxonomy_table.url))
         if c.glossary is not None:

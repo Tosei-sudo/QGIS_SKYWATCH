@@ -1,8 +1,8 @@
-"""分類 ID（CLASS_ID）・個体 ID（MEMBER_ID）を、前からある分類・観測記録・確認範囲に入れる（ArcGIS Pro の ArcPy）。
+"""分類 ID（CLASS_ID）・個体 ID（MEMBER_ID）を、前からある分類・観測記録に入れる（ArcGIS Pro の ArcPy）。
 
 2026-12-01 tsudo「個体テーブルはIDがあるのに分類がないのはなぜ？」「やりましょうか」（分類に ID を付けて記録と繋ぐ）。
 列は create_tables.py をもう一度実行すると足される。プラグインが入れるのは、分類体系を保存したとき（分類）と、
-記録を保存したとき（記録・範囲）だけなので、前からある行はこのツールか、プラグインの
+記録を保存したときだけなので、前からある行はこのツールか、プラグインの
 「分類体系の編集」→「その他」→「記録の種別をそろえる…」で入れる（入る値はどちらも同じ）。
 
 使い方（ArcGIS Pro の Python で。データ所有者のユーザーで接続した .sde を渡す。MIKAGE のフォルダーの tools/arcgis から実行する）:
@@ -14,9 +14,8 @@
 1. TBL_TAXONOMY の CLASS_ID が空の分類に ID を入れる（パスから決まる UUID v5。プラグインが同じ分類に付ける値と同じ）
 2. TBL_OBSERVATION の記録に、種別の分類の CLASS_ID と、モノの名前が既知の個体（TBL_TAXONOMY_MEMBER）の
    名前か別名と同じときその MEMBER_ID を入れる（種別の分類とその上下の個体で 1 つに決まるときだけ）
-3. TBL_OBSERVATION_AREA の確認範囲に、対象の種別の分類の CLASS_ID を入れる
-4. 古い名前（今はどの分類でもないパス）のままで CLASS_ID のある記録・範囲の種別を、その分類の今のパスにする
-5. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
+3. 古い名前（今はどの分類でもないパス）のままで CLASS_ID のある記録の種別を、その分類の今のパスにする
+4. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
 
 修正日時（UPDATED_AT）・更新者は変えない（変えると、開いている人の画面で「ほかの人が更新した」記録になる）。
 モノの名前（OBJECT_NAME）は書き換えない。
@@ -33,13 +32,11 @@ from collections import Counter
 TAXONOMY = "TBL_TAXONOMY"
 MEMBERS = "TBL_TAXONOMY_MEMBER"
 OBSERVATIONS = "TBL_OBSERVATION"
-AREAS = "TBL_OBSERVATION_AREA"
 
 #: 読む属性（既定の名前。設定ファイルの fields で名前を変えたテーブルには使えない）。
 TAXONOMY_FIELDS = ("PATH", "CLASS_ID", "MEMBERS", "SPECS", "SORT_ORDER")
 MEMBER_FIELDS = ("MEMBER_ID", "CLASS_PATH", "MEMBER_NAME", "ALIASES", "SPECS", "SORT_ORDER")
 RECORD_FIELDS = ("OBS_ID", "KIND", "CLASS_ID", "OBJECT_NAME", "MEMBER_ID")
-AREA_FIELDS = ("AREA_ID", "KIND", "CLASS_ID")
 
 
 def plugin():
@@ -140,15 +137,14 @@ def class_id_updates(taxonomy_rows, taxa) -> dict:
     return out
 
 
-def plan(taxonomy_rows, member_rows, record_rows, area_rows):
-    """何を入れるか: (分類の表の {OBJECTID: CLASS_ID}, ClassSync（記録・範囲の変更と件数）)。表は変えない。"""
+def plan(taxonomy_rows, member_rows, record_rows):
+    """何を入れるか: (分類の表の {OBJECTID: CLASS_ID}, ClassSync（記録の変更と件数）)。表は変えない。"""
     _, ci = plugin()
     taxa, fields, kept = classes_of(taxonomy_rows, member_rows)
     marks = [ci.ClassMark(_text(a.get("OBS_ID")), _text(a.get("KIND")), _text(a.get("CLASS_ID")).strip(),
                           _text(a.get("OBJECT_NAME")), _text(a.get("MEMBER_ID")).strip()) for a in record_rows]
-    area_marks = [ci.ClassMark(_text(a.get("AREA_ID")), _text(a.get("KIND")), _text(a.get("CLASS_ID")).strip()) for a in area_rows]
     # Only the individuals with a row (as the plugin with a shared classification; none without the table).
-    sync = ci.plan_sync([m for m in marks if m.id], [m for m in area_marks if m.id], taxa, fields, kept)
+    sync = ci.plan_sync([m for m in marks if m.id], taxa, fields, kept)
     return class_id_updates(taxonomy_rows, taxa), sync
 
 
@@ -216,19 +212,18 @@ def _editing(arcpy, workspace: str, paths):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="分類 ID・個体 ID を前からある分類・観測記録・確認範囲に入れる（何度実行してもよい）")
+    parser = argparse.ArgumentParser(description="分類 ID・個体 ID を前からある分類・観測記録に入れる（何度実行してもよい）")
     parser.add_argument("--workspace", required=True, help="データ所有者で接続した .sde（試すならファイル ジオデータベース .gdb も可）")
     parser.add_argument("--taxonomy", default=TAXONOMY, help=f"分類体系の表（既定 {TAXONOMY}）")
     parser.add_argument("--members", default=MEMBERS, help=f"既知の個体の表（既定 {MEMBERS}。なければ個体 ID は入れない）")
     parser.add_argument("--observations", default=OBSERVATIONS, help=f"観測記録（既定 {OBSERVATIONS}）")
-    parser.add_argument("--areas", default=AREAS, help=f"確認範囲（既定 {AREAS}）")
     parser.add_argument("--dry-run", action="store_true", help="何件入るかだけ出す（変えない）")
     args = parser.parse_args(argv)
 
     import arcpy  # ArcGIS Pro の Python にだけある
 
     ws = args.workspace
-    tax, mem, obs, area = (_path(ws, t) for t in (args.taxonomy, args.members, args.observations, args.areas))
+    tax, mem, obs = (_path(ws, t) for t in (args.taxonomy, args.members, args.observations))
     if not arcpy.Exists(tax):
         raise SystemExit(f"分類体系の表がない: {tax}")
     if "CLASS_ID" not in _fields(arcpy, tax):
@@ -236,27 +231,21 @@ def main(argv=None) -> int:
     taxonomy_rows = _rows(arcpy, tax, TAXONOMY_FIELDS, oid=True)
     member_rows = _rows(arcpy, mem, MEMBER_FIELDS) if arcpy.Exists(mem) else []
     tables = []
-    record_rows, area_rows = [], []
-    for path, name, names in ((obs, args.observations, RECORD_FIELDS), (area, args.areas, AREA_FIELDS)):
-        if not arcpy.Exists(path):
-            print(f"  {name}: ない（飛ばす）")
-            continue
-        have = _fields(arcpy, path)
+    record_rows = []
+    if not arcpy.Exists(obs):
+        print(f"  {args.observations}: ない（飛ばす）")
+    else:
+        have = _fields(arcpy, obs)
         if "CLASS_ID" not in have:
-            print(f"  ! {name} に CLASS_ID がない（create_tables.py をもう一度実行して列を足してから。飛ばす）")
-            continue
-        rows = _rows(arcpy, path, names)
-        tables.append((path, name, names[0], have))
-        if path == obs:
-            record_rows = rows
-            if "MEMBER_ID" not in have:
-                print(f"  ! {name} に MEMBER_ID がない（個体 ID は入れない）")
+            print(f"  ! {args.observations} に CLASS_ID がない（create_tables.py をもう一度実行して列を足してから。飛ばす）")
         else:
-            area_rows = rows
-    updates, sync = plan(taxonomy_rows, member_rows, record_rows, area_rows)
+            record_rows = _rows(arcpy, obs, RECORD_FIELDS)
+            tables.append((obs, args.observations, RECORD_FIELDS[0], have))
+            if "MEMBER_ID" not in have:
+                print(f"  ! {args.observations} に MEMBER_ID がない（個体 ID は入れない）")
+    updates, sync = plan(taxonomy_rows, member_rows, record_rows)
     print(f"  {args.taxonomy}: 分類 ID を入れる分類 {len(updates)} 件")
-    print(f"  {args.observations}: {len(sync.records)} 件、{args.areas}: {len(sync.areas)} 件が変わる"
-          f"（{sync.summary()}）")
+    print(f"  {args.observations}: {len(sync.records)} 件が変わる（{sync.summary()}）")
     for kind, n in Counter(sync.unknown).most_common(20):
         print(f"    分類体系にない種別: {kind}（{n} 件。そのまま）")
     if args.dry_run:
@@ -267,8 +256,7 @@ def main(argv=None) -> int:
         n = _write_ids(arcpy, tax, updates)
         print(f"  {args.taxonomy}: {n} 件に分類 ID を入れた")
         for path, name, key, have in tables:
-            changes = sync.records if path == obs else sync.areas
-            print(f"  {name}: {_write(arcpy, path, key, changes, have)} 件を直した")
+            print(f"  {name}: {_write(arcpy, path, key, sync.records, have)} 件を直した")
     except BaseException:
         if editor is not None:
             editor.abortOperation()

@@ -5,14 +5,14 @@ training data (core/ai/train via qgis_io/train_io).
 
 - A result judged right is recorded as an observation (観測記録), so it is
   a labelled object for 「AI 学習（物体検出）」 as any record is.
-- A result judged wrong (誤検出) is recorded as a small checked area
-  (確認範囲, every kind) around it, its AI columns naming the result with
-  SOURCE 「AI誤検出」 (core/obs/ai_origin.py; not its note, 2026-11-27):
-  nothing is there. Training reads such an area as a hard negative, a window
-  of background around what the model mistook, not left to chance as other
-  checked areas are.
+- A result judged wrong (誤検出) is recorded as a small area around it
+  (the observation store's `areas` layer, core/obs/areas.py), its AI
+  columns naming the result with SOURCE 「AI誤検出」 (core/obs/ai_origin.py;
+  not its note, 2026-11-27): nothing is there. Training reads such an area
+  as a hard negative, a window of background around what the model
+  mistook, not left to chance as other background is.
 
-Deleting that checked area takes the judgement back.
+Deleting that 誤検出 takes the judgement back.
 
 The queue to look at (要確認): results neither recorded nor rejected, under
 the score above which the AI is trusted (確認不要の確信度), least sure first;
@@ -25,10 +25,10 @@ from typing import Any, Iterable, Sequence
 from ..ai_results import AiResult, recorded_tags
 #: Results at or above this score need no look (確認不要) by default.
 SURE_SCORE = 0.8
-#: A wrong result's checked area reaches this share of its size around it, and at least `REJECT_MARGIN_M` metres.
+#: A wrong result's 誤検出 area reaches this share of its size around it, and at least `REJECT_MARGIN_M` metres.
 REJECT_MARGIN = 0.2
 REJECT_MARGIN_M = 5.0
-#: The side (m) of a wrong result's checked area when the result is a point without a length.
+#: The side (m) of a wrong result's 誤検出 area when the result is a point without a length.
 REJECT_POINT_M = 20.0
 
 #: A result's review state.
@@ -39,13 +39,13 @@ SURE = "sure"
 
 
 def is_rejection(area: Any) -> bool:
-    """Whether a checked area records a wrong AI result (a hard negative): its SOURCE is 「AI誤検出」."""
+    """Whether an area records a wrong AI result (a hard negative): its SOURCE is 「AI誤検出」."""
     ai = getattr(area, "ai", None)
     return ai is not None and ai.rejected
 
 
 def rejected_tags(areas: Iterable[Any]) -> set[str]:
-    """The keys of results recorded as wrong (by the AI columns of living checked areas)."""
+    """The keys of results recorded as wrong (by the AI columns of the living 誤検出 areas)."""
     return recorded_tags(a for a in areas if is_rejection(a))
 
 
@@ -80,5 +80,5 @@ def review_order(results: Sequence[AiResult], accepted: set[str], rejected: set[
 
 
 def reject_margin(size_m: float) -> float:
-    """How far (m) a wrong result's checked area reaches beyond it."""
+    """How far (m) a wrong result's 誤検出 area reaches beyond it."""
     return max(REJECT_MARGIN_M, REJECT_MARGIN * max(size_m, 0.0))

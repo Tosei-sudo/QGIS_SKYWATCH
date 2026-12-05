@@ -409,6 +409,7 @@ OBSERVATIONS = TableSpec(
     description="観測記録",
 )
 
+#: 不可範囲 and 誤検出 (the table's name is from when it kept 確認範囲 too, dropped 2026-12-05).
 AREAS = TableSpec(
     "checked_areas",
     "POLYGON",
@@ -417,7 +418,6 @@ AREAS = TableSpec(
         Column("IMAGE_ID", "TEXT(100)"),
         Column("IMAGE_NAME", "TEXT(255)"),
         Column("IMAGE_TIME", "DATETIME"),
-        Column("KIND", "TEXT(255)"),
         Column("NOTE", "TEXT(1000)"),
         Column("OBSERVER", "TEXT(50)"),
         Column("CREATED_AT", "DATETIME"),
@@ -427,8 +427,6 @@ AREAS = TableSpec(
         Column("STORE", "TEXT(100)"),
         Column("UNSEEN_REASON", "TEXT(40)"),
         Column("SATELLITE", "TEXT(255)"),
-        # 分類 ID of the kind (2026-12-01).
-        Column("CLASS_ID", "TEXT(64)"),
         # The AI result an area records as wrong (誤検出, 2026-11-27).
         Column("SOURCE", "TEXT(20)"),
         Column("AI_LAYER", "TEXT(255)"),
@@ -438,7 +436,7 @@ AREAS = TableSpec(
         Column("AI_DETECTED_AT", "DATETIME"),
     ),
     key="AREA_ID",
-    description="確認範囲",
+    description="不可範囲・誤検出",
 )
 
 #: One row per class and store (the store's label in STORE: the local classification is kept per store, as in the viewer).

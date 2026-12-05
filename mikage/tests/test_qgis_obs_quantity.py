@@ -11,7 +11,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from mikage.core.obs.areas import CheckedArea  # noqa: E402
+from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.qgis_io.train_io import labels_from_book  # noqa: E402
 from mikage.tests.test_qgis_bulk_edit import _choose  # noqa: E402
@@ -105,15 +105,16 @@ def test_the_bulk_edit_sets_a_number_and_refuses_one_that_is_not(plugin):
     assert got == {"あ": 12, "い": None, "う": 12}
 
 
-def test_training_leaves_a_group_and_the_checked_area_holding_it_out():
-    ring = [[139.0, 35.0], [139.01, 35.0], [139.01, 35.01], [139.0, 35.01], [139.0, 35.0]]
-    far = [[139.1, 35.1], [139.11, 35.1], [139.11, 35.11], [139.1, 35.11], [139.1, 35.1]]
-    areas = [CheckedArea("a1", "img", "img", None, ring, "", "駐車場", 0, 0),
-             CheckedArea("a2", "img", "img", None, far, "", "港", 0, 0)]
+def test_training_leaves_a_group_out_and_its_image_is_no_background():
+    cloud = [[139.0, 35.0], [139.01, 35.0], [139.01, 35.01], [139.0, 35.01], [139.0, 35.0]]
+    areas = [ObsArea("a1", "img2", "img2", None, cloud, "", 0, 0, unseen="雲")]
     one = Observation("r1", "img", "img", None, "o1", "", "船舶", "", True, "", 139.105, 35.105, 0, 0, length=20.0)
     group = Observation("r2", "img", "img", None, "o2", "", "船舶", "", True, "", 139.005, 35.005, 0, 0, quantity=30)
-    gathered = labels_from_book([one, group], areas, default_taxonomy())
-    assert [l.centre for l in gathered.labels] == [(139.105, 35.105)]
-    assert len(gathered.areas) == 1 and gathered.areas[0].geometry.contains(gathered.labels[0].geometry.centroid())
+    other = Observation("r3", "img2", "img2", None, "o3", "", "船舶", "", True, "", 139.105, 35.105, 0, 0, length=20.0)
+    gathered = labels_from_book([one, group, other], areas, default_taxonomy())
+    assert sorted(l.image_id for l in gathered.labels) == ["img", "img2"]
+    # The image with the group is no background (the 29 others are there unrecorded); the other is, less its cloud.
+    [whole] = gathered.areas
+    assert (whole.image_id, whole.geometry, len(whole.hidden)) == ("img2", None, 1)
     assert gathered.skipped["数量 2 以上の記録（まとめて記録）"] == 1
-    assert gathered.skipped["数量 2 以上の記録がある確認範囲"] == 1
+    assert gathered.skipped["背景にしない画像（数量 2 以上の記録がある）"] == 1

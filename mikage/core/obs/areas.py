@@ -1,11 +1,17 @@
 """
-Checked areas (確認範囲) of the observations, as the viewer
-(observation-areas.ts): a part of an image that was looked over, with every
-thing of a kind there recorded.
+The areas of the observations kept on their images (the store's `areas`
+layer, TBL_OBSERVATION_AREA):
 
-The same layer keeps the parts that could not be looked at (不可範囲:
-under cloud, haze…; tsudo 2026-11-19): an area with a reason (`unseen`).
-The things that may be there are 「不可」 in that image, not 消失.
+- 不可範囲 (tsudo 2026-11-19): a part of an image that could not be looked
+  at (under cloud, haze…), with the reason (`unseen`). The things that may be
+  there are 「不可」 in that image, not 消失.
+- 誤検出 (2026-11-27): a small area around an AI result judged wrong
+  (SOURCE 「AI誤検出」, core/obs/ai_origin.py), a hard negative for training.
+
+確認範囲 (an area looked over, with every thing of a kind there recorded) was
+dropped on 2026-12-05 (tsudo: 「確認範囲は都度作るのも面倒」): an image whose
+担当 is 完了 has been looked over as a whole (but its 不可範囲). Rows of the
+layer that are neither (確認範囲 made before) are not read.
 """
 from __future__ import annotations
 
@@ -16,7 +22,6 @@ from typing import Any, Optional
 
 from ..util import is_record
 from .ai_origin import AiOrigin, origin_of
-from .taxonomy import kind_of, path_of, within
 
 #: The area's attributes by role, the names used when the settings do not map them.
 DEFAULT_AREA_FIELDS: dict[str, str] = {
@@ -24,18 +29,15 @@ DEFAULT_AREA_FIELDS: dict[str, str] = {
     "imageId": "IMAGE_ID",
     "imageName": "IMAGE_NAME",
     "imageTime": "IMAGE_TIME",
-    "kind": "KIND",
     "note": "NOTE",
     "recordedBy": "OBSERVER",
     "created": "CREATED_AT",
     "updated": "UPDATED_AT",
     "deleted": "DELETED_AT",
-    #: 不可の理由: set for a 不可範囲, empty for a 確認範囲.
+    #: 不可の理由: set for a 不可範囲 (empty for a 誤検出).
     "unseen": "UNSEEN_REASON",
     #: 衛星名 (2026-11-20), as the records': optional.
     "satellite": "SATELLITE",
-    #: 分類 ID of the kind (2026-12-01): optional, as SATELLITE.
-    "classId": "CLASS_ID",
     #: A result judged wrong (誤検出, 2026-11-27): SOURCE 「AI誤検出」 and the result (core/obs/ai_origin.py); empty for others.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",
@@ -49,29 +51,25 @@ _NAME = re.compile(r"^[\w.]+$", re.ASCII)
 
 
 @dataclass
-class CheckedArea:
-    """A checked part of one image."""
+class ObsArea:
+    """A 不可範囲 or a 誤検出 of one image."""
     id: str
     image_id: str
     image_name: str
     image_time: Optional[int]
     #: Its outline: longitude / latitude, closed.
     ring: list[list[float]]
-    #: The kind looked for (`船舶 > 支援船`); '' for everything.
-    kind: str
     note: str
     created_at: int
     updated_at: int
     deleted_at: Optional[int] = None
     recorded_by: str = ""
-    #: A 不可範囲: why it could not be looked at (雲・霞…); '' for a checked area.
+    #: A 不可範囲: why it could not be looked at (雲・霞…); '' for a 誤検出.
     unseen: str = ""
     #: 衛星名 of its image, as the records' (Observation.satellite); '' when not known.
     satellite: str = ""
-    #: The AI result it records as wrong (誤検出: source AI_REJECTED), None for an area a person drew.
+    #: The AI result it records as wrong (誤検出: source AI_REJECTED), None for a 不可範囲.
     ai: Optional[AiOrigin] = None
-    #: 分類 ID of the kind looked for (2026-12-01); '' for everything, a kind that is not a class, an older area.
-    class_id: str = ""
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
@@ -81,6 +79,11 @@ class CheckedArea:
     def rejection(self) -> bool:
         """Whether it records an AI result as wrong (a hard negative for training)."""
         return self.ai is not None and self.ai.rejected
+
+
+def used(area: ObsArea) -> bool:
+    """Whether an area read is one this version keeps: a 不可範囲 or a 誤検出 (not a 確認範囲 made before 2026-12-05)."""
+    return bool(area.unseen) or area.rejection
 
 
 @dataclass
@@ -121,7 +124,7 @@ def box_ring(box) -> list[list[float]]:
     return [[w, s], [e, s], [e, n], [w, n], [w, s]]
 
 
-def area_contains(area: CheckedArea, lon: float, lat: float) -> bool:
+def area_contains(area: ObsArea, lon: float, lat: float) -> bool:
     """Whether a place is inside an area's outline (even-odd)."""
     ring = area.ring
     inside = False
@@ -135,20 +138,14 @@ def area_contains(area: CheckedArea, lon: float, lat: float) -> bool:
     return inside
 
 
-def covers_kind(area: CheckedArea, kind: str) -> bool:
-    """Whether an area was checked for things of a kind ('' kind: any)."""
-    return not area.kind or within(kind, path_of(area.kind))
+def covering_areas(areas: list[ObsArea], image_id: str, lon: float, lat: float) -> list[ObsArea]:
+    """The living 不可範囲 of an image over a place."""
+    return [a for a in areas if a.deleted_at is None and a.image_id == image_id and a.unseen and area_contains(a, lon, lat)]
 
 
-def covering_areas(areas: list[CheckedArea], image_id: str, lon: float, lat: float, kind: str, unseen: bool = False) -> list[CheckedArea]:
-    """The living checked areas of an image that cover a thing of `kind` at a place (`unseen`: its 不可範囲, of any kind, instead)."""
-    return [a for a in areas if a.deleted_at is None and a.image_id == image_id and bool(a.unseen) == unseen
-            and (unseen or covers_kind(a, kind)) and area_contains(a, lon, lat)]
-
-
-def area_label(area: CheckedArea) -> str:
-    """What an area is called in lists: 「確認範囲（船舶）」, 「不可範囲（雲）」."""
+def area_label(area: ObsArea) -> str:
+    """What an area is called in lists: 「不可範囲（雲）」, 「誤検出」."""
     if area.unseen:
         reason = area.unseen.strip()
         return f"不可範囲（{reason}）" if reason and reason != "不可" else "不可範囲"
-    return f"確認範囲（{kind_of(path_of(area.kind)) if area.kind else 'すべて'}）"
+    return "誤検出"

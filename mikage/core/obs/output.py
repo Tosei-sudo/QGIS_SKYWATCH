@@ -1,6 +1,6 @@
 """
 The records as layers (the viewer's 「レイヤーとして追加」): the living records as
-points, the checked areas as polygons, each thing's flow as a line, with a
+points, the 不可範囲 as polygons, each thing's flow as a line, with a
 field per level of the kinds (kind_1 the top class) to style and filter a
 branch, and the records measured with a width as their outline (an
 oriented rectangle). Times are ms (UTC); the QGIS side makes them dates.
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from ..plan.api import LayerField
-from .areas import CheckedArea
+from .areas import ObsArea
 from .flows import flows, living, outline_of
 from .geo import js_round
 from .model import Observation, quantity_of
@@ -41,8 +41,8 @@ def _level_values(kind: str, depth: int) -> dict[str, str]:
     return {f"kind_{i + 1}": path[i] if i < len(path) else "" for i in range(depth)}
 
 
-def observation_layers(records: Iterable[Observation], areas: Iterable[CheckedArea]) -> list[ObservationLayer]:
-    """観測記録 (points), 確認範囲 and 不可範囲 (polygons, when any) and 観測の流れ (lines, of things seen twice or more); none without records."""
+def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea]) -> list[ObservationLayer]:
+    """観測記録 (points), 不可範囲 (polygons, when any) and 観測の流れ (lines, of things seen twice or more); none without records."""
     rows = living(records)
     if not rows:
         return []
@@ -88,17 +88,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[CheckedAr
             LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"), LayerField("image", "string", "画像"),
             LayerField("length_m", "double", "長さ（m）"), LayerField("width_m", "double", "幅（m）"), LayerField("heading_deg", "double", "向き（度）"),
         ], outlines, time_field="image_time"))
-    shown = [a for a in areas if a.deleted_at is None and not a.unseen]
     hidden = [a for a in areas if a.deleted_at is None and a.unseen]
-    if shown:
-        out.append(ObservationLayer("確認範囲", "polygon", [
-            LayerField("area_id", "string", "確認範囲ID"), LayerField("kind", "string", "対象の種別"), LayerField("note", "string", "備考"),
-            LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"), LayerField("image", "string", "画像"),
-            LayerField("satellite", "string", "衛星名"), LayerField("recorded_by", "string", "記録者"), LayerField("created_at", "date", "登録日時"),
-        ], [([tuple(p[:2]) for p in a.ring], {
-            "area_id": a.id, "kind": a.kind, "note": a.note, "image_time": a.image_time, "image_id": a.image_id,
-            "image": a.image_name, "satellite": a.satellite or "", "recorded_by": a.recorded_by or "", "created_at": a.created_at,
-        }) for a in shown], time_field="image_time"))
     if hidden:
         out.append(ObservationLayer("不可範囲", "polygon", [
             LayerField("area_id", "string", "不可範囲ID"), LayerField("unseen", "string", "不可の理由"), LayerField("note", "string", "備考"),

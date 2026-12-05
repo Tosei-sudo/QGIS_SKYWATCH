@@ -221,7 +221,7 @@ return best;
 
 ## 前からある記録に衛星名を入れる（任意）
 
-観測記録・確認範囲の `SATELLITE`（衛星名、2026-11-20 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると 2 つのテーブルに足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。プラグインが入れるのは新しい記録・範囲と、直して保存した記録だけで、**前からある記録は空のまま**（ダッシュボードでは「（衛星不明）」）。画像カタログの画像の記録は、画像 ID でカタログと結べば一度に埋められる。カタログ外の画像（画像 ID がファイル名）の記録は、その画像を開いて「衛星不明（入力）」で入れると、その画像の空の記録・範囲に入る。
+観測記録・不可範囲の `SATELLITE`（衛星名、2026-11-20 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると 2 つのテーブルに足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。プラグインが入れるのは新しい記録・範囲と、直して保存した記録だけで、**前からある記録は空のまま**（ダッシュボードでは「（衛星不明）」）。画像カタログの画像の記録は、画像 ID でカタログと結べば一度に埋められる。カタログ外の画像（画像 ID がファイル名）の記録は、その画像を開いて「衛星不明（入力）」で入れると、その画像の空の記録・範囲に入る。
 
 SQL で埋める（データ所有者で接続。`create_tables.py` で作ったテーブルはバージョン対応・アーカイブなしなので、そのまま更新してよい）。`TBL_IMAGE_CATALOG`・`IMAGE_ID`・`SENSOR` は設定ファイルの `imageCatalogs[].fields`（`id`・`sensor`）に合わせ、ほかのスキーマのテーブルなら所有者を付ける:
 
@@ -240,7 +240,7 @@ COMMIT;
 ```
 
 - `UPDATED_AT`（修正日時）は変えない。プラグインはこの日時でほかの人の変更を見分けるので、変えると開いている人の画面で「ほかの人が更新した」記録になる。開いている人には、画像を替えるか「最新を取得」で入る
-- テーブルをバージョン対応にした・アーカイブを付けたときは SQL で直接更新しない。ArcGIS Pro で `TBL_OBSERVATION` に `TBL_IMAGE_CATALOG` を `IMAGE_ID` で「テーブル結合」し、`SATELLITE` が空の行を選んでから「フィールド演算」で `SATELLITE` = `!TBL_IMAGE_CATALOG.SENSOR!`（確認範囲も同じ）
+- テーブルをバージョン対応にした・アーカイブを付けたときは SQL で直接更新しない。ArcGIS Pro で `TBL_OBSERVATION` に `TBL_IMAGE_CATALOG` を `IMAGE_ID` で「テーブル結合」し、`SATELLITE` が空の行を選んでから「フィールド演算」で `SATELLITE` = `!TBL_IMAGE_CATALOG.SENSOR!`（不可範囲も同じ）
 - 衛星名の書き方は画像カタログのセンサーのまま（プラグインもカタログの書き方にそろえる）
 
 ## 観測記録に数量の列を足す
@@ -264,7 +264,7 @@ COMMIT;
 
 AI の結果から取り込んだ記録の出どころ（2026-11-27 に追加）は、備考でなく列に入る。`TBL_OBSERVATION` に `SOURCE`・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`、`TBL_OBSERVATION_AREA` に `SOURCE` から `AI_DETECTED_AT` まで（型は[テーブル定義](admin/esri-tables.md#tbl_observation観測記録)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。
 
-- 列を足すまで、ドック「AI 結果」の取り込みと誤検出は止まる（「列 … を追加」と出る［E704］）。人の記録・確認範囲はそのまま保存できる
+- 列を足すまで、ドック「AI 結果」の取り込みと誤検出は止まる（「列 … を追加」と出る［E704］）。人の記録・不可範囲はそのまま保存できる
 - 備考は人の欄になり、プラグインは AI の印（`[AI:…]`・`[自動継続]` など）を書かず、読まない。**前からある AI の記録**は、印を列へ移さないと「取り込み済み」「誤検出」にならず（同じ結果をもう一度取り込める）、誤検出の範囲も AI 学習で必ず背景にする範囲として扱われない。移すときは下の SQL（Oracle。ほかの DBMS は正規表現の関数を読み替える）を一度流す
 - ダッシュボードのビュー `VW_OBS_RECORD` は `SOURCE` などを読むので、列を足してからビューを作り直す（[ダッシュボード](arcgis-dashboards.md)）
 
@@ -284,7 +284,7 @@ UPDATE TBL_OBSERVATION SET
     AI_RESULT_ID = NVL(REGEXP_SUBSTR(NOTE, '\[AI:([^]#]*)#([^]]*)\]', 1, 2, NULL, 2), AI_RESULT_ID)
 WHERE AI_LAYER LIKE '検出@%';
 
--- 確認範囲: 誤検出（備考が「AI誤検出:」で始まり印があるもの）
+-- 不可範囲・誤検出の表: 誤検出（備考が「AI誤検出:」で始まり印があるもの）
 UPDATE TBL_OBSERVATION_AREA SET
     SOURCE = 'AI誤検出',
     AI_LAYER = REGEXP_SUBSTR(NOTE, '\[AI:([^]#]*)#([^]]*)\]', 1, 1, NULL, 1),
@@ -309,11 +309,10 @@ COMMIT;
 
 ## 分類 ID・個体 ID の列を足す
 
-分類の ID（2026-12-01 に追加）。分類の名前を変えても・場所を移しても変わらない ID を分類に持たせ、観測記録・確認範囲がその ID で分類につながる（[観測記録](features/observations.md#分類-id分類と記録のつながり)）。`TBL_TAXONOMY`・`TBL_OBSERVATION_AREA` に `CLASS_ID`、`TBL_OBSERVATION` に `CLASS_ID` と `MEMBER_ID`（どれも `Text` 64、NULL を許可、属性インデックス付き。型は[テーブル定義](admin/esri-tables.md#tbl_observation観測記録)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足され、索引も作られる（参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。
+分類の ID（2026-12-01 に追加）。分類の名前を変えても・場所を移しても変わらない ID を分類に持たせ、観測記録がその ID で分類につながる（[観測記録](features/observations.md#分類-id分類と記録のつながり)）。`TBL_TAXONOMY` に `CLASS_ID`、`TBL_OBSERVATION` に `CLASS_ID` と `MEMBER_ID`（どれも `Text` 64、NULL を許可、属性インデックス付き。型は[テーブル定義](admin/esri-tables.md#tbl_observation観測記録)）。プラグインを新しくして `create_tables.py` をもう一度実行すると足され、索引も作られる（参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。
 
-- 列を足すまでは前と同じ動き（分類 ID は使わない）。`TBL_TAXONOMY` に列があるときだけ、記録・範囲に ID を入れる
-- 分類の名前の変更・移動・削除で、記録に加えて確認範囲の種別も書き換わる（前は確認範囲は古い名前のままだった）
-- 列を足しただけでは、前からある分類・記録・範囲の ID は空のまま。下のツールか、プラグインの「分類体系の編集」→「その他」→「記録の種別を統一…」で入れる（入る値はどちらも同じ）
+- 列を足すまでは前と同じ動き（分類 ID は使わない）。`TBL_TAXONOMY` に列があるときだけ、記録に ID を入れる
+- 列を足しただけでは、前からある分類・記録の ID は空のまま。下のツールか、プラグインの「分類体系の編集」→「その他」→「記録の種別を統一…」で入れる（入る値はどちらも同じ）
 - ダッシュボード・SQL で分類と記録を結ぶときは `TBL_OBSERVATION.CLASS_ID = TBL_TAXONOMY.CLASS_ID`、個体は `TBL_OBSERVATION.MEMBER_ID = TBL_TAXONOMY_MEMBER.MEMBER_ID`
 
 ### 既存の記録に分類 ID を入れる
@@ -327,12 +326,11 @@ COMMIT;
 
 1. `TBL_TAXONOMY` の `CLASS_ID` が空の分類に ID を入れる（パスから決まる UUID。プラグインが同じ分類に付ける値と同じ）
 2. `TBL_OBSERVATION` の記録に、種別の分類の `CLASS_ID` と、モノの名前が既知の個体（`TBL_TAXONOMY_MEMBER`）の名前か別名と同じときその `MEMBER_ID` を入れる（種別の分類とその上下の個体で 1 つに決まるときだけ）
-3. `TBL_OBSERVATION_AREA` の確認範囲に、対象の種別の分類の `CLASS_ID` を入れる
-4. 古い名前のままで `CLASS_ID` のある記録・範囲の種別を、その分類の今の名前にする
-5. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
+3. 古い名前のままで `CLASS_ID` のある記録の種別を、その分類の今の名前にする
+4. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
 
 - 何度実行してもよい（2 回目からは足りないものだけ）。修正日時（`UPDATED_AT`）・更新者は変えない。モノの名前は書き換えない
-- 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別を統一…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations`・`--areas` で変えられる
+- 属性名は既定の名前で読む（設定ファイルの `fields` で名前を変えたテーブルには、プラグインの「記録の種別を統一…」を使う）。表の名前は `--taxonomy`・`--members`・`--observations` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
 
 ## 諸元の項目の列を足す
@@ -425,6 +423,21 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - `create_tables.py` で列を足す前に実行すると「`READ_KIND`・`REVIEW_STATE` がない」で止まる
 - 属性名は既定の名前で読む。表の名前は `--observations`・`--reviews` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
+
+## 確認範囲をなくす
+
+確認範囲（見終わった範囲）は 2026-12-05 に廃止した（tsudo「確認範囲は都度作るのも面倒」）。見終えたことは担当の完了で残り、AI 学習の背景には担当を完了した画像の全体（不可範囲を除く）を使う（[観測記録](features/observations.md#観測記録)）。`TBL_OBSERVATION_AREA` は不可範囲と AI の誤検出の表として残る。
+
+本番の移行の手順:
+
+1. 利用者のプラグインを新しくする（表・属性はそのまま。`KIND`・`CLASS_ID` の列は残っていても使わない）
+2. ダッシュボードのビューを作り直す（`dashboard_views_oracle.sql`。`VW_OBS_IMAGE_WORK` から `IMAGE_AREAS` を外し、`DONE_EMPTY` は不可範囲だけで決める）
+3. （任意）前からある確認範囲の行を消す。新しいプラグインは読まない（`UNSEEN_REASON` も `SOURCE` もない行）。サービスを止めてから:
+
+```sql
+DELETE FROM TBL_OBSERVATION_AREA WHERE UNSEEN_REASON IS NULL AND SOURCE IS NULL;
+COMMIT;
+```
 
 ## OSM の建物を取り込む（建物台帳・見通し）
 
