@@ -120,8 +120,8 @@ class RequestRepository:
         return add_records(self.client, self.store, self.token, records)
 
     def load_records(self, request_ids: Optional[Sequence[str]] = None, cancelled: Optional[Callable[[], bool]] = None,
-                     most: int = 5000) -> list[ApprovalRecord]:
-        return load_records(self.client, self.store, self.token, request_ids, cancelled, most)
+                     most: int = 5000, since: Optional[float] = None) -> list[ApprovalRecord]:
+        return load_records(self.client, self.store, self.token, request_ids, cancelled, most, since)
 
     def requests_of(self, ids: Sequence[str], cancelled: Optional[Callable[[], bool]] = None) -> dict[str, ImagingRequest]:
         return requests_of(self.client, self.store, self.token, ids, cancelled)

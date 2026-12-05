@@ -6,7 +6,9 @@ watches are checked when QGIS starts and every `watchInterval` minutes, in
 a task; a check finding new images says so in the message bar. Every image
 matching a watch is listed, those already there when it was set too (read,
 「設定前から」; core/catalog/watch.py). The tab 通報 lists the 通報 log table,
-polled while the dock is shown (alert_feed).
+polled while the dock is shown (alert_feed); 建物 the buildings' state changes
+(building_feed); 依頼 what the approving of 撮像依頼 did that the user should
+know (request_feed).
 """
 from __future__ import annotations
 
@@ -39,6 +41,7 @@ from .building_feed import BuildingFeed
 from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .flow_layout import FlowLayout
 from .list_views import column_menus
+from .request_feed import RequestFeed
 from .watch_dialog import PointWatchDialog, WatchAreaDialog, WatchDialog
 
 TITLE = "通知"
@@ -142,7 +145,16 @@ class NoticesDock(PluginDock):
         self.buildings = BuildingFeed(context)
         self.buildings_tab = tabs.addTab(self.buildings, self.tr("建物"))
         tabs.setTabVisible(self.buildings_tab, self.buildings.settings() is not None)
+        # 依頼 (撮像依頼の承認制): 承認・差し戻し・却下 of one's requests, 申請 in the groups one approves.
+        self.requests = RequestFeed(context)
+        self.requests.message_bar = lambda: self.iface.messageBar()
+        self.requests_tab = tabs.addTab(self.requests, self.tr("依頼"))
         self.tabs = tabs
+        self._show_requests_tab()
+        self.requests.unseen_changed.connect(self._requests_unseen)
+        tabs.currentChanged.connect(lambda i: (self.requests.seen(), self.requests.looked_at()) if i == self.requests_tab else None)
+        self.requests.watched = lambda: self.isVisible() and self.tabs.currentIndex() == self.requests_tab and \
+            QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
         self.alerts.unseen_changed.connect(self._alerts_unseen)
         self.buildings.unseen_changed.connect(self._buildings_unseen)
         tabs.currentChanged.connect(lambda i: (self.alerts.seen(), self.alerts.looked_at()) if i == self.alerts_tab else None)
@@ -176,6 +188,10 @@ class NoticesDock(PluginDock):
         self._shown_changed(False)
 
     def _shown_changed(self, shown: bool) -> None:
+        if shown != self.requests.active:
+            self.requests.set_active(shown and not self._closed)
+            if shown and self.tabs.currentIndex() == self.requests_tab:
+                self.requests.seen()
         if shown != self.buildings.active:
             self.buildings.set_active(shown and not self._closed)
             if shown and self.tabs.currentIndex() == self.buildings_tab:
@@ -189,6 +205,8 @@ class NoticesDock(PluginDock):
     def _app_state(self, state) -> None:
         if state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.alerts_tab:
             self.alerts.looked_at()
+        elif state == Qt.ApplicationState.ApplicationActive and self.tabs.currentIndex() == self.requests_tab:
+            self.requests.looked_at()
 
     def _alerts_unseen(self, n: int) -> None:
         if n and self.isVisible() and self.tabs.currentIndex() == self.alerts_tab:
@@ -196,6 +214,21 @@ class NoticesDock(PluginDock):
             self.alerts.unseen = set()
             n = 0
         self.tabs.setTabText(self.alerts_tab, self.tr("通報") + (f"（{n}）" if n else ""))
+
+    def _show_requests_tab(self) -> None:
+        """依頼 shown when a ledger keeps the log of 申請・承認, to those who ask for requests or approve them (担当)."""
+        self.tabs.setTabVisible(self.requests_tab, self.requests.store() is not None and (
+            self.allows("requests.edit") or self.allows("依頼の承認…")))
+
+    def roles_changed(self) -> None:
+        if hasattr(self, "requests_tab"):
+            self._show_requests_tab()
+
+    def _requests_unseen(self, n: int) -> None:
+        if n and self.isVisible() and self.tabs.currentIndex() == self.requests_tab:
+            self.requests.seen()
+            n = 0
+        self.tabs.setTabText(self.requests_tab, self.tr("依頼") + (f"（{n}）" if n else ""))
 
     def _buildings_unseen(self, n: int) -> None:
         if n and self.isVisible() and self.tabs.currentIndex() == self.buildings_tab:
@@ -207,6 +240,8 @@ class NoticesDock(PluginDock):
         self.alerts.reset()
         self.tabs.setTabVisible(self.buildings_tab, self.buildings.settings() is not None)
         self.buildings.reset()
+        self._show_requests_tab()
+        self.requests.reset()
         minutes = self.context.config.watch_interval
         self.timer.start(int(minutes * 60 * 1000))
         self.refresh()
@@ -661,6 +696,7 @@ class NoticesDock(PluginDock):
         self.timer.stop()
         self.alerts.close_down()
         self.buildings.close_down()
+        self.requests.close_down()
         try:
             QApplication.instance().applicationStateChanged.disconnect(self._app_state)
         except (TypeError, RuntimeError, AttributeError):

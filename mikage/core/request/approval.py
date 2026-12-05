@@ -39,7 +39,7 @@ from typing import Callable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError
 from ..shapes import rings_overlap
-from .groups import RequestGroup, coordinates, needs_approval
+from .groups import RequestGroup, coordinates, needs_approval, same
 from .model import JST, PENDING, REJECTED, RETURNED, ImagingRequest, priority_text, shape_text, window_text
 from .store import RequestStoreConfig, _layer, _only
 
@@ -342,9 +342,10 @@ def add_records(client: EsriClient, store: RequestStoreConfig, token: Optional[s
 
 
 def load_records(client: EsriClient, store: RequestStoreConfig, token: Optional[str], request_ids: Optional[Sequence[str]] = None,
-                 cancelled: Optional[Callable[[], bool]] = None, most: int = 5000) -> list[ApprovalRecord]:
-    """The log (of `request_ids` only, when given), the newest first ([] without a log)."""
+                 cancelled: Optional[Callable[[], bool]] = None, most: int = 5000, since: Optional[float] = None) -> list[ApprovalRecord]:
+    """The log (of `request_ids` only, when given; those at `since` (ms) or later, when given), the newest first ([] without a log)."""
     from ..esri import quote
+    from ..sql import timestamp
 
     if not store.approvals:
         return []
@@ -356,6 +357,8 @@ def load_records(client: EsriClient, store: RequestStoreConfig, token: Optional[
         if not ids:
             return []
         where = " OR ".join(f"{f['requestId']} IN ({','.join(quote(i) for i in ids[k:k + 500])})" for k in range(0, len(ids), 500))
+    if since is not None:
+        where = f"{f['at']} >= {timestamp(since)}" + ("" if where == "1=1" else f" AND ({where})")
     rows = client.query_all(store.approvals, where, token, geometry=False, limit=most, cancelled=cancelled)
     out = []
     for row in rows:
@@ -431,3 +434,85 @@ def adjusted(req: ImagingRequest, records: Sequence[ApprovalRecord]) -> dict:
 def auto_records(requests: Sequence[ImagingRequest], now: float, note: str) -> list[ApprovalRecord]:
     """「自動」 records for the changes MIKAGE made on its own to requests that were approved (the approval kept)."""
     return [_record(r, AUTO, "", now, note) for r in requests if r.approved_by]
+
+
+# --- 通知 ▸ 依頼 (ui/request_feed.py) ---------------------------------------------------------------
+
+#: What a 申請者 is told of on their requests (by a まとめ役), and what a まとめ役 is told of in the groups they approve.
+TO_APPLICANT = (ADJUST, APPROVE, RETURN, REJECT)
+TO_COORDINATOR = (APPLY, REAPPLY, WITHDRAW)
+#: Why a notice is told.
+AS_APPLICANT, AS_COORDINATOR = "あなたの申請", "まとめ役"
+#: How a request stands after each action (the 「いま」 column); 自動 tells nothing.
+STANDING = {APPLY: "承認待ち", REAPPLY: "承認待ち", ADJUST: "承認待ち", APPROVE: "承認済み", OWN: "有効", RESUME: "有効",
+            RETURN: "差し戻し中", REJECT: "却下", WITHDRAW: "取り下げ", STOP: "停止"}
+
+
+@dataclass
+class ApprovalNotice:
+    """An action of the log told to a user (通知 ▸ 依頼)."""
+    record: ApprovalRecord
+    #: Why: AS_APPLICANT (on a request they asked for) or AS_COORDINATOR (in a group they approve).
+    told_as: str
+    #: How the request stands now, by its newest record known (`STANDING`; "" not known).
+    now: str = ""
+
+    @property
+    def key(self) -> str:
+        r = self.record
+        return r.record_id or f"{r.request_id}|{r.action}|{r.at}"
+
+
+def _applicant(records: Sequence[ApprovalRecord], request_id: str, before: Optional[float]) -> Optional[str]:
+    """Who last asked for a request (申請・出し直し) before a time (None: not in these records)."""
+    asked = [r for r in records if r.request_id == request_id and r.action in (APPLY, REAPPLY)
+             and (before is None or r.at is None or r.at <= before)]
+    return max(asked, key=lambda r: r.at or 0).actor if asked else None
+
+
+def unknown_applicants(records: Sequence[ApprovalRecord], user: str) -> list[str]:
+    """
+    The requests a まとめ役 acted on (not `user`) whose 申請 is not among
+    `records` (asked before the days read): their whole log is read to know
+    whether `user` asked for them.
+    """
+    return sorted({r.request_id for r in records if r.action in TO_APPLICANT and not same(r.actor, user)
+                   and _applicant(records, r.request_id, r.at) is None})
+
+
+def notices(records: Sequence[ApprovalRecord], groups: Sequence[RequestGroup], user: str,
+            earlier: Sequence[ApprovalRecord] = ()) -> list[ApprovalNotice]:
+    """
+    What `user` is told of, newest first: on the requests they asked for,
+    what a まとめ役 did (調整・承認・差し戻し・却下); in the groups they approve
+    (`coordinates`), what a 申請者 did (申請・出し直し・取り下げ). Their own
+    actions are not told. `earlier`: the older log of requests whose 申請 is
+    not among `records` (`unknown_applicants`).
+    """
+    if not user.strip():
+        return []
+    known = list(records) + [r for r in earlier if r.record_id not in {x.record_id for x in records}]
+    out = []
+    for r in sorted(records, key=lambda x: x.at or 0, reverse=True):
+        if same(r.actor, user):
+            continue
+        told = ""
+        if r.action in TO_APPLICANT:
+            who = _applicant(known, r.request_id, r.at)
+            if who is not None and same(who, user):
+                told = AS_APPLICANT
+        elif r.action in TO_COORDINATOR and coordinates(groups, r.group, user):
+            told = AS_COORDINATOR
+        if told:
+            last = latest(known, r.request_id, tuple(STANDING))
+            out.append(ApprovalNotice(r, told, STANDING.get(last.action, "") if last else ""))
+    return out
+
+
+def notice_text(n: ApprovalNotice) -> str:
+    """The reason or the items changed (「理由・変更」)."""
+    r = n.record
+    parts = [r.note] if r.note else []
+    if r.changes:
+        parts.append(changes_text(r.changes))
+    return "。".join(parts)
