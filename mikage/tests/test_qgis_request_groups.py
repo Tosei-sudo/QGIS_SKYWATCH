@@ -439,3 +439,75 @@ def test_without_a_groups_table_the_menu_says_so(plugin, tmp_path):
     next(a for a in p.actions if a.objectName() == "SatObsRequestGroups").trigger()
     assert p.request_group_dialog is None and pushed == ["依頼グループの表が未設定（管理者に連絡: requestStores[].groups）［E703］"]
     assert not p.api.requests.groups_button.isVisibleTo(p.api.requests)
+
+
+def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
+    """2026-12-05 (撮像依頼の承認制): 親グループ and ポータルのグループ in 「依頼グループ…」, the tree in the list and the filter."""
+    from mikage.core import portal_groups
+    from mikage.tests.test_request_group_tree import PORTAL, Portal
+    from mikage.ui.request_group_dialog import COLUMNS
+
+    p, fake, _history = plugin
+    table = fake.layers[GROUPS]
+    table.types.update(PARENT_GROUP="esriFieldTypeString", PORTAL_GROUP="esriFieldTypeString")
+    portal = Portal()
+
+    def send(url, form):
+        return portal(url, form) if "/sharing/rest/" in url else fake(url, form)
+
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(send))
+    monkeypatch.setattr(portal_groups, "portal_of", lambda url: PORTAL if url else None)
+    portal_groups.forget()
+    try:
+        dock, dialog = _open_groups(p)
+        assert dialog.portal == PORTAL and len(dialog.portal_choices) == 152  # the organization's and one's own
+
+        # 第1課 under 第1班, its people those of the portal group 「第1課」 (the user is one).
+        form = dialog.add()
+        assert form.portal_group.isVisibleTo(form) and form.portal_group.itemData(0) == ""
+        form.name.setText("第1課")
+        form.parent_group.setCurrentIndex(form.parent_group.findData("第1班"))
+        form.portal_group.setCurrentIndex(form.portal_group.findData("g-kacho"))
+        assert not form.members_holder.isEnabled()
+        assert wait_for(lambda: "2 人: tsudo@CORP（" in form.portal_members.text() or "2 人" in form.portal_members.text()), \
+            form.portal_members.text()
+        assert form.portal_members.text().startswith("メンバーはポータルのグループ「第1課（自分も入っている）」の人")
+        form._accept()
+        assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 4), dialog.status.text()
+        row = table.rows[-1]["attributes"]
+        assert (row["GROUP_NAME"], row["PARENT_GROUP"], row["PORTAL_GROUP"]) == ("第1課", "第1班", "g-kacho")
+        assert _names(dialog) == ["第1班", "　第1課", "第2班", "旧体制"]
+        at = _names(dialog).index("　第1課")
+        assert dialog.model.item(at, COLUMNS.index("メンバー")).text() == "ポータル: 第1課"
+        assert dialog.model.item(at, 0).font().bold()
+        # The docks: indented under 第1班; 第1班 chosen shows 第1課's requests too.
+        assert ("　第1課", "第1課") in [(t, k) for t, k in dock.group_filter.items()]
+        assert dock.group_filter.my == ("第1班", "第1課")
+        dock.group_filter.choose(["第1班"])
+        assert dock.group_filter.passes("第1課") and not dock.group_filter.passes("第2班")
+        assert dock.group_filter.text() == "第1班"
+        dock.group_filter.choose(None)
+
+        # 上へ・下へ among the groups beside it: 第1課 alone under 第1班 cannot move; 第2班 goes up past 第1班 and its 第1課.
+        _pick(dialog, "　第1課")
+        assert not dialog.up_button.isEnabled() and not dialog.down_button.isEnabled()
+        _pick(dialog, "第2班")
+        dialog.move_group(-1)
+        assert wait_for(lambda: dialog.task is None and _names(dialog) == ["第2班", "第1班", "　第1課", "旧体制"]), dialog.status.text()
+
+        # A group with groups under it is not deleted; its parent cannot be one of those under it.
+        _pick(dialog, "第1班")
+        dialog.delete(ask=False)
+        assert "配下のグループがあるグループは削除できない: 第1班（配下: 第1課）" in dialog.status.text()
+        form = dialog.edit()
+        assert form.parent_group.findData("第1課") < 0 and form.parent_group.findData("第2班") >= 0
+
+        # Renamed: the name carried to 第1課's parent.
+        form.name.setText("第一班")
+        form._accept()
+        assert wait_for(lambda: dialog.task is None and "第一班" in _names(dialog)), dialog.status.text()
+        assert "配下のグループ 1 件の親グループ名も変更" in dialog.status.text()
+        assert next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1課")["attributes"]["PARENT_GROUP"] == "第一班"
+        dialog.close()
+    finally:
+        portal_groups.forget()

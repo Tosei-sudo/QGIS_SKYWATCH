@@ -18,7 +18,7 @@ from .bulk import apply_change
 from .covered import read_covered
 from .follow import follow_and_save, save_marked, with_settled_times
 from .geometry import read_last_looks
-from .groups import delete_groups, group_counts, load_groups, read_groups, rename_requests, save_group, save_orders
+from .groups import delete_groups, group_counts, load_groups, read_groups, rename_parents, rename_requests, save_group, save_orders
 from .linking import links_of
 from .quota import read_quota_data
 from .store import (
@@ -69,6 +69,9 @@ class RequestRepository:
 
     def save_group(self, group: RequestGroup) -> RequestGroup:
         return save_group(self.client, self.store.groups, self.store.group_fields, group, self.token)
+
+    def rename_parents(self, old: str, new: str) -> int:
+        return rename_parents(self.client, self.store.groups, self.store.group_fields, old, new, self.token)
 
     def save_group_orders(self, groups: Sequence[RequestGroup]) -> tuple[int, list[str]]:
         return save_orders(self.client, self.store.groups, self.store.group_fields, groups, self.token)

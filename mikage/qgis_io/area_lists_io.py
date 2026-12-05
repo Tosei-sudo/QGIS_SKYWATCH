@@ -3,7 +3,8 @@
 (`AreaListBook`: the window 「管理番号リスト」 makes and changes them, the image catalog's 範囲「管理番号リスト」 searches
 over them, the 「共有」 tab adds areas to them), and the listed areas with their shapes (read when a list is searched).
 
-The user's teams are the 依頼グループ they are a member of (TBL_REQUEST_GROUP of the first request store with one).
+The user's teams are the 依頼グループ they are a member of and those above them (TBL_REQUEST_GROUP of the first
+request store with one; a group linked to a portal group: its members, core/portal_groups.py).
 """
 from __future__ import annotations
 
@@ -117,10 +118,11 @@ class AreaListBook(QObject):
         store = next((s for s in self.context.config.request_stores if s.groups), None)
         if store is None:
             return False, []
-        from ..core.request.api import load_groups
+        from ..core.request.api import find_group, load_groups, mine
 
         groups = load_groups(client, store.groups, store.group_fields, None, cancelled)
-        return True, [g.name for g in groups if g.active and g.has(user)]
+        # The groups one is in and those above them (the people of a 課 are people of its 部, 2026-12-05).
+        return True, [n for n in mine(groups, user) if find_group(groups, n).active]
 
     def load(self, then: Optional[Callable[[], None]] = None) -> None:
         """Reads the lists (and the user's teams) again, in a task; `then` once read."""

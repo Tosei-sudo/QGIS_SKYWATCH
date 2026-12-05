@@ -212,7 +212,8 @@ class CheckFilter(QComboBox):
         return a == b
 
     def _text_of(self, value) -> str:
-        return next((t for t, v, _tip in self._items if self.same(v, value)), str(value))
+        """An item's text for the box and the tips (without the indent of a list shown as a tree)."""
+        return next((t.lstrip("\u3000 ") for t, v, _tip in self._items if self.same(v, value)), str(value))
 
     # --- The choice -----------------------------------------------------------------------------
 

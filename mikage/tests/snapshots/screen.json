@@ -4628,6 +4628,7 @@
   "FLOATING_KEY='docksFloating'",
   "KEY='dockLayouts'",
   "KEY='last_inputs'",
+  "KEY='portalGroups'",
   "KEY='rasterSpeed/fastDraw'",
   "KEY='roles'",
   "KEY='toolbarButtons'",

@@ -1344,3 +1344,17 @@ tsudo「既存の他に管理できそうなデータ、情報がないか検討
 - **撮像計画ドック**（手で引く計画）には足していない。
 
 実装: `core/request/model.py`（`BY_CLOCK`・`ImagingRequest.time_from`/`time_to`/`window`・`clock_minutes`・`clock_text`・`in_window`・`window_text`）、`core/request/passes.py`、`core/request/daily.py`、`core/request/chances.py`、`core/request/store.py`（`_clock_missing`）、`core/request/rows.py`、`core/request/export.py`、`core/request/last.py`、`core/text_request.py`（`clock_of`・`Clock`）、`ui/request_form.py`、`ui/request_dock.py`。テスト: `tests/test_request_time_window.py`。
+
+## 45. 依頼グループの階層とポータルのグループ（2026-12-05 追加）
+
+撮像依頼の承認制（まとめ役が申請を承認する。承認はこのあと別に作る）の 1 本目。tsudo「依頼グループなんだけど、メンバーさ、ポータル側のチーム？グループ？と連接できないかな」「依頼グループも階層にするべきかな…依頼以外にも共有の関心地域の管理とかにも使われてる」。設計方針は承認済み（2026-12-05）。
+
+- **親グループ**: `TBL_REQUEST_GROUP.PARENT_GROUP`（親のグループ名。空はいちばん上。`requestStores[].groupFields.parent`）。親は 1 つ。自分自身・自分の下のグループは親にできない（輪）。一覧にない親は保存しない。名前を変えると子の `PARENT_GROUP` も変える（`rename_parents`）。下のグループがあるグループは削除できない。
+- **人の数え方**: 下のグループの人は上のグループの人でもある（`mine` = 直接入っているグループ + その上）。管理番号リストの「チーム」・地域の持ち主グループ（`OWNER_GROUP`）はこの `mine` で判定する。新しい依頼の最初のグループは直接入っているもの（`direct`）。
+- **絞り込み**: あるグループを選ぶと、その下のグループの依頼も出る（`widen`）。「自分のグループ」は `mine` に、直接入っているグループの下を足したもの（`shown_mine`）。欄と一覧は木の順に字下げ（全角空白）で並ぶ。
+- **並べ替え**: 上へ・下へは同じ親の中で動かし、木の順に表示順を振り直す（`move_in_tree`）。
+- **ポータルのグループ**: `TBL_REQUEST_GROUP.PORTAL_GROUP`（ポータルのグループ ID。`groupFields.portalGroup`）。つなぐとメンバーはそのグループの人（`MEMBERS` は使わない）。自分が入っているグループは `community/self` の `groups`（なければ `community/users/<名前>`）から読み、10 分は覚え、QSettings `mikage/portalGroups` に残す（つながらないときは前の結果）。サインインの決まり（`signIn`）が `iwa`・`saml` で `portal` を書いているときだけ。選択肢は自分が入っているグループ + 組織のグループ（`community/groups?q=orgid:…`）。メンバーの一覧は `community/groups/<id>/userList`（なければ `/users`。グループのメンバーとポータルの管理者だけが読める）。ポータルのグループは AD のグループと結び付けられる（ArcGIS Enterprise 11.3。メンバーはサインインのときに更新）。
+- **ダッシュボード**: `VW_PLAN_HISTORY`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_FIXED_POINT` に `TOP_GROUP`（いちばん上のグループ。4 段まで）。
+- **Esri**: `create_tables.py` をもう一度実行して 2 つの属性を足す。属性がないテーブルでは、親・ポータルのグループを付けて保存しようとすると「依頼グループの表に項目がない」と止める（ほかは今までどおり）。
+
+実装: `core/portal_groups.py`（ポータルへの問い合わせと覚えておく分）、`qgis_io/portal_groups_io.py`、`core/request/groups.py`（`tree`・`mine`・`shown_mine`・`widen`・`below`・`ancestors`・`move_in_tree`・`rename_parents`）、`ui/request_group_dialog.py`、`ui/request_groups.py`、`tools/arcgis/dashboard_views_oracle.sql`。テスト: `tests/test_request_group_tree.py`、`tests/test_qgis_request_groups.py`。
