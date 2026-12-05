@@ -41,8 +41,12 @@ class ImagesPart:
             return
         active = self.iface.activeLayer()
         images = open_images(satellites=self._satellite_lookup())
+        was = self.book.current
         self.book.set_open_images(images, active.id() if isinstance(active, QgsRasterLayer) else None)
         self.render()
+        if was is not None and (self.book.current is None or self.book.current.id != was.id):
+            # The image recorded on closed with one's 担当 with records open on it: asked closed (tsudo 2026-12-05).
+            self.image_left(was)
         if any(not i.satellite or i.satellite_origin == "metadata" for i in images):
             # Names to look for in file names and to spell by: read once they are needed (an image outside the catalog).
             self._read_satellite_choices()
@@ -298,10 +302,14 @@ class ImagesPart:
         """
         Another image: the form closes, the layer is chosen and drawn over the
         other images, 「この画像のみ」 follows; 「クリック記録」 goes on once the
-        image is taken (分担). Something typed in the form not saved yet is
-        asked about first (keep_typing): False when the user went back to
-        the form's image (nothing else done).
+        image is taken (分担). One's 担当 with records open on another image:
+        back to it, asked closed first (hold_to_work). Something typed in the
+        form not saved yet is asked about first (keep_typing): False when the
+        user went back (nothing else done).
         """
+        if self.hold_to_work():
+            # One's 担当 with records not 完了: back to it, asked closed first (tsudo 2026-12-05: 離れられない).
+            return False
         if self._keep_typing():
             return False
         self.close_form()
@@ -383,16 +391,20 @@ class ImagesPart:
         if answer != "back" or not can_return:
             return False
         book.go_to(was.id)
-        layers = image_layers(book.current)
+        self.choose_layer_of(book.current)
+        self.render()
+        return True
+
+    def choose_layer_of(self, image) -> None:
+        """The layer panel's choice put on an image's layer (gone back to it), not followed as a choice of the user's."""
+        layers = image_layers(image) if image is not None else []
         active = self.iface.activeLayer()
-        if layers and (active is None or active.id() not in book.current.layer_ids):
+        if layers and (active is None or active.id() not in image.layer_ids):
             self._following = True
             try:
                 self.iface.setActiveLayer(layers[0])
             finally:
                 self._following = False
-        self.render()
-        return True
 
     def _still_there(self, image) -> bool:
         """Whether an image can be gone back to: one listed without its file, or with a layer in the layer panel."""

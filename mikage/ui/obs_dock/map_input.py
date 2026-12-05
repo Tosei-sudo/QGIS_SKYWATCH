@@ -247,6 +247,11 @@ class MapInputPart:
             area = self.book.hold_area(ring, "" if reason else kind, note, unseen=reason)
             if area is None:
                 return
+            if reason:
+                # The things inside 不可 now too (送信中), not once the area is saved (tsudo 2026-12-05: 結果を待たず).
+                said = self.status.text()
+                self.hold(lambda b: b.hold_unseen(area=area))
+                self.say(said)
             message = self.status.text()
             self.set_area_mode(False)
             self.say(message)

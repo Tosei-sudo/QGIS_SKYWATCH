@@ -101,6 +101,18 @@ def set_stop_after_record(on: bool) -> None:
     set_pref("observations/stopAfterRecord", "1" if on else "0")
 
 
+def stop_after_done() -> bool:
+    """
+    「担当を完了したらクリック記録を止める」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-05: 「完了を記録したら、観測記録の
+    作成モードから抜けるオプションがほしい。これはオプトアウトかな」): on unless turned off.
+    """
+    return pref("observations/stopAfterDone") != "0"
+
+
+def set_stop_after_done(on: bool) -> None:
+    set_pref("observations/stopAfterDone", "1" if on else "0")
+
+
 def form_backup() -> Optional[dict]:
     """
     The form being typed, kept every few seconds (tsudo 2026-12-05: QGIS closed half way): what it said, its

@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import QDialogButtonBox, QDockWidget, QFrame, QLabel, Q
 from ..core import audit, errors, roles
 from ..qgis_io.context import PluginContext
 from . import error_help
+from .wheel_guard import WheelGuard, guard_tabs
 
 #: A row saved from here and not answered yet (送信中: a slow server, tsudo 2026-11-28), in every dock's list.
 SENDING_ROW = "#e0f2fe"
@@ -135,6 +136,8 @@ class PluginDock(QDockWidget):
         scroll.setWidget(body)
         self.setWidget(scroll)
         self.scroll = scroll
+        #: The wheel over the dock's tabs scrolls the dock, never turns the tab (ui/wheel_guard.py; set on each show).
+        self.tab_guard: Optional[WheelGuard] = None
         self.topLevelChanged.connect(lambda _: QTimer.singleShot(0, self.keep_on_screen))
 
     #: Whether the person's roles (担当, core/roles.py) use a feature: the plugin sets it (`set_allows`).
@@ -193,6 +196,8 @@ class PluginDock(QDockWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().showEvent(event)
+        # Tabs the dock made since it was last shown included (tsudo 2026-12-05, ホイールでよくわからない画面に飛ぶ).
+        self.tab_guard = guard_tabs(self, self.tab_guard)
         QTimer.singleShot(0, self.keep_on_screen)
 
     def keep_on_screen(self) -> None:
