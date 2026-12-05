@@ -254,10 +254,13 @@ class OwnershipPart:
             def read(b):
                 b.fetch(RecordQuery(image_ids=(image_id,)))
                 b.fetch_areas([image_id])
+                b.find_gaps(image_id)  # 画像の欠け: what lies in it is not looked for (read as prepared by do)
 
             self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
             self.do(self.tr("点検する記録の取得"), read, after=run, failed=lambda _m: cancelled() if cancelled else None, read=True)
             return None
+        self._prepare_gaps(book)
+        book.find_gaps(image_id)
         run()
         return getattr(self, "_check_dialog", None)
 

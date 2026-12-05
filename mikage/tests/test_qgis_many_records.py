@@ -139,7 +139,8 @@ def test_marks_far_off_the_map_are_not_painted_but_a_long_one_across_it_is():
 def test_the_list_is_filled_in_one_go_and_its_flows_worked_out_once(plugin, monkeypatch):
     p, iface, dock, layers, _ = plugin
     book = _many(dock, 40)
-    calls = {"flows": 0, "taxonomy": 0, "carried": 0}
+    # What carries over (and what is left out in the image's gap, 画像の欠け): worked out once (carried_split).
+    calls = {"flows": 0, "taxonomy": 0, "carried_split": 0}
     for name in calls:
         real = getattr(book, name)
 
@@ -152,7 +153,7 @@ def test_the_list_is_filled_in_one_go_and_its_flows_worked_out_once(plugin, monk
     dock.table.model().rowsInserted.connect(lambda _parent, first, last: inserted.append(last - first + 1))
     dock.render()
     # (The classification once more by the book itself, for the activities the form offers.)
-    assert calls == {"flows": 1, "taxonomy": 2, "carried": 1}
+    assert calls == {"flows": 1, "taxonomy": 2, "carried_split": 1}
     # One insertion of every row (not one per row), the room not needed dropped.
     assert inserted == [45] and dock.table.rowCount() == 45
     # Limited to another 大分類: the rows made room for and not filled are gone.

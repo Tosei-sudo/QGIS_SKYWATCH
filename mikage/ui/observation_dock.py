@@ -36,6 +36,7 @@ from ..core.obs.api import (
 from ..qgis_io import settings, shift_io
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
+from ..qgis_io.image_gaps import ImageGaps
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
 from ..qgis_io.tasks import error_text, run_task
@@ -227,6 +228,10 @@ class ObservationDock(
         self._lineup_timer.setSingleShot(True)
         self._lineup_timer.timeout.connect(self.follow_lineups)
         shift_io.signals().moved.connect(self._image_lined_up)
+        # 画像の欠け (core/obs/gaps.py): the open images' gaps, read in a task (the image read now; the places last asked).
+        self._image_gaps = ImageGaps()
+        self._gaps_reading: Optional[str] = None
+        self._gaps_asked: Optional[tuple] = None
         self.reset_stores()
         self.assignment_bar.reset()
 
@@ -1267,6 +1272,25 @@ class ObservationDock(
             book.locate = pixel_locator(book.images)
         except Exception:  # noqa: BLE001 (never stops a record: saved without its pixels)
             book.locate = None
+        self._prepare_gaps(book)
+
+    def _prepare_gaps(self, book: ObservationBook) -> bool:
+        """
+        How the open images' gaps are read (画像の欠け, qgis_io/image_gaps.py),
+        their layers as they lie now (here, on the main thread); True when what
+        was read on an image no longer holds (a layer moved, a no-data value changed).
+        """
+        try:
+            looks = self._image_gaps.prepare(book.images)
+        except Exception:  # noqa: BLE001 (gaps not read: every thing shown)
+            book.read_gaps = None
+            return False
+        forgot = False
+        for image_id, look in looks.items():
+            forgot = book.gaps.look(image_id, look) or forgot
+        book.gaps.keep_only(list(looks))
+        book.read_gaps = self._image_gaps
+        return forgot
 
     # ---- 送信中: shown at once, sent behind the screen (a slow server, tsudo 2026-11-28) ----------
 

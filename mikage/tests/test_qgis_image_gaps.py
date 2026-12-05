@@ -1,0 +1,220 @@
+"""
+画像の欠け in QGIS (qgis_io/image_gaps.py, tsudo 2026-12-05 「出さない」): where an image is drawn transparent
+(the file's no-data value, its alpha band or mask, a no-data value added in the layer's properties; not
+black edges with no no-data value, tsudo 「しない」) its things of the images before are not carried into it.
+"""
+from datetime import datetime, timezone
+
+import numpy as np
+import pytest
+
+pytest.importorskip("qgis.core")
+from qgis.testing import start_app  # noqa: E402
+
+APP = start_app()
+
+from osgeo import gdal, osr  # noqa: E402
+from qgis.core import QgsProject, QgsRasterLayer, QgsRasterRange, QgsSettings  # noqa: E402
+
+from mikage.core.obs.book import ObservedImage  # noqa: E402
+from mikage.features.observations import Observations  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
+from mikage.qgis_io.obs_images import image_layer, observed_image  # noqa: E402
+from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+
+gdal.UseExceptions()
+#: The images' west edge and pixel (degrees, about 10 m): 400 pixels, the west half the gap.
+WEST, NORTH, PIXEL, SIZE = 139.6, 35.7, 0.0001, 400
+EDGE = WEST + PIXEL * SIZE / 2
+EAST = WEST + PIXEL * SIZE
+
+
+def _srs(epsg: int = 4326) -> str:
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(epsg)
+    return srs.ExportToWkt()
+
+
+def tif(path, nodata=None, alpha=False, mask=False, gcps=False, bands=1, west=WEST, when=""):
+    """A GeoTIFF whose west half is 0 (with `nodata` 0 declared, or masked by an alpha band or a mask)."""
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), SIZE, SIZE, bands + (1 if alpha else 0), gdal.GDT_Byte)
+    if gcps:
+        corners = [(0, 0), (SIZE, 0), (0, SIZE), (SIZE, SIZE)]
+        ds.SetGCPs([gdal.GCP(west + px * PIXEL, NORTH - py * PIXEL, 0, px, py) for px, py in corners], _srs())
+    else:
+        ds.SetGeoTransform([west, PIXEL, 0, NORTH, 0, -PIXEL])
+        ds.SetProjection(_srs())
+    if when:
+        ds.SetMetadataItem("ACQUISITION_START_TIME", when)
+    a = np.full((SIZE, SIZE), 100, np.uint8)
+    a[:, : SIZE // 2] = 0
+    for b in range(1, bands + 1):
+        ds.GetRasterBand(b).WriteArray(a)
+        if nodata is not None:
+            ds.GetRasterBand(b).SetNoDataValue(nodata)
+    shown = np.full((SIZE, SIZE), 255, np.uint8)
+    shown[:, : SIZE // 2] = 0
+    if alpha:
+        ds.GetRasterBand(bands + 1).WriteArray(shown)
+        ds.GetRasterBand(bands + 1).SetColorInterpretation(gdal.GCI_AlphaBand)
+    if mask:
+        ds.CreateMaskBand(gdal.GMF_PER_DATASET)
+        ds.GetRasterBand(1).GetMaskBand().WriteArray(shown)
+    ds = None
+    return str(path)
+
+
+def utm_tif(path):
+    """The same in UTM 54N (10 m pixels), its west half no-data."""
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), SIZE, SIZE, 1, gdal.GDT_Byte)
+    ds.SetGeoTransform([380000, 10, 0, 3950000, 0, -10])
+    ds.SetProjection(_srs(32654))
+    a = np.full((SIZE, SIZE), 100, np.uint8)
+    a[:, : SIZE // 2] = 0
+    ds.GetRasterBand(1).WriteArray(a)
+    ds.GetRasterBand(1).SetNoDataValue(0)
+    ds = None
+    return str(path)
+
+
+@pytest.fixture
+def project():
+    p = QgsProject.instance()
+    p.removeAllMapLayers()
+    yield p
+    p.removeAllMapLayers()
+
+
+def _read(project, *layers, places):
+    project.addMapLayers(list(layers))
+    images = [observed_image(layer) for layer in layers]
+    image = images[0] if len(layers) == 1 else ObservedImage("X", "x", None, None, layers[0].id(), layers=tuple(x.id() for x in layers))
+    gaps = ImageGaps()
+    gaps.prepare([image], project)
+    return gaps(image.id, places), gaps, image
+
+
+LAT = 35.68
+#: Deep in the gap, deep in the image, just in the gap (5 m from the edge: its surroundings reach the image), off the file.
+PLACES = [(WEST + 0.005, LAT, 10.0), (EAST - 0.005, LAT, 10.0), (EDGE - 0.00005, LAT, 10.0), (EAST + 0.01, LAT, 10.0)]
+
+
+@pytest.mark.parametrize("kind", ["nodata", "alpha", "mask", "gcps"])
+def test_where_the_image_is_transparent_is_its_gap(project, tmp_path, kind):
+    path = tif(tmp_path / f"{kind}.tif", nodata=0 if kind in ("nodata", "gcps") else None, alpha=kind == "alpha",
+               mask=kind == "mask", gcps=kind == "gcps", bands=1 if kind in ("nodata", "gcps") else 3)
+    found, _, _ = _read(project, QgsRasterLayer(path, kind), places=PLACES)
+    assert found == [True, False, False, True]
+
+
+def test_black_edges_without_a_no_data_value_are_not_until_one_is_added(project, tmp_path):
+    layer = QgsRasterLayer(tif(tmp_path / "black.tif"), "black")
+    found, gaps, image = _read(project, layer, places=PLACES)
+    assert found == [False, False, False, True]
+    # 「追加のノーデータ値」 0 in the layer's properties: read anew (its look changed).
+    layer.dataProvider().setUserNoDataValue(1, [QgsRasterRange(0, 0)])
+    looks = gaps.prepare([image], project)
+    assert looks and gaps(image.id, PLACES) == [True, False, False, True]
+
+
+def test_a_long_thing_reaching_out_of_the_gap_is_shown(project, tmp_path):
+    layer = QgsRasterLayer(tif(tmp_path / "nd.tif", nodata=0), "nd")
+    at = EDGE - 0.001  # about 90 m into the gap
+    found, _, _ = _read(project, layer, places=[(at, LAT, 10.0), (at, LAT, 150.0)])
+    assert found == [True, False]
+
+
+def test_projected_images_reach_in_metres(project, tmp_path):
+    layer = QgsRasterLayer(utm_tif(tmp_path / "utm.tif"), "utm")
+    project.addMapLayer(layer)
+    extent = layer.extent()
+    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsPointXY
+    to_wgs = QgsCoordinateTransform(layer.crs(), QgsCoordinateReferenceSystem("EPSG:4326"), project)
+    mid_y = (extent.yMinimum() + extent.yMaximum()) / 2
+    edge = extent.xMinimum() + 2000
+
+    def place(x, reach=10.0):
+        p = to_wgs.transform(QgsPointXY(x, mid_y))
+        return (p.x(), p.y(), reach)
+
+    found, _, _ = _read(project, layer, places=[place(extent.xMinimum() + 500), place(extent.xMaximum() - 500), place(edge - 5),
+                                               place(edge - 300), place(edge - 300, reach=400.0)])
+    assert found == [True, False, False, True, False]
+
+
+def test_an_image_of_several_files_is_a_gap_only_where_none_shows_it(project, tmp_path):
+    # Two files side by side with a strip between them: the strip is the image's gap, as each file's west half is.
+    a = image_layer(tif(tmp_path / "a.tif", nodata=0), "a", image_id="X")
+    b = image_layer(tif(tmp_path / "b.tif", nodata=0, west=EAST + 0.01), "b", image_id="X")
+    b_edge = EAST + 0.01 + PIXEL * SIZE / 2
+    found, _, _ = _read(project, a, b, places=[(EAST - 0.005, LAT, 10.0), (EAST + 0.005, LAT, 10.0), (b_edge + 0.005, LAT, 10.0),
+                                               (b_edge - 0.005, LAT, 10.0)])
+    assert found == [False, True, False, True]
+
+
+def test_an_image_not_prepared_cannot_say(project, tmp_path):
+    gaps = ImageGaps()
+    assert gaps("nothing", PLACES) is None
+    layer = QgsRasterLayer(tif(tmp_path / "nd.tif", nodata=0), "nd")
+    _found, gaps, image = _read(project, layer, places=PLACES)
+    # A layer about to be removed: its file let go of.
+    gaps.let_go([layer.id()])
+    assert gaps(image.id, PLACES) is None
+
+
+# ---- the dock ------------------------------------------------------------------------------------------------
+
+
+def ms(day: int) -> int:
+    return int(datetime(2026, 10, day, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+@pytest.fixture
+def plugin(tmp_path, request):
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
+    settings.set_recorder("田中")
+    iface = FakeIface()
+    p = small_plugin(iface, Observations, request=request)
+    p.initGui()
+    project = QgsProject.instance()
+    # d1 whole (no no-data), d2 with its west half no-data.
+    whole = QgsRasterLayer(tif(tmp_path / "d1.tif", when="2026-10-01T01:00:00Z"), "d1")
+    whole.dataProvider().setUserNoDataValue(1, [])
+    halved = QgsRasterLayer(tif(tmp_path / "d2.tif", nodata=0, when="2026-10-02T01:00:00Z"), "d2")
+    layers = [whole, halved]
+    project.addMapLayers(layers)
+    iface.canvas.setDestinationCrs(layers[0].crs())
+    iface.canvas.setLayers(layers)
+    iface.canvas.setExtent(layers[0].extent())
+    dock = p.api.observation_dock
+    dock.show()
+    yield p, iface, dock, layers
+    p.unload()
+    project.removeAllMapLayers()
+    QgsSettings().remove("mikage")
+
+
+def test_the_dock_leaves_out_the_things_in_the_gap(plugin):
+    p, iface, dock, layers = plugin
+    book = dock.book
+    assert [i.name for i in book.images] == ["d1.tif", "d2.tif"]
+    # Recorded on d1 (black there is the picture: no no-data value): both halves.
+    book.add(WEST + 0.005, LAT, object="西のモノ", kind="船舶", activity="停泊")
+    book.add(EAST - 0.005, LAT, object="東のモノ", kind="船舶", activity="停泊")
+    dock.step(1)
+    assert book.current.name == "d2.tif"
+    assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())
+    assert dock.carry_label.text() == "前後の画像のモノ 1 件（画像の欠けの 1 件を除く）"
+    assert [c.source.object_name for c in book.carried()] == ["東のモノ"]
+    # 白抜きの印: only the one carried.
+    assert [m.label for m in dock.scene().marks if m.role == "ghost"] == ["東のモノ"]
+    dock.carry_all()
+    assert wait_for(lambda: any(o.image_id == book.current.id for o in book.living()))
+    assert sorted(o.object_name for o in book.living() if o.image_id == book.current.id) == ["東のモノ"]
+    # Nothing left to record here; the gap's thing is still only counted.
+    assert wait_for(lambda: dock.carry_label.text() == "前後の画像のモノ 0 件（画像の欠けの 1 件を除く）")
+    assert not dock.carry_all_button.isVisible()
