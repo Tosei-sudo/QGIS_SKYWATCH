@@ -1,19 +1,17 @@
 """
 確認の流れ through every way records are written (tsudo 2026-12-05 「観測記録の担当と品質確認は本当に大事なので、
 すべての分岐操作を経由するチェックをして」): what is saved behind the screen (送信中: the form, 継続, 不可), 統合 and
-a name changed, the CSV import, a 担当 handed over, a record changed while it waits for review, and a 訂正 made offline.
+a name changed, the CSV import, a 担当 handed over, a record changed while it waits for review, and one changed offline.
+Only the image at hand is reviewed (tsudo 2026-12-05 「外因…は確認に回す必要ない」): a sure record stays sure.
 """
-import json
-
 import pytest
 
 from mikage.core.config import parse_config
-from mikage.core.esri import EsriClient
 from mikage.core.obs import record_import as ri
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.model import ObservationVocabulary
-from mikage.core.obs.offline_stores import REVIEW, OfflineObservationStore
-from mikage.core.obs.reviews import CORRECTION, DONE, IDENTIFY, RETURNED, REVIEWING, WAITING, WORKING
+from mikage.core.obs.offline_stores import OfflineObservationStore
+from mikage.core.obs.reviews import DONE, RETURNED, REVIEWING, WAITING, WORKING
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore
 from mikage.core.offline import OfflineWork, UploadReport, host_of
 from mikage.tests.test_obs_reviews import OBS_URL, REVIEWS, World, day, mine_of
@@ -33,8 +31,8 @@ def _sure(world, book, *ids):
     assert all(world.state(i) == DONE for i in ids)
 
 
-def _reviews(book, kind):
-    return [r for r in book.reviews.find() if r.kind == kind]
+def _reviews(book):
+    return book.reviews.find()
 
 
 # ---- 送信中 (a shared store: the form, 継続, 不可 shown at once and sent behind) ---------------------------------
@@ -48,25 +46,23 @@ def test_what_is_sent_behind_the_screen_is_reviewed_as_what_is_saved_at_once(wor
     book.send_held()
     assert world.state(held.record.id) == WORKING
     _sure(world, book, held.record.id)
-    # A sure record changed through the form, sent behind: a 訂正 with its values before, once the server took it.
+    # A sure record changed through the form, sent behind: still sure, nothing queued.
     sato = world.book("佐藤")
     again = sato.hold_submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="航行"), editing=sato.record(held.record.id))
-    assert again.record.review_state == WAITING and not _reviews(sato, CORRECTION)
+    assert again.record.review_state == DONE
     sato.send_held()
-    assert world.state(held.record.id) == WAITING
-    [c] = _reviews(sato, CORRECTION)
-    assert (c.subjects, c.record_ids, c.before) == (("佐藤",), (held.record.id,), {held.record.id: {"activity": "停泊"}})
+    assert world.state(held.record.id) == DONE and not _reviews(sato)
 
 
-def test_a_record_held_twice_before_it_went_keeps_the_values_before_the_first_change(world):
+def test_a_waiting_record_held_twice_is_worked_on_again_against_the_record_before_the_first(world):
     book = world.book("田中")
     o = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
-    _sure(world, book, o.id)
-    book.hold_submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="航行"), editing=book.record(o.id))
+    book.submit_work("d1", "d1.tif", mine_of("田中"))
+    first = book.hold_submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="航行"), editing=book.record(o.id))
+    assert first.record.review_state == WORKING
     book.hold_submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="入港"), editing=book.record(o.id))
     book.send_held()
-    [c] = _reviews(book, CORRECTION)
-    assert c.before == {o.id: {"activity": "停泊"}} and world.state(o.id) == WAITING
+    assert world.state(o.id) == WORKING and book.record(o.id).activity == "入港"
 
 
 def test_carried_and_unseen_things_sent_behind_are_being_worked_on(world, tmp_path):
@@ -90,20 +86,17 @@ def test_carried_and_unseen_things_sent_behind_are_being_worked_on(world, tmp_pa
 # ---- 統合・名前の変更・同定 ---------------------------------------------------------------------------
 
 
-def test_sure_records_merged_into_another_thing_are_a_correction_put_back_apart(world):
+def test_sure_records_merged_renamed_or_identified_stay_sure(world):
     book = world.book("田中")
     a = book.submit(139.70, 35.60, FormValues(object="不明船1", kind="船舶"))
     b = book.submit(139.71, 35.60, FormValues(object="あおば", kind="船舶 > 護衛艦"))
-    _sure(world, book, a.id, b.id)
+    c = book.submit(139.75, 35.65, FormValues(object="船A", kind="船舶"))
+    _sure(world, book, a.id, b.id, c.id)
     assert book.merge(a.object_id, b.object_id)
-    assert world.state(a.id) == WAITING
-    [c] = _reviews(book, CORRECTION)
-    assert c.before == {a.id: {"object_id": a.object_id, "object_name": "不明船1", "kind": "船舶"}}
-    # Sent back: 「変更前に戻す」 makes it its own thing again.
-    reviewer = world.book("佐藤")
-    back = reviewer.return_review(reviewer.take_review(c), "別のモノ")
-    assert book.undo_review(back)
-    assert (book.record(a.id).object_id, book.record(a.id).object_name, world.state(a.id)) == (a.object_id, "不明船1", DONE)
+    assert book.rename(c.object_id, "船B")
+    assert book.rename(c.object_id, "いずも", "船舶 > 護衛艦", basis="光学で確認")
+    assert (book.record(a.id).object_id, book.record(c.id).kind) == (b.object_id, "船舶 > 護衛艦")
+    assert {world.state(i) for i in (a.id, b.id, c.id)} == {DONE} and not _reviews(book)
 
 
 def test_merging_records_being_worked_on_leaves_them_being_worked_on(world):
@@ -111,33 +104,13 @@ def test_merging_records_being_worked_on_leaves_them_being_worked_on(world):
     a = book.submit(139.70, 35.60, FormValues(object="不明船1", kind="船舶"))
     b = book.submit(139.71, 35.60, FormValues(object="あおば", kind="船舶"))
     assert book.merge(a.object_id, b.object_id)
-    assert world.state(a.id) == WORKING and not _reviews(book, CORRECTION)
-
-
-def test_a_sure_things_name_changed_alone_is_a_correction_and_a_new_kind_keeps_the_name_before(world):
-    book = world.book("田中")
-    a = book.submit(139.70, 35.60, FormValues(object="船A", kind="船舶"))
-    _sure(world, book, a.id)
-    assert book.rename(a.object_id, "船B")
-    [c] = _reviews(book, CORRECTION)
-    assert c.before == {a.id: {"object_name": "船A"}} and world.state(a.id) == WAITING
-    # 同定 with a new name: one 同定 (not a 訂正 too), its name before kept; 「変更前に戻す」 puts both back.
-    b = book.submit(139.75, 35.65, FormValues(object="不明船", kind="船舶"))
-    _sure(world, book, b.id)
-    assert book.rename(b.object_id, "いずも", "船舶 > 護衛艦", basis="光学で確認")
-    [i] = _reviews(book, IDENTIFY)
-    assert i.before == {b.object_id: {"kind": "船舶", "name": "不明船"}} and len(_reviews(book, CORRECTION)) == 1
-    assert world.state(b.id) == DONE
-    reviewer = world.book("佐藤")
-    back = reviewer.return_review(reviewer.take_review(i), "根拠が弱い")
-    assert book.undo_review(back)
-    assert (book.record(b.id).object_name, book.record(b.id).kind) == ("不明船", "船舶")
+    assert world.state(a.id) == WORKING and not _reviews(book)
 
 
 # ---- 観測記録の一括取り込み --------------------------------------------------------------------------
 
 
-def test_imported_records_are_reviewed_and_a_sure_one_changed_is_a_correction(world):
+def test_imported_records_and_a_sure_one_changed_are_reviewed(world):
     book = world.book("田中")
     sure = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
     _sure(world, book, sure.id)
@@ -148,14 +121,13 @@ def test_imported_records_are_reviewed_and_a_sure_one_changed_is_a_correction(wo
     assert [p.action for p in planned] == [ri.NEW, ri.UPDATE]
     outcome = ri.apply(book, planned)
     new = next(o for o in outcome.saved if o.id != sure.id)
-    assert world.state(new.id) == WORKING and world.state(sure.id) == WAITING
-    [c] = _reviews(book, CORRECTION)
-    assert c.before == {sure.id: {"activity": "停泊"}}
+    # The import takes each image's 担当: a sure record put right is on an image of one's 担当 (作業中 again).
+    assert world.state(new.id) == WORKING and world.state(sure.id) == WORKING and not _reviews(book)
     # The dry run was its 点検: the image's records 確認待ち and its 地域 in the queue at once.
     ri.submit_imported(book, outcome, mine_of("田中"))
-    assert world.state(new.id) == WAITING and outcome.queued == 1 and "確認待ちに 1 件" in outcome.text()
-    [r] = [x for x in book.reviews.find() if x.kind != CORRECTION]
-    assert new.id in r.record_ids and sure.id not in r.record_ids
+    # (Two virtual areas: the records are 7 km apart.)
+    assert world.state(new.id) == WAITING and world.state(sure.id) == WAITING and outcome.queued == 2
+    assert "確認待ちに 2 件" in outcome.text() and {i for r in _reviews(book) for i in r.record_ids} == {new.id, sure.id}
 
 
 # ---- 担当の引き渡し・ほかの人が直した記録 ---------------------------------------------------------------
@@ -203,7 +175,7 @@ def test_a_record_changed_while_it_waits_is_worked_on_again_and_a_review_meanwhi
     assert taken.state == REVIEWING
     # Changed while the reviewer looks: back in work (not made sure unseen).
     tanaka.update(a.id, activity="航行")
-    assert world.state(a.id) == WORKING and not _reviews(tanaka, CORRECTION)
+    assert world.state(a.id) == WORKING and len(_reviews(tanaka)) == 1
     reviewer.finish_review(taken)
     assert (world.state(a.id), world.state(b.id)) == (WORKING, DONE)
     # Its 完了 again: a new review of it alone.
@@ -212,20 +184,10 @@ def test_a_record_changed_while_it_waits_is_worked_on_again_and_a_review_meanwhi
     assert again.record_ids == (a.id,) and world.state(a.id) == WAITING
 
 
-def test_a_correction_changed_again_by_the_one_who_made_it_stays_waiting_in_it(world):
-    book = world.book("田中")
-    a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
-    _sure(world, book, a.id)
-    book.update(a.id, activity="航行")
-    book.update(a.id, activity="入港")
-    [c] = _reviews(book, CORRECTION)
-    assert world.state(a.id) == WAITING and c.before == {a.id: {"activity": "停泊"}}
-
-
 # ---- オフライン（サーバーに届かない）--------------------------------------------------------------------
 
 
-def test_a_correction_made_offline_is_sent_after_its_record(world, tmp_path):
+def test_records_changed_offline_carry_their_state(world, tmp_path):
     work = OfflineWork(str(tmp_path / "offline.sqlite"))
     switch = Switch(world.fake)
     store = OfflineObservationStore(EsriObservationStore(world.config, client_of(work, switch)), work)
@@ -235,23 +197,23 @@ def test_a_correction_made_offline_is_sent_after_its_record(world, tmp_path):
     book.reload()
     a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
     b = book.submit(139.71, 35.60, FormValues(object="むらさめ", kind="船舶", activity="停泊"))
-    _sure(world, book, a.id, b.id)
+    c = book.submit(139.72, 35.60, FormValues(object="いかづち", kind="船舶", activity="停泊"))
+    book.submit_work("d1", "d1.tif", mine_of("田中"))
+    _sure(world, book, b.id, c.id)
     switch.down = True
     work.mark_down(OBS_URL, "test")
     work.mark_down(REVIEWS, "test")
+    # One 確認待ち put right (作業中 again), one sure put right (stays sure), one sure deleted: kept to send, nothing else.
     book.update(a.id, activity="航行")
-    assert book.remove([book.record(b.id)])
-    assert "訂正はサーバーにつながったら確認に回す（送信待ち）" in world.said
-    assert len(work.pending(REVIEW, store.label)) == 2 and not world.rows()
-    # Back online: the records, then their 訂正 (states and reviews).
+    book.update(b.id, activity="航行")
+    assert book.remove([book.record(c.id)])
+    assert book.record(a.id).review_state == WORKING and book.record(b.id).review_state == DONE
+    assert set(work.counts()) <= {"observation"}
     switch.down = False
     work.mark_up(host_of(OBS_URL))
     report = UploadReport()
     store.upload(report, lambda d: None)
-    assert not work.pending(REVIEW, store.label) and report.sent.get(REVIEW) == 2
-    assert (world.state(a.id), world.state(b.id)) == (WAITING, WAITING)
-    [c] = [x for x in world.rows() if x["REVIEW_KIND"] == CORRECTION]
-    assert json.loads(c["BEFORE_VALUES"]) == {a.id: {"activity": "停泊"}, b.id: {"deleted_at": None}}
+    assert (world.state(a.id), world.state(b.id)) == (WORKING, DONE) and len(world.rows()) == 1
 
 
 # ---- 設定 ------------------------------------------------------------------------------------------------

@@ -506,11 +506,12 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     known = {o.id for o in book.records}
     by = book.observer()
     rows = [replace(o, updated_by=by) if o.id in known else replace(o, recorded_by=by, updated_by=by) for o in rows]
-    # 確認の流れ as the form has it: a new record 作業中 (確認待ち once its image's 担当 is 完了, after the import), a
-    # sure record changed a 訂正 (its values before queued once saved).
+    # 確認の流れ as the form has it: a new record 作業中 (確認待ち once its image's 担当 is 完了, after the import), one
+    # 確認待ち or sure changed 作業中 again: the import takes each image's 担当 (assignment_bar.finish_imported), so a
+    # sure record put right is on an image of one's 担当 (tsudo 2026-12-05 「担当中の画像の分は回す」).
     reviewed = getattr(book, "_reviewed", None)
     if callable(reviewed):
-        rows = reviewed(rows, True)
+        rows = reviewed(rows, True, lambda _image_id: True)
     try:
         book.store.save(rows)
         saved = rows
@@ -531,9 +532,6 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
     outcome.added = sum(1 for o in saved if o.id not in known)
     outcome.updated = len(saved) - outcome.added
     book._say(outcome.text())
-    queue = getattr(book, "_queue_corrections", None)
-    if callable(queue):
-        queue(saved)
     return outcome
 
 

@@ -4,16 +4,14 @@ the review queue of the store recorded on, in a window of its own
 (観測記録 ▸ 記録の確認…).
 
 - The list: 確認待ち・確認中 (the queue), 自分に差し戻し, 確認済み, or all;
-  each row a review (担当: an image × 地域, 訂正: an image × who changed
-  it, 同定: a thing), who is reviewed, its state, since when, by whom.
-- Chosen: its records (what changed for a 訂正, the kind before and now
-  for a 同定), what 点検 said, why it was sent back. A click on a record
-  shows it on its image.
+  each row a review (an image × 地域; 外部判読: an image × its system), who
+  is reviewed, its state, since when, by whom.
+- Chosen: its records, what 点検 said, why it was sent back. A click on a
+  record shows it on its image.
 - 「確認する」 takes it (確認中); one's own work too, after a warning (it
   is then kept as reviewed by oneself). 「確認済み」 or 「差し戻し」 (why,
   required) with a word on each record (指摘); 「確認をやめる」 puts it
-  back in the queue. Those reviewed see what was sent back to them;
-  「変更前に戻す」 puts a 訂正's (or a 同定's) values before back.
+  back in the queue. Those reviewed see what was sent back to them.
 
 Taking and deciding is for 記録の確認者 (`reviews.decide`; everyone when
 no role is ticked); the list is for everyone who records.
@@ -28,7 +26,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout,
 )
 
-from ..core.obs.api import local_time, read_kind_of, reviews as rv, reviews_superseded
+from ..core.obs.api import local_time, reviews as rv
 from .docks import plain_label
 from .fit import fit_text
 
@@ -37,26 +35,7 @@ OPEN, RETURNED, DONE, ALL = "open", "returned", "done", "all"
 CHOICES = [(OPEN, "確認待ち・確認中"), (RETURNED, "自分に差し戻し"), (DONE, "確認済み"), (ALL, "すべて")]
 #: The rows' colours by state.
 STATE_COLORS = {rv.WAITING: "#fef3c7", rv.REVIEWING: "#dbeafe", rv.RETURNED: "#fee2e2", rv.DONE: "#dcfce7"}
-FINDING_COLUMN = 5
-
-
-def change_text(review, o) -> str:
-    """What a 訂正 changed of a record (before → now), in words."""
-    before = review.before.get(o.id) if o is not None else None
-    if not before:
-        return ""
-    parts = []
-    for name, was in before.items():
-        label = rv.FIELD_LABELS.get(name, name)
-        if name == "deleted_at":
-            parts.append("削除" if o.deleted_at is not None else "復元")
-            continue
-        now = getattr(o, name, None)
-        if name in ("lon", "lat"):
-            parts.append(f"{label}: 移動")
-            continue
-        parts.append(f"{label}: {was if was not in (None, '') else '（なし）'} → {now if now not in (None, '') else '（なし）'}")
-    return "、".join(dict.fromkeys(parts))
+FINDING_COLUMN = 4
 
 
 class ReviewDialog(QDialog):
@@ -89,21 +68,21 @@ class ReviewDialog(QDialog):
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels([self.tr(t) for t in ("種類", "対象", "対象者", "状態", "確認待ちから", "確認者")])
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels([self.tr(t) for t in ("対象", "対象者", "状態", "確認待ちから", "確認者")])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         # 対象 takes what is left; the others as wide as what they say (確認待ちから was cut to 「2026-12-05 …」).
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.itemSelectionChanged.connect(self._chosen_changed)
         layout.addWidget(self.table, 2)
         self.detail = plain_label(QLabel())
         self.detail.setWordWrap(True)
         layout.addWidget(self.detail)
-        self.records = QTableWidget(0, 6)
-        self.records.setHorizontalHeaderLabels([self.tr(t) for t in ("名前", "種別", "活動", "記録者", "変更", "指摘")])
+        self.records = QTableWidget(0, 5)
+        self.records.setHorizontalHeaderLabels([self.tr(t) for t in ("名前", "種別", "活動", "記録者", "指摘")])
         self.records.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.records.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.records.horizontalHeader().setSectionResizeMode(FINDING_COLUMN, QHeaderView.ResizeMode.Stretch)
@@ -120,19 +99,16 @@ class ReviewDialog(QDialog):
         self.done_button = QPushButton(self.tr("確認済み"))
         self.done_button.clicked.connect(self.finish)
         self.return_button = QPushButton(self.tr("差し戻し"))
-        self.return_button.setToolTip(self.tr("理由を書いて、記録した人（直した人）に戻す"))
+        self.return_button.setToolTip(self.tr("理由を書いて、記録した人に戻す"))
         self.return_button.clicked.connect(self.send_back)
         self.release_button = QPushButton(self.tr("確認をやめる"))
         self.release_button.setToolTip(self.tr("確認待ちに戻す（ほかの人が取れる）"))
         self.release_button.clicked.connect(self.release)
-        self.undo_button = QPushButton(self.tr("変更前に戻す"))
-        self.undo_button.setToolTip(self.tr("差し戻された訂正（同定）の前の値に戻す"))
-        self.undo_button.clicked.connect(self.undo)
         self.open_button = QPushButton(self.tr("画像を開く"))
         self.open_button.clicked.connect(self.open_image)
         close = QPushButton(self.tr("閉じる"))
         close.clicked.connect(self.close)
-        for b in (self.take_button, self.done_button, self.return_button, self.release_button, self.undo_button, self.open_button):
+        for b in (self.take_button, self.done_button, self.return_button, self.release_button, self.open_button):
             buttons.addWidget(b)
         buttons.addStretch(1)
         buttons.addWidget(close)
@@ -182,7 +158,7 @@ class ReviewDialog(QDialog):
             i = self.table.rowCount()
             self.table.insertRow(i)
             since = local_time(r.submitted_at) if r.submitted_at else ""
-            cells = [r.kind, r.label, "・".join(r.subjects), r.state + (self.tr("（本人）") if r.self_review else ""), since, r.reviewer]
+            cells = [r.label, "・".join(r.subjects), r.state + (self.tr("（本人）") if r.self_review else ""), since, r.reviewer]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if r.state in STATE_COLORS:
@@ -207,7 +183,7 @@ class ReviewDialog(QDialog):
         if r is None:
             self._show_records([])
             return
-        ids = list(dict.fromkeys([*r.record_ids, *r.before.keys()])) if r.kind != rv.IDENTIFY else list(r.record_ids)
+        ids = list(r.record_ids)
         self.dock.do(self.tr("確認する記録の取得"), lambda b: b.read_ids(ids), after=lambda found, r=r: self._shown(r, found), read=True)
 
     def _shown(self, review, found) -> None:
@@ -223,33 +199,18 @@ class ReviewDialog(QDialog):
             i = self.records.rowCount()
             self.records.insertRow(i)
             kind = o.kind + (f"（判読: {o.read_kind}）" if o.read_kind and o.read_kind != o.kind else "")
-            cells = [o.object_name, kind, o.activity, o.recorded_by or "", change_text(r, o) if r is not None else "",
-                     (r.findings.get(o.id, "") if r is not None else "")]
+            cells = [o.object_name, kind, o.activity, o.recorded_by or "", (r.findings.get(o.id, "") if r is not None else "")]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text or "")
                 if c != FINDING_COLUMN:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.records.setItem(i, c, item)
-        self.detail.setText(self._detail(r, records))
+        self.detail.setText(self._detail(r))
 
-    def _detail(self, r, records: list) -> str:
+    def _detail(self, r) -> str:
         if r is None:
             return ""
         lines = []
-        if r.kind == rv.IDENTIFY:
-            was = r.before.get(r.object_id) or {}
-            before = was.get("kind", "")
-            now = records[0].kind if records else ""
-            lines.append(self.tr("同定: {a} → {b}").format(a=before or "（なし）", b=now or "（なし）"))
-            if was.get("name") is not None:
-                lines.append(self.tr("名前: {a} → {b}").format(a=was["name"] or "（なし）", b=(records[0].object_name if records else "") or "（なし）"))
-            reads = sorted({read_kind_of(o) for o in records})
-            if reads:
-                lines.append(self.tr("判読の種別: {k}").format(k="・".join(reads)))
-            if r.basis:
-                lines.append(self.tr("根拠: {b}").format(b=r.basis))
-            if r.confidence:
-                lines.append(self.tr("確度: {c}").format(c=r.confidence))
         if r.check_notes:
             # (What 点検 keeps already starts 「点検: 」: not said twice.)
             notes = r.check_notes.replace("\n", " / ")
@@ -276,9 +237,6 @@ class ReviewDialog(QDialog):
         self.take_button.setEnabled(r is not None and decide and r.state == rv.WAITING)
         for b in (self.done_button, self.return_button, self.release_button):
             b.setEnabled(holding)
-        followed = reviews_superseded(self.reviews)
-        self.undo_button.setEnabled(r is not None and r.state == rv.RETURNED and r.kind in (rv.CORRECTION, rv.IDENTIFY)
-                                    and r.reviewed_by_self(self.dock.my_names()) and r.id not in followed)
         self.open_button.setEnabled(r is not None and bool(r.image_id))
         self.records.setEditTriggers(QAbstractItemView.EditTrigger.AllEditTriggers if holding
                                      else QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -286,7 +244,7 @@ class ReviewDialog(QDialog):
     def _ask_self(self, review) -> bool:
         answer = QMessageBox.question(
             self, self.tr("記録の確認"),
-            self.tr("自分の記録（直した記録・同定）の確認になる。確認者が本人だったことは確認の記録に残る。続けますか？"),
+            self.tr("自分の記録の確認になる。確認者が本人だったことは確認の記録に残る。続けますか？"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
 
@@ -340,11 +298,6 @@ class ReviewDialog(QDialog):
         r = self.chosen
         if r is not None:
             self._act(self.tr("確認をやめる"), lambda b: b.release_review(r), self.tr("確認待ちに戻した: {l}").format(l=r.label))
-
-    def undo(self) -> None:
-        r = self.chosen
-        if r is not None:
-            self._act(self.tr("変更前に戻す"), lambda b: b.undo_review(r), self.tr("変更前に戻した: {l}").format(l=r.label))
 
     def open_image(self) -> None:
         """「画像を開く」: the chosen review's image, the map on its first record there (its records not read yet: the image)."""

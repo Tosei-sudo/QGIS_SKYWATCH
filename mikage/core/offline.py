@@ -66,8 +66,6 @@ KINDS: dict[str, str] = {
     "request": "撮像依頼",
     #: Observation records whose save did not go through (core/obs/drafts.py): not read back over the store.
     "draft": "保存できなかった観測記録",
-    #: 確認の流れ's 訂正 made while offline (core/obs/review_flow.py): sent after the records they are of.
-    "review": "観測記録の訂正の確認",
 }
 #: The op of a draft that needs the person (someone else changed the record, or it is gone): not sent unless chosen.
 CHECK = "check"

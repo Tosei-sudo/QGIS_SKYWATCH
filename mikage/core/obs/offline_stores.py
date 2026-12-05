@@ -254,51 +254,7 @@ class OfflineObservationStore(_Waiting):
         looked at in the form (`keep_draft`) and sent from there. What cannot
         be sent (the server refused) stays waiting.
         """
-        try:
-            self._upload_records(report, keep_draft, now, only)
-        finally:
-            self._upload_reviews(report, only)
-
-    def keep_review_work(self, me: str, states: dict, pending: list, images: dict) -> None:
-        """
-        A 訂正 made while the server cannot be reached (review_flow.py
-        _keep_review_work): its records' 確認の状態 (`states`) and its review
-        (`pending`: put_corrections's, by `me`; `images`: {record id: (image
-        id, image name)}), kept to be sent after the records (_upload_reviews).
-        """
-        item = f"{me}:{now_ms()}:{len(self.work.pending(REVIEW, self.label))}"
-        title = "・".join(dict.fromkeys(name or image_id for image_id, name in images.values())) or "訂正"
-        self.work.keep(REVIEW, self.label, item, "save", {"me": me, "states": dict(states), "corrections": [list(p) for p in pending],
-                                                         "images": {k: list(v) for k, v in images.items()}}, title=title)
-
-    def _upload_reviews(self, report: UploadReport, only: Only) -> None:
-        """The 訂正 kept offline sent, once none of their records waits any more: states first, then the review."""
-        from .review_flow import put_corrections
-
-        waiting = chosen(self.work.pending(REVIEW, self.label), only)
-        if not waiting:
-            return
-        still = self.work.ids(self.kind, self.label)
-        reviews = getattr(self.inner, "reviews", None)
-        for p in waiting:
-            states = {str(k): str(v) for k, v in (p.data.get("states") or {}).items()}
-            pending = [tuple(x) for x in (p.data.get("corrections") or []) if isinstance(x, list) and len(x) == 3]
-            images = {str(k): tuple(v) for k, v in (p.data.get("images") or {}).items() if isinstance(v, list) and len(v) == 2}
-            if still & ({*states, *(x[0] for x in pending)}):
-                continue
-            try:
-                if states:
-                    self.inner.set_review_states(states)
-                if pending and reviews is not None:
-                    back = put_corrections(reviews, str(p.data.get("me") or ""), images, pending, now_ms())
-                    if back:
-                        self.inner.set_review_states(back)
-            except EsriError as error:
-                self.work.note(p, str(error))
-                report.kept.append(f"{KINDS_TEXT}（{self.label}）: {error}")
-                continue
-            self.work.drop(REVIEW, self.label, [p.item_id])
-            report.add(REVIEW, 1)
+        self._upload_records(report, keep_draft, now, only)
 
     def _upload_records(self, report: UploadReport, keep_draft: Callable[[Draft], None], now: Callable[[], int],
                         only: Only) -> None:
@@ -367,9 +323,6 @@ class OfflineObservationStore(_Waiting):
 
 
 KIND_NAME = "観測記録"
-#: The outbox kind of 訂正 kept offline (core/offline.py KINDS), and what it is called.
-REVIEW = "review"
-KINDS_TEXT = "観測記録の訂正の確認"
 
 
 def _form_values(o: Observation) -> dict[str, str]:

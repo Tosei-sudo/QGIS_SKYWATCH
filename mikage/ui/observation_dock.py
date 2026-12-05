@@ -956,10 +956,10 @@ class ObservationDock(
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
         # 同定 (tsudo 2026-12-05, 判読と同定): a kind changed here is what the thing was found out to be, written back on its
-        # records (each keeps its 判読の種別); why (根拠) and how sure (確度) are kept with it.
+        # records (each keeps its 判読の種別); why (根拠) and how sure (確度) go to the audit log with it (not reviewed).
         self.identify_basis = QLineEdit()
         self.identify_basis.setPlaceholderText(tr("例: 光学画像で艦番号を確認"))
-        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（同定の記録に残る）"))
+        self.identify_basis.setToolTip(tr("種別を変えたとき、そう分かった根拠（監査ログに残る）"))
         self.identify_confidence = QComboBox()
         self.identify_confidence.setToolTip(tr("同定の確度（記録ごとの判読の確度とは別）"))
         more.addRow(tr("同定の根拠"), self.identify_basis)
@@ -1150,6 +1150,7 @@ class ObservationDock(
             book = ObservationBook(s.records, s.areas, s.taxonomy, s.vocabulary, observer=lambda: self._observer_cache,
                                    prefs=obs_prefs.SettingsPrefs(), say=self.said.emit,
                                    drafts=OutboxDrafts(self.context.offline))
+            book.holds_image = self.holds_image
             self.books[s.label] = book
         return book
 
