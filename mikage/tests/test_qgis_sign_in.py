@@ -262,3 +262,54 @@ def test_the_portals_refusal_is_an_e203_and_the_next_requests_do_not_wait_for_it
     # Asked again a little later (the portal may be back).
     assert keeper._renew.isActive() and keeper._renew.remainingTime() > 60_000
     keeper.close()
+
+
+def test_what_opens_qgis_layers_at_start_waits_for_the_first_token_of_its_portal(port, monkeypatch):
+    # (2026-12-05: the settings file's Esri layers were opened at start before the token was in the authcfg: refused.)
+    windows = Windows()
+    started = threading.Event()
+
+    def slow(url, form=None, **kw):
+        started.set()
+        if url.endswith("/generateToken"):
+            threading.Event().wait(0.5)
+        return windows.ask(url, form, **kw)
+
+    monkeypatch.setattr(windows_auth, "available", lambda: True)
+    monkeypatch.setattr(windows_auth, "ask", slow)
+    portal = f"http://127.0.0.1:{port}/portal"
+    ours = f"http://127.0.0.1:{port}/arcgis/rest/services/S/FeatureServer/0"
+    context = Context({"signIn": [{"method": "iwa", "portal": portal}]})
+    keeper = sign_in_io.SignInKeeper(context)
+    context.configChanged.emit()
+    authcfg = settings.auth_for(ours)
+    seen = []
+    # Another host's layer (and none) needs no wait.
+    keeper.when_ready([f"http://localhost:{port}/arcgis/rest/services/S/FeatureServer/0"], lambda: seen.append("other"))
+    keeper.when_ready([], lambda: seen.append("none"))
+    assert seen == ["other", "none"]
+    # One on the portal's domains: once the token is in its authcfg (QGIS's own requests carry it).
+    keeper.when_ready([ours], lambda: seen.append(_headers_of(authcfg).get("X-Esri-Authorization")))
+    assert seen == ["other", "none"]
+    assert wait_for(lambda: len(seen) == 3)
+    assert started.is_set() and seen[2] == "Bearer T1"
+    # Afterwards (the token had): at once.
+    keeper.when_ready([ours], lambda: seen.append("later"))
+    assert seen[-1] == "later"
+    keeper.close()
+
+
+def test_a_token_that_cannot_be_had_does_not_hold_the_layers_back(port, monkeypatch):
+    def refused(url, form=None, **_kw):
+        raise EsriError(code="E203", detail="ポータルのトークン：401")
+
+    monkeypatch.setattr(windows_auth, "available", lambda: True)
+    monkeypatch.setattr(windows_auth, "ask", refused)
+    context = Context({"signIn": [{"method": "iwa", "portal": f"http://127.0.0.1:{port}/portal"}]})
+    keeper = sign_in_io.SignInKeeper(context)
+    context.configChanged.emit()
+    seen = []
+    keeper.when_ready([f"http://127.0.0.1:{port}/arcgis/rest/services/S/FeatureServer/0"], lambda: seen.append(1))
+    # They go on once the portal has said no (the server then says what it needs: E203 on the layer).
+    assert wait_for(lambda: seen == [1])
+    keeper.close()

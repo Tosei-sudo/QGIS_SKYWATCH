@@ -5,17 +5,28 @@ holding up the map), then added to the project in order, the first entry
 at the bottom; those with `visible: false` unchecked, those with
 `pinned: true` 「一番上に固定」. Entries that cannot be opened say why; the
 rest are added.
+
+An Esri layer named by its name is looked up in its service's list first,
+and one QGIS cannot open is asked again by the plugin's own client, to say
+why (no sign-in or right, the URL a service's, …). A feature layer named by
+its number gets its own name from the service.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Callable, Optional, Sequence
 
 from qgis.core import QgsMapLayer, QgsProject, QgsRasterLayer, QgsVectorLayer, QgsVectorTileLayer
 from qgis.PyQt.QtCore import QCoreApplication, QTimer
 
-from ..core.startup_layers import LayerSource, StartupLayer, layer_source, resolve_url
+from ..core import errors, sign_in
+from ..core.esri import EsriClient, EsriError
+from ..core.startup_layers import (
+    LayerSource, StartupLayer, esri_layer_id, esri_layer_problem, esri_lookup, esri_names, layer_source, resolve_url,
+)
 from . import pinned_layers, settings
-from .tasks import run_task
+from .network import qgis_transport
+from .tasks import error_text, run_task
 
 
 def make_layer(source: LayerSource) -> QgsMapLayer:
@@ -29,6 +40,67 @@ def make_layer(source: LayerSource) -> QgsMapLayer:
     return QgsRasterLayer(source.source, source.name, source.provider)
 
 
+def _client() -> EsriClient:
+    """The plugin's own client (the sign-in's token in its requests, the person's authcfg otherwise)."""
+    return EsriClient(qgis_transport(settings.auth_for), renew=sign_in.renew_for)
+
+
+def _said(error: EsriError) -> str:
+    """An Esri error for the message bar: its text and code, and the server's own words when it refused the request (no such layer, …)."""
+    shown = error_text(error)
+    words = error.detail.split("：", 1)[1].strip() if error.code == "E104" and "：" in error.detail else ""
+    return f"{shown}（{words}）" if words else shown
+
+
+def _why(layer: QgsMapLayer) -> str:
+    """What QGIS says of a layer it could not open: the layer's error, else its provider's ("" when neither says)."""
+    for error in (layer.error(), layer.dataProvider().error() if layer.dataProvider() is not None else None):
+        if error is not None and not error.isEmpty():
+            return error.summary()
+    return ""
+
+
+def _esri_why(client: EsriClient, url: str) -> str:
+    """
+    Why QGIS could not open an Esri layer, as the plugin's own request finds it:
+    the server's refusal (no sign-in, no right, no such layer), the URL a
+    service's; "" when the plugin reads it (QGIS's own request was refused).
+    """
+    try:
+        answer = client.ask(url)
+    except EsriError as error:
+        return _said(error)
+    problem = esri_layer_problem(answer)
+    if problem:
+        return problem
+    rule = sign_in.rule_for(url)
+    if rule is not None and rule.method in ("iwa", "saml"):
+        # The plugin's request had the sign-in, QGIS's own did not (its authentication configuration).
+        return str(errors.Failed(code="E204"))
+    return ""
+
+
+def _named(entry: StartupLayer, config_source: str, client: Callable[[], EsriClient]) -> tuple[Optional[StartupLayer], str]:
+    """
+    An Esri entry with its layer's number for the name it gives (looked up in
+    the service), and why it cannot be when it cannot; the entry as it is when
+    it needs no looking up.
+    """
+    service = esri_lookup(entry, config_source)
+    if service is None:
+        return entry, ""
+    try:
+        info = client().ask(service)
+    except EsriError as error:
+        return None, _said(error)
+    number = esri_layer_id(info, entry.layer)
+    if number is not None:
+        return replace(entry, layer=number), ""
+    names = esri_names(info)
+    there = f"（あるのは {'・'.join(names[:8])}{' ほか' if len(names) > 8 else ''}）" if names else ""
+    return None, f"サービスにこの名前のレイヤーなし{there}"
+
+
 def open_layers(entries: Sequence[StartupLayer], config_source: str, check: Optional[Callable[[], None]] = None,
                 ) -> tuple[list[tuple[QgsMapLayer, StartupLayer]], list[str]]:
     """
@@ -38,16 +110,34 @@ def open_layers(entries: Sequence[StartupLayer], config_source: str, check: Opti
     layers: list[tuple[QgsMapLayer, StartupLayer]] = []
     problems: list[str] = []
     main = QCoreApplication.instance().thread()
+    made: list[EsriClient] = []
+
+    def client() -> EsriClient:
+        if not made:
+            made.append(_client())
+        return made[0]
+
     for entry in entries:
         if check:
             check()
-        url = resolve_url(entry.url, config_source)
-        source = layer_source(entry, config_source, settings.auth_for(url))
+        opened, why = _named(entry, config_source, client)
+        if opened is None:
+            problems.append(f"{entry.layer}（{entry.type}）を開けない: {why}")
+            continue
+        url = resolve_url(opened.url, config_source)
+        source = layer_source(opened, config_source, settings.auth_for(url))
+        if opened is not entry:
+            source.name = entry.layer
         layer = make_layer(source)
         if not layer.isValid():
-            error = layer.error().summary() if layer.error() and not layer.error().isEmpty() else ""
+            error = (_esri_why(client(), source.url) if source.url else "") or _why(layer)
             problems.append(f"{source.name}（{entry.type}）を開けない" + (f": {error}" if error else ""))
             continue
+        if source.url and entry.layer.isdigit() and layer.dataProvider() is not None:
+            # Named by its number: the layer's own name in the service, as QGIS's browser shows it.
+            own = layer.dataProvider().layerMetadata().title()
+            if own:
+                layer.setName(own)
         if source.notes:
             problems.append(f"{source.name}: " + "・".join(source.notes))
         layer.moveToThread(main)

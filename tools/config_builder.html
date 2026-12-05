@@ -2318,12 +2318,13 @@ const SPEC = [
     { key: "defaultBaseMap", label: "起動時の背景地図", doc: "背景地図", help: "起動時に出す背景地図の id。",
       field: S("defaultBaseMap", "背景地図", () => (state.baseMaps ? state.baseMaps.map((b) => b && b.id).filter(Boolean) : K.defaultBaseMaps)) },
     { key: "layers", label: "起動時のレイヤー", doc: "起動時のレイヤー", help: "空のプロジェクトで起動したときに追加する（先頭がいちばん下）。",
-      field: I("layers", "レイヤー", [S("type", "種類", K.layerTypes, { req: true }), T("url", "URL・パス", { req: true }), T("layer", "レイヤー名", { help: "サービスのとき必須" }),
+      field: I("layers", "レイヤー", [S("type", "種類", K.layerTypes, { req: true }), T("url", "URL・パス", { req: true }), T("layer", "レイヤー名", { help: "サービスのとき必須。esri はレイヤー番号（…/FeatureServer/0 の 0）かサービスでのレイヤー名。URL が …/FeatureServer/0・…/MapServer・…/ImageServer なら省略可" }),
         T("matrixSet", "タイル行列（WMTS）"), T("format", "形式"), L("bbox", "範囲（西, 南, 東, 北）", { numbers: true }), T("filter", "絞り込み"),
         J("settings", "設定（esri）"), N("zmin", "最小ズーム"), N("zmax", "最大ズーム"),
         B("visible", "最初から表示（visible）", { help: "既定 true。false: 追加はするがレイヤーパネルのチェックを外しておく（チェックを入れるまで描かない）" }),
         B("pinned", "一番上に固定（pinned）", { help: "既定 false。true: レイヤーパネルの一番上に固定して追加する（右クリックの「一番上に固定」と同じ。新しいレイヤーはこの下に入る）" }), TZ, STZ],
-        { title: (it) => `${it.type || "?"} ${it.layer || it.url || ""}`, check: (it, at, p) => { if (it.type && it.type !== "cog" && it.type !== "file" && it.type !== "xyz" && !it.layer) p.push(`${at}: ${it.type} は layer が必要`); } }) },
+        { title: (it) => `${it.type || "?"} ${it.layer || it.url || ""}`, check: (it, at, p) => { if (it.type && it.type !== "cog" && it.type !== "file" && it.type !== "xyz" && !it.layer
+          && !(it.type === "esri" && /\/(FeatureServer|MapServer)\/\d+\/*$|\/(MapServer|ImageServer)\/*$/i.test((it.url || "").split("?")[0]))) p.push(`${at}: ${it.type} は layer が必要`); } }) },
     { key: "shapeReceiver", label: "外部から図形を受け取る（AutoMap など）", doc: "外部から図形を受け取るautomap-などshapereceiver", help: "AutoMap の「MIKAGE に送る」・リンク・この PC のプログラムから送られた図形を、レイヤーグループ「受け取った図形」に追加して地図を移動する。この PC の中（127.0.0.1）だけで待ち受ける。書かなければ有効（ポート 47631、ブラウザ拡張機能から受け取る）。",
       field: O("shapeReceiver", "受け取り", [
         B("enabled", "待ち受ける", { help: "既定 true" }),
