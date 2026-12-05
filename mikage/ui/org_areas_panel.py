@@ -19,6 +19,14 @@ before. 「地図に表示」 keeps the areas of interest as the layer 「共有
 種類 is picked from the settings' `namedAreas.kinds` (tsudo 2026-12-05), its
 English shown beside it and written on saving; 「種類の英語名をそろえる（n 件）…」
 writes it on the rows whose English differs (the list's English changed later).
+
+The chosen areas are selected on 「共有の関心地域」 and the form's shape drawn
+only while the tab is in view (tsudo 2026-12-05 「選択が残る」): the other tab
+or the dock closed takes them off the map (a selection the person made since
+is left) and lets go of the tab's map tools; they come back with the tab. The
+list's choice is kept while the narrowing hides its rows, and QGIS's vertex
+tool, taken for 「頂点を編集」, gives the map back to the tool in use before
+when the editing ends (its selected vertices stayed on the map).
 """
 from __future__ import annotations
 
@@ -27,6 +35,7 @@ from typing import Callable, Optional
 
 from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDateTime, Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor, QFont
 from qgis.PyQt.QtWidgets import (
@@ -44,7 +53,9 @@ from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
 from ..qgis_io.geometry import from_wgs84, shape_of, shape_rings, to_wgs84
-from ..qgis_io.org_areas_io import OrgAreaBook, box_of, geometry_of, layer_of, remove_layer, select_on_map, show_layer
+from ..qgis_io.org_areas_io import (
+    OrgAreaBook, box_of, geometry_of, layer_of, remove_layer, select_on_map, show_layer, unselect_on_map,
+)
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
 from .docks import ask_no, plain_label, plain_tip
@@ -100,6 +111,11 @@ class OrgAreasPanel(QWidget):
         self._removing = False
         self._tool_for: Optional[str] = None
         self._edit_layer: Optional[QgsVectorLayer] = None
+        #: QGIS's vertex tool taken for 「頂点を編集」 and the tool in use before it (given the map back when the editing ends).
+        self._vertex_tool = None
+        self._tool_before = None
+        #: The list's choice (keys), kept while the narrowing hides its rows (they are chosen again when shown).
+        self._chosen_keys: list[str] = []
         self.group_names: list[str] = []
         self._groups_asked = False
         self._ledger_asked = False
@@ -542,10 +558,13 @@ class OrgAreasPanel(QWidget):
             return True
         return self.shape_changed or not _same(d, saved)
 
-    def _show_shape(self) -> None:
+    def _show_shape(self, shown: bool = False) -> None:
+        """The form's shape as a dashed line on the map, while the tab is in view (`shown`: it is being brought up)."""
         d = self.draft
         self.shape.setText(self.tr(d.shape_text()) if d is not None else "")
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
+        if not (shown or self.isVisible()):
+            return
         if d is None or not d.has_shape or (not self.shape_changed and layer_of() is not None and d.is_interest):
             return
         g = geometry_of(d)
@@ -593,6 +612,7 @@ class OrgAreasPanel(QWidget):
             self.note.setText(self.tr("共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
         else:
             self._note()
+        self._unchoose()
         self._clear_form()
         self.render()
         if s is not None and self.isVisible():
@@ -618,15 +638,43 @@ class OrgAreasPanel(QWidget):
         self.note.setText("。".join(parts))
 
     def shown_now(self) -> None:
-        """The tab came into view: read when not read yet."""
+        """The tab came into view: read when not read yet; the chosen areas and the form's shape on the map again."""
         self._ledger_asked = False
         self.book.want()
         self._want_groups()
         self.render()
+        marked = self._marked()
+        if marked:
+            select_on_map(marked)
+        self._show_shape(shown=True)
+
+    def hidden_now(self) -> None:
+        """
+        The tab out of view (the other tab chosen or the dock closed): the
+        tab's map tools let go and its marks taken off the map (the chosen
+        areas' selection, when it is still theirs, and the form's shape); the
+        form and the list's choice stay for when it is shown again. 「頂点を編集」
+        goes on (its copy is a layer of its own).
+        """
+        self._use_tool(None)
+        unselect_on_map(self._marked())
+        self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
+
+    def _marked(self) -> list[str]:
+        """The areas selected on the map: the list's choice; nothing chosen, the saved area in the form (its row hidden by the narrowing)."""
+        if self._chosen_keys:
+            return list(self._chosen_keys)
+        saved = self._saved(self.draft)
+        return [saved.key] if saved is not None else []
+
+    def _mark_on_map(self) -> None:
+        """The chosen areas selected on 「共有の関心地域」, while the tab is in view."""
+        if self.isVisible():
+            select_on_map(self._marked())
 
     def _book_changed(self) -> None:
-        if self.draft is not None and self.draft.oid is not None and self.book.areas is not None and self.book.find(self.draft.key) is None:
-            self._clear_form()  # gone meanwhile
+        if self.draft is not None and self.draft.oid is not None and self.book.areas is not None and self._saved(self.draft) is None:
+            self._clear_form()  # gone meanwhile (found by its object id: its 管理番号 may be the one being typed)
         self._note()
         self._fill_choices()
         self.render()
@@ -678,7 +726,10 @@ class OrgAreasPanel(QWidget):
 
     def render(self) -> None:
         book = self.book
-        keep = {a.key for a in self.chosen()}
+        # The list's choice chosen again, also rows the narrowing hid a moment ago (nothing chosen: the saved area in the
+        # form, so its row comes back chosen; tsudo 2026-12-05 「選択が残る」: the form and the map kept it, the list not).
+        self._chosen_keys = [k for k in self._chosen_keys if book.find(k) is not None]
+        keep = set(self._marked())
         self._fill_countries()
         show, way, country = self.show_select.currentData(), self.way_select.currentData(), self.country_select.currentData() or ""
         self.shown = [a for a in book.areas or [] if self._wanted(a, show, country)]
@@ -868,7 +919,7 @@ class OrgAreasPanel(QWidget):
 
     def _chosen_changed(self) -> None:
         chosen = self.chosen()
-        select_on_map([a.key for a in chosen])
+        self._chosen_keys = [a.key for a in chosen]
         if self._editing_vertices():
             # The form stays on the area being edited (its copy is not dropped by a click in the list).
             if self.draft is not None and any(a.key != self.draft.key for a in chosen):
@@ -878,7 +929,13 @@ class OrgAreasPanel(QWidget):
             self._fill(replace(chosen[0]))
         elif self.draft is not None and self.draft.oid is not None and not chosen:
             self._clear_form()
+        self._mark_on_map()
         self._update_buttons()
+
+    def _unchoose(self) -> None:
+        """Nothing chosen in the list (also no row the narrowing hides)."""
+        self._chosen_keys = []
+        self.tree.clearSelection()
 
     # ---- 撮像依頼 (the requests made from the areas) ------------------------------------------------
 
@@ -970,14 +1027,19 @@ class OrgAreasPanel(QWidget):
 
         def done(saved: OrgArea) -> None:
             self._saving = False
-            self.draft = None
-            self.shape_changed = False
-            self.render()
-            self.choose(saved.key)
-            kept = self.book.find(saved.key)
-            if kept is not None:
-                self._fill(replace(kept))
-            self._show_shape()
+            if self.draft is d:
+                self.draft = None
+                self.shape_changed = False
+                self.render()
+                self.choose(saved.key)
+                kept = self.book.find(saved.key)
+                if kept is not None:
+                    self._fill(replace(kept))
+                self._show_shape()
+            else:
+                # Another area chosen (or the form typed in) while it was saved: the list and the form left as they are
+                # (the list jumped back to the saved one, tsudo 2026-12-05 「選択が残る」).
+                self.render()
             numbered = not d.id and saved.id
             text = self.tr("「{name}」を保存").format(name=saved.name) + (
                 self.tr("（管理番号 {id}）").format(id=saved.id) if numbered else "")
@@ -1006,7 +1068,7 @@ class OrgAreasPanel(QWidget):
         self._end_vertex_edit(keep=False)
         self._use_tool(None)
         d = self.draft
-        saved = self.book.find(d.key) if d is not None and d.oid is not None else None
+        saved = self._saved(d)  # (by its object id: its 管理番号 may be the one typed)
         if saved is None:
             self._clear_form()
             self.say(self.tr("新しい地域を取り消し") if d is not None else "")
@@ -1017,8 +1079,9 @@ class OrgAreasPanel(QWidget):
         """A new area in the form (as from a person's own area: 「共有の地域にする…」), waiting for its name and save."""
         if self.settings is None:
             return
-        self.tree.clearSelection()
+        self._unchoose()
         self._fill(OrgArea(name=name, use=USE_INTEREST, rings=rings, color=color, note=note), shape_changed=True)
+        self._mark_on_map()
         self.say(self.tr("カテゴリーなどを入れて保存（管理番号は空なら自動で付番）"))
 
     def number_blanks(self, ask: bool = True) -> None:
@@ -1281,7 +1344,9 @@ class OrgAreasPanel(QWidget):
         self.iface.setActiveLayer(layer)
         action = getattr(self.iface, "actionVertexTool", None)
         if callable(action) and action() is not None:
+            before = self.canvas.mapTool()
             action().trigger()
+            self._vertex_tool, self._tool_before = self.canvas.mapTool(), before
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         # QGIS's vertex tool moves click, click (a drag draws a box that picks vertices).
         self.say(self.tr("頂点はクリックで掴んで移動先でクリック・辺をダブルクリックで追加・選んで Delete で削除・Ctrl+Z で戻す。"
@@ -1295,6 +1360,8 @@ class OrgAreasPanel(QWidget):
         layer, self._edit_layer = self._edit_layer, None
         if layer is None:
             return False
+        # Before the copy goes: QGIS's vertex tool would keep the vertices it selected on it on the map.
+        self._let_go_vertex_tool()
         moved = False
         try:
             if keep and self.draft is not None:
@@ -1315,6 +1382,34 @@ class OrgAreasPanel(QWidget):
         self._show_shape()
         self._update_buttons()
         return moved
+
+    def _let_go_vertex_tool(self) -> None:
+        """
+        QGIS's vertex tool, taken for 「頂点を編集」, off the map when it is still
+        the map's tool: the tool in use before back (QGIS's pan when that was
+        none or one of the plugin's). Turned off, it lets go of the vertices it
+        selected (and of its vertex editor); the tool was in use already: off
+        and on again.
+        """
+        tool, before = self._vertex_tool, self._tool_before
+        self._vertex_tool = self._tool_before = None
+        if tool is None or sip.isdeleted(tool) or self.canvas.mapTool() is not tool:
+            return  # another tool taken meanwhile
+        if before is tool:
+            self.canvas.unsetMapTool(tool)
+            self.canvas.setMapTool(tool)
+            return
+        if before is not None and not sip.isdeleted(before) and not map_tools.is_ours(before):
+            try:
+                self.canvas.setMapTool(before)
+                return
+            except RuntimeError:  # gone with its plugin
+                pass
+        pan = getattr(self.iface, "actionPan", None)
+        if callable(pan) and pan() is not None:
+            pan().trigger()
+        else:
+            self.canvas.unsetMapTool(tool)
 
     # ---- moving, the map -----------------------------------------------------------------------
 
@@ -1360,7 +1455,7 @@ class OrgAreasPanel(QWidget):
         project = QgsProject.instance()
         clean = not project.isDirty()
         show_layer(self.book)
-        select_on_map([a.key for a in self.chosen()])
+        self._mark_on_map()  # (filled again: the selection went with the old features)
         if auto and clean:
             from ..qgis_io.startup_layers import leave_unchanged
             leave_unchanged()

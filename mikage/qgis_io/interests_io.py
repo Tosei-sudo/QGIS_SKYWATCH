@@ -291,7 +291,9 @@ def show_layers(items: Sequence[Interest], settings: InterestSettings, project: 
 
 
 def fill(layer: QgsVectorLayer, items: Sequence[Interest]) -> dict[str, int]:
-    """The layer's features made the items (its feature ids by item id)."""
+    """The layer's features made the items (its feature ids by item id; the selection goes with the old features)."""
+    # (Their ids are not used again: a selection kept would count features that are gone.)
+    layer.removeSelection()
     provider = layer.dataProvider()
     provider.truncate()
     features = []
@@ -323,6 +325,14 @@ def select_on_map(item_ids: Sequence[str], project: Optional[QgsProject] = None)
     wanted = set(item_ids)
     for layer in layers_of(project).values():
         layer.selectByIds([f.id() for f in layer.getFeatures() if f["id"] in wanted])
+
+
+def unselect_on_map(item_ids: Sequence[str], project: Optional[QgsProject] = None) -> None:
+    """The selection taken off the layers where it is just the items (what the dock selected); one the person made since is left."""
+    wanted = set(item_ids)
+    for layer in layers_of(project).values():
+        if layer.selectedFeatureCount() and {f["id"] for f in layer.getSelectedFeatures()} <= wanted:
+            layer.removeSelection()
 
 
 def box_of(items: Sequence[Interest]) -> Optional[QgsRectangle]:
