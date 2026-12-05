@@ -22,7 +22,7 @@ def plugin_constants() -> dict:
     )
     from mikage.core.ai import model_config, transfer
     from mikage.core.catalog import config as catalog_config
-    from mikage.core.enhance import pipeline
+    from mikage.core.enhance import ops as enhance_ops, pipeline
     from mikage.core.obs import export as obs_export
     from mikage.core.obs import alerts, assignments, continuation, glossary, handover, model as obs_model, self_check
     from mikage.core.obs import areas as obs_areas
@@ -149,6 +149,9 @@ def plugin_constants() -> dict:
         "buildingStates": list(buildings.STATES),
         "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],
         "assignmentModes": list(assignments.MODES),
+        "specUses": list(obs_taxonomy.SPEC_USES),
+        "satelliteDefaults": dict(satellites.BUILT_IN_DEFAULTS),
+        "enhanceOps": {op: {"params": {k: dict(v) for k, v in info["params"].items()}, "value": info["value"]} for op, info in enhance_ops.OP_INFO.items()},
     }
 
 
