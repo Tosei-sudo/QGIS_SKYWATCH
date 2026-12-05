@@ -64,6 +64,8 @@ def test_completing_queues_the_area_and_a_review_is_sent_back(bare, tmp_path):
     assert wait_for(lambda: dialog.table.rowCount() == 1)
     dialog.table.selectRow(0)
     assert wait_for(lambda: dialog.records.rowCount() == 1 and dialog.records.item(0, 0).text() == "あおば")
+    # What 点検 said, once (it was 「点検: 点検: 注意なし」).
+    assert "点検: 注意なし" in dialog.detail.text() and "点検: 点検" not in dialog.detail.text()
     assert dialog.take_button.isEnabled() and not dialog.done_button.isEnabled()
     # One's own work: asked first (tsudo 2026-12-05: 同じ人でも注意付きで).
     asked = []
