@@ -356,7 +356,7 @@ def flow_obs():
     # 4 クリック記録: the image is taken (分担) first.
     obs.record_button.setChecked(True)
     yield lambda: obs.active
-    yield lambda: obs.assignment_bar.read_at > 0 and obs.assignment_bar.done_button.isVisible()
+    yield lambda: obs.assignment_bar.read_at > 0 and obs.assignment_bar.check_button.isVisible()
     yield 500
     quiet_bar()
     shoot(path("obs-10-record"), obs, marks=[(obs.record_button, "1"), (obs.assignment_bar.label, "2")],
