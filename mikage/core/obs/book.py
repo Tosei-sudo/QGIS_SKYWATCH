@@ -1,9 +1,9 @@
 """
 The observations of one store as the viewer's panel works them
-(observation-panel.ts), without the screen: the records, the checked areas
-and the classification read from the stores, the images stepped through in
-time order, and every change — a new record, carried over, gone, changed,
-deleted, brought back, renamed, merged; an area checked; a class added,
+(observation-panel.ts), without the screen: the records, the areas (不可範囲,
+誤検出) and the classification read from the stores, the images stepped
+through in time order, and every change — a new record, carried over, gone,
+changed, deleted, brought back, renamed, merged; a 不可範囲 drawn; a class added,
 renamed, moved or removed (the records under it follow) — written to the
 store and then to the lists here.
 
@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from .ai_origin import AiOrigin, of_layer_run
-from .areas import CheckedArea, area_contains, area_label, box_ring, covering_areas, new_area_id
+from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
@@ -145,6 +145,12 @@ def _same(a: Optional[Observation], b: Observation) -> bool:
 def _width_of(entry: Any) -> Optional[float]:
     """An entry's width, when it has one (entries made before widths have none)."""
     return getattr(entry, "width", None)
+
+
+def _areas_word(areas: Iterable[ObsArea]) -> str:
+    """What some areas are called together: 「不可範囲」, 「誤検出」, or 「不可範囲・誤検出」 when both."""
+    kinds = {"不可範囲" if a.unseen else "誤検出" for a in areas}
+    return "・".join(k for k in ("不可範囲", "誤検出") if k in kinds) or "不可範囲"
 
 
 def _error_text(error: Exception) -> str:
@@ -303,7 +309,7 @@ class ObservationBook(ReviewFlowPart):
         self.lock = threading.RLock()
         #: Every record and area (deleted ones too).
         self.records: list[Observation] = []
-        self.areas: list[CheckedArea] = []
+        self.areas: list[ObsArea] = []
         self._taxonomy: list[Taxon] = with_ids(vocabulary.taxonomy)
         #: The classes by kind and id, and the individuals' ids by name, of the classification they were made of (_class_index).
         self._classes_index: tuple = (None, None, None)
@@ -342,7 +348,7 @@ class ObservationBook(ReviewFlowPart):
         #: A send of what is held is asked for already (ask_send).
         self._send_asked = False
         #: Checked areas shown and not taken by the store yet (by id; hold_area, send_area).
-        self._areas_sending: dict[str, CheckedArea] = {}
+        self._areas_sending: dict[str, ObsArea] = {}
         #: The records a refresh found changed (by someone else): a form opened on one before is not saved over it.
         self.changed_by_others: set[str] = set()
         #: A shared store (Esri) is read only as needed (scope.py, 2026-11-18): the records around the images recorded on
@@ -392,7 +398,7 @@ class ObservationBook(ReviewFlowPart):
             areas = self.area_store.load()
         except Exception as error:  # noqa: BLE001
             areas = []
-            message = f"{self.area_store.label} から確認範囲の取得に失敗: {_error_text(error)}"
+            message = f"{self.area_store.label} から不可範囲の取得に失敗: {_error_text(error)}"
         try:
             records = self.store.load()
             text = f"{self.store.label}: {len(living(records))} 件の記録、{len(flows(records))} のモノ"
@@ -405,17 +411,16 @@ class ObservationBook(ReviewFlowPart):
                 self._read_at = started
             self.areas = self._with_areas_sending(areas)
             self.loaded = True
-        self._fill_local_ids(records, areas)
+        self._fill_local_ids(records)
         return self._say(message or text)
 
-    def _fill_local_ids(self, records: list[Observation], areas: list[CheckedArea]) -> None:
-        """A store on this computer: its records and areas (as read, before _resolved) given their 分類 ID and 個体 ID (and
+    def _fill_local_ids(self, records: list[Observation]) -> None:
+        """A store on this computer: its records (as read, before _resolved) given their 分類 ID and 個体 ID (and
         old paths made the classes' now) as soon as read, quietly (「記録の種別をそろえる」 without asking: the person's own records)."""
-        if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)) \
-                or not callable(getattr(self.area_store, "relabel", None)):
+        if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)):
             return
         plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in records],
-                         [ClassMark(a.id, a.kind, a.class_id) for a in areas], self._taxonomy, self.known_fields(), self._kept_member_ids())
+                         self._taxonomy, self.known_fields(), self._kept_member_ids())
         if plan.changed:
             self.sync_classes(plan, quiet=True)
 
@@ -436,7 +441,7 @@ class ObservationBook(ReviewFlowPart):
             except Exception as error:  # noqa: BLE001 (each told as before)
                 return None, error
 
-        # The classes, the records around the image and its checked areas do not need each other: read at once.
+        # The classes, the records around the image and its 不可範囲 do not need each other: read at once.
         _, (records, failed), (areas, areas_failed) = read_together(
             self._read_classes,
             lambda: caught(lambda: self.store.load_around([self._around_key(i) for i in wanted]) if wanted else []),
@@ -450,7 +455,7 @@ class ObservationBook(ReviewFlowPart):
         message = ""
         if areas_failed is not None:
             areas = []
-            message = f"{self.area_store.label} から確認範囲の取得に失敗: {_error_text(areas_failed)}"
+            message = f"{self.area_store.label} から不可範囲の取得に失敗: {_error_text(areas_failed)}"
         with self.lock:
             self.records = self._with_sending(records)
             self.areas = self._with_areas_sending(areas)
@@ -469,7 +474,7 @@ class ObservationBook(ReviewFlowPart):
         box = tuple(grown(image.box, self.vocabulary.match_radius)) if image.box else None
         return (image.id, box, image.time)
 
-    def _find_areas(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[CheckedArea]:
+    def _find_areas(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
         find_ = getattr(self.area_store, "find", None)
         if find_ is None:
             from .stores import area_in
@@ -491,7 +496,7 @@ class ObservationBook(ReviewFlowPart):
     def read_around(self, image_id: Optional[str] = None) -> Optional[str]:
         """
         Reads the records around the image recorded now (or the open one of `image_id`;
-        EsriObservationStore.load_around), and its checked areas, when not read yet;
+        EsriObservationStore.load_around), and its 不可範囲, when not read yet;
         merged into those read before. What is said, None when nothing was read.
         """
         image = self._image(image_id)
@@ -506,7 +511,7 @@ class ObservationBook(ReviewFlowPart):
         self._around_failed.pop(image.id, None)
         with self.lock:
             self.records = self._with_sending(merged(self.records, records))
-            self.areas = merged(self.areas, self._resolved_areas(areas))
+            self.areas = merged(self.areas, areas)
             self._around[image.id] = self._around_key(image)
         here = sum(1 for o in records if o.image_id == image.id and o.deleted_at is None)
         return self._say(f"{self.store.label}: この画像 {here} 件、まわりの記録 {len(living(records)) - here} 件")
@@ -532,8 +537,8 @@ class ObservationBook(ReviewFlowPart):
             self.records = self._with_sending(merged(self.records, found))
         return found
 
-    def fetch_areas(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[CheckedArea]:
-        """The checked areas of some images or a period (as fetch)."""
+    def fetch_areas(self, image_ids: Sequence[str] = (), start: Optional[float] = None, end: Optional[float] = None) -> list[ObsArea]:
+        """The areas (不可範囲・誤検出) of some images or a period (as fetch)."""
         from .stores import area_in
 
         if not self.scoped:
@@ -541,7 +546,7 @@ class ObservationBook(ReviewFlowPart):
                 self.reload()
             with self.lock:
                 return [a for a in self.areas if area_in(a, image_ids, start, end)]
-        found = self._resolved_areas(self._find_areas(image_ids, start, end))
+        found = self._find_areas(image_ids, start, end)
         with self.lock:
             self.areas = merged(self.areas, found)
         return found
@@ -650,7 +655,6 @@ class ObservationBook(ReviewFlowPart):
             self._classes = CLASSES_READ
             # Records read before with a path renamed since (by someone else): read as their classes' now.
             self.records = self._resolved(self.records)
-            self.areas = self._resolved_areas(self.areas)
 
     def flows(self) -> list[ObjectFlow]:
         """Every thing's flow."""
@@ -873,7 +877,7 @@ class ObservationBook(ReviewFlowPart):
     def set_image_satellite(self, name: str) -> list[Observation]:
         """
         衛星名 of the image recorded now, typed (for one that does not say): its
-        records and checked areas made without it get it (as 撮像日時の入力 does).
+        records and areas (不可範囲・誤検出) made without it get it (as 撮像日時の入力 does).
         """
         entry = self.current
         name = clean_satellite(name)
@@ -894,7 +898,7 @@ class ObservationBook(ReviewFlowPart):
             try:
                 self.area_store.save(areas)
             except Exception as error:  # noqa: BLE001 (said; the records still get it)
-                self._say(f"{self.area_store.label} への確認範囲の保存に失敗: {_error_text(error)}")
+                self._say(f"{self.area_store.label} への{_areas_word(areas)}の保存に失敗: {_error_text(error)}")
             else:
                 kept = {a.id: a for a in self._kept_areas(areas)}
                 with self.lock:
@@ -902,7 +906,7 @@ class ObservationBook(ReviewFlowPart):
         if unnamed:
             self._save_records(unnamed, f"{len(unnamed)} 件の記録に衛星名「{name}」を入力")
         else:
-            self._say(f"衛星名「{name}」を入力" + (f"（確認範囲 {len(areas)} 件）" if areas else ""))
+            self._say(f"衛星名「{name}」を入力" + (f"（{_areas_word(areas)} {len(areas)} 件）" if areas else ""))
         return unnamed
 
     def inside(self) -> Optional[Callable[[float, float], bool]]:
@@ -995,7 +999,7 @@ class ObservationBook(ReviewFlowPart):
         自動位置補正 on this image: (the things where they stood in the images
         before, each once with the image it stood there in: the records
         carried into this one (継続・すべて継続, present) and the things that
-        may still be here (白抜きの印) but in a checked or unseen area; the
+        may still be here (白抜きの印) but in a 不可範囲; the
         records placed on this image by hand (clicked, moved; not carried):
         they lie on the picture, so they move with it if the person says).
         """
@@ -1011,7 +1015,7 @@ class ObservationBook(ReviewFlowPart):
                 things.append((o, source[o.id]))
                 seen.add(o.object_id)
         carried = self.carried()
-        left = {id(c) for c in self.inside_carried(carried)} | {id(c) for c in self.unseen_carried(carried)}
+        left = {id(c) for c in self.unseen_carried(carried)}
         for c in carried:
             if id(c) not in left and c.source.present and c.source.object_id not in seen:
                 things.append((c.source, c.source.image_id))
@@ -1019,32 +1023,20 @@ class ObservationBook(ReviewFlowPart):
         placed = [o for o in here if o.id not in source]
         return things, placed
 
-    def inside_carried(self, carried: Optional[list[CarryOver]] = None) -> list[CarryOver]:
-        """
-        The carried-over things that lie in one of this image's checked areas (so were not there),
-        but in a 不可範囲 (which could not be looked at).
-        """
-        image = self.current
-        if image is None:
-            return []
-        carried = self.carried() if carried is None else carried
-        hidden = {id(c) for c in self.unseen_carried(carried)}
-        return [c for c in carried if id(c) not in hidden and covering_areas(self.areas, image.id, c.source.lon, c.source.lat, c.source.kind)]
-
     def unseen_carried(self, carried: Optional[list[CarryOver]] = None) -> list[CarryOver]:
         """The carried-over things that lie in one of this image's 不可範囲 (could not be seen there)."""
         image = self.current
         if image is None or not any(a.unseen and a.deleted_at is None and a.image_id == image.id for a in self.areas):
             return []
         carried = self.carried() if carried is None else carried
-        return [c for c in carried if covering_areas(self.areas, image.id, c.source.lon, c.source.lat, c.source.kind, unseen=True)]
+        return [c for c in carried if covering_areas(self.areas, image.id, c.source.lon, c.source.lat)]
 
     def unseen_reason_at(self, lon: float, lat: float, image: Optional[str] = None) -> str:
         """Why a place could not be seen in this image (or `image`): the reason of the latest 不可範囲 over it, '' when none is."""
         info = self._image(image)
         if info is None:
             return ""
-        over = covering_areas(self.areas, info.id, lon, lat, "", unseen=True)
+        over = covering_areas(self.areas, info.id, lon, lat)
         return max(over, key=lambda a: a.created_at).unseen if over else ""
 
     def keeps_building(self) -> bool:
@@ -1086,7 +1078,7 @@ class ObservationBook(ReviewFlowPart):
 
     def ai_missing(self, areas: bool = False, ask: bool = False) -> list[str]:
         """
-        The AI columns (SOURCE, AI_LAYER…, 2026-11-27) the store's layer (`areas`: the checked areas') lacks: no AI result
+        The AI columns (SOURCE, AI_LAYER…, 2026-11-27) the store's layer (`areas`: the 誤検出') lacks: no AI result
         is recorded there, nor one as wrong. [] for a local store; an Esri layer's as read (`ask`: asked first, as a save
         would, off the screen's thread), else [].
         """
@@ -1206,8 +1198,8 @@ class ObservationBook(ReviewFlowPart):
         except Exception:  # noqa: BLE001 (as they are)
             return rows
 
-    def _kept_areas(self, areas: list[CheckedArea]) -> list[CheckedArea]:
-        """The checked areas as the store keeps them (an Esri layer without SATELLITE: none)."""
+    def _kept_areas(self, areas: list[ObsArea]) -> list[ObsArea]:
+        """The areas as the store keeps them (an Esri layer without SATELLITE: none)."""
         as_kept = getattr(self.area_store, "as_kept", None)
         try:
             return as_kept(areas) if callable(as_kept) else areas
@@ -1503,7 +1495,7 @@ class ObservationBook(ReviewFlowPart):
                   c.source.id, now_ms(), "送信中")
         return self._hold(record, d, "", None, f"{record.object_name} を{'継続' if present else '消失'}として記録")
 
-    def hold_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, area: Optional[CheckedArea] = None) -> list[Held]:
+    def hold_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, area: Optional[ObsArea] = None) -> list[Held]:
         """
         As mark_unseen, held as hold_carry is: the things carried over into a
         不可範囲 (`area`: that one only, being sent) listed 不可 at once (送信中),
@@ -1512,7 +1504,7 @@ class ObservationBook(ReviewFlowPart):
         """
         image = self.current
         rows = [c for c in self.unseen_carried() if (only is None or only(c)) and (
-            area is None or covering_areas([area], image.id, c.source.lon, c.source.lat, "", unseen=True))] if image is not None else []
+            area is None or covering_areas([area], image.id, c.source.lon, c.source.lat))] if image is not None else []
         if image is None or not rows:
             return []
         now = now_ms()
@@ -2015,7 +2007,7 @@ class ObservationBook(ReviewFlowPart):
 
     def clear(self, deleted_only: bool = False) -> Optional[tuple[int, int]]:
         """
-        Removes the records and checked areas for good, with the images listed
+        Removes the records and areas (不可範囲・誤検出) for good, with the images listed
         without their file (only the deleted records and areas when asked);
         how many records and areas, None when the store cannot.
         """
@@ -2039,7 +2031,7 @@ class ObservationBook(ReviewFlowPart):
                 self._save_listed()
                 self._order()
         what = "削除済みの" if deleted_only else ""
-        self._say(f"{self.store.label} の{what}記録 {records} 件・確認範囲 {areas} 件を消去")
+        self._say(f"{self.store.label} の{what}記録 {records} 件・不可範囲など {areas} 件を消去")
         return records, areas
 
     def read_whole(self, object_ids: Iterable[str]) -> bool:
@@ -2118,27 +2110,25 @@ class ObservationBook(ReviewFlowPart):
 
     def carry_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
         """
-        Records every carried-over thing as still there in this image (but those in a checked area, which were not);
-        with `only`, just the ones it keeps (those the list shows).
+        Records every carried-over thing as still there in this image (but those in a 不可範囲, which could not be
+        seen); with `only`, just the ones it keeps (those the list shows).
         """
         image = self.current
         self.find_gaps()
         carried = [c for c in self.carried() if only is None or only(c)]
-        inside = self.inside_carried(carried)
         hidden = self.unseen_carried(carried)
-        rows = [c for c in carried if c not in inside and c not in hidden]
+        rows = [c for c in carried if c not in hidden]
         if image is None or not rows:
             return []
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now) for c in rows)
-        left = [f"確認範囲内の {len(inside)} 件"] * bool(inside) + [f"不可範囲内の {len(hidden)} 件"] * bool(hidden)
-        note = f"（{'・'.join(left)}を除く）" if left else ""
+        note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
         return self._save_records(made, f"{len(made)} のモノを継続として記録{note}") or []
 
     def absent_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
         """
-        Records every carried-over thing as gone in this image (those in a checked area too, but
-        those in a 不可範囲: what could not be seen is not 消失); with `only`, just the ones it
+        Records every carried-over thing as gone in this image (but those in a 不可範囲: what could
+        not be seen is not 消失); with `only`, just the ones it
         keeps (those the list shows).
         """
         image = self.current
@@ -2152,16 +2142,6 @@ class ObservationBook(ReviewFlowPart):
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
         note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
         return self._save_records(made, f"{len(made)} のモノを消失として記録{note}") or []
-
-    def absent_inside(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
-        """Records the things carried over into a checked area as gone in this image (with `only`, just the ones it keeps)."""
-        image = self.current
-        rows = [c for c in self.inside_carried() if only is None or only(c)]
-        if image is None or not rows:
-            return []
-        now = now_ms()
-        made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
-        return self._save_records(made, f"{len(made)} のモノを消失として記録（確認範囲内）") or []
 
     def mark_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, quiet: bool = False) -> list[Observation]:
         """
@@ -2178,32 +2158,31 @@ class ObservationBook(ReviewFlowPart):
         saved = self._save_records(made, "" if quiet else f"{len(made)} のモノを不可として記録（不可範囲内）")
         return saved or []
 
-    # ---- checked areas -------------------------------------------------
+    # ---- 不可範囲・誤検出 ------------------------------------------------
 
-    def add_area(self, ring: Sequence[Sequence[float]], kind: str = "", note: str = "", image: Optional[str] = None,
-                 unseen: str = "") -> Optional[CheckedArea]:
+    def add_area(self, ring: Sequence[Sequence[float]], unseen: str = UNSEEN, note: str = "", image: Optional[str] = None) -> Optional[ObsArea]:
         """
-        Records a checked area on an image (this one unless given): its outline (longitude / latitude), the kind looked for ('' all).
-        `unseen`: a 不可範囲 instead (why: 雲・霞…), of every kind; the things carried over into it on this image are
-        recorded 不可 at once (tsudo 2026-11-19, 案A).
+        Records a 不可範囲 on an image (this one unless given): its outline (longitude / latitude) and why it could not
+        be looked at (`unseen`: 雲・霞…); the things carried over into it on this image are recorded 不可 at once
+        (tsudo 2026-11-19, 案A).
         """
-        area = self._new_area(ring, kind, note, image, unseen)
+        area = self._new_area(ring, unseen, note, image)
         if area is None:
             return None
         try:
             self._send_areas([area])
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.area_store.label} への{'不可範囲' if area.unseen else '確認範囲'}の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {_error_text(error)}")
             return None
         area = self._kept_areas([area])[0]
         with self.lock:
             self.areas = [*self.areas, area]
         return self._area_recorded(area)
 
-    def _new_area(self, ring: Sequence[Sequence[float]], kind: str, note: str, image: Optional[str], unseen: str) -> Optional[CheckedArea]:
-        """A checked area made (as add_area takes it), not saved; None (said) when it cannot be."""
-        unseen = unseen.strip()
-        if unseen and not self.keeps_unseen_areas():
+    def _new_area(self, ring: Sequence[Sequence[float]], unseen: str, note: str, image: Optional[str]) -> Optional[ObsArea]:
+        """A 不可範囲 made (as add_area takes it), not saved; None (said) when it cannot be."""
+        unseen = (unseen or "").strip() or UNSEEN
+        if not self.keeps_unseen_areas():
             self._say("この保存先では不可範囲を記録できない（管理者に連絡: UNSEEN_REASON）［E704］")
             return None
         info = self._image(image)
@@ -2215,38 +2194,32 @@ class ObservationBook(ReviewFlowPart):
         if points[0] != points[-1]:
             points.append(list(points[0]))
         now = now_ms()
-        kind = "" if unseen else kind_of(path_of(kind))
-        return CheckedArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
-                           kind=kind, note=note.strip(), created_at=now, updated_at=now, deleted_at=None,
-                           recorded_by=self.observer(), unseen=unseen, satellite=info.satellite, class_id=self._class_id_of(kind))
+        return ObsArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
+                       note=(note or "").strip(), created_at=now, updated_at=now, deleted_at=None,
+                       recorded_by=self.observer(), unseen=unseen, satellite=info.satellite)
 
-    def _send_areas(self, areas: list[CheckedArea]) -> None:
+    def _send_areas(self, areas: list[ObsArea]) -> None:
         """Areas made just now saved: added without asking the store about them first (one request; a slow server)."""
         expect = getattr(self.area_store, "expect_new", None)
         if expect is not None:
             expect([a.id for a in areas])
         self.area_store.save(areas)
 
-    def _area_recorded(self, area: CheckedArea) -> CheckedArea:
-        """A checked area saved: a 不可範囲's things carried over recorded 不可 in this image; what was recorded said."""
+    def _area_recorded(self, area: ObsArea) -> ObsArea:
+        """A 不可範囲 saved: its things carried over recorded 不可 in this image; what was recorded said."""
         here = self.current is not None and area.image_id == self.current.id
-        if area.unseen:
-            # The things that may be there: 不可 in this image (not left waiting as 前後の画像のモノ).
-            marked = self.mark_unseen(lambda c: bool(covering_areas([area], area.image_id, c.source.lon, c.source.lat, "", unseen=True)),
-                                      quiet=True) if here else []
-            self._say(f"{area_label(area)}を記録{f'（中の前後の画像のモノ {len(marked)} 件を不可として記録）' if marked else ''}")
-            return area
-        missing = len(self.inside_carried()) if here else 0
-        self._say(f"{area_label(area)}を記録{f'（範囲内で記録のない前後の画像のモノ {missing} 件）' if missing else ''}")
+        # The things that may be there: 不可 in this image (not left waiting as 前後の画像のモノ).
+        marked = self.mark_unseen(lambda c: bool(covering_areas([area], area.image_id, c.source.lon, c.source.lat)),
+                                  quiet=True) if here else []
+        self._say(f"{area_label(area)}を記録{f'（中の前後の画像のモノ {len(marked)} 件を不可として記録）' if marked else ''}")
         return area
 
-    def hold_area(self, ring: Sequence[Sequence[float]], kind: str = "", note: str = "", image: Optional[str] = None,
-                  unseen: str = "") -> Optional[CheckedArea]:
+    def hold_area(self, ring: Sequence[Sequence[float]], unseen: str = UNSEEN, note: str = "", image: Optional[str] = None) -> Optional[ObsArea]:
         """
-        A checked area (as add_area takes it) shown now as 送信中 and not saved
+        A 不可範囲 (as add_area takes it) shown now as 送信中 and not saved
         yet: send_area saves it (in a task; a slow server, tsudo 2026-11-28).
         """
-        area = self._new_area(ring, kind, note, image, unseen)
+        area = self._new_area(ring, unseen, note, image)
         if area is None:
             return None
         with self.lock:
@@ -2255,11 +2228,11 @@ class ObservationBook(ReviewFlowPart):
         self._say(f"{area_label(area)}を記録（送信中）")
         return area
 
-    def send_area(self, area: CheckedArea) -> Optional[CheckedArea]:
+    def send_area(self, area: ObsArea) -> Optional[ObsArea]:
         """
-        Saves a checked area held (hold_area): kept as the store keeps it (a
-        不可範囲 then records its things 不可, as add_area); None when it did
-        not save: it goes from the list (said why).
+        Saves a 不可範囲 held (hold_area): kept as the store keeps it (then
+        its things are recorded 不可, as add_area); None when it did not save:
+        it goes from the list (said why).
         """
         try:
             self._send_areas([area])
@@ -2267,7 +2240,7 @@ class ObservationBook(ReviewFlowPart):
             with self.lock:
                 self._areas_sending.pop(area.id, None)
                 self.areas = [a for a in self.areas if a.id != area.id]
-            self._say(f"{self.area_store.label} への{'不可範囲' if area.unseen else '確認範囲'}の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への不可範囲の保存に失敗: {_error_text(error)}")
             return None
         kept = self._kept_areas([area])[0]
         with self.lock:
@@ -2277,7 +2250,7 @@ class ObservationBook(ReviewFlowPart):
 
     def drop_held_area(self, area_id: str) -> bool:
         """
-        A checked area held whose send never ran (cancelled while it waited,
+        A 不可範囲 held whose send never ran (cancelled while it waited,
         or failed before send_area): off the list (its form is opened again
         with it), not shown 送信中 for good. Whether it was held.
         """
@@ -2288,57 +2261,54 @@ class ObservationBook(ReviewFlowPart):
         return True
 
     def areas_sending(self) -> set[str]:
-        """The checked areas shown and not taken by the store yet (送信中)."""
+        """The 不可範囲 shown and not taken by the store yet (送信中)."""
         with self.lock:
             return set(self._areas_sending)
 
-    def _with_areas_sending(self, areas: list[CheckedArea]) -> list[CheckedArea]:
-        """Areas read from the store (as their classes say) with those being sent put over them (call with the lock held)."""
-        areas = self._resolved_areas(areas)
+    def _with_areas_sending(self, areas: list[ObsArea]) -> list[ObsArea]:
+        """Areas read from the store with those being sent put over them (call with the lock held)."""
         return merged(areas, list(self._areas_sending.values())) if self._areas_sending else areas
 
-    def add_areas(self, rings: Sequence[tuple], image: Optional[str] = None) -> Optional[list[CheckedArea]]:
+    def add_rejections(self, found: Sequence[tuple[Sequence[Sequence[float]], AiOrigin]], image: Optional[str] = None) -> Optional[list[ObsArea]]:
         """
-        Records several checked areas on an image in one save: each (outline, kind, note), as add_area takes them, and
-        (outline, kind, note, AiOrigin) for one recording an AI result as wrong (誤検出).
+        Records AI results as wrong (誤検出) on an image in one save: each (the
+        outline around it, longitude / latitude; the result, AiOrigin with
+        SOURCE 「AI誤検出」), a hard negative for training.
         """
         info = self._image(image)
         if info is None:
             return None
-        missing = self.ai_missing(areas=True, ask=True) if any(len(spec) > 3 and spec[3] is not None for spec in rings) else []
+        missing = self.ai_missing(areas=True, ask=True)
         if missing:
             self._say(f"{self.area_store.label} には AI の誤検出を記録できない（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
             return None
         now = now_ms()
         made = []
-        for spec in rings:
-            ring, kind, note = spec[0], spec[1], spec[2]
-            ai: Optional[AiOrigin] = spec[3] if len(spec) > 3 else None
+        for ring, ai in found:
             points = [[float(p[0]), float(p[1])] for p in ring]
             if len(points) < 3:
                 continue
             if points[0] != points[-1]:
                 points.append(list(points[0]))
-            made.append(CheckedArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
-                                    kind=kind_of(path_of(kind)), note=note.strip(), created_at=now, updated_at=now, deleted_at=None,
-                                    recorded_by=self.observer(), satellite=info.satellite, ai=ai,
-                                    class_id=self._class_id_of(kind_of(path_of(kind)))))
+            made.append(ObsArea(id=new_area_id(), image_id=info.id, image_name=info.name, image_time=info.time, ring=points,
+                                note="", created_at=now, updated_at=now, deleted_at=None, recorded_by=self.observer(),
+                                satellite=info.satellite, ai=ai))
         if not made:
             return []
         try:
             self._send_areas(made)
         except Exception as error:  # noqa: BLE001
-            self._say(f"{self.area_store.label} への確認範囲の保存に失敗: {_error_text(error)}")
+            self._say(f"{self.area_store.label} への誤検出の保存に失敗: {_error_text(error)}")
             return None
         made = self._kept_areas(made)
         with self.lock:
             self.areas = [*self.areas, *made]
-        self._say(f"確認範囲 {len(made)} 件を記録")
+        self._say(f"誤検出 {len(made)} 件を記録")
         return made
 
     def repoint_ai(self, moves: Sequence[tuple[Optional[int], str, str, str]], tables: Iterable[str] = (), layer: str = "") -> int:
         """
-        The records (and 誤検出 checked areas) made from features of a detection layer before they were sent to a
+        The records (and 誤検出) made from features of a detection layer before they were sent to a
         `detectionOutputs` table, pointed at the table's rows: each move (検出日時, feature id, the table's label, its
         OBJECTID there). `tables`: the labels of the tables (an origin naming one is a row already); `layer`: the
         detection layer's name (a run without a time). One save each; how many were pointed (2026-11-27).
@@ -2365,7 +2335,7 @@ class ObservationBook(ReviewFlowPart):
             try:
                 self.area_store.save(areas)
             except Exception as error:  # noqa: BLE001
-                self._say(f"{self.area_store.label} への確認範囲の保存に失敗: {_error_text(error)}")
+                self._say(f"{self.area_store.label} への誤検出の保存に失敗: {_error_text(error)}")
             else:
                 kept = {a.id: a for a in self._kept_areas(areas)}
                 with self.lock:
@@ -2375,18 +2345,15 @@ class ObservationBook(ReviewFlowPart):
             self._say(f"転記先の ID に付け替え: {done} 件")
         return done
 
-    def add_box_area(self, box: Sequence[float], kind: str = "", note: str = "") -> Optional[CheckedArea]:
-        return self.add_area(box_ring(box), kind, note)
-
-    def remove_areas(self, rows: Iterable[CheckedArea]) -> bool:
+    def remove_areas(self, rows: Iterable[ObsArea]) -> bool:
         """
-        Deletes checked areas (kept, marked, where the store does). A 不可範囲 takes its 不可 records
-        with it (those of its image inside it that no other 不可範囲 covers): they were its.
+        Deletes areas (kept, marked, where the store does): a 不可範囲 takes its 不可 records with it (those
+        of its image inside it that no other 不可範囲 covers): they were its; a 誤検出 is taken back.
         """
         rows = list(rows)
         if not rows:
             return True
-        what = "不可範囲" if all(a.unseen for a in rows) else "確認範囲"
+        what = _areas_word(rows)
         try:
             marked = self.area_store.remove(rows)
         except Exception as error:  # noqa: BLE001
@@ -2403,7 +2370,7 @@ class ObservationBook(ReviewFlowPart):
             self._say(f"{what} {len(rows)} 件を削除")
         return True
 
-    def _unseen_records_of(self, areas: list[CheckedArea]) -> list[Observation]:
+    def _unseen_records_of(self, areas: list[ObsArea]) -> list[Observation]:
         """The living 不可 records inside deleted 不可範囲 (on their image) that no living one covers."""
         out = []
         for a in areas:
@@ -2411,30 +2378,29 @@ class ObservationBook(ReviewFlowPart):
                 continue
             for o in living(self.records):
                 if (o.unseen and o.image_id == a.image_id and area_contains(a, o.lon, o.lat)
-                        and not covering_areas(self.areas, o.image_id, o.lon, o.lat, "", unseen=True) and o not in out):
+                        and not covering_areas(self.areas, o.image_id, o.lon, o.lat) and o not in out):
                     out.append(o)
         return out
 
-    def restore_areas(self, rows: Iterable[CheckedArea]) -> bool:
+    def restore_areas(self, rows: Iterable[ObsArea]) -> bool:
         now = now_ms()
         back = [replace(a, deleted_at=None, updated_at=now) for a in rows]
         try:
             self.area_store.save(back)
         except Exception as error:  # noqa: BLE001
-            self._say(f"確認範囲の復元に失敗: {_error_text(error)}")
+            self._say(f"{_areas_word(back)}の復元に失敗: {_error_text(error)}")
             return False
         with self.lock:
             by_id = {a.id: a for a in back}
             self.areas = [by_id.get(a.id, a) for a in self.areas]
         image = self.current
         hidden = [a for a in back if a.unseen and image is not None and a.image_id == image.id]
-        marked = self.mark_unseen(lambda c: bool(covering_areas(hidden, image.id, c.source.lon, c.source.lat, "", unseen=True)),
+        marked = self.mark_unseen(lambda c: bool(covering_areas(hidden, image.id, c.source.lon, c.source.lat)),
                                   quiet=True) if hidden else []
-        what = "不可範囲" if all(a.unseen for a in back) else "確認範囲"
-        self._say(f"{what} {len(back)} 件を復元" + (f"（中の前後の画像のモノ {len(marked)} 件を不可として記録）" if marked else ""))
+        self._say(f"{_areas_word(back)} {len(back)} 件を復元" + (f"（中の前後の画像のモノ {len(marked)} 件を不可として記録）" if marked else ""))
         return True
 
-    def image_areas(self, deleted: bool = False) -> list[CheckedArea]:
+    def image_areas(self, deleted: bool = False) -> list[ObsArea]:
         image = self.current
         if image is None:
             return []
@@ -2488,17 +2454,6 @@ class ObservationBook(ReviewFlowPart):
             out.append(o if kind == o.kind else replace(o, kind=kind))
         return out
 
-    def _resolved_areas(self, areas: list[CheckedArea]) -> list[CheckedArea]:
-        """Checked areas read, as _resolved."""
-        if not any(a.class_id for a in areas):
-            return areas
-        index = self._class_index()[0]
-        out = []
-        for a in areas:
-            kind = index.kind(a.kind, a.class_id) if a.class_id else a.kind
-            out.append(a if kind == a.kind else replace(a, kind=kind))
-        return out
-
     def _classed(self, rows: list[Observation]) -> list[Observation]:
         """
         Records with the 分類 ID of their kind's class and the 個体 ID of the
@@ -2520,54 +2475,6 @@ class ObservationBook(ReviewFlowPart):
             out.append(o if (class_id, member_id) == (o.class_id, o.member_id) else replace(o, class_id=class_id, member_id=member_id))
         return out
 
-    def _relabel_areas(self, kinds: Sequence[str], change: Callable[[str], Optional[str]], ids: Sequence[str] = ()) -> int:
-        """
-        The checked areas of some classes (and below; or with one of `ids`)
-        given another kind: `change(kind)` the new kind (None: unchanged; one
-        kept with an old path is written as its class's now), saved with its
-        分類 ID (not their 修正日時). A shared store's are asked for. How
-        many; -1 (said) when they could not be read or saved.
-        """
-        index = self._class_index()[0]
-        marks_of = getattr(self.area_store, "class_marks", None)
-        try:
-            if marks_of is not None:
-                marks = marks_of(kinds=list(kinds), ids=list(ids))
-            else:
-                marks = [ClassMark(a.id, a.kind, a.class_id) for a in self.areas]
-        except Exception as error:  # noqa: BLE001
-            self._say(f"{self.area_store.label} から確認範囲の取得に失敗（種別は書き換えない）: {_error_text(error)}")
-            return -1
-        changes: dict[str, dict[str, str]] = {}
-        for m in marks:
-            now = index.kind(m.kind, m.class_id)
-            new = change(now)
-            c = {"kind": now if new is None else new}
-            if self.class_ids_kept:
-                c["class_id"] = index.class_id(c["kind"])
-            if c["kind"] != m.kind or c.get("class_id", m.class_id) != m.class_id:
-                changes[m.id] = c
-        if not changes:
-            return 0
-        relabel = getattr(self.area_store, "relabel", None)
-        try:
-            if relabel is None:
-                raise ValueError("確認範囲の種別を書き換えられない保存先")
-            done = relabel(changes)
-        except Exception as error:  # noqa: BLE001
-            done = set(getattr(self.area_store, "last_saved", set()) or ())
-            self._say(f"{self.area_store.label} の確認範囲の種別の書き換えに失敗: {_error_text(error)}")
-            self._apply_area_changes({k: v for k, v in changes.items() if k in done})
-            return -1
-        self._apply_area_changes({k: v for k, v in changes.items() if k in done})
-        return len(done)
-
-    def _apply_area_changes(self, changes: dict[str, dict[str, str]]) -> None:
-        if not changes:
-            return
-        with self.lock:
-            self.areas = [replace(a, **changes[a.id]) if a.id in changes else a for a in self.areas]
-
     def _apply_record_changes(self, changes: dict[str, dict[str, str]]) -> None:
         if not changes:
             return
@@ -2577,8 +2484,8 @@ class ObservationBook(ReviewFlowPart):
     def plan_class_sync(self) -> ClassSync:
         """
         「記録の種別をそろえる」's look (nothing saved): the classification
-        read again, every record's and area's kind and ids (a shared store
-        asked for those attributes only), and what would change
+        read again, every record's kind and ids (a shared store asked for
+        those attributes only), and what would change
         (class_ids.plan_sync). Raises ValueError when the store keeps no ids,
         and what the stores raise.
         """
@@ -2587,25 +2494,18 @@ class ObservationBook(ReviewFlowPart):
         self._read_taxonomy()
         if not self.scoped and not self.loaded:
             self.reload()
-        return plan_sync(*self._class_marks(), self._taxonomy, self.known_fields(), self._kept_member_ids())
+        return plan_sync(self._class_marks(), self._taxonomy, self.known_fields(), self._kept_member_ids())
 
-    def _class_marks(self) -> tuple[list[ClassMark], list[ClassMark]]:
-        """What every record and area says of its class, as kept (those read are read by their ids: _resolved)."""
+    def _class_marks(self) -> list[ClassMark]:
+        """What every record says of its class, as kept (those read are read by their ids: _resolved)."""
         records_of = getattr(self.store, "class_marks", None)
-        areas_of = getattr(self.area_store, "class_marks", None)
         if records_of is not None:
-            records = records_of()
-        else:
-            records = [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.records]
-        if areas_of is not None:
-            areas = areas_of()
-        else:
-            areas = [ClassMark(a.id, a.kind, a.class_id) for a in self.areas]
-        return records, areas
+            return records_of()
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.records]
 
     def sync_classes(self, plan: Optional[ClassSync] = None, quiet: bool = False) -> Optional[ClassSync]:
         """
-        「記録の種別をそろえる」: the records and areas of a plan (planned now
+        「記録の種別をそろえる」: the records of a plan (planned now
         when not given) given their 分類 ID and 個体 ID, and their kinds the
         classes' paths now; nothing else of them changes (not their 修正日時).
         The plan done, None (said) when it could not be (part may be: said).
@@ -2623,22 +2523,18 @@ class ObservationBook(ReviewFlowPart):
                 self._say(f"そろえる記録なし（{plan.looked} 件を確認）")
             return plan
         failed = ""
-        for store, changes, apply in ((self.store, plan.records, self._apply_record_changes),
-                                      (self.area_store, plan.areas, self._apply_area_changes)):
-            if not changes:
-                continue
-            relabel = getattr(store, "relabel", None)
-            try:
-                if relabel is None:
-                    raise ValueError("種別を書き換えられない保存先")
-                done = relabel(changes)
-            except Exception as error:  # noqa: BLE001
-                done = set(getattr(store, "last_saved", set()) or ()) if store is self.store else set()
-                failed = failed or f"{store.label}: {_error_text(error)}"
-            apply({k: v for k, v in changes.items() if k in done})
+        relabel = getattr(self.store, "relabel", None)
+        try:
+            if relabel is None:
+                raise ValueError("種別を書き換えられない保存先")
+            done = relabel(plan.records)
+        except Exception as error:  # noqa: BLE001
+            done = set(getattr(self.store, "last_saved", set()) or ())
+            failed = f"{self.store.label}: {_error_text(error)}"
+        self._apply_record_changes({k: v for k, v in plan.records.items() if k in done})
         from .. import audit
 
-        audit.record("edit", "class-sync", self.store.label, count=len(plan.records) + len(plan.areas), detail={"summary": plan.summary()})
+        audit.record("edit", "class-sync", self.store.label, count=len(plan.records), detail={"summary": plan.summary()})
         if failed:
             self._say(f"記録の種別をそろえる途中で失敗（{failed}）。もう一度実行すると残りをそろえる")
             return None
@@ -2772,14 +2668,8 @@ class ObservationBook(ReviewFlowPart):
         missing = self.fields_lacking() if own.get("fields") else None
         if missing:
             done += f"（{missing}がなく、諸元の項目は未保存）"
-        ids = self._class_index()[0].below(kind_of(path)) if moved else []
         if not self._save_taxonomy(taxa, records, done):
             return None
-        if moved:
-            # The checked areas of the class follow it too (before 2026-12-01 they kept the old path).
-            n = self._relabel_areas([kind_of(path)], lambda k: rewrite(k, path, to) if within(k, path) else None, ids)
-            if n > 0:
-                self._say(f"{done}・確認範囲 {n} 件")
         return to
 
     def remove_class(self, path: Sequence[str]) -> bool:
@@ -2793,15 +2683,8 @@ class ObservationBook(ReviewFlowPart):
                            read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind, updated_at=now)
                    for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
-        ids = self._class_index()[0].below(kind_of(path))
         done = f"分類「{kind_of(path)}」を削除{note}"
-        if not self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, done):
-            return False
-        # Its checked areas go to the class above too.
-        n = self._relabel_areas([kind_of(path)], lambda k: kind_of(up) if within(k, path) else None, ids)
-        if n > 0:
-            self._say(f"{done}・確認範囲 {n} 件は「{kind_of(up) or '種別なし'}」に")
-        return True
+        return self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, done)
 
     # ---- known individuals (既知の個体) -----------------------------------
 
@@ -3026,15 +2909,8 @@ class ObservationBook(ReviewFlowPart):
                    if plan.moved_kind(o.kind) != o.kind or (o.read_kind and plan.moved_kind(o.read_kind) != o.read_kind)]
         if records:
             done += f"（種別が変わった記録 {len(records)} 件）"
-        moved_ids = self._class_index()[0]
-        ids = [i for k in plan.kind_moves for i in moved_ids.below(k)]
         if not self._save_taxonomy(plan.taxa, records, done):
             return None
-        if plan.kind_moves:
-            tops = [k for k in plan.kind_moves if kind_of(path_of(k)[:-1]) not in plan.kind_moves]
-            n = self._relabel_areas(tops, lambda k: plan.moved_kind(k) if plan.moved_kind(k) != k else None, ids)
-            if n > 0:
-                self._say(f"{done}・確認範囲 {n} 件")
         from .. import audit
 
         n = plan.counts()
@@ -3060,7 +2936,7 @@ class ObservationBook(ReviewFlowPart):
         return RecordQuery(kinds=(options.kind,) if options.kind else (), start=options.start, end=options.end, living=True)
 
     def read_for_report(self, options: ReportOptions) -> None:
-        """Reads what a report holds (a shared store: the records and checked areas of its period; in a task). Raises what the store raises."""
+        """Reads what a report holds (a shared store: the records and 不可範囲 of its period; in a task). Raises what the store raises."""
         if self.scoped:
             self.fetch(self.report_query(options))
             self.fetch_areas(start=options.start, end=options.end)

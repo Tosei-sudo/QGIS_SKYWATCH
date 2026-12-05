@@ -2,8 +2,8 @@
 分類 ID と個体 ID (tsudo 2026-12-01 「個体テーブルはIDがあるのに分類がないのはなぜ？」「やりましょうか」,
 design approved as recommended). A class has an id (CLASS_ID) kept across a
 rename or a move; a record keeps its kind's class id and the id of the known
-individual its モノの名前 names; a checked area its kind's class id. A
-rename rewrites the records' and areas' kinds; a record kept with an old
+individual its モノの名前 names (確認範囲, which kept a class id too, went
+2026-12-05). A rename rewrites the records' kinds; a record kept with an old
 path is read by its id; 「記録の種別をそろえる」 and tools/arcgis/class_ids.py
 fill the rows kept before, with the same ids.
 """
@@ -119,11 +119,10 @@ class TestClassIds:
         plan = plan_sync(
             [ClassMark("r1", "船舶 > 支援船"), ClassMark("r2", "船舶 > 補助艦", ship), ClassMark("r3", "自由な種別"),
              ClassMark("r4", "船舶 > 護衛艦", object_name="かが"), ClassMark("r5", "", "x"), ClassMark("r6", "航空機", find(taxa, ["航空機"]).id)],
-            [ClassMark("a1", "船舶"), ClassMark("a2", "")], taxa, DEFAULT_SPEC_FIELDS)
+            taxa, DEFAULT_SPEC_FIELDS)
         assert plan.records == {"r1": {"class_id": ship}, "r2": {"kind": "船舶 > 支援船"},
                                 "r4": {"class_id": find(taxa, IZUMO).id, "member_id": "m-kaga"}, "r5": {"class_id": ""}}
-        assert plan.areas == {"a1": {"class_id": find(taxa, ["船舶"]).id}}
-        assert (plan.filled, plan.renamed, plan.members, dict(plan.unknown), plan.looked) == (3, 1, 1, {"自由な種別": 1}, 8)
+        assert (plan.filled, plan.renamed, plan.members, dict(plan.unknown), plan.looked) == (2, 1, 1, {"自由な種別": 1}, 6)
         assert "分類体系にない種別の記録 1 件はそのまま" in plan.summary()
 
     def test_the_query_asks_by_kind_or_by_id(self):
@@ -160,42 +159,27 @@ def id_of(book, path):
     return find(book.kept_taxonomy(), list(path)).id
 
 
-RING = [[139.6, 35.5], [139.7, 35.5], [139.7, 35.6], [139.6, 35.5]]
-
-
 class TestTheBook:
-    def test_a_record_and_an_area_are_saved_with_their_ids(self, book):
+    def test_a_record_is_saved_with_its_ids(self, book):
         assert book.class_ids_kept
         r = book.submit(139.7, 35.6, FormValues(object="ＤＤＨ－１８３", kind="船舶 > 護衛艦"))
         assert (r.class_id, r.member_id) == (id_of(book, IZUMO), "m-izumo")
         free = book.submit(139.71, 35.6, FormValues(object="謎の船", kind="自由な種別"))
         assert (free.class_id, free.member_id) == ("", "")
-        area = book.add_area(RING, "船舶 > 支援船")
-        assert area.class_id == id_of(book, SHIP)
         book.reload()
         assert {o.id: (o.class_id, o.member_id) for o in book.records}[r.id] == (id_of(book, IZUMO), "m-izumo")
-        assert book.areas[0].class_id == id_of(book, SHIP)
         # The name changed to one of no individual: its individual's id goes.
         again = book.submit(r.lon, r.lat, FormValues(object="別の船", kind="船舶 > 護衛艦"), editing=book.record(r.id))
         assert again.member_id == ""
 
-    def test_a_rename_rewrites_the_records_and_the_areas_and_keeps_the_id(self, book):
+    def test_a_rename_rewrites_the_records_and_keeps_the_id(self, book):
         ship = id_of(book, SHIP)
         r = book.submit(139.7, 35.6, FormValues(kind="船舶 > 支援船 > 補給艦"))
-        area = book.add_area(RING, "船舶 > 支援船")
         assert book.update_class(SHIP, name="補助艦") == ["船舶", "補助艦"]
         assert id_of(book, ["船舶", "補助艦"]) == ship
         assert book.record(r.id).kind == "船舶 > 補助艦 > 補給艦"
-        assert [a.kind for a in book.areas if a.id == area.id] == ["船舶 > 補助艦"]
-        assert "確認範囲 1 件" in book.said[-1]
         book.reload()
-        assert [a.kind for a in book.areas if a.id == area.id] == ["船舶 > 補助艦"]
-
-    def test_a_removed_class_takes_its_areas_to_the_class_above(self, book):
-        area = book.add_area(RING, "船舶 > 支援船 > 補給艦")
-        assert book.remove_class([*SHIP, "補給艦"])
-        [kept] = [a for a in book.areas if a.id == area.id]
-        assert (kept.kind, kept.class_id) == ("船舶 > 支援船", id_of(book, SHIP))
+        assert book.record(r.id).kind == "船舶 > 補助艦 > 補給艦"
 
     def test_a_record_kept_with_an_old_path_is_read_and_written_as_its_class_now(self, book):
         ship = id_of(book, SHIP)
@@ -371,15 +355,13 @@ def test_the_tool_fills_the_ids_the_plugin_gives(tool):
                {"OBS_ID": "r2", "KIND": "船舶 > 護衛艦", "OBJECT_NAME": "かが"},
                {"OBS_ID": "r3", "KIND": "自由", "OBJECT_NAME": ""},
                {"OBS_ID": "r4", "KIND": "航空機", "CLASS_ID": "keep-me"}]
-    areas = [{"AREA_ID": "a1", "KIND": "船舶"}, {"AREA_ID": "a2", "KIND": ""}]
-    updates, sync = tool.plan(taxonomy, members, records, areas)
+    updates, sync = tool.plan(taxonomy, members, records)
     assert updates == {1: default_class_id(["船舶"]), 2: default_class_id(IZUMO)}
     assert sync.records == {"r1": {"class_id": default_class_id(IZUMO), "member_id": "m-1"},
                             "r2": {"class_id": default_class_id(IZUMO)}}
-    assert sync.areas == {"a1": {"class_id": default_class_id(["船舶"])}} and dict(sync.unknown) == {"自由": 1}
+    assert dict(sync.unknown) == {"自由": 1}
     # Again with what it wrote: nothing left.
     done = [{**r, "CLASS_ID": updates.get(r["OID@"], r.get("CLASS_ID"))} for r in taxonomy]
     recs = [{**r, **{k.upper(): v for k, v in sync.records.get(r["OBS_ID"], {}).items()}} for r in records]
-    ars = [{**a, **{k.upper(): v for k, v in sync.areas.get(a["AREA_ID"], {}).items()}} for a in areas]
-    updates, sync = tool.plan(done, members, recs, ars)
+    updates, sync = tool.plan(done, members, recs)
     assert updates == {} and not sync.changed

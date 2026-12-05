@@ -24,7 +24,7 @@ from qgis.core import (  # noqa: E402
 
 from mikage.core.ai.train.trainer import load_model  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
-from mikage.core.obs.areas import CheckedArea  # noqa: E402
+from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
 
@@ -134,10 +134,9 @@ def test_trained_on_records_it_finds_the_squares_again(provider, tmp_path, epoch
     centres = objects(1)
     layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres), "train")
     QgsProject.instance().addMapLayer(layer)
-    # Records of this image (and one of another image, left out), and a checked area over the whole image.
+    # Records of this image (and one of another image, left out): the image looked over as a whole is the background.
     records = [record(i, "train.tif", x, y) for i, (x, y) in enumerate(centres)] + [record(99, "other.tif", 50, 50)]
-    ring = [list(lonlat(x, y)) for x, y in ((0, 0), (SIZE, 0), (SIZE, SIZE), (0, SIZE), (0, 0))]
-    provider.set_book(lambda: Book(records, [CheckedArea("a1", "train.tif", "train.tif", None, ring, "", "", 0, 0)]))
+    provider.set_book(lambda: Book(records))
     model = str(tmp_path / "ships.onnx")
     results, ok, _ = run("mikage:train_detector", {
         "IMAGES": [layer.id()], "DEPTH": 1, "EPOCHS": epochs, "BATCH": 4, "TILE": 0, "VALIDATION": 0, "REMEMBER": False, "OUTPUT": model,
@@ -316,13 +315,13 @@ def test_a_trained_model_is_listed_for_detection(provider, tmp_path):
 
 
 def test_a_wrong_result_of_the_review_is_trained_as_background(provider, tmp_path):
-    """A checked area recorded as 誤検出 in 「AI 結果」 is read as a window of background around it."""
+    """An area recorded as 誤検出 in 「AI 結果」 is read as a window of background around it."""
     centres = objects(4, 3)
     layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres, bars=[(300, 300)]), "train")
     QgsProject.instance().addMapLayer(layer)
     records = [record(i, "train.tif", x, y) for i, (x, y) in enumerate(centres)]
     ring = [list(lonlat(x, y)) for x, y in ((290, 290), (330, 290), (330, 330), (290, 330), (290, 290))]
-    provider.set_book(lambda: Book(records, [CheckedArea("a1", "train.tif", "train.tif", None, ring, "", "", 0, 0, ai=AiOrigin("AI誤検出", "検出", "7", 0.4))]))
+    provider.set_book(lambda: Book(records, [ObsArea("a1", "train.tif", "train.tif", None, ring, "", 0, 0, ai=AiOrigin("AI誤検出", "検出", "7", 0.4))]))
 
     class Feedback(QgsProcessingFeedback):
         said: list = []

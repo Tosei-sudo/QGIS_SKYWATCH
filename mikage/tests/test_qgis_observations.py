@@ -242,7 +242,7 @@ def test_clears_the_local_records_after_asking(plugin, monkeypatch):
     assert dock.clear_local() is None and len(book.records) == 2
     # Only the deleted one.
     assert dock.clear_local() == (1, 0)
-    assert [o.object_name for o in book.records] == ["あおば"] and dock.status.text() == "ローカル の削除済みの記録 1 件・確認範囲 0 件を消去"
+    assert [o.object_name for o in book.records] == ["あおば"] and dock.status.text() == "ローカル の削除済みの記録 1 件・不可範囲など 0 件を消去"
     # Everything, for good: a new book reads nothing back.
     assert dock.clear_local() == (1, 0)
     assert asked == [2, 2, 1] and book.records == [] and dock.scene().marks == []
@@ -743,35 +743,16 @@ def test_the_marks_style_is_chosen_kept_and_toggled_by_a_key(plugin):
         again.close_down()
 
 
-def test_checked_areas_carry_all_and_absent_inside(plugin):
+def test_a_cloud_over_the_images_whole_footprint(plugin):
     p, iface, dock, layers, _ = plugin
-    book = dock.book
     dock.set_active(True)
-    for name, lon, lat in (("A", 139.70, 35.60), ("B", 139.75, 35.65)):
-        dock.map_clicked(lon, lat, None)
-        dock.object_input.setText(name)
-        dock.kind_input.setText("船舶")
-        dock.submit()
+    dock.map_clicked(139.70, 35.60, None)
+    dock.object_input.setText("A")
+    dock.kind_input.setText("船舶")
+    dock.submit()
     dock.step(1)
     dock.set_area_mode(True)
-    assert dock.area_form.isVisible() and dock.status.text().startswith("確認範囲:")
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_hovered(139.72, 35.62)
-    assert dock.scene().area_pending is not None
-    dock.map_clicked(139.72, 35.62, None)
-    assert dock.area_range.text().startswith("範囲: ")
-    dock.area_kind.setText("船舶")
-    dock.area_note.setText("港内")
-    dock._submit_area()
-    assert not dock.area_mode and "確認範囲（船舶）を記録（範囲内で記録のない前後の画像のモノ 1 件）" == dock.status.text()
-    assert dock.absent_inside_button.text() == "確認範囲内 1 件を消失に"
-    dock.carry_all()
-    assert dock.status.text() == "1 のモノを継続として記録（確認範囲内の 1 件を除く）"
-    dock.absent_inside()
-    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("B", True)]
-    assert len(dock.scene().areas) == 1
-    # The image's whole footprint, and the view.
-    dock.set_area_mode(True)
+    assert dock.area_form.isVisible() and dock.status.text().startswith("不可範囲（雲など）:")
     dock._area_image()
     assert dock.area_ring[0] == pytest.approx([139.6, 35.5])
     dock.escape()
@@ -791,13 +772,13 @@ def test_a_cloud_and_one_thing_not_seen_are_recorded_neither_there_nor_gone(plug
         dock.submit()
     dock.step(1)
     assert dock.unseen_area_button.isVisible() and not dock.unseen_inside_button.isVisible()
-    dock.set_area_mode(True, unseen=True)
+    dock.set_area_mode(True)
     assert dock.area_form.title() == "不可範囲（雲など）" and dock.area_submit_button.text() == "不可範囲を記録（Enter）"
-    assert dock.area_reason.isVisible() and not dock.area_kind.isVisible() and dock.area_reason.currentText() == "雲"
-    assert dock.status.text().startswith("不可範囲（雲など）:") and not dock.area_button.isChecked()
+    assert dock.area_reason.isVisible() and dock.area_reason.currentText() == "雲"
+    assert dock.status.text().startswith("不可範囲（雲など）:") and dock.unseen_area_button.isChecked()
     dock.map_clicked(139.69, 35.59, None)
     dock.map_hovered(139.72, 35.62)
-    assert dock.scene().area_pending is not None and dock.scene().area_pending_unseen
+    assert dock.scene().area_pending is not None
     dock.map_clicked(139.72, 35.62, None)
     dock.area_reason.setCurrentText("霞")
     dock._submit_area()
@@ -868,7 +849,7 @@ def test_saves_csv_adds_layers_and_makes_a_report(plugin):
     assert lines.temporalProperties().mode() == QgsVectorLayerTemporalProperties.TemporalMode.ModeFeatureDateTimeStartAndEndFromFields
     # The report, its map drawn off the main thread.
     dialog = ReportDialog(dock, dock.book, dock.canvas, dock)
-    assert dialog.count_label.text() == "モノ 1・記録 2・画像 2・確認範囲 0"
+    assert dialog.count_label.text() == "モノ 1・記録 2・画像 2"
     got = []
     dialog.make(lambda html, o, image: got.append((html, image)))
     assert wait_for(lambda: got, 10000)
@@ -1281,8 +1262,8 @@ def test_gives_scripts_the_observations_through_plugin_api(plugin, tmp_path):
     a = api.add_observation(139.7, 35.6, object="A", kind="船舶")
     assert a["imageName"] == "d1.tif" and [m.label for m in dock.scene().marks] == ["A"]
     assert api.observe_image("d2.tif") and dock.book.current.name == "d2.tif"
-    area = api.add_checked_area(bbox=[139.69, 35.59, 139.72, 35.62])
-    assert area["imageId"] == "d2.tif"
+    area = api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")
+    assert (area["imageId"], area["unseen"]) == ("d2.tif", "雲")
     out = tmp_path / "r.html"
     report = api.observation_report(title="週報", save=str(out))
     assert report["things"] == 1 and 'src="data:image/jpeg;base64,' in out.read_text(encoding="utf-8")
@@ -1409,7 +1390,7 @@ def test_the_lists_are_filtered_by_a_top_class(plugin):
     assert editor.isVisible() and editor.selected == "船舶"
 
 
-def test_carry_all_and_absent_inside_keep_to_the_top_class_shown(plugin):
+def test_carry_all_keeps_to_the_top_class_shown(plugin):
     p, iface, dock, layers, _ = plugin
     book = dock.book
     dock.set_active(True)
@@ -1419,27 +1400,20 @@ def test_carry_all_and_absent_inside_keep_to_the_top_class_shown(plugin):
         dock.kind_input.setText(kind)
         dock.submit()
     dock.step(1)
-    # A checked area (all kinds) over A and B.
-    dock.set_area_mode(True)
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_clicked(139.72, 35.62, None)
-    dock._submit_area()
     dock.filter_root("船舶")
     # Only the ships count, and only they are recorded; the aircraft stay as they were.
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.absent_inside_button.text() == "確認範囲内 1 件を消失に"
+    assert dock.carry_label.text() == "前後の画像のモノ 2 件"
     dock.carry_all()
-    dock.absent_inside()
-    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("C", True)]
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("C", True)]
     # Unfiltered again: the aircraft are still to be done.
     dock.filter_root(None)
     assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.carry_all_button.isVisibleTo(dock)
     dock.carry_all()
-    dock.absent_inside()
-    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("B", False), ("C", True), ("D", True)]
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True), ("C", True), ("D", True)]
 
 
 def test_absent_all_records_every_thing_shown_as_gone(plugin):
-    """「すべて消失」: every carried-over thing the list shows is recorded as gone here (in checked areas too)."""
+    """「すべて消失」: every carried-over thing the list shows is recorded as gone here."""
     p, iface, dock, layers, _ = plugin
     book = dock.book
     dock.set_active(True)
@@ -1450,23 +1424,16 @@ def test_absent_all_records_every_thing_shown_as_gone(plugin):
         dock.submit()
     dock.step(1)
     assert dock.absent_all_button.isVisibleTo(dock) and dock.absent_all_button.text() == "すべて消失"
-    # A checked area (all kinds) over A and B.
-    dock.set_area_mode(True)
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_clicked(139.72, 35.62, None)
-    dock._submit_area()
     dock.filter_root("船舶")
     assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.absent_all_button.isVisibleTo(dock)
     dock.absent_all()
     assert dock.status.text() == "2 のモノを消失として記録"
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("C", False)]
-    # Unfiltered again: the aircraft are still to be done; only B (in the area) left → only 「確認範囲内 1 件を消失に」.
+    # Unfiltered again: the aircraft are still to be done.
     dock.filter_root(None)
     assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.absent_all_button.isVisibleTo(dock)
     dock.carry(next(c.source.object_id for c in book.carried() if c.source.object_name == "D"))
-    assert not dock.absent_all_button.isVisibleTo(dock) and not dock.carry_all_button.isVisibleTo(dock)
-    assert dock.absent_inside_button.isVisibleTo(dock) and dock.absent_inside_button.text() == "確認範囲内 1 件を消失に"
-    dock.absent_inside()
+    dock.absent_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("B", False), ("C", False), ("D", True)]
     assert dock.carry_label.text() == "" and not dock.absent_all_button.isVisibleTo(dock)
 
@@ -2030,13 +1997,11 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     assert asked[-1] == "「あおば」を開く" and kept()
     dock.record_button.click()
     assert asked[-1] == "クリック記録を止める" and kept() and dock.active and dock.record_button.isChecked()
-    dock.area_button.click()
-    assert asked[-1] == "確認範囲の記録に移る" and kept() and not dock.area_mode and not dock.area_button.isChecked()
     dock.unseen_area_button.click()
     assert asked[-1] == "不可範囲の記録に移る" and kept() and not dock.area_mode and not dock.unseen_area_button.isChecked()
     dock.stamp_button.trigger()
     assert asked[-1] == "「連続」に移る" and kept() and not dock.many.mode and not dock.stamp_button.isChecked()
-    assert len(asked) == 7 and len(book.living()) == 1
+    assert len(asked) == 6 and len(book.living()) == 1
     # 保存: recorded, then what was asked for (the mark's record in the form).
     dock.kind_input.setText("船舶 > 護衛艦")
     answer[0] = "save"
@@ -2046,7 +2011,7 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     dock.note_input.setText("入港")
     dock.map_clicked(mark.lon, mark.lat, mark)
     dock._open_row(a, editing=a)
-    assert len(asked) == 8 and dock.note_input.text() == "入港" and dock.pending[2].id == a.id
+    assert len(asked) == 7 and dock.note_input.text() == "入港" and dock.pending[2].id == a.id
     # 破棄: nothing recorded, 「クリック記録」 stops.
     answer[0] = "discard"
     dock.record_button.click()
@@ -2057,14 +2022,14 @@ def test_something_typed_is_asked_about_before_the_form_goes_otherwise(plugin, m
     dock.map_clicked(139.78, 35.68, None)
     dock.object_input.setText("こんごう")
     iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
-    assert not dock.active and dock.form.isVisible() and dock.object_input.text() == "こんごう" and len(asked) == 9
+    assert not dock.active and dock.form.isVisible() and dock.object_input.text() == "こんごう" and len(asked) == 8
     dock.submit()
     assert "こんごう" in [o.object_name for o in book.living()]
     # Nothing typed: another map tool closes the form as before.
     dock.set_active(True)
     dock.map_clicked(139.79, 35.69, None)
     iface.canvas.setMapTool(QgsMapToolPan(iface.canvas))
-    assert not dock.active and not dock.form.isVisible() and len(asked) == 9
+    assert not dock.active and not dock.form.isVisible() and len(asked) == 8
 
 
 

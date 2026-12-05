@@ -21,7 +21,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsG
 
 from mikage.core.ai.review import is_rejection  # noqa: E402
 from mikage.core.obs.ai_origin import AiOrigin  # noqa: E402
-from mikage.core.obs.areas import CheckedArea  # noqa: E402
+from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.flows import living  # noqa: E402
 from mikage.core.obs.model import Observation, default_taxonomy  # noqa: E402
 from mikage.qgis_io.prefs import ai as ai_prefs  # noqa: E402
@@ -57,7 +57,7 @@ def test_the_least_sure_first_and_the_judgements_kept(plugin, monkeypatch):
     dock.reject_rows([0])
     [area] = [a for a in book.areas if a.deleted_at is None]
     # The wrong result in the area's AI columns (SOURCE 「AI誤検出」), the note left to the person (2026-11-27).
-    assert is_rejection(area) and area.note == "" and area.kind == "" and area.image_id == "d1.tif"
+    assert is_rejection(area) and area.note == "" and area.unseen == "" and area.image_id == "d1.tif"
     assert (area.ai.source, area.ai.layer, area.ai.result_id, area.ai.score, area.ai.model) == ("AI誤検出", layer.name(), "2", 0.3, "港湾モデル")
     assert area.ai.detected_at is not None
     ring = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in area.ring]])
@@ -121,12 +121,11 @@ def test_training_opens_on_the_image_and_the_trained_model(plugin, monkeypatch):
 
 def test_a_rejection_is_a_window_of_background_in_training():
     ring = [[139.0, 35.0], [139.001, 35.0], [139.001, 35.001], [139.0, 35.001], [139.0, 35.0]]
-    far = [[139.01, 35.01], [139.011, 35.01], [139.011, 35.011], [139.01, 35.011], [139.01, 35.01]]
-    areas = [CheckedArea("a1", "img", "img", None, ring, "", "", 0, 0, ai=AiOrigin("AI誤検出", "検出", "2", 0.3)),
-             CheckedArea("a2", "img", "img", None, far, "", "港の確認 AI誤検出", 0, 0)]
+    areas = [ObsArea("a1", "img", "img", None, ring, "", 0, 0, ai=AiOrigin("AI誤検出", "検出", "2", 0.3))]
     record = Observation("r1", "img", "img", None, "o1", "", "船舶", "", True, "", 139.0005, 35.0105, 0, 0, length=20.0)
     gathered = labels_from_book([record], areas, default_taxonomy())
-    assert [a.hard for a in gathered.areas] == [True, False]
+    # The image looked over as a whole (its record of the class trained), and the wrong result.
+    assert [(a.hard, a.geometry is None) for a in gathered.areas] == [(False, True), (True, False)]
     grid = Grid(139.0, 35.02, 0.0001, 0.0001, 200, 300)
     hard = area_geometries(gathered.areas, grid, WGS84, QgsProject.instance().transformContext(), "img", hard=True)
     others = area_geometries(gathered.areas, grid, WGS84, QgsProject.instance().transformContext(), "img", hard=False)

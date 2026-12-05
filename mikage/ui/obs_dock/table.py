@@ -71,8 +71,6 @@ class TablePart:
                 font = item.font()
                 font.setItalic(True)
                 item.setFont(font)
-            elif style == "inside":
-                item.setForeground(QColor("#0f766e"))
             elif style == "area":
                 item.setForeground(QColor("#0f766e"))
             elif style == "unseen":

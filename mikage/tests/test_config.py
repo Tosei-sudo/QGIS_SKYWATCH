@@ -255,8 +255,8 @@ class TestObservationSettings:
 
     def test_reads_the_areas_layer(self):
         problems = []
-        a = area_store_of({"url": "https://x/FeatureServer/3", "fields": {"kind": "TARGET", "bad": "X"}, "softDelete": False}, problems, "a")
-        assert (a.url, a.soft_delete, a.fields["kind"], a.fields["id"]) == ("https://x/FeatureServer/3", False, "TARGET", "AREA_ID")
+        a = area_store_of({"url": "https://x/FeatureServer/3", "fields": {"unseen": "WHY", "bad": "X"}, "softDelete": False}, problems, "a")
+        assert (a.url, a.soft_delete, a.fields["unseen"], a.fields["id"]) == ("https://x/FeatureServer/3", False, "WHY", "AREA_ID")
         assert area_store_of("https://x/MapServer/3", problems, "b") is None
         assert problems == ["a の fields.bad は使用できない役割", "b は編集できる …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定"]
 

@@ -96,8 +96,8 @@ class TestBook:
         b = book.submit(139.75, 35.65, FormValues(object="B", kind="船舶", activity="航行"))
         book.step(1)
         assert book.keeps_unseen() and book.keeps_unseen_areas()
-        area = book.add_area(CLOUD, kind="船舶", note="港の上に雲", unseen=" 雲 ")
-        assert (area.unseen, area.kind, area.note) == ("雲", "", "港の上に雲") and area_label(area) == "不可範囲（雲）"
+        area = book.add_area(CLOUD, note="港の上に雲", unseen=" 雲 ")
+        assert (area.unseen, area.note) == ("雲", "港の上に雲") and area_label(area) == "不可範囲（雲）"
         assert book.status == "不可範囲（雲）を記録（中の前後の画像のモノ 1 件を不可として記録）"
         [hidden] = [o for o in book.here() if o.object_id == a.object_id]
         assert (hidden.present, hidden.unseen, hidden.activity, hidden.lon) == (False, "雲", "", a.lon)
@@ -116,12 +116,9 @@ class TestBook:
         b = book.submit(139.75, 35.65, FormValues(object="B", kind="船舶"))
         c = book.submit(139.705, 35.605, FormValues(object="C", kind="船舶"))
         book.step(1)
-        # A checked area over the cloud: the cloud wins (what could not be seen is not 消失).
-        book.add_area(box_ring([139.68, 35.58, 139.73, 35.63]), kind="")
         book.add_area(CLOUD, unseen="雲")
         book.remove([o for o in book.here() if o.unseen])  # (as if A and C came into it later)
         assert {x.source.object_id for x in book.unseen_carried()} == {a.object_id, c.object_id}
-        assert book.inside_carried() == []
         made = book.carry_all()
         assert [o.object_id for o in made] == [b.object_id] and "不可範囲内の 2 件を除く" in book.status
         assert book.absent_all() == []
@@ -200,22 +197,21 @@ class TestEsri:
             store.save([obs(id="r2", present=False, activity="", unseen="雲")])
         assert len(layer.rows) == 1
 
-    def test_a_cloud_area_in_the_checked_areas_layer(self):
+    def test_a_cloud_area_in_the_areas_layer(self):
         fake = FakeEsri()
         url = "https://x/FeatureServer/2"
         layer = fake.add_layer(url, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString"
-                                               for n in ("AREA_ID", "IMAGE_ID", "KIND", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT",
+                                               for n in ("AREA_ID", "IMAGE_ID", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT",
                                                          "UNSEEN_REASON")}, "esriGeometryPolygon"))
-        store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
-        from mikage.core.obs.areas import CheckedArea
-        store.save([CheckedArea("n1", "d3", "d3.tif", day(3), CLOUD, "", "", day(20), day(20), unseen="雲"),
-                    CheckedArea("n2", "d3", "d3.tif", day(3), CLOUD, "船舶", "", day(20), day(20))])
-        assert [r["attributes"]["UNSEEN_REASON"] for r in layer.rows] == ["雲", None]
-        loaded = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake)).load()
-        assert sorted((a.id, a.unseen) for a in loaded) == [("n1", "雲"), ("n2", "")]
-        # A cloud covers any kind; a checked area does not count it, nor the other way round.
-        assert [a.id for a in covering_areas(loaded, "d3", 139.7, 35.6, "航空機", unseen=True)] == ["n1"]
-        assert [a.id for a in covering_areas(loaded, "d3", 139.7, 35.6, "船舶")] == ["n2"]
+        store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
+        from mikage.core.obs.areas import ObsArea
+        store.save([ObsArea("n1", "d3", "d3.tif", day(3), CLOUD, "", day(20), day(20), unseen="雲")])
+        assert [r["attributes"]["UNSEEN_REASON"] for r in layer.rows] == ["雲"]
+        # A 確認範囲 made before (no reason): not read.
+        layer.add({"AREA_ID": "n2", "IMAGE_ID": "d3"}, {"rings": [CLOUD]})
+        loaded = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake)).load()
+        assert [(a.id, a.unseen) for a in loaded] == [("n1", "雲")]
+        assert [a.id for a in covering_areas(loaded, "d3", 139.7, 35.6)] == ["n1"]
 
 
 class TestOutputs:

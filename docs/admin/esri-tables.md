@@ -50,7 +50,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_IMAGING_REQUEST`](#tbl_imaging_request撮像依頼台帳) | ポリゴン | 書き込み | 撮像依頼台帳 | `requestStores[].url` |
 | [`TBL_REQUEST_HISTORY`](#tbl_request_history撮像依頼の出力履歴) | ポリゴン（なしでも可） | 書き込み | 撮像依頼の日次出力の履歴・日ごとの撮像予定（採否・要求外） | `requestStores[].history` |
 | [`TBL_OBSERVATION`](#tbl_observation観測記録) | ポイント | 書き込み | 観測記録 | `observationStores[].url` |
-| [`TBL_OBSERVATION_AREA`](#tbl_observation_area確認範囲) | ポリゴン | 書き込み | 確認範囲 | `observationStores[].areas` |
+| [`TBL_OBSERVATION_AREA`](#tbl_observation_area不可範囲誤検出) | ポリゴン | 書き込み | 不可範囲・AI の誤検出 | `observationStores[].areas` |
 | [`TBL_TAXONOMY`](#tbl_taxonomy分類体系) | なし | 書き込み | 共有の分類体系 | `observationStores[].taxonomyTable` |
 | [`TBL_ALERT_RULE`](#tbl_alert_rule通報の条件) | なし | 読み | 通報の条件 | `alertReports.rules` |
 | [`TBL_ALERT_GEOFENCE`](#tbl_alert_geofenceジオフェンス) | ポリゴン | 読み | ジオフェンス | `alertReports.geofences` |
@@ -133,10 +133,9 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_OBSERVATION` | `CLASS_ID` | 分類ごとの記録（分類 ID で。古い名前のままの記録も引く。追加） |
 | `TBL_OBSERVATION` | `MEMBER_ID` | 個体ごとの記録（個体 ID で。ダッシュボード・SQL。追加） |
 | `TBL_OBSERVATION_AREA` | `AREA_ID` | 保存前の確認 |
-| `TBL_OBSERVATION_AREA` | `IMAGE_ID` | 画像ごとの確認範囲 |
+| `TBL_OBSERVATION_AREA` | `IMAGE_ID` | 画像ごとの不可範囲 |
 | `TBL_OBSERVATION_AREA` | `UPDATED_AT` | ほかの人の変更（追加） |
-| `TBL_OBSERVATION_AREA` | `IMAGE_TIME` | 期間での確認範囲（報告書。作り直し） |
-| `TBL_OBSERVATION_AREA` | `CLASS_ID` | 分類ごとの確認範囲（分類の名前の変更・削除。追加） |
+| `TBL_OBSERVATION_AREA` | `IMAGE_TIME` | 期間での不可範囲（報告書。作り直し） |
 | `TBL_NAMED_AREA` | `NAMED_AREA_ID` | 地名 ID で引く |
 | `TBL_NAMED_AREA` | `CATEGORY_ID` | カテゴリーごとの地域（カテゴリーの ID を変えたとき） |
 | `TBL_ALERT_LOG` | `OBS_ID` | 記録ごとの通報済み |
@@ -203,7 +202,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 
 ほかに:
 
-- **空間インデックス**: 形状のあるテーブル（画像カタログ、観測記録、確認範囲、地名のポリゴンなど）には ArcGIS がフィーチャクラスを作るときに張る。範囲での問い合わせ（カタログの範囲検索など）はこれを使う
+- **空間インデックス**: 形状のあるテーブル（画像カタログ、観測記録、不可範囲、地名のポリゴンなど）には ArcGIS がフィーチャクラスを作るときに張る。範囲での問い合わせ（カタログの範囲検索など）はこれを使う
 - **記録者の大文字・小文字を区別しない検索**（任意）: 「自分の記録」は `UPPER(OBSERVER)` で比べる。記録日時を付けずに全期間を見ることが多いなら、Oracle で関数インデックスを作る（ArcGIS の「属性インデックスの追加」では作れない）
 
   ```sql
@@ -421,9 +420,11 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
 | `AI_CONTINUATION` | 継続の判定 | `String(255)` | 前の画像のモノの続き（継続）として取り込んだときの判定: `自動継続`、`自動継続:〈ルール名〉`、`選択継続`（一覧で選んだ）。新しいモノは空 | `aiContinuation` |
 
-### `TBL_OBSERVATION_AREA`（確認範囲）
+### `TBL_OBSERVATION_AREA`（不可範囲・誤検出）
 
-確認した範囲のポリゴン。雲などで見えなかった範囲（不可範囲、`UNSEEN_REASON` に理由）も同じレイヤーに置く。`observationStores[].areas.fields`（既定は下の名前）。
+雲などで見えなかった範囲（不可範囲、`UNSEEN_REASON` に理由）と、ドック「AI 結果」で誤検出にした結果のまわり（`SOURCE` が `AI誤検出`）のポリゴン。`observationStores[].areas.fields`（既定は下の名前）。
+
+- 確認範囲（確認した範囲）は 2026-12-05 に廃止した（担当の完了で、画像全体を見たことにする）。`UNSEEN_REASON` も `SOURCE` の `AI誤検出` もない行（前からある確認範囲）は読まない。消すなら `DELETE FROM TBL_OBSERVATION_AREA WHERE UNSEEN_REASON IS NULL AND SOURCE IS NULL`（サービスを止めてから）。前からある `KIND`・`CLASS_ID` の列は使わない（残っていても動く）
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -431,16 +432,14 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID | `imageId` |
 | `IMAGE_NAME` | 画像名 | `String(255)` | 画像の名前 | `imageName` |
 | `IMAGE_TIME` | 撮像日時 | `Date` | 画像の撮像日時 | `imageTime` |
-| `KIND` | 対象の種別 | `String(1000)` | 確かめた種別（分類のパス。空ならすべて） | `kind` |
 | `NOTE` | 備考 | `String(4000)` | 備考 | `note` |
 | `OBSERVER` | 記録者 | `String(255)` | 記録した人 | `recordedBy` |
 | `CREATED_AT` | 記録日時 | `Date` | 記録した日時 | `created` |
 | `UPDATED_AT` | 修正日時 | `Date` | 直した日時 | `updated` |
 | `DELETED_AT` | 削除日時 | `Date` | 削除した日時 | `deleted` |
-| `UNSEEN_REASON` | 不可の理由 | `String(40)` | 不可範囲の理由（雲・霞など）。空なら確認範囲。無ければ不可範囲は使えない（2026-11-19 に追加） | `unseen` |
+| `UNSEEN_REASON` | 不可の理由 | `String(40)` | 不可範囲の理由（雲・霞など）。誤検出は空。無ければ不可範囲は使えない（2026-11-19 に追加） | `unseen` |
 | `SATELLITE` | 衛星名 | `String(255)` | その画像の衛星名（観測記録と同じ）。以前の範囲は空。無くても動く（2026-11-20 に追加） | `satellite` |
-| `CLASS_ID` | 分類ID | `String(64)` | 対象の種別の分類の ID（観測記録と同じ。空の種別は空）。無くても動く（2026-12-01 に追加） | `classId` |
-| `SOURCE` | 出どころ | `String(20)` | AI の結果を誤検出にした範囲は `AI誤検出`（AI 学習で必ず背景にする範囲）。人が描いた範囲は空（2026-11-27 に追加。以下の AI の列も同じ） | `aiSource` |
+| `SOURCE` | 出どころ | `String(20)` | AI の結果を誤検出にした範囲は `AI誤検出`（AI 学習で必ず背景にする範囲）。不可範囲は空（2026-11-27 に追加。以下の AI の列も同じ） | `aiSource` |
 | `AI_LAYER` | AI結果のレイヤー | `String(255)` | 誤検出にした結果のある表・レイヤー（観測記録と同じ） | `aiLayer` |
 | `AI_RESULT_ID` | AI結果ID | `String(64)` | その表での結果の ID（観測記録と同じ） | `aiResultId` |
 | `AI_SCORE` | AI確信度 | `Double` | その結果の確信度（0〜1） | `aiScore` |
@@ -458,7 +457,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `PATH` | 分類 | `String(1000)` | 分類のパス（`船舶 > 貨物船`）。**必須** | `path` |
-| `CLASS_ID` | 分類ID | `String(64)` | 分類の ID（UUID）。名前・場所を変えても変わらない。新しい分類は乱数の UUID、この列を足す前からある分類はパスから決まる UUID（v5。だれの PC でもツールでも同じ値）を、次に分類体系を保存したとき・ツールで入れる。観測記録・確認範囲の `CLASS_ID` がこれを指す。無ければ分類 ID は使わない（前と同じ動き。2026-12-01 に追加） | `id` |
+| `CLASS_ID` | 分類ID | `String(64)` | 分類の ID（UUID）。名前・場所を変えても変わらない。新しい分類は乱数の UUID、この列を足す前からある分類はパスから決まる UUID（v5。だれの PC でもツールでも同じ値）を、次に分類体系を保存したとき・ツールで入れる。観測記録の `CLASS_ID` がこれを指す。無ければ分類 ID は使わない（前と同じ動き。2026-12-01 に追加） | `id` |
 | `LEVELS` | 階層名 | `String(1000)` | 階層の名前（`大分類,種別,級`。大分類の行） | `levels` |
 | `NAME_LABEL` | 名前の見出し | `String(255)` | モノの名前の見出し（船名・機番） | `nameLabel` |
 | `MEMBERS` | 個体 | `String(8000)` | その分類の既知の個体の名前（カンマ区切り）。別名・個体の諸元は [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | `members` |

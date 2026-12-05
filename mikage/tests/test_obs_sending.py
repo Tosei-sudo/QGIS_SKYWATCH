@@ -304,7 +304,7 @@ def test_the_same_new_name_typed_twice_while_it_is_sent_is_one_thing(tmp_path):
     db.close()
 
 
-def test_a_checked_area_made_here_is_saved_in_one_request_and_asked_about_when_sent_again():
+def test_an_area_made_here_is_saved_in_one_request_and_asked_about_when_sent_again():
     from mikage.core.obs.areas import area_store_of
     from mikage.core.obs.stores import EsriAreaStore
     from mikage.tests.test_obs import area
@@ -312,9 +312,9 @@ def test_a_checked_area_made_here_is_saved_in_one_request_and_asked_about_when_s
     fake = FakeEsri()
     url = "https://x/FeatureServer/2"
     rows = fake.add_layer(url, FakeLayer({n: "esriFieldTypeDate" if n.endswith("_AT") else "esriFieldTypeString"
-                                          for n in ("AREA_ID", "IMAGE_ID", "KIND", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT")},
+                                          for n in ("AREA_ID", "IMAGE_ID", "UNSEEN_REASON", "NOTE", "CREATED_AT", "UPDATED_AT", "DELETED_AT")},
                                          "esriGeometryPolygon"))
-    store = EsriAreaStore("確認範囲", area_store_of(url, [], "a"), EsriClient(fake))
+    store = EsriAreaStore("不可範囲", area_store_of(url, [], "a"), EsriClient(fake))
     store.load()
     n = len(fake.asked)
     store.expect_new(["n1"])

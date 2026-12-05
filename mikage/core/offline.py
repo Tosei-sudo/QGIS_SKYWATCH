@@ -62,7 +62,7 @@ SLOW_KEEP_MS = 60_000
 #: The kinds of work kept, in the order they are counted and sent, with their names on screen.
 KINDS: dict[str, str] = {
     "observation": "観測記録",
-    "area": "確認範囲",
+    "area": "不可範囲・誤検出",
     "request": "撮像依頼",
     #: Observation records whose save did not go through (core/obs/drafts.py): not read back over the store.
     "draft": "保存できなかった観測記録",

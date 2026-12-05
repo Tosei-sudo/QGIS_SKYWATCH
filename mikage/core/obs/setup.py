@@ -69,7 +69,7 @@ def store_sets(configs: list[ObservationStoreConfig], vocabulary: ObservationVoc
             # Through a server outage: the last reads, and changes kept to send (core/obs/offline_stores.py).
             records = OfflineObservationStore(records, work)
         if c.areas:
-            areas: AreaStore = EsriAreaStore(f"{c.label}の確認範囲", c.areas, esri, None)
+            areas: AreaStore = EsriAreaStore(f"{c.label}の不可範囲", c.areas, esri, None)
             if work is not None:
                 areas = OfflineAreaStore(areas, work)
         else:

@@ -4,7 +4,7 @@ qgis_io/text_assist_io.py). Each shows only when the settings give its task
 a model (`textAssist.tasks`), and each only proposes: nothing changes until
 the person takes the proposal, and nothing is saved by it.
 
-- NoteTidy (tidyNote): 「整える」 beside a 備考 field (観測記録・確認範囲); the
+- NoteTidy (tidyNote): 「整える」 beside a 備考 field (観測記録・不可範囲); the
   備考 written again shows under the field with 「置き換え」 and 「閉じる」, and
   what to check in it (numbers it does not have, much longer). 「置き換え」
   changes the field as typing does (Ctrl+Z takes it back).

@@ -22,13 +22,13 @@ from qgis.core import (
 from ..core.ai.api import is_rejection
 from ..core.ai.api import class_of, footprint, kind_path, object_size
 from ..core.ai.api import Window
-from ..core.obs.api import Taxon, carried_places, path_of, quantity_of, within
+from ..core.obs.api import Taxon, carried_places, path_of, quantity_of, reviews
 from .ai_io import Grid
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 #: Bytes of windows held at once at most (they are read before training): more are thinned out.
 MAX_BYTES = 1_500_000_000
-#: Negative windows (from checked areas) per positive one, at most.
+#: Negative windows (from the background: images looked over, datasets) per positive one, at most.
 NEGATIVE_SHARE = 0.3
 
 
@@ -52,12 +52,19 @@ class Label:
 
 @dataclass
 class Area:
-    """A checked area (確認範囲): every object of the classes trained is labelled inside it."""
-    geometry: QgsGeometry
+    """
+    Background: a place where every object of the classes trained is
+    labelled (an image looked over as a whole, less its 不可範囲), or a wrong
+    AI result recorded in the review (`hard`, 誤検出, core/ai/review), always
+    read as a window of background.
+    """
+    #: Its outline; None for the whole image (`image_id`) less `hidden`.
+    geometry: Optional[QgsGeometry]
     crs: QgsCoordinateReferenceSystem
     image_id: Optional[str] = None
-    #: A wrong AI result recorded in the review (誤検出, core/ai/review): always read as a window of background.
     hard: bool = False
+    #: The image's 不可範囲 (in `crs`), left out of the whole image: what is under a cloud is no background.
+    hidden: list[QgsGeometry] = field(default_factory=list)
 
 
 @dataclass
@@ -76,14 +83,15 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
     """
     The observation records (not 消失 or 不可, not deleted) as labels: each
     box from the record's length and heading, else the class' 全長・全幅, else
-    `default_size` metres; and the checked areas that cover every class
-    trained, less the parts of their image that could not be seen (不可範囲:
-    what is under a cloud is neither a label nor background). A record of
-    several things (数量 2 or more: 車両 ×30, 2026-11-24) is no label (one box
-    cannot be 30 cars), and a checked area holding one is no background (the
-    29 others are there unrecorded). `known`: other records read (those of
-    other images), to tell the records whose place was carried from another
-    image (Label.carried).
+    `default_size` metres; and the background: each image looked over as a
+    whole for the classes trained (its 大分類 recorded there, none of those
+    records 作業中 or 差し戻し: reviews.looked_over), less its 不可範囲 (what is
+    under a cloud is neither a label nor background), and the wrong AI
+    results (誤検出) of `areas`. A record of several things (数量 2 or more:
+    車両 ×30, 2026-11-24) is no label (one box cannot be 30 cars), and its
+    image is no background (the 29 others are there unrecorded). `known`:
+    other records read (those of other images), to tell the records whose
+    place was carried from another image (Label.carried).
     """
     out = Gathered()
     records = list(records)
@@ -114,28 +122,28 @@ def labels_from_book(records, areas, taxonomy: Sequence[Taxon], depth: int = 0, 
         pixel = (o.image_file or "", o.pixel_x, o.pixel_y) if o.pixel_x is not None and o.pixel_y is not None else None
         out.labels.append(Label(cls, QgsGeometry.fromPolygonXY([ring + ring[:1]]), WGS84, o.image_id or None, size.source,
                                 pixel, (o.lon, o.lat), o.id in carried))
-    classes = {l.cls for l in out.labels}
+    roots = {(path_of(c) or [""])[0] for c in {l.cls for l in out.labels}}
     hidden: dict[str, list] = {}
     for a in areas:
         if a.deleted_at is None and len(a.ring) >= 3 and getattr(a, "unseen", ""):
             hidden.setdefault(a.image_id, []).append(QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in a.ring]]))
+    for image_id, done in reviews.looked_over(records).items():
+        if not roots <= done:
+            out.skip("背景にしない画像（学習する大分類が作業中・差し戻し、または記録なし）")
+        elif groups.get(image_id):
+            out.skip("背景にしない画像（数量 2 以上の記録がある）")
+        else:
+            out.areas.append(Area(None, WGS84, image_id, hidden=hidden.get(image_id, [])))
     for a in areas:
-        if a.deleted_at is not None or len(a.ring) < 3 or getattr(a, "unseen", ""):
+        if a.deleted_at is not None or len(a.ring) < 3 or not is_rejection(a):
             continue
-        # An area checked for one kind holds every object of the classes below it only.
-        if a.kind and not all(within(c, path_of(a.kind)) for c in classes):
-            continue
-        ring = [QgsPointXY(x, y) for x, y in a.ring]
-        shape = QgsGeometry.fromPolygonXY([ring])
+        shape = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in a.ring]])
         for cloud in hidden.get(a.image_id, []):
             shape = shape.difference(cloud)
         if shape.isEmpty():
-            out.skip("不可範囲の中の確認範囲")
+            out.skip("不可範囲の中の誤検出")
             continue
-        if any(shape.contains(p) for p in groups.get(a.image_id, [])):
-            out.skip("数量 2 以上の記録がある確認範囲")
-            continue
-        out.areas.append(Area(shape, WGS84, a.image_id or None, is_rejection(a)))
+        out.areas.append(Area(shape, WGS84, a.image_id or None, hard=True))
     return out
 
 
@@ -250,24 +258,46 @@ def pixel_boxes(labels: Sequence[Label], grid: Grid, crs: QgsCoordinateReference
 
 def area_geometries(areas: Sequence[Area], grid: Grid, crs: QgsCoordinateReferenceSystem, transform_context,
                     image_id: Optional[str], hard: Optional[bool] = None) -> list[QgsGeometry]:
-    """The checked areas of an image in its pixels (x right, y down); only the wrong AI results' (or only the others') when `hard` is given."""
+    """The background of an image in its pixels (x right, y down); only the wrong AI results' (or only the others') when `hard` is given."""
     out = []
     for a in areas:
         if a.image_id is not None and image_id is not None and a.image_id != image_id:
             continue
         if hard is not None and a.hard != hard:
             continue
-        g = QgsGeometry(a.geometry)
-        try:
-            if a.crs != crs:
-                g.transform(QgsCoordinateTransform(a.crs, crs, transform_context))
-        except Exception:  # noqa: BLE001
-            continue
-        # Its parts and holes too (a checked area less a 不可範囲 may be either).
-        for polygon in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]):
-            if not polygon:
+        if a.geometry is None:
+            # The whole image less its 不可範囲.
+            if a.image_id is None or a.image_id != image_id:
                 continue
-            out.append(QgsGeometry.fromPolygonXY([[QgsPointXY(*grid.to_pixel(p.x(), p.y())) for p in ring] for ring in polygon]))
+            shape = QgsGeometry.fromRect(QgsRectangle(0, 0, grid.width, grid.height))
+            for cloud in a.hidden:
+                for part in _in_pixels(cloud, a.crs, grid, crs, transform_context):
+                    shape = shape.difference(part)
+            out += _in_pixels(shape, None, grid, None, transform_context) if not shape.isEmpty() else []
+            continue
+        out += _in_pixels(a.geometry, a.crs, grid, crs, transform_context)
+    return out
+
+
+def _in_pixels(geometry: QgsGeometry, source: Optional[QgsCoordinateReferenceSystem], grid: Grid,
+               crs: Optional[QgsCoordinateReferenceSystem], transform_context) -> list[QgsGeometry]:
+    """
+    A shape's polygons in an image's pixels, each with its holes (`source`
+    None: in its pixels already); none when it cannot be moved to the image.
+    """
+    g = QgsGeometry(geometry)
+    if source is not None:
+        try:
+            if source != crs:
+                g.transform(QgsCoordinateTransform(source, crs, transform_context))
+        except Exception:  # noqa: BLE001
+            return []
+    out = []
+    for polygon in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]):
+        if not polygon:
+            continue
+        rings = [[p if source is None else QgsPointXY(*grid.to_pixel(p.x(), p.y())) for p in ring] for ring in polygon]
+        out.append(QgsGeometry.fromPolygonXY([[QgsPointXY(p) for p in ring] for ring in rings]))
     return out
 
 
@@ -295,9 +325,10 @@ def windows_of(read: Callable[[QgsRectangle, int, int], np.ndarray], grid: Grid,
                hard: Sequence[QgsGeometry] = ()) -> ImageWindows:
     """
     The windows of one image: around its objects (each window with every
-    object in it), and from its checked areas, some windows anywhere inside
-    (where whatever is not labelled is background); and one around each
-    wrong AI result (`hard`, checked areas too), what the model mistook.
+    object in it), and from its background (`areas`: the image looked over,
+    less its 不可範囲), some windows anywhere inside (where whatever is not
+    labelled is background); and one around each wrong AI result (`hard`,
+    誤検出), what the model mistook.
     """
     out = ImageWindows()
     big = (boxes[:, 2] > tile * 0.9) | (boxes[:, 3] > tile * 0.9)

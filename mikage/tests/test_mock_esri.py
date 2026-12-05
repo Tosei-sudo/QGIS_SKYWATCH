@@ -194,7 +194,7 @@ def test_observations_areas_and_taxonomy_are_stored_and_read_back(server):
     # The known individuals' other names and specifications (TBL_TAXONOMY_MEMBER).
     sankaku = next(t for t in taxa if t.path[-1] == "〇〇級").member("△△")
     assert sankaku.aliases() == ["AA-101", "Sankaku"] and sankaku.specs["番号"] == "101" and sankaku.id
-    assert EsriAreaStore("確認範囲", c.areas, client).load() == []
+    assert EsriAreaStore("不可範囲", c.areas, client).load() == []
 
 
 def test_a_records_parts_go_to_their_own_layer_and_back(server):

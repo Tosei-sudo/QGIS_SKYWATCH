@@ -11,7 +11,7 @@ from qgis.core import QgsRectangle
 from qgis.PyQt.QtWidgets import QMessageBox
 
 from ...core.obs.api import (
-    CheckedArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, conflicts_with, find, kind_of, member_names,
+    ObsArea, ObservationBook, CarryOver, ObjectFlow, is_mine, Observation, class_by_name, conflicts_with, find, kind_of, member_names,
     path_of, read_kind_of, within,
 )
 from ...qgis_io.geometry import from_wgs84
@@ -25,7 +25,7 @@ class RecordsPart:
         living_records = len(book.living())
         gone = len(book.records) - living_records
         areas = len(book.areas)
-        text = self.tr("{store} の記録を完全に消去（復元できない）\n\n記録 {n} 件（うち削除済み {d} 件）、確認範囲 {a} 件"
+        text = self.tr("{store} の記録を完全に消去（復元できない）\n\n記録 {n} 件（うち削除済み {d} 件）、不可範囲・誤検出 {a} 件"
                        "\n分類体系と参考写真は残る").format(store=book.label, n=len(book.records), d=gone, a=areas)
         box = QMessageBox(QMessageBox.Icon.Warning, self.tr("この PC の記録の消去"), text, parent=self)
         everything = box.addButton(self.tr("すべて消去"), QMessageBox.ButtonRole.DestructiveRole)
@@ -89,12 +89,6 @@ class RecordsPart:
         only = self._carry_shown()
         self.do(self.tr("すべて消失"), lambda b: b.absent_all(only))
 
-    def absent_inside(self) -> None:
-        if not self.owns(self.book.current if self.book else None, self.absent_inside):
-            return
-        only = self._carry_shown()
-        self.do(self.tr("確認範囲内の消失"), lambda b: b.absent_inside(only))
-
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
         if not self.owns(self.book.current if self.book else None, self.mark_unseen):
@@ -117,15 +111,15 @@ class RecordsPart:
             return
         self.do(self.tr("記録の復元"), lambda b: b.restore(rows), watch=True)
 
-    def remove_areas(self, rows: list[CheckedArea]) -> None:
+    def remove_areas(self, rows: list[ObsArea]) -> None:
         if not self.owns(self.image_of_records(rows), lambda: self.remove_areas(rows)):
             return
-        self.do(self.tr("確認範囲の削除"), lambda b: b.remove_areas(rows))
+        self.do(self.tr("不可範囲の削除") if all(a.unseen for a in rows) else self.tr("誤検出の削除"), lambda b: b.remove_areas(rows))
 
-    def restore_areas(self, rows: list[CheckedArea]) -> None:
+    def restore_areas(self, rows: list[ObsArea]) -> None:
         if not self.owns(self.image_of_records(rows), lambda: self.restore_areas(rows)):
             return
-        self.do(self.tr("確認範囲の復元"), lambda b: b.restore_areas(rows))
+        self.do(self.tr("不可範囲の復元") if all(a.unseen for a in rows) else self.tr("誤検出の復元"), lambda b: b.restore_areas(rows))
 
     def choose(self, object_id: Optional[str]) -> None:
         """
@@ -312,7 +306,7 @@ class RecordsPart:
         if flow:
             self._fit([(o.lon, o.lat) for o in flow.observations])
 
-    def _fit_area(self, area: CheckedArea) -> None:
+    def _fit_area(self, area: ObsArea) -> None:
         self._fit(area.ring, 0)
 
     def _center(self, o: Observation) -> None:

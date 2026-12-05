@@ -2,7 +2,7 @@
 The observation report (報告書), as the viewer (observation-report.ts): the
 records of a period (and of a class, and at least a level of 確度) made into
 one page to print or keep — a summary, counts by class, activity and 確度, a
-map of where things were, each thing's flow, the checked areas, the records
+map of where things were, each thing's flow, the 不可範囲, the records
 and the images. One HTML file, the map inside it as a data URL.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Iterable, Optional, Sequence
 
-from .areas import CheckedArea, area_label
+from .areas import ObsArea
 from .csv import local_time
 from .flows import ObjectFlow, flows, living, time_key
 from .geo import km_text, to_fixed
@@ -50,7 +50,7 @@ class ReportSelection:
     """The records and areas a report holds."""
     records: list[Observation]
     flows: list[ObjectFlow]
-    areas: list[CheckedArea]
+    areas: list[ObsArea]
     #: The images they are from, in time order.
     images: list[ReportImage] = field(default_factory=list)
 
@@ -59,9 +59,9 @@ def _in_period(t: Optional[int], o: ReportOptions) -> bool:
     return (o.start is None or (t is not None and t >= o.start)) and (o.end is None or (t is not None and t <= o.end))
 
 
-def select_for_report(everything: Iterable[Observation], areas: Iterable[CheckedArea], options: ReportOptions,
+def select_for_report(everything: Iterable[Observation], areas: Iterable[ObsArea], options: ReportOptions,
                       levels: Sequence[ConfidenceLevel]) -> ReportSelection:
-    """The records (living), things and areas of the period, class and 確度 asked for."""
+    """The records (living), things and 不可範囲 of the period, class and 確度 asked for."""
     kind = path_of(options.kind)
     labels = [lv.label for lv in levels]
 
@@ -73,8 +73,7 @@ def select_for_report(everything: Iterable[Observation], areas: Iterable[Checked
                if _in_period(time_key(o), options) and (not kind or within(o.kind, kind))
                and (limit < 0 or 0 <= rank(o.confidence) <= limit)]
     shown = [a for a in areas
-             if a.deleted_at is None and _in_period(a.image_time if a.image_time is not None else a.created_at, options)
-             and (not kind or not a.kind or within(a.kind, kind) or within(kind_of(kind), path_of(a.kind)))]
+             if a.unseen and a.deleted_at is None and _in_period(a.image_time if a.image_time is not None else a.created_at, options)]
     images: dict[str, ReportImage] = {}
     for x in [*records, *shown]:
         if x.image_id not in images:
@@ -148,7 +147,7 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
                         '<dl class="meta">' + "".join(f"<dt>{_escape(k)}</dt><dd>{_escape(v)}</dd>" for k, v in meta) + "</dl>"]
     present = [f for f in things if f.present]
     parts.append(f'<section><h2>概要</h2><p class="summary">モノ {len(things)} 件（最新で所在 {len(present)}・消失 {len(things) - len(present)}）・'
-                 f'記録 {len(records)} 件・画像 {len(images)} 枚{f"・確認範囲 {sum(1 for a in areas if not a.unseen)} 件" if options.areas else ""}{f"・不可範囲 {sum(1 for a in areas if a.unseen)} 件" if options.areas and any(a.unseen for a in areas) else ""}</p>')
+                 f'記録 {len(records)} 件・画像 {len(images)} 枚{f"・不可範囲 {len(areas)} 件" if options.areas and areas else ""}</p>')
     by_class = _counts((path_of(f.kind) or ["種別なし"])[0] for f in things)
     by_activity = _counts(f.activity or "活動の記録なし" for f in present)
     by_confidence = _counts(o.confidence or "確度なし" for o in records)
@@ -167,16 +166,9 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
             parts.append(f'<article class="thing"><h3>{_escape(f.name)} <small>{_escape(f.kind or "種別なし")}・{_escape(f.object_id)}</small></h3>'
                          f"<p>{_escape(line)}</p>" + _table(["期間", "活動", "画像", "移動"], steps) + "</article>")
         parts.append("</section>")
-    checked = [a for a in areas if not a.unseen]
-    hidden = [a for a in areas if a.unseen]
-    if options.areas and checked:
-        rows = [[local_time(a.image_time), a.image_name or a.image_id, re.sub(r"^確認範囲（(.*)）$", r"\1", area_label(a)), a.note, a.recorded_by or ""]
-                for a in sorted(checked, key=lambda a: a.image_time if a.image_time is not None else a.created_at)]
-        parts.append('<section><h2>確認範囲</h2><p class="note">範囲内の対象の種別は記録がすべて（記録のないものは消失）</p>'
-                     + _table(["撮像日時", "画像", "対象", "備考", "記録者"], rows) + "</section>")
-    if options.areas and hidden:
+    if options.areas and areas:
         rows = [[local_time(a.image_time), a.image_name or a.image_id, a.unseen, a.note, a.recorded_by or ""]
-                for a in sorted(hidden, key=lambda a: a.image_time if a.image_time is not None else a.created_at)]
+                for a in sorted(areas, key=lambda a: a.image_time if a.image_time is not None else a.created_at)]
         parts.append('<section><h2>不可範囲</h2><p class="note">雲などで見えなかった範囲（中のモノは不可）</p>'
                      + _table(["撮像日時", "画像", "理由", "備考", "記録者"], rows) + "</section>")
     if options.records and records:

@@ -8,7 +8,7 @@
 - 撮像依頼: 定点・臨時の依頼台帳と日次の撮像計画ファイル出力、日ごとの撮像予定（システムの採否・要求外）
 - 画像: 画像カタログ（検索・フットプリント・新着通知・類似画像・フォルダのレコード）、ピラミッド（.ovr）の自動作成、複素 SAR（SICD）の振幅表示、画像補正（色調補正）、スワイプ比較・位置ずらし・クイック幾何補正（地形（DEM）と目印の点で SAR 画像を正しい位置へ）、影から高さ・スペクトル
 - 解析・処理: データ分析（Esri の表とプロジェクトのレイヤーを SQL で結合・集計）、ミカゲと話す（表への質問と操作の頼みを一つのチャットで。生成 AI は SQL と答えの文を書き、操作を選ぶだけ）、パンシャープン・変化抽出・自動位置合わせ・簡易オルソ補正・土地被覆分類・測地線バッファ、サーバー処理、雲量を属性に付与（Processing にも同じものがある）
-- 観測記録: モノの位置・種別・活動を画像ごとに記録して画像をまたいで追う（2〜4 点入力・確認範囲・一括編集）、分類体系の編集（表・Excel からの取り込みと表への書き出しも）、分担と引き継ぎメモ、イベント（地震対応など）、通報（条件・ジオフェンス・地名・通報記録）、観測記録の書き出し（CSV・JSON）、作成者・更新者の記録、ダッシュボード
+- 観測記録: モノの位置・種別・活動を画像ごとに記録して画像をまたいで追う（2〜4 点入力・不可範囲・一括編集）、分類体系の編集（表・Excel からの取り込みと表への書き出しも）、分担と引き継ぎメモ、イベント（地震対応など）、通報（条件・ジオフェンス・地名・通報記録）、観測記録の書き出し（CSV・JSON）、作成者・更新者の記録、ダッシュボード
 - AI: 物体検出・クリック抽出・教師データセット・観測記録をピクセル座標で書き出す（GeoJSON）・アノテーション変換（点→矩形）・AI 学習（物体検出）、外部 AI とプラグイン内の検出結果の取り込み
 - そのほか: 移動体（AIS・ADS-B）、座標・地名へ移動、背景地図・ArcGIS Web マップ、新規スクラッチレイヤー（テンプレート）、アペンド（既存レイヤーへ追加、ArcGIS のフィーチャレイヤーにも）、ドックのレイアウト、最初の設定（担当と個人設定）、社内のプラグインリポジトリでの更新配布
 
@@ -56,11 +56,11 @@ api.update_observation(rec["id"], note="直した")
 api.observed_things(kind="船舶")                            # モノと流れ
 api.observations(start="2026-10-01", end="2026-10-31")     # 記録（時刻は ISO 文字列）
 api.observation_candidates(139.7, 35.6, kind="船舶")        # 同一候補
-api.add_checked_area(bbox=[139.69, 35.59, 139.72, 35.62], kind="船舶")
+api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")  # 不可範囲
 api.observation_report(title="週報", save="/tmp/週報.html") # 報告書（地図つき）
 ```
 
-ほかに `rename_observed_thing`・`delete_observations`・`clear_observations(deleted_only=False)`（ローカルのみ、完全に消去）・`confidences`・`checked_areas`・`delete_checked_areas`、分類体系の既知の個体の `known_individuals(kind=None, name=None)`（別名でも引ける）・`set_individual(kind, name, aliases=None, specs=None, note=None, new_name=None)`。ドックそのものは `api.observation_dock`（`save_csv(path)`・`to_layers()`・`set_observer(name)`）。画像カタログは `api.image_catalog`（`search()`・`read_more()`（続きを読む）・`records`・`choose()`・`open_records()`・`find_similar()`・`add_layer()`）、通知は `api.notices`（`check()`・`watch_point(lon, lat)`・`store()`）、座標・地名へ移動は `api.coordinates`（`jump(text)`・`search.search(text)`・`go_to_place(place)`・`set_notation("mgrs")`）、スペクトルは `api.spectral`（`add_point(point)`・`add_box(rect)`・`series`・`save_csv(path)`）、ダッシュボードは `api.dashboard`（`figures`・`categories`・`click_value(value)`・`click_bin(i)`・`click_step(i)`・`set_heatmap(True)`・`clear_filter()`・`set_trend("grid" | "group" | レイヤー ID, "day" | "week" | "month")`・`trends`・`surge_regions()`）、スワイプ比較は `api.swipe`（`set_active(True)`・`set_target(layer)`・`set_position(0.3)`・`set_orientation("horizontal")`）、位置ずらしは `api.shift`（`set_shift_metres(layer, 12, -3)`・`shift_metres(layer)`・`reset()`）、クイック幾何補正は `api.geo_fix`（`set_active(True)`・`take(layer)`・`set_look(270, 35)`・`add_point(start, end)`・`undo()`・`save()`・`take_off()`）、影から高さは `api.shadow_height`（`set_sun(45, 180)`・`set_time(ms)`・`measurements`・`add_layer()`）、イベントは `api.events`（`events`・`links`・`reload()`・`link_items(event_ids, items)`・`choose(id)`・`export(path)`）、AI 結果は `api.ai_results`（`load(image_id)`・`rows`・`selected_rows()`・`import_rows(rows)`・`zoom_to(rows)`・`review_queue()`・`next_to_review()`・`accept_rows(rows)`・`reject_rows(rows)`・`open_training()`）、新規スクラッチレイヤーは `api.new_scratch_layer("目標・物体")`（組織のものは `api.new_scratch_layer("巡回記録", "config")`。`create()` で作成）。
+ほかに `rename_observed_thing`・`delete_observations`・`clear_observations(deleted_only=False)`（ローカルのみ、完全に消去）・`confidences`・`unseen_areas`・`delete_unseen_areas`、分類体系の既知の個体の `known_individuals(kind=None, name=None)`（別名でも引ける）・`set_individual(kind, name, aliases=None, specs=None, note=None, new_name=None)`。ドックそのものは `api.observation_dock`（`save_csv(path)`・`to_layers()`・`set_observer(name)`）。画像カタログは `api.image_catalog`（`search()`・`read_more()`（続きを読む）・`records`・`choose()`・`open_records()`・`find_similar()`・`add_layer()`）、通知は `api.notices`（`check()`・`watch_point(lon, lat)`・`store()`）、座標・地名へ移動は `api.coordinates`（`jump(text)`・`search.search(text)`・`go_to_place(place)`・`set_notation("mgrs")`）、スペクトルは `api.spectral`（`add_point(point)`・`add_box(rect)`・`series`・`save_csv(path)`）、ダッシュボードは `api.dashboard`（`figures`・`categories`・`click_value(value)`・`click_bin(i)`・`click_step(i)`・`set_heatmap(True)`・`clear_filter()`・`set_trend("grid" | "group" | レイヤー ID, "day" | "week" | "month")`・`trends`・`surge_regions()`）、スワイプ比較は `api.swipe`（`set_active(True)`・`set_target(layer)`・`set_position(0.3)`・`set_orientation("horizontal")`）、位置ずらしは `api.shift`（`set_shift_metres(layer, 12, -3)`・`shift_metres(layer)`・`reset()`）、クイック幾何補正は `api.geo_fix`（`set_active(True)`・`take(layer)`・`set_look(270, 35)`・`add_point(start, end)`・`undo()`・`save()`・`take_off()`）、影から高さは `api.shadow_height`（`set_sun(45, 180)`・`set_time(ms)`・`measurements`・`add_layer()`）、イベントは `api.events`（`events`・`links`・`reload()`・`link_items(event_ids, items)`・`choose(id)`・`export(path)`）、AI 結果は `api.ai_results`（`load(image_id)`・`rows`・`selected_rows()`・`import_rows(rows)`・`zoom_to(rows)`・`review_queue()`・`next_to_review()`・`accept_rows(rows)`・`reject_rows(rows)`・`open_training()`）、新規スクラッチレイヤーは `api.new_scratch_layer("目標・物体")`（組織のものは `api.new_scratch_layer("巡回記録", "config")`。`create()` で作成）。
 
 ## 構成
 
@@ -127,7 +127,7 @@ python3.12 scripts/help_shots/check_layout.py --out /tmp/layout --font 12  # 文
 python3 scripts/mock_esri/mock_esri.py      # http://127.0.0.1:8765 に ArcGIS フィーチャーサービスのモック（サンプルデータ入り）
 ```
 
-モックの中身はプラグインの練習モードのサーバー（`mikage/core/training/`）と同じ。プラグインの中で試すだけなら、メニュー「練習モード ▸ 練習モードを開始」でも同じデータで動く（[練習モード](docs/features/screen.md#練習モードtraining)）。書き出される `scripts/mock_esri/data/config.mock.jsonc` を「設定…」で選ぶと、画像カタログ・衛星とセンサーモード・観測記録（分類体系・確認範囲）・外部 AI 結果・転記先・地名・撮像依頼台帳と出力履歴・通報（条件・ジオフェンス・地名・国・通報記録）・分担と引き継ぎメモ・イベントがすべてモックにつながる。詳しくは [scripts/mock_esri/README.md](scripts/mock_esri/README.md)。
+モックの中身はプラグインの練習モードのサーバー（`mikage/core/training/`）と同じ。プラグインの中で試すだけなら、メニュー「練習モード ▸ 練習モードを開始」でも同じデータで動く（[練習モード](docs/features/screen.md#練習モードtraining)）。書き出される `scripts/mock_esri/data/config.mock.jsonc` を「設定…」で選ぶと、画像カタログ・衛星とセンサーモード・観測記録（分類体系・不可範囲）・外部 AI 結果・転記先・地名・撮像依頼台帳と出力履歴・通報（条件・ジオフェンス・地名・国・通報記録）・分担と引き継ぎメモ・イベントがすべてモックにつながる。詳しくは [scripts/mock_esri/README.md](scripts/mock_esri/README.md)。
 
 ## ビューアとの数値比較
 

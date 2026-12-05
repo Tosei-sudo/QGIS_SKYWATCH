@@ -20,7 +20,7 @@ marked 取り込み済み and is not recorded again.
 Review first what the AI is least sure of (能動学習, core/ai/review): the
 list puts first the results neither recorded nor rejected under 「確認不要の
 確信度」 (要確認), least sure first. 「正（記録して次へ）」 records the chosen
-one, 「誤検出（次へ）」 records a small checked area around it as nothing
+one, 「誤検出（次へ）」 records a small area (誤検出) around it as nothing
 there, and both move to the next one to look at. Both are training data for
 「AI 学習（物体検出）」 (a labelled object, a window of background around what
 the model mistook); 「確認結果で追加学習…」 opens it on the image and the
@@ -164,7 +164,7 @@ class AiResultsDock(PluginDock):
         self.rows: list[tuple[AiResultSource, AiResult]] = []
         self.layers: list[QgsVectorLayer] = []
         self.imported: set[str] = set()
-        #: The results recorded as wrong (誤検出, a checked area around each), by tag.
+        #: The results recorded as wrong (誤検出, an area around each), by tag.
         self.rejected: set[str] = set()
         #: What each row (not recorded yet) may continue, by row.
         self.continued: dict[int, Continuation] = {}
@@ -290,8 +290,8 @@ class AiResultsDock(PluginDock):
         self.accept_button.setToolTip(_tr("選んだ結果を観測記録として記録（学習の教師データになる）し、次の要確認へ"))
         self.accept_button.clicked.connect(lambda: self.accept_rows(self.selected_rows()))
         self.reject_button = emphasize(QPushButton(_tr("誤検出（次へ）")))
-        self.reject_button.setToolTip(_tr("選んだ結果を誤検出として、その周りを確認範囲（何もない所）に記録し、次の要確認へ。"
-                                          "学習ではその周りを背景として学習。確認範囲を削除すると取り消し"))
+        self.reject_button.setToolTip(_tr("選んだ結果を誤検出として、その周り（何もない所）を記録し、次の要確認へ。"
+                                          "学習ではその周りを背景として学習。観測記録の一覧で誤検出を削除すると取り消し"))
         self.reject_button.clicked.connect(lambda: self.reject_rows(self.selected_rows()))
         self.train_button = QPushButton(_tr("確認結果で追加学習…"))
         self.train_button.setToolTip(_tr("この画像と、検出に使った学習済みモデル（あれば追加学習の元に）で「AI 学習（物体検出）」を開く"))
@@ -605,7 +605,7 @@ class AiResultsDock(PluginDock):
         book = self._book()
         records = living(book.records) if book is not None else []
         here = [o for o in records if o.image_id == self.image_id]
-        # By the AI columns of the records and checked areas (2026-11-27: not their notes).
+        # By the AI columns of the records and 誤検出 (2026-11-27: not their notes).
         self.imported = recorded_tags(here)
         areas = [a for a in (book.areas if book is not None else []) if a.deleted_at is None and a.image_id == self.image_id]
         self.rejected = rejected_tags(areas)
@@ -1063,7 +1063,7 @@ class AiResultsDock(PluginDock):
             if r.tag in self.imported:
                 continue
             if r.tag in self.rejected:
-                # Recorded as wrong (誤検出): not recorded as a thing too (delete its checked area to take that back).
+                # Recorded as wrong (誤検出): not recorded as a thing too (delete its 誤検出 to take that back).
                 wrong += 1
                 continue
             place = place_of(r)
@@ -1201,7 +1201,7 @@ class AiResultsDock(PluginDock):
         state = self.state(row)
         item.setText(0, _tr("済") if state == ACCEPTED else _tr("誤") if state == REJECTED_STATE else "")
         if state == REJECTED_STATE:
-            item.setToolTip(0, _tr("誤検出として確認範囲に記録済み（確認範囲を削除すると取り消し）"))
+            item.setToolTip(0, _tr("誤検出として記録済み（観測記録の一覧で誤検出を削除すると取り消し）"))
         item.setText(REVIEW_COLUMN, _tr("要確認") if state == TO_REVIEW else "")
         item.setBackground(REVIEW_COLUMN, QBrush(QColor(255, 210, 90, 110)) if state == TO_REVIEW else QBrush())
 
@@ -1239,8 +1239,8 @@ class AiResultsDock(PluginDock):
 
     def reject_rows(self, rows: list[int]) -> list:
         """
-        Records the chosen results as wrong: a checked area (every kind) around
-        each, its note naming the result, then goes to the next one to look at.
+        Records the chosen results as wrong: an area (誤検出) around each, its
+        AI columns naming the result, then goes to the next one to look at.
         """
         if self.denied("ai_results.import"):
             return []
@@ -1258,7 +1258,7 @@ class AiResultsDock(PluginDock):
             return []
         missing = book.ai_missing(areas=True)
         if missing:
-            self.status.setText(_tr("{s} には AI の誤検出を記録できない（管理者に連絡: 確認範囲の列 {c} を追加）［E704］").format(
+            self.status.setText(_tr("{s} には AI の誤検出を記録できない（管理者に連絡: 不可範囲・誤検出のレイヤーに列 {c} を追加）［E704］").format(
                 s=book.area_store.label, c="・".join(missing)))
             return []
         self._refresh_imported()
@@ -1272,7 +1272,7 @@ class AiResultsDock(PluginDock):
             ring = rejection_ring(r)
             if ring is None:
                 continue
-            specs.append((ring, "", "", origin_for(r, source, self._sent_as(row), rejected=True)))
+            specs.append((ring, origin_for(r, source, self._sent_as(row), rejected=True)))
             tags.append(r.tag)
         if not specs:
             self.status.setText(_tr("誤検出にする結果なし（取り込み済み・誤検出済か、位置なし）") if rows else _tr("結果を選択"))
@@ -1285,12 +1285,12 @@ class AiResultsDock(PluginDock):
             for i in range(len(self.rows)):
                 self._render_state(i)
             self._match()
-            self.status.setText(_tr("{n} 件を誤検出として確認範囲に記録").format(n=len(saved)) + self._review_text())
+            self.status.setText(_tr("{n} 件を誤検出として記録").format(n=len(saved)) + self._review_text())
             self.next_to_review()
 
         if not dock.owns(dock.image_named(image_id), lambda: self.reject_rows(rows)):
             return []
-        result = dock.do(_tr("AI誤検出の記録"), lambda b: b.add_areas(specs, image=image_id), after)
+        result = dock.do(_tr("AI誤検出の記録"), lambda b: b.add_rejections(specs, image=image_id), after)
         return result or []
 
     def _image_layer(self) -> Optional[QgsRasterLayer]:

@@ -68,7 +68,7 @@ class OutputsPart:
         """
         「記録の種別をそろえる」 (分類 ID, 2026-12-01): what would change looked
         at first (a shared store: in a task, its records' kinds and ids only),
-        then, when the person says so, the records and checked areas given
+        then, when the person says so, the records given
         their 分類 ID and 個体 ID and old paths made the classes' now.
         `ask(text)` instead of the question box (scripts, tests).
         """
@@ -90,7 +90,7 @@ class OutputsPart:
             if not found.changed:
                 self.say(self.tr("そろえる記録なし（{n} 件を確認）").format(n=found.looked))
                 return
-            lines = [self.tr("記録と確認範囲 {n} 件を確認しました。").format(n=found.looked), "",
+            lines = [self.tr("記録 {n} 件を確認しました。").format(n=found.looked), "",
                      self.tr("・分類 ID を入れる: {n} 件").format(n=found.filled),
                      self.tr("・種別を今の分類の名前にする: {n} 件").format(n=found.renamed),
                      self.tr("・個体 ID を入れる: {n} 件").format(n=found.members)]
@@ -152,7 +152,7 @@ class OutputsPart:
         return path
 
     def to_layers(self) -> list:
-        """Adds the records as a point layer, the checked areas as polygons and the flows as lines."""
+        """Adds the records as a point layer, the 不可範囲 as polygons and the flows as lines."""
         if self.read_now() is None:
             return []
         made = observation_layers(self.book.records, self.book.areas)

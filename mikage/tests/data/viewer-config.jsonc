@@ -208,7 +208,7 @@
       "where": "PROJECT = 'A'",                                                       // この条件の記録だけ読む（任意）
       "softDelete": true,                                                             // 削除は DELETED_AT を入れて残す（既定 true。false で地物を消す）
       "activities": ["入港", "出港", "停泊", "荷役"],                                  // この保存先の活動の候補（任意。kinds・taxonomy・confidences も同様）
-      "areas": "https://example.com/arcgis/rest/services/Observations/FeatureServer/2",  // 確認範囲を共有するポリゴンレイヤー（任意。{ url, fields, softDelete } でも可）
+      "areas": "https://example.com/arcgis/rest/services/Observations/FeatureServer/2",  // 不可範囲・AI の誤検出を共有するポリゴンレイヤー（任意。{ url, fields, softDelete } でも可）
       "taxonomyTable": "https://example.com/arcgis/rest/services/Observations/FeatureServer/1" } // 分類体系を共有するテーブル（任意。PATH・LEVELS・NAME_LABEL・MEMBERS・SPECS・PHOTOS・SORT_ORDER）
   ],
   // 観測記録の活動の候補と種別の分類体系（枝ごとに階層数・階層名が自由。既定は 船舶・航空機・車両・建物・構造物・その他）

@@ -65,7 +65,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "requestHistory": ("TBL_REQUEST_HISTORY", "撮像依頼の出力履歴"),
     "observation": ("TBL_OBSERVATION", "観測記録"),
     "obsPart": ("TBL_OBS_PART", "観測記録の可動部"),
-    "area": ("TBL_OBSERVATION_AREA", "確認範囲"),
+    "area": ("TBL_OBSERVATION_AREA", "不可範囲・誤検出"),
     "taxonomy": ("TBL_TAXONOMY", "分類体系"),
     "alertRule": ("TBL_ALERT_RULE", "通報の条件"),
     "geofence": ("TBL_ALERT_GEOFENCE", "ジオフェンス"),

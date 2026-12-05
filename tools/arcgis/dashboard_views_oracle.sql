@@ -899,11 +899,12 @@ WHERE r.RN = 1;
 
 -- ---------------------------------------------------------------------------------------------
 -- 9. VW_OBS_IMAGE_WORK（判読の進み具合）: 分担 1 行 = 1 行・形状なし
---    分担（だれがどの画像を担当したか）に、その画像の記録・確認範囲の件数と、担当者が書いた記録の
+--    分担（だれがどの画像を担当したか）に、その画像の記録・不可範囲の件数と、担当者が書いた記録の
 --    件数（作成者 CREATED_USER か記録者 OBSERVER が担当者と同じ名前。大文字・小文字は区別しない）を付ける。
---    DONE_EMPTY: 完了なのに記録も確認範囲・不可範囲も 0 件（何もなかったのか、付け忘れかの確認用）。
---    IMAGE_AREAS は確認範囲、UNSEEN_AREAS は不可範囲（雲など。TBL_OBSERVATION_AREA の UNSEEN_REASON あり）の件数。
---    SATELLITE: その画像の記録・確認範囲・不可範囲に書かれた衛星名（どれにもなければ空）。衛星ごとの不可範囲の
+--    DONE_EMPTY: 完了なのに記録も不可範囲も 0 件（何もなかったのか、付け忘れかの確認用）。
+--    UNSEEN_AREAS は不可範囲（雲など。TBL_OBSERVATION_AREA の UNSEEN_REASON あり）の件数。確認範囲は 2026-12-05 に
+--    廃止（担当の完了 = 画像全体を見た）。UNSEEN_REASON のない行（AI の誤検出、前からある確認範囲）は数えない。
+--    SATELLITE: その画像の記録・不可範囲に書かれた衛星名（どれにもなければ空）。衛星ごとの不可範囲の
 --    割合（UNSEEN_AREAS を SATELLITE で集計）などに使う。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_IMAGE_WORK AS
@@ -920,11 +921,10 @@ img AS (
 ),
 area AS (
     SELECT IMAGE_ID,
-           SUM(CASE WHEN UNSEEN_REASON IS NULL THEN 1 ELSE 0 END)     AS N,
-           SUM(CASE WHEN UNSEEN_REASON IS NOT NULL THEN 1 ELSE 0 END) AS UNSEEN_N,
-           MAX(TO_CHAR(SATELLITE))                                    AS SATELLITE
+           COUNT(*)                AS UNSEEN_N,
+           MAX(TO_CHAR(SATELLITE)) AS SATELLITE
     FROM TBL_OBSERVATION_AREA
-    WHERE DELETED_AT IS NULL AND IMAGE_ID IS NOT NULL
+    WHERE DELETED_AT IS NULL AND IMAGE_ID IS NOT NULL AND UNSEEN_REASON IS NOT NULL
     GROUP BY IMAGE_ID
 ),
 mine AS (
@@ -952,11 +952,10 @@ SELECT
     c.TODAY - TRUNC(CAST(a.TAKEN_AT AS DATE) + 9 / 24)                 AS DAYS_SINCE_TAKEN,
     NVL(mine.N, 0)                                                     AS MY_RECORDS,
     NVL(img.N, 0)                                                      AS IMAGE_RECORDS,
-    NVL(area.N, 0)                                                     AS IMAGE_AREAS,
     NVL(area.UNSEEN_N, 0)                                              AS UNSEEN_AREAS,
     NVL(img.SATELLITE, area.SATELLITE)                                 AS SATELLITE,
     img.LAST_AT                                                        AS LAST_RECORD_AT,
-    CASE WHEN a.STATUS = '完了' AND NVL(img.N, 0) = 0 AND NVL(area.N, 0) + NVL(area.UNSEEN_N, 0) = 0 THEN 1 ELSE 0 END AS DONE_EMPTY
+    CASE WHEN a.STATUS = '完了' AND NVL(img.N, 0) = 0 AND NVL(area.UNSEEN_N, 0) = 0 THEN 1 ELSE 0 END AS DONE_EMPTY
 FROM TBL_ASSIGNMENT a
 CROSS JOIN clock c
 LEFT JOIN img  ON img.IMAGE_ID = a.IMAGE_ID

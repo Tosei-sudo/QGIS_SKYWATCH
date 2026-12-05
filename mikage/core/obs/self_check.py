@@ -3,7 +3,7 @@
 work on an image before its 担当 goes 完了 — 分担の「点検…」 and the gate
 asked before recording on another image (ui/obs_check_dialog.py).
 
-The checks read only the records and checked areas already read (nothing is
+The checks read only the records already read (nothing is
 sent); each finding names the records it is about, so the window can show
 them. What is not one's own is left alone (協業: someone else's 大分類 is
 theirs to look over), except to say that one's record lies on someone
@@ -17,8 +17,6 @@ else's (the same thing recorded twice by two people).
 - 前の画像のモノが未処理: a thing of an earlier image not recorded in this
   one (継続・消失・不可) where it could be (its footprint); in 協業 only
   those of a 大分類 one works on here, or nobody does.
-- 確認範囲がない: no 確認範囲 of one's own on the image (where one looked is
-  not kept).
 - 分類にない種別: a record of a kind not in the classification.
 - 判読と矛盾: a record whose thing's kind (同定, rewritten later) is not its
   判読の種別 nor one above or below it (another branch: what was read and
@@ -38,11 +36,11 @@ from .model import Observation
 from .taxonomy import find, path_of, within
 
 #: The checks (`assignments.checks.off` names them).
-TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "unhandled", "noArea", "unknownKind", "readConflict"
-CHECKS = (TWICE, OVERLAP, UNHANDLED, NO_AREA, UNKNOWN_KIND, READ_CONFLICT)
+TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "unhandled", "unknownKind", "readConflict"
+CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT)
 CHECK_LABELS = {
     TWICE: "同じモノを 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像のモノが未処理",
-    NO_AREA: "確認範囲がない", UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾",
+    UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
 NEAR_M = 10.0
@@ -50,7 +48,7 @@ NEAR_M = 10.0
 
 @dataclass(frozen=True)
 class CheckSettings:
-    """`assignments.checks`: { "nearMeters": 10, "off": ["noArea", …] }."""
+    """`assignments.checks`: { "nearMeters": 10, "off": ["overlap", …] }."""
     near_m: float = NEAR_M
     off: tuple[str, ...] = ()
 
@@ -143,7 +141,7 @@ def conflicts_with(read: str, kind: str, taxonomy: Sequence[Any] = ()) -> bool:
 
 
 def check_image(image_id: str, image_name: str, records: Iterable[Observation], mine: Callable[[str], bool], *,
-                areas: Sequence[Any] = (), carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
+                carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
                 settings: CheckSettings = CheckSettings(), shared: bool = True) -> CheckResult:
     """
     The 点検 of one's work on an image. `records`: those read (any image; the
@@ -198,12 +196,6 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 s = c.source
                 out.append(Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれでもない",
                                    (s.id,), s.lon, s.lat))
-
-    if settings.on(NO_AREA):
-        own_areas = [a for a in areas if a.image_id == image_id and a.deleted_at is None and not a.unseen
-                     and mine(getattr(a, "recorded_by", ""))]
-        if not own_areas:
-            out.append(Finding(NO_AREA, "確認範囲がない（どこまで見たかが残らない）"))
 
     if settings.on(UNKNOWN_KIND) and taxonomy:
         items = list(taxonomy)

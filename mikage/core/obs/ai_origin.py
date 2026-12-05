@@ -11,8 +11,9 @@ of their own, the note left to the person.
   OBJECTID; a detection layer's feature id), AI_SCORE (0–1), AI_MODEL,
   AI_DETECTED_AT, and AI_CONTINUATION (継続の判定: 自動継続, 自動継続:〈ルール〉,
   選択継続; empty for a new thing).
-- 確認範囲 (TBL_OBSERVATION_AREA): a result judged wrong (誤検出) is a checked
-  area with SOURCE 「AI誤検出」 and the same AI_ columns (no continuation).
+- 誤検出 (TBL_OBSERVATION_AREA, beside the 不可範囲): a result judged wrong
+  is a small area around it with SOURCE 「AI誤検出」 and the same AI_
+  columns (no continuation).
 
 The values stay as they were made when the record is changed by a person
 (the record still came from that result), and a record continued by hand
@@ -31,7 +32,7 @@ from typing import Any, Callable, Optional
 AI_DETECTED = "AI検出"
 #: SOURCE of a record made from a result of another system (`aiResultSources`).
 AI_EXTERNAL = "外部AI"
-#: SOURCE of a checked area recording a result as wrong (誤検出): a hard negative for training.
+#: SOURCE of an area recording a result as wrong (誤検出): a hard negative for training.
 AI_REJECTED = "AI誤検出"
 #: SOURCE of a record another reading system made, written by 観測記録の取り込み (core/obs/external_import.py; tsudo
 #: 2026-12-03): AI_LAYER its system, AI_RESULT_ID its id there. Not an AI result: nothing of the AI's goes by it.
@@ -49,7 +50,7 @@ RECORD_ROLES: dict[str, tuple[str, str]] = {
     "aiDetectedAt": ("AI_DETECTED_AT", "detected_at"),
     "aiContinuation": ("AI_CONTINUATION", "continuation"),
 }
-#: Those of a checked area (DEFAULT_AREA_FIELDS): no continuation.
+#: Those of a 誤検出 area (DEFAULT_AREA_FIELDS): no continuation.
 AREA_ROLES: dict[str, tuple[str, str]] = {k: v for k, v in RECORD_ROLES.items() if k != "aiContinuation"}
 #: The attributes that are numbers, and the time.
 _NUMBERS = {"score"}
@@ -58,8 +59,8 @@ _TIMES = {"detected_at"}
 
 @dataclass(frozen=True)
 class AiOrigin:
-    """The AI result a record (or a 誤検出 checked area) was made from."""
-    #: SOURCE: AI_DETECTED, AI_EXTERNAL (a record) or AI_REJECTED (a checked area).
+    """The AI result a record (or a 誤検出 area) was made from."""
+    #: SOURCE: AI_DETECTED, AI_EXTERNAL (a record) or AI_REJECTED (a 誤検出 area).
     source: str
     #: AI_LAYER: where the result is (the settings' label of its table, else the detection layer's name).
     layer: str = ""
@@ -76,7 +77,7 @@ class AiOrigin:
 
     @property
     def rejected(self) -> bool:
-        """Whether it records a result as wrong (a checked area of 誤検出)."""
+        """Whether it records a result as wrong (a 誤検出 area)."""
         return self.source == AI_REJECTED
 
     @property

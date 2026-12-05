@@ -359,7 +359,7 @@ class TaxonomyDock(PluginDock):
              lambda: self.obs.save_taxonomy_file()),
         ])
         # 「その他 ▾」 (also the tree's right-click): 展開・折りたたみ・最新を取得, 記録の種別を統一 (分類 ID, 2026-12-01).
-        self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録と確認範囲に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
+        self.sync_button = self._button(tr("記録の種別を統一…"), tr("記録に分類 ID・個体 ID を入れ、古い名前のままの種別を今の名前に直す（件数を見てから実行）"),
                                         lambda: self.obs.sync_record_classes())
         # 全体の諸元の項目 (the fields every class and individual uses; a class's own in its 諸元 tab, 2026-12-02).
         self.whole_fields_button = self._button(tr("全体の諸元の項目…"), tr("すべての分類・個体で使う諸元の項目（大分類ごと・分類ごとの項目は、分類の「諸元」タブで）"),

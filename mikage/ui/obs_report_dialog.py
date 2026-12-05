@@ -4,7 +4,7 @@ then saved as one HTML file (the map inside it) or printed (a PDF too).
 
 The map is the canvas's layers drawn over the records' extent
 (QgsMapRendererParallelJob, off the main thread), with the records' marks,
-each thing's track and the checked areas painted on it, as the viewer's.
+each thing's track and the 不可範囲 painted on it, as the viewer's.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
-from ..core.obs.api import CheckedArea, area_label
+from ..core.obs.api import ObsArea, area_label
 from ..core.obs.api import ObservationBook
 from ..core.obs.api import flows, now_ms
 from ..core.obs.api import Observation
@@ -39,7 +39,7 @@ MAP_SIZE = QSize(1400, 900)
 MAP_RESOURCE = "satobs-report-map"
 
 
-def report_scene(records: list[Observation], areas: list[CheckedArea], kinds: list[str]) -> Scene:
+def report_scene(records: list[Observation], areas: list[ObsArea], kinds: list[str]) -> Scene:
     """The report map's marks: the latest record of each thing named, its earlier ones as steps, its track, the areas."""
     s = Scene(areas=[(a.ring, area_label(a)) for a in areas if not a.unseen],
               unseen_areas=[(a.ring, area_label(a)) for a in areas if a.unseen])
@@ -57,7 +57,7 @@ def report_scene(records: list[Observation], areas: list[CheckedArea], kinds: li
     return s
 
 
-def _extent(records: list[Observation], areas: list[CheckedArea]) -> Optional[QgsRectangle]:
+def _extent(records: list[Observation], areas: list[ObsArea]) -> Optional[QgsRectangle]:
     points = [(o.lon, o.lat) for o in records] + [tuple(p[:2]) for a in areas for p in a.ring]
     if not points:
         return None
@@ -69,7 +69,7 @@ def _extent(records: list[Observation], areas: list[CheckedArea]) -> Optional[Qg
 class ReportMap:
     """Draws a report's map, then calls `done(data_url, image)` (None, None when nothing to draw or it failed)."""
 
-    def __init__(self, canvas, records: list[Observation], areas: list[CheckedArea], kinds: list[str],
+    def __init__(self, canvas, records: list[Observation], areas: list[ObsArea], kinds: list[str],
                  done: Callable[[Optional[str], Optional[QImage]], None], say: Callable[[str], None]):
         self.canvas, self.records, self.areas, self.kinds, self.done, self.say = canvas, records, areas, kinds, done, say
         self.job: Optional[QgsMapRendererParallelJob] = None
@@ -176,9 +176,9 @@ class ReportDialog(QDialog):
         parts = QGroupBox(self.tr("内容"))
         row = QHBoxLayout(parts)
         self.map_check = QCheckBox(self.tr("地図"))
-        self.map_check.setToolTip(self.tr("記録の範囲の地図（記録の印・流れ・確認範囲）"))
+        self.map_check.setToolTip(self.tr("記録の範囲の地図（記録の印・流れ・不可範囲）"))
         self.flows_check = QCheckBox(self.tr("モノごとの流れ"))
-        self.areas_check = QCheckBox(self.tr("確認範囲"))
+        self.areas_check = QCheckBox(self.tr("不可範囲"))
         self.records_check = QCheckBox(self.tr("記録一覧"))
         for c, on in ((self.map_check, True), (self.flows_check, True), (self.areas_check, True), (self.records_check, False)):
             c.setChecked(on)
@@ -287,8 +287,7 @@ class ReportDialog(QDialog):
             self.count_label.setText(why)
             return
         s = self.book.report_selection(o)
-        self.count_label.setText(f"モノ {len(s.flows)}・記録 {len(s.records)}・画像 {len(s.images)}{f'・確認範囲 {sum(1 for a in s.areas if not a.unseen)}' if o.areas else ''}"
-                                 f"{f'・不可範囲 {sum(1 for a in s.areas if a.unseen)}' if o.areas and any(a.unseen for a in s.areas) else ''}")
+        self.count_label.setText(f"モノ {len(s.flows)}・記録 {len(s.records)}・画像 {len(s.images)}{f'・不可範囲 {len(s.areas)}' if o.areas and s.areas else ''}")
 
     def _say(self, message: str) -> None:
         self.status.setText(message)

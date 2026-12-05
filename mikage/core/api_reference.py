@@ -53,9 +53,10 @@ ENTRIES: list[Entry] = [
           "api.clear_observations(deleted_only=True)"),
     Entry("observation_candidates", "観測記録の関数", "同一候補", "その位置・種別・長さで、前の画像の同じモノの候補。", 'api.observation_candidates(139.7, 35.6, kind="船舶")'),
     Entry("confidences", "観測記録の関数", "確度の段階", "設定ファイルの確度の段階（名前・色・説明）。", "api.confidences()"),
-    Entry("checked_areas", "観測記録の関数", "確認範囲の一覧", "画像ごとの確認した範囲。", 'api.checked_areas(image="d2.tif")'),
-    Entry("add_checked_area", "観測記録の関数", "確認範囲を追加", "矩形（bbox）か多角形で確認範囲を追加。", 'api.add_checked_area(bbox=[139.69, 35.59, 139.72, 35.62], kind="船舶")'),
-    Entry("delete_checked_areas", "観測記録の関数", "確認範囲を削除", "確認範囲 ID の一覧を削除。", 'api.delete_checked_areas(["a1"])'),
+    Entry("unseen_areas", "観測記録の関数", "不可範囲の一覧", "画像ごとの、雲などで見えなかった範囲。", 'api.unseen_areas(image="d2.tif")'),
+    Entry("add_unseen_area", "観測記録の関数", "不可範囲を追加", "矩形（bbox）か多角形と理由で不可範囲を追加（中の前後の画像のモノは不可として記録）。",
+          'api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")'),
+    Entry("delete_unseen_areas", "観測記録の関数", "不可範囲を削除", "不可範囲 ID の一覧を削除（中の不可の記録も削除）。", 'api.delete_unseen_areas(["a1"])'),
     Entry("observation_report", "観測記録の関数", "報告書", "期間・種別の記録を報告書（地図つき HTML）にする。", 'api.observation_report(title="週報", save="/tmp/週報.html")'),
     Entry("import_taxonomy", "観測記録の関数", "分類体系の取り込み（表から）",
           "CSV・Excel のファイル、またはレイヤーの表（大分類から階層ごとの列）を分類体系に取り込む。save=False（既定）は試行だけで、"

@@ -119,22 +119,19 @@ class ViewPart:
 
     def _render_shown(self, book, image) -> None:
         """The image's list, its counts and buttons, the form's offers, the flow and the map (render, an image chosen)."""
-        # Only what the list shows (大分類), which is all 「すべて継続」「すべて消失」 and 「確認範囲内…を消失」 record.
+        # Only what the list shows (大分類), which is all 「すべて継続」「すべて消失」 record.
         shown_carry = self._carry_shown()
         carried = [c for c in self._carried_now(book) if shown_carry is None or shown_carry(c)]
-        inside = book.inside_carried(carried)
         hidden = book.unseen_carried(carried)
         # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
         gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
         gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
         self.carry_label.setText(self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note if carried or gaps else "")
         self._gaps_later(book, image)
-        # Those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」; all in checked areas: 「確認範囲内 n 件を消失に」 does the same.
-        rest = len(carried) - len(inside) - len(hidden)
+        # Those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
+        rest = len(carried) - len(hidden)
         self.carry_all_button.setVisible(rest > 0)
         self.absent_all_button.setVisible(rest > 0)
-        self.absent_inside_button.setVisible(bool(inside))
-        self.absent_inside_button.setText(self.tr("確認範囲内 {n} 件を消失に").format(n=len(inside)))
         self.unseen_inside_button.setVisible(bool(hidden))
         self.unseen_inside_button.setText(self.tr("不可範囲内 {n} 件を不可に").format(n=len(hidden)))
         self.unseen_area_button.setVisible(book.keeps_unseen_areas())
@@ -155,7 +152,6 @@ class ViewPart:
         self.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
         kinds = list(dict.fromkeys(k for k in [*book.vocabulary.kinds, *(kind_of(t.path) for t in taxa), *(f.kind for f in objects)] if k))
         self.kinds_model.setStringList(kinds)
-        self.area_kinds_model.setStringList(kinds)
         self.activities_model.setStringList(book.activity_words(self.kind_input.text()))
         self._render_root_filter(taxa)
         deeper = bool(self.class_filter) and len(self.class_filter) > 1
@@ -184,7 +180,7 @@ class ViewPart:
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setUpdatesEnabled(False)
         try:
-            self._render_image(here, carried, inside, hidden)
+            self._render_image(here, carried, hidden)
         finally:
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.table.setUpdatesEnabled(True)
@@ -236,8 +232,7 @@ class ViewPart:
         said = self.status.text()
         self.idle_note.setText(text + (f"\n\n{said}" if said and said != NO_IMAGE else ""))
 
-    def _render_image(self, here: list[Observation], carried: list[CarryOver], inside: list[CarryOver],
-                      hidden: Optional[list[CarryOver]] = None) -> None:
+    def _render_image(self, here: list[Observation], carried: list[CarryOver], hidden: Optional[list[CarryOver]] = None) -> None:
         tr = self.tr
         book = self.book
         areas = book.image_areas(deleted=self.deleted_check.isChecked())
@@ -275,7 +270,6 @@ class ViewPart:
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
                       waiting=o.id in waiting, sending=o.id in sending, key=f"o:{o.id}")
             self._origin_tip(o.ai)
-        inside_ids = {id(c) for c in inside}
         hidden_ids = {id(c) for c in hidden or []}
         for c in carried:
             s = c.source
@@ -283,22 +277,19 @@ class ViewPart:
                                  (tr("消失"), tr("この画像での消失を記録"), lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
             self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {local_time(s.image_time)}）", *extra, measure(s),
-                       tr("不可範囲内（記録なし）") if id(c) in hidden_ids else tr("確認範囲内（記録なし）") if id(c) in inside_ids else "",
+                       tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "",
                        "", s.recorded_by, "", ""],
                       lambda s=s: self._open_row(s, source=s),
-                      style="unseen" if id(c) in hidden_ids else "inside" if id(c) in inside_ids else "ghost", buttons=buttons, key=f"c:{s.object_id}")
-        taxa = self._once("taxonomy", book.taxonomy) if self.class_filter else []
+                      style="unseen" if id(c) in hidden_ids else "ghost", buttons=buttons, key=f"c:{s.object_id}")
         for a in areas:
-            if a.kind and not self._shown_kind(a.kind, taxa):
-                continue
             if mine and not is_mine(a.recorded_by, mine):
                 continue
             gone = a.deleted_at is not None
-            what = tr("不可範囲") if a.unseen else tr("確認範囲")
+            what = tr("不可範囲") if a.unseen else tr("誤検出")
             buttons = self._small((tr("復元"), tr("削除した{what}を復元").format(what=what), lambda a=a: self.restore_areas([a]))) if gone else \
-                self._small((tr("削除"), tr("この不可範囲を削除（中の「不可」の記録も削除）") if a.unseen else tr("この確認範囲を削除"),
+                self._small((tr("削除"), tr("この不可範囲を削除（中の「不可」の記録も削除）") if a.unseen else tr("この誤検出を削除（誤検出の判定を取り消し）"),
                              lambda a=a: self.remove_areas([a])))
-            self._row([area_label(a), a.kind, "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, local_time(a.updated_at), ""],
+            self._row([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, local_time(a.updated_at), ""],
                       lambda a=a: self._fit_area(a), style="deleted" if gone else "unseen" if a.unseen else "area", buttons=buttons, key=f"a:{a.id}")
             self._origin_tip(a.ai)
         self._end_rows()

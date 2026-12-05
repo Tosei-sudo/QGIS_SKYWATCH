@@ -344,7 +344,7 @@ def test_another_note_typed_drops_the_proposal_and_one_request_at_a_time(plugin,
     gate.clear()
     tidy.tidy()
     assert wait_for(lambda: a.busy and loaded)
-    # The 確認範囲's 備考 meanwhile: refused, and said.
+    # The 不可範囲's 備考 meanwhile: refused, and said.
     dock.area_note.setText("北側は雲")
     assert not dock.area_note_tidy.tidy()
     assert "他の文章を作成中" in dock.area_note_tidy.panel.label.text()

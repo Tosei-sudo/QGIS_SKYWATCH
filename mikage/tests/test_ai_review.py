@@ -4,7 +4,7 @@ from mikage.core.ai.review import (
 )
 from mikage.core.ai_results import AiResult, AiResultSource, origin_for
 from mikage.core.obs.ai_origin import AI_DETECTED, AI_REJECTED, AiOrigin
-from mikage.core.obs.areas import CheckedArea
+from mikage.core.obs.areas import ObsArea
 
 
 def result(key, score, cls="ship"):
@@ -23,7 +23,7 @@ def test_the_queue_is_least_sure_first_without_the_sure_and_the_decided():
 
 
 def _area(ai=None, note=""):
-    return CheckedArea(id="a", image_id="i", image_name="i", image_time=None, ring=[[0, 0], [1, 0], [1, 1], [0, 0]], kind="", note=note,
+    return ObsArea(id="a", image_id="i", image_name="i", image_time=None, ring=[[0, 0], [1, 0], [1, 1], [0, 0]], note=note,
                        created_at=0, updated_at=0, ai=ai)
 
 
