@@ -92,7 +92,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
 | [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
 | [`TBL_OBS_PART`](#tbl_obs_part観測記録の可動部) | なし（テーブル） | 書き込み | 観測記録の可動部（ハッチ・ブームなど）の状態・角度・数値（1 記録の 1 可動部 1 行。2026-12-01 に追加、同日に作り直し） | `observationStores[].parts` |
-| [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは「記録の確認者」） | 観測記録の確認の流れ: 画像 × 地域の確認待ち・訂正・同定の 1 件 1 行と、確認者・指摘・変更前の値（2026-12-05 に追加） | `observationStores[].reviews` |
+| [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは「記録の確認者」） | 観測記録の確認の流れ: 画像 × 地域の確認の 1 件 1 行と、確認者・指摘（2026-12-05 に追加） | `observationStores[].reviews` |
 | [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
 | [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
 
@@ -194,7 +194,6 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_OBS_REVIEW` | `REVIEW_ID` | 確認を ID で引く・更新する |
 | `TBL_OBS_REVIEW` | `IMAGE_ID` | 画像の確認（同じ画像 × 地域の確認があるか） |
 | `TBL_OBS_REVIEW` | `STATE` | 確認待ち・確認中の一覧（「記録の確認…」を開くたび） |
-| `TBL_OBS_REVIEW` | `OBJECT_ID` | モノごとの同定の確認（ダッシュボード・SQL） |
 | `TBL_NAMED_AREA_LIST` | `LIST_ID` | リストを ID で引く・更新する |
 | `TBL_NAMED_AREA_LIST` | `OWNER_USER` | 自分のリスト（個人）を読む |
 | `TBL_NAMED_AREA_LIST_ITEM` | `LIST_ID` | リストの中身を読む・直す |
@@ -1182,7 +1181,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 観測記録の確認の流れ（2026-12-05 に追加。tsudo「データガバナンスの確立に向けた品質保証の機能（特に観測結果）」）。確認待ちの一覧（キュー）と、確認の記録を兼ねる。1 行が 1 件の確認で、`RECORD_IDS` の記録（[`TBL_OBSERVATION`](#tbl_observation観測記録) の `OBS_ID`）を見る。形は持たない（テーブル。地域の範囲は `AREA_SHAPE` に JSON で）。`observationStores[].reviews`（URL か `{ "url", "fields", "areaWhere", "clusterMeters", "bufferMeters", "skipKinds", "skipRecorders" }`。[設定ファイル](config-file.md#項目の一覧)）。書かなければ確認の流れは使わない（担当の「完了」で記録の状態は変わらない）。
 
 - 作り方と本番の移行（前からある記録を確認済みにする）は [観測記録の確認の流れを入れる](../arcgis-setup.md#観測記録の確認の流れを入れる)
-- 確認の種類（`REVIEW_KIND`）は 3 つ。`担当`: 画像 × 地域ごと。その画像のその地域に記録した全員の担当が完了したとき 1 行できる。`訂正`: 確認済みの記録を人が直した・動かした・消したとき、画像 × 直した人ごとに 1 行（確認者が取るまでは同じ行に足す）。`同定`: 「このモノの詳細」でモノの種別を変えたとき 1 行
+- 確認は画像 × 地域ごと。その画像のその地域に記録した全員の担当が完了したとき 1 行できる（目先の画像だけを確認する。tsudo 2026-12-05「外因（モノの統合や、判明による書き換え、遡った修正）は確認に回す必要ない」）。自分が担当している画像で確認済みの記録を直したときは、記録を作業中に戻し、その担当の完了でこの行に入る。担当していない画像の確認済みの記録の直し、削除、モノの統合、同定で種別を書き換えたときは行を作らず、記録は確認済みのまま（だれがしたかは監査ログに残る）
 - 地域は `areaWhere` の地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）のうち記録を含むいちばん小さいもの（`AREA_ID` はその管理番号）。どの地名にも入らない記録は `clusterMeters` 以内で寄せた仮想の地域（`VA-` と 8 文字の ID。範囲は寄せた記録の外接矩形を `bufferMeters` 広げたもの）。外部判読の取り込みは判読システム × 画像ごと（`AREA_ID` は `system:〈名前〉`）
 - 差し戻した確認を直して出し直すと、新しい行を足して `PREVIOUS_ID` に前の行の `REVIEW_ID` を入れる（前の行は `差し戻し` のまま残る）
 - 行は消さない（確認の記録）。確認待ちの一覧は `STATE IN ('確認待ち','確認中')` で読む
@@ -1190,25 +1189,20 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `REVIEW_ID` | 確認ID | `String(64)` | 確認の ID（UUID）。**必須** | `id` |
-| `REVIEW_KIND` | 確認の種類 | `String(20)` | `担当`・`訂正`・`同定`。**必須** | `kind` |
-| `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID（記録の `IMAGE_ID`）。同定はそのモノのいちばん新しい記録の画像 | `imageId` |
+| `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID（記録の `IMAGE_ID`） | `imageId` |
 | `IMAGE_NAME` | 画像名 | `String(255)` | 画像の名前 | `imageName` |
-| `AREA_ID` | 地域ID | `String(255)` | 地域: 地名の管理番号（なければ名前）、仮想の地域は `VA-…`、外部判読は `system:〈名前〉`。訂正・同定は空 | `areaId` |
+| `AREA_ID` | 地域ID | `String(255)` | 地域: 地名の管理番号（なければ名前）、仮想の地域は `VA-…`、外部判読は `system:〈名前〉` | `areaId` |
 | `AREA_NAME` | 地域名 | `String(255)` | 地域の名前（仮想の地域は「仮想地域（〈モノの名前〉 付近）」） | `areaName` |
 | `AREA_SHAPE` | 地域の範囲 | `String(4000)` | 仮想の地域の範囲（経度緯度の点の JSON 配列）。あとの記録が同じ仮想の地域に入るかをこれで決める。地名の地域は空 | `areaShape` |
-| `OBJECT_ID` | モノID | `String(64)` | 同定のモノ（記録の `OBJECT_ID`）。担当・訂正は空 | `objectId` |
-| `SUBJECT_USER` | 対象者 | `String(1000)` | 確認される人（記録者・直した人・同定した人。複数は `,` で区切る） | `subject` |
+| `SUBJECT_USER` | 対象者 | `String(1000)` | 確認される人（その地域に記録した人。複数は `,` で区切る） | `subject` |
 | `STATE` | 状態 | `String(20)` | `確認待ち`・`確認中`・`確認済み`・`差し戻し`。**必須** | `state` |
 | `SUBMITTED_AT` | 確認待ちの日時 | `Date` | 確認待ちになった日時 | `submittedAt` |
 | `REVIEWER` | 確認者 | `String(255)` | 確認した（している）人 | `reviewer` |
 | `TAKEN_AT` | 確認の開始日時 | `Date` | 「確認する」を押した日時 | `takenAt` |
 | `DONE_AT` | 確認の終了日時 | `Date` | 確認済み・差し戻しにした日時 | `doneAt` |
 | `RECORD_IDS` | 記録ID | `String(4000)` | 確認する記録の `OBS_ID`（`,` で区切る） | `records` |
-| `BEFORE_VALUES` | 変更前の値 | `String(4000)` | 訂正の変更前の判読の値（記録 ID ごとの JSON）、同定の変更前の種別（モノ ID ごと）。「変更前に戻す」で使う。最初に直す前の値を残す | `before` |
 | `FINDINGS` | 指摘 | `String(4000)` | 確認者の記録ごとの指摘（記録 ID ごとの JSON） | `findings` |
 | `CHECK_NOTES` | 点検の結果 | `String(1000)` | 完了のときの点検の結果（`点検: 注意なし` など） | `checkNotes` |
-| `BASIS` | 同定の根拠 | `String(1000)` | 同定の根拠 | `basis` |
-| `CONFIDENCE` | 確度 | `String(64)` | 同定の確度 | `confidence` |
 | `NOTE` | メモ | `String(2000)` | 確認者のメモ（差し戻しの理由は必須） | `note` |
 | `PREVIOUS_ID` | 前の確認ID | `String(1000)` | 差し戻した前の確認の `REVIEW_ID`（`,` で区切る）。最初の確認は空 | `previous` |
 | `SELF_REVIEW` | 本人の確認 | `SmallInteger` | 確認者が対象者のひとりなら 1（注意を出して確認した）。ほかは 0 | `selfReview` |

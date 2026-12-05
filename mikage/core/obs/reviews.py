@@ -8,23 +8,24 @@ record of every review; TBL_OBSERVATION keeps only each record's state
 A record's state (REVIEW_STATE):
 
 - 作業中: saved, its 担当 not 完了 yet (a new record, one changed again
-  while being worked on, one sent back being put right).
-- 確認待ち: its recorder's 担当 完了 (点検 passed), or a 訂正 of a sure
-  record, waiting for a reviewer.
+  while it waited, one sent back being put right, a sure one put right on
+  an image one holds).
+- 確認待ち: its recorder's 担当 完了 (点検 passed), waiting for a reviewer.
 - 差し戻し: sent back by the reviewer, to be put right.
 - 確認済み: looked over (or left out of reviewing: `skipKinds`,
   `skipRecorders`, the records from before: empty).
 
-A review (one row) is one of:
-
-- 担当: an image × 地域 once everyone who recorded there is 完了. The 地域
-  is the smallest named area of `areaWhere` holding the record; records out
-  of all of them are put together by distance (`clusterMeters`) into a
-  virtual area (its box widened by `bufferMeters`).
-- 訂正: a sure record changed by a person (form, 一括編集, moved, deleted),
-  one per image × the person who changed it (joined until a reviewer takes
-  it), with each record's values before (BEFORE_VALUES: 「変更前に戻す」).
-- 同定: a thing's kind changed (「このモノの詳細」), with its 根拠 and 確度.
+A review (one row) is an image × 地域 once everyone who recorded there is
+完了: only the image at hand is reviewed (tsudo 2026-12-05). The 地域 is the
+smallest named area of `areaWhere` holding the record; records out of all
+of them are put together by distance (`clusterMeters`) into a virtual area
+(its box widened by `bufferMeters`). A sure record put right by hand on
+an image one holds the 担当 of is 作業中 again, in the queue at that 完了
+(「担当中の画像の分は回す」). What comes from elsewhere is not reviewed: a
+sure record stays sure when it is changed otherwise (merged into another
+thing, its kind found out by 同定, put right without the image's 担当,
+deleted); the audit log keeps who did it. 外部判読 (external_import.py) is
+reviewed by system × image.
 
 The reviewer may be the person reviewed (tsudo 2026-12-05: 注意付きで):
 the row then says so (SELF_REVIEW). A review sent back and sent again is a
@@ -38,18 +39,15 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
 from ..util import is_number, is_record
 from .geo import get_distance
 from .model import Observation, read_kind_of
-from .parts import values_json, values_of
+from .parts import values_json
 from .taxonomy import path_of
 
-#: The kinds of review (REVIEW_KIND).
-ASSIGNMENT, CORRECTION, IDENTIFY = "担当", "訂正", "同定"
-REVIEW_KINDS = (ASSIGNMENT, CORRECTION, IDENTIFY)
 #: A review's state (STATE).
 WAITING, REVIEWING, DONE, RETURNED = "確認待ち", "確認中", "確認済み", "差し戻し"
 REVIEW_STATES = (WAITING, REVIEWING, DONE, RETURNED)
@@ -100,10 +98,9 @@ def looked_over(records: Iterable[Observation]) -> dict[str, set[str]]:
 
 #: The table's attributes by role.
 DEFAULT_REVIEW_FIELDS = {
-    "id": "REVIEW_ID", "kind": "REVIEW_KIND", "imageId": "IMAGE_ID", "imageName": "IMAGE_NAME", "areaId": "AREA_ID",
-    "areaName": "AREA_NAME", "areaShape": "AREA_SHAPE", "objectId": "OBJECT_ID", "subject": "SUBJECT_USER", "state": "STATE",
-    "submittedAt": "SUBMITTED_AT", "reviewer": "REVIEWER", "takenAt": "TAKEN_AT", "doneAt": "DONE_AT", "records": "RECORD_IDS",
-    "before": "BEFORE_VALUES", "findings": "FINDINGS", "checkNotes": "CHECK_NOTES", "basis": "BASIS", "confidence": "CONFIDENCE",
+    "id": "REVIEW_ID", "imageId": "IMAGE_ID", "imageName": "IMAGE_NAME", "areaId": "AREA_ID", "areaName": "AREA_NAME",
+    "areaShape": "AREA_SHAPE", "subject": "SUBJECT_USER", "state": "STATE", "submittedAt": "SUBMITTED_AT", "reviewer": "REVIEWER",
+    "takenAt": "TAKEN_AT", "doneAt": "DONE_AT", "records": "RECORD_IDS", "findings": "FINDINGS", "checkNotes": "CHECK_NOTES",
     "note": "NOTE", "previous": "PREVIOUS_ID", "selfReview": "SELF_REVIEW",
 }
 #: How far apart records out of the named areas may be and still be one virtual area (m), and how much its box is widened.
@@ -112,15 +109,9 @@ BUFFER_M = 500.0
 #: A virtual area's id (AREA_ID): this and a short code.
 VIRTUAL_PREFIX = "VA-"
 
-#: What a 訂正 is (the 判読: what was seen in the image); its values before are kept for 「変更前に戻す」.
+#: What a record says (the 判読: what was seen in the image): a 確認待ち one changed in them is 作業中 again.
 READ_FIELDS = ("object_id", "object_name", "kind", "read_kind", "activity", "present", "unseen", "quantity", "confidence", "note",
                "lon", "lat", "length", "heading", "width", "parts", "deleted_at")
-#: What each is called in the window.
-FIELD_LABELS = {
-    "object_id": "モノ", "object_name": "名前", "kind": "種別", "read_kind": "判読の種別", "activity": "活動", "present": "在不在",
-    "unseen": "不可", "quantity": "数量", "confidence": "確度", "note": "備考", "lon": "経度", "lat": "緯度", "length": "長さ",
-    "heading": "向き", "width": "幅", "parts": "可動部", "deleted_at": "削除",
-}
 
 
 @dataclass(frozen=True)
@@ -182,7 +173,6 @@ def review_table_of(value: Any, problems: list[str], at: str) -> Optional[Review
 class Review:
     """One row of TBL_OBS_REVIEW."""
     id: str
-    kind: str
     state: str = WAITING
     image_id: str = ""
     image_name: str = ""
@@ -191,22 +181,17 @@ class Review:
     area_name: str = ""
     #: A virtual area's box (WGS 84 ring); None for a named area.
     area_ring: Optional[list] = None
-    object_id: str = ""
-    #: Those reviewed (who recorded, changed or identified), in order.
+    #: Those reviewed (who recorded there), in order.
     subjects: tuple[str, ...] = ()
     submitted_at: Optional[float] = None
     reviewer: str = ""
     taken_at: Optional[float] = None
     done_at: Optional[float] = None
     record_ids: tuple[str, ...] = ()
-    #: 訂正: {record id: {field: value before}}; 同定: {object id: {"kind": before}}.
-    before: dict = field(default_factory=dict)
     #: The reviewer's word on each record: {record id: text}.
     findings: dict = field(default_factory=dict)
     #: What 点検 said (and why it went on), per 完了.
     check_notes: str = ""
-    basis: str = ""
-    confidence: str = ""
     note: str = ""
     previous: str = ""
     self_review: bool = False
@@ -214,10 +199,6 @@ class Review:
     @property
     def label(self) -> str:
         where = self.area_name or self.area_id
-        if self.kind == IDENTIFY:
-            return f"同定: {self.object_id}"
-        if self.kind == CORRECTION:
-            return f"訂正: {self.image_name or self.image_id} × {'・'.join(self.subjects)}"
         return f"{self.image_name or self.image_id}{f' × {where}' if where else ''}"
 
     def reviewed_by_self(self, me: Iterable[str]) -> bool:
@@ -226,41 +207,27 @@ class Review:
         return any(s in names for s in self.subjects)
 
 
-def new_review(kind: str, **values: Any) -> Review:
-    return Review(id=str(uuid.uuid4()), kind=kind, **values)
+def new_review(**values: Any) -> Review:
+    return Review(id=str(uuid.uuid4()), **values)
 
 
-# ---- 判読 before and after ------------------------------------------------------------------------
-
-
-def _plain(name: str, value: Any) -> Any:
-    if name == "parts":
-        return json.loads(values_json(value)) if value else []
-    return value
-
-
-def changed_fields(before: Observation, after: Observation) -> dict[str, Any]:
-    """What of the 判読 a change changed: {field: value before} (JSON-able)."""
-    out = {}
+def read_changed(before: Observation, after: Observation) -> bool:
+    """Whether a change changed what a record says (READ_FIELDS), not only who or when."""
     for name in READ_FIELDS:
         a, b = getattr(before, name), getattr(after, name)
         if name == "read_kind":
             a, b = read_kind_of(before), read_kind_of(after)
         if name in ("lon", "lat") and is_number(a) and is_number(b) and abs(a - b) < 1e-9:
             continue
+        if name == "parts":
+            a, b = values_json(a) if a else "", values_json(b) if b else ""
         if a != b:
-            out[name] = _plain(name, a)
-    return out
+            return True
+    return False
 
 
-def restored(o: Observation, before: dict[str, Any]) -> Observation:
-    """A record with its values before (BEFORE_VALUES) put back."""
-    values = {k: (values_of(v) if k == "parts" else v) for k, v in before.items() if k in READ_FIELDS}
-    return replace(o, **values)
-
-
-def is_correction(o: Observation) -> bool:
-    """Whether a change of a record by a person is a 訂正: it was sure (確認済み, or kept before the reviews: empty)."""
+def is_sure(o: Observation) -> bool:
+    """Whether a record is sure (確認済み, or kept before the reviews: empty): a change of it later is not reviewed."""
     return o.review_state in (DONE, "")
 
 
@@ -370,13 +337,12 @@ def _names(text: Any) -> tuple[str, ...]:
 def attributes_of(r: Review, f: dict[str, str]) -> dict[str, Any]:
     """A review as the table's attributes (by their names)."""
     return {
-        f["id"]: r.id, f["kind"]: r.kind, f["imageId"]: r.image_id or None, f["imageName"]: r.image_name or None,
+        f["id"]: r.id, f["imageId"]: r.image_id or None, f["imageName"]: r.image_name or None,
         f["areaId"]: r.area_id or None, f["areaName"]: r.area_name or None,
-        f["areaShape"]: _json([list(p) for p in r.area_ring]) if r.area_ring else None, f["objectId"]: r.object_id or None,
+        f["areaShape"]: _json([list(p) for p in r.area_ring]) if r.area_ring else None,
         f["subject"]: ",".join(r.subjects) or None, f["state"]: r.state, f["submittedAt"]: r.submitted_at,
         f["reviewer"]: r.reviewer or None, f["takenAt"]: r.taken_at, f["doneAt"]: r.done_at,
-        f["records"]: _json(list(r.record_ids)), f["before"]: _json(r.before), f["findings"]: _json(r.findings),
-        f["checkNotes"]: r.check_notes or None, f["basis"]: r.basis or None, f["confidence"]: r.confidence or None,
+        f["records"]: _json(list(r.record_ids)), f["findings"]: _json(r.findings), f["checkNotes"]: r.check_notes or None,
         f["note"]: r.note or None, f["previous"]: r.previous or None, f["selfReview"]: 1 if r.self_review else 0,
     }
 
@@ -396,13 +362,12 @@ def review_of(a: dict[str, Any], f: dict[str, str]) -> Optional[Review]:
         return None
     ring = _loads(a.get(f["areaShape"]), [])
     return Review(
-        id=rid, kind=text("kind") or ASSIGNMENT, state=text("state") or WAITING, image_id=text("imageId"), image_name=text("imageName"),
+        id=rid, state=text("state") or WAITING, image_id=text("imageId"), image_name=text("imageName"),
         area_id=text("areaId"), area_name=text("areaName"), area_ring=[tuple(p) for p in ring] if ring else None,
-        object_id=text("objectId"), subjects=_names(a.get(f["subject"])), submitted_at=time("submittedAt"),
+        subjects=_names(a.get(f["subject"])), submitted_at=time("submittedAt"),
         reviewer=text("reviewer"), taken_at=time("takenAt"), done_at=time("doneAt"),
-        record_ids=tuple(str(x) for x in _loads(a.get(f["records"]), [])), before=_loads(a.get(f["before"]), {}),
-        findings=_loads(a.get(f["findings"]), {}), check_notes=text("checkNotes"), basis=text("basis"), confidence=text("confidence"),
-        note=text("note"), previous=text("previous"), self_review=text("selfReview") in ("1", "1.0", "true", "True"),
+        record_ids=tuple(str(x) for x in _loads(a.get(f["records"]), [])),
+        findings=_loads(a.get(f["findings"]), {}), check_notes=text("checkNotes"), note=text("note"), previous=text("previous"), self_review=text("selfReview") in ("1", "1.0", "true", "True"),
     )
 
 
@@ -411,8 +376,8 @@ def joined_note(*parts: str) -> str:
 
 
 __all__ = [
-    "ASSIGNMENT", "CORRECTION", "IDENTIFY", "REVIEW_KINDS", "WAITING", "REVIEWING", "DONE", "RETURNED", "REVIEW_STATES",
-    "OPEN_STATES", "WORKING", "RECORD_STATES", "DEFAULT_REVIEW_FIELDS", "READ_FIELDS", "FIELD_LABELS", "ReviewConfig",
-    "review_table_of", "Review", "new_review", "changed_fields", "restored", "is_correction", "UnitArea", "unit_areas",
+    "WAITING", "REVIEWING", "DONE", "RETURNED", "REVIEW_STATES",
+    "OPEN_STATES", "WORKING", "RECORD_STATES", "DEFAULT_REVIEW_FIELDS", "READ_FIELDS", "ReviewConfig",
+    "review_table_of", "Review", "new_review", "read_changed", "is_sure", "UnitArea", "unit_areas",
     "virtual_areas", "attributes_of", "review_of", "area_key", "joined_note", "UNSURE_STATES", "REVIEW_FILTERS", "unconfirmed", "taken_by", "looked_over",
 ]

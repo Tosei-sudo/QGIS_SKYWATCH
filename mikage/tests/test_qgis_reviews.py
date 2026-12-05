@@ -2,7 +2,8 @@
 確認の流れ in QGIS (tsudo 2026-12-05, 観測記録の品質保証): 「点検…」's 完了
 puts the 地域 in the queue before the 担当 goes 完了; 「記録の確認…」 takes
 a review (one's own after a warning), sends it back with a reason or finishes
-it; a sure record changed is a 訂正, outside the 担当.
+it; a sure record changed stays sure, outside the 担当 (only the image at
+hand is reviewed).
 """
 import json
 from dataclasses import replace
@@ -75,9 +76,9 @@ def test_completing_queues_the_area_and_a_review_is_sent_back(bare, tmp_path):
     dialog.ask_self = lambda r: True
     dialog.take()
     assert wait_for(lambda: reviews.rows[0]["attributes"]["STATE"] == REVIEWING and dialog.done_button.isEnabled())
-    assert reviews.rows[0]["attributes"]["SELF_REVIEW"] == 1 and "（本人）" in dialog.table.item(0, 3).text()
+    assert reviews.rows[0]["attributes"]["SELF_REVIEW"] == 1 and "（本人）" in dialog.table.item(0, 2).text()
     # Sent back: a reason first.
-    dialog.records.item(0, 5).setText("艦首の位置がずれている")
+    dialog.records.item(0, 4).setText("艦首の位置がずれている")
     dialog.send_back()
     assert dialog.status.text() == "差し戻しの理由を入力" and reviews.rows[0]["attributes"]["STATE"] == REVIEWING
     dialog.note_input.setText("位置を直して")
@@ -86,7 +87,7 @@ def test_completing_queues_the_area_and_a_review_is_sent_back(bare, tmp_path):
     assert _state(records, o.id) == RETURNED and "艦首" in reviews.rows[0]["attributes"]["FINDINGS"]
     # What was sent back to oneself.
     dialog.which.setCurrentIndex(dialog.which.findData("returned"))
-    assert wait_for(lambda: dialog.table.rowCount() == 1 and dialog.table.item(0, 3).text().startswith(RETURNED))
+    assert wait_for(lambda: dialog.table.rowCount() == 1 and dialog.table.item(0, 2).text().startswith(RETURNED))
 
 
 def test_a_sure_record_is_changed_outside_the_assignment(bare, tmp_path):
@@ -94,7 +95,8 @@ def test_a_sure_record_is_changed_outside_the_assignment(bare, tmp_path):
     records, reviews, work = _setup(p, dock, tmp_path)
     o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.book._set_states({o.id: DONE})
-    # One's 担当 open on another image: a change of a sure record is not stopped (a 訂正).
+    # One's 担当 open on another image: a change of a sure record is not stopped (put right without the image's 担当:
+    # not reviewed again).
     work.add({"IMAGE_ID": "OTHER", "IMAGE_NAME": "other.tif", "ASSIGNEE": "田中", "STATUS": "作業中", "TAKEN_AT": 1})
     dock.assignment_bar.reload()
     assert wait_for(lambda: len(dock.assignment_bar.items) == 1)
@@ -105,9 +107,7 @@ def test_a_sure_record_is_changed_outside_the_assignment(bare, tmp_path):
     if dialog is not None:
         dialog.reject()
     dock.book.update(o.id, activity="航行")
-    assert _state(records, o.id) == WAITING
-    assert wait_for(lambda: len(reviews.rows) == 1)
-    assert reviews.rows[0]["attributes"]["REVIEW_KIND"] == "訂正" and "停泊" in reviews.rows[0]["attributes"]["BEFORE_VALUES"]
+    assert _state(records, o.id) == DONE and dock.book.record(o.id).activity == "航行" and not reviews.rows
 
 
 LOG = "https://example.com/arcgis/rest/services/Alerts/FeatureServer/2"
@@ -148,8 +148,9 @@ def test_unconfirmed_records_are_reported_marked_and_a_change_after_is_told(bare
     dialog.end_edit.setDateTime(QDateTime.currentDateTime().addSecs(3600))  # (the period ends when the window was made)
     dialog.pick()
     assert wait_for(lambda: dialog.status.text().startswith("1 件を抽出"))
-    assert dialog.lines_table.item(0, 0).text().startswith("訂正 未確認")
-    assert dialog.lines_table.item(0, 1).text().endswith("|訂正|未確認")
+    # (A sure record put right stays sure: not 未確認.)
+    assert dialog.lines_table.item(0, 0).text().startswith("訂正") and "未確認" not in dialog.lines_table.item(0, 0).text()
+    assert dialog.lines_table.item(0, 1).text().endswith("|訂正")
     # 観測記録の書き出し: 作業中 left out by default, all on asking (not remembered).
     dock.open_export()
     export = dock._export
@@ -184,9 +185,9 @@ def test_an_assignment_on_an_image_not_read_is_not_given_back_with_ones_records(
     assert "自分の記録が 1 件あるので手放せない" in failed[0] and len(work.rows) == 1 and dock.records_read("OLD")
 
 
-def test_the_form_on_a_shared_store_sends_behind_reviewed_and_a_sure_record_changed_there_is_a_correction(bare, tmp_path):
+def test_the_form_on_a_shared_store_sends_behind_reviewed_and_a_sure_record_changed_on_ones_image_is_reviewed_again(bare, tmp_path):
     # 不具合 (tsudo 2026-12-05 「すべての分岐操作を経由するチェック」): what the form sent behind the screen (送信中)
-    # skipped the states: a new record was taken as sure, a sure one changed made no 訂正.
+    # skipped the states: a new record was taken as sure.
     p, iface, dock, _ = bare
     records, reviews, work = _setup(p, dock, tmp_path)
     assert dock.holds()
@@ -202,15 +203,15 @@ def test_the_form_on_a_shared_store_sends_behind_reviewed_and_a_sure_record_chan
     rid = records.rows[0]["attributes"]["OBS_ID"]
     assert _state(records, rid) == "作業中"
     dock.book._set_states({rid: DONE})
-    # Opened in the form and changed: a 訂正 with its values before, once the server took it.
+    # Opened in the form and changed on the image one holds: 作業中 again, reviewed at its 完了 (tsudo 2026-12-05
+    # 「担当中の画像の分は回す」).
+    assert dock.holds_image("IMG1") and not dock.holds_image("OTHER")
     dock.open_record(dock.book.record(rid))
     assert dock.form.isVisible()
     dock._pick_activity("航行")
     dock.submit()
-    assert wait_for(lambda: len(reviews.rows) == 1 and not dock.book.sending_ids())
-    assert _state(records, rid) == WAITING
-    row = reviews.rows[0]["attributes"]
-    assert row["REVIEW_KIND"] == "訂正" and json.loads(row["BEFORE_VALUES"]) == {rid: {"activity": "停泊"}}
+    assert wait_for(lambda: records.rows[0]["attributes"]["ACTIVITY"] == "航行" and not dock.book.sending_ids())
+    assert _state(records, rid) == "作業中" and not reviews.rows
 
 
 def test_open_image_opens_the_reviews_image_when_it_is_not_open(bare, tmp_path):

@@ -31,7 +31,7 @@ from typing import Any, Callable, Iterable, Optional
 from qgis.PyQt.QtCore import QTimer
 
 from ...core import audit
-from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, same_person
+from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row, same_person
 from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
@@ -77,6 +77,18 @@ class OwnershipPart:
 
     # ---- the rule: one's own 担当 before a change ----------------------------------------
 
+    def holds_image(self, image_id: str) -> bool:
+        """
+        Whether one holds an image's 担当 now (作業中・保留, as the 分担 was last
+        read): a sure record put right there is 作業中 again and reviewed at its
+        完了 (book.holds_image; tsudo 2026-12-05 「担当中の画像の分は回す」).
+        Plain Python: asked from tasks too.
+        """
+        bar = getattr(self, "assignment_bar", None)
+        if bar is None or not image_id or bar.source is None:
+            return False
+        return own_row(list(bar.items), image_id, bar.user()) is not None
+
     def owns(self, image, again: Callable[[], Any], take: Optional[Callable[[Any, Callable[[], Any]], None]] = None,
              records: Iterable[Any] = ()) -> bool:
         """
@@ -85,12 +97,13 @@ class OwnershipPart:
         image not closed; 排他: being taken) False, and `again` runs once it
         may (nothing, when given up). `take(image, again)`: how 排他 takes it
         (「クリック記録」 its own way), instead of _claim_first. `records`: the
-        records changed, when sure ones only: a 訂正, outside the 担当
-        (tsudo 2026-12-05; queued for review as it is saved).
+        records changed, when sure ones only: put right afterwards, outside
+        the 担当 (tsudo 2026-12-05; reviewed again only on an image one holds
+        the 担当 of: holds_image).
         """
         records = list(records)
         book = getattr(self, "book", None)
-        if records and book is not None and book.reviews is not None and all(review_model.is_correction(o) for o in records):
+        if records and book is not None and book.reviews is not None and all(review_model.is_sure(o) for o in records):
             return True
         bar = getattr(self, "assignment_bar", None)
         if bar is None or image is None or not bar.needs_claim(image):

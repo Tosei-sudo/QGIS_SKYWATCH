@@ -1,7 +1,8 @@
 """
 確認の流れ (core/obs/reviews.py, core/obs/review_flow.py; tsudo 2026-12-05):
 records' states as saved, a 担当's 完了 put in the queue by image × 地域,
-訂正 and 同定 queued, 確認済み・差し戻し・変更前に戻す, external records.
+確認済み・差し戻し, external records; what is changed later (統合, 同定, a
+sure record put right) not reviewed (tsudo 2026-12-05).
 """
 import json
 from dataclasses import replace
@@ -16,8 +17,7 @@ from mikage.core.obs.alerts import NamedArea
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.model import Observation, ObservationVocabulary, observation_store_of
 from mikage.core.obs.reviews import (
-    ASSIGNMENT, CORRECTION, DEFAULT_REVIEW_FIELDS, DONE, IDENTIFY, RETURNED, REVIEWING, WAITING, WORKING, UnitArea,
-    changed_fields, restored, review_table_of, unit_areas,
+    DEFAULT_REVIEW_FIELDS, DONE, RETURNED, REVIEWING, WAITING, WORKING, UnitArea, read_changed, review_table_of, unit_areas,
 )
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore, ReviewTaken
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -97,7 +97,7 @@ def test_a_new_record_is_being_worked_on_and_completing_puts_its_area_in_the_que
     assert len(reviews) == 1 and set(reviews[0].record_ids) == {a.id, b.id} and reviews[0].area_id.startswith("VA-")
     assert (world.state(a.id), world.state(car.id)) == (WAITING, DONE)
     [row] = world.rows()
-    assert (row["REVIEW_KIND"], row["STATE"], row["SUBJECT_USER"], row["CHECK_NOTES"]) == (ASSIGNMENT, WAITING, "田中", "点検: 注意なし")
+    assert (row["STATE"], row["SUBJECT_USER"], row["CHECK_NOTES"]) == (WAITING, "田中", "点検: 注意なし")
     # The state is written alone: not who changed it nor when.
     assert next(r["attributes"]["UPDATED_BY"] for r in world.records.rows if r["attributes"]["OBS_ID"] == a.id) == "田中"
     # Done again (the 担当 could not be written): nothing put twice.
@@ -148,48 +148,74 @@ def test_reviewing_finishing_and_sending_back(world):
     assert {x["STATE"] for x in world.rows()} == {RETURNED, DONE}
 
 
-def test_a_sure_record_changed_is_a_correction_with_its_values_before(world):
+def test_a_sure_record_changed_later_stays_sure_and_is_not_reviewed(world):
+    # tsudo 2026-12-05: 外因（モノの統合や、判明による書き換え、遡った修正）は確認に回す必要ない (not holding the image's 担当).
     book = world.book("田中")
     a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
+    b = book.submit(139.71, 35.60, FormValues(object="あおば2", kind="船舶"))
     [r] = book.submit_work("d1", "d1.tif", mine_of("田中"))
     book.finish_review(book.take_review(r, self_review=True))
     sato = world.book("佐藤")
     changed = sato.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="航行"), editing=sato.record(a.id))
-    assert world.state(changed.id) == WAITING
-    [c] = [x for x in sato.reviews.find() if x.kind == CORRECTION]
-    assert (c.state, c.subjects, c.record_ids, c.before) == (WAITING, ("佐藤",), (a.id,), {a.id: {"activity": "停泊"}})
-    # Changed again before anyone takes it: the first values before stay.
+    assert world.state(changed.id) == DONE and sato.record(a.id).activity == "航行"
     sato.update_many([a.id], confidence="推定")
-    [c] = [x for x in sato.reviews.find() if x.kind == CORRECTION]
-    assert c.before[a.id] == {"activity": "停泊", "confidence": ""}
-    # Sent back: 「変更前に戻す」 puts the sure values back.
-    back = book.return_review(book.take_review(c), "航行の根拠がない")
-    assert sato.undo_review(back)
-    assert (sato.record(a.id).activity, sato.record(a.id).confidence, world.state(a.id)) == ("停泊", "", DONE)
-    assert any(x["PREVIOUS_ID"] == c.id and x["STATE"] == DONE for x in world.rows())
-    # A record kept before the reviews (no state) is sure too.
+    assert sato.merge(b.object_id, a.object_id)
+    assert sato.rename(a.object_id, "いずも", "船舶 > 護衛艦", basis="光学で確認", confidence="確定")
+    assert (world.state(a.id), world.state(b.id), sato.record(b.id).kind) == (DONE, DONE, "船舶 > 護衛艦")
+    # A record kept before the reviews (no state) is sure too: deleting it is not reviewed either.
     world.records.add({"OBS_ID": "old", "IMAGE_ID": "d1", "OBJECT_ID": "T", "OBJECT_NAME": "古い", "KIND": "船舶", "PRESENT": 1,
                        "UPDATED_AT": day(2)}, {"x": 139.7, "y": 35.6})
     sato.reload()
     assert sato.remove([sato.record("old")])
-    assert world.state("old") == WAITING
-    assert [x for x in sato.reviews.find() if x.kind == CORRECTION and "old" in x.record_ids][0].before["old"] == {"deleted_at": None}
+    # Nothing more in the queue than the 担当's review.
+    assert [x["REVIEW_ID"] for x in world.rows()] == [r.id]
 
 
-def test_identifying_a_thing_is_reviewed_once(world):
+def test_a_sure_record_put_right_on_an_image_one_holds_is_reviewed_again(world):
+    # tsudo 2026-12-05 「担当中の画像の分は回す」: put right by hand there, 作業中 again and in the queue at the 完了.
     book = world.book("田中")
-    a = book.submit(139.70, 35.60, FormValues(object="不明船", kind="船舶"))
-    assert book.rename(a.object_id, "いずも", "船舶 > 護衛艦", basis="光学で確認", confidence="確定")
-    [r] = [x for x in book.reviews.find() if x.kind == IDENTIFY]
-    # Its name before too (put back with the kind).
-    assert (r.object_id, r.before, r.basis, r.confidence, r.record_ids) == (a.object_id, {a.object_id: {"kind": "船舶", "name": "不明船"}},
-                                                                             "光学で確認", "確定", (a.id,))
-    # The record's own state is its 判読's: not changed by the 同定.
+    a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
+    b = book.submit(139.71, 35.60, FormValues(object="不明船", kind="船舶"))
+    [r] = book.submit_work("d1", "d1.tif", mine_of("田中"))
+    book.finish_review(book.take_review(r, self_review=True))
+    sato = world.book("佐藤")
+    sato.holds_image = lambda image_id: image_id == "d1"
+    # 同定 and 統合 there are not (what was found out, not what was seen).
+    assert sato.rename(b.object_id, "いずも", "船舶 > 護衛艦")
+    assert world.state(b.id) == DONE
+    # Unchanged (only saved again): sure still.
+    sato.update(a.id, activity="停泊")
+    assert world.state(a.id) == DONE
+    sato.update(a.id, activity="航行")
     assert world.state(a.id) == WORKING
-    sent_back = world.book("佐藤").return_review(world.book("佐藤").take_review(r), "根拠が弱い")
-    assert book.undo_review(sent_back)
-    assert (book.record(a.id).kind, book.record(a.id).object_name) == ("船舶", "不明船")
-    assert len([x for x in book.reviews.find() if x.kind == IDENTIFY]) == 2
+    # Sent behind the screen (送信中) alike.
+    held = sato.hold_submit(139.71, 35.60, FormValues(object="いずも", kind="船舶 > 護衛艦", activity="航行"), editing=sato.record(b.id))
+    assert held.record.review_state == WORKING
+    sato.send_held()
+    assert world.state(b.id) == WORKING
+    # Its 完了: 佐藤's to finish (田中 holds the image no more), a new review following the first.
+    [again] = sato.submit_work("d1", "d1.tif", mine_of("佐藤"), holders=lambda: ["佐藤"])
+    assert set(again.record_ids) == {a.id, b.id} and again.subjects == ("田中",) and again.previous == ""
+    assert (world.state(a.id), world.state(b.id)) == (WAITING, WAITING)
+
+
+def test_a_waiting_record_changed_by_a_person_is_worked_on_again_not_by_a_merge_or_an_identification(world):
+    book = world.book("田中")
+    a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
+    b = book.submit(139.71, 35.60, FormValues(object="不明船", kind="船舶"))
+    c = book.submit(139.72, 35.60, FormValues(object="むらさめ", kind="船舶"))
+    [r] = book.submit_work("d1", "d1.tif", mine_of("田中"))
+    # 同定 and 統合 (what was found out later) leave them 確認待ち: the reviewer sees them as they are now.
+    assert book.rename(b.object_id, "いずも", "船舶 > 護衛艦")
+    assert book.merge(c.object_id, a.object_id)
+    assert (world.state(b.id), world.state(c.id)) == (WAITING, WAITING)
+    # Saved again unchanged: still 確認待ち. Put right by hand: 作業中 again, 確認待ち at the next 完了.
+    book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"), editing=book.record(a.id))
+    assert world.state(a.id) == WAITING
+    book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="航行"), editing=book.record(a.id))
+    assert world.state(a.id) == WORKING
+    book.submit_work("d1", "d1.tif", mine_of("田中"))
+    assert world.state(a.id) == WAITING and [x["REVIEW_ID"] for x in world.rows()] == [r.id]
 
 
 def test_records_a_system_sends_wait_by_system_and_image(world):
@@ -216,10 +242,9 @@ def test_areas_of_the_records():
     # A record inside a virtual area already reviewed joins it.
     kept = UnitArea("VA-OLD", "仮想地域", ((139.89, 35.89), (139.91, 35.89), (139.91, 35.91), (139.89, 35.91), (139.89, 35.89)))
     assert unit_areas([far], [], [kept])["r3"].id == "VA-OLD"
-    # 判読 before and after.
-    moved = Observation(**{**near1.__dict__, "lon": 139.8, "activity": "航行"})
-    assert changed_fields(near1, moved) == {"lon": 139.70, "activity": ""}
-    assert restored(moved, changed_fields(near1, moved)) == near1
+    # What a record says changed, or only who or when.
+    assert read_changed(near1, Observation(**{**near1.__dict__, "lon": 139.8}))
+    assert not read_changed(near1, Observation(**{**near1.__dict__, "updated_at": 9, "updated_by": "x", "review_state": WORKING}))
 
 
 # ---- 通報・書き出し by the state (段階 4) ----------------------------------------------------------
@@ -266,7 +291,7 @@ def test_exports_leave_work_in_progress_out_unless_asked():
 
 def test_a_record_changed_after_it_was_reported_is_taken_again_as_a_correction():
     # tsudo 2026-12-05: 訂正の場合、通報に、その趣旨の文言（コンフィグで指定）を入れられるように.
-    from mikage.core.obs.alerts import AlertField, AlertFormat, AlertSettings, Moment, alert_format_of, build_lines, select
+    from mikage.core.obs.alerts import AlertFormat, AlertSettings, Moment, alert_format_of, build_lines, select
 
     rows = [replace(o, review_state="") for o in _states()[3:]]  # d, o: sure, made on day 1
     fixed = replace(rows[0], updated_at=day(5), activity="航行")

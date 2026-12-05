@@ -558,7 +558,7 @@ def _queue_external(reviews: Any, rows: Sequence[Observation]) -> None:
     Best done: the records are saved whatever happens here.
     """
     from .flows import now_ms
-    from .reviews import ASSIGNMENT, WAITING, new_review
+    from .reviews import WAITING, new_review
     from datetime import datetime, timezone
 
     groups: dict[tuple[str, str], list[Observation]] = {}
@@ -577,13 +577,13 @@ def _queue_external(reviews: Any, rows: Sequence[Observation]) -> None:
             area_name = f"外部判読 {system}" + ("" if first.image_id else f"・{key[4:]}")
             open_rows = [r for r in (reviews.of_image(first.image_id) if first.image_id else reviews.find(
                 f"{reviews.config.fields['areaId']} = '{area_id.replace(chr(39), chr(39) * 2)}'"))
-                if r.kind == ASSIGNMENT and r.area_id == area_id and r.state == WAITING]
+                if r.area_id == area_id and r.state == WAITING]
             ids = [r.id for r in items]
             if open_rows:
                 r = open_rows[0]
                 review = replace(r, record_ids=tuple(dict.fromkeys([*r.record_ids, *ids])))
             else:
-                review = new_review(ASSIGNMENT, image_id=first.image_id, image_name=first.image_name, area_id=area_id, area_name=area_name,
+                review = new_review(image_id=first.image_id, image_name=first.image_name, area_id=area_id, area_name=area_name,
                                     subjects=(system,), submitted_at=now, record_ids=tuple(ids))
             reviews.save([review])
     except Exception:  # noqa: BLE001

@@ -342,13 +342,11 @@ TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, 
 OBS_PART_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "PART_ID": {"type": S, "length": 64}, "PART_NAME": {"type": S, "length": 100},
                    "PART_STATE": {"type": S, "length": 100}, "PART_ANGLE": D, "PART_VALUE": D}
 #: 観測記録の確認 (TBL_OBS_REVIEW, 2026-12-05): the queue and record of the reviews (a table: no shape).
-OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "REVIEW_KIND": {"type": S, "length": 20}, "IMAGE_ID": S, "IMAGE_NAME": S,
-                     "AREA_ID": S, "AREA_NAME": S, "AREA_SHAPE": {"type": S, "length": 4000}, "OBJECT_ID": {"type": S, "length": 64},
-                     "SUBJECT_USER": {"type": S, "length": 1000}, "STATE": {"type": S, "length": 20}, "SUBMITTED_AT": T, "REVIEWER": S,
-                     "TAKEN_AT": T, "DONE_AT": T, "RECORD_IDS": {"type": S, "length": 4000}, "BEFORE_VALUES": {"type": S, "length": 4000},
-                     "FINDINGS": {"type": S, "length": 4000}, "CHECK_NOTES": {"type": S, "length": 1000}, "BASIS": {"type": S, "length": 1000},
-                     "CONFIDENCE": {"type": S, "length": 64}, "NOTE": {"type": S, "length": 2000}, "PREVIOUS_ID": {"type": S, "length": 1000},
-                     "SELF_REVIEW": F}
+OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "AREA_ID": S, "AREA_NAME": S,
+                     "AREA_SHAPE": {"type": S, "length": 4000}, "SUBJECT_USER": {"type": S, "length": 1000}, "STATE": {"type": S, "length": 20},
+                     "SUBMITTED_AT": T, "REVIEWER": S, "TAKEN_AT": T, "DONE_AT": T, "RECORD_IDS": {"type": S, "length": 4000},
+                     "FINDINGS": {"type": S, "length": 4000}, "CHECK_NOTES": {"type": S, "length": 1000}, "NOTE": {"type": S, "length": 2000},
+                     "PREVIOUS_ID": {"type": S, "length": 1000}, "SELF_REVIEW": F}
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
 TAXONOMY_MEMBER_FIELDS = {"MEMBER_ID": {"type": S, "length": 64}, "CLASS_PATH": {"type": S, "length": 1000}, "MEMBER_NAME": S,
                           "ALIASES": {"type": S, "length": 1000}, "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000},

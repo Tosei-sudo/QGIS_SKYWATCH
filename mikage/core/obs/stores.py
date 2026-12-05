@@ -662,7 +662,7 @@ class EsriReviewStore:
 
     def __init__(self, config: "ReviewConfig", client: EsriClient, token: Optional[str], label: str = "確認の記録"):
         self.config, self.client, self.token, self.label = config, client, token, label
-        self.layer = _EsriLayer(client, config.url, token, label, [config.fields["id"], config.fields["kind"], config.fields["state"]])
+        self.layer = _EsriLayer(client, config.url, token, label, [config.fields["id"], config.fields["state"]])
         #: Each review's object id, as read.
         self.oids: dict[str, int] = {}
 
