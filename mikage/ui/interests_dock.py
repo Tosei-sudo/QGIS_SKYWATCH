@@ -20,6 +20,11 @@ again when QGIS starts or another project opens, once the person has items).
 
 The tab 「共有」 (2026-11-24; 「組織」 until 2026-11-30) is the organisation's areas of interest
 (ui/org_areas_panel.py); 「共有の地域にする…」 hands a person's own area to it.
+
+Each tab marks the map (its chosen items selected, the form's shape drawn)
+only while it is in view (tsudo 2026-12-05 「選択が残る」): the other tab or the
+dock closed takes them off (a selection the person made since is left) and
+lets go of the tab's map tools; they come back with the tab.
 """
 from __future__ import annotations
 
@@ -40,7 +45,9 @@ from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.area_parts import add_parts, joined
 from ..qgis_io.geometry import from_wgs84, shape_of, shape_rings, to_wgs84
-from ..qgis_io.interests_io import InterestBook, box_of, geometry_of, layers_of, remove_layers, select_on_map, show_layers
+from ..qgis_io.interests_io import (
+    InterestBook, box_of, geometry_of, layers_of, remove_layers, select_on_map, show_layers, unselect_on_map,
+)
 from ..qgis_io.org_areas_io import OrgAreaBook
 from .catalog_overlay import DrawTool
 from .docks import PluginDock, ask_no, plain_label, plain_tip
@@ -223,7 +230,7 @@ class InterestsDock(PluginDock):
         for signal, slot in self._hooks:
             signal.connect(slot)
         book.changed.connect(self._book_changed)
-        self.visibilityChanged.connect(lambda on: self._shown() if on else None)
+        self.visibilityChanged.connect(self._visibility)
         context.configChanged.connect(self._config_changed)
         self._config_changed()
         # Shown on the map again at QGIS's start (read in a task, which waits until QGIS is up).
@@ -268,16 +275,46 @@ class InterestsDock(PluginDock):
         if s is not None and self.isVisible():
             self.book.want()
 
+    def _visibility(self, on: bool) -> None:
+        if on:
+            self._shown()
+            return
+        # Closed (or behind another dock): neither tab leaves its marks or map tools on the map.
+        self._mine_hidden()
+        if self.org is not None:
+            self.org.hidden_now()
+
     def _shown(self) -> None:
         self.book.want()
         self.render()
         if self.org is not None and self.tabs.currentWidget() is self.org:
             self.org.shown_now()
+        else:
+            self._mine_shown()
 
     def _tab_changed(self, index: int) -> None:
         qsettings.set_value(TAB_KEY, index)
         if self.org is not None and self.tabs.widget(index) is self.org:
+            self._mine_hidden()
             self.org.shown_now()
+        else:
+            if self.org is not None:
+                self.org.hidden_now()
+            self._mine_shown()
+
+    def _mine_shown(self) -> None:
+        """The 「自分」 tab in view: its chosen items selected on the map and the form's shape drawn again."""
+        chosen = [i.id for i in self.chosen()]
+        if chosen:
+            select_on_map(chosen)
+        self._show_shape(shown=True)
+
+    def _mine_hidden(self) -> None:
+        """The 「自分」 tab out of view: its map tools let go, its selection (when still its own) and the form's shape off the map."""
+        self._use_tool(None)
+        unselect_on_map([i.id for i in self.chosen()])
+        self.draft_band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
+        self.draft_point.reset(QgsWkbTypes.GeometryType.PointGeometry)
 
     def show_shared(self) -> bool:
         """
@@ -375,7 +412,8 @@ class InterestsDock(PluginDock):
 
     def _chosen_changed(self) -> None:
         chosen = self.chosen()
-        select_on_map([i.id for i in chosen])
+        if self.table.isVisible():
+            select_on_map([i.id for i in chosen])
         if len(chosen) == 1:
             self._fill(replace(chosen[0]))
         elif self.draft is not None and self.draft.oid is not None:
@@ -425,11 +463,14 @@ class InterestsDock(PluginDock):
             return True
         return (d.name, d.color, d.note, d.x, d.y, d.rings) != (saved.name, saved.color, saved.note, saved.x, saved.y, saved.rings)
 
-    def _show_shape(self) -> None:
+    def _show_shape(self, shown: bool = False) -> None:
+        """What the form has and is not saved as it is, on the map while the tab is in view (`shown`: being brought up)."""
         d = self.draft
         self.shape.setText(d.shape_text() if d is not None else "")
         self.draft_band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         self.draft_point.reset(QgsWkbTypes.GeometryType.PointGeometry)
+        if not (shown or self.table.isVisible()):
+            return
         # Only what is not saved as it is shows here (the layer has the rest).
         if d is None or not d.has_shape or not self._changed():
             return
@@ -704,7 +745,8 @@ class InterestsDock(PluginDock):
         project = QgsProject.instance()
         clean = not project.isDirty()
         show_layers(items, s, add=True)
-        select_on_map([i.id for i in self.chosen()])
+        if self.table.isVisible():  # (filled again: the selection went with the old features)
+            select_on_map([i.id for i in self.chosen()])
         if auto and clean:
             # Made or filled again by the plugin itself (as a project kept them empty): the project not changed by it.
             from ..qgis_io.startup_layers import leave_unchanged

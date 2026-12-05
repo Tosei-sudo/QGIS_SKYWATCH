@@ -417,6 +417,9 @@ def show_layer(book: OrgAreaBook, project: Optional[QgsProject] = None, add: boo
 
 
 def fill(layer: QgsVectorLayer, book: OrgAreaBook) -> None:
+    """The layer's features made the areas of interest as they are now (the selection goes with the old features)."""
+    # (Their ids are not used again: a selection kept would count features that are gone.)
+    layer.removeSelection()
     provider = layer.dataProvider()
     provider.truncate()
     names = {c.id.casefold(): c.name for c in book.categories}
@@ -450,6 +453,19 @@ def select_on_map(keys: Sequence[str], project: Optional[QgsProject] = None) -> 
     if layer is not None:
         wanted = set(keys)
         layer.selectByIds([f.id() for f in layer.getFeatures() if f["key"] in wanted])
+
+
+def unselect_on_map(keys: Sequence[str], project: Optional[QgsProject] = None) -> None:
+    """
+    The selection taken off the layer when it is just the areas `keys` (what
+    the 「共有」 tab selected); a selection the person made since with QGIS's
+    tools is left as it is.
+    """
+    layer = layer_of(project)
+    if layer is None or not layer.selectedFeatureCount():
+        return
+    if {f["key"] for f in layer.getSelectedFeatures()} <= set(keys):
+        layer.removeSelection()
 
 
 def box_of(book: OrgAreaBook, areas: Sequence[OrgArea]) -> Optional[QgsRectangle]:

@@ -501,3 +501,170 @@ def test_an_area_of_several_parts(org):
     panel.from_selection()
     assert panel.name.text() == "横浜港" and panel.shape.text().startswith("2 か所") and panel.draft.oid is None
     assert "選択 3 件を 1 つの地域に: 2 か所" in panel.status.text()
+
+
+# ---- 選択が残る (tsudo 2026-12-05 「共有地域の編集？か選択？周りに、選択が残る不具合」) ------------------------------------------
+
+
+def _band_on(panel) -> bool:
+    return panel.band.numberOfVertices() > 0
+
+
+def test_the_chosen_area_leaves_the_map_with_the_tab(org):
+    """The chosen area's marks (its dashed shape, its selection on 「共有の関心地域」) and the tab's map tools stayed after the tab or the dock."""
+    from mikage.qgis_io.interests_io import layers_of as my_layers
+
+    p, iface, _places, _c, _fake = org
+    dock, panel = panel_of(p)
+    # The layer not on the map: the chosen area drawn dashed, only while the tab is in view.
+    panel.choose("NA-000101")
+    assert _band_on(panel)
+    dock.tabs.setCurrentIndex(0)
+    assert not _band_on(panel) and panel.draft.key == "NA-000101"
+    dock.tabs.setCurrentWidget(panel)
+    assert _band_on(panel)
+    dock.hide()
+    assert not _band_on(panel)
+    dock.show()
+    assert _band_on(panel)
+    # On the map: selected while the tab is in view, back with it.
+    panel.buttons["map"].setChecked(True)
+    layer = layer_of()
+    assert layer.selectedFeatureCount() == 1 and not _band_on(panel)
+    dock.tabs.setCurrentIndex(0)
+    assert layer.selectedFeatureCount() == 0
+    dock.tabs.setCurrentWidget(panel)
+    assert layer.selectedFeatureCount() == 1
+    dock.hide()
+    assert layer.selectedFeatureCount() == 0
+    # Read again while out of view: still none (and no selection counting the old features).
+    panel.book.load()
+    assert wait_for(lambda: not panel.book.loading)
+    assert layer.selectedFeatureCount() == 0 and len(list(layer.getSelectedFeatures())) == 0
+    dock.show()
+    assert [f["key"] for f in layer.getSelectedFeatures()] == ["NA-000101"]
+    # A selection the person made there with QGIS's tools is left.
+    layer.selectAll()
+    dock.tabs.setCurrentIndex(0)
+    assert layer.selectedFeatureCount() == 2
+    dock.tabs.setCurrentWidget(panel)
+    # A map tool of the tab let go with it (the area drawn would have gone into a form out of view).
+    panel.buttons["new"].setChecked(True)
+    assert iface.canvas.mapTool() is panel.draw_tool
+    dock.tabs.setCurrentIndex(0)
+    assert iface.canvas.mapTool() is not panel.draw_tool and not panel.buttons["new"].isChecked()
+    # 「自分」 likewise: its chosen area not left selected under 「共有」.
+    assert wait_for(lambda: dock.table.rowCount() == 1 and "area" in my_layers()), (dock.table.rowCount(), set(my_layers()))
+    dock.choose("a1")
+    mine = my_layers()["area"]
+    assert mine.selectedFeatureCount() == 1
+    dock.tabs.setCurrentWidget(panel)
+    assert mine.selectedFeatureCount() == 0
+    dock.tabs.setCurrentIndex(0)
+    assert mine.selectedFeatureCount() == 1
+
+
+def test_the_list_keeps_its_choice_through_the_narrowing(org):
+    """A chosen row hidden by the search came back unchosen while the form and the map kept the area."""
+    p, _iface, places, _c, _fake = org
+    dock, panel = panel_of(p)
+    panel.buttons["map"].setChecked(True)
+    layer = layer_of()
+    panel.choose("NA-000101")
+    panel.name.setText("横須賀港（本港）")
+    panel._form_edited()
+    panel.search.setText("長浦")
+    assert panel.tree.selectedItems() == [] and panel.draft.key == "NA-000101" and layer.selectedFeatureCount() == 1
+    panel.search.setText("")
+    assert [i.text(0) for i in panel.tree.selectedItems()] == ["横須賀港"]
+    assert panel.name.text() == "横須賀港（本港）" and layer.selectedFeatureCount() == 1
+    # A 管理番号 typed (not saved): the form not taken for gone when the rows are read again, 「取消」 goes back to the area.
+    panel.area_id.setText("NA-000150")
+    panel._form_edited()
+    panel.book.load()
+    assert wait_for(lambda: not panel.book.loading)
+    assert panel.draft is not None and panel.area_id.text() == "NA-000150"
+    panel.cancel()
+    assert panel.area_id.text() == "NA-000101" and panel.name.text() == "横須賀港" and panel.form.isVisibleTo(panel)
+    # Another area chosen while one is saved: the list does not jump back to the saved one.
+    panel.name.setText("横須賀")
+    panel._form_edited()
+    panel.save()
+    panel.choose(next(k for k in panel._items if k != "NA-000101"))  # (長浦)
+    assert wait_for(lambda: not panel._saving)
+    assert [i.text(0) for i in panel.tree.selectedItems()] == ["長浦"] and panel.name.text() == "長浦"
+    assert [f["name"] for f in layer.getSelectedFeatures()] == ["長浦"]
+    assert any(r["attributes"].get("NAME") == "横須賀" for r in places.rows)
+    # The settings read again: the form and the list's choice go together (the row could not be chosen again to edit it).
+    panel._config_changed()
+    assert panel.tree.selectedItems() == [] and panel.draft is None
+    assert wait_for(lambda: panel.book.list is not None and not panel.book.loading)
+    panel.choose("NA-000101")
+    assert panel.draft is not None and panel.draft.key == "NA-000101"
+
+
+def test_the_vertex_tool_gives_the_map_back(org, monkeypatch):
+    """QGIS's vertex tool stayed the map's tool after 「頂点を編集」, with the vertices it had selected on the copy."""
+    from qgis.gui import QgsMapTool, QgsMapToolPan
+
+    from mikage.tests.qgis_fakes import QAction
+
+    p, iface, _places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    canvas = iface.canvas
+
+    class VertexTool(QgsMapTool):
+        """As QGIS's: what it selected let go when it is turned off."""
+
+        def __init__(self, canvas):
+            super().__init__(canvas)
+            self.selected = []
+
+        def deactivate(self):  # noqa: N802
+            self.selected = []
+            super().deactivate()
+
+    vertex, pan = VertexTool(canvas), QgsMapToolPan(canvas)
+    actions = {}
+    for name, tool in (("actionVertexTool", vertex), ("actionPan", pan)):
+        action = QAction(name, iface.window)
+        action.triggered.connect(lambda _on=False, tool=tool: canvas.setMapTool(tool))
+        actions[name] = action
+        monkeypatch.setattr(iface, name, lambda action=action: action, raising=False)
+    identify = QgsMapToolPan(canvas)  # (the person's own tool before)
+    canvas.setMapTool(identify)
+
+    def edit() -> None:
+        """「頂点を編集」 on 横須賀港 (as saved), a vertex selected by QGIS's tool on the copy."""
+        panel.cancel()
+        panel.choose("NA-000101")
+        panel.vertex_button.setChecked(True)
+        assert panel._edit_layer is not None
+        vertex.selected = [2] if canvas.mapTool() is vertex else []
+
+    edit()
+    assert canvas.mapTool() is vertex and vertex.selected == [2]
+    panel.vertex_button.setChecked(False)
+    assert canvas.mapTool() is identify and vertex.selected == []
+    # Saved straight away: the same.
+    _edit_vertices_of(panel, "NA-000101")
+    vertex.selected = [1]
+    panel.save_button.click()
+    assert wait_for(lambda: not panel._saving)
+    assert canvas.mapTool() is identify and vertex.selected == []
+    # No tool before (or one of the plugin's): QGIS's pan.
+    canvas.unsetMapTool(identify)
+    edit()
+    panel.cancel()
+    assert canvas.mapTool() is pan and vertex.selected == []
+    # Another tool taken meanwhile: that one stays.
+    edit()
+    canvas.setMapTool(identify)
+    panel.vertex_button.setChecked(False)
+    assert canvas.mapTool() is identify
+    # The vertex tool in use already: off and on again (its selection on the copy goes).
+    canvas.setMapTool(vertex)
+    edit()
+    assert vertex.selected == [2]
+    panel.vertex_button.setChecked(False)
+    assert canvas.mapTool() is vertex and vertex.selected == []
