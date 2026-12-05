@@ -7,6 +7,11 @@ group and グループなし; nothing ticked is すべてのグループ. The ch
 per user and dock (one choice as the single-choice box kept it). The box is
 hidden while there are no groups at all (no table and no request with
 one), unless a choice kept from before still filters.
+
+Since 2026-12-05 the groups may form a tree (部 above 課): they are listed
+indented under their parent, a group ticked shows the requests of the
+groups under it too, and 自分のグループ is one's groups, those above them
+and those below one's own (core/request/groups.py `widen`, `shown_mine`).
 """
 from __future__ import annotations
 
@@ -15,7 +20,7 @@ from typing import Iterable, Optional, Sequence
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core import edit_stamp
-from ..core.request.api import MINE, NO_GROUP, RequestGroup, listed, matches, mine, same
+from ..core.request.api import MINE, NO_GROUP, RequestGroup, depths, listed, matches, mine, same, shown_mine, widen
 from .check_filter import CheckFilter
 
 #: The item of the request form and the bulk edit that takes a request out of its group.
@@ -31,12 +36,13 @@ class GroupFilter(CheckFilter):
 
     def __init__(self, where: str, parent=None):
         super().__init__(_tr("すべてのグループ"), key=f"request_groups/{where}", parent=parent,
-                         tip=_tr("依頼グループで絞り込み（チェックしたグループのどれか。自分のグループ: 依頼グループの表で"
-                                 "メンバーに自分のユーザー名があるもの）。次回も同じ選択"))
+                         tip=_tr("依頼グループで絞り込み（チェックしたグループのどれか。配下のグループの依頼も出る。"
+                                 "自分のグループ: 自分がメンバーのグループとその上位・配下）。次回も同じ選択"))
         self.where = where
         self.groups: list[RequestGroup] = []
-        #: The user's groups (for 自分のグループ).
+        #: The groups 自分のグループ shows (the user's, those above and those below theirs), and the user's groups.
         self.my: tuple = ()
+        self.mine: tuple = ()
         self._filled = False
         self._seen: Optional[frozenset] = None
         self.set_groups([], ())
@@ -59,18 +65,21 @@ class GroupFilter(CheckFilter):
             return
         self.groups, self._seen = list(groups), seen
         user = edit_stamp.user_name() if user is None else user
-        self.my = tuple(mine(self.groups, user))
+        self.my = tuple(shown_mine(self.groups, user))
+        self.mine = tuple(mine(self.groups, user))
         ticked = self.chosen()
         names = listed(self.groups, seen)
         names += [v for v in ticked if v not in (MINE, NO_GROUP) and isinstance(v, str) and not any(same(v, n) for n in names)]
         stopped = {g.name.casefold() for g in self.groups if not g.active}
         notes = {g.name.casefold(): g.note for g in self.groups if g.note}
+        depth = depths(self.groups)
         items = []
         if self.my or MINE in ticked:
-            items.append((_tr("自分のグループ"), MINE, "、".join(self.my) or _tr("メンバーに自分のユーザー名（{u}）があるグループなし").format(
+            items.append((_tr("自分のグループ"), MINE, "、".join(self.mine) or _tr("メンバーに自分のユーザー名（{u}）があるグループなし").format(
                 u=user or _tr("不明"))))
         for n in names:
-            items.append((n + (_tr("（使用停止）") if n.casefold() in stopped else ""), n, notes.get(n.casefold(), "")))
+            items.append(("\u3000" * depth.get(n.casefold(), 0) + n + (_tr("（使用停止）") if n.casefold() in stopped else ""),
+                          n, notes.get(n.casefold(), "")))
         items.append((_tr("グループなし"), NO_GROUP, ""))
         self.set_items(items)
         self._filled = True
@@ -86,6 +95,10 @@ class GroupFilter(CheckFilter):
         if any(not any(self.same(v, k) for _t, k in self.items()) for v in self.chosen()):
             self.set_groups(self.groups, self._seen or ())
 
+    def expanded(self) -> tuple:
+        """The choice with the groups under each ticked group (for core filters: groups.matches with `self.my`)."""
+        return tuple(widen(self.groups, self.chosen()) or ())
+
     def passes(self, group: str) -> bool:
-        """Whether a request (or a row) of this group is shown."""
-        return matches(group or "", self.chosen(), self.my)
+        """Whether a request (or a row) of this group is shown (a ticked group's requests and those of the groups under it)."""
+        return matches(group or "", self.expanded(), self.my)

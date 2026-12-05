@@ -75,6 +75,10 @@ class PluginContext(QObject):
         from .sign_in_io import SignInKeeper
 
         self.sign_in = SignInKeeper(self)
+        #: The signed-in person's portal groups (依頼グループ linked to one, core/portal_groups.py), kept between runs.
+        from .portal_groups_io import keep as keep_portal_groups
+
+        keep_portal_groups()
         self.configChanged.connect(self._forget_names)
         #: 衛星の障害情報 (`satelliteOutages`) as last read (read again for each calculation; outagesChanged when they change).
         self._outages: tuple = ()

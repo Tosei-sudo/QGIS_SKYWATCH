@@ -373,7 +373,7 @@ class PlanFileDock(PluginDock):
         """The filters as chosen."""
         return CandidateFilter(system=self.system_filter.currentData(), series=self.series_filter.currentData(),
                                result=tuple(self.result_filter.chosen()), text=self.search.text(),
-                               group=tuple(self.group_filter.chosen()), mine=self.group_filter.my)
+                               group=self.group_filter.expanded(), mine=self.group_filter.my)
 
     def _filter_changed(self, _index: int = 0) -> None:
         system, series = self.system_filter.currentData(), self.series_filter.currentData()

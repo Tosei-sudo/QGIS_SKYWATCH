@@ -22,7 +22,7 @@ REPOSITORIES = [
 ]
 #: The store's own parameter where the function names it otherwise.
 HELD = {"read_groups": None, "waiting_ids": None, "load_groups": None, "group_table_fields": None, "save_group": None,
-        "save_group_orders": None, "delete_groups": None}
+        "save_group_orders": None, "delete_groups": None, "rename_parents": None}
 
 
 def _methods(cls):
@@ -63,7 +63,7 @@ def test_the_ledgers_groups_and_waiting_ids(monkeypatch):
 def test_the_groups_table_is_the_stores(monkeypatch):
     """「依頼グループ…」 (2026-11-23): the groups table's functions get the store's groups URL and attribute names."""
     calls = []
-    for name in ("load_groups", "save_group", "save_orders", "delete_groups"):
+    for name in ("load_groups", "save_group", "save_orders", "delete_groups", "rename_parents"):
         monkeypatch.setattr(request_repository, name, lambda *a, _n=name: calls.append((_n, a)))
     store = type("S", (), {"groups": "G", "group_fields": {"name": "N"}})()
     repo = request_repository.RequestRepository("client", store, "token")
@@ -71,10 +71,12 @@ def test_the_groups_table_is_the_stores(monkeypatch):
     repo.save_group("g")
     repo.save_group_orders(["g"])
     repo.delete_groups(["g"])
+    repo.rename_parents("部", "本部")
     assert calls == [("load_groups", ("client", "G", {"name": "N"}, "token", "cancelled")),
                      ("save_group", ("client", "G", {"name": "N"}, "g", "token")),
                      ("save_orders", ("client", "G", {"name": "N"}, ["g"], "token")),
-                     ("delete_groups", ("client", "G", ["g"], "token"))]
+                     ("delete_groups", ("client", "G", ["g"], "token")),
+                     ("rename_parents", ("client", "G", {"name": "N"}, "部", "本部", "token"))]
 
 
 def test_the_sql_times_are_written_as_before():

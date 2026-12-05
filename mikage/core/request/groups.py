@@ -22,6 +22,25 @@ the plugin (「依頼グループ…」, ui/request_group_dialog.py) by those wh
 for images or plan (`request_groups.edit`): `save_group`, `save_orders`,
 `delete_groups` here, and `rename_requests` carrying a new name to the
 ledger's requests (the history keeps the name it was written with).
+
+Since 2026-12-05 (撮像依頼の承認制, tsudo: 「依頼グループも階層にするべきかな」,
+「依頼グループなんだけど、メンバーさ、ポータル側のチーム？グループ？と連接できないかな」):
+
+- A group may have a parent group (PARENT_GROUP, by name: 部 above 課;
+  any depth, never a loop). Membership goes up: the people of a 課 are
+  people of its 部 too, so 「自分のグループ」 is the groups one is in and every
+  group above them (`mine`), and a list shared with the 部's チーム is seen
+  in its 課. Filters go down: a group chosen in a filter shows its requests
+  and those of every group below it (`widen`); 自分のグループ shows one's
+  groups, those above (their own requests, not their other 課) and those
+  below one's groups (`shown_mine`). The lists show the groups as a tree
+  (`tree`); 上へ・下へ move a group among its siblings (`move_in_tree`).
+  Renaming a group carries the name to its children (`rename_parents`).
+- A group may be linked to a group of the portal (PORTAL_GROUP, the portal
+  group's id; core/portal_groups.py): its people are then the portal
+  group's, MEMBERS is not used. Only the signed-in person's own portal
+  groups are known, so `RequestGroup.has` of a linked group says whether
+  the person using the plugin is in it.
 """
 from __future__ import annotations
 
@@ -30,6 +49,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence, Union
 
+from .. import portal_groups
 from ..esri import EsriClient, EsriError, fit_value
 from ..util import is_number
 
@@ -40,6 +60,7 @@ if TYPE_CHECKING:
 #: The attribute names used when the settings do not map a role.
 DEFAULT_GROUP_FIELDS: dict[str, str] = {
     "name": "GROUP_NAME", "users": "MEMBERS", "order": "SORT_ORDER", "active": "ACTIVE", "note": "NOTE",
+    "parent": "PARENT_GROUP", "portalGroup": "PORTAL_GROUP",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None
@@ -48,6 +69,8 @@ NO_GROUP = "*none*"
 _SEPARATORS = re.compile(r"[,、，;；\s]+")
 #: The longest name, members and note (TBL_REQUEST_GROUP's lengths; a table's own shorter ones cut them too).
 NAME_MAX, MEMBERS_MAX, NOTE_MAX = 255, 4000, 1000
+#: The longest portal group id kept (an id is 32 characters).
+PORTAL_GROUP_MAX = 64
 #: The most rows read of the table (a few dozen groups in practice).
 LIMIT = 10000
 
@@ -66,9 +89,23 @@ class RequestGroup:
     #: Its rows in the table (object ids; several when a name was given twice): saved on the first, the others
     #: deleted then (their people are in it). () before it is saved.
     object_ids: tuple = ()
+    #: The group above it (its name; "" for none).
+    parent: str = ""
+    #: The portal group whose members are its people (the portal group's id; "" for MEMBERS).
+    portal_group: str = ""
+
+    @property
+    def linked(self) -> bool:
+        return bool(self.portal_group.strip())
 
     def has(self, user: str) -> bool:
-        """Whether a user (a user name) is one of its people."""
+        """
+        Whether a user (a user name) is one of its own people (not those of
+        the groups below). A group linked to a portal group: whether the
+        signed-in person (the user of the plugin) is in that portal group.
+        """
+        if self.linked:
+            return portal_groups.is_member(self.portal_group)
         return bool(user.strip()) and any(same(u, user) for u in self.users)
 
 
@@ -113,7 +150,8 @@ def group_of(a: dict, f: dict, oid: str = "") -> Optional[RequestGroup]:
     return RequestGroup(name=name, users=users_of(a.get(f["users"])),
                         order=float(order) if is_number(order) and math.isfinite(order) else None,
                         active=_active(a.get(f["active"])) if f["active"] in a else True, note=_text(a.get(f["note"])),
-                        object_ids=(int(object_id),) if is_number(object_id) else ())
+                        object_ids=(int(object_id),) if is_number(object_id) else (),
+                        parent=_text(a.get(f.get("parent") or "")), portal_group=_text(a.get(f.get("portalGroup") or "")))
 
 
 def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup]:
@@ -132,7 +170,7 @@ def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup
             first = out[key]
             users = first.users + tuple(u for u in g.users if not any(same(u, x) for x in first.users))
             out[key] = RequestGroup(first.name, users, first.order, first.active or g.active, first.note or g.note,
-                                    first.object_ids + g.object_ids)
+                                    first.object_ids + g.object_ids, first.parent or g.parent, first.portal_group or g.portal_group)
         else:
             out[key] = g
     return sorted(out.values(), key=lambda g: (g.order is None, g.order or 0, g.name.casefold()))
@@ -145,7 +183,13 @@ def load_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
         return []
     info = _table(client, url, fields, token)
     rows = client.query_all(url, "1=1", token, geometry=False, limit=LIMIT, cancelled=cancelled)
-    return groups_of((r.get("attributes") or {} for r in rows), fields, info.object_id_field)
+    groups = groups_of((r.get("attributes") or {} for r in rows), fields, info.object_id_field)
+    if any(g.linked for g in groups):
+        portal = portal_groups.portal_of(url)
+        if portal:
+            # The signed-in person's portal groups, for the linked groups (read again when old; kept on failure).
+            portal_groups.refresh(client, portal)
+    return groups
 
 
 def _table(client: EsriClient, url: str, fields: dict, token: Optional[str]):
@@ -170,9 +214,111 @@ def read_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
 
 # --- Choosing -------------------------------------------------------------------------------
 
-def mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
-    """The names of the groups the user is one of the people of."""
+# --- The tree (2026-12-05) --------------------------------------------------------------------
+
+def find(groups: Sequence[RequestGroup], name: str) -> Optional[RequestGroup]:
+    """The group of a name (case and surrounding spaces aside), or None."""
+    return next((g for g in groups if same(g.name, name)), None) if (name or "").strip() else None
+
+
+def parent_of(groups: Sequence[RequestGroup], g: RequestGroup) -> Optional[RequestGroup]:
+    """The group above `g` in the table (None: none, one not in the table, or itself)."""
+    p = find(groups, g.parent)
+    return None if p is None or same(p.name, g.name) else p
+
+
+def ancestors(groups: Sequence[RequestGroup], name: str) -> list[str]:
+    """The names of the groups above a group, nearest first (stopping where a loop would start)."""
+    out: list[str] = []
+    g = find(groups, name)
+    while g is not None:
+        p = parent_of(groups, g)
+        if p is None or same(p.name, name) or any(same(p.name, n) for n in out):
+            break
+        out.append(p.name)
+        g = p
+    return out
+
+
+def below(groups: Sequence[RequestGroup], name: str) -> list[str]:
+    """The names of every group under a group (children, their children…), in the table's order."""
+    found: list[str] = []
+    todo = [name]
+    while todo:
+        here = todo.pop(0)
+        for g in groups:
+            if same(g.parent, here) and not same(g.name, name) and not any(same(g.name, n) for n in found):
+                found.append(g.name)
+                todo.append(g.name)
+    return [g.name for g in groups if any(same(g.name, n) for n in found)]
+
+
+def tree(groups: Sequence[RequestGroup]) -> list[tuple[RequestGroup, int]]:
+    """The groups as a tree (each followed by those under it, siblings in the table's order) with their depth."""
+    out: list[tuple[RequestGroup, int]] = []
+    seen: set = set()
+
+    def walk(g: RequestGroup, depth: int) -> None:
+        key = g.name.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        out.append((g, depth))
+        for child in groups:
+            if same(child.parent, g.name) and parent_of(groups, child) is not None:
+                walk(child, depth + 1)
+
+    for g in groups:
+        if parent_of(groups, g) is None:
+            walk(g, 0)
+    for g in groups:  # those in a loop of parents
+        walk(g, 0)
+    return out
+
+
+def depths(groups: Sequence[RequestGroup]) -> dict[str, int]:
+    """Each group's depth in the tree (by its name in lower case)."""
+    return {g.name.casefold(): d for g, d in tree(groups)}
+
+
+def direct(groups: Sequence[RequestGroup], user: str) -> list[str]:
+    """The names of the groups the user is one of the own people of (not counting those below)."""
     return [g.name for g in groups if g.has(user)]
+
+
+def mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
+    """
+    The names of the user's groups: those they are in and every group above
+    those (the people of a 課 are people of its 部), in the table's order.
+    """
+    names = direct(groups, user)
+    for n in list(names):
+        names += [a for a in ancestors(groups, n) if not any(same(a, x) for x in names)]
+    return [g.name for g in groups if any(same(g.name, n) for n in names)]
+
+
+def shown_mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
+    """
+    The groups whose requests 「自分のグループ」 shows: the user's groups
+    (`mine`) and every group below those they are in (a 部's people see its
+    課), in the table's order.
+    """
+    names = mine(groups, user)
+    for n in direct(groups, user):
+        names += [b for b in below(groups, n) if not any(same(b, x) for x in names)]
+    return [g.name for g in groups if any(same(g.name, n) for n in names)]
+
+
+def widen(groups: Sequence[RequestGroup], chosen: Union[None, str, Iterable[str]]) -> Union[None, str, tuple]:
+    """A filter's choice with each group's name followed by those of the groups under it (MINE, NO_GROUP as they are)."""
+    if chosen is ALL or chosen == "":
+        return chosen
+    values = [chosen] if isinstance(chosen, str) else [c for c in chosen if c]
+    out: list[str] = []
+    for v in values:
+        more = [v] if v in (MINE, NO_GROUP) else [v, *below(groups, v)]
+        out += [m for m in more if m not in out]
+    return out[0] if isinstance(chosen, str) and len(out) == 1 else tuple(out)
 
 
 def matches(group: str, chosen: Union[None, str, Iterable[str]], my_groups: Iterable[str] = ()) -> bool:
@@ -195,11 +341,11 @@ def matches(group: str, chosen: Union[None, str, Iterable[str]], my_groups: Iter
 
 def listed(groups: Sequence[RequestGroup], seen: Iterable[str] = ()) -> list[str]:
     """
-    The groups a filter lists: those of the table in its order, then names
+    The groups a filter lists: those of the table as a tree (`tree`), then names
     found on requests but not in the table (a group taken off it, or typed
     while there was none), by name.
     """
-    names = [g.name for g in groups]
+    names = [g.name for g, _depth in tree(groups)]
     extra: dict[str, str] = {}
     for s in seen:
         s = (s or "").strip()
@@ -271,13 +417,33 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
         problems.append(f"メンバーが長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     if len(g.note) > NOTE_MAX:
         problems.append(f"メモは {NOTE_MAX} 文字まで")
+    if len(g.portal_group.strip()) > PORTAL_GROUP_MAX:
+        problems.append(f"ポータルのグループの ID は {PORTAL_GROUP_MAX} 文字まで")
+    parent = g.parent.strip()
+    if parent:
+        # The group as it is in the table (its old name: the groups under it are found by that).
+        before = next((o for o in groups if _is(o, g)), None)
+        others = [o for o in groups if not _is(o, g)]
+        under = below(groups, before.name) if before is not None else []
+        if same(parent, name) or (before is not None and same(parent, before.name)):
+            problems.append("自分自身を親グループにはできない")
+        elif any(same(parent, u) for u in under):
+            problems.append(f"配下のグループ「{parent}」を親グループにはできない（輪になる）")
+        elif find(others, parent) is None:
+            problems.append(f"親グループ「{parent}」が一覧にない")
     return problems
+
+
+def children_of(groups: Sequence[RequestGroup], name: str) -> list[str]:
+    """The names of the groups right under a group."""
+    return [g.name for g in groups if same(g.parent, name) and not same(g.name, name)]
 
 
 def group_attributes(g: RequestGroup, fields: dict, types: dict, lengths: dict) -> dict:
     """The row of a group as the table takes it (only the attributes it has; 有効 as 1 / 0, or 「1」「0」 in text)."""
     values = {"name": g.name.strip(), "users": members_text(g.users) or None, "order": g.order,
-              "active": g.active, "note": g.note.strip() or None}
+              "active": g.active, "note": g.note.strip() or None, "parent": g.parent.strip() or None,
+              "portalGroup": g.portal_group.strip() or None}
     out = {}
     for role, v in values.items():
         name = fields.get(role)
@@ -315,10 +481,14 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     there = {i for x in now for i in x.object_ids}
     if g.object_ids and not set(g.object_ids) & there:
         raise EsriError(code="E302", detail=f"依頼グループ「{g.name}」")
+    g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip())
+    missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group))
+               if value and fields.get(role) not in info.field_types]
+    if missing:
+        raise ValueError(f"依頼グループの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
     problems = check_group(g, now)
     if problems:
         raise ValueError("、".join(problems))
-    g = replace(g, name=g.name.strip(), note=g.note.strip())
     attributes = group_attributes(g, fields, info.field_types, info.field_lengths)
     if not g.object_ids:
         result = client.apply_edits(url, adds=[{"attributes": attributes}], token=token)
@@ -328,6 +498,50 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     result = client.apply_edits(url, updates=[{"attributes": {**attributes, oid: first}}], deletes=rest, token=token)
     _answer(result.update_results, "更新")
     return replace(g, object_ids=(first,))
+
+
+def rename_parents(client: EsriClient, url: str, fields: dict, old: str, new: str, token: Optional[str] = None) -> int:
+    """Puts the groups under the group `old` under `new` (the group renamed): how many were changed."""
+    name = fields.get("parent")
+    if same(old, new) or not name:
+        return 0
+    info = _table(client, url, fields, token)
+    if name not in info.field_types:
+        return 0
+    oid = info.object_id_field
+    rows = client.query_all(url, "1=1", token, geometry=False, limit=LIMIT)
+    updates = [{"attributes": {oid: a.get(oid), name: new.strip()}} for a in (r.get("attributes") or {} for r in rows)
+               if same(_text(a.get(name)), old) and is_number(a.get(oid))]
+    if not updates:
+        return 0
+    results = client.apply_edits(url, updates=updates, token=token).update_results
+    return sum(1 for r in results if r.get("success"))
+
+
+def move_in_tree(groups: Sequence[RequestGroup], name: str, step: int) -> list[RequestGroup]:
+    """
+    The groups whose 表示順 changes when a group moves `step` places (-1 up,
+    +1 down) among the groups beside it (the same parent): all are numbered
+    1, 2, 3… in the tree's new order. [] when it cannot move that way.
+    """
+    g = find(groups, name)
+    if g is None or step == 0:
+        return []
+    parent = parent_of(groups, g)
+    siblings = [x for x in groups if (parent_of(groups, x) is None) == (parent is None)
+                and (parent is None or same(x.parent, parent.name))]
+    at = next((i for i, x in enumerate(siblings) if same(x.name, name)), -1)
+    to = at + step
+    if at < 0 or not 0 <= to < len(siblings):
+        return []
+    other = siblings[to]
+    # The table's order with the two swapped, then numbered along the tree.
+    swapped = [other if x is g else g if x is other else x for x in groups]
+    changes = []
+    for k, (x, _depth) in enumerate(tree(swapped)):
+        if x.order != k + 1:
+            changes.append(replace(x, order=float(k + 1)))
+    return changes
 
 
 def order_changes(groups: Sequence[RequestGroup], index: int, step: int) -> list[RequestGroup]:

@@ -38,7 +38,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 要素 | データ | 設定 |
 | --- | --- | --- |
 | 日付セレクター「対象日」（ヘッダー） | — | 既定「今日」、「明日」も選べる。下の全要素を `TARGET_DATE` で絞る |
-| カテゴリ セレクター「依頼グループ」「依頼者」 | `VW_PLAN_REQUEST_DAY` の `GROUP_LABEL`・`REQUESTER` | 既定はすべて。URL パラメーターで既定のグループを渡せるようにし、グループごとのブックマークを配る |
+| カテゴリ セレクター「依頼グループ」「依頼者」 | `VW_PLAN_REQUEST_DAY` の `GROUP_LABEL`・`REQUESTER` | 既定はすべて。URL パラメーターで既定のグループを渡せるようにし、グループごとのブックマークを配る。部ごとにまとめるなら `TOP_GROUP`（いちばん上の親グループ）のセレクターを足す |
 | インジケーター「計画に入った」「不明」「不採用」「見送り」「要求外」 | `VW_PLAN_REQUEST_DAY` | `PLAN_STATE` ごとの件数。「計画に入った」は参照値を全件にして `{percentage}` も出す |
 | マップ | Web マップ（`VW_PLAN_HISTORY` を `PLAN_COLOR` で塗り（[属性による色](#地図を色の列で塗る)。個別値で塗るなら `PLAN_STATE`）、`VW_PLAN_SHOT` を塗りなしの破線） | 依頼の範囲と、まとめて撮る範囲を重ねる |
 | テーブル「その日の計画」 | `VW_PLAN_HISTORY` | 列 `PLAN_STATE`・`REQ_NAME`・`MANAGEMENT_NO`・`SYSTEM`・`SATELLITE`・`PASS_TIME`・`ADOPTION_REASON`。並べ替え `PASS_TIME`。`PLAN_STATE` のセルを `PLAN_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)）。行を選ぶと地図がその範囲へ |
@@ -281,12 +281,12 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 | ビュー | 1 行は | 形状 | 元のテーブル | 足した主な列 | 使うダッシュボード |
 | --- | --- | --- | --- | --- | --- |
-| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`PASS_TIME` | P1・P2 |
-| `VW_PLAN_REQUEST_DAY` | 依頼 × 対象日 | なし | `VW_PLAN_HISTORY` | その日のいちばん良い `PLAN_STATE`・`CAPTURED`・行数・`SYSTEMS` | P1・P2 |
+| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT`・`TBL_REQUEST_GROUP` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`TOP_GROUP`（依頼グループのいちばん上の親グループ。親を 4 段までたどる。2026-12-05）・`PASS_TIME` | P1・P2 |
+| `VW_PLAN_REQUEST_DAY` | 依頼 × 対象日 | なし | `VW_PLAN_HISTORY` | その日のいちばん良い `PLAN_STATE`・`CAPTURED`・行数・`SYSTEMS`・`TOP_GROUP` | P1・P2 |
 | `VW_PLAN_SHOT` | 撮像（ファイルの 1 行） | ポリゴン | `TBL_REQUEST_SHOT`・`TBL_REQUEST_HISTORY` | `QUOTA_STATE`（撮像済み・見込み・未撮像・不採用）・`SENSOR_LABEL` | P1・P3 |
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |
 | `VW_PLAN_QUOTA_MONTH` | 年間上限 × 今年度の月 | なし | `VW_PLAN_QUOTA_USAGE`・`VW_PLAN_SHOT` | `USED_SCENES`・`CUM_CONSUMED`（累計）・`PACE_LINE` | P3 |
-| `VW_PLAN_FIXED_POINT` | 有効な定点の依頼 | ポリゴン | `TBL_IMAGING_REQUEST`・`VW_PLAN_HISTORY` | `LAST_CAPTURED_DATE`・`EVERY_DAYS`・`LATE_TURNS`・`GAP_CLASS`・直近 30 日の日数 | P4 |
+| `VW_PLAN_FIXED_POINT` | 有効な定点の依頼 | ポリゴン | `TBL_IMAGING_REQUEST`・`VW_PLAN_HISTORY`・`TBL_REQUEST_GROUP` | `LAST_CAPTURED_DATE`・`EVERY_DAYS`・`LATE_TURNS`・`GAP_CLASS`・直近 30 日の日数・`TOP_GROUP` | P4 |
 | `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかの判読システムから取り込んだ記録は「外部判読」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`REVIEW_STATE`・`REVIEW_LABEL`（確認の状態。空なら「確認済み」）・`SUBMITTED`（作業中は 0）・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類） | O1・O2・O3・N1・N2・N3 |
 | `VW_OBS_THING` | モノ（`OBJECT_ID`） | ポイント（最後の記録） | `VW_OBS_RECORD` | `THING_NAME`・`LAST_SEEN_AT`・`FIRST_SEEN_AT`・`SEEN_COUNT`・`IMAGE_COUNT`・`IN_LAST_MONTH`・`AGE_CLASS`・`LAST_NAMED_AREA_OBJECTID`・`LAST_UNSEEN_AT`・`LAST_UNSEEN_REASON`・`UNSEEN_COUNT`・`LAST_QUANTITY`・`MAX_QUANTITY`・`LAST_ORG_ID`・`LAST_ORG_NAME`・`LAST_ORG_LABEL`・`LAST_ROOT_ORG_LABEL`（最後の記録の組織） | O1 |
 | `VW_OBS_IMAGE_WORK` | 分担の 1 行 | なし | `TBL_ASSIGNMENT`・`VW_OBS_RECORD`・`TBL_OBSERVATION_AREA` | `MY_RECORDS`・`IMAGE_RECORDS`・`UNSEEN_AREAS`・`SATELLITE`（その画像の記録・不可範囲の衛星名）・`HOURS`・`DONE_EMPTY` | O3 |

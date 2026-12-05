@@ -17,23 +17,33 @@ in it, whether it is in use and its note; the user's own groups in bold.
 - Each save goes to the table in a task; the groups read again are handed
   to the docks that filter by group (`changed`), so that their filters and
   the request form offer them at once.
+- Since 2026-12-05 (撮像依頼の承認制): a group may have a 親グループ (the list
+  shows the groups as a tree; 上へ・下へ move a group among its siblings;
+  a group with groups under it is not deleted; renaming carries the name to
+  its children), and, when the groups table's server belongs to a portal
+  of `signIn`, be linked to a group of the portal (ポータルのグループ): its
+  people are then the portal group's (shown, read only, when the portal
+  lets the user read them), MEMBERS is not used (core/portal_groups.py).
 """
 from __future__ import annotations
 
 import re
-from typing import Callable, Optional
+import time
+from dataclasses import replace
+from typing import Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
-    QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QMenu, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
 )
 
-from ..core import edit_stamp
+from ..core import edit_stamp, portal_groups
+from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
-    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, check_group, members_text,
-    order_changes, same, users_of,
+    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, below, check_group,
+    children_of, group_tree, members_text, move_in_tree, same, users_of,
 )
 from ..qgis_io.tasks import Cancelled, run_task
 from .docks import ask_no, plain_label, plain_tip
@@ -42,6 +52,8 @@ from .list_views import MenuToolButton, column_menus
 
 COLUMNS = ("グループ名", "メンバー", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
+#: The indent of a group under another in the list and the choices (one per level).
+INDENT = "\u3000"
 #: The feature of 新規・編集・上へ・下へ・削除 (core/roles.FEATURES).
 EDIT = "request_groups.edit"
 _MAP_SERVICE = re.compile(r"/MapServer/\d+/?$", re.IGNORECASE)
@@ -53,15 +65,26 @@ def can_edit_table(url: Optional[str]) -> bool:
 
 
 class RequestGroupForm(QDialog):
-    """One group: its name, members, whether it is in use, and its note."""
+    """
+    One group: its name, its 親グループ, its members (or the portal group whose
+    members they are), whether it is in use, and its note.
+    `portal`: the portal its groups can be linked to (None: no linking);
+    `portal_choices`: the portal's groups to choose from; `read_members(id,
+    then)`: reads a portal group's members in a task and hands `then` their
+    text (or why not).
+    """
 
     def __init__(self, groups: list, group: Optional[RequestGroup] = None, count: Optional[int] = None,
-                 users: Optional[list] = None, parent=None):
+                 users: Optional[list] = None, parent=None, portal: Optional[str] = None,
+                 portal_choices: Sequence[PortalGroup] = (),
+                 read_members: Optional[Callable[[str, Callable[[str], None]], None]] = None):
         super().__init__(parent)
         fit_text(self)
         self.groups = list(groups)
         self.original = group
         self.count = count
+        self.portal = portal
+        self.read_members = read_members
         self.user = edit_stamp.user_name()
         self.setWindowTitle(self.tr("新しい依頼グループ") if group is None else self.tr("依頼グループの編集"))
         layout = QVBoxLayout(self)
@@ -73,6 +96,20 @@ class RequestGroupForm(QDialog):
         self.name.setToolTip(self.tr("依頼の入力画面と一覧の絞り込みに出る名前"))
         self.name.textChanged.connect(lambda _t: self._renamed_note())
         form.addRow(self.tr("グループ名"), self.name)
+        self.parent_group = QComboBox()
+        self.parent_group.setToolTip(self.tr("このグループの上のグループ（部の下の課など）。このグループの人は上のグループの人でもあり、"
+                                             "上のグループで絞り込むとこのグループの依頼も出る"))
+        self._fill_parents(group)
+        form.addRow(self.tr("親グループ"), self.parent_group)
+        self.portal_group = QComboBox()
+        self.portal_group.setToolTip(self.tr("ポータルのグループにつなぐと、そのグループの人がこのグループのメンバーになる"
+                                             "（人の出入りはポータルで行う。下のメンバー欄は使わない）"))
+        self._fill_portal(group, portal_choices)
+        self.portal_group.currentIndexChanged.connect(lambda _i: self._linked_changed())
+        if portal:
+            form.addRow(self.tr("ポータルのグループ"), self.portal_group)
+        else:
+            self.portal_group.hide()
         members = QHBoxLayout()
         start = group.users if group else ((self.user,) if self.user else ())
         self.members = QLineEdit(members_text(start))
@@ -99,7 +136,13 @@ class RequestGroupForm(QDialog):
         holder = QWidget()
         holder.setLayout(members)
         members.setContentsMargins(0, 0, 0, 0)
+        self.members_holder = holder
         form.addRow(self.tr("メンバー"), holder)
+        self.portal_members = plain_label(QLabel())
+        self.portal_members.setWordWrap(True)
+        self.portal_members.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        form.addRow("", self.portal_members)
+        self._asked_members = ""
         self.active = QCheckBox(self.tr("使用中（新しい依頼で選べる）"))
         self.active.setToolTip(self.tr("外すと使用停止。新しい依頼では選べなくなる。一覧の絞り込みには残る"))
         self.active.setChecked(group.active if group else True)
@@ -123,7 +166,72 @@ class RequestGroupForm(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self._renamed_note()
+        self._linked_changed()
         self.resize(560, self.sizeHint().height())
+
+    def _fill_parents(self, group: Optional[RequestGroup]) -> None:
+        """（なし） and every group but this one and those under it, as a tree."""
+        self.parent_group.addItem(self.tr("（なし: いちばん上）"), "")
+        mine = group.name if group else ""
+        under = below(self.groups, mine) if group else []
+        for g, depth in group_tree(self.groups):
+            if (group and same(g.name, mine)) or any(same(g.name, u) for u in under):
+                continue
+            self.parent_group.addItem(INDENT * depth + g.name + ("" if g.active else self.tr("（使用停止）")), g.name)
+        now = group.parent.strip() if group else ""
+        if now:
+            at = next((i for i in range(self.parent_group.count()) if same(self.parent_group.itemData(i), now)), -1)
+            if at < 0:
+                self.parent_group.addItem(self.tr("{name}（一覧にない）").format(name=now), now)
+                at = self.parent_group.count() - 1
+            self.parent_group.setCurrentIndex(at)
+
+    def _fill_portal(self, group: Optional[RequestGroup], choices: Sequence[PortalGroup]) -> None:
+        """（つながない） and the portal's groups (by title); the group's own id even when not among them."""
+        self.portal_group.addItem(self.tr("（つながない: メンバーを下に入力）"), "")
+        own = {g.id for g in portal_groups.known(self.portal)} if self.portal else set()
+        for g in choices:
+            self.portal_group.addItem(g.shown + (self.tr("（自分も入っている）") if g.id in own else ""), g.id)
+        now = group.portal_group.strip() if group else ""
+        if now:
+            at = self.portal_group.findData(now)
+            if at < 0:
+                self.portal_group.addItem(self.tr("（ID: {id}）").format(id=now), now)
+                at = self.portal_group.count() - 1
+            self.portal_group.setCurrentIndex(at)
+
+    def linked_id(self) -> str:
+        return str(self.portal_group.currentData() or "").strip()
+
+    def _linked_changed(self) -> None:
+        """A portal group chosen: its members are the group's (shown, read from the portal); the members field is not used."""
+        linked = self.linked_id()
+        self.members_holder.setEnabled(not linked)
+        self.members.setToolTip(self.tr("ポータルのグループにつないでいるので使わない") if linked else self.tr(
+            "メンバーのユーザー名（Windows のサインイン名）をカンマ区切りで入力。メンバーには、このグループが「自分のグループ」として出る"))
+        if not linked:
+            self.portal_members.setText("")
+            self.portal_members.setVisible(False)
+            return
+        title = self.portal_group.currentText()
+        self.portal_members.setVisible(True)
+        if self._asked_members == linked:
+            return
+        self._asked_members = linked
+        head = self.tr("メンバーはポータルのグループ「{t}」の人（ポータルで変える）").format(t=title)
+        if self.read_members is None:
+            self.portal_members.setText(head)
+            return
+        self.portal_members.setText(head + self.tr("。メンバーを取得中…"))
+
+        def show(text: str, asked=linked) -> None:
+            try:
+                if self._asked_members == asked:
+                    self.portal_members.setText(f"{head}。{text}")
+            except RuntimeError:
+                pass
+
+        self.read_members(linked, show)
 
     def add_member(self, user: str) -> None:
         """Adds a user name to the members (once)."""
@@ -160,7 +268,8 @@ class RequestGroupForm(QDialog):
         o = self.original
         return RequestGroup(name=self.name.text().strip(), users=users_of(self.members.text()),
                             order=o.order if o else None, active=self.active.isChecked(), note=self.note.text().strip(),
-                            object_ids=o.object_ids if o else ())
+                            object_ids=o.object_ids if o else (), parent=str(self.parent_group.currentData() or "").strip(),
+                            portal_group=self.linked_id())
 
     def _accept(self) -> None:
         problems = check_group(self.group(), self.groups)
@@ -190,6 +299,12 @@ class RequestGroupDialog(QDialog):
         self.users: list[str] = []
         #: Whether the table has the 表示順 attribute (上へ・下へ).
         self.can_order = False
+        #: The groups in the list's rows (the tree's order).
+        self.rows: list[RequestGroup] = []
+        #: The portal the groups can be linked to (None: no linking), its groups to choose from, and why they could not be read.
+        self.portal: Optional[str] = None
+        self.portal_choices: list[PortalGroup] = []
+        self.portal_note = ""
         #: What was just saved, said again once read again.
         self.note = ""
         #: Requests of the ledger were put in a renamed group: told to the docks once the groups are read again.
@@ -224,16 +339,16 @@ class RequestGroupDialog(QDialog):
         self.add_button.setToolTip(self.tr("依頼グループを作成（自分がメンバーに入った状態で開始）"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.edit_button.setToolTip(self.tr("選んだグループの名前・メンバー・使用中か・メモを変更"))
+        self.edit_button.setToolTip(self.tr("選んだグループの名前・親グループ・メンバー（ポータルのグループ）・使用中か・メモを変更"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.up_button = QPushButton(self.tr("上へ"))
-        self.up_button.setToolTip(self.tr("選んだグループを一覧と入力画面で 1 つ上に表示"))
+        self.up_button.setToolTip(self.tr("選んだグループを、同じ親グループの中で 1 つ上に表示"))
         self.up_button.clicked.connect(lambda: self.move_group(-1))
         self.down_button = QPushButton(self.tr("下へ"))
-        self.down_button.setToolTip(self.tr("選んだグループを一覧と入力画面で 1 つ下に表示"))
+        self.down_button.setToolTip(self.tr("選んだグループを、同じ親グループの中で 1 つ下に表示"))
         self.down_button.clicked.connect(lambda: self.move_group(1))
         self.delete_button = QPushButton(self.tr("削除…"))
-        self.delete_button.setToolTip(self.tr("依頼が 1 件もないグループを削除（使わなくなったグループは「編集…」で使用停止に変更）"))
+        self.delete_button.setToolTip(self.tr("依頼が 1 件もなく、配下のグループもないグループを削除（使わなくなったグループは「編集…」で使用停止に変更）"))
         self.delete_button.clicked.connect(lambda: self.delete())
         for b in (self.add_button, self.edit_button, self.up_button, self.down_button, self.delete_button):
             row.addWidget(b)
@@ -275,9 +390,30 @@ class RequestGroupDialog(QDialog):
         roles = self.context.config.user_roles
         client = self.context.esri()
         roles_token = None
+        portal = portal_groups.portal_of(store.groups)
+        choose = self.allows(EDIT)
         self.status.setText(self.tr("依頼グループを取得中…"))
 
+        def portal_work():
+            """The portal's groups to choose from (the user's own read again too), and why not."""
+            if not portal:
+                return [], ""
+            try:
+                user, own, org = portal_groups.own_groups(client, portal)
+                portal_groups.set_known(portal, user, own, time.time())
+            except Exception as error:  # noqa: BLE001 (the list without them)
+                return list(portal_groups.known(portal)), f"ポータルのグループを取得できない: {error}"
+            if not choose:
+                return list(own), ""
+            try:
+                found = portal_groups.search_groups(client, portal, org)
+            except Exception as error:  # noqa: BLE001 (one's own groups only)
+                return list(own), f"ポータルのグループを検索できない（自分の入っているグループだけ選べる）: {error}"
+            ids = {g.id for g in found}
+            return found + [g for g in own if g.id not in ids], ""
+
         def work(task):
+            choices, portal_note = portal_work()
             groups = repo.load_groups(task.isCanceled)
             fields = repo.group_table_fields()
             try:
@@ -294,12 +430,13 @@ class RequestGroupDialog(QDialog):
                     users = known_users(client, roles, roles_token)
                 except Exception:  # noqa: BLE001 (only hints)
                     users = []
-            return groups, fields, counts, users
+            return groups, fields, counts, users, choices, portal_note
 
         def done(result):
             self.task = None
-            groups, fields, counts, users = result
+            groups, fields, counts, users, choices, portal_note = result
             self.groups, self.counts, self.users = list(groups), counts, list(users)
+            self.portal, self.portal_choices, self.portal_note = portal, list(choices), portal_note
             self.can_order = store.group_fields.get("order", "") in fields
             self.render()
             moved, self._requests_moved = self._requests_moved, False
@@ -326,14 +463,21 @@ class RequestGroupDialog(QDialog):
         me = edit_stamp.user_name()
         bold = QFont()
         bold.setBold(True)
-        for g in self.groups:
+        titles = portal_groups.titles(self.portal_choices)
+        self.rows = []
+        for g, depth in group_tree(self.groups):
             count = self.count_of(g)
-            cells = [g.name, members_text(g.users), "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
+            members = (self.tr("ポータル: {t}").format(t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked
+                       else members_text(g.users))
+            cells = [INDENT * depth + g.name, members, "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
             items = [QStandardItem(c) for c in cells]
             if g.has(me):
                 items[0].setFont(bold)
                 items[0].setToolTip(plain_tip(self.tr("自分（{u}）がメンバーのグループ").format(u=me)))
-            items[1].setToolTip(plain_tip(cells[1]))
+            elif g.parent.strip():
+                items[0].setToolTip(plain_tip(self.tr("親グループ: {p}").format(p=g.parent.strip())))
+            items[1].setToolTip(plain_tip(self.tr("ポータルのグループ「{t}」の人（ポータルで変える）").format(
+                t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked else cells[1]))
             items[2].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             items[2].setToolTip(self.tr("台帳でこのグループに入っている依頼の件数") if count is not None
                                 else self.tr("依頼の件数を取得できない"))
@@ -342,7 +486,8 @@ class RequestGroupDialog(QDialog):
                     item.setForeground(QBrush(QColor("#6b7280")))
             items[4].setToolTip(plain_tip(cells[4]))
             self.model.appendRow(items)
-        for r, g in enumerate(self.groups):
+            self.rows.append(g)
+        for r, g in enumerate(self.rows):
             if g.name.casefold() in chosen:
                 self.table.selectRow(r)
         missing = self._missing()
@@ -355,13 +500,15 @@ class RequestGroupDialog(QDialog):
                 text = f"{self.store.label}: {text}"
             if self.allows(EDIT) and not can_edit_table(self.store.groups):
                 text += self.tr("。依頼グループの表がマップサービスなので変更できない（管理者に連絡: requestStores[].groups）")
+            if self.portal_note:
+                text += "。" + self.portal_note
         self.status.setText("。".join(t for t in (self.note, text) if t))
         self.note = ""
         self._update_buttons()
 
     def selected(self) -> list[RequestGroup]:
         rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
-        return [self.groups[r] for r in rows if 0 <= r < len(self.groups)]
+        return [self.rows[r] for r in rows if 0 <= r < len(self.rows)]
 
     def editing(self) -> bool:
         """Whether this user may change the groups here (their role, and a table that takes writes)."""
@@ -374,12 +521,11 @@ class RequestGroupDialog(QDialog):
         idle = self.task is None
         chosen = self.selected()
         one = len(chosen) == 1
-        at = self.groups.index(chosen[0]) if one and chosen[0] in self.groups else -1
         self.reload_button.setEnabled(idle and not self._missing())
         self.add_button.setEnabled(idle)
         self.edit_button.setEnabled(idle and one)
-        self.up_button.setEnabled(idle and self.can_order and at > 0)
-        self.down_button.setEnabled(idle and self.can_order and 0 <= at < len(self.groups) - 1)
+        self.up_button.setEnabled(idle and self.can_order and one and bool(move_in_tree(self.groups, chosen[0].name, -1)))
+        self.down_button.setEnabled(idle and self.can_order and one and bool(move_in_tree(self.groups, chosen[0].name, 1)))
         self.delete_button.setEnabled(idle and bool(chosen))
         if not self.can_order and self.groups:
             for b in (self.up_button, self.down_button):
@@ -388,9 +534,29 @@ class RequestGroupDialog(QDialog):
     # --- 新規・編集・上へ・下へ・削除 -------------------------------------------------------------
 
     def _form(self, group: Optional[RequestGroup] = None) -> RequestGroupForm:
-        form = RequestGroupForm(self.groups, group, self.count_of(group) if group else None, self.users, self)
+        form = RequestGroupForm(self.groups, group, self.count_of(group) if group else None, self.users, self,
+                                portal=self.portal, portal_choices=self.portal_choices, read_members=self.read_members)
         self.form = form
         return form
+
+    def read_members(self, group_id: str, then: Callable[[str], None]) -> None:
+        """Reads a portal group's members in a task; `then` gets them as text, or why not."""
+        portal, client = self.portal, self.context.esri()
+        if not portal:
+            then(self.tr("ポータルが分からない"))
+            return
+
+        def work(_task):
+            return portal_groups.group_members(client, portal, group_id)
+
+        def done(members):
+            names = "、".join(m.shown for m in members)
+            then(self.tr("{n} 人: {names}").format(n=len(members), names=names) if members else self.tr("メンバーなし"))
+
+        def failed(message):
+            then(self.tr("メンバーの一覧は読めない（そのグループのメンバーとポータルの管理者だけが読める）: {m}").format(m=message))
+
+        run_task(self.tr("ポータルのグループのメンバーの取得"), work, done, failed)
 
     def add(self) -> Optional[RequestGroupForm]:
         if not self.editing() or self.task is not None:
@@ -402,7 +568,7 @@ class RequestGroupDialog(QDialog):
         def save():
             g = form.group()
             if self.can_order:
-                g = RequestGroup(g.name, g.users, float(int(last) + 1), g.active, g.note)
+                g = replace(g, order=float(int(last) + 1), object_ids=())
             self._save(g, None, self.tr("「{name}」を作成").format(name=g.name))
 
         form.accepted.connect(save)
@@ -431,7 +597,7 @@ class RequestGroupDialog(QDialog):
         chosen = self.selected()
         if len(chosen) != 1 or not self.editing() or not self.can_order or self.task is not None or chosen[0] not in self.groups:
             return
-        changes = order_changes(self.groups, self.groups.index(chosen[0]), step)
+        changes = move_in_tree(self.groups, chosen[0].name, step)
         if not changes:
             return
         repo, name = self.repository(), chosen[0].name
@@ -461,13 +627,19 @@ class RequestGroupDialog(QDialog):
         self._update_buttons()
 
     def _choose(self, name: str) -> None:
-        for r, g in enumerate(self.groups):
+        for r, g in enumerate(self.rows):
             if same(g.name, name):
                 self.table.selectRow(r)
 
     def delete(self, ask: bool = True) -> None:
         chosen = self.selected()
         if not chosen or not self.editing() or self.task is not None:
+            return
+        parents = [g for g in chosen if any(not any(same(c, x.name) for x in chosen) for c in children_of(self.groups, g.name))]
+        if parents:
+            names = "、".join(f"{g.name}（配下: {'、'.join(children_of(self.groups, g.name)[:3])}）" for g in parents[:5])
+            self.status.setText(self.tr("配下のグループがあるグループは削除できない: {names}。先に配下のグループの親グループを変えるか、いっしょに選んで削除").format(
+                names=names))
             return
         used = [g for g in chosen if (self.count_of(g) or 0) > 0]
         if used:
@@ -514,14 +686,17 @@ class RequestGroupDialog(QDialog):
         def work(task):
             saved = repo.save_group(group)
             moved = repo.rename_requests(before.name, saved.name, edit_stamp.now_ms, task.isCanceled) if renamed else None
-            return saved, moved
+            children = repo.rename_parents(before.name, saved.name) if renamed else 0
+            return saved, moved, children
 
         def done(result):
             self.task = None
-            saved, moved = result
+            saved, moved, children = result
             parts = [what]
             if moved is not None and (moved.saved or moved.failed):
                 parts.append(self.tr("依頼のグループ名: {t}").format(t=moved.text()))
+            if children:
+                parts.append(self.tr("配下のグループ {n} 件の親グループ名も変更").format(n=children))
             self.note = "・".join(parts)
             self._requests_moved = self._requests_moved or bool(moved is not None and moved.saved)
             self.run()

@@ -63,6 +63,15 @@ shot AS (
     FROM TBL_REQUEST_SHOT
     WHERE SHOT_ID IS NOT NULL
     GROUP BY SHOT_ID
+),
+grp AS (
+    -- 依頼グループの表（同じ名前の行は 1 つに）: 上位の名前を 4 段までたどって最上位のグループ TOP_GROUP を出す
+    SELECT UPPER(TRIM(GROUP_NAME))                             AS GROUP_KEY,
+           MAX(TRIM(GROUP_NAME))                               AS GROUP_NAME,
+           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_KEY
+    FROM TBL_REQUEST_GROUP
+    WHERE GROUP_NAME IS NOT NULL
+    GROUP BY UPPER(TRIM(GROUP_NAME))
 )
 SELECT
     h.OBJECTID,
@@ -76,6 +85,7 @@ SELECT
     h.REQUESTER,
     h.REQUEST_GROUP,
     NVL(h.REQUEST_GROUP, '（グループなし）')                   AS GROUP_LABEL,
+    COALESCE(g4.GROUP_NAME, g3.GROUP_NAME, g2.GROUP_NAME, TRIM(h.REQUEST_GROUP)) AS TOP_GROUP,
     h.SYSTEM,
     h.SATELLITE,
     h.PRIORITY_OUT,
@@ -120,7 +130,11 @@ FROM (
     FROM TBL_REQUEST_HISTORY x
 ) h
 CROSS JOIN clock c
-LEFT JOIN shot s ON s.SHOT_ID = h.SHOT_ID;
+LEFT JOIN shot s ON s.SHOT_ID = h.SHOT_ID
+LEFT JOIN grp g1 ON g1.GROUP_KEY = UPPER(TRIM(h.REQUEST_GROUP))
+LEFT JOIN grp g2 ON g2.GROUP_KEY = g1.PARENT_KEY
+LEFT JOIN grp g3 ON g3.GROUP_KEY = g2.PARENT_KEY
+LEFT JOIN grp g4 ON g4.GROUP_KEY = g3.PARENT_KEY;
 
 
 -- ---------------------------------------------------------------------------------------------
@@ -141,6 +155,7 @@ SELECT
     MAX(v.REQUESTER)                                           AS REQUESTER,
     MAX(v.REQUEST_GROUP)                                       AS REQUEST_GROUP,
     NVL(MAX(v.REQUEST_GROUP), '（グループなし）')              AS GROUP_LABEL,
+    MAX(v.TOP_GROUP)                                           AS TOP_GROUP,
     DECODE(MIN(DECODE(v.PLAN_STATE, '要求外', 0, '採用', 1, '不明', 2, '不採用', 3, 4)),
            0, '要求外', 1, '採用', 2, '不明', 3, '不採用', '見送り') AS PLAN_STATE,
     DECODE(MIN(DECODE(v.PLAN_STATE, '要求外', 0, '採用', 1, '不明', 2, '不採用', 3, 4)),
@@ -515,6 +530,15 @@ g AS (
     FROM r
     CROSS JOIN clock c
     LEFT JOIN x ON x.REQ_ID = r.REQ_ID
+),
+grp AS (
+    -- 依頼グループの表（同じ名前の行は 1 つに）: 上位の名前を 4 段までたどって最上位のグループ TOP_GROUP を出す
+    SELECT UPPER(TRIM(GROUP_NAME))                             AS GROUP_KEY,
+           MAX(TRIM(GROUP_NAME))                               AS GROUP_NAME,
+           MAX(UPPER(TRIM(PARENT_GROUP)))                      AS PARENT_KEY
+    FROM TBL_REQUEST_GROUP
+    WHERE GROUP_NAME IS NOT NULL
+    GROUP BY UPPER(TRIM(GROUP_NAME))
 )
 SELECT
     g.OBJECTID,
@@ -524,6 +548,7 @@ SELECT
     g.MANAGEMENT_NO,
     g.REQUEST_GROUP,
     NVL(g.REQUEST_GROUP, '（グループなし）')                           AS GROUP_LABEL,
+    COALESCE(p4.GROUP_NAME, p3.GROUP_NAME, p2.GROUP_NAME, TRIM(g.REQUEST_GROUP)) AS TOP_GROUP,
     g.REQUESTER,
     g.PRIORITY,
     g.KIND,
@@ -555,7 +580,11 @@ SELECT
     NVL(g.DECLINED_30, 0)                                              AS DECLINED_30,
     NVL(g.HELD_30, 0)                                                  AS HELD_30,
     NVL(g.CAPTURED_30, 0)                                              AS CAPTURED_30
-FROM g;
+FROM g
+LEFT JOIN grp p1 ON p1.GROUP_KEY = UPPER(TRIM(g.REQUEST_GROUP))
+LEFT JOIN grp p2 ON p2.GROUP_KEY = p1.PARENT_KEY
+LEFT JOIN grp p3 ON p3.GROUP_KEY = p2.PARENT_KEY
+LEFT JOIN grp p4 ON p4.GROUP_KEY = p3.PARENT_KEY;
 
 
 -- ---------------------------------------------------------------------------------------------

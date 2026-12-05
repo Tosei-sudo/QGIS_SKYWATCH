@@ -392,6 +392,9 @@ TABLES = (
         F("SORT_ORDER", "表示順", "LONG", None, "order"),
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("NOTE", "メモ", "TEXT", 1000, "note"),
+        # 2026-12-05 に追加（撮像依頼の承認制）: 上のグループ（部の下の課など）と、メンバーを持つポータルのグループ。
+        F("PARENT_GROUP", "親グループ", "TEXT", 255, "parent"),
+        F("PORTAL_GROUP", "ポータルのグループ", "TEXT", 64, "portalGroup"),
     )),
     # 2026-11-11 に追加（一覧の最後: 既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_SHOT", "撮像の範囲", "POLYGON", writable=True, setting="requestStores[].shots", fields=(
