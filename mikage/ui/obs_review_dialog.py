@@ -94,6 +94,8 @@ class ReviewDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        # 対象 takes what is left; the others as wide as what they say (確認待ちから was cut to 「2026-12-05 …」).
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.itemSelectionChanged.connect(self._chosen_changed)
         layout.addWidget(self.table, 2)
@@ -103,6 +105,7 @@ class ReviewDialog(QDialog):
         self.records = QTableWidget(0, 6)
         self.records.setHorizontalHeaderLabels([self.tr(t) for t in ("名前", "種別", "活動", "記録者", "変更", "指摘")])
         self.records.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.records.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.records.horizontalHeader().setSectionResizeMode(FINDING_COLUMN, QHeaderView.ResizeMode.Stretch)
         self.records.setToolTip(self.tr("クリックでその記録を地図で表示。「指摘」の欄に記録ごとの指摘を書ける（確認中のとき）"))
         self.records.cellClicked.connect(self._record_clicked)
@@ -245,7 +248,9 @@ class ReviewDialog(QDialog):
             if r.confidence:
                 lines.append(self.tr("確度: {c}").format(c=r.confidence))
         if r.check_notes:
-            lines.append(self.tr("点検: {n}").format(n=r.check_notes.replace("\n", " / ")))
+            # (What 点検 keeps already starts 「点検: 」: not said twice.)
+            notes = r.check_notes.replace("\n", " / ")
+            lines.append(notes if notes.startswith("点検") else self.tr("点検: {n}").format(n=notes))
         if r.note:
             lines.append(self.tr("メモ: {n}").format(n=r.note.replace("\n", " / ")))
         if r.previous:
