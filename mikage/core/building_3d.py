@@ -570,9 +570,11 @@ def shape_source(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow]) -> str:
     row = next((r for r in rows if r.polygons), None)
     if row is not None:
         return f"3D の表（{row.source or '出典なし'}）"
+    # Rows read with their shapes, none of them readable: said, not passed off as a plain box.
+    unread = "。3D の表に行はあるが、形を読めない" if rows else ""
     if building.height:
-        return "箱（外形と高さ）"
-    return "なし（高さがない）"
+        return f"箱（外形と高さ{unread}）"
+    return f"なし（高さがない{unread}）"
 
 
 def shown_row(rows: Sequence[ThreeDRow]) -> Optional[ThreeDRow]:

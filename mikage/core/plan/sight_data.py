@@ -43,9 +43,13 @@ multipatch), whichever comes.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import math
+import struct
 import uuid
+import zlib
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
@@ -448,8 +452,72 @@ def targets_through(client: EsriClient, settings: SightSettings, opening_id: str
 _STRIP, _FAN, _TRIANGLES, _OUTER, _INNER, _FIRST, _RING = range(7)
 _PART_NAMES = (("trianglestrip", _STRIP), ("trianglefan", _FAN), ("triangles", _TRIANGLES), ("outerring", _OUTER),
                ("innerring", _INNER), ("firstring", _FIRST), ("ring", _RING))
-#: The shapefile's numbers of the multipatch's part types.
-_PART_NUMBERS = {0: _STRIP, 1: _FAN, 2: _OUTER, 3: _INNER, 4: _FIRST, 5: _RING}
+#: The shapefile's numbers of the multipatch's part types (6: triangles, in Esri's own shapes).
+_PART_NUMBERS = {0: _STRIP, 1: _FAN, 2: _OUTER, 3: _INNER, 4: _FIRST, 5: _RING, 6: _TRIANGLES}
+#: Esri's shape buffer: multipatch types (shapefile's 31, general 54), its flags.
+_SHAPE_MULTIPATCH = (31, 54)
+_SHAPE_HAS_Z = 0x80000000
+_SHAPE_COMPRESSED = 0x00800000
+#: Most points read from one multipatch (a bigger one is cut there).
+MOST_PATCH_POINTS = 2_000_000
+
+
+def binary_patches(raw: Any) -> list[dict]:
+    """
+    The parts ({"type": number, "points": [[x, y, z]…]}) of a multipatch
+    sent as `binaryPatches`: base64 of Esri's shape buffer, zlib-compressed
+    when its flag says so. ArcGIS Server and ArcGIS Online answer a query
+    with `multipatchOption=stripMaterials` this way (checked 2026-12-06 on
+    public feature services; without the option they send the flat
+    footprint as `rings`, z 0). [] when it cannot be read.
+    """
+    if isinstance(raw, list):
+        return [p for item in raw for p in binary_patches(item)]
+    if not isinstance(raw, str) or not raw:
+        return []
+    try:
+        data = base64.b64decode(raw)
+    except (binascii.Error, ValueError):
+        return []
+    return _shape_parts(data)
+
+
+def _shape_parts(data: bytes) -> list[dict]:
+    if len(data) < 4:
+        return []
+    kind = struct.unpack_from("<I", data, 0)[0]
+    if kind & _SHAPE_COMPRESSED:
+        if len(data) < 12:
+            return []
+        size, packed = struct.unpack_from("<II", data, 4)
+        for body in (data[12:12 + packed], data[12:]):
+            for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
+                try:
+                    inner = zlib.decompress(body, wbits)
+                except zlib.error:
+                    continue
+                return _shape_parts(inner) if inner[:4] != data[:4] else []
+        return []
+    if kind & 0xFF not in _SHAPE_MULTIPATCH:
+        return []
+    try:
+        parts, points = struct.unpack_from("<II", data, 36)
+        if parts <= 0 or points <= 0 or points > MOST_PATCH_POINTS or parts > points:
+            return []
+        at = 44
+        starts = struct.unpack_from(f"<{parts}I", data, at)
+        at += 4 * parts
+        kinds = struct.unpack_from(f"<{parts}I", data, at)
+        at += 4 * parts
+        xy = np.frombuffer(data, dtype="<f8", count=2 * points, offset=at).reshape(points, 2)
+        at += 16 * points
+        has_z = (kind & 0xFF) == 31 or bool(kind & _SHAPE_HAS_Z)
+        z = np.frombuffer(data, dtype="<f8", count=points, offset=at + 16) if has_z else np.zeros(points)
+    except (struct.error, ValueError):
+        return []
+    xyz = np.column_stack([xy, z]).tolist()
+    ends = list(starts[1:]) + [points]
+    return [{"type": kinds[i] & 0xF, "points": xyz[starts[i]:ends[i]]} for i in range(parts) if 0 <= starts[i] < ends[i] <= points]
 
 
 def _points(raw: Any, to_xy: Optional[Callable] = None) -> list[tuple[float, float, float]]:
@@ -506,29 +574,45 @@ def _area(ring2d: np.ndarray) -> float:
     return abs(float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())) / 2
 
 
+#: Most triangles of one multipatch put back into polygons (past it, drawn as triangles).
+MOST_MERGED = 60_000
+#: A slanted direction the planes' normals are turned towards (no wall or roof faces across it).
+_SIDE = np.array([0.31, 0.53, 0.79])
+
+
 def merge_triangles(polygons: list) -> list:
     """
     The triangles of a multipatch put back into the flat polygons they cut
     (the edges used once, chained into rings; a ring inside another is its
     hole), so that an LOD3 wall's windows and doors come back as holes
-    (openings). Triangles that do not chain are kept as they are.
+    (openings). Triangles that do not chain are kept as they are, and so
+    are all of them past MOST_MERGED (a model that big takes too long).
     """
     singles = [i for i, poly in enumerate(polygons) if len(poly) == 1 and len(poly[0]) == 3]
-    if len(singles) < 2:
+    if len(singles) < 2 or len(singles) > MOST_MERGED:
         return polygons
+    tri = np.asarray([polygons[i][0] for i in singles], dtype=float)
+    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    size = np.linalg.norm(normal, axis=1)
+    ok = size >= 1e-6
+    index = np.asarray(singles)[ok]
+    normal = normal[ok] / size[ok, None]
+    # Either way round: each normal turned to the same side of a slanted direction, so that one plane has one offset.
+    normal *= np.where(normal @ _SIDE < 0, -1.0, 1.0)[:, None]
+    offset = np.einsum("ij,ij->i", normal, tri[ok][:, 0])
+    # The triangles in one plane: by their offsets, each with the first of them still left.
+    order = np.argsort(offset, kind="stable")
+    ranked = offset[order]
+    taken = np.zeros(len(index), dtype=bool)
     groups: list[tuple[np.ndarray, float, list[int]]] = []
-    for i in singles:
-        a, b, c = (np.asarray(p, dtype=float) for p in polygons[i][0])
-        if float(np.linalg.norm(np.cross(b - a, c - a))) < 1e-6:
+    for k in order:
+        if taken[k]:
             continue
-        n, d = _plane(polygons[i][0])
-        for g in groups:
-            dot = float(np.dot(g[0], n))
-            if abs(dot) > 0.999 and abs(d * (1 if dot > 0 else -1) - g[1]) <= FLAT:
-                g[2].append(i)
-                break
-        else:
-            groups.append((n, d, [i]))
+        near = order[np.searchsorted(ranked, offset[k] - FLAT):np.searchsorted(ranked, offset[k] + FLAT, side="right")]
+        near = near[~taken[near]]
+        near = near[normal[near] @ normal[k] > 0.999]
+        taken[near] = True
+        groups.append((normal[k], float(offset[k]), [int(i) for i in index[near]]))
     used: set[int] = set()
     merged: list = []
     for n, _d, items in groups:
@@ -602,7 +686,8 @@ def _chain(triangles: Sequence[Sequence]) -> Optional[list]:
 def multipatch_polygons(geometry: Any, to_xy: Optional[Callable] = None) -> list[list[list[tuple]]]:
     """
     The flat polygons (an outer ring, then its holes) of a multipatch's JSON,
-    x, y through `to_xy` (lon, lat → local metres) when given: from `parts`
+    x, y through `to_xy` (lon, lat → local metres) when given: from
+    `binaryPatches` (Esri's shape buffer, what ArcGIS sends) or `parts`
     (triangle strips, fans and triangles; outer / first rings followed by
     their inner / other rings) or from `rings` / `curveRings` (a ring in the
     plane of the ring before it and inside it is its hole). Triangles are put
@@ -612,6 +697,8 @@ def multipatch_polygons(geometry: Any, to_xy: Optional[Callable] = None) -> list
         return []
     polygons: list[list[list[tuple]]] = []
     parts = geometry.get("parts")
+    if not parts and geometry.get("binaryPatches"):
+        parts = binary_patches(geometry.get("binaryPatches"))
     if isinstance(parts, list) and parts:
         current: Optional[list] = None
         for part in parts:
