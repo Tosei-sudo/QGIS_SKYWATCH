@@ -16,29 +16,51 @@ on a wall asks for a door there. The handles change the model
 again.
 
 The camera's sums are those of the design's moving mockup.
+
+Faces are drawn pixel by pixel, the nearest at each (core/zbuffer.py; tsudo
+2026-12-06 「外部から流し込んだLOD3とかちゃんと表示できない？」, card
+「立体タブ＋3D マップ」): filling whole faces far to near put a LOD3's
+pillars over its roof. While the view is turned (or a handle dragged) it is
+drawn the quick way when the exact one takes long, and again exactly (and
+smoothed, at twice the size) once it stays still. Doors and windows are
+boards in their holes: open ones dark, a closed or unknown window glass, a
+door brown.
 """
 from __future__ import annotations
 
 import math
+import time
 from typing import Optional, Sequence
 
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
+from qgis.PyQt.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QSizePolicy, QWidget
 
 from ..core import building_3d as b3
 from ..core import building_shape as bs
+from ..core import zbuffer as zb
 
-#: The colours (light, dark): the ground, the grid, the roof, the walls, a hole, the north, the handles, the opening chosen.
+#: The colours (light, dark): the ground, the grid, the roof, the walls, floors (on the ground or under a roof), an open
+#: hole, a window's glass, a door, the north, the handles, the opening chosen.
 COLORS = {
-    "light": {"bg": "#dfe6ed", "grid": QColor(55, 78, 102, 51), "roof": "#b5563f", "wall": "#e6e1d6", "hole": "#23262a",
+    "light": {"bg": "#dfe6ed", "grid": QColor(55, 78, 102, 51), "roof": "#b5563f", "wall": "#e6e1d6", "floor": "#a9a59c",
+              "hole": "#23262a", "glass": "#7fa9cc", "door": "#7a5a3e",
               "north": "#c62828", "handle": "#df7418", "accent": "#1d6bb0", "outline": "#1d6bb0", "label": "#ffffff", "text": "#1d2733"},
-    "dark": {"bg": "#1a1f25", "grid": QColor(205, 218, 232, 36), "roof": "#a8533f", "wall": "#cdc7ba", "hole": "#08090a",
+    "dark": {"bg": "#1a1f25", "grid": QColor(205, 218, 232, 36), "roof": "#a8533f", "wall": "#cdc7ba", "floor": "#8d897f",
+             "hole": "#08090a", "glass": "#6d97ba", "door": "#6e5139",
              "north": "#ef6b6b", "handle": "#f39a48", "accent": "#6aa8de", "outline": "#6aa8de", "label": "#2b323b", "text": "#e3e8ee"},
 }
 LIGHT = (0.4, -0.5, 0.77)
 #: How near (px) a press must be to a handle to take it.
 GRAB = 14
+#: While turning, drawn exactly when that took at most this long (s), else the quick way; still, drawn at twice the size
+#: (smooth edges) when once the size took at most STILL_COST.
+MOVE_COST = 0.07
+STILL_COST = 0.08
+#: How long (ms) after the last turn, wheel or drag the view counts as still.
+STILL_MS = 180
+#: How much nearer (m) a door's or window's board is than its wall (it fills the wall's hole).
+BOARD_BIAS = 0.03
 
 
 def _dot(a, b) -> float:
@@ -83,6 +105,18 @@ class BuildingView(QWidget):
         self.empty_text = ""
         self.handles: list[dict] = []
         self.drag: Optional[dict] = None
+        #: The faces' version (each set_faces / set_model), the exact picture drawn and its key, the faces cut into
+        #: triangles (per version and palette), and how long the last exact picture at its size took (s).
+        self._version = 0
+        self._picture: Optional[QImage] = None
+        self._picture_key: Optional[tuple] = None
+        self._scene_key: Optional[tuple] = None
+        self._scene: Optional[tuple] = None
+        self.cost: Optional[float] = None
+        self._still = QTimer(self)
+        self._still.setSingleShot(True)
+        self._still.setInterval(STILL_MS)
+        self._still.timeout.connect(self.update)
         self.setMouseTracking(True)
         self.setMinimumSize(160, 120)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -95,6 +129,7 @@ class BuildingView(QWidget):
         self.model, self.made = model, made
         self.faces = [f for f in made.faces if f["kind"] != "floor"] if made is not None else []
         self.outline = list(model.outer) if model is not None else []
+        self._version += 1
         if fit:
             self.fit()
         self.update()
@@ -105,6 +140,8 @@ class BuildingView(QWidget):
         self.faces = list(faces)
         self.outline = list(outline)
         self.empty_text = empty_text
+        self._version += 1
+        self.cost = None
         if fit:
             self.fit()
         self.update()
@@ -353,6 +390,7 @@ class BuildingView(QWidget):
             else:
                 self.setCursor(Qt.CursorShape.SizeVerCursor)
             return
+        self._still.start()
         if "h" in self.drag:
             self.apply_handle(self.drag["h"], x, y)
             return
@@ -370,6 +408,7 @@ class BuildingView(QWidget):
     def mouseReleaseEvent(self, _event) -> None:  # noqa: N802
         done = self.drag is not None and "h" in self.drag
         self.drag = None
+        self._still.start()
         if done:
             self.edited.emit("done")
         self.update()
@@ -377,6 +416,7 @@ class BuildingView(QWidget):
     def wheelEvent(self, event) -> None:  # noqa: N802
         steps = event.angleDelta().y() / 120.0
         self.dist = _clamp(self.dist * math.exp(-steps * 0.15), 10.0, 900.0)
+        self._still.start()
         self.update()
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
@@ -419,7 +459,12 @@ class BuildingView(QWidget):
             painter.end()
             return
         self._ground(painter, cam, c)
-        self._faces(painter, cam, c)
+        picture = self.exact_picture(cam, c) if self.faces else None
+        if picture is not None:
+            painter.drawImage(QPointF(0, 0), picture)
+            self._chosen(painter, cam, c)
+        else:
+            self._faces(painter, cam, c)
         self.handles = [dict(h, s=s) for h in self.make_handles(cam) for s in [self.project(h["p"], cam)] if s is not None]
         self._handles(painter, cam, c)
         if self.empty_text and not self.faces:
@@ -475,7 +520,7 @@ class BuildingView(QWidget):
                 continue
             n = bs.newell(f["rings"][0])
             shade = 0.58 + 0.42 * abs(_dot(n, LIGHT))
-            base = QColor(c["roof"] if f["kind"] == "roof" else c["wall"])
+            base = self.base_color(f, c)
             fill = QColor(int(base.red() * shade), int(base.green() * shade), int(base.blue() * shade))
             path = QPainterPath()
             path.setFillRule(Qt.FillRule.OddEvenFill)
@@ -504,6 +549,106 @@ class BuildingView(QWidget):
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.setPen(QPen(QColor(c["accent"]), 2.5))
                     painter.drawPolygon(poly)
+
+    def base_color(self, f: dict, c: dict) -> QColor:
+        """A face's colour before shading: by its kind; a door's or window's board by its state and kind."""
+        if f["kind"] == "opening":
+            return self.board_color(f.get("what", ""), f.get("state", ""), c)
+        return QColor(c.get(f["kind"]) or c["wall"])
+
+    def board_color(self, what: str, state: str, c: dict) -> QColor:
+        """An opening's board: open, the dark of a hole; else a window's glass, a door's brown, the wall's darker for the rest."""
+        if state == b3.sd.OPEN:
+            return QColor(c["hole"])
+        if what == "窓":
+            return QColor(c["glass"])
+        if what == "扉":
+            return QColor(c["door"])
+        wall = QColor(c["wall"])
+        return QColor(int(wall.red() * 0.72), int(wall.green() * 0.72), int(wall.blue() * 0.72))
+
+    # ---- the exact picture ---------------------------------------------------------------------
+
+    def moving(self) -> bool:
+        """Being turned, wheeled or dragged (or just let go)."""
+        return self.drag is not None or self._still.isActive()
+
+    def scene(self, c: dict) -> tuple:
+        """The faces to draw exactly (the holes of the faces made from the numbers as boards), their shaded colours and nearness, cut into triangles."""
+        key = (self._version, id(c))
+        if self._scene_key == key and self._scene is not None:
+            return self._scene
+        faces, colors, bias = [], [], []
+        what = {o.id: o.kind for o in self.model.openings} if self.model is not None else {}
+        states = {o.id: o.state for o in self.model.openings} if self.model is not None else {}
+        for f in self.faces:
+            rings = f["rings"]
+            if not rings or len(rings[0]) < 3:
+                continue
+            n = bs.newell(rings[0])
+            shade = 0.58 + 0.42 * abs(_dot(n, LIGHT))
+            base = self.base_color(f, c)
+            faces.append({"rings": rings})
+            colors.append((base.red() * shade, base.green() * shade, base.blue() * shade))
+            bias.append(BOARD_BIAS if f["kind"] == "opening" else 0.0)
+            for k, hole_id in enumerate(f.get("holes") or []):
+                if k + 1 >= len(rings):
+                    break
+                board = self.board_color(what.get(hole_id, ""), states.get(hole_id, ""), c)
+                faces.append({"rings": [rings[k + 1]]})
+                colors.append((board.red() * shade, board.green() * shade, board.blue() * shade))
+                bias.append(BOARD_BIAS)
+        self._scene_key, self._scene = key, (faces, colors, bias, zb.triangles_of(faces))
+        return self._scene
+
+    def exact_picture(self, cam: dict, c: dict) -> Optional[QImage]:
+        """
+        The faces drawn pixel by pixel (None: drawn the quick way, while
+        moving when that takes long): once at the size to know how long it
+        takes, and still and quick enough at twice the size (smooth).
+        """
+        moving = self.moving()
+        if moving and self.cost is not None and self.cost > MOVE_COST:
+            return None
+        ratio = max(1.0, float(self.devicePixelRatioF()))
+        twice = not moving and self.cost is not None and self.cost <= STILL_COST
+        key = (self._version, id(c), round(self.yaw, 4), round(self.pitch, 4), round(self.dist, 4), tuple(round(t, 4) for t in self.target),
+               cam["w"], cam["h"], ratio, twice)
+        if key == self._picture_key and self._picture is not None:
+            return self._picture
+        faces, colors, bias, triangles = self.scene(c)
+        seen = dict(cam, w=int(round(cam["w"] * ratio)), h=int(round(cam["h"] * ratio)), fpx=cam["fpx"] * ratio)
+        start = time.perf_counter()
+        drawn = zb.render(faces, colors, seen, scale=2 if twice else 1, bias=bias, triangles=triangles)
+        if not twice:
+            self.cost = time.perf_counter() - start
+            if not moving and self.cost <= STILL_COST:
+                # Quick enough: smooth at once (the first picture only told how long it takes).
+                drawn = zb.render(faces, colors, seen, scale=2, bias=bias, triangles=triangles)
+                key = key[:-1] + (True,)
+        h, w = drawn.rgba.shape[:2]
+        picture = QImage(drawn.rgba.tobytes(), w, h, 4 * w, QImage.Format.Format_RGBA8888).copy()
+        picture.setDevicePixelRatio(ratio)
+        self._picture_key, self._picture = key, picture
+        return picture
+
+    def _chosen(self, painter: QPainter, cam: dict, c: dict) -> None:
+        """The opening chosen (in 「立体の編集」), outlined over the exact picture."""
+        if not self.editable or not self.selected:
+            return
+        for f in self.faces:
+            holes = f.get("holes") or []
+            if self.selected not in holes:
+                continue
+            k = holes.index(self.selected) + 1
+            if k >= len(f["rings"]):
+                continue
+            ring = [self.project(p, cam) for p in f["rings"][k]]
+            if any(p is None for p in ring):
+                continue
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(c["accent"]), 2.5))
+            painter.drawPolygon(QPolygonF([QPointF(p[0], p[1]) for p in ring]))
 
     def _handles(self, painter: QPainter, cam: dict, c: dict) -> None:
         fm = QFontMetrics(self.font())

@@ -30,7 +30,7 @@ import copy
 import math
 import time
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from . import building_shape as bs
 from . import buildings as bl
@@ -57,6 +57,9 @@ KINDS = sd.OPENING_KINDS
 STATES = sd.OPEN_STATES
 #: The 3D rows read for a building at most.
 MOST_ROWS = 50
+#: Buildings asked for at once, and 3D rows a page (a LOD3 row can be hundreds of kB).
+BATCH_3D = 50
+PAGE_3D = 100
 
 
 def round1(x: float) -> float:
@@ -89,23 +92,53 @@ def load_3d(client: EsriClient, s: bl.BuildingSettings, building_id: str, origin
     t = s.three_d
     if t is None or not building_id:
         return []
+    found = _read_3d(client, s, f"{t.fields['id']} = {quote(building_id)}", token, geometry)
+    to_local = bs.local_of(origin) if origin is not None else None
+    return [row_of(r, g, to_local) for r, g in found.get(building_id, [])]
+
+
+def load_3d_of(client: EsriClient, s: bl.BuildingSettings, building_ids: Sequence[str], token: Optional[str] = None,
+               cancelled: Optional[Callable[[], bool]] = None) -> dict[str, list[tuple[ThreeDRow, Any]]]:
+    """
+    The 3D rows of many buildings (BATCH_3D ids a query): building id →
+    [(the row without its faces, its geometry as read)]; row_of() makes the
+    faces about a building's centre.
+    """
+    t = s.three_d
+    wanted = sorted({i for i in building_ids if i})
+    out: dict[str, list] = {}
+    if t is None:
+        return out
+    for k in range(0, len(wanted), BATCH_3D):
+        if cancelled is not None and cancelled():
+            break
+        chunk = wanted[k:k + BATCH_3D]
+        for bid, rows in _read_3d(client, s, f"{t.fields['id']} IN ({','.join(quote(i) for i in chunk)})", token, True,
+                                  cancelled, limit=len(chunk) * 4 + 10).items():
+            out.setdefault(bid, []).extend(rows)
+    return out
+
+
+def _read_3d(client: EsriClient, s: bl.BuildingSettings, where: str, token: Optional[str], geometry: bool,
+             cancelled: Optional[Callable[[], bool]] = None, limit: int = MOST_ROWS) -> dict[str, list[tuple[ThreeDRow, Any]]]:
+    t = s.three_d
     info = client.layer(t.url, token, refresh=True)
     if t.fields.get("id") not in info.field_types:
         raise EsriError(f"建物の 3D に必要な項目がない（管理者に連絡: {t.fields.get('id')}）", code="E704")
-    where = bl._where(t, f"{t.fields['id']} = {quote(building_id)}")
+    where = bl._where(t, where)
     if geometry:
         try:
             rows = client.query_all(t.url, where, token, geometry=True, extra={"returnZ": "true", "multipatchOption": "stripMaterials"},
-                                    limit=MOST_ROWS, cut=True)
+                                    limit=limit, cut=True, cancelled=cancelled, page=PAGE_3D)
         except EsriError as error:
             if "取消" in str(error):
                 raise
             # A server that does not know the option: asked without it.
-            rows = client.query_all(t.url, where, token, geometry=True, extra={"returnZ": "true"}, limit=MOST_ROWS, cut=True)
+            rows = client.query_all(t.url, where, token, geometry=True, extra={"returnZ": "true"}, limit=limit, cut=True,
+                                    cancelled=cancelled, page=PAGE_3D)
     else:
-        rows = client.query_all(t.url, where, token, geometry=False, limit=MOST_ROWS, cut=True)
-    to_local = bs.local_of(origin) if origin is not None else None
-    out = []
+        rows = client.query_all(t.url, where, token, geometry=False, limit=limit, cut=True, cancelled=cancelled)
+    out: dict[str, list] = {}
     for r in rows:
         a = r.get("attributes") or {}
 
@@ -113,13 +146,21 @@ def load_3d(client: EsriClient, s: bl.BuildingSettings, building_id: str, origin
             name = t.fields.get(role)
             return a.get(name) if name else None
 
+        bid = bl._text(get("id"))
+        if not bid:
+            continue
         lod = bl._number(get("lod"))
         date = get("sourceDate")
-        out.append(ThreeDRow(
-            oid=_oid(a, info.object_id_field), building=building_id, lod=int(lod) if lod else 1, base=bl._number(get("base")),
-            source=bl._text(get("source")), source_date=int(date) if isinstance(date, (int, float)) else None,
-            polygons=sd.multipatch_polygons(r.get("geometry"), to_local) if geometry and to_local is not None else []))
+        row = ThreeDRow(oid=_oid(a, info.object_id_field), building=bid, lod=int(lod) if lod else 1, base=bl._number(get("base")),
+                        source=bl._text(get("source")), source_date=int(date) if isinstance(date, (int, float)) else None)
+        out.setdefault(bid, []).append((row, r.get("geometry") if geometry else None))
     return out
+
+
+def row_of(row: ThreeDRow, geometry: Any, to_local: Optional[Callable] = None) -> ThreeDRow:
+    """A 3D row with its faces (local metres through `to_local`; none without it or a geometry)."""
+    polygons = sd.multipatch_polygons(geometry, to_local) if geometry is not None and to_local is not None else []
+    return replace(row, polygons=polygons)
 
 
 def _oid(a: dict, oid_field: str) -> Optional[int]:
@@ -534,33 +575,130 @@ def shape_source(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow]) -> str:
     return "なし（高さがない）"
 
 
-def shown_faces(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow], model: Optional[Model]) -> tuple[list, int]:
+def shown_row(rows: Sequence[ThreeDRow]) -> Optional[ThreeDRow]:
+    """The 3D row a building is shown with: the finest (highest LOD) with faces, the first of those."""
+    with_faces = [r for r in rows if r.polygons]
+    return max(with_faces, key=lambda r: r.lod) if with_faces else None
+
+
+def _foot(row: ThreeDRow) -> float:
+    """A 3D row's foot (its z of the ground): its BASE when within 0.5 m of its lowest point, else that point."""
+    low = min(p[2] for poly in row.polygons for ring in poly for p in ring)
+    return row.base if row.base is not None and abs(row.base - low) < 0.5 else low
+
+
+def three_d_height(row: Optional[ThreeDRow]) -> Optional[float]:
+    """A 3D row's height from its foot to its top (m), None without faces."""
+    if row is None or not row.polygons:
+        return None
+    return round(max(p[2] for poly in row.polygons for ring in poly for p in ring) - _foot(row), 2)
+
+
+def height_gap(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow]) -> Optional[tuple[float, float]]:
+    """
+    (ledger, 3D) heights when a 3D made elsewhere is shown as it is and its
+    height is not the ledger's (more than 0.1 m apart); None otherwise.
+    """
+    row = shown_row(rows)
+    if row is None or row.ours or building.height is None or bs.shape_key(building.roof_shape):
+        return None
+    top = three_d_height(row)
+    if top is None or abs(top - building.height) <= 0.1:
+        return None
+    return float(building.height), top
+
+
+def shown_faces(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow], model: Optional[Model],
+                openings: Sequence[sd.Opening] = ()) -> tuple[list, int]:
     """
     The faces the dock's preview draws (local metres, z from the foot) and
-    their LOD: from the numbers when the roof's shape is set, else the 3D
-    row (its roof moved to the ledger's height, as 見通し does), else the box.
+    their LOD: from the numbers when the roof's shape is set, else the
+    finest 3D row, else the box. A 3D made elsewhere (PLATEAU, ArcGIS Pro…)
+    is shown as it is (tsudo 2026-12-06: 外部から流し込んだ LOD3 をちゃんと
+    表示); one made from the ledger (SOURCE 「MIKAGE…」) has its roof moved
+    to the ledger's height, as 見通し does. Each face's kind: roof, wall or
+    floor (_kinds); the openings of the table come as boards (kind
+    "opening", their id, kind and state) where the 3D's walls are.
     """
     if model is None:
         return [], 0
-    if bs.shape_key(building.roof_shape) or not any(r.polygons for r in rows):
+    row = shown_row(rows)
+    if bs.shape_key(building.roof_shape) or row is None:
         if not bs.shape_key(building.roof_shape) and not building.height:
             return [], 0
         made = model.made()
         return [f for f in made.faces if f["kind"] != "floor"], made.lod
-    row = next(r for r in rows if r.polygons)
-    pts = [p for poly in row.polygons for ring in poly for p in ring]
-    low = min(p[2] for p in pts)
-    foot = row.base if row.base is not None and abs(row.base - low) < 0.5 else low
+    foot = _foot(row)
     polygons = [[[(x, y, z - foot) for x, y, z in ring] for ring in poly] for poly in row.polygons]
-    if building.height:
+    if building.height and row.ours:
         polygons, _moved = sd.lift_roof(polygons, 0.0, building.height)
-    return [{"kind": _kind_of(poly), "rings": poly} for poly in polygons], row.lod
+    faces = [{"kind": kind, "rings": poly} for kind, poly in zip(_kinds(polygons), polygons)]
+    return faces + boards(openings, model.origin), row.lod
 
 
-def _kind_of(poly: Sequence) -> str:
-    """A 3D face's kind for drawing: a roof faces up off the ground, a floor lies on it, else a wall."""
-    ring = poly[0]
+def boards(openings: Sequence[sd.Opening], origin: Sequence[float]) -> list:
+    """The openings of the table as boards in their walls (local metres about `origin`): kind "opening", their id, kind and state."""
+    out = []
+    for o in openings:
+        rect = sd.opening_rect(o, origin)
+        if rect is None or rect.width < 0.05 or o.top - o.bottom < 0.05:
+            continue
+        (ax, ay), (bx, by) = rect.a, rect.b
+        ring = [(ax, ay, o.bottom), (bx, by, o.bottom), (bx, by, o.top), (ax, ay, o.top)]
+        out.append({"kind": "opening", "rings": [ring], "id": o.id, "what": o.kind, "state": o.state})
+    return out
+
+
+def _kinds(polygons: Sequence) -> list[str]:
+    """
+    The kinds of a 3D's faces for drawing (a multipatch keeps none, and its
+    rings may run either way): a face steeper than about 70° is a wall; a
+    flatter one is a floor on the ground (within 0.3 m) or mostly under
+    another face of the building (a terrace under the roof, a soffit), else
+    a roof (a penthouse on part of it leaves it a roof).
+    """
+    flat = [abs(bs.newell(poly[0])[2]) > 0.3 for poly in polygons]
+    covers = [(j, [(p[0], p[1]) for p in poly[0]]) for j, poly in enumerate(polygons) if flat[j]]
+    kinds = []
+    for i, poly in enumerate(polygons):
+        if not flat[i]:
+            kinds.append("wall")
+            continue
+        ring = poly[0]
+        if max(p[2] for p in ring) < 0.3:
+            kinds.append("floor")
+            continue
+        xy = [(p[0], p[1]) for p in ring]
+        cx, cy = sum(p[0] for p in xy) / len(xy), sum(p[1] for p in xy) / len(xy)
+        # Points across the face: its middle and halfway from it to each corner (those inside it).
+        step = max(1, len(xy) // 12)
+        probes = [(cx, cy)] + [((cx + x) / 2, (cy + y) / 2) for x, y in xy[::step]]
+        probes = [q for q in probes if _in_xy(q[0], q[1], xy)] or [(cx, cy)]
+        under = 0
+        for qx, qy in probes:
+            z = _z_at(ring, qx, qy)
+            if any(j != i and _in_xy(qx, qy, other) and _z_at(polygons[j][0], qx, qy) > z + 0.3 for j, other in covers):
+                under += 1
+        kinds.append("floor" if under * 2 > len(probes) else "roof")
+    return kinds
+
+
+def _in_xy(x: float, y: float, ring: Sequence) -> bool:
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        (ax, ay), (bx, by) = ring[i], ring[j]
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _z_at(ring: Sequence, x: float, y: float) -> float:
+    """The height of a flat-ish face's plane above (x, y)."""
     n = bs.newell(ring)
-    if abs(n[2]) > 0.3:
-        return "floor" if max(p[2] for p in ring) < 0.05 else "roof"
-    return "wall"
+    if abs(n[2]) < 1e-9:
+        return max(p[2] for p in ring)
+    p = ring[0]
+    return p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2]
+
