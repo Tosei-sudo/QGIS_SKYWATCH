@@ -2,7 +2,8 @@
 「統合データ分析（ブラウザ）」's web server (core/analysis_server.py): this PC
 only, the word in the address, read only (a layer's information and its
 query, of the settings file's layers), errors as the page reads them; and the
-bundled page (web/mikage-analysis.html) is one file with its licenses.
+bundled page (web/mikage-analysis.html) is one file with its licenses; the
+background maps of the settings (and only those) through MIKAGE.
 """
 from __future__ import annotations
 
@@ -13,7 +14,12 @@ import re
 
 import pytest
 
-from mikage.core.analysis_server import AnalysisServer, clean_url, error_value, layer_urls, refusal
+import gzip
+from urllib.parse import quote
+
+from mikage.core.analysis_server import (
+    BASE_ONLY, AnalysisServer, base_map_roots, clean_url, error_value, kind_of, layer_urls, refusal, style_addresses,
+)
 from mikage.core.esri import EsriError, UnreachableError
 
 LAYER = "https://gis.example.jp/arcgis/rest/services/MIKAGE/FeatureServer/3"
@@ -169,3 +175,124 @@ def test_the_bundled_page_is_one_file_with_its_licenses():
         licenses = f.read()
     for name in ("SQLite", "Oxigraph", "Preact", "OpenLayers", "ol-mapbox-style"):
         assert name in licenses
+
+
+# ---- background maps through MIKAGE ------------------------------------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+STYLE_URL = "https://maps.example.jp/styles/std.json"
+VTS = "https://gis.example.jp/arcgis/rest/services/Base/VectorTileServer"
+BASE_CONFIG = {"baseMaps": [
+    {"id": "t", "url": "https://tiles.example.jp/xyz/std/{z}/{x}/{y}.png"},
+    {"id": "s", "url": STYLE_URL},
+    {"id": "e", "url": VTS},
+    {"id": "rel", "url": "./tiles/{z}/{x}/{y}.png"},
+]}
+STYLE = {"version": 8, "sprite": "https://maps.example.jp/sprites/std",
+         "glyphs": "https://fonts.example.jp/{fontstack}/{range}.pbf",
+         "sources": {"v": {"type": "vector", "tiles": ["https://vt.example.jp/bv/{z}/{x}/{y}.pbf"]},
+                     "j": {"type": "vector", "url": "tilejson.json"}}}
+
+
+@pytest.fixture
+def base_server():
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        if url == STYLE_URL:
+            return json.dumps(STYLE).encode()
+        if url.endswith("/down.png"):
+            raise UnreachableError(detail="tiles.example.jp：接続できない")
+        if url.endswith(".pbf"):
+            return gzip.compress(b"\x1a\x02pbf")
+        return PNG
+
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": BASE_CONFIG, "problem": ""}, lambda u, p: {}, fetch=fetch)
+    s.fetched = fetched
+    yield s
+    s.stop()
+
+
+def base(s, url):
+    return request(s, "GET", f"/{s.token}/mikage/base?u={quote(url, safe='')}")
+
+
+def test_background_map_roots_of_the_settings_and_the_built_in_list():
+    roots = base_map_roots(BASE_CONFIG)
+    assert roots.prefixes == {"https://tiles.example.jp/xyz/std/"}
+    assert roots.bases == {STYLE_URL, VTS}
+    # Without baseMaps: the built-in list (the page shows the same).
+    built_in = base_map_roots({})
+    assert "https://tile.openstreetmap.org/" in built_in.prefixes
+    assert any(b.endswith("/OpenStreetMap_v2/VectorTileServer") for b in built_in.bases)
+    assert built_in.allows("https://cyberjapandata.gsi.go.jp/xyz/pale/5/28/12.png")
+    assert not built_in.allows("https://cyberjapandata.gsi.go.jp/other/5/28/12.png")
+
+
+@pytest.mark.parametrize("url, ok", [
+    ("https://tiles.example.jp/xyz/std/5/28/12.png", True),
+    (VTS + "?f=json", True),
+    (VTS + "/tile/5/12/28.pbf", True),
+    (VTS + "/resources/styles/root.json", True),
+    (STYLE_URL, True),
+    ("https://tiles.example.jp/xyz/other/5/28/12.png", False),
+    ("https://tiles.example.jp/xyz/std/../../secret", False),
+    (VTS + "Other/tile/1/1/1.pbf", False),
+    ("https://maps.example.jp/styles/other.json", False),
+    ("https://gis.example.jp/arcgis/rest/services/MIKAGE/FeatureServer/3/query", False),
+    ("file:///etc/passwd", False),
+    ("ftp://tiles.example.jp/xyz/std/1/1/1.png", False),
+])
+def test_only_the_settings_background_maps_are_read(base_server, url, ok):
+    status, headers, body = base(base_server, url)
+    if ok:
+        assert status == 200, body
+        assert base_server.fetched[-1] == url
+    else:
+        assert status == 403
+        assert json.loads(body)["error"]["message"] == BASE_ONLY
+        assert url not in base_server.fetched
+
+
+def test_a_style_read_through_mikage_lets_its_sources_tiles_and_sprite_in(base_server):
+    tile = "https://vt.example.jp/bv/9/454/201.pbf"
+    sprite = "https://maps.example.jp/sprites/std@2x.png"
+    assert base(base_server, tile)[0] == 403
+    assert base(base_server, sprite)[0] == 403
+    status, headers, body = base(base_server, STYLE_URL)
+    assert status == 200 and headers["Content-Type"].startswith("application/json")
+    assert json.loads(body)["version"] == 8
+    status, headers, body = base(base_server, tile)
+    assert status == 200
+    # A gzipped vector tile is unpacked (the map reads the tile as it is).
+    assert body == b"\x1a\x02pbf" and headers["Content-Type"] == "application/x-protobuf"
+    assert base(base_server, sprite)[0] == 200
+    assert base(base_server, "https://maps.example.jp/styles/tilejson.json")[0] == 200
+    assert base(base_server, "https://fonts.example.jp/Noto/0-255.pbf")[0] == 200
+    assert base(base_server, "https://vt.example.jp/other/1/1/1.pbf")[0] == 403
+
+
+def test_a_background_map_answer_is_cached_by_the_browser_and_failures_say_why(base_server):
+    status, headers, body = base(base_server, "https://tiles.example.jp/xyz/std/5/28/12.png")
+    assert (status, headers["Content-Type"], body) == (200, "image/png", PNG)
+    assert headers["Cache-Control"] == "private, max-age=86400"
+    status, headers, body = base(base_server, "https://tiles.example.jp/xyz/std/down.png")
+    assert status == 502
+    assert "接続できない" in json.loads(body)["error"]["message"]
+    # Without the word in the address: nothing.
+    assert request(base_server, "GET", "/nope/mikage/base?u=" + quote(STYLE_URL, safe=""))[0] == 404
+
+
+def test_without_a_fetch_the_background_maps_are_not_passed(server):
+    status, _h, body = request(server, "GET", f"/{server.token}/mikage/base?u=" + quote("https://tiles.example.jp/1/1/1.png", safe=""))
+    assert status == 404
+
+
+def test_style_addresses_and_the_kind_of_an_answer():
+    got = dict(style_addresses({"tiles": ["tile/{z}/{y}/{x}.pbf"], "sprite": "../sprites/sprite"}, VTS + "?f=json"))
+    assert got == {VTS + "/tile/{z}/{y}/{x}.pbf": False, "https://gis.example.jp/arcgis/rest/services/Base/sprites/sprite": True}
+    assert kind_of(PNG)[0] == "image/png"
+    assert kind_of(b"\xff\xd8\xff\xe0..")[0] == "image/jpeg"
+    assert kind_of(b' {"a":1}')[0].startswith("application/json")
+    assert kind_of(gzip.compress(b"\x1a\x00")) == ("application/x-protobuf", b"\x1a\x00")

@@ -1834,6 +1834,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <ul>
 <li>ミカゲの設定ファイルとサインインのまま開きます。ブラウザでサインインする必要はありません。ページはミカゲがこの PC の中だけで出していて、ほかの PC からは開けません</li>
 <li>読み込みはすべてミカゲを通ります。ミカゲが通すのは設定ファイルの表を読むことだけで、ページから書き換えはできません</li>
+<li>地図の背景地図のタイルも、ミカゲを通して読みます（設定ファイルの背景地図だけ）。地図のサーバーの設定がなくても、背景地図ごと画像や PowerPoint に保存できます</li>
 <li>QGIS を閉じると、ページは読めなくなります（「MIKAGE に届かない」と出ます）。もう一度メニューから開きます。ミカゲの設定ファイルを変えたときは、ページを読み込み直します（F5）</li>
 <li>読んだデータはページの中だけにあり、ページを閉じると消えます。続きをあとでするときは、左の <span class="ui">作業データ</span> の <span class="ui">保存…</span> でファイル（.sqlite）にします。業務のデータが入るので、置き場所に気をつけます</li>
 <li>右上の <span class="ui">このツールについて</span> で、ページの版と、中に入っている部品のライセンスが見られます</li>
@@ -1862,6 +1863,24 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 </table>
 <p>偶然かどうかは、種類や時刻を入れ替えて何度も（既定は 99 回）計算した結果と比べて決めます。同じ条件なら、何度計算しても同じ答えになります。点が多いときは、地図の時間の帯や範囲で絞ってから計算します。</p>
 <p class="pic"><img src="images/ana-02-hotspot.png" alt="地図の左の 分析 タブで 時空間ホットスポット を計算したところ。ホットとコールドで塗り分けた格子と、段ごとの件数"></p>
+
+<h3 id="data-analysis-icons">アイコンと記号を変える</h3>
+<ul>
+<li>ネットワーク図: 左の種類の一覧の <span class="ui">アイコン…</span> で、種類ごとに形（丸・四角・ひし形・三角・六角形・星）・色（自由に選べます）・絵（48 個から）か自分の画像を変えます。変えたアイコンはこの PC のブラウザに残ります</li>
+<li>ほかの人と同じアイコンにするときは、<span class="ui">書き出す…</span> でファイル（.json）にして渡し、受け取った人が <span class="ui">読み込む…</span> で読みます</li>
+<li>地図: 点の層の <span class="ui">記号</span> の <span class="ui">変える…</span> で、層の記号を変えます。種類で色分けした層では、値ごとに記号と色を変えられます（多い 3 つのほかの値も選べます）。地図の層の決め方に入るので、分析ノートにも残ります</li>
+</ul>
+<p class="pic"><img src="images/ana-03-icons.png" alt="ネットワーク図の アイコン の画面。種類ごとに形・色・絵を選ぶ欄が並び、図の点がそのアイコンで描かれている"></p>
+
+<h3 id="data-analysis-save">図と表を保存する（画像・PowerPoint・CSV）</h3>
+<p>PowerPoint に保存したグラフは PowerPoint のグラフなので、値が入っていて、あとで色や題を直せます。CSV は Excel でそのまま開けます。</p>
+<table>
+<tr><th>画面</th><th>画像（PNG）</th><th>PowerPoint</th><th>CSV</th></tr>
+<tr><td><span class="ui">ネットワーク図</span></td><td>上の <span class="ui">保存</span> ▸ <span class="ui">画像（PNG）</span>（凡例つき）</td><td><span class="ui">保存</span> ▸ <span class="ui">PowerPoint</span>（点・線・名前を図形で。点や線がとても多いときは画像）</td><td><span class="ui">保存</span> ▸ <span class="ui">点の一覧（CSV）</span>・<span class="ui">線の一覧（CSV）</span>。右の詳細の属性と記録の表の <span class="ui">CSV</span></td></tr>
+<tr><td><span class="ui">SQL</span></td><td>グラフの <span class="ui">PNG で保存</span>（題と凡例つき）</td><td>グラフの <span class="ui">PowerPoint で保存</span></td><td>結果の <span class="ui">CSV で保存</span></td></tr>
+<tr><td><span class="ui">地図</span></td><td><span class="ui">PNG で保存</span>（凡例と背景地図の出典つき）</td><td><span class="ui">PowerPoint で保存</span>（地図の画像を 1 枚に）</td><td>層ごとの <span class="ui">CSV で保存</span>（全部の行と列）</td></tr>
+<tr><td><span class="ui">分析</span></td><td>図の <span class="ui">PNG で保存</span>（条件つき）</td><td>クロス K 関数・マンテル検定・エマージングホットスポットの格子の時系列はグラフ、ノックス検定は色つきの表、共起パターン（まとまり）の図は図形</td><td>答えの表。時空間ホットスポットは <span class="ui">格子ごと（CSV）</span> も</td></tr>
+</table>
 
 <h3 id="data-analysis-notes">分析ノートで繰り返す</h3>
 <p>結果の上の <span class="ui">ノートに足す</span> で、問い（SQL・SPARQL）と見せ方（グラフ・地図・分析の条件）を順にためていき、左の <span class="ui">分析ノート</span> からファイル（.json）に保存します。ノートを開いて項目を選ぶと、同じ問いと分析をそのときのデータでやり直します。ノートにデータは入らないので、同じ分析をする人に渡せます。</p>

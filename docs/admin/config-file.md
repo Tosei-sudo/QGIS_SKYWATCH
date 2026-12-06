@@ -48,6 +48,7 @@
 
 - **表の定義の受け渡し**: mikage-analysis は MIKAGE の表・属性名・役割・型と紐付けの種類の値を、`tools/arcgis/export_schema.py` の出力（JSON）で知る。テーブルの定義（`tools/arcgis/mikage_schema.py`）や紐付けの種類を変えたら、mikage-analysis で `npm run sync-schema -- <このリポジトリのフォルダ>` を実行して取り込む（mikage-analysis のテストが食い違いを見つける）
 - **サインイン・サーバー**: [衛星・センサー編集ツール](#衛星センサー編集ツールtoolssatellite_editorhtml)と同じ（`signIn`・CORS）。読むだけなので、閲覧の権限でよい
+- **背景地図**: `baseMaps` の地図を使う。MIKAGE から開いたとき（解析・処理 ▸ 統合データ分析（ブラウザ））は、表と同じく MIKAGE を通して読むので、地図のサーバーの CORS の設定は要らない（通すのは `baseMaps` の地図とそのスタイルが名指す読み先だけ）。ファイルとして開いたときは、ブラウザが直接読むので、背景地図ごと画像にするには地図のサーバーが CORS を許している必要がある
 
 ### 読み込みと基本の決まり
 

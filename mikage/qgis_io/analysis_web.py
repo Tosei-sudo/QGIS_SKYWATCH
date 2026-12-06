@@ -3,7 +3,8 @@
 (web/mikage-analysis.html) in the default browser, served by MIKAGE's small
 web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
 settings file and sign-in. The server starts the first time it is opened and
-stops when the plugin is unloaded.
+stops when the plugin is unloaded. The page's background maps are read
+through MIKAGE too (QGIS's network: its proxy and the portal sign-in).
 """
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ from qgis.PyQt.QtGui import QDesktopServices
 
 from ..core.analysis_server import AnalysisServer
 from ..core.config import load_jsonc
-from . import qsettings
-from .settings import _without_tokens, cached_config
+from . import network, qsettings
+from .settings import _without_tokens, auth_for, cached_config
 
 #: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
@@ -70,6 +71,10 @@ class AnalysisWeb:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
         return self.context.esri().ask(url, params)
 
+    def _fetch(self, url: str) -> bytes:
+        # (A thread of the server's.) A background map of the settings: core/analysis_server.py checked the address.
+        return network.get_bytes(url, auth_for(url))
+
     def open(self) -> str:
         """Starts the server (once) and opens the page in the default browser; gives its address."""
         if not os.path.isfile(PAGE):
@@ -80,7 +85,7 @@ class AnalysisWeb:
                 port = int(qsettings.pref(PORT_KEY, "0") or 0)
             except ValueError:
                 port = 0
-            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port)
+            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port, self._fetch)
             qsettings.set_pref(PORT_KEY, str(self.server.port))
         QDesktopServices.openUrl(QUrl(self.server.url))
         return self.server.url
