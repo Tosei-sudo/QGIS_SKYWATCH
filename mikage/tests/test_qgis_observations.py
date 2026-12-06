@@ -5,7 +5,9 @@ points, carried over, marked gone, dragged, deleted and brought back,
 checked areas, CSV, layers and the report — on the local GeoPackage and on a
 fake Esri store (answered in tasks).
 """
+import calendar
 import json
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -847,7 +849,9 @@ def test_a_cloud_and_one_thing_not_seen_are_recorded_neither_there_nor_gone(plug
     assert flow.unseen == "霞" and flow.activity == "停泊"
     # Its steps on the map: the 不可 record where A was last seen, one mark with both labels.
     dock.chosen = a.object_id
-    assert [m.label for m in dock.scene().marks if m.role == "step"] == ["10-01 01:00・10-02 01:00（不可）"]
+    # (The images are 2026-10-01/02 01:00Z, shown in this PC's time.)
+    shown = [time.strftime("%m-%d %H:%M", time.localtime(calendar.timegm((2026, 10, d, 1, 0, 0)))) for d in (1, 2)]
+    assert [m.label for m in dock.scene().marks if m.role == "step"] == [f"{shown[0]}・{shown[1]}（不可）"]
     dock.chosen = None
     dock.step(1)
     assert sorted(c.source.object_name for c in book.carried()) == ["A", "B", "C"]

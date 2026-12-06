@@ -69,7 +69,9 @@ def test_the_changes_are_lines_of_the_formats_highest_place_first():
     assert score_note(items[0]) == "場所 100"
     lines = build_lines(items, a.format(), Moment(now))
     # imageTime: the 確認日 while the building is still so; else when the change was written.
-    assert lines[0] == "2026-11-27|建物|格納庫|第1格納庫|解体済み|使用中 → 解体済み（画像 B）|第1基地|建物の変化|BLD-1|第1格納庫|使用中|解体済み|画像 B|IMG-B|佐藤|消失"
+    # (The 確認日 is the start of 2026-11-27 on this PC; the format says the day in UTC, the day before east of it.)
+    seen = time.strftime("%Y-%m-%d", time.gmtime(bl.day_ms("2026-11-27") / 1000))
+    assert lines[0] == seen + "|建物|格納庫|第1格納庫|解体済み|使用中 → 解体済み（画像 B）|第1基地|建物の変化|BLD-1|第1格納庫|使用中|解体済み|画像 B|IMG-B|佐藤|消失"
     assert lines[1].startswith(time.strftime("%Y-%m-%d", time.gmtime((now - 2 * DAY) / 1000)) + "|建物|建物|倉庫|建設中|使用中 → 建設中|港|建物の変化|BLD-2|倉庫|")
     # The period's end, the changes reported, the least score.
     assert [i.record.id for i in pick_changes(client, s, a, FENCE_LIST, now - 30 * DAY, now - DAY - 60_000)] == ["C3"]
