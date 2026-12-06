@@ -236,8 +236,9 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 - **地名をまたいだ全体の中と外を見る**: 今の `VW_OBS_RECORD` で足りる。系列グラフ（グループ化した値）でカテゴリ `ROOT_KIND`、分割 `PLACE_STATE`（地名あり = どれかの地名の中、地名なし = 外）、統計は `QUANTITY` の合計（件数で見るなら「件数」）。固定の絞り込み `SUBMITTED` = 1・`PRESENT_LABEL` = 在
 - `VW_NAMED_AREA_INOUT` のほかの地名・地名なしの列は、同じ画像のどの地名の行にも同じ記録が入る。地名を 1 つに絞らずに足すと二重に数えるので、地名で絞る要素（N2 のように URL パラメーターか 1 つだけ選ぶセレクター）で使う。画像ごとに見るなら、表のカテゴリを `IMAGE_NAME`（画像名）にする
 - この地名の中は、記録の地名がその地名のものだけ。湾の中の港の記録は、湾の行では「ほかの地名」に入る（tsudo 2026-12-06「その地名だけ数える」。上位の地名には足さない、地名系のほかのビューと同じ決まり）
-- 行になる地名は、有効で用途（`AREA_USE`）が地名か両方のもの。用途が関心地域だけの地名（共有の関心地域）は、[属性ルール](arcgis-setup.md#属性ルール記録の地名の-objectid)が記録の地名にしないので、その中の記録は「地名なし」か、その中の別の地名に数えられる。関心地域の中に数えたい地域は、プラグインの「地名・共有の関心地域」で用途を **両方** にしてから、フィールド演算で `NAMED_AREA_OBJECTID` を入れ直す
-- 数えるのは在（見えたもの）で作業中でない記録（`SUBMITTED` = 1）。消失・不可は数えない。地名を入れ直した・無効にした地名の記録（`PLACE_STATE` が地名が見つからない・無効な地名）は「ほかの地名」に入る（[N3](#n3-地名の付け方の点検) で直す）
+- 行になる地名は、記録に入っている `NAMED_AREA_OBJECTID` すべて。用途（`AREA_USE`）・有効（`ACTIVE`）にかかわらず数える（tsudo 2026-12-06「用途にかかわらず、NAMED_AREA_OBJECTIDが入っていたら集計してほしい」）。`AREA_USE`・`ACTIVE` は列にあるので、ダッシュボードで絞りたいときは固定の絞り込みにする。地名の台帳にない値（地名のデータを入れ直した）も行になり、`PLACE_LABEL` が「（台帳にない地名 OBJECTID）」になる（[N3](#n3-地名の付け方の点検) で入れ直す）
+- [属性ルール](arcgis-setup.md#属性ルール記録の地名の-objectid)の式の例は、用途が関心地域だけの地名（共有の関心地域）を記録に付けない。その中の記録は「地名なし」か、その中の別の地名に数えられる。関心地域の中として数えたい地域は、プラグインの「地名・共有の関心地域」で用途を **両方** にしてから、フィールド演算で `NAMED_AREA_OBJECTID` を入れ直す
+- 数えるのは在（見えたもの）で作業中でない記録（`SUBMITTED` = 1）。消失・不可は数えない
 - 画像 ID のない記録は 1 件ずつ別の画像として数える
 
 ## 確認の状態
@@ -310,7 +311,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_THING` | 地名 × モノ | ポイント（その地名での最後の記録） | `VW_OBS_RECORD`・`VW_OBS_THING`・`TBL_NAMED_AREA` | ここで `FIRST_SEEN_AT`・`LAST_SEEN_AT`・`SEEN_COUNT`・`SEEN_DAYS`、`WHERE_NOW`・`THING_LAST_PLACE`・`LAST_QUANTITY` | N2 |
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
 | `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（モノの前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`IS_LATEST`、記録のモノ・分類・見た日時・地名 | O4 |
-| `VW_NAMED_AREA_INOUT` | 画像 × 地名 × 種別 | なし | `VW_OBS_RECORD`・`TBL_NAMED_AREA` | `THIS_AREA_RECORDS`・`OTHER_AREA_RECORDS`・`NO_AREA_RECORDS`・`ALL_RECORDS`（この地名の中・ほかの地名の中・地名なし・全体の件数）と、同じ 4 つの数量の合計（`…_QUANTITY`）、`PLACE_LABEL`・`IMAGE_ID`・`IMAGE_NAME`・`IMAGE_TIME`・`SATELLITE_LABEL`・`ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO` | N2 |
+| `VW_NAMED_AREA_INOUT` | 画像 × 地名（記録の `NAMED_AREA_OBJECTID`）× 種別 | なし | `VW_OBS_RECORD`・`TBL_NAMED_AREA` | `THIS_AREA_RECORDS`・`OTHER_AREA_RECORDS`・`NO_AREA_RECORDS`・`ALL_RECORDS`（この地名の中・ほかの地名の中・地名なし・全体の件数）と、同じ 4 つの数量の合計（`…_QUANTITY`）、`PLACE_LABEL`・`AREA_USE`・`ACTIVE`・`IMAGE_ID`・`IMAGE_NAME`・`IMAGE_TIME`・`SATELLITE_LABEL`・`ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO` | N2 |
 
 色・透明度の列（`PLAN_COLOR`・`QUOTA_COLOR`・`GAP_COLOR`・`PLACE_COLOR`・`FADE_PCT`・`AGE_COLOR`・`TREND_COLOR`・`STATE_COLOR`）は上の表に入れず、[色・透明度の列](#色透明度の列)の表にまとめた。
 

@@ -1549,11 +1549,13 @@ LEFT JOIN part_color pc ON pc.PART_OID = r.OBJECTID;
 --     （地名をまたいで足すと二重に数える）。
 --     この地名の中 = 記録の NAMED_AREA_OBJECTID がこの地名（属性ルールが入れる、記録を含むいちばん小さい地名）。
 --     下位の地名（湾の中の港）の記録は湾の行では「ほかの地名」に入る（tsudo 2026-12-06「その地名だけ数える」。
---     地名系のほかのビューと同じく、上位の地名には足さない）。ほかの地名には、地名が見つからない・無効な地名の記録
---     （VW_OBS_RECORD の PLACE_STATE）も入る。地名系のほかのビューと同じく空間の結合はしない。
---     行にする地名: 有効（ACTIVE が空か 0 以外）で、用途 AREA_USE が地名か両方（空・知らない書き方も地名。プラグインの
---     core/obs/alerts.py の area_use_of と同じ読み方）。用途が関心地域だけの地名は、属性ルールが記録に付けないので行にしない
---     （その中の記録を内に数えたいなら、用途を両方にする）。
+--     地名系のほかのビューと同じく、上位の地名には足さない）。地名系のほかのビューと同じく空間の結合はしない。
+--     行にする地名: 記録に入っている NAMED_AREA_OBJECTID すべて。用途（AREA_USE）・有効（ACTIVE）にかかわらず数える
+--     （tsudo 2026-12-06「用途にかかわらず、NAMED_AREA_OBJECTIDが入っていたら集計してほしい」）。地名の台帳にない値
+--     （地名を入れ直した: VW_OBS_RECORD の PLACE_STATE が地名が見つからない）も行にし、PLACE_LABEL を
+--     「（台帳にない地名 OBJECTID）」にする。AREA_USE・ACTIVE は列に出すので、ダッシュボードで絞れる。
+--     docs/arcgis-setup.md の属性ルールの式は用途が関心地域だけの地名を記録に付けないので、その中の記録を数えたい地名は
+--     用途を両方にしてからフィールド演算で入れ直す。
 --     画像: 記録の画像 ID（IMAGE_ID）ごと。画像 ID のない記録は 1 件ずつ別の画像として扱う。画像の列（画像名・撮像日時・
 --     衛星名・見た日）はその画像の記録のもの（同じ画像なら同じ）。
 --     数える記録: 在（LOOKED = 1 で消失でないもの。地名系のほかのビューと同じ）で、作業中でないもの（SUBMITTED = 1。
@@ -1630,22 +1632,20 @@ seen AS (
     SELECT DISTINCT r.IMAGE_OID, r.NAMED_AREA_OBJECTID
     FROM rec r
     WHERE r.NAMED_AREA_OBJECTID IS NOT NULL
-),
-area AS (
-    -- 行にする地名（有効・用途が地名か両方）
-    SELECT a.OBJECTID, a.NAMED_AREA_ID, a.NAME, a.KIND
-    FROM TBL_NAMED_AREA a
-    WHERE NVL(a.ACTIVE, 1) <> 0
-      AND NVL(LOWER(TRIM(TO_CHAR(a.AREA_USE))), '地名') NOT IN ('関心地域', '関心', 'aoi', 'interest')
 )
 SELECT
-    CAST(ROW_NUMBER() OVER (ORDER BY p.PAIR_OID, g.OBJECTID) AS NUMBER(38)) AS OBJECTID,
-    g.OBJECTID                                                         AS NAMED_AREA_OBJECTID,
+    CAST(ROW_NUMBER() OVER (ORDER BY p.PAIR_OID, s.NAMED_AREA_OBJECTID) AS NUMBER(38)) AS OBJECTID,
+    s.NAMED_AREA_OBJECTID,
     g.NAMED_AREA_ID,
     g.NAME                                                             AS PLACE_NAME,
     g.KIND                                                             AS PLACE_KIND,
-    TO_CHAR(g.NAME) || CASE WHEN g.NAMED_AREA_ID IS NOT NULL
-                            THEN '（' || TO_CHAR(g.NAMED_AREA_ID) || '）' END AS PLACE_LABEL,
+    g.AREA_USE,
+    g.ACTIVE,
+    CASE WHEN g.OBJECTID IS NULL
+         THEN '（台帳にない地名 ' || TO_CHAR(s.NAMED_AREA_OBJECTID) || '）'
+         ELSE TO_CHAR(g.NAME) || CASE WHEN g.NAMED_AREA_ID IS NOT NULL
+                                      THEN '（' || TO_CHAR(g.NAMED_AREA_ID) || '）' END
+    END                                                                AS PLACE_LABEL,
     p.IMAGE_ID,
     p.IMAGE_NAME,
     p.IMAGE_TIME,
@@ -1666,6 +1666,6 @@ SELECT
     p.NONE_QUANTITY                                                    AS NO_AREA_QUANTITY,
     p.IN_ANY_QUANTITY + p.NONE_QUANTITY                                AS ALL_QUANTITY
 FROM seen s
-JOIN area g ON g.OBJECTID = s.NAMED_AREA_OBJECTID
 JOIN pair p ON p.IMAGE_OID = s.IMAGE_OID
-LEFT JOIN here h ON h.NAMED_AREA_OBJECTID = g.OBJECTID AND h.PAIR_OID = p.PAIR_OID;
+LEFT JOIN TBL_NAMED_AREA g ON g.OBJECTID = s.NAMED_AREA_OBJECTID
+LEFT JOIN here h ON h.NAMED_AREA_OBJECTID = s.NAMED_AREA_OBJECTID AND h.PAIR_OID = p.PAIR_OID;

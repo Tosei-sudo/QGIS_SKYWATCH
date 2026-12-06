@@ -292,17 +292,11 @@ def test_part_state_color_follows_the_plugin():
     assert "'$.parts[*]'" in stmt and "'$.states[*]'" in stmt and "'$.colors[*]'" in stmt
 
 
-def test_inout_areas_follow_the_plugins_use():
-    """地名の内と外（2026-12-06）: 行にする地名は用途が地名か両方（core/obs/alerts.py の area_use_of と同じ読み方）。"""
-    from mikage.core.obs import alerts
-
+def test_inout_counts_every_area_in_the_records():
+    """地名の内と外（2026-12-06）: 用途・有効にかかわらず、記録に入っている NAMED_AREA_OBJECTID ごとに数える。"""
     stmt = _statements()["VW_NAMED_AREA_INOUT"]
-    m = re.search(r"NVL\(LOWER\(TRIM\(TO_CHAR\(a\.AREA_USE\)\)\), '([^']+)'\) NOT IN \(([^)]*)\)", stmt)
-    assert m, "用途の絞り込み"
-    assert alerts.area_use_of(m.group(1)) == alerts.USE_PLACE
-    words = set(re.findall(r"'([^']+)'", m.group(2)))
-    assert words == {w for w, use in alerts._USE_WORDS.items() if use == alerts.USE_INTEREST}
-    assert "NVL(a.ACTIVE, 1) <> 0" in stmt  # 属性ルールと同じ: ACTIVE が空か 0 以外
+    assert "AREA_USE" not in stmt.split("\nSELECT\n    CAST(ROW_NUMBER()", 1)[0]  # 地名を絞らない（列に出すだけ）
+    assert "LEFT JOIN TBL_NAMED_AREA g ON g.OBJECTID = s.NAMED_AREA_OBJECTID" in stmt  # 台帳にない値も行に
     # 数える記録は地名系のほかのビューと同じ在の記録で、作業中でないもの
     assert re.search(r"WHERE x\.SUBMITTED = 1\s+AND x\.LOOKED = 1\s+AND NVL\(x\.PRESENT, 1\) <> 0", stmt)
 
@@ -327,24 +321,26 @@ def test_inout_splits_each_images_records_into_three():
     db.executemany("INSERT INTO TBL_NAMED_AREA VALUES (?, ?, ?, ?, ?, ?)", [
         (1, "NA-1", "東港", "港", 1, "地名"),
         (2, "NA-2", "西湾", "湾", None, "両方"),
-        (3, "NA-3", "沖", "海域", 1, "関心地域"),   # 関心地域だけ: 行にしない
-        (4, "NA-4", "旧港", "港", 0, "地名"),       # 無効: 行にしない
-        (5, None, "北岸", None, 1, None),           # 用途が空 = 地名
-        (6, "NA-6", "南沖", "海域", 1, "AOI"),       # 関心地域の別の書き方
+        (3, "NA-3", "沖", "海域", 1, "関心地域"),   # 関心地域だけでも、記録に入っていれば数える
+        (4, "NA-4", "旧港", "港", 0, "地名"),       # 無効でも数える
+        (5, None, "北岸", None, 1, None),
     ])
     ship, car = "船舶 > 貨物船", "車両"
     rows = [  # OBJECTID, 地名, 画像, 見た日, 種別, 数量, SUBMITTED, LOOKED, PRESENT
         (10, 1, "A", "2026-12-01", ship, 3, 1, 1, 1),
         (11, 2, "A", "2026-12-01", ship, 1, 1, 1, 1),
         (12, None, "A", "2026-12-01", ship, 2, 1, 1, 1),
-        (13, 4, "A", "2026-12-01", ship, 5, 1, 1, 1),    # 無効にした地名の記録: ほかの地名
+        (13, 4, "A", "2026-12-01", ship, 5, 1, 1, 1),
         (14, None, "A", "2026-12-01", car, 30, 1, 1, 1),  # 地名の外にだけある種別
         (17, 1, "A", "2026-12-01", ship, 9, 0, 1, 1),    # 作業中: 数えない
         (18, 1, "A", "2026-12-01", ship, 0, 1, 1, 0),    # 消失: 数えない
         (15, 1, "B", "2026-12-02", ship, 1, 1, 1, 1),
         (16, 5, "B", "2026-12-02", None, 1, 1, 1, 1),    # 種別が空
         (19, 1, "B", "2026-12-02", car, 0, 1, 0, None),  # 不可: 数えない
-        (20, None, "C", "2026-12-03", ship, 4, 1, 1, 1),  # どの地名にも記録のない画像: 行にならない
+        (23, 99, "B", "2026-12-02", ship, 2, 1, 1, 1),   # 台帳にない地名（入れ直した）
+        (20, None, "C", "2026-12-03", ship, 4, 1, 1, 1),
+        (24, 3, "C", "2026-12-03", ship, 1, 1, 1, 1),
+        (25, None, "D", "2026-12-03", ship, 7, 1, 1, 1),  # どの地名にも記録のない画像: 行にならない
         (21, 2, None, "2026-12-04", ship, 2, 1, 1, 1),   # 画像 ID なし: 1 件で 1 つの画像
         (22, 2, None, "2026-12-04", ship, 6, 1, 1, 1),
     ]
@@ -355,8 +351,8 @@ def test_inout_splits_each_images_records_into_three():
     names = [c[0] for c in cur.description]
     out = [dict(zip(names, r)) for r in cur.fetchall()]
     by = {(r["IMAGE_ID"], r["NAMED_AREA_OBJECTID"], r["KIND"]): r for r in out if r["IMAGE_ID"]}
-    assert set(by) == {("A", 1, ship), ("A", 2, ship), ("A", 1, car), ("A", 2, car),
-                       ("B", 1, ship), ("B", 5, ship), ("B", 1, None), ("B", 5, None)}
+    assert set(by) == {("A", a, k) for a in (1, 2, 4) for k in (ship, car)} | \
+        {("B", a, k) for a in (1, 5, 99) for k in (ship, None)} | {("C", 3, ship)}
     no_image = [r for r in out if not r["IMAGE_ID"]]
     for r in out:
         for unit in ("RECORDS", "QUANTITY"):
@@ -366,15 +362,18 @@ def test_inout_splits_each_images_records_into_three():
         r = by[key]
         return r[f"THIS_AREA_{unit}"], r[f"OTHER_AREA_{unit}"], r[f"NO_AREA_{unit}"]
     assert three(("A", 1, ship)) == (3, 6, 2) and three(("A", 1, ship), "RECORDS") == (1, 2, 1)
-    assert three(("A", 2, ship)) == (1, 8, 2)
-    assert three(("A", 1, car)) == (0, 0, 30) == three(("A", 2, car))  # 地名に記録のない種別も行がある
-    assert three(("B", 1, ship)) == (1, 0, 0) and three(("B", 5, ship)) == (0, 1, 0)  # 作業中・不可は数えない
+    assert three(("A", 2, ship)) == (1, 8, 2) and three(("A", 4, ship)) == (5, 4, 2)
+    assert three(("A", 1, car)) == (0, 0, 30) == three(("A", 4, car))  # 地名に記録のない種別も行がある
+    assert three(("B", 1, ship)) == (1, 2, 0) and three(("B", 99, ship)) == (2, 1, 0)  # 作業中・不可は数えない
     assert three(("B", 5, None)) == (1, 0, 0) and by[("B", 5, None)]["ROOT_KIND"] == "（分類なし）"
+    assert three(("C", 3, ship)) == (1, 0, 4) and by[("C", 3, ship)]["AREA_USE"] == "関心地域"
+    assert by[("A", 4, ship)]["ACTIVE"] == 0
     # 画像 ID のない記録は 1 件ずつ別の画像
     assert sorted((r["NAMED_AREA_OBJECTID"], r["THIS_AREA_QUANTITY"], r["OTHER_AREA_QUANTITY"], r["NO_AREA_QUANTITY"])
                   for r in no_image) == [(2, 2, 0, 0), (2, 6, 0, 0)]
     assert by[("A", 2, ship)]["IMAGE_NAME"] == "画像A" and by[("B", 1, ship)]["SEEN_DATE"] == "2026-12-02"
     # 管理番号のない地名は名前だけ（Oracle の || は空を無視する。SQLite は空になるので、ここでは管理番号のある地名だけ見る）
     assert by[("A", 2, ship)]["PLACE_LABEL"] == "西湾（NA-2）"
+    assert by[("B", 99, ship)]["PLACE_LABEL"] == "（台帳にない地名 99）" and by[("B", 99, ship)]["PLACE_NAME"] is None
     oids = [int(r["OBJECTID"]) for r in out]
     assert sorted(oids) == list(range(1, len(out) + 1))  # 重ならない通し番号
