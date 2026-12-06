@@ -151,7 +151,7 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         history = None
     groups = value.get("groups")
     if groups is not None and (not isinstance(groups, str) or not _READ_TABLE.search(groups.split("?", 1)[0])):
-        problems.append(f"{at} の groups は依頼グループのテーブルの URL（…/FeatureServer/2 など）で指定")
+        problems.append(f"{at} の groups はチームのテーブルの URL（…/FeatureServer/2 など）で指定")
         groups = None
     shots = value.get("shots")
     if shots is not None and (not isinstance(shots, str) or not _FEATURE_LAYER.search(shots.split("?", 1)[0])):

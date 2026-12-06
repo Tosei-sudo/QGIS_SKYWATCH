@@ -86,11 +86,11 @@ def test_loops_and_missing_parents_are_refused():
         return check_group(g, TREE)
 
     assert problems(RequestGroup("第3課", parent="運用部")) == []
-    assert problems(RequestGroup("第3課", parent="なし")) == ["親グループ「なし」が一覧にない"]
-    assert problems(RequestGroup("運用部", object_ids=(1,), parent="運用部")) == ["自分自身を親グループにはできない"]
+    assert problems(RequestGroup("第3課", parent="なし")) == ["親チーム「なし」が一覧にない"]
+    assert problems(RequestGroup("運用部", object_ids=(1,), parent="運用部")) == ["自分自身を親チームにはできない"]
     # Under one of its own groups: a loop (also when renamed in the same save).
-    assert problems(RequestGroup("運用部", object_ids=(1,), parent="第1係")) == ["配下のグループ「第1係」を親グループにはできない（輪になる）"]
-    assert problems(RequestGroup("運用本部", object_ids=(1,), parent="第2課"))[0].startswith("配下のグループ「第2課」")
+    assert problems(RequestGroup("運用部", object_ids=(1,), parent="第1係")) == ["配下のチーム「第1係」を親チームにはできない（輪になる）"]
+    assert problems(RequestGroup("運用本部", object_ids=(1,), parent="第2課"))[0].startswith("配下のチーム「第2課」")
     assert problems(RequestGroup("第1係", object_ids=(5,), parent="企画部")) == []
     assert problems(RequestGroup("x", portal_group="p" * 65)) == ["ポータルのグループの ID は 64 文字まで"]
 

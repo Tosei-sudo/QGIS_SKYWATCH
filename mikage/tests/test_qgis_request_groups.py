@@ -103,11 +103,11 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     assert dock.groups_read and [g.name for g in dock.groups] == ["第1班", "第2班", "旧体制"]
     box = dock.group_filter
     assert box.isVisibleTo(dock) and box.my == ("第1班",)
-    assert choices(box) == [("すべてのグループ", None), ("自分のグループ", MINE), ("第1班", "第1班"), ("第2班", "第2班"),
-                            ("旧体制（使用停止）", "旧体制"), ("グループなし", NO_GROUP)]
+    assert choices(box) == [("すべてのチーム", None), ("自分のチーム", MINE), ("第1班", "第1班"), ("第2班", "第2班"),
+                            ("旧体制（使用停止）", "旧体制"), ("チームなし", NO_GROUP)]
     assert len(dock.shown) == 4
     heads = [dock.model.horizontalHeaderItem(c).text() for c in range(dock.model.columnCount())]
-    assert heads[:3] == ["名前", "地域", "依頼グループ"]
+    assert heads[:3] == ["名前", "地域", "チーム"]
     row = next(i for i, r in enumerate(dock.shown) if r.name == "大阪湾")
     assert dock.model.item(row, 2).text() == "第2班"
 
@@ -123,7 +123,7 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     assert dock.views.state()["filters"]["group"] == {"checked": ["旧体制"]}
     # Several groups at once (2026-11-16): any of them; kept as a list, also in a view.
     box.choose(["第2班", NO_GROUP])
-    assert names(dock) == ["大阪湾", "横浜"] and box.text() == "第2班・グループなし"
+    assert names(dock) == ["大阪湾", "横浜"] and box.text() == "第2班・チームなし"
     assert json.loads(request_prefs.group_filter("requests")) == ["第2班", NO_GROUP]
     assert dock.views.state()["filters"]["group"] == {"checked": ["第2班", NO_GROUP]}
     box.toggle(MINE)
@@ -162,7 +162,7 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     # A new request starts in the user's own group; only the groups in use are offered.
     dock.edit(new=True)
     form = dock.form
-    assert [form.group.itemText(i) for i in range(form.group.count())] == ["（グループなし）", "第1班", "第2班"]
+    assert [form.group.itemText(i) for i in range(form.group.count())] == ["（チームなし）", "第1班", "第2班"]
     assert not form.group.isEditable() and form.group_value() == "第1班"
     form.name.setText("千葉港")
     form.group.setCurrentIndex(form.group.findData("第2班"))
@@ -187,11 +187,11 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     # Bulk edit: the groups to choose from, 「（グループなし）」 taking requests out of theirs.
     dock.select([r.id for r in dock.requests if r.name in ("横浜", "呉")])
     dialog = dock.bulk_edit()
-    assert dialog.inputs["group"].itemText(0) == "（グループなし）"
+    assert dialog.inputs["group"].itemText(0) == "（チームなし）"
     dialog.reject()
     chosen = dock.selected()
     assert dock.apply_bulk(chosen, RequestChange(group="第1班"))
-    assert wait_for(lambda: dock.task is None and "依頼グループ 第1班" not in dock.status.text() and "件を変更" in dock.status.text()), \
+    assert wait_for(lambda: dock.task is None and "チーム 第1班" not in dock.status.text() and "件を変更" in dock.status.text()), \
         dock.status.text()
     groups = {r["attributes"]["REQ_NAME"]: r["attributes"].get("REQUEST_GROUP") for r in fake.layers[LEDGER].rows}
     assert groups["横浜"] == groups["呉"] == "第1班"
@@ -220,7 +220,7 @@ def test_the_day_and_the_schedule_filter_by_group(plugin):
     assert wait_for(lambda: daily.plan is not None and daily.task is None), daily.status.text()
     assert len(daily.plan.candidates) == 4
     assert sorted(c.request.name for c in daily.shown) == ["東京湾"]
-    col = [daily.model.horizontalHeaderItem(c).text() for c in range(daily.model.columnCount())].index("依頼グループ")
+    col = [daily.model.horizontalHeaderItem(c).text() for c in range(daily.model.columnCount())].index("チーム")
     assert daily.model.item(0, col).text() == "第1班"
     daily.group_filter.choose(None)
     assert len(daily.shown) == 4
@@ -253,12 +253,12 @@ def test_the_day_and_the_schedule_filter_by_group(plugin):
     assert names(schedule) == ["大阪湾", "横浜"]
     schedule.group_filter.choose(NO_GROUP)
     heads = [schedule.model.horizontalHeaderItem(c).text() for c in range(schedule.model.columnCount())]
-    assert heads[:3] == ["状態", "名前", "依頼グループ"]
+    assert heads[:3] == ["状態", "名前", "チーム"]
     layer = schedule.to_layer()
-    assert [f["依頼グループ"] for f in layer.getFeatures()] == [""]
+    assert [f["チーム"] for f in layer.getFeatures()] == [""]
     schedule.group_filter.choose("第2班")
     layer = schedule.to_layer()
-    assert [f["依頼グループ"] for f in layer.getFeatures()] == ["第2班"]
+    assert [f["チーム"] for f in layer.getFeatures()] == ["第2班"]
 
 
 def test_without_a_table_the_group_is_typed(plugin, tmp_path):
@@ -288,7 +288,7 @@ def test_a_groups_table_that_cannot_be_read_leaves_the_requests(plugin):
     dock = p.api.requests
     dock.show()
     assert wait_for(lambda: dock._loaded and dock.task is None and dock.requests), dock.status.text()
-    assert len(dock.requests) == 4 and "依頼グループの表の取得に失敗" in dock.status.text()
+    assert len(dock.requests) == 4 and "チームの表の取得に失敗" in dock.status.text()
     assert not dock.groups_read and not dock.known()["groupTable"]
     assert [d for _t, d in choices(dock.group_filter)] == [None, "旧体制", "第1班", "第2班", NO_GROUP]
 
@@ -326,7 +326,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     assert [dialog.model.item(r, COLUMNS.index("依頼")).text() for r in range(3)] == ["1", "1", "1"]
     assert [dialog.model.item(r, COLUMNS.index("状態")).text() for r in range(3)] == ["使用中", "使用中", "使用停止"]
     assert dialog.model.item(0, 0).font().bold() and not dialog.model.item(1, 0).font().bold()
-    assert dialog.status.text() == "依頼グループ 3 件（使用中 2 件）"
+    assert dialog.status.text() == "チーム 3 件（使用中 2 件）"
     assert all(b.isVisible() for b in (dialog.add_button, dialog.edit_button, dialog.up_button, dialog.down_button, dialog.delete_button))
 
     # 新規…: the user is a member from the start; saved last in the order, and offered at once by the docks.
@@ -334,7 +334,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     assert form.members.text() == "Tsudo" and form.active.isChecked()
     form.name.setText("第1班 ")
     form._accept()
-    assert form.isVisible() and form.problem.text().startswith("同じ名前のグループ「第1班」がある")
+    assert form.isVisible() and form.problem.text().startswith("同じ名前のチーム「第1班」がある")
     form.name.setText("第3班")
     form.add_member("sato")
     form.add_member("TSUDO")
@@ -343,7 +343,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 4), dialog.status.text()
     row = table.rows[-1]["attributes"]
     assert (row["GROUP_NAME"], row["MEMBERS"], row["SORT_ORDER"], row["ACTIVE"], row["NOTE"]) == ("第3班", "Tsudo, sato", 10, 1, "港湾の臨時")
-    assert dialog.status.text().startswith("「第3班」を作成。依頼グループ 4 件")
+    assert dialog.status.text().startswith("「第3班」を作成。チーム 4 件")
     assert "第3班" in [k for _t, k in dock.group_filter.items()] and dock.group_filter.my == ("第1班", "第3班")
     dock.edit(new=True)
     assert dock.form.group.findData("第3班") >= 0
@@ -353,10 +353,10 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     _pick(dialog, "第1班")
     form = dialog.edit()
     form.name.setText("第一班")
-    assert form.renamed.isVisibleTo(form) and "依頼 1 件のグループ名も「第一班」に変更" in form.renamed.text()
+    assert form.renamed.isVisibleTo(form) and "依頼 1 件のチーム名も「第一班」に変更" in form.renamed.text()
     form._accept()
     assert wait_for(lambda: dialog.task is None and "第一班" in _names(dialog)), dialog.status.text()
-    assert dialog.status.text().startswith("「第1班」を「第一班」に変更・依頼のグループ名: 1 件を変更")
+    assert dialog.status.text().startswith("「第1班」を「第一班」に変更・依頼のチーム名: 1 件を変更")
     ledger = {r["attributes"]["REQ_NAME"]: r["attributes"].get("REQUEST_GROUP") for r in fake.layers[LEDGER].rows}
     assert ledger["東京湾"] == "第一班" and ledger["大阪湾"] == "第2班"
     assert wait_for(lambda: dock.task is None and any(r.group == "第一班" for r in dock.requests)), dock.status.text()
@@ -386,7 +386,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     # 削除…: not a group with requests; one without is.
     _pick(dialog, "旧体制")
     dialog.delete(ask=False)
-    assert "依頼があるグループは削除できない: 旧体制（1 件）" in dialog.status.text() and len(table.rows) == 4
+    assert "依頼があるチームは削除できない: 旧体制（1 件）" in dialog.status.text() and len(table.rows) == 4
     _pick(dialog, "第3班")
     dialog.delete(ask=False)
     assert wait_for(lambda: dialog.task is None and "第3班" not in _names(dialog)), dialog.status.text()
@@ -437,7 +437,7 @@ def test_without_a_groups_table_the_menu_says_so(plugin, tmp_path):
     pushed = []
     p.iface.messageBar().pushInfo = lambda title, text: pushed.append(text)
     next(a for a in p.actions if a.objectName() == "SatObsRequestGroups").trigger()
-    assert p.request_group_dialog is None and pushed == ["依頼グループの表が未設定（管理者に連絡: requestStores[].groups）［E703］"]
+    assert p.request_group_dialog is None and pushed == ["チームの表が未設定（管理者に連絡: requestStores[].groups）［E703］"]
     assert not p.api.requests.groups_button.isVisibleTo(p.api.requests)
 
 
@@ -498,7 +498,7 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         # A group with groups under it is not deleted; its parent cannot be one of those under it.
         _pick(dialog, "第1班")
         dialog.delete(ask=False)
-        assert "配下のグループがあるグループは削除できない: 第1班（配下: 第1課）" in dialog.status.text()
+        assert "配下のチームがあるチームは削除できない: 第1班（配下: 第1課）" in dialog.status.text()
         form = dialog.edit()
         assert form.parent_group.findData("第1課") < 0 and form.parent_group.findData("第2班") >= 0
 
@@ -506,7 +506,7 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         form.name.setText("第一班")
         form._accept()
         assert wait_for(lambda: dialog.task is None and "第一班" in _names(dialog)), dialog.status.text()
-        assert "配下のグループ 1 件の親グループ名も変更" in dialog.status.text()
+        assert "配下のチーム 1 件の親チーム名も変更" in dialog.status.text()
         assert next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1課")["attributes"]["PARENT_GROUP"] == "第一班"
         dialog.close()
     finally:

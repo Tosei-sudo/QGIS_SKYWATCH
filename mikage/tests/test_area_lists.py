@@ -69,8 +69,8 @@ def test_check_list():
     other = AreaIdList("1", "港の定点", EVERYONE)
     assert check_list(new_list("港の定点", "sato"), [other]) == ["「港の定点」は同じ名前のリストがある"]
     assert check_list(new_list("", "sato"), []) == ["名前が必要"]
-    assert check_list(new_list("A", "sato", TEAM, "第2班"), [], ["第1班"]) == ["「第2班」は自分の依頼グループでない（自分が入っているグループだけ選べる）"]
-    assert check_list(new_list("A", "sato", TEAM, ""), [], ["第1班"]) == ["チーム（依頼グループ）を選択"]
+    assert check_list(new_list("A", "sato", TEAM, "第2班"), [], ["第1班"]) == ["「第2班」は自分のチームでない（自分が入っているチームだけ選べる）"]
+    assert check_list(new_list("A", "sato", TEAM, ""), [], ["第1班"]) == ["チームを選択"]
     assert check_list(new_list("A", "sato", TEAM, "第1班"), [], ["第1班"]) == []
     assert copy_name("港", [AreaIdList("1", "港 のコピー")]) == "港 のコピー 2"
 

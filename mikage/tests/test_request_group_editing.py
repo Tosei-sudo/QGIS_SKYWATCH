@@ -55,10 +55,10 @@ def table(fake):
 
 def test_the_checks():
     groups = [RequestGroup("第1班", object_ids=(1,)), RequestGroup("Team A", object_ids=(2,))]
-    assert check_group(RequestGroup(" "), groups) == ["グループ名を入力"]
-    assert check_group(RequestGroup("x" * 256), groups) == ["グループ名は 255 文字まで"]
+    assert check_group(RequestGroup(" "), groups) == ["チーム名を入力"]
+    assert check_group(RequestGroup("x" * 256), groups) == ["チーム名は 255 文字まで"]
     # Another group's name, case and surrounding spaces aside; its own name is fine.
-    assert check_group(RequestGroup(" team a "), groups)[0].startswith("同じ名前のグループ「Team A」がある")
+    assert check_group(RequestGroup(" team a "), groups)[0].startswith("同じ名前のチーム「Team A」がある")
     assert check_group(RequestGroup("TEAM A", object_ids=(2,)), groups) == []
     assert check_group(RequestGroup("第3班", users=("u" * 2000, "v" * 2000)), groups) == ["メンバーが長すぎる（カンマ区切りで 4000 文字まで）"]
     assert check_group(RequestGroup("第3班", note="n" * 1001), groups) == ["メモは 1000 文字まで"]
@@ -91,7 +91,7 @@ def test_added_saved_over_and_refused(esri):
     assert (row["GROUP_NAME"], row["MEMBERS"], row["ACTIVE"], row["NOTE"], row["UPDATED_USER"]) == ("第二班", "sato, kato", 0, None, "tsudo")
     # A name another group has (someone else may have just given it): refused, the table read again first.
     fake.layers[GROUPS].add({"GROUP_NAME": "第4班"})
-    with pytest.raises(ValueError, match="同じ名前のグループ「第4班」"):
+    with pytest.raises(ValueError, match="同じ名前のチーム「第4班」"):
         save_group(client, GROUPS, F, RequestGroup(" 第4班"))
     # A group deleted on another PC is told, not added again.
     gone = RequestGroup("第3班", object_ids=new.object_ids)

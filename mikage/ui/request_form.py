@@ -223,7 +223,7 @@ class RequestForm(QDialog):
         form.addRow(self.tr("管理番号"), numbers)
         # 依頼グループ: one of the table's groups in use (known["groupTable"]), or typed when there is no table.
         self.group = QComboBox()
-        self.group.setToolTip(self.tr("だれの依頼か（依頼グループ）。撮像依頼・撮像計画ファイル出力・撮像予定の一覧をグループで絞り込める"))
+        self.group.setToolTip(self.tr("だれの依頼か（チーム）。撮像依頼・撮像計画ファイル出力・撮像予定の一覧をチームで絞り込める"))
         self._group_table = bool(known.get("groupTable"))
         if self._group_table:
             # (グループなし is not offered to the people of a group whose requests are approved: 自分のグループで出す)
@@ -236,13 +236,13 @@ class RequestForm(QDialog):
             self.group.addItem("", "")
             for name in known.get("groups", []):
                 self.group.addItem(name, name)
-            self.group.lineEdit().setPlaceholderText(self.tr("グループなし（依頼グループの表がないので入力）"))
+            self.group.lineEdit().setPlaceholderText(self.tr("チームなし（チームの表がないので入力）"))
         self.group.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.group.setMinimumContentsLength(16)
         group_row = QHBoxLayout()
         group_row.addWidget(self.group)
         group_row.addStretch(1)
-        form.addRow(self.tr("依頼グループ"), group_row)
+        form.addRow(self.tr("チーム"), group_row)
         row = QHBoxLayout()
         self.category = QComboBox()
         self.category.addItems(CATEGORIES)
@@ -488,7 +488,7 @@ class RequestForm(QDialog):
         self.area_id = ""
         link = FlowLayout()
         self.area_button = QPushButton(self.tr("地域から…"))
-        self.area_button.setToolTip(self.tr("地名・共有の関心地域から選んで、その形を範囲に（名前・依頼グループ・優先度も地域のものに。"
+        self.area_button.setToolTip(self.tr("地名・共有の関心地域から選んで、その形を範囲に（名前・チーム・優先度も地域のものに。"
                                             "地域とつながり、地域の形が直されたら範囲も合わせる）"))
         self.area_button.clicked.connect(lambda _on=False: self.choose_area())
         self.link_label = plain_label(QLabel())
@@ -647,8 +647,8 @@ class RequestForm(QDialog):
         if needs:
             above = approvers(self._approval_groups(), self.group_value())
             if coord:
-                lines.append(self.tr("あなたはこのグループのまとめ役（保存するとそのまま有効）") if new
-                             else self.tr("あなたはこのグループのまとめ役"))
+                lines.append(self.tr("あなたはこのチームのまとめ役（保存するとそのまま有効）") if new
+                             else self.tr("あなたはこのチームのまとめ役"))
             elif new:
                 lines.append(self.tr("申請すると「申請中」になり、まとめ役（{g}）が承認すると有効").format(g="・".join(above)))
             elif rejected:
@@ -928,7 +928,7 @@ class RequestForm(QDialog):
                                 else self.tr("地域: {id}").format(id=self.area_id) if linked else "")
         before = self.previous(self.area_id, self.request.id) if linked and self.previous is not None else None
         self.previous_button.setToolTip(self.tr("この地域の前回の依頼「{name}」の条件（区分・達成条件・繰り返し・衛星・角度・雲量など）を入力。"
-                                                "名前・範囲・期間・依頼グループ・優先度はそのまま").format(name=before.name) if before else "")
+                                                "名前・範囲・期間・チーム・優先度はそのまま").format(name=before.name) if before else "")
         for w in (self.link_label, self.follow_check, self.unlink_button):
             w.setVisible(linked)
         self.previous_button.setVisible(before is not None)

@@ -64,7 +64,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_DETECTION`](#tbl_detection検出結果の転記先) | ポリゴンかポイント | 書き込み | プラグインの物体検出の転記先（「AI 結果」でも読む） | `detectionOutputs[].url` |
 | [`TBL_PLACE_NAME`](#tbl_place_name地名検索) | ポイント（何でも可） | 読み | 地名検索（閉域） | `geocoders[]`（`type: "features"`） |
 | [`TBL_COUNTRY`](#tbl_country国) | ポリゴン | 読み | 国（通報の国コード・国名） | `alertReports.countries` |
-| [`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) | なし | 書き込み（「依頼グループ…」。2026-11-23 から。それまでは読みだけ） | 撮像依頼の依頼グループとメンバー（2026-11-11 に追加。レイヤー番号を変えないよう一覧の最後） | `requestStores[].groups` |
+| [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) | なし | 書き込み（「チーム…」。2026-11-23 から。それまでは読みだけ） | 撮像依頼のチームとメンバー（2026-11-11 に追加。レイヤー番号を変えないよう一覧の最後） | `requestStores[].groups` |
 | [`TBL_REQUEST_SHOT`](#tbl_request_shot撮像の範囲) | ポリゴン | 書き込み | 書き出したファイルの 1 行ごとの撮像の範囲（まとめた依頼は書き出す四角。2026-11-11 に追加） | `requestStores[].shots` |
 | [`TBL_IMAGING_QUOTA`](#tbl_imaging_quota年間撮像上限) | なし | 書き込み（[衛星・センサー編集ツール](config-file.md#衛星センサー編集ツールtoolssatellite_editorhtml)。プラグインは読むだけ） | センサー・モードごとの年間撮像上限（2026-11-11 に追加） | `requestStores[].quotas` |
 | [`TBL_INTEREST_POINT`](#tbl_interest_point関心地点) | ポイント | 書き込み | 個人の関心地点（2026-11-14 に追加） | `interests.points` |
@@ -303,7 +303,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `REQ_NAME` | 名称 | `String(255)` | 依頼の名前 | `name` |
 | `MANAGEMENT_NO` | 管理番号 | `String(255)` | 依頼の管理番号（文字列。システム向けファイルの項目 `managementNo`） | `managementNo` |
 | `IDENTIFICATION_NO` | 識別番号 | `String(255)` | 依頼の識別番号（文字列。項目 `identificationNo`） | `identificationNo` |
-| `REQUEST_GROUP` | 依頼グループ | `String(255)` | 依頼グループの名前（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) の `GROUP_NAME`。空はグループなし。項目 `group`） | `group` |
+| `REQUEST_GROUP` | チーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。空はチームなし。項目 `group`） | `group` |
 | `CATEGORY` | 区分 | `String(16)` | `定点`・`臨時` | `category` |
 | `ACHIEVE` | 達成条件 | `String(16)` | `毎回`・`期間内1回` | `achieve` |
 | `START_AT` | 開始 | `Date` | 期間の始まり | `start` |
@@ -357,7 +357,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `REQ_NAME` | 名称 | `String(255)` | 出力したときの依頼の名称（要求外は計画の名称） | `name` |
 | `MANAGEMENT_NO` | 管理番号 | `String(255)` | 出力したときの管理番号 | `managementNo` |
 | `REQUESTER` | 依頼者 | `String(255)` | 出力したときの依頼者 | `requester` |
-| `REQUEST_GROUP` | 依頼グループ | `String(255)` | 出力したときの依頼グループ（ダッシュボード・撮像予定ドックの絞り込み用。要求外は名前の依頼のグループ） | `group` |
+| `REQUEST_GROUP` | チーム | `String(255)` | 出力したときのチーム（ダッシュボード・撮像予定ドックの絞り込み用。要求外は名前の依頼のグループ） | `group` |
 | `SYSTEM` | システム | `String(255)` | 出力した衛星システム（見送りは空。システムごとに書き出したときは、そのシステム） | `system` |
 | `SATELLITE` | 衛星 | `String(255)` | 割り当てた衛星 | `satellite` |
 | `PRIORITY_OUT` | 出力優先度 | `String(64)` | システムに渡した優先度（`High` など） | `priority` |
@@ -526,7 +526,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `COUNTRY_CODE` | 国 | `String(8)` | 国コード（[`TBL_COUNTRY`](#tbl_country国) の `COUNTRY_CODE`。1 地域に 1 つ。「形から」で国のレイヤーから入る） | `country` |
 | `CATEGORY_ID` | カテゴリー | `String(64)` | カテゴリーの ID（[`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) の `CATEGORY_ID`。名前ではなく ID でつなぐ） | `category` |
 | `PARENT_ID` | 上位の管理番号 | `String(255)` | この地域を含む地域の `NAMED_AREA_ID`（「共有」の一覧の「上位の地域別」の木。「カテゴリー別」でも上位の地域の下にぶら下げる） | `parent` |
-| `OWNER_GROUP` | 担当グループ | `String(255)` | 受け持つ依頼グループ（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ) の `GROUP_NAME`） | `ownerGroup` |
+| `OWNER_GROUP` | 担当チーム | `String(255)` | 受け持つチーム（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`） | `ownerGroup` |
 | `PRIORITY` | 重要度 | `Integer` | 1（最も高い）〜1000。空は依頼の既定と同じ 500 | `priority` |
 | `COLOR` | 色 | `String(32)` | 地図とカードの色（`#rrggbb`）。空はカテゴリーの色 | `color` |
 | `NOTE` | メモ | `String(4000)` | メモ | `note` |
@@ -667,23 +667,23 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `COUNTRY_NAME_EN` | 国名（英語） | `String(255)` | 英語の国名（通報の `countryName.en`。なくてもよい） | `nameEn` |
 | `ACTIVE` | 有効 | `SmallInteger` | 0 で使わない | `active` |
 
-### `TBL_REQUEST_GROUP`（依頼グループ）
+### `TBL_REQUEST_GROUP`（チーム）
 
-撮像依頼の依頼グループ（だれの依頼か）の一覧。1 行 1 グループ。グループは人や業務とともに変わるので、設定ファイルではなくこのテーブルに置く（設定ファイルにはテーブルの URL `requestStores[].groups` だけ。属性名が違えば `requestStores[].groupFields` で合わせる）。行の追加・変更・削除はプラグインの「依頼グループ…」（撮像を依頼する人・撮像計画の担当。2026-11-23 から）で行う。ArcGIS Pro や Portal で直してもよい。プラグインが書くので、作成者・更新者の 4 属性（`CREATED_DATE` ほか。[型と共通の属性](#型と共通の属性)）も置く。2026-11-23 より前に作った環境では `tools/arcgis/create_tables.py --grant-edit` をもう一度実行し、サービスでこのテーブルの編集（追加・更新・削除）を許可する。マップサービス（`…/MapServer/21`）の URL のままなら一覧を見るだけになる。テーブルを読めないときは、依頼に付いているグループで絞り込める（入力は自由入力になる）。
+撮像依頼などのチーム（だれの依頼か。2026-12-07 までの呼び名は「依頼グループ」）の一覧。1 行 1 チーム。チームは人や業務とともに変わるので、設定ファイルではなくこのテーブルに置く（設定ファイルにはテーブルの URL `requestStores[].groups` だけ。属性名が違えば `requestStores[].groupFields` で合わせる）。行の追加・変更・削除はプラグインの「チーム…」（撮像を依頼する人・撮像計画の担当。2026-11-23 から）で行う。ArcGIS Pro や Portal で直してもよい。プラグインが書くので、作成者・更新者の 4 属性（`CREATED_DATE` ほか。[型と共通の属性](#型と共通の属性)）も置く。2026-11-23 より前に作った環境では `tools/arcgis/create_tables.py --grant-edit` をもう一度実行し、サービスでこのテーブルの編集（追加・更新・削除）を許可する。マップサービス（`…/MapServer/21`）の URL のままなら一覧を見るだけになる。テーブルを読めないときは、依頼に付いているチームで絞り込める（入力は自由入力になる）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `GROUP_NAME` | グループ名 | `String(255)` | グループの名前。台帳・出力履歴の `REQUEST_GROUP` にこの名前が入る（大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
-| `MEMBERS` | メンバー | `String(4000)` | メンバーのユーザー名（環境変数 `USERNAME` と同じ。`editTracking.user` を使っていればその名前）。カンマ・読点・空白・改行で区切る。「自分のグループ」の絞り込みと、新しい依頼の最初のグループに使う | `users` |
+| `GROUP_NAME` | チーム名 | `String(255)` | チームの名前。台帳・出力履歴の `REQUEST_GROUP` にこの名前が入る（大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
+| `MEMBERS` | メンバー | `String(4000)` | メンバーのユーザー名（環境変数 `USERNAME` と同じ。`editTracking.user` を使っていればその名前）。カンマ・読点・空白・改行で区切る。「自分のチーム」の絞り込みと、新しい依頼の最初のチームに使う | `users` |
 | `SORT_ORDER` | 表示順 | `Integer` | 一覧に出す順（小さいほど先。空は後ろで名前順） | `order` |
-| `ACTIVE` | 有効 | `SmallInteger` | 0 なら新しい依頼には選べない（そのグループの依頼は絞り込みで「（使用停止）」として残る）。空・1 は使う | `active` |
-| `NOTE` | メモ | `String(1000)` | グループの説明（絞り込みの吹き出し） | `note` |
-| `PARENT_GROUP` | 親グループ | `String(255)` | 上のグループの `GROUP_NAME`（部の下の課など。空はいちばん上。2026-12-05 に追加）。下のグループの人は上のグループの人でもあり（「自分のグループ」・管理番号リストの「チーム」）、上のグループで絞り込むと下のグループの依頼も出る。輪になる親は「依頼グループ…」で保存できない | `parent` |
+| `ACTIVE` | 有効 | `SmallInteger` | 0 なら新しい依頼には選べない（そのチームの依頼は絞り込みで「（使用停止）」として残る）。空・1 は使う | `active` |
+| `NOTE` | メモ | `String(1000)` | チームの説明（絞り込みの吹き出し） | `note` |
+| `PARENT_GROUP` | 親チーム | `String(255)` | 上のチームの `GROUP_NAME`（部の下の課など。空はいちばん上。2026-12-05 に追加）。下のチームの人は上のチームの人でもあり（「自分のチーム」・管理番号リストの「チーム」）、上のチームで絞り込むと下のチームの依頼も出る。輪になる親は「チーム…」で保存できない | `parent` |
 | `PORTAL_GROUP` | ポータルのグループ | `String(64)` | メンバーを持つポータル（ArcGIS Enterprise）のグループの ID（2026-12-05 に追加）。入っていれば、そのグループの人がメンバーで `MEMBERS` は使わない（人の出入りはポータルで行う）。プラグインはサインインした人が入っているグループをポータルの `community/self` で知る（`signIn` の `iwa`・`saml` のポータル） | `portalGroup` |
 | `COORDINATOR_GROUP` | まとめ役のポータルのグループ | `String(64)` | まとめ役（依頼を承認する人）を持つポータルのグループの ID（2026-12-05 に追加。撮像依頼の承認制）。入っていれば、そのグループの人がまとめ役で `COORDINATORS` は使わない | `coordinatorGroup` |
-| `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるグループと、その下のグループの依頼は、まとめ役が承認するまで `申請中`（下のグループにまとめ役がいなければ、いちばん近い上のグループのまとめ役が承認する。上のグループのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
+| `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるチームと、その下のチームの依頼は、まとめ役が承認するまで `申請中`（下のチームにまとめ役がいなければ、いちばん近い上のチームのまとめ役が承認する。上のチームのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
 
-「依頼グループ…」でグループの名前を変えると、台帳の `REQUEST_GROUP` もその名前に直す（一括編集と同じ保存。ほかの人が先に変えた依頼は上書きせずに伝える）。ArcGIS Pro などで名前を変えたときは、台帳も同じ名前に直す（「撮像依頼」ドックで古いグループで絞り込み、全件を選んで「一括編集…」）。出力履歴の過去の行は書き出したときの名前のまま。依頼が 1 件でも入っているグループは「依頼グループ…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
+「チーム…」でチームの名前を変えると、台帳の `REQUEST_GROUP` もその名前に直す（一括編集と同じ保存。ほかの人が先に変えた依頼は上書きせずに伝える）。ArcGIS Pro などで名前を変えたときは、台帳も同じ名前に直す（「撮像依頼」ドックで古いチームで絞り込み、全件を選んで「一括編集…」）。出力履歴の過去の行は書き出したときの名前のまま。依頼が 1 件でも入っているグループは「チーム…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
 
 ### `TBL_REQUEST_SHOT`（撮像の範囲）
 
@@ -1134,7 +1134,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_ORGANIZATION`（組織台帳）
 
-相手方の組織（部隊・機関・企業・団体など）の台帳（2026-11-30 に追加。tsudo「組織を管理したい。モノがどこ所属とか、ネームドエリアがどの組織と関係あるか、建物もそう」）。1 組織 1 行、形状なし。`PARENT_ID` で木にする（海軍 ▸ 艦隊 ▸ 護衛隊群 ▸ 護衛隊）。ドック「組織」で探す・足す・直す（全員。地名と同じ）。紐付け（[`TBL_ORG_LINK`](#tbl_org_link組織の紐付け)）か下位の組織がある組織は削除できない（解散・改編で今はないなら `ACTIVE` を 0 に。紐付けは残る）。自分たちの部署（依頼グループ・担当）や「共有の関心地域」とは別のもの。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する（`tools/arcgis/create_tables.py --grant-edit`）。`organizations`（URL か `{ "url", "fields", "where", "links" }`、既定は下の名前）。
+相手方の組織（部隊・機関・企業・団体など）の台帳（2026-11-30 に追加。tsudo「組織を管理したい。モノがどこ所属とか、ネームドエリアがどの組織と関係あるか、建物もそう」）。1 組織 1 行、形状なし。`PARENT_ID` で木にする（海軍 ▸ 艦隊 ▸ 護衛隊群 ▸ 護衛隊）。ドック「組織」で探す・足す・直す（全員。地名と同じ）。紐付け（[`TBL_ORG_LINK`](#tbl_org_link組織の紐付け)）か下位の組織がある組織は削除できない（解散・改編で今はないなら `ACTIVE` を 0 に。紐付けは残る）。自分たちの部署（チーム・担当）や「共有の関心地域」とは別のもの。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する（`tools/arcgis/create_tables.py --grant-edit`）。`organizations`（URL か `{ "url", "fields", "where", "links" }`、既定は下の名前）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -1222,7 +1222,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 地名・共有の関心地域（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）の管理番号を並べたリスト（2026-12-04 に追加。tsudo「画像カタログなんだけど、検索時、ネームドエリアから事前に作った管理番号のリストを条件に検索する範囲モードがほしいな」）。1 行が 1 リストで、中身（管理番号）は [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) に 1 番号 1 行で置く。形は持たない（テーブル）。メニュー「基礎情報 ▸ 管理番号リスト…」で作る・直す（全員）。画像カタログの範囲「管理番号リスト」で、リストの地域すべてに掛かる画像をまとめて検索し、画像ごとに掛かる地域とその評価を出す。`namedAreas.lists`（URL か `{ "url", "fields", "where" }`、既定は下の名前。`listItems` と両方書く）。プラグインが書くので作成者・更新者の 4 属性も置き、サービスで編集を許可する（`tools/arcgis/create_tables.py --grant-edit`）。
 
-- 公開範囲（`SHARE_LEVEL`）: `全員`（利用者すべてが見て使え、名前・中身を変えられる）・`チーム`（`TEAM_NAME` の依頼グループ（[`TBL_REQUEST_GROUP`](#tbl_request_group依頼グループ)）のメンバーと作成者。選べるのは自分が入っているグループだけ）・`個人`（作成者だけ）。空は `全員` として読む
+- 公開範囲（`SHARE_LEVEL`）: `全員`（利用者すべてが見て使え、名前・中身を変えられる）・`チーム`（`TEAM_NAME` のチーム（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム)）のメンバーと作成者。選べるのは自分が入っているグループだけ）・`個人`（作成者だけ）。空は `全員` として読む
 - 公開範囲の変更とリストの削除は作成者（`OWNER_USER`）だけ。見えるかどうかはプラグインが読み分けるだけで、サービスの権限ではない（表を読める人は全行を読める）
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
@@ -1230,7 +1230,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `LIST_ID` | リストID | `String(64)` | リストの ID（UUID）。中身の表とつなぐ。**必須** | `id` |
 | `LIST_NAME` | リスト名 | `String(255)` | 名前（見えるリストの中で重ならない）。**必須** | `name` |
 | `SHARE_LEVEL` | 公開範囲 | `String(16)` | `全員`・`チーム`・`個人` | `share` |
-| `TEAM_NAME` | チーム | `String(255)` | 公開範囲が `チーム` のときの依頼グループの名前（`GROUP_NAME`） | `team` |
+| `TEAM_NAME` | チーム | `String(255)` | 公開範囲が `チーム` のときのチームの名前（`GROUP_NAME`） | `team` |
 | `OWNER_USER` | 作成者 | `String(255)` | 作った人の利用者名（`editTracking` の利用者名。公開範囲と削除はこの人だけ）。**必須** | `owner` |
 | `NOTE` | メモ | `String(1000)` | メモ（何のリストか） | `note` |
 
@@ -1253,7 +1253,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `APPROVAL_ID` | 記録ID | `String(64)` | 記録の ID（UUID） | `id` |
 | `REQ_ID` | 依頼ID | `String(64)` | 依頼の `REQ_ID`。**必須** | `requestId` |
 | `REQ_NAME` | 依頼の名称 | `String(255)` | そのときの依頼の名称 | `name` |
-| `REQUEST_GROUP` | 依頼グループ | `String(255)` | そのときの依頼グループ | `group` |
+| `REQUEST_GROUP` | チーム | `String(255)` | そのときのチーム | `group` |
 | `ACTION` | 操作 | `String(32)` | `申請`・`出し直し`・`調整`（まとめ役が直した）・`承認`・`差し戻し`・`却下`・`取り下げ`・`停止`・`再開`・`まとめ役の依頼`（まとめ役が出してそのまま有効）・`自動`（地域の形に合わせる・撮像済みで完了。承認はそのまま） | `action` |
 | `ACTOR` | 操作した人 | `String(255)` | ユーザー名（`自動` は空） | `actor` |
 | `ACTED_AT` | 操作日時 | `Date` | 操作した日時 | `at` |

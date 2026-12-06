@@ -519,7 +519,7 @@ def request_course(p) -> Course:
         return ""
 
     form_reveal = ("依頼のフォームを開き直す", open_form)
-    no_groups = "この練習の台帳には依頼グループの表がありません。"
+    no_groups = "この練習の台帳にはチームの表がありません。"
     return Course("request", "撮像を依頼して、計画に入ったか確かめる", "REQUESTER",
                   "撮像依頼を登録 → 撮像予定で採否を見る → 地点ごとの撮像予定で次の撮像を見る（16 の手順）。",
                   "howto-request", [
@@ -527,8 +527,8 @@ def request_course(p) -> Course:
           "ツールバーの <b>撮像依頼</b> を押します。画面の右に撮像依頼のドックが開き、登録済みの依頼が一覧に並びます。",
           target=lambda: requests.table if shown(requests) else p.button("撮像依頼"),
           done=lambda _b: shown(requests) and requests.loaded and requests.task is None, demo=lambda: show(requests)),
-        S("1-2", "自分のグループの依頼だけにする",
-          "グループの欄の ▼ を押して、<b>自分のグループ</b> にチェックを入れます。一覧が自分のグループの依頼だけになります。選んだものは次回も同じです。",
+        S("1-2", "自分のチームの依頼だけにする",
+          "チームの欄の ▼ を押して、<b>自分のチーム</b> にチェックを入れます。一覧が自分のチームの依頼だけになります。選んだものは次回も同じです。",
           skip=lambda: "" if requests.group_filter.isVisible() or not shown(requests) else no_groups,
           target=lambda: requests.group_filter, reveal=reveal(requests, "撮像依頼"),
           done=lambda _b: MINE in requests.group_filter.chosen(), demo=lambda: requests.group_filter.choose(MINE)),
@@ -536,9 +536,9 @@ def request_course(p) -> Course:
           "<b>新規…</b> を押します。依頼のフォームが開きます。新しい依頼は、前回保存した依頼の条件から始まります（名前・期間・範囲は毎回空です）。",
           target=lambda: requests.new_button, reveal=reveal(requests, "撮像依頼"), ready=lambda: requests.loaded,
           done=lambda _b: form() is not None, demo=open_form, ok="依頼のフォームが開きます"),
-        S("2-1", "名前とグループを入れる",
+        S("2-1", "名前とチームを入れる",
           f"<b>名前</b> に、あとで一覧や撮像予定で見分けられる名前を入れます（例: {REQUEST_NAME}）。"
-          "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入れます。<b>依頼グループ</b> で自分のグループを選びます。",
+          "<b>管理番号・識別番号</b> は、職場で番号を付けているときだけ入れます。<b>チーム</b> で自分のチームを選びます。",
           target=lambda: _tab_or(form().tabs, 0, [form().name, form().group]) if form() else None, reveal=form_reveal,
           done=lambda _b: form() is not None and bool(form().name.text().strip()), demo=name_group),
         S("2-2", "区分・達成条件・期間を入れる",
@@ -584,8 +584,8 @@ def request_course(p) -> Course:
           target=lambda: schedule.calendar, reveal=reveal(schedule, "撮像予定"),
           begin=lambda: schedule.day, done=lambda day: bool(schedule.day) and schedule.day != day and not schedule.busy,
           demo=lambda: schedule.set_day(tomorrow)),
-        S("5-3", "自分のグループの依頼だけにする",
-          "一覧の上のグループの欄の ▼ を押して、<b>自分のグループ</b> にチェックを入れます。",
+        S("5-3", "自分のチームの依頼だけにする",
+          "一覧の上のチームの欄の ▼ を押して、<b>自分のチーム</b> にチェックを入れます。",
           skip=lambda: "" if schedule.group_filter.isVisible() or not shown(schedule) else no_groups,
           target=lambda: schedule.group_filter, reveal=reveal(schedule, "撮像予定"),
           done=lambda _b: MINE in schedule.group_filter.chosen(), demo=lambda: schedule.group_filter.choose(MINE)),

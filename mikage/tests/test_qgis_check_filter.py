@@ -125,7 +125,7 @@ def test_kept_values():
     assert other.chosen() == ["採用", "不明"] and kept_values("test/fresh") is None
     # Values set later (as the groups, once read): the ticks kept wait for them, those still unknown listed at the end.
     keep_values("test/later", ["第2班", "第9班"])
-    later = CheckFilter("すべてのグループ", key="test/later")
+    later = CheckFilter("すべてのチーム", key="test/later")
     assert later.chosen() == ["第2班", "第9班"]
     later.set_items([("第1班", "第1班"), ("第2班", "第2班")], keep_unknown=True)
     assert [v for _t, v in later.items()] == ["第1班", "第2班", "第9班"] and later.chosen() == ["第2班", "第9班"]

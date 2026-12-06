@@ -60,7 +60,7 @@ class ListForm(QDialog):
         form.addRow(self.tr("名前"), self.name)
         self.share = QComboBox()
         tips = {EVERYONE: self.tr("MIKAGE の利用者すべてが見て使える（変更もできる）"),
-                TEAM: self.tr("選んだ依頼グループのメンバーが見て使える（自分が入っているグループだけ選べる）"),
+                TEAM: self.tr("選んだチームのメンバーが見て使える（自分が入っているチームだけ選べる）"),
                 PERSONAL: self.tr("自分だけが見て使える")}
         for s in SHARES:
             self.share.addItem(s, s)
@@ -109,11 +109,11 @@ class ListForm(QDialog):
         if not self._owner:
             text = self.tr("公開範囲は作成者だけが変更できる")
         elif share == TEAM and not self.team.count():
-            text = self.tr("自分が入っている依頼グループがない（撮像依頼 ▸ 依頼グループ… でメンバーに追加）") if self._has_teams else \
-                self.tr("依頼グループの表が未設定のため、チームは選べない")
+            text = self.tr("自分が入っているチームがない（撮像依頼 ▸ チーム… でメンバーに追加）") if self._has_teams else \
+                self.tr("チームの表が未設定のため、チームは選べない")
         else:
             text = {EVERYONE: self.tr("利用者すべてが見て使え、名前・中身も変更できる"),
-                    TEAM: self.tr("依頼グループのメンバーが見て使え、名前・中身も変更できる"),
+                    TEAM: self.tr("チームのメンバーが見て使え、名前・中身も変更できる"),
                     PERSONAL: self.tr("自分だけが見て使える")}[share]
         self.hint.setText(text)
 

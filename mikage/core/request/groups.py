@@ -1,5 +1,6 @@
 """
-依頼グループ (request groups): whose a request is, so that each person can
+依頼グループ (request groups; shown as 「チーム」 since 2026-12-07, tsudo 「いい加減依頼グループの域を
+超えるので、呼称を変えようか」, the tables and keys as before): whose a request is, so that each person can
 find their own among many (tsudo, 2026-11-11: 「撮像依頼、件数が増えてくると、
 どれが自分の依頼かわからなくなる」).
 
@@ -226,7 +227,7 @@ def _table(client: EsriClient, url: str, fields: dict, token: Optional[str]):
     """The table's description (read again); EsriError (E704) without the name's attribute."""
     info = client.layer(url, token, refresh=True)
     if fields["name"] not in set(info.field_types):
-        raise EsriError(f"依頼グループの表に必要な項目がない（管理者に連絡: {fields['name']}）", code="E704")
+        raise EsriError(f"チームの表に必要な項目がない（管理者に連絡: {fields['name']}）", code="E704")
     return info
 
 
@@ -239,7 +240,7 @@ def read_groups(client: EsriClient, url: Optional[str], fields: dict, token: Opt
     try:
         return load_groups(client, url, fields, token, cancelled), ""
     except Exception as error:  # noqa: BLE001 (never stops the requests being read)
-        return None, f"依頼グループの表の取得に失敗: {error}"
+        return None, f"チームの表の取得に失敗: {error}"
 
 
 # --- Choosing -------------------------------------------------------------------------------
@@ -460,11 +461,11 @@ def filter_text(chosen: Union[None, str, Iterable[str]]) -> str:
         chosen = [c for c in chosen if c]
         return "・".join(filter_text(c) for c in chosen) if chosen else filter_text(ALL)
     if chosen is ALL or chosen == "":
-        return "すべてのグループ"
+        return "すべてのチーム"
     if chosen == MINE:
-        return "自分のグループ"
+        return "自分のチーム"
     if chosen == NO_GROUP:
-        return "グループなし"
+        return "チームなし"
     return chosen
 
 
@@ -485,13 +486,13 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
     problems = []
     name = g.name.strip()
     if not name:
-        problems.append("グループ名を入力")
+        problems.append("チーム名を入力")
     elif len(name) > NAME_MAX:
-        problems.append(f"グループ名は {NAME_MAX} 文字まで")
+        problems.append(f"チーム名は {NAME_MAX} 文字まで")
     else:
         other = next((o for o in groups if same(o.name, name) and not _is(o, g)), None)
         if other is not None:
-            problems.append(f"同じ名前のグループ「{other.name}」がある（大文字・小文字と前後の空白は区別しない）")
+            problems.append(f"同じ名前のチーム「{other.name}」がある（大文字・小文字と前後の空白は区別しない）")
     if len(members_text(g.users)) > MEMBERS_MAX:
         problems.append(f"メンバーが長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     if len(g.note) > NOTE_MAX:
@@ -507,11 +508,11 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
         others = [o for o in groups if not _is(o, g)]
         under = below(groups, before.name) if before is not None else []
         if same(parent, name) or (before is not None and same(parent, before.name)):
-            problems.append("自分自身を親グループにはできない")
+            problems.append("自分自身を親チームにはできない")
         elif any(same(parent, u) for u in under):
-            problems.append(f"配下のグループ「{parent}」を親グループにはできない（輪になる）")
+            problems.append(f"配下のチーム「{parent}」を親チームにはできない（輪になる）")
         elif find(others, parent) is None:
-            problems.append(f"親グループ「{parent}」が一覧にない")
+            problems.append(f"親チーム「{parent}」が一覧にない")
     return problems
 
 
@@ -562,14 +563,14 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     now = groups_of((r.get("attributes") or {} for r in rows), fields, oid)
     there = {i for x in now for i in x.object_ids}
     if g.object_ids and not set(g.object_ids) & there:
-        raise EsriError(code="E302", detail=f"依頼グループ「{g.name}」")
+        raise EsriError(code="E302", detail=f"チーム「{g.name}」")
     g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip(),
                 coordinator_group=g.coordinator_group.strip())
     missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group),
                                                             ("coordinatorGroup", g.coordinator_group), ("coordinators", g.coordinators))
                if value and fields.get(role) not in info.field_types]
     if missing:
-        raise ValueError(f"依頼グループの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
+        raise ValueError(f"チームの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
     problems = check_group(g, now)
     if problems:
         raise ValueError("、".join(problems))

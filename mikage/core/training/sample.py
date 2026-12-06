@@ -752,7 +752,7 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Requests", "layers": [
             {"id": 0, "name": "撮像依頼台帳", "geometryType": "polygon", "fields": REQUEST_FIELDS, "features": feats(requests)},
             {"id": 1, "name": "出力履歴", "geometryType": "polygon", "fields": HISTORY_FIELDS, "features": []},
-            {"id": 2, "name": "依頼グループ", "fields": GROUP_FIELDS, "features": feats([{"attributes": a} for a in (
+            {"id": 2, "name": "チーム", "fields": GROUP_FIELDS, "features": feats([{"attributes": a} for a in (
                 {"GROUP_NAME": "第1班", "MEMBERS": f"{_user()}, yamada", "SORT_ORDER": 1, "ACTIVE": 1, "NOTE": "港湾の定点"},
                 {"GROUP_NAME": "第2班", "MEMBERS": "sato", "SORT_ORDER": 2, "ACTIVE": 1, "NOTE": "臨時の依頼"},
                 {"GROUP_NAME": "旧体制", "MEMBERS": "", "SORT_ORDER": 9, "ACTIVE": 0, "NOTE": "使用停止（古い依頼のため残す）"})])},

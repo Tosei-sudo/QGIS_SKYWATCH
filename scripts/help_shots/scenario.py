@@ -557,7 +557,7 @@ def flow_request():
     requests.group_filter.choose("*mine*")  # 自分のグループ (core/request/groups.MINE)
     yield 800
     shoot_popup("req-02-group", requests.group_filter, requests, requests.status_filter,
-                [(requests.group_filter, "1"), lambda popup: (popup_item(requests.group_filter, "自分のグループ") or global_rect(popup), "2")])
+                [(requests.group_filter, "1"), lambda popup: (popup_item(requests.group_filter, "自分のチーム") or global_rect(popup), "2")])
     yield 500
     # 1-3 新規….
     shoot(path("req-03-new"), requests, marks=[(requests.new_button, "1")], crop=[requests.new_button, requests.reload_button, requests.more.button], margin=(8, 6))
@@ -643,7 +643,7 @@ def flow_request():
 
 
 #: The columns of 「撮像計画ファイル出力」 left out of its pictures, so that 結果・理由 shows in the dock's width.
-PLAN_HIDDEN = ("システム", "依頼グループ", "区分", "雲量", "枚数", "繰り上げ")
+PLAN_HIDDEN = ("システム", "チーム", "区分", "雲量", "枚数", "繰り上げ")
 #: The same for 「撮像予定」.
 SCHEDULE_HIDDEN = ("管理番号", "システム", "撮像", "依頼者")
 
@@ -891,7 +891,7 @@ def flow_check():
     schedule.group_filter.choose("*mine*")  # 自分のグループ (core/request/groups.MINE)
     yield 1000
     shoot_popup("check-03-group", schedule.group_filter, schedule, schedule.group_filter,
-                [(schedule.group_filter, "1"), lambda popup: (popup_item(schedule.group_filter, "自分のグループ") or global_rect(popup), "2")])
+                [(schedule.group_filter, "1"), lambda popup: (popup_item(schedule.group_filter, "自分のチーム") or global_rect(popup), "2")])
     mine = [i for i, r in enumerate(schedule.shown) if r.name == MINE]
     if mine:
         schedule.table.selectRow(mine[0])

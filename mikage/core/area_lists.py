@@ -169,9 +169,9 @@ def check_list(lst: AreaIdList, lists: Sequence[AreaIdList], teams: Sequence[str
         out.append("公開範囲は全員・チーム・個人から選択")
     elif lst.share == TEAM:
         if not lst.team.strip():
-            out.append("チーム（依頼グループ）を選択")
+            out.append("チームを選択")
         elif teams is not None and not any(same(lst.team, t) for t in teams):
-            out.append(f"「{lst.team}」は自分の依頼グループでない（自分が入っているグループだけ選べる）")
+            out.append(f"「{lst.team}」は自分のチームでない（自分が入っているチームだけ選べる）")
     if len(lst.note) > NOTE_MAX:
         out.append(f"メモは {NOTE_MAX} 文字まで")
     if len(lst.ids) > MOST_ITEMS:

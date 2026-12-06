@@ -92,7 +92,7 @@ from .check_filter import CheckFilter
 from .request_groups import GroupFilter
 
 #: 「メモ」: the request's note, hidden until shown from the header's menu (tsudo 2026-11-24).
-COLUMNS = ("採用", "システム", "衛星", "撮像時刻", "依頼", "依頼グループ", "区分", "優先度", "雲量", "枚数", "結果・理由", "繰り上げ", MEMO)
+COLUMNS = ("採用", "システム", "衛星", "撮像時刻", "依頼", "チーム", "区分", "優先度", "雲量", "枚数", "結果・理由", "繰り上げ", MEMO)
 #: The column of 結果・理由.
 RESULT_COLUMN = COLUMNS.index("結果・理由")
 #: The column of 繰り上げ (checked to take the raise).
@@ -195,7 +195,7 @@ class PlanFileDock(PluginDock):
         self.series_filter.setToolTip(self.tr("この衛星シリーズの依頼だけを表示（採用は割り当てた衛星、見送りは撮れる衛星のシリーズ）。次回も同じ選択"))
         # 依頼グループ: only what is shown (the files are written per system, whoever's the requests are).
         self.group_filter = GroupFilter("plan_files")
-        self.group_filter.setToolTip(self.tr("依頼グループで絞り込み（チェックしたグループのどれか。表示だけで、書き出しはシステム単位）。次回も同じ選択"))
+        self.group_filter.setToolTip(self.tr("チームで絞り込み（チェックしたチームのどれか。表示だけで、書き出しはシステム単位）。次回も同じ選択"))
         # 結果 and 依頼グループ: check boxes, several at once (rows of any of those ticked shown).
         self.result_filter = CheckFilter(
             self.tr("すべての結果"), [(TAKEN, TAKEN, "", "#16a34a"), (HELD, HELD, "", "#9ca3af"),
@@ -204,7 +204,7 @@ class PlanFileDock(PluginDock):
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.search.setPlaceholderText(self.tr("名前・ID・番号・衛星"))
-        self.search.setToolTip(self.tr("名前・依頼 ID・管理番号・識別番号・依頼グループ・割り当てた衛星で絞り込み（空白で区切るとすべてを含むもの）"))
+        self.search.setToolTip(self.tr("名前・依頼 ID・管理番号・識別番号・チーム・割り当てた衛星で絞り込み（空白で区切るとすべてを含むもの）"))
         self.search.setMinimumWidth(160)
         for w in (self.system_filter, self.series_filter, self.group_filter, self.result_filter):
             # Long system or series names do not widen the dock.

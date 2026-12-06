@@ -1374,3 +1374,13 @@ tsudo「既存の他に管理できそうなデータ、情報がないか検討
 - **通知 ▸ 依頼**（3 本目）: 承認の記録の 14 日分を、ドックを出している間 2 分ごとに読み直し（ほかのタブを見ているときや QGIS が前にないときは 4 分ごと）、自分あての知らせを新しい順に並べる。申請者には自分が申請した依頼への調整・承認・差し戻し・却下、まとめ役には受け持つグループ（とその下）の申請・出し直し・取り下げ。自分の操作は出さない。列は日時（日本時間）・依頼・依頼グループ・できごと・誰・理由・変更・いま（その依頼の最新の記録から: 承認待ち・承認済み・差し戻し中・却下・取り下げ・停止・有効）。14 日より前に申請した依頼への承認は、その依頼の記録を読み直して申請者を確かめる（`unknown_applicants`）。最後に見た時刻（`notices/requestsSeenAt`）より新しいものは太字でタブに件数。タブを見ていないときに新しいものが来たらメッセージバーにも出す。ダブルクリック（依頼を開く）で「撮像依頼」ドックの台帳を読み直してフォームを開く（`RequestDock.open_request`）。まとめ役には「依頼の承認…」も。タブは承認の記録の表とグループの表のある台帳があり、依頼か承認の担当のときだけ出る。実装: `core/request/approval.py`（`notices`・`ApprovalNotice`・`unknown_applicants`・`load_records` の `since`）、`ui/request_feed.py`、`ui/notices_dock.py`。
 
 実装: `core/request/approval.py`（`settle`: 保存ごとの状態と記録の決まり。`waiting`・`overlapping`・`add_records`・`load_records`・`changes_of`・`conditions_changed`・`auto_records`）、`core/request/groups.py`（`approvers`・`needs_approval`・`coordinates`・`coordinated`・`own_choices`）、`core/request/repository.py`（保存のたびに `settle`）、`ui/request_approval_dialog.py`、`ui/request_form.py`（申請ボタン・承認の欄）、`ui/request_dock.py`（承認待ちのボタン・`decide`）、`ui/request_group_dialog.py`（まとめ役の欄）。試験: `tests/test_request_approval.py`・`tests/test_qgis_request_approval.py`。
+
+## 47. 依頼グループの呼び名を「チーム」に（2026-12-07）
+
+tsudo「いい加減依頼グループの域を超えるので、呼称を変えようか」（候補のチーム・所属・部署・グループから「チーム」）。依頼グループは撮像依頼のほか、まとめ役の承認、管理番号リストの公開範囲（もともと「チーム」と呼んでいた）、共有の関心地域の担当、ダッシュボードの最上位のまとまり、観測記録の二重確認にも使うため。
+
+- **変えたもの**: 画面・ヘルプ・文書の言葉（メニュー「撮像依頼 ▸ チーム…」、一覧の列「チーム」、絞り込みの「すべてのチーム」「自分のチーム」「チームなし」、「親チーム」「担当チーム」など）。Esri の表の新しいエイリアス（`tools/arcgis/mikage_schema.py`）も「チーム」に。
+- **変えないもの**: 表・属性・設定キー（`TBL_REQUEST_GROUP`・`REQUEST_GROUP`・`OWNER_GROUP`・`requestStores[].groups`・`groupFields`）。表の入れ直しやデータの移行は要らない。ポータルのグループはポータルの言葉のまま「グループ」。
+- **レイヤーから取り込み**: 見出し「チーム」のほか、前の見出し「依頼グループ」も読む。
+- この文書の 45 までは、書いたときの呼び名（依頼グループ）のまま。
+
