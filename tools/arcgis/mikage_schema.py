@@ -401,6 +401,8 @@ TABLES = (
         # まとめ役（依頼を承認する人）: まとめ役用のポータルのグループ、なければ利用者名のカンマ区切り。
         F("COORDINATOR_GROUP", "まとめ役のポータルのグループ", "TEXT", 64, "coordinatorGroup"),
         F("COORDINATORS", "まとめ役", "TEXT", 4000, "coordinators"),
+        # 2026-12-07 に追加（観測記録の二重確認をチームごとのオプトインに）: 1 でこのチームと下のチームの人の記録を確認に回す。
+        F("DOUBLE_CHECK", "二重確認", "SHORT", None, "doubleCheck"),
     )),
     # 2026-11-11 に追加（一覧の最後: 既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_SHOT", "撮像の範囲", "POLYGON", writable=True, setting="requestStores[].shots", fields=(

@@ -34,6 +34,10 @@ from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label
 from .obs_check_dialog import CHECK_STYLE
 
+#: The hint of 「点検して完了」 (where one's records then go is added: the teams' 二重確認).
+CHECK_TIP = ("この画像の自分の記録を点検して、担当を完了に。注意がなければそのまま完了、注意があれば窓で見せる"
+             "（完了せずに見直すだけなら、右クリックの「点検だけ（完了しない）」）")
+
 #: Seconds the assignments read stay fresh.
 FRESH_S = 60
 #: Days the 完了 rows are read back.
@@ -78,9 +82,7 @@ class AssignmentBar(QWidget):
         self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当できない）"), self.take)
         # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
         # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
-        self.check_button = self._button(self.tr("点検して完了"), self.tr(
-            "この画像の自分の記録を点検して、担当を完了に。注意がなければそのまま完了、注意があれば窓で見せる"
-            "（完了せずに見直すだけなら、右クリックの「点検だけ（完了しない）」）"), lambda: self.dock.check_assignment(self.holder()))
+        self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.check_assignment(self.holder()))
         self.check_button.setStyleSheet(CHECK_STYLE)
         self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
         self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了もできる）"))
@@ -431,6 +433,10 @@ class AssignmentBar(QWidget):
         self.take_button.setVisible(image is not None and x is None)
         self.take_button.setText(self.tr("共同担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))
         self.check_button.setVisible(mine)
+        if mine:
+            # Where one's records go at 完了 (観測記録の二重確認, 2026-12-07: チームごと).
+            hint = getattr(self.dock, "double_check_hint", lambda: "")()
+            self.check_button.setToolTip(self.tr(CHECK_TIP) + (("\n" + hint) if hint else ""))
         self.release_button.setVisible(mine)
         for b in (self.take_button, self.check_button, self.release_button):
             b.setEnabled(not busy)

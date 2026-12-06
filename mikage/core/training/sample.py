@@ -381,7 +381,7 @@ AREA_LIST_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "LIST_NAME": S, "SHARE
 AREA_LIST_ITEM_FIELDS = {"LIST_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "SORT_ORDER": I}
 GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_ORDER": I, "ACTIVE": F, "NOTE": {"type": S, "length": 1000},
                 "PARENT_GROUP": S, "PORTAL_GROUP": {"type": S, "length": 64}, "COORDINATOR_GROUP": {"type": S, "length": 64},
-                "COORDINATORS": {"type": S, "length": 4000}}
+                "COORDINATORS": {"type": S, "length": 4000}, "DOUBLE_CHECK": F}
 #: 撮像依頼の承認の記録 (TBL_REQUEST_APPROVAL, core/request/approval.py, 2026-12-05).
 APPROVAL_FIELDS = {"APPROVAL_ID": {"type": S, "length": 64}, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "REQUEST_GROUP": S,
                    "ACTION": {"type": S, "length": 32}, "ACTOR": S, "ACTED_AT": T, "NOTE": {"type": S, "length": 1000},
@@ -753,7 +753,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
             {"id": 0, "name": "撮像依頼台帳", "geometryType": "polygon", "fields": REQUEST_FIELDS, "features": feats(requests)},
             {"id": 1, "name": "出力履歴", "geometryType": "polygon", "fields": HISTORY_FIELDS, "features": []},
             {"id": 2, "name": "チーム", "fields": GROUP_FIELDS, "features": feats([{"attributes": a} for a in (
-                {"GROUP_NAME": "第1班", "MEMBERS": f"{_user()}, yamada", "SORT_ORDER": 1, "ACTIVE": 1, "NOTE": "港湾の定点"},
+                # 第1班 double-checks its records (観測記録の二重確認, 2026-12-07): the practice shows the 確認待ち.
+                {"GROUP_NAME": "第1班", "MEMBERS": f"{_user()}, yamada", "SORT_ORDER": 1, "ACTIVE": 1, "NOTE": "港湾の定点", "DOUBLE_CHECK": 1},
                 {"GROUP_NAME": "第2班", "MEMBERS": "sato", "SORT_ORDER": 2, "ACTIVE": 1, "NOTE": "臨時の依頼"},
                 {"GROUP_NAME": "旧体制", "MEMBERS": "", "SORT_ORDER": 9, "ACTIVE": 0, "NOTE": "使用停止（古い依頼のため残す）"})])},
             {"id": 3, "name": "撮像の範囲", "geometryType": "polygon", "fields": SHOT_FIELDS, "features": []},

@@ -31,13 +31,14 @@ from typing import Any, Callable, Iterable, Optional
 
 from qgis.PyQt.QtCore import QTimer
 
-from ...core import audit
+from ...core import audit, edit_stamp
 from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row, same_person
 from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
 from ..obs_check_dialog import BACK_ONLINE, GATE, LEAVE, START, CheckDialog, OpenWorkDialog
+from ...qgis_io.tasks import run_task
 
 #: How often (ms) the form being typed is kept (QGIS closed half way).
 BACKUP_MS = 5_000
@@ -476,10 +477,17 @@ class OwnershipPart:
         names = self.my_names()
         areas_for = self.review_areas_for(book)
         holders = bar.holders_now(x.image_id)
+        double_check = self.double_check_reader(book)
 
         def queued(reviews) -> None:
+            texts = []
             if reviews:
-                text = self.tr("確認待ちに {n} 件（{w}）").format(n=len(reviews), w="・".join(r.area_name or r.area_id for r in reviews))
+                texts.append(self.tr("確認待ちに {n} 件（{w}）").format(n=len(reviews), w="・".join(r.area_name or r.area_id for r in reviews)))
+            sure = getattr(reviews, "sure", 0)
+            if sure:
+                # 観測記録の二重確認 (2026-12-07): no team of the recorder double-checks.
+                texts.append(self.tr("確認済み {n} 件（二重確認なし）").format(n=sure))
+            for text in texts:
                 queued_text.append(text)
                 self.say(self.tr("{name}: {t}").format(name=x.label, t=text))
             bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
@@ -495,7 +503,66 @@ class OwnershipPart:
             cancelled()
 
         self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
-                                                            areas_for, holders), after=queued, failed=failed)
+                                                            areas_for, holders, double_check()), after=queued, failed=failed)
+
+    # ---- 観測記録の二重確認 (tsudo 2026-12-07: チームごとのオプトイン) -------------------------------------------------
+
+    #: The teams' 二重確認 kept this long for the hint on 「点検して完了」 (the 完了 itself reads them again).
+    DOUBLE_CHECK_S = 600
+
+    def double_check_reader(self, book) -> Optional[Callable[[], Any]]:
+        """
+        A reading of the teams' 二重確認 (core/request/groups.double_check_of), to call in
+        the task of a 完了 or an import (it reads the teams table); kept for
+        the hint. None when the records are not reviewed at all.
+        """
+        if book is None or getattr(book, "reviews", None) is None:
+            return None
+        from ...core.request.api import double_check_of
+
+        client, stores, names = self.context.esri(), list(self.context.config.request_stores), self.my_names()
+
+        def read():
+            dc = double_check_of(client, stores, lambda n: is_mine(n, names))
+            self._double_check = (dc, time.time())
+            return dc
+
+        return read
+
+    def double_check_hint(self) -> str:
+        """
+        Where one's records go at 完了, for the hint on 「点検して完了」: 確認待ち
+        (and which team double-checks) or 確認済み; "" until known (read in a
+        task, the bar told when it is) or when records are not reviewed.
+        """
+        read = self.double_check_reader(self.book)
+        if read is None:
+            return ""
+        kept = getattr(self, "_double_check", None)
+        if not any(getattr(st, "groups", None) for st in self.context.config.request_stores):
+            kept = (read(), time.time())  # no teams table: nothing to read
+        elif (kept is None or time.time() - kept[1] > self.DOUBLE_CHECK_S) and not getattr(self, "_double_check_reading", False):
+            self._double_check_reading = True
+
+            def done(_dc) -> None:
+                self._double_check_reading = False
+                bar = getattr(self, "assignment_bar", None)
+                if bar is not None:
+                    bar.render()
+
+            def failed(_m) -> None:
+                self._double_check_reading = False
+
+            run_task(self.tr("チームの二重確認の取得"), lambda _task: read(), done, failed)
+        if kept is None:
+            return ""
+        dc = kept[0]
+        if dc.teams is None:
+            return self.tr("完了すると、自分の記録は確認待ち（ほかの人が確認）")
+        by = dc.by(edit_stamp.user_name())
+        if by:
+            return self.tr("完了すると、自分の記録は確認待ち（チーム「{t}」が二重確認）").format(t=by)
+        return self.tr("完了すると、自分の記録はそのまま確認済み（自分のチームは二重確認なし）")
 
     def review_areas_for(self, book) -> Optional[Callable[[list], list]]:
         """

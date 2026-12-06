@@ -47,7 +47,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import edit_stamp, portal_groups
 from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
-    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, approvers, below,
+    GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, approvers, below, double_checks,
     check_group, children_of, group_tree, members_text, move_in_tree, same, users_of,
 )
 from ..qgis_io.tasks import Cancelled, run_task
@@ -55,7 +55,7 @@ from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton, column_menus
 
-COLUMNS = ("チーム名", "メンバー", "まとめ役", "依頼", "状態", "メモ")
+COLUMNS = ("チーム名", "メンバー", "まとめ役", "二重確認", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 #: The indent of a group under another in the list and the choices (one per level).
 INDENT = "\u3000"
@@ -63,6 +63,8 @@ INDENT = "\u3000"
 EDIT = "request_groups.edit"
 #: The feature of setting a group's まとめ役 (撮像依頼の承認制: those who plan, core/roles.FEATURES).
 COORDINATORS = "request_groups.coordinators"
+#: The feature of turning a team's 二重確認 on or off (観測記録の二重確認, 2026-12-07: those who plan, core/roles.FEATURES).
+DOUBLE_CHECK = "request_groups.double_check"
 _MAP_SERVICE = re.compile(r"/MapServer/\d+/?$", re.IGNORECASE)
 
 
@@ -85,7 +87,7 @@ class RequestGroupForm(QDialog):
                  users: Optional[list] = None, parent=None, portal: Optional[str] = None,
                  portal_choices: Sequence[PortalGroup] = (),
                  read_members: Optional[Callable[[str, Callable[[str], None]], None]] = None,
-                 coordinators_editable: bool = True):
+                 coordinators_editable: bool = True, double_check: Optional[bool] = None):
         super().__init__(parent)
         fit_text(self)
         self.groups = list(groups)
@@ -152,6 +154,27 @@ class RequestGroupForm(QDialog):
         form.addRow("", self.portal_members)
         self._asked_members = ""
         self._build_coordinators(form, group, portal_choices, coordinators_editable)
+        # 観測記録の二重確認 (tsudo 2026-12-07, opt-in; `double_check`: None without the table's DOUBLE_CHECK, else
+        # whether one may change it: those who plan).
+        self.double_check = QCheckBox(self.tr("観測記録を二重確認する"))
+        self.double_check.setChecked(bool(group and group.double_check))
+        self.double_check.setToolTip(self.tr(
+            "オンにすると、このチームと下のチームの人が担当を完了した記録は「確認待ち」になり、ほかの人が確認する。"
+            "オフ（上のチームもオフ）なら、完了した記録はそのまま「確認済み」"))
+        above = double_checks(self.groups, group.parent) if group and group.parent.strip() else ""
+        self.double_check_note = plain_label(QLabel(self.tr("上のチーム「{t}」がオンなので、このチームの人も二重確認").format(t=above)
+                                                    if above else ""))
+        self.double_check_note.setStyleSheet("color: #6b7280")
+        self.double_check_note.setVisible(bool(above))
+        if double_check is None:
+            self.double_check.hide()
+            self.double_check_note.hide()
+        else:
+            form.addRow(self.tr("二重確認"), self.double_check)
+            form.addRow("", self.double_check_note)
+            if not double_check:
+                self.double_check.setEnabled(False)
+                self.double_check.setToolTip(self.tr("二重確認は撮像計画の担当が設定する"))
         self.active = QCheckBox(self.tr("使用中（新しい依頼で選べる）"))
         self.active.setToolTip(self.tr("外すと使用停止。新しい依頼では選べなくなる。一覧の絞り込みには残る"))
         self.active.setChecked(group.active if group else True)
@@ -346,7 +369,9 @@ class RequestGroupForm(QDialog):
                             order=o.order if o else None, active=self.active.isChecked(), note=self.note.text().strip(),
                             object_ids=o.object_ids if o else (), parent=str(self.parent_group.currentData() or "").strip(),
                             portal_group=self.linked_id(), coordinator_group=self.coordinator_id(),
-                            coordinators=() if self.coordinator_id() else users_of(self.coordinators.text()))
+                            coordinators=() if self.coordinator_id() else users_of(self.coordinators.text()),
+                            double_check=self.double_check.isChecked() if self.double_check.isVisibleTo(self) else
+                            bool(o and o.double_check))
 
     def _accept(self) -> None:
         problems = check_group(self.group(), self.groups)
@@ -376,6 +401,8 @@ class RequestGroupDialog(QDialog):
         self.users: list[str] = []
         #: Whether the table has the 表示順 attribute (上へ・下へ).
         self.can_order = False
+        #: Whether the table has DOUBLE_CHECK (観測記録の二重確認, 2026-12-07): without it everyone is reviewed.
+        self.has_double_check = False
         #: The groups in the list's rows (the tree's order).
         self.rows: list[RequestGroup] = []
         #: The portal the groups can be linked to (None: no linking), its groups to choose from, and why they could not be read.
@@ -515,6 +542,7 @@ class RequestGroupDialog(QDialog):
             self.groups, self.counts, self.users = list(groups), counts, list(users)
             self.portal, self.portal_choices, self.portal_note = portal, list(choices), portal_note
             self.can_order = store.group_fields.get("order", "") in fields
+            self.has_double_check = bool(store.group_fields.get("doubleCheck")) and store.group_fields["doubleCheck"] in fields
             self.render()
             moved, self._requests_moved = self._requests_moved, False
             self.changed(store, self.groups, moved)
@@ -546,8 +574,8 @@ class RequestGroupDialog(QDialog):
             count = self.count_of(g)
             members = (self.tr("ポータル: {t}").format(t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked
                        else members_text(g.users))
-            cells = [INDENT * depth + g.name, members, self.coordinators_text(g, titles), "?" if count is None else str(count),
-                     IN_USE if g.active else STOPPED, g.note]
+            cells = [INDENT * depth + g.name, members, self.coordinators_text(g, titles), self.double_check_text(g),
+                     "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
             items = [QStandardItem(c) for c in cells]
             if g.has(me):
                 items[0].setFont(bold)
@@ -557,13 +585,16 @@ class RequestGroupDialog(QDialog):
             items[1].setToolTip(plain_tip(self.tr("ポータルのグループ「{t}」の人（ポータルで変える）").format(
                 t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked else cells[1]))
             items[2].setToolTip(self.tr("依頼を承認する人（まとめ役がいると、依頼はまとめ役が承認するまで申請中）"))
-            items[3].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            items[3].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
+            items[3].setToolTip(self.tr("観測記録の二重確認（オンのチームと下のチームの人が完了した記録は確認待ち。"
+                                        "どこもオフなら、そのまま確認済み）") if self.has_double_check else
+                                self.tr("チームの表に DOUBLE_CHECK がないので、全員の記録を確認に回す（管理者に連絡: create_tables.py をもう一度実行）"))
+            items[4].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            items[4].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
                                 else self.tr("依頼の件数を取得できない"))
             if not g.active:
                 for item in items:
                     item.setForeground(QBrush(QColor("#6b7280")))
-            items[5].setToolTip(plain_tip(cells[5]))
+            items[6].setToolTip(plain_tip(cells[6]))
             self.model.appendRow(items)
             self.rows.append(g)
         for r, g in enumerate(self.rows):
@@ -593,6 +624,15 @@ class RequestGroupDialog(QDialog):
             return members_text(g.coordinators)
         above = approvers(self.groups, g.name)
         return self.tr("（上: {g}）").format(g=above[0]) if above else ""
+
+    def double_check_text(self, g: RequestGroup) -> str:
+        """「する」, 「（上: 企画部）」 when a team above double-checks, else "" (「（全員）」 without the table's DOUBLE_CHECK)."""
+        if not self.has_double_check:
+            return self.tr("（全員）")
+        if g.double_check:
+            return self.tr("する")
+        by = double_checks(self.groups, g.name)
+        return self.tr("（上: {g}）").format(g=by) if by else ""
 
     def selected(self) -> list[RequestGroup]:
         rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
@@ -624,7 +664,8 @@ class RequestGroupDialog(QDialog):
     def _form(self, group: Optional[RequestGroup] = None) -> RequestGroupForm:
         form = RequestGroupForm(self.groups, group, self.count_of(group) if group else None, self.users, self,
                                 portal=self.portal, portal_choices=self.portal_choices, read_members=self.read_members,
-                                coordinators_editable=self.allows(COORDINATORS))
+                                coordinators_editable=self.allows(COORDINATORS),
+                                double_check=self.allows(DOUBLE_CHECK) if self.has_double_check else None)
         self.form = form
         return form
 

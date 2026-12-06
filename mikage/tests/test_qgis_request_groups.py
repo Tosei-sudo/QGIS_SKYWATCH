@@ -511,3 +511,69 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         dialog.close()
     finally:
         portal_groups.forget()
+
+
+def test_a_team_double_checks_its_records_when_set_by_the_planner(plugin):
+    """2026-12-07 (二重確認はチームごとのオプトイン): the 「二重確認」 column and the form's checkbox, set only by 撮像計画の担当."""
+    from mikage.ui.request_group_dialog import COLUMNS, RequestGroupDialog
+
+    p, fake, _history = plugin
+    table = fake.layers[GROUPS]
+    at = COLUMNS.index("二重確認")
+
+    # Without the table's DOUBLE_CHECK: everyone is reviewed as before; the form has no checkbox.
+    dock, dialog = _open_groups(p)
+    assert not dialog.has_double_check
+    assert [dialog.model.item(r, at).text() for r in range(3)] == ["（全員）"] * 3
+    _pick(dialog, "第1班")
+    form = dialog.edit()
+    assert not form.double_check.isVisibleTo(form)
+    form.close()
+    dialog.close()
+
+    table.types.update(PARENT_GROUP="esriFieldTypeString", DOUBLE_CHECK="esriFieldTypeSmallInteger")
+    for row in table.rows:
+        row["attributes"]["DOUBLE_CHECK"] = 1 if row["attributes"]["GROUP_NAME"] == "第1班" else 0
+    dialog.run()
+    assert wait_for(lambda: dialog.task is None and dialog.has_double_check), dialog.status.text()
+    assert [dialog.model.item(r, at).text() for r in range(3)] == ["する", "", ""]
+
+    # A team under 第1班: the form says the team above double-checks; the list 「（上: 第1班）」.
+    form = dialog.add()
+    assert form.double_check.isVisibleTo(form) and form.double_check.isEnabled() and not form.double_check.isChecked()
+    form.name.setText("第1課")
+    form.parent_group.setCurrentIndex(form.parent_group.findData("第1班"))
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 4), dialog.status.text()
+    assert table.rows[-1]["attributes"]["DOUBLE_CHECK"] == 0
+    assert dialog.model.item(_names(dialog).index("　第1課"), at).text() == "（上: 第1班）"
+    _pick(dialog, "　第1課")
+    form = dialog.edit()
+    assert form.double_check_note.isVisibleTo(form) and "上のチーム「第1班」がオン" in form.double_check_note.text()
+    form.close()
+
+    # 第2班 turned on.
+    _pick(dialog, "第2班")
+    form = dialog.edit()
+    form.double_check.setChecked(True)
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.status.text().startswith("「第2班」を更新")), dialog.status.text()
+    assert next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第2班")["attributes"]["DOUBLE_CHECK"] == 1
+    assert dialog.model.item(_names(dialog).index("第2班"), at).text() == "する"
+    dialog.close()
+
+    # 依頼する人 edit teams but not their double check (shown, not changed).
+    other = RequestGroupDialog(p.context, lambda: dock.store, allows=lambda feature: feature != "request_groups.double_check")
+    other.show()
+    other.run()
+    assert wait_for(lambda: other.task is None and other.model.rowCount() == 4), other.status.text()
+    _pick(other, "第2班")
+    form = other.edit()
+    assert form.double_check.isVisibleTo(form) and not form.double_check.isEnabled() and form.double_check.isChecked()
+    assert form.double_check.toolTip() == "二重確認は撮像計画の担当が設定する"
+    form.note.setText("夜勤あり")
+    form._accept()
+    assert wait_for(lambda: other.task is None and other.status.text().startswith("「第2班」を更新")), other.status.text()
+    saved = next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第2班")["attributes"]
+    assert (saved["NOTE"], saved["DOUBLE_CHECK"]) == ("夜勤あり", 1)
+    other.close()

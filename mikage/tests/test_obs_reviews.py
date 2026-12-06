@@ -77,9 +77,14 @@ def mine_of(name):
 
 def test_the_settings_are_read_and_wrong_ones_told():
     problems: list[str] = []
-    c = review_table_of({"url": REVIEWS, "areaWhere": "CATEGORY_ID IN ('C1')", "clusterMeters": 2000, "skipRecorders": ["外部A"]},
+    c = review_table_of({"url": REVIEWS, "areaWhere": "CATEGORY_ID IN ('C1')", "clusterMeters": 2000, "skipKinds": ["車両"]},
                         problems, "r")
-    assert not problems and (c.area_where, c.cluster_m, c.buffer_m, c.skip_recorders) == ("CATEGORY_ID IN ('C1')", 2000.0, 500.0, ("外部A",))
+    assert not problems and (c.area_where, c.cluster_m, c.buffer_m, c.skip_kinds) == ("CATEGORY_ID IN ('C1')", 2000.0, 500.0, ("車両",))
+    # skipRecorders: no longer used (2026-12-07: the teams' 二重確認); told, the rest read.
+    c = review_table_of({"url": REVIEWS, "skipRecorders": ["外部A"]}, problems, "r")
+    assert c is not None and problems == ["r.skipRecorders は使わなくなった（2026-12-07 から、二重確認はチームごと: "
+                                          "撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"]
+    problems.clear()
     assert review_table_of({"url": REVIEWS, "clusterMeters": -1, "odd": 1}, problems, "r") is not None and len(problems) == 2
     problems.clear()
     observation_store_of({"url": OBS_URL, "reviews": OBS_URL}, problems, 0)
