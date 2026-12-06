@@ -1384,3 +1384,14 @@ tsudo「いい加減依頼グループの域を超えるので、呼称を変え
 - **レイヤーから取り込み**: 見出し「チーム」のほか、前の見出し「依頼グループ」も読む。
 - この文書の 45 までは、書いたときの呼び名（依頼グループ）のまま。
 
+## 48. チームの二重確認（2026-12-07）
+
+tsudo「今、2重確認さ、オプトアウトなんだけど、オプトインで、単位を依頼グループごとにして、所属する依頼グループが2重確認を設定している場合は確認フェーズで、無い場合は確認済みまで一気にってできる？」。観測記録の確認の流れ（[観測記録 ▸ 確認の流れ](features/observations.md#だれの記録を確認に回すかチームの二重確認)）で、だれの記録を確認に回すかをチームで決める。
+
+- **表**: `TBL_REQUEST_GROUP.DOUBLE_CHECK`（`SmallInteger`、1 で二重確認。空・0 はしない。`requestStores[].groupFields.doubleCheck`）。
+- **決まり**: 担当の完了のとき、記録した人の直接のチームとその上のチームのどれかが二重確認なら確認待ち、どれもしなければ（どのチームにも入っていなくても）そのまま確認済み。ポータルのグループにつないだチームは、自分以外の人をメンバーとみなす（安全側）。外部判読はいつも確認待ち。
+- **画面**: 「チーム…」の一覧に「二重確認」の列（「する」・「（上: 企画部）」・列がない表では「（全員）」）、入力に「観測記録を二重確認する」。変えられるのは撮像計画の担当（機能 `request_groups.double_check`）。ほかの人には見えるが変えられない。
+- **Esri**: `create_tables.py` をもう一度実行して `DOUBLE_CHECK` を足す。足すまでは今までどおり全員の記録を確認に回す（全員を確認済みにしてしまわない）。足したあとは、どのチームもオフなので、二重確認したいチームでオンにする。
+- **設定**: 観測記録の `reviews.skipRecorders`（確認しない記録者）は使わなくなった（書いてあると設定の注意に出る）。`skipKinds` はそのまま。
+
+実装: `core/request/groups.py`（`double_checks`・`double_checked_by`）、`core/obs/reviews.py`（`DoubleCheck`・`double_check_of`）、`core/obs/review_flow.py`（`submit_work` の `double_check`・`Submitted.sure`）、`ui/obs_dock/ownership.py`（`double_check_reader`・`double_check_hint`）、`ui/request_group_dialog.py`。

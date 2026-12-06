@@ -123,12 +123,16 @@ class ImportOutcome:
     parts_problem: str = ""
     #: 確認の流れ (submit_imported): the reviews put in the queue, and why some image's records could not be.
     queued: int = 0
+    #: Records made sure at once (their recorders' teams do not double-check, 2026-12-07).
+    sure: int = 0
     review_problem: str = ""
 
     def text(self) -> str:
         parts = [f"新規 {self.added} 件・更新 {self.updated} 件を保存"]
         if self.queued:
             parts.append(f"確認待ちに {self.queued} 件")
+        if self.sure:
+            parts.append(f"確認済み {self.sure} 件（二重確認なし）")
         if self.review_problem:
             parts.append(f"確認待ちにできない画像あり（{self.review_problem}）")
         if self.conflicts:
@@ -536,13 +540,14 @@ def apply(book: Any, planned: Sequence[Planned]) -> ImportOutcome:
 
 
 def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], bool],
-                    areas_for: Optional[Callable[[list], list]] = None) -> None:
+                    areas_for: Optional[Callable[[list], list]] = None, double_check: Any = None) -> None:
     """
     確認の流れ of an import (tsudo 2026-12-05: the dry run is its 点検): on
     each image recorded on, one's records 確認待ち and their 地域 in the
     queue at once, as 「点検して完了」 does (the image's records read first);
     its 担当 is 完了 after (assignment_bar.finish_imported). Nothing without
-    the store's reviews.
+    the store's reviews. `double_check` (reviews.Reviewing: core/request/groups.DoubleCheck): whose records
+    are reviewed, by their recorder's team (None: everyone's).
     """
     if getattr(book, "reviews", None) is None or not outcome.saved:
         return
@@ -551,8 +556,10 @@ def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], boo
         try:
             if getattr(book, "scoped", False):
                 book.fetch(RecordQuery(image_ids=(image_id,)))
-            outcome.queued += len(book.submit_work(image_id, name or image_id, mine, "一括取り込み（取り込み前の確認で点検）",
-                                                   areas_for) or [])
+            done = book.submit_work(image_id, name or image_id, mine, "一括取り込み（取り込み前の確認で点検）", areas_for,
+                                    double_check=double_check) or []
+            outcome.queued += len(done)
+            outcome.sure += getattr(done, "sure", 0)
         except Exception as error:  # noqa: BLE001 (told; its records stay 作業中, 完了 again from 「点検して完了」)
             outcome.review_problem = f"{name or image_id}: {getattr(error, 'message', '') or error}"
 

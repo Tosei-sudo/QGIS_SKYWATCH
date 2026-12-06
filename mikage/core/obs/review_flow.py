@@ -20,8 +20,16 @@ from .assignments import same_person
 from .flows import now_ms
 from .model import Observation
 from .reviews import (
-    DONE, RETURNED, REVIEWING, WAITING, WORKING, Review, joined_note, new_review, read_changed, unit_areas, virtual_areas,
+    DONE, RETURNED, REVIEWING, WAITING, WORKING, Review, Reviewing, joined_note, new_review, read_changed, unit_areas, virtual_areas,
 )
+
+
+class Submitted(list):
+    """The reviews a 完了 put in the queue, and how many of the records it made sure at once (`sure`: 二重確認なし)."""
+
+    def __init__(self, reviews: Iterable[Review] = (), sure: int = 0):
+        super().__init__(reviews)
+        self.sure = sure
 
 
 def taken_over(o: Observation, mine: Callable[[str], bool], held: Optional[Sequence[str]]) -> bool:
@@ -113,15 +121,23 @@ class ReviewFlowPart:
 
     def submit_work(self, image_id: str, image_name: str, mine: Callable[[str], bool], check_notes: str = "",
                     areas_for: Optional[Callable[[list], list]] = None,
-                    holders: Optional[Callable[[], Iterable[str]]] = None) -> Optional[list[Review]]:
+                    holders: Optional[Callable[[], Iterable[str]]] = None,
+                    double_check: Optional[Reviewing] = None) -> Optional[Submitted]:
         """
         A 担当's 完了 (点検 passed): one's records on the image 作業中 (or sent
-        back) 確認待ち (確認済み those left out of reviewing), then, for each
-        地域 they are in, a review in the queue once nobody's records there are
-        作業中 (joined to one waiting there). `areas_for(points)`: the named
-        areas of `areaWhere` around them. The reviews written; None when the
-        records are not reviewed. Raises when a write fails (the 担当 is then
-        not 完了: done again, nothing is put twice).
+        back) 確認待ち (確認済み those left out of reviewing: `skipKinds`, and
+        those whose recorder no team double-checks, `double_check`; None:
+        everyone is), then, for each 地域 they are in, a review in the queue
+        once nobody's records there wait to be reviewed while 作業中 (joined to
+        one waiting there). `areas_for(points)`: the named areas of
+        `areaWhere` around them. The reviews written, with how many records
+        were made sure at once (Submitted.sure); None when the records are not
+        reviewed. Raises when a write fails (the 担当 is then not 完了: done
+        again, nothing is put twice).
+
+        Records 確認待ち that no review waiting or being looked at holds (their
+        地域 waited for someone, whose own records then were not reviewed) go
+        in the queue too.
 
         One's records are also the 作業中 ones nobody else works on any more
         (taken_over): changed last by oneself, or of a 担当 handed to one
@@ -136,15 +152,33 @@ class ReviewFlowPart:
             here = [o for o in self.records if o.image_id == image_id and o.deleted_at is None]
         held = list(holders()) if holders is not None else None
         own = [o for o in here if (o.review_state in (WORKING, RETURNED) and mine(o.recorded_by)) or taken_over(o, mine, held)]
-        states = {o.id: DONE if config.skips(o) else WAITING for o in own}
+        people: dict[str, bool] = {}
+
+        def double_checked(o: Observation) -> bool:
+            """Whether the recorder's records are reviewed (asked once a name)."""
+            name = (o.recorded_by or "").strip()
+            if double_check is None:
+                return True
+            if name not in people:
+                people[name] = double_check.reviews(name)
+            return people[name]
+
+        states = {o.id: DONE if config.skips(o) or not double_checked(o) else WAITING for o in own}
         self._set_states(states)
         here = [replace(o, review_state=states.get(o.id, o.review_state)) for o in here]
-        reviewed = [o for o in here if not config.skips(o) and o.review_state in (WORKING, WAITING)]
+        # The records to be reviewed: waiting, or 作業中 and to wait at their 完了 (a 地域 waits for them).
+        reviewed = [o for o in here if not config.skips(o) and (o.review_state == WAITING or
+                                                                 (o.review_state == WORKING and double_checked(o)))]
         sent = {o.id for o in own if states[o.id] == WAITING}
-        if not sent:
-            return []
+        sure = sum(1 for o in own if states[o.id] == DONE)
+        if not sent and not any(o.review_state == WAITING for o in reviewed):
+            return Submitted(sure=sure)
         existing = store.of_image(image_id)
         gone = superseded(existing)
+        held_by_reviews = {i for r in existing if r.state in (WAITING, REVIEWING) for i in r.record_ids}
+        sent |= {o.id for o in reviewed if o.review_state == WAITING and o.id not in held_by_reviews}
+        if not sent:
+            return Submitted(sure=sure)
         # Records of a 地域 being looked at are left to its review.
         taken = {i for r in existing if r.state == REVIEWING for i in r.record_ids}
         reviewed = [o for o in reviewed if o.id not in taken]
@@ -176,7 +210,7 @@ class ReviewFlowPart:
             out.append(r)
         if out:
             store.save(out)
-        return out
+        return Submitted(out, sure=sure)
 
     # ---- the reviewer ---------------------------------------------------------------------------------
 

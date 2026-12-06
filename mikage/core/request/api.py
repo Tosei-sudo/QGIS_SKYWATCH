@@ -33,7 +33,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         ancestors, below, check_group, children_of, depths, direct, find as find_group, first_group, listed, load_groups, matches,
         MEMBERS_MAX, members_text, MINE, mine, move_in_tree, NAME_MAX as GROUP_NAME_MAX, NO_GROUP, NOTE_MAX as GROUP_NOTE_MAX,
         offered, order_changes, read_groups, rename_parents, RequestGroup, same, shown_mine, tree as group_tree, users_of, widen,
-        approvers, coordinated, coordinates, needs_approval, own_choices,
+        approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
     )
     from .last import remembered, with_remembered
     from .linking import unit_key
@@ -106,7 +106,7 @@ __all__ = [
     "companions", "conditions_changed", "conditions_of", "convert_priority", "coordinated", "coordinates", "count_history",
     "cover_text", "daily_time_text", "day_bounds", "DAY_CHOICES", "day_counts", "day_passes", "DayPlan", "DAYS",
     "deadline_text", "DECISIONS", "DECLINED", "DEFAULT_REQUEST_FIELDS", "delete_history_rows", "delete_request", "delete_shots",
-    "depths", "direct", "encoded", "field_roles", "files_of", "find_group", "find_images", "find_passes", "first_group",
+    "depths", "direct", "DoubleCheck", "double_check_of", "double_checked_by", "double_checks", "encoded", "field_roles", "files_of", "find_group", "find_images", "find_passes", "first_group",
     "Follow", "follow_and_save", "follow_area", "follow_areas", "FOLLOW_CHANGED", "FOLLOW_HOLD", "FOLLOW_KEPT", "FOLLOW_REDO",
     "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "gap_text", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",

@@ -80,6 +80,8 @@ FEATURES: dict[str, frozenset] = {
     "request_groups.edit": frozenset({REQUEST, PLAN}),
     #: 依頼グループのまとめ役 (撮像依頼の承認制, 2026-12-05: who approve a group's requests): set by those who plan.
     "request_groups.coordinators": frozenset({PLAN}),
+    #: チームの「観測記録を二重確認する」 (2026-12-07, opt-in): set by those who plan, as まとめ役.
+    "request_groups.double_check": frozenset({PLAN}),
     #: 依頼の承認 (the まとめ役's list of requests waiting; whether one is まとめ役 is the group's, not a role).
     "依頼の承認…": frozenset({REQUEST, PLAN}),
     #: 見通し: 開口部と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).

@@ -388,7 +388,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "parent": "PARENT_GROUP",
    "portalGroup": "PORTAL_GROUP",
    "coordinatorGroup": "COORDINATOR_GROUP",
-   "coordinators": "COORDINATORS"
+   "coordinators": "COORDINATORS",
+   "doubleCheck": "DOUBLE_CHECK"
   },
   "requestShots": {
    "shotId": "SHOT_ID",
@@ -2684,7 +2685,7 @@ const SPEC = [
           T("areaWhere", "確認の単位にする地名（areaWhere）", { ph: "KIND IN ('港', '飛行場')", help: "地名のレイヤーへの SQL の条件。既定はすべての地名" }),
           N("clusterMeters", "地名の外の記録を寄せる距離（m）", { min: 0, max: 100000, ph: "3000", help: "地名の外の記録を、この距離で仮想の地域にまとめる" }),
           N("bufferMeters", "仮想の地域を広げる幅（m）", { min: 0, max: 100000, ph: "500" }),
-          L("skipKinds", "確認しない大分類", { ph: "車両, 雲" }), L("skipRecorders", "確認しない記録者", { ph: "ai-bot" })] }),
+          L("skipKinds", "確認しない大分類", { ph: "車両, 雲" })] }),
         TZ, STZ]) },
     { key: "localObservations", label: "ローカルの観測記録", doc: "観測記録", help: "false でローカルの GeoPackage を保存先にしない（observationStores だけ）。",
       field: B("localObservations", "ローカルを使う", { help: "既定 true" }) },

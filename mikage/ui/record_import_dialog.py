@@ -317,9 +317,12 @@ class RecordImportDialog(QDialog):
         names = self.dock.my_names()
         areas_for = self.dock.review_areas_for(book) if book is not None and book.reviews is not None else None
 
+        double_check = self.dock.double_check_reader(book)
+
         def run(b):
             outcome = ri.apply(b, planned)
-            ri.submit_imported(b, outcome, lambda n: is_mine(n, names), areas_for)
+            ri.submit_imported(b, outcome, lambda n: is_mine(n, names), areas_for,
+                               double_check() if double_check is not None else None)
             return outcome
 
         result = self.dock.do(self.tr("観測記録の一括取り込み"), run, after, watch=True, failed=failed)

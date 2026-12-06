@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence, Union
 
 from .. import portal_groups
@@ -71,6 +71,8 @@ DEFAULT_GROUP_FIELDS: dict[str, str] = {
     "name": "GROUP_NAME", "users": "MEMBERS", "order": "SORT_ORDER", "active": "ACTIVE", "note": "NOTE",
     "parent": "PARENT_GROUP", "portalGroup": "PORTAL_GROUP",
     "coordinatorGroup": "COORDINATOR_GROUP", "coordinators": "COORDINATORS",
+    # 2026-12-07: 観測記録の二重確認 for the team's people (1 / 0; opt-in, core/obs/reviews.double_checked).
+    "doubleCheck": "DOUBLE_CHECK",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None
@@ -106,6 +108,9 @@ class RequestGroup:
     #: まとめ役 (who approve its requests): the portal group whose members they are (its id), or else the user names.
     coordinator_group: str = ""
     coordinators: tuple = ()
+    #: 観測記録の二重確認 (2026-12-07, opt-in): its people's records (and those of the teams under it) go to 確認待ち at
+    #: 担当の完了; without it, anywhere above too, they are 確認済み at once.
+    double_check: bool = False
 
     @property
     def linked(self) -> bool:
@@ -162,6 +167,15 @@ def _active(v: Any) -> bool:
     return not re.fullmatch(r"(0|false|no|off|いいえ|無効|停止)", _text(v), re.IGNORECASE)
 
 
+def _flag(v: Any) -> bool:
+    """A 0 / 1 column (DOUBLE_CHECK): on for 1 (or yes, はい…); empty or 0 off."""
+    if v is None or v == "" or v is False:
+        return False
+    if v is True or (is_number(v) and not isinstance(v, str)):
+        return bool(v)
+    return bool(re.fullmatch(r"(1|true|yes|on|はい|する|有効)", _text(v), re.IGNORECASE))
+
+
 def group_of(a: dict, f: dict, oid: str = "") -> Optional[RequestGroup]:
     """The group of a row's attributes (by the table's names; `oid`: the object id's); None without a name."""
     name = _text(a.get(f["name"]))
@@ -180,7 +194,8 @@ def group_of(a: dict, f: dict, oid: str = "") -> Optional[RequestGroup]:
                         object_ids=(int(object_id),) if is_number(object_id) else (),
                         parent=_text(a.get(f.get("parent") or "")), portal_group=_text(a.get(f.get("portalGroup") or "")),
                         coordinator_group=_text(a.get(f.get("coordinatorGroup") or "")),
-                        coordinators=users_of(a.get(f.get("coordinators") or "")))
+                        coordinators=users_of(a.get(f.get("coordinators") or "")),
+                        double_check=_flag(a.get(f.get("doubleCheck") or "")))
 
 
 def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup]:
@@ -201,7 +216,8 @@ def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup
             out[key] = RequestGroup(first.name, users, first.order, first.active or g.active, first.note or g.note,
                                     first.object_ids + g.object_ids, first.parent or g.parent, first.portal_group or g.portal_group,
                                     first.coordinator_group or g.coordinator_group,
-                                    first.coordinators + tuple(u for u in g.coordinators if not any(same(u, x) for x in first.coordinators)))
+                                    first.coordinators + tuple(u for u in g.coordinators if not any(same(u, x) for x in first.coordinators)),
+                                    first.double_check or g.double_check)
         else:
             out[key] = g
     return sorted(out.values(), key=lambda g: (g.order is None, g.order or 0, g.name.casefold()))
@@ -338,6 +354,47 @@ def shown_mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
     for n in direct(groups, user):
         names += [b for b in below(groups, n) if not any(same(b, x) for x in names)]
     return [g.name for g in groups if any(same(g.name, n) for n in names)]
+
+
+def double_checks(groups: Sequence[RequestGroup], name: str) -> str:
+    """
+    The team that makes the people of team `name` double-checked (観測記録の
+    二重確認, 2026-12-07): itself when 二重確認 is on there, else the
+    nearest above with it on; "" when none is.
+    """
+    g = find(groups, name)
+    if g is None:
+        return ""
+    if g.double_check:
+        return g.name
+    for above in ancestors(groups, g.name):
+        a = find(groups, above)
+        if a is not None and a.double_check:
+            return a.name
+    return ""
+
+
+def double_checked_by(groups: Sequence[RequestGroup], user: str, is_me: Callable[[str], bool] = lambda _u: False,
+                      portal_known: bool = True) -> str:
+    """
+    Why a user's records are double-checked (tsudo 2026-12-07 「所属する依頼
+    グループが2重確認を設定している場合は確認フェーズで、無い場合は確認済み
+    まで一気に」): the team with 二重確認 on that makes them so (one of
+    theirs, or above one of theirs); "" when none does. A team linked to a
+    portal group knows only the signed-in person (`is_me`, their portal
+    groups read: `portal_known`): for anyone else there, or before the portal
+    is read, it counts as theirs (the safe side: reviewed).
+    """
+    for g in groups:
+        by = double_checks(groups, g.name)
+        if not by:
+            continue
+        if g.linked:
+            if not (is_me(user) and portal_known) or g.has(user):
+                return by
+        elif g.has(user):
+            return by
+    return ""
 
 
 def approvers(groups: Sequence[RequestGroup], name: str) -> list[str]:
@@ -526,14 +583,14 @@ def group_attributes(g: RequestGroup, fields: dict, types: dict, lengths: dict) 
     values = {"name": g.name.strip(), "users": members_text(g.users) or None, "order": g.order,
               "active": g.active, "note": g.note.strip() or None, "parent": g.parent.strip() or None,
               "portalGroup": g.portal_group.strip() or None, "coordinatorGroup": g.coordinator_group.strip() or None,
-              "coordinators": members_text(g.coordinators) or None}
+              "coordinators": members_text(g.coordinators) or None, "doubleCheck": g.double_check}
     out = {}
     for role, v in values.items():
         name = fields.get(role)
         if not name or name not in types:
             continue
         t = types[name]
-        if role == "active":
+        if role in ("active", "doubleCheck"):
             v = ("1" if v else "0") if t == "esriFieldTypeString" else (1 if v else 0)
         elif role == "order" and v is not None and "Integer" in (t or ""):
             v = int(round(v))
@@ -567,7 +624,8 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
     g = replace(g, name=g.name.strip(), note=g.note.strip(), parent=g.parent.strip(), portal_group=g.portal_group.strip(),
                 coordinator_group=g.coordinator_group.strip())
     missing = [fields.get(role) or role for role, value in (("parent", g.parent), ("portalGroup", g.portal_group),
-                                                            ("coordinatorGroup", g.coordinator_group), ("coordinators", g.coordinators))
+                                                            ("coordinatorGroup", g.coordinator_group), ("coordinators", g.coordinators),
+                                                            ("doubleCheck", g.double_check))
                if value and fields.get(role) not in info.field_types]
     if missing:
         raise ValueError(f"チームの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
@@ -721,3 +779,51 @@ def rename_requests(client: EsriClient, store: RequestStoreConfig, token: Option
         return BulkResult()
     requests = [r for r in load_requests(client, store, token, canceled) if same(r.group, old)]
     return apply_change(client, store, token, requests, RequestChange(group=new.strip()), now, canceled)
+
+
+@dataclass(frozen=True)
+class DoubleCheck:
+    """
+    Whose records are reviewed at their 完了 (観測記録の二重確認, tsudo
+    2026-12-07): the people of a team with 二重確認 on, or under one
+    (double_checked_by). `teams` None: everyone (no teams
+    table, no DOUBLE_CHECK column, or it could not be read: as before).
+    `is_me`: whether a user name is the signed-in person's (whose portal
+    groups are known when `portal_known`).
+    """
+    teams: Optional[tuple] = None
+    is_me: Callable[[str], bool] = field(default=lambda _u: False, compare=False)
+    portal_known: bool = True
+    #: Why everyone is (no table, no column, not read); "" when the teams decide.
+    note: str = ""
+
+    def by(self, recorder: str) -> str:
+        """The team that makes `recorder` reviewed ("" none; 「すべて」 when everyone is)."""
+        if self.teams is None:
+            return "すべて"
+        return double_checked_by(self.teams, recorder or "", self.is_me, self.portal_known)
+
+    def reviews(self, recorder: str) -> bool:
+        return bool(self.by(recorder))
+
+
+def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[[str], bool] = lambda _u: False,
+                    cancelled=None) -> DoubleCheck:
+    """
+    The teams' 二重確認 as the table has it now (read: run in a task): the
+    teams table of the first 撮像依頼 store with one. Everyone reviewed when
+    there is none, it has no DOUBLE_CHECK, or it cannot be read.
+    """
+    store = next((s for s in request_stores if getattr(s, "groups", None)), None)
+    if store is None:
+        return DoubleCheck(note="チームの表なし（全員を確認に回す）")
+    name = store.group_fields.get("doubleCheck") or ""
+    try:
+        have = set(client.layer(store.groups, None, refresh=True).field_types)
+        if not name or name not in have:
+            return DoubleCheck(note=f"チームの表に {name or 'DOUBLE_CHECK'} がない（全員を確認に回す）")
+        teams = load_groups(client, store.groups, store.group_fields, None, cancelled)
+    except Exception as error:  # noqa: BLE001 (the safe side: reviewed)
+        return DoubleCheck(note=f"チームの表を読めない（全員を確認に回す）: {error}")
+    portal = portal_groups.portal_of(store.groups)
+    return DoubleCheck(teams=tuple(teams), is_me=is_me, portal_known=portal is None or portal_groups.read_at(portal) is not None)

@@ -12,8 +12,14 @@ A record's state (REVIEW_STATE):
   an image one holds).
 - 確認待ち: its recorder's 担当 完了 (点検 passed), waiting for a reviewer.
 - 差し戻し: sent back by the reviewer, to be put right.
-- 確認済み: looked over (or left out of reviewing: `skipKinds`,
-  `skipRecorders`, the records from before: empty).
+- 確認済み: looked over (or left out of reviewing: `skipKinds`, a recorder
+  whose teams do not double-check, the records from before: empty).
+
+Who is reviewed (tsudo 2026-12-07, opt-in): the people of a team (チーム,
+TBL_REQUEST_GROUP) with 二重確認 (DOUBLE_CHECK) on, or under one with it on.
+Everyone else's records are 確認済み at their 完了 (DoubleCheck,
+double_check_of). Without the teams table, without its column, or when it
+cannot be read: everyone is reviewed, as before. 外部判読 always is.
 
 A review (one row) is an image × 地域 once everyone who recorded there is
 完了: only the image at hand is reviewed (tsudo 2026-12-05). The 地域 is the
@@ -40,7 +46,7 @@ import json
 import math
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Iterable, Optional, Protocol, Sequence
 
 from ..util import is_number, is_record
 from .geo import get_distance
@@ -123,20 +129,31 @@ class ReviewConfig:
     area_where: str = ""
     cluster_m: float = CLUSTER_M
     buffer_m: float = BUFFER_M
-    #: Records left out of reviewing (sure at 完了): of these 大分類, or by these people.
+    #: Records left out of reviewing (sure at 完了): of these 大分類. (Who is reviewed: the teams' 二重確認, DoubleCheck;
+    #: `skipRecorders` is no longer used, 2026-12-07.)
     skip_kinds: tuple[str, ...] = ()
-    skip_recorders: tuple[str, ...] = ()
 
     def skips(self, o: Observation) -> bool:
         p = path_of(o.kind)
-        return bool((p and p[0] in self.skip_kinds) or (o.recorded_by or "").strip() in self.skip_recorders)
+        return bool(p and p[0] in self.skip_kinds)
 
 
-_KEYS = ("url", "fields", "areaWhere", "clusterMeters", "bufferMeters", "skipKinds", "skipRecorders")
+_KEYS = ("url", "fields", "areaWhere", "clusterMeters", "bufferMeters", "skipKinds")
+#: Keys no longer used: told, not refused.
+_GONE = {"skipRecorders": "使わなくなった（2026-12-07 から、二重確認はチームごと: 撮像依頼 ▸ チーム… の「観測記録を二重確認する」）"}
+
+
+class Reviewing(Protocol):
+    """
+    Whose records are reviewed at their 完了 (観測記録の二重確認, tsudo
+    2026-12-07): core/request/groups.DoubleCheck, read from the teams table.
+    """
+
+    def reviews(self, recorder: str) -> bool: ...
 
 
 def review_table_of(value: Any, problems: list[str], at: str) -> Optional[ReviewConfig]:
-    """A store's `reviews` (`URL` or `{url, fields, areaWhere, clusterMeters, bufferMeters, skipKinds, skipRecorders}`)."""
+    """A store's `reviews` (`URL` or `{url, fields, areaWhere, clusterMeters, bufferMeters, skipKinds}`)."""
     from .taxonomy import _table_of
 
     table = _table_of(value, DEFAULT_REVIEW_FIELDS, problems, at)
@@ -144,7 +161,9 @@ def review_table_of(value: Any, problems: list[str], at: str) -> Optional[Review
         return None
     v = value if is_record(value) else {}
     for k in v:
-        if k not in _KEYS:
+        if k in _GONE:
+            problems.append(f"{at}.{k} は{_GONE[k]}")
+        elif k not in _KEYS:
             problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
     where = v.get("areaWhere", "")
     if not isinstance(where, str):
@@ -166,7 +185,7 @@ def review_table_of(value: Any, problems: list[str], at: str) -> Optional[Review
         return tuple(s.strip() for s in x if s.strip())
 
     return ReviewConfig(url=table[0], fields=table[1], area_where=where.strip(), cluster_m=metres("clusterMeters", CLUSTER_M),
-                        buffer_m=metres("bufferMeters", BUFFER_M), skip_kinds=names("skipKinds"), skip_recorders=names("skipRecorders"))
+                        buffer_m=metres("bufferMeters", BUFFER_M), skip_kinds=names("skipKinds"))
 
 
 @dataclass

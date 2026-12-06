@@ -242,3 +242,39 @@ def test_who_holds_an_image_is_read_again_for_the_completion(bare, tmp_path):
     work.add({"IMAGE_ID": "IMG2", "IMAGE_NAME": "IMG2", "ASSIGNEE": "佐藤", "STATUS": "作業中", "TAKEN_AT": 3})
     holders = dock.assignment_bar.holders_now("IMG1")
     assert holders() == ["鈴木"]
+
+
+TEAMS = "https://example.com/arcgis/rest/services/Req/FeatureServer/2"
+
+
+def test_completing_follows_the_teams_double_check(bare, tmp_path):
+    # 観測記録の二重確認 (tsudo 2026-12-07): opt-in by team; without it the records are sure at 完了, no review.
+    p, iface, dock, _ = bare
+    records, reviews, work, fake = _setup(p, dock, tmp_path, requestStores=[
+        {"label": "撮像依頼", "url": "https://example.com/arcgis/rest/services/Req/FeatureServer/0", "groups": TEAMS}])
+    teams = fake.add_layer(TEAMS, FakeLayer({"GROUP_NAME": S, "MEMBERS": S, "PARENT_GROUP": S,
+                                             "DOUBLE_CHECK": "esriFieldTypeSmallInteger"}, ""))
+    teams.add({"GROUP_NAME": "企画部", "DOUBLE_CHECK": 0})
+    teams.add({"GROUP_NAME": "第1課", "MEMBERS": "田中", "PARENT_GROUP": "企画部", "DOUBLE_CHECK": 0})
+    bar = dock.assignment_bar
+    dock.set_active(True)
+    assert wait_for(lambda: any(r["attributes"]["ASSIGNEE"] == "田中" for r in work.rows) and bar.check_button.isVisible())
+    # The hint says where the records go (read in a task, the row told).
+    bar.render()
+    assert wait_for(lambda: "そのまま確認済み" in bar.check_button.toolTip()), bar.check_button.toolTip()
+    o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    bar.check_button.click()
+    assert wait_for(lambda: work.rows[0]["attributes"]["STATUS"] == "完了"), dock.status.text()
+    assert _state(records, o.id) == DONE and not reviews.rows
+    assert "確認済み 1 件（二重確認なし）" in dock.status.text() and "確認待ち" not in dock.status.text()
+
+    # The team above double-checks: 確認待ち (read again at the 完了).
+    teams.rows[0]["attributes"]["DOUBLE_CHECK"] = 1
+    work.rows[0]["attributes"]["STATUS"] = "作業中"
+    bar.reload()
+    assert wait_for(lambda: bar.check_button.isVisible())
+    o2 = dock.book.add(139.71, 35.61, object="むらさめ", kind="船舶", activity="停泊")
+    bar.check_button.click()
+    assert wait_for(lambda: work.rows[0]["attributes"]["STATUS"] == "完了" and len(reviews.rows) == 1), dock.status.text()
+    assert _state(records, o2.id) == WAITING and "確認待ちに 1 件" in dock.status.text()
+    assert "チーム「企画部」が二重確認" in dock.double_check_hint()
