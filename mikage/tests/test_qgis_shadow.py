@@ -3,6 +3,8 @@ The dock 「影から高さ」 in QGIS: the Sun read from the image under the fo
 (its metadata, else its time and the place), clicks on the map, the snap
 onto the shadow's direction and the heights as a layer.
 """
+import time
+
 import pytest
 
 qgis_core = pytest.importorskip("qgis.core")
@@ -92,8 +94,10 @@ def test_the_sun_from_the_metadata_snaps_the_tip_and_gives_the_height(plugin, tm
 
 def test_the_sun_from_the_time_in_the_file_name_and_typed_by_hand(plugin, tmp_path):
     p, iface = plugin
-    # 2024-06-21 12:00 local (JST in the container's zone or not): only the time's origin is checked closely.
-    layer, to_map = add(iface, tiff(tmp_path / "S2A_20240621T030000_x.tif"))
+    # 2024-06-21T03:00Z (noon in Tokyo) written in this PC's time, as a file name's time is read: the Sun is up whatever
+    # the PC's zone (a fixed 「T030000」 was night on a JST PC); only the time's origin is checked closely.
+    name = time.strftime("S2A_%Y%m%dT%H%M%S_x.tif", time.localtime(1718938800))
+    layer, to_map = add(iface, tiff(tmp_path / name))
     dock = p.api.shadow_height
     dock.toggleViewAction().trigger()
     # Not the active layer: the image under the foot.
