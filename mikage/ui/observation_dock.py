@@ -66,6 +66,7 @@ from .obs_dock.images import ImagesPart
 from .obs_dock.lineup import LineupPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
+from .obs_dock.outside import OutsidePart
 from .obs_dock.building import BuildingPart
 from .obs_dock.organization import OrganizationPart
 from .obs_dock.form import FormPart
@@ -81,7 +82,7 @@ from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 

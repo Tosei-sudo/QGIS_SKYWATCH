@@ -261,10 +261,20 @@ class ScenePainter:
                 self._cross(painter, self.to_pixel(*p))
             if s.placed:
                 painter.setPen(QPen(QColor("#e11d48"), 2 * k))
-                painter.drawLine(first, self.to_pixel(*s.placed[0]))
+                front = self.to_pixel(*s.placed[0])
+                painter.drawLine(first, front)
+                # The front (tsudo 2026-12-06, a pen's loop gives only the long side's line): an arrow past it, as records have.
+                angle = math.atan2(front.y() - first.y(), front.x() - first.x())
+                size = 9 * k
+                tip = QPointF(front.x() + math.cos(angle) * size, front.y() + math.sin(angle) * size)
+                left = QPointF(front.x() + math.cos(angle + 2.4) * size, front.y() + math.sin(angle + 2.4) * size)
+                right = QPointF(front.x() + math.cos(angle - 2.4) * size, front.y() + math.sin(angle - 2.4) * size)
+                painter.setPen(QPen(QColor("white"), 1.5 * k))
+                painter.setBrush(QBrush(QColor("#e11d48")))
+                painter.drawPolygon(QPolygonF([tip, left, right]))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
                 if s.rubber_label:
-                    at = self.to_pixel(*s.placed[0])
-                    _halo_text(painter, QPointF(at.x(), at.y() - 14 * k), s.rubber_label, "#111111", self._bold)
+                    _halo_text(painter, QPointF(front.x(), front.y() - 14 * k), s.rubber_label, "#111111", self._bold)
             elif s.cursor:
                 cursor = self.to_pixel(*s.cursor)
                 painter.setPen(QPen(QColor("white"), 5 * k))

@@ -55,7 +55,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         settings_for,
     )
     from .flows import (
-        CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, now_ms, outline_of, side_points, two_point,
+        CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, Measure, now_ms, outline_of, side_points, two_point,
     )
     from .geo import bearing, get_distance, km_text
     from .glossary import Glossary, load_glossary, NO_GLOSSARY, Suggestion, Variant
@@ -612,7 +612,7 @@ __all__ = [
     "heading_text", "image_time", "is_local_photo", "is_mine", "items_of", "joined_image", "js_round", "KIND", "kind_of",
     "km_text", "Layout", "level_name", "ListedImage", "living", "load_geofences", "load_glossary", "load_named_areas",
     "load_satellite_choices", "LOCAL_LABEL", "local_time", "LocalAreaStore", "LocalObservationStore", "LocalPhotoStore", "LogRow",
-    "MatchCandidate", "Member", "MemberHit", "member_index", "member_names", "member_photos_at", "member_specs_at", "merged", "Moment", "MOST", "my_names", "name_label_of", "nest", "NO_CHOICES",
+    "MatchCandidate", "Measure", "Member", "MemberHit", "member_index", "member_names", "member_photos_at", "member_specs_at", "merged", "Moment", "MOST", "my_names", "name_label_of", "nest", "NO_CHOICES",
     "NO_GLOSSARY", "now_ms", "ObjectFlow", "Observation", "observation_layers", "ObservationApi", "ObservationBook",
     "ObservationLayer", "observations_csv", "ObservedImage", "OfflineAreaStore", "OrgScope", "org_scope", "orgs_with_classes", "classes_up", "OfflineObservationStore", "OutboxDrafts",
     "outline_of", "parse_time", "path_of", "photo_url", "photos_at", "place_cache", "PLACE_SOURCES", "points_of", "poll_log",
