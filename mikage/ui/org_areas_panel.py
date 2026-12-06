@@ -71,7 +71,7 @@ WAYS = ((BY_CATEGORY, "カテゴリー別"), (BY_PARENT, "上位の地域別"), 
 #: 用途 shown: the areas of interest (関心地域・両方), the place names (地名・両方) or all.
 SHOW_INTEREST, SHOW_PLACE, SHOW_ALL = "interest", "place", "all"
 SHOWS = ((SHOW_INTEREST, "関心地域"), (SHOW_PLACE, "地名"), (SHOW_ALL, "すべて"))
-COLUMNS = ("名前", "管理番号", "用途", "カテゴリー", "国", "種類", "担当グループ", "重要度", "依頼", "更新日時")
+COLUMNS = ("名前", "管理番号", "用途", "カテゴリー", "国", "種類", "担当チーム", "重要度", "依頼", "更新日時")
 _REQUESTS = COLUMNS.index("依頼")
 USE_TIPS = {USE_PLACE: "地名だけ（通報・観測記録の場所の名前。関心地域の一覧やカードには出ない）",
             USE_INTEREST: "関心地域だけ（新着画像のカードと地図に出る。通報・観測記録の場所の名前には使わない）",
@@ -176,7 +176,7 @@ class OrgAreasPanel(QWidget):
             ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
              self._new_mode, True),
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
-            ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・依頼グループ・"
+            ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・チーム・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
             ("lists", self.tr("管理番号リストに追加…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）を管理番号リストに追加"
                                                          "（画像カタログの範囲「管理番号リスト」で検索）"), self.add_chosen_to_list, False),
@@ -303,7 +303,7 @@ class OrgAreasPanel(QWidget):
         row("country", "国", country_row, self.tr("国コード（国のレイヤーの COUNTRY_CODE）。1 地域に 1 つ"))
         self.parent_area = row("parent", "上位の地域", QComboBox(), self.tr("この地域を含む地域（その管理番号を入れる）。一覧の「上位の地域別」の木になる"))
         self.parent_area.setEditable(True)
-        self.owner_group = row("ownerGroup", "担当グループ", QComboBox(), self.tr("この地域を受け持つ依頼グループ（地域から撮像依頼を出すときの既定）"))
+        self.owner_group = row("ownerGroup", "担当チーム", QComboBox(), self.tr("この地域を受け持つチーム（地域から撮像依頼を出すときの既定）"))
         self.owner_group.setEditable(True)
         self.priority = row("priority", "重要度", QSpinBox(), self.tr("1（最も高い）〜1000。空なら依頼の既定と同じ 500"))
         self.priority.setRange(0, PRIORITY_MAX)
@@ -701,7 +701,7 @@ class OrgAreasPanel(QWidget):
             self.group_names = list(names)
             self._fill_choices()
 
-        run_task(self.tr("依頼グループの取得"), work, done, lambda _m: None)
+        run_task(self.tr("チームの取得"), work, done, lambda _m: None)
 
     # ---- the list ------------------------------------------------------------------------------
 

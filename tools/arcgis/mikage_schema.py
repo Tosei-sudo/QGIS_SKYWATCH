@@ -109,7 +109,7 @@ TABLES = (
         F("REQ_NAME", "名称", "TEXT", 255, "name"),
         F("MANAGEMENT_NO", "管理番号", "TEXT", 255, "managementNo"),
         F("IDENTIFICATION_NO", "識別番号", "TEXT", 255, "identificationNo"),
-        F("REQUEST_GROUP", "依頼グループ", "TEXT", 255, "group"),
+        F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
         F("CATEGORY", "区分", "TEXT", 16, "category"),
         F("ACHIEVE", "達成条件", "TEXT", 16, "achieve"),
         F("START_AT", "開始", "DATE", None, "start"),
@@ -157,7 +157,7 @@ TABLES = (
         F("REQ_NAME", "名称", "TEXT", 255, "name"),
         F("MANAGEMENT_NO", "管理番号", "TEXT", 255, "managementNo"),
         F("REQUESTER", "依頼者", "TEXT", 255, "requester"),
-        F("REQUEST_GROUP", "依頼グループ", "TEXT", 255, "group"),
+        F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
         F("SYSTEM", "システム", "TEXT", 255, "system"),
         F("SATELLITE", "衛星", "TEXT", 255, "satellite"),
         F("PRIORITY_OUT", "出力優先度", "TEXT", 64, "priority"),
@@ -292,7 +292,7 @@ TABLES = (
         F("COUNTRY_CODE", "国", "TEXT", 8, "country"),
         F("CATEGORY_ID", "カテゴリー", "TEXT", 64, "category"),
         F("PARENT_ID", "上位の管理番号", "TEXT", 255, "parent"),
-        F("OWNER_GROUP", "担当グループ", "TEXT", 255, "ownerGroup"),
+        F("OWNER_GROUP", "担当チーム", "TEXT", 255, "ownerGroup"),
         F("PRIORITY", "重要度", "LONG", None, "priority"),
         F("COLOR", "色", "TEXT", 32, "color"),
         F("NOTE", "メモ", "TEXT", 4000, "note"),
@@ -389,14 +389,14 @@ TABLES = (
         F("ACTIVE", "有効", "SHORT", None, "active"),
     )),
     # 一覧の最後に足した（既に公開したサービスのレイヤー番号を変えないため）。
-    Table("TBL_REQUEST_GROUP", "依頼グループ", None, writable=True, setting="requestStores[].groups", fields=(
-        F("GROUP_NAME", "グループ名", "TEXT", 255, "name"),
+    Table("TBL_REQUEST_GROUP", "チーム", None, writable=True, setting="requestStores[].groups", fields=(
+        F("GROUP_NAME", "チーム名", "TEXT", 255, "name"),
         F("MEMBERS", "メンバー", "TEXT", 4000, "users"),
         F("SORT_ORDER", "表示順", "LONG", None, "order"),
         F("ACTIVE", "有効", "SHORT", None, "active"),
         F("NOTE", "メモ", "TEXT", 1000, "note"),
         # 2026-12-05 に追加（撮像依頼の承認制）: 上のグループ（部の下の課など）と、メンバーを持つポータルのグループ。
-        F("PARENT_GROUP", "親グループ", "TEXT", 255, "parent"),
+        F("PARENT_GROUP", "親チーム", "TEXT", 255, "parent"),
         F("PORTAL_GROUP", "ポータルのグループ", "TEXT", 64, "portalGroup"),
         # まとめ役（依頼を承認する人）: まとめ役用のポータルのグループ、なければ利用者名のカンマ区切り。
         F("COORDINATOR_GROUP", "まとめ役のポータルのグループ", "TEXT", 64, "coordinatorGroup"),
@@ -791,7 +791,7 @@ TABLES = (
         F("APPROVAL_ID", "記録ID", "TEXT", 64, "id"),
         F("REQ_ID", "依頼ID", "TEXT", 64, "requestId"),
         F("REQ_NAME", "依頼の名称", "TEXT", 255, "name"),
-        F("REQUEST_GROUP", "依頼グループ", "TEXT", 255, "group"),
+        F("REQUEST_GROUP", "チーム", "TEXT", 255, "group"),
         F("ACTION", "操作", "TEXT", 32, "action"),
         F("ACTOR", "操作した人", "TEXT", 255, "actor"),
         F("ACTED_AT", "操作日時", "DATE", None, "at"),

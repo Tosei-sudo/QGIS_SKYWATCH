@@ -104,7 +104,7 @@ class Requests(Feature):
 
     def add_actions(self) -> None:
         # 「依頼グループ」: the groups of the requests added and changed from the plugin (tsudo, 2026-11-23).
-        self.entry("request_groups", "依頼グループ…", "open_request_groups", name="SatObsRequestGroups")
+        self.entry("request_groups", "チーム…", "open_request_groups", name="SatObsRequestGroups")
         # 「依頼の承認」: まとめ役 approve, send back or turn down the requests of their groups (撮像依頼の承認制, 2026-12-05).
         self.entry("request_approvals", "依頼の承認…", "open_request_approvals", name="SatObsRequestApprovals")
         # 「年間撮像上限」: what each sensor's (mode's) yearly quota has used and left, and shots not counted (tsudo, 2026-11-11).
@@ -194,7 +194,7 @@ class Requests(Feature):
             self.iface.messageBar().pushInfo("MIKAGE", tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］"))
             return None
         if not dock.store.groups:
-            self.iface.messageBar().pushInfo("MIKAGE", tr("依頼グループの表が未設定（管理者に連絡: requestStores[].groups）［E703］"))
+            self.iface.messageBar().pushInfo("MIKAGE", tr("チームの表が未設定（管理者に連絡: requestStores[].groups）［E703］"))
             return None
         if host.request_group_dialog is None:
             from ..ui.request_group_dialog import RequestGroupDialog

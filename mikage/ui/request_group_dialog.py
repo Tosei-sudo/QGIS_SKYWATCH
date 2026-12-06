@@ -55,7 +55,7 @@ from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton, column_menus
 
-COLUMNS = ("グループ名", "メンバー", "まとめ役", "依頼", "状態", "メモ")
+COLUMNS = ("チーム名", "メンバー", "まとめ役", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 #: The indent of a group under another in the list and the choices (one per level).
 INDENT = "\u3000"
@@ -94,7 +94,7 @@ class RequestGroupForm(QDialog):
         self.portal = portal
         self.read_members = read_members
         self.user = edit_stamp.user_name()
-        self.setWindowTitle(self.tr("新しい依頼グループ") if group is None else self.tr("依頼グループの編集"))
+        self.setWindowTitle(self.tr("新しいチーム") if group is None else self.tr("チームの編集"))
         layout = QVBoxLayout(self)
         form = QFormLayout()
         layout.addLayout(form)
@@ -103,14 +103,14 @@ class RequestGroupForm(QDialog):
         self.name.setPlaceholderText(self.tr("第1班、港湾チーム など"))
         self.name.setToolTip(self.tr("依頼の入力画面と一覧の絞り込みに出る名前"))
         self.name.textChanged.connect(lambda _t: self._renamed_note())
-        form.addRow(self.tr("グループ名"), self.name)
+        form.addRow(self.tr("チーム名"), self.name)
         self.parent_group = QComboBox()
-        self.parent_group.setToolTip(self.tr("このグループの上のグループ（部の下の課など）。このグループの人は上のグループの人でもあり、"
-                                             "上のグループで絞り込むとこのグループの依頼も出る"))
+        self.parent_group.setToolTip(self.tr("このチームの上のチーム（部の下の課など）。このチームの人は上のチームの人でもあり、"
+                                             "上のチームで絞り込むとこのチームの依頼も出る"))
         self._fill_parents(group)
-        form.addRow(self.tr("親グループ"), self.parent_group)
+        form.addRow(self.tr("親チーム"), self.parent_group)
         self.portal_group = QComboBox()
-        self.portal_group.setToolTip(self.tr("ポータルのグループにつなぐと、そのグループの人がこのグループのメンバーになる"
+        self.portal_group.setToolTip(self.tr("ポータルのグループにつなぐと、そのグループの人がこのチームのメンバーになる"
                                              "（人の出入りはポータルで行う。下のメンバー欄は使わない）"))
         self._fill_portal(group, portal_choices)
         self.portal_group.currentIndexChanged.connect(lambda _i: self._linked_changed())
@@ -124,7 +124,7 @@ class RequestGroupForm(QDialog):
         self.members.setMaxLength(MEMBERS_MAX)
         self.members.setPlaceholderText(self.tr("tsudo, yamada"))
         self.members.setToolTip(self.tr("メンバーのユーザー名（Windows のサインイン名）をカンマ区切りで入力。"
-                                        "メンバーには、このグループが「自分のグループ」として出る"))
+                                        "メンバーには、このチームが「自分のチーム」として出る"))
         members.addWidget(self.members, 1)
         self.me_button = QPushButton(self.tr("自分を追加"))
         self.me_button.setToolTip(self.tr("自分のユーザー名（{u}）をメンバーに追加").format(u=self.user or self.tr("不明")))
@@ -240,9 +240,9 @@ class RequestGroupForm(QDialog):
         if self.coordinators_editable:
             self.coordinators_holder.setEnabled(not linked)
             self.coordinators.setToolTip(self.tr("まとめ役のグループを選んでいるので使わない") if linked else self.tr(
-                "まとめ役（依頼を承認する人）のユーザー名をカンマ区切りで入力。空なら承認なし（上のグループにまとめ役がいれば、その人が承認）"))
+                "まとめ役（依頼を承認する人）のユーザー名をカンマ区切りで入力。空なら承認なし（上のチームにまとめ役がいれば、その人が承認）"))
         self.coordinators_note.setText(self.tr(
-            "まとめ役がいると、このグループと下のグループの依頼は、まとめ役が承認するまで「申請中」（撮像計画ファイルに出ない）。"
+            "まとめ役がいると、このチームと下のチームの依頼は、まとめ役が承認するまで「申請中」（撮像計画ファイルに出ない）。"
             "まとめ役の依頼はそのまま有効"))
 
     def _fill_parents(self, group: Optional[RequestGroup]) -> None:
@@ -284,7 +284,7 @@ class RequestGroupForm(QDialog):
         linked = self.linked_id()
         self.members_holder.setEnabled(not linked)
         self.members.setToolTip(self.tr("ポータルのグループにつないでいるので使わない") if linked else self.tr(
-            "メンバーのユーザー名（Windows のサインイン名）をカンマ区切りで入力。メンバーには、このグループが「自分のグループ」として出る"))
+            "メンバーのユーザー名（Windows のサインイン名）をカンマ区切りで入力。メンバーには、このチームが「自分のチーム」として出る"))
         if not linked:
             self.portal_members.setText("")
             self.portal_members.setVisible(False)
@@ -332,7 +332,7 @@ class RequestGroupForm(QDialog):
         text = ""
         if self.renaming() and self.name.text().strip():
             if self.count:
-                text = self.tr("保存すると、このグループの依頼 {n} 件のグループ名も「{new}」に変更（出力履歴は書き出したときの名前のまま）").format(
+                text = self.tr("保存すると、このチームの依頼 {n} 件のチーム名も「{new}」に変更（出力履歴は書き出したときの名前のまま）").format(
                     n=self.count, new=self.name.text().strip())
             else:
                 text = self.tr("出力履歴は書き出したときの名前のまま")
@@ -387,7 +387,7 @@ class RequestGroupDialog(QDialog):
         #: Requests of the ledger were put in a renamed group: told to the docks once the groups are read again.
         self._requests_moved = False
         self.form: Optional[RequestGroupForm] = None
-        self.setWindowTitle(self.tr("依頼グループ"))
+        self.setWindowTitle(self.tr("チーム"))
         self.resize(820, 440)
         self._build()
         self.render()
@@ -413,19 +413,19 @@ class RequestGroupDialog(QDialog):
         self.columns = column_menus("request_groups", self.table, self)
         row = QHBoxLayout()
         self.add_button = QPushButton(self.tr("新規…"))
-        self.add_button.setToolTip(self.tr("依頼グループを作成（自分がメンバーに入った状態で開始）"))
+        self.add_button.setToolTip(self.tr("チームを作成（自分がメンバーに入った状態で開始）"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
-        self.edit_button.setToolTip(self.tr("選んだグループの名前・親グループ・メンバー（ポータルのグループ）・まとめ役・使用中か・メモを変更"))
+        self.edit_button.setToolTip(self.tr("選んだチームの名前・親チーム・メンバー（ポータルのグループ）・まとめ役・使用中か・メモを変更"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.up_button = QPushButton(self.tr("上へ"))
-        self.up_button.setToolTip(self.tr("選んだグループを、同じ親グループの中で 1 つ上に表示"))
+        self.up_button.setToolTip(self.tr("選んだチームを、同じ親チームの中で 1 つ上に表示"))
         self.up_button.clicked.connect(lambda: self.move_group(-1))
         self.down_button = QPushButton(self.tr("下へ"))
-        self.down_button.setToolTip(self.tr("選んだグループを、同じ親グループの中で 1 つ下に表示"))
+        self.down_button.setToolTip(self.tr("選んだチームを、同じ親チームの中で 1 つ下に表示"))
         self.down_button.clicked.connect(lambda: self.move_group(1))
         self.delete_button = QPushButton(self.tr("削除…"))
-        self.delete_button.setToolTip(self.tr("依頼が 1 件もなく、配下のグループもないグループを削除（使わなくなったグループは「編集…」で使用停止に変更）"))
+        self.delete_button.setToolTip(self.tr("依頼が 1 件もなく、配下のチームもないチームを削除（使わなくなったチームは「編集…」で使用停止に変更）"))
         self.delete_button.clicked.connect(lambda: self.delete())
         for b in (self.add_button, self.edit_button, self.up_button, self.down_button, self.delete_button):
             row.addWidget(b)
@@ -447,7 +447,7 @@ class RequestGroupDialog(QDialog):
         if self.store is None:
             return self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］")
         if not self.store.groups:
-            return self.tr("依頼グループの表が未設定（管理者に連絡: requestStores[].groups）［E703］")
+            return self.tr("チームの表が未設定（管理者に連絡: requestStores[].groups）［E703］")
         return ""
 
     # --- Reading ----------------------------------------------------------------------------------
@@ -469,7 +469,7 @@ class RequestGroupDialog(QDialog):
         roles_token = None
         portal = portal_groups.portal_of(store.groups)
         choose = self.allows(EDIT)
-        self.status.setText(self.tr("依頼グループを取得中…"))
+        self.status.setText(self.tr("チームを取得中…"))
 
         def portal_work():
             """The portal's groups to choose from (the user's own read again too), and why not."""
@@ -525,7 +525,7 @@ class RequestGroupDialog(QDialog):
             self.status.setText(self.tr("取得に失敗: {m}").format(m=message))
             self._update_buttons()
 
-        self.task = run_task(self.tr("依頼グループの取得"), work, done, failed)
+        self.task = run_task(self.tr("チームの取得"), work, done, failed)
         self._update_buttons()
 
     # --- Showing ----------------------------------------------------------------------------------
@@ -551,14 +551,14 @@ class RequestGroupDialog(QDialog):
             items = [QStandardItem(c) for c in cells]
             if g.has(me):
                 items[0].setFont(bold)
-                items[0].setToolTip(plain_tip(self.tr("自分（{u}）がメンバーのグループ").format(u=me)))
+                items[0].setToolTip(plain_tip(self.tr("自分（{u}）がメンバーのチーム").format(u=me)))
             elif g.parent.strip():
-                items[0].setToolTip(plain_tip(self.tr("親グループ: {p}").format(p=g.parent.strip())))
+                items[0].setToolTip(plain_tip(self.tr("親チーム: {p}").format(p=g.parent.strip())))
             items[1].setToolTip(plain_tip(self.tr("ポータルのグループ「{t}」の人（ポータルで変える）").format(
                 t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked else cells[1]))
             items[2].setToolTip(self.tr("依頼を承認する人（まとめ役がいると、依頼はまとめ役が承認するまで申請中）"))
             items[3].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            items[3].setToolTip(self.tr("台帳でこのグループに入っている依頼の件数") if count is not None
+            items[3].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
                                 else self.tr("依頼の件数を取得できない"))
             if not g.active:
                 for item in items:
@@ -574,11 +574,11 @@ class RequestGroupDialog(QDialog):
             text = missing
         else:
             used = sum(1 for g in self.groups if g.active)
-            text = self.tr("依頼グループ {n} 件（使用中 {m} 件）").format(n=len(self.groups), m=used)
+            text = self.tr("チーム {n} 件（使用中 {m} 件）").format(n=len(self.groups), m=used)
             if self.store is not None and len(self.context.config.request_stores) > 1:
                 text = f"{self.store.label}: {text}"
             if self.allows(EDIT) and not can_edit_table(self.store.groups):
-                text += self.tr("。依頼グループの表がマップサービスなので変更できない（管理者に連絡: requestStores[].groups）")
+                text += self.tr("。チームの表がマップサービスなので変更できない（管理者に連絡: requestStores[].groups）")
             if self.portal_note:
                 text += "。" + self.portal_note
         self.status.setText("。".join(t for t in (self.note, text) if t))
@@ -617,7 +617,7 @@ class RequestGroupDialog(QDialog):
         self.delete_button.setEnabled(idle and bool(chosen))
         if not self.can_order and self.groups:
             for b in (self.up_button, self.down_button):
-                b.setToolTip(self.tr("依頼グループの表に表示順の項目がないので並べ替えできない（管理者に連絡: SORT_ORDER）"))
+                b.setToolTip(self.tr("チームの表に表示順の項目がないので並べ替えできない（管理者に連絡: SORT_ORDER）"))
 
     # --- 新規・編集・上へ・下へ・削除 -------------------------------------------------------------
 
@@ -712,7 +712,7 @@ class RequestGroupDialog(QDialog):
             self.status.setText(self.tr("並べ替えに失敗: {m}").format(m=message))
             self._update_buttons()
 
-        self.task = run_task(self.tr("依頼グループの並べ替え"), work, done, failed)
+        self.task = run_task(self.tr("チームの並べ替え"), work, done, failed)
         self._update_buttons()
 
     def _choose(self, name: str) -> None:
@@ -727,18 +727,18 @@ class RequestGroupDialog(QDialog):
         parents = [g for g in chosen if any(not any(same(c, x.name) for x in chosen) for c in children_of(self.groups, g.name))]
         if parents:
             names = "、".join(f"{g.name}（配下: {'、'.join(children_of(self.groups, g.name)[:3])}）" for g in parents[:5])
-            self.status.setText(self.tr("配下のグループがあるグループは削除できない: {names}。先に配下のグループの親グループを変えるか、いっしょに選んで削除").format(
+            self.status.setText(self.tr("配下のチームがあるチームは削除できない: {names}。先に配下のチームの親チームを変えるか、いっしょに選んで削除").format(
                 names=names))
             return
         used = [g for g in chosen if (self.count_of(g) or 0) > 0]
         if used:
             names = "、".join(f"{g.name}（{self.count_of(g)} 件）" for g in used[:5])
-            self.status.setText(self.tr("依頼があるグループは削除できない: {names}。使わなくなったグループは「編集…」で「使用中」を外して使用停止に変更").format(
+            self.status.setText(self.tr("依頼があるチームは削除できない: {names}。使わなくなったチームは「編集…」で「使用中」を外して使用停止に変更").format(
                 names=names))
             return
         names = "、".join(g.name for g in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
-        if ask and not ask_no(self, self.tr("依頼グループの削除"), self.tr(
-                "選んだ {n} 件の依頼グループ（{names}）を削除（元に戻せない）").format(n=len(chosen), names=names), yes=self.tr("削除")):
+        if ask and not ask_no(self, self.tr("チームの削除"), self.tr(
+                "選んだ {n} 件のチーム（{names}）を削除（元に戻せない）").format(n=len(chosen), names=names), yes=self.tr("削除")):
             return
         repo = self.repository()
         unknown = self.counts is None
@@ -763,7 +763,7 @@ class RequestGroupDialog(QDialog):
             self.status.setText(self.tr("削除に失敗: {m}").format(m=message))
             self._update_buttons()
 
-        self.task = run_task(self.tr("依頼グループの削除"), work, done, failed)
+        self.task = run_task(self.tr("チームの削除"), work, done, failed)
         self._update_buttons()
 
     def _save(self, group: RequestGroup, before: Optional[RequestGroup], what: str) -> None:
@@ -783,9 +783,9 @@ class RequestGroupDialog(QDialog):
             saved, moved, children = result
             parts = [what]
             if moved is not None and (moved.saved or moved.failed):
-                parts.append(self.tr("依頼のグループ名: {t}").format(t=moved.text()))
+                parts.append(self.tr("依頼のチーム名: {t}").format(t=moved.text()))
             if children:
-                parts.append(self.tr("配下のグループ {n} 件の親グループ名も変更").format(n=children))
+                parts.append(self.tr("配下のチーム {n} 件の親チーム名も変更").format(n=children))
             self.note = "・".join(parts)
             self._requests_moved = self._requests_moved or bool(moved is not None and moved.saved)
             self.run()
@@ -795,7 +795,7 @@ class RequestGroupDialog(QDialog):
             self.status.setText(self.tr("保存に失敗: {m}").format(m=message))
             self._update_buttons()
 
-        self.task = run_task(self.tr("依頼グループの保存"), work, done, failed)
+        self.task = run_task(self.tr("チームの保存"), work, done, failed)
         self._update_buttons()
 
     def close_all(self) -> None:

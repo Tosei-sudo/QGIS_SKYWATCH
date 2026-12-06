@@ -55,7 +55,7 @@ UNWATCHED_FACTOR = 2
 GROUPS_FOR_MS = 600_000
 #: When the tab was last looked at (ms, the newest notice's time then): those after it are new.
 SEEN_KEY = "notices/requestsSeenAt"
-COLUMNS = ("日時（日本時間）", "依頼", "依頼グループ", "できごと", "誰", "理由・変更", "いま")
+COLUMNS = ("日時（日本時間）", "依頼", "チーム", "できごと", "誰", "理由・変更", "いま")
 
 
 def _now() -> float:
@@ -118,7 +118,7 @@ class RequestFeed(QWidget):
         self.go_button.setToolTip(self.tr("選んだ行の依頼を撮像依頼の入力画面で開く（ダブルクリックでも）"))
         self.go_button.clicked.connect(lambda: self.go(self.table.currentRow()))
         self.approvals_button = QPushButton(self.tr("依頼の承認…"))
-        self.approvals_button.setToolTip(self.tr("自分がまとめ役のグループの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
+        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
         self.approvals_button.clicked.connect(lambda _on=False: self.open_approvals())
         self.approvals_button.hide()
         for b in (self.poll_button, self.go_button, self.approvals_button):
@@ -269,9 +269,9 @@ class RequestFeed(QWidget):
     def _say(self, user: str, groups: list, found: list) -> None:
         own = any(needs_approval(groups, g.name) for g in groups)
         if not own:
-            text = self.tr("承認の要る依頼グループがない（まとめ役のいるグループがない）")
+            text = self.tr("承認の要るチームがない（まとめ役のいるチームがない）")
         else:
-            text = self.tr("あなたの申請への承認・差し戻し・却下と、まとめ役のグループの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
+            text = self.tr("あなたの申請への承認・差し戻し・却下と、まとめ役のチームの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
                 n=len(found), d=DAYS, t=datetime.now(JST).strftime("%H:%M:%S"), s=POLL_SECONDS)
         if not user.strip():
             text = self.tr("ユーザー名が分からないので、自分あての知らせを選べない（管理者に連絡: editTracking）")
@@ -298,7 +298,7 @@ class RequestFeed(QWidget):
                     item.setFont(bold)
                 if col == 1:
                     item.setToolTip(plain_tip(self.tr("あなたの申請した依頼") if n.told_as == AS_APPLICANT
-                                              else self.tr("あなたがまとめ役のグループの依頼")))
+                                              else self.tr("あなたがまとめ役のチームの依頼")))
                 elif col == 5 and v:
                     item.setToolTip(plain_tip(v))
                 self.table.setItem(r, col, item)

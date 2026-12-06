@@ -104,7 +104,7 @@ NOTES: dict[str, tuple[str, tuple[Col, ...]]] = {
         Col("obsId", "観測記録の記録ID"), Col("report", "通報の種類", read=True), Col("text", "通報文"), Col("reportedAt", "通報日時"),
         Col("reportedBy", "通報者", read=True), Col("batch", "1 回の通報の ID"), Col("manual", "手動で足した記録は 1"))),
     "request": ("撮像依頼台帳", (
-        Col("id", "依頼ID"), Col("name", "依頼の名前"), Col("managementNo", "管理番号"), Col("group", "依頼グループ（空はグループなし）", read=True),
+        Col("id", "依頼ID"), Col("name", "依頼の名前"), Col("managementNo", "管理番号"), Col("group", "チーム（空はチームなし）", read=True),
         Col("category", "区分", ("定点", "臨時")), Col("achieve", "達成条件", ("毎回", "期間内1回")), Col("start", "開始"),
         Col("end", "終了"), Col("status", "状態", ("有効", "停止", "完了")), Col("priority", "優先度（数が小さいほど優先度が高い）"),
         Col("kind", "種別", REQUEST_KINDS), Col("requester", "依頼者", read=True))),

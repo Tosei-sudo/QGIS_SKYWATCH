@@ -77,7 +77,7 @@ from .request_groups import GroupFilter
 
 #: 「理由」 (the systems' and the plugin's reasons; 「理由・メモ」 until 2026-11-24) and 「メモ」 (the request's note,
 #: from the ledger; hidden until shown from the header's menu, tsudo 2026-11-24).
-COLUMNS = ("状態", "名前", "依頼グループ", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像 ID", "依頼者", "理由", MEMO)
+COLUMNS = ("状態", "名前", "チーム", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像 ID", "依頼者", "理由", MEMO)
 _TAKEN, _NOTE, _SHOT, _NAME = COLUMNS.index("撮像"), COLUMNS.index("理由"), COLUMNS.index("まとめ"), COLUMNS.index("名前")
 _SATELLITE, _SYSTEM = COLUMNS.index("衛星"), COLUMNS.index("システム")
 #: A row a satellite outage hits (衛星の障害情報).
@@ -247,7 +247,7 @@ class ScheduleDock(PluginDock):
             tip=self.tr("この状態の計画だけを表示（チェックしたもののどれか）。次回も同じ選択"))
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText(self.tr("名前・番号・依頼者・グループ・衛星・画像 ID"))
+        self.search.setPlaceholderText(self.tr("名前・番号・依頼者・チーム・衛星・画像 ID"))
         self.group_filter = GroupFilter("schedule")
         for w in (self.system_filter, self.state_filter, self.group_filter):
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -1019,7 +1019,7 @@ class ScheduleDock(PluginDock):
         if not self.shown:
             return None
         layer = QgsVectorLayer("Polygon?crs=EPSG:4326", self.tr("撮像予定 {d}").format(d=self.day), "memory")
-        names = ("状態", "名称", "依頼グループ", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像ID", "依頼者", "理由", "対象日", "依頼ID",
+        names = ("状態", "名称", "チーム", "管理番号", "システム", "衛星", "まとめ", "撮像予定", "撮像", "画像ID", "依頼者", "理由", "対象日", "依頼ID",
                  "外部ID", "入力元", "撮像ID", "まとめ先の依頼ID", "外部連携ID")
         provider = layer.dataProvider()
         provider.addAttributes([QgsField(n, QVariant.String) for n in names])

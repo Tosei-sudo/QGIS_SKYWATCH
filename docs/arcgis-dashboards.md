@@ -33,12 +33,12 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 ### P1 撮像予定（今日・明日）
 
-依頼した人が、自分のグループの依頼がその日の計画に入ったかを 1 画面で見る。手順書の案との違いは、件数を「依頼の件数」で数えること（1 日に何回も撮る依頼や衛星で分担した依頼を 1 件に）と、撮像済みを採用に含めること。
+依頼した人が、自分のチームの依頼がその日の計画に入ったかを 1 画面で見る。手順書の案との違いは、件数を「依頼の件数」で数えること（1 日に何回も撮る依頼や衛星で分担した依頼を 1 件に）と、撮像済みを採用に含めること。
 
 | 要素 | データ | 設定 |
 | --- | --- | --- |
 | 日付セレクター「対象日」（ヘッダー） | — | 既定「今日」、「明日」も選べる。下の全要素を `TARGET_DATE` で絞る |
-| カテゴリ セレクター「依頼グループ」「依頼者」 | `VW_PLAN_REQUEST_DAY` の `GROUP_LABEL`・`REQUESTER` | 既定はすべて。URL パラメーターで既定のグループを渡せるようにし、グループごとのブックマークを配る。部ごとにまとめるなら `TOP_GROUP`（いちばん上の親グループ）のセレクターを足す |
+| カテゴリ セレクター「チーム」「依頼者」 | `VW_PLAN_REQUEST_DAY` の `GROUP_LABEL`・`REQUESTER` | 既定はすべて。URL パラメーターで既定のグループを渡せるようにし、グループごとのブックマークを配る。部ごとにまとめるなら `TOP_GROUP`（いちばん上の親チーム）のセレクターを足す |
 | インジケーター「計画に入った」「不明」「不採用」「見送り」「要求外」 | `VW_PLAN_REQUEST_DAY` | `PLAN_STATE` ごとの件数。「計画に入った」は参照値を全件にして `{percentage}` も出す |
 | マップ | Web マップ（`VW_PLAN_HISTORY` を `PLAN_COLOR` で塗り（[属性による色](#地図を色の列で塗る)。個別値で塗るなら `PLAN_STATE`）、`VW_PLAN_SHOT` を塗りなしの破線） | 依頼の範囲と、まとめて撮る範囲を重ねる |
 | テーブル「その日の計画」 | `VW_PLAN_HISTORY` | 列 `PLAN_STATE`・`REQ_NAME`・`MANAGEMENT_NO`・`SYSTEM`・`SATELLITE`・`PASS_TIME`・`ADOPTION_REASON`。並べ替え `PASS_TIME`。`PLAN_STATE` のセルを `PLAN_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)）。行を選ぶと地図がその範囲へ |
@@ -53,7 +53,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | 要素 | データ | 設定 |
 | --- | --- | --- |
 | 日付セレクター「期間」 | — | 範囲、既定は過去 30 日。`TARGET_DATE` で絞る |
-| カテゴリ セレクター「システム」「依頼グループ」 | `VW_PLAN_HISTORY` の `SYSTEM`・`GROUP_LABEL` | 複数選択 |
+| カテゴリ セレクター「システム」「チーム」 | `VW_PLAN_HISTORY` の `SYSTEM`・`GROUP_LABEL` | 複数選択 |
 | インジケーター「計画に入った割合」「不採用」「見送り」「撮れた割合」 | `VW_PLAN_REQUEST_DAY`（要求外を除く） | 割合は値 = 該当の件数、参照値 = 全件で `{percentage}` |
 | 系列グラフ「システム別の採否」 | `VW_PLAN_HISTORY` | カテゴリ `SYSTEM`、分割 `PLAN_STATE`、100% 積み上げ |
 | 系列グラフ「週ごとの推移」 | `VW_PLAN_REQUEST_DAY` | カテゴリ `TARGET_DATE`（週）、分割 `PLAN_STATE` |
@@ -83,7 +83,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 | 要素 | データ | 設定 |
 | --- | --- | --- |
-| カテゴリ セレクター「依頼グループ」 | `VW_PLAN_FIXED_POINT` の `GROUP_LABEL` | 複数選択 |
+| カテゴリ セレクター「チーム」 | `VW_PLAN_FIXED_POINT` の `GROUP_LABEL` | 複数選択 |
 | インジケーター「3 回分以上あき」「まだ撮れていない」「有効な定点」 | `VW_PLAN_FIXED_POINT` | `GAP_CLASS` ごとの件数 |
 | マップ | Web マップ（`VW_PLAN_FIXED_POINT` を `GAP_COLOR` で塗る。個別値なら `GAP_CLASS`） | ポップアップに最後に撮れた日・直近 30 日の内訳 |
 | リスト「あいている順」 | `VW_PLAN_FIXED_POINT` | 並べ替え `LATE_TURNS` の多い順。行に `GAP_COLOR` の印、`REQ_NAME`、最後に撮れた日、「30 日で 出した n 日・計画に入った n 日・撮れた n 日」。選ぶと地図がその範囲へ |
@@ -297,7 +297,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 | ビュー | 1 行は | 形状 | 元のテーブル | 足した主な列 | 使うダッシュボード |
 | --- | --- | --- | --- | --- | --- |
-| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT`・`TBL_REQUEST_GROUP` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`TOP_GROUP`（依頼グループのいちばん上の親グループ。親を 4 段までたどる。2026-12-05）・`PASS_TIME` | P1・P2 |
+| `VW_PLAN_HISTORY` | 出力履歴の 1 行 | ポリゴン | `TBL_REQUEST_HISTORY`・`TBL_REQUEST_SHOT`・`TBL_REQUEST_GROUP` | `PLAN_STATE`（撮像予定ドックと同じ状態）・`IN_PLAN`・`DAY_OFFSET`（0 = 今日）・`GROUP_LABEL`・`TOP_GROUP`（チームのいちばん上の親チーム。親を 4 段までたどる。2026-12-05）・`PASS_TIME` | P1・P2 |
 | `VW_PLAN_REQUEST_DAY` | 依頼 × 対象日 | なし | `VW_PLAN_HISTORY` | その日のいちばん良い `PLAN_STATE`・`CAPTURED`・行数・`SYSTEMS`・`TOP_GROUP` | P1・P2 |
 | `VW_PLAN_SHOT` | 撮像（ファイルの 1 行） | ポリゴン | `TBL_REQUEST_SHOT`・`TBL_REQUEST_HISTORY` | `QUOTA_STATE`（撮像済み・見込み・未撮像・不採用）・`SENSOR_LABEL` | P1・P3 |
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |

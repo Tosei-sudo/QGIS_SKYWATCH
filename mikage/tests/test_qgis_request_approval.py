@@ -186,7 +186,7 @@ def test_a_coordinator_approves_sends_back_and_turns_down(plugin, monkeypatch):
     dock.edit()
     form = dock.form
     assert all(b.isVisible() for b in form.decision_buttons.values())
-    assert "あなたはこのグループのまとめ役" in form.approval_label.text()
+    assert "あなたはこのチームのまとめ役" in form.approval_label.text()
     monkeypatch.setattr(request_form.RequestForm, "ask_reason", lambda self, d: "重複")
     form.decide(REJECT)
     assert wait_for(lambda: dock.task is None and ledger_row(fake, "横浜")["STATUS"] == "却下"), dock.status.text()

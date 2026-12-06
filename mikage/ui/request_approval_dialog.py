@@ -32,8 +32,8 @@ from .docks import plain_label, plain_tip
 from .emphasis import emphasize
 from .fit import fit_text
 
-COLUMNS = ("依頼グループ", "名前", "依頼者", "申請日時", "期間", "優先度", "種別", "変更", "重なり")
-OVERLAP_COLUMNS = ("依頼グループ", "名前", "状態", "期間", "優先度", "種別")
+COLUMNS = ("チーム", "名前", "依頼者", "申請日時", "期間", "優先度", "種別", "変更", "重なり")
+OVERLAP_COLUMNS = ("チーム", "名前", "状態", "期間", "優先度", "種別")
 
 
 def _period(r: ImagingRequest) -> str:
@@ -170,13 +170,13 @@ class RequestApprovalDialog(QDialog):
                     item.setForeground(QBrush(QColor("#dc2626")))
                 items[1].setToolTip(self.tr("差し戻し中（申請者の出し直し待ち）"))
             items[7].setToolTip(plain_tip(cells[7]))
-            items[8].setToolTip(self.tr("同じ時期に範囲が重なるほかの依頼（有効・申請中。ほかのグループも）"))
+            items[8].setToolTip(self.tr("同じ時期に範囲が重なるほかの依頼（有効・申請中。ほかのチームも）"))
             self.model.appendRow(items)
         for i, r in enumerate(self.rows):
             if r.id in chosen:
                 self.table.selectRow(i)
         if not (self.dock.groups and coordinated(self.dock.groups, self.dock.user())):
-            text = self.tr("まとめ役を務める依頼グループがない（依頼グループのまとめ役は「依頼グループ…」で撮像計画の担当が設定）")
+            text = self.tr("まとめ役を務めるチームがない（チームのまとめ役は「チーム…」で撮像計画の担当が設定）")
         elif self.rows:
             text = self.tr("承認待ち {n} 件（古い順）。選んで承認・差し戻し・却下。直してから承認するときは「開く…」").format(n=len(self.rows))
         else:

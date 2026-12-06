@@ -24,7 +24,7 @@ from ..core.request.api import MINE, NO_GROUP, RequestGroup, depths, listed, mat
 from .check_filter import CheckFilter
 
 #: The item of the request form and the bulk edit that takes a request out of its group.
-NO_GROUP_TEXT = "（グループなし）"
+NO_GROUP_TEXT = "（チームなし）"
 
 
 def _tr(text: str) -> str:
@@ -35,9 +35,9 @@ class GroupFilter(CheckFilter):
     """The 依頼グループ filter of one dock (`where`: the key its choice is kept under)."""
 
     def __init__(self, where: str, parent=None):
-        super().__init__(_tr("すべてのグループ"), key=f"request_groups/{where}", parent=parent,
-                         tip=_tr("依頼グループで絞り込み（チェックしたグループのどれか。配下のグループの依頼も出る。"
-                                 "自分のグループ: 自分がメンバーのグループとその上位・配下）。次回も同じ選択"))
+        super().__init__(_tr("すべてのチーム"), key=f"request_groups/{where}", parent=parent,
+                         tip=_tr("チームで絞り込み（チェックしたチームのどれか。配下のチームの依頼も出る。"
+                                 "自分のチーム: 自分がメンバーのチームとその上位・配下）。次回も同じ選択"))
         self.where = where
         self.groups: list[RequestGroup] = []
         #: The groups 自分のグループ shows (the user's, those above and those below theirs), and the user's groups.
@@ -75,12 +75,12 @@ class GroupFilter(CheckFilter):
         depth = depths(self.groups)
         items = []
         if self.my or MINE in ticked:
-            items.append((_tr("自分のグループ"), MINE, "、".join(self.mine) or _tr("メンバーに自分のユーザー名（{u}）があるグループなし").format(
+            items.append((_tr("自分のチーム"), MINE, "、".join(self.mine) or _tr("メンバーに自分のユーザー名（{u}）があるチームなし").format(
                 u=user or _tr("不明"))))
         for n in names:
             items.append(("\u3000" * depth.get(n.casefold(), 0) + n + (_tr("（使用停止）") if n.casefold() in stopped else ""),
                           n, notes.get(n.casefold(), "")))
-        items.append((_tr("グループなし"), NO_GROUP, ""))
+        items.append((_tr("チームなし"), NO_GROUP, ""))
         self.set_items(items)
         self._filled = True
         self.setVisible(bool(names) or not self.is_all())

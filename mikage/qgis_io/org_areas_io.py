@@ -384,7 +384,7 @@ def _style(layer: QgsVectorLayer) -> None:
     layer.setLabelsEnabled(True)
 
 
-FIELDS = (("id", "管理番号"), ("name", "名前"), ("category", "カテゴリー"), ("owner_group", "担当グループ"), ("color", "色"),
+FIELDS = (("id", "管理番号"), ("name", "名前"), ("category", "カテゴリー"), ("owner_group", "担当チーム"), ("color", "色"),
           ("note", "メモ"))
 
 

@@ -57,7 +57,7 @@ NOTE_MAX, CHANGES_MAX = 1000, 4000
 #: The items of a request shown when they change, with their names (the order shown). Those not among CONDITIONS do
 #: not take an approved request back to 申請中.
 ITEMS = (
-    ("name", "名前"), ("management_no", "管理番号"), ("identification_no", "識別番号"), ("group", "依頼グループ"),
+    ("name", "名前"), ("management_no", "管理番号"), ("identification_no", "識別番号"), ("group", "チーム"),
     ("category", "区分"), ("achieve", "達成条件"), ("period", "期間"), ("repeat", "繰り返し"), ("priority", "優先度"),
     ("kind", "種別"), ("satellites", "衛星"), ("angles", "角度"), ("look_side", "観測方向"), ("orbit_dir", "軌道方向"),
     ("resolution", "分解能"), ("time", "時間帯"), ("cloud_no_go", "実施しない雲量"), ("times", "1 日の回数"),
@@ -219,7 +219,7 @@ def settle(req: ImagingRequest, before: Optional[ImagingRequest], groups: Sequen
         if decision not in DECISIONS:
             raise NotAllowed(f"操作は {'・'.join(DECISIONS)} のいずれか")
         if not coordinates(groups, req.group, user):
-            raise NotAllowed(f"「{req.name}」の依頼グループのまとめ役ではない")
+            raise NotAllowed(f"「{req.name}」のチームのまとめ役ではない")
         if decision in NEEDS_REASON and not (note or "").strip():
             raise NotAllowed(f"{decision}の理由を入力")
         if decision == APPROVE:

@@ -25,7 +25,7 @@ from .store import DEFAULT_REQUEST_FIELDS, new_request_id
 
 #: Japanese headings a layer may use, by item.
 HEADINGS = {
-    "id": "依頼ID", "name": "名称", "managementNo": "管理番号", "identificationNo": "識別番号", "group": "依頼グループ", "category": "区分", "achieve": "達成条件", "start": "開始", "end": "終了",
+    "id": "依頼ID", "name": "名称", "managementNo": "管理番号", "identificationNo": "識別番号", "group": "チーム", "category": "区分", "achieve": "達成条件", "start": "開始", "end": "終了",
     "repeat": "繰り返し", "status": "状態", "priority": "優先度", "boost": "繰り上げ量", "kind": "種別",
     "series": "衛星シリーズ", "satellites": "衛星", "modes": "センサーモード", "offNadirMin": "オフナディア角下限",
     "offNadirMax": "オフナディア角上限", "incidenceMin": "入射角下限", "incidenceMax": "入射角上限", "lookSide": "観測方向",
@@ -33,6 +33,8 @@ HEADINGS = {
     "timesMin": "1日の回数下限", "timesMax": "1日の回数上限", "timesGap": "回の間隔", "systems": "優先システム", "shapeKind": "範囲の種類",
     "namedAreaId": "地域の管理番号", "areaFollow": "地域の形に合わせる", "requester": "依頼者", "note": "メモ",
 }
+#: Headings used before (2026-12-07: 依頼グループ is called チーム now), still read.
+OLD_HEADINGS = {"group": "依頼グループ"}
 #: The items written out (the ledger's own times, and who approved it and when, left out: the approving decides those).
 WRITTEN = [k for k in DEFAULT_REQUEST_FIELDS if k not in ("created", "updated", "approvedBy", "approvedAt")]
 NUMBERS = ("priority", "boost", "offNadirMin", "offNadirMax", "incidenceMin", "incidenceMax", "resolution", "cloudNoGo",
@@ -47,7 +49,7 @@ def field_roles(names: list) -> dict:
     """Item → the layer's field for it."""
     out = {}
     for role, ledger in DEFAULT_REQUEST_FIELDS.items():
-        wanted = {_key(ledger), _key(role), _key(HEADINGS.get(role, ""))} - {""}
+        wanted = {_key(ledger), _key(role), _key(HEADINGS.get(role, "")), _key(OLD_HEADINGS.get(role, ""))} - {""}
         for n in names:
             if _key(n) in wanted:
                 out[role] = n

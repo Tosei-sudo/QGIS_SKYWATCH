@@ -53,7 +53,7 @@ class RequestChange:
         if self.kind is not None:
             parts.append(f"種別 {self.kind}")
         if self.group is not None:
-            parts.append(f"依頼グループ {self.group.strip() or 'なし'}")
+            parts.append(f"チーム {self.group.strip() or 'なし'}")
         return "・".join(parts)
 
 

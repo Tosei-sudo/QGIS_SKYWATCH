@@ -59,7 +59,7 @@ def test_mine_and_the_filter():
     assert matches(" 第1班 ", MINE, my) and matches("第2班", MINE, my) and not matches("解析", MINE, my) and not matches("", MINE, my)
     assert matches("", NO_GROUP) and matches("  ", NO_GROUP) and not matches("第1班", NO_GROUP)
     assert matches("team a", "Team A") and not matches("第1班", "第2班")
-    assert [filter_text(v) for v in (None, MINE, NO_GROUP, "第1班")] == ["すべてのグループ", "自分のグループ", "グループなし", "第1班"]
+    assert [filter_text(v) for v in (None, MINE, NO_GROUP, "第1班")] == ["すべてのチーム", "自分のチーム", "チームなし", "第1班"]
 
 
 def test_choices_listed_offered_and_the_first_group():
@@ -107,7 +107,7 @@ def test_loading_the_table():
     assert groups is None and "GROUP_NAME" in note
     from mikage.core.esri import UnreachableError
     groups, note = read_groups(Client(fail=UnreachableError("つながらない")), GROUPS, F, None)
-    assert groups is None and note == "依頼グループの表の取得に失敗: つながらない［E101］"
+    assert groups is None and note == "チームの表の取得に失敗: つながらない［E101］"
 
 
 def test_the_settings_name_the_table_and_its_attributes():
@@ -121,7 +121,7 @@ def test_the_settings_name_the_table_and_its_attributes():
     store = request_store_of({"url": "https://g/x/FeatureServer/0", "groups": "https://g/x/MapServer/3"}, problems, 0)
     assert store.groups == "https://g/x/MapServer/3" and problems == []
     store = request_store_of({"url": "https://g/x/FeatureServer/0", "groups": "groups.csv"}, problems, 0)
-    assert store.groups is None and "groups は依頼グループのテーブルの URL" in problems[0]
+    assert store.groups is None and "groups はチームのテーブルの URL" in problems[0]
     assert request_store_of({"url": "https://g/x/FeatureServer/0"}, [], 0).groups is None
     config, problems = parse_config_text(json.dumps({"requestStores": [{"url": "https://g/x/FeatureServer/0", "groups": GROUPS}]}))
     assert problems == [] and config.request_stores[0].groups == GROUPS
@@ -169,7 +169,7 @@ def test_the_day_filtered_by_group():
     assert shown(cands, CandidateFilter(group=("第2班", NO_GROUP))) == [b, c]
     assert shown(cands, CandidateFilter(group=(MINE, "第2班"), mine=("第1班",))) == [a, b]
     assert shown(cands, CandidateFilter(group=())) == cands
-    assert filter_text(("第1班", NO_GROUP)) == "第1班・グループなし" and filter_text(()) == "すべてのグループ"
+    assert filter_text(("第1班", NO_GROUP)) == "第1班・チームなし" and filter_text(()) == "すべてのチーム"
     assert matches(" 第1班", ["第2班", "第1班"]) and not matches("", ["第2班", MINE], ("第2班",))
     # Words find the group too.
     assert shown(cands, CandidateFilter(text="2班")) == [b]
@@ -186,12 +186,14 @@ def test_the_group_is_remembered_bulk_changed_and_goes_through_layers():
     assert changed(r, RequestChange(group=" 第1班 ")) is None
     assert changed(r, RequestChange(group="")).group == ""
     change = RequestChange(group="")
-    assert not change.empty and change.text() == "依頼グループ なし" and RequestChange(group="第2班").text() == "依頼グループ 第2班"
+    assert not change.empty and change.text() == "チーム なし" and RequestChange(group="第2班").text() == "チーム 第2班"
 
     row = row_of(r)
     assert row["REQUEST_GROUP"] == "第1班"
     roles = field_roles(list(row))
     assert roles["group"] == "REQUEST_GROUP"
+    assert field_roles(["名称", "チーム"])["group"] == "チーム"
+    # The heading used until 2026-12-07 (依頼グループ, now チーム) is still read.
     assert field_roles(["名称", "依頼グループ"])["group"] == "依頼グループ"
     back = request_of_row(row, roles, [[[0, 0], [1, 0], [1, 1], [0, 0]]], "範囲", r)
     assert back.group == "第1班"

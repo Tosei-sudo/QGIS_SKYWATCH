@@ -62,7 +62,7 @@ STATUS_COLORS = {"有効": "#2563eb", "停止": "#6b7280", "完了": "#16a34a", 
 #: The list's columns; 「時間帯」 (任意・昼・夜 or its 時刻 「10:00〜14:00」) and 「メモ」 (the request's note) hidden until shown
 #: from the header's menu. 「地域」: the organisation's area it was made from (共有の関心地域), ↻ when its area follows the area's shape.
 TIME_OF_DAY = "時間帯"
-COLUMNS = ("名前", "地域", "依頼グループ", "管理番号", "識別番号", "区分", "達成条件", "期間", "優先度", "種別", TIME_OF_DAY, "状態", MEMO)
+COLUMNS = ("名前", "地域", "チーム", "管理番号", "識別番号", "区分", "達成条件", "期間", "優先度", "種別", TIME_OF_DAY, "状態", MEMO)
 _STATUS = COLUMNS.index("状態")
 #: The 「地域」 filter's first entries: every request, and those not made from an area.
 ALL_AREAS, NO_AREA = "", "<地域なし>"
@@ -165,13 +165,13 @@ class RequestDock(PluginDock):
         for c in (self.category_filter, self.status_filter, self.group_filter, self.area_filter):
             top.addWidget(c)
         # 「依頼グループ…」: the groups of the table listed, added and changed (2026-11-23); shown while there is a table.
-        self.groups_button = QPushButton(self.tr("依頼グループ…"))
-        self.groups_button.setToolTip(self.tr("依頼グループの一覧を表示。依頼する人と撮像計画の担当は、グループの作成・名前やメンバーの変更もできる"))
+        self.groups_button = QPushButton(self.tr("チーム…"))
+        self.groups_button.setToolTip(self.tr("チームの一覧を表示。依頼する人と撮像計画の担当は、チームの作成・名前やメンバーの変更もできる"))
         self.groups_button.clicked.connect(lambda: self.group_editor() if self.group_editor else None)
         top.addWidget(self.groups_button)
         # 撮像依頼の承認制: the requests waiting for this user's approval (まとめ役 only), opening 「依頼の承認」.
         self.approvals_button = QPushButton(self.tr("承認待ち"))
-        self.approvals_button.setToolTip(self.tr("自分がまとめ役のグループの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
+        self.approvals_button.setToolTip(self.tr("自分がまとめ役のチームの申請中の依頼を一覧で見て、承認・差し戻し・却下"))
         self.approvals_button.clicked.connect(lambda: self.approval_window() if self.approval_window else None)
         self.approvals_button.setVisible(False)
         top.addWidget(self.approvals_button)
@@ -678,7 +678,7 @@ class RequestDock(PluginDock):
         names = "、".join(a.name for a in areas[:3]) + ("…" if len(areas) > 3 else "")
         batch = {"items": items, "names": names, "title": self.tr("地域から撮像依頼（{n} 件）").format(n=len(areas)),
                  "text": self.tr("共有の関心地域 {n} 件（地域ごとに 1 件。名前と範囲は地域のもので、地域の形に合わせる。"
-                                 "依頼グループ・優先度は、ここで変えなければ地域の担当グループ・重要度）").format(n=len(areas))}
+                                 "チーム・優先度は、ここで変えなければ地域の担当チーム・重要度）").format(n=len(areas))}
         self.form = RequestForm(self.iface, template, lambda t: self._save_batch(t, items, template), self.known(), self,
                                 satellites=self.satellites, batch=batch)
         self.form.show()
@@ -1159,10 +1159,10 @@ class RequestDock(PluginDock):
             else:
                 choices = tuple(known["groups"])
                 value = first.group if first.group in choices else (choices[0] if choices else "")
-            fields.append(BulkField("group", self.tr("依頼グループ"), choices=choices, value=value))
+            fields.append(BulkField("group", self.tr("チーム"), choices=choices, value=value))
         else:
-            fields.append(BulkField("group", self.tr("依頼グループ"), words=known["groups"], value=first.group,
-                                    tip=self.tr("空欄でグループなし")))
+            fields.append(BulkField("group", self.tr("チーム"), words=known["groups"], value=first.group,
+                                    tip=self.tr("空欄でチームなし")))
         dialog = BulkEditDialog(self.tr("撮像依頼の一括編集"), self.tr("選んだ依頼 {n} 件").format(n=len(chosen)), fields, self)
         dialog.accepted.connect(lambda: self.apply_bulk(chosen, RequestChange(**group_value(dialog.values()))))
         dialog.finished.connect(lambda _r: dialog.deleteLater())
