@@ -1,0 +1,296 @@
+"""
+「統合データ分析（ブラウザ）」 (2026-12-06, the tool of Tosei-sudo/mikage-analysis):
+a small web server inside MIKAGE that gives the browser the bundled page
+(web/mikage-analysis.html), the settings file MIKAGE uses, and the reads of
+that page through MIKAGE's own requests (its sign-in, proxy and time zones),
+so the page needs neither a sign-in of its own nor the servers' CORS settings.
+
+* This PC only: bound to 127.0.0.1 on a free port. Every address starts with
+  a word made anew each time the server starts (`/<token>/`), and the Host
+  header must be 127.0.0.1:<port>, so a page of another site can neither
+  guess the addresses nor reach them by a name that points here.
+* Read only: `mikage/esri` passes a layer's information and its `query`, for
+  the layers and tables of the settings file only. applyEdits and every other
+  operation are refused here, whatever the page sends.
+* Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
+  (JSON: name, config, problem); `/<token>/mikage/esri` POST JSON
+  {url, params} → the server's JSON, or {error: {code, message}}.
+
+Plain Python: the plugin gives the page, the settings and how to ask
+(qgis_io/analysis_web.py). `python3 -m mikage.core.analysis_server --page …
+--config …` runs it alone against servers without sign-in (mock_esri: the
+tool's browser tests).
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable, Optional
+from urllib.parse import urlsplit
+
+#: A layer or table of a feature or map service (as the settings file names them).
+LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
+#: The most a request of the page may carry (a query's where with 500 keys is a few tens of kB).
+MAX_BODY = 4 * 1024 * 1024
+#: What the page is told when it asks for anything but reading.
+READ_ONLY = "MIKAGE から開いたときは、設定ファイルの表のレイヤーの情報と query だけを読む（書き込みとほかの操作はしない）"
+#: Form fields MIKAGE sets itself.
+OWN_FIELDS = ("f", "token")
+
+
+def clean_url(url: str) -> str:
+    """The address without its query, fragment and trailing slashes."""
+    return re.split(r"[?#]", url.strip(), maxsplit=1)[0].rstrip("/")
+
+
+def layer_urls(value: Any) -> set[str]:
+    """Every layer or table URL in a settings file's value (lowercase, without a query): strings anywhere in it."""
+    out: set[str] = set()
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, str):
+            u = clean_url(v)
+            if LAYER_URL.match(u):
+                out.add(u.lower())
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return out
+
+
+def refusal(url: str, layers: set[str]) -> Optional[str]:
+    """Why a request of the page is refused, or None: only a layer's information and its query, of the settings' layers."""
+    if not isinstance(url, str) or not re.match(r"^https?://", url.strip(), re.IGNORECASE):
+        return "URL が http(s) でない"
+    low = clean_url(url).lower()
+    if low in layers:
+        return None
+    if low.endswith("/query") and low[: -len("/query")] in layers:
+        return None
+    if LAYER_URL.match(low) or low.endswith("/query") and LAYER_URL.match(low[: -len("/query")]):
+        return f"設定ファイルにないレイヤー（{clean_url(url)}）。{READ_ONLY}"
+    return READ_ONLY
+
+
+def error_value(error: BaseException) -> dict:
+    """An error of the request (EsriError or another) as the page reads it: {error: {code, message}}.
+
+    `code` is the server's own (400, 498, 499…) when its answer said one, 0 when the server could not be reached.
+    """
+    from .esri import UnreachableError
+
+    detail = str(getattr(error, "detail", "") or "")
+    m = re.search(r"：(\d{3})\b", detail)
+    code = int(m.group(1)) if m else 0 if isinstance(error, UnreachableError) else 400
+    text = str(error) or type(error).__name__
+    if detail and detail not in text:
+        text = f"{text}（{detail}）"
+    return {"error": {"code": code, "message": text}}
+
+
+class AnalysisServer:
+    """
+    The server, running in a thread of its own (requests each in a thread)
+    until stop(). `page()`: the HTML's bytes. `settings()`: {name, config,
+    problem} (config: the settings file's value, None without one). `ask(url,
+    params)`: the server's JSON of a read (raises with the reason when there
+    is none: error_value).
+    """
+
+    def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0):
+        self.page, self.settings, self.ask = page, settings, ask
+        self.token = secrets.token_urlsafe(18)
+        try:
+            self._httpd = _Server(("127.0.0.1", port), _Handler)
+        except OSError:
+            if not port:
+                raise
+            # The port asked for is taken (another QGIS): any free one.
+            self._httpd = _Server(("127.0.0.1", 0), _Handler)
+        self._httpd.owner = self
+        self._thread = threading.Thread(target=self._httpd.serve_forever, args=(0.1,), name="mikage-analysis-server", daemon=True)
+        self._thread.start()
+
+    @property
+    def port(self) -> int:
+        return self._httpd.server_address[1]
+
+    @property
+    def url(self) -> str:
+        """The page's address (with the word that lets it in)."""
+        return f"http://127.0.0.1:{self.port}/{self.token}/"
+
+    def stop(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+        self._thread.join(5)
+
+    def layers(self) -> set[str]:
+        return layer_urls((self.settings() or {}).get("config"))
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # A port another program holds is never shared (Windows lets SO_REUSEADDR take it over).
+    allow_reuse_address = False
+    owner: AnalysisServer
+
+    def server_bind(self) -> None:
+        import socket
+
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server: _Server
+
+    # ---- answering ------------------------------------------------------------------------------------
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002 (the base class's name)
+        """Nothing on the console (QGIS's Python console would show every request)."""
+
+    def _send(self, status: int, body: bytes, kind: str, extra: Optional[dict] = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # The page's address carries the word: never sent to the sites of the background maps.
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, status: int, value: Any) -> None:
+        self._send(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _fail(self, status: int, message: str) -> None:
+        # (A refused request's body may be left unread: the connection is not used again.)
+        self.close_connection = True
+        self._json(status, {"error": {"code": status, "message": message}})
+
+    # ---- who may ask ----------------------------------------------------------------------------------
+
+    def _where(self) -> Optional[str]:
+        """The path after `/<token>` ("" for `/<token>`), or None (answered already: not for this server)."""
+        owner = self.server.owner
+        if self.headers.get("Host", "") != f"127.0.0.1:{owner.port}":
+            self._fail(403, "この PC の 127.0.0.1 からだけ開ける")
+            return None
+        path = urlsplit(self.path).path
+        head, _sep, rest = path.lstrip("/").partition("/")
+        if not secrets.compare_digest(head.encode("utf-8"), owner.token.encode("ascii")):
+            self._fail(404, "ない（MIKAGE のメニューから開き直す）")
+            return None
+        return "/" + rest if _sep else ""
+
+    # ---- the addresses --------------------------------------------------------------------------------
+
+    def do_GET(self) -> None:  # noqa: N802 (the base class's name)
+        where = self._where()
+        if where is None:
+            return
+        owner = self.server.owner
+        if where == "":
+            self._send(301, b"", "text/plain", {"Location": f"/{owner.token}/"})
+        elif where == "/":
+            self._send(200, owner.page(), "text/html; charset=utf-8")
+        elif where == "/mikage/config":
+            self._json(200, owner.settings())
+        else:
+            self._fail(404, "ない")
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802
+        where = self._where()
+        if where is None:
+            return
+        owner = self.server.owner
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
+            return self._fail(403, "ほかのページからは使えない")
+        if where != "/mikage/esri":
+            return self._fail(404, "ない")
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        if size < 0 or size > MAX_BODY:
+            return self._fail(413, "要求が大きすぎる")
+        try:
+            asked = json.loads(self.rfile.read(size).decode("utf-8"))
+            url, params = asked["url"], asked.get("params") or {}
+            if not isinstance(url, str) or not isinstance(params, dict):
+                raise ValueError
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+            return self._fail(400, "要求を読めない（{url, params} の JSON で送る）")
+        why = refusal(url, owner.layers())
+        if why:
+            return self._fail(403, why)
+        form = {str(k): v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in params.items() if k not in OWN_FIELDS}
+        try:
+            value = owner.ask(clean_url(url), form)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            value = error_value(error)
+        self._json(200, value)
+
+
+# ---- alone (the tool's browser tests: mock_esri) --------------------------------------------------------
+
+
+def _ask_directly(url: str, form: dict) -> dict:
+    """A read without MIKAGE: the form POSTed as it is (no sign-in); the server's error answers as they are."""
+    from urllib.parse import urlencode
+    from urllib.request import Request, urlopen
+
+    request = Request(url, data=urlencode({**form, "f": "json"}).encode("utf-8"), method="POST",
+                      headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urlopen(request, timeout=60) as reply:  # noqa: S310 (a layer of the settings file only: refusal())
+        return json.loads(reply.read().decode("utf-8-sig"))
+
+
+def main(argv: Optional[list] = None) -> None:
+    import argparse
+    import os
+    import time
+
+    from .config import load_jsonc
+
+    parser = argparse.ArgumentParser(description="統合データ分析のページを MIKAGE なしで出す（サインインのないサーバー向け。ブラウザのテスト用）")
+    parser.add_argument("--page", required=True, help="mikage-analysis の HTML")
+    parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args(argv)
+
+    def page() -> bytes:
+        with open(args.page, "rb") as f:
+            return f.read()
+
+    def settings() -> dict:
+        with open(args.config, encoding="utf-8-sig") as f:
+            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": ""}
+
+    server = AnalysisServer(page, settings, _ask_directly, args.port)
+    print(server.url, flush=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        server.stop()
+
+
+if __name__ == "__main__":
+    main()

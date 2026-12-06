@@ -1,6 +1,6 @@
 # 解析・処理
 
-データ分析・QGIS の式の関数・測地線の道具・サーバー処理。（[README](../../README.md) から機能ごとに分けた説明。）
+データ分析・統合データ分析（ブラウザ）・QGIS の式の関数・測地線の道具・サーバー処理。（[README](../../README.md) から機能ごとに分けた説明。）
 
 ## データ分析
 
@@ -33,6 +33,16 @@
 - Esri の表を読む分析は、処理ツールボックスのダイアログ・モデラー・バッチ処理から実行する（Esri への通信はバックグラウンドだけ。Python コンソールから `processing.run` すると理由を出して止まる）。プロジェクトのレイヤーだけの分析はどこからでも動く
 
 Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, value)`・`run(then)`・`explain(then)`（読み込み計画の文）・`result`・`save(name)`・`load(name)`・`add_layer()`・`csv_text()`・`algorithm_id(name)`・`open_processing(name)`）。
+
+## 統合データ分析（ブラウザ）
+
+メニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」で、別のリポジトリ [Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) のページ（SQL・SPARQL・ネットワーク図・地図・空間・時空間の分析・分析ノート・作業データ）を既定のブラウザに開く（2026-12-06、設計の文書 https://claude.ai/artifact/4d1tp26g6DtyW1W583N1Pb の 5 段「MIKAGE から開く」）。共有の Web サーバーがないので、MIKAGE の中に小さな Web サーバーを立てて出す。
+
+- サーバー（`core/analysis_server.py`、開くのは `qgis_io/analysis_web.py`）: 127.0.0.1 だけで待ち受け、番号は前回のもの（`analysisWebPort`。使われていれば空いている番号）。アドレスには立てるたびに変わる合言葉が入り（`http://127.0.0.1:<番号>/<合言葉>/`）、Host が `127.0.0.1:<番号>` でない要求と、ほかのページからの POST は断る。応答は `Referrer-Policy: no-referrer`（背景地図のサイトに合言葉を送らない）。初めて開いたときに立て、プラグインを閉じると止める
+- 設定ファイル（`mikage/config`）: MIKAGE が読んでいる設定ファイル（URL なら読んだ文、読めなかったときは控え。トークンは外す）。設定ファイルを読み直したら、ページを読み込み直すと新しいものになる
+- 読み込み（`mikage/esri`）: ページの要求を MIKAGE の `EsriClient.ask` で送る（サインイン・プロキシ・時間帯・オフラインの控えも MIKAGE のまま。ページにサインインは要らず、サーバーの CORS の設定も要らない）。通すのは設定ファイルにある表のレイヤーの情報と `query` だけで、`applyEdits` などほかの操作・設定ファイルにない URL は理由をつけて断る（403）。失敗はサーバーのコード（400・499 など）とエラーコードつきの文でページに返す
+- ページ（`web/mikage-analysis.html`）: 1 つの HTML（約 4 MB、SQLite と Oxigraph の WebAssembly も中）。ほかのファイルも外の URL も読まない（背景地図を選んだときの地図のタイルだけ）。中のライブラリのライセンスの全文は `web/THIRD_PARTY_LICENSES` とページの「このツールについて」。新しい版は mikage-analysis で `npm run build` し、`python3 scripts/import_mikage_analysis.py <mikage-analysis のフォルダ>` で取り込む（ページの `<meta name="mikage-analysis-version">` が版とコミット）
+- MIKAGE なしで試す: `python3 -m mikage.core.analysis_server --page <HTML> --config <設定ファイル>`（サインインのないサーバー向け。mikage-analysis のブラウザのテストが mock_esri に使う）
 
 ## ミカゲと話す（`chat`）
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 統合データ分析（ブラウザ）: a browser window with a network of records and bars -->
+  <rect x="2.5" y="4.5" width="27" height="23" rx="2" fill="#fff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <path d="M2.5 9.5h27" stroke="#1d4ed8" stroke-width="1.5"/>
+  <circle cx="5.5" cy="7" r="0.9" fill="#1d4ed8"/><circle cx="8.3" cy="7" r="0.9" fill="#1d4ed8"/>
+  <path d="M8 14.5l6 4M8 14.5l1.5 8M14 18.5l-4.5 4" stroke="#64748b" stroke-width="1.2"/>
+  <circle cx="8" cy="14.5" r="2.2" fill="#dc2626"/>
+  <circle cx="14" cy="18.5" r="2" fill="#2563eb"/>
+  <circle cx="9.5" cy="22.5" r="1.8" fill="#2563eb"/>
+  <path d="M19.5 24.5v-4M23 24.5v-8M26.5 24.5v-5.5" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
