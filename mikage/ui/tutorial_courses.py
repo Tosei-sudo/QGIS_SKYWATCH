@@ -308,11 +308,12 @@ def obs_course(p) -> Course:
         button.click()
 
         def accept(tries: int = 100) -> None:
-            # The 点検 window (a shared store reads the image's records first): 完了 (or このまま完了) from it.
+            # Nothing found: 完了 without a window (tsudo 2026-12-07). Something found (a shared store reads the image's
+            # records first): the window, このまま完了 from it.
             dialog = obs.check_dialog()
             if dialog is not None:
                 dialog.accept()
-            elif tries:
+            elif tries and "完了" not in obs.assignment_bar.label.text():
                 QTimer.singleShot(100, lambda: accept(tries - 1))
 
         accept()
@@ -408,14 +409,13 @@ def obs_course(p) -> Course:
           "前の画像のモノの数は、この欄に出ます。全部まだいるなら <b>すべて継続</b>、全部いなくなっていれば <b>すべて消失</b> で、まとめて記録できます"
           "（練習では押さなくてもかまいません）。",
           target=lambda: [obs.carry_label, obs.carry_all_button, obs.absent_all_button], reveal=reveal(obs, "観測記録")),
-        S("8-1", "一覧を見て、クリック記録を止める",
+        S("8-1", "一覧を見て確かめる",
           "一覧で、この画像で記録したモノと、まだ確かめていない前の画像のモノ（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
-          "全部終わったら、<b>クリック記録中</b> を押して（R）記録を止めます。",
-          target=lambda: [obs.table, obs.record_button], reveal=reveal(obs, "観測記録"),
-          done=lambda _b: not obs.active, demo=lambda: obs.record_button.setChecked(False)),
+          "クリック記録 は、次の 9. で完了すると止まります（ここで止めなくてかまいません）。",
+          target=lambda: obs.table, reveal=reveal(obs, "観測記録")),
         S("9-1", "点検して完了する",
-          "見終わったら、分担の行の緑の <b>点検…</b> を押します。自分の記録の点検結果（同じモノを 2 回・前の画像のモノが未処理など）が出るので、"
-          "注意がなければ <b>完了</b>、注意があれば直してから点検し直すか、理由を書いて <b>このまま完了</b> を押します。"
+          "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（窓は出ません）。"
+          "注意（同じモノを 2 回・前の画像のモノが未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
           "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
           target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=done_assignment,

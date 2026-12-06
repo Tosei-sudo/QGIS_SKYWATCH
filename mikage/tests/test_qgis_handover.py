@@ -92,7 +92,7 @@ def test_dialog_lists_changes_state_and_hands_over(plugin):
     dialog.table.selectRow(0)
     dialog.status_select.setCurrentText("完了")
     dialog.change_status(confirm=False)
-    assert "担当者（佐藤 さん）が「点検…」から" in dialog.status.text() and dialog.status_select.currentText() == "保留"
+    assert "担当者（佐藤 さん）が「点検して完了」から" in dialog.status.text() and dialog.status_select.currentText() == "保留"
     assert work.rows[0]["attributes"]["STATUS"] == "保留"
 
 

@@ -1,5 +1,6 @@
 """
-担当の決まりと点検 in QGIS (tsudo 2026-12-05, 観測記録の品質保証): 「点検…」 and its window, one's 担当 on
+担当の決まりと点検 in QGIS (tsudo 2026-12-05, 観測記録の品質保証): 「点検して完了」 (no window when nothing
+is found, 2026-12-07), its window and 「点検だけ」, one's 担当 on
 another image closed before recording on the next, the 担当 left open shown at the start, the 担当 not
 moving said in the 分担 list, the form kept through a QGIS closed half way, offline.
 """
@@ -29,8 +30,8 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
     image = dock.book.current
     dock.set_active(True)
     assert wait_for(lambda: _own_row(work, image.id) is not None and bar.check_button.isVisible())
-    # The 点検 button stands out (tsudo 2026-12-05).
-    assert bar.check_button.text() == "点検…" and "background" in bar.check_button.styleSheet()
+    # The 点検 button stands out (tsudo 2026-12-05) and says it finishes (2026-12-07).
+    assert bar.check_button.text() == "点検して完了" and "background" in bar.check_button.styleSheet()
     first = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.book.add(139.71, 35.6, object="あおば2", kind="船舶", activity="停泊")
     dock.book.records[-1].object_id = first.object_id
@@ -52,19 +53,70 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
     assert wait_for(lambda: _own_row(work, image.id)["STATUS"] == "完了")
 
 
-def test_nothing_found_finishes_with_enter(plugin):
+def test_nothing_found_finishes_without_a_window(plugin):
+    """tsudo 2026-12-07 「無問題の場合確認ダイアログもなしに完了まで進む」: the 点検 kept in the audit log, the 完了 said."""
+    from mikage.core import audit
+
     p, iface, dock, tmp_path = plugin
     fake, work, _ = _setup(p, tmp_path, mode="exclusive")
     dock.set_active(True)
     image = dock.book.current
     assert wait_for(lambda: _own_row(work, image.id) is not None and dock.assignment_bar.check_button.isVisible())
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
-    dock.assignment_bar.check_button.click()
+    seen = []
+    keep = audit.record
+    audit.record = lambda *a, **k: (seen.append((a, k)), keep(*a, **k))[1]
+    try:
+        dock.assignment_bar.check_button.click()
+        assert dock.check_dialog() is None
+        # Pressed twice before the 完了 is written: done once.
+        dock.check_assignment(dock.assignment_bar.holder())
+        assert wait_for(lambda: _own_row(work, image.id)["STATUS"] == "完了")
+    finally:
+        audit.record = keep
+    assert [k.get("result") for a, k in seen if a[:2] == ("assignment", "obs-check")] == ["ok"]
+    assert wait_for(lambda: "注意なしで担当を完了" in dock.status.text() and "クリック記録を止めた" in dock.status.text())
+    assert not dock.active
+
+
+def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
+    """「点検だけ（完了しない）」 (the 分担 row's right-click, tsudo 2026-12-07): the window even with nothing found, Enter closes it."""
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path, mode="exclusive")
+    bar = dock.assignment_bar
+    dock.set_active(True)
+    image = dock.book.current
+    assert wait_for(lambda: _own_row(work, image.id) is not None and bar.check_button.isVisible())
+    dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
+    assert bar.check_only_action.text() == "点検だけ（完了しない）"
+    bar.check_only_action.trigger()
     dialog = dock.check_dialog()
-    assert dialog.findings.count() == 0 and dialog.done_button.text() == "完了" and dialog.done_button.isDefault()
-    assert "自分の記録 1 件" in dialog.lead.text()
-    dialog.accept()
+    assert dialog is not None and dialog.findings.count() == 0 and dialog.look_only
+    assert dialog.cancel_button.isDefault() and dialog.cancel_button.text() == "閉じる" and not dialog.done_button.isDefault()
+    assert "自分の記録 1 件" in dialog.lead.text() and "完了できる" not in dialog.lead.text()
+    dialog.reject()
+    assert _own_row(work, image.id)["STATUS"] == "作業中" and dock.active
+    # 完了 is still on its window.
+    bar.check_only_action.trigger()
+    dock.check_dialog().accept()
     assert wait_for(lambda: _own_row(work, image.id)["STATUS"] == "完了")
+
+
+def test_the_row_offers_looking_over_only_on_its_right_click(plugin):
+    from qgis.PyQt.QtCore import QPoint
+    from qgis.PyQt.QtGui import QContextMenuEvent
+
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path, mode="exclusive")
+    bar = dock.assignment_bar
+    dock.set_active(True)
+    image = dock.book.current
+    assert wait_for(lambda: _own_row(work, image.id) is not None and bar.check_button.isVisible())
+    event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5), bar.mapToGlobal(QPoint(5, 5)))
+    bar.contextMenuEvent(event)
+    assert event.isAccepted() and bar._menu.actions() == [bar.check_only_action]
+    bar._menu.close()
+    assert "点検だけ" in bar.check_button.toolTip()
 
 
 def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
@@ -91,10 +143,10 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     # One's record is on it: not given back (it would stay 作業中 with nobody to finish it).
     assert not leave.release_button.isEnabled() and "1 件" in leave.release_button.toolTip()
     assert dock.active
+    assert leave.check_button.text() == "点検して完了"
     leave._do("check")
-    check = dock.check_dialog()
-    assert check is not None
-    check.accept()
+    # Nothing found: 完了 without the 点検 window (tsudo 2026-12-07).
+    assert dock.check_dialog() is None
     # 完了 written: the window closes, the dock goes on to the image asked for, 「クリック記録」 stopped.
     assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了" and not leave.isVisible())
     assert wait_for(lambda: dock.book.current.id == "A" and not dock.active)
@@ -111,9 +163,8 @@ def test_recording_goes_on_after_the_assignment_is_done_when_turned_off(plugin):
     assert wait_for(lambda: _own_row(work, first.id) is not None and dock.assignment_bar.check_button.isVisible())
     dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     dock.assignment_bar.check_button.click()
-    dock.check_dialog().accept()
     assert wait_for(lambda: _own_row(work, first.id)["STATUS"] == "完了")
-    assert dock.active
+    assert dock.active and "クリック記録を止めた" not in dock.status.text()
     dock.stop_after_done_check.setChecked(True)
 
 

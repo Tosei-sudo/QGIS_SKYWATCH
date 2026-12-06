@@ -441,15 +441,16 @@ def flow_obs():
         marks.append((union(*[table_row(obs.table, r, win) for r in done]), "1"))
     if grey:
         marks.append((union(*[table_row(obs.table, r, win) for r in grey]), "2"))
-    shoot(path("obs-19-list"), win, marks=marks + [(obs.record_button, "3")], crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
+    shoot(path("obs-19-list"), win, marks=marks, crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
     log(f"obs rows: done {done} grey {grey}")
-    obs.record_button.setChecked(False)
     yield 500
-    # 9 点検して完了 (「完了」 is 「点検…」 since 2026-12-05: its window's 完了).
+    # 9 点検して完了 (2026-12-07: nothing found, 完了 without a window; something found, its window's このまま完了).
     shoot(path("obs-20-done-before"), obs, marks=[(obs.assignment_bar.check_button, "1")], crop=[obs.assignment_bar], margin=(4, 5))
     obs.assignment_bar.check_button.click()
-    yield lambda: obs.check_dialog() is not None
-    obs.check_dialog().accept()
+    yield lambda: obs.check_dialog() is not None or "完了" in obs.assignment_bar.label.text()
+    if obs.check_dialog() is not None:
+        log("点検: findings, このまま完了")
+        obs.check_dialog().accept()
     yield lambda: "完了" in obs.assignment_bar.label.text()
     yield 500
     shoot(path("obs-21-done-after"), obs, marks=[(obs.assignment_bar.label, "")], crop=[obs.assignment_bar], margin=(4, 5))
