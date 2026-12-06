@@ -83,9 +83,14 @@ ENTRIES: list[Entry] = [
     # ---- ドックと道具 ----
     Entry("observation_dock", "ドックと道具", "観測記録ドック",
           "ドックそのもの。記録の本体は book（記録・画像・分類体系）。画像を選ぶまで記録は読まないので、book.records は read_now() で読んでから。"
-          "一括取り込みは open_import()。",
-          "dock = api.observation_dock\nlen(dock.read_now().records)",
-          ["book", "read_now", "save_csv", "to_layers", "set_observer", "open_export", "open_import", "bulk_edit", "views"]),
+          "一括取り込みは open_import()。"
+          "ほかのプラグイン（ペンタブの mikage-pen など）が測った長さ・幅・向きで記録フォームを開くのは measured_on_map"
+          "（範囲 ring の中の白抜きの印 1 つは継続、この画像の記録 1 つは更新、開いているフォームの位置が中なら測り直し）。"
+          "click_on_map はマウスのクリックと同じ、flip_heading はフォームの向きを 180° 回す。",
+          "dock = api.observation_dock\nlen(dock.read_now().records)\n"
+          "dock.measured_on_map(139.70, 35.60, 120.0, 45.0, width=18.0)",
+          ["book", "read_now", "save_csv", "to_layers", "set_observer", "open_export", "open_import", "bulk_edit", "views",
+           "form_open", "measured_on_map", "click_on_map", "flip_heading"]),
     Entry("image_catalog", "ドックと道具", "画像カタログ", "画像の検索・一覧・開く。", "api.image_catalog.search()\n[r.id for r in api.image_catalog.records]",
           ["search", "read_more", "records", "choose", "open_records", "find_similar", "add_layer", "views"]),
     Entry("notices", "ドックと道具", "通知（新着画像）", "見張りの条件と新着画像。", "api.notices.watch_point(139.7, 35.6)", ["store", "check", "watch_point"]),

@@ -590,6 +590,52 @@ def test_a_thing_recorded_by_a_point_is_measured_by_three_points_as_it_is_carrie
     assert len(dock.book.flow(a.object_id).observations) == 2
 
 
+def test_another_plugin_opens_the_form_with_what_it_measured(plugin):
+    """tsudo 2026-12-06 (mikage-pen, a pen's loop round a thing): measured_on_map opens the form with the length, width and
+    heading; a loop round one thing carried over continues it, round one record changes it, round the open form measures again;
+    either_way turns the heading to the one before. click_on_map is a click, flip_heading turns the form round."""
+    p, iface, dock, layers, _ = plugin
+
+    def ring(lon, lat, d=0.002):
+        return [(lon - d, lat - d), (lon + d, lat - d), (lon + d, lat + d), (lon - d, lat + d)]
+
+    dock.set_active(True)
+    for lon, name in ((139.7, "タンカーP"), (139.75, "タンカーQ")):
+        dock.map_clicked(lon, 35.6, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
+        dock.submit()
+    a = dock.book.flow_by_name("タンカーP")
+    dock.step(1)
+    dock.set_active(False)
+    # Round the one thing carried over: its 継続 (recording started), the values in 詳細, the outline with its front drawn.
+    assert dock.measured_on_map(139.7001, 35.6001, 150, 10, width=20, ring=ring(139.7, 35.6), either_way=True) == "carried"
+    assert dock.active and dock.form_open() and dock.submit_button.text() == "継続（Enter）"
+    assert (dock.length_input.text(), dock.width_input.text(), dock.heading_input.text()) == ("150.0", "20.0", "10.0")
+    scene = dock.scene()
+    assert scene.rubber_outline is not None and scene.placed and dock.status.text().endswith("Enter で継続")
+    # Round it again with the form open: measured again, the heading kept the way it was (190 → 10).
+    assert dock.measured_on_map(139.7, 35.6, 140, 190, width=22, ring=ring(139.7, 35.6), either_way=True) == "remeasured"
+    assert (dock.length_input.text(), dock.heading_input.text()) == ("140.0", "10.0")
+    assert dock.flip_heading() and dock.heading_input.text() == "190.0" and dock.form_measure.heading == 190
+    dock.submit()
+    last = dock.book.flow(a.object_id).observations[-1]
+    assert last.image_name == "d2.tif" and last.length == pytest.approx(140) and last.heading == pytest.approx(190)
+    # Nothing inside: a new record there.
+    assert dock.measured_on_map(139.65, 35.65, 30, 270, ring=ring(139.65, 35.65)) == "new"
+    assert dock.submit_button.text() == "記録（Enter）" and dock.length_input.text() == "30.0" and dock.width_input.text() == ""
+    dock.close_form()
+    # Round this image's record: it is changed, the heading turned to its own (20 → 200).
+    assert dock.measured_on_map(139.7, 35.6, 145, 20, width=21, ring=ring(139.7, 35.6), either_way=True) == "changed"
+    assert dock.submit_button.text() == "更新（Enter）" and dock.heading_input.text() == "200.0"
+    dock.close_form()
+    # A click: the thing carried over under it opens.
+    dock.click_on_map(139.75, 35.6)
+    assert dock.object_input.text() == "タンカーQ" and dock.submit_button.text() == "継続（Enter）"
+    dock.close_form()
+    assert not dock.flip_heading()
+
+
 def test_measures_the_width_by_three_or_four_points(plugin):
     p, iface, dock, layers, _ = plugin
     dock.set_points(3)
