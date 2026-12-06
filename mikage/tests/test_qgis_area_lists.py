@@ -337,3 +337,59 @@ def test_a_long_image_id_is_cut_to_the_lists_width(plugin):
     assert header.sectionSize(column) == 150
     dock.search()
     assert wait_for(lambda: dock.search_button.isEnabled() and not fit.user_width)
+
+
+def test_an_areas_name_is_not_cut_to_the_image_id_column(plugin):
+    """
+    tsudo 2026-12-06 「画像IDにつられて省略されてる」: an area's row is drawn over the whole row, its name whole however
+    narrow the column 画像 ID is made, its rating in the column 評価 (or, the names reaching past it, after them).
+    """
+    from qgis.PyQt.QtWidgets import QApplication, QStyleOptionViewItem
+
+    _p, _iface, dock, layers = plugin
+    long_id = "WV03_20261202012345_0123456789ABCDEF0123-P1BS-R1C1-058123456789_01_P001"
+    layers["images"].add({"IMG_ID": long_id, "ACQ": time.time() * 1000 - DAY, "SENSOR": "S1", "OFF_NADIR": 10},
+                         box(139.72, 35.27, 139.78, 35.33))
+    dock.setFloating(True)
+    dock.resize(1800, 700)
+    searched_by_list(dock)
+    tree, model, rows = dock.area_tree, dock.area_tree_model, dock.area_rows
+    header, column, review = tree.header(), dock.id_column(), dock._review_column()
+    image = model.index(next(i for i, r in enumerate(dock.model.records) if r.id == long_id), 0)
+    assert model.rowCount(image) == 2 and all(tree.isFirstColumnSpanned(k, image) for k in range(model.rowCount(image)))
+    assert not tree.isFirstColumnSpanned(image.row(), image.parent())
+    metrics = tree.fontMetrics()
+
+    def laid_out(k):
+        index = model.index(k, 0, image)
+        opt = QStyleOptionViewItem(tree.viewOptions())
+        opt.rect = tree.visualRect(index)
+        rows.initStyleOption(opt, index)
+        return index.data(), *rows._laid_out(opt, index)
+
+    def settle():
+        for _ in range(5):
+            QApplication.processEvents()
+
+    # Wide: the names end before the column 評価, the ratings in it (as the images' ratings).
+    settle()
+    for k in range(2):
+        name, room, (_rated, _text, at) = laid_out(k)
+        assert room.width() >= metrics.horizontalAdvance(name)
+        assert at.left() == header.sectionViewportPosition(review) + rows._margin()
+    # Narrow: the column 画像 ID cut to less than a name, the names whole all the same, the ratings lined up after them.
+    dock.resize(380, 700)
+    settle()
+    widest = max(metrics.horizontalAdvance(model.index(k, 0, image).data()) for k in range(2))
+    assert header.sectionSize(column) < widest
+    lefts = set()
+    for k in range(2):
+        name, room, (_rated, text, at) = laid_out(k)
+        assert room.width() >= metrics.horizontalAdvance(name) and at.left() >= room.right()
+        assert at.right() < tree.viewport().width()
+        lefts.add(at.left())
+    assert len(lefts) == 1
+    # The column 評価 as wide as the areas' ratings too (「可（画像全体）」 under B).
+    assert header.sectionSize(review) >= rows.ratings_width() > 0
+    # Drawn without trouble (the tree's picture made).
+    assert not tree.viewport().grab().isNull()

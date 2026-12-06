@@ -10,14 +10,19 @@ core/image_reviews.py), else its rating of the whole image (「可（画像全�
 
 Which areas an image covers is worked out here: the footprint against the area's shape (as the server's search did,
 over all the areas at once).
+
+An area's row is drawn across the whole row (`AreaRowDelegate`; tsudo 2026-12-06 「画像IDにつられて省略されてる」): its name
+is not cut to the width of the column 画像 ID (cut in the middle to the dock's width, ui/elided_column.py), and the
+rating stays in the column 評価 while the names end before it, else lines up after the longest name.
 """
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from qgis.core import QgsGeometry
-from qgis.PyQt.QtCore import QAbstractItemModel, QModelIndex, Qt
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtCore import QAbstractItemModel, QEvent, QModelIndex, QRect, Qt
+from qgis.PyQt.QtGui import QColor, QPalette
+from qgis.PyQt.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolTip, QTreeView
 
 from ..core.area_lists import UNRATED, ListedArea, area_rating
 from ..core.image_reviews import COLORS, lines_of
@@ -188,4 +193,112 @@ class AreaTreeModel(QAbstractItemModel):
         self.source.sort(column, order)
 
 
-__all__ = ["AreaTreeModel"]
+class AreaRowDelegate(QStyledItemDelegate):
+    """
+    Draws the areas' rows of the tree, each spanned over the whole row (`span()`): the area's name from the row's
+    start, and the image's rating of the area in the column 評価 (`review_column()`), or, when the names reach past
+    its start, lined up just after the longest name. Cut (the name, in the view's way) only when the row is narrower
+    than both. The images' rows are drawn as usual.
+    """
+
+    def __init__(self, view: QTreeView, model: AreaTreeModel, review_column: Callable[[], int]):
+        super().__init__(view)
+        self.view = view
+        self.model = model
+        self.review_column = review_column
+        #: The widest name of the areas shown (`span()`), the ratings lined up after it.
+        self.names = 0
+
+    def span(self) -> None:
+        """The tree read again (expanded): every area's row over the whole row, and the names measured."""
+        model, view = self.model, self.view
+        metrics = view.fontMetrics()
+        self.names = 0
+        for row in range(model.rowCount()):
+            image = model.index(row, 0)
+            for k in range(model.rowCount(image)):
+                view.setFirstColumnSpanned(k, image, True)
+                self.names = max(self.names, metrics.horizontalAdvance(model.index(k, 0, image).data() or ""))
+
+    def ratings_width(self) -> int:
+        """The width the column 評価 needs for the areas' ratings (as for a cell's text)."""
+        model, metrics = self.model, self.view.fontMetrics()
+        column = self.review_column()
+        if column < 0:
+            return 0
+        widest = 0
+        for row in range(model.rowCount()):
+            image = model.index(row, 0)
+            for k in range(model.rowCount(image)):
+                widest = max(widest, metrics.horizontalAdvance(model.index(k, column, image).data() or ""))
+        return widest + 2 * self._margin() if widest else 0
+
+    def _margin(self) -> int:
+        # As the style's room around a cell's text (QCommonStyle: the focus frame's margin + 1).
+        return self.view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, self.view) + 1
+
+    def _laid_out(self, option: QStyleOptionViewItem, index: QModelIndex):
+        """The name's room and the rating's (its index, text and room; None without one) in the row."""
+        style, view = self.view.style(), self.view
+        margin = self._margin()
+        text = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, option, view).adjusted(margin, 0, -margin, 0)
+        right = min(text.right(), view.viewport().width() - 1 - margin)
+        column = self.review_column()
+        header = view.header()
+        rated = index.siblingAtColumn(column) if column >= 0 and not header.isSectionHidden(column) else QModelIndex()
+        rating = (rated.data() or "") if rated.isValid() else ""
+        if not rating:
+            return QRect(text.left(), text.top(), max(0, right - text.left() + 1), text.height()), None
+        width = option.fontMetrics.horizontalAdvance(rating)
+        gap = option.fontMetrics.horizontalAdvance("　")
+        after = text.left() + self.names + gap
+        # In the column 評価 while the names end before it (it after the first column); else after the names.
+        x = max(header.sectionViewportPosition(column) + margin, after) if header.visualIndex(column) > header.visualIndex(0) \
+            else after
+        # Kept in sight on a narrow row: the name cut, not the rating (the name keeps a few characters).
+        x = max(min(x, right + 1 - width), text.left() + option.fontMetrics.horizontalAdvance("0" * 4) + gap)
+        name = QRect(text.left(), text.top(), max(0, x - gap - text.left()), text.height())
+        return name, (rated, rating, QRect(x, text.top(), width, text.height()))
+
+    def paint(self, painter, option, index) -> None:
+        if index.column() != 0 or self.model.area_of(index) is None:
+            super().paint(painter, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        name = opt.text
+        opt.text = ""
+        # The row's background, selection and focus as any cell's.
+        self.view.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, self.view)
+        room, rating = self._laid_out(opt, index)
+        group = QPalette.ColorGroup.Disabled if not opt.state & QStyle.StateFlag.State_Enabled \
+            else QPalette.ColorGroup.Normal if opt.state & QStyle.StateFlag.State_Active else QPalette.ColorGroup.Inactive
+        chosen = bool(opt.state & QStyle.StateFlag.State_Selected)
+        pen = opt.palette.color(group, QPalette.ColorRole.HighlightedText if chosen else QPalette.ColorRole.Text)
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        painter.save()
+        painter.setFont(opt.font)
+        painter.setPen(pen)
+        painter.drawText(room, int(align), opt.fontMetrics.elidedText(name, self.view.textElideMode(), room.width()))
+        if rating is not None:
+            rated, text, at = rating
+            color = rated.data(Qt.ItemDataRole.ForegroundRole)
+            painter.setPen(pen if chosen or not isinstance(color, QColor) else color)
+            painter.drawText(at, int(align), text)
+        painter.restore()
+
+    def helpEvent(self, event, view, option, index) -> bool:  # noqa: N802 (Qt's name)
+        """Over the rating: the rating's tooltip (the rows of the image's ratings); elsewhere the area's."""
+        if event is not None and event.type() == QEvent.Type.ToolTip and index.column() == 0 and self.model.area_of(index) is not None:
+            opt = QStyleOptionViewItem(option)
+            self.initStyleOption(opt, index)
+            _room, rating = self._laid_out(opt, index)
+            if rating is not None and rating[2].contains(event.pos()):
+                tip = rating[0].data(Qt.ItemDataRole.ToolTipRole)
+                if tip:
+                    QToolTip.showText(event.globalPos(), tip, view)
+                    return True
+        return super().helpEvent(event, view, option, index)
+
+
+__all__ = ["AreaRowDelegate", "AreaTreeModel"]

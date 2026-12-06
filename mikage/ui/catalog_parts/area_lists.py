@@ -20,7 +20,7 @@ from ...core.area_lists import problems_text
 from ...core.catalog.api import areas_of
 from ...core.shapes import polygons_of
 from ...qgis_io.geometry import map_box, rings_geometry
-from ..catalog_area_tree import AreaTreeModel
+from ..catalog_area_tree import AreaRowDelegate, AreaTreeModel
 from ..elided_column import ElidedColumn
 from ..list_views import MenuToolButton
 from .common import _Listed
@@ -263,6 +263,10 @@ class AreaListsPart:
         tree.hide()
         self.area_tree = tree
         self.tree_fit = ElidedColumn(tree, self.id_column)
+        # The areas' rows over the whole row: their names not cut to the column 画像 ID (tsudo 2026-12-06
+        # 「画像IDにつられて省略されてる」), their ratings in the column 評価.
+        self.area_rows = AreaRowDelegate(tree, self.area_tree_model, self._review_column)
+        tree.setItemDelegate(self.area_rows)
         self._syncing = False
         self.body.insertWidget(self.body.indexOf(self.table) + 1, tree, 1)
         self.table.selectionModel().selectionChanged.connect(lambda *_: self._chosen_to_tree())
@@ -297,18 +301,29 @@ class AreaListsPart:
         """The tree read again: every image open, the rows hidden as the list's, the choice kept."""
         tree, model = self.area_tree, self.area_tree_model
         tree.expandAll()
+        # (before the columns are measured: an area's row, spanned, is not of the column 画像 ID)
+        self.area_rows.span()
         self._hide_tree_rows()
         header = tree.header()
         for c in range(model.columnCount()):
             tree.resizeColumnToContents(c)
         header.setMinimumSectionSize(40)
+        self._widen_tree_ratings(shown=False)
         self.tree_fit.fit()
         self._chosen_to_tree()
 
-    def _widen_tree_ratings(self) -> None:
-        column = next((n for n, c in enumerate(self.model.columns) if c.key == "review"), None)
-        if column is not None and self.area_tree.isVisible():
-            self.area_tree.resizeColumnToContents(column)
+    def _review_column(self) -> int:
+        """The list's column 評価 (-1 for none)."""
+        return next((n for n, c in enumerate(self.model.columns) if c.key == "review"), -1)
+
+    def _widen_tree_ratings(self, shown: bool = True) -> None:
+        """The column 評価 as wide as the images' ratings and the areas' (these drawn by the areas' rows)."""
+        column = self._review_column()
+        if column < 0 or (shown and not self.area_tree.isVisible()):
+            return
+        tree = self.area_tree
+        tree.header().resizeSection(column, max(tree.sizeHintForColumn(column), tree.header().sectionSizeHint(column),
+                                                self.area_rows.ratings_width()))
 
     def _hide_tree_rows(self) -> None:
         """「未着手のみ」: the images hidden in the list hidden in the tree."""
