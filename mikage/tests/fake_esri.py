@@ -6,8 +6,11 @@ memory. Used as the `Transport` of EsriClient.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
+import struct
+import zlib
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -31,6 +34,8 @@ class FakeLayer:
         self.name: Optional[str] = None
         #: More of the layer's information (editingInfo, editFieldsInfo…).
         self.extra: dict[str, Any] = {}
+        #: A multipatch answered as ArcGIS does: `binaryPatches` with a multipatchOption, else the flat footprint.
+        self.as_arcgis = geometry == "esriGeometryMultiPatch"
 
     def info(self) -> dict[str, Any]:
         return {
@@ -49,6 +54,55 @@ class FakeLayer:
         self.next += 1
         self.rows.append({"attributes": {**attributes, self.oid: oid}, "geometry": geometry})
         return oid
+
+
+#: Esri's part types by name (shapefile numbers; 6 triangles).
+_PART_CODES = {"trianglestrip": 0, "trianglefan": 1, "outerring": 2, "innerring": 3, "firstring": 4, "ring": 5, "triangles": 6}
+
+
+def _parts_of(geometry: dict[str, Any]) -> list[tuple[int, list]]:
+    """A stored multipatch's parts (type number, points): rings grouped into outer and inner rings as the plugin reads them."""
+    from mikage.core.plan import sight_data as sd
+    if geometry.get("parts"):
+        out = []
+        for part in geometry["parts"]:
+            kind = part.get("type")
+            if isinstance(kind, str):
+                name = kind.lower().replace("_", "").replace("esripatchtype", "").replace("esri", "")
+                kind = next((code for key, code in _PART_CODES.items() if name.endswith(key)), 5)
+            out.append((int(kind if kind is not None else 5), [list(p) + [0.0] * (3 - len(p)) for p in part.get("coords") or part.get("points") or []]))
+        return out
+    return [(2 if i == 0 else 3, [list(p) for p in ring] + [list(ring[0])]) for poly in sd.multipatch_polygons(geometry) for i, ring in enumerate(poly)]
+
+
+def binary_patches_of(geometry: dict[str, Any], compressed: bool = True, parts: Optional[list] = None) -> str:
+    """A multipatch as ArcGIS sends it: base64 of Esri's shape buffer (general multipatch, Z), zlib-compressed."""
+    parts = parts if parts is not None else _parts_of(geometry)
+    points = [p for _kind, pts in parts for p in pts]
+    xs, ys, zs = [p[0] for p in points], [p[1] for p in points], [p[2] for p in points]
+    body = struct.pack("<I4d", 54 | 0x80000000, min(xs), min(ys), max(xs), max(ys)) + struct.pack("<II", len(parts), len(points))
+    starts, at = [], 0
+    for _kind, pts in parts:
+        starts.append(at)
+        at += len(pts)
+    body += struct.pack(f"<{len(parts)}I", *starts) + struct.pack(f"<{len(parts)}I", *[kind for kind, _pts in parts])
+    body += b"".join(struct.pack("<2d", p[0], p[1]) for p in points)
+    body += struct.pack("<2d", min(zs), max(zs)) + b"".join(struct.pack("<d", z) for z in zs)
+    if not compressed:
+        return base64.b64encode(body).decode()
+    packed = zlib.compress(body)
+    head = struct.pack("<III", 54 | 0x80000000 | 0x00800000, len(body), len(packed))
+    # As ArcGIS writes it: base64 in lines.
+    text = base64.b64encode(head + packed).decode()
+    return "\r\n".join(text[i:i + 76] for i in range(0, len(text), 76))
+
+
+def footprint_of(geometry: dict[str, Any]) -> dict[str, Any]:
+    """What ArcGIS sends for a multipatch without a multipatchOption: its outline from above, flat (z 0)."""
+    points = [p for _kind, pts in _parts_of(geometry) for p in pts]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    w, s, e, n = min(xs), min(ys), max(xs), max(ys)
+    return {"hasZ": True, "rings": [[[w, s, 0], [w, n, 0], [e, n, 0], [e, s, 0], [w, s, 0]]]}
 
 
 def _split(text: str, word: str) -> list[str]:
@@ -294,9 +348,16 @@ class FakeEsri:
         page = found[offset:offset + count]
         geometry = form.get("returnGeometry") != "false"
         wanted = {n.strip().lower() for n in (form.get("outFields") or "*").split(",")}
+        def shape(g: Any) -> Any:
+            if not (layer.as_arcgis and isinstance(g, dict)):
+                return g
+            if form.get("multipatchOption") in ("stripMaterials", "embedMaterials", "externalizeTextures"):
+                return {"hasZ": True, "hasM": False, "binaryPatches": binary_patches_of(g)}
+            return footprint_of(g)
+
         return {
             "features": [{"attributes": {k: v for k, v in r["attributes"].items() if "*" in wanted or k.lower() in wanted},
-                          **({"geometry": r["geometry"]} if geometry else {})} for r in page],
+                          **({"geometry": shape(r["geometry"])} if geometry else {})} for r in page],
             "exceededTransferLimit": offset + count < len(found),
         }
 
