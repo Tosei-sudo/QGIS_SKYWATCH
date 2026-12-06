@@ -1,8 +1,9 @@
 """
 The 分担 line of the observation dock, under the image: who holds the image
 shown (core/obs/assignments.py), and a button to take it (「この画像を担当」),
-or, when it is yours, to look it over and finish it (「点検…」, tsudo
-2026-12-05) or give it back (「手放す」, only with none of one's records on it). An image someone else
+or, when it is yours, to look it over and finish it (「点検して完了」: no
+window when nothing is found, tsudo 2026-12-07; 「点検だけ」 on the
+right-click) or give it back (「手放す」, only with none of one's records on it). An image someone else
 holds says so in orange, so that nobody records it twice. In 協業 (the
 default, `mode: "shared"`) everyone holding it is named, each with the
 大分類 of the records they made in it, and anyone may join.
@@ -16,7 +17,12 @@ import time
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import pyqtSignal
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton, QWidget
+
+try:  # Qt6
+    from qgis.PyQt.QtGui import QAction
+except ImportError:  # Qt5
+    from qgis.PyQt.QtWidgets import QAction
 
 from ..core import edit_stamp
 from ..core.obs.api import AssignmentRepository
@@ -70,14 +76,37 @@ class AssignmentBar(QWidget):
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         row.addWidget(self.label, 1)
         self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当できない）"), self.take)
-        # 「完了」 is 「点検…」 (tsudo 2026-12-05): one's records looked over first, 完了 from its window; it stands out.
-        self.check_button = self._button(self.tr("点検…"), self.tr("この画像の自分の記録を点検して、担当を完了に（途中の見直しにも）"),
-                                         lambda: self.dock.check_assignment(self.holder()))
+        # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
+        # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
+        self.check_button = self._button(self.tr("点検して完了"), self.tr(
+            "この画像の自分の記録を点検して、担当を完了に。注意がなければそのまま完了、注意があれば窓で見せる"
+            "（完了せずに見直すだけなら、右クリックの「点検だけ（完了しない）」）"), lambda: self.dock.check_assignment(self.holder()))
         self.check_button.setStyleSheet(CHECK_STYLE)
+        self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
+        self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了もできる）"))
+        self.check_only_action.triggered.connect(lambda _on=False: self.check_only())
         self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（自分の記録がないときだけ。あるときは点検して完了か、「分担…」でほかの人に渡す）"),
                                            self.give_back)
         self.list_button = self._button(self.tr("分担…"), self.tr("全員の分担と引き継ぎメモ"), lambda: self.dock.open_handover(0))
         self.setVisible(False)
+
+    def check_only(self):
+        """「点検だけ（完了しない）」: one's records on the image looked over, the window shown whatever was found."""
+        x = self.holder()
+        if x is None:
+            return None
+        return self.dock.check_assignment(x, look_only=True)
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt)
+        """The right-click on the row (its buttons too): 「点検だけ（完了しない）」 while 「点検して完了」 is offered."""
+        if not self.check_button.isVisible():
+            super().contextMenuEvent(event)
+            return
+        menu = QMenu(self)
+        menu.addAction(self.check_only_action)
+        self._menu = menu
+        menu.popup(event.globalPos())
+        event.accept()
 
     def _button(self, text: str, tip: str, slot: Callable) -> QToolButton:
         b = QToolButton()

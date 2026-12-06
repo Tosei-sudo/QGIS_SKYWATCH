@@ -1040,7 +1040,7 @@ class ObservationDock(
         sf.addRow(self.stop_after_check)
         # Opt-out (tsudo 2026-12-05: 完了を記録したら、観測記録の作成モードから抜けるオプション。オプトアウト): on by default.
         self.stop_after_done_check = QCheckBox(tr("担当を完了したらクリック記録を止める"))
-        self.stop_after_done_check.setToolTip(tr("オン（最初）のとき、「点検…」から担当を完了すると「クリック記録」が止まり、地図の道具に戻る。"
+        self.stop_after_done_check.setToolTip(tr("オン（最初）のとき、「点検して完了」で担当を完了すると「クリック記録」が止まり、地図の道具に戻る。"
                                                  "次の画像では R か「クリック記録」で始める。\n"
                                                  "オフのとき、完了しても「クリック記録」は続く（PC ごとに記憶）"))
         self.stop_after_done_check.setChecked(obs_prefs.stop_after_done())

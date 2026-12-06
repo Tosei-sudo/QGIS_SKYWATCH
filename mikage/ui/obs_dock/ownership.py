@@ -3,8 +3,9 @@
 change to an image's records or areas is made on one's own 担当 of it,
 taken without a word (as 「クリック記録」 took it before); before that, one's
 担当 not closed on other images are closed first (点検して完了・ほかの人に
-渡す・手放す, ui/obs_check_dialog.py). 「点検…」 looks over one's work on
-an image before its 完了 (core/obs/self_check.py). QGIS closed half way: at
+渡す・手放す, ui/obs_check_dialog.py). 「点検して完了」 looks over one's
+work on an image before its 完了 (core/obs/self_check.py) and, nothing
+found, finishes it without a window (tsudo 2026-12-07). QGIS closed half way: at
 the next start one's 担当 still open are shown, and the form being typed
 comes back as a record not saved (保存できなかった観測記録).
 
@@ -328,12 +329,15 @@ class OwnershipPart:
     # ---- 点検 -----------------------------------------------------------------------
 
     def check_assignment(self, x, then: Optional[Callable[[], None]] = None,
-                         cancelled: Optional[Callable[[], None]] = None) -> Optional[CheckDialog]:
+                         cancelled: Optional[Callable[[], None]] = None, look_only: bool = False) -> Optional[CheckDialog]:
         """
-        「点検…」: one's work on the 担当's image looked over (its records read
-        first for a shared store), the window with what was found; 完了 from
-        it (the 担当 then 完了, what was found kept in the audit log), 取消
-        leaves it 作業中.
+        「点検して完了」: one's work on the 担当's image looked over (its
+        records read first for a shared store); nothing found (and nothing
+        left unchecked): 完了 at once, no window (tsudo 2026-12-07 「無問題の場合
+        確認ダイアログもなしに完了まで」). Something found: the window with it;
+        完了 (このまま完了) from it, what was found kept in the audit log; 取消
+        leaves it 作業中. `look_only` (「点検だけ」, the 分担 row's right-click):
+        the window always, closed by Enter (完了 still on it).
         """
         book, bar = self.book, self.assignment_bar
         if x is None or book is None:
@@ -341,13 +345,23 @@ class OwnershipPart:
                 cancelled()
             return None
         image_id = x.image_id
+        if image_id in self._checking():
+            # Pressed again while its records are read or its 完了 written (no window between now): once is enough.
+            return None
+        self._checking().add(image_id)
 
         def run(_found=None) -> None:
+            self._checking().discard(image_id)
             if self.book is not book:
                 if cancelled:
                     cancelled()
                 return
-            self.show_check(x, then, cancelled)
+            self.show_check(x, then, cancelled, look_only)
+
+        def not_read(_message: str) -> None:
+            self._checking().discard(image_id)
+            if cancelled:
+                cancelled()
 
         if book.scoped:
             def read(b):
@@ -356,12 +370,19 @@ class OwnershipPart:
                 b.find_gaps(image_id)  # 画像の欠け: what lies in it is not looked for (read as prepared by do)
 
             self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
-            self.do(self.tr("点検する記録の取得"), read, after=run, failed=lambda _m: cancelled() if cancelled else None, read=True)
+            self.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True)
             return None
         self._prepare_gaps(book)
         book.find_gaps(image_id)
         run()
         return getattr(self, "_check_dialog", None)
+
+    def _checking(self) -> set:
+        """The images whose 点検 is under way (records being read, 完了 being written): a second press waits for it."""
+        busy = getattr(self, "_checks_running", None)
+        if busy is None:
+            busy = self._checks_running = set()
+        return busy
 
     def check_result(self, image_id: str, image_name: str = ""):
         """What 点検 finds on one's work on an image, of the records read (core/obs/self_check.py)."""
@@ -375,7 +396,12 @@ class OwnershipPart:
                            lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
                            settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared)
 
-    def show_check(self, x, then: Optional[Callable[[], None]] = None, cancelled: Optional[Callable[[], None]] = None) -> CheckDialog:
+    def show_check(self, x, then: Optional[Callable[[], None]] = None, cancelled: Optional[Callable[[], None]] = None,
+                   look_only: bool = False) -> Optional[CheckDialog]:
+        """
+        The 点検 of `x` done: 完了 at once when nothing was found or left
+        unchecked (None returned: no window), else (or `look_only`) its window.
+        """
         result = self.check_result(x.image_id, x.image_name)
         old = getattr(self, "_check_dialog", None)
         if old is not None:
@@ -383,56 +409,93 @@ class OwnershipPart:
                 old.close()
             except RuntimeError:
                 pass
-        dialog = CheckDialog(result, self, show=self.show_finding)
+        if not look_only and result.clean and not result.skipped:
+            # Nothing to look at: straight to 完了 (the 点検 still recorded in the audit log, its line said after).
+            self._check_dialog = None
+            self.finish_check(x, result, result.summary(), then, cancelled, quiet=True)
+            return None
+        dialog = CheckDialog(result, self, show=self.show_finding, look_only=look_only)
         self._check_dialog = dialog
-        bar = self.assignment_bar
-        after_done = then
-
-        def then() -> None:
-            # 完了 recorded: 「クリック記録」 off (管理 ▸ 設定, on unless turned off; tsudo 2026-12-05); what asked for the
-            # 完了 (a change on another image, a move) goes on after it.
-            if self.active and obs_prefs.stop_after_done():
-                self.set_active(False)
-                self.say(self.tr("{name} の担当を完了（クリック記録を止めた）").format(name=x.label))
-            if after_done:
-                after_done()
-
-        def finish() -> None:
-            note = dialog.note
-            audit.record("assignment", "obs-check", x.label, result="ok" if result.clean else "warning", count=len(result.findings),
-                         detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note})
-            self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
-            book = self.book
-            if book is None or book.reviews is None:
-                bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
-                return
-            # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails);
-            # with them, the 作業中 ones nobody else works on any more (a 担当 handed over: review_flow.taken_over).
-            names = self.my_names()
-            areas_for = self.review_areas_for(book)
-            holders = bar.holders_now(x.image_id)
-
-            def queued(reviews) -> None:
-                if reviews:
-                    self.say(self.tr("{name}: 確認待ちに {n} 件（{w}）").format(
-                        name=x.label, n=len(reviews), w="・".join(r.area_name or r.area_id for r in reviews)))
-                bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled() if cancelled else None)
-
-            def failed(message: str) -> None:
-                self.say(self.tr("{name}: 確認待ちにできない（担当は作業中のまま）: {m}").format(name=x.label, m=message))
-                if cancelled:
-                    cancelled()
-
-            self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
-                                                                areas_for, holders), after=queued, failed=failed)
-
-        dialog.accepted.connect(finish)
+        dialog.accepted.connect(lambda: self.finish_check(x, result, dialog.note, then, cancelled))
         dialog.rejected.connect(lambda: cancelled() if cancelled else None)
         dialog.finished.connect(lambda _r: setattr(self, "_check_dialog", None) if getattr(self, "_check_dialog", None) is dialog else None)
         dialog.open()
         if not result.findings:
             self.say(self.tr("{name}: 注意なし").format(name=x.label))
         return dialog
+
+    def finish_check(self, x, result, note: str, then: Optional[Callable[[], None]] = None,
+                     cancelled: Optional[Callable[[], None]] = None, quiet: bool = False) -> None:
+        """
+        完了 after 点検 (`note`: why, with what was found): the 点検 in the
+        audit log, one's records 確認待ち and the 地域 in the queue (確認の流れ),
+        then the 担当 完了 (done again when it fails). `quiet`: no window was
+        shown, so what was done is said in one line on the message bar too.
+        """
+        bar = self.assignment_bar
+        after_done, gave_up = then, cancelled
+        queued_text: list[str] = []
+        self._checking().add(x.image_id)
+
+        def cancelled() -> None:
+            self._checking().discard(x.image_id)
+            if gave_up:
+                gave_up()
+
+        def then() -> None:
+            self._checking().discard(x.image_id)
+            # 完了 recorded: 「クリック記録」 off (管理 ▸ 設定, on unless turned off; tsudo 2026-12-05); what asked for the
+            # 完了 (a change on another image, a move) goes on after it.
+            stopped = False
+            if self.active and obs_prefs.stop_after_done():
+                self.set_active(False)
+                stopped = True
+            parts = [self.tr("{name}: 注意なしで担当を完了").format(name=x.label) if quiet else
+                     self.tr("{name}: 担当を完了").format(name=x.label), *queued_text]
+            if stopped:
+                parts.append(self.tr("クリック記録を止めた"))
+            line = "。".join(parts)
+            self.say(line)
+            if quiet:
+                try:
+                    self.iface.messageBar().pushSuccess(self.tr("観測記録"), plain_tip(line))
+                except Exception:  # noqa: BLE001 (no message bar: the dock's line says it)
+                    pass
+            if after_done:
+                after_done()
+
+        audit.record("assignment", "obs-check", x.label, result="ok" if result.clean else "warning", count=len(result.findings),
+                     detail={"image": x.image_id, "findings": [f"{f.label}: {f.text}" for f in result.findings], "note": note})
+        self.say(self.tr("{name}: {s}").format(name=x.label, s=result.summary()))
+        book = self.book
+        if book is None or book.reviews is None:
+            bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
+            return
+        # 確認の流れ: the records 確認待ち and the 地域 in the queue first, the 担当 last (done again when it fails);
+        # with them, the 作業中 ones nobody else works on any more (a 担当 handed over: review_flow.taken_over).
+        names = self.my_names()
+        areas_for = self.review_areas_for(book)
+        holders = bar.holders_now(x.image_id)
+
+        def queued(reviews) -> None:
+            if reviews:
+                text = self.tr("確認待ちに {n} 件（{w}）").format(n=len(reviews), w="・".join(r.area_name or r.area_id for r in reviews))
+                queued_text.append(text)
+                self.say(self.tr("{name}: {t}").format(name=x.label, t=text))
+            bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
+
+        def failed(message: str) -> None:
+            self.say(self.tr("{name}: 確認待ちにできない（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            if quiet:
+                try:
+                    self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
+                        "{name}: 確認待ちにできない（担当は作業中のまま）。もう一度「点検して完了」: {m}").format(name=x.label, m=message)))
+                except Exception:  # noqa: BLE001
+                    pass
+            cancelled()
+
+        self.do(self.tr("確認待ちにする"), lambda b: b.submit_work(x.image_id, x.image_name, lambda n: is_mine(n, names), note,
+                                                            areas_for, holders), after=queued, failed=failed)
 
     def review_areas_for(self, book) -> Optional[Callable[[list], list]]:
         """

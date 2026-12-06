@@ -2116,7 +2116,7 @@
     "      AssignmentBar (hidden)",
     "        QLabel",
     "        QToolButton 「この画像を担当」",
-    "        QToolButton 「点検…」",
+    "        QToolButton 「点検して完了」",
     "        QToolButton 「手放す」",
     "        QToolButton 「分担…」",
     "      ReviewBar (hidden)",
