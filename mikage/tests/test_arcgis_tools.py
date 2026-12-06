@@ -469,3 +469,25 @@ def test_named_area_ids_number_the_blanks_after_the_largest():
     unique = named_area_ids.unique_rule("MIKAGE")
     assert "'MIKAGE.TBL_NAMED_AREA'" in unique and "UPPER(NAMED_AREA_ID) = UPPER(@id)" in unique
     assert NAME.match(named_area_ids.SEQUENCE) and NAME.match(named_area_ids.UNIQUE_RULE)
+
+
+def test_export_schema_gives_every_table_and_the_plugin_values(tmp_path):
+    """mikage-analysis（統合データ分析、別のリポジトリ）が取り込む表の定義（export_schema.py）。"""
+    import json
+
+    import export_schema
+    from mikage.core import events, organizations, reference_info, sign_in
+
+    out = tmp_path / "schema.json"
+    assert export_schema.main([str(out)]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["format"] == export_schema.FORMAT
+    assert list(data["tables"]) == [t.name for t in schema.TABLES]
+    for t in schema.TABLES:
+        d = data["tables"][t.name]
+        assert [(f["name"], f["type"], f["role"]) for f in d["fields"]] == [(f.name, f.type, f.role) for f in t.fields]
+        assert d["editTracking"] == (len(schema.all_fields(t)) > len(t.fields))
+    assert [f["name"] for f in data["editTrackingFields"]] == [f.name for f in schema.EDIT_FIELDS]
+    assert data["itemTypes"] == {"TBL_ORG_LINK": list(organizations.ITEM_TYPES), "TBL_EVENT_LINK": list(events.TYPES),
+                                 "TBL_REFERENCE_LINK": list(reference_info.ITEM_TYPES)}
+    assert dict(data["signInMethods"]) == sign_in.METHODS
