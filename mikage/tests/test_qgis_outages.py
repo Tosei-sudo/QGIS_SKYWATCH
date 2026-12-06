@@ -193,7 +193,8 @@ def test_a_systems_stop_entered_and_held_back(plugin, monkeypatch):
     form.stop.setChecked(True)
     orders.setChecked(True)
     orders_spin.setValue(3)
-    form.start.setDateTime(form.start.dateTime().addDays(-60))
+    # Long before the day calculated (2026-10-07), whatever today is (60 days before today missed it from 2026-12-07 on).
+    form.start.setDateTime(QDateTime(QDate(2026, 9, 1), QTime(9, 0)))
     form._accept()
     assert wait_for(lambda: dialog.task is None and len(fake.layers[OUTAGES].rows) == 1), dialog.status.text()
     row = fake.layers[OUTAGES].rows[0]["attributes"]

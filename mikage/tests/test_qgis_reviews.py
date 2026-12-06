@@ -54,10 +54,10 @@ def test_completing_queues_the_area_and_a_review_is_sent_back(bare, tmp_path):
     assert wait_for(lambda: any(r["attributes"]["ASSIGNEE"] == "田中" for r in work.rows) and bar.check_button.isVisible())
     o = dock.book.add(139.7, 35.6, object="あおば", kind="船舶", activity="停泊")
     assert _state(records, o.id) == "作業中"
+    # 「点検して完了」 with nothing found: 完了 without a window (tsudo 2026-12-07).
     bar.check_button.click()
-    assert wait_for(lambda: dock.check_dialog() is not None)
-    dock.check_dialog().accept()
     assert wait_for(lambda: len(reviews.rows) == 1 and work.rows[0]["attributes"]["STATUS"] == "完了")
+    assert dock.check_dialog() is None and "確認待ちに 1 件" in dock.status.text()
     assert _state(records, o.id) == WAITING and reviews.rows[0]["attributes"]["CHECK_NOTES"] == "点検: 注意なし"
     # 「記録の確認…」: the queue.
     next(a for a in p.actions if a.objectName() == "SatObsReviews").trigger()

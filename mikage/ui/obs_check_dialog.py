@@ -1,7 +1,8 @@
 """
 担当の点検と、閉じていない担当 (tsudo 2026-12-05, 観測記録の品質保証):
 
-- CheckDialog: what 「点検…」 found on one's work on an image
+- CheckDialog: what 「点検して完了」 found on one's work on an image (shown only when
+  something was found or left unchecked, or for 「点検だけ」)
   (core/obs/self_check.py), each finding shown on the map when chosen. No
   finding: 「完了」 (Enter); some: 「このまま完了」 with why (kept with the
   完了), or 「取消」 to put them right first (Esc, and Enter: a key pressed by
@@ -53,8 +54,10 @@ def _bold(label: QLabel) -> QLabel:
 class CheckDialog(QDialog):
     """「点検: <画像>」: the findings, then 完了 / このまま完了 / 取消."""
 
-    def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None):
+    def __init__(self, result, parent: Optional[QWidget] = None, show: Optional[Callable] = None, look_only: bool = False):
         super().__init__(parent)
+        #: 「点検だけ」 (the 分担 row's right-click): Enter closes it (完了 is still there, not the default).
+        self.look_only = look_only
         fit_text(self)
         self.result = result
         self._show = show
@@ -64,6 +67,8 @@ class CheckDialog(QDialog):
         n = len(result.findings)
         if n:
             lead = self.tr("注意 {n} 件。選ぶと地図で表示。直してから完了するか、理由を書いてこのまま完了").format(n=n)
+        elif look_only and not result.skipped:
+            lead = self.tr("注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
         else:
             lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了できる").format(n=result.own_records)
         self.lead = _bold(plain_label(QLabel(lead)))
@@ -95,11 +100,11 @@ class CheckDialog(QDialog):
         self.done_button = QPushButton(self.tr("このまま完了") if n else self.tr("完了"))
         self.done_button.setAutoDefault(False)
         buttons.addButton(self.done_button, QDialogButtonBox.ButtonRole.AcceptRole)
-        self.cancel_button = buttons.addButton(CANCEL, QDialogButtonBox.ButtonRole.RejectRole)
+        self.cancel_button = buttons.addButton(self.tr("閉じる") if look_only else CANCEL, QDialogButtonBox.ButtonRole.RejectRole)
         self.cancel_button.setAutoDefault(False)
-        # Enter: 完了 when nothing was found; else 取消 (the findings are not let through by habit).
-        (self.cancel_button if n else self.done_button).setDefault(True)
-        if not n:
+        # Enter: 完了 when nothing was found; else 取消 (the findings are not let through by habit); 点検だけ: closed.
+        (self.cancel_button if n or look_only else self.done_button).setDefault(True)
+        if not n and not look_only:
             self.done_button.setStyleSheet(CHECK_STYLE)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -155,9 +160,9 @@ class OpenWorkDialog(QDialog):
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
         row = QHBoxLayout()
-        self.check_button = QPushButton(self.tr("点検…"))
+        self.check_button = QPushButton(self.tr("点検して完了"))
         self.check_button.setStyleSheet(CHECK_STYLE)
-        self.check_button.setToolTip(self.tr("自分の記録を点検してから完了"))
+        self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば窓で見せる）"))
         self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
         self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))
         self.release_button = QPushButton(self.tr("手放す"))

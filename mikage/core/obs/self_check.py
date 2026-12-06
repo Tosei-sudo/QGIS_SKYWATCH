@@ -1,6 +1,6 @@
 """
 点検 (tsudo 2026-12-05, 観測記録の品質保証): what one looks over in one's own
-work on an image before its 担当 goes 完了 — 分担の「点検…」 and the gate
+work on an image before its 担当 goes 完了 — 分担の「点検して完了」 and the gate
 asked before recording on another image (ui/obs_check_dialog.py).
 
 The checks read only the records already read (nothing is

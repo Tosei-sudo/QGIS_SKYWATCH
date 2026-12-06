@@ -540,7 +540,7 @@ def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], boo
     """
     確認の流れ of an import (tsudo 2026-12-05: the dry run is its 点検): on
     each image recorded on, one's records 確認待ち and their 地域 in the
-    queue at once, as 「点検…」's 完了 does (the image's records read first);
+    queue at once, as 「点検して完了」 does (the image's records read first);
     its 担当 is 完了 after (assignment_bar.finish_imported). Nothing without
     the store's reviews.
     """
@@ -553,7 +553,7 @@ def submit_imported(book: Any, outcome: ImportOutcome, mine: Callable[[str], boo
                 book.fetch(RecordQuery(image_ids=(image_id,)))
             outcome.queued += len(book.submit_work(image_id, name or image_id, mine, "一括取り込み（取り込み前の確認で点検）",
                                                    areas_for) or [])
-        except Exception as error:  # noqa: BLE001 (told; its records stay 作業中, 完了 again from 「点検…」)
+        except Exception as error:  # noqa: BLE001 (told; its records stay 作業中, 完了 again from 「点検して完了」)
             outcome.review_problem = f"{name or image_id}: {getattr(error, 'message', '') or error}"
 
 

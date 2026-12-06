@@ -492,7 +492,7 @@ def sight_with_buildings(sight: Optional[SightSettings], buildings: Optional[Bui
 def review_problems(config: PluginConfig) -> list[str]:
     """
     確認の流れ without 分担: records are 作業中 until their 担当 is 完了
-    (「点検…」), so a store with `reviews` needs `assignments` (else they
+    (「点検して完了」), so a store with `reviews` needs `assignments` (else they
     would stay 作業中, unreported as sure and left out of 書き出し).
     """
     if config.assignments is not None:
