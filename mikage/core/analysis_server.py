@@ -12,9 +12,16 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
 * Read only: `mikage/esri` passes a layer's information and its `query`, for
   the layers and tables of the settings file only. applyEdits and every other
   operation are refused here, whatever the page sends.
+* Background maps (2026-12-07): `mikage/base?u=<url>` GETs a tile, a style
+  JSON or a VectorTileServer's resource of the settings' `baseMaps` (the
+  built-in list without it) through MIKAGE, and nothing else: the URL must be
+  under one of those maps, or under a source, tile, sprite or glyph address
+  that a style read here names. The browser needs no CORS of those servers,
+  and the map can be saved as a picture.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem); `/<token>/mikage/esri` POST JSON
-  {url, params} → the server's JSON, or {error: {code, message}}.
+  {url, params} → the server's JSON, or {error: {code, message}};
+  `/<token>/mikage/base?u=<url>` GET → the background map's bytes.
 
 Plain Python: the plugin gives the page, the settings and how to ask
 (qgis_io/analysis_web.py). `python3 -m mikage.core.analysis_server --page …
@@ -23,13 +30,14 @@ tool's browser tests).
 """
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Optional
-from urllib.parse import urlsplit
+from typing import Any, Callable, Iterable, Optional
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 #: A layer or table of a feature or map service (as the settings file names them).
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
@@ -39,6 +47,14 @@ MAX_BODY = 4 * 1024 * 1024
 READ_ONLY = "MIKAGE から開いたときは、設定ファイルの表のレイヤーの情報と query だけを読む（書き込みとほかの操作はしない）"
 #: Form fields MIKAGE sets itself.
 OWN_FIELDS = ("f", "token")
+#: The most a background map's answer may be (a style JSON, a sprite or a tile).
+MAX_BASE = 32 * 1024 * 1024
+#: What the page is told when it asks for anything but a background map of the settings.
+BASE_ONLY = "MIKAGE を通して読むのは、設定ファイルの baseMaps の背景地図（タイル・スタイル・VectorTileServer）だけ"
+#: Addresses a style may name (keys of a style JSON, a TileJSON or a VectorTileServer's information).
+_STYLE_KEYS = {"url", "tiles", "sprite", "glyphs"}
+#: The most addresses learned from styles (a style names a few; many is not a style).
+MAX_LEARNED = 500
 
 
 def clean_url(url: str) -> str:
@@ -77,6 +93,111 @@ def refusal(url: str, layers: set[str]) -> Optional[str]:
     return READ_ONLY
 
 
+# ---- background maps ------------------------------------------------------------------------------------
+
+
+def _http(url: str) -> Optional[str]:
+    """An absolute http(s) URL (`//host/…` as https), or None."""
+    if not isinstance(url, str):
+        return None
+    url = url.strip()
+    if url.startswith("//"):
+        url = "https:" + url
+    return url if re.match(r"^https?://[^/\s?#]+", url, re.IGNORECASE) else None
+
+
+class BaseRoots:
+    """
+    Where the page may read background maps through MIKAGE. `prefixes`: any
+    URL starting with one (the fixed part of a tile template, a sprite's
+    name); `bases`: the URL itself or below it after a `/` (a style JSON, a
+    VectorTileServer). Filled from the settings' `baseMaps` and from the
+    styles read through MIKAGE (their sources, tiles, sprite and glyphs).
+    """
+
+    def __init__(self) -> None:
+        self.prefixes: set[str] = set()
+        self.bases: set[str] = set()
+
+    def add(self, url: str, any_after: bool = False) -> None:
+        url = _http(url)
+        if not url:
+            return
+        head = url.split("{", 1)[0]
+        if head != url or any_after:
+            # A template (or a sprite): anything under its fixed part, which reaches at least past the host.
+            if re.match(r"^https?://[^/?#]+/", head, re.IGNORECASE):
+                self.prefixes.add(head)
+        else:
+            self.bases.add(clean_url(url))
+
+    def __len__(self) -> int:
+        return len(self.prefixes) + len(self.bases)
+
+    def allows(self, url: str) -> bool:
+        url = _http(url)
+        if not url or ".." in urlsplit(url).path.split("/"):
+            return False
+        if any(url.startswith(p) for p in self.prefixes):
+            return True
+        address = clean_url(url)
+        return any(address == b or address.startswith(b + "/") for b in self.bases)
+
+
+def base_map_roots(config: Any) -> BaseRoots:
+    """The settings' background maps (`baseMaps`, else the built-in list): their URLs and styles (relative ones are not read here)."""
+    from .basemaps import DEFAULT_BASE_MAPS, base_maps_of
+
+    raw = config.get("baseMaps") if isinstance(config, dict) else None
+    roots = BaseRoots()
+    for b in list(DEFAULT_BASE_MAPS) if raw is None else base_maps_of(raw, []):
+        for url in (b.url, b.style):
+            if url:
+                roots.add(url)
+    return roots
+
+
+def style_addresses(value: Any, url: str) -> list[tuple[str, bool]]:
+    """
+    The addresses a style JSON (or a TileJSON, or a VectorTileServer's
+    information) read from `url` names: (address, any_after). Relative ones
+    are taken from `url` (a VectorTileServer's from below it).
+    """
+    base = clean_url(url)
+    base = base + "/" if re.search(r"/VectorTileServer$", base, re.IGNORECASE) else url
+    out: list[tuple[str, bool]] = []
+    stack: list[tuple[str, Any]] = [("", value)]
+    while stack:
+        key, v = stack.pop()
+        if isinstance(v, dict):
+            stack.extend(v.items())
+        elif isinstance(v, list):
+            stack.extend((key, x) for x in v)
+        elif isinstance(v, str) and key in _STYLE_KEYS and v and not v.startswith(("mapbox:", "pmtiles:", "data:")):
+            out.append((urljoin(base, v) if not _http(v) else v, key == "sprite"))
+    return out
+
+
+def kind_of(body: bytes) -> tuple[str, bytes]:
+    """A background map's answer as the browser takes it: (its type, its bytes). A gzipped tile is unpacked (the map reads it as it is)."""
+    if body[:2] == b"\x1f\x8b":
+        try:
+            body = gzip.decompress(body)
+        except (OSError, EOFError):
+            pass
+    if body.startswith(b"\x89PNG"):
+        return "image/png", body
+    if body[:3] == b"\xff\xd8\xff":
+        return "image/jpeg", body
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp", body
+    if body[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif", body
+    if body.lstrip()[:1] in (b"{", b"["):
+        return "application/json; charset=utf-8", body
+    return "application/x-protobuf", body
+
+
 def error_value(error: BaseException) -> dict:
     """An error of the request (EsriError or another) as the page reads it: {error: {code, message}}.
 
@@ -102,9 +223,13 @@ class AnalysisServer:
     is none: error_value).
     """
 
-    def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0):
-        self.page, self.settings, self.ask = page, settings, ask
+    def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
+                 fetch: Optional[Callable[[str], bytes]] = None):
+        self.page, self.settings, self.ask, self.fetch = page, settings, ask, fetch
         self.token = secrets.token_urlsafe(18)
+        #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
+        self._learned = BaseRoots()
+        self._lock = threading.Lock()
         try:
             self._httpd = _Server(("127.0.0.1", port), _Handler)
         except OSError:
@@ -133,6 +258,25 @@ class AnalysisServer:
     def layers(self) -> set[str]:
         return layer_urls((self.settings() or {}).get("config"))
 
+    def base_allowed(self, url: str) -> bool:
+        """Whether the page may read `url` as a background map (the settings' maps, or what their styles name)."""
+        if base_map_roots((self.settings() or {}).get("config")).allows(url):
+            return True
+        with self._lock:
+            return self._learned.allows(url)
+
+    def learn(self, url: str, body: bytes) -> None:
+        """Takes the addresses a style (or TileJSON) read from `url` names."""
+        try:
+            value = json.loads(body.decode("utf-8-sig"))
+        except (ValueError, UnicodeDecodeError):
+            return
+        with self._lock:
+            for address, any_after in style_addresses(value, url):
+                if len(self._learned) >= MAX_LEARNED:
+                    break
+                self._learned.add(address, any_after)
+
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -158,15 +302,16 @@ class _Handler(BaseHTTPRequestHandler):
         """Nothing on the console (QGIS's Python console would show every request)."""
 
     def _send(self, status: int, body: bytes, kind: str, extra: Optional[dict] = None) -> None:
+        extra = dict(extra or {})
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
         self.send_header("X-Content-Type-Options", "nosniff")
         # The page's address carries the word: never sent to the sites of the background maps.
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
-        for k, v in (extra or {}).items():
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -208,8 +353,30 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, owner.page(), "text/html; charset=utf-8")
         elif where == "/mikage/config":
             self._json(200, owner.settings())
+        elif where == "/mikage/base":
+            self._base()
         else:
             self._fail(404, "ない")
+
+    def _base(self) -> None:
+        """A background map's tile, style or resource through MIKAGE (`?u=<url>`): the settings' maps only."""
+        owner = self.server.owner
+        url = (parse_qs(urlsplit(self.path).query).get("u") or [""])[0]
+        if owner.fetch is None:
+            return self._fail(404, "この MIKAGE は背景地図を通さない")
+        if not owner.base_allowed(url):
+            return self._fail(403, BASE_ONLY)
+        try:
+            body = owner.fetch(_http(url) or url)
+        except Exception as error:  # noqa: BLE001 (the page shows the reason; the map leaves the tile empty)
+            return self._fail(502, error_value(error)["error"]["message"])
+        if len(body) > MAX_BASE:
+            return self._fail(502, "背景地図の答えが大きすぎる")
+        kind, body = kind_of(body)
+        if kind.startswith("application/json"):
+            owner.learn(url, body)
+        # The address carries the word made at the start: kept by this browser only, while the server runs.
+        self._send(200, body, kind, {"Cache-Control": "private, max-age=86400"})
 
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
@@ -262,6 +429,14 @@ def _ask_directly(url: str, form: dict) -> dict:
         return json.loads(reply.read().decode("utf-8-sig"))
 
 
+def _fetch_directly(url: str) -> bytes:
+    """A background map without MIKAGE (no sign-in, no proxy): the tool's browser tests."""
+    from urllib.request import Request, urlopen
+
+    with urlopen(Request(url, headers={"User-Agent": "MIKAGE"}), timeout=60) as reply:  # noqa: S310 (base_allowed() first)
+        return reply.read(MAX_BASE + 1)
+
+
 def main(argv: Optional[list] = None) -> None:
     import argparse
     import os
@@ -283,7 +458,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": ""}
 
-    server = AnalysisServer(page, settings, _ask_directly, args.port)
+    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly)
     print(server.url, flush=True)
     try:
         while True:
