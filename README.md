@@ -82,6 +82,7 @@ mikage/
 tools/
   config_builder.html  設定ファイル作成ツール（ブラウザで開く）
   satellite_editor.html  衛星・センサー・別名のテーブルの編集ツール（ブラウザで開く。設定ファイルを読み込む）
+  data_network.html    管理データのつながりのネットワーク図（ブラウザで開く。設定ファイルを読み込み、テーブルは読むだけ）
   osm_buildings.html   OSM 建物 3D 作成ツール（ブラウザで開く。OSM の建物から見通しの建物の表に入れるファイルを作る。docs/arcgis-setup.md）
   arcgis/              ArcGIS でテーブルを作り、ポータルに公開するスクリプト（docs/arcgis-setup.md）・ダッシュボード用のビュー（docs/arcgis-dashboards.md）
   audit_check.py       監査ログの送り先のフォルダの欠け・書き換えの点検（python tools/audit_check.py <フォルダ>）

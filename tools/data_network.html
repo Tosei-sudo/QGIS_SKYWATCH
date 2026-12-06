@@ -1,0 +1,2878 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>データのつながり</title>
+<!--
+  MIKAGE が管理するデータ（観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報など）の
+  レコード同士の紐付きを、ネットワーク図で見るツール（読むだけ。テーブルには書かない）。
+  ブラウザでこのファイルを開き、プラグインの設定ファイル（config.json）を読み込ませる。どのテーブルのどの属性を使うかは
+  設定ファイルの url・fields・where のとおり（属性名の既定は tools/arcgis/mikage_schema.py）。
+  ライブラリ・インストール不要（閉じたネットワークでも動く）。使うのは ArcGIS REST の query だけ。
+  点と線の決まりは下の TABLES。線は ID の列だけで結ぶ（位置の重なりでは結ばない）。
+  下の schema-constants は mikage_schema.py の写し: mikage/tests/test_data_network.py が一致を確かめる。
+-->
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f0f2f5; --text: #1d2433; --muted: #5d6677; --line: #d8dce3;
+  --accent: #2257c9; --accent-bg: #e7eefc; --bad: #c62828; --bad-bg: #fdecec; --warn: #9a6200; --warn-bg: #fff4dc; --ok: #1b7f3b;
+  --on-accent: #fff; --code: #eef1f5; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --surface: #ffffff; --edge: rgba(60, 66, 80, .28); --edge-strong: #191919;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15181e; --panel: #1d2129; --panel2: #252a33; --text: #e4e7ec; --muted: #9aa3b2; --line: #343a46;
+    --accent: #7ea6ff; --accent-bg: #23314f; --bad: #ff7b7b; --bad-bg: #3a2224; --warn: #f0b75a; --warn-bg: #3a3020; --ok: #6fd28f; --code: #262b35; --on-accent: #0d1a33;
+    --surface: #191919; --edge: rgba(220, 224, 232, .22); --edge-strong: #efefef;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15181e; --panel: #1d2129; --panel2: #252a33; --text: #e4e7ec; --muted: #9aa3b2; --line: #343a46;
+  --accent: #7ea6ff; --accent-bg: #23314f; --bad: #ff7b7b; --bad-bg: #3a2224; --warn: #f0b75a; --warn-bg: #3a3020; --ok: #6fd28f; --code: #262b35; --on-accent: #0d1a33;
+  --surface: #191919; --edge: rgba(220, 224, 232, .22); --edge-strong: #efefef;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+header .file { color: var(--muted); font-size: 12px; }
+.spacer { flex: 1; }
+#signState { font-size: 12px; color: var(--muted); }
+button, .button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; white-space: nowrap; }
+button:hover, .button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; border-color: var(--line); }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.small { padding: 1px 8px; font-size: 12px; }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-align: left; white-space: normal; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.toolbar label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--panel); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.searchBox { position: relative; }
+.searchBox input { width: 340px; }
+#hits { position: absolute; top: calc(100% + 4px); left: 0; width: 460px; max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); z-index: 20; padding: 4px 0; }
+#hits h4 { font-size: 11px; color: var(--muted); margin: 6px 12px 2px; font-weight: 600; }
+#hits button { display: flex; width: 100%; gap: 8px; align-items: baseline; border: 0; border-radius: 0; background: none; padding: 4px 12px; text-align: left; }
+#hits button:hover, #hits button.cur { background: var(--accent-bg); }
+#hits button small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+#hits .empty { padding: 6px 12px; color: var(--muted); font-size: 13px; }
+input[type=text], input[type=search], input[type=password], input[type=number], select, textarea { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); }
+input[type=number] { width: 64px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.layout { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px; min-height: 0; }
+nav, aside { overflow: auto; background: var(--panel); min-height: 0; }
+nav { border-right: 1px solid var(--line); padding: 8px 0 24px; }
+aside { border-left: 1px solid var(--line); padding: 10px 14px 24px; }
+nav h3, aside h3 { font-size: 12px; color: var(--muted); margin: 12px 12px 4px; font-weight: 600; }
+aside h3 { margin: 14px 0 4px; }
+.kindRow { display: flex; align-items: center; gap: 6px; padding: 1px 12px; font-size: 13px; cursor: pointer; }
+.kindRow:hover { background: var(--panel2); }
+.kindRow .cnt { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.kindRow.off { color: var(--muted); }
+.kindRow.off svg { opacity: .35; }
+.grpHead { display: flex; align-items: center; gap: 6px; margin: 8px 12px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.opt { display: flex; align-items: center; gap: 4px; padding: 2px 12px; font-size: 13px; white-space: nowrap; }
+.opt input[type=number] { width: 44px; padding: 1px 4px; }
+nav .find { margin: 4px 12px; display: flex; flex-direction: column; gap: 4px; }
+nav .find input { width: 100%; }
+.found button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 2px 12px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.found button:hover { background: var(--accent-bg); }
+.notes { margin: 4px 12px; font-size: 12px; }
+.notes div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.notes .warn { color: var(--warn); }
+.notes .bad { color: var(--bad); }
+main { position: relative; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; }
+#graph { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#graph.grab { cursor: grab; }
+#graph.grabbing { cursor: grabbing; }
+#graph.point { cursor: pointer; }
+#tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); max-width: 360px; z-index: 4; }
+#tip b { font-weight: 600; }
+#tip .k { color: var(--muted); }
+#info { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+#progress { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 4px 14px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.12); z-index: 5; display: flex; gap: 10px; align-items: center; }
+#welcome { position: absolute; inset: 0; overflow: auto; padding: 32px 40px; background: var(--bg); }
+#welcome .page { max-width: 760px; }
+#welcome h2 { font-size: 20px; margin: 0 0 6px; }
+.help { color: var(--muted); margin: 4px 0 12px; }
+ol.steps { padding-left: 20px; }
+ol.steps li { margin: 4px 0; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); margin: 16px 0; }
+body.dragging .drop { border-color: var(--accent); color: var(--accent); }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+aside h2 { font-size: 17px; margin: 4px 0 2px; word-break: break-all; }
+aside .sub { color: var(--muted); font-size: 12px; }
+aside .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+table.attrs { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.attrs th { text-align: left; font-weight: 400; color: var(--muted); padding: 2px 8px 2px 0; vertical-align: top; white-space: nowrap; width: 1%; }
+table.attrs td { padding: 2px 0; word-break: break-all; }
+table.attrs tr.tbl th { font-weight: 600; color: var(--text); padding-top: 8px; }
+.links { font-size: 13px; }
+.links .lk { display: flex; gap: 6px; align-items: baseline; padding: 1px 0; }
+.links .lk .rel { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.links summary { cursor: pointer; font-size: 13px; padding: 2px 0; }
+.links summary .cnt { color: var(--muted); }
+.box { border-radius: 6px; padding: 6px 10px; margin: 8px 0; font-size: 12px; }
+.box.warn { background: var(--warn-bg); color: var(--warn); }
+.box.info { background: var(--accent-bg); color: var(--text); }
+.note { font-size: 12px; color: var(--muted); }
+.keys { font-size: 12px; color: var(--muted); margin: 6px 0; padding-left: 18px; }
+.keys li { margin: 2px 0; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel2); }
+code { font-family: var(--mono); font-size: 12px; background: var(--code); padding: 0 4px; border-radius: 3px; }
+table.detail { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+table.detail th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 2px 4px; white-space: nowrap; }
+table.detail td { border-bottom: 1px solid var(--line); padding: 2px 4px; vertical-align: top; word-break: break-all; }
+#status { position: fixed; right: 16px; bottom: 16px; max-width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; z-index: 30; }
+#status .msg { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 6px; padding: 8px 32px 8px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.12); position: relative; white-space: pre-wrap; }
+#status .msg.warn { border-left-color: var(--warn); }
+#status .msg.bad { border-left-color: var(--bad); }
+#status .msg button { position: absolute; right: 4px; top: 4px; padding: 0 6px; border: 0; background: none; color: var(--muted); }
+dialog.modal { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 14px 18px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+dialog.modal::backdrop { background: rgba(10, 14, 22, .45); }
+dialog.modal h3 { margin: 0 0 8px; font-size: 16px; }
+dialog.modal p { margin: 6px 0; }
+dialog.modal .err { color: var(--bad); font-size: 13px; white-space: pre-wrap; }
+dialog.modal.busy { cursor: progress; }
+dialog.modal.busy button { pointer-events: none; opacity: .6; }
+dialog.modal .bar { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.fld { padding: 4px 0; }
+.fld > .lab { font-size: 12px; }
+.fld input, .fld textarea { width: 100%; }
+.choices { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; }
+.choices label { display: inline-flex; gap: 4px; align-items: center; }
+.hidden { display: none !important; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 210px minmax(0, 1fr) 290px; } .searchBox input { width: 240px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>データのつながり</h1>
+  <label class="button" for="configInput">設定ファイルを開く…</label>
+  <input id="configInput" type="file" accept=".json,.jsonc,application/json" class="hidden">
+  <span class="file" id="fileName">設定ファイル未選択</span>
+  <span class="spacer"></span>
+  <span id="signState"></span>
+  <button id="btnSignIn" type="button" disabled>サインイン…</button>
+</header>
+<div class="toolbar" id="toolbar">
+  <span class="seg" role="tablist" aria-label="読み方">
+    <button type="button" id="modeStart" class="on" title="名前・ID で探した点から、つながりをたどる">起点から</button>
+    <button type="button" id="modeAll" title="期間の記録と、基礎情報をまとめて読む">全部</button>
+  </span>
+  <span id="startTools" style="display:contents">
+    <span class="searchBox">
+      <input id="search" type="search" placeholder="地域・組織・建物・モノ・依頼・イベント・画像 ID などで探す" autocomplete="off" disabled>
+      <div id="hits" class="hidden"></div>
+    </span>
+    <label title="起点からたどる段数（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）">段数 <select id="steps"><option>1</option><option selected>2</option><option>3</option></select></label>
+  </span>
+  <span id="allTools" style="display:none">
+    <label title="観測記録・撮像依頼・通報など日時のある記録を絞る期間（基礎情報はすべて）">期間 <select id="period">
+      <option value="7">直近 7 日</option><option value="30" selected>直近 30 日</option><option value="90">直近 90 日</option><option value="365">直近 1 年</option><option value="0">すべて</option>
+    </select></label>
+    <button type="button" id="btnLoadAll" class="primary" disabled>読み込む</button>
+  </span>
+  <label title="1 つの表から読む件数の上限（日時のある表は新しい順）">1 表の上限 <select id="cap">
+    <option value="1000">1,000 件</option><option value="5000" selected>5,000 件</option><option value="20000">20,000 件</option>
+  </select></label>
+  <span class="spacer"></span>
+  <label title="表ごとに 1 点にまとめ、表どうしのつながりを件数つきで出す"><input type="checkbox" id="byKind"> 種類でまとめる</label>
+  <button type="button" id="btnFit" title="図の全体を表示（F）">全体を表示</button>
+  <button type="button" id="btnPng">PNG で保存</button>
+  <button type="button" id="btnClear" title="図を空にする（読み込んだデータは残る）">消去</button>
+</div>
+<div class="layout">
+  <nav id="legend"></nav>
+  <main id="main">
+    <canvas id="graph" class="grab"></canvas>
+    <div id="tip" class="hidden"></div>
+    <div id="info"></div>
+    <div id="progress" class="hidden"></div>
+    <div id="welcome"></div>
+  </main>
+  <aside id="detail"></aside>
+</div>
+<div id="status"></div>
+
+<script type="application/json" id="schema-constants">
+{
+ "tables": {
+  "TBL_NAMED_AREA": {
+   "name": "NAME",
+   "kind": "KIND",
+   "active": "ACTIVE",
+   "nameEn": "NAME_EN",
+   "kindEn": "KIND_EN",
+   "id": "NAMED_AREA_ID",
+   "use": "AREA_USE",
+   "kana": "NAME_KANA",
+   "alias": "NAME_ALIAS",
+   "country": "COUNTRY_CODE",
+   "category": "CATEGORY_ID",
+   "parent": "PARENT_ID",
+   "ownerGroup": "OWNER_GROUP",
+   "priority": "PRIORITY",
+   "color": "COLOR",
+   "note": "NOTE"
+  },
+  "TBL_AREA_CATEGORY": {
+   "id": "CATEGORY_ID",
+   "name": "CATEGORY_NAME",
+   "nameEn": "CATEGORY_NAME_EN",
+   "parent": "PARENT_ID",
+   "order": "SORT_ORDER",
+   "color": "COLOR",
+   "active": "ACTIVE",
+   "note": "NOTE"
+  },
+  "TBL_NAMED_AREA_LIST": {
+   "id": "LIST_ID",
+   "name": "LIST_NAME",
+   "share": "SHARE_LEVEL",
+   "team": "TEAM_NAME",
+   "owner": "OWNER_USER",
+   "note": "NOTE"
+  },
+  "TBL_NAMED_AREA_LIST_ITEM": {
+   "list": "LIST_ID",
+   "areaId": "NAMED_AREA_ID",
+   "order": "SORT_ORDER"
+  },
+  "TBL_COUNTRY": {
+   "code": "COUNTRY_CODE",
+   "name": "COUNTRY_NAME",
+   "nameEn": "COUNTRY_NAME_EN",
+   "active": "ACTIVE"
+  },
+  "TBL_ORGANIZATION": {
+   "id": "ORG_ID",
+   "name": "ORG_NAME",
+   "nameEn": "ORG_NAME_EN",
+   "kana": "NAME_KANA",
+   "alias": "NAME_ALIAS",
+   "parent": "PARENT_ID",
+   "kind": "ORG_KIND",
+   "country": "COUNTRY_CODE",
+   "active": "ACTIVE",
+   "order": "SORT_ORDER",
+   "note": "NOTE"
+  },
+  "TBL_ORG_LINK": {
+   "id": "LINK_ID",
+   "org": "ORG_ID",
+   "type": "ITEM_TYPE",
+   "item": "ITEM_ID",
+   "label": "ITEM_LABEL",
+   "kind": "LINK_KIND",
+   "start": "START_AT",
+   "end": "END_AT",
+   "source": "SOURCE",
+   "note": "NOTE"
+  },
+  "TBL_TAXONOMY": {
+   "path": "PATH",
+   "id": "CLASS_ID",
+   "levels": "LEVELS",
+   "nameLabel": "NAME_LABEL",
+   "members": "MEMBERS",
+   "specs": "SPECS",
+   "length": "LENGTH_M",
+   "photos": "PHOTOS",
+   "activities": "ACTIVITIES",
+   "plan": "PART_PLAN",
+   "fields": "SPEC_FIELDS",
+   "order": "SORT_ORDER"
+  },
+  "TBL_TAXONOMY_MEMBER": {
+   "id": "MEMBER_ID",
+   "path": "CLASS_PATH",
+   "name": "MEMBER_NAME",
+   "aliases": "ALIASES",
+   "specs": "SPECS",
+   "length": "LENGTH_M",
+   "photos": "PHOTOS",
+   "note": "NOTE",
+   "fields": "SPEC_FIELDS",
+   "order": "SORT_ORDER"
+  },
+  "TBL_REQUEST_GROUP": {
+   "name": "GROUP_NAME",
+   "users": "MEMBERS",
+   "order": "SORT_ORDER",
+   "active": "ACTIVE",
+   "note": "NOTE",
+   "parent": "PARENT_GROUP",
+   "portalGroup": "PORTAL_GROUP",
+   "coordinatorGroup": "COORDINATOR_GROUP",
+   "coordinators": "COORDINATORS"
+  },
+  "TBL_SATELLITE": {
+   "name": "SAT_NAME",
+   "id": "NORAD_ID",
+   "tle1": "TLE_LINE1",
+   "tle2": "TLE_LINE2",
+   "maxOffNadir": "MAX_OFF_NADIR",
+   "minOffNadir": "MIN_OFF_NADIR",
+   "swath": "SWATH",
+   "length": "SCENE_LENGTH",
+   "lookSide": "LOOK_SIDE",
+   "kind": "SENSOR_TYPE",
+   "scenesPerPass": "SCENES_PER_PASS",
+   "minInterval": "MIN_INTERVAL_MIN",
+   "maxPerDay": "MAX_PER_DAY",
+   "shotsPerPass": "SHOTS_PER_PASS",
+   "series": "SERIES",
+   "leadTime": "LEAD_TIME_H",
+   "minSunElevation": "MIN_SUN_ELEVATION",
+   "maxSquint": "MAX_SQUINT",
+   "sensor": "SENSOR",
+   "mode": "SENSOR_MODE",
+   "resolution": "RESOLUTION_M",
+   "system": "SAT_SYSTEM"
+  },
+  "TBL_BUILDING": {
+   "id": "BUILDING_ID",
+   "name": "BUILDING_NAME",
+   "category": "CATEGORY_ID",
+   "state": "BUILDING_STATE",
+   "stateDate": "STATE_DATE",
+   "height": "HEIGHT_M",
+   "eave": "EAVE_HEIGHT_M",
+   "levels": "LEVELS",
+   "base": "BASE_ELEVATION",
+   "heightSource": "HEIGHT_SOURCE",
+   "manual": "MANUAL_FIELDS",
+   "source": "SOURCE",
+   "sourceDate": "SOURCE_DATE",
+   "note": "NOTE",
+   "roofShape": "ROOF_SHAPE",
+   "roofDirection": "ROOF_DIRECTION"
+  },
+  "TBL_BUILDING_AREA_LINK": {
+   "building": "BUILDING_ID",
+   "namedArea": "NAMED_AREA_ID",
+   "kind": "LINK_KIND",
+   "source": "SOURCE",
+   "note": "NOTE"
+  },
+  "TBL_BUILDING_OPENING": {
+   "id": "OPENING_ID",
+   "name": "OPENING_NAME",
+   "kind": "OPENING_KIND",
+   "building": "BUILDING_ID",
+   "facing": "FACING_AZIMUTH",
+   "bottom": "BOTTOM_HEIGHT_M",
+   "top": "TOP_HEIGHT_M",
+   "state": "OPEN_STATE",
+   "stateDate": "STATE_DATE",
+   "stateSource": "STATE_SOURCE",
+   "note": "NOTE"
+  },
+  "TBL_SIGHT_TARGET": {
+   "id": "TARGET_ID",
+   "name": "TARGET_NAME",
+   "height": "TARGET_HEIGHT_M",
+   "opening": "OPENING_ID",
+   "blockDistance": "BLOCK_DISTANCE_M",
+   "blockHeight": "BLOCK_HEIGHT_M",
+   "namedArea": "NAMED_AREA_ID",
+   "note": "NOTE"
+  },
+  "TBL_BUILDING_CHANGE": {
+   "id": "CHANGE_ID",
+   "building": "BUILDING_ID",
+   "field": "FIELD_NAME",
+   "old": "OLD_VALUE",
+   "new": "NEW_VALUE",
+   "source": "CHANGE_SOURCE",
+   "image": "IMAGE_ID"
+  },
+  "TBL_BUILDING_3D": {
+   "id": "BUILDING_ID",
+   "name": "BUILDING_NAME",
+   "lod": "LOD",
+   "base": "BASE_ELEVATION",
+   "source": "SOURCE",
+   "sourceDate": "SOURCE_DATE"
+  },
+  "TBL_OBSERVATION": {
+   "id": "OBS_ID",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "imageTime": "IMAGE_TIME",
+   "objectId": "OBJECT_ID",
+   "objectName": "OBJECT_NAME",
+   "kind": "KIND",
+   "activity": "ACTIVITY",
+   "present": "PRESENT",
+   "note": "NOTE",
+   "length": "LENGTH_M",
+   "heading": "HEADING",
+   "width": "WIDTH_M",
+   "pixelX": "PIXEL_X",
+   "pixelY": "PIXEL_Y",
+   "imageFile": "IMAGE_FILE",
+   "satellite": "SATELLITE",
+   "quantity": "QUANTITY",
+   "buildingId": "BUILDING_ID",
+   "classId": "CLASS_ID",
+   "memberId": "MEMBER_ID",
+   "readKind": "READ_KIND",
+   "reviewState": "REVIEW_STATE",
+   "confidence": "CONFIDENCE",
+   "recordedBy": "OBSERVER",
+   "updatedBy": "UPDATED_BY",
+   "created": "CREATED_AT",
+   "updated": "UPDATED_AT",
+   "deleted": "DELETED_AT",
+   "unseen": "UNSEEN_REASON",
+   "namedAreaObjectId": "NAMED_AREA_OBJECTID",
+   "aiSource": "SOURCE",
+   "aiLayer": "AI_LAYER",
+   "aiResultId": "AI_RESULT_ID",
+   "aiScore": "AI_SCORE",
+   "aiModel": "AI_MODEL",
+   "aiDetectedAt": "AI_DETECTED_AT",
+   "aiContinuation": "AI_CONTINUATION"
+  },
+  "TBL_OBS_PART": {
+   "recordId": "OBS_ID",
+   "partId": "PART_ID",
+   "name": "PART_NAME",
+   "state": "PART_STATE",
+   "angle": "PART_ANGLE",
+   "value": "PART_VALUE"
+  },
+  "TBL_OBSERVATION_AREA": {
+   "id": "AREA_ID",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "imageTime": "IMAGE_TIME",
+   "note": "NOTE",
+   "recordedBy": "OBSERVER",
+   "created": "CREATED_AT",
+   "updated": "UPDATED_AT",
+   "deleted": "DELETED_AT",
+   "unseen": "UNSEEN_REASON",
+   "satellite": "SATELLITE",
+   "aiSource": "SOURCE",
+   "aiLayer": "AI_LAYER",
+   "aiResultId": "AI_RESULT_ID",
+   "aiScore": "AI_SCORE",
+   "aiModel": "AI_MODEL",
+   "aiDetectedAt": "AI_DETECTED_AT"
+  },
+  "TBL_OBS_REVIEW": {
+   "id": "REVIEW_ID",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "areaId": "AREA_ID",
+   "areaName": "AREA_NAME",
+   "areaShape": "AREA_SHAPE",
+   "subject": "SUBJECT_USER",
+   "state": "STATE",
+   "submittedAt": "SUBMITTED_AT",
+   "reviewer": "REVIEWER",
+   "takenAt": "TAKEN_AT",
+   "doneAt": "DONE_AT",
+   "records": "RECORD_IDS",
+   "findings": "FINDINGS",
+   "checkNotes": "CHECK_NOTES",
+   "note": "NOTE",
+   "previous": "PREVIOUS_ID",
+   "selfReview": "SELF_REVIEW"
+  },
+  "TBL_ALERT_LOG": {
+   "obsId": "OBS_ID",
+   "report": "REPORT_NAME",
+   "text": "TEXT",
+   "reportedAt": "REPORTED_AT",
+   "reportedBy": "REPORTED_BY",
+   "batch": "BATCH_ID",
+   "manual": "MANUAL",
+   "itemType": "ITEM_TYPE"
+  },
+  "TBL_IMAGE_CATALOG": {
+   "id": "IMAGE_ID",
+   "acquired": "ACQUIRED_AT",
+   "registered": "REGISTERED_AT",
+   "systemRegistered": "SYSTEM_REGISTERED_AT",
+   "sensor": "SENSOR",
+   "angle": "OFF_NADIR",
+   "azimuth": "SAT_AZIMUTH",
+   "source": "FILE_PATH"
+  },
+  "TBL_AI_RESULT": {
+   "id": "RESULT_ID",
+   "imageId": "IMAGE_ID",
+   "class": "CLASS",
+   "score": "SCORE",
+   "model": "MODEL",
+   "detectedAt": "DETECTED_AT",
+   "name": "OBJECT_NAME",
+   "kind": "KIND",
+   "activity": "ACTIVITY",
+   "length": "LENGTH_M",
+   "heading": "HEADING",
+   "width": "WIDTH_M",
+   "note": "NOTE"
+  },
+  "TBL_IMAGE_REVIEW": {
+   "id": "REVIEW_ID",
+   "imageId": "IMAGE_ID",
+   "imageName": "IMAGE_NAME",
+   "imageTime": "IMAGE_TIME",
+   "satellite": "SATELLITE",
+   "areaId": "NAMED_AREA_ID",
+   "areaName": "NAMED_AREA_NAME",
+   "rating": "RATING",
+   "cloud": "CLOUD_PCT",
+   "reasons": "REASONS",
+   "note": "NOTE",
+   "reviewedBy": "REVIEWED_BY",
+   "reviewedAt": "REVIEWED_AT"
+  },
+  "TBL_IMAGING_REQUEST": {
+   "id": "REQ_ID",
+   "name": "REQ_NAME",
+   "managementNo": "MANAGEMENT_NO",
+   "identificationNo": "IDENTIFICATION_NO",
+   "group": "REQUEST_GROUP",
+   "category": "CATEGORY",
+   "achieve": "ACHIEVE",
+   "start": "START_AT",
+   "end": "END_AT",
+   "repeat": "REPEAT",
+   "status": "STATUS",
+   "priority": "PRIORITY",
+   "boost": "BOOST",
+   "kind": "KIND",
+   "series": "SERIES",
+   "satellites": "SATELLITES",
+   "modes": "SENSOR_MODES",
+   "offNadirMin": "OFF_NADIR_MIN",
+   "offNadirMax": "OFF_NADIR_MAX",
+   "incidenceMin": "INCIDENCE_MIN",
+   "incidenceMax": "INCIDENCE_MAX",
+   "lookSide": "LOOK_SIDE",
+   "orbitDir": "ORBIT_DIR",
+   "resolution": "RESOLUTION_MAX",
+   "timeOfDay": "TIME_OF_DAY",
+   "timeFrom": "TIME_FROM",
+   "timeTo": "TIME_TO",
+   "cloudNoGo": "CLOUD_NO_GO",
+   "timesMin": "TIMES_MIN",
+   "timesMax": "TIMES_MAX",
+   "timesGap": "TIMES_GAP",
+   "systems": "SYSTEMS",
+   "shapeKind": "SHAPE_KIND",
+   "namedAreaId": "NAMED_AREA_ID",
+   "areaFollow": "AREA_FOLLOW",
+   "requester": "REQUESTER",
+   "note": "NOTE",
+   "created": "CREATED_AT",
+   "updated": "UPDATED_AT",
+   "approvedBy": "APPROVED_BY",
+   "approvedAt": "APPROVED_AT"
+  },
+  "TBL_REQUEST_HISTORY": {
+   "runId": "RUN_ID",
+   "runDate": "RUN_DATE",
+   "day": "TARGET_DAY",
+   "targetDate": "TARGET_DATE",
+   "requestId": "REQ_ID",
+   "name": "REQ_NAME",
+   "managementNo": "MANAGEMENT_NO",
+   "requester": "REQUESTER",
+   "group": "REQUEST_GROUP",
+   "system": "SYSTEM",
+   "satellite": "SATELLITE",
+   "priority": "PRIORITY_OUT",
+   "cloud": "CLOUD",
+   "scenes": "SCENES",
+   "result": "RESULT",
+   "reason": "REASON",
+   "file": "OUTPUT_FILE",
+   "captured": "CAPTURED",
+   "imageId": "IMAGE_ID",
+   "boostDone": "BOOST_DONE",
+   "adoption": "ADOPTION",
+   "adoptionReason": "ADOPTION_REASON",
+   "plannedAt": "PLANNED_AT",
+   "externalId": "EXTERNAL_ID",
+   "adoptionSource": "ADOPTION_SOURCE",
+   "mergedInto": "MERGED_INTO",
+   "shotId": "SHOT_ID",
+   "occurrence": "OCCURRENCE",
+   "linkId": "LINK_ID",
+   "part": "PART_NO",
+   "namedAreaId": "NAMED_AREA_ID"
+  },
+  "TBL_REQUEST_SHOT": {
+   "shotId": "SHOT_ID",
+   "runId": "RUN_ID",
+   "runDate": "RUN_DATE",
+   "day": "TARGET_DAY",
+   "targetDate": "TARGET_DATE",
+   "system": "SYSTEM",
+   "satellite": "SATELLITE",
+   "passTime": "PASS_TIME",
+   "offNadir": "OFF_NADIR",
+   "incidence": "INCIDENCE",
+   "orbitDir": "ORBIT_DIR",
+   "lookSide": "LOOK_SIDE",
+   "scenes": "SCENES",
+   "shots": "SHOT_COUNT",
+   "coverage": "COVERAGE",
+   "requestId": "REQ_ID",
+   "requestIds": "REQ_IDS",
+   "names": "REQ_NAMES",
+   "count": "REQ_COUNT",
+   "file": "OUTPUT_FILE",
+   "sensor": "SENSOR",
+   "mode": "SENSOR_MODE",
+   "captured": "CAPTURED",
+   "imageId": "IMAGE_ID",
+   "uncounted": "UNCOUNTED_SCENES",
+   "uncountedReason": "UNCOUNTED_REASON",
+   "useStart": "USE_START",
+   "useEnd": "USE_END",
+   "passId": "PASS_ID"
+  },
+  "TBL_REQUEST_APPROVAL": {
+   "id": "APPROVAL_ID",
+   "requestId": "REQ_ID",
+   "name": "REQ_NAME",
+   "group": "REQUEST_GROUP",
+   "action": "ACTION",
+   "actor": "ACTOR",
+   "at": "ACTED_AT",
+   "note": "NOTE",
+   "changes": "CHANGES"
+  },
+  "TBL_REQUEST_AREA_CHANGE": {
+   "id": "CHANGE_ID",
+   "areaId": "NAMED_AREA_ID",
+   "requestId": "REQ_ID",
+   "name": "REQ_NAME",
+   "action": "CHANGE_ACTION",
+   "reason": "REASON"
+  },
+  "TBL_EVENT": {
+   "id": "EVENT_ID",
+   "name": "EVENT_NAME",
+   "kind": "EVENT_KIND",
+   "status": "STATUS",
+   "start": "START_AT",
+   "end": "END_AT",
+   "note": "NOTE"
+  },
+  "TBL_EVENT_LINK": {
+   "event": "EVENT_ID",
+   "type": "ITEM_TYPE",
+   "item": "ITEM_ID",
+   "label": "ITEM_LABEL",
+   "time": "ITEM_TIME",
+   "source": "SOURCE",
+   "note": "NOTE"
+  },
+  "TBL_REFERENCE_INFO": {
+   "id": "INFO_ID",
+   "title": "TITLE",
+   "time": "INFO_TIME",
+   "published": "PUBLISHED_AT",
+   "source": "SOURCE",
+   "sourceRef": "SOURCE_REF",
+   "reliability": "RELIABILITY",
+   "summary": "SUMMARY",
+   "kind": "KIND",
+   "areaId": "NAMED_AREA_ID",
+   "note": "NOTE"
+  },
+  "TBL_REFERENCE_LINK": {
+   "info": "INFO_ID",
+   "type": "ITEM_TYPE",
+   "item": "ITEM_ID",
+   "label": "LABEL"
+  }
+ },
+ "signInMethods": [
+  [
+   "iwa",
+   "統合 Windows 認証（IWA）"
+  ],
+  [
+   "saml",
+   "SAML（OAuth2）"
+  ],
+  [
+   "none",
+   "サインインなし"
+  ]
+ ]
+}
+</script>
+<script>
+"use strict";
+const SC = JSON.parse(document.getElementById("schema-constants").textContent);
+const STORE_LAST = "mikage.dataNetwork.lastConfig";
+const STORE_LOGIN = "mikage.dataNetwork.login";
+const STORE_OPTS = "mikage.dataNetwork.options";
+
+// ---------------------------------------------------------------- 点の種類と、表の読み方
+
+/** 色のまとまり（色は順番どおりの 8 色。種類は形で分ける）。 */
+const GROUPS = [
+  { id: "obs", label: "観測記録・通報", slot: 1 },
+  { id: "req", label: "撮像依頼", slot: 2 },
+  { id: "img", label: "画像・衛星", slot: 3 },
+  { id: "evt", label: "イベント・参考情報", slot: 4 },
+  { id: "org", label: "組織", slot: 5 },
+  { id: "area", label: "地域", slot: 6 },
+  { id: "thing", label: "モノ・分類", slot: 7 },
+  { id: "bld", label: "建物", slot: 8 },
+];
+/** 点の種類。hidden: 最初は隠す（何にでもつながって絡まる・数が多い）。hub: 2 段目からは広げない。 */
+const KINDS = {
+  obs: { label: "観測記録", group: "obs", shape: "circle" },
+  alert: { label: "通報", group: "obs", shape: "triangle" },
+  obsArea: { label: "不可範囲・誤検出", group: "obs", shape: "square", hidden: true },
+  review: { label: "記録の確認", group: "obs", shape: "diamond", hidden: true },
+  request: { label: "撮像依頼", group: "req", shape: "circle" },
+  group: { label: "依頼グループ", group: "req", shape: "square", hub: true },
+  shot: { label: "撮像の範囲", group: "req", shape: "diamond" },
+  image: { label: "画像", group: "img", shape: "square" },
+  ai: { label: "AI 結果", group: "img", shape: "triangle", hidden: true },
+  satellite: { label: "衛星", group: "img", shape: "diamond", hidden: true, hub: true },
+  event: { label: "イベント", group: "evt", shape: "circle" },
+  ref: { label: "参考情報", group: "evt", shape: "square" },
+  org: { label: "組織", group: "org", shape: "circle" },
+  area: { label: "共有の地域", group: "area", shape: "circle" },
+  category: { label: "カテゴリー", group: "area", shape: "square", hub: true },
+  areaList: { label: "管理番号リスト", group: "area", shape: "diamond", hub: true },
+  country: { label: "国", group: "area", shape: "triangle", hidden: true, hub: true },
+  thing: { label: "モノ", group: "thing", shape: "circle" },
+  class: { label: "分類", group: "thing", shape: "square", hub: true },
+  member: { label: "既知の個体", group: "thing", shape: "diamond" },
+  building: { label: "建物", group: "bld", shape: "square" },
+  opening: { label: "開口部", group: "bld", shape: "diamond" },
+  sight: { label: "見通しの対象", group: "bld", shape: "triangle" },
+};
+const KIND_ORDER = Object.keys(KINDS);
+const GROUP_OF = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
+
+/**
+ * 表ごとの読み方。at: 設定ファイルの項目（[] は配列の要素ごと。値は URL か { url, fields, where }）。fieldsAt: url の横の
+ * 属性名の対応の項目。kind: 1 行 = 1 点の表、key: 点の ID の役割（oidKey: 空なら OBJECTID）、label: 名前の役割（最初の空でない値）。
+ * refs: その点からほかの点への線（list: カンマ区切りの複数、by: oid＝OBJECTID・path＝分類のパスで指す）。
+ * edges: 1 行 = 線の表（typed: 項目の種類 ITEM_TYPE と項目 ID ITEM_ID で指す）。detailOf: 点にせず、その点の詳細に出す表。
+ * time: 「全部」で期間を絞る役割。ends: 期間に重なる行（終了が期間の始まりより後か空）。alive: 空の行だけ（削除日時）。
+ * master: 最初にまとめて読む基礎情報（名前の引き当てと、探す・たどるのに使う）。linkedOnly: 「全部」でも、たどった ID だけ読む。
+ */
+const TABLES = [
+  { t: "TBL_NAMED_AREA", at: ["namedAreas", "alertReports.namedAreas"], kind: "area", key: "id", oidKey: true, label: ["name", "id"], sub: ["kind", "id"],
+    master: true, search: ["name", "kana", "alias", "id"],
+    refs: [{ role: "parent", kind: "area", label: "上位" }, { role: "category", kind: "category", label: "カテゴリー" },
+           { role: "country", kind: "country", label: "国" }] },
+  { t: "TBL_AREA_CATEGORY", at: ["namedAreas.categories"], kind: "category", key: "id", label: ["name", "id"], master: true, search: ["name"],
+    refs: [{ role: "parent", kind: "category", label: "上位" }] },
+  { t: "TBL_NAMED_AREA_LIST", at: ["namedAreas.lists"], kind: "areaList", key: "id", label: ["name"], sub: ["share", "team"], master: true, search: ["name"] },
+  { t: "TBL_NAMED_AREA_LIST_ITEM", at: ["namedAreas.listItems"], master: true,
+    edges: [{ from: ["areaList", "list"], to: ["area", "areaId"], label: "リスト" }] },
+  { t: "TBL_COUNTRY", at: ["alertReports.countries", "namedAreas.countries"], kind: "country", key: "code", label: ["name", "code"], master: true },
+  { t: "TBL_ORGANIZATION", at: ["organizations"], kind: "org", key: "id", label: ["name", "id"], sub: ["kind", "nameEn"], master: true,
+    search: ["name", "kana", "alias", "nameEn"],
+    refs: [{ role: "parent", kind: "org", label: "上位" }, { role: "country", kind: "country", label: "国" }] },
+  { t: "TBL_ORG_LINK", at: ["organizations.links"], master: true,
+    edges: [{ from: ["org", "org"], typed: { type: "type", item: "item", hint: "label",
+      types: { member: "member", class: "class", thing: "thing", observation: "obs", namedArea: "area", building: "building", event: "event", referenceInfo: "ref" } },
+      labelRole: "kind", label: "組織" }] },
+  { t: "TBL_TAXONOMY", at: ["observationStores[].taxonomyTable"], kind: "class", key: "id", pathRole: "path", label: ["path"], master: true, search: ["path"] },
+  { t: "TBL_TAXONOMY_MEMBER", at: ["observationStores[].taxonomyTable.members"], kind: "member", key: "id", label: ["name"], sub: ["path"], master: true,
+    search: ["name", "aliases"], refs: [{ role: "path", kind: "class", by: "path", label: "分類" }] },
+  { t: "TBL_REQUEST_GROUP", at: ["requestStores[].groups"], fieldsAt: "groupFields", kind: "group", key: "name", label: ["name"], sub: ["note"], master: true,
+    search: ["name"], refs: [{ role: "parent", kind: "group", label: "上位" }] },
+  { t: "TBL_SATELLITE", at: ["satelliteCatalogs[]"], kind: "satellite", key: "name", label: ["name"], sub: ["series", "kind"], master: true },
+  { t: "TBL_BUILDING", at: ["buildings"], kind: "building", key: "id", label: ["name", "id"], sub: ["state", "id"], search: ["name", "id"],
+    refs: [{ role: "category", kind: "category", label: "用途" }] },
+  { t: "TBL_BUILDING_AREA_LINK", at: ["buildings.areaLinks", "sight.areaLinks"],
+    edges: [{ from: ["building", "building"], to: ["area", "namedArea"], labelRole: "kind", label: "地域", skip: { kind: ["外した"] } }] },
+  { t: "TBL_BUILDING_OPENING", at: ["buildings.openings", "sight.openings"], kind: "opening", key: "id", label: ["name", "id"], sub: ["kind", "state"],
+    refs: [{ role: "building", kind: "building", label: "建物" }] },
+  { t: "TBL_SIGHT_TARGET", at: ["sight.targets"], kind: "sight", key: "id", label: ["name", "id"],
+    refs: [{ role: "opening", kind: "opening", label: "開口部" }, { role: "namedArea", kind: "area", label: "地域" }] },
+  { t: "TBL_BUILDING_CHANGE", at: ["buildings.changes"],
+    edges: [{ from: ["building", "building"], to: ["image", "image"], label: "変更を確認した画像" }],
+    detailOf: { kind: "building", role: "building", title: "建物の変更記録", show: ["field", "old", "new", "source", "image"], order: "id" } },
+  { t: "TBL_BUILDING_3D", at: ["buildings.threeD", "sight.buildings3d"],
+    detailOf: { kind: "building", role: "id", title: "建物の 3D", show: ["lod", "source", "sourceDate"] } },
+  { t: "TBL_OBSERVATION", at: ["observationStores[].url"], fieldsAt: "fields", kind: "obs", key: "id", oidKey: true, label: ["objectName", "kind"],
+    sub: ["imageTime", "kind"], time: "imageTime", alive: "deleted", search: ["objectName"], searchAs: "thing",
+    refs: [{ role: "objectId", kind: "thing", label: "モノ", hint: "objectName" }, { role: "imageId", kind: "image", label: "画像" },
+           { role: "classId", kind: "class", label: "分類", fallback: { role: "kind", by: "path" } }, { role: "memberId", kind: "member", label: "個体" },
+           { role: "buildingId", kind: "building", label: "建物" }, { role: "namedAreaObjectId", kind: "area", by: "oid", label: "地域" },
+           { role: "aiResultId", kind: "ai", label: "AI 結果" }, { role: "satellite", kind: "satellite", label: "衛星" }] },
+  { t: "TBL_OBS_PART", at: ["observationStores[].parts"],
+    detailOf: { kind: "obs", role: "recordId", title: "可動部", show: ["name", "state", "angle", "value"] } },
+  { t: "TBL_OBSERVATION_AREA", at: ["observationStores[].areas"], kind: "obsArea", key: "id", oidKey: true, label: ["unseen", "note"], sub: ["imageTime"],
+    time: "imageTime", alive: "deleted", refs: [{ role: "imageId", kind: "image", label: "画像" }] },
+  { t: "TBL_OBS_REVIEW", at: ["observationStores[].reviews"], kind: "review", key: "id", oidKey: true, label: ["areaName", "imageName"], sub: ["state", "submittedAt"],
+    time: "submittedAt",
+    refs: [{ role: "imageId", kind: "image", label: "画像" }, { role: "areaId", kind: "area", label: "地域" },
+           { role: "records", kind: "obs", list: true, label: "確認した記録" }] },
+  { t: "TBL_ALERT_LOG", at: ["alertReports.table"], kind: "alert", key: "batch", oidKey: true, label: ["report"], sub: ["reportedAt", "reportedBy"],
+    time: "reportedAt", refs: [{ role: "obsId", kind: "obs", label: "通報した記録", onlyIfEmpty: "itemType" }] },
+  { t: "TBL_IMAGE_CATALOG", at: ["imageCatalogs[]"], kind: "image", key: "id", label: ["id"], sub: ["acquired", "sensor"], linkedOnly: true, search: ["id"],
+    refs: [{ role: "sensor", kind: "satellite", label: "センサー" }] },
+  { t: "TBL_AI_RESULT", at: ["aiResultSources[]"], kind: "ai", key: "id", oidKey: true, label: ["kind", "class"], sub: ["score", "model"], time: "detectedAt",
+    refs: [{ role: "imageId", kind: "image", label: "画像" }] },
+  { t: "TBL_IMAGE_REVIEW", at: ["imageReviews"], time: "imageTime",
+    edges: [{ from: ["image", "imageId"], to: ["area", "areaId"], labelRole: "rating", label: "画像の評価", prefix: "評価 " }] },
+  { t: "TBL_IMAGING_REQUEST", at: ["requestStores[].url"], fieldsAt: "fields", kind: "request", key: "id", label: ["name", "managementNo"], sub: ["managementNo", "status"],
+    ends: "end", search: ["name", "managementNo", "identificationNo"],
+    refs: [{ role: "namedAreaId", kind: "area", label: "地域" }, { role: "group", kind: "group", label: "依頼グループ" },
+           { role: "satellites", kind: "satellite", list: true, label: "衛星" }] },
+  { t: "TBL_REQUEST_HISTORY", at: ["requestStores[].history"], fieldsAt: "historyFields", time: "targetDate",
+    edges: [{ from: ["request", "requestId"], to: ["shot", "shotId"], label: "出力" },
+            { from: ["request", "requestId"], to: ["image", "imageId"], label: "撮像" },
+            { from: ["request", "requestId"], to: ["request", "mergedInto"], label: "まとめ先" }] },
+  { t: "TBL_REQUEST_SHOT", at: ["requestStores[].shots"], fieldsAt: "shotFields", kind: "shot", key: "shotId", oidKey: true, label: ["satellite", "day"],
+    sub: ["day", "system"], time: "targetDate",
+    refs: [{ role: "requestId", kind: "request", label: "依頼" }, { role: "requestIds", kind: "request", list: true, label: "依頼" },
+           { role: "imageId", kind: "image", label: "画像" }, { role: "satellite", kind: "satellite", label: "衛星" }] },
+  { t: "TBL_REQUEST_APPROVAL", at: ["requestStores[].approvals"], fieldsAt: "approvalFields",
+    detailOf: { kind: "request", role: "requestId", title: "承認の記録", show: ["at", "action", "actor", "note"], order: "at" } },
+  { t: "TBL_REQUEST_AREA_CHANGE", at: ["requestStores[].areaChanges"], fieldsAt: "areaChangeFields",
+    detailOf: { kind: "request", role: "requestId", title: "範囲の変更記録", show: ["action", "areaId", "reason"] } },
+  { t: "TBL_EVENT", at: ["events.layer"], kind: "event", key: "id", oidKey: true, label: ["name"], sub: ["kind", "status"], ends: "end", search: ["name"] },
+  { t: "TBL_EVENT_LINK", at: ["events.links"],
+    edges: [{ from: ["event", "event"], typed: { type: "type", item: "item", hint: "label",
+      types: { image: "image", observation: "obs", request: "request", building: "building" } }, label: "イベント" }] },
+  { t: "TBL_REFERENCE_INFO", at: ["referenceInfo.layer"], kind: "ref", key: "id", oidKey: true, label: ["title"], sub: ["source", "time"], time: "time",
+    search: ["title", "source"], refs: [{ role: "areaId", kind: "area", label: "地域" }] },
+  { t: "TBL_REFERENCE_LINK", at: ["referenceInfo.links"],
+    edges: [{ from: ["ref", "info"], typed: { type: "type", item: "item", hint: "label",
+      types: { event: "event", thing: "thing", observation: "obs", building: "building" } }, label: "参考情報" }] },
+];
+const TABLE_OF = Object.fromEntries(TABLES.map((s) => [s.t, s]));
+/** 表のある種類（ない種類＝モノは、ID と名前だけで完結する）。 */
+const KIND_HAS_TABLE = new Set(TABLES.map((s) => s.kind).filter(Boolean));
+
+// ---------------------------------------------------------------- 小道具
+
+function el(tag, attrs, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== "string") e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+const $ = (id) => document.getElementById(id);
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isName = (v) => typeof v === "string" && /^[A-Za-z0-9_.]+$/.test(v);
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const jsString = (v) => (v === null || v === undefined ? "" : String(v));
+const text = (v) => jsString(v).trim();
+const plain = (v) => jsString(v).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+const fmt = (n) => Number(n).toLocaleString("ja-JP");
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+function localTime(ms) {
+  if (!isNum(ms)) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function utcText(ms) {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+/** 属性の値（名前の大文字・小文字は区別しない）。 */
+function attr(a, name) {
+  if (!name || !a) return undefined;
+  if (name in a) return a[name];
+  const low = name.toLowerCase();
+  for (const k of Object.keys(a)) if (k.toLowerCase() === low) return a[k];
+  return undefined;
+}
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 残せなくても動く */ } },
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const quote = (v) => `'${String(v).replace(/'/g, "''")}'`;
+
+/** JSONC（コメント・末尾のカンマつき）の JSON（プラグインの strip_jsonc と同じ扱い）。 */
+function stripJsonc(src) {
+  let out = "", i = 0, inStr = false;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (inStr) {
+      out += c;
+      if (c === "\\" && i + 1 < n) { out += src[i + 1]; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; }
+    else if (src.startsWith("//", i)) { const e = src.indexOf("\n", i); i = e < 0 ? n : e; }
+    else if (src.startsWith("/*", i)) {
+      const e = src.indexOf("*/", i + 2);
+      if (e < 0) throw new Error("閉じていないコメント");
+      out += "\n".repeat((src.slice(i, e).match(/\n/g) || []).length);
+      i = e + 2;
+    } else { out += c; i++; }
+  }
+  let res = "";
+  inStr = false;
+  for (let j = 0; j < out.length; j++) {
+    const c = out[j];
+    if (inStr) {
+      res += c;
+      if (c === "\\" && j + 1 < out.length) { res += out[++j]; continue; }
+      if (c === '"') inStr = false;
+    } else if (c === '"') { inStr = true; res += c; }
+    else if (c === ",") {
+      let k = j + 1;
+      while (k < out.length && " \t\r\n".includes(out[k])) k++;
+      if (k < out.length && "}]".includes(out[k])) continue;
+      res += c;
+    } else res += c;
+  }
+  return res;
+}
+function loadJsonc(src) {
+  if (src.charCodeAt(0) === 0xfeff) src = src.slice(1);
+  try {
+    return JSON.parse(stripJsonc(src));
+  } catch (e) {
+    throw new Error(`JSON として読み込み不可（${e.message}）`);
+  }
+}
+/** token を除いた写し（ブラウザに控えるとき）。 */
+function withoutTokens(v) {
+  if (Array.isArray(v)) return v.map(withoutTokens);
+  if (!isObj(v)) return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (k !== "token") out[k] = withoutTokens(x);
+  return out;
+}
+
+// ---------------------------------------------------------------- 設定ファイル
+
+const LAYER_URL = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
+const warnP = (t) => ({ text: t, level: "warn" });
+const badP = (t) => ({ text: t, level: "bad" });
+
+/** 設定ファイルの項目 path（"a[].b.c"）の値と、その値を持つオブジェクト（と場所の名前）。 */
+function valuesAt(cfg, path) {
+  let items = [{ v: cfg, parent: null, at: "" }];
+  for (const seg of path.split(".")) {
+    const many = seg.endsWith("[]");
+    const name = many ? seg.slice(0, -2) : seg;
+    const next = [];
+    for (const it of items) {
+      if (!isObj(it.v) || !(name in it.v)) continue;
+      const at = it.at ? `${it.at}.${name}` : name;
+      const v = it.v[name];
+      if (many) { if (Array.isArray(v)) v.forEach((x, i) => next.push({ v: x, parent: v, holder: it.v, at: `${at}[${i}]` })); }
+      else next.push({ v, holder: it.v, at });
+    }
+    items = next;
+  }
+  return items;
+}
+/** 表の読み先（URL・属性名の対応・where）。同じ URL は 1 つ。 */
+function sourcesOf(cfg, spec, problems) {
+  const defaults = SC.tables[spec.t] || {};
+  const out = [], seen = new Set();
+  for (const path of spec.at) {
+    for (const it of valuesAt(cfg, path)) {
+      let url = null, fields = null, where = null;
+      if (typeof it.v === "string") {
+        url = it.v;
+        if (spec.fieldsAt && isObj(it.holder) && isObj(it.holder[spec.fieldsAt])) fields = it.holder[spec.fieldsAt];
+      } else if (isObj(it.v) && typeof it.v.url === "string") {
+        url = it.v.url;
+        if (isObj(it.v.fields)) fields = it.v.fields;
+        if (typeof it.v.where === "string" && it.v.where.trim()) where = it.v.where.trim();
+      } else continue;
+      if (!/^https?:\/\//i.test(url) || !LAYER_URL.test(url.split("?")[0])) {
+        problems.push(warnP(`${it.at} は …/FeatureServer/0 のようなレイヤー・テーブルの URL でない（読まない）`));
+        continue;
+      }
+      const clean = url.split("?")[0].replace(/\/+$/, "");
+      if (seen.has(clean.toLowerCase())) continue;
+      seen.add(clean.toLowerCase());
+      const f = { ...defaults };
+      if (fields) for (const [role, name] of Object.entries(fields)) {
+        if (!(role in defaults)) continue;
+        if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
+        else if (isName(name)) f[role] = name;
+      }
+      // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
+      if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
+      out.push({ spec, url: clean, at: it.at, fields: f, where, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
+    }
+  }
+  return out;
+}
+function parseConfig(v) {
+  const problems = [];
+  const out = { srcs: new Map(), signIn: [], problems };
+  if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
+  for (const spec of TABLES) {
+    const list = sourcesOf(v, spec, problems);
+    if (list.length) out.srcs.set(spec.t, list);
+  }
+  out.signIn = signInRules(v.signIn, problems);
+  if (!out.srcs.size) problems.push(badP("設定ファイルに読める表がない（observationStores・namedAreas・organizations など）"));
+  return out;
+}
+/** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */
+function signInRules(v, problems) {
+  if (v === undefined || v === null) return [];
+  if (isObj(v)) v = [v];
+  if (!Array.isArray(v)) { problems.push(warnP("signIn は配列で指定（無視）")); return []; }
+  const out = [], seen = new Set();
+  v.forEach((e, i) => {
+    if (!isObj(e) || !SC.signInMethods.some(([k]) => k === e.method)) return problems.push(warnP(`signIn[${i}] の method は ${SC.signInMethods.map(([k]) => k).join("・")} で指定（無視）`));
+    let portal = typeof e.portal === "string" ? e.portal.trim().replace(/\/+$/, "") : "";
+    if (!/^https?:\/\/[^/]+/i.test(portal)) portal = "";
+    if (e.method !== "none" && !portal) return problems.push(warnP(`signIn[${i}] の portal（ポータルの URL）なし（無視）`));
+    const domains = (Array.isArray(e.domains) ? e.domains : []).filter((d) => typeof d === "string" && d.trim()).map((d) => d.trim().toLowerCase());
+    if (portal) { const host = new URL(portal).hostname.toLowerCase(); if (!domains.includes(host)) domains.push(host); }
+    const kept = domains.filter((d) => !seen.has(d));
+    kept.forEach((d) => seen.add(d));
+    if (kept.length) out.push({ method: e.method, portal, domains: kept, label: typeof e.label === "string" && e.label.trim() ? e.label.trim() : domains[0] });
+  });
+  return out;
+}
+function signInRuleFor(url) {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
+  let best = null, at = 0;
+  for (const r of (S.cfg && S.cfg.signIn) || []) for (const d of r.domains) {
+    const p = d.startsWith("*.") ? (host.endsWith(d.slice(1)) && host !== d.slice(2) ? d.length : 0) : (host === d ? 10000 : 0);
+    if (p > at) { best = r; at = p; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- ArcGIS REST（読むだけ）
+
+class EsriError extends Error {
+  constructor(message, code = 0) { super(message); this.code = code; }
+}
+const tokens = new Map();
+let sendCredentials = false;
+function serverRoot(url) {
+  const m = url.match(/^(.*?)\/rest\/services(\/|$)/i);
+  if (m) return m[1];
+  try { return new URL(url).origin; } catch (e) { return url; }
+}
+const pendingSignIns = new Map();
+/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。 */
+async function esri(url, params = {}, opt = {}) {
+  const root = serverRoot(url);
+  const form = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...params, f: "json" })) if (v !== undefined && v !== null) form.set(k, typeof v === "string" ? v : JSON.stringify(v));
+  const signed = tokens.get(root);
+  const token = opt.noToken ? null : (signed && (!signed.expires || signed.expires > Date.now() + 30000) ? signed.token : null);
+  if (token) form.set("token", token);
+  let res, body;
+  try {
+    res = await fetch(url, { method: "POST", body: form, credentials: sendCredentials || opt.windows ? "include" : "same-origin", cache: "no-store" });
+    body = await res.text();
+  } catch (e) {
+    throw new EsriError(`サーバーに届かない（${url}）。URL・ネットワーク、またはサーバーの CORS の設定（このページからの要求を許しているか）を確かめる`);
+  }
+  let json;
+  try { json = JSON.parse(body); } catch (e) {
+    throw new EsriError(`応答が JSON でない（HTTP ${res.status}${res.status === 401 || res.status === 403 ? "。サインインが要るかもしれない" : ""}）`, res.status);
+  }
+  if (json && json.error) {
+    const code = Number(json.error.code) || res.status;
+    const details = Array.isArray(json.error.details) ? json.error.details.filter(Boolean) : [];
+    const message = `${json.error.message || "エラー"}${details.length ? `（${details.join(" / ")}）` : ""}`;
+    if ((code === 498 || code === 499) && opt.retry !== false && !opt.noToken) {
+      if (await signIn(root, code === 498 ? "トークンが無効か期限切れ" : "トークンが必要", url)) return esri(url, params, { ...opt, retry: false });
+    }
+    throw new EsriError(message, code);
+  }
+  return json;
+}
+/** レイヤーの情報（属性の一覧）。役割の属性がないものは missing に。 */
+async function layerInfo(src) {
+  if (src.info || src.error) return src.info;
+  try {
+    const info = await esri(src.url, {});
+    if (!Array.isArray(info.fields)) throw new EsriError("レイヤーの情報に fields がない（テーブルの URL か確かめる）");
+    src.info = info;
+    src.byLower = new Map(info.fields.map((f) => [f.name.toLowerCase(), f]));
+    src.oidField = info.objectIdField || (info.fields.find((f) => f.type === "esriFieldTypeOID") || {}).name || "OBJECTID";
+    src.paging = Boolean(info.advancedQueryCapabilities && info.advancedQueryCapabilities.supportsPagination);
+    src.pageSize = Math.max(1, Math.min(2000, info.maxRecordCount || 1000));
+    src.missing = usedRoles(src.spec).filter((r) => src.fields[r] && !src.byLower.has(src.fields[r].toLowerCase()));
+    if (src.missing.length) note("warn", `${src.spec.t}（${src.at}）に ${src.missing.map((r) => src.fields[r]).join("・")} がない: その線は引かない`);
+  } catch (e) {
+    src.error = e.message;
+    note("bad", `${src.spec.t}（${src.at}）を読めない: ${e.message}`);
+  }
+  return src.info;
+}
+/** 表の読み方が使う役割。 */
+function usedRoles(spec) {
+  const out = new Set();
+  if (spec.key) out.add(spec.key);
+  if (spec.pathRole) out.add(spec.pathRole);
+  for (const r of spec.label || []) out.add(r);
+  for (const r of spec.refs || []) { out.add(r.role); if (r.fallback) out.add(r.fallback.role); }
+  for (const e of spec.edges || []) {
+    out.add(e.from[1]);
+    if (e.to) out.add(e.to[1]);
+    if (e.typed) { out.add(e.typed.type); out.add(e.typed.item); }
+    if (e.labelRole) out.add(e.labelRole);
+  }
+  if (spec.detailOf) out.add(spec.detailOf.role);
+  if (spec.time) out.add(spec.time);
+  if (spec.ends) out.add(spec.ends);
+  if (spec.alive) out.add(spec.alive);
+  return [...out];
+}
+/** 役割の属性名（レイヤーにあるときだけ）。 */
+function fieldName(src, role) {
+  const name = src.fields[role];
+  if (!name) return null;
+  const f = src.byLower.get(name.toLowerCase());
+  return f ? f.name : (src.info ? null : name);
+}
+function fieldType(src, role) {
+  const name = fieldName(src, role);
+  const f = name && src.byLower.get(name.toLowerCase());
+  return f ? f.type : "";
+}
+const NUMBER_TYPES = new Set(["esriFieldTypeOID", "esriFieldTypeInteger", "esriFieldTypeSmallInteger", "esriFieldTypeBigInteger", "esriFieldTypeDouble", "esriFieldTypeSingle"]);
+const DATE_TYPES = new Set(["esriFieldTypeDate", "esriFieldTypeTimestampOffset", "esriFieldTypeDateOnly"]);
+/** 「属性 IN (…)」（数の属性は引用符なし）。 */
+function inClause(src, field, values, numeric) {
+  const vals = values.map((v) => (numeric ? String(Number(v)) : quote(v)));
+  return vals.length === 1 ? `${field} = ${vals[0]}` : `${field} IN (${vals.join(", ")})`;
+}
+/** where に合う行（cap 件まで。order の役割があれば新しい順）。{ rows, more } */
+async function queryRows(src, where, cap, orderRole) {
+  if (!(await layerInfo(src))) return { rows: [], more: false };
+  const parts = [where || "1=1"];
+  if (src.where) parts.push(`(${src.where})`);
+  const w = parts.length > 1 ? parts.map((p) => `(${p})`).join(" AND ") : parts[0];
+  const order = orderRole && fieldName(src, orderRole) ? `${fieldName(src, orderRole)} DESC` : src.oidField;
+  const size = src.pageSize;
+  const rows = [];
+  let more = false;
+  if (src.paging) {
+    for (let offset = 0; rows.length < cap;) {
+      const n = Math.min(size, cap - rows.length);
+      const r = await esri(`${src.url}/query`, { where: w, outFields: "*", returnGeometry: "false", orderByFields: order, resultOffset: String(offset), resultRecordCount: String(n) });
+      const feats = r.features || [];
+      rows.push(...feats.map((f) => f.attributes || {}));
+      offset += feats.length;
+      if (!feats.length) break;
+      if (!(r.exceededTransferLimit || feats.length >= n)) break;
+      if (rows.length >= cap) { more = true; break; }
+    }
+    if (more) {
+      // 本当にまだあるか（ちょうど cap 件のこともある）。
+      const c = await esri(`${src.url}/query`, { where: w, returnCountOnly: "true" });
+      more = isNum(c.count) && c.count > rows.length;
+      if (more) return { rows, more, total: c.count };
+    }
+  } else {
+    const r = await esri(`${src.url}/query`, { where: w, returnIdsOnly: "true" });
+    const ids = (r.objectIds || []).slice().sort((a, b) => b - a);
+    more = ids.length > cap;
+    const take = ids.slice(0, cap);
+    for (let i = 0; i < take.length; i += size) {
+      const q = await esri(`${src.url}/query`, { objectIds: take.slice(i, i + size).join(","), outFields: "*", returnGeometry: "false" });
+      rows.push(...(q.features || []).map((f) => f.attributes || {}));
+    }
+    if (more) return { rows, more, total: ids.length };
+  }
+  return { rows, more: false };
+}
+
+// ---------------------------------------------------------------- サインイン
+
+function signIn(root, reason, url) {
+  if (pendingSignIns.has(root)) return pendingSignIns.get(root);
+  const rule = signInRuleFor(url || root);
+  const p = (async () => {
+    if (rule && rule.method === "iwa" && !windowsTried.has(root)) {
+      try { await windowsToken(root, rule); showSignState(); return true; } catch (e) { windowsTried.add(root); reason = `${reason}。統合 Windows 認証で取れない: ${e.message}`; }
+    }
+    return signInDialog(root, reason, rule);
+  })().finally(() => pendingSignIns.delete(root));
+  pendingSignIns.set(root, p);
+  return p;
+}
+const windowsTried = new Set();
+async function windowsToken(root, rule) {
+  const r = await esri(`${rule.portal}/sharing/rest/generateToken`, { request: "getToken", client: "requestip", expiration: "240" }, { noToken: true, windows: true });
+  if (!r.token) throw new Error("トークンが発行されなかった");
+  let user = "Windows";
+  try {
+    const me = await esri(`${rule.portal}/sharing/rest/community/self`, { token: r.token }, { noToken: true, windows: true });
+    if (me && me.username) user = me.username;
+  } catch (e) { /* 名前は出さないだけ */ }
+  tokens.set(root, { token: r.token, user, expires: isNum(r.expires) ? r.expires : 0 });
+}
+async function signInDialog(root, reason, rule) {
+  const remembered = store.get(STORE_LOGIN) || "";
+  const user = el("input", { type: "text", value: remembered, autocomplete: "username" });
+  const pass = el("input", { type: "password", autocomplete: "current-password" });
+  const pasted = el("textarea", { rows: 3, placeholder: "ポータルなどで発行したトークン" });
+  const how = el("div", { class: "choices" });
+  const panes = {
+    password: el("div", {}, field2("ユーザー名", user), field2("パスワード", pass),
+      el("p", { class: "note", text: "サーバー（かポータル）の generateToken でトークンを発行する。パスワードは控えない。トークンはこのページを閉じれば消える" })),
+    token: el("div", { class: "hidden" }, field2("トークン", pasted)),
+    browser: el("div", { class: "hidden" }, el("p", { class: "note", text: "ブラウザがサーバーにサインイン済みの資格情報（統合 Windows 認証・Cookie）を要求に付ける。サーバーの CORS の設定でこのページが許されている必要がある" })),
+  };
+  let mode = rule && rule.method === "iwa" ? "browser" : rule && rule.method === "saml" ? "token" : "password";
+  for (const [n, p] of Object.entries(panes)) p.classList.toggle("hidden", n !== mode);
+  for (const [k, label] of [["password", "ユーザー名とパスワード"], ["token", "トークンを貼り付け"], ["browser", "ブラウザの資格情報（統合 Windows 認証など）"]]) {
+    how.append(el("label", {}, el("input", { type: "radio", name: "how", value: k, checked: k === mode, onchange: () => { mode = k; for (const [n, p] of Object.entries(panes)) p.classList.toggle("hidden", n !== k); } }), label));
+  }
+  setTimeout(() => (remembered ? pass : user).focus(), 30);
+  const ok = await modal("サインイン", [
+    el("p", {}, el("b", { text: root }), reason ? el("span", { class: "note", text: `（${reason}）` }) : null),
+    rule ? el("p", { class: "note", text: rule.method === "saml"
+      ? `設定ファイルの signIn「${rule.label}」は SAML。ポータル（${rule.portal}）にブラウザでサインインして発行したトークンを貼り付ける`
+      : `設定ファイルの signIn「${rule.label}」（${SC.signInMethods.find(([k]) => k === rule.method)[1]}）` }) : null,
+    how, panes.password, panes.token, panes.browser,
+  ], [{ label: "やめる", value: null }, { label: "サインイン", value: true, cls: "primary" }], async () => {
+    if (mode === "token") {
+      if (!pasted.value.trim()) throw new Error("トークンを貼り付ける");
+      tokens.set(root, { token: pasted.value.trim(), user: "（トークン）", expires: 0 });
+      return true;
+    }
+    if (mode === "browser") {
+      if (rule && rule.method === "iwa") { await windowsToken(root, rule); return true; }
+      sendCredentials = true; tokens.delete(root); return true;
+    }
+    if (!user.value.trim() || !pass.value) throw new Error("ユーザー名とパスワードを入れる");
+    const info = await esri(`${root}/rest/info`, {}, { noToken: true });
+    const auth = info.authInfo || {};
+    if (!auth.tokenServicesUrl) throw new Error(auth.isTokenBasedSecurity === false ? "このサーバーはトークンでのサインインを使わない設定（「ブラウザの資格情報」を試す）" : "サーバーの情報にトークンの発行先（tokenServicesUrl）がない");
+    const tokenUrl = new URL(auth.tokenServicesUrl, `${root}/`).href;
+    const r = await esri(tokenUrl, { username: user.value.trim(), password: pass.value, client: "requestip", expiration: "240" }, { noToken: true });
+    if (!r.token) throw new Error("トークンが発行されなかった");
+    tokens.set(root, { token: r.token, user: user.value.trim(), expires: isNum(r.expires) ? r.expires : 0 });
+    store.set(STORE_LOGIN, user.value.trim());
+    return true;
+  });
+  showSignState();
+  return Boolean(ok);
+}
+function field2(label, input) {
+  return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);
+}
+function showSignState() {
+  const parts = [...tokens.entries()].map(([root, t]) => `${t.user}（${root.replace(/^https?:\/\//, "")}）`);
+  if (sendCredentials) parts.push("ブラウザの資格情報");
+  $("signState").textContent = parts.length ? `サインイン: ${parts.join("・")}` : "";
+}
+function status(msg, level = "ok", sticky = false) {
+  const box = el("div", { class: `msg ${level}`, text: msg });
+  box.append(el("button", { type: "button", text: "×", title: "閉じる", onclick: () => box.remove() }));
+  $("status").append(box);
+  while ($("status").children.length > 4) $("status").firstChild.remove();
+  if (!sticky && level !== "bad") setTimeout(() => box.remove(), level === "warn" ? 9000 : 4500);
+}
+/** 待つダイアログ（ボタンの値を返す。act があれば押したときに実行し、失敗すれば開いたまま理由を出す）。 */
+function modal(title, content, buttons, act) {
+  return new Promise((resolve) => {
+    const d = el("dialog", { class: "modal" });
+    const msg = el("div", { class: "err" });
+    const bar = el("div", { class: "bar" });
+    let busy = false;
+    const finish = (v) => { d.close(); d.remove(); resolve(v); };
+    for (const b of buttons) {
+      bar.append(el("button", {
+        type: "button", class: b.cls, text: b.label,
+        onclick: async () => {
+          if (busy) return;
+          if (b.value === null || !act) return finish(b.value);
+          busy = true;
+          msg.textContent = "";
+          d.classList.add("busy");
+          try {
+            const r = await act(b.value, msg);
+            if (r !== false) finish(r === undefined ? b.value : r);
+          } catch (e) {
+            msg.textContent = e.message;
+          } finally {
+            busy = false;
+            d.classList.remove("busy");
+          }
+        },
+      }));
+    }
+    d.addEventListener("cancel", (e) => { e.preventDefault(); if (!busy) finish(null); });
+    d.append(el("h3", { text: title }), ...content.filter(Boolean), msg, bar);
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+// ---------------------------------------------------------------- 点と線
+
+const MASTER_CAP = 20000;      // 基礎情報の上限
+const EXPAND_CAP = 1000;       // 1 回広げるときの 1 表の上限
+const RESOLVE_CAP = 2000;      // ID だけの点の行を読む上限（種類ごと）
+const NODE_LIMIT = 10000;      // 図に出す点の上限
+const CHUNK = 100;             // IN (…) の値の数
+
+const S = {
+  cfg: null, fileName: "", mode: "start", busy: 0,
+  nodes: new Map(), edges: new Map(), adj: new Map(),
+  seenRows: new Set(), rowNode: new Map(),
+  shown: new Set(), starts: new Set(),
+  hiddenKinds: new Set(KIND_ORDER.filter((k) => KINDS[k].hidden)),
+  hiddenNodes: new Set(), openGroups: new Set(),
+  opts: { mergeObs: true, groupLeaves: true, groupMin: 12, isolated: false, edgeLabels: false },
+  byKind: false, loadedAll: new Set(),
+  areaByOid: new Map(), classByPath: new Map(),
+  notes: [],
+  view: null, pos: new Map(), cam: { x: 0, y: 0, k: 1 },
+  sel: null, hover: null, path: null,
+};
+const nid = (kind, key) => `${kind}|${key}`;
+function note(level, msg) {
+  if (S.notes.some((n) => n.msg === msg)) return;
+  S.notes.push({ level, msg });
+  renderNotes();
+}
+function nodeOf(kind, key, hint) {
+  const id = nid(kind, key);
+  let n = S.nodes.get(id);
+  if (!n) {
+    n = { id, kind, key: String(key), label: "", sub: "", stub: KIND_HAS_TABLE.has(kind), rows: [], queried: false, more: [], missing: false };
+    S.nodes.set(id, n);
+  }
+  if (hint && !n.label) n.label = hint;
+  return n;
+}
+function link(a, b, label) {
+  if (!a || !b || a === b) return;
+  const [x, y] = a.id < b.id ? [a, b] : [b, a];
+  const key = `${x.id}\u0000${y.id}`;
+  let e = S.edges.get(key);
+  if (!e) {
+    e = { key, a: x.id, b: y.id, labels: new Map(), n: 0 };
+    S.edges.set(key, e);
+    for (const id of [x.id, y.id]) { let s = S.adj.get(id); if (!s) S.adj.set(id, (s = new Set())); s.add(key); }
+  }
+  e.labels.set(label, (e.labels.get(label) || 0) + 1);
+  e.n++;
+}
+function neighbors(id) {
+  const out = [];
+  for (const key of S.adj.get(id) || []) { const e = S.edges.get(key); out.push(e.a === id ? e.b : e.a); }
+  return out;
+}
+const rowVal = (src, a, role) => { const f = fieldName(src, role); return f ? attr(a, f) : undefined; };
+function rowText(src, a, role) {
+  const v = rowVal(src, a, role);
+  if (v === null || v === undefined) return "";
+  if (isNum(v) && DATE_TYPES.has(fieldType(src, role))) return localTime(v);
+  return text(v);
+}
+const PATH_SEP = /\s*>\s*/;
+const lastPart = (p) => p.split(PATH_SEP).pop();
+function parentPath(p) {
+  const parts = p.split(PATH_SEP);
+  return parts.length > 1 ? parts.slice(0, -1).join(" > ") : "";
+}
+function classNode(path) {
+  const p = path.split(PATH_SEP).join(" > ");
+  const id = S.classByPath.get(p);
+  if (id) return S.nodes.get(id);
+  return nodeOf("class", `path:${p}`, lastPart(p));
+}
+function targetOf(kind, v, by, hint) {
+  if (by === "oid") {
+    const id = S.areaByOid.get(String(v));
+    return id ? S.nodes.get(id) : nodeOf(kind, `oid:${v}`, hint);
+  }
+  if (by === "path") return classNode(v);
+  return nodeOf(kind, v, hint);
+}
+function keyOfRow(spec, src, a) {
+  let k = text(rowVal(src, a, spec.key));
+  if (!k && spec.pathRole) { const p = text(rowVal(src, a, spec.pathRole)); if (p) k = `path:${p.split(PATH_SEP).join(" > ")}`; }
+  if (!k && spec.oidKey) { const o = attr(a, src.oidField); if (o !== undefined && o !== null) k = `oid:${o}`; }
+  return k;
+}
+function labelOf(spec, src, a) {
+  if (spec.pathRole) { const p = text(rowVal(src, a, spec.pathRole)); if (p) return lastPart(p); }
+  for (const r of spec.label || []) { const t = rowText(src, a, r); if (t) return t; }
+  return "";
+}
+function subOf(spec, src, a) {
+  if (spec.pathRole) return text(rowVal(src, a, spec.pathRole));
+  return (spec.sub || []).map((r) => rowText(src, a, r)).filter(Boolean).filter((t, i, l) => l.indexOf(t) === i).join("・");
+}
+/** 1 行を点と線に。 */
+function ingest(src, a) {
+  const spec = src.spec;
+  const oid = attr(a, src.oidField);
+  const rk = `${src.url}#${oid}`;
+  if (oid !== undefined && oid !== null) {
+    if (S.seenRows.has(rk)) return S.rowNode.get(rk) || null;
+    S.seenRows.add(rk);
+  }
+  let node = null;
+  if (spec.kind) {
+    const key = keyOfRow(spec, src, a);
+    if (key) {
+      node = nodeOf(spec.kind, key);
+      S.rowNode.set(rk, node);
+      if (node.stub) { node.label = labelOf(spec, src, a) || node.label || key; node.sub = subOf(spec, src, a); }
+      node.stub = false;
+      node.missing = false;
+      if (node.rows.length < 30) node.rows.push({ src, a });
+      if (spec.kind === "area" && oid !== undefined && oid !== null) S.areaByOid.set(String(oid), node.id);
+      if (spec.pathRole) {
+        const p = text(rowVal(src, a, spec.pathRole)).split(PATH_SEP).join(" > ");
+        if (p) {
+          const parent = parentPath(p);
+          if (parent) link(node, classNode(parent), "上位");
+        }
+      }
+      for (const r of spec.refs || []) refLinks(node, r, src, a);
+    }
+  }
+  for (const e of spec.edges || []) edgeLinks(e, src, a);
+  return node;
+}
+function refLinks(node, r, src, a) {
+  if (r.onlyIfEmpty && text(rowVal(src, a, r.onlyIfEmpty))) return;
+  let raw = rowVal(src, a, r.role), by = r.by;
+  if (text(raw) === "" && r.fallback) { raw = rowVal(src, a, r.fallback.role); by = r.fallback.by; }
+  const vals = r.list ? text(raw).split(/[,、;\s]+/).filter(Boolean) : [text(raw)].filter(Boolean);
+  const hint = r.hint ? text(rowVal(src, a, r.hint)) : "";
+  for (const v of vals) link(node, targetOf(r.kind, v, by, hint), r.label);
+}
+function edgeLinks(e, src, a) {
+  const fromKey = text(rowVal(src, a, e.from[1]));
+  if (!fromKey) return;
+  if (e.skip) for (const [role, vals] of Object.entries(e.skip)) if (vals.includes(text(rowVal(src, a, role)))) return;
+  let to;
+  if (e.typed) {
+    const kind = e.typed.types[text(rowVal(src, a, e.typed.type))];
+    const item = text(rowVal(src, a, e.typed.item));
+    if (!kind || !item) return;
+    to = targetOf(kind, item, null, e.typed.hint ? text(rowVal(src, a, e.typed.hint)) : "");
+  } else {
+    const k = text(rowVal(src, a, e.to[1]));
+    if (!k) return;
+    to = targetOf(e.to[0], k, null, "");
+  }
+  const lab = e.labelRole ? text(rowVal(src, a, e.labelRole)) : "";
+  link(nodeOf(e.from[0], fromKey), to, lab ? `${e.prefix || ""}${lab}` : e.label);
+}
+
+// ---------------------------------------------------------------- 読み込み
+
+const srcsOf = (spec) => (S.cfg && S.cfg.srcs.get(spec.t)) || [];
+async function fetchRows(src, where, cap, orderRole) {
+  try {
+    return { src, ...(await queryRows(src, where, cap, orderRole)) };
+  } catch (e) {
+    note("bad", `${src.spec.t}（${src.at}）: ${e.message}`);
+    return { src, rows: [], more: false, failed: true };
+  }
+}
+function progress(msg) {
+  const box = $("progress");
+  if (!msg) { box.classList.add("hidden"); return; }
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+async function busy(label, fn) {
+  S.busy++;
+  progress(label);
+  document.body.style.cursor = "progress";
+  try { return await fn(); } finally {
+    S.busy--;
+    if (!S.busy) { progress(""); document.body.style.cursor = ""; }
+  }
+}
+/** 期間・削除の where。 */
+function whereFor(spec, src, from) {
+  const parts = [];
+  const alive = spec.alive && fieldName(src, spec.alive);
+  if (alive) parts.push(`${alive} IS NULL`);
+  if (from) {
+    const t = spec.time && fieldName(src, spec.time);
+    const end = spec.ends && fieldName(src, spec.ends);
+    if (t) parts.push(`${t} >= TIMESTAMP '${utcText(from)}'`);
+    else if (end) parts.push(`(${end} >= TIMESTAMP '${utcText(from)}' OR ${end} IS NULL)`);
+  }
+  return parts.join(" AND ") || null;
+}
+/** 基礎情報（地域・カテゴリー・リスト・国・組織と紐付け・分類・個体・依頼グループ・衛星）を読む。 */
+async function preload() {
+  const specs = TABLES.filter((s) => s.master && srcsOf(s).length);
+  await busy("基礎情報を読み込み中…", async () => {
+    await Promise.all(TABLES.flatMap((s) => srcsOf(s)).map(layerInfo));
+    const results = await Promise.all(specs.map((spec) => Promise.all(srcsOf(spec).map((src) => fetchRows(src, null, MASTER_CAP)))));
+    // 表の順に取り込む（地域の OBJECTID・分類のパスを先に知る）。
+    specs.forEach((spec, i) => results[i].forEach((r) => {
+      for (const a of r.rows) ingest(r.src, a);
+      if (r.more) note("warn", `${KINDS[spec.kind] ? KINDS[spec.kind].label : spec.t}は ${fmt(MASTER_CAP)} 件まで読んだ（全 ${fmt(r.total)} 件）`);
+      if (!r.failed && !r.more && !r.src.where) r.src.full = true;
+    }));
+  });
+}
+/** 「全部」: 期間の記録と基礎情報を読む。 */
+async function loadAll() {
+  const days = Number($("period").value);
+  const from = days ? Date.now() - days * 86400000 : null;
+  const cap = Number($("cap").value);
+  const specs = TABLES.filter((s) => !s.master && !s.linkedOnly && (s.kind || s.edges) && srcsOf(s).length && !(s.kind && S.hiddenKinds.has(s.kind)));
+  await busy("読み込み中…", async () => {
+    let done = 0;
+    const results = await Promise.all(specs.map((spec) => Promise.all(srcsOf(spec).map(async (src) => {
+      if (!(await layerInfo(src))) return null;
+      const r = await fetchRows(src, whereFor(spec, src, from), cap, spec.time || spec.ends);
+      progress(`読み込み中… ${++done} 表`);
+      return r;
+    }))));
+    specs.forEach((spec, i) => results[i].forEach((r) => {
+      if (!r) return;
+      for (const a of r.rows) ingest(r.src, a);
+      if (r.more) note("warn", `${spec.kind ? KINDS[spec.kind].label : TABLE_TITLE(spec)}は ${fmt(cap)} 件まで読んだ（${days ? "期間内" : "全"} ${fmt(r.total)} 件）。上限を上げるか期間を短く`);
+      if (spec.kind) S.loadedAll.add(spec.kind);
+    }));
+    for (const n of S.nodes.values()) S.shown.add(n.id);
+    progress("ID だけの点の名前を読み込み中…");
+    await resolveStubs([...S.nodes.values()].filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
+  });
+}
+const TABLE_TITLE = (spec) => ({ TBL_IMAGE_REVIEW: "画像の評価", TBL_REQUEST_HISTORY: "出力履歴", TBL_BUILDING_AREA_LINK: "建物と地名の紐付け",
+  TBL_BUILDING_CHANGE: "建物の変更記録", TBL_EVENT_LINK: "イベントの紐付け", TBL_REFERENCE_LINK: "参考情報の紐付け" }[spec.t] || spec.t);
+/** ID だけの点（ほかの表から指された点）の行を読む。 */
+async function resolveStubs(nodes) {
+  const byKind = new Map();
+  for (const n of nodes) {
+    if (!n.stub || n.missing || n.key.startsWith("path:")) continue;
+    if (!byKind.has(n.kind)) byKind.set(n.kind, []);
+    byKind.get(n.kind).push(n);
+  }
+  for (const [kind, list] of byKind) {
+    const specs = TABLES.filter((s) => s.kind === kind && srcsOf(s).length);
+    if (!specs.length) continue;
+    const want = list.slice(0, RESOLVE_CAP);
+    if (list.length > RESOLVE_CAP) note("warn", `${KINDS[kind].label}は ${fmt(RESOLVE_CAP)} 件まで名前を読んだ（ほかは ID で出す）`);
+    for (const spec of specs) for (const src of srcsOf(spec)) {
+      if (src.full || !(await layerInfo(src))) continue;
+      const byOid = want.filter((n) => n.stub && n.key.startsWith("oid:")).map((n) => n.key.slice(4));
+      const byKey = want.filter((n) => n.stub && !n.key.startsWith("oid:")).map((n) => n.key);
+      const keyField = fieldName(src, spec.key);
+      const jobs = [];
+      for (let i = 0; keyField && i < byKey.length; i += CHUNK) jobs.push(inClause(src, keyField, byKey.slice(i, i + CHUNK), NUMBER_TYPES.has(fieldType(src, spec.key))));
+      for (let i = 0; i < byOid.length; i += CHUNK) jobs.push(inClause(src, src.oidField, byOid.slice(i, i + CHUNK), true));
+      for (const w of jobs) {
+        const r = await fetchRows(src, w, CHUNK * 4);
+        for (const a of r.rows) ingest(src, a);
+      }
+    }
+    for (const n of want) if (n.stub) n.missing = true;
+  }
+}
+/** その種類の点を指す表と役割（広げるときに引く）。 */
+function relationsInto(kind) {
+  const out = [];
+  for (const spec of TABLES) {
+    for (const r of spec.refs || []) {
+      if (r.kind !== kind) continue;
+      if (!r.list) out.push({ spec, role: r.role, by: r.by });
+      if (r.fallback && r.fallback.by === "path") out.push({ spec, role: r.fallback.role, by: "path" });
+    }
+    for (const e of spec.edges || []) {
+      if (e.from[0] === kind) out.push({ spec, role: e.from[1] });
+      if (e.to && e.to[0] === kind) out.push({ spec, role: e.to[1] });
+      if (e.typed) for (const [type, k] of Object.entries(e.typed.types)) if (k === kind) out.push({ spec, role: e.typed.item, type, typeRole: e.typed.type });
+    }
+  }
+  return out;
+}
+function relValue(n, rel) {
+  if (rel.by === "oid") {
+    if (n.key.startsWith("oid:")) return n.key.slice(4);
+    for (const r of n.rows) { const o = attr(r.a, r.src.oidField); if (o !== undefined && o !== null) return String(o); }
+    return null;
+  }
+  if (rel.by === "path") {
+    if (n.key.startsWith("path:")) return n.key.slice(5);
+    return n.sub || null;
+  }
+  return n.key.startsWith("oid:") || n.key.startsWith("path:") ? null : n.key;
+}
+/** 点のつながりを読み、隣の点を図に出す。図に足した点を返す。 */
+async function expand(nodes, cap = EXPAND_CAP) {
+  nodes = nodes.filter((n) => n && !n.id.startsWith("g|"));
+  await resolveStubs(nodes.filter((n) => n.stub));
+  const todo = nodes.filter((n) => !n.queried);
+  const byKind = new Map();
+  for (const n of todo) { if (!byKind.has(n.kind)) byKind.set(n.kind, []); byKind.get(n.kind).push(n); }
+  for (const [kind, list] of byKind) {
+    for (const rel of relationsInto(kind)) {
+      if (rel.spec.kind && S.hiddenKinds.has(rel.spec.kind)) continue;
+      for (const src of srcsOf(rel.spec)) {
+        if (src.full || !(await layerInfo(src))) continue;
+        const f = fieldName(src, rel.role);
+        if (!f) continue;
+        const numeric = NUMBER_TYPES.has(fieldType(src, rel.role));
+        const pairs = list.map((n) => [n, relValue(n, rel)]).filter(([, v]) => v !== null && v !== "");
+        for (let i = 0; i < pairs.length; i += CHUNK) {
+          const part = pairs.slice(i, i + CHUNK);
+          let w = inClause(src, f, part.map(([, v]) => v), numeric);
+          if (rel.type) { const tf = fieldName(src, rel.typeRole); if (!tf) continue; w = `${tf} = ${quote(rel.type)} AND ${w}`; }
+          const alive = rel.spec.alive && fieldName(src, rel.spec.alive);
+          if (alive) w = `${alive} IS NULL AND ${w}`;
+          const r = await fetchRows(src, w, cap, rel.spec.time || rel.spec.ends);
+          for (const a of r.rows) ingest(src, a);
+          if (r.more) {
+            const what = rel.spec.kind ? KINDS[rel.spec.kind].label : TABLE_TITLE(rel.spec);
+            for (const [n] of part) n.more.push(`${what}は ${fmt(cap)} 件まで（全 ${fmt(r.total)} 件）`);
+          }
+        }
+      }
+    }
+    for (const n of list) n.queried = true;
+  }
+  const added = [];
+  for (const n of nodes) {
+    S.shown.add(n.id);
+    for (const id of neighbors(n.id)) if (!S.shown.has(id)) { S.shown.add(id); added.push(S.nodes.get(id)); }
+  }
+  await resolveStubs(added.filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
+  return added;
+}
+/** 広げる。観測記録をモノにまとめているときは、モノから見つけた記録も同じ段で広げる（図では記録はモノの 1 点なので）。 */
+async function expandStep(list) {
+  let added = await expand(list);
+  if (!S.opts.mergeObs) return added;
+  const things = new Set(list.filter((n) => n.kind === "thing").map((n) => n.id));
+  const own = new Set(added.filter((n) => n.kind === "obs" && neighbors(n.id).some((id) => things.has(id))));
+  if (!own.size) return added;
+  const more = await expand([...own]);
+  return added.filter((n) => !own.has(n)).concat(more);
+}
+/** 起点からたどる（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）。 */
+async function startFrom(node) {
+  S.starts.add(node.id);
+  S.shown.add(node.id);
+  S.hiddenNodes.delete(node.id);
+  const steps = Number($("steps").value);
+  await busy(`「${node.label || node.key}」からたどっています…`, async () => {
+    let frontier = [node];
+    for (let i = 0; i < steps && frontier.length; i++) {
+      const list = i === 0 ? frontier : frontier.filter((n) => !KINDS[n.kind].hub && !S.hiddenKinds.has(n.kind));
+      if (S.shown.size > NODE_LIMIT) { note("warn", `点が ${fmt(NODE_LIMIT)} を超えたので、たどるのを止めた`); break; }
+      progress(`「${node.label || node.key}」から ${i + 1} 段目をたどっています…`);
+      frontier = await expandStep(list);
+    }
+  });
+  refresh(true);
+  select(node.id);
+}
+/** 隠していた種類を出したとき: その種類の表を読む（全部なら期間で、起点からなら図の点につながる行）。 */
+async function loadKind(kind) {
+  const specs = TABLES.filter((s) => s.kind === kind && srcsOf(s).length && !s.master);
+  if (!specs.length || S.loadedAll.has(kind)) return;
+  await busy(`${KINDS[kind].label}を読み込み中…`, async () => {
+    if (S.mode === "all") {
+      const days = Number($("period").value);
+      const from = days ? Date.now() - days * 86400000 : null;
+      const cap = Number($("cap").value);
+      for (const spec of specs) for (const src of srcsOf(spec)) {
+        if (!(await layerInfo(src))) continue;
+        const r = await fetchRows(src, whereFor(spec, src, from), cap, spec.time || spec.ends);
+        for (const a of r.rows) { const n = ingest(src, a); if (n) S.shown.add(n.id); }
+        if (r.more) note("warn", `${KINDS[kind].label}は ${fmt(cap)} 件まで読んだ（全 ${fmt(r.total)} 件）`);
+      }
+      S.loadedAll.add(kind);
+      for (const n of S.nodes.values()) if (n.kind === kind) S.shown.add(n.id);
+    } else {
+      // 図の点のうち、この種類の表が指す点を広げ直す。
+      const targets = new Set(specs.flatMap((s) => (s.refs || []).map((r) => r.kind)));
+      const nodes = [...S.shown].map((id) => S.nodes.get(id)).filter((n) => n && targets.has(n.kind));
+      for (const n of nodes) n.queried = false;
+      const keep = new Set(S.shown);
+      await expand(nodes);
+      // 広げ直しで出た点のうち、この種類だけ残す。
+      for (const id of [...S.shown]) if (!keep.has(id) && S.nodes.get(id).kind !== kind) S.shown.delete(id);
+    }
+  });
+}
+/** 選んだ点の詳細の表（承認の記録・変更記録・可動部など）。 */
+async function loadDetails(node) {
+  const out = [];
+  for (const spec of TABLES.filter((s) => s.detailOf && s.detailOf.kind === node.kind)) {
+    for (const src of srcsOf(spec)) {
+      if (!(await layerInfo(src))) continue;
+      const f = fieldName(src, spec.detailOf.role);
+      if (!f || node.key.startsWith("oid:")) continue;
+      const r = await fetchRows(src, inClause(src, f, [node.key], NUMBER_TYPES.has(fieldType(src, spec.detailOf.role))), 200, spec.detailOf.order);
+      out.push({ spec, src, rows: r.rows, more: r.more });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- 探す
+
+/** 名前・ID で点を探す（基礎情報は読んだものから、ほかは表に問い合わせる）。 */
+async function searchAll(q, token) {
+  const needle = plain(q);
+  if (!needle) return [];
+  const out = [];
+  const perKind = new Map();
+  const push = (n) => {
+    if (!n) return;
+    const c = perKind.get(n.kind) || 0;
+    if (c >= 8 || out.includes(n)) return;
+    perKind.set(n.kind, c + 1);
+    out.push(n);
+  };
+  for (const n of S.nodes.values()) {
+    if (n.stub) continue;
+    const spec = TABLES.find((s) => s.kind === n.kind && s.master);
+    if (!spec || !spec.search) continue;
+    const r = n.rows[0];
+    const hay = [n.label, n.sub, ...(r ? spec.search.map((role) => rowText(r.src, r.a, role)) : [])].map(plain).join("\u0000");
+    if (hay.includes(needle)) push(n);
+  }
+  const like = q.trim().replace(/[%_]/g, "").toUpperCase();
+  if (!like) return out;
+  const specs = TABLES.filter((s) => s.search && !s.master && srcsOf(s).length);
+  await Promise.all(specs.map(async (spec) => {
+    for (const src of srcsOf(spec)) {
+      if (!(await layerInfo(src))) continue;
+      const fields = spec.search.map((r) => fieldName(src, r)).filter(Boolean);
+      if (!fields.length) continue;
+      let w = fields.map((f) => `UPPER(${f}) LIKE ${quote(`%${like}%`)}`).join(" OR ");
+      const alive = spec.alive && fieldName(src, spec.alive);
+      if (alive) w = `${alive} IS NULL AND (${w})`;
+      const r = await fetchRows(src, w, spec.searchAs ? 60 : 8, spec.time || spec.ends);
+      if (token !== searchToken) return;
+      for (const a of r.rows) {
+        const n = ingest(src, a);
+        if (spec.searchAs === "thing" && n) {
+          const t = neighbors(n.id).map((id) => S.nodes.get(id)).find((x) => x.kind === "thing");
+          push(t || n);
+        } else push(n);
+      }
+    }
+  }));
+  return out;
+}
+let searchToken = 0;
+
+// ---------------------------------------------------------------- 図に出すもの（まとめ方）
+
+const isGroupId = (id) => id.startsWith("g|");
+const isKindId = (id) => id.startsWith("k|");
+/** 図に出す点と線（観測記録をモノにまとめる・多い葉をまとめる・つながりのない点を除く）。 */
+function computeView() {
+  const vis = (id) => { const n = S.nodes.get(id); return n && !S.hiddenKinds.has(n.kind) && !S.hiddenNodes.has(id); };
+  const rep = new Map();
+  const merged = new Map();
+  const thingOf = (id) => neighbors(id).find((x) => S.nodes.get(x).kind === "thing" && vis(x));
+  for (const id of S.shown) {
+    if (!vis(id)) continue;
+    const n = S.nodes.get(id);
+    let to = id;
+    if (S.opts.mergeObs && n.kind === "obs") { const t = thingOf(id); if (t) to = t; }
+    rep.set(id, to);
+    if (to !== id) { if (!merged.has(to)) merged.set(to, []); merged.get(to).push(id); }
+  }
+  for (const to of merged.keys()) if (!rep.has(to)) rep.set(to, to);
+  const vedges = new Map();
+  const vadj = new Map();
+  const addEdge = (a, b, labels, n) => {
+    const [x, y] = a < b ? [a, b] : [b, a];
+    const k = `${x}\u0000${y}`;
+    let ve = vedges.get(k);
+    if (!ve) {
+      vedges.set(k, (ve = { key: k, a: x, b: y, labels: new Map(), n: 0 }));
+      for (const id of [x, y]) { let s = vadj.get(id); if (!s) vadj.set(id, (s = new Set())); s.add(k); }
+    }
+    for (const [l, c] of labels) ve.labels.set(l, (ve.labels.get(l) || 0) + c);
+    ve.n += n;
+  };
+  for (const e of S.edges.values()) {
+    const a = rep.get(e.a), b = rep.get(e.b);
+    if (!a || !b || a === b) continue;
+    addEdge(a, b, e.labels, e.n);
+  }
+  const ids = new Set(rep.values());
+  const deg = (id) => (vadj.get(id) ? vadj.get(id).size : 0);
+  if (!S.opts.isolated) for (const id of [...ids]) if (!deg(id) && !S.starts.has(id) && id !== S.sel) ids.delete(id);
+  const groups = new Map();
+  if (S.opts.groupLeaves) {
+    const leaves = new Map();
+    for (const id of ids) {
+      if (deg(id) !== 1 || S.starts.has(id) || id === S.sel) continue;
+      const ek = [...vadj.get(id)][0];
+      const e = vedges.get(ek);
+      const parent = e.a === id ? e.b : e.a;
+      if (deg(parent) === 1) continue;
+      const gk = `${parent}|${S.nodes.get(id).kind}`;
+      if (!leaves.has(gk)) leaves.set(gk, { parent, kind: S.nodes.get(id).kind, ids: [] });
+      leaves.get(gk).ids.push(id);
+    }
+    for (const [gk, g] of leaves) {
+      const gid = `g|${gk}`;
+      if (g.ids.length < S.opts.groupMin || S.openGroups.has(gid)) continue;
+      const labels = new Map();
+      let n = 0;
+      for (const id of g.ids) {
+        const ek = [...vadj.get(id)][0];
+        const e = vedges.get(ek);
+        for (const [l, c] of e.labels) labels.set(l, (labels.get(l) || 0) + c);
+        n += e.n;
+        vedges.delete(ek);
+        vadj.get(g.parent).delete(ek);
+        ids.delete(id);
+      }
+      groups.set(gid, g);
+      ids.add(gid);
+      addEdge(g.parent, gid, labels, n);
+    }
+  }
+  let list = [...ids];
+  if (list.length > NODE_LIMIT) {
+    list.sort((x, y) => deg(y) - deg(x));
+    note("warn", `図の点が ${fmt(list.length)} あるので、つながりの多い ${fmt(NODE_LIMIT)} 点だけ出す（種類を隠すか、まとめる件数を下げる）`);
+    list = list.slice(0, NODE_LIMIT);
+  }
+  const keep = new Set(list);
+  const nodes = list.map((id) => {
+    if (isGroupId(id)) {
+      const g = groups.get(id);
+      return { id, kind: g.kind, label: `${KINDS[g.kind].label} ×${fmt(g.ids.length)}`, sub: "", group: g, count: g.ids.length, deg: deg(id) };
+    }
+    const n = S.nodes.get(id);
+    const m = merged.get(id) || [];
+    return { id, kind: n.kind, label: n.label || n.key, sub: n.sub, stub: n.stub, missing: n.missing, merged: m, count: 1, deg: deg(id), node: n };
+  });
+  const edges = [...vedges.values()].filter((e) => keep.has(e.a) && keep.has(e.b));
+  S.view = { nodes, edges, byId: new Map(nodes.map((n) => [n.id, n])), adj: vadj, edgeByKey: vedges, kinds: false };
+}
+/** 種類でまとめた図（表ごとに 1 点、表どうしの線に件数）。 */
+function computeKindView() {
+  const count = new Map(), pairs = new Map(), self = new Map();
+  const vis = (n) => n && S.shown.has(n.id) && !S.hiddenKinds.has(n.kind) && !S.hiddenNodes.has(n.id);
+  for (const id of S.shown) { const n = S.nodes.get(id); if (vis(n)) count.set(n.kind, (count.get(n.kind) || 0) + 1); }
+  for (const e of S.edges.values()) {
+    const a = S.nodes.get(e.a), b = S.nodes.get(e.b);
+    if (!vis(a) || !vis(b)) continue;
+    if (a.kind === b.kind) { self.set(a.kind, (self.get(a.kind) || 0) + 1); continue; }
+    const [x, y] = a.kind < b.kind ? [a.kind, b.kind] : [b.kind, a.kind];
+    const k = `k|${x}\u0000k|${y}`;
+    let p = pairs.get(k);
+    if (!p) pairs.set(k, (p = { key: k, a: `k|${x}`, b: `k|${y}`, labels: new Map(), n: 0 }));
+    for (const [l, c] of e.labels) p.labels.set(l, (p.labels.get(l) || 0) + c);
+    p.n += 1;
+  }
+  const nodes = KIND_ORDER.filter((k) => count.get(k)).map((k) => ({
+    id: `k|${k}`, kind: k, label: `${KINDS[k].label} ${fmt(count.get(k))}`, sub: self.get(k) ? `同じ種類どうしの線 ${fmt(self.get(k))}` : "",
+    count: count.get(k), deg: 0, kindNode: true,
+  }));
+  const edges = [...pairs.values()];
+  const adj = new Map();
+  for (const e of edges) for (const id of [e.a, e.b]) { let s = adj.get(id); if (!s) adj.set(id, (s = new Set())); s.add(e.key); }
+  for (const n of nodes) n.deg = adj.get(n.id) ? adj.get(n.id).size : 0;
+  S.view = { nodes, edges, byId: new Map(nodes.map((n) => [n.id, n])), adj, edgeByKey: new Map(edges.map((e) => [e.key, e])), kinds: true };
+}
+function viewNeighbors(id) {
+  const out = [];
+  for (const k of (S.view && S.view.adj.get(id)) || []) {
+    const e = S.view.edgeByKey.get(k);
+    if (!e || !S.view.byId.has(e.a) || !S.view.byId.has(e.b)) continue;
+    out.push(e.a === id ? e.b : e.a);
+  }
+  return out;
+}
+function viewEdge(a, b) {
+  const [x, y] = a < b ? [a, b] : [b, a];
+  return S.view.edgeByKey.get(`${x}\u0000${y}`);
+}
+/** 図の点を求め直して、配置を動かす。 */
+function refresh(reheat = false) {
+  if (S.byKind) computeKindView(); else computeView();
+  if (S.sel && !S.view.byId.has(S.sel)) S.sel = null;
+  if (S.path && S.path.some((id) => !S.view.byId.has(id))) S.path = null;
+  setupSim(reheat === true ? 1 : reheat || 0.3);
+  renderLegend();
+  renderDetail();
+  renderInfo();
+  $("welcome").classList.toggle("hidden", Boolean(S.cfg));
+  saveOpts();
+}
+
+// ---------------------------------------------------------------- 配置（力学モデル）
+
+const ALPHA_MIN = 0.002;
+const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
+const sim = { alpha: 0, target: 0, nodes: [], links: [] };
+function radiusOf(v) {
+  if (v.kindNode) return Math.min(64, 9 + 2.6 * Math.sqrt(v.count));
+  if (v.group) return Math.min(30, 7 + 1.8 * Math.sqrt(v.count));
+  const base = v.kind === "obs" || v.kind === "ai" || v.kind === "shot" ? 4 : 5.5;
+  return Math.min(26, base + 1.5 * Math.sqrt(Math.max(0, v.deg - 1)) + (v.merged && v.merged.length ? 1.2 * Math.sqrt(v.merged.length) : 0));
+}
+function setupSim(reheat) {
+  const V = S.view;
+  const index = new Map();
+  const spread = 20 * Math.sqrt(V.nodes.length + 1);
+  const placed = [];
+  V.nodes.forEach((v, i) => {
+    index.set(v.id, i);
+    let p = S.pos.get(v.id);
+    if (!p) { p = { x: NaN, y: NaN, vx: 0, vy: 0, fx: null, fy: null }; S.pos.set(v.id, p); placed.push(v); }
+    p.r = radiusOf(v);
+    p.w = 30 + p.r * 4;
+    p.v = v;
+  });
+  // 新しい点は、置いてある隣の点のそばに。
+  for (let round = 0; round < 3; round++) {
+    for (const v of placed) {
+      const p = S.pos.get(v.id);
+      if (!Number.isNaN(p.x)) continue;
+      const near = (v.group ? [v.group.parent] : viewNeighbors(v.id)).map((id) => S.pos.get(id)).find((q) => q && !Number.isNaN(q.x));
+      if (near) {
+        const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 30;
+        p.x = near.x + Math.cos(a) * d; p.y = near.y + Math.sin(a) * d;
+      } else if (round === 2) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * spread;
+        p.x = Math.cos(a) * d; p.y = Math.sin(a) * d;
+      }
+    }
+  }
+  sim.nodes = V.nodes.map((v) => S.pos.get(v.id));
+  const cnt = new Float64Array(sim.nodes.length);
+  const links = [];
+  for (const e of V.edges) {
+    const s = index.get(e.a), t = index.get(e.b);
+    if (s === undefined || t === undefined) continue;
+    links.push({ s, t });
+    cnt[s]++; cnt[t]++;
+  }
+  for (const l of links) {
+    const a = sim.nodes[l.s], b = sim.nodes[l.t];
+    l.dist = (V.kinds ? 120 : 26) + a.r + b.r + (a.v.group || b.v.group ? 20 : 0);
+    l.strength = 1 / Math.min(cnt[l.s], cnt[l.t]);
+    l.bias = cnt[l.s] / (cnt[l.s] + cnt[l.t]);
+  }
+  sim.links = links;
+  sim.alpha = Math.max(sim.alpha, reheat);
+  dirty = true;
+}
+function quad(x, y, s) { return { x, y, s, kids: null, pts: null, m: 0, cx: 0, cy: 0 }; }
+function qInsert(q, i, N, depth) {
+  for (;;) {
+    if (!q.kids) {
+      if (!q.pts) { q.pts = [i]; return; }
+      if (depth > 32) { q.pts.push(i); return; }
+      const old = q.pts;
+      q.pts = null;
+      q.kids = [null, null, null, null];
+      for (const j of old) qKid(q, j, N, depth);
+    }
+    const k = qIndex(q, N[i]);
+    if (!q.kids[k]) { const h = q.s / 2; q.kids[k] = quad(q.x + (k & 1) * h, q.y + (k >> 1) * h, h); }
+    q = q.kids[k];
+    depth++;
+  }
+}
+function qIndex(q, p) { const h = q.s / 2; return (p.y >= q.y + h ? 2 : 0) + (p.x >= q.x + h ? 1 : 0); }
+function qKid(q, j, N, depth) {
+  const k = qIndex(q, N[j]);
+  if (!q.kids[k]) { const h = q.s / 2; q.kids[k] = quad(q.x + (k & 1) * h, q.y + (k >> 1) * h, h); }
+  qInsert(q.kids[k], j, N, depth + 1);
+}
+function qSum(q, N) {
+  let m = 0, cx = 0, cy = 0;
+  if (q.pts) for (const j of q.pts) { const p = N[j]; m += p.w; cx += p.x * p.w; cy += p.y * p.w; }
+  else for (const c of q.kids) if (c) { qSum(c, N); m += c.m; cx += c.cx * c.m; cy += c.cy * c.m; }
+  q.m = m; q.cx = m ? cx / m : 0; q.cy = m ? cy / m : 0;
+}
+const THETA2 = 0.81, DIST_MIN2 = 4, DIST_MAX2 = 1400 * 1400;
+function qApply(q, i, p, N, alpha) {
+  if (!q || !q.m) return;
+  let dx = q.cx - p.x, dy = q.cy - p.y, l = dx * dx + dy * dy;
+  if (q.pts) {
+    for (const j of q.pts) {
+      if (j === i) continue;
+      const o = N[j];
+      let ex = o.x - p.x, ey = o.y - p.y, d = ex * ex + ey * ey;
+      if (d === 0) { ex = (Math.random() - 0.5) * 1e-3; ey = (Math.random() - 0.5) * 1e-3; d = ex * ex + ey * ey; }
+      if (d > DIST_MAX2) continue;
+      if (d < DIST_MIN2) d = Math.sqrt(DIST_MIN2 * d);
+      const f = o.w * alpha / d;
+      p.vx -= ex * f; p.vy -= ey * f;
+    }
+    return;
+  }
+  if ((q.s * q.s) / THETA2 < l) {
+    if (l < DIST_MAX2) {
+      if (l < DIST_MIN2) l = Math.sqrt(DIST_MIN2 * l);
+      const f = q.m * alpha / l;
+      p.vx -= dx * f; p.vy -= dy * f;
+    }
+    return;
+  }
+  for (const c of q.kids) if (c) qApply(c, i, p, N, alpha);
+}
+function tick() {
+  const N = sim.nodes, alpha = sim.alpha;
+  if (!N.length) return;
+  for (const l of sim.links) {
+    const s = N[l.s], t = N[l.t];
+    let dx = t.x + t.vx - s.x - s.vx, dy = t.y + t.vy - s.y - s.vy;
+    let d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+    const k = (d - l.dist) / d * alpha * l.strength;
+    dx *= k; dy *= k;
+    t.vx -= dx * l.bias; t.vy -= dy * l.bias;
+    s.vx += dx * (1 - l.bias); s.vy += dy * (1 - l.bias);
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of N) { if (p.x < x0) x0 = p.x; if (p.y < y0) y0 = p.y; if (p.x > x1) x1 = p.x; if (p.y > y1) y1 = p.y; }
+  const root = quad(x0, y0, Math.max(x1 - x0, y1 - y0) + 1);
+  for (let i = 0; i < N.length; i++) qInsert(root, i, N, 0);
+  qSum(root, N);
+  for (let i = 0; i < N.length; i++) qApply(root, i, N[i], N, alpha);
+  const pull = S.view && S.view.kinds ? 0.02 : 0.012;
+  for (const p of N) {
+    p.vx -= p.x * pull * alpha; p.vy -= p.y * pull * alpha;
+    if (p.fx !== null) { p.x = p.fx; p.vx = 0; } else { p.vx *= 0.6; p.x += p.vx; }
+    if (p.fy !== null) { p.y = p.fy; p.vy = 0; } else { p.vy *= 0.6; p.y += p.vy; }
+  }
+  sim.alpha += (sim.target - sim.alpha) * ALPHA_DECAY;
+}
+
+// ---------------------------------------------------------------- 描く
+
+let dirty = true;
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  C = { surface: v("--surface"), edge: v("--edge"), strong: v("--edge-strong"), text: v("--text"), muted: v("--muted"), accent: v("--accent"), line: v("--line"),
+        series: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => v(`--s${i}`)) };
+  dirty = true;
+}
+const colorOf = (kind) => C.series[GROUP_OF[KINDS[kind].group].slot - 1];
+function shapePath(ctx, shape, x, y, r) {
+  ctx.beginPath();
+  if (shape === "circle") ctx.arc(x, y, r, 0, Math.PI * 2);
+  else if (shape === "square") { const s = r * 0.88; ctx.rect(x - s, y - s, 2 * s, 2 * s); }
+  else if (shape === "diamond") { const s = r * 1.22; ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); }
+  else { const s = r * 1.3; ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.92, y + s * 0.62); ctx.lineTo(x - s * 0.92, y + s * 0.62); ctx.closePath(); }
+}
+function shapeSvg(kind, size = 14) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", "-7 -7 14 14");
+  svg.setAttribute("aria-hidden", "true");
+  const shape = KINDS[kind].shape;
+  const fill = `var(--s${GROUP_OF[KINDS[kind].group].slot})`;
+  let e;
+  if (shape === "circle") { e = document.createElementNS(NS, "circle"); e.setAttribute("r", "5"); }
+  else if (shape === "square") { e = document.createElementNS(NS, "rect"); e.setAttribute("x", "-4.4"); e.setAttribute("y", "-4.4"); e.setAttribute("width", "8.8"); e.setAttribute("height", "8.8"); }
+  else if (shape === "diamond") { e = document.createElementNS(NS, "polygon"); e.setAttribute("points", "0,-6 6,0 0,6 -6,0"); }
+  else { e = document.createElementNS(NS, "polygon"); e.setAttribute("points", "0,-6 5.6,4 -5.6,4"); }
+  e.setAttribute("fill", fill);
+  svg.append(e);
+  return svg;
+}
+const canvas = $("graph");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  const r = $("main").getBoundingClientRect();
+  DPR = window.devicePixelRatio || 1;
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  dirty = true;
+}
+const toScreen = (x, y) => [(x - S.cam.x) * S.cam.k + W / 2, (y - S.cam.y) * S.cam.k + H / 2];
+const toWorld = (sx, sy) => [(sx - W / 2) / S.cam.k + S.cam.x, (sy - H / 2) / S.cam.k + S.cam.y];
+function edgeText(e) {
+  const parts = [...e.labels.entries()].sort((x, y) => y[1] - x[1]).map(([l, c]) => (c > 1 ? `${l} ×${fmt(c)}` : l));
+  return parts.slice(0, 3).join("・") + (parts.length > 3 ? "…" : "");
+}
+function focusSet() {
+  if (S.path) return new Set(S.path);
+  if (!S.sel || !S.view.byId.has(S.sel)) return null;
+  return new Set([S.sel, ...viewNeighbors(S.sel)]);
+}
+/** 画面上の四角の重なりを速く調べる（64px の升目）。 */
+class BoxGrid {
+  constructor() { this.cells = new Map(); }
+  *keys(b) {
+    for (let i = Math.floor(b[0] / 64); i <= Math.floor((b[0] + b[2]) / 64); i++)
+      for (let j = Math.floor(b[1] / 64); j <= Math.floor((b[1] + b[3]) / 64); j++) yield `${i},${j}`;
+  }
+  add(b) { for (const key of this.keys(b)) { let c = this.cells.get(key); if (!c) this.cells.set(key, (c = [])); c.push(b); } }
+  hits(b) {
+    for (const key of this.keys(b)) for (const q of this.cells.get(key) || [])
+      if (b[0] < q[0] + q[2] && b[0] + b[2] > q[0] && b[1] < q[1] + q[3] && b[1] + b[3] > q[1]) return true;
+    return false;
+  }
+}
+function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
+  const g = target;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = C.surface;
+  g.fillRect(0, 0, w, h);
+  const V = S.view;
+  if (!V || !V.nodes.length) {
+    if (S.cfg && !forExport) {
+      g.fillStyle = C.muted;
+      g.font = "14px system-ui, sans-serif";
+      g.textAlign = "center";
+      g.fillText(S.mode === "all" ? "「読み込む」で期間の記録と基礎情報を読む" : "上の検索で、起点にする地域・組織・建物・モノ・依頼などを選ぶ", w / 2, h / 2);
+      g.textAlign = "left";
+    }
+    return;
+  }
+  const k = S.cam.k;
+  const sx = (x) => (x - S.cam.x) * k + w / 2, sy = (y) => (y - S.cam.y) * k + h / 2;
+  const focus = focusSet();
+  const pathEdges = new Set();
+  if (S.path) for (let i = 1; i < S.path.length; i++) { const e = viewEdge(S.path[i - 1], S.path[i]); if (e) pathEdges.add(e.key); }
+  const inFocus = (e) => focus && (S.path ? pathEdges.has(e.key) : (e.a === S.sel || e.b === S.sel));
+  // 線
+  const buckets = [[], [], []];
+  const strong = [];
+  for (const e of V.edges) {
+    const a = S.pos.get(e.a), b = S.pos.get(e.b);
+    if (!a || !b) continue;
+    if (inFocus(e)) { strong.push(e); continue; }
+    buckets[e.n >= 20 ? 2 : e.n >= 3 ? 1 : 0].push(e);
+  }
+  g.globalAlpha = focus ? 0.35 : 1;
+  g.strokeStyle = C.edge;
+  buckets.forEach((list, i) => {
+    if (!list.length) return;
+    g.lineWidth = [1, 1.8, 2.8][i];
+    g.beginPath();
+    for (const e of list) { const a = S.pos.get(e.a), b = S.pos.get(e.b); g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); }
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+  if (strong.length) {
+    g.strokeStyle = S.path ? C.accent : C.strong;
+    g.lineWidth = S.path ? 3 : 1.6;
+    g.beginPath();
+    for (const e of strong) { const a = S.pos.get(e.a), b = S.pos.get(e.b); g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); }
+    g.stroke();
+  }
+  // 点
+  const pad = 40;
+  for (const v of V.nodes) {
+    const p = S.pos.get(v.id);
+    const x = sx(p.x), y = sy(p.y), r = Math.max(2.5, p.r * Math.min(1.6, Math.max(0.55, Math.sqrt(k))));
+    if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
+    const dim = focus && !focus.has(v.id);
+    g.globalAlpha = dim ? 0.22 : 1;
+    const color = colorOf(v.kind);
+    shapePath(g, KINDS[v.kind].shape, x, y, r);
+    if (v.stub) { g.fillStyle = C.surface; g.fill(); g.lineWidth = 1.6; g.strokeStyle = color; g.setLineDash(v.missing ? [2, 2] : []); g.stroke(); g.setLineDash([]); }
+    else { g.fillStyle = color; g.fill(); g.lineWidth = 1.5; g.strokeStyle = C.surface; g.stroke(); }
+    if (v.group || v.kindNode) { shapePath(g, KINDS[v.kind].shape, x, y, r + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
+    if (v.id === S.sel || v.id === S.hover || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
+      shapePath(g, KINDS[v.kind].shape, x, y, r + 4.5);
+      g.lineWidth = 2.2; g.strokeStyle = v.id === S.sel ? C.strong : C.muted; g.stroke();
+    }
+    if (S.starts.has(v.id)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fillStyle = C.surface; g.fill(); }
+    p.sr = r;
+  }
+  g.globalAlpha = 1;
+  // 点の名前（重ならないものだけ）
+  g.lineJoin = "round";
+  g.font = "12px system-ui, sans-serif";
+  const cands = [];
+  for (const v of V.nodes) {
+    const p = S.pos.get(v.id);
+    const x = sx(p.x), y = sy(p.y);
+    if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
+    let pri;
+    if (v.id === S.sel) pri = 1e6;
+    else if (v.id === S.hover) pri = 9e5;
+    else if (S.path && S.path.includes(v.id)) pri = 8e5;
+    else if (focus && focus.has(v.id)) pri = 7e5 + p.r;
+    else if (focus) continue;
+    else if (S.starts.has(v.id)) pri = 6e5;
+    else pri = p.r * 10 + (v.group || v.kindNode ? 50 : 0) + (v.stub ? -20 : 0);
+    if (pri < 5e5 && !v.kindNode && k * p.r < 7 && k < 1.6) continue;
+    cands.push([pri, v, x, y, p.sr || p.r]);
+  }
+  cands.sort((a, b) => b[0] - a[0]);
+  // 名前は点にも、ほかの名前にも重ねない（右・左・下・上の順に空いている所。選んだ点のまわりは空かなくても右に出す）
+  const boxes = new BoxGrid();
+  for (const v of V.nodes) {
+    const p = S.pos.get(v.id);
+    const x = sx(p.x), y = sy(p.y), r = (p.sr || p.r) + 1;
+    if (x >= -pad && y >= -pad && x <= w + pad && y <= h + pad) boxes.add([x - r, y - r, 2 * r, 2 * r]);
+  }
+  let shown = 0;
+  for (const [pri, v, x, y, r] of cands) {
+    if (shown > 450) break;
+    let t = v.label || "";
+    if (t.length > 28) t = `${t.slice(0, 27)}…`;
+    const tw = g.measureText(t).width;
+    const spots = [[x + r + 4, y - 8], [x - r - 4 - tw, y - 8], [x - tw / 2, y + r + 2], [x - tw / 2, y - r - 18]];
+    let spot = spots.find(([bx, by]) => !boxes.hits([bx, by, tw, 16]));
+    if (!spot) { if (pri < 7e5) continue; spot = spots[0]; }
+    const [bx, by] = spot;
+    boxes.add([bx, by, tw, 16]);
+    g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, bx, by + 12);
+    g.fillStyle = v.stub ? C.muted : C.text; g.fillText(t, bx, by + 12);
+    shown++;
+  }
+  // 線の名前（点の名前・ほかの線の名前と重ならない位置に。置けなければ出さない＝右の欄に出る）
+  g.font = "11px system-ui, sans-serif";
+  const edgeLabels = strong.length ? strong : (S.opts.edgeLabels && k >= 0.8 ? V.edges.slice(0, 400) : []);
+  for (const e of edgeLabels) {
+    const a = S.pos.get(e.a), b = S.pos.get(e.b);
+    const t = edgeText(e);
+    const tw = g.measureText(t).width;
+    for (const f of [0.5, 0.36, 0.64, 0.24, 0.76]) {
+      const x = sx(a.x) + (sx(b.x) - sx(a.x)) * f - tw / 2, y = sy(a.y) + (sy(b.y) - sy(a.y)) * f;
+      const box = [x - 2, y - 7, tw + 4, 14];
+      if (x < 0 || y < 8 || x + tw > w || y > h - 4) continue;
+      if (boxes.hits(box)) continue;
+      boxes.add(box);
+      g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, x, y + 4);
+      g.fillStyle = C.muted; g.fillText(t, x, y + 4);
+      break;
+    }
+  }
+  if (forExport) drawKey(g, w, h);
+}
+/** PNG に入れる凡例。 */
+function drawKey(g, w, h) {
+  const kinds = KIND_ORDER.filter((k) => S.view.nodes.some((v) => v.kind === k));
+  g.font = "12px system-ui, sans-serif";
+  const rowH = 18, colW = 150, cols = Math.max(1, Math.min(4, Math.floor((w - 24) / colW)));
+  const rows = Math.ceil(kinds.length / cols);
+  const x0 = 12, y0 = h - rows * rowH - 34;
+  g.globalAlpha = 0.92; g.fillStyle = C.surface; g.fillRect(x0 - 6, y0 - 22, cols * colW + 12, rows * rowH + 46); g.globalAlpha = 1;
+  g.fillStyle = C.text; g.font = "600 12px system-ui, sans-serif";
+  g.fillText(`データのつながり（${S.fileName}・${localTime(Date.now())}）`, x0, y0 - 6);
+  g.font = "12px system-ui, sans-serif";
+  kinds.forEach((kind, i) => {
+    const x = x0 + (i % cols) * colW, y = y0 + Math.floor(i / cols) * rowH + 8;
+    shapePath(g, KINDS[kind].shape, x + 6, y, 5); g.fillStyle = colorOf(kind); g.fill();
+    g.fillStyle = C.text; g.fillText(KINDS[kind].label, x + 16, y + 4);
+  });
+}
+function fit(ids) {
+  const list = (ids || S.view.nodes.map((v) => v.id)).map((id) => S.pos.get(id)).filter((p) => p && !Number.isNaN(p.x));
+  if (!list.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of list) { x0 = Math.min(x0, p.x - p.r); y0 = Math.min(y0, p.y - p.r); x1 = Math.max(x1, p.x + p.r); y1 = Math.max(y1, p.y + p.r); }
+  S.cam.x = (x0 + x1) / 2; S.cam.y = (y0 + y1) / 2;
+  S.cam.k = Math.max(0.03, Math.min(2.2, Math.min((W - 80) / Math.max(1, x1 - x0), (H - 80) / Math.max(1, y1 - y0))));
+  dirty = true;
+}
+/** 読み込んだあと、配置が落ち着くまで全体を表示し続ける（見る位置を動かしたらやめる）。 */
+let autoFit = false;
+function loop() {
+  const t0 = performance.now();
+  if (sim.alpha > ALPHA_MIN || sim.target > 0) {
+    do tick(); while (performance.now() - t0 < 14 && sim.alpha > ALPHA_MIN);
+    dirty = true;
+    if (autoFit) fit();
+    if (sim.alpha <= ALPHA_MIN) autoFit = false;
+  }
+  if (dirty) { draw(); dirty = false; }
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- 操作
+
+function hitTest(sx, sy) {
+  if (!S.view) return null;
+  let best = null, bd = Infinity;
+  for (const v of S.view.nodes) {
+    const p = S.pos.get(v.id);
+    const [x, y] = toScreen(p.x, p.y);
+    const r = (p.sr || p.r) + 4;
+    const d = (x - sx) ** 2 + (y - sy) ** 2;
+    if (d <= r * r && d < bd) { best = v; bd = d; }
+  }
+  return best;
+}
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  const v = hitTest(e.offsetX, e.offsetY);
+  if (v) {
+    const p = S.pos.get(v.id);
+    drag = { kind: "node", id: v.id, x0: e.offsetX, y0: e.offsetY, moved: false, wasFixed: p.fx !== null };
+  } else drag = { kind: "pan", x0: e.offsetX, y0: e.offsetY, cx: S.cam.x, cy: S.cam.y, moved: false };
+  canvas.classList.add("grabbing");
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (drag) {
+    const dx = e.offsetX - drag.x0, dy = e.offsetY - drag.y0;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.kind === "pan") { if (drag.moved) autoFit = false; S.cam.x = drag.cx - dx / S.cam.k; S.cam.y = drag.cy - dy / S.cam.k; dirty = true; }
+    else if (drag.moved) {
+      const p = S.pos.get(drag.id);
+      [p.fx, p.fy] = toWorld(e.offsetX, e.offsetY);
+      sim.target = 0.25; sim.alpha = Math.max(sim.alpha, 0.25);
+    }
+    $("tip").classList.add("hidden");
+    return;
+  }
+  const v = hitTest(e.offsetX, e.offsetY);
+  const id = v ? v.id : null;
+  if (id !== S.hover) { S.hover = id; dirty = true; }
+  canvas.classList.toggle("point", Boolean(v));
+  const tip = $("tip");
+  if (!v) { tip.classList.add("hidden"); return; }
+  tip.replaceChildren(el("b", { text: v.label }), el("div", { class: "k", text: [v.kindNode ? "種類" : KINDS[v.kind].label, v.sub, v.stub ? (v.missing ? "表にない ID" : "ID だけ（ダブルクリックで読む）") : "", v.merged && v.merged.length ? `観測記録 ${fmt(v.merged.length)} 件` : ""].filter(Boolean).join("・") }));
+  tip.classList.remove("hidden");
+  const tx = Math.min(e.offsetX + 14, W - tip.offsetWidth - 8), ty = Math.min(e.offsetY + 14, H - tip.offsetHeight - 8);
+  tip.style.left = `${tx}px`; tip.style.top = `${ty}px`;
+});
+canvas.addEventListener("pointerup", (e) => {
+  canvas.classList.remove("grabbing");
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  sim.target = 0;
+  if (d.kind === "node") {
+    const p = S.pos.get(d.id);
+    if (!d.moved) {
+      if (!d.wasFixed) { p.fx = null; p.fy = null; }
+      if (e.shiftKey && S.sel && S.sel !== d.id) findPath(S.sel, d.id);
+      else select(d.id);
+    }
+    renderDetail();
+  } else if (!d.moved) { select(null); }
+});
+canvas.addEventListener("pointerleave", () => { if (S.hover) { S.hover = null; dirty = true; } $("tip").classList.add("hidden"); });
+canvas.addEventListener("dblclick", (e) => {
+  const v = hitTest(e.offsetX, e.offsetY);
+  if (v) expandView(v);
+});
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  autoFit = false;
+  const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+  const k = Math.max(0.02, Math.min(8, S.cam.k * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+  S.cam.k = k;
+  S.cam.x = wx - (e.offsetX - W / 2) / k;
+  S.cam.y = wy - (e.offsetY - H / 2) / k;
+  dirty = true;
+}, { passive: false });
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, select, dialog")) return;
+  if (e.key === "Escape") { select(null); S.path = null; renderDetail(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && S.sel) hideNode(S.sel);
+  else if (e.key === "Enter" && S.sel) expandView(S.view.byId.get(S.sel));
+  else if (e.key.toLowerCase() === "f") fit();
+});
+function select(id, center = false) {
+  S.sel = id;
+  if (id) S.path = null;
+  dirty = true;
+  renderDetail();
+  if (id && center) {
+    autoFit = false;
+    const p = S.pos.get(id);
+    if (p) { S.cam.x = p.x; S.cam.y = p.y; if (S.cam.k < 0.6) S.cam.k = 0.9; }
+  }
+}
+/** 図の点の、もとの点（まとめた観測記録も）。 */
+function underlying(v) {
+  if (v.group) return v.group.ids.map((id) => S.nodes.get(id));
+  if (v.kindNode) return [];
+  return [v.node, ...(v.merged || []).map((id) => S.nodes.get(id))].filter(Boolean);
+}
+async function expandView(v) {
+  if (!v || S.busy) return;
+  if (v.kindNode) { status("種類でまとめた図では広げられない。「種類でまとめる」を外す", "warn"); return; }
+  if (v.group) { S.openGroups.add(v.id); refresh(0.5); return; }
+  const before = S.shown.size;
+  await busy(`「${v.label}」のつながりを読み込み中…`, () => expandStep(underlying(v)));
+  refresh(0.6);
+  const added = S.shown.size - before;
+  status(added ? `「${v.label}」につながる ${fmt(added)} 点を足した` : `「${v.label}」にほかのつながりはない`, added ? "ok" : "warn");
+}
+function hideNode(id) {
+  const v = S.view.byId.get(id);
+  if (!v) return;
+  if (v.group) for (const x of v.group.ids) S.hiddenNodes.add(x);
+  else if (v.kindNode) S.hiddenKinds.add(v.kind);
+  else for (const n of underlying(v)) S.hiddenNodes.add(n.id);
+  S.sel = null;
+  refresh(0.2);
+}
+/** 2 点の間の、いちばん少ない線でつながる道（図に出ている点の中で）。 */
+function findPath(from, to) {
+  const prev = new Map([[from, null]]);
+  const q = [from];
+  while (q.length) {
+    const id = q.shift();
+    if (id === to) break;
+    for (const n of viewNeighbors(id)) if (!prev.has(n)) { prev.set(n, id); q.push(n); }
+  }
+  if (!prev.has(to)) { status("図の中では、この 2 点はつながっていない（広げてから試す）", "warn"); return; }
+  const path = [];
+  for (let id = to; id !== null; id = prev.get(id)) path.unshift(id);
+  S.path = path;
+  S.sel = null;
+  dirty = true;
+  renderDetail();
+}
+
+// ---------------------------------------------------------------- 左: 種類とまとめ方
+
+function renderLegend() {
+  const nav = $("legend");
+  const inView = new Map();
+  const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+  if (S.view) for (const v of S.view.nodes) {
+    add(inView, v.kind, v.kindNode || v.group ? v.count : 1);
+    if (v.merged && v.merged.length) add(inView, "obs", v.merged.length);
+  }
+  const known = new Map();
+  for (const n of S.nodes.values()) if (S.shown.has(n.id)) add(known, n.kind, 1);
+  const box = [el("h3", { text: "種類（押すと出す・隠す）" })];
+  for (const g of GROUPS) {
+    const kinds = KIND_ORDER.filter((k) => KINDS[k].group === g.id);
+    box.push(el("div", { class: "grpHead" }, el("span", { style: `width:10px;height:10px;border-radius:2px;background:var(--s${g.slot})` }), g.label));
+    for (const k of kinds) {
+      const off = S.hiddenKinds.has(k);
+      const n = inView.get(k) || 0, all = known.get(k) || 0;
+      box.push(el("div", { class: `kindRow${off ? " off" : ""}`, role: "checkbox", "aria-checked": String(!off), tabindex: "0",
+        title: off ? "隠している（押すと出す）" : "出している（押すと隠す）",
+        onclick: () => toggleKind(k), onkeydown: (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleKind(k); } } },
+        shapeSvg(k), el("span", { text: KINDS[k].label }), el("span", { class: "cnt", text: off ? (all ? `隠す（${fmt(all)}）` : "隠す") : n || all ? fmt(n) : "" })));
+    }
+  }
+  const opt = (key, label, title) => el("label", { class: "opt", title }, el("input", { type: "checkbox", checked: S.opts[key], onchange: (e) => { S.opts[key] = e.target.checked; refresh(0.4); } }), label);
+  box.push(el("h3", { text: "まとめ方" }),
+    opt("mergeObs", "観測記録をモノにまとめる", "同じモノの観測記録を、モノの 1 点にまとめる（記録の線はモノに付ける）"),
+    el("label", { class: "opt", title: "1 つの点にだけつながる同じ種類の点が、この数以上あれば「観測記録 ×120」のように 1 点にまとめる（ダブルクリックでばらす）" },
+      el("input", { type: "checkbox", checked: S.opts.groupLeaves, onchange: (e) => { S.opts.groupLeaves = e.target.checked; S.openGroups.clear(); refresh(0.4); } }),
+      "端の点を", el("input", { type: "number", min: "2", max: "500", value: String(S.opts.groupMin), onchange: (e) => { S.opts.groupMin = Math.max(2, Math.min(500, Number(e.target.value) || 12)); S.openGroups.clear(); refresh(0.4); } }), "件からまとめる"),
+    opt("isolated", "つながりのない点も出す", "線が 1 本もない点も出す"),
+    opt("edgeLabels", "線の名前を出す", "拡大したとき、すべての線に関係の名前を出す（選んだ点の線はいつも出す）"));
+  const find = el("input", { type: "search", placeholder: "名前で図の中を探す", value: navFind });
+  const found = el("div", { class: "found" });
+  const showFound = () => {
+    navFind = find.value;
+    found.replaceChildren();
+    const q = plain(find.value);
+    if (!q || !S.view) return;
+    const hits = S.view.nodes.filter((v) => plain(`${v.label} ${v.sub || ""}`).includes(q)).slice(0, 30);
+    if (!hits.length) found.append(el("div", { class: "note", style: "padding:2px 12px", text: "図の中にない（上の検索で表から探す）" }));
+    for (const v of hits) found.append(el("button", { type: "button", title: v.sub || "", onclick: () => select(v.id, true) }, `${v.label}`, el("span", { class: "note", text: `（${KINDS[v.kind].label}）` })));
+  };
+  find.addEventListener("input", showFound);
+  box.push(el("h3", { text: "図の中を探す" }), el("div", { class: "find" }, find), found);
+  if (navFind) setTimeout(showFound);
+  if (S.notes.length) {
+    box.push(el("h3", {}, "お知らせ ", el("button", { type: "button", class: "small", text: "消す", onclick: () => { S.notes = []; renderLegend(); } })));
+    box.push(el("div", { class: "notes" }, S.notes.slice(-30).map((n) => el("div", { class: n.level, text: n.msg }))));
+  }
+  nav.replaceChildren(...box);
+}
+let navFind = "";
+function renderNotes() { if (S.cfg) renderLegend(); }
+async function toggleKind(k) {
+  if (S.hiddenKinds.has(k)) {
+    S.hiddenKinds.delete(k);
+    if (S.cfg) await loadKind(k);
+  } else S.hiddenKinds.add(k);
+  refresh(0.4);
+}
+function renderInfo() {
+  const V = S.view;
+  if (!S.cfg || !V) { $("info").textContent = ""; return; }
+  const total = V.nodes.reduce((s, v) => s + (v.kindNode || v.group ? v.count : 1 + (v.merged ? v.merged.length : 0)), 0);
+  $("info").textContent = `点 ${fmt(V.nodes.length)}（データ ${fmt(total)} 件）・線 ${fmt(V.edges.length)}　読み込んだ点 ${fmt(S.nodes.size)}`;
+}
+
+// ---------------------------------------------------------------- 右: 選んだ点
+
+function chip(kind, text2) {
+  return el("span", { class: "chip" }, shapeSvg(kind), text2 || KINDS[kind].label);
+}
+function attrValue(src, f, v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (isNum(v) && DATE_TYPES.has(f.type)) return localTime(v);
+  const s = String(v);
+  return s.length > 400 ? `${s.slice(0, 400)}…` : s;
+}
+const SKIP_ATTRS = new Set(["shape", "shape_length", "shape_area", "shape.starea()", "shape.stlength()", "globalid"]);
+function attrTable(rows) {
+  const t = el("table", { class: "attrs" });
+  const seen = new Set();
+  for (const { src, a } of rows) {
+    if (seen.has(src)) continue;
+    seen.add(src);
+    if (rows.length > 1 || seen.size > 1) t.append(el("tr", { class: "tbl" }, el("th", { colspan: "2", text: (src.info && src.info.name) || src.spec.t })));
+    for (const f of (src.info && src.info.fields) || []) {
+      if (SKIP_ATTRS.has(f.name.toLowerCase()) || f.type === "esriFieldTypeGeometry") continue;
+      const v = attrValue(src, f, attr(a, f.name));
+      if (v === null) continue;
+      t.append(el("tr", {}, el("th", { text: f.alias && f.alias !== f.name ? f.alias : f.name, title: f.name }), el("td", { text: v })));
+    }
+  }
+  return t;
+}
+function nodeLink(id, extra) {
+  const n = S.nodes.get(id) || (S.view && S.view.byId.get(id));
+  const label = n ? n.label || n.key : id;
+  return el("button", { type: "button", class: "link", title: n && n.sub ? n.sub : "", onclick: () => goTo(id) }, label, extra ? el("span", { class: "note", text: ` ${extra}` }) : null);
+}
+/** 点へ移る（図になければ出す）。 */
+function goTo(id) {
+  if (S.view.byId.has(id)) { select(id, true); return; }
+  const n = S.nodes.get(id);
+  if (!n) return;
+  S.shown.add(id);
+  S.hiddenNodes.delete(id);
+  if (S.hiddenKinds.has(n.kind)) S.hiddenKinds.delete(n.kind);
+  for (const gid of S.view.nodes.filter((v) => v.group && v.group.ids.includes(id)).map((v) => v.id)) S.openGroups.add(gid);
+  refresh(0.3);
+  const vid = S.view.byId.has(id) ? id : (S.view.nodes.find((v) => v.merged && v.merged.includes(id)) || {}).id;
+  if (vid) {
+    if (!S.pos.get(vid) || Number.isNaN(S.pos.get(vid).x)) return;
+    select(vid, true);
+  }
+}
+function linksSection(nodes) {
+  const own = new Set(nodes.map((n) => n.id));
+  const byKind = new Map();
+  for (const n of nodes) {
+    for (const key of S.adj.get(n.id) || []) {
+      const e = S.edges.get(key);
+      let other = e.a === n.id ? e.b : e.a;
+      if (S.opts.mergeObs && S.nodes.get(other).kind === "obs") other = neighbors(other).find((x) => S.nodes.get(x).kind === "thing") || other;
+      if (own.has(other)) continue;
+      const o = S.nodes.get(other);
+      if (!byKind.has(o.kind)) byKind.set(o.kind, new Map());
+      const m = byKind.get(o.kind);
+      const prev = m.get(other) || new Map();
+      for (const [l, c] of e.labels) prev.set(l, (prev.get(l) || 0) + c);
+      m.set(other, prev);
+    }
+  }
+  if (!byKind.size) return el("p", { class: "note", text: "読み込んだ中では、ほかにつながりがない" });
+  const box = el("div", { class: "links" });
+  for (const k of KIND_ORDER) {
+    const m = byKind.get(k);
+    if (!m) continue;
+    const items = [...m.entries()].sort((x, y) => (S.nodes.get(x[0]).label || "").localeCompare(S.nodes.get(y[0]).label || "", "ja"));
+    const det = el("details", { open: items.length <= 8 });
+    det.append(el("summary", {}, chip(k), el("span", { class: "cnt", text: ` ${fmt(items.length)}` }), S.hiddenKinds.has(k) ? el("span", { class: "note", text: "（隠している種類）" }) : null));
+    for (const [id, labels] of items.slice(0, 300)) {
+      const rel = [...labels.entries()].map(([l, c]) => (c > 1 ? `${l} ×${c}` : l)).join("・");
+      det.append(el("div", { class: "lk" }, nodeLink(id), el("span", { class: "rel", text: rel })));
+    }
+    if (items.length > 300) det.append(el("div", { class: "note", text: `ほか ${fmt(items.length - 300)} 件` }));
+    box.append(det);
+  }
+  return box;
+}
+function renderDetail() {
+  const box = $("detail");
+  if (!S.cfg) { box.replaceChildren(); return; }
+  if (S.path) return box.replaceChildren(...pathDetail());
+  const v = S.sel && S.view && S.view.byId.get(S.sel);
+  if (!v) return box.replaceChildren(...overviewDetail());
+  const parts = [chip(v.kind, v.kindNode ? "種類" : null), el("h2", { text: v.label })];
+  if (v.sub) parts.push(el("div", { class: "sub", text: v.sub }));
+  if (v.kindNode) {
+    parts.push(el("p", { class: "note", text: "表ごとにまとめた図。線の太さと名前が、表どうしのつながりの件数" }));
+    const rows = viewNeighbors(v.id).map((id) => [id, viewEdge(v.id, id)]).sort((a, b) => b[1].n - a[1].n);
+    parts.push(el("h3", { text: "つながる種類" }), el("div", { class: "links" }, rows.map(([id, e]) => el("div", { class: "lk" }, chip(S.view.byId.get(id).kind), el("span", { class: "rel", text: `${fmt(e.n)} 本（${edgeText(e)}）` })))));
+    parts.push(el("div", { class: "bar" }, el("button", { type: "button", text: "この種類を隠す", onclick: () => hideNode(v.id) })));
+    return box.replaceChildren(...parts);
+  }
+  if (v.group) {
+    const parent = S.view.byId.get(v.group.parent);
+    parts.push(el("p", { class: "note" }, `「${parent ? parent.label : ""}」にだけつながる${KINDS[v.kind].label}をまとめた点`));
+    parts.push(el("div", { class: "bar" }, el("button", { type: "button", class: "primary", text: "ばらす", onclick: () => expandView(v) }), el("button", { type: "button", text: "隠す", onclick: () => hideNode(v.id) })));
+    const list = v.group.ids.map((id) => S.nodes.get(id)).sort((a, b) => (a.label || "").localeCompare(b.label || "", "ja"));
+    parts.push(el("h3", { text: `中身（${fmt(list.length)}）` }), el("div", { class: "links" }, list.slice(0, 300).map((n) => el("div", { class: "lk" }, nodeLink(n.id), el("span", { class: "rel", text: n.sub })))));
+    return box.replaceChildren(...parts);
+  }
+  const n = v.node;
+  const p = S.pos.get(v.id);
+  const flags = [];
+  if (S.starts.has(v.id)) flags.push("起点");
+  if (n.stub) flags.push(n.missing ? "表にない ID" : "ID だけ（まだ読んでいない）");
+  if (p && p.fx !== null) flags.push("固定");
+  if (flags.length) parts.push(el("div", { class: "sub", text: flags.join("・") }));
+  parts.push(el("div", { class: "bar" },
+    el("button", { type: "button", class: "primary", text: n.queried ? "もう一度広げる" : "つながりを広げる", title: "ダブルクリック・Enter でも", onclick: () => { for (const x of underlying(v)) x.queried = false; expandView(v); } }),
+    el("button", { type: "button", text: "隠す", title: "Delete でも", onclick: () => hideNode(v.id) }),
+    p && p.fx !== null ? el("button", { type: "button", text: "固定を外す", onclick: () => { p.fx = null; p.fy = null; sim.alpha = Math.max(sim.alpha, 0.2); renderDetail(); } }) : null));
+  const more = underlying(v).flatMap((x) => x.more);
+  if (more.length) parts.push(el("div", { class: "box warn", text: [...new Set(more)].join("。") }));
+  if (v.merged && v.merged.length) {
+    const recs = v.merged.map((id) => S.nodes.get(id)).sort((a, b) => (b.sub || "").localeCompare(a.sub || ""));
+    const det = el("details", {}, el("summary", { text: `観測記録 ${fmt(recs.length)} 件をまとめて出している` }));
+    for (const r of recs.slice(0, 200)) det.append(el("div", { class: "lk" }, el("span", { text: r.sub || r.label })));
+    det.append(el("button", { type: "button", class: "small", text: "記録を分けて出す", onclick: () => { S.opts.mergeObs = false; refresh(0.4); } }));
+    parts.push(el("div", { class: "links" }, det));
+  }
+  parts.push(el("h3", { text: "つながり" }), linksSection(underlying(v)));
+  if (n.rows.length) parts.push(el("h3", { text: "属性" }), attrTable(n.rows.slice(0, 3)));
+  const details = TABLES.filter((s) => s.detailOf && s.detailOf.kind === n.kind && srcsOf(s).length);
+  if (details.length && !n.key.startsWith("oid:")) {
+    const holder = el("div", {});
+    const btn = el("button", { type: "button", class: "small", text: `${details.map((s) => s.detailOf.title).join("・")}を読む`, onclick: async () => {
+      btn.disabled = true;
+      const res = await loadDetails(n);
+      holder.replaceChildren(...res.map(({ spec, src, rows, more: m }) => {
+        const head = el("h3", { text: `${spec.detailOf.title}（${fmt(rows.length)}${m ? "+" : ""}）` });
+        if (!rows.length) return el("div", {}, head, el("p", { class: "note", text: "なし" }));
+        const roles = spec.detailOf.show.filter((r) => fieldName(src, r));
+        const t = el("table", { class: "detail" }, el("tr", {}, roles.map((r) => { const f = src.byLower.get(fieldName(src, r).toLowerCase()); return el("th", { text: (f && f.alias) || r }); })));
+        for (const a of rows) t.append(el("tr", {}, roles.map((r) => el("td", { text: rowText(src, a, r) }))));
+        return el("div", {}, head, t);
+      }));
+    } });
+    parts.push(el("h3", { text: "記録" }), btn, holder);
+  }
+  box.replaceChildren(...parts);
+}
+function pathDetail() {
+  const ids = S.path;
+  const parts = [el("h2", { text: `経路（${ids.length - 1} 本の線）` }), el("p", { class: "note", text: "いちばん少ない線でつながる道（図に出ている点の中で）" })];
+  const box = el("div", { class: "links" });
+  ids.forEach((id, i) => {
+    const v = S.view.byId.get(id);
+    box.append(el("div", { class: "lk" }, chip(v.kind, ""), el("button", { type: "button", class: "link", text: v.label, onclick: () => select(id, true) })));
+    if (i < ids.length - 1) { const e = viewEdge(id, ids[i + 1]); box.append(el("div", { class: "lk" }, el("span", { class: "rel", style: "padding-left:18px", text: `↓ ${e ? edgeText(e) : ""}` }))); }
+  });
+  parts.push(box, el("div", { class: "bar" }, el("button", { type: "button", text: "経路を消す", onclick: () => { S.path = null; dirty = true; renderDetail(); } })));
+  return parts;
+}
+function overviewDetail() {
+  return [
+    el("h2", { text: "使い方" }),
+    el("ul", { class: "keys" },
+      el("li", {}, "点を押すと、属性とつながりの一覧"),
+      el("li", {}, "ダブルクリック（", el("kbd", { text: "Enter" }), "）で、その点のつながりを読んで広げる。まとめた点はばらす"),
+      el("li", {}, el("kbd", { text: "Shift" }), "＋クリックで、選んだ点からの経路"),
+      el("li", {}, "ドラッグで点を固定・図を動かす。ホイールで拡大"),
+      el("li", {}, el("kbd", { text: "Delete" }), "で選んだ点を隠す、", el("kbd", { text: "F" }), "で全体を表示")),
+    el("h3", { text: "色と形" }),
+    el("p", { class: "note", text: "色はまとまり（左の見出し）、形は種類。白抜きは ID だけの点（ほかの表から指されているが、行をまだ読んでいない）、破線は表にない ID。二重の線は、まとめた点" }),
+    el("h3", { text: "線" }),
+    el("p", { class: "note", text: "ID の列と紐付けの表だけで結ぶ（位置の重なりでは結ばない）。太い線は、同じ 2 点の間に何件も（出力履歴の日ごとなど）" }),
+  ];
+}
+
+// ---------------------------------------------------------------- 上: 読み方・探す・保存
+
+function setMode(mode) {
+  S.mode = mode;
+  $("modeStart").classList.toggle("on", mode === "start");
+  $("modeAll").classList.toggle("on", mode === "all");
+  $("startTools").style.display = mode === "start" ? "contents" : "none";
+  $("allTools").style.display = mode === "all" ? "contents" : "none";
+  dirty = true;
+}
+$("modeStart").addEventListener("click", () => setMode("start"));
+$("modeAll").addEventListener("click", () => setMode("all"));
+$("btnLoadAll").addEventListener("click", async () => {
+  if (S.busy) return;
+  await loadAll();
+  S.sel = null; S.path = null;
+  refresh(true);
+  autoFit = true;
+});
+$("byKind").addEventListener("change", (e) => { S.byKind = e.target.checked; S.sel = null; S.path = null; refresh(true); autoFit = true; });
+$("btnFit").addEventListener("click", () => fit());
+$("btnClear").addEventListener("click", () => {
+  S.shown.clear(); S.starts.clear(); S.hiddenNodes.clear(); S.openGroups.clear(); S.sel = null; S.path = null; S.pos.clear();
+  for (const n of S.nodes.values()) n.queried = false;
+  S.cam = { x: 0, y: 0, k: 1 };
+  refresh(true);
+});
+$("btnPng").addEventListener("click", () => {
+  if (!S.view || !S.view.nodes.length) return;
+  const c = document.createElement("canvas");
+  const scale = 2;
+  c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+  draw(c.getContext("2d"), W, H, scale, true);
+  c.toBlob((blob) => {
+    const a = el("a", { href: URL.createObjectURL(blob), download: `データのつながり_${localTime(Date.now()).replace(/[-: ]/g, "").slice(0, 12)}.png` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, "image/png");
+});
+const searchInput = $("search");
+let searchTimer = 0, hitList = [], hitCur = -1;
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = searchInput.value;
+  if (!q.trim()) { $("hits").classList.add("hidden"); return; }
+  searchTimer = setTimeout(async () => {
+    const token = ++searchToken;
+    renderHits(null);
+    const hits = await searchAll(q, token);
+    if (token === searchToken) renderHits(hits);
+  }, 300);
+});
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!hitList.length) return;
+    hitCur = (hitCur + (e.key === "ArrowDown" ? 1 : -1) + hitList.length) % hitList.length;
+    renderHits(hitList, true);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const n = hitList[Math.max(0, hitCur)];
+    if (n) pickHit(n);
+  } else if (e.key === "Escape") $("hits").classList.add("hidden");
+});
+searchInput.addEventListener("focus", () => { if (searchInput.value.trim() && hitList.length) $("hits").classList.remove("hidden"); });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".searchBox")) $("hits").classList.add("hidden"); });
+function renderHits(hits, keepCur = false) {
+  const box = $("hits");
+  box.classList.remove("hidden");
+  if (hits === null) { box.replaceChildren(el("div", { class: "empty", text: "探しています…" })); return; }
+  hitList = hits;
+  if (!keepCur) hitCur = hits.length ? 0 : -1;
+  if (!hits.length) { box.replaceChildren(el("div", { class: "empty", text: "見つからない" })); return; }
+  const parts = [];
+  let last = null;
+  const q = plain(searchInput.value);
+  const score = (n) => { const t = plain(n.label || n.key); return t === q || plain(n.key) === q ? 0 : t.startsWith(q) ? 1 : 2; };
+  const best = new Map();
+  for (const n of hits) best.set(n.kind, Math.min(best.has(n.kind) ? best.get(n.kind) : 9, score(n)));
+  hits.sort((a, b) => best.get(a.kind) - best.get(b.kind) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || score(a) - score(b));
+  hits.forEach((n, i) => {
+    if (n.kind !== last) { parts.push(el("h4", {}, chip(n.kind))); last = n.kind; }
+    parts.push(el("button", { type: "button", class: i === hitCur ? "cur" : "", onclick: () => pickHit(n) }, el("span", { text: n.label || n.key }), el("small", { text: n.sub || "" })));
+  });
+  box.replaceChildren(...parts);
+}
+async function pickHit(n) {
+  $("hits").classList.add("hidden");
+  if (S.hiddenKinds.has(n.kind)) S.hiddenKinds.delete(n.kind);
+  await startFrom(n);
+  autoFit = true;
+}
+
+// ---------------------------------------------------------------- 設定ファイル・はじめの画面
+
+async function openConfigText(src, name, remember = true) {
+  let value;
+  try { value = loadJsonc(src); } catch (e) { return status(`${name}: ${e.message}`, "bad"); }
+  // 読み込み直し: 読んだ点・線は捨てる。
+  Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), shown: new Set(), starts: new Set(),
+    hiddenNodes: new Set(), openGroups: new Set(), loadedAll: new Set(), areaByOid: new Map(), classByPath: new Map(), notes: [], pos: new Map(), sel: null, path: null });
+  S.cfg = parseConfig(value);
+  S.fileName = name;
+  $("fileName").textContent = name;
+  for (const p of S.cfg.problems) note(p.level, p.text);
+  if (remember) store.set(STORE_LAST, JSON.stringify({ name, at: Date.now(), config: withoutTokens(value) }));
+  $("search").disabled = false;
+  $("btnLoadAll").disabled = false;
+  $("btnSignIn").disabled = false;
+  refresh(true);
+  await preload();
+  const tables = [...S.cfg.srcs.values()].flat();
+  status(`${name}: ${tables.length} 表を見つけ、基礎情報 ${fmt(S.nodes.size)} 件を読んだ`);
+  refresh(true);
+  $("search").focus();
+}
+function welcome() {
+  const last = (() => { try { return JSON.parse(store.get(STORE_LAST) || "null"); } catch (e) { return null; } })();
+  $("welcome").replaceChildren(el("div", { class: "page" },
+    el("h2", { text: "管理しているデータのつながりを図にする" }),
+    el("p", { class: "help", text: "観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点に、ID の列と紐付けの表を線にして描く。テーブルは読むだけで、書き込まない。" }),
+    el("ol", { class: "steps" },
+      el("li", {}, "上の「設定ファイルを開く…」でプラグインの設定ファイル（config.json）を選ぶ（ここに落としてもよい）"),
+      el("li", {}, "サインインを求められたら、ポータル（サーバー）のアカウントで入る"),
+      el("li", {}, "「起点から」は、地域・組織・建物・モノ・依頼などを名前で探して、そこからつながりをたどる。「全部」は、期間の記録と基礎情報をまとめて読む"),
+      el("li", {}, "点をダブルクリックすると、その点のつながりを読んで広げる")),
+    el("div", { class: "drop", text: "設定ファイル（.json・.jsonc）をここに落とす" }),
+    last && last.config ? el("p", {}, el("button", { type: "button", onclick: () => openConfigText(JSON.stringify(last.config), last.name, false) }, `前回の設定ファイル（${last.name}、${localTime(last.at)}）で開く`),
+      el("span", { class: "note", text: " サインインはブラウザに控えないので、要ればサインインし直す" })) : null));
+}
+function saveOpts() {
+  store.set(STORE_OPTS, JSON.stringify({ opts: S.opts, hidden: [...S.hiddenKinds], mode: S.mode, steps: $("steps").value, period: $("period").value, cap: $("cap").value }));
+}
+function loadOpts() {
+  try {
+    const o = JSON.parse(store.get(STORE_OPTS) || "null");
+    if (!o) return;
+    if (isObj(o.opts)) for (const k of Object.keys(S.opts)) if (typeof o.opts[k] === typeof S.opts[k]) S.opts[k] = o.opts[k];
+    if (Array.isArray(o.hidden)) S.hiddenKinds = new Set(o.hidden.filter((k) => k in KINDS));
+    for (const id of ["steps", "period", "cap"]) if (o[id] && [...$(id).options].some((x) => x.value === o[id])) $(id).value = o[id];
+    if (o.mode === "all" || o.mode === "start") setMode(o.mode);
+  } catch (e) { /* 既定のまま */ }
+}
+$("configInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) await openConfigText(await file.text(), file.name);
+});
+$("btnSignIn").addEventListener("click", async () => {
+  const roots = [...new Set([...S.cfg.srcs.values()].flat().map((s) => serverRoot(s.url)))];
+  for (const root of roots) await signIn(root, "", root);
+});
+document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+document.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  document.body.classList.remove("dragging");
+  const file = e.dataTransfer.files[0];
+  if (file) await openConfigText(await file.text(), file.name);
+});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
+new ResizeObserver(resize).observe($("main"));
+readColors();
+resize();
+loadOpts();
+welcome();
+renderLegend();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
