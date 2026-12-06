@@ -66,7 +66,7 @@ def test_the_tab_shows_the_3d_and_where_it_came_from(plugin):
     assert "形状の出典: 数値から（屋根の形と高さ）・LOD 3" in text and "屋根: 切妻" in text and "高さ: 10 m（軒 9 m）" in text, text
     assert "開口部: 1 件" in text
     assert dock.shape_view.faces and not dock.shape_view.editable
-    # The hangar: its 3D made elsewhere, its roof moved to the ledger's height.
+    # The hangar: its 3D made elsewhere, shown as it is (its top 15 m).
     dock.choose("BLD-0003")
     idle(dock)
     text = dock.shape_facts.text()

@@ -4053,6 +4053,7 @@
     "            BuildingView",
     "            QLabel",
     "            QPushButton 「立体の編集…」 (hidden)",
+    "            QPushButton 「#D マップで見る」",
     "        QTabBar",
     "          QToolButton#ScrollLeftButton (hidden)",
     "          QToolButton#ScrollRightButton (hidden)",

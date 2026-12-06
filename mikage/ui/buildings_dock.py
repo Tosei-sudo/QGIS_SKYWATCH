@@ -50,7 +50,7 @@ import time
 from dataclasses import replace
 from typing import Callable, Optional, Sequence
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle, QgsWkbTypes
+from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDate, Qt, QTimer
@@ -62,12 +62,14 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import building_3d as b3
 from ..core import building_areas as ba
+from ..core import building_scene as bscene
 from ..core import building_shape as bs
 from ..core import buildings as bl
 from ..core import events as ev
 from ..core.named_areas import category_names, category_tree
 from ..core.organizations import BUILDING as ORG_BUILDING
 from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
+from ..qgis_io import building_scene_io as scene_io
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import fit_map, rings_geometry, to_wgs84, view_box
 from ..qgis_io.tasks import run_task
@@ -293,6 +295,8 @@ class BuildingsDock(PluginDock):
         #: 「立体の編集」 (made when first opened) and the building the tab 「立体」 was last fitted to.
         self.shape_window: Optional[Building3DWindow] = None
         self._shape_for = ""
+        #: 「3D マップで見る」 reading the buildings (True while it does).
+        self.scene_task = None
         #: Each building's events (their names) and reference infos ([(link, info)]), read as it is chosen.
         self.event_names: dict[str, list[str]] = {}
         self.infos: dict[str, list] = {}
@@ -460,6 +464,11 @@ class BuildingsDock(PluginDock):
         self.shape_button.setToolTip(self.tr("屋根の形・棟と軒の高さ・棟の向き・扉や窓を、別の窓で図のドラッグか数値の入力で編集"))
         self.shape_button.clicked.connect(lambda: self.open_shape())
         shape_row.addWidget(self.shape_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.map3d_button = QPushButton(self.tr("3D マップで見る"))
+        self.map3d_button.setToolTip(self.tr("地図の範囲の建物を、QGIS の 3D マップビューで画像の上に立体で表示（表示のみ。3D の表の形、"
+                                             "なければ台帳の外形と高さ）"))
+        self.map3d_button.clicked.connect(lambda: self.show_3d_map())
+        shape_row.addWidget(self.map3d_button, 0, Qt.AlignmentFlag.AlignTop)
         shape_layout.addLayout(shape_row)
         self.shape_tab = self.lower_tabs.addTab(shape, self.tr("立体"))
         self.body.addWidget(self.lower_tabs)
@@ -986,7 +995,7 @@ class BuildingsDock(PluginDock):
             return
         rows = self.three_d.get(b.id)
         model = b3.model_of(b, self.openings.get(b.id) or [], rows or [])
-        faces, lod = b3.shown_faces(b, rows or [], model)
+        faces, lod = b3.shown_faces(b, rows or [], model, self.openings.get(b.id) or [])
         fit = self._shape_for != b.id
         self._shape_for = b.id
         if model is None:
@@ -1003,7 +1012,10 @@ class BuildingsDock(PluginDock):
                 else ""
             lines.append(self.tr("屋根: {r}").format(r=self.tr(bs.ROOF_NAMES[roof])) + way)
         height = b.height_text()
-        if height:
+        gap = b3.height_gap(b, rows or [])
+        if gap is not None:
+            lines.append(self.tr("高さ: 台帳 {a} m・3D {b} m（3D はそのまま表示）").format(a=bl.number_text(gap[0]), b=bl.number_text(gap[1])))
+        elif height:
             lines.append(self.tr("高さ: {h}").format(h=height))
         openings = self.openings.get(b.id)
         if openings:
@@ -1026,6 +1038,52 @@ class BuildingsDock(PluginDock):
             self.shape_window = Building3DWindow(self, self)
         self.shape_window.open_building(b)
         return self.shape_window
+
+    def show_3d_map(self) -> None:
+        """
+        「3D マップで見る」: the buildings of the map's view as QGIS 3D faces
+        (core/building_scene.py, read in a task), in QGIS's 3D map view.
+        """
+        s = self.settings
+        if s is None or self.scene_task is not None:
+            return
+        if not scene_io.three_d_ready():
+            self.say(self.tr("この QGIS には 3D マップビューがない"))
+            return
+        box = self._view_box()
+        if box is None:
+            return
+        lat = (box[1] + box[3]) / 2
+        width = (box[2] - box[0]) * _m_per_degree(lat)
+        if width > s.view_width:
+            self.say(self.tr("地図を拡大すると 3D マップで見られる（幅 {w:g} km まで。現在は {n:,.0f} km）")
+                     .format(w=s.view_width / 1000, n=width / 1000))
+            return
+        client = self.context.esri()
+
+        def work(task):
+            return bscene.load_scene(client, s, box, cancelled=task.isCanceled if task is not None else None)
+
+        def done(scene: bscene.Scene) -> None:
+            self.scene_task = None
+            if sip.isdeleted(self) or s is not self.settings:
+                return
+            if not scene.pieces:
+                self.say("・".join([self.tr("地図の範囲に立体にできる建物がない"), *scene.problems]))
+                return
+            moved = scene_io.make_projected(self.canvas, QgsProject.instance(), (box[0] + box[2]) / 2, lat)
+            layer = scene_io.show_pieces(scene.pieces)
+            problem = scene_io.open_view(self.iface.mainWindow() if self.iface is not None else None, scene_io.box_of(layer))
+            said = [self.tr("3D マップ: {t}").format(t=scene.text()), moved, problem, *scene.problems]
+            self.say("。".join(x for x in said if x))
+
+        def failed(message: str) -> None:
+            self.scene_task = None
+            self._update_buttons()
+            self.say(self.tr("3D マップの建物の読み込みに失敗: {m}").format(m=message))
+
+        self.scene_task = True
+        self._start(self.tr("3D マップの建物の読み込み"), work, done, failed)
 
     # ---- 地域 (建物と地域の紐付け) ------------------------------------------------------------------
 
@@ -1136,6 +1194,7 @@ class BuildingsDock(PluginDock):
         self.buttons["images"].setEnabled(has_outline)
         self.shape_button.setVisible(edits)
         self.shape_button.setEnabled(has_outline)
+        self.map3d_button.setEnabled(ready and self.scene_task is None)
 
     def draw(self) -> None:
         """The outlines listed, by state, and the one chosen (while the dock is shown)."""
