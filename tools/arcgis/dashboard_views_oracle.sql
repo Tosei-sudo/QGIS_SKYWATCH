@@ -2,10 +2,11 @@
 -- MIKAGE ダッシュボード用のビュー（Oracle 19c 以降・ArcSDE（エンタープライズ ジオデータベース）・ST_Geometry）
 --
 -- ArcGIS Dashboards だけでは数えられないもの（依頼単位の件数・撮像の年間上限の残り・定点の
--- 未撮像の日数・モノごとの最新の記録・分担ごとの記録の件数・地名ごとの平常との差・可動部の変化）を、
+-- 未撮像の日数・モノごとの最新の記録・分担ごとの記録の件数・地名ごとの平常との差・可動部の変化・
+-- 地名の内と外の数）を、
 -- プラグインが書くテーブルから作る。作り方・ダッシュボードの構成は docs/arcgis-dashboards.md。
 --
--- 地名（7 の地名の列と 10〜13）は、観測記録の NAMED_AREA_OBJECTID（属性ルールが入れる、記録を含む
+-- 地名（7 の地名の列と 10〜13・15）は、観測記録の NAMED_AREA_OBJECTID（属性ルールが入れる、記録を含む
 -- いちばん小さい地名の OBJECTID。docs/arcgis-setup.md「属性ルール」）で TBL_NAMED_AREA を引く。
 -- 空間の結合はしない。ルールを入れる前の記録は地名なし（地名のビューでは数えない）。
 --
@@ -37,8 +38,9 @@
 -- create_tables.py をもう一度実行して属性を足してから流す。
 --
 -- 権限（閲覧用のロール・ユーザーに）:
---   GRANT SELECT ON VW_PLAN_HISTORY TO MIKAGE_VIEWER;  ... 下の 14 本すべて
+--   GRANT SELECT ON VW_PLAN_HISTORY TO MIKAGE_VIEWER;  ... 下の 15 本すべて
 -- 消すとき:
+--   DROP VIEW VW_NAMED_AREA_INOUT;
 --   DROP VIEW VW_OBS_PART;
 --   DROP VIEW VW_NAMED_AREA_STATUS; DROP VIEW VW_NAMED_AREA_THING; DROP VIEW VW_NAMED_AREA_WEEK;
 --   DROP VIEW VW_ALERT_LOG;
@@ -1532,3 +1534,138 @@ SELECT
     CASE WHEN r.RN = 1 THEN 1 ELSE 0 END                               AS IS_LATEST
 FROM r
 LEFT JOIN part_color pc ON pc.PART_OID = r.OBJECTID;
+
+
+-- ---------------------------------------------------------------------------------------------
+-- 15. VW_NAMED_AREA_INOUT（地名の内と外）: 画像 1 枚 × 地名 1 つ × 種別 1 つ = 1 行・形状なし
+--     その画像の在の記録（見えたもの）を「この地名の中」「ほかの地名の中」「地名なし（どの地名にも入らない）」の 3 つに
+--     分けた件数（..._RECORDS）と数量の合計（..._QUANTITY）。3 つを足すと、その画像のその種別の記録の全体
+--     （ALL_RECORDS・ALL_QUANTITY）になる（2026-12-06 tsudo「NAMED_AREA_OBJECTID内の数、そのほかのNAMED_AREA_OBJECTID内の数、
+--     NAMED_AREA_OBJECTIDがNULLの数の３列」「1画像、1NAMED_AREA、1種別で1行」）。
+--     行になるのは、その画像に記録のある地名（その画像の記録の NAMED_AREA_OBJECTID）× その画像に記録のある種別。
+--     地名にその種別の記録がなくても行があり（この地名の中 0）、その画像のほかの場所の数が抜けない。
+--     その地名に記録が 1 件もない画像は、その地名の行にならない（地名の行で足すのは、その地名に記録のある画像の数）。
+--     ほかの地名・地名なしの列は、同じ画像のどの地名の行にも同じ記録が入るので、ダッシュボードでは地名を 1 つに絞って見る
+--     （地名をまたいで足すと二重に数える）。
+--     この地名の中 = 記録の NAMED_AREA_OBJECTID がこの地名（属性ルールが入れる、記録を含むいちばん小さい地名）。
+--     下位の地名（湾の中の港）の記録は湾の行では「ほかの地名」に入る（tsudo 2026-12-06「その地名だけ数える」。
+--     地名系のほかのビューと同じく、上位の地名には足さない）。ほかの地名には、地名が見つからない・無効な地名の記録
+--     （VW_OBS_RECORD の PLACE_STATE）も入る。地名系のほかのビューと同じく空間の結合はしない。
+--     行にする地名: 有効（ACTIVE が空か 0 以外）で、用途 AREA_USE が地名か両方（空・知らない書き方も地名。プラグインの
+--     core/obs/alerts.py の area_use_of と同じ読み方）。用途が関心地域だけの地名は、属性ルールが記録に付けないので行にしない
+--     （その中の記録を内に数えたいなら、用途を両方にする）。
+--     画像: 記録の画像 ID（IMAGE_ID）ごと。画像 ID のない記録は 1 件ずつ別の画像として扱う。画像の列（画像名・撮像日時・
+--     衛星名・見た日）はその画像の記録のもの（同じ画像なら同じ）。
+--     数える記録: 在（LOOKED = 1 で消失でないもの。地名系のほかのビューと同じ）で、作業中でないもの（SUBMITTED = 1。
+--     ダッシュボードの既定の「確認待ち以降」）。数量は VW_OBS_RECORD の QUANTITY（まとめて記録したモノはその数量、
+--     1 つずつの記録は 1）の合計。
+--     OBJECTID: 行の通し番号（画像と種別の組の順 × 地名の OBJECTID の順）。ほかの形状のないビューと違い、記録が増えると
+--     変わる（元の行の OBJECTID からは 32 ビットに収まる重ならない番号を作れないため。ダッシュボードの集計には使わないので、
+--     表示は変わらない）。
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE VIEW VW_NAMED_AREA_INOUT AS
+WITH rec AS (
+    -- 数える記録と、その画像の目印・画像と種別の組の目印（どちらも中でいちばん小さい記録の OBJECTID。種別が空の記録も 1 つの組）
+    SELECT
+        v.OBJECTID,
+        v.NAMED_AREA_OBJECTID,
+        v.IMAGE_ID,
+        v.IMAGE_NAME,
+        v.IMAGE_TIME,
+        v.SATELLITE_LABEL,
+        v.SEEN_DATE,
+        v.SEEN_MONTH,
+        v.DAYS_AGO,
+        v.KIND,
+        v.ROOT_KIND,
+        v.KIND_2,
+        v.LEAF_KIND,
+        v.QUANTITY,
+        MIN(v.OBJECTID) OVER (PARTITION BY v.IMAGE_KEY)                AS IMAGE_OID,
+        MIN(v.OBJECTID) OVER (PARTITION BY v.IMAGE_KEY, v.KIND)        AS PAIR_OID
+    FROM (
+        SELECT x.*, NVL(TO_CHAR(x.IMAGE_ID), 'OBJECTID:' || TO_CHAR(x.OBJECTID)) AS IMAGE_KEY
+        FROM VW_OBS_RECORD x
+        WHERE x.SUBMITTED = 1
+          AND x.LOOKED = 1
+          AND NVL(x.PRESENT, 1) <> 0
+    ) v
+),
+pair AS (
+    -- 画像と種別の組 1 つ = 1 行: どれかの地名の中・地名なしの件数と数量
+    SELECT
+        r.PAIR_OID,
+        MIN(r.IMAGE_OID)                                               AS IMAGE_OID,
+        MIN(r.IMAGE_ID)                                                AS IMAGE_ID,
+        MIN(r.IMAGE_NAME)                                              AS IMAGE_NAME,
+        MIN(r.IMAGE_TIME)                                              AS IMAGE_TIME,
+        MIN(r.SATELLITE_LABEL)                                         AS SATELLITE_LABEL,
+        MIN(r.SEEN_DATE)                                               AS SEEN_DATE,
+        MIN(r.SEEN_MONTH)                                              AS SEEN_MONTH,
+        MAX(r.DAYS_AGO)                                                AS DAYS_AGO,
+        MIN(r.KIND)                                                    AS KIND,
+        MIN(r.ROOT_KIND)                                               AS ROOT_KIND,
+        MIN(r.KIND_2)                                                  AS KIND_2,
+        MIN(r.LEAF_KIND)                                               AS LEAF_KIND,
+        SUM(CASE WHEN r.NAMED_AREA_OBJECTID IS NOT NULL THEN 1 ELSE 0 END)          AS IN_ANY_RECORDS,
+        SUM(CASE WHEN r.NAMED_AREA_OBJECTID IS NOT NULL THEN r.QUANTITY ELSE 0 END) AS IN_ANY_QUANTITY,
+        SUM(CASE WHEN r.NAMED_AREA_OBJECTID IS NULL THEN 1 ELSE 0 END)              AS NONE_RECORDS,
+        SUM(CASE WHEN r.NAMED_AREA_OBJECTID IS NULL THEN r.QUANTITY ELSE 0 END)     AS NONE_QUANTITY
+    FROM rec r
+    GROUP BY r.PAIR_OID
+),
+here AS (
+    -- 地名 1 つ・画像と種別の組 1 つ = 1 行: その地名の中の件数と数量（記録のあるものだけ）
+    SELECT
+        r.NAMED_AREA_OBJECTID,
+        r.PAIR_OID,
+        COUNT(*)                                                       AS RECORDS,
+        SUM(r.QUANTITY)                                                AS QUANTITY
+    FROM rec r
+    WHERE r.NAMED_AREA_OBJECTID IS NOT NULL
+    GROUP BY r.NAMED_AREA_OBJECTID, r.PAIR_OID
+),
+seen AS (
+    -- 画像 1 枚・地名 1 つ = 1 行: その画像に記録のある地名
+    SELECT DISTINCT r.IMAGE_OID, r.NAMED_AREA_OBJECTID
+    FROM rec r
+    WHERE r.NAMED_AREA_OBJECTID IS NOT NULL
+),
+area AS (
+    -- 行にする地名（有効・用途が地名か両方）
+    SELECT a.OBJECTID, a.NAMED_AREA_ID, a.NAME, a.KIND
+    FROM TBL_NAMED_AREA a
+    WHERE NVL(a.ACTIVE, 1) <> 0
+      AND NVL(LOWER(TRIM(TO_CHAR(a.AREA_USE))), '地名') NOT IN ('関心地域', '関心', 'aoi', 'interest')
+)
+SELECT
+    CAST(ROW_NUMBER() OVER (ORDER BY p.PAIR_OID, g.OBJECTID) AS NUMBER(38)) AS OBJECTID,
+    g.OBJECTID                                                         AS NAMED_AREA_OBJECTID,
+    g.NAMED_AREA_ID,
+    g.NAME                                                             AS PLACE_NAME,
+    g.KIND                                                             AS PLACE_KIND,
+    TO_CHAR(g.NAME) || CASE WHEN g.NAMED_AREA_ID IS NOT NULL
+                            THEN '（' || TO_CHAR(g.NAMED_AREA_ID) || '）' END AS PLACE_LABEL,
+    p.IMAGE_ID,
+    p.IMAGE_NAME,
+    p.IMAGE_TIME,
+    p.SATELLITE_LABEL,
+    p.SEEN_DATE,
+    p.SEEN_MONTH,
+    p.DAYS_AGO,
+    p.KIND,
+    p.ROOT_KIND,
+    p.KIND_2,
+    p.LEAF_KIND,
+    NVL(h.RECORDS, 0)                                                  AS THIS_AREA_RECORDS,
+    p.IN_ANY_RECORDS - NVL(h.RECORDS, 0)                               AS OTHER_AREA_RECORDS,
+    p.NONE_RECORDS                                                     AS NO_AREA_RECORDS,
+    p.IN_ANY_RECORDS + p.NONE_RECORDS                                  AS ALL_RECORDS,
+    NVL(h.QUANTITY, 0)                                                 AS THIS_AREA_QUANTITY,
+    p.IN_ANY_QUANTITY - NVL(h.QUANTITY, 0)                             AS OTHER_AREA_QUANTITY,
+    p.NONE_QUANTITY                                                    AS NO_AREA_QUANTITY,
+    p.IN_ANY_QUANTITY + p.NONE_QUANTITY                                AS ALL_QUANTITY
+FROM seen s
+JOIN area g ON g.OBJECTID = s.NAMED_AREA_OBJECTID
+JOIN pair p ON p.IMAGE_OID = s.IMAGE_OID
+LEFT JOIN here h ON h.NAMED_AREA_OBJECTID = g.OBJECTID AND h.PAIR_OID = p.PAIR_OID;
