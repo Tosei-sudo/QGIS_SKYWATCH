@@ -308,6 +308,12 @@
      "icon": "analysis.svg:97058532d31d"
     },
     {
+     "text": "統合データ分析（ブラウザ）",
+     "name": "",
+     "checkable": false,
+     "icon": "analysis_web.svg:0dd448484c42"
+    },
+    {
      "text": "ミカゲと話す",
      "name": "",
      "checkable": true,
@@ -693,6 +699,7 @@
   "管理番号リスト…",
   "簡易オルソ補正…",
   "組織",
+  "統合データ分析（ブラウザ）",
   "練習データを初期化…",
   "練習モードを終了",
   "練習モードを開始",
@@ -4674,6 +4681,7 @@
   "OPTIONS_KEY='rasterSpeed/options'",
   "PENDING_KEY='rolesPending'",
   "PORTAL_KEY='webmap_portal'",
+  "PORT_KEY='analysisWebPort'",
   "PORT_KEY='training/port'",
   "PREFIX='SatObsKey'",
   "PREFIX='analysis_'",

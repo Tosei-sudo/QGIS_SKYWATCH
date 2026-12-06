@@ -1,0 +1,95 @@
+"""
+「統合データ分析（ブラウザ）」: opens the bundled page of mikage-analysis
+(web/mikage-analysis.html) in the default browser, served by MIKAGE's small
+web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
+settings file and sign-in. The server starts the first time it is opened and
+stops when the plugin is unloaded.
+"""
+from __future__ import annotations
+
+import os
+from typing import Optional
+
+from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtGui import QDesktopServices
+
+from ..core.analysis_server import AnalysisServer
+from ..core.config import load_jsonc
+from . import qsettings
+from .settings import _without_tokens, cached_config
+
+#: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
+PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
+#: The port used last: asked for again, so the page's own choices in the browser (by its address) stay.
+PORT_KEY = "analysisWebPort"
+
+
+def page_bytes() -> bytes:
+    with open(PAGE, "rb") as f:
+        return f.read()
+
+
+def settings_of(source: str, text: Optional[str]) -> dict:
+    """
+    The settings file as the page reads it: {name, config, problem}. `text`:
+    as read from a URL (else the file is read again); the cached copy when a
+    URL could not be read. Tokens are left out (the page reads through MIKAGE).
+    """
+    name = os.path.basename(source.split("?", 1)[0].rstrip("/")) or source
+    if not source:
+        return {"name": "", "config": None, "problem": "MIKAGE に設定ファイルがない（MIKAGE の「設定…」で選ぶ）"}
+    try:
+        if text is None and not source.lower().startswith(("http://", "https://")):
+            with open(source, encoding="utf-8-sig") as f:
+                text = f.read()
+        if text is not None:
+            return {"name": name, "config": _without_tokens(load_jsonc(text)), "problem": ""}
+    except (OSError, ValueError) as error:
+        return {"name": name, "config": None, "problem": f"設定ファイルを読めない（{error}）"}
+    cached = cached_config(source)
+    if cached is not None:
+        return {"name": name, "config": cached[0], "problem": ""}
+    return {"name": name, "config": None, "problem": "設定ファイルをまだ読めていない（少し待って開き直す）"}
+
+
+class AnalysisWeb:
+    """The server for 「統合データ分析（ブラウザ）」 of a PluginContext."""
+
+    def __init__(self, context):
+        self.context = context
+        self.server: Optional[AnalysisServer] = None
+        #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
+        self._settings = {"name": "", "config": None, "problem": ""}
+        context.configChanged.connect(self._take_settings)
+
+    def _take_settings(self) -> None:
+        c = self.context
+        self._settings = settings_of(c.source or "", c.config_text)
+
+    def _ask(self, url: str, params: dict) -> dict:
+        # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
+        return self.context.esri().ask(url, params)
+
+    def open(self) -> str:
+        """Starts the server (once) and opens the page in the default browser; gives its address."""
+        if not os.path.isfile(PAGE):
+            raise FileNotFoundError(PAGE)
+        self._take_settings()
+        if self.server is None:
+            try:
+                port = int(qsettings.pref(PORT_KEY, "0") or 0)
+            except ValueError:
+                port = 0
+            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port)
+            qsettings.set_pref(PORT_KEY, str(self.server.port))
+        QDesktopServices.openUrl(QUrl(self.server.url))
+        return self.server.url
+
+    def stop(self) -> None:
+        try:
+            self.context.configChanged.disconnect(self._take_settings)
+        except (TypeError, RuntimeError):
+            pass
+        if self.server is not None:
+            self.server.stop()
+            self.server = None

@@ -9,7 +9,7 @@ from qgis.core import QgsProject, QgsVectorLayer
 from ..processing_provider.pansharpen_algorithm import default_inputs
 from ..ui.analysis_dock import AnalysisDock
 from ..ui.gp_dialog import RemoteProcessingDialog
-from .base import DockSpec, Feature, close
+from .base import DockSpec, Feature, close, tr
 
 #: The vector algorithms of the menu: (icon, algorithm, entry).
 VECTOR_ALGORITHMS = (("geodesic_buffer", "mikage:geodesic_buffer", "測地線バッファ…"),
@@ -23,12 +23,14 @@ def _layers() -> list:
 
 class Analysis(Feature):
     COMMANDS = ("open_pansharpen", "open_change", "open_align", "open_classify", "open_simple_ortho", "open_vector_algorithm",
-                "open_remote_processing")
+                "open_remote_processing", "open_analysis_web")
 
     def __init__(self, host):
         super().__init__(host)
         #: 「サーバー処理」, once opened.
         host.remote_dialog = None
+        #: 「統合データ分析（ブラウザ）」's web server (qgis_io/analysis_web.py), once opened.
+        host.analysis_web = None
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
 
     def dock_specs(self) -> dict:
@@ -36,6 +38,8 @@ class Analysis(Feature):
         return {"SatObsAnalysis": DockSpec("データ分析", "analysis", lambda: AnalysisDock(iface, context, settings, window))}
 
     def add_actions(self) -> None:
+        # 「統合データ分析（ブラウザ）」: the page of mikage-analysis (SQL・SPARQL・地図・ネットワーク図), read through MIKAGE.
+        self.entry("analysis_web", "統合データ分析（ブラウザ）", "open_analysis_web")
         # 「パンシャープン…」: the Processing algorithm's dialog (the algorithm also in the Processing toolbox).
         self.entry("pansharpen", "パンシャープン…", "open_pansharpen")
         self.entry("change", "変化抽出（2 時期）…", "open_change")
@@ -107,7 +111,24 @@ class Analysis(Feature):
         host.remote_dialog.show()
         host.remote_dialog.raise_()
 
+    def open_analysis_web(self) -> None:
+        """The page in the default browser, served by MIKAGE on this PC (its settings file and sign-in)."""
+        from qgis.core import Qgis
+
+        from ..qgis_io.analysis_web import AnalysisWeb
+
+        host = self.host
+        if host.analysis_web is None:
+            host.analysis_web = AnalysisWeb(self.context)
+        try:
+            host.analysis_web.open()
+        except OSError as error:
+            self.iface.messageBar().pushMessage(tr("統合データ分析"), tr("開けない: {0}").format(error), Qgis.MessageLevel.Warning, 8)
+
     def unload(self) -> None:
+        if self.host.analysis_web is not None:
+            self.host.analysis_web.stop()
+            self.host.analysis_web = None
         if "SatObsAnalysis" in self.docks:
             self.docks["SatObsAnalysis"].close_all()
         close(self.host.remote_dialog)

@@ -145,3 +145,47 @@ def test_imaging_plan_from_the_mock_satellites(plugin):
     names = {dock.plan["sats"][op.satellite].name for op in dock.shown}
     # How many passes there are depends on the day (the orbits are real): at least one of two satellites.
     assert len(dock.shown) >= 2 and len(names) >= 2, names
+
+
+def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
+    """「統合データ分析（ブラウザ）」: the page, the settings file and a read of its layers through MIKAGE's own client (off QGIS's threads)."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from qgis.PyQt.QtGui import QDesktopServices
+
+    p, _, base = plugin
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    p.open_analysis_web()
+    url = opened[0]
+    assert url.startswith("http://127.0.0.1:") and url.endswith("/")
+    assert b'name="mikage-analysis-version"' in urllib.request.urlopen(url, timeout=10).read()
+    settings_value = json.loads(urllib.request.urlopen(url + "mikage/config", timeout=10).read())
+    assert settings_value["name"] == "config.mock.jsonc" and settings_value["problem"] == ""
+    store = settings_value["config"]["observationStores"][0]
+    layer = (store["url"] if isinstance(store, dict) else store).split("?")[0].rstrip("/")
+    assert layer.startswith(base)
+
+    def post(target, params):
+        body = json.dumps({"url": target, "params": params}).encode()
+        request = urllib.request.Request(url + "mikage/esri", data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                return reply.status, json.loads(reply.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    # The page's requests come in threads of the server's while QGIS's own loop keeps turning.
+    answers = {}
+    threading.Thread(target=lambda: answers.update(count=post(layer + "/query", {"where": "1=1", "returnCountOnly": "true"}),
+                                                   info=post(layer, {}),
+                                                   edit=post(layer + "/applyEdits", {"adds": "[]"})), daemon=True).start()
+    assert wait_for(lambda: len(answers) == 3, 30000), answers
+    assert answers["count"][0] == 200 and answers["count"][1]["count"] > 0, answers["count"]
+    assert answers["info"][1]["fields"]
+    assert answers["edit"][0] == 403
+    # Opened again: the same server.
+    p.open_analysis_web()
+    assert opened[1] == url
