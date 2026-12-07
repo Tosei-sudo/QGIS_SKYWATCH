@@ -278,6 +278,8 @@ class BuildingsDock(PluginDock):
         self.observations = ports.observations
         #: 影から高さ (its port): 「立体の編集」 takes its last height as the ridge.
         self.shadow = ports.shadow
+        #: SAR シミュレーション (offer_sar_sim): `simulate(lon, lat, name)` for 「この建物のまわりを SAR シミュレーション」.
+        self._sar_sim_with = None
         #: The buildings listed (in view or found), as read; those shown after the words and the state.
         self.buildings: list[bl.LedgerBuilding] = []
         self.shown: list[bl.LedgerBuilding] = []
@@ -380,6 +382,8 @@ class BuildingsDock(PluginDock):
              self.link_area_buildings),
             ("request", self.tr("撮像依頼…"), self.tr("建物の外形を範囲にして撮像依頼のフォームを開く"), self.request_here),
             ("images", self.tr("この建物の画像"), self.tr("建物の外形で画像カタログを検索（期間は指定なし）"), self.search_images),
+            ("sar", self.tr("この建物のまわりを SAR シミュレーション"),
+             self.tr("建物のまわり 400 m 四方を範囲にして「SAR シミュレーション」を開く"), self.sar_sim_here),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -388,7 +392,7 @@ class BuildingsDock(PluginDock):
         # On the row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・地図へ; the rest in 「その他 ▾」 and the list's right-click.
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
                                     ("redraw", "revert", "delete", None, "pick", None, "event", "reference", "references", "areas", "request",
-                                     "images")])
+                                     "images", "sar")])
         for key in ("new", "edit", "zoom"):
             flow.addWidget(self.buttons[key])
         flow.addWidget(self.more.button)
@@ -1192,6 +1196,8 @@ class BuildingsDock(PluginDock):
         self.buttons["request"].setEnabled(has_outline)
         self.buttons["images"].setVisible(ready and (self.catalog() if self.catalog else None) is not None)
         self.buttons["images"].setEnabled(has_outline)
+        self.buttons["sar"].setVisible(self._sar_sim_with is not None)
+        self.buttons["sar"].setEnabled(b is not None and bool(b.centre))
         self.shape_button.setVisible(edits)
         self.shape_button.setEnabled(has_outline)
         self.map3d_button.setEnabled(ready and self.scene_task is None)
@@ -1371,6 +1377,17 @@ class BuildingsDock(PluginDock):
             return None
         return port.request_from_outline(b.name or self.tr("建物 {i}").format(i=b.id), [list(r) for r in bl.clean_rings(b.rings)],
                                          self.tr("建物 {i}").format(i=b.id))
+
+    def offer_sar_sim(self, simulate) -> None:
+        """「この建物のまわりを SAR シミュレーション」 shown: `simulate(lon, lat, name)` (SAR シミュレーション's dock)."""
+        self._sar_sim_with = simulate
+        self._update_buttons()
+
+    def sar_sim_here(self) -> None:
+        b = self.chosen()
+        if b is None or not b.centre or self._sar_sim_with is None:
+            return
+        self._sar_sim_with(float(b.centre[0]), float(b.centre[1]), b.name or b.id)
 
     def search_images(self) -> None:
         """「この建物の画像」: the image catalog searched over the chosen building's outline (any time)."""

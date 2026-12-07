@@ -218,6 +218,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "imageRules",
   "movingFeeds",
   "gpServices",
+  "sarSimService",
   "aiModels",
   "detectionOutputs",
   "aiResultSources",
@@ -2954,6 +2955,11 @@ const SPEC = [
         R("fields", "項目名", K.roles.movingFeeds), S("kind", "種類", [["ship", "船舶"], ["aircraft", "航空機"]]), TZ, STZ]) },
     { key: "gpServices", label: "サーバー処理", doc: "サーバー処理", help: "GP サービスか OGC API – Processes。",
       field: I("gpServices", "サービス", [LABEL, URL_("", "https://gis.example/arcgis/rest/services/Tools/GPServer"), TZ, STZ]) },
+    { key: "sarSimService", label: "SAR シミュレーションの Web ツール", doc: "sar-シミュレーションsarsimservice", help: "SAR シミュレーションの区画（250 m 四方）をサーバーで計算する Web ツール（tools/arcgis/sar_sim/MikageSarSim.pyt を公開したもの）。書けば SAR シミュレーションのドックで「サーバー」を選べる。建物と地形はこの PC が読んで送る。",
+      field: O("sarSimService", "Web ツール", [
+        URL_("…/GPServer か …/GPServer/SarSimulate", "https://gis.example/server/rest/services/MIKAGE/MikageSarSim/GPServer"),
+        N("jobs", "同時に送る区画", { min: 1, max: 16, ph: "4", help: "サーバーで同時に計算する区画の数。Web ツールのインスタンスの数くらい" }),
+      ]) },
   ] },
   { group: "AI", keys: [
     { key: "aiModels", label: "AI のモデル", doc: "ai物体検出クリック抽出", help: "物体検出は url、クリック抽出（SAM）は encoder と decoder。",
@@ -3053,6 +3059,7 @@ const DOC_FILES = {
   "イベント地震対応などevents": "docs/features/observations.md",
   "サーバー障害時のオフライン作業": "docs/admin/operations.md",
   "サーバー処理": "docs/features/analysis.md",
+  "sar-シミュレーションsarsimservice": "docs/features/enhance.md",
   "データ分析": "docs/features/analysis.md",
   "パスの読み替えpathmappings": "docs/features/images.md",
   "ピラミッドovrの自動作成overviews": "docs/features/images.md",

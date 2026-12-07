@@ -63,6 +63,10 @@ class Plan(Feature):
             plan.on_reminder = notices.add_plan_notice
         # 「臨時依頼を作成」: what the plan finds goes to the ledger, through the 「撮像依頼」 form (tsudo, 2026-11-09).
         plan.make_requests = self._requests_from_plan
+        # 「この撮像で SAR シミュレーション」: a candidate's look in SAR シミュレーション's dock.
+        sar = self.ports.sar_sim()
+        if sar is not None:
+            plan.offer_sar_sim(sar.from_opportunity)
         # 見通し's 「臨時依頼を作成」: the same, with the conditions that bring the passes through its window.
         if "SatObsSight" in self.docks:
             sight = self.docks["SatObsSight"]

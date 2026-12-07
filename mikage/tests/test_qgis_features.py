@@ -74,6 +74,7 @@ def test_a_feature_touches_only_its_own_docks():
     ("EventsPort", "mikage.ui.events_dock.EventsDock"),
     ("NoticesPort", "mikage.ui.notices_dock.NoticesDock"),
     ("SatellitesPort", "mikage.features.plan.PlanSatellites"),
+    ("SarSimPort", "mikage.features.enhance._SarSimEntry"),
 ])
 def test_the_ports_are_kept(port, dock):
     """Each port's dock (or adapter) has what the port lists (names, and its functions' arguments)."""

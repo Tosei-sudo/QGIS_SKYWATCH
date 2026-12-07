@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # the docks and tools it hands out (named in its annotations 
     from .ui.sight_dock import SightDock
     from .ui.schedule_dock import ScheduleDock
     from .ui.segment_tool import SegmentTool
+    from .ui.sar_sim_dock import SarSimDock
     from .ui.shadow_dock import ShadowHeightDock
     from .ui.shape_receiver import ShapeReceiver
     from .ui.geo_fix import LayerFix
@@ -148,6 +149,11 @@ class PluginApi:
     def shadow_height(self) -> "ShadowHeightDock":
         """The dock 「影から高さ」 (its `measurements`, `measure(foot, tip)`, `set_sun()`, `set_time()`, `clear()`, `add_layer()`)."""
         return self._plugin.docks["SatObsShadowHeight"]
+
+    @property
+    def sar_sim(self) -> "SarSimDock":
+        """The dock 「SAR シミュレーション」 (its `set_look()`, `use_layer()`, `use_place()`, `run()`, `stop()`, `last_folder`)."""
+        return self._plugin.docks["SatObsSarSim"]
 
     @property
     def coordinates(self) -> "CoordinateBox":

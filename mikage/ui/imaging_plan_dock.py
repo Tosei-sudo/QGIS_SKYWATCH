@@ -442,7 +442,13 @@ class ImagingPlanDock(
         self._later_actions()
         # 「レイヤーとして追加」「範囲へ移動」「臨時依頼を作成 ▾」 on one row, the rest in 「その他 ▾」 and the list's
         # right-click (tsudo 2026-12-01, 同時に出る UI を減らす).
-        self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button])
+        # SAR シミュレーション of the chosen pass (shown once that dock offers it: offer_sar_sim).
+        self.sar_button = QPushButton(self.tr("この撮像で SAR シミュレーション"))
+        self.sar_button.setToolTip(self.tr("選んだ回の入射角と衛星の方位で、目標のまわりの建物と地形の SAR 画像を計算する"))
+        self.sar_button.clicked.connect(self._sar_sim)
+        self._sar_sim_with: Optional[Callable] = None
+        self.actions_more = MoreMenu(self, [self.csv_button, None, self.move_button, None, self.remind_button, None, self.sar_button])
+        self.sar_button.hide()
         for b in (self.layer_button, self.zoom_button, self.request_button, self.actions_more.button):
             actions.addWidget(b)
         self.actions_more.add_to(self.table, [self.zoom_button])
@@ -806,6 +812,21 @@ class ImagingPlanDock(
         if self.cloud.isChecked() and self.context.config.cloud_forecast is not None:
             self.load_clouds()
 
+    def offer_sar_sim(self, simulate: Callable) -> None:
+        """「この撮像で SAR シミュレーション」 shown: `simulate(op, name, centre)` with the pass chosen (SAR シミュレーション's dock)."""
+        self._sar_sim_with = simulate
+        self.sar_button.show()
+
+    def _sar_sim(self) -> None:
+        op, plan = self.chosen, self.plan
+        if op is None or not plan or self._sar_sim_with is None:
+            return
+        from ..core.plan.api import local_text
+
+        name = f"{plan['sats'][op.satellite].name} {local_text(op.time)}"
+        target = plan["targets"][op.target]
+        self._sar_sim_with(op, name, tuple(target.center))
+
     def _update_buttons(self) -> None:
         any_ = bool(self.shown)
         cells = self.revisit_shown()
@@ -818,6 +839,7 @@ class ImagingPlanDock(
         self.request_chosen.setEnabled(self.chosen is not None)
         self.zoom_button.setEnabled(self.chosen is not None)
         self.move_button.setEnabled(self.chosen is not None)
+        self.sar_button.setEnabled(self.chosen is not None)
         if self.chosen is None and self.move_button.isChecked():
             self.move_button.setChecked(False)
 

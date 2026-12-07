@@ -54,6 +54,7 @@ from .request.store import RequestStoreConfig, request_store_of
 from .request.systems import ExportSystem, export_systems_of
 from .obs.export import ExportSettings, export_settings_of
 from .gp import GpServiceConfig, gp_service_of
+from .sar_sim_remote import ServerSettings as SarSimService, server_settings_of as sar_sim_service_of
 from .moving import FeedConfig, moving_feeds_of
 from .events import EventSettings, events_settings_of
 from .reference_info import ReferenceSettings, reference_settings_of
@@ -136,6 +137,8 @@ class PluginConfig:
     #: The moving-object feeds (AIS, ADS-B) offered in 「移動体（AIS・ADS-B）」.
     moving_feeds: list[FeedConfig] = field(default_factory=list)
     gp_services: list[GpServiceConfig] = field(default_factory=list)
+    #: `sarSimService`: the web tool SAR シミュレーション may compute its tiles with (core/sar_sim_remote.py); None: this PC only.
+    sar_sim_service: Optional[SarSimService] = None
     #: The AI models offered in 「物体検出（AI）」 and 「クリック抽出（AI）」.
     ai_models: list[AiModelConfig] = field(default_factory=list)
     detection_outputs: list[DetectionOutput] = field(default_factory=list)
@@ -406,6 +409,7 @@ SECTIONS = (
     Section("imageRules", "image_rules", image_rules_of),
     Section("movingFeeds", "moving_feeds", moving_feeds_of),
     Section("gpServices", "gp_services", gp_service_of, listed=True),
+    Section("sarSimService", "sar_sim_service", sar_sim_service_of),
     Section("aiModels", "ai_models", ai_model_of, listed=True),
     Section("detectionOutputs", "detection_outputs", detection_output_of, listed=True),
     Section("aiResultSources", "ai_result_sources", ai_result_source_of, listed=True),
