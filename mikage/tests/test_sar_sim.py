@@ -3,8 +3,11 @@ SAR シミュレーション の計算 (core/sar_sim.py): where a box building's
 fall, water, the tiles giving the image one run would, the job and result
 files of the server's web tool, and the options' checks.
 """
+import ast
 import io
 import json
+import os
+import shutil
 import zipfile
 
 import numpy as np
@@ -13,6 +16,8 @@ import pytest
 from mikage.core import sar_sim as ss
 
 BOX = (-100.0, -100.0, 100.0, 100.0)
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOL = os.path.join(REPO, "tools", "arcgis", "sar_sim")
 
 
 def _box_scene(terrain=None):
@@ -225,3 +230,41 @@ def test_terrain_heights_and_water_triangles():
     assert len(tris) == 2
     # Triangle a-b-c has two corners on water (a, b), a-c-d one (a).
     assert list(kinds) == [ss.WATER, ss.GROUND]
+
+
+def test_the_web_tool_computes_with_this_file():
+    """tools/arcgis/sar_sim/sar_sim.py is mikage/core/sar_sim.py (published with the web tool's .pyt)."""
+    with open(os.path.join(REPO, "mikage", "core", "sar_sim.py"), "rb") as f, open(os.path.join(TOOL, "sar_sim.py"), "rb") as g:
+        assert f.read() == g.read(), "tools/arcgis/sar_sim/sar_sim.py が古い: python3 -m mikage.tests.test_sar_sim で写す"
+
+
+def _strings(path: str) -> set:
+    """The plain string literals of a script (an f-string is one string as written, its parts not on their own)."""
+    tree = ast.parse(open(path, encoding="utf-8").read())
+    inside = {id(c) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for c in ast.walk(n)}
+    # (Docstrings are prose, in no variable.)
+    inside |= {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in inside}
+
+
+@pytest.mark.parametrize("name", ["MikageSarSim.pyt", "sar_sim.py"])
+def test_the_web_tool_names_no_data(name):
+    """
+    Sharing a web tool, ArcGIS Pro takes each quoted string of the script (and
+    of what it imports) that names data from the script's folder or the
+    project as data to copy to the server, and may rewrite it: none must.
+    """
+    found = []
+    for text in _strings(os.path.join(TOOL, name)):
+        if not text.strip() or len(text) > 200:
+            continue
+        if not any(c.isspace() for c in text) and ("/" in text or "\\" in text or ".." in text):
+            found.append(text)
+        elif any(os.path.exists(os.path.join(base, text)) for base in (TOOL, REPO)):
+            found.append(text)
+    assert found == []
+
+
+if __name__ == "__main__":  # python3 -m mikage.tests.test_sar_sim: the web tool's copy brought up to date
+    shutil.copyfile(os.path.join(REPO, "mikage", "core", "sar_sim.py"), os.path.join(TOOL, "sar_sim.py"))
+    print("updated", os.path.join(TOOL, "sar_sim.py"))

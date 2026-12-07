@@ -1,37 +1,27 @@
 # -*- coding: utf-8 -*-
-"""
-MIKAGE「SAR シミュレーション」をサーバーで計算する Web ツール（ArcGIS Enterprise 11.3 / ArcGIS Pro 3.3）。
-
-MIKAGE（QGIS）は建物と地形を読み、範囲を区画に分けて、区画ごとのジョブ（.zip）をこのツールへ
-送る（アップロード → submitJob）。ツールは区画を計算して結果（.zip）を返すだけで、SDE や DEM は
-読まない。計算は MIKAGE の mikage/core/sar_sim.py と同じもの（numpy だけ）。
-
-公開のしかたは docs/arcgis-setup.md「SAR シミュレーションの Web ツールを公開する」。
-
-- このフォルダを MIKAGE のリポジトリの中で開くと、mikage/core/sar_sim.py をこのファイルの横に
-  コピーしてから読む（Web ツールとして共有すると、横の sar_sim.py もサーバーへ行く）。
-  リポジトリの外に置くときは、sar_sim.py を手でこの横にコピーする。
-- MIKAGE を新しくして sar_sim.py の VERSION が変わったら、Web ツールを公開し直す
-  （版が違うと MIKAGE が「サーバーの計算の版が違う」と出す）。
-"""
+# MIKAGE「SAR シミュレーション」をサーバーで計算する Web ツール（ArcGIS Enterprise 11.3 / ArcGIS Pro 3.3）。
+#
+# MIKAGE（QGIS）は建物と地形を読み、範囲を区画に分けて、区画ごとのジョブ（.zip）をこのツールへ
+# 送る（アップロード → submitJob）。ツールは区画を計算して結果（.zip）を返すだけで、SDE や DEM は
+# 読まない。公開のしかたは docs/arcgis-setup.md「SAR シミュレーションの Web ツールを公開する」。
+#
+# - 計算は横の sar_sim.py（mikage/core/sar_sim.py と同じ中身。numpy だけ。リポジトリのテストが
+#   同じかを確かめる）。公開すると、import した横の sar_sim.py も一緒にサーバーへ行く（ArcGIS Pro の
+#   「Python スクリプトで Web ツールを作成」: import するスクリプトはツールボックスと同じフォルダーから
+#   探してまとめる）。
+# - このファイルの文字列（"…"）には、ファイルやフォルダーの名前・パスを書かない。公開のときに Pro が
+#   スクリプトの中の文字列をデータの参照として調べ、スクリプトや .aprx から見つかったもの（親の
+#   フォルダーを指すものならそのフォルダーの中身ごと）をサーバーへコピーし、文字列を書き換えるため。
+#   説明はこのようにコメントに書く。
+# - MIKAGE を新しくして sar_sim.py の VERSION が変わったら、Web ツールを公開し直す
+#   （版が違うと MIKAGE が「サーバーの計算の版が違う」と出す）。
 import os
-import shutil
 import sys
 
 import arcpy
 
+# The folder of this toolbox (here and on the server), where sar_sim.py is.
 HERE = os.path.dirname(os.path.abspath(__file__))
-_IN_REPOSITORY = os.path.normpath(os.path.join(HERE, "..", "..", "..", "mikage", "core", "sar_sim.py"))
-_BESIDE = os.path.join(HERE, "sar_sim.py")
-
-
-def _same(a, b):
-    with open(a, "rb") as f, open(b, "rb") as g:
-        return f.read() == g.read()
-
-
-if os.path.exists(_IN_REPOSITORY) and (not os.path.exists(_BESIDE) or not _same(_IN_REPOSITORY, _BESIDE)):
-    shutil.copyfile(_IN_REPOSITORY, _BESIDE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
