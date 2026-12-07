@@ -194,6 +194,37 @@ def test_an_area_saved_with_a_new_shape_moves_its_requests_at_once(plugin, monke
     assert ledger.rows
 
 
+def test_an_area_imported_with_a_new_shape_moves_its_requests_and_back_with_the_undo(plugin, tmp_path):
+    # 共有の関心地域の取り込み (tsudo 2026-12-07): an update whose shape changed is followed at once, as a save; the undo too.
+    p, places, ledger, _history, _changes = plugin
+    requests = p.api.requests
+    following = make_request(p)
+    panel = panel_of(p)
+    path = tmp_path / "areas.geojson"
+    ring = [[x, y] for x, y in BIGGER]
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"NAME": "横須賀港", "NAMED_AREA_ID": "NA-000101"},
+         "geometry": {"type": "Polygon", "coordinates": [ring]}}]}, ensure_ascii=False), encoding="utf-8")
+    panel.open_import()
+    d = panel.import_dialog
+    assert d.choose_file(str(path))
+    d.try_run()
+    assert wait_for(lambda: d.plan is not None)
+    (line,) = d.plan.lines
+    assert line.action == "更新" and line.changes == ["形"] and line.shape
+    assert d.run_import(ask=False)
+    assert wait_for(lambda: d.result is not None and not d._running), d.status.text()
+    assert wait_for(lambda: requests.task is None and "地域の形に合わせた依頼 1 件" in requests.status.text()), requests.status.text()
+    assert wait_for(lambda: {r.id: r for r in requests.requests}[following.id].rings[0][2][0] == 139.72)
+    assert wait_for(lambda: panel.status.text().startswith("取り込み: 更新 1 件。地域の形に合わせた依頼 1 件")), panel.status.text()
+    # Undone: the area's shape as it was, the request with it.
+    assert d.undo(ask=False)
+    assert wait_for(lambda: d.result is None and not d._running), d.status.text()
+    assert places.rows[0]["geometry"]["rings"][0][2][0] == 139.70
+    assert wait_for(lambda: requests.task is None and {r.id: r for r in requests.requests}[following.id].rings[0][2][0] == 139.70)
+    d.close()
+
+
 def test_an_area_changed_elsewhere_is_marked_and_followed_before_the_calculation(plugin):
     p, places, _ledger, _history, changes = plugin
     requests = p.api.requests
