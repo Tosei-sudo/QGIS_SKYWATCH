@@ -73,6 +73,14 @@ _OWN_MINIMUM = "mikageEmphasisOwnMinimum"
 def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> str:
     """The style sheet of a button of `kind` (QPushButton, QToolButton) at `level`, `pad` pixels inside at the sides."""
     c = LEVELS[level]
+    grey = (GREY_FILL, GREY_LINE, GREY_TEXT)
+    from . import theme
+    if theme.is_dark():
+        t = theme.tokens()
+        grey = (t["raised"], t["divider"], t["disabled"])
+        if level == LIGHT:
+            c = {"normal": (t["field"], BLUE, t["accent_text"]), "hover": ("#1b2a47", BLUE, t["accent_text"]),
+                 "down": (t["selection"], BLUE, "#ffffff"), "focus": "#93b4ff"}
 
     def part(state: str, colours: tuple) -> str:
         background, border, text = colours
@@ -87,7 +95,7 @@ def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> 
         part(":pressed", c["down"]),
         part(":checked", c["down"]),
         f"{kind}:focus {{ border-color: {c['focus']}; }}",
-        f"{kind}:disabled {{ background: {GREY_FILL}; border-color: {GREY_LINE}; color: {GREY_TEXT}; }}",
+        f"{kind}:disabled {{ background: {grey[0]}; border-color: {grey[1]}; color: {grey[2]}; }}",
     ]
     if menu:
         rules += [

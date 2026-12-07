@@ -64,6 +64,8 @@ class _TextFit(QObject):
 def fit_text(window: QWidget) -> QWidget:
     """The window (a dialog) never lower or narrower than its rows need; call once, before or after its layout is made."""
     window.installEventFilter(_TextFit(window))
+    from . import theme
+    theme.apply(window)
     return window
 
 
