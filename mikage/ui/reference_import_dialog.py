@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.PyQt import sip
 
+from . import theme
 from ..core import reference_import as ri
 from ..core.reference_info import local_text
 from .docks import plain_label, plain_tip
@@ -92,12 +93,12 @@ class ReferenceImportDialog(QDialog):
         row.addWidget(self.try_button)
         main.addLayout(row)
         self.summary = plain_label(QLabel())
-        self.summary.setStyleSheet("font-weight: bold;")
+        theme.tint(self.summary, "font-weight: bold;")
         self.summary.setWordWrap(True)
         main.addWidget(self.summary)
         self.notes = plain_label(QLabel())
         self.notes.setWordWrap(True)
-        self.notes.setStyleSheet(f"color: {WARNING_COLOUR};")
+        theme.tint(self.notes, f"color: {WARNING_COLOUR};")
         self.notes.hide()
         main.addWidget(self.notes)
         self._build_areas(main)
@@ -351,7 +352,7 @@ class ReferenceImportDialog(QDialog):
             self.summary.setText(self.tr("このファイルは取り込めない"))
             self.notes.setText("\n".join(self.data.problems[:20]) + (self.tr("\n他 {n} 件").format(n=len(self.data.problems) - 20)
                                                                     if len(self.data.problems) > 20 else ""))
-            self.notes.setStyleSheet(f"color: {COLOURS[ri.ERROR]};")
+            theme.tint(self.notes, f"color: {COLOURS[ri.ERROR]};")
             self.notes.show()
             self.status.setText("")
             return False
@@ -386,7 +387,7 @@ class ReferenceImportDialog(QDialog):
     def _show(self, plan: ri.ImportPlan) -> None:
         self.plan = plan
         self.summary.setText(plan.summary() + (self.tr("　一致しない地名 {n} つは地名なし").format(n=len(plan.unsettled)) if plan.unsettled else ""))
-        self.notes.setStyleSheet(f"color: {WARNING_COLOUR};")
+        theme.tint(self.notes, f"color: {WARNING_COLOUR};")
         self.notes.setText("\n".join(plan.notes))
         self.notes.setVisible(bool(plan.notes))
         n = len(plan.to_save)
@@ -477,7 +478,7 @@ class ReferenceImportDialog(QDialog):
                 lines.append(self.tr("保存できなかったもの（もう一度取り込めば続きから入る）:"))
                 lines += [self.tr("行 {n}: {m}").format(n=n, m=m) if n else m for n, m in result.failures[:10]]
             if lines:
-                self.notes.setStyleSheet(f"color: {COLOURS[ri.ERROR] if result.failures else WARNING_COLOUR};")
+                theme.tint(self.notes, f"color: {COLOURS[ri.ERROR] if result.failures else WARNING_COLOUR};")
                 self.notes.setText("\n".join(lines))
                 self.notes.show()
             self.import_button.setText(self.tr("取り込み"))

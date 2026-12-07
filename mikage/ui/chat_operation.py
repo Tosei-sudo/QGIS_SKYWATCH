@@ -28,6 +28,7 @@ from typing import Any, Callable, Optional, Protocol, Sequence
 from qgis.PyQt.QtCore import QDate
 from qgis.PyQt.QtWidgets import QComboBox, QDateEdit, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
+from . import theme
 from ..core import audit
 from ..core.catalog.api import kind_word, sensor_words_of
 from ..core.plan.api import kinds
@@ -208,7 +209,7 @@ class OperationCard(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 6, 8, 6)
         self.title = QLabel(self.tr("操作"))
-        self.title.setStyleSheet("QLabel { font-weight: 600; }")
+        theme.tint(self.title, "QLabel { font-weight: 600; }")
         layout.addWidget(self.title)
         self.state = QLabel()
         self.state.setWordWrap(True)
@@ -218,7 +219,7 @@ class OperationCard(QFrame):
         self.operation.setToolTip(self.tr("違っていれば別の操作を選ぶ（値は文から読み直す）"))
         self.operation.currentIndexChanged.connect(lambda _i: self._operation_chosen())
         self.how = QLabel()
-        self.how.setStyleSheet("QLabel { color: #2f6b2f; font-size: 11px; }")
+        theme.tint(self.how, "QLabel { color: #2f6b2f; font-size: 11px; }")
         self.operation_row, _ = _row(self.tr("操作"), self.operation, self.how)
         layout.addWidget(self.operation_row)
 
@@ -236,7 +237,7 @@ class OperationCard(QFrame):
         self.place.setPlaceholderText(self.tr("地名・緯度経度"))
         self.place.editingFinished.connect(self._place_edited)
         self.place_note = QLabel()
-        self.place_note.setStyleSheet("QLabel { font-size: 11px; color: #57534e; }")
+        theme.tint(self.place_note, "QLabel { font-size: 11px; color: #57534e; }")
         self.place_row, _ = _row(self.tr("場所"), self.place, self.place_note)
         self.satellites = QLineEdit()
         self.satellites.setMinimumWidth(240)
@@ -253,7 +254,7 @@ class OperationCard(QFrame):
             "当たるセンサーで検索（種別は衛星の一覧の種別から）。空はすべてのセンサー").format(k=names)))
         self.sensors_note = QLabel()
         self.sensors_note.setWordWrap(True)
-        self.sensors_note.setStyleSheet("QLabel { font-size: 11px; color: #57534e; }")
+        theme.tint(self.sensors_note, "QLabel { font-size: 11px; color: #57534e; }")
         # The sensors named on a line of their own, under the words.
         self.sensors_row = QWidget()
         lines = QVBoxLayout(self.sensors_row)
@@ -285,15 +286,15 @@ class OperationCard(QFrame):
 
         self.will = QLabel()
         self.will.setWordWrap(True)
-        self.will.setStyleSheet("QLabel { background: #f4f7fb; border-left: 3px solid #6a8fc8; padding: 6px; }")
+        theme.tint(self.will, "QLabel { background: #f4f7fb; border-left: 3px solid #6a8fc8; padding: 6px; }")
         layout.addWidget(self.will)
         self.caution = QLabel()
         self.caution.setWordWrap(True)
-        self.caution.setStyleSheet(WARN_STYLE)
+        theme.tint(self.caution, WARN_STYLE)
         layout.addWidget(self.caution)
         buttons = QHBoxLayout()
         self.timing = QLabel()
-        self.timing.setStyleSheet("QLabel { color: #777; font-size: 11px; }")
+        theme.tint(self.timing, "QLabel { color: #777; font-size: 11px; }")
         buttons.addWidget(self.timing, 1)
         self.cancel_button = QPushButton(self.tr("取消"))
         self.cancel_button.setToolTip(plain_tip(self.tr("この操作はしない（カードは残る）")))
@@ -323,7 +324,7 @@ class OperationCard(QFrame):
         self._text = text
         if reading is None:
             self.state.setText(problem or self.tr("合う操作が見つからず（下で選べば、文から値を読む）"))
-            self.state.setStyleSheet(PLAIN_STYLE)
+            theme.tint(self.state, PLAIN_STYLE)
             self.state.show()
             self.how.setText("")
         else:
@@ -456,7 +457,7 @@ class OperationCard(QFrame):
                 text += self.tr("。「{m}」は当たるセンサーなし").format(m="、".join(pick.missing))
         self.sensors_note.setText(text)
         self.sensors_note.setToolTip(plain_tip(tip) if tip else "")
-        self.sensors_note.setStyleSheet("QLabel { font-size: 11px; color: %s; }" % ("#b45309" if warn else "#57534e"))
+        theme.tint(self.sensors_note, "QLabel { font-size: 11px; color: %s; }" % ("#b45309" if warn else "#57534e"))
         if update:
             self._update_button()
 
@@ -586,7 +587,7 @@ class OperationCard(QFrame):
         except Exception as error:  # noqa: BLE001 (a screen that could not be opened: said, recorded, the card stays)
             audit.record("command", op.name, op.title, result="error", detail=detail, error=str(error))
             self.state.setText(self.tr("実行に失敗: {m}").format(m=error_text(error)))
-            self.state.setStyleSheet(WARN_STYLE)
+            theme.tint(self.state, WARN_STYLE)
             self.state.show()
             return False
         audit.record("command", op.name, op.title, detail=detail)
@@ -603,7 +604,7 @@ class OperationCard(QFrame):
     def _finish(self, said: str) -> None:
         self.finished = True
         self.state.setText(said)
-        self.state.setStyleSheet(PLAIN_STYLE)
+        theme.tint(self.state, PLAIN_STYLE)
         self.state.show()
         for w in (self.operation, *self.rows.values()):
             w.setEnabled(False)

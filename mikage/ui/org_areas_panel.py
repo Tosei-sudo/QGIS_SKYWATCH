@@ -43,6 +43,7 @@ from qgis.PyQt.QtWidgets import (
     QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
 from ..core.named_areas import (
@@ -283,7 +284,7 @@ class OrgAreasPanel(QWidget):
         kind_layout.setContentsMargins(0, 0, 0, 0)
         self.kind = QComboBox()
         self.kind_en = plain_label(QLabel())
-        self.kind_en.setStyleSheet("color: #6b7280")
+        theme.tint(self.kind_en, "color: #6b7280")
         self.kind_en.setToolTip(self.tr("種類（英語）。設定ファイルの英語名が保存で入る（なければ空）"))
         kind_layout.addWidget(self.kind, 1)
         kind_layout.addWidget(self.kind_en)
@@ -365,7 +366,7 @@ class OrgAreasPanel(QWidget):
         self.org_label.hide()
         actions = QHBoxLayout()
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         self.save_button = QPushButton(self.tr("保存"))
         self.save_button.setDefault(True)

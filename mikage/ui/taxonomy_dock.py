@@ -36,6 +36,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import LOCAL_LABEL, LocalPhotoStore, is_local_photo, photo_url
 from ..core.obs.api import (
     ALIAS_FIELD, SpecField, Taxon, activities_at, children_of, find, inherited_fields, kind_of, level_name, member_names, member_photos_at,
@@ -271,7 +272,7 @@ class TaxonomyDock(PluginDock):
         self.parts_layout.addWidget(self.parts_text)
         self.parts_note = QLabel()
         self.parts_note.setWordWrap(True)
-        self.parts_note.setStyleSheet("color: #57606a;")
+        theme.tint(self.parts_note, "color: #57606a;")
         self.parts_layout.addWidget(self.parts_note)
         row = QHBoxLayout()
         self.edit_plan_button = self._button(tr("平面図を作成…"), tr("ひな形（船・航空機・車両・建物）から平面図を描き、部品と状態を決める"),
@@ -404,7 +405,7 @@ class TaxonomyDock(PluginDock):
         self.member_tabs.addTab(basic, tr("基本"))
         self.member_note = QLabel()
         self.member_note.setWordWrap(True)
-        self.member_note.setStyleSheet("color: palette(placeholder-text);")
+        theme.tint(self.member_note, "color: palette(placeholder-text);")
         f.addRow(self.member_note)
         self.member_name_input = QLineEdit()
         self.member_name_input.setToolTip(tr("正式な名前（記録のモノの名前に入る）。変えると、古い名前を使った記録があれば古い名前を別名に残す"))

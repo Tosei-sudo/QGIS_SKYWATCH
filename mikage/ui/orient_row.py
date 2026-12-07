@@ -13,6 +13,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QSize, pyqtSignal
 from qgis.PyQt.QtWidgets import QLabel, QToolButton, QVBoxLayout, QWidget
 
+from . import theme
 from ..core.map_view import ORIENTATIONS
 from .flow_layout import FlowLayout
 from .map_orient import release_orienter, shared_orienter
@@ -70,7 +71,7 @@ class OrientRow(QWidget):
         v.addLayout(row)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #475569;")
+        theme.tint(self.note, "color: #475569;")
         self.note.hide()
         v.addWidget(self.note)
         self.orienter.turned.connect(self.show_way)

@@ -29,6 +29,7 @@ try:
 except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
+from . import theme
 from ..core.obs.api import (
     FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
     store_sets,
@@ -407,7 +408,7 @@ class ObservationDock(
         self.idle_note = plain_label(QLabel())
         self.idle_note.setWordWrap(True)
         self.idle_note.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.idle_note.setStyleSheet("QLabel { color: #57534e; padding: 6px 2px; }")
+        theme.tint(self.idle_note, "QLabel { color: #57534e; padding: 6px 2px; }")
         self.idle_note.hide()
         # Two tabs (tsudo 2026-12-01): 「記録」, what is done image by image; 「管理」, the rest (looking back, outputs, settings).
         self.tabs = QTabWidget()
@@ -620,7 +621,7 @@ class ObservationDock(
         self.quantity_input.textEdited.connect(lambda _t: self._render_form_tabs())
         self.quantity_label = QLabel(tr("数量"))
         self.quantity_hint = QLabel(tr("空欄は 1。まとめて 1 件で記録するときの数"))
-        self.quantity_hint.setStyleSheet("color: #6b7280;")
+        theme.tint(self.quantity_hint, "color: #6b7280;")
         # Wrapped: one line of it made the form (and the dock) wider than a narrow dock, its right edge cut off.
         self.quantity_hint.setWordWrap(True)
         self.quantity_row = QWidget()
@@ -685,7 +686,7 @@ class ObservationDock(
         self.measure_button.setMenu(measure_menu)
         self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力できる")))
         self.measure_hint.setWordWrap(True)
-        self.measure_hint.setStyleSheet("color: #6b7280;")
+        theme.tint(self.measure_hint, "color: #6b7280;")
         measure_line = QHBoxLayout()
         measure_line.setContentsMargins(0, 0, 0, 0)
         measure_line.addWidget(self.measure_button)
@@ -712,7 +713,7 @@ class ObservationDock(
         # What cannot be read (a number, a part's value): said under the tabs, whichever is open.
         self.measure_note = plain_label(QLabel())
         self.measure_note.setWordWrap(True)
-        self.measure_note.setStyleSheet("color: #b91c1c;")
+        theme.tint(self.measure_note, "color: #b91c1c;")
         self.measure_note.hide()
         form_box.addWidget(self.measure_note)
         actions = QHBoxLayout()
@@ -763,7 +764,7 @@ class ObservationDock(
         # 一時的なオフライン作業 (core/offline.py): said while this store's server cannot be reached.
         self.offline_note = QLabel()
         self.offline_note.setWordWrap(True)
-        self.offline_note.setStyleSheet("QLabel { background: #dbeafe; color: #1e3a8a; padding: 3px; }")
+        theme.tint(self.offline_note, "QLabel { background: #dbeafe; color: #1e3a8a; padding: 3px; }")
         self.offline_note.hide()
         b.addWidget(self.offline_note)
         offline = getattr(self.context, "offline", None)
@@ -776,7 +777,7 @@ class ObservationDock(
         # 送信待ち of this store (kept on this computer, core/offline.py): the records not saved and the work kept
         # offline, in the one list of the status bar: sent, opened in the form, or thrown away.
         self.drafts_button = QPushButton()
-        self.drafts_button.setStyleSheet("QPushButton { color: #b45309; font-weight: bold; }")
+        theme.tint(self.drafts_button, "QPushButton { color: #b45309; font-weight: bold; }")
         self.drafts_button.setToolTip(tr("まだ送っていない記録を一覧で表示（送信・修正・破棄）"))
         self.drafts_button.clicked.connect(lambda _on=False: self.open_drafts())
         self.drafts_button.hide()
@@ -790,7 +791,7 @@ class ObservationDock(
         row.setContentsMargins(0, 0, 0, 0)
         #: How many records the list shows (「この画像 4 件」, of how many when some are left out).
         self.count_label = plain_label(QLabel())
-        self.count_label.setStyleSheet("font-weight: bold;")
+        theme.tint(self.count_label, "font-weight: bold;")
         row.addWidget(self.count_label)
         # 大分類 (a root of the classification) the list shows.
         roots = QWidget()
@@ -917,7 +918,7 @@ class ObservationDock(
         # 可動部の推移 (2026-12-01): the thing's plan as its latest record says it, and its parts along its images
         # (shown when it has some).
         self.flow_parts_label = plain_label(QLabel())
-        self.flow_parts_label.setStyleSheet("font-weight: bold;")
+        theme.tint(self.flow_parts_label, "font-weight: bold;")
         self.flow_plan = PlanView(max_height=150, min_height=80)
         self.flow_plan.hide()
         self.flow_parts = PartsChart()
@@ -968,7 +969,7 @@ class ObservationDock(
         # 判読と矛盾: records of the thing read as another branch than the kind typed.
         self.identify_warning = plain_label(QLabel())
         self.identify_warning.setWordWrap(True)
-        self.identify_warning.setStyleSheet("color: #b45309;")
+        theme.tint(self.identify_warning, "color: #b45309;")
         self.identify_warning.hide()
         more.addRow(self.identify_warning)
         more.addRow(tr("同一のモノとして統合"), self.merge_select)

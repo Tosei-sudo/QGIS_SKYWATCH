@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (
     QListWidget, QListWidgetItem, QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import (
     PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, copied_part, new_part_id, plan_json,
 )
@@ -444,7 +445,7 @@ class PlanEditorDialog(QDialog):
         form.addRow(self.tr("数値"), number)
         self.part_note = plain_label(QLabel())
         self.part_note.setWordWrap(True)
-        self.part_note.setStyleSheet("color: #57606a;")
+        theme.tint(self.part_note, "color: #57606a;")
         form.addRow(self.part_note)
         side.addWidget(self.form_box)
         holder = QWidget()
@@ -456,10 +457,10 @@ class PlanEditorDialog(QDialog):
         hint = QLabel(self.tr("部品はドラッグで動かし、角のつまみで大きさ（回る部品は先端で長さと置いたときの向き）。"
                               "輪郭の角はドラッグ、辺のダブルクリックで角を足し、右クリックで消す。←↑→↓ で少し動かす"))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #57606a;")
+        theme.tint(hint, "color: #57606a;")
         layout.addWidget(hint)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c;")
+        theme.tint(self.problem, "color: #b91c1c;")
         self.problem.setWordWrap(True)
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

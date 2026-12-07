@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import building_3d as b3
 from ..core import building_shape as bs
 from ..core import buildings as bl
@@ -96,7 +97,7 @@ class Building3DWindow(QWidget):
         top = QVBoxLayout(self)
         self.banner = plain_label(QLabel())
         self.banner.setWordWrap(True)
-        self.banner.setStyleSheet("QLabel { background: #fff4df; color: #6b4300; padding: 6px 8px; border: 1px solid #f0d39a; }")
+        theme.tint(self.banner, "QLabel { background: #fff4df; color: #6b4300; padding: 6px 8px; border: 1px solid #f0d39a; }")
         self.banner.hide()
         top.addWidget(self.banner)
         body = QHBoxLayout()
@@ -118,7 +119,7 @@ class Building3DWindow(QWidget):
         hint = QLabel(self.tr("ドラッグ: 回転　ホイール: 拡大・縮小　右ドラッグ・Shift＋ドラッグ: 移動　"
                               "オレンジの丸と四角: ドラッグで変形　壁をダブルクリック: 開口部を追加"))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: palette(mid);")
+        theme.tint(hint, "color: palette(mid);")
         left.addWidget(hint)
         body.addLayout(left, 1)
 
@@ -157,7 +158,7 @@ class Building3DWindow(QWidget):
         form.addRow(self.tr("棟の高さ（m）"), self.ridge)
         self.shadow_button = QPushButton()
         self.shadow_button.setFlat(True)
-        self.shadow_button.setStyleSheet("QPushButton { text-align: left; color: palette(link); text-decoration: underline; }")
+        theme.tint(self.shadow_button, "QPushButton { text-align: left; color: palette(link); text-decoration: underline; }")
         self.shadow_button.clicked.connect(self.from_shadow)
         form.addRow("", self.shadow_button)
         self.eave = QDoubleSpinBox()
@@ -209,7 +210,7 @@ class Building3DWindow(QWidget):
         self.add_button.clicked.connect(lambda: self.add_opening(self.view.facing_edge(), 0.5))
         add_row.addWidget(self.add_button)
         self.opening_hint = QLabel()
-        self.opening_hint.setStyleSheet("color: palette(mid);")
+        theme.tint(self.opening_hint, "color: palette(mid);")
         add_row.addWidget(self.opening_hint, 1)
         ol.addLayout(add_row)
         fields.addWidget(openings, 1)
@@ -234,7 +235,7 @@ class Building3DWindow(QWidget):
         column.addWidget(self.status)
         self.notes = plain_label(QLabel())
         self.notes.setWordWrap(True)
-        self.notes.setStyleSheet("color: #b45309;")
+        theme.tint(self.notes, "color: #b45309;")
         column.addWidget(self.notes)
         buttons = QHBoxLayout()
         buttons.addStretch(1)

@@ -37,6 +37,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.request.api import FORM_DAYS, form_span, form_text
 from ..core.request.api import conditions_of, from_area, rings_moved
 from ..core.request.api import find_passes
@@ -438,7 +439,7 @@ class RequestForm(QDialog):
         self.systems.setPlaceholderText("、".join(known.get("systems", [])) or self.tr("先に試すシステム（カンマ区切り）"))
         cf.addRow(self.tr("優先するシステム"), self.systems)
         cond_note = QLabel(self.tr("空欄・指定なしは問わない"))
-        cond_note.setStyleSheet("color: palette(placeholder-text);")
+        theme.tint(cond_note, "color: palette(placeholder-text);")
         cf.insertRow(0, cond_note)
         cond_scroll = VerticalScroll()
         cond_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -526,7 +527,7 @@ class RequestForm(QDialog):
         layout.addLayout(people)
         layout.addStretch(1)
         self.message = plain_label(QLabel())
-        self.message.setStyleSheet("color: #b91c1c")
+        theme.tint(self.message, "color: #b91c1c")
         self.message.setWordWrap(True)
         outer.addWidget(self.message)
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -660,7 +661,7 @@ class RequestForm(QDialog):
         self.approval_label.setText("\n".join(lines))
         self.approval_label.setVisible(bool(lines))
         color = {REQUEST_PENDING: "#b45309", REQUEST_RETURNED: "#b91c1c", REQUEST_REJECTED: "#7f1d1d"}.get(r.status, "#374151")
-        self.approval_label.setStyleSheet(f"color: {color}")
+        theme.tint(self.approval_label, f"color: {color}")
 
     def show_records(self, records: list) -> None:
         """The log of this request (newest first), read after the form opened."""
@@ -1067,15 +1068,15 @@ class RequestForm(QDialog):
 
     def _mark(self, widget) -> None:
         if widget not in self._marked:
-            self._marked[widget] = widget.styleSheet()
+            self._marked[widget] = theme.written(widget)
             for w in (widget, *widget.findChildren(QWidget)):
                 w.installEventFilter(self._unmarker)
-        widget.setStyleSheet(f"{self._marked[widget]} {DRAFTED_STYLE}".strip())
+        theme.tint(widget, f"{self._marked[widget]} {DRAFTED_STYLE}".strip())
 
     def _unmark(self, widget) -> None:
         old = self._marked.pop(widget, None) if hasattr(self, "_marked") else None
         if old is not None:
-            widget.setStyleSheet(old)
+            theme.tint(widget, old)
             for w in (widget, *widget.findChildren(QWidget)):
                 w.removeEventFilter(self._unmarker)
 
@@ -1097,7 +1098,7 @@ class RequestForm(QDialog):
 
     def _show_chances(self, text: str, red: bool = False) -> None:
         self.chances_label.setText(text)
-        self.chances_label.setStyleSheet("color: #b91c1c" if red else "color: #4b5563")
+        theme.tint(self.chances_label, "color: #b91c1c" if red else "color: #4b5563")
         self.chances_label.setVisible(bool(text))
 
     def _count_chances(self) -> None:

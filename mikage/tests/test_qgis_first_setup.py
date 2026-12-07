@@ -163,3 +163,31 @@ def test_the_docks_stay_where_they_are_when_asked():
     # Only the docks of features the roles do not have went away (観測記録 is the observers').
     assert open_names(plugin) == [n for n in before if plugin.allows(plugin._dock_features.get(n, ""))]
     plugin.unload()
+
+
+def test_the_look_is_chosen_here(monkeypatch):
+    """「画面の見た目」 (tsudo 2026-12-08 「標準/スマートにしようか」): 標準 unless chosen; the open docks redrawn at once."""
+    from mikage.ui import theme
+
+    kept = {}
+    monkeypatch.setattr(theme, "qsettings", type("Kept", (), {
+        "pref": staticmethod(lambda name, default="": kept.get(name, default)),
+        "set_pref": staticmethod(lambda name, value: kept.__setitem__(name, value)),
+        "profile_folder": staticmethod(qsettings.profile_folder),
+    }))
+    plugin = start()
+    wait_for(lambda: plugin.setup_dialog is not None, ms=5000)
+    page = plugin.setup_dialog
+    assert [page.look.itemText(i) for i in range(page.look.count())] == ["標準", "スマート"]
+    assert page.look.currentData() == theme.STANDARD
+    page.look.setCurrentIndex(page.look.findData(theme.SMART))
+    page.accept()
+    APP.processEvents()
+    assert kept == {"look": "smart"} and theme.look() == theme.SMART
+    assert "QDockWidget::title" in plugin.docks["SatObsObservations"].styleSheet()
+    page = plugin.open_first_setup()
+    assert page.look.currentData() == theme.SMART
+    page.look.setCurrentIndex(page.look.findData(theme.STANDARD))
+    page.accept()
+    assert theme.look() == theme.STANDARD and plugin.docks["SatObsObservations"].styleSheet() == ""
+    plugin.unload()

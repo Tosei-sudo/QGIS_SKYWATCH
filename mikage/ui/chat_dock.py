@@ -39,6 +39,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import audit, chat, errors
 from ..core.analysis import cell_text, csv_text, tsv_text
 from ..core.text_command import BY_KEY, Operation, Reading, read, word_matches
@@ -80,7 +81,7 @@ class Said(QWidget):
         self.label = QLabel(text)
         self.label.setWordWrap(True)
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.label.setStyleSheet("QLabel { background: palette(alternate-base); border: 1px solid palette(mid); border-radius: 6px;"
+        theme.tint(self.label, "QLabel { background: palette(alternate-base); border: 1px solid palette(mid); border-radius: 6px;"
                                  " padding: 4px 8px; }")
         row.addWidget(self.label)
 
@@ -117,7 +118,7 @@ class AnswerCard(QFrame):
             how = self.tr("文: プログラム（生成 AI の文は使わなかった）")
         took = self.tr("{s:.0f} 秒").format(s=answer.seconds) if answer.seconds >= 1 else ""
         self.how = QLabel(" · ".join(x for x in (how, took) if x))
-        self.how.setStyleSheet(NOTE_STYLE)
+        theme.tint(self.how, NOTE_STYLE)
         lay.addWidget(self.how)
         self.table: Optional[QTableWidget] = None
         result = answer.result
@@ -143,7 +144,7 @@ class AnswerCard(QFrame):
             self.table = t
             if len(result.rows) > SHOWN_ROWS:
                 more = QLabel(self.tr("表示は先頭 {n:,} 行（全 {m:,} 行は CSV・コピー・データ分析で）").format(n=SHOWN_ROWS, m=len(result.rows)))
-                more.setStyleSheet(NOTE_STYLE)
+                theme.tint(more, NOTE_STYLE)
                 lay.addWidget(more)
         self.detail = QPlainTextEdit(answer.describe())
         self.detail.setReadOnly(True)
@@ -258,7 +259,7 @@ class ImagesCard(QFrame):
                 more = self.tr("新しい {k} 枚を表示（他は「カタログで表示」で）。").format(k=SHOWN_IMAGES) + more
             hint = QLabel(more)
             hint.setWordWrap(True)
-            hint.setStyleSheet(NOTE_STYLE)
+            theme.tint(hint, NOTE_STYLE)
             lay.addWidget(hint)
         flow = FlowLayout()
         #: 「カタログで見る」 for each catalog with images (one catalog: one button, even with none).
@@ -364,7 +365,7 @@ class ChatDock(PluginDock):
         self.body.addWidget(buttons)
         foot = QLabel(self.tr(FOOTNOTE))
         foot.setWordWrap(True)
-        foot.setStyleSheet(NOTE_STYLE)
+        theme.tint(foot, NOTE_STYLE)
         self.body.addWidget(foot)
         self._timer = QTimer(self)
         self._timer.setInterval(SHOW_MS)

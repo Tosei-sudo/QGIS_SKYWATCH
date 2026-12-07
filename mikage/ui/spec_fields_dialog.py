@@ -22,6 +22,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import FieldAt, SpecField, kind_of
 from .fit import fit_text
 
@@ -80,7 +81,7 @@ class SpecFieldsDialog(QDialog):
         if lacking:
             warn = QLabel(self.tr("{s}がないため、ここの項目は保存できない（管理者に連絡）").format(s=lacking))
             warn.setWordWrap(True)
-            warn.setStyleSheet("color: #b45309;")
+            theme.tint(warn, "color: #b45309;")
             layout.addWidget(warn)
         self.above_table: Optional[QTableWidget] = None
         if inherited is not None:

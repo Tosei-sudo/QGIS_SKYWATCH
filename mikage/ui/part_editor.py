@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import (
     PartDef, PartValue, Plan, angle_text, js_round, match_parts as match, part_changed, part_text as value_text, read_angle,
 )
@@ -45,13 +46,13 @@ class PartsEditor(QWidget):
         self.setObjectName("partsEditor")
         # Its own frame only (the selector keeps the inputs inside their own borders); drawn for a plain QWidget too.
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("QWidget#partsEditor { border: 1px solid #d0d7de; border-radius: 4px; }")
+        theme.tint(self, "QWidget#partsEditor { border: 1px solid #d0d7de; border-radius: 4px; }")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(6, 4, 6, 4)
         outer.setSpacing(3)
         head = QHBoxLayout()
         self.title = QLabel()
-        self.title.setStyleSheet("font-weight: bold;")
+        theme.tint(self.title, "font-weight: bold;")
         head.addWidget(self.title)
         head.addStretch(1)
         self.same_button = QPushButton(self.tr("前回と同じ"))
@@ -61,7 +62,7 @@ class PartsEditor(QWidget):
         outer.addLayout(head)
         # 「前回 11-28 から変わった 2」 on a line of its own (the form is narrow).
         self.changed_label = plain_label(QLabel())
-        self.changed_label.setStyleSheet("color: #cf222e;")
+        theme.tint(self.changed_label, "color: #cf222e;")
         self.changed_label.hide()
         outer.addWidget(self.changed_label)
         self.plan_view = PlanView(interactive=True)
@@ -91,7 +92,7 @@ class PartsEditor(QWidget):
         ar.addWidget(self.angle_input)
         ar.addWidget(QLabel("°"))
         self.angle_text = plain_label(QLabel())
-        self.angle_text.setStyleSheet("color: #57606a;")
+        theme.tint(self.angle_text, "color: #57606a;")
         ar.addWidget(self.angle_text, 1)
         cl.addWidget(self.angle_row)
         self.value_row = QWidget()
@@ -108,7 +109,7 @@ class PartsEditor(QWidget):
         vr.addStretch(1)
         cl.addWidget(self.value_row)
         self.before_label = plain_label(QLabel())
-        self.before_label.setStyleSheet("color: #57606a;")
+        theme.tint(self.before_label, "color: #57606a;")
         cl.addWidget(self.before_label)
         outer.addWidget(self.chosen_box)
         # Every part: 部品・今回・前回 (a row pressed chooses its part).
@@ -189,7 +190,7 @@ class PartsEditor(QWidget):
         v = self.current.get(d.id)
         self.chips.clear()
         name = QLabel(d.name)
-        name.setStyleSheet("font-weight: bold;")
+        theme.tint(name, "font-weight: bold;")
         self.chips.addWidget(name)
         state = v.state if v is not None else ""
         if d.states:

@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QTabWidget, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import Observation, PartDef, RecordQuery
 from ..core.obs.api import (
     PART_UNITS as UNITS, NowRow, PartBoard, angle_text, classes_with_parts, definitions_at, kind_of, local_time, now_table,
@@ -300,7 +301,7 @@ class PartsBoardDialog(QDialog):
         nl = QVBoxLayout(now)
         note = QLabel(self.tr("各モノの期間内の最後の記録。● は前の記録から変わった部品（ダブルクリックで記録を開く）"))
         note.setWordWrap(True)
-        note.setStyleSheet("color: #57606a;")
+        theme.tint(note, "color: #57606a;")
         nl.addWidget(note)
         self.now_grid = QTableWidget(0, 0)
         self.now_grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

@@ -30,6 +30,7 @@ from qgis.PyQt.QtWidgets import (
     QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.text_assist import (
     Draft, handover_draft, handover_messages, handover_topics, note_draft, note_messages, note_terms, sentence_limit, sentences_done,
 )
@@ -61,7 +62,7 @@ class ProposalPanel(QWidget):
         box.addWidget(self.label)
         self.warning = QLabel()
         self.warning.setWordWrap(True)
-        self.warning.setStyleSheet(WARN_STYLE)
+        theme.tint(self.warning, WARN_STYLE)
         box.addWidget(self.warning)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -83,7 +84,7 @@ class ProposalPanel(QWidget):
         self.draft = None
         shown = text.strip()
         self.label.setText(f"{stage} {shown}" if shown else stage)
-        self.label.setStyleSheet(WRITING_STYLE)
+        theme.tint(self.label, WRITING_STYLE)
         self.warning.hide()
         for b in (self.replace_button, self.append_button, self.close_button):
             b.hide()
@@ -94,7 +95,7 @@ class ProposalPanel(QWidget):
         self.draft = draft
         took = self.tr("（{s:.1f} 秒）").format(s=seconds) if seconds else ""
         self.label.setText(self.tr("案{took}: {text}").format(took=took, text=draft.text))
-        self.label.setStyleSheet(OFFER_STYLE)
+        theme.tint(self.label, OFFER_STYLE)
         warnings = draft.warnings
         self.warning.setText(self.tr("確認: ") + "。".join(warnings) if warnings else "")
         self.warning.setVisible(bool(warnings))
@@ -107,7 +108,7 @@ class ProposalPanel(QWidget):
     def say(self, text: str, notes: Sequence[str] = ()) -> None:
         self.draft = None
         self.label.setText(text)
-        self.label.setStyleSheet(PLAIN_STYLE)
+        theme.tint(self.label, PLAIN_STYLE)
         self.warning.setText("。".join(notes))
         self.warning.setVisible(bool(notes))
         for b in (self.replace_button, self.append_button, self.cancel_button):

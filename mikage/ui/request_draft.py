@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.named_areas import settings_for as named_area_settings
 from ..core.obs.api import load_named_areas, settings_for
 from ..core.request.api import ImagingRequest, jst_day
@@ -173,7 +174,7 @@ class DraftPanel(ProposalPanel):
         self.draft_value, self.editing = draft, editing
         took = self.tr("（{s:.1f} 秒）").format(s=seconds) if seconds >= 0.05 else ""
         self.label.setText(self.tr("案{took}: 入れる項目を選んで「欄に入力」").format(took=took))
-        self.label.setStyleSheet(OFFER_STYLE)
+        theme.tint(self.label, OFFER_STYLE)
         for key, _label in ITEMS:
             if key in draft.values:
                 check = QCheckBox(draft.text_of(key))
@@ -260,7 +261,7 @@ class RequestDraftRow(QObject):
         self.button.setEnabled(False)
         self.taken = QLabel()
         self.taken.setWordWrap(True)
-        self.taken.setStyleSheet(PLAIN_STYLE)
+        theme.tint(self.taken, PLAIN_STYLE)
         self.taken.hide()
         self.panel = DraftPanel()
         self.widget = QWidget()

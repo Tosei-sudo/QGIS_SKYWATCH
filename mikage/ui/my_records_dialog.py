@@ -36,6 +36,7 @@ from qgis.PyQt.QtWidgets import (
     QTabBar, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.obs.api import local_time
 from ..core.obs.api import (
     DEFAULT_DAYS, ImageRow, MineFilter, by_image, changed_by_other, is_mine, observer_names, root_of,
@@ -168,7 +169,7 @@ class MyRecordsDialog(QDialog):
         row.addWidget(self.summary, 1)
         for color, text in ((REPORTED_ROW, tr("通報済み")), (OTHERS_ROW, tr("他の人が変更")), (WAITING_ROW, tr("送信待ち"))):
             chip = QLabel(text)
-            chip.setStyleSheet(f"background: {color}; color: #1f2937; padding: 1px 6px; border-radius: 3px;")
+            theme.tint(chip, f"background: {color}; color: #1f2937; padding: 1px 6px; border-radius: 3px;")
             row.addWidget(chip)
         layout.addLayout(row)
 
@@ -209,7 +210,7 @@ class MyRecordsDialog(QDialog):
         layout.addLayout(row)
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("color: #555555;")
+        theme.tint(self.status, "color: #555555;")
         layout.addWidget(self.status)
         self._fill_who()
         self._chosen_changed()

@@ -22,6 +22,8 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QEvent, QObject, QSize
 from qgis.PyQt.QtWidgets import QFormLayout, QLayout, QScrollArea, QStyle, QWidget
 
+from . import theme
+
 #: The most of the screen's height a window is made tall for its rows (the rest is the user's to drag).
 SCREEN_SHARE = 0.95
 
@@ -64,8 +66,7 @@ class _TextFit(QObject):
 def fit_text(window: QWidget) -> QWidget:
     """The window (a dialog) never lower or narrower than its rows need; call once, before or after its layout is made."""
     window.installEventFilter(_TextFit(window))
-    from . import theme
-    theme.apply(window)
+    theme.apply(window)  # 画面の見た目（スマート）
     return window
 
 

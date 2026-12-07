@@ -40,6 +40,7 @@ from qgis.PyQt.QtWidgets import (
     QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.enhance.api import (
     auto_label, class_shares, color_classes, format_class_value, recolor, resize_classes, set_bound,
 )
@@ -230,7 +231,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
 
         self.lock_note = QLabel()
         self.lock_note.setWordWrap(True)
-        self.lock_note.setStyleSheet("color: #b45309;")
+        theme.tint(self.lock_note, "color: #b45309;")
         self.lock_note.hide()
         v.addWidget(self.lock_note)
         self.clear_button = QPushButton(self.tr("着色を解除"))

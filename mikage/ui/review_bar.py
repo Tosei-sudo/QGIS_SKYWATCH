@@ -129,7 +129,7 @@ class ReviewBar(QWidget):
             worst = BAD if BAD in counts else PART if PART in counts else GOOD if counts else ""
             style = f"color: {COLORS[worst]};" if worst else "color: #666;"
         self.label.setText(text)
-        self.label.setStyleSheet(theme.badge(style))
+        theme.tint(self.label, style, badge=True)
         self.label.setToolTip(plain_tip(tip))
         self.button.setEnabled(self.dialog is None)
 

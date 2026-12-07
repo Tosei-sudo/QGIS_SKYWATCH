@@ -74,13 +74,17 @@ def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> 
     """The style sheet of a button of `kind` (QPushButton, QToolButton) at `level`, `pad` pixels inside at the sides."""
     c = LEVELS[level]
     grey = (GREY_FILL, GREY_LINE, GREY_TEXT)
+    radius = 3
     from . import theme
-    if theme.is_dark():
-        t = theme.tokens()
-        grey = (t["raised"], t["divider"], t["disabled"])
-        if level == LIGHT:
-            c = {"normal": (t["card"], BLUE, t["accent_text"]), "hover": ("#1b2a47", BLUE, t["accent_text"]),
-                 "down": (t["selection"], BLUE, "#ffffff"), "focus": "#93b4ff"}
+    if theme.smart():
+        # 画面の見た目「スマート」: rounder, as its buttons; in a dark QGIS, the light level and the grey on the dark.
+        radius = 6
+        if theme.is_dark():
+            t = theme.tokens()
+            grey = (t["raised"], t["divider"], t["disabled"])
+            if level == LIGHT:
+                c = {"normal": (t["card"], BLUE, t["accent_text"]), "hover": (t["hover"], BLUE, t["accent_text"]),
+                     "down": (t["selection"], BLUE, "#ffffff"), "focus": t["accent_text"]}
 
     def part(state: str, colours: tuple) -> str:
         background, border, text = colours
@@ -89,7 +93,7 @@ def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> 
     background, border, text = c["normal"]
     # No room above and below: the height is QGIS's (the button's minimum height, see emphasize).
     rules = [
-        f"{kind} {{ background: {background}; border: {BORDER}px solid {border}; border-radius: 3px; color: {text};"
+        f"{kind} {{ background: {background}; border: {BORDER}px solid {border}; border-radius: {radius}px; color: {text};"
         f" font-weight: bold; padding: 0px {pad + (MENU_WIDTH if menu else 0)}px 0px {pad}px; }}",
         part(":hover", c["hover"]),
         part(":pressed", c["down"]),
@@ -100,7 +104,7 @@ def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> 
     if menu:
         rules += [
             f"{kind}::menu-button {{ border: none; border-left: {BORDER}px solid {border}; width: {MENU_WIDTH}px; }}",
-            f"{kind}::menu-button:disabled {{ border-left-color: {GREY_LINE}; }}",
+            f"{kind}::menu-button:disabled {{ border-left-color: {grey[1]}; }}",
         ]
     return "\n".join(rules)
 

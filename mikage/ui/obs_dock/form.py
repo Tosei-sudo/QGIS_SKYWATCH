@@ -12,6 +12,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
+from .. import theme
 from ...core.obs.api import (
     FormValues, local_time, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at,
@@ -821,4 +822,4 @@ class FormPart:
         value = self.confidence_select.currentData()
         level = next((c for c in (self.book.confidences() if self.book else []) if c.label == value), None)
         self.confidence_select.setToolTip(level.note or "" if level else "")
-        self.confidence_select.setStyleSheet(f"QComboBox {{ border-left: 4px solid {level.color}; }}" if level and level.color else "")
+        theme.tint(self.confidence_select, f"QComboBox {{ border-left: 4px solid {level.color}; }}" if level and level.color else "")

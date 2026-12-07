@@ -32,6 +32,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..core.training.api import (
     best_of, CHANGE, exam_taken, EXAM, Exercise, ITEM_NAMES, kind_text, MEASURE, MISSED, MISSED_BONUS, mistaken, Outcome,
     RIGHT, tries_of,
@@ -132,7 +133,7 @@ class ExerciseList(QDialog):
         top.addWidget(self.mine)
         top.addStretch(1)
         self.source = where = QLabel(source_text)
-        where.setStyleSheet("color: #555;")
+        theme.tint(where, "color: #555;")
         top.addWidget(where)
         box.addLayout(top)
         self.table = _table([self.tr("順"), self.tr("問題"), self.tr("種類"), self.tr("難易度"), self.tr("形式"), self.tr("制限時間"),
@@ -146,7 +147,7 @@ class ExerciseList(QDialog):
         self.detail.setTextFormat(Qt.TextFormat.RichText)
         self.detail.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.detail.setMinimumHeight(84)
-        self.detail.setStyleSheet("background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
+        theme.tint(self.detail, "background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
         box.addWidget(self.detail)
         row = QHBoxLayout()
         past = QPushButton(self.tr("結果の履歴…"))
@@ -257,7 +258,7 @@ class ExerciseBar(QWidget):
         box.setContentsMargins(14, 10, 14, 10)
         head = QHBoxLayout()
         kind = QLabel(f"判読の練習 · {exercise.type} · " + (f"<b style='color:{ORANGE}'>試験</b>" if exercise.exam else "練習"))
-        kind.setStyleSheet("color: #555;")
+        theme.tint(kind, "color: #555;")
         head.addWidget(kind, 1)
         self.time = QLabel()
         font = self.time.font()
@@ -278,7 +279,7 @@ class ExerciseBar(QWidget):
         box.addWidget(self.text)
         rules = QLabel(f"対象: {exercise.target_text()} ／ 採点: {exercise.rules_text()}")
         rules.setWordWrap(True)
-        rules.setStyleSheet("color: #555;")
+        theme.tint(rules, "color: #555;")
         box.addWidget(rules)
         self.state = QLabel()
         self.state.setWordWrap(True)
@@ -328,10 +329,10 @@ class ExerciseBar(QWidget):
     def show_time(self, seconds: float, left: Optional[float]) -> None:
         if left is None:
             self.time.setText(self.tr("経過 {t}").format(t=clock_text(seconds)))
-            self.time.setStyleSheet("color: #555;")
+            theme.tint(self.time, "color: #555;")
         else:
             self.time.setText(self.tr("残り {t}").format(t=clock_text(left)))
-            self.time.setStyleSheet(f"color: {BAD if left < 60 else '#333'};")
+            theme.tint(self.time, f"color: {BAD if left < 60 else '#333'};")
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         self.closed.emit()
@@ -388,7 +389,7 @@ class ReviewWindow(QWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 10)
         head = QLabel(f"判読の練習 <b>{e.order}. {e.title}</b>（{e.mode}）" if e.order else f"判読の練習 <b>{e.title}</b>（{e.mode}）")
-        head.setStyleSheet("color: #555;")
+        theme.tint(head, "color: #555;")
         box.addWidget(head)
         line = QHBoxLayout()
         self.score = QLabel(f"{outcome.score:g} 点")
@@ -415,7 +416,7 @@ class ReviewWindow(QWidget):
             bar.setValue(int(round(earned / possible * 1000)))
             bar.setTextVisible(False)
             bar.setFixedHeight(10)
-            bar.setStyleSheet(f"QProgressBar {{ background: #e5e7eb; border: none; border-radius: 5px; }}"
+            theme.tint(bar, f"QProgressBar {{ background: #e5e7eb; border: none; border-radius: 5px; }}"
                               f" QProgressBar::chunk {{ background: {BAR_COLORS.get(key, '#2563eb')}; border-radius: 5px; }}")
             grid.addWidget(bar, r, 1)
             grid.addWidget(QLabel(f"{earned:g} / {possible:g}"), r, 2)
@@ -456,24 +457,24 @@ class ReviewWindow(QWidget):
                                   + self.table.verticalHeader().defaultSectionSize() * shown)
         box.addWidget(self.table)
         explain = QFrame()
-        explain.setStyleSheet("QFrame { background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; }")
+        theme.tint(explain, "QFrame { background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; }")
         er = QHBoxLayout(explain)
         self.picture = QLabel()
         self.picture.setFixedSize(QSize(96, 72))
-        self.picture.setStyleSheet("border: none; background: #0f2233;")
+        theme.tint(self.picture, "border: none; background: #0f2233;")
         self.picture.setScaledContents(True)
         er.addWidget(self.picture)
         self.explanation = QLabel()
         self.explanation.setWordWrap(True)
         self.explanation.setTextFormat(Qt.TextFormat.RichText)
         self.explanation.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.explanation.setStyleSheet("border: none;")
+        theme.tint(self.explanation, "border: none;")
         self.explanation.setMinimumHeight(72)
         er.addWidget(self.explanation, 1)
         box.addWidget(explain)
         self.note = QLabel(note)
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #555;")
+        theme.tint(self.note, "color: #555;")
         self.note.setVisible(bool(note))
         box.addWidget(self.note)
         if not show:
@@ -485,7 +486,7 @@ class ReviewWindow(QWidget):
         row = QHBoxLayout()
         self.to_missed = QPushButton(self.tr("見落としへ移動"))
         self.to_missed.setFlat(True)
-        self.to_missed.setStyleSheet("QPushButton { color: #2563eb; text-decoration: underline; border: none; }")
+        theme.tint(self.to_missed, "QPushButton { color: #2563eb; text-decoration: underline; border: none; }")
         self.to_missed.setVisible(show and outcome.missed > 0)
         self.to_missed.clicked.connect(self.missed_pressed)
         row.addWidget(self.to_missed)
@@ -593,7 +594,7 @@ class MyResults(QDialog):
         self.pairs = QLabel(text)
         self.pairs.setWordWrap(True)
         self.pairs.setTextFormat(Qt.TextFormat.RichText)
-        self.pairs.setStyleSheet("background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
+        theme.tint(self.pairs, "background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
         box.addWidget(self.pairs)
         row = QHBoxLayout()
         row.addStretch(1)

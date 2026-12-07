@@ -46,6 +46,7 @@ from qgis.PyQt.QtWidgets import (
     QTableView,
 )
 
+from . import theme
 from ..core import audit, errors
 from ..core.catalog.api import CatalogConfig
 from ..core.esri import EsriError
@@ -736,7 +737,7 @@ class PlanFileDock(PluginDock):
             lines += [self.tr("使用時間 ") + t + (self.tr("　※残りわずか") if warn else "") for t, warn in texts]
             low = low or any(warn for _, warn in texts)
         self.quota_text.setText("\n".join(lines))
-        self.quota_text.setStyleSheet("color: #b45309;" if low else "")
+        theme.tint(self.quota_text, "color: #b45309;" if low else "")
         self.quota_text.setVisible(bool(self.quota_text.text()))
         if self.chosen is not None and not any(c is self.chosen for c in self.shown):
             self.chosen = None

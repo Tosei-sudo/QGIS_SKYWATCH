@@ -24,6 +24,7 @@ from qgis.PyQt.QtWidgets import (
     QSpinBox, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import reference_import as ri
 from ..core.named_areas import AREA_USES, USE_PLACE, OrgArea
 from ..core.shapes import circle_around
@@ -154,7 +155,7 @@ class NewAreaDialog(QDialog):
         form.addRow(self.tr("形"), shape)
         self.problem = plain_label(QLabel())
         self.problem.setWordWrap(True)
-        self.problem.setStyleSheet("color: #b91c1c;")
+        theme.tint(self.problem, "color: #b91c1c;")
         main.addWidget(self.problem)
         self.buttons = name_cancel(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)

@@ -29,6 +29,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..core.training.api import advice, Column, confusion, courses_of, grades, grades_csv, in_period, PERIODS
 from ..qgis_io.tasks import error_text
 from .exercise_screens import BAD, GOOD, GREY, minutes_text
@@ -98,7 +99,7 @@ class GradesDialog(QDialog):
         box.addLayout(top)
         self.note = QLabel(note)
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #555;")
+        theme.tint(self.note, "color: #555;")
         self.note.setVisible(bool(note))
         box.addWidget(self.note)
         self.grid = QTableWidget()
@@ -107,7 +108,7 @@ class GradesDialog(QDialog):
         self.grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         box.addWidget(self.grid, 3)
         self.summary = QLabel()
-        self.summary.setStyleSheet("color: #555;")
+        theme.tint(self.summary, "color: #555;")
         box.addWidget(self.summary)
         lower = QHBoxLayout()
         left = QVBoxLayout()
@@ -123,7 +124,7 @@ class GradesDialog(QDialog):
         self.advice.setWordWrap(True)
         self.advice.setTextFormat(Qt.TextFormat.RichText)
         self.advice.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.advice.setStyleSheet("background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
+        theme.tint(self.advice, "background: #f5f7fa; border: 1px solid #dde3ea; border-radius: 4px; padding: 8px;")
         right.addWidget(self.advice, 1)
         lower.addLayout(right, 2)
         box.addLayout(lower, 2)

@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from . import theme
 from ..core.obs.api import kind_of
 from ..core.obs.api import taxonomy_import as ti
 from ..qgis_io import taxonomy_import_io as tio
@@ -114,7 +115,7 @@ class TaxonomyImportDialog(QDialog):
         cl.addWidget(self.preview, 1)
         self.uses_note = plain_label(QLabel())
         self.uses_note.setWordWrap(True)
-        self.uses_note.setStyleSheet(f"color: {COLOURS[ti.REMOVED]};")
+        theme.tint(self.uses_note, f"color: {COLOURS[ti.REMOVED]};")
         cl.addWidget(self.uses_note)
         self.fill_down = QCheckBox(self.tr("左側の空欄は、上の行と同じ分類とみなす（Excel の結合セルや、同じ名前を省いた書き方）"))
         self.fill_down.setChecked(True)
@@ -166,7 +167,7 @@ class TaxonomyImportDialog(QDialog):
         self.tree.header().setStretchLastSection(True)
         rl.addWidget(self.tree, 2)
         self.errors_title = plain_label(QLabel(self.tr("除外する行")))
-        self.errors_title.setStyleSheet(f"color: {COLOURS[ti.REMOVED]}; font-weight: bold;")
+        theme.tint(self.errors_title, f"color: {COLOURS[ti.REMOVED]}; font-weight: bold;")
         rl.addWidget(self.errors_title)
         self.errors = QTableWidget(0, 2)
         self.errors.setHorizontalHeaderLabels([self.tr("行"), self.tr("理由")])
@@ -379,7 +380,7 @@ class TaxonomyImportDialog(QDialog):
     def _show(self, plan: ti.ImportPlan, request: ti.ImportRequest) -> None:
         self.plan, self.request = plan, request
         self.summary.setText(plan.summary())
-        self.summary.setStyleSheet("font-weight: bold;")
+        theme.tint(self.summary, "font-weight: bold;")
         self.try_button.setEnabled(True)
         self.import_button.setEnabled(plan.changed)
         if plan.changed:

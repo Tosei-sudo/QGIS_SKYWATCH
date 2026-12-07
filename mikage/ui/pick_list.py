@@ -30,6 +30,8 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import theme
+
 #: The list's rows shown at once (more scroll).
 ROWS_SHOWN = 14
 
@@ -106,7 +108,7 @@ class PickList(QFrame):
         self.view.itemClicked.connect(lambda row, _col: self._pick(row))
         layout.addWidget(self.view)
         self.count = QLabel()
-        self.count.setStyleSheet("color: #6b7280;")
+        theme.tint(self.count, "color: #6b7280;")
         layout.addWidget(self.count)
         self._narrow("")
 

@@ -27,6 +27,7 @@ from qgis.PyQt.QtWidgets import (
     QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.plan.api import plain
 from ..core.plan.api import (
     DIRECTIONS, ONGOING, OVERDUE, PLANNED, RECOVERED, Outage, check_outage, delete_outages, load_outages, new_id, save_outage,
@@ -162,7 +163,7 @@ class OutageForm(QDialog):
         notes.addRow(self.tr("メモ"), self.note)
         layout.addLayout(notes)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

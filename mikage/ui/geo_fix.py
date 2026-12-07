@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.geo_fix import MAX_POINTS, GeoFix, TiePoint, compass, kind_name
 from ..qgis_io import geo_fix_io, map_tools
 from ..qgis_io.geo_fix_keeper import FixKeeper, image_key
@@ -126,7 +127,7 @@ class GeoFixPanel(QDialog):
         layout.addWidget(self.image)
         self.saved = QLabel()
         self.saved.setWordWrap(True)
-        self.saved.setStyleSheet("color: #475569")
+        theme.tint(self.saved, "color: #475569")
         layout.addWidget(self.saved)
         # The terrain.
         self.terrain = QCheckBox(tr("地形（DEM）で補正"))
@@ -134,7 +135,7 @@ class GeoFixPanel(QDialog):
         layout.addWidget(self.terrain)
         self.dem = QLabel()
         self.dem.setWordWrap(True)
-        self.dem.setStyleSheet("color: #475569")
+        theme.tint(self.dem, "color: #475569")
         layout.addWidget(self.dem)
         self.look = QLabel()
         self.look.setWordWrap(True)

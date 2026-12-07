@@ -84,7 +84,7 @@ class AssignmentBar(QWidget):
         # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
         # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
         self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.check_assignment(self.holder()))
-        self.check_button.setStyleSheet(CHECK_STYLE)
+        theme.tint(self.check_button, CHECK_STYLE)
         self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
         self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了もできる）"))
         self.check_only_action.triggered.connect(lambda _on=False: self.check_only())
@@ -429,7 +429,7 @@ class AssignmentBar(QWidget):
             text = self.tr("分担: {who} さんが担当中（{s}）。重複作業に注意").format(who=x.assignee or self.tr("（名前なし）"), s=x.status)
             style = "color: #e65100; font-weight: bold;"
         self.label.setText(text)
-        self.label.setStyleSheet(theme.badge(style))
+        theme.tint(self.label, style, badge=True)
         busy = self._writing is not None or self.claiming is not None
         self.take_button.setVisible(image is not None and x is None)
         self.take_button.setText(self.tr("共同担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))

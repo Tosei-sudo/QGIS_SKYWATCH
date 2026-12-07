@@ -46,6 +46,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..core.obs.api import kind_of, RecordQuery
 from ..core.training.api import (
     answers_from_records, CHANGE, CHANGES, check, copied, DEFAULT_SCORING, Draft, DraftAnswer, EXAM, exercise_of_draft, FIND, IDENTIFY,
@@ -149,7 +150,7 @@ class ExerciseManager(QDialog):
         box.addWidget(self.table, 1)
         self.status = QLabel()
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("color: #555;")
+        theme.tint(self.status, "color: #555;")
         box.addWidget(self.status)
         row = QHBoxLayout()
         self.new_button = QPushButton(self.tr("新規…"))
@@ -211,7 +212,7 @@ class ExerciseManager(QDialog):
 
     def say(self, text: str, color: str = "#555") -> None:
         self.status.setText(text)
-        self.status.setStyleSheet(f"color: {color};")
+        theme.tint(self.status, f"color: {color};")
 
     def _with_current(self, emit: Callable[[str], None]) -> None:
         d = self.current()
@@ -286,7 +287,7 @@ class ExerciseEditor(QDialog):
         self.kind.addItems(list(TYPES))
         kind_row.addWidget(self.kind)
         self.kind_hint = QLabel()
-        self.kind_hint.setStyleSheet("color: #555;")
+        theme.tint(self.kind_hint, "color: #555;")
         self.kind_hint.setWordWrap(True)
         kind_row.addWidget(self.kind_hint, 1)
         left.addRow(self.tr("種類"), kind_row)
@@ -400,7 +401,7 @@ class ExerciseEditor(QDialog):
         rules_box.addStretch(1)
         note = QLabel(self.tr("この問題だけ変えるときに入力。空欄は組織の決まり（薄い字）で採点"))
         note.setWordWrap(True)
-        note.setStyleSheet("color: #555;")
+        theme.tint(note, "color: #555;")
         form.addRow(note)
         self.rule_edits: dict[str, QLineEdit] = {}
         for key, words, unit in SCORING_ROWS:
@@ -448,7 +449,7 @@ class ExerciseEditor(QDialog):
         box.addWidget(self.status)
         row = QHBoxLayout()
         self.saved_label = QLabel()
-        self.saved_label.setStyleSheet("color: #555;")
+        theme.tint(self.saved_label, "color: #555;")
         row.addWidget(self.saved_label)
         row.addStretch(1)
         self.try_button = QPushButton(self.tr("練習モードで試行"))

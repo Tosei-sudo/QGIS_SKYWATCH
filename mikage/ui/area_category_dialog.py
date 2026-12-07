@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from . import theme
 from ..core.named_areas import AreaCategory, category_counts, category_order_changes, category_tree, check_category, descendants
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
@@ -83,10 +84,10 @@ class AreaCategoryForm(QDialog):
         form.addRow(self.tr("メモ"), self.note)
         self.renamed = plain_label(QLabel())
         self.renamed.setWordWrap(True)
-        self.renamed.setStyleSheet("color: #b45309")
+        theme.tint(self.renamed, "color: #b45309")
         layout.addWidget(self.renamed)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

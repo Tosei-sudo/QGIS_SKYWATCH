@@ -18,6 +18,8 @@ from qgis.PyQt.QtWidgets import (
     QStyle, QStyledItemDelegate, QStyleOptionToolButton, QTableWidget, QToolButton, QToolTip,
 )
 
+from . import theme
+
 #: A pressed toggle (「流れ」): as the tool buttons were styled.
 CHECKED_STYLE = "QToolButton:checked { background: #dbeafe; border: 1px solid #2563eb; color: #1e3a8a; font-weight: bold; }"
 
@@ -61,7 +63,7 @@ class RowButtons(QObject):
             if checked is not None:
                 look.setCheckable(True)
                 look.setChecked(checked)
-                look.setStyleSheet(CHECKED_STYLE)
+                theme.tint(look, CHECKED_STYLE)
             look.hide()
             self._looks[checked] = look
         self._sizes: dict[tuple, QSize] = {}
