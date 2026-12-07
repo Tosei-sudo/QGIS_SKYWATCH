@@ -28,7 +28,7 @@ import math
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Any, Callable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from ..esri import ConflictError, EsriClient, EsriError
 from ..shapes import esri_rings
@@ -318,17 +318,20 @@ def follow_areas(client: EsriClient, store: RequestStoreConfig, token: Optional[
     return FollowRun([saved.get(r.id, r) for r in requests], result, stamp)
 
 
-def follow_area(client: EsriClient, store: RequestStoreConfig, token: Optional[str], settings: Any, area_id: str, now: float,
-                area_token: Optional[str] = None, cancelled: Optional[Callable[[], bool]] = None) -> FollowResult:
-    """An area saved in MIKAGE: its requests follow its shape at once (the 対象外 logged too)."""
+def follow_area(client: EsriClient, store: RequestStoreConfig, token: Optional[str], settings: Any, area_id: Union[str, Iterable[str]],
+                now: float, area_token: Optional[str] = None, cancelled: Optional[Callable[[], bool]] = None) -> FollowResult:
+    """
+    An area saved in MIKAGE (or several: 共有の関心地域の取り込み): its
+    requests follow its shape at once (the 対象外 logged too).
+    """
     from ..named_areas import areas_by_id
 
-    key = _key(area_id)
-    requests = [r for r in load_requests(client, store, token, cancelled) if _key(r.named_area_id) == key]
+    keys = {_key(area_id)} if isinstance(area_id, str) else {_key(i) for i in area_id if i}
+    requests = [r for r in load_requests(client, store, token, cancelled) if _key(r.named_area_id) in keys]
     if not requests:
         return FollowResult()
-    areas = areas_by_id(client, settings, {key}, area_token, cancelled)
-    return apply_follows(client, store, token, follows(requests, areas, {key}), now, log_skips=True,
+    areas = areas_by_id(client, settings, keys, area_token, cancelled)
+    return apply_follows(client, store, token, follows(requests, areas, keys), now, log_skips=True,
                          cancelled=cancelled or (lambda: False))
 
 

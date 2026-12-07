@@ -531,9 +531,10 @@ class RequestDock(PluginDock):
             return self.tr("地域「{name}」の形が変わった（次の「計算」か、共有の関心地域で地域を保存した時に合わせる）").format(name=f.area_name)
         return f.reason if f.action in (FOLLOW_SKIP, FOLLOW_CHANGED) else ""
 
-    def follow_area(self, area_id: str, then: Optional[Callable[[object], None]] = None, show: bool = True) -> bool:
+    def follow_area(self, area_id, then: Optional[Callable[[object], None]] = None, show: bool = True) -> bool:
         """
-        An area saved in 共有の関心地域 with a new shape: its requests (of the
+        An area saved in 共有の関心地域 with a new shape (`area_id`: its
+        管理番号, or a list of them: 取り込み): its requests (of the
         store chosen) take it at once (有効・停止 ones following it; logged),
         the list read again and what was done shown (`show`); `then(result)`
         once done (core/request/area_follow.FollowResult). False when there is

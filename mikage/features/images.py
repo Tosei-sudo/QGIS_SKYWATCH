@@ -211,6 +211,9 @@ class Images(Feature):
         # 基礎情報 (2026-12-01): the named areas and their categories (also those of 建物's 用途) from the menu too.
         shared = self.entry("shared_areas", "地名・共有の関心地域", self.open_shared_areas, name="SatObsSharedAreas")
         shared.setToolTip(tr("地名と共有の関心地域の一覧と編集（関心地域・地点の「共有」タブ）"))
+        imports = self.entry("shared_areas_import", "地名・共有の関心地域の取り込み…", self.import_shared_areas, name="SatObsSharedAreasImport")
+        imports.setToolTip(tr("ファイル（Shapefile・GeoJSON・KML・GeoPackage など）やプロジェクトのレイヤーの地物から、"
+                              "地名・共有の関心地域をまとめて追加・更新（「共有」タブの「その他 ▸ 取り込み…」と同じ）"))
         lists = self.entry("area_lists", "管理番号リスト…", self.open_area_lists, name="SatObsAreaLists")
         lists.setToolTip(tr("地名・共有の関心地域の管理番号のリストの作成と編集（画像カタログの範囲「管理番号リスト」で検索）"))
         categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
@@ -221,6 +224,15 @@ class Images(Feature):
         dock = self.docks.get("SatObsInterests")
         if dock is not None:
             dock.show_shared()
+
+    def import_shared_areas(self) -> None:
+        """基礎情報 ▸ 地名・共有の関心地域の取り込み…: the 「共有」 tab in front and its 「取り込み…」 window (tsudo 2026-12-07)."""
+        dock = self.docks.get("SatObsInterests")
+        if dock is None or not dock.show_shared() or dock.org.settings is None:
+            self.iface.messageBar().pushWarning(tr("地名・共有の関心地域の取り込み"), tr(
+                "共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
+            return
+        dock.org.open_import()
 
     def open_area_lists(self, list_id=None):
         """The window 「管理番号リスト」 (`list_id` chosen), or why it cannot open in the message bar."""

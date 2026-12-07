@@ -140,8 +140,8 @@ class RequestsPort(Protocol):
     def request_from_outline(self, name: str, rings: list, note: str = "") -> Any:
         """Its form opened with a new request over an outline (建物's 「この建物で依頼…」), the dock in front."""
 
-    def follow_area(self, area_id: str, then: Optional[Callable[[Any], Any]] = None, show: bool = True) -> bool:
-        """An area saved with a new shape: its requests take it at once, what was done shown (地域の形に合わせる)."""
+    def follow_area(self, area_id: Any, then: Optional[Callable[[Any], Any]] = None, show: bool = True) -> bool:
+        """An area saved with a new shape (or a list of 管理番号): its requests take it at once, what was done shown (地域の形に合わせる)."""
 
     def reload(self, then=None, failed=None) -> None: ...
 

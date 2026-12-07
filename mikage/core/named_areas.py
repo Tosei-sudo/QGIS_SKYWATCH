@@ -376,6 +376,8 @@ class AreaList:
     countries: list[tuple[str, str]] = field(default_factory=list)
     #: Whether the layer takes edits (a FeatureServer).
     editable: bool = True
+    #: The text attributes' lengths (attribute name → characters; the 取り込み says what is too long).
+    lengths: dict[str, int] = field(default_factory=dict)
 
     def missing(self, fields: dict[str, str], roles: Sequence[str]) -> list[str]:
         """The attribute names of `roles` the layer lacks."""
@@ -533,7 +535,7 @@ def load_areas(client: EsriClient, settings: NamedAreaSettings, tokens: Optional
             a.rings = shapes.get(a.oid, [])
     areas.sort(key=area_sort_key)
     out = AreaList(areas=areas, fields=set(info.field_types), oid_field=oid,
-                   editable=bool(re.search(r"/FeatureServer/\d+/?$", source.url, re.IGNORECASE)))
+                   editable=bool(re.search(r"/FeatureServer/\d+/?$", source.url, re.IGNORECASE)), lengths=dict(info.field_lengths))
     if settings.categories is not None:
         try:
             out.categories = load_categories(client, settings.categories, tokens.get("categories"), cancelled)
@@ -604,6 +606,13 @@ def _values(area: OrgArea, source: EsriSource, types: dict[str, str], lengths: d
             v = v[:lengths[name]]
         out[name] = fit_value(v, types[name])
     return out
+
+
+def field_values(area: OrgArea, roles: Iterable[str], source: EsriSource, types: dict[str, str],
+                 lengths: dict[str, int]) -> dict[str, Any]:
+    """The attributes of `roles` only, as `save_area` writes them (取り込み・一括編集: what was not changed is not written)."""
+    names = {source.fields[r] for r in roles if r in source.fields}
+    return {k: v for k, v in _values(area, source, types, lengths).items() if k in names}
 
 
 def ids_in_use(client: EsriClient, source: EsriSource, token: Optional[str] = None) -> list[tuple[int, str]]:

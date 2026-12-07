@@ -19,6 +19,10 @@ before. 「地図に表示」 keeps the areas of interest as the layer 「共有
 種類 is picked from the settings' `namedAreas.kinds` (tsudo 2026-12-05), its
 English shown beside it and written on saving; 「種類の英語名をそろえる（n 件）…」
 writes it on the rows whose English differs (the list's English changed later).
+「取り込み…」 (ui/area_import_dialog.py) adds and updates areas from a file or a
+layer; 「一括編集（n 件）…」 (ui/area_bulk_dialog.py) sets items on the chosen
+areas (a category's row: the areas under it), 「元に戻す」 right after
+(tsudo 2026-12-07).
 
 The chosen areas are selected on 「共有の関心地域」 and the form's shape drawn
 only while the tab is in view (tsudo 2026-12-05 「選択が残る」): the other tab
@@ -78,6 +82,8 @@ USE_TIPS = {USE_PLACE: "地名だけ（通報・観測記録の場所の名前�
             USE_BOTH: "地名にも関心地域にも使う"}
 #: The vertex tool's copy of the shape (taken back into the form).
 EDIT_LAYER = "mikage/orgAreaEditing"
+#: A category's row in the list (カテゴリー別): its category's id (casefolded; "" for （カテゴリーなし）).
+CATEGORY_ROLE = Qt.ItemDataRole.UserRole + 1
 #: The form's rows on its tab 「詳細」 (the rest on 「基本」).
 DETAIL_ROLES = frozenset({"alias", "id", "parent", "ownerGroup", "priority", "color", "active", "nameEn", "note"})
 
@@ -123,6 +129,11 @@ class OrgAreasPanel(QWidget):
         self._picked_name = ""
         self._picked_count = 0
         self.dialog = None
+        #: 「取り込み…」's window (one, kept while open) and what the last 一括編集 did (「元に戻す」).
+        self.import_dialog = None
+        self.bulk_dialog = None
+        self.bulk_result = None
+        self._bulk_running = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -136,7 +147,7 @@ class OrgAreasPanel(QWidget):
         self.search.textChanged.connect(lambda _t: self.render())
         self.reload_button = QPushButton(self.tr("最新を取得"))
         self.reload_button.setToolTip(self.tr("地名のレイヤーとカテゴリーの最新を取得（他の PC や ArcGIS Pro での変更も）"))
-        self.reload_button.clicked.connect(lambda: self.book.load())
+        self.reload_button.clicked.connect(lambda: (self._forget_bulk(), self.book.load()))
         top.addWidget(self.search, 1)
         top.addWidget(self.reload_button)
         layout.addLayout(top)
@@ -176,6 +187,10 @@ class OrgAreasPanel(QWidget):
             ("new", self.tr("新しい地域"), self.tr("地図に多角形を描いて新しい共有の関心地域。クリックで頂点、ダブルクリックか右クリックで確定、Esc でやり直し"),
              self._new_mode, True),
             ("selection", self.tr("選択した地物から"), self.tr("作業中のレイヤーで選んだ面の地物の形から新しく作成"), self.from_selection, False),
+            ("import", self.tr("取り込み…"), self.tr("ファイル（Shapefile・GeoJSON・KML・GeoPackage など）やプロジェクトのレイヤーの地物から、"
+                                                  "地域をまとめて追加・更新（管理番号が同じ地域を更新）"), self.open_import, False),
+            ("bulk", self.tr("一括編集…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数。カテゴリーの行はその下の地域すべて）の"
+                                                 "カテゴリー・種類・国などをまとめて変更"), self.open_bulk, False),
             ("request", self.tr("撮像依頼…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）の撮像依頼を作成。名前・範囲・チーム・"
                                                      "優先度は地域のもの。地域の形が直されたら依頼の範囲も合わせる"), self.make_requests, False),
             ("lists", self.tr("管理番号リストに追加…"), self.tr("選んだ地域（Ctrl・Shift + クリックで複数）を管理番号リストに追加"
@@ -201,20 +216,29 @@ class OrgAreasPanel(QWidget):
         # 「新しい地域」「範囲へ移動」 on the row, the rest in 「その他 ▾」 and the list's right-click
         # (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
-                                    ("selection", None, "request", "lists", None, "map", "categories", "number", "kindEn")])
-        for key in ("new", "zoom"):
+                                    ("selection", "import", None, "request", "lists", None, "map", "categories", "number", "kindEn")])
+        # 「一括編集…」 on the row while several areas are chosen (tsudo 2026-12-07).
+        for key in ("new", "zoom", "bulk"):
             flow.addWidget(self.buttons[key])
         flow.addWidget(self.more.button)
-        self.more.add_to(self.tree, [self.buttons["zoom"]])
+        self.more.add_to(self.tree, [self.buttons["zoom"], self.buttons["bulk"]])
         holder = QWidget()
         holder.setLayout(flow)
         layout.addWidget(holder)
 
         self._build_form()
         layout.addWidget(self.form)
+        status_row = QHBoxLayout()
         self.status = plain_label(QLabel())
         self.status.setWordWrap(True)
-        layout.addWidget(self.status)
+        status_row.addWidget(self.status, 1)
+        # 「元に戻す」 of the last 一括編集 (until the next save, 一括編集 or 最新を取得).
+        self.bulk_undo_button = QPushButton(self.tr("元に戻す"))
+        self.bulk_undo_button.setToolTip(self.tr("直前の一括編集の前の値に戻す"))
+        self.bulk_undo_button.clicked.connect(lambda: self.bulk_undo())
+        self.bulk_undo_button.hide()
+        status_row.addWidget(self.bulk_undo_button, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(status_row)
 
         self.draw_tool = DrawTool(self.canvas, self._drawn)
         # 「部分を消す」: a click on the part.
@@ -732,6 +756,7 @@ class OrgAreasPanel(QWidget):
         # form, so its row comes back chosen; tsudo 2026-12-05 「選択が残る」: the form and the map kept it, the list not).
         self._chosen_keys = [k for k in self._chosen_keys if book.find(k) is not None]
         keep = set(self._marked())
+        keep_categories = {it.data(0, CATEGORY_ROLE) for it in self.tree.selectedItems() if it.data(0, CATEGORY_ROLE) is not None}
         self._fill_countries()
         show, way, country = self.show_select.currentData(), self.way_select.currentData(), self.country_select.currentData() or ""
         self.shown = [a for a in book.areas or [] if self._wanted(a, show, country)]
@@ -813,8 +838,8 @@ class OrgAreasPanel(QWidget):
                 if not counts.get(k):
                     continue
                 node = QTreeWidgetItem([f"{c.name}（{counts[k]}）"])
+                node.setData(0, CATEGORY_ROLE, k)
                 node.setFont(0, bold)
-                node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 if c.color:
                     node.setIcon(0, _swatch(QColor(c.color)))
                 p = parents.get(k, "")
@@ -823,11 +848,13 @@ class OrgAreasPanel(QWidget):
             for k, node in nodes.items():  # the categories under a category first, then its areas
                 for a, below in by.get(k, []):
                     add_with_below(node, a, below)
+                node.setSelected(k in keep_categories)
             if by.get(""):
                 node = QTreeWidgetItem([self.tr("（カテゴリーなし）（{n}）").format(n=sum(1 + len(b) for _a, b in by[""]))])
+                node.setData(0, CATEGORY_ROLE, "")
                 node.setFont(0, bold)
-                node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 self.tree.addTopLevelItem(node)
+                node.setSelected("" in keep_categories)
                 for a, below in by[""]:
                     add_with_below(node, a, below)
             self.tree.expandAll()
@@ -867,7 +894,16 @@ class OrgAreasPanel(QWidget):
         for key in ("new", "selection"):
             self.buttons[key].setVisible(editing or not ready)
             self.buttons[key].setEnabled(editing and idle)
-        self.buttons["zoom"].setEnabled(bool(chosen) or (self.draft is not None and self.draft.has_shape))
+        targets = len(self.bulk_targets())
+        self.buttons["zoom"].setEnabled(bool(targets) or (self.draft is not None and self.draft.has_shape))
+        self.buttons["import"].setVisible(editing or not ready)
+        self.buttons["import"].setEnabled(editing and idle)
+        targets = targets if editing else 0
+        self.buttons["bulk"].setVisible(editing and targets >= 2)
+        self.buttons["bulk"].setText(self.tr("一括編集（{n} 件）…").format(n=targets))
+        self.buttons["bulk"].setEnabled(idle and not self._bulk_running and not self._editing_vertices())
+        self.bulk_undo_button.setVisible(self.bulk_result is not None)
+        self.bulk_undo_button.setEnabled(not self._bulk_running)
         port = self.requests()
         self.buttons["request"].setVisible(port is not None and port.store is not None)
         self.buttons["request"].setEnabled(bool(chosen) and idle)
@@ -1011,6 +1047,180 @@ class OrgAreasPanel(QWidget):
             return None
         return port.requests_from_areas(chosen)
 
+    # ---- 取り込み・一括編集 (tsudo 2026-12-07) ----------------------------------------------------------
+
+    def open_import(self) -> None:
+        """「取り込み…」: the window (one, kept while open; its lists as read now), once the rows are read."""
+        if self.settings is None:
+            return
+        if self.book.list is None:
+            self.say(self.tr("取得中…"))
+            self.book.when_read(self.open_import)
+            return
+        from .area_import_dialog import AreaImportDialog
+
+        d = self.import_dialog
+        if d is None or sip.isdeleted(d):
+            d = self.import_dialog = AreaImportDialog(self, self.window())
+        if not d.isVisible():
+            d.reset()
+        d.show()
+        d.raise_()
+        d.activateWindow()
+
+    def imported(self, result) -> None:
+        """A 取り込み saved (the rows read again): said, the areas chosen, the requests of the areas whose shape changed made to follow."""
+        self._forget_bulk()
+        text = result.text()
+        self.saved_text = text
+        if not self._changed() and not self._editing_vertices():
+            self.choose_keys([a.key for a in result.added + result.updated])
+        self.render()
+        self._follow(result.moved, text)
+
+    def import_undone(self, result) -> None:
+        """「今回の取り込みを取り消し」 done: said, the requests of the areas whose shape went back made to follow again."""
+        self._forget_bulk()
+        text = self.tr("今回の取り込みを取り消した")
+        self.saved_text = text
+        self.render()
+        self._follow(result.moved, text)
+
+    def _follow(self, ids, text: str) -> None:
+        """地域の形に合わせる: the requests linked to these areas (管理番号) follow their shapes; said after `text`."""
+        port = self.requests()
+        if ids and port is not None and getattr(port, "store", None) is not None:
+            port.follow_area(list(ids), lambda result: self._followed(text, result))
+
+    def choose_keys(self, keys) -> None:
+        """These areas chosen in the list (those shown), as a person would."""
+        self.tree.blockSignals(True)
+        self.tree.clearSelection()
+        first = None
+        for key in keys:
+            it = self._items.get(key)
+            if it is not None:
+                it.setSelected(True)
+                first = first or it
+        self.tree.blockSignals(False)
+        if first is not None:
+            self.tree.scrollToItem(first)
+        self._chosen_changed()
+
+    def bulk_targets(self) -> list[OrgArea]:
+        """The areas 一括編集 changes: those chosen, and every area under a category's row chosen (shown ones), each once."""
+        out: list[OrgArea] = []
+        seen: set[str] = set()
+
+        def add(item: QTreeWidgetItem, under: bool) -> None:
+            key = item.data(0, Qt.ItemDataRole.UserRole)
+            a = self.book.find(key) if key else None
+            if a is not None and a.key not in seen:
+                seen.add(a.key)
+                out.append(a)
+            if under:
+                for i in range(item.childCount()):
+                    add(item.child(i), True)
+
+        for item in self.tree.selectedItems():
+            add(item, not item.data(0, Qt.ItemDataRole.UserRole))
+        return out
+
+    def open_bulk(self) -> None:
+        """「一括編集（n 件）…」: what to set on the areas asked for, then confirmed and saved."""
+        from ..core.area_bulk import ITEMS as BULK_ITEMS
+        from .area_bulk_dialog import AreaBulkDialog
+
+        s, lst, targets = self.settings, self.book.list, self.bulk_targets()
+        if s is None or lst is None or len(targets) < 2 or self._bulk_running or self._saving:
+            return
+        roles = [r for r, _l in BULK_ITEMS if r in s.areas.fields and s.areas.fields[r] in lst.fields]
+        d = AreaBulkDialog(len(targets), roles, kinds=s.kind_names(), categories=self.book.categories, countries=self.book.countries,
+                           from_shape=s.countries is not None, areas=self.book.areas or [], teams=self.group_names or None, parent=self)
+        self.bulk_dialog = d
+        d.accepted.connect(lambda: self.bulk_edit(d.change(), targets, value_text=d.value_text))
+        d.finished.connect(lambda _r: setattr(self, "bulk_dialog", None))
+        d.open()
+
+    def bulk_edit(self, change, targets=None, ask: bool = True, value_text=None) -> bool:
+        """The change set on the areas (the chosen ones when not given), after a confirmation with what happens."""
+        from ..core.area_bulk import describe
+
+        targets = list(targets) if targets is not None else self.bulk_targets()
+        if not targets or not change.roles() or self._bulk_running or self._saving:
+            return False
+        lines = describe(change, value_text or (lambda _r, v: str(v)))
+        warnings = []
+        if change.values.get("active") is False:
+            stopping = [a for a in targets if a.active]
+            links = self.links()
+            linked = sum(links_of(links, a.id).active for a in stopping if a.id) if links is not None else 0
+            if stopping:
+                warnings.append(self.tr("停止する {n} 件は関心地域・地名のどちらにも使わなくなる").format(n=len(stopping)) + (
+                    self.tr("（つながる有効な撮像依頼 {r} 件はそのまま。止めるかは担当が決める）").format(r=linked) if linked else ""))
+        use = change.values.get("use")
+        if use == USE_INTEREST:
+            n = sum(1 for a in targets if a.use != USE_INTEREST and a.is_place)
+            if n:
+                warnings.append(self.tr("{n} 件が地名でなくなる（通報・観測記録の場所の名前に使わない）").format(n=n))
+        elif use == USE_PLACE:
+            n = sum(1 for a in targets if a.use != USE_PLACE and a.is_interest)
+            if n:
+                warnings.append(self.tr("{n} 件が関心地域でなくなる（新着画像のカードと地図に出ない）").format(n=n))
+        text = (self.tr("選んだ {n} 件の地域を変更する。").format(n=len(targets)) + "\n" + "\n".join("・" + t for t in lines)
+                + ("\n\n" + "\n".join("⚠ " + w for w in warnings) if warnings else "")
+                + "\n\n" + self.tr("直後なら「元に戻す」で戻せる"))
+        if ask and not ask_no(self, self.tr("共有の関心地域の一括編集"), text, yes=self.tr("変更")):
+            return False
+        self._forget_bulk()
+        self._bulk_running = True
+        self.say(self.tr("一括編集中…"))
+        self._update_buttons()
+
+        def done(result) -> None:
+            self._bulk_running = False
+            self.bulk_result = result if result.saved else None
+            self.saved_text = result.text()
+            self.render()
+
+        def failed(message: str) -> None:
+            self._bulk_running = False
+            self.say(self.tr("一括編集に失敗: {m}").format(m=message))
+            self._update_buttons()
+
+        self.book.bulk_edit(targets, change, done, failed)
+        return True
+
+    def bulk_undo(self) -> bool:
+        """「元に戻す」: the last 一括編集's items as each area had them."""
+        result = self.bulk_result
+        if result is None or self._bulk_running:
+            return False
+        self.bulk_result = None
+        self._bulk_running = True
+        self.say(self.tr("元に戻しています…"))
+        self._update_buttons()
+
+        def done(undone) -> None:
+            self._bulk_running = False
+            self.saved_text = undone.text(undo=True)
+            self.render()
+
+        def failed(message: str) -> None:
+            self._bulk_running = False
+            self.bulk_result = result
+            self.say(self.tr("元に戻せない: {m}").format(m=message))
+            self._update_buttons()
+
+        self.book.bulk_undo(result, done, failed)
+        return True
+
+    def _forget_bulk(self) -> None:
+        """The last 一括編集 no longer undone (another save, 一括編集, 取り込み or 最新を取得 since)."""
+        if self.bulk_result is not None:
+            self.bulk_result = None
+            self._update_buttons()
+
     # ---- saving --------------------------------------------------------------------------------
 
     def save(self) -> None:
@@ -1037,6 +1247,7 @@ class OrgAreasPanel(QWidget):
             elif on_basic:
                 self.form_tabs.setCurrentIndex(0)
             return
+        self._forget_bulk()
         self._saving = True
         self.say(self.tr("保存中…"))
         self._update_buttons()
@@ -1432,10 +1643,11 @@ class OrgAreasPanel(QWidget):
     # ---- moving, the map -----------------------------------------------------------------------
 
     def zoom(self) -> None:
-        areas = self.chosen() or ([self.draft] if self.draft is not None else [])
+        """「範囲へ移動」: the chosen areas (a category's row: the areas under it), else the form's shape."""
+        areas = self.bulk_targets() or ([self.draft] if self.draft is not None else [])
         missing = [a for a in areas if not a.has_shape and a.oid is not None]
         if missing:
-            self.book.shape(missing[0], lambda _a: self.zoom(), lambda m: self.say(self.tr("形を取得できない: {m}").format(m=m)))
+            self.book.shapes(missing, lambda _a: self.zoom(), lambda m: self.say(self.tr("形を取得できない: {m}").format(m=m)))
             return
         box = box_of(self.book, areas) if areas and areas[0] is not self.draft else (
             geometry_of(self.draft).boundingBox() if self.draft is not None and self.draft.has_shape else None)
