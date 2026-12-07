@@ -14,6 +14,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
+from . import theme
 from ..core.image_reviews import BAD, COLORS, GOOD, PART, ImageReview, counts_of, lines_of, load_reviews, summary_text
 from ..qgis_io.reviews_io import footprint_of
 from ..qgis_io.tasks import run_task
@@ -128,7 +129,7 @@ class ReviewBar(QWidget):
             worst = BAD if BAD in counts else PART if PART in counts else GOOD if counts else ""
             style = f"color: {COLORS[worst]};" if worst else "color: #666;"
         self.label.setText(text)
-        self.label.setStyleSheet(style)
+        self.label.setStyleSheet(theme.badge(style))
         self.label.setToolTip(plain_tip(tip))
         self.button.setEnabled(self.dialog is None)
 

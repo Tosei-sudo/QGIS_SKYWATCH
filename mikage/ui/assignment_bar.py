@@ -24,6 +24,7 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
+from . import theme
 from ..core import edit_stamp
 from ..core.obs.api import AssignmentRepository
 from ..core.obs.api import (
@@ -428,7 +429,7 @@ class AssignmentBar(QWidget):
             text = self.tr("分担: {who} さんが担当中（{s}）。重複作業に注意").format(who=x.assignee or self.tr("（名前なし）"), s=x.status)
             style = "color: #e65100; font-weight: bold;"
         self.label.setText(text)
-        self.label.setStyleSheet(style)
+        self.label.setStyleSheet(theme.badge(style))
         busy = self._writing is not None or self.claiming is not None
         self.take_button.setVisible(image is not None and x is None)
         self.take_button.setText(self.tr("共同担当") if self.shared and image is not None and holders_of(self.items, image.id) else self.tr("この画像を担当"))

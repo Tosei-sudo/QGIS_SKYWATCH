@@ -124,11 +124,12 @@ class PluginDock(QDockWidget):
     def __init__(self, object_name: str, title: str, context: PluginContext, open_settings: Callable[[], None], parent: QWidget | None = None):
         super().__init__(title, parent)
         self.setObjectName(object_name)
+        theme.apply_dock(self)
         self.context = context
         self.open_settings = open_settings
         self.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
         body = QWidget()
-        theme.apply(body, body=True)
+        theme.apply(body, body=True, area=theme.area_of(object_name))
         self.body = QVBoxLayout(body)
         scroll = QScrollArea()
         scroll.setObjectName(object_name + "Scroll")

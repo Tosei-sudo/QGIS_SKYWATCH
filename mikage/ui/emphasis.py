@@ -79,7 +79,7 @@ def style_sheet(level: str, kind: str, pad: int = PAD_H, menu: bool = False) -> 
         t = theme.tokens()
         grey = (t["raised"], t["divider"], t["disabled"])
         if level == LIGHT:
-            c = {"normal": (t["field"], BLUE, t["accent_text"]), "hover": ("#1b2a47", BLUE, t["accent_text"]),
+            c = {"normal": (t["card"], BLUE, t["accent_text"]), "hover": ("#1b2a47", BLUE, t["accent_text"]),
                  "down": (t["selection"], BLUE, "#ffffff"), "focus": "#93b4ff"}
 
     def part(state: str, colours: tuple) -> str:
