@@ -30,6 +30,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from ..qgis_io.tasks import error_text
 from .fit import fit_text
 
@@ -203,10 +204,10 @@ class GuideWindow(QWidget):
         box.setContentsMargins(14, 10, 14, 10)
         head = QHBoxLayout()
         self.course = QLabel()
-        self.course.setStyleSheet("color: #555;")
+        theme.tint(self.course, "color: #555;")
         head.addWidget(self.course, 1)
         self.count = QLabel()
-        self.count.setStyleSheet("color: #555;")
+        theme.tint(self.count, "color: #555;")
         head.addWidget(self.count)
         box.addLayout(head)
         self.title = QLabel()
@@ -584,7 +585,7 @@ class CourseList(QDialog):
         box.addWidget(self.tree, 1)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
-        self.summary.setStyleSheet("color: #555;")
+        theme.tint(self.summary, "color: #555;")
         box.addWidget(self.summary)
         buttons = QDialogButtonBox()
         self.go_on = buttons.addButton(self.tr("開始"), QDialogButtonBox.ButtonRole.AcceptRole)

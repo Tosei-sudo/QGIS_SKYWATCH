@@ -32,6 +32,7 @@ from qgis.PyQt.QtWidgets import (
     QLineEdit, QPushButton, QSizePolicy, QSpinBox, QTableView, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.plan.api import PlanOptions, PlanTarget, attach, leave_out, squint_text, squint_title, squinting
 from ..core.plan.api import (
     SIGHT_TEMPLATES, SightBox, asks_of, compass, depth_text, is_box, overlap_text, pass_time, sight_pass, sight_search, swung,
@@ -490,7 +491,7 @@ class SightDock(PluginDock):
         # (the warning of a closed opening under the window, on 基本 where the passes are)
         self.closed_label = QLabel()
         self.closed_label.setWordWrap(True)
-        self.closed_label.setStyleSheet("color: #b91c1c;")
+        theme.tint(self.closed_label, "color: #b91c1c;")
         self.closed_label.hide()
         openings.addWidget(places)
 

@@ -12,6 +12,7 @@ from typing import Callable, Optional
 
 from qgis.PyQt.QtWidgets import QToolButton
 
+from . import theme
 from ..core.esri import EsriError
 from ..core.named_areas import settings_for
 from ..core.reference_info import ReferenceInfo, local_text, near_image
@@ -39,7 +40,7 @@ class ReferenceLine(QToolButton):
         #: The 「参考情報」 dock (set by the plugin): where the infos are listed.
         self.references: Optional[Callable[[], object]] = None
         self.setAutoRaise(True)
-        self.setStyleSheet("QToolButton { color: #1565c0; }")
+        theme.tint(self, "QToolButton { color: #1565c0; }")
         self.clicked.connect(lambda _on=False: self.open())
         self.setVisible(False)
 

@@ -27,6 +27,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from . import theme
 from .fit import fit_text
 
 #: The band's colours: amber, as a warning that is not an error.
@@ -55,12 +56,12 @@ class TrainingBand(QFrame):
         self.cover = cover
         self._removed = False
         self.setObjectName(BAND_NAME)
-        self.setStyleSheet(f"#{BAND_NAME} {{ background: {AMBER_BG}; border-bottom: 2px solid {AMBER}; }}"
+        theme.tint(self, f"#{BAND_NAME} {{ background: {AMBER_BG}; border-bottom: 2px solid {AMBER}; }}"
                            f" #{BAND_NAME} QLabel {{ color: {AMBER_TEXT}; }}")
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 4, 8, 4)
         mark = QLabel(self.tr("練習モード"))
-        mark.setStyleSheet(f"background: {AMBER}; color: white; font-weight: bold; padding: 2px 8px; border-radius: 3px;")
+        theme.tint(mark, f"background: {AMBER}; color: white; font-weight: bold; padding: 2px 8px; border-radius: 3px;")
         row.addWidget(mark)
         self.text = QLabel(text)
         self.text.setMinimumWidth(10)
@@ -68,7 +69,7 @@ class TrainingBand(QFrame):
         self.buttons: dict[str, QPushButton] = {}
         for label, run in buttons:
             b = QPushButton(label)
-            b.setStyleSheet(f"QPushButton {{ background: white; border: 1px solid #d6b26b; border-radius: 3px; padding: 2px 10px; color: {AMBER_TEXT}; }}"
+            theme.tint(b, f"QPushButton {{ background: white; border: 1px solid #d6b26b; border-radius: 3px; padding: 2px 10px; color: {AMBER_TEXT}; }}"
                             " QPushButton:hover { background: #fffbeb; }")
             b.clicked.connect(lambda _on=False, run=run: run())
             row.addWidget(b)
@@ -121,7 +122,7 @@ def status_mark() -> QLabel:
     mark = QLabel(" 練習モード ")
     mark.setObjectName(STATUS_NAME)
     mark.setToolTip("練習用のデータで動作中。本番には書き込まない")
-    mark.setStyleSheet(f"background: {AMBER}; color: white; font-weight: bold; padding: 1px 6px; border-radius: 3px;")
+    theme.tint(mark, f"background: {AMBER}; color: white; font-weight: bold; padding: 1px 6px; border-radius: 3px;")
     return mark
 
 
@@ -239,7 +240,7 @@ class PracticeMail(QDialog):
         box = QVBoxLayout(self)
         note = QLabel(self.tr("練習モードなのでメールソフトは開かない。本番では、この内容のメールをメールソフトで作成"))
         note.setWordWrap(True)
-        note.setStyleSheet(f"background: {AMBER_BG}; color: {AMBER_TEXT}; padding: 6px; border-radius: 3px;")
+        theme.tint(note, f"background: {AMBER_BG}; color: {AMBER_TEXT}; padding: 6px; border-radius: 3px;")
         box.addWidget(note)
         form = QFormLayout()
         for label, value in ((self.tr("宛先"), ", ".join(to)), (self.tr("CC"), ", ".join(cc)), (self.tr("BCC"), ", ".join(bcc)),

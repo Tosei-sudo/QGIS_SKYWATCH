@@ -17,6 +17,7 @@ from typing import Callable, Optional, Sequence
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
+from . import theme
 from ..core.obs.api import children_of, kind_of, level_name, path_of
 from .flow_layout import FlowLayout, show_now
 from .pick_list import SearchCombo
@@ -91,7 +92,7 @@ def level_line() -> QFrame:
     line.setFrameShape(QFrame.Shape.HLine)
     line.setFrameShadow(QFrame.Shadow.Plain)
     line.setFixedHeight(1)
-    line.setStyleSheet("QFrame { border: none; background: palette(mid); }")
+    theme.tint(line, "QFrame { border: none; background: palette(mid); }")
     return line
 
 

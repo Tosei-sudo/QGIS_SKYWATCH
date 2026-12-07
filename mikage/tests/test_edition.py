@@ -9,8 +9,9 @@ import re
 from mikage.core import edition
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-#: Where QgsSettings may be made: the plugin's keys (qsettings.py) and QGIS's own keys (raster_speed.py, 地図の描画を速くする設定).
-SETTINGS_MAKERS = {os.path.join("qgis_io", "qsettings.py"), os.path.join("qgis_io", "raster_speed.py")}
+#: Where QgsSettings may be made: the plugin's keys (qsettings.py) and QGIS's own keys (raster_speed.py, 地図の描画を速くする設定;
+#: ui/theme.py, QGIS の UI テーマ: 画面の見た目「スマート」 follows a dark one).
+SETTINGS_MAKERS = {os.path.join("qgis_io", "qsettings.py"), os.path.join("qgis_io", "raster_speed.py"), os.path.join("ui", "theme.py")}
 
 
 def _sources():

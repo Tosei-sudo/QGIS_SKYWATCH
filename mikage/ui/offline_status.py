@@ -18,6 +18,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox, QToolButton, QWidget
 
+from . import theme
 from ..core import audit
 from ..core.obs.api import OutboxDrafts
 from ..core.offline import KINDS, OfflineWork, UploadReport
@@ -200,18 +201,18 @@ class OfflineController(QObject):
         slow = self._slow_text if not down else ""
         if down:
             self.button.setText(tr("⚠ オフライン作業中") + (tr("（送信待ち {n} 件）").format(n=total) if total else ""))
-            self.button.setStyleSheet("QToolButton { color: #b45309; font-weight: bold; }")
+            theme.tint(self.button, "QToolButton { color: #b45309; font-weight: bold; }")
             since = _when(work.since())
             self.button.setToolTip(tr("つながらないため、最後に取得した内容で作業中{since}。"
                                       "\n変更は送信待ちとして保管し、つながったら送信を確認\n{why}").format(
                 since=tr("（{t} から）").format(t=since) if since else "", why="\n".join(work.reasons())))
         elif total:
             self.button.setText(tr("送信待ち {n} 件").format(n=total) + (f"・{slow}" if slow else ""))
-            self.button.setStyleSheet("QToolButton { color: #b45309; }")
+            theme.tint(self.button, "QToolButton { color: #b45309; }")
             self.button.setToolTip(tr("まだ送っていない変更あり。クリックで一覧・送信・破棄") + (f"\n{slow_tip()}" if slow else ""))
         elif slow:
             self.button.setText(slow)
-            self.button.setStyleSheet("QToolButton { color: #a16207; }")
+            theme.tint(self.button, "QToolButton { color: #a16207; }")
             self.button.setToolTip(slow_tip())
         else:
             self.button.setText("")

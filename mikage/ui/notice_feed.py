@@ -44,6 +44,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.catalog.api import CatalogConfig
 from ..core.catalog.api import time_text
 from ..core.catalog.api import cell_text, list_columns, record_of
@@ -265,11 +266,11 @@ class NoticeCard(QFrame):
         self.title.setFont(font)
         head.addWidget(self.title, 1)
         self.badge = QLabel(self.tr("未読"))
-        self.badge.setStyleSheet(f"color:white; background:{UNREAD}; border-radius:3px; padding:1px 6px;")
+        theme.tint(self.badge, f"color:white; background:{UNREAD}; border-radius:3px; padding:1px 6px;")
         head.addWidget(self.badge)
         self.found = QLabel()
         self.found.setTextFormat(Qt.TextFormat.PlainText)
-        self.found.setStyleSheet("color: palette(mid);")
+        theme.tint(self.found, "color: palette(mid);")
         head.addWidget(self.found)
         body.addLayout(head)
 
@@ -366,7 +367,7 @@ class NoticeCard(QFrame):
                               if notice.earlier else "")
         unread = not notice.read
         self.badge.setVisible(unread)
-        self.mark.setStyleSheet(f"background:{UNREAD if unread else 'transparent'};")
+        theme.tint(self.mark, f"background:{UNREAD if unread else 'transparent'};")
         files = catalog is None or catalog.image_files
         self.buttons["open"].setVisible(not plan and files)
         self.buttons["record"].setVisible(not plan and not files)

@@ -68,6 +68,9 @@ KERNEL = (
     # The plugin's map tools taking the map and giving it back (never to another of the plugin's turned off).
     "qgis_io.map_tools",
     "ui.fit", "ui.flow_layout", "ui.wheel_guard",
+    # 画面の見た目 (標準・スマート): every dock and window drawn in the person's look (ui.fit makes each dialog take it), its
+    # much used buttons (ui.emphasis), the person's choice kept with the plugin's keys (qgis_io.qsettings).
+    "ui.theme", "ui.emphasis", "qgis_io.qsettings",
 )
 
 #: Private names that are public by convention (namedtuple's, Qt's).

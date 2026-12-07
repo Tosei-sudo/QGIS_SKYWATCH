@@ -30,6 +30,7 @@ from typing import Any, Callable, Optional
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
+from .. import theme
 from ...core.obs.api import OrgScope, classes_up, find, org_scope, orgs_with_classes, path_of
 from ...core.organizations import CLASS, MEMBER, OBSERVATION, THING
 from .. import last_inputs
@@ -134,7 +135,7 @@ class OrganizationPart:
         self.org_filter_clear.setToolTip(self.tr("組織での絞り込みを解除"))
         self.org_filter_clear.clicked.connect(lambda: self.set_org_filter(""))
         self.org_filter_note = QLabel()
-        self.org_filter_note.setStyleSheet("color: #6b7280;")
+        theme.tint(self.org_filter_note, "color: #6b7280;")
         line.addWidget(self.org_filter_select, 1)
         line.addWidget(self.org_filter_clear)
         line.addWidget(self.org_filter_note)

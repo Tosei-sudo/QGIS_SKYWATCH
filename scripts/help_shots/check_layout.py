@@ -4,6 +4,7 @@ or cut off, in a real QGIS on a virtual screen against the Esri mock
 (scripts/mock_esri), as make_shots.py does for the help's pictures.
 
     python3.12 scripts/help_shots/check_layout.py --out フォルダ [--widths 440,300] [--parts docks,dialogs,forms,feed] [--only 名前,…]
+        [--font 12] [--look smart] [--dark]
 
 Writes a picture of each dock (each tab, at each width) and window, and
 problems.json (what mikage/tests/layout_probe.py found) to the folder.
@@ -33,6 +34,8 @@ def main() -> int:
     parser.add_argument("--parts", default="docks,dialogs,forms,feed,filled", help="見るもの（docks・dialogs・forms・feed・filled）")
     parser.add_argument("--only", default="", help="このドック名・メニュー項目だけ（カンマ区切り）")
     parser.add_argument("--font", type=float, default=0, help="QGIS の文字の大きさ（pt、0 は既定）")
+    parser.add_argument("--look", choices=("standard", "smart"), default="standard", help="画面の見た目（標準・スマート、ui/theme.py）")
+    parser.add_argument("--dark", action="store_true", help="QGIS の暗いテーマ（Night Mapping）で")
     parser.add_argument("--keep", action="store_true", help="一時フォルダを消さない")
     args = parser.parse_args()
 
@@ -61,12 +64,17 @@ def main() -> int:
             f.write(text.replace('"_aiResultSources":', '"aiResultSources":', 1))
         profiles = os.path.join(work, "profiles")
         profile(profiles, config)
+        ini = os.path.join(profiles, "profiles", "default", "QGIS", "QGIS3.ini")
+        with open(ini, encoding="utf-8") as f:
+            text = f.read()
         if args.font:
-            ini = os.path.join(profiles, "profiles", "default", "QGIS", "QGIS3.ini")
-            with open(ini, encoding="utf-8") as f:
-                text = f.read()
-            with open(ini, "w", encoding="utf-8") as f:
-                f.write(text.replace("[qgis]\n", f"[qgis]\nfontPointSize={args.font}\n", 1))
+            text = text.replace("[qgis]\n", f"[qgis]\nfontPointSize={args.font}\n", 1)
+        if args.look != "standard":
+            text = text.replace("[mikage]\n", f"[mikage]\nlook={args.look}\n", 1)
+        if args.dark:
+            text += "\n[UI]\nUITheme=Night Mapping\n"
+        with open(ini, "w", encoding="utf-8") as f:
+            f.write(text)
         env.update(SHOTS=out, WORK=work, WIDTHS=args.widths, PARTS=args.parts, ONLY=args.only)
         start = os.path.join(work, "start.py")
         with open(start, "w", encoding="utf-8") as f:

@@ -8,7 +8,8 @@ may set for themselves:
 
 * how the docks open: joined to the main window (as tabs) or each in its own
   window (floating, tsudo's wish);
-* the recorder's name, the clicks a record takes, the cursor position's notation.
+* the recorder's name, the clicks a record takes, the cursor position's notation, the look of the
+  plugin's screens (標準 / スマート, ui/theme.py).
 
 The same page is in the menu (「担当と個人設定…」) to choose again.
 
@@ -30,6 +31,7 @@ from ..core import roles as role_list
 from ..core.coords import NOTATIONS
 from ..qgis_io import qsettings, roles_io, settings
 from ..qgis_io.prefs import observations as obs_prefs
+from . import theme
 from .dock_layouts import DockLayoutStore, apply as apply_layout, float_docks, merged
 from .docks import CANCEL
 from .fit import fit_text
@@ -220,6 +222,14 @@ class FirstSetupDialog(QDialog):
 
         self.notation.setCurrentIndex(max(0, self.notation.findData(cursor_notation())))
         form.addRow(tr("カーソル位置の表記"), self.notation)
+        # 画面の見た目 (tsudo 2026-12-08 「標準/スマートにしようか」): 標準 unless chosen.
+        self.look = QComboBox()
+        for id_, label in theme.LOOKS:
+            self.look.addItem(tr(label), id_)
+        self.look.setCurrentIndex(max(0, self.look.findData(theme.look())))
+        self.look.setToolTip(tr("このプラグインのドックと画面の見た目。標準: これまでどおり。スマート: 見出しを紺に、"
+                                "一覧や入力欄を白いカードにした見た目。QGIS の暗いテーマにも合わせる。QGIS の画面は変えない"))
+        form.addRow(tr("画面の見た目"), self.look)
         # 生成 AI (tsudo 2026-11-21: 「生成AIの機能はオプトインにしよう」): off until turned on here.
         self.ai = QCheckBox(tr("使う（文章の手伝い・ミカゲと話す。この PC で動く生成 AI）"))
         self.ai.setChecked(text_assist is not None and text_assist.enabled)
@@ -291,7 +301,7 @@ class FirstSetupDialog(QDialog):
         super().accept()
 
     def save(self) -> None:
-        """Keeps the choices and applies them: the docks, the recorder, the clicks and the notation."""
+        """Keeps the choices and applies them: the docks, the recorder, the clicks, the notation and the look."""
         names = self.chosen_roles()
         floating = self.floating.isChecked()
         was_floating = docks_floating()
@@ -331,4 +341,5 @@ class FirstSetupDialog(QDialog):
             from .coordinate_box import set_cursor_notation
 
             set_cursor_notation(notation)
+        theme.set_look(self.look.currentData())
         mark_done()

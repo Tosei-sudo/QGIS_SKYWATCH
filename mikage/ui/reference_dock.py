@@ -35,6 +35,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import audit, edit_stamp
 from ..core import reference_import as ri
 from ..core.organizations import REFERENCE as ORG_REFERENCE
@@ -180,7 +181,7 @@ class ReferenceForm(QDialog):
         form.addRow(self.tr("紐付け"), self.links_row)
         self.links_row.setVisible(info is not None and dock.settings is not None and dock.settings.links is not None)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         form.addRow(self.problem)
         self.button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -490,7 +491,7 @@ class ReferenceDock(PluginDock):
         focus = QHBoxLayout()
         self.focus_label = plain_label(QLabel())
         self.focus_label.setWordWrap(True)
-        self.focus_label.setStyleSheet("color: #1565c0;")
+        theme.tint(self.focus_label, "color: #1565c0;")
         self.unfocus_button = QPushButton(self.tr("すべてに戻す"))
         self.unfocus_button.setToolTip(self.tr("期間の参考情報の一覧に戻す"))
         self.unfocus_button.clicked.connect(lambda: self.set_focus(None))

@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.layer_templates import (
     BUILTIN_TEMPLATES, GEOMETRY_NAMES, TYPE_NAMES, FieldDesign, LayerTemplate, copy_template, design_fields, summary,
 )
@@ -401,7 +402,7 @@ class NewLayerDialog(QDialog):
 
     def _say(self, text: str, error: bool = False) -> None:
         self.note.setText(text)
-        self.note.setStyleSheet("color: #dc2626;" if error else "")
+        theme.tint(self.note, "color: #dc2626;" if error else "")
 
 
 class ScratchDialogHook(QObject):

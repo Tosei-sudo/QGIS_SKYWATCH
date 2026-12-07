@@ -16,6 +16,7 @@ from qgis.PyQt.QtCore import QEvent, QModelIndex, QObject, QRect, Qt, QTimer
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QWidget
 
+from . import theme
 from ..core.obs.api import Suggestion, Variant
 
 #: How long after the last change the text is checked for other spellings (ms).
@@ -205,12 +206,12 @@ class NoteAssist(QObject):
         if self.variants:
             pairs = list(dict.fromkeys(f"{v.found} → {v.term}" for v in self.variants))
             self.label.setText(self.tr("表記ゆれ: {pairs}（単語集の表記）").format(pairs="、".join(pairs)))
-            self.label.setStyleSheet("QLabel { background: #fef3c7; color: #92400e; padding: 3px; }")
+            theme.tint(self.label, "QLabel { background: #fef3c7; color: #92400e; padding: 3px; }")
             self.fix_button.show()
             self.notice.show()
         elif self.keeper.problem and self.keeper.configured:
             self.label.setText(self.keeper.problem)
-            self.label.setStyleSheet("QLabel { color: #57534e; padding: 3px; }")
+            theme.tint(self.label, "QLabel { color: #57534e; padding: 3px; }")
             self.fix_button.hide()
             self.notice.show()
         else:

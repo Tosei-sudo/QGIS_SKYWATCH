@@ -30,6 +30,7 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QBoxLayout, QGridLayout, QStackedWidget, QTabBar, QWidget
 
 from ..qgis_io.prefs import images as image_prefs
+from . import theme
 
 
 def tr(text: str) -> str:
@@ -89,6 +90,7 @@ class CentralViews(QObject):
 
     def add_view(self, key: str, title: str, icon: QIcon, widget: QWidget) -> None:
         """Makes a page known (not yet open)."""
+        theme.apply(widget, body=True)  # 画面の見た目（スマート）
         self.views[key] = _View(key, title, icon, widget)
         self._tops[key] = widget.contentsMargins().top()
         self.make_room()

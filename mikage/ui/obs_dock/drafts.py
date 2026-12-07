@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from .. import theme
+
 
 class DraftsPart:
     """観測記録ドックの送信待ち."""
@@ -32,7 +34,7 @@ class DraftsPart:
             return
         self.drafts_button.setText(self.tr("送信待ち {n} 件…").format(n=n))
         # Orange while records not saved wait (to be sent or looked at); blue for the work kept offline only.
-        self.drafts_button.setStyleSheet("QPushButton { color: %s; font-weight: bold; }" % ("#b45309" if drafts else "#1d4ed8"))
+        theme.tint(self.drafts_button, "QPushButton { color: %s; font-weight: bold; }" % ("#b45309" if drafts else "#1d4ed8"))
         self.drafts_button.setVisible(n > 0)
 
     def open_drafts(self):

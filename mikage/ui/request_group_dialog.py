@@ -44,6 +44,7 @@ from qgis.PyQt.QtWidgets import (
     QMenu, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import edit_stamp, portal_groups
 from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
@@ -164,7 +165,7 @@ class RequestGroupForm(QDialog):
         above = double_checks(self.groups, group.parent) if group and group.parent.strip() else ""
         self.double_check_note = plain_label(QLabel(self.tr("上のチーム「{t}」がオンなので、このチームの人も二重確認").format(t=above)
                                                     if above else ""))
-        self.double_check_note.setStyleSheet("color: #6b7280")
+        theme.tint(self.double_check_note, "color: #6b7280")
         self.double_check_note.setVisible(bool(above))
         if double_check is None:
             self.double_check.hide()
@@ -185,10 +186,10 @@ class RequestGroupForm(QDialog):
         form.addRow(self.tr("メモ"), self.note)
         self.renamed = plain_label(QLabel())
         self.renamed.setWordWrap(True)
-        self.renamed.setStyleSheet("color: #b45309")
+        theme.tint(self.renamed, "color: #b45309")
         layout.addWidget(self.renamed)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         layout.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -240,7 +241,7 @@ class RequestGroupForm(QDialog):
         form.addRow(self.tr("まとめ役"), holder)
         self.coordinators_note = plain_label(QLabel())
         self.coordinators_note.setWordWrap(True)
-        self.coordinators_note.setStyleSheet("color: #6b7280")
+        theme.tint(self.coordinators_note, "color: #6b7280")
         form.addRow("", self.coordinators_note)
         self.coordinators_editable = editable
         if not editable:

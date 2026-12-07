@@ -60,6 +60,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import building_3d as b3
 from ..core import building_areas as ba
 from ..core import building_scene as bscene
@@ -191,7 +192,7 @@ class BuildingForm(QDialog):
         self.image_edit.setPlaceholderText(self.tr("画像 ID（任意）"))
         form.addRow(self.tr("確認した画像"), self.image_edit)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         self.problem.setWordWrap(True)
         form.addRow(self.problem)
         self.button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)

@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import QDialogButtonBox, QDockWidget, QFrame, QLabel, Q
 
 from ..core import audit, errors, roles
 from ..qgis_io.context import PluginContext
-from . import error_help
+from . import error_help, theme
 from .wheel_guard import WheelGuard, guard_tabs
 
 #: A row saved from here and not answered yet (送信中: a slow server, tsudo 2026-11-28), in every dock's list.
@@ -124,10 +124,12 @@ class PluginDock(QDockWidget):
     def __init__(self, object_name: str, title: str, context: PluginContext, open_settings: Callable[[], None], parent: QWidget | None = None):
         super().__init__(title, parent)
         self.setObjectName(object_name)
+        theme.apply_dock(self)
         self.context = context
         self.open_settings = open_settings
         self.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
         body = QWidget()
+        theme.apply(body, body=True, area=theme.area_of(object_name))
         self.body = QVBoxLayout(body)
         scroll = QScrollArea()
         scroll.setObjectName(object_name + "Scroll")

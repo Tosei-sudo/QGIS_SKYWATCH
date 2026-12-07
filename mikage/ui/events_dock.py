@@ -38,6 +38,7 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core import audit, errors
 from ..core.catalog.api import record_of
 from ..core.esri import quote
@@ -142,7 +143,7 @@ class EventForm(QDialog):
         self.note.setMinimumHeight(80)
         form.addRow(self.tr("メモ"), self.note)
         self.problem = QLabel()
-        self.problem.setStyleSheet("color: #b91c1c")
+        theme.tint(self.problem, "color: #b91c1c")
         form.addRow(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         name_cancel(buttons)

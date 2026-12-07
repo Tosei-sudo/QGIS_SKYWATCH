@@ -28,6 +28,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import theme
 from .docks import CANCEL, plain_label
 from .fit import fit_text
 
@@ -85,7 +86,7 @@ class CheckDialog(QDialog):
         if result.skipped:
             skipped = plain_label(QLabel(self.tr("点検できなかったもの: {s}").format(s="、".join(result.skipped))))
             skipped.setWordWrap(True)
-            skipped.setStyleSheet("color: #6b7280;")
+            theme.tint(skipped, "color: #6b7280;")
             layout.addWidget(skipped)
         reason_row = QHBoxLayout()
         self.reason_label = QLabel(self.tr("理由"))
@@ -105,7 +106,7 @@ class CheckDialog(QDialog):
         # Enter: 完了 when nothing was found; else 取消 (the findings are not let through by habit); 点検だけ: closed.
         (self.cancel_button if n or look_only else self.done_button).setDefault(True)
         if not n and not look_only:
-            self.done_button.setStyleSheet(CHECK_STYLE)
+            theme.tint(self.done_button, CHECK_STYLE)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -161,7 +162,7 @@ class OpenWorkDialog(QDialog):
         layout.addWidget(self.note)
         row = QHBoxLayout()
         self.check_button = QPushButton(self.tr("点検して完了"))
-        self.check_button.setStyleSheet(CHECK_STYLE)
+        theme.tint(self.check_button, CHECK_STYLE)
         self.check_button.setToolTip(self.tr("自分の記録を点検して完了（注意がなければそのまま完了。注意があれば窓で見せる）"))
         self.hand_button = QPushButton(self.tr("ほかの人に渡す…"))
         self.hand_button.setToolTip(self.tr("担当者を替える（記録はそのまま。続きはその人が点検して完了）"))

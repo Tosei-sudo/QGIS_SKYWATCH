@@ -27,6 +27,7 @@ from qgis.PyQt.QtWidgets import (
     QSpinBox, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
 )
 
+from . import theme
 from ..core import edit_stamp
 from ..core.esri import EsriError
 from ..core.named_areas import settings_for
@@ -75,7 +76,7 @@ class ImageReviewDialog(QDialog):
         layout = QVBoxLayout(self)
         when = local_time(image.time) if getattr(image, "time", None) is not None else self.tr("日時不明")
         head = plain_label(QLabel(f"{when}  {image.name or image.id}"))
-        head.setStyleSheet("font-weight: bold;")
+        theme.tint(head, "font-weight: bold;")
         layout.addWidget(head)
         hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを付ける（付けた行だけ保存。空に戻すとその行を消す）")))
         hint.setWordWrap(True)
@@ -246,7 +247,7 @@ class ImageReviewDialog(QDialog):
         """The rating's colour (a first rating from the 不可範囲 in italics until changed or saved)."""
         text = combo.currentText()
         style = ("font-style: italic;" if drafted else "") + (f"color: {COLORS[text]};" if text in COLORS else "")
-        combo.setStyleSheet(f"QComboBox {{ {style} }}" if style else "")
+        theme.tint(combo, f"QComboBox {{ {style} }}" if style else "")
 
     @staticmethod
     def _reasons_text(button: QToolButton, menu: QMenu) -> None:

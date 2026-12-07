@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from ..core.area_lists import (
     EVERYONE, MOST_ITEMS, NOTE_MAX, PERSONAL, SHARES, TEAM, AreaIdList, copy_name, new_list, parse_ids,
 )
@@ -83,7 +84,7 @@ class ListForm(QDialog):
         self.note.setFixedHeight(64)
         form.addRow(self.tr("メモ"), self.note)
         self.problem = plain_label(QLabel())
-        self.problem.setStyleSheet(f"color: {WARN}")
+        theme.tint(self.problem, f"color: {WARN}")
         self.problem.setWordWrap(True)
         form.addRow(self.problem)
         buttons = name_cancel(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
