@@ -111,6 +111,17 @@ class OrgAreaBook(QObject):
             return
         self.load()
 
+    def when_read(self, then: Callable[[], None]) -> None:
+        """`then` once the rows are read: at once when they are, else after the reading (started when not running; dropped when it fails)."""
+        if self.list is not None:
+            then()
+            return
+        if self.settings is None:
+            return
+        self._then.append(then)
+        if not self.loading:
+            self.load()
+
     def load(self, then: Optional[Callable[[], None]] = None) -> None:
         """Reads the rows again (in a task); `then` once read."""
         s = self.settings
@@ -261,6 +272,85 @@ class OrgAreaBook(QObject):
             self.load(lambda: done(n, problems))
 
         self._start("種類の英語名をそろえる", work, finished, failed)
+
+    def country_at(self) -> Optional[Callable[[float, float], str]]:
+        """The country code at a point (the countries' layer; "" outside every country), None without the layer (in a task)."""
+        s = self.settings
+        if s is None or s.countries is None:
+            return None
+        from ..core.obs.api import areas_at
+
+        client, source, token = self.context.esri(), s.countries, self._token(s.countries)
+
+        def at(lon: float, lat: float) -> str:
+            return next((a.code for a in areas_at(client, source, [(lon, lat)], token) if a.code), "")
+
+        return at
+
+    def import_areas(self, lines: Sequence, source: str, done: Callable[[object], None], failed: Callable[[str], None]) -> None:
+        """共有の関心地域の取り込み (core/area_import.py): the lines saved, then the rows read again; `done(ImportResult)`."""
+        from ..core.area_import import apply_import
+
+        s = self.settings
+        if s is None:
+            failed("設定ファイルに namedAreas なし")
+            return
+        client, token, country_at = self.context.esri(), self._token(s.areas), self.country_at()
+
+        def work(task):
+            return apply_import(client, s, lines, token, country_at, task.isCanceled, source)
+
+        self._start("共有の関心地域の取り込み", work, lambda result: self.load(lambda: done(result)), failed)
+
+    def undo_import(self, result, done: Callable[[list], None], failed: Callable[[str], None]) -> None:
+        """「今回の取り込みを取り消し」: the areas added deleted, those updated as they were; `done(problems)` once read again."""
+        from ..core.area_import import undo_import
+
+        s = self.settings
+        if s is None:
+            return
+        client, token = self.context.esri(), self._token(s.areas)
+        self._start("共有の関心地域の取り込みの取り消し", lambda _task: undo_import(client, s, result, token),
+                    lambda problems: self.load(lambda: done(problems)), failed)
+
+    def bulk_edit(self, areas: Sequence[OrgArea], change, done: Callable[[object], None], failed: Callable[[str], None]) -> None:
+        """
+        一括編集 (core/area_bulk.py): the change set on the areas (国 from the
+        shapes read where not yet), saved, the rows read again; `done(BulkResult)`.
+        """
+        from ..core.area_bulk import apply_bulk, plan_bulk
+        from ..core.shapes import point_inside
+
+        s, lst = self.settings, self.list
+        if s is None or lst is None:
+            failed("地名のレイヤーが未設定")
+            return
+        client, token, oid_field = self.context.esri(), self._token(s.areas), lst.oid_field
+        country_at = self.country_at() if change.country_from_shape else None
+        areas, every = list(areas), list(lst.areas)
+
+        def work(task):
+            missing = [a.oid for a in areas if a.rings is None and a.oid is not None] if country_at is not None else []
+            shapes = read_shapes(client, s.areas, missing, token, oid_field, task.isCanceled) if missing else {}
+
+            def country_of(area: OrgArea) -> str:
+                p = point_inside(area.rings if area.rings is not None else shapes.get(area.oid, []))
+                return country_at(p[0], p[1]) if p and country_at is not None else ""
+
+            return apply_bulk(client, s, plan_bulk(areas, change, every, country_of), token)
+
+        self._start("共有の関心地域の一括編集", work, lambda result: self.load(lambda: done(result)), failed)
+
+    def bulk_undo(self, result, done: Callable[[object], None], failed: Callable[[str], None]) -> None:
+        """「元に戻す」 of a 一括編集: each area's changed items as they were; `done(BulkResult)` once read again."""
+        from ..core.area_bulk import apply_bulk, undo_lines
+
+        s = self.settings
+        if s is None:
+            return
+        client, token = self.context.esri(), self._token(s.areas)
+        self._start("共有の関心地域の一括編集を元に戻す", lambda _task: apply_bulk(client, s, undo_lines(result), token, undo=True),
+                    lambda undone: self.load(lambda: done(undone)), failed)
 
     def save_category(self, category: AreaCategory, original: Optional[AreaCategory], done: Callable[[AreaCategory, int], None],
                       failed: Callable[[str], None]) -> None:

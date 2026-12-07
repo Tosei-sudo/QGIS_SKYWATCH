@@ -523,6 +523,12 @@
      "icon": "shared_areas.svg:7a7c51014ad3"
     },
     {
+     "text": "地名・共有の関心地域の取り込み…",
+     "name": "SatObsSharedAreasImport",
+     "checkable": false,
+     "icon": "shared_areas_import.svg:990fae8b9298"
+    },
+    {
      "text": "管理番号リスト…",
      "name": "SatObsAreaLists",
      "checkable": false,
@@ -676,6 +682,7 @@
   "可動部の状態…",
   "土地被覆分類…",
   "地名・共有の関心地域",
+  "地名・共有の関心地域の取り込み…",
   "地域・建物のカテゴリー…",
   "地点ごとの撮像予定",
   "変化抽出（# 時期）…",
@@ -2874,6 +2881,7 @@
     "                  QScrollBar",
     "            QWidget#mikageMoreMenuKeep (hidden)",
     "              QPushButton 「選択した地物から」",
+    "              QPushButton 「取り込み…」",
     "              QPushButton 「撮像依頼…」 (hidden)",
     "              QPushButton 「管理番号リストに追加…」 (hidden)",
     "              QPushButton 「地図に表示」",
@@ -2883,6 +2891,7 @@
     "            QWidget",
     "              QPushButton 「新しい地域」",
     "              QPushButton 「範囲へ移動」",
+    "              QPushButton 「一括編集（# 件）…」 (hidden)",
     "              MenuToolButton 「その他」",
     "            QGroupBox (hidden)",
     "              QTabWidget 「基本 | 詳細」",
@@ -2991,6 +3000,7 @@
     "              QPushButton 「保存」 (hidden)",
     "              QPushButton 「取消」",
     "            QLabel",
+    "            QPushButton 「元に戻す」 (hidden)",
     "          QWidget",
     "            QLabel 「関心地域・地点は使用できない（管理者に連絡: interests）［E#］」",
     "            QLineEdit 「名前・メモで絞り込み」",
