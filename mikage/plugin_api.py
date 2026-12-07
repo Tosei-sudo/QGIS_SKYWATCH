@@ -199,7 +199,8 @@ class PluginApi:
         cannot be used at all). `areas`: texts of `area` settled by hand,
         {text: 管理番号 of an existing area, or None for no area}; a text
         found nowhere linked so is added to that area's 別名 unless
-        `add_aliases` is False.
+        `add_aliases` is False. A text found nowhere or twice and not
+        settled goes in without an area (a warning), kept in メモ.
         """
         from .core import reference_import as ri
         from .core.named_areas import OrgArea

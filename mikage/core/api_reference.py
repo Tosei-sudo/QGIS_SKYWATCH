@@ -75,7 +75,8 @@ ENTRIES: list[Entry] = [
           "JSON ファイル（形は mikage/resources/schemas/reference-info.schema.json）の参考情報をまとめて登録・更新する。"
           "save=False（既定）は試行だけで、各行がどうなるか（summary・rows・notes。ファイルごと使用できなければ problems）を返す。"
           "save=True で保存し、added・updated・links・failures・aliases も返す。"
-          "areas={書き方: 管理番号か地名, 書き方: None} で、地名が見つからない（2 つある）書き方を既存の地名に繋ぐ・地名なしにする"
+          "地名が見つからない（2 つある）行は地名なしで取り込み、書き方をメモに「地名（未紐付け）: …」と残す（rows の warnings に出る）。"
+          "areas={書き方: 管理番号か地名, 書き方: None} で、書き方を既存の地名に繋ぐ・地名なしにする"
           "（見つからなかった書き方は繋いだ地名の別名に足す。add_aliases=False で足さない）。結果の areas が地名の対応。",
           'r = api.import_reference_infos("C:/data/航行警報.json")\nprint(r["summary"])\n'
           'api.import_reference_infos("C:/data/航行警報.json", save=True, areas={"横須賀新港": "NA-000012", "沖合": None})'),
