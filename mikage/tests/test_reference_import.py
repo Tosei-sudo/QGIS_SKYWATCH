@@ -119,26 +119,30 @@ def test_new_rows_their_places_and_what_is_wrong(monkeypatch):
     )
     plan = ri.plan_import(client, s, data, k)
     actions = [p.action for p in plan.rows]
-    assert actions == [ri.NEW, ri.NEW, ri.ERROR, ri.ERROR, ri.ERROR, ri.ERROR, ri.ERROR, ri.NEW]
+    assert actions == [ri.NEW, ri.NEW, ri.NEW, ri.NEW, ri.ERROR, ri.ERROR, ri.ERROR, ri.NEW]
     first, bay = plan.rows[0].info, plan.rows[1].info
     assert first.id == "NAV-1" and (first.lon, first.lat) == (139.7, 35.6) and first.kind == "船舶 > 支援船"
     assert first.time == parse_time("2026-11-28T09:00:00+09:00") and plan.rows[0].links == [LinkTarget("event", "EV-1", "演習")]
     # A named area by an alias: its 管理番号, and a point inside it (its shape read once, the others' not asked).
     assert bay.area_id == "NA-000001" and bay.has_place and in_rings(BAY, bay.lon, bay.lat) and asked == [[1]]
     assert bay.id.startswith("REF-")
-    assert plan.rows[2].problems == ["「大島」という地名が 2 つある（管理番号で書く）"]
-    assert plan.rows[3].problems == ["地名「NA-999」が見つからない"]
+    # An area found twice or nowhere: no area (a warning), the text kept in メモ (tsudo 2026-12-07 「地名なしでもOK」).
+    assert plan.rows[2].warnings == ["「大島」という地名が 2 つあるので地名なし"]
+    assert plan.rows[3].warnings == ["地名「NA-999」が見つからないので地名なし"]
+    assert [(r.info.area_id, r.info.note, r.info.has_place, r.area_how) for r in plan.rows[2:4]] == [
+        ("", "地名（未紐付け）: 大島", False, ri.NO_AREA), ("", "地名（未紐付け）: NA-999", False, ri.NO_AREA)]
     assert plan.rows[4].problems == ["出来事の日時: 2026-02-30 は日時として読めない"]
     assert plan.rows[5].problems == ["経度と緯度の片方だけ（消すときは両方 null）"]
     assert plan.rows[6].problems == ["同じ情報ID「NAV-1」がファイルの前の行にもある"]
     assert plan.rows[7].warnings == ["確度「たぶん」は確度の段階（確定・推定・不明）にない", "分類「航空機」は分類体系にない"]
-    assert plan.summary() == "新規 3・エラー 5（注意 1 件）"
+    assert plan.summary() == "新規 5・エラー 3（注意 3 件）"
     assert infos.rows == []
 
     result = ri.apply_import(client, s, data, k)
-    assert (result.added, result.updated, result.links, result.failures) == (3, 0, 1, [])
+    assert (result.added, result.updated, result.links, result.failures) == (5, 0, 1, [])
     saved = {x.id: x for x in load_infos(client, s)}
-    assert set(saved) == {x.id for x in result.saved} and len(saved) == 3
+    assert set(saved) == {x.id for x in result.saved} and len(saved) == 5
+    assert sorted(x.note for x in saved.values() if x.note) == ["地名（未紐付け）: NA-999", "地名（未紐付け）: 大島"]
     assert saved["NAV-1"].created_by == "佐藤" and saved["NAV-1"].source == "海上保安庁"
     assert [(x.type, x.item_id, x.label) for x in load_links(client, s, ["NAV-1"])] == [("event", "EV-1", "演習")]
 
@@ -277,10 +281,14 @@ def test_area_lines_say_what_each_text_comes_to_with_similar_names():
     missing, twice, found = plan.areas
     # Similar names (the pairs of letters they share), the likeliest first; the two of the same name; the rows' points.
     assert [a.name for a in missing.candidates] == ["横須賀港", "横須賀市"] and missing.points == [(139.66, 35.29), (139.67, 35.30)]
-    assert missing.text_of_state == "✕ 見つからない（候補: 横須賀港 NA-000001・横須賀市 NA-000002）"
-    assert [a.id for a in twice.candidates] == ["NA-000003", "NA-000004"] and twice.text_of_state.startswith("✕ 2 つ以上ある（大湊 NA-000003")
+    assert missing.text_of_state == "✕ 見つからない → 地名なし（候補: 横須賀港 NA-000001・横須賀市 NA-000002）"
+    assert [a.id for a in twice.candidates] == ["NA-000003", "NA-000004"] and twice.text_of_state.startswith("✕ 2 つ以上ある → 地名なし（大湊 NA-000003")
     assert found.text_of_state == "横須賀港（NA-000001）" and [a.text for a in plan.unsettled] == ["横須賀新港", "大湊"]
-    assert [p.action for p in plan.rows] == [ri.ERROR, ri.ERROR, ri.NEW, ri.ERROR]
+    # Not settled: the rows go in without an area (tsudo 2026-12-07), the text in メモ once per row.
+    assert [p.action for p in plan.rows] == [ri.NEW] * 4 and [p.area_how for p in plan.rows] == [ri.NO_AREA, ri.NO_AREA, "", ri.NO_AREA]
+    assert [p.info.note for p in plan.rows] == ["地名（未紐付け）: 横須賀新港", "地名（未紐付け）: 大湊", "", "地名（未紐付け）: 横須賀新港"]
+    assert [p.warnings for p in plan.rows] == [["地名「横須賀新港」が見つからないので地名なし"], ["「大湊」という地名が 2 つあるので地名なし"], [],
+                                               ["地名「横須賀新港」が見つからないので地名なし"]]
     assert ri.NameIndex([OrgArea(oid=1, name="東京湾"), OrgArea(oid=2, name="伊勢湾")]).similar("東京湾口") == [OrgArea(oid=1, name="東京湾")]
 
 
@@ -321,6 +329,8 @@ def test_texts_linked_made_or_left_without_an_area_by_hand(monkeypatch):
     saved = {x.title: x for x in load_infos(client, s)}
     assert saved["d"].area_id == "NA-000005" and (saved["d"].lon, saved["d"].lat) == (139.64, 35.31)
     assert saved["e"].area_id == "" and saved["a"].area_id == "NA-000001" and (saved["a"].lon, saved["a"].lat) == (139.66, 35.29)
+    # 地名なし by hand keeps the text in メモ too; the others' メモ stay empty.
+    assert saved["e"].note == "地名（未紐付け）: どこか" and not any(saved[t].note for t in "abcd")
     # Next time the file is found by itself: 横須賀新港 by its 別名, 長浦港 by its name.
     plan = ri.plan_import(client, s, file(*rows), known())
     assert [a.state for a in plan.areas] == [ri.FOUND, ri.AMBIGUOUS, ri.FOUND, ri.FOUND, ri.MISSING]
@@ -359,7 +369,44 @@ def test_an_area_that_cannot_be_made_stops_its_rows_only_and_an_update_takes_the
     assert (result.added, result.updated) == (1, 1)
     assert result.failures == [(2, "地名「作れない」を作れない: 形が必要（地図に描くか、選択した地物から）")]
     assert load_infos(client, s, ids=["N-1"])[0].area_id == "NA-000005" and len(infos.rows) == 2
-    # A text linked by hand to a 管理番号 or a name (the Python API) that is not there: the text as it was.
+    # A text linked by hand to a 管理番号 or a name (the Python API) that is not there: the text as it was (no area, why told).
     plan = ri.plan_import(client, s, file({"title": "z", "time": "2026-11-23", "area": "どこにも"}),
                           known({ri.area_key("どこにも"): ri.AreaChoice(ri.LINK, OrgArea(id="NA-999"))}))
-    assert plan.rows[0].problems == ["地名「どこにも」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）"]
+    assert plan.rows[0].warnings == ["地名「どこにも」が見つからない（対応の「NA-999」: 地名「NA-999」が見つからない）ので地名なし"]
+    assert plan.rows[0].action == ri.NEW and plan.rows[0].info.area_id == ""
+
+
+# ---- 地名なしでも取り込む (tsudo, 2026-12-07: 「参考情報の取り込み、地名なしでもOKにできないかな」) --------------------------
+
+
+def test_an_area_found_nowhere_goes_in_without_an_area_and_its_text_stays_in_the_note_once(monkeypatch):
+    monkeypatch.setenv("USERNAME", "佐藤")
+    client, s, infos, layer, known = setup_areas()
+    first = file({"id": "N-1", "title": "前から", "time": "2026-11-20", "area": "横須賀港", "note": "一行目"},
+                 {"id": "N-2", "title": "もう一つ", "time": "2026-11-20"})
+    assert ri.apply_import(client, s, first, known()).added == 2
+    rows = ({"id": "N-1", "title": "前から", "time": "2026-11-20", "area": "沖合"},
+            {"id": "N-2", "title": "もう一つ", "time": "2026-11-20", "area": "沖合", "note": "ファイルのメモ"},
+            {"title": "新しい", "time": "2026-11-21", "area": "沖合", "lon": 139.6, "lat": 35.2})
+    plan = ri.plan_import(client, s, file(*rows), known())
+    # An update keeps its area and adds the line under its メモ (or under the file's メモ when the file writes one).
+    assert [p.action for p in plan.rows] == [ri.UPDATE, ri.UPDATE, ri.NEW] and plan.unsettled == plan.areas
+    assert [p.changes for p in plan.rows[:2]] == [["メモ"], ["メモ"]]
+    assert [(p.info.area_id, p.info.note) for p in plan.rows] == [
+        ("NA-000001", "一行目\n地名（未紐付け）: 沖合"), ("", "ファイルのメモ\n地名（未紐付け）: 沖合"), ("", "地名（未紐付け）: 沖合")]
+    assert (plan.rows[2].info.lon, plan.rows[2].info.lat) == (139.6, 35.2)
+    assert ri.plan_lines(plan)[0]["area"] == {"text": "沖合", "how": ri.NO_AREA, "id": ""}
+    result = ri.apply_import(client, s, file(*rows), known())
+    assert (result.added, result.updated, result.failures) == (1, 2, [])
+    # The same file again: the line is there already, nothing changes (the new one is a duplicate).
+    again = ri.plan_import(client, s, file(*rows), known())
+    assert [p.action for p in again.rows] == [ri.SAME, ri.SAME, ri.DUPLICATE]
+    # Linked by hand later: the area is set; the line in メモ stays, unless the file writes the メモ (then it is the file's).
+    by_id = {a.id: a for a in known().areas}
+    linked = ri.plan_import(client, s, file(*rows[:2]), known({ri.area_key("沖合"): ri.AreaChoice(ri.LINK, by_id["NA-000002"])}))
+    assert [p.changes for p in linked.rows] == [["地名", "地点"], ["メモ", "地名", "地点"]] and linked.rows[0].warnings == []
+    assert [p.info.note for p in linked.rows] == ["一行目\n地名（未紐付け）: 沖合", "ファイルのメモ"]
+    # A メモ that would grow past its length: left as it is, with a warning.
+    full = ri.plan_import(client, s, file({"title": "長い", "time": "2026-11-22", "area": "沖合", "note": "x" * 1990}), known())
+    assert full.rows[0].action == ri.NEW and full.rows[0].info.note == "x" * 1990
+    assert full.rows[0].warnings == ["地名「沖合」が見つからないので地名なし", "メモが 2000 文字を超えるので、地名「沖合」はメモに残さない"]

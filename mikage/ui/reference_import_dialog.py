@@ -14,6 +14,11 @@ nowhere), 「地名なしで取り込む」, 「元に戻す」. Each choice tri
 again; the choices stay while the window is open (another file too). A text
 found nowhere and linked is added to the area's 別名 on importing (the
 check, on at first). Nothing is written before 「取り込み」.
+
+地名なしでも取り込む (tsudo, 2026-12-07): a text found nowhere or twice no
+longer stops its rows; they go in without an area, the text kept in メモ
+(core/reference_import.py). 地名の対応 still opens on such texts, in the
+warning colour, to link them or make an area if wanted.
 """
 from __future__ import annotations
 
@@ -158,7 +163,7 @@ class ReferenceImportDialog(QDialog):
         self.make_button.setToolTip(self.tr("見つからない書き方を新しい地名にする（保存は「取り込み」のとき）"))
         self.make_button.clicked.connect(lambda _on=False: self.make_chosen())
         self.none_button = QPushButton(self.tr("地名なしで取り込み"))
-        self.none_button.setToolTip(self.tr("その書き方を書いていないものとして取り込む（新規は地名なし、更新は今の地名のまま）"))
+        self.none_button.setToolTip(self.tr("選んだ書き方を地名なしにする（新規は地名なし、更新は今の地名のまま。書き方はメモに残す）"))
         self.none_button.clicked.connect(lambda _on=False: self.set_choice(self.chosen_lines(), ri.AreaChoice(ri.NONE)))
         self.reset_button = QPushButton(self.tr("元に戻す"))
         self.reset_button.setToolTip(self.tr("決めた対応をやめて、ファイルどおりに探す"))
@@ -192,11 +197,11 @@ class ReferenceImportDialog(QDialog):
             return
         unsettled = plan.unsettled
         rows = sum(len(a.rows) for a in unsettled)
-        self.areas_fold.set_summary(self.tr("決まらない {n} つ・{r} 行").format(n=len(unsettled), r=rows) if unsettled
+        self.areas_fold.set_summary(self.tr("一致しない {n} つ・{r} 行は地名なし").format(n=len(unsettled), r=rows) if unsettled
                                     else self.tr("すべて決まっている {n} つ").format(n=len(lines)))
         if unsettled:
-            self.areas_hint.setText(self.tr("地名が決まらない書き方が {n} つ（{r} 行）。選んで下のボタンで決めると、その行も取り込めます").format(
-                n=len(unsettled), r=rows))
+            self.areas_hint.setText(self.tr("一致しない書き方 {n} つ（{r} 行）は地名なしで取り込みます（書き方はメモに残る）。"
+                                            "地名を付けるなら選んで下のボタンで").format(n=len(unsettled), r=rows))
         else:
             self.areas_hint.setText(self.tr("ファイルの地名の書き方 {n} つ。選んで「既存の地名に紐付け…」で紐付けを変更").format(n=len(lines)))
         chosen = {a.key for a in self.chosen_lines()}
@@ -212,7 +217,7 @@ class ReferenceImportDialog(QDialog):
                 if j == 2:
                     item.setToolTip(plain_tip(a.why if not a.settled else v))
                     if not a.settled:
-                        item.setForeground(QBrush(QColor(COLOURS[ri.ERROR])))
+                        item.setForeground(QBrush(QColor(WARNING_COLOUR)))
                     elif a.state in (ri.LINKED, ri.MADE, ri.NO_AREA):
                         item.setForeground(QBrush(QColor(COLOURS[ri.UPDATE])))
                 self.area_table.setItem(i, j, item)
@@ -380,7 +385,7 @@ class ReferenceImportDialog(QDialog):
 
     def _show(self, plan: ri.ImportPlan) -> None:
         self.plan = plan
-        self.summary.setText(plan.summary() + (self.tr("　地名が決まらない {n} つ").format(n=len(plan.unsettled)) if plan.unsettled else ""))
+        self.summary.setText(plan.summary() + (self.tr("　一致しない地名 {n} つは地名なし").format(n=len(plan.unsettled)) if plan.unsettled else ""))
         self.notes.setStyleSheet(f"color: {WARNING_COLOUR};")
         self.notes.setText("\n".join(plan.notes))
         self.notes.setVisible(bool(plan.notes))

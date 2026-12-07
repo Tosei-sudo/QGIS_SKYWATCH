@@ -23,10 +23,11 @@ the files):
    same title, time to the minute and source is there or earlier in the
    file) or エラー, with what changes and why. The place: `lon`/`lat`, else a
    point inside the named area `area` (its 管理番号, else its name or an alias),
-   else none. Errors: a time that is not a day, one of lon/lat only, an area
-   not found or two of that name, text longer than the layer's attribute
-   (never cut), the same id twice. A reliability or class not among the
-   known ones is only a warning.
+   else none. Errors: a time that is not a day, one of lon/lat only, text
+   longer than the layer's attribute (never cut), the same id twice. A
+   reliability or class not among the known ones, and an area found nowhere
+   or found twice (the row goes in without an area, below), are only
+   warnings.
 3. `apply_import`: plans again (what is there now) and saves the new and
    changed infos, then adds the links (add only; the same pair stays one
    row); error rows are skipped, the rest go through, and what the server
@@ -45,6 +46,16 @@ that name made meanwhile used instead), a text found nowhere and linked by
 hand is added to the area's 別名 (`Known.add_aliases`: next time it is
 found), then the infos; a row whose new area could not be made is not
 saved, the others are.
+
+地名なしでも取り込む (tsudo, 2026-12-07: 「参考情報の取り込み、地名なしでも
+OKにできないかな」): a text found nowhere or found twice no longer stops its
+rows. They go in without an area (a new info has none, an update keeps its
+own), with a warning, as if 「地名なしで取り込み」 had been chosen; a person
+can still link the text or make an area in 地名の対応. The text written is
+not lost: whenever a row's text comes to no area (by itself or by hand),
+「地名（未紐付け）: <text>」 is added to the info's メモ as a line of its own
+(once: a line already there is not added again, so importing the same file
+again changes nothing).
 """
 from __future__ import annotations
 
@@ -92,6 +103,8 @@ LINK, MAKE, NONE = "link", "make", "none"
 FOUND, MISSING, AMBIGUOUS, LINKED, MADE, NO_AREA, UNCHECKED = "found", "missing", "ambiguous", "linked", "made", "no-area", "unchecked"
 AREA_LABELS = {FOUND: "一致", MISSING: "見つからない", AMBIGUOUS: "2 つ以上ある", LINKED: "繋ぎ変え", MADE: "取り込みで作る",
                NO_AREA: "地名なし", UNCHECKED: "確かめない"}
+#: The line added to メモ when a text of `area` comes to no area (the text after it).
+UNLINKED_NOTE = "地名（未紐付け）: "
 #: Similar names offered for a text found nowhere: how many, how alike at least (0–1), for how many texts.
 SIMILAR_MOST, SIMILAR_LEAST, SIMILAR_TEXTS = 5, 0.45, 200
 #: What 別名 are written apart by (such a text is never made one: it would be several).
@@ -200,7 +213,12 @@ class AreaLine:
             return "確かめない（地名のレイヤーなし）"
         names = "・".join(f"{c.name}" + (f" {c.id}" if c.id else "") for c in self.candidates[:3])
         word = "候補" if self.state == MISSING else ""
-        return f"✕ {self.label}" + (f"（{word + ': ' if word else ''}{names}）" if names else "")
+        return f"✕ {self.label} → 地名なし" + (f"（{word + ': ' if word else ''}{names}）" if names else "")
+
+    @property
+    def no_area_warning(self) -> str:
+        """Why the rows of a text found nowhere or twice go in without an area, in a line."""
+        return self.why.removesuffix("（管理番号で書く）") + "ので地名なし"
 
 
 @dataclass
@@ -255,7 +273,7 @@ class ImportPlan:
 
     @property
     def unsettled(self) -> list[AreaLine]:
-        """The texts of `area` that come to no area (found nowhere, or twice)."""
+        """The texts of `area` found nowhere or twice and not settled by hand (their rows go in without an area)."""
         return [a for a in self.areas if not a.settled]
 
     def counts(self) -> dict[str, int]:
@@ -602,6 +620,23 @@ def area_lines(rows: Sequence[dict], known: Known) -> dict[str, AreaLine]:
     return lines
 
 
+def _note_unlinked(values: dict, base: ReferenceInfo, text: str, most: Optional[int], p: Planned) -> None:
+    """
+    「地名（未紐付け）: <text>」 added to the メモ (the file's, else the info's
+    now) as a line of its own, unless that line is there already; a メモ that
+    would grow past the attribute's length is left as it is (a warning).
+    """
+    note = values["note"] if "note" in values else (base.note or "")
+    line = UNLINKED_NOTE + text
+    if line in note.splitlines():
+        return
+    longer = f"{note}\n{line}" if note else line
+    if most and len(longer) > most:
+        p.warnings.append(f"メモが {most} 文字を超えるので、地名「{text}」はメモに残さない")
+        return
+    values["note"] = longer
+
+
 def _aliasable(text: str, known: Known) -> bool:
     """Whether a text can be an 別名: not a 管理番号 of the plugin's form, not several 別名 at once."""
     return not id_like(text, known.id_prefix) and not _ALIAS_MARKS.search(text)
@@ -686,7 +721,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
         if info_id and len(info_id) > lengths.get(f["id"], 64) > 0:
             problems.append(f"情報IDが {lengths[f['id']]} 文字を超える")
         # The named area, and the place: lon/lat, else a point inside the area (as 「地名から…」), else as it was.
-        area_point = None
+        area_point, unlinked = None, ""
         if "area" in row:
             text = _value_text(row["area"])
             line = lines.get(area_key(text)) if text else None
@@ -694,10 +729,11 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
                 values["area_id"] = ""
             elif known.areas is None or line is None:
                 values["area_id"] = text
-            elif line.state == NO_AREA:
-                p.area_key, p.area_how = line.key, NO_AREA
-            elif line.area is None:
-                problems.append(line.why)
+            elif line.state == NO_AREA or line.area is None:
+                # 地名なし: by hand, or found nowhere / twice (a warning); the text is kept in メモ.
+                p.area_key, p.area_how, unlinked = line.key, NO_AREA, text
+                if line.area is None and line.state != NO_AREA:
+                    p.warnings.append(line.no_area_warning)
             else:
                 area = line.area
                 values["area_id"] = area.id
@@ -719,6 +755,8 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
                 values["lon"], values["lat"] = (float(lon), float(lat)) if lon is not None else (None, None)
         elif area_point is not None:
             values["lon"], values["lat"] = area_point
+        if unlinked:
+            _note_unlinked(values, base, unlinked, lengths.get(f.get("note")), p)
         if problems:
             p.problems = problems
             continue
