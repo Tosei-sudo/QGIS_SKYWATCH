@@ -324,6 +324,36 @@ def post_json(url: str, body: dict, authcfg: Optional[str] = None, limit_ms: Opt
     return _send(request, authcfg, json.dumps(body, ensure_ascii=False).encode("utf-8"), limit_ms)
 
 
+def multipart(fields: dict, file_field: str, file_name: str, data: bytes, boundary: str) -> bytes:
+    """A multipart/form-data body: the fields as text, then one file."""
+    parts = []
+    for name, value in fields.items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8"))
+    safe = re.sub(r'["\r\n\\]', "_", file_name)
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{safe}"\r\n'
+                 f"Content-Type: application/octet-stream\r\n\r\n".encode("utf-8"))
+    parts.append(data)
+    parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(parts)
+
+
+def post_file(url: str, fields: dict, file_field: str, file_name: str, data: bytes, authcfg: Optional[str] = None,
+              limit_ms: int = 600_000) -> bytes:
+    """
+    POSTs a file as multipart/form-data with text `fields` (off the main
+    thread: an ArcGIS service's `uploads/upload`); the answer's bytes.
+    Raises EsriError when it cannot.
+    """
+    import uuid
+
+    if on_main_thread():
+        raise RuntimeError("通信は QgsTask の中で実行")
+    boundary = f"mikage-{uuid.uuid4().hex}"
+    request = _request(url)
+    request.setRawHeader(b"Content-Type", f"multipart/form-data; boundary={boundary}".encode("ascii"))
+    return _send(request, authcfg, multipart(fields, file_field, file_name, data, boundary), limit_ms)
+
+
 def get_bytes(url: str, authcfg: Optional[str] = None) -> bytes:
     """GETs a URL (off the main thread); raises EsriError when it cannot."""
     if on_main_thread():

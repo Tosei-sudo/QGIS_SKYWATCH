@@ -272,6 +272,16 @@ class ShadowPort(Protocol):
         """The last height measured (m) and the image it was measured on ("" unknown); None before one."""
 
 
+class SarSimPort(Protocol):
+    """SAR シミュレーション (ui/sar_sim_dock.py): opened from an imaging plan's candidate and from a building (the role checked)."""
+
+    def from_opportunity(self, op: Any, name: str = "", centre: Optional[tuple] = None) -> None:
+        """A candidate's look and, with its target's middle (lon, lat), the area about it."""
+
+    def around(self, lon: float, lat: float, name: str = "") -> None:
+        """The area about a place (a building's middle)."""
+
+
 class NoticesPort(Protocol):
     """通知 (ui/notices_dock.py)."""
 
@@ -316,6 +326,7 @@ class Ports:
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
         self.analysis: Callable[[], Optional[AnalysisPort]] = _none
         self.shadow: Callable[[], Optional[ShadowPort]] = _none
+        self.sar_sim: Callable[[], Optional[SarSimPort]] = _none
 
 
 class PluginEvents(QObject):

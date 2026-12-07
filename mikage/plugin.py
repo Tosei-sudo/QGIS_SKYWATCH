@@ -60,7 +60,7 @@ MENU_GROUPS = [
     ("撮像依頼", ["撮像依頼", "撮像計画ファイル出力", "撮像予定", "地点ごとの撮像予定", "チーム…", "依頼の承認…", "年間撮像上限…",
               "衛星・システムの障害情報…"]),
     ("観測記録", ["観測記録", "自分の記録…", "通報文の作成…", "通報記録の確認…", "観測記録の書き出し…", "観測記録の一括取り込み…", "分担…", "記録の確認…", "引き継ぎメモ…"]),
-    ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", None, "画像補正", "影から高さ", "スペクトル", "移動体（AIS・ADS-B）", None, "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
+    ("画像", ["画像カタログ", "通知", "新着画像（大きな画面）", "関心地域・地点", None, "画像補正", "影から高さ", "スペクトル", "SAR シミュレーション", "移動体（AIS・ADS-B）", None, "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
     ("解析・処理", ["データ分析", "統合データ分析（ブラウザ）", "ミカゲと話す", "ダッシュボード", "可動部の状態…", None, "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", None,
                 "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", None, "サーバー処理…"]),
     ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", None, "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…",
@@ -77,7 +77,7 @@ DOCK_GROUPS = [
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsImagingPlan", "SatObsSatellitePass", "SatObsSight", "SatObsRequests", "SatObsPlanFiles",
                                              "SatObsSchedule", "SatObsCloud"]),
     (Qt.DockWidgetArea.LeftDockWidgetArea, ["SatObsImageCatalog", "SatObsNotices", "SatObsInterests", "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral",
-                                            "SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"]),
+                                            "SatObsSarSim", "SatObsDashboard", "SatObsAnalysis", "SatObsDataChat"]),
     (Qt.DockWidgetArea.RightDockWidgetArea, ["SatObsObservations", "SatObsTaxonomy", "SatObsMoving", "SatObsAiResults", "SatObsEvents",
                                              "SatObsReferences", "SatObsBuildings", "SatObsOrganizations"]),
     # A timeline: under the map, as wide as it (tsudo, 2026-11-14: 「複数地点は縦に並べ、横に時間が伸びる」).
@@ -90,7 +90,7 @@ INITIAL_DOCKS = ("SatObsImageCatalog", "SatObsImagingPlan")
 DOCK_ORDER = (
     "SatObsImageCatalog", "SatObsImagingPlan", "SatObsRequests", "SatObsPlanFiles", "SatObsSchedule", "SatObsPlaceSchedule",
     "SatObsSatellitePass", "SatObsSight", "SatObsCloud", "SatObsObservations", "SatObsTaxonomy", "SatObsNotices", "SatObsInterests",
-    "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral", "SatObsMoving", "SatObsDashboard", "SatObsAiResults",
+    "SatObsEnhance", "SatObsShadowHeight", "SatObsSpectral", "SatObsSarSim", "SatObsMoving", "SatObsDashboard", "SatObsAiResults",
     "SatObsEvents", "SatObsReferences", "SatObsBuildings", "SatObsOrganizations", "SatObsAnalysis", "SatObsDataChat",
 )
 #: The map's right-click menu, at the point clicked (the features' entries by their text).

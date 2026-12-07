@@ -19,5 +19,11 @@ class Buildings(Feature):
         iface, context, settings, window, ports = self.iface, self.context, self.host.open_settings, self.window(), self.ports
         return {"SatObsBuildings": DockSpec("建物", "buildings", lambda: BuildingsDock(iface, context, settings, ports, window))}
 
+    def connect(self) -> None:
+        # 「この建物のまわりを SAR シミュレーション」: the area about the chosen building in SAR シミュレーション's dock.
+        sar = self.ports.sar_sim()
+        if sar is not None:
+            self.docks["SatObsBuildings"].offer_sar_sim(sar.around)
+
     def map_menu(self) -> dict:
         return {"ここの建物": lambda x, y: self.docks["SatObsBuildings"].building_at(x, y)}

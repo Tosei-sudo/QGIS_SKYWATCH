@@ -590,6 +590,29 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 - 扉・窓をプラグインで板として見たいときは、`TBL_BUILDING_OPENING` に口を足す（ドック「建物」の「立体の編集」の開口部の表、または取り込みスクリプト）
 - 3D オブジェクト フィーチャクラスから `TBL_BUILDING_3D`（ふつうのマルチパッチ）への「追加」は、この手順を書いた時点で実物では確かめていない。入らないときは、一時の表を「フィーチャのコピー（Copy Features）」でマルチパッチにしてから追加するか、モデルを OBJ にしてから「3D ファイルのインポート」で入れる
 
+## SAR シミュレーションの Web ツールを公開する（ArcGIS Enterprise）
+
+ドック「SAR シミュレーション」の「計算する場所: サーバー」で使う Web ツール（[SAR シミュレーション](features/enhance.md#sar-シミュレーションsarsimservice)）。MIKAGE が建物と地形を読んで 250 m 四方の区画に分け、区画ごとのジョブ（.zip）をこのツールに送る。ツールは区画を計算して結果（.zip）を返すだけで、SDE も DEM も読まない（データストアの登録は要らない）。ArcGIS Enterprise 11.3（ArcGIS Pro 3.3 から公開）を前提に書いた。
+
+1. **ツールボックスを置く**: リポジトリの `tools/arcgis/sar_sim/MikageSarSim.pyt`。リポジトリの中から開けば、ツールボックスが `mikage/core/sar_sim.py` を自分の横にコピーしてから読む。ツールボックスだけを別の場所に置くときは、`mikage/core/sar_sim.py` を手で `MikageSarSim.pyt` の横にコピーする（公開すると横の `sar_sim.py` も一緒にサーバーへ行く）
+2. **試しのジョブを作る**: ArcGIS Pro の Python で `"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" mikage\core\sar_sim.py C:\temp\sar_sim_sample.zip`（30 m の箱の建物 1 棟の小さな区画）
+3. **ArcGIS Pro で一度実行する**: カタログでツールボックスを追加し、`SarSimulate` の「区画のジョブ（.zip）」に 2 のファイルを入れて実行。メッセージに「計算の版 1、numpy …」「光線 … 本、… 秒」が出れば動いている
+4. **Web ツールとして共有する**: 履歴の 3 の結果を右クリック →「共有」→「Web ツールの共有」
+   - 名前 `MikageSarSim`、フォルダは任意（例 `MIKAGE`）。共有先は MIKAGE を使う人のグループ
+   - 「構成」→「実行モード」: **非同期**。「メッセージ レベル」: **情報**（失敗の理由が MIKAGE に出る）
+   - 「構成」の **アップロード** をオンにする（既定はオフ。オフだと MIKAGE が「区画のファイルをサーバーに送れなかった（Web ツールの「アップロード」が無効…）」と出す）。.zip は既定で受け付ける
+   - 「最大使用時間」は既定の 600 秒でよい（区画 1 つは数秒〜1 分ほど。分解能 0.25 m・細かい などで足りなければ上げる）
+   - インスタンスの最大数は、設定ファイルの `jobs`（同時に送る区画、既定 4）以上にする
+   - 解析で「入力のデータがサーバーにコピーされる」と出るのは 2 の試しのファイルのことで、そのままでよい
+5. **確かめる**: ブラウザで `https://<サーバー>/server/rest/services/MIKAGE/MikageSarSim/GPServer` を開き、タスク `SarSimulate` があること、`…/GPServer/uploads/info` が開けることを見る
+6. **設定ファイルに書く**: `"sarSimService": {"url": "https://<サーバー>/server/rest/services/MIKAGE/MikageSarSim/GPServer", "jobs": 4}`（[設定ファイル](admin/config-file.md)。設定ファイル作成ツールでは「SAR シミュレーションの Web ツール」）
+7. **QGIS で比べる**: ドック「SAR シミュレーション」で小さな範囲（200 m 四方・分解能 2 m など）を「この PC」と「サーバー」で 1 回ずつ計算し、同じ画像になるかを見る（計算は同じもの）
+
+- MIKAGE を新しくして `sar_sim.py` の `VERSION` が変わったら、1〜4 をやり直して上書きで公開する（版が違うと MIKAGE が「サーバーの計算の版（…）が MIKAGE（…）と違う」と出す）
+- 送ったジョブのファイルは、MIKAGE が結果を受け取ったら消す（`…/uploads/<itemID>/delete`）。結果のファイルはサーバーのジョブのフォルダ（arcgisjobs）にでき、サーバーの決まりで消える
+- サインインは MIKAGE のほかの ArcGIS のサービスと同じ（`signIn` か「設定…」の認証設定）。結果のファイルは Web ツールと同じサーバーからだけ受け取る
+- この手順を書いた時点で、実物の ArcGIS Enterprise では確かめていないこと: ArcGIS Pro 3.3 で .pyt と横の `sar_sim.py` を一緒に公開できること、サーバーの Python の numpy で動くこと、アップロードの大きさの上限とプロキシ（区画のジョブは数 MB）、ジョブの結果のファイル（arcgisjobs）をトークン付きで受け取れること。うまくいかなければ、MIKAGE のドックに出たメッセージと Server Manager のログを送ってもらえれば直す
+
 ## うまくいかないとき
 
 | 出たこと | すること |
@@ -605,6 +628,9 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | 建物の取り込みで `3D の作り方 shapefile: × 作れない: …` か `! 3D を追加（Append）で入れられない` | どのツールで止まったかが「（関数 の 行目: …）」に出る。`--check` の「形と、取り込むと変わること」の行を全部送ってもらえれば直す。`--method obj` も試せる（3D Analyst が要る場合がある） |
 | PLATEAU の取り込みで `ファイルを読めない: ValueError: PLATEAU の建物の gml（udx/bldg/…_bldg_….gml）が見つからない` | zip・フォルダーに建物の gml がないか、`--mesh` のメッシュがない。zip の中の `udx/bldg/` のファイル名（先頭の 8 桁がメッシュ番号）を見る |
 | PLATEAU の取り込みで `ファイルを読めない: URLError: …`（`--fetch-plateau`） | ArcGIS Pro の PC からデータカタログ（`api.plateauview.mlit.go.jp`）か配布元（`assets.cms.plateau.reearth.io`）に出られない。プロキシは環境変数 `HTTPS_PROXY` で渡す。出られなければ、ほかの PC で G空間情報センターから zip を落として `--plateau` で読む |
+| SAR シミュレーションで「区画のファイルをサーバーに送れなかった…」 | Web ツールの「アップロード」がオフ。Web ツールのプロパティ（Server Manager か Pro で上書き公開）でオンにする |
+| SAR シミュレーションで「サーバーの計算の版（…）が MIKAGE（…）と違う」 | [SAR シミュレーションの Web ツール](#sar-シミュレーションの-web-ツールを公開するarcgis-enterprise)を新しい `sar_sim.py` で公開し直す |
+| SAR シミュレーションで「区画 … の計算がサーバーで失敗（…）」 | かっこの中がツールのエラー。`ModuleNotFoundError: sar_sim` なら `sar_sim.py` が一緒に公開されていない（手順 1）。`MemoryError` ならサーバーのメモリー（分解能を粗くする） |
 | 設定ファイルに書かれない項目がある | そのテーブルを公開していない（`--skip` など）。出力の「サービスにないテーブル」を見る |
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |
 | `× TBL_…: 属性 … を足せない: …`（ロック以外） | 出たエラーの番号で調べる。多いのは、データ所有者でないユーザーで接続している（`--workspace` は表を持つユーザーの `.sde`） |

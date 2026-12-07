@@ -119,6 +119,10 @@ ENTRIES: list[Entry] = [
           ["enhance", "pipeline", "set_pipeline", "apply", "colorize"]),
     Entry("shadow_height", "ドックと道具", "影から高さ", "影の長さと太陽の高さから高さを測る。", "api.shadow_height.set_sun(45, 180)",
           ["measurements", "measure", "set_sun", "set_time", "clear", "add_layer"]),
+    Entry("sar_sim", "ドックと道具", "SAR シミュレーション",
+          "建物と地形から、指定した向きの衛星が写す SAR 画像を計算し、反射の要素ごとのレイヤーで地図に出す。",
+          "dock = api.sar_sim\ndock.set_look(35, 100, 'スクリプト')\ndock.use_place(139.6917, 35.6895)\ndock.run()",
+          ["set_look", "use_layer", "use_opportunity", "use_place", "box", "look", "options", "run", "stop", "last_folder"]),
     Entry("coordinates", "ドックと道具", "座標・地名へ移動", "座標や地名を入れて地図を移動。", 'api.coordinates.jump("35.6, 139.7")', ["jump", "search", "go_to_place", "set_notation"]),
     Entry("shape_receiver", "ドックと道具", "外部から図形を受け取る",
           "AutoMap・リンク・プログラムから 127.0.0.1 に送られた図形をレイヤー「受け取った図形」に追加して移動。"

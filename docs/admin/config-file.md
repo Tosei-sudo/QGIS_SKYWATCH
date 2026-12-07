@@ -210,6 +210,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | `arcgisPortals` | 配列 | `url`（ポータルの https）・`clientId`（必須）・`label` | なし | [ArcGIS Web マップ](../features/map.md#arcgis-web-マップ) |
 | `movingFeeds` | 配列 | `type`（`websocket`・`sse`・`poll`）、`url`、`label`、`interval`（秒）、`fields`（`id`・`time`・`lat`・`lon` など）、`kind`（`ship`・`aircraft`） | なし | [移動体](../features/observations.md#移動体aisads-b) |
 | `gpServices` | 配列 | `url`（GP サービスか OGC API – Processes）・`label` | なし | [サーバー処理](../features/analysis.md#サーバー処理) |
+| `sarSimService` | オブジェクトか文字列 | `url`（SAR シミュレーションの Web ツール …/GPServer）・`jobs`（同時に送る区画、1〜16、既定 4）。文字列なら URL だけ | なし（PC で計算） | [SAR シミュレーション](../features/enhance.md#sar-シミュレーションsarsimservice) |
 
 #### AI
 

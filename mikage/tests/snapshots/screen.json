@@ -263,6 +263,12 @@
      "icon": "spectral.svg:f6a064817d75"
     },
     {
+     "text": "SAR シミュレーション",
+     "name": "",
+     "checkable": true,
+     "icon": "sar_sim.svg:45e9f0e7cd6f"
+    },
+    {
      "text": "移動体（AIS・ADS-B）",
      "name": "",
      "checkable": true,
@@ -636,6 +642,7 @@
   "ArcGIS Web マップとして保存…",
   "ArcGIS Web マップを開く…",
   "Python API リファレンス…",
+  "SAR シミュレーション",
   "アノテーション変換（教師データセット）…",
   "アノテーション変換（点→矩形）…",
   "アペンド（既存レイヤーへ追加）…",
@@ -888,6 +895,7 @@
   "SatObsEnhance",
   "SatObsShadowHeight",
   "SatObsSpectral",
+  "SatObsSarSim",
   "SatObsMoving",
   "SatObsDashboard",
   "SatObsAiResults",
@@ -910,6 +918,7 @@
     "SatObsEnhance",
     "SatObsInterests",
     "SatObsNotices",
+    "SatObsSarSim",
     "SatObsShadowHeight",
     "SatObsSpectral"
    ],
@@ -1381,7 +1390,8 @@
     "QWidget#mikageMoreMenuKeep (hidden)",
     "  QPushButton 「CSV で保存」",
     "  QPushButton 「撮像範囲を移動」",
-    "  QPushButton 「予定・通知…」"
+    "  QPushButton 「予定・通知…」",
+    "  QPushButton 「この撮像で SAR シミュレーション」"
    ]
   },
   "SatObsRequests": {
@@ -3438,6 +3448,97 @@
     "    QScrollBar"
    ]
   },
+  "SatObsSarSim": {
+   "title": "SAR シミュレーション",
+   "area": 1,
+   "visible": false,
+   "tabs": [],
+   "toggle": {
+    "text": "SAR シミュレーション",
+    "name": "",
+    "checkable": true,
+    "icon": "sar_sim.svg:45e9f0e7cd6f"
+   },
+   "widgets": [
+    "QAbstractButton",
+    "QAbstractButton",
+    "QScrollArea#SatObsSarSimScroll",
+    "  QWidget",
+    "    QWidget",
+    "      QLabel 「建物と地形から、指定した向きの衛星が写す SAR 画像を計算し、反射の要素ごとのレイヤーで地図に出す」",
+    "      QLabel 「範囲」",
+    "      QRadioButton 「地図の範囲」",
+    "      QRadioButton 「描いた四角」",
+    "      QPushButton 「四角を描く」",
+    "      QLabel 「地図の範囲が読めない」",
+    "      QLabel 「衛星の向き」",
+    "      QLabel 「入射角」",
+    "      QDoubleSpinBox",
+    "        QLineEdit",
+    "      QLabel 「衛星の方位」",
+    "      QDoubleSpinBox",
+    "        QLineEdit",
+    "      QPushButton 「選んだ画像から」",
+    "      QLabel 「衛星は東（#°）・手入力」",
+    "      QLabel 「分解能」",
+    "      QDoubleSpinBox",
+    "        QLineEdit",
+    "      QLabel 「反射」",
+    "      QSpinBox",
+    "        QLineEdit",
+    "      QLabel 「回」",
+    "      QComboBox 「# items」",
+    "      QCheckBox 「スペックルを付ける（# ルックの乱数）」",
+    "      Fold 「詳細条件（材質）」",
+    "        QToolButton#collapseButton",
+    "        QWidget (hidden)",
+    "          QLabel 「拡散」",
+    "          QLabel 「鏡面」",
+    "          QLabel 「広がり」",
+    "          QLabel 「地面」",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QLabel 「壁」",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QLabel 「屋根」",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QLabel 「水面」",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QDoubleSpinBox",
+    "            QLineEdit",
+    "          QPushButton 「既定に戻す」",
+    "          QLabel 「拡散: 四方へ散る強さ。鏡面: 鏡のように跳ね返る割合。広がり: 鏡の返りの広がり」",
+    "      QLabel 「計算する場所」",
+    "      QRadioButton 「この PC」",
+    "      QRadioButton 「サーバー」",
+    "      QLabel",
+    "      QPushButton 「計算」",
+    "      QPushButton 「中止」",
+    "      QPushButton 「結果のフォルダを開く」",
+    "      QLabel",
+    "  QWidget (hidden)",
+    "    QScrollBar",
+    "  QWidget (hidden)",
+    "    QScrollBar"
+   ]
+  },
   "SatObsMoving": {
    "title": "移動体（AIS・ADS-B）",
    "area": 2,
@@ -4079,7 +4180,8 @@
     "  QPushButton 「参考情報を表示」 (hidden)",
     "  QPushButton 「地域にまとめて紐付け…」 (hidden)",
     "  QPushButton 「撮像依頼…」 (hidden)",
-    "  QPushButton 「この建物の画像」 (hidden)"
+    "  QPushButton 「この建物の画像」 (hidden)",
+    "  QPushButton 「この建物のまわりを SAR シミュレーション」"
    ]
   },
   "SatObsOrganizations": {
@@ -4386,7 +4488,8 @@
  ],
  "layer_actions": [
   "観測記録の画像にする",
-  "類似画像の検索…"
+  "類似画像の検索…",
+  "この画像の向きで SAR シミュレーション"
  ],
  "new_layer_menu": [
   "mActionNewGeoPackageLayer",
@@ -4434,6 +4537,7 @@
   "reload_config",
   "rename_observed_thing",
   "requests",
+  "sar_sim",
   "satellite_pass",
   "schedule",
   "segment",
@@ -4497,6 +4601,7 @@
   "referenceInfo",
   "requestExports",
   "requestStores",
+  "sarSimService",
   "satelliteAliases",
   "satelliteCatalogs",
   "satelliteKinds",

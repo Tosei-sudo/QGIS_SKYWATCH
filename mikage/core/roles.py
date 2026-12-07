@@ -86,6 +86,8 @@ FEATURES: dict[str, frozenset] = {
     "依頼の承認…": frozenset({REQUEST, PLAN}),
     #: 見通し: 開口部と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
     "sight.edit": frozenset({PLAN, OBSERVE}),
+    #: SAR シミュレーション (designed 2026-12-07: for planning and for reading the images).
+    "SAR シミュレーション": frozenset({PLAN, OBSERVE}),
     #: 建物台帳: 建物の新規・編集・外形・出典の値に戻す・削除 (tsudo 2026-11-29: as 見通し's openings, 計画担当と判読担当).
     "building.edit": frozenset({PLAN, OBSERVE}),
     # 観測記録
