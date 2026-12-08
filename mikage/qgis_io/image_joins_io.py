@@ -487,6 +487,14 @@ def missing_scenes(keeper: JoinKeeper, records: Sequence, known: Optional[dict] 
                    for s in j.scenes if s not in have})
 
 
+def joined_image(join: ImageJoin, records: Sequence):
+    """A joined image for 「ファイルなしで記録」 (core joined_listed): its scenes' footprints joined into one where they overlap."""
+    from ..core.image_joins import joined_listed
+    from .catalog_io import union_rings
+
+    return joined_listed(join, records, union_rings)
+
+
 def head_of(join: ImageJoin, records: Sequence):
     """The record a joined image is named after: its first scene's (another, renamed, when that one is not in the catalog)."""
     import dataclasses

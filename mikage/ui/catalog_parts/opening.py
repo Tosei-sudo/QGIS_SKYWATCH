@@ -10,15 +10,14 @@ from qgis.core import Qgis, QgsProject
 from qgis.PyQt.QtWidgets import QFileDialog, QPushButton
 
 from ...core.catalog.api import (
-    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, listed_image, lookup_order, record_of, records_by_ids,
+    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, lookup_order, record_of, records_by_ids,
 )
-from ...core.image_joins import joined_listed
 from ...core.obs.api import local_time
-from ...qgis_io.image_joins_io import head_of, keeper_of, missing_scenes, units_of
+from ...qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ...qgis_io.obs_images import IMAGE_ID
 from ...qgis_io.overviews_io import queue as overview_queue
 from ...qgis_io.catalog_io import (
-    Cancelled, add_or_choose, close_layers, located_again, open_joined, open_located, open_record,
+    Cancelled, add_or_choose, close_layers, listed_record, located_again, open_joined, open_located, open_record,
     opened_images, record_of_layer,
 )
 from ..docks import plain_tip
@@ -143,7 +142,7 @@ class OpeningPart:
         for join, rs in units:
             if not rs:
                 continue
-            image = listed_image(rs[0]) if join is None else joined_listed(join, rs)
+            image = listed_record(rs[0]) if join is None else joined_image(join, rs)
             if image is not None:
                 listed.append((rs[0] if join is None else self._head_of(join, rs), image))
         images = [i for _r, i in listed]

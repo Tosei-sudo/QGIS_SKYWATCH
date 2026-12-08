@@ -27,17 +27,16 @@ from qgis.PyQt.QtWidgets import (
 from ..core.catalog.api import CatalogConfig
 from ..core.catalog.api import PathError
 from ..core.catalog.api import CatalogSearch, time_text
-from ..core.catalog.api import listed_image, read_catalog_layer, record_of
-from ..core.image_joins import joined_listed
+from ..core.catalog.api import read_catalog_layer, record_of
 from ..core.catalog.api import (
     MAX_SEEN, CatalogWatch, WatchNotice, add_areas, areas_of, conditions_text, new_watch, replace_areas,
 )
 from ..core.catalog.api import Checked, WatchStore, check_due, check_one
 from ..qgis_io.overviews_io import queue as overview_queue
 from ..qgis_io.catalog_io import (
-    Cancelled, RecordImages, add_or_choose, footprint, mark_scene, open_joined, open_located, open_record,
+    Cancelled, RecordImages, add_or_choose, footprint, listed_record, mark_scene, open_joined, open_located, open_record,
 )
-from ..qgis_io.image_joins_io import head_of, keeper_of, missing_scenes, units_of
+from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.tasks import error_text, run_task
 from .alert_feed import AlertFeed
@@ -515,7 +514,7 @@ class NoticesDock(PluginDock):
             if catalog.image_files and self._open_unit(join, rs, catalog, layers, problems) is Cancelled:
                 break
         if without:
-            listed = [i for i in (listed_image(rs[0]) if join is None else joined_listed(join, rs) for join, rs in without) if i is not None]
+            listed = [i for i in (listed_record(rs[0]) if join is None else joined_image(join, rs) for join, rs in without) if i is not None]
             dock = self.observations() if self.observations else None
             if not listed or dock is None or dock.list_catalog_images(listed) is None:
                 problems.append(self.tr("ファイルのない画像 {n} 件の観測記録への追加に失敗（画像 ID か記録の保存先なし）").format(n=len(without)))
