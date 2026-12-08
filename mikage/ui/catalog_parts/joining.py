@@ -5,9 +5,13 @@ their scenes). A part of CatalogDock (ui/catalog_dock.py).
 """
 from __future__ import annotations
 
+from typing import Callable
+
 from qgis.PyQt.QtWidgets import QMessageBox
 
-from ...core.image_joins import neighbours, new_join
+from ...core.image_joins import moved_into, neighbours, new_join
+from ...core.obs.api import RecordQuery, now_ms
+from ...core.util import ms_of
 from ...qgis_io.image_joins_io import keeper_of
 from ..image_join_dialog import ask_join
 
@@ -71,15 +75,81 @@ class JoiningPart:
         join = new_join(scenes)
         self.status.setText(self.tr("結合画像 {id} を保存中…").format(id=join.id))
 
-        def saved(_join) -> None:
-            self.status.setText(self.tr("{join} を作成").format(join=join.text()))
+        def opened() -> None:
             if catalog is not None:
                 self.open_catalog_records(catalog, scenes)
+
+        def saved(_join) -> None:
+            self.status.setText(self.tr("{join} を作成").format(join=join.text()))
+            self._move_records(join, scenes, opened)
 
         def failed(message: str) -> None:
             self.status.setText(self.tr("結合画像を保存できない: {m}").format(m=message))
 
         keeper.save(join, saved, failed)
+
+    def _move_records(self, join, scenes, then: Callable[[], None]) -> None:
+        """
+        The records the scenes already have (観測記録・不可範囲 of the store chosen in 観測記録, recorded on a scene opened
+        alone) moved onto the joined image after asking (core/image_joins.moved_into), then `then()`; at once when
+        there are none (or no store).
+        """
+        dock = self.observations() if self.observations else None
+        book = getattr(dock, "book", None) if dock is not None else None
+        if book is None:
+            then()
+            return
+        head = next((r for r in scenes if (r.id or "").strip() == join.id), None)
+        head_time = ms_of(head.acquired) if head is not None else None
+        store, area_store, by = book.store, book.area_store, book.observer()
+        self.status.setText(self.tr("シーンの記録を確認中…"))
+
+        def work(_task):
+            now = now_ms()
+            records = moved_into(join, head_time, store.find(RecordQuery(image_ids=tuple(join.scenes))), now, by)
+            areas = moved_into(join, head_time, area_store.find(image_ids=list(join.scenes)), now) if area_store is not None else []
+            return records, areas
+
+        def found(result) -> None:
+            records, areas = result
+            self.status.setText("")
+            if not records and not areas:
+                then()
+                return
+            answer = QMessageBox.question(self, self.tr("記録を結合画像へ移す"), self.tr(
+                "シーンに、結合する前に付けた記録があります（{store}）。\n\n観測記録 {n} 件・不可範囲 {m} 件\n\n"
+                "結合画像 {id} へ移す？ 移すと、画像 ID が {id}、画像のファイルが「シーンの画像 ID/ファイル」になる。"
+                "移さないと、2 枚目以降のシーンの記録は結合画像に出ない").format(store=store.label, n=len(records), m=len(areas), id=join.id))
+            if answer != QMessageBox.StandardButton.Yes:
+                then()
+                return
+            self.status.setText(self.tr("記録を結合画像へ移しています…"))
+
+            def save(_task):
+                if records:
+                    store.save(records)
+                if areas:
+                    area_store.save(areas)
+                return len(records), len(areas)
+
+            def moved(counts) -> None:
+                self.status.setText(self.tr("観測記録 {n} 件・不可範囲 {m} 件を結合画像 {id} へ移した").format(n=counts[0], m=counts[1], id=join.id))
+                reload = getattr(dock, "reload", None)
+                if callable(reload):
+                    reload()
+                then()
+
+            def not_moved(message: str) -> None:
+                self.status.setText(self.tr("記録を移せない（結合はそのまま。「結合を解く」で戻せる）: {m}").format(m=message))
+                then()
+
+            self._start(self.tr("記録を結合画像へ移す"), save, moved, not_moved)
+
+        def unread(message: str) -> None:
+            self.status.setText(self.tr("シーンの記録を確認できない（記録は移していない）: {m}").format(m=message))
+            then()
+
+        self._start(self.tr("シーンの記録の確認"), work, found, unread)
 
     def unjoin_chosen(self) -> None:
         """「結合を解く」: the joined images of the chosen scenes taken apart (for everyone), after asking; their records stay on the first scene."""

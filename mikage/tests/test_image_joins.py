@@ -7,7 +7,8 @@ from mikage.core.catalog.api import CatalogRecord
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient, EsriError
 from mikage.core.image_joins import (
-    ImageJoin, JoinIndex, check_join, delete_join, joined_listed, joins_from_rows, load_joins, neighbours, new_join, save_join,
+    ImageJoin, JoinIndex, check_join, delete_join, joined_listed, joins_from_rows, load_joins, moved_into, neighbours, new_join,
+    save_join,
 )
 from mikage.core.image_joins import _Row
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -117,3 +118,29 @@ def test_the_settings_and_a_table_without_its_attributes():
     fake.add_layer(URL, FakeLayer({"IMAGE_ID": S}, ""))
     with pytest.raises(EsriError, match="JOIN_ID"):
         load_joins(EsriClient(fake), parse_config({"imageJoins": URL})[0].image_joins, ["x"])
+
+
+def test_records_made_on_the_scenes_before_they_were_joined_move_onto_the_joined_image():
+    from mikage.core.obs.areas import ObsArea
+    from mikage.core.obs.model import Observation
+
+    def obs(record_id, image_id, image_file="", **kw):
+        return Observation(id=record_id, image_id=image_id, image_name=image_id, image_time=T0 + 10_000 if image_id == "S-2" else T0,
+                           object_id="O", object_name="船A", kind="船舶", activity="", present=True, note="", lon=139.0, lat=35.0,
+                           created_at=1, updated_at=1, confidence="確定", recorded_by="sato", image_file=image_file, **kw)
+
+    join = ImageJoin("S-1", ("S-1", "S-2"))
+    moved = moved_into(join, T0, [
+        obs("a", "S-1", "S1.TIF"),                     # the first scene's: its file named after it
+        obs("b", "S-2", "S2.TIF"),                     # the second's: the joined image's, its time, its file
+        obs("c", "S-1", "S-2/S2.TIF"),                 # moved before: as it is
+        obs("d", "S-1"),                               # no file (recorded without it): as it is
+        obs("e", "S-2", deleted_at=5),                 # deleted: left
+        obs("f", "X-1", "X.TIF"),                      # another image: left
+    ], now=99, by="ito")
+    assert [(o.id, o.image_id, o.image_name, o.image_time, o.image_file, o.updated_at, o.updated_by, o.recorded_by) for o in moved] == [
+        ("a", "S-1", "S-1", T0, "S-1/S1.TIF", 99, "ito", "sato"),
+        ("b", "S-1", "S-1", T0, "S-2/S2.TIF", 99, "ito", "sato")]
+    area = ObsArea("u1", "S-2", "S-2", T0 + 10_000, [[139, 35], [139.1, 35], [139, 35.1], [139, 35]], "雲", 1, 1, unseen="雲")
+    [a] = moved_into(join, T0, [area], now=7)
+    assert (a.image_id, a.image_name, a.image_time, a.updated_at, a.unseen) == ("S-1", "S-1", T0, 7, "雲")

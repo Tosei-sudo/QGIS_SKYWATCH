@@ -34,7 +34,7 @@ S = "esriFieldTypeString"
 def scenes(layer, folder, start_ms: float):
     """Three scenes of one take (10 s apart, side by side) and their files."""
     for n, x in ((1, 139.6), (2, 139.7), (3, 139.8)):
-        layer.add({"IMG_ID": f"T-{n}", "ACQ": start_ms + n * 10_000, "SENSOR": "S1", "OFF_NADIR": 10, "AZ": 100,
+        layer.add({"IMG_ID": f"T-{n}", "ACQ": int(start_ms) + n * 10_000, "SENSOR": "S1", "OFF_NADIR": 10, "AZ": 100,
                    "PATH": f"\\\\nas\\images\\2026\\t{n}.tif"}, ring(x, 35.5, x + 0.1, 35.7))
         geotiff(folder / "2026" / f"T{n}.TIF")
 
@@ -170,3 +170,35 @@ def test_the_window_lists_the_scenes_in_order_and_waits_until_they_can_be_joined
     other = ImageJoinDialog([scene("T-1", 0), scene("T-9", 5)], lambda i: taken if taken.has(i) else None, "この PC", files=False)
     assert other.windowTitle() == "結合して記録" and "T-9 はすでに結合画像 X-1" in other.problems.text()
     assert not other.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+
+
+def test_the_records_the_scenes_had_move_onto_the_joined_image_when_asked(plugin, monkeypatch, tmp_path):
+    from mikage.core.obs.api import RecordQuery
+    from mikage.core.obs.model import Observation
+
+    p, iface, folder, fake, layer = plugin
+    dock = p.api.image_catalog
+    keeper = keeper_of(dock.context)
+    keeper.local = LocalJoins(str(tmp_path / "image_joins.json"))
+    start = int(time.time() * 1000 - 5 * DAY)
+    scenes(layer, folder, start)
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    searched(dock)
+    rows = {r.id: r for r in dock.records}
+    book = dock.observations().book
+    assert book is not None
+    # A record made on the second scene opened alone, before the scenes were joined.
+    t2 = int(rows["T-2"].acquired)
+    book.store.save([Observation(id="r-2", image_id="T-2", image_name="T-2", image_time=t2, object_id="O-1", object_name="船A",
+                                 kind="船舶", activity="", present=True, note="", lon=139.75, lat=35.6, created_at=1, updated_at=1,
+                                 confidence="確定", recorded_by="sato", image_file="T2.TIF")])
+    monkeypatch.setattr("mikage.ui.catalog_parts.joining.ask_join", lambda records, *a: records)
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda _p, title, text, *a: asked.append(text) or QMessageBox.StandardButton.Yes))
+    dock.choose([rows["T-1"], rows["T-2"]])
+    dock.join_chosen()
+    assert wait_for(lambda: QgsProject.instance().layerTreeRoot().findGroup("T-1") is not None)
+    assert len(asked) == 1 and "観測記録 1 件・不可範囲 0 件" in asked[0]
+    [moved] = book.store.find(RecordQuery(ids=("r-2",)))
+    assert (moved.image_id, moved.image_name, moved.image_file, moved.recorded_by) == ("T-1", "T-1", "T-2/T2.TIF", "sato")
+    assert moved.image_time == int(rows["T-1"].acquired)
