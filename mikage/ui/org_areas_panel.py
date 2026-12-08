@@ -48,6 +48,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import area_rules
 from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
 from ..core.named_areas import (
@@ -135,6 +136,11 @@ class OrgAreasPanel(QWidget):
         self.bulk_dialog = None
         self.bulk_result = None
         self._bulk_running = False
+        #: What followed the last save (its requests made to follow, its records' rules run), said after it.
+        self._more_of = ""
+        self._more: dict[str, str] = {}
+        #: Runs of the records' rules going on (each save's own: core/area_rules.py).
+        self._rules_running = 0
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -205,6 +211,9 @@ class OrgAreasPanel(QWidget):
             ("kindEn", self.tr("種類の英語名をそろえる…"),
              self.tr("種類（英語）が設定ファイルの英語名と違う行を、設定の英語名にする（英語名のない種類・設定にない種類は空）"),
              self.align_kind_en, False),
+            ("rules", self.tr("観測記録の属性ルールを動かす…"),
+             self.tr("選んだ地域の中の観測記録を値を変えずに更新し、サーバーの属性ルール（記録の地名など）を計算し直す。"
+                     "ArcGIS Pro などで形を直したとき用（MIKAGE で保存したときは自動）"), self.rerun_rules_chosen, False),
         ]:
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -217,7 +226,7 @@ class OrgAreasPanel(QWidget):
         # 「新しい地域」「範囲へ移動」 on the row, the rest in 「その他 ▾」 and the list's right-click
         # (tsudo 2026-12-01, 同時に出る UI を減らす).
         self.more = MoreMenu(self, [self.buttons[k] if k else None for k in
-                                    ("selection", "import", None, "request", "lists", None, "map", "categories", "number", "kindEn")])
+                                    ("selection", "import", None, "request", "lists", None, "map", "categories", "number", "kindEn", "rules")])
         # 「一括編集…」 on the row while several areas are chosen (tsudo 2026-12-07).
         for key in ("new", "zoom", "bulk"):
             flow.addWidget(self.buttons[key])
@@ -910,6 +919,8 @@ class OrgAreasPanel(QWidget):
         self.buttons["request"].setEnabled(bool(chosen) and idle)
         self.buttons["lists"].setVisible(self.add_to_area_list is not None and s is not None and s.lists is not None)
         self.buttons["lists"].setEnabled(bool(chosen))
+        self.buttons["rules"].setVisible(ready and bool(self.book.rule_stores()))
+        self.buttons["rules"].setEnabled(bool(targets) and idle and not self._rules_running)
         # 管理番号: not changed while requests are linked to the area (they find it by it).
         linked = self._linked(self.draft)
         self.area_id.setEnabled(not linked)
@@ -1073,19 +1084,25 @@ class OrgAreasPanel(QWidget):
         """A 取り込み saved (the rows read again): said, the areas chosen, the requests of the areas whose shape changed made to follow."""
         self._forget_bulk()
         text = result.text()
-        self.saved_text = text
         if not self._changed() and not self._editing_vertices():
             self.choose_keys([a.key for a in result.added + result.updated])
+        # (After the choice: one area chosen fills the form, which forgets what was said.)
+        self.saved_text = text
         self.render()
         self._follow(result.moved, text)
+        self._rerun_rules(result.changes, text)
 
     def import_undone(self, result) -> None:
-        """「今回の取り込みを取り消し」 done: said, the requests of the areas whose shape went back made to follow again."""
+        """
+        「今回の取り込みを取り消し」 done: said, the requests of the areas whose
+        shape went back made to follow again, their records' rules run again.
+        """
         self._forget_bulk()
         text = self.tr("今回の取り込みを取り消した")
         self.saved_text = text
         self.render()
         self._follow(result.moved, text)
+        self._rerun_rules([c.undone() for c in result.changes], text)
 
     def _follow(self, ids, text: str) -> None:
         """地域の形に合わせる: the requests linked to these areas (管理番号) follow their shapes; said after `text`."""
@@ -1183,6 +1200,7 @@ class OrgAreasPanel(QWidget):
             self.bulk_result = result if result.saved else None
             self.saved_text = result.text()
             self.render()
+            self._rerun_rules(area_rules.bulk_changes(result), self.saved_text)
 
         def failed(message: str) -> None:
             self._bulk_running = False
@@ -1206,6 +1224,7 @@ class OrgAreasPanel(QWidget):
             self._bulk_running = False
             self.saved_text = undone.text(undo=True)
             self.render()
+            self._rerun_rules(area_rules.bulk_changes(undone), self.saved_text)
 
         def failed(message: str) -> None:
             self._bulk_running = False
@@ -1254,6 +1273,8 @@ class OrgAreasPanel(QWidget):
         self._update_buttons()
         # 地域の形に合わせる: the shape of an area with requests changed: they follow it at once.
         moved = d.oid is not None and self.shape_changed
+        # 観測記録の属性ルール: the area as it was (its shape before, when read) for the records around it.
+        before, shape_moved = self._saved(d), self.shape_changed
 
         def done(saved: OrgArea) -> None:
             self._saving = False
@@ -1278,6 +1299,9 @@ class OrgAreasPanel(QWidget):
             port = self.requests()
             if moved and saved.id and port is not None and getattr(port, "store", None) is not None:
                 port.follow_area(saved.id, lambda result: self._followed(text, result))
+            change = area_rules.changed(before, saved, shape_moved)
+            if change is not None:
+                self._rerun_rules([change], text)
 
         def failed(message: str) -> None:
             self._saving = False
@@ -1290,9 +1314,83 @@ class OrgAreasPanel(QWidget):
     def _followed(self, text: str, result) -> None:
         """The area's requests made to follow its new shape (地域の形に合わせる): said after the save."""
         more = result.text() if result is not None else self.tr("依頼を地域の形に合わせられなかった（撮像依頼ドックに理由）")
-        if self.saved_text == text:
-            self.saved_text = "。".join(t for t in (text, more) if t)
-            self.say(self.saved_text)
+        self._said_more(text, "follow", more)
+
+    def _said_more(self, text: str, key: str, more: str) -> None:
+        """
+        What followed a save (`text`: its requests made to follow, its
+        records' rules run: `key`) said after it, while it is still the last
+        thing said.
+        """
+        if not text or not self.saved_text.startswith(text):
+            return
+        if self._more_of != text or self.saved_text == text:
+            # (Another save, or the same words said again by the next save: what followed the last one is not this one's.)
+            self._more_of, self._more = text, {}
+        self._more[key] = more
+        self.saved_text = "。".join(t for t in (text, *(self._more.get(k, "") for k in ("follow", "rules"))) if t)
+        self.say(self.saved_text)
+
+    # ---- 観測記録の属性ルール (core/area_rules.py, tsudo 2026-12-08) ----------------------------------
+
+    def _rerun_rules(self, changes, text: str, by_hand: bool = False) -> bool:
+        """
+        The records around the changed areas updated as they are, so that the
+        server's attribute rules run on them again (only stores with
+        `rerunRulesOnAreaChange`); asked first when many. Said after `text`.
+        """
+        changes = list(changes or [])
+        if not changes:
+            return False
+
+        def failed(message: str) -> None:
+            self._rules_running -= 1
+            self._said_more(text, "rules", self.tr("観測記録の属性ルールを動かせなかった: {m}").format(m=message))
+            self._update_buttons()
+
+        def found(stores: list, result) -> None:
+            n = sum(len(f.records) for f in stores)
+            if not n:
+                self._rules_running -= 1
+                self._said_more(text, "rules", result.text() or (self.tr("中に観測記録なし") if by_hand else ""))
+                self._update_buttons()
+                return
+            many = n > area_rules.ASK_OVER
+            if (by_hand or many) and not ask_no(self, self.tr("観測記録の属性ルール"), self.tr(
+                    "地域の中の観測記録 {n} 件を値を変えずに更新し、サーバーの属性ルールを計算し直す").format(n=f"{n:,}") + (
+                    self.tr("。件数が多いので時間がかかる（裏で進み、ほかの作業はできる）") if many else ""), yes=self.tr("動かす")):
+                self._rules_running -= 1
+                self._said_more(text, "rules", self.tr(
+                    "観測記録 {n} 件の属性ルールは動かしていない（その他 ▸ 観測記録の属性ルールを動かす… でいつでも）").format(n=f"{n:,}"))
+                self._update_buttons()
+                return
+            self._said_more(text, "rules", self.tr("観測記録 {n} 件の属性ルールを動かしています…").format(n=f"{n:,}"))
+
+            def done(result) -> None:
+                self._rules_running -= 1
+                self._said_more(text, "rules", result.text())
+                self._update_buttons()
+
+            self.book.rerun_rules(stores, result, done, failed)
+
+        self._rules_running += 1
+        if by_hand:
+            self._said_more(text, "rules", self.tr("観測記録を探しています…"))
+        if not self.book.find_rule_records(changes, found, failed):
+            self._rules_running -= 1
+            return False
+        self._update_buttons()
+        return True
+
+    def rerun_rules_chosen(self) -> bool:
+        """「観測記録の属性ルールを動かす…」: the chosen areas' records (their shapes now), for areas changed outside MIKAGE."""
+        areas = [a for a in self.bulk_targets() if a.oid is not None]
+        if not areas or self._rules_running:
+            return False
+        text = self.tr("選んだ {n} 件の地域").format(n=len(areas)) if len(areas) > 1 else self.tr("「{name}」").format(name=areas[0].name)
+        self.saved_text = text
+        self.say(text)
+        return self._rerun_rules([area_rules.AreaChange(a.name, a.oid, a.rings) for a in areas], text, by_hand=True)
 
     def cancel(self) -> None:
         self._end_vertex_edit(keep=False)

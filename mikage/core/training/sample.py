@@ -933,7 +933,8 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
       "areas": "{rest}/Observations/FeatureServer/2",
       "taxonomyTable": {{ "url": "{rest}/Observations/FeatureServer/1", "members": "{rest}/Observations/FeatureServer/3" }},
       "parts": "{rest}/Observations/FeatureServer/4",
-      "reviews": "{rest}/Observations/FeatureServer/5" }}
+      "reviews": "{rest}/Observations/FeatureServer/5",
+      "rerunRulesOnAreaChange": true }}
   ],
   "aiResultSources": [
     {{ "label": "モック外部AI", "url": "{rest}/AI/FeatureServer/0",

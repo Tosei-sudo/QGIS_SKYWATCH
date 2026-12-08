@@ -28,6 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import audit
+from .area_rules import RULE_ROLES, AreaChange, has_shape
 from .esri import EsriClient, EsriError
 from .named_areas import (
     PRIORITY_MAX, PRIORITY_MIN, USE_BOTH, USE_INTEREST, USE_PLACE, AreaCategory, NamedAreaSettings, OrgArea,
@@ -525,6 +526,9 @@ class ImportResult:
     #: 管理番号 of the updated areas whose shape changed (their requests follow them).
     moved: list[str] = field(default_factory=list)
     numbered: int = 0
+    #: The areas added, and those updated whose shape, 有効 or 用途 changed: their records' attribute rules
+    #: are run again (core/area_rules.py).
+    changes: list = field(default_factory=list)
 
     def text(self) -> str:
         parts = []
@@ -609,6 +613,7 @@ def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequenc
             if r.get("success") and is_number(r.get("objectId")):
                 saved = replace(a, oid=int(r["objectId"]))
                 result.added.append(saved)
+                result.changes.append(AreaChange(saved.name, saved.oid, saved.rings))
                 line.area = saved
             else:
                 result.failed.append((a.name, _error_of(r, "追加: ")))
@@ -643,6 +648,11 @@ def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequenc
                 result.before.append({"attributes": attrs, "geometry": was.get("geometry") if line.shape else None})
                 if line.shape and a.id:
                     result.moved.append(a.id)
+                if line.shape:
+                    result.changes.append(AreaChange(a.name, a.oid, a.rings if has_shape(a.rings) else None,
+                                                     (was.get("geometry") or {}).get("rings")))
+                elif any(r in RULE_ROLES for r in line.roles):
+                    result.changes.append(AreaChange(a.name, a.oid))
             else:
                 result.failed.append((a.name, _error_of(r, "更新: ")))
 

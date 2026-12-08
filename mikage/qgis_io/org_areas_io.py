@@ -352,6 +352,56 @@ class OrgAreaBook(QObject):
         self._start("共有の関心地域の一括編集を元に戻す", lambda _task: apply_bulk(client, s, undo_lines(result), token, undo=True),
                     lambda undone: self.load(lambda: done(undone)), failed)
 
+    # ---- 観測記録の属性ルール (core/area_rules.py, tsudo 2026-12-08) ---------------------------------
+
+    def rule_stores(self) -> list:
+        """The observation stores whose records' attribute rules are run again after an area changes (`rerunRulesOnAreaChange`)."""
+        from ..core.area_rules import rule_stores
+
+        config = getattr(self.context, "config", None)
+        return rule_stores(getattr(config, "observation_stores", None) or [])
+
+    def find_rule_records(self, changes: Sequence, done: Callable[[list, object], None], failed: Callable[[str], None]) -> bool:
+        """
+        The records the changes may give other values (core/area_rules.find_all),
+        in a task; `done(found, result)` (nothing sent yet). False when no
+        store has its rules run again or nothing changed.
+        """
+        from ..core.area_rules import find_all
+
+        stores, s = self.rule_stores(), self.settings
+        if not stores or not changes:
+            return False
+        client = self.context.esri()
+        oid_field = self.list.oid_field if self.list is not None else "OBJECTID"
+
+        def read(oids: list[int]) -> dict[int, list]:
+            return read_shapes(client, s.areas, oids, self._token(s.areas), oid_field) if s is not None else {}
+
+        changes = list(changes)
+        self._start("観測記録の属性ルールの対象を探す", lambda task: find_all(client, stores, changes, read, None, task.isCanceled),
+                    lambda answer: done(*answer), failed)
+        return True
+
+    def rerun_rules(self, found: Sequence, result, done: Callable[[object], None], failed: Callable[[str], None]) -> None:
+        """The records found updated as they are, so that their rules run (core/area_rules.rerun), in a task; `done(RerunResult)`."""
+        from ..core.area_rules import rerun
+
+        client, found = self.context.esri(), list(found)
+        total = sum(len(f.records) for f in found) or 1
+
+        def work(task):
+            before = 0
+            for f in found:
+                def progress(n: int, _all: int, before=before) -> None:
+                    task.setProgress(100.0 * (before + n) / total)
+
+                rerun(client, f, None, task.isCanceled, progress, result)
+                before += len(f.records)
+            return result
+
+        self._start("観測記録の属性ルールを動かす", work, done, failed)
+
     def save_category(self, category: AreaCategory, original: Optional[AreaCategory], done: Callable[[AreaCategory, int], None],
                       failed: Callable[[str], None]) -> None:
         """Saves a category (and, its id changed, moves its areas to the new id), then reads the rows again."""
