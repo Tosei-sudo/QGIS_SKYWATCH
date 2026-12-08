@@ -73,9 +73,9 @@ class ListForm(QDialog):
         if lst.team and self.team.findData(lst.team) < 0:
             self.team.addItem(lst.team, lst.team)  # a team of the maker's the user is not in (only its maker changes it)
         # A list not shared with a team yet: the 主たるチーム first when チーム is chosen (2026-12-09).
-        from ..qgis_io import user_teams_io
+        from ..qgis_io import users_io
 
-        primary = user_teams_io.stored()
+        primary = users_io.stored()
         start = lst.team or next((t for t in teams if t.casefold() == primary.casefold()), "")
         self.team.setCurrentIndex(max(0, self.team.findData(start)))
         share_row = QHBoxLayout()

@@ -244,7 +244,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "interests",
   "namedAreas",
   "userRoles",
-  "userTeams",
+  "users",
   "training"
  ],
  "roles": {
@@ -763,9 +763,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "user": "USER_NAME",
    "role": "ROLE_NAME"
   },
-  "userTeams": {
+  "users": {
    "user": "USER_NAME",
-   "team": "TEAM_NAME"
+   "team": "PRIMARY_TEAM",
+   "recorder": "RECORDER_NAME"
   },
   "satelliteOutages": {
    "id": "OUTAGE_ID",
@@ -2942,8 +2943,8 @@ const SPEC = [
       } }) },
     { key: "userRoles", label: "担当と使える機能", doc: "担当と使える機能userroles", help: "一人ひとりが「最初の設定」「担当と個人設定…」でチェックした担当（いくつでも）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人 × 1 担当）。担当で使わない機能はメニュー・ツールバー・ドックのボタンに出さない（サーバー側の権限の代わりではない）。書かなければ担当はこの PC にだけ保存。",
       field: SRC("userRoles", "担当のテーブル（編集可）", K.roles.userRoles, { help: "TBL_USER_ROLE。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。担当の値: " + K.roleCodes.map(([c, n]) => `${c}（${n}）`).join("・") }) },
-    { key: "userTeams", label: "主たるチーム", doc: "主たるチームuserteams", help: "一人ひとりが「担当と個人設定…」で選んだ主たるチーム（自分が入っているチームから 1 つ）を、利用者名ごとに置く Esri の編集できるテーブル（1 行 1 人）。観測記録の二重確認は記録者の主たるチーム（とその上のチーム）で決まり、新しい撮像依頼のチームの初期値にもなる。書かなければ主たるチームはこの PC にだけ保存（ほかの人の記録の二重確認には効かない）。",
-      field: SRC("userTeams", "主たるチームのテーブル（編集可）", K.roles.userTeams, { help: "TBL_USER_TEAM。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。チーム名は撮像依頼のチームの表（requestStores[].groups）の名前" }) },
+    { key: "users", label: "利用者（主たるチーム・記録者名）", doc: "利用者の表users", help: "一人ひとりの行（1 行 1 人）を利用者名ごとに置く Esri の編集できるテーブル。各自が「担当と個人設定…」で選んだ主たるチーム（自分が入っているチームから 1 つ）と記録者名を置く。観測記録の二重確認は記録者の主たるチーム（とその上のチーム）で決まり、新しい撮像依頼のチームの初期値にもなる。記録者名はどの PC でも同じになる。担当はここではなく userRoles。書かなければ主たるチームと記録者名はこの PC にだけ保存（ほかの人の記録の二重確認には効かない）。",
+      field: SRC("users", "利用者のテーブル（編集可）", K.roles.users, { help: "TBL_USERS。利用者名は editTracking のユーザー名（既定は環境変数 USERNAME）。主たるチームは撮像依頼のチームの表（requestStores[].groups）の名前" }) },
   ] },
   { group: "地図・レイヤー・場所", keys: [
     { key: "baseMaps", label: "背景地図", doc: "背景地図", help: "書くと一覧をこれで置き換える（既定は地理院・OSM）。",
@@ -3111,7 +3112,7 @@ const DOC_FILES = {
   "外部から図形を受け取るautomap-などshapereceiver": "docs/features/map.md",
   "座標地名へ移動": "docs/features/map.md",
   "担当と使える機能userroles": "docs/features/screen.md",
-  "主たるチームuserteams": "docs/features/screen.md",
+  "利用者の表users": "docs/features/screen.md",
   "撮像計画": "docs/features/plan.md",
   "文章の手伝い小さな生成-aitextassist": "docs/features/observations.md",
   "新規スクラッチレイヤーテンプレート": "docs/features/map.md",

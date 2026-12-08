@@ -30,6 +30,7 @@ from ..qgis_io import fast_draw, local_copy_io, overviews_io, raster_speed, sett
 from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.context import PluginContext
+from ..qgis_io.users_io import recorder_keeper_of
 from . import last_inputs
 from .docks import name_cancel
 from .fit import fit_text
@@ -390,7 +391,7 @@ class SettingsDialog(QDialog):
 
     def accept(self) -> None:
         self._keep_auth()
-        settings.set_recorder(self.recorder.text())
+        recorder_keeper_of(self.context).choose(self.recorder.text())
         map_prefs.set_startup_layers_on(self.startup_layers.isChecked())
         if not self.locked and self.source.text().strip() != settings.config_source():
             settings.set_config_source(self.source.text())

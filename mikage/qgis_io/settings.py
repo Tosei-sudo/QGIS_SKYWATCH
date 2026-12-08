@@ -170,9 +170,10 @@ def recorder_shown() -> str:
 
 def set_recorder(name: str) -> None:
     """
-    Keeps the name typed; the user name itself (or nothing) is kept as none
-    typed, so the 記録者 follows the user name (and the settings file's
-    editTracking) until another name is typed.
+    Keeps the name typed on this PC only; the user name itself (or nothing)
+    is kept as none typed, so the 記録者 follows the user name (and the
+    settings file's editTracking) until another name is typed. The screens
+    choose it through users_io.RecorderKeeper (also sent to `users`).
     """
     name = name.strip()
     set_pref("recorder", "" if name == default_recorder().strip() else name)

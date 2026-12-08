@@ -9,7 +9,7 @@ from mikage.core import area_lists, buildings, edit_stamp, events, feature_use, 
 from mikage.core.geo_fix import DEFAULT_FIX_FIELDS
 from mikage.core.image_join_rules import DEFAULT_RULE_FIELDS as DEFAULT_JOIN_RULE_FIELDS
 from mikage.core.image_joins import DEFAULT_JOIN_FIELDS
-from mikage.core.user_teams import DEFAULT_USER_TEAM_FIELDS
+from mikage.core.users import DEFAULT_USER_FIELDS
 from mikage.core.image_reviews import DEFAULT_REVIEW_FIELDS
 from mikage.core.obs import alerts
 from mikage.core.obs.areas import DEFAULT_AREA_FIELDS
@@ -59,7 +59,7 @@ DEFAULTS = {
     "TBL_IMAGE_CORRECTION": DEFAULT_FIX_FIELDS,
     "TBL_IMAGE_JOIN": DEFAULT_JOIN_FIELDS,
     "TBL_IMAGE_JOIN_RULE": DEFAULT_JOIN_RULE_FIELDS,
-    "TBL_USER_TEAM": DEFAULT_USER_TEAM_FIELDS,
+    "TBL_USERS": DEFAULT_USER_FIELDS,
     "TBL_IMAGE_REVIEW": DEFAULT_REVIEW_FIELDS,
     "TBL_REFERENCE_INFO": reference_info.DEFAULT_INFO_FIELDS,
     "TBL_REFERENCE_LINK": reference_info.DEFAULT_LINK_FIELDS,

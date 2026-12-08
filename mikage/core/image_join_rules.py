@@ -16,7 +16,7 @@ The scenes alike and close in time make chains; a chain of two or more is a join
 Joined by hand (TBL_IMAGE_JOIN) goes first: those scenes are no rule's.
 
 Which rules: the teams (TBL_REQUEST_GROUP.JOIN_RULES, by name) pick them, a team's people use those of their team and
-of the teams above it; a person's 主たるチーム (core/user_teams.py) and those above it when they have one, else all
+of the teams above it; a person's 主たるチーム (core/users.py) and those above it when they have one, else all
 their teams (core/request/groups.join_rules_picked, then `rules_for`). When a scene opens, the rest of its take is read from its catalog (the same keys, an hour
 either side: `rule_where`), so its joined image is the same whichever scene, or search, it was found by.
 """

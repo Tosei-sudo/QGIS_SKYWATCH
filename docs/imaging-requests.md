@@ -1398,15 +1398,15 @@ tsudo「今、2重確認さ、オプトアウトなんだけど、オプトイ�
 
 ## 49. 主たるチーム（2026-12-09）
 
-tsudo「このタイミングで自分の主たるチームはどれかという情報を管理したほうがいいかも？」（結合ルールの相談の中で）、残し方は「共有の表に残す」、「2重確認のチェックも原則主たるチーム次第で判定しよう」。一人ひとりが「担当と個人設定…」で自分のチームから 1 つ選ぶ（[画面 ▸ 主たるチーム](features/screen.md#主たるチームuserteams)）。
+tsudo「このタイミングで自分の主たるチームはどれかという情報を管理したほうがいいかも？」（結合ルールの相談の中で）、残し方は「共有の表に残す」、「2重確認のチェックも原則主たるチーム次第で判定しよう」。一人ひとりが「担当と個人設定…」で自分のチームから 1 つ選ぶ（[画面 ▸ 主たるチーム](features/screen.md#主たるチーム)）。
 
-- **表**: 新しいテーブル `TBL_USER_TEAM`（`userTeams`。`USER_NAME`・`TEAM_NAME`、1 人 1 行）。`TBL_USER_ROLE` は 1 人 × 1 担当で 1 行なので別の表にした。設定がなければその PC にだけ残す。
+- **表**: 一人ひとりの行の表 `TBL_USERS`（`users`。`USER_NAME`・`PRIMARY_TEAM`・`RECORDER_NAME`、1 人 1 行）。初めは主たるチームだけの `TBL_USER_TEAM`（`userTeams`）だったが、tsudo「将来的な拡張も考えると、テーブルはUSER_TEAMじゃなくて、USERSでいいんじゃないかな？」「担当以外にしよう。担当はそれぞれの行でいいでしょ」で、人に付く値の表にして記録者名も置いた（本番前なので `TBL_USER_TEAM` は残さない）。`TBL_USER_ROLE` は 1 人 × 1 担当で 1 行のまま。設定がなければその PC にだけ残す。
 - **二重確認**: 記録した人の主たるチームとその上のチームだけで決める（決めていない人・主たるチームが表にない・もう入っていない人は、入っているチームのどれか。今までどおり）。
 - **新しい依頼のチーム**: 主たるチームが使用中ならそのチームで始まる（前に保存したチームより先）。承認制で自分のチームしか選べないときの決まりは変えない。
 - **管理番号リスト**: 公開範囲で「チーム」を選んだときに、はじめに主たるチームが選ばれている。
-- **Esri**: `create_tables.py` をもう一度実行して `TBL_USER_TEAM` を足す（レイヤー 54。いちばん後ろに足したので前の番号は動かない）。設定ファイルに `userTeams` を書く。
+- **Esri**: `create_tables.py` をもう一度実行して `TBL_USERS` を足す（レイヤー 54。前の番号は動かない）。設定ファイルに `users` を書く。
 
-実装: `core/user_teams.py`（表の読み書き）、`core/request/groups.py`（`primary_team`・`double_checked_by` の `primary`・`DoubleCheck` の `primaries`・`me`・`own`・`first_group` の `primary`）、`qgis_io/user_teams_io.py`（`TeamKeeper`・`team_keeper_of`）、`ui/first_setup.py`（「主たるチーム」）。
+実装: `core/users.py`（表の読み書き。`load_user`・`save_user`・`load_primary_teams`）、`core/request/groups.py`（`primary_team`・`double_checked_by` の `primary`・`DoubleCheck` の `primaries`・`me`・`own`・`first_group` の `primary`）、`qgis_io/users_io.py`（`TeamKeeper`・`RecorderKeeper`・`load_person`）、`ui/first_setup.py`（「主たるチーム」）。
 
 ## 50. チームの結合ルール（2026-12-09）
 
