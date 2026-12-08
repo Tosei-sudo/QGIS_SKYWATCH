@@ -96,6 +96,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
 | [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
 | [`TBL_REQUEST_APPROVAL`](#tbl_request_approval撮像依頼の承認の記録) | なし（テーブル） | 書き込み（行を足すだけ） | 撮像依頼の承認制: 申請・承認・差し戻し・却下などの 1 操作 1 行と、直した項目の前後（2026-12-05 に追加） | `requestStores[].approvals` |
+| [`TBL_IMAGE_JOIN`](#tbl_image_join結合画像) | なし | 書き込み | 1 枚の画像として記録する分割シーンの組（結合画像。2026-12-09 に追加） | `imageJoins` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -201,6 +202,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_NAMED_AREA_LIST_ITEM` | `NAMED_AREA_ID` | 地名ごとのリスト（ダッシュボード・SQL） |
 | `TBL_REQUEST_APPROVAL` | `REQ_ID` | 依頼ごとの承認の記録（依頼の入力画面・「依頼の承認…」を開くたび） |
 | `TBL_REQUEST_APPROVAL` | `ACTED_AT` | 期間の承認の記録（ダッシュボード・SQL） |
+| `TBL_IMAGE_JOIN` | `JOIN_ID` | 結合画像のシーンを引く・結合を解く |
+| `TBL_IMAGE_JOIN` | `IMAGE_ID` | シーンの結合画像を引く（画像カタログの検索・画像を開くたび） |
 
 ほかに:
 
@@ -1261,6 +1264,16 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NOTE` | 理由・メモ | `String(1000)` | 差し戻し・却下の理由（申請者のフォームに出る）、`承認後の変更` など | `note` |
 | `CHANGES` | 変更した項目 | `String(4000)` | 直した項目の前後（JSON。`{"優先度": ["中（500）", "高（300）"]}`） | `changes` |
 
+### `TBL_IMAGE_JOIN`（結合画像）
+
+[結合画像](../features/images.md#結合画像結合して開くimagejoins)のシーン 1 つで 1 行（2026-12-09 に追加）。連続で撮って画像カタログでは別々のレコードに分かれたシーンを、1 枚の画像として観測記録にするための組。画像カタログの「結合して開く」で書き、「結合を解く」で組の行を消す。画像カタログで検索したときと画像を開くたびに画像 ID で読み、どのシーンを開いても結合画像としてまとめて開く。1 つのシーンは 1 つの結合画像にだけ入る。`imageJoins`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、その PC にだけ残す（ほかの人には効かない）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `JOIN_ID` | 結合画像ID | `String(255)` | 結合画像の ID（先頭のシーン ＝ 撮像日時が最も早いシーンの画像 ID。観測記録の `IMAGE_ID` になる）。**必須** | `joinId` |
+| `IMAGE_ID` | 画像ID | `String(255)` | シーンの画像カタログの画像 ID。**必須** | `imageId` |
+| `SORT_ORDER` | 順番 | `Integer` | シーンの順番（1 が先頭） | `order` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1356,6 +1369,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
     }
   },
   "imageCorrections": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/32",              // TBL_IMAGE_CORRECTION
+  "imageJoins": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/53",                    // TBL_IMAGE_JOIN
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY

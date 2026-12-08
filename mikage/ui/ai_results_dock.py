@@ -71,11 +71,12 @@ from ..core.ai_results import (
 from ..core.obs.api import AUTO, CANDIDATE, Continuation, ContinuationFound as Found, continuations, score_text
 from ..core.obs.api import living, of_layer_run, outline_of
 from ..qgis_io import ai_shift_io, shift_io
+from ..qgis_io.image_joins_io import keeper_of
 from ..qgis_io.ai_results_io import RESULTS_OF, ROW, add_above, fetch, geometry_of, mark_imported, place_of, results_layer, ring_of
 from ..qgis_io.ai_transfer_io import sent_ids
 from ..qgis_io.catalog_io import CATALOG_URL, images_closed, results_of_closed
 from ..qgis_io.detection_results import detection_layers, detection_results, image_ids_of, is_detection_layer, local_source
-from ..qgis_io.obs_images import IMAGE_ID, background_layer, image_layers, observed_image
+from ..qgis_io.obs_images import IMAGE_ID, background_layer, image_layers, observed_image, scenes_open
 from ..qgis_io.pixel_place import original_placement, pixel_in
 from ..qgis_io.review_io import rejection_ring
 from ..qgis_io.tasks import Cancelled, current_feedback, error_text, run_task
@@ -504,6 +505,9 @@ class AiResultsDock(PluginDock):
         self._stop_reading()
         client = self.context.esri()
         tokens = {s.url: None for s in sources}
+        # A joined image (結合画像): the results of every scene (each asked by its own catalog id), as the image's.
+        join = keeper_of(self.context).of(image_id)
+        asked = list(join.scenes) if join is not None and join.id == image_id else scenes_open(image_id) or [image_id]
         self.status.setText(_tr("{id} の結果を取得中").format(id=image_id))
 
         def work(task):
@@ -511,7 +515,10 @@ class AiResultsDock(PluginDock):
             out = []
             for s in sources:
                 try:
-                    out.append((s, fetch(client, s, image_id, tokens[s.url], cancelled=feedback.isCanceled if feedback else None), None))
+                    found = []
+                    for one in asked:
+                        found += fetch(client, s, one, tokens[s.url], cancelled=feedback.isCanceled if feedback else None)
+                    out.append((s, found, None))
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (said per source)

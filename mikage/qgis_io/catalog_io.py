@@ -45,7 +45,7 @@ from ..core.catalog.api import areas_of, areas_of_shape, layer_origin
 from ..core.util import is_number, ms_of
 from . import settings
 from .prefs import images as image_prefs
-from .obs_images import IMAGE_FILE, IMAGE_ID, SATELLITE, file_name, image_layer, image_path
+from .obs_images import IMAGE_FILE, IMAGE_ID, SATELLITE, SCENE_ID, file_name, image_layer, image_path
 from . import image_group, local_copy_io
 from .overviews_io import before_open, place_beside
 from .pinned_layers import is_pinned, top_index
@@ -457,6 +457,50 @@ def open_record(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequenc
             raise Cancelled()
         files = [f for f in files if f in set(chosen)]
     return open_located(record, catalog, where, files, problems)
+
+
+def open_joined(join: Any, records: Sequence[CatalogRecord], catalog: CatalogConfig, mappings: Sequence[PathMapping | PathRewrite],
+                choose_folder: Callable[[PathMapping], Optional[str]], choose_images: Optional[ChooseImages] = None,
+                problems: Optional[list[str]] = None, names=None) -> list[QgsRasterLayer]:
+    """
+    A joined image's scenes (結合画像, core/image_joins.py) as raster layers, each scene's as open_record opens it,
+    marked as the joined image's (mark_scene). Those of a scene that cannot be opened beside others that can: the
+    reason in `problems`; PathError when none can, Cancelled when a choice was cancelled.
+    """
+    by_id = {(r.id or "").strip(): r for r in records}
+    layers: list = []
+    failed: list[str] = []
+    for scene in join.scenes:
+        record = by_id.get(scene)
+        if record is None:
+            failed.append(f"{scene} が画像カタログにない")
+            continue
+        try:
+            opened = open_record(record, catalog, mappings, choose_folder, choose_images, problems, names)
+        except PathError as error:
+            failed.append(str(error))
+            continue
+        for layer in opened:
+            mark_scene(layer, join.id, record.id)
+        layers += opened
+    if not layers:
+        raise PathError(f"{join.id} の結合画像を開けない（{' / '.join(failed[:3])}）", code="E503")
+    if failed and problems is not None:
+        problems.append(f"{join.id} の結合画像のうち開けないシーンあり（{' / '.join(failed[:3])}）")
+    return layers
+
+
+def mark_scene(layer: QgsMapLayer, join_id: str, scene: str) -> None:
+    """
+    A scene's layer made a joined image's: the joined image's id as its image id (one image in 観測記録), its scene's
+    own id, and its file named after its scene (IMAGE_FILE 「scene id/file」: the records' pixels are that file's).
+    """
+    file = str(layer.customProperty(IMAGE_FILE) or "") or file_name(layer)
+    layer.setCustomProperty(IMAGE_ID, join_id)
+    layer.setCustomProperty(SCENE_ID, scene)
+    layer.setCustomProperty(IMAGE_FILE, f"{scene}/{file}")
+    if layer.name() != scene:
+        layer.setName(f"{scene} {layer.name()}")
 
 
 def record_files(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequence[PathMapping | PathRewrite], names=None,

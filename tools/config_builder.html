@@ -208,6 +208,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "glossary",
   "dem",
   "imageCorrections",
+  "imageJoins",
   "textAssist",
   "arcgisPortals",
   "signIn",
@@ -802,6 +803,11 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "residual": "RESIDUAL_M",
    "by": "CORRECTED_BY",
    "at": "CORRECTED_AT"
+  },
+  "imageJoins": {
+   "joinId": "JOIN_ID",
+   "imageId": "IMAGE_ID",
+   "order": "SORT_ORDER"
   },
   "featureUse": {
    "date": "USE_DATE",
@@ -2583,6 +2589,8 @@ const SPEC = [
       ]) },
     { key: "imageCorrections", label: "クイック幾何補正の共有", doc: "クイック幾何補正", help: "クイック幾何補正で直した画像ごとの補正（目印の点・地形の補正・撮像方向）を残す Esri のテーブル（編集可、画像のファイル 1 つで 1 行）。書けば補正をみんなで共有し、だれが開いても補正した位置で表示する。書かなければ補正はその PC だけに残す。",
       field: SRC("imageCorrections", "補正のテーブル", K.roles.imageCorrections, { help: "TBL_IMAGE_CORRECTION。必須は imageId（画像 ID）と points（目印の点）" }) },
+    { key: "imageJoins", label: "結合画像の共有", doc: "結合画像結合して開くimagejoins", help: "画像カタログの「結合して開く」で 1 枚の画像にまとめたシーン（連続撮像で分割されたもの）を残す Esri のテーブル（編集可、シーン 1 つで 1 行）。書けば結合をみんなで共有し、だれがどのシーンを開いても結合画像としてまとめて開く。書かなければ結合はその PC だけに残す。",
+      field: SRC("imageJoins", "結合画像のテーブル", K.roles.imageJoins, { help: "TBL_IMAGE_JOIN。必須は joinId（結合画像の ID ＝ 先頭のシーンの画像 ID）と imageId（シーンの画像 ID）" }) },
   ] },
   { group: "撮像計画・撮像依頼", keys: [
     { key: "satelliteKinds", label: "衛星の種別", doc: "撮像計画", help: "衛星の大分類（撮像計画・撮像依頼の衛星の一覧のいちばん上、依頼の種別）。並べた順に画面に出る。書かなければ 光学・SAR・IR。衛星がどの種別かは衛星カタログの種別の属性（fields.kind）で決め、名前と同じか match に当たる種別、どれにも当たらなければ match のない種別（既定は光学）。name が 光学・SAR・IR なら、書かない項目は組み込みの値。",
@@ -3065,6 +3073,7 @@ const DOC_FILES = {
   "パスの読み替えpathmappings": "docs/features/images.md",
   "ピラミッドovrの自動作成overviews": "docs/features/images.md",
   "手元にコピーして見るlocalcopy": "docs/features/images.md",
+  "結合画像結合して開くimagejoins": "docs/features/images.md",
   "一覧のビュー列並べ替え絞り込みの保存": "docs/features/screen.md",
   "作成者更新者の記録edittracking": "docs/admin/operations.md",
   "個人の関心地域地点interests": "docs/features/images.md",

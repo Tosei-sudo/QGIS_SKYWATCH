@@ -9,7 +9,7 @@ core/image_reviews.py: 「一部（不可 1/3）」, coloured, each named area i
 """
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, Qt
 from qgis.PyQt.QtGui import QColor
@@ -39,6 +39,8 @@ class CatalogModel(QAbstractTableModel):
         self.work: Optional[dict[str, tuple[str, str]]] = None
         #: 画像の評価 of each image by its id (`imageReviews` only, else None: no column). Images not in it are not read yet.
         self.reviews: Optional[dict[str, list[ImageReview]]] = None
+        #: The joined image a listed image is a scene of (結合画像, core/image_joins.py), as read: its id marked 「結合 2/3」.
+        self.joined: Callable[[str], Any] = lambda _i: None
 
     def set_records(self, entry: Optional[CatalogEntry], records: Sequence[CatalogRecord],
                     overlaps: Optional[dict[int, Optional[float]]] = None, work: bool = False, reviews: bool = False) -> None:
@@ -82,6 +84,9 @@ class CatalogModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self.columns)
 
     def text(self, record: CatalogRecord, key: str) -> str:
+        if key == "id" and record.id:
+            join = self.joined(record.id.strip())
+            return f"{record.id}（{join.mark(record.id)}）" if join is not None else record.id
         if key == "place":
             return place_text(record)
         if key == "overlap":
@@ -119,6 +124,13 @@ class CatalogModel(QAbstractTableModel):
         if column >= 0 and self.records:
             self.dataChanged.emit(self.index(0, column), self.index(len(self.records) - 1, column))
 
+    def set_joins(self, joined: Callable[[str], Any]) -> None:
+        """The joined images read (their scenes' ids marked)."""
+        self.joined = joined
+        column = next((i for i, c in enumerate(self.columns) if c.key == "id"), -1)
+        if column >= 0 and self.records:
+            self.dataChanged.emit(self.index(0, column), self.index(len(self.records) - 1, column))
+
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid():
             return None
@@ -128,6 +140,9 @@ class CatalogModel(QAbstractTableModel):
             return self.text(record, key)
         if role == Qt.ItemDataRole.ToolTipRole and key == "id" and record.id:
             # The whole image ID (cut in the middle when the list is narrow: ui/elided_column.py).
+            join = self.joined(record.id.strip())
+            if join is not None:
+                return f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n開くと結合画像として開く（右クリック「結合を解く」で元に戻す）"
             return record.id
         if role == Qt.ItemDataRole.ToolTipRole and key == "place" and record.source:
             return record.source.value

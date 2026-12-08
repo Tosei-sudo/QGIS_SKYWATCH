@@ -39,7 +39,9 @@ class ViewPart:
         names = [e.name for e in book.images] if book else []
         for e in book.images if book else []:
             files = len(e.layer_ids)
-            notes = [x for x in (e.satellite, "ファイルなし" if not e.file else f"{files} ファイル" if files > 1 else "") if x]
+            # A joined image (結合画像): its scenes counted rather than its files.
+            notes = [x for x in (e.satellite, f"{len(e.scenes)} シーン" if len(e.scenes) > 1 else "",
+                                 "ファイルなし" if not e.file else f"{files} ファイル" if files > 1 and len(e.scenes) <= 1 else "") if x]
             twin = QgsProject.instance().mapLayer(e.layer_id) if names.count(e.name) > 1 and e.layer_id else None
             if twin is not None:
                 notes.append(twin.name())  # files of the same name in other folders: told apart by their layers

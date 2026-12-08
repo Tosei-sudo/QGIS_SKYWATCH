@@ -1151,7 +1151,8 @@ class NoticeFeed(QWidget):
                 self.iface.messageBar().pushInfo(self.tr(TITLE), self.tr("{id}: 開く画像ファイルにチェックなし").format(id=notice.image_id))
                 return []
             return self.open_files(notice, chosen if where.files else None)
-        layers = self.dock.open_notices([notice])
+        # (A scene of a joined image whose scenes are read first: shown once opened.)
+        layers = self.dock.open_notices([notice], later=self._show_opened)
         # A folder chosen just now: its files can be listed on the card.
         if self.work.failures.pop(self.files_key(notice), None) is not None:
             self._work_timer.start()

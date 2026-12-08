@@ -153,6 +153,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | `complexImages` | `"dB"`・`"amplitude"`・`false` | SICD（I・Q のバンド）や複素数の画素の画像を振幅で表示。`"dB"` は 20·log10(振幅)、`false` で QGIS のまま | `"dB"` | [複素 SAR 画像の表示](../features/images.md#複素-sar-画像sicdの表示compleximages) |
 | `imageRules` | 配列 | `match`（ファイル名の正規表現、必須）、`caseSensitive`、`preset`・`enhance`（補正）、`bands`、`noData`、`complexImages`（複素 SAR の表示。`"dB"`・`"amplitude"`・`false`） | なし | [画像補正](../features/enhance.md#画像補正) |
 | `dem` | URL・パスかオブジェクト | クイック幾何補正の標高。ArcGIS のイメージサーバー（`…/ImageServer`）の URL か標高ファイルのパス、または `{ "url" か "file", "geoidHeight"（ジオイド高 m、−150〜150）, "renderingRule"（既定 `{ "rasterFunction": "None" }`）, "mosaicRule", "maxSize"（一辺の画素数、256〜16384） }` | なし（地形は補正しない。目印の点だけ） | [クイック幾何補正](../features/enhance.md#クイック幾何補正) |
+| `imageJoins` | URL かオブジェクト | 結合画像（分割シーンを 1 枚の画像にする組）を共有する Esri のテーブル（編集可、シーン 1 つで 1 行）。`{ "url", "fields", "where" }`（既定の属性名は [`TBL_IMAGE_JOIN`](esri-tables.md#tbl_image_join結合画像)） | なし（その PC だけに残す） | [結合画像](../features/images.md#結合画像結合して開くimagejoins) |
 | `imageCorrections` | URL かオブジェクト | クイック幾何補正を共有する Esri のテーブル（編集可、画像のファイル 1 つで 1 行）。`{ "url", "fields", "where" }`（既定の属性名は [`TBL_IMAGE_CORRECTION`](esri-tables.md#tbl_image_correction画像の幾何補正)） | なし（その PC だけに残す） | [クイック幾何補正](../features/enhance.md#クイック幾何補正) |
 
 #### 撮像計画・撮像依頼

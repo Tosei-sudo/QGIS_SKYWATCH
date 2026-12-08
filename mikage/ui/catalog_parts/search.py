@@ -324,6 +324,7 @@ class SearchPart:
         bar.setValue(scrolled)
         self.load_work()
         self.load_ratings(new_only=True)
+        self._joins_read(records)
 
     def show_records(self, catalog: Union[CatalogConfig, CatalogEntry, None], records, overlaps=None,
                      listed: Optional[_Listed] = None) -> None:
@@ -352,6 +353,7 @@ class SearchPart:
         self._redraw()
         self.load_work()
         self.load_ratings()
+        self._joins_read(records)
 
     def forget_list(self) -> None:
         """The list emptied, its footprints off the map (練習モード started or ended: its images are of the other server)."""

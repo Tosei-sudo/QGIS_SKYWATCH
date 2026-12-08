@@ -114,6 +114,8 @@ FEATURES: dict[str, frozenset] = {
     "ai_results.import": frozenset({OBSERVE}),
     #: 画像カタログ: 「ファイルなしで記録」.
     "catalog.record": frozenset({OBSERVE}),
+    #: 画像カタログ: 「結合して開く」・「結合を解く」 (結合画像: for everyone's records).
+    "catalog.join": frozenset({OBSERVE}),
     # AI 学習
     "教師データセットの作成…": frozenset({TRAIN}),
     "アノテーション変換（点→矩形）…": frozenset({TRAIN}),
