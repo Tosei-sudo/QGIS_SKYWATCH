@@ -4626,6 +4626,7 @@
   "timeZones",
   "training",
   "userRoles",
+  "userTeams",
   "watchInterval"
  ],
  "services": [
@@ -4787,6 +4788,7 @@
   "KEY='last_inputs'",
   "KEY='look'",
   "KEY='portalGroups'",
+  "KEY='primaryTeam'",
   "KEY='rasterSpeed/fastDraw'",
   "KEY='roles'",
   "KEY='toolbarButtons'",
@@ -4797,6 +4799,7 @@
   "ON_MAP_KEY='interestsOnMap'",
   "ON_MAP_KEY='orgAreasOnMap'",
   "OPTIONS_KEY='rasterSpeed/options'",
+  "PENDING_KEY='primaryTeamPending'",
   "PENDING_KEY='rolesPending'",
   "PORTAL_KEY='webmap_portal'",
   "PORT_KEY='analysisWebPort'",

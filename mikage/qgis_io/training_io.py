@@ -7,7 +7,7 @@ files: its settings file (written here, every service the practice server
 on 127.0.0.1), its local GeoPackage, its offline work, its place cache, its
 opened images and thumbnails, all under the profile's mikage/training. The
 profile's settings that hold data rather than the screen's layout
-(SAVED_KEYS: 担当 and whether they wait to be sent to `userRoles`, the
+(SAVED_KEYS: 担当 and whether they wait to be sent to `userRoles`, the 主たるチーム likewise, the
 reminders of shots, the request files' folder) are kept aside when it
 starts and put back when it ends, and at the next start of the plugin after
 QGIS stopped while practising (`recover`): nothing chosen while practising
@@ -44,7 +44,7 @@ SAVED_KEY = "training/saved"
 #: The practice server's last port (the data's URLs carry it: the same one again when it is free).
 PORT_KEY = "training/port"
 #: The profile's settings that are data (kept aside while practising, put back after).
-SAVED_KEYS = ("roles", "rolesPending", "plan_reminders", "request_export_folder")
+SAVED_KEYS = ("roles", "rolesPending", "primaryTeam", "primaryTeamPending", "plan_reminders", "request_export_folder")
 #: A base for the data made before the server has a port (moved to the server's when it starts: core/training/server.rebase).
 NO_BASE = "http://127.0.0.1:0"
 

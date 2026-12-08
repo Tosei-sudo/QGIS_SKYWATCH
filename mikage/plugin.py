@@ -36,6 +36,7 @@ from .qgis_io.context import PluginContext
 from .qgis_io.geometry import to_wgs84
 from .qgis_io.preload import LOG_TAG, Preloader
 from .qgis_io.roles_io import RoleKeeper
+from .qgis_io.user_teams_io import team_keeper_of
 from .qgis_io.stall_watch import StallWatch
 from .ui import first_setup
 from .ui.audit_status import AuditKeeper
@@ -280,6 +281,7 @@ class MikagePlugin:
         # 担当: what the roles ticked do not use is not shown; kept in this profile and in the settings file's `userRoles`.
         self.role_keeper = RoleKeeper(self.context, window)
         self.role_keeper.said.connect(lambda text: self.iface.messageBar().pushWarning(tr("担当"), text))
+        team_keeper_of(self.context).said.connect(lambda text: self.iface.messageBar().pushWarning(tr("主たるチーム"), text))
         # What listens from the start (the settings file's options, the coordinates' toolbar…), before the plugin's toolbar.
         self._features_started = True
         for feature in self.features:
@@ -411,6 +413,9 @@ class MikagePlugin:
         """The reads ahead (core/preload.ITEMS and the features' own), each through its dock's own read."""
         # 担当 first: the menus follow what the table holds for the person (or it is sent what was chosen here).
         self.preloader.add("userRoles", tr("担当"), lambda then, failed: self.role_keeper.load(then, failed), always=True)
+        # 主たるチーム (core/user_teams.py): the table's, or what was chosen here sent.
+        self.preloader.add("userTeams", tr("主たるチーム"), lambda then, failed: team_keeper_of(self.context).load(then, failed),
+                           always=True)
         items = {item[0]: item for feature in self.features for item in feature.preload()}
         for key in [k for k in PRELOAD_ORDER if k in items] + [k for k in items if k not in PRELOAD_ORDER]:
             _key, label, start, always = items[key]

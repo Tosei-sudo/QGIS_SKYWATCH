@@ -520,10 +520,14 @@ class OwnershipPart:
             return None
         from ...core.request.api import double_check_of
 
+        from ...qgis_io import user_teams_io
+
         client, stores, names = self.context.esri(), list(self.context.config.request_stores), self.my_names()
+        # 主たるチーム (2026-12-09): everyone's from `userTeams`, one's own as chosen here.
+        teams, me, own = getattr(self.context.config, "user_teams", None), edit_stamp.user_name(), user_teams_io.stored()
 
         def read():
-            dc = double_check_of(client, stores, lambda n: is_mine(n, names))
+            dc = double_check_of(client, stores, lambda n: is_mine(n, names), user_teams=teams, me=me, own=own)
             self._double_check = (dc, time.time())
             return dc
 
@@ -559,9 +563,12 @@ class OwnershipPart:
         dc = kept[0]
         if dc.teams is None:
             return self.tr("完了すると、自分の記録は確認待ち（ほかの人が確認）")
-        by = dc.by(edit_stamp.user_name())
+        me = edit_stamp.user_name()
+        by, primary = dc.by(me), dc.primary_of(me)
         if by:
             return self.tr("完了すると、自分の記録は確認待ち（チーム「{t}」が二重確認）").format(t=by)
+        if primary:
+            return self.tr("完了すると、自分の記録はそのまま確認済み（主たるチーム「{t}」は二重確認なし）").format(t=primary)
         return self.tr("完了すると、自分の記録はそのまま確認済み（自分のチームは二重確認なし）")
 
     def review_areas_for(self, book) -> Optional[Callable[[list], list]]:

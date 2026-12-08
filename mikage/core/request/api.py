@@ -34,6 +34,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         MEMBERS_MAX, members_text, MINE, mine, move_in_tree, NAME_MAX as GROUP_NAME_MAX, NO_GROUP, NOTE_MAX as GROUP_NOTE_MAX,
         offered, order_changes, read_groups, rename_parents, RequestGroup, same, shown_mine, tree as group_tree, users_of, widen,
         approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
+        primary_team,
     )
     from .last import remembered, with_remembered
     from .linking import unit_key
@@ -121,7 +122,7 @@ __all__ = [
     "next_step", "NO_GROUP", "NO_ROWS", "NO_SYSTEM", "NOT_HELD_BACK", "NOT_IN_FILE", "not_written", "NotAllowed", "NUMBERS",
     "occurrence_text", "offered", "old_tle_text", "ORBIT_DIRS", "orbiting", "order_changes", "overlapping", "own_choices",
     "PACE_AHEAD", "pace_text", "part_text", "pass_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
-    "PLAIN_STATUSES", "plan_day", "PLANNED", "previous_for", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
+    "PLAIN_STATUSES", "plan_day", "PLANNED", "previous_for", "primary_team", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
     "QUOTA_REJECTED", "QuotaData", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "rename_parents", "render", "Repeat", "repeat_of", "repeat_text", "replaced_where", "REQUEST",

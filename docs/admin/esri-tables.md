@@ -97,6 +97,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_NAMED_AREA_LIST_ITEM`](#tbl_named_area_list_item管理番号リストの中身) | なし（テーブル） | 書き込み（全員） | 管理番号リストの中身（1 リストの 1 管理番号 1 行、並び順つき） | `namedAreas.listItems` |
 | [`TBL_REQUEST_APPROVAL`](#tbl_request_approval撮像依頼の承認の記録) | なし（テーブル） | 書き込み（行を足すだけ） | 撮像依頼の承認制: 申請・承認・差し戻し・却下などの 1 操作 1 行と、直した項目の前後（2026-12-05 に追加） | `requestStores[].approvals` |
 | [`TBL_IMAGE_JOIN`](#tbl_image_join結合画像) | なし | 書き込み | 1 枚の画像として記録する分割シーンの組（結合画像。2026-12-09 に追加） | `imageJoins` |
+| [`TBL_USER_TEAM`](#tbl_user_team主たるチーム) | なし | 書き込み | 一人ひとりの主たるチーム（2026-12-09 に追加） | `userTeams` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -204,6 +205,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_REQUEST_APPROVAL` | `ACTED_AT` | 期間の承認の記録（ダッシュボード・SQL） |
 | `TBL_IMAGE_JOIN` | `JOIN_ID` | 結合画像のシーンを引く・結合を解く |
 | `TBL_IMAGE_JOIN` | `IMAGE_ID` | シーンの結合画像を引く（画像カタログの検索・画像を開くたび） |
+| `TBL_USER_TEAM` | `USER_NAME` | 本人の主たるチーム |
 
 ほかに:
 
@@ -1274,9 +1276,18 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `IMAGE_ID` | 画像ID | `String(255)` | シーンの画像カタログの画像 ID。**必須** | `imageId` |
 | `SORT_ORDER` | 順番 | `Integer` | シーンの順番（1 が先頭） | `order` |
 
+### `TBL_USER_TEAM`（主たるチーム）
+
+一人ひとりの主たるチーム（2026-12-09 に追加。[主たるチーム](../features/screen.md#主たるチームuserteams)）。1 人 1 行。各自が「担当と個人設定…」で選ぶと自分の行を書き（「決めない」で消す）、観測記録の担当を完了するときに全員の行を読んで二重確認を決める。管理者がこの表を直接直してもよい。1 人に行が 2 つ以上あるときは、いちばん古い行（`OBJECTID` が小さい行）を使い、次に本人が選び直したときにほかの行を消す。`userTeams`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、その PC にだけ残す（ほかの人の記録の二重確認には効かない）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `USER_NAME` | 利用者名 | `String(255)` | ユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。既定は環境変数 `USERNAME`。大文字・小文字は区別しない）。**必須** | `user` |
+| `TEAM_NAME` | 主たるチーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。大文字・小文字と前後の空白は区別しない）。**必須** | `team` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1370,6 +1381,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   },
   "imageCorrections": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/32",              // TBL_IMAGE_CORRECTION
   "imageJoins": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/53",                    // TBL_IMAGE_JOIN
+  "userTeams": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54",                     // TBL_USER_TEAM
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY
