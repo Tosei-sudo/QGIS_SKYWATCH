@@ -20,11 +20,37 @@ class JoiningPart:
     """画像カタログドックの結合画像."""
 
     def _joins_read(self, records) -> None:
-        """The joined images of the listed images read (the list marks their scenes; opening one opens the whole)."""
+        """
+        The joined images of the listed images read (the list marks their scenes; opening one opens the whole): those
+        joined by hand, then what the 結合ルール in use join among them (counted among the listed ones until opened).
+        """
         keeper = keeper_of(self.context)
+        records = list(records)
         ids = [(r.id or "").strip() for r in records if (r.id or "").strip()]
-        if ids and not keeper.fresh(ids):
-            keeper.load(ids, failed=lambda m: self.status.setText(self.tr("結合画像の読み込みに失敗: {m}").format(m=m)))
+        if not ids:
+            return
+
+        def failed(message: str) -> None:
+            self.status.setText(self.tr("結合画像の読み込みに失敗: {m}").format(m=message))
+
+        def marked(_rules=None) -> None:
+            if keeper.mark_listed(records) and keeper.rules:
+                keeper.changed.emit()
+
+        def by_rules(_joins=None) -> None:
+            if keeper.rule_source is not None:
+                keeper.load_rules(marked, failed)
+
+        if not keeper.looked_up(ids):
+            keeper.load(ids, by_rules, failed)
+        else:
+            by_rules()
+
+    def join_rules_changed(self) -> None:
+        """The 結合ルール or a team's choice of them changed: what they joined forgotten, the list marked again."""
+        keeper_of(self.context).forget_rules()
+        if self.model.records:
+            self._joins_read(self.model.records)
 
     def _joins_changed(self) -> None:
         self.model.set_joins(keeper_of(self.context).of)
@@ -63,13 +89,14 @@ class JoiningPart:
             if join is not None:
                 self.status.setText(self.tr("{id} はすでに{join}に入っている（開くと結合画像として開く）").format(id=chosen[0].id, join=join.text()))
                 return
-            chosen = neighbours(chosen[0], [r for r in self.model.records if self.catalog_of(r) is catalog], keeper.of)
+            chosen = neighbours(chosen[0], [r for r in self.model.records if self.catalog_of(r) is catalog], keeper.by_hand)
             if len(chosen) == 1:
                 self.status.setText(self.tr("{id} につながるシーンが一覧にない（同じセンサー・2 分以内・範囲が接する）。"
                                             "結合するシーンを Ctrl + クリックで選択").format(id=chosen[0].id))
                 return
         files = catalog is None or catalog.image_files
-        scenes = ask_join(chosen, keeper.of, keeper.where(), files, self)
+        # (Scenes a 結合ルール joined may be joined by hand: the join by hand wins.)
+        scenes = ask_join(chosen, keeper.by_hand, keeper.where(), files, self)
         if not scenes:
             return
         join = new_join(scenes)
@@ -157,6 +184,12 @@ class JoiningPart:
             return
         keeper = keeper_of(self.context)
         joins = list({j.id: j for j in (keeper.of((r.id or "").strip()) for r in self.chosen()) if j is not None}.values())
+        ruled = [j for j in joins if not j.manual]
+        joins = [j for j in joins if j.manual]
+        if ruled and not joins:
+            self.status.setText(self.tr("{id} は結合ルール「{rule}」でまとめた画像で、解けない（チームの結合ルールを外すか、"
+                                        "シーンを選んで「結合して開く」で組み直す）").format(id=ruled[0].id, rule=ruled[0].rule))
+            return
         if not joins:
             self.status.setText(self.tr("結合画像のシーンを一覧で選択（画像 ID に「結合」の印があるもの）"))
             return

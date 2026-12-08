@@ -26,7 +26,7 @@ from ..ui.docks import plain_tip
 from ..ui.interests_dock import InterestsDock
 from ..ui.notice_feed import NoticeFeed
 from ..ui.notices_dock import NoticesDock
-from .base import DockSpec, Feature, disconnect, icon, tr
+from .base import DockSpec, Feature, close, disconnect, icon, tr
 
 #: The 新着画像 page's key beside the map (ui/central_views.py).
 NOTICE_FEED = "notices"
@@ -67,6 +67,8 @@ class Images(Feature):
         #: 管理番号リスト (qgis_io/area_lists_io.AreaListBook): the window 「管理番号リスト」 and the catalog's 範囲.
         host.area_lists = None
         host.similar_action = None
+        #: 「結合ルール…」 (ui/image_join_rules_dialog.py), once opened.
+        host.join_rules_dialog = None
         # Its ports: 画像カタログ (to open and list images) and 通知 (the imaging plan's reminders).
         host.ports.catalog = lambda: host.docks.get("SatObsImageCatalog")
         host.ports.notices = lambda: host.docks.get("SatObsNotices")
@@ -218,6 +220,8 @@ class Images(Feature):
         lists.setToolTip(tr("地名・共有の関心地域の管理番号のリストの作成と編集（画像カタログの範囲「管理番号リスト」で検索）"))
         categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
         categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集できる）"))
+        rules = self.entry("image_join_rules", "結合ルール…", self.open_join_rules, name="SatObsImageJoinRules")
+        rules.setToolTip(tr("分割されたシーンを 1 枚の画像（結合画像）にまとめるルールの一覧と編集。チームごとに使うルールは「チーム…」で選ぶ"))
 
     def open_shared_areas(self) -> None:
         """関心地域・地点 in front with its 「共有」 tab."""
@@ -278,6 +282,25 @@ class Images(Feature):
         book.want()
         panel.open_categories()
 
+    def open_join_rules(self):
+        """「結合ルール…」 (core/image_join_rules.py): the rules' window, or why it cannot open in the message bar."""
+        if getattr(self.context.config, "image_join_rules", None) is None:
+            self.iface.messageBar().pushWarning(tr("結合ルール"), tr("結合ルールの表が未設定（管理者に連絡: imageJoinRules）［E703］"))
+            return None
+        from ..qgis_io.image_joins_io import keeper_of
+        from ..ui.image_join_rules_dialog import JoinRulesDialog
+
+        dialog = self.host.join_rules_dialog
+        if dialog is None:
+            catalog = self.docks.get("SatObsImageCatalog")
+            changed = catalog.join_rules_changed if catalog is not None else keeper_of(self.context).forget_rules
+            dialog = JoinRulesDialog(self.context, lambda: list(catalog.model.records) if catalog is not None else [], changed, self.window())
+            self.host.join_rules_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.run()
+        return dialog
+
     def map_menu(self) -> dict:
         return {"この地点の新着画像を監視…": lambda x, y: self.docks["SatObsNotices"].watch_point(x, y)}
 
@@ -328,6 +351,8 @@ class Images(Feature):
             host.notice_feed = None
 
     def unload_after_docks(self) -> None:
+        close(self.host.join_rules_dialog)
+        self.host.join_rules_dialog = None
         area_list_dialog.forget()
         if self.host.area_lists is not None:
             self.host.area_lists.deleteLater()

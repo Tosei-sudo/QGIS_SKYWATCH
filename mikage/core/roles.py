@@ -82,6 +82,8 @@ FEATURES: dict[str, frozenset] = {
     "request_groups.coordinators": frozenset({PLAN}),
     #: チームの「観測記録を二重確認する」 (2026-12-07, opt-in): set by those who plan, as まとめ役.
     "request_groups.double_check": frozenset({PLAN}),
+    #: チームの「結合ルール」 (2026-12-09: which 結合ルール its people's images are joined by): set by those who plan.
+    "request_groups.join_rules": frozenset({PLAN}),
     #: 依頼の承認 (the まとめ役's list of requests waiting; whether one is まとめ役 is the group's, not a role).
     "依頼の承認…": frozenset({REQUEST, PLAN}),
     #: 見通し: 開口部と対象の保存・削除・開閉 (tsudo 2026-11-29: 計画担当と判読担当の両方).
@@ -133,6 +135,8 @@ FEATURES: dict[str, frozenset] = {
     # 管理
     #: 観測記録: 「この PC の記録を消去…」 (cannot be undone).
     "observations.clear": frozenset({ADMIN}),
+    #: 結合ルール (2026-12-09): the rules the teams pick from, written by the administrators.
+    "結合ルール…": frozenset({ADMIN}),
     "接続と表の点検…": frozenset({ADMIN}),
     "監査ログ…": frozenset({ADMIN}),
     "機能の使われ方…": frozenset({ADMIN}),

@@ -113,6 +113,9 @@ class CatalogPort(Protocol):
     def catalogs(self) -> list:
         """The catalogs it lists (the settings file's shown now)."""
 
+    def join_rules_changed(self) -> None:
+        """The 結合ルール or a team's choice of them changed: the joined images by rules made again, the list marked again."""
+
     def search_every(self, start: str, end: str, corners: Optional[list], catalogs: list,
                      sensors_for: Callable[[Any, Optional[list]], Any], done: Callable[[list], None]) -> None:
         """

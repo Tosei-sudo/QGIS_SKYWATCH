@@ -142,6 +142,9 @@ class CatalogModel(QAbstractTableModel):
             # The whole image ID (cut in the middle when the list is narrow: ui/elided_column.py).
             join = self.joined(record.id.strip())
             if join is not None:
+                if not join.manual:
+                    return (f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n"
+                            f"結合ルール「{join.rule}」でまとめた（開くと結合画像として開く。一覧にないシーンも開くときにカタログから読む）")
                 return f"{record.id}\n{join.text()}: {'・'.join(join.scenes)}\n開くと結合画像として開く（右クリック「結合を解く」で元に戻す）"
             return record.id
         if role == Qt.ItemDataRole.ToolTipRole and key == "place" and record.source:

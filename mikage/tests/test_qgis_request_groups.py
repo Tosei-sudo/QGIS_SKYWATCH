@@ -13,6 +13,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsPointXY, QgsProject, QgsSettings  # noqa: E402
+from qgis.PyQt.QtCore import Qt  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.request.bulk import RequestChange  # noqa: E402
@@ -576,4 +577,80 @@ def test_a_team_double_checks_its_records_when_set_by_the_planner(plugin):
     assert wait_for(lambda: other.task is None and other.status.text().startswith("「第2班」を更新")), other.status.text()
     saved = next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第2班")["attributes"]
     assert (saved["NOTE"], saved["DOUBLE_CHECK"]) == ("夜勤あり", 1)
+    other.close()
+
+
+def test_the_planner_picks_a_teams_join_rules(plugin):
+    """2026-12-09 (結合ルール): the 「結合ルール」 column and the form's list of the rules (TBL_IMAGE_JOIN_RULE), set only by 撮像計画の担当."""
+    import dataclasses
+
+    from mikage.core.config import parse_config
+    from mikage.ui.request_group_dialog import COLUMNS, RequestGroupDialog
+
+    p, fake, _history = plugin
+    table = fake.layers[GROUPS]
+    at = COLUMNS.index("結合ルール")
+    rules_url = "https://example.com/arcgis/rest/services/Req/FeatureServer/55"
+    rules = fake.add_layer(rules_url, FakeLayer({"RULE_NAME": "esriFieldTypeString", "SAME_KEYS": "esriFieldTypeString",
+                                                 "SORT_ORDER": "esriFieldTypeInteger"}, ""))
+    for n, (name, same) in enumerate((("ALOS ストリップ", "sensor, id:20"), ("フレーム", "sensor, PASS")), start=1):
+        rules.add({"RULE_NAME": name, "SAME_KEYS": same, "SORT_ORDER": n})
+    p.context.config = dataclasses.replace(p.context.config, image_join_rules=parse_config({"imageJoinRules": rules_url})[0].image_join_rules)
+
+    # Without the table's JOIN_RULES: no column text, no list in the form.
+    dock, dialog = _open_groups(p)
+    assert not dialog.has_join_rules and dialog.rule_names == ["ALOS ストリップ", "フレーム"]
+    assert [dialog.model.item(r, at).text() for r in range(3)] == ["", "", ""]
+    _pick(dialog, "第1班")
+    form = dialog.edit()
+    assert not form.join_rules.isVisibleTo(form)
+    form.close()
+
+    table.types.update(PARENT_GROUP="esriFieldTypeString", JOIN_RULES="esriFieldTypeString")
+    for row in table.rows:
+        row["attributes"]["JOIN_RULES"] = "フレーム, 消えたルール" if row["attributes"]["GROUP_NAME"] == "第1班" else None
+    dialog.run()
+    assert wait_for(lambda: dialog.task is None and dialog.has_join_rules), dialog.status.text()
+    assert [dialog.model.item(r, at).text() for r in range(3)] == ["フレーム、消えたルール", "", ""]
+
+    # The form: the rules ticked as the team has them, one no longer in the table marked; saved as ticked.
+    _pick(dialog, "第1班")
+    form = dialog.edit()
+    items = [form.join_rules.item(i) for i in range(form.join_rules.count())]
+    assert [(i.text(), i.checkState() == Qt.CheckState.Checked) for i in items] == [
+        ("ALOS ストリップ", False), ("フレーム", True), ("消えたルール（ルールの表にない）", True)]
+    items[0].setCheckState(Qt.CheckState.Checked)
+    items[2].setCheckState(Qt.CheckState.Unchecked)
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.status.text().startswith("「第1班」を更新")), dialog.status.text()
+    saved = next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1班")["attributes"]
+    assert saved["JOIN_RULES"] == "ALOS ストリップ, フレーム"
+
+    # A team under it: the rules of the team above said in the form, 「（上: 第1班）」 in the list.
+    form = dialog.add()
+    form.name.setText("第1課")
+    form.parent_group.setCurrentIndex(form.parent_group.findData("第1班"))
+    form._accept()
+    assert wait_for(lambda: dialog.task is None and dialog.model.rowCount() == 4), dialog.status.text()
+    assert dialog.model.item(_names(dialog).index("　第1課"), at).text() == "（上: 第1班）"
+    _pick(dialog, "　第1課")
+    form = dialog.edit()
+    assert form.join_rules_note.isVisibleTo(form) and "上のチームのルールも使う: ALOS ストリップ、フレーム" in form.join_rules_note.text()
+    form.close()
+    dialog.close()
+
+    # Others see them, not change them.
+    other = RequestGroupDialog(p.context, lambda: dock.store, allows=lambda feature: feature != "request_groups.join_rules")
+    other.show()
+    other.run()
+    assert wait_for(lambda: other.task is None and other.model.rowCount() == 4), other.status.text()
+    _pick(other, "第1班")
+    form = other.edit()
+    assert form.join_rules.isVisibleTo(form) and not form.join_rules.isEnabled()
+    assert form.join_rules.toolTip() == "チームの結合ルールは撮像計画の担当が設定する"
+    form.note.setText("夜勤あり")
+    form._accept()
+    assert wait_for(lambda: other.task is None and other.status.text().startswith("「第1班」を更新")), other.status.text()
+    saved = next(r for r in table.rows if r["attributes"]["GROUP_NAME"] == "第1班")["attributes"]
+    assert (saved["NOTE"], saved["JOIN_RULES"]) == ("夜勤あり", "ALOS ストリップ, フレーム")
     other.close()

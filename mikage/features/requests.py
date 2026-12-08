@@ -244,6 +244,16 @@ class Requests(Feature):
                 pass
         if requests_moved:
             self.host.signals.requests_changed.emit(None)
+        # The teams' 結合ルール (2026-12-09) changed: the images are joined again by the rules now picked.
+        picked = tuple((g.name, tuple(getattr(g, "join_rules", ()) or ())) for g in groups)
+        before, self._join_rules_picked = getattr(self, "_join_rules_picked", None), picked
+        if before is not None and before != picked:
+            catalog = self.host.ports.catalog()
+            if catalog is not None:
+                catalog.join_rules_changed()
+            else:
+                from ..qgis_io.image_joins_io import keeper_of
+                keeper_of(self.context).forget_rules()
 
     def unload(self) -> None:
         for name in CLOSING:
