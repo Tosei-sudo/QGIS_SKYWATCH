@@ -26,8 +26,8 @@ from .util import is_number, js_string, ms_of
 
 __all__ = [
     "DEFAULT_JOIN_FIELDS", "ImageJoin", "JoinIndex", "MANUAL_WITHIN_MS", "MOST_SCENES", "NEIGHBOUR_MS", "check_join",
-    "delete_join", "join_source_of", "joins_from_rows", "joined_listed", "load_joins", "neighbours", "new_join", "save_join",
-    "scene_order",
+    "delete_join", "join_source_of", "joins_from_rows", "joined_listed", "load_joins", "moved_into", "neighbours", "new_join",
+    "save_join", "scene_order",
 ]
 
 #: The table's attributes by role: the joined image's id (its first scene's), a scene's image id, its place (1 = first).
@@ -222,6 +222,41 @@ def new_join(records: Sequence[Any], rule: str = "") -> ImageJoin:
     ordered = scene_order([r for r in records if (r.id or "").strip()])
     scenes = tuple(dict.fromkeys(r.id.strip() for r in ordered))
     return ImageJoin(scenes[0], scenes, rule)
+
+
+def moved_into(join: ImageJoin, head_time: Optional[int], items: Sequence[Any], now: int, by: str = "") -> list[Any]:
+    """
+    Records of a joined image's scenes made before they were joined (観測記録・不可範囲, each recorded on its scene
+    opened alone) made the joined image's: its id, name and time (its first scene's), a record's file named after its
+    scene (「scene id/file」, as the joined image's layers have it, its pixels that file's). Those that change, changed
+    (updated now, by `by`); deleted ones left as they are.
+    """
+    from dataclasses import fields, replace
+
+    out = []
+    for o in items:
+        scene = (o.image_id or "").strip()
+        if not join.has(scene) or getattr(o, "deleted_at", None) is not None:
+            continue
+        changes: dict[str, Any] = {}
+        if o.image_id != join.id:
+            changes["image_id"] = join.id
+        if o.image_name != join.id:
+            changes["image_name"] = join.id
+        if head_time is not None and o.image_time != head_time:
+            changes["image_time"] = head_time
+        file = getattr(o, "image_file", "") or ""
+        if file and file.split("/", 1)[0] not in join.scenes:
+            changes["image_file"] = f"{scene}/{file}"
+        if not changes:
+            continue
+        names = {f.name for f in fields(o)}
+        if "updated_at" in names:
+            changes["updated_at"] = now
+        if by and "updated_by" in names:
+            changes["updated_by"] = by
+        out.append(replace(o, **changes))
+    return out
 
 
 def joined_listed(join: ImageJoin, records: Sequence[Any]) -> Optional[ListedImage]:
