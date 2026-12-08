@@ -145,7 +145,12 @@ def _signed_area(ring: Sequence[Sequence[float]]) -> float:
 
 
 def footprint(geometry: Optional[dict[str, Any]]) -> Optional[QgsGeometry]:
-    """An Esri polygon (WGS 84; outer rings clockwise, holes anticlockwise) as a QGIS geometry; None without one."""
+    """
+    An Esri polygon (WGS 84; outer rings clockwise, holes anticlockwise) as a QGIS geometry (a multipolygon); None
+    without one. Outer rings that overlap (a record's footprint of several images or scenes) are one area, their
+    union (tsudo 2026-12-09 「重なっている部分はユニオンとして、1つの大きなポリゴンとすること」: made valid as one
+    multipolygon, the overlap became a hole).
+    """
     if not isinstance(geometry, dict):
         return None
     rings = geometry.get("rings")
@@ -166,10 +171,54 @@ def footprint(geometry: Optional[dict[str, Any]]) -> Optional[QgsGeometry]:
             polygons[-1].append(points)
     if not polygons:
         return None
-    g = QgsGeometry.fromMultiPolygonXY(polygons)
+    parts = [p for polygon in polygons for p in _polygon_parts(QgsGeometry.fromPolygonXY(polygon))]
+    if not parts:
+        return None
+    g = QgsGeometry.unaryUnion(parts) if len(parts) > 1 else parts[0]
+    g = QgsGeometry.collectGeometry(_polygon_parts(g))
+    if g.isNull() or g.isEmpty():
+        return None
+    if not g.isMultipart():
+        g.convertToMultiType()
+    return g
+
+
+def _polygon_parts(g: QgsGeometry) -> list:
+    """A geometry's polygons (made valid first; the stray lines and points a repair can leave out), each a geometry."""
+    if g.isNull() or g.isEmpty():
+        return []
     if not g.isGeosValid():
         g = g.makeValid()
-    return g
+    out = []
+    for piece in g.asGeometryCollection() if g.isMultipart() else [g]:
+        if piece.type() == QgsWkbTypes.GeometryType.PolygonGeometry and not piece.isEmpty():
+            out += [QgsGeometry.fromPolygonXY(p) for p in (piece.asMultiPolygon() if piece.isMultipart() else [piece.asPolygon()])]
+    return out
+
+
+def union_rings(shapes: Sequence[Sequence]) -> list:
+    """
+    Footprints' rings (each footprint's, as an Esri polygon has them) as one area's: overlapping parts joined into one
+    polygon, holes kept (footprint), as [[lon, lat], …] rings ([] without a polygon).
+    """
+    from .area_parts import rings_of
+
+    geometries = [g for g in (footprint({"rings": [list(r) for r in rings]}) for rings in shapes if rings) if g is not None]
+    if not geometries:
+        return []
+    return rings_of(QgsGeometry.unaryUnion(geometries) if len(geometries) > 1 else geometries[0])
+
+
+def listed_record(record: CatalogRecord):
+    """A record as an image of 観測記録 without its file (core listed_image), its footprint's overlapping parts joined."""
+    import dataclasses
+
+    from ..core.catalog.api import listed_image
+
+    image = listed_image(record)
+    if image is None or not image.rings:
+        return image
+    return dataclasses.replace(image, rings=union_rings([image.rings]) or None)
 
 
 def _distance_area() -> QgsDistanceArea:

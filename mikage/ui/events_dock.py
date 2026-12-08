@@ -1075,10 +1075,10 @@ class EventsDock(PluginDock):
                 opened += len(layers) + len(there)
         listed = 0
         if without:
-            from ..core.catalog.api import listed_image
-            from ..core.image_joins import joined_listed
+            from ..qgis_io.catalog_io import listed_record
+            from ..qgis_io.image_joins_io import joined_image
 
-            images = [i for i in (listed_image(rs[0]) if join is None else joined_listed(join, rs)
+            images = [i for i in (listed_record(rs[0]) if join is None else joined_image(join, rs)
                                   for join, rs in units_of(keeper, without, getattr(self, "_scenes_read", None)) if rs)
                       if i is not None]
             dock = self.observations() if self.observations else None

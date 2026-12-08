@@ -68,12 +68,20 @@ def test_one_scene_chosen_finds_the_rest_of_its_take_in_the_list():
 
 def test_a_joined_image_without_its_files_covers_every_scene():
     a, b = scene("S-1", 0), scene("S-2", 10, x=139.1)
-    listed = joined_listed(ImageJoin("S-1", ("S-1", "S-2")), [b, a])
+    given = []
+
+    def union(shapes):  # (qgis_io/catalog_io.union_rings joins them; here: what it is given, side by side)
+        given.extend(shapes)
+        return [ring for rings in shapes for ring in rings]
+
+    listed = joined_listed(ImageJoin("S-1", ("S-1", "S-2")), [b, a], union)
     assert listed.id == "S-1" and listed.name == "S-1" and listed.time == T0 and listed.satellite == "ALOS-2"
     assert listed.box == pytest.approx([139.0, 35.0, 139.2, 35.1])
+    # Each scene's rings, in the scenes' order, made one area by `union`.
+    assert len(given) == 2 and given[0][0][0][0] == pytest.approx(139.0) and given[1][0][0][0] == pytest.approx(139.1)
     assert len(listed.rings) == 2 and listed.scenes == ["S-1", "S-2"]
     assert listed.to_json()["scenes"] == ["S-1", "S-2"]
-    assert joined_listed(ImageJoin("S-1", ("S-1", "S-2")), []) is None
+    assert joined_listed(ImageJoin("S-1", ("S-1", "S-2")), [], union) is None
 
 
 def test_the_tables_rows_make_joined_images_in_their_order():

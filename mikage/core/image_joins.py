@@ -259,10 +259,13 @@ def moved_into(join: ImageJoin, head_time: Optional[int], items: Sequence[Any], 
     return out
 
 
-def joined_listed(join: ImageJoin, records: Sequence[Any]) -> Optional[ListedImage]:
+def joined_listed(join: ImageJoin, records: Sequence[Any], union: Callable[[list], list]) -> Optional[ListedImage]:
     """
     A joined image for 「ファイルなしで記録」: its first scene's id, name, time and 衛星名, a box around every scene's
-    footprint, and their rings (each scene's footprint a part) when every scene has its own; None without its scenes.
+    footprint, and their union as its rings when every scene has its own (tsudo 2026-12-09 「重なっている部分はユニオンとして、
+    1つの大きなポリゴンとすること」: the scenes' rings put side by side made where two scenes overlap a hole).
+    `union`: the scenes' rings (a list of each scene's) → one area's rings (qgis_io/area_parts.joined). None without
+    its scenes.
     """
     from .catalog.api import listed_image
 
@@ -274,7 +277,7 @@ def joined_listed(join: ImageJoin, records: Sequence[Any]) -> Optional[ListedIma
     head = parts[0]
     boxes = [p.box for p in parts if p.box]
     box = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
-    rings = [ring for p in parts for ring in (p.rings or [])] if all(p.rings for p in parts) else None
+    rings = union([p.rings for p in parts]) if all(p.rings for p in parts) else None
     return ListedImage(join.id, join.id, head.time, box, rings or None, satellite=next((p.satellite for p in parts if p.satellite), ""),
                        scenes=list(join.scenes))
 
