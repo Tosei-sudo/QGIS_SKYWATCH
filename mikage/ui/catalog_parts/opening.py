@@ -12,11 +12,13 @@ from qgis.PyQt.QtWidgets import QFileDialog, QPushButton
 from ...core.catalog.api import (
     CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, listed_image, lookup_order, record_of, records_by_ids,
 )
+from ...core.image_joins import joined_listed
 from ...core.obs.api import local_time
+from ...qgis_io.image_joins_io import head_of, keeper_of, missing_scenes, units_of
 from ...qgis_io.obs_images import IMAGE_ID
 from ...qgis_io.overviews_io import queue as overview_queue
 from ...qgis_io.catalog_io import (
-    Cancelled, add_or_choose, close_layers, located_again, open_located, open_record,
+    Cancelled, add_or_choose, close_layers, located_again, open_joined, open_located, open_record,
     opened_images, record_of_layer,
 )
 from ..docks import plain_tip
@@ -25,8 +27,92 @@ from .. import open_again_dialog
 from .common import TITLE
 
 
+#: Scenes' records read for joined images kept at most this many (the oldest forgotten first).
+MOST_SCENE_RECORDS = 500
+
+
 class OpeningPart:
     """画像カタログドックの画像を開く."""
+
+    #: Set while what waited for the joined images is done again (_join_units: no second read).
+    _joins_ready = False
+
+    # ---- 結合画像 (core/image_joins.py) ----
+
+    def _scene_records(self) -> dict:
+        """The records of joined images' scenes read from the catalogs (not among those opened), by scene id."""
+        cache = self.__dict__.get("_join_scene_records")
+        if cache is None:
+            cache = self.__dict__["_join_scene_records"] = {}
+        return cache
+
+    def _keep_scene_records(self, found: dict) -> None:
+        cache = self._scene_records()
+        cache.update(found)
+        for key in list(cache)[:max(0, len(cache) - MOST_SCENE_RECORDS)]:
+            del cache[key]
+
+    def _join_units(self, records, again: Callable[[], object]) -> Optional[list]:
+        """
+        The records as they open (結合画像): (joined image, its scenes' records in order) for a scene of one, its other
+        scenes read from its catalog, else (None, [record]); in the order given, each joined image once. None while
+        the joined images or their scenes are read (a task): `again()` once they are. When they cannot be read nothing
+        opens and the status says why (a scene opened alone would put its records apart from the joined image's).
+        """
+        keeper = keeper_of(self.context)
+        records = list(records)
+        ids = [(r.id or "").strip() for r in records if (r.id or "").strip()]
+        if ids and not keeper.shared and not keeper.fresh(ids):
+            keeper.lookup(ids)  # (this PC's file: at once)
+        if not ids or self._joins_ready or (keeper.fresh(ids) and not self._missing_scenes(records)):
+            return self._units(records)
+        groups: dict[int, tuple] = {}
+        for r in records:
+            catalog = self.catalog_of(r)
+            if catalog is not None:
+                groups.setdefault(id(catalog), (catalog, []))[1].append(r)
+        client = self.context.esri()
+        self.status.setText(self.tr("結合画像を確認中…"))
+
+        def work(task):
+            found: dict = {}
+            for catalog, rs in groups.values():
+                found.update(keeper.scenes_for(client, catalog, rs, task.isCanceled))
+            return found
+
+        def done(found: dict) -> None:
+            self._keep_scene_records(found)
+            keeper.changed.emit()
+            self.status.setText("")
+            self._joins_ready = True
+            try:
+                again()
+            finally:
+                self._joins_ready = False
+
+        def failed(message: str) -> None:
+            text = self.tr("結合画像の表を読めないので開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
+            self.status.setText(text)
+            self.iface.messageBar().pushWarning(TITLE, plain_tip(text))
+
+        self._start(self.tr("結合画像の確認"), work, done, failed)
+        return None
+
+    def _known_scenes(self, records) -> dict:
+        """Scenes' records at hand for the records' joined images: those read, and the list's (of the same catalogs)."""
+        catalogs = {id(self.catalog_of(r)) for r in records}
+        known = {(r.id or "").strip(): r for r in self.model.records if (r.id or "").strip() and id(self.catalog_of(r)) in catalogs}
+        known.update(self._scene_records())
+        return known
+
+    def _missing_scenes(self, records) -> list[str]:
+        """The scenes of the records' joined images (as known) whose records are neither given nor at hand."""
+        return missing_scenes(keeper_of(self.context), records, self._known_scenes(records))
+
+    def _units(self, records) -> list:
+        return units_of(keeper_of(self.context), records, self._known_scenes(records))
+
+    _head_of = staticmethod(head_of)
 
     def choose_images(self, record, files: list[str], more: bool) -> Optional[list[str]]:
         """Which of a record's images (its folder's files matching `imagePatterns`) to open."""
@@ -43,13 +129,23 @@ class OpeningPart:
         """
         「ファイルなしで記録」: the chosen images (`records`) listed in 観測記録
         without their files, with the catalog's id, time and footprint; the
-        first one is recorded on (the map moved to it). Its entry, None when
-        none could be.
+        first one is recorded on (the map moved to it). A scene of a joined
+        image: the joined image (every scene's footprint). Its entry, None when
+        none could be (or while the joined images are read).
         """
         if self.denied("catalog.record"):
             return None
         records = self.chosen() if records is None else list(records)
-        listed = [(r, i) for r, i in ((r, listed_image(r)) for r in records) if i is not None]
+        units = self._join_units(records, lambda: self.record_without_files(records))
+        if units is None:
+            return None
+        listed = []
+        for join, rs in units:
+            if not rs:
+                continue
+            image = listed_image(rs[0]) if join is None else joined_listed(join, rs)
+            if image is not None:
+                listed.append((rs[0] if join is None else self._head_of(join, rs), image))
         images = [i for _r, i in listed]
         if not images:
             self.status.setText(self.tr("画像 ID のある画像を一覧で選択（Ctrl・Shift + クリックで複数）"))
@@ -141,6 +237,9 @@ class OpeningPart:
         groups = [(c, list(rs)) for c, rs in groups if rs]
         if len(groups) <= 1:
             return self.open_catalog_records(*groups[0]) if groups else []
+        # (Their joined images read first for all: opened together after.)
+        if self._join_units([r for _c, rs in groups for r in rs], lambda: self.open_records_of(groups)) is None:
+            return []
         self._together = ([], [])
         self._together_turned = False
         layers: list = []
@@ -163,7 +262,15 @@ class OpeningPart:
         return layers
 
     def open_catalog_records(self, catalog: CatalogConfig, records) -> list:
-        """open_records for the records of any catalog (not only the one listed): an image looked up by its id."""
+        """
+        open_records for the records of any catalog (not only the one listed): an image looked up by its id. A scene
+        of a joined image opens the joined image (all its scenes, in a group named as the first: one image in 観測記録);
+        [] while the joined images are read first (in a task: opened after).
+        """
+        records = list(records)
+        units = self._join_units(records, lambda: self.open_catalog_records(catalog, records))
+        if units is None:
+            return []
         if not catalog.image_files:
             self.record_without_files(records)
             return []
@@ -171,16 +278,23 @@ class OpeningPart:
         problems = []
         unopened = []
         already = []
-        for record in records:
+        mappings, names = self.context.config.path_mappings, self.context.known_names()
+        for join, rs in units:
+            if not rs:
+                continue
+            record = rs[0] if join is None else self._head_of(join, rs)
             try:
-                opened = open_record(record, catalog, self.context.config.path_mappings, self.choose_folder,
-                                     lambda r, files, more: self.choose_images(r, files, more), problems,
-                                     names=self.context.known_names())
+                if join is None:
+                    opened = open_record(record, catalog, mappings, self.choose_folder,
+                                         lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
+                else:
+                    opened = open_joined(join, rs, catalog, mappings, self.choose_folder,
+                                         lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
             except Cancelled:
                 break
             except PathError as error:
                 problems.append(str(error))
-                unopened.append(record)
+                unopened.extend(rs)
                 continue
             # Open already: chosen (and gone to) rather than added twice.
             opened, there = add_or_choose(opened, record)
@@ -300,7 +414,30 @@ class OpeningPart:
 
     def open_again(self, entry: OpenedImage, then: Optional[Callable[[list], None]] = None,
                    missing: Optional[Callable[[], None]] = None) -> None:
-        """An image of 開いた画像の履歴 opened with the files of last time, after asking (or looked up again in the catalog)."""
+        """
+        An image of 開いた画像の履歴 opened with the files of last time, after asking (or looked up again in the
+        catalog). A scene of a joined image: the joined image, looked up in the catalog.
+        """
+        keeper = keeper_of(self.context)
+        if not self._joins_ready and not keeper.fresh([entry.image_id]):
+            if keeper.shared:
+                def read(_joins) -> None:
+                    self._joins_ready = True
+                    try:
+                        self.open_again(entry, then, missing)
+                    finally:
+                        self._joins_ready = False
+
+                def failed(message: str) -> None:
+                    self.status.setText(self.tr("結合画像の表を読めないので開かない: {m}").format(m=message))
+
+                self.status.setText(self.tr("結合画像を確認中…"))
+                keeper.load([entry.image_id], read, failed)
+                return
+            keeper.lookup([entry.image_id])
+        if keeper.of(entry.image_id) is not None:
+            self.open_from_catalogs(entry.image_id, then, missing)
+            return
         catalog = self._catalog_of_url(entry.catalog_url)
         if catalog is None:
             self.open_from_catalogs(entry.image_id, then, missing)
@@ -356,22 +493,26 @@ class OpeningPart:
             return
         client = self.context.esri()
         asks = [(c, None) for c in catalogs]
+        keeper = keeper_of(self.context)
         self.status.setText(self.tr("画像カタログで {n} 件の画像 ID を検索中…").format(n=len(ids)))
 
-        def work(_task):
-            left, groups = list(ids), []
+        def work(task):
+            left, groups, scenes = list(ids), [], {}
             for c, token in asks:
                 if not left:
                     break
                 found = records_by_ids(client, c, left, token)
                 if found:
                     groups.append((c, found))
+                    # (Their joined images and those's other scenes: opened at once after.)
+                    scenes.update(keeper.scenes_for(client, c, found, task.isCanceled))
                     got = {r.id for r in found}
                     left = [i for i in left if i not in got]
-            return groups, left
+            return groups, left, scenes
 
         def done(result) -> None:
-            groups, left = result
+            groups, left, scenes = result
+            self._keep_scene_records(scenes)
             if not groups:
                 self.status.setText(self.tr("画像カタログに該当する画像なし（{n} 件の画像 ID）").format(n=len(ids)))
                 return
@@ -404,13 +545,15 @@ class OpeningPart:
             return
         client = self.context.esri()
         asks = [(c, None) for c in catalogs]
+        keeper = keeper_of(self.context)
         self.status.setText(self.tr("画像カタログで {id} を検索中…").format(id=image_id))
 
-        def work(_task):
+        def work(task):
             for c, token in asks:
                 found = records_by_ids(client, c, [image_id], token)
                 if found:
-                    return c, found[0]
+                    # (Its joined image and that's other scenes: opened at once after.)
+                    return c, found[0], keeper.scenes_for(client, c, found[:1], task.isCanceled)
             return None
 
         def done(result) -> None:
@@ -419,7 +562,8 @@ class OpeningPart:
                 if missing is not None:
                     missing()
                 return
-            catalog, record = result
+            catalog, record, scenes = result
+            self._keep_scene_records(scenes)
             self._keeping = keep_previous
             try:
                 entry = self.record_without_files([record]) if not catalog.image_files else None

@@ -36,10 +36,17 @@ TASK_SAVE = "幾何補正を保存"
 
 
 def image_key(layer) -> tuple[str, str]:
-    """(image id, image file) of a layer, as the records know it."""
-    from .obs_images import IMAGE_ID, file_name
+    """
+    (image id, image file) of a layer, as the records know it. A scene of a joined image (結合画像): its scene's own
+    (the same whether it is opened joined or alone, before or after 「結合を解く」).
+    """
+    from .obs_images import IMAGE_ID, SCENE_ID, file_name
     from .pixel_place import layer_file
 
+    scene = str(layer.customProperty(SCENE_ID) or "")
+    if scene:
+        file = layer_file(layer)
+        return scene, file[len(scene) + 1:] if file.startswith(scene + "/") else file
     image_id = str(layer.customProperty(IMAGE_ID) or "") or file_name(layer)
     return image_id, layer_file(layer)
 

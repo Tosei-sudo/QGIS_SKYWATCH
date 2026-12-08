@@ -6,7 +6,7 @@ the catalog makes them, the observations keep them (docs/architecture.md).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from .util import is_number
@@ -26,6 +26,8 @@ class ListedImage:
     rings: Optional[list[list[list[float]]]] = None
     #: 衛星名: the catalog's 「センサー」 (「ファイルなしで記録」), else typed for it; '' when not known.
     satellite: str = ""
+    #: A joined image's scenes (their catalog ids, the first its own: core/image_joins.py); [] for one image.
+    scenes: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "name": self.name, "time": self.time, "box": self.box}
@@ -33,6 +35,8 @@ class ListedImage:
             out["rings"] = self.rings
         if self.satellite:
             out["satellite"] = self.satellite
+        if self.scenes:
+            out["scenes"] = list(self.scenes)
         return out
 
 

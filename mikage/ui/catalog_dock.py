@@ -48,6 +48,7 @@ from ..core import roles
 from ..core.map_view import ORIENTATION_LABELS, ORIENTATIONS
 from ..core.catalog.api import ALL_LABEL, CatalogConfig, CatalogEntry, CatalogLayerInfo, CatalogRecord, catalog_entries
 from ..qgis_io import training_io
+from ..qgis_io.image_joins_io import keeper_of
 from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.file_manager import show_folder
 from .catalog_model import CatalogModel
@@ -67,6 +68,7 @@ from .catalog_parts.areas import AreasPart
 from .catalog_parts.saved_areas import SavedAreasPart
 from .catalog_parts.area_lists import AreaListsPart
 from .catalog_parts.opening import OpeningPart
+from .catalog_parts.joining import JoiningPart
 from .catalog_parts.outputs import OutputsPart
 from .catalog_parts.common import TITLE, _Listed
 
@@ -84,7 +86,7 @@ except AttributeError:  # older bindings: the enum unscoped
 
 class CatalogDock(
         ConditionsPart, SearchPart, SimilarPart, FootprintsPart, AreasPart, SavedAreasPart, AreaListsPart, OpeningPart,
-        OutputsPart, PluginDock):
+        JoiningPart, OutputsPart, PluginDock):
     def __init__(self, iface, context, open_settings: Callable[[], None], parent=None):
         super().__init__("SatObsImageCatalog", TITLE, context, open_settings, parent)
         self.iface = iface
@@ -397,6 +399,9 @@ class CatalogDock(
             "folder": self.tr("選んだ画像のフォルダをエクスプローラーで開く（パスの読み替えがあれば、読み替えた先にあるときはそちら。"
                               "画像ファイルはそのファイルを選んだ状態で）"),
             "event": self.tr("選んだ画像をイベントに追加"),
+            "join": self.tr("分割されたシーンを 1 枚の画像（結合画像）にして開く。複数選ぶか、1 件選んでつながるシーンを探す。"
+                            "結合はほかの人にも効き、どのシーンを開いても結合画像として開く"),
+            "unjoin": self.tr("選んだシーンの結合画像を解いて、シーンを別々の画像に戻す（ほかの人にも効く）"),
             "record": self.tr("選んだ画像を、画像ファイルを開かずに観測記録の画像一覧へ（ID・撮像日時・範囲はカタログから。"
                               "生データが別システムにしかない画像に。ダブルクリックでも）。背景地図の上をクリックして記録"),
         }
@@ -411,6 +416,8 @@ class CatalogDock(
             ("similar", self.tr("類似画像の検索"), self._similar_of_chosen),
             ("watch", self.tr("この条件で監視…"), self._watch),
             ("event", self.tr("イベントに追加"), self.add_to_event),
+            ("join", self.tr("結合して開く"), self.join_chosen),
+            ("unjoin", self.tr("結合を解く"), self.unjoin_chosen),
         ]:
             action = QAction(text, self)
             action.setToolTip(tips[key])
@@ -431,10 +438,14 @@ class CatalogDock(
         buttons.addWidget(pick)
         self.buttons["pick"] = pick
         self.more_menu = QMenu(self)
-        for key in ("copy", "folder", "layer", "similar", "watch", "event"):
-            self.more_menu.addAction(self.image_actions[key])
+        for key in ("copy", "folder", "layer", "similar", "watch", "event", None, "join", "unjoin"):
+            if key is None:
+                self.more_menu.addSeparator()
+            else:
+                self.more_menu.addAction(self.image_actions[key])
         more = QPushButton(self.tr("その他"))
-        more.setToolTip(self.tr("パスをコピー・フォルダを開く・レイヤーとして追加・類似画像の検索・監視・イベントに追加（一覧の右クリックでも）"))
+        more.setToolTip(self.tr("パスをコピー・フォルダを開く・レイヤーとして追加・類似画像の検索・監視・イベントに追加・"
+                                "結合して開く・結合を解く（一覧の右クリックでも）"))
         more.setMenu(self.more_menu)
         buttons.addWidget(more)
         self.buttons["more"] = more
@@ -495,6 +506,9 @@ class CatalogDock(
         self.draw_tool.deactivated.connect(lambda: self.draw_button.setChecked(False))
         self.visibilityChanged.connect(self._visibility)
         context.configChanged.connect(self._config_changed)
+        # 結合画像 (catalog_parts/joining.py): the scenes of those read marked in the list.
+        keeper_of(context).changed.connect(self._joins_changed)
+        self._joins_changed()
         self._load_tolerance()
         self._config_changed()
 
@@ -505,7 +519,7 @@ class CatalogDock(
         """
         view = view or self.table
         menu = QMenu(view)
-        for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "watch", "event"):
+        for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "watch", "event", None, "join", "unjoin"):
             if key is None:
                 menu.addSeparator()
             elif self.image_actions[key].isVisible():
@@ -694,6 +708,10 @@ class CatalogDock(
         except (TypeError, RuntimeError):
             pass
         release_orienter(self.orienter, self)
+        try:
+            keeper_of(self.context).changed.disconnect(self._joins_changed)
+        except (TypeError, RuntimeError):
+            pass
         if self.overlay is not None:
             self.overlay.remove()
             self.overlay = None

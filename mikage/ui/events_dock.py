@@ -48,7 +48,8 @@ from ..core.events import (
     export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
 from ..qgis_io import image_group
-from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_record
+from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_joined, open_record
+from ..qgis_io.image_joins_io import head_of, keeper_of, units_of
 from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import make_field
@@ -970,8 +971,11 @@ class EventsDock(PluginDock):
         except Exception:  # noqa: BLE001
             return None
 
-    def _fetch_images(self, links: Sequence[EventLink], done: Callable[[list], None]) -> None:
-        """The catalog records of image links (in a task): [(catalog, [records])], and why some are missing."""
+    def _fetch_images(self, links: Sequence[EventLink], done: Callable[[list], None], joined: bool = False) -> None:
+        """
+        The catalog records of image links (in a task): [(catalog, [records])], and why some are missing. `joined`
+        (to open them): their joined images (結合画像) read too, with those's other scenes (`_scenes_read`).
+        """
         groups: dict[int, tuple] = {}
         missing: list[str] = []
         links = [x for x in links if not self.is_local(x)]
@@ -986,9 +990,10 @@ class EventsDock(PluginDock):
             groups.setdefault(id(c), (c, []))[1].append(x.item_id)
         client = self.context.esri()
         asks = [(c, ids, None) for c, ids in groups.values()]
+        keeper = keeper_of(self.context)
 
-        def work(_task):
-            out = []
+        def work(task):
+            out, scenes = [], {}
             for c, ids, token in asks:
                 id_field = c.fields.get("id")
                 info = client.layer(c.url, token)
@@ -998,9 +1003,14 @@ class EventsDock(PluginDock):
                     for f in client.query_all(c.url, where, token, limit=10_000):
                         records.append(record_of(f, c.fields, info.object_id_field))
                 out.append((c, records))
-            return out
+                if joined:
+                    scenes.update(keeper.scenes_for(client, c, records, task.isCanceled))
+            return out, scenes
 
-        def finished(result) -> None:
+        def finished(answer) -> None:
+            result, scenes = answer
+            #: The scenes of the joined images of those opened, read with them.
+            self._scenes_read = scenes
             found = {r.id for _c, rs in result for r in rs}
             gone = missing + [x.label or x.item_id for x in links if self._catalog_for(x.source) and x.item_id not in found]
             if gone:
@@ -1019,7 +1029,7 @@ class EventsDock(PluginDock):
             if problems:
                 self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
             if len(local) < len(links):
-                self._fetch_images(links, self._open_images)
+                self._fetch_images(links, self._open_images, joined=True)
             elif len(local) > len(problems):
                 self.say(self.tr("画像 {n} 枚を表示").format(n=len(local) - len(problems)))
         elif type_ == "observation":
@@ -1034,6 +1044,7 @@ class EventsDock(PluginDock):
 
     def _open_images(self, result) -> None:
         catalog_dock = self.catalog()
+        keeper = keeper_of(self.context)
         problems: list[str] = []
         opened = 0
         without = []
@@ -1042,12 +1053,17 @@ class EventsDock(PluginDock):
                 # Their raw data is in another system: recorded on without their files.
                 without += records
                 continue
-            for record in records:
+            # A scene of a joined image (結合画像): the joined image (every scene, as the catalog's 開く).
+            for join, rs in units_of(keeper, records, getattr(self, "_scenes_read", None)):
+                if not rs:
+                    continue
+                record = rs[0] if join is None else head_of(join, rs)
+                opening = open_record if join is None else (lambda _r, *a, join=join, rs=rs, **k: open_joined(join, rs, *a, **k))
                 try:
-                    layers = open_record(record, catalog, self.context.config.path_mappings,
-                                         catalog_dock.choose_folder if catalog_dock else (lambda m: None),
-                                         catalog_dock.choose_images if catalog_dock else None, problems,
-                                         names=self.context.known_names())
+                    layers = opening(record, catalog, self.context.config.path_mappings,
+                                     catalog_dock.choose_folder if catalog_dock else (lambda m: None),
+                                     catalog_dock.choose_images if catalog_dock else None, problems,
+                                     names=self.context.known_names())
                 except Cancelled:
                     return
                 except PathError as error:
@@ -1060,8 +1076,11 @@ class EventsDock(PluginDock):
         listed = 0
         if without:
             from ..core.catalog.api import listed_image
+            from ..core.image_joins import joined_listed
 
-            images = [i for i in (listed_image(r) for r in without) if i is not None]
+            images = [i for i in (listed_image(rs[0]) if join is None else joined_listed(join, rs)
+                                  for join, rs in units_of(keeper, without, getattr(self, "_scenes_read", None)) if rs)
+                      if i is not None]
             dock = self.observations() if self.observations else None
             if images and dock is not None and dock.list_catalog_images(images) is not None:
                 listed = len(images)

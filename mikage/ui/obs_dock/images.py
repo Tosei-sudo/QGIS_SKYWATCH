@@ -95,10 +95,12 @@ class ImagesPart:
         """The image chooser's tip: the image, and its 衛星名 with where it came from."""
         if image is None:
             return self.tr("画像")
+        # A joined image (結合画像): its scenes, the first its id.
+        scenes = self.tr("\n結合画像のシーン: {s}").format(s="・".join(image.scenes)) if len(image.scenes) > 1 else ""
         if not image.satellite:
-            return self.tr("画像: {n}\n衛星名: 不明").format(n=image.name)
+            return self.tr("画像: {n}\n衛星名: 不明").format(n=image.name) + scenes
         origin = SATELLITE_ORIGINS.get(image.satellite_origin, "")
-        return self.tr("画像: {n}\n衛星名: {s}").format(n=image.name, s=image.satellite) + (f"（{origin}）" if origin else "")
+        return self.tr("画像: {n}\n衛星名: {s}").format(n=image.name, s=image.satellite) + (f"（{origin}）" if origin else "") + scenes
 
     def _layers_changed(self, *_args) -> None:
         self.refresh_images()

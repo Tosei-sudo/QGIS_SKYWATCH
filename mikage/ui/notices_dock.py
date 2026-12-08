@@ -28,12 +28,16 @@ from ..core.catalog.api import CatalogConfig
 from ..core.catalog.api import PathError
 from ..core.catalog.api import CatalogSearch, time_text
 from ..core.catalog.api import listed_image, read_catalog_layer, record_of
+from ..core.image_joins import joined_listed
 from ..core.catalog.api import (
     MAX_SEEN, CatalogWatch, WatchNotice, add_areas, areas_of, conditions_text, new_watch, replace_areas,
 )
 from ..core.catalog.api import Checked, WatchStore, check_due, check_one
 from ..qgis_io.overviews_io import queue as overview_queue
-from ..qgis_io.catalog_io import Cancelled, RecordImages, add_or_choose, footprint, open_located, open_record
+from ..qgis_io.catalog_io import (
+    Cancelled, RecordImages, add_or_choose, footprint, mark_scene, open_joined, open_located, open_record,
+)
+from ..qgis_io.image_joins_io import head_of, keeper_of, missing_scenes, units_of
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.tasks import error_text, run_task
 from .alert_feed import AlertFeed
@@ -445,14 +449,19 @@ class NoticesDock(PluginDock):
     #: The 「観測記録」 dock (plugin.py sets it): the images of a catalog without image files go there.
     observations: Optional[Callable[[], object]] = None
 
-    def open_notices(self, notices) -> list:
+    def open_notices(self, notices, later: Optional[Callable[[list], object]] = None) -> list:
         """
         Opens the images of notices as raster layers (the imaging plan's
         notices are moved to); those of a catalog without image files
-        (`imageFiles: false`) go to 観測記録 without their files.
+        (`imageFiles: false`) go to 観測記録 without their files. A scene of a
+        joined image (結合画像) opens the joined image: when its joined image or
+        that's other scenes are to be read first (a task), [] at once and
+        `later(layers)` once opened.
         """
-        layers, problems, without = [], [], []
+        layers, problems = [], []
         notices = self.complete(notices)
+        keeper = keeper_of(self.context)
+        found = []
         for n in notices:
             if n.kind == PLAN:
                 continue
@@ -460,25 +469,53 @@ class NoticesDock(PluginDock):
             if catalog is None:
                 problems.append(self.tr("{id} のカタログは現在は使われていない（管理者に連絡: imageCatalogs）").format(id=n.image_id))
                 continue
-            record = record_of(n.feature, catalog.fields)
-            if not catalog.image_files:
-                without.append(record)
-                continue
-            try:
-                opened = open_record(record, catalog, self.context.config.path_mappings, self.choose_folder or (lambda m: None),
-                                     self.choose_images, problems,
-                                     names=self.context.known_names())
-            except Cancelled:
+            found.append((catalog, record_of(n.feature, catalog.fields)))
+        records = [r for _c, r in found]
+        ids = [(r.id or "").strip() for r in records if (r.id or "").strip()]
+        scenes = getattr(self, "_scenes_read", {})
+        if ids and not keeper.shared and not keeper.fresh(ids):
+            keeper.lookup(ids)  # (this PC's file: at once)
+        if ids and not getattr(self, "_joins_ready", False) and (not keeper.fresh(ids) or missing_scenes(keeper, records, scenes)):
+            client = self.context.esri()
+            asks: dict[int, tuple] = {}
+            for c, r in found:
+                asks.setdefault(id(c), (c, []))[1].append(r)
+
+            def work(task):
+                out = {}
+                for c, rs in asks.values():
+                    out.update(keeper.scenes_for(client, c, rs, task.isCanceled))
+                return out
+
+            def read(out) -> None:
+                self._scenes_read = out
+                keeper.changed.emit()
+                self._joins_ready = True
+                try:
+                    opened = self.open_notices(notices)
+                finally:
+                    self._joins_ready = False
+                if later is not None:
+                    later(opened)
+
+            def failed(message: str) -> None:
+                text = self.tr("結合画像の表を読めないので開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
+                self.status.setText(text)
+                self.iface.messageBar().pushWarning(TITLE, plain_tip(text))
+
+            self._start(self.tr("結合画像の確認"), work, read, failed)
+            return []
+        by_catalog: dict[int, tuple] = {}
+        for c, r in found:
+            by_catalog.setdefault(id(c), (c, []))[1].append(r)
+        units = [(catalog, join, rs) for catalog, rs_of in by_catalog.values() for join, rs in units_of(keeper, rs_of, scenes) if rs]
+        # Their raw data in another system: recorded on without their files.
+        without = [(join, rs) for catalog, join, rs in units if not catalog.image_files]
+        for catalog, join, rs in units:
+            if catalog.image_files and self._open_unit(join, rs, catalog, layers, problems) is Cancelled:
                 break
-            except PathError as error:
-                problems.append(str(error))
-                continue
-            # An image open already: chosen rather than added twice (操作性点検 3).
-            opened, there = add_or_choose(opened, record)
-            overview_queue.request(opened, self.context.config.overviews, self.iface.messageBar())
-            layers += opened + there
         if without:
-            listed = [i for i in (listed_image(r) for r in without) if i is not None]
+            listed = [i for i in (listed_image(rs[0]) if join is None else joined_listed(join, rs) for join, rs in without) if i is not None]
             dock = self.observations() if self.observations else None
             if not listed or dock is None or dock.list_catalog_images(listed) is None:
                 problems.append(self.tr("ファイルのない画像 {n} 件の観測記録への追加に失敗（画像 ID か記録の保存先なし）").format(n=len(without)))
@@ -488,6 +525,27 @@ class NoticesDock(PluginDock):
         if problems:
             self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
         return layers
+
+    def _open_unit(self, join, rs, catalog, layers: list, problems: list):
+        """One image of open_notices opened (a joined image: all its scenes); Cancelled when a choice was cancelled."""
+        record = rs[0] if join is None else head_of(join, rs)
+        try:
+            if join is None:
+                opened = open_record(record, catalog, self.context.config.path_mappings, self.choose_folder or (lambda m: None),
+                                     self.choose_images, problems, names=self.context.known_names())
+            else:
+                opened = open_joined(join, rs, catalog, self.context.config.path_mappings, self.choose_folder or (lambda m: None),
+                                     self.choose_images, problems, names=self.context.known_names())
+        except Cancelled:
+            return Cancelled
+        except PathError as error:
+            problems.append(str(error))
+            return None
+        # An image open already: chosen rather than added twice (操作性点検 3).
+        opened, there = add_or_choose(opened, record)
+        overview_queue.request(opened, self.context.config.overviews, self.iface.messageBar())
+        layers += opened + there
+        return None
 
     def catalog_of_notice(self, notice) -> Optional[CatalogConfig]:
         """The settings file's catalog of a notice: its watch's, else the one of the same name."""
@@ -512,6 +570,12 @@ class NoticesDock(PluginDock):
                 opened = open_located(record, catalog, where, files, problems)
             except PathError as error:
                 problems.append(str(error))
+            join = keeper_of(self.context).of((record.id or "").strip())
+            if join is not None and opened:
+                # A scene of a joined image (結合画像) as read: its files the joined image's (its records on that image).
+                for layer in opened:
+                    mark_scene(layer, join.id, record.id.strip())
+                record = head_of(join, [record])
             if opened:
                 added, there = add_or_choose(opened, record)
                 overview_queue.request(added, self.context.config.overviews, self.iface.messageBar())

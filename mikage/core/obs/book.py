@@ -79,6 +79,8 @@ class ObservedImage:
     satellite_origin: str = ""
     #: The catalog's footprint (rings, WGS 84) of an image listed without its file, when known (its box is `box`).
     rings: Optional[list] = None
+    #: A joined image's scenes (結合画像, core/image_joins.py: their catalog ids, the first its own id); () for one image.
+    scenes: tuple = ()
 
     @property
     def ref(self) -> ImageRef:
@@ -109,9 +111,11 @@ def joined_image(parts: Sequence[ObservedImage], name: str = "") -> ObservedImag
     box = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
     layers = tuple(dict.fromkeys(i for p in parts for i in p.layer_ids))
     named = next((p for p in parts if p.satellite), None)
+    scenes = tuple(dict.fromkeys(s for p in parts for s in p.scenes))
     return ObservedImage(id=first.id, name=name or first.name, time=earliest.time if earliest else None, box=box,
                          layer_id=layers[0] if layers else None, origin=earliest.origin if earliest else "", layers=layers,
-                         satellite=named.satellite if named else "", satellite_origin=named.satellite_origin if named else "")
+                         satellite=named.satellite if named else "", satellite_origin=named.satellite_origin if named else "",
+                         scenes=scenes if len(scenes) > 1 else ())
 
 
 class Prefs:
@@ -732,7 +736,7 @@ class ObservationBook(ReviewFlowPart):
             if listed.id not in ids:
                 entries.append(self._with_manual(ObservedImage(listed.id, listed.name, listed.time, listed.box, None,
                                                                "manual" if listed.time is not None else "", satellite=listed.satellite,
-                                                               rings=listed.rings or None)))
+                                                               rings=listed.rings or None, scenes=tuple(listed.scenes))))
         entries.sort(key=lambda e: (e.time if e.time is not None else float("inf"), e.name))
         was = self.current
         keep = None

@@ -570,8 +570,10 @@ def parse_listed_images(text: Optional[str]) -> list[ListedImage]:
         seen.add(id_)
         ok_box = list(box) if isinstance(box, list) and len(box) == 4 and all(is_number(n) for n in box) else None
         satellite = v.get("satellite")
+        scenes = v.get("scenes")
         out.append(ListedImage(id_, name if isinstance(name, str) and name.strip() else id_, t if is_number(t) else None, ok_box,
-                               rings_of(v.get("rings")), satellite.strip() if isinstance(satellite, str) else ""))
+                               rings_of(v.get("rings")), satellite.strip() if isinstance(satellite, str) else "",
+                               [x for x in scenes if isinstance(x, str) and x.strip()] if isinstance(scenes, list) else []))
     return out
 
 

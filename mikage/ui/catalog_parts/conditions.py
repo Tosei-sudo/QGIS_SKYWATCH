@@ -106,6 +106,10 @@ class ConditionsPart:
         # 「前の画像を閉じる」 for images recorded without their files too (tsudo 2026-11-25).
         self.close_previous.setVisible(files or self.allows("catalog.record"))
         self.image_actions["record"].setVisible(not files and self.allows("catalog.record"))
+        # 結合画像: those who record join scenes (opened, or recorded without their files).
+        self.image_actions["join"].setText(self.tr("結合して開く") if files else self.tr("結合して記録"))
+        self.image_actions["join"].setVisible(self.allows("catalog.join"))
+        self.image_actions["unjoin"].setVisible(self.allows("catalog.join"))
         # A practice-only catalog in production (判読練習の指導者's): not watched (no new-image notices of it in production).
         # 「すべてのカタログ」: not watched either (a watch is of one catalog).
         entry = self.entry()

@@ -65,6 +65,9 @@ SATELLITE = "satobs/satellite"
 SATELLITE_TYPED = "satobs/satelliteTyped"
 #: Set from the layer panel's 「観測記録の画像にする」: "1" an image to record on, "0" a background (unset: by its time).
 RECORD_ON = "satobs/recordOn"
+#: A joined image's scene (結合画像, core/image_joins.py): the scene's own catalog id on each of its layers, whose
+#: IMAGE_ID is the joined image's (its first scene's).
+SCENE_ID = "satobs/sceneId"
 #: The catalog's time (ms) as on the layer's 時系列 too: a duplicate of the layer keeps it (QGIS copies the custom
 #: properties, not the 時系列; 操作性点検の再検証 R11, tsudo 2026-11-23).
 LAYER_TIME = "satobs/layerTime"
@@ -350,8 +353,34 @@ def observed_image(layer: QgsRasterLayer, satellites: Optional[SatelliteLookup] 
         t = manual_time(layer)
         origin = "manual" if t is not None else ""
     satellite, satellite_origin = image_satellite(layer, satellites) if satellites is not None else ("", "")
+    scene = str(layer.customProperty(SCENE_ID) or "")
     return ObservedImage(id=image_id, name=image_id if catalog_id else shown_name(layer, file), time=t, box=_box(layer),
-                         layer_id=layer.id(), origin=origin, satellite=satellite, satellite_origin=satellite_origin)
+                         layer_id=layer.id(), origin=origin, satellite=satellite, satellite_origin=satellite_origin,
+                         scenes=(scene,) if scene and catalog_id else ())
+
+
+def scene_id(layer: QgsMapLayer) -> str:
+    """
+    The catalog id of the scene a layer is of: a joined image's scene's own (SCENE_ID), else the layer's image id
+    (IMAGE_ID); '' for a layer not from the catalog.
+    """
+    try:
+        return str(layer.customProperty(SCENE_ID) or "") or str(layer.customProperty(IMAGE_ID) or "")
+    except RuntimeError:  # deleted
+        return ""
+
+
+def scenes_open(image_id: str, project: Optional[QgsProject] = None) -> list[str]:
+    """The scenes of a joined image open in the project (their own ids, as its layers say; [] for another image)."""
+    project = project or QgsProject.instance()
+    out: list[str] = []
+    for layer in project.mapLayers().values():
+        try:
+            if str(layer.customProperty(IMAGE_ID) or "") == image_id and layer.customProperty(SCENE_ID):
+                out.append(str(layer.customProperty(SCENE_ID)))
+        except RuntimeError:  # deleted
+            continue
+    return list(dict.fromkeys(out))
 
 
 #: Providers of maps a server draws (background maps: XYZ tiles, WMS・WMTS, ArcGIS map services): not images.
