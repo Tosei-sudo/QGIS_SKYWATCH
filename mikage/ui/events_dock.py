@@ -47,6 +47,7 @@ from ..core.events import (
     CLOSED, LISTED, OPEN, STATUSES, TYPE_LABELS, TYPES, Event, EventLink, LinkItem, add_links, counts, delete_event,
     export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
+from ..qgis_io import image_group
 from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_record
 from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
@@ -922,6 +923,8 @@ class EventsDock(PluginDock):
         known = self._known_images()
         problems: list[str] = []
         shown = []
+        #: The last image shown: chosen in the layer panel (its group for one of several files, image_group).
+        last: list = []
         for x in links:
             image = known.get(x.item_id)
             layers = image_layers(image, project) if image else []
@@ -937,14 +940,16 @@ class EventsDock(PluginDock):
                 overview_queue.request([layer], self.context.config.overviews, self.iface.messageBar())
             if len(layers) > 1:
                 shown += layers
+                last = layers
             elif isinstance(layer, QgsRasterLayer):
                 shown.append(layer)
+                last = [layer]
             elif image is not None and not image.file:
                 problems.append(self.tr("{n} はファイルなしの画像（「観測記録」で選択）").format(n=x.label or x.item_id))
             else:
                 problems.append(self.tr("ファイルが見つからない画像: {n}").format(n=x.source if x.source not in ("", LISTED) else x.label or x.item_id))
         if shown:
-            self.iface.setActiveLayer(shown[-1])
+            image_group.choose(self.iface, last)
             box: Optional[QgsRectangle] = None
             for layer in shown:
                 b = self._wgs84_box(layer)

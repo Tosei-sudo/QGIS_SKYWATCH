@@ -46,7 +46,7 @@ from ..core.util import is_number, ms_of
 from . import settings
 from .prefs import images as image_prefs
 from .obs_images import IMAGE_FILE, IMAGE_ID, SATELLITE, file_name, image_layer, image_path
-from . import local_copy_io
+from . import image_group, local_copy_io
 from .overviews_io import before_open, place_beside
 from .pinned_layers import is_pinned, top_index
 from .plan_layer import make_field, qdatetime
@@ -569,7 +569,9 @@ def add_record_layers(layers: Sequence[QgsMapLayer], record: CatalogRecord, proj
     (tsudo 2026-11-23: an image opened from 観測記録 while a group was chosen
     went into that group). The (first) layer is then the one chosen in the
     layer list, as QGIS does for a layer it adds itself: the 観測記録 dock
-    follows it to the image just opened.
+    follows it to the image just opened. Several: their group is chosen
+    after it (tsudo 2026-12-08, image_group: 画像補正 and 位置ずらし take
+    all of them).
     """
     project = project or QgsProject.instance()
     if layers:
@@ -588,7 +590,7 @@ def add_record_layers(layers: Sequence[QgsMapLayer], record: CatalogRecord, proj
             project.addMapLayer(layer, False)
             group.addLayer(layer)
     if layers and project is QgsProject.instance():
-        _choose(layers[0])
+        _choose(layers)
 
 
 def already_open(layers: Sequence[QgsMapLayer], project: Optional[QgsProject] = None) -> tuple[list, list]:
@@ -627,24 +629,25 @@ def add_or_choose(layers: Sequence[QgsMapLayer], record: CatalogRecord, project:
 
 
 def choose_open(layers: Sequence[QgsMapLayer]) -> None:
-    """An image already open chosen again (its first layer, as add_record_layers chooses one just added)."""
+    """An image already open chosen again (as add_record_layers chooses one just added: its group when it has one)."""
     if layers:
-        _choose(layers[0])
+        _choose(layers)
 
 
-def _choose(layer: QgsMapLayer) -> None:
+def _choose(layers: Sequence[QgsMapLayer]) -> None:
     """
-    The layer chosen in QGIS's layer list. QGIS chooses a layer it adds to
-    the list itself; one added with addMapLayer(layer, False) and put in the
-    tree by hand is not (since 2026-11-23 the image opened stayed unchosen,
-    and the 観測記録 dock stayed on the image before).
+    An image's layers chosen in QGIS's layer list: the first, then the group
+    that stands for them when they are in one of their own (image_group.choose).
+    QGIS chooses a layer it adds to the list itself; one added with
+    addMapLayer(layer, False) and put in the tree by hand is not (since
+    2026-11-23 the image opened stayed unchosen, and the 観測記録 dock stayed
+    on the image before).
     """
     try:
         from qgis.utils import iface
     except ImportError:
         return
-    if iface is not None and hasattr(iface, "setActiveLayer"):
-        iface.setActiveLayer(layer)
+    image_group.choose(iface, layers)
 
 
 def layers_extent(layers: Sequence[QgsMapLayer], crs: QgsCoordinateReferenceSystem,

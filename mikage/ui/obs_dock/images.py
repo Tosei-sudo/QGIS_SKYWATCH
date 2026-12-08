@@ -21,7 +21,7 @@ from ...core.obs.api import SATELLITE_ORIGINS
 from ...core.util import read_number
 from ...qgis_io.geometry import WGS84, from_wgs84, view_box
 from ...qgis_io.map_view_io import fitted_boxes
-from ...qgis_io import shift_io
+from ...qgis_io import image_group, shift_io
 from ...qgis_io.image_order import bring_up
 from ...qgis_io.listed_layers import listed_image_of
 from ...qgis_io.obs_images import (
@@ -271,7 +271,12 @@ class ImagesPart:
         """_layer_chosen with something typed, after QGIS's change: the layer still the one chosen."""
         layer = QgsProject.instance().mapLayer(layer_id)
         active = self.iface.activeLayer()
-        if self.book is None or layer is None or active is None or active.id() != layer_id:
+        if active is not None:
+            still = active.id() == layer_id
+        else:
+            # An image of several files: its group chosen after its first layer (image_group.choose).
+            still = any(x.id() == layer_id for x in image_group.chosen_image_layers(self.iface))
+        if self.book is None or layer is None or not still:
             return
         current, typing_on = self.book.current, self._form_image
         if typing_on is not None and current is not None and current.id != typing_on.id and layer_id in current.layer_ids:
@@ -331,12 +336,13 @@ class ImagesPart:
         footprint = self.footprints.layer_of(image.id) if image is not None and not image.file else None
         layers = image_layers(image) or ([footprint] if footprint is not None else [])
         if layers:
-            layer = layers[0]
             active = self.iface.activeLayer()
-            if active is None or active.id() not in {*image.layer_ids, *(x.id() for x in layers)}:
+            if (active is None or active.id() not in {*image.layer_ids, *(x.id() for x in layers)}) and \
+                    not image_group.group_chosen(self.iface, layers):
+                # An image of several files: its group (tsudo 2026-12-08, as when it opens).
                 self._following = True
                 try:
-                    self.iface.setActiveLayer(layer)
+                    image_group.choose(self.iface, layers)
                 finally:
                     self._following = False
             if image is not None and image.file and self.isVisible():
@@ -359,10 +365,16 @@ class ImagesPart:
             return
         others = [layer_id for i in book.images if i.id != image.id for layer_id in i.layer_ids]
         active = self.iface.activeLayer()
+        layers = image_layers(image)
+        # Its group chosen: the group moved is a copy, chosen again.
+        grouped = image_group.group_chosen(self.iface, layers)
         self._following = True
         try:
-            if bring_up(image.layer_ids, others) and active is not None and self.iface.activeLayer() is not active:
-                self.iface.setActiveLayer(active)
+            if bring_up(image.layer_ids, others):
+                if grouped:
+                    image_group.choose_group(self.iface, layers)
+                elif active is not None and self.iface.activeLayer() is not active:
+                    self.iface.setActiveLayer(active)
         finally:
             self._following = False
 
@@ -399,10 +411,10 @@ class ImagesPart:
         """The layer panel's choice put on an image's layer (gone back to it), not followed as a choice of the user's."""
         layers = image_layers(image) if image is not None else []
         active = self.iface.activeLayer()
-        if layers and (active is None or active.id() not in image.layer_ids):
+        if layers and (active is None or active.id() not in image.layer_ids) and not image_group.group_chosen(self.iface, layers):
             self._following = True
             try:
-                self.iface.setActiveLayer(layers[0])
+                image_group.choose(self.iface, layers)
             finally:
                 self._following = False
 
