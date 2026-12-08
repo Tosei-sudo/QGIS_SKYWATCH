@@ -420,8 +420,23 @@ class OpeningPart:
         """
         keeper = keeper_of(self.context)
         if not self._joins_ready and not keeper.fresh([entry.image_id]):
-            if keeper.shared:
-                def read(_joins) -> None:
+            if keeper.shared or keeper.rule_source is not None:
+                # (結合ルール: its catalog record read, and its take under the rules in use.)
+                catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
+                client, image_id = self.context.esri(), entry.image_id
+
+                def work(task):
+                    keeper.lookup([image_id], task.isCanceled)
+                    if keeper.rule_source is not None:
+                        for c in catalogs:
+                            found = records_by_ids(client, c, [image_id], None)
+                            if found:
+                                return keeper.scenes_for(client, c, found, task.isCanceled)
+                    return {}
+
+                def read(scenes: dict) -> None:
+                    self._keep_scene_records(scenes)
+                    self.status.setText("")
                     self._joins_ready = True
                     try:
                         self.open_again(entry, then, missing)
@@ -432,7 +447,7 @@ class OpeningPart:
                     self.status.setText(self.tr("結合画像の表を読めないので開かない: {m}").format(m=message))
 
                 self.status.setText(self.tr("結合画像を確認中…"))
-                keeper.load([entry.image_id], read, failed)
+                self._start(self.tr("結合画像の確認"), work, read, failed)
                 return
             keeper.lookup([entry.image_id])
         if keeper.of(entry.image_id) is not None:

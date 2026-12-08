@@ -73,6 +73,8 @@ DEFAULT_GROUP_FIELDS: dict[str, str] = {
     "coordinatorGroup": "COORDINATOR_GROUP", "coordinators": "COORDINATORS",
     # 2026-12-07: 観測記録の二重確認 for the team's people (1 / 0; opt-in, core/obs/reviews.double_checked).
     "doubleCheck": "DOUBLE_CHECK",
+    # 2026-12-09: the 結合ルール its people use (names, commas; core/image_join_rules.py), the teams below too.
+    "joinRules": "JOIN_RULES",
 }
 #: The filter's values besides a group's name: every request (None), the user's groups, and those with no group.
 ALL: Optional[str] = None
@@ -111,6 +113,9 @@ class RequestGroup:
     #: 観測記録の二重確認 (2026-12-07, opt-in): its people's records (and those of the teams under it) go to 確認待ち at
     #: 担当の完了; without it, anywhere above too, they are 確認済み at once.
     double_check: bool = False
+    #: 結合ルール (2026-12-09): the names of the rules (TBL_IMAGE_JOIN_RULE) that join its people's scenes when they open
+    #: them (those of the teams under it too: join_rules_picked).
+    join_rules: tuple = ()
 
     @property
     def linked(self) -> bool:
@@ -148,6 +153,16 @@ def same(a: str, b: str) -> bool:
 
 def _text(v: Any) -> str:
     return "" if v is None else str(v).strip()
+
+
+def names_of(value: Any) -> tuple:
+    """The names of a JOIN_RULES value: 「ALOS-2 ストリップ, 光学の分割」 (commas, 、 or lines between them; spaces kept)."""
+    out: list[str] = []
+    for name in re.split(r"[,、，\n]+", _text(value)):
+        name = name.strip()
+        if name and not any(same(name, x) for x in out):
+            out.append(name)
+    return tuple(out)
 
 
 def users_of(value: Any) -> tuple:
@@ -195,7 +210,8 @@ def group_of(a: dict, f: dict, oid: str = "") -> Optional[RequestGroup]:
                         parent=_text(a.get(f.get("parent") or "")), portal_group=_text(a.get(f.get("portalGroup") or "")),
                         coordinator_group=_text(a.get(f.get("coordinatorGroup") or "")),
                         coordinators=users_of(a.get(f.get("coordinators") or "")),
-                        double_check=_flag(a.get(f.get("doubleCheck") or "")))
+                        double_check=_flag(a.get(f.get("doubleCheck") or "")),
+                        join_rules=names_of(a.get(f.get("joinRules") or "")))
 
 
 def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup]:
@@ -217,7 +233,8 @@ def groups_of(rows: Iterable[dict], f: dict, oid: str = "") -> list[RequestGroup
                                     first.object_ids + g.object_ids, first.parent or g.parent, first.portal_group or g.portal_group,
                                     first.coordinator_group or g.coordinator_group,
                                     first.coordinators + tuple(u for u in g.coordinators if not any(same(u, x) for x in first.coordinators)),
-                                    first.double_check or g.double_check)
+                                    first.double_check or g.double_check,
+                                    first.join_rules + tuple(n for n in g.join_rules if not any(same(n, x) for x in first.join_rules)))
         else:
             out[key] = g
     return sorted(out.values(), key=lambda g: (g.order is None, g.order or 0, g.name.casefold()))
@@ -401,6 +418,22 @@ def primary_team(groups: Sequence[RequestGroup], user: str, primary: str, is_me:
         if t is not None and _in(t, user, is_me, portal_known):
             return g.name
     return ""
+
+
+def join_rules_picked(groups: Sequence[RequestGroup], user: str, primary: str) -> list[str]:
+    """
+    The names of the 結合ルール a person's teams pick (JOIN_RULES, core/image_join_rules.py): those of their 主たるチーム
+    and the teams above it when they have one (`primary_team`), else those of every team of theirs and above them.
+    """
+    team = primary_team(groups, user, primary, lambda _u: True)
+    teams = [team, *ancestors(groups, team)] if team else mine(groups, user)
+    out: list[str] = []
+    for t in teams:
+        g = find(groups, t)
+        for n in g.join_rules if g is not None else ():
+            if not any(same(n, x) for x in out):
+                out.append(n)
+    return out
 
 
 def double_checked_by(groups: Sequence[RequestGroup], user: str, is_me: Callable[[str], bool] = lambda _u: False,
@@ -622,7 +655,8 @@ def group_attributes(g: RequestGroup, fields: dict, types: dict, lengths: dict) 
     values = {"name": g.name.strip(), "users": members_text(g.users) or None, "order": g.order,
               "active": g.active, "note": g.note.strip() or None, "parent": g.parent.strip() or None,
               "portalGroup": g.portal_group.strip() or None, "coordinatorGroup": g.coordinator_group.strip() or None,
-              "coordinators": members_text(g.coordinators) or None, "doubleCheck": g.double_check}
+              "coordinators": members_text(g.coordinators) or None, "doubleCheck": g.double_check,
+              "joinRules": ", ".join(g.join_rules) or None}
     out = {}
     for role, v in values.items():
         name = fields.get(role)

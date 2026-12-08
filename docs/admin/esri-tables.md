@@ -98,6 +98,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_REQUEST_APPROVAL`](#tbl_request_approval撮像依頼の承認の記録) | なし（テーブル） | 書き込み（行を足すだけ） | 撮像依頼の承認制: 申請・承認・差し戻し・却下などの 1 操作 1 行と、直した項目の前後（2026-12-05 に追加） | `requestStores[].approvals` |
 | [`TBL_IMAGE_JOIN`](#tbl_image_join結合画像) | なし | 書き込み | 1 枚の画像として記録する分割シーンの組（結合画像。2026-12-09 に追加） | `imageJoins` |
 | [`TBL_USER_TEAM`](#tbl_user_team主たるチーム) | なし | 書き込み | 一人ひとりの主たるチーム（2026-12-09 に追加） | `userTeams` |
+| [`TBL_IMAGE_JOIN_RULE`](#tbl_image_join_rule結合ルール) | なし | 書き込み | 分割されたシーンを自動で結合画像にまとめるルール（2026-12-09 に追加） | `imageJoinRules` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -206,6 +207,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_JOIN` | `JOIN_ID` | 結合画像のシーンを引く・結合を解く |
 | `TBL_IMAGE_JOIN` | `IMAGE_ID` | シーンの結合画像を引く（画像カタログの検索・画像を開くたび） |
 | `TBL_USER_TEAM` | `USER_NAME` | 本人の主たるチーム |
+| `TBL_IMAGE_JOIN_RULE` | `RULE_NAME` | ルールを名前で引く |
 
 ほかに:
 
@@ -688,6 +690,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `COORDINATOR_GROUP` | まとめ役のポータルのグループ | `String(64)` | まとめ役（依頼を承認する人）を持つポータルのグループの ID（2026-12-05 に追加。撮像依頼の承認制）。入っていれば、そのグループの人がまとめ役で `COORDINATORS` は使わない | `coordinatorGroup` |
 | `COORDINATORS` | まとめ役 | `String(4000)` | まとめ役のユーザー名（カンマ区切り。`COORDINATOR_GROUP` が空のとき）。まとめ役のいるチームと、その下のチームの依頼は、まとめ役が承認するまで `申請中`（下のチームにまとめ役がいなければ、いちばん近い上のチームのまとめ役が承認する。上のチームのまとめ役は下の依頼も承認できる）。両方空なら承認なし。プラグインでは撮像計画の担当だけが直せる | `coordinators` |
 | `DOUBLE_CHECK` | 二重確認 | `SmallInteger` | 1 ならこのチームとその下のチームの人の観測記録を二重確認する（担当の完了で確認待ち。2026-12-07 に追加、tsudo「オプトインで、単位を依頼グループごとに」）。空・0 はしない（記録者のチームと上のチームのどれもしなければ、完了でそのまま確認済み）。この列がない表では、今までどおり全員の記録を確認に回す。プラグインでは撮像計画の担当だけが直せる。[だれの記録を確認に回すか](../features/observations.md#だれの記録を確認に回すかチームの二重確認) | `doubleCheck` |
+| `JOIN_RULES` | 結合ルール | `String(1000)` | このチームとその下のチームの人が使う[結合ルール](#tbl_image_join_rule結合ルール)の `RULE_NAME`（カンマ・読点・改行で区切る。2026-12-09 に追加）。開く人の主たるチームとその上のチームのルールを使う（主たるチームを決めていない人は、入っているチームとその上のチームのすべてのルール）。空はルールなし（「結合して開く」で手で作った結合だけ）。この列がない表では結合ルールを使わない。プラグインでは撮像計画の担当だけが直せる | `joinRules` |
 
 「チーム…」でチームの名前を変えると、台帳の `REQUEST_GROUP` もその名前に直す（一括編集と同じ保存。ほかの人が先に変えた依頼は上書きせずに伝える）。ArcGIS Pro などで名前を変えたときは、台帳も同じ名前に直す（「撮像依頼」ドックで古いチームで絞り込み、全件を選んで「一括編集…」）。出力履歴の過去の行は書き出したときの名前のまま。依頼が 1 件でも入っているグループは「チーム…」で削除できない（使わなくなったら `ACTIVE` を 0 にする）。
 
@@ -1285,9 +1288,26 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `USER_NAME` | 利用者名 | `String(255)` | ユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。既定は環境変数 `USERNAME`。大文字・小文字は区別しない）。**必須** | `user` |
 | `TEAM_NAME` | 主たるチーム | `String(255)` | チームの名前（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `GROUP_NAME`。大文字・小文字と前後の空白は区別しない）。**必須** | `team` |
 
+### `TBL_IMAGE_JOIN_RULE`（結合ルール）
+
+分割されたシーンを自動で[結合画像](../features/images.md#結合ルールimagejoinrules)にまとめるルール（2026-12-09 に追加。tsudo「合成ルールを先に定めて（撮像が同じで前のn文字が一致とか、同じ衛星で特定の値属性が連続とか）おくこともできたい」）。1 ルール 1 行。管理者がメニュー「基礎情報 ▸ 結合ルール…」で書き、チームごとに使うルールを [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `JOIN_RULES` で選ぶ。画像カタログで検索したときと、画像を開くとき（5 分以上たっていれば）に読む。表を読めないときは、結合画像の表と同じく画像を開かない。`imageJoinRules`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは結合ルールを使わない。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `RULE_NAME` | 名前 | `String(255)` | ルールの名前（チームの `JOIN_RULES` にこの名前が入る。大文字・小文字と前後の空白は区別しない）。**必須** | `name` |
+| `CATALOG` | カタログ | `String(255)` | 当てる画像カタログ（`imageCatalogs[].label` か `group`）。空はすべてのカタログ | `catalog` |
+| `SENSORS` | センサー | `String(1000)` | 当てるセンサー（カンマ区切り）。空はすべて | `sensors` |
+| `SAME_KEYS` | 同じ属性 | `String(1000)` | 同じ撮像のシーンで同じになるもの（カンマ区切り）。`sensor`（センサー）・`id`（画像 ID）か画像カタログの属性名。「`id:20`」のように「`:文字数`」を付けると前のその文字数だけ比べる。**必須** | `same` |
+| `CONSECUTIVE` | 連続する属性 | `String(255)` | シーンごとに決まった数ずつ増える属性（フレーム番号など）。入っていれば、隣のシーンとの差が `STEP` のときだけつなぐ。空は見ない | `consecutive` |
+| `STEP` | 連続の差 | `Double` | `CONSECUTIVE` の差（空は 1） | `step` |
+| `WITHIN_MIN` | 隣のシーンとの差（分） | `Double` | 撮像日時の順に並べて、前のシーンとの差がこの分以内ならつなぐ（空は 10、60 まで） | `within` |
+| `ACTIVE` | 使用中 | `SmallInteger` | 0 なら使わない（チームが選んでいても）。空・1 は使う | `active` |
+| `SORT_ORDER` | 順番 | `Integer` | 当てる順（小さいほど先）。1 つのシーンは先に当てたルールでまとまる | `order` |
+| `NOTE` | メモ | `String(1000)` | ルールの説明 | `note` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1382,6 +1402,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "imageCorrections": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/32",              // TBL_IMAGE_CORRECTION
   "imageJoins": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/53",                    // TBL_IMAGE_JOIN
   "userTeams": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54",                     // TBL_USER_TEAM
+  "imageJoinRules": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/55",                // TBL_IMAGE_JOIN_RULE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY

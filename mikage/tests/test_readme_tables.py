@@ -7,6 +7,7 @@ import unicodedata
 
 from mikage.core import area_lists, buildings, edit_stamp, events, feature_use, interests, organizations, reference_info, roles
 from mikage.core.geo_fix import DEFAULT_FIX_FIELDS
+from mikage.core.image_join_rules import DEFAULT_RULE_FIELDS as DEFAULT_JOIN_RULE_FIELDS
 from mikage.core.image_joins import DEFAULT_JOIN_FIELDS
 from mikage.core.user_teams import DEFAULT_USER_TEAM_FIELDS
 from mikage.core.image_reviews import DEFAULT_REVIEW_FIELDS
@@ -57,6 +58,7 @@ DEFAULTS = {
     "TBL_SATELLITE_OUTAGE": DEFAULT_OUTAGE_FIELDS,
     "TBL_IMAGE_CORRECTION": DEFAULT_FIX_FIELDS,
     "TBL_IMAGE_JOIN": DEFAULT_JOIN_FIELDS,
+    "TBL_IMAGE_JOIN_RULE": DEFAULT_JOIN_RULE_FIELDS,
     "TBL_USER_TEAM": DEFAULT_USER_TEAM_FIELDS,
     "TBL_IMAGE_REVIEW": DEFAULT_REVIEW_FIELDS,
     "TBL_REFERENCE_INFO": reference_info.DEFAULT_INFO_FIELDS,

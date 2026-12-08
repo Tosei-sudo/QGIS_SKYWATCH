@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- 結合ルール: two scenes of one take joined (the seam dashed), and the rule's lines beside them -->
+  <path d="M3 4h12v11H3z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <path d="M3 15h12v11H3z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <path d="M3 15h12" stroke="#f8fafc" stroke-width="1.6" stroke-dasharray="2 2"/>
+  <path d="M19 7h10M19 13h10M19 19h7M19 25h9" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+</svg>

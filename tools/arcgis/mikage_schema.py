@@ -403,6 +403,8 @@ TABLES = (
         F("COORDINATORS", "まとめ役", "TEXT", 4000, "coordinators"),
         # 2026-12-07 に追加（観測記録の二重確認をチームごとのオプトインに）: 1 でこのチームと下のチームの人の記録を確認に回す。
         F("DOUBLE_CHECK", "二重確認", "SHORT", None, "doubleCheck"),
+        # 2026-12-09 に追加（結合画像の結合ルール）: このチームと下のチームの人が使う結合ルールの名前のカンマ区切り。
+        F("JOIN_RULES", "結合ルール", "TEXT", 1000, "joinRules"),
     )),
     # 2026-11-11 に追加（一覧の最後: 既に公開したサービスのレイヤー番号を変えないため）。
     Table("TBL_REQUEST_SHOT", "撮像の範囲", "POLYGON", writable=True, setting="requestStores[].shots", fields=(
@@ -809,6 +811,19 @@ TABLES = (
         F("USER_NAME", "利用者名", "TEXT", 255, "user"),
         F("TEAM_NAME", "主たるチーム", "TEXT", 255, "team"),
     )),
+    # 2026-12-09 に追加: 分割されたシーンを自動で 1 枚の画像にまとめるルール（管理者が「結合ルール…」で編集）。
+    Table("TBL_IMAGE_JOIN_RULE", "結合ルール", None, writable=True, setting="imageJoinRules", fields=(
+        F("RULE_NAME", "名前", "TEXT", 255, "name"),
+        F("CATALOG", "カタログ", "TEXT", 255, "catalog"),
+        F("SENSORS", "センサー", "TEXT", 1000, "sensors"),
+        F("SAME_KEYS", "同じ属性", "TEXT", 1000, "same"),
+        F("CONSECUTIVE", "連続する属性", "TEXT", 255, "consecutive"),
+        F("STEP", "連続の差", "DOUBLE", None, "step"),
+        F("WITHIN_MIN", "隣のシーンとの差（分）", "DOUBLE", None, "within"),
+        F("ACTIVE", "使用中", "SHORT", None, "active"),
+        F("SORT_ORDER", "順番", "LONG", None, "order"),
+        F("NOTE", "メモ", "TEXT", 1000, "note"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -845,6 +860,7 @@ INDEXES = {
     "TBL_IMAGE_CORRECTION": ("IMAGE_ID",),
     "TBL_IMAGE_JOIN": ("JOIN_ID", "IMAGE_ID"),
     "TBL_USER_TEAM": ("USER_NAME",),
+    "TBL_IMAGE_JOIN_RULE": ("RULE_NAME",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -982,6 +998,8 @@ def plugin_config(urls: dict) -> dict:
         config["imageJoins"] = urls["TBL_IMAGE_JOIN"]
     if has("TBL_USER_TEAM"):
         config["userTeams"] = urls["TBL_USER_TEAM"]
+    if has("TBL_IMAGE_JOIN_RULE"):
+        config["imageJoinRules"] = urls["TBL_IMAGE_JOIN_RULE"]
     if has("TBL_NAMED_AREA"):
         # 共有の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
         config["namedAreas"] = {"url": urls["TBL_NAMED_AREA"], **({"categories": urls["TBL_AREA_CATEGORY"]} if has("TBL_AREA_CATEGORY") else {})}

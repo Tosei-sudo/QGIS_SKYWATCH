@@ -2,6 +2,11 @@
 結合画像 (core/image_joins.py) kept and read: in the Esri table of `imageJoins` (shared by everyone; read in tasks),
 else in this PC's QGIS profile (mikage/image_joins.json). The joined images read are kept by scene, so that the
 catalog's list marks their scenes and opening one of them opens the whole joined image.
+
+結合ルール (core/image_join_rules.py, `imageJoinRules`): the rules the person's teams pick are read with the teams and
+the 主たるチーム (again after REREAD_SECONDS); a scene about to open (`scenes_for`, in a task) has its take read from its
+catalog and joined by them, unless joined by hand. The catalog's list marks what the rules join among its records
+(`mark_listed`: counted among them only, until one is opened).
 """
 from __future__ import annotations
 
@@ -13,15 +18,19 @@ from typing import Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
-from ..core.catalog.api import records_by_ids
+from ..core.catalog.api import record_of, records_by_ids
 from ..core.esri import EsriError
+from ..core.image_join_rules import applies, key_of, load_rules, near, rule_joins, rule_where, rules_for, MOST_CANDIDATES
 from ..core.image_joins import ImageJoin, JoinIndex, delete_join, load_joins, save_join
 from .tasks import run_task
 
-#: Scenes looked up are asked again after this long (another PC may have joined them meanwhile).
+#: Scenes looked up are asked again after this long (another PC may have joined them meanwhile); the rules too.
 REREAD_SECONDS = 5 * 60
+#: The most reads of takes from a catalog for the records opened at once (a scene × a rule each).
+MOST_TAKE_READS = 30
 TASK_READ = "結合画像を読み込み"
 TASK_SAVE = "結合画像を保存"
+TASK_RULES = "結合ルールを読み込み"
 
 
 def local_path() -> str:
@@ -94,7 +103,15 @@ class JoinKeeper(QObject):
         self._asked: dict[str, float] = {}
         self._lock = threading.Lock()
         self._tasks: list = []
+        #: The 結合ルール the person uses (None: not read yet), and when they were read.
+        self._rules: Optional[list] = None
+        self._rules_at = 0.0
+        #: When each scene's take was last read under the rules.
+        self._ruled: dict[str, float] = {}
         context.configChanged.connect(self._config_changed)
+        from .user_teams_io import team_keeper_of
+
+        team_keeper_of(context).changed.connect(self.forget_rules)
 
     @property
     def source(self):
@@ -108,11 +125,28 @@ class JoinKeeper(QObject):
         """Where the joined images are kept, in words."""
         return "Esri の表（共有）" if self.shared else "この PC"
 
+    @property
+    def rule_source(self):
+        return getattr(self.context.config, "image_join_rules", None)
+
     def _config_changed(self) -> None:
         with self._lock:
             self.index = JoinIndex()
             self._asked = {}
+            self._ruled = {}
+            self._rules = None
         self.changed.emit()
+
+    def forget_rules(self) -> None:
+        """
+        The rules in use read again before the next scene opens (the 主たるチーム, the teams or the rules changed): what
+        they joined is joined again.
+        """
+        with self._lock:
+            self._rules = None
+            for j in [j for j in self.index.joins() if not j.manual]:
+                self.index.remove(j.id)
+            self._ruled = {}
 
     def _start(self, description: str, work, done, failed) -> None:
         task = run_task(description, work, done, failed)
@@ -127,11 +161,66 @@ class JoinKeeper(QObject):
         with self._lock:
             return self.index.of(image_id)
 
-    def fresh(self, image_ids: Sequence[str]) -> bool:
-        """Whether every scene was looked up lately (its joined image, if any, known)."""
+    def looked_up(self, image_ids: Sequence[str]) -> bool:
+        """Whether every scene was looked up lately among the joined by hand."""
         now = time.time()
         with self._lock:
             return all(now - self._asked.get(i, -REREAD_SECONDS * 2) < REREAD_SECONDS for i in image_ids if i)
+
+    def rules_known(self) -> bool:
+        """Whether the rules in use are known lately (or there are none to read)."""
+        with self._lock:
+            return self.rule_source is None or (self._rules is not None and time.time() - self._rules_at < REREAD_SECONDS)
+
+    def fresh(self, image_ids: Sequence[str]) -> bool:
+        """Whether every scene was looked up lately (its joined image, if any, known): by hand, and by the rules in use."""
+        if not self.looked_up(image_ids):
+            return False
+        if self.rule_source is None:
+            return True
+        if not self.rules_known():
+            return False
+        now = time.time()
+        with self._lock:
+            if not self._rules:
+                return True
+            return all(now - self._ruled.get(i, -REREAD_SECONDS * 2) < REREAD_SECONDS for i in image_ids if i)
+
+    @property
+    def rules(self) -> list:
+        """The rules in use as last read ([] none, or not read yet)."""
+        with self._lock:
+            return list(self._rules or [])
+
+    def read_rules(self, client=None, cancelled: Optional[Callable[[], bool]] = None) -> list:
+        """
+        The rules the person uses, read now when not lately (blocks: in a task): the rules table, the teams and the
+        主たるチーム (core/image_join_rules.rules_for). [] without `imageJoinRules` or a teams table. EsriError when the
+        rules or the teams cannot be read.
+        """
+        source = self.rule_source
+        if source is None:
+            return []
+        if self.rules_known():
+            return self.rules
+        from ..core import edit_stamp
+        from ..core.request.api import join_rules_picked, load_groups
+        from .user_teams_io import stored
+
+        client = client or self.context.esri()
+        rules = load_rules(client, source, None, cancelled)
+        store = next((st for st in getattr(self.context.config, "request_stores", None) or [] if getattr(st, "groups", None)), None)
+        groups = load_groups(client, store.groups, store.group_fields, None, cancelled) if store is not None else []
+        mine = rules_for(join_rules_picked(groups, edit_stamp.user_name(), stored()), rules)
+        with self._lock:
+            if self._rules is None or [r.name for r in self._rules] != [r.name for r in mine]:
+                self._ruled = {}
+            self._rules, self._rules_at = mine, time.time()
+            # What the rules joined before is looked at again.
+            for j in [j for j in self.index.joins() if not j.manual]:
+                if not any(r.name == j.rule for r in mine):
+                    self._drop(j)
+        return mine
 
     def lookup(self, image_ids: Sequence[str], cancelled: Optional[Callable[[], bool]] = None) -> list[ImageJoin]:
         """
@@ -146,15 +235,27 @@ class JoinKeeper(QObject):
         self._remember(ids, joins)
         return joins
 
+    def _drop(self, join: ImageJoin) -> None:
+        """A joined image forgotten (under the lock); one of the rules': its scenes' takes read again before they open."""
+        self.index.remove(join.id)
+        if not join.manual:
+            for s in join.scenes:
+                self._ruled.pop(s, None)
+
     def _remember(self, ids: Sequence[str], joins: list[ImageJoin]) -> None:
         now = time.time()
         with self._lock:
             for i in ids:
                 old = self.index.of(i)
-                if old is not None:
-                    self.index.remove(old.id)
+                if old is not None and old.manual:
+                    self._drop(old)
                 self._asked[i] = now
             for j in joins:
+                # (A scene joined by hand is no rule's.)
+                for s in j.scenes:
+                    old = self.index.of(s)
+                    if old is not None and old.id != j.id:
+                        self._drop(old)
                 self.index.remove(j.id)
                 self.index.add(j)
                 for s in j.scenes:
@@ -169,13 +270,120 @@ class JoinKeeper(QObject):
         ids = [r.id.strip() for r in records if (r.id or "").strip()]
         if not ids:
             return {}
-        if not self.fresh(ids):
+        if not self.looked_up(ids):
             self.lookup(ids, cancelled)
         given = set(ids)
-        need = sorted({s for i in ids for j in [self.of(i)] if j is not None for s in j.scenes if s not in given})
-        if not need:
+        found: dict = {}
+        rules = self.read_rules(client, cancelled)
+        if rules:
+            found = self._take_by_rules(client, catalog, rules, [r for r in records if not self._by_hand((r.id or "").strip())],
+                                        cancelled)
+        need = sorted({s for i in ids for j in [self.of(i)] if j is not None for s in j.scenes if s not in given and s not in found})
+        if need:
+            found.update({(r.id or "").strip(): r for r in records_by_ids(client, catalog, need, None) if (r.id or "").strip()})
+        return {k: v for k, v in found.items() if k not in given}
+
+    def by_hand(self, image_id: str) -> Optional[ImageJoin]:
+        """The joined image made by hand a scene is in (None: none, or one a 結合ルール made: a join by hand may take its scenes)."""
+        j = self.of(image_id)
+        return j if j is not None and j.manual else None
+
+    def _by_hand(self, image_id: str) -> bool:
+        return self.by_hand(image_id) is not None
+
+    def _take_by_rules(self, client, catalog, rules: list, records: Sequence, cancelled=None) -> dict:
+        """
+        The records' takes read from `catalog` under the rules and joined (those joined by hand left out); {scene id:
+        record} of the scenes of the joined images made. The records' scenes are marked looked at.
+        """
+        now = time.time()
+        with self._lock:
+            records = [r for r in records if now - self._ruled.get((r.id or "").strip(), -REREAD_SECONDS * 2) >= REREAD_SECONDS]
+        if not records:
             return {}
-        return {(r.id or "").strip(): r for r in records_by_ids(client, catalog, need, None) if (r.id or "").strip()}
+        layer = client.layer(catalog.url, None)
+        candidates = {(r.id or "").strip(): r for r in records if (r.id or "").strip()}
+        asked, reads = set(), 0
+        for r in records:
+            for rule in rules:
+                if reads >= MOST_TAKE_READS or not applies(rule, r):
+                    continue
+                key = (rule.name, key_of(rule, r))
+                if key in asked:
+                    continue
+                where = rule_where(rule, r, catalog.fields, layer.field_types)
+                if where is None:
+                    continue
+                if catalog.where:
+                    where = f"({catalog.where}) AND ({where})"
+                features = client.query_all(catalog.url, where, None, limit=MOST_CANDIDATES, cancelled=cancelled, cut=True)
+                reads += 1
+                asked.add(key)
+                read = []
+                for f in features:
+                    c = record_of(f, catalog.fields, layer.object_id_field)
+                    c.catalog = catalog
+                    read.append(c)
+                for c in near(r, read):
+                    candidates.setdefault((c.id or "").strip(), c)
+        others = [i for i in candidates if i and not self.looked_up([i])]
+        if others:
+            self.lookup(others, cancelled)
+        joins = rule_joins(rules, list(candidates.values()), self._by_hand)
+        opened = {(r.id or "").strip() for r in records}
+        mine = [j for j in joins if any(j.has(i) for i in opened)]
+        now = time.time()
+        with self._lock:
+            for i in opened:
+                old = self.index.of(i)
+                if old is not None and not old.manual:
+                    self._drop(old)
+            for j in mine:
+                for s in j.scenes:
+                    old = self.index.of(s)
+                    if old is not None and not old.manual:
+                        self._drop(old)
+                self.index.add(j)
+            for i in opened:
+                self._ruled[i] = now
+            for j in mine:
+                for s in j.scenes:
+                    self._ruled[s] = now
+        return {s: candidates[s] for j in mine for s in j.scenes if s in candidates}
+
+    def load_rules(self, done: Optional[Callable[[list], None]] = None, failed: Optional[Callable[[str], None]] = None) -> None:
+        """The rules in use read in a task (at once when known lately or there is no table)."""
+        if self.rules_known():
+            if done:
+                done(self.rules)
+            return
+        client = self.context.esri()
+        self._start(TASK_RULES, lambda task: self.read_rules(client, task.isCanceled), done or (lambda _r: None),
+                    failed or (lambda _m: None))
+
+    def mark_listed(self, records: Sequence) -> bool:
+        """
+        The catalog's list: what the rules in use join among its records, kept to mark them (those whose takes were read
+        stay as read). False when the rules are not known yet (`read_rules` in a task first).
+        """
+        if self.rule_source is None or not self.rules_known():
+            return False
+        rules = self.rules
+        if not rules:
+            return True
+        now = time.time()
+        with self._lock:
+            settled = {s for s, t in self._ruled.items() if now - t < REREAD_SECONDS}
+        joins = rule_joins(rules, [r for r in records if (r.id or "").strip() not in settled],
+                           lambda i: self._by_hand(i) or i in settled)
+        with self._lock:
+            for j in joins:
+                for s in j.scenes:
+                    old = self.index.of(s)
+                    if old is not None and not old.manual and old.id != j.id:
+                        self.index.remove(old.id)
+                self.index.add(j)
+        return True
 
     def load(self, image_ids: Sequence[str], done: Optional[Callable[[list], None]] = None,
              failed: Optional[Callable[[str], None]] = None) -> None:
@@ -230,6 +438,7 @@ class JoinKeeper(QObject):
                 self.index.remove(join.id)
                 for s in join.scenes:
                     self._asked[s] = time.time()
+                    self._ruled.pop(s, None)  # (a rule may join them now)
             self.changed.emit()
             if done:
                 done(n)

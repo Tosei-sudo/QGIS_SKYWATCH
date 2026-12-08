@@ -565,6 +565,12 @@
      "checkable": false,
      "icon": "area_categories.svg:cedfe3762bd0"
     },
+    {
+     "text": "結合ルール…",
+     "name": "SatObsImageJoinRules",
+     "checkable": false,
+     "icon": "image_join_rules.svg:9736f0db8f84"
+    },
     "-",
     {
      "text": "イベント",
@@ -713,6 +719,7 @@
   "管理番号リスト…",
   "簡易オルソ補正…",
   "組織",
+  "結合ルール…",
   "統合データ分析（ブラウザ）",
   "練習データを初期化…",
   "練習モードを終了",
@@ -4590,6 +4597,7 @@
   "handover",
   "imageCatalogs",
   "imageCorrections",
+  "imageJoinRules",
   "imageJoins",
   "imageReviews",
   "imageRules",

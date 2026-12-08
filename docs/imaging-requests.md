@@ -1407,3 +1407,14 @@ tsudo「このタイミングで自分の主たるチームはどれかという
 - **Esri**: `create_tables.py` をもう一度実行して `TBL_USER_TEAM` を足す（レイヤー 54。いちばん後ろに足したので前の番号は動かない）。設定ファイルに `userTeams` を書く。
 
 実装: `core/user_teams.py`（表の読み書き）、`core/request/groups.py`（`primary_team`・`double_checked_by` の `primary`・`DoubleCheck` の `primaries`・`me`・`own`・`first_group` の `primary`）、`qgis_io/user_teams_io.py`（`TeamKeeper`・`team_keeper_of`）、`ui/first_setup.py`（「主たるチーム」）。
+
+## 50. チームの結合ルール（2026-12-09）
+
+tsudo「合成ルールを先に定めて…おくこともできたい」「共有の表にしつつ、チームごとに所属発動するかどうかを管理したい」。分割されたシーンを自動で 1 枚の画像（結合画像）にまとめるルールを、チームごとに選ぶ（[画像 ▸ 結合ルール](features/images.md#結合ルールimagejoinrules)）。
+
+- **表**: チームの表 `TBL_REQUEST_GROUP` に `JOIN_RULES`（ルールの名前のカンマ区切り）を足す。ルールそのものは新しいテーブル `TBL_IMAGE_JOIN_RULE`（`imageJoinRules`）。
+- **画面**: 「チーム…」の一覧に「結合ルール」の列（ルールのない下のチームは「（上: 企画部）」）、フォームにルールのチェック。直せるのは撮像計画の担当（`request_groups.join_rules`）。ルールの作成は管理者の「基礎情報 ▸ 結合ルール…」。
+- **だれに効くか**: 開く人の主たるチーム（とその上）のルール、決めていない人は入っているチームすべてのルール。
+- **Esri**: `create_tables.py` をもう一度実行して `TBL_IMAGE_JOIN_RULE`（レイヤー 55）と `TBL_REQUEST_GROUP.JOIN_RULES` を足す。設定ファイルに `imageJoinRules` を書く。
+
+実装: `core/image_join_rules.py`（ルールの読み書き・まとめ方・カタログを読む条件）、`core/request/groups.py`（`join_rules`・`join_rules_picked`）、`qgis_io/image_joins_io.py`（`JoinKeeper` のルールの読み込み・開くときの読み込み・一覧の印）、`ui/image_join_rules_dialog.py`（「結合ルール…」）、`ui/request_group_dialog.py`（列とフォーム）。

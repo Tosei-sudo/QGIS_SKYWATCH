@@ -41,6 +41,7 @@ from .obs.glossary import glossary_source_of
 from .image_reviews import review_source_of
 from .geo_fix import DemSettings, dem_settings_of, fix_source_of
 from .image_joins import join_source_of
+from .image_join_rules import rule_source_of
 from .obs.handover import HandoverSettings, handover_settings_of
 from .obs.model import (
     ObservationMap, ObservationStoreConfig, ObservationVocabulary, observation_map_of, observation_store_of, vocabulary_of,
@@ -121,6 +122,8 @@ class PluginConfig:
     image_corrections: Optional[EsriSource] = None
     #: `imageJoins`: the Esri table the 結合画像 (scenes joined by hand into one image) are shared in; None: kept on this PC.
     image_joins: Optional[EsriSource] = None
+    #: `imageJoinRules`: the Esri table of the 結合ルール the teams pick (scenes of one take joined as they open); None: none.
+    image_join_rules: Optional[EsriSource] = None
     #: `textAssist`: the small generative model of 文章の手伝い (備考を整える・申し送りの下書き, core/text_assist.py); None hides it.
     text_assist: Optional[TextAssistSettings] = None
     arcgis_portals: list[ArcgisPortalConfig] = field(default_factory=list)
@@ -405,6 +408,7 @@ SECTIONS = (
     Section("dem", "dem", dem_settings_of),
     Section("imageCorrections", "image_corrections", fix_source_of),
     Section("imageJoins", "image_joins", join_source_of),
+    Section("imageJoinRules", "image_join_rules", rule_source_of),
     Section("textAssist", "text_assist", text_assist_settings_of),
     Section("arcgisPortals", "arcgis_portals", _arcgis_portals),
     Section("signIn", "sign_in", sign_in_rules_of),

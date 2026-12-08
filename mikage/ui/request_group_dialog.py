@@ -41,7 +41,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMenu, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
+    QListWidget, QListWidgetItem, QMenu, QPushButton, QTableView, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import theme
@@ -49,14 +49,14 @@ from ..core import edit_stamp, portal_groups
 from ..core.portal_groups import PortalGroup
 from ..core.request.api import (
     GROUP_NAME_MAX, GROUP_NOTE_MAX, MEMBERS_MAX, RequestGroup, RequestRepository, RequestStoreConfig, approvers, below, double_checks,
-    check_group, children_of, group_tree, members_text, move_in_tree, same, users_of,
+    ancestors, check_group, children_of, find_group, group_tree, members_text, move_in_tree, same, users_of,
 )
 from ..qgis_io.tasks import Cancelled, run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton, column_menus
 
-COLUMNS = ("チーム名", "メンバー", "まとめ役", "二重確認", "依頼", "状態", "メモ")
+COLUMNS = ("チーム名", "メンバー", "まとめ役", "二重確認", "結合ルール", "依頼", "状態", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 #: The indent of a group under another in the list and the choices (one per level).
 INDENT = "\u3000"
@@ -66,6 +66,8 @@ EDIT = "request_groups.edit"
 COORDINATORS = "request_groups.coordinators"
 #: The feature of turning a team's 二重確認 on or off (観測記録の二重確認, 2026-12-07: those who plan, core/roles.FEATURES).
 DOUBLE_CHECK = "request_groups.double_check"
+#: The feature of choosing a team's 結合ルール (2026-12-09: those who plan, as 二重確認).
+JOIN_RULES = "request_groups.join_rules"
 _MAP_SERVICE = re.compile(r"/MapServer/\d+/?$", re.IGNORECASE)
 
 
@@ -88,7 +90,8 @@ class RequestGroupForm(QDialog):
                  users: Optional[list] = None, parent=None, portal: Optional[str] = None,
                  portal_choices: Sequence[PortalGroup] = (),
                  read_members: Optional[Callable[[str, Callable[[str], None]], None]] = None,
-                 coordinators_editable: bool = True, double_check: Optional[bool] = None):
+                 coordinators_editable: bool = True, double_check: Optional[bool] = None,
+                 join_rules: Optional[bool] = None, rule_names: Sequence[str] = ()):
         super().__init__(parent)
         fit_text(self)
         self.groups = list(groups)
@@ -176,6 +179,7 @@ class RequestGroupForm(QDialog):
             if not double_check:
                 self.double_check.setEnabled(False)
                 self.double_check.setToolTip(self.tr("二重確認は撮像計画の担当が設定する"))
+        self._build_join_rules(form, group, join_rules, rule_names)
         self.active = QCheckBox(self.tr("使用中（新しい依頼で選べる）"))
         self.active.setToolTip(self.tr("外すと使用停止。新しい依頼では選べなくなる。一覧の絞り込みには残る"))
         self.active.setChecked(group.active if group else True)
@@ -201,6 +205,58 @@ class RequestGroupForm(QDialog):
         self._renamed_note()
         self._linked_changed()
         self.resize(560, self.sizeHint().height())
+
+    def _build_join_rules(self, form: QFormLayout, group: Optional[RequestGroup], editable: Optional[bool],
+                          names: Sequence[str]) -> None:
+        """
+        結合ルール (2026-12-09; `editable`: None without the table's JOIN_RULES, else whether one may change them: those
+        who plan): the rules of 「結合ルール…」 ticked; one the table names that is no longer a rule kept, marked.
+        """
+        self.join_rules = QListWidget()
+        self.join_rules.setToolTip(self.tr("チェックした結合ルールに合うシーンは、このチームと下のチームの人が開くと自動で 1 枚の画像（結合画像）になる。"
+                                           "主たるチームを決めた人は、主たるチームとその上のチームのルールを使う"))
+        chosen = list(group.join_rules) if group else []
+        offered = list(names) + [n for n in chosen if not any(same(n, x) for x in names)]
+        for n in offered:
+            item = QListWidgetItem(n if any(same(n, x) for x in names) else self.tr("{n}（ルールの表にない）").format(n=n))
+            item.setData(Qt.ItemDataRole.UserRole, n)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if any(same(n, c) for c in chosen) else Qt.CheckState.Unchecked)
+            self.join_rules.addItem(item)
+        self.join_rules.setMaximumHeight(max(48, min(6, len(offered) or 1) * 22 + 8))
+        above: list = []
+        if group and group.parent.strip():
+            p = find_group(self.groups, group.parent)
+            above = list(p.join_rules) if p is not None else []
+            above += [n for a in ancestors(self.groups, group.parent) for g in [find_group(self.groups, a)] if g is not None
+                      for n in g.join_rules]
+        self.join_rules_note = plain_label(QLabel())
+        self.join_rules_note.setWordWrap(True)
+        theme.tint(self.join_rules_note, "color: #6b7280")
+        notes = []
+        if above:
+            notes.append(self.tr("上のチームのルールも使う: {r}").format(r="、".join(dict.fromkeys(above))))
+        if not offered:
+            notes.append(self.tr("結合ルールがない（管理者が「結合ルール…」で作る）"))
+        self.join_rules_note.setText("\n".join(notes))
+        self.join_rules_note.setVisible(bool(notes))
+        if editable is None:
+            self.join_rules.hide()
+            self.join_rules_note.hide()
+            return
+        form.addRow(self.tr("結合ルール"), self.join_rules)
+        form.addRow("", self.join_rules_note)
+        if not editable:
+            self.join_rules.setEnabled(False)
+            self.join_rules.setToolTip(self.tr("チームの結合ルールは撮像計画の担当が設定する"))
+
+    def chosen_rules(self) -> tuple:
+        out = []
+        for i in range(self.join_rules.count()):
+            item = self.join_rules.item(i)
+            if item.checkState() == Qt.CheckState.Checked:
+                out.append(str(item.data(Qt.ItemDataRole.UserRole)))
+        return tuple(out)
 
     def _build_coordinators(self, form: QFormLayout, group: Optional[RequestGroup], choices: Sequence[PortalGroup],
                             editable: bool) -> None:
@@ -372,7 +428,9 @@ class RequestGroupForm(QDialog):
                             portal_group=self.linked_id(), coordinator_group=self.coordinator_id(),
                             coordinators=() if self.coordinator_id() else users_of(self.coordinators.text()),
                             double_check=self.double_check.isChecked() if self.double_check.isVisibleTo(self) else
-                            bool(o and o.double_check))
+                            bool(o and o.double_check),
+                            join_rules=self.chosen_rules() if self.join_rules.isVisibleTo(self) and self.join_rules.isEnabled()
+                            else (o.join_rules if o else ()))
 
     def _accept(self) -> None:
         problems = check_group(self.group(), self.groups)
@@ -404,6 +462,9 @@ class RequestGroupDialog(QDialog):
         self.can_order = False
         #: Whether the table has DOUBLE_CHECK (観測記録の二重確認, 2026-12-07): without it everyone is reviewed.
         self.has_double_check = False
+        #: Whether the table has JOIN_RULES (結合ルール, 2026-12-09), and the rules' names (None: no rules table or not read).
+        self.has_join_rules = False
+        self.rule_names: Optional[list] = None
         #: The groups in the list's rows (the tree's order).
         self.rows: list[RequestGroup] = []
         #: The portal the groups can be linked to (None: no linking), its groups to choose from, and why they could not be read.
@@ -493,6 +554,7 @@ class RequestGroupDialog(QDialog):
             return
         repo = self.repository()
         roles = self.context.config.user_roles
+        rules_source = getattr(self.context.config, "image_join_rules", None)
         client = self.context.esri()
         roles_token = None
         portal = portal_groups.portal_of(store.groups)
@@ -535,15 +597,28 @@ class RequestGroupDialog(QDialog):
                     users = known_users(client, roles, roles_token)
                 except Exception:  # noqa: BLE001 (only hints)
                     users = []
-            return groups, fields, counts, users, choices, portal_note
+            rule_names, rules_note = None, ""
+            if rules_source is not None:
+                from ..core.image_join_rules import load_rules
+
+                try:
+                    rule_names = [r.name for r in load_rules(client, rules_source, None, task.isCanceled)]
+                except Cancelled:
+                    raise
+                except Exception as error:  # noqa: BLE001 (the list without them)
+                    rules_note = f"結合ルールを取得できない: {error}"
+            return groups, fields, counts, users, choices, portal_note, rule_names, rules_note
 
         def done(result):
             self.task = None
-            groups, fields, counts, users, choices, portal_note = result
+            groups, fields, counts, users, choices, portal_note, rule_names, rules_note = result
+            self.rule_names = rule_names
+            portal_note = "。".join(t for t in (portal_note, rules_note) if t)
             self.groups, self.counts, self.users = list(groups), counts, list(users)
             self.portal, self.portal_choices, self.portal_note = portal, list(choices), portal_note
             self.can_order = store.group_fields.get("order", "") in fields
             self.has_double_check = bool(store.group_fields.get("doubleCheck")) and store.group_fields["doubleCheck"] in fields
+            self.has_join_rules = bool(store.group_fields.get("joinRules")) and store.group_fields["joinRules"] in fields
             self.render()
             moved, self._requests_moved = self._requests_moved, False
             self.changed(store, self.groups, moved)
@@ -576,7 +651,7 @@ class RequestGroupDialog(QDialog):
             members = (self.tr("ポータル: {t}").format(t=titles.get(g.portal_group.strip(), g.portal_group.strip())) if g.linked
                        else members_text(g.users))
             cells = [INDENT * depth + g.name, members, self.coordinators_text(g, titles), self.double_check_text(g),
-                     "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
+                     self.join_rules_text(g), "?" if count is None else str(count), IN_USE if g.active else STOPPED, g.note]
             items = [QStandardItem(c) for c in cells]
             if g.has(me):
                 items[0].setFont(bold)
@@ -589,13 +664,15 @@ class RequestGroupDialog(QDialog):
             items[3].setToolTip(self.tr("観測記録の二重確認（オンのチームと下のチームの人が完了した記録は確認待ち。"
                                         "どこもオフなら、そのまま確認済み）") if self.has_double_check else
                                 self.tr("チームの表に DOUBLE_CHECK がないので、全員の記録を確認に回す（管理者に連絡: create_tables.py をもう一度実行）"))
-            items[4].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            items[4].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
+            items[4].setToolTip(self.tr("このチームと下のチームの人が開くと、自動で結合画像にする結合ルール") if self.has_join_rules else
+                                self.tr("チームの表に JOIN_RULES がないので、結合ルールは使わない（管理者に連絡: create_tables.py をもう一度実行）"))
+            items[5].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            items[5].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
                                 else self.tr("依頼の件数を取得できない"))
             if not g.active:
                 for item in items:
                     item.setForeground(QBrush(QColor("#6b7280")))
-            items[6].setToolTip(plain_tip(cells[6]))
+            items[7].setToolTip(plain_tip(cells[7]))
             self.model.appendRow(items)
             self.rows.append(g)
         for r, g in enumerate(self.rows):
@@ -635,6 +712,18 @@ class RequestGroupDialog(QDialog):
         by = double_checks(self.groups, g.name)
         return self.tr("（上: {g}）").format(g=by) if by else ""
 
+    def join_rules_text(self, g: RequestGroup) -> str:
+        """The team's rules, and 「（上: 企画部）」 when it uses only those of a team above; "" without JOIN_RULES."""
+        if not self.has_join_rules:
+            return ""
+        if g.join_rules:
+            return "、".join(g.join_rules)
+        for a in ancestors(self.groups, g.name):
+            p = find_group(self.groups, a)
+            if p is not None and p.join_rules:
+                return self.tr("（上: {g}）").format(g=p.name)
+        return ""
+
     def selected(self) -> list[RequestGroup]:
         rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
         return [self.rows[r] for r in rows if 0 <= r < len(self.rows)]
@@ -666,7 +755,9 @@ class RequestGroupDialog(QDialog):
         form = RequestGroupForm(self.groups, group, self.count_of(group) if group else None, self.users, self,
                                 portal=self.portal, portal_choices=self.portal_choices, read_members=self.read_members,
                                 coordinators_editable=self.allows(COORDINATORS),
-                                double_check=self.allows(DOUBLE_CHECK) if self.has_double_check else None)
+                                double_check=self.allows(DOUBLE_CHECK) if self.has_double_check else None,
+                                join_rules=self.allows(JOIN_RULES) if self.has_join_rules and self.rule_names is not None else None,
+                                rule_names=self.rule_names or ())
         self.form = form
         return form
 
