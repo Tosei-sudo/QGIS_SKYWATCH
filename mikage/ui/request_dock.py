@@ -898,12 +898,14 @@ class RequestDock(PluginDock):
     def new_request(self) -> ImagingRequest:
         """
         A new request started from the conditions last saved (入力の初期値の記憶);
-        its 依頼グループ the one last saved while it is in use, else the user's
-        own group.
+        its チーム the user's 主たるチーム while it is in use (2026-12-09), else
+        the one last saved while it is in use, else the user's own group.
         """
+        from ..qgis_io import user_teams_io
+
         base = with_remembered(ImagingRequest(id=new_request_id()), last_inputs.read("request"))
         table = self.groups_read and self.store is not None and self.store.groups is not None
-        base.group = first_group(self.groups, edit_stamp.user_name(), base.group, table)
+        base.group = first_group(self.groups, edit_stamp.user_name(), base.group, table, user_teams_io.stored())
         own = own_choices(self.groups, self.user()) if table else None
         if own is not None and not any(same(base.group, n) for n in own):
             # (撮像依頼の承認制: one of their own groups, the one they are directly in first)

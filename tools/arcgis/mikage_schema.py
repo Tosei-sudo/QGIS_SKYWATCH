@@ -805,6 +805,10 @@ TABLES = (
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("SORT_ORDER", "順番", "LONG", None, "order"),
     )),
+    Table("TBL_USER_TEAM", "主たるチーム", None, writable=True, setting="userTeams", fields=(
+        F("USER_NAME", "利用者名", "TEXT", 255, "user"),
+        F("TEAM_NAME", "主たるチーム", "TEXT", 255, "team"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -840,6 +844,7 @@ INDEXES = {
     "TBL_TRAINING_RESULT": ("USER_NAME", "EXERCISE_ID"),
     "TBL_IMAGE_CORRECTION": ("IMAGE_ID",),
     "TBL_IMAGE_JOIN": ("JOIN_ID", "IMAGE_ID"),
+    "TBL_USER_TEAM": ("USER_NAME",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -975,6 +980,8 @@ def plugin_config(urls: dict) -> dict:
         config["imageCorrections"] = urls["TBL_IMAGE_CORRECTION"]
     if has("TBL_IMAGE_JOIN"):
         config["imageJoins"] = urls["TBL_IMAGE_JOIN"]
+    if has("TBL_USER_TEAM"):
+        config["userTeams"] = urls["TBL_USER_TEAM"]
     if has("TBL_NAMED_AREA"):
         # 共有の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
         config["namedAreas"] = {"url": urls["TBL_NAMED_AREA"], **({"categories": urls["TBL_AREA_CATEGORY"]} if has("TBL_AREA_CATEGORY") else {})}

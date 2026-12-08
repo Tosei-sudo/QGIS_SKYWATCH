@@ -38,7 +38,7 @@ WRITTEN = {
 }
 #: Entries written to by where they are in the settings (their path ends so).
 WRITTEN_PATHS = ("assignments", "handover.table", "alertReports.table", "events.layer", "events.links", "history", "interests.points",
-                 "interests.areas", "userRoles", "satelliteOutages", "imageReviews",
+                 "interests.areas", "userRoles", "userTeams", "satelliteOutages", "imageReviews",
                  "referenceInfo.layer", "referenceInfo.links", "sight.openings", "sight.targets", "organizations.table",
                  "organizations.links")
 #: Roles without which the entry cannot be used at all (the others: only the feature that uses them).

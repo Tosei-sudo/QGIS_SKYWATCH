@@ -18,7 +18,7 @@ def plugin_constants() -> dict:
     """What the tool needs from the plugin, from the plugin's own definitions."""
     from mikage.core import (
         ai_results, audit, basemaps, buildings, config, coords, edit_stamp, events, feature_use, geo_fix, geocode, image_joins, image_reviews, interests, layer_templates, moving,
-        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers,
+        named_areas, organizations, overviews, preload, reference_info, roles, sign_in, startup_layers, user_teams,
     )
     from mikage.core.ai import model_config, transfer
     from mikage.core.catalog import config as catalog_config
@@ -72,6 +72,7 @@ def plugin_constants() -> dict:
             "interests": dict(interests.DEFAULT_INTEREST_FIELDS),
             "areaCategories": dict(named_areas.DEFAULT_CATEGORY_FIELDS),
             "userRoles": dict(roles.DEFAULT_USER_ROLE_FIELDS),
+            "userTeams": dict(user_teams.DEFAULT_USER_TEAM_FIELDS),
             "satelliteOutages": dict(outages.DEFAULT_OUTAGE_FIELDS),
             "glossary": dict(glossary.DEFAULT_GLOSSARY_FIELDS),
             "imageCorrections": dict(geo_fix.DEFAULT_FIX_FIELDS),

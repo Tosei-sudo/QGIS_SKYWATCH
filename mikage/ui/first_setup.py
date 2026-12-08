@@ -8,8 +8,8 @@ may set for themselves:
 
 * how the docks open: joined to the main window (as tabs) or each in its own
   window (floating, tsudo's wish);
-* the recorder's name, the clicks a record takes, the cursor position's notation, the look of the
-  plugin's screens (標準 / スマート, ui/theme.py).
+* the recorder's name, the clicks a record takes, the 主たるチーム (core/user_teams.py), the cursor
+  position's notation, the look of the plugin's screens (標準 / スマート, ui/theme.py).
 
 The same page is in the menu (「担当と個人設定…」) to choose again.
 
@@ -127,7 +127,7 @@ class FirstSetupDialog(QDialog):
                  coordinates: Callable[[], Optional[object]] = lambda: None,
                  open_settings: Optional[Callable[[], None]] = None, keeper: Optional[roles_io.RoleKeeper] = None,
                  all_docks: Optional[Callable[[], dict]] = None, text_assist: Optional[object] = None,
-                 practise: Optional[Callable[[], None]] = None, parent: QWidget | None = None):
+                 practise: Optional[Callable[[], None]] = None, team_keeper: Optional[object] = None, parent: QWidget | None = None):
         super().__init__(parent or window)
         fit_text(self)
         self.setObjectName("SatObsFirstSetup")
@@ -142,6 +142,8 @@ class FirstSetupDialog(QDialog):
         self.text_assist = text_assist
         #: The roles in use and their table (None: kept in this profile only).
         self.keeper = keeper
+        #: 主たるチーム (qgis_io/user_teams_io.TeamKeeper; None: not offered).
+        self.team_keeper = team_keeper
         self.setWindowTitle(tr("最初の設定") if first else tr("担当と個人設定"))
         layout = QVBoxLayout(self)
         intro = QLabel(tr("MIKAGE へようこそ。担当と使い方を選択\nあとでメニュー「担当と個人設定…」から変更できる") if first else
@@ -215,6 +217,21 @@ class FirstSetupDialog(QDialog):
             self.points.addItem(tr(label), n)
         self.points.setCurrentIndex(max(0, obs_prefs.point_count_setting() - 1))
         form.addRow(tr("観測記録のクリック数"), self.points)
+        # 主たるチーム (tsudo 2026-12-09, core/user_teams.py): one of one's teams, in a shared table.
+        self.team = QComboBox()
+        self.team.setToolTip(tr("自分が主に入っているチーム。観測記録の二重確認（担当を完了したとき確認待ちにするか）は"
+                                "このチームとその上のチームの設定で決まる。新しい撮像依頼のチームの初期値にもなる"))
+        self.team_note = QLabel()
+        self._team_groups: Optional[list] = None
+        self._show_teams()
+        if team_keeper is not None:
+            form.addRow(tr("主たるチーム"), self.team)
+            form.addRow("", self.team_note)
+            self._read_teams()
+            config_changed = getattr(team_keeper.context, "configChanged", None)
+            if config_changed is not None:
+                # The first start: the settings file read while the page is open.
+                config_changed.connect(self._read_teams)
         self.notation = QComboBox()
         for id_, label, _ in NOTATIONS:
             self.notation.addItem(tr(label), id_)
@@ -258,6 +275,65 @@ class FirstSetupDialog(QDialog):
             self.practise.clicked.connect(lambda: (self.accept(), QTimer.singleShot(0, practise)))
         layout.addWidget(buttons)
         self.finished.connect(lambda _r: mark_done())
+
+    # ---- 主たるチーム ----------------------------------------------------------------------
+
+    def _read_teams(self, *_args) -> None:
+        keeper = self.team_keeper
+        if keeper is None:
+            return
+        if keeper.read_teams(self._teams_read, self._teams_failed):
+            self.team_note.setText(tr("チームを読み込み中…"))
+        else:
+            self._team_groups = None
+            self._show_teams(tr("チームの表が未設定のため、チームは選べない"))
+
+    def _teams_read(self, groups: list) -> None:
+        try:
+            self._team_groups = list(groups)
+            self._show_teams()
+        except RuntimeError:  # the page closed meanwhile
+            pass
+
+    def _teams_failed(self, message: str) -> None:
+        try:
+            self._show_teams(tr("チームを読めない（今の主たるチームのまま）: {0}").format(message))
+        except RuntimeError:
+            pass
+
+    def _show_teams(self, problem: str = "") -> None:
+        """The choices: 決めない and one's teams (those one is in and those above), the current one kept even when not among them."""
+        from ..core.request.api import find_group, mine, same
+
+        chosen = self.team.currentData() if self.team.count() else (self.team_keeper.primary if self.team_keeper is not None else "")
+        groups = self._team_groups
+        names = [] if groups is None else [n for n in mine(groups, self.team_keeper.user()) if find_group(groups, n).active]
+        self.team.blockSignals(True)
+        self.team.clear()
+        self.team.addItem(tr("（決めない）"), "")
+        for n in names:
+            self.team.addItem(n, n)
+        if chosen and not any(same(chosen, n) for n in names):
+            self.team.addItem(tr("{0}（所属していない・表にない）").format(chosen) if groups is not None else chosen, chosen)
+        self.team.setCurrentIndex(next((i for i in range(1, self.team.count()) if same(self.team.itemData(i), chosen)), 0)
+                                  if chosen else 0)
+        self.team.blockSignals(False)
+        self.team.setEnabled(groups is not None)
+        if problem:
+            text = problem
+        elif groups is None:
+            text = ""
+        elif not names:
+            text = tr("自分が入っているチームがない（撮像依頼 ▸ チーム… でメンバーに追加）")
+        else:
+            text = tr("決めないときは、入っているチームのどれかが二重確認なら確認待ち")
+        where = self.team_keeper.where_kept() if self.team_keeper is not None else ""
+        self.team_note.setText("\n".join(t for t in (text, tr(where)) if t))
+        self.team_note.setToolTip(tr("前回送れなかった理由: {0}").format(self.team_keeper.failure)
+                                  if self.team_keeper is not None and self.team_keeper.failure else "")
+
+    def chosen_team(self) -> str:
+        return (self.team.currentData() or "").strip()
 
     def _ai_offered(self) -> None:
         """「生成 AI の機能」 can be turned on only when the settings give a task a model."""
@@ -327,6 +403,8 @@ class FirstSetupDialog(QDialog):
             obs.set_observer(recorder)
         else:
             settings.set_recorder(recorder)
+        if self.team_keeper is not None and self.team.isEnabled():
+            self.team_keeper.choose(self.chosen_team())
         if self.text_assist is not None and self.ai.isEnabled():
             self.text_assist.set_enabled(self.ai.isChecked())
         n = int(self.points.currentData())

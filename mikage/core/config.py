@@ -64,6 +64,7 @@ from .named_areas import NamedAreaSettings, named_area_settings_of
 from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .roles import user_roles_settings_of
+from .user_teams import user_teams_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
 from .time_zone import TimeZoneRule, time_zones_of
 from .preload import ITEMS as PRELOAD_ITEMS, preload_of
@@ -193,6 +194,8 @@ class PluginConfig:
     named_areas: Optional[NamedAreaSettings] = None
     #: `userRoles`: the table of each person's roles (担当), which the menus and buttons shown follow (core/roles.py).
     user_roles: Optional[EsriSource] = None
+    #: `userTeams`: the table of each person's 主たるチーム (core/user_teams.py); None: kept on this PC only.
+    user_teams: Optional[EsriSource] = None
     #: `offlineWork`: working on through a server outage (cache of reads, changes kept to send later).
     offline_work: OfflineSettings = field(default_factory=lambda: OfflineSettings())
     #: `columnDrag`: whether a list's columns may be dragged by their header (false: only from the header's menu).
@@ -437,6 +440,7 @@ SECTIONS = (
     Section("interests", "interests", interests_settings_of),
     Section("namedAreas", "named_areas", named_area_settings_of),
     Section("userRoles", "user_roles", user_roles_settings_of),
+    Section("userTeams", "user_teams", user_teams_settings_of),
     Section("training", "training", training_settings_of),
 )
 #: The keys this plugin reads.

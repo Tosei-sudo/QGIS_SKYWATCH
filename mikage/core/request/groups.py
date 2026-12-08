@@ -56,7 +56,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from .. import portal_groups
 from ..esri import EsriClient, EsriError, fit_value
@@ -374,8 +374,37 @@ def double_checks(groups: Sequence[RequestGroup], name: str) -> str:
     return ""
 
 
+def _in(g: RequestGroup, user: str, is_me: Callable[[str], bool], portal_known: bool) -> bool:
+    """
+    Whether `user` is one of team `g`'s own people as far as is known: a team
+    linked to a portal group knows only the signed-in person (`is_me`, their
+    portal groups read: `portal_known`); anyone else there counts as in it.
+    """
+    if g.linked:
+        return not (is_me(user) and portal_known) or g.has(user)
+    return g.has(user)
+
+
+def primary_team(groups: Sequence[RequestGroup], user: str, primary: str, is_me: Callable[[str], bool] = lambda _u: False,
+                 portal_known: bool = True) -> str:
+    """
+    The 主たるチーム (core/user_teams.py) that decides for `user`, as the
+    teams table names it: `primary` when it is a team of the table that the
+    user is in (one of its own people, or of a team below it); "" else (none
+    chosen, the team gone, or no longer theirs: their teams decide as before).
+    """
+    g = find(groups, primary) if (primary or "").strip() else None
+    if g is None:
+        return ""
+    for n in [g.name, *below(groups, g.name)]:
+        t = find(groups, n)
+        if t is not None and _in(t, user, is_me, portal_known):
+            return g.name
+    return ""
+
+
 def double_checked_by(groups: Sequence[RequestGroup], user: str, is_me: Callable[[str], bool] = lambda _u: False,
-                      portal_known: bool = True) -> str:
+                      portal_known: bool = True, primary: str = "") -> str:
     """
     Why a user's records are double-checked (tsudo 2026-12-07 「所属する依頼
     グループが2重確認を設定している場合は確認フェーズで、無い場合は確認済み
@@ -384,15 +413,19 @@ def double_checked_by(groups: Sequence[RequestGroup], user: str, is_me: Callable
     portal group knows only the signed-in person (`is_me`, their portal
     groups read: `portal_known`): for anyone else there, or before the portal
     is read, it counts as theirs (the safe side: reviewed).
+
+    With a 主たるチーム (`primary`, tsudo 2026-12-09 「2重確認のチェックも原則
+    主たるチーム次第で判定しよう」) that is theirs (`primary_team`), only it
+    and the teams above it decide.
     """
+    team = primary_team(groups, user, primary, is_me, portal_known)
+    if team:
+        return double_checks(groups, team)
     for g in groups:
         by = double_checks(groups, g.name)
         if not by:
             continue
-        if g.linked:
-            if not (is_me(user) and portal_known) or g.has(user):
-                return by
-        elif g.has(user):
+        if _in(g, user, is_me, portal_known):
             return by
     return ""
 
@@ -500,12 +533,18 @@ def offered(groups: Sequence[RequestGroup], current: str = "") -> list[str]:
     return names
 
 
-def first_group(groups: Sequence[RequestGroup], user: str, last: str = "", table: bool = True) -> str:
+def first_group(groups: Sequence[RequestGroup], user: str, last: str = "", table: bool = True, primary: str = "") -> str:
     """
-    The group a new request starts in: the one last saved while it is still
-    in use (any, without a table), else the first group in use that the
-    user is one of the people of, else none.
+    The group a new request starts in: the user's 主たるチーム while it is in
+    use (core/user_teams.py, 2026-12-09), else the one last saved while it is
+    still in use (any, without a table), else the first group in use that
+    the user is one of the people of, else none.
     """
+    primary = (primary or "").strip()
+    if primary and table:
+        g = find(groups, primary)
+        if g is not None and g.active:
+            return g.name
     last = (last or "").strip()
     if last and (not table or any(g.active and same(g.name, last) for g in groups)):
         return next((g.name for g in groups if same(g.name, last)), last)
@@ -786,7 +825,8 @@ class DoubleCheck:
     """
     Whose records are reviewed at their 完了 (観測記録の二重確認, tsudo
     2026-12-07): the people of a team with 二重確認 on, or under one
-    (double_checked_by). `teams` None: everyone (no teams
+    (double_checked_by); for a person with a 主たるチーム, that team and those
+    above it (2026-12-09). `teams` None: everyone (no teams
     table, no DOUBLE_CHECK column, or it could not be read: as before).
     `is_me`: whether a user name is the signed-in person's (whose portal
     groups are known when `portal_known`).
@@ -794,25 +834,51 @@ class DoubleCheck:
     teams: Optional[tuple] = None
     is_me: Callable[[str], bool] = field(default=lambda _u: False, compare=False)
     portal_known: bool = True
-    #: Why everyone is (no table, no column, not read); "" when the teams decide.
+    #: Why everyone is (no table, no column, not read), or why the 主たるチーム are not known; "" when the teams decide.
     note: str = ""
+    #: Everyone's 主たるチーム (core/user_teams.load_primary_teams): user name in capitals → team.
+    primaries: Mapping = field(default_factory=dict, compare=False)
+    #: The signed-in person's user name: their records are judged by it whatever name they record under.
+    me: str = ""
+    #: Their 主たるチーム as chosen on this PC (None: as the table has it).
+    own: Optional[str] = None
+
+    def _who(self, recorder: str) -> tuple[str, str]:
+        """The user name a recorder is judged as, and their 主たるチーム ("" none)."""
+        recorder = (recorder or "").strip()
+        if self.me and recorder and self.is_me(recorder):
+            primary = self.own if self.own is not None else self.primaries.get(self.me.strip().upper(), "")
+            return self.me, primary
+        return recorder, self.primaries.get(recorder.upper(), "")
+
+    def primary_of(self, recorder: str) -> str:
+        """The recorder's 主たるチーム that decides ("" none: any of their teams decides)."""
+        if self.teams is None:
+            return ""
+        user, primary = self._who(recorder)
+        return primary_team(self.teams, user, primary, self.is_me, self.portal_known)
 
     def by(self, recorder: str) -> str:
         """The team that makes `recorder` reviewed ("" none; 「すべて」 when everyone is)."""
         if self.teams is None:
             return "すべて"
-        return double_checked_by(self.teams, recorder or "", self.is_me, self.portal_known)
+        user, primary = self._who(recorder)
+        return double_checked_by(self.teams, user, self.is_me, self.portal_known, primary)
 
     def reviews(self, recorder: str) -> bool:
         return bool(self.by(recorder))
 
 
 def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[[str], bool] = lambda _u: False,
-                    cancelled=None) -> DoubleCheck:
+                    cancelled=None, user_teams: Any = None, me: str = "", own: Optional[str] = None) -> DoubleCheck:
     """
     The teams' 二重確認 as the table has it now (read: run in a task): the
     teams table of the first 撮像依頼 store with one. Everyone reviewed when
-    there is none, it has no DOUBLE_CHECK, or it cannot be read.
+    there is none, it has no DOUBLE_CHECK, or it cannot be read. With
+    `user_teams` (the settings file's `userTeams`), everyone's 主たるチーム
+    too; when that cannot be read, any of a person's teams decides (as
+    without one). `me`, `own`: the signed-in person and the 主たるチーム
+    chosen on this PC (newer than the table's until sent).
     """
     store = next((s for s in request_stores if getattr(s, "groups", None)), None)
     if store is None:
@@ -825,5 +891,15 @@ def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[
         teams = load_groups(client, store.groups, store.group_fields, None, cancelled)
     except Exception as error:  # noqa: BLE001 (the safe side: reviewed)
         return DoubleCheck(note=f"チームの表を読めない（全員を確認に回す）: {error}")
+    primaries: dict = {}
+    note = ""
+    if user_teams is not None:
+        from ..user_teams import load_primary_teams
+
+        try:
+            primaries = load_primary_teams(client, user_teams, None, cancelled)
+        except Exception as error:  # noqa: BLE001 (any of their teams: as without a 主たるチーム)
+            note = f"主たるチームの表を読めない（所属するチームのどれかで判定）: {error}"
     portal = portal_groups.portal_of(store.groups)
-    return DoubleCheck(teams=tuple(teams), is_me=is_me, portal_known=portal is None or portal_groups.read_at(portal) is not None)
+    return DoubleCheck(teams=tuple(teams), is_me=is_me, portal_known=portal is None or portal_groups.read_at(portal) is not None,
+                       note=note, primaries=primaries, me=me, own=own)
