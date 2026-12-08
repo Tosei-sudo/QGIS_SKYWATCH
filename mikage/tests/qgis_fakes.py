@@ -163,6 +163,26 @@ class FakeIface(QObject):
         return True
 
 
+def with_layer_panel(iface):
+    """
+    QGIS's layer panel on the stand-in: a real QgsLayerTreeView over the project's tree, and, as in QGIS, the active
+    layer is the panel's current layer (none while a group is chosen), setActiveLayer chooses it there, and a change
+    there comes as currentLayerChanged. The panel.
+    """
+    from qgis.core import QgsLayerTreeModel, QgsProject
+    from qgis.gui import QgsLayerTreeView
+
+    model = QgsLayerTreeModel(QgsProject.instance().layerTreeRoot())
+    view = QgsLayerTreeView()
+    view.setModel(model)
+    iface.layerTreeView = lambda: view
+    iface.activeLayer = view.currentLayer
+    iface.setActiveLayer = view.setCurrentLayer
+    view.currentLayerChanged.connect(iface.currentLayerChanged.emit)
+    iface._panel = (model, view)
+    return view
+
+
 class FakeStatusBar(QStatusBar):
     """QgsStatusBar's calls the plugin makes (addPermanentWidget with an anchor, showMessage)."""
 
