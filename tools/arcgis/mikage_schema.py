@@ -807,9 +807,11 @@ TABLES = (
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
         F("SORT_ORDER", "順番", "LONG", None, "order"),
     )),
-    Table("TBL_USER_TEAM", "主たるチーム", None, writable=True, setting="userTeams", fields=(
+    # 2026-12-09: 一人ひとりの行（1 人 1 行）。担当は TBL_USER_ROLE（1 人 × 1 担当で 1 行）のまま。
+    Table("TBL_USERS", "利用者", None, writable=True, setting="users", fields=(
         F("USER_NAME", "利用者名", "TEXT", 255, "user"),
-        F("TEAM_NAME", "主たるチーム", "TEXT", 255, "team"),
+        F("PRIMARY_TEAM", "主たるチーム", "TEXT", 255, "team"),
+        F("RECORDER_NAME", "記録者名", "TEXT", 255, "recorder"),
     )),
     # 2026-12-09 に追加: 分割されたシーンを自動で 1 枚の画像にまとめるルール（管理者が「結合ルール…」で編集）。
     Table("TBL_IMAGE_JOIN_RULE", "結合ルール", None, writable=True, setting="imageJoinRules", fields=(
@@ -859,7 +861,7 @@ INDEXES = {
     "TBL_TRAINING_RESULT": ("USER_NAME", "EXERCISE_ID"),
     "TBL_IMAGE_CORRECTION": ("IMAGE_ID",),
     "TBL_IMAGE_JOIN": ("JOIN_ID", "IMAGE_ID"),
-    "TBL_USER_TEAM": ("USER_NAME",),
+    "TBL_USERS": ("USER_NAME",),
     "TBL_IMAGE_JOIN_RULE": ("RULE_NAME",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
@@ -996,8 +998,8 @@ def plugin_config(urls: dict) -> dict:
         config["imageCorrections"] = urls["TBL_IMAGE_CORRECTION"]
     if has("TBL_IMAGE_JOIN"):
         config["imageJoins"] = urls["TBL_IMAGE_JOIN"]
-    if has("TBL_USER_TEAM"):
-        config["userTeams"] = urls["TBL_USER_TEAM"]
+    if has("TBL_USERS"):
+        config["users"] = urls["TBL_USERS"]
     if has("TBL_IMAGE_JOIN_RULE"):
         config["imageJoinRules"] = urls["TBL_IMAGE_JOIN_RULE"]
     if has("TBL_NAMED_AREA"):

@@ -109,7 +109,7 @@ class JoinKeeper(QObject):
         #: When each scene's take was last read under the rules.
         self._ruled: dict[str, float] = {}
         context.configChanged.connect(self._config_changed)
-        from .user_teams_io import team_keeper_of
+        from .users_io import team_keeper_of
 
         team_keeper_of(context).changed.connect(self.forget_rules)
 
@@ -205,7 +205,7 @@ class JoinKeeper(QObject):
             return self.rules
         from ..core import edit_stamp
         from ..core.request.api import join_rules_picked, load_groups
-        from .user_teams_io import stored
+        from .users_io import stored
 
         client = client or self.context.esri()
         rules = load_rules(client, source, None, cancelled)

@@ -35,6 +35,7 @@ from ..core.obs.api import (
     store_sets,
 )
 from ..qgis_io import settings, shift_io
+from ..qgis_io.users_io import recorder_keeper_of
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.image_gaps import ImageGaps
@@ -209,6 +210,8 @@ class ObservationDock(
         self.iface.currentLayerChanged.connect(self._layer_chosen)
         self._offer_record_on_action()
         context.configChanged.connect(self.reset_stores)
+        # 記録者名 read from the people's table (core/users.py) at the start, or chosen in 「担当と個人設定」.
+        recorder_keeper_of(context).changed.connect(self._recorder_changed)
         context.configChanged.connect(lambda: self.overlay.set_label_size(self.context.config.observation_map.label_size))
         context.configChanged.connect(self.assignment_bar.reset)
         context.configChanged.connect(self.review_bar.reset)
@@ -1198,11 +1201,16 @@ class ObservationDock(
             self.observer_input.setText(settings.recorder_shown())
 
     def _observer_typed(self) -> None:
-        settings.set_recorder(self.observer_input.text())
+        recorder_keeper_of(self.context).choose(self.observer_input.text())
         if not self.observer_input.text().strip():
             # Left empty: the user name again.
             self.observer_input.setText(settings.recorder_shown())
         self._observer_cache = self._observer()
+
+    def _recorder_changed(self) -> None:
+        self._show_observer()
+        if self.store_set is not None:
+            self._observer_cache = self._observer()
 
     def set_observer(self, name: str) -> None:
         self.observer_input.setText(name.strip())

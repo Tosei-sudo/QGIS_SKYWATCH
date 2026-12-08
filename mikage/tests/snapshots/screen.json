@@ -4634,7 +4634,7 @@
   "timeZones",
   "training",
   "userRoles",
-  "userTeams",
+  "users",
   "watchInterval"
  ],
  "services": [
@@ -4816,6 +4816,8 @@
   "PREFIX='analysis_'",
   "PREFIX='mikage-audit'",
   "RECENT_KEY='gp_recent'",
+  "RECORDER_KEY='recorder'",
+  "RECORDER_PENDING_KEY='recorderPending'",
   "ROOT='listViews'",
   "SAVED_KEY='layer_templates'",
   "SAVED_KEY='training/saved'",

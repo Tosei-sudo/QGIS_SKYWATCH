@@ -8,7 +8,7 @@ may set for themselves:
 
 * how the docks open: joined to the main window (as tabs) or each in its own
   window (floating, tsudo's wish);
-* the recorder's name, the clicks a record takes, the 主たるチーム (core/user_teams.py), the cursor
+* the recorder's name, the clicks a record takes, the 主たるチーム (core/users.py), the cursor
   position's notation, the look of the plugin's screens (標準 / スマート, ui/theme.py).
 
 The same page is in the menu (「担当と個人設定…」) to choose again.
@@ -127,7 +127,8 @@ class FirstSetupDialog(QDialog):
                  coordinates: Callable[[], Optional[object]] = lambda: None,
                  open_settings: Optional[Callable[[], None]] = None, keeper: Optional[roles_io.RoleKeeper] = None,
                  all_docks: Optional[Callable[[], dict]] = None, text_assist: Optional[object] = None,
-                 practise: Optional[Callable[[], None]] = None, team_keeper: Optional[object] = None, parent: QWidget | None = None):
+                 practise: Optional[Callable[[], None]] = None, team_keeper: Optional[object] = None,
+                 recorder_keeper: Optional[object] = None, parent: QWidget | None = None):
         super().__init__(parent or window)
         fit_text(self)
         self.setObjectName("SatObsFirstSetup")
@@ -142,8 +143,10 @@ class FirstSetupDialog(QDialog):
         self.text_assist = text_assist
         #: The roles in use and their table (None: kept in this profile only).
         self.keeper = keeper
-        #: 主たるチーム (qgis_io/user_teams_io.TeamKeeper; None: not offered).
+        #: 主たるチーム (qgis_io/users_io.TeamKeeper; None: not offered).
         self.team_keeper = team_keeper
+        #: 記録者名 (qgis_io/users_io.RecorderKeeper; None: kept in this profile only).
+        self.recorder_keeper = recorder_keeper
         self.setWindowTitle(tr("最初の設定") if first else tr("担当と個人設定"))
         layout = QVBoxLayout(self)
         intro = QLabel(tr("MIKAGE へようこそ。担当と使い方を選択\nあとでメニュー「担当と個人設定…」から変更できる") if first else
@@ -210,14 +213,15 @@ class FirstSetupDialog(QDialog):
         form = QFormLayout(own_box)
         self.recorder = QLineEdit(settings.recorder_shown())
         self.recorder.setPlaceholderText(tr("空欄なら Windows のユーザー名"))
-        self.recorder.setToolTip(tr("観測記録に付ける名前。既定は Windows のユーザー名"))
+        where = recorder_keeper.where_kept() if recorder_keeper is not None else ""
+        self.recorder.setToolTip(tr("観測記録に付ける名前。既定は Windows のユーザー名") + (f"\n{tr(where)}" if where else ""))
         form.addRow(tr("記録者名"), self.recorder)
         self.points = QComboBox()
         for n, label in POINT_CHOICES:
             self.points.addItem(tr(label), n)
         self.points.setCurrentIndex(max(0, obs_prefs.point_count_setting() - 1))
         form.addRow(tr("観測記録のクリック数"), self.points)
-        # 主たるチーム (tsudo 2026-12-09, core/user_teams.py): one of one's teams, in a shared table.
+        # 主たるチーム (tsudo 2026-12-09, core/users.py): one of one's teams, in a shared table.
         self.team = QComboBox()
         self.team.setToolTip(tr("自分が主に入っているチーム。観測記録の二重確認（担当を完了したとき確認待ちにするか）は"
                                 "このチームとその上のチームの設定で決まる。新しい撮像依頼のチームの初期値にもなる"))
@@ -401,6 +405,8 @@ class FirstSetupDialog(QDialog):
         recorder = self.recorder.text().strip()
         if obs is not None and hasattr(obs, "set_observer"):
             obs.set_observer(recorder)
+        elif self.recorder_keeper is not None:
+            self.recorder_keeper.choose(recorder)
         else:
             settings.set_recorder(recorder)
         if self.team_keeper is not None and self.team.isEnabled():

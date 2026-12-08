@@ -17,7 +17,7 @@ from qgis.core import QgsProject  # noqa: E402
 
 from mikage.core.config import parse_config  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
-from mikage.qgis_io import user_teams_io  # noqa: E402
+from mikage.qgis_io import users_io  # noqa: E402
 from mikage.qgis_io.image_joins_io import LocalJoins, keeper_of  # noqa: E402
 from mikage.qgis_io.obs_images import IMAGE_ID, SCENE_ID  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
@@ -46,7 +46,7 @@ def with_rules(dock, fake, monkeypatch, picked=("テイク",)):
     dock.context.config = dataclasses.replace(dock.context.config, image_join_rules=parsed.image_join_rules,
                                               request_stores=parsed.request_stores)
     monkeypatch.setattr("mikage.core.edit_stamp.user_name", lambda: "tsudo")
-    monkeypatch.setattr(user_teams_io, "stored", lambda: "")
+    monkeypatch.setattr(users_io, "stored", lambda: "")
     return rules, teams
 
 

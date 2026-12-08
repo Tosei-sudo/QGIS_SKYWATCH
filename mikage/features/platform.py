@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import edition, errors
 from ..qgis_io import settings
-from ..qgis_io.user_teams_io import team_keeper_of
+from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
 from ..ui.list_views import set_column_drag
@@ -220,6 +220,7 @@ class Platform(Feature):
             # (MIKAGE 練習版: its settings file is the one shipped, 「設定…」 not used)
             open_settings=None if edition.training_only() else self.open_settings, keeper=host.role_keeper, all_docks=lambda: host.docks,
             text_assist=getattr(self.context, "text_assist", None), team_keeper=team_keeper_of(self.context),
+            recorder_keeper=recorder_keeper_of(self.context),
             # 「まず練習」: 練習モード (features/training.py), when it is there and the settings file does not hide it.
             practise=(lambda: host.start_training()) if hasattr(host, "start_training") and host.allows(tr("練習モードを開始")) else None)
         # The roles' toolbar buttons (the same roles again: the person's own buttons of them).

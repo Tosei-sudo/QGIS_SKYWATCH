@@ -520,14 +520,14 @@ class OwnershipPart:
             return None
         from ...core.request.api import double_check_of
 
-        from ...qgis_io import user_teams_io
+        from ...qgis_io import users_io
 
         client, stores, names = self.context.esri(), list(self.context.config.request_stores), self.my_names()
-        # 主たるチーム (2026-12-09): everyone's from `userTeams`, one's own as chosen here.
-        teams, me, own = getattr(self.context.config, "user_teams", None), edit_stamp.user_name(), user_teams_io.stored()
+        # 主たるチーム (2026-12-09): everyone's from `users` (TBL_USERS), one's own as chosen here.
+        people, me, own = getattr(self.context.config, "users", None), edit_stamp.user_name(), users_io.stored()
 
         def read():
-            dc = double_check_of(client, stores, lambda n: is_mine(n, names), user_teams=teams, me=me, own=own)
+            dc = double_check_of(client, stores, lambda n: is_mine(n, names), users=people, me=me, own=own)
             self._double_check = (dc, time.time())
             return dc
 
