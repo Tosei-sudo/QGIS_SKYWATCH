@@ -44,7 +44,7 @@ URL は `http://127.0.0.1:8765/arcgis/rest/services/<名前>/FeatureServer/<番�
 | Satellites | 0 | 衛星（OPT-X1・X2 光学、SAR-Y1・Y2 SAR。TLE は起動日の前日元期で生成） | `satelliteCatalogs` |
 | Satellites | 1 | SAR-Y のセンサーモード（ストリップマップ・スポットライト・スキャンSAR） | `sensorCatalogs` |
 | Satellites | 2 | 衛星名の対応表（OPT-X1 → `OX1, OPTX-01` など 3 行） | `satelliteAliases` |
-| Observations | 0 | 観測記録（ポイント、2 件）。`NAMED_AREA_OBJECTID` は属性ルール（下記）で、記録を含むいちばん小さい地名（Alerts/3）の `OBJECTID` が入る | `observationStores` |
+| Observations | 0 | 観測記録（ポイント、2 件）。`NAMED_AREA_OBJECTID` は属性ルール（下記）で、記録を含むいちばん小さい地名（Alerts/3）の `OBJECTID` が入る。設定ファイルは `rerunRulesOnAreaChange: true`（共有の関心地域を直すと、プラグインがまわりの記録を更新してこのルールを動かす） | `observationStores` |
 | Observations | 1 | 分類体系テーブル（`ACTIVITIES` 付き。船舶・航空機・車両・建物に活動） | `observationStores[].taxonomyTable` |
 | Observations | 2 | 不可範囲・誤検出（空） | `observationStores[].areas` |
 | Observations | 3 | 分類の既知の個体（〇〇級の △△・□□ に別名・番号・拠点・状態） | `observationStores[].taxonomyTable.members` |

@@ -471,16 +471,19 @@ class EsriClient:
         updates: Iterable[dict[str, Any]] = (),
         deletes: Iterable[int] = (),
         token: Optional[str] = None,
+        stamp: bool = True,
     ) -> "EditResults":
         """
         Adds, updates and deletes features (`rollbackOnFailure=false`, so
         each one goes through or not on its own), EDIT_BATCH adds and updates
         and DELETE_BATCH deletes to a request: a large change is several
         requests, its results one list in the order given. Adds and updates
-        get the layer's tracking fields (who and when, core/edit_stamp.py).
+        get the layer's tracking fields (who and when, core/edit_stamp.py)
+        unless `stamp` is false (an update that is nobody's edit: the
+        attribute rules of records run again, core/area_rules.py).
         """
         adds, updates, deletes = list(adds), list(updates), list(deletes)
-        if (adds or updates) and edit_stamp.tracking().enabled:
+        if stamp and (adds or updates) and edit_stamp.tracking().enabled:
             try:
                 types = self.layer(url, token).field_types
             except EsriError:

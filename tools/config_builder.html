@@ -2675,6 +2675,7 @@ const SPEC = [
       field: I("observationStores", "保存先", [LABEL, URL_(), R("fields", "属性名", K.roles.observationStores), WHERE,
         B("softDelete", "削除は印だけ（softDelete）", { help: "既定 true" }),
         N("refreshMinutes", "読み直しの間隔（分）", { min: 0.5, max: 1440, ph: "なし", help: "ほかの人の記録をこの間隔でも読み直す。書かなければ、画像の切り替え・記録を直すときだけ" }),
+        B("rerunRulesOnAreaChange", "地域を直したら記録の属性ルールを動かす", { help: "既定 false。true で、地名・共有の関心地域の形・有効・用途をプラグインで変えたあと、まわりの記録を値を変えずに更新し、Esri の属性ルール（NAMED_AREA_OBJECTID など）を計算し直させる" }),
         L("kinds", "種別"), L("activities", "活動"),
         CONFIDENCES, { k: "taxonomy", t: "taxonomy", l: "分類の木（taxonomy）", help: "この保存先だけの分類の木（書かなければ observationVocabulary・共有の分類テーブル）" },
         SRC("areas", "不可範囲・誤検出のレイヤー", K.roles.observationAreas, { where: false, help: "編集できるポリゴンレイヤー（記録と別のレイヤー）",

@@ -2888,6 +2888,7 @@
     "              QPushButton 「カテゴリー…」",
     "              QPushButton 「管理番号のない # 件に付番…」 (hidden)",
     "              QPushButton 「種類の英語名をそろえる（# 件）…」 (hidden)",
+    "              QPushButton 「観測記録の属性ルールを動かす…」 (hidden)",
     "            QWidget",
     "              QPushButton 「新しい地域」",
     "              QPushButton 「範囲へ移動」",

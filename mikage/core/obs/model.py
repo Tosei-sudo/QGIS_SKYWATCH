@@ -342,6 +342,10 @@ class ObservationStoreConfig:
     parts: Optional[PartTableConfig] = None
     #: 確認の流れ (`reviews`: TBL_OBS_REVIEW, core/obs/reviews.py); None: records are not reviewed.
     reviews: Optional["ReviewConfig"] = None
+    #: `rerunRulesOnAreaChange` (tsudo 2026-12-08): a shared area saved in MIKAGE with its shape, 有効 or 用途 changed,
+    #: the records in it are updated as they are, so that the geodatabase's attribute rules run on them again
+    #: (core/area_rules.py).
+    rerun_rules: bool = False
 
 
 _COLOR = re.compile(r"^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%]+\))$", re.IGNORECASE)
@@ -433,6 +437,10 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
     if refresh is not None and not (is_number(refresh) and 0.5 <= refresh <= 1440):
         problems.append(f"{at} の refreshMinutes は 0.5〜1440 の数で指定")
         refresh = None
+    rerun = value.get("rerunRulesOnAreaChange", False)
+    if not isinstance(rerun, bool):
+        problems.append(f"{at} の rerunRulesOnAreaChange は true か false で指定")
+        rerun = False
     return ObservationStoreConfig(
         label=label if isinstance(label, str) and label else f"観測の保存先 {index + 1}",
         url=layer_url(url),
@@ -448,6 +456,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
         refresh_minutes=float(refresh) if refresh is not None else None,
         parts=parts,
         reviews=reviews,
+        rerun_rules=rerun,
     )
 
 
