@@ -1302,6 +1302,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `CONSECUTIVE` | 連続する属性 | `String(255)` | シーンごとに決まった数ずつ増える属性（フレーム番号など）。入っていれば、隣のシーンとの差が `STEP` のときだけつなぐ。空は見ない | `consecutive` |
 | `STEP` | 連続の差 | `Double` | `CONSECUTIVE` の差（空は 1） | `step` |
 | `WITHIN_MIN` | 隣のシーンとの差（分） | `Double` | 撮像日時の順に並べて、前のシーンとの差がこの分以内ならつなぐ（空は 10、60 まで） | `within` |
+| `OVERLAP_ONLY` | 範囲が重なるシーンだけ | `SmallInteger` | 1 なら、前のシーンと範囲（フットプリント）が重なる部分があるときだけつなぐ（接するだけ・範囲のないシーンはつながない）。空・0 は範囲を見ない（2026-12-09 に追加） | `overlap` |
 | `ACTIVE` | 使用中 | `SmallInteger` | 0 なら使わない（チームが選んでいても）。空・1 は使う | `active` |
 | `SORT_ORDER` | 順番 | `Integer` | 当てる順（小さいほど先）。1 つのシーンは先に当てたルールでまとまる | `order` |
 | `NOTE` | メモ | `String(1000)` | ルールの説明 | `note` |

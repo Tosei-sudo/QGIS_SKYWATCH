@@ -55,3 +55,30 @@ def test_a_joined_images_overlapping_scenes_are_one_polygon():
     assert len(polygons_of(image.rings)) == 2 and in_rings(image.rings, 1.5, 1.5) and in_rings(image.rings, 10.5, 0.5)
     assert footprint_geometry(image).area() == pytest.approx(8.0)
     assert union_rings([]) == []
+
+
+def test_footprints_overlap_only_when_they_share_area():
+    """結合ルール 「範囲が重なるシーンだけつなぐ」 (tsudo 2026-12-09): the polygons, not their boxes; touching is not overlapping."""
+    from mikage.qgis_io.catalog_io import footprints_overlap
+
+    # Two diagonal strips whose boxes overlap but whose polygons do not.
+    d1 = [[0, 0], [1, 1], [1.2, 0.8], [0.2, -0.2], [0, 0]]
+    d2 = [[0.6, 0], [1.6, 1], [1.8, 0.8], [0.8, -0.2], [0.6, 0]]
+    assert footprint({"rings": [d1]}).boundingBox().intersects(footprint({"rings": [d2]}).boundingBox())
+    assert not footprints_overlap(record("D-1", [d1]), record("D-2", [d2]))
+    assert footprints_overlap(record("A", [A]), record("B", [B]))
+    touching = [[2, 0], [2, 2], [4, 2], [4, 0], [2, 0]]
+    assert not footprints_overlap(record("A", [A]), record("T", [touching]))
+    assert not footprints_overlap(record("A", [A]), CatalogRecord({}, None, "N", 0, None, None, "", None, None, None))
+
+
+def test_the_rule_form_keeps_the_overlap_switch():
+    from mikage.core.image_join_rules import JoinRule, same_keys_of
+    from mikage.ui.image_join_rules_dialog import JoinRuleForm
+
+    form = JoinRuleForm([], JoinRule("テイク", same_keys_of("sensor")[0], overlap=True))
+    assert form.overlap.isChecked() and form.rule()[0].overlap
+    form.overlap.setChecked(False)
+    assert not form.rule()[0].overlap
+    form.close()
+    assert not JoinRuleForm([]).overlap.isChecked()
