@@ -196,6 +196,24 @@ def _polygon_parts(g: QgsGeometry) -> list:
     return out
 
 
+#: How much of the smaller footprint two must share to overlap (more than an edge's rounding).
+OVERLAP_SHARE = 1e-6
+
+
+def footprints_overlap(a: CatalogRecord, b: CatalogRecord) -> bool:
+    """
+    Whether two records' footprints share some area (結合ルール 「範囲が重なるシーンだけ」, core/image_join_rules.py):
+    touching along an edge is not overlapping; a record without a footprint overlaps nothing.
+    """
+    ga, gb = footprint(a.geometry), footprint(b.geometry)
+    if ga is None or gb is None or not ga.boundingBox().intersects(gb.boundingBox()):
+        return False
+    shared = ga.intersection(gb)
+    if shared.isNull() or shared.isEmpty():
+        return False
+    return shared.area() > OVERLAP_SHARE * min(ga.area(), gb.area())
+
+
 def union_rings(shapes: Sequence[Sequence]) -> list:
     """
     Footprints' rings (each footprint's, as an Esri polygon has them) as one area's: overlapping parts joined into one

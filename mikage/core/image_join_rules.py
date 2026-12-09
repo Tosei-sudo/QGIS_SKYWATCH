@@ -9,7 +9,11 @@ A rule (a row of TBL_IMAGE_JOIN_RULE, setting `imageJoinRules`, edited in 「結
 * SAME_KEYS: what the scenes of one take share: `sensor`, `id` (the image id), or an attribute's name, each whole or
   its first n characters (`id:20`): 「sensor, id:20」;
 * CONSECUTIVE and STEP: an attribute (a number) going up by STEP from one scene to the next (FRAME_NO by 1);
-* WITHIN_MIN: the most minutes between neighbouring scenes (10 by default, 60 at most).
+* WITHIN_MIN: the most minutes between neighbouring scenes (10 by default, 60 at most);
+* OVERLAP_ONLY (tsudo 2026-12-09 「条件として、重なる部分があるもののみみたいなオプションがほしいな」): a scene is joined to
+  the one before it (in the chain's order) only when their footprints share some area (touching is not enough, a scene
+  without a footprint is not joined): `overlaps` of rule_joins (qgis_io/catalog_io.footprints_overlap: the polygons;
+  here without it: their boxes).
 
 The scenes alike and close in time make chains; a chain of two or more is a joined image, its id its first scene's
 (core/image_joins.new_join). Rules go in their order (SORT_ORDER): a scene joined by one is left out of the next.
@@ -35,7 +39,7 @@ from .util import is_number, js_string, ms_of
 #: The table's attributes by role.
 DEFAULT_RULE_FIELDS = {
     "name": "RULE_NAME", "catalog": "CATALOG", "sensors": "SENSORS", "same": "SAME_KEYS", "consecutive": "CONSECUTIVE",
-    "step": "STEP", "within": "WITHIN_MIN", "active": "ACTIVE", "order": "SORT_ORDER", "note": "NOTE",
+    "step": "STEP", "within": "WITHIN_MIN", "overlap": "OVERLAP_ONLY", "active": "ACTIVE", "order": "SORT_ORDER", "note": "NOTE",
 }
 #: The attributes without which the table cannot be used.
 NEEDED = ("name", "same")
@@ -73,6 +77,8 @@ class JoinRule:
     consecutive: str = ""
     step: float = 1.0
     within_min: float = WITHIN_DEFAULT
+    #: Only scenes whose footprints overlap the one before's are joined.
+    overlap: bool = False
     active: bool = True
     order: Optional[float] = None
     note: str = ""
@@ -87,13 +93,15 @@ class JoinRule:
         return ", ".join(k.text() for k in self.same)
 
     def text(self) -> str:
-        """The rule in words, for lists: 「sensor, id:20 が同じ・FRAME_NO が 1 ずつ・10 分以内」."""
+        """The rule in words, for lists: 「sensor, id:20 が同じ・FRAME_NO が 1 ずつ・10 分以内・範囲が重なる」."""
         parts = []
         if self.same:
             parts.append(f"{self.same_text()} が同じ")
         if self.consecutive:
             parts.append(f"{self.consecutive} が {_number_text(self.step)} ずつ")
         parts.append(f"{_number_text(self.within_min)} 分以内")
+        if self.overlap:
+            parts.append("範囲が重なる")
         return "・".join(parts)
 
 
@@ -179,6 +187,13 @@ def _active(v: Any) -> bool:
     return not re.fullmatch(r"(0|false|no|off|いいえ|無効|停止)", _text(v), re.IGNORECASE)
 
 
+def _on(v: Any) -> bool:
+    """A switch that is off unless set (OVERLAP_ONLY: 1, true, はい …)."""
+    if v is None or v == "":
+        return False
+    return _active(v)
+
+
 def rule_of(a: dict, f: dict, oid: Optional[int] = None) -> Optional[JoinRule]:
     """The rule of a row's attributes (None without a name)."""
     name = _text(a.get(f["name"]))
@@ -191,6 +206,7 @@ def rule_of(a: dict, f: dict, oid: Optional[int] = None) -> Optional[JoinRule]:
                     sensors=names_of(a.get(f.get("sensors") or "")), consecutive=_text(a.get(f.get("consecutive") or "")),
                     step=step if step is not None and step > 0 else 1.0,
                     within_min=within if within is not None and within > 0 else WITHIN_DEFAULT,
+                    overlap=_on(a.get(f.get("overlap") or "")),
                     active=_active(a.get(f["active"])) if f.get("active") in a else True,
                     order=_number(a.get(f.get("order") or "")), note=_text(a.get(f.get("note") or "")),
                     object_ids=(oid,) if oid is not None else ())
@@ -237,7 +253,8 @@ def rule_attributes(rule: JoinRule, fields: dict, types: dict, lengths: dict) ->
     """The row of a rule as the table takes it (only the attributes it has)."""
     values = {"name": rule.name.strip(), "catalog": rule.catalog.strip() or None, "sensors": ", ".join(rule.sensors) or None,
               "same": rule.same_text() or None, "consecutive": rule.consecutive.strip() or None,
-              "step": rule.step if rule.consecutive else None, "within": rule.within_min, "active": rule.active,
+              "step": rule.step if rule.consecutive else None, "within": rule.within_min, "overlap": rule.overlap,
+              "active": rule.active,
               "order": rule.order, "note": rule.note.strip() or None}
     out = {}
     for role, v in values.items():
@@ -245,7 +262,7 @@ def rule_attributes(rule: JoinRule, fields: dict, types: dict, lengths: dict) ->
         if not name or name not in types:
             continue
         t = types[name]
-        if role == "active":
+        if role in ("active", "overlap"):
             v = ("1" if v else "0") if t == "esriFieldTypeString" else (1 if v else 0)
         elif role == "order" and v is not None and "Integer" in (t or ""):
             v = int(round(v))
@@ -354,8 +371,40 @@ def applies(rule: JoinRule, record: Any) -> bool:
     return key_of(rule, record) is not None
 
 
-def _chains(rule: JoinRule, records: Sequence[Any]) -> list[list[Any]]:
-    """A key's records cut where the time from the one before is more than WITHIN_MIN (or the number does not go up by STEP)."""
+def boxes_overlap(a: Any, b: Any) -> bool:
+    """Whether two records' footprint boxes share some area (rule_joins without a better `overlaps`); unknown: no."""
+    from .catalog.api import listed_image
+
+    x, y = listed_image(a), listed_image(b)
+    p, q = (x.box if x is not None else None), (y.box if y is not None else None)
+    if not p or not q:
+        return False
+    return min(p[2], q[2]) > max(p[0], q[0]) and min(p[3], q[3]) > max(p[1], q[1])
+
+
+def _overlapping(chain: list[Any], overlaps: Callable[[Any, Any], bool]) -> list[list[Any]]:
+    """A chain cut where a scene's footprint does not overlap the one before's."""
+    out: list[list[Any]] = []
+    for r in chain:
+        if out and overlaps(out[-1][-1], r):
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return out
+
+
+def _chains(rule: JoinRule, records: Sequence[Any], overlaps: Callable[[Any, Any], bool] = boxes_overlap) -> list[list[Any]]:
+    """
+    A key's records cut where the time from the one before is more than WITHIN_MIN (or the number does not go up by
+    STEP, or, OVERLAP_ONLY, their footprints do not overlap).
+    """
+    chains = _time_chains(rule, records)
+    if rule.overlap:
+        chains = [part for chain in chains for part in _overlapping(chain, overlaps)]
+    return chains
+
+
+def _time_chains(rule: JoinRule, records: Sequence[Any]) -> list[list[Any]]:
     ordered = scene_order(records)
     chains: list[list[Any]] = []
     for r in ordered:
@@ -382,10 +431,12 @@ def _chains(rule: JoinRule, records: Sequence[Any]) -> list[list[Any]]:
     return out
 
 
-def rule_joins(rules: Sequence[JoinRule], records: Sequence[Any], taken: Callable[[str], bool] = lambda _i: False) -> list[ImageJoin]:
+def rule_joins(rules: Sequence[JoinRule], records: Sequence[Any], taken: Callable[[str], bool] = lambda _i: False,
+               overlaps: Callable[[Any, Any], bool] = boxes_overlap) -> list[ImageJoin]:
     """
     The joined images the rules make of `records` (catalog records), in the rules' order: a scene one rule joins is
-    no later rule's. `taken`: scenes joined otherwise (by hand), left out.
+    no later rule's. `taken`: scenes joined otherwise (by hand), left out. `overlaps`: whether two records'
+    footprints share some area (the rules with OVERLAP_ONLY).
     """
     left = {}
     for r in records:
@@ -399,7 +450,7 @@ def rule_joins(rules: Sequence[JoinRule], records: Sequence[Any], taken: Callabl
             if applies(rule, r):
                 by_key.setdefault(key_of(rule, r), []).append(r)
         for group in by_key.values():
-            for chain in _chains(rule, group):
+            for chain in _chains(rule, group, overlaps):
                 if len(chain) < 2:
                     continue
                 join = new_join(scene_order(chain)[:MOST_SCENES], rule.name)

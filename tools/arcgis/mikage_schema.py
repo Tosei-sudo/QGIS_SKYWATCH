@@ -822,6 +822,7 @@ TABLES = (
         F("CONSECUTIVE", "連続する属性", "TEXT", 255, "consecutive"),
         F("STEP", "連続の差", "DOUBLE", None, "step"),
         F("WITHIN_MIN", "隣のシーンとの差（分）", "DOUBLE", None, "within"),
+        F("OVERLAP_ONLY", "範囲が重なるシーンだけ", "SHORT", None, "overlap"),
         F("ACTIVE", "使用中", "SHORT", None, "active"),
         F("SORT_ORDER", "順番", "LONG", None, "order"),
         F("NOTE", "メモ", "TEXT", 1000, "note"),

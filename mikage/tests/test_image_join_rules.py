@@ -82,6 +82,27 @@ def test_a_number_that_goes_up_by_its_step_cuts_where_it_skips_and_the_first_rul
         ("同じパス", ("P1", "P2", "P3", "P5", "P6", "P7"))]
 
 
+def strip(image_id: str, minutes: float, x: float, width: float = 0.12) -> CatalogRecord:
+    """A scene whose footprint is `width` degrees wide from `x` (0.1 apart: neighbours overlap by 0.02)."""
+    r = scene(image_id, minutes)
+    ring = [[x, 35.0], [x, 35.1], [x + width, 35.1], [x + width, 35.0], [x, 35.0]]
+    return CatalogRecord(r.attributes, {"rings": [ring]}, r.id, r.acquired, None, None, r.sensor, None, None, None, catalog=r.catalog)
+
+
+def test_only_scenes_whose_footprints_overlap_the_one_before_join():
+    # F1–F3 overlap one another in turn; F4 is far off (another place, same minutes); F5 only touches F3's edge.
+    take = [strip("STRIP-01-F1", 1, 139.0), strip("STRIP-01-F2", 2, 139.1), strip("STRIP-01-F3", 3, 139.2),
+            strip("STRIP-01-F4", 4, 141.0), strip("STRIP-01-F5", 5, 139.32)]
+    assert [j.scenes for j in rule_joins([rule()], take)] == [tuple(f"STRIP-01-F{n}" for n in range(1, 6))]
+    overlapping = rule(overlap=True)
+    assert [j.scenes for j in rule_joins([overlapping], take)] == [("STRIP-01-F1", "STRIP-01-F2", "STRIP-01-F3")]
+    # Without a footprint: not joined; `overlaps` (the polygons in QGIS: qgis_io/catalog_io.footprints_overlap) decides.
+    assert rule_joins([overlapping], [scene("STRIP-01-F1", 1), scene("STRIP-01-F2", 2)]) == []
+    assert len(rule_joins([overlapping], take, overlaps=lambda a, b: True)) == 1
+    assert overlapping.text() == "sensor, id:8 が同じ・10 分以内・範囲が重なる"
+    assert check_rule(overlapping) == []
+
+
 def test_a_take_is_read_from_the_catalog_by_its_keys_an_hour_either_side():
     fields = {"id": "IMG_ID", "sensor": "SENSOR", "acquired": "ACQ"}
     types = {"IMG_ID": S, "SENSOR": S, "ACQ": "esriFieldTypeDate", "PASS": "esriFieldTypeInteger"}
@@ -124,6 +145,19 @@ def test_the_rules_are_kept_in_their_table_in_order():
         save_rule(client, source, r)
     assert [r.name for r in load_rules(client, source)] == ["B", "A", "C"]
     assert delete_rules(client, source, [c]) == 1 and [r.name for r in load_rules(client, source)] == ["B", "A"]
+
+
+def test_the_overlap_switch_is_kept_in_its_column():
+    fake = FakeEsri()
+    table = fake.add_layer(URL, FakeLayer({"RULE_NAME": S, "SAME_KEYS": S, "OVERLAP_ONLY": "esriFieldTypeSmallInteger"}, ""))
+    table.add({"RULE_NAME": "A", "SAME_KEYS": "sensor", "OVERLAP_ONLY": 1})
+    table.add({"RULE_NAME": "B", "SAME_KEYS": "sensor"})
+    source = parse_config({"imageJoinRules": URL})[0].image_join_rules
+    client = EsriClient(fake)
+    assert [(r.name, r.overlap) for r in load_rules(client, source)] == [("A", True), ("B", False)]
+    save_rule(client, source, JoinRule("B", same_keys_of("sensor")[0], overlap=True, object_ids=(2,)))
+    save_rule(client, source, JoinRule("A", same_keys_of("sensor")[0], object_ids=(1,)))
+    assert [r["attributes"]["OVERLAP_ONLY"] for r in table.rows] == [0, 1]
 
 
 def test_a_person_uses_the_rules_of_their_primary_team_else_of_all_their_teams():

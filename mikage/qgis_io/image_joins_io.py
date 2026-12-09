@@ -22,6 +22,7 @@ from ..core.catalog.api import record_of, records_by_ids
 from ..core.esri import EsriError
 from ..core.image_join_rules import applies, key_of, load_rules, near, rule_joins, rule_where, rules_for, MOST_CANDIDATES
 from ..core.image_joins import ImageJoin, JoinIndex, delete_join, load_joins, save_join
+from .catalog_io import footprints_overlap
 from .tasks import run_task
 
 #: Scenes looked up are asked again after this long (another PC may have joined them meanwhile); the rules too.
@@ -329,7 +330,7 @@ class JoinKeeper(QObject):
         others = [i for i in candidates if i and not self.looked_up([i])]
         if others:
             self.lookup(others, cancelled)
-        joins = rule_joins(rules, list(candidates.values()), self._by_hand)
+        joins = rule_joins(rules, list(candidates.values()), self._by_hand, footprints_overlap)
         opened = {(r.id or "").strip() for r in records}
         mine = [j for j in joins if any(j.has(i) for i in opened)]
         now = time.time()
@@ -375,7 +376,7 @@ class JoinKeeper(QObject):
         with self._lock:
             settled = {s for s, t in self._ruled.items() if now - t < REREAD_SECONDS}
         joins = rule_joins(rules, [r for r in records if (r.id or "").strip() not in settled],
-                           lambda i: self._by_hand(i) or i in settled)
+                           lambda i: self._by_hand(i) or i in settled, footprints_overlap)
         with self._lock:
             for j in joins:
                 for s in j.scenes:

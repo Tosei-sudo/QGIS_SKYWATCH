@@ -22,11 +22,12 @@ from ..core.image_join_rules import (
     same_keys_of, save_rule,
 )
 from ..core.request.api import load_groups
+from ..qgis_io.catalog_io import footprints_overlap
 from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 
-COLUMNS = ("名前", "カタログ", "センサー", "同じ属性", "連続", "間隔", "状態", "使うチーム", "メモ")
+COLUMNS = ("名前", "カタログ", "センサー", "同じ属性", "連続", "間隔", "範囲", "状態", "使うチーム", "メモ")
 IN_USE, STOPPED = "使用中", "使用停止"
 
 
@@ -86,6 +87,10 @@ class JoinRuleForm(QDialog):
         self.within.setValue(rule.within_min if rule else 10.0)
         self.within.setToolTip(self.tr("隣り合うシーンの撮像日時の差がこれ以下ならつなぐ"))
         form.addRow(self.tr("隣のシーンとの差"), self.within)
+        self.overlap = QCheckBox(self.tr("範囲が重なるシーンだけつなぐ"))
+        self.overlap.setChecked(rule.overlap if rule else False)
+        self.overlap.setToolTip(self.tr("前のシーンと範囲（フットプリント）が重なる部分があるときだけつなぐ。接するだけ・範囲のないシーンはつながない"))
+        form.addRow(self.tr("範囲"), self.overlap)
         self.active = QCheckBox(self.tr("使用中（チームで選べ、画像を開くときに当てる）"))
         self.active.setChecked(rule.active if rule else True)
         form.addRow(self.tr("状態"), self.active)
@@ -117,7 +122,7 @@ class JoinRuleForm(QDialog):
         same, problems = same_keys_of(self.same.text())
         rule = JoinRule(name=self.name.text().strip(), same=same, catalog=self.catalog_text(), sensors=names_of(self.sensors.text()),
                         consecutive=self.consecutive.text().strip(), step=float(self.step.value()),
-                        within_min=float(self.within.value()), active=self.active.isChecked(),
+                        within_min=float(self.within.value()), overlap=self.overlap.isChecked(), active=self.active.isChecked(),
                         order=o.order if o else None, note=self.note.toPlainText().strip()[:NOTE_MAX],
                         object_ids=o.object_ids if o else ())
         return rule, problems
@@ -258,11 +263,11 @@ class JoinRulesDialog(QDialog):
         for r in self.rows:
             cells = [r.name, r.catalog or self.tr("すべて"), ", ".join(r.sensors) or self.tr("すべて"), r.same_text(),
                      self.tr("{f} が {s} ずつ").format(f=r.consecutive, s=f"{r.step:g}") if r.consecutive else "",
-                     self.tr("{m} 分以内").format(m=f"{r.within_min:g}"), IN_USE if r.active else STOPPED, "、".join(self.users_of(r)),
-                     r.note]
+                     self.tr("{m} 分以内").format(m=f"{r.within_min:g}"), self.tr("重なるものだけ") if r.overlap else "",
+                     IN_USE if r.active else STOPPED, "、".join(self.users_of(r)), r.note]
             items = [QStandardItem(c) for c in cells]
             items[0].setToolTip(plain_tip(r.text()))
-            items[8].setToolTip(plain_tip(r.note))
+            items[9].setToolTip(plain_tip(r.note))
             if not r.active:
                 for item in items:
                     item.setForeground(QBrush(QColor("#6b7280")))
@@ -305,7 +310,7 @@ class JoinRulesDialog(QDialog):
         if not records:
             text = self.tr("画像カタログの一覧が空（先に検索して、試したいシーンを一覧に出す）")
         else:
-            joins = rule_joins(rules, records)
+            joins = rule_joins(rules, records, overlaps=footprints_overlap)
             if not joins:
                 text = self.tr("一覧の {n} 件のうち、まとまるシーンはない").format(n=len(records))
             else:
