@@ -23,7 +23,9 @@ TAXA = [
 
 
 def chips(dock) -> list[str]:
-    return [b.text() for b in dock.size_box.findChildren(QToolButton)] if dock.size_box.isVisible() else []
+    """The 長さからの候補 (not 「すべて候補に」 after them: 候補の種別, test_qgis_kind_candidates.py)."""
+    return [b.text() for b in dock.size_box.findChildren(QToolButton)
+            if b.objectName() != "obsSizeAllCandidates"] if dock.size_box.isVisible() else []
 
 
 def chip(dock, text: str) -> QToolButton:

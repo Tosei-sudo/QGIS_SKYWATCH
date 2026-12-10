@@ -91,6 +91,7 @@ from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
 from .reviews import unconfirmed
+from .candidates import candidate_state, open_candidates
 from .taxonomy import kind_of, path_of, within
 
 #: What a field can take (`source`).
@@ -107,6 +108,8 @@ SOURCES = (
     "reviewState", "unconfirmed",
     # 訂正 (tsudo 2026-12-05: 訂正の場合、通報にその趣旨の文言を): the format's `correctionText` for a record changed after it was reported.
     "correction",
+    # 候補の種別 (2026-12-10): the candidates' names while not settled (あさぎり型・むらさめ型), and what became of them.
+    "candidates", "candidateState",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -115,7 +118,7 @@ ANGLE_SOURCES = ("lat", "lon")
 #: The sources of what took a record's image that need the satellite catalogs' rows (alert_sensors.py).
 KIND_SOURCES = ("sensorKind", "sensorKind.en")
 #: Several names in one value, between them `join` (else ・, or ", " in English).
-LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet")
+LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet", "candidates")
 #: What a record is matched to, whose values a field can name (`country.code`, `place.PREF_NAME`):
 #: its country, its place (the smallest named area), all its places, its geofences, the rules it met, its 確度 level,
 #: its satellite's rows of the satellite catalogs (`satellite.name`, `satellite.RESOLUTION`; alert_sensors.py).
@@ -1872,6 +1875,8 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "buildingName": n.label if n is not None else "", "stateBefore": c.old if c is not None else "",
         "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",
         "parts": values_text(o.parts) if n is None else "", "partsMet": joined(item.parts_met),
+        # The kind (同定) is the one reported; its candidates only while they may still be one of them.
+        "candidates": joined(c.name() for c in open_candidates(o)), "candidateState": candidate_state(o),
     }.get(s or "")
 
 

@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
 from ...core.obs.api import (
     area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
-    unseen_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
+    unseen_label, kind_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
     part_changed, path_of, reviews as rv,
 )
 from ...core import edit_stamp
@@ -265,7 +265,8 @@ class ViewPart:
                 self._small((tr("流れ"), tr("このモノの流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
-            kind = o.kind + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
+            # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
+            kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
             self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
                        origin_label(o.ai), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
@@ -403,6 +404,7 @@ class ViewPart:
         for f in self._once("flows", book.flows):
             if f.object_id != flow.object_id:
                 self.merge_select.addItem(f"{f.name}（{f.kind}・{local_time(f.last)}）", f.object_id)
+        self._render_flow_candidates(rows)
 
     def _step_clicked(self, row: int, _col: int) -> None:
         """

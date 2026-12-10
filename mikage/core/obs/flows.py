@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional, Sequence
 
+from .candidates import open_candidates
 from .geo import bearing, get_distance, js_round, offset, to_fixed
 from .model import MATCH_METRES, Observation, new_observation_id, quantity_of
 from .taxonomy import kind_of, path_of, within
@@ -203,7 +204,9 @@ def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None
     # Its pixels are the other image's: found again in this one when saved (book._placed); its 衛星名 this image's.
     # Its parts (可動部) not: what was not looked at in this image is not said (tsudo 2026-12-01: carried over only
     # through the form, where they are seen: 「フォームのときだけ引き継ぐ」).
-    return replace(source, **{"note": "", "unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "", "parts": (), **changes},
+    # Its 候補の種別 while not settled (a thing found out since is that thing: its candidates stay on the records read so).
+    return replace(source, **{"note": "", "unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "", "parts": (),
+                              "candidates": open_candidates(source), **changes},
                    id=new_observation_id(),
                    image_id=image.id, image_name=image.name, satellite=image.satellite,
                    image_time=image.time, created_at=now, updated_at=now, deleted_at=None)

@@ -21,6 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Optional, Sequence
 
+from .candidates import candidates_json, candidates_of, resolved, with_ids
 from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names, path_of, same_name, within
 
 
@@ -34,6 +35,8 @@ class ClassMark:
     member_id: str = ""
     #: 判読の種別 (READ_KIND, 2026-12-05): renamed with the kind when it was the same path (the class renamed, not re-read).
     read_kind: str = ""
+    #: 候補の種別 (KIND_CANDIDATES, 2026-12-10) as kept (JSON): their paths made the classes' now and their ids given too.
+    candidates: str = ""
 
 
 def plain_kind(kind: str) -> str:
@@ -136,6 +139,8 @@ class ClassSync:
     renamed: int = 0
     #: Records given (or changed) a 個体 ID.
     members: int = 0
+    #: Records whose 候補の種別 were given ids or their classes' paths now.
+    candidates: int = 0
     #: Kinds that are no class (typed freely, a class removed by hand), with how many records: left as they are.
     unknown: Counter = field(default_factory=Counter)
     #: How many records were looked at.
@@ -147,6 +152,8 @@ class ClassSync:
 
     def summary(self) -> str:
         parts = [f"分類 ID を入れる {self.filled} 件", f"種別を今の名前にする {self.renamed} 件", f"個体 ID を入れる {self.members} 件"]
+        if self.candidates:
+            parts.append(f"候補の種別をそろえる {self.candidates} 件")
         text = "・".join(parts)
         if self.unknown:
             text += f"（分類体系にない種別の記録 {sum(self.unknown.values())} 件はそのまま）"
@@ -175,6 +182,14 @@ def fix_of(mark: ClassMark, index: ClassIndex, members: Optional[MemberIds] = No
         found = members.find(mark.object_name, out.get("kind", kind), mark.member_id)
         if found and found != mark.member_id:
             out["member_id"] = found
+    if mark.candidates:
+        # 候補の種別: each its class's path now (by its id) and its ids.
+        was = candidates_of(mark.candidates)
+        now = resolved(was, index.kind)
+        now = tuple(c.__class__(plain_kind(c.kind), c.class_id, c.member, c.member_id) for c in now)
+        now = with_ids(now, index.class_id, lambda c: members.find(c.member, c.kind, c.member_id) if members is not None else "")
+        if now != was:
+            out["candidates"] = candidates_json(now)
     return out
 
 
@@ -197,6 +212,7 @@ def plan_sync(records: Iterable[ClassMark], taxa: Sequence[Taxon], fields: Optio
         out.filled += 1 if fix.get("class_id") and not m.class_id else 0
         out.renamed += 1 if "kind" in fix else 0
         out.members += 1 if fix.get("member_id") else 0
+        out.candidates += 1 if "candidates" in fix else 0
     return out
 
 

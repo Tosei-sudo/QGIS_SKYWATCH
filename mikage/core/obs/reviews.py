@@ -117,7 +117,7 @@ VIRTUAL_PREFIX = "VA-"
 
 #: What a record says (the 判読: what was seen in the image): a 確認待ち one changed in them is 作業中 again.
 READ_FIELDS = ("object_id", "object_name", "kind", "read_kind", "activity", "present", "unseen", "quantity", "confidence", "note",
-               "lon", "lat", "length", "heading", "width", "parts", "deleted_at")
+               "lon", "lat", "length", "heading", "width", "parts", "candidates", "deleted_at")
 
 
 @dataclass(frozen=True)
@@ -240,6 +240,9 @@ def read_changed(before: Observation, after: Observation) -> bool:
             continue
         if name == "parts":
             a, b = values_json(a) if a else "", values_json(b) if b else ""
+        if name == "candidates":
+            # 候補の種別: which classes (individuals), not the ids they were given when saved.
+            a, b = tuple(c.key() for c in a), tuple(c.key() for c in b)
         if a != b:
             return True
     return False

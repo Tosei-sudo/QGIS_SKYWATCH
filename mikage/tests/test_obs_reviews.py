@@ -287,7 +287,7 @@ def test_exports_leave_work_in_progress_out_unless_asked():
     fmt = next(f for f in builtin_formats() if f.name == BUILTIN_JSON)
     out = render(items_of(select_records(rows, ExportFilter())), ExportContext(fmt, ExportFilter(), day(3)))
     data = json.loads(out.text)
-    assert [d["REVIEW_STATE"] for d in data] == ["確認済み", "", "確認待ち", "差し戻し"] and list(data[0])[-1] == "REVIEW_STATE"
+    assert [d["REVIEW_STATE"] for d in data] == ["確認済み", "", "確認待ち", "差し戻し"] and list(data[0])[-3] == "REVIEW_STATE"
     # The standard CSV: a column while some record has a state (a store without the reviews: as before).
     head = observations_csv(rows).splitlines()[0]
     assert head.endswith("継続の判定,確認の状態")

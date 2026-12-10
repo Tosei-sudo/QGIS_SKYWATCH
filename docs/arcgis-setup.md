@@ -9,7 +9,7 @@ MIKAGE が読み書きする Esri のテーブル・フィーチャクラス（�
 | `publish_service.py` | フィーチャサービスとして公開し、プラグインの設定ファイルを書き出す | ArcPy（公開）、ArcGIS API for Python（サービスの確認） |
 | `import_buildings.py` | 建物のファイル（`tools/osm_buildings.html` が出す）か PLATEAU の CityGML を建物台帳と見通しの建物の表に入れる（[OSM の建物を取り込む](#osm-の建物を取り込む建物台帳見通し)・[PLATEAU の建物を取り込む](#plateau-の建物を取り込む建物台帳見通し)）。`--from-ledger` で台帳の数値から 3D を作り直す（[台帳の数値から 3D を作り直す](#台帳の数値から-3d-を作り直すarcgis-pro)） | ArcGIS Pro の ArcPy |
 | `plateau_buildings.py` | PLATEAU の CityGML（建物）を読む（`import_buildings.py --plateau` が使う。データカタログからの取得も） | 標準ライブラリだけ |
-| `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 15 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
+| `dashboard_views_oracle.sql` | ArcGIS ダッシュボード用の読み取り専用のビュー 16 本（Oracle。[arcgis-dashboards.md](arcgis-dashboards.md)） | SQL*Plus か SQL Developer |
 
 どれも ArcGIS Pro に付いている Python（`propy.bat`）で動く（ArcGIS Pro 3.x で書いた。2.9 以前は未確認）。`.py` のファイルは同じフォルダに置く（`import_buildings.py` は `mikage_schema.py` と `plateau_buildings.py` を読む）。
 
@@ -445,6 +445,15 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - `create_tables.py` で列を足す前に実行すると「`READ_KIND`・`REVIEW_STATE` がない」で止まる
 - 属性名は既定の名前で読む。表の名前は `--observations`・`--reviews` で変えられる
 - 編集の記録（エディター トラッキング）を付けた層では、このツールの更新も記録される
+
+## 候補の種別の列を足す
+
+観測記録の `KIND_CANDIDATES`（候補の種別、`Text` 2000、2026-12-10 に追加。[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）は、プラグインを新しくして `create_tables.py` をもう一度実行すると `TBL_OBSERVATION` に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_OBSERVATION` に「フィールドの追加」で名前 `KIND_CANDIDATES`・エイリアス「候補の種別」・型「Text」・長さ 2000・NULL を許可。
+
+- 前からある記録は空のままでよい（1 つの種別で判読した記録と同じ）
+- 列を足すまで、フォームに「候補」とその行は出ない。足したら、開いている人は画像を替えるか「最新を取得」で出る
+- ダッシュボードのビュー `VW_OBS_RECORD` が読むので、列を足してからビューを作り直し、新しいビュー `VW_OBS_CANDIDATE` を作る（[ダッシュボード](arcgis-dashboards.md#候補の種別)）
+- 中身は JSON の配列（`[{"kind": "…", "classId": "…", "member": "…", "memberId": "…"}]`）。ArcGIS 側で候補ごとに数えるときは `VW_OBS_CANDIDATE`（Oracle の `JSON_TABLE` で開いてある）を使う
 
 ## 確認範囲をなくす
 

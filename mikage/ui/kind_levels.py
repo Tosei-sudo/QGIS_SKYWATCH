@@ -6,6 +6,10 @@ A level with more than KIND_CHIPS_MAX choices is a drop-down instead, its list
 narrowed by what is typed in it once open (ui/pick_list.py SearchCombo). A
 kind outside the classification still shows on its level.
 
+With `picking` (the record form's 候補の種別, tsudo 2026-12-10: Ctrl held or
+「候補」 pressed), a click says that class instead (`candidate`), to add it to
+the candidates or take it off; `mark` shows those (「？」 before the name).
+
 Made for the record form (tsudo 2026-11-07, PR #46); the same rows are used by
 the flow's 「このモノの詳細 ▸ 種別」 and 「一括編集」's 種別 (tsudo 2026-11-25:
 「観測記録の流れの、種別を一気に直せる機能、あそこにツリー選択がほしい」).
@@ -111,6 +115,10 @@ class KindLevels(QWidget):
     """
 
     chosen = pyqtSignal(list)
+    #: A class clicked while `picking` says so (its path): a candidate added or taken off (the form's 候補の種別).
+    candidate = pyqtSignal(list)
+    #: Text before a candidate's name on its button.
+    CANDIDATE_MARK = "？"
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -142,6 +150,8 @@ class KindLevels(QWidget):
         #: The captions' width for the classification drawn last (and what it was worked out from).
         self.caption_room = 0
         self._room_of: Optional[tuple] = None
+        #: Whether a click says a candidate (the form: Ctrl held or 「候補」 pressed); None: never.
+        self.picking: Optional[Callable[[], bool]] = None
         self.clear()
 
     def clear(self) -> None:
@@ -259,7 +269,8 @@ class KindLevels(QWidget):
                     combo.addItem(c, c)
                 combo.setCurrentIndex(max(0, combo.findData(chosen)))
                 combo.setToolTip(f"{name}の選択")
-                combo.activated.connect(lambda i, combo=combo, up=up: self.chosen.emit(up + ([combo.itemData(i)] if combo.itemData(i) else [])))
+                combo.activated.connect(lambda i, combo=combo, up=up: self._clicked(up + [combo.itemData(i)] if combo.itemData(i) else [],
+                                                                                    up + ([combo.itemData(i)] if combo.itemData(i) else [])))
                 self.add_row(name, combo)
                 continue
             chips = QWidget()
@@ -268,9 +279,26 @@ class KindLevels(QWidget):
                 pressed = c == chosen
                 outside = kind_of([*up, c]) not in known
                 tip = (f"{name}の選択の解除" if pressed else f"{kind_of([*up, c])} を選択") + ("（分類体系にない）" if outside else "")
-                flow.addWidget(chip_button(c, tip, lambda p=up + ([] if pressed else [c]): self.chosen.emit(p), pressed))
+                b = chip_button(c, tip, lambda p=up + ([] if pressed else [c]), full=up + [c]: self._clicked(full, p), pressed)
+                b.setProperty("kindPath", kind_of([*up, c]))
+                flow.addWidget(b)
             self.add_row(name, chips)
         return self.rows
+
+    def _clicked(self, full: list, chosen: list) -> None:
+        """A class's button (or drop-down) clicked: a candidate while `picking` says so (not 「（指定なし）」), else chosen."""
+        if self.picking is not None and full and self.picking():
+            self.candidate.emit(list(full))
+            return
+        self.chosen.emit(list(chosen))
+
+    def mark(self, kinds: set, tip: str = "") -> None:
+        """The buttons of these classes (paths as kind_of writes them) shown as candidates (「？」 before the name)."""
+        for b in self.buttons():
+            path = b.property("kindPath")
+            if path and path in kinds and not b.text().startswith(self.CANDIDATE_MARK):
+                b.setText(self.CANDIDATE_MARK + b.text())
+                b.setToolTip(tip or b.toolTip())
 
     def buttons(self) -> list[QToolButton]:
         """The level buttons shown (for tests and scripts; not the head's)."""

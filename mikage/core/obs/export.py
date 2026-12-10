@@ -52,6 +52,7 @@ from .geo import to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of, read_kind_of
 from .parts import values_text
 from .reviews import taken_by
+from .candidates import SEPARATOR, candidate_state, names_text
 from .taxonomy import kind_of, path_of
 
 #: What a column (or a schema's `x-source`) can take.
@@ -71,6 +72,9 @@ RECORD_SOURCES = (
     "reviewState",
     # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
+    # 候補の種別 (core/obs/candidates.py, 2026-12-10): their names (あさぎり型・むらさめ型; JSON an array of {kind, classId,
+    # member, memberId}), their 分類 IDs, and what became of them (未決着・決着・候補外).
+    "candidates", "candidateIds", "candidateState",
 )
 #: Of the file, the same for every record.
 FILE_SOURCES = ("count", "exportedAt", "exportedBy", "periodStart", "periodEnd", "periodBasis", "areaName", "format")
@@ -191,6 +195,8 @@ STANDARD_COLUMNS = (
     ("READ_KIND", "readKind"),
     # 確認の状態 (2026-12-05), after it.
     ("REVIEW_STATE", "reviewState"),
+    # 候補の種別 (2026-12-10), after it.
+    ("KIND_CANDIDATES", "candidates"), ("CANDIDATE_STATE", "candidateState"),
 )
 PLACE_COLUMNS = (("PLACE", "place"), ("PLACE_KIND", "placeKind"), ("PLACES", "places"))
 FENCE_COLUMNS = (("GEOFENCES", "geofences"),)
@@ -512,6 +518,13 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         return f"POINT ({to_fixed(o.lon, digits)} {to_fixed(o.lat, digits)})"
     if s == "parts":
         return [v.to_json() for v in o.parts] if as_object else values_text(o.parts)
+    if s == "candidates":
+        return [c.to_json() for c in o.candidates] if as_object else names_text(o.candidates)
+    if s == "candidateIds":
+        ids = [c.member_id or c.class_id for c in o.candidates if c.member_id or c.class_id]
+        return ids if as_object else SEPARATOR.join(ids)
+    if s == "candidateState":
+        return candidate_state(o)
     point = (o.lon, o.lat)
     places = of_kinds(item.places, col.place_kinds) if col.place_kinds else item.places
     return {

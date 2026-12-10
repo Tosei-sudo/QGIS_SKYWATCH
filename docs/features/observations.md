@@ -249,6 +249,28 @@
 
 `READ_KIND` がない保存先でも動く（判読の種別を残さず、種別だけ）。外部判読の取り込みは判読の種別と種別を同じ値で書く（人が直した記録は上書きしない）。
 
+### 候補の種別（A か B か分からないとき）
+
+2026-12-10 tsudo「候補の種別の方針を決めて」（利用者の「判読で A か B か決めきれないときに、A または B と記録したい」）。分類体系に「A または B」の分類は作らない（数が分かれる・AI がない分類を学ぶ・全長がない）。代わりに、記録ごとに **候補の種別**（2〜5 個の分類か既知の個体）を持たせ、種別はその共通の上の分類にする（`core/obs/candidates.py`、フォームは `ui/obs_dock/kind_candidates.py`）。
+
+- 記録のしかた（記録フォームの「基本」）: 種別・個体のボタンを **Ctrl を押しながら**（MIKAGE ペンのボタン 1 を Ctrl にしていれば、それを押しながらペン先で）押すと候補に足す。もう一度で外す。種別の欄の右の「候補」を押している間は、Ctrl なしで同じ。押した分類の下の段が開くので、隣の分類や下の段を続けて足せる（下の分類を足すと、その上の候補と入れ替わる: 護衛艦 → あさぎり型）。今の種別（とモノの欄の個体）が最初の候補になる
+- 種別の欄は候補に共通の上の分類（あさぎり型とむらさめ型なら護衛艦）。種別の下に「候補の種別: あさぎり型 × むらさめ型 × やめる」と出て、× で 1 つ外す。種別・個体のボタンでは候補に「？」が付く
+- ふつうに押す（Ctrl なし）と、その種別 1 つに決めて候補は消える。種別を打ったとき、モノの名前で種別が決まったときも同じ
+- 候補は同じ大分類の中で 5 つまで。1 つしか残らなければ候補なし（その種別）。新しい記録で、モノの欄が候補の個体の名前なら欄を空ける（その個体とは決まっていないため）
+- 長さからの候補が 2 つ以上あれば「すべて候補に」で全部を候補に
+- 継続: 決着していない候補を引き継ぐ。統合・一括編集の種別以外の項目では変わらない。一括編集で種別を変えると消える
+- 同定（「このモノの詳細」の「名前・種別の変更」）: 候補は消さず、種別から状態を読む。**未決着**（種別がまだ候補の上）・**決着**（種別が候補のどれか、かその下。個体の候補は名前か個体 ID も合う）・**候補外**（どの候補でもない）。「このモノの詳細」に記録の候補が「〇〇 に同定」ボタンで出る（押すと種別に、個体なら名前にも入る。保存は「名前・種別の変更」）。その個体が別のモノとして記録されていれば、統合先に選んで「統合」を案内する
+- 決着・候補外の記録をフォームで開くと、候補は「〇〇・〇〇（決着）」と 1 行で出るだけ（もう一度は出さない）。種別を変えずに保存すれば候補はそのまま残る
+- 一覧: 未決着なら「船舶 > 護衛艦（候補: あさぎり型・むらさめ型）」、候補外なら「（候補外: …）」
+- 分類の名前の変更・移動・削除: 候補もいっしょに（削除なら上の分類。2 つ未満になれば候補なし）。「記録の種別をそろえる」は候補も分類 ID で今のパスにそろえる
+- 数え方・AI 学習・長さからの候補は種別（共通の上の分類）のまま。候補で二重に数えない
+- 書き出し: `candidates`（名前を「・」で。JSON は `{kind, classId, member, memberId}` の配列）・`candidateIds`（個体 ID か分類 ID）・`candidateState`。標準（CSV）は候補のある記録があるとき「候補の種別」「候補の状態」、標準（JSON）は `KIND_CANDIDATES`・`CANDIDATE_STATE`
+- 通報: 項目 `candidates`（未決着の間だけ候補の名前）・`candidateState`。条件は種別で当てる（候補では当てない）
+- ダッシュボード: `VW_OBS_RECORD` の `CANDIDATES_TEXT`・`CANDIDATE_COUNT`・`CANDIDATE_STATE`、候補 1 つ = 1 行の `VW_OBS_CANDIDATE`（[arcgis-dashboards.md](../arcgis-dashboards.md#候補の種別)）
+- スクリプト（`record_out`）: `candidates`・`candidateState`
+- 保存先: `TBL_OBSERVATION.KIND_CANDIDATES`（文字 2000、JSON）。ローカルの記録は自動で列が増える。共有の観測記録に列がなければ「候補」を出さない（[README のテーブル定義](../admin/esri-tables.md)・[列を足す](../arcgis-setup.md#候補の種別の列を足す)）
+- 作らないもの: 候補での通報の条件、一括取り込み・外部判読の候補、候補だけの一括編集、大分類をまたぐ候補
+
 ### モノの名前（個体だけが名前で決まる）
 
 2026-11-18 から、名前でモノを決めるのは**個体**だけ。分類体系でその分類（か上位の分類）に「個体名の呼称」（`nameLabel`。艦名・機番など）がある種別のモノが個体。
@@ -459,7 +481,7 @@
 | `file` | パスの文字列か `{ "path", "encoding": "utf-8"・"utf-8-sig"・"cp932", "append" }`。パスに `{name}`・`{now:%Y%m%d}`（`{now:%Y%m%d@UTC}` も可）。その文字コードで書けない文字（cp932 の —・é・絵文字など）はファイルだけ ? にして画面に出す | なし |
 | `columns` | 通報テーブルに書く記録の値 `{ "属性名": 項目 }`（項目は `fields` と同じ書き方。属性が文字列でなければ、使った項目の値そのもの） | なし |
 
-項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名。記録になければ画像カタログのセンサー）・`sensorKind`（センサーの種類。光学・SAR・IR など。下の「[センサーの種類](#通報のセンサーの種類sensorkind)」）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`sensorKind.en`（センサーの種類の英語名。既定 Optical・SAR・IR）・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。確認の状態（[確認の流れ](#確認の流れ)）: `reviewState`（作業中・確認待ち・差し戻し・確認済み。前からの記録は空）・`unconfirmed`（まだ確認していない記録（作業中・確認待ち・差し戻し）は「未確認」、ほかは空）。訂正: `correction`（通報した後に直した記録はフォーマットの `correctionText`、ほかは空）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`・`satellite.属性名`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
+項目（`source`）: `id`・`imageId`・`imageName`・`imageTime`・`satellite`（衛星名。記録になければ画像カタログのセンサー）・`sensorKind`（センサーの種類。光学・SAR・IR など。下の「[センサーの種類](#通報のセンサーの種類sensorkind)」）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。人の記録は空）・`objectId`・`objectName`・`kind`（`level` で階層。1 が最上位、-1 が最下位）・`activity`・`present`（あり／なし。`map` で `{ "true": "在", "false": "消失" }`）・`confidence`・`note`・`lon`・`lat`・`length`・`heading`・`width`（`digits` で小数の桁）・`recordedBy`・`updatedBy`・`created`・`updated`・`area`・`rule`・`manual`・`report`（フォーマットの名前）・`reportedAt`・`reportedBy`・`index`（何件目）・`count`（件数）・`score`（重要度スコア）・`similar`（似た記録の件数）・`place`（いちばん小さい地名）・`placeKind`（その種類）・`places`（含む地名すべて、小さい順）・`country`（国コード）・`countryName`（国名）。英語: `confidence.en`・`area.en`・`place.en`・`placeKind.en`・`places.en`・`countryName.en`・`sensorKind.en`（センサーの種類の英語名。既定 Optical・SAR・IR）・`note.en`（備考の英訳。[文章の手伝い](#文章の手伝い小さな生成-aitextassist)の `translate` で、通報の画面の「備考を英訳」で作る。作るまで空）。建物: `buildingId`（建物 ID。記録は結び付けた建物）・`buildingName`（建物の名前）・`stateBefore`・`stateAfter`（変わる前・後の状態）・`changeSource`（確認のもと）・`item`（「観測記録」か「建物の変化」）。建物の状態の変化の行は記録の項目にも値が入る（上の「建物の状態の変化」）。可動部: `parts`（記録の可動部すべて。「ブーム 起立・右 45°／ハッチ 1 開」）・`partsMet`（条件に合った可動部。「ハッチ 1 閉→開」「ブーム 角度 右 90°→後ろ」。`join` で区切り）。確認の状態（[確認の流れ](#確認の流れ)）: `reviewState`（作業中・確認待ち・差し戻し・確認済み。前からの記録は空）・`unconfirmed`（まだ確認していない記録（作業中・確認待ち・差し戻し）は「未確認」、ほかは空）。訂正: `correction`（通報した後に直した記録はフォーマットの `correctionText`、ほかは空）。[候補の種別](#候補の種別a-か-b-か分からないとき): `candidates`（決着していない間だけ候補の名前。`join` で区切り）・`candidateState`（未決着・決着・候補外。候補のない記録は空）。当てはまったものの属性: `country.属性名`・`place.属性名`・`places.属性名`・`area.属性名`・`rule.属性名`・`confidence.キー`・`satellite.属性名`（下の「[項目の書き方](#通報の項目の書き方度分秒複数の値代わりの項目属性)」）。
 
 #### 通報の項目の書き方（度分秒・複数の値・代わりの項目・属性）
 
@@ -608,7 +630,7 @@
 | `dateFormat` | 日時の書式 | `iso` |
 | `digits` | 経度・緯度の小数の桁（長さ・向き・幅は 1 桁） | `7` |
 
-項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の `PARTS`）・`readKind`（[判読の種別](#判読と同定あとから分かった種別)。空の記録は種別。`level` も使える。標準（JSON）の `READ_KIND`）・`reviewState`（確認の状態。前からの記録は空。標準（JSON）の最後の `REVIEW_STATE`、標準（CSV）は状態のある記録があるとき「継続の判定」の後に「確認の状態」）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
+項目（`source`）: `id`・`objectId`・`objectName`・`kind`・`activity`・`present`（CSV は あり／なし、JSON は true／false。不可の記録は空）・`unseen`（不可の理由。見えた記録は空）・`confidence`・`imageTime`・`imageId`・`imageName`・`satellite`（衛星名）・`quantity`（数量。消失・不可は空）・`aiSource`・`aiLayer`・`aiResultId`・`aiScore`・`aiModel`・`aiDetectedAt`・`aiContinuation`（AI から取り込んだ記録の[出どころ](ai.md#取り込んだ記録の出どころ)。標準（CSV）では「数量」の後の「出どころ」〜「継続の判定」、標準（JSON）では `SOURCE`〜`AI_CONTINUATION`。`aiScore` は `digits` がなければ小数 4 桁まで）・`buildingId`（[建物台帳](buildings.md)の建物 ID。標準には入れない）・`classId`・`memberId`（[分類 ID](#分類-id分類と記録のつながり)・個体 ID。標準には入れない）・`parts`（[可動部](#可動部ハッチブームなど)。JSON は配列、CSV は「ブーム 起立・右 45°／ランプ 上げ」。標準（JSON）の `PARTS`）・`readKind`（[判読の種別](#判読と同定あとから分かった種別)。空の記録は種別。`level` も使える。標準（JSON）の `READ_KIND`）・`reviewState`（確認の状態。前からの記録は空。標準（JSON）の `REVIEW_STATE`、標準（CSV）は状態のある記録があるとき「継続の判定」の後に「確認の状態」）・`candidates`・`candidateIds`・`candidateState`（[候補の種別](#候補の種別a-か-b-か分からないとき)。JSON の `candidates` は配列。標準（JSON）の最後の `KIND_CANDIDATES`・`CANDIDATE_STATE`、標準（CSV）は候補のある記録があるとき「確認の状態」の後に「候補の種別」「候補の状態」）・`lon`・`lat`・`length`・`heading`・`width`・`pixelX`・`pixelY`（画像ファイルの画素位置）・`imageFile`・`note`・`recordedBy`・`updatedBy`・`created`・`updated`・`deleted`・`place`・`placeKind`・`places`・`geofences`・`latLon`・`dms`・`mgrs`・`utm`・`geometry`・`index`（何件目）・`count`・`exportedAt`・`exportedBy`・`periodStart`・`periodEnd`・`periodBasis`・`areaName`・`format`。
 
 ```jsonc
 "observationExports": {

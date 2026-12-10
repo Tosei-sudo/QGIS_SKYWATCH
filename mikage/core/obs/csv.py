@@ -9,6 +9,7 @@ from typing import Iterable, Optional
 from ..util import formula_safe, iso_text
 from .flows import time_key
 from .geo import to_fixed
+from .candidates import candidate_state, names_text
 from .model import Observation, quantity_of, unseen_label
 from .taxonomy import kind_of, path_of
 
@@ -75,11 +76,13 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     parts = part_columns(records)
     # 確認の状態 (2026-12-05): a column while some record has one (a store with the reviews).
     reviewed = any(o.review_state for o in records)
+    # 候補の種別 (2026-12-10): their names and what became of them, while some record has some.
+    candidates = any(o.candidates for o in records)
     head = ["観測ID", "モノID", "モノ", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
             "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", *(("確認の状態",) if reviewed else ()),
-            *(c[0] for c in parts)]
+            *(("候補の種別", "候補の状態") if candidates else ()), *(c[0] for c in parts)]
     rows = []
     for o in sorted(records, key=lambda o: (o.object_id, time_key(o), o.created_at)):
         path = path_of(o.kind)
@@ -101,6 +104,8 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
             _iso(ai.detected_at), ai.continuation]
         if reviewed:
             rows[-1].append(o.review_state)
+        if candidates:
+            rows[-1] += [names_text(o.candidates), candidate_state(o)]
         rows[-1] += [part_cell(o, name, what) for _, name, what in parts]
     return "\ufeff" + "\r\n".join(",".join(_cell(c) for c in r) for r in [head, *rows]) + "\r\n"
 
