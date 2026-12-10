@@ -12,11 +12,12 @@ no 全長 for 長さからの候補).
 - 2 to CANDIDATES_MAX candidates, all under one 大分類; one that is under
   another is that other (あさぎり型 or 護衛艦 is 護衛艦); one left is no
   choice (the record is just of that kind).
-- 同定 (the thing's kind found out later, rewritten on all its records)
-  never takes them off: whether it settled them is read from the kind
-  (candidate_state): 未決着 while the kind is above a candidate, 決着 once
-  it is one of them (or below it; an individual: named so), 候補外 when it
-  is none of them.
+- What became of them is read from the kind (candidate_state): 未決着
+  while the kind is above a candidate, 決着 once it is one of them (or
+  below it; an individual: named so), 候補外 when it is none of them.
+  同定 (the thing's kind found out later, rewritten on all its records) and
+  統合 take them off once not 未決着 (tsudo 2026-12-10: 「同定したら候補は
+  消すよ」; book.rename says them in the audit log).
 - Kept as JSON (`KIND_CANDIDATES`): [{"kind", "classId", "member", "memberId"}],
   the class's path and 分類 ID (an individual's name and 個体 ID too): read
   back as the class's path now when it was renamed (resolved).
