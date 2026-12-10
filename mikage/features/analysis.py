@@ -1,6 +1,6 @@
 """
 解析・処理: データ分析 (ミカゲと話す, which was データに質問 here, is features/chat.py), the Processing algorithms' dialogs (パンシャープン, 変化抽出, 自動位置合わせ,
-土地被覆分類, 簡易オルソ補正, 測地線バッファ, 正距方位での重心, 移動体と検出の照合) and 「サーバー処理…」.
+土地被覆分類, 簡易オルソ補正, CMYK を RGB に変換, 測地線バッファ, 正距方位での重心, 移動体と検出の照合) and 「サーバー処理…」.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _layers() -> list:
 
 
 class Analysis(Feature):
-    COMMANDS = ("open_pansharpen", "open_change", "open_align", "open_classify", "open_simple_ortho", "open_vector_algorithm",
+    COMMANDS = ("open_pansharpen", "open_change", "open_align", "open_classify", "open_simple_ortho", "open_cmyk_to_rgb", "open_vector_algorithm",
                 "open_remote_processing", "open_analysis_web")
 
     def __init__(self, host):
@@ -46,6 +46,7 @@ class Analysis(Feature):
         self.entry("align", "自動位置合わせ…", "open_align")
         self.entry("classify", "土地被覆分類…", "open_classify")
         self.entry("simple_ortho", "簡易オルソ補正…", "open_simple_ortho")
+        self.entry("cmyk_to_rgb", "CMYK を RGB に変換…", "open_cmyk_to_rgb")
         for name, algorithm, label in VECTOR_ALGORITHMS:
             self.entry(name, label, lambda a=algorithm: self.host.open_vector_algorithm(a))
         # 「サーバー処理…」: a task of a geoprocessing / OGC Processes service as a Processing algorithm.
@@ -89,6 +90,14 @@ class Analysis(Feature):
         from ..processing_provider.ortho_algorithm import default_inputs as ortho_inputs
 
         processing.execAlgorithmDialog("mikage:simple_ortho", ortho_inputs(_layers(), self.iface.activeLayer()))
+
+    def open_cmyk_to_rgb(self) -> None:
+        """The algorithm's dialog, with the active image (else the first with four bands or more)."""
+        import processing  # QGIS's Processing plugin (loaded with QGIS)
+
+        from ..processing_provider.cmyk_algorithm import default_inputs as cmyk_inputs
+
+        processing.execAlgorithmDialog("mikage:cmyk_to_rgb", cmyk_inputs(_layers(), self.iface.activeLayer()))
 
     def open_vector_algorithm(self, algorithm: str) -> None:
         """A vector algorithm's dialog, with the active vector layer as its input."""

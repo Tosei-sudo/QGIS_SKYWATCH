@@ -32,6 +32,20 @@
 <li>結果をファイルに残したいとき（引き渡し・処理に使う）は <a class="open" href="mikage:open/パンシャープン…">パンシャープン…</a>。計算は同じで、等倍では同じ画素値になります</li>
 </ul>
 
+<h3 id="cmyk-rgb">CMYK の画像を RGB にする</h3>
+<p>印刷用に作られた CMYK（シアン・マゼンタ・イエロー・ブラック）の GeoTIFF を、3 バンドの RGB の GeoTIFF に変換します。QGIS で色がおかしく見える CMYK の地図や画像を、ふつうの RGB の画像として使えるようにします。</p>
+<ol>
+<li>レイヤーパネルで CMYK の画像を選ぶ</li>
+<li>メニューの <a class="open" href="mikage:open/CMYK を RGB に変換…">CMYK を RGB に変換…</a>（Processing ツールボックスの <span class="ui">MIKAGE ▸ CMYK を RGB に変換</span> と同じ）</li>
+<li>保存先を決めて <span class="ui">実行</span>。結果の RGB の画像（名前の後ろに「_rgb」）が地図に入ります</li>
+</ol>
+<ul>
+<li>座標系・位置・ノーデータ・透明な所はそのまま引き継ぎます。8 ビットの画像は 8 ビット、16 ビットの画像は 16 ビットのままです（<span class="ui">詳細設定</span> の <span class="ui">出力の型</span> で 8 ビットにもできます）</li>
+<li>どのバンドが C・M・Y・K かは、ファイルの印から自動で決まります。印のない 4 バンドの画像は、バンド 1〜4 を C・M・Y・K とみなします。色がおかしいときは、<span class="ui">詳細設定</span> で C・M・Y・K のバンドを 4 つとも選んで変換し直してください</li>
+<li>色は簡単な式で計算します（ICC プロファイルは使いません）。印刷ソフトで見た色とは少し違うことがあります</li>
+<li>何枚もまとめて変換するときは、Processing ツールボックスで右クリックの <span class="ui">バッチプロセスとして実行</span></li>
+</ul>
+
 <h3 id="compare">2 時期を比べる</h3>
 <ul>
 <li><a class="open" href="mikage:open/スワイプ比較">スワイプ比較</a>: 選んでいるレイヤーを線の片側だけに出し、反対側に下のレイヤーを見せます。線をドラッグ、ダブルクリックで縦・横の切り替え、<span class="key">Esc</span> で終了</li>

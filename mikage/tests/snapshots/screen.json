@@ -374,6 +374,12 @@
      "checkable": false,
      "icon": "simple_ortho.svg:bdaa33d84a4e"
     },
+    {
+     "text": "CMYK を RGB に変換…",
+     "name": "",
+     "checkable": false,
+     "icon": "cmyk_to_rgb.svg:f5225a78a8ad"
+    },
     "-",
     {
      "text": "測地線バッファ…",
@@ -653,6 +659,7 @@
   "AI 結果",
   "ArcGIS Web マップとして保存…",
   "ArcGIS Web マップを開く…",
+  "CMYK を RGB に変換…",
   "Python API リファレンス…",
   "SAR シミュレーション",
   "アノテーション変換（教師データセット）…",

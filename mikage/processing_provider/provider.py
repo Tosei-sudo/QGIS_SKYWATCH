@@ -13,6 +13,7 @@ from .append_algorithm import AppendAlgorithm
 from .annotation_algorithm import DatasetPointsToBoxesAlgorithm, PointsToBoxesAlgorithm
 from .change_algorithm import ChangeAlgorithm
 from .classify_algorithm import ClassifyAlgorithm
+from .cmyk_algorithm import CmykToRgbAlgorithm
 from .cloud_algorithm import CloudCoverAlgorithm
 from .dataset_algorithm import DatasetAlgorithm
 from .detect_algorithm import DetectAlgorithm
@@ -45,7 +46,7 @@ class SatObsProvider(QgsProcessingProvider):
     def loadAlgorithms(self) -> None:  # noqa: N802 (QGIS's name)
         allowed = self.allowed
         for algorithm in (PanSharpenAlgorithm(), ChangeAlgorithm(), AlignAlgorithm(), ClassifyAlgorithm(), SimpleOrthoAlgorithm(),
-                          GeodesicBufferAlgorithm(), GeodesicCentroidAlgorithm(), MovingMatchAlgorithm(), CloudCoverAlgorithm(),
+                          CmykToRgbAlgorithm(), GeodesicBufferAlgorithm(), GeodesicCentroidAlgorithm(), MovingMatchAlgorithm(), CloudCoverAlgorithm(),
                           DetectAlgorithm(), TrainAlgorithm(), DatasetAlgorithm(), PointsToBoxesAlgorithm(),
                           DatasetPointsToBoxesAlgorithm(), PixelBoxAlgorithm(), AppendAlgorithm()):
             feature = ALGORITHM_FEATURES.get(algorithm.name())
