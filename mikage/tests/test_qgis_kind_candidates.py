@@ -169,19 +169,17 @@ def test_the_things_details_offer_each_candidate_to_identify(plugin):
     assert dock.rename_input.text() == "DD-151" and dock.rekind_input.text() == "船舶 > 護衛艦 > あさぎり型"
     assert dock.flow_cands_note.isVisibleTo(dock.flow_more) and "統合" in dock.flow_cands_note.text()
     assert dock.merge_select.currentData() == thing(book, "DD-151").object_id
-    # 同定 as むらさめ型: settled, the candidates kept.
+    # 同定 as むらさめ型: the candidates go (tsudo 2026-12-10: 「同定したら候補は消すよ」).
     buttons["むらさめ型 に同定"].click()
     dock.rename_input.setText("不明艦B")
     [rename] = [b for b in dock.flow_more.findChildren(QPushButton) if b.text() == "名前・種別の変更"]
     rename.click()
     assert wait_for(lambda: thing(book, "不明艦B").kind == "船舶 > 護衛艦 > むらさめ型")
     [o] = [r for r in book.living() if r.object_name == "不明艦B"]
-    assert candidate_state(o) == "決着" and len(o.candidates) == 2 and o.read_kind == "船舶 > 護衛艦"
-    # Its form: the settled candidates are not offered again, a line says what they were; saved as they are.
+    assert o.candidates == () and o.read_kind == "船舶 > 護衛艦"
+    dock.render()
+    APP.processEvents()
+    assert not dock.flow_cands.isVisibleTo(dock.flow_more)
+    # Its form: no candidates.
     dock.open_form(o.lon, o.lat, editing=o)
-    assert dock.form_cands == () and row_texts(dock) == ["候補の種別:", "DD-151・むらさめ型（決着）"]
-    dock.note_input.setText("見直し")
-    dock.submit()
-    assert wait_for(lambda: [r.note for r in book.living() if r.object_name == "不明艦B"] == ["見直し"])
-    [o] = [r for r in book.living() if r.object_name == "不明艦B"]
-    assert len(o.candidates) == 2
+    assert dock.form_cands == () and row_texts(dock) == []

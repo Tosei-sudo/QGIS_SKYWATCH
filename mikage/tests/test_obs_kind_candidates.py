@@ -112,15 +112,48 @@ def test_the_form_saves_them_with_their_common_class(book):
     assert book.keeps_candidates()
 
 
-def test_identifying_settles_them_and_carrying_over_takes_them_while_open(book):
+def test_identifying_takes_them_off_and_carrying_over_takes_them_while_open(book, monkeypatch):
+    # tsudo 2026-12-10: 「同定したら候補は消すよ」; what they were goes to the audit log.
+    from mikage.core import audit
+
+    logged = []
+    monkeypatch.setattr(audit, "record", lambda *a, **k: logged.append((a, k)))
     r = book.add(139.7, 35.6, kind="船舶", candidates=[IZUMO_C, "船舶 > 支援船"])
     assert r.kind == "船舶" and candidate_state(r) == UNSETTLED
     later = carried_into(r, ImageRef("d2", "d2.tif", day(2)))
     assert later.candidates == r.candidates
+    # Only renamed (the kind still above them): kept.
+    assert book.rename(r.object_id, "不明艦", "船舶")
+    assert book.record(r.id).candidates == r.candidates and not logged
+    # Identified as one of them: they go, said in the log.
     assert book.rename(r.object_id, "いずも", "船舶 > 護衛艦", basis="艦番号")
     done = book.record(r.id)
-    assert done.candidates == r.candidates and candidate_state(done) == SETTLED and done.read_kind == "船舶"
+    assert done.candidates == () and done.kind == "船舶 > 護衛艦" and done.read_kind == "船舶"
+    [(args, kw)] = [x for x in logged if x[0][:2] == ("edit", "identify")]
+    assert kw["detail"]["candidates"] == "いずも・支援船" and "候補の種別（いずも・支援船）を消去" in book.said[-1]
     assert carried_into(done, ImageRef("d2", "d2.tif", day(2))).candidates == ()
+    # An individual of the candidates named, its class already the kind: that one found out (同定), they go.
+    two = book.add(139.71, 35.6, kind="船舶", candidates=[IZUMO_C, KAGA_C])
+    assert two.kind == "船舶 > 護衛艦"
+    logged.clear()
+    assert book.rename(two.object_id, "かが", "船舶 > 護衛艦")
+    assert book.record(two.id).candidates == () and logged[0][1]["detail"]["candidates"] == "いずも・かが"
+    # Found out to be another (候補外): they go too.
+    three = book.add(139.72, 35.6, kind="船舶", candidates=[IZUMO_C, "船舶 > 支援船"])
+    assert book.rename(three.object_id, "謎", "航空機")
+    assert book.record(three.id).candidates == ()
+
+
+def test_merging_into_a_thing_that_settles_them_takes_them_off(book):
+    unknown = book.add(139.7, 35.6, kind="船舶", candidates=[IZUMO_C, KAGA_C])
+    izumo = book.add(139.71, 35.6, object="いずも", kind="船舶 > 護衛艦")
+    assert book.merge(unknown.object_id, izumo.object_id)
+    assert book.record(unknown.id).candidates == ()
+    # Into a thing still above them: kept.
+    a = book.add(139.7, 35.6, kind="船舶", candidates=[IZUMO_C, "船舶 > 支援船"])
+    b = book.add(139.71, 35.6, object="不明船", kind="船舶")
+    assert book.merge(a.object_id, b.object_id)
+    assert len(book.record(a.id).candidates) == 2
 
 
 def test_a_kind_changed_together_drops_them(book):

@@ -254,8 +254,8 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 
 2026-12-10（[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）: 判読で種別を 1 つに決めきれず「A か B」と記録したときの候補（`TBL_OBSERVATION.KIND_CANDIDATES`、2〜5 個の分類か個体の JSON）。記録の種別（`KIND`）は候補の共通の上位なので、分類ごとの数・地名系のビューはその上位で 1 件として数える（候補で二重に数えない）。
 
-- `VW_OBS_RECORD` の列: `CANDIDATES_TEXT`（候補の名前を「・」でつないだもの。個体はその名前、分類はいちばん下の名前）、`CANDIDATE_COUNT`（候補の数。候補のない記録は 0）、`CANDIDATE_STATE`（**未決着**: 種別がまだ候補の上、**決着**: 同定で種別がどれかの候補かその下になった、**候補外**: 同定で候補にない種別になった。候補のない記録は空）。決め方はプラグインの `core/obs/candidates.py` の `candidate_state` と同じ
-- `VW_OBS_CANDIDATE`: 候補 1 つ = 1 行。「あさぎり型の可能性がある記録」はカテゴリ `CANDIDATE_NAME`（か `CANDIDATE_KIND`）で数え、「まだ決まっていない候補」は `CANDIDATE_STATE` = 未決着 で絞る。`IS_ANSWER` = 1 は同定でその候補に決まった行。候補をまたいで足すと同じ記録を二重に数えるので、候補 1 つに絞るか、記録の数は `VW_OBS_RECORD` で数える
+- `VW_OBS_RECORD` の列: `CANDIDATES_TEXT`（候補の名前を「・」でつないだもの。個体はその名前、分類はいちばん下の名前）、`CANDIDATE_COUNT`（候補の数。候補のない記録は 0）、`CANDIDATE_STATE`（**未決着**: 種別がまだ候補の上、**決着**: 同定で種別がどれかの候補かその下になった、**候補外**: 同定で候補にない種別になった。候補のない記録は空）。決め方はプラグインの `core/obs/candidates.py` の `candidate_state` と同じ。同定・統合で決まった記録の候補はプラグインが消すので、ふつうは未決着
+- `VW_OBS_CANDIDATE`: 候補 1 つ = 1 行。「あさぎり型の可能性がある記録」はカテゴリ `CANDIDATE_NAME`（か `CANDIDATE_KIND`）で数え、同定で種別が決まった記録の候補はプラグインが消すので、出るのはまだ決まっていない記録の候補（`CANDIDATE_STATE` はほぼ未決着）。候補をまたいで足すと同じ記録を二重に数えるので、候補 1 つに絞るか、記録の数は `VW_OBS_RECORD` で数える
 - 候補の分類は分類 ID（`CLASS_ID`）で `TBL_TAXONOMY` の今のパスを引く（分類の名前を変えても合う。分類 ID のない候補は書いてあるパス）
 - 作り直し: `TBL_OBSERVATION` に `KIND_CANDIDATES` を足してから（`create_tables.py` をもう一度実行し、観測記録のサービスを公開し直す）。`VW_OBS_RECORD` は列が増えるので消して作り直し、ジオデータベースに登録し直す。`VW_OBS_CANDIDATE` は新しく作る（ほかのビューは流し直すだけ）
 
@@ -321,7 +321,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
 | `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（モノの前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`IS_LATEST`、記録のモノ・分類・見た日時・地名 | O4 |
 | `VW_NAMED_AREA_INOUT` | 画像 × 地名（記録の `NAMED_AREA_OBJECTID`）× 種別 | なし | `VW_OBS_RECORD`・`TBL_NAMED_AREA` | `THIS_AREA_RECORDS`・`OTHER_AREA_RECORDS`・`NO_AREA_RECORDS`・`ALL_RECORDS`（この地名の中・ほかの地名の中・地名なし・全体の件数）と、同じ 4 つの数量の合計（`…_QUANTITY`）、`PLACE_LABEL`・`AREA_USE`・`ACTIVE`・`IMAGE_ID`・`IMAGE_NAME`・`IMAGE_TIME`・`SATELLITE_LABEL`・`ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO` | N2 |
-| `VW_OBS_CANDIDATE` | 削除していない記録の候補の種別の 1 つ | なし（テーブル） | `TBL_OBSERVATION`・`TBL_TAXONOMY`・`VW_OBS_RECORD` | `CANDIDATE_NO`・`CANDIDATE_KIND`（候補の分類の今のパス）・`CANDIDATE_CLASS_ID`・`CANDIDATE_MEMBER`・`CANDIDATE_NAME`・`IS_ANSWER`（同定でこの候補に決まったら 1）・`CANDIDATE_STATE`、記録のモノ・分類・画像・見た日時・地名・確認の状態 | （まだ構成案なし） |
+| `VW_OBS_CANDIDATE` | 削除していない記録の候補の種別の 1 つ | なし（テーブル） | `TBL_OBSERVATION`・`TBL_TAXONOMY`・`VW_OBS_RECORD` | `CANDIDATE_NO`・`CANDIDATE_KIND`（候補の分類の今のパス）・`CANDIDATE_CLASS_ID`・`CANDIDATE_MEMBER`・`CANDIDATE_NAME`・`CANDIDATE_STATE`、記録のモノ・分類・画像・見た日時・地名・確認の状態 | （まだ構成案なし） |
 
 色・透明度の列（`PLAN_COLOR`・`QUOTA_COLOR`・`GAP_COLOR`・`PLACE_COLOR`・`FADE_PCT`・`AGE_COLOR`・`TREND_COLOR`・`STATE_COLOR`）は上の表に入れず、[色・透明度の列](#色透明度の列)の表にまとめた。
 

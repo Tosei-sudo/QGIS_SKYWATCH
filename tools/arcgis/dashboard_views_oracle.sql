@@ -1746,8 +1746,8 @@ LEFT JOIN here h ON h.NAMED_AREA_OBJECTID = s.NAMED_AREA_OBJECTID AND h.PAIR_OID
 --    同じ記録を二重に数える（候補 1 つに絞って見る）。
 --    CANDIDATE_KIND は候補の分類の今のパス（分類 ID で引く。なければ書いてあるパス）、CANDIDATE_NAME は個体の名前か
 --    分類のいちばん下の名前、CANDIDATE_NO は記録の中の順（1 から）。
---    IS_ANSWER: 記録の種別がその候補に決まった（同定した）なら 1。CANDIDATE_STATE は記録の状態（VW_OBS_RECORD と同じ:
---    決着・未決着・候補外）。「候補の当たり」の割合は、決着か候補外の記録のうち IS_ANSWER = 1 の行がある記録の割合。
+--    同定で種別が決まると、プラグインは記録の候補を消す（tsudo 2026-12-10「同定したら候補は消すよ」。消した候補は監査ログ）
+--    ので、ここに出るのはまだ決まっていない記録の候補。CANDIDATE_STATE は記録の状態（VW_OBS_RECORD と同じ。ほぼ未決着）。
 --    削除した記録は出ない。記録の列（見た日・地名・確認の状態など）は VW_OBS_RECORD のもの。
 --    OBJECTID: 記録の OBJECTID × 10 + 候補の順（プラグインは候補を 5 つまでしか書かない。10 個目からは出さない）。
 -- ---------------------------------------------------------------------------------------------
@@ -1806,7 +1806,6 @@ SELECT
     c.CAND_CLASS_ID                                                    AS CANDIDATE_CLASS_ID,
     c.CAND_MEMBER                                                      AS CANDIDATE_MEMBER,
     NVL(c.CAND_MEMBER, TRIM(REGEXP_SUBSTR(c.CAND_KIND, '[^>]+$')))     AS CANDIDATE_NAME,
-    c.CAND_ANSWER                                                      AS IS_ANSWER,
     r.CANDIDATES_TEXT,
     r.CANDIDATE_COUNT,
     r.CANDIDATE_STATE,

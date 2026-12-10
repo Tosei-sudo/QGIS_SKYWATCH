@@ -20,7 +20,8 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from .ai_origin import AiOrigin, of_layer_run
 from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
-from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates
+from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates, open_candidates
+from .candidates import names_text as candidate_names
 from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
 from .candidates import with_ids as candidates_with_ids
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
@@ -2090,6 +2091,9 @@ class ObservationBook(ReviewFlowPart):
         every record of it; each record's 判読の種別 stays as it was read.
         `basis` (根拠) and `confidence` (確度) of the 同定 go to the audit
         log. Not reviewed (tsudo 2026-12-05): the records keep their states.
+        候補の種別 the 同定 settles (the kind, or the name, is one of them) or
+        finds out to be none of them go (tsudo 2026-12-10: 「同定したら候補は
+        消すよ」), said in the audit log; kept while the kind is still above them.
         """
         if not self.read_whole([object_id]):
             return False
@@ -2098,18 +2102,36 @@ class ObservationBook(ReviewFlowPart):
         was = flow_of(living(mine)) if living(mine) else None
         before = was.kind if was is not None else ""
         identified = kind is not None and path_of(kind) != path_of(before)
-        rows = [replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
-                        updated_at=now)
-                for o in mine]
-        done = f"「{name}」を「{kind}」と同定（記録 {len(rows)} 件）" if identified else f"モノの名前を「{name}」に変更"
+        rows = self._settled([replace(o, object_name=name, **({"kind": kind, "read_kind": o.read_kind or o.kind} if kind is not None else {}),
+                                      updated_at=now)
+                              for o in mine])
+        gone = [c for o, r in zip(mine, rows) if o.candidates and not r.candidates for c in o.candidates]
+        gone_text = candidate_names(candidates_of(gone))
+        if identified:
+            done = f"「{name}」を「{kind}」と同定（記録 {len(rows)} 件）"
+        elif gone:
+            # An individual of the candidates named (its class already the kind): that one found out.
+            done = f"「{name}」と同定（記録 {len(rows)} 件）"
+        else:
+            done = f"モノの名前を「{name}」に変更"
+        if gone:
+            done += f"。候補の種別（{gone_text}）を消去"
         if self._save_records(rows, done) is None:
             return False
-        if identified:
+        if identified or gone:
             from .. import audit
 
-            audit.record("edit", "identify", name, count=len(rows),
-                         detail={"objectId": object_id, "from": before, "to": kind, "basis": basis.strip(), "confidence": confidence.strip()})
+            detail = {"objectId": object_id, "from": before, "to": kind if kind is not None else before, "basis": basis.strip(),
+                      "confidence": confidence.strip()}
+            if gone:
+                detail["candidates"] = gone_text
+            audit.record("edit", "identify", name, count=len(rows), detail=detail)
         return True
+
+    @staticmethod
+    def _settled(rows: list[Observation]) -> list[Observation]:
+        """The records with their 候補の種別 gone once their kind (and name) settles them or is none of them (同定・統合)."""
+        return [replace(o, candidates=open_candidates(o)) if o.candidates and not open_candidates(o) else o for o in rows]
 
     def merge(self, source: str, into: str) -> bool:
         """Makes `source`'s records `into`'s (the same thing recorded as two)."""
@@ -2123,9 +2145,10 @@ class ObservationBook(ReviewFlowPart):
         target = flow_of(target_rows)
         now = now_ms()
         # The kind is the thing's (同定); what each record read stays its 判読の種別.
-        rows = [replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
-                        updated_at=now)
-                for o in self.records if o.object_id == source]
+        # 候補の種別 the thing merged into settles (or is none of) go, as with 同定.
+        rows = self._settled([replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
+                                      updated_at=now)
+                              for o in self.records if o.object_id == source])
         # Not reviewed (確認の流れ: the records keep their states).
         return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合") is not None
 

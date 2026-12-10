@@ -73,7 +73,7 @@ RECORD_SOURCES = (
     # 可動部 (core/obs/parts.py, 2026-12-01): JSON an array of {id, name, state, angle, value}; CSV 「ブーム 起立・右 30°／ランプ 上げ」.
     "parts",
     # 候補の種別 (core/obs/candidates.py, 2026-12-10): their names (あさぎり型・むらさめ型; JSON an array of {kind, classId,
-    # member, memberId}), their 分類 IDs, and what became of them (未決着・決着・候補外).
+    # member, memberId}), their 分類 IDs, and what became of them (未決着; 決着・候補外 only before 同定 takes them off).
     "candidates", "candidateIds", "candidateState",
 )
 #: Of the file, the same for every record.
