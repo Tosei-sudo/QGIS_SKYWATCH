@@ -489,7 +489,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
-| `KIND` | 分類 | `String(1000)` | 分類（その分類以下。空欄ですべて） | `kind` |
+| `KIND` | 分類 | `String(1000)` | 分類（その分類以下。空欄ですべて。記録の決着していない候補の種別が当たっても合う） | `kind` |
 | `ACTIVITIES` | 活動 | `String(2000)` | 活動（カンマ区切り。空欄か `*` ですべて） | `activities` |
 | `MIN_CONFIDENCE` | 確度の下限 | `String(64)` | 確度の下限 | `minConfidence` |
 | `GEOFENCE_NAME` | ジオフェンス | `String(255)` | ジオフェンスの `NAME`（`*` でどれかの中、空欄で問わない） | `area` |

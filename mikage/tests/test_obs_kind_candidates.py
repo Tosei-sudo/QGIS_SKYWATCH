@@ -199,3 +199,27 @@ def test_exports_csv_alerts_and_scripts():
     settled = obs(id="s", kind="船舶 > 支援船", candidates=r.candidates)
     assert build_lines([AlertItem(record=r), AlertItem(record=settled)], fmt, Moment(now=day(2))) == \
         ["船舶|いずも・支援船|未決着", "船舶 > 支援船||決着"]
+
+
+def test_alert_rules_are_met_by_the_candidates_while_open():
+    # tsudo 2026-12-10: 「通報も候補で当てる！」
+    from mikage.core.obs.alerts import AlertRule, AlertSettings, candidates_meeting, rule_matches, select
+
+    asagiri = KindCandidate("船舶 > 護衛艦 > あさぎり型")
+    r = obs(id="r", kind="船舶 > 護衛艦", candidates=(asagiri, KindCandidate("船舶 > 護衛艦 > むらさめ型")), image_time=day(2))
+    rule = AlertRule(kind=["船舶", "護衛艦", "あさぎり型"], note="あさぎり型")
+    assert rule_matches(rule, r, [], []) and candidates_meeting(rule, r) == ["あさぎり型"]
+    # Its kind meets it: not by the candidates.
+    assert rule_matches(AlertRule(kind=["船舶"]), r, [], []) and candidates_meeting(AlertRule(kind=["船舶"]), r) == []
+    assert not rule_matches(AlertRule(kind=["船舶", "補給艦"]), r, [], [])
+    # Settled (identified as むらさめ型) or found out to be another: the kind alone.
+    assert not rule_matches(rule, obs(kind="船舶 > 護衛艦 > むらさめ型", candidates=r.candidates), [], [])
+    assert not rule_matches(rule, obs(kind="船舶 > 補給艦", candidates=r.candidates), [], [])
+    # The items say which candidates met, and the default line shows the candidates after the kind.
+    [item] = select([r, obs(id="plain", object_id="B", kind="船舶 > 支援船", image_time=day(2))], AlertSettings(), [rule])
+    assert item.record.id == "r" and item.candidates_met == ["あさぎり型"]
+    fmt = AlertFormat("独自", fields=[AlertField(source="candidatesMet")])
+    assert build_lines([item], fmt, Moment(now=day(3))) == ["あさぎり型"]
+    line = build_lines([item], AlertFormat("既定"), Moment(now=day(3)))[0].split("|")
+    assert line[1:3] == ["船舶 > 護衛艦", "候補: あさぎり型・むらさめ型"]
+    assert "候補" not in build_lines([AlertItem(record=obs())], AlertFormat("既定"), Moment(now=day(3)))[0]
