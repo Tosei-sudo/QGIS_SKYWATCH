@@ -79,6 +79,18 @@ Python からは `api.image_enhance.enhance(layer, "satellite", bands=[4, 3, 2])
 - 標高データのない所は動かさない。結果は元の画像と同じ格子・すべてのバンド（画像補正は引き継ぎ）
 - RPC のある画像は QGIS の「ワープ（再投影）」で RPC と DEM を使って補正できるので対象外
 
+### CMYK を RGB に変換
+
+メニューの「解析・処理 ▸ CMYK を RGB に変換…」（Processing ツールボックスの「MIKAGE ▸ CMYK を RGB に変換」と同じ。2026-12-10）で、CMYK の GeoTIFF を 3 バンドの RGB の GeoTIFF にする。最初は選んでいる画像（なければ 4 バンド以上の最初の画像）が入る。何枚もは Processing のバッチで。
+
+- 式は R = (1 − C)(1 − K)、G = (1 − M)(1 − K)、B = (1 − Y)(1 − K)（インクは 100 % の値で割って 0〜1）。ICC プロファイルは使わない（tsudo の選択。色管理のライブラリを同梱しない）
+- C・M・Y・K のバンド: PHOTOMETRIC=SEPARATED（CMYK）の TIFF は、8 ビットだと GDAL が RGBA に直して見せる（libtiff の変換。アルファはすべて不透明。IMAGE_STRUCTURE の SOURCE_COLOR_SPACE=CMYK）ので、`GTIFF_RAW:` で開き直して元の C・M・Y・K を読む（16 ビットはそのまま C・M・Y・K）。次にバンド色が Cyan・Magenta・Yellow・Black のバンド。印がなければ値のバンド（アルファ以外）の最初の 4 つ（GDAL が既定で RGB と書く 4 バンドも）。値のバンドが 3 つ以下（RGB・RGBA など）は E504。詳細設定で 4 つとも選べばその順番（GDAL が既定で RGBA と書く 4 バンドのアルファも、インクとして選べる）
+- インク 100 % の値は型から（8 ビット 255、16 ビット 65535、NBITS があればそのビット数、小数は最大値が収まる 1・100・255・65535）。詳細設定で指定も
+- 出力: 3 バンド（Red・Green・Blue、PHOTOMETRIC=RGB、DEFLATE・タイル・オーバービュー）。型と値の範囲は元のまま（NBITS も）か 8 ビット。ジオトランスフォーム・座標系・GCP・RPC・既定のドメインのメタデータを引き継ぐ
+- 値のない画素（4 つのインクがすべてノーデータ値・アルファ 0・マスク 0・小数の NaN）は出力のノーデータ（入力のノーデータ値。型に収まらない・アルファやマスクだけのときは 0、小数は NaN）。本物の画素のバンドがノーデータ値と同じになったら 1 だけずらす（QGIS は 1 バンドでもノーデータならその画素を透明にし、純色には 0 のバンドがあるため）
+- 結果のレイヤーは「<画像>_rgb」。8 ビット以外は 0〜白（100 %）で描く（QGIS の既定の引き伸ばしだと色が変わるため）
+- 中身: `core/cmyk.py`（式・バンドの決め方・ノーデータ）、`qgis_io/cmyk_io.py`（GDAL）、`processing_provider/cmyk_algorithm.py`。テスト `tests/test_cmyk.py`・`tests/test_qgis_cmyk.py`
+
 ### 土地被覆分類
 
 メニューの「解析・処理 ▸ 土地被覆分類…」（Processing ツールボックスの「MIKAGE ▸ 土地被覆分類」と同じ）で、画像の画素を色（バンドの値）の似たものどうしのクラスに分けて色分けし、クラスごとの面積を出す。
