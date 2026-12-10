@@ -22,6 +22,7 @@ from ..listed_image import ListedImage, rings_of
 from ..util import is_number, is_record, layer_url, words
 from .ai_origin import AiOrigin, origin_of
 from .areas import AreaStoreConfig, area_store_of
+from .candidates import KindCandidate, candidates_of
 from .parts import PartTableConfig, PartValue, part_table_of, values_of
 from .size_match import DEFAULT_LENGTH_TOLERANCE
 from .taxonomy import DEFAULT_SPEC_FIELDS, SpecField, Taxon, TaxonomyTableConfig, from_kinds, spec_fields_of, taxonomy_of, taxonomy_table_of
@@ -106,11 +107,18 @@ class Observation:
     #: 確認の状態 (REVIEW_STATE; tsudo 2026-12-05, 確認の流れ: core/obs/reviews.py): 作業中・確認待ち・差し戻し・確認済み;
     #: '' kept before the reviews (taken as 確認済み) or a store without them.
     review_state: str = ""
+    #: 候補の種別 (KIND_CANDIDATES; tsudo 2026-12-10, core/obs/candidates.py): the classes (or known individuals) it was
+    #: read as one of (あさぎり型 か むらさめ型), its `kind` and `read_kind` their common class; kept as read when the thing
+    #: is found out later (同定: candidate_state). () none (one kind read, an older record, a store without it).
+    candidates: tuple[KindCandidate, ...] = ()
 
     def __post_init__(self) -> None:
         if self.ai is not None and not isinstance(self.ai, AiOrigin):
             # As kept in JSON (a draft, a record kept while offline).
             self.ai = origin_of(self.ai)
+        if not isinstance(self.candidates, tuple) or not all(isinstance(c, KindCandidate) for c in self.candidates):
+            # As kept in JSON (a draft, a record kept while offline: a list of dicts), or a list.
+            self.candidates = candidates_of(self.candidates)
         if not isinstance(self.parts, tuple) or not all(isinstance(p, PartValue) for p in self.parts):
             # As kept in JSON (a list of dicts), or a list.
             self.parts = values_of(self.parts)
@@ -157,6 +165,8 @@ DEFAULT_OBSERVATION_FIELDS: dict[str, str] = {
     #: 判読の種別 (2026-12-05): optional, like CLASS_ID; empty for older records (tools/arcgis/obs_quality_migrate.py fills them).
     "readKind": "READ_KIND",
     "reviewState": "REVIEW_STATE",
+    #: 候補の種別 (2026-12-10): optional, like READ_KIND; JSON of the candidates (core/obs/candidates.py), empty for none.
+    "candidates": "KIND_CANDIDATES",
     #: 出どころ (2026-11-27): the AI result a record was made from (core/obs/ai_origin.py); empty for a person's record.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",

@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
 from .. import theme
 from ...core.obs.api import (
-    FormValues, local_time, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
+    FormValues, KindCandidate, local_time, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at,
 )
 from ...core.util import read_number
@@ -73,6 +73,8 @@ class FormPart:
         first = self.book.vocabulary.kinds[0] if carry and self.book.vocabulary.kinds else ""
         self.object_input.setText(known.object_name if known else "")
         self.kind_input.setText(known.kind if known else (last.kind or first))
+        # 候補の種別: the record's (or the thing carried over's) while not settled (ui/obs_dock/kind_candidates.py).
+        self._open_kind_candidates(editing, source)
         self.activity_input.setText(known.activity if known else last.activity)
         if not known:
             self._fit_activity()
@@ -250,7 +252,7 @@ class FormPart:
                           note=self.note_input.text(), confidence=self.confidence_select.currentData() or "",
                           length=self.length_input.text(), heading=self.heading_input.text(), width=self.width_input.text(),
                           quantity=self.quantity_input.text() if self.quantity_input.isVisibleTo(self.detail_page) else "",
-                          building=self.building_value(), parts=self.parts_text())
+                          building=self.building_value(), parts=self.parts_text(), candidates=self.candidates_said())
 
     def _unseen_reason(self) -> str:
         """Why the thing in the form could not be seen: the 不可範囲's reason where it is, else the first offered."""
@@ -358,6 +360,7 @@ class FormPart:
         self.object_input.setText(values.object)
         self._object_said = values.object.strip()
         self.kind_input.setText(values.kind)
+        self._restore_kind_candidates(values.candidates)
         self.activity_input.setText(values.activity)
         self.note_input.setText(values.note)
         self._fill_confidence(values.confidence)
@@ -455,6 +458,9 @@ class FormPart:
         return kind_level_rows(self.book.taxonomy(), self.kind_input.text(), scope.keeps_class if scope is not None else None)
 
     def choose_kind(self, path: list[str]) -> None:
+        if self.form_cands and kind_of(path) == self._cands_kind:
+            # Back up to the candidates' class (its pressed button below it clicked): the levels show it, the candidates stay.
+            self._cands_view = kind_of(path)
         self.kind_input.setText(kind_of(path))
         self._kind_changed()
         self._settle_held()
@@ -471,9 +477,12 @@ class FormPart:
             self.kind_path_box.hide()
             return
         taxa = self.book.taxonomy()
+        # The levels of the kind, or while there are candidates of the class clicked last (kind_candidates.py).
+        view = self._kind_view()
         path = path_of(self.kind_input.text())
         scope = self._render_org_filter(taxa)
-        self.kind_levels.render(taxa, self.kind_input.text(), only=scope.keeps_class if scope is not None else None)
+        self.kind_levels.render(taxa, view, only=scope.keeps_class if scope is not None else None)
+        kind_path, path = path, path_of(view)
         label = name_label_of(taxa, path)
         if not path:
             # No 大分類 chosen (cleared after an individual, tsudo 2026-12-02: 「大分類を選択外すと、個体がすべて列挙される」):
@@ -488,7 +497,7 @@ class FormPart:
             chips = QWidget()
             flow = FlowLayout(chips)
             for at, m in members[:MEMBER_CHIPS_MAX]:
-                b = self._chip_button(m, self._member_tip(taxa, path, at, m), lambda m=m: self._pick_member(m))
+                b = self._chip_button(m, self._member_tip(taxa, path, at, m), lambda m=m, at=list(at): self._pick_member(m, at))
                 flow.addWidget(b)
                 self._member_chips.append((m, b))
             rest = members[MEMBER_CHIPS_MAX:]
@@ -502,8 +511,12 @@ class FormPart:
             self._member_rows = (taxa, path, label, members)
             self._mark_member()
             self.kind_levels.add_row(label or "個体", chips)
+        self._mark_kind_candidates(self._member_chips)
+        self._render_kind_candidates()
         self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
+        label = name_label_of(taxa, kind_path)
         self.object_label.setText(f"モノ（{label}）" if label else "モノ")
+        path = kind_path
         self._render_specs(taxa, path)
         self._render_measure()
         self._render_parts()
@@ -518,8 +531,11 @@ class FormPart:
             tip += "\n" + "・".join(f"{k} {v}" for k, v in list(own.items())[:6])
         return tip
 
-    def _pick_member(self, name: str) -> None:
-        """An individual chosen (its button, or 「ほか n ▾」's list): its name in 「モノ」, its class as the kind."""
+    def _pick_member(self, name: str, at: Optional[list] = None) -> None:
+        """An individual chosen (its button, or 「ほか n ▾」's list): its name in 「モノ」, its class as the kind; a candidate
+        while picking them (Ctrl held, 「候補」 pressed)."""
+        if self.member_candidate(name, at):
+            return
         self.object_input.setText(name)
         self._object_typed(chosen=True)
 
@@ -754,10 +770,22 @@ class FormPart:
             return
         self.size_layout.addWidget(QLabel(self.tr("長さから:")))
         kind = kind_of(path_of(self.kind_input.text()))
+        said = {c.key() for c in self.form_cands}
         for c in self.size_offered:
-            chosen = kind == c.kind and (c.member == name if c.member else True)
-            self.size_layout.addWidget(self._chip_button(size_candidate_text(c), self._size_tip(c, length, width),
+            chosen = kind == c.kind and (c.member == name if c.member else True) and not said
+            text = size_candidate_text(c)
+            if KindCandidate(c.kind, member=c.member or "").key() in said:
+                text = "？" + text
+            self.size_layout.addWidget(self._chip_button(text, self._size_tip(c, length, width),
                                                          lambda c=c: self.pick_size_candidate(c), chosen))
+        if len(self.size_offered) > 1 and self.book.keeps_candidates():
+            # 候補の種別 (2026-12-10): A か B か分からないとき, all of them at once.
+            every = QToolButton()
+            every.setObjectName("obsSizeAllCandidates")
+            every.setText(self.tr("すべて候補に"))
+            every.setToolTip(self.tr("長さからの候補をすべて「候補の種別」にする（種別は共通の上の分類）"))
+            every.clicked.connect(lambda _on=False: self.all_size_candidates())
+            self.size_layout.addWidget(every)
         self.size_box.show()
 
     def _size_tip(self, c, length: float, width: Optional[float]) -> str:
@@ -771,7 +799,11 @@ class FormPart:
         return "\n".join(lines)
 
     def pick_size_candidate(self, c) -> None:
-        """A 長さからの候補 chosen: the record's kind is its class (an individual's name goes to 「モノ」 too)."""
+        """A 長さからの候補 chosen: the record's kind is its class (an individual's name goes to 「モノ」 too); while picking
+        候補の種別, it added to them or taken off."""
+        if self.picking_candidates():
+            self.toggle_kind_candidate(c.kind, c.member or "")
+            return
         if c.member:
             self.object_input.setText(c.member)
         self.kind_input.setText(c.kind)

@@ -21,6 +21,7 @@ from ..gpkg import AREAS, OBSERVATIONS, PHOTOS, TAXONOMY, GeoPackage, datetime_m
 from ..together import read_together
 from ..util import is_number, js_string, ms_of
 from .ai_origin import AREA_ROLES, RECORD_ROLES, origin_values, read_origin
+from .candidates import candidates_json, candidates_of
 from .areas import AreaStoreConfig, ObsArea, used
 from .class_ids import ClassMark
 from .flows import now_ms, time_key
@@ -131,6 +132,12 @@ def building_supported(store: Any) -> bool:
     return bool(can()) if callable(can) else False
 
 
+def candidates_supported(store: Any) -> bool:
+    """Whether a store keeps 候補の種別 (KIND_CANDIDATES, 2026-12-10): a local one does; an Esri one once its layer was read with it."""
+    can = getattr(store, "keeps_candidates", None) if store is not None else None
+    return bool(can()) if callable(can) else False
+
+
 def _quantity_of(v: Any) -> Optional[int]:
     """QUANTITY as read: 2 or more, else None (empty, 1, or not a number: one thing)."""
     return kept_quantity(_number_of(v))
@@ -206,6 +213,7 @@ class LocalObservationStore:
                 ai=_local_origin(r, RECORD_ROLES), building_id=r.get("BUILDING_ID") or "",
                 class_id=r.get("CLASS_ID") or "", member_id=r.get("MEMBER_ID") or "", parts=values_of(r.get("PARTS") or ""),
                 read_kind=r.get("READ_KIND") or "", review_state=r.get("REVIEW_STATE") or "",
+                candidates=candidates_of(r.get("KIND_CANDIDATES") or ""),
             ))
         return out
 
@@ -217,6 +225,7 @@ class LocalObservationStore:
             "PIXEL_X": o.pixel_x, "PIXEL_Y": o.pixel_y, "IMAGE_FILE": o.image_file or None, "SATELLITE": o.satellite or None,
             "QUANTITY": o.quantity, "BUILDING_ID": o.building_id or None, "CLASS_ID": o.class_id or None, "MEMBER_ID": o.member_id or None,
             "READ_KIND": o.read_kind or None, "REVIEW_STATE": o.review_state or None,
+            "KIND_CANDIDATES": candidates_json(o.candidates) or None,
             "PARTS": values_json(o.parts) if o.parts else None, "NOTE": o.note, "OBSERVER": o.recorded_by, "UPDATED_BY": o.updated_by, "CREATED_AT": datetime_text(o.created_at),
             "UPDATED_AT": datetime_text(o.updated_at), "DELETED_AT": datetime_text(o.deleted_at), "geom": encode_point(o.lon, o.lat),
             **_local_origin_values(o.ai, RECORD_ROLES),
@@ -242,6 +251,9 @@ class LocalObservationStore:
     def keeps_class_ids(self) -> bool:
         return True
 
+    def keeps_candidates(self) -> bool:
+        return True
+
     def keeps_parts(self) -> bool:
         return True
 
@@ -252,13 +264,13 @@ class LocalObservationStore:
         """Every record's kind, 分類 ID, モノの名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
         query = RecordQuery(kinds=tuple(kinds))
         wanted = set(ids)
-        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.load()
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in self.load()
                 if (not kinds or query.matches(o) or (o.class_id and o.class_id in wanted))]
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
         """Sets some records' kind, 分類 ID and 個体 ID ({record id: {kind, class_id, member_id}}, those given), nothing else
         (not their 修正日時: tidying the classification's names); the ids done."""
-        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND"}
+        names = {"kind": "KIND", "class_id": "CLASS_ID", "member_id": "MEMBER_ID", "read_kind": "READ_KIND", "candidates": "KIND_CANDIDATES"}
         self.gpkg.upsert(OBSERVATIONS, [{"OBS_ID": rid, **{names[k]: (v or None) if k != "kind" else v for k, v in c.items()}}
                                         for rid, c in changes.items()])
         return set(changes)
@@ -805,7 +817,8 @@ class EsriObservationStore:
             f["present"]: None if o.unseen else o.present, f["note"]: o.note, f["length"]: o.length, f["heading"]: o.heading, f["width"]: o.width,
             f["pixelX"]: o.pixel_x, f["pixelY"]: o.pixel_y, f["imageFile"]: o.image_file or None, f["satellite"]: o.satellite or None,
             f["quantity"]: o.quantity, f["buildingId"]: o.building_id or None, f["classId"]: o.class_id or None,
-            f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["reviewState"]: o.review_state or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
+            f["memberId"]: o.member_id or None, f["readKind"]: o.read_kind or None, f["reviewState"]: o.review_state or None,
+            f["candidates"]: candidates_json(o.candidates) or None, f["confidence"]: o.confidence or "", f["recordedBy"]: o.recorded_by or "", f["updatedBy"]: o.updated_by or "",
             f["created"]: o.created_at, f["updated"]: o.updated_at, f["deleted"]: o.deleted_at, f["unseen"]: o.unseen or None,
             **origin_values(o.ai, f, RECORD_ROLES),
         }
@@ -837,6 +850,10 @@ class EsriObservationStore:
         """Whether the layer (as read) has the 分類 ID attribute (CLASS_ID, 2026-12-01)."""
         return self._layer.has(self.config.fields["classId"])
 
+    def keeps_candidates(self) -> bool:
+        """Whether the layer (as read) has the 候補の種別 attribute (KIND_CANDIDATES, 2026-12-10)."""
+        return self._layer.has(self.config.fields["candidates"])
+
     def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
         """
         Every record's kind, 分類 ID, モノの名前 and 個体 ID (only those
@@ -848,7 +865,8 @@ class EsriObservationStore:
         base = [f"({self.config.where})"] if self.config.where else []
         if kinds:
             base.append(kind_condition(f, kinds, ids if f["classId"] in types else ()))
-        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], oid) if n in types or n == oid]
+        names = [n for n in (f["id"], f["kind"], f["classId"], f["objectName"], f["memberId"], f["readKind"], f["candidates"], oid)
+                 if n in types or n == oid]
         out = []
         for feature in self.client.query_all(self.config.url, " AND ".join(base) or "1=1", self.token, out_fields=",".join(names),
                                              geometry=False, limit=5_000_000):
@@ -859,7 +877,7 @@ class EsriObservationStore:
             if is_number(a.get(oid)):
                 self.oids[record_id] = int(a[oid])
             out.append(ClassMark(record_id, _text(a.get(f["kind"])), _text(a.get(f["classId"])).strip(), _text(a.get(f["objectName"])),
-                                 _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip()))
+                                 _text(a.get(f["memberId"])).strip(), _text(a.get(f["readKind"])).strip(), _text(a.get(f["candidates"]))))
         return out
 
     def relabel(self, changes: dict[str, dict[str, str]]) -> set[str]:
@@ -872,7 +890,7 @@ class EsriObservationStore:
         types, oid = self._layer.ready()
         f = self.config.fields
         names = {"kind": f["kind"], "class_id": f["classId"], "member_id": f["memberId"], "read_kind": f["readKind"],
-                 "review_state": f["reviewState"]}
+                 "review_state": f["reviewState"], "candidates": f["candidates"]}
         rows, ids = [], []
         for rid, c in changes.items():
             if rid not in self.oids:
@@ -940,6 +958,7 @@ class EsriObservationStore:
             ai=read_origin(a.get, f, RECORD_ROLES, _text, _number_of, ms_of), building_id=_text(a.get(f["buildingId"])),
             class_id=_text(a.get(f["classId"])).strip(), member_id=_text(a.get(f["memberId"])).strip(),
             read_kind=_text(a.get(f["readKind"])).strip(), review_state=_text(a.get(f["reviewState"])).strip(),
+            candidates=candidates_of(_text(a.get(f["candidates"]))),
         )
 
     def as_kept(self, records: list[Observation]) -> list[Observation]:
@@ -959,6 +978,7 @@ class EsriObservationStore:
             ("pixelY", "pixel_y", None), ("imageFile", "image_file", ""), ("satellite", "satellite", ""), ("quantity", "quantity", None),
             ("confidence", "confidence", ""), ("aiSource", "ai", None), ("buildingId", "building_id", ""), ("classId", "class_id", ""),
             ("memberId", "member_id", ""), ("readKind", "read_kind", ""), ("reviewState", "review_state", ""),
+            ("candidates", "candidates", ()),
         ) if f[role] not in types}
         if self.parts is None:
             blank["parts"] = ()

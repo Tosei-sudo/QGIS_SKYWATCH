@@ -1,6 +1,6 @@
 # ArcGIS ダッシュボード（撮像計画・観測結果・地名）の構成とビュー
 
-ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 4 つ・地名系 3 つ）と、そのためのビュー 15 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。2026-12-01 に観測記録の可動部（クレーンのブームなど）の O4 と `VW_OBS_PART` を足した（tsudo「第二段階と最後まで進んで」）。2026-12-03 に、地図・リスト・表の色と古さの透明度をビューの列にした（tsudo「透明度とか色を属性から接続して公開すれば変えられるじゃん？そのための属性をビューに追加してもいいかな」。[色・透明度の列](#色透明度の列)）。2026-12-06 に、地名ごとに「この地名の中・ほかの地名の中・地名なし」の数を分類ごとに並べる `VW_NAMED_AREA_INOUT` と N2 の表を足した（利用者の「観測記録の関心地域の内外の数量を分類ごとに見たい」に、tsudo「NAMED_AREA_OBJECTID内の数、そのほかのNAMED_AREA_OBJECTID内の数、NAMED_AREA_OBJECTIDがNULLの数の３列」「1画像、1NAMED_AREA、1種別で1行」。[地名の中と外を分類ごとに数える](#地名の中と外を分類ごとに数える)）。
+ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを見るためのお試しの構成案（撮像計画系 4 つ・観測結果系 4 つ・地名系 3 つ）と、そのためのビュー 16 本（`tools/arcgis/dashboard_views_oracle.sql`、Oracle・ST_Geometry）。ダッシュボードだけでは数えられないもの（依頼単位の件数・モノごとの最新・年間上限の残り・定点の未撮像日数・地名ごとの平常との差など）をビューで補う。2026-11-18 に tsudo の依頼（「何種類かお試しで ArcGIS ダッシュボードを作りたい。撮像計画系と観測結果系」）で作り、同じ日に観測記録の `NAMED_AREA_OBJECTID` を軸にした地名系を足した（「せっかく NAMED_AREA_OBJECTID があるので、これを活用したダッシュボードも欲しい」）。2026-12-01 に観測記録の可動部（クレーンのブームなど）の O4 と `VW_OBS_PART` を足した（tsudo「第二段階と最後まで進んで」）。2026-12-03 に、地図・リスト・表の色と古さの透明度をビューの列にした（tsudo「透明度とか色を属性から接続して公開すれば変えられるじゃん？そのための属性をビューに追加してもいいかな」。[色・透明度の列](#色透明度の列)）。2026-12-06 に、地名ごとに「この地名の中・ほかの地名の中・地名なし」の数を分類ごとに並べる `VW_NAMED_AREA_INOUT` と N2 の表を足した（利用者の「観測記録の関心地域の内外の数量を分類ごとに見たい」に、tsudo「NAMED_AREA_OBJECTID内の数、そのほかのNAMED_AREA_OBJECTID内の数、NAMED_AREA_OBJECTIDがNULLの数の３列」「1画像、1NAMED_AREA、1種別で1行」。[地名の中と外を分類ごとに数える](#地名の中と外を分類ごとに数える)）。2026-12-10 に、「A か B」と判読した記録の候補の種別を `VW_OBS_RECORD` の列と `VW_OBS_CANDIDATE` で見られるようにした（[候補の種別](#候補の種別)）。
 
 | 系 | ダッシュボード | 主な読者 | 答える問い | 読むもの |
 | --- | --- | --- | --- | --- |
@@ -250,6 +250,15 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 - `VW_OBS_THING`・`VW_NAMED_AREA_*` は状態で絞らない（モノの最後の記録・地名の件数は作業中の記録も数える）
 - 作り直し: `TBL_OBSERVATION` に `REVIEW_STATE` を足してから（`create_tables.py` をもう一度実行）。列が増えるのは `VW_OBS_RECORD` だけなので、[組織の列の手順](#本番での適用手順ビューの作り直し)と同じく、このビューを消して作り直し、ジオデータベースに登録し直す（ほかのビューは流し直すだけ）
 
+## 候補の種別
+
+2026-12-10（[候補の種別](features/observations.md#候補の種別a-か-b-か分からないとき)）: 判読で種別を 1 つに決めきれず「A か B」と記録したときの候補（`TBL_OBSERVATION.KIND_CANDIDATES`、2〜5 個の分類か個体の JSON）。記録の種別（`KIND`）は候補の共通の上位なので、分類ごとの数・地名系のビューはその上位で 1 件として数える（候補で二重に数えない）。
+
+- `VW_OBS_RECORD` の列: `CANDIDATES_TEXT`（候補の名前を「・」でつないだもの。個体はその名前、分類はいちばん下の名前）、`CANDIDATE_COUNT`（候補の数。候補のない記録は 0）、`CANDIDATE_STATE`（**未決着**: 種別がまだ候補の上、**決着**: 同定で種別がどれかの候補かその下になった、**候補外**: 同定で候補にない種別になった。候補のない記録は空）。決め方はプラグインの `core/obs/candidates.py` の `candidate_state` と同じ
+- `VW_OBS_CANDIDATE`: 候補 1 つ = 1 行。「あさぎり型の可能性がある記録」はカテゴリ `CANDIDATE_NAME`（か `CANDIDATE_KIND`）で数え、「まだ決まっていない候補」は `CANDIDATE_STATE` = 未決着 で絞る。`IS_ANSWER` = 1 は同定でその候補に決まった行。候補をまたいで足すと同じ記録を二重に数えるので、候補 1 つに絞るか、記録の数は `VW_OBS_RECORD` で数える
+- 候補の分類は分類 ID（`CLASS_ID`）で `TBL_TAXONOMY` の今のパスを引く（分類の名前を変えても合う。分類 ID のない候補は書いてあるパス）
+- 作り直し: `TBL_OBSERVATION` に `KIND_CANDIDATES` を足してから（`create_tables.py` をもう一度実行し、観測記録のサービスを公開し直す）。`VW_OBS_RECORD` は列が増えるので消して作り直し、ジオデータベースに登録し直す。`VW_OBS_CANDIDATE` は新しく作る（ほかのビューは流し直すだけ）
+
 ## 組織の列を足す
 
 2026-12-02 tsudo:「OBS_Record のビューに、所属組織の列がほしい」。`VW_OBS_RECORD` に記録の組織、`VW_OBS_THING` に最後の記録の組織の列を足した（組織台帳: [docs/features/organizations.md](features/organizations.md)）。2026-12-03 tsudo:「個体IDが空で、分類ID？だけのときに組織が出ない？」→ 確認カードで「分類を 4 段目に足す」。フォームの「組織」とビューの両方に分類の段を足した。
@@ -303,7 +312,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_PLAN_QUOTA_USAGE` | 年間上限の行（今年度） | なし | `TBL_IMAGING_QUOTA`・`VW_PLAN_SHOT` | `CONSUMED`・`PENDING_SCENES`・`REMAINING`・`USED_PCT`・`YEAR_PCT`・`PACE`・`RUNS_OUT_DATE`・`QUOTA_STATE` | P3 |
 | `VW_PLAN_QUOTA_MONTH` | 年間上限 × 今年度の月 | なし | `VW_PLAN_QUOTA_USAGE`・`VW_PLAN_SHOT` | `USED_SCENES`・`CUM_CONSUMED`（累計）・`PACE_LINE` | P3 |
 | `VW_PLAN_FIXED_POINT` | 有効な定点の依頼 | ポリゴン | `TBL_IMAGING_REQUEST`・`VW_PLAN_HISTORY`・`TBL_REQUEST_GROUP` | `LAST_CAPTURED_DATE`・`EVERY_DAYS`・`LATE_TURNS`・`GAP_CLASS`・直近 30 日の日数・`TOP_GROUP` | P4 |
-| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかの判読システムから取り込んだ記録は「外部判読」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`REVIEW_STATE`・`REVIEW_LABEL`（確認の状態。空なら「確認済み」）・`SUBMITTED`（作業中は 0）・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類） | O1・O2・O3・N1・N2・N3 |
+| `VW_OBS_RECORD` | 削除していない観測記録 | ポイント | `TBL_OBSERVATION`・`TBL_NAMED_AREA`・`TBL_ORG_LINK`・`TBL_ORGANIZATION`・`TBL_TAXONOMY` | `ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_AT`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO`・`PLACE_LABEL`・`PLACE_STATE`・`UNSEEN_REASON`・`LOOKED`・`SATELLITE`・`SATELLITE_LABEL`（空なら「（衛星不明）」）・`QUANTITY`（見えたモノの数。空は 1、消失・不可は 0）・`SOURCE`・`SOURCE_LABEL`（AI から取り込んだ記録は「AI検出」「外部AI」、ほかの判読システムから取り込んだ記録は「外部判読」、ほかは「人」）・`AI_LAYER`・`AI_RESULT_ID`・`AI_SCORE`・`AI_MODEL`・`AI_DETECTED_AT`・`AI_CONTINUATION`・`REVIEW_STATE`・`REVIEW_LABEL`（確認の状態。空なら「確認済み」）・`SUBMITTED`（作業中は 0）・`ORG_ID`・`ORG_NAME`・`ORG_LABEL`（記録の組織。空なら「（組織なし）」）・`ROOT_ORG_LABEL`（そのいちばん上の組織）・`ORG_FROM`（記録・モノ・個体・分類）・`CANDIDATES_TEXT`・`CANDIDATE_COUNT`・`CANDIDATE_STATE`（候補の種別。[候補の種別](#候補の種別)） | O1・O2・O3・N1・N2・N3 |
 | `VW_OBS_THING` | モノ（`OBJECT_ID`） | ポイント（最後の記録） | `VW_OBS_RECORD` | `THING_NAME`・`LAST_SEEN_AT`・`FIRST_SEEN_AT`・`SEEN_COUNT`・`IMAGE_COUNT`・`IN_LAST_MONTH`・`AGE_CLASS`・`LAST_NAMED_AREA_OBJECTID`・`LAST_UNSEEN_AT`・`LAST_UNSEEN_REASON`・`UNSEEN_COUNT`・`LAST_QUANTITY`・`MAX_QUANTITY`・`LAST_ORG_ID`・`LAST_ORG_NAME`・`LAST_ORG_LABEL`・`LAST_ROOT_ORG_LABEL`（最後の記録の組織） | O1 |
 | `VW_OBS_IMAGE_WORK` | 分担の 1 行 | なし | `TBL_ASSIGNMENT`・`VW_OBS_RECORD`・`TBL_OBSERVATION_AREA` | `MY_RECORDS`・`IMAGE_RECORDS`・`UNSEEN_AREAS`・`SATELLITE`（その画像の記録・不可範囲の衛星名）・`HOURS`・`DONE_EMPTY` | O3 |
 | `VW_ALERT_LOG` | 通報記録の 1 行 | なし | `TBL_ALERT_LOG`・`VW_OBS_RECORD` | 通報した記録の地名・モノ・分類、`REPORTED_DATE`・`DAYS_AGO`・`MANUAL_LABEL` | N2 |
@@ -312,16 +321,17 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
 | `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（モノの前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`IS_LATEST`、記録のモノ・分類・見た日時・地名 | O4 |
 | `VW_NAMED_AREA_INOUT` | 画像 × 地名（記録の `NAMED_AREA_OBJECTID`）× 種別 | なし | `VW_OBS_RECORD`・`TBL_NAMED_AREA` | `THIS_AREA_RECORDS`・`OTHER_AREA_RECORDS`・`NO_AREA_RECORDS`・`ALL_RECORDS`（この地名の中・ほかの地名の中・地名なし・全体の件数）と、同じ 4 つの数量の合計（`…_QUANTITY`）、`PLACE_LABEL`・`AREA_USE`・`ACTIVE`・`IMAGE_ID`・`IMAGE_NAME`・`IMAGE_TIME`・`SATELLITE_LABEL`・`ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO` | N2 |
+| `VW_OBS_CANDIDATE` | 削除していない記録の候補の種別の 1 つ | なし（テーブル） | `TBL_OBSERVATION`・`TBL_TAXONOMY`・`VW_OBS_RECORD` | `CANDIDATE_NO`・`CANDIDATE_KIND`（候補の分類の今のパス）・`CANDIDATE_CLASS_ID`・`CANDIDATE_MEMBER`・`CANDIDATE_NAME`・`IS_ANSWER`（同定でこの候補に決まったら 1）・`CANDIDATE_STATE`、記録のモノ・分類・画像・見た日時・地名・確認の状態 | （まだ構成案なし） |
 
 色・透明度の列（`PLAN_COLOR`・`QUOTA_COLOR`・`GAP_COLOR`・`PLACE_COLOR`・`FADE_PCT`・`AGE_COLOR`・`TREND_COLOR`・`STATE_COLOR`）は上の表に入れず、[色・透明度の列](#色透明度の列)の表にまとめた。
 
 作りの決まり:
 
-- 形状のあるビューは、形状と同じテーブルの `OBJECTID` をそのまま使う（ArcGIS の決まり）。形状のないビューも元の行の `OBJECTID` から作るので、重ならず、データが増えても変わらない。`VW_NAMED_AREA_INOUT` だけは行の通し番号（元の行の `OBJECTID` からは 32 ビットに収まる重ならない番号を作れないため）で、記録が増えると変わる。集計には使わないので、ダッシュボードの表示は変わらない
+- 形状のあるビューは、形状と同じテーブルの `OBJECTID` をそのまま使う（ArcGIS の決まり）。形状のないビューも元の行の `OBJECTID` から作るので、重ならず、データが増えても変わらない。`VW_NAMED_AREA_INOUT` だけは行の通し番号（元の行の `OBJECTID` からは 32 ビットに収まる重ならない番号を作れないため）で、記録が増えると変わる。集計には使わないので、ダッシュボードの表示は変わらない。`VW_OBS_CANDIDATE` は記録の `OBJECTID` × 10 + 候補の順（記録の `OBJECTID` が 2 億を超えるまで 32 ビットに収まる）
 - 状態の決め方はプラグインのコードに合わせる（撮像予定は `core/request/store.py` の `state_of`、年間上限は `core/request/quota.py` の `shot_state`・`usage_of`、見た日時は `core/obs/flows.py` の `time_key`）。プラグインの決め方を変えたら、ビューも合わせる
 - 色は `'#rrggbb'` の文字で、プラグインの画面と同じ色はプラグインのコードに合わせる（撮像予定ドックの `STATE_COLORS`、可動部の `color_of`、地名の `area_color`）。テストがプラグインの色と照合する
 - 文字の列は Oracle のジオデータベースの既定で NVARCHAR2 なので、文字の定数と混ぜる CASE・LISTAGG では `TO_CHAR` で揃える（ORA-12704 を避けるため。データベースの文字コードが AL32UTF8 の前提）
-- テスト（`mikage/tests/test_dashboard_views.py`）: ビューの順・名前・`OBJECTID` と形状の決まりを確かめ、sqlglot があれば 15 本を Oracle の構文で解析して、読む列がすべて `tools/arcgis/mikage_schema.py`（README のテーブル定義）か先に作ったビューにあることを照合する。プラグインの属性が変わったときの食い違いはここで分かる。本物の Oracle での実行はまだ（2026-11-18）
+- テスト（`mikage/tests/test_dashboard_views.py`）: ビューの順・名前・`OBJECTID` と形状の決まりを確かめ、sqlglot があれば 16 本を Oracle の構文で解析して、読む列がすべて `tools/arcgis/mikage_schema.py`（README のテーブル定義）か先に作ったビューにあることを照合する。プラグインの属性が変わったときの食い違いはここで分かる。本物の Oracle での実行はまだ（2026-11-18）
 
 ## 色・透明度の列
 

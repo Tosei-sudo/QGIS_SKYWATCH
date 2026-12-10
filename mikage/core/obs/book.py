@@ -20,6 +20,9 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 from .ai_origin import AiOrigin, of_layer_run
 from .areas import ObsArea, area_contains, area_label, covering_areas, new_area_id
+from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidates_of, common_kind, kept_candidates
+from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
+from .candidates import with_ids as candidates_with_ids
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
@@ -40,7 +43,7 @@ from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
 from .size_match import SizeCandidate, size_candidates
 from .stores import (
-    AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, parts_supported, quantity_supported,
+    AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
     satellite_supported, unseen_supported,
 )
 from .taxonomy import (
@@ -194,6 +197,9 @@ class FormValues:
     #: (no parts shown: a record changed keeps its own, a new one has none). A record's values of parts its class no
     #: longer has are kept as they are.
     parts: str = ""
+    #: 候補の種別 (core/obs/candidates.py): the candidates the form says (a JSON list; "[]" none: one kind); '' not said (a
+    #: record changed keeps its own while its kind stays, a new one has none). Said, the kind is their common class.
+    candidates: str = ""
 
 
 
@@ -261,7 +267,8 @@ def _values_of(o: Observation) -> FormValues:
     """What the form would say of a record (a draft of one not made in the form)."""
     return FormValues(object=o.object_name, kind=o.kind, activity=o.activity, note=o.note, confidence=o.confidence,
                       length=_text(o.length), heading=_text(o.heading), width=_text(o.width), quantity=_text(o.quantity),
-                      building=o.building_id, parts=values_json(o.parts) if o.parts else "")
+                      building=o.building_id, parts=values_json(o.parts) if o.parts else "",
+                      candidates=candidates_json(o.candidates) if o.candidates else "")
 
 
 @dataclass
@@ -423,7 +430,7 @@ class ObservationBook(ReviewFlowPart):
         old paths made the classes' now) as soon as read, quietly (「記録の種別をそろえる」 without asking: the person's own records)."""
         if self.scoped or not self.class_ids_kept or not callable(getattr(self.store, "relabel", None)):
             return
-        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in records],
+        plan = plan_sync([ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in records],
                          self._taxonomy, self.known_fields(), self._kept_member_ids())
         if plan.changed:
             self.sync_classes(plan, quiet=True)
@@ -1055,6 +1062,10 @@ class ObservationBook(ReviewFlowPart):
         """Whether the store keeps the records' 可動部 (a local one does; an Esri one with its table of parts set)."""
         return parts_supported(self.store)
 
+    def keeps_candidates(self) -> bool:
+        """Whether the store keeps 候補の種別 (its layer has KIND_CANDIDATES: a local one does; an Esri one once read, 2026-12-10)."""
+        return candidates_supported(self.store)
+
     def plan_for(self, kind: str) -> Optional[Plan]:
         """The plan (平面図) of a kind's things: its class's, else the nearest class's above it; None when none has one."""
         return plan_at(self.taxonomy(), path_of(kind))[0] if (kind or "").strip() else None
@@ -1325,6 +1336,19 @@ class ObservationBook(ReviewFlowPart):
         path = path_of(kind)
         return path[-1] if path else "モノ"
 
+    @staticmethod
+    def _form_candidates(said: str, kind: str, editing: Optional[Observation]) -> tuple[KindCandidate, ...]:
+        """
+        A record's 候補の種別 as the form says them (FormValues.candidates): 2 or more under one 大分類 (kept_candidates),
+        at most CANDIDATES_MAX; none for one. Not said: a record changed keeps its own while its kind stays (another
+        kind chosen is one kind read), a new one has none.
+        """
+        if not (said or "").strip():
+            if editing is None or not editing.candidates or kind != editing.kind:
+                return ()
+            return editing.candidates
+        return kept_candidates(candidates_of(said))[:CANDIDATES_MAX]
+
     def record_from(self, image: ObservedImage, lon: float, lat: float, editing: Optional[Observation], source: Optional[Observation],
                     values: FormValues, present: bool, unseen: str = "", ask: bool = True) -> Observation:
         """
@@ -1359,6 +1383,11 @@ class ObservationBook(ReviewFlowPart):
         confidence = (values.confidence or "").strip()
         said = (values.building or "").strip()
         building = "" if said == NO_BUILDING else said or (editing.building_id if editing is not None else source.building_id if source else "")
+        candidates = self._form_candidates(values.candidates, kind, editing)
+        if candidates:
+            # 候補の種別: the record is of their common class (counted, trained and offered as that).
+            kind = common_kind(candidates)
+        measure["candidates"] = candidates
         measure["parts"] = self._form_parts(values.parts, kind, editing)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.
@@ -1721,8 +1750,9 @@ class ObservationBook(ReviewFlowPart):
     def add(self, lon: float, lat: float, image: Optional[str] = None, object: str = "", kind: Optional[str] = None,
             activity: Optional[str] = None, confidence: Optional[str] = None, note: str = "", present: bool = True,
             length: Optional[float] = None, heading: Optional[float] = None, width: Optional[float] = None,
-            quantity: Optional[int] = None) -> Optional[Observation]:
-        """Records a new observation (as the form does) on this image or the one of `image` (its id); `quantity`: 数量 (None: one thing)."""
+            quantity: Optional[int] = None, candidates: Sequence[Any] = ()) -> Optional[Observation]:
+        """Records a new observation (as the form does) on this image or the one of `image` (its id); `quantity`: 数量 (None: one thing);
+        `candidates`: 候補の種別 (kinds, KindCandidates or {kind, member}: the kind is then their common class)."""
         info = self._image(image)
         if info is None:
             return None
@@ -1730,7 +1760,8 @@ class ObservationBook(ReviewFlowPart):
                             activity=self.last.activity if activity is None else activity,
                             confidence=self.last.confidence if confidence is None else confidence, note=note,
                             length="" if length is None else str(length), heading="" if heading is None else str(heading),
-                            width="" if width is None else str(width), quantity="" if quantity is None else str(quantity))
+                            width="" if width is None else str(width), quantity="" if quantity is None else str(quantity),
+                            candidates=candidates_json(candidates_of(list(candidates))) if candidates else "")
         record = self.record_from(info, lon, lat, None, None, values, present)
         saved = self._save_records([record], f"{record.object_name} を記録")
         return saved[0] if saved else None
@@ -1847,9 +1878,11 @@ class ObservationBook(ReviewFlowPart):
         for o in targets:
             values: dict[str, Any] = {}
             if new_kind is not None and new_kind != o.kind:
-                # As read (the 判読 put right): its 判読の種別 too.
+                # As read (the 判読 put right): its 判読の種別 too, and one kind read (候補の種別 taken off).
                 values["kind"] = new_kind
                 values["read_kind"] = new_kind
+                if o.candidates:
+                    values["candidates"] = ()
             if activity is not None and o.present and activity.strip() != o.activity:
                 values["activity"] = activity.strip()
             elif activity is not None and not o.present:
@@ -2448,13 +2481,15 @@ class ObservationBook(ReviewFlowPart):
 
     def _resolved(self, records: list[Observation]) -> list[Observation]:
         """Records read: one kept with a path no longer any class's read as its 分類 ID's class now (ClassIndex.kind)."""
-        if not any(o.class_id for o in records):
+        if not any(o.class_id or o.candidates for o in records):
             return records
         index = self._class_index()[0]
         out = []
         for o in records:
             kind = index.kind(o.kind, o.class_id) if o.class_id else o.kind
-            out.append(o if kind == o.kind else replace(o, kind=kind))
+            # 候補の種別: their classes' paths now too (kept with their 分類 IDs).
+            candidates = resolved_candidates(o.candidates, index.kind) if o.candidates else o.candidates
+            out.append(o if kind == o.kind and candidates == o.candidates else replace(o, kind=kind, candidates=candidates))
         return out
 
     def _classed(self, rows: list[Observation]) -> list[Observation]:
@@ -2475,7 +2510,12 @@ class ObservationBook(ReviewFlowPart):
         for o in rows:
             class_id = index.class_id(o.kind)
             member_id = members.find(o.object_name, o.kind, o.member_id, keep=before.get(o.id) == o.object_name)
-            out.append(o if (class_id, member_id) == (o.class_id, o.member_id) else replace(o, class_id=class_id, member_id=member_id))
+            # 候補の種別: each with its class's 分類 ID (and an individual's 個体 ID), as the record's own.
+            candidates = candidates_with_ids(o.candidates, index.class_id, lambda c: members.find(c.member, c.kind, c.member_id)) \
+                if o.candidates else o.candidates
+            if (class_id, member_id, candidates) != (o.class_id, o.member_id, o.candidates):
+                o = replace(o, class_id=class_id, member_id=member_id, candidates=candidates)
+            out.append(o)
         return out
 
     def _apply_record_changes(self, changes: dict[str, dict[str, str]]) -> None:
@@ -2504,7 +2544,7 @@ class ObservationBook(ReviewFlowPart):
         records_of = getattr(self.store, "class_marks", None)
         if records_of is not None:
             return records_of()
-        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind) for o in self.records]
+        return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in self.records]
 
     def sync_classes(self, plan: Optional[ClassSync] = None, quiet: bool = False) -> Optional[ClassSync]:
         """
@@ -2653,11 +2693,12 @@ class ObservationBook(ReviewFlowPart):
         if moved and not self._under(path):
             return None
         now = now_ms()
-        # A class renamed (moved): its records' 判読の種別 too (the same thing read, its class's name now).
+        # A class renamed (moved): its records' 判読の種別 and 候補の種別 too (the same thing read, its class's name now).
         records = [replace(o, kind=rewrite(o.kind, path, to) if within(o.kind, path) else o.kind,
                            read_kind=rewrite(o.read_kind, path, to) if o.read_kind and within(o.read_kind, path) else o.read_kind,
-                           updated_at=now)
-                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))] if moved else []
+                           candidates=moved_candidates(o.candidates, path, to), updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))
+                   or any(within(c.kind, path) for c in o.candidates)] if moved else []
         if moved:
             done = f"分類「{kind_of(path)}」を「{kind_of(to)}」に変更（記録 {len(records)} 件）"
         elif reordered:
@@ -2682,9 +2723,12 @@ class ObservationBook(ReviewFlowPart):
             return False
         now = now_ms()
         up = path[:-1]
+        # 候補の種別 under it: the class above (none left when fewer than 2 stay apart: candidates.removed).
         records = [replace(o, kind=kind_of(up) if within(o.kind, path) else o.kind,
-                           read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind, updated_at=now)
-                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))]
+                           read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind,
+                           candidates=removed_candidates(o.candidates, path), updated_at=now)
+                   for o in self.records if within(o.kind, path) or (o.read_kind and within(o.read_kind, path))
+                   or any(within(c.kind, path) for c in o.candidates)]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
         done = f"分類「{kind_of(path)}」を削除{note}"
         return self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, done)
@@ -2906,10 +2950,15 @@ class ObservationBook(ReviewFlowPart):
         if kept:
             done += f"（取り込む前の分類体系の控え: {kept}）"
         now = now_ms()
-        # 判読の種別 follows its class's new name too (2026-12-05).
-        records = [replace(o, kind=plan.moved_kind(o.kind), read_kind=plan.moved_kind(o.read_kind) if o.read_kind else "", updated_at=now)
+        # 判読の種別 and 候補の種別 follow their classes' new names too (2026-12-05, 2026-12-10).
+        def moved_too(o: Observation) -> tuple:
+            return tuple(replace(c, kind=plan.moved_kind(c.kind)) for c in o.candidates)
+
+        records = [replace(o, kind=plan.moved_kind(o.kind), read_kind=plan.moved_kind(o.read_kind) if o.read_kind else "",
+                           candidates=moved_too(o), updated_at=now)
                    for o in self.records
-                   if plan.moved_kind(o.kind) != o.kind or (o.read_kind and plan.moved_kind(o.read_kind) != o.read_kind)]
+                   if plan.moved_kind(o.kind) != o.kind or (o.read_kind and plan.moved_kind(o.read_kind) != o.read_kind)
+                   or moved_too(o) != o.candidates]
         if records:
             done += f"（種別が変わった記録 {len(records)} 件）"
         if not self._save_taxonomy(plan.taxa, records, done):

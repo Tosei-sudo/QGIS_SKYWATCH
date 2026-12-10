@@ -208,6 +208,8 @@ TABLES = (
         F("READ_KIND", "判読の種別", "TEXT", 255, "readKind"),
         # 確認の状態 (2026-12-05 tsudo, 観測記録の品質保証): 作業中・確認待ち・差し戻し・確認済み（空は前からの記録で確認済み扱い）.
         F("REVIEW_STATE", "確認の状態", "TEXT", 20, "reviewState"),
+        # 候補の種別 (2026-12-10 tsudo「候補の種別の方針を決めて」): 「A か B」の候補（JSON）。KIND はその共通の上位.
+        F("KIND_CANDIDATES", "候補の種別", "TEXT", 2000, "candidates"),
         F("CONFIDENCE", "確度", "TEXT", 64, "confidence"),
         F("OBSERVER", "記録者", "TEXT", 255, "recordedBy"),
         F("UPDATED_BY", "更新者名", "TEXT", 255, "updatedBy"),

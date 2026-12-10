@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 
 from .areas import ObsArea, box_ring
 from .book import ObservationBook
+from .candidates import candidate_state
 from .flows import ObjectFlow, living, time_key
 from .geo import js_round
 from ..time_text import parse_time
@@ -48,6 +49,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .areas import area_label
     from .assignments import Assignment, progress_of, progress_text, same_person, STATUSES, update, with_status, work_text
     from .book import FormValues, joined_image, NO_BUILDING, ObservedImage
+    from .candidates import (
+        CANDIDATES_MAX, KindCandidate, OUTSIDE as CANDIDATE_OUTSIDE, SETTLED as CANDIDATE_SETTLED, UNSETTLED as CANDIDATE_UNSETTLED,
+        candidates_json, candidates_of, common_kind, full_text as candidates_full_text, kept_candidates, kind_label,
+        names_text as candidate_names, open_candidates, same_root as same_candidate_root, settled_by, toggled as toggled_candidates,
+    )
     from .csv import csv_file_name, local_time, observations_csv
     from .drafts import KIND, OutboxDrafts
     from .export import (
@@ -190,6 +196,8 @@ def record_out(o: Observation) -> dict[str, Any]:
         "readKind": read_kind_of(o),
         # 可動部 (core/obs/parts.py, 2026-12-01): [{id, name, state, angle, value}], those said (angle: from the thing's front).
         "parts": [p.to_json() for p in o.parts],
+        # 候補の種別 (core/obs/candidates.py, 2026-12-10): [{kind, classId, member, memberId}] and what became of them.
+        "candidates": [c.to_json() for c in o.candidates], "candidateState": candidate_state(o),
         "updatedBy": o.updated_by or "", "createdAt": _iso(o.created_at), "updatedAt": _iso(o.updated_at), "deletedAt": _iso(o.deleted_at),
         # The AI result it was made from (2026-11-27); all empty for a record a person made.
         "aiSource": o.ai.source if o.ai else "", "aiLayer": o.ai.layer if o.ai else "", "aiResultId": o.ai.result_id if o.ai else "",
@@ -638,4 +646,7 @@ __all__ = [
     "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
     "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
     "part_board",
+    "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",
+    "candidates_json", "candidates_of", "common_kind", "candidates_full_text", "kept_candidates", "kind_label", "candidate_names",
+    "open_candidates", "settled_by", "same_candidate_root", "toggled_candidates",
 ]

@@ -91,6 +91,7 @@ from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
 from .parts import PartValue, angle_text, turned, value_text, values_text
 from .reviews import unconfirmed
+from .candidates import candidate_state, open_candidates
 from .taxonomy import kind_of, path_of, within
 
 #: What a field can take (`source`).
@@ -107,6 +108,9 @@ SOURCES = (
     "reviewState", "unconfirmed",
     # 訂正 (tsudo 2026-12-05: 訂正の場合、通報にその趣旨の文言を): the format's `correctionText` for a record changed after it was reported.
     "correction",
+    # 候補の種別 (2026-12-10): the candidates' names while not settled (あさぎり型・むらさめ型), and what became of them;
+    # those that met a rule the kind did not (tsudo 2026-12-10: 「通報も候補で当てる」).
+    "candidates", "candidateState", "candidatesMet",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -115,7 +119,7 @@ ANGLE_SOURCES = ("lat", "lon")
 #: The sources of what took a record's image that need the satellite catalogs' rows (alert_sensors.py).
 KIND_SOURCES = ("sensorKind", "sensorKind.en")
 #: Several names in one value, between them `join` (else ・, or ", " in English).
-LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet")
+LIST_SOURCES = ("area", "rule", "places", "area.en", "places.en", "partsMet", "candidates", "candidatesMet")
 #: What a record is matched to, whose values a field can name (`country.code`, `place.PREF_NAME`):
 #: its country, its place (the smallest named area), all its places, its geofences, the rules it met, its 確度 level,
 #: its satellite's rows of the satellite catalogs (`satellite.name`, `satellite.RESOLUTION`; alert_sensors.py).
@@ -252,7 +256,10 @@ class FileOutput:
 class AlertFormat:
     """One of `alertReports.formats`: how the text is written, and where it goes."""
     name: str
-    fields: list[AlertField] = field(default_factory=lambda: [*(AlertField(source=s) for s in DEFAULT_FIELDS),
+    fields: list[AlertField] = field(default_factory=lambda: [*(AlertField(source=s) for s in DEFAULT_FIELDS[:2]),
+                                                              # 候補の種別 after the kind (their common class), only when not settled.
+                                                              AlertField(source="candidates", prefix="候補: ", omit_empty=True),
+                                                              *(AlertField(source=s) for s in DEFAULT_FIELDS[2:]),
                                                               AlertField(source="correction", omit_empty=True),
                                                               AlertField(source="unconfirmed", omit_empty=True)])
     delimiter: str = "|"
@@ -502,6 +509,8 @@ class AlertItem:
     sensor: Optional["SensorOf"] = None
     #: Reported before and changed since (訂正): its lines say so (`correction`).
     correction: bool = False
+    #: The 候補の種別 that met a rule its kind did not (their names; `candidatesMet`).
+    candidates_met: list[str] = field(default_factory=list)
 
     @property
     def item_type(self) -> str:
@@ -1532,9 +1541,10 @@ def rule_matches(rule: AlertRule, o: Observation, areas: list[str], levels: Sequ
                  things: Optional["ThingRecords"] = None) -> bool:
     """
     Whether a record meets a rule (its class and below, activity, least 確度, geofence, movable parts: the
-    thing's earlier records among `things`).
+    thing's earlier records among `things`). The class is met by the record's kind or, while they are not
+    settled, by one of its 候補の種別 (tsudo 2026-12-10: 「通報も候補で当てる」: あさぎり型 か むらさめ型 meets あさぎり型).
     """
-    if rule.kind and not within(o.kind, rule.kind):
+    if rule.kind and not within(o.kind, rule.kind) and not candidates_meeting(rule, o):
         return False
     if rule.activities and o.activity not in rule.activities:
         return False
@@ -1545,6 +1555,13 @@ def rule_matches(rule: AlertRule, o: Observation, areas: list[str], levels: Sequ
     if rule.area and rule.area != "*" and rule.area not in areas:
         return False
     return parts_met(rule, o, things) is not None
+
+
+def candidates_meeting(rule: AlertRule, o: Observation) -> list[str]:
+    """The names of a record's 候補の種別 (not settled) that meet a rule's class its kind does not (none when it does)."""
+    if not rule.kind or within(o.kind, rule.kind):
+        return []
+    return [c.name() for c in open_candidates(o) if within(c.kind, rule.kind)]
 
 
 def _when(o: Observation) -> tuple:
@@ -1683,9 +1700,11 @@ def select(
         met = [r for r in rules if rule_matches(r, o, areas, levels, things)]
         if met:
             said = [x for r in met for x in parts_met(r, o, things) or ()]
+            by_candidates = [] if any(r.kind and within(o.kind, r.kind) or not r.kind for r in met) else \
+                list(dict.fromkeys(x for r in met for x in candidates_meeting(r, o)))
             out.append(AlertItem(o, areas, list(dict.fromkeys(r.note for r in met if r.note)), area_weight=area_weight,
                                  rule_weight=max(r.weight for r in met), areas_en=_names_en(inside), fences=inside, met=met,
-                                 parts_met=list(dict.fromkeys(said)), correction=fixed))
+                                 parts_met=list(dict.fromkeys(said)), correction=fixed, candidates_met=by_candidates))
     out.sort(key=_time_key)
     name_places(out, named, countries, levels)
     if settings.score is None:
@@ -1872,6 +1891,9 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "buildingName": n.label if n is not None else "", "stateBefore": c.old if c is not None else "",
         "stateAfter": c.new if c is not None else "", "changeSource": c.source if c is not None else "",
         "parts": values_text(o.parts) if n is None else "", "partsMet": joined(item.parts_met),
+        # The kind (同定) is the one reported; its candidates only while they may still be one of them.
+        "candidates": joined(c.name() for c in open_candidates(o)), "candidateState": candidate_state(o),
+        "candidatesMet": joined(item.candidates_met),
     }.get(s or "")
 
 

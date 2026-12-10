@@ -310,7 +310,7 @@ OBSERVATION_FIELDS = {
     "OBJECT_NAME": S, "KIND": S, "ACTIVITY": S, "PRESENT": F, "NOTE": {"type": S, "length": 4000}, "LENGTH_M": D, "HEADING": D,
     "WIDTH_M": D, "PIXEL_X": D, "PIXEL_Y": D, "IMAGE_FILE": S, "SATELLITE": S, "QUANTITY": I, "BUILDING_ID": S,
     # 分類 ID・個体 ID (core/obs/class_ids.py, 2026-12-01).
-    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "READ_KIND": S, "REVIEW_STATE": {"type": S, "length": 20}, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
+    "CLASS_ID": {"type": S, "length": 64}, "MEMBER_ID": {"type": S, "length": 64}, "READ_KIND": S, "REVIEW_STATE": {"type": S, "length": 20}, "KIND_CANDIDATES": {"type": S, "length": 2000}, "CONFIDENCE": S, "OBSERVER": S, "UPDATED_BY": S, "CREATED_AT": T, "UPDATED_AT": T, "DELETED_AT": T, "PROJECT": S,
     "NAMED_AREA_OBJECTID": I, "UNSEEN_REASON": {"type": S, "length": 40},
     # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
     "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,

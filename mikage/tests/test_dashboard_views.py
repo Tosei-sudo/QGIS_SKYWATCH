@@ -36,6 +36,7 @@ VIEWS = {
     "VW_NAMED_AREA_STATUS": "TBL_NAMED_AREA",
     "VW_OBS_PART": None,
     "VW_NAMED_AREA_INOUT": None,
+    "VW_OBS_CANDIDATE": None,
 }
 
 

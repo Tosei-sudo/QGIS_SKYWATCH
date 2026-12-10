@@ -38,8 +38,9 @@
 -- create_tables.py をもう一度実行して属性を足してから流す。
 --
 -- 権限（閲覧用のロール・ユーザーに）:
---   GRANT SELECT ON VW_PLAN_HISTORY TO MIKAGE_VIEWER;  ... 下の 15 本すべて
+--   GRANT SELECT ON VW_PLAN_HISTORY TO MIKAGE_VIEWER;  ... 下の 16 本すべて
 -- 消すとき:
+--   DROP VIEW VW_OBS_CANDIDATE;
 --   DROP VIEW VW_NAMED_AREA_INOUT;
 --   DROP VIEW VW_OBS_PART;
 --   DROP VIEW VW_NAMED_AREA_STATUS; DROP VIEW VW_NAMED_AREA_THING; DROP VIEW VW_NAMED_AREA_WEEK;
@@ -626,6 +627,12 @@ LEFT JOIN grp p4 ON p4.GROUP_KEY = p3.PARENT_KEY;
 --    入れる前の記録）。REVIEW_LABEL は空なら「確認済み」。SUBMITTED は作業中（担当が完了していない記録）なら 0、ほかは 1。
 --    ダッシュボードの要素は既定で SUBMITTED = 1 に絞る（書き出しと同じ「確認待ち以降」。docs/arcgis-dashboards.md「確認の状態」）。
 --    TBL_OBSERVATION に REVIEW_STATE を足してから作る（create_tables.py をもう一度実行）。
+--    候補の種別（2026-12-10）: 「A か B」と判読した記録の候補（KIND_CANDIDATES の JSON）。KIND はその共通の上位。
+--    CANDIDATES_TEXT は候補の名前（個体はその名前、分類はいちばん下の名前）を「・」でつないだもの、CANDIDATE_COUNT はその数
+--    （候補のない記録は 0）。候補の分類は分類 ID（TBL_TAXONOMY の CLASS_ID）で今のパスを引く（名前を変えた分類も）。
+--    CANDIDATE_STATE はプラグインの candidate_state（core/obs/candidates.py）と同じ: 種別がどれかの候補（かその下。個体の候補は
+--    個体 ID かモノの名前も合う）なら 決着、種別がまだ候補の上なら 未決着、どちらでもなければ 候補外。候補のない記録は空。
+--    候補 1 つ = 1 行で数えるときは VW_OBS_CANDIDATE（16）。TBL_OBSERVATION に KIND_CANDIDATES を足してから作る。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
@@ -719,6 +726,58 @@ rec_org AS (
     LEFT JOIN org_name n ON n.ORG_KEY = UPPER(h.ORG_ID)
     WHERE h.ORG_RANK = h.FIRST_RANK
     GROUP BY h.REC_OID
+),
+cand_raw AS (
+    -- 候補の種別（2026-12-10）: 記録の候補 1 つ = 1 行（JSON の配列 [{"kind", "classId", "member", "memberId"}…]）。
+    -- 候補の JSON は長い文字の属性なので、NVARCHAR2 でも NCLOB でも読めるよう CLOB にする
+    SELECT x.REC_OID, x.REC_KIND, x.REC_MEMBER_ID, x.REC_NAME, j.CAND_NO, TRIM(j.CAND_KIND) AS CAND_KIND,
+           TRIM(j.CAND_CLASS_ID) AS CAND_CLASS_ID, TRIM(j.CAND_MEMBER) AS CAND_MEMBER, TRIM(j.CAND_MEMBER_ID) AS CAND_MEMBER_ID
+    FROM (
+        SELECT y.OBJECTID AS REC_OID,
+               REGEXP_REPLACE(TRIM(TO_CHAR(y.KIND)), '\s*[>›＞]\s*', ' > ') AS REC_KIND,
+               TRIM(TO_CHAR(y.MEMBER_ID)) AS REC_MEMBER_ID,
+               UPPER(TRIM(TO_CHAR(y.OBJECT_NAME))) AS REC_NAME,
+               TO_CLOB(y.KIND_CANDIDATES) AS CAND_TEXT
+        FROM TBL_OBSERVATION y
+        WHERE y.DELETED_AT IS NULL AND y.KIND_CANDIDATES IS NOT NULL
+    ) x,
+         JSON_TABLE(x.CAND_TEXT, '$[*]' COLUMNS (
+             CAND_NO FOR ORDINALITY,
+             CAND_KIND VARCHAR2(1000) PATH '$.kind',
+             CAND_CLASS_ID VARCHAR2(64) PATH '$.classId',
+             CAND_MEMBER VARCHAR2(255) PATH '$.member',
+             CAND_MEMBER_ID VARCHAR2(64) PATH '$.memberId')) j
+),
+cand AS (
+    -- 候補の分類は分類 ID の分類の今のパス（なければ書いてあるパス）。CAND_ANSWER: その候補が記録の種別の答えなら 1
+    -- （種別がその分類かその下で、個体の候補は個体 ID か、なければモノの名前も合う）。CAND_OPEN: 種別がまだその候補の上なら 1
+    SELECT k.REC_OID, k.CAND_NO, k.CAND_KIND, k.CAND_CLASS_ID, k.CAND_MEMBER, k.CAND_MEMBER_ID,
+           CASE WHEN (k.REC_KIND = k.CAND_KIND OR SUBSTR(k.REC_KIND, 1, LENGTH(k.CAND_KIND) + 3) = k.CAND_KIND || ' > ')
+                 AND (k.CAND_MEMBER IS NULL
+                      OR (k.CAND_MEMBER_ID IS NOT NULL AND k.REC_MEMBER_ID IS NOT NULL AND k.CAND_MEMBER_ID = k.REC_MEMBER_ID)
+                      OR ((k.CAND_MEMBER_ID IS NULL OR k.REC_MEMBER_ID IS NULL) AND UPPER(k.CAND_MEMBER) = k.REC_NAME))
+                THEN 1 ELSE 0 END                                      AS CAND_ANSWER,
+           CASE WHEN (k.CAND_MEMBER IS NOT NULL AND k.CAND_KIND = k.REC_KIND)
+                  OR SUBSTR(k.CAND_KIND, 1, LENGTH(k.REC_KIND) + 3) = k.REC_KIND || ' > '
+                THEN 1 ELSE 0 END                                      AS CAND_OPEN
+    FROM (
+        SELECT r.REC_OID, r.REC_KIND, r.REC_MEMBER_ID, r.REC_NAME, r.CAND_NO, r.CAND_CLASS_ID, r.CAND_MEMBER, r.CAND_MEMBER_ID,
+               REGEXP_REPLACE(COALESCE(TRIM(TO_CHAR(t.PATH)), r.CAND_KIND), '\s*[>›＞]\s*', ' > ') AS CAND_KIND
+        FROM cand_raw r
+        LEFT JOIN (SELECT tx.CLASS_ID, MIN(TO_CHAR(tx.PATH)) AS PATH FROM TBL_TAXONOMY tx
+                   WHERE tx.CLASS_ID IS NOT NULL GROUP BY tx.CLASS_ID) t ON t.CLASS_ID = r.CAND_CLASS_ID
+    ) k
+),
+rec_cand AS (
+    -- 記録 1 件 = 1 行: 候補の名前（「・」区切り、候補の順）と数、決着の状態の材料
+    SELECT c.REC_OID,
+           COUNT(*)                                                    AS CANDIDATE_COUNT,
+           LISTAGG(NVL(c.CAND_MEMBER, TRIM(REGEXP_SUBSTR(c.CAND_KIND, '[^>]+$'))), '・' ON OVERFLOW TRUNCATE '…' WITHOUT COUNT)
+               WITHIN GROUP (ORDER BY c.CAND_NO)                       AS CANDIDATES_TEXT,
+           MAX(c.CAND_ANSWER)                                               AS SETTLED,
+           MAX(c.CAND_OPEN)                                                 AS STILL_OPEN
+    FROM cand c
+    GROUP BY c.REC_OID
 )
 SELECT
     o.OBJECTID,
@@ -795,7 +854,15 @@ SELECT
     og.ORG_NAME,
     NVL(og.ORG_NAME, '（組織なし）')                                   AS ORG_LABEL,
     NVL(og.ROOT_ORG_NAME, '（組織なし）')                              AS ROOT_ORG_LABEL,
-    CASE og.ORG_LEVEL WHEN 1 THEN '記録' WHEN 2 THEN 'モノ' WHEN 3 THEN '個体' WHEN 4 THEN '分類' END AS ORG_FROM
+    CASE og.ORG_LEVEL WHEN 1 THEN '記録' WHEN 2 THEN 'モノ' WHEN 3 THEN '個体' WHEN 4 THEN '分類' END AS ORG_FROM,
+    rc.CANDIDATES_TEXT,
+    NVL(rc.CANDIDATE_COUNT, 0)                                         AS CANDIDATE_COUNT,
+    CASE
+        WHEN rc.REC_OID IS NULL  THEN NULL
+        WHEN rc.SETTLED = 1      THEN '決着'
+        WHEN rc.STILL_OPEN = 1   THEN '未決着'
+        ELSE '候補外'
+    END                                                                AS CANDIDATE_STATE
 FROM (
     SELECT x.*,
            CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)                    AS SEEN_AT,
@@ -806,7 +873,8 @@ FROM (
 CROSS JOIN clock c
 LEFT JOIN TBL_NAMED_AREA a ON a.OBJECTID = o.NAMED_AREA_OBJECTID
 LEFT JOIN area_cat ac ON ac.CAT_KEY = UPPER(a.CATEGORY_ID)
-LEFT JOIN rec_org og ON og.REC_OID = o.OBJECTID;
+LEFT JOIN rec_org og ON og.REC_OID = o.OBJECTID
+LEFT JOIN rec_cand rc ON rc.REC_OID = o.OBJECTID;
 
 
 -- ---------------------------------------------------------------------------------------------
@@ -1669,3 +1737,96 @@ FROM seen s
 JOIN pair p ON p.IMAGE_OID = s.IMAGE_OID
 LEFT JOIN TBL_NAMED_AREA g ON g.OBJECTID = s.NAMED_AREA_OBJECTID
 LEFT JOIN here h ON h.NAMED_AREA_OBJECTID = s.NAMED_AREA_OBJECTID AND h.PAIR_OID = p.PAIR_OID;
+
+
+-- ---------------------------------------------------------------------------------------------
+-- 16. VW_OBS_CANDIDATE（候補の種別）: 「A か B」と判読した記録の候補 1 つ = 1 行（形状なしのテーブル）
+--    （2026-12-10）「あさぎり型の可能性がある記録」「まだ決着していない候補」を数える。記録の種別（KIND）は候補の共通の上位で、
+--    分類ごとの数（VW_OBS_RECORD）にはその上位で 1 件として入る。ここでは候補ごとに 1 行なので、候補をまたいで足すと
+--    同じ記録を二重に数える（候補 1 つに絞って見る）。
+--    CANDIDATE_KIND は候補の分類の今のパス（分類 ID で引く。なければ書いてあるパス）、CANDIDATE_NAME は個体の名前か
+--    分類のいちばん下の名前、CANDIDATE_NO は記録の中の順（1 から）。
+--    IS_ANSWER: 記録の種別がその候補に決まった（同定した）なら 1。CANDIDATE_STATE は記録の状態（VW_OBS_RECORD と同じ:
+--    決着・未決着・候補外）。「候補の当たり」の割合は、決着か候補外の記録のうち IS_ANSWER = 1 の行がある記録の割合。
+--    削除した記録は出ない。記録の列（見た日・地名・確認の状態など）は VW_OBS_RECORD のもの。
+--    OBJECTID: 記録の OBJECTID × 10 + 候補の順（プラグインは候補を 5 つまでしか書かない。10 個目からは出さない）。
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE VIEW VW_OBS_CANDIDATE AS
+WITH cand_raw AS (
+    -- 候補の種別（2026-12-10）: 記録の候補 1 つ = 1 行（JSON の配列 [{"kind", "classId", "member", "memberId"}…]）。
+    -- 候補の JSON は長い文字の属性なので、NVARCHAR2 でも NCLOB でも読めるよう CLOB にする
+    SELECT x.REC_OID, x.REC_KIND, x.REC_MEMBER_ID, x.REC_NAME, j.CAND_NO, TRIM(j.CAND_KIND) AS CAND_KIND,
+           TRIM(j.CAND_CLASS_ID) AS CAND_CLASS_ID, TRIM(j.CAND_MEMBER) AS CAND_MEMBER, TRIM(j.CAND_MEMBER_ID) AS CAND_MEMBER_ID
+    FROM (
+        SELECT y.OBJECTID AS REC_OID,
+               REGEXP_REPLACE(TRIM(TO_CHAR(y.KIND)), '\s*[>›＞]\s*', ' > ') AS REC_KIND,
+               TRIM(TO_CHAR(y.MEMBER_ID)) AS REC_MEMBER_ID,
+               UPPER(TRIM(TO_CHAR(y.OBJECT_NAME))) AS REC_NAME,
+               TO_CLOB(y.KIND_CANDIDATES) AS CAND_TEXT
+        FROM TBL_OBSERVATION y
+        WHERE y.DELETED_AT IS NULL AND y.KIND_CANDIDATES IS NOT NULL
+    ) x,
+         JSON_TABLE(x.CAND_TEXT, '$[*]' COLUMNS (
+             CAND_NO FOR ORDINALITY,
+             CAND_KIND VARCHAR2(1000) PATH '$.kind',
+             CAND_CLASS_ID VARCHAR2(64) PATH '$.classId',
+             CAND_MEMBER VARCHAR2(255) PATH '$.member',
+             CAND_MEMBER_ID VARCHAR2(64) PATH '$.memberId')) j
+),
+cand AS (
+    -- 候補の分類は分類 ID の分類の今のパス（なければ書いてあるパス）。CAND_ANSWER: その候補が記録の種別の答えなら 1
+    -- （種別がその分類かその下で、個体の候補は個体 ID か、なければモノの名前も合う）。CAND_OPEN: 種別がまだその候補の上なら 1
+    SELECT k.REC_OID, k.CAND_NO, k.CAND_KIND, k.CAND_CLASS_ID, k.CAND_MEMBER, k.CAND_MEMBER_ID,
+           CASE WHEN (k.REC_KIND = k.CAND_KIND OR SUBSTR(k.REC_KIND, 1, LENGTH(k.CAND_KIND) + 3) = k.CAND_KIND || ' > ')
+                 AND (k.CAND_MEMBER IS NULL
+                      OR (k.CAND_MEMBER_ID IS NOT NULL AND k.REC_MEMBER_ID IS NOT NULL AND k.CAND_MEMBER_ID = k.REC_MEMBER_ID)
+                      OR ((k.CAND_MEMBER_ID IS NULL OR k.REC_MEMBER_ID IS NULL) AND UPPER(k.CAND_MEMBER) = k.REC_NAME))
+                THEN 1 ELSE 0 END                                      AS CAND_ANSWER,
+           CASE WHEN (k.CAND_MEMBER IS NOT NULL AND k.CAND_KIND = k.REC_KIND)
+                  OR SUBSTR(k.CAND_KIND, 1, LENGTH(k.REC_KIND) + 3) = k.REC_KIND || ' > '
+                THEN 1 ELSE 0 END                                      AS CAND_OPEN
+    FROM (
+        SELECT r.REC_OID, r.REC_KIND, r.REC_MEMBER_ID, r.REC_NAME, r.CAND_NO, r.CAND_CLASS_ID, r.CAND_MEMBER, r.CAND_MEMBER_ID,
+               REGEXP_REPLACE(COALESCE(TRIM(TO_CHAR(t.PATH)), r.CAND_KIND), '\s*[>›＞]\s*', ' > ') AS CAND_KIND
+        FROM cand_raw r
+        LEFT JOIN (SELECT tx.CLASS_ID, MIN(TO_CHAR(tx.PATH)) AS PATH FROM TBL_TAXONOMY tx
+                   WHERE tx.CLASS_ID IS NOT NULL GROUP BY tx.CLASS_ID) t ON t.CLASS_ID = r.CAND_CLASS_ID
+    ) k
+)
+SELECT
+    CAST(r.OBJECTID * 10 + c.CAND_NO AS NUMBER(38))                    AS OBJECTID,
+    r.OBS_ID,
+    r.OBJECT_ID,
+    r.OBJECT_NAME,
+    r.KIND,
+    r.ROOT_KIND,
+    r.LEAF_KIND,
+    c.CAND_NO                                                          AS CANDIDATE_NO,
+    c.CAND_KIND                                                        AS CANDIDATE_KIND,
+    c.CAND_CLASS_ID                                                    AS CANDIDATE_CLASS_ID,
+    c.CAND_MEMBER                                                      AS CANDIDATE_MEMBER,
+    NVL(c.CAND_MEMBER, TRIM(REGEXP_SUBSTR(c.CAND_KIND, '[^>]+$')))     AS CANDIDATE_NAME,
+    c.CAND_ANSWER                                                      AS IS_ANSWER,
+    r.CANDIDATES_TEXT,
+    r.CANDIDATE_COUNT,
+    r.CANDIDATE_STATE,
+    r.PRESENT_LABEL,
+    r.QUANTITY,
+    r.CONFIDENCE,
+    r.IMAGE_ID,
+    r.IMAGE_NAME,
+    r.IMAGE_TIME,
+    r.SATELLITE_LABEL,
+    r.SEEN_AT,
+    r.SEEN_DATE,
+    r.SEEN_MONTH,
+    r.DAYS_AGO,
+    r.OBSERVER,
+    r.REVIEW_LABEL,
+    r.SUBMITTED,
+    r.NAMED_AREA_OBJECTID,
+    r.PLACE_NAME,
+    r.PLACE_LABEL
+FROM cand c
+JOIN VW_OBS_RECORD r ON r.OBJECTID = c.REC_OID
+WHERE c.CAND_NO <= 9;

@@ -72,6 +72,7 @@ from .obs_dock.outside import OutsidePart
 from .obs_dock.building import BuildingPart
 from .obs_dock.organization import OrganizationPart
 from .obs_dock.form import FormPart
+from .obs_dock.kind_candidates import KindCandidatesPart
 from .obs_dock.parts import PartsPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
@@ -84,7 +85,7 @@ from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
@@ -582,7 +583,8 @@ class ObservationDock(
         self.kind_input.setPlaceholderText("船舶 > 支援船 > 〇〇級")
         self.kinds_model = self._completer(self.kind_input)
         self.kind_input.textEdited.connect(lambda _t: self._kind_changed())
-        f.addRow(tr("種別"), self.kind_input)
+        # 「候補」 after it and the row of the candidates under it (候補の種別, 2026-12-10; ui/obs_dock/kind_candidates.py).
+        self._init_kind_candidates(f)
         # One row per level (大分類, 種別, 級…), each with its choices and the chosen one pressed.
         self.kind_path_box = QWidget()
         self.kind_path_layout = QVBoxLayout(self.kind_path_box)
@@ -591,6 +593,7 @@ class ObservationDock(
         # The individuals' row (form.py) counted in the captions' width: the buttons stay where they are when it comes.
         self.kind_levels.more_captions = ("個体",)
         self.kind_levels.chosen.connect(self.choose_kind)
+        self._wire_kind_candidates()
         self.kind_path_layout.addWidget(self.kind_levels)
         # 「組織」 above 大分類 (組織で絞る, 2026-12-02; ui/obs_dock/organization.py).
         self._init_org_filter()
@@ -960,6 +963,8 @@ class ObservationDock(
         more.addRow(tr("組織"), self.flow_org)
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
+        # 候補の種別 (2026-12-10): what its records were read as (A か B), one click each to 同定 (ui/obs_dock/kind_candidates.py).
+        self._init_flow_candidates(more)
         # 同定 (tsudo 2026-12-05, 判読と同定): a kind changed here is what the thing was found out to be, written back on its
         # records (each keeps its 判読の種別); why (根拠) and how sure (確度) go to the audit log with it (not reviewed).
         self.identify_basis = QLineEdit()

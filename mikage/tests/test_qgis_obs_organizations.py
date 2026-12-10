@@ -336,7 +336,9 @@ def test_the_length_candidates_follow_the_organisation(plugin):
     dock._render_size_candidates()
 
     def offered():
-        return [b.text().split(" ")[0] for b in dock.size_box.findChildren(QToolButton)] if dock.size_box.isVisibleTo(dock.basic_page) else []
+        # Not 「すべて候補に」 after them (候補の種別).
+        return [b.text().split(" ")[0] for b in dock.size_box.findChildren(QToolButton)
+                if b.objectName() != "obsSizeAllCandidates"] if dock.size_box.isVisibleTo(dock.basic_page) else []
 
     assert set(offered()) == {"A型", "B型"}
     # Narrowed to the 1st group: B型 is not its; choosing it draws the candidates again.
