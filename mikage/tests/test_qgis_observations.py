@@ -1488,6 +1488,61 @@ def test_absent_all_records_every_thing_shown_as_gone(plugin):
     assert dock.carry_label.text() == "" and not dock.absent_all_button.isVisibleTo(dock)
 
 
+def test_several_rows_chosen_carry_or_lose_just_those(plugin):
+    """
+    「選択を継続」「選択を消失」 (tsudo 2026-12-11): with two rows or more chosen in the list, the buttons record only the
+    things of the images before chosen; one row chosen, or only this image's records, 「すべて」 as before.
+    """
+    from qgis.PyQt.QtCore import QItemSelectionModel
+
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    dock.set_active(True)
+    for name, lon in (("A", 139.70), ("B", 139.71), ("C", 139.76), ("D", 139.77)):
+        dock.map_clicked(lon, 35.60, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
+        dock.submit()
+    dock.step(1)
+    ids = {c.source.object_name: c.source.object_id for c in book.carried()}
+
+    def choose(*keys: str) -> None:
+        dock.table.clearSelection()
+        model, last = dock.table.model(), dock.table.columnCount() - 1
+        for key in keys:
+            r = dock._row_keys.index(key)
+            dock.table.selectionModel().select(model.index(r, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        assert len(dock.table.selectionModel().selectedRows()) == len(keys)
+
+    # One row chosen: 「すべて」 still.
+    choose(f"c:{ids['A']}")
+    assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("すべて継続", "すべて消失")
+    assert dock.carry_label.text() == "前後の画像のモノ 4 件"
+    # Two: 「選択を継続」「選択を消失」, and only they are recorded.
+    choose(f"c:{ids['A']}", f"c:{ids['C']}")
+    assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("選択を継続", "選択を消失")
+    assert dock.carry_label.text() == "前後の画像のモノ 4 件・選択 2 件" and dock.carry_all_button.isVisibleTo(dock)
+    assert "一覧で選んだ" in dock.carry_all_button.toolTip()
+    dock.carry_all()
+    assert dock.status.text() == "2 のモノを継続として記録"
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("C", True)]
+    # The rows recorded are this image's now: nothing chosen is carried over, so 「すべて」 again.
+    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像のモノ 2 件")
+    # A record of this image and a thing of the image before chosen: just that thing.
+    here_a = next(o for o in book.here() if o.object_name == "A")
+    choose(f"o:{here_a.id}", f"c:{ids['B']}")
+    assert dock.absent_all_button.text() == "選択を消失" and dock.carry_label.text() == "前後の画像のモノ 2 件・選択 1 件"
+    dock.absent_all()
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", False), ("C", True)]
+    # Only this image's records chosen: 「すべて」 (the records have their own buttons).
+    here_b = next(o for o in book.here() if o.object_name == "B")
+    choose(f"o:{here_a.id}", f"o:{here_b.id}")
+    assert dock.carry_all_button.text() == "すべて継続" and dock.carry_label.text() == "前後の画像のモノ 1 件"
+    dock.carry_all()
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", False), ("C", True), ("D", True)]
+    assert not dock.carry_all_button.isVisibleTo(dock)
+
+
 def test_others_records_are_read_quietly(plugin, tmp_path):
     """観測記録の読み直し: another computer's record shows after a refresh; a form opened on a record they changed is filled again."""
     from dataclasses import replace

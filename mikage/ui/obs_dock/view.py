@@ -91,6 +91,36 @@ class ViewPart:
         finally:
             self._memo = outer
 
+    def _render_carry_buttons(self) -> None:
+        """
+        「すべて継続」「すべて消失」, or with several rows chosen among which things of the images before and after,
+        「選択を継続」「選択を消失」 that record just those (tsudo 2026-12-11; one row chosen: 「すべて」 still). There
+        while something they record is left: those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
+        """
+        tr = self.tr
+        carried, hidden, text = getattr(self, "_carry_now", ([], [], ""))
+        chosen = self._carry_chosen()
+        if chosen is not None:
+            chosen &= {c.source.object_id for c in carried}
+        hidden_ids = {id(c) for c in hidden}
+        rest = [c for c in carried if id(c) not in hidden_ids and (not chosen or c.source.object_id in chosen)]
+        if chosen:
+            self.carry_label.setText(text + tr("・選択 {n} 件").format(n=len(chosen)))
+            self.carry_all_button.setText(tr("選択を継続"))
+            self.carry_all_button.setToolTip(tr("一覧で選んだ前後の画像のモノ（白抜きの印）だけを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
+                                                "選択を 1 行以下にすると「すべて継続」"))
+            self.absent_all_button.setText(tr("選択を消失"))
+            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像のモノ（白抜きの印）だけを、この画像での消失として一括記録。不可範囲内のものは除く\n"
+                                                 "選択を 1 行以下にすると「すべて消失」"))
+        else:
+            self.carry_label.setText(text)
+            self.carry_all_button.setText(tr("すべて継続"))
+            self.carry_all_button.setToolTip(tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"))
+            self.absent_all_button.setText(tr("すべて消失"))
+            self.absent_all_button.setToolTip(tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"))
+        self.carry_all_button.setVisible(bool(rest))
+        self.absent_all_button.setVisible(bool(rest))
+
     def _gaps_later(self, book, image) -> None:
         """
         画像の欠け (core/obs/gaps.py): the places of the things that may be in
@@ -128,12 +158,9 @@ class ViewPart:
         # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
         gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
         gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
-        self.carry_label.setText(self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note if carried or gaps else "")
+        self._carry_now = (carried, hidden, self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note if carried or gaps else "")
         self._gaps_later(book, image)
-        # Those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
-        rest = len(carried) - len(hidden)
-        self.carry_all_button.setVisible(rest > 0)
-        self.absent_all_button.setVisible(rest > 0)
+        self._render_carry_buttons()
         self.unseen_inside_button.setVisible(bool(hidden))
         self.unseen_inside_button.setText(self.tr("不可範囲内 {n} 件を不可に").format(n=len(hidden)))
         self.unseen_area_button.setVisible(book.keeps_unseen_areas())
@@ -194,6 +221,8 @@ class ViewPart:
             self.table.verticalScrollBar().setValue(scrolled)
         else:
             self.table.verticalScrollBar().setValue(0)
+        # The rows chosen again: 「選択を継続」 or 「すべて継続」 as they are.
+        self._render_carry_buttons()
         self._render_flow()
         self.many.follow_book()
         self._show_offline()

@@ -168,6 +168,8 @@ class TablePart:
         self.reference_button.setVisible(bool(rows) and refs is not None and refs.links is not None and bool(self.selected_records()))
         self.summary_button.setVisible(bool(rows) and self.context.text_assist.has("summary") and bool(self.selected_records()))
         self._render_chosen_more()
+        # Several things of the images before and after chosen: 「選択を継続」「選択を消失」 (one row: 「すべて」).
+        self._render_carry_buttons()
         # The rows chosen show on the map (a yellow edge, ui/obs_overlay.py): drawn again once the choice settles (a list
         # drawn anew lets go of its rows and chooses them again), only when it changed.
         timer = getattr(self, "_chosen_timer", None)
