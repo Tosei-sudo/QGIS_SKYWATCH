@@ -2,8 +2,9 @@
 画像の評価 (tsudo, 2026-11-24: 「4,5,7を実装して」「4は、形状ありで、ネームド
 エリアごと1行にしようか」; 設計方針案「画像の評価・システムの障害・参考情報」):
 when the person reading an image is done with it, they say for each named
-area the image shows whether it can be used (可・一部・不可), the
-cloud they saw and why, one row per image × named area in an Esri polygon
+area the image shows whether it can be used (可・一部・不可), how much of
+it they could see (可視率, 10% steps; tsudo 2026-12-11 「雲率を可視率って
+表現にして、%は10ステップで入力したい」) and why, one row per image × named area in an Esri polygon
 layer (`imageReviews`, TBL_IMAGE_REVIEW). Its shape is the part of the
 named area the image shows (the named area's polygon cut by the image's
 footprint), so maps and dashboards can colour it as it is. A row without a
@@ -25,6 +26,7 @@ What it is used for (pure here; the windows in ui/image_review_dialog.py):
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional, Sequence
@@ -43,9 +45,12 @@ WHOLE = "画像全体"
 #: The table's attributes by role.
 DEFAULT_REVIEW_FIELDS = {
     "id": "REVIEW_ID", "imageId": "IMAGE_ID", "imageName": "IMAGE_NAME", "imageTime": "IMAGE_TIME", "satellite": "SATELLITE",
-    "areaId": "NAMED_AREA_ID", "areaName": "NAMED_AREA_NAME", "rating": "RATING", "cloud": "CLOUD_PCT", "reasons": "REASONS",
+    "areaId": "NAMED_AREA_ID", "areaName": "NAMED_AREA_NAME", "rating": "RATING", "visible": "VISIBLE_PCT", "reasons": "REASONS",
     "note": "NOTE", "reviewedBy": "REVIEWED_BY", "reviewedAt": "REVIEWED_AT",
 }
+#: 可視率 is said in steps of this (%), the window's choices best first (100 … 0).
+STEP = 10
+VISIBLE_STEPS = tuple(range(100, -1, -STEP))
 #: The attributes without which the table cannot be used.
 NEEDED = ("id", "imageId", "rating")
 #: The colours of the ratings (the window, the catalog's column, the marks).
@@ -74,6 +79,14 @@ def rating_of(value: Any) -> str:
             "bad": BAD, "unusable": BAD}.get(t.casefold(), "")
 
 
+def visible_step(value: Any) -> Optional[int]:
+    """A 可視率 on the window's steps (the nearest of 0, 10 … 100); None for no number."""
+    if not is_number(value):
+        return None
+    v = min(100.0, max(0.0, float(value)))
+    return int(math.floor(v / STEP + 0.5)) * STEP
+
+
 def new_id(now: int) -> str:
     """`REV-20261124-213000-1a2b` (the moment in JST and a few random letters)."""
     import secrets
@@ -91,8 +104,8 @@ class ImageReview:
     #: The named area's 管理番号 and name ('' and '' for the whole image).
     area_id: str = ""
     area_name: str = ""
-    #: The cloud seen (%), None when not said.
-    cloud: Optional[float] = None
+    #: 可視率: the share of it seen (%), not hidden by cloud, haze, shadow or a gap; None when not said.
+    visible: Optional[float] = None
     reasons: tuple[str, ...] = ()
     note: str = ""
     image_name: str = ""
@@ -118,8 +131,8 @@ class ImageReview:
         return self.area_name or self.area_id or WHOLE
 
     def detail_text(self) -> str:
-        """`不可（雲 80%・霞）` — the rating, the cloud and the reasons."""
-        extra = ([f"雲 {self.cloud:g}%"] if self.cloud is not None else []) + list(self.reasons)
+        """`不可（可視率 20%・霞）` — the rating, the 可視率 and the reasons."""
+        extra = ([f"可視率 {self.visible:g}%"] if self.visible is not None else []) + list(self.reasons)
         return self.rating + (f"（{'・'.join(extra)}）" if extra else "")
 
 
@@ -150,11 +163,11 @@ def review_of(a: dict, fields: dict[str, str], oid_field: str = "OBJECTID", ring
     image_id, rating = _text(get("imageId")), rating_of(get("rating"))
     if not image_id or not rating:
         return None
-    cloud = get("cloud")
+    visible = get("visible")
     oid = a.get(oid_field)
     return ImageReview(
         image_id=image_id, rating=rating, area_id=_text(get("areaId")), area_name=_text(get("areaName")),
-        cloud=float(cloud) if is_number(cloud) else None, reasons=reasons_of(get("reasons")), note=_text(get("note")),
+        visible=float(visible) if is_number(visible) else None, reasons=reasons_of(get("reasons")), note=_text(get("note")),
         image_name=_text(get("imageName")), image_time=ms_of(get("imageTime")), satellite=_text(get("satellite")),
         reviewed_by=_text(get("reviewedBy")), reviewed_at=ms_of(get("reviewedAt")), id=_text(get("id")),
         oid=int(oid) if is_number(oid) else None, rings=rings,
@@ -166,7 +179,7 @@ def attributes_of(r: ImageReview, fields: dict[str, str], types: dict[str, str],
     values = {
         "id": r.id, "imageId": r.image_id, "imageName": r.image_name or None, "imageTime": r.image_time,
         "satellite": r.satellite or None, "areaId": r.area_id or None, "areaName": r.area_name or None, "rating": r.rating,
-        "cloud": r.cloud, "reasons": ",".join(r.reasons) or None, "note": r.note or None, "reviewedBy": r.reviewed_by or None,
+        "visible": r.visible, "reasons": ",".join(r.reasons) or None, "note": r.note or None, "reviewedBy": r.reviewed_by or None,
         "reviewedAt": r.reviewed_at,
     }
     lengths = lengths or {}
@@ -291,7 +304,7 @@ def counts_of(rows: Iterable[ImageReview]) -> dict[str, int]:
 
 
 def summary_text(rows: Sequence[ImageReview]) -> str:
-    """`評価: 可 2・不可 1`, `評価: 画像全体 不可（雲）`, `評価: なし`."""
+    """`評価: 可 2・不可 1`, `評価: 画像全体 不可（可視率 20%・雲）`, `評価: なし`."""
     if not rows:
         return "評価: なし"
     if len(rows) == 1 and rows[0].whole:
@@ -326,7 +339,7 @@ def catalog_rating(rows: Sequence[ImageReview]) -> str:
 
 
 def lines_of(rows: Sequence[ImageReview]) -> list[str]:
-    """One line a row for a tooltip: `呉港: 不可（雲 80%）`, the person and when kept out."""
+    """One line a row for a tooltip: `呉港: 不可（可視率 20%・雲）`, the person and when kept out."""
     return [f"{r.label}: {r.detail_text()}" + (f"　{r.note}" if r.note else "") for r in rows]
 
 
@@ -408,20 +421,22 @@ class UnusableImages:
 # ---- the window's first ratings from the 不可範囲 ----------------------------------------------------
 
 
-def from_unseen(share: float, reasons: Sequence[str], half: float = 0.5) -> tuple[str, tuple[str, ...]]:
+def from_unseen(share: float, reasons: Sequence[str], half: float = 0.5) -> tuple[str, tuple[str, ...], Optional[int]]:
     """
     A first rating of a named area from the 不可範囲 over it (設計: half or
-    more of it → 不可, some → 一部, none → '' (nothing said)); its reasons.
+    more of it → 不可, some → 一部, none → '' (nothing said)); its reasons;
+    its 可視率 (the share not covered, on the steps; 90 at most when some is
+    covered, so a part hidden is never said as 100%; None with none).
     """
-    if share >= half - 1e-9:
-        return BAD, tuple(dict.fromkeys(reasons))
-    if share > 1e-6:
-        return PART, tuple(dict.fromkeys(reasons))
-    return "", ()
+    if share <= 1e-6:
+        return "", (), None
+    visible = min(100 - STEP, visible_step((1.0 - min(1.0, share)) * 100))
+    return (BAD if share >= half - 1e-9 else PART), tuple(dict.fromkeys(reasons)), visible
 
 
 __all__ = [
-    "BAD", "COLORS", "DEFAULT_REVIEW_FIELDS", "GOOD", "ImageReview", "PART", "RATINGS", "Saved", "WHOLE", "area_key",
-    "catalog_rating", "catalog_text", "counts_of", "from_unseen", "lines_of", "load_reviews", "over", "rating_of", "reasons_of",
-    "review_of", "review_source_of", "save_reviews", "summary_text", "UnusableImages", "unusable_over", "unusable_text",
+    "BAD", "COLORS", "DEFAULT_REVIEW_FIELDS", "GOOD", "ImageReview", "PART", "RATINGS", "Saved", "STEP", "VISIBLE_STEPS", "WHOLE",
+    "area_key", "catalog_rating", "catalog_text", "counts_of", "from_unseen", "lines_of", "load_reviews", "over", "rating_of",
+    "reasons_of", "review_of", "review_source_of", "save_reviews", "summary_text", "UnusableImages", "unusable_over",
+    "unusable_text", "visible_step",
 ]

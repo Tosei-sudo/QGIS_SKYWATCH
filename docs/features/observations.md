@@ -833,8 +833,8 @@ URL だけでもよい（`"reviews": "https://…/Obs/FeatureServer/5"`）。記
 
 - 「観測記録」ドックの分担の行の下: 「評価: 可 2・不可 1」（いちばん悪い評価の色。地名ごとの内訳はツールチップ）と「評価…」。分担（`assignments`）がなくても出る
 - 「評価…」の窓: 1 行目が「画像全体」、続いて画像に写っている地名（[`namedAreas`](../admin/config-file.md) の地名の層を画像の範囲で問い合わせ、範囲で切った部分）。この画像の記録がある地名を先に、残りは小さい順。地名で絞り込み・「評価済みのみ」。行を選ぶとその部分を地図で強調する
-  - 列: 評価（空・可・一部・不可）・雲量（%、分からなければ —）・理由（不可の理由の言葉から選ぶ）・メモ・前回（付けた人と日時）
-  - まだ付けていない行には、画像に描いた不可範囲から案を入れる（地名の半分以上が不可範囲なら「不可」、一部なら「一部」、理由は不可範囲の理由）。案は斜体で、保存するまでは案
+  - 列: 評価（空・可・一部・不可）・可視率（その地名が雲・霞・影などに隠れず見えている割合。プルダウンで —・100%・90%…0% の 10 刻み。2026-12-11 に雲量から替えた）・理由（不可の理由の言葉から選ぶ）・メモ・前回（付けた人と日時）
+  - まだ付けていない行には、画像に描いた不可範囲から案を入れる（地名の半分以上が不可範囲なら「不可」、一部なら「一部」、理由は不可範囲の理由、可視率は不可範囲でない割合を 10 刻みに丸めた値。一部でも掛かっていれば 90% まで）。案は斜体で、保存するまでは案
   - 「保存」で付けた行を書き、空に戻した行は消す。同じ画像と地名をもう一度付けると（だれが付けても）同じ行を書き直す
   - 「保存」で窓はすぐ隠れ、分担の行の下は「評価: 送信中…」。保存できなかった（一部でも）ら、付けたままの窓がもう一度出る（2026-11-28、サーバーが遅いとき）
   - 前に付けた地名が今は写っていない（地名の形が直された、無効にされた）ときも、行は残して出す（見て消せる）
@@ -843,7 +843,7 @@ URL だけでもよい（`"reviews": "https://…/Obs/FeatureServer/5"`）。記
 - 撮像依頼の照合（「計画と実績の照合」の「照合」と、定期の照合 `follow_job`）: 依頼の範囲にかかる地名の評価がすべて「不可」の画像（かかる地名がなければ画像全体が「不可」の画像）は撮像済みに数えない。ほかの画像がなければ、いつもどおり日数の後に未撮像になる。「一部」は撮像済みに数える
 - もう撮像済みの行: 画像がその後「不可」と付けられたら、「撮像予定」ドックと「計画と実績の照合」で「撮像済み（要確認）」（橙）と「画像の評価: 不可（雲）」を出す。行は変えない（出し直すか、未撮像にするかは担当が決める）
 
-テーブル（`imageReviews`。URL か `{ "url", "fields", "where" }`。編集できるポリゴンの …/FeatureServer/n）の属性: `REVIEW_ID`（必須）・`IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`SATELLITE`・`NAMED_AREA_ID`・`NAMED_AREA_NAME`・`RATING`（必須。可・一部・不可）・`CLOUD_PCT`・`REASONS`・`NOTE`・`REVIEWED_BY`・`REVIEWED_AT`（日付）。名前は `fields` で変更可（役割 `id`・`imageId`・`imageName`・`imageTime`・`satellite`・`areaId`・`areaName`・`rating`・`cloud`・`reasons`・`note`・`reviewedBy`・`reviewedAt`）。詳しくは [`TBL_IMAGE_REVIEW`](../admin/esri-tables.md#tbl_image_review画像の評価)。
+テーブル（`imageReviews`。URL か `{ "url", "fields", "where" }`。編集できるポリゴンの …/FeatureServer/n）の属性: `REVIEW_ID`（必須）・`IMAGE_ID`（必須）・`IMAGE_NAME`・`IMAGE_TIME`（日付）・`SATELLITE`・`NAMED_AREA_ID`・`NAMED_AREA_NAME`・`RATING`（必須。可・一部・不可）・`VISIBLE_PCT`（可視率 0〜100 の 10 刻み）・`REASONS`・`NOTE`・`REVIEWED_BY`・`REVIEWED_AT`（日付）。名前は `fields` で変更可（役割 `id`・`imageId`・`imageName`・`imageTime`・`satellite`・`areaId`・`areaName`・`rating`・`visible`・`reasons`・`note`・`reviewedBy`・`reviewedAt`）。詳しくは [`TBL_IMAGE_REVIEW`](../admin/esri-tables.md#tbl_image_review画像の評価)。
 
 ```jsonc
 "imageReviews": "https://…/Work/FeatureServer/2"

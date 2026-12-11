@@ -470,6 +470,26 @@ DELETE FROM TBL_OBSERVATION_AREA WHERE UNSEEN_REASON IS NULL AND SOURCE IS NULL;
 COMMIT;
 ```
 
+## 画像の評価の雲量を可視率に替える
+
+画像の評価（`TBL_IMAGE_REVIEW`）の `CLOUD_PCT`（雲量）は 2026-12-11 に `VISIBLE_PCT`（可視率（%）、`Double`）に替えた（tsudo「雲率を可視率って表現にして、%は10ステップで入力したい」）。可視率は、その地名が雲・霞・影などに隠れず見えている割合で、窓では 0〜100 の 10 刻みで選ぶ。新しいプラグインは `CLOUD_PCT` を読まない。
+
+本番の移行の手順:
+
+1. プラグインを新しくして `create_tables.py` をもう一度実行する（`VISIBLE_PCT` が足される。参照で公開しているなら、サービスを止めてから実行し、続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、`TBL_IMAGE_REVIEW` に「フィールドの追加」で名前 `VISIBLE_PCT`・エイリアス「可視率（%）」・型「Double」・NULL を許可
+2. 前からある行の雲量を可視率に移す（100 − 雲量 を 10 刻みに丸める）。サービスを止めてから:
+
+```sql
+UPDATE TBL_IMAGE_REVIEW SET VISIBLE_PCT = ROUND((100 - LEAST(100, GREATEST(0, CLOUD_PCT))) / 10) * 10
+ WHERE CLOUD_PCT IS NOT NULL AND VISIBLE_PCT IS NULL;
+COMMIT;
+```
+
+3. （任意）`CLOUD_PCT` を消す（ArcGIS Pro の「フィールドの削除」）。残っていても使わない
+
+- 評価日時（`REVIEWED_AT`）・評価者は変えない
+- 列を足すまで、窓の「可視率」は保存されない（ほかの列は保存できる）
+
 ## OSM の建物を取り込む（建物台帳・見通し）
 
 [建物台帳](features/buildings.md#建物台帳buildings)（`TBL_BUILDING`）と、見通し（[撮像計画](features/plan.md#見通し開口部すき間から中が見える回)）が窓を作る建物の表（`TBL_BUILDING_3D`・`TBL_BUILDING_OPENING`・`TBL_BUILDING_AREA_LINK`）を、OpenStreetMap の建物から作る（tsudo 2026-11-29）。手で直した値は取り込みをやり直しても上書きしない。

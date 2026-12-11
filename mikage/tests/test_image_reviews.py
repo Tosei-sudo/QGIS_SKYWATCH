@@ -12,7 +12,8 @@ from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
 from mikage.core.image_reviews import (
     BAD, DEFAULT_REVIEW_FIELDS, GOOD, PART, WHOLE, ImageReview, attributes_of, catalog_rating, catalog_text, from_unseen, lines_of,
-    load_reviews, rating_of, reasons_of, review_of, save_reviews, summary_text, unusable_over, unusable_text,
+    load_reviews, rating_of, reasons_of, review_of, save_reviews, summary_text, unusable_over, unusable_text, VISIBLE_STEPS,
+    visible_step,
 )
 from mikage.core.shapes import rings_overlap
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -22,7 +23,7 @@ import pytest
 URL = "https://x/arcgis/rest/services/MIKAGE/FeatureServer/30"
 TYPES = {"REVIEW_ID": "esriFieldTypeString", "IMAGE_ID": "esriFieldTypeString", "IMAGE_NAME": "esriFieldTypeString",
          "IMAGE_TIME": "esriFieldTypeDate", "SATELLITE": "esriFieldTypeString", "NAMED_AREA_ID": "esriFieldTypeString",
-         "NAMED_AREA_NAME": "esriFieldTypeString", "RATING": "esriFieldTypeString", "CLOUD_PCT": "esriFieldTypeDouble",
+         "NAMED_AREA_NAME": "esriFieldTypeString", "RATING": "esriFieldTypeString", "VISIBLE_PCT": "esriFieldTypeDouble",
          "REASONS": "esriFieldTypeString", "NOTE": "esriFieldTypeString", "REVIEWED_BY": "esriFieldTypeString",
          "REVIEWED_AT": "esriFieldTypeDate"}
 T = 1_790_000_000_000
@@ -51,24 +52,27 @@ def test_settings_and_words():
 
 
 def test_the_row():
-    a = {"OBJECTID": 4, "REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-1", "RATING": "不可", "CLOUD_PCT": 80, "REASONS": "雲,霞",
+    a = {"OBJECTID": 4, "REVIEW_ID": "REV-1", "IMAGE_ID": "IMG-1", "RATING": "不可", "VISIBLE_PCT": 20, "REASONS": "雲,霞",
          "NAMED_AREA_ID": "NA-000012", "NAMED_AREA_NAME": "呉港", "REVIEWED_BY": "tsudo", "REVIEWED_AT": T}
     r = review_of(a, DEFAULT_REVIEW_FIELDS)
-    assert (r.key, r.label, r.whole, r.oid, r.cloud, r.reasons) == ("NA-000012", "呉港", False, 4, 80.0, ("雲", "霞"))
-    assert r.detail_text() == "不可（雲 80%・雲・霞）"
+    assert (r.key, r.label, r.whole, r.oid, r.visible, r.reasons) == ("NA-000012", "呉港", False, 4, 20.0, ("雲", "霞"))
+    assert r.detail_text() == "不可（可視率 20%・雲・霞）"
     assert review_of({**a, "RATING": "?"}, DEFAULT_REVIEW_FIELDS) is None and review_of({**a, "IMAGE_ID": ""}, DEFAULT_REVIEW_FIELDS) is None
     whole = review_of({**a, "NAMED_AREA_ID": None, "NAMED_AREA_NAME": None}, DEFAULT_REVIEW_FIELDS)
     assert whole.whole and whole.key == "" and whole.label == WHOLE
     named = review_of({**a, "NAMED_AREA_ID": None}, DEFAULT_REVIEW_FIELDS)
     assert named.key == "名前:呉港"
     written = attributes_of(r, DEFAULT_REVIEW_FIELDS, TYPES)
-    assert written["REASONS"] == "雲,霞" and written["NAMED_AREA_ID"] == "NA-000012" and "OBJECTID" not in written
+    assert written["REASONS"] == "雲,霞" and written["NAMED_AREA_ID"] == "NA-000012" and written["VISIBLE_PCT"] == 20.0
+    assert "OBJECTID" not in written
+    # A table without the column: the rest written.
+    assert "VISIBLE_PCT" not in attributes_of(r, DEFAULT_REVIEW_FIELDS, {k: v for k, v in TYPES.items() if k != "VISIBLE_PCT"})
 
 
 def test_saved_written_over_and_cleared():
     client, source, layer = setup()
     area = box(132.5, 34.2, 132.6, 34.3)
-    kure = ImageReview("IMG-1", BAD, area_id="NA-000012", area_name="呉港", cloud=90, reasons=("雲",), rings=area)
+    kure = ImageReview("IMG-1", BAD, area_id="NA-000012", area_name="呉港", visible=10, reasons=("雲",), rings=area)
     whole = ImageReview("IMG-1", PART, image_name="画像1", image_time=T, satellite="OPT 1", rings=box(132, 34, 133, 35))
     saved = save_reviews(client, source, "IMG-1", [kure, whole], token=None, now=T, user="tsudo")
     assert (saved.added, saved.updated, saved.deleted, saved.problems) == (2, 0, 0, [])
@@ -99,14 +103,14 @@ def test_two_rows_of_one_key_become_one():
 def test_what_is_shown():
     whole = ImageReview("I", BAD, reasons=("雲",))
     a = ImageReview("I", GOOD, area_id="A", area_name="呉港")
-    b = ImageReview("I", BAD, area_id="B", area_name="江田島", cloud=80)
+    b = ImageReview("I", BAD, area_id="B", area_name="江田島", visible=20)
     c = ImageReview("I", PART, area_id="C", area_name="広湾")
     assert summary_text([]) == "評価: なし" and summary_text([whole]) == "評価: 画像全体 不可（雲）"
     assert summary_text([a, b, c]) == "評価: 可 1・一部 1・不可 1"
     assert catalog_text([whole, a]) == BAD and catalog_text([a, a]) == GOOD
     assert catalog_text([a, b, c]) == "一部（不可 1/3）" and catalog_text([a, c]) == "一部（一部 1/2）" and catalog_text([]) == ""
     assert catalog_rating([a, b, c]) == PART and catalog_rating([b]) == BAD and catalog_rating([]) == ""
-    assert lines_of([b]) == ["江田島: 不可（雲 80%）"]
+    assert lines_of([b]) == ["江田島: 不可（可視率 20%）"]
 
 
 def test_an_image_unusable_over_a_request_area():
@@ -122,9 +126,17 @@ def test_an_image_unusable_over_a_request_area():
     assert not unusable_over([], request) and unusable_text([far], request) == ""
 
 
-@pytest.mark.parametrize("share, rating", [(0.0, ""), (0.2, PART), (0.5, BAD), (1.0, BAD)])
-def test_first_ratings_from_the_unseen_areas(share, rating):
-    assert from_unseen(share, ["雲", "雲", "霞"]) == (rating, ("雲", "霞") if rating else ())
+@pytest.mark.parametrize("share, rating, visible", [
+    (0.0, "", None), (0.01, PART, 90), (0.2, PART, 80), (0.26, PART, 70), (0.5, BAD, 50), (0.96, BAD, 0), (1.0, BAD, 0)])
+def test_first_ratings_from_the_unseen_areas(share, rating, visible):
+    """The rating, the reasons and the 可視率 (the share not covered on the 10% steps; 90 at most with some covered)."""
+    assert from_unseen(share, ["雲", "雲", "霞"]) == (rating, ("雲", "霞") if rating else (), visible)
+
+
+def test_visible_steps():
+    """可視率 is chosen in 10% steps (tsudo 2026-12-11); a value written otherwise shown on the nearest step."""
+    assert VISIBLE_STEPS == (100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0)
+    assert [visible_step(v) for v in (None, "", 0, 4.9, 5, 35, 94, 95, 100, 130, -5)] == [None, None, 0, 0, 10, 40, 90, 100, 100, 100, 0]
 
 
 def test_the_follow_up_does_not_count_an_image_unusable_over_the_area():
