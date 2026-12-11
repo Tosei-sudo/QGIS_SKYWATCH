@@ -382,6 +382,36 @@ QGIS だけでは、SICD の実数部（I）と虚数部（Q）は別々のバ�
 ]
 ```
 
+### スクリプトから使う（`plugin.api.catalog`）
+
+画像を 1 枚ずつ開かずに、Python コンソールやプロセシングのスクリプトから画像カタログを使う（2026-12-11。tsudo「AI用ポリゴンエクスポートツール、大量の画像をまず開くのが大変だから、スクリプト化したい」→「QGIS内で、まず画像カタログに対するAPIを作ろう。そのあとのつなぎこみは色々やれるようにこっちでやるよ」）。ドックの画面（`plugin.api.image_catalog`）は使わず、一覧・地図・「最近開いた画像」も変えない。中身は `mikage/qgis_io/catalog_script.py`。
+
+| 関数 | 返すもの |
+| --- | --- |
+| `catalogs()` | 設定ファイルの画像カタログ（`CatalogConfig`。練習用だけのカタログは最後） |
+| `search(catalog=None, area=None, *, selected_only=False, crs=None, limit=None, then=None, failed=None, **条件)` | 条件に合う画像（`CatalogRecord` の一覧、新しい順）。全件をページ送りで読む（`maxResults` ずつ。`limit` で上限）。`notes` に対象外・失敗したカタログ、サービスが続きを返さないときの件数 |
+| `records_by_ids(ids, catalog=None)` | 画像 ID の画像（聞いた順）。`catalog` を先に、次にほかのカタログを見る（グループの版は画像ファイルのある版が先、「画像 ID で開く」と同じ）。見つからない ID は `missing` |
+| `images(records)` | 観測記録と同じ単位の画像（`CatalogImage`）: 画像 ID（結合画像はその ID で、ほかのシーンはカタログから読む）・ファイル（`CatalogFile`: ここで開くパスか URL と、記録の `IMAGE_FILE` と同じ書き方）・`problem` |
+| `raster_info(画像・ファイル・パス、その一覧)` | GDAL でファイルの先頭だけ読んだもの（`RasterInfo`: 幅・高さ・バンド数・型・座標系・位置情報の種類（ジオトランスフォーム・GCP・RPC）・4 隅と範囲（WGS 84）・画面中央の画素の地上の大きさ（m）・no data・ピラミッドの数）。画素は読まない |
+| `layers(images)` | 画像のファイルのラスターレイヤー。プロジェクトには足さない。カタログの「開く」と同じ印（画像 ID・`IMAGE_FILE`・結合画像のシーン・カタログ・地物）が付くので、プロセシングのツール（[観測記録をピクセル座標で書き出す](ai.md#観測記録をピクセル座標で書き出す2026-11-27) など）にそのまま渡せる |
+
+- 条件: `acquired_from`・`acquired_to`（撮像日時。「2026-11-01」か「2026-11-01 09:30」）、`registered_from`・`registered_to`、`system_registered_from`・`system_registered_to`、`sensor`（一覧か「、」区切り）、`max_angle`、`azimuth_from`・`azimuth_to`、`keyword`（フリーワード）、`where`（SQL）。知らない名前・読めない日付はサーバーに聞く前に止める（`TypeError`・`ValueError`）
+- `catalog`: ラベル・グループ名・URL・その一覧。省くと「すべてのカタログ」と同じ（`crossSearch: false` 以外。グループの版の同じ画像は 1 件）。何件かのカタログのうち、条件の属性がないものは対象外にして `notes` に書く（1 つだけ指定したときは止める）
+- `area`: ベクターレイヤー（地物の形のまま。`selected_only=True` で選択した地物）、`QgsGeometry`・`QgsRectangle`（`crs` の座標系、省くと WGS 84。座標系付きのものはその座標系）、WKT、`[西, 南, 東, 北]`、経緯度の輪（その一覧）、Esri の図形
+- ファイルの場所: 画像カタログの「開く」と同じ（`pathMappings` の読み替え・プレフィックスのフォルダ・フォルダのレコードの `imagePatterns`）。窓は出さない。この PC でまだフォルダを選んでいないプレフィックスの画像は `problem` に「フォルダが未選択」と書く（画像カタログドックでその場所の画像を一度開いて選ぶ）。フォルダのレコードは合うファイルをすべて
+- 待ち方: サーバーやフォルダを見るもの（`search`・`records_by_ids`・`images`・`raster_info`）は裏の処理（QGIS のタスク。状態バーで取消できる）で動く。Python コンソール（画面のスレッド）からは、QGIS を止めずに終わるのを待って結果を返す（失敗・取消は `CatalogScriptError`）。`then=` を渡すと待たずにタスクを返し、終わったら画面のスレッドで `then(結果)`（失敗は `failed(理由)`、なければログ）。プロセシングのアルゴリズムの中など画面のスレッドでないときは、その場で動く
+- `raster_info` の URL の画像は `/vsicurl/` で読む（サインインしない）。サインインの要るサーバーの画像は `layers` で（QGIS の認証を使う）
+- `layers` のレイヤーは位置ずらし・クイック幾何補正を当てない（ファイル自身の位置）。地図に出すときは `QgsProject.instance().addMapLayer(layer)`。画面と同じに開く（前の画像を閉じる・向き）ときは `plugin.api.image_catalog.open_records(records)`
+
+```python
+api = qgis.utils.plugins["mikage"].api
+found = api.catalog.search(acquired_from="2026-11-01", acquired_to="2026-11-30", sensor="ASNARO-2", area=iface.activeLayer())
+images = [i for i in api.catalog.images(found) if i.ok]
+for info in api.catalog.raster_info(images):
+    print(info.image_id, info.file, info.width, info.height, info.resolution_m)
+processing.run("mikage:records_to_pixel_boxes", {"IMAGES": api.catalog.layers(images), "OUTPUT": "C:/data/boxes.geojson"})
+```
+
 ## 通知
 
 「この条件で監視…」（画像カタログ）か地図の右クリック「この地点の新着画像を監視…」で監視を作る。範囲は表示範囲・描いた範囲・レイヤー・地点・指定なし。地点は既存の監視に足すこともできる。

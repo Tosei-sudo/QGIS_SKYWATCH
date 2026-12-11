@@ -61,6 +61,7 @@
 - ポリゴン: 画素の 4 隅を画像ファイル自身の位置情報（`shift_io.SOURCE` のファイル。位置ずらし・クイック幾何補正の前）で経緯度に（tsudo の選択「生画像の位置情報で置く」）。外周は RFC 7946 に従い反時計回り。位置情報のない画像は geometry が null（画素だけ）
 - 属性（この順）: `obs_id`・`image_id`・`image_file`・`cx`・`cy`・`length_px`・`width_px`・`angle`・`corners_px`・`length_m`・`width_m`・`heading`（記録の向き）・`kind`・`object_id`・`object_name`・`size_from`・`position_from`・`image_name`・`image_width`・`image_height`・`image_time`（UTC）・`activity`・`confidence`・`satellite`・`recorded_by`・`lon`・`lat`（記録の位置）。ファイルの最上位の `mikage` に形式（`mikage-pixel-boxes`、版 1）・作成日時・画像の一覧（大きさ、位置情報の有無）・数値の意味
 - 書かない記録: 消失・不可・数量 2 以上・削除済み・対象外の種別・画像の上で位置が求まらないもの。不可範囲・誤検出は書かない。「AI 学習（物体検出）」は変わらず観測記録と不可範囲・誤検出を直接読む
+- 画像を開かずにまとめて書き出す: [画像カタログのスクリプト用 API](images.md#スクリプトから使うpluginapicatalog)（`plugin.api.catalog`）の `layers()` が、地図に足さずにカタログの画像のレイヤーを作る。それを `processing.run("mikage:records_to_pixel_boxes", {"IMAGES": layers, …})` に渡す（2026-12-11）
 
 ## AI 結果（外部AI・プラグイン内の物体検出）
 

@@ -10,6 +10,7 @@ from .core.obs.api import ObservationApi
 
 if TYPE_CHECKING:  # the docks and tools it hands out (named in its annotations only)
     from .plugin import MikagePlugin
+    from .qgis_io.catalog_script import CatalogScript
     from .ui.ai_results_dock import AiResultsDock
     from .ui.analysis_dock import AnalysisDock
     from .ui.catalog_dock import CatalogDock
@@ -134,6 +135,20 @@ class PluginApi:
     def image_catalog(self) -> "CatalogDock":
         """The image catalog dock (its `search()`, `records`, `choose()`, `open_records()`, `find_similar()`, `add_layer()`)."""
         return self._plugin.docks["SatObsImageCatalog"]
+
+    @property
+    def catalog(self) -> "CatalogScript":
+        """
+        The image catalogs for scripts, without the dock (qgis_io/catalog_script.py): `search(...)` with the
+        conditions as arguments, `records_by_ids()`, `images()` (their files here), `raster_info()`, `layers()`
+        (not added to the map).
+        """
+        script = getattr(self, "_catalog_script", None)
+        if script is None:
+            from .qgis_io.catalog_script import CatalogScript
+
+            script = self._catalog_script = CatalogScript(self._plugin.context)
+        return script
 
     @property
     def notices(self) -> "NoticesDock":
