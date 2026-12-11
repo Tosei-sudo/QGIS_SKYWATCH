@@ -4,14 +4,14 @@ first row is the whole image (画像全体: the sea far from any named place
 too), then the named areas the image shows (the named area layer, cut by
 the footprint): those the image's records are in first, then the smaller
 first; a search box narrows a long list. Each row: the rating (empty ·
-可 · 一部 · 不可), the cloud seen, the reasons (不可の理由's words) and
-a note. The row chosen is lit on the map. 「保存」 puts the window away at once
+可 · 一部 · 不可), the 可視率 (the share seen, in 10% steps from a
+pull-down: — · 100% … 0%), the reasons (不可の理由's words) and a note. The row chosen is lit on the map. 「保存」 puts the window away at once
 and saves behind (a slow server, tsudo 2026-11-28): it comes back as it was
 when the save does not go.
 
 A row not rated yet takes a first rating from the 不可範囲 drawn on the
-image (half or more of it covered → 不可, some → 一部; their reasons),
-said as such until saved. Saving writes the rows rated and deletes those
+image (half or more of it covered → 不可, some → 一部; their reasons; the
+share not covered as its 可視率), said as such (in italics) until saved. Saving writes the rows rated and deletes those
 put back to empty.
 """
 from __future__ import annotations
@@ -24,14 +24,16 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton,
-    QSpinBox, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+    QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
 )
 
 from . import theme
 from ..core import edit_stamp
 from ..core.esri import EsriError
 from ..core.named_areas import settings_for
-from ..core.image_reviews import COLORS, RATINGS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, save_reviews
+from ..core.image_reviews import (
+    COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, save_reviews, visible_step,
+)
 from ..core.obs.api import local_time
 from ..qgis_io.geometry import from_wgs84, rings_geometry
 from ..qgis_io.reviews_io import AreaChoice, areas_over, choices_of, whole_unseen
@@ -41,15 +43,15 @@ from .fit import fit_text
 from .list_views import MenuToolButton
 
 #: The columns.
-COLUMNS = ("地名", "評価", "雲量", "理由", "メモ", "前回")
-NAME, RATING, CLOUD, REASONS, NOTE, LAST = range(len(COLUMNS))
+COLUMNS = ("地名", "評価", "可視率", "理由", "メモ", "前回")
+NAME, RATING, VISIBLE, REASONS, NOTE, LAST = range(len(COLUMNS))
 
 
 class _Row:
     """One row of the window: what it rates, what was saved, and its first rating from the 不可範囲."""
 
     def __init__(self, key: str, area_id: str, name: str, rings: list, saved: Optional[ImageReview],
-                 draft: tuple = ("", ()), records: int = 0):
+                 draft: tuple = ("", (), None), records: int = 0):
         self.key, self.area_id, self.name, self.rings = key, area_id, name, rings
         self.saved, self.draft, self.records = saved, draft, records
 
@@ -174,7 +176,7 @@ class ImageReviewDialog(QDialog):
         for i, row in enumerate(rows):
             drafts += self._put(i, row)
         self.table.resizeColumnToContents(RATING)
-        self.table.resizeColumnToContents(CLOUD)
+        self.table.resizeColumnToContents(VISIBLE)
         self.table.resizeColumnToContents(LAST)
         notes = [self.tr("地名 {n} 件").format(n=len(rows) - 1)]
         if not named:
@@ -196,7 +198,7 @@ class ImageReviewDialog(QDialog):
     def _put(self, i: int, row: _Row) -> bool:
         """Fills one row's cells; whether it took a first rating from the 不可範囲."""
         s = row.saved
-        rating, reasons = (s.rating, s.reasons) if s is not None else row.draft
+        rating, reasons, visible = (s.rating, s.reasons, s.visible) if s is not None else row.draft
         drafted = s is None and bool(rating)
         name = QTableWidgetItem(row.name + (self.tr("（記録 {n}）").format(n=row.records) if row.records else ""))
         name.setFlags(name.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -216,13 +218,20 @@ class ImageReviewDialog(QDialog):
         combo.currentIndexChanged.connect(lambda _i, c=combo: self._colour(c))
         self._colour(combo, drafted)
         self.table.setCellWidget(i, RATING, combo)
-        cloud = QSpinBox()
-        cloud.setRange(-1, 100)
-        cloud.setSpecialValueText(self.tr("—"))
-        cloud.setSuffix(" %")
-        cloud.setValue(int(round(s.cloud)) if s is not None and s.cloud is not None else -1)
-        cloud.setToolTip(self.tr("見た雲量（%）。分からなければ —"))
-        self.table.setCellWidget(i, CLOUD, cloud)
+        seen = QComboBox()
+        seen.addItem("—", None)
+        for step in VISIBLE_STEPS:
+            seen.addItem(f"{step}%", step)
+        seen.setMaxVisibleItems(seen.count())  # all the steps at once, no scrolling
+        step = visible_step(visible)
+        seen.setCurrentIndex(0 if step is None else VISIBLE_STEPS.index(step) + 1)
+        tip = self.tr("その地名が雲・霞・影などに隠れず見えている割合（10% 刻み）。分からなければ —")
+        if drafted and step is not None:
+            tip += self.tr("\n不可範囲からの案（保存するまでは案）")
+            theme.tint(seen, "QComboBox { font-style: italic; }")
+            seen.currentIndexChanged.connect(lambda _i, c=seen: theme.tint(c, ""))
+        seen.setToolTip(tip)
+        self.table.setCellWidget(i, VISIBLE, seen)
         pick = MenuToolButton()
         pick.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(pick)
@@ -263,6 +272,15 @@ class ImageReviewDialog(QDialog):
     def set_rating(self, i: int, rating: str) -> None:
         combo = self.table.cellWidget(i, RATING)
         combo.setCurrentIndex(RATINGS.index(rating) + 1 if rating in RATINGS else 0)
+
+    def visible_of(self, i: int) -> Optional[int]:
+        """The row's 可視率 (%), None for —."""
+        combo = self.table.cellWidget(i, VISIBLE)
+        return combo.currentData() if combo is not None else None
+
+    def set_visible(self, i: int, visible: Optional[float]) -> None:
+        step = visible_step(visible)
+        self.table.cellWidget(i, VISIBLE).setCurrentIndex(0 if step is None else VISIBLE_STEPS.index(step) + 1)
 
     def row_of(self, name: str) -> int:
         return next(i for i, r in enumerate(self.rows) if r.name == name)
@@ -313,11 +331,11 @@ class ImageReviewDialog(QDialog):
                 if row.saved is not None:
                     cleared.append(row.key)
                 continue
-            cloud = self.table.cellWidget(i, CLOUD).value()
+            visible = self.visible_of(i)
             menu = self.table.cellWidget(i, REASONS).menu()
             out.append(ImageReview(
                 image_id=image.id, rating=rating, area_id=row.area_id, area_name="" if row.key == "" else row.name,
-                cloud=float(cloud) if cloud >= 0 else None, reasons=tuple(a.text() for a in menu.actions() if a.isChecked()),
+                visible=float(visible) if visible is not None else None, reasons=tuple(a.text() for a in menu.actions() if a.isChecked()),
                 note=self.table.cellWidget(i, NOTE).text().strip(), image_name=image.name or "",
                 image_time=getattr(image, "time", None), satellite=getattr(image, "satellite", "") or "", rings=row.rings or None))
         return out, cleared

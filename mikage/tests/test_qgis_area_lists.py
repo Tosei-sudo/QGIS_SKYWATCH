@@ -76,12 +76,12 @@ def fill(fake: FakeEsri) -> dict:
         for k, area_id in enumerate(ids, start=1):
             items.add({"LIST_ID": list_id, "NAMED_AREA_ID": area_id, "SORT_ORDER": k})
     reviews = fake.add_layer(REVIEWS, FakeLayer({"REVIEW_ID": S, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "SATELLITE": S,
-                                                 "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S, "RATING": S, "CLOUD_PCT": D, "REASONS": S,
+                                                 "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S, "RATING": S, "VISIBLE_PCT": D, "REASONS": S,
                                                  "NOTE": S, "REVIEWED_BY": S, "REVIEWED_AT": T}, "esriGeometryPolygon"))
     # A: 横須賀港 可, 横須賀本港 不可 (雲); B: the whole image 可; C: none.
     reviews.add({"REVIEW_ID": "r1", "IMAGE_ID": "A", "NAMED_AREA_ID": "NA-000101", "NAMED_AREA_NAME": "横須賀港", "RATING": "可"})
     reviews.add({"REVIEW_ID": "r2", "IMAGE_ID": "A", "NAMED_AREA_ID": "NA-000102", "NAMED_AREA_NAME": "横須賀本港", "RATING": "不可",
-                 "REASONS": "雲", "CLOUD_PCT": 90})
+                 "REASONS": "雲", "VISIBLE_PCT": 10})
     reviews.add({"REVIEW_ID": "r3", "IMAGE_ID": "B", "RATING": "可"})
     fake.add_layer(REQUESTS, FakeLayer({"REQ_ID": S, "REQ_NAME": S}, "esriGeometryPolygon"))
     groups = fake.add_layer(GROUPS, FakeLayer({"GROUP_NAME": S, "MEMBERS": S, "SORT_ORDER": I, "ACTIVE": F, "NOTE": S}, None))

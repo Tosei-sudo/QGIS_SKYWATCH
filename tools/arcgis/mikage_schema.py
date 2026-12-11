@@ -596,7 +596,7 @@ TABLES = (
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "areaId"),
         F("NAMED_AREA_NAME", "地名", "TEXT", 255, "areaName"),
         F("RATING", "評価", "TEXT", 16, "rating"),
-        F("CLOUD_PCT", "雲量（%）", "DOUBLE", None, "cloud"),
+        F("VISIBLE_PCT", "可視率（%）", "DOUBLE", None, "visible"),
         F("REASONS", "理由", "TEXT", 1000, "reasons"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
         F("REVIEWED_BY", "評価者", "TEXT", 255, "reviewedBy"),

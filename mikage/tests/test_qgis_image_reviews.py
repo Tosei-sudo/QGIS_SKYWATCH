@@ -29,7 +29,7 @@ WORK = "https://x/arcgis/rest/services/Work/FeatureServer/0"
 AREAS = "https://x/arcgis/rest/services/Alerts/FeatureServer/1"
 S, D, N = "esriFieldTypeString", "esriFieldTypeDate", "esriFieldTypeDouble"
 REVIEW_TYPES = {"REVIEW_ID": S, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": D, "SATELLITE": S, "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S,
-                "RATING": S, "CLOUD_PCT": N, "REASONS": S, "NOTE": S, "REVIEWED_BY": S, "REVIEWED_AT": D}
+                "RATING": S, "VISIBLE_PCT": N, "REASONS": S, "NOTE": S, "REVIEWED_BY": S, "REVIEWED_AT": D}
 
 
 def box(w, s, e, n):
@@ -99,7 +99,10 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
     fake, reviews = _setup(p, tmp_path)
     bar, dialog = _open(dock)
     dialog.set_rating(dialog.row_of("東京湾"), BAD)
-    dialog.table.cellWidget(dialog.row_of("東京湾"), 2).setValue(80)
+    seen = dialog.table.cellWidget(dialog.row_of("東京湾"), 2)
+    assert dialog.table.horizontalHeaderItem(2).text() == "可視率"
+    assert [seen.itemText(k) for k in range(seen.count())] == ["—", *(f"{v}%" for v in range(100, -1, -10))]
+    dialog.set_visible(dialog.row_of("東京湾"), 20)
     menu = dialog.table.cellWidget(dialog.row_of("東京湾"), 3).menu()
     next(a for a in menu.actions() if a.text() == "雲").setChecked(True)
     dialog.set_rating(dialog.row_of("横須賀港"), GOOD)
@@ -108,14 +111,15 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
     rows = {r["attributes"]["NAMED_AREA_NAME"]: r for r in reviews.rows}
     assert set(rows) == {"東京湾", "横須賀港"}
     bay = rows["東京湾"]
-    assert (bay["attributes"]["RATING"], bay["attributes"]["CLOUD_PCT"], bay["attributes"]["REASONS"]) == (BAD, 80, "雲")
+    assert (bay["attributes"]["RATING"], bay["attributes"]["VISIBLE_PCT"], bay["attributes"]["REASONS"]) == (BAD, 20, "雲")
     assert bay["attributes"]["NAMED_AREA_ID"] == "NA-000001" and bay["attributes"]["IMAGE_ID"] == dock.book.current.id
     assert bay["attributes"]["REVIEWED_BY"] == "田中" and bay["geometry"]["rings"]
     assert QgsGeometry.fromWkt("POINT(139.9 35.5)").within(rings_geometry(bay["geometry"]["rings"])) is False
-    assert bar.label.text() == "評価: 可 1・不可 1" and "東京湾: 不可（雲 80%・雲）" in bar.label.toolTip()
+    assert bar.label.text() == "評価: 可 1・不可 1" and "東京湾: 不可（可視率 20%・雲）" in bar.label.toolTip()
     assert "画像の評価を保存" in dock.status.text()
     # Opened again: the rows saved; 東京湾 put back to empty and 画像全体 rated → one deleted, one added.
     _bar, again = _open(dock)
+    assert again.visible_of(again.row_of("東京湾")) == 20 and again.visible_of(again.row_of("横須賀港")) is None
     assert again.rating_of(again.row_of("東京湾")) == BAD and "田中" in again.table.item(again.row_of("東京湾"), 5).text()
     again.set_rating(again.row_of("東京湾"), "")
     again.set_rating(0, PART)
@@ -135,7 +139,10 @@ def test_first_ratings_come_from_the_unseen_areas(plugin):
     _bar, dialog = _open(dock)
     i = dialog.row_of("横須賀港")
     assert dialog.rating_of(i) == BAD and dialog.table.cellWidget(i, 3).text() == "雲"
-    assert dialog.rating_of(0) == PART
+    # Its 可視率 too: none of it seen (0%), the whole image partly (90% at most), in italics as a first value.
+    assert dialog.visible_of(i) == 0 and "案" in dialog.table.cellWidget(i, 2).toolTip()
+    assert "italic" in dialog.table.cellWidget(i, 2).styleSheet()
+    assert dialog.rating_of(0) == PART and dialog.visible_of(0) is not None and 0 <= dialog.visible_of(0) <= 90
     assert dialog.rating_of(dialog.row_of("東京湾")) in (PART, "")
     assert "不可範囲から" in dialog.status.text() and "案" in dialog.table.cellWidget(i, 1).toolTip()
     dialog.reject()

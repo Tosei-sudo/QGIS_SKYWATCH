@@ -464,7 +464,7 @@ ASSIGNMENT_FIELDS = {"IMAGE_ID": {"type": S, "length": 255}, "IMAGE_NAME": S, "I
                      "NOTE": {"type": S, "length": 2000}, "TAKEN_AT": T, "DONE_AT": T}
 #: 画像の評価 (TBL_IMAGE_REVIEW, 2026-11-24): one row per image × named area, its shape the named area's part the image shows.
 REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": {"type": S, "length": 255}, "IMAGE_NAME": S, "IMAGE_TIME": T,
-                 "SATELLITE": S, "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S, "RATING": {"type": S, "length": 16}, "CLOUD_PCT": D,
+                 "SATELLITE": S, "NAMED_AREA_ID": S, "NAMED_AREA_NAME": S, "RATING": {"type": S, "length": 16}, "VISIBLE_PCT": D,
                  "REASONS": {"type": S, "length": 1000}, "NOTE": {"type": S, "length": 2000}, "REVIEWED_BY": S, "REVIEWED_AT": T}
 HANDOVER_FIELDS = {"TEXT": {"type": S, "length": 100000}, "MEMO": {"type": S, "length": 4000}, "PERIOD_START": T, "PERIOD_END": T,
                    "WRITTEN_AT": T, "WRITTEN_BY": S}

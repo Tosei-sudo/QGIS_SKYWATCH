@@ -964,7 +964,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `NAMED_AREA_ID` | 地名の管理番号 | `String(255)` | 地名の管理番号（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン) の `NAMED_AREA_ID`。空は画像全体） | `areaId` |
 | `NAMED_AREA_NAME` | 地名 | `String(255)` | 地名（付けたときの名前） | `areaName` |
 | `RATING` | 評価 | `String(16)` | `可`・`一部`・`不可`。**必須** | `rating` |
-| `CLOUD_PCT` | 雲量（%） | `Double` | 見た雲量（0〜100。分からなければ空） | `cloud` |
+| `VISIBLE_PCT` | 可視率（%） | `Double` | その地名が雲・霞・影などに隠れず見えている割合（0〜100 の 10 刻み。分からなければ空） | `visible` |
 | `REASONS` | 理由 | `String(1000)` | 理由（不可の理由の言葉を `,` 区切り。`雲,霞`） | `reasons` |
 | `NOTE` | メモ | `String(2000)` | メモ | `note` |
 | `REVIEWED_BY` | 評価者 | `String(255)` | 最後に付けた人（作成者の 4 属性と同じ利用者名） | `reviewedBy` |
