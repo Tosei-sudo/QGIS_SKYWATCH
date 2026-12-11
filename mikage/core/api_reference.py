@@ -94,6 +94,24 @@ ENTRIES: list[Entry] = [
            "form_open", "measured_on_map", "click_on_map", "flip_heading"]),
     Entry("image_catalog", "ドックと道具", "画像カタログ", "画像の検索・一覧・開く。", "api.image_catalog.search()\n[r.id for r in api.image_catalog.records]",
           ["search", "read_more", "records", "choose", "open_records", "find_similar", "add_layer", "views"]),
+    Entry("catalog", "ドックと道具", "画像カタログ（スクリプト用）",
+          "画面を使わずに画像カタログを検索し、画像のファイルの場所・ファイルの情報・地図に足さないレイヤーを得る（画像を 1 枚ずつ開かずに処理するとき）。"
+          "search の条件は引数（acquired_from・acquired_to・registered_from…・sensor（一覧も可）・max_angle・azimuth_from・azimuth_to・keyword・where）で、"
+          "全件をページ送りで読む（limit で上限）。catalog はラベル・グループ名・URL（省くと「すべてのカタログ」と同じ横断検索）、"
+          "area はベクターレイヤー（selected_only=True で選択した地物）・ジオメトリ（crs で座標系）・WKT・[西, 南, 東, 北]。"
+          "結果は新しい順の CatalogRecord の一覧（notes に対象外のカタログなど）。records_by_ids は画像 ID の一覧から（見つからない ID は missing）。"
+          "images は観測記録と同じ単位の画像（結合画像は 1 枚）にまとめてファイルの場所を求める（窓は出さない。場所が分からない画像は problem に理由。"
+          "フォルダの対応は画像カタログドックで一度開いて選んでおく）。raster_info は GDAL でファイルの先頭だけ読む（大きさ・バンド・座標系・位置情報の種類・範囲・画素の大きさ）。"
+          "layers はカタログの「開く」と同じ印（画像 ID・IMAGE_FILE など）を付けた、地図に足さないラスターレイヤーで、プロセシングのツールにそのまま渡せる。"
+          "Python コンソールからは裏の処理を待って結果を返す（QGIS は止まらない。失敗・取消は CatalogScriptError）。then= を渡すと待たずに戻り、終わったら呼び返す。"
+          "プロセシングのアルゴリズムの中からはそのまま動く。",
+          'found = api.catalog.search(acquired_from="2026-11-01", acquired_to="2026-11-30", sensor="ASNARO-2")\n'
+          'images = [i for i in api.catalog.images(found) if i.ok]\n'
+          'print([(i.image_id, i.paths) for i in images])\n'
+          'print(api.catalog.raster_info(images[0])[0].width)\n'
+          'import processing\n'
+          'processing.run("mikage:records_to_pixel_boxes", {"IMAGES": api.catalog.layers(images), "OUTPUT": "C:/data/boxes.geojson"})',
+          ["catalogs", "search", "records_by_ids", "images", "raster_info", "layers"]),
     Entry("notices", "ドックと道具", "通知（新着画像）", "見張りの条件と新着画像。", "api.notices.watch_point(139.7, 35.6)", ["store", "check", "watch_point"]),
     Entry("imaging_plan", "ドックと道具", "撮像計画", "地点を撮像できる衛星と時刻の計算。", "api.imaging_plan.set_point(139.7, 35.6)\napi.imaging_plan.run()",
           ["plan", "shown", "run", "set_point", "csv_text", "add_layer", "to_requests"]),

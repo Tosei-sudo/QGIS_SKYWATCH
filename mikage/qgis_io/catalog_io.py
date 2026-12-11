@@ -99,8 +99,21 @@ def layer_area(layer: Optional[QgsMapLayer], selected_only: bool = False) -> Opt
         if kind == QgsWkbTypes.GeometryType.PolygonGeometry and not g.isGeosValid():
             g = g.makeValid()
         geometries.append(g)
+    return geometries_area(geometries, kind)
+
+
+def geometries_area(geometries: Sequence[QgsGeometry], kind=None) -> Optional[dict[str, Any]]:
+    """
+    Geometries in WGS 84 as one Esri shape to search the catalog over (see
+    `layer_area`): as `kind` (a QgsWkbTypes.GeometryType; None: the first
+    geometry's), polygons joined into `{"rings": …}`, lines into
+    `{"paths": …}`, points as `{"points": …}`; None for nothing to search over.
+    """
+    geometries = [g for g in geometries if g is not None and not g.isNull() and not g.isEmpty()]
     if not geometries:
         return None
+    if kind is None:
+        kind = geometries[0].type()
     if kind == QgsWkbTypes.GeometryType.PointGeometry:
         points = [_xy(v) for g in geometries for v in g.vertices()]
         return {"points": points} if points else None
@@ -584,10 +597,11 @@ def record_files(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequen
 
 
 def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordImages, files: Optional[Sequence[str]] = None,
-                 problems: Optional[list[str]] = None) -> list[QgsRasterLayer]:
+                 problems: Optional[list[str]] = None, keep: bool = True) -> list[QgsRasterLayer]:
     """
     The images of a record found already (locate_record) as raster layers:
     the image itself, or `files` of its folder (all when None). See open_record.
+    `keep`: the image kept in 開いた画像の履歴 (not for layers a script makes, plugin.api.catalog).
     """
     time = ms_of(record.acquired)
     if not where.files:
@@ -603,7 +617,8 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
         if not layer.isValid():
             raise PathError(f"{record.id or name} の画像を開けない", code="E503", detail=url if where.is_url else where.given)
         remember(layer, record, catalog)
-        keep_opened(record, catalog, where, [])
+        if keep:
+            keep_opened(record, catalog, where, [])
         return [layer]
     files = list(where.files) if files is None else list(files)
     layers, failed = [], []
@@ -622,7 +637,7 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
             layer.setCustomProperty(local_copy_io.ORIGINAL, path)
         remember(layer, record, catalog, rel)
         layers.append(layer)
-    if layers:
+    if layers and keep:
         keep_opened(record, catalog, where, [f for f in files if f not in failed])
     if failed:
         error = PathError(f"{record.id or '画像'} の画像を開けない（{'、'.join(failed[:5])}{' ほか' if len(failed) > 5 else ''}）",

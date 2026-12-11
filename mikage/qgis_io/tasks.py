@@ -278,6 +278,11 @@ def release_tasks() -> None:
             QgsApplication.taskManager().addTask(task)
 
 
+def holding() -> bool:
+    """Whether the tasks started now wait for the plugin to have started (hold_tasks)."""
+    return _holding
+
+
 def run_task(description: str, work: Callable[[FunctionTask], Any], done: Optional[Callable[[Any], None]] = None,
              failed: Optional[Callable[[str], None]] = None, hidden: bool = False) -> FunctionTask:
     """
