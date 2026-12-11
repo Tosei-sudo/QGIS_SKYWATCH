@@ -77,17 +77,42 @@ class RecordsPart:
         return lambda c: (not self.class_filter or self._shown_kind(c.source.kind, taxa)) and \
             (not mine or is_mine(c.source.recorded_by, mine))
 
+    def _carry_chosen(self) -> Optional[set[str]]:
+        """
+        「選択を継続」「選択を消失」 (tsudo 2026-12-11: 「複数行選択してる場合は、選択を継続と、選択を消失に…1行の場合は
+        すべてのままで良い」): with two rows or more chosen in the list, the things of the images before and after
+        among them (their object ids). None (「すべて継続」「すべて消失」) with one row or none chosen, or none of
+        those chosen such a thing (records of this image: their own buttons).
+        """
+        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
+        if len(rows) < 2:
+            return None
+        keys = self._row_keys
+        chosen = {keys[r][2:] for r in rows if 0 <= r < len(keys) and keys[r].startswith("c:")}
+        return chosen or None
+
+    def _carry_only(self) -> tuple[Optional[Callable[[CarryOver], bool]], bool]:
+        """
+        What 「すべて継続」「すべて消失」 record: those the list shows (None: all); with several rows chosen, only
+        those of them chosen. And whether it is the chosen (「選択を…」).
+        """
+        shown = self._carry_shown()
+        chosen = self._carry_chosen()
+        if chosen is None:
+            return shown, False
+        return (lambda c: c.source.object_id in chosen and (shown is None or shown(c))), True
+
     def carry_all(self) -> None:
         if not self.owns(self.book.current if self.book else None, self.carry_all):
             return
-        only = self._carry_shown()
-        self.do(self.tr("すべて継続"), lambda b: b.carry_all(only), watch=True)
+        only, chosen = self._carry_only()
+        self.do(self.tr("選択を継続") if chosen else self.tr("すべて継続"), lambda b: b.carry_all(only), watch=True)
 
     def absent_all(self) -> None:
         if not self.owns(self.book.current if self.book else None, self.absent_all):
             return
-        only = self._carry_shown()
-        self.do(self.tr("すべて消失"), lambda b: b.absent_all(only))
+        only, chosen = self._carry_only()
+        self.do(self.tr("選択を消失") if chosen else self.tr("すべて消失"), lambda b: b.absent_all(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
