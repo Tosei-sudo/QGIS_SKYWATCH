@@ -3,7 +3,7 @@ Checks the plugin's docks and windows for what is drawn over something else
 or cut off, in a real QGIS on a virtual screen against the Esri mock
 (scripts/mock_esri), as make_shots.py does for the help's pictures.
 
-    python3.12 scripts/help_shots/check_layout.py --out フォルダ [--widths 440,300] [--parts docks,dialogs,forms,feed] [--only 名前,…]
+    python3.12 scripts/help_shots/check_layout.py --out フォルダ [--widths 440,300] [--parts docks,dialogs,forms,filled] [--only 名前,…]
         [--font 12] [--look smart] [--dark]
 
 Writes a picture of each dock (each tab, at each width) and window, and
@@ -31,7 +31,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", required=True, help="画像と problems.json の出力先")
     parser.add_argument("--widths", default="440,300", help="ドックの幅（px、カンマ区切り）")
-    parser.add_argument("--parts", default="docks,dialogs,forms,feed,filled", help="見るもの（docks・dialogs・forms・feed・filled）")
+    parser.add_argument("--parts", default="docks,dialogs,forms,filled", help="見るもの（docks・dialogs・forms・filled）")
     parser.add_argument("--only", default="", help="このドック名・メニュー項目だけ（カンマ区切り）")
     parser.add_argument("--font", type=float, default=0, help="QGIS の文字の大きさ（pt、0 は既定）")
     parser.add_argument("--look", choices=("standard", "smart"), default="standard", help="画面の見た目（標準・スマート、ui/theme.py）")

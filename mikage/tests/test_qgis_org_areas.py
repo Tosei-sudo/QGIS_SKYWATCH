@@ -1,6 +1,6 @@
 """
 共有の関心地域 in QGIS (tsudo, 2026-11-24): the named area layer's areas of
-interest named on the 新着画像 cards after the person's own, and edited by
+interest named on the 新着画像 cards (ui/feed_web.py) after the person's own, and edited by
 everyone in the 「組織」 tab of 「関心地域・地点」 (and its categories).
 """
 from dataclasses import replace
@@ -23,7 +23,7 @@ from mikage.ui.more_menu import wanted  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_interests import AREAS as MY_AREAS, FIELDS as MY_FIELDS, POINTS as MY_POINTS, view_around  # noqa: E402
-from mikage.tests.test_qgis_notice_feed import config_of, loaded, plugin, write_config  # noqa: E402,F401
+from mikage.tests.test_qgis_feed_web import config_of, plugin, sections, write_config  # noqa: E402,F401
 from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.interests_dock import TAB_KEY  # noqa: E402
 
@@ -81,16 +81,13 @@ def panel_of(p):
 
 def test_the_cards_name_the_organisations_areas_after_mine(org):
     p, _iface, _places, _c, _fake = org
-    feed = p.notice_feed
-    p.toggle_notice_feed()
-    assert loaded(feed)
-    assert wait_for(lambda: "組織の関心（1 件）" in feed.cards["w|A"].contents.text())
-    a = feed.cards["w|A"].contents.text()
+    a = dict(sections(p, "A"))
+    headings = [heading for heading, _lines in sections(p, "A")]
     # 横須賀港 (両方) in its category's colour; 東京湾 (地名 only) never; after the person's own.
-    assert "横須賀港（港湾）" in a and "#0ea5e9" in a and "東京湾" not in a and a.index("私の関心") < a.index("組織の関心")
-    b = feed.cards["w|B"].contents.text()
-    assert "組織の関心（1 件）" in b and "長浦（軍港）" in b and "#dc2626" in b
-    assert "組織の関心（0 件）" in feed.cards["w|C"].contents.text()
+    assert a["組織の関心（1 件）"] == [("横須賀港（港湾）", "#0ea5e9")] and "東京湾" not in str(a)
+    assert headings.index("私の関心（0 件）") < headings.index("組織の関心（1 件）")
+    assert dict(sections(p, "B"))["組織の関心（1 件）"] == [("長浦（軍港）", "#dc2626")]
+    assert "組織の関心（0 件）" in dict(sections(p, "C"))
 
 
 def test_the_list_by_category_parent_and_use(org):

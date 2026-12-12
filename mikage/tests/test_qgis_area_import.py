@@ -19,7 +19,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 from mikage.core import area_import as ai  # noqa: E402
 from mikage.core.area_bulk import BulkChange  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
-from mikage.tests.test_qgis_notice_feed import plugin  # noqa: E402,F401
+from mikage.tests.test_qgis_feed_web import plugin  # noqa: E402,F401
 from mikage.tests.test_qgis_org_areas import org, panel_of  # noqa: E402,F401
 from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402

@@ -110,11 +110,6 @@ class ConditionsPart:
         self.image_actions["join"].setText(self.tr("結合して開く") if files else self.tr("結合して記録"))
         self.image_actions["join"].setVisible(self.allows("catalog.join"))
         self.image_actions["unjoin"].setVisible(self.allows("catalog.join"))
-        # A practice-only catalog in production (判読練習の指導者's): not watched (no new-image notices of it in production).
-        # 「すべてのカタログ」: not watched either (a watch is of one catalog).
-        entry = self.entry()
-        self.image_actions["watch"].setVisible(entry is None or (
-            entry.kind != "all" and not any(entry.first is c for c in self.context.config.practice_catalogs)))
         self._summarize_options()
 
     def _show_keyword(self, entry: Optional[CatalogEntry]) -> None:

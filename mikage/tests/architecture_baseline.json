@@ -5,7 +5,6 @@
   "core.config -> core.ai.model_config",
   "core.config -> core.ai.transfer",
   "core.config -> core.catalog",
-  "core.config -> core.catalog.config",
   "core.config -> core.catalog.paths",
   "core.config -> core.enhance.rules",
   "core.config -> core.obs.alerts",

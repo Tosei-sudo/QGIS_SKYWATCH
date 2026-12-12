@@ -183,13 +183,6 @@ def catalog_said(r: Reading, where: str) -> str:
     return said
 
 
-def watch(dock, place) -> str:
-    """新着画像の監視: the map's 「この地点の新着画像を監視…」 (its dialog after the card has closed)."""
-    lon, lat = point_of(place)
-    QTimer.singleShot(0, lambda: dock.watch_point(lon, lat))
-    return tr("新着画像の監視: {p}（登録は画面で）").format(p=place.label)
-
-
 # ---- 撮像計画 (features/plan.py) ------------------------------------------------------------------------
 
 def passes(dock, r: Reading) -> str:

@@ -135,7 +135,8 @@ QGIS の設定（`QgsSettings`）の `app/plugin_repositories/<名前>/url` に�
 | 設定ファイルのパス・URL、記録者、サービスごとの認証設定 | `QgsSettings`（`mikage/…`） |
 | 同梱の設定ファイル（指定がないときに読む） | プラグインのフォルダの `config.json`（または `config.jsonc`） |
 | 同梱の設定ファイルへの固定（`--lock-config`） | プラグインのフォルダの `config.lock` |
-| 観測記録・不可範囲・分類体系・写真・新着画像の監視と通知（ローカル） | ユーザープロファイルの `mikage/observations.gpkg` |
+| 観測記録・不可範囲・分類体系・写真・通知（ローカル） | ユーザープロファイルの `mikage/observations.gpkg` |
+| 新着画像（ブラウザ）の保存した条件・最後の条件・既読 | ユーザープロファイルの `mikage/feed.sqlite` |
 | URL で指定した AI のモデル | ユーザープロファイルの `ai_models/` |
 | `pathMappings` で選んだフォルダ、類似画像の許容差、カーソル位置の表記、担当とドックの表示（最初の設定）、新規スクラッチレイヤーの保存済みテンプレート、Web マップのポータル | `QgsSettings` |
 | 入力の初期値（前回の入力） | `QgsSettings`（`mikage/last_inputs/…`） |

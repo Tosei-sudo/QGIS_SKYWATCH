@@ -540,7 +540,7 @@ class OperationCard(QFrame):
             return False
         if op.key == "openScreen" and not r.screen:
             return False
-        needs_place = op.key in ("placeSchedule", "imagingPlan", "watch", "jump")
+        needs_place = op.key in ("placeSchedule", "imagingPlan", "jump")
         if needs_place and not r.place:
             return False
         if r.place and op.key != "jump" and self.place_found is None:

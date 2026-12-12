@@ -1,18 +1,14 @@
 """
 「フリーワード」 of the image catalog search: the settings file's
-`fields.keywords`, the words as LIKE conditions (values, never SQL), the
-watches and 「類似画像の検索」 keeping them, and a search against the fake.
+`fields.keywords`, the words as LIKE conditions (values, never SQL),
+「類似画像の検索」 keeping them, and a search against the fake.
 """
-import json
-
 import pytest
 
 from mikage.core.catalog import catalog_of
-from mikage.core.catalog.config import CatalogConfig
 from mikage.core.catalog.query import EMPTY_SEARCH, MAX_WORDS, keyword_condition, where_of, word_variants, words_of
 from mikage.core.catalog.search import read_catalog_layer, search_catalog
 from mikage.core.catalog.similar import DEFAULT_TOLERANCE, similar_search
-from mikage.core.catalog.watch import CatalogWatch, conditions_text, new_watch, watch_query
 from mikage.core.esri import EsriClient, EsriError, condition_problem, contains, like_text
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -39,16 +35,6 @@ def test_keywords_are_one_name_or_several():
     bad = catalog_of({**ENTRY, "fields": {"source": "PATH", "keywords": ["NOTE", "NOTE", "x; DROP", 3]}}, problems, 1)
     assert bad.keyword_fields == ["NOTE"]
     assert problems == ["imageCatalogs[1] の fields.keywords は属性名（英数字と _）か、その配列で指定"]
-
-
-def test_a_watch_keeps_the_keyword_fields_with_its_catalog():
-    again = CatalogConfig.from_json(json.loads(json.dumps(CATALOG.to_json())))
-    assert again.keyword_fields == ["NOTE", "IMG_ID", "AREA"]
-    # A watch made before 「フリーワード」 looks in the image id alone; without an id, nowhere.
-    old = CatalogConfig.from_json({**CATALOG.to_json(), "fields": {"id": "IMG_ID", "source": ["PATH"]}})
-    assert old.keyword_fields == ["IMG_ID"]
-    no_id = CatalogConfig.from_json({**CATALOG.to_json(), "fields": {"source": ["PATH"]}})
-    assert no_id.keyword_fields == []
 
 
 def test_words_are_split_at_any_space_once_each():
@@ -109,17 +95,7 @@ def test_too_many_or_too_long_words_and_non_text_fields_are_refused():
         keyword_condition(CATALOG, {"NOTE": "esriFieldTypeDouble", "IMG_ID": "esriFieldTypeOID", "AREA": "esriFieldTypeDate"}, "臨時")
 
 
-def test_watches_and_similar_images_keep_the_free_word():
-    w = new_watch("臨時", CATALOG, TYPES, EMPTY_SEARCH.with_(acquired_from="2026-01-01", keyword="臨時 EV01"), [], now=0)
-    assert w.conditions.keyword == "臨時 EV01" and w.conditions.acquired_from == ""
-    again = CatalogWatch.from_json(json.loads(json.dumps(w.to_json())))
-    assert again.conditions.keyword == "臨時 EV01"
-    assert "UPPER(NOTE) LIKE '%臨時%'" in watch_query(again, None)["where"]
-    assert conditions_text(CATALOG, w.conditions, []) == "衛星画像 ・ 範囲なし ・ フリーワード「臨時 EV01」"
-    # A watch kept before (no keyword) reads as none.
-    old = w.to_json()
-    del old["conditions"]["keyword"]
-    assert CatalogWatch.from_json(old).conditions.keyword == ""
+def test_similar_images_keep_the_free_word():
     from mikage.core.catalog.search import record_of
 
     reference = record_of({"attributes": {"IMG_ID": "R", "SENSOR": "S1", "PATH": "x"}}, CATALOG.fields)

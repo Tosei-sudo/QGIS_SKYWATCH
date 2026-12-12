@@ -37,33 +37,6 @@ def set_overview_cache_to_clear(folder: str) -> None:
     set_pref("overview_cache_clear", folder)
 
 
-def central_views() -> list[str]:
-    """The plugin's pages beside the map (ui/central_views.py) open when QGIS was last closed, in tab order."""
-    return [k for k in pref("centralViews").split(",") if k]
-
-
-def set_central_views(keys: list[str]) -> None:
-    set_pref("centralViews", ",".join(keys))
-
-
-def feed_close_previous() -> bool:
-    """「前の画像を閉じる」 of the 新着画像 page (its own, not the catalog's); off unless turned on."""
-    return pref("noticeFeed/closePrevious") == "1"
-
-
-def set_feed_close_previous(on: bool) -> None:
-    set_pref("noticeFeed/closePrevious", "1" if on else "0")
-
-
-def feed_unread_only() -> bool:
-    """「未読のみ」 of the 新着画像 page; off unless turned on."""
-    return pref("noticeFeed/unreadOnly") == "1"
-
-
-def set_feed_unread_only(on: bool) -> None:
-    set_pref("noticeFeed/unreadOnly", "1" if on else "0")
-
-
 #: How the image catalog draws the listed images' footprints: filled, outlines only, or not at all.
 FOOTPRINT_STYLES = ("fill", "outline", "hidden")
 

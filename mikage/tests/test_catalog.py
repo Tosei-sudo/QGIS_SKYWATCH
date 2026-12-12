@@ -1,18 +1,16 @@
 """
 The image catalog's core, with the inputs and expectations of the viewer's
-catalog.test.ts, catalog-similar.test.ts, catalog-watch.test.ts and
-local-paths.test.ts, and searches against the fake Esri server.
+catalog.test.ts, catalog-similar.test.ts and local-paths.test.ts, and
+searches against the fake Esri server.
 """
 import json
 import math
 import os
-from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
 
 from mikage.core.catalog import catalog_of
-from mikage.core.catalog.config import CatalogConfig
 from mikage.core.catalog.paths import (
     PathError, PathMapping, PathRewrite, find_file, mapping_for, path_mapping_of, path_mappings_of, path_parts, resolve_path,
     rewrite_target, rewrites_of, url_for,
@@ -23,15 +21,10 @@ from mikage.core.catalog.search import (
     source_of,
 )
 from mikage.core.catalog.similar import DEFAULT_TOLERANCE, SimilarTolerance, azimuth_difference, rank_similar, similar_search
-from mikage.core.catalog.watch import (
-    CatalogWatch, WatchNotice, add_areas, areas_of, areas_of_shape, check_watch, conditions_text, join_areas, layer_origin, new_watch,
-    replace_areas, watch_query,
-)
+from mikage.core.catalog.areas import areas_of
 from mikage.core.sql import since_condition
-from mikage.core.catalog.watch_store import WatchStore, check_due
 from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient, EsriError, UnreachableError
-from mikage.core.gpkg import GeoPackage
 from mikage.core.util import utc_text
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
@@ -81,8 +74,7 @@ def test_a_catalog_without_image_files_needs_no_source():
     problems = []
     c = catalog_of({"url": ENTRY["url"], "imageFiles": False, "fields": {"id": "SCENE", "acquired": "ACQ"}}, problems, 0)
     assert problems == [] and not c.image_files and c.fields["source"] == []
-    assert CatalogConfig.from_json(c.to_json()).image_files is False and c.to_json()["imageFiles"] is False
-    assert CATALOG.image_files and "imageFiles" not in CATALOG.to_json() and CatalogConfig.from_json(CATALOG.to_json()).image_files
+    assert CATALOG.image_files
     # A source given is not read; true is the usual catalog.
     assert catalog_of({**ENTRY, "imageFiles": False}, [], 0).fields["source"] == []
     assert catalog_of({**ENTRY, "imageFiles": True}, [], 0).image_files
@@ -108,14 +100,13 @@ def test_a_record_as_an_image_listed_without_its_file():
 
 
 def test_catalog_keys_in_the_settings_file():
-    config, problems = parse_config({"imageCatalogs": [ENTRY, {"url": "x"}], "watchInterval": 5,
+    config, problems = parse_config({"imageCatalogs": [ENTRY, {"url": "x"}],
                                      "pathMappings": [{"prefix": "Z:", "label": "Z", "url": "./z/"}]})
     assert [c.label for c in config.image_catalogs] == ["衛星画像"]
     assert len(problems) == 1
-    assert config.watch_interval == 5
     assert config.path_mappings == [PathMapping("Z:", "Z", "./z/")]
-    _, problems = parse_config({"watchInterval": 0, "pathMappings": {}})
-    assert problems == ["watchInterval は新着画像を確認する間隔（1〜1440 分）で指定", "pathMappings は配列で指定"]
+    _, problems = parse_config({"pathMappings": {}})
+    assert problems == ["pathMappings は配列で指定"]
 
 
 def test_source_of_tells_urls_from_local_paths():
@@ -404,110 +395,12 @@ def test_tolerances_survive_a_round_trip():
 
 # --------------------------------------------------------------------------- catalog-watch.test.ts
 
-WATCHED = catalog_of({"label": "カタログ", "url": "https://svc/FeatureServer/0",
-                      "fields": {"id": "IMG_ID", "acquired": "ACQ", "registered": "REG", "sensor": "SENSOR", "angle": "ANGLE", "source": "URL"},
-                      "where": "STATUS = 'OK'"}, [], 0)
-CREATED = utc(2026, 10, 10)
-
-
-def watch(**over):
-    """A watch whose past is read already (the checks of new images); `past=…` for one still to read it."""
-    w = new_watch("東京", WATCHED, {"ACQ": "esriFieldTypeDate", "REG": "esriFieldTypeDate"}, EMPTY_SEARCH.with_(sensor="S1", max_angle=20),
-                  [{"kind": "points", "points": [[139.7, 35.6]]}], now=CREATED)
-    w.id = "w1"
-    w.past = None
-    for k, v in over.items():
-        setattr(w, k, v)
-    return w
-
-
-def feature(image_id, acq=0):
-    return {"attributes": {"OBJECTID": len(image_id), "IMG_ID": image_id, "ACQ": acq, "SENSOR": "S1", "URL": f"https://x/{image_id}.tif"},
-            "geometry": {"rings": [[[0, 0], [0, 1], [1, 1], [0, 0]]]}}
-
-
-def answering(ids, calls=None):
-    def ask(url, params):
-        if calls is not None:
-            calls.append(params)
-        return {"objectIdFieldName": "OBJECTID", "features": [feature(i, n) for n, i in enumerate(ids)]}
-
-    return ask
-
-
 def test_since_condition_writes_the_time_for_the_field_type():
     t = utc(2026, 10, 1, 2, 3, 4)
     assert since_condition("F", "esriFieldTypeDate", t) == "F >= TIMESTAMP '2026-10-01 02:03:04'"
     assert since_condition("F", "esriFieldTypeDateOnly", t) == "F >= DATE '2026-10-01'"
     assert since_condition("F", "esriFieldTypeDouble", t) == f"F >= {t}"
     assert since_condition("F", "esriFieldTypeString", t) == "F >= '2026-10-01'"
-
-
-def test_watch_query_ands_the_catalog_the_conditions_and_the_newness_over_the_point():
-    q = watch_query(watch(), CREATED)
-    assert q["where"] == "(STATUS = 'OK') AND SENSOR = 'S1' AND ANGLE <= 20 AND REG >= TIMESTAMP '2026-10-07 00:00:00'"
-    assert q["geometryType"] == "esriGeometryPoint"
-    assert json.loads(q["geometry"]) == {"x": 139.7, "y": 35.6, "spatialReference": {"wkid": 4326}}
-    assert q["spatialRel"] == "esriSpatialRelIntersects"
-    many = watch_query(watch(areas=[{"kind": "points", "points": [[139.7, 35.6], [135.5, 34.7]]}]), None)
-    assert many["geometryType"] == "esriGeometryMultipoint" and json.loads(many["geometry"])["points"] == [[139.7, 35.6], [135.5, 34.7]]
-    assert watch_query(watch(areas=[{"kind": "polygon", "rings": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}]), None)["geometryType"] == "esriGeometryPolygon"
-    assert "geometry" not in watch_query(watch(areas=[]), None)
-
-
-def test_check_watch_first_notes_what_is_there_then_notices_only_new_images():
-    first = check_watch(watch(), answering(["A", "B"]), CREATED + 1000)
-    assert first.notices == [] and first.watch.seen == ["A", "B"] and first.watch.last_checked == CREATED + 1000
-    calls = []
-    second = check_watch(first.watch, answering(["A", "B", "C", "D"], calls), CREATED + 2000)
-    assert [n.image_id for n in second.notices] == ["D", "C"]
-    n = second.notices[0]
-    assert (n.id, n.watch_name, n.catalog_label, n.read, n.sensor) == ("w1|D", "東京", "カタログ", False, "S1")
-    assert second.watch.seen == ["A", "B", "C", "D"]
-    assert calls[0]["orderByFields"] == "REG DESC"
-
-
-def test_a_failed_check_keeps_the_error_and_the_last_check():
-    def failing(url, params):
-        raise RuntimeError("つながりません")
-
-    before = watch(last_checked=CREATED, seen=["A"])
-    result = check_watch(before, failing, CREATED + 5000)
-    assert result.notices == [] and result.watch.last_error == "つながりません"
-    assert result.watch.last_checked == CREATED and result.watch.last_tried == CREATED + 5000
-    fixed = check_watch(result.watch, answering(["A", "B"]), CREATED + 9000)
-    assert fixed.watch.last_error is None and [n.image_id for n in fixed.notices] == ["B"]
-
-
-def test_ordering_refused_asks_again_plainly():
-    calls = []
-
-    def old(url, params):
-        calls.append(params)
-        if params.get("orderByFields"):
-            raise RuntimeError("not supported")
-        return {"features": [feature("A")]}
-
-    result = check_watch(watch(last_checked=CREATED), old, CREATED + 1)
-    assert len(calls) == 2 and [n.image_id for n in result.notices] == ["A"]
-
-
-def test_each_area_is_asked_and_an_image_noticed_once():
-    calls = []
-    areas = join_areas([{"kind": "points", "points": [[1, 1]]}], [{"kind": "polygon", "rings": [[[0, 0], [0, 2], [2, 2], [0, 0]]]}, {"kind": "points", "points": [[2, 2]]}])
-    assert [a["kind"] for a in areas] == ["points", "polygon"]
-    result = check_watch(watch(areas=areas, last_checked=CREATED, seen=[]), answering(["A", "B"], calls), CREATED + 1)
-    assert [c["geometryType"] for c in calls] == ["esriGeometryMultipoint", "esriGeometryPolygon"]
-    assert sorted(n.image_id for n in result.notices) == ["A", "B"]
-
-
-def test_a_point_joins_a_watch_noting_the_images_already_there():
-    before = watch(last_checked=CREATED, seen=["A"])
-    after = add_areas(before, [{"kind": "points", "points": [[135.5, 34.7]]}], answering(["A", "X"]), CREATED + 1)
-    assert after.areas == [{"kind": "points", "points": [[139.7, 35.6], [135.5, 34.7]]}]
-    assert after.seen == ["A", "X"] and after.last_checked == CREATED
-    following = check_watch(after, answering(["A", "X", "Y"]), CREATED + 2)
-    assert [n.image_id for n in following.notices] == ["Y"]
 
 
 def test_areas_join_points_and_polygons_outer_rings_clockwise():
@@ -521,251 +414,6 @@ def test_areas_join_points_and_polygons_outer_rings_clockwise():
         return sum(r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1] for i in range(len(r) - 1))
 
     assert len(rings) == 3 and signed(rings[0]) < 0 and signed(rings[1]) < 0 and signed(rings[2]) > 0
-
-
-def test_a_layers_shape_as_watch_areas_lines_asked_as_a_polyline():
-    rings = [[[0, 0], [0, 2], [2, 2], [0, 0]]]
-    paths = [[[0, 0], [1, 1]], [[2, 2], [3, 3]]]
-    assert areas_of_shape({"rings": rings}) == [{"kind": "polygon", "rings": rings}]
-    assert areas_of_shape({"paths": paths}) == [{"kind": "lines", "paths": paths}]
-    assert areas_of_shape({"points": [[1, 1]]}) == [{"kind": "points", "points": [[1, 1]]}]
-    assert areas_of_shape(None) == [] and areas_of_shape({"paths": []}) == []
-    params = watch_query(watch(areas=areas_of_shape({"paths": paths})), CREATED)
-    assert params["geometryType"] == "esriGeometryPolyline" and json.loads(params["geometry"]) == {"paths": paths, "spatialReference": {"wkid": 4326}}
-    # Lines join lines, after the points and the polygon.
-    joined = join_areas([{"kind": "lines", "paths": paths[:1]}, {"kind": "points", "points": [[1, 1]]}],
-                        [{"kind": "lines", "paths": paths[1:]}, {"kind": "polygon", "rings": rings}])
-    assert joined == [{"kind": "points", "points": [[1, 1]]}, {"kind": "polygon", "rings": rings}, {"kind": "lines", "paths": paths}]
-
-
-def test_a_watch_keeps_the_layer_its_area_was_copied_from():
-    origin = layer_origin("港湾", "ports_1", "polygon", 12, False)
-    w = new_watch("港", WATCHED, {}, EMPTY_SEARCH, [{"kind": "polygon", "rings": [[[0, 0], [0, 2], [2, 2], [0, 0]]]}], now=CREATED, area_layer=origin)
-    again = CatalogWatch.from_json(json.loads(json.dumps(w.to_json())))
-    assert again.area_layer == origin == {"name": "港湾", "id": "ports_1", "kind": "polygon", "features": 12, "selectedOnly": False}
-    assert conditions_text(w.catalog, w.conditions, w.areas, area_layer=w.area_layer) == "カタログ ・ レイヤー「港湾」（12 地物）"
-    # A point added later is told apart; the chosen features say so.
-    chosen = layer_origin("港湾", "ports_1", "polygon", 3, True)
-    areas = w.areas + [{"kind": "points", "points": [[1, 1], [2, 2]]}]
-    assert conditions_text(w.catalog, w.conditions, areas, area_layer=chosen) == "カタログ ・ レイヤー「港湾」の選択地物（3 件） ・ 地点 2 か所"
-    assert conditions_text(w.catalog, w.conditions, [{"kind": "lines", "paths": [[[0, 0], [1, 1]]]}]) == "カタログ ・ 線 1 本"
-    # Watches kept before it have none (and it is not written for them); nowhere in particular has no layer.
-    assert "areaLayer" not in watch().to_json() and CatalogWatch.from_json(watch().to_json()).area_layer is None
-    assert new_watch("x", WATCHED, {}, EMPTY_SEARCH, [], area_layer=origin).area_layer is None
-
-
-def test_the_area_replaced_notes_the_images_already_over_it():
-    origin = layer_origin("港湾", "ports_1", "polygon", 2, False)
-    square = [{"kind": "polygon", "rings": [[[0, 0], [0, 2], [2, 2], [0, 0]]]}]
-    calls = []
-    before = watch(last_checked=CREATED, seen=["A"])
-    after = replace_areas(before, square, answering(["A", "X"], calls), CREATED + 1, area_layer=origin)
-    assert after.areas == square and after.area_layer == origin and after.seen == ["A", "X"] and after.last_checked == CREATED
-    assert [c["geometryType"] for c in calls] == ["esriGeometryPolygon"]
-    # Only images new to the area come next.
-    assert [n.image_id for n in check_watch(after, answering(["A", "X", "Y"]), CREATED + 2).notices] == ["Y"]
-    # Back to an area drawn: the layer is forgotten.
-    assert replace_areas(after, square, answering([]), CREATED + 3).area_layer is None
-    # Not yet checked: taken as it is (its first check notes what is there).
-    fresh = watch()
-    assert replace_areas(fresh, square, lambda url, params: pytest.fail("asked"), area_layer=origin).areas == square
-    # The catalog not answering: an error, the watch unchanged.
-
-    def down(url, params):
-        raise RuntimeError("接続できない")
-
-    with pytest.raises(RuntimeError, match="接続できない"):
-        replace_areas(before, square, down, CREATED + 1)
-
-
-def test_conditions_text():
-    w = watch(areas=[{"kind": "points", "points": [[139.7, 35.6], [135.5, 34.7]]}])
-    assert conditions_text(w.catalog, w.conditions, w.areas) == "カタログ ・ 地点 2 か所 ・ センサー S1 ・ 角度 20° 以下"
-    assert conditions_text(w.catalog, w.conditions, []) == "カタログ ・ 範囲なし ・ センサー S1 ・ 角度 20° 以下"
-
-
-def test_the_store_keeps_watches_and_notices_and_checks_what_is_due(tmp_path):
-    store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
-    w = watch()
-    store.put_watch(w)
-    images = ["A"]
-
-    def ask_for(watch):
-        return watch, answering(images)
-
-    # The first check notes; a later one notices.
-    assert check_due(store, ask_for, 600000, now=CREATED + 1).new == 0
-    assert store.watch("w1").seen == ["A"]
-    images.append("B")
-    # Not due yet.
-    assert check_due(store, ask_for, 600000, now=CREATED + 2).new == 0
-    assert check_due(store, ask_for, 600000, force=True, now=CREATED + 3).new == 1
-    assert [(n.image_id, n.read) for n in store.notices()] == [("B", False)] and store.unread() == 1
-    # Renamed meanwhile: the notice takes the new name.
-    renamed = store.watch("w1")
-    renamed.name = "東京湾"
-    store.put_watch(renamed)
-    images.append("C")
-    assert check_due(store, ask_for, 600000, now=CREATED + 700000).new == 1
-    assert store.notices()[0].watch_name == "東京湾" and store.watch("w1").name == "東京湾"
-    store.mark_read([store.notices()[0].id])
-    assert store.unread() == 1
-    store.mark_read()
-    assert store.unread() == 0
-    store.delete_watch("w1")
-    assert store.watches() == [] and store.notices() == []
-
-
-DAYS = 24 * 60 * 60 * 1000
-CATALOG_URL = "https://svc/FeatureServer/0"
-CATALOG_FIELDS = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "REG": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
-                  "ANGLE": "esriFieldTypeDouble", "STATUS": "esriFieldTypeString", "URL": "esriFieldTypeString"}
-
-
-def catalog_service(max_record_count=2, pagination=False):
-    """A catalog of images registered over the years (asked in pieces of `max_record_count`, without paging)."""
-    fake = FakeEsri()
-    layer = fake.add_layer(CATALOG_URL, FakeLayer(dict(CATALOG_FIELDS), "esriGeometryPolygon", max_record_count=max_record_count,
-                                                  pagination=pagination))
-    square = {"rings": [[[139.6, 35.5], [139.6, 35.7], [139.8, 35.7], [139.8, 35.5], [139.6, 35.5]]]}
-    far = {"rings": [[[130.0, 33.0], [130.0, 33.1], [130.1, 33.1], [130.0, 33.0]]]}
-
-    def image(image_id, registered, sensor="S1", where=square):
-        layer.add({"IMG_ID": image_id, "ACQ": registered - DAYS, "REG": registered, "SENSOR": sensor, "ANGLE": 10, "STATUS": "OK",
-                   "URL": f"https://x/{image_id}.tif"}, where)
-
-    image("OLD", CREATED - 900 * DAYS)
-    image("LAST_YEAR", CREATED - 300 * DAYS)
-    image("LAST_WEEK", CREATED - 7 * DAYS)
-    image("YESTERDAY", CREATED - 1 * DAYS)
-    image("OTHER_SENSOR", CREATED - 10 * DAYS, sensor="S2")
-    image("ELSEWHERE", CREATED - 10 * DAYS, where=far)
-    client = EsriClient(fake)
-    return fake, layer, image, (lambda url, params: client.ask(url, params))
-
-
-def test_a_new_watch_lists_every_image_already_there_read_and_dated_when_registered():
-    fake, _layer, image, ask = catalog_service()
-    w = new_watch("東京", WATCHED, {"ACQ": "esriFieldTypeDate", "REG": "esriFieldTypeDate"}, EMPTY_SEARCH.with_(sensor="S1", max_angle=20),
-                  [{"kind": "points", "points": [[139.7, 35.6]]}], now=CREATED)
-    assert w.past == {"areas": None}
-    first = check_watch(w, ask, CREATED + 1000)
-    # Nothing announced as new; every image matching it, whenever registered, listed as read.
-    assert first.notices == [] and first.watch.past is None and first.watch.past_left == 0 and first.watch.last_error is None
-    assert [n.image_id for n in first.earlier] == ["YESTERDAY", "LAST_WEEK", "LAST_YEAR", "OLD"]
-    assert all(n.read and n.earlier for n in first.earlier)
-    assert first.earlier[0].found == CREATED - DAYS and first.earlier[-1].found == CREATED - 900 * DAYS
-    assert first.earlier[0].feature["attributes"]["URL"] == "https://x/YESTERDAY.tif"
-    # The ids asked first, the features two at a time (the layer's maxRecordCount), nothing depending on paging.
-    assert any(f.get("returnIdsOnly") == "true" for _u, f in fake.asked)
-    assert not any("resultOffset" in f for _u, f in fake.asked)
-    # The recent ones noted (they are not new next time), the old ones before them.
-    assert first.watch.seen[-2:] == ["LAST_WEEK", "YESTERDAY"] and set(first.watch.seen) >= {"OLD", "LAST_YEAR"}
-    # Then only what comes.
-    image("TODAY", CREATED + 2000)
-    second = check_watch(first.watch, ask, CREATED + 3000)
-    assert [n.image_id for n in second.notices] == ["TODAY"] and second.earlier == [] and not second.notices[0].read
-    # Kept and read back: the past is not read again; a notice says it was there before.
-    again = CatalogWatch.from_json(json.loads(json.dumps(second.watch.to_json())))
-    assert again.past is None
-    n = first.earlier[0]
-    assert WatchNotice.from_json(json.loads(json.dumps(n.to_json()))).earlier and "earlier" not in second.notices[0].to_json()
-
-
-def test_a_point_added_or_the_area_changed_lists_the_images_already_over_it():
-    _fake, _layer, image, ask = catalog_service()
-    image("THERE", CREATED - 50 * DAYS, where={"rings": [[[135.0, 34.0], [135.0, 34.1], [135.1, 34.1], [135.0, 34.0]]]})
-    before = watch(last_checked=CREATED, seen=["YESTERDAY"])
-    point = [{"kind": "points", "points": [[135.05, 34.05]]}]
-    after = add_areas(before, point, ask, CREATED + 1)
-    assert after.past == {"areas": point}
-    result = check_watch(after, ask, CREATED + 2)
-    assert result.notices == [] and [n.image_id for n in result.earlier] == ["THERE"] and result.watch.past is None
-    changed = replace_areas(result.watch, point, ask, CREATED + 3)
-    assert changed.past == {"areas": None}
-    assert [n.image_id for n in check_watch(changed, ask, CREATED + 4).earlier] == ["THERE"]
-
-
-def test_too_many_images_already_there_the_newest_kept_and_told(monkeypatch):
-    import mikage.core.catalog.watch as watch_module
-
-    monkeypatch.setattr(watch_module, "MAX_NOTICES", 2)
-    _fake, _layer, _image, ask = catalog_service()
-    result = check_watch(watch(past={"areas": None}), ask, CREATED + 1)
-    # Object ids are in the order rows were added: the last added kept.
-    assert [n.image_id for n in result.earlier] == ["YESTERDAY", "LAST_WEEK"] and result.watch.past_left == 2
-    assert CatalogWatch.from_json(result.watch.to_json()).past_left == 2
-
-
-def test_the_past_not_read_is_read_next_time():
-    _fake, _layer, _image, ask = catalog_service()
-
-    def refusing(url, params):
-        if params.get("objectIds"):
-            raise RuntimeError("つながりません")
-        return ask(url, params)
-
-    result = check_watch(watch(past={"areas": None}, last_checked=CREATED), refusing, CREATED + 1)
-    assert result.earlier == [] and result.watch.past is not None and "前からある画像を読めない" in result.watch.last_error
-    assert check_watch(result.watch, ask, CREATED + 2).watch.past is None
-    # A service that refuses ids: asked plainly (what one answer holds).
-
-    def no_ids(url, params):
-        if params.get("returnIdsOnly"):
-            raise RuntimeError("not supported")
-        return ask(url, params)
-
-    plain = check_watch(watch(past={"areas": None}, last_checked=CREATED), no_ids, CREATED + 1)
-    assert len(plain.earlier) == 2 and plain.watch.past is None  # maxRecordCount 2: what one answer held
-
-
-def test_the_store_lists_notices_without_their_images_and_keeps_what_was_read(tmp_path):
-    store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
-    _fake, _layer, image, ask = catalog_service()
-    w = watch(past={"areas": None})
-    store.put_watch(w)
-    checked = check_due(store, lambda x: (x, ask), 600000, now=CREATED + 1)
-    assert (checked.new, checked.earlier, checked.left) == (0, 4, 0)
-    listed = store.notices()
-    assert [n.image_id for n in listed] == ["YESTERDAY", "LAST_WEEK", "LAST_YEAR", "OLD"]
-    assert all(not n.complete and n.feature == {} and n.earlier and n.read for n in listed) and store.unread() == 0
-    full = store.complete(listed[:2])
-    assert [n.feature["attributes"]["IMG_ID"] for n in full] == ["YESTERDAY", "LAST_WEEK"] and full[0].complete
-    # Its features found out kept; added again (another check): left as it is.
-    assert store.put_extra(listed[0].id, "contents", {"k": 1})
-    store.mark_read([listed[0].id])
-    assert store.add_notices(store.complete([listed[0]])) == 0
-    assert store.complete([listed[0]])[0].extra == {"contents": {"k": 1}}
-    # Read again by the next check only when an area changes; a new image is new.
-    image("TODAY", CREATED + 100)
-    assert check_due(store, lambda x: (x, ask), 600000, force=True, now=CREATED + 200).new == 1
-    assert [n.image_id for n in store.notices()][0] == "TODAY" and store.unread() == 1
-
-
-def test_a_watch_with_its_past_to_read_is_due_at_once(tmp_path):
-    store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
-    _fake, _layer, _image, ask = catalog_service()
-    store.put_watch(watch(last_checked=CREATED, last_tried=CREATED, seen=["YESTERDAY"]))
-    assert check_due(store, lambda x: (x, ask), 600000, now=CREATED + 1).earlier == 0  # not due
-    store.put_watch(replace(store.watch("w1"), past={"areas": None}))
-    assert check_due(store, lambda x: (x, ask), 600000, now=CREATED + 2).earlier == 4
-
-
-def test_the_oldest_notices_go_beyond_the_most_kept(tmp_path, monkeypatch):
-    import mikage.core.catalog.watch_store as store_module
-
-    monkeypatch.setattr(store_module, "MAX_NOTICES", 3)
-    store = WatchStore(GeoPackage(str(tmp_path / "w.gpkg")))
-
-    def notice(i, found):
-        return WatchNotice(id=f"w1|{i}", watch_id="w1", watch_name="東京", catalog_label="", found=found, read=True, image_id=i,
-                           acquired=None, sensor="", feature={})
-
-    assert store.add_notices([notice("A", 5), notice("B", 1), notice("C", 3), notice("D", 4)]) == 4
-    assert [n.image_id for n in store.notices()] == ["A", "D", "C"]
-
-
-# --------------------------------------------------------------------------- local-paths.test.ts
 
 
 def test_path_parts_read_unc_drive_posix_and_file_urls():
@@ -899,7 +547,6 @@ def test_the_spatial_filter_of_each_kind_of_area():
 
 
 def test_image_patterns_by_sensor_and_the_images_of_a_folder(tmp_path):
-    from mikage.core.catalog.config import CatalogConfig
     from mikage.core.catalog.images import DEFAULT_PATTERN, find_images, image_patterns_of, patterns_for
 
     problems = []
@@ -915,7 +562,6 @@ def test_image_patterns_by_sensor_and_the_images_of_a_folder(tmp_path):
     problems = []
     assert image_patterns_of(3, problems, "x") == {} and problems
     # Kept with a watch's catalog.
-    assert CatalogConfig.from_json(c.to_json()).image_patterns == c.image_patterns
     # The files below the folder at any depth whose path below it matches, case ignored, in natural order.
     for rel in ("IMG_1_P_x/a10.JP2", "IMG_1_P_x/a9.jp2", "IMG_1_MS_x/a1.jp2", "notes.txt", "IMG_1_P_x/deep/b.jp2"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)

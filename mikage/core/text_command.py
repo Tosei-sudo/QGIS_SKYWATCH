@@ -101,9 +101,6 @@ OPERATIONS: tuple[Operation, ...] = (
     Operation("imagingPlan", "撮像計画", "ある地点をいつどの衛星で撮れるか計算する", "撮像計画",
               ("撮れる衛星", "撮像機会", "撮像計画", "いつ撮れる", "撮れるか"), ("place", "period"), False, "撮像計画", "計算",
               "「撮像計画」でその地点を対象にし、期間を入れて計算"),
-    Operation("watch", "新着の監視", "ある地点・地域に新しい画像が入ったら知らせるようにする", "通知",
-              ("新着", "監視", "知らせて", "通知して"), ("place",), None, "新着画像の監視", "監視の画面を開く",
-              "その地点の「新着画像を監視」の画面を表示。登録は画面で"),
     Operation("obsExport", "観測記録の書き出し", "観測記録を条件で絞ってファイル（CSV など）に書き出す", "観測記録の書き出し…",
               ("エクスポート", "観測記録を出力", "観測記録の出力", "観測記録を書き出", "記録をcsv"), ("period",), True, "観測記録の書き出し",
               "条件を入れて開く", "「観測記録の書き出し」を開き、文から読める条件（期間・地名・大分類・確度・有無）を入力。保存は画面で"),
@@ -425,7 +422,7 @@ class Reading:
     def missing(self) -> list[str]:
         """The values the operation needs that were not read (the card asks for them)."""
         o, out = self.operation, []
-        if o.key in ("placeSchedule", "imagingPlan", "watch", "jump") and not (self.place or self.point):
+        if o.key in ("placeSchedule", "imagingPlan", "jump") and not (self.place or self.point):
             out.append("place")
         if o.key == "planFiles" and self.period is None:
             out.append("day")

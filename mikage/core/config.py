@@ -25,7 +25,6 @@ from .training.api import DEFAULT_TRAINING, TrainingSettings, training_settings_
 from .edit_stamp import DEFAULT_EDIT_TRACKING, EditTracking, edit_tracking_of
 from .basemaps import DEFAULT_BASE_MAPS, BaseMapConfig, base_maps_of, default_base_map_of
 from .catalog import CatalogConfig, catalog_of
-from .catalog.config import DEFAULT_WATCH_INTERVAL, watch_interval_of
 from .catalog.paths import PathMapping, PathRewrite, path_mappings_of
 from .enhance.rules import ImageRule, image_rules_of
 from .geocode import GeocoderConfig, geocoder_of
@@ -84,7 +83,6 @@ class PluginConfig:
     #: the image catalog (their exercises' images; core/roles.PRACTICE_CATALOGS).
     practice_catalogs: list[CatalogConfig] = field(default_factory=list)
     #: Minutes between checks for new images.
-    watch_interval: float = DEFAULT_WATCH_INTERVAL
     #: `pathMappings`: prefixes and what they stand for, and rewrites (`pattern` / `to`) tried first.
     path_mappings: list[PathMapping | PathRewrite] = field(default_factory=list)
     #: `overviews`: an image opened from the catalog without overviews gets an external .ovr built in the background.
@@ -383,7 +381,6 @@ class Section:
 SECTIONS = (
     Section("imageCatalogs", "image_catalogs", catalog_of, listed=True),
     Section("layers", "startup_layers", startup_layers_of),
-    Section("watchInterval", "watch_interval", watch_interval_of),
     Section("pathMappings", "path_mappings", path_mappings_of),
     Section("overviews", "overviews", overviews_of),
     Section("rasterSpeed", "raster_speed", raster_speed_of),

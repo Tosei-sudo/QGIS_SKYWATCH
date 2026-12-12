@@ -1,7 +1,7 @@
 """
 個人の関心地域・地点 in QGIS (tsudo, 2026-11-14): each person's own points and
 areas (Esri, the settings file's `interests`) named first in the 新着画像
-cards' 「写っている地物」, and edited in their dock 「関心地域・地点」.
+cards' 「写っている地物」 (ui/feed_web.py), and edited in their dock 「関心地域・地点」.
 """
 import pytest
 
@@ -16,7 +16,7 @@ from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io.interests_io import layers_of  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
-from mikage.tests.test_qgis_notice_feed import config_of, loaded, plugin, write_config  # noqa: E402,F401
+from mikage.tests.test_qgis_feed_web import config_of, plugin, sections, write_config  # noqa: E402,F401
 from mikage.ui.interests_dock import ON_MAP_KEY  # noqa: E402
 
 POINTS = "https://example.com/arcgis/rest/services/MIKAGE/FeatureServer/25"
@@ -48,30 +48,25 @@ def interests(plugin, monkeypatch):  # noqa: F811
 
 def test_the_cards_name_my_points_and_areas_first(interests):
     p, _iface, _points, _areas, fake = interests
-    feed = p.notice_feed
-    p.toggle_notice_feed()
-    assert loaded(feed)
-    a = feed.cards["w|A"].contents.text()
+    a = sections(p, "A")
     # Mine only (another person's in the same layer never), in its colour, before the catalog's layers.
-    assert "私の関心（1 件）" in a and "<td bgcolor='#1e3a8a' style='color:#ffffff'>横須賀の岸壁</td>" in a
-    assert "佐藤さん" not in a and a.index("私の関心") < a.index("施設")
-    b = feed.cards["w|B"].contents.text()
-    assert "私の関心（1 件）" in b and "<td bgcolor='#ffc0cb' style='color:#111111'>房総の沖</td>" in b
-    assert "私の関心（0 件）" in feed.cards["w|C"].contents.text()
+    assert a[0] == ("私の関心（1 件）", [("横須賀の岸壁", "#1e3a8a")]) and a[1][0].startswith("施設")
+    assert "佐藤さん" not in str(a)
+    assert sections(p, "B")[0] == ("私の関心（1 件）", [("房総の沖", "#ffc0cb")])
+    assert sections(p, "C")[0] == ("私の関心（0 件）", [("なし", None)])
     # Added in the dock: every card at once (nothing asked of Esri per card).
     dock = p.api.interests
     dock.show()
     assert wait_for(lambda: dock.table.rowCount() == 2)
-    asked = len(fake.asked)
     dock._clicked(QgsPointXY(139.52, 35.02))
     dock.name.setText("小さな島")
     dock._form_edited()
     dock.save()
-    assert wait_for(lambda: "小さな島" in feed.cards["w|C"].contents.text())
-    assert "私の関心（1 件）" in feed.cards["w|C"].contents.text()
-    # Only the save went to Esri (layer, find, applyEdits): no query per card.
-    assert all("/query" not in u or "returnIdsOnly" not in f and "geometry" not in f for u, f in fake.asked[asked:])
-    assert not [u for u, _ in fake.asked[asked:] if "Places" in u or "Images" in u]
+    assert wait_for(lambda: sections(p, "C")[0] == ("私の関心（1 件）", [("小さな島", "#2563eb")]) or "小さな島" in str(sections(p, "C")[0]))
+    asked = len(fake.asked)
+    sections(p, "C")
+    # Only the search went to Esri: no query of the person's items per card.
+    assert not [u for u, _ in fake.asked[asked:] if u.startswith((POINTS, AREAS))]
 
 
 def test_the_dock_adds_edits_and_deletes_my_items(interests):
@@ -221,10 +216,7 @@ def test_without_the_settings_or_a_user_name(plugin, monkeypatch):  # noqa: F811
     dock.show()
     assert "interests" in dock.note.text() and not dock.buttons["point"].isEnabled()
     # No interests: the cards as before (no section).
-    feed = p.notice_feed
-    p.toggle_notice_feed()
-    assert loaded(feed)
-    assert "関心" not in feed.cards["w|A"].contents.text()
+    assert [heading for heading, _lines in sections(p, "A")] == ["施設（2 件）"]
 
 
 def view_around(canvas, w, s, e, n):

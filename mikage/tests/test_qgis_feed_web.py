@@ -1,0 +1,227 @@
+"""
+新着画像（ブラウザ） in QGIS (tsudo, 2026-12-12): MIKAGE's side of the screen of the
+統合データ分析 page (ui/feed_web.py): the search with MIKAGE's client, a card's
+files, thumbnail and 「写っている地物」, 「MIKAGE で開く」 (前の画像を閉じる) and
+「MIKAGE の地図に表示」, and the menu opening the page on that screen.
+"""
+import http.client
+import json
+import threading
+import time
+
+import pytest
+
+pytest.importorskip("qgis.core")
+from qgis.testing import start_app  # noqa: E402
+
+APP = start_app()
+
+from qgis.core import QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
+from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
+
+from mikage.core.esri import EsriClient  # noqa: E402
+from mikage.features.analysis import Analysis  # noqa: E402
+from mikage.features.images import Images  # noqa: E402
+from mikage.features.observations import Observations  # noqa: E402
+from mikage.qgis_io import qsettings, settings  # noqa: E402
+from mikage.qgis_io.context import PluginContext  # noqa: E402
+from mikage.qgis_io.geometry import to_wgs84  # noqa: E402
+from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
+from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
+
+IMAGES = "https://example.com/arcgis/rest/services/Images/FeatureServer/0"
+PLACES = "https://example.com/arcgis/rest/services/Places/FeatureServer/0"
+TYPES = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
+         "PATH": "esriFieldTypeString", "CLOUD": "esriFieldTypeDouble"}
+DAY = 86400000
+WEEK = {"acquired": {"kind": "days", "days": 7}}
+
+
+def ring(x0, y0, x1, y1):
+    return {"rings": [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]}
+
+
+def config_of(tmp_path, **catalog):
+    return {"imageCatalogs": [{
+        "label": "衛星画像", "url": IMAGES,
+        "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH"},
+        "columns": [{"field": "CLOUD", "label": "雲量"}],
+        "thumbnail": {"url": str(tmp_path / "ql" / "{id}.png"), "width": 200, "height": 150},
+        "footprintLayers": [{"label": "施設", "url": PLACES, "fields": ["NAME", "NAME_EN"], "format": "{NAME}（{NAME_EN}）"}],
+        **catalog}]}
+
+
+def write_config(tmp_path, config):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    settings.set_config_source(str(path))
+
+
+@pytest.fixture
+def plugin(tmp_path, monkeypatch, request):
+    """MIKAGE with 画像 (the fixture of the other tests of 写っている地物 too): images A (read before), B and C in the catalog."""
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
+    monkeypatch.setattr(settings, "profile_folder", lambda: str(tmp_path / "profile"))
+    write_config(tmp_path, config_of(tmp_path))
+    (tmp_path / "ql").mkdir()
+    (tmp_path / "img").mkdir()
+    for image_id, color in (("A", "#ff0000"), ("B", "#00ff00")):
+        picture = QImage(400, 300, QImage.Format.Format_RGB32)
+        picture.fill(QColor(color))
+        picture.save(str(tmp_path / "ql" / f"{image_id}.png"))
+    geotiff(tmp_path / "img" / "A.tif")
+    geotiff(tmp_path / "img" / "B.tif", west=140.0)
+    fake = FakeEsri()
+    images = fake.add_layer(IMAGES, FakeLayer(TYPES, "esriGeometryPolygon"))
+    now = time.time() * 1000
+    for image_id, hours, geometry in (("A", 30, ring(139.6, 35.5, 139.8, 35.7)), ("B", 20, ring(140.0, 35.5, 140.2, 35.7)),
+                                      ("C", 10, ring(139.5, 35.0, 139.55, 35.05))):
+        images.add({"IMG_ID": image_id, "ACQ": now - hours * 3600000, "SENSOR": "S1", "CLOUD": 10,
+                    "PATH": str(tmp_path / "img" / f"{image_id}.tif")}, geometry)
+    places = fake.add_layer(PLACES, FakeLayer({"NAME": "esriFieldTypeString", "NAME_EN": "esriFieldTypeString"}, "esriGeometryPoint"))
+    places.add({"NAME": "横須賀本港", "NAME_EN": "Yokosuka Port"}, {"x": 139.66, "y": 35.6})
+    places.add({"NAME": "長浦港", "NAME_EN": None}, {"x": 139.64, "y": 35.62})
+    places.add({"NAME": "館山", "NAME_EN": "Tateyama"}, {"x": 140.1, "y": 35.6})
+    monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
+    iface = FakeIface()
+    iface.window.resize(1300, 900)
+    iface.canvas.setDestinationCrs(QgsProject.instance().crs())
+    p = small_plugin(iface, Images, Analysis, Observations, request=request)
+    p.initGui()
+    for dock in p.docks.values():
+        dock.hide()
+    assert p.api.problems == [], p.api.problems
+    p.feed_web.thumbnail_folder = str(tmp_path / "thumbs")
+    p.feed_web.feed.store.mark(["id:a"])
+    yield p, iface, fake, tmp_path
+    p.unload()
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+
+
+def search(p, conditions=None):
+    return {i["id"]: i for i in p.feed_web.feed.search(conditions or WEEK)["images"]}
+
+
+def sections(p, image_id, conditions=None):
+    """
+    A card's 「写っている地物」 as the page gets it, once the areas of interest are read (asked again while
+    they are, as the page does): [(heading, [(text, colour)])] in order.
+    """
+    key = search(p, conditions)[image_id]["key"]
+    found: dict = {}
+
+    def ready() -> bool:
+        found.update(p.feed_web.feed.details(key))
+        return not found["pending"]
+
+    assert wait_for(ready)
+    return [(s["heading"], [(line["text"], line["color"]) for line in s["lines"]]) for s in found["sections"]]
+
+
+def test_the_search_goes_through_mikages_client(plugin):
+    p, _iface, fake, _tmp = plugin
+    found = p.feed_web.feed.search(WEEK)
+    # The oldest first (the newest at the bottom); what was read stays read.
+    assert [i["id"] for i in found["images"]] == ["A", "B", "C"]
+    a = found["images"][0]
+    assert a["read"] is True and found["images"][1]["read"] is False and a["records"] is None
+    assert ["雲量", "10"] in a["rows"] and a["files"] and a["thumb"] and a["details"]
+    assert any(u == IMAGES + "/query" for u, _f in fake.asked)
+    # The map's box narrows it.
+    assert list(search(p, {**WEEK, "area": {"kind": "map", "box": [139.9, 35.4, 140.3, 35.8]}})) == ["B"]
+
+
+def test_a_cards_files_thumbnail_and_features(plugin):
+    p, _iface, _fake, tmp_path = plugin
+    images = search(p)
+    details = p.feed_web.feed.details(images["A"]["key"])
+    assert details["files"] == {"names": ["A.tif"], "more": False}
+    assert {s["heading"]: [line["text"] for line in s["lines"]] for s in details["sections"]} == {
+        "施設（2 件）": ["横須賀本港（Yokosuka Port）", "長浦港"]}
+    assert details["pending"] is False
+    # A file not there: why.
+    missing = p.feed_web.feed.details(images["C"]["key"])
+    assert missing["files"]["names"] == [] and missing["files"]["problem"]
+    status, body, kind = p.feed_web.feed.handle("GET", "/thumb", {"key": [images["B"]["key"]]}, None)
+    picture = QImage()
+    assert status == 200 and kind == "image/png" and picture.loadFromData(body) and picture.pixelColor(5, 5) == QColor("#00ff00")
+    status, body, _kind = p.feed_web.feed.handle("GET", "/thumb", {"key": [images["C"]["key"]]}, None)
+    assert status == 400 and body["error"]["message"].startswith("サムネイルを取得できない（ファイル・フォルダがない")
+
+
+def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
+    p, iface, _fake, _tmp = plugin
+    feed = p.feed_web.feed
+    images = search(p)
+    feed.details(images["A"]["key"])
+    done = feed.command("open", {"key": images["A"]["key"], "files": [0], "closePrevious": True})
+    assert done["opened"] == 1 and "開いた" in done["message"]
+    rasters = [layer for layer in QgsProject.instance().mapLayers().values() if isinstance(layer, QgsRasterLayer)]
+    assert [layer.name() for layer in rasters] == ["A"]
+    # The next one (its files not asked for: opened as the catalog dock does) closes A.
+    done = feed.command("open", {"key": images["B"]["key"], "closePrevious": True})
+    rasters = [layer for layer in QgsProject.instance().mapLayers().values() if isinstance(layer, QgsRasterLayer)]
+    assert done["opened"] == 1 and [layer.name() for layer in rasters] == ["B"]
+    assert feed.store.read_of([images["B"]["key"]]) == {images["B"]["key"]}
+    # The map moved to B.
+    box = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())
+    assert box.xMinimum() < 140.1 < box.xMaximum()
+
+
+def test_show_on_mikages_map(plugin):
+    p, iface, _fake, _tmp = plugin
+    images = search(p)
+    assert "地図に表示" in p.feed_web.feed.command("map", {"key": images["C"]["key"]})["message"]
+    box = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())
+    assert box.contains(139.52, 35.02) and box.width() < 1
+    assert p.feed_web.feed.store.read_of([images["C"]["key"]]) == {images["C"]["key"]}
+
+
+def test_a_catalog_without_image_files_records_from_the_page(plugin, tmp_path):
+    """`imageFiles: false`: 「ファイルなしで記録」 lists the image in 観測記録 (ID, time and footprint from the catalog)."""
+    p, _iface, _fake, _tmp = plugin
+    config = config_of(tmp_path, imageFiles=False)
+    del config["imageCatalogs"][0]["fields"]["source"]
+    write_config(tmp_path, config)
+    p.context.reload()
+    feed = p.feed_web.feed
+    assert feed.handle("GET", "/state", {}, None)[1]["catalogs"][0]["withoutFiles"] is True
+    images = search(p)
+    assert images["B"]["files"] is False
+    done = feed.command("record", {"key": images["B"]["key"]})
+    obs = p.api.observation_dock
+    assert done["message"] == "観測記録の画像一覧に追加" and obs.book.current.id == "B" and not obs.book.current.file
+    assert obs.book.current.box == pytest.approx([140.0, 35.5, 140.2, 35.7])
+    assert feed.store.read_of([images["B"]["key"]]) == {images["B"]["key"]}
+    # 「MIKAGE で開く」 asked anyway: recorded the same way, nothing opened.
+    feed.command("open", {"key": images["C"]["key"]})
+    assert obs.book.current.id == "C" and not any(isinstance(x, QgsRasterLayer) for x in QgsProject.instance().mapLayers().values())
+
+
+def test_the_menu_opens_the_page_on_its_screen(plugin, monkeypatch):
+    p, iface, _fake, _tmp = plugin
+    from qgis.PyQt.QtGui import QDesktopServices
+
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    assert p.open_feed() is True and opened[-1].endswith("/#feed")
+    server = p.analysis_web.server
+    got = []
+
+    def ask():  # (as the browser: on its own; MIKAGE answers some of it on QGIS's main thread)
+        c = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+        c.request("GET", f"/{server.token}/mikage/feed/state", headers={"Host": f"127.0.0.1:{server.port}"})
+        got.append(json.loads(c.getresponse().read()))
+        c.close()
+
+    threading.Thread(target=ask, daemon=True).start()
+    assert wait_for(lambda: got, 10000)
+    assert got[0]["catalogs"][0]["label"] == "衛星画像" and got[0]["intervals"] == [1, 5, 10, 30, 0]
+    # Without 統合データ分析 (not in this MIKAGE): why, in the message bar.
+    monkeypatch.setattr(p.ports, "analysis_web", lambda: None)
+    assert p.open_feed() is False and "統合データ分析" in iface.bar.currentItem().text()

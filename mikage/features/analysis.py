@@ -32,6 +32,8 @@ class Analysis(Feature):
         #: 「統合データ分析（ブラウザ）」's web server (qgis_io/analysis_web.py), once opened.
         host.analysis_web = None
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
+        # The page opened on one of its screens (新着画像 of features/images.py).
+        host.ports.analysis_web = lambda: self
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -122,17 +124,28 @@ class Analysis(Feature):
 
     def open_analysis_web(self) -> None:
         """The page in the default browser, served by MIKAGE on this PC (its settings file and sign-in)."""
+        self.open_page()
+
+    def open_page(self, view: str = "") -> bool:
+        """
+        The page in the default browser on one of its screens (`view`: its
+        address's #…, 新着画像 `feed`); False when it cannot open (why in the message bar).
+        """
         from qgis.core import Qgis
 
         from ..qgis_io.analysis_web import AnalysisWeb
 
         host = self.host
         if host.analysis_web is None:
-            host.analysis_web = AnalysisWeb(self.context)
+            # 新着画像's addresses (core/feed.py), given by features/images.py.
+            host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)())
         try:
-            host.analysis_web.open()
+            host.analysis_web.open(view)
         except OSError as error:
-            self.iface.messageBar().pushMessage(tr("統合データ分析"), tr("開けない: {0}").format(error), Qgis.MessageLevel.Warning, 8)
+            title = tr("新着画像") if view == "feed" else tr("統合データ分析")
+            self.iface.messageBar().pushMessage(title, tr("開けない: {0}").format(error), Qgis.MessageLevel.Warning, 8)
+            return False
+        return True
 
     def unload(self) -> None:
         if self.host.analysis_web is not None:

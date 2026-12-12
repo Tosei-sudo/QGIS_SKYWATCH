@@ -16,7 +16,7 @@ APP = start_app()
 from mikage.core import area_rules  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
-from mikage.tests.test_qgis_notice_feed import config_of, plugin, write_config  # noqa: E402,F401
+from mikage.tests.test_qgis_feed_web import config_of, plugin, write_config  # noqa: E402,F401
 from mikage.tests.test_qgis_org_areas import CATEGORIES, PLACES, box, org, panel_of  # noqa: E402,F401
 from mikage.ui import org_areas_panel  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402

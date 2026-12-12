@@ -30,7 +30,7 @@ BASES = ("image", "created", "updated")
 
 
 def time_condition(name: str, field_type: Optional[str], op: str, t: float) -> str:
-    """`name op t` (op one of >= <= > <), written for the field's type (as catalog.watch.since_condition)."""
+    """`name op t` (op one of >= <= > <), written for the field's type (as sql.since_condition)."""
     if field_type == "esriFieldTypeDateOnly":
         return f"{name} {op} {sql.date_of(t)}"
     if field_type and re.search(r"Integer|Double|Single", field_type):

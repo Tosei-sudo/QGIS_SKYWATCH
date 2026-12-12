@@ -112,7 +112,8 @@ ENTRIES: list[Entry] = [
           'import processing\n'
           'processing.run("mikage:records_to_pixel_boxes", {"IMAGES": api.catalog.layers(images), "OUTPUT": "C:/data/boxes.geojson"})',
           ["catalogs", "search", "records_by_ids", "images", "raster_info", "layers"]),
-    Entry("notices", "ドックと道具", "通知（新着画像）", "見張りの条件と新着画像。", "api.notices.watch_point(139.7, 35.6)", ["store", "check", "watch_point"]),
+    Entry("notices", "ドックと道具", "通知", "撮像計画のリマインダー・通報・建物・依頼。", "print([n.text for n in api.notices.store().notices()])",
+          ["store", "refresh"]),
     Entry("imaging_plan", "ドックと道具", "撮像計画", "地点を撮像できる衛星と時刻の計算。", "api.imaging_plan.set_point(139.7, 35.6)\napi.imaging_plan.run()",
           ["plan", "shown", "run", "set_point", "csv_text", "add_layer", "to_requests"]),
     Entry("moving_targets", "ドックと道具", "移動目標撮像計画", "点のレイヤー（なければ選択中のレイヤー）の移動目標の撮像計画を開く。", "dialog = api.moving_targets()"),
