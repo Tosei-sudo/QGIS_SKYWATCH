@@ -313,6 +313,13 @@ class AnalysisPort(Protocol):
     def raise_(self) -> None: ...
 
 
+class AnalysisWebPort(Protocol):
+    """統合データ分析（ブラウザ） (features/analysis.py)."""
+
+    def open_page(self, view: str = "") -> bool:
+        """The page in the default browser on one of its screens (`feed`: 新着画像); False when it cannot open."""
+
+
 class Ports:
     """Each feature's port as the plugin's features set it (a function: the port, or None)."""
 
@@ -330,6 +337,10 @@ class Ports:
         self.analysis: Callable[[], Optional[AnalysisPort]] = _none
         self.shadow: Callable[[], Optional[ShadowPort]] = _none
         self.sar_sim: Callable[[], Optional[SarSimPort]] = _none
+        #: 統合データ分析（ブラウザ） (features/analysis.py): its page opened on a screen.
+        self.analysis_web: Callable[[], Optional[AnalysisWebPort]] = _none
+        #: 新着画像（ブラウザ）'s addresses on that page (core/feed.Feed, made by features/images.py), None without.
+        self.feed: Callable[[], Any] = _none
 
 
 class PluginEvents(QObject):

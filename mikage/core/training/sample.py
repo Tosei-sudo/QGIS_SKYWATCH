@@ -908,7 +908,6 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
       "columns": [{{ "field": "CLOUD", "label": "雲量" }}, {{ "field": "NOTE", "label": "備考" }}],
       "where": "STATUS = 'PUBLISHED'", "angleKind": "offNadir", "orbitHeight": 600 }}
   ],
-  "watchInterval": 1,
   "satelliteCatalogs": [
     {{ "label": "モック衛星", "url": "{rest}/Satellites/FeatureServer/0",
       "fields": {{ "name": "SAT_NAME", "id": "NORAD_ID", "tle1": "TLE_LINE1", "tle2": "TLE_LINE2",

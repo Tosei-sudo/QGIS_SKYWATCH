@@ -9,7 +9,7 @@ through MIKAGE too (QGIS's network: its proxy and the portal sign-in).
 from __future__ import annotations
 
 import os
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtCore import QUrl
 from qgis.PyQt.QtGui import QDesktopServices
@@ -54,10 +54,14 @@ def settings_of(source: str, text: Optional[str]) -> dict:
 
 
 class AnalysisWeb:
-    """The server for 「統合データ分析（ブラウザ）」 of a PluginContext."""
+    """
+    The server for 「統合データ分析（ブラウザ）」 of a PluginContext. `feed`:
+    gives 新着画像's addresses (core/feed.Feed) when the server starts, None without.
+    """
 
-    def __init__(self, context):
+    def __init__(self, context, feed: Optional[Callable[[], Any]] = None):
         self.context = context
+        self.feed = feed
         self.server: Optional[AnalysisServer] = None
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
@@ -75,8 +79,11 @@ class AnalysisWeb:
         # (A thread of the server's.) A background map of the settings: core/analysis_server.py checked the address.
         return network.get_bytes(url, auth_for(url))
 
-    def open(self) -> str:
-        """Starts the server (once) and opens the page in the default browser; gives its address."""
+    def open(self, view: str = "") -> str:
+        """
+        Starts the server (once) and opens the page in the default browser
+        (on the screen `view`: 新着画像 `feed`); gives its address.
+        """
         if not os.path.isfile(PAGE):
             raise FileNotFoundError(PAGE)
         self._take_settings()
@@ -85,10 +92,12 @@ class AnalysisWeb:
                 port = int(qsettings.pref(PORT_KEY, "0") or 0)
             except ValueError:
                 port = 0
-            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port, self._fetch)
+            feed = self.feed() if self.feed is not None else None
+            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port, self._fetch, feed)
             qsettings.set_pref(PORT_KEY, str(self.server.port))
-        QDesktopServices.openUrl(QUrl(self.server.url))
-        return self.server.url
+        url = self.server.url + (f"#{view}" if view else "")
+        QDesktopServices.openUrl(QUrl(url))
+        return url
 
     def stop(self) -> None:
         try:

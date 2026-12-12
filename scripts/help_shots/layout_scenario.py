@@ -28,7 +28,7 @@ LOG = open(os.path.join(OUT, "scenario.log"), "w", encoding="utf-8")
 #: Dock widths: as the plugin usually opens them, and narrow.
 WIDTHS = [int(w) for w in os.environ.get("WIDTHS", "440,300").split(",")]
 ONLY = [s for s in os.environ.get("ONLY", "").split(",") if s]
-PARTS = [s for s in os.environ.get("PARTS", "docks,dialogs,forms,feed,filled").split(",") if s]
+PARTS = [s for s in os.environ.get("PARTS", "docks,dialogs,forms,filled").split(",") if s]
 FOUND: dict = {}
 
 win = iface.mainWindow()
@@ -177,22 +177,6 @@ def forms():
         show_alone(events, WIDTHS[0])
         yield 1500
         yield from check_window("form-event-new", events.create)
-
-
-def feed():
-    p = plugin()
-    for d in win.findChildren(QDockWidget):
-        if d.isVisible():
-            d.hide()
-    p.toggle_notice_feed()
-    for size in ((1600, 1000), (1100, 800)):
-        win.resize(*size)
-        settle(10)
-        yield 4000
-        page = win.centralWidget()
-        record(f"feed-{size[0]}", page)
-    p.toggle_notice_feed()
-    yield 500
 
 
 def at_widths(key: str, d: QDockWidget, widths=None):
@@ -357,35 +341,21 @@ def filled():
         yield 3000
         yield from at_widths("ai", ai)
 
-    def feed_steps():
-        from mikage.core.catalog.watch import WatchNotice
+    def notices_steps():
         import time as _time
 
-        records = state.get("records") or []
+        from mikage.core.plan.remind import PlanReminder
+
         notices = p.docks["SatObsNotices"]
-        store = notices.store()
         now = _time.time() * 1000
-        label = catalog.catalog_box.currentText()
-        store.add_notices([WatchNotice(id=f"w|{r.id}", watch_id="w", watch_name="横須賀の新着", catalog_label=label, found=now - i * 60000,
-                                       read=i > 2, image_id=r.id, acquired=r.acquired, sensor=r.sensor, feature=r.feature())
-                           for i, r in enumerate(records[:6])])
-        notices.refresh()
+        for i, (sat, place) in enumerate([("OPT-1", "横須賀"), ("SAR-2", "東京湾"), ("OPT-3", "館山")]):
+            r = PlanReminder(f"shot|{i}", now + (i + 1) * 600000, now, sat, place, 10.0 + i, [])
+            notices.add_plan_notice(r, f"{sat} が撮像（あと {(i + 1) * 10} 分）・{place}", now=now - i * 60000)
         yield 1000
         yield from at_widths("notices", notices)
-        for d in win.findChildren(QDockWidget):
-            if d.isVisible():
-                d.hide()
-        p.toggle_notice_feed()
-        for size in ((1600, 1000), (1100, 800)):
-            win.resize(*size)
-            settle(10)
-            yield 5000
-            record(f"filled-feed-{size[0]}", win.centralWidget())
-        p.toggle_notice_feed()
-        win.resize(1600, 1000)
 
     for steps in (catalog_steps, obs_steps, requests_steps, plan_steps, pass_steps, files_steps, places_steps, events_steps,
-                  taxonomy_steps, dashboard_steps, ai_steps, feed_steps):
+                  taxonomy_steps, dashboard_steps, ai_steps, notices_steps):
         if ONLY and steps.__name__.split("_")[0] not in ONLY:
             continue
         log(f"- {steps.__name__}")
@@ -403,7 +373,7 @@ def everything():
     settle(5)
     for part in PARTS:
         log(f"--- {part}")
-        yield from {"docks": docks, "dialogs": dialogs, "forms": forms, "feed": feed, "filled": filled}[part]()
+        yield from {"docks": docks, "dialogs": dialogs, "forms": forms, "filled": filled}[part]()
 
 
 def finished():

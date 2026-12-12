@@ -82,7 +82,6 @@ def test_every_catalog_searched_as_one_a_groups_versions_put_together(plugin, tm
     dock, obs = p.api.image_catalog, p.api.observation_dock
     # 「すべてのカタログ」 first; the group as one entry (its versions not listed alone).
     assert listed(dock) == ["すべてのカタログ", "衛星画像", "レーダー"]
-    assert not dock.image_actions["watch"].isVisible()
     search(dock)
     # Newest first; A of the two versions once (opened from 画像あり), E of the ledger only, レーダー's A apart.
     assert rows(dock) == [("R1", "レーダー"), ("A", "レーダー"), ("E", "台帳"), ("A", "画像あり"), ("C", "画像あり"), ("B", "画像あり")]
@@ -116,8 +115,8 @@ def test_a_group_alone_and_a_catalog_alone(plugin, tmp_path):
     three_catalogs(p, tmp_path, fake)
     dock = p.api.image_catalog
     dock.catalog_box.setCurrentIndex(1)
-    # A group: watched as its first version.
-    assert dock.image_actions["watch"].isVisible() and dock.catalog().label == "画像あり"
+    # A group: its first version is the catalog.
+    assert dock.catalog().label == "画像あり"
     search(dock)
     assert [i for i, _c in rows(dock)] == ["E", "A", "C", "B"]
     assert dock.status.text() == "2 カタログ 4 件（同じ画像 1 件を 1 件に）"

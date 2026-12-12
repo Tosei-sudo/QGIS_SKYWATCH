@@ -41,7 +41,7 @@ from ..core.catalog.api import FolderImages, find_images, patterns_for
 from ..core.catalog.api import OpenedImage, OpenedImages
 from ..core.catalog.api import PathError, PathMapping, PathRewrite, resolve_path, rewrites_of
 from ..core.catalog.api import CatalogRecord, catalog_info, record_of, sensor_view_of
-from ..core.catalog.api import areas_of, areas_of_shape, layer_origin
+from ..core.catalog.api import areas_of
 from ..core.util import is_number, ms_of
 from . import settings
 from .prefs import images as image_prefs
@@ -132,25 +132,6 @@ def geometries_area(geometries: Sequence[QgsGeometry], kind=None) -> Optional[di
     polygons = [[[_xy(p) for p in ring] for ring in polygon] for polygon in parts if polygon]
     areas = areas_of([], polygons)
     return {"rings": areas[0]["rings"]} if areas else None
-
-
-#: The watch area kind of a layer's geometry type.
-_WATCH_KINDS = {QgsWkbTypes.GeometryType.PolygonGeometry: "polygon", QgsWkbTypes.GeometryType.LineGeometry: "lines",
-                QgsWkbTypes.GeometryType.PointGeometry: "points"}
-
-
-def layer_watch_areas(layer: Optional[QgsMapLayer], selected_only: bool = False) -> tuple[list[dict[str, Any]], Optional[dict[str, Any]]]:
-    """
-    A vector layer's geometry as it is now (see `layer_area`) as the areas of
-    a watch, copied, and where they came from (core.catalog.watch.layer_origin);
-    ([], None) without a feature with a geometry.
-    """
-    areas = areas_of_shape(layer_area(layer, selected_only))
-    if not areas:
-        return [], None
-    count = int(layer.selectedFeatureCount() if selected_only else layer.featureCount())
-    # A provider that cannot count (-1): no number.
-    return areas, layer_origin(layer.name(), layer.id(), _WATCH_KINDS[layer.geometryType()], count if count >= 0 else None, selected_only)
 
 
 def _signed_area(ring: Sequence[Sequence[float]]) -> float:

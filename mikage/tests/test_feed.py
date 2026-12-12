@@ -1,0 +1,362 @@
+"""
+新着画像（ブラウザ） (core/feed.py, tsudo 2026-12-12): the conditions set on the page,
+what MIKAGE keeps of them (saved, last, read), the search and its cards, a card's
+files and features, the thumbnail, the commands; and its addresses on the page's
+server (core/analysis_server.py).
+"""
+from __future__ import annotations
+
+import http.client
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+import pytest
+
+from mikage.core.analysis_server import AnalysisServer
+from mikage.core.catalog.config import catalog_of
+from mikage.core.esri import EsriClient
+from mikage.core.feed import (
+    DEFAULT_INTERVAL, MAX_IMAGES, Feed, FeedError, FeedStore, PlainEnv, conditions_of, image_key, interval_of, record_counts,
+    search_of,
+)
+from mikage.core.obs.model import ObservationStoreConfig
+from mikage.tests.fake_esri import FakeEsri, FakeLayer
+
+URL = "https://gis.example/arcgis/rest/services/{}/FeatureServer/0"
+OBS = "https://gis.example/arcgis/rest/services/Obs/FeatureServer/0"
+PLACES = "https://gis.example/arcgis/rest/services/Places/FeatureServer/0"
+TYPES = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString", "PATH": "esriFieldTypeString",
+         "NOTE": "esriFieldTypeString"}
+
+
+def utc(*args) -> int:
+    return int(datetime(*args, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def ring(x0, y0, x1, y1):
+    return {"rings": [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]]}
+
+
+def catalog(label, name, **more):
+    value = {"label": label, "url": URL.format(name),
+             "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH", **more.pop("fields", {})},
+             "columns": [{"field": "NOTE", "label": "備考"}], **more}
+    if value.get("imageFiles") is False:
+        del value["fields"]["source"]
+    problems: list[str] = []
+    c = catalog_of(value, problems, 0)
+    assert problems == [], problems
+    return c
+
+
+@dataclass
+class Where:
+    place: str
+    files: list = field(default_factory=list)
+    more: bool = False
+
+
+class Env:
+    def __init__(self, catalogs, fake, store=None):
+        self._catalogs, self.fake, self.store = catalogs, fake, store
+        self.commands = []
+        self.looked = []
+        self.where = {}
+        self.areas = {"港": {"rings": ring(139.6, 35.2, 139.7, 35.3)["rings"]}}
+
+    def ready(self):
+        return None
+
+    def catalogs(self):
+        return self._catalogs
+
+    def client(self):
+        return EsriClient(self.fake)
+
+    def files(self, record, catalog, cancelled):
+        self.looked.append(record.id)
+        found = self.where.get(record.id)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def sections(self, geometry):
+        return [("自分の関心地域・地点（1 件）", [("本港", "#ff0000")])]
+
+    def regions(self):
+        return [{"id": "港", "name": "港", "category": ""}]
+
+    def region(self, region_id):
+        return self.areas.get(region_id)
+
+    def thumbnail(self, address):
+        return b"\x89PNG-" + address.encode()
+
+    def observation_store(self):
+        return self.store
+
+    def command(self, name, catalog, record, extra):
+        self.commands.append((name, record.id, extra.get("files"), extra.get("closePrevious")))
+        return {"message": "ok"}
+
+
+def images_fake():
+    fake = FakeEsri()
+    layer = fake.add_layer(URL.format("A"), FakeLayer(TYPES, "esriGeometryPolygon"))
+    layer.add({"IMG_ID": "OLD", "ACQ": utc(2026, 12, 1), "SENSOR": "S1", "PATH": "\\\\nas\\img\\OLD", "NOTE": "定期"}, ring(139.6, 35.2, 139.8, 35.4))
+    layer.add({"IMG_ID": "NEW", "ACQ": utc(2026, 12, 10), "SENSOR": "S2", "PATH": "\\\\nas\\img\\NEW.tif"}, ring(139.6, 35.2, 139.8, 35.4))
+    layer.add({"IMG_ID": "FAR", "ACQ": utc(2026, 12, 9), "SENSOR": "S1", "PATH": "x"}, ring(10, 10, 11, 11))
+    obs = fake.add_layer(OBS, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "DELETED_AT": "esriFieldTypeDate"}, "esriGeometryPoint"))
+    obs.add({"IMAGE_ID": "OLD"}, {"x": 139.7, "y": 35.3})
+    obs.add({"IMAGE_ID": "OLD"}, {"x": 139.7, "y": 35.3})
+    obs.add({"IMAGE_ID": "OLD", "DELETED_AT": utc(2026, 12, 2)}, {"x": 139.7, "y": 35.3})
+    places = fake.add_layer(PLACES, FakeLayer({"NAME": "esriFieldTypeString"}, "esriGeometryPolygon"))
+    places.add({"NAME": "横須賀本港"}, ring(139.65, 35.25, 139.7, 35.3))
+    return fake
+
+
+@pytest.fixture
+def feed(tmp_path):
+    c = catalog("画像", "A", footprintLayers=[{"label": "港湾", "url": PLACES, "fields": ["NAME"]}],
+                thumbnail="https://thumbs.example/{id}.png")
+    env = Env([c], images_fake(), ObservationStoreConfig("観測記録", OBS))
+    f = Feed(env, FeedStore(str(tmp_path / "feed.sqlite")), now=lambda: datetime(2026, 12, 12, 12, 0))
+    f.test_env = env
+    return f
+
+
+def test_the_page_conditions_are_checked_and_kept_as_mikage_reads_them():
+    c = conditions_of({"catalog": " 画像 ", "area": {"kind": "drawn", "rings": [[[139, 35], [140, 35], [140, 36]]]},
+                       "acquired": {"kind": "days", "days": "3"}, "registered": {"kind": "dates", "from": "2026-12-01T09:30", "to": "bad"},
+                       "sensors": ["S1", "", "S1", 3], "maxAngle": 120, "azimuthFrom": 350, "azimuthTo": 370, "keyword": " 港 ",
+                       "where": "1=1; DROP"})
+    assert c["catalog"] == "画像" and c["area"] == {"kind": "drawn", "rings": [[[139, 35], [140, 35], [140, 36], [139, 35]]]}
+    assert c["acquired"] == {"kind": "days", "days": 3} and c["registered"] == {"kind": "dates", "from": "2026-12-01 09:30", "to": ""}
+    # What the page cannot set (SQL) is never taken; an angle out of range is left out; the azimuth goes round.
+    assert c["sensors"] == ["S1"] and "maxAngle" not in c and (c["azimuthFrom"], c["azimuthTo"]) == (350, 10) and "where" not in c
+    assert c["keyword"] == "港"
+    # Nothing sent: the last 7 days, anywhere, every catalog's first entry.
+    assert conditions_of(None) == {"catalog": "", "area": {"kind": "none"}, "acquired": {"kind": "days", "days": 7},
+                                   "registered": {"kind": "none"}, "sensors": [], "keyword": ""}
+    assert conditions_of({"area": {"kind": "map", "box": [140, 35, 139, 36]}})["area"] == {"kind": "map"}
+    assert interval_of(10) == 10 and interval_of(0) == 0 and interval_of(7) == DEFAULT_INTERVAL and interval_of("x") == DEFAULT_INTERVAL
+
+
+def test_the_last_days_are_counted_from_now_in_this_pcs_time():
+    now = datetime(2026, 12, 12, 9, 15)
+    s = search_of(conditions_of({"acquired": {"kind": "days", "days": 2}, "registered": {"kind": "days", "days": 0.5},
+                                 "sensors": ["S1", "S2"]}), now)
+    assert (s.acquired_from, s.acquired_to) == ("2026-12-10 09:15", "") and s.registered_from == "2026-12-11 21:15"
+    assert s.sensor == "S1、S2"
+    s = search_of(conditions_of({"acquired": {"kind": "dates", "from": "2026-12-01", "to": "2026-12-05"}}), now)
+    assert (s.acquired_from, s.acquired_to) == ("2026-12-01", "2026-12-05")
+
+
+def test_mikage_keeps_the_saved_and_last_conditions_and_what_was_read(tmp_path):
+    store = FeedStore(str(tmp_path / "sub" / "feed.sqlite"))
+    assert store.saved() == [] and store.last() is None
+    store.save("横須賀", {"catalog": "画像"}, 10, now=1)
+    store.save("厚木", {"acquired": {"kind": "days", "days": 1}}, 1, now=2)
+    assert [(s["name"], s["interval"], s["conditions"]["catalog"]) for s in store.saved()] == [("厚木", 1, ""), ("横須賀", 10, "画像")]
+    store.set_last({"conditions": {"catalog": "画像"}, "interval": 30, "name": "横須賀"})
+    store.rename("横須賀", "横須賀港")
+    assert store.last()["name"] == "横須賀港" and store.last()["interval"] == 30
+    with pytest.raises(FeedError, match="もうある"):
+        store.rename("厚木", "横須賀港")
+    with pytest.raises(FeedError, match="名前"):
+        store.save("  ", {}, 5)
+    store.delete("横須賀港")
+    assert [s["name"] for s in store.saved()] == ["厚木"] and store.last()["name"] == ""
+    # Read by key, whatever the conditions; marked unread again.
+    store.mark(["id:a", "id:b"])
+    assert store.read_of(["id:a", "id:c"]) == {"id:a"}
+    store.mark(["id:a"], read=False)
+    assert store.read_of(["id:a", "id:b"]) == {"id:b"}
+    # Another start reads the same file.
+    assert FeedStore(store.path).read_of(["id:b"]) == {"id:b"}
+
+
+def test_the_search_gives_the_cards_oldest_first_with_read_and_records(feed):
+    feed.store.mark(["id:old"])
+    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    images = found["images"]
+    # FAR is outside the map; the newest at the bottom (the page lays them out so).
+    assert [i["id"] for i in images] == ["OLD", "NEW"] and found["catalog"] == "画像" and found["notes"] == []
+    old, new = images
+    assert old["key"] == "id:old" and old["read"] is True and new["read"] is False
+    # 観測記録 not deleted, by image id.
+    assert old["records"] == 2 and new["records"] == 0
+    assert old["rows"][0] == ["カタログ", "画像"] and ["備考", "定期"] in old["rows"] and old["files"] and old["thumb"] and old["details"]
+    assert old["footprint"][0][0] == [139.6, 35.2] and found["area"]["rings"][0][0] == [139, 35]
+    # The search went to the catalog with the last 30 days and the map's box.
+    queries = [f for u, f in feed.test_env.fake.asked if u == URL.format("A") + "/query"]
+    assert "ACQ >=" in queries[-1]["where"] and json.loads(queries[-1]["geometry"])["xmin"] == 139
+    # A sensor narrows it; anywhere finds FAR too.
+    assert [i["id"] for i in feed.search({"sensors": ["S1"], "acquired": {"kind": "days", "days": 30}})["images"]] == ["OLD", "FAR"]
+
+
+def test_a_shared_area_of_interest_is_read_by_mikage_and_a_gone_one_is_told(feed):
+    found = feed.search({"area": {"kind": "region", "id": "港", "name": "港"}, "acquired": {"kind": "days", "days": 30}})
+    assert [i["id"] for i in found["images"]] == ["OLD", "NEW"] and found["area"]["rings"][0][0] == [139.6, 35.2]
+    with pytest.raises(FeedError, match="共有の関心地域「消えた」がない"):
+        feed.search({"area": {"kind": "region", "id": "x", "name": "消えた"}})
+    with pytest.raises(FeedError, match="画像カタログ「ない」"):
+        feed.search({"catalog": "ない"})
+
+
+def test_every_catalog_together_leaves_out_one_without_the_condition(tmp_path):
+    fake = images_fake()
+    other = fake.add_layer(URL.format("B"), FakeLayer({"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate"}, "esriGeometryPolygon"))
+    other.add({"IMG_ID": "new", "ACQ": utc(2026, 12, 10)}, ring(139.6, 35.2, 139.8, 35.4))
+    other.add({"IMG_ID": "LEDGER", "ACQ": utc(2026, 12, 11)}, ring(139.6, 35.2, 139.8, 35.4))
+    a = catalog("画像", "A", group="衛星")
+    b = catalog("台帳", "B", group="衛星", imageFiles=False, fields={"sensor": None})
+    env = Env([a, b], fake)
+    f = Feed(env, FeedStore(str(tmp_path / "f.sqlite")), now=lambda: datetime(2026, 12, 12))
+    found = f.search({"acquired": {"kind": "days", "days": 30}, "area": {"kind": "map", "box": [139, 35, 140, 36]}})
+    # The group's versions of an image as one (the one with the file first); no store: no counts.
+    assert [(i["id"], i["catalog"]) for i in found["images"]] == [("OLD", "画像"), ("NEW", "画像"), ("LEDGER", "台帳")]
+    assert found["images"][1]["rows"][0] == ["カタログ", "画像・台帳"] and found["images"][0]["records"] is None
+    assert found["images"][2]["files"] is False
+    with_sensor = f.search({"acquired": {"kind": "days", "days": 30}, "sensors": ["S2"]})
+    assert [i["id"] for i in with_sensor["images"]] == ["NEW"] and "台帳: センサーの属性がないため対象外" in with_sensor["notes"]
+
+
+def test_a_cards_files_and_features_are_found_once(feed):
+    feed.search({"acquired": {"kind": "days", "days": 30}})
+    env = feed.test_env
+    env.where["NEW"] = Where("\\\\nas\\img\\NEW.tif")
+    env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["a/OLD_1.tif", "a/OLD_2.tif"], more=True)
+    details = feed.details("id:old")
+    assert details["files"] == {"names": ["a/OLD_1.tif", "a/OLD_2.tif"], "more": True}
+    assert details["sections"][0] == {"heading": "自分の関心地域・地点（1 件）", "lines": [{"text": "本港", "color": "#ff0000"}]}
+    assert details["sections"][1] == {"heading": "港湾（1 件）", "lines": [{"text": "横須賀本港", "color": None}]}
+    feed.details("id:old")
+    assert env.looked == ["OLD"] and sum(1 for u, _f in env.fake.asked if u == PLACES + "/query") == 1
+    assert feed.details("id:new")["files"] == {"names": ["NEW.tif"], "more": False}
+    # A failure is told and looked for again next time.
+    env.where["FAR"] = ValueError("フォルダが見つからない")
+    assert feed.details("id:far")["files"] == {"names": [], "problem": "フォルダが見つからない"}
+    env.where["FAR"] = Where("x")
+    assert feed.details("id:far")["files"]["names"] == ["x"]
+    with pytest.raises(FeedError, match="もう一覧にない"):
+        feed.details("id:nothing")
+
+
+def test_the_commands_take_numbers_into_mikages_own_file_list(feed):
+    feed.search({"acquired": {"kind": "days", "days": 30}})
+    env = feed.test_env
+    env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["a/OLD_1.tif", "a/OLD_2.tif"])
+    feed.details("id:old")
+    assert feed.command("open", {"key": "id:old", "files": [1, 7, "a"], "closePrevious": True})["ok"]
+    assert env.commands[-1] == ("open", "OLD", ["a/OLD_2.tif"], True)
+    with pytest.raises(FeedError, match="チェックなし"):
+        feed.command("open", {"key": "id:old", "files": []})
+    feed.command("open", {"key": "id:new"})
+    assert env.commands[-1] == ("open", "NEW", None, False)
+    feed.command("map", {"key": "id:far"})
+    # Every one of them read.
+    assert feed.store.read_of(["id:old", "id:new", "id:far"]) == {"id:old", "id:new", "id:far"}
+    # 「ファイルなしで記録」 is for a catalog without files only.
+    with pytest.raises(FeedError, match="画像ファイルのある"):
+        feed.command("record", {"key": "id:new"})
+
+
+def test_the_thumbnail_comes_through_mikage(feed):
+    feed.search({"acquired": {"kind": "days", "days": 30}})
+    status, body, kind = feed.handle("GET", "/thumb", {"key": ["id:new"]}, None)
+    assert status == 200 and kind == "image/png" and body == b"\x89PNG-https://thumbs.example/NEW.png"
+
+
+def test_the_records_are_counted_by_the_server(feed):
+    client = EsriClient(images_fake())
+    assert record_counts(client, ObservationStoreConfig("観測記録", OBS), ["OLD", "NEW", " OLD "]) == {"OLD": 2}
+    asked = [f for u, f in client.transport.asked if u == OBS + "/query"][-1]
+    assert "DELETED_AT IS NULL" in asked["where"] and asked["groupByFieldsForStatistics"] == "IMAGE_ID"
+
+
+def test_saving_renaming_and_deleting_through_the_addresses(feed):
+    status, value, _k = feed.handle("POST", "/save", {}, {"name": "横須賀", "conditions": {"catalog": "画像"}, "interval": 1})
+    assert status == 200 and value["name"] == "横須賀" and feed.store.last()["name"] == "横須賀"
+    status, value, _k = feed.handle("POST", "/rename", {}, {"name": "横須賀", "to": "横須賀港"})
+    assert [s["name"] for s in value["saved"]] == ["横須賀港"] and value["last"]["name"] == "横須賀港"
+    status, value, _k = feed.handle("POST", "/rename", {}, {"name": "ない", "to": "x"})
+    assert status == 400 and "ない" in value["error"]["message"]
+    status, value, _k = feed.handle("GET", "/state", {}, None)
+    assert value["catalogs"][0]["label"] == "画像" and value["catalogs"][0]["roles"]["sensor"] == "センサー"
+    assert value["saved"][0]["name"] == "横須賀港" and value["regions"][0]["id"] == "港" and value["observations"] is True
+    assert value["maxImages"] == MAX_IMAGES
+    assert feed.handle("POST", "/nothing", {}, {})[0] == 404
+
+
+# ---- on the page's server ---------------------------------------------------------------------------
+
+
+def request(s, method, path, body=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
+    h = {"Host": f"127.0.0.1:{s.port}", **(headers or {})}
+    data = json.dumps(body).encode() if body is not None else None
+    c.request(method, path, body=data, headers=h)
+    r = c.getresponse()
+    out = r.status, dict(r.getheaders()), r.read()
+    c.close()
+    return out
+
+
+def test_the_feed_addresses_on_the_server(feed):
+    s = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {}, feed=feed)
+    try:
+        status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/state")
+        assert status == 200 and json.loads(body)["catalogs"][0]["label"] == "画像"
+        origin = {"Origin": f"http://127.0.0.1:{s.port}"}
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/search", {"conditions": {"acquired": {"kind": "days", "days": 30}}}, origin)
+        assert status == 200 and [i["id"] for i in json.loads(body)["images"]] == ["OLD", "FAR", "NEW"]
+        status, headers, body = request(s, "GET", f"/{s.token}/mikage/feed/thumb?key=id%3Anew")
+        assert status == 200 and headers["Content-Type"] == "image/png" and body.startswith(b"\x89PNG")
+        # Another page cannot command MIKAGE; without the word, nothing.
+        assert request(s, "POST", f"/{s.token}/mikage/feed/read", {"keys": ["id:new"]}, {"Origin": "http://evil.example"})[0] == 403
+        assert feed.store.read_of(["id:new"]) == set()
+        assert request(s, "GET", "/mikage/feed/state")[0] == 404
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/read", {"keys": ["id:new"]}, origin)
+        assert status == 200 and feed.store.read_of(["id:new"]) == {"id:new"}
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/search", {"conditions": {"catalog": "ない"}}, origin)
+        assert status == 400 and "ない" in json.loads(body)["error"]["message"]
+    finally:
+        s.stop()
+    plain = AnalysisServer(lambda: b"<!doctype html>", lambda: {"name": "c", "config": {}, "problem": ""}, lambda u, p: {})
+    try:
+        status, _h, body = request(plain, "GET", f"/{plain.token}/mikage/feed/state")
+        assert status == 404 and "新着画像" in json.loads(body)["error"]["message"]
+    finally:
+        plain.stop()
+
+
+def test_without_qgis_the_commands_are_kept(tmp_path):
+    fake = images_fake()
+    config = {"imageCatalogs": [{"label": "画像", "url": URL.format("A"),
+                                 "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH"}}]}
+
+    def ask(url, form):
+        return json.loads(fake(url, form))
+
+    env = PlainEnv(lambda: {"config": config}, ask)
+    assert env.ready() is None and [c.label for c in env.catalogs()] == ["画像"] and env.observation_store() is None
+    f = Feed(env, FeedStore(str(tmp_path / "f.sqlite")))
+    images = f.search({"acquired": {"kind": "none"}})["images"]
+    assert [i["id"] for i in images] == ["OLD", "FAR", "NEW"]
+    f.command("map", {"key": image_key_of(images, "NEW")})
+    assert env.commands == [{"name": "map", "id": "NEW", "catalog": "画像"}]
+
+
+def image_key_of(images, image_id):
+    return next(i["key"] for i in images if i["id"] == image_id)
+
+
+def test_image_keys_are_the_ids_as_versions_match_them():
+    c = catalog("画像", "A")
+    from mikage.core.catalog.search import record_of
+
+    assert image_key(record_of({"attributes": {"IMG_ID": " Ａbc ", "OBJECTID": 3}}, c.fields), c) == "id:abc"
+    no_id = catalog("画像", "B", fields={"id": None})
+    assert image_key(record_of({"attributes": {"OBJECTID": 3}}, no_id.fields), no_id) == f"oid:{URL.format('B').lower()}#3"

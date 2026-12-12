@@ -152,7 +152,7 @@ class PluginApi:
 
     @property
     def notices(self) -> "NoticesDock":
-        """The notices dock (its `store()`, `check()`, `watch_conditions()`, `watch_point()`, `open_notices()`)."""
+        """The notices dock (its 撮像計画 reminders: `store()`, `refresh()`; 通報・建物・依頼)."""
         return self._plugin.docks["SatObsNotices"]
 
     @property

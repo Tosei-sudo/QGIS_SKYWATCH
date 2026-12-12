@@ -4,8 +4,8 @@ map's extent, an area drawn, an area saved before, a vector layer's geometry as 
 azimuth and SQL; 撮像日時 昨日〜今日 from the start), the list
 of images found with their footprints on the map, opening them as raster
 layers (a COG through /vsicurl/, a local path through `pathMappings`), the
-list as a layer, 「類似画像の検索」 and 「この条件で監視…」 (the watches are in
-the 通知 dock).
+list as a layer and 「類似画像の検索」 (新着画像 is searched on the spot in the
+browser: ui/feed_web.py).
 
 「前の画像を閉じる」 (per user): looking through images one after another,
 opening the next closes the layers opened here before.
@@ -94,9 +94,6 @@ class CatalogDock(
         self.layers: dict[str, CatalogLayerInfo] = {}
         #: The image compared with in 「類似画像の検索」 (with its catalog); None for the usual search.
         self.reference: Optional[tuple[CatalogRecord, CatalogConfig]] = None
-        #: Opens the watch dialog of the 通知 dock (set by the plugin): (catalog, types, conditions, area drawn), with the
-        #: keywords `area` (the kind of area searched), `layer` and `selected_only` (the layer searched over, for 「レイヤー」).
-        self.watch_requested: Optional[Callable[..., None]] = None
         self._shown_catalog: Optional[CatalogConfig] = None
         #: The entry the list is of (a catalog, a group's versions or 「すべてのカタログ」: core/catalog/cross.py).
         self._shown_entry: Optional[CatalogEntry] = None
@@ -394,7 +391,6 @@ class CatalogDock(
             "copy": self.tr("選んだ画像のファイルのパスをクリップボードへ"),
             "layer": self.tr("一覧の画像の範囲を地物レイヤーとして追加（属性つき）"),
             "similar": self.tr("選んだ画像と同じ場所を写した画像を探す"),
-            "watch": self.tr("今の検索条件で新しい画像を監視（新着画像の通知）"),
             "pick": self.tr("地図上の範囲をクリックして一覧の画像を選択"),
             "folder": self.tr("選んだ画像のフォルダをエクスプローラーで開く（パスの読み替えがあれば、読み替えた先にあるときはそちら。"
                               "画像ファイルはそのファイルを選んだ状態で）"),
@@ -414,7 +410,6 @@ class CatalogDock(
             ("folder", self.tr("フォルダを開く"), lambda: self.open_folders()),
             ("layer", self.tr("レイヤーとして追加"), self.add_layer),
             ("similar", self.tr("類似画像の検索"), self._similar_of_chosen),
-            ("watch", self.tr("この条件で監視…"), self._watch),
             ("event", self.tr("イベントに追加"), self.add_to_event),
             ("join", self.tr("結合して開く"), self.join_chosen),
             ("unjoin", self.tr("結合を解く"), self.unjoin_chosen),
@@ -438,7 +433,7 @@ class CatalogDock(
         buttons.addWidget(pick)
         self.buttons["pick"] = pick
         self.more_menu = QMenu(self)
-        for key in ("copy", "folder", "layer", "similar", "watch", "event", None, "join", "unjoin"):
+        for key in ("copy", "folder", "layer", "similar", "event", None, "join", "unjoin"):
             if key is None:
                 self.more_menu.addSeparator()
             else:
@@ -519,7 +514,7 @@ class CatalogDock(
         """
         view = view or self.table
         menu = QMenu(view)
-        for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "watch", "event", None, "join", "unjoin"):
+        for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "event", None, "join", "unjoin"):
             if key is None:
                 menu.addSeparator()
             elif self.image_actions[key].isVisible():

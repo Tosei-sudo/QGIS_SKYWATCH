@@ -18,10 +18,15 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   under one of those maps, or under a source, tile, sprite or glyph address
   that a style read here names. The browser needs no CORS of those servers,
   and the map can be saved as a picture.
+* 新着画像 (2026-12-12): `mikage/feed/…` the screen 「新着画像」's searches,
+  cards, thumbnails, saved conditions and commands (core/feed.py: MIKAGE
+  searches and opens; the page sends keys of what MIKAGE found, never a path
+  or a URL). Its POSTs, like every POST here, only from the page itself (Origin).
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem); `/<token>/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
-  `/<token>/mikage/base?u=<url>` GET → the background map's bytes.
+  `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
+  `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed.
 
 Plain Python: the plugin gives the page, the settings and how to ask
 (qgis_io/analysis_web.py). `python3 -m mikage.core.analysis_server --page …
@@ -55,6 +60,8 @@ BASE_ONLY = "MIKAGE を通して読むのは、設定ファイルの baseMaps �
 _STYLE_KEYS = {"url", "tiles", "sprite", "glyphs"}
 #: The most addresses learned from styles (a style names a few; many is not a style).
 MAX_LEARNED = 500
+#: 新着画像's addresses (core/feed.py).
+FEED = "/mikage/feed"
 
 
 def clean_url(url: str) -> str:
@@ -220,12 +227,12 @@ class AnalysisServer:
     until stop(). `page()`: the HTML's bytes. `settings()`: {name, config,
     problem} (config: the settings file's value, None without one). `ask(url,
     params)`: the server's JSON of a read (raises with the reason when there
-    is none: error_value).
+    is none: error_value). `feed`: 新着画像's addresses (core/feed.Feed), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
-                 fetch: Optional[Callable[[str], bytes]] = None):
-        self.page, self.settings, self.ask, self.fetch = page, settings, ask, fetch
+                 fetch: Optional[Callable[[str], bytes]] = None, feed: Any = None):
+        self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -355,8 +362,25 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, owner.settings())
         elif where == "/mikage/base":
             self._base()
+        elif where.startswith(FEED + "/"):
+            self._feed("GET", where[len(FEED):], None)
         else:
             self._fail(404, "ない")
+
+    def _feed(self, method: str, path: str, body: Any) -> None:
+        """新着画像's address (core/feed.Feed.handle): its JSON, or a thumbnail's bytes."""
+        feed = self.server.owner.feed
+        if feed is None:
+            return self._fail(404, "この MIKAGE は新着画像を出さない（MIKAGE の「新着画像」から開き直す）")
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            status, value, kind = feed.handle(method, path, query, body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._json(500, error_value(error))
+        if kind == "json":
+            return self._json(status, value)
+        # A thumbnail: kept by this browser while the server runs (its address carries the word).
+        self._send(status, value, kind, {"Cache-Control": "private, max-age=3600"})
 
     def _base(self) -> None:
         """A background map's tile, style or resource through MIKAGE (`?u=<url>`): the settings' maps only."""
@@ -389,7 +413,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使えない")
-        if where != "/mikage/esri":
+        if where != "/mikage/esri" and not where.startswith(FEED + "/"):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -397,6 +421,12 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が大きすぎる")
+        if where.startswith(FEED + "/"):
+            try:
+                body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
+            except (ValueError, UnicodeDecodeError):
+                return self._fail(400, "要求を読めない（JSON で送る）")
+            return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
             url, params = asked["url"], asked.get("params") or {}
@@ -448,6 +478,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--page", required=True, help="mikage-analysis の HTML")
     parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--feed-store", default="", help="新着画像の保存した条件・既読を置く SQLite（既定: 一時フォルダ）")
     args = parser.parse_args(argv)
 
     def page() -> bytes:
@@ -458,7 +489,13 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": ""}
 
-    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly)
+    from tempfile import gettempdir
+
+    from .feed import Feed, FeedStore, PlainEnv
+
+    store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
+    feed = Feed(PlainEnv(settings, _ask_directly), store)
+    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed)
     print(server.url, flush=True)
     try:
         while True:

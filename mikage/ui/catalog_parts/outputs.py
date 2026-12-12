@@ -1,6 +1,6 @@
 """
 画像カタログドックの書き出しと受け渡し (ui/catalog_parts, docs/architecture.md): the chosen images to an event, their paths copied,
-their folders, the list as a layer, a watch. A part of CatalogDock (ui/catalog_dock.py): its methods as they were,
+their folders, the list as a layer. A part of CatalogDock (ui/catalog_dock.py): its methods as they were,
 on the dock's widgets and state.
 """
 from __future__ import annotations
@@ -115,34 +115,3 @@ class OutputsPart:
             QgsProject.instance().addMapLayer(layer)
             layers.append(layer)
         return layers[0] if layers else None
-
-    def _watch(self) -> None:
-        # A watch is of one catalog: a group's first version; none of 「すべてのカタログ」 (its action hidden).
-        entry = self.entry()
-        if entry is None or entry.kind == "all" or self.watch_requested is None:
-            return
-        catalog = entry.first
-        # A watch keeps the sensor, angle, azimuth, SQL and free word (not the days).
-        problem = self.input_problem(days=False)
-        if problem:
-            self.status.setText(problem)
-            return
-        # The area searched is offered first (a layer's shape is copied into the watch when it is set).
-        kind = self.area_box.currentData()
-        # A saved area: watched as an area drawn (the watch keeps its own copy).
-        drawn = self.drawn_shape()
-        if kind == "list" and not drawn:
-            self.status.setText(self.tr("リストの地域が未取得。先に「検索」"))
-            return
-        # A 管理番号リスト: watched as an area drawn too (its areas as they are now).
-        kind = "drawn" if kind in ("saved", "list") and drawn else kind
-        where = {"area": kind, **({"layer": self.area_layer.currentLayer(), "selected_only": self.selected_only.isChecked()}
-                                  if kind == "layer" and self.area_layer.currentLayer() is not None else {})}
-        info = self.layers.get(catalog.url)
-        if info is None:
-            client = self.context.esri()
-            token = None
-            self._start(self.tr("画像カタログの確認"), lambda task: self._layer_of(client, catalog, token),
-                        lambda info: self.watch_requested(catalog, info.types, self.conditions(), drawn, **where))
-            return
-        self.watch_requested(catalog, info.types, self.conditions(), drawn, **where)

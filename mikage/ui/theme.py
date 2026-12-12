@@ -15,8 +15,8 @@ Flat colours only (no gradients, shadows, see-through or moving parts): drawn by
 desktop without a GPU, and sent cheaply over its connection. Sizes, order and words stay; the fonts are
 QGIS's.
 
-How the screens use it: each dock's title bar and body (ui/docks.py), each dialog (ui/fit.py `fit_text`)
-and each page in the map area (ui/central_views.py) is a root (`apply`, `apply_dock`); a colour a screen
+How the screens use it: each dock's title bar and body (ui/docks.py) and each dialog (ui/fit.py `fit_text`)
+is a root (`apply`, `apply_dock`); a colour a screen
 sets on one of its widgets is set with `tint(widget, css)` instead of `setStyleSheet` (as written, in
 標準); the much used buttons keep ui/emphasis.py. A switch (`set_look`) redraws every one at once.
 """

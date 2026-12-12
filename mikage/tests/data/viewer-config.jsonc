@@ -73,8 +73,6 @@
       "maxResults": 500,                                                             // 一度に一覧に出す最大件数（既定 500）
       "angleKind": "offNadir", "orbitHeight": 600 }                                 // angle の種類（offNadir / incidence / elevation）と衛星高度 km（簡易オルソの仰角に使う）
   ],
-  // 新着画像の監視（「この条件で監視…」）を開いている間に確認する間隔（分、既定 10）
-  "watchInterval": 10,
   // カタログのローカルパスの先頭が何を指すか（長く合うものを優先。大文字小文字・\ と / は区別しない）
   "pathMappings": [
     { "prefix": "\\\\nas\\img", "label": "画像NAS" },                              // 初回にこのフォルダを選んで許可（Chrome・Edge）

@@ -207,7 +207,7 @@ def test_every_list_of_the_docks_has_the_menu(plugin):  # noqa: F811
         "satellite-passes": d["SatObsSatellitePass"].table_columns, "schedule": d["SatObsSchedule"].table_columns,
         "plan-files": d["SatObsPlanFiles"].table_columns, "events": d["SatObsEvents"].table_columns,
         "ai-results": d["SatObsAiResults"].list_columns, "notices": d["SatObsNotices"].notices_columns,
-        "notice-watches": d["SatObsNotices"].watches_columns, "moving-feeds": d["SatObsMoving"].list_columns,
+        "moving-feeds": d["SatObsMoving"].list_columns,
         "observation-steps": dock.steps_columns, "alert-feed": d["SatObsNotices"].alerts.table_columns,
     }
     lists.update({v.key: v for v in d["SatObsEvents"].item_columns.values()})

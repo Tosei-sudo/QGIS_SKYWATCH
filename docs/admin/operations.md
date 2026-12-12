@@ -28,7 +28,7 @@
 - `serviceTimeZone`（任意）: サービスが日時を解釈しているタイムゾーン。Esri の日付型は、省略するとレイヤーの説明の `dateFieldsTimeReference`（`timeZoneIANA` か `timeZone`）、それもなければ UTC
 - 書ける項目: `layers`・`imageCatalogs`・`observationStores`（`areas`・`taxonomyTable` も含む）・`detectionOutputs`・`aiResultSources`・`satelliteCatalogs`・`sensorCatalogs`・`movingFeeds`・`gpServices`（ビューアの `stacCatalogs` も読むが、このプラグインに STAC はない）。項目の中の URL すべてと、その下の URL（`…/FeatureServer` なら `…/FeatureServer/0` も）が対象
 - 優先順位: 各項目の `timeZone` → `timeZones` の上から最初に合うもの。`serviceTimeZone` は同じ項目・規則のものだけを使い、なければレイヤーの説明 → UTC
-- 変換する範囲: プラグインが送る Esri の要求すべて（画像カタログ・新着の監視・衛星カタログ・撮像依頼の台帳と出力履歴・観測記録の保存先・不可範囲・分類体系・DB へ転記・外部 AI 結果など）の日付型（`esriFieldTypeDate`）の属性の読み込み、保存（`applyEdits` の追加・更新）、検索条件の `TIMESTAMP '…'`。移動体のフィードは時刻、サーバー処理（`gpServices`）は日時の入力
+- 変換する範囲: プラグインが送る Esri の要求すべて（画像カタログ・新着画像・衛星カタログ・撮像依頼の台帳と出力履歴・観測記録の保存先・不可範囲・分類体系・DB へ転記・外部 AI 結果など）の日付型（`esriFieldTypeDate`）の属性の読み込み、保存（`applyEdits` の追加・更新）、検索条件の `TIMESTAMP '…'`。移動体のフィードは時刻、サーバー処理（`gpServices`）は日時の入力
 - QGIS が自分で開くレイヤー（`layers` の `esri`・`wfs`・`ogc-features`、データソースマネージャーで追加したもの）: 日時は QGIS が読むので値は変えず、日時型の属性ごとに補正した仮想フィールド「〈属性名〉（Asia/Tokyo）」を足す（式は `mikage_time_zone("属性", 'Asia/Tokyo', 'UTC')`、関数は式ビルダーの「MIKAGE」）。プロジェクトに保存され、開き直しても二重には足さない。Esri のレイヤーで `serviceTimeZone` がないときはレイヤーの説明を読んでから足す
 - 対象外: 日付だけの型（`esriFieldTypeDateOnly`）・時刻だけの型・時差を持つ型（`esriFieldTypeTimestampOffset`）、日時を文字列型に入れた Esri の属性、検索条件の `DATE '…'`、QGIS が開くレイヤーの文字列型の属性
 - 読み込めないタイムゾーン・正規表現は「設定…」の問題の一覧に出して無視する

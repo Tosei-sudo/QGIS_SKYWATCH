@@ -44,7 +44,6 @@ CASES = [
     ("ALOS-2 の明日の軌道を地図に出して", "passes", {"satellites": ["ALOS-2"], "period": (D("2026-11-22"),) * 2}),
     ("佐世保の撮像予定をタイムラインで見たい", "placeSchedule", {"place": "佐世保"}),
     ("舞鶴を来週撮れる衛星を調べて", "imagingPlan", {"place": "舞鶴", "period": (D("2026-11-23"), D("2026-11-29"))}),
-    ("呉で新着の画像があったら知らせて", "watch", {"place": "呉"}),
     ("今月の呉の観測記録をCSVで出力して", "obsExport", {"period": (D("2026-11-01"), D("2026-11-30"))}),
     ("艦船の確定の記録だけ先週分エクスポート", "obsExport", {"period": (D("2026-11-09"), D("2026-11-15"))}),
     ("交代するので申し送りを作って", "handover", {}),
@@ -153,7 +152,7 @@ def test_places_points_and_screens():
 
 def test_the_names_agree_with_the_settings():
     assert {o.key: o.name for o in tc.OPERATIONS} == ta.COMMAND_NAMES
-    assert len(tc.OPERATIONS) == 17 and all(o.title and o.button and o.note for o in tc.OPERATIONS)
+    assert len(tc.OPERATIONS) == 16 and all(o.title and o.button and o.note for o in tc.OPERATIONS)
 
 
 def test_the_task_and_its_words_in_the_settings():

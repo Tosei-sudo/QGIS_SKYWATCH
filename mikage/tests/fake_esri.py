@@ -335,6 +335,16 @@ class FakeEsri:
             found = [r for r in found if r["geometry"] and r["geometry"].get("x", 0) is not None and _overlaps(area, _box(r["geometry"]))]
         if form.get("returnCountOnly") == "true":
             return {"count": len(found)}
+        if form.get("outStatistics"):
+            # count by groupByFieldsForStatistics (what the 新着画像's 観測記録 counts ask).
+            stats = json.loads(form["outStatistics"])
+            groups = [g.strip() for g in (form.get("groupByFieldsForStatistics") or "").split(",") if g.strip()]
+            counted: dict[tuple, int] = {}
+            for r in found:
+                key = tuple(r["attributes"].get(g) for g in groups)
+                counted[key] = counted.get(key, 0) + 1
+            return {"features": [{"attributes": {**dict(zip(groups, key)), **{s["outStatisticFieldName"]: n for s in stats}}}
+                                 for key, n in counted.items()]}
         # orderByFields is followed only by an `ordered` layer: the rows stay in object id order otherwise
         # (what query_all asks for when paging).
         if layer.ordered and form.get("orderByFields"):

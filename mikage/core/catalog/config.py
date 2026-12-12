@@ -1,7 +1,7 @@
 """
 Image catalogs (`imageCatalogs`): Esri layers whose features are images, as
 the viewer reads them (catalog.ts `catalogOf`). The search, the similar
-images and the watches build on this.
+images build on this.
 """
 from __future__ import annotations
 
@@ -74,32 +74,6 @@ class CatalogConfig:
         roles = {self.fields[r]: self.label_of(r) for r in ROLE_LABELS if isinstance(self.fields.get(r), str)}
         columns = {c["field"]: c["label"] for c in self.columns}
         return [columns.get(n) or roles.get(n) or n for n in self.keyword_fields]
-
-    def to_json(self) -> dict[str, Any]:
-        """The catalog as a watch keeps it."""
-        return {
-            "label": self.label, "url": self.url, "fields": dict(self.fields), "labels": dict(self.labels),
-            "columns": [dict(c) for c in self.columns], "where": self.where, "maxResults": self.max_results,
-            "angleKind": self.angle_kind, "orbitHeight": self.orbit_height,
-            **({"imagePatterns": {k: list(v) for k, v in self.image_patterns.items()}} if self.image_patterns else {}),
-            **({"imageFiles": False} if not self.image_files else {}),
-        }
-
-    @staticmethod
-    def from_json(value: dict[str, Any]) -> "CatalogConfig":
-        fields = dict(value.get("fields") or {})
-        fields["source"] = list(fields.get("source") or [])
-        if fields.get("keywords"):
-            fields["keywords"] = [k for k in fields["keywords"] if is_name(k)] if isinstance(fields["keywords"], list) else []
-        return CatalogConfig(
-            label=str(value.get("label") or ""), url=str(value.get("url") or ""), fields=fields,
-            labels=dict(value.get("labels") or {}), columns=[dict(c) for c in value.get("columns") or []],
-            where=value.get("where") or None, max_results=int(value.get("maxResults") or 500),
-            angle_kind=value.get("angleKind") if value.get("angleKind") in ANGLE_KINDS else "offNadir",
-            orbit_height=float(value.get("orbitHeight") or 600),
-            image_patterns=image_patterns_of(value["imagePatterns"], [], "imagePatterns") if "imagePatterns" in value else {},
-            image_files=value.get("imageFiles") is not False,
-        )
 
 
 def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogConfig]:
@@ -206,15 +180,3 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         group=group.strip() if group else None,
         cross_search=cross,
     )
-
-
-#: How often new images are checked for, in minutes (`watchInterval`).
-DEFAULT_WATCH_INTERVAL = 10
-
-
-def watch_interval_of(value: Any, problems: list[str]) -> int | float:
-    """`watchInterval`: 1 to 1440 minutes."""
-    if is_number(value) and 1 <= value <= 24 * 60:
-        return value
-    problems.append("watchInterval は新着画像を確認する間隔（1〜1440 分）で指定")
-    return DEFAULT_WATCH_INTERVAL

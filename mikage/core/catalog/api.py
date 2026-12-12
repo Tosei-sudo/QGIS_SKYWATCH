@@ -11,10 +11,11 @@ from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from . import saved_areas
+    from .areas import areas_of
     from .config import catalog_of, CatalogConfig, MODES
     from .cross import (
-        ALL_LABEL, catalog_entries, CatalogEntry, entry_columns, has_file, lookup_order, merge_records, RecordMerger, unmet,
-        versions_text,
+        ALL_LABEL, catalog_entries, CatalogEntry, entry_columns, has_file, image_key, lookup_order, merge_records, RecordMerger,
+        unmet, versions_text,
     )
     from .images import find_images, FolderImages, patterns_for
     from .opened import OpenedImage, OpenedImages
@@ -33,26 +34,20 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .thumbnail import (
         Contents, contents_lines, contents_of, DEFAULT_HEIGHT, DEFAULT_WIDTH, footprint_of, is_address, thumbnail_address,
     )
-    from .watch import (
-        add_areas, areas_of, areas_of_shape, CatalogWatch, conditions_text, layer_origin, MAX_SEEN, new_watch, replace_areas,
-        WatchNotice,
-    )
-    from .watch_store import check_due, check_one, Checked, WatchStore
 
 __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
     "folder_key", "read_areas", "write_areas",
-    "add_areas", "areas_of", "areas_of_shape", "catalog_info", "catalog_of", "CatalogConfig", "CatalogLayerInfo", "CatalogRecord",
-    "CatalogSearch", "CatalogWatch", "cell_text", "check_due", "check_one", "Checked", "Column", "conditions_text", "Contents",
+    "areas_of", "catalog_info", "catalog_of", "CatalogConfig", "CatalogLayerInfo", "CatalogRecord",
+    "CatalogSearch", "cell_text", "Column", "Contents",
     "contents_lines", "contents_of", "DEFAULT_HEIGHT", "DEFAULT_WIDTH", "find_images", "FolderImages", "footprint_of",
-    "is_address", "layer_origin", "list_columns", "listed_image", "MAX_SEEN", "MODES", "new_watch", "OpenedImage", "OpenedImages",
+    "is_address", "list_columns", "listed_image", "MODES", "OpenedImage", "OpenedImages",
     "path_mappings_of", "PathError", "PathMapping", "PathRewrite", "patterns_for", "place_text", "rank_similar", "read_catalog_layer", "record_of",
-    "records_by_ids", "replace_areas", "resolve_path", "rewrites_of", "saved_areas", "search_catalog", "sensor_view_of",
-    "sensors_of", "similar_search", "SimilarTolerance", "sort_records", "thumbnail_address", "time_text", "WatchNotice",
-    "WatchStore",
+    "records_by_ids", "resolve_path", "rewrites_of", "saved_areas", "search_catalog", "sensor_view_of",
+    "sensors_of", "similar_search", "SimilarTolerance", "sort_records", "thumbnail_address", "time_text",
     "KINDS", "kind_word", "kinds_in", "OPTICAL", "pick_sensors", "SAR", "satellite_kind", "satellites_of_sensor", "SensorPick",
     "sensor_kind", "sensor_list", "sensors_named", "SENSOR_SEPARATOR", "sensor_words_of",
-    "ALL_LABEL", "catalog_entries", "CatalogEntry", "entry_columns", "has_file", "lookup_order", "merge_records", "RecordMerger",
+    "ALL_LABEL", "catalog_entries", "CatalogEntry", "entry_columns", "has_file", "image_key", "lookup_order", "merge_records", "RecordMerger",
     "unmet", "versions_text",
 ]

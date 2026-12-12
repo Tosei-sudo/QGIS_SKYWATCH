@@ -1,6 +1,6 @@
 """
-画像: 画像カタログ, 通知 (and its 新着画像 page beside the map), 関心地域・地点,
-「類似画像の検索…」 of the layers opened from the catalog, and 「この地点の新着画像を監視…」.
+画像: 画像カタログ, 新着画像 (the screen of the 統合データ分析 page in the browser, ui/feed_web.py), 通知,
+関心地域・地点 and 「類似画像の検索…」 of the layers opened from the catalog.
 """
 from __future__ import annotations
 
@@ -21,15 +21,11 @@ from ..qgis_io.area_lists_io import AreaListBook
 from ..ui import area_list_dialog
 from ..ui import command_runs as runs
 from ..ui.catalog_dock import CatalogDock
-from ..ui.central_views import CentralViews
 from ..ui.docks import plain_tip
+from ..ui.feed_web import FeedWeb
 from ..ui.interests_dock import InterestsDock
-from ..ui.notice_feed import NoticeFeed
 from ..ui.notices_dock import NoticesDock
 from .base import DockSpec, Feature, close, disconnect, icon, tr
-
-#: The 新着画像 page's key beside the map (ui/central_views.py).
-NOTICE_FEED = "notices"
 
 
 def badged(base: QIcon, n: int) -> QIcon:
@@ -52,15 +48,14 @@ def badged(base: QIcon, n: int) -> QIcon:
 
 
 class Images(Feature):
-    COMMANDS = ("show_notice_feed", "toggle_notice_feed")
+    COMMANDS = ("open_feed",)
 
     def __init__(self, host):
         super().__init__(host)
         #: What the plugin shows of this feature: the 通知 dock's menu entry (its text carries the unread count),
-        #: the pages beside the map, the 新着画像 page, the person's 関心地域・地点 and 「類似画像の検索…」.
+        #: 新着画像 in the browser (ui/feed_web.FeedWeb), the person's 関心地域・地点 and 「類似画像の検索…」.
         host.notices_action = None
-        host.central = None
-        host.notice_feed = None
+        host.feed_web = None
         host.interests = None
         #: 共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the 「共有」 tab of 関心地域・地点 and the cards.
         host.org_areas = None
@@ -74,6 +69,8 @@ class Images(Feature):
         host.ports.notices = lambda: host.docks.get("SatObsNotices")
         # 共有の関心地域: the rows of the named area layer (撮像依頼 makes requests of them).
         host.ports.org_areas = lambda: host.org_areas
+        # 新着画像's addresses on the 統合データ分析 page (core/feed.py), served by features/analysis.py's server.
+        host.ports.feed = lambda: host.feed_web.feed if host.feed_web is not None else None
 
     def start(self) -> None:
         # 個人の関心地域・地点: the person's own items, for their dock and the 新着画像 cards (qgis_io/interests_io.py).
@@ -99,15 +96,17 @@ class Images(Feature):
         catalog, notices = docks["SatObsImageCatalog"], docks["SatObsNotices"]
         # 「イベントに追加」 of the images goes to 「イベント」; 「ファイルなしで記録」 to 「観測記録」.
         catalog.event_linker = self.ports.events
-        catalog.observations = notices.observations = self.observations_if_allowed()
-        catalog.watch_requested = notices.watch_conditions
+        catalog.observations = self.observations_if_allowed()
         # 「向き」: the satellite's direction typed in クイック幾何補正 (its corrections as read; the enhance feature's keeper).
         catalog.typed_toward = lambda layer: typed_toward(layer, getattr(host, "geo_fix_keeper", None))
-        notices.drawn_area = catalog.drawn_shape
         # 範囲「管理番号リスト」 and its 「リストの管理…」.
         catalog.set_area_list_book(host.area_lists, self.open_area_lists)
-        notices.choose_folder = catalog.choose_folder
-        notices.choose_images = catalog.choose_images
+        # 新着画像 (tsudo, 2026-12-12: 「監視のおっきい画面をブラウザに逃したい」): the screen of the 統合データ分析 page;
+        # MIKAGE searches, opens (the catalog's folder dialog) and lists the images without files in 観測記録.
+        host.feed_web = FeedWeb(self.iface, self.context, host.interests, host.org_areas)
+        host.feed_web.observations = self.observations_if_allowed()
+        host.feed_web.choose_folder = catalog.choose_folder
+        host.feed_web.choose_images = catalog.choose_images
         host.notices_action = notices.toggleViewAction()
 
         bell = host.notices_action.icon()
@@ -115,18 +114,7 @@ class Images(Feature):
         def unread(n: int) -> None:
             host.notices_action.setText(tr("通知") + (f"（{n}）" if n else ""))
             host.notices_action.setIcon(badged(bell, n))
-            if host.central is not None:
-                host.central.set_title(NOTICE_FEED, tr("新着画像") + (f"（{n}）" if n else ""))
 
-        # 「新着画像」 (tsudo, 2026-11-14): the notices as cards on a large page in the place of the map, switched
-        # with it by tabs over the map area (ui/central_views.py, ui/notice_feed.py).
-        host.central = CentralViews(self.iface)
-        host.notice_feed = NoticeFeed(self.iface, self.context, notices)
-        host.notice_feed.show_map = host.central.show_map
-        host.notice_feed.set_interests(host.interests)
-        host.notice_feed.set_org_areas(host.org_areas)
-        host.central.add_view(NOTICE_FEED, tr("新着画像"), icon("notice_feed"), host.notice_feed)
-        notices.show_feed = self.show_notice_feed
         notices.unread_changed = unread
         # 通知 ▸ 建物 (建物台帳 段階 3): a building whose state changed opened in 「建物」 (its port); 通知 ▸ 通報's rows of
         # a building's state change too (tsudo 2026-11-30 「通報の方にも入れようやっぱり」).
@@ -208,8 +196,8 @@ class Images(Feature):
         feed.open_log = open_log
 
     def add_actions(self) -> None:
-        feed_action = self.entry("notice_feed", "新着画像（大きな画面）", "toggle_notice_feed", name="SatObsNoticeFeed")
-        feed_action.setToolTip(tr("新着画像をカードで並べた大きな画面と地図を切り替え（地図の上のタブでも）"))
+        feed_action = self.entry("notice_feed", "新着画像（ブラウザ）", "open_feed", name="SatObsNoticeFeed")
+        feed_action.setToolTip(tr("新着画像をブラウザの大きな画面で（左で画像カタログの条件を決め、定期的に更新。カードから MIKAGE で開く）"))
         # 基礎情報 (2026-12-01): the named areas and their categories (also those of 建物's 用途) from the menu too.
         shared = self.entry("shared_areas", "地名・共有の関心地域", self.open_shared_areas, name="SatObsSharedAreas")
         shared.setToolTip(tr("地名と共有の関心地域の一覧と編集（関心地域・地点の「共有」タブ）"))
@@ -301,38 +289,27 @@ class Images(Feature):
         dialog.run()
         return dialog
 
-    def map_menu(self) -> dict:
-        return {"この地点の新着画像を監視…": lambda x, y: self.docks["SatObsNotices"].watch_point(x, y)}
-
     def text_operations(self) -> dict:
         if not self.context.config.image_catalogs:
             return {}
         docks = self.docks
-        return {"catalog": lambda r, p: runs.catalog(docks["SatObsImageCatalog"], r, p),
-                "watch": lambda _r, p: runs.watch(docks["SatObsNotices"], p)}
+        return {"catalog": lambda r, p: runs.catalog(docks["SatObsImageCatalog"], r, p)}
 
     def _layers_added(self, layers) -> None:
         for layer in layers:
             if layer.customProperty(FEATURE):
                 self.iface.addCustomActionForLayer(self.host.similar_action, layer)
 
-    def show_notice_feed(self) -> None:
-        """The 新着画像 page in front (opened when it was not); the 通知 dock where QGIS's map area can't hold it."""
-        central = self.host.central
-        if central is not None and central.open(NOTICE_FEED):
-            return
-        dock = self.docks.get("SatObsNotices")
-        if dock is not None:
-            dock.show()
-            dock.raise_()
-
-    def toggle_notice_feed(self) -> None:
-        """The 新着画像 page and the map in turn (the menu, toolbar and Ctrl+Alt+N)."""
-        central = self.host.central
-        if central is not None and central.available:
-            central.toggle(NOTICE_FEED)
-        else:
-            self.show_notice_feed()
+    def open_feed(self) -> bool:
+        """
+        新着画像 (the menu, toolbar and Ctrl+Alt+N): the 統合データ分析 page opened
+        on its screen 「新着画像」 in the browser (a window of its own, on another screen).
+        """
+        page = self.ports.analysis_web()
+        if page is None:
+            self.iface.messageBar().pushWarning(tr("新着画像"), tr("統合データ分析（ブラウザ）を使用できない"))
+            return False
+        return page.open_page("feed")
 
     def unload(self) -> None:
         host = self.host
@@ -340,15 +317,9 @@ class Images(Feature):
             disconnect(QgsProject.instance().layersAdded, self._layers_added)
             self.iface.removeCustomActionForLayerType(host.similar_action)
             host.similar_action = None
-        if host.notice_feed is not None:
-            host.notice_feed.close_down()
-        if host.central is not None:
-            host.central.unload()
-            host.central = None
-        if host.notice_feed is not None:
-            host.notice_feed.setParent(None)
-            host.notice_feed.deleteLater()
-            host.notice_feed = None
+        if host.feed_web is not None:
+            host.feed_web.close_down()
+            host.feed_web = None
 
     def unload_after_docks(self) -> None:
         close(self.host.join_rules_dialog)

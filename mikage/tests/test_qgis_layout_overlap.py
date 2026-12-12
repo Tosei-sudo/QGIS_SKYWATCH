@@ -4,8 +4,7 @@ Nothing drawn over anything else, nothing cut off (tsudo, 2026-11-15:
 usual and a narrow width, the windows that had rows drawn over one another,
 and the fixes found by scripts/help_shots/check_layout.py in a real QGIS:
 dialogs keep the height their wrapped text needs (ui/fit.py), the 「ビュー」
-button has room for its arrow, the 新着画像 page is not under QGIS's message
-bar, the dashboard's notes wrap.
+button has room for its arrow, the dashboard's notes wrap.
 """
 import ast
 import glob
@@ -20,11 +19,9 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsSettings  # noqa: E402
-from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtWidgets import (  # noqa: E402
-    QDialog, QDialogButtonBox, QDockWidget, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
-    QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QDockWidget, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from mikage.tests.layout_probe import problems, summary  # noqa: E402
@@ -164,7 +161,7 @@ def test_every_dialog_of_the_plugin_keeps_its_rows():
         def own_init(c) -> bool:
             return any(isinstance(n, ast.FunctionDef) and n.name == "__init__" for n in c.body)
 
-        # (a base without __init__ of its own, such as watch_dialog's _AreaDialog, is fitted by its subclasses)
+        # (a base without __init__ of its own is fitted by its subclasses)
         missing += [f"{os.path.basename(path)}:{c.name}" for c in classes.values() if is_dialog(c) and own_init(c) and not fits(c)]
     assert missing == []
 
@@ -218,42 +215,6 @@ def test_the_view_button_has_room_for_its_arrow():
         b.setText("ビュー")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     assert ours.sizeHint().width() > plain.sizeHint().width()
-
-
-def test_a_page_beside_the_map_is_not_under_the_message_bar():
-    from mikage.ui.central_views import CentralViews
-
-    # As QGIS builds its map area: the message bar in the grid's first row, over the stack of pages.
-    window = QWidget()
-    grid = QGridLayout(window)
-    stack = QStackedWidget()
-    canvas = QWidget()
-    stack.addWidget(canvas)
-    bar = QgsMessageBar(window)
-    grid.addWidget(stack, 0, 0, 2, 1)
-    grid.addWidget(bar, 0, 0, 1, 1)
-    iface = SimpleNamespace(mapCanvas=lambda: canvas, messageBar=lambda: bar)
-    views = CentralViews(iface)
-    page = QWidget()
-    top = QPushButton("すべて既読", page)
-    QVBoxLayout(page).addWidget(top)
-    views.add_view("notices", "新着画像", top.icon(), page)
-    window.resize(900, 600)
-    window.show()
-    views.open("notices")
-    settle()
-    assert views.bar_room() == 0 and page.contentsMargins().top() == 0
-    bar.pushWarning("テスト", "メッセージ")
-    settle(10)
-    room = views.bar_room()
-    assert room > 0 and page.contentsMargins().top() == room
-    below = top.mapToGlobal(top.rect().topLeft()).y()
-    assert below >= bar.mapToGlobal(bar.rect().bottomLeft()).y()
-    bar.clearWidgets()
-    settle(10)
-    assert page.contentsMargins().top() == 0
-    views.unload()
-    window.close()
 
 
 def test_a_chart_note_wraps_in_a_narrow_dock():

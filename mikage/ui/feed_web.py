@@ -1,0 +1,407 @@
+"""
+新着画像（ブラウザ） (tsudo, 2026-12-12): MIKAGE's side of the screen 「新着画像」 of the
+統合データ分析 page (core/feed.py has the screen's addresses; this gives it QGIS).
+
+* The page's requests come in threads of the page's server. What reads the
+  servers (searching, the files, the features over an image, the
+  thumbnails) runs there, as in a task; what touches QGIS (opening layers,
+  the map, the docks, the areas of interest) is handed to QGIS's main thread
+  (`MainThread`) and waited for a while.
+* 「MIKAGE で開く」 opens as the 通知 dock's 新着画像 used to (its folder dialog, a
+  scene of a joined image opening the joined image, an image open already
+  chosen rather than added again, the pyramids), then QGIS comes in front at
+  the image; with 「前の画像を閉じる」 the images opened from the page before close.
+  An image of a catalog without image files goes to 観測記録's image list
+  without its file (「ファイルなしで記録」).
+* 「MIKAGE の地図に表示」: QGIS in front, its map at the image's footprint (flashed).
+"""
+from __future__ import annotations
+
+import os
+import threading
+from typing import Any, Callable, Optional
+
+from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle
+from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtWidgets import QApplication
+
+from ..core import errors
+from ..core.catalog.api import PathError
+from ..core.esri import EsriError
+from ..core.feed import Feed, FeedError, FeedStore
+from ..core.interests import section_lines
+from ..core.named_areas import read_shapes
+from ..core.named_areas import section_lines as org_section_lines
+from ..qgis_io import settings
+from ..qgis_io.catalog_io import (
+    Cancelled, add_or_choose, close_layers, footprint, layers_extent, listed_record, mark_scene, open_joined, open_located,
+    open_record, record_files,
+)
+from ..qgis_io.geometry import fit_map
+from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
+from ..qgis_io.network import on_main_thread
+from ..qgis_io.overviews_io import queue as overview_queue
+from ..qgis_io.thumbnails import cache_path, cached, fetch, prune
+from .docks import plain_tip
+
+TITLE = "新着画像"
+#: How long a request of the page waits for QGIS to do what it asked (a folder dialog may be open meanwhile).
+WAIT_S = 20
+
+
+class MainThread(QObject):
+    """Runs work on QGIS's main thread for a thread of the page's server, and waits for it."""
+
+    asked = pyqtSignal(object)
+
+    def __init__(self, parent: Optional[QObject] = None):
+        super().__init__(parent)
+        self.asked.connect(self._run, Qt.ConnectionType.QueuedConnection)
+
+    @staticmethod
+    def _run(job: Callable[[], None]) -> None:
+        job()
+
+    def call(self, work: Callable[[], Any], wait: float = WAIT_S, late: Any = None) -> Any:
+        """`work()`'s value (its exception raised here); `late` when QGIS has not done it within `wait` seconds (it still will)."""
+        if on_main_thread():
+            return work()
+        done = threading.Event()
+        box: dict[str, Any] = {}
+
+        def job() -> None:
+            try:
+                box["value"] = work()
+            except BaseException as error:  # noqa: BLE001 (raised again in the asking thread)
+                box["error"] = error
+            finally:
+                done.set()
+
+        self.asked.emit(job)
+        if not done.wait(wait):
+            return late
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
+
+    def later(self, work: Callable[[], Any]) -> None:
+        """`work()` on the main thread, not waited for."""
+        if on_main_thread():
+            work()
+        else:
+            self.asked.emit(work)
+
+
+def _colored(lines: list) -> list:
+    """Each line's colour as #rrggbb (the settings may name it as Qt does, 「pink」), the page draws it so."""
+    out = []
+    for line in lines:
+        if isinstance(line, tuple) and line[1]:
+            color = QColor(line[1])
+            out.append((line[0], color.name() if color.isValid() else None))
+        else:
+            out.append(line)
+    return out
+
+
+def bring_to_front(window) -> None:
+    """QGIS's window in front (out of the taskbar when minimised; on Windows its button flashes when it may not come)."""
+    if window is None:
+        return
+    if window.isMinimized():
+        window.showNormal()
+    window.raise_()
+    window.activateWindow()
+    QApplication.alert(window, 0)
+
+
+class FeedWeb:
+    """
+    What core/feed.py needs of QGIS (FeedEnv) for a plugin: its catalogs and
+    client, the person's and the shared areas of interest, the files, the
+    thumbnails, and the commands. `feed`: the page's addresses.
+    """
+
+    def __init__(self, iface, context, interests=None, org_areas=None, store_path: Optional[str] = None):
+        self.iface, self.context = iface, context
+        #: 個人の関心地域・地点 and 共有の関心地域 (named on the cards first), None without.
+        self.interests, self.org_areas = interests, org_areas
+        #: The 「観測記録」 dock (set by the plugin): the images of a catalog without image files go there.
+        self.observations: Optional[Callable[[], Any]] = None
+        #: The image catalog dock's folder dialog and its choice of a record's images (set by the plugin).
+        self.choose_folder: Optional[Callable[[str], Optional[str]]] = None
+        self.choose_images = None
+        self.main = MainThread()
+        #: The layers opened from the page last with 「前の画像を閉じる」 (their ids).
+        self.last_opened: list[str] = []
+        self.thumbnail_folder = settings.thumbnail_folder()
+        self._written = 0
+        self.feed = Feed(self, FeedStore(store_path or os.path.join(settings.profile_folder(), "feed.sqlite")))
+
+    def close_down(self) -> None:
+        """The plugin unloaded (the page's server stops with features/analysis.py)."""
+        self.observations = self.choose_folder = self.choose_images = None
+        self.main.deleteLater()
+
+    # ---- what the feed reads (a thread of the page's server) ---------------------------------------
+
+    def ready(self) -> Optional[str]:
+        if self.context.loading:
+            return "MIKAGE が設定ファイルを読んでいるところ（少し待って更新）"
+        return None
+
+    def catalogs(self) -> list:
+        return list(self.context.config.image_catalogs)
+
+    def client(self):
+        return self.context.esri()
+
+    def files(self, record, catalog, cancelled):
+        try:
+            return record_files(record, catalog, list(self.context.config.path_mappings), self.context.known_names(), cancelled)
+        except PathError as error:
+            raise FeedError(str(error)) from None
+
+    def observation_store(self):
+        """The store 観測記録 records to now (its counts on the cards); None for this PC's own store or none."""
+        stores = list(self.context.config.observation_stores)
+        if not stores:
+            return None
+        dock = self.observations() if self.observations else None
+        if dock is None:
+            return stores[0]
+
+        def current():
+            chosen = getattr(dock, "store_set", None)
+            return ("set", chosen.config) if chosen is not None else ("none", None)
+
+        kind, config = self.main.call(current, late=("none", None))
+        return config if kind == "set" else stores[0]
+
+    def thumbnail(self, address: str) -> Optional[bytes]:
+        folder = self.thumbnail_folder
+        path = cached(folder, address)
+        if path is None:
+            try:
+                path = fetch(folder, address, settings.auth_for(address))
+            except (errors.Failed, EsriError) as error:
+                raise FeedError(f"サムネイルを取得できない（{error}）") from error
+            self._written += 1
+            if self._written % 50 == 0:
+                prune(folder)
+        try:
+            with open(path or cache_path(folder, address), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def _want(self) -> None:
+        for book in (self.interests, self.org_areas):
+            if book is not None:
+                self.main.later(book.want)
+
+    def sections(self, geometry: Optional[dict]) -> list[tuple[str, list]]:
+        """「写っている地物」 before the catalog's layers: the person's own items over the image, then the shared areas of interest."""
+        self._want()
+        return self.main.call(lambda: self._sections(geometry), late=[]) or []
+
+    def _sections(self, geometry: Optional[dict]) -> list[tuple[str, list]]:
+        out: list[tuple[str, list]] = []
+        book = self.interests
+        if book is not None and book.settings is not None:
+            label = book.settings.label
+            if book.items is None:
+                out.append((label, [f"取得に失敗: {book.failure}" if book.failure and not book.loading else "取得中…"]))
+            elif geometry is not None:
+                found = book.over(geometry)
+                out.append((f"{label}（{len(found)} 件）", _colored(section_lines(found)) or ["なし"]))
+            else:
+                out.append((label, []))
+        org = self.org_areas
+        if org is not None and org.settings is not None:
+            label = org.settings.label
+            if org.list is None:
+                out.append((label, [f"取得に失敗: {org.failure}" if org.failure and not org.loading else "取得中…"]))
+            elif org.interest_areas():
+                if geometry is not None:
+                    found = org.over(geometry)
+                    out.append((f"{label}（{len(found)} 件）", _colored(org_section_lines(found, org.categories)) or ["なし"]))
+                else:
+                    out.append((label, []))
+        return out
+
+    def regions(self) -> list[dict[str, Any]]:
+        """The shared areas of interest to search over (範囲「地域」), by name."""
+        self._want()
+        org = self.org_areas
+        if org is None:
+            return []
+        areas = self.main.call(lambda: [(a.key, a.name, a.category) for a in org.interest_areas()], late=[]) or []
+        names = {c.id.casefold(): c.name for c in org.categories}
+        out = [{"id": k, "name": n, "category": names.get((c or "").casefold(), "")} for k, n, c in areas]
+        return sorted(out, key=lambda a: a["name"].casefold())
+
+    def region(self, region_id: str) -> Optional[dict]:
+        org = self.org_areas
+        if org is None:
+            return None
+        found = self.main.call(lambda: (org.find(region_id), org.settings, org.list), late=(None, None, None))
+        area, s, lst = found
+        if area is None:
+            return None
+        rings = area.rings
+        if rings is None and area.oid is not None and s is not None and lst is not None:
+            rings = read_shapes(self.context.esri(), s.areas, [area.oid], None, lst.oid_field).get(area.oid)
+        return {"rings": rings} if rings else None
+
+    # ---- what the cards do (QGIS's main thread) ------------------------------------------------------
+
+    def command(self, name: str, catalog, record, extra: dict) -> dict:
+        if name == "map":
+            return self.main.call(lambda: self.see_on_map(record), late={"message": "MIKAGE で表示中"})
+        if name == "record":
+            return self.main.call(lambda: self.record_without_files([(catalog, record)]), late={"message": "MIKAGE で記録の準備中"})
+        located, files = extra.get("located"), extra.get("files")
+        close_previous = bool(extra.get("closePrevious"))
+        if located is not None:
+            return self.main.call(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous),
+                                  late={"message": "MIKAGE で開いているところ"})
+        scenes = self._scenes([(catalog, record)])
+        return self.main.call(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous),
+                              late={"message": "MIKAGE で開いているところ（フォルダの選択などは QGIS で）"})
+
+    def _scenes(self, pairs: list) -> dict:
+        """The scenes of joined images (結合画像) the records belong to, read here when the keeper does not know them yet."""
+        keeper = self.main.call(lambda: keeper_of(self.context))
+        records = [r for _c, r in pairs]
+        ids = [(r.id or "").strip() for r in records if (r.id or "").strip()]
+        if not ids or keeper is None:
+            return {}
+        if not keeper.shared and not keeper.fresh(ids):
+            keeper.lookup(ids)  # (this PC's file: at once)
+        if keeper.fresh(ids) and not missing_scenes(keeper, records, {}):
+            return {}
+        client, out = self.context.esri(), {}
+        for c, r in pairs:
+            out.update(keeper.scenes_for(client, c, [r]))
+        self.main.later(keeper.changed.emit)
+        return out
+
+    def _problems(self, problems: list) -> None:
+        if problems:
+            self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
+
+    def open_images(self, pairs: list, scenes: dict) -> list:
+        """The images opened as raster layers (a scene of a joined image: the joined image), those without files listed in 観測記録."""
+        layers: list = []
+        problems: list[str] = []
+        keeper = keeper_of(self.context)
+        by_catalog: dict[int, tuple] = {}
+        for c, r in pairs:
+            by_catalog.setdefault(id(c), (c, []))[1].append(r)
+        units = [(c, join, rs) for c, rs_of in by_catalog.values() for join, rs in units_of(keeper, rs_of, scenes) if rs]
+        without = [(join, rs) for c, join, rs in units if not c.image_files]
+        for c, join, rs in units:
+            if c.image_files and self._open_unit(join, rs, c, layers, problems) is Cancelled:
+                break
+        if without:
+            self._list_without(without, problems)
+        self._problems(problems)
+        return layers
+
+    def _open_unit(self, join, rs, catalog, layers: list, problems: list):
+        record = rs[0] if join is None else head_of(join, rs)
+        config = self.context.config
+        try:
+            if join is None:
+                opened = open_record(record, catalog, config.path_mappings, self.choose_folder or (lambda m: None), self.choose_images,
+                                     problems, names=self.context.known_names())
+            else:
+                opened = open_joined(join, rs, catalog, config.path_mappings, self.choose_folder or (lambda m: None), self.choose_images,
+                                     problems, names=self.context.known_names())
+        except Cancelled:
+            return Cancelled
+        except PathError as error:
+            problems.append(str(error))
+            return None
+        opened, there = add_or_choose(opened, record)
+        overview_queue.request(opened, config.overviews, self.iface.messageBar())
+        layers += opened + there
+        return None
+
+    def open_files(self, catalog, record, located, files: Optional[list]) -> list:
+        """Some files of an image found already (the card's 「画像ファイル」 checked): opened like 「開く」."""
+        problems: list[str] = []
+        opened: list = []
+        try:
+            opened = open_located(record, catalog, located, files, problems)
+        except PathError as error:
+            problems.append(str(error))
+        join = keeper_of(self.context).of((record.id or "").strip())
+        if join is not None and opened:
+            # A scene of a joined image as read: its files the joined image's (its records on that image).
+            for layer in opened:
+                mark_scene(layer, join.id, record.id.strip())
+            record = head_of(join, [record])
+        if opened:
+            added, there = add_or_choose(opened, record)
+            overview_queue.request(added, self.context.config.overviews, self.iface.messageBar())
+            opened = added + there
+        self._problems(problems)
+        return opened
+
+    def _list_without(self, without: list, problems: list) -> bool:
+        listed = [i for i in (listed_record(rs[0]) if join is None else joined_image(join, rs) for join, rs in without) if i is not None]
+        dock = self.observations() if self.observations else None
+        if not listed or dock is None or dock.list_catalog_images(listed) is None:
+            problems.append(f"ファイルのない画像 {len(without)} 件の観測記録への追加に失敗（画像 ID か記録の保存先なし）")
+            return False
+        dock.show()
+        dock.raise_()
+        return True
+
+    def record_without_files(self, pairs: list) -> dict:
+        """「ファイルなしで記録」: the images in 観測記録's image list (ID, time and footprint from the catalog), QGIS in front."""
+        problems: list[str] = []
+        done = self._list_without([(None, [r]) for _c, r in pairs], problems)
+        self._problems(problems)
+        bring_to_front(self.iface.mainWindow())
+        if not done:
+            raise FeedError(" / ".join(problems))
+        return {"message": "観測記録の画像一覧に追加"}
+
+    def _shown(self, layers: list, close_previous: bool) -> dict:
+        """Images opened from the page: those opened before closed (「前の画像を閉じる」), QGIS in front at them."""
+        bring_to_front(self.iface.mainWindow())
+        if not layers:
+            return {"message": "開けなかった（理由は MIKAGE のメッセージバー）", "opened": 0}
+        ids = [layer.id() for layer in layers]
+        if close_previous:
+            close_layers([i for i in self.last_opened if i not in ids])
+            self.last_opened = ids
+        else:
+            self.last_opened = []
+        canvas = self.iface.mapCanvas()
+        extent = layers_extent(layers, canvas.mapSettings().destinationCrs())
+        if extent is not None:
+            if extent.isEmpty():
+                extent = extent.buffered(max(canvas.mapUnitsPerPixel() * 200, 1e-6))
+            extent.scale(1.05)
+            canvas.setExtent(extent)
+            canvas.refresh()
+        return {"message": f"MIKAGE で開いた（{len(layers)} 枚）", "opened": len(layers)}
+
+    def see_on_map(self, record) -> dict:
+        """「MIKAGE の地図に表示」: QGIS in front, the map at the image's footprint (a margin around it), flashed."""
+        bring_to_front(self.iface.mainWindow())
+        shape = footprint(record.geometry)
+        if shape is None:
+            raise FeedError("この画像には範囲がない")
+        box = QgsRectangle(shape.boundingBox())
+        canvas = self.iface.mapCanvas()
+        if not fit_map(canvas, box.buffered(max(box.width(), box.height()) * 0.2 + 0.001)):
+            raise FeedError("地図を画像の範囲へ移動できない")
+        canvas.refresh()
+        QTimer.singleShot(200, lambda: canvas.flashGeometries([shape], QgsCoordinateReferenceSystem("EPSG:4326")))
+        return {"message": "MIKAGE の地図に表示"}
