@@ -33,7 +33,7 @@ from .util import is_number, js_string, ms_of
 __all__ = [
     "AreaIdList", "DEFAULT_ITEM_FIELDS", "DEFAULT_LIST_FIELDS", "EVERYONE", "ListedArea", "PERSONAL", "SHARES", "TEAM",
     "area_rating", "check_list", "copy_name", "delete_list", "list_sources_of", "load_lists", "new_list", "parse_ids",
-    "UNRATED", "resolve", "save_ids", "save_list", "visible_where",
+    "UNRATED", "problems_text", "resolve", "save_ids", "save_list", "visible_where",
 ]
 
 #: The list table's attributes by role.

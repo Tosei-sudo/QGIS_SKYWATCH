@@ -63,7 +63,11 @@ class Env:
         self.commands = []
         self.looked = []
         self.where = {}
-        self.areas = {"港": {"rings": ring(139.6, 35.2, 139.7, 35.3)["rings"]}}
+        self.shapes = {("region", "港"): {"rings": ring(139.6, 35.2, 139.7, 35.3)["rings"]},
+                       ("interest", "岸壁"): {"points": [[139.65, 35.25]]},
+                       ("list", "定点"): {"rings": ring(139.6, 35.2, 139.7, 35.3)["rings"]},
+                       ("layer", "layer-1"): {"paths": [[[139.6, 35.2], [139.7, 35.3]]]}}
+        self.saved = []
 
     def ready(self):
         return None
@@ -84,11 +88,22 @@ class Env:
     def sections(self, geometry):
         return [("自分の関心地域・地点（1 件）", [("本港", "#ff0000")])]
 
-    def regions(self):
-        return [{"id": "港", "name": "港", "category": ""}]
+    def areas(self):
+        from mikage.core.feed_areas import choices
 
-    def region(self, region_id):
-        return self.areas.get(region_id)
+        return choices(saved=self.saved, region=[{"id": "港", "name": "港", "category": ""}], layer=[], pending=["list"])
+
+    def shape(self, area):
+        from mikage.core.feed_areas import gone
+
+        found = self.shapes.get((area["kind"], area["id"]))
+        if found is None:
+            raise FeedError(gone(area))
+        return found, ["管理番号リスト「定点」で範囲に入れていない管理番号（見つからない: NA-9）"] if area["kind"] == "list" else []
+
+    def save_area(self, name, rings):
+        self.saved.append({"id": str(len(self.saved) + 1), "name": name, "parts": len(rings), "saved": ""})
+        return self.saved[-1]
 
     def thumbnail(self, address):
         return b"\x89PNG-" + address.encode()
@@ -205,6 +220,51 @@ def test_a_shared_area_of_interest_is_read_by_mikage_and_a_gone_one_is_told(feed
         feed.search({"catalog": "ない"})
 
 
+def test_the_areas_chosen_of_mikages_are_read_at_each_search_with_their_notes(feed):
+    """保存した範囲・個人の関心地域・地点・管理番号リスト・レイヤー (tsudo 2026-12-12 「全てほしいな」): the page names one, MIKAGE reads its shape."""
+    queries = lambda: [f for u, f in feed.test_env.fake.asked if u == URL.format("A") + "/query"]  # noqa: E731
+    found = feed.search({"area": {"kind": "interest", "id": "岸壁", "name": "サンプルの岸壁"}, "acquired": {"kind": "days", "days": 30}})
+    assert [i["id"] for i in found["images"]] == ["OLD", "NEW"] and found["area"] == {"points": [[139.65, 35.25]]}
+    assert queries()[-1]["geometryType"] == "esriGeometryMultipoint"
+    found = feed.search({"area": {"kind": "list", "id": "定点", "name": "定点"}, "acquired": {"kind": "days", "days": 30}})
+    assert found["notes"] == ["管理番号リスト「定点」で範囲に入れていない管理番号（見つからない: NA-9）"]
+    found = feed.search({"area": {"kind": "layer", "id": "layer-1", "name": "航路", "selectedOnly": True}, "acquired": {"kind": "days", "days": 30}})
+    assert queries()[-1]["geometryType"] == "esriGeometryPolyline" and found["conditions"]["area"]["selectedOnly"] is True
+    with pytest.raises(FeedError, match="保存した範囲「前の範囲」がない"):
+        feed.search({"area": {"kind": "saved", "id": "9", "name": "前の範囲"}})
+    # An area named by nothing is no area; what the page sends of it is kept as MIKAGE reads it.
+    assert conditions_of({"area": {"kind": "saved", "id": " "}})["area"] == {"kind": "none"}
+    assert conditions_of({"area": {"kind": "list", "id": "定点", "name": "定点", "rings": [[1, 2]]}})["area"] == \
+        {"kind": "list", "id": "定点", "name": "定点"}
+    assert conditions_of({"area": {"kind": "layer", "id": "l", "selectedOnly": "yes"}})["area"]["selectedOnly"] is False
+
+
+def test_the_areas_offered_and_an_area_drawn_saved(feed):
+    status, value, _k = feed.handle("GET", "/areas", {}, None)
+    assert status == 200 and value["region"][0]["id"] == "港" and value["interest"] is None and value["pending"] == ["list"]
+    assert value["labels"]["saved"] == "保存した範囲" and value["layer"] == []
+    status, value, _k = feed.handle("POST", "/areas/save", {}, {"name": "湾の入口", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})
+    assert status == 200 and value["saved"]["name"] == "湾の入口" and value["areas"]["saved"][0]["name"] == "湾の入口"
+    assert feed.handle("POST", "/areas/save", {}, {"name": "x", "rings": [[[139, 35]]]})[1]["error"]["message"] == \
+        "頂点が 3 つ以上の範囲だけ保存できる"
+    assert feed.handle("POST", "/areas/save", {}, {"name": " ", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})[1]["error"]["message"] == \
+        "範囲の名前を入力"
+
+
+def test_a_large_shape_is_drawn_on_the_page_as_its_box():
+    from mikage.core.feed_areas import MAX_SHOWN_POINTS, polygon, shown, side_by_side
+
+    big = {"points": [[139 + i / MAX_SHOWN_POINTS, 35] for i in range(MAX_SHOWN_POINTS + 1)] + [[139.5, 36]]}
+    assert shown(big) == {"rings": [[[139, 35], [140, 35], [140, 36], [139, 36], [139, 35]]], "box": True}
+    assert shown({"paths": [[[1, 2], [3, 4]]]}) == {"paths": [[[1, 2], [3, 4]]]} and shown(None) is None
+    # Rings of an area of several parts with a hole: outer rings clockwise, the hole the other way (as Esri wants).
+    outer, hole = ring(0, 0, 10, 10)["rings"][0], ring(2, 2, 3, 3)["rings"][0]
+    rings = polygon([outer, hole])["rings"]
+    assert len(rings) == 2 and rings[0][0] == [0, 0]
+    # Without QGIS, a list's areas side by side: one inside another is not its hole.
+    assert len(side_by_side([[outer], [hole]])["rings"]) == 2 and side_by_side([]) is None
+
+
 def test_every_catalog_together_leaves_out_one_without_the_condition(tmp_path):
     fake = images_fake()
     other = fake.add_layer(URL.format("B"), FakeLayer({"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate"}, "esriGeometryPolygon"))
@@ -285,7 +345,7 @@ def test_saving_renaming_and_deleting_through_the_addresses(feed):
     assert status == 400 and "ない" in value["error"]["message"]
     status, value, _k = feed.handle("GET", "/state", {}, None)
     assert value["catalogs"][0]["label"] == "画像" and value["catalogs"][0]["roles"]["sensor"] == "センサー"
-    assert value["saved"][0]["name"] == "横須賀港" and value["regions"][0]["id"] == "港" and value["observations"] is True
+    assert value["saved"][0]["name"] == "横須賀港" and value["areas"]["region"][0]["id"] == "港" and value["observations"] is True
     assert value["maxImages"] == MAX_IMAGES
     assert feed.handle("POST", "/nothing", {}, {})[0] == 404
 

@@ -19,35 +19,46 @@ from __future__ import annotations
 
 import os
 import threading
+import time
+from datetime import datetime
 from typing import Any, Callable, Optional
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle
+from qgis.core import QgsCoordinateReferenceSystem, QgsMapLayer, QgsProject, QgsRectangle, QgsWkbTypes
 from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication
 
 from ..core import errors
 from ..core.catalog.api import PathError
+from ..core.catalog.api import saved_areas as saved_area_list
 from ..core.esri import EsriError
 from ..core.feed import Feed, FeedError, FeedStore
+from ..core.feed_areas import NAMES, choices, gone, interest_choices, interest_shape, list_choices, list_shape, polygon, saved_choices
 from ..core.interests import section_lines
 from ..core.named_areas import read_shapes
 from ..core.named_areas import section_lines as org_section_lines
 from ..qgis_io import settings
+from ..qgis_io.area_lists_io import union_rings
 from ..qgis_io.catalog_io import (
-    Cancelled, add_or_choose, close_layers, footprint, layers_extent, listed_record, mark_scene, open_joined, open_located,
+    Cancelled, add_or_choose, close_layers, footprint, layer_area, layers_extent, listed_record, mark_scene, open_joined, open_located,
     open_record, record_files,
 )
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ..qgis_io.network import on_main_thread
 from ..qgis_io.overviews_io import queue as overview_queue
+from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.thumbnails import cache_path, cached, fetch, prune
 from .docks import plain_tip
 
 TITLE = "新着画像"
 #: How long a request of the page waits for QGIS to do what it asked (a folder dialog may be open meanwhile).
 WAIT_S = 20
+#: A 管理番号リスト's areas read for a search kept this long (searched again every few minutes).
+LIST_SHAPES_S = 600
+#: The layer kinds the 範囲「レイヤー」 offers.
+_LAYER_KINDS = {QgsWkbTypes.GeometryType.PolygonGeometry: "polygon", QgsWkbTypes.GeometryType.LineGeometry: "line",
+                QgsWkbTypes.GeometryType.PointGeometry: "point"}
 
 
 class MainThread(QObject):
@@ -123,10 +134,15 @@ class FeedWeb:
     thumbnails, and the commands. `feed`: the page's addresses.
     """
 
-    def __init__(self, iface, context, interests=None, org_areas=None, store_path: Optional[str] = None):
+    def __init__(self, iface, context, interests=None, org_areas=None, store_path: Optional[str] = None, area_lists=None):
         self.iface, self.context = iface, context
-        #: 個人の関心地域・地点 and 共有の関心地域 (named on the cards first), None without.
+        #: 個人の関心地域・地点 and 共有の関心地域 (named on the cards first, and searched over), None without.
         self.interests, self.org_areas = interests, org_areas
+        #: 管理番号リスト (qgis_io/area_lists_io.AreaListBook) to search over, None without.
+        self.area_lists = area_lists
+        #: The image catalog dock's 「保存した範囲」 read again (set by the plugin): an area saved from the page.
+        self.saved_areas_changed: Optional[Callable[[], None]] = None
+        self._list_shapes: dict[tuple, tuple[float, Optional[dict], str]] = {}
         #: The 「観測記録」 dock (set by the plugin): the images of a catalog without image files go there.
         self.observations: Optional[Callable[[], Any]] = None
         #: The image catalog dock's folder dialog and its choice of a record's images (set by the plugin).
@@ -141,7 +157,7 @@ class FeedWeb:
 
     def close_down(self) -> None:
         """The plugin unloaded (the page's server stops with features/analysis.py)."""
-        self.observations = self.choose_folder = self.choose_images = None
+        self.observations = self.choose_folder = self.choose_images = self.saved_areas_changed = None
         self.main.deleteLater()
 
     # ---- what the feed reads (a thread of the page's server) ---------------------------------------
@@ -231,29 +247,179 @@ class FeedWeb:
                     out.append((label, []))
         return out
 
-    def regions(self) -> list[dict[str, Any]]:
-        """The shared areas of interest to search over (範囲「地域」), by name."""
-        self._want()
-        org = self.org_areas
-        if org is None:
-            return []
-        areas = self.main.call(lambda: [(a.key, a.name, a.category) for a in org.interest_areas()], late=[]) or []
-        names = {c.id.casefold(): c.name for c in org.categories}
-        out = [{"id": k, "name": n, "category": names.get((c or "").casefold(), "")} for k, n, c in areas]
-        return sorted(out, key=lambda a: a["name"].casefold())
+    # ---- the areas to search over (core/feed_areas.py) ----------------------------------------------
 
-    def region(self, region_id: str) -> Optional[dict]:
+    def _books(self) -> list[tuple[str, Any, Callable[[Any], Any]]]:
+        """The books of the areas chosen by name: (kind, book, its items read or None)."""
+        out = []
+        if self.org_areas is not None:
+            out.append(("region", self.org_areas, lambda b: b.interest_areas() if b.list is not None else None))
+        if self.interests is not None:
+            out.append(("interest", self.interests, lambda b: b.items))
+        if self.area_lists is not None:
+            out.append(("list", self.area_lists, lambda b: b.lists))
+        return out
+
+    @staticmethod
+    def _set_up(kind: str, book) -> bool:
+        return (book.sources if kind == "list" else book.settings) is not None
+
+    def areas(self) -> dict[str, Any]:
+        """What the 範囲 box offers now (a book not read yet is asked to read, and named `pending`)."""
+        return self.main.call(self._areas, late=None) or choices(pending=["region", "interest", "list", "layer"])
+
+    def _areas(self) -> dict[str, Any]:
+        kinds: dict[str, Any] = {"saved": saved_choices(image_prefs.saved_areas()), "layer": self._layers(),
+                                 "pending": [], "failures": {}, "labels": {}}
+        for kind, book, read in self._books():
+            if not self._set_up(kind, book):
+                continue
+            items = read(book)
+            if items is None:
+                book.want()
+                kinds[kind] = []
+                if book.loading or not book.failure:
+                    kinds["pending"].append(kind)
+                else:
+                    kinds["failures"][kind] = book.failure
+                continue
+            if kind == "region":
+                names = {c.id.casefold(): c.name for c in book.categories}
+                kinds[kind] = sorted(({"id": a.key, "name": a.name, "category": names.get((a.category or "").casefold(), "")} for a in items),
+                                     key=lambda a: a["name"].casefold())
+            elif kind == "interest":
+                kinds[kind] = interest_choices(items)
+            else:
+                kinds[kind] = list_choices(items)
+            if kind != "list":
+                kinds["labels"][kind] = book.settings.label
+        return choices(**kinds)
+
+    @staticmethod
+    def _layers() -> list[dict[str, Any]]:
+        """QGIS's vector layers with points, lines or polygons, in the order of the layer panel."""
+        root = QgsProject.instance().layerTreeRoot()
+        out = []
+        for node in root.findLayers():
+            layer = node.layer()
+            if layer is None or layer.type() != QgsMapLayer.LayerType.VectorLayer or not layer.isSpatial():
+                continue
+            kind = _LAYER_KINDS.get(layer.geometryType())
+            if kind is None:
+                continue
+            out.append({"id": layer.id(), "name": layer.name(), "geometry": kind, "selected": layer.selectedFeatureCount()})
+        return out
+
+    def _items_of(self, kind: str, label: str) -> Any:
+        """A book's items, read first when they are not (waited for a while); FeedError when they cannot be."""
+        book, read = next(((b, r) for k, b, r in self._books() if k == kind), (None, None))
+        if book is None or not self._set_up(kind, book):
+            raise FeedError(f"設定ファイルに{label}がない")
+        deadline = time.monotonic() + WAIT_S
+        while True:
+            items, failure = self.main.call(lambda: self._state_of(book, read), late=(None, ""))
+            if items is not None:
+                return items
+            if failure:
+                raise FeedError(f"{label}の取得に失敗: {failure}")
+            if time.monotonic() > deadline:
+                raise FeedError(f"{label}を取得中（少し待って更新）")
+            if on_main_thread():  # (the tests: the reading finishes in QGIS's events)
+                QApplication.processEvents()
+                time.sleep(0.02)
+            else:
+                time.sleep(0.25)
+
+    @staticmethod
+    def _state_of(book, read) -> tuple[Any, str]:
+        items = read(book)
+        if items is None:
+            book.want()
+            return None, "" if book.loading or not book.failure else book.failure
+        return items, ""
+
+    def shape(self, area: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        """The shape of the area chosen, read now (the saved one, the layer's features as they are now…)."""
+        kind, notes = area["kind"], []
+        if kind == "saved":
+            found = self.main.call(lambda: saved_area_list.find(image_prefs.saved_areas(), area["id"]))
+            shape = polygon(found.rings) if found is not None else None
+        elif kind == "region":
+            shape = self._region_shape(area)
+        elif kind == "interest":
+            items = self._items_of(kind, self.main.call(lambda: self.interests.settings.label) if self.interests else NAMES[kind])
+            found = next((i for i in items if i.id == area["id"]), None)
+            shape = interest_shape(found) if found is not None else None
+        elif kind == "list":
+            shape, note = self._list_shape(area)
+            notes += [note] if note else []
+        else:
+            return self._layer_shape(area), []
+        if shape is None:
+            raise FeedError(gone(area))
+        return shape, notes
+
+    def _region_shape(self, area: dict[str, Any]) -> Optional[dict[str, Any]]:
+        self._items_of("region", NAMES["region"])
         org = self.org_areas
-        if org is None:
+        found = self.main.call(lambda: (org.find(area["id"]), org.settings, org.list), late=(None, None, None))
+        hit, s, lst = found
+        if hit is None or not hit.active:
             return None
-        found = self.main.call(lambda: (org.find(region_id), org.settings, org.list), late=(None, None, None))
-        area, s, lst = found
+        rings = hit.rings
+        if rings is None and hit.oid is not None and s is not None and lst is not None:
+            rings = read_shapes(self.context.esri(), s.areas, [hit.oid], None, lst.oid_field).get(hit.oid)
+        return polygon(rings or [])
+
+    def _list_shape(self, area: dict[str, Any]) -> tuple[Optional[dict[str, Any]], str]:
+        lists = self._items_of("list", NAMES["list"])
+        found = next((x for x in lists if x.id == area["id"]), None)
+        if found is None:
+            return None, ""
+        key = tuple(i.upper() for i in found.ids)
+        kept = self._list_shapes.get(key)
+        if kept is not None and time.time() - kept[0] < LIST_SHAPES_S:
+            return kept[1], kept[2].replace("{name}", found.name)
+        named = self.main.call(lambda: self.area_lists.named)
+        if named is None:
+            raise FeedError("地名のレイヤーが未設定（管理者に連絡: namedAreas）［E703］")
+        shape, note, problem = list_shape(self.context.esri(), named, found, lambda shapes: polygon(union_rings(shapes)))
+        if problem:
+            raise FeedError(problem)
+        self._list_shapes[key] = (time.time(), shape, note.replace(f"「{found.name}」", "「{name}」"))
+        return shape, note
+
+    def _layer_shape(self, area: dict[str, Any]) -> dict[str, Any]:
+        def read():
+            layer = QgsProject.instance().mapLayer(area["id"])
+            if layer is None:
+                return None, False
+            return layer_area(layer, area.get("selectedOnly") is True), True
+
+        shape, there = self.main.call(read, late=(None, True))
+        if not there:
+            raise FeedError(gone(area))
+        if shape is None:
+            why = "選択した地物なし" if area.get("selectedOnly") else "形のある地物なし"
+            raise FeedError(f"レイヤー「{area.get('name') or area['id']}」に検索できる形がない（{why}）")
+        return shape
+
+    def save_area(self, name: str, rings: list) -> dict[str, Any]:
+        """An area drawn on the page kept in 保存した範囲 (the image catalog's, this PC's), the dock's list read again."""
+        def save():
+            areas, area = saved_area_list.add_area(image_prefs.saved_areas(), name, rings, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            image_prefs.set_saved_areas(areas)
+            if self.saved_areas_changed is not None:
+                self.saved_areas_changed()
+            return area
+
+        try:
+            area = self.main.call(save)
+        except ValueError as error:
+            raise FeedError(str(error)) from None
         if area is None:
-            return None
-        rings = area.rings
-        if rings is None and area.oid is not None and s is not None and lst is not None:
-            rings = read_shapes(self.context.esri(), s.areas, [area.oid], None, lst.oid_field).get(area.oid)
-        return {"rings": rings} if rings else None
+            raise FeedError("QGIS が応答しない（少し待ってもう一度）")
+        return saved_choices([area])[0]
 
     # ---- what the cards do (QGIS's main thread) ------------------------------------------------------
 

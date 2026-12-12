@@ -29,6 +29,10 @@ class SavedAreasPart:
         """The saved area chosen (a SavedArea), or None."""
         return saved_area_list.find(self.saved_areas(), self.saved_box.currentData())
 
+    def reload_saved_areas(self) -> None:
+        """The list read again, the one chosen kept (an area saved elsewhere: the 新着画像 page's 「保存…」)."""
+        self._fill_saved_areas()
+
     def _fill_saved_areas(self, chosen: Optional[str] = None) -> None:
         """The list of saved areas read again, `chosen` (an id; else the one chosen before, else the newest) chosen."""
         chosen = chosen if chosen is not None else self.saved_box.currentData()

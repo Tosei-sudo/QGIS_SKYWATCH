@@ -115,14 +115,9 @@ class AreaListBook(QObject):
         self.load()
 
     def _teams_of(self, client, user: str, cancelled) -> tuple[bool, list[str]]:
-        store = next((s for s in self.context.config.request_stores if s.groups), None)
-        if store is None:
-            return False, []
-        from ..core.request.api import find_group, load_groups, mine
+        from ..core.request.api import user_teams
 
-        groups = load_groups(client, store.groups, store.group_fields, None, cancelled)
-        # The groups one is in and those above them (the people of a 課 are people of its 部, 2026-12-05).
-        return True, [n for n in mine(groups, user) if find_group(groups, n).active]
+        return user_teams(client, self.context.config.request_stores, user, cancelled)
 
     def load(self, then: Optional[Callable[[], None]] = None) -> None:
         """Reads the lists (and the user's teams) again, in a task; `then` once read."""
