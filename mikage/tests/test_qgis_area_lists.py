@@ -393,3 +393,21 @@ def test_an_areas_name_is_not_cut_to_the_image_id_column(plugin):
     assert header.sectionSize(review) >= rows.ratings_width() > 0
     # Drawn without trouble (the tree's picture made).
     assert not tree.viewport().grab().isNull()
+
+
+def test_the_new_images_page_searches_over_a_list(plugin):
+    """新着画像（ブラウザ）'s 範囲「管理番号リスト」 (tsudo 2026-12-12 「全てほしいな」): the lists offered, the areas as one, the ids not searched over told."""
+    p, _iface, _dock, _layers = plugin
+    web = p.feed_web
+    assert wait_for(lambda: not web.areas()["pending"])
+    offered = web.areas()
+    assert [(x["name"], x["count"]) for x in offered["list"]] == [("横須賀の定点", 6), ("第1班の港", 1), ("自分の確認用", 1)]
+    # The shared areas of interest are offered too (用途 関心地域・両方, active), by name.
+    assert sorted(x["id"] for x in offered["region"]) == ["NA-000101", "NA-000102", "NA-000103", "NA-000104"]
+    found = web.feed.search({"area": {"kind": "list", "id": FIXED, "name": "横須賀の定点"}, "acquired": {"kind": "days", "days": 30}})
+    assert sorted(i["id"] for i in found["images"]) == ["A", "B", "C"]
+    assert found["notes"] == ["管理番号リスト「横須賀の定点」で範囲に入れていない管理番号（停止中: NA-000050、見つからない: NA-999999）"]
+    # 横須賀本港 inside 横須賀港 merged into it (no hole): 3 rings with 長浦港 and 久里浜港, drawn on the page.
+    assert len(found["area"]["rings"]) == 3
+    with pytest.raises(Exception, match="管理番号リスト「消えたリスト」がない"):
+        web.feed.search({"area": {"kind": "list", "id": "gone", "name": "消えたリスト"}})

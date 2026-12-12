@@ -361,6 +361,19 @@ def mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
     return [g.name for g in groups if any(same(g.name, n) for n in names)]
 
 
+def user_teams(client: EsriClient, request_stores: Sequence[Any], user: str,
+               cancelled: Optional[Callable[[], bool]] = None) -> tuple[bool, list[str]]:
+    """
+    Whether there are teams (a request store with 依頼グループ), and `user`'s: the active 依頼グループ they are a member
+    of and those above them (`mine`; 管理番号リスト's チーム, 2026-12-05).
+    """
+    store = next((s for s in request_stores if s.groups), None)
+    if store is None:
+        return False, []
+    groups = load_groups(client, store.groups, store.group_fields, None, cancelled)
+    return True, [n for n in mine(groups, user) if find(groups, n).active]
+
+
 def shown_mine(groups: Sequence[RequestGroup], user: str) -> list[str]:
     """
     The groups whose requests 「自分のグループ」 shows: the user's groups

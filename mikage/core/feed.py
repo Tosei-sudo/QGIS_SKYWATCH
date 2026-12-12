@@ -11,8 +11,9 @@ for, through the page's server (core/analysis_server.py, `/<token>/mikage/feed/�
   over each image, opens images and moves its map. The page sends keys and
   numbers into MIKAGE's own lists, never a path or a URL.
 * The conditions are set on the page each time (no preset watches): the
-  catalog, the area (the page's map, an area drawn there, one of the shared
-  areas of interest, or anywhere), 撮像日時 (the last n days, or dates),
+  catalog, the area (the page's map, an area drawn there, anywhere, or one
+  chosen of MIKAGE's: 保存した範囲, 共有の関心地域, 個人の関心地域・地点,
+  管理番号リスト, a layer of QGIS — core/feed_areas.py), 撮像日時 (the last n days, or dates),
   登録日時, sensors, the angle, the azimuth and 「フリーワード」. The page
   searches again every few minutes while it is open; what is new since its
   last search is its 「新着」.
@@ -47,6 +48,7 @@ from .catalog.api import (
     thumbnail_address, unmet, versions_text,
 )
 from .esri import quote
+from .feed_areas import CHOSEN, area_choice, shown
 from .util import time_of
 
 #: How often the page searches again (minutes; 0: not by itself), and the first time.
@@ -156,11 +158,14 @@ def _box(value: Any) -> Optional[list[float]]:
 def _area(value: Any) -> dict[str, Any]:
     """
     The area of the page: {kind: "map", box} (the page's map as it is shown),
-    {kind: "drawn", rings} (drawn on it, WGS 84), {kind: "region", id, name}
-    (a shared area of interest, read by MIKAGE when searching) or {kind: "none"}.
+    {kind: "drawn", rings} (drawn on it, WGS 84), one chosen of MIKAGE's
+    {kind: "saved" | "region" | "interest" | "list" | "layer", id, name} (read
+    by MIKAGE at each search, core/feed_areas.py) or {kind: "none"}.
     """
     v = value if isinstance(value, dict) else {}
     kind = v.get("kind")
+    if kind in CHOSEN:
+        return area_choice(kind, v) or {"kind": "none"}
     if kind == "map":
         box = _box(v.get("box"))
         return {"kind": "map", "box": box} if box else {"kind": "map"}
@@ -168,10 +173,6 @@ def _area(value: Any) -> dict[str, Any]:
         rings = _rings(v.get("rings"))
         if rings:
             return {"kind": "drawn", "rings": rings}
-    if kind == "region":
-        region = _text(v.get("id"), 200)
-        if region:
-            return {"kind": "region", "id": region, "name": _text(v.get("name"), 300)}
     return {"kind": "none"}
 
 
@@ -409,9 +410,12 @@ class FeedEnv(Protocol):
 
     def sections(self, geometry: Optional[dict]) -> list[tuple[str, list[Any]]]: ...  # 写っている地物 before the layers
 
-    def regions(self) -> list[dict[str, Any]]: ...  # the shared areas of interest: {id, name, category}
+    def areas(self) -> dict[str, Any]: ...  # the areas to choose from (core/feed_areas.choices)
 
-    def region(self, region_id: str) -> Optional[dict[str, Any]]: ...  # one's shape {rings} (WGS 84), None when gone
+    # A chosen area's shape to search over ({rings}, {paths} or {points}, WGS 84) and notes; FeedError when there is none.
+    def shape(self, area: dict[str, Any]) -> tuple[dict[str, Any], list[str]]: ...
+
+    def save_area(self, name: str, rings: list) -> dict[str, Any]: ...  # an area drawn kept in 保存した範囲: its choice
 
     def thumbnail(self, address: str) -> Optional[bytes]: ...
 
@@ -513,6 +517,8 @@ class Feed:
             ("POST", "/save"): lambda: self.save(body),
             ("POST", "/rename"): lambda: self.rename(body),
             ("POST", "/delete"): lambda: self.delete(body),
+            ("GET", "/areas"): self.areas,
+            ("POST", "/areas/save"): lambda: self.save_area(body),
         }
         work = routes.get((method, path))
         if work is None:
@@ -526,19 +532,34 @@ class Feed:
         return 200, value, "json"
 
     def state(self) -> dict[str, Any]:
-        """What the page shows first: the catalogs, the saved and last conditions, the shared areas, the intervals."""
+        """What the page shows first: the catalogs, the saved and last conditions, the areas to choose, the intervals."""
         why = self.env.ready()
         catalogs = [] if why else self.env.catalogs()
-        try:
-            regions = self.env.regions()
-        except Exception:  # noqa: BLE001 (not read yet or failed: the box without them)
-            regions = []
         return {
             "problem": why or ("" if catalogs else "設定ファイルに画像カタログ（imageCatalogs）がない"),
-            "catalogs": entry_info(catalogs), "saved": self.store.saved(), "last": self.store.last(), "regions": regions,
+            "catalogs": entry_info(catalogs), "saved": self.store.saved(), "last": self.store.last(), "areas": self.areas(),
             "intervals": list(INTERVALS), "defaultInterval": DEFAULT_INTERVAL, "observations": self.env.observation_store() is not None,
             "maxImages": MAX_IMAGES,
         }
+
+    def areas(self) -> dict[str, Any]:
+        """The areas the 範囲 box offers (core/feed_areas.choices); none of MIKAGE's when they cannot be listed now."""
+        try:
+            return self.env.areas()
+        except Exception:  # noqa: BLE001 (not read yet or failed: the box with the page's own areas only)
+            from .feed_areas import choices
+
+            return choices()
+
+    def save_area(self, body: Any) -> dict[str, Any]:
+        """「保存…」 of an area drawn: kept in 保存した範囲 (as the image catalog's), and the areas offered again."""
+        rings = _rings(_field(body, "rings"))
+        if not rings:
+            raise FeedError("頂点が 3 つ以上の範囲だけ保存できる")
+        name = _text(_field(body, "name"), 100)
+        if not name:
+            raise FeedError("範囲の名前を入力")
+        return {"saved": self.env.save_area(name, rings), "areas": self.areas()}
 
     def _entry(self, label: str):
         catalogs = self.env.catalogs()
@@ -569,24 +590,25 @@ class Feed:
             info = self._layers[catalog.url] = read_catalog_layer(client, catalog, None)
         return info
 
-    def _where(self, area: dict[str, Any]) -> tuple[Any, Optional[dict[str, Any]], str]:
-        """What to search over (search_catalog's box or shape), the shape to draw on the page's map, and why none."""
+    def _where(self, area: dict[str, Any]) -> tuple[Any, Optional[dict[str, Any]], list[str]]:
+        """
+        What to search over (search_catalog's box or shape), the shape to draw
+        on the page's map, and notes; FeedError when there is nothing to search over.
+        """
         kind = area.get("kind")
         if kind == "map":
             box = area.get("box")
             if not box:
-                return None, None, "地図の範囲がない（範囲を「なし」で全域）"
+                raise FeedError("地図の範囲がない（範囲を「なし」で全域）")
             w, s, e, n = box
-            return list(box), {"rings": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}, ""
+            return list(box), {"rings": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}, []
         if kind == "drawn":
             shape = {"rings": area["rings"]}
-            return shape, shape, ""
-        if kind == "region":
-            shape = self.env.region(area["id"])
-            if not shape or not shape.get("rings"):
-                return None, None, f"共有の関心地域「{area.get('name') or area['id']}」がない（選び直す）"
-            return {"rings": shape["rings"]}, {"rings": shape["rings"]}, ""
-        return None, None, ""
+            return shape, shape, []
+        if kind in CHOSEN:
+            shape, notes = self.env.shape(area)
+            return shape, shown(shape), list(notes)
+        return None, None, []
 
     def search(self, value: Any) -> dict[str, Any]:
         """
@@ -601,13 +623,10 @@ class Feed:
         conditions = conditions_of(value)
         entry = self._entry(conditions["catalog"])
         search = search_of(conditions, self.now())
-        box, drawn, problem = self._where(conditions["area"])
-        if problem:
-            raise FeedError(problem)
+        box, drawn, notes = self._where(conditions["area"])
         client = self.env.client()
         several = entry.several
         records: list[CatalogRecord] = []
-        notes: list[str] = []
         for c in entry.catalogs:
             missing = unmet(c, search)
             if missing:
@@ -897,14 +916,18 @@ class PlainEnv:
     The feed of `python3 -m mikage.core.analysis_server` (no QGIS: the tool's
     browser tests against mock_esri): the settings file's catalogs asked
     plainly, thumbnails read with `fetch` (a URL) or from the file, an
-    image's file as its record writes it (no folders, no rewriting), areas
-    of interest not looked for, the commands kept in `commands` (and told
-    as done).
+    image's file as its record writes it (no folders, no rewriting), the
+    features over an image not looked for, the commands kept in `commands`
+    (and told as done). The areas to search over are read from the settings
+    file's servers as MIKAGE reads them (the user as editTracking names them),
+    a 管理番号リスト's areas side by side (not merged), 保存した範囲 kept
+    in memory (`saved_areas`), no layers.
     """
 
     def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], fetch: Optional[Callable[[str], bytes]] = None):
         self.settings, self._ask, self._fetch = settings, ask, fetch
         self.commands: list[dict[str, Any]] = []
+        self.saved_areas: list = []
         self._client = None
 
     def _config(self):
@@ -945,11 +968,110 @@ class PlainEnv:
     def sections(self, geometry):
         return []
 
-    def regions(self) -> list[dict[str, Any]]:
-        return []
+    def _user(self, config) -> str:
+        from .edit_stamp import user_name
 
-    def region(self, region_id: str):
-        return None
+        return user_name(getattr(config, "edit_tracking", None))
+
+    def _regions(self, config) -> tuple[Any, list]:
+        from .named_areas import load_areas, settings_for
+
+        named = settings_for(config)
+        if named is None:
+            return None, []
+        found = load_areas(self.client(), named)
+        self._categories = {c.id.casefold(): c.name for c in found.categories or []}
+        return named, [a for a in found.areas if a.is_interest and a.active]
+
+    def _interests(self, config) -> tuple[Any, list]:
+        from .interests import load_interests
+
+        settings = getattr(config, "interests", None)
+        if settings is None:
+            return None, []
+        return settings, load_interests(self.client(), settings, self._user(config))
+
+    def _lists(self, config) -> tuple[Any, list]:
+        from .area_lists import load_lists
+        from .named_areas import settings_for
+        from .request.api import user_teams
+
+        named = settings_for(config)
+        sources = named.lists if named is not None else None
+        if sources is None:
+            return None, []
+        user = self._user(config)
+        try:
+            _has, teams = user_teams(self.client(), list(config.request_stores), user)
+        except Exception:  # noqa: BLE001 (no teams: the lists of everyone and the user's own)
+            teams = []
+        return named, load_lists(self.client(), sources, user, teams)
+
+    def areas(self) -> dict[str, Any]:
+        from .feed_areas import choices, interest_choices, list_choices, saved_choices
+
+        config = self._config()
+        if config is None:
+            return choices()
+        kinds: dict[str, Any] = {"saved": saved_choices(self.saved_areas), "failures": {}, "labels": {}}
+        for kind, read in (("region", self._regions), ("interest", self._interests), ("list", self._lists)):
+            try:
+                settings, items = read(config)
+            except Exception as error:  # noqa: BLE001 (told beside the box)
+                kinds[kind], kinds["failures"][kind] = [], str(error)
+                continue
+            if settings is None:
+                continue
+            if kind == "region":
+                names = getattr(self, "_categories", {})
+                kinds[kind] = [{"id": a.key, "name": a.name, "category": names.get((a.category or "").casefold(), "")} for a in items]
+            elif kind == "interest":
+                kinds[kind] = interest_choices(items)
+            else:
+                kinds[kind] = list_choices(items)
+            if kind != "list":
+                kinds["labels"][kind] = getattr(settings, "label", "")
+        return choices(**kinds)
+
+    def shape(self, area: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        from .feed_areas import gone, interest_shape, list_shape, polygon, side_by_side
+        from .catalog.api import saved_areas as saved_area_list
+
+        config = self._config()
+        kind = area["kind"]
+        shape, notes = None, []
+        if kind == "saved":
+            found = saved_area_list.find(self.saved_areas, area["id"])
+            shape = polygon(found.rings) if found is not None else None
+        elif kind == "region":
+            _named, regions = self._regions(config)
+            found = next((a for a in regions if a.key == area["id"]), None)
+            shape = polygon(found.rings or []) if found is not None else None
+        elif kind == "interest":
+            _settings, items = self._interests(config)
+            found = next((i for i in items if i.id == area["id"]), None)
+            shape = interest_shape(found) if found is not None else None
+        elif kind == "list":
+            named, lists = self._lists(config)
+            found = next((x for x in lists if x.id == area["id"]), None)
+            if found is not None:
+                shape, note, problem = list_shape(self.client(), named, found, side_by_side)
+                if problem:
+                    raise FeedError(problem)
+                notes += [note] if note else []
+        if shape is None:
+            raise FeedError(gone(area) if kind != "layer" else "レイヤーは MIKAGE（QGIS）から開いたときだけ")
+        return shape, notes
+
+    def save_area(self, name: str, rings: list) -> dict[str, Any]:
+        from .catalog.api import saved_areas as saved_area_list
+        from .feed_areas import saved_choices
+
+        try:
+            self.saved_areas, area = saved_area_list.add_area(self.saved_areas, name, rings, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        except ValueError as error:
+            raise FeedError(str(error)) from None
+        return saved_choices([area])[0]
 
     def thumbnail(self, address: str) -> Optional[bytes]:
         try:

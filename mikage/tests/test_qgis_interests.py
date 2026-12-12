@@ -281,3 +281,20 @@ def test_an_area_of_several_parts(interests):
     dock.from_selection()
     assert dock.draft.kind == "area" and dock.name.text() == "横浜港" and dock.shape.text().startswith("地域（2 か所")
     assert "選択 3 件を 1 つの地域に: 2 か所" in dock.status.text()
+
+
+def test_the_new_images_page_searches_over_one_of_mine(interests):
+    """新着画像（ブラウザ）'s 範囲 「私の関心」 (the settings file's label): a point (the images over it) or an area of mine."""
+    p, _iface, _points, _areas, _fake = interests
+    web = p.feed_web
+    assert wait_for(lambda: "interest" not in web.areas()["pending"])
+    offered = web.areas()
+    assert offered["labels"]["interest"] == "私の関心"
+    assert [(i["name"], i["point"]) for i in offered["interest"]] == [("房総の沖", False), ("横須賀の岸壁", True)]
+    week = {"acquired": {"kind": "days", "days": 7}}
+    found = web.feed.search({**week, "area": {"kind": "interest", "id": "p1", "name": "横須賀の岸壁"}})
+    assert [i["id"] for i in found["images"]] == ["A"] and found["area"] == {"points": [[139.66, 35.6]]}
+    found = web.feed.search({**week, "area": {"kind": "interest", "id": "a1", "name": "房総の沖"}})
+    assert [i["id"] for i in found["images"]] == ["B"]
+    with pytest.raises(Exception, match="個人の関心地域・地点「佐藤さんの港」がない"):
+        web.feed.search({**week, "area": {"kind": "interest", "id": "p2", "name": "佐藤さんの港"}})

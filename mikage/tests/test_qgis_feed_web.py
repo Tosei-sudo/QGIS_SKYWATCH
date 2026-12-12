@@ -203,6 +203,40 @@ def test_a_catalog_without_image_files_records_from_the_page(plugin, tmp_path):
     assert obs.book.current.id == "C" and not any(isinstance(x, QgsRasterLayer) for x in QgsProject.instance().mapLayers().values())
 
 
+def test_saved_areas_and_a_layer_are_searched_over_as_they_are_now(plugin):
+    """範囲「保存した範囲」「レイヤー」 (tsudo 2026-12-12 「全てほしいな」): the catalog's saved areas, a layer of QGIS (its selection)."""
+    p, _iface, fake, _tmp = plugin
+    web, dock = p.feed_web, p.api.image_catalog
+    # An area drawn on the page saved: in the image catalog's 「保存した範囲」 too (its list read again).
+    saved = web.feed.handle("POST", "/areas/save", {}, {"name": "横須賀の北", "rings": [[[139.6, 35.5], [139.7, 35.5], [139.7, 35.6]]]})[1]
+    assert saved["saved"]["name"] == "横須賀の北" and [a["name"] for a in saved["areas"]["saved"]] == ["横須賀の北"]
+    assert [dock.saved_box.itemText(i) for i in range(dock.saved_box.count())] == ["横須賀の北"]
+    found = search(p, {**WEEK, "area": {"kind": "saved", "id": saved["saved"]["id"], "name": "横須賀の北"}})
+    assert sorted(found) == ["A"]
+    # A layer: every feature, or the chosen ones only (read again at each search: a new selection followed).
+    from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer
+
+    layer = QgsVectorLayer("Point?crs=EPSG:4326", "港の点", "memory")
+    features = []
+    for x, y in ((139.7, 35.6), (140.1, 35.6)):
+        f = QgsFeature()
+        f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y)))
+        features.append(f)
+    layer.dataProvider().addFeatures(features)
+    QgsProject.instance().addMapLayer(layer)
+    offered = web.areas()["layer"]
+    assert {"id": layer.id(), "name": "港の点", "geometry": "point", "selected": 0} in offered
+    area = {"kind": "layer", "id": layer.id(), "name": "港の点", "selectedOnly": True}
+    with pytest.raises(Exception, match="レイヤー「港の点」に検索できる形がない（選択した地物なし）"):
+        search(p, {**WEEK, "area": area})
+    assert sorted(search(p, {**WEEK, "area": {**area, "selectedOnly": False}})) == ["A", "B"]
+    layer.selectByIds([next(layer.getFeatures()).id()])
+    assert sorted(search(p, {**WEEK, "area": area})) == ["A"]
+    QgsProject.instance().removeMapLayer(layer.id())
+    with pytest.raises(Exception, match="レイヤー「港の点」がない"):
+        search(p, {**WEEK, "area": area})
+
+
 def test_the_menu_opens_the_page_on_its_screen(plugin, monkeypatch):
     p, iface, _fake, _tmp = plugin
     from qgis.PyQt.QtGui import QDesktopServices

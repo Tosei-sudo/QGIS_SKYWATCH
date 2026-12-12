@@ -32,7 +32,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .groups import (
         ancestors, below, check_group, children_of, depths, direct, find as find_group, first_group, listed, load_groups, matches,
         MEMBERS_MAX, members_text, MINE, mine, move_in_tree, NAME_MAX as GROUP_NAME_MAX, NO_GROUP, NOTE_MAX as GROUP_NOTE_MAX,
-        offered, order_changes, read_groups, rename_parents, RequestGroup, same, shown_mine, tree as group_tree, users_of, widen,
+        offered, order_changes, read_groups, rename_parents, RequestGroup, same, shown_mine, tree as group_tree, users_of, user_teams, widen,
         approvers, coordinated, coordinates, needs_approval, own_choices, double_checks, double_checked_by, DoubleCheck, double_check_of,
         join_rules_picked,
         primary_team,
@@ -136,6 +136,6 @@ __all__ = [
     "STATES", "STATUSES", "summary", "SUMMARY", "system_names", "SystemChange", "TAKEN", "taken_text", "tally", "tally_text",
     "TIMES_OF_DAY", "UNCOUNTED_REASONS", "undo_change", "unit_key", "units_of", "unknown", "unknown_applicants",
     "unlink_findings", "unlinked", "UNREQUESTED", "unrequested_rows", "update_history", "update_requests", "update_shots",
-    "upload_requests", "Usage", "UseBook", "USED", "users_of", "WAITING", "waiting_approval", "waiting_ids", "wanted", "widen",
+    "upload_requests", "Usage", "UseBook", "USED", "users_of", "user_teams", "WAITING", "waiting_approval", "waiting_ids", "wanted", "widen",
     "window_text", "with_links", "with_remembered", "with_settled_times", "write", "WRITTEN", "written_summary",
 ]

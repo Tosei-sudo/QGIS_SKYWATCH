@@ -103,8 +103,9 @@ class Images(Feature):
         catalog.set_area_list_book(host.area_lists, self.open_area_lists)
         # 新着画像 (tsudo, 2026-12-12: 「監視のおっきい画面をブラウザに逃したい」): the screen of the 統合データ分析 page;
         # MIKAGE searches, opens (the catalog's folder dialog) and lists the images without files in 観測記録.
-        host.feed_web = FeedWeb(self.iface, self.context, host.interests, host.org_areas)
+        host.feed_web = FeedWeb(self.iface, self.context, host.interests, host.org_areas, area_lists=host.area_lists)
         host.feed_web.observations = self.observations_if_allowed()
+        host.feed_web.saved_areas_changed = catalog.reload_saved_areas
         host.feed_web.choose_folder = catalog.choose_folder
         host.feed_web.choose_images = catalog.choose_images
         host.notices_action = notices.toggleViewAction()
