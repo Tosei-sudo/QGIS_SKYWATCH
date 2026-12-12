@@ -347,6 +347,25 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
     assert [i["id"] for i in images] == ["OLD", "FAR", "NEW"]
     f.command("map", {"key": image_key_of(images, "NEW")})
     assert env.commands == [{"name": "map", "id": "NEW", "catalog": "画像"}]
+    # Thumbnails: a file read, a URL fetched (not without `fetch`), a failure told.
+    (tmp_path / "t.png").write_bytes(b"\x89PNG\r\n\x1a\nfile")
+    assert env.thumbnail(str(tmp_path / "t.png")).endswith(b"file") and env.thumbnail("https://ql.example/a.png") is None
+    fetched = PlainEnv(lambda: {"config": config}, ask, lambda url: b"\x89PNG\r\n\x1a\n" + url.encode())
+    assert fetched.thumbnail("https://ql.example/a.png").endswith(b"a.png")
+    with pytest.raises(FeedError, match="サムネイルを取得できない"):
+        env.thumbnail(str(tmp_path / "none.png"))
+    # The image's file as the record writes it: there (its name on the card), not there (why), a URL as it is.
+    from mikage.core.catalog.search import record_of
+
+    c = env.catalogs()[0]
+    (tmp_path / "NEW.tif").write_bytes(b"x")
+    here = env.files(record_of({"attributes": {"IMG_ID": "NEW", "PATH": str(tmp_path / "NEW.tif")}}, c.fields), c, lambda: False)
+    assert here.place == str(tmp_path / "NEW.tif") and here.files == [] and not here.more
+    with pytest.raises(FeedError, match="ファイルがない"):
+        env.files(record_of({"attributes": {"IMG_ID": "OLD", "PATH": str(tmp_path / "OLD.tif")}}, c.fields), c, lambda: False)
+    assert env.files(record_of({"attributes": {"IMG_ID": "U", "PATH": "https://cog.example/U.tif"}}, c.fields), c, lambda: False).place == \
+        "https://cog.example/U.tif"
+    assert env.files(record_of({"attributes": {"IMG_ID": "N"}}, c.fields), c, lambda: False) is None
 
 
 def image_key_of(images, image_id):

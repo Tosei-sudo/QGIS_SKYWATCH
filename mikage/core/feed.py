@@ -884,16 +884,26 @@ def record_counts(client, store, ids: Sequence[str]) -> dict[str, int]:
 # ---- without QGIS (the page's browser tests) -------------------------------------------------------------
 
 
+@dataclass
+class _Here:
+    """Where an image is, as PlainEnv finds it: the file or URL itself."""
+    place: str
+    files: list[str] = field(default_factory=list)
+    more: bool = False
+
+
 class PlainEnv:
     """
     The feed of `python3 -m mikage.core.analysis_server` (no QGIS: the tool's
-    browser tests against mock_esri): the settings file's catalogs and
-    shared areas of interest asked plainly, files and thumbnails not looked
-    for, the commands kept in `commands` (and told as done).
+    browser tests against mock_esri): the settings file's catalogs asked
+    plainly, thumbnails read with `fetch` (a URL) or from the file, an
+    image's file as its record writes it (no folders, no rewriting), areas
+    of interest not looked for, the commands kept in `commands` (and told
+    as done).
     """
 
-    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict]):
-        self.settings, self._ask = settings, ask
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], fetch: Optional[Callable[[str], bytes]] = None):
+        self.settings, self._ask, self._fetch = settings, ask, fetch
         self.commands: list[dict[str, Any]] = []
         self._client = None
 
@@ -924,7 +934,13 @@ class PlainEnv:
         return self._client
 
     def files(self, record, catalog, cancelled):
-        return None
+        """The record's own file or URL as it is written (no folders looked into, no paths rewritten)."""
+        source = record.source
+        if source is None:
+            return None
+        if source.kind == "path" and not os.path.isfile(source.value):
+            raise FeedError(f"ファイルがない（{source.value}）")
+        return _Here(source.value)
 
     def sections(self, geometry):
         return []
@@ -936,7 +952,13 @@ class PlainEnv:
         return None
 
     def thumbnail(self, address: str) -> Optional[bytes]:
-        return None
+        try:
+            if address.lower().startswith(("http://", "https://")):
+                return self._fetch(address) if self._fetch is not None else None
+            with open(address, "rb") as f:
+                return f.read(8 * 1024 * 1024)
+        except Exception as error:  # noqa: BLE001 (told on the card)
+            raise FeedError(f"サムネイルを取得できない（{error}）") from error
 
     def observation_store(self):
         config = self._config()

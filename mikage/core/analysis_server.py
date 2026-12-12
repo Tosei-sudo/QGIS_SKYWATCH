@@ -494,7 +494,7 @@ def main(argv: Optional[list] = None) -> None:
     from .feed import Feed, FeedStore, PlainEnv
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
-    feed = Feed(PlainEnv(settings, _ask_directly), store)
+    feed = Feed(PlainEnv(settings, _ask_directly, _fetch_directly), store)
     server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed)
     print(server.url, flush=True)
     try:
