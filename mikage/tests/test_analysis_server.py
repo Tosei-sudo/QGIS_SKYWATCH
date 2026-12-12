@@ -173,7 +173,7 @@ def test_the_bundled_page_is_one_file_with_its_licenses():
     assert "mikage/esri" in text and "applyEdits" not in text
     with open(os.path.join(WEB, "THIRD_PARTY_LICENSES"), encoding="utf-8") as f:
         licenses = f.read()
-    for name in ("SQLite", "Oxigraph", "Preact", "OpenLayers", "ol-mapbox-style"):
+    for name in ("SQLite", "Oxigraph", "React", "Radix UI", "Tailwind CSS", "OpenLayers", "ol-mapbox-style"):
         assert name in licenses
 
 
