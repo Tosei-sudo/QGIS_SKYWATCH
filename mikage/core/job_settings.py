@@ -33,17 +33,17 @@ def read_settings(args: argparse.Namespace, context: Optional[ssl.SSLContext], l
     """
     source = args.config or bundled_config()
     if not source:
-        raise UsageError("設定ファイルを --config で指定（プラグインのフォルダに config.json もない）")
+        raise UsageError("設定ファイルを --config で指定（プラグインのフォルダに config.json もなし）")
     if re.match(r"^https?://", source, re.IGNORECASE):
         try:
             text = get_text(source, context, agent=agent)
         except EsriError as error:
-            log.info(f"失敗: 設定ファイルを読めない（{error}）")
+            log.info(f"失敗: 設定ファイルは読み込み不可（{error}）")
             return None
         config, problems = parse_config_text(text)
     else:
         if not os.path.isfile(source):
-            raise UsageError(f"設定ファイルがない（{source}）")
+            raise UsageError(f"設定ファイルなし（{source}）")
         config, problems = read_config_file(source)
     if problems:
         log.info(f"注意: 設定ファイルの問題 {len(problems)} 件（{problems[0]}{' ほか' if len(problems) > 1 else ''}）")

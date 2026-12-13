@@ -249,7 +249,7 @@ def test_the_project_written_as_a_web_map(server, clean, tmp_path):
     result = project_web_map([], iface.mapCanvas())
     out = json.loads(json.dumps(result.json))
     assert result.included == ["公園", "地図", "画像", "タイル", "注記", "範囲"]
-    assert result.skipped == [("scene", "画像（ファイル）は Web マップに書き込めない")]
+    assert result.skipped == [("scene", "画像（ファイル）は Web マップに書き込み不可")]
     parks, map_layer, image, tiles, collection, area = out["operationalLayers"]
     assert (parks["visibility"], parks["opacity"], parks["minScale"]) == (False, 0.8, 500000)
     assert parks["layerDefinition"]["definitionExpression"] == "KIND = 1"
@@ -414,4 +414,4 @@ def test_a_file_that_is_not_a_web_map_says_so(plugin, tmp_path):
     assert p.webmaps.open_dialog.status.text() == "読み込みに失敗: Web マップの JSON 以外（operationalLayers・baseMap なし）"
     path.write_text("not json")
     p.webmaps.open_file(str(path))
-    assert p.webmaps.open_dialog.status.text() == "読み込みに失敗: JSON として読めない"
+    assert p.webmaps.open_dialog.status.text() == "読み込みに失敗: JSON として読み込み不可"

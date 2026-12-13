@@ -93,7 +93,7 @@ def test_looking_over_only_shows_the_window_and_leaves_it_open(plugin):
     dialog = dock.check_dialog()
     assert dialog is not None and dialog.findings.count() == 0 and dialog.look_only
     assert dialog.cancel_button.isDefault() and dialog.cancel_button.text() == "閉じる" and not dialog.done_button.isDefault()
-    assert "自分の記録 1 件" in dialog.lead.text() and "完了できる" not in dialog.lead.text()
+    assert "自分の記録 1 件" in dialog.lead.text() and "完了可能" not in dialog.lead.text()
     dialog.reject()
     assert _own_row(work, image.id)["STATUS"] == "作業中" and dock.active
     # 完了 is still on its window.
@@ -136,7 +136,7 @@ def test_the_next_image_waits_for_the_last_one_to_be_closed(plugin):
     leave = dock.open_work_dialog()
     assert dock.book.current.id == first.id and leave is not None and [x.image_id for x in leave.rows] == [first.id]
     assert "a.tif に移る前に" in leave.lead.text() and leave.cancel_button.text() == "この画像に残る"
-    assert "完了していないため移れない" in dock.status.text()
+    assert "未完了のため移動不可" in dock.status.text()
     # Every way of going: ▶◀ and the image list too (the window raised again, the dock kept on its image).
     dock.step(1)
     assert dock.book.current.id == first.id and dock.open_work_dialog() is leave
@@ -300,6 +300,6 @@ def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
     assert wait_for(lambda: dock.open_work_dialog() is not None)
     dialog = dock.open_work_dialog()
     assert [x.image_id for x in dialog.rows] == [first.id] and "移る前に" in dialog.lead.text()
-    assert "閉じたが、担当が完了していない" in dock.status.text()
+    assert "閉じたが、担当は未完了" in dock.status.text()
     # Not open any more: 開く brings it back to go on (or 点検 / 渡す from here).
     assert dialog.open_button.isEnabled() and not dialog.release_button.isEnabled()

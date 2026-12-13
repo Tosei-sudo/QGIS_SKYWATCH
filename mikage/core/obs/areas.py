@@ -99,13 +99,13 @@ def area_store_of(value: Any, problems: list[str], at: str) -> Optional[AreaStor
     v = {"url": value} if isinstance(value, str) else value if is_record(value) else None
     url = v["url"].split("?", 1)[0].rstrip("/") if v and isinstance(v.get("url"), str) else ""
     if not _FEATURE_LAYER.search(url):
-        problems.append(f"{at} は編集できる …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定")
+        problems.append(f"{at} は編集可能 …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定")
         return None
     fields = dict(DEFAULT_AREA_FIELDS)
     if is_record(v.get("fields")):
         for key, name in v["fields"].items():
             if key not in DEFAULT_AREA_FIELDS:
-                problems.append(f"{at} の fields.{key} は使用できない役割")
+                problems.append(f"{at} の fields.{key} は使用不可の役割")
             elif isinstance(name, str) and _NAME.match(name):
                 fields[key] = name
             else:

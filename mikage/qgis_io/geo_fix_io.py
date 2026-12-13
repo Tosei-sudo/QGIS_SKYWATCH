@@ -299,12 +299,12 @@ def open_base(path: str) -> Base:
     try:
         ds = gdal.Open(path)
     except RuntimeError as e:
-        raise GeoFixError("画像を開けない", code="E503", detail=f"{path}：{e}") from e
+        raise GeoFixError("画像の読み込みに失敗", code="E503", detail=f"{path}：{e}") from e
     if ds is None:
-        raise GeoFixError("画像を開けない", code="E503", detail=path)
+        raise GeoFixError("画像の読み込みに失敗", code="E503", detail=path)
     how = placed_by(ds)
     if how == "pixels":
-        raise GeoFixError("位置情報（GCP・ジオトランスフォーム・RPC）のない画像は幾何補正できない", code="E508")
+        raise GeoFixError("位置情報（GCP・ジオトランスフォーム・RPC）のない画像は幾何補正不可", code="E508")
     if how == "gcps":
         wkt = ds.GetGCPProjection() or ""
     elif how == "rpc":
@@ -385,7 +385,7 @@ class Model:
         self._range = base.range_axis(look.toward) if look is not None and look.near is not None else ("x", True)
         box = base.footprint()
         if box is None:
-            raise GeoFixError("画像の範囲が求められない", code="E508")
+            raise GeoFixError("画像の範囲が算出不可", code="E508")
         self.box = box
         self.frame = Frame((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
         self.ground_fix = IDENTITY
@@ -438,7 +438,7 @@ class Model:
         mlon, mlat = self._model_ground(x, y, h)
         ok = np.isfinite(mlon) & np.isfinite(mlat)
         if not ok.any():
-            raise GeoFixError("目印の点の位置が求められない", code="E508")
+            raise GeoFixError("目印の点の位置が算出不可", code="E508")
         se, sn = self.frame.metres(lon[ok], lat[ok])
         de, dn = self.frame.metres(mlon[ok], mlat[ok])
         src, dst = list(zip(se, sn)), list(zip(de, dn))
@@ -487,7 +487,7 @@ class Model:
         w, hh = self.base.width, self.base.height
         keep = np.isfinite(x) & np.isfinite(y) & (x > -MARGIN * w) & (x < (1 + MARGIN) * w) & (y > -MARGIN * hh) & (y < (1 + MARGIN) * hh)
         if keep.sum() < 40:
-            raise GeoFixError("画像の範囲で補正のモデルが求められない", code="E508")
+            raise GeoFixError("画像の範囲で補正のモデルが算出不可", code="E508")
         return fit_rpc(lon[keep], lat[keep], h[keep], x[keep], y[keep]), (low, high)
 
     def largest_move(self) -> float:
@@ -518,9 +518,9 @@ def _rpc_vrt(source: str, items: dict, path: str) -> None:
     try:
         ds = gdal.Translate(path, source.split("|")[0], format="VRT")
     except RuntimeError as e:
-        raise GeoFixError("画像の VRT を作れない", code="E503", detail=f"{source}：{e}") from e
+        raise GeoFixError("画像の VRT は作成不可", code="E503", detail=f"{source}：{e}") from e
     if ds is None:
-        raise GeoFixError("画像の VRT を作れない", code="E503", detail=source)
+        raise GeoFixError("画像の VRT は作成不可", code="E503", detail=source)
     ds = None
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -570,9 +570,9 @@ def build(source: str, fix: GeoFix, dem_path: str = "", geoid: float = 0.0, shif
         out = gdal.Warp(path, rpc_path, format="VRT", dstSRS=base.srs.ExportToWkt(), transformerOptions=options, resampleAlg="near",
                         srcNodata=base.no_data, dstNodata=no_data)
     except RuntimeError as e:
-        raise GeoFixError("補正した画像（VRT）を作れない", code="E508", detail=str(e)) from e
+        raise GeoFixError("補正した画像（VRT）は作成不可", code="E508", detail=str(e)) from e
     if out is None:
-        raise GeoFixError("補正した画像（VRT）を作れない", code="E508")
+        raise GeoFixError("補正した画像（VRT）は作成不可", code="E508")
     out = None
     report = FixReport(kind=kind_name(len(fix.points)), ground=model.ground_fix, look=look if model.terrain else None,
                        terrain=model.terrain, rpc_rms=rpc.rms, rpc_largest=rpc.largest, residuals=model.residuals,

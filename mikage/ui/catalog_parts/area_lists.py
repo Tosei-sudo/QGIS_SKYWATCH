@@ -222,7 +222,7 @@ class AreaListsPart:
             self.search_button.setEnabled(True)
             self._show_area()
             if not got.usable:
-                self.status.setText(self.tr("リスト「{name}」に検索できる地域なし（{why}）").format(name=lst.name, why=got.problems()))
+                self.status.setText(self.tr("リスト「{name}」に検索可能な地域なし（{why}）").format(name=lst.name, why=got.problems()))
                 return
             box = areas_of([], polygons_of(got.rings))[0]
             self._read(_Listed(entry, search, box, areas=got, list_name=lst.name))

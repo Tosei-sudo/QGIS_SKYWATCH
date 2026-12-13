@@ -488,7 +488,7 @@ def test_a_utm_map_follows_and_a_place_it_cannot_show(plugin):
         before = iface.canvas.extent()
         dock.zoom_to_chosen()
         assert iface.canvas.extent() == before
-        assert dock.status.text() == "地図の投影法（WGS 84 / UTM zone 54N）では表示できない場所。WGS 84 などに切り替えると表示"
+        assert dock.status.text() == "地図の投影法（WGS 84 / UTM zone 54N）では表示不可の場所。WGS 84 などに切り替えると表示"
         dock.table.selectRow(row_of("東京"))
         dock.zoom_to_chosen()
         assert iface.canvas.extent().contains(scenes.asGeometry().boundingBox())

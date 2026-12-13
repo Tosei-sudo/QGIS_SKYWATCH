@@ -180,7 +180,7 @@ class CloudDock(PluginDock):
         except Exception:  # noqa: BLE001 (an extent beyond the CRS's area)
             box = None
         if box is None or box.isEmpty() or not all(math.isfinite(v) for v in (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())):
-            self.status.setText(self.tr("地図の表示範囲を経緯度にできない"))
+            self.status.setText(self.tr("地図の表示範囲は経緯度に変換不可"))
             return
         step, lons, lats = map_grid(box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
         places = [(lon, lat) for lat in lats for lon in lons]

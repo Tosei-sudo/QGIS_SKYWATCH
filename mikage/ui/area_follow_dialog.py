@@ -84,7 +84,7 @@ class AreaChangeDialog(QDialog):
         self.setWindowTitle(title or self.tr("範囲の変更記録"))
         layout = QVBoxLayout(self)
         self.text = plain_label(QLabel(text or self.tr(
-            "地域の形が変わって、MIKAGE が依頼の範囲を合わせた記録（新しい順）。「更新」は、その依頼の最後の変更なら元に戻せる"
+            "地域の形が変わって、MIKAGE が依頼の範囲を合わせた記録（新しい順）。「更新」は、その依頼の最後の変更なら取り消し可能"
             "（元の範囲に戻し、地域の形に合わせるはオフ）")))
         self.text.setWordWrap(True)
         layout.addWidget(self.text)
@@ -158,7 +158,7 @@ class AreaChangeDialog(QDialog):
 
         def failed(message):
             self.task = None
-            self.status.setText(self.tr("変更記録を取得できない: {m}").format(m=message))
+            self.status.setText(self.tr("変更記録は取得不可: {m}").format(m=message))
             self._update_buttons()
 
         self.task = run_task(self.tr("依頼の範囲の変更記録の取得"), work, done, failed)
@@ -210,7 +210,7 @@ class AreaChangeDialog(QDialog):
             return
         dock = self.dock
         if not any(r.id == c.request_id for r in dock.shown):
-            self.status.setText(self.tr("「{name}」は一覧にない（絞り込みを外すか、削除済み）").format(name=c.name or c.request_id))
+            self.status.setText(self.tr("「{name}」は一覧になし（絞り込みを外すか、削除済み）").format(name=c.name or c.request_id))
             return
         dock.select([c.request_id])
         dock.chosen = next(r for r in dock.shown if r.id == c.request_id)
@@ -253,7 +253,7 @@ class AreaChangeDialog(QDialog):
 
         def failed(message):
             self.task = None
-            self.status.setText(self.tr("元に戻せない: {m}").format(m=message))
+            self.status.setText(self.tr("取り消しに失敗: {m}").format(m=message))
             self._update_buttons()
 
         self.task = run_task(self.tr("依頼の範囲を元に戻す"), work, done, failed)

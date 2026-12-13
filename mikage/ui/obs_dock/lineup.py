@@ -37,7 +37,7 @@ class LineupPart:
             return
         rasters = rasters_of(image.id)
         if not rasters:
-            self.say(self.tr("補正なし: 画像が開いていない"))
+            self.say(self.tr("補正なし: 画像が未表示"))
             return
         things, placed = book.lineup_things()
         if not things:
@@ -70,7 +70,7 @@ class LineupPart:
         at = (sum(s.lon for s in spots) / len(spots), sum(s.lat for s in spots) / len(spots))
         moved, failed = lineup_io.move_image(image.id, -lineup.east, -lineup.north, at)
         if failed:
-            text += self.tr("・動かせない画像 {n} 枚（{names}）").format(n=len(failed), names="、".join(failed))
+            text += self.tr("・移動不可の画像 {n} 枚（{names}）").format(n=len(failed), names="、".join(failed))
         if not moved:
             self.say(text)
             return

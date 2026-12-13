@@ -236,10 +236,10 @@ class BulkOutcome:
         if self.partless:
             parts.append(f"可動部を変えなかった {self.partless} 件（消失・不可・数量 2 以上か、その可動部のない分類）")
         if self.parts_problem:
-            parts.append(f"可動部は保存できず（{self.parts_problem}。記録を次に保存したときに送り直す）")
+            parts.append(f"可動部は保存不可（{self.parts_problem}。記録を次に保存したときに送り直す）")
         if self.failed:
             why = (f"うち {self.conflicts} 件はほかの人が先に変更。「最新を取得」を押してから変更" if self.conflicts else self.error)
-            parts.append(f"保存できず {self.failed} 件（{why}）")
+            parts.append(f"保存不可 {self.failed} 件（{why}）")
         return "・".join(parts)
 
 
@@ -260,7 +260,7 @@ class RemoveOutcome:
             parts.append(f"削除済み {self.missing} 件")
         if self.failed:
             why = (f"うち {self.conflicts} 件はほかの人が先に変更。「最新を取得」を押してから削除" if self.conflicts else self.error)
-            parts.append(f"削除できず {self.failed} 件（{why}）")
+            parts.append(f"削除不可 {self.failed} 件（{why}）")
         return "・".join(parts)
 
 
@@ -1783,7 +1783,7 @@ class ObservationBook(ReviewFlowPart):
             return None
         missing = self.ai_missing(ask=True) if any(getattr(e, "ai", None) is not None for e in entries) else []
         if missing:
-            self._say(f"{self.store.label} には AI の結果を記録できない（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
+            self._say(f"{self.store.label} には AI の結果は記録不可（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
             return None
         made: dict[str, tuple[str, str]] = {}
         rows: list[Observation] = []
@@ -2051,7 +2051,7 @@ class ObservationBook(ReviewFlowPart):
         how many records and areas, None when the store cannot.
         """
         if not self.can_clear():
-            self._say(f"{self.store.label} の記録は消去できない")
+            self._say(f"{self.store.label} の記録は消去不可")
             return None
         try:
             records = self.store.clear(deleted_only)
@@ -2242,7 +2242,7 @@ class ObservationBook(ReviewFlowPart):
         """A 不可範囲 made (as add_area takes it), not saved; None (said) when it cannot be."""
         unseen = (unseen or "").strip() or UNSEEN
         if not self.keeps_unseen_areas():
-            self._say("この保存先では不可範囲を記録できない（管理者に連絡: UNSEEN_REASON）［E704］")
+            self._say("この保存先では不可範囲は記録不可（管理者に連絡: UNSEEN_REASON）［E704］")
             return None
         info = self._image(image)
         if info is None:
@@ -2339,7 +2339,7 @@ class ObservationBook(ReviewFlowPart):
             return None
         missing = self.ai_missing(areas=True, ask=True)
         if missing:
-            self._say(f"{self.area_store.label} には AI の誤検出を記録できない（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
+            self._say(f"{self.area_store.label} には AI の誤検出は記録不可（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
             return None
         now = now_ms()
         made = []
@@ -2556,7 +2556,7 @@ class ObservationBook(ReviewFlowPart):
         and what the stores raise.
         """
         if not self.class_ids_kept:
-            raise ValueError(f"{self.taxonomy_store.label}に分類 ID の列（CLASS_ID）がないため、記録に分類 ID を入れられない")
+            raise ValueError(f"{self.taxonomy_store.label}に分類 ID の列（CLASS_ID）がないため、記録に分類 ID の入力不可")
         self._read_taxonomy()
         if not self.scoped and not self.loaded:
             self.reload()
@@ -2592,7 +2592,7 @@ class ObservationBook(ReviewFlowPart):
         relabel = getattr(self.store, "relabel", None)
         try:
             if relabel is None:
-                raise ValueError("種別を書き換えられない保存先")
+                raise ValueError("種別の書き換え不可の保存先")
             done = relabel(plan.records)
         except Exception as error:  # noqa: BLE001
             done = set(getattr(self.store, "last_saved", set()) or ())
@@ -2858,7 +2858,7 @@ class ObservationBook(ReviewFlowPart):
         path = list(path)
         t = find(self.taxonomy(), path)
         if t is None or name not in (t.members or []):
-            self._say(f"個体「{name}」が分類「{kind_of(path)}」にない")
+            self._say(f"個体「{name}」が分類「{kind_of(path)}」になし")
             return None
         to = segment_name(new_name) if new_name is not None else name
         if not to:
@@ -2961,7 +2961,7 @@ class ObservationBook(ReviewFlowPart):
             try:
                 kept = backup(ti.backup_text(self.taxonomy()))
             except Exception as error:  # noqa: BLE001
-                self._say(f"取り込む前の分類体系の控えを保存できないため、取り込みは中止: {_error_text(error)}")
+                self._say(f"取り込む前の分類体系の控えは保存不可のため、取り込みは中止: {_error_text(error)}")
                 return None
         if plan.spec_fields is not None and not self.set_spec_fields(plan.spec_fields):
             return None

@@ -56,7 +56,7 @@ def kept_or_json(text: str, problems: list) -> ap.FieldMap:
 
     kept = append_maps().get(text)
     if kept is None:
-        raise QgsProcessingException(tr("保存したフィールドマップ「{n}」がない").format(n=text))
+        raise QgsProcessingException(tr("保存したフィールドマップ「{n}」なし").format(n=text))
     return ap.map_from_json(kept, problems)
 
 
@@ -158,7 +158,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
             target = append_io.target_for_url(url)
         elif target_layer is not None:
             if any(x.id() == target_layer.id() for x in layers):
-                raise QgsProcessingException(tr("追加先と同じレイヤーは入力にできない"))
+                raise QgsProcessingException(tr("追加先と同じレイヤーは入力に指定不可"))
             target = append_io.target_for_layer(target_layer)
         else:
             raise QgsProcessingException(tr("追加先のレイヤーか URL を指定"))
@@ -232,7 +232,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
                                                                  c=len(schema.mappable)))
         missing = [m for m in job.options.match_fields if schema.field(m) is None]
         if missing:
-            raise QgsProcessingException(tr("追加先にキー列がない: {m}").format(m="、".join(missing)))
+            raise QgsProcessingException(tr("追加先にキー列なし: {m}").format(m="、".join(missing)))
         inputs = [(s.name, s.fields) for s in job.inputs]
         problems: list = []
         job.field_map, problems = ap.fit_map(self._kept, schema, inputs) if self._kept.entries else (ap.auto_map(schema, inputs), [])
@@ -245,7 +245,7 @@ class AppendAlgorithm(QgsProcessingAlgorithm):
         for name, why in the_plan.skipped_inputs.items():
             feedback.pushWarning(tr("列が一致しない入力「{n}」: {w}").format(n=name, w=why))
         if the_plan.stopped:
-            raise QgsProcessingException(tr("列が一致しない入力があるため中止（何も追加していない）"))
+            raise QgsProcessingException(tr("列が一致しない入力があるため中止（追加なし）"))
         feedback.pushInfo(the_plan.summary())
         skipped = [p for p in the_plan.rows if p.action == ap.SKIP]
         for p in skipped[:TOLD]:

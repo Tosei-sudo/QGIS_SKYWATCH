@@ -117,7 +117,7 @@ def test_reading_everyones_primary_team_at_completion():
     assert double_check_of(client, [store]).by("suzuki") == "総務"
     # The table not read: any of their teams (reviewed), and why.
     dc = double_check_of(client, [store], users=EsriSource("https://x/Gone/FeatureServer/9", dict(SOURCE.fields)))
-    assert dc.by("suzuki") == "総務" and "利用者の表を読めない" in dc.note
+    assert dc.by("suzuki") == "総務" and "利用者の表は読み込み不可" in dc.note
     # No teams table: everyone, whatever the 主たるチーム.
     assert DoubleCheck(primaries={"SUZUKI": "第2課"}).by("suzuki") == "すべて"
 

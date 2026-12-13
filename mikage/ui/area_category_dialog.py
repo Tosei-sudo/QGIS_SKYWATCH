@@ -76,7 +76,7 @@ class AreaCategoryForm(QDialog):
             self.color.setToNoColor()
         self.color.setToolTip(self.tr("この地域の色（地域に色がないとき）"))
         form.addRow(self.tr("色"), self.color)
-        self.active = QCheckBox(self.tr("有効（地域の入力で選べる）"))
+        self.active = QCheckBox(self.tr("有効（地域の入力で選択可能）"))
         self.active.setChecked(category.active if category else True)
         form.addRow(self.tr("状態"), self.active)
         self.note = QLineEdit(category.note if category else "")
@@ -319,16 +319,16 @@ class AreaCategoryDialog(QDialog):
         used = [c for c in chosen if counts.get(c.id.casefold())]
         if used:
             names = "、".join(f"{c.name}（{counts[c.id.casefold()]} 件）" for c in used[:5])
-            self.status.setText(self.tr("地域があるカテゴリーは削除できない: {names}。使わなくなったものは「編集…」で「有効」を外す").format(names=names))
+            self.status.setText(self.tr("地域があるカテゴリーは削除不可: {names}。使わなくなったものは「編集…」で「有効」を外す").format(names=names))
             return
         under = [c for c in self.book.categories if c.parent and c.parent.casefold() in {x.id.casefold() for x in chosen}
                  and c.id.casefold() not in {x.id.casefold() for x in chosen}]
         if under:
-            self.status.setText(self.tr("下にカテゴリーがあるものは削除できない: {names}").format(
+            self.status.setText(self.tr("下にカテゴリーがあるものは削除不可: {names}").format(
                 names="、".join(c.name for c in under[:5])))
             return
         names = "、".join(c.name for c in chosen[:5])
-        if ask and not ask_no(self, self.tr("カテゴリーの削除"), self.tr("{names} を削除（元に戻せない）").format(names=names), yes=self.tr("削除")):
+        if ask and not ask_no(self, self.tr("カテゴリーの削除"), self.tr("{names} を削除（取り消し不可）").format(names=names), yes=self.tr("削除")):
             return
         self.busy = True
 

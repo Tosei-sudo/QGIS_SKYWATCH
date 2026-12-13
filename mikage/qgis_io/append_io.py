@@ -139,7 +139,7 @@ def layer_schema(layer: QgsVectorLayer) -> ap.TargetSchema:
             automatic = "自動の番号"
         kind = kind_of(f.type())
         if not automatic and kind == ap.OTHER:
-            automatic = "書き込めない型"
+            automatic = "書き込み不可の型"
         constraints = f.constraints().constraints()
         nullable = not bool(constraints & QgsFieldConstraints.Constraint.ConstraintNotNull)
         default = bool(layer.defaultValueDefinition(i).expression())
@@ -289,7 +289,7 @@ class InputSource:
         names = {f.name() for f in self.qgs_fields}
         missing = sorted(c for c in e.referencedColumns() if c != QgsFeatureRequest.ALL_ATTRIBUTES and c not in names)
         if missing:
-            return f"絞り込みの式の誤り（「{self.name}」に列「{'」「'.join(missing)}」がない）"
+            return f"絞り込みの式の誤り（「{self.name}」に列「{'」「'.join(missing)}」なし）"
         return ""
 
 
@@ -314,13 +314,13 @@ def fit_geometry(g: Optional[QgsGeometry], transform: Optional[QgsCoordinateTran
     family = {ap.MULTIPOINT: ap.POINT}.get(own, own)
     wanted = {ap.MULTIPOINT: ap.POINT}.get(schema.geometry, schema.geometry)
     if family != wanted:
-        return None, f"形状が{ap.GEOMETRY_NAMES[schema.geometry]}でない（{ap.GEOMETRY_NAMES.get(own, own)}）", ""
+        return None, f"形状が{ap.GEOMETRY_NAMES[schema.geometry]}以外（{ap.GEOMETRY_NAMES.get(own, own)}）", ""
     note = ""
     if transform is not None:
         try:
             g.transform(transform)
         except Exception:  # noqa: BLE001 (outside the CRS's area)
-            return None, "座標を追加先の座標系に変換できない", ""
+            return None, "座標は追加先の座標系に変換不可", ""
     single = (schema.geometry == ap.POINT) if target.is_esri else not QgsWkbTypes.isMultiType(target.wkb_type)
     if single and g.isMultipart():
         parts = g.asGeometryCollection()
@@ -339,13 +339,13 @@ def fit_geometry(g: Optional[QgsGeometry], transform: Optional[QgsCoordinateTran
             g.convertToMultiType()
         value = QgsArcGisRestUtils.geometryToJson(g, QgsArcGisRestContext())
         if not value:
-            return None, "形状を Esri の形に変換できない", ""
+            return None, "形状を Esri の形に変換不可", ""
         value = dict(value)
         value["spatialReference"] = dict(target.spatial_reference or {"wkid": 4326})
         return value, "", note
     coerced = g.coerceToType(target.wkb_type)
     if len(coerced) != 1 or coerced[0].isNull():
-        return None, f"形状を{ap.GEOMETRY_NAMES[schema.geometry]}に変換できない", ""
+        return None, f"形状を{ap.GEOMETRY_NAMES[schema.geometry]}に変換不可", ""
     return coerced[0], "", note
 
 
@@ -528,12 +528,12 @@ def write_layer(job: Job, the_plan: ap.Plan, layer: Optional[QgsVectorLayer] = N
     adds = [p for p in the_plan.writes if p.action == ap.ADD]
     updates = [p for p in the_plan.writes if p.action == ap.UPDATE]
     if adds and not caps & QgsVectorDataProvider.Capability.AddFeatures:
-        raise ValueError("このレイヤーには地物を追加できない")
+        raise ValueError("このレイヤーには地物は追加不可")
     if updates and not caps & QgsVectorDataProvider.Capability.ChangeAttributeValues:
-        raise ValueError("このレイヤーの地物は変更できない")
+        raise ValueError("このレイヤーの地物は変更不可")
     editing = layer.isEditable()
     if not editing and not layer.startEditing():
-        raise ValueError("このレイヤーは編集できない")
+        raise ValueError("このレイヤーは編集不可")
     applied = ap.Applied(in_buffer=editing)
     fields = layer.fields()
     kinds = {f.name(): f.type() for f in fields}
@@ -548,7 +548,7 @@ def write_layer(job: Job, the_plan: ap.Plan, layer: Optional[QgsVectorLayer] = N
         for f in features:
             # One by one: the feature gets its id in the edit buffer (taken back by it).
             if not layer.addFeature(f):
-                raise ValueError("地物を追加できない")
+                raise ValueError("地物は追加不可")
             temp_ids.append(f.id())
         for p in updates:
             before = the_plan.before.get(p.target_id)
@@ -599,7 +599,7 @@ def undo_layer(job: Job, applied: ap.Applied, layer: Optional[QgsVectorLayer] = 
         return ["追加先のレイヤーが閉じられた"]
     editing = layer.isEditable()
     if not editing and not layer.startEditing():
-        return ["このレイヤーは編集できない"]
+        return ["このレイヤーは編集不可"]
     fields = layer.fields()
     layer.beginEditCommand("アペンドの取り消し")
     if applied.added:

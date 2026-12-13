@@ -134,7 +134,7 @@ def test_without_a_glossary_or_when_it_cannot_be_read_the_note_is_as_before(plug
     del fake.layers[URL]
     assert keeper.read(force=True)
     assert wait_for(lambda: keeper.problem != "")
-    assert keeper.problem.startswith("単語集を読めず、前に読んだ 4 語で候補を表示") and len(keeper.glossary) == 4
+    assert keeper.problem.startswith("単語集は読み込み不可、前に読んだ 4 語で候補を表示") and len(keeper.glossary) == 4
     dock.note_input.setText("")
     assist.check()
     # (The settings file read again closed the form: shown with it.)

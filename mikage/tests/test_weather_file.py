@@ -99,9 +99,9 @@ def test_places_share_their_grid_cells():
 
 
 def test_missing_files_are_told():
-    with pytest.raises(ValueError, match="ファイルがない"):
+    with pytest.raises(ValueError, match="ファイルなし"):
         forecast_file(CloudForecastConfig("", "x", file="/no/such/file.tif"))
-    with pytest.raises(ValueError, match="フォルダがない"):
+    with pytest.raises(ValueError, match="フォルダなし"):
         forecast_file(CloudForecastConfig("", "x", folder="/no/such/folder"))
 
 

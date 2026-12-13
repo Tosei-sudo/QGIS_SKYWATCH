@@ -248,7 +248,7 @@ class ReferenceImportDialog(QDialog):
         self.link_button.setEnabled(idle and bool(lines))
         self.make_button.setEnabled(idle and bool(lines) and all(a.natural == ri.MISSING for a in lines))
         self.make_button.setToolTip(self.tr("見つからない書き方を新しい地名にする（保存は「取り込み」のとき）") if lines and all(
-            a.natural == ri.MISSING for a in lines) else self.tr("作れるのは、どの地名にも一致しなかった書き方だけ"))
+            a.natural == ri.MISSING for a in lines) else self.tr("作成可能なのは、どの地名にも一致しなかった書き方だけ"))
         self.none_button.setEnabled(idle and bool(lines))
         self.reset_button.setEnabled(idle and any(a.key in self.choices for a in lines))
 
@@ -349,7 +349,7 @@ class ReferenceImportDialog(QDialog):
         self.data = ri.read_file(self.path)
         if not self.data.usable:
             self.areas_fold.hide()
-            self.summary.setText(self.tr("このファイルは取り込めない"))
+            self.summary.setText(self.tr("このファイルは取り込み不可"))
             self.notes.setText("\n".join(self.data.problems[:20]) + (self.tr("\n他 {n} 件").format(n=len(self.data.problems) - 20)
                                                                     if len(self.data.problems) > 20 else ""))
             theme.tint(self.notes, f"color: {COLOURS[ri.ERROR]};")
@@ -378,7 +378,7 @@ class ReferenceImportDialog(QDialog):
             self._again = False
             self.try_button.setEnabled(True)
             self._update_area_buttons()
-            self.summary.setText(self.tr("試行できない"))
+            self.summary.setText(self.tr("試行不可"))
             self.status.setText(message)
 
         self.dock.run_import(self.data, False, done, failed, self.choices, self.alias_check.isChecked())
@@ -491,7 +491,7 @@ class ReferenceImportDialog(QDialog):
             self.try_button.setEnabled(True)
             self.import_button.setEnabled(True)
             self._update_area_buttons()
-            self.status.setText(self.tr("取り込めない: {m}").format(m=message))
+            self.status.setText(self.tr("取り込み不可: {m}").format(m=message))
 
         self.dock.run_import(self.data, True, done, failed, self.choices, self.alias_check.isChecked())
         return True

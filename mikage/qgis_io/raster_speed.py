@@ -298,7 +298,7 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     elif threads_for(RasterSpeedOptions(), cores(), gdal_version()) is None:
         state = "変えない（" + ("GDAL が 3.6 より前" if gdal_version() < 3060000 else "コアが 2 つ以下") + "）"
     else:
-        state = "変えていない"
+        state = "未変更"
     out.append(Row("GDAL の読み込みのスレッド（GDAL_NUM_THREADS）", now or "なし（1 コアで展開）", state))
     mb = gdal.GetCacheMax() // MB
     if CACHE in ours:
@@ -315,7 +315,7 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
         if c is not None and _same(key, values.get(key), c.after):
             state = f"MIKAGE が変更（元: {shown(key, c.before)}）"
         else:
-            state = "変えていない"
+            state = "未変更"
         out.append(Row(f"QGIS: {c.label if c else Change(key, None, None).label}", shown(key, values.get(key)), state))
     return out
 

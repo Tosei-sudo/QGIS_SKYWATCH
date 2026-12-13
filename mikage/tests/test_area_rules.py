@@ -184,7 +184,7 @@ def test_nothing_to_do_says_nothing_and_a_store_that_cannot_be_read_is_named():
     assert sum(len(f.records) for f in found) == 0 and result.text() == ""
     broken = replace(store, url="https://x/arcgis/rest/services/Nope/FeatureServer/0", label="壊れた保存先")
     found, result = find_all(client, [broken], [AreaChange("横須賀港", 2, box(139.7, 35.2, 139.8, 35.3)["rings"])], lambda _o: {})
-    assert found == [] and result.text().startswith("壊れた保存先を読めない")
+    assert found == [] and result.text().startswith("壊れた保存先は読み込み不可")
     assert find_all(client, [], [AreaChange("a", 1)], lambda _o: {}) == ([], RerunResult())
 
 

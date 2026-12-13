@@ -32,7 +32,7 @@ def test_the_help_search_goes_to_a_code_however_typed():
         dialog.search.setText(typed)
         # Its own cell first (the row marked whole), its text beside the box.
         assert _selected_row(dialog) == "E101" and dialog.page.textCursor().currentTable() is not None, typed
-        assert dialog.hits_label.text().startswith("E101 サーバーに接続できない"), typed
+        assert dialog.hits_label.text().startswith("E101 サーバーに接続不可"), typed
     # The section and its kind stay in the contents, the others hidden.
     shown = [dialog.tree.topLevelItem(i) for i in range(dialog.tree.topLevelItemCount()) if not dialog.tree.topLevelItem(i).isHidden()]
     errors_item = next(i for i in shown if i.data(0, Qt.ItemDataRole.UserRole) == "errors")
@@ -46,7 +46,7 @@ def test_the_help_search_goes_to_a_code_however_typed():
         assert _selected_row(dialog) == code, code
     # One not in the list says so; ordinary words search as before.
     dialog.search.setText("E199")
-    assert dialog.hits_label.text() == "E199 は一覧にない"
+    assert dialog.hits_label.text() == "E199 は一覧になし"
     assert dialog.find("控え") > 0 and dialog.code == ""
     # Going to a code (the message bar's button, a status line) is the same search.
     dialog.go("E304")
@@ -59,7 +59,7 @@ def test_the_help_search_goes_to_a_code_however_typed():
 def test_the_message_bar_and_a_status_line_open_the_help_at_the_code(plugin):
     p, iface, dock, _tmp = plugin
     bar = iface.messageBar()
-    bar.pushMessage("観測記録", errors.tagged("記録の取得に失敗: サーバーに接続できない", "E101"), Qgis.MessageLevel.Warning, 0)
+    bar.pushMessage("観測記録", errors.tagged("記録の取得に失敗: サーバーに接続不可", "E101"), Qgis.MessageLevel.Warning, 0)
     item = bar.currentItem()
     buttons = [b for b in item.findChildren(QPushButton) if b.objectName() == error_help.BUTTON]
     assert len(buttons) == 1 and buttons[0].text() == "対処法"
@@ -103,7 +103,7 @@ def test_a_message_back_on_top_keeps_one_button():
     opened = []
     error_help.set_opener(opened.append)
     try:
-        bar.pushMessage("観測記録", errors.tagged("記録の取得に失敗: サーバーに接続できない", "E101"), Qgis.MessageLevel.Warning, 0)
+        bar.pushMessage("観測記録", errors.tagged("記録の取得に失敗: サーバーに接続不可", "E101"), Qgis.MessageLevel.Warning, 0)
         first = bar.currentItem()
         assert len(_help_buttons(first)) == 1
         for text in ("保存した", errors.tagged("保存に失敗: ほかの人が先に変更", "E301"), "3 件を読み込んだ"):

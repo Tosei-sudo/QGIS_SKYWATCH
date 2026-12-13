@@ -92,9 +92,9 @@ def test_checks_before_saving_and_deleting():
     assert check_org(Organization("ORG-NEW", " "), book) == ["名前が必要"]
     assert check_org(Organization("org-g1", "重複"), book) == ["組織ID「org-g1」は使用中"]
     g1 = book.find("ORG-G1")
-    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-D11"), book, g1) == ["上位に自分の下の組織は選べない"]
-    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-G1"), book, g1) == ["上位に自分自身は選べない"]
-    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-NONE"), book, g1) == ["上位の組織「ORG-NONE」がない"]
+    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-D11"), book, g1) == ["上位に自分の下の組織は選択不可"]
+    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-G1"), book, g1) == ["上位に自分自身は選択不可"]
+    assert check_org(Organization("ORG-G1", "第1支援群", parent="ORG-NONE"), book, g1) == ["上位の組織「ORG-NONE」なし"]
     assert delete_problems(book.find("ORG-YARD"), book) == ["紐付けが 1 件ある"]
     assert delete_problems(book.find("ORG-G1"), book) == ["下に 1 組織ある"]
     assert delete_problems(book.find("ORG-G2"), book) == []

@@ -190,14 +190,14 @@ class Server:
         value = answer.get("value") if isinstance(answer.get("value"), dict) else {}
         url = value.get("url")
         if not isinstance(url, str) or not url:
-            raise ServerError(f"区画 {r.number + 1} の結果のファイルがない")
+            raise ServerError(f"区画 {r.number + 1} の結果のファイルなし")
         url = urljoin(f"{self._job_url(r)}/", url)
         # Only from the server of the service (a token is sent with the request).
         if urlsplit(url).scheme not in ("http", "https") or urlsplit(url).netloc.lower() != urlsplit(self.settings.url).netloc.lower():
             raise ServerError(f"区画 {r.number + 1} の結果がサービスと別のサーバーにある")
         data = self.fetch(url)
         if len(data) > MOST_RESULT:
-            raise ServerError(f"区画 {r.number + 1} の結果が大きすぎる")
+            raise ServerError(f"区画 {r.number + 1} の結果が過大")
         try:
             return ss.unpack_part(data, slant)
         except ss.SarSimError as error:

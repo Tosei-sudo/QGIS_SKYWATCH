@@ -89,7 +89,7 @@ def layer_urls(value: Any) -> set[str]:
 def refusal(url: str, layers: set[str]) -> Optional[str]:
     """Why a request of the page is refused, or None: only a layer's information and its query, of the settings' layers."""
     if not isinstance(url, str) or not re.match(r"^https?://", url.strip(), re.IGNORECASE):
-        return "URL が http(s) でない"
+        return "URL が http(s) 以外"
     low = clean_url(url).lower()
     if low in layers:
         return None
@@ -338,7 +338,7 @@ class _Handler(BaseHTTPRequestHandler):
         """The path after `/<token>` ("" for `/<token>`), or None (answered already: not for this server)."""
         owner = self.server.owner
         if self.headers.get("Host", "") != f"127.0.0.1:{owner.port}":
-            self._fail(403, "この PC の 127.0.0.1 からだけ開ける")
+            self._fail(403, "この PC の 127.0.0.1 からのみ接続可能")
             return None
         path = urlsplit(self.path).path
         head, _sep, rest = path.lstrip("/").partition("/")
@@ -395,7 +395,7 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as error:  # noqa: BLE001 (the page shows the reason; the map leaves the tile empty)
             return self._fail(502, error_value(error)["error"]["message"])
         if len(body) > MAX_BASE:
-            return self._fail(502, "背景地図の答えが大きすぎる")
+            return self._fail(502, "背景地図の答えが過大")
         kind, body = kind_of(body)
         if kind.startswith("application/json"):
             owner.learn(url, body)
@@ -412,7 +412,7 @@ class _Handler(BaseHTTPRequestHandler):
         owner = self.server.owner
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
-            return self._fail(403, "ほかのページからは使えない")
+            return self._fail(403, "ほかのページからは使用不可")
         if where != "/mikage/esri" and not where.startswith(FEED + "/"):
             return self._fail(404, "ない")
         try:
@@ -420,12 +420,12 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             size = -1
         if size < 0 or size > MAX_BODY:
-            return self._fail(413, "要求が大きすぎる")
+            return self._fail(413, "要求が過大")
         if where.startswith(FEED + "/"):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
-                return self._fail(400, "要求を読めない（JSON で送る）")
+                return self._fail(400, "要求は読み込み不可（JSON で送る）")
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -433,7 +433,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(url, str) or not isinstance(params, dict):
                 raise ValueError
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-            return self._fail(400, "要求を読めない（{url, params} の JSON で送る）")
+            return self._fail(400, "要求は読み込み不可（{url, params} の JSON で送る）")
         why = refusal(url, owner.layers())
         if why:
             return self._fail(403, why)

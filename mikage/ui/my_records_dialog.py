@@ -97,7 +97,7 @@ class MyRecordsDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("記録者")))
         self.who = QComboBox()
-        self.who.setToolTip(tr("自分: 「記録者」の名前かユーザー名で記録したもの。名前を変えたことがあれば、前の名前も一覧から選べる"))
+        self.who.setToolTip(tr("自分: 「記録者」の名前かユーザー名で記録したもの。名前を変えたことがあれば、前の名前も一覧から選択可能"))
         self.who.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.who.activated.connect(lambda _i: self.reload())
         row.addWidget(self.who)
@@ -199,7 +199,7 @@ class MyRecordsDialog(QDialog):
         self.restore_button = self._button(tr("復元"), tr("選んだ削除済みの記録を元に戻す"), lambda: self.restore())
         self.alert_button = self._button(tr("通報に追加"), tr("選んだ記録を通報文に追加"), lambda: self.add_to_alerts())
         self.event_button = self._button(tr("イベントに追加"), tr("選んだ記録を対応中のイベントに追加"), lambda: self.add_to_event())
-        self.catalog_button = self._button(tr("画像カタログで表示"), tr("選んだ記録の画像だけを画像カタログの一覧に表示（地図で範囲を見比べてから開ける）"),
+        self.catalog_button = self._button(tr("画像カタログで表示"), tr("選んだ記録の画像だけを画像カタログの一覧に表示（開く前に地図で範囲を比較可能）"),
                                            lambda: self.show_in_catalog())
         for b in (self.open_button, self.image_button, self.bulk_button, self.remove_button, self.restore_button, self.alert_button,
                   self.event_button, self.catalog_button):
@@ -555,7 +555,7 @@ class MyRecordsDialog(QDialog):
             return
         o = self._row_records[row][0]
         if o.deleted_at is not None:
-            self._say(self.tr("削除済みの記録（「復元」で復元できる）"))
+            self._say(self.tr("削除済みの記録（「復元」で復元可能）"))
             return
         self._with_book([o.id], lambda found: self._open_record(found[0]), self.tr("表示"))
 
@@ -609,7 +609,7 @@ class MyRecordsDialog(QDialog):
         ids = list(dict.fromkeys(o.image_id for o in records if o.image_id))
         catalog = self.dock.catalog() if self.dock.catalog is not None else None
         if not ids or catalog is None:
-            self._say(self.tr("画像カタログは使用できない") if ids else "")
+            self._say(self.tr("画像カタログは使用不可") if ids else "")
             return
         catalog.show()
         catalog.raise_()

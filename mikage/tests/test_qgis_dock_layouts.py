@@ -152,7 +152,7 @@ def test_a_broken_file_s_layouts_are_cleaned_before_use(plugin, tmp_path):
         " 壊れた ": {"groups": [{"area": "middle", "docks": [{"name": "SatObsObservations"}, "x", {"name": 3}], "size": ["a", 1]},
                                "not a group"],
                     "floating": [{"name": "SatObsRequests", "geometry": [1, 2, "x", 4]}, 5]},
-        "空でない": "not a layout"}}), encoding="utf-8")
+        "空以外": "not a layout"}}), encoding="utf-8")
     assert menu.store.import_file(str(path)) == ["壊れた"]
     layout = menu.store.saved()["壊れた"]
     assert layout["groups"] == [{"area": "right", "docks": [{"name": "SatObsObservations", "visible": True}],

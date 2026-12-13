@@ -320,7 +320,7 @@ def load_jsonc(text: str) -> Any:
     try:
         return json.loads(strip_jsonc(text))
     except json.JSONDecodeError as error:
-        raise JsoncError(f"JSON として読めない（{error.lineno} 行 {error.colno} 列: {error.msg}）") from error
+        raise JsoncError(f"JSON として読み込み不可（{error.lineno} 行 {error.colno} 列: {error.msg}）") from error
 
 
 def _flag(key: str, default: bool) -> Callable[[Any, list[str]], bool]:
@@ -570,7 +570,7 @@ def read_config_file(path: str) -> tuple[PluginConfig, list[str]]:
         with open(path, encoding="utf-8-sig") as f:
             text = f.read()
     except OSError as error:
-        return PluginConfig(), [errors.tagged(f"設定ファイルを読めない（{error.strerror or error}）", errors.os_code(error))]
+        return PluginConfig(), [errors.tagged(f"設定ファイルは読み込み不可（{error.strerror or error}）", errors.os_code(error))]
     except UnicodeDecodeError:
-        return PluginConfig(), [errors.tagged("設定ファイルの文字コードを読めない（UTF-8 で保存）", "E702")]
+        return PluginConfig(), [errors.tagged("設定ファイルの文字コードは読み込み不可（UTF-8 で保存）", "E702")]
     return parse_config_text(text)

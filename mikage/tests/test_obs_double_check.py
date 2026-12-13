@@ -87,7 +87,7 @@ def test_who_is_reviewed_is_read_from_the_teams_table():
     fake = FakeEsri()
     _teams_table(fake, with_column=False, rows=[{"GROUP_NAME": "第1班", "MEMBERS": "田中"}])
     dc = double_check_of(EsriClient(fake), [_store()])
-    assert dc.teams is None and dc.reviews("田中") and "DOUBLE_CHECK がない" in dc.note
+    assert dc.teams is None and dc.reviews("田中") and "DOUBLE_CHECK なし" in dc.note
     # With it: the teams decide.
     fake = FakeEsri()
     _teams_table(fake, rows=[{"GROUP_NAME": "第1班", "MEMBERS": "田中", "DOUBLE_CHECK": 1}, {"GROUP_NAME": "第2班", "MEMBERS": "鈴木"}])
@@ -95,7 +95,7 @@ def test_who_is_reviewed_is_read_from_the_teams_table():
     assert (dc.by("田中"), dc.by("鈴木"), dc.reviews("鈴木"), dc.note) == ("第1班", "", False, "")
     # Not read (the server away): everyone, the safe side.
     dc = double_check_of(EsriClient(FakeEsri()), [_store()])
-    assert dc.teams is None and dc.reviews("鈴木") and "読めない" in dc.note
+    assert dc.teams is None and dc.reviews("鈴木") and "読み込み不可" in dc.note
 
 
 @pytest.fixture

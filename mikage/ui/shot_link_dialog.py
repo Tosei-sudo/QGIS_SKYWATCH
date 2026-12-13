@@ -237,7 +237,7 @@ class ShotLinkDialog(QDialog):
             except EsriError as error:
                 # The rows alone still make the shots (their own areas).
                 shots = []
-                notes.append(f"撮像の範囲を読めず、依頼の範囲で表示（{error}）")
+                notes.append(f"撮像の範囲は読み込み不可、依頼の範囲で表示（{error}）")
             requests = repo.requests_of([r.request_id for r in rows if r.result == "採用"], task.isCanceled)
             return day, rows, shots, requests, notes
 
@@ -338,7 +338,7 @@ class ShotLinkDialog(QDialog):
             self.status.setText(self.tr("画像カタログが未設定（管理者に連絡: imageCatalogs）［E703］"))
             return
         if not unit.rings:
-            self.status.setText(self.tr("このショットには範囲がないため、画像を探せない"))
+            self.status.setText(self.tr("このショットには範囲がないため、画像は検索不可"))
             return
         repo = dock.repository()
         catalog_token = None
@@ -368,7 +368,7 @@ class ShotLinkDialog(QDialog):
                 self._shot_changed()
 
         def failed(message):
-            self.status.setText(self.tr("画像を探せず: {m}").format(m=message))
+            self.status.setText(self.tr("画像は検索不可: {m}").format(m=message))
             self._finished()
 
         self.task = run_task(self.tr("画像カタログの検索"), work, done, failed)
@@ -389,7 +389,7 @@ class ShotLinkDialog(QDialog):
             if not c.matches:
                 for item in items:
                     item.setForeground(QBrush(QColor("#9ca3af")))
-                items[1].setToolTip(self.tr("依頼の衛星ではない"))
+                items[1].setToolTip(self.tr("依頼の衛星以外"))
             if mine:
                 items[4].setForeground(QBrush(QColor(COLORS["撮像済み"])))
             self.image_model.appendRow(items)
@@ -467,7 +467,7 @@ class ShotLinkDialog(QDialog):
         if image.used_by:
             notes.append(self.tr("この画像は {w} とも紐付け済み").format(w=link_text(image.used_by)))
         if not image.matches:
-            notes.append(self.tr("この画像の衛星（{s}）は依頼の衛星ではない").format(s=image.sensor or "?"))
+            notes.append(self.tr("この画像の衛星（{s}）は依頼の衛星以外").format(s=image.sensor or "?"))
         if notes and not ask_no(self, self.tr("画像とショットの紐付け"),
                                 "\n".join(notes) + "\n\n" + self.tr("画像 {i} をこのショットに紐付け").format(i=image.image_id), yes=self.tr("紐付け")):
             return

@@ -171,7 +171,7 @@ class GradesDialog(QDialog):
             for i, c in enumerate(table.columns):
                 cell = table.cell(person, c.key)
                 if cell is None:
-                    item = _cell("—", GREY, NONE_BG, tip=self.tr("まだ解いていない"))
+                    item = _cell("—", GREY, NONE_BG, tip=self.tr("未回答"))
                 else:
                     when = (cell.finished or "")[:16].replace("T", " ")
                     tip = self.tr("{s} 点・{p}（{n} 回・{t}・{w}）").format(

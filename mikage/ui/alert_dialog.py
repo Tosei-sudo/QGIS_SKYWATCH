@@ -290,7 +290,7 @@ class AlertDialog(QDialog):
         # what the conditions look at goes in 「抽出」's tooltip.
         tip = self.tr("通報の条件と通報済みの記録を読み、条件に合う記録を抽出")
         if s is None:
-            self.note.setText(self.tr("通報の設定がない（管理者に連絡: alertReports）"))
+            self.note.setText(self.tr("通報の設定なし（管理者に連絡: alertReports）"))
         else:
             uses = [w for w, on in ((self.tr("ジオフェンス"), s.geofences), (self.tr("地名"), s.named_areas), (self.tr("国"), s.countries)) if on]
             if uses:
@@ -345,7 +345,7 @@ class AlertDialog(QDialog):
     def _open_change(self, change_id: str, building_id: str = "") -> None:
         opener = self.dock.open_building_change
         if opener is None:
-            self._say(self.tr("建物の状態の変化（{i}）: 建物ドックを使用できない").format(i=building_id or change_id))
+            self._say(self.tr("建物の状態の変化（{i}）: 建物ドックは使用不可").format(i=building_id or change_id))
             return
         opener(change_id, building_id)
 
@@ -738,7 +738,7 @@ class AlertDialog(QDialog):
                 audit.record("export", "alert-text", path, count=len(items), file=path)
                 said.append(self.tr("ファイル {p}").format(p=path))
                 if replaced:
-                    said.append(self.tr("{enc} で書けない文字を ? に置き換え").format(enc=fmt.file.encoding))
+                    said.append(self.tr("{enc} で書き込み不可の文字を ? に置き換え").format(enc=fmt.file.encoding))
             except (OSError, ValueError) as error:
                 reason, detail = errors.describe(error)
                 said.append(self.tr("ファイルの書き込みに失敗: {e}").format(e=reason))

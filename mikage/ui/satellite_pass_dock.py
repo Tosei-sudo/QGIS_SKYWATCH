@@ -314,7 +314,7 @@ class SatellitePassDock(PluginDock):
         self.status.setWordWrap(True)
         self.body.addWidget(self.status)
         self.model = QStandardItemModel(0, 5)
-        self.model.setHorizontalHeaderLabels([self.tr("衛星"), self.tr("位置"), self.tr("高度"), self.tr("軌道"), self.tr("撮像できる範囲")])
+        self.model.setHorizontalHeaderLabels([self.tr("衛星"), self.tr("位置"), self.tr("高度"), self.tr("軌道"), self.tr("撮像可能な範囲")])
         self.table = QTableView()
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -329,7 +329,7 @@ class SatellitePassDock(PluginDock):
         self.table_columns = column_menus("satellite-passes", self.table, self)
         buttons = QHBoxLayout()
         self.layer_button = QPushButton(self.tr("レイヤーとして追加"))
-        self.layer_button.setToolTip(self.tr("軌跡と撮像できる範囲をレイヤーとして追加"))
+        self.layer_button.setToolTip(self.tr("軌跡と撮像可能な範囲をレイヤーとして追加"))
         self.layer_button.clicked.connect(self.add_layer)
         self.zoom_button = QPushButton(self.tr("範囲へ移動"))
         self.zoom_button.clicked.connect(lambda: self.zoom_to())
@@ -380,7 +380,7 @@ class SatellitePassDock(PluginDock):
         """The words of 日照条件 for the kinds in use (光学 only in daylight; SAR・IR always)."""
         for i, sun in ((1, 10), (2, 0)):
             self.daylight.setItemText(i, self.tr("{k}衛星は日中のみ（太陽高度 {s}° 以上）").format(k=daylight_names(), s=sun))
-        self.daylight.setToolTip(self.tr("{k}衛星の撮像できる範囲を、衛星直下の太陽高度がこの値以上の所だけに限定。"
+        self.daylight.setToolTip(self.tr("{k}衛星の撮像可能な範囲を、衛星直下の太陽高度がこの値以上の所だけに限定。"
                                          "衛星カタログに太陽高度の下限がある衛星はその値（{a} は常に表示）")
                                  .format(k=daylight_names(), a=always_names()))
 
@@ -518,7 +518,7 @@ class SatellitePassDock(PluginDock):
         chosen = [(l.key, l.sat) for l in self.tree.items() if l.checked]
         period = self.period()
         if not self.tree.items():
-            return self._show([], self.tr("衛星なし。「詳細」で TLE を貼り付けると追加できる"), None)
+            return self._show([], self.tr("衛星なし。「詳細」で TLE を貼り付けると追加可能"), None)
         if not chosen:
             return self._show([], self.tr("表示する衛星を選択（複数可）"), None)
         if isinstance(period, str):
@@ -550,7 +550,7 @@ class SatellitePassDock(PluginDock):
                 when = self.tr("{t} 前後 {m} 分").format(t=local_text(period["at"]), m=round((period["end"] - period["at"]) / 60000))
             else:
                 when = f"{local_text(period['start'])} 〜 {local_text(period['end'])}"
-            text = self.tr("{n} 機の軌跡と撮像できる範囲（{when}）").format(n=len(tracks), when=when) + period["note"]
+            text = self.tr("{n} 機の軌跡と撮像可能な範囲（{when}）").format(n=len(tracks), when=when) + period["note"]
             if failed:
                 text += self.tr("。軌道を計算できなかった衛星: {list}").format(list="、".join(failed))
             self._show(tracks, text, period["at"])
@@ -590,7 +590,7 @@ class SatellitePassDock(PluginDock):
         reach = map_reach(crs)
         if reach is None or all(reach.contains(QgsGeometry.fromRect(box)) for box in self.overlay.extents.values()):
             return ""
-        return self.tr("。地図の投影法（{crs}）で描けるのは中央の経線から ±{deg}° まで（全体は WGS 84 などで）").format(
+        return self.tr("。地図の投影法（{crs}）で描画可能なのは中央の経線から ±{deg}° まで（全体は WGS 84 などで）").format(
             crs=crs_name(crs), deg=round(LOCAL_REACH))
 
     def zoom_to(self, row: Optional[int] = None) -> None:
@@ -602,7 +602,7 @@ class SatellitePassDock(PluginDock):
         box = box.buffered(max(box.width(), box.height()) * 0.05 + 0.01)
         if not fit_map(self.canvas, box):
             crs = self.canvas.mapSettings().destinationCrs()
-            self.status.setText(self.tr("地図の投影法（{crs}）では表示できない範囲。WGS 84 などに切り替えると表示").format(crs=crs_name(crs)))
+            self.status.setText(self.tr("地図の投影法（{crs}）では表示不可の範囲。WGS 84 などに切り替えると表示").format(crs=crs_name(crs)))
             return
         self.canvas.refresh()
 
@@ -623,7 +623,7 @@ class SatellitePassDock(PluginDock):
         project = QgsProject.instance()
         group = project.layerTreeRoot().insertGroup(top_index(project.layerTreeRoot()), title)
         made = []
-        for name, features, geometry in ((self.tr("撮像できる範囲"), areas, "MultiPolygon"), (self.tr("地上軌跡"), lines, "MultiLineString")):
+        for name, features, geometry in ((self.tr("撮像可能な範囲"), areas, "MultiPolygon"), (self.tr("地上軌跡"), lines, "MultiLineString")):
             layer = memory_layer(PlanLayer(name, fields, features), name, geometry, clip_to=crs)
             categories = []
             for label, color in colors.items():

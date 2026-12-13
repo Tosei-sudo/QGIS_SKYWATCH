@@ -477,7 +477,7 @@ class _EsriLayer:
             types = info.field_types
             for name in self.required:
                 if name not in types:
-                    raise EsriError(f"{self.label}に必要な項目がない（管理者に連絡: {name}）", code="E704")
+                    raise EsriError(f"{self.label}に必要な項目なし（管理者に連絡: {name}）", code="E704")
             self._types, self._oid = types, info.object_id_field
         return self._types, self._oid
 
@@ -586,7 +586,7 @@ class _EsriParts:
             if unread:
                 self.read(unread)
         except EsriError as error:
-            raise PartsError(f"可動部の表を読めない（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
+            raise PartsError(f"可動部の表は読み込み不可（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
         adds: list[tuple[str, str, dict, dict]] = []
         updates: list[tuple[str, str, dict, dict]] = []
         deletes: list[tuple[str, str, int]] = []
@@ -613,7 +613,7 @@ class _EsriParts:
             for rid in {x[0] for x in (*adds, *updates, *deletes)}:
                 self.rows.pop(rid, None)
                 self.extra.pop(rid, None)
-            raise PartsError(f"可動部を保存できない（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
+            raise PartsError(f"可動部は保存不可（記録は保存）: {_plain(error)}", code="E305", detail=getattr(error, "detail", "")) from error
         failed: list[str] = []
         for (rid, key, object_id), r in zip(deletes, result.delete_results):
             if r.get("success"):
@@ -738,7 +738,7 @@ class EsriReviewStore:
             if not answer.get("success"):
                 failed.append((answer.get("error") or {}).get("description") or "更新失敗")
         if failed:
-            raise EsriError(f"{self.label}に {len(failed)} 件を保存できない", code="E305", detail=failed[0])
+            raise EsriError(f"{self.label}に {len(failed)} 件は保存不可", code="E305", detail=failed[0])
 
     def take(self, review_id: str, reviewer: str, now: float, self_review: bool = False):
         """
@@ -803,7 +803,7 @@ class EsriObservationStore:
             read = self.parts.read(records)
         except EsriError as error:
             self.parts_unread |= {o.id for o in records}
-            self.parts_problem = f"可動部の表を読めない: {_plain(error)}"
+            self.parts_problem = f"可動部の表は読み込み不可: {_plain(error)}"
             return records
         self.parts_unread -= set(read)
         self.parts_problem = ""
@@ -824,7 +824,7 @@ class EsriObservationStore:
         }
         if o.unseen and f["unseen"] not in types:
             # Without it the record would read back as 在 (PRESENT empty): not saved.
-            raise EsriError(f"{self.label}では「不可」を保存できない（管理者に連絡: {f['unseen']}）", code="E704")
+            raise EsriError(f"{self.label}では「不可」は保存不可（管理者に連絡: {f['unseen']}）", code="E704")
         attributes = {name: fit_value(v, types[name]) for name, v in values.items() if name in types}
         if o.id in self.oids:
             attributes[oid] = self.oids[o.id]
@@ -1314,7 +1314,7 @@ class EsriAreaStore:
         }
         if a.unseen and f["unseen"] not in types:
             # Without it the area would read back as nothing (no reason, no AI result): not saved.
-            raise EsriError(f"{self.label}では不可範囲を保存できない（管理者に連絡: {f['unseen']}）", code="E704")
+            raise EsriError(f"{self.label}では不可範囲は保存不可（管理者に連絡: {f['unseen']}）", code="E704")
         attributes = {name: fit_value(v, types[name]) for name, v in values.items() if name in types}
         if a.id in self.oids:
             attributes[oid] = self.oids[a.id]
@@ -1895,7 +1895,7 @@ class EsriTaxonomyStore:
         types, oid = self._layer.ready()
         f = self.config.fields
         if f["specs"] not in types:
-            raise EsriError(f"分類の表に必要な項目がない（管理者に連絡: {f['specs']}）", code="E704")
+            raise EsriError(f"分類の表に必要な項目なし（管理者に連絡: {f['specs']}）", code="E704")
         row_oid = self._fields_row[0]
         row = {"attributes": {f["path"]: FIELDS_ROW, f["specs"]: json.dumps([x.to_json() for x in fields], ensure_ascii=False, separators=(",", ":")),
                               **({oid: row_oid} if row_oid is not None else {})}}

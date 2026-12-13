@@ -98,9 +98,9 @@ def receiver_settings_of(value: Any, problems: list[str]) -> ReceiverSettings:
             for o in v:
                 pattern = origin_pattern(o)
                 if pattern is None:
-                    problems.append(f"shapeReceiver.origins の「{o}」は送信元（https://host、chrome-extension://ID など）として読めない")
+                    problems.append(f"shapeReceiver.origins の「{o}」は送信元（https://host、chrome-extension://ID など）として読み込み不可")
                 elif pattern in ("*", "http://*", "https://*"):
-                    problems.append(f"shapeReceiver.origins に「{o}」は指定できない（どのサイトからでも図形を受け取ることになる）")
+                    problems.append(f"shapeReceiver.origins に「{o}」は指定不可（どのサイトからでも図形を受け取ることになる）")
                 else:
                     kept.append(pattern)
             origins = tuple(kept)
@@ -171,16 +171,16 @@ def parse_request(data: bytes) -> Optional[Request]:
     lines = head.split("\r\n")
     m = re.fullmatch(r"([A-Z]{1,10}) (\S{1,8000}) HTTP/1\.[01]", lines[0])
     if not m:
-        raise HttpError(400, "要求行として読めない")
+        raise HttpError(400, "要求行として読み込み不可")
     method, target = m.groups()
     headers: dict[str, str] = {}
     for line in lines[1:]:
         if not line or line[0] in " \t" or ":" not in line:
-            raise HttpError(400, "ヘッダーとして読めない")
+            raise HttpError(400, "ヘッダーとして読み込み不可")
         name, value = line.split(":", 1)
         name = name.strip().lower()
         if not re.fullmatch(r"[a-z0-9!#$%&'*+.^_`|~-]+", name):
-            raise HttpError(400, "ヘッダー名として読めない")
+            raise HttpError(400, "ヘッダー名として読み込み不可")
         if name in headers and name in ("host", "content-length", "origin", "content-type", "transfer-encoding"):
             raise HttpError(400, f"{name} が重複")
         headers[name] = value.strip()
@@ -189,7 +189,7 @@ def parse_request(data: bytes) -> Optional[Request]:
     length = 0
     if "content-length" in headers:
         if not re.fullmatch(r"\d{1,10}", headers["content-length"]):
-            raise HttpError(400, "Content-Length が数でない")
+            raise HttpError(400, "Content-Length が数以外")
         length = int(headers["content-length"])
     elif method == "POST":
         raise HttpError(411, "Content-Length なし")
@@ -297,7 +297,7 @@ def handle(request: Request, settings: ReceiverSettings, show: Show) -> Response
     wants_page = request.method == "GET" and request.headers.get("sec-fetch-dest") == "document"
     try:
         if not host_ok(request, settings.port):
-            raise HttpError(403, "Host が 127.0.0.1 / localhost でない")
+            raise HttpError(403, "Host が 127.0.0.1 / localhost 以外")
         sender = sender_of(request, settings)
     except HttpError as error:
         if wants_page:
@@ -327,7 +327,7 @@ def handle(request: Request, settings: ReceiverSettings, show: Show) -> Response
         else:
             raise HttpError(405, "GET か POST で")
         if not has_shapes(params):
-            raise HttpError(400, "図形がない（geom・line・polygon・geojson のどれかを）")
+            raise HttpError(400, "図形なし（geom・line・polygon・geojson のどれかを）")
     except LinkError as error:
         return _answer(wants_page, 400, {"app": APP, "ok": False, "error": str(error)}, sender)
     except HttpError as error:
@@ -338,7 +338,7 @@ def handle(request: Request, settings: ReceiverSettings, show: Show) -> Response
         return _answer(wants_page, 500, {"app": APP, "ok": False, "error": f"図形の表示に失敗: {error}"}, sender)
     value = {"app": APP, "ok": count > 0, "count": count, "layer": layer, "errors": errors}
     if not count:
-        value["error"] = "読める図形なし" + (f"（{' / '.join(errors[:5])}）" if errors else "")
+        value["error"] = "読み込み可能な図形なし" + (f"（{' / '.join(errors[:5])}）" if errors else "")
     return _answer(wants_page, 200 if count else 422, value, sender)
 
 
@@ -363,7 +363,7 @@ def params_of_body(request: Request) -> list:
         try:
             value = json.loads(text)
         except (ValueError, RecursionError) as error:
-            raise HttpError(400, "JSON として読めない") from error
+            raise HttpError(400, "JSON として読み込み不可") from error
         return params_of_json(value)
     if kind in ("", "application/x-www-form-urlencoded", "text/plain"):
         return params_of_query(text.strip())

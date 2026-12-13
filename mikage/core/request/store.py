@@ -143,7 +143,7 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         return None
     url = value.get("url")
     if not isinstance(url, str) or not _FEATURE_LAYER.search(url.split("?", 1)[0]):
-        problems.append(f"{at} の url は編集できる …/FeatureServer/0 のようなレイヤーの URL で指定")
+        problems.append(f"{at} の url は編集可能 …/FeatureServer/0 のようなレイヤーの URL で指定")
         return None
     history = value.get("history")
     if history is not None and (not isinstance(history, str) or not _FEATURE_LAYER.search(history.split("?", 1)[0])):
@@ -335,7 +335,7 @@ def _layer(client: EsriClient, url: str, token: Optional[str], label: str, neede
     names = set(info.field_types)
     missing = [n for n in needed if n not in names]
     if missing:
-        raise EsriError(f"{label}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{label}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return names, info.object_id_field
 
 
@@ -537,7 +537,7 @@ def _clock_missing(store: RequestStoreConfig, req: ImagingRequest, names: set) -
     missing = _clock_names_missing(store, names)
     if req.window is None or not missing:
         return None
-    return EsriError(f"{store.label}に時間帯の時刻の項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+    return EsriError(f"{store.label}に時間帯の時刻の項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _save_online(client: EsriClient, store: RequestStoreConfig, token: Optional[str], req: ImagingRequest, now: float,
@@ -674,7 +674,7 @@ def _send_requests(client: EsriClient, store: RequestStoreConfig, token: Optiona
             sent.left, sent.canceled = chunk + rest, True
             break
         if down():
-            sent.left, sent.stop = chunk + rest, UnreachableError(f"{store.label} に届かず")
+            sent.left, sent.stop = chunk + rest, UnreachableError(f"{store.label} に接続不可")
             break
         try:
             found = client.find(store.url, f["id"], [r.id for r in chunk], token, out_fields=out_fields)
@@ -688,7 +688,7 @@ def _send_requests(client: EsriClient, store: RequestStoreConfig, token: Optiona
             continue
         if down():
             # Read from the cache: kept to send later (as save_request keeps one).
-            sent.left, sent.stop = chunk + rest, UnreachableError(f"{store.label} に届かず")
+            sent.left, sent.stop = chunk + rest, UnreachableError(f"{store.label} に接続不可")
             break
         ready: list = []
         for req in chunk:
@@ -1430,7 +1430,7 @@ def update_shots(client: EsriClient, store: RequestStoreConfig, token: Optional[
     names, oid = _shot_layer(client, store, token)
     missing = sorted({sf[k] for _, values in changes for k in values if sf[k] not in names})
     if missing:
-        raise EsriError(f"{store.label}の撮像の範囲に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{store.label}の撮像の範囲に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     updates = [{"attributes": {oid: o, **{sf[k]: v for k, v in values.items()}}} for o, values in changes]
     return _batches(lambda batch: client.apply_edits(store.shots, updates=batch, token=token), updates,
                     lambda r: r.update_results, "撮像の範囲の更新")

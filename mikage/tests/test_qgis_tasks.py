@@ -259,7 +259,7 @@ def test_a_request_that_takes_too_long_gives_up(silent_server, monkeypatch):
     monkeypatch.setattr(network, "_time_limit_ms", lambda url: 300)
     begun = time.monotonic()
     kind, message = in_task(lambda: get_bytes(url + "?token=secret"))
-    assert kind == "failed" and message == "サーバーの応答がない（時間切れ）［E102］"
+    assert kind == "failed" and message == "サーバーの応答なし（時間切れ）［E102］"
     assert time.monotonic() - begun < 5
     # Its thread ends at once (the event loop QGIS waited in was quit), and is let go.
     assert wait_for(lambda: all(e.wait(0) for e in network._ending), 5000)
@@ -267,7 +267,7 @@ def test_a_request_that_takes_too_long_gives_up(silent_server, monkeypatch):
 
 def test_an_authentication_that_cannot_be_used_is_told(http):
     kind, message = in_task(lambda: get_bytes(http + "/ok", "nosuchcfg"))
-    assert (kind, message) == ("failed", "サインインの設定を使用できない［E204］")
+    assert (kind, message) == ("failed", "サインインの設定は使用不可［E204］")
 
 
 def test_tasks_wait_while_qgis_starts():

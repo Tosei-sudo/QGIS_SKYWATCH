@@ -25,7 +25,7 @@ class RecordsPart:
         living_records = len(book.living())
         gone = len(book.records) - living_records
         areas = len(book.areas)
-        text = self.tr("{store} の記録を完全に消去（復元できない）\n\n記録 {n} 件（うち削除済み {d} 件）、不可範囲・誤検出 {a} 件"
+        text = self.tr("{store} の記録を完全に消去（復元不可）\n\n記録 {n} 件（うち削除済み {d} 件）、不可範囲・誤検出 {a} 件"
                        "\n分類体系と参考写真は残る").format(store=book.label, n=len(book.records), d=gone, a=areas)
         box = QMessageBox(QMessageBox.Icon.Warning, self.tr("この PC の記録の消去"), text, parent=self)
         everything = box.addButton(self.tr("すべて消去"), QMessageBox.ButtonRole.DestructiveRole)
@@ -358,7 +358,7 @@ class RecordsPart:
         self._center(o)
         if entry is None:
             if not quiet:
-                self.say(self.tr("画像 {n} はまだ開いていない。ダブルクリックで開いて記録を編集").format(n=o.image_name or o.image_id))
+                self.say(self.tr("画像 {n} は未表示。ダブルクリックで開いて記録を編集").format(n=o.image_name or o.image_id))
             return False
         return True
 

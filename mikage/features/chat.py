@@ -243,13 +243,13 @@ class Chat(Feature):
         key = reading.operation.key
         if key == "openScreen":
             if not self.host.run_menu_entry(reading.screen, via="COMMAND"):
-                raise RuntimeError(tr("「{s}」を開けない").format(s=reading.screen))
+                raise RuntimeError(tr("「{s}」の読み込みに失敗").format(s=reading.screen))
             return tr("{s} を開いた").format(s=reading.screen)
         run = self.host.text_operations().get(key)
         feature = reading.operation.feature
         if run is None or (feature and not self.host.allows(tr(feature))):
             # (A card stays in the chat: pressed after the roles in use changed, the operation is as those allow now.)
-            raise RuntimeError(errors.tagged(tr("{o} は現在使用できない（組織の設定・担当）").format(o=reading.operation.title), "E206"))
+            raise RuntimeError(errors.tagged(tr("{o} は現在使用不可（組織の設定・担当）").format(o=reading.operation.title), "E206"))
         if "sensors" in reading.operation.slots:
             reading.catalog_sensors = self._catalog_sensors(reading.sensors)
         return run(reading, place)
@@ -264,7 +264,7 @@ class Chat(Feature):
         """
         port = self.ports.catalog()
         if port is None or not self.context.config.image_catalogs or not self.host.allows(tr("画像カタログ")):
-            done(None, tr("画像カタログを使用できない（設定ファイルに imageCatalogs がない、または担当）"))
+            done(None, tr("画像カタログは使用不可（設定ファイルに imageCatalogs なし、または担当）"))
             return
         catalogs = port.catalogs()
         catalogs = named_catalogs(reading.text, catalogs) or catalogs
@@ -281,9 +281,9 @@ class Chat(Feature):
                 picked[id(catalog)] = list(pick.sensors)
                 return list(pick.sensors)
             if any(w in KINDS for w in pick.missing) and not pick.listed:
-                return tr("センサーの一覧が読めず、{k}で探せない（衛星・種別を消すか、衛星の名前で）").format(
+                return tr("センサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消すか、衛星の名前で）").format(
                     k="・".join(w for w in pick.missing if w in KINDS))
-            return tr("「{w}」に当たるセンサーがない（衛星・種別を直すか消す）").format(w="、".join(words))
+            return tr("「{w}」に当たるセンサーなし（衛星・種別を直すか消す）").format(w="、".join(words))
 
         first, last = reading.period or (None, None)
         where = place.label if place is not None else tr("地図の表示範囲")
@@ -294,7 +294,7 @@ class Chat(Feature):
             if not parts or all(p.problem for p in parts):
                 several = len(parts) > 1
                 done(None, "／".join(f"「{p.label}」: {p.problem}" if several else p.problem for p in parts)
-                     or tr("検索できる画像カタログがない"))
+                     or tr("検索可能な画像カタログなし"))
                 return
             # (A group's versions come as their entry: core/catalog/cross.py.)
             reading.catalog_sensors = list(dict.fromkeys(x for c, *_ in results for one in getattr(c, "catalogs", [c])
@@ -352,14 +352,14 @@ class Chat(Feature):
         """The first record in 観測記録's form (read first when the store is shared)."""
         port = self.observations_if_allowed()()
         if port is None or not ids:
-            return tr("観測記録を使用できない（担当・設定）") if ids else ""
+            return tr("観測記録は使用不可（担当・設定）") if ids else ""
         first = ids[0]
 
         def show() -> None:
             book = port.book
             o = book.record(first) if book is not None else None
             if o is None:
-                self.iface.statusBarIface().showMessage(tr("観測記録に記録ID「{i}」がない").format(i=first), 8000)
+                self.iface.statusBarIface().showMessage(tr("観測記録に記録ID「{i}」なし").format(i=first), 8000)
                 return
             port.show()
             port.raise_()
@@ -377,7 +377,7 @@ class Chat(Feature):
             return []
         if not pick.sensors:
             if any(w in KINDS for w in pick.missing) and not pick.listed:
-                raise RuntimeError(tr("画像カタログのセンサーの一覧が読めず、{k}で探せない（衛星・種別を消すか、衛星の名前で）")
+                raise RuntimeError(tr("画像カタログのセンサーの一覧が読み込み不可、{k}で検索不可（衛星・種別を消すか、衛星の名前で）")
                                    .format(k="・".join(w for w in pick.missing if w in KINDS)))
-            raise RuntimeError(tr("「{w}」に当たるセンサーが画像カタログにない（衛星・種別を直すか消す）").format(w="、".join(words)))
+            raise RuntimeError(tr("「{w}」に当たるセンサーが画像カタログになし（衛星・種別を直すか消す）").format(w="、".join(words)))
         return pick.sensors

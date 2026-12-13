@@ -84,7 +84,7 @@ class TablePart:
                 # Confirmed and listed at once, the server not answered yet (a slow server: sent behind the screen).
                 item.setBackground(QColor(SENDING_ROW))
                 item.setForeground(QColor("#075985"))
-                item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま記録を続けられる）"))
+                item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま記録を継続可能）"))
             elif waiting:
                 # Not the local store: saved offline, on its way to this store's server.
                 item.setBackground(QColor(WAITING_ROW))
@@ -286,7 +286,7 @@ class TablePart:
         first = records[0]
         fields = [
             BulkField("kind", self.tr("種別"), words=self.kinds_model.stringList(), value=first.kind,
-                      tip=self.tr("「大分類 > 種別 > 級」の形（下のボタンで分類体系から選べる）"), taxonomy=book.taxonomy()),
+                      tip=self.tr("「大分類 > 種別 > 級」の形（下のボタンで分類体系から選択可能）"), taxonomy=book.taxonomy()),
             BulkField("activity", self.tr("活動"), words=book.activity_words(first.kind), value=first.activity,
                       tip=self.tr("消失の記録は活動なしのまま")),
             BulkField("confidence", self.tr("確度"), choices=["", *(c.label for c in book.confidences())], value=first.confidence),
@@ -338,7 +338,7 @@ class TablePart:
             read_quantity(text)
             return ""
         except ValueError:
-            return self.tr("数量は 1 以上の整数で入力（「{text}」は読めない）").format(text=text.strip())
+            return self.tr("数量は 1 以上の整数で入力（「{text}」は読み込み不可）").format(text=text.strip())
 
     def _small(self, *buttons: tuple) -> list[RowButton]:
         """A row's buttons (text, tip, slot, and for a toggle like 「流れ」 whether it is pressed), painted in its last cell."""

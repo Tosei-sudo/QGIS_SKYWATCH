@@ -426,7 +426,7 @@ def test_the_form_line_counts_the_passes_ahead():
     assert form_span(long, now) == (first, first + FORM_DAYS * 86400000, False)
     # No satellite can take it as written, or no pass over it: red.
     fine = replace(req, kind="SAR")
-    assert form_text(fine, find_passes([fine], *span[:2], [A, B], now), [A, B], span) == ("撮像機会なし（この条件で撮れる衛星なし）", True)
+    assert form_text(fine, find_passes([fine], *span[:2], [A, B], now), [A, B], span) == ("撮像機会なし（この条件で撮像可能な衛星なし）", True)
     empty = Passes(known=frozenset({0, 1}), ops={"R1": []})
     assert form_text(req, empty, [A, B], span) == (f"撮像機会なし（{(DAY + timedelta(days=3)).month}/{(DAY + timedelta(days=3)).day} まで、"
                                                    "範囲の上を通るパスなし）", True)

@@ -602,7 +602,7 @@ def _need(types: dict, source) -> None:
 
     missing = [source.fields[r] for r in NEEDED if source.fields[r] not in types]
     if missing:
-        raise EsriError(f"幾何補正の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"幾何補正の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def load_fixes(client, source, image_ids: Sequence[str], token: Optional[str] = None,

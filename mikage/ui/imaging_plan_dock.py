@@ -204,7 +204,7 @@ class ImagingPlanDock(
         self.min_sun.setDecimals(1)
         self.min_sun.setValue(10)
         self.min_sun.setSuffix("°")
-        self.min_sun.setToolTip(self.tr("日中のみ撮る衛星が撮れる、対象の場所の太陽高度の下限。"
+        self.min_sun.setToolTip(self.tr("日中のみ撮る衛星が撮像可能、対象の場所の太陽高度の下限。"
                                         "衛星カタログ・センサーモードに太陽高度の下限がある衛星はその値を使う"))
         options.addRow(self.tr("太陽高度（以上）"), self.min_sun)
         self.min_incidence = self._angle(self.tr("下限"))
@@ -294,9 +294,9 @@ class ImagingPlanDock(
         self.paste_gap.setToolTip(self.tr("1 回撮像してから次に撮像できるまでの時間。0 は制約なし"))
         self.paste_per_day = QSpinBox()
         self.paste_per_day.setRange(0, 1000)
-        self.paste_per_day.setToolTip(self.tr("24 時間に撮像できる回数。0 は制約なし"))
+        self.paste_per_day.setToolTip(self.tr("24 時間に撮像可能な回数。0 は制約なし"))
         self.paste_lead = self._number(0, 10000, 0, self.tr(" 時間"))
-        self.paste_lead.setToolTip(self.tr("オーダーできる撮像の最短時間（何時間先から）。それより近い機会は除外。0 は制約なし"))
+        self.paste_lead.setToolTip(self.tr("オーダー可能な撮像の最短時間（何時間先から）。それより近い機会は除外。0 は制約なし"))
         self.paste_kind = kind_combo()
         for i, (text, widget) in enumerate([
             (self.tr("最大オフナディア角"), self.paste_max), (self.tr("観測幅"), self.paste_swath),
@@ -381,7 +381,7 @@ class ImagingPlanDock(
         self.first = QCheckBox(self.tr("衛星・対象ごとに最初の機会のみ"))
         self.first.toggled.connect(self.render)
         self.timeline_box = QCheckBox(self.tr("タイムライン"))
-        self.timeline_box.setToolTip(self.tr("衛星ごとの撮像を時間軸に並べて表示（薄い帯は撮像間隔で次を撮れない時間）"))
+        self.timeline_box.setToolTip(self.tr("衛星ごとの撮像を時間軸に並べて表示（薄い帯は撮像間隔で次の撮像不可の時間）"))
         self.timeline_box.toggled.connect(self.draw_timeline)
         for w in (self.view, self.goal, self.share, self.first, self.timeline_box):
             view.addWidget(w)
@@ -549,7 +549,7 @@ class ImagingPlanDock(
             self.list_sats()
             self.status.setText(self.tr(
                 "衛星カタログが未設定のため、架空のサンプル衛星 2 機（光学と SAR）で計算。"
-                "「詳細条件」で TLE を貼り付けると追加できる（管理者に連絡: satelliteCatalogs）［E703］"))
+                "「詳細条件」で TLE を貼り付けると追加可能（管理者に連絡: satelliteCatalogs）［E703］"))
         else:
             self.list_sats()
             self.status.setText("")

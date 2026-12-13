@@ -74,12 +74,12 @@ def test_a_stopped_gone_doubled_or_shapeless_area_is_not_followed_and_says_why()
     # Not moved: nothing to say even when stopped.
     assert follows([req(rings=BIGGER)], stopped) == []
     (f,) = follows([req()], {}, {"NA-000101"})
-    assert f.action == SKIP and "地名の表にない" in f.reason
+    assert f.action == SKIP and "地名の表になし" in f.reason
     two = {"NA-000101": [Area("NA-000101", "横須賀港", [BIGGER]), Area("NA-000101", "横須賀港（旧）", [RING])]}
     (f,) = follows([req()], two)
     assert f.action == SKIP and "2 件" in f.reason
     (f,) = follows([req()], {"NA-000101": [Area("NA-000101", "横須賀港", [])]})
-    assert f.action == SKIP and "形がない" in f.reason
+    assert f.action == SKIP and "形なし" in f.reason
     # Only the areas asked about.
     assert follows([req()], {}, set()) == []
 

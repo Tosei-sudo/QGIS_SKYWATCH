@@ -30,10 +30,10 @@ def test_clock():
     clock.step("ドックの作成")
     clock.step("設定ファイルの読み込み", 1.5)
     clock.read("撮像依頼", 0.75, True)
-    clock.read("イベント", 3.0, False, "接続できない")
+    clock.read("イベント", 3.0, False, "接続不可")
     times = clock.times()
     assert times["steps"] == {"プラグインの読み込み": 0.5, "ドックの作成": 0.25, "設定ファイルの読み込み": 1.5}
     assert times["total"] == 2.25
-    assert times["reads"]["イベント"] == {"seconds": 3.0, "ok": False, "message": "接続できない"}
+    assert times["reads"]["イベント"] == {"seconds": 3.0, "ok": False, "message": "接続不可"}
     assert clock.report() == ("起動 2.25 秒（プラグインの読み込み 0.50 秒、ドックの作成 0.25 秒、設定ファイルの読み込み 1.50 秒）。"
-                              "先読み: 撮像依頼 0.75 秒、イベント 3.00 秒（失敗: 接続できない）")
+                              "先読み: 撮像依頼 0.75 秒、イベント 3.00 秒（失敗: 接続不可）")

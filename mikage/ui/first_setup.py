@@ -149,7 +149,7 @@ class FirstSetupDialog(QDialog):
         self.recorder_keeper = recorder_keeper
         self.setWindowTitle(tr("最初の設定") if first else tr("担当と個人設定"))
         layout = QVBoxLayout(self)
-        intro = QLabel(tr("MIKAGE へようこそ。担当と使い方を選択\nあとでメニュー「担当と個人設定…」から変更できる") if first else
+        intro = QLabel(tr("MIKAGE へようこそ。担当と使い方を選択\nあとでメニュー「担当と個人設定…」から変更可能") if first else
                        tr("担当を変えると、メニュー・ツールバー・ドックに出る機能が変わる"))
         # (Its lines broken by hand: see the roles below.)
         layout.addWidget(intro)
@@ -199,7 +199,7 @@ class FirstSetupDialog(QDialog):
         docks_box = QGroupBox(tr("ドックの表示"))
         docks_layout = QVBoxLayout(docks_box)
         self.joined = QRadioButton(tr("メイン画面に連結（タブでまとめる）"))
-        self.floating = QRadioButton(tr("別ウィンドウで表示（ドックごとに独立したウィンドウ。別の画面にも置ける）"))
+        self.floating = QRadioButton(tr("別ウィンドウで表示（ドックごとに独立したウィンドウ。別の画面にも配置可能）"))
         group = QButtonGroup(self)
         group.addButton(self.joined)
         group.addButton(self.floating)
@@ -290,7 +290,7 @@ class FirstSetupDialog(QDialog):
             self.team_note.setText(tr("チームを読み込み中…"))
         else:
             self._team_groups = None
-            self._show_teams(tr("チームの表が未設定のため、チームは選べない"))
+            self._show_teams(tr("チームの表が未設定のため、チームは選択不可"))
 
     def _teams_read(self, groups: list) -> None:
         try:
@@ -301,7 +301,7 @@ class FirstSetupDialog(QDialog):
 
     def _teams_failed(self, message: str) -> None:
         try:
-            self._show_teams(tr("チームを読めない（今の主たるチームのまま）: {0}").format(message))
+            self._show_teams(tr("チームは読み込み不可（今の主たるチームのまま）: {0}").format(message))
         except RuntimeError:
             pass
 
@@ -318,7 +318,7 @@ class FirstSetupDialog(QDialog):
         for n in names:
             self.team.addItem(n, n)
         if chosen and not any(same(chosen, n) for n in names):
-            self.team.addItem(tr("{0}（所属していない・表にない）").format(chosen) if groups is not None else chosen, chosen)
+            self.team.addItem(tr("{0}（所属していない・表になし）").format(chosen) if groups is not None else chosen, chosen)
         self.team.setCurrentIndex(next((i for i in range(1, self.team.count()) if same(self.team.itemData(i), chosen)), 0)
                                   if chosen else 0)
         self.team.blockSignals(False)
@@ -328,7 +328,7 @@ class FirstSetupDialog(QDialog):
         elif groups is None:
             text = ""
         elif not names:
-            text = tr("自分が入っているチームがない（撮像依頼 ▸ チーム… でメンバーに追加）")
+            text = tr("自分が入っているチームなし（撮像依頼 ▸ チーム… でメンバーに追加）")
         else:
             text = tr("決めないときは、入っているチームのどれかが二重確認なら確認待ち")
         where = self.team_keeper.where_kept() if self.team_keeper is not None else ""

@@ -191,9 +191,9 @@ class PlanFileDock(PluginDock):
         layout.addWidget(self.status)
         filters = FlowLayout()
         self.system_filter = QComboBox()
-        self.system_filter.setToolTip(self.tr("このシステムの依頼だけを表示（見送りは、そのシステムで撮れるものも）。次回も同じ選択"))
+        self.system_filter.setToolTip(self.tr("このシステムの依頼だけを表示（見送りは、そのシステムで撮像可能なものも）。次回も同じ選択"))
         self.series_filter = QComboBox()
-        self.series_filter.setToolTip(self.tr("この衛星シリーズの依頼だけを表示（採用は割り当てた衛星、見送りは撮れる衛星のシリーズ）。次回も同じ選択"))
+        self.series_filter.setToolTip(self.tr("この衛星シリーズの依頼だけを表示（採用は割り当てた衛星、見送りは撮像可能な衛星のシリーズ）。次回も同じ選択"))
         # 依頼グループ: only what is shown (the files are written per system, whoever's the requests are).
         self.group_filter = GroupFilter("plan_files")
         self.group_filter.setToolTip(self.tr("チームで絞り込み（チェックしたチームのどれか。表示だけで、書き出しはシステム単位）。次回も同じ選択"))
@@ -498,7 +498,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with the requests' areas as they are, said so)
-                    notes.append(f"地域の形に合わせられず、依頼の今の範囲で計算（{error_text(error)}）")
+                    notes.append(f"地域の形への調整に失敗。依頼の今の範囲で計算（{error_text(error)}）")
             groups, note = repo.read_groups(task.isCanceled)
             if note:
                 notes.append(note)
@@ -519,7 +519,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with the whole areas, said so)
-                    notes.append(f"撮像済み・撮像待ちの範囲を読めず、範囲全体で計算（{error_text(error)}）")
+                    notes.append(f"撮像済み・撮像待ちの範囲は読み込み不可、範囲全体で計算（{error_text(error)}）")
             task.progress(60)
             forecasts = {}
             # Also for the requests missed and carried over to this day (they are candidates too).
@@ -538,7 +538,7 @@ class PlanFileDock(PluginDock):
             passes = day_passes(requests, day, hit, now, task.isCanceled)
             task.check()
             if passes.problems:
-                notes.append("TLE を読めない衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
+                notes.append("TLE の読み込み不可の衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
             # The passes of the next days over the 期間内1回 requests: their chances left (改修案 4, chances.py).
             ahead = None
             looked = wanted(requests, day, missed_ids(history)) if store.look_ahead_days > 0 else []
@@ -554,7 +554,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without it, said so)
-                    notes.append(f"前回の撮り方を読めず、それなしで計算（{error_text(error)}）")
+                    notes.append(f"前回の撮り方は読み込み不可、それなしで計算（{error_text(error)}）")
             quotas = QuotaData()
             if store.quotas:
                 # What the yearly quotas have left (年間撮像上限): the shots of their years, as 照合 left them.
@@ -563,7 +563,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on without the quotas, said so)
-                    notes.append(f"年間撮像上限を読めず、上限なしで計算（{error_text(error)}）")
+                    notes.append(f"年間撮像上限は読み込み不可、上限なしで計算（{error_text(error)}）")
                 notes += quotas.problems[:3]
             others = []
             if store.shots and any(s.use_time.limited for s in systems):
@@ -573,7 +573,7 @@ class PlanFileDock(PluginDock):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the day goes on with its own shots only, said so)
-                    notes.append(f"前後の日の撮像の使用時間を読めず、この日の撮像だけで計算（{error_text(error)}）")
+                    notes.append(f"前後の日の撮像の使用時間は読み込み不可、この日の撮像だけで計算（{error_text(error)}）")
             outage_line = summary_text(day_sats, *day_bounds(day), now)
             if outage_line:
                 notes.insert(0, outage_line)
@@ -1082,7 +1082,7 @@ class PlanFileDock(PluginDock):
                         left |= {r.shot_id for r in repo.load_history(followed_where(repo.store, day, target))}
                         notes += repo.delete_shots(shots_replaced_where(repo.store, day, target, sorted(left))).problems
                     except EsriError as error:
-                        notes.append(f"前回の撮像の範囲を消せず（{error}）")
+                        notes.append(f"前回の撮像の範囲は消去不可（{error}）")
             saved = repo.add_history(rewrite.rows)
             try:
                 kept_shots = repo.add_shots(shots)
@@ -1119,14 +1119,14 @@ class PlanFileDock(PluginDock):
             if problems:
                 text += "・" + "、".join(problems)
             if failed_saves:
-                text += self.tr("。保存に失敗したもの（もう一度「書き出し」で置き換えるとやり直せる）: {m}").format(m="、".join(failed_saves[:5]))
+                text += self.tr("。保存に失敗したもの（もう一度「書き出し」で置き換えるとやり直し可能）: {m}").format(m="、".join(failed_saves[:5]))
             self.status.setText(text)
             self._update_buttons()
             self.requests_changed()
 
         def failed(message):
             self.task = None
-            self.status.setText(self.tr("ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（もう一度「書き出し」で置き換えるとやり直せる）: {m}").format(m=message))
+            self.status.setText(self.tr("ファイルは書き出し済み。出力履歴と繰り上げの保存に失敗（もう一度「書き出し」で置き換えるとやり直し可能）: {m}").format(m=message))
             self._update_buttons()
 
         self.task = run_task(self.tr("出力履歴の保存"), work, done, failed)

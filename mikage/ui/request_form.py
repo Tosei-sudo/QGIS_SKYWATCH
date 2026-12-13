@@ -215,9 +215,9 @@ class RequestForm(QDialog):
         form.addRow(self.tr("名前"), self.name)
         numbers = QHBoxLayout()
         self.management_no = QLineEdit()
-        self.management_no.setToolTip(self.tr("管理番号（任意の文字。システム向けのファイルにも出せる）"))
+        self.management_no.setToolTip(self.tr("管理番号（任意の文字。システム向けのファイルにも出力可能）"))
         self.identification_no = QLineEdit()
-        self.identification_no.setToolTip(self.tr("識別番号（管理番号とは別の任意の文字。システム向けのファイルにも出せる）"))
+        self.identification_no.setToolTip(self.tr("識別番号（管理番号とは別の任意の文字。システム向けのファイルにも出力可能）"))
         numbers.addWidget(self.management_no, 1)
         numbers.addWidget(QLabel(self.tr("識別番号")))
         numbers.addWidget(self.identification_no, 1)
@@ -637,7 +637,7 @@ class RequestForm(QDialog):
             needs_log = decision in NEEDS_REASON and not self.approval.get("log")
             b.setEnabled(not needs_log)
             if needs_log:
-                b.setToolTip(self.tr("承認の記録の表がないので理由を残せない（管理者に連絡: requestStores[].approvals）"))
+                b.setToolTip(self.tr("承認の記録の表がないので理由は保存不可（管理者に連絡: requestStores[].approvals）"))
         rejected = not new and needs and not coord and r.status == REQUEST_REJECTED
         self.save_button.setEnabled(not rejected)
         lines = []
@@ -653,7 +653,7 @@ class RequestForm(QDialog):
             elif new:
                 lines.append(self.tr("申請すると「申請中」になり、まとめ役（{g}）が承認すると有効").format(g="・".join(above)))
             elif rejected:
-                lines.append(self.tr("却下された依頼は直せない（新しく依頼する）"))
+                lines.append(self.tr("却下された依頼は編集不可（新しく依頼する）"))
             if not coord and not new:
                 adjusted = approval_adjusted(r, self.records)
                 if adjusted:
@@ -701,7 +701,7 @@ class RequestForm(QDialog):
             return
         index = next((i for i in range(self.group.count()) if str(self.group.itemData(i) or "").casefold() == group.casefold()), -1)
         if index < 0:
-            self.group.addItem(self.tr("{g}（使用停止か、一覧にない）").format(g=group), group)
+            self.group.addItem(self.tr("{g}（使用停止か、一覧になし）").format(g=group), group)
             index = self.group.count() - 1
         self.group.setCurrentIndex(index)
 
@@ -952,13 +952,13 @@ class RequestForm(QDialog):
             return
         self.message.setText(self.tr("地域の形を取得中…"))
         self.areas.shapes([area], lambda areas: self._take_shape(areas[0]),
-                          lambda m: self.message.setText(self.tr("地域の形を取得できない: {m}").format(m=m)))
+                          lambda m: self.message.setText(self.tr("地域の形は取得不可: {m}").format(m=m)))
 
     def _take_shape(self, area) -> None:
         if self._closing or not self.follow_check.isChecked():
             return
         if not area.rings:
-            self.message.setText(self.tr("地域「{name}」に形がない").format(name=area.name))
+            self.message.setText(self.tr("地域「{name}」に形なし").format(name=area.name))
             return
         moved = rings_moved(self.rings, area.rings)
         self.rings = [[list(p[:2]) for p in ring] for ring in area.rings]
@@ -979,7 +979,7 @@ class RequestForm(QDialog):
             if area is not None:
                 self.message.setText(self.tr("地域の形を取得中…"))
                 self.areas.shapes([area], lambda areas: self.take_area(areas[0]),
-                                  lambda m: self.message.setText(self.tr("地域の形を取得できない: {m}").format(m=m)))
+                                  lambda m: self.message.setText(self.tr("地域の形は取得不可: {m}").format(m=m)))
 
         dialog.accepted.connect(chosen)
         dialog.finished.connect(lambda _r: dialog.deleteLater())
@@ -993,7 +993,7 @@ class RequestForm(QDialog):
         if self._closing:
             return
         if not area.rings:
-            self.message.setText(self.tr("地域「{name}」に形がない").format(name=area.name))
+            self.message.setText(self.tr("地域「{name}」に形なし").format(name=area.name))
             return
         r = self.value()
         before = self._area_name(r.named_area_id) if r.named_area_id else ""
@@ -1140,7 +1140,7 @@ class RequestForm(QDialog):
 
         def failed(message):
             if finish():
-                self._show_chances(self.tr("撮像機会を数えられず（{m}）").format(m=message))
+                self._show_chances(self.tr("撮像機会の集計に失敗（{m}）").format(m=message))
 
         self._chance_task = run_task(self.tr("撮像機会の計算"), work, done, failed, hidden=True)
 
@@ -1206,7 +1206,7 @@ class RequestForm(QDialog):
         return out
 
     def _no_clock_text(self) -> str:
-        return self.tr("「時刻」は使用できない: 台帳に時刻の項目がない（管理者に連絡: {c}）［E704］").format(c="・".join(self.clock_missing))
+        return self.tr("「時刻」は使用不可: 台帳に時刻の項目なし（管理者に連絡: {c}）［E704］").format(c="・".join(self.clock_missing))
 
     def _count_conditions(self) -> None:
         """「条件 3」: how many conditions are set (the satellites one, each pair of angles one)."""

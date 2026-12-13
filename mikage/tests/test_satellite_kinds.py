@@ -108,7 +108,7 @@ def test_kinds_that_cannot_be_used_are_said():
         "satelliteKinds[1] の name「任意」は依頼の「任意」と同じ",
         "satelliteKinds[3] の name「光学」は重複",
         "satelliteKinds[4] の name は 16 文字まで",
-        "satelliteKinds[5] の match は正規表現として読めない",
+        "satelliteKinds[5] の match は正規表現として読み込み不可",
         "satelliteKinds[6] の words は文字列の配列で指定",
         "satelliteKinds[7] の daylight は true か false で指定",
         "satelliteKinds[8] はオブジェクトで指定",

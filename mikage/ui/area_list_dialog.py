@@ -60,9 +60,9 @@ class ListForm(QDialog):
         self.name.setMaxLength(255)
         form.addRow(self.tr("名前"), self.name)
         self.share = QComboBox()
-        tips = {EVERYONE: self.tr("MIKAGE の利用者すべてが見て使える（変更もできる）"),
-                TEAM: self.tr("選んだチームのメンバーが見て使える（自分が入っているチームだけ選べる）"),
-                PERSONAL: self.tr("自分だけが見て使える")}
+        tips = {EVERYONE: self.tr("MIKAGE の利用者すべてが見て使用可能（変更も可能）"),
+                TEAM: self.tr("選んだチームのメンバーが見て使用可能（自分が入っているチームだけ選択可能）"),
+                PERSONAL: self.tr("自分だけが見て使用可能")}
         for s in SHARES:
             self.share.addItem(s, s)
             self.share.setItemData(self.share.count() - 1, tips[s], Qt.ItemDataRole.ToolTipRole)
@@ -113,14 +113,14 @@ class ListForm(QDialog):
         self.team.setVisible(share == TEAM)
         self.team.setEnabled(self._owner)
         if not self._owner:
-            text = self.tr("公開範囲は作成者だけが変更できる")
+            text = self.tr("公開範囲は作成者だけが変更可能")
         elif share == TEAM and not self.team.count():
-            text = self.tr("自分が入っているチームがない（撮像依頼 ▸ チーム… でメンバーに追加）") if self._has_teams else \
-                self.tr("チームの表が未設定のため、チームは選べない")
+            text = self.tr("自分が入っているチームなし（撮像依頼 ▸ チーム… でメンバーに追加）") if self._has_teams else \
+                self.tr("チームの表が未設定のため、チームは選択不可")
         else:
-            text = {EVERYONE: self.tr("利用者すべてが見て使え、名前・中身も変更できる"),
-                    TEAM: self.tr("チームのメンバーが見て使え、名前・中身も変更できる"),
-                    PERSONAL: self.tr("自分だけが見て使える")}[share]
+            text = {EVERYONE: self.tr("利用者すべてが見て使え、名前・中身も変更可能"),
+                    TEAM: self.tr("チームのメンバーが見て使え、名前・中身も変更可能"),
+                    PERSONAL: self.tr("自分だけが見て使用可能")}[share]
         self.hint.setText(text)
 
     def value(self) -> AreaIdList:

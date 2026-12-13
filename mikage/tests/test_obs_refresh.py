@@ -124,7 +124,7 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     real = mine.save
 
     def down(_records):
-        raise EsriError("接続できない")
+        raise EsriError("接続不可")
 
     mine.save = down
     values = FormValues(object=editing.object_name, kind=editing.kind, activity="航行", note="私の変更")
@@ -134,7 +134,7 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     assert not d.needs_check and d.record.updated_by == "田中"
     # One outbox: the draft waits beside the work kept offline, with why.
     [p] = work.pending("draft")
-    assert (p.store, p.op, p.note) == (mine.label, "retry", d.reason) and "接続できない" in p.note
+    assert (p.store, p.op, p.note) == (mine.label, "retry", d.reason) and "接続不可" in p.note
     mine.save = real
     # Someone else changes it meanwhile.
     a = next(o for o in theirs.load() if o.id == "a")

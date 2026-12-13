@@ -529,7 +529,7 @@ class TestMany:
         assert mapping["parts"] == ri.PART_COLUMNS
         new = dict(values, **{"観測ID": "", "画像ID": "d2", "ブーム.状態": "伏せ", "ブーム.角度（度）": "左 90"})
         [p] = ri.plan([SourceRow(1, new)], mapping, book.records, taxonomy=book.kept_taxonomy())
-        assert p.action == ri.ERROR and "ブームの角度が数でない" in p.reason
+        assert p.action == ri.ERROR and "ブームの角度が数以外" in p.reason
         new["ブーム.角度（度）"] = "-90"
         [p] = ri.plan([SourceRow(1, new)], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.action == ri.NEW and p.warnings == []
@@ -554,12 +554,12 @@ class TestMany:
                                     {"name": "アーム", "state": "上"}, {"name": "居住区", "state": "x"}], ensure_ascii=False)}
         [p] = ri.plan([SourceRow(1, row)], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.record.parts == (PartValue("boom", "ブーム", "跳ね上げ", 10.0),)
-        assert p.warnings == ["ブームの状態「跳ね上げ」は分類の状態（起立・伏せ・格納）にない", "ハッチ 1は回る部品でない（角度は取り込まない）",
-                              "可動部「アーム」は種別の分類にない（取り込まない）", "可動部「居住区」は種別の分類にない（取り込まない）"]
+        assert p.warnings == ["ブームの状態「跳ね上げ」は分類の状態（起立・伏せ・格納）になし", "ハッチ 1は回る部品以外（角度は取り込まない）",
+                              "可動部「アーム」は種別の分類になし（取り込まない）", "可動部「居住区」は種別の分類になし（取り込まない）"]
         [p] = ri.plan([SourceRow(1, dict(row, 有無="なし"))], mapping, book.records, taxonomy=book.kept_taxonomy())
         assert p.record.parts == () and "消失・数量 2 以上の記録には可動部を付けない" in p.warnings
         [p] = ri.plan([SourceRow(1, dict(row, PARTS="[{"))], mapping, book.records, taxonomy=book.kept_taxonomy())
-        assert p.action == ri.ERROR and "可動部が JSON の配列でない" in p.reason
+        assert p.action == ri.ERROR and "可動部が JSON の配列以外" in p.reason
 
 
 def test_the_setup_check_asks_for_the_parts_table():

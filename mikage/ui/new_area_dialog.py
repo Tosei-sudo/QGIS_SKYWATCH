@@ -175,7 +175,7 @@ class NewAreaDialog(QDialog):
         self.circle.setEnabled(bool(with_points))
         self.radius.setEnabled(bool(with_points))
         if not with_points:
-            self.circle.setToolTip(self.tr("ファイルのこの書き方の行に lon・lat がない"))
+            self.circle.setToolTip(self.tr("ファイルのこの書き方の行に lon・lat なし"))
         for w in (self.drawn, self.draw_button, self.selected, self.pick_button):
             w.setEnabled(self.single)
             if not self.single:
@@ -297,7 +297,7 @@ class NewAreaDialog(QDialog):
             rings = self.rings_of(line)
             if not rings:
                 if self.single or self.way() != CIRCLE:
-                    problems.append(self.tr("形がない（{t}）").format(t=line.text))
+                    problems.append(self.tr("形なし（{t}）").format(t=line.text))
                 continue
             name = self.name.text().strip() if self.single else line.text.strip()
             if not name:
@@ -305,7 +305,7 @@ class NewAreaDialog(QDialog):
                 continue
             area_id = self.area_id.text().strip() if self.single else ""
             if area_id and any(c in area_id for c in " '\"\t"):
-                problems.append(self.tr("管理番号に空白や引用符は使用できない"))
+                problems.append(self.tr("管理番号に空白や引用符は使用不可"))
                 continue
             if area_id and self.book is not None and self.book.find_id(area_id) is not None:
                 problems.append(self.tr("管理番号「{i}」は使用中").format(i=area_id))
@@ -316,7 +316,7 @@ class NewAreaDialog(QDialog):
     def make(self) -> None:
         drafts, problems = self.drafts()
         if problems or not drafts:
-            self.problem.setText("、".join(problems) or self.tr("作成できる地名がない"))
+            self.problem.setText("、".join(problems) or self.tr("作成可能な地名なし"))
             return
         self.chosen_callback(drafts)
         self.accept()

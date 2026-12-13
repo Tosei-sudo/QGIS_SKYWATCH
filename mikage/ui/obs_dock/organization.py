@@ -97,7 +97,7 @@ class OrganizationPart:
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
         field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録はモノ・個体の組織のまま）")
-                                    if editing is not None else self.tr("保存した記録で使用できる（新しい記録はモノ・個体の組織になる）"))
+                                    if editing is not None else self.tr("保存した記録で使用可能（新しい記録はモノ・個体の組織になる）"))
 
     def _record_label(self, editing, name: str) -> str:
         image = editing.image_name if editing is not None else ""
@@ -262,7 +262,7 @@ class OrganizationPart:
         self.org_filter_clear.setVisible(bool(self.org_filter))
         if scope is not None and scope.is_empty():
             self.org_filter_note.setText(self.tr("紐付けなし"))
-            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・モノ・分類がない"))
+            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・モノ・分類なし"))
         else:
             self.org_filter_note.setText("")
             self.org_filter_note.setToolTip("")
@@ -287,7 +287,7 @@ class OrganizationPart:
                 if t.member(name).id == member_id:
                     self.edit_taxonomy(list(t.path), name)
                     return True
-        self.status.setText(self.tr("個体（{i}）が分類体系にない").format(i=member_id))
+        self.status.setText(self.tr("個体（{i}）が分類体系になし").format(i=member_id))
         return False
 
     def open_class(self, class_id: str) -> bool:
@@ -298,7 +298,7 @@ class OrganizationPart:
             if t.id == class_id:
                 self.edit_taxonomy(list(t.path))
                 return True
-        self.status.setText(self.tr("分類（{i}）が分類体系にない").format(i=class_id))
+        self.status.setText(self.tr("分類（{i}）が分類体系になし").format(i=class_id))
         return False
 
     def open_thing(self, object_id: str) -> None:

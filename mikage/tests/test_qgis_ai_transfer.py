@@ -107,7 +107,7 @@ def test_detections_are_sent_once_and_a_moved_box_is_updated(plugin, tmp_path):
         f"検出結果（ポリゴン）へ新規 {count} 件・更新 0 件・転記済みで変更なし 0 件（AI {count - 1}・修正 1）。転記先にない属性 1 個は書き込み対象外"
     # NOTE is mapped but the layer has no such attribute: shown, and left out.
     rows = {dialog.mapping.topLevelItem(i).text(0): dialog.mapping.topLevelItem(i).text(1) for i in range(dialog.mapping.topLevelItemCount())}
-    assert rows["備考"] == "NOTE（転記先にない・書けない属性）" and rows["固定値 「qgis」"] == "SOURCE"
+    assert rows["備考"] == "NOTE（転記先にない・書き込み不可の属性）" and rows["固定値 「qgis」"] == "SOURCE"
     assert dialog.run_button.isEnabled()
     dialog.run()
     assert wait_for(lambda: not dialog.running) and dialog.note.text() == f"検出DB へ {count} 件を追加、0 件を更新"
@@ -161,7 +161,7 @@ def test_selected_features_only_and_a_point_layer(plugin, tmp_path):
 def test_without_outputs_or_ai_layers_the_dialog_says_what_to_do(plugin):
     p, iface, target = plugin
     p.open_transfer()
-    assert p.transfer_dialog.plan_label.text() == "転記できるレイヤーなし（先に「物体検出（AI）」か「クリック抽出（AI）」で結果を作成）"
+    assert p.transfer_dialog.plan_label.text() == "転記可能なレイヤーなし（先に「物体検出（AI）」か「クリック抽出（AI）」で結果を作成）"
     assert not p.transfer_dialog.run_button.isEnabled()
     p.context.config.detection_outputs = []
     p.open_transfer()

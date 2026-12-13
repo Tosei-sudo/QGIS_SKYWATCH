@@ -364,7 +364,7 @@ class ImageReviewDialog(QDialog):
         def done(result) -> None:
             self.task = None
             if result.problems:
-                back(self.tr("一部を保存できない: {m}").format(m="、".join(result.problems)))
+                back(self.tr("一部は保存不可: {m}").format(m="、".join(result.problems)))
                 return
             self.saved.emit(image.id, list(result.rows))
             self.accept()

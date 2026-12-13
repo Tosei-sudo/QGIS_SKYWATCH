@@ -174,7 +174,7 @@ def test_unreadable_catalogs_are_said_and_the_lines_still_written():
     client = EsriClient(fake)
     items = [AlertItem(obs(id="a", satellite="TerraSAR-X")), AlertItem(obs(id="b", image_id="IMG-OLD", satellite=""))]
     problems = read_sensors(client, items, c.alert_reports, c.satellite_catalogs, c.image_catalogs)
-    assert any("衛星 を読めない" in p for p in problems) and any("衛星画像 のセンサーを読めない" in p for p in problems)
+    assert any("衛星 は読み込み不可" in p for p in problems) and any("衛星画像 のセンサーは読み込み不可" in p for p in problems)
     assert lines(c, items) == ["TerraSAR-X|SAR", "|"]
     assert image_sensors(client, c.image_catalogs, []) == {}
 

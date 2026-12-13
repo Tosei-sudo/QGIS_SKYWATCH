@@ -209,11 +209,11 @@ def why_not(path: str, options: Optional[LocalCopyOptions] = None) -> str:
     if choice is False:
         return "読み替えの localCopy が false"
     if choice is None and not network_place(path):
-        return "ネットワーク上のフォルダでない"
+        return "ネットワーク上のフォルダ以外"
     try:
         size = os.path.getsize(path)
     except OSError as error:
-        return f"大きさを読めない（{error}）"
+        return f"大きさは読み込み不可（{error}）"
     if not big_enough(size, options):
         return f"小さい（{_mb(size)}。minMB {options.min_mb}）"
     return ""
@@ -260,7 +260,7 @@ def replace(part: str, target: str, waits: Sequence[float] = REPLACE_WAITS,
         except OSError as error:
             tries += 1
             if wait is None or not _refused(error) or cancelled():
-                _log(f"{os.path.basename(part)} → {os.path.basename(target)} の名前の付け替えができない（{tries} 回目、{error}）",
+                _log(f"{os.path.basename(part)} → {os.path.basename(target)} の名前の付け替えに失敗（{tries} 回目、{error}）",
                      Qgis.MessageLevel.Warning)
                 raise
             _log(f"{os.path.basename(target)} の名前の付け替えを Windows が拒否（{error}）。{wait:g} 秒待ってやり直す（{tries} 回目）")
@@ -301,7 +301,7 @@ def drop(folder: str) -> bool:
             left.append(str(error))
     if left:
         # (Windows: a file still open, in QGIS or its GDAL, or read by an antivirus.)
-        _log(f"{folder} を消せず（使用中のファイル）: " + "、".join(left[:5]) + ("…" if len(left) > 5 else ""),
+        _log(f"{folder} は削除不可（使用中のファイル）: " + "、".join(left[:5]) + ("…" if len(left) > 5 else ""),
              Qgis.MessageLevel.Warning)
         return False
     return not os.path.lexists(folder)
@@ -398,10 +398,10 @@ def _fresh_folder(path: str, base: str, busy: set) -> str:
             continue
         if drop(folder):
             if skipped:
-                _log(f"{os.path.basename(path)} の前のコピーのフォルダ {'、'.join(skipped)} を空けられないので {folder} にコピー")
+                _log(f"{os.path.basename(path)} の前のコピーのフォルダ {'、'.join(skipped)} の消去に失敗したため {folder} にコピー")
             return folder
         skipped.append(f"{os.path.basename(folder)}（使用中のファイル）")
-    raise CopyError("手元のフォルダを空けられない", detail=os.path.join(base, name))
+    raise CopyError("手元のフォルダの消去に失敗", detail=os.path.join(base, name))
 
 
 def copies(folder: Optional[str] = None) -> list[CopyInfo]:
@@ -487,7 +487,7 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
         base = base_folder(options, make=True)
         usage = shutil.disk_usage(base)
     except OSError as error:
-        raise CopyError("手元のフォルダを作れない", detail=str(error)) from None
+        raise CopyError("手元のフォルダは作成不可", detail=str(error)) from None
     have = copies(base)
     evict = to_evict(have, total, int(options.max_gb * GB), set(busy))
     freed = sum(c.bytes for c in evict or [])
@@ -545,7 +545,7 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
         ok = copied is not None and (copied.RasterXSize, copied.RasterYSize, copied.RasterCount) == shape
         copied = None
         if not ok:
-            raise CopyError("コピーを画像として読めない", detail=f"{image}（{gdal.GetLastErrorMsg() or '大きさかバンド数が違う'}）")
+            raise CopyError("コピーは画像として読み込み不可", detail=f"{image}（{gdal.GetLastErrorMsg() or '大きさかバンド数が違う'}）")
         _write_meta(CopyInfo(folder, path, before.st_size, before.st_mtime, tuple(names), done, time.time()), REPLACE_WAITS)
     except OSError as error:
         _log(f"{os.path.basename(path)} のコピーに失敗（{_mb(done)} まで）: {error!r}", Qgis.MessageLevel.Warning)
@@ -584,7 +584,7 @@ def switch_layer(layer: QgsRasterLayer, copy: str, original: str) -> bool:
         why = layer.error().summary() if layer.error() else ""
         layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": original}), layer.name(), "gdal", options)
         layer.removeCustomProperty(ORIGINAL)
-        _log(f"レイヤー「{layer.name()}」を手元のコピーに切り替えられず共有フォルダのまま（{copy} を開けない: "
+        _log(f"レイヤー「{layer.name()}」を手元のコピーに切り替えられず共有フォルダのまま（{copy} の読み込みに失敗: "
              f"{why or gdal.GetLastErrorMsg() or '理由不明'}）", Qgis.MessageLevel.Warning)
         ok = False
     else:
@@ -715,7 +715,7 @@ class CopyQueue:
                 continue
             why = why_not(path, options)
             if why:
-                if why not in ("ネットワーク上のフォルダでない", "手元のコピーそのもの") or place_choice(path) is not None:
+                if why not in ("ネットワーク上のフォルダ以外", "手元のコピーそのもの") or place_choice(path) is not None:
                     _log(f"{name}（レイヤー「{layer.name()}」）はコピーしない: {why}")
                 continue
             made = copy_of(path, options)
@@ -814,7 +814,7 @@ class CopyQueue:
             if switched:
                 self._switched += 1
             elif copied:
-                _log(f"{name} のコピーはできたが、その画像のレイヤーはもう開いていない（次に開くときに使う）")
+                _log(f"{name} のコピーはできたが、その画像のレイヤーはすでに閉じた状態（次に開くときに使用）")
             if error is not None:
                 _log(f"{name} のコピーが終わらず: {error}", Qgis.MessageLevel.Info if error == "取消" else Qgis.MessageLevel.Warning)
             if switched and pyramids is not None:
@@ -834,7 +834,7 @@ class CopyQueue:
             elif error is not None and error != "取消":
                 # The task logged it with its detail.
                 if bar is not None:
-                    bar.pushMessage(TITLE, f"{name} を手元にコピーできない（共有フォルダから表示。この QGIS ではもうコピーしない）: {error}",
+                    bar.pushMessage(TITLE, f"{name} は手元にコピー不可（共有フォルダから表示。この QGIS ではもうコピーしない）: {error}",
                                     Qgis.MessageLevel.Warning, 10)
             if self.finished is not None:
                 self.finished(outcome, error)

@@ -148,10 +148,10 @@ def load_model(data: bytes) -> Model:
     try:
         meta, inits = read_model(data)
     except (ValueError, IndexError) as e:
-        raise TrainError("モデルを読めない", code="E604", detail=str(e))
+        raise TrainError("モデルは読み込み不可", code="E604", detail=str(e))
     state = training_state(meta)
     if state is None:
-        raise TrainError("このプラグインで学習したモデルのみ追加学習できる（他の ONNX は物体検出（AI）で利用）")
+        raise TrainError("このプラグインで学習したモデルのみ追加学習可能（他の ONNX は物体検出（AI）で利用）")
     arch = state.get("arch", {}).get("name", "fpn4")
     size = state.get("arch", {}).get("size")
     if arch not in ARCHS or size not in WIDTHS:
@@ -198,7 +198,7 @@ def band_statistics(windows: Sequence[Window]) -> tuple[list[float], list[float]
         square += (values * values).sum(axis=0)
         count += len(values)
     if not count:
-        raise TrainError("学習に使用できる画素なし（すべて値なし）", code="E606")
+        raise TrainError("学習に使用可能な画素なし（すべて値なし）", code="E606")
     mean = total / count
     std = np.sqrt(np.maximum(square / count - mean * mean, 0))
     return [float(v) for v in mean], [float(max(s, 1e-6)) for s in std]

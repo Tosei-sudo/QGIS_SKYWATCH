@@ -116,7 +116,7 @@ def test_bands_not_marked_guessed_chosen_or_refused(tmp_path):
     # An RGBA image (three value bands), and three bands of another kind: refused.
     rgba = write(tmp_path / "rgba.tif", INKS, marked=False, options=["PHOTOMETRIC=RGB", "ALPHA=YES"])
     assert gdal.Open(rgba).GetRasterBand(1).GetColorInterpretation() == gdal.GCI_RedBand
-    with pytest.raises(io.CmykError, match="CMYK の画像でない"):
+    with pytest.raises(io.CmykError, match="CMYK の画像以外"):
         io.cmyk_to_rgb(rgba, str(tmp_path / "x.tif"))
     three = write(tmp_path / "three.tif", INKS[:3], marked=False, options=["PHOTOMETRIC=MINISBLACK"])
     with pytest.raises(io.CmykError, match="4 バンドがない"):

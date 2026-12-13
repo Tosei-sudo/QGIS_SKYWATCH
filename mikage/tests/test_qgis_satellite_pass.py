@@ -36,7 +36,7 @@ def test_the_samples_at_a_moment_and_over_a_period(plugin):
     assert len(dock.colors) == 2 and len(set(dock.colors.values())) == 2
     dock.set_time(at=EPOCH + 3600000)
     assert wait_for(lambda: dock.task is None and dock.tracks), dock.status.text()
-    assert "2 機の軌跡と撮像できる範囲" in dock.status.text() and "前後 15 分" in dock.status.text()
+    assert "2 機の軌跡と撮像可能な範囲" in dock.status.text() and "前後 15 分" in dock.status.text()
     assert dock.model.rowCount() == 2
     row = [dock.model.item(0, c).text() for c in range(5)]
     assert row[0] == "サンプル光学衛星" and row[2].endswith(" km") and row[3] in ("北行", "南行") and row[4] == "20° 以下・左右"
@@ -109,8 +109,8 @@ def test_a_day_of_tracks_on_a_utm_map(plugin):
         assert wait_for(lambda: dock.task is None and dock.tracks, 60000), dock.status.text()
         # Was 「衛星パスの計算: 結果の表示で失敗」 (QgsCsException: the tracks cross the equator 90° from 141°E), the status left
         # at 「計算中」. Now drawn, with what the map shows of them.
-        assert "2 機の軌跡と撮像できる範囲" in dock.status.text()
-        assert "地図の投影法（WGS 84 / UTM zone 54N）で描けるのは中央の経線から ±75° まで" in dock.status.text()
+        assert "2 機の軌跡と撮像可能な範囲" in dock.status.text()
+        assert "地図の投影法（WGS 84 / UTM zone 54N）で描画可能なのは中央の経線から ±75° まで" in dock.status.text()
         drawn = [b.asGeometry() for b in dock.overlay.bands if not b.asGeometry().isEmpty()]
         assert drawn and all(_on_the_map(g.boundingBox()) for g in drawn)
         from qgis.core import QgsRectangle

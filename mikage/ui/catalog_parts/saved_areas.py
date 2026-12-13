@@ -91,7 +91,7 @@ class SavedAreasPart:
         chosen in 「保存した範囲」; the reason it was not, or None.
         """
         if not self.drawn:
-            return self.tr("保存する範囲がない。「範囲を描く」で地図に描画")
+            return self.tr("保存する範囲なし。「範囲を描く」で地図に描画")
         try:
             areas, area = saved_area_list.add_area(self.saved_areas(), name, self.drawn, local_now())
         except ValueError as e:
@@ -99,14 +99,14 @@ class SavedAreasPart:
         image_prefs.set_saved_areas(areas)
         self._fill_saved_areas(area.id)
         self.area_box.setCurrentIndex(self.area_box.findData("saved"))
-        self.status.setText(self.tr("範囲「{name}」を保存。「保存した範囲」から選べる").format(name=area.name))
+        self.status.setText(self.tr("範囲「{name}」を保存。「保存した範囲」から選択可能").format(name=area.name))
         return None
 
     def ask_save_area(self) -> None:
         if not self.drawn:
-            self.status.setText(self.tr("保存する範囲がない。「範囲を描く」で地図に描画"))
+            self.status.setText(self.tr("保存する範囲なし。「範囲を描く」で地図に描画"))
             return
-        name, ok = QInputDialog.getText(self, self.tr("範囲の保存"), self.tr("範囲の名前（自分の PC に保存。「保存した範囲」から選べる）"),
+        name, ok = QInputDialog.getText(self, self.tr("範囲の保存"), self.tr("範囲の名前（自分の PC に保存。「保存した範囲」から選択可能）"),
                                         QLineEdit.EchoMode.Normal, self.tr("範囲 {when}").format(when=local_now()))
         if not ok or not name.strip():
             return

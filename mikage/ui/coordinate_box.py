@@ -179,7 +179,7 @@ class CoordinateBox(QObject):
         """Goes to the coordinate in `text`; None (with a message) when it cannot be read."""
         lon_lat = parse_coordinate(text)
         if lon_lat is None:
-            self.warn(self.tr("座標として読めない: {text}（緯度経度・MGRS・UTM に対応）").format(text=text))
+            self.warn(self.tr("座標として読み込み不可: {text}（緯度経度・MGRS・UTM に対応）").format(text=text))
             return None
         if not self._go_to(lon_lat):
             return lon_lat
@@ -206,7 +206,7 @@ class CoordinateBox(QObject):
         crs = canvas.mapSettings().destinationCrs()
         center = map_point(crs, *lon_lat)
         if center is None:
-            self.warn(self.tr("地図の投影法（{crs}）では表示できない場所: {at}。WGS 84 などに切り替えると移動できる").format(
+            self.warn(self.tr("地図の投影法（{crs}）では表示不可の場所: {at}。WGS 84 などに切り替えると移動可能").format(
                 crs=crs_name(crs), at=format_lat_lon(lon_lat)))
             return False
         if self._marker is None:

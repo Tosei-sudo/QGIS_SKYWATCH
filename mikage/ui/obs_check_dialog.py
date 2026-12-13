@@ -71,7 +71,7 @@ class CheckDialog(QDialog):
         elif look_only and not result.skipped:
             lead = self.tr("注意なし（自分の記録 {n} 件を点検）").format(n=result.own_records)
         else:
-            lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了できる").format(n=result.own_records)
+            lead = self.tr("注意なし（自分の記録 {n} 件を点検）。完了可能").format(n=result.own_records)
         self.lead = _bold(plain_label(QLabel(lead)))
         layout.addWidget(self.lead)
         self.findings = QListWidget()
@@ -145,7 +145,7 @@ class OpenWorkDialog(QDialog):
         if why == GATE:
             lead = self.tr("{target} で記録する前に、作業中の担当を閉じる（点検して完了・ほかの人に渡す・手放す）").format(target=target)
         elif why == LEAVE:
-            lead = self.tr("{target} に移る前に、自分の記録がある担当を閉じる（点検して完了・ほかの人に渡す）。閉じるまでこの画像から移れない").format(
+            lead = self.tr("{target} に移る前に、自分の記録がある担当を閉じる（点検して完了・ほかの人に渡す）。閉じるまでこの画像から移動不可").format(
                 target=target or self.tr("ほかの画像"))
         elif why == BACK_ONLINE:
             lead = self.tr("オフラインの間に記録した画像を担当にした。点検して完了するか、続けるなら開く")
@@ -208,7 +208,7 @@ class OpenWorkDialog(QDialog):
         n = self._own_count(x.image_id) if x is not None else None
         self.release_button.setEnabled(x is not None and not self.busy and n == 0)
         if x is not None and n:
-            self.release_button.setToolTip(self.tr("自分の記録が {n} 件あるので手放せない（点検して完了か、ほかの人に渡す）").format(n=n))
+            self.release_button.setToolTip(self.tr("自分の記録が {n} 件あるため解除不可（点検して完了か、ほかの人に渡す）").format(n=n))
         else:
             self.release_button.setToolTip(self.tr("担当を解除（自分の記録がない画像だけ）"))
 

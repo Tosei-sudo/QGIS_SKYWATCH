@@ -33,7 +33,7 @@ class Switch:
 
     def __call__(self, url, form):
         if self.down:
-            raise UnreachableError(f"接続できない（{url}）")
+            raise UnreachableError(f"接続不可（{url}）")
         self.asked += 1
         return self.fake(url, form)
 

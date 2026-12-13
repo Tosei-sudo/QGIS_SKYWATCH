@@ -54,16 +54,16 @@ def test_a_field_map_goes_to_json_and_back_and_fits_other_inputs():
     fitted, problems = ap.fit_map(back, schema(), other)
     assert fitted.entry("NOTE").rule("other").fields == ["NAME", "memo"]
     assert fitted.entry("SEEN_AT").rule("other").source == ap.EMPTY
-    assert any("列「Seen At」がない" in p for p in problems)
+    assert any("列「Seen At」なし" in p for p in problems)
     # A plain {target: rule} object and names alone (the Processing tool's short form).
     short = ap.map_from_json('{"NAME": "memo", "NOTE": {"from": "value", "value": "取込"}, "NOPE": "x"}', [])
     fitted, problems = ap.fit_map(short, schema(), [("in", SOURCE)])
     assert fitted.entry("NAME").rule("in").fields == ["memo"] and fitted.entry("NOTE").rule("in").value == "取込"
     # Fields the map does not name: by the names.
     assert fitted.entry("KIND").rule("in").fields == ["kind"]
-    assert problems == ["追加先に列「NOPE」がない（無視）"]
+    assert problems == ["追加先に列「NOPE」なし（無視）"]
     problems = []
-    assert ap.map_from_json("{not json", problems).entries == [] and "JSON として読めない" in problems[0]
+    assert ap.map_from_json("{not json", problems).entries == [] and "JSON として読み込み不可" in problems[0]
 
 
 def test_merge_rules_and_parts_of_text():
@@ -89,12 +89,12 @@ def test_values_take_the_fields_type_and_length():
     assert ap.convert("", f).value is None
     text = ap.TargetField("T", ap.STRING, length=3)
     assert ap.convert(12.0, text).value == "12"
-    assert "文字数が多すぎる" in ap.convert("abcd", text).problem
+    assert "文字数が過多" in ap.convert("abcd", text).problem
     assert ap.convert("abcd", text, truncate=True).value == "abc"
     when = ap.TargetField("W", ap.DATETIME)
     assert ap.convert("2026-11-24T00:00:00Z", when).value == datetime(2026, 11, 24, tzinfo=timezone.utc)
     assert ap.convert(1_763_942_400_000, when).value == datetime(2025, 11, 24, tzinfo=timezone.utc)
-    assert "日付として読めない" in ap.convert("someday", when).problem
+    assert "日付として読み込み不可" in ap.convert("someday", when).problem
     day = ap.TargetField("D", ap.DATE)
     assert ap.convert("2026/11/24", day).value == date(2026, 11, 24)
     assert ap.convert(date(2026, 1, 2), day).value == date(2026, 1, 2)
@@ -122,25 +122,25 @@ def test_the_plan_adds_and_skips_with_reasons():
         row(3, name="くるま", kind=3),
         row(4, name=None, kind=1),
         row(5, name="おおきい", kind=2, size=900),
-        ap.SourceRow("in", 6, {"name": "ずれ"}, geometry_problem="形状がポイントでない（ライン）"),
+        ap.SourceRow("in", 6, {"name": "ずれ"}, geometry_problem="形状がポイント以外（ライン）"),
     ]
     p = ap.plan(rows, m, schema(), ap.Options())
     actions = [(r.number, r.action) for r in p.rows]
     assert actions == [(1, ap.ADD), (2, ap.SKIP), (3, ap.SKIP), (4, ap.SKIP), (5, ap.SKIP), (6, ap.SKIP)]
     assert p.rows[0].values == {"NAME": "ふね", "KIND": 1, "SIZE_M": 10.0, "NOTE": "ok"}
-    assert "文字数が多すぎる" in p.rows[1].reasons[0]
-    assert "ドメインにない" in p.rows[2].reasons[0] and "1（船）" in p.rows[2].reasons[0]
+    assert "文字数が過多" in p.rows[1].reasons[0]
+    assert "ドメインになし" in p.rows[2].reasons[0] and "1（船）" in p.rows[2].reasons[0]
     assert p.rows[3].reasons == ["必須の列「NAME」が空"]
     assert p.summary() == "追加 1 件・飛ばす 5 件"
-    assert set(p.reason_counts()) >= {"必須の列「NAME」が空", "形状がポイントでない"}
+    assert set(p.reason_counts()) >= {"必須の列「NAME」が空", "形状がポイント以外"}
     # Values outside a domain may go as they are; long text cut.
     p = ap.plan(rows[:3] + rows[4:5], m, schema(), ap.Options(enforce_domains=False, truncate=True))
     assert [r.action for r in p.rows] == [ap.ADD] * 4
     assert p.rows[1].values["NAME"] == "とても長い名前の" and any("切り詰め" in n for n in p.rows[1].notes)
-    assert p.rows[2].values["KIND"] == 3 and any("ドメインにない" in n for n in p.rows[2].notes)
+    assert p.rows[2].values["KIND"] == 3 and any("ドメインになし" in n for n in p.rows[2].notes)
     # Text that is none of the names cannot go into the coded number field either way.
     p = ap.plan([row(7, name="ひこうき", kind="飛行機")], m, schema(), ap.Options(enforce_domains=False))
-    assert p.rows[0].reasons == ["「KIND」の値がドメインにない（飛行機。許容値: 1（船）、2（車））"]
+    assert p.rows[0].reasons == ["「KIND」の値がドメインになし（飛行機。許容値: 1（船）、2（車））"]
 
 
 def test_expressions_and_fixed_values():
@@ -159,12 +159,12 @@ def test_schema_types_stop_or_skip_inputs_that_do_not_match():
             ap.SourceField("seen_at", ap.DATETIME), ap.SourceField("note")]
     assert ap.schema_problems(s, same) == []
     problems = ap.schema_problems(s, SOURCE)
-    assert "列「KIND」の型が違う（文字列 → 整数）" in problems and "列「SIZE_M」がない" in problems and "追加先に列「memo」がない" in problems
+    assert "列「KIND」の型が違う（文字列 → 整数）" in problems and "列「SIZE_M」なし" in problems and "追加先に列「memo」なし" in problems
     rows = [ap.SourceRow("good", 1, {"name": "a"}), ap.SourceRow("bad", 1, {"name": "b"})]
     m = ap.auto_map(s, [("good", same), ("bad", SOURCE)])
-    p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST_AND_SKIP), skipped_inputs={"bad": "列「SIZE_M」がない"})
+    p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST_AND_SKIP), skipped_inputs={"bad": "列「SIZE_M」なし"})
     assert [r.input for r in p.rows] == ["good"] and "飛ばした入力 1 個" in p.summary()
-    p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST), skipped_inputs={"bad": "列「SIZE_M」がない"})
+    p = ap.plan(rows, m, s, ap.Options(schema_type=ap.TEST), skipped_inputs={"bad": "列「SIZE_M」なし"})
     assert p.stopped and p.rows == [] and "中止" in p.summary()
 
 

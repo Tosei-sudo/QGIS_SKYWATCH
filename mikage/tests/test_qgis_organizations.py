@@ -163,7 +163,7 @@ def test_the_tree_and_an_organisation_added_under_another(plugin):
     # A parent cannot be the organisation itself or one under it.
     dock.show_org("ORG-SAMPLE01")
     dock.form.set_parent("ORG-SAMPLE02")
-    assert dock.form.problems() == ["上位に自分の下の組織は選べない"]
+    assert dock.form.problems() == ["上位に自分の下の組織は選択不可"]
 
 
 def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
@@ -179,7 +179,7 @@ def test_the_dock_keeps_what_is_typed_and_says_what_it_shows(plugin):
     assert navy.text(0) == "サンプル海軍" and navy.foreground(0).color() == QColor(FAINT_COLOR)
     assert navy.child(0).foreground(0).color() != QColor(FAINT_COLOR)
     dock.search.setText("該当なし")
-    assert dock.status.text() == "該当する組織はない（全 4 組織）"
+    assert dock.status.text() == "該当する組織なし（全 4 組織）"
     dock.search.clear()
     assert dock.chosen().id == "ORG-SAMPLE02" and dock.form.name.text() == "第1支援群（改）"
     # A reading that failed is said.

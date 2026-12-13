@@ -80,13 +80,13 @@ class AssignmentBar(QWidget):
         self.label.setWordWrap(True)
         self.label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         row.addWidget(self.label, 1)
-        self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当できない）"), self.take)
+        self.take_button = self._button(self.tr("この画像を担当"), self.tr("この画像を自分の担当に（設定によっては、他の人が担当中のときは担当不可）"), self.take)
         # 「完了」 is 「点検して完了」 (tsudo 2026-12-05/07): one's records looked over first; nothing found, 完了 at once
         # (no window); something found, its window. It stands out. Looking over only: 「点検だけ」 on the right-click.
         self.check_button = self._button(self.tr("点検して完了"), self.tr(CHECK_TIP), lambda: self.dock.check_assignment(self.holder()))
         theme.tint(self.check_button, CHECK_STYLE)
         self.check_only_action = QAction(self.tr("点検だけ（完了しない）"), self)
-        self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了もできる）"))
+        self.check_only_action.setToolTip(self.tr("自分の記録を点検して窓で見せる（完了はしない。窓から完了も可能）"))
         self.check_only_action.triggered.connect(lambda _on=False: self.check_only())
         self.release_button = self._button(self.tr("手放す"), self.tr("この画像の担当を解除（自分の記録がないときだけ。あるときは点検して完了か、「分担…」でほかの人に渡す）"),
                                            self.give_back)
@@ -309,7 +309,7 @@ class AssignmentBar(QWidget):
         if self.claiming is not None:
             return
         if not user:
-            failed(self.tr("ユーザー名がないので分担を取得できない（管理者に連絡: editTracking.user）［E205］"))
+            failed(self.tr("ユーザー名がないので分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
             return
         repo = self.repository()
         now = int(time.time() * 1000)
@@ -401,7 +401,7 @@ class AssignmentBar(QWidget):
             return self.tr("分担: {who}が担当中").format(who=names), "color: #2e7d32;"
         if mine:
             return self.tr("分担: {who}で担当中（協業）").format(who=names), "color: #2e7d32;"
-        return self.tr("分担: {who}が担当中。一緒に担当できる").format(who=names), "color: #1565c0;"
+        return self.tr("分担: {who}が担当中。一緒に担当可能").format(who=names), "color: #1565c0;"
 
     def render(self) -> None:
         # No image chosen: hidden with the rest of the dock (tsudo 2026-11-10; everyone's 分担 is in the menu).
@@ -416,7 +416,7 @@ class AssignmentBar(QWidget):
             text = self.tr("分担の取得に失敗: {m}").format(m=self.error)
         elif self.shared and self.claiming is not None and self.claiming.id == image.id and x is None:
             # Taken behind the recording (claim_behind): it goes on meanwhile.
-            text, style = self.tr("分担: 担当を取得中…（記録はそのまま続けられる）"), "color: #2e7d32;"
+            text, style = self.tr("分担: 担当を取得中…（記録はそのまま継続可能）"), "color: #2e7d32;"
         elif self.shared:
             text, style = self._shared_text(image)
         elif x is None:
@@ -484,7 +484,7 @@ class AssignmentBar(QWidget):
         if source is None or image is None:
             return
         if not user:
-            self.dock.status.setText(self.tr("ユーザー名がないので分担を取得できない（管理者に連絡: editTracking.user）［E205］"))
+            self.dock.status.setText(self.tr("ユーザー名がないので分担は取得不可（管理者に連絡: editTracking.user）［E205］"))
             return
         repo = self.repository()
         now = int(time.time() * 1000)
@@ -556,7 +556,7 @@ class AssignmentBar(QWidget):
                 then()
 
         def failed(message: str) -> None:
-            self.dock.status.setText(self.tr("取り込んだ画像の担当を記録できない: {m}").format(m=message))
+            self.dock.status.setText(self.tr("取り込んだ画像の担当は記録不可: {m}").format(m=message))
 
         run_task(self.tr("分担の更新"), work, finished, failed)
 
@@ -600,7 +600,7 @@ class AssignmentBar(QWidget):
             return
         own = self.dock.own_records_on(x.image_id, x.assignee) if hasattr(self.dock, "own_records_on") else 0
         if own:
-            message = self.tr("{name} に自分の記録が {n} 件あるので手放せない（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)
+            message = self.tr("{name} に自分の記録が {n} 件あるため解除不可（点検して完了か、ほかの人に渡す）").format(name=x.label, n=own)
             self.dock.status.setText(message)
             if failed:
                 failed(message)

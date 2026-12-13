@@ -109,7 +109,7 @@ def load_genai(vendored: str = VENDORED, system: Optional[str] = None) -> Any:
         try:
             import onnxruntime_genai as og  # noqa: PLC0415
         except ImportError as error:
-            raise RuntimeMissing(f"同梱の onnxruntime-genai を読み込めない。{install_hint(system)}", code="E602", detail=str(error)) from error
+            raise RuntimeMissing(f"同梱の onnxruntime-genai の読み込みに失敗。{install_hint(system)}", code="E602", detail=str(error)) from error
     if og is None:
         raise RuntimeMissing(f"文章の手伝いに必要な onnxruntime-genai なし。{install_hint(system)}", code="E602")
     try:
@@ -203,13 +203,13 @@ def unpacked(zip_path: str, root: str, source: str = "") -> str:
             for info in z.infolist():
                 parts = info.filename.replace("\\", "/").split("/")
                 if info.filename.startswith(("/", "\\")) or ".." in parts or re.match(r"^[A-Za-z]:", info.filename):
-                    raise AiError("モデルの zip を読めない", code="E604", detail=f"不正なパス {info.filename}")
+                    raise AiError("モデルの zip は読み込み不可", code="E604", detail=f"不正なパス {info.filename}")
             z.extractall(work)
 
     try:
         target = _made(root, name, fill)
     except zipfile.BadZipFile as error:
-        raise AiError(f"モデルの zip を開けない（{os.path.basename(zip_path)}）", code="E604", detail=str(error)) from error
+        raise AiError(f"モデルの zip の読み込みに失敗（{os.path.basename(zip_path)}）", code="E604", detail=str(error)) from error
     _forget_older(root, tag, target)
     found = config_folder(target)
     if found is None:
@@ -322,7 +322,7 @@ class GenAiWriter:
             self.model = og.Model(config)
             self.tokenizer = og.Tokenizer(self.model)
         except Exception as error:  # noqa: BLE001
-            raise AiError(f"モデルを読めない（{os.path.basename(folder)}）", code="E604", detail=str(error).splitlines()[0] if str(error) else repr(error)) from error
+            raise AiError(f"モデルは読み込み不可（{os.path.basename(folder)}）", code="E604", detail=str(error).splitlines()[0] if str(error) else repr(error)) from error
         self.context_length = 4096
         #: Its size (billions of parameters, from its settings; None when they do not say).
         self.params: Optional[float] = None
@@ -392,7 +392,7 @@ class GenAiWriter:
         with self._lock:
             ids = list(self.tokenizer.encode(self.prompt(messages)))
             if len(ids) + max_tokens > self.context_length:
-                raise AiError(f"入力が長すぎる（{len(ids)} トークン、モデルは {self.context_length} まで）", code="E608")
+                raise AiError(f"入力の長さが上限超過（{len(ids)} トークン、モデルは {self.context_length} まで）", code="E608")
             generator = self._read(ids, max_tokens, keep)
             stream = self.tokenizer.create_stream()
             text = ""
@@ -656,14 +656,14 @@ def reply_text(raw: bytes) -> str:
     try:
         value = json.loads(text)
     except ValueError as error:
-        raise AiError(code="E611", detail=f"答えが JSON ではない: {text[:200]}") from error
+        raise AiError(code="E611", detail=f"答えが JSON 以外: {text[:200]}") from error
     if isinstance(value, dict) and value.get("error"):
         raise AiError(code="E611", detail=str(value.get("error"))[:300])
     try:
         choice = value["choices"][0]
         return (choice.get("message") or {}).get("content") or choice.get("text") or ""
     except (KeyError, IndexError, TypeError) as error:
-        raise AiError(code="E611", detail=f"答えに choices がない: {text[:200]}") from error
+        raise AiError(code="E611", detail=f"答えに choices なし: {text[:200]}") from error
 
 
 def _post(url: str, body: dict, authcfg: Optional[str], limit_ms: int) -> bytes:

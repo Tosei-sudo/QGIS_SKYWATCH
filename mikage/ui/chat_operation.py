@@ -441,18 +441,18 @@ class OperationCard(QFrame):
         elif not pick.sensors:
             warn = True
             if not pick.listed and any(kind_word(w) for w in words):
-                text = self.tr("センサーの一覧が読めず、{k}で探せない（衛星の名前なら探せる）").format(
+                text = self.tr("センサーの一覧が読み込み不可、{k}で検索不可（衛星の名前なら検索可能）").format(
                     k="・".join(dict.fromkeys(k for k in (kind_word(w) for w in words) if k)))
             else:
-                text = self.tr("当たるセンサーが画像カタログにない")
+                text = self.tr("当たるセンサーが画像カタログになし")
         else:
             n = len(pick.sensors)
             shown = "・".join(pick.sensors[:4]) + (self.tr(" 他 {m}").format(m=n - 4) if n > 4 else "")
             text = self.tr("→ {s}（{n} センサー）").format(s=shown, n=n) if pick.listed else self.tr("→ {s}（名前のまま）").format(s=shown)
             tip = self.tr("このセンサーで検索: {s}").format(s="、".join(pick.sensors))
             if pick.unknown:
-                text += self.tr("。種別のわからない {u} は含めない").format(u=len(pick.unknown))
-                tip += "\n" + self.tr("種別のわからないセンサー（衛星の一覧にない・種別なし）: {s}").format(s="、".join(pick.unknown))
+                text += self.tr("。種別の不明 {u} は含めない").format(u=len(pick.unknown))
+                tip += "\n" + self.tr("種別の不明なセンサー（衛星の一覧にない・種別なし）: {s}").format(s="、".join(pick.unknown))
             if pick.missing:
                 text += self.tr("。「{m}」は当たるセンサーなし").format(m="、".join(pick.missing))
         self.sensors_note.setText(text)

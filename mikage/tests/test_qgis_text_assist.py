@@ -83,12 +83,12 @@ def test_a_zipped_model_is_unpacked_once_and_a_bad_one_refused(tmp_path):
     with zipfile.ZipFile(evil, "w") as z:
         z.writestr("m/genai_config.json", "{}")
         z.writestr("../outside.txt", "x")
-    with pytest.raises(AiError, match="モデルの zip を読めない［E604］"):
+    with pytest.raises(AiError, match="モデルの zip は読み込み不可［E604］"):
         text_assist_io.model_folder_of(str(evil), root=str(root))
     assert not (tmp_path / "outside.txt").exists()
     broken = tmp_path / "broken.zip"
     broken.write_bytes(b"not a zip")
-    with pytest.raises(AiError, match="開けない"):
+    with pytest.raises(AiError, match="読み込みに失敗"):
         text_assist_io.model_folder_of(str(broken), root=str(root))
     empty = tmp_path / "empty.zip"
     with zipfile.ZipFile(empty, "w") as z:
@@ -142,7 +142,7 @@ def test_one_line_cancel_and_too_long(genai, tmp_path):
     assert writer.write(MESSAGES, 32, one_line=True).strip() == "Tidy."
     with pytest.raises(Cancelled):
         writer.write(MESSAGES, 32, cancelled=lambda: True)
-    with pytest.raises(AiError, match="入力が長すぎる"):
+    with pytest.raises(AiError, match="入力の長さが上限超過"):
         writer.write([{"role": "user", "content": "a" * 5000}], 32)
 
 
@@ -192,7 +192,7 @@ def test_a_folder_that_is_no_model_is_said(genai, tmp_path):
     folder = tmp_path / "m"
     write_model(str(folder))
     (folder / "model.onnx").write_bytes(b"broken")
-    with pytest.raises(AiError, match="モデルを読めない"):
+    with pytest.raises(AiError, match="モデルは読み込み不可"):
         text_assist_io.GenAiWriter(str(folder))
 
 
@@ -442,7 +442,7 @@ def test_a_handover_draft_of_only_what_the_memo_lacks_is_no_draft(plugin, tmp_pa
     # Nothing in the memo to tell and nothing written: the model is not asked.
     draft.button.click()
     assert wait_for(lambda: dialog.text_edit.toPlainText().startswith("引き継ぎメモ"))
-    assert wait_for(lambda: draft.panel.label.text().startswith("申し送ることがメモにない"))
+    assert wait_for(lambda: draft.panel.label.text().startswith("申し送ることがメモになし"))
     assert not loaded and draft.panel.draft is None
     dialog.memo_edit.setPlainText("北側は未確認")
     draft.button.click()
@@ -559,7 +559,7 @@ def test_the_gpu_folder_is_loaded_first_and_the_cpu_one_when_it_cannot_be(plugin
 
     def writer_of(folder, threads):
         if folder.endswith("gpu"):
-            raise AiError("モデルを読めない（gpu）", code="E604", detail="DML: no adapter")
+            raise AiError("モデルは読み込み不可（gpu）", code="E604", detail="DML: no adapter")
         return load(folder, threads)
 
     a._writer_of = writer_of
@@ -568,7 +568,7 @@ def test_the_gpu_folder_is_loaded_first_and_the_cpu_one_when_it_cannot_be(plugin
     _tidied(dock, tidy, "とまってる。")
     assert tidy.panel.draft is not None and loaded[-1].folder.endswith("cpu") and a.writer is loaded[-1]
     assert not getattr(a.writer, "on_gpu", False)
-    assert said == ["文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルを読めない（gpu）［E604］: DML: no adapter）"]
+    assert said == ["文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルは読み込み不可（gpu）［E604］: DML: no adapter）"]
     a.unload()
 
 
@@ -735,7 +735,7 @@ def test_a_directml_model_on_a_genai_without_directml_runs_the_cpu_one(genai, pl
     assert wait_for(lambda: tidy.panel.draft is not None or tidy.panel.label.text().startswith("作成に失敗"), 60000)
     assert tidy.panel.draft is not None, tidy.panel.label.text()
     assert tidy.panel.draft.text == "Tidy note." and a.writer.folder == str(tmp_path / "models" / "cpu") and not a.writer.on_gpu
-    assert len(said) == 1 and said[0].startswith("文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルを読めない（gpu）［E604］: ")
+    assert len(said) == 1 and said[0].startswith("文章の手伝いのモデル m は GPU 用を読めなかったので CPU 用で実行（モデルは読み込み不可（gpu）［E604］: ")
     assert "DML" in said[0]
     a.unload()
 
@@ -749,14 +749,14 @@ def test_what_the_cpu_would_refuse_too_is_not_written_again_on_it(plugin, tmp_pa
         w = load(folder, threads)
 
         def too_long(*_a, **_k):
-            raise AiError("入力が長すぎる（5000 トークン、モデルは 4096 まで）", code="E608")
+            raise AiError("入力の長さが上限超過（5000 トークン、モデルは 4096 まで）", code="E608")
         w.write = too_long
         return w
 
     a._writer_of = writer_of
     tidy = _record_form(dock)
     _tidied(dock, tidy, "とまってる")
-    assert "入力が長すぎる" in tidy.panel.label.text() and len(loaded) == 1 and not a.busy
+    assert "入力の長さが上限超過" in tidy.panel.label.text() and len(loaded) == 1 and not a.busy
 
 
 def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path):

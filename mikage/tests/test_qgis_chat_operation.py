@@ -145,7 +145,7 @@ def test_a_card_left_stays_as_it_was(plugin, records):
 def test_a_question_goes_to_the_tables_not_to_an_operation_by_its_words(plugin):
     """文で操作's field opened 撮像予定 for 「今日の撮像予定は何件？」 (10 of the study's 30 questions went to an operation)."""
     p, iface, fake, tmp_path = plugin
-    dock, loaded = _setup(p, tmp_path, ["NG: 表がない"])
+    dock, loaded = _setup(p, tmp_path, ["NG: 表なし"])
     answer = send(dock, "今日の撮像予定は何件？", AnswerCard)
     assert answer.answer.question == "今日の撮像予定は何件？" and loaded and loaded[0].asked[0][0][-1]["content"] == "今日の撮像予定は何件？"
     assert not dock.cards(OperationCard)
@@ -167,7 +167,7 @@ def test_the_model_chooses_apart_from_the_tables(plugin, records):
     assert card.how.text().startswith("生成 AI が選択")
     # 「なし」, and the tables cannot answer it either (no table here): a card to choose one by hand, read from the sentence.
     card = send(dock, "東京のあたりを地図に")
-    assert card.reading is None and not card.run_button.isVisibleTo(card) and "合う操作も見つからず" in card.state.text()
+    assert card.reading is None and not card.run_button.isVisibleTo(card) and "合う操作もなし" in card.state.text()
     card.operation.setCurrentIndex(card.operation.findData("jump"))
     assert card.chosen().operation.key == "jump" and card.place.text() == "東京" and card.how.text() == "再選択"
     assert not [r for r in records if r[0] == "command"]
@@ -178,7 +178,7 @@ def test_a_question_the_tables_cannot_answer_may_be_an_operation(plugin):
     p, iface, fake, tmp_path = plugin
     dock, loaded = _setup(p, tmp_path, ["NG: 年間上限の残りは表にない", "操作: 年間上限"])
     card = send(dock, "今年の年間上限はあとどれくらい残ってる？")
-    assert card.chosen().operation.key == "quotas" and "表からは答えられないため、操作として読んだ" in card.caution.text()
+    assert card.chosen().operation.key == "quotas" and "表からは回答不可のため、操作として読んだ" in card.caution.text()
     assert loaded[0].keeps == [True, False] and not dock.cards(AnswerCard)
 
 
@@ -232,7 +232,7 @@ def test_a_card_pressed_after_the_roles_changed_does_what_they_allow_now(plugin,
     monkeypatch.setattr(p, "allows", lambda feature: feature != "撮像計画ファイル出力")
     card.run_button.click()
     assert not card.finished and not p.docks["SatObsPlanFiles"].isVisible()
-    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 は現在使用できない（組織の設定・担当）［E206］"
+    assert card.state.text() == "実行に失敗: 撮像計画ファイル出力 は現在使用不可（組織の設定・担当）［E206］"
 
 
 def test_every_operation_has_a_feature_that_runs_it():

@@ -89,7 +89,7 @@ class GlossaryKeeper(QObject):
             if generation != self._generation:
                 return
             self.reading, self._read_at, self._failed = False, self._clock(), True
-            problem = f"単語集を読めず、{'前に読んだ ' + str(len(self.glossary)) + ' 語で候補を表示' if self.glossary else '候補なし'}（{message}）"
+            problem = f"単語集は読み込み不可、{'前に読んだ ' + str(len(self.glossary)) + ' 語で候補を表示' if self.glossary else '候補なし'}（{message}）"
             if problem != self.problem:
                 self.problem = problem
                 self.changed.emit()

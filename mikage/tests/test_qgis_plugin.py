@@ -214,7 +214,7 @@ def test_a_broken_settings_file_says_why(tmp_path):
     settings.set_config_source(str(path))
     context = PluginContext()
     context.reload()
-    assert context.problems == ["satelliteCatalogs は配列で指定", "requestStores[0] の url は編集できる …/FeatureServer/0 のようなレイヤーの URL で指定"]
+    assert context.problems == ["satelliteCatalogs は配列で指定", "requestStores[0] の url は編集可能 …/FeatureServer/0 のようなレイヤーの URL で指定"]
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -273,7 +273,7 @@ def test_requests_go_through_qgis_in_a_task_with_the_services_authcfg(server, tm
     run_task("test", lambda task: (client.ask(f"{server}/0", {"where": "1=1"}, token=None), client.ask(f"{server}/1")),
              done=lambda r: results.setdefault("ok", r), failed=lambda m: results.setdefault("error", m))
     assert wait_for(lambda: results)
-    assert results == {"error": "サーバーの応答を読めない［E105］"}
+    assert results == {"error": "サーバーの応答は読み込み不可［E105］"}
     path, body, authorization = Handler.seen[0]
     assert path.endswith("/FeatureServer/0") and "where=1%3D1" in body and "f=json" in body
     assert authorization and authorization.startswith("Basic ")
@@ -380,13 +380,13 @@ def test_a_service_out_of_reach_is_logged_as_a_line_not_a_warning():
     QgsApplication.messageLog().messageReceived.connect(lambda m, tag, level: logs.append((tag, level, m)))
 
     def work(task):
-        raise EsriError("接続できない（https://x.example/FeatureServer/0）")
+        raise EsriError("接続不可（https://x.example/FeatureServer/0）")
 
     run_task("衛星カタログの取得", work, failed=failed.append)
     assert wait_for(lambda: failed)
-    assert failed == ["接続できない（https://x.example/FeatureServer/0）"]
+    assert failed == ["接続不可（https://x.example/FeatureServer/0）"]
     mine = [(level, m) for tag, level, m in logs if tag == "MIKAGE"]
-    assert mine == [(Qgis.MessageLevel.Info, "衛星カタログの取得: 接続できない（https://x.example/FeatureServer/0）")]
+    assert mine == [(Qgis.MessageLevel.Info, "衛星カタログの取得: 接続不可（https://x.example/FeatureServer/0）")]
 
 
 def test_every_service_of_the_settings_can_be_given_a_sign_in():
@@ -435,11 +435,11 @@ def test_a_settings_url_that_cannot_be_read_falls_back_to_the_last_one_read(monk
         assert wait_for(lambda: not context.loading)
         assert context.config.request_stores[0].label == "台帳" and any("token は使わない" in p for p in context.problems)
         assert "SECRET" not in QgsSettings().value("mikage/config_cache", "")
-        answers["next"] = EsriError("接続できない")
+        answers["next"] = EsriError("接続不可")
         context.reload()
         assert wait_for(lambda: not context.loading)
         assert context.config.request_stores[0].label == "台帳"
-        assert context.problems[0].startswith("設定ファイルの取得に失敗: 接続できない。前回")
+        assert context.problems[0].startswith("設定ファイルの取得に失敗: 接続不可。前回")
     finally:
         settings.set_config_source("")
         QgsSettings().remove("mikage/config_cache")

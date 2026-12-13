@@ -175,7 +175,7 @@ def feature_use_of(value: Any, problems: list[str]) -> FeatureUseSettings:
         minutes = SEND_MINUTES
     unknown = sorted(set(value) - {"url", "fields", "where", "sendMinutes", "enabled"})
     if unknown:
-        problems.append(f"featureUse の {'・'.join(unknown)} は使用できない項目（url・fields・where・sendMinutes・enabled）")
+        problems.append(f"featureUse の {'・'.join(unknown)} は使用不可の項目（url・fields・where・sendMinutes・enabled）")
     return FeatureUseSettings(enabled=enabled, source=source, send_minutes=float(minutes))
 
 
@@ -418,7 +418,7 @@ def _fields_present(client: EsriClient, source: EsriSource, token: Optional[str]
     types = {k.upper(): k for k in info.field_types}
     missing = [source.fields[k] for k in REQUIRED if source.fields[k].upper() not in types]
     if missing:
-        raise EsriError(f"使われ方の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"使われ方の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     # Each role's attribute as the table spells it (or None when it has none).
     names = {role: types.get(name.upper()) for role, name in source.fields.items()}
     return info, names
@@ -528,12 +528,12 @@ def table_groups(client: EsriClient, source: EsriSource, first: str, last: str, 
     if names.get("minutes"):
         stats.append({"statisticType": "sum", "onStatisticField": names["minutes"], "outStatisticFieldName": "MINUTES_SUM"})
     if role and not names.get("roles"):
-        raise EsriError(f"使われ方の表に担当の項目がない（{source.fields['roles']}）", code="E704")
+        raise EsriError(f"使われ方の表に担当の項目なし（{source.fields['roles']}）", code="E704")
     params = {"where": where_of(source, first, last, role, names.get("roles")), "outStatistics": json.dumps(stats),
               "groupByFieldsForStatistics": ",".join(group_by), "orderByFields": ",".join(group_by), "f": "json"}
     caps = info.raw.get("advancedQueryCapabilities") if isinstance(info.raw.get("advancedQueryCapabilities"), dict) else {}
     if caps.get("supportsStatistics") is False:
-        raise EsriError("使われ方の表のサービスが集計（outStatistics）に対応していない", code="E104")
+        raise EsriError("使われ方の表のサービスが集計（outStatistics）に未対応", code="E104")
     # Sums in pages where the server says it can (ArcGIS 10.7 and later); else the first maxRecordCount of them.
     pages = bool(caps.get("supportsPaginationOnAggregatedQueries"))
     size = max(1, min(page, info.max_record_count or page))

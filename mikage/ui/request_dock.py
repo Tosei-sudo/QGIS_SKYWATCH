@@ -166,7 +166,7 @@ class RequestDock(PluginDock):
             top.addWidget(c)
         # 「依頼グループ…」: the groups of the table listed, added and changed (2026-11-23); shown while there is a table.
         self.groups_button = QPushButton(self.tr("チーム…"))
-        self.groups_button.setToolTip(self.tr("チームの一覧を表示。依頼する人と撮像計画の担当は、チームの作成・名前やメンバーの変更もできる"))
+        self.groups_button.setToolTip(self.tr("チームの一覧を表示。依頼する人と撮像計画の担当は、チームの作成・名前やメンバーの変更も可能"))
         self.groups_button.clicked.connect(lambda: self.group_editor() if self.group_editor else None)
         top.addWidget(self.groups_button)
         # 撮像依頼の承認制: the requests waiting for this user's approval (まとめ役 only), opening 「依頼の承認」.
@@ -230,7 +230,7 @@ class RequestDock(PluginDock):
         self.export_button.clicked.connect(lambda: self.export_layer())
         # 地域の形に合わせる: what MIKAGE did to the requests' areas when their areas' shapes changed (shown with the table).
         self.changes_button = QPushButton(self.tr("範囲の変更記録…"))
-        self.changes_button.setToolTip(self.tr("地域の形が変わって依頼の範囲を合わせた記録。合わせた変更を元に戻せる"))
+        self.changes_button.setToolTip(self.tr("地域の形が変わって依頼の範囲を合わせた記録。合わせた変更の取り消しが可能"))
         self.changes_button.clicked.connect(lambda: self.area_changes())
         # One row (tsudo 2026-12-01, 同時に出る UI を減らす): 新規・編集・最新を取得; the rest in 「その他 ▾」 and the list's right-click.
         self.more = MoreMenu(self, [self.bulk_button, self.delete_button, None, self.event_button, self.changes_button, None,
@@ -442,11 +442,11 @@ class RequestDock(PluginDock):
             if r.id in self.sending:
                 for item in items:
                     item.setBackground(QBrush(QColor(SENDING_ROW)))
-                items[0].setToolTip(self.tr("送信中（台帳の返事待ち。そのまま操作を続けられる）"))
+                items[0].setToolTip(self.tr("送信中（台帳の返事待ち。そのまま操作を継続可能）"))
             elif r.id in waiting:
                 for item in items:
                     item.setBackground(QBrush(QColor("#dbeafe")))
-                items[0].setToolTip(self.tr("送信待ち（まだ送っていない）"))
+                items[0].setToolTip(self.tr("送信待ち（未送信）"))
             self.model.appendRow(items)
             if r is self.chosen:
                 chosen_row = i
@@ -561,7 +561,7 @@ class RequestDock(PluginDock):
                 self.show_follow(result)
 
         def failed(message):
-            self.status.setText(self.tr("地域の形に合わせられない: {m}").format(m=message))
+            self.status.setText(self.tr("地域の形への調整に失敗: {m}").format(m=message))
             if then:
                 then(None)
 
@@ -578,7 +578,7 @@ class RequestDock(PluginDock):
             return None
         self.follow_dialog = AreaChangeDialog(self, rows, self.tr("地域の形に合わせた依頼"), self.tr(
             "地域の形が変わったので、つながる依頼の範囲を合わせた（有効・停止で、地域の形に合わせるの依頼）。"
-            "保留は次の「計算」でまた試す。「更新」は元に戻せる"))
+            "保留は次の「計算」でまた試す。「更新」は取り消し可能"))
         self.follow_dialog.show()
         return self.follow_dialog
 
@@ -635,7 +635,7 @@ class RequestDock(PluginDock):
         if book is not None and any(a.rings is None for a in areas):
             self.status.setText(self.tr("地域の形を取得中…"))
             book.shapes(list(areas), self._open_area_form,
-                        lambda m: self.status.setText(self.tr("地域の形を取得できない: {m}").format(m=m)))
+                        lambda m: self.status.setText(self.tr("地域の形は取得不可: {m}").format(m=m)))
             return None
         return self._open_area_form(list(areas))
 
@@ -662,7 +662,7 @@ class RequestDock(PluginDock):
 
         areas = [a for a in areas if a.rings]
         if not areas:
-            self.status.setText(self.tr("地域に形がない（地名のレイヤーで形を入れてから）"))
+            self.status.setText(self.tr("地域に形なし（地名のレイヤーで形を入れてから）"))
             return None
         self.status.setText("")
         if len(areas) == 1:
@@ -691,7 +691,7 @@ class RequestDock(PluginDock):
         if book is None or self.store is None:
             missing = [(x, key) for x, key, ok in ((self.tr("地名のレイヤー"), "namedAreas", book is not None),
                                                    (self.tr("撮像依頼の保存先"), "requestStores", self.store is not None)) if not ok]
-            self.iface.messageBar().pushInfo(self.tr("撮像依頼"), self.tr("地域から撮像依頼を作れない: {m}がない（管理者に連絡: {keys}）").format(
+            self.iface.messageBar().pushInfo(self.tr("撮像依頼"), self.tr("地域から撮像依頼は作成不可: {m}なし（管理者に連絡: {keys}）").format(
                 m="・".join(x for x, _key in missing), keys="・".join(key for _x, key in missing)))
             return False
         if self.denied("requests.edit"):
@@ -713,7 +713,7 @@ class RequestDock(PluginDock):
             menu.popup(QCursor.pos())
 
         return book.at_point(lon, lat, found, lambda m: self.iface.messageBar().pushWarning(
-            self.tr("撮像依頼"), self.tr("地点の地域を取得できない: {m}").format(m=m)))
+            self.tr("撮像依頼"), self.tr("地点の地域は取得不可: {m}").format(m=m)))
 
     def _row(self, row: int) -> None:
         if 0 <= row < len(self.shown):
@@ -807,7 +807,7 @@ class RequestDock(PluginDock):
         try:
             repo.add_records(records)
         except Exception as error:  # noqa: BLE001 (the request is saved; the log told missing)
-            return self.tr("承認の記録を保存できない（{e}）").format(e=error)
+            return self.tr("承認の記録は保存不可（{e}）").format(e=error)
         return ""
 
     def read_records(self, ids: list, then: Callable[[list], None]) -> None:
@@ -1066,7 +1066,7 @@ class RequestDock(PluginDock):
         r = self.chosen
         if r is None or self.denied("requests.edit"):
             return
-        if not ask_no(self, self.tr("撮像依頼の削除"), self.tr("「{name}」を削除。他の人の一覧からも消え、復元できない").format(name=r.name),
+        if not ask_no(self, self.tr("撮像依頼の削除"), self.tr("「{name}」を削除。他の人の一覧からも消え、復元不可").format(name=r.name),
                       yes=self.tr("削除")):
             return
         repo = self.repository()
@@ -1121,7 +1121,7 @@ class RequestDock(PluginDock):
         def go() -> None:
             r = next((x for x in self.requests if x.id == request_id), None)
             if r is None:
-                self.status.setText(self.tr("その依頼は台帳にない（削除済み）"))
+                self.status.setText(self.tr("その依頼は台帳になし（削除済み）"))
                 return
             self.chosen = r
             self.select([r.id])

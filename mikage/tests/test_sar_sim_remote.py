@@ -141,7 +141,7 @@ def test_a_broken_result_is_said(monkeypatch):
     scene, plan = _scene_and_plan(monkeypatch)
     tool = FakeTool()
     tool.fetch = lambda url: b"<html>sign in</html>"
-    with pytest.raises(remote.ServerError, match="区画 \\d: 結果のファイルが zip でない"):
+    with pytest.raises(remote.ServerError, match="区画 \\d: 結果のファイルが zip 以外"):
         tool.server().run(len(plan.tiles), lambda k: ss.pack_job(ss.tile_job(scene, plan, k)), lambda part: None, plan.slant)
 
 

@@ -217,7 +217,7 @@ def rerun(client: EsriClient, found: Found, token: Optional[str] = None, cancell
                 done += 1
             else:
                 failed += 1
-                reason = (r.get("error") or {}).get("description") or "更新できない"
+                reason = (r.get("error") or {}).get("description") or "更新不可"
                 if reason not in result.reasons:
                     result.reasons.append(reason)
         progress(min(k + BATCH, total), total)
@@ -240,13 +240,13 @@ def find_all(client: EsriClient, stores: Sequence[Any], changes: Sequence[AreaCh
     try:
         changes = with_shapes(changes, read_shapes)
     except EsriError as error:
-        result.problems.append(f"地域の形を読めない: {error}")
+        result.problems.append(f"地域の形は読み込み不可: {error}")
     out = []
     for s in stores:
         try:
             out.append(find_records(client, s, changes, token, cancelled))
         except EsriError as error:
-            result.problems.append(f"{s.label}を読めない: {error}")
+            result.problems.append(f"{s.label}は読み込み不可: {error}")
     return out, result
 
 

@@ -156,7 +156,7 @@ def org_settings_of(value: Any, problems: list[str]) -> Optional[OrgSettings]:
         return None
     for k in value:
         if k not in _KEYS and k != "token":  # (a token: said once for the whole file, config.token_problem)
-            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(_KEYS)}）")
     table = esri_source_of({k: v for k, v in value.items() if k in ("url", "fields", "where")}, at, DEFAULT_ORG_FIELDS, problems,
                            editable=True)
     links = None
@@ -444,11 +444,11 @@ def check_org(o: Organization, book: OrgBook, original: Optional[Organization] =
         problems.append(f"組織ID「{o.id.strip()}」は使用中")
     if o.parent:
         if o.parent.casefold() == o.id.strip().casefold():
-            problems.append("上位に自分自身は選べない")
+            problems.append("上位に自分自身は選択不可")
         elif original is not None and o.parent.casefold() in {x.id.casefold() for x in book.descendants(original.id)}:
-            problems.append("上位に自分の下の組織は選べない")
+            problems.append("上位に自分の下の組織は選択不可")
         elif book.find(o.parent) is None:
-            problems.append(f"上位の組織「{o.parent}」がない")
+            problems.append(f"上位の組織「{o.parent}」なし")
     return problems
 
 
@@ -510,7 +510,7 @@ def day_text(ms: Optional[float]) -> str:
 def _need(types: dict[str, str], fields: dict[str, str], roles: Iterable[str], what: str) -> None:
     missing = [fields[r] for r in roles if fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _where(source: EsriSource, clause: str = "") -> str:
@@ -556,7 +556,7 @@ def save_org(client: EsriClient, settings: OrgSettings, o: Organization, token: 
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, NEEDED_ORG, "組織台帳")
     if not o.name.strip():
-        raise ValueError("名前がない")
+        raise ValueError("名前なし")
     values = {"id": o.id.strip(), "name": o.name.strip(), "nameEn": o.name_en.strip() or None, "kana": o.kana.strip() or None,
               "alias": alias_text(o.aliases) or None, "parent": o.parent.strip() or None, "kind": o.kind.strip() or None,
               "country": o.country.strip() or None, "active": 1 if o.active else 0, "order": o.order, "note": o.note.strip() or None}
@@ -593,7 +593,7 @@ def delete_org(client: EsriClient, settings: OrgSettings, o: Organization, token
 
 def _links_source(settings: OrgSettings) -> EsriSource:
     if settings.links is None:
-        raise EsriError("組織の紐付けは使用できない（管理者に連絡: organizations.links）", code="E703")
+        raise EsriError("組織の紐付けは使用不可（管理者に連絡: organizations.links）", code="E703")
     return settings.links
 
 

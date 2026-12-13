@@ -249,7 +249,7 @@ class TaxonomyDock(PluginDock):
         self.members_label = QLabel(tr("既知の個体"))
         f.addRow(self.members_label, members)
         self.activities_input = QLineEdit()
-        self.activities_input.setToolTip(tr("この分類以下で選べる活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
+        self.activities_input.setToolTip(tr("この分類以下で選択可能な活動、読点区切り（大分類に設定すれば大分類ごとに切り替え）。空なら上位の分類、なければ既定の活動"))
         f.addRow(tr("活動"), self.activities_input)
         # 組織 (2026-12-02): the organisations that use this type (and the classes below it), for the classes whose
         # individuals are not known one by one; 観測記録's 「組織」 narrows to them (core/obs/org_scope.py).
@@ -495,7 +495,7 @@ class TaxonomyDock(PluginDock):
     def move(self, path: list[str], parent: list[str], before: Optional[list[str]]) -> None:
         """Moves a class below `parent` ([] the top), before a sibling (None: last); the records under it follow."""
         if parent and within(kind_of(parent), path):
-            self._say(self.tr("自分の下位には移動できない"))
+            self._say(self.tr("自分の下位には移動不可"))
             return
         self.selected = kind_of([*parent, path[-1]])
         self.member = None
@@ -529,14 +529,14 @@ class TaxonomyDock(PluginDock):
             self.move_member(path, member, to, others[i + 1] if i + 1 < len(others) else None)
             return
         if target_member:
-            self._say(self.tr("分類は個体の下には置けない"))
+            self._say(self.tr("分類は個体の下には配置不可"))
             return
         if zone == "root":
             self.move(path, [], None)
             return
         to = path_of(target or "")
         if within(target or "", path):
-            self._say(self.tr("自分の下位には移動できない"))
+            self._say(self.tr("自分の下位には移動不可"))
             return
         if zone == "inside":
             self.folded.discard(kind_of(to))
@@ -1229,7 +1229,7 @@ class TaxonomyDock(PluginDock):
         members = t.members or []
         self.members_label.setText(self.tr("既知の個体（{n}）").format(n=len(members)) if members else self.tr("既知の個体"))
         shown = "・".join(members[:12]) + (self.tr(" 他 {n}").format(n=len(members) - 12) if len(members) > 12 else "")
-        self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録のモノ欄で選べる）").format(l=label or self.tr("個体名")))
+        self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録のモノ欄で選択可能）").format(l=label or self.tr("個体名")))
         self.activities_input.setText("、".join(t.activities or []))
         self._render_class_org(taxa, t)
         self._render_parts(taxa, t)
@@ -1321,7 +1321,7 @@ class TaxonomyDock(PluginDock):
         self.member_form.setTitle(f"{kind_of(path)} ▸ {name}（{label or self.tr('個体')}）")
         note = self.tr("分類「{c}」の個体。記録のモノ欄にこの名前か別名を入れると、この個体・分類で記録").format(c=path[-1])
         if not kept:
-            note += self.tr("。保存先（{s}）に個体の表がないので、別名・諸元・写真・備考は保存できない（管理者に連絡: taxonomyTable.members）").format(
+            note += self.tr("。保存先（{s}）に個体の表がないので、別名・諸元・写真・備考は保存不可（管理者に連絡: taxonomyTable.members）").format(
                 s=book.taxonomy_store.label)
         self.member_note.setText(note)
         self.member_name_input.setText(name)

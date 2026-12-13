@@ -460,7 +460,7 @@ def test_how_long_until_used_or_given_up(plugin, monkeypatch, tmp_path):
     dock.show()
     settle()
     label = plain_label(QLabel(dock.widget()))
-    label.setText(errors.tagged("計算に失敗: サーバーに接続できない", "E101"))
+    label.setText(errors.tagged("計算に失敗: サーバーに接続不可", "E101"))
     label.show()
     label.repaint()
     label.repaint()

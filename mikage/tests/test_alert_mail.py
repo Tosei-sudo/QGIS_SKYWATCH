@@ -44,7 +44,7 @@ def test_settings_addresses_subject_and_problems():
     assert s.mail.to == ["a@x.jp"] and s.mail.cc == [] and s.mail.max_length == DEFAULT_MAIL_LENGTH and s.mail.encoding == "utf-8"
     assert any("to の「田中」" in x for x in problems) and any("to の「b@」" in x for x in problems)
     assert any("cc はメールアドレス" in x for x in problems)
-    assert any("{now@Mars} のタイムゾーン" in x for x in problems) and any("{cnt} は使用できない" in x for x in problems)
+    assert any("{now@Mars} のタイムゾーン" in x for x in problems) and any("{cnt} は使用不可" in x for x in problems)
     assert not any("{date} は使用できない" in x for x in problems)
     assert any("encoding" in x for x in problems) and any("maxLength" in x for x in problems)
     problems = []

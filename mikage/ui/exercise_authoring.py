@@ -723,7 +723,7 @@ class ExerciseEditor(QDialog):
         elif c in (C_LENGTH, C_WIDTH, C_HEADING, C_POINTS, C_TOLERANCE):
             v = _number(text)
             if text and (v is None or v < 0):
-                self.say(self.tr("正解 {n}: 「{t}」は数ではない").format(n=r + 1, t=text), BAD)
+                self.say(self.tr("正解 {n}: 「{t}」は数以外").format(n=r + 1, t=text), BAD)
                 return
             name = {C_LENGTH: "length", C_WIDTH: "width", C_HEADING: "heading", C_POINTS: "points", C_TOLERANCE: "tolerance"}[c]
             if name == "points":
@@ -950,7 +950,7 @@ class ExerciseAuthoring(QObject):
         if active:
             problems, _notes = check(d, self.io.scoring)
             if problems:
-                self.manager.say(self.tr("練習の一覧に出せない: ") + " / ".join(problems[:3]), BAD)
+                self.manager.say(self.tr("練習の一覧に表示不可: ") + " / ".join(problems[:3]), BAD)
                 return
 
         def done(written) -> None:
@@ -1038,7 +1038,7 @@ class ExerciseAuthoring(QObject):
         problems, notes = check(d, self.io.scoring)
         problems = [*editor.typed_problems, *problems]
         if problems:
-            editor.say(self.tr("保存できない: ") + " / ".join(problems), BAD)
+            editor.say(self.tr("保存不可: ") + " / ".join(problems), BAD)
             return False
         exercise = exercise_of_draft(d, self.io.scoring) if then_try else None
         self._busy = True
@@ -1217,7 +1217,7 @@ class ExerciseAuthoring(QObject):
         if editor is None:
             return
         if obs is None or getattr(obs, "book", None) is None:
-            editor.say(self.tr("観測記録ドックは使用できない（担当に「観測記録」が必要）"), BAD)
+            editor.say(self.tr("観測記録ドックは使用不可（担当に「観測記録」が必要）"), BAD)
             return
         d = editor.draft()
         if not d.image_id and not d.image_source:

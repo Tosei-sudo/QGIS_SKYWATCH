@@ -151,7 +151,7 @@ def test_a_cards_files_thumbnail_and_features(plugin):
     picture = QImage()
     assert status == 200 and kind == "image/png" and picture.loadFromData(body) and picture.pixelColor(5, 5) == QColor("#00ff00")
     status, body, _kind = p.feed_web.feed.handle("GET", "/thumb", {"key": [images["C"]["key"]]}, None)
-    assert status == 400 and body["error"]["message"].startswith("サムネイルを取得できない（ファイル・フォルダがない")
+    assert status == 400 and body["error"]["message"].startswith("サムネイルは取得不可（ファイル・フォルダなし")
 
 
 def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
@@ -227,13 +227,13 @@ def test_saved_areas_and_a_layer_are_searched_over_as_they_are_now(plugin):
     offered = web.areas()["layer"]
     assert {"id": layer.id(), "name": "港の点", "geometry": "point", "selected": 0} in offered
     area = {"kind": "layer", "id": layer.id(), "name": "港の点", "selectedOnly": True}
-    with pytest.raises(Exception, match="レイヤー「港の点」に検索できる形がない（選択した地物なし）"):
+    with pytest.raises(Exception, match="レイヤー「港の点」に検索可能な形なし（選択した地物なし）"):
         search(p, {**WEEK, "area": area})
     assert sorted(search(p, {**WEEK, "area": {**area, "selectedOnly": False}})) == ["A", "B"]
     layer.selectByIds([next(layer.getFeatures()).id()])
     assert sorted(search(p, {**WEEK, "area": area})) == ["A"]
     QgsProject.instance().removeMapLayer(layer.id())
-    with pytest.raises(Exception, match="レイヤー「港の点」がない"):
+    with pytest.raises(Exception, match="レイヤー「港の点」なし"):
         search(p, {**WEEK, "area": area})
 
 

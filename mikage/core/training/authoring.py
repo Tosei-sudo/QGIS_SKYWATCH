@@ -245,7 +245,7 @@ def check(d: Draft, base: Scoring = DEFAULT_SCORING) -> tuple[list[str], list[st
         if d.type == CHANGE and a.change not in CHANGES:
             problems.append(f"正解 {n}: 変化（{'・'.join(CHANGES)}）なし")
         if d.type == IDENTIFY and not a.kind and not a.activity:
-            problems.append(f"正解 {n}: 見分ける問題の正解に種別も活動もない")
+            problems.append(f"正解 {n}: 見分ける問題の正解に種別も活動もなし")
     if d.area and d.type in (FIND, CHANGE):
         out = [n for n, a in enumerate(d.answers, 1) if not inside(a.lon, a.lat, d.area)]
         if out:
@@ -346,7 +346,7 @@ def save_draft(client: Any, tables: ExerciseTables, d: Draft, token: Optional[st
                 a.object_id = r.get("objectId")
         failures = result.failures()
         if failures:
-            raise EsriError("正解の表に保存できない行あり。もう一度保存", code="E305", detail="、".join(failures[:3]))
+            raise EsriError("正解の表に保存不可の行あり。もう一度保存", code="E305", detail="、".join(failures[:3]))
         answers = d.answers
     return replace(d, object_id=int(object_id) if object_id is not None else None, answers=answers,
                    answer_ids_read=tuple(a.object_id for a in answers if a.object_id is not None))

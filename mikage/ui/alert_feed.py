@@ -100,7 +100,7 @@ class AlertFeed(QWidget):
                 ("copy", self.tr("選択をコピー"), self.tr("選んだ行の通報文をクリップボードへ（選んでいなければ一覧すべて）"), self.copy),
                 ("mail", self.tr("メールを作成"),
                  self.tr("選んだ行の通報文（選んでいなければ一覧すべて）から、既定のメールソフトでメールを作成。"
-                         "送信はメールソフトで（添付はできない）"), lambda: self.mail()),
+                         "送信はメールソフトで（添付は不可）"), lambda: self.mail()),
                 ("log", self.tr("通報記録の確認…"), self.tr("期間・フォーマットで絞って一覧、削除（再通報可に）"), lambda: self.open_log and self.open_log())]:
             button = QPushButton(text)
             button.setToolTip(tip)
@@ -145,7 +145,7 @@ class AlertFeed(QWidget):
         s = self.settings()
         self.mail_button.setVisible(self._mail_settings() is not None)
         if s is None:
-            self.status.setText(self.tr("通報の表が未設定のため使用できない（管理者に連絡: alertReports.table）［E703］"))
+            self.status.setText(self.tr("通報の表が未設定のため使用不可（管理者に連絡: alertReports.table）［E703］"))
         elif s.live.seconds <= 0:
             self.status.setText(self.tr("自動更新なし（組織の設定）。「最新を取得」で取得"))
         else:
@@ -323,7 +323,7 @@ class AlertFeed(QWidget):
             return
         rows = self.chosen()
         if not rows:
-            self.status.setText(self.tr("メールにする通報がない"))
+            self.status.setText(self.tr("メールにする通報なし"))
             return
         draft = build_mail(s, rows, Moment(now=_now(), user=edit_stamp.user_name()))
         m = s.mail
@@ -343,14 +343,14 @@ class AlertFeed(QWidget):
                      error="" if opened else "メールソフトの起動に失敗", text=draft.text)
         notes = []
         if not opened:
-            notes.append(self.tr("メールソフトの起動に失敗（既定のメールソフトが未設定か、リンクが長すぎる）。本文 {n} 件をクリップボードへコピー。"
+            notes.append(self.tr("メールソフトの起動に失敗（既定のメールソフトが未設定か、リンクの長さが上限超過）。本文 {n} 件をクリップボードへコピー。"
                                  "メールに貼り付けて送信").format(n=draft.total))
         elif draft.cut:
             notes.append(self.tr("本文が長いので {n} 件のうち {k} 件だけ入力。全文をクリップボードへコピー。メールの本文に貼り付けて送信").format(n=draft.total, k=draft.shown))
         if draft.too_long:
             notes.append(self.tr("件名と宛先だけで長さの上限（{n} 文字）を超過（管理者に連絡: alertReports.mail.maxLength）［E701］").format(n=m.max_length))
         if draft.replaced:
-            notes.append(self.tr("{e} で書けない文字は ? に置き換え").format(e=m.encoding))
+            notes.append(self.tr("{e} で書き込み不可の文字は ? に置き換え").format(e=m.encoding))
         if not notes:
             self.status.setText(self.tr("メールソフトに {n} 件のメールを作成（送信はメールソフトで）").format(n=draft.total))
             return

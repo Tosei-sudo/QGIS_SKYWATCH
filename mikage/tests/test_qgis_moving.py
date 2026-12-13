@@ -161,7 +161,7 @@ def test_stream_service_description():
     assert fields == {"id": "TRACKID", "time": "TIME"}
     with pytest.raises(ValueError, match="［E105］"):
         stream_socket(b"{}", 200, "https://a/StreamServer")
-    with pytest.raises(ValueError, match="使う権限がない［E202］") as said:
+    with pytest.raises(ValueError, match="使う権限なし［E202］") as said:
         stream_socket(b"", 403, "https://a/StreamServer")
     assert "HTTP 403" in said.value.detail
 

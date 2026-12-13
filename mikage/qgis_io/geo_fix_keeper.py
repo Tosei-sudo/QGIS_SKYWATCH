@@ -289,7 +289,7 @@ class FixKeeper(QObject):
             base = geo_fix_io.open_base(source)
             box = base.footprint()
             if box is None:
-                raise geo_fix_io.GeoFixError("画像の範囲が求められない", code="E508")
+                raise geo_fix_io.GeoFixError("画像の範囲が算出不可", code="E508")
             west, south, east, north = box
             mx, my = (east - west) * 0.2 + 0.03, (north - south) * 0.2 + 0.03
             return self.fetch_dem((west - mx, south - my, east + mx, north + my), task.isCanceled, lambda p: task.progress(p * 100))

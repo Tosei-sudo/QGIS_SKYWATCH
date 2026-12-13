@@ -228,7 +228,7 @@ class ScheduleDock(PluginDock):
         self.calendar = QCalendarWidget()
         self.calendar.setGridVisible(False)
         self.calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
-        self.calendar.setToolTip(self.tr("太字は計画のある日（緑は計画に入ったものあり、青は採否の分からないものだけ）"))
+        self.calendar.setToolTip(self.tr("太字は計画のある日（緑は計画に入ったものあり、青は採否の不明なものだけ）"))
         today = jst_day(_now_ms())
         self.calendar.setSelectedDate(QDate(today.year, today.month, today.day))
         self.calendar.selectionChanged.connect(lambda: self.reload())
@@ -346,7 +346,7 @@ class ScheduleDock(PluginDock):
         if self.store is None:
             self.status.setText(self.tr("撮像依頼の保存先が未設定（管理者に連絡: requestStores）［E703］"))
         elif not self.store.history:
-            self.status.setText(self.tr("出力履歴が未設定のため、撮像予定を記録できない（管理者に連絡: history）［E703］"))
+            self.status.setText(self.tr("出力履歴が未設定のため、撮像予定は記録不可（管理者に連絡: history）［E703］"))
         elif self.isVisible():
             self.reload(refresh=True)
 
@@ -664,7 +664,7 @@ class ScheduleDock(PluginDock):
             if source:
                 items[0].setToolTip(plain_tip(self.tr("採否の入力元: {s}").format(s=source)))
             elif state == AWAITING:
-                items[0].setToolTip(self.tr("システムの採否が分からない（画像が入れば採用になる）"))
+                items[0].setToolTip(self.tr("システムの採否が不明（画像が入れば採用になる）"))
             if image_text(r):
                 items[_TAKEN].setToolTip(plain_tip(self.tr("画像 {i}").format(i=r.image_id)))
             if mark:
@@ -692,10 +692,10 @@ class ScheduleDock(PluginDock):
             if len(self.shown) != len(self.rows):
                 text += self.tr("（表示 {n} 件）").format(n=len(self.shown))
             if self.missing_fields:
-                text += self.tr("。採否は記録できない（管理者に連絡: 出力履歴の {f}）［E704］").format(
+                text += self.tr("。採否は記録不可（管理者に連絡: 出力履歴の {f}）［E704］").format(
                     f="・".join(self.missing_fields))
             if self.shot_problem:
-                text += self.tr("。撮像の範囲を読めない（{m}）").format(m=self.shot_problem)
+                text += self.tr("。撮像の範囲は読み込み不可（{m}）").format(m=self.shot_problem)
             if hit_count:
                 what = (self.tr("衛星・システムの障害") if len(hit_kinds) > 1 else self.tr("システムの障害") if True in hit_kinds
                         else self.tr("衛星の障害"))
@@ -843,7 +843,7 @@ class ScheduleDock(PluginDock):
                 return None
             return system
         if not systems:
-            self.status.setText(self.tr("結果ファイルを設定したシステムがない。採否は手入力（管理者に連絡: resultFile）［E703］"))
+            self.status.setText(self.tr("結果ファイルを設定したシステムなし。採否は手入力（管理者に連絡: resultFile）［E703］"))
             return None
         if len(systems) == 1:
             return systems[0]

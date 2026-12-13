@@ -92,7 +92,7 @@ class BulkResult:
             parts.append(f"変更不要 {self.unchanged} 件")
         if self.failed:
             names = "、".join(f"{n}（{why}）" for n, why in self.failed[:3]) + (" ほか" if len(self.failed) > 3 else "")
-            parts.append(f"保存できず {len(self.failed)} 件: {names}")
+            parts.append(f"保存不可 {len(self.failed)} 件: {names}")
         if self.canceled:
             parts.append("途中で中止")
         return "・".join(parts)

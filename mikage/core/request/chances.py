@@ -213,9 +213,9 @@ def form_text(req: ImagingRequest, passes: Optional[Passes], sats: Sequence[Sate
     first, last, whole = span
     able = [i for i in sorted(passes.known) if why_not(req, sats[i]) is None]
     if not passes.known:
-        return "撮像機会: 衛星の軌道（TLE）が分からず数えられない", False
+        return "撮像機会: 衛星の軌道（TLE）が不明のため集計不可", False
     if not able:
-        return "撮像機会なし（この条件で撮れる衛星なし）", True
+        return "撮像機会なし（この条件で撮像可能な衛星なし）", True
     # Only the days it is asked for (定点: those of its repeat).
     ops = [o for o in passes.ops.get(req.id, ()) if first <= o.time <= last and occurs_on(req, jst_day(o.time))]
     span_text = f"{short_day(jst_day(last))} まで" if whole else f"今後 {days} 日"

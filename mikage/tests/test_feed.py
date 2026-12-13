@@ -214,7 +214,7 @@ def test_the_search_gives_the_cards_oldest_first_with_read_and_records(feed):
 def test_a_shared_area_of_interest_is_read_by_mikage_and_a_gone_one_is_told(feed):
     found = feed.search({"area": {"kind": "region", "id": "港", "name": "港"}, "acquired": {"kind": "days", "days": 30}})
     assert [i["id"] for i in found["images"]] == ["OLD", "NEW"] and found["area"]["rings"][0][0] == [139.6, 35.2]
-    with pytest.raises(FeedError, match="共有の関心地域「消えた」がない"):
+    with pytest.raises(FeedError, match="共有の関心地域「消えた」なし"):
         feed.search({"area": {"kind": "region", "id": "x", "name": "消えた"}})
     with pytest.raises(FeedError, match="画像カタログ「ない」"):
         feed.search({"catalog": "ない"})
@@ -230,7 +230,7 @@ def test_the_areas_chosen_of_mikages_are_read_at_each_search_with_their_notes(fe
     assert found["notes"] == ["管理番号リスト「定点」で範囲に入れていない管理番号（見つからない: NA-9）"]
     found = feed.search({"area": {"kind": "layer", "id": "layer-1", "name": "航路", "selectedOnly": True}, "acquired": {"kind": "days", "days": 30}})
     assert queries()[-1]["geometryType"] == "esriGeometryPolyline" and found["conditions"]["area"]["selectedOnly"] is True
-    with pytest.raises(FeedError, match="保存した範囲「前の範囲」がない"):
+    with pytest.raises(FeedError, match="保存した範囲「前の範囲」なし"):
         feed.search({"area": {"kind": "saved", "id": "9", "name": "前の範囲"}})
     # An area named by nothing is no area; what the page sends of it is kept as MIKAGE reads it.
     assert conditions_of({"area": {"kind": "saved", "id": " "}})["area"] == {"kind": "none"}
@@ -246,7 +246,7 @@ def test_the_areas_offered_and_an_area_drawn_saved(feed):
     status, value, _k = feed.handle("POST", "/areas/save", {}, {"name": "湾の入口", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})
     assert status == 200 and value["saved"]["name"] == "湾の入口" and value["areas"]["saved"][0]["name"] == "湾の入口"
     assert feed.handle("POST", "/areas/save", {}, {"name": "x", "rings": [[[139, 35]]]})[1]["error"]["message"] == \
-        "頂点が 3 つ以上の範囲だけ保存できる"
+        "頂点が 3 つ以上の範囲だけ保存可能"
     assert feed.handle("POST", "/areas/save", {}, {"name": " ", "rings": [[[139, 35], [139.1, 35], [139.1, 35.1]]]})[1]["error"]["message"] == \
         "範囲の名前を入力"
 
@@ -300,7 +300,7 @@ def test_a_cards_files_and_features_are_found_once(feed):
     assert feed.details("id:far")["files"] == {"names": [], "problem": "フォルダが見つからない"}
     env.where["FAR"] = Where("x")
     assert feed.details("id:far")["files"]["names"] == ["x"]
-    with pytest.raises(FeedError, match="もう一覧にない"):
+    with pytest.raises(FeedError, match="もう一覧になし"):
         feed.details("id:nothing")
 
 
@@ -412,7 +412,7 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
     assert env.thumbnail(str(tmp_path / "t.png")).endswith(b"file") and env.thumbnail("https://ql.example/a.png") is None
     fetched = PlainEnv(lambda: {"config": config}, ask, lambda url: b"\x89PNG\r\n\x1a\n" + url.encode())
     assert fetched.thumbnail("https://ql.example/a.png").endswith(b"a.png")
-    with pytest.raises(FeedError, match="サムネイルを取得できない"):
+    with pytest.raises(FeedError, match="サムネイルは取得不可"):
         env.thumbnail(str(tmp_path / "none.png"))
     # The image's file as the record writes it: there (its name on the card), not there (why), a URL as it is.
     from mikage.core.catalog.search import record_of
@@ -421,7 +421,7 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
     (tmp_path / "NEW.tif").write_bytes(b"x")
     here = env.files(record_of({"attributes": {"IMG_ID": "NEW", "PATH": str(tmp_path / "NEW.tif")}}, c.fields), c, lambda: False)
     assert here.place == str(tmp_path / "NEW.tif") and here.files == [] and not here.more
-    with pytest.raises(FeedError, match="ファイルがない"):
+    with pytest.raises(FeedError, match="ファイルなし"):
         env.files(record_of({"attributes": {"IMG_ID": "OLD", "PATH": str(tmp_path / "OLD.tif")}}, c.fields), c, lambda: False)
     assert env.files(record_of({"attributes": {"IMG_ID": "U", "PATH": "https://cog.example/U.tif"}}, c.fields), c, lambda: False).place == \
         "https://cog.example/U.tif"

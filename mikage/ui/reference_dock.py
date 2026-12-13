@@ -85,7 +85,7 @@ class ReferenceForm(QDialog):
         self.title_edit.setPlaceholderText(self.tr("例: 〇〇港で大型クレーンの設置を発表"))
         form.addRow(self.tr("題名"), self.title_edit)
         self.time_edit = _time_edit(info.time if info else None)
-        self.time_edit.setToolTip(self.tr("出来事が起きた・見られた日時（発表の日時ではない）"))
+        self.time_edit.setToolTip(self.tr("出来事が起きた・見られた日時（発表の日時以外）"))
         form.addRow(self.tr("出来事の日時"), self.time_edit)
         published = QHBoxLayout()
         self.has_published = QCheckBox(self.tr("あり"))
@@ -281,9 +281,9 @@ class ReferenceForm(QDialog):
                 centre = (inside.x(), inside.y())
             self.set_place(centre if centre is not None else self.place, a.id or "")
             if not a.id:
-                self.problem.setText(self.tr("この地名には管理番号がない（地点だけ設定）"))
+                self.problem.setText(self.tr("この地名には管理番号なし（地点だけ設定）"))
 
-        book.shapes([area], shaped, lambda m: self.problem.setText(self.tr("地名の形を取得できない: {m}").format(m=m)))
+        book.shapes([area], shaped, lambda m: self.problem.setText(self.tr("地名の形は取得不可: {m}").format(m=m)))
 
     # ---- the links -----------------------------------------------------------------------------
 
@@ -578,7 +578,7 @@ class ReferenceDock(PluginDock):
     def _config_changed(self) -> None:
         self.infos, self.link_cache, self.focus = None, {}, None
         s = self.settings
-        self.note.setText("" if s else self.tr("参考情報は使用できない（管理者に連絡: referenceInfo）［E703］"))
+        self.note.setText("" if s else self.tr("参考情報は使用不可（管理者に連絡: referenceInfo）［E703］"))
         self.note.setVisible(s is None)
         self.render()
         if s is not None and self.isVisible():
@@ -770,7 +770,7 @@ class ReferenceDock(PluginDock):
             for j, v in enumerate(values):
                 item = QTableWidgetItem(v)
                 if j == 1:
-                    item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの返事待ち。そのまま操作を続けられる）")] if late else [])
+                    item.setToolTip(plain_tip("\n".join(([self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）")] if late else [])
                                                         + detail_lines(x, self.area_name(x.area_id)))))
                 if late:
                     item.setBackground(QBrush(QColor(SENDING_ROW)))
@@ -860,7 +860,7 @@ class ReferenceDock(PluginDock):
         """The infos linked to these items ((type, id): a record, a thing, an event), listed here."""
         s = self.settings
         if s is None or s.links is None:
-            self.say(self.tr("参考情報の紐付けは使用できない（管理者に連絡: referenceInfo.links）"))
+            self.say(self.tr("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）"))
             return
         client = self.context.esri()
         token = links_token = None
@@ -1093,10 +1093,10 @@ class ReferenceDock(PluginDock):
         if x is None:
             return
         if not self.may_delete(x):
-            self.say(self.tr("削除できるのは作成者（{w}）か管理者だけ").format(w=x.created_by))
+            self.say(self.tr("削除可能なのは作成者（{w}）か管理者だけ").format(w=x.created_by))
             return
         n = len(self.links_of(x.id))
-        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元できない）\n紐付け {n} 件も消え、イベント・モノ・記録そのものは残る")
+        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元不可）\n紐付け {n} 件も消え、イベント・モノ・記録そのものは残る")
                                   .format(t=x.title, n=n), yes=self.tr("削除")):
             return
         s = self.settings
@@ -1165,7 +1165,7 @@ class ReferenceDock(PluginDock):
         """
         s = self.settings
         if s is None:
-            raise ValueError("参考情報は使用できない（管理者に連絡: referenceInfo）［E703］")
+            raise ValueError("参考情報は使用不可（管理者に連絡: referenceInfo）［E703］")
         client = self.context.esri()
         token = links_token = None
         reliabilities, kinds = self.reliabilities(), self.kinds()

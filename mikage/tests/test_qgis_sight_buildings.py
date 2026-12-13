@@ -187,7 +187,7 @@ def test_targets_are_kept_on_this_pc_without_the_table(without_sight):
     p, fake = without_sight
     dock = p.api.sight
     dock.show()
-    assert "sight の建物・開口部の表がない" in dock.buildings_label.text()
+    assert "sight の建物・開口部の表なし" in dock.buildings_label.text()
     assert not dock.reread.isEnabled() and not dock.use_buildings.isEnabled()
     dock.name.setText("手元の点")
     dock.set_point(139.5, 35.5)

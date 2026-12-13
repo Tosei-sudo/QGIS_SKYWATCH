@@ -338,7 +338,7 @@ def test_json_import_tries_then_imports_and_lists_what_came_in(plugin):
     bad = tmp_path / "bad.json"
     bad.write_text('{"items": []}', encoding="utf-8")
     assert not dialog.choose_file(str(bad))
-    assert dialog.summary.text() == "このファイルは取り込めない" and "知らないキー「items」" in dialog.notes.text()
+    assert dialog.summary.text() == "このファイルは取り込み不可" and "知らないキー「items」" in dialog.notes.text()
     # The Python API: tried, then saved.
     other = tmp_path / "other.json"
     other.write_text(json.dumps({"infos": [{"title": "API から", "time": "2026-11-21"}]}, ensure_ascii=False), encoding="utf-8")
@@ -393,7 +393,7 @@ def test_json_import_settles_areas_by_hand_linked_made_or_none(plugin):
     new = dialog.make_chosen()
     assert new.name.text() == "久里浜港" and new.use.currentText() == "地名" and not new.circle.isEnabled() and new.drawn.isChecked()
     new.make()
-    assert new.problem.text() == "形がない（久里浜港）" and new.isVisible()
+    assert new.problem.text() == "形なし（久里浜港）" and new.isVisible()
     new._drawn([[139.70, 35.21], [139.73, 35.21], [139.73, 35.24]])
     new.make()
     assert not new.isVisible()

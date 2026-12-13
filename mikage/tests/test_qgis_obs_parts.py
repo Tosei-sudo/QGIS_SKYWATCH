@@ -138,11 +138,11 @@ def test_a_number_that_cannot_be_read_keeps_the_form_open(dock):
     editor.value_input.setText("高い")
     dock.submit()
     assert dock.form.isVisible() and dock.book.living() == []
-    assert dock.measure_note.text() == "ブームの仰角は数字で入力（「高い」は読めない）"
+    assert dock.measure_note.text() == "ブームの仰角は数字で入力（「高い」は読み込み不可）"
     editor.value_input.setText("")
     editor.angle_input.setText("北")
     dock.submit()
-    assert dock.measure_note.text() == "ブームの角度は数字（「右 30」なども可）で入力（「北」は読めない）"
+    assert dock.measure_note.text() == "ブームの角度は数字（「右 30」なども可）で入力（「北」は読み込み不可）"
 
 
 def test_carried_over_from_the_form_with_the_last_values_marks_and_the_same_again(dock):
@@ -302,7 +302,7 @@ def test_the_plan_editor():
     while len(dialog.outline) > 3:
         dialog.remove_vertex(0)
     dialog.remove_vertex(0)
-    assert len(dialog.outline) == 3 and "3 つより減らせない" in dialog.problem.text()
+    assert len(dialog.outline) == 3 and "3 つ未満に削減不可" in dialog.problem.text()
     plan = dialog.result_plan()
     assert plan_of(plan_json_of(plan)) == plan
     dialog.close()

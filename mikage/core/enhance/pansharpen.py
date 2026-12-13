@@ -227,7 +227,7 @@ def pick_pan(first: tuple, second: tuple) -> Union[int, str]:
     if bands_a != bands_b:
         pan = 0 if bands_a < bands_b else 1
     elif same:
-        return "どちらがパンクロか判定できない（バンド数も画素の大きさも同じ）"
+        return "どちらがパンクロか判定不可（バンド数も画素の大きさも同じ）"
     else:
         pan = 0 if pixel_a < pixel_b else 1
     pan_pixel, ms_pixel = (pixel_a, pixel_b) if pan == 0 else (pixel_b, pixel_a)

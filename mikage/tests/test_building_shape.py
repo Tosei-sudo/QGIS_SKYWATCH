@@ -19,7 +19,7 @@ from mikage.core import building_shape as bs
 HERE = os.path.dirname(__file__)
 HTML = os.path.join(HERE, "..", "..", "tools", "osm_buildings.html")
 NODE = shutil.which("node")
-needs_node = pytest.mark.skipif(NODE is None, reason="node がない（OSM ツールの計算は node で動かす）")
+needs_node = pytest.mark.skipif(NODE is None, reason="node なし（OSM ツールの計算は node で動かす）")
 
 
 def rect(length, width, az, cx=0.0, cy=0.0):

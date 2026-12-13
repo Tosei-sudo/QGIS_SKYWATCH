@@ -105,7 +105,7 @@ def own_groups(client: EsriClient, portal: str) -> tuple[str, list[PortalGroup],
     me = client.ask(f"{_rest(portal)}/community/self")
     name = _text(me.get("username"))
     if not name:
-        raise EsriError(code="E203", detail=f"{portal}: サインインした利用者が分からない")
+        raise EsriError(code="E203", detail=f"{portal}: サインインした利用者が不明")
     values = me.get("groups")
     if not isinstance(values, list):
         values = client.ask(f"{_rest(portal)}/community/users/{quote(name)}").get("groups")
@@ -143,7 +143,7 @@ def group_members(client: EsriClient, portal: str, group_id: str, limit: int = U
             answer = client.ask(f"{base}/userList", {"start": str(start), "num": str(_PAGE)})
             users = answer.get("users")
             if not isinstance(users, list):
-                raise EsriError(code="E105", detail="userList の応答に users がない")
+                raise EsriError(code="E105", detail="userList の応答に users なし")
             for u in users:
                 if isinstance(u, dict) and _text(u.get("username")):
                     out.setdefault(_text(u["username"]).casefold(), PortalMember(
@@ -240,7 +240,7 @@ def refresh(client: EsriClient, portal: str, max_age_s: float = MAX_AGE_S, now: 
     try:
         user, groups, _org = own_groups(client, portal)
     except Exception as error:  # noqa: BLE001 (the groups read before stay)
-        return f"ポータルのグループを取得できない: {error}"
+        return f"ポータルのグループは取得不可: {error}"
     set_known(portal, user, groups, now())
     return ""
 

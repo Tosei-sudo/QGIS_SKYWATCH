@@ -111,10 +111,10 @@ def _continue_tip(c: Continuation) -> str:
         rules = sorted({o.rule.text for o in c.options if o.rule is not None and not o.rule.default})
         if rules:
             return _tr("継続の候補あり（ルール「{r}」に当てはまるが、紛らわしいものがある）: 選ぶと継続として記録").format(r="」「".join(rules))
-        return _tr("継続の候補あり（近いが確かでない）: 選ぶと継続として記録")
+        return _tr("継続の候補あり（近いが不確か）: 選ぶと継続として記録")
     rule = c.pick.rule if c.pick is not None else None
     if rule is None or rule.default:
-        return _tr("自動で継続（近く、分類と長さが合い、紛らわしいものがない）")
+        return _tr("自動で継続（近く、分類と長さが合い、紛らわしいものなし）")
     return _tr("自動で継続（ルール「{r}」に当てはまる）").format(r=rule.text)
 
 
@@ -796,7 +796,7 @@ class AiResultsDock(PluginDock):
             for row, (source, r) in enumerate(self.rows):
                 item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), kind_for(r, source), r.name, "", "", ""])
                 if r.geometry is None:
-                    item.setToolTip(1, _tr("位置なし（取り込めない）"))
+                    item.setToolTip(1, _tr("位置なし（取り込み不可）"))
                 self.list.addTopLevelItem(item)
                 self._render_state(row)
             self._match()
@@ -1040,7 +1040,7 @@ class AiResultsDock(PluginDock):
         dock = self.observations()
         book = self._book()
         if dock is None or book is None:
-            self.status.setText(_tr("観測記録は使用できない"))
+            self.status.setText(_tr("観測記録は使用不可"))
             return []
         if not book.loaded:
             self.status.setText(_tr("観測記録の取得待ち"))
@@ -1049,14 +1049,14 @@ class AiResultsDock(PluginDock):
         if not image_id or not any(i.id == image_id for i in book.images):
             if background_layer(image_id or "") is not None:
                 # Open, but without a time it is taken as a background (操作性点検 1, 2026-11-23).
-                self.status.setText(_tr("画像 {id} は撮像日時が読めないため背景として扱い中（レイヤーを右クリック ▸ 「観測記録の画像にする」）").format(
+                self.status.setText(_tr("画像 {id} は撮像日時が読み込み不可のため背景として扱い中（レイヤーを右クリック ▸ 「観測記録の画像にする」）").format(
                     id=image_id))
             else:
                 self.status.setText(_tr("画像 {id} が観測記録の画像一覧になし（画像を開いて）").format(id=image_id or ""))
             return []
         missing = book.ai_missing()
         if missing:
-            self.status.setText(_tr("{s} には AI の結果を記録できない（管理者に連絡: 列 {c} を追加）［E704］").format(
+            self.status.setText(_tr("{s} には AI の結果は記録不可（管理者に連絡: 列 {c} を追加）［E704］").format(
                 s=book.store.label, c="・".join(missing)))
             return []
         self._refresh_imported()
@@ -1254,7 +1254,7 @@ class AiResultsDock(PluginDock):
         dock = self.observations()
         book = self._book()
         if dock is None or book is None:
-            self.status.setText(_tr("観測記録は使用できない"))
+            self.status.setText(_tr("観測記録は使用不可"))
             return []
         if not book.loaded:
             self.status.setText(_tr("観測記録の取得待ち"))
@@ -1265,7 +1265,7 @@ class AiResultsDock(PluginDock):
             return []
         missing = book.ai_missing(areas=True)
         if missing:
-            self.status.setText(_tr("{s} には AI の誤検出を記録できない（管理者に連絡: 不可範囲・誤検出のレイヤーに列 {c} を追加）［E704］").format(
+            self.status.setText(_tr("{s} には AI の誤検出は記録不可（管理者に連絡: 不可範囲・誤検出のレイヤーに列 {c} を追加）［E704］").format(
                 s=book.area_store.label, c="・".join(missing)))
             return []
         self._refresh_imported()

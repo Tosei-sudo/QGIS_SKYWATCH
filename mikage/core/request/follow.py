@@ -62,7 +62,7 @@ def follow_up(client: EsriClient, catalog: CatalogConfig, token: Optional[str], 
     """
     acquired = catalog.fields.get("acquired")
     if not acquired:
-        raise EsriError(f"{catalog.label}に撮像日時の項目がない（管理者に連絡: fields.acquired）", code="E704")
+        raise EsriError(f"{catalog.label}に撮像日時の項目なし（管理者に連絡: fields.acquired）", code="E704")
     types = client.layer(catalog.url, token).field_types
     zone = time_zone.zone_for(catalog.url)
     like: Optional[str] = None
@@ -290,7 +290,7 @@ def shortfall(client: EsriClient, store: RequestStoreConfig, token: Optional[str
             outlines = taken_outlines(client, catalog, catalog_token, req, list(rows.get(rid, {}).values()), names, cancelled)
         except EsriError as error:
             if problems is not None:
-                problems.append(f"「{req.name or rid}」の撮像済みの範囲を読めないので完了扱い（{error}）")
+                problems.append(f"「{req.name or rid}」の撮像済みの範囲は読み込み不可のため完了扱い（{error}）")
             continue
         share = share_of(samples_of(req), outlines)
         for f in findings:
@@ -545,7 +545,7 @@ def _log_auto(client: EsriClient, store: RequestStoreConfig, token: Optional[str
     try:
         add_records(client, store, token, records)
     except Exception as error:  # noqa: BLE001 (the log never stops the follow-up)
-        problems.append(f"承認の記録を保存できない（{error}）")
+        problems.append(f"承認の記録は保存不可（{error}）")
 
 
 def found_text(found: Sequence[Finding]) -> str:

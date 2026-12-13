@@ -91,7 +91,7 @@ def plan_bulk(areas: Sequence[OrgArea], change: BulkChange, every: Sequence[OrgA
             if code:
                 after = replace(after, country=code)
             else:
-                notes.append("形から国が分からない（今のまま）")
+                notes.append("形から国が不明（今のまま）")
         if change.note is not None:
             note = change.note.strip()
             if change.note_append and area.note.strip():

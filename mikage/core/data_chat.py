@@ -496,9 +496,9 @@ def check_sql(sql: str, names: Sequence[str]) -> None:
     """Raises ChatError when `sql` is not one SELECT over the tables `names` (and the names of its own WITH)."""
     toks = analysis_plan.tokens(sql)
     if not toks:
-        raise ChatError("SQL を読めない（引用符が閉じていない）")
+        raise ChatError("SQL は読み込み不可（引用符の閉じ忘れ）")
     if toks[0] not in (("kw", "SELECT"), ("kw", "WITH")):
-        raise ChatError("SELECT 文ではない")
+        raise ChatError("SELECT 文以外")
     if any(t == ("punct", ";") for t in toks[:-1]):
         raise ChatError("SQL が 2 つ以上ある")
     if any(k == "word" and v.upper() in _WRITES for k, v in toks):

@@ -246,7 +246,7 @@ def test_a_question_the_tables_cannot_answer(plugin, records):
     _model(p, ["NG: 天気のデータはつながっていません"])
     dock = p.open_chat()
     answer = _ask(dock, "明日の舞鶴の天気は？")
-    assert answer.result is None and answer.refused == "この質問には表から答えられない（生成 AI: 天気のデータはつながっていません）"
+    assert answer.result is None and answer.refused == "この質問には表からの回答不可（生成 AI: 天気のデータはつながっていません）"
     assert dock.last(AnswerCard).sentence.text() == answer.refused and not dock.last(AnswerCard).buttons
     assert records[-1][3]["result"] == "error" and records[-1][3]["detail"]["refused"] == answer.refused
 

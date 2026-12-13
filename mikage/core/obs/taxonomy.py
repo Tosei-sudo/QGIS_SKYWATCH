@@ -541,7 +541,7 @@ def move_taxon(items: list[Taxon], src: list[str], dst: list[str]) -> list[Taxon
     if not src or not dst:
         return list(items)
     if len(dst) > len(src) and all(dst[i] == s for i, s in enumerate(src)):
-        raise ValueError("自分の下位には移動できない")
+        raise ValueError("自分の下位には移動不可")
     return normalize(_copy(t, [*dst, *t.path[len(src):]]) if _under(t, src) else t for t in items)
 
 
@@ -925,7 +925,7 @@ def _with_members(items: list[Taxon], path: list[str], change) -> list[Taxon]:
     """The classification with a class's individuals changed: `change(names, info)` edits copies of them in place."""
     t = find(items, path)
     if t is None:
-        raise ValueError(f"分類「{kind_of(path)}」がない")
+        raise ValueError(f"分類「{kind_of(path)}」なし")
     names = list(t.members or [])
     info = {k: _member_copy(v, k) for k, v in (t.member_info or {}).items()}
     change(names, info)
@@ -949,7 +949,7 @@ def update_member(items: list[Taxon], path: list[str], name: str, specs: Optiona
     """The classification with an individual's details set (each given replaces; None keeps; empty clears)."""
     def change(have: list[str], info: dict[str, Member]) -> None:
         if name not in have:
-            raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」にない")
+            raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」になし")
         m = info.get(name) or Member(name)
         if specs is not None:
             m.specs = specs_of(specs)
@@ -973,7 +973,7 @@ def rename_member(items: list[Taxon], path: list[str], name: str, new: str, keep
 
     def change(have: list[str], info: dict[str, Member]) -> None:
         if name not in have:
-            raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」にない")
+            raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」になし")
         if new != name and new in have:
             raise ValueError(f"個体「{new}」は分類「{kind_of(path)}」にもうある")
         m = info.pop(name, None) or Member(name)
@@ -1004,10 +1004,10 @@ def move_member(items: list[Taxon], path: list[str], name: str, dst: list[str], 
     there (None: after the others); its details and id go with it."""
     src = find(items, path)
     if src is None or name not in (src.members or []):
-        raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」にない")
+        raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」になし")
     target = find(items, dst)
     if target is None:
-        raise ValueError(f"分類「{kind_of(dst)}」がない")
+        raise ValueError(f"分類「{kind_of(dst)}」なし")
     if kind_of(dst) != kind_of(path) and name in (target.members or []):
         raise ValueError(f"個体「{name}」は分類「{kind_of(dst)}」にもうある")
     member = _member_copy(src.member(name), name)
@@ -1101,13 +1101,13 @@ def _table_of(value: Any, defaults: dict[str, str], problems: list[str], at: str
     """An editable table's URL and attribute names by role (`URL` or `{url, fields}`); None when it cannot be used."""
     v = {"url": value} if isinstance(value, str) else value
     if not is_record(v) or not isinstance(v.get("url"), str) or not _FEATURE_LAYER.search(v["url"].split("?", 1)[0]):
-        problems.append(f"{at} は編集できる …/FeatureServer/1 のようなテーブルの URL で指定")
+        problems.append(f"{at} は編集可能 …/FeatureServer/1 のようなテーブルの URL で指定")
         return None
     fields = dict(defaults)
     if is_record(v.get("fields")):
         for k, name in v["fields"].items():
             if k not in defaults:
-                problems.append(f"{at}.fields.{k} は使用できない役割")
+                problems.append(f"{at}.fields.{k} は使用不可の役割")
             elif isinstance(name, str) and _NAME.match(name):
                 fields[k] = name
             else:

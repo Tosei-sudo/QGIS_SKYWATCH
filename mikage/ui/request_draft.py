@@ -399,7 +399,7 @@ class RequestDraftRow(QObject):
             checks.append(caution)
         area_rows = [_AreaRow(w, choices) for w, choices in rows] if draft.area_asked else []
         if draft.empty and not any(r.choices for r in area_rows):
-            self.panel.say(self.tr("直すところなし（文に変更の手がかりなし）") if self.editing else self.tr("案の作成に失敗（文から項目を読み取れない）"),
+            self.panel.say(self.tr("直すところなし（文に変更の手がかりなし）") if self.editing else self.tr("案の作成に失敗（文から項目の読み取り不可）"),
                            checks)
             return
         self.panel.offer_draft(draft, area_rows, checks, seconds, self.editing)

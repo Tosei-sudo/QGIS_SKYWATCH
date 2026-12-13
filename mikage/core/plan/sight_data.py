@@ -131,7 +131,7 @@ def sight_settings_of(value: Any, problems: list[str]) -> Optional[SightSettings
         return None
     for k in value:
         if k not in keys:
-            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(keys)}）")
+            problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(keys)}）")
     out = SightSettings()
     if value.get("targets") is not None:
         out.targets = esri_source_of(value["targets"], f"{at}.targets", DEFAULT_TARGET_FIELDS, problems, editable=True)
@@ -175,7 +175,7 @@ def _oid(a: dict, oid_field: str) -> Optional[int]:
 def _need(types: dict, fields: dict, roles: Sequence[str], what: str) -> None:
     missing = [fields[r] for r in roles if fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _attributes(values: dict, fields: dict, types: dict, lengths: dict) -> dict:
@@ -291,7 +291,7 @@ def opening_feature(opening: Opening, fields: dict, layer) -> dict:
 
 def _layer(client: EsriClient, source: Optional[EsriSource], needed: Sequence[str], what: str, token: Optional[str]):
     if source is None:
-        raise EsriError(f"{what}は使用できない（管理者に連絡: sight）", code="E703")
+        raise EsriError(f"{what}は使用不可（管理者に連絡: sight）", code="E703")
     info = client.layer(source.url, token, refresh=True)
     _need(info.field_types, source.fields, needed, what)
     return info
@@ -320,7 +320,7 @@ def save_opening(client: EsriClient, settings: SightSettings, opening: Opening, 
     s = settings.openings
     layer = _layer(client, s, NEEDED_OPENING, "開口部のテーブル", token)
     if opening.top <= opening.bottom:
-        raise ValueError("開口部の上端が下端より上にない")
+        raise ValueError("開口部の上端が下端より上になし")
     feature = opening_feature(opening, s.fields, layer)
     if opening.oid is None:
         r = _check(client.apply_edits(s.url, adds=[feature], token=token), "開口部", True)
@@ -417,7 +417,7 @@ def save_target(client: EsriClient, settings: SightSettings, target: SightTarget
     s = settings.targets
     layer = _layer(client, s, NEEDED_TARGET, "見通しの対象のテーブル", token)
     if not target.name.strip():
-        raise ValueError("対象の名前がない")
+        raise ValueError("対象の名前なし")
     feature = target_feature(target, s.fields, layer)
     if target.oid is None:
         r = _check(client.apply_edits(s.url, adds=[feature], token=token), "見通しの対象", True)
@@ -859,11 +859,11 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
                 base = _number(a.get(s.fields.get("base", ""))) if s.fields.get("base") else None
                 raw3d.append((bid, _text(a.get(s.fields.get("name", ""))), int(lod) if lod else 1, base, polygons, ()))
             if no_z:
-                out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）がない（returnZ に答えないサーバーか）")
+                out.problems.append(f"建物の 3D のうち {no_z} 棟に高さ（Z）なし（returnZ に答えないサーバーか）")
         except EsriError as error:
             if "取消" in str(error):
                 raise
-            out.problems.append(f"建物の 3D を読めない: {error}")
+            out.problems.append(f"建物の 3D は読み込み不可: {error}")
     raw_fp: list[tuple[str, str, float, Optional[float], list]] = []
     #: The ledger's heights (a 3D building's moved to it) and the buildings pulled down (left out).
     heights: dict[str, float] = {}
@@ -898,7 +898,7 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
         except EsriError as error:
             if "取消" in str(error):
                 raise
-            out.problems.append(f"建物台帳を読めない: {error}")
+            out.problems.append(f"建物台帳は読み込み不可: {error}")
     # The 3D buildings in local metres (heights as read), their outline the hull of their points.
     made3d = []
     lifted = 0
@@ -962,7 +962,7 @@ def load_buildings(client: EsriClient, settings: SightSettings, lon_lat: Sequenc
         except EsriError as error:
             if "取消" in str(error):
                 raise
-            out.problems.append(f"建物と地名の紐付けを読めない: {error}")
+            out.problems.append(f"建物と地名の紐付けは読み込み不可: {error}")
     out.holes = sky.holes_of(out.buildings)
     n3d = sum(1 for b in out.buildings if b.kind == "3d")
     nnum = sum(1 for b in out.buildings if b.kind == "numbers")
@@ -997,7 +997,7 @@ def _doors_of(client: EsriClient, settings: SightSettings, lon_lat: Sequence[flo
     except EsriError as error:
         if "取消" in str(error):
             raise
-        problems.append(f"開口部を読めない（屋根の形のある建物の扉・窓は穴にしない）: {error}")
+        problems.append(f"開口部は読み込み不可（屋根の形のある建物の扉・窓は穴にしない）: {error}")
         return out
     outers = {bid: bs.outline_rings(rings)[0] for bid, rings in outlines.items()}
     for o in openings:

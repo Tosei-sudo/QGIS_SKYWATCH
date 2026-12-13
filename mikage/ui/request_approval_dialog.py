@@ -91,7 +91,7 @@ class RequestApprovalDialog(QDialog):
         layout.addWidget(split, 1)
         row = QHBoxLayout()
         self.open_button = QPushButton(self.tr("開く…"))
-        self.open_button.setToolTip(self.tr("選んだ依頼を入力画面で開く（直してから承認できる。直した項目は申請者に伝わる）"))
+        self.open_button.setToolTip(self.tr("選んだ依頼を入力画面で開く（直してから承認可能。直した項目は申請者に伝わる）"))
         self.open_button.clicked.connect(lambda: self.open())
         self.map_button = QPushButton(self.tr("地図で表示"))
         self.map_button.clicked.connect(lambda: self.show_on_map())
@@ -176,13 +176,13 @@ class RequestApprovalDialog(QDialog):
             if r.id in chosen:
                 self.table.selectRow(i)
         if not (self.dock.groups and coordinated(self.dock.groups, self.dock.user())):
-            text = self.tr("まとめ役を務めるチームがない（チームのまとめ役は「チーム…」で撮像計画の担当が設定）")
+            text = self.tr("まとめ役を務めるチームなし（チームのまとめ役は「チーム…」で撮像計画の担当が設定）")
         elif self.rows:
             text = self.tr("承認待ち {n} 件（古い順）。選んで承認・差し戻し・却下。直してから承認するときは「開く…」").format(n=len(self.rows))
         else:
-            text = self.tr("承認待ちの依頼はない")
+            text = self.tr("承認待ちの依頼なし")
         if self.dock.store is not None and not self.dock.store.approvals:
-            text += self.tr("。承認の記録の表がないので、差し戻し・却下はできない（管理者に連絡: requestStores[].approvals）")
+            text += self.tr("。承認の記録の表がないので、差し戻し・却下は不可（管理者に連絡: requestStores[].approvals）")
         self.status.setText(text)
         self._chosen()
 
@@ -200,7 +200,7 @@ class RequestApprovalDialog(QDialog):
             self.overlap_model.appendRow([QStandardItem(c) for c in (r.group, r.name, r.status, _period(r), priority_text(r.priority), r.kind)])
         if len(chosen) == 1:
             self.overlap_label.setText(self.tr("「{name}」と同じ時期に範囲が重なる依頼: {n} 件（ダブルクリックで地図に表示）").format(
-                name=chosen[0].name, n=len(self.overlaps)) if self.overlaps else self.tr("「{name}」と同じ時期に範囲が重なる依頼はない").format(
+                name=chosen[0].name, n=len(self.overlaps)) if self.overlaps else self.tr("「{name}」と同じ時期に範囲が重なる依頼なし").format(
                 name=chosen[0].name))
         else:
             self.overlap_label.setText(self.tr("依頼を 1 件選ぶと、同じ時期に範囲が重なる依頼を表示"))

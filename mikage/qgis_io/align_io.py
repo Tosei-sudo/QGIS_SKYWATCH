@@ -86,7 +86,7 @@ def overlap(reference, target) -> tuple:
 def describe(reference_path: str, target_path: str) -> str:
     reference, target = gdal.Open(reference_path), gdal.Open(target_path)
     if reference is None or target is None:
-        raise AlignError("画像を開けない", code="E503")
+        raise AlignError("画像の読み込みに失敗", code="E503")
     x0, y0, x1, y1 = overlap(reference, target)
     return f"重なる範囲 {x1 - x0:,} × {y1 - y0:,} px で照合。"
 
@@ -110,7 +110,7 @@ def find_alignment(reference_path: str, reference_band: int, target_path: str, t
     say = progress or (lambda _p: None)
     reference, target = gdal.Open(reference_path), gdal.Open(target_path)
     if reference is None or target is None:
-        raise AlignError("画像を開けない", code="E503")
+        raise AlignError("画像の読み込みに失敗", code="E503")
     for ds, band, what in ((reference, reference_band, "基準"), (target, target_band, "合わせる")):
         if not 1 <= band <= ds.RasterCount:
             raise AlignError(f"{what}画像にバンド {band} なし", code="E504")
@@ -170,7 +170,7 @@ def aligned_copy(reference_path: str, target_path: str, alignment: Alignment, ou
     """Writes the target, every band, corrected by the alignment, on the reference's grid lattice over where it lands; (width, height)."""
     reference, target = gdal.Open(reference_path), gdal.Open(target_path)
     if reference is None or target is None:
-        raise AlignError("画像を開けない", code="E503")
+        raise AlignError("画像の読み込みに失敗", code="E503")
     back = invert_affine(alignment.transform)
     if back is None:
         raise AlignError("算出した変換が不正", code="E507")

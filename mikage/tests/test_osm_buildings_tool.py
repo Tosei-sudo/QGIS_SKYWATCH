@@ -40,14 +40,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "tools", "arcg
 import import_buildings as ib  # noqa: E402
 
 NODE = shutil.which("node")
-needs_node = pytest.mark.skipif(NODE is None, reason="node がない（ツールの計算は node で動かす）")
+needs_node = pytest.mark.skipif(NODE is None, reason="node なし（ツールの計算は node で動かす）")
 REST = "https://gis.example/arcgis/rest/services/Sight/FeatureServer"
 
 
 def _core() -> str:
     html = open(HTML, encoding="utf-8").read()
     m = re.search(r'<script id="osm-lod-core">(.*?)</script>', html, re.S)
-    assert m, "osm-lod-core のブロックがない"
+    assert m, "osm-lod-core のブロックなし"
     return m.group(1)
 
 
@@ -68,7 +68,7 @@ def _build(text: str) -> str:
 @pytest.fixture(scope="module")
 def made():
     if NODE is None:
-        pytest.skip("node がない")
+        pytest.skip("node なし")
     return run_core(_build(open(SAMPLE, encoding="utf-8").read()))
 
 

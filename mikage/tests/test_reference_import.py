@@ -84,21 +84,21 @@ def test_the_sample_fits_the_schema_and_the_schema_the_plugin():
 
 
 def test_a_file_is_refused_as_a_whole_or_row_by_row():
-    assert ri.parse_text("{ infos: [] }").problems[0].startswith("JSON として読めない（1 行 3 文字目")
-    assert ri.parse_text("[]").problems == ['全体が { "infos": [ … ] } の形のオブジェクトでない']
+    assert ri.parse_text("{ infos: [] }").problems[0].startswith("JSON として読み込み不可（1 行 3 文字目")
+    assert ri.parse_text("[]").problems == ['全体が { "infos": [ … ] } の形のオブジェクト以外']
     assert ri.parse_text('{"infos": []}').problems == ["infos: 参考情報が 1 件未満"]
     assert ri.parse_text('{"infos": [{"title": "a", "time": "2026-01-01"}], "version": 2, "extra": 1}').problems == [
         "version: 1 以外の値", "知らないキー「extra」"]
     assert ri.parse_text('{"infos": [{"title": "a", "time": "2026-01-01"}], "defaults": {"title": "x"}}').problems == [
-        "defaults に書けないキー「title」"]
+        "defaults に書き込み不可のキー「title」"]
     data = file({"title": " ", "time": "2026/01/01"}, {"title": "a", "time": "2026-01-01", "lon": "139", "sumary": "x"},
                 {"title": "b", "time": "2026-01-01", "links": [{"type": "events", "id": ""}, {"id": "x"}]}, 3)
     assert data.usable
     assert data.row_problems == {
         0: ["題名: 空", "出来事の日時: " + ri.TIME_WORDS],
-        1: ["経度と緯度は両方書く", "経度: 数でない", "知らないキー「sumary」"],
-        2: ["紐付け 1 番目の種類: event・thing・observation のどれか", "紐付け 1 番目の ID: 空", "紐付け 2 番目: type がない"],
-        3: ["オブジェクトでない"],
+        1: ["経度と緯度は両方書く", "経度: 数以外", "知らないキー「sumary」"],
+        2: ["紐付け 1 番目の種類: event・thing・observation のどれか", "紐付け 1 番目の ID: 空", "紐付け 2 番目: type なし"],
+        3: ["オブジェクト以外"],
     }
 
 
@@ -131,10 +131,10 @@ def test_new_rows_their_places_and_what_is_wrong(monkeypatch):
     assert plan.rows[3].warnings == ["地名「NA-999」が見つからないので地名なし"]
     assert [(r.info.area_id, r.info.note, r.info.has_place, r.area_how) for r in plan.rows[2:4]] == [
         ("", "地名（未紐付け）: 大島", False, ri.NO_AREA), ("", "地名（未紐付け）: NA-999", False, ri.NO_AREA)]
-    assert plan.rows[4].problems == ["出来事の日時: 2026-02-30 は日時として読めない"]
+    assert plan.rows[4].problems == ["出来事の日時: 2026-02-30 は日時として読み込み不可"]
     assert plan.rows[5].problems == ["経度と緯度の片方だけ（消すときは両方 null）"]
     assert plan.rows[6].problems == ["同じ情報ID「NAV-1」がファイルの前の行にもある"]
-    assert plan.rows[7].warnings == ["確度「たぶん」は確度の段階（確定・推定・不明）にない", "分類「航空機」は分類体系にない"]
+    assert plan.rows[7].warnings == ["確度「たぶん」は確度の段階（確定・推定・不明）になし", "分類「航空機」は分類体系になし"]
     assert plan.summary() == "新規 5・エラー 3（注意 3 件）"
     assert infos.rows == []
 
@@ -192,10 +192,10 @@ def test_without_the_link_table_or_the_named_areas_and_with_shorter_attributes()
                 {"title": "長い要旨", "time": "2026-11-20", "summary": "123456"},
                 {"title": "あ" * 21, "time": "2026-11-20"})
     plan = ri.plan_import(client, s, data, ri.Known())
-    assert plan.notes == ["紐付けは使用できない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）",
+    assert plan.notes == ["紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）",
                           "地名のレイヤーがないので、area は確かめずに管理番号として保存する"]
     assert plan.rows[0].action == ri.NEW and plan.rows[0].info.area_id == "NA-123" and plan.rows[0].links == []
-    assert plan.rows[0].warnings == ["紐付けは使用できない設定なので links は飛ばす"]
+    assert plan.rows[0].warnings == ["紐付けは使用不可の設定なので links は飛ばす"]
     # Longer than the layer's attribute: an error, never cut.
     assert plan.rows[1].problems == ["要旨が 5 文字を超える（6 文字）"] and plan.rows[2].problems == ["題名が 20 文字を超える（21 文字）"]
     result = ri.apply_import(client, s, data, ri.Known())
@@ -218,7 +218,7 @@ def test_a_row_the_server_refuses_is_told_and_the_others_stay(monkeypatch):
     result = ri.apply_import(client, s, data, ri.Known())
     assert (result.added, result.failures, result.links) == (1, [(2, "拒否")], 1)
     assert [x.item_id for x in load_links(client, s, ["A", "B"])] == ["EV-1"]
-    assert "保存できず 1" in result.summary()
+    assert "保存不可 1" in result.summary()
 
 
 def test_add_links_still_links_every_info_to_every_item():
@@ -367,7 +367,7 @@ def test_an_area_that_cannot_be_made_stops_its_rows_only_and_an_update_takes_the
     assert plan.rows[0].action == ri.UPDATE and plan.rows[0].changes == ["地名", "地点"] and plan.areas[0].area.aliases == ()
     result = ri.apply_import(client, s, data, known(choices))
     assert (result.added, result.updated) == (1, 1)
-    assert result.failures == [(2, "地名「作れない」を作れない: 形が必要（地図に描くか、選択した地物から）")]
+    assert result.failures == [(2, "地名「作れない」は作成不可: 形が必要（地図に描くか、選択した地物から）")]
     assert load_infos(client, s, ids=["N-1"])[0].area_id == "NA-000005" and len(infos.rows) == 2
     # A text linked by hand to a 管理番号 or a name (the Python API) that is not there: the text as it was (no area, why told).
     plan = ri.plan_import(client, s, file({"title": "z", "time": "2026-11-23", "area": "どこにも"}),

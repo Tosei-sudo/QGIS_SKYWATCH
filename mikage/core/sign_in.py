@@ -382,7 +382,7 @@ class PortalTokens:
         value = _json(self.ask(f"{rule.portal}/sharing/rest/community/self", {"f": "json"}), "ポータルの利用者")
         name = value.get("username")
         if not isinstance(name, str) or not name:
-            raise EsriError(code="E203", detail=f"{rule.portal}：サインインした利用者が分からない")
+            raise EsriError(code="E203", detail=f"{rule.portal}：サインインした利用者が不明")
         user = PortalUser(name, str(value.get("fullName") or ""), str(value.get("role") or ""))
         self._users[rule.portal] = user
         return user
@@ -423,7 +423,7 @@ def headers_for(url: str, rule: Optional[SignInRule] = None) -> dict[str, str]:
     if rule is None or rule.method != "iwa" or under_portal(rule, url):
         return {}
     if _tokens is None:
-        raise EsriError(code="E204", detail=f"{rule.label}：統合 Windows 認証はこの PC では使用できない")
+        raise EsriError(code="E204", detail=f"{rule.label}：統合 Windows 認証はこの PC では使用不可")
     return {"X-Esri-Authorization": f"Bearer {_tokens.token(rule)}", "Referer": referer_of(rule)}
 
 

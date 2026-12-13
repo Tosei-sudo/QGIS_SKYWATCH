@@ -219,7 +219,7 @@ def settle(req: ImagingRequest, before: Optional[ImagingRequest], groups: Sequen
         if decision not in DECISIONS:
             raise NotAllowed(f"操作は {'・'.join(DECISIONS)} のいずれか")
         if not coordinates(groups, req.group, user):
-            raise NotAllowed(f"「{req.name}」のチームのまとめ役ではない")
+            raise NotAllowed(f"「{req.name}」のチームのまとめ役以外")
         if decision in NEEDS_REASON and not (note or "").strip():
             raise NotAllowed(f"{decision}の理由を入力")
         if decision == APPROVE:
@@ -264,7 +264,7 @@ def settle(req: ImagingRequest, before: Optional[ImagingRequest], groups: Sequen
         out.approved_by, out.approved_at = "", None
         return Settled(out, _record(out, APPLY, user, now) if out.status == PENDING else None)
     if was == REJECTED:
-        raise NotAllowed(f"「{req.name}」は却下済み（直せない。新しく依頼する）")
+        raise NotAllowed(f"「{req.name}」は却下済み（編集不可。新しく依頼する）")
     if was in (PENDING, RETURNED):
         if want in (STOPPED, DONE):
             out.status = want
@@ -337,7 +337,7 @@ def add_records(client: EsriClient, store: RequestStoreConfig, token: Optional[s
     result = client.apply_edits(store.approvals, adds=adds, token=token)
     done = sum(1 for r in result.add_results if r.get("success"))
     if done < len(adds):
-        raise EsriError(f"{len(adds) - done} 件を保存できない", code="E305")
+        raise EsriError(f"{len(adds) - done} 件は保存不可", code="E305")
     return done
 
 

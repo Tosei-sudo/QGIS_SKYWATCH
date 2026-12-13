@@ -207,19 +207,19 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException(tr("書き込む属性名が時刻の属性と同じ"))
         index = layer.fields().indexOf(name)
         if index >= 0 and layer.fields().at(index).type() not in (QVariant.Double, QVariant.Int, QVariant.LongLong, QVariant.String):
-            raise QgsProcessingException(tr("属性「{name}」が数値・文字列でない").format(name=name))
+            raise QgsProcessingException(tr("属性「{name}」が数値・文字列以外").format(name=name))
         caps = layer.dataProvider().capabilities()
         if not caps & QgsVectorDataProvider.Capability.ChangeAttributeValues:
-            raise QgsProcessingException(tr("このレイヤーは属性を書き換えられない"))
+            raise QgsProcessingException(tr("このレイヤーは属性の書き換え不可"))
         if index < 0 and not caps & QgsVectorDataProvider.Capability.AddAttributes:
-            raise QgsProcessingException(tr("このレイヤーには属性「{name}」を追加できない（先に属性を作成）").format(name=name))
+            raise QgsProcessingException(tr("このレイヤーには属性「{name}」は追加不可（先に属性を作成）").format(name=name))
         source = SOURCES[self.parameterAsEnum(parameters, self.SOURCE, context)]
         if source == "file":
             path = self.parameterAsFile(parameters, self.FILE, context)
             if not path:
                 raise QgsProcessingException(tr("GeoTIFF を指定"))
             if not os.path.isfile(path):
-                raise QgsProcessingException(tr("GeoTIFF がない: {path}").format(path=path))
+                raise QgsProcessingException(tr("GeoTIFF なし: {path}").format(path=path))
             self._config = CloudForecastConfig("", os.path.basename(path), file=path)
         else:
             self._config = _forecast()
@@ -311,7 +311,7 @@ class CloudCoverAlgorithm(QgsProcessingAlgorithm):
     def postProcessAlgorithm(self, context, feedback) -> dict:  # noqa: N802 (QGIS's name)
         layer = QgsProject.instance().mapLayer(self._layer_id) or context.getMapLayer(self._layer_id)
         if not isinstance(layer, QgsVectorLayer):
-            raise QgsProcessingException(tr("レイヤーが閉じられたため書き込めず"))
+            raise QgsProcessingException(tr("レイヤーが閉じられたため書き込み不可"))
         write(layer, self._field, self._values)
         feedback.pushInfo(tr("属性「{name}」に書き込み（{n} 件）").format(name=self._field, n=f"{len(self._values):,}")
                           + (tr("。編集中のため保存は手動") if layer.isEditable() else ""))
@@ -325,17 +325,17 @@ def write(layer: QgsVectorLayer, name: str, values: dict) -> None:
     """
     editing = layer.isEditable()
     if not editing and not layer.startEditing():
-        raise QgsProcessingException(tr("レイヤーを編集できない"))
+        raise QgsProcessingException(tr("レイヤーは編集不可"))
     try:
         index = layer.fields().indexOf(name)
         if index < 0:
             new = QgsField(name, QVariant.Double, "double", 5, 1)
             new.setAlias(tr("雲量（％）"))
             if not layer.addAttribute(new):
-                raise QgsProcessingException(tr("属性「{name}」を追加できない").format(name=name))
+                raise QgsProcessingException(tr("属性「{name}」は追加不可").format(name=name))
             index = layer.fields().indexOf(name)
             if index < 0:
-                raise QgsProcessingException(tr("属性「{name}」を追加できない").format(name=name))
+                raise QgsProcessingException(tr("属性「{name}」は追加不可").format(name=name))
         kind = layer.fields().at(index).type()
         for fid, v in values.items():
             if v is not None and kind in (QVariant.Int, QVariant.LongLong):
@@ -346,7 +346,7 @@ def write(layer: QgsVectorLayer, name: str, values: dict) -> None:
         if not editing and not layer.commitChanges():
             errors = "; ".join(layer.commitErrors())
             layer.rollBack()
-            raise QgsProcessingException(tr("保存できない: {errors}").format(errors=errors))
+            raise QgsProcessingException(tr("保存不可: {errors}").format(errors=errors))
     except Exception:
         if not editing and layer.isEditable():
             layer.rollBack()

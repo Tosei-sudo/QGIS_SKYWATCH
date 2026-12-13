@@ -63,7 +63,7 @@ def area_choice(kind: str, value: dict[str, Any]) -> Optional[dict[str, Any]]:
 def gone(area: dict[str, Any], label: str = "") -> str:
     """Why a chosen area cannot be searched over: it is not there any more (choose again)."""
     what = label or NAMES.get(area.get("kind", ""), "範囲")
-    return f"{what}「{area.get('name') or area.get('id')}」がない（範囲を選び直す）"
+    return f"{what}「{area.get('name') or area.get('id')}」なし（範囲を選び直す）"
 
 
 def polygon(rings: Sequence) -> Optional[dict[str, Any]]:
@@ -163,10 +163,10 @@ def list_shape(client: Any, named: Any, lst: Any, union: Callable[[list], Option
     usable = [a for a in listed if a.usable]
     problems = problems_text(listed)
     if not usable:
-        return None, "", f"管理番号リスト「{lst.name}」に検索できる地域なし（{problems}）"
+        return None, "", f"管理番号リスト「{lst.name}」に検索可能な地域なし（{problems}）"
     shape = union([a.area.rings for a in usable])
     if shape is None:
-        return None, "", f"管理番号リスト「{lst.name}」に検索できる地域なし（形なし）"
+        return None, "", f"管理番号リスト「{lst.name}」に検索可能な地域なし（形なし）"
     return shape, (f"管理番号リスト「{lst.name}」で範囲に入れていない管理番号（{problems}）" if problems else ""), ""
 
 

@@ -351,7 +351,7 @@ def locate_record(record: CatalogRecord, catalog: CatalogConfig, mappings: Seque
     """
     source = record.source
     if source is None:
-        raise PathError(f"{record.id or '画像'} の画像の場所が分からない", code="E501")
+        raise PathError(f"{record.id or '画像'} の画像の場所が不明", code="E501")
     tried: list[str] = []
     for rewrite, target in rewrites_of(mappings, source.value):
         if not os.path.exists(target):
@@ -392,7 +392,7 @@ def _as_written(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequenc
     is_url = url.lower().startswith(("http://", "https://"))
     if is_url:
         if re.split(r"[?#]", url)[0].endswith("/"):
-            raise PathError(f"{record.id or '画像'} の場所がフォルダの URL で、一覧できない（管理者に連絡: pathMappings）", detail=url)
+            raise PathError(f"{record.id or '画像'} の場所がフォルダの URL で、一覧不可（管理者に連絡: pathMappings）", detail=url)
         return RecordImages(url, True, given=source.value)
     return _local_images(record, catalog, url, source.value, names, scan)
 
@@ -454,7 +454,7 @@ def record_folder(record: CatalogRecord, mappings: Sequence[PathMapping | PathRe
     """
     source = record.source
     if source is None:
-        raise PathError(f"{record.id or '画像'} の画像の場所が分からない", code="E501")
+        raise PathError(f"{record.id or '画像'} の画像の場所が不明", code="E501")
     tried: list[str] = []
     for _, target in rewrites_of(mappings, source.value):
         if os.path.exists(target):
@@ -492,7 +492,7 @@ def _local_images(record: CatalogRecord, catalog: CatalogConfig, path: str, give
         if found.stopped:
             why.append(found.stopped)
         if found.unreadable:
-            why.append(f"読めないフォルダ {found.unreadable} 件")
+            why.append(f"読み込み不可のフォルダ {found.unreadable} 件")
         raise PathError(f"{record.id or '画像'} のフォルダに画像なし（管理者に連絡: imagePatterns）", detail=f"{path}：{'・'.join(why)}")
     return RecordImages(path, False, found.files, found.more, given=given)
 
@@ -534,7 +534,7 @@ def open_joined(join: Any, records: Sequence[CatalogRecord], catalog: CatalogCon
     for scene in join.scenes:
         record = by_id.get(scene)
         if record is None:
-            failed.append(f"{scene} が画像カタログにない")
+            failed.append(f"{scene} が画像カタログになし")
             continue
         try:
             opened = open_record(record, catalog, mappings, choose_folder, choose_images, problems, names)
@@ -545,7 +545,7 @@ def open_joined(join: Any, records: Sequence[CatalogRecord], catalog: CatalogCon
             mark_scene(layer, join.id, record.id)
         layers += opened
     if not layers:
-        raise PathError(f"{join.id} の結合画像を開けない（{' / '.join(failed[:3])}）", code="E503")
+        raise PathError(f"{join.id} の結合画像の読み込みに失敗（{' / '.join(failed[:3])}）", code="E503")
     if failed and problems is not None:
         problems.append(f"{join.id} の結合画像のうち開けないシーンあり（{' / '.join(failed[:3])}）")
     return layers
@@ -596,7 +596,7 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
         if copy and layer.isValid():
             layer.setCustomProperty(local_copy_io.ORIGINAL, url)
         if not layer.isValid():
-            raise PathError(f"{record.id or name} の画像を開けない", code="E503", detail=url if where.is_url else where.given)
+            raise PathError(f"{record.id or name} の画像の読み込みに失敗", code="E503", detail=url if where.is_url else where.given)
         remember(layer, record, catalog)
         if keep:
             keep_opened(record, catalog, where, [])
@@ -621,7 +621,7 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
     if layers and keep:
         keep_opened(record, catalog, where, [f for f in files if f not in failed])
     if failed:
-        error = PathError(f"{record.id or '画像'} の画像を開けない（{'、'.join(failed[:5])}{' ほか' if len(failed) > 5 else ''}）",
+        error = PathError(f"{record.id or '画像'} の画像の読み込みに失敗（{'、'.join(failed[:5])}{' ほか' if len(failed) > 5 else ''}）",
                           code="E503", detail=where.place)
         if not layers:
             raise error

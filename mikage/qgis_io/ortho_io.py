@@ -65,7 +65,7 @@ def sensor_view_of(path: str) -> Optional[SensorView]:
 def _dem_on_grid(ds, dem_path: str):
     dem = gdal.Open(dem_path)
     if dem is None:
-        raise OrthoError("標高データを開けない", code="E509")
+        raise OrthoError("標高データの読み込みに失敗", code="E509")
     gt = ds.GetGeoTransform()
     bounds = (gt[0], gt[3] + ds.RasterYSize * gt[5], gt[0] + ds.RasterXSize * gt[1], gt[3])
     options = dict(format="VRT", outputBounds=bounds, width=ds.RasterXSize, height=ds.RasterYSize, resampleAlg="bilinear",
@@ -78,7 +78,7 @@ def _dem_on_grid(ds, dem_path: str):
     one = gdal.Translate("", dem, format="VRT", bandList=[1])
     out = gdal.Warp("", one, **options)
     if out is None:
-        raise OrthoError("標高データを画像の格子に載せられず", code="E509")
+        raise OrthoError("標高データの画像の格子への配置に失敗", code="E509")
     out.keep = (dem, one)
     return out
 
@@ -120,7 +120,7 @@ def simple_orthorectify(path: str, dem_path: str, out_path: str, view: SensorVie
     say = progress or (lambda _p: None)
     ds = gdal.Open(path)
     if ds is None:
-        raise OrthoError("画像を開けない")
+        raise OrthoError("画像の読み込みに失敗")
     gt = ds.GetGeoTransform()
     if gt[2] != 0 or gt[4] != 0:
         raise OrthoError("北が上でない（回転のある）画像は未対応")

@@ -134,7 +134,7 @@ class Converter:
             except AiError:
                 raise
             except Exception as e:  # noqa: BLE001 (a window that cannot be drawn)
-                self.skip(f"輪郭を取れず（{error_text(e)}）")
+                self.skip(f"輪郭は取得不可（{error_text(e)}）")
             if shape is None:
                 self.count("輪郭なし")
         method = self.outliner.method if self.outliner is not None else ""
@@ -173,7 +173,7 @@ def common_parameters(alg) -> None:
     alg.addParameter(QgsProcessingParameterNumber(alg.RATIO, tr("幅 / 長さの比率（「長さ × 比率」と輪郭がないとき）"),
                                                   QgsProcessingParameterNumber.Type.Double, 0.25, False, 0.01, 10))
     alg.addParameter(QgsProcessingParameterNumber(alg.WIDTH, tr("幅（m、「入力値」のとき）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0))
-    alg.addParameter(QgsProcessingParameterEnum(alg.UNKNOWN, tr("向きが分からない点"), [tr(x) for x in UNKNOWN_LABELS], defaultValue=0))
+    alg.addParameter(QgsProcessingParameterEnum(alg.UNKNOWN, tr("向きが不明な点"), [tr(x) for x in UNKNOWN_LABELS], defaultValue=0))
     recenter = QgsProcessingParameterBoolean(alg.RECENTER, tr("枠の中心を輪郭の中心に合わせる"), True)
     recenter.setFlags(recenter.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
     alg.addParameter(recenter)
@@ -288,7 +288,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
             "点のアノテーション（観測記録・点のレイヤー）を、物の向きに合わせた矩形（長さ × 幅）のポリゴンにする。"
             "「AI 学習」の教師や、回転矩形（OBB）の教師データに。\n\n"
             "向き: 点の属性（heading・向き。2 点で測った観測記録の向き）→ 点のまわりの物の輪郭の長辺（SAM か、明るさのしきい値）"
-            "→ 分からなければ「向きが分からない点」のとおり。輪郭の長辺は前後を区別しない（0〜180°）。\n"
+            "→ 分からなければ「向きが不明な点」のとおり。輪郭の長辺は前後を区別しない（0〜180°）。\n"
             "長さ: 点の属性（length_m・長さ）→ クラスごとの長さ → 長さ（m）→ 0 なら輪郭の長辺。\n"
             "幅: 点の属性（width_m・幅。3 点・4 点で測った幅）→ 「幅の決め方」（輪郭の縦横比 × 長さ／輪郭の実測／長さ × 比率／入力値）。"
             "輪郭がなければ長さ × 比率。\n"
@@ -387,7 +387,7 @@ class PointsToBoxesAlgorithm(AnnotationBase):
                 try:
                     q = to_raster.transform(p)
                 except Exception:  # noqa: BLE001
-                    converter.skip("画像の座標にできない")
+                    converter.skip("画像の座標に変換不可")
                     continue
                 x, y = self._grid.to_pixel(q.x(), q.y())
                 if not (0 <= x < self._grid.width and 0 <= y < self._grid.height):
@@ -688,7 +688,7 @@ class DatasetPointsToBoxesAlgorithm(AnnotationBase):
         options.layerName = stem
         writer = QgsVectorFileWriter.create(target, fields, QgsWkbTypes.Type.Polygon, crs, self._transform_context, options)
         if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
-            raise QgsProcessingException(tr("書き込めず: {p}（{e}）").format(p=target, e=writer.errorMessage()))
+            raise QgsProcessingException(tr("書き込みに失敗: {p}（{e}）").format(p=target, e=writer.errorMessage()))
         for out in outputs:
             writer.addFeature(out)
         del writer

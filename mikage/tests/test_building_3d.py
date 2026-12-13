@@ -182,7 +182,7 @@ def test_a_server_that_takes_no_3d_keeps_the_numbers_and_says_why():
     _b, _o, _t, m = read(client2, "BLD-0002")
     asked = len(fake2.asked)
     saved = b3.save_model(client2, SETTINGS, m, m.copy())
-    assert "編集できない設定（サービスの機能: Query）" in saved.three_d
+    assert "編集不可の設定（サービスの機能: Query）" in saved.three_d
     assert not any(u.endswith("/3/applyEdits") for u, _f in fake2.asked[asked:])
     # Without a 3D table: nothing said of it.
     plain = bl.building_settings_of({"url": f"{REST}/2", "openings": f"{REST}/0"}, [])
@@ -197,7 +197,7 @@ def test_a_building_without_its_numbers():
     m.set_roof("gabled")
     assert m.eave == pytest.approx(9.0 - b3.default_rise(m.outer)) and b3.default_rise(m.outer) == pytest.approx(3.5)
     assert b3.model_of(bl.LedgerBuilding("Y")) is None
-    assert b3.shape_source(bl.LedgerBuilding("Y"), []) == "なし（高さがない）"
+    assert b3.shape_source(bl.LedgerBuilding("Y"), []) == "なし（高さなし）"
     assert b3.shown_faces(bl.LedgerBuilding("Y"), [], None) == ([], 0)
     # The value written: the shape's Japanese name; a direction only for a roof with a way.
     m.set_roof("pyramidal")

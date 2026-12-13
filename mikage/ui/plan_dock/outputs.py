@@ -104,7 +104,7 @@ class OutputsPart:
             return
         failed = save_text(path, self.csv_text(), newline="", what="imaging-plan-csv")
         if failed:
-            self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("CSV を保存できない: {m}").format(m=failed))
+            self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("CSV は保存不可: {m}").format(m=failed))
             return
         if self.revisit_shown():
             self.iface.messageBar().pushSuccess(self.tr("撮像計画"), self.tr("再訪間隔 {n} セルを CSV で保存").format(n=len(self.revisit["cells"])))

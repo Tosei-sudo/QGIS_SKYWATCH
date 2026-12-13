@@ -83,7 +83,7 @@ def bands_of(ds, chosen: Optional[tuple] = None) -> tuple[tuple, str]:
     bands, found = cmyk.band_order(names, alphas)
     if bands is None:
         if found == "rgb":
-            raise CmykError("CMYK の画像でない（赤・緑・青のバンドのみ）。CMYK なら C・M・Y・K のバンドを選択", code="E504")
+            raise CmykError("CMYK の画像以外（赤・緑・青のバンドのみ）。CMYK なら C・M・Y・K のバンドを選択", code="E504")
         raise CmykError("CMYK の 4 バンドがない画像", code="E504")
     return bands, found
 
@@ -156,7 +156,7 @@ def cmyk_to_rgb(path: str, out_path: str, bands: Optional[tuple] = None, full: O
     except RuntimeError:
         out = None
     if out is None:
-        raise CmykError(f"{out_path} を作成できない", code="E402")
+        raise CmykError(f"{out_path} は作成不可", code="E402")
     gt = ds.GetGeoTransform(can_return_null=True)
     if gt:
         out.SetGeoTransform(gt)

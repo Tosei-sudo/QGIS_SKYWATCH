@@ -245,7 +245,7 @@ def satellite_kinds_of(value: Any, problems: list[str]) -> SatelliteKinds:
             try:
                 match = re.compile(given, re.IGNORECASE)
             except re.error:
-                problems.append(f"{at} の match は正規表現として読めない")
+                problems.append(f"{at} の match は正規表現として読み込み不可")
         elif given not in (None, ""):
             problems.append(f"{at} の match は正規表現（文字列）で指定")
         words = v.get("words")

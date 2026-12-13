@@ -76,5 +76,5 @@ def test_what_cannot_be_read_gives_nothing():
 def test_a_3d_row_whose_shape_cannot_be_read_is_said():
     building = bl.LedgerBuilding("B1", rings=[[(LON, LAT), (LON + 4 * DX, LAT), (LON + 4 * DX, LAT + 4 * DY)]], height=5.0)
     unread = b3.ThreeDRow(oid=1, building="B1", lod=2, source="PLATEAU")
-    assert b3.shape_source(building, [unread]) == "箱（外形と高さ。3D の表に行はあるが、形を読めない）"
+    assert b3.shape_source(building, [unread]) == "箱（外形と高さ。3D の表に行はあるが、形は読み込み不可）"
     assert b3.shape_source(building, []) == "箱（外形と高さ）"

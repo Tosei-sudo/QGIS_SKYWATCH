@@ -141,7 +141,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             "画像と、そこに記録した物体から物体検出モデルを学習し、ONNX で保存。保存したモデルは「物体検出（AI）」の"
             "「学習済み」で利用。\n\n"
             "画像: 地図上の画像（カタログの画像など）と、教師データセット（「教師データセットの作成」で作る外部の画像と注釈の一覧。"
-            "1 つのファイルに複数のフォルダを追記できる）。"
+            "1 つのファイルに複数のフォルダを追記可能）。"
             "どちらか、または両方。データセットの画像はすべて注釈済みとみなし背景も学習。画素は画像のまま"
             "（地図上にある画像なら「画素の大きさ」も適用）。\n"
             "教師データ: 観測記録なら各画像の記録（消失を除く）。枠の大きさは記録の長さ・向き、なければ分類体系の諸元（全長・全幅）、"
@@ -186,7 +186,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterNumber(self.PIXEL_SIZE, tr("画素の大きさ（画像の単位、0 で画像の画素）"),
                                                        QgsProcessingParameterNumber.Type.Double, 0, False, 0))
         advanced = [
-            QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの分からない物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
+            QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの不明な物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
                                          20, False, 0.1),
             QgsProcessingParameterNumber(self.BATCH, tr("バッチの大きさ"), QgsProcessingParameterNumber.Type.Integer, 8, False, 1, 64),
             QgsProcessingParameterNumber(self.LEARNING_RATE, tr("学習率（0 で自動）"), QgsProcessingParameterNumber.Type.Double, 0, False, 0, 0.1),
@@ -239,7 +239,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             self._source_label = ""
         elif source == "book":
             if book is None:
-                raise QgsProcessingException(tr("観測記録が開かれていない（観測記録パネルで保存先を選択、またはベクタレイヤーを指定）"))
+                raise QgsProcessingException(tr("観測記録の保存先が未選択（観測記録パネルで保存先を選択、またはベクタレイヤーを指定）"))
             if getattr(book, "scoped", False):
                 # A shared store: the records and areas (不可範囲・誤検出) of the images are asked of it in the run (off the main thread).
                 self._gathered = None
@@ -315,7 +315,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             feedback.pushInfo(tr("対象外: {why} {n} 件").format(why=why, n=n))
         found = sorted({l.cls for l in gathered.labels} | external.classes)
         if not found:
-            raise QgsProcessingException(tr("学習できる物体なし（種別のある記録・地物、またはデータセットの注釈が必要）"))
+            raise QgsProcessingException(tr("学習可能な物体なし（種別のある記録・地物、またはデータセットの注釈が必要）"))
 
         # The model: trained on from a file, or new.
         if self._base_path:
@@ -398,7 +398,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
             if image["crs"].isValid():
                 used_boxes.append((image, grid, kept))
         if not windows:
-            raise QgsProcessingException(tr("学習できる範囲なし。観測記録なら、記録した画像（同じ画像 ID）を指定"))
+            raise QgsProcessingException(tr("学習可能な範囲なし。観測記録なら、記録した画像（同じ画像 ID）を指定"))
         if model.input.mode == "bands":
             if not model.input.mean:
                 model.input.mean, model.input.std = band_statistics(windows)
@@ -522,7 +522,7 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         # The wrong AI results recorded in the review (誤検出): a window of background each.
         hard = got[2] if len(got) > 2 else []
         if not len(boxes) and not image.get("background") and not hard:
-            feedback.pushWarning(tr("{name}: 物体なし（この画像の記録・地物がない）").format(name=image["name"]))
+            feedback.pushWarning(tr("{name}: 物体なし（この画像の記録・地物なし）").format(name=image["name"]))
             return None, ""
         part = windows_of(read, grid, boxes, areas, model.tile, rng, image["name"], feedback.isCanceled, hard)
         if part.too_big:

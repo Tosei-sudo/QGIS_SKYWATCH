@@ -72,7 +72,7 @@ def squint_title(op: Opportunity, sat: SatelliteSpec) -> str:
     text = f"{head}（上限 {js_round(sat.maxSquint, 1)}°）"
     if op.squintSpan:
         a, b, x, y = op.squintSpan
-        text += f"。前後に振ると {local_text(a)[11:]}〜{local_text(b)[11:]} の間（視線の方位 {js_round(x, 0)}〜{js_round(y, 0)}°）に撮れる"
+        text += f"。前後に振ると {local_text(a)[11:]}〜{local_text(b)[11:]} の間（視線の方位 {js_round(x, 0)}〜{js_round(y, 0)}°）に撮像可能"
     return text
 
 
@@ -373,7 +373,7 @@ def is_old_tle(op: Opportunity, sat: SatelliteSpec) -> bool:
 def describe_problems(problems: Sequence[str], too_soon: int, outaged: int = 0) -> str:
     return (f"（計算できなかった衛星: {'、'.join(problems)}）" if problems else "") + \
            (f"（発注リードタイムに間に合わない機会 {too_soon} 回を除外）" if too_soon else "") + \
-           (f"（衛星の障害で使用できない機会 {outaged} 回を除外）" if outaged else "")
+           (f"（衛星の障害で使用不可の機会 {outaged} 回を除外）" if outaged else "")
 
 
 def summary_all(ops: Sequence[Opportunity], sats, problems_text: str) -> str:
@@ -407,4 +407,4 @@ def summary_cover(plans, targets, problems_text: str) -> str:
     return f"{summary}。{scenes}{ranked}{busy}行を選ぶと、その回と同じ対象のほかの回（番号つき）を地図に表示{problems_text}"
 
 
-NO_OPPORTUNITY = "期間内に撮像できる機会なし。期間の延長、またはオフナディア角・入射角・軌道・向きの制限や日照条件の見直しが必要"
+NO_OPPORTUNITY = "期間内に撮像可能な機会なし。期間の延長、またはオフナディア角・入射角・軌道・向きの制限や日照条件の見直しが必要"

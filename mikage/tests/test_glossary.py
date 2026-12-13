@@ -126,11 +126,11 @@ def test_reads_the_table_with_the_attributes_it_has():
     assert problems == [] and [t.text for t in load_glossary(EsriClient(fake), config.glossary).terms] == ["停泊中"]
     assert "outFields" in fake.asked[-1][1] and fake.asked[-1][1]["outFields"] == "WORD"
     fake, _ = _table([], fields=["OTHER"])
-    with pytest.raises(EsriError, match=r"単語集の表に必要な項目がない（管理者に連絡: TERM）［E704］"):
+    with pytest.raises(EsriError, match=r"単語集の表に必要な項目なし（管理者に連絡: TERM）［E704］"):
         load_glossary(EsriClient(fake), parse_config({"glossary": URL})[0].glossary)
 
 
 def test_settings_problems():
     assert parse_config({"glossary": "nope"})[1] == ["glossary は …/FeatureServer/0 のようなレイヤー・テーブルの URL で指定"]
-    assert parse_config({"glossary": {"url": URL, "fields": {"word": "X"}}})[1][0].startswith("glossary.fields.word は使用できない役割")
+    assert parse_config({"glossary": {"url": URL, "fields": {"word": "X"}}})[1][0].startswith("glossary.fields.word は使用不可の役割")
     assert parse_config({})[0].glossary is None

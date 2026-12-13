@@ -205,7 +205,7 @@ class OrgAreasPanel(QWidget):
             ("zoom", self.tr("範囲へ移動"), self.tr("選んだ地域へ地図を移動（ダブルクリックでも）"), self.zoom, False),
             ("map", self.tr("地図に表示"), self.tr("関心地域を「共有の関心地域」のレイヤーとして地図に表示（次に QGIS を開いたときも）"),
              self._map_toggled, True),
-            ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集できる。メニュー「基礎情報」からも）"), self.open_categories, False),
+            ("categories", self.tr("カテゴリー…"), self.tr("地域のカテゴリー（建物の用途も同じ）の一覧と追加・変更（全員が編集可能。メニュー「基礎情報」からも）"), self.open_categories, False),
             ("number", self.tr("付番…"), self.tr("管理番号のない行に番号を付ける（NA-000123 の形で、最大の番号の次から）"),
              self.number_blanks, False),
             ("kindEn", self.tr("種類の英語名をそろえる…"),
@@ -478,7 +478,7 @@ class OrgAreasPanel(QWidget):
         """Chooses the 種類 `value`; one not in the settings' list is kept as 「X（設定にない）」 (saved as it is when not changed)."""
         i = self.kind.findData(value)
         if i < 0:
-            self.kind.addItem(self.tr("{k}（設定にない）").format(k=value), value)
+            self.kind.addItem(self.tr("{k}（設定になし）").format(k=value), value)
             i = self.kind.count() - 1
         self.kind.setCurrentIndex(i)
         self._show_kind_en()
@@ -519,7 +519,7 @@ class OrgAreasPanel(QWidget):
         self._show_kind(area.kind)
         self.category.setCurrentIndex(max(0, self.category.findData(area.category)))
         if area.category and self.category.findData(area.category) < 0:
-            self.category.addItem(self.tr("{id}（カテゴリーの表にない）").format(id=area.category), area.category)
+            self.category.addItem(self.tr("{id}（カテゴリーの表になし）").format(id=area.category), area.category)
             self.category.setCurrentIndex(self.category.count() - 1)
         self._show_code(self.country, area.country)
         self._show_code(self.parent_area, area.parent)
@@ -645,7 +645,7 @@ class OrgAreasPanel(QWidget):
     def _config_changed(self) -> None:
         s = self.settings
         if s is None:
-            self.note.setText(self.tr("共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
+            self.note.setText(self.tr("共有の関心地域は使用不可（管理者に連絡: namedAreas）［E703］"))
         else:
             self._note()
         self._unchoose()
@@ -658,7 +658,7 @@ class OrgAreasPanel(QWidget):
         s, lst = self.settings, self.book.list
         if s is None:
             return
-        parts = [self.tr("共有の関心地域（地名のレイヤーに保存。全員が編集できる）") if s.own
+        parts = [self.tr("共有の関心地域（地名のレイヤーに保存。全員が編集可能）") if s.own
                  else self.tr("地名のレイヤー（通報の設定 alertReports.namedAreas）を共有の関心地域として使用")]
         if lst is not None:
             missing = lst.missing(s.areas.fields, ORG_ROLES)
@@ -666,11 +666,11 @@ class OrgAreasPanel(QWidget):
                 parts.append(self.tr("地名のレイヤーに {f} がないので、その入力欄は出さない（管理者に連絡: 地名のレイヤーに項目を追加）").format(
                     f="・".join(missing)))
             if not lst.editable:
-                parts.append(self.tr("地名のレイヤーがマップサービスなので変更できない（管理者に連絡: namedAreas に …/FeatureServer/<n>）"))
+                parts.append(self.tr("地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/<n>）"))
             if s.categories is None:
                 parts.append(self.tr("カテゴリーの表なし（管理者に連絡: namedAreas.categories）"))
             elif lst.category_failure:
-                parts.append(self.tr("カテゴリーを取得できない: {m}").format(m=lst.category_failure))
+                parts.append(self.tr("カテゴリーは取得不可: {m}").format(m=lst.category_failure))
         self.note.setText("。".join(parts))
 
     def shown_now(self) -> None:
@@ -924,7 +924,7 @@ class OrgAreasPanel(QWidget):
         # 管理番号: not changed while requests are linked to the area (they find it by it).
         linked = self._linked(self.draft)
         self.area_id.setEnabled(not linked)
-        self.area_id.setToolTip(self.tr("撮像依頼 {n} 件がつながっているので変えられない").format(n=linked) if linked
+        self.area_id.setToolTip(self.tr("撮像依頼 {n} 件がつながっているので変更不可").format(n=linked) if linked
                                 else self.tr("組織の管理番号（依頼・記録との紐付けに使う。全体で重ならない）。空なら保存時に自動で付番"))
         self.buttons["map"].setEnabled(s is not None)
         self.buttons["map"].blockSignals(True)
@@ -1187,7 +1187,7 @@ class OrgAreasPanel(QWidget):
                 warnings.append(self.tr("{n} 件が関心地域でなくなる（新着画像のカードと地図に出ない）").format(n=n))
         text = (self.tr("選んだ {n} 件の地域を変更する。").format(n=len(targets)) + "\n" + "\n".join("・" + t for t in lines)
                 + ("\n\n" + "\n".join("⚠ " + w for w in warnings) if warnings else "")
-                + "\n\n" + self.tr("直後なら「元に戻す」で戻せる"))
+                + "\n\n" + self.tr("直後なら「元に戻す」で取り消し可能"))
         if ask and not ask_no(self, self.tr("共有の関心地域の一括編集"), text, yes=self.tr("変更")):
             return False
         self._forget_bulk()
@@ -1229,7 +1229,7 @@ class OrgAreasPanel(QWidget):
         def failed(message: str) -> None:
             self._bulk_running = False
             self.bulk_result = result
-            self.say(self.tr("元に戻せない: {m}").format(m=message))
+            self.say(self.tr("取り消しに失敗: {m}").format(m=message))
             self._update_buttons()
 
         self.book.bulk_undo(result, done, failed)
@@ -1256,7 +1256,7 @@ class OrgAreasPanel(QWidget):
         saved = self._saved(d)
         linked = self._linked(d)
         if saved is not None and linked and d.id.strip().upper() != saved.id.strip().upper():
-            problems.append(self.tr("撮像依頼 {n} 件がつながっているので管理番号は変えられない").format(n=linked))
+            problems.append(self.tr("撮像依頼 {n} 件がつながっているので管理番号は変更不可").format(n=linked))
         if problems:
             self.problem.setText("、".join(problems))
             # The tab of a field named in a problem forward (the problem is under the tabs).
@@ -1358,10 +1358,10 @@ class OrgAreasPanel(QWidget):
             many = n > area_rules.ASK_OVER
             if (by_hand or many) and not ask_no(self, self.tr("観測記録の属性ルール"), self.tr(
                     "地域の中の観測記録 {n} 件を値を変えずに更新し、サーバーの属性ルールを計算し直す").format(n=f"{n:,}") + (
-                    self.tr("。件数が多いので時間がかかる（裏で進み、ほかの作業はできる）") if many else ""), yes=self.tr("動かす")):
+                    self.tr("。件数が多いので時間がかかる（裏で進み、ほかの作業も可能）") if many else ""), yes=self.tr("動かす")):
                 self._rules_running -= 1
                 self._said_more(text, "rules", self.tr(
-                    "観測記録 {n} 件の属性ルールは動かしていない（その他 ▸ 観測記録の属性ルールを動かす… でいつでも）").format(n=f"{n:,}"))
+                    "観測記録 {n} 件の属性ルールは未実行（その他 ▸ 観測記録の属性ルールを動かす… でいつでも）").format(n=f"{n:,}"))
                 self._update_buttons()
                 return
             self._said_more(text, "rules", self.tr("観測記録 {n} 件の属性ルールを動かしています…").format(n=f"{n:,}"))
@@ -1456,7 +1456,7 @@ class OrgAreasPanel(QWidget):
 
         def failed(message: str) -> None:
             self._saving = False
-            self.say(self.tr("種類の英語名をそろえられない: {m}").format(m=message))
+            self.say(self.tr("種類の英語名の統一に失敗: {m}").format(m=message))
             self._update_buttons()
 
         self.book.align_kind_en(done, failed)
@@ -1478,14 +1478,14 @@ class OrgAreasPanel(QWidget):
 
         def done(codes) -> None:
             if not codes:
-                self.say(self.tr("形の中の点はどの国にも入っていない"))
+                self.say(self.tr("形の中の点はどの国にも該当なし"))
                 return
             if self.draft is not None:
                 self._show_code(self.country, codes[0])
                 self._form_edited()
                 self.say(self.tr("国を {c} に").format(c=codes[0]))
 
-        run_task(self.tr("国の判定"), work, done, lambda m: self.say(self.tr("国を判定できない: {m}").format(m=m)))
+        run_task(self.tr("国の判定"), work, done, lambda m: self.say(self.tr("国は判定不可: {m}").format(m=m)))
 
     # ---- drawing -------------------------------------------------------------------------------
 
@@ -1597,11 +1597,11 @@ class OrgAreasPanel(QWidget):
         reach = abs(edge.x() - p.x()) + abs(edge.y() - p.y())
         index = part_at(d.rings, p.x(), p.y(), reach)
         if index is None:
-            self.say(self.tr("そこには部分がない。消す部分の中をクリック"))
+            self.say(self.tr("そこには部分なし。消す部分の中をクリック"))
             return
         if len(polygons_of(d.rings)) < 2:
             self._use_tool(None)
-            self.say(self.tr("最後の部分は消せない（形を変えるときは「形を描き直す」）"))
+            self.say(self.tr("最後の部分は削除不可（形を変えるときは「形を描き直す」）"))
             return
         self.draft = replace(self._read_form(), rings=without_part(d.rings, index))
         self.shape_changed = True
@@ -1644,7 +1644,7 @@ class OrgAreasPanel(QWidget):
                     if self.vertex_button.isChecked():
                         self._start_vertex_edit()
 
-            self.book.shape(d, got, lambda m: (self.vertex_button.setChecked(False), self.say(self.tr("形を取得できない: {m}").format(m=m))))
+            self.book.shape(d, got, lambda m: (self.vertex_button.setChecked(False), self.say(self.tr("形は取得不可: {m}").format(m=m))))
             return
         self._start_vertex_edit()
 
@@ -1746,7 +1746,7 @@ class OrgAreasPanel(QWidget):
         areas = self.bulk_targets() or ([self.draft] if self.draft is not None else [])
         missing = [a for a in areas if not a.has_shape and a.oid is not None]
         if missing:
-            self.book.shapes(missing, lambda _a: self.zoom(), lambda m: self.say(self.tr("形を取得できない: {m}").format(m=m)))
+            self.book.shapes(missing, lambda _a: self.zoom(), lambda m: self.say(self.tr("形は取得不可: {m}").format(m=m)))
             return
         box = box_of(self.book, areas) if areas and areas[0] is not self.draft else (
             geometry_of(self.draft).boundingBox() if self.draft is not None and self.draft.has_shape else None)
@@ -1807,7 +1807,7 @@ class OrgAreasPanel(QWidget):
                 # Removed by hand (or with the project): what was done so far kept in the form, not dropped.
                 moved = self._end_vertex_edit(keep=True, gone=True)
                 self.say(self.tr("編集中のレイヤーが消えたので、そこまでの形をフォームに入れた（「保存」で決まる。「取消」で元の形）")
-                         if moved else self.tr("編集中のレイヤーが消えたので頂点の編集を終了（形は変わっていない）"))
+                         if moved else self.tr("編集中のレイヤーが消えたので頂点の編集を終了（形の変更なし）"))
         layer = layer_of()
         if self._removing or layer is None or layer.id() not in set(ids):
             return

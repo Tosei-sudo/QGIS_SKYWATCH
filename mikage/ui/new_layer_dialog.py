@@ -43,7 +43,7 @@ COLUMNS = [
     ("length", "文字数の上限", "文字列のみ"),
     ("min", "最小", "数値のみ"),
     ("max", "最大", "数値のみ"),
-    ("codes", "候補値", "例: 1=住宅, 2=店舗（値だけでも可）。フォームで選べる値"),
+    ("codes", "候補値", "例: 1=住宅, 2=店舗（値だけでも可）。フォームで選択可能な値"),
 ]
 COL = {key: i for i, (key, _, _) in enumerate(COLUMNS)}
 #: Where a template comes from, as the list groups them.
@@ -105,7 +105,7 @@ class NewLayerDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.verticalHeader().setVisible(False)
         layout.addWidget(self.table, 1)
-        self.empty = QLabel(self.tr("属性なし（属性なしでも作成できる）"))
+        self.empty = QLabel(self.tr("属性なし（属性なしでも作成可能）"))
         layout.addWidget(self.empty)
         row = QHBoxLayout()
         add = QPushButton(self.tr("＋ 属性を追加"))

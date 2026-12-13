@@ -481,7 +481,7 @@ def test_after_the_panel_is_closed_and_its_image_closed_opening_images_raises_no
     # The image closed while the panel is open: the panel says to choose one, nothing raises.
     QgsProject.instance().removeMapLayer(again.id())
     wait_for(lambda: False, 150)
-    assert tool.layer is None and errors == [] and tool.panel.image.text() == "ファイルの画像を選ぶと補正できる"
+    assert tool.layer is None and errors == [] and tool.panel.image.text() == "ファイルの画像を選ぶと補正可能"
     tool.save()
     tool.take_off()
     assert tool.records_to_move() == ({}, 0, 0) and errors == []

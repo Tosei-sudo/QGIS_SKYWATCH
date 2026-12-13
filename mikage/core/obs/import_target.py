@@ -31,7 +31,7 @@ def store_config(config: Any, label: str = "") -> ObservationStoreConfig:
     """The `observationStores` entry written to: the one of `label`, else the first."""
     stores = config.observation_stores
     if not stores:
-        raise UsageError("observationStores（観測記録の保存先）がない")
+        raise UsageError("observationStores（観測記録の保存先）なし")
     if not label:
         return stores[0]
     found = next((c for c in stores if c.label == label), None)
@@ -84,7 +84,7 @@ class ImportTarget:
         try:
             found = buildings_holding(self.client, s, list(points))
         except EsriError as error:
-            return None, f"建物台帳を読めない（{error}）。建物 ID は入れない（既にある記録の建物 ID はそのまま）"
+            return None, f"建物台帳は読み込み不可（{error}）。建物 ID は入れない（既にある記録の建物 ID はそのまま）"
         return {p: (b.id if b is not None else "") for p, b in zip(points, found)}, ""
 
     def missing_origin(self) -> list[str]:
@@ -113,7 +113,7 @@ def import_file(data: ImportFile, target: ImportTarget, save: bool = True, now: 
         if things is not None:
             records = merged(records, target.store.find(things))
     except EsriError as error:
-        result.problems.append(f"保存先「{target.label}」を読めない（{error}）")
+        result.problems.append(f"保存先「{target.label}」は読み込み不可（{error}）")
         result.stopped = True
         return result
     buildings, note = target.buildings(points_of(data))
@@ -121,7 +121,7 @@ def import_file(data: ImportFile, target: ImportTarget, save: bool = True, now: 
         result.notes.append(note)
     missing = target.missing_origin()
     if missing:
-        result.notes.append(f"保存先に出どころの列（{'・'.join(missing)}）がない。出どころ「外部判読」は入らない（管理者に連絡）")
+        result.notes.append(f"保存先に出どころの列（{'・'.join(missing)}）なし。出どころ「外部判読」は入らない（管理者に連絡）")
     result.outcomes = plan(data, records, classes, now, buildings, lambda o: target.store.as_kept([o])[0])
     if not save:
         return result
@@ -152,14 +152,14 @@ def read_data(data: Any, name: str = "") -> ImportFile:
         try:
             data = bytes(data).decode("utf-8-sig")
         except UnicodeDecodeError:
-            return ImportFile(name=name, problems=["UTF-8 で読めない（文字コードを UTF-8 にして保存）"])
+            return ImportFile(name=name, problems=["UTF-8 で読み込み不可（文字コードを UTF-8 にして保存）"])
     if isinstance(data, os.PathLike):
         data = os.fspath(data)
     if isinstance(data, str):
         if data.lstrip().startswith("{"):
             return parse_text(data, name)
         if not os.path.isfile(data):
-            return ImportFile(name=name or os.path.basename(data), problems=[f"ファイルがない（{data}）"])
+            return ImportFile(name=name or os.path.basename(data), problems=[f"ファイルなし（{data}）"])
         found = read_file(data)
         if name:
             found.name = name

@@ -247,7 +247,7 @@ class SarSimDock(PluginDock):
         service = getattr(self.context.config, "sar_sim_service", None)
         self.on_server.setEnabled(service is not None)
         self.on_server.setToolTip(_tr("サーバーの Web ツールで区画を同時に計算（同時に {n} 区画）").format(n=service.jobs) if service
-                                  else _tr("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）がないので使えない"))
+                                  else _tr("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）がないので使用不可"))
         if service is None and self.on_server.isChecked():
             self.on_pc.setChecked(True)
         self.update_estimate()
@@ -300,7 +300,7 @@ class SarSimDock(PluginDock):
 
         def done(look) -> None:
             if look is None:
-                self.say(_tr("「{n}」から入射角と衛星の方位を読めない（手で入れる）").format(n=name))
+                self.say(_tr("「{n}」から入射角と衛星の方位は読み込み不可（手で入れる）").format(n=name))
                 return
             self.set_look(look.incidence, look.toward, _tr("画像「{n}」").format(n=name))
             self.say(_tr("「{n}」の向きを入れた").format(n=name))
@@ -398,7 +398,7 @@ class SarSimDock(PluginDock):
     def update_estimate(self) -> None:
         box = self.box()
         if box is None:
-            self.area_label.setText(_tr("地図の範囲が読めない"))
+            self.area_label.setText(_tr("地図の範囲が読み込み不可"))
             self.estimate_label.clear()
             return
         width, height = self.size_of(box)
@@ -425,7 +425,7 @@ class SarSimDock(PluginDock):
             return
         box = self.box()
         if box is None:
-            self.say(_tr("範囲が読めない（地図を表示するか、四角を描く）"))
+            self.say(_tr("範囲が読み込み不可（地図を表示するか、四角を描く）"))
             return
         width, height = self.size_of(box)
         o = self.options()

@@ -86,7 +86,7 @@ class RecordImportDialog(QDialog):
         sl.addRow(self.source_note)
         main.addWidget(source)
 
-        mapping = QGroupBox(self.tr("列の対応（名前から推測。標準の CSV・JSON の書き出しはそのまま読める）"))
+        mapping = QGroupBox(self.tr("列の対応（名前から推測。標準の CSV・JSON の書き出しはそのまま読み込み可能）"))
         ml = QVBoxLayout(mapping)
         holder = QWidget()
         form = QFormLayout(holder)
@@ -216,7 +216,7 @@ class RecordImportDialog(QDialog):
         """What each row would become (nothing saved)."""
         book = self.dock.book
         if book is None:
-            self.status.setText(self.tr("観測記録の保存先がない"))
+            self.status.setText(self.tr("観測記録の保存先なし"))
             return []
         mapping = self.mapping()
         if not mapping.get("image_id") and not mapping.get("id"):
@@ -311,7 +311,7 @@ class RecordImportDialog(QDialog):
                 self.dock.assignment_bar.finish_imported(list(images.values()))
 
         def failed(message: str) -> None:
-            self._finish(self.tr("保存できない: {m}").format(m=message))
+            self._finish(self.tr("保存不可: {m}").format(m=message))
 
         # 確認の流れ: the images recorded on 確認待ち at once (the dry run was their 点検), then their 担当 完了 (after).
         names = self.dock.my_names()

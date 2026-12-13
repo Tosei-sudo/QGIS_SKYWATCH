@@ -83,7 +83,7 @@ def overlap_of(pan, ms) -> Overlap:
     """The overlap on the panchromatic grid (as the viewer's planPanSharpen)."""
     gt = pan.GetGeoTransform()
     if gt[2] != 0 or gt[4] != 0 or gt[1] <= 0 or gt[5] >= 0:
-        raise PanSharpenError("パンクロ画像が北が上の画像でない（回転あり）", code="E505")
+        raise PanSharpenError("パンクロ画像が北が上の画像以外（回転あり）", code="E505")
     xmin, ymin, xmax, ymax = _bounds(ms, _srs(pan))
     x0 = max(0, math.floor((xmin - gt[0]) / gt[1] + 1e-6))
     x1 = min(pan.RasterXSize, math.ceil((xmax - gt[0]) / gt[1] - 1e-6))
@@ -131,7 +131,7 @@ def pan_sharpen_files(pan_path: str, ms_path: str, out_path: str, pan_band: int 
     pan = gdal.Open(pan_path)
     ms = gdal.Open(ms_path)
     if pan is None or ms is None:
-        raise PanSharpenError("画像を開けない")
+        raise PanSharpenError("画像の読み込みに失敗")
     if not 1 <= pan_band <= pan.RasterCount:
         raise PanSharpenError(f"パンクロ画像にバンド {pan_band} なし", code="E504")
     o = overlap_of(pan, ms)

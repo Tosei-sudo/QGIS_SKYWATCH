@@ -357,5 +357,5 @@ def track_layers(tracks: Sequence[SatelliteTrack]) -> tuple:
         if line_parts:
             lines.append((line_parts, {**base, "kind": "地上軌跡"}))
         if rings:
-            areas.append((rings, {**base, "kind": "撮像できる範囲"}))
+            areas.append((rings, {**base, "kind": "撮像可能な範囲"}))
     return fields, lines, areas

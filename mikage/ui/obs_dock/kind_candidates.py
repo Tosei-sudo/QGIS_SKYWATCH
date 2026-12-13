@@ -50,7 +50,7 @@ class KindCandidatesPart:
         self.cands_button.setText(self.tr("候補"))
         self.cands_button.setCheckable(True)
         self.cands_button.setToolTip(self.tr(
-            "A か B か分からないとき: 押している間は、種別・個体のボタンを押すと候補に足す（もう一度で外す）\n"
+            "A か B か不明なとき: 押している間は、種別・個体のボタンを押すと候補に足す（もう一度で外す）\n"
             "Ctrl を押しながら（ペンのボタン 1 を Ctrl にしていればそれでも）押しても同じ。候補は同じ大分類の中で {n} つまで。\n"
             "種別は候補に共通の上の分類になる").format(n=CANDIDATES_MAX))
         line.addWidget(self.cands_button)

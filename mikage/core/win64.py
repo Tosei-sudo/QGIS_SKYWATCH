@@ -189,7 +189,7 @@ def _import_alone(package: str, package_dir: str) -> None:
     spec = importlib.util.spec_from_file_location(package, os.path.join(package_dir, "__init__.py"),
                                                   submodule_search_locations=[package_dir])
     if spec is None or spec.loader is None:
-        raise ImportError(f"{package} を読み込めない（{package_dir}）")
+        raise ImportError(f"{package} の読み込みに失敗（{package_dir}）")
     module = importlib.util.module_from_spec(spec)
     sys.modules[package] = module
     try:

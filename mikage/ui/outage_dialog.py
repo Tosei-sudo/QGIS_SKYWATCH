@@ -110,7 +110,7 @@ class OutageForm(QDialog):
         offered = bool(systems) and takes_systems
         self.kind.setEnabled(offered or bool(outage and outage.for_system))
         if not takes_systems:
-            self.kind.setToolTip(self.tr("障害情報の表にシステムの項目がない（管理者に連絡: SYSTEM_NAME）"))
+            self.kind.setToolTip(self.tr("障害情報の表にシステムの項目なし（管理者に連絡: SYSTEM_NAME）"))
         form.addRow(self.tr("対象"), self.kind)
         self.system = QComboBox()
         self.system.setEditable(True)
@@ -224,11 +224,11 @@ class OutageForm(QDialog):
         self.stop.setToolTip(self.tr("この衛星（センサー・モード）の撮像機会を使わない"))
         self.stop.setChecked(bool(o and o.stop))
         grid.addWidget(self.stop, 0, 0, 1, 3)
-        grid.addWidget(QLabel(self.tr("使用できない方向")), 1, 0)
+        grid.addWidget(QLabel(self.tr("使用不可の方向")), 1, 0)
         self.directions: dict = {}
         for k, (role, asc, side, label) in enumerate(DIRECTIONS):
             box = QCheckBox(self.tr(label))
-            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使わない（「昇交の左のみ撮れる」は他の 3 つをチェック）"))
+            box.setToolTip(self.tr("チェックした軌道の向き・観測方向の撮像機会を使わない（「昇交の左のみ撮像可能」は他の 3 つをチェック）"))
             box.setChecked(bool(o and (asc, side) in o.closed))
             self.directions[(asc, side)] = box
             grid.addWidget(box, 1 + k // 2, 1 + k % 2)
@@ -258,7 +258,7 @@ class OutageForm(QDialog):
             self.limits[key] = (box, spin)
             grid.addWidget(box, 3 + k, 0)
             grid.addWidget(spin, 3 + k, 1)
-        self.no_night = QCheckBox(self.tr("夜間は撮像できない"))
+        self.no_night = QCheckBox(self.tr("夜間は撮像不可"))
         self.no_night.setToolTip(self.tr("撮像の場所で太陽が地平線より下の撮像機会を使わない"))
         self.no_night.setChecked(bool(o and o.no_night))
         grid.addWidget(self.no_night, 3 + len(rows), 0, 1, 3)
@@ -383,7 +383,7 @@ class OutageDialog(QDialog):
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.clicked.connect(lambda: self.edit())
         self.recover_button = QPushButton(self.tr("復旧"))
-        self.recover_button.setToolTip(self.tr("選んだ障害の復旧日時を今に変更（あとで「編集…」で修正できる）"))
+        self.recover_button.setToolTip(self.tr("選んだ障害の復旧日時を今に変更（あとで「編集…」で修正可能）"))
         self.recover_button.clicked.connect(lambda: self.recover())
         self.delete_button = QPushButton(self.tr("削除…"))
         self.delete_button.setToolTip(self.tr("間違えて入れた障害を消す（復旧した障害は消さずに「復旧」）"))
@@ -518,7 +518,7 @@ class OutageDialog(QDialog):
             return
         names = "、".join(o.target for o in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if ask and not ask_no(self, self.tr("障害の削除"), self.tr(
-                "選んだ {n} 件の障害（{names}）を削除（復元できない）。復旧した障害は、削除せず「復旧」にすると履歴に残る").format(
+                "選んだ {n} 件の障害（{names}）を削除（復元不可）。復旧した障害は、削除せず「復旧」にすると履歴に残る").format(
                 n=len(chosen), names=names), yes=self.tr("削除")):
             return
         source, client, token = self.source, self.context.esri(), None

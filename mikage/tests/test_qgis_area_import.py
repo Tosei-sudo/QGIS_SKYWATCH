@@ -86,7 +86,7 @@ def test_areas_imported_from_a_file_and_the_import_undone(org, tmp_path):
     assert shown["横須賀港"][:3] == (True, "更新", "NA-000101") and "カテゴリー" in shown["横須賀港"][3] and "形" not in shown["横須賀港"][3]
     assert shown["猿島"][:3] == (True, "新規", "（自動）")
     assert shown["長浦"][:2] == (False, "新規") and "同じ名前" in shown["長浦"][3]
-    assert shown["灯台"][:2] == (None, "取り込めない") and "面の形がない" in shown["灯台"][3]
+    assert shown["灯台"][:2] == (None, "取り込み不可") and "面の形なし" in shown["灯台"][3]
     assert d.import_button.text() == "取り込み（2 件）"
     # Points as circles: the dry run is asked again.
     d.points.setChecked(True)

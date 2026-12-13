@@ -156,7 +156,7 @@ def test_the_org_tab_makes_requests_linked_to_its_areas(plugin):
     panel.area_id.setText("NA-000999")
     panel._form_edited()
     panel.save()
-    assert "管理番号は変えられない" in panel.problem.text()
+    assert "管理番号は変更不可" in panel.problem.text()
 
     # Several areas: one form, one request each; each keeps its own group and priority (長浦 has none: the form's).
     choose(panel, "横須賀港", "長浦")

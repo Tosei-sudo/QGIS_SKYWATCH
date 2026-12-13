@@ -136,7 +136,7 @@ def events_settings_of(value: Any, problems: list[str]) -> Optional[EventSetting
         return None
     for k in value:
         if k not in ("layer", "links", "kinds"):
-            problems.append(f"{at}.{k} は使用できないキー（layer・links・kinds）")
+            problems.append(f"{at}.{k} は使用不可のキー（layer・links・kinds）")
     kinds: Optional[tuple[str, ...]] = None
     if "kinds" in value:
         raw = value["kinds"]
@@ -163,7 +163,7 @@ def _where(source: EsriSource, *clauses: str) -> str:
 def _need(types: dict[str, str], fields: dict[str, str], roles: Iterable[str], what: str) -> None:
     missing = [fields[r] for r in roles if fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 # ---- events --------------------------------------------------------------------------------------
@@ -368,7 +368,7 @@ def set_link_note(client: EsriClient, settings: EventSettings, links: Sequence[E
     token = token
     types = _link_types(client, settings, token)
     if s.fields["note"] not in types:
-        raise EsriError(f"イベントの紐付けの表に必要な項目がない（管理者に連絡: {s.fields['note']}）", code="E704")
+        raise EsriError(f"イベントの紐付けの表に必要な項目なし（管理者に連絡: {s.fields['note']}）", code="E704")
     oid = client.layer(s.url, token).object_id_field
     updates = [{"attributes": {oid: x.oid, s.fields["note"]: fit_value(note, types[s.fields["note"]])}} for x in links if x.oid is not None]
     if not updates:

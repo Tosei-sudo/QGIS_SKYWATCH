@@ -102,7 +102,7 @@ def test_errors_and_answers_that_are_not_json():
     # The server's own (English) words go to the log only, with the address.
     assert str(caught.value) == "サーバーが要求を受け付けない［E104］"
     assert caught.value.detail == f"{URL}：400 Invalid query 'X' is not a field"
-    with pytest.raises(EsriError, match=r"サーバーの応答を読めない［E105］"):
+    with pytest.raises(EsriError, match=r"サーバーの応答は読み込み不可［E105］"):
         EsriClient(lambda url, form: b"<html>").ask(URL)
     with pytest.raises(EsriError, match="接続不可"):
         client.ask("https://elsewhere/FeatureServer/0")

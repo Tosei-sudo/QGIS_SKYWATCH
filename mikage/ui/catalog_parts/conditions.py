@@ -155,7 +155,7 @@ class ConditionsPart:
         numbers += [(self.tr("方位角"), e) for e in (self.azimuth_from, self.azimuth_to)]
 
         def unread(label: str, edit: QLineEdit, kind: str) -> str:
-            return self.tr("{label}の「{text}」は読めない。{kind}入力").format(label=label, text=edit.text().strip(), kind=kind)
+            return self.tr("{label}の「{text}」は読み込み不可。{kind}入力").format(label=label, text=edit.text().strip(), kind=kind)
 
         for label, start, end in periods:
             try:

@@ -106,6 +106,6 @@ class RemindersPart:
         failed = save_text(path, plan_ics(self.shown, plan["sats"], plan["targets"], self.remind_minutes.value(), _now_ms()), newline="",
                            what="imaging-plan-ics")
         if failed:
-            self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("予定表を保存できない: {m}").format(m=failed))
+            self.iface.messageBar().pushWarning(self.tr("撮像計画"), self.tr("予定表は保存不可: {m}").format(m=failed))
             return
         self.iface.messageBar().pushSuccess(self.tr("撮像計画"), self.tr("撮像の予定を予定表（.ics）で保存"))

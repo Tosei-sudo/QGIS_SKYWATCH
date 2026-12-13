@@ -49,7 +49,7 @@ def test_what_cannot_be_joined_is_said():
     assert joined == ["S-2 はすでに結合画像 S-2（2 シーン）に入っている（先に「結合を解く」）"]
     untimed = scene("S-3")
     untimed.acquired = None
-    assert any("撮像日時の分からない" in p for p in check_join([a, untimed]))
+    assert any("撮像日時の不明な" in p for p in check_join([a, untimed]))
 
 
 def test_one_scene_chosen_finds_the_rest_of_its_take_in_the_list():

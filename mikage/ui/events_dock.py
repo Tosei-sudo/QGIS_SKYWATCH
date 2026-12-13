@@ -416,7 +416,7 @@ class EventsDock(PluginDock):
         if self.task is None:
             self._then, self._failed = [], []
         s = self.settings
-        self.note.setText("" if s else self.tr("イベントは使用できない（管理者に連絡: events）［E703］"))
+        self.note.setText("" if s else self.tr("イベントは使用不可（管理者に連絡: events）［E703］"))
         self.note.setVisible(s is None)
         self.render()
         if s is not None and self.isVisible():
@@ -559,7 +559,7 @@ class EventsDock(PluginDock):
                 item = QTableWidgetItem(v)
                 if late:
                     item.setBackground(QBrush(QColor(SENDING_ROW)))
-                    item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま操作を続けられる）"))
+                    item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま操作を継続可能）"))
                 if j >= 5:
                     item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
                 self.table.setItem(i, j, item)
@@ -733,7 +733,7 @@ class EventsDock(PluginDock):
         if e is None:
             return
         n = len(self.links_of(e))
-        if confirm and not ask_no(self, TITLE, self.tr("「{name}」を削除（復元できない）\n紐付け {n} 件も消え、画像・記録・依頼そのものは残る")
+        if confirm and not ask_no(self, TITLE, self.tr("「{name}」を削除（復元不可）\n紐付け {n} 件も消え、画像・記録・依頼そのものは残る")
                                   .format(name=e.name, n=n), yes=self.tr("削除")):
             return
         s = self.settings
@@ -1158,7 +1158,7 @@ class EventsDock(PluginDock):
     def _open_buildings(self, links: Sequence[EventLink]) -> None:
         port = self.buildings() if self.buildings else None
         if port is None:
-            self.say(self.tr("建物台帳を使用できない（管理者に連絡: buildings）"))
+            self.say(self.tr("建物台帳は使用不可（管理者に連絡: buildings）"))
             return
         port.show_building(links[0].item_id)
         if len(links) > 1:

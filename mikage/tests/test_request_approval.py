@@ -39,7 +39,7 @@ def test_who_approves_and_who_must_ask():
     assert approvers(GROUPS, "第1課") == ["第1課", "企画部"]
     assert approvers(GROUPS, "第2課") == ["企画部"]  # none of its own: the nearest above
     assert approvers(GROUPS, "総務") == [] and not needs_approval(GROUPS, "総務")
-    assert not needs_approval(GROUPS, "") and not needs_approval(GROUPS, "一覧にない")
+    assert not needs_approval(GROUPS, "") and not needs_approval(GROUPS, "一覧になし")
     assert coordinates(GROUPS, "第1課", "kacho") and coordinates(GROUPS, "第1課", "bucho")
     assert not coordinates(GROUPS, "第2課", "kacho")  # a 課's まとめ役 does not approve the other 課
     assert coordinated(GROUPS, "bucho") == ["企画部", "第1課", "第2課"]

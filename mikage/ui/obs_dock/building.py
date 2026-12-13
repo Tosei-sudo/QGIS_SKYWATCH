@@ -93,7 +93,7 @@ class BuildingPart:
         def failed(message: str) -> None:
             if self.pending is not None and (self.pending[0], self.pending[1]) == at:
                 self._building_near = []
-                self._render_building(self.tr("近くの建物を取得できない: {m}").format(m=message))
+                self._render_building(self.tr("近くの建物は取得不可: {m}").format(m=message))
 
         run_task(self.tr("近くの建物の取得"), work, done, failed, hidden=True)
 

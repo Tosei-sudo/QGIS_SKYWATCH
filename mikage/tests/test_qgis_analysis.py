@@ -179,7 +179,7 @@ def test_project_layers_join_esri_tables_in_sql_and_go_back_as_layers(plugin):
     dock.set_sql("DELETE FROM TBL_AI_RESULT")
     assert ran(dock) is None and "読み取り" in dock.status.text()
     dock.set_sql("SELECT 1")
-    assert ran(dock) is None and "表が 1 つもない" in dock.status.text()
+    assert ran(dock) is None and "表なし" in dock.status.text()
 
 
 def test_the_builder_suggests_keys_and_analyses_stay_in_the_project(plugin):

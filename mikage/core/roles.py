@@ -216,7 +216,7 @@ def needed_roles(feature: str) -> list[str]:
 def refusal(feature: str) -> str:
     """Why a feature is not offered: the roles to tick for it."""
     names = needed_roles(feature)
-    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用できる）" if names else "")
+    return (f"担当「{'」「'.join(names)}」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）" if names else "")
 
 
 # ---- the settings file and the table --------------------------------------------------------
@@ -234,11 +234,11 @@ def user_where(source: EsriSource, user: str) -> str:
 
 def _rows(client: EsriClient, source: EsriSource, user: str, token: Optional[str]) -> tuple[list[tuple[Optional[int], str]], Any]:
     if not user.strip():
-        raise EsriError("利用者名が分からない（管理者に連絡: editTracking.user）", code="E205")
+        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
     info = client.layer(source.url, token, refresh=True)
     missing = [source.fields[k] for k in ("user", "role") if source.fields[k] not in info.field_types]
     if missing:
-        raise EsriError(f"担当の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"担当の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     oid_field = info.object_id_field
     features = client.query_all(source.url, user_where(source, user), token,
                                 out_fields=f"{oid_field},{source.fields['role']}", geometry=False, limit=LIMIT)

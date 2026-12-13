@@ -124,7 +124,7 @@ def load_satellite_rows(client: Any, catalogs: Sequence[Any], cancelled: Optiona
         try:
             features = client.query_all(c.url, c.where or "1=1", geometry=False, cancelled=cancelled)
         except Exception as error:  # noqa: BLE001 (the kind only helps a line; the others still read)
-            problems.append(f"{c.label} を読めない（{error}）")
+            problems.append(f"{c.label} は読み込み不可（{error}）")
             continue
         for f in features:
             row = row_of(f.get("attributes") or {}, c)
@@ -159,7 +159,7 @@ def image_sensors(client: Any, catalogs: Sequence[Any], image_ids: Iterable[str]
             records = records_by_ids(client, c, left, None)
         except Exception as error:  # noqa: BLE001 (said; the records keep what they have)
             if problems is not None:
-                problems.append(f"{c.label} のセンサーを読めない（{error}）")
+                problems.append(f"{c.label} のセンサーは読み込み不可（{error}）")
             continue
         for r in records:
             sensor = clean(r.sensor)

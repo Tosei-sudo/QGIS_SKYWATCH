@@ -217,7 +217,7 @@ def test_the_map_view_as_pieces_from_the_tables():
     assert "3 棟（3D の表から 1 棟）" in scene.text()
     # At most one: the nearest to the view's middle, the others said.
     one = bscene.load_scene(client, SETTINGS, (w, s, e, n), most=1)
-    assert one.shown == 1 and one.left_out == 2 and "2 棟は出していない" in one.text()
+    assert one.shown == 1 and one.left_out == 2 and "2 棟は非表示" in one.text()
     # The 3D table refused: the ledger's shapes still shown, the problem said.
     broken = bl.building_settings_of({"url": f"{REST}/2", "threeD": f"{REST}/9", "openings": f"{REST}/0"}, [])
     scene = bscene.load_scene(client, broken, (w, s, e, n))

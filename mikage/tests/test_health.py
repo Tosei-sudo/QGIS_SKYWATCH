@@ -45,9 +45,9 @@ def test_missing_attributes_a_read_only_layer_and_a_refused_sign_in_are_told():
     results = {r.target.path: r for r in check_all(EsriClient(fake), config())}
     texts = {p: " / ".join(f.text for f in r.findings) for p, r in results.items()}
     assert results["observationStores[0]"].level == PROBLEM
-    assert "属性 OBS_ID がない（役割 id。この表を使用できない）" in texts["observationStores[0]"]
-    assert "属性 CONFIDENCE がない" in texts["observationStores[0]"]
-    assert "編集できない" in texts["observationStores[0]"]
+    assert "属性 OBS_ID なし（役割 id。この表は使用不可）" in texts["observationStores[0]"]
+    assert "属性 CONFIDENCE なし" in texts["observationStores[0]"]
+    assert "編集不可" in texts["observationStores[0]"]
     assert "作成者・更新者の属性 CREATED_DATE" in texts["observationStores[0]"]
     assert results["assignments"].level == PROBLEM and "サインイン" in texts["assignments"] and "「設定…」の認証設定を確認" in texts["assignments"]
     assert results["alertReports.rules"].level == PROBLEM and "応答なし" in texts["alertReports.rules"]

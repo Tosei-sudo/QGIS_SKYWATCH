@@ -161,7 +161,7 @@ def test_requests_through_qgis_answer_even_on_errors(server):
     assert status == 404 and headers["content-type"] == "application/json" and json.loads(body) == {"title": "なし"}
     status, _, body = gp_io.http("POST", f"{server.root}{TOOLS}", b"f=json", {"content-type": "application/x-www-form-urlencoded"})
     assert status == 200 and json.loads(body)["tasks"] == ["Buffer"] and server.asked[-1][2] == {"f": "json"}
-    with pytest.raises(GpError, match="接続できない"):
+    with pytest.raises(GpError, match="接続不可"):
         gp_io.http("GET", "http://127.0.0.1:9/x?token=secret", None, {})
 
 

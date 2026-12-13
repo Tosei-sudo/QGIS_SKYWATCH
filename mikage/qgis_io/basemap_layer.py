@@ -27,7 +27,7 @@ def _json(url: str, authcfg: Optional[str]) -> dict:
     try:
         value = json.loads(get_bytes(url, authcfg).decode("utf-8-sig"))
     except ValueError as error:
-        raise errors.Failed(code="E105", detail=f"{url.split('?', 1)[0]}：JSON として読めない") from error
+        raise errors.Failed(code="E105", detail=f"{url.split('?', 1)[0]}：JSON として読み込み不可") from error
     if not isinstance(value, dict):
         raise errors.Failed(code="E105", detail=f"{url.split('?', 1)[0]}：JSON のオブジェクトでなし")
     return value
@@ -48,7 +48,7 @@ def open_base_map(base: BaseMapConfig, config_source: str) -> tuple[QgsMapLayer,
         if tiles is None:
             raise errors.Failed(code="E105", detail=f"{url.split('?', 1)[0]}：スタイルにベクタータイルのソースなし")
         if "pmtiles" in tiles:
-            raise errors.Failed("PMTiles の背景地図はこの QGIS では読めない（管理者に連絡: basemaps）", code="",
+            raise errors.Failed("PMTiles の背景地図はこの QGIS では読み込み不可（管理者に連絡: basemaps）", code="",
                                 detail=tiles['pmtiles'].split('?', 1)[0])
         if "tilejson" in tiles:
             info = _json(tiles["tilejson"], authcfg)
@@ -62,12 +62,12 @@ def open_base_map(base: BaseMapConfig, config_source: str) -> tuple[QgsMapLayer,
         layer = QgsVectorTileLayer(vector_tile_source(base, url, authcfg, style), base.label)
     if not layer.isValid():
         error = layer.error().summary() if not layer.error().isEmpty() else ""
-        raise errors.Failed("開けない", code="E104", detail=error)
+        raise errors.Failed("読み込みに失敗", code="E104", detail=error)
     if base.type in ("style", "esri"):
         # The style (and its icons) read here, in the task: the server's own, or the one given.
         message, ok = layer.loadDefaultStyle()
         if not ok:
-            notes.append(f"スタイルを読めず、QGIS の既定の色で表示（{message}）" if message else "スタイルを読めず、QGIS の既定の色で表示")
+            notes.append(f"スタイルは読み込み不可、QGIS の既定の色で表示（{message}）" if message else "スタイルは読み込み不可、QGIS の既定の色で表示")
     if base.attributions:
         text = attribution_text(base.attributions)
         if hasattr(layer, "serverProperties") and hasattr(layer.serverProperties(), "setAttribution"):

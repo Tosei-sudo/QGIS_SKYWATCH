@@ -145,7 +145,7 @@ class OwnershipPart:
             again()
 
         def failed(message: str) -> None:
-            text = self.tr("担当を取得できないので記録しない: {m}").format(m=message)
+            text = self.tr("担当は取得不可のため記録しない: {m}").format(m=message)
             self.say(text)
             self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(text))
 
@@ -182,7 +182,7 @@ class OwnershipPart:
             book.go_to(back.id)
             self.choose_layer_of(book.current)
             self.render()
-        self.say(self.tr("{name} の担当が完了していないため移れない（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        self.say(self.tr("{name} の担当が未完了のため移動不可（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
         dialog = self.open_work_dialog()
         if dialog is not None and dialog.why == LEAVE:
             dialog.raise_()
@@ -212,7 +212,7 @@ class OwnershipPart:
         rows = [x for x in self.work_to_finish(self.book.current) if x.image_id == was.id]
         if not rows or self.open_work_dialog() is not None:
             return
-        self.say(self.tr("{name} を閉じたが、担当が完了していない（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
+        self.say(self.tr("{name} を閉じたが、担当は未完了（点検して完了するか、ほかの人に渡す）").format(name=rows[0].label))
         self.ask_open_work(rows, LEAVE, self.book.current)
 
     # ---- one's 担当 not closed --------------------------------------------------------
@@ -278,7 +278,7 @@ class OwnershipPart:
 
         def failed(message: str) -> None:
             try:
-                dialog.say(self.tr("記録を取得できない: {m}").format(m=message))
+                dialog.say(self.tr("記録は取得不可: {m}").format(m=message))
             except RuntimeError:
                 pass
 
@@ -493,11 +493,11 @@ class OwnershipPart:
             bar.set_status(DONE, x, then=then, failed=lambda _m: cancelled())
 
         def failed(message: str) -> None:
-            self.say(self.tr("{name}: 確認待ちにできない（担当は作業中のまま）: {m}").format(name=x.label, m=message))
+            self.say(self.tr("{name}: 確認待ちに変更不可（担当は作業中のまま）: {m}").format(name=x.label, m=message))
             if quiet:
                 try:
                     self.iface.messageBar().pushWarning(self.tr("観測記録"), plain_tip(self.tr(
-                        "{name}: 確認待ちにできない（担当は作業中のまま）。もう一度「点検して完了」: {m}").format(name=x.label, m=message)))
+                        "{name}: 確認待ちに変更不可（担当は作業中のまま）。もう一度「点検して完了」: {m}").format(name=x.label, m=message)))
                 except Exception:  # noqa: BLE001
                     pass
             cancelled()

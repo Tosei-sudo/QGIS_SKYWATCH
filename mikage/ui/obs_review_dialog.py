@@ -86,7 +86,7 @@ class ReviewDialog(QDialog):
         self.records.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.records.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.records.horizontalHeader().setSectionResizeMode(FINDING_COLUMN, QHeaderView.ResizeMode.Stretch)
-        self.records.setToolTip(self.tr("クリックでその記録を地図で表示。「指摘」の欄に記録ごとの指摘を書ける（確認中のとき）"))
+        self.records.setToolTip(self.tr("クリックでその記録を地図で表示。「指摘」の欄に記録ごとの指摘を書き込み可能（確認中のとき）"))
         self.records.cellClicked.connect(self._record_clicked)
         layout.addWidget(self.records, 2)
         self.note_input = QLineEdit()
@@ -102,7 +102,7 @@ class ReviewDialog(QDialog):
         self.return_button.setToolTip(self.tr("理由を書いて、記録した人に戻す"))
         self.return_button.clicked.connect(self.send_back)
         self.release_button = QPushButton(self.tr("確認をやめる"))
-        self.release_button.setToolTip(self.tr("確認待ちに戻す（ほかの人が取れる）"))
+        self.release_button.setToolTip(self.tr("確認待ちに戻す（ほかの人が取得可能）"))
         self.release_button.clicked.connect(self.release)
         self.open_button = QPushButton(self.tr("画像を開く"))
         self.open_button.clicked.connect(self.open_image)
@@ -140,7 +140,7 @@ class ReviewDialog(QDialog):
         where = {OPEN: f"{f['state']} IN ('{rv.WAITING}','{rv.REVIEWING}')", DONE: f"{f['state']} = '{rv.DONE}'"}.get(which, "1=1")
         self.status.setText(self.tr("読み込み中…"))
         self.dock.do(self.tr("確認の記録の取得"), lambda b: b.reviews.find(where), after=self._loaded,
-                     failed=lambda m: self.status.setText(self.tr("読めない: {m}").format(m=m)), read=True)
+                     failed=lambda m: self.status.setText(self.tr("読み込み不可: {m}").format(m=m)), read=True)
 
     def _loaded(self, reviews) -> None:
         rows = list(reviews or [])

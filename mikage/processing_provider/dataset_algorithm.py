@@ -122,10 +122,10 @@ class DatasetAlgorithm(QgsProcessingAlgorithm):
             if group.names:
                 feedback.pushInfo(tr("YOLO のクラス: {c}").format(c=", ".join(group.names)))
             else:
-                feedback.pushWarning(tr("YOLO のクラス名が分からない（classes.txt・data.yaml なし）: クラスは番号のまま。"
+                feedback.pushWarning(tr("YOLO のクラス名が不明（classes.txt・data.yaml なし）: クラスは番号のまま。"
                                         "クラス名の欄か、クラスの対応（0=船舶 など）で指定"))
         if not group.items:
-            raise QgsProcessingException(tr("画像と注釈の組がない（同じ名前のファイルが必要）"))
+            raise QgsProcessingException(tr("画像と注釈の組なし（同じ名前のファイルが必要）"))
         offered = len(group.items)
         left = add_group(dataset, group)
         if left:

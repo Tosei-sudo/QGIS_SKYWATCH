@@ -86,10 +86,10 @@ def test_loops_and_missing_parents_are_refused():
         return check_group(g, TREE)
 
     assert problems(RequestGroup("第3課", parent="運用部")) == []
-    assert problems(RequestGroup("第3課", parent="なし")) == ["親チーム「なし」が一覧にない"]
-    assert problems(RequestGroup("運用部", object_ids=(1,), parent="運用部")) == ["自分自身を親チームにはできない"]
+    assert problems(RequestGroup("第3課", parent="なし")) == ["親チーム「なし」が一覧になし"]
+    assert problems(RequestGroup("運用部", object_ids=(1,), parent="運用部")) == ["自分自身は親チームに設定不可"]
     # Under one of its own groups: a loop (also when renamed in the same save).
-    assert problems(RequestGroup("運用部", object_ids=(1,), parent="第1係")) == ["配下のチーム「第1係」を親チームにはできない（輪になる）"]
+    assert problems(RequestGroup("運用部", object_ids=(1,), parent="第1係")) == ["配下のチーム「第1係」は親チームに設定不可（輪になる）"]
     assert problems(RequestGroup("運用本部", object_ids=(1,), parent="第2課"))[0].startswith("配下のチーム「第2課」")
     assert problems(RequestGroup("第1係", object_ids=(5,), parent="企画部")) == []
     assert problems(RequestGroup("x", portal_group="p" * 65)) == ["ポータルのグループの ID は 64 文字まで"]
@@ -209,7 +209,7 @@ def test_known_groups_are_kept_read_again_when_old_and_kept_on_failure():
     def down(url, form):
         raise EsriError("つながらない")
 
-    assert portal_groups.refresh(EsriClient(down), PORTAL, max_age_s=0).startswith("ポータルのグループを取得できない")
+    assert portal_groups.refresh(EsriClient(down), PORTAL, max_age_s=0).startswith("ポータルのグループは取得不可")
     assert portal_groups.is_member("g-matome")
     assert portal_groups.titles([PortalGroup("g-new", "新しい")]) == {"g-matome": "第1課 まとめ役", "g-new": "新しい"}
 

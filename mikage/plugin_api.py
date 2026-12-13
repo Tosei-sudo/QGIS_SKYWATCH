@@ -223,7 +223,7 @@ class PluginApi:
         dock = self.references
         data = ri.read_file(path)
         if not data.usable:
-            return {"summary": "このファイルは取り込めない", "problems": list(data.problems), "rows": [], "notes": [], "areas": []}
+            return {"summary": "このファイルは取り込み不可", "problems": list(data.problems), "rows": [], "notes": [], "areas": []}
         # A 管理番号 (or a name) checked with the named areas in the work: one not found leaves the text as it is.
         choices = {ri.area_key(str(text)): ri.AreaChoice(ri.NONE) if target is None else ri.AreaChoice(ri.LINK, OrgArea(id=str(target)))
                    for text, target in (areas or {}).items()}

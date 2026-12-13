@@ -94,18 +94,18 @@ def _open(opener: urllib.request.OpenerDirector, request: urllib.request.Request
                 hint = "。統合 Windows 認証のサービス（設定ファイルの signIn に method \"iwa\" で書く）"
             else:
                 hint = "。サインインが要る（設定ファイルの signIn か --user・--credential）"
-        raise EsriError(f"接続できない（{address}：HTTP {status}{hint}）") from None
+        raise EsriError(f"接続不可（{address}：HTTP {status}{hint}）") from None
     except urllib.error.URLError as error:
         reason = error.reason
         if isinstance(reason, (socket.timeout, TimeoutError)):
             raise UnreachableError(f"応答なし（タイムアウト）（{address}）") from None
         if isinstance(reason, ssl.SSLCertVerificationError):
-            raise EsriError(f"接続できない（{address}：サーバーの証明書を確かめられない。社内の認証局なら --ca-file で指定）") from None
-        raise UnreachableError(f"接続できない（{address}：{reason}）") from None
+            raise EsriError(f"接続不可（{address}：サーバーの証明書は確認不可。社内の認証局なら --ca-file で指定）") from None
+        raise UnreachableError(f"接続不可（{address}：{reason}）") from None
     except (socket.timeout, TimeoutError):
         raise UnreachableError(f"応答なし（タイムアウト）（{address}）") from None
     except (OSError, http.client.HTTPException) as error:
-        raise UnreachableError(f"接続できない（{address}：{error or type(error).__name__}）") from None
+        raise UnreachableError(f"接続不可（{address}：{error or type(error).__name__}）") from None
 
 
 def url_transport(context: Optional[ssl.SSLContext] = None, timeout: float = READ_TIMEOUT,
@@ -171,10 +171,10 @@ def set_sign_in(config: Any, context: Optional[ssl.SSLContext] = None, timeout: 
     else:
         sign_in.set_tokens(None)
         if iwa:
-            notes.append(f"統合 Windows 認証（signIn の {'・'.join(r.label for r in iwa)}）は Windows でのみ使用できる")
+            notes.append(f"統合 Windows 認証（signIn の {'・'.join(r.label for r in iwa)}）は Windows でのみ使用可能")
     saml = [r for r in rules if r.method == "saml"]
     if saml:
-        notes.append(f"SAML（signIn の {'・'.join(r.label for r in saml)}）はこのツールでは使用できない（--user・--credential のトークンなら使用できる）")
+        notes.append(f"SAML（signIn の {'・'.join(r.label for r in saml)}）はこのツールでは使用不可（--user・--credential のトークンなら使用可能）")
     return notes
 
 
@@ -239,7 +239,7 @@ class SignIn:
         if not isinstance(token_url, str) or not token_url.strip():
             if auth.get("isTokenBasedSecurity") is False:
                 return None
-            raise EsriError(f"{root} の情報にトークンの発行先（tokenServicesUrl）がない")
+            raise EsriError(f"{root} の情報にトークンの発行先（tokenServicesUrl）なし")
         token_url = urljoin(root + "/", token_url.strip())
         if not token_url.lower().startswith("https://"):
             raise EsriError(f"トークンの発行先が https でないためパスワードを送らない（{_address(token_url)}）")
@@ -272,7 +272,7 @@ def read_windows_credential(target: str) -> tuple[str, str]:
     the task runs as).
     """
     if os.name != "nt":
-        raise UsageError("--credential は Windows でのみ使用できる（ほかは --user と環境変数 MIKAGE_PASSWORD）")
+        raise UsageError("--credential は Windows でのみ使用可能（ほかは --user と環境変数 MIKAGE_PASSWORD）")
     import ctypes
     from ctypes import wintypes
 
@@ -293,8 +293,8 @@ def read_windows_credential(target: str) -> tuple[str, str]:
     pointer = ctypes.POINTER(CREDENTIAL)()
     if not read(target, 1, 0, ctypes.byref(pointer)):  # 1: CRED_TYPE_GENERIC
         code = ctypes.get_last_error()
-        why = "登録がない（タスクを実行するアカウントで cmdkey /generic で登録）" if code == 1168 else f"エラー {code}"
-        raise UsageError(f"資格情報「{target}」を読めない（{why}）")
+        why = "登録なし（タスクを実行するアカウントで cmdkey /generic で登録）" if code == 1168 else f"エラー {code}"
+        raise UsageError(f"資格情報「{target}」は読み込み不可（{why}）")
     try:
         credential = pointer.contents
         blob = ctypes.string_at(credential.CredentialBlob, credential.CredentialBlobSize) if credential.CredentialBlobSize else b""
@@ -302,7 +302,7 @@ def read_windows_credential(target: str) -> tuple[str, str]:
     finally:
         free(pointer)
     if not user or not blob:
-        raise UsageError(f"資格情報「{target}」にユーザー名かパスワードがない")
+        raise UsageError(f"資格情報「{target}」にユーザー名かパスワードなし")
     return user, password_of(blob)
 
 
@@ -315,7 +315,7 @@ def credentials(args: argparse.Namespace, environ=None) -> Optional[tuple[str, s
         return None
     password = environ.get(PASSWORD_VARIABLE) or ""
     if not password:
-        raise UsageError(f"--user のパスワードがない（環境変数 {PASSWORD_VARIABLE}、Windows なら --credential）")
+        raise UsageError(f"--user のパスワードなし（環境変数 {PASSWORD_VARIABLE}、Windows なら --credential）")
     return args.user, password
 
 
@@ -460,13 +460,13 @@ class RunAudit:
             try:
                 self.log.write(items)
             except Exception as error:  # noqa: BLE001 (the log never stops the work)
-                logger_of(self.tool).info(f"注意: 監査ログを書けない（{error}）")
+                logger_of(self.tool).info(f"注意: 監査ログは書き込み不可（{error}）")
                 return
         # Also the lines an earlier run kept here (not due then), though this one changed nothing.
         if self.due(now) and self.log.unsent() > 0:
             result = self.log.send_safely(now)
             if result.error:
-                logger_of(self.tool).info(f"注意: 監査ログを送れない（{result.error}）。次の回に送る")
+                logger_of(self.tool).info(f"注意: 監査ログは送信不可（{result.error}）。次の回に送る")
 
     def due(self, now: Optional[float] = None) -> bool:
         """Whether the lines kept here are sent now: `sendMinutes` since the last send (or never sent)."""
@@ -527,7 +527,7 @@ def run_main(args: argparse.Namespace, tool: str, prefix: str, lock_name: str, b
     try:
         handlers = start_log(folder, args.keep_days, args.quiet, tool, prefix)
     except OSError as error:
-        print(f"ログのフォルダを使用できない（{folder}: {error.strerror or error}）", file=sys.stderr)
+        print(f"ログのフォルダは使用不可（{folder}: {error.strerror or error}）", file=sys.stderr)
         return 2
     log = logger_of(tool)
     lock = RunLock(os.path.join(folder, lock_name))

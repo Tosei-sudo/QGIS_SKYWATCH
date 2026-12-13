@@ -113,7 +113,7 @@ def test_by_hand_for_the_chosen_areas_after_asking(org, tmp_path, monkeypatch):
     monkeypatch.setattr(org_areas_panel, "ask_no", lambda _p, _t, text, yes="": asked.append(text) or False)
     fake.asked.clear()
     assert panel.rerun_rules_chosen()
-    assert wait_for(lambda: "動かしていない" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "未実行" in panel.status.text()), panel.status.text()
     assert "観測記録 2 件" in asked[0] and touched(fake) == []
     monkeypatch.setattr(org_areas_panel, "ask_no", lambda _p, _t, text, yes="": True)
     assert panel.rerun_rules_chosen()
@@ -133,7 +133,7 @@ def test_many_records_are_asked_first(org, tmp_path, monkeypatch):
     panel.redraw_button.setChecked(True)
     panel._drawn([[139.65, 35.50], [139.70, 35.50], [139.70, 35.56], [139.65, 35.56]])
     panel.save()
-    assert wait_for(lambda: "観測記録 2 件の属性ルールは動かしていない" in panel.status.text()), panel.status.text()
+    assert wait_for(lambda: "観測記録 2 件の属性ルールは未実行" in panel.status.text()), panel.status.text()
     assert "時間がかかる" in asked[0] and touched(fake) == []
     assert len(obs.rows) == 3
 
