@@ -340,6 +340,46 @@ def test_a_wrong_result_of_the_review_is_trained_as_background(provider, tmp_pat
     assert any("誤検出として確認した 1 件の周りを背景として学習" in t for t in feedback.said), feedback.said
 
 
+class SharedBook(Book):
+    """A shared store (Esri): the images' records and areas asked of it in the run, refused on the main thread as Esri's requests are."""
+
+    scoped = True
+
+    def __init__(self, records):
+        super().__init__([])
+        self.held, self.asked = list(records), []
+
+    @staticmethod
+    def _refused_here():
+        from mikage.qgis_io.network import on_main_thread
+
+        if on_main_thread():
+            raise RuntimeError("Esri への要求は QgsTask の中で実行")
+
+    def fetch(self, query):
+        self._refused_here()
+        self.asked.append(query.image_ids)
+        return [o for o in self.held if o.image_id in query.image_ids]
+
+    def fetch_areas(self, image_ids=()):
+        self._refused_here()
+        return []
+
+
+def test_run_from_a_script_a_shared_store_is_asked_in_a_task(provider, tmp_path):
+    """processing.run (the Python console, a script) runs the tool on the main thread: the records are asked in a task."""
+    centres = objects(1)
+    layer = QgsRasterLayer(tiff(tmp_path / "train.tif", centres), "train")
+    QgsProject.instance().addMapLayer(layer)
+    book = SharedBook([record(i, "train.tif", x, y) for i, (x, y) in enumerate(centres)])
+    provider.set_book(lambda: book)
+    model = str(tmp_path / "m.onnx")
+    _, ok, _ = run("mikage:train_detector", {"IMAGES": [layer.id()], "DEPTH": 1, "NETWORK": 1, "EPOCHS": 1, "TILE": 0, "VALIDATION": 0,
+                                                "REMEMBER": False, "OUTPUT": model})
+    assert ok and book.asked == [("train.tif",)]
+    assert load_model(open(model, "rb").read()).history[0]["objects"] == {"船舶": len(centres)}
+
+
 def test_without_records_of_the_image(provider, tmp_path):
     layer = QgsRasterLayer(tiff(tmp_path / "train.tif", objects(9, 3)), "train")
     QgsProject.instance().addMapLayer(layer)

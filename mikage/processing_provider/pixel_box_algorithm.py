@@ -29,7 +29,8 @@ from ..core.obs.api import RecordQuery, carried_places
 from ..qgis_io.pixel_box_io import ImageFile, placed, records_as_features
 from ..qgis_io.pixel_place import cached_placement, original_placement
 from ..qgis_io.shift_io import SOURCE
-from ..qgis_io.tasks import error_text
+from ..qgis_io.network import on_main_thread
+from ..qgis_io.tasks import error_text, wait
 from . import train_algorithm
 from .detect_algorithm import image_info
 
@@ -184,7 +185,13 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         records = self._records
         if records is None:
             try:
-                records = self._book.fetch(RecordQuery(image_ids=self._ids))
+                query = RecordQuery(image_ids=self._ids)
+                if on_main_thread():
+                    # processing.run (a script, the Python console) runs the algorithm here, where requests are
+                    # refused (qgis_io/network.py): asked in a task, waited for.
+                    records = wait(tr("観測記録の取得"), lambda _task: self._book.fetch(query))
+                else:
+                    records = self._book.fetch(query)
             except Exception as error:  # noqa: BLE001
                 raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
         taxonomy, kinds = self._taxonomy, self._kinds

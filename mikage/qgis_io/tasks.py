@@ -21,7 +21,7 @@ import traceback
 from typing import Any, Callable, Optional
 
 from qgis.core import Qgis, QgsApplication, QgsFeedback, QgsMessageLog, QgsTask
-from qgis.PyQt.QtCore import QTimer
+from qgis.PyQt.QtCore import QEventLoop, QTimer
 
 from ..core import audit, errors, together
 from ..core.esri import EsriError
@@ -331,6 +331,41 @@ def _hand_over() -> None:
             task.finished(False)
         else:
             QgsApplication.taskManager().addTask(task)
+
+
+class WaitFailed(RuntimeError):
+    """The task `wait` waited for failed or was cancelled: its message, as the task tells it."""
+
+
+def wait(description: str, work: Callable[[FunctionTask], Any]) -> Any:
+    """
+    `work(task)` in a task, waited for on the main thread: code there that
+    needs a request's answer before it goes on (a script in the Python
+    console; a Processing algorithm run with processing.run, which QGIS runs
+    on the main thread, where requests are refused, network.py). QGIS keeps
+    answering meanwhile (a local event loop) and the task shows in the status
+    bar, where it can be cancelled. Its result, or WaitFailed with the task's
+    message. On the main thread only (off it, call the work there).
+    """
+    if _holding:  # (QGIS is starting: the task would wait for it, and QGIS for the task)
+        raise WaitFailed("QGIS とプラグインの起動中は使用不可（起動が終わってから実行）")
+    loop = QEventLoop()
+    got: dict = {}
+
+    def done(result) -> None:
+        got["result"] = result
+        loop.quit()
+
+    def failed(message: str) -> None:
+        got["error"] = message
+        loop.quit()
+
+    run_task(description, work, done, failed)
+    while not got:
+        loop.exec()
+    if "error" in got:
+        raise WaitFailed(got["error"])
+    return got["result"]
 
 
 def cancel_all(wait_ms: int = 5000) -> int:

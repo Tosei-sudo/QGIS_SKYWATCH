@@ -36,7 +36,6 @@ from qgis.core import (
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsMapLayer, QgsMessageLog, QgsProject,
     QgsRectangle, QgsReferencedGeometry, QgsReferencedRectangle, QgsVectorLayer, QgsWkbTypes,
 )
-from qgis.PyQt.QtCore import QEventLoop
 
 from ..core.catalog.api import (
     ALL_LABEL, SENSOR_SEPARATOR, CatalogConfig, CatalogLayerInfo, CatalogRecord, CatalogSearch, PathError, areas_of,
@@ -197,25 +196,10 @@ def _call(description: str, work: Callable[[Any], Any], then: Optional[Callable[
                 QgsMessageLog.logMessage(f"{description}: {message}", LOG_TAG, Qgis.MessageLevel.Warning)
 
         return run_task(description, work, then, told)
-    if tasks.holding():  # (the plugin is starting: its tasks wait until it has)
-        raise CatalogScriptError("QGIS とプラグインの起動中は使用不可（起動が終わってから実行）")
-    loop = QEventLoop()
-    got: dict = {}
-
-    def done(result) -> None:
-        got["result"] = result
-        loop.quit()
-
-    def fail(message: str) -> None:
-        got["error"] = message
-        loop.quit()
-
-    run_task(description, work, done, fail)
-    while not got:
-        loop.exec()
-    if "error" in got:
-        raise CatalogScriptError(f"{description}に失敗: {got['error']}")
-    return got["result"]
+    try:
+        return tasks.wait(description, work)
+    except tasks.WaitFailed as error:
+        raise CatalogScriptError(f"{description}に失敗: {error}") from None
 
 
 def _as_list(value, kind) -> list:
