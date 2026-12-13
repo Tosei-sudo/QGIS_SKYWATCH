@@ -54,7 +54,8 @@ from ..qgis_io.pixel_place import cached_placement
 from ..qgis_io.train_io import (
     Gathered, area_geometries, labels_from_book, labels_from_features, pixel_boxes, placed_by_pixels, thin, windows_of,
 )
-from ..qgis_io.tasks import error_text
+from ..qgis_io.network import on_main_thread
+from ..qgis_io.tasks import error_text, wait
 from .detect_algorithm import image_info
 
 HERE = os.path.dirname(os.path.dirname(__file__))
@@ -282,8 +283,17 @@ class TrainAlgorithm(QgsProcessingAlgorithm):
         if self._gathered is None:
             book, ids = self._label_book, tuple(dict.fromkeys(i["id"] for i in self._images if i["id"]))
             try:
-                records = book.fetch(RecordQuery(image_ids=ids)) if ids else []
-                areas = book.fetch_areas(image_ids=ids) if ids else []
+                def fetch(_task=None) -> tuple:
+                    return book.fetch(RecordQuery(image_ids=ids)), book.fetch_areas(image_ids=ids)
+
+                if not ids:
+                    records, areas = [], []
+                elif on_main_thread():
+                    # processing.run (a script, the Python console) runs the algorithm here, where requests are
+                    # refused (qgis_io/network.py): asked in a task, waited for.
+                    records, areas = wait(tr("観測記録の取得"), fetch)
+                else:
+                    records, areas = fetch()
             except Exception as error:  # noqa: BLE001
                 raise QgsProcessingException(tr("観測記録の取得に失敗: {e}").format(e=error_text(error)))
             self._gathered = labels_from_book(records, areas, *self._label_options, known=self._label_known)

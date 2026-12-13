@@ -241,6 +241,56 @@ def test_several_images_in_one_file(provider, tmp_path):
     assert (tmp_path / "out.geojson").exists()
 
 
+class SharedBook(Book):
+    """A shared store (Esri): the images' records asked of it in the run, refused on the main thread as Esri's requests are."""
+
+    scoped = True
+
+    def __init__(self, records, error=None):
+        super().__init__([])
+        self.held, self.error, self.asked = list(records), error, []
+
+    def fetch(self, query):
+        from mikage.qgis_io.network import on_main_thread
+
+        if on_main_thread():
+            raise RuntimeError("Esri への要求は QgsTask の中で実行")
+        if self.error:
+            raise self.error
+        self.asked.append(query.image_ids)
+        return [o for o in self.held if o.image_id in query.image_ids]
+
+
+def test_run_from_a_script_a_shared_store_is_asked_in_a_task(provider, tmp_path):
+    """processing.run (the Python console, a script) runs the tool on the main thread: the records are asked in a task."""
+    layer = add(utm_image(tmp_path / "a.tif"))
+    lon, lat = lonlat(100.5, 150.5)
+    book = SharedBook([record(1, "a.tif", lon, lat, length=40.0, heading=90.0, width=10.0), record(2, "b.tif", lon, lat)])
+    provider.set_book(lambda: book)
+    _, by_id, _, _ = export([layer], tmp_path / "out.geojson")
+    assert list(by_id) == ["r1"] and book.asked == [("a.tif",)]
+    # The store failing: told as the run's error, no file.
+    from mikage.core.esri import EsriError
+
+    provider.set_book(lambda: SharedBook([], EsriError("boom")))
+    algorithm = QgsApplication.processingRegistry().algorithmById("mikage:records_to_pixel_boxes").create()
+    context = QgsProcessingContext()
+    context.setProject(QgsProject.instance())
+    feedback = Told()
+    _, ok = algorithm.run({"IMAGES": [layer.id()], "OUTPUT": str(tmp_path / "x.geojson")}, context, feedback)
+    assert not ok and not (tmp_path / "x.geojson").exists()
+    assert any("観測記録の取得に失敗" in m for m in feedback.errors)
+
+
+class Told(QgsProcessingFeedback):
+    def __init__(self):
+        super().__init__()
+        self.errors = []
+
+    def reportError(self, error, fatalError=False):  # noqa: N802,N803 (QGIS's names)
+        self.errors.append(error)
+
+
 def test_no_book_no_run(provider, tmp_path):
     layer = add(utm_image(tmp_path / "a.tif"))
     algorithm = QgsApplication.processingRegistry().algorithmById("mikage:records_to_pixel_boxes").create()
