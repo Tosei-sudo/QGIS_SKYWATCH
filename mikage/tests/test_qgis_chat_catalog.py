@@ -71,7 +71,7 @@ def test_the_kind_said_searches_the_sensors_of_that_kind(plugin, records):
     assert r.operation.key == "catalog" and r.sensors == ["SAR"] and card.sensors.text() == "SAR"
     assert card.sensors_row.isVisibleTo(card) and card.run_button.isEnabled()
     # RADAR 2 is not in the satellite catalog: of the series RADAR. OTHER: no satellite, kind not known.
-    assert card.sensors_note.text() == "→ RADAR 1・RADAR 2（2 センサー）。種別の不明 1 は含めない"
+    assert card.sensors_note.text() == "→ RADAR 1・RADAR 2（2 センサー）。種別不明の 1 は含めない"
     assert "OTHER" in card.sensors_note.toolTip()
     card.run_button.click()
     assert card.finished and dock.isVisible() and dock.more.is_open()

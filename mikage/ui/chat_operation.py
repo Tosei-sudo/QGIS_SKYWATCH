@@ -451,7 +451,7 @@ class OperationCard(QFrame):
             text = self.tr("→ {s}（{n} センサー）").format(s=shown, n=n) if pick.listed else self.tr("→ {s}（名前のまま）").format(s=shown)
             tip = self.tr("このセンサーで検索: {s}").format(s="、".join(pick.sensors))
             if pick.unknown:
-                text += self.tr("。種別の不明 {u} は含めない").format(u=len(pick.unknown))
+                text += self.tr("。種別不明の {u} は含めない").format(u=len(pick.unknown))
                 tip += "\n" + self.tr("種別の不明なセンサー（衛星の一覧にない・種別なし）: {s}").format(s="、".join(pick.unknown))
             if pick.missing:
                 text += self.tr("。「{m}」は当たるセンサーなし").format(m="、".join(pick.missing))
