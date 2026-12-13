@@ -89,7 +89,7 @@ class JoinRuleForm(QDialog):
         form.addRow(self.tr("隣のシーンとの差"), self.within)
         self.overlap = QCheckBox(self.tr("範囲が重なるシーンだけつなぐ"))
         self.overlap.setChecked(rule.overlap if rule else False)
-        self.overlap.setToolTip(self.tr("前のシーンと範囲（フットプリント）が重なる部分があるときだけつなぐ。接するだけ・範囲のないシーンはつながない"))
+        self.overlap.setToolTip(self.tr("前のシーンと範囲（フットプリント）が重なる部分があるときだけつなぐ。接するだけ・範囲のないシーンは対象外"))
         form.addRow(self.tr("範囲"), self.overlap)
         self.active = QCheckBox(self.tr("使用中（チームで選べ、画像を開くときに当てる）"))
         self.active.setChecked(rule.active if rule else True)
@@ -240,7 +240,7 @@ class JoinRulesDialog(QDialog):
             self.rules, groups = list(read[0]), read[1]
             self.groups = groups or []
             if groups is None:
-                self.note = self.tr("チームの表を読めない（使うチームは出ない）")
+                self.note = self.tr("チームの表は読み込み不可（使うチームは出ない）")
             self.render()
 
         def failed(message: str) -> None:
@@ -312,7 +312,7 @@ class JoinRulesDialog(QDialog):
         else:
             joins = rule_joins(rules, records, overlaps=footprints_overlap)
             if not joins:
-                text = self.tr("一覧の {n} 件のうち、まとまるシーンはない").format(n=len(records))
+                text = self.tr("一覧の {n} 件のうち、まとまるシーンなし").format(n=len(records))
             else:
                 lines = [self.tr("一覧の {n} 件から {k} 組（一覧にあるシーンだけで数える。開くとカタログから残りのシーンも読む）").format(
                     n=len(records), k=len(joins))]

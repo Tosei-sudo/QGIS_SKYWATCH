@@ -769,7 +769,7 @@ class SightDock(PluginDock):
         crs = self.canvas.mapSettings().destinationCrs()
         p = place_of(crs, point)
         if p is None:
-            self.status.setText(self.tr("地図の投影法（{crs}）では位置を読めない場所").format(crs=crs_name(crs)))
+            self.status.setText(self.tr("地図の投影法（{crs}）では位置の読み込み不可の場所").format(crs=crs_name(crs)))
         return p
 
     def set_point(self, lon: float, lat: float) -> None:
@@ -881,7 +881,7 @@ class SightDock(PluginDock):
             if (self.buildings_at is None or self._moved(self.buildings_at)) and self.read_task is None:
                 self.read_buildings()
         else:
-            self.buildings_label.setText(self.tr("設定ファイルに sight の建物・開口部の表がない（下の開口部と遮蔽物の値で計算）"))
+            self.buildings_label.setText(self.tr("設定ファイルに sight の建物・開口部の表なし（下の開口部と遮蔽物の値で計算）"))
         self.box_changed()
 
     def read_buildings(self) -> None:
@@ -915,7 +915,7 @@ class SightDock(PluginDock):
                 try:
                     openings = load_openings(client, s, at)
                 except EsriError as error:
-                    problems.append(self.tr("開口部を読めない: {e}").format(e=error))
+                    problems.append(self.tr("開口部は読み込み不可: {e}").format(e=error))
             return got, openings, problems
 
         def done(out) -> None:
@@ -985,7 +985,7 @@ class SightDock(PluginDock):
         elif self.sight is not None and self.sight.has_buildings:
             text = self.tr("半径 {r:g} m に建物なし（下の開口部と遮蔽物の値で計算）").format(r=radius)
         else:
-            text = self.tr("建物の表がない（下の開口部と遮蔽物の値で計算）")
+            text = self.tr("建物の表なし（下の開口部と遮蔽物の値で計算）")
         if self.sight is not None and self.sight.openings is not None:
             text += self.tr("。保存した開口部 {n} 個").format(n=len(openings))
         if problems:
@@ -1030,7 +1030,7 @@ class SightDock(PluginDock):
                 return
             self.window_task = None
             self._run_after = False
-            self._say_window(self.tr("建物から窓を作れない: {m}").format(m=message))
+            self._say_window(self.tr("建物から窓は作成不可: {m}").format(m=message))
 
         task = run_task(self.tr("見通しの窓の計算"), work, done, failed, hidden=True)
         self.window_task = task
@@ -1200,7 +1200,7 @@ class SightDock(PluginDock):
         b = _snap(*_local(origin, *clicks[1]), outlines)
         c = _local(origin, *clicks[2])
         if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.1:
-            self.status.setText(self.tr("開口部の両端が近すぎる。もう一度「開口部を描く」"))
+            self.status.setText(self.tr("開口部の両端の間隔が過小。もう一度「開口部を描く」"))
             self.draw_button.setChecked(False)
             return None
         facing = facing_of(a[:2], b[:2], c)
@@ -1244,7 +1244,7 @@ class SightDock(PluginDock):
         if s is None or s.openings is None or o is None or not o.line or self.denied("sight.edit"):
             return
         if o.top <= o.bottom:
-            self.status.setText(self.tr("開口部の上端が下端より上にない"))
+            self.status.setText(self.tr("開口部の上端が下端より上になし"))
             return
         if not o.name:
             o = replace(o, name=self.tr("{n}の{k}").format(n=self.label(), k=o.kind or "開口部"))

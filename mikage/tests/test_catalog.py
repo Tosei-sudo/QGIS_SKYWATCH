@@ -324,7 +324,7 @@ def test_a_refused_ordering_falls_back_but_a_lost_connection_does_not():
 
     def unreachable(url, form):
         if "resultOffset" in form:
-            raise UnreachableError("接続できない")
+            raise UnreachableError("接続不可")
         return real(url, form)
 
     layer = read_catalog_layer(client, catalog, None)
@@ -528,7 +528,7 @@ def test_a_rewrite_may_put_the_overviews_beside_the_images_it_finds():
     assert not plain.overviews_beside and not PathRewrite("x", "D:/", "D").overviews_beside
     assert prefix == PathMapping("\\\\nas\\img", "\\\\nas\\img")
     assert problems == ["pathMappings[2] の overviewsBeside は true か false で指定",
-                        "pathMappings[3] の overviewsBeside は pattern・to の読み替えにだけ書ける"]
+                        "pathMappings[3] の overviewsBeside は pattern・to の読み替えにだけ書き込み可能"]
 
 
 def test_the_spatial_filter_of_each_kind_of_area():

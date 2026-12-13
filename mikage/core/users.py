@@ -63,7 +63,7 @@ def _info(client: EsriClient, source: EsriSource, token: Optional[str], refresh:
     info = client.layer(source.url, token, refresh=refresh)
     missing = [source.fields.get(k) or k for k in ("user", *needed) if source.fields.get(k) not in info.field_types]
     if missing:
-        raise EsriError(f"利用者の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"利用者の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return info
 
 
@@ -81,7 +81,7 @@ def _row_of(a: Mapping, source: EsriSource, kept: frozenset) -> UserRow:
 def _rows(client: EsriClient, source: EsriSource, user: str, token: Optional[str], needed: Sequence[str] = ()):
     """The person's rows ((OBJECTID, attributes), the oldest first) and the table's description."""
     if not user.strip():
-        raise EsriError("利用者名が分からない（管理者に連絡: editTracking.user）", code="E205")
+        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
     info = _info(client, source, token, True, needed)
     features = client.query_all(source.url, user_where(source, user), token, out_fields="*", geometry=False, limit=ONE_LIMIT)
     rows = [(_oid((f.get("attributes") or {}).get(info.object_id_field)), f.get("attributes") or {}) for f in features]

@@ -171,7 +171,7 @@ def _read():
 
 def test_constants_match_the_plugin():
     m = BLOCK.search(_read())
-    assert m, "plugin-constants の script がない"
+    assert m, "plugin-constants の script なし"
     assert json.loads(m.group(2)) == plugin_constants(), (
         "tools/config_builder.html の定数が古い: python3 -m mikage.tests.test_config_builder で更新")
 
@@ -181,7 +181,7 @@ def test_every_key_has_a_page():
     from mikage.core.config import KEYS
 
     for key in KEYS:
-        assert re.search(r'\{ key: "%s",' % key, text), f"{key} の画面がない"
+        assert re.search(r'\{ key: "%s",' % key, text), f"{key} の画面なし"
 
 
 def write():

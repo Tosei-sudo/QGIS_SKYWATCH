@@ -233,7 +233,7 @@ class Outage:
         if self.scenes_per_day is not None:
             out.append(f"1 日 {self.scenes_per_day} 枚まで")
         if self.closed:
-            out.append("使用できない方向: " + "・".join(label.replace("・", "") for _r, a, s, label in DIRECTIONS if (a, s) in self.closed))
+            out.append("使用不可の方向: " + "・".join(label.replace("・", "") for _r, a, s, label in DIRECTIONS if (a, s) in self.closed))
         if self.max_off_nadir is not None:
             out.append(f"オフナディア角 {_num(self.max_off_nadir)}° まで")
         if self.max_per_day is not None:
@@ -243,7 +243,7 @@ class Outage:
         if self.min_interval is not None:
             out.append(f"撮像間隔 {_num(self.min_interval)} 分以上")
         if self.no_night:
-            out.append("夜間は撮像できない")
+            out.append("夜間は撮像不可")
         if self.other:
             out.append(self.other)
         return out
@@ -273,11 +273,11 @@ class Outage:
         if self.stop:
             return self.stop_text
         if (bool(ascending), side) in self.closed:
-            return "使用できない方向"
+            return "使用不可の方向"
         if self.max_off_nadir is not None and off_nadir is not None and off_nadir > self.max_off_nadir + 1e-9:
             return "オフナディア角の上限"
         if self.no_night and sun is not None and sun < 0:
-            return "夜間は撮像できない"
+            return "夜間は撮像不可"
         return None
 
 
@@ -377,7 +377,7 @@ def handed_hit(outages: Sequence[Outage], satellite: str, sensor: str, mode: str
             if o.stop:
                 return o, o.stop_text
             if o.needs_pass:
-                return o, "障害中（撮り方が分からず確かめられない）"
+                return o, "障害中（撮り方が分からず確認不可）"
             continue
         sun = None
         if o.no_night and center is not None:
@@ -553,7 +553,7 @@ def _float(v: Optional[int]) -> Optional[float]:
 def _check(info, source) -> None:
     missing = [source.fields[r] for r in NEEDED if source.fields[r] not in info.field_types]
     if missing:
-        raise EsriError(f"衛星の障害情報の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"衛星の障害情報の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def load_outages(client: EsriClient, source, token: Optional[str] = None,
@@ -625,7 +625,7 @@ def save_outage(client: EsriClient, source, o: Outage, token: Optional[str] = No
     info = client.layer(source.url, token, refresh=True)
     _check(info, source)
     if o.for_system and not takes_systems(info, source):
-        raise EsriError(f"衛星の障害情報の表にシステムの項目がない（管理者に連絡: {source.fields.get('system') or 'SYSTEM_NAME'}）",
+        raise EsriError(f"衛星の障害情報の表にシステムの項目なし（管理者に連絡: {source.fields.get('system') or 'SYSTEM_NAME'}）",
                         code="E704")
     attributes = attributes_of(o, source.fields, info.field_types, info.field_lengths)
     from .. import edit_stamp

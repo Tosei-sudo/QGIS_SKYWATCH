@@ -230,12 +230,12 @@ class BuildingFeed(QWidget):
             if changed or first:
                 self._render()
             if why:
-                self.status.setText(self.tr("建物の状態の通知は使用できない: {m}（管理者に連絡）［E703］").format(m=why))
+                self.status.setText(self.tr("建物の状態の通知は使用不可: {m}（管理者に連絡）［E703］").format(m=why))
             else:
                 self.status.setText(self.tr("ジオフェンスに当たる建物で{states}になったもの {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
                     states="・".join(s.notice.states), n=len(found), d=s.notice.days, t=time.strftime("%H:%M:%S"),
                     every=self.tr("、{s:g} 秒ごと").format(s=s.notice.seconds) if s.notice.seconds > 0 else "")
-                    + ("" if fences else self.tr("。有効なジオフェンスがない")))
+                    + ("" if fences else self.tr("。有効なジオフェンスなし")))
             self.unseen_changed.emit(len(self.unseen))
             self._after()
 

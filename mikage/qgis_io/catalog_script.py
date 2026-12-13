@@ -198,7 +198,7 @@ def _call(description: str, work: Callable[[Any], Any], then: Optional[Callable[
 
         return run_task(description, work, then, told)
     if tasks.holding():  # (the plugin is starting: its tasks wait until it has)
-        raise CatalogScriptError("QGIS とプラグインの起動中は使えない（起動が終わってから実行）")
+        raise CatalogScriptError("QGIS とプラグインの起動中は使用不可（起動が終わってから実行）")
     loop = QEventLoop()
     got: dict = {}
 
@@ -252,10 +252,10 @@ def read_raster(path: str, is_url: bool = False, image_id: str = "", file: str =
     try:
         ds = gdal.Open(source)
     except RuntimeError as error:
-        info.problem = f"開けない: {error}"
+        info.problem = f"読み込みに失敗: {error}"
         return info
     if ds is None:
-        info.problem = "開けない（GDAL が読めない形式か、ファイルがない）"
+        info.problem = "読み込みに失敗（GDAL が読み込み不可の形式か、ファイルなし）"
         return info
     try:
         info.width, info.height, info.bands = ds.RasterXSize, ds.RasterYSize, ds.RasterCount
@@ -348,7 +348,7 @@ class CatalogScript:
             if found:
                 return found
         labels = "・".join(dict.fromkeys(c.group or c.label for c in catalogs)) or "なし"
-        raise ValueError(f"画像カタログ「{text}」がない（あるもの: {labels}）")
+        raise ValueError(f"画像カタログ「{text}」なし（あるもの: {labels}）")
 
     def _every(self) -> list[CatalogConfig]:
         """The catalogs 「すべてのカタログ」 searches (not `crossSearch: false`; all of them when that leaves one entry)."""
@@ -407,7 +407,7 @@ class CatalogScript:
                 missing = unmet(c, search)
                 if missing:
                     if not several:
-                        raise CatalogScriptError(f"{c.label}: {'・'.join(missing)}の属性がない（この条件で検索できない）")
+                        raise CatalogScriptError(f"{c.label}: {'・'.join(missing)}の属性なし（この条件で検索不可）")
                     notes.append(f"{c.label}: {'・'.join(missing)}の属性がないため対象外")
                     continue
                 try:
@@ -453,7 +453,7 @@ class CatalogScript:
     def _conditions(conditions: dict) -> CatalogSearch:
         unknown = sorted(set(conditions) - set(CONDITIONS))
         if unknown:
-            raise TypeError(f"検索の条件にない名前: {', '.join(unknown)}（使える名前: {', '.join(CONDITIONS)}）")
+            raise TypeError(f"検索の条件にない名前: {', '.join(unknown)}（使用可能な名前: {', '.join(CONDITIONS)}）")
         values = dict(conditions)
         sensor = values.get("sensor")
         if sensor is not None and not isinstance(sensor, str):
@@ -494,7 +494,7 @@ class CatalogScript:
         if isinstance(area, str):
             geometry = QgsGeometry.fromWkt(area)
             if geometry.isNull():
-                raise ValueError(f"範囲の WKT が読めない: {area[:80]}")
+                raise ValueError(f"範囲の WKT が読み込み不可: {area[:80]}")
         elif isinstance(area, QgsRectangle):
             geometry = QgsGeometry.fromRect(area)
         elif isinstance(area, QgsGeometry):
@@ -506,7 +506,7 @@ class CatalogScript:
         else:
             rings = as_rings(area)
             if not rings:
-                raise ValueError("範囲の形が読めない（[西, 南, 東, 北]、[[経度, 緯度], …] の輪、その一覧のどれか）")
+                raise ValueError("範囲の形が読み込み不可（[西, 南, 東, 北]、[[経度, 緯度], …] の輪、その一覧のどれか）")
             return areas_of([], polygons_of(rings))[0]
         if source != WGS84:
             geometry.transform(QgsCoordinateTransform(source, WGS84, QgsProject.instance()))
@@ -533,7 +533,7 @@ class CatalogScript:
         else:
             catalogs = lookup_order(catalogs)
         if not catalogs:
-            raise CatalogScriptError("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］")
+            raise CatalogScriptError("画像 ID で検索可能な画像カタログなし（管理者に連絡: fields.id）［E703］")
         client = self.context.esri()
 
         def work(task) -> Found:
@@ -598,7 +598,7 @@ class CatalogScript:
         catalog = self._catalog_of(head)
         image = CatalogImage(join.id if join is not None else head.id, head, catalog, scenes=list(records), joined=join is not None)
         if catalog is None:
-            image.problem = f"{head.id or '画像'} の画像カタログが分からない（record.catalog を指定）"
+            image.problem = f"{head.id or '画像'} の画像カタログが不明（record.catalog を指定）"
             return image
         if not catalog.image_files:
             image.problem = f"{head.id or '画像'} は画像ファイルのない画像カタログ（{catalog.label}）の画像"
@@ -606,7 +606,7 @@ class CatalogScript:
         problems: list[str] = []
         if join is not None:
             have = {(r.id or "").strip() for r in records}
-            problems += [f"{s} が画像カタログにない" for s in join.scenes if s not in have]
+            problems += [f"{s} が画像カタログになし" for s in join.scenes if s not in have]
         for r in records:
             task.check()
             try:

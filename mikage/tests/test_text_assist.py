@@ -68,12 +68,12 @@ def test_wrong_settings_are_said_and_what_is_left_works():
     assert [m.name for m in s.models] == ["a"]
     assert [t.name for t in s.tasks] == ["tidyNote", "noteFields", "translate"] and s.task("noteFields").max_tokens == 160
     joined = "\n".join(problems)
-    for word in ("textAssist の model は使わない", "models.b", "名前が空", "tasks.summary のモデル「nothing」は models にない", "tasks.dream",
+    for word in ("textAssist の model は使わない", "models.b", "名前が空", "tasks.summary のモデル「nothing」は models になし", "tasks.dream",
                  "tasks.translate の examples", "tasks.noteFields.maxTokens"):
         assert word in joined, word
     problems = []
     s = ta.text_assist_settings_of({"models": {"a": "x"}}, problems)
-    assert s.tasks == () and "割り当てたタスクがない" in problems[0]
+    assert s.tasks == () and "割り当てたタスクなし" in problems[0]
 
 
 def test_the_settings_file_key():
@@ -202,7 +202,7 @@ def test_english_slipped_into_a_note_and_a_sure_note_made_of_an_unsure_one_are_s
     assert d.warnings == ["英語が混じる: doors"]
     assert ta.note_draft("北側は雲でobscured、南側は正常。", "北側は雲で見えず").warnings == ["英語が混じる: obscured"]
     assert ta.note_draft("SAR 画像で船 2 隻。", "SARで船2隻").warnings == []
-    assert ta.note_draft("ドックに船、船体色が変化。", "ドックの船、船体の色かわってる？").warnings == ["元の「？」（確かでない）が案では言い切りに"]
+    assert ta.note_draft("ドックに船、船体色が変化。", "ドックの船、船体の色かわってる？").warnings == ["元の「？」（不確か）が案では言い切りに"]
     assert ta.note_draft("岸壁に船舶 2 隻程度と推定。", "たぶん2隻くらい").warnings == []
     assert ta.unsure_lost("岸壁に停泊", "岸壁に停泊中。") is None
     # 「同一」「一部」「千葉」 have no numbers; 「一隻」「第一」「、三」 do.

@@ -256,7 +256,7 @@ class WebMapSaveDialog(QDialog):
             self.summary.setText(_tr("書き込めるレイヤーなし（表示範囲と背景地図のみ書き込み）"))
         self.skipped.clear()
         for title, reason in result.skipped:
-            self.skipped.addItem(_list_item(_tr("書き込めない: {title} — {reason}").format(title=title, reason=reason), True))
+            self.skipped.addItem(_list_item(_tr("書き込み不可: {title} — {reason}").format(title=title, reason=reason), True))
         self.skipped.setVisible(bool(result.skipped))
 
     def name(self) -> str:
@@ -383,7 +383,7 @@ class WebMapDialogs(QObject):
                 try:
                     data = json.loads(f.read().decode("utf-8-sig"))
                 except (ValueError, UnicodeDecodeError):
-                    raise ValueError(_tr("JSON として読めない")) from None
+                    raise ValueError(_tr("JSON として読み込み不可")) from None
             plan = plan_web_map(data)
         except (OSError, ValueError) as error:
             self.open_dialog.show_result(_tr("読み込みに失敗: {e}").format(e=error_text(error)), [])

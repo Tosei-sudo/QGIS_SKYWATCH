@@ -133,10 +133,10 @@ def _part_problem(part: _Part) -> Optional[str]:
             try:
                 format_time(0.0, fmt, UTC)
             except (ValueError, TypeError):
-                return f"{label} の日時の書式「{fmt}」を使用できない"
+                return f"{label} の日時の書式「{fmt}」は使用不可"
         return None
     if at and not _is_coordinate(name):
-        return f"{label} に @ は使用できない（日時のタイムゾーンか座標の 3857 だけ）"
+        return f"{label} に @ は使用不可（日時のタイムゾーンか座標の 3857 だけ）"
     if _is_coordinate(name):
         if at and at.lower() not in _CRS:
             return f"{label} の座標系「{at}」は 4326（経緯度）か 3857（Web メルカトル）で指定"
@@ -144,7 +144,7 @@ def _part_problem(part: _Part) -> Optional[str]:
             try:
                 format(1.5, fmt)
             except (ValueError, TypeError):
-                return f"{label} の数の書式「{fmt}」を使用できない（.6f など）"
+                return f"{label} の数の書式「{fmt}」は使用不可（.6f など）"
         return None
     if name in _ROLES or _ATTRIBUTE.match(name):
         if fmt:
@@ -154,11 +154,11 @@ def _part_problem(part: _Part) -> Optional[str]:
                 try:
                     format("a", fmt)
                 except (ValueError, TypeError):
-                    return f"{label} の書式「{fmt}」を使用できない"
+                    return f"{label} の書式「{fmt}」は使用不可"
         return None
     if name in ("width", "height", "token"):
         return None
-    return (f"{label} は使用できない（id・sensor・acquired・attr.属性名・xmin・bbox・center.lat・ur.lat・width など。"
+    return (f"{label} は使用不可（id・sensor・acquired・attr.属性名・xmin・bbox・center.lat・ur.lat・width など。"
             "文字としての { } は {{ }}）")
 
 

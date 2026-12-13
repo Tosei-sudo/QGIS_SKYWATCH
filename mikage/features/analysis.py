@@ -143,7 +143,7 @@ class Analysis(Feature):
             host.analysis_web.open(view)
         except OSError as error:
             title = tr("新着画像") if view == "feed" else tr("統合データ分析")
-            self.iface.messageBar().pushMessage(title, tr("開けない: {0}").format(error), Qgis.MessageLevel.Warning, 8)
+            self.iface.messageBar().pushMessage(title, tr("読み込みに失敗: {0}").format(error), Qgis.MessageLevel.Warning, 8)
             return False
         return True
 

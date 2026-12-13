@@ -81,7 +81,7 @@ def test_csv_without_headings_reads_columns_in_order_or_by_number():
     # A heading that is not in the file is told once.
     spec = spec_of({"columns": [{"key": "ID", "target": "id"}, {"key": "WHEN", "target": "plannedAt"}]})
     answers, problems = read_answers(b"ID,TIME\nR-1,x\nR-2,y\n", spec)
-    assert problems == ["列「WHEN」が見出しにない"] and len(answers) == 2
+    assert problems == ["列「WHEN」が見出しになし"] and len(answers) == 2
 
 
 def test_json_by_dot_paths():
@@ -165,7 +165,7 @@ def test_a_schema_in_a_file_is_read_with_the_file():
     def gone(path):
         raise OSError("ない")
 
-    assert read_answers(body, spec, gone) == ([], ["スキーマ schemas/sys-a.result.schema.json を読めない（ない）"])
+    assert read_answers(body, spec, gone) == ([], ["スキーマ schemas/sys-a.result.schema.json は読み込み不可（ない）"])
     assert read_answers(body, spec, lambda p: {"type": "object", "properties": {"r": {"x-target": "records"}}})[1] == [
         "スキーマ schemas/sys-a.result.schema.json に依頼を表すプロパティ（x-target が id・managementNo・identificationNo・linkId）なし"]
 
@@ -182,10 +182,10 @@ def test_settings_problems():
     assert problems == [
         "r.columns に依頼を表す列（target が id・managementNo・identificationNo・linkId）なし",
         "s.delimiter は ,・tab・;・|・space のどれかで指定", "s.skipLines は 0 以上の整数で指定", "s.sizeKm は正の数（km）で指定",
-        "s.columns[1].target「colour」は使用できない（" + "・".join(TARGETS) + "）",
+        "s.columns[1].target「colour」は使用不可（" + "・".join(TARGETS) + "）",
         "s.columns[2] に key（列名）・column（何列目）・value（固定値）のどれもなし",
         "s.columns[3].column は 1 からの列の番号で指定",
-        "s.columns[3].pattern を正規表現として読めない（missing ), unterminated subpattern at position 0）",
+        "s.columns[3].pattern は正規表現として読み込み不可（missing ), unterminated subpattern at position 0）",
         "s.columns[4] はオブジェクトで指定",
         "c.schema は format が json のときだけ",
         "j.schema に x-target: records の配列（結果の一覧）なし",

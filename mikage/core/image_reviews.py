@@ -198,7 +198,7 @@ def _types(client: EsriClient, source: EsriSource, token: Optional[str], refresh
     info = client.layer(source.url, token, refresh=refresh)
     missing = [source.fields[r] for r in NEEDED if source.fields[r] not in info.field_types]
     if missing:
-        raise EsriError(f"画像の評価の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"画像の評価の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return info
 
 
@@ -277,7 +277,7 @@ def save_reviews(client: EsriClient, source: EsriSource, image_id: str, wanted: 
     if not (adds or updates or deletes):
         return Saved(before)
     result = client.apply_edits(source.url, adds=adds, updates=updates, deletes=deletes, token=token)
-    problems = [((r.get("error") or {}).get("description") or "保存できない行") for r in
+    problems = [((r.get("error") or {}).get("description") or "保存不可の行") for r in
                 (*(result.add_results or []), *(result.update_results or []), *(result.delete_results or [])) if not r.get("success")]
     after = load_reviews(client, source, [image_id], token).get(image_id, [])
     # Added at the same moment by two PCs: the later rows of a key deleted (the first keeps the key).
@@ -399,7 +399,7 @@ class UnusableImages:
             found = load_reviews(self.client, self.source, ids, self.token, geometry=True)
         except EsriError as error:
             if not self.problems:
-                self.problems.append(f"画像の評価を読めないので、評価を見ずに照合した（{error}）")
+                self.problems.append(f"画像の評価は読み込み不可のため、評価を見ずに照合した（{error}）")
             found = {}
         for i in ids:
             self.rows[i] = found.get(i, [])

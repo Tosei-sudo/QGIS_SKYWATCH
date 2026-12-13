@@ -60,7 +60,7 @@ def test_the_checks():
     # Another group's name, case and surrounding spaces aside; its own name is fine.
     assert check_group(RequestGroup(" team a "), groups)[0].startswith("同じ名前のチーム「Team A」がある")
     assert check_group(RequestGroup("TEAM A", object_ids=(2,)), groups) == []
-    assert check_group(RequestGroup("第3班", users=("u" * 2000, "v" * 2000)), groups) == ["メンバーが長すぎる（カンマ区切りで 4000 文字まで）"]
+    assert check_group(RequestGroup("第3班", users=("u" * 2000, "v" * 2000)), groups) == ["メンバーの長さが上限超過（カンマ区切りで 4000 文字まで）"]
     assert check_group(RequestGroup("第3班", note="n" * 1001), groups) == ["メモは 1000 文字まで"]
     assert members_text(("tsudo", "", "yamada")) == "tsudo, yamada"
 
@@ -134,7 +134,7 @@ def test_the_order_saved(esri):
     assert [g.name for g in load_groups(client, GROUPS, F, None)] == ["第2班", "第1班", "旧体制"]
     without = {k: v for k, v in TYPES.items() if k != "SORT_ORDER"}
     fake.add_layer(GROUPS + "0", FakeLayer(without, "esriGeometryNone"))
-    assert save_orders(client, GROUPS + "0", F, changes, None) == (0, ["表示順の項目がない（管理者に連絡: SORT_ORDER）"])
+    assert save_orders(client, GROUPS + "0", F, changes, None) == (0, ["表示順の項目なし（管理者に連絡: SORT_ORDER）"])
 
 
 def test_deleted(esri):

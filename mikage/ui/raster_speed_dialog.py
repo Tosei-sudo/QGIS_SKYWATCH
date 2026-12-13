@@ -47,7 +47,7 @@ class RasterSpeedDialog(QDialog):
         layout = QVBoxLayout(self)
         intro = QLabel(tr(
             "大きな画像を速く描くための設定を使用。GDAL の 2 つはこの QGIS の中だけで、プラグインを止めると元に戻る。"
-            "QGIS のオプションは、既定より遅い値のものだけをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更できる）"))
+            "QGIS のオプションは、既定より遅い値のものだけをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更可能）"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
@@ -78,7 +78,7 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.fast_note)
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
-        layout.addWidget(QLabel(tr("手動で見直す設定（プラグインから変更できないもの）")))
+        layout.addWidget(QLabel(tr("手動で見直す設定（プラグインから変更不可のもの）")))
         self.manual = QTextBrowser()
         self.manual.setOpenExternalLinks(False)
         self.manual.setHtml(manual_html())

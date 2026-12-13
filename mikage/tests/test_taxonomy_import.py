@@ -90,7 +90,7 @@ def test_without_taking_from_above_a_blank_on_the_left_leaves_the_row_out():
     assert rows[6].error == "分類の列がすべて空欄"
     # A first row blank on the left has nothing above even when taking from above.
     first = ti.read_rows(table_rows([["", "支援船", ""]]), COLUMNS, uses)
-    assert first[0].error == "「大分類」が空欄（上の行にもない）"
+    assert first[0].error == "「大分類」が空欄（上の行にもなし）"
 
 
 def test_names_are_trimmed_numbers_lose_their_point_and_separators_become_spaces():
@@ -194,9 +194,9 @@ def test_too_long_values_are_not_taken():
     many = "、".join(f"個体{i:04d}" for i in range(1200))
     p = plan(rows=[["船舶", many]], columns=["大分類", "個体名"], existing=[])
     c = by_kind(p)["船舶"]
-    assert c.notes == ["既知の個体が長すぎて保存できないため取り込まない（8000 文字まで）"] and not p.taxa[0].members
+    assert c.notes == ["既知の個体が長すぎて保存不可のため取り込まない（8000 文字まで）"] and not p.taxa[0].members
     p = plan(rows=[["船舶", "あ" * 1001]], columns=["大分類", "種別"], existing=[])
-    assert p.errors == [(2, "分類が長すぎる（1000 文字まで）")]
+    assert p.errors == [(2, "分類の長さが上限超過（1000 文字まで）")]
 
 
 def test_level_names_that_only_number_the_levels_are_not_taken():
@@ -295,7 +295,7 @@ def test_the_book_takes_nothing_when_the_classification_changed_since_the_dry_ru
         raise OSError("書き込めない")
 
     before = book.kept_taxonomy()
-    assert book.import_taxonomy(request(), None, broken) is None and "控えを保存できない" in book.said[-1]
+    assert book.import_taxonomy(request(), None, broken) is None and "控えは保存不可の" in book.said[-1]
     assert book.kept_taxonomy() == before
 
 

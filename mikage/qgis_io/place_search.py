@@ -41,7 +41,7 @@ def read_bytes(url: str) -> bytes:
         with open(path, "rb") as f:
             return f.read()
     except OSError as error:
-        raise FileFailed(f"地名の一覧「{os.path.basename(path)}」を読めない", code=os_code(error), detail=f"{path}: {error.strerror or error}") from error
+        raise FileFailed(f"地名の一覧「{os.path.basename(path)}」は読み込み不可", code=os_code(error), detail=f"{path}: {error.strerror or error}") from error
 
 
 def place_search_of(context) -> PlaceSearch:

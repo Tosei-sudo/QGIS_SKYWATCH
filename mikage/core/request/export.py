@@ -592,7 +592,7 @@ def render(cands: Sequence[Candidate], systems: Sequence[ExportSystem], day: dat
                 try:
                     schema = load_schema(schema) if load_schema else None
                 except (OSError, ValueError) as error:
-                    problem = f"スキーマ {system.schema} を読めない（{error}）"
+                    problem = f"スキーマ {system.schema} は読み込み不可（{error}）"
             if problem is None and not isinstance(schema, dict):
                 problem = "JSON Schema なし"
             if problem:
@@ -652,7 +652,7 @@ def encoded(w: Written) -> tuple[bytes, list[str]]:
     try:
         return w.text.encode(w.system.encoding), []
     except UnicodeEncodeError:
-        return w.text.encode(w.system.encoding, errors="replace"), [f"{w.system.encoding} で書けない文字を ? に置き換え"]
+        return w.text.encode(w.system.encoding, errors="replace"), [f"{w.system.encoding} で書き込み不可の文字を ? に置き換え"]
 
 
 def write(w: Written, folder: str) -> str:

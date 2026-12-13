@@ -379,7 +379,7 @@ _WEB_MERCATOR = {"wkid": 102100, "latestWkid": 3857}
 def esri_feature_set(value: FeatureInput, table: bool = False) -> dict:
     """Features as an Esri feature set in Web Mercator (GPFeatureRecordSetLayer), or rows without geometry (GPRecordSet)."""
     if len(value) > MAX_GP_FEATURES:
-        raise GpError(f"送れる地物は {MAX_GP_FEATURES:,} 件まで")
+        raise GpError(f"送信可能な地物は {MAX_GP_FEATURES:,} 件まで")
     names = {f["name"] for f in value.fields}
     rows = [{**({} if table else {"geometry": f["geometry"]}), "attributes": {k: v for k, v in f["attributes"].items() if k in names}}
             for f in value.esri if table or f.get("geometry")]
@@ -391,7 +391,7 @@ def esri_feature_set(value: FeatureInput, table: bool = False) -> dict:
 def ogc_geojson(value: FeatureInput, shape: str = "collection") -> dict:
     """Features as GeoJSON (WGS 84) in the shape an OGC input takes."""
     if len(value) > MAX_GP_FEATURES:
-        raise GpError(f"送れる地物は {MAX_GP_FEATURES:,} 件まで")
+        raise GpError(f"送信可能な地物は {MAX_GP_FEATURES:,} 件まで")
     if shape == "geometry":
         geometry = next((f["geometry"] for f in value.geojson if f.get("geometry")), None)
         if not geometry:
@@ -634,7 +634,7 @@ def ogc_output(name: str, value: Any, label: Optional[str] = None, base: Optiona
     if is_record(value) and isinstance(value.get("href"), str):
         url = safe_url(value["href"], base)
         if not url:
-            return GpOutput("value", **head, text="（http(s) 以外のリンクは表示できない）")
+            return GpOutput("value", **head, text="（http(s) 以外のリンクは表示不可）")
         kind = value.get("type") if isinstance(value.get("type"), str) else ""
         return GpOutput("image" if re.match(r"^image/", kind, re.IGNORECASE) or _IMAGE_LIKE.search(url) else "link", **head, url=url)
     if is_record(value) and "value" in value and all(k in ("value", "mediaType", "encoding", "schema", "format") for k in value):
@@ -725,7 +725,7 @@ class GpClient:
         """An ArcGIS REST call (always `f=json`, a POST), the token only to the service's origin."""
         safe = safe_url(url)
         if not safe:
-            raise GpError("http(s) 以外の URL には接続できない")
+            raise GpError("http(s) 以外の URL には接続不可")
         own = self.token if self.token and same_origin(safe, service_url) else None
         form = {**(params or {}), "f": "json", **({"token": own} if own else {})}
         status, _, body = self.http("POST", safe, urlencode(form).encode(), {"content-type": "application/x-www-form-urlencoded"})
@@ -746,7 +746,7 @@ class GpClient:
         """An OGC API call: JSON in and out, the token as a bearer header to the service's origin only; (json, status, headers)."""
         safe = safe_url(url)
         if not safe:
-            raise GpError("http(s) 以外の URL には接続できない")
+            raise GpError("http(s) 以外の URL には接続不可")
         headers = {"accept": "application/json"}
         if self.token and same_origin(safe, service_url):
             headers["authorization"] = f"Bearer {self.token}"

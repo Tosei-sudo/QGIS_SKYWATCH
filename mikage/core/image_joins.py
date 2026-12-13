@@ -133,23 +133,23 @@ def check_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoi
     out: list[str] = []
     ids = list(dict.fromkeys((r.id or "").strip() for r in records))
     if "" in ids:
-        out.append("画像 ID のない画像は結合できない")
+        out.append("画像 ID のない画像は結合不可")
         ids = [i for i in ids if i]
     if len(ids) < 2:
         out.append("結合する画像を 2 件以上選択（Ctrl・Shift + クリック）")
         return out
     if len(ids) > MOST_SCENES:
-        out.append(f"結合できるのは {MOST_SCENES} 件まで（{len(ids)} 件を選択中）")
+        out.append(f"結合可能なのは {MOST_SCENES} 件まで（{len(ids)} 件を選択中）")
     sensors = list(dict.fromkeys((r.sensor or "").strip() for r in records if (r.sensor or "").strip()))
     if len(sensors) > 1:
-        out.append(f"センサーが違う画像は結合できない（{'・'.join(sensors)}）")
+        out.append(f"センサーが違う画像は結合不可（{'・'.join(sensors)}）")
     untimed = [r.id for r in records if _time(r) is None and r.id]
     if untimed:
-        out.append(f"撮像日時の分からない画像は結合できない（{'・'.join(untimed[:3])}{' ほか' if len(untimed) > 3 else ''}）")
+        out.append(f"撮像日時の不明な画像は結合不可（{'・'.join(untimed[:3])}{' ほか' if len(untimed) > 3 else ''}）")
     times = [t for t in (_time(r) for r in records) if t is not None]
     if times and max(times) - min(times) > MANUAL_WITHIN_MS:
         minutes = (max(times) - min(times)) / 60000
-        out.append(f"撮像日時が {MANUAL_WITHIN_MS // 60000} 分を超えて離れている画像は結合できない"
+        out.append(f"撮像日時が {MANUAL_WITHIN_MS // 60000} 分を超えて離れている画像は結合不可"
                    f"（{_clock(min(times))} 〜 {_clock(max(times))}、{minutes:.0f} 分）")
     for i in ids:
         j = joined(i)
@@ -325,7 +325,7 @@ def joins_from_rows(rows: Iterable[_Row]) -> list[ImageJoin]:
 def _need(types: dict[str, str], source: EsriSource) -> None:
     missing = [source.fields[r] for r in NEEDED if source.fields[r] not in types]
     if missing:
-        raise EsriError(f"結合画像の表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"結合画像の表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _rows(client: EsriClient, source: EsriSource, role: str, values: Sequence[str], token: Optional[str],

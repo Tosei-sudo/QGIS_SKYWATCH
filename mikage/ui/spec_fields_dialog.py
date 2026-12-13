@@ -79,7 +79,7 @@ class SpecFieldsDialog(QDialog):
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
         if lacking:
-            warn = QLabel(self.tr("{s}がないため、ここの項目は保存できない（管理者に連絡）").format(s=lacking))
+            warn = QLabel(self.tr("{s}がないため、ここの項目は保存不可（管理者に連絡）").format(s=lacking))
             warn.setWordWrap(True)
             theme.tint(warn, "color: #b45309;")
             layout.addWidget(warn)

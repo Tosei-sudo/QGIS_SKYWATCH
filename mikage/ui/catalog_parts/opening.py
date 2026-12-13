@@ -90,7 +90,7 @@ class OpeningPart:
                 self._joins_ready = False
 
         def failed(message: str) -> None:
-            text = self.tr("結合画像の表を読めないので開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
+            text = self.tr("結合画像の表は読み込み不可のため開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
             self.status.setText(text)
             self.iface.messageBar().pushWarning(TITLE, plain_tip(text))
 
@@ -158,7 +158,7 @@ class OpeningPart:
             entry = dock.list_catalog_images(images, self.last_listed if closing and together is None else []) if dock is not None else None
             note = self._orient_listed(listed[0][0], dock, images[0].id) if entry is not None else ""
         if entry is None:
-            self.status.setText(self.tr("観測記録は使用できない（記録の保存先が未設定）"))
+            self.status.setText(self.tr("観測記録は使用不可（記録の保存先が未設定）"))
             return None
         if together is not None:
             # Opened with other catalogs' images (open_records_of): what was before goes once all are open.
@@ -443,7 +443,7 @@ class OpeningPart:
                         self._joins_ready = False
 
                 def failed(message: str) -> None:
-                    self.status.setText(self.tr("結合画像の表を読めないので開かない: {m}").format(m=message))
+                    self.status.setText(self.tr("結合画像の表は読み込み不可のため開かない: {m}").format(m=message))
 
                 self.status.setText(self.tr("結合画像を確認中…"))
                 self._start(self.tr("結合画像の確認"), work, read, failed)
@@ -503,7 +503,7 @@ class OpeningPart:
         # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
         catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not catalogs:
-            self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］"))
+            self.status.setText(self.tr("画像 ID で検索可能な画像カタログなし（管理者に連絡: fields.id）［E703］"))
             return
         client = self.context.esri()
         asks = [(c, None) for c in catalogs]
@@ -553,7 +553,7 @@ class OpeningPart:
         # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
         catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not catalogs:
-            self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］"))
+            self.status.setText(self.tr("画像 ID で検索可能な画像カタログなし（管理者に連絡: fields.id）［E703］"))
             if missing is not None:
                 missing()
             return
@@ -612,7 +612,7 @@ class OpeningPart:
         # The entry chosen first, a group's versions with image files before those without (core/catalog/cross.py).
         catalogs = [c for c in lookup_order(self.catalogs(), self.entry()) if c.fields.get("id")]
         if not ids or not catalogs:
-            self.status.setText(self.tr("画像 ID で探せる画像カタログがない（管理者に連絡: fields.id）［E703］") if ids else "")
+            self.status.setText(self.tr("画像 ID で検索可能な画像カタログなし（管理者に連絡: fields.id）［E703］") if ids else "")
             return
         client = self.context.esri()
         asks = [(c, None) for c in catalogs]

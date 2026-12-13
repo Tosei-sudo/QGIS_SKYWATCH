@@ -87,7 +87,7 @@ class PartsEditor(QWidget):
         ar.addWidget(QLabel(self.tr("角度")))
         self.angle_input = QLineEdit()
         self.angle_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 10)
-        self.angle_input.setToolTip(self.tr("前から時計回りの角度（°）。「右 30」「左 45」「前」「後ろ」でも入力できる"))
+        self.angle_input.setToolTip(self.tr("前から時計回りの角度（°）。「右 30」「左 45」「前」「後ろ」でも入力可能"))
         self.angle_input.textEdited.connect(lambda _t: self._typed())
         ar.addWidget(self.angle_input)
         ar.addWidget(QLabel("°"))
@@ -357,13 +357,13 @@ class PartsEditor(QWidget):
             try:
                 read_angle(self.angle_input.text())
             except ValueError:
-                return self.angle_input, self.tr("{p}の角度は数字（「右 30」なども可）で入力（「{t}」は読めない）").format(
+                return self.angle_input, self.tr("{p}の角度は数字（「右 30」なども可）で入力（「{t}」は読み込み不可）").format(
                     p=d.name, t=self.angle_input.text().strip())
         if d.value_name and self.value_input.text().strip():
             try:
                 read_number(self.value_input.text())
             except ValueError:
-                return self.value_input, self.tr("{p}の{w}は数字で入力（「{t}」は読めない）").format(
+                return self.value_input, self.tr("{p}の{w}は数字で入力（「{t}」は読み込み不可）").format(
                     p=d.name, w=d.value_name, t=self.value_input.text().strip())
         return None
 

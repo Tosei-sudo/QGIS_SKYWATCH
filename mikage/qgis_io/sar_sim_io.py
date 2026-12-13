@@ -247,7 +247,7 @@ def read_scene(context, request: Request, frame: Frame, notes: list, cancelled: 
         raise
     except Exception as error:  # noqa: BLE001 (the countries only help: said, the DEM's empty cells still are water)
         land = None
-        notes.append(f"国レイヤーを読めないため、DEM の値なしだけで水面を決めた（{error}）")
+        notes.append(f"国レイヤーは読み込み不可のため、DEM の値なしだけで水面を決めた（{error}）")
     if land is not None:
         sea = ~_burnt(land, frame, terrain)
         water |= sea
@@ -357,7 +357,7 @@ def _on_server(context, scene: ss.Scene, plan: ss.Plan, cancelled, progress) -> 
 
     service = context.config.sar_sim_service
     if service is None:
-        raise ServerError("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）がない")
+        raise ServerError("設定ファイルに sarSimService（SAR シミュレーションの Web ツール）なし")
     client = context.esri()
 
     def upload(url: str, name: str, data: bytes) -> dict:
@@ -365,7 +365,7 @@ def _on_server(context, scene: ss.Scene, plan: ss.Plan, cancelled, progress) -> 
         try:
             value = json.loads(answer.decode("utf-8-sig"))
         except (ValueError, UnicodeDecodeError):
-            raise ServerError("区画のファイルを送った答えが読めない") from None
+            raise ServerError("区画のファイルを送った答えが読み込み不可") from None
         if isinstance(value, dict) and isinstance(value.get("error"), dict):
             error = value["error"]
             raise ServerError(f"区画のファイルをサーバーに送れなかった（{error.get('code')} {error.get('message') or ''}）")

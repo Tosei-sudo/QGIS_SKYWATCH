@@ -184,7 +184,7 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
 
     if settings.on(UNHANDLED):
         if carried is None:
-            result.skipped.append("前の画像のモノ（画像が開いていない）")
+            result.skipped.append("前の画像のモノ（画像が未表示）")
         else:
             own_roots = {_root(o.kind) for o in own}
             their_roots = {_root(o.kind) for o in others} - own_roots
@@ -194,14 +194,14 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 if shared and _root(c.source.kind) in their_roots:
                     continue
                 s = c.source
-                out.append(Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれでもない",
+                out.append(Finding(UNHANDLED, f"{s.object_name or '（名前なし）'}（{s.kind or '種別なし'}）が継続・消失・不可のどれにも該当なし",
                                    (s.id,), s.lon, s.lat))
 
     if settings.on(UNKNOWN_KIND) and taxonomy:
         items = list(taxonomy)
         for o in own:
             if o.kind and find(items, path_of(o.kind)) is None:
-                out.append(Finding(UNKNOWN_KIND, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」が分類にない",
+                out.append(Finding(UNKNOWN_KIND, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」が分類になし",
                                    (o.id,), o.lon, o.lat))
 
     if settings.on(READ_CONFLICT):

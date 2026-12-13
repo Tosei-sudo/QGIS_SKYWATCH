@@ -104,7 +104,7 @@ def _tile_values(body: bytes, west: float, south: float, east: float, north: flo
     try:
         ds = gdal.Open(name)
         if ds is None:
-            raise DemError("イメージサーバーの応答を標高として読めない", code="E509")
+            raise DemError("イメージサーバーの応答は標高として読み込み不可", code="E509")
         band = ds.GetRasterBand(1)
         nd = band.GetNoDataValue()
         if ds.GetGeoTransform(can_return_null=True) is None or not ds.GetProjection():
@@ -139,7 +139,7 @@ def fetch_dem(settings: DemSettings, box: Sequence[float], ask: Callable[[str, d
     try:
         info = ask(url, {})
     except Exception as error:  # noqa: BLE001 (said as it is)
-        raise DemError("イメージサーバーに接続できない", code="E509", detail=f"{url}：{error}") from error
+        raise DemError("イメージサーバーに接続不可", code="E509", detail=f"{url}：{error}") from error
     own = service_pixel_degrees(info) or 1 / 3600
     grid = grid_for(box, own, settings.max_size)
     path = cache_path(settings, grid, folder)
@@ -166,7 +166,7 @@ def fetch_dem(settings: DemSettings, box: Sequence[float], ask: Callable[[str, d
         try:
             body = post(f"{url}/exportImage", form)
         except Exception as error:  # noqa: BLE001
-            raise DemError("イメージサーバーから標高を取得できない", code="E509", detail=f"{url}：{error}") from error
+            raise DemError("イメージサーバーから標高は取得不可", code="E509", detail=f"{url}：{error}") from error
         part = _tile_values(bytes(body), tw, ts, te, tn, x1 - x0, y1 - y0)
         part[part == NO_DATA] = np.nan
         values[y0:y1, x0:x1] = part.astype(np.float32)
@@ -200,7 +200,7 @@ class Heights:
     def __init__(self, path: str, geoid_height: float = 0.0):
         ds = gdal.Open(path)
         if ds is None:
-            raise DemError("標高データを開けない", code="E509", detail=path)
+            raise DemError("標高データの読み込みに失敗", code="E509", detail=path)
         self.path = path
         self.geoid_height = geoid_height
         band = ds.GetRasterBand(1)

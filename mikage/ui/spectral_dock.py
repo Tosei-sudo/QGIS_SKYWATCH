@@ -475,7 +475,7 @@ class SpectralDock(PluginDock):
                 return None
         failed = save_text(path, self.csv_text(), "utf-8-sig", "", what="spectrum-csv")
         if failed:
-            self.iface.messageBar().pushWarning(_tr("スペクトル"), _tr("CSV を保存できない: {m}").format(m=failed))
+            self.iface.messageBar().pushWarning(_tr("スペクトル"), _tr("CSV は保存不可: {m}").format(m=failed))
             return None
         return path
 
@@ -492,7 +492,7 @@ class SpectralDock(PluginDock):
             self.note.setText("")
         else:
             self.note.setText(_tr("地図上をドラッグすると、その範囲の各バンドの平均（と最小〜最大の幅）を表示") if self.mode.currentData() == "box"
-                              else _tr("地図をクリックすると、その点の各バンドの値を表示。複数を重ねて比較できる"))
+                              else _tr("地図をクリックすると、その点の各バンドの値を表示。複数を重ねて比較可能"))
 
     def say(self, text: str) -> None:
         self.note.setText(text)

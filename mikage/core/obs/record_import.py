@@ -140,7 +140,7 @@ class ImportOutcome:
         if self.failed:
             parts.append(f"保存できなかった {self.failed} 件" + (f"（{self.error}）" if self.error else ""))
         if self.parts_problem:
-            parts.append(f"可動部は保存できず（{self.parts_problem}。記録を次に保存したときに送り直す）")
+            parts.append(f"可動部は保存不可（{self.parts_problem}。記録を次に保存したときに送り直す）")
         return "、".join(parts)
 
 
@@ -220,7 +220,7 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
             for what in ("angle", "value"):
                 n, ok = _number(cells.get(what))
                 if not ok:
-                    problems.append(f"{name}の{_PART_WHATS[what]}が数でない")
+                    problems.append(f"{name}の{_PART_WHATS[what]}が数以外")
                 numbers[what] = n
             value = PartValue("", name, _text(cells.get("state")), numbers["angle"], numbers["value"])
             if value.says():
@@ -231,19 +231,19 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
         try:
             said = list(values_of(json.loads(text))) if text else []
         except ValueError:
-            problems.append("可動部が JSON の配列でない")
+            problems.append("可動部が JSON の配列以外")
             said = []
         spoken = set(by_name)
     out: list[PartValue] = []
     for v in said:
         d = by_id.get(v.part_id) or by_name.get(v.name)
         if d is None:
-            warnings.append(f"可動部「{v.name}」は種別の分類にない（取り込まない）")
+            warnings.append(f"可動部「{v.name}」は種別の分類になし（取り込まない）")
             continue
         if v.state and d.states and v.state not in d.states:
-            warnings.append(f"{d.name}の状態「{v.state}」は分類の状態（{'・'.join(d.states)}）にない")
+            warnings.append(f"{d.name}の状態「{v.state}」は分類の状態（{'・'.join(d.states)}）になし")
         if v.angle is not None and not d.turns:
-            warnings.append(f"{d.name}は回る部品でない（角度は取り込まない）")
+            warnings.append(f"{d.name}は回る部品以外（角度は取り込まない）")
         angle = None if v.angle is None or not d.turns else (v.angle % 360 + 360) % 360
         value = replace(v, part_id=d.id, name=d.name, angle=angle)
         if value.says():
@@ -323,14 +323,14 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             x, okx = _number(_get(row, mapping, "lon"))
             y, oky = _number(_get(row, mapping, "lat"))
             if not (okx and oky):
-                problems.append("経度・緯度が数でない")
+                problems.append("経度・緯度が数以外")
             elif x is not None and y is not None:
                 lon, lat = x, y
         numbers: dict[str, Optional[float]] = {}
         for key in ("length", "heading", "width"):
             n, ok = _number(_get(row, mapping, key))
             if not ok:
-                problems.append(f"{LABELS[key]}が数でない")
+                problems.append(f"{LABELS[key]}が数以外")
             numbers[key] = n
         if numbers["length"] is not None and numbers["length"] <= 0:
             numbers["length"] = None
@@ -340,13 +340,13 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             numbers["heading"] = (numbers["heading"] % 360 + 360) % 360
         present = _present(_get(row, mapping, "present"))
         if present is None:
-            problems.append(f"有無が読めない（{_text(_get(row, mapping, 'present'))}）")
+            problems.append(f"有無が読み込み不可（{_text(_get(row, mapping, 'present'))}）")
             present = True
         try:
             # 数量: 2 or more is a group; none for 消失.
             quantity = kept_quantity(read_quantity(_text(_get(row, mapping, "quantity"))), present)
         except ValueError:
-            problems.append(f"数量が 1 以上の整数でない（{_text(_get(row, mapping, 'quantity'))}）")
+            problems.append(f"数量が 1 以上の整数以外（{_text(_get(row, mapping, 'quantity'))}）")
             quantity = None
         confidence = _text(_get(row, mapping, "confidence"))
         if confidence and levels and confidence not in levels:
@@ -416,13 +416,13 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             out.append(Planned(row.number, UPDATE, "", warnings, replace(was, **wanted, updated_at=now), changes))
             continue
         if record_id and was is None and mapping.get("id"):
-            warnings.append(f"観測ID {record_id} の記録はない（新規として取り込む）")
+            warnings.append(f"観測ID {record_id} の記録なし（新規として取り込む）")
 
         # A new record.
         if not image_id:
             problems.append("画像 ID が空")
         if lon is None or lat is None:
-            problems.append("位置がない（点のレイヤーか経度・緯度の列）")
+            problems.append("位置なし（点のレイヤーか経度・緯度の列）")
         elif not (-180 <= lon <= 180 and -90 <= lat <= 90):
             problems.append("位置が経緯度の範囲外")
         if problems:
@@ -578,7 +578,7 @@ def read_csv(path: str) -> tuple[list[str], list[SourceRow]]:
         except UnicodeDecodeError:
             continue
     else:
-        raise errors.Failed("文字コードを読めない（UTF-8 か Shift_JIS で保存）", code="E405")
+        raise errors.Failed("文字コードは読み込み不可（UTF-8 か Shift_JIS で保存）", code="E405")
     head = text[:4096]
     try:
         dialect = csv.Sniffer().sniff(head, delimiters=",\t;")

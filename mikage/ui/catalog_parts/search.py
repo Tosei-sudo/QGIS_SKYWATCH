@@ -275,7 +275,7 @@ class SearchPart:
         more = any(p.next_offset is not None for p in searched)
         total = listed.total
         if not searched:
-            text = self.tr("検索できるカタログなし")
+            text = self.tr("検索可能なカタログなし")
         elif more and total is not None:
             text = self.tr("{c} カタログ {total} 件中 新しい {n} 件").format(c=len(searched), total=total, n=n)
         elif more:

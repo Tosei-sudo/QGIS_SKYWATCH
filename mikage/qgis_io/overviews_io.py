@@ -131,7 +131,7 @@ def start_cache() -> Optional[str]:
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as error:
-        QgsMessageLog.logMessage(f"ピラミッドのキャッシュフォルダを作れない（{folder}: {error}）", LOG_TAG, Qgis.MessageLevel.Warning)
+        QgsMessageLog.logMessage(f"ピラミッドのキャッシュフォルダは作成不可（{folder}: {error}）", LOG_TAG, Qgis.MessageLevel.Warning)
         return None
     gdal.SetConfigOption(PROXY_DIR, folder)
     _ours = folder
@@ -469,7 +469,7 @@ def build_external(path: str, options: OverviewOptions, progress: Callable[[floa
             try:
                 folder = temp_folder(options)
             except OSError as error:
-                raise OverviewError("一時フォルダを作れない", code=errors.os_code(error), detail=str(error)) from None
+                raise OverviewError("一時フォルダは作成不可", code=errors.os_code(error), detail=str(error)) from None
             return _build_into_cache(src, path, options, factors, config, progress, cancelled, folder, TEMPORARY)
         return _build_into_cache(src, path, options, factors, config, progress, cancelled)
     if not beside and not writable_folder(folder):
@@ -546,7 +546,7 @@ def share_beside(path: str, options: OverviewOptions) -> bool:
                                  Qgis.MessageLevel.Info, notifyUser=False)
         return True
     except OSError as error:
-        QgsMessageLog.logMessage(f"手元のコピー: {os.path.basename(target)} を共有フォルダの画像の隣に置けず（{error}）", LOG_TAG,
+        QgsMessageLog.logMessage(f"手元のコピー: {os.path.basename(target)} を共有フォルダの画像の隣に配置不可（{error}）", LOG_TAG,
                                  Qgis.MessageLevel.Info, notifyUser=False)
         return False
     finally:
@@ -562,13 +562,13 @@ def _build_in_temp(src, work: str, options: OverviewOptions, factors: list[int],
     """The .ovr of an image built for a VRT of it in the folder `work` (the image is only read); its path."""
     vrt = os.path.join(work, "image.vrt")
     if gdal.Translate(vrt, src, format="VRT") is None:
-        raise OverviewError(detail=gdal.GetLastErrorMsg() or "VRT を作れない")
+        raise OverviewError(detail=gdal.GetLastErrorMsg() or "VRT は作成不可")
     exe = gdaladdo()
     if exe is not None and run_gdaladdo(exe, vrt, options, factors, config, progress, cancelled):
         return vrt + ".ovr"
     ds = gdal.Open(vrt, gdal.GA_ReadOnly)
     if ds is None:
-        raise OverviewError(detail=gdal.GetLastErrorMsg() or "VRT を開けない")
+        raise OverviewError(detail=gdal.GetLastErrorMsg() or "VRT の読み込みに失敗")
 
     def callback(complete, message, data):
         progress(complete * 95.0)
@@ -734,7 +734,7 @@ def run_gdaladdo(exe: str, vrt: str, options: OverviewOptions, factors: Sequence
     except OSError:
         lines = []
     why = lines[-1] if lines else f"終了コード {process.returncode}"
-    QgsMessageLog.logMessage(f"gdaladdo でピラミッドを作れない（{why}）: QGIS の中で作り直し", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage(f"gdaladdo でピラミッドは作成不可（{why}）: QGIS の中で作り直し", LOG_TAG, Qgis.MessageLevel.Info)
     for leftover in (built, vrt + ".aux.xml"):
         try:
             os.remove(leftover)
@@ -835,7 +835,7 @@ def _build_into_cache(src, path: str, options: OverviewOptions, factors: list[in
     point_to_overviews(path, target)
     again = gdal.Open(path, gdal.GA_ReadOnly)
     if again is None or not has_overviews(again):
-        raise OverviewError(detail="キャッシュのピラミッドを GDAL が読めない")
+        raise OverviewError(detail="キャッシュのピラミッドを GDAL が読み込み不可")
     return Outcome(kind, path, tuple(factors), target)
 
 
@@ -914,7 +914,7 @@ def before_open(path: str) -> bool:
     try:
         proxy_pams(path, made)
     except (RuntimeError, OSError) as error:
-        QgsMessageLog.logMessage(f"{path} の .aux.xml をキャッシュに置けず（{error}）", LOG_TAG, Qgis.MessageLevel.Info)
+        QgsMessageLog.logMessage(f"{path} の .aux.xml はキャッシュに配置不可（{error}）", LOG_TAG, Qgis.MessageLevel.Info)
     return bool(made)
 
 
@@ -968,7 +968,7 @@ def pam_proxy() -> Optional[tuple]:
         if len(found) == 2:
             _pam = (found["alloc"], found["get"])
             return _pam
-    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからず（overviews.location の cache は使用できない）", LOG_TAG, Qgis.MessageLevel.Info)
+    QgsMessageLog.logMessage("GDAL の PamAllocateProxy が見つからず（overviews.location の cache は使用不可）", LOG_TAG, Qgis.MessageLevel.Info)
     return None
 
 
@@ -1196,11 +1196,11 @@ class OverviewQueue:
                     bar.pushMessage(TITLE, f"{name} のピラミッドをキャッシュに作成（{cache_folder() or ''}）", Qgis.MessageLevel.Info, 5)
             elif outcome is not None and outcome.kind in (NO_CACHE, UNSUPPORTED):
                 if bar is not None:
-                    why = "キャッシュフォルダなし" if outcome.kind == NO_CACHE else "この GDAL ではキャッシュに置けず"
+                    why = "キャッシュフォルダなし" if outcome.kind == NO_CACHE else "この GDAL ではキャッシュに配置不可"
                     bar.pushMessage(TITLE, f"{name} のピラミッドは未作成（{why}）", Qgis.MessageLevel.Info, 8)
             elif outcome is not None and outcome.kind == READ_ONLY:
                 if bar is not None:
-                    bar.pushMessage(TITLE, f"{name} のピラミッドは未作成（フォルダに書き込めず、キャッシュフォルダもなし）", Qgis.MessageLevel.Info, 8)
+                    bar.pushMessage(TITLE, f"{name} のピラミッドは未作成（フォルダは書き込み不可、キャッシュフォルダもなし）", Qgis.MessageLevel.Info, 8)
             elif error is not None and error != "取消" and bar is not None:
                 bar.pushMessage(TITLE, f"{name} のピラミッドの作成に失敗: {error}", Qgis.MessageLevel.Warning, 10)
             if self.finished is not None:

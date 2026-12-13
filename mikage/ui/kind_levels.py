@@ -278,7 +278,7 @@ class KindLevels(QWidget):
             for c in choices:
                 pressed = c == chosen
                 outside = kind_of([*up, c]) not in known
-                tip = (f"{name}の選択の解除" if pressed else f"{kind_of([*up, c])} を選択") + ("（分類体系にない）" if outside else "")
+                tip = (f"{name}の選択の解除" if pressed else f"{kind_of([*up, c])} を選択") + ("（分類体系になし）" if outside else "")
                 b = chip_button(c, tip, lambda p=up + ([] if pressed else [c]), full=up + [c]: self._clicked(full, p), pressed)
                 b.setProperty("kindPath", kind_of([*up, c]))
                 flow.addWidget(b)

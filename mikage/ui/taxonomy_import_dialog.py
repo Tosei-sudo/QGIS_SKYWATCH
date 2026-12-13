@@ -338,7 +338,7 @@ class TaxonomyImportDialog(QDialog):
         """What the import would do (the classification read again first; nothing saved). False when it could not start."""
         book = self.dock.book
         if book is None:
-            self.status.setText(self.tr("観測記録の保存先がない"))
+            self.status.setText(self.tr("観測記録の保存先なし"))
             return False
         request = self.request_now()
         if request is None:
@@ -372,7 +372,7 @@ class TaxonomyImportDialog(QDialog):
         def failed(message: str) -> None:
             self._running = False
             self._invalidate()
-            self.status.setText(self.tr("試行できない: {m}").format(m=message))
+            self.status.setText(self.tr("試行不可: {m}").format(m=message))
 
         self.dock.do(self.tr("分類体系の取り込みの試行"), work, after, failed=failed)
         return True
@@ -466,7 +466,7 @@ class TaxonomyImportDialog(QDialog):
         def failed(message: str) -> None:
             self._running = False
             self._invalidate()
-            self.status.setText(self.tr("取り込めない: {m}").format(m=message))
+            self.status.setText(self.tr("取り込み不可: {m}").format(m=message))
 
         self.dock.do(self.tr("分類体系の取り込み"), lambda b: b.import_taxonomy(request, tried, tio.write_backup), after, failed=failed)
         return True

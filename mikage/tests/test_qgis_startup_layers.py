@@ -59,7 +59,7 @@ def test_added_to_an_empty_project_the_first_at_the_bottom(config):
     plugin.startup_layers._finished = lambda layers, problems: seen.append(problems)
     plugin.startup_layers.add()
     assert wait_for(lambda: seen)
-    assert any(p.startswith("missing.geojson（file）を開けない") for p in seen[0])
+    assert any(p.startswith("missing.geojson（file）の読み込みに失敗") for p in seen[0])
     plugin.unload()
 
 
@@ -268,8 +268,8 @@ def test_an_esri_feature_service_by_number_name_or_url_and_why_not(esri, tmp_pat
     plugin.startup_layers.add()
     assert wait_for(lambda: seen)
     assert seen[0] == [
-        "points（esri）を開けない: サービスにこの名前のレイヤーなし（あるのは 観測記録・不可範囲・誤検出・分類体系・分類の既知の個体・観測記録の可動部・観測記録の確認）",
-        "Observations 9（esri）を開けない: サーバーが要求を受け付けない［E104］（400 レイヤーなし Observations/FeatureServer/9）",
-        "Observations 0（esri）を開けない: サインインが必要［E203］",
+        "points（esri）の読み込みに失敗: サービスにこの名前のレイヤーなし（あるのは 観測記録・不可範囲・誤検出・分類体系・分類の既知の個体・観測記録の可動部・観測記録の確認）",
+        "Observations 9（esri）の読み込みに失敗: サーバーが要求を受け付けない［E104］（400 レイヤーなし Observations/FeatureServer/9）",
+        "Observations 0（esri）の読み込みに失敗: サインインが必要［E203］",
     ]
     plugin.unload()

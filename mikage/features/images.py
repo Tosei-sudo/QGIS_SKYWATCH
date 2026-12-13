@@ -161,7 +161,7 @@ class Images(Feature):
         if buildings is not None:
             buildings.show_change(change_id, building_id)
         else:
-            self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックを使用できない）"))
+            self.iface.messageBar().pushWarning(tr("通報"), tr("建物の状態の変化は建物ドックで開く（建物ドックは使用不可）"))
 
     def _category_names(self) -> dict:
         """The 用途 names by id (casefolded) of 共有の関心地域's categories (TBL_AREA_CATEGORY), as read."""
@@ -208,7 +208,7 @@ class Images(Feature):
         lists = self.entry("area_lists", "管理番号リスト…", self.open_area_lists, name="SatObsAreaLists")
         lists.setToolTip(tr("地名・共有の関心地域の管理番号のリストの作成と編集（画像カタログの範囲「管理番号リスト」で検索）"))
         categories = self.entry("area_categories", "地域・建物のカテゴリー…", self.open_area_categories, name="SatObsAreaCategories")
-        categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集できる）"))
+        categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集可能）"))
         rules = self.entry("image_join_rules", "結合ルール…", self.open_join_rules, name="SatObsImageJoinRules")
         rules.setToolTip(tr("分割されたシーンを 1 枚の画像（結合画像）にまとめるルールの一覧と編集。チームごとに使うルールは「チーム…」で選ぶ"))
 
@@ -223,7 +223,7 @@ class Images(Feature):
         dock = self.docks.get("SatObsInterests")
         if dock is None or not dock.show_shared() or dock.org.settings is None:
             self.iface.messageBar().pushWarning(tr("地名・共有の関心地域の取り込み"), tr(
-                "共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
+                "共有の関心地域は使用不可（管理者に連絡: namedAreas）［E703］"))
             return
         dock.org.open_import()
 
@@ -308,7 +308,7 @@ class Images(Feature):
         """
         page = self.ports.analysis_web()
         if page is None:
-            self.iface.messageBar().pushWarning(tr("新着画像"), tr("統合データ分析（ブラウザ）を使用できない"))
+            self.iface.messageBar().pushWarning(tr("新着画像"), tr("統合データ分析（ブラウザ）は使用不可"))
             return False
         return page.open_page("feed")
 

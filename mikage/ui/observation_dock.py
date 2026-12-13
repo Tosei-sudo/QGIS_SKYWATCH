@@ -447,7 +447,7 @@ class ObservationDock(
         self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
-        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読できない範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
+        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
                                                self.set_area_mode, checkable=True)
         # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
@@ -690,7 +690,7 @@ class ObservationDock(
         for n, label in ((2, tr("2 点（長さ・向き）")), (3, tr("3 点（＋片側面）")), (4, tr("4 点（＋両側面）"))):
             measure_menu.addAction(label, lambda n=n: self.measure_form(n))
         self.measure_button.setMenu(measure_menu)
-        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力できる")))
+        self.measure_hint = plain_label(QLabel(tr("2〜4 点の記録では地図から入る。手でも入力可能")))
         self.measure_hint.setWordWrap(True)
         theme.tint(self.measure_hint, "color: #6b7280;")
         measure_line = QHBoxLayout()
@@ -728,7 +728,7 @@ class ObservationDock(
         # 「不可」 (tsudo 2026-11-19): could not be seen in this image (a cloud, a shadow…); ▼ picks why.
         self.unseen_button = QToolButton()
         self.unseen_button.setText(tr("不可"))
-        self.unseen_button.setToolTip(tr("雲や影で、この画像では判読できないこと（不可）を記録。消失にはしない\n▼ で理由を選択"))
+        self.unseen_button.setToolTip(tr("雲や影で、この画像では判読不可のこと（不可）を記録。消失にはしない\n▼ で理由を選択"))
         self.unseen_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.unseen_menu = QMenu(self.unseen_button)
         self.unseen_button.setMenu(self.unseen_menu)
@@ -746,7 +746,7 @@ class ObservationDock(
         self.form_more_menu.setToolTipsVisible(True)
         self.form_more_button.setMenu(self.form_more_menu)
         self.delete_button = self.form_more_menu.addAction(tr("この記録を削除"))
-        self.delete_button.setToolTip(tr("この記録を削除（「管理 ▸ 削除済みも表示」で復元できる）"))
+        self.delete_button.setToolTip(tr("この記録を削除（「管理 ▸ 削除済みも表示」で復元可能）"))
         self.delete_button.triggered.connect(lambda _on=False: self._delete_pending())
         self.alert_button = self.form_more_menu.addAction(tr("この記録を通報文に追加"))
         self.alert_button.setToolTip(tr("この記録を通報文に追加（通報の条件に合わなくても）"))
@@ -1013,7 +1013,7 @@ class ObservationDock(
         line.addWidget(self.reload_button)
         lv.addLayout(line)
         self.deleted_check = QCheckBox(tr("削除済みも表示"))
-        self.deleted_check.setToolTip(tr("削除した記録と不可範囲も一覧と地図に表示（行の「復元」で戻せる）"))
+        self.deleted_check.setToolTip(tr("削除した記録と不可範囲も一覧と地図に表示（行の「復元」で削除の取り消しが可能）"))
         self.deleted_check.toggled.connect(lambda _on: self.render())
         lv.addWidget(self.deleted_check)
         manage.addWidget(look)
@@ -1042,8 +1042,8 @@ class ObservationDock(
         # Opt-in (tsudo 2026-12-02: 一回確定したら記録モードが外せるオプションがほしい; 置き場所は管理タブ): recording goes on by default.
         self.stop_after_check = QCheckBox(tr("記録したらクリック記録を止める"))
         self.stop_after_check.setToolTip(tr("オンのとき、フォームで記録・継続・更新（Enter）や消失・不可を確定すると「クリック記録」が止まり、"
-                                            "すぐ地図を動かせる。次の記録は R か「クリック記録」で始める。\n"
-                                            "オフ（最初）は止まらずに次の記録を続けられる。連続・並べるの間は止めない（PC ごとに記憶）"))
+                                            "すぐ地図を移動可能。次の記録は R か「クリック記録」で始める。\n"
+                                            "オフ（最初）は止まらずに次の記録を継続可能。連続・並べるの間は止めない（PC ごとに記憶）"))
         self.stop_after_check.setChecked(obs_prefs.stop_after_record())
         self.stop_after_check.toggled.connect(obs_prefs.set_stop_after_record)
         sf.addRow(self.stop_after_check)
@@ -1057,7 +1057,7 @@ class ObservationDock(
         sf.addRow(self.stop_after_done_check)
         self.taxonomy_button = self._button(tr("分類体系の編集…"), tr("分類体系を編集"),
                                             lambda: self.edit_taxonomy and self.edit_taxonomy(self.class_filter))
-        self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と不可範囲を消去（復元できない）"),
+        self.clear_button = self._button(tr("この PC の記録を消去…"), tr("この PC の記録と不可範囲を消去（復元不可）"),
                                          lambda: self.clear_local())
         line = FlowLayout()
         line.addWidget(self.taxonomy_button)
@@ -1258,7 +1258,7 @@ class ObservationDock(
             self.offline_note.setText(tr("送信待ちの記録 {n} 件（青）。ステータスバーの「送信待ち」から送信").format(n=n)
                                       + (tr("。送信中 {m} 件").format(m=sending) if sending else ""))
         elif sending:
-            self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの返事待ち）。そのまま記録を続けられる").format(n=sending))
+            self.offline_note.setText(tr("送信中の記録 {n} 件（水色、サーバーの返事待ち）。そのまま記録を継続可能").format(n=sending))
         self.offline_note.setVisible(down or bool(n) or bool(sending))
         if not down:
             # Back online: the images recorded on meanwhile taken (分担), then their 担当 shown to be closed.
@@ -1437,7 +1437,7 @@ class ObservationDock(
         """
         book, s = self.book, self.store_set
         if book is None or s is None:
-            raise RuntimeError("観測記録は使用できない")
+            raise RuntimeError("観測記録は使用不可")
         self._place_records(book)
         if not s.remote:
             try:
@@ -1691,8 +1691,8 @@ class ObservationDock(
         """Asks before deleting the chosen records (取消 by default)."""
         things = len({o.object_id for o in records})
         what = self.tr("選んだ記録 {n} 件（モノ {m} 件）を削除").format(n=len(records), m=things)
-        how = (self.tr("この保存先では完全に消え、復元できない") if self.book.removes_for_good()
-               else self.tr("「管理 ▸ 削除済みも表示」で復元できる"))
+        how = (self.tr("この保存先では完全に消え、復元不可") if self.book.removes_for_good()
+               else self.tr("「管理 ▸ 削除済みも表示」で復元可能"))
         return ask_no(self, self.tr("選んだ記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))
 
     def remove_selected(self, records: Optional[list[Observation]] = None, ask: bool = True) -> Any:

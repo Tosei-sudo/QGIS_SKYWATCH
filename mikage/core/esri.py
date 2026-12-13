@@ -678,7 +678,7 @@ def condition_problem(text: str) -> Optional[str]:
     for m in _CONDITION_TOKEN.finditer(text or ""):
         t = m.group(0)
         if t in ("'", '"'):
-            return "引用符（' または \"）が閉じていない"
+            return "引用符（' または \"）の閉じ忘れ"
         if t == "(":
             depth += 1
         elif t == ")":
@@ -686,17 +686,17 @@ def condition_problem(text: str) -> Optional[str]:
             if depth < 0:
                 return "閉じ括弧 ) が開き括弧より多い"
         elif t in ("--", "/*"):
-            return "コメント（-- や /*）は書けない"
+            return "コメント（-- や /*）は書き込み不可"
         elif t == ";":
-            return "; は書けない（条件は 1 つの式）"
-    return "括弧 ( が閉じていない" if depth else None
+            return "; は書き込み不可（条件は 1 つの式）"
+    return "括弧 ( の閉じ忘れ" if depth else None
 
 
 def own_condition(text: str) -> str:
     """A person's condition in parentheses, to AND with the rest; EsriError when `condition_problem` finds one."""
     problem = condition_problem(text)
     if problem:
-        raise EsriError(f"条件を使用できない: {problem}（{text.strip()}）")
+        raise EsriError(f"条件は使用不可: {problem}（{text.strip()}）")
     return f"({text.strip()})"
 
 

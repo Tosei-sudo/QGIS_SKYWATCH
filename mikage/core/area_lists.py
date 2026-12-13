@@ -171,7 +171,7 @@ def check_list(lst: AreaIdList, lists: Sequence[AreaIdList], teams: Sequence[str
         if not lst.team.strip():
             out.append("チームを選択")
         elif teams is not None and not any(same(lst.team, t) for t in teams):
-            out.append(f"「{lst.team}」は自分のチームでない（自分が入っているチームだけ選べる）")
+            out.append(f"「{lst.team}」は自分のチーム以外（自分が入っているチームだけ選択可能）")
     if len(lst.note) > NOTE_MAX:
         out.append(f"メモは {NOTE_MAX} 文字まで")
     if len(lst.ids) > MOST_ITEMS:
@@ -208,7 +208,7 @@ def visible_where(source: EsriSource, user: str, teams: Sequence[str]) -> str:
 def _need(types: dict[str, str], source: EsriSource, roles: Sequence[str], what: str) -> None:
     missing = [source.fields[r] for r in roles if source.fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _oid(attributes: dict, oid_field: str) -> Optional[int]:
@@ -285,7 +285,7 @@ def load_lists(client: EsriClient, sources: ListSources, user: str, teams: Seque
                cancelled: Optional[Callable[[], bool]] = None) -> list[AreaIdList]:
     """The lists `user` (in the 依頼グループ `teams`) sees, with their 管理番号, by name."""
     if not user.strip():
-        raise EsriError("利用者名が分からない（管理者に連絡: editTracking.user）", code="E205")
+        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
     source = sources.lists
     info = client.layer(source.url, token, refresh=True)
     _need(info.field_types, source, NEEDED_LIST, "管理番号リストの表")

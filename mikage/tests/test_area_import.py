@@ -62,16 +62,16 @@ def test_the_dry_run_says_what_each_feature_becomes():
     new = by[2]
     assert new.action == NEW and new.ticked and new.area.category == "PORT-NAVAL" and new.area.use == "関心地域"
     assert new.area.owner_group == "第2班" and new.country_from_shape and new.area.kind == ""
-    assert "種類「島」は設定の一覧にない（空）" in new.text()
+    assert "種類「島」は設定の一覧になし（空）" in new.text()
     assert by[3].action == NEW and not by[3].ticked and "同じ名前の地域「長浦港」がある" in by[3].text()
     assert by[4].rows == [4, 5] and len(by[4].area.rings) == 2 and "地物 2 件を 1 つに" in by[4].text()
-    assert by[6].action == ERROR and "面の形がない" in by[6].text() and "点 1 件は取り込まない" in by[6].text()
+    assert by[6].action == ERROR and "面の形なし" in by[6].text() and "点 1 件は取り込まない" in by[6].text()
     assert by[7].action == ERROR and "線 1 件は取り込まない" in by[7].text()
     assert by[8].action == SAME and not by[8].ticked
     assert by[9].action == ERROR and "名前が 20 文字を超える" in by[9].text()
     assert [line.rows[0] for line in plan.chosen()] == [1, 2, 4]
     assert [line.rows[0] for line in plan.chosen({"r3": True, "r1": False})] == [2, 3, 4]
-    assert plan.summary() == "新規 3 件・更新 1 件・変更なし 1 件・取り込めない 3 件・注意 2 件"
+    assert plan.summary() == "新規 3 件・更新 1 件・変更なし 1 件・取り込み不可 3 件・注意 2 件"
     # Points as circles of 500 m; without joining, two features are two areas.
     plan = plan_import(rows[3:6], ImportRequest(uses={"name": "名前"}, point_radius=500, join_parts=False), known_of(client, settings))
     assert [line.action for line in plan.lines] == [NEW, NEW, NEW] and len(plan.lines[2].area.rings) == 1
@@ -91,11 +91,11 @@ def test_values_are_read_or_noted():
     a, b = (line.area for line in plan.lines)
     assert (a.use, a.country, a.priority, a.color, a.active, a.owner_group, a.aliases) == (
         "両方", "JP", None, "#dc2626", False, "第1班", ("あ", "い"))
-    assert "重要度「1200」は 1〜1000 の整数でない（既定）" in plan.lines[0].text()
+    assert "重要度「1200」は 1〜1000 の整数以外（既定）" in plan.lines[0].text()
     assert (b.use, b.country, b.color, b.active, b.owner_group) == ("関心地域", "", "", True, "")
     text = plan.lines[1].text()
-    for words in ("用途「海」は地名・関心地域・両方のどれでもない（既定の値）", "国「XX」が国の一覧にない（空）", "色「red」は #rrggbb でない（カテゴリーの色）",
-                  "有効「?」は 1/0・有効/停止 でない（有効）", "担当チーム「班」がない（空）"):
+    for words in ("用途「海」は地名・関心地域・両方のどれにも該当なし（既定の値）", "国「XX」が国の一覧になし（空）", "色「red」は #rrggbb 以外（カテゴリーの色）",
+                  "有効「?」は 1/0・有効/停止 以外（有効）", "担当チーム「班」なし（空）"):
         assert words in text
     # An update keeps the area's value where the cell cannot be read.
     rows = [SourceRow(1, {"id": "NA-000101", "cat": "ない", "pr": "x"})]

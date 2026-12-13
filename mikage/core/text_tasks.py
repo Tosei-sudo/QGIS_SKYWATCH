@@ -343,11 +343,11 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
             continue
         n = _number(bare(got[key]))
         if n is None:
-            dropped.append(f"{key}「{bare(got[key])}」は数字でない")
+            dropped.append(f"{key}「{bare(got[key])}」は数字以外")
         elif not any(_same(n, h) for h in have):
             dropped.append(f"{key} {n} は備考にない数字")
         elif not any(_same(n, u) for u in units):
-            dropped.append(f"{key} {n} は備考で{unit}の数字でない")
+            dropped.append(f"{key} {n} は備考で{unit}の数字以外")
         elif not 0 <= float(n) <= high:
             dropped.append(f"{key} {n} は範囲外")
         else:
@@ -367,7 +367,7 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
         name = unicodedata.normalize("NFKC", bare(got["モノ"]))
         classes = {_fold(_leaf(k)) for k in kinds} | {_fold(_root(k)) for k in kinds} | {_fold(w) for w in GENERIC_NAMES}
         if not name or "〇〇" in name or "○○" in name or _fold(name) in classes or _CLASS_WORD.match(name):
-            dropped.append(f"モノ「{name}」は種類の名前（固有の名前でない）")
+            dropped.append(f"モノ「{name}」は種類の名前（固有の名前以外）")
         else:
             for c in sorted(classes, key=len, reverse=True):
                 if c and _fold(name).startswith(c) and len(name) - len(c) >= 2:
@@ -599,7 +599,7 @@ def search_draft(raw: str, places: Sequence[str], roots: Sequence[str], confiden
     elif "期間" in got and (not words or _DATE_CUE.search(unicodedata.normalize("NFKC", words))):
         start, end = _dates_of(got["期間"])
         if start is None and end is None:
-            dropped.append(f"日付として読めない期間「{bare(got['期間'])}」")
+            dropped.append(f"日付として読み込み不可の期間「{bare(got['期間'])}」")
         elif start and end and start > end:
             start, end = end, start
     place = None

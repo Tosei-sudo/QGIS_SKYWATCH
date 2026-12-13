@@ -93,7 +93,7 @@ class AreaPickDialog(QDialog):
         self._areas = {}
         if areas is None:
             failure = getattr(self.book, "failure", "")
-            self.status.setText(self.tr("地名のレイヤーを取得できない: {m}").format(m=failure) if failure and not self.book.loading
+            self.status.setText(self.tr("地名のレイヤーは取得不可: {m}").format(m=failure) if failure and not self.book.loading
                                 else self.tr("地名のレイヤーを取得中…"))
             self._update()
             return

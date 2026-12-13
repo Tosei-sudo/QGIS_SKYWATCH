@@ -204,7 +204,7 @@ class GeoFixPanel(QDialog):
                    dirty: bool, where: str, hint_toward: Optional[float]) -> None:
         """Everything shown, from the controller's state."""
         self.image.setText(tr("画像: {name}").format(name=layer.name()) if layer is not None else
-                           tr("ファイルの画像を選ぶと補正できる"))
+                           tr("ファイルの画像を選ぶと補正可能"))
         if saved is not None:
             when = ""
             if saved.at:
@@ -469,12 +469,12 @@ class LayerFix(QObject):
         try:
             a, b = to_wgs.transform(start), to_wgs.transform(end)
         except Exception:  # noqa: BLE001 (QgsCsException)
-            self.warn(tr("地図の座標を経緯度に変換できない"))
+            self.warn(tr("地図の座標は経緯度に変換不可"))
             return
         placement = cached_placement(layer)
         pixel = placement.pixel(a.x(), a.y()) if placement is not None else None
         if pixel is None:
-            self.warn(tr("ドラッグを始めた所が画像の上にない"))
+            self.warn(tr("ドラッグを始めた所が画像の上になし"))
             return
         x, y = pixel
         if not (-0.05 * layer.width() <= x <= 1.05 * layer.width() and -0.05 * layer.height() <= y <= 1.05 * layer.height()):
@@ -629,7 +629,7 @@ class LayerFix(QObject):
                 return
             text = tr("{n} 件の記録を補正に合わせて移動").format(n=len(outcome.saved))
             if outcome.failed:
-                text += tr("・保存できず {n} 件（{why}）").format(n=outcome.failed, why=outcome.error)
+                text += tr("・保存不可 {n} 件（{why}）").format(n=outcome.failed, why=outcome.error)
             self.say(text)
 
         dock.do(tr("記録を補正に合わせる"), lambda b: b.move_many(moves), after)
@@ -702,7 +702,7 @@ class LayerFix(QObject):
                     look_text = tr("撮像方向（{src}）: {text}").format(src=tr("入力") if look.source == "typed" else tr("ファイル"),
                                                                  text=look.text())
                 else:
-                    look_text = tr("撮像方向がファイルから分からない。地形の補正には「撮像方向を入力」で入力"
+                    look_text = tr("撮像方向がファイルから不明。地形の補正には「撮像方向を入力」で入力"
                                    "（衛星の方角の初期値は{hint}）").format(hint=tr("画像の向きから {d}（{a:.0f}°）").format(
                                        d=compass(hint), a=hint) if hint is not None else tr("なし"))
             except geo_fix_io.GeoFixError as error:

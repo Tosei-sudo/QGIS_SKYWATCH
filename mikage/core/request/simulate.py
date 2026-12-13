@@ -330,7 +330,7 @@ SUMMARY = (
     ("撮像機会なし", lambda s: s.total("no_pass")),
     ("まとめて採用（ほかの依頼の撮像に同乗）", lambda s: s.total("merged")),
     ("繰り上げ", lambda s: s.total("raised")),
-    ("回数不足（1 日の回数に届かず）", lambda s: s.total("short")),
+    ("回数不足（1 日の回数に未達）", lambda s: s.total("short")),
     ("範囲の一部だけ（残りを翌日以降へ）", lambda s: s.total("partial")),
     ("欠測（毎回）", lambda s: s.total("lost")),
     ("期限切れ（期間内1回）", lambda s: s.total("expired")),

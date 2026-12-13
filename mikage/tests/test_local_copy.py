@@ -124,4 +124,4 @@ def test_a_rewrite_may_copy_or_never_copy_the_images_it_finds():
     assert never.local_copy is False and unsaid.local_copy is None
     assert prefix == PathMapping("\\\\nas\\img", "\\\\nas\\img")
     assert problems == ["pathMappings[3] の localCopy は true か false で指定",
-                        "pathMappings[4] の localCopy は pattern・to の読み替えにだけ書ける"]
+                        "pathMappings[4] の localCopy は pattern・to の読み替えにだけ書き込み可能"]

@@ -357,7 +357,7 @@ def test_only_the_selected_features_a_condition_and_a_geometry_of_another_kind(p
     d.add_input(source)
     d.set_target_layer(lines)
     plan = checked(d)
-    assert plan.count(ap.ADD) == 1 and plan.rows[0].reasons == ["形状がラインでない（マルチポイント）"]
+    assert plan.count(ap.ADD) == 1 and plan.rows[0].reasons == ["形状がライン以外（マルチポイント）"]
     source.selectByIds([1, 2])
     d.set_selected_only(0, True)
     d.condition.setText("\"kind\" = 1")

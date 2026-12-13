@@ -61,7 +61,7 @@ def _read(address: str, authcfg: Optional[str]) -> bytes:
         raise errors.Failed(code="E401", detail=path)
     size = os.path.getsize(path)
     if size > MAX_BYTES:
-        raise errors.Failed(f"ファイルが大きすぎる（{size // (1024 * 1024)} MB。サムネイルは {MAX_BYTES // (1024 * 1024)} MB まで）", code="E406")
+        raise errors.Failed(f"ファイルが過大（{size // (1024 * 1024)} MB。サムネイルは {MAX_BYTES // (1024 * 1024)} MB まで）", code="E406")
     with open(path, "rb") as f:
         return f.read()
 
@@ -73,14 +73,14 @@ def fetch(folder: str, address: str, authcfg: Optional[str] = None) -> str:
     if not image.loadFromData(data):
         head = data[:200].decode("utf-8", "replace").strip()
         said = "サーバーの答え: " + head[:80] if head.startswith(("{", "<")) else ""
-        raise errors.Failed("画像として読めない", code="E503", detail=said)
+        raise errors.Failed("画像として読み込み不可", code="E503", detail=said)
     if max(image.width(), image.height()) > MAX_SIDE:
         image = image.scaled(MAX_SIDE, MAX_SIDE, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
     os.makedirs(folder, exist_ok=True)
     path = cache_path(folder, address)
     temporary = path + ".part"
     if not image.save(temporary, "PNG"):
-        raise errors.FileFailed("サムネイルを保存できない", code="E402", detail=folder)
+        raise errors.FileFailed("サムネイルは保存不可", code="E402", detail=folder)
     os.replace(temporary, path)
     return path
 

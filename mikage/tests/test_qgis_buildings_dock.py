@@ -240,7 +240,7 @@ def test_a_click_the_map_menu_and_the_sight_dock_choose_a_building(plugin):
     # Far from the buildings in view: asked of the ledger, nothing there.
     dock.building_at(*sample._sight_at(3000, 3000))
     idle(dock)
-    assert "ここに建物はない" in dock.status.text()
+    assert "ここに建物なし" in dock.status.text()
     # 見通し's 「建物ドックで開く」: the building holding its point.
     sight = p.docks["SatObsSight"]
     assert sight.open_building is not None

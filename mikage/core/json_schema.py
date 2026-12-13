@@ -112,7 +112,7 @@ def validate(value: Any, schema: Any, root: Any = None, path: str = "$") -> list
             if name in props:
                 errors += validate(v, props[name], root, f"{path}.{name}")
             elif schema.get("additionalProperties") is False:
-                errors.append(f"{path}: 定義にない {name}")
+                errors.append(f"{path}: 定義になし {name}")
             elif isinstance(schema.get("additionalProperties"), dict):
                 errors += validate(v, schema["additionalProperties"], root, f"{path}.{name}")
     for sub in schema.get("allOf") or []:

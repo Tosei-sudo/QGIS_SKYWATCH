@@ -70,10 +70,10 @@ class FixedClasses:
         return list(self.fields) if self.fields is not None else None
 
     def save(self, taxa) -> None:
-        raise ValueError("判読の練習の間は分類を変更できない")
+        raise ValueError("判読の練習の間は分類は変更不可")
 
     def save_fields(self, fields) -> None:
-        raise ValueError("判読の練習の間は分類を変更できない")
+        raise ValueError("判読の練習の間は分類は変更不可")
 
 
 def marks_of(records: list, exercise: Exercise, before_things: set, image_id: Optional[str] = None) -> list[Mark]:
@@ -166,7 +166,7 @@ class ExerciseRun(QObject):
         """
         obs = self.obs
         if obs is None or self.catalog is None:
-            self.problem = "観測記録と画像カタログのドックは使用できない（担当に「観測記録」が必要）"
+            self.problem = "観測記録と画像カタログのドックは使用不可（担当に「観測記録」が必要）"
             return False
         if self._base is not None:
             self._begin()
@@ -246,7 +246,7 @@ class ExerciseRun(QObject):
             def missing() -> None:
                 if self._ended:
                     return
-                fail = lambda: self._fail(f"画像 {image_id} を画像カタログから開けない")  # noqa: E731
+                fail = lambda: self._fail(f"画像 {image_id} は画像カタログから表示不可")  # noqa: E731
                 if self.elsewhere is not None:
                     self.elsewhere(image_id, opened, fail)
                 else:
@@ -265,7 +265,7 @@ class ExerciseRun(QObject):
         name = os.path.splitext(os.path.basename(re.split(r"[?#]", source)[0].rstrip("/")))[0] or source
         layer = image_layer(path, name)
         if not layer.isValid():
-            self._fail(f"画像を開けない: {source}" + (f"（{path}）" if path != source else ""))
+            self._fail(f"画像の読み込みに失敗: {source}" + (f"（{path}）" if path != source else ""))
             return
         QgsProject.instance().addMapLayer(layer)
         self.layers.append(layer.id())

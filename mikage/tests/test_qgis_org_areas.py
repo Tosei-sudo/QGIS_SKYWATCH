@@ -183,7 +183,7 @@ def test_kinds_are_picked_from_the_settings(org, tmp_path):
     assert places.rows[1]["attributes"]["KIND_EN"] == "Port"
     # A 種類 not in the list: shown as such and kept when not changed.
     panel.choose("#3")
-    assert panel.kind.currentText() == "湾（設定にない）" and panel.kind.currentData() == "湾" and not panel.save_button.isEnabled()
+    assert panel.kind.currentText() == "湾（設定になし）" and panel.kind.currentData() == "湾" and not panel.save_button.isEnabled()
     panel.priority.setValue(10)
     panel.save()
     assert wait_for(lambda: not panel._saving and places.rows[2]["attributes"].get("PRIORITY") == 10)
@@ -404,7 +404,7 @@ def test_the_categories_dialog(org):
     d.tree.clearSelection()
     d.tree.topLevelItem(0).setSelected(True)
     d.delete(ask=False)
-    assert "地域があるカテゴリーは削除できない" in d.status.text() and len(categories.rows) == 3
+    assert "地域があるカテゴリーは削除不可" in d.status.text() and len(categories.rows) == 3
     d.tree.clearSelection()
     item = next(d.tree.topLevelItem(i) for i in range(d.tree.topLevelItemCount()) if d.tree.topLevelItem(i).text(1) == "AIR")
     item.setSelected(True)
@@ -475,7 +475,7 @@ def test_an_area_of_several_parts(org):
     panel.remove_part_button.setChecked(True)
     assert iface.canvas.mapTool() is panel.pick_tool
     panel._part_clicked(to_map.transform(QgsPointXY(139.0, 30.0)))
-    assert "部分がない" in panel.status.text() and panel.remove_part_button.isChecked()
+    assert "部分なし" in panel.status.text() and panel.remove_part_button.isChecked()
     panel._part_clicked(to_map.transform(QgsPointXY(139.82, 35.57)))
     assert panel.shape.text().startswith("頂点") and "残り 1 か所" in panel.status.text()
     assert not panel.remove_part_button.isChecked() and iface.canvas.mapTool() is not panel.pick_tool

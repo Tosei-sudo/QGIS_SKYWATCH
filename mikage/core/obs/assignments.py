@@ -159,7 +159,7 @@ def _types(client: EsriClient, source: EsriSource, token: Optional[str]) -> dict
     types = client.layer(source.url, token, refresh=True).field_types
     for role in ("imageId", "assignee"):
         if source.fields[role] not in types:
-            raise EsriError(f"分担の表に必要な項目がない（管理者に連絡: {source.fields[role]}）", code="E704")
+            raise EsriError(f"分担の表に必要な項目なし（管理者に連絡: {source.fields[role]}）", code="E704")
     return types
 
 

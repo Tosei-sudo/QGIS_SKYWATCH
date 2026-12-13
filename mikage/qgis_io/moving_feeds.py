@@ -371,7 +371,7 @@ class FeedConnection(QObject):
                     raise errors.Failed(code=_status_code(int(status)), detail=f"HTTP {int(status)}")
                 body = bytes(reply.readAll())
                 if len(body) > MAX_POLL:
-                    raise errors.Failed(f"サーバーの応答が大きすぎる（{round(len(body) / 1e6)} MB）", code="E106")
+                    raise errors.Failed(f"サーバーの応答が過大（{round(len(body) / 1e6)} MB）", code="E106")
                 try:
                     data = json.loads(body.decode("utf-8-sig"))
                 except (UnicodeDecodeError, ValueError):

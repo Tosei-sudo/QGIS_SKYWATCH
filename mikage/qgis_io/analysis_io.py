@@ -91,7 +91,7 @@ class LayerReader:
         if expression and expression.strip():
             e = QgsExpression(expression)
             if e.hasParserError():
-                raise AnalysisError(f"{table.name} の条件（QGIS の式）が読めない: {e.parserErrorString()}")
+                raise AnalysisError(f"{table.name} の条件（QGIS の式）が読み込み不可: {e.parserErrorString()}")
             self.request.setFilterExpression(expression)
             context = QgsExpressionContext()
             context.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
@@ -129,7 +129,7 @@ def prepare(tables: Sequence[Table], sql: str, conditions: dict, limit: int = DE
     by_name = {t.name: t for t in tables}
     used = referenced(sql, list(by_name))
     if not used:
-        raise AnalysisError("SQL に左の一覧の表が 1 つもない")
+        raise AnalysisError("SQL に左の一覧の表なし")
     shape = wants_shape(sql)
     out = []
     for name in used:
@@ -137,7 +137,7 @@ def prepare(tables: Sequence[Table], sql: str, conditions: dict, limit: int = DE
         if t.source == "layer":
             layer = project.mapLayer(t.layer_id)
             if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-                raise AnalysisError(f"{t.name} のレイヤー（{t.title}）がプロジェクトにない")
+                raise AnalysisError(f"{t.name} のレイヤー（{t.title}）がプロジェクトになし")
             out.append((t, LayerReader(t, layer, conditions.get(t.name, ""), shape, limit)))
         else:
             out.append((t, None))

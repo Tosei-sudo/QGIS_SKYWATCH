@@ -101,7 +101,7 @@ def test_smart_reaches_the_plugins_docks_only(plugin):
 def test_a_switch_redraws_the_coloured_notes_and_buttons():
     page = QWidget()
     layout = QVBoxLayout(page)
-    note = theme.tint(QLabel("保存できない"), "color: #b91c1c;")
+    note = theme.tint(QLabel("保存不可"), "color: #b91c1c;")
     state = theme.tint(QLabel("分担: 自分が担当中"), "color: #2e7d32;", badge=True)
     strip = theme.tint(QLabel("送信待ち"), "QLabel { background: #fef3c7; color: #92400e; padding: 3px; }")
     button = emphasize(QPushButton("記録（Enter）"), STRONG)

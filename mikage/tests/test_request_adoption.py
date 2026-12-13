@@ -157,13 +157,13 @@ def test_reading_csv_and_json_files():
             "R-0004,OK,,明日,,,,\n")
     answers, problems = read_answers(text.encode("cp932"), spec)
     assert [(a.line, a.key, a.answer) for a in answers] == [(2, "R-0001", ADOPTED), (3, "R-0002", REJECTED), (4, "", ADOPTED), (6, "R-0004", ADOPTED)]
-    assert problems == ["5 行目: 採否「要確認」が不明（列の読み替え map に 要確認=採用 のように書く）", "6 行目: 撮像予定「明日」を日時として読めない"]
+    assert problems == ["5 行目: 採否「要確認」が不明（列の読み替え map に 要確認=採用 のように書く）", "6 行目: 撮像予定「明日」は日時として読み込み不可"]
     assert answers[0].planned_at == datetime(2026, 11, 8, 10, 30, tzinfo=JST).timestamp() * 1000 and answers[0].external_id == "T-1"
     assert answers[1].reason == "雲" and answers[2].name == "定常 横須賀" and answers[2].rings == [[[139.6, 35.2], [139.7, 35.2], [139.7, 35.3], [139.6, 35.2]]]
     # A BOM (Excel's UTF-8) and names with other case are read.
     answers, problems = read_answers("﻿req,STATUS\nR-1,ok\n".encode("utf-8"), result_file_of({"columns": [{"key": "REQ", "target": "id"}, {"key": "status", "target": "result"}]}, "x", []))
     assert [(a.key, a.answer) for a in answers] == [("R-1", ADOPTED)] and problems == []
-    assert read_answers("依頼".encode("cp932"), result_file_of({"columns": [{"key": "K", "target": "id"}]}, "x", []))[1] == ["文字コード utf-8 で読めない"]
+    assert read_answers("依頼".encode("cp932"), result_file_of({"columns": [{"key": "K", "target": "id"}]}, "x", []))[1] == ["文字コード utf-8 で読み込み不可"]
 
     spec = result_file_of({"format": "json", "records": "result.tasks", "sizeKm": 20, "columns": [
         {"key": "request.id", "target": "id"}, {"key": "accepted", "target": "result", "map": {"true": "採用", "false": "不採用"}},
@@ -178,8 +178,8 @@ def test_reading_csv_and_json_files():
     w, s = answers[2].rings[0][0]
     e, n = answers[2].rings[0][2]
     assert round(n - s, 3) == round(20 / 110.574, 3) and w < 139.7 < e
-    assert read_answers(b"{}", spec)[1] == ["result.tasks が配列でない"]
-    assert read_answers(b"[", spec)[1][0].startswith("JSON として読めない")
+    assert read_answers(b"{}", spec)[1] == ["result.tasks が配列以外"]
+    assert read_answers(b"[", spec)[1][0].startswith("JSON として読み込み不可")
 
 
 def test_a_file_answers_the_day_of_one_system():

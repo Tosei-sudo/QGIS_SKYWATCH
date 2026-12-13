@@ -95,7 +95,7 @@ def test_the_rules_of_the_openers_teams_join_a_take_by_themselves(plugin, monkey
     # A rule's join is not taken apart; a join by hand of some of its scenes wins over it.
     dock.choose([rows["T-2"]])
     dock.unjoin_chosen()
-    assert "結合ルール「テイク」でまとめた画像で、解けない" in dock.status.text() and keeper.of("T-2") is not None
+    assert "結合ルール「テイク」でまとめた画像のため、解除不可" in dock.status.text() and keeper.of("T-2") is not None
     QgsProject.instance().removeAllMapLayers()
     monkeypatch.setattr("mikage.ui.catalog_parts.joining.ask_join", lambda records, joined, where, files, parent: records)
     monkeypatch.setattr(dock, "_move_records", lambda join, scenes, then: then())
@@ -128,7 +128,7 @@ def test_a_team_without_rules_joins_by_hand_only_and_an_unreadable_rules_table_o
     del fake.layers[RULES]
     keeper.forget_rules()
     assert dock.open_records([r for r in dock.records if r.id == "T-2"]) == []
-    assert wait_for(lambda: "結合画像の表を読めないので開かない" in dock.status.text())
+    assert wait_for(lambda: "結合画像の表は読み込み不可のため開かない" in dock.status.text())
     assert not joined_layers() and not [l for l in QgsProject.instance().mapLayers().values() if l.customProperty(IMAGE_ID) == "T-2"]
 
 

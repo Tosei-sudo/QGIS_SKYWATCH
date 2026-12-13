@@ -75,10 +75,10 @@ def bearing_up(orientation: str, d: Directions) -> tuple[Optional[float], str]:
         return None, ""
     if orientation == "flight":
         if d.heading is None:
-            return None, "進行方向がわからない（画像のメタデータ・観測の向き・画像の行の向きのどれもなし）"
+            return None, "進行方向が不明（画像のメタデータ・観測の向き・画像の行の向きのどれもなし）"
         return d.heading % 360, SOURCES.get(d.heading_from, d.heading_from)
     if d.toward is None:
-        return None, "衛星の方位がわからない（カタログの方位角・画像のメタデータになし）"
+        return None, "衛星の方位が不明（カタログの方位角・画像のメタデータになし）"
     if d.off_nadir is not None and abs(d.off_nadir) < NEAR_NADIR:
         return None, f"ほぼ真下から撮った画像（オフナディア {abs(d.off_nadir):.1f}°）"
     up = d.toward if orientation == "satellite" else d.toward + 180

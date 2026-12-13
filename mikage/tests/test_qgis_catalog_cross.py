@@ -153,7 +153,7 @@ def test_a_catalog_without_an_attribute_a_condition_needs_is_left_out(plugin, tm
     dock.registered_from.setText("2026-11-01")
     search(dock)
     assert dock.records == [] and dock.status.text().splitlines() == [
-        "検索できるカタログなし", "画像あり: 登録日時の属性がないため対象外", "台帳: 登録日時の属性がないため対象外",
+        "検索可能なカタログなし", "画像あり: 登録日時の属性がないため対象外", "台帳: 登録日時の属性がないため対象外",
         "レーダー: 登録日時の属性がないため対象外"]
 
 

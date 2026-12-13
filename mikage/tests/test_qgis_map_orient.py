@@ -247,7 +247,7 @@ def test_without_their_files_the_flight_and_why_not(without_files, plugin):  # n
     assert z.azimuth is None
     dock.record_without_files([z])
     assert canvas.rotation() == 0 and canvas.mapSettings().destinationCrs() == WGS84
-    assert dock.status.text().split("\n")[1].startswith("地図: 北が上のまま（衛星の方位がわからない"), dock.status.text()
+    assert dock.status.text().split("\n")[1].startswith("地図: 北が上のまま（衛星の方位が不明"), dock.status.text()
     # 北が上 chosen: nothing said, nothing changed.
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
     dock.record_without_files([records["A"]])
@@ -271,7 +271,7 @@ def test_the_satellite_up_the_flight_and_why_not(opened):
     QgsProject.instance().removeMapLayer(a.id())
     assert canvas.rotation() == 0 and canvas.mapSettings().destinationCrs() == WGS84
     [a] = dock.open_records([records["A"]])
-    assert canvas.rotation() == 0 and "進行方向がわからない" in dock.status.text()
+    assert canvas.rotation() == 0 and "進行方向が不明" in dock.status.text()
     # Optical from nearly straight down (off-nadir 1°): north up, said why.
     dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
     QgsProject.instance().removeMapLayer(a.id())
@@ -399,7 +399,7 @@ def test_the_enhance_docks_buttons_turn_the_map_for_its_image(opened, plugin):  
     # 進: not known for this image: the map left as it is, said why.
     row.buttons["flight"].click()
     assert abs(screen_way(canvas, 139.7, 35.6, 100)) < 0.2
-    assert row.note.text().startswith("回さなかった: 進行方向がわからない")
+    assert row.note.text().startswith("回さなかった: 進行方向が不明")
     assert [w for w, b in row.buttons.items() if b.isChecked()] == ["satellite"]
     # Turned by hand: no button down, nothing said.
     canvas.setRotation(33)
@@ -518,7 +518,7 @@ def test_the_toolbar_of_its_own_turns_the_map_and_switches_the_correction_and_dr
     # Not known: the map as it is, said in the message bar (the dock may be closed).
     bar.actions["flight"].trigger()
     assert [w for w, x in bar.actions.items() if x.isChecked()] == ["satellite"]
-    assert "進行方向がわからない" in iface.messageBar().currentItem().text()
+    assert "進行方向が不明" in iface.messageBar().currentItem().text()
     # DRA on: the correction too (DRA is a step of it), drawn on the image.
     assert not bar.enhance_box.isChecked() and not bar.dra_box.isChecked()
     bar.dra_box.click()

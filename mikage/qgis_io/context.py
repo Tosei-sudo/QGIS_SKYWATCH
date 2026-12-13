@@ -154,7 +154,7 @@ class PluginContext(QObject):
                     self.config = training_io.shown(config, source)
                     # (The reason's エラーコード at the end, core/errors.py.)
                     self.problems = [errors.tagged(f"設定ファイルの取得に失敗: {errors.untagged(message)}。前回{f'（{when}）' if when else ''}"
-                                                   "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用できない場合あり）",
+                                                   "読めた設定で動作中（トークンは控えていないため、認証設定を選んでいないサービスは使用不可の場合あり）",
                                                    errors.code_of(message)), *problems]
                 else:
                     self.config, self.problems = PluginConfig(), [f"設定ファイルの取得に失敗: {message}"]
@@ -260,7 +260,7 @@ class PluginContext(QObject):
         try:
             return load_outages(client or self.esri(), source, None, cancelled), ""
         except Exception as error:  # noqa: BLE001 (the calculation goes on with those known, said so)
-            return list(self._outages), f"衛星の障害情報を読めず、前に読んだ {len(self._outages)} 件で計算（{error}）"
+            return list(self._outages), f"衛星の障害情報は読み込み不可、前に読んだ {len(self._outages)} 件で計算（{error}）"
 
     def known_outages(self) -> list[Outage]:
         """The outages last read (for the main thread, which does not wait for the table)."""

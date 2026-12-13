@@ -264,9 +264,9 @@ class InterestsDock(PluginDock):
         s = self.settings
         user = self.book.user()
         if s is None:
-            self.note.setText(self.tr("関心地域・地点は使用できない（管理者に連絡: interests）［E703］"))
+            self.note.setText(self.tr("関心地域・地点は使用不可（管理者に連絡: interests）［E703］"))
         elif not user:
-            self.note.setText(self.tr("利用者名が不明なため使用できない（管理者に連絡: editTracking.user）［E205］"))
+            self.note.setText(self.tr("利用者名が不明なため使用不可（管理者に連絡: editTracking.user）［E205］"))
         else:
             self.note.setText(self.tr("{user} さんの関心地域・地点（共有の保存先に保存。どの PC でも同じ）").format(user=user))
         self.note.setVisible(True)
@@ -493,7 +493,7 @@ class InterestsDock(PluginDock):
             self.name.setFocus()
             return
         if not d.has_shape:
-            self.say(self.tr("形がない（「形を描き直す」で地図に）"))
+            self.say(self.tr("形なし（「形を描き直す」で地図に）"))
             return
         self._saving = True
         self.say(self.tr("保存中…"))
@@ -620,11 +620,11 @@ class InterestsDock(PluginDock):
         edge = self._wgs().transform(point.x() + self.canvas.mapUnitsPerPixel() * 8, point.y())
         index = part_at(d.rings, p.x(), p.y(), abs(edge.x() - p.x()) + abs(edge.y() - p.y()))
         if index is None:
-            self.say(self.tr("そこには部分がない。消す部分の中をクリック"))
+            self.say(self.tr("そこには部分なし。消す部分の中をクリック"))
             return
         if len(polygons_of(d.rings)) < 2:
             self._use_tool(None)
-            self.say(self.tr("最後の部分は消せない（形を変えるときは「形を描き直す」）"))
+            self.say(self.tr("最後の部分は削除不可（形を変えるときは「形を描き直す」）"))
             return
         self.draft = replace(d, rings=without_part(d.rings, index))
         self._show_shape()
@@ -647,7 +647,7 @@ class InterestsDock(PluginDock):
         taken = [(f, shape_of(f.geometry(), transform)) for f in layer.getSelectedFeatures()]
         taken = [(f, shape) for f, shape in taken if shape is not None]
         if not taken:
-            self.say(self.tr("選んだ地物に形がない"))
+            self.say(self.tr("選んだ地物に形なし"))
             return
         kinds = self.settings.kinds
         areas = [(f, shape) for f, shape in taken if shape.polygons]
@@ -661,7 +661,7 @@ class InterestsDock(PluginDock):
             vertex = points[0][1].vertices[0]
             item = new_interest(POINT, self.settings, x=vertex[0], y=vertex[1])
         else:
-            self.say(self.tr("点（地点）か面（地域）の地物を選ぶ（線は使用できない）"))
+            self.say(self.tr("点（地点）か面（地域）の地物を選ぶ（線は使用不可）"))
             return
         names = [str(f[n]) for f, _s in used for n in ("name", "NAME", "名前", "名称") if n in f.fields().names() and f[n]]
         item.name = names[0] if names else ""
@@ -682,7 +682,7 @@ class InterestsDock(PluginDock):
         if not chosen:
             return
         names = "、".join(i.name for i in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
-        if confirm and not ask_no(self, self.tr("関心地域・地点の削除"), self.tr("{names} を削除（復元できない）").format(names=names), yes=self.tr("削除")):
+        if confirm and not ask_no(self, self.tr("関心地域・地点の削除"), self.tr("{names} を削除（復元不可）").format(names=names), yes=self.tr("削除")):
             return
         self._saving = True
         self.say(self.tr("削除中…"))

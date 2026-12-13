@@ -182,7 +182,7 @@ def kinds_of(value: Any, at: str, problems: list[str]) -> tuple[AreaKind, ...]:
         elif is_record(v):
             for k in v:
                 if k not in ("name", "en"):
-                    problems.append(f"{here}.{k} は使用できないキー（name・en）")
+                    problems.append(f"{here}.{k} は使用不可のキー（name・en）")
             name, en = v.get("name"), v.get("en", "")
             if en is None:
                 en = ""
@@ -218,7 +218,7 @@ def named_area_settings_of(value: Any, problems: list[str]) -> Optional[NamedAre
         return None
     for k in value:
         if k not in _KEYS and k != "token":  # (a token: said once for the whole file, config.token_problem)
-            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(_KEYS)}）")
     areas = esri_source_of({k: v for k, v in value.items() if k in ("url", "fields", "where")}, at,
                            DEFAULT_PLACE_FIELDS, problems)
     if areas is None:
@@ -391,9 +391,9 @@ ORG_ROLES = ("use", "kana", "alias", "country", "category", "parent", "ownerGrou
 def _layer(client: EsriClient, source: EsriSource, token: Optional[str]):
     info = client.layer(source.url, token, refresh=True)
     if info.geometry_type != "esriGeometryPolygon":
-        raise EsriError(f"地名のレイヤーがポリゴンのレイヤーでない（管理者に連絡: {info.geometry_type or '形状なし'}）", code="E705")
+        raise EsriError(f"地名のレイヤーがポリゴンのレイヤー以外（管理者に連絡: {info.geometry_type or '形状なし'}）", code="E705")
     if source.fields["name"] not in info.field_types:
-        raise EsriError(f"地名のレイヤーに必要な項目がない（管理者に連絡: {source.fields['name']}）", code="E704")
+        raise EsriError(f"地名のレイヤーに必要な項目なし（管理者に連絡: {source.fields['name']}）", code="E704")
     return info
 
 
@@ -575,13 +575,13 @@ def check_area(area: OrgArea, others: Iterable[OrgArea], settings: Optional[Name
     if area.oid is None and not area.has_shape:
         problems.append("形が必要（地図に描くか、選択した地物から）")
     if area.id and not re.fullmatch(r"[^'\"\s]{1,255}", area.id):
-        problems.append("管理番号に空白や引用符は使用できない")
+        problems.append("管理番号に空白や引用符は使用不可")
     if area.id:
         same = [o for o in others if o.id.casefold() == area.id.casefold() and (area.oid is None or o.oid != area.oid)]
         if same:
             problems.append(f"管理番号「{same[0].id}」は「{same[0].name}」が使用中")
     if area.parent and area.id and area.parent.casefold() == area.id.casefold():
-        problems.append("上位の地域に自分自身は選べない")
+        problems.append("上位の地域に自分自身は選択不可")
     if area.priority is not None and not PRIORITY_MIN <= area.priority <= PRIORITY_MAX:
         problems.append(f"重要度は {PRIORITY_MIN}〜{PRIORITY_MAX}")
     return problems
@@ -712,7 +712,7 @@ def save_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, to
     """
     source = settings.areas
     if "id" not in source.fields:
-        raise EsriError("地名のレイヤーの管理番号の役割（id）がない（管理者に連絡: namedAreas.fields.id）", code="E704")
+        raise EsriError("地名のレイヤーの管理番号の役割（id）なし（管理者に連絡: namedAreas.fields.id）", code="E704")
     info = _layer(client, source, token)
     types, oid_field = info.field_types, info.object_id_field
     problems = check_area(area, same_id(client, source, area.id, token) if area.id.strip() else [], settings)
@@ -778,7 +778,7 @@ def number_area(client: EsriClient, settings: NamedAreaSettings, area: OrgArea, 
         same = sorted(o for o, i in ids_in_use(client, source, token) if i.casefold() == new.casefold())
         if not same or same[0] == area.oid:
             return replace(area, id=new)
-    raise EsriError(code="E305", detail="管理番号を付けられない（ほかの PC と同時に付番が続いた）。少し待って保存し直す")
+    raise EsriError(code="E305", detail="管理番号の付与に失敗（ほかの PC と同時に付番が続いた）。少し待って保存し直す")
 
 
 def number_blanks(client: EsriClient, settings: NamedAreaSettings, token: Optional[str] = None,
@@ -790,7 +790,7 @@ def number_blanks(client: EsriClient, settings: NamedAreaSettings, token: Option
     source = settings.areas
     info = _layer(client, source, token)
     if source.fields["id"] not in info.field_types:
-        raise EsriError(f"地名のレイヤーに管理番号の項目がない（管理者に連絡: {source.fields['id']}）", code="E704")
+        raise EsriError(f"地名のレイヤーに管理番号の項目なし（管理者に連絡: {source.fields['id']}）", code="E704")
     taken = ids_in_use(client, source, token)
     blank = sorted(o for o, i in taken if not i)
     number = next_number(settings, (i for _o, i in taken))
@@ -835,7 +835,7 @@ def align_kind_en(client: EsriClient, settings: NamedAreaSettings, token: Option
         return 0, []
     for role in ("kind", "kindEn"):
         if role not in f or f[role] not in info.field_types:
-            raise EsriError(f"地名のレイヤーに{'種類' if role == 'kind' else '種類（英語）'}の項目がない（管理者に連絡: "
+            raise EsriError(f"地名のレイヤーに{'種類' if role == 'kind' else '種類（英語）'}の項目なし（管理者に連絡: "
                             f"namedAreas.fields.{role}）", code="E704")
     oid_field = info.object_id_field
     rows = client.query_all(source.url, source.where or "1=1", token, out_fields=f"{oid_field},{f['kind']},{f['kindEn']}",
@@ -987,7 +987,7 @@ def load_categories(client: EsriClient, source: EsriSource, token: Optional[str]
                     cancelled: Optional[Callable[[], bool]] = None) -> list[AreaCategory]:
     info = client.layer(source.url, token, refresh=True)
     if source.fields["id"] not in info.field_types:
-        raise EsriError(f"カテゴリーの表に必要な項目がない（管理者に連絡: {source.fields['id']}）", code="E704")
+        raise EsriError(f"カテゴリーの表に必要な項目なし（管理者に連絡: {source.fields['id']}）", code="E704")
     rows = client.query_all(source.url, source.where or "1=1", token, geometry=False, limit=10_000, cancelled=cancelled)
     out = [c for c in (category_of(r.get("attributes") or {}, source.fields, info.object_id_field) for r in rows) if c is not None]
     return sorted(out, key=category_sort_key)
@@ -1050,9 +1050,9 @@ def check_category(c: AreaCategory, categories: Sequence[AreaCategory], original
         problems.append(f"ID「{c.id.strip()}」は使用中")
     if c.parent:
         if c.parent.casefold() == c.id.strip().casefold():
-            problems.append("上位に自分自身は選べない")
+            problems.append("上位に自分自身は選択不可")
         elif original is not None and c.parent.casefold() in descendants(categories, original.id):
-            problems.append("上位に自分の下のカテゴリーは選べない")
+            problems.append("上位に自分の下のカテゴリーは選択不可")
     if c.color and not is_color(c.color):
         problems.append("色は #rrggbb で指定")
     return problems
@@ -1144,7 +1144,7 @@ def delete_categories(client: EsriClient, source: EsriSource, categories: Sequen
     free = [c for c in categories if not counts.get(c.id.casefold())]
     for c in categories:
         if counts.get(c.id.casefold()):
-            problems.append(f"{c.name}: 地域が {counts[c.id.casefold()]} 件あるので削除できない（使わないなら「有効」を外す）")
+            problems.append(f"{c.name}: 地域が {counts[c.id.casefold()]} 件あるので削除不可（使わないなら「有効」を外す）")
     oids = [c.oid for c in free if c.oid is not None]
     if oids:
         results = client.delete_features(source.url, oids, token)

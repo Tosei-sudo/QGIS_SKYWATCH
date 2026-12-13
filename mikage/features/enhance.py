@@ -89,7 +89,7 @@ class Enhance(Feature):
         """SAR シミュレーション's dock when the user's role has it (else said and None)."""
         dock = self.docks.get("SatObsSarSim")
         if dock is None or not self.host.allows(tr("SAR シミュレーション")):
-            self.iface.messageBar().pushWarning(tr("SAR シミュレーション"), tr("担当に SAR シミュレーションがない"))
+            self.iface.messageBar().pushWarning(tr("SAR シミュレーション"), tr("担当に SAR シミュレーションなし"))
             return None
         return dock
 

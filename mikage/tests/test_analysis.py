@@ -66,7 +66,7 @@ def test_only_reading_statements_run():
             db.run(sql)
     with pytest.raises(AnalysisError, match="1 つ"):
         db.run("SELECT 1; SELECT 2")
-    with pytest.raises(AnalysisError, match="表がない: U"):
+    with pytest.raises(AnalysisError, match="表なし: U"):
         db.run("SELECT * FROM U")
     with pytest.raises(AnalysisError, match=":v"):
         db.run("SELECT * FROM T WHERE A = :v")

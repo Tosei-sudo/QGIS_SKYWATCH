@@ -51,7 +51,7 @@ def ask_upload(parent: Optional[QWidget], work: OfflineWork, back: bool) -> str:
     head = (tr("接続が回復。") if back else tr("オフライン中の作業がまだ送信待ち。"))
     box.setText(head + tr("送信待ちの変更を送信"))
     box.setInformativeText(counts_text(work) + "\n\n" + tr(
-        "送信: 送信待ちの変更を保存（他の人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元できない）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信できる"))
+        "送信: 送信待ちの変更を保存（他の人が先に変更した観測記録は「要確認」として残る）\n破棄: 送らずに消去（復元不可）\n後で: このまま残し、ステータスバーの「送信待ち」からいつでも送信可能"))
     upload = box.addButton(tr("送信"), QMessageBox.ButtonRole.AcceptRole)
     discard = box.addButton(tr("破棄"), QMessageBox.ButtonRole.DestructiveRole)
     box.addButton(tr("あとで"), QMessageBox.ButtonRole.RejectRole)
@@ -62,7 +62,7 @@ def ask_upload(parent: Optional[QWidget], work: OfflineWork, back: bool) -> str:
 
 
 def ask_discard(parent: Optional[QWidget], work: OfflineWork) -> bool:
-    return ask_no(parent, tr("送信待ちの破棄"), tr("次の送信待ちをすべて送らずに破棄（復元できない）") + "\n\n" + counts_text(work),
+    return ask_no(parent, tr("送信待ちの破棄"), tr("次の送信待ちをすべて送らずに破棄（復元不可）") + "\n\n" + counts_text(work),
                   yes=tr("破棄"))
 
 
@@ -76,7 +76,7 @@ def slow_text(slowness) -> str:
 
 def slow_tip() -> str:
     return tr("サーバーの返事に時間がかかっている（つながってはいる。オフラインには切り替えない）。"
-              "\n観測記録は確定するとすぐ「送信中」（水色）で表示し、裏で送る。そのまま作業を続けられる")
+              "\n観測記録は確定するとすぐ「送信中」（水色）で表示し、裏で送る。そのまま作業を継続可能")
 
 #: After a server comes back with nothing to send, the docks read again within this (ms), at a moment of
 #: each PC's own: everyone's PC sees it back within the same probe, and all reading at once slowed it again.

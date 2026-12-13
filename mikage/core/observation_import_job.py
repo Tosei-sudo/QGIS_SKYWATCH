@@ -83,7 +83,7 @@ def import_observations(data: Any, config: Any = "", save: bool = True, *, store
     else:
         settings = read_settings(argparse.Namespace(config=config or "", editor=editor), context, log, USER_AGENT)
         if settings is None:
-            raise UsageError(f"設定ファイルを読めない（{config}）")
+            raise UsageError(f"設定ファイルは読み込み不可（{config}）")
     entry = store_config(settings, store)
     if client is None:
         if user and password:
@@ -160,9 +160,9 @@ def run(args: argparse.Namespace, folder: str) -> int:
     if bool(args.file) == bool(args.inbox):
         raise UsageError("--file か --inbox のどちらか 1 つを指定")
     if args.inbox and not os.path.isdir(args.inbox):
-        raise UsageError(f"受け口のフォルダがない（{args.inbox}）")
+        raise UsageError(f"受け口のフォルダなし（{args.inbox}）")
     if args.file and not os.path.isfile(args.file):
-        raise UsageError(f"ファイルがない（{args.file}）")
+        raise UsageError(f"ファイルなし（{args.file}）")
     context = ssl.create_default_context(cafile=args.ca_file) if args.ca_file else None
     config = read_settings(args, context, log, USER_AGENT)
     if config is None:
@@ -180,7 +180,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
             try:
                 write_result(result_path(args.file), result)
             except OSError as error:
-                log.info(f"注意: 結果のファイルを書けない（{error.strerror or error}）")
+                log.info(f"注意: 結果のファイルは書き込み不可（{error.strerror or error}）")
             code = _code(result)
         else:
             files, young = inbox_files(args.inbox)
@@ -215,7 +215,7 @@ def _write_beside(path: str, result: ei.ImportResult) -> None:
     try:
         write_result(result_path(path), result)
     except OSError as error:
-        log.info(f"注意: 結果のファイルを書けない（{error.strerror or error}）")
+        log.info(f"注意: 結果のファイルは書き込み不可（{error.strerror or error}）")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -225,7 +225,7 @@ def parser() -> argparse.ArgumentParser:
                     "（QGIS なし）。Windows のタスクスケジューラなどから --inbox で定期的に実行する。")
     p.add_argument("--file", default="", metavar="JSON", help="取り込むファイル 1 つ。結果は横に 〈名前〉.result.json")
     p.add_argument("--inbox", default="", metavar="フォルダ",
-                   help=f"受け口のフォルダ。中の *.json を名前の順に取り込み、済んだものは {DONE_FOLDER}、読めないものは {ERROR_FOLDER} へ移す"
+                   help=f"受け口のフォルダ。中の *.json を名前の順に取り込み、済んだものは {DONE_FOLDER}、読み込み不可のものは {ERROR_FOLDER} へ移す"
                         "（結果はその横に 〈名前〉.result.json）。サーバーに届かなかったファイルは残して次の回")
     p.add_argument("--store", default="", metavar="ラベル", help="保存先（observationStores の label）。省略時は最初の保存先")
     p.add_argument("--dry-run", action="store_true", help="書かずに判定だけ（試行）。--inbox のファイルは移さない")

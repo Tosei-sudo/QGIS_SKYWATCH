@@ -260,7 +260,7 @@ def _table(client: EsriClient, url: str, fields: dict, token: Optional[str]):
     """The table's description (read again); EsriError (E704) without the name's attribute."""
     info = client.layer(url, token, refresh=True)
     if fields["name"] not in set(info.field_types):
-        raise EsriError(f"チームの表に必要な項目がない（管理者に連絡: {fields['name']}）", code="E704")
+        raise EsriError(f"チームの表に必要な項目なし（管理者に連絡: {fields['name']}）", code="E704")
     return info
 
 
@@ -636,13 +636,13 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
         if other is not None:
             problems.append(f"同じ名前のチーム「{other.name}」がある（大文字・小文字と前後の空白は区別しない）")
     if len(members_text(g.users)) > MEMBERS_MAX:
-        problems.append(f"メンバーが長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
+        problems.append(f"メンバーの長さが上限超過（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     if len(g.note) > NOTE_MAX:
         problems.append(f"メモは {NOTE_MAX} 文字まで")
     if len(g.portal_group.strip()) > PORTAL_GROUP_MAX or len(g.coordinator_group.strip()) > PORTAL_GROUP_MAX:
         problems.append(f"ポータルのグループの ID は {PORTAL_GROUP_MAX} 文字まで")
     if len(members_text(g.coordinators)) > MEMBERS_MAX:
-        problems.append(f"まとめ役が長すぎる（カンマ区切りで {MEMBERS_MAX} 文字まで）")
+        problems.append(f"まとめ役の長さが上限超過（カンマ区切りで {MEMBERS_MAX} 文字まで）")
     parent = g.parent.strip()
     if parent:
         # The group as it is in the table (its old name: the groups under it are found by that).
@@ -650,11 +650,11 @@ def check_group(g: RequestGroup, groups: Sequence[RequestGroup]) -> list[str]:
         others = [o for o in groups if not _is(o, g)]
         under = below(groups, before.name) if before is not None else []
         if same(parent, name) or (before is not None and same(parent, before.name)):
-            problems.append("自分自身を親チームにはできない")
+            problems.append("自分自身は親チームに設定不可")
         elif any(same(parent, u) for u in under):
-            problems.append(f"配下のチーム「{parent}」を親チームにはできない（輪になる）")
+            problems.append(f"配下のチーム「{parent}」は親チームに設定不可（輪になる）")
         elif find(others, parent) is None:
-            problems.append(f"親チーム「{parent}」が一覧にない")
+            problems.append(f"親チーム「{parent}」が一覧になし")
     return problems
 
 
@@ -714,7 +714,7 @@ def save_group(client: EsriClient, url: str, fields: dict, g: RequestGroup, toke
                                                             ("doubleCheck", g.double_check))
                if value and fields.get(role) not in info.field_types]
     if missing:
-        raise ValueError(f"チームの表に項目がない（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
+        raise ValueError(f"チームの表に項目なし（管理者に連絡: {', '.join(missing)}。create_tables.py をもう一度実行）")
     problems = check_group(g, now)
     if problems:
         raise ValueError("、".join(problems))
@@ -793,7 +793,7 @@ def save_orders(client: EsriClient, url: str, fields: dict, groups: Sequence[Req
     info = _table(client, url, fields, token)
     name = fields.get("order")
     if not name or name not in info.field_types:
-        return 0, [f"表示順の項目がない（管理者に連絡: {name}）"]
+        return 0, [f"表示順の項目なし（管理者に連絡: {name}）"]
     todo = [g for g in groups if g.object_ids]
     problems = [f"{g.name}: 未保存" for g in groups if not g.object_ids]
     if not todo:
@@ -934,10 +934,10 @@ def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[
     try:
         have = set(client.layer(store.groups, None, refresh=True).field_types)
         if not name or name not in have:
-            return DoubleCheck(note=f"チームの表に {name or 'DOUBLE_CHECK'} がない（全員を確認に回す）")
+            return DoubleCheck(note=f"チームの表に {name or 'DOUBLE_CHECK'} なし（全員を確認に回す）")
         teams = load_groups(client, store.groups, store.group_fields, None, cancelled)
     except Exception as error:  # noqa: BLE001 (the safe side: reviewed)
-        return DoubleCheck(note=f"チームの表を読めない（全員を確認に回す）: {error}")
+        return DoubleCheck(note=f"チームの表は読み込み不可（全員を確認に回す）: {error}")
     primaries: dict = {}
     note = ""
     if users is not None:
@@ -946,7 +946,7 @@ def double_check_of(client: Any, request_stores: Sequence[Any], is_me: Callable[
         try:
             primaries = load_primary_teams(client, users, None, cancelled)
         except Exception as error:  # noqa: BLE001 (any of their teams: as without a 主たるチーム)
-            note = f"利用者の表を読めない（所属するチームのどれかで判定）: {error}"
+            note = f"利用者の表は読み込み不可（所属するチームのどれかで判定）: {error}"
     portal = portal_groups.portal_of(store.groups)
     return DoubleCheck(teams=tuple(teams), is_me=is_me, portal_known=portal is None or portal_groups.read_at(portal) is not None,
                        note=note, primaries=primaries, me=me, own=own)

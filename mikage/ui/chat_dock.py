@@ -220,7 +220,7 @@ class ImagesCard(QFrame):
             each = []
             for p in found.parts:
                 if p.problem:
-                    each.append(self.tr("{c} は探せない（{m}）").format(c=p.label, m=p.problem))
+                    each.append(self.tr("{c} は検索不可（{m}）").format(c=p.label, m=p.problem))
                 elif p.total is not None and p.total > len(p.records):
                     each.append(self.tr("{c} {t:,} 枚").format(c=p.label, t=p.total))
                 else:
@@ -254,7 +254,7 @@ class ImagesCard(QFrame):
                 self.open_buttons.append(b)
             grid.setColumnStretch(len(texts) - 1, 1)
             lay.addLayout(grid)
-            more = self.tr("番号で「2枚目を開いて」「いちばん新しいのを開いて」とも書ける")
+            more = self.tr("番号で「2枚目を開いて」「いちばん新しいのを開いて」とも書き込み可能")
             if n > SHOWN_IMAGES:
                 more = self.tr("新しい {k} 枚を表示（他は「カタログで表示」で）。").format(k=SHOWN_IMAGES) + more
             hint = QLabel(more)
@@ -341,7 +341,7 @@ class ChatDock(PluginDock):
         self.field.setPlaceholderText(self.tr("例: 先月の舞鶴の記録は何件？ / 呉の今週のSAR画像ある？ / Aシステムの明日の計画ファイルを出力"))
         self.field.setToolTip(plain_tip(self.tr(
             "質問か、したいことを書いて Enter。質問は表から答える（続けて「では先々月は？」）。操作はカードが出て、ボタンを押すまで何もしない。"
-            "答えの画像・記録は「2枚目を開いて」のように開ける（「新しい会話」で前の質問と一覧を忘れる）")))
+            "答えの画像・記録は「2枚目を開いて」のように開く操作も可能（「新しい会話」で前の質問と一覧を忘れる）")))
         self.field.returnPressed.connect(lambda: self.send())
         row.addWidget(self.field, 1)
         self.send_button = QPushButton(self.tr("送信"))
@@ -386,7 +386,7 @@ class ChatDock(PluginDock):
         self.field.setEnabled(on)
         self._update_buttons()
         if not on:
-            self.say(self.tr("使用できない: 生成 AI のモデルがないか（管理者に連絡: textAssist.tasks.chat）、個人の設定で生成 AI の機能を使わない"))
+            self.say(self.tr("使用不可: 生成 AI のモデルがないか（管理者に連絡: textAssist.tasks.chat）、個人の設定で生成 AI の機能を使わない"))
         elif not self.busy:
             self.say("")
 
@@ -542,7 +542,7 @@ class ChatDock(PluginDock):
             if op is not None:
                 self._stop()
                 self._operation(text, ops, self._read(op, text, "model"), seconds,
-                                self.tr("表からは答えられないため、操作として読んだ") if question else "")
+                                self.tr("表からは回答不可のため、操作として読んだ") if question else "")
                 return
             if refused is not None:
                 self._answered(refused)
@@ -561,7 +561,7 @@ class ChatDock(PluginDock):
                 return
             self._stop()
             if message != "取消":
-                self._operation(text, ops, None, problem=self.tr("生成 AI で読めない: {m}（下で選べば、文から値を読む）").format(m=message))
+                self._operation(text, ops, None, problem=self.tr("生成 AI で読み込み不可: {m}（下で選べば、文から値を読む）").format(m=message))
             else:
                 self.note(self.tr("取消"))
 
@@ -580,7 +580,7 @@ class ChatDock(PluginDock):
                 self._stop()
                 found = word_matches(text, ops, self.chat.words())
                 why = (self.tr("候補: {c}。下で選べば、文から値を読む").format(c="・".join(o.name for o in found)) if found else
-                       self.tr("表からも答えられず、合う操作も見つからず（生成 AI の答え: {a}）。下で選べば、文から値を読む").format(
+                       self.tr("表からも回答不可、合う操作もなし（生成 AI の答え: {a}）。下で選べば、文から値を読む").format(
                            a=raw.strip().splitlines()[0][:40] if raw.strip() else self.tr("なし")))
                 self._operation(text, ops, None, problem=why)
                 return
@@ -617,7 +617,7 @@ class ChatDock(PluginDock):
                 self.note(self.tr("取消"))
                 return
             if found is None:
-                self.note(self.tr("画像を検索できない: {m}").format(m=problem))
+                self.note(self.tr("画像は検索不可: {m}").format(m=problem))
                 return
             card = self._add(ImagesCard(found, self))
             if conversation == self.chat.conversation:
@@ -713,7 +713,7 @@ class ChatDock(PluginDock):
         """「データ分析で開く」: the SQL in the dock 「データ分析」 (shown), the tables' read conditions with it."""
         dock = self._analysis() if self._analysis is not None else None
         if dock is None:
-            self.say(self.tr("「データ分析」を開けない"))
+            self.say(self.tr("「データ分析」の起動に失敗"))
             return False
         opened_in_analysis(dock, answer, answer.conditions)
         self.say(self.tr("「データ分析」に SQL を入れた（実行は「実行」で）"))

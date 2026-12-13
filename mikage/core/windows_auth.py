@@ -270,7 +270,7 @@ def ask(url: str, form: Optional[dict] = None, timeout: float = 60.0, context: O
                 legs += 1
                 response, answer = send(f"{scheme} {base64.b64encode(token).decode('ascii')}")
         except SspiError as error:
-            raise EsriError(code="E203", detail=f"{address}：Windows のサインインを作れない（{error}）") from None
+            raise EsriError(code="E203", detail=f"{address}：Windows のサインインは作成不可（{error}）") from None
         except (OSError, http.client.HTTPException) as error:
             raise UnreachableError(detail=f"{address}：{type(error).__name__} {error}") from None
     finally:

@@ -182,7 +182,7 @@ def test_a_menu_entry_run_another_way_says_whose_it_is(plugin, monkeypatch):
     monkeypatch.setattr(p.iface.messageBar(), "pushInfo", lambda title, text: told.append((title, text)))
     choose(p, "OBSERVER")
     assert not p.run_menu_entry("撮像計画ファイル出力")
-    assert told == [("撮像計画ファイル出力", "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用できる）")]
+    assert told == [("撮像計画ファイル出力", "担当「撮像計画の担当」の機能（メニュー「担当と個人設定…」で担当を選ぶと使用可能）")]
 
 
 def test_the_roles_are_kept_in_the_table_under_the_user_name(with_table):

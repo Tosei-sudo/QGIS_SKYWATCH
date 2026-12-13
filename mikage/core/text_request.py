@@ -1098,9 +1098,9 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
             foreign = _foreign(name, text)
             odd = _foreign_places(name, text)
             if foreign:
-                d.checks.append(f"名前「{name}」の数字 {'・'.join(foreign)} は文にない（未入力）")
+                d.checks.append(f"名前「{name}」の数字 {'・'.join(foreign)} は文になし（未入力）")
             elif odd:
-                d.checks.append(f"名前「{name}」の「{'・'.join(odd)}」は文にない（未入力）")
+                d.checks.append(f"名前「{name}」の「{'・'.join(odd)}」は文になし（未入力）")
             elif len(name) > NAME_LIMIT:
                 d.values["name"] = name[:NAME_LIMIT].rstrip()
                 d.checks.append(f"名前は {NAME_LIMIT} 文字までに")
@@ -1127,7 +1127,7 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         said = _model_dates(got["期間"])
         if (said.start or said.end) and DATE_CUE.search(t):
             d.values["period"] = (said.start, said.end)
-            d.checks.append("期間は文から読み取れず、モデルの読みを入力（日付を要確認）")
+            d.checks.append("期間は文から読み取り不可、モデルの読みを入力（日付を要確認）")
         elif said.start or said.end:
             d.checks.append(f"期間「{said.words}」は文に手がかりなし（未入力）")
 
@@ -1136,7 +1136,7 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
     many = many_times(text) if often is None else None
     if many:
         # 「今月末までに2回」: not 期間内1回 (the model's 「1回」 is not taken); the form's 達成条件 is the person's.
-        d.checks.append(f"回数「{many}」は入れられる頻度にない（達成条件は毎回か期間内1回。欄で選ぶ）")
+        d.checks.append(f"回数「{many}」は入れられる頻度になし（達成条件は毎回か期間内1回。欄で選ぶ）")
     elif "頻度" in got and often is None and bare(got["頻度"]) not in ("", "なし"):
         d.checks.append(f"頻度「{bare(got['頻度'])}」は文に手がかりなし（未入力）")
     steady, one_off = _STEADY.search(t), _ONE_OFF.search(t)
@@ -1201,12 +1201,12 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
         if found:
             d.values[key], d.why[key] = (found[0], found[1]), found[2]
         elif label in got and bare(got[label]) not in ("", "なし"):
-            d.checks.append(f"{label}「{bare(got[label])}」は文から読み取れないので未入力")
+            d.checks.append(f"{label}「{bare(got[label])}」は文から読み取り不可のため未入力")
     res = resolution_of(text)
     if res:
         d.values["resolution"], d.why["resolution"] = res
     elif "分解能" in got and bare(got["分解能"]) not in ("", "なし"):
-        d.checks.append(f"分解能「{bare(got['分解能'])}」は文から読み取れないので未入力")
+        d.checks.append(f"分解能「{bare(got['分解能'])}」は文から読み取り不可のため未入力")
     cloud = cloud_of(text)
     if cloud is None and "雲量" in got and bare(got["雲量"]) not in ("", "なし"):
         said = cloud_of("雲量" + bare(got["雲量"]).removeprefix("雲量"))
@@ -1214,7 +1214,7 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
             cloud = said
             d.checks.append("実施しない雲量はモデルの読み（要確認）")
         else:
-            d.checks.append(f"雲量「{bare(got['雲量'])}」は文から読み取れないので未入力")
+            d.checks.append(f"雲量「{bare(got['雲量'])}」は文から読み取り不可のため未入力")
     if cloud:
         d.values["cloud_no_go"], d.why["cloud_no_go"] = cloud
         own = kinds().named(kind) if kind else None
@@ -1231,7 +1231,7 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
             if m and _WHO_END.sub("", m[1].strip()):
                 d.values["requester"] = _WHO_END.sub("", m[1].strip())
             elif who:
-                d.checks.append(f"依頼者「{who}」は文にない（未入力）")
+                d.checks.append(f"依頼者「{who}」は文になし（未入力）")
 
     # 地名
     d.area_asked = not editing or _area_change(t)
@@ -1249,7 +1249,7 @@ def request_draft(raw: str, text: str, today: date, sats: Sequence[Any] = (), pl
                 if not any(fold(w) in fold(n) or fold(n) in fold(w) for n in names):
                     names.append(w)
             elif fold(w) not in ("なし", "不明"):
-                d.checks.append(f"地名「{w}」は文にない（使わず）")
+                d.checks.append(f"地名「{w}」は文になし（使わず）")
         d.places = sorted(names, key=lambda n: fold(text).find(fold(n)))
         if "name" not in d.values and not editing and names:
             d.values["name"] = (names[0] + (f" {kind}" if kind and kind != "任意" else ""))[:NAME_LIMIT]

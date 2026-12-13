@@ -117,7 +117,7 @@ def prepare(layer, view: QgsRectangle, view_crs: QgsCoordinateReferenceSystem, s
         area = QgsCoordinateTransform(view_crs, crs, context).transformBoundingBox(view)
         image = QgsCoordinateTransform(layer.crs(), crs, context).transformBoundingBox(layer.extent())
     except Exception as error:  # noqa: BLE001
-        raise SimilarError("表示範囲を画像の座標に変換できない", code="E508", detail=str(error)) from error
+        raise SimilarError("表示範囲は画像の座標に変換不可", code="E508", detail=str(error)) from error
     area = area.intersect(image)
     if area.isEmpty() or area.width() <= 0 or area.height() <= 0:
         raise SimilarError("地図の表示範囲に画像なし")
@@ -129,8 +129,8 @@ def prepare(layer, view: QgsRectangle, view_crs: QgsCoordinateReferenceSystem, s
         mpp *= math.sqrt(pixels / MOST_PIXELS)
     if length / mpp < FEWEST_PIXELS:
         if pixels > MOST_PIXELS:
-            raise SimilarError(f"表示範囲が広すぎる（見本が {length / mpp:.0f} 画素）。地図を拡大してから検索")
-        raise SimilarError(f"見本が小さすぎる（画像の画素で {length / mpp:.0f} 画素）。もっと細かい画像で検索")
+            raise SimilarError(f"表示範囲が過大（見本が {length / mpp:.0f} 画素）。地図を拡大してから検索")
+        raise SimilarError(f"見本が過小（画像の画素で {length / mpp:.0f} 画素）。もっと細かい画像で検索")
     w = max(1, int(math.ceil(area.width() / mpp)))
     h = max(1, int(math.ceil(area.height() / mpp)))
     grid = Grid(area.xMinimum(), area.yMaximum(), mpp, mpp, w, h)

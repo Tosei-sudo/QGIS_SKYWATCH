@@ -309,7 +309,7 @@ class Building3DWindow(QWidget):
         if model is None:
             self.model = self.initial = None
             self.view.set_model(None, None)
-            self.status.setText(self.tr("「{b}」には外形がない（建物ドックで外形を描く）").format(b=building.label))
+            self.status.setText(self.tr("「{b}」には外形なし（建物ドックで外形を描く）").format(b=building.label))
             self._enable(False)
             return
         self.model, self.initial = model, model.copy()
@@ -567,7 +567,7 @@ class Building3DWindow(QWidget):
             return False
         problems = bl.check_building(b3.ledger_value(m))
         if problems:
-            self.result.setText(self.tr("保存できない: {p}").format(p="・".join(problems)))
+            self.result.setText(self.tr("保存不可: {p}").format(p="・".join(problems)))
             return False
         pro = self.pro_rows()
         if not m.differences(self.initial) and not (pro and heights_only is False):

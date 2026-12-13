@@ -122,7 +122,7 @@ def open_layers(entries: Sequence[StartupLayer], config_source: str, check: Opti
             check()
         opened, why = _named(entry, config_source, client)
         if opened is None:
-            problems.append(f"{entry.layer}（{entry.type}）を開けない: {why}")
+            problems.append(f"{entry.layer}（{entry.type}）の読み込みに失敗: {why}")
             continue
         url = resolve_url(opened.url, config_source)
         source = layer_source(opened, config_source, settings.auth_for(url))
@@ -131,7 +131,7 @@ def open_layers(entries: Sequence[StartupLayer], config_source: str, check: Opti
         layer = make_layer(source)
         if not layer.isValid():
             error = (_esri_why(client(), source.url) if source.url else "") or _why(layer)
-            problems.append(f"{source.name}（{entry.type}）を開けない" + (f": {error}" if error else ""))
+            problems.append(f"{source.name}（{entry.type}）の読み込みに失敗" + (f": {error}" if error else ""))
             continue
         if source.url and entry.layer.isdigit() and layer.dataProvider() is not None:
             # Named by its number: the layer's own name in the service, as QGIS's browser shows it.

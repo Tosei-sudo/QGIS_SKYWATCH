@@ -534,7 +534,7 @@ class OfflineWork:
                 if kept is not None:
                     return kept[0]
                 raise (UnreachableError(code="E107", detail=f"{host_of(url)}：オフライン中、控えなし") if read else
-                       UnreachableError("サーバーに接続できない。変更は送信待ちに保管", detail=f"{host_of(url)}：オフライン中"))
+                       UnreachableError("サーバーに接続不可。変更は送信待ちに保管", detail=f"{host_of(url)}：オフライン中"))
             number = None if background else self._sent(url)
             quick = False
             try:

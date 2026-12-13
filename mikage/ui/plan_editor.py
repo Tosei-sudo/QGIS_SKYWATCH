@@ -546,7 +546,7 @@ class PlanEditorDialog(QDialog):
             self.canvas.vertex = -1
             self._render()
         elif len(self.outline) <= 3:
-            self.problem.setText(self.tr("輪郭の角は 3 つより減らせない（輪郭をなくすなら、ひな形の「なし」）"))
+            self.problem.setText(self.tr("輪郭の角は 3 つ未満に削減不可（輪郭をなくすなら、ひな形の「なし」）"))
             self.problem.show()
 
     # ---- the parts ---------------------------------------------------------------------------------------------------

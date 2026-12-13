@@ -266,7 +266,7 @@ class ObservationApi:
     def _b(self) -> ObservationBook:
         b = self._book()
         if b is None:
-            raise RuntimeError("観測記録は使用できない")
+            raise RuntimeError("観測記録は使用不可")
         if not b.loaded:
             self._run("観測記録の取得", lambda x: x.reload())
         if b.needs_around():
@@ -367,7 +367,7 @@ class ObservationApi:
             raise LookupError(f"分類「{kind}」なし")
         if name not in (t.members or []):
             if not self._run("個体の追加", lambda x: x.add_members(path, [name])):
-                raise RuntimeError(b.status or "個体を追加できない")
+                raise RuntimeError(b.status or "個体は追加不可")
             t = _find(b.taxonomy(), path)
             name = (t.members or [name])[-1] if name not in (t.members or []) else name
         own = dict(t.member(name).specs or {})
@@ -387,7 +387,7 @@ class ObservationApi:
         if changed is not None or note is not None or new_name is not None:
             done = self._run("個体の変更", lambda x: x.update_member(path, name, new_name=new_name, specs=changed, note=note))
             if done is None:
-                raise RuntimeError(b.status or "個体を変更できない")
+                raise RuntimeError(b.status or "個体は変更不可")
             name = done
         return member_out(_find(b.taxonomy(), path), name)
 
@@ -398,7 +398,7 @@ class ObservationApi:
     def observe_image(self, image_id: str) -> bool:
         """Records on this image from now on."""
         if not self._b().go_to(str(image_id)):
-            raise LookupError(f"画像「{image_id}」なし（observation_images() で一覧できる）")
+            raise LookupError(f"画像「{image_id}」なし（observation_images() で一覧可能）")
         return True
 
     def confidences(self) -> list[dict[str, Any]]:
@@ -458,7 +458,7 @@ class ObservationApi:
         allowed = {"kind", "activity", "confidence", "note", "present", "lon", "lat", "length", "heading", "width", "quantity"}
         unknown = [k for k in changes if k not in allowed]
         if unknown:
-            raise ValueError(f"変更できない項目: {', '.join(unknown)}（モノの名前は rename_observed_thing で）")
+            raise ValueError(f"変更不可の項目: {', '.join(unknown)}（モノの名前は rename_observed_thing で）")
         out: dict[str, Any] = {}
         for key in ("kind", "activity", "confidence", "note"):
             if key in changes:
@@ -506,7 +506,7 @@ class ObservationApi:
         """Removes the local store's records and areas (不可範囲・誤検出) for good (only the deleted ones when asked)."""
         b = self._b()
         if not b.can_clear():
-            raise RuntimeError(f"{b.label} の記録は消去できない（この PC の記録だけ）")
+            raise RuntimeError(f"{b.label} の記録は消去不可（この PC の記録だけ）")
         records, areas = self._said(b, self._run("観測記録の消去", lambda bk: bk.clear(bool(deleted_only))), "消去")
         return {"observations": records, "areas": areas}
 

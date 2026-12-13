@@ -70,7 +70,7 @@ class DraftsPart:
                 return False
         editing = book.record(d.editing_id) if d.editing else None
         if d.editing and editing is None:
-            self.say(self.tr("{n}: 元の記録が見つからない（削除済みか、まだ取得していない）").format(n=d.record.object_name))
+            self.say(self.tr("{n}: 元の記録が見つからない（削除済みか、未取得）").format(n=d.record.object_name))
             return False
         source = book.record(d.source_id) if d.source_id else None
         r = d.record

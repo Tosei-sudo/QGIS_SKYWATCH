@@ -124,7 +124,7 @@ class AreaLinkField(QWidget):
         layout.addWidget(self.text)
         row = FlowLayout()
         self.add_button = QPushButton(self.tr("＋ 地域…"))
-        self.add_button.setToolTip(self.tr("建物の近くの地域（重ならなくても）を距離の近い順に出して紐付ける。名前や地図のクリックでも選べる"))
+        self.add_button.setToolTip(self.tr("建物の近くの地域（重ならなくても）を距離の近い順に出して紐付ける。名前や地図のクリックでも選択可能"))
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button = QPushButton(self.tr("編集…"))
         self.edit_button.setToolTip(self.tr("選んだ紐付けの関係（所属・隣接・関連）とメモを編集"))
@@ -473,7 +473,7 @@ class AreaLinkDialog(QDialog):
         limit = self.limit.value()
         box = ba.around_box(self.building.rings, limit)
         if s is None or box is None:
-            self.near, self.failure = {}, (self.tr("地名のレイヤーが未設定") if s is None else self.tr("建物に外形がない"))
+            self.near, self.failure = {}, (self.tr("地名のレイヤーが未設定") if s is None else self.tr("建物に外形なし"))
             self.render()
             return
         self._round += 1
@@ -600,7 +600,7 @@ class AreaLinkDialog(QDialog):
                 for c in range(len(AREA_COLUMNS)):
                     item.setForeground(c, FAINT)
                 if not a.id:
-                    item.setToolTip(_KIND, self.tr("管理番号のない地域は紐付けられない（共有の関心地域で番号を付ける）"))
+                    item.setToolTip(_KIND, self.tr("管理番号のない地域は紐付け不可（共有の関心地域で番号を付ける）"))
             else:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(0, Qt.CheckState.Checked if a.key in self.ticked else Qt.CheckState.Unchecked)
@@ -618,7 +618,7 @@ class AreaLinkDialog(QDialog):
         if self.near is None:
             self.status.setText(self.tr("近くの地域を取得中…"))
         elif self.failure:
-            self.status.setText(self.tr("近くの地域を取得できない: {m}").format(m=self.failure))
+            self.status.setText(self.tr("近くの地域は取得不可: {m}").format(m=self.failure))
         elif not listed:
             self.status.setText(self.tr("{d} 以内に地域なし（距離を広げるか、名前・地図で選ぶ）").format(d=ba.distance_text(limit)))
         else:
@@ -817,7 +817,7 @@ class BulkAreaLinkDialog(QDialog):
         self.ticked = {}
         self.area_label.setText(area.name + (f"（{area.id}）" if area.id else ""))
         if not area.id:
-            self.near, self.failure = [], self.tr("管理番号のない地域は紐付けられない（共有の関心地域で番号を付ける）")
+            self.near, self.failure = [], self.tr("管理番号のない地域は紐付け不可（共有の関心地域で番号を付ける）")
             self.render()
             return
         if area.rings is None:
@@ -847,7 +847,7 @@ class BulkAreaLinkDialog(QDialog):
         limit = self.limit.value()
         box = ba.around_box(a.rings, limit)
         if s is None or box is None:
-            self._failed(self.tr("建物台帳が未設定") if s is None else self.tr("地域に形がない"))
+            self._failed(self.tr("建物台帳が未設定") if s is None else self.tr("地域に形なし"))
             return
         self._round += 1
         n = self._round

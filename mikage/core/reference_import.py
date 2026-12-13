@@ -110,7 +110,7 @@ SIMILAR_MOST, SIMILAR_LEAST, SIMILAR_TEXTS = 5, 0.45, 200
 #: What 別名 are written apart by (such a text is never made one: it would be several).
 _ALIAS_MARKS = re.compile(r"[,、，;；\n]")
 #: How a time is written (the schema's pattern, said in words).
-TIME_WORDS = "日時の形（2026-11-24、2026-11-24T10:30、2026-11-24T10:30:00+09:00 など）でない"
+TIME_WORDS = "日時の形（2026-11-24、2026-11-24T10:30、2026-11-24T10:30:00+09:00 など）以外"
 _TYPE_WORDS = {"string": "文字", "number": "数", "integer": "整数", "null": "null", "array": "配列", "object": "オブジェクト", "boolean": "真偽値"}
 
 
@@ -324,7 +324,7 @@ class ImportResult:
             if n[k]:
                 parts.append(f"{ACTION_LABELS[k]} {n[k]}")
         if self.failures:
-            parts.append(f"保存できず {len(self.failures)}")
+            parts.append(f"保存不可 {len(self.failures)}")
         return "・".join(parts)
 
 
@@ -336,11 +336,11 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
     m = re.match(r"^\$\.infos\[(\d+)\](?:\.(\w+))?(?:\[(\d+)\](?:\.(\w+))?)?: (.*)$", message)
     if not m:
         top = re.match(r"^\$(?:\.(\w+))?: (.*)$", message)
-        if top and top.group(2).startswith("定義にない "):
-            name = top.group(2)[len("定義にない "):]
-            return None, f"defaults に書けないキー「{name}」" if top.group(1) == "defaults" else f"知らないキー「{name}」"
+        if top and top.group(2).startswith("定義になし "):
+            name = top.group(2)[len("定義になし "):]
+            return None, f"defaults に書き込み不可のキー「{name}」" if top.group(1) == "defaults" else f"知らないキー「{name}」"
         if top and not top.group(1) and top.group(2).startswith("型が "):
-            return None, "全体が { \"infos\": [ … ] } の形のオブジェクトでない"
+            return None, "全体が { \"infos\": [ … ] } の形のオブジェクト以外"
         if top and top.group(1) == "infos" and "要素が" in top.group(2):
             return None, "infos: " + top.group(2).replace("要素が", "参考情報が").replace("個", "件")
         return None, message[2:].lstrip(".: ") if message.startswith("$") else message
@@ -352,19 +352,19 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
     typed = re.match(r"^型が (.+) 以外$", text)
     if typed:
         types = [t for t in typed.group(1).split("・") if t != "null"] or ["null"]
-        text = "・".join(_TYPE_WORDS.get(t, t) for t in types) + "でない"
+        text = "・".join(_TYPE_WORDS.get(t, t) for t in types) + "以外"
     elif (text.startswith("形式（") or text.startswith("anyOf")) and key in TIMES:
         text = TIME_WORDS
     elif text.startswith("形式（") and key == "id":
         text = "前後に空白"
     elif text.startswith("形式（") or text.endswith("文字未満"):
         text = "空"
-    elif text.startswith("定義にない "):
-        name = text[len("定義にない "):]
+    elif text.startswith("定義になし "):
+        name = text[len("定義になし "):]
         return index, f"知らないキー「{name}」" + (f"（{where}）" if key else "")
     elif text.startswith("必須の "):
         name = text[len("必須の "):-len(" なし")]
-        return index, f"{KEY_LABELS.get(name, name)}（{name}）がない" if not key else f"{where}: {name} がない"
+        return index, f"{KEY_LABELS.get(name, name)}（{name}）なし" if not key else f"{where}: {name} なし"
     elif " があるのに " in text:
         return index, "経度と緯度は両方書く"
     elif "は ['event'" in text:
@@ -378,7 +378,7 @@ def parse_text(text: str, name: str = "") -> ImportFile:
     try:
         value = json.loads(text)
     except json.JSONDecodeError as error:
-        out.problems.append(f"JSON として読めない（{error.lineno} 行 {error.colno} 文字目: {error.msg}）")
+        out.problems.append(f"JSON として読み込み不可（{error.lineno} 行 {error.colno} 文字目: {error.msg}）")
         return out
     errors = validate(value, schema())
     for e in errors:
@@ -388,7 +388,7 @@ def parse_text(text: str, name: str = "") -> ImportFile:
         elif words not in out.row_problems.setdefault(index, []):
             out.row_problems[index].append(words)
     if out.problems or not isinstance(value, dict) or not isinstance(value.get("infos"), list):
-        out.problems = out.problems or ["infos（参考情報の配列）がない"]
+        out.problems = out.problems or ["infos（参考情報の配列）なし"]
         return out
     defaults = value.get("defaults") or {}
     for row in value["infos"]:
@@ -405,9 +405,9 @@ def read_file(path: str) -> ImportFile:
         with open(path, encoding="utf-8-sig") as f:
             text = f.read()
     except UnicodeDecodeError:
-        return ImportFile(name=name, problems=["UTF-8 で読めない（文字コードを UTF-8 にして保存）"])
+        return ImportFile(name=name, problems=["UTF-8 で読み込み不可（文字コードを UTF-8 にして保存）"])
     except OSError as error:
-        return ImportFile(name=name, problems=[f"ファイルを開けない: {error.strerror or error}"])
+        return ImportFile(name=name, problems=[f"ファイルの読み込みに失敗: {error.strerror or error}"])
     return parse_text(text, name)
 
 
@@ -663,7 +663,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
     links_on = settings.links is not None
     any_links = any(isinstance(r.get("links"), list) and r["links"] for r in rows)
     if any_links and not links_on:
-        plan.notes.append("紐付けは使用できない設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
+        plan.notes.append("紐付けは使用不可の設定なので、links は取り込まない（管理者に連絡: referenceInfo.links）")
     linked: dict[str, set] = {}
     if any_links and links_on and there:
         for x in load_links(client, settings, list(there), token=links_token):
@@ -683,7 +683,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
         plan.rows.append(p)
         problems = list(data.row_problems.get(index, []))
         if not row:
-            p.problems = problems or ["参考情報（オブジェクト）でない"]
+            p.problems = problems or ["参考情報（オブジェクト）以外"]
             continue
         info_id = _value_text(row.get("id"))
         if info_id:
@@ -696,7 +696,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             if key in row and isinstance(row[key], str):
                 t = parse_time(row[key])
                 if t is None:
-                    problems.append(f"{KEY_LABELS[key]}: {row[key]} は日時として読めない")
+                    problems.append(f"{KEY_LABELS[key]}: {row[key]} は日時として読み込み不可")
                 times[attr] = t
             elif key in row and row[key] is None:
                 times[attr] = None
@@ -740,7 +740,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
                 p.area_key, p.area = line.key, area
                 p.area_how = line.state if line.state in (LINKED, MADE) else ""
                 if not area.id and line.state != MADE:
-                    p.warnings.append(f"地名「{area.name}」には管理番号がない（地点だけ）")
+                    p.warnings.append(f"地名「{area.name}」には管理番号なし（地点だけ）")
                 area_point = point_inside(area.rings or [])
                 if area_point is None and "lon" not in row:
                     p.warnings.append(f"地名「{area.name}」の形がないので地点は{'そのまま' if was else 'なし'}")
@@ -765,12 +765,12 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             p.problems = ["題名が空"]
             continue
         if info.time is None:
-            p.problems = ["出来事の日時がない"]
+            p.problems = ["出来事の日時なし"]
             continue
         if info.reliability and reliabilities and _norm(info.reliability) not in reliabilities:
-            p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）にない")
+            p.warnings.append(f"確度「{info.reliability}」は確度の段階（{'・'.join(known.reliabilities)}）になし")
         if info.kind and kinds and _norm(info.kind) not in kinds:
-            p.warnings.append(f"分類「{info.kind}」は分類体系にない")
+            p.warnings.append(f"分類「{info.kind}」は分類体系になし")
         p.title, p.time = info.title, info.time
         targets = []
         for link in row.get("links") or []:
@@ -780,7 +780,7 @@ def plan_import(client: EsriClient, settings: ReferenceSettings, data: ImportFil
             if (t.type, t.item_id) not in linked.get(info.id, set()) and all((x.type, x.item_id) != (t.type, t.item_id) for x in targets):
                 targets.append(t)
         if row.get("links") and not links_on:
-            p.warnings.append("紐付けは使用できない設定なので links は飛ばす")
+            p.warnings.append("紐付けは使用不可の設定なので links は飛ばす")
         key = duplicate_key(info)
         if was is not None:
             p.was = was
@@ -843,19 +843,19 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
                 p.info = replace(p.info, oid=int(oid) if isinstance(oid, (int, float)) else None)
                 result.saved.append(p.info)
             else:
-                result.failures.append((p.number, (r.get("error") or {}).get("description") or "追加できない"))
+                result.failures.append((p.number, (r.get("error") or {}).get("description") or "追加不可"))
                 p.links = []
         for p, r in zip(updates, answer.update_results or []):
             if r.get("success"):
                 result.updated += 1
                 result.saved.append(p.info)
             else:
-                result.failures.append((p.number, (r.get("error") or {}).get("description") or "更新できない（ほかの人が削除済みか）"))
+                result.failures.append((p.number, (r.get("error") or {}).get("description") or "更新不可（ほかの人が削除済みか）"))
                 p.links = []
         answered = len(answer.add_results or []) + len(answer.update_results or [])
         if answered < len(writes):
             for p in (adds[len(answer.add_results or []):] + updates[len(answer.update_results or []):]):
-                result.failures.append((p.number, "サーバーの答えがない"))
+                result.failures.append((p.number, "サーバーの答えなし"))
                 p.links = []
     for p in plan.rows:
         if p.action == UPDATE and not p.write and p.links and p.info is not None:
@@ -866,7 +866,7 @@ def apply_import(client: EsriClient, settings: ReferenceSettings, data: ImportFi
         try:
             result.links, _skipped = add_link_pairs(client, settings, pairs, links_token)
         except EsriError as error:
-            result.failures.append((0, f"紐付けの一部を保存できない: {error}"))
+            result.failures.append((0, f"紐付けの一部は保存不可: {error}"))
     return result
 
 
@@ -887,13 +887,13 @@ def _make_areas(plan: ImportPlan, known: Known, result: ImportResult) -> set[int
             continue
         try:
             if known.make_area is None:
-                raise ValueError("地名のレイヤーに書き込めない")
+                raise ValueError("地名のレイヤーに書き込み不可")
             made, there = known.make_area(line.area)
         except (EsriError, ValueError, OSError) as error:
             for p in rows:
                 stopped.add(p.number)
                 p.links = []
-                result.failures.append((p.number, f"地名「{line.area.name}」を作れない: {error}"))
+                result.failures.append((p.number, f"地名「{line.area.name}」は作成不可: {error}"))
             continue
         line.area, line.done = made, True
         result.areas_made.append((line.text, made, bool(there)))
@@ -917,7 +917,7 @@ def _add_aliases(plan: ImportPlan, known: Known, result: ImportResult) -> None:
                 result.aliases.append((line.text, line.area))
                 line.done = True
         except (EsriError, ValueError, OSError) as error:
-            result.notes.append(f"「{line.area.name}」の別名に「{line.text}」を足せない: {error}")
+            result.notes.append(f"「{line.area.name}」の別名に「{line.text}」の追加に失敗: {error}")
 
 
 def plan_lines(plan: ImportPlan) -> list[dict]:

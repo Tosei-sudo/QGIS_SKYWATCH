@@ -162,7 +162,7 @@ def moved_vrt(source: str, dx: float, dy: float, folder: Optional[str] = None) -
             os.remove(path)
         except OSError:
             pass
-        raise FileFailed("画像の位置を動かせない", code="E508", detail=f"{source}：{e}") from e
+        raise FileFailed("画像の位置は移動不可", code="E508", detail=f"{source}：{e}") from e
     ds = None
     return path
 

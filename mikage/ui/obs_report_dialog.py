@@ -335,7 +335,7 @@ class ReportDialog(QDialog):
             return
         failed = save_text(path, html, what="observation-report")
         if failed:
-            self._say(self.tr("報告書を保存できない: {m}").format(m=failed))
+            self._say(self.tr("報告書は保存不可: {m}").format(m=failed))
             return
         self._say(self.tr("報告書を保存: {p}").format(p=path))
 

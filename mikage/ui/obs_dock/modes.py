@@ -254,7 +254,7 @@ class ModesPart:
             self.say(NO_IMAGE)
             on = False
         if on and not self.book.keeps_unseen_areas():
-            self.say(self.tr("この保存先では不可範囲を記録できない（管理者に連絡: UNSEEN_REASON）［E704］"))
+            self.say(self.tr("この保存先では不可範囲は記録不可（管理者に連絡: UNSEEN_REASON）［E704］"))
             on = False
         if on and not self.area_mode and not self._let_form_go(self.tr("不可範囲の記録に移る")):
             # Something typed in the form (再検証 R5): asked first; 入力に戻る: no area, the form as it was.

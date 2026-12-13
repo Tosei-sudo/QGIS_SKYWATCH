@@ -126,7 +126,7 @@ def classify_file(path: str, bands: Sequence[int], out_path: str, method: str, c
     say = progress or (lambda _p, _t: None)
     ds = gdal.Open(path)
     if ds is None:
-        raise ClassifyError("画像を開けない")
+        raise ClassifyError("画像の読み込みに失敗")
     if not bands:
         raise ClassifyError("バンドを 1 つ以上選択")
     for b in bands:

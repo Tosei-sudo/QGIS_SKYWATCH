@@ -277,7 +277,7 @@ class LayerShift(QObject):
             if crs not in deltas:
                 deltas[crs] = self._delta(map_crs, layer.crs(), centre, dx, dy)
             if deltas[crs] is None:
-                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換できないので、動かさない").format(
+                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、動かさない").format(
                     name=layer.name()))
                 continue
             x, y = get_shift(layer)
@@ -317,7 +317,7 @@ class LayerShift(QObject):
         for other in self.moved_together([layer])[1:]:
             delta = self._delta(layer.crs(), other.crs(), centre, dx - x0, dy - y0)
             if delta is None:
-                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換できないので、動かさない").format(
+                self.iface.messageBar().pushWarning(self.tr("位置ずらし"), self.tr("{name} は地図の座標系に変換不可のため、動かさない").format(
                     name=other.name()))
                 continue
             x, y = get_shift(other)

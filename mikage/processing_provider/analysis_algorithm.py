@@ -177,7 +177,7 @@ class AnalysisAlgorithm(QgsProcessingAlgorithm):
 
         a = next((x for x in saved(context.project() or QgsProject.instance()) if x.name == self._analysis_name), None)
         if a is None:
-            raise QgsProcessingException(tr("分析「{n}」がプロジェクトにない（削除された？）").format(n=self._analysis_name))
+            raise QgsProcessingException(tr("分析「{n}」がプロジェクトになし（削除された？）").format(n=self._analysis_name))
         try:
             sql = sql_of(a)
         except AnalysisError as error:

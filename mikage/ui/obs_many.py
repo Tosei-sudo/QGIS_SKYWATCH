@@ -664,7 +664,7 @@ class ManyPanel(QGroupBox):
         book = self._book()
         image = book.current if book else None
         if not image_layers(image):
-            self.dock.say(tr("この画像のファイルが開いていない"))
+            self.dock.say(tr("この画像のファイルは未表示"))
             return
         sample = self._search_sample()
         if sample is None:

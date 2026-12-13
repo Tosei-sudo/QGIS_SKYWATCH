@@ -378,7 +378,7 @@ def test_a_length_typed_full_width_or_with_a_unit_is_kept_and_an_unreadable_one_
     dock.length_input.setText("120m くらい")
     dock.submit()
     assert dock.form.isVisible() and dock.pending is not None
-    assert dock.measure_note.text() == "長さ（m）は数字で入力（「120m くらい」は読めない）"
+    assert dock.measure_note.text() == "長さ（m）は数字で入力（「120m くらい」は読み込み不可）"
     assert dock.book.living()[0].length == 120.5
     dock.length_input.setText("130 m")
     dock.submit()
@@ -2442,7 +2442,7 @@ def test_a_form_typed_when_its_image_is_closed_is_kept_then_asked_about(plugin, 
     dock.length_input.setText("百")
     close_it(again)
     assert len(book.living()) == 1 and [d.values["length"] for d in book.drafts()] == ["百"]
-    assert "数値が読めない" in dock.status.text()
+    assert "数値が読み込み不可" in dock.status.text()
     # Nothing typed: closed with its image, nothing kept, nothing asked.
     for d in book.drafts():
         book.drop_draft(d.id)
@@ -2644,5 +2644,5 @@ def test_the_form_leaves_no_blank_for_the_rows_it_hides(plugin):
     dock.width_input.setText("広い")
     dock.submit()
     assert dock.form.isVisible() and dock.form_tabs.currentWidget() is dock.detail_page
-    assert dock.measure_note.isVisibleTo(dock.form) and dock.measure_note.text() == "幅（m）は数字で入力（「広い」は読めない）"
+    assert dock.measure_note.isVisibleTo(dock.form) and dock.measure_note.text() == "幅（m）は数字で入力（「広い」は読み込み不可）"
 

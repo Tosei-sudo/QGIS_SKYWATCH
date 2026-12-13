@@ -125,7 +125,7 @@ def test_pages_are_refused_and_nothing_is_added(plugin):
     status, _, _ = send(port, "GET", "/show?geom=35,139", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"})
     assert status == 403
     status, answer, _ = send(port, "GET", "/show?geom=abc")
-    assert status == 422 and answer["errors"] == ["geom=abc: 座標として読めない: abc"]
+    assert status == 422 and answer["errors"] == ["geom=abc: 座標として読み込み不可: abc"]
     assert QgsProject.instance().layerTreeRoot().findGroup(GROUP) is None
     # Python's own way in.
     assert p.api.shape_receiver.show_link(f"http://127.0.0.1:{port}/show?line=35,139;36,140&name=線") == (1, "線", [])
@@ -142,7 +142,7 @@ def test_a_port_taken_is_told_in_the_log_and_unloading_closes_the_port(plugin, t
     (tmp_path / "config.json").write_text(json.dumps({"shapeReceiver": {"port": other}}), encoding="utf-8")
     p.context.reload()
     assert wait_for(lambda: not receiver.listening)
-    assert f"ポート {other} で待ち受けられない" in receiver.problem
+    assert f"ポート {other} で待ち受け不可" in receiver.problem
     taken.close()
     p.context.reload()
     assert wait_for(lambda: receiver.listening and receiver.port == other)

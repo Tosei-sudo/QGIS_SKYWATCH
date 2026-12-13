@@ -38,7 +38,7 @@ def settings_of(source: str, text: Optional[str]) -> dict:
     """
     name = os.path.basename(source.split("?", 1)[0].rstrip("/")) or source
     if not source:
-        return {"name": "", "config": None, "problem": "MIKAGE に設定ファイルがない（MIKAGE の「設定…」で選ぶ）"}
+        return {"name": "", "config": None, "problem": "MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）"}
     try:
         if text is None and not source.lower().startswith(("http://", "https://")):
             with open(source, encoding="utf-8-sig") as f:
@@ -46,11 +46,11 @@ def settings_of(source: str, text: Optional[str]) -> dict:
         if text is not None:
             return {"name": name, "config": _without_tokens(load_jsonc(text)), "problem": ""}
     except (OSError, ValueError) as error:
-        return {"name": name, "config": None, "problem": f"設定ファイルを読めない（{error}）"}
+        return {"name": name, "config": None, "problem": f"設定ファイルは読み込み不可（{error}）"}
     cached = cached_config(source)
     if cached is not None:
         return {"name": name, "config": cached[0], "problem": ""}
-    return {"name": name, "config": None, "problem": "設定ファイルをまだ読めていない（少し待って開き直す）"}
+    return {"name": name, "config": None, "problem": "設定ファイルが未取得（少し待って開き直す）"}
 
 
 class AnalysisWeb:

@@ -231,7 +231,7 @@ def _info(client: EsriClient, source: EsriSource, token: Optional[str], refresh:
     info = client.layer(source.url, token, refresh=refresh)
     missing = [source.fields[k] for k in NEEDED if source.fields[k] not in info.field_types]
     if missing:
-        raise EsriError(f"結合ルールの表に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"結合ルールの表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return info
 
 

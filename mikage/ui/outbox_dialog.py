@@ -85,7 +85,7 @@ class OutboxDialog(QDialog):
         self.open_button.setToolTip(tr("選んだ観測記録を「観測記録」ドックのフォームで開いて修正（先に画像を開く）"))
         self.open_button.clicked.connect(lambda _on=False: self.open_chosen())
         self.drop_button = QPushButton(tr("破棄"))
-        self.drop_button.setToolTip(tr("選んだものを送らずに破棄（復元できない）"))
+        self.drop_button.setToolTip(tr("選んだものを送らずに破棄（復元不可）"))
         self.drop_button.clicked.connect(lambda _on=False: self.drop())
         for b in (self.send_button, self.open_button, self.drop_button):
             row.addWidget(b)
@@ -159,7 +159,7 @@ class OutboxDialog(QDialog):
         keys = self.chosen_keys()
         if not keys:
             return 0
-        if ask and not ask_no(self, tr("送信待ちの破棄"), tr("選んだ {n} 件を送らずに破棄（復元できない）").format(n=len(keys)), yes=tr("破棄")):
+        if ask and not ask_no(self, tr("送信待ちの破棄"), tr("選んだ {n} 件を送らずに破棄（復元不可）").format(n=len(keys)), yes=tr("破棄")):
             return 0
         n = self.controller.drop(keys)
         self.render()

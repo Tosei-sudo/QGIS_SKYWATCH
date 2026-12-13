@@ -41,7 +41,7 @@ def server():
         if params.get("where") == "boom":
             raise EsriError(code="E104", detail="gis.example.jp/…/query：400 Unable to complete operation.")
         if params.get("where") == "down":
-            raise UnreachableError(detail="gis.example.jp：接続できない")
+            raise UnreachableError(detail="gis.example.jp：接続不可")
         return {"features": [{"attributes": {"OBJECTID": 1}}], "asked": url}
 
     s = AnalysisServer(lambda: b"<!doctype html><title>t</title>", lambda: {"name": "config.json", "config": CONFIG, "problem": ""}, ask)
@@ -203,7 +203,7 @@ def base_server():
         if url == STYLE_URL:
             return json.dumps(STYLE).encode()
         if url.endswith("/down.png"):
-            raise UnreachableError(detail="tiles.example.jp：接続できない")
+            raise UnreachableError(detail="tiles.example.jp：接続不可")
         if url.endswith(".pbf"):
             return gzip.compress(b"\x1a\x02pbf")
         return PNG
@@ -279,7 +279,7 @@ def test_a_background_map_answer_is_cached_by_the_browser_and_failures_say_why(b
     assert headers["Cache-Control"] == "private, max-age=86400"
     status, headers, body = base(base_server, "https://tiles.example.jp/xyz/std/down.png")
     assert status == 502
-    assert "接続できない" in json.loads(body)["error"]["message"]
+    assert "接続不可" in json.loads(body)["error"]["message"]
     # Without the word in the address: nothing.
     assert request(base_server, "GET", "/nope/mikage/base?u=" + quote(STYLE_URL, safe=""))[0] == 404
 

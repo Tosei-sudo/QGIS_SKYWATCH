@@ -90,11 +90,11 @@ def test_the_help_and_the_administrators_page_are_made_from_the_list():
 
 
 def test_texts_carry_their_code_once():
-    assert errors.tagged("記録の取得に失敗: サーバーに接続できない", "E101") == "記録の取得に失敗: サーバーに接続できない［E101］"
-    assert errors.tagged("サーバーに接続できない［E101］", "E101") == "サーバーに接続できない［E101］"
+    assert errors.tagged("記録の取得に失敗: サーバーに接続不可", "E101") == "記録の取得に失敗: サーバーに接続不可［E101］"
+    assert errors.tagged("サーバーに接続不可［E101］", "E101") == "サーバーに接続不可［E101］"
     assert errors.tagged("名前を入力", "") == "名前を入力"
-    assert errors.code_of("…に失敗: サーバーに接続できない［E101］") == "E101" and errors.code_of("名前を入力") is None
-    assert errors.untagged("サーバーに接続できない［E101］") == "サーバーに接続できない"
+    assert errors.code_of("…に失敗: サーバーに接続不可［E101］") == "E101" and errors.code_of("名前を入力") is None
+    assert errors.untagged("サーバーに接続不可［E101］") == "サーバーに接続不可"
     for typed in ("E101", "e101", "Ｅ１０１", "E-101", "[E101]", "［E101］", " e 101 "):
         assert errors.normalized(typed) == "E101", typed
     for typed in ("", "101", "E10", "E1011", "errors", "サーバー"):
@@ -103,13 +103,13 @@ def test_texts_carry_their_code_once():
 
 def test_a_coded_error_shows_its_text_and_keeps_the_details_for_the_log():
     error = errors.Failed(code="E101", detail="https://gis.example/arcgis：Connection refused")
-    assert str(error) == "サーバーに接続できない［E101］" and error.code == "E101" and error.message == "サーバーに接続できない"
+    assert str(error) == "サーバーに接続不可［E101］" and error.code == "E101" and error.message == "サーバーに接続不可"
     assert "example" not in str(error)
-    assert errors.describe(error) == ("サーバーに接続できない［E101］", "https://gis.example/arcgis：Connection refused")
-    assert errors.detailed(error).startswith("サーバーに接続できない") and "Connection refused" in errors.detailed(error)
+    assert errors.describe(error) == ("サーバーに接続不可［E101］", "https://gis.example/arcgis：Connection refused")
+    assert errors.detailed(error).startswith("サーバーに接続不可") and "Connection refused" in errors.detailed(error)
     # Wrapped again with what was being done: the code stays at the end once.
     again = errors.Failed(f"表の取得に失敗: {error.message}", code=error.code)
-    assert str(again) == "表の取得に失敗: サーバーに接続できない［E101］"
+    assert str(again) == "表の取得に失敗: サーバーに接続不可［E101］"
     # Guidance has no code.
     assert str(errors.Failed("名前を入力", code="")) == "名前を入力"
     assert isinstance(errors.FileFailed(code="E402"), OSError) and isinstance(errors.Failed(code="E101"), ValueError)
@@ -117,9 +117,9 @@ def test_a_coded_error_shows_its_text_and_keeps_the_details_for_the_log():
 
 def test_python_s_own_errors_become_a_code_and_a_detail():
     shown, detail = errors.describe(FileNotFoundError(errno.ENOENT, "No such file or directory", "C:/data/a.tif"))
-    assert shown == "ファイル・フォルダがない［E401］" and detail == "C:/data/a.tif: No such file or directory"
-    assert errors.describe(PermissionError(errno.EACCES, "Permission denied", "a.csv"))[0] == "ファイルに書き込めない（使用中・権限）［E402］"
-    assert errors.describe(OSError(errno.ENOSPC, "No space left on device"))[0] == "ディスクの空きがない［E403］"
+    assert shown == "ファイル・フォルダなし［E401］" and detail == "C:/data/a.tif: No such file or directory"
+    assert errors.describe(PermissionError(errno.EACCES, "Permission denied", "a.csv"))[0] == "ファイルに書き込み不可（使用中・権限）［E402］"
+    assert errors.describe(OSError(errno.ENOSPC, "No space left on device"))[0] == "ディスクの空きなし［E403］"
     assert errors.describe(OSError(errno.EIO, "Input/output error"))[0].endswith("［E407］")
     assert errors.describe(ImportError("No module named 'numpy'"))[0] == "プラグインの部品が足りない［E902］"
     shown, detail = errors.describe(KeyError("TITLE"))

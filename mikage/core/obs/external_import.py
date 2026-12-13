@@ -126,19 +126,19 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
         top = re.match(r"^\$(?:\.(\w+))?(?:\.(\w+))?: (.*)$", message)
         if top:
             key, sub, text = top.group(1), top.group(2), top.group(3)
-            if text.startswith("定義にない "):
-                name = text[len("定義にない "):]
-                return None, f"defaults に書けないキー「{name}」" if key == "defaults" else f"知らないキー「{name}」"
+            if text.startswith("定義になし "):
+                name = text[len("定義になし "):]
+                return None, f"defaults に書き込み不可のキー「{name}」" if key == "defaults" else f"知らないキー「{name}」"
             if not key and text.startswith("型が "):
-                return None, "全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクトでない"
+                return None, "全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクト以外"
             if not key and text.startswith("必須の "):
                 name = text[len("必須の "):-len(" なし")]
-                return None, {"system": "system（システムの名前）がない", "records": "records（記録の配列）がない"}.get(name, f"{name} がない")
+                return None, {"system": "system（システムの名前）なし", "records": "records（記録の配列）なし"}.get(name, f"{name} なし")
             if key == "records" and "要素が" in text:
                 return None, "records: " + text.replace("要素が", "記録が").replace("個", "件")
             if key == "system":
                 return None, "system: " + ("空か前後に空白" if text.startswith("形式（") or text.endswith("文字未満") else
-                                           "文字でない" if text.startswith("型が ") else text)
+                                           "文字以外" if text.startswith("型が ") else text)
             if key in ("format", "version"):
                 return None, f"{key}: {'mikage-observations' if key == 'format' else '1'} 以外"
             if key == "defaults":
@@ -148,14 +148,14 @@ def _friendly(message: str) -> tuple[Optional[int], str]:
     index, key, sub, text = int(m.group(1)), m.group(2), m.group(3), m.group(4)
     if not key:
         if text.startswith("anyOf"):
-            return index, "種別がない（kind か classId）"
+            return index, "種別なし（kind か classId）"
         if text.startswith("必須の "):
             name = text[len("必須の "):-len(" なし")]
-            return index, f"{KEY_LABELS.get(name, name)}がない"
-        if text.startswith("定義にない "):
-            return index, f"知らないキー「{text[len('定義にない '):]}」"
+            return index, f"{KEY_LABELS.get(name, name)}なし"
+        if text.startswith("定義になし "):
+            return index, f"知らないキー「{text[len('定義になし '):]}」"
         if text.startswith("型が "):
-            return index, "記録がオブジェクトでない"
+            return index, "記録がオブジェクト以外"
         return index, text
     where = KEY_LABELS.get(key, key)
     if key == "image" and sub:
@@ -168,9 +168,9 @@ def _words(key: Optional[str], text: str) -> str:
     typed = re.match(r"^型が (.+) 以外$", text)
     if typed:
         types = [t for t in typed.group(1).split("・") if t != "null"] or ["null"]
-        return "・".join(_TYPE_WORDS.get(t, t) for t in types) + "でない"
+        return "・".join(_TYPE_WORDS.get(t, t) for t in types) + "以外"
     if text.startswith("形式（") and key == "time":
-        return "日時の形（2026-12-03T09:12:00+09:00 のように時差まで）でない"
+        return "日時の形（2026-12-03T09:12:00+09:00 のように時差まで）以外"
     if text.startswith("形式（") and key in ("id", "classId", "system"):
         return "空か前後に空白"
     if text.startswith("形式（") or text.endswith("文字未満"):
@@ -178,9 +178,9 @@ def _words(key: Optional[str], text: str) -> str:
     if text.startswith("anyOf"):
         return "形が違う（{ \"id\": …, \"name\": …, \"satellite\": … } か null）" if key == "image" else "形が違う"
     if text.startswith("必須の "):
-        return f"{text[len('必須の '):-len(' なし')]} がない"
-    if text.startswith("定義にない "):
-        return f"知らないキー「{text[len('定義にない '):]}」"
+        return f"{text[len('必須の '):-len(' なし')]} なし"
+    if text.startswith("定義になし "):
+        return f"知らないキー「{text[len('定義になし '):]}」"
     return text
 
 
@@ -195,7 +195,7 @@ def parse_value(value: Any, name: str = "") -> ImportFile:
         elif words not in out.record_problems.setdefault(index, []):
             out.record_problems[index].append(words)
     if not isinstance(value, dict) or not isinstance(value.get("records"), list) or not isinstance(value.get("system"), str):
-        out.problems = out.problems or ["records（記録の配列）か system がない"]
+        out.problems = out.problems or ["records（記録の配列）か system なし"]
         return out
     if out.problems:
         return out
@@ -213,7 +213,7 @@ def parse_text(text: str, name: str = "") -> ImportFile:
     try:
         value = json.loads(text)
     except json.JSONDecodeError as error:
-        return ImportFile(name=name, problems=[f"JSON として読めない（{error.lineno} 行 {error.colno} 文字目: {error.msg}）"])
+        return ImportFile(name=name, problems=[f"JSON として読み込み不可（{error.lineno} 行 {error.colno} 文字目: {error.msg}）"])
     return parse_value(value, name)
 
 
@@ -224,9 +224,9 @@ def read_file(path: str) -> ImportFile:
         with open(path, encoding="utf-8-sig") as f:
             text = f.read()
     except UnicodeDecodeError:
-        return ImportFile(name=name, problems=["UTF-8 で読めない（文字コードを UTF-8 にして保存）"])
+        return ImportFile(name=name, problems=["UTF-8 で読み込み不可（文字コードを UTF-8 にして保存）"])
     except OSError as error:
-        return ImportFile(name=name, problems=[f"ファイルを開けない: {error.strerror or error}"])
+        return ImportFile(name=name, problems=[f"ファイルの読み込みに失敗: {error.strerror or error}"])
     return parse_text(text, name)
 
 
@@ -405,7 +405,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
         if kind_text:
             t = find(taxa, path_of(kind_text)) if taxa else None
             if t is None:
-                problems.append(f"分類体系にない種別「{kind_text}」" if taxa else "分類体系がない（保存先の分類の表か observationVocabulary）")
+                problems.append(f"分類体系にない種別「{kind_text}」" if taxa else "分類体系なし（保存先の分類の表か observationVocabulary）")
             else:
                 kind = kind_of(t.path)
         if class_text:
@@ -418,7 +418,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
                 kind = by_class
         time = parse_time(_text(r.get("time")))
         if time is None:
-            problems.append(f"観測日時（time）が読めない（{_text(r.get('time'))}）")
+            problems.append(f"観測日時（time）が読み込み不可（{_text(r.get('time'))}）")
         confidence = _text(r.get("confidence"))
         if confidence and classes.confidences and confidence not in classes.confidences:
             problems.append(f"確度「{confidence}」なし（{'・'.join(classes.confidences)}）")
@@ -545,7 +545,7 @@ def apply(store: Any, outcomes: Sequence[Outcome]) -> Saved:
                 o.action, o.reason = CHANGED, "取り込みの間にほかの人が変更（上書きしない）"
             else:
                 o.action = ERROR
-                o.reason = f"保存できない（{text}）" + ("。同じファイルをもう一度送ると残りだけ入る" if stopped else "")
+                o.reason = f"保存不可（{text}）" + ("。同じファイルをもう一度送ると残りだけ入る" if stopped else "")
         if reviews is not None:
             _queue_external(reviews, [r for r in rows if r.id in done])
         return Saved(stopped, text)
@@ -628,7 +628,7 @@ class ImportResult:
     def text(self) -> str:
         """One line: 「新規 3・更新 1・変更なし 2・エラー 1（3 件目 A-3: …）」."""
         if self.problems:
-            return "取り込めない: " + "、".join(self.problems)
+            return "取り込み不可: " + "、".join(self.problems)
         counts = self.counts()
         said = "・".join(f"{a} {n}" for a, n in counts.items() if n) or "記録なし"
         first = next((o for o in self.outcomes if o.action == ERROR), None)

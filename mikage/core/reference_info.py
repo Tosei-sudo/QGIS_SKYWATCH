@@ -151,7 +151,7 @@ def reference_settings_of(value: Any, problems: list[str]) -> Optional[Reference
         return None
     for k in value:
         if k not in ("layer", "links", "days"):
-            problems.append(f"{at}.{k} は使用できないキー（layer・links・days）")
+            problems.append(f"{at}.{k} は使用不可のキー（layer・links・days）")
     days = DAYS
     if "days" in value:
         raw = value["days"]
@@ -182,7 +182,7 @@ def _where(source: EsriSource, *clauses: str) -> str:
 def _need(types: dict[str, str], fields: dict[str, str], roles: Iterable[str], what: str) -> None:
     missing = [fields[r] for r in roles if fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _oid(a: dict, oid_field: str) -> Optional[int]:
@@ -333,7 +333,7 @@ def save_info(client: EsriClient, settings: ReferenceSettings, info: ReferenceIn
     token = token
     layer = _info_layer(client, settings, token, refresh=True)
     if not info.title.strip():
-        raise ValueError("題名がない")
+        raise ValueError("題名なし")
     feature = feature_of(info, s.fields, layer)
     if info.oid is None:
         # Saved already (an answer lost on the way, then 保存 again): updated, not added twice.
@@ -378,7 +378,7 @@ def delete_info(client: EsriClient, settings: ReferenceSettings, info: Reference
 def _link_layer(client: EsriClient, settings: ReferenceSettings, token: Optional[str]):
     s = settings.links
     if s is None:
-        raise EsriError("参考情報の紐付けは使用できない（管理者に連絡: referenceInfo.links）", code="E703")
+        raise EsriError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）", code="E703")
     info = client.layer(s.url, token, refresh=True)
     _need(info.field_types, s.fields, NEEDED_LINK, "参考情報の紐付けテーブル")
     return info
@@ -437,7 +437,7 @@ def add_link_pairs(client: EsriClient, settings: ReferenceSettings, pairs: Seque
     """Links each info (by id) to its item; (added, already there). The same info and item twice stays one row."""
     s = settings.links
     if s is None:
-        raise EsriError("参考情報の紐付けは使用できない（管理者に連絡: referenceInfo.links）", code="E703")
+        raise EsriError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）", code="E703")
     token = token
     layer = _link_layer(client, settings, token)
     types, lengths, f = layer.field_types, layer.field_lengths, s.fields

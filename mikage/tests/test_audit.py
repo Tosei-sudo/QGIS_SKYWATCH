@@ -269,13 +269,13 @@ def test_verify_finds_lines_taken_out_or_changed(tmp_path):
     ok, _ = verify((f"a:{i}", x) for i, x in enumerate(lines + lines[1:3]))  # sent twice: fine
     assert not ok[0].problems and ok[0].lines == 5 and not ok[0].ended
     gone, _ = verify((f"a:{i}", x) for i, x in enumerate(lines[:2] + lines[3:]))
-    assert gone[0].problems == ["3 番の行がない"]
+    assert gone[0].problems == ["3 番の行なし"]
     changed = list(lines)
     changed[1] = changed[1].replace("IMG1", "IMG9")
     altered, _ = verify((f"a:{i}", x) for i, x in enumerate(changed))
     assert len(altered[0].problems) == 1 and "2 番の行が書き換えられている" in altered[0].problems[0]
     head, _ = verify((f"a:{i}", x) for i, x in enumerate(lines[2:]))
-    assert head[0].problems == ["1〜2 番の行がない"]
+    assert head[0].problems == ["1〜2 番の行なし"]
     _sessions, bad = verify([("a:1", "{not json")])
     assert bad == ["a:1"]
 

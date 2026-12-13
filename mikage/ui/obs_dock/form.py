@@ -326,7 +326,7 @@ class FormPart:
             try:
                 read_quantity(self.quantity_input.text())
             except ValueError:
-                self.measure_note.setText(self.tr("数量は 1 以上の整数で入力（「{text}」は読めない）").format(text=self.quantity_input.text().strip()))
+                self.measure_note.setText(self.tr("数量は 1 以上の整数で入力（「{text}」は読み込み不可）").format(text=self.quantity_input.text().strip()))
                 self.measure_note.setVisible(True)
                 self._show_form_tab(self.quantity_input)
                 self.quantity_input.setFocus()
@@ -336,7 +336,7 @@ class FormPart:
             try:
                 read_number(edit.text())
             except ValueError:
-                self.measure_note.setText(self.tr("{label}は数字で入力（「{text}」は読めない）").format(label=label.text(), text=edit.text().strip()))
+                self.measure_note.setText(self.tr("{label}は数字で入力（「{text}」は読み込み不可）").format(label=label.text(), text=edit.text().strip()))
                 self.measure_note.setVisible(True)
                 self._show_form_tab(edit)
                 edit.setFocus()

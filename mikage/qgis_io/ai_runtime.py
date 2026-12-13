@@ -113,7 +113,7 @@ def load_ort(vendored: str = VENDORED, system: Optional[str] = None) -> Any:
         try:
             import onnxruntime as ort  # noqa: PLC0415
         except ImportError as error:
-            raise RuntimeMissing(f"同梱の onnxruntime を読み込めない。{install_hint(system)}", detail=str(error)) from error
+            raise RuntimeMissing(f"同梱の onnxruntime の読み込みに失敗。{install_hint(system)}", detail=str(error)) from error
     if ort is None:
         raise RuntimeMissing(f"AI の実行に必要な onnxruntime なし。{install_hint(system)}")
     quiet_telemetry(ort)
@@ -229,8 +229,8 @@ def download(url: str, target: str, authcfg: Optional[str] = None, progress: Opt
                 raise AiError("モデルの取得が途中で停止", code="E101", detail=url.split('?', 1)[0])
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
             if reply.error() != QNetworkReply.NetworkError.NoError or (isinstance(status, int) and status >= 400):
-                raise AiError("モデルを取得できない", code=("E103" if status >= 500 else "E104") if isinstance(status, int) else "E101",
-                              detail=f"{url.split('?', 1)[0]}：{'HTTP ' + str(status) if isinstance(status, int) else '接続できない'}")
+                raise AiError("モデルは取得不可", code=("E103" if status >= 500 else "E104") if isinstance(status, int) else "E101",
+                              detail=f"{url.split('?', 1)[0]}：{'HTTP ' + str(status) if isinstance(status, int) else '接続不可'}")
         finally:
             reply.deleteLater()
 
@@ -398,9 +398,9 @@ def create_model(path: str, name: str = "", use_gpu: bool = True) -> LoadedModel
         if session is not None:
             break
         if provider != "CPUExecutionProvider":
-            failed.append(f"{_on(_PROVIDER_LABELS.get(provider, provider))}動かせない: {first_line(error)}")
+            failed.append(f"{_on(_PROVIDER_LABELS.get(provider, provider))}実行不可: {first_line(error)}")
     if session is None:
-        raise AiError(f"モデルを読めない（{os.path.basename(path)}）", code="E604", detail=first_line(error) if error else "")
+        raise AiError(f"モデルは読み込み不可（{os.path.basename(path)}）", code="E604", detail=first_line(error) if error else "")
     meta = session.get_modelmeta()
     signature = OnnxSignature(
         [OnnxValue(v.name, v.type, _dims(v.shape)) for v in session.get_inputs()],

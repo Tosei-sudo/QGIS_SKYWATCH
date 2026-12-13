@@ -298,7 +298,7 @@ class FeedStore:
         def work(db: sqlite3.Connection) -> None:
             there = db.execute("SELECT 1 FROM saved WHERE name = ?", (name,)).fetchone()
             if there is None and db.execute("SELECT COUNT(*) FROM saved").fetchone()[0] >= MAX_SAVED:
-                raise FeedError(f"保存できる条件は {MAX_SAVED} 件まで（使わないものを削除）")
+                raise FeedError(f"保存可能な条件は {MAX_SAVED} 件まで（使わないものを削除）")
             db.execute("INSERT OR REPLACE INTO saved (name, body, updated) VALUES (?, ?, ?)", (name, body, now or time.time() * 1000))
 
         self._do(work)
@@ -309,7 +309,7 @@ class FeedStore:
 
         def work(db: sqlite3.Connection) -> None:
             if db.execute("SELECT 1 FROM saved WHERE name = ?", (name,)).fetchone() is None:
-                raise FeedError(f"保存した条件「{name}」がない")
+                raise FeedError(f"保存した条件「{name}」なし")
             if name != to and db.execute("SELECT 1 FROM saved WHERE name = ?", (to,)).fetchone() is not None:
                 raise FeedError(f"「{to}」はもうある（別の名前に）")
             db.execute("UPDATE saved SET name = ? WHERE name = ?", (to, name))
@@ -536,7 +536,7 @@ class Feed:
         why = self.env.ready()
         catalogs = [] if why else self.env.catalogs()
         return {
-            "problem": why or ("" if catalogs else "設定ファイルに画像カタログ（imageCatalogs）がない"),
+            "problem": why or ("" if catalogs else "設定ファイルに画像カタログ（imageCatalogs）なし"),
             "catalogs": entry_info(catalogs), "saved": self.store.saved(), "last": self.store.last(), "areas": self.areas(),
             "intervals": list(INTERVALS), "defaultInterval": DEFAULT_INTERVAL, "observations": self.env.observation_store() is not None,
             "maxImages": MAX_IMAGES,
@@ -555,7 +555,7 @@ class Feed:
         """「保存…」 of an area drawn: kept in 保存した範囲 (as the image catalog's), and the areas offered again."""
         rings = _rings(_field(body, "rings"))
         if not rings:
-            raise FeedError("頂点が 3 つ以上の範囲だけ保存できる")
+            raise FeedError("頂点が 3 つ以上の範囲だけ保存可能")
         name = _text(_field(body, "name"), 100)
         if not name:
             raise FeedError("範囲の名前を入力")
@@ -565,12 +565,12 @@ class Feed:
         catalogs = self.env.catalogs()
         entries = catalog_entries(catalogs)
         if not entries:
-            raise FeedError("設定ファイルに画像カタログ（imageCatalogs）がない")
+            raise FeedError("設定ファイルに画像カタログ（imageCatalogs）なし")
         if not label:
             return entries[0]
         found = next((e for e in entries if e.label == label), None)
         if found is None:
-            raise FeedError(f"画像カタログ「{label}」が設定ファイルにない（カタログを選び直す）")
+            raise FeedError(f"画像カタログ「{label}」が設定ファイルになし（カタログを選び直す）")
         return found
 
     def sensors(self, label: str) -> dict[str, Any]:
@@ -599,7 +599,7 @@ class Feed:
         if kind == "map":
             box = area.get("box")
             if not box:
-                raise FeedError("地図の範囲がない（範囲を「なし」で全域）")
+                raise FeedError("地図の範囲なし（範囲を「なし」で全域）")
             w, s, e, n = box
             return list(box), {"rings": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}, []
         if kind == "drawn":
@@ -631,7 +631,7 @@ class Feed:
             missing = unmet(c, search)
             if missing:
                 if not several:
-                    raise FeedError(f"{c.label}: {'・'.join(missing)}の属性がない（この条件では検索できない）")
+                    raise FeedError(f"{c.label}: {'・'.join(missing)}の属性なし（この条件では検索不可）")
                 notes.append(f"{c.label}: {'・'.join(missing)}の属性がないため対象外")
                 continue
             try:
@@ -718,7 +718,7 @@ class Feed:
         try:
             return record_counts(client, store, ids), ""
         except Exception as error:  # noqa: BLE001 (the cards without the counts)
-            return None, f"観測記録の数を数えられない（{error}）"
+            return None, f"観測記録の数の集計に失敗（{error}）"
 
     # ---- one card ---------------------------------------------------------------------------------
 
@@ -726,7 +726,7 @@ class Feed:
         with self._lock:
             known = self._known.get(key)
         if known is None:
-            raise FeedError("この画像はもう一覧にない（今すぐ更新）")
+            raise FeedError("この画像はもう一覧になし（今すぐ更新）")
         return known
 
     def details(self, key: str) -> dict[str, Any]:
@@ -784,13 +784,13 @@ class Feed:
         known = self._known_of(key)
         catalog = known.catalog
         if catalog.thumbnail is None:
-            raise FeedError("このカタログにはサムネイルがない")
+            raise FeedError("このカタログにはサムネイルなし")
         address = thumbnail_address(catalog.thumbnail, known.record.feature(), catalog.fields, None)
         if not address:
-            raise FeedError("サムネイルの URL を作れない")
+            raise FeedError("サムネイルの URL は作成不可")
         body = self.env.thumbnail(address)
         if not body:
-            raise FeedError("サムネイルを取得できない")
+            raise FeedError("サムネイルは取得不可")
         return picture_type(body), body
 
     # ---- what the cards do ------------------------------------------------------------------------
@@ -940,7 +940,7 @@ class PlainEnv:
         return config
 
     def ready(self) -> Optional[str]:
-        return None if self._config() is not None else "設定ファイルがない"
+        return None if self._config() is not None else "設定ファイルなし"
 
     def catalogs(self) -> list[CatalogConfig]:
         config = self._config()
@@ -962,7 +962,7 @@ class PlainEnv:
         if source is None:
             return None
         if source.kind == "path" and not os.path.isfile(source.value):
-            raise FeedError(f"ファイルがない（{source.value}）")
+            raise FeedError(f"ファイルなし（{source.value}）")
         return _Here(source.value)
 
     def sections(self, geometry):
@@ -1080,7 +1080,7 @@ class PlainEnv:
             with open(address, "rb") as f:
                 return f.read(8 * 1024 * 1024)
         except Exception as error:  # noqa: BLE001 (told on the card)
-            raise FeedError(f"サムネイルを取得できない（{error}）") from error
+            raise FeedError(f"サムネイルは取得不可（{error}）") from error
 
     def observation_store(self):
         config = self._config()

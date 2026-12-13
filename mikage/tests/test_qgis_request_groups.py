@@ -181,7 +181,7 @@ def test_the_requests_dock_filters_and_the_form_chooses_a_group(plugin):
     dock.chosen = next(r for r in dock.requests if r.name == "呉")
     dock.edit()
     form = dock.form
-    assert form.group.currentText() == "旧体制（使用停止か、一覧にない）" and form.group_value() == "旧体制"
+    assert form.group.currentText() == "旧体制（使用停止か、一覧になし）" and form.group_value() == "旧体制"
     assert form.value().group == "旧体制"
     form.close()
 
@@ -387,7 +387,7 @@ def test_groups_added_renamed_ordered_and_deleted(plugin):
     # 削除…: not a group with requests; one without is.
     _pick(dialog, "旧体制")
     dialog.delete(ask=False)
-    assert "依頼があるチームは削除できない: 旧体制（1 件）" in dialog.status.text() and len(table.rows) == 4
+    assert "依頼があるチームは削除不可: 旧体制（1 件）" in dialog.status.text() and len(table.rows) == 4
     _pick(dialog, "第3班")
     dialog.delete(ask=False)
     assert wait_for(lambda: dialog.task is None and "第3班" not in _names(dialog)), dialog.status.text()
@@ -423,7 +423,7 @@ def test_others_only_look_and_a_map_service_is_not_written(plugin, tmp_path):
     listing.show()
     listing.run()
     assert wait_for(lambda: listing.task is None and listing.model.rowCount() == 3), listing.status.text()
-    assert "マップサービスなので変更できない" in listing.status.text() and not listing.add_button.isVisible()
+    assert "マップサービスなので変更不可" in listing.status.text() and not listing.add_button.isVisible()
     listing.close()
 
 
@@ -499,7 +499,7 @@ def test_groups_under_others_and_linked_to_a_portal_group(plugin, monkeypatch):
         # A group with groups under it is not deleted; its parent cannot be one of those under it.
         _pick(dialog, "第1班")
         dialog.delete(ask=False)
-        assert "配下のチームがあるチームは削除できない: 第1班（配下: 第1課）" in dialog.status.text()
+        assert "配下のチームがあるチームは削除不可: 第1班（配下: 第1課）" in dialog.status.text()
         form = dialog.edit()
         assert form.parent_group.findData("第1課") < 0 and form.parent_group.findData("第2班") >= 0
 
@@ -618,7 +618,7 @@ def test_the_planner_picks_a_teams_join_rules(plugin):
     form = dialog.edit()
     items = [form.join_rules.item(i) for i in range(form.join_rules.count())]
     assert [(i.text(), i.checkState() == Qt.CheckState.Checked) for i in items] == [
-        ("ALOS ストリップ", False), ("フレーム", True), ("消えたルール（ルールの表にない）", True)]
+        ("ALOS ストリップ", False), ("フレーム", True), ("消えたルール（ルールの表になし）", True)]
     items[0].setCheckState(Qt.CheckState.Checked)
     items[2].setCheckState(Qt.CheckState.Unchecked)
     form._accept()

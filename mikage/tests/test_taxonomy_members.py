@@ -116,7 +116,7 @@ class TestMembers:
                                   problems, "t")
         assert table.members.url == "https://x/FeatureServer/2"
         assert table.members.fields["aliases"] == "OTHER_NAMES"
-        assert problems == ["t.members.fields.x は使用できない役割"]
+        assert problems == ["t.members.fields.x は使用不可の役割"]
         assert taxonomy_table_of({"url": "https://x/FeatureServer/1", "members": "https://x/FeatureServer/1"}, problems, "t").members is None
         assert problems[-1] == "t.members は分類のテーブルとは別のテーブルで指定"
 
@@ -270,7 +270,7 @@ class TestBook:
         assert book.remove_member(["船舶", "ひゅうが型"], "くまの")
         assert book.find_member("くまの") is None
         assert book.update_member(IZUMO, "いせ") is None
-        assert book.said[-1] == "個体「いせ」が分類「船舶 > いずも型」にない"
+        assert book.said[-1] == "個体「いせ」が分類「船舶 > いずも型」になし"
 
     def test_a_rename_keeps_the_old_name_as_another_name_when_records_use_it(self, book):
         assert book.add(139.7, 35.6, object="かが", kind="船舶 > いずも型") is not None

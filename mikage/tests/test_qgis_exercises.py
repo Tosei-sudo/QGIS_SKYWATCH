@@ -229,7 +229,7 @@ def test_an_exercise_whose_image_cannot_be_looked_for_ends_and_says_why(practisi
     before = obs.store_set.label
 
     def down(*args, **kwargs):
-        raise EsriError("接続できない（テスト）")
+        raise EsriError("接続不可（テスト）")
 
     monkeypatch.setattr(opening, "records_by_ids", down)
     found = training.exercises()
@@ -238,7 +238,7 @@ def test_an_exercise_whose_image_cannot_be_looked_for_ends_and_says_why(practisi
     assert run is not None
     # Not left half begun (the dock on the exercise's records, the AI results withheld, no bar to stop it): ended, said so.
     assert wait_for(lambda: run._ended, 20000), run.problem
-    assert run.bar is None and f"画像 {exercise.image_id} を画像カタログから開けない" == run.problem
+    assert run.bar is None and f"画像 {exercise.image_id} は画像カタログから表示不可" == run.problem
     assert obs.store_set.label == before
 
 

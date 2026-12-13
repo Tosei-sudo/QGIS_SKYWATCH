@@ -116,7 +116,7 @@ def follow_store(client: EsriClient, config: PluginConfig, store: RequestStoreCo
     """
     catalog = catalog_of_store(config, store)
     if catalog is None:
-        raise EsriError(f"照合に使う画像カタログ「{store.catalog}」が imageCatalogs にない" if store.catalog else "画像カタログ（imageCatalogs）がない")
+        raise EsriError(f"照合に使う画像カタログ「{store.catalog}」が imageCatalogs になし" if store.catalog else "画像カタログ（imageCatalogs）なし")
     token = None
     history = load_history(client, store, token, history_where(store, open_rows=True), cancelled=cancelled, shapes=True)
     due = due_rows(history, now)
@@ -157,7 +157,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
         raise UsageError(f"requestStores にない台帳: {'・'.join(unknown)}（{'・'.join(sorted(labels)) or 'なし'}）")
     stores = [s for s in config.request_stores if s.history and (not args.store or s.label in args.store)]
     if not stores:
-        raise UsageError("照合する台帳がない（requestStores に history のある台帳がない）")
+        raise UsageError("照合する台帳なし（requestStores に history のある台帳なし）")
     password = credentials(args)
     signed = password is not None
     client = signed_client(config, password, context, url_transport(context), log)
@@ -187,7 +187,7 @@ def run(args: argparse.Namespace, folder: str) -> int:
                 continue
             rule = sign_in.rule_for(store.url)
             if store.authcfg and not signed and (rule is None or rule.method == "saml"):
-                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使う設定。このツールでは使用できないため"
+                log.info(f"注意: {store.label} は QGIS の認証設定（authcfg）を使う設定。このツールでは使用不可のため"
                          " signIn の統合 Windows 認証か --user・--credential が要る")
             try:
                 text, problems = follow_store(client, config, store, names_of, time.time() * 1000, cancelled)

@@ -182,7 +182,7 @@ def test_an_assignment_on_an_image_not_read_is_not_given_back_with_ones_records(
     failed = []
     bar.give_back(bar.items[0], confirm=False, failed=failed.append)
     assert wait_for(lambda: failed)
-    assert "自分の記録が 1 件あるので手放せない" in failed[0] and len(work.rows) == 1 and dock.records_read("OLD")
+    assert "自分の記録が 1 件あるため解除不可" in failed[0] and len(work.rows) == 1 and dock.records_read("OLD")
 
 
 def test_the_form_on_a_shared_store_sends_behind_reviewed_and_a_sure_record_changed_on_ones_image_is_reviewed_again(bare, tmp_path):

@@ -158,7 +158,7 @@ def test_a_copy_that_fails_is_not_tried_again(copying, plugin, monkeypatch):
     assert sorted(made) == ["a_P.tif", "b_P.tif"] and len(ended) == 2 and local_copy_io.queue.pending() == []
     # Read from the share, said once each.
     assert all(overviews_io.local_path(layer).startswith(str(place)) for layer in layers)
-    failed = [text for text in said if "手元にコピーできない" in text]
+    failed = [text for text in said if "手元にコピー不可" in text]
     assert len(failed) == 2 and "もうコピーしない" in failed[0], said
     # Closed and opened again by its id: not tried again.
     QgsProject.instance().removeAllMapLayers()

@@ -393,10 +393,10 @@ def unsafe_reason(layer: WebMapLayer) -> Optional[str]:
     """Why a layer read from a web map is not opened (a URL or name that would break the data source), else None."""
     urls = [layer.url, *layer.urls] + ([layer.ref.url] if layer.ref else [])
     if any(u and (_UNSAFE_URL.search(u) or not re.match(r"^https?://", u, re.IGNORECASE)) for u in urls):
-        return "URL に使用できない文字（引用符・空白・url= など）"
+        return "URL に使用不可の文字（引用符・空白・url= など）"
     names = [layer.ref.layer, layer.ref.matrix_set, layer.ref.format] if layer.ref else []
     if any(n and _UNSAFE_NAME.search(n) for n in names):
-        return "レイヤー名に使用できない文字（引用符・& など）"
+        return "レイヤー名に使用不可の文字（引用符・& など）"
     return None
 
 
@@ -804,7 +804,7 @@ def _basemap_json(config: Optional[BaseMapConfig], kept: Optional[dict]) -> tupl
         if config.type == "style":
             return {"title": title, "baseMapLayers": [{**layer, "layerType": "VectorTileLayer", "styleUrl": config.url}]}, None
         # Plain {z}/{x}/{y}.pbf tiles have no style a web map could name.
-        return {"title": "背景なし", "baseMapLayers": []}, (f"背景地図: {title}", "スタイルのないベクタータイルは Web マップに書き込めない")
+        return {"title": "背景なし", "baseMapLayers": []}, (f"背景地図: {title}", "スタイルのないベクタータイルは Web マップに書き込み不可")
     if kept and isinstance(kept.get("baseMapLayers"), list):
         return kept, None
     return {"title": "背景なし", "baseMapLayers": []}, None

@@ -111,7 +111,7 @@ def describe(before_path: str, after_path: str) -> str:
     """What will be compared: `重なる範囲 1,200 × 800 px を比較。`"""
     before, after = gdal.Open(before_path), gdal.Open(after_path)
     if before is None or after is None:
-        raise ChangeError("画像を開けない")
+        raise ChangeError("画像の読み込みに失敗")
     _, x0, y0, x1, y1 = plan(before, after)
     return f"重なる範囲 {x1 - x0:,} × {y1 - y0:,} px を比較。"
 
@@ -141,7 +141,7 @@ def change_files(before_path: str, before_band: int, after_path: str, after_band
     say = progress or (lambda _p, _t: None)
     before, after = gdal.Open(before_path), gdal.Open(after_path)
     if before is None or after is None:
-        raise ChangeError("画像を開けない")
+        raise ChangeError("画像の読み込みに失敗")
     for ds, band, what in ((before, before_band, "前"), (after, after_band, "後")):
         if not 1 <= band <= ds.RasterCount:
             raise ChangeError(f"{what}の画像にバンド {band} なし", code="E504")

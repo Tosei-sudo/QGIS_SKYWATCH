@@ -144,7 +144,7 @@ def feature(properties: dict, ring: Optional[Sequence[tuple[float, float]]]) -> 
 #: What the file says of its numbers (its top-level `mikage` member).
 NOTES = {
     "pixels": "画像ファイルのフル解像度の画素。左上が原点、x は右、y は下（cx・cy・length_px・width_px・corners_px）",
-    "angle": "前（2 点入力の後端→前端）の向き。画像の上（-y）から時計回りの度、0〜360。向きの分からない記録は null（枠は画像の軸にそろえる）",
+    "angle": "前（2 点入力の後端→前端）の向き。画像の上（-y）から時計回りの度、0〜360。向きの不明な記録は null（枠は画像の軸にそろえる）",
     "corners": "corners_px は 4 隅の x1, y1, x2, y2, x3, y3, x4, y4。画像で見て後ろ左・前左・前右・後ろ右の順（時計回り）。geometry の外周は RFC 7946 に従い反時計回り",
     "geometry": "画素の 4 隅を、画像ファイル自身の位置情報（位置ずらし・クイック幾何補正の前）で経緯度（EPSG:4326）にしたもの",
     "heading": "記録の向き（北から時計回りの度）",

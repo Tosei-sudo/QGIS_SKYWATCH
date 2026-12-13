@@ -345,7 +345,7 @@ class MapOrienter(QObject):
             return True, self.tr("北が上")
         centre = centre_of(layer, self.project) if layer is not None else None
         if centre is None:
-            return False, self.tr("回さなかった: 画像の位置がわからない")
+            return False, self.tr("回さなかった: 画像の位置が不明")
         bearing, source = self._bearing(layer, orientation, found_of, typed_of)
         if bearing is None:
             return False, self.tr("回さなかった: {why}").format(why=source)

@@ -163,7 +163,7 @@ class TestNamesCsvAndConfig:
         assert store.fields["kind"] == "TYPE" and store.fields["id"] == "OBS_ID"
         assert store.soft_delete is False
         assert store.activities == ["入港"]
-        assert problems == ["observationStores[0] の fields.bogus は使用できない役割"]
+        assert problems == ["observationStores[0] の fields.bogus は使用不可の役割"]
         assert observation_store_of({"url": "https://x/MapServer/2"}, problems, 1) is None
         assert vocabulary_of({"kinds": ["艦艇"]}, problems).kinds == ["艦艇"]
 
@@ -253,7 +253,7 @@ class TestAreas:
         assert (a.url, a.soft_delete, a.fields["unseen"], a.fields["id"]) == ("https://x/FeatureServer/3", False, "WHY", "AREA_ID")
         assert area_store_of("https://x/MapServer/3", problems, "b") is None
         # 確認範囲's kind went with it (2026-12-05).
-        assert problems == ["a の fields.kind は使用できない役割", "b は編集できる …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定"]
+        assert problems == ["a の fields.kind は使用不可の役割", "b は編集可能 …/FeatureServer/1 のようなポリゴンレイヤーの URL で指定"]
 
     def test_is_kept_in_an_esri_polygon_layer_and_old_checked_areas_are_not_read(self):
         fake = FakeEsri()
@@ -363,7 +363,7 @@ class TestEsriObservationStore:
     def test_says_which_required_field_is_missing(self):
         fake, _ = esri_layer(["OBS_ID"])
         store = EsriObservationStore(observation_store_of({"label": "観測", "url": URL}, [], 0), EsriClient(fake))
-        with pytest.raises(EsriError, match=r"観測に必要な項目がない（管理者に連絡: OBJECT_ID）［E704］"):
+        with pytest.raises(EsriError, match=r"観測に必要な項目なし（管理者に連絡: OBJECT_ID）［E704］"):
             store.load()
 
     def test_writes_and_reads_length_and_heading(self):

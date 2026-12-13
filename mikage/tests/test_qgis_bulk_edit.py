@@ -67,7 +67,7 @@ def test_a_request_changed_by_someone_else_is_named_and_the_rest_saved(request_p
     ledger.rows[1]["attributes"].update(PRIORITY=50, UPDATED_AT=999_000)
     from mikage.core.request.bulk import RequestChange
     assert dock.apply_bulk(list(dock.shown), RequestChange(kind="SAR"))
-    assert wait_for(lambda: dock.task is None and "保存できず" in dock.status.text()), dock.status.text()
+    assert wait_for(lambda: dock.task is None and "保存不可" in dock.status.text()), dock.status.text()
     assert "1 件を変更" in dock.status.text() and "依頼1" in dock.status.text()
     rows = {r["attributes"]["REQ_NAME"]: r["attributes"] for r in ledger.rows}
     assert (rows["依頼0"]["KIND"], rows["依頼1"].get("KIND"), rows["依頼1"]["PRIORITY"]) == ("SAR", None, 50)
@@ -152,7 +152,7 @@ def test_the_question_says_whether_deleted_records_can_be_restored(obs_plugin, m
     seen = []
     monkeypatch.setattr("mikage.ui.observation_dock.ask_no", lambda parent, title, text, **_k: seen.append(text) or False)
     assert dock.ask_remove([o]) is False
-    assert "1 件（モノ 1 件）" in seen[0] and "復元できる" in seen[0]
+    assert "1 件（モノ 1 件）" in seen[0] and "復元可能" in seen[0]
     monkeypatch.setattr(book, "removes_for_good", lambda: True)
     dock.ask_remove([o])
-    assert "復元できない" in seen[1]
+    assert "復元不可" in seen[1]

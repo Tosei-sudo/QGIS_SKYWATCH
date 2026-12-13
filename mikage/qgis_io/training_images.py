@@ -261,7 +261,7 @@ def write(path: str, rgb: np.ndarray, f: Frame) -> None:
     tmp = path + ".new.tif"
     ds = gdal.GetDriverByName("GTiff").Create(tmp, SIZE, SIZE, 3, gdal.GDT_Byte, ["COMPRESS=DEFLATE", "TILED=YES", "PHOTOMETRIC=RGB"])
     if ds is None:  # (GDAL's exceptions are left as QGIS has them: not turned on for the whole of QGIS)
-        raise FileFailed("研修用の画像を書き込めない", code="E402", detail=tmp)
+        raise FileFailed("研修用の画像の書き込みに失敗", code="E402", detail=tmp)
     ds.SetGeoTransform((f.west, f.dx, 0, f.north, 0, -f.dy))
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)
@@ -313,7 +313,7 @@ def write_basemap(path: str) -> None:
     tmp = path + ".new.tif"
     ds = gdal.GetDriverByName("GTiff").Create(tmp, w, h, 3, gdal.GDT_Byte, ["COMPRESS=DEFLATE", "TILED=YES", "PHOTOMETRIC=RGB"])
     if ds is None:
-        raise FileFailed("研修用の背景地図を書き込めない", code="E402", detail=tmp)
+        raise FileFailed("研修用の背景地図の書き込みに失敗", code="E402", detail=tmp)
     ds.SetGeoTransform((west, (east - west) / w, 0, north, 0, -(north - south) / h))
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)

@@ -211,7 +211,7 @@ class ExerciseList(QDialog):
     def _chosen(self) -> None:
         e = self.current()
         if e is None:
-            self.detail.setText(self.tr("練習の問題がない"))
+            self.detail.setText(self.tr("練習の問題なし"))
             self.start.setEnabled(False)
             return
         taken = e.exam and exam_taken(self.results, e.key)

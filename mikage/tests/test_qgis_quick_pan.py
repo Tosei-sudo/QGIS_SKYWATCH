@@ -88,7 +88,7 @@ def test_the_pan_is_the_one_with_fewer_bands_else_the_finer_pixel():
     assert pick_pan((3, 2.0), (1, 0.5)) == 1
     # As many bands: the finer pixel.
     assert pick_pan((1, 2.0), (1, 0.5)) == 1
-    assert "判定できない" in pick_pan((3, 1.0), (3, 1.01))
+    assert "判定不可" in pick_pan((3, 1.0), (3, 1.01))
     # The one with fewer bands must be the finer.
     assert "細かくない" in pick_pan((1, 4.0), (4, 2.0))
     assert "値のバンド" in pick_pan((0, 1.0), (4, 2.0))

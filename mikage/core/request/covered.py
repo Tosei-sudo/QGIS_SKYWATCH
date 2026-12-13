@@ -215,7 +215,7 @@ def taken_outlines(client, catalog, token: Optional[str], req: ImagingRequest, r
         return []
     acquired = catalog.fields.get("acquired")
     if not acquired:
-        raise EsriError(f"{catalog.label}に撮像日時の項目がない（管理者に連絡: fields.acquired）", code="E704")
+        raise EsriError(f"{catalog.label}に撮像日時の項目なし（管理者に連絡: fields.acquired）", code="E704")
     types = client.layer(catalog.url, token).field_types
     zone = time_zone.zone_for(catalog.url)
     sensor = catalog.fields.get("sensor")
@@ -312,7 +312,7 @@ def read_covered(client, store, token: Optional[str], catalog, catalog_token: Op
                                           geometry=True, cancelled=cancelled):
                     shots[s.shot_id] = s
         except EsriError as error:
-            notes.append(f"撮像待ちの撮像の範囲を読めず、出力履歴の範囲で計算（{error}）")
+            notes.append(f"撮像待ちの撮像の範囲は読み込み不可、出力履歴の範囲で計算（{error}）")
     for rid, outlines in waiting_outlines(rows, wanted, shots).items():
         c = out.setdefault(rid, Covered())
         c.waiting.extend(outlines)
@@ -332,7 +332,7 @@ def read_covered(client, store, token: Optional[str], catalog, catalog_token: Op
             for r in load_history(client, store, token, where, cancelled=cancelled):
                 settled.setdefault(r.request_id, []).append(r)
     except EsriError as error:
-        notes.append(f"撮像済みの範囲を読めず、撮像済みを除かずに計算（{error}）")
+        notes.append(f"撮像済みの範囲は読み込み不可、撮像済みを除かずに計算（{error}）")
         return out, notes
     failed = 0
     for rid, got in settled.items():

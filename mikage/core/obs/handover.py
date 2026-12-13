@@ -262,7 +262,7 @@ class KeptMemo:
 def _types(client: EsriClient, table: EsriSource, token: Optional[str]) -> dict[str, str]:
     types = client.layer(table.url, token, refresh=True).field_types
     if table.fields["text"] not in types:
-        raise EsriError(f"引き継ぎメモの表に必要な項目がない（管理者に連絡: {table.fields['text']}）", code="E704")
+        raise EsriError(f"引き継ぎメモの表に必要な項目なし（管理者に連絡: {table.fields['text']}）", code="E704")
     return types
 
 

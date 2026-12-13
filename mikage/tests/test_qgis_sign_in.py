@@ -192,7 +192,7 @@ def test_iwa_off_windows_says_so_and_its_domains_requests_fail_with_e204(port, m
     context = Context({"signIn": [{"method": "iwa", "portal": f"http://127.0.0.1:{port}/portal"}]})
     keeper = sign_in_io.SignInKeeper(context)
     context.configChanged.emit()
-    assert keeper.lines() == ["127.0.0.1: 統合 Windows 認証（IWA）（Windows 以外では使用できない）"]
+    assert keeper.lines() == ["127.0.0.1: 統合 Windows 認証（IWA）（Windows 以外では使用不可）"]
     assert not keeper.check()
     client = EsriClient(qgis_transport(settings.auth_for))
     out = _in_task(lambda: client.ask(f"http://127.0.0.1:{port}/arcgis/rest/services/S/FeatureServer/0"))
@@ -220,11 +220,11 @@ def test_a_saml_portal_gets_one_oauth2_configuration_kept_up_to_date():
     manager = QgsApplication.authManager()
     if sign_in_io.OAUTH2_METHOD not in manager.authMethodsKeys():
         # (This QGIS has no OAuth2 method: the reason is told, nothing is made.)
-        assert sign_in_io.make_saml_config(rule) == (None, "QGIS に認証方式 OAuth2 がない（QGIS の入れ直しを管理者に）")
+        assert sign_in_io.make_saml_config(rule) == (None, "QGIS に認証方式 OAuth2 なし（QGIS の入れ直しを管理者に）")
         context = Context({"signIn": [{"method": "saml", "portal": rule.portal, "clientId": "AbC123", "label": "地図ポータル"}]})
         keeper = sign_in_io.SignInKeeper(context)
         context.configChanged.emit()
-        assert keeper.lines() == ["map.example.com: SAML（OAuth2）（QGIS に認証方式 OAuth2 がない（QGIS の入れ直しを管理者に））"]
+        assert keeper.lines() == ["map.example.com: SAML（OAuth2）（QGIS に認証方式 OAuth2 なし（QGIS の入れ直しを管理者に））"]
         assert sign_in.authcfg_for(sign_in.rule_for("https://map.example.com/server/rest/services")) is None
         keeper.close()
         return

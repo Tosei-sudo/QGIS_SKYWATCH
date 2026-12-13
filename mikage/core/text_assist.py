@@ -340,7 +340,7 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
         problems.append(f"{at}.tasks はタスクごとのモデル {{ \"tidyNote\": \"モデルの名前\", … }} で指定")
         given = {}
     if not given:
-        problems.append(f"{at}.tasks にモデルを割り当てたタスクがない（文章の手伝いは何も出ない。"
+        problems.append(f"{at}.tasks にモデルを割り当てたタスクなし（文章の手伝いは何も出ない。"
                         f"タスク: {'・'.join(f'{t}（{TASK_LABELS[t]}）' for t in TASKS)}）")
     for name in sorted(given, key=lambda n: TASKS.index(n) if n in TASKS else len(TASKS)):
         t = given[name]
@@ -355,7 +355,7 @@ def _settings_of(value: dict, at: str, problems: list[str]) -> Optional[TextAssi
             continue
         model = t["model"].strip()
         if model not in names:
-            problems.append(f"{where} のモデル「{model}」は models にない（{'・'.join(sorted(names)) or 'models が空'}）。"
+            problems.append(f"{where} のモデル「{model}」は models になし（{'・'.join(sorted(names)) or 'models が空'}）。"
                             f"{TASK_LABELS[name]}は出ない")
             continue
         tokens = _int_of(t["maxTokens"], f"{where}.maxTokens", 16, 4096, problems) if "maxTokens" in t else None
@@ -468,7 +468,7 @@ def _command_words_of(value: Any, at: str, problems: list[str]) -> tuple[tuple[s
     for op, words in value.items():
         key = names.get(str(op).strip())
         if key is None:
-            problems.append(f"{at} の「{op}」は操作にない（{listed}）")
+            problems.append(f"{at} の「{op}」は操作になし（{listed}）")
             continue
         if isinstance(words, str):
             words = [words]
@@ -799,7 +799,7 @@ def note_draft(raw: str, note: str, glossary=None, root: str = "") -> Draft:
         notes.append(f"英語が混じる: {'・'.join(english)}")
     lost = unsure_lost(note, text)
     if lost:
-        notes.append(f"元の「{lost}」（確かでない）が案では言い切りに")
+        notes.append(f"元の「{lost}」（不確か）が案では言い切りに")
     return Draft(text, foreign_numbers(note, text), longer, _key(text) == _key(note), tuple(notes))
 
 

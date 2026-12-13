@@ -2,7 +2,7 @@
 「共有の関心地域の取り込み」 (core/area_import.py; tsudo 2026-12-07): a vector file (Shapefile, GeoJSON,
 KML, GeoPackage …; a file of several layers: one chosen) or a layer of the project, each item's
 column (guessed from the names) and the values for new areas, a dry run (試行) that shows what each
-area becomes (新規・更新・変更なし・取り込めない, with notes; a tick each), then the import into the
+area becomes (新規・更新・変更なし・取り込み不可, with notes; a tick each), then the import into the
 named area layer, undone with 「今回の取り込みを取り消し」 until the window is closed.
 """
 from __future__ import annotations
@@ -132,7 +132,7 @@ class AreaImportDialog(QDialog):
         self.right.setColumnStretch(2, 1)
         self.right.addWidget(plain_label(QLabel(self.tr("列"))), 0, 1)
         new_head = plain_label(QLabel(self.tr("新しい地域に入れる値")))
-        new_head.setToolTip(self.tr("列がない（使わない）か空の行の、新しい地域の値。更新する地域は変えない"))
+        new_head.setToolTip(self.tr("列なし（使わない）か空の行の、新しい地域の値。更新する地域は変えない"))
         self.right.addWidget(new_head, 0, 2)
         self.labels: dict[str, QLabel] = {}
         half = (len(LEFT) + 1) // 2  # (two columns: the window keeps room for the dry run's table)
@@ -178,7 +178,7 @@ class AreaImportDialog(QDialog):
 
         run_row = QHBoxLayout()
         self.try_button = QPushButton(self.tr("試行（保存しない）"))
-        self.try_button.setToolTip(self.tr("地物ごとに、新しい地域・更新・変更なし・取り込めないかを表示。まだ保存しない"))
+        self.try_button.setToolTip(self.tr("地物ごとに、新しい地域・更新・変更なし・取り込み不可かを表示。まだ保存しない"))
         self.try_button.setAutoDefault(False)
         self.try_button.clicked.connect(lambda: self.try_run())
         self.import_button = QPushButton(self.tr("取り込み"))
@@ -261,7 +261,7 @@ class AreaImportDialog(QDialog):
         s = self.book.settings
         n = len(self.book.areas or [])
         self.target.setText(self.tr("取り込み先: 地名・共有の関心地域（地名の表。いま {n} 件）").format(n=n) if s is not None
-                            else self.tr("共有の関心地域は使用できない（管理者に連絡: namedAreas）［E703］"))
+                            else self.tr("共有の関心地域は使用不可（管理者に連絡: namedAreas）［E703］"))
         roles = self.roles()
         for role, combo in self.combos.items():
             on = role in roles
@@ -332,7 +332,7 @@ class AreaImportDialog(QDialog):
         layer = self.source_layer()
         self.rows, self.columns, self.total = [], [], 0
         if layer is None:
-            self.source_note.setText(self.tr("ファイルを読めない（ベクターのファイルか確認）") if self.from_file.isChecked() and self.file_path
+            self.source_note.setText(self.tr("ファイルは読み込み不可（ベクターのファイルか確認）") if self.from_file.isChecked() and self.file_path
                                      else "")
             self.source_name = ""
         else:
@@ -403,7 +403,7 @@ class AreaImportDialog(QDialog):
         need = [a for a in self.book.areas or [] if a.rings is None and a.id and ai.norm(a.id) in ids]
         if need:
             self.summary.setText(self.tr("更新する地域の形を取得中…"))
-            self.book.shapes(need, lambda _a: self._plan(request), lambda m: self.summary.setText(self.tr("形を取得できない: {m}").format(m=m)))
+            self.book.shapes(need, lambda _a: self._plan(request), lambda m: self.summary.setText(self.tr("形は取得不可: {m}").format(m=m)))
             return
         self._plan(request)
 
@@ -478,7 +478,7 @@ class AreaImportDialog(QDialog):
         text = self.tr("「{s}」から 新規 {n} 件・更新 {u} 件を取り込む。").format(s=self.source_name, n=new, u=len(updated))
         if moved:
             text += self.tr("形の変わる地域 {m} 件につながる撮像依頼は、地域の形に合わせる。").format(m=moved)
-        text += self.tr("この窓を閉じるまでは「今回の取り込みを取り消し」で戻せる")
+        text += self.tr("この窓を閉じるまでは「今回の取り込みを取り消し」で取り消し可能")
         if ask and not ask_no(self, self.tr("共有の関心地域の取り込み"), text, yes=self.tr("取り込み")):
             return False
         self._running = True

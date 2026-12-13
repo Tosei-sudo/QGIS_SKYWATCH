@@ -245,7 +245,7 @@ class PlaceScheduleDock(PluginDock):
         # 「初期値を、見送り以外にしてほしい」).
         names = {PLANNED: "採用", UNREQUESTED: "要求外", AWAITING: "不明", DECLINED: "不採用", HELD_BACK: "見送り",
                  REQUEST: "依頼の日（計画前）"}
-        tips = {UNREQUESTED: "システムの定常の計画", AWAITING: "採否の分からない計画", DECLINED: "システムが採用しなかった計画",
+        tips = {UNREQUESTED: "システムの定常の計画", AWAITING: "採否の不明な計画", DECLINED: "システムが採用しなかった計画",
                 HELD_BACK: "出さなかった（見送った）依頼", REQUEST: "有効な依頼の、まだ計画のない日"}
         self.state_filter = CheckFilter(
             self.tr("すべての状態"), [(self.tr(names[k]), k, self.tr(tips.get(k, "")), COLORS[k]) for k in KINDS],
@@ -570,7 +570,7 @@ class PlaceScheduleDock(PluginDock):
             return self.tr("上でレイヤーを選ぶか、「地図で追加」で地図をクリックすると、その地点のこの先の撮像計画が並ぶ")
         if not self._loaded:
             return self.tr("取得中…")
-        return self.tr("地点なし（選択中の地物がない、または形のない地物だけ）")
+        return self.tr("地点なし（選択中の地物なし、または形のない地物だけ）")
 
     def _status(self) -> None:
         if self.store is None or not self._loaded:
@@ -583,7 +583,7 @@ class PlaceScheduleDock(PluginDock):
         if not self.store.history:
             text += self.tr("。出力履歴（history）がないため依頼の日だけ")
         if self.shot_problem:
-            text += self.tr("。撮像の範囲を読めない（{m}）").format(m=self.shot_problem)
+            text += self.tr("。撮像の範囲は読み込み不可（{m}）").format(m=self.shot_problem)
         self.status.setText(text)
 
     def _moved_on(self) -> None:

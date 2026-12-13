@@ -441,7 +441,7 @@ class HelpDialog(QDialog):
             return f"{self.code} {known.text}"
         if self.code in errors.RETIRED:
             return self.tr("{c} は使われなくなったコード（{t}）").format(c=self.code, t=errors.RETIRED[self.code])
-        return self.tr("{c} は一覧にない").format(c=self.code)
+        return self.tr("{c} は一覧になし").format(c=self.code)
 
     def _code_row(self) -> Optional[int]:
         """Which hit is the code's own cell in 「エラーコード一覧」 (the cell holds the code alone), if any."""

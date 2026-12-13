@@ -164,7 +164,7 @@ def review_table_of(value: Any, problems: list[str], at: str) -> Optional[Review
         if k in _GONE:
             problems.append(f"{at}.{k} は{_GONE[k]}")
         elif k not in _KEYS:
-            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(_KEYS)}）")
     where = v.get("areaWhere", "")
     if not isinstance(where, str):
         problems.append(f"{at}.areaWhere は地名のレイヤーへの SQL の条件（文字列）で指定")

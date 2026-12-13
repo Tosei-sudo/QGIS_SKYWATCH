@@ -479,7 +479,7 @@ def test_a_satellite_catalog_that_cannot_be_read_gives_the_buttons_back(plugin, 
     p, iface, fake, tmp_path = plugin
 
     def down(*args, **kwargs):
-        raise EsriError("接続できない（テスト）")
+        raise EsriError("接続不可（テスト）")
 
     plan_dock = p.docks["SatObsImagingPlan"]
     assert wait_for(lambda: plan_dock.loading_task is None)
@@ -674,7 +674,7 @@ def test_the_form_tells_how_often_the_satellites_can_take_it(plugin):
     # Finer than any satellite resolves: none can take it, said in red.
     form.kind.setCurrentText("光学")
     form.resolution.setValue(0.01)
-    assert wait_for(lambda: done() and form.chances_label.text() == "撮像機会なし（この条件で撮れる衛星なし）"), form.chances_label.text()
+    assert wait_for(lambda: done() and form.chances_label.text() == "撮像機会なし（この条件で撮像可能な衛星なし）"), form.chances_label.text()
     assert "#b91c1c" in form.chances_label.styleSheet()
     form.close()
     assert form._closing

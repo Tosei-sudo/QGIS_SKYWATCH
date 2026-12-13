@@ -151,7 +151,7 @@ class CatalogDock(
         emphasize(self.draw_button, LIGHT)
         # 「保存…」: the area drawn kept under a name, chosen again later from 「保存した範囲」.
         self.save_area_button = QPushButton(self.tr("保存…"))
-        self.save_area_button.setToolTip(self.tr("描いた範囲に名前を付けて保存。あとで「保存した範囲」から選べる（自分の PC に保存）"))
+        self.save_area_button.setToolTip(self.tr("描いた範囲に名前を付けて保存。あとで「保存した範囲」から選択可能（自分の PC に保存）"))
         self.save_area_button.clicked.connect(self.ask_save_area)
         area_row = QHBoxLayout()
         area_row.addWidget(self.area_box, 1)
@@ -372,7 +372,7 @@ class CatalogDock(
             "衛星が上: 衛星を画面の上に（SAR の影が下へ伸びる）\n"
             "進行方向が上: 衛星の進む向きを上に（SAR）\n"
             "方位はカタログの方位角、クイック幾何補正で入力した方角、画像のメタデータの順に探す（ファイルなしの画像はカタログの方位角だけ）。"
-            "わからないとき・ほぼ真下から撮った光学画像は北が上のまま。開いた画像をすべて閉じると元に戻す"))
+            "不明なとき・ほぼ真下から撮った光学画像は北が上のまま。開いた画像をすべて閉じると元に戻す"))
         self.orientation_box.currentIndexChanged.connect(lambda _i: image_prefs.set_map_orientation(self.orientation_box.currentData()))
         #: Puts the map in the image's CRS and turns it, and back when those images close (ui/map_orient.py; shared with 画像補正).
         self.orienter = shared_orienter(self.canvas, self)

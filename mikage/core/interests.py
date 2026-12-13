@@ -121,7 +121,7 @@ def interests_settings_of(value: Any, problems: list[str]) -> Optional[InterestS
         return None
     for k in value:
         if k not in ("points", "areas", "label", "color"):
-            problems.append(f"{at}.{k} は使用できないキー（points・areas・label・color）")
+            problems.append(f"{at}.{k} は使用不可のキー（points・areas・label・color）")
     sources = {}
     for key in ("points", "areas"):
         if value.get(key) is not None:
@@ -156,14 +156,14 @@ def owner_where(source: EsriSource, user: str) -> str:
 def _need(types: dict[str, str], source: EsriSource, what: str) -> None:
     missing = [source.fields[r] for r in NEEDED if source.fields[r] not in types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
 
 
 def _layer(client: EsriClient, source: EsriSource, kind: str, token: Optional[str]):
     info = client.layer(source.url, token, refresh=True)
     what = f"関心{KIND_LABELS[kind]}のレイヤー"
     if info.geometry_type != GEOMETRY[kind]:
-        raise EsriError(f"{what}が{'ポイント' if kind == POINT else 'ポリゴン'}のレイヤーでない（管理者に連絡: {info.geometry_type or '形状なし'}）", code="E705")
+        raise EsriError(f"{what}が{'ポイント' if kind == POINT else 'ポリゴン'}のレイヤー以外（管理者に連絡: {info.geometry_type or '形状なし'}）", code="E705")
     _need(info.field_types, source, what)
     return info
 
@@ -195,7 +195,7 @@ def load_interests(client: EsriClient, settings: InterestSettings, user: str,
                    tokens: Optional[dict[str, Optional[str]]] = None) -> list[Interest]:
     """`user`'s points and areas, by name (areas and points mixed)."""
     if not user.strip():
-        raise EsriError("利用者名が分からない（管理者に連絡: editTracking.user）", code="E205")
+        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
     out: list[Interest] = []
     for kind in settings.kinds:
         source = settings.source(kind)
@@ -235,7 +235,7 @@ def save_interest(client: EsriClient, settings: InterestSettings, item: Interest
     if not item.has_shape:
         raise ValueError("形が必要（地図でクリックか描画）")
     if not user.strip():
-        raise EsriError("利用者名が分からない（管理者に連絡: editTracking.user）", code="E205")
+        raise EsriError("利用者名が不明（管理者に連絡: editTracking.user）", code="E205")
     source = settings.source(item.kind)
     if source is None:
         raise EsriError(f"{KIND_LABELS[item.kind]}の保存先が未設定（管理者に連絡: interests.{'points' if item.kind == POINT else 'areas'}）", code="E703")

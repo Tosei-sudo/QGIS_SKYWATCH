@@ -134,7 +134,7 @@ class TestCarried:
         assert book.find_gaps() == 0 and len(book.carried()) == 2
 
         def broken(image_id, places):
-            raise OSError("読めない")
+            raise OSError("読み込み不可")
 
         book.read_gaps = broken
         assert book.find_gaps() == 0 and len(book.carried()) == 2

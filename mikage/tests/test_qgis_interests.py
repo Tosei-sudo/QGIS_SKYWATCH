@@ -255,7 +255,7 @@ def test_an_area_of_several_parts(interests):
     dock.remove_part_button.setChecked(True)
     assert iface.canvas.mapTool() is dock.point_tool
     dock._clicked(QgsPointXY(139.0, 30.0))
-    assert "部分がない" in dock.status.text() and dock.remove_part_button.isChecked()
+    assert "部分なし" in dock.status.text() and dock.remove_part_button.isChecked()
     dock._clicked(QgsPointXY(140.58, 35.72))
     assert dock.shape.text().startswith("地域（頂点") and "残り 1 か所" in dock.status.text()
     assert not dock.remove_part_button.isChecked() and iface.canvas.mapTool() is not dock.point_tool
@@ -296,5 +296,5 @@ def test_the_new_images_page_searches_over_one_of_mine(interests):
     assert [i["id"] for i in found["images"]] == ["A"] and found["area"] == {"points": [[139.66, 35.6]]}
     found = web.feed.search({**week, "area": {"kind": "interest", "id": "a1", "name": "房総の沖"}})
     assert [i["id"] for i in found["images"]] == ["B"]
-    with pytest.raises(Exception, match="個人の関心地域・地点「佐藤さんの港」がない"):
+    with pytest.raises(Exception, match="個人の関心地域・地点「佐藤さんの港」なし"):
         web.feed.search({**week, "area": {"kind": "interest", "id": "p2", "name": "佐藤さんの港"}})

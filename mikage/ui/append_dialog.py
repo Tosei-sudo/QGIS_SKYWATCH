@@ -674,7 +674,7 @@ class AppendDialog(QDialog):
     def _schema_changed(self) -> None:
         by_names = self.schema_type() != ap.NO_TEST
         self.map_box.setEnabled(not by_names)
-        self.map_box.setTitle(self.tr("フィールドマップ（列名で対応。「フィールドマップで合わせる」のときだけ変更できる）") if by_names
+        self.map_box.setTitle(self.tr("フィールドマップ（列名で対応。「フィールドマップで合わせる」のときだけ変更可能）") if by_names
                               else self.tr("フィールドマップ（追加先の列ごとに入れる値。セルをダブルクリックで変更）"))
         self._invalidate()
 
@@ -720,7 +720,7 @@ class AppendDialog(QDialog):
         for r, f in enumerate(fields):
             required = f.editable and not f.nullable and not f.has_default
             name = QTableWidgetItem(f.label() + (" ＊" if required else ""))
-            tips = [self.tr("必須（空にできない）")] if required else []
+            tips = [self.tr("必須（空欄不可）")] if required else []
             if f.domain is not None:
                 tips.append(self.tr("許容値: {d}").format(d=f.domain.text()))
             name.setToolTip("\n".join(tips))
@@ -810,7 +810,7 @@ class AppendDialog(QDialog):
 
     def save_map(self, name: Optional[str] = None) -> bool:
         if not self.field_map.entries:
-            self.status.setText(self.tr("保存するフィールドマップがない（追加先と入力を選択）"))
+            self.status.setText(self.tr("保存するフィールドマップなし（追加先と入力を選択）"))
             return False
         if name is None:
             name, ok = QInputDialog.getText(self, self.tr("フィールドマップを保存"), self.tr("名前"))
@@ -840,7 +840,7 @@ class AppendDialog(QDialog):
     def load_map(self, name: str) -> bool:
         kept = prefs.append_maps().get(name)
         if kept is None:
-            self.status.setText(self.tr("フィールドマップ「{n}」がない").format(n=name))
+            self.status.setText(self.tr("フィールドマップ「{n}」なし").format(n=name))
             return False
         return self._use_map(kept, self.tr("フィールドマップ「{n}」を呼び出し").format(n=name))
 
@@ -853,7 +853,7 @@ class AppendDialog(QDialog):
 
     def export_map(self, path: Optional[str] = None) -> bool:
         if not self.field_map.entries:
-            self.status.setText(self.tr("保存するフィールドマップがない（追加先と入力を選択）"))
+            self.status.setText(self.tr("保存するフィールドマップなし（追加先と入力を選択）"))
             return False
         if path is None:
             path, _f = QFileDialog.getSaveFileName(self, self.tr("フィールドマップを JSON で保存"), "", self.tr("JSON (*.json)"))
@@ -908,7 +908,7 @@ class AppendDialog(QDialog):
             self.status.setText(self.tr("入力のレイヤーを追加"))
             return None
         if not self.target.is_esri and any(layer.id() == self.target.layer_id for layer, _s, _n in inputs):
-            self.status.setText(self.tr("追加先と同じレイヤーは入力にできない"))
+            self.status.setText(self.tr("追加先と同じレイヤーは入力に指定不可"))
             return None
         sources = []
         for layer, selected, name in inputs:
@@ -918,7 +918,7 @@ class AppendDialog(QDialog):
                 self.status.setText(problem)
                 return None
             if selected and not source.selection:
-                self.status.setText(self.tr("「{n}」に選択した地物がない").format(n=name))
+                self.status.setText(self.tr("「{n}」に選択した地物なし").format(n=name))
                 return None
             sources.append(source)
         target = self.target

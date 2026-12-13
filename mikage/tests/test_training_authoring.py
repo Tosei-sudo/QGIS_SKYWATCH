@@ -131,7 +131,7 @@ def test_what_keeps_a_draft_from_being_written_and_what_is_worth_a_look():
     problems, _ = authoring.check(a_draft(type=CHANGE))
     assert problems[0] == "変化を見つける問題に前の画像なし" and "正解 1: 変化（来た・継続・消失）なし" in problems
     problems, _ = authoring.check(a_draft(type=IDENTIFY, answers=[DraftAnswer(139.71, 35.31)]))
-    assert problems == ["正解 1: 見分ける問題の正解に種別も活動もない"]
+    assert problems == ["正解 1: 見分ける問題の正解に種別も活動もなし"]
     # An answer outside the area, of a class the exercise does not ask for, no area: written all the same.
     d = a_draft(active=True)
     d.answers.append(DraftAnswer(139.80, 35.31, kind="航空機"))

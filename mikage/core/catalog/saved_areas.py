@@ -114,7 +114,7 @@ def add_area(areas: Sequence[SavedArea], name: str, rings: Sequence[Sequence[Seq
         raise ValueError("範囲の名前を入力")
     kept = closed_rings(rings)
     if not kept:
-        raise ValueError("頂点が 3 つ以上の範囲だけ保存できる")
+        raise ValueError("頂点が 3 つ以上の範囲だけ保存可能")
     old = by_name(areas, name)
     area = SavedArea(old.id if old else uuid.uuid4().hex, name, kept, saved)
     rest = [a for a in areas if a.id != area.id]

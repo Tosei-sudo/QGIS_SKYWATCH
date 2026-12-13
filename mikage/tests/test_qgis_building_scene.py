@@ -163,4 +163,4 @@ def test_the_3d_map_from_the_dock(map_kept):
     iface.canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
     iface.canvas.setExtent(QgsRectangle(139.0, 35.0, 140.5, 36.0))
     dock.show_3d_map()
-    assert "地図を拡大すると 3D マップで見られる" in dock.status.text()
+    assert "地図を拡大すると 3D マップで表示可能" in dock.status.text()

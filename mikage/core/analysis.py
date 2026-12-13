@@ -460,7 +460,7 @@ class Database:
     def add(self, name: str, columns: Sequence[Column], rows: Iterable[Sequence[Any]]) -> int:
         """Makes table `name` of `columns` with `rows` (values in the columns' order); how many rows."""
         if not columns:
-            raise AnalysisError(f"{name} に列がない")
+            raise AnalysisError(f"{name} に列なし")
         seen: set[str] = set()
         for c in columns:
             if c.name.lower() in seen:
@@ -510,13 +510,13 @@ class Database:
 def _sql_message(error: Exception) -> str:
     text = str(error)
     if "not authorized" in text:
-        return "読み取り（SELECT）以外の文は実行できない"
+        return "読み取り（SELECT）以外の文は実行不可"
     if "one statement at a time" in text:
-        return "一度に実行できる文は 1 つ"
+        return "一度に実行可能な文は 1 つ"
     if text.startswith("no such table:"):
-        return "表がない: " + text.split(":", 1)[1].strip() + "（左の一覧の名前で書く）"
+        return "該当する表なし: " + text.split(":", 1)[1].strip() + "（左の一覧の名前で書く）"
     if text.startswith("no such column:"):
-        return "列がない: " + text.split(":", 1)[1].strip()
+        return "該当する列なし: " + text.split(":", 1)[1].strip()
     return "SQL のエラー: " + text
 
 
@@ -744,7 +744,7 @@ _ALIAS = re.compile(r"t\d{1,3}")
 def _alias(alias: str) -> str:
     """A table's alias of 「かんたん集計」 (t0, t1 …); anything else (a project file's text) is refused."""
     if not _ALIAS.fullmatch(alias or ""):
-        raise AnalysisError(f"表の別名が t0, t1 … でない: {alias}")
+        raise AnalysisError(f"表の別名が t0, t1 … 以外: {alias}")
     return alias
 
 

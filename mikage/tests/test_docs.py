@@ -73,7 +73,7 @@ def test_the_settings_file_maker_links_into_the_split_files():
     for anchor in docs:
         path = os.path.join(REPO, files[anchor])
         assert os.path.exists(path), files[anchor]
-        assert anchor in anchors(path) or anchor in KNOWN_BROKEN, f"{anchor} が {files[anchor]} にない"
+        assert anchor in anchors(path) or anchor in KNOWN_BROKEN, f"{anchor} が {files[anchor]} になし"
 
 
 def test_the_help_page_is_built_from_its_parts():

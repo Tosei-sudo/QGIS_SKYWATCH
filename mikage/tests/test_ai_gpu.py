@@ -128,7 +128,7 @@ def test_without_a_gpu_the_model_runs_on_the_cpu_and_the_log_says_why(monkeypatc
     assert [p for p, _, _ in ort.sessions] == [DML, DML, CPU]
     # The CPU keeps ONNX Runtime's own defaults.
     assert ort.sessions[-1][2].enable_mem_pattern is True
-    assert said == ["AI のモデル 検出 は CPU で実行（GPU（DirectML）で動かせない: DmlExecutionProvider を作れない）"]
+    assert said == ["AI のモデル 検出 は CPU で実行（GPU（DirectML）で実行不可: DmlExecutionProvider を作れない）"]
     assert model.run(FEED)["out"][0, 0] == 1.0
 
 
@@ -136,7 +136,7 @@ def test_cuda_first_then_directml_then_the_cpu(monkeypatch, said):
     ort = with_ort(monkeypatch, FakeOrt([CUDA, DML, CPU], load=lambda provider, options: provider != CUDA))
     assert ai_runtime.create_model("m.onnx").backend == "GPU（DirectML）"
     assert [p for p, _, _ in ort.sessions] == [CUDA, DML]
-    assert said == ["AI のモデル m.onnx は GPU（DirectML）で実行（GPU（CUDA）で動かせない: CUDAExecutionProvider を作れない）"]
+    assert said == ["AI のモデル m.onnx は GPU（DirectML）で実行（GPU（CUDA）で実行不可: CUDAExecutionProvider を作れない）"]
 
 
 def test_the_gpu_can_be_left_out(monkeypatch, said):
@@ -147,7 +147,7 @@ def test_the_gpu_can_be_left_out(monkeypatch, said):
 
 def test_no_provider_at_all_is_an_error_with_its_code(monkeypatch, said):
     with_ort(monkeypatch, FakeOrt([DML, CPU], load=lambda provider, options: False))
-    with pytest.raises(ai_runtime.AiError, match="モデルを読めない") as caught:
+    with pytest.raises(ai_runtime.AiError, match="モデルは読み込み不可") as caught:
         ai_runtime.create_model("m.onnx")
     assert caught.value.code == "E604"
 

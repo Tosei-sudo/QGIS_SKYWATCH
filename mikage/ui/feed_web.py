@@ -202,7 +202,7 @@ class FeedWeb:
             try:
                 path = fetch(folder, address, settings.auth_for(address))
             except (errors.Failed, EsriError) as error:
-                raise FeedError(f"サムネイルを取得できない（{error}）") from error
+                raise FeedError(f"サムネイルは取得不可（{error}）") from error
             self._written += 1
             if self._written % 50 == 0:
                 prune(folder)
@@ -314,7 +314,7 @@ class FeedWeb:
         """A book's items, read first when they are not (waited for a while); FeedError when they cannot be."""
         book, read = next(((b, r) for k, b, r in self._books() if k == kind), (None, None))
         if book is None or not self._set_up(kind, book):
-            raise FeedError(f"設定ファイルに{label}がない")
+            raise FeedError(f"設定ファイルに{label}なし")
         deadline = time.monotonic() + WAIT_S
         while True:
             items, failure = self.main.call(lambda: self._state_of(book, read), late=(None, ""))
@@ -401,7 +401,7 @@ class FeedWeb:
             raise FeedError(gone(area))
         if shape is None:
             why = "選択した地物なし" if area.get("selectedOnly") else "形のある地物なし"
-            raise FeedError(f"レイヤー「{area.get('name') or area['id']}」に検索できる形がない（{why}）")
+            raise FeedError(f"レイヤー「{area.get('name') or area['id']}」に検索可能な形なし（{why}）")
         return shape
 
     def save_area(self, name: str, rings: list) -> dict[str, Any]:
@@ -563,11 +563,11 @@ class FeedWeb:
         bring_to_front(self.iface.mainWindow())
         shape = footprint(record.geometry)
         if shape is None:
-            raise FeedError("この画像には範囲がない")
+            raise FeedError("この画像には範囲なし")
         box = QgsRectangle(shape.boundingBox())
         canvas = self.iface.mapCanvas()
         if not fit_map(canvas, box.buffered(max(box.width(), box.height()) * 0.2 + 0.001)):
-            raise FeedError("地図を画像の範囲へ移動できない")
+            raise FeedError("地図は画像の範囲へ移動不可")
         canvas.refresh()
         QTimer.singleShot(200, lambda: canvas.flashGeometries([shape], QgsCoordinateReferenceSystem("EPSG:4326")))
         return {"message": "MIKAGE の地図に表示"}

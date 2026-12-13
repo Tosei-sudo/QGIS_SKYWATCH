@@ -201,8 +201,8 @@ def test_the_columns_the_sql_reads():
                         schemas) == {"a": {"name", "v", "id"}, "b": {"x"}}
     assert used_columns("SELECT rowid FROM A", schemas)["a"] == {"rowid"}
     # An error of the SQL is known before anything is read; EXPLAIN … is left as it is.
-    for sql, message in [("SELECT NOPE FROM A", "列がない: NOPE"), ("SELECT * FROM C", "表がない"), ("DELETE FROM A", "読み取り（SELECT）以外"),
-                         ("SELECT ID FROM A JOIN B", "SQL のエラー: ambiguous"), ("SELECT 1; SELECT 2", "一度に実行できる文は 1 つ")]:
+    for sql, message in [("SELECT NOPE FROM A", "列なし: NOPE"), ("SELECT * FROM C", "表なし"), ("DELETE FROM A", "読み取り（SELECT）以外"),
+                         ("SELECT ID FROM A JOIN B", "SQL のエラー: ambiguous"), ("SELECT 1; SELECT 2", "一度に実行可能な文は 1 つ")]:
         with pytest.raises(AnalysisError, match=re.escape(message)):
             used_columns(sql, schemas)
     assert used_columns("EXPLAIN SELECT * FROM A", schemas) is None
@@ -423,7 +423,7 @@ def test_the_plan_of_reading_says_what_goes_to_the_server():
     assert "結合キー: 先に読む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞る" in text and "TBL_IMAGE_CATALOG の IMG_ID の値" not in text
     assert "PC だけで見る条件: length(c.PATH) > 3 … 関数" in text
     # An error of the SQL: before anything is read.
-    with pytest.raises(AnalysisError, match="列がない"):
+    with pytest.raises(AnalysisError, match="列なし"):
         prepare_reads(EsriClient(fake), [(t, None) for t in tables], "SELECT NOPE FROM TBL_AI_RESULT", {}, {}, False)
 
 

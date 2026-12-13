@@ -40,7 +40,7 @@ def test_the_settings_and_the_sight_reading_the_ledger():
     assert config.sight.openings.url == f"{REST}/0" and config.sight.targets.url == f"{REST}/1"
     # The tables are the ledger's only: `sight` names none.
     config, problems = parse_config({"sight": {"footprints": f"{REST}/2", "openings": f"{REST}/0"}})
-    assert problems == ["sight.footprints は使用できないキー（targets・radius）", "sight.openings は使用できないキー（targets・radius）"]
+    assert problems == ["sight.footprints は使用不可のキー（targets・radius）", "sight.openings は使用不可のキー（targets・radius）"]
     assert config.buildings is None and config.sight.footprints is None and config.sight.openings is None
 
 
@@ -58,7 +58,7 @@ def test_values_as_the_change_rows_keep_them():
     assert bl.differences(a, b) == []
     c = bl.LedgerBuilding("B", name="倉庫 A", height=12, rings=[sample._sight_ring(0, 0, 20, 10)])
     assert [d[0] for d in bl.differences(a, c)] == ["name", "height", "SHAPE"]
-    assert bl.check_building(bl.LedgerBuilding("B")) == ["外形がない（地図で描く）"]
+    assert bl.check_building(bl.LedgerBuilding("B")) == ["外形なし（地図で描く）"]
     assert "軒の高さが高さより高い" in bl.check_building(bl.LedgerBuilding("B", height=5, eave=6, rings=a.rings))
 
 

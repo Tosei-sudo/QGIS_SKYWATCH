@@ -200,7 +200,7 @@ def test_a_store_without_clear_is_not_cleared(book):
     book.submit(139.7, 35.6, FormValues(object="A", kind="船舶"))
     book.store = Remote(book.store)
     assert not book.can_clear() and book.clear() is None and len(book.records) == 1
-    assert book.said[-1] == "共有 の記録は消去できない"
+    assert book.said[-1] == "共有 の記録は消去不可"
 
 
 def test_renames_moves_and_removes_classes_with_the_records_under_them(book):
@@ -433,7 +433,7 @@ def test_gives_scripts_the_records_things_and_areas(book):
     assert c["name"] == "あおば" and c["distance"] == 33 and c["record"]["id"] == a["id"]
     b = api.update_observation(a["id"], note="直した", heading=10)
     assert b["note"] == "直した" and b["heading"] == 10
-    with pytest.raises(ValueError, match="変更できない項目: objectName"):
+    with pytest.raises(ValueError, match="変更不可の項目: objectName"):
         api.update_observation(a["id"], objectName="x")
     assert api.rename_observed_thing(a["objectId"], "第一")
     [thing] = api.observed_things(kind="船舶")

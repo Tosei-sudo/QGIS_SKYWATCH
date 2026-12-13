@@ -216,7 +216,7 @@ def test_categories_tree_order_and_delete(monkeypatch):
     assert category_order_changes(cats, 1, -1) == []
     # Checks: id form, unique, not under itself.
     assert check_category(AreaCategory(id="port", name="x"), cats)[0] == "ID「port」は使用中"
-    assert "上位に自分の下のカテゴリーは選べない" in check_category(AreaCategory(id="PORT", name="港湾", parent="PORT-NAVAL"), cats, cats[0])
+    assert "上位に自分の下のカテゴリーは選択不可" in check_category(AreaCategory(id="PORT", name="港湾", parent="PORT-NAVAL"), cats, cats[0])
     assert check_category(AreaCategory(id="日本", name="x"), cats)[0].startswith("ID は英数字")
     # Saved, renamed (its areas follow), deleted only when unused.
     new = save_category(client, s.categories, AreaCategory(id="NAVAL", name="海軍", parent="PORT"))

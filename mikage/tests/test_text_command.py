@@ -163,7 +163,7 @@ def test_the_task_and_its_words_in_the_settings():
     t = s.task("chat")
     assert t.label == "ミカゲと話す" and t.max_tokens == 400 and t.prompt == ta.DATA_PROMPT and ta.COMMAND_TOKENS == 24
     assert t.words == (("planFiles", ("発注書",)), ("jump", ("飛んで",)))
-    assert len(problems) == 2 and "「天気」は操作にない" in problems[0] and "画像検索" in problems[1]
+    assert len(problems) == 2 and "「天気」は操作になし" in problems[0] and "画像検索" in problems[1]
     # words is ミカゲと話す's only.
     problems = []
     ta.text_assist_settings_of({"models": {"large": "m"}, "tasks": {"tidyNote": {"model": "large", "words": {}}}}, problems)

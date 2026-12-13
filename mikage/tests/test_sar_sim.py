@@ -142,11 +142,11 @@ def _with_head(data: bytes, name: str, **values) -> bytes:
 
 def test_files_that_are_not_ours_are_refused():
     job = ss.sample_job()
-    with pytest.raises(ss.SarSimError, match="zip でない"):
+    with pytest.raises(ss.SarSimError, match="zip 以外"):
         ss.unpack_job(b"not a zip")
     with pytest.raises(ss.SarSimError, match="版"):
         ss.unpack_job(_with_head(job, "job.json", version=99))
-    with pytest.raises(ss.SarSimError, match="job.json がない"):
+    with pytest.raises(ss.SarSimError, match="job.json なし"):
         ss.unpack_job(_rezip(job, lambda name, raw: None if name == "job.json" else raw))
     with pytest.raises(ss.SarSimError, match="入射角"):
         ss.unpack_job(_with_head(job, "job.json", look=[90.0, 0.0]))

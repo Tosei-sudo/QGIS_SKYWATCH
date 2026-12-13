@@ -78,7 +78,7 @@ def follows(requests: Sequence[ImagingRequest], areas: Mapping[str, Sequence[Any
             continue
         rows = list(areas.get(key) or [])
         if not rows:
-            out.append(Follow(r, key, SKIP, f"地域 {r.named_area_id} が地名の表にない（削除か管理番号の変更）"))
+            out.append(Follow(r, key, SKIP, f"地域 {r.named_area_id} が地名の表になし（削除か管理番号の変更）"))
             continue
         if len(rows) > 1:
             out.append(Follow(r, key, SKIP, f"管理番号 {r.named_area_id} の地域が {len(rows)} 件（重なりを直すまで合わせない）",
@@ -86,7 +86,7 @@ def follows(requests: Sequence[ImagingRequest], areas: Mapping[str, Sequence[Any
             continue
         a = rows[0]
         if not a.rings:
-            out.append(Follow(r, key, SKIP, f"地域「{a.name}」に形がない", area_name=a.name))
+            out.append(Follow(r, key, SKIP, f"地域「{a.name}」に形なし", area_name=a.name))
             continue
         if not rings_moved(r.rings, a.rings):
             continue
@@ -170,7 +170,7 @@ def apply_follows(client: EsriClient, store: RequestStoreConfig, token: Optional
         for r, error in sent.failed:
             f = by_id[r.id]
             why = ("ほかの人が先に依頼を変更（次の計算でまた試す）" if isinstance(error, ConflictError)
-                   else f"保存できない（{error}。次の計算でまた試す）")
+                   else f"保存不可（{error}。次の計算でまた試す）")
             out.held.append((f, why))
             logged.append(change_of(f, HOLD, why))
     if log_skips:
@@ -183,12 +183,12 @@ def apply_follows(client: EsriClient, store: RequestStoreConfig, token: Optional
         try:
             add_records(client, store, token, auto_records(out.saved, now, "地域の形に合わせる"))
         except EsriError as error:
-            out.problems.append(f"承認の記録を保存できない（{error}）")
+            out.problems.append(f"承認の記録は保存不可（{error}）")
     if logged and store.area_changes:
         try:
             add_changes(client, store, token, logged)
         except EsriError as error:
-            out.problems.append(f"依頼の範囲の変更記録を保存できない（{error}）")
+            out.problems.append(f"依頼の範囲の変更記録は保存不可（{error}）")
     return out
 
 
@@ -210,7 +210,7 @@ def add_changes(client: EsriClient, store: RequestStoreConfig, token: Optional[s
     result = client.apply_edits(store.area_changes, adds=adds, token=token)
     done = sum(1 for r in result.add_results if r.get("success"))
     if done < len(adds):
-        raise EsriError(f"{len(adds) - done} 件を保存できない", code="E305")
+        raise EsriError(f"{len(adds) - done} 件は保存不可", code="E305")
     return done
 
 
@@ -276,7 +276,7 @@ def undo_change(client: EsriClient, store: RequestStoreConfig, token: Optional[s
         try:
             add_changes(client, store, token, [log])
         except EsriError as error:
-            problems.append(f"依頼の範囲の変更記録を保存できない（{error}）")
+            problems.append(f"依頼の範囲の変更記録は保存不可（{error}）")
     return saved, problems
 
 
@@ -365,7 +365,7 @@ def redo_mark(row: HistoryRow, current: Optional[Sequence], today: date) -> str:
 
 def redo_text(mark: str) -> str:
     return {REDO: "出し直し候補（地域の形が変わった。書き出し直すと新しい形で出る）",
-            KEPT: "システムには前の形で採用済み（地域の形が変わった。書き出し直しても採否は新しい形に引き継がない）"}.get(mark, "")
+            KEPT: "システムには前の形で採用済み（地域の形が変わった。書き出し直しても採否は新しい形に引き継なし）"}.get(mark, "")
 
 
 def redo_count(rows: Sequence[HistoryRow], requests: Sequence[ImagingRequest], today: date) -> int:

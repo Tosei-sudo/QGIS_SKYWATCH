@@ -125,19 +125,19 @@ class Options:
     def from_json(value: Any) -> "Options":
         """Options from `to_json`'s form; SarSimError when a value is out of its range."""
         if not isinstance(value, dict):
-            raise SarSimError("条件が読めない")
+            raise SarSimError("条件が読み込み不可")
         res = _number(value.get("resolution"), 0.1, 100.0, "分解能")
         bounces = int(_number(value.get("bounces"), 1, 5, "反射の回数"))
         quality = value.get("quality")
         if quality not in QUALITIES:
-            raise SarSimError("細かさが読めない")
+            raise SarSimError("細かさが読み込み不可")
         materials = default_materials()
         given = value.get("materials") or {}
         if not isinstance(given, dict):
-            raise SarSimError("材質が読めない")
+            raise SarSimError("材質が読み込み不可")
         for name, triple in given.items():
             if name not in materials or not isinstance(triple, (list, tuple)) or len(triple) != 3:
-                raise SarSimError(f"材質「{name}」が読めない")
+                raise SarSimError(f"材質「{name}」が読み込み不可")
             d, m, s = (_number(v, *MATERIAL_LIMITS[k], f"{name}の値") for v, k in zip(triple, ("diffuse", "mirror", "spread")))
             materials[name] = Material(d, m, s)
         return Options(res, bounces, quality, bool(value.get("speckle")), materials)
@@ -168,7 +168,7 @@ def check_look(look: Look) -> None:
     if not (isinstance(look.incidence, (int, float)) and 5.0 <= look.incidence <= 80.0):
         raise SarSimError("入射角は 5〜80°")
     if not (isinstance(look.toward, (int, float)) and math.isfinite(look.toward)):
-        raise SarSimError("衛星の方位が読めない")
+        raise SarSimError("衛星の方位が読み込み不可")
 
 
 # ---- the scene ------------------------------------------------------------------------------------
@@ -270,9 +270,9 @@ class Slant:
         try:
             s = Slant(float(value["r0"]), float(value["dr"]), float(value["a0"]), float(value["da"]), int(value["nr"]), int(value["na"]))
         except (KeyError, TypeError, ValueError):
-            raise SarSimError("スラントの格子が読めない") from None
+            raise SarSimError("スラントの格子が読み込み不可") from None
         if not (s.dr > 0 and s.da > 0 and 0 < s.nr <= 200_000 and 0 < s.na <= 200_000 and math.isfinite(s.r0) and math.isfinite(s.a0)):
-            raise SarSimError("スラントの格子が読めない")
+            raise SarSimError("スラントの格子が読み込み不可")
         return s
 
 
@@ -916,26 +916,26 @@ def _read_zip(data: bytes, what: str) -> dict:
         z = zipfile.ZipFile(io.BytesIO(data))
         infos = z.infolist()
     except (zipfile.BadZipFile, OSError, ValueError):
-        raise SarSimError(f"{what}が zip でない") from None
+        raise SarSimError(f"{what}が zip 以外") from None
     if len(infos) > 32 or sum(i.file_size for i in infos) > MAX_UNPACKED:
-        raise SarSimError(f"{what}が大きすぎる")
+        raise SarSimError(f"{what}が過大")
     out = {}
     for info in infos:
         name = info.filename
         try:
             raw = z.read(info)
         except (zipfile.BadZipFile, OSError, ValueError, RuntimeError):
-            raise SarSimError(f"{what}の「{name}」が読めない") from None
+            raise SarSimError(f"{what}の「{name}」が読み込み不可") from None
         if name.endswith(".json"):
             try:
                 out[name] = json.loads(raw.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
-                raise SarSimError(f"{what}の「{name}」が読めない") from None
+                raise SarSimError(f"{what}の「{name}」が読み込み不可") from None
         elif name.endswith(".npy"):
             try:
                 out[name] = np.load(io.BytesIO(raw), allow_pickle=False)
             except (ValueError, OSError):
-                raise SarSimError(f"{what}の「{name}」が読めない") from None
+                raise SarSimError(f"{what}の「{name}」が読み込み不可") from None
     return out
 
 
@@ -961,18 +961,18 @@ def unpack_job(data: bytes) -> TileJob:
     files = _read_zip(data, "ジョブのファイル")
     head = files.get("job.json")
     if not isinstance(head, dict):
-        raise SarSimError("ジョブのファイルに job.json がない")
+        raise SarSimError("ジョブのファイルに job.json なし")
     if head.get("version") != VERSION:
-        raise SarSimError(f"ジョブの版 {head.get('version')} はこの計算（版 {VERSION}）では読めない。サーバーの Web ツールと MIKAGE の版を合わせる")
+        raise SarSimError(f"ジョブの版 {head.get('version')} はこの計算（版 {VERSION}）では読み込み不可。サーバーの Web ツールと MIKAGE の版を合わせる")
     arrays = {}
     for name, (dtype, ndim) in _JOB_ARRAYS.items():
         a = files.get(f"{name}.npy")
         if not isinstance(a, np.ndarray) or a.dtype != dtype or a.ndim != ndim:
-            raise SarSimError(f"ジョブのファイルの {name} が読めない")
+            raise SarSimError(f"ジョブのファイルの {name} が読み込み不可")
         arrays[name] = a
     tris, kinds, ground = arrays["tris"], arrays["kinds"], arrays["ground"]
     if tris.shape[1:] != (3, 3) or len(kinds) != len(tris) or (len(kinds) and int(kinds.max()) > max(KINDS)):
-        raise SarSimError("ジョブのファイルの面が読めない")
+        raise SarSimError("ジョブのファイルの面が読み込み不可")
     if not np.isfinite(tris).all() or ground.size == 0 or not np.isfinite(ground).all():
         raise SarSimError("ジョブのファイルに数でない値がある")
     try:
@@ -982,10 +982,10 @@ def unpack_job(data: bytes) -> TileJob:
         gx, gy, gstep = (float(v) for v in head["ground"])
         number, count = int(head.get("number", 1)), int(head.get("count", 1))
     except (KeyError, TypeError, ValueError, IndexError):
-        raise SarSimError("ジョブのファイルの条件が読めない") from None
+        raise SarSimError("ジョブのファイルの条件が読み込み不可") from None
     check_look(look)
     if len(core) != 4 or not (core[2] > core[0] and core[3] > core[1]) or not 0 <= margin <= MAX_MARGIN or not gstep > 0:
-        raise SarSimError("ジョブのファイルの区画が読めない")
+        raise SarSimError("ジョブのファイルの区画が読み込み不可")
     return TileJob(look, Options.from_json(head.get("options")), Slant.from_json(head.get("slant")), core, margin,
                    tris, kinds, Terrain(gx, gy, gstep, ground), number, count)
 
@@ -1000,19 +1000,19 @@ def unpack_part(data: bytes, slant: Slant) -> Part:
     files = _read_zip(data, "結果のファイル")
     head = files.get("part.json")
     if not isinstance(head, dict):
-        raise SarSimError("結果のファイルに part.json がない")
+        raise SarSimError("結果のファイルに part.json なし")
     if head.get("version") != VERSION:
         raise SarSimError(f"サーバーの計算の版（{head.get('version')}）が MIKAGE（{VERSION}）と違う。Web ツールを公開し直す")
     try:
         i0, j0, rays, seconds = int(head["i0"]), int(head["j0"]), int(head.get("rays", 0)), float(head.get("seconds", 0))
     except (KeyError, TypeError, ValueError):
-        raise SarSimError("結果のファイルが読めない") from None
+        raise SarSimError("結果のファイルが読み込み不可") from None
     arrays = {}
     shape = None
     for name in _PART_ARRAYS:
         a = files.get(f"{name}.npy")
         if not isinstance(a, np.ndarray) or a.dtype != np.float32 or a.ndim != 2 or (shape is not None and a.shape != shape):
-            raise SarSimError("結果のファイルの配列が読めない")
+            raise SarSimError("結果のファイルの配列が読み込み不可")
         shape = a.shape
         arrays[name] = a
     h, w = shape

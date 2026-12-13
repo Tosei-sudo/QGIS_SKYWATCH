@@ -182,18 +182,18 @@ def check(client: EsriClient, target: Target, stamps: Iterable[str] = (), stamps
             missing = [n for n in names if n.lower() not in types]
             if missing and len(missing) == len(names):
                 level = PROBLEM if role in NEEDED_ROLES else NOTE
-                what = "この表を使用できない" if level == PROBLEM else "その項目を使う機能が働かない"
-                say(Finding(level, f"属性 {'・'.join(missing)} がない（役割 {role}。{what}）"))
+                what = "この表は使用不可" if level == PROBLEM else "その項目を使う機能が働かない"
+                say(Finding(level, f"属性 {'・'.join(missing)} なし（役割 {role}。{what}）"))
             elif missing:
-                say(Finding(NOTE, f"属性 {'・'.join(missing)} がない（役割 {role}。ほかの名前は有る）"))
+                say(Finding(NOTE, f"属性 {'・'.join(missing)} なし（役割 {role}。ほかの名前は有る）"))
         if target.written and stamps_on:
             lacking = [n for n in stamps if n.lower() not in types]
             if lacking:
-                say(Finding(NOTE, f"作成者・更新者の属性 {'・'.join(lacking)} がない（editTracking。書き込みは記録されない）"))
+                say(Finding(NOTE, f"作成者・更新者の属性 {'・'.join(lacking)} なし（editTracking。書き込みは記録されない）"))
     if target.written:
         caps = _capabilities(raw)
         if caps and not ({"create", "update", "editing"} & caps):
-            say(Finding(PROBLEM, f"編集できない（capabilities: {raw.get('capabilities')}）。このプラグインは書き込む"))
+            say(Finding(PROBLEM, f"編集不可（capabilities: {raw.get('capabilities')}）。このプラグインは書き込む"))
         elif caps and "update" not in caps and "editing" not in caps:
             say(Finding(NOTE, f"追加のみ（capabilities: {raw.get('capabilities')}）。変更・削除は失敗する"))
     if not result.findings:

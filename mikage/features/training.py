@@ -74,7 +74,7 @@ TUTORIAL_BUTTON, EXERCISES_BUTTON = "チュートリアル", "判読の練習"
 EXERCISE_ROLE = "OBSERVER"
 #: What cannot be used while practising (it would reach outside the practice): disabled, with why.
 NOT_IN_PRACTICE = ("設定…", "サーバー処理…", "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…", "移動体（AIS・ADS-B）")
-NOTE = "（練習モードでは使用できない）"
+NOTE = "（練習モードでは使用不可）"
 #: While the taxonomy is the production's (read only: its table is not edited while practising).
 TAXONOMY_EDIT, TAXONOMY_NOTE = "分類体系の編集", "（練習モードでは本番の分類体系を読むだけ）"
 #: 「分類体系の取り込み…」 (the table import) is changing it too.
@@ -308,7 +308,7 @@ class Training(Feature):
         if self.practising or self._busy:
             return False
         if not self.settings.enabled:
-            self.iface.messageBar().pushInfo(tr("練習モード"), tr("練習モードは使用できない（管理者の設定: training）"))
+            self.iface.messageBar().pushInfo(tr("練習モード"), tr("練習モードは使用不可（管理者の設定: training）"))
             return False
         if edition.training_only():
             return self._start_by_itself(tutorial)
@@ -855,7 +855,7 @@ class Training(Feature):
             return False
         found = self.exercises()
         if not found:
-            text = self.org_problem or tr("練習できる問題がない（組織の問題も内蔵の見本もない）")
+            text = self.org_problem or tr("練習可能な問題なし（組織の問題も内蔵の見本もなし）")
             self.iface.messageBar().pushInfo(tr("判読の練習"), text)
             return False
         keeper = self.host.role_keeper

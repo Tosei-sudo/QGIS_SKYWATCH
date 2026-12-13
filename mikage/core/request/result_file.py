@@ -215,7 +215,7 @@ def _pattern(v: Any, at: str, problems: list[str]) -> Optional[re.Pattern]:
     try:
         return re.compile(v)
     except re.error as error:
-        problems.append(f"{at}.pattern を正規表現として読めない（{error}）")
+        problems.append(f"{at}.pattern は正規表現として読み込み不可（{error}）")
         return None
 
 
@@ -235,7 +235,7 @@ def result_column_of(v: Any, at: str, problems: list[str]) -> Optional[ResultCol
         return None
     target = v.get("target")
     if target is not None and target not in TARGETS:
-        problems.append(f"{at}.target「{target}」は使用できない（{'・'.join(TARGETS)}）")
+        problems.append(f"{at}.target「{target}」は使用不可（{'・'.join(TARGETS)}）")
         target = None
     geometry = v.get("geometry", "wkt")
     if geometry not in GEOMETRIES:
@@ -674,7 +674,7 @@ def _decoded(data: bytes, spec: ResultFile, problems: list[str]) -> Optional[str
     try:
         text = data.decode(spec.encoding)
     except UnicodeDecodeError:
-        problems.append(f"文字コード {spec.encoding} で読めない")
+        problems.append(f"文字コード {spec.encoding} で読み込み不可")
         return None
     return text.lstrip("﻿")
 
@@ -704,7 +704,7 @@ def _csv_rows(text: str, spec: ResultFile, problems: list[str]) -> list[tuple[in
         elif spec.header:
             i = names.index(c.key) if c.key in names else lower.get(c.key.lower())
             if i is None:
-                problems.append(f"列「{c.key}」が見出しにない")
+                problems.append(f"列「{c.key}」が見出しになし")
             places.append(i)
         else:
             places.append(order)
@@ -723,7 +723,7 @@ def _json_rows(text: str, spec: ResultFile, schema: Optional[dict], problems: li
     try:
         value = json.loads(text)
     except ValueError as error:
-        problems.append(f"JSON として読めない（{error}）")
+        problems.append(f"JSON として読み込み不可（{error}）")
         return []
     if schema is not None:
         errors = validate(value, schema)
@@ -743,7 +743,7 @@ def _json_rows(text: str, spec: ResultFile, schema: Optional[dict], problems: li
     if isinstance(value, dict) and not spec.records:
         value = [value]
     if not isinstance(value, list):
-        problems.append(f"{spec.records or 'ファイル'} が配列でない")
+        problems.append(f"{spec.records or 'ファイル'} が配列以外")
         return []
     out = []
     seen: set = set()
@@ -759,7 +759,7 @@ def _json_rows(text: str, spec: ResultFile, schema: Optional[dict], problems: li
         out.append((n + 1, pairs))
     for c in spec.columns:
         if out and not c.fixed and id(c) not in seen:
-            problems.append(f"項目「{c.key}」がどの記録にもない")
+            problems.append(f"項目「{c.key}」がどの記録にもなし")
     return out
 
 
@@ -852,9 +852,9 @@ def read_answers(data: bytes, spec: ResultFile, load_schema: Optional[SchemaLoad
         try:
             schema = load_schema(schema) if load_schema else None
         except (OSError, ValueError) as error:
-            return [], [f"スキーマ {spec.schema} を読めない（{error}）"]
+            return [], [f"スキーマ {spec.schema} は読み込み不可（{error}）"]
         if not isinstance(schema, dict):
-            return [], [f"スキーマ {spec.schema} を読めない"]
+            return [], [f"スキーマ {spec.schema} は読み込み不可"]
         if not _has_key(schema_columns(schema)):
             return [], [f"スキーマ {spec.schema} に依頼を表すプロパティ（x-target が id・managementNo・identificationNo・linkId）なし"]
     rows = _json_rows(text, spec, schema, problems) if spec.format == "json" else _csv_rows(text, spec, problems)
@@ -886,13 +886,13 @@ def read_answers(data: bytes, spec: ResultFile, load_schema: Optional[SchemaLoad
             raw_time, fmt = _joined(group, "plannedAt")
             planned = time_value(raw_time, spec, fmt)
             if planned is None:
-                problems.append(f"{line} 行目: 撮像予定「{_text(raw_time)}」を日時として読めない")
+                problems.append(f"{line} 行目: 撮像予定「{_text(raw_time)}」は日時として読み込み不可")
         day = ""
         if "day" in group:
             raw_day, fmt = _joined(group, "day")
             day = day_value(raw_day, spec, fmt) or ""
             if not day:
-                problems.append(f"{line} 行目: 対象日「{_text(raw_day)}」を日付として読めない（この行は日を問わず読む）")
+                problems.append(f"{line} 行目: 対象日「{_text(raw_day)}」は日付として読み込み不可（この行は日を問わず読む）")
         out.append(Answer(
             line=line, key=key, answer=answer, reason=_text(_joined(group, "reason")[0])[:1000], planned_at=planned,
             satellite=_text(_first(group, "satellite")), name=_text(_joined(group, "name")[0]),

@@ -236,7 +236,7 @@ class HandoverDialog(QDialog):
                     item.setBackground(QColor("#fff3e0"))
                     if c == 3:
                         item.setForeground(QColor("#e65100"))
-                        item.setToolTip(self.tr("長く記録がない作業中の担当。本人に確かめてから「引き渡し」で引き取れる"))
+                        item.setToolTip(self.tr("長く記録がない作業中の担当。本人に確かめてから「引き渡し」で引き取り可能"))
                 self.table.setItem(r, c, item)
         if self.bar.source is None:
             self._say(self.tr("分担の表なし（管理者に連絡: assignments）"))
@@ -513,7 +513,7 @@ class HandoverDialog(QDialog):
                 audit.record("export", "handover-memo", path, file=path)
                 said.append(self.tr("ファイル {p}").format(p=path))
                 if replaced:
-                    said.append(self.tr("{enc} で書けない文字を ? に置き換え").format(enc=s.file.encoding))
+                    said.append(self.tr("{enc} で書き込み不可の文字を ? に置き換え").format(enc=s.file.encoding))
             except (OSError, ValueError) as error:
                 reason, detail = errors.describe(error)
                 said.append(self.tr("ファイルの書き込みに失敗: {e}").format(e=reason))

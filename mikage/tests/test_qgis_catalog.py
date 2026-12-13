@@ -325,7 +325,7 @@ def test_a_local_image_opens_through_the_folder_chosen_and_finds_similar_images(
     assert asked == ["\\\\nas\\images"]
     # An image without a place says why.
     assert dock.open_records([r for r in dock.records if r.id == "C"]) == []
-    assert "C の画像の場所が分からない［E501］" in dock.status.text()
+    assert "C の画像の場所が不明［E501］" in dock.status.text()
     # The layer's right-click menu has 「類似画像の検索…」.
     assert layer in iface.layer_action_layers[id(p.similar_action)]
     iface.setActiveLayer(layer)
@@ -694,8 +694,8 @@ def test_days_and_angles_typed_in_other_ways_are_read_or_stop_the_search(plugin)
     asked = where()
     assert "ACQ >= TIMESTAMP" in asked and "ACQ < TIMESTAMP" in asked and "OFF_NADIR <= 30" in asked
     # What can't be read stops the search and says which box: nothing is asked.
-    for box, text, said in ((dock.acquired_to, "2026-02-30", "撮像日時の「2026-02-30」は読めない。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力"),
-                            (dock.max_angle, "三十", "角度の「三十」は読めない。数字で入力")):
+    for box, text, said in ((dock.acquired_to, "2026-02-30", "撮像日時の「2026-02-30」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力"),
+                            (dock.max_angle, "三十", "角度の「三十」は読み込み不可。数字で入力")):
         before = box.text()
         box.setText(text)
         fake.asked.clear()
@@ -706,7 +706,7 @@ def test_days_and_angles_typed_in_other_ways_are_read_or_stop_the_search(plugin)
     dock.more.set_open(False)
     assert dock.more.title() == "詳細条件（角度 30° まで）"
     dock.max_angle.setText("三十")
-    assert dock.input_problem() == "角度の「三十」は読めない。数字で入力" and dock.more.title() == "詳細条件（角度）"
+    assert dock.input_problem() == "角度の「三十」は読み込み不可。数字で入力" and dock.more.title() == "詳細条件（角度）"
     dock.clear_more()
     assert dock.input_problem() is None and dock.more.title() == "詳細条件" and dock.conditions().max_angle is None
     dock.more.set_open(True)
@@ -749,8 +749,8 @@ def test_the_period_takes_times_to_the_minute(plugin):
     c = dock.conditions()
     assert (c.registered_from, c.system_registered_to) == ("2026-11-01 09:00", "2026-11-08 23:30")
     # A time alone needs a day on the left; a time that is not one stops the search.
-    for start, end, said in (("", "12:00", "撮像日時の「12:00」は読めない。時刻だけなら左に日付を入力"),
-                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読めない。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力")):
+    for start, end, said in (("", "12:00", "撮像日時の「12:00」は読み込み不可。時刻だけなら左に日付を入力"),
+                             ("2026-11-09 25:00", "", "撮像日時の「2026-11-09 25:00」は読み込み不可。日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で入力")):
         dock.acquired_from.setText(start)
         dock.acquired_to.setText(end)
         fake.asked.clear()
@@ -1150,7 +1150,7 @@ def test_open_folders_shows_the_folder_of_the_chosen_images_the_rewritten_one_fi
     shown.clear()
     assert len(dock.open_folders(dock.records)) == 1
     assert shown == [(str(folder / "2026"), str(folder / "2026" / "A.TIF"))]
-    assert "2 件は開けない" in dock.status.text() and "C の画像の場所が分からない［E501］" in dock.status.text()
+    assert "2 件は表示に失敗" in dock.status.text() and "C の画像の場所が不明［E501］" in dock.status.text()
     shown.clear()
     dock.open_folders([next(r for r in dock.records if r.id == "B")])
     assert shown == [] and dock.status.text() == "B の画像は URL（https://x.example/b.tif）。開けるフォルダなし"
@@ -1419,7 +1419,7 @@ def test_images_without_their_files_are_recorded_on_from_the_catalog(plugin):
     iface.canvas.setExtent(iface.canvas.fullExtent())
     assert dock.open_records([c]) == []
     widget = dock.unopened_message
-    assert "C の画像の場所が分からない［E501］" in dock.status.text() and any(w is widget for w in iface.bar.items())
+    assert "C の画像の場所が不明［E501］" in dock.status.text() and any(w is widget for w in iface.bar.items())
     [button] = [b for b in widget.findChildren(QPushButton) if b.text() == "ファイルなしで記録"]
     button.click()
     image = obs.book.current

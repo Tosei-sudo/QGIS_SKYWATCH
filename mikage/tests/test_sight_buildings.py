@@ -144,7 +144,7 @@ def test_the_settings():
     problems = []
     s = sight_settings_of({"openings": f"{REST}/0", "radius": 1, "other": 1}, problems)
     # The tables are the building ledger's (`buildings`), not the sight's.
-    assert len(problems) == 3 and "sight.openings は使用できないキー" in problems[0] and s.radius == 300 and not s.has_buildings
+    assert len(problems) == 3 and "sight.openings は使用不可のキー" in problems[0] and s.radius == 300 and not s.has_buildings
 
 
 def _fake():

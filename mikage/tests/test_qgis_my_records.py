@@ -151,7 +151,7 @@ def test_a_records_image_not_open_is_opened_before_its_record(plugin, monkeypatc
     from dataclasses import replace
 
     assert not dock.go_to_record(replace(gone_image, image_id="IMG10", image_name="IMG10"))
-    assert dock.status.text() == "画像 IMG10 はまだ開いていない。ダブルクリックで開いて記録を編集"
+    assert dock.status.text() == "画像 IMG10 は未表示。ダブルクリックで開いて記録を編集"
 
 
 def test_this_images_list_shows_who_recorded_and_only_ones_own(plugin):

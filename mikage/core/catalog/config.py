@@ -152,7 +152,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         problems.append(f"{at} の group は同じカタログの版どうしで同じ名前（文字列）で指定")
         group = None
     elif group is not None and not mapped.get("id"):
-        problems.append(f"{at} の group は fields.id（画像 ID の属性名）があるときだけ使える（版どうしの同じ画像を画像 ID で見分けるため）")
+        problems.append(f"{at} の group は fields.id（画像 ID の属性名）があるときだけ使用可能（版どうしの同じ画像を画像 ID で見分けるため）")
         group = None
     cross = value.get("crossSearch", True)
     if not isinstance(cross, bool):

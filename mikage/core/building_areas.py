@@ -142,7 +142,7 @@ def _source(s) -> EsriSource:
     """The settings' link table (`buildings.areaLinks`); an EsriError when there is none."""
     source = getattr(s, "area_links", None)
     if source is None:
-        raise EsriError("建物と地域の紐付けは使用できない（管理者に連絡: buildings.areaLinks）", code="E703")
+        raise EsriError("建物と地域の紐付けは使用不可（管理者に連絡: buildings.areaLinks）", code="E703")
     return source
 
 
@@ -151,7 +151,7 @@ def _layer(client: EsriClient, source: EsriSource, token: Optional[str]):
     missing = [source.fields.get(r, DEFAULT_AREA_LINK_FIELDS[r]) for r in NEEDED_AREA_LINK
                if source.fields.get(r, DEFAULT_AREA_LINK_FIELDS[r]) not in info.field_types]
     if missing:
-        raise EsriError(f"建物と地域の紐付けのテーブルに必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"建物と地域の紐付けのテーブルに必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return info
 
 

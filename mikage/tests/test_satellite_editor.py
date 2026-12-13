@@ -52,7 +52,7 @@ def _object(text: str, name: str) -> str:
 
 def test_constants_match_the_plugin():
     m = BLOCK.search(_read())
-    assert m, "plugin-constants の script がない"
+    assert m, "plugin-constants の script なし"
     assert json.loads(m.group(2)) == plugin_constants(), (
         "tools/satellite_editor.html の定数が古い: python3 -m mikage.tests.test_satellite_editor で更新")
 
@@ -66,14 +66,14 @@ def test_every_role_has_an_input():
                          ("QUOTA_INFO", DEFAULT_QUOTA_FIELDS)):
         block = _object(text, table)
         for role in roles:
-            assert re.search(rf"\b{role}: \{{ label: ", block), f"{table} に {role} がない"
+            assert re.search(rf"\b{role}: \{{ label: ", block), f"{table} に {role} なし"
     # Every role is placed in a group of the forms (the TLE roles share one box).
     groups = text[text.index("const SAT_GROUPS = ["):text.index("const SENSOR_GROUPS = [")]
     for role in satellites.SATELLITE_ROLES:
-        assert f'"{"tle" if role.startswith("tle") else role}"' in groups, f"SAT_GROUPS に {role} がない"
+        assert f'"{"tle" if role.startswith("tle") else role}"' in groups, f"SAT_GROUPS に {role} なし"
     groups = text[text.index("const SENSOR_GROUPS = ["):text.index("const DATE_TYPES")]
     for role in modes.SENSOR_ROLES:
-        assert f'"{role}"' in groups, f"SENSOR_GROUPS に {role} がない"
+        assert f'"{role}"' in groups, f"SENSOR_GROUPS に {role} なし"
 
 
 def test_the_number_roles_are_checked_as_numbers():
@@ -85,11 +85,11 @@ def test_the_number_roles_are_checked_as_numbers():
         block = _object(text, table)
         for role in numbers:
             m = re.search(rf"\b{role}: \{{[^}}]*\}}", block)
-            assert m and "num: true" in m.group(0), f"{table}.{role} が数の入力でない"
+            assert m and "num: true" in m.group(0), f"{table}.{role} が数の入力以外"
     block = _object(text, "QUOTA_INFO")
     for role in ("limit", "startMonth", "initialUsed"):
         m = re.search(rf"\b{role}: \{{[^}}]*\}}", block)
-        assert m and "num: true" in m.group(0) and "int: true" in m.group(0), f"QUOTA_INFO.{role} が整数の入力でない"
+        assert m and "num: true" in m.group(0) and "int: true" in m.group(0), f"QUOTA_INFO.{role} が整数の入力以外"
 
 
 def test_the_page_loads_nothing_from_outside():

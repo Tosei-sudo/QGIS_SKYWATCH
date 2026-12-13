@@ -51,7 +51,7 @@ FROM_SHAPE = "@shape"
 #: The default circle around a point (metres).
 POINT_RADIUS = 1000.0
 #: What a line of the dry run becomes.
-NEW, UPDATE, SAME, ERROR = "新規", "更新", "変更なし", "取り込めない"
+NEW, UPDATE, SAME, ERROR = "新規", "更新", "変更なし", "取り込み不可"
 #: A file larger than this is not read (the dialog says so).
 MAX_FEATURES = 50_000
 
@@ -265,37 +265,37 @@ class _Values:
     def read(self, role: str, text: str) -> tuple[Any, str]:
         if role == "use":
             use = _USES.get(norm(text))
-            return (use, "") if use else (None, f"用途「{text}」は地名・関心地域・両方のどれでもない")
+            return (use, "") if use else (None, f"用途「{text}」は地名・関心地域・両方のどれにも該当なし")
         if role == "kind":
             kind = self.kinds.get(norm(text))
-            return (kind, "") if kind else ("", f"種類「{text}」は設定の一覧にない")
+            return (kind, "") if kind else ("", f"種類「{text}」は設定の一覧になし")
         if role == "category":
             cid = self.categories.get(norm(text))
-            return (cid, "") if cid else ("", f"カテゴリー「{text}」がない")
+            return (cid, "") if cid else ("", f"カテゴリー「{text}」なし")
         if role == "country":
             code = self.countries.get(norm(text))
             if code:
                 return code, ""
-            return ("", f"国「{text}」が国の一覧にない") if self.known.countries else (text, "")
+            return ("", f"国「{text}」が国の一覧になし") if self.known.countries else (text, "")
         if role == "ownerGroup":
             if self.teams is None:
                 return text, ""
             team = self.teams.get(norm(text))
-            return (team, "") if team else ("", f"担当チーム「{text}」がない")
+            return (team, "") if team else ("", f"担当チーム「{text}」なし")
         if role == "priority":
             try:
                 n: Optional[float] = float(unicodedata.normalize("NFKC", text))
             except ValueError:
                 n = None
             if n is None or not n.is_integer() or not PRIORITY_MIN <= n <= PRIORITY_MAX:
-                return None, f"重要度「{text}」は {PRIORITY_MIN}〜{PRIORITY_MAX} の整数でない"
+                return None, f"重要度「{text}」は {PRIORITY_MIN}〜{PRIORITY_MAX} の整数以外"
             return int(n), ""
         if role == "color":
             c = text if text.startswith("#") else "#" + text
-            return (c.lower(), "") if is_color(c) else ("", f"色「{text}」は #rrggbb でない")
+            return (c.lower(), "") if is_color(c) else ("", f"色「{text}」は #rrggbb 以外")
         if role == "active":
             b = _boolean(text)
-            return (b, "") if b is not None else (True, f"有効「{text}」は 1/0・有効/停止 でない")
+            return (b, "") if b is not None else (True, f"有効「{text}」は 1/0・有効/停止 以外")
         if role == "alias":
             return aliases_of(text), ""
         return text, ""
@@ -350,7 +350,7 @@ def plan_import(rows: Sequence[SourceRow], request: ImportRequest, known: Known,
                 join: Callable[[list], list] = lambda shapes: [r for s in shapes for r in s]) -> ImportPlan:
     """
     What each area of the features becomes (nothing written): 新規, 更新,
-    変更なし or 取り込めない, with notes. `join` makes one area's rings of
+    変更なし or 取り込み不可, with notes. `join` makes one area's rings of
     several features' (qgis_io: the overlapping ones merged).
     """
     roles = [r for r, _l in ITEMS if known.roles is None or r in known.roles]
@@ -428,7 +428,7 @@ def plan_import(rows: Sequence[SourceRow], request: ImportRequest, known: Known,
         # 形
         if before is None:
             if rings is None:
-                line.problems.append("面の形がない")
+                line.problems.append("面の形なし")
             area = replace(area, rings=rings)
             line.shape = rings is not None
         elif rings is not None and not request.keep_shapes and _moved(before.rings, rings):
@@ -466,7 +466,7 @@ def plan_import(rows: Sequence[SourceRow], request: ImportRequest, known: Known,
             line.parent_line = names_in_file[t]
             continue
         if parent and line.area.id and norm(parent) == norm(line.area.id):
-            line.notes.append("上位の地域に自分自身は選べない" + ("（今のまま）" if line.before is not None else "（空）"))
+            line.notes.append("上位の地域に自分自身は選択不可" + ("（今のまま）" if line.before is not None else "（空）"))
             continue
         if not parent:
             line.notes.append(f"上位の地域「{text}」が見つからない" + ("（今のまま）" if line.before is not None else "（空）"))
@@ -665,7 +665,7 @@ def apply_import(client: EsriClient, settings: NamedAreaSettings, lines: Sequenc
         p = by_key.get(line.parent_line)
         pid = p.area.id if p is not None and p.area is not None and p.area.oid is not None else ""
         if not pid or "parent" not in f or f["parent"] not in types:
-            result.failed.append((line.area.name, "上位の地域を付けられない（上位の地域が取り込めなかった）"))
+            result.failed.append((line.area.name, "上位の地域の設定不可（上位の地域が取り込めなかった）"))
             continue
         parents.append((line, pid))
     if parents and not cancelled():
@@ -744,10 +744,10 @@ def undo_import(client: EsriClient, settings: NamedAreaSettings, result: ImportR
     names = {a.oid: a.name for a in result.added + result.updated}
     for r in answer.update_results:
         if not r.get("success"):
-            problems.append(f"{names.get(r.get('objectId'), r.get('objectId'))}: " + _error_of(r, "元に戻せない "))
+            problems.append(f"{names.get(r.get('objectId'), r.get('objectId'))}: " + _error_of(r, "取り消し不可 "))
     for r in answer.delete_results:
         if not r.get("success"):
-            problems.append(f"{names.get(r.get('objectId'), r.get('objectId'))}: 削除できない")
+            problems.append(f"{names.get(r.get('objectId'), r.get('objectId'))}: 削除不可")
     audit.record("edit", "area-import-undo", "", count=len(deletes) + len(updates), result="ok" if not problems else "partial")
     return problems
 

@@ -100,7 +100,7 @@ def test_a_search_takes_its_conditions_as_arguments_and_reads_every_page(plugin,
         api.search(sensors="S1")
     with pytest.raises(ValueError, match="acquired_from"):
         api.search(acquired_from="11/1")
-    with pytest.raises(ValueError, match="「光学」がない"):
+    with pytest.raises(ValueError, match="「光学」なし"):
         api.search(catalog="光学")
     assert len(fake.asked) == asked
     # The server failing: the reason, as the screens say it.
@@ -151,7 +151,7 @@ def test_every_catalog_at_once_puts_a_groups_versions_together(plugin, tmp_path)
     # A group by its name, a catalog by its label or URL; one that cannot apply a condition: refused.
     assert [(r.id, r.catalog.label) for r in api.search(catalog="衛星画像", max_angle=10.5)] == [("E", "台帳"), ("A", "画像あり")]
     assert ids(api.search(catalog="レーダー")) == ["R1", "A"]
-    with pytest.raises(CatalogScriptError, match="センサーの属性がない"):
+    with pytest.raises(CatalogScriptError, match="センサーの属性なし"):
         api.search(catalog="レーダー", sensor="S1")
     # By id: the version with files first, then the others.
     found = api.records_by_ids(["E", "A", "R1", "Q"])
@@ -168,7 +168,7 @@ def test_images_find_their_files_without_a_window_and_layers_are_not_added_to_th
     a, b, c = api.images([records["A"], records["B"], records["C"]])
     assert (a.image_id, a.files, a.ok) == ("A", [], False) and "フォルダが未選択" in a.problem
     assert b.ok and b.files == [CatalogFile("https://x.example/b.tif", "b.tif", True, "", records["B"])]
-    assert "場所が分からない" in c.problem
+    assert "場所が不明" in c.problem
     # Chosen once (as the dock's 「開く」 asks it): found.
     image_prefs.set_path_folder("\\\\nas\\images", str(folder))
     [a] = api.images(records["A"])
@@ -180,7 +180,7 @@ def test_images_find_their_files_without_a_window_and_layers_are_not_added_to_th
     assert info.bbox == pytest.approx((139.6, 35.5, 139.8, 35.7))
     assert info.footprint[0] == pytest.approx([139.6, 35.7]) and info.footprint[2] == pytest.approx([139.8, 35.5])
     assert info.resolution_m == pytest.approx(1000, rel=0.15)
-    assert api.raster_info(str(tmp_path / "none.tif"))[0].problem.startswith("開けない")
+    assert api.raster_info(str(tmp_path / "none.tif"))[0].problem.startswith("読み込みに失敗")
     # Its layer: marked as the catalog marks it, not in the project, not in 「最近開いた画像」.
     [layer] = api.layers(a)
     assert layer.isValid() and layer.name() == "A" and layer.customProperty(IMAGE_ID) == "A"

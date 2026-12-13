@@ -482,5 +482,5 @@ def test_the_search_says_what_it_needs(plugin, tmp_path):
     # A 見本 far too small for the image's pixels (25 m here).
     dock.book.add(139.7, 35.6, kind="車両", length=4.5, width=1.8, heading=0)
     dock.many.find_similar()
-    assert dock.status.text().startswith("見本が小さすぎる")
+    assert dock.status.text().startswith("見本が過小")
     assert bearing((0, 0), (1, 0)) == pytest.approx(90)

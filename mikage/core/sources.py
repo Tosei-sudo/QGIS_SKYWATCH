@@ -31,14 +31,14 @@ def esri_source_of(v: Any, at: str, defaults: dict[str, str], problems: list[str
     v = {"url": v} if isinstance(v, str) else v
     pattern = _EDITABLE if editable else _FEATURE_LAYER
     if not is_record(v) or not isinstance(v.get("url"), str) or not pattern.search(v["url"].split("?", 1)[0]):
-        what = "編集できる …/FeatureServer/0" if editable else "…/FeatureServer/0"
+        what = "編集可能 …/FeatureServer/0" if editable else "…/FeatureServer/0"
         problems.append(f"{at} は {what} のようなレイヤー・テーブルの URL で指定")
         return None
     fields = dict(defaults)
     if is_record(v.get("fields")):
         for k, name in v["fields"].items():
             if k not in defaults:
-                problems.append(f"{at}.fields.{k} は使用できない役割（{'・'.join(defaults)}）")
+                problems.append(f"{at}.fields.{k} は使用不可の役割（{'・'.join(defaults)}）")
             elif is_name(name):
                 fields[k] = name
             else:

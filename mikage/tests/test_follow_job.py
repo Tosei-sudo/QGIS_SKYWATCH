@@ -200,7 +200,7 @@ def test_settings_from_a_url_and_what_goes_wrong(site, tmp_path):
     assert follow_job.main(["--config", str(path), "--folder", state, "--quiet"]) == 1
     text = next((tmp_path / "state").glob("follow-*.log")).read_text(encoding="utf-8")
     assert "依頼: 照合する行なし" in text and "失敗: 落ちた台帳: サーバーのエラー" in text
-    assert "--user のパスワードがない" not in text
+    assert "--user のパスワードなし" not in text
     # A user without a password: 2, before anything is asked.
     assert follow_job.main(["--config", str(path), "--folder", state, "--quiet", "--user", "svc"]) == 2
 
@@ -242,7 +242,7 @@ def test_urllib_transport_says_what_went_wrong(site):
         send(f"{site.base}/moved", {"f": "json", "token": "secret"})
     with pytest.raises(UnreachableError, match="タイムアウト"):
         url_transport(timeout=0.3)(f"{site.base}/slow", {"f": "json"})
-    with pytest.raises(UnreachableError, match="接続できない"):
+    with pytest.raises(UnreachableError, match="接続不可"):
         send("http://127.0.0.1:9/nothing", {"f": "json"})
     # The form as the plugin sends it; the token never in an error.
     client = EsriClient(send)
@@ -519,4 +519,4 @@ def test_the_script_runs_without_qgis(tmp_path):
     # From another folder, with the settings file missing: the reason in the log, 2.
     done = subprocess.run([sys.executable, SCRIPT, "--config", str(tmp_path / "none.json"), "--folder", str(tmp_path / "state")],
                           capture_output=True, text=True, encoding="utf-8", env=env, timeout=60, cwd=str(tmp_path))
-    assert done.returncode == 2 and "設定ファイルがない" in done.stderr
+    assert done.returncode == 2 and "設定ファイルなし" in done.stderr

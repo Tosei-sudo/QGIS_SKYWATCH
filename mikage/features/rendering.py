@@ -172,14 +172,14 @@ class Rendering(Feature):
         try:
             local_copy_io.project_written(doc)
         except Exception as error:  # noqa: BLE001 (never keeps a project from being saved)
-            QgsMessageLog.logMessage(tr("手元のコピーの画像をプロジェクトに元の場所で書けず: {e}").format(e=error), LOG_TAG,
+            QgsMessageLog.logMessage(tr("手元のコピーの画像をプロジェクトに元の場所で書き込み不可: {e}").format(e=error), LOG_TAG,
                                      Qgis.MessageLevel.Warning)
 
     def _layer_written(self, layer, element, doc) -> None:
         try:
             local_copy_io.layer_written(layer, element, doc)
         except Exception as error:  # noqa: BLE001 (never keeps a project from being saved)
-            QgsMessageLog.logMessage(tr("手元のコピーの画像をプロジェクトに元の場所で書けず: {e}").format(e=error), LOG_TAG,
+            QgsMessageLog.logMessage(tr("手元のコピーの画像をプロジェクトに元の場所で書き込み不可: {e}").format(e=error), LOG_TAG,
                                      Qgis.MessageLevel.Warning)
 
     def unload(self) -> None:

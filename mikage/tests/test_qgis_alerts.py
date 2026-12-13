@@ -89,7 +89,7 @@ def test_alerts_from_rules_to_the_log_clipboard_and_file(plugin):
     dialog.lines_table.item(0, 1).setText("船A|航行|東京湾|至急 — 北上")
     dialog.send()
     assert wait_for(lambda: "件を通報" in dialog.status.text())
-    assert "cp932 で書けない文字を ? に置き換え" in dialog.status.text() and dialog.send_button.isEnabled()
+    assert "cp932 で書き込み不可の文字を ? に置き換え" in dialog.status.text() and dialog.send_button.isEnabled()
     assert [r["attributes"]["TEXT"] for r in log.rows] == ["船A|航行|東京湾|至急 — 北上"]
     assert log.rows[0]["attributes"]["REPORT_NAME"] == "速報"
     assert QApplication.clipboard().text() == "【注目】1件\n船A|航行|東京湾|至急 — 北上\n以上\n"

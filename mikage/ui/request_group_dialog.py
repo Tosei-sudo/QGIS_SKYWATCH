@@ -180,7 +180,7 @@ class RequestGroupForm(QDialog):
                 self.double_check.setEnabled(False)
                 self.double_check.setToolTip(self.tr("二重確認は撮像計画の担当が設定する"))
         self._build_join_rules(form, group, join_rules, rule_names)
-        self.active = QCheckBox(self.tr("使用中（新しい依頼で選べる）"))
+        self.active = QCheckBox(self.tr("使用中（新しい依頼で選択可能）"))
         self.active.setToolTip(self.tr("外すと使用停止。新しい依頼では選べなくなる。一覧の絞り込みには残る"))
         self.active.setChecked(group.active if group else True)
         form.addRow(self.tr("状態"), self.active)
@@ -218,7 +218,7 @@ class RequestGroupForm(QDialog):
         chosen = list(group.join_rules) if group else []
         offered = list(names) + [n for n in chosen if not any(same(n, x) for x in names)]
         for n in offered:
-            item = QListWidgetItem(n if any(same(n, x) for x in names) else self.tr("{n}（ルールの表にない）").format(n=n))
+            item = QListWidgetItem(n if any(same(n, x) for x in names) else self.tr("{n}（ルールの表になし）").format(n=n))
             item.setData(Qt.ItemDataRole.UserRole, n)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if any(same(n, c) for c in chosen) else Qt.CheckState.Unchecked)
@@ -237,7 +237,7 @@ class RequestGroupForm(QDialog):
         if above:
             notes.append(self.tr("上のチームのルールも使う: {r}").format(r="、".join(dict.fromkeys(above))))
         if not offered:
-            notes.append(self.tr("結合ルールがない（管理者が「結合ルール…」で作る）"))
+            notes.append(self.tr("結合ルールなし（管理者が「結合ルール…」で作る）"))
         self.join_rules_note.setText("\n".join(notes))
         self.join_rules_note.setVisible(bool(notes))
         if editable is None:
@@ -338,13 +338,13 @@ class RequestGroupForm(QDialog):
         if now:
             at = next((i for i in range(self.parent_group.count()) if same(self.parent_group.itemData(i), now)), -1)
             if at < 0:
-                self.parent_group.addItem(self.tr("{name}（一覧にない）").format(name=now), now)
+                self.parent_group.addItem(self.tr("{name}（一覧になし）").format(name=now), now)
                 at = self.parent_group.count() - 1
             self.parent_group.setCurrentIndex(at)
 
     def _fill_portal(self, group: Optional[RequestGroup], choices: Sequence[PortalGroup]) -> None:
         """（つながない） and the portal's groups (by title); the group's own id even when not among them."""
-        self.portal_group.addItem(self.tr("（つながない: メンバーを下に入力）"), "")
+        self.portal_group.addItem(self.tr("（連携なし: メンバーを下に入力）"), "")
         own = {g.id for g in portal_groups.known(self.portal)} if self.portal else set()
         for g in choices:
             self.portal_group.addItem(g.shown + (self.tr("（自分も入っている）") if g.id in own else ""), g.id)
@@ -569,13 +569,13 @@ class RequestGroupDialog(QDialog):
                 user, own, org = portal_groups.own_groups(client, portal)
                 portal_groups.set_known(portal, user, own, time.time())
             except Exception as error:  # noqa: BLE001 (the list without them)
-                return list(portal_groups.known(portal)), f"ポータルのグループを取得できない: {error}"
+                return list(portal_groups.known(portal)), f"ポータルのグループは取得不可: {error}"
             if not choose:
                 return list(own), ""
             try:
                 found = portal_groups.search_groups(client, portal, org)
             except Exception as error:  # noqa: BLE001 (one's own groups only)
-                return list(own), f"ポータルのグループを検索できない（自分の入っているグループだけ選べる）: {error}"
+                return list(own), f"ポータルのグループは検索不可（自分の入っているグループだけ選択可能）: {error}"
             ids = {g.id for g in found}
             return found + [g for g in own if g.id not in ids], ""
 
@@ -606,7 +606,7 @@ class RequestGroupDialog(QDialog):
                 except Cancelled:
                     raise
                 except Exception as error:  # noqa: BLE001 (the list without them)
-                    rules_note = f"結合ルールを取得できない: {error}"
+                    rules_note = f"結合ルールは取得不可: {error}"
             return groups, fields, counts, users, choices, portal_note, rule_names, rules_note
 
         def done(result):
@@ -668,7 +668,7 @@ class RequestGroupDialog(QDialog):
                                 self.tr("チームの表に JOIN_RULES がないので、結合ルールは使わない（管理者に連絡: create_tables.py をもう一度実行）"))
             items[5].setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             items[5].setToolTip(self.tr("台帳でこのチームに入っている依頼の件数") if count is not None
-                                else self.tr("依頼の件数を取得できない"))
+                                else self.tr("依頼の件数は取得不可"))
             if not g.active:
                 for item in items:
                     item.setForeground(QBrush(QColor("#6b7280")))
@@ -687,7 +687,7 @@ class RequestGroupDialog(QDialog):
             if self.store is not None and len(self.context.config.request_stores) > 1:
                 text = f"{self.store.label}: {text}"
             if self.allows(EDIT) and not can_edit_table(self.store.groups):
-                text += self.tr("。チームの表がマップサービスなので変更できない（管理者に連絡: requestStores[].groups）")
+                text += self.tr("。チームの表がマップサービスなので変更不可（管理者に連絡: requestStores[].groups）")
             if self.portal_note:
                 text += "。" + self.portal_note
         self.status.setText("。".join(t for t in (self.note, text) if t))
@@ -747,7 +747,7 @@ class RequestGroupDialog(QDialog):
         self.delete_button.setEnabled(idle and bool(chosen))
         if not self.can_order and self.groups:
             for b in (self.up_button, self.down_button):
-                b.setToolTip(self.tr("チームの表に表示順の項目がないので並べ替えできない（管理者に連絡: SORT_ORDER）"))
+                b.setToolTip(self.tr("チームの表に表示順の項目がないので並べ替え不可（管理者に連絡: SORT_ORDER）"))
 
     # --- 新規・編集・上へ・下へ・削除 -------------------------------------------------------------
 
@@ -765,7 +765,7 @@ class RequestGroupDialog(QDialog):
         """Reads a portal group's members in a task; `then` gets them as text, or why not."""
         portal, client = self.portal, self.context.esri()
         if not portal:
-            then(self.tr("ポータルが分からない"))
+            then(self.tr("ポータルが不明"))
             return
 
         def work(_task):
@@ -776,7 +776,7 @@ class RequestGroupDialog(QDialog):
             then(self.tr("{n} 人: {names}").format(n=len(members), names=names) if members else self.tr("メンバーなし"))
 
         def failed(message):
-            then(self.tr("メンバーの一覧は読めない（そのグループのメンバーとポータルの管理者だけが読める）: {m}").format(m=message))
+            then(self.tr("メンバーの一覧は読み込み不可（そのグループのメンバーとポータルの管理者だけが読み込み可能）: {m}").format(m=message))
 
         run_task(self.tr("ポータルのグループのメンバーの取得"), work, done, failed)
 
@@ -860,18 +860,18 @@ class RequestGroupDialog(QDialog):
         parents = [g for g in chosen if any(not any(same(c, x.name) for x in chosen) for c in children_of(self.groups, g.name))]
         if parents:
             names = "、".join(f"{g.name}（配下: {'、'.join(children_of(self.groups, g.name)[:3])}）" for g in parents[:5])
-            self.status.setText(self.tr("配下のチームがあるチームは削除できない: {names}。先に配下のチームの親チームを変えるか、いっしょに選んで削除").format(
+            self.status.setText(self.tr("配下のチームがあるチームは削除不可: {names}。先に配下のチームの親チームを変えるか、いっしょに選んで削除").format(
                 names=names))
             return
         used = [g for g in chosen if (self.count_of(g) or 0) > 0]
         if used:
             names = "、".join(f"{g.name}（{self.count_of(g)} 件）" for g in used[:5])
-            self.status.setText(self.tr("依頼があるチームは削除できない: {names}。使わなくなったチームは「編集…」で「使用中」を外して使用停止に変更").format(
+            self.status.setText(self.tr("依頼があるチームは削除不可: {names}。使わなくなったチームは「編集…」で「使用中」を外して使用停止に変更").format(
                 names=names))
             return
         names = "、".join(g.name for g in chosen[:5]) + (self.tr(" 他 {n} 件").format(n=len(chosen) - 5) if len(chosen) > 5 else "")
         if ask and not ask_no(self, self.tr("チームの削除"), self.tr(
-                "選んだ {n} 件のチーム（{names}）を削除（元に戻せない）").format(n=len(chosen), names=names), yes=self.tr("削除")):
+                "選んだ {n} 件のチーム（{names}）を削除（取り消し不可）").format(n=len(chosen), names=names), yes=self.tr("削除")):
             return
         repo = self.repository()
         unknown = self.counts is None
@@ -882,7 +882,7 @@ class RequestGroupDialog(QDialog):
                 counts = repo.group_counts(task.isCanceled)
                 in_use = [g for g in chosen if counts.get(g.name.strip().casefold(), 0) > 0]
                 if in_use:
-                    return [], [f"{g.name}: 依頼があるので削除できない" for g in in_use]
+                    return [], [f"{g.name}: 依頼があるので削除不可" for g in in_use]
             return repo.delete_groups(chosen)
 
         def done(result):

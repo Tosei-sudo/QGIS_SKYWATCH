@@ -409,5 +409,5 @@ def test_the_new_images_page_searches_over_a_list(plugin):
     assert found["notes"] == ["管理番号リスト「横須賀の定点」で範囲に入れていない管理番号（停止中: NA-000050、見つからない: NA-999999）"]
     # 横須賀本港 inside 横須賀港 merged into it (no hole): 3 rings with 長浦港 and 久里浜港, drawn on the page.
     assert len(found["area"]["rings"]) == 3
-    with pytest.raises(Exception, match="管理番号リスト「消えたリスト」がない"):
+    with pytest.raises(Exception, match="管理番号リスト「消えたリスト」なし"):
         web.feed.search({"area": {"kind": "list", "id": "gone", "name": "消えたリスト"}})

@@ -236,9 +236,9 @@ class OrganizationsDock(PluginDock):
         led, s = self.ledger, self.ledger.settings
         self.note.setVisible(s is None or s.links is None)
         if s is None:
-            self.note.setText(self.tr("設定ファイルに組織台帳（organizations）がない。管理者に連絡"))
+            self.note.setText(self.tr("設定ファイルに組織台帳（organizations）なし。管理者に連絡"))
         elif s.links is None:
-            self.note.setText(self.tr("組織の紐付けの表（organizations.links）がないので、組織に項目を紐付けられない"))
+            self.note.setText(self.tr("組織の紐付けの表（organizations.links）がないので、組織に項目の紐付け不可"))
         book = led.book
         keep = self._want or (self.chosen().id if self.chosen() is not None else "") or (self._form_id or "")
         self.tree.blockSignals(True)
@@ -295,10 +295,10 @@ class OrganizationsDock(PluginDock):
         n = len(book.orgs)
         m = sum(1 for o in book.orgs if wanted(o))
         if filtered:
-            text = self.tr("{m} 組織が該当（全 {n} 組織）").format(m=m, n=n) if m else self.tr("該当する組織はない（全 {n} 組織）").format(n=n)
+            text = self.tr("{m} 組織が該当（全 {n} 組織）").format(m=m, n=n) if m else self.tr("該当する組織なし（全 {n} 組織）").format(n=n)
         else:
             hidden = n - m
-            text = self.tr("{m} 組織").format(m=m) + (self.tr("（今はない {k} 組織は隠している）").format(k=hidden) if hidden else "")
+            text = self.tr("{m} 組織").format(m=m) + (self.tr("（今はない {k} 組織は非表示）").format(k=hidden) if hidden else "")
         if self.ledger.loading:
             text += self.tr("。最新を取得中…")
         elif self.ledger.failure:
@@ -417,11 +417,11 @@ class OrganizationsDock(PluginDock):
         problems = delete_problems(o, book)
         if problems:
             if o.active and (not confirm or ask_no(self, self.tr("組織の削除"), self.tr(
-                    "「{n}」は{why}ので消せない。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
+                    "「{n}」は{why}のため削除不可。「有効」を外して今はない組織にする？").format(n=o.name, why="・".join(problems)),
                     self.tr("有効を外す"))):
                 self.ledger.save_org(_inactive(o), lambda _s: self.say(self.tr("「{n}」の「有効」を解除").format(n=o.name)), self.say)
             else:
-                self.say(self.tr("「{n}」は{why}ので消せない").format(n=o.name, why="・".join(problems)))
+                self.say(self.tr("「{n}」は{why}のため削除不可").format(n=o.name, why="・".join(problems)))
             return
         if confirm and not ask_no(self, self.tr("組織の削除"), self.tr("「{n}」を台帳から消す？").format(n=o.name), self.tr("削除")):
             return
@@ -542,7 +542,7 @@ class OrganizationsDock(PluginDock):
                 return True
         elif x.type == NAMED_AREA:
             return self._show_areas([x.item], fit=True)
-        self.say(self.tr("「{w}」を開けない（{what}の機能がない）").format(w=what, what=ITEM_LABELS.get(x.type, x.type)))
+        self.say(self.tr("「{w}」は表示不可（{what}の機能なし）").format(w=what, what=ITEM_LABELS.get(x.type, x.type)))
         return False
 
     def _show_areas(self, area_ids: list, fit: bool, buildings: Optional[list] = None) -> bool:
@@ -566,7 +566,7 @@ class OrganizationsDock(PluginDock):
     def _draw(self, rings: list, fit: bool) -> None:
         self.band.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
         if not rings:
-            self.say(self.tr("地図に表示する範囲がない"))
+            self.say(self.tr("地図に表示する範囲なし"))
             return
         crs = self.canvas.mapSettings().destinationCrs()
         xf = from_wgs84(crs)

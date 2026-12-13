@@ -69,7 +69,7 @@ class JoiningPart:
             return
         catalogs = {id(self.catalog_of(r)) for r in chosen}
         if len(catalogs) > 1:
-            self.status.setText(self.tr("違うカタログの画像は結合できない"))
+            self.status.setText(self.tr("違うカタログの画像は結合不可"))
             return
         catalog = self.catalog_of(chosen[0])
         keeper = keeper_of(self.context)
@@ -91,7 +91,7 @@ class JoiningPart:
                 return
             chosen = neighbours(chosen[0], [r for r in self.model.records if self.catalog_of(r) is catalog], keeper.by_hand)
             if len(chosen) == 1:
-                self.status.setText(self.tr("{id} につながるシーンが一覧にない（同じセンサー・2 分以内・範囲が接する）。"
+                self.status.setText(self.tr("{id} につながるシーンが一覧になし（同じセンサー・2 分以内・範囲が接する）。"
                                             "結合するシーンを Ctrl + クリックで選択").format(id=chosen[0].id))
                 return
         files = catalog is None or catalog.image_files
@@ -111,7 +111,7 @@ class JoiningPart:
             self._move_records(join, scenes, opened)
 
         def failed(message: str) -> None:
-            self.status.setText(self.tr("結合画像を保存できない: {m}").format(m=message))
+            self.status.setText(self.tr("結合画像は保存不可: {m}").format(m=message))
 
         keeper.save(join, saved, failed)
 
@@ -167,13 +167,13 @@ class JoiningPart:
                 then()
 
             def not_moved(message: str) -> None:
-                self.status.setText(self.tr("記録を移せない（結合はそのまま。「結合を解く」で戻せる）: {m}").format(m=message))
+                self.status.setText(self.tr("記録の移動に失敗（結合はそのまま。「結合を解く」で取り消し可能）: {m}").format(m=message))
                 then()
 
             self._start(self.tr("記録を結合画像へ移す"), save, moved, not_moved)
 
         def unread(message: str) -> None:
-            self.status.setText(self.tr("シーンの記録を確認できない（記録は移していない）: {m}").format(m=message))
+            self.status.setText(self.tr("シーンの記録は確認不可（記録の移動なし）: {m}").format(m=message))
             then()
 
         self._start(self.tr("シーンの記録の確認"), work, found, unread)
@@ -187,7 +187,7 @@ class JoiningPart:
         ruled = [j for j in joins if not j.manual]
         joins = [j for j in joins if j.manual]
         if ruled and not joins:
-            self.status.setText(self.tr("{id} は結合ルール「{rule}」でまとめた画像で、解けない（チームの結合ルールを外すか、"
+            self.status.setText(self.tr("{id} は結合ルール「{rule}」でまとめた画像のため、解除不可（チームの結合ルールを外すか、"
                                         "シーンを選んで「結合して開く」で組み直す）").format(id=ruled[0].id, rule=ruled[0].rule))
             return
         if not joins:
@@ -209,4 +209,4 @@ class JoiningPart:
 
         for join in joins:
             keeper.delete(join, lambda n, join=join: done(n, join),
-                          lambda m, join=join: self.status.setText(self.tr("{id} の結合を解けない: {m}").format(id=join.id, m=m)))
+                          lambda m, join=join: self.status.setText(self.tr("{id} の結合の解除に失敗: {m}").format(id=join.id, m=m)))

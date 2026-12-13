@@ -92,7 +92,7 @@ def write_service_file(path: str, step: float, lons: list, lats: list, forecasts
     ds = gdal.GetDriverByName("GTiff").Create(path, len(lons), len(lats), len(times), gdal.GDT_Byte,
                                                ["COMPRESS=DEFLATE", "INTERLEAVE=BAND"])
     if ds is None:
-        raise ValueError(f"雲量のファイルを作成できない: {path}")
+        raise ValueError(f"雲量のファイルは作成不可: {path}")
     ds.SetGeoTransform((lons[0] - step / 2, step, 0, lats[0] + step / 2, 0, -step))
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(4326)
@@ -164,7 +164,7 @@ def open_layer(file: CloudFile, name: str, style: str = "white", index: int = 0)
     """The cloud cover file as a layer (not yet in the project), drawn from the band at `index` (time order)."""
     layer = QgsRasterLayer(file.path, name, "gdal")
     if not layer.isValid():
-        raise ValueError(f"雲量のファイルを開けない: {os.path.basename(file.path)}")
+        raise ValueError(f"雲量のファイルの読み込みに失敗: {os.path.basename(file.path)}")
     layer.setCustomProperty(PROPERTY, file.path)
     if file.bands:
         show_band(layer, file.bands[max(0, min(index, len(file.bands) - 1))][1], style)

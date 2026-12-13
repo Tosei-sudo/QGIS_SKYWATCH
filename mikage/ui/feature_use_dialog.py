@@ -244,7 +244,7 @@ class FeatureUseDialog(QDialog):
         else:
             lines = self.lines()
             unused = sum(1 for line in lines if not line.users)
-            text = tr("使った人 {p} 人・機能 {n} 件（だれも使っていない {u} 件）・使った回数 {c} 回").format(
+            text = tr("使った人 {p} 人・機能 {n} 件（未使用 {u} 件）・使った回数 {c} 回").format(
                 p=s.people, n=len(lines), u=unused, c=sum(line.count for line in lines))
         if s.capped:
             text += "\n" + tr("サーバーの上限で一部だけ（期間か担当を絞る）")

@@ -175,7 +175,7 @@ def test_recording_starts_by_taking_the_image(plugin):
     dock.set_active(True)
     # 協業 (the default): recording starts at once, the image is taken behind it (a slow server, tsudo 2026-11-28).
     assert dock.active and dock.record_button.isEnabled() and dock.record_button.text() == "クリック記録中"
-    assert dock.assignment_bar.label.text() == "分担: 担当を取得中…（記録はそのまま続けられる）"
+    assert dock.assignment_bar.label.text() == "分担: 担当を取得中…（記録はそのまま継続可能）"
     assert wait_for(lambda: len(work.rows) == 1)
     assert work.rows[0]["attributes"]["ASSIGNEE"] == "田中"
     assert work.rows[0]["attributes"]["IMAGE_ID"] == dock.book.current.id
@@ -259,7 +259,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     wheres = [form.get("where", "") for url, form in fake.asked[asked:] if url.endswith("/query")]
     assert wheres and all(f"IMAGE_ID = '{image.id}'" in w for w in wheres)
     dock.render()
-    assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。一緒に担当できる"
+    assert bar.label.text() == "分担: 鈴木 さん（航空機 1）が担当中。一緒に担当可能"
     assert bar.take_button.isVisible() and bar.take_button.text() == "共同担当" and not bar.check_button.isVisible()
     dock.set_active(True)
     assert wait_for(lambda: dock.active)
@@ -316,8 +316,8 @@ def test_the_connection_check_dialog_lists_and_copies(plugin):
     assert top[0].text(0) == "問題" and top[0].text(1) == "assignments"
     assert any(t.text(1) == "handover.table" and t.text(0) in ("OK", "注意") for t in top)
     text = dialog.copy()
-    assert text.startswith("接続と表の点検（") and "属性 ASSIGNEE がない" in text
-    assert top[0].child(0).text(0).startswith("問題: 属性 ASSIGNEE がない")
+    assert text.startswith("接続と表の点検（") and "属性 ASSIGNEE なし" in text
+    assert top[0].child(0).text(0).startswith("問題: 属性 ASSIGNEE なし")
     assert QApplication.clipboard().text() == text
     # Asked again: the same dialog.
     assert p.open_health_check() is dialog

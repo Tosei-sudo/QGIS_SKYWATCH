@@ -86,11 +86,11 @@ def test_the_ports_are_kept(port, dock):
     for member, value in vars(protocol).items():
         if member.startswith("_"):
             continue
-        assert hasattr(cls, member), f"{name} に {member} がない"
+        assert hasattr(cls, member), f"{name} に {member} なし"
         if inspect.isfunction(value) and member not in ("show", "raise_"):
             wanted = list(inspect.signature(value).parameters)
             have = list(inspect.signature(getattr(cls, member)).parameters)
             assert have[:len(wanted)] == wanted, f"{name}.{member}{have} ≠ {port}{wanted}"
     for member in getattr(protocol, "__annotations__", {}):
         # Set in __init__ (the instance's): `book`, RequestDock's `requests` and `store`.
-        assert member in ("book", "requests", "store") or hasattr(cls, member), f"{name} に {member} がない"
+        assert member in ("book", "requests", "store") or hasattr(cls, member), f"{name} に {member} なし"

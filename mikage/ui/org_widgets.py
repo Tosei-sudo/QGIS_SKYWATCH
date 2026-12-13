@@ -576,7 +576,7 @@ class OrgField(QWidget):
         self.list.setWordWrap(True)
         self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setToolTip(self.tr("ダブルクリックで編集。組織は「組織」ドックで開ける"))
+        self.list.setToolTip(self.tr("ダブルクリックで編集。組織は「組織」ドックで表示可能"))
         self.list.itemDoubleClicked.connect(lambda _i: self.edit())
         self.list.itemSelectionChanged.connect(self._update)
         layout.addWidget(self.list)
@@ -687,7 +687,7 @@ class OrgField(QWidget):
         self.past.setText(self.tr("過去分も（{n}）").format(n=len(past)))
         lines = []
         if self.at is not None and own and not any(x.covers(self.at) for x in own):
-            lines.append(self.tr("この時点の紐付けはない"))
+            lines.append(self.tr("この時点の紐付けなし"))
         if self.levels and not any(x.covers(self.at) for x in own):
             r = resolve(book, self.levels, self.at)
             if r.links:

@@ -243,7 +243,7 @@ class BuildingForm(QDialog):
             self.problem.setText("・".join(problems))
             return
         if self.before is not None and not bl.differences(self.before, v):
-            self.problem.setText(self.tr("変更がない"))
+            self.problem.setText(self.tr("変更なし"))
             return
         if self.saver is None:
             self.accept()
@@ -376,7 +376,7 @@ class BuildingsDock(PluginDock):
         self.buttons["pick"].toggled.connect(self._pick_mode)
         # つながり (段階 2): the other features with this building.
         for key, text, tip, slot in [
-            ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から開ける）"), self.offer_event),
+            ("event", self.tr("イベントに追加"), self.tr("選んだ建物をイベントに入れる（イベントのタブ「建物」から表示可能）"), self.offer_event),
             ("reference", self.tr("参考情報に紐付け…"), self.tr("参考情報を選んでこの建物に紐付ける（新しく登録しても）"), self.link_reference),
             ("references", self.tr("参考情報を表示"), self.tr("この建物に紐付けた参考情報を「参考情報」ドックに表示"), self.show_references),
             ("areas", self.tr("地域にまとめて紐付け…"), self.tr("地域を 1 つ選び、その中と周りの建物をまとめて地域に紐付ける"),
@@ -524,7 +524,7 @@ class BuildingsDock(PluginDock):
         self.event_names, self.infos, self.records_of = {}, {}, {}
         self._shape_for = ""
         s = self.settings
-        self.note.setText("" if s else self.tr("建物台帳は使用できない（管理者に連絡: buildings）［E703］"))
+        self.note.setText("" if s else self.tr("建物台帳は使用不可（管理者に連絡: buildings）［E703］"))
         self.note.setVisible(s is None)
         self._show_tabs()
         self.render()
@@ -1004,9 +1004,9 @@ class BuildingsDock(PluginDock):
         fit = self._shape_for != b.id
         self._shape_for = b.id
         if model is None:
-            empty = self.tr("外形がない（「外形を描き直す」で描く）")
+            empty = self.tr("外形なし（「外形を描き直す」で描く）")
         elif not faces:
-            empty = self.tr("高さがないので立体はない（「立体の編集…」で高さを入れる）")
+            empty = self.tr("高さがないので立体なし（「立体の編集…」で高さを入れる）")
         else:
             empty = ""
         self.shape_view.set_faces(faces, model.outer if model is not None else [], fit=fit, empty_text=empty)
@@ -1053,7 +1053,7 @@ class BuildingsDock(PluginDock):
         if s is None or self.scene_task is not None:
             return
         if not scene_io.three_d_ready():
-            self.say(self.tr("この QGIS には 3D マップビューがない"))
+            self.say(self.tr("この QGIS には 3D マップビューなし"))
             return
         box = self._view_box()
         if box is None:
@@ -1061,7 +1061,7 @@ class BuildingsDock(PluginDock):
         lat = (box[1] + box[3]) / 2
         width = (box[2] - box[0]) * _m_per_degree(lat)
         if width > s.view_width:
-            self.say(self.tr("地図を拡大すると 3D マップで見られる（幅 {w:g} km まで。現在は {n:,.0f} km）")
+            self.say(self.tr("地図を拡大すると 3D マップで表示可能（幅 {w:g} km まで。現在は {n:,.0f} km）")
                      .format(w=s.view_width / 1000, n=width / 1000))
             return
         client = self.context.esri()
@@ -1074,7 +1074,7 @@ class BuildingsDock(PluginDock):
             if sip.isdeleted(self) or s is not self.settings:
                 return
             if not scene.pieces:
-                self.say("・".join([self.tr("地図の範囲に立体にできる建物がない"), *scene.problems]))
+                self.say("・".join([self.tr("地図の範囲に立体にできる建物なし"), *scene.problems]))
                 return
             moved = scene_io.make_projected(self.canvas, QgsProject.instance(), (box[0] + box[2]) / 2, lat)
             layer = scene_io.show_pieces(scene.pieces)
@@ -1258,7 +1258,7 @@ class BuildingsDock(PluginDock):
 
         def done(found: list) -> None:
             if not found:
-                self.say(self.tr("ここに建物はない（台帳）"))
+                self.say(self.tr("ここに建物なし（台帳）"))
                 return
             self.show_building(found[0].id, found[0])
 
@@ -1276,7 +1276,7 @@ class BuildingsDock(PluginDock):
 
         def listed(b: Optional[bl.LedgerBuilding]) -> None:
             if b is None:
-                self.say(self.tr("台帳に {i} がない").format(i=building_id))
+                self.say(self.tr("台帳に {i} なし").format(i=building_id))
                 return
             if b.rings and self.in_view.isChecked():
                 # The map to it: the buildings around it read, it chosen.
@@ -1309,13 +1309,13 @@ class BuildingsDock(PluginDock):
         self.show()
         self.raise_()
         if s is None or s.changes is None:
-            self.say(self.tr("建物の変更記録の設定がない（管理者に連絡: buildings.changes）"))
+            self.say(self.tr("建物の変更記録の設定なし（管理者に連絡: buildings.changes）"))
             return
         client = self.context.esri()
 
         def found(c: Optional[bl.BuildingChange]) -> None:
             if c is None:
-                self.say(self.tr("建物の変更記録に {i} がない").format(i=change_id))
+                self.say(self.tr("建物の変更記録に {i} なし").format(i=change_id))
                 return
             self.show_building(c.building)
 
@@ -1546,7 +1546,7 @@ class BuildingsDock(PluginDock):
             text = self.tr("「{b}」の{w}を出典の値（{v}）に戻す。次の取り込みで上書きされる").format(
                 b=b.label, w=what, v=found.old or self.tr("空"))
         else:
-            text = self.tr("「{b}」の{w}は前の値の記録がない。手で直した印だけ外す（次の取り込みで上書きされる）").format(b=b.label, w=what)
+            text = self.tr("「{b}」の{w}は前の値の記録なし。手で直した印だけ外す（次の取り込みで上書きされる）").format(b=b.label, w=what)
         if confirm and not ask_no(self, TITLE, text, yes=self.tr("戻す")):
             return
         client = self.context.esri()

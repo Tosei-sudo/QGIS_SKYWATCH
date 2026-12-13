@@ -142,7 +142,7 @@ class DataChat(QObject):
             return
         tables = self.tables()
         if not tables:
-            failed(self.tr("質問できる表がない（設定ファイルに観測記録・撮像依頼などの Esri の表がない）［E703］"))
+            failed(self.tr("質問可能な表なし（設定ファイルに観測記録・撮像依頼などの Esri の表なし）［E703］"))
             return
         client = self.context.esri()
         asks = [(t, None) for t in tables]
@@ -168,7 +168,7 @@ class DataChat(QObject):
             values, problems = answer
             ok = [t for t in tables if t.columns]
             if not ok:
-                failed(self.tr("表を読めない: {p}").format(p="、".join(problems)))
+                failed(self.tr("表は読み込み不可: {p}").format(p="、".join(problems)))
                 return
             self._values = values
             self._schema = dc.schema_of(ok, values)
@@ -249,7 +249,7 @@ class DataChat(QObject):
             if sql is None:
                 answer.sql = ""
                 answer.cannot = not retried
-                refuse(self.tr("この質問には表から答えられない（生成 AI: {w}）").format(w=why or raw.strip()[:80] or self.tr("答えなし")))
+                refuse(self.tr("この質問には表からの回答不可（生成 AI: {w}）").format(w=why or raw.strip()[:80] or self.tr("答えなし")))
                 return
             answer.sql = sql
             try:
@@ -265,14 +265,14 @@ class DataChat(QObject):
         def again(raw: str, error: str) -> None:
             if retried or self._cancelled:
                 answer.notes.append(self.tr("SQL を直せなかった: {e}").format(e=error))
-                refuse(self.tr("SQL を実行できない: {e}").format(e=error))
+                refuse(self.tr("SQL は実行不可: {e}").format(e=error))
                 return
             answer.notes.append(self.tr("1 回目の SQL がエラー（{e}）。エラーを伝えて書き直させた").format(e=error))
             stage(self.tr("生成 AI が SQL を直し中…"))
             self._write_sql(schema, periods, dc.retry_messages(messages, raw, error), answer, refuse, finish, stage, retried=True)
 
         def failed(message: str) -> None:
-            refuse(self.tr("取消") if message == "取消" else self.tr("生成 AI で作れない: {m}").format(m=message))
+            refuse(self.tr("取消") if message == "取消" else self.tr("生成 AI で作成不可: {m}").format(m=message))
 
         t = self.task()
         self._asked = self.assistant.ask(dc.TASK, self.tr("ミカゲと話す"), messages, written, failed, keep=not retried,
@@ -330,7 +330,7 @@ class DataChat(QObject):
 
         def written(raw: str, _seconds: float) -> None:
             text = dc.clean_answer(raw)
-            flags = dc.check_answer(answer.question, answer.ran, text, rows) if text else [self.tr("文がない")]
+            flags = dc.check_answer(answer.question, answer.ran, text, rows) if text else [self.tr("文なし")]
             if flags:
                 answer.sentence, answer.by_model = plain, False
                 answer.notes.append(self.tr("生成 AI の文が表と合わないため、プログラムの文にした（{f}）。生成 AI の文: {t}").format(
@@ -343,7 +343,7 @@ class DataChat(QObject):
         def failed(message: str) -> None:
             answer.sentence, answer.by_model = plain, False
             if message != "取消":
-                answer.notes.append(self.tr("答えの文を作成できない（{m}）。プログラムの文で回答").format(m=message))
+                answer.notes.append(self.tr("答えの文は作成不可（{m}）。プログラムの文で回答").format(m=message))
             self._followed(answer)
             finish()
 

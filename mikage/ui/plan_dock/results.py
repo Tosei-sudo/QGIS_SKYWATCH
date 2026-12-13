@@ -155,14 +155,14 @@ class ResultsPart:
             cols += self.pair_columns()
         elif self.combining():
             cols += [
-                Column("gain", tr("追加"), lambda op: f"+{percent(op.gain or 0)}", lambda op: tr("この回で新たに撮像できる対象の割合")),
+                Column("gain", tr("追加"), lambda op: f"+{percent(op.gain or 0)}", lambda op: tr("この回で新たに撮像可能な対象の割合")),
                 Column("cumulative", tr("累計"), lambda op: percent(op.cumulative or 0), lambda op: tr("この回までに撮像できた対象の割合")),
             ]
             if many:
                 cols.append(Column(
                     "shot", tr("シーン"),
                     lambda op: f"#{'' if op.shot is None else op.shot}" + (tr("（{n} 地点）").format(n=op.shotTargets) if (op.shotTargets or 1) > 1 else ""),
-                    lambda op: tr("この {n} 地点は 1 回の撮像（1 シーン）でまとめて撮像できる").format(n=op.shotTargets) if (op.shotTargets or 1) > 1 else ""))
+                    lambda op: tr("この {n} 地点は 1 回の撮像（1 シーン）でまとめて撮像可能").format(n=op.shotTargets) if (op.shotTargets or 1) > 1 else ""))
         else:
             cols.append(Column("cover", tr("被覆"), cover_text, lambda op: cover_title(op, sats[op.satellite])))
         return cols
@@ -288,7 +288,7 @@ class ResultsPart:
 
     def out_of_map(self) -> str:
         """Why the map did not move: a place its CRS cannot show (90° and more from a UTM map's meridian)."""
-        return self.tr("地図の投影法（{crs}）では表示できない場所。WGS 84 などに切り替えると表示").format(
+        return self.tr("地図の投影法（{crs}）では表示不可の場所。WGS 84 などに切り替えると表示").format(
             crs=crs_name(self.canvas.mapSettings().destinationCrs()))
 
     def _rings_of(self, op: Opportunity) -> list:

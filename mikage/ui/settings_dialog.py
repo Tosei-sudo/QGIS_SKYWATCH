@@ -67,7 +67,7 @@ class SettingsDialog(QDialog):
         if self.locked:
             self.source.setText(shipped)
             self.source.setReadOnly(True)
-            self.source.setToolTip(self.tr("同梱の設定ファイルに固定（他の設定ファイルは指定できない）: {path}").format(path=shipped))
+            self.source.setToolTip(self.tr("同梱の設定ファイルに固定（他の設定ファイルは指定不可）: {path}").format(path=shipped))
             browse.setEnabled(False)
             load.setToolTip(self.tr("同梱の設定ファイルを再読み込み"))
         elif not may_change_source and (settings.config_source() or shipped):
@@ -106,7 +106,7 @@ class SettingsDialog(QDialog):
         self.cache = QLabel()
         self.cache.setWordWrap(True)
         self.clear_cache = QPushButton(self.tr("縮小版を消去"))
-        self.clear_cache.setToolTip(self.tr("書き込めないフォルダの画像に作った縮小版（表示を速くする控え）を消す。使用中のことがあるので、次に QGIS を起動したときに消去"))
+        self.clear_cache.setToolTip(self.tr("書き込み不可のフォルダの画像に作った縮小版（表示を速くする控え）を消す。使用中のことがあるので、次に QGIS を起動したときに消去"))
         self.clear_cache.clicked.connect(self._clear_cache)
         kept.addWidget(QLabel(self.tr("画像の縮小版")), 0, 0)
         kept.addWidget(self.cache, 0, 1)
@@ -203,7 +203,7 @@ class SettingsDialog(QDialog):
         admin.setContentsMargins(0, 8, 0, 0)
         if not admin_rows:
             admin.addLayout(source_grid)
-        admin.addWidget(QLabel(self.tr("接続の認証（設定ファイルの signIn にないサーバーは、QGIS の認証設定を選べる）")))
+        admin.addWidget(QLabel(self.tr("接続の認証（設定ファイルの signIn にないサーバーは、QGIS の認証設定を選択可能）")))
         admin.addWidget(self.services, 2)
         admin.addWidget(QLabel(self.tr("設定ファイルの問題")))
         admin.addWidget(self.problems, 1)
@@ -264,7 +264,7 @@ class SettingsDialog(QDialog):
             temp = self.tr("一時フォルダ {folder}（{n} 件、{mb:.1f} MB。QGIS を閉じると消去）").format(
                 folder=overviews_io.temp_folder(options, make=False), n=n, mb=size / 1048576)
         if not folder:
-            text = self.tr("なし（書き込めないフォルダの画像には縮小版を作らない）")
+            text = self.tr("なし（書き込み不可のフォルダの画像には縮小版を作らない）")
             self.cache.setText(temp + "\n" + text if temp else text)
             self.clear_cache.setEnabled(False)
             return

@@ -269,12 +269,12 @@ class RequestFeed(QWidget):
     def _say(self, user: str, groups: list, found: list) -> None:
         own = any(needs_approval(groups, g.name) for g in groups)
         if not own:
-            text = self.tr("承認の要るチームがない（まとめ役のいるチームがない）")
+            text = self.tr("承認の要るチームなし（まとめ役のいるチームなし）")
         else:
             text = self.tr("あなたの申請への承認・差し戻し・却下と、まとめ役のチームの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
                 n=len(found), d=DAYS, t=datetime.now(JST).strftime("%H:%M:%S"), s=POLL_SECONDS)
         if not user.strip():
-            text = self.tr("ユーザー名が分からないので、自分あての知らせを選べない（管理者に連絡: editTracking）")
+            text = self.tr("ユーザー名が分からないので、自分あての知らせは選択不可（管理者に連絡: editTracking）")
         self.status.setText(text)
 
     def _tell(self, n: int) -> None:

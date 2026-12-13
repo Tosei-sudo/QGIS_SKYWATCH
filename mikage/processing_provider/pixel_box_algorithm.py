@@ -116,7 +116,7 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             "（属性 position_from）。継続・すべて継続で付けた記録は前の画像の位置を写したものなので、画像を位置ずらし・"
             "クイック幾何補正で合わせてあれば、合わせた画像の上の位置で書く（合わせていなければ、地図で見える印のずれのまま）。\n"
             "長さ・幅・角度: 記録の長さ・向き・幅（2〜4 点入力）の地上の矩形を画像の画素に移し、長さの向きにそろえた矩形に。"
-            "角度は前（後端→前端）の向きで、画像の上から時計回りの度（0〜360）。向きの分からない記録は角度なし、画像の軸にそろえた枠。"
+            "角度は前（後端→前端）の向きで、画像の上から時計回りの度（0〜360）。向きの不明な記録は角度なし、画像の軸にそろえた枠。"
             "長さを測っていない記録は分類体系の全長・全幅（なければ既定の大きさ）で書くか、書かない。\n"
             "ポリゴン: 画素の 4 隅を、画像ファイル自身の位置情報（位置ずらし・補正の前）で経緯度にしたもの。"
             "生画像を開けばそのまま重なる（位置ずらし中の画像とはずれる）。\n"
@@ -129,7 +129,7 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterString(self.KINDS, tr("対象の種別（カンマ区切り、空ならすべて）"), optional=True))
         self.addParameter(QgsProcessingParameterEnum(self.UNMEASURED, tr("長さを測っていない記録"),
                                                      [tr("分類体系の全長・全幅で書く（なければ既定の大きさ）"), tr("書かない")], defaultValue=0))
-        size = QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの分からない物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
+        size = QgsProcessingParameterNumber(self.DEFAULT_SIZE, tr("大きさの不明な物体の枠（m）"), QgsProcessingParameterNumber.Type.Double,
                                             20, False, 0.1)
         size.setFlags(size.flags() | QgsProcessingParameterDefinition.Flag.FlagAdvanced)
         self.addParameter(size)
@@ -148,7 +148,7 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             name, image_id, _ = image_info(layer)
             now = cached_placement(layer, context.project())
             if not image_id or now is None:
-                self._notes.append(tr("画素の位置を求められない画像（除外）: {name}").format(name=layer.name()))
+                self._notes.append(tr("画素の位置が算出不可の画像（除外）: {name}").format(name=layer.name()))
                 continue
             raw = placed(original_placement(layer, context.project()))
             moved = bool(layer.customProperty(SOURCE))
@@ -158,10 +158,10 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
             elif moved:
                 self._notes.append(tr("位置ずらし・補正中の画像: ポリゴンは生画像の位置（ずらす前）に置く: {name}").format(name=name))
         if not self._files:
-            raise QgsProcessingException(tr("画素の位置を求められる画像がない（GDAL で開く画像を指定）"))
+            raise QgsProcessingException(tr("画素の位置を求められる画像なし（GDAL で開く画像を指定）"))
         book = train_algorithm.current_book()
         if book is None:
-            raise QgsProcessingException(tr("観測記録が開かれていない（観測記録パネルで保存先を選択）"))
+            raise QgsProcessingException(tr("観測記録の保存先が未選択（観測記録パネルで保存先を選択）"))
         self._taxonomy = list(book.taxonomy())
         ids = tuple(dict.fromkeys(f.image_id for f in self._files))
         # The records read (the other images' too): which records' places were carried from another image (継続).
@@ -214,7 +214,7 @@ class PixelBoxAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo(tr("{n} 件を書き出し（画像 {m} 枚、{s:.1f} 秒）: {path}").format(
             n=len(written.features), m=len(images), s=time.monotonic() - started, path=path))
         if not written.features:
-            feedback.pushWarning(tr("書き出す記録がない（画像の観測記録を確認）"))
+            feedback.pushWarning(tr("書き出す記録なし（画像の観測記録を確認）"))
         self._written = path
         feedback.setProgress(100)
         return {self.OUTPUT: path, self.COUNT: len(written.features)}

@@ -124,7 +124,7 @@ def _read_3d(client: EsriClient, s: bl.BuildingSettings, where: str, token: Opti
     t = s.three_d
     info = client.layer(t.url, token, refresh=True)
     if t.fields.get("id") not in info.field_types:
-        raise EsriError(f"建物の 3D に必要な項目がない（管理者に連絡: {t.fields.get('id')}）", code="E704")
+        raise EsriError(f"建物の 3D に必要な項目なし（管理者に連絡: {t.fields.get('id')}）", code="E704")
     where = bl._where(t, where)
     if geometry:
         try:
@@ -181,18 +181,18 @@ def write_problem(client: EsriClient, s: bl.BuildingSettings, token: Optional[st
     try:
         info = client.layer(t.url, token, refresh=True)
     except EsriError as error:
-        return f"3D の表を読めない: {error}"
+        return f"3D の表は読み込み不可: {error}"
     if info.geometry_type and info.geometry_type != "esriGeometryMultiPatch":
-        return f"3D の表がマルチパッチでない（{info.geometry_type}）"
+        return f"3D の表がマルチパッチ以外（{info.geometry_type}）"
     caps = info.raw.get("capabilities")
     if isinstance(caps, str) and caps.strip():
         words = {w.strip().lower() for w in caps.split(",")}
         if not words & {"create", "update", "editing"}:
-            return f"3D の表は編集できない設定（サービスの機能: {caps}）"
+            return f"3D の表は編集不可の設定（サービスの機能: {caps}）"
     if info.raw.get("allowGeometryUpdates") is False:
-        return "3D の表は形を変えられない設定（allowGeometryUpdates）"
+        return "3D の表は形の変更不可の設定（allowGeometryUpdates）"
     if t.fields.get("id") not in info.field_types:
-        return f"3D の表に {t.fields.get('id')} がない"
+        return f"3D の表に {t.fields.get('id')} なし"
     return ""
 
 
@@ -497,7 +497,7 @@ def save_model(client: EsriClient, s: bl.BuildingSettings, m: Model, before: Mod
         if o.row is not None and old.get(o.id) == o.values():
             continue
         if s.openings is None:
-            out.problems.append("開口部の表がない（管理者に連絡: buildings.openings）。開口部は保存していない")
+            out.problems.append("開口部の表なし（管理者に連絡: buildings.openings）。開口部は未保存")
             break
         try:
             o.row = sd.save_opening(client, sight, opening_row(after, o, source), token)
@@ -522,7 +522,7 @@ def write_3d(client: EsriClient, s: bl.BuildingSettings, m: Model, token: Option
     problem = write_problem(client, s, token)
     if problem is None:
         return "", False
-    fallback = "台帳の数値は保存した（見通しは数値から作る。3D の表は ArcGIS Pro の import_buildings.py --from-ledger で作り直せる）"
+    fallback = "台帳の数値は保存した（見通しは数値から作る。3D の表は ArcGIS Pro の import_buildings.py --from-ledger で作り直し可能）"
     if problem:
         return f"3D の表には書かなかった: {problem}。{fallback}", False
     t = s.three_d
@@ -571,10 +571,10 @@ def shape_source(building: bl.LedgerBuilding, rows: Sequence[ThreeDRow]) -> str:
     if row is not None:
         return f"3D の表（{row.source or '出典なし'}）"
     # Rows read with their shapes, none of them readable: said, not passed off as a plain box.
-    unread = "。3D の表に行はあるが、形を読めない" if rows else ""
+    unread = "。3D の表に行はあるが、形は読み込み不可" if rows else ""
     if building.height:
         return f"箱（外形と高さ{unread}）"
-    return f"なし（高さがない{unread}）"
+    return f"なし（高さなし{unread}）"
 
 
 def shown_row(rows: Sequence[ThreeDRow]) -> Optional[ThreeDRow]:

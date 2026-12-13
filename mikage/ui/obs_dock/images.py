@@ -202,7 +202,7 @@ class ImagesPart:
                 read_number(text)
         except ValueError:
             # (as the form: not saved without the number; it is put right in the form, from the list)
-            self.say(self.tr("「{t}」は数値が読めないため「保存できなかった観測記録」に保管（画像を開き直し、一覧からフォームで開いて直す）").format(t=title))
+            self.say(self.tr("「{t}」は数値が読み込み不可のため「保存できなかった観測記録」に保管（画像を開き直し、一覧からフォームで開いて直す）").format(t=title))
             return
         editing = book.record(kept.editing_id) if kept.editing_id else None
         source = book.record(kept.source_id) if kept.source_id else None
@@ -226,7 +226,7 @@ class ImagesPart:
         self.record_on_action.setObjectName("mikageRecordOn")
         self.record_on_action.setCheckable(True)
         self.record_on_action.setToolTip(self.tr(
-            "オン: このレイヤーを観測記録の画像にする（撮像日時が読めない画像も）。オフ: 背景として扱い、記録先にしない"))
+            "オン: このレイヤーを観測記録の画像にする（撮像日時が読み込み不可の画像も）。オフ: 背景として扱い、記録先にしない"))
         self.record_on_action.triggered.connect(self._mark_record_on)
         self.iface.addCustomActionForLayerType(self.record_on_action, "", QgsMapLayerType.RasterLayer, False)
         project = QgsProject.instance()

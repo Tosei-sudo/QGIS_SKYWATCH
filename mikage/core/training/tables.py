@@ -126,10 +126,10 @@ def _number(attributes: dict, name: str, problems: list[str], where: str) -> Opt
     try:
         n = float(v)
     except (TypeError, ValueError):
-        problems.append(f"{where}: {name} が数ではない（{v}）")
+        problems.append(f"{where}: {name} が数以外（{v}）")
         return None
     if not math.isfinite(n):
-        problems.append(f"{where}: {name} が数ではない（{v}）")
+        problems.append(f"{where}: {name} が数以外（{v}）")
         return None
     return n
 
@@ -219,7 +219,7 @@ def exercise_of(feature: dict, base: Scoring, problems: list[str]) -> Optional[E
         try:
             value = json.loads(text)
         except ValueError:
-            problems.append(f"{where}: SCORING が JSON ではない")
+            problems.append(f"{where}: SCORING が JSON 以外")
             value = None
         scoring = scoring_of(value, problems, at=f"{where} の SCORING", base=base)
     pass_score = _number(a, "PASS_SCORE", problems, where)

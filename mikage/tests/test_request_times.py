@@ -313,7 +313,7 @@ def test_the_limit_simulation_counts_a_day_with_n_times():
     sim = simulate([short], DAY, 2, [system()], SATS, passes=passes)
     first = sim.days[0]
     assert (first.taken, first.short, first.carried, first.candidates) == (1, 1, 1, 2)
-    assert "回数不足（1 日の回数に届かず）" in [label for label, _ in SUMMARY]
+    assert "回数不足（1 日の回数に未達）" in [label for label, _ in SUMMARY]
     # Apart enough: both times on the first day, so 完了 (nothing left the second day).
     apart = replace(short, times_gap=0.25)
     sim = simulate([apart], DAY, 2, [system()], SATS, passes=run_passes([apart], DAY, 2, SATS))

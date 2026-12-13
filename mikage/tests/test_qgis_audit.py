@@ -119,7 +119,7 @@ def test_exports_opened_images_and_qgis_edits_are_recorded(tmp_path):
     assert (failed["kind"], failed["action"], failed["target"], failed["detail"]) == (
         "error", "file-save", str(tmp_path / "missing" / "x.csv"),
         {"code": "E401", "what": "file", "said": f"{tmp_path / 'missing' / 'x.csv'}: No such file or directory"})
-    assert failed["error"] == "ファイル・フォルダがない［E401］"
+    assert failed["error"] == "ファイル・フォルダなし［E401］"
     assert (opened["kind"], opened["target"], opened["detail"]["files"]) == ("open", "IMG-1", [str(tmp_path / "img.tif")])
     assert (saved["kind"], saved["action"], saved["detail"]["added"], saved["detail"]["by"]) == ("edit", "save", 1, "qgis")
     QgsProject.instance().removeAllMapLayers()
@@ -150,7 +150,7 @@ def test_errors_of_the_log_the_message_bar_and_python_are_recorded(plugin):
     log = p.audit.log
     QgsMessageLog.logMessage("読み込みの記録", "MIKAGE", Qgis.MessageLevel.Info)  # a note: not an error
     QgsMessageLog.logMessage("通報の条件の確認に失敗: タイムアウト", "観測記録", Qgis.MessageLevel.Warning)
-    QgsMessageLog.logMessage("タイルを読めず", "Network", Qgis.MessageLevel.Critical)  # not the plugin's
+    QgsMessageLog.logMessage("タイルは読み込み不可", "Network", Qgis.MessageLevel.Critical)  # not the plugin's
     ours = os.path.join(audit_status.HERE, "ui", "catalog_dock.py")
     QgsMessageLog.logMessage(f'Traceback (most recent call last):\n  File "{ours}", line 10, in search\nKeyError: \'NAME\'',
                              "Python error", Qgis.MessageLevel.Warning)

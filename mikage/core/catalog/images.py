@@ -144,7 +144,7 @@ def find_images(folder: str, patterns: Sequence[str], walk: Optional[Callable[[s
         depth = 0 if rel in (".", "") else rel.count("/") + 1
         if depth >= max_depth and dirs:
             dirs[:] = []
-            stopped = stopped or f"{max_depth} 階層より深いフォルダは見ていない"
+            stopped = stopped or f"{max_depth} 階層より深いフォルダは対象外"
         dirs.sort(key=natural_key)
         prefix = "" if rel in (".", "") else rel + "/"
         seen += len(files) + len(dirs)

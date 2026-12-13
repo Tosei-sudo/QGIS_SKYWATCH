@@ -309,7 +309,7 @@ def read_rows(rows: Iterable[TableRow], columns: Sequence[str], uses: Sequence[U
             out.append(RowClass(row.number, None, values, f"「{columns[level_cols[0]]}」が空欄"))
             continue
         if first and len(above) < first:
-            out.append(RowClass(row.number, None, values, f"「{columns[level_cols[first - 1]]}」が空欄（上の行にもない）"))
+            out.append(RowClass(row.number, None, values, f"「{columns[level_cols[first - 1]]}」が空欄（上の行にもなし）"))
             continue
         prefix = list(above[:first])
         rest = cells[first:]
@@ -323,7 +323,7 @@ def read_rows(rows: Iterable[TableRow], columns: Sequence[str], uses: Sequence[U
         path = prefix + rest[:last + 1]
         above = path
         if len(kind_of(path)) > MAX_PATH:
-            out.append(RowClass(row.number, None, values, f"分類が長すぎる（{MAX_PATH} 文字まで）"))
+            out.append(RowClass(row.number, None, values, f"分類の長さが上限超過（{MAX_PATH} 文字まで）"))
             continue
         out.append(RowClass(row.number, path, values))
     return out
@@ -641,7 +641,7 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             gone = [m for m in now if m not in members] if replace else []
             after = [m for m in now if m not in gone] + add
             if len(",".join(after)) > MAX_MEMBERS:
-                c.notes.append(f"既知の個体が長すぎて保存できないため取り込まない（{MAX_MEMBERS} 文字まで）")
+                c.notes.append(f"既知の個体が長すぎて保存不可のため取り込まない（{MAX_MEMBERS} 文字まで）")
             elif add or gone:
                 t.members = after or None
                 if add:
@@ -672,7 +672,7 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
                 spec_changes.append(f"{name}を消す")
         if spec_changes:
             if len(json.dumps(specs, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
-                c.notes.append(f"諸元が長すぎて保存できないため取り込まない（{MAX_SPECS} 文字まで）")
+                c.notes.append(f"諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
             else:
                 t.specs = specs or None
                 changes.extend(spec_changes)
@@ -695,7 +695,7 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             if not said:
                 continue
             if len(json.dumps(mine, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
-                c.notes.append(f"{name}の諸元が長すぎて保存できないため取り込まない（{MAX_SPECS} 文字まで）")
+                c.notes.append(f"{name}の諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
                 continue
             t.member_info = {**(t.member_info or {}), name: Member(name, mine or None, m.photos, m.note, m.id, m.fields)}
             changes.extend(said)

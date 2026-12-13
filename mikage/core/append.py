@@ -292,7 +292,7 @@ def map_from_json(value: Any, problems: list) -> FieldMap:
         try:
             value = json.loads(value)
         except ValueError as error:
-            problems.append(f"JSON として読めない（{error}）")
+            problems.append(f"JSON として読み込み不可（{error}）")
             return FieldMap()
     if not isinstance(value, dict):
         problems.append("フィールドマップは JSON のオブジェクト")
@@ -308,7 +308,7 @@ def map_from_json(value: Any, problems: list) -> FieldMap:
     seen: set = set()
     for i, item in enumerate(fields, 1):
         if not isinstance(item, dict) or not isinstance(item.get("target"), str) or not item["target"].strip():
-            problems.append(f"{i} 番目: target（追加先の列名）がない")
+            problems.append(f"{i} 番目: target（追加先の列名）なし")
             continue
         target = item["target"].strip()
         if target.lower() in seen:
@@ -378,7 +378,7 @@ def fit_map(kept: FieldMap, schema: TargetSchema, inputs: Sequence[tuple], other
     names = {name: {f.name.lower(): f.name for f in fields} for name, fields in inputs}
     for target in kept.entries:
         if schema.field(target.target) is None:
-            problems.append(f"追加先に列「{target.target}」がない（無視）")
+            problems.append(f"追加先に列「{target.target}」なし（無視）")
         elif not schema.field(target.target).editable:
             problems.append(f"追加先の列「{target.target}」は自動で入る（無視）")
     for target in schema.mappable:
@@ -400,7 +400,7 @@ def fit_map(kept: FieldMap, schema: TargetSchema, inputs: Sequence[tuple], other
                     for f in rule.fields:
                         real = names[name].get(f.lower())
                         if real is None:
-                            problems.append(f"入力「{name}」に列「{f}」がない（{target.name} から外した）")
+                            problems.append(f"入力「{name}」に列「{f}」なし（{target.name} から外した）")
                         else:
                             present.append(real)
                     rule.fields = present
@@ -423,13 +423,13 @@ def schema_problems(schema: TargetSchema, fields: Sequence[SourceField]) -> list
     for t in schema.mappable:
         f = by_name.get(t.name.lower())
         if f is None:
-            out.append(f"列「{t.name}」がない")
+            out.append(f"列「{t.name}」なし")
         elif not _same_kind(f.type, t.type):
             out.append(f"列「{t.name}」の型が違う（{TYPE_NAMES.get(f.type, f.type)} → {TYPE_NAMES.get(t.type, t.type)}）")
     for f in fields:
         t = targets.get(f.name.lower())
         if t is None:
-            out.append(f"追加先に列「{f.name}」がない")
+            out.append(f"追加先に列「{f.name}」なし")
     return out
 
 
@@ -513,7 +513,7 @@ def convert(value: Any, f: TargetField, truncate: bool = False) -> Converted:
         if f.length and len(text) > f.length:
             if truncate:
                 return Converted(text[:f.length], note=f"「{f.name}」を {f.length} 文字に切り詰め")
-            return Converted(None, f"「{f.name}」の文字数が多すぎる（{len(text)} 文字、最大 {f.length} 文字）")
+            return Converted(None, f"「{f.name}」の文字数が過多（{len(text)} 文字、最大 {f.length} 文字）")
         return Converted(text)
     if kind in (INTEGER, DOUBLE):
         if isinstance(value, (datetime, date)):
@@ -537,7 +537,7 @@ def convert(value: Any, f: TargetField, truncate: bool = False) -> Converted:
             # ms since the epoch (as Esri and the plugin keep moments).
             ms = float(value)
         if ms is None:
-            return Converted(None, f"「{f.name}」に日付として読めない値は入らない（{text_of(value)}）")
+            return Converted(None, f"「{f.name}」に日付として読み込み不可の値は入らない（{text_of(value)}）")
         if kind == DATE:
             if isinstance(value, date) and not isinstance(value, datetime):
                 return Converted(value)
@@ -811,13 +811,13 @@ def plan(rows: Iterable[SourceRow], field_map: FieldMap, schema: TargetSchema, o
             if c.problem:
                 coded = target.domain is not None and target.domain.coded is not None and isinstance(raw, str)
                 # (Text for a coded field that is none of its names: said with the values it takes.)
-                p.reasons.append(f"「{target.name}」の値がドメインにない（{raw}。許容値: {target.domain.text()}）" if coded else c.problem)
+                p.reasons.append(f"「{target.name}」の値がドメインになし（{raw}。許容値: {target.domain.text()}）" if coded else c.problem)
                 continue
             if c.note:
                 p.notes.append(c.note)
             value, allowed = in_domain(c.value, target.domain)
             if not allowed:
-                text = f"「{target.name}」の値がドメインにない（{text_of(value)}。許容値: {target.domain.text()}）"
+                text = f"「{target.name}」の値がドメインになし（{text_of(value)}。許容値: {target.domain.text()}）"
                 if options.enforce_domains:
                     p.reasons.append(text)
                     continue
@@ -899,7 +899,7 @@ def esri_schema(info: LayerInfo, tracked: Iterable[str] = ()) -> TargetSchema:
                 domain = Domain(low=float(low) if is_number(low) else None, high=float(high) if is_number(high) else None,
                                 name=str(d.get("name") or ""))
         if not automatic and esri_type not in ESRI_TYPES:
-            automatic = "書き込めない型"
+            automatic = "書き込み不可の型"
         length = f.get("length") if isinstance(f.get("length"), int) and esri_type == "esriFieldTypeString" else 0
         fields.append(TargetField(
             name, ESRI_TYPES.get(esri_type, OTHER), str(f.get("alias") or ""), length or 0, nullable=f.get("nullable") is not False,
@@ -1092,9 +1092,9 @@ def undo_esri(client: EsriClient, url: str, token: Optional[str], applied: Appli
     if applied.added:
         try:
             results = client.delete_features(url, applied.added, token)
-            problems += [f"追加した {r.get('objectId')} を削除できない" for r in results if not r.get("success")]
+            problems += [f"追加した {r.get('objectId')} は削除不可" for r in results if not r.get("success")]
         except EsriError as error:
-            problems.append(f"追加した {len(applied.added):,} 件を削除できない（{error}）")
+            problems.append(f"追加した {len(applied.added):,} 件は削除不可（{error}）")
     if applied.updated:
         back = []
         for target_id, attributes, geometry in applied.updated:
@@ -1104,9 +1104,9 @@ def undo_esri(client: EsriClient, url: str, token: Optional[str], applied: Appli
             back.append(feature)
         try:
             result = client.apply_edits(url, updates=back, token=token)
-            problems += [f"更新した {r.get('objectId')} を戻せない" for r in result.update_results if not r.get("success")]
+            problems += [f"更新した {r.get('objectId')} の復元に失敗" for r in result.update_results if not r.get("success")]
         except EsriError as error:
-            problems.append(f"更新した {len(applied.updated):,} 件を戻せない（{error}）")
+            problems.append(f"更新した {len(applied.updated):,} 件の復元に失敗（{error}）")
     return problems
 
 

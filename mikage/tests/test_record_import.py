@@ -54,8 +54,8 @@ def test_the_dry_run_tells_new_duplicates_errors_and_continues_known_things():
     assert third.object_name == "船舶" and not third.present and third.activity == "" and third.confidence == "確定"
     assert planned[3].warnings == ["分類体系にない種別「未知」"] and planned[3].record.object_id == planned[4].record.object_id
     assert planned[5].reason == "画像 ID が空"
-    assert planned[6].reason == "長さ（m）が数でない、有無が読めない（?）、確度「ほぼ」なし（確定・推定）"
-    assert "位置がない" in planned[7].reason
+    assert planned[6].reason == "長さ（m）が数以外、有無が読み込み不可（?）、確度「ほぼ」なし（確定・推定）"
+    assert "位置なし" in planned[7].reason
     assert ri.summary(planned) == "新規 4 件、重複（飛ばす） 2 件、エラー 3 件（注意 2 件）"
 
 
@@ -68,7 +68,7 @@ def test_records_with_their_id_are_updated_only_when_asked():
                   {"ID": "r9", "IMG": "img2", "ACT": "停泊", "NOTE": "", "X": "139.71", "Y": "35.61"})
     left = ri.plan(source, mapping, there)
     assert [p.action for p in left] == ["existing", "error", "existing", "new"]
-    assert left[3].warnings == ["観測ID r9 の記録はない（新規として取り込む）"]
+    assert left[3].warnings == ["観測ID r9 の記録なし（新規として取り込む）"]
     changed = ri.plan(source, mapping, there, update_existing=True)
     assert [p.action for p in changed] == ["update", "error", "same", "new"]
     assert changed[0].changes == {"activity": ("停泊", "航行"), "note": ("", "直した")} and changed[0].record.id == "r1"

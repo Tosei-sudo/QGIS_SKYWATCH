@@ -103,12 +103,12 @@ class TestFile:
         assert all(r["image"] == {"id": "S-1"} for r in read.records)
 
     def test_problems_of_the_whole_file(self):
-        assert ei.parse_text("{").problems[0].startswith("JSON として読めない")
-        assert ei.parse_value([]).problems == ["全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクトでない"]
-        assert "system（システムの名前）がない" in ei.parse_value({"records": [record()]}).problems
+        assert ei.parse_text("{").problems[0].startswith("JSON として読み込み不可")
+        assert ei.parse_value([]).problems == ["全体が { \"system\": …, \"records\": [ … ] } の形のオブジェクト以外"]
+        assert "system（システムの名前）なし" in ei.parse_value({"records": [record()]}).problems
         assert ei.parse_value(data()).problems == ["records: 記録が 1 件未満"]
         assert ei.parse_value(data(record(), extra=1)).problems == ["知らないキー「extra」"]
-        assert ei.parse_value(data(record(), defaults={"kind": "船舶"})).problems == ["defaults に書けないキー「kind」"]
+        assert ei.parse_value(data(record(), defaults={"kind": "船舶"})).problems == ["defaults に書き込み不可のキー「kind」"]
         assert ei.parse_value(data(record(), system=" A")).problems == ["system: 空か前後に空白"]
         assert ei.parse_value(data(record(), format="other")).problems == ["format: mikage-observations 以外"]
 
@@ -120,10 +120,10 @@ class TestFile:
             record("A-4", colour="red"),
         ))
         assert read.usable and 0 not in read.record_problems
-        assert set(read.record_problems[1]) == {"種別がない（kind か classId）",
-                                                "観測日時（time）: 日時の形（2026-12-03T09:12:00+09:00 のように時差まで）でない",
+        assert set(read.record_problems[1]) == {"種別なし（kind か classId）",
+                                                "観測日時（time）: 日時の形（2026-12-03T09:12:00+09:00 のように時差まで）以外",
                                                 "経度（lon）: 180 超過"}
-        assert set(read.record_problems[2]) == {"向き（heading）: 数でない",
+        assert set(read.record_problems[2]) == {"向き（heading）: 数以外",
                                                 "画像（image）: 形が違う（{ \"id\": …, \"name\": …, \"satellite\": … } か null）"}
         assert read.record_problems[3] == ["知らないキー「colour」"]
 
@@ -290,7 +290,7 @@ class TestImport:
         broken = settings()
         broken.buildings = bl.building_settings_of({"url": f"{REST}/9"}, [])
         result = run(fake, data(record("A-1", activity="航行")), broken, now=T0 + 1000)
-        assert result.notes[0].startswith("建物台帳を読めない") and rows(layer)["A-1"]["BUILDING_ID"] == "BLD-1"
+        assert result.notes[0].startswith("建物台帳は読み込み不可") and rows(layer)["A-1"]["BUILDING_ID"] == "BLD-1"
         assert result.counts()[ei.UPDATE] == 1
 
     def test_a_layer_without_the_optional_columns_still_reads_as_unchanged(self):
@@ -298,7 +298,7 @@ class TestImport:
         obs_layer(fake, without=("SATELLITE", "QUANTITY", "SOURCE", "AI_LAYER", "AI_RESULT_ID", "CLASS_ID", "MEMBER_ID"))
         value = data(record("A-1", image={"id": "S", "satellite": "WV03"}, quantity=4))
         first = run(fake, value)
-        assert first.ok and first.notes == ["保存先に出どころの列（SOURCE・AI_LAYER・AI_RESULT_ID）がない。出どころ「外部判読」は入らない（管理者に連絡）"]
+        assert first.ok and first.notes == ["保存先に出どころの列（SOURCE・AI_LAYER・AI_RESULT_ID）なし。出どころ「外部判読」は入らない（管理者に連絡）"]
         assert run(fake, value, now=T0 + 1000).counts()[ei.SAME] == 1
 
     def test_the_server_not_answering_is_told_to_send_again(self):
@@ -309,7 +309,7 @@ class TestImport:
             raise UnreachableError("つながらない")
 
         result = import_file(ei.parse_value(data(record("A-1"))), ImportTarget(settings(), store_config(settings()), EsriClient(down)))
-        assert result.stopped and result.problems[0].startswith("保存先「共有」を読めない")
+        assert result.stopped and result.problems[0].startswith("保存先「共有」は読み込み不可")
         assert result.as_json()["ok"] is False
 
     def test_the_result_as_json(self):
@@ -419,7 +419,7 @@ def test_the_function_takes_a_dict_text_or_path_and_audits_its_edits(tmp_path, s
     path = tmp_path / "f.json"
     path.write_text(json.dumps(data(record("A-3")), ensure_ascii=False), encoding="utf-8")
     assert job.import_observations(str(path), parsed, client=EsriClient(fake)).file == "f.json"
-    assert job.import_observations(str(tmp_path / "none.json"), parsed, client=EsriClient(fake)).problems[0].startswith("ファイルがない")
+    assert job.import_observations(str(tmp_path / "none.json"), parsed, client=EsriClient(fake)).problems[0].startswith("ファイルなし")
     assert set(rows(layer)) == {"A-1", "A-2", "A-3"} and audit.current() is None
     # Its edits in the audit log: kept in the tool's folder, sent to the folder of auditLog.
     assert list((tmp_path / "local").rglob("audit-*.jsonl"))

@@ -151,7 +151,7 @@ class TransferDialog(QDialog):
             self.plan_label.setText(_tr("転記先が未設定（管理者に連絡: detectionOutputs）［E703］"))
             return
         if layer is None:
-            self.plan_label.setText(_tr("転記できるレイヤーなし（先に「物体検出（AI）」か「クリック抽出（AI）」で結果を作成）"))
+            self.plan_label.setText(_tr("転記可能なレイヤーなし（先に「物体検出（AI）」か「クリック抽出（AI）」で結果を作成）"))
             return
         target = self.targets.get(output.url)
         if target is None:
@@ -162,13 +162,13 @@ class TransferDialog(QDialog):
         rows = [(TRANSFER_ROLES[role], name) for role, name in output.fields.items()]
         rows += [(_tr("固定値 {v}").format(v=repr(v) if not isinstance(v, str) else f"「{v}」"), name) for name, v in output.constants.items()]
         for role, name in rows:
-            item = QTreeWidgetItem([role, _tr("{name}（転記先にない・書けない属性）").format(name=name) if name in missing else name])
+            item = QTreeWidgetItem([role, _tr("{name}（転記先にない・書き込み不可の属性）").format(name=name) if name in missing else name])
             if name in missing:
                 item.setForeground(1, Qt.GlobalColor.red)
             self.mapping.addTopLevelItem(item)
         self.mapping.resizeColumnToContents(0)
         if not target.can_create:
-            self.plan_label.setText(_tr("{name} には追加できない（管理者に連絡: サービスで作成を許可）［E202］").format(name=target.name))
+            self.plan_label.setText(_tr("{name} には追加不可（管理者に連絡: サービスで作成を許可）［E202］").format(name=target.name))
             return
         if target.geometry_type not in ("esriGeometryPolygon", "esriGeometryPoint"):
             self.plan_label.setText(_tr("{name} はポリゴンかポイントのレイヤーで指定").format(name=target.name))

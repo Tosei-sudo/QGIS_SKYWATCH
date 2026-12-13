@@ -135,7 +135,7 @@ def notice_settings_of(value: Any, at: str, problems: list[str]) -> Optional[Not
     out: dict[str, Any] = {}
     for k in value:
         if k not in ("seconds", "days", "states"):
-            problems.append(f"{at}.{k} は使用できないキー（seconds・days・states）")
+            problems.append(f"{at}.{k} は使用不可のキー（seconds・days・states）")
     if "seconds" in value:
         raw = value["seconds"]
         if is_number(raw) and float(raw) >= 0:
@@ -191,7 +191,7 @@ def building_settings_of(value: Any, problems: list[str]) -> Optional[BuildingSe
         return None
     for k in value:
         if k not in _KEYS and k != "token":  # (a token: said once for the whole file, config.token_problem)
-            problems.append(f"{at}.{k} は使用できないキー（{'・'.join(_KEYS)}）")
+            problems.append(f"{at}.{k} は使用不可のキー（{'・'.join(_KEYS)}）")
     ledger = esri_source_of({k: v for k, v in value.items() if k in ("url", "fields", "where")}, at, DEFAULT_BUILDING_FIELDS, problems,
                             editable=True)
     if ledger is None:
@@ -544,11 +544,11 @@ def check_building(b: LedgerBuilding) -> list[str]:
     """What is wrong with a building before it is saved (empty: nothing)."""
     out = []
     if not b.id.strip():
-        out.append("建物 ID がない")
+        out.append("建物 ID なし")
     if not clean_rings(b.rings):
-        out.append("外形がない（地図で描く）")
+        out.append("外形なし（地図で描く）")
     elif outline_area(b.rings) < 1.0:
-        out.append("外形が小さすぎる（1 m² 未満）")
+        out.append("外形が過小（1 m² 未満）")
     if b.height is not None and not 0 < b.height <= 1000:
         out.append("高さは 0 より大きく 1000 m まで")
     if b.eave is not None and not 0 < b.eave <= 1000:
@@ -586,11 +586,11 @@ def differences(before: Optional[LedgerBuilding], after: LedgerBuilding) -> list
 
 def _layer(client: EsriClient, source: Optional[EsriSource], needed: Sequence[str], what: str, token: Optional[str]):
     if source is None:
-        raise EsriError(f"{what}は使用できない（管理者に連絡: buildings）", code="E703")
+        raise EsriError(f"{what}は使用不可（管理者に連絡: buildings）", code="E703")
     info = client.layer(source.url, token, refresh=True)
     missing = [source.fields[r] for r in needed if source.fields[r] not in info.field_types]
     if missing:
-        raise EsriError(f"{what}に必要な項目がない（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        raise EsriError(f"{what}に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
     return info
 
 
@@ -918,7 +918,7 @@ def notices_possible(client: EsriClient, s: BuildingSettings, token: Optional[st
         return "編集の記録（editTracking）の作成日時が未設定"
     info = _layer(client, s.changes, NEEDED_CHANGE, "建物の変更記録", token)
     if created.upper() not in {n.upper() for n in info.field_types}:
-        return f"建物の変更記録に作成日時（{created}）がない（エディター トラッキングを有効に）"
+        return f"建物の変更記録に作成日時（{created}）なし（エディター トラッキングを有効に）"
     return ""
 
 
@@ -1082,7 +1082,7 @@ def delete_building(client: EsriClient, s: BuildingSettings, building: LedgerBui
                     token: Optional[str] = None) -> Saved:
     """Deletes a building (a DELETED row keeps its name and outline)."""
     if building.oid is None:
-        raise ValueError("保存していない建物は削除できない")
+        raise ValueError("保存していない建物は削除不可")
     results = client.delete_features(s.ledger.url, [building.oid], token)
     if results and not all(r.get("success") for r in results):
         raise EsriError(code="E305", detail="建物台帳の削除: " + ((results[0].get("error") or {}).get("description") or ""))

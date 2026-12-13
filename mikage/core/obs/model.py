@@ -409,7 +409,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
         return None
     url = value.get("url")
     if not isinstance(url, str) or not _FEATURE_LAYER.search(url.split("?", 1)[0]):
-        problems.append(f"{at} の url は編集できる …/FeatureServer/0 のようなポイントレイヤーの URL で指定")
+        problems.append(f"{at} の url は編集可能 …/FeatureServer/0 のようなポイントレイヤーの URL で指定")
         return None
     kinds = words(value.get("kinds"))
     if "taxonomy" in value:
@@ -436,7 +436,7 @@ def observation_store_of(value: Any, problems: list[str], index: int) -> Optiona
     if is_record(fields):
         for key, v in fields.items():
             if key not in DEFAULT_OBSERVATION_FIELDS:
-                problems.append(f"{at} の fields.{key} は使用できない役割")
+                problems.append(f"{at} の fields.{key} は使用不可の役割")
             elif isinstance(v, str) and _NAME.match(v):
                 mapped[key] = v
             else:

@@ -156,8 +156,8 @@ def test_the_conversation_with_examples_of_the_tables_own_names_and_a_follow_up(
     assert dc.sql_messages(task, schema, dc.Periods(NOW.replace(hour=15)), "x")[:-1] == dc.sql_messages(task, schema, dc.Periods(NOW), "")
     # Without values read: the study's place and level.
     assert dc.sql_messages(task, _schema(), dc.Periods(NOW), "")[1]["content"] == "先月の舞鶴の記録で、確度が確定のものは何件？"
-    again = dc.retry_messages(m, "SELECT X FROM TBL_OBSERVATION", "列がない: X")
-    assert again[-2] == {"role": "assistant", "content": "SELECT X FROM TBL_OBSERVATION"} and "列がない: X" in again[-1]["content"]
+    again = dc.retry_messages(m, "SELECT X FROM TBL_OBSERVATION", "列なし: X")
+    assert again[-2] == {"role": "assistant", "content": "SELECT X FROM TBL_OBSERVATION"} and "列なし: X" in again[-1]["content"]
 
 
 # ---- the SQL ----------------------------------------------------------------------------------------
@@ -178,11 +178,11 @@ def test_only_one_select_of_the_tables_offered_is_run():
     dc.check_sql("SELECT COUNT(*) FROM TBL_OBSERVATION o, TBL_NAMED_AREA a WHERE o.NAMED_AREA_OBJECTID = a.OBJECTID", names)
     dc.check_sql("WITH m AS (SELECT KIND FROM TBL_OBSERVATION) SELECT COUNT(*) FROM m", names)
     dc.check_sql("SELECT KIND, COUNT(*) FROM TBL_OBSERVATION GROUP BY KIND, ACTIVITY", names)
-    for sql, said in [("UPDATE TBL_OBSERVATION SET KIND = 'x'", "SELECT 文ではない"),
+    for sql, said in [("UPDATE TBL_OBSERVATION SET KIND = 'x'", "SELECT 文以外"),
                       ("SELECT 1 FROM TBL_OBSERVATION; DELETE FROM TBL_OBSERVATION", "2 つ以上"),
                       ("SELECT * FROM TBL_SATELLITE_OUTAGE", "つながっていない表: TBL_SATELLITE_OUTAGE"),
                       ("SELECT * FROM TBL_OBSERVATION JOIN TBL_ALERT_LOG l ON 1=1, TBL_EVENT", "TBL_ALERT_LOG・TBL_EVENT"),
-                      ("SELECT 'it''s", "読めない")]:
+                      ("SELECT 'it''s", "読み込み不可")]:
         with pytest.raises(dc.ChatError, match=said):
             dc.check_sql(sql, names)
 

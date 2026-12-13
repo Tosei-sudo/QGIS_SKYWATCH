@@ -114,7 +114,7 @@ def test_what_cannot_be_joined_is_said_and_a_failed_read_opens_nothing(plugin, m
     monkeypatch.setattr("mikage.ui.catalog_parts.joining.ask_join", lambda *a: pytest.fail("asked"))
     dock.choose([rows["C"]])
     dock.join_chosen()
-    assert "つながるシーンが一覧にない" in dock.status.text()
+    assert "つながるシーンが一覧になし" in dock.status.text()
     dock.choose([rows["T-2"]])
     dock.join_chosen()
     assert "すでに結合画像 T-1（2 シーン）" in dock.status.text()
@@ -123,7 +123,7 @@ def test_what_cannot_be_joined_is_said_and_a_failed_read_opens_nothing(plugin, m
     dock.context.config = dataclasses.replace(dock.context.config, image_joins=parse_config({"imageJoins": JOINS})[0].image_joins)
     keeper._asked.clear()
     assert dock.open_records([rows["T-3"]]) == []
-    assert wait_for(lambda: "結合画像の表を読めないので開かない" in dock.status.text())
+    assert wait_for(lambda: "結合画像の表は読み込み不可のため開かない" in dock.status.text())
     assert not [l for l in QgsProject.instance().mapLayers().values() if l.customProperty(IMAGE_ID) in ("T-1", "T-3")]
 
 
@@ -166,7 +166,7 @@ def test_the_window_lists_the_scenes_in_order_and_waits_until_they_can_be_joined
     assert [r.id for r in dialog.chosen()] == ["T-2", "T-3"] and dialog.table.item(1, 0).text() == "T-2（先頭・結合画像の ID）"
     # One left: cannot be joined, said, the button waits.
     dialog.table.item(1, 0).setCheckState(Qt.CheckState.Unchecked)
-    assert not ok.isEnabled() and "2 件以上" in dialog.problems.text() and dialog.lead.text() == "結合できない"
+    assert not ok.isEnabled() and "2 件以上" in dialog.problems.text() and dialog.lead.text() == "結合不可"
     other = ImageJoinDialog([scene("T-1", 0), scene("T-9", 5)], lambda i: taken if taken.has(i) else None, "この PC", files=False)
     assert other.windowTitle() == "結合して記録" and "T-9 はすでに結合画像 X-1" in other.problems.text()
     assert not other.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()

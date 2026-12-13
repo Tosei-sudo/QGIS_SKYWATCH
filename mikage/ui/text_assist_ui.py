@@ -214,7 +214,7 @@ class NoteTidy(_TaskButton):
         self.kind = kind
         self.root = root
         button.clicked.connect(lambda _on=False: self.tidy())
-        self.panel.replace_button.setToolTip(self.tr("備考を案で置き換え（Ctrl+Z で戻せる）"))
+        self.panel.replace_button.setToolTip(self.tr("備考を案で置き換え（Ctrl+Z で取り消し可能）"))
         self.panel.replace_button.clicked.connect(lambda _on=False: self.take())
         #: The 備考 the proposal is for.
         self.given = ""
@@ -433,7 +433,7 @@ class HandoverDraft(_TaskButton):
         written = self.memo_edit.toPlainText()
         if not handover_topics(memo) and not written.strip():
             # Nothing to tell: a model asked anyway writes of what the memo does not have.
-            self.panel.say(self.tr("申し送ることがメモにない（期限が近い依頼・担当中の画像・通報がない）"))
+            self.panel.say(self.tr("申し送ることがメモになし（期限が近い依頼・担当中の画像・通報なし）"))
             return False
 
         def done(text: str, seconds: float) -> None:
@@ -531,7 +531,7 @@ class SearchWords(_TaskButton):
                 found = search_draft(text, places, roots, confidences, words, today, kinds)
                 self.found = found
                 if found.empty:
-                    self.panel.say(self.tr("条件を読み取れない"), list(found.dropped))
+                    self.panel.say(self.tr("条件は読み取り不可"), list(found.dropped))
                 else:
                     self.panel.offer(_with_caution(self.assistant, self.task, Draft(found.text, notes=found.dropped)), seconds)
 

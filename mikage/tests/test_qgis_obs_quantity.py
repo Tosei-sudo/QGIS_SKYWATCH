@@ -49,7 +49,7 @@ def test_a_group_typed_in_the_form_is_one_record_of_its_number(plugin):
     dock.submit()
     assert dock.form.isVisible() and dock.pending is not None
     assert dock.measure_note.isVisibleTo(dock.form)
-    assert dock.measure_note.text() == "数量は 1 以上の整数で入力（「2.5」は読めない）"
+    assert dock.measure_note.text() == "数量は 1 以上の整数で入力（「2.5」は読み込み不可）"
     assert [o.quantity for o in book.living() if o.object_name == "駐車場の車両"] == [30]
     # 1 (or empty): one thing again, the 「数量 計」 gone.
     dock.quantity_input.setText("1")
@@ -97,7 +97,7 @@ def test_the_bulk_edit_sets_a_number_and_refuses_one_that_is_not(plugin):
     assert "quantity" in dialog.inputs
     dialog.tick("quantity", "0")
     dialog._ok()
-    assert dialog.isVisible() and dialog.message.text() == "数量は 1 以上の整数で入力（「0」は読めない）"
+    assert dialog.isVisible() and dialog.message.text() == "数量は 1 以上の整数で入力（「0」は読み込み不可）"
     dialog.tick("quantity", "１２")
     dialog._ok()
     assert not dialog.isVisible()

@@ -108,7 +108,7 @@ class ImageJoinDialog(QDialog):
             item.setText((r.id or "") + (self.tr("（先頭・結合画像の ID）") if head and (r.id or "").strip() == head else ""))
         self.table.blockSignals(False)
         self.lead.setText(self.tr("{n} シーンを結合画像 {id} にする").format(n=len(chosen), id=head) if head and not problems
-                          else self.tr("結合できない"))
+                          else self.tr("結合不可"))
         self.problems.setText("\n".join(problems))
         self.problems.setVisible(bool(problems))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not problems)
