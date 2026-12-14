@@ -77,3 +77,13 @@ def test_expand_folder(tmp_path):
     assert expand_folder("~/ovr", env) == os.path.expanduser("~/ovr")
     assert temp_root(OverviewOptions()) == os.path.join(tempfile.gettempdir(), TEMP_SUBFOLDER)
     assert temp_root(OverviewOptions(temp_folder=str(tmp_path))) == str(tmp_path)
+
+
+def test_check():
+    """壊れたピラミッドの点検 (2026-12-14): on unless `check` is false, also with building off."""
+    problems = []
+    assert DEFAULT_OVERVIEWS.check and overviews_of(False, problems).check
+    assert overviews_of({"enabled": False}, problems).check
+    assert not overviews_of({"check": False}, problems).check and problems == []
+    assert overviews_of({"check": "no"}, problems).check
+    assert problems == ["overviews.check は true か false で指定"]

@@ -39,6 +39,7 @@ from ..qgis_io.users_io import recorder_keeper_of
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.image_gaps import ImageGaps
+from ..qgis_io.overview_repair import repair as pyramid_repair
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
 from ..qgis_io.tasks import error_text, run_task
@@ -232,6 +233,9 @@ class ObservationDock(
         self._lineup_timer.setSingleShot(True)
         self._lineup_timer.timeout.connect(self.follow_lineups)
         shift_io.signals().moved.connect(self._image_lined_up)
+        # A broken pyramid (qgis_io/overview_repair.py): its layers read the image without it, then with a new one.
+        pyramid_repair.switching.connect(self._pyramid_switching)
+        pyramid_repair.switched.connect(self._pyramid_switched)
         # 画像の欠け (core/obs/gaps.py): the open images' gaps, read in a task (the image read now; the places last asked).
         self._image_gaps = ImageGaps()
         self._gaps_reading: Optional[str] = None
@@ -1721,7 +1725,9 @@ class ObservationDock(
                              (self.context.configChanged, self.reset_stores), (self.context.configChanged, self.assignment_bar.reset),
                              (self.context.configChanged, self.review_bar.reset),
                              (self.context.configChanged, self.reference_line.reset),
-                             (shift_io.signals().moved, self._image_lined_up)):
+                             (shift_io.signals().moved, self._image_lined_up),
+                             (pyramid_repair.switching, self._pyramid_switching),
+                             (pyramid_repair.switched, self._pyramid_switched)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):

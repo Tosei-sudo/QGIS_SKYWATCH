@@ -66,7 +66,7 @@ from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsMessageLog, QgsProje
 
 from ..core import errors
 from ..core.overviews import OverviewOptions, build_threads, expand_folder, overview_factors, temp_root
-from . import settings
+from . import overview_check, settings
 from .prefs import images as image_prefs
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
 
@@ -87,6 +87,8 @@ TEMPORARY = "temp"
 OTHERS = "others"
 #: location "cache" without a cache folder, or without GDAL's functions for it.
 NO_CACHE, UNSUPPORTED = "no-cache", "unsupported"
+#: A broken .ovr built again could not replace the old one (open on another PC: Windows refuses).
+IN_USE = "in-use"
 
 PROXY_DIR = "GDAL_PAM_PROXY_DIR"
 #: The files kept in the cache folder: GDAL's index and `NNNNNN_<path>`, the plugin's `<hash>_<name>.ovr`.
@@ -434,7 +436,7 @@ def _config(ds, options: OverviewOptions) -> dict[str, str]:
 
 
 def build_external(path: str, options: OverviewOptions, progress: Callable[[float], None] = lambda p: None,
-                   cancelled: Callable[[], bool] = lambda: False) -> Outcome:
+                   cancelled: Callable[[], bool] = lambda: False, replace=None) -> Outcome:
     """
     Builds the .ovr of an image without overviews that is not small: beside
     it (`path + ".ovr"`) when its folder can be written and `location` is
@@ -442,19 +444,28 @@ def build_external(path: str, options: OverviewOptions, progress: Callable[[floa
     it: place_beside), in the temporary folder when it is "temp", else in
     the cache folder. The image is only read. Raises Cancelled when `cancelled()`
     turns true, RuntimeError when GDAL fails.
+
+    `replace`: (the check's Verdict, the broken .ovr's (size, time) then) of
+    a broken pyramid to build again (overview_repair): one beside the image
+    is replaced once the new one is finished (unless someone else replaced it
+    meanwhile: OTHERS; open elsewhere: IN_USE); one elsewhere (the cache or
+    temporary folder) gets a new one as `location` says, under a new name.
     """
     target = path + ".ovr"
     src = gdal.Open(path, gdal.GA_ReadOnly)
     if src is None:
         raise OverviewError(code="E503", detail=gdal.GetLastErrorMsg() or path)
-    if has_overviews(src) or os.path.exists(target):
+    if replace is None and (has_overviews(src) or os.path.exists(target)):
         return Outcome(HAS_OVERVIEWS, path)
-    if max(src.RasterXSize, src.RasterYSize) <= options.min_size:
+    if replace is None and max(src.RasterXSize, src.RasterYSize) <= options.min_size:
         return Outcome(SMALL, path)
     factors = overview_factors(src.RasterXSize, src.RasterYSize)
     if not factors:
         return Outcome(SMALL, path)
     config = _config(src, options)
+    if replace is not None and replace[0].where == overview_check.BESIDE:
+        return _replace_beside(src, path, replace[0].ovr or target, replace[1], options, factors, config, progress, cancelled)
+    fresh = replace is not None
     folder = os.path.dirname(os.path.abspath(path))
     # A rewrite's images with `overviewsBeside` (place_beside): beside them, as "auto" does, when it can be written.
     # A copy on this PC (localCopy): beside it, in its own folder (it goes with the copy).
@@ -470,14 +481,14 @@ def build_external(path: str, options: OverviewOptions, progress: Callable[[floa
                 folder = temp_folder(options)
             except OSError as error:
                 raise OverviewError("一時フォルダは作成不可", code=errors.os_code(error), detail=str(error)) from None
-            return _build_into_cache(src, path, options, factors, config, progress, cancelled, folder, TEMPORARY)
-        return _build_into_cache(src, path, options, factors, config, progress, cancelled)
+            return _build_into_cache(src, path, options, factors, config, progress, cancelled, folder, TEMPORARY, fresh=fresh)
+        return _build_into_cache(src, path, options, factors, config, progress, cancelled, fresh=fresh)
     if not beside and not writable_folder(folder):
         if not cache_folder():
             return Outcome(READ_ONLY, path)
         if gdaladdo() is not None:
             # Built in gdaladdo's own process, then named in the .aux.xml GDAL keeps in the cache folder.
-            attached = _build_attached(src, path, options, factors, config, progress, cancelled)
+            attached = _build_attached(src, path, options, factors, config, progress, cancelled, fresh=fresh)
             if attached is not None:
                 return attached
         return _build_cached(path, options, factors, config, progress, cancelled)
@@ -498,6 +509,41 @@ def build_external(path: str, options: OverviewOptions, progress: Callable[[floa
                 # Put there meanwhile by someone else and open on their PC (Windows cannot replace it then).
                 return Outcome(OTHERS, path)
             raise
+        return Outcome(BUILT, path, tuple(factors))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if os.path.exists(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+
+
+def _replace_beside(src, path: str, target: str, was: tuple, options: OverviewOptions, factors: list[int],
+                    config: dict[str, str], progress: Callable[[float], None], cancelled: Callable[[], bool]) -> Outcome:
+    """
+    A broken .ovr beside the image built again (overview_repair): built aside
+    as always, then put in its place under another name first, so the broken
+    one is replaced only by a finished one.
+    """
+    from .overview_repair import ovr_state
+
+    folder = os.path.dirname(os.path.abspath(target))
+    part = os.path.join(folder, f".{os.path.basename(target)}.{uuid.uuid4().hex[:8]}.part")
+    work = tempfile.mkdtemp(prefix="satobs-ovr-")
+    try:
+        built = _build_in_temp(src, work, options, factors, config, progress, cancelled)
+        if ovr_state(target) != tuple(was):
+            # Replaced meanwhile by someone else (a shared folder): theirs is kept (and checked).
+            return Outcome(OTHERS, path)
+        shutil.copyfile(built, part)
+        progress(99.0)
+        try:
+            os.replace(part, target)
+        except OSError as error:
+            QgsMessageLog.logMessage(f"{os.path.basename(target)} を置き換え不可（{error}）", LOG_TAG, Qgis.MessageLevel.Warning,
+                                     notifyUser=False)
+            return Outcome(IN_USE, path)
         return Outcome(BUILT, path, tuple(factors))
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -532,15 +578,18 @@ def share_beside(path: str, options: OverviewOptions) -> bool:
     folder = os.path.dirname(os.path.abspath(original))
     if not (options.location == "auto" or beside_wanted(original)) or not writable_folder(folder):
         return False
-    if os.path.exists(target):
+    from .overview_repair import repair
+
+    if os.path.exists(target) and not repair.broken(original):
         QgsMessageLog.logMessage(f"手元のコピー: 共有フォルダの画像の隣にはもう {os.path.basename(target)} があるので置かない", LOG_TAG,
                                  Qgis.MessageLevel.Info, notifyUser=False)
         return False
     part = os.path.join(folder, f".{os.path.basename(target)}.{uuid.uuid4().hex[:8]}.part")
     try:
         shutil.copyfile(built, part)
-        if os.path.exists(target):
+        if os.path.exists(target) and not repair.broken(original):
             return False
+        # (A broken one there, found when the image was opened from the share, is replaced: overview_repair.)
         os.replace(part, target)
         QgsMessageLog.logMessage(f"手元のコピー: {os.path.basename(target)} を共有フォルダの画像の隣にも置いた（{target}）", LOG_TAG,
                                  Qgis.MessageLevel.Info, notifyUser=False)
@@ -744,7 +793,7 @@ def run_gdaladdo(exe: str, vrt: str, options: OverviewOptions, factors: Sequence
 
 
 def _build_attached(src, path: str, options: OverviewOptions, factors: list[int], config: dict[str, str],
-                    progress: Callable[[float], None], cancelled: Callable[[], bool]) -> Optional[Outcome]:
+                    progress: Callable[[float], None], cancelled: Callable[[], bool], fresh: bool = False) -> Optional[Outcome]:
     """
     The .ovr of an image in a read-only folder, built aside (gdaladdo), moved
     to the cache folder and named in the image's .aux.xml there, which GDAL
@@ -752,7 +801,7 @@ def _build_attached(src, path: str, options: OverviewOptions, factors: list[int]
     None when GDAL does not then find it (the levels are then made the old
     way, by GDAL writing them to the cache folder).
     """
-    target = os.path.join(cache_folder(), cached_ovr_name(path))
+    target = os.path.join(cache_folder(), cached_ovr_name(path, fresh))
     part = target + f".{uuid.uuid4().hex[:8]}.part"
     work = tempfile.mkdtemp(prefix="satobs-ovr-")
     try:
@@ -796,15 +845,21 @@ def attach_native(path: str, ovr: str) -> None:
     ds = None
 
 
-def cached_ovr_name(path: str) -> str:
-    """The name of an image's .ovr in the cache folder (location "cache"): a hash of its path and its file name."""
+def cached_ovr_name(path: str, fresh: bool = False) -> str:
+    """
+    The name of an image's .ovr in the cache folder (location "cache"): a hash
+    of its path and its file name. `fresh`: another name (a broken one built
+    again: the broken one may still be open, and Windows cannot replace it).
+    """
     digest = hashlib.sha1(os.path.normcase(os.path.abspath(path)).encode("utf-8")).hexdigest()[:12]
+    if fresh:
+        return f"{digest}_{uuid.uuid4().hex[:6]}_{os.path.basename(path)}.ovr"
     return f"{digest}_{os.path.basename(path)}.ovr"
 
 
 def _build_into_cache(src, path: str, options: OverviewOptions, factors: list[int], config: dict[str, str],
                       progress: Callable[[float], None], cancelled: Callable[[], bool], folder: Optional[str] = None,
-                      kind: str = CACHED) -> Outcome:
+                      kind: str = CACHED, fresh: bool = False) -> Outcome:
     """
     The .ovr of an image (whatever its folder) in the cache folder, or in
     `folder` (the temporary folder): built in a work folder, moved there,
@@ -812,7 +867,7 @@ def _build_into_cache(src, path: str, options: OverviewOptions, factors: list[in
     proxy, OVERVIEW_FILE), which GDAL reads instead of one beside the image.
     What that one says is copied into it.
     """
-    target = os.path.join(folder or cache_folder(), cached_ovr_name(path))
+    target = os.path.join(folder or cache_folder(), cached_ovr_name(path, fresh))
     part = target + f".{uuid.uuid4().hex[:8]}.part"
     work = tempfile.mkdtemp(prefix="satobs-ovr-")
     try:
@@ -927,10 +982,14 @@ def layers_added(layers: Sequence[QgsMapLayer], message_bar=None) -> list[str]:
     image (QGIS reuses its GDAL handle), so QGIS may still write its
     statistics there until the image is opened again. The paths queued.
     """
+    from .overview_repair import repair
+
     options = current
+    rasters = [layer for layer in layers if local_path(layer)]
+    # Pyramids already there checked, every local image however added (`check`, also with building off).
+    repair.request(rasters, options, message_bar)
     if not options.enabled or options.scope != "all":
         return []
-    rasters = [layer for layer in layers if local_path(layer)]
     for layer in rasters:
         before_open(local_path(layer))
     return queue.request(rasters, options, message_bar)
@@ -1098,18 +1157,20 @@ def reload_layers(path: str, project: Optional[QgsProject] = None) -> int:
 
 
 class OverviewQueue:
-    """The images waiting for overviews, built one at a time."""
+    """The images waiting for overviews, built one at a time (broken ones built again among them: rebuild)."""
 
     def __init__(self):
-        self._waiting: list[tuple[str, OverviewOptions]] = []
+        #: (path, `overviews`, what rebuild was given: None for a new pyramid).
+        self._waiting: list[tuple[str, OverviewOptions, Optional[tuple]]] = []
         self._task: Optional[FunctionTask] = None
         self._current: Optional[str] = None
+        self._replacing: Optional[tuple] = None
         self.message_bar = None
         #: Called with each Outcome (tests).
         self.finished: Optional[Callable[[Optional[Outcome], Optional[str]], None]] = None
 
     def pending(self) -> list[str]:
-        return ([self._current] if self._current else []) + [p for p, _ in self._waiting]
+        return ([self._current] if self._current else []) + [p for p, _o, _r in self._waiting]
 
     def request(self, layers: Sequence[QgsMapLayer], options: OverviewOptions, message_bar=None) -> list[str]:
         """
@@ -1118,8 +1179,11 @@ class OverviewQueue:
         this PC first (localCopy): theirs wait for the copy, built from it.
         """
         from . import local_copy_io
+        from .overview_repair import repair
 
         copying = local_copy_io.queue.request(layers, message_bar, options)
+        # Their pyramids already there checked (an image already checked as it is now is not read again).
+        repair.request([layer for layer in layers if local_path(layer)], options, message_bar)
         if not options.enabled:
             return []
         if message_bar is not None:
@@ -1134,10 +1198,28 @@ class OverviewQueue:
             if key in known or key in copying:
                 continue
             known.add(key)
-            self._waiting.append((path, options))
+            self._waiting.append((path, options, None))
             queued.append(path)
         self._next()
         return queued
+
+    def rebuild(self, path: str, options: OverviewOptions, verdict, was: tuple) -> bool:
+        """
+        A broken pyramid built again (overview_repair): `verdict` the check's,
+        `was` the broken .ovr's (size, time) then. Whether it was queued (not
+        when that image is waiting or being built already).
+        """
+        key = os.path.normcase(os.path.abspath(path))
+        if self._current and os.path.normcase(os.path.abspath(self._current)) == key and self._replacing is not None:
+            return False
+        for i, (p, o, _r) in enumerate(self._waiting):
+            if os.path.normcase(os.path.abspath(p)) == key:
+                self._waiting[i] = (p, o, (verdict, was))
+                return False
+        # (Being built now as a new pyramid, which found the broken one there: built again after it.)
+        self._waiting.append((path, options, (verdict, was)))
+        self._next()
+        return True
 
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded): the running task's answer is dropped with the others' (#88)."""
@@ -1151,26 +1233,42 @@ class OverviewQueue:
     def _next(self) -> None:
         if self._task is not None or not self._waiting:
             return
-        path, options = self._waiting.pop(0)
+        path, options, replace = self._waiting.pop(0)
         self._current = path
+        self._replacing = replace
         name = os.path.basename(path)
 
         def work(task: FunctionTask) -> Outcome:
-            outcome = build_external(path, options, task.progress, task.isCanceled)
+            outcome = build_external(path, options, task.progress, task.isCanceled, replace)
             if outcome.kind == BUILT and _copied(path) and share_beside(path, options):
                 return Outcome(BUILT, outcome.path, outcome.factors, shared=True)
             return outcome
 
-        self._task = run_task(f"ピラミッドの作成（{name}）", work,
+        what = "ピラミッドの作り直し" if replace is not None else "ピラミッドの作成"
+        self._task = run_task(f"{what}（{name}）", work,
                               lambda outcome: self._ended(outcome, None),
                               lambda error: self._ended(None, error))
 
     def _ended(self, outcome: Optional[Outcome], error: Optional[str]) -> None:
         path, self._current, self._task = self._current, None, None
+        replacing, self._replacing = self._replacing, None
         name = os.path.basename(path or "")
         bar = self.message_bar
         try:
-            if outcome is not None and outcome.kind == BUILT:
+            if replacing is not None and path:
+                # A broken pyramid built again: the layers read again, then overview_repair checks it and says so.
+                from .overview_repair import repair
+
+                if outcome is not None and outcome.kind in (BUILT, OTHERS, CACHED, TEMPORARY):
+                    reload_layers(outcome.path)
+                    if outcome.ovr:
+                        try:
+                            (attach_native if outcome.native else point_to_overviews)(outcome.path, outcome.ovr)
+                        except (RuntimeError, OSError) as e:
+                            QgsMessageLog.logMessage(f"{name}: {e}", LOG_TAG, Qgis.MessageLevel.Warning)
+                        reload_layers(outcome.path)
+                repair.rebuilt(path, outcome.kind if outcome is not None else "", error)
+            elif outcome is not None and outcome.kind == BUILT:
                 reload_layers(outcome.path)
                 if bar is not None:
                     where = ("手元のコピーと共有フォルダの画像の隣" if outcome.shared else

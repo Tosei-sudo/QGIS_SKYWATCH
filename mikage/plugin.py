@@ -31,7 +31,7 @@ from .features.base import Feature, disconnect, icon
 from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it from here)
 from .processing_provider import analysis_algorithm, append_algorithm, cloud_algorithm, detect_algorithm
 from .processing_provider.provider import SatObsProvider
-from .qgis_io import local_copy_io, map_tools, network, overviews_io, tasks
+from .qgis_io import local_copy_io, map_tools, network, overview_repair, overviews_io, tasks
 from .qgis_io.context import PluginContext
 from .qgis_io.geometry import to_wgs84
 from .qgis_io.preload import LOG_TAG, Preloader
@@ -740,6 +740,7 @@ class MikagePlugin:
         if self.feature_use is not None:
             self.feature_use.unload()
         overviews_io.queue.cancel_all()
+        overview_repair.repair.cancel_all()
         local_copy_io.queue.cancel_all()
         # overviews.location "temp": its .ovr go as QGIS closes (what is still open, at the next start); localCopy's too.
         for end in (overviews_io.end_session, local_copy_io.end_session):
