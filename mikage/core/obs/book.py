@@ -42,6 +42,7 @@ from .review_flow import ReviewFlowPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
+from .move_check import LOOK_DAYS, compared
 from .size_match import SizeCandidate, size_candidates
 from .stores import (
     AreaStore, ObservationStore, PartsError, TaxonomyStore, ai_missing, building_supported, candidates_supported, parts_supported, quantity_supported,
@@ -567,6 +568,21 @@ class ObservationBook(ReviewFlowPart):
         """Every record of some things (their whole flow), as fetch."""
         ids = tuple(dict.fromkeys(i for i in object_ids if i))
         return self.fetch(RecordQuery(object_ids=ids)) if ids else []
+
+    def fetch_individuals(self, image_id: str, days: float = LOOK_DAYS) -> list[Observation]:
+        """
+        ありえない移動 (点検, core/obs/move_check.py): the records of the known
+        individuals recorded on an image, `days` before and after it (as
+        fetch; [] when it has none: nothing asked).
+        """
+        with self.lock:
+            here = [o for o in self.records if o.image_id == image_id and compared(o)]
+        if not here:
+            return []
+        span = days * 86_400_000
+        times = [o.image_time for o in here]
+        return self.fetch(RecordQuery(member_ids=tuple(dict.fromkeys(o.member_id for o in here)),
+                                      start=min(times) - span, end=max(times) + span, living=True))
 
     def _relevant(self, changed: list[Observation]) -> list[Observation]:
         """Of the records someone else changed, those that belong with the ones read here (a shared store)."""

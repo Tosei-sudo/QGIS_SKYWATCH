@@ -303,3 +303,31 @@ def test_the_image_closed_with_the_assignment_open_asks_it_closed(plugin):
     assert "閉じたが、担当は未完了" in dock.status.text()
     # Not open any more: 開く brings it back to go on (or 点検 / 渡す from here).
     assert dialog.open_button.isEnabled() and not dialog.release_button.isEnabled()
+
+
+def test_check_says_a_known_individual_moved_faster_than_it_can(plugin):
+    """ありえない移動 (tsudo 2026-12-15): a known individual's record too far from its record before, by its 最大速力."""
+    from dataclasses import replace
+
+    from mikage.core.obs.taxonomy import Member, Taxon
+
+    p, iface, dock, tmp_path = plugin
+    fake, work, _ = _setup(p, tmp_path, mode="exclusive")
+    bar = dock.assignment_bar
+    dock.set_active(True)
+    image = dock.book.current
+    assert wait_for(lambda: _own_row(work, image.id) is not None and bar.check_button.isVisible())
+    dock.book._taxonomy = [Taxon(["船舶"], specs={"最大速力": "30 kn"}),
+                           Taxon(["船舶", "護衛艦"], members=["かが"], member_info={"かが": Member("かが", id="m-kaga")})]
+    here = dock.book.add(139.7, 35.6, object="かが", kind="船舶 > 護衛艦", activity="航行")
+    here.member_id, here.image_time = "m-kaga", 1_765_000_000_000
+    # An hour before, 120 km off (30 kn is about 56 km/h).
+    dock.book.records.append(replace(here, id="earlier", image_id="A", image_name="a.tif", image_time=here.image_time - 3_600_000,
+                                     lon=141.02, recorded_by="鈴木"))
+    bar.check_button.click()
+    dialog = dock.check_dialog()
+    assert dialog is not None
+    texts = [dialog.findings.item(i).text() for i in range(dialog.findings.count())]
+    assert any("ありえない移動" in t and "鈴木 さん" in t and "最大速力 30 kn" in t for t in texts), texts
+    dialog.reject()
+    assert _own_row(work, image.id)["STATUS"] == "作業中"

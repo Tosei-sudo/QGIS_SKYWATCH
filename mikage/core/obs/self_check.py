@@ -22,6 +22,13 @@ else's (the same thing recorded twice by two people).
   判読の種別 nor one above or below it (another branch: what was read and
   what was found out do not agree). Not said when the 判読の種別 is no
   longer in the classification (an old name).
+- ありえない移動 (tsudo 2026-12-15): a known individual (個体) recorded too far
+  from its record just before or after (core/obs/move_check.py: its top
+  speed as its 諸元 say, the time between, a slack for where records are
+  placed), or at two places at the same time.
+
+同じモノを 2 回 also takes one known individual recorded as two things (モノ)
+in the image (its MEMBER_ID).
 
 `assignments.checks.off` (the settings file) leaves some checks out.
 """
@@ -33,14 +40,16 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 from .flows import CarryOver, living
 from .geo import get_distance
 from .model import Observation
-from .taxonomy import find, path_of, within
+from .move_check import PLACE_METRES, SPEED_FIELDS, SPEED_MARGIN, compared, move_text, moves_of, top_speeds
+from .taxonomy import SpecField, find, path_of, within
 
 #: The checks (`assignments.checks.off` names them).
 TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "unhandled", "unknownKind", "readConflict"
-CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT)
+IMPOSSIBLE_MOVE = "impossibleMove"
+CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT, IMPOSSIBLE_MOVE)
 CHECK_LABELS = {
     TWICE: "同じモノを 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像のモノが未処理",
-    UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾",
+    UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾", IMPOSSIBLE_MOVE: "ありえない移動",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
 NEAR_M = 10.0
@@ -48,9 +57,18 @@ NEAR_M = 10.0
 
 @dataclass(frozen=True)
 class CheckSettings:
-    """`assignments.checks`: { "nearMeters": 10, "off": ["overlap", …] }."""
+    """
+    `assignments.checks`: { "nearMeters": 10, "off": ["overlap", …], "placeMeters": 300, "speedMargin": 10,
+    "speedFields": ["最大速度", "最大速力"] } (the last three: ありえない移動, core/obs/move_check.py).
+    """
     near_m: float = NEAR_M
     off: tuple[str, ...] = ()
+    #: ありえない移動: how far (m) two records of one individual may be apart with no time between.
+    place_m: float = PLACE_METRES
+    #: ありえない移動: how much faster than its top speed (percent) it is still taken to have gone.
+    speed_margin: float = SPEED_MARGIN
+    #: ありえない移動: the specification fields read as a top speed.
+    speed_fields: tuple[str, ...] = SPEED_FIELDS
 
     def on(self, check: str) -> bool:
         return check not in self.off
@@ -60,17 +78,28 @@ def check_settings_of(value: Any, problems: list[str]) -> CheckSettings:
     if value is None:
         return CheckSettings()
     if not isinstance(value, dict):
-        problems.append("assignments.checks は { \"nearMeters\", \"off\" } で指定")
+        problems.append("assignments.checks は { \"nearMeters\", \"off\", \"placeMeters\", \"speedMargin\", \"speedFields\" } で指定")
         return CheckSettings()
-    near = value.get("nearMeters", NEAR_M)
-    if isinstance(near, bool) or not isinstance(near, (int, float)) or near < 0:
-        problems.append("assignments.checks.nearMeters は 0 以上の数（m）で指定")
-        near = NEAR_M
+
+    def number(key: str, default: float, what: str) -> float:
+        v = value.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            problems.append(f"assignments.checks.{key} は 0 以上の数（{what}）で指定")
+            return default
+        return float(v)
+
+    near = number("nearMeters", NEAR_M, "m")
+    place = number("placeMeters", PLACE_METRES, "m")
+    margin = number("speedMargin", SPEED_MARGIN, "%")
+    speed_fields = value.get("speedFields", list(SPEED_FIELDS))
+    if not isinstance(speed_fields, list) or not all(isinstance(x, str) and x.strip() for x in speed_fields):
+        problems.append("assignments.checks.speedFields は諸元の項目名（最大速度など）の配列で指定")
+        speed_fields = list(SPEED_FIELDS)
     off = value.get("off", [])
     if not isinstance(off, list) or any(x not in CHECKS for x in off):
         problems.append("assignments.checks.off は " + "・".join(f"\"{c}\"（{CHECK_LABELS[c]}）" for c in CHECKS) + " の配列で指定")
         off = [x for x in off if x in CHECKS] if isinstance(off, list) else []
-    return CheckSettings(float(near), tuple(off))
+    return CheckSettings(near, tuple(off), place, margin, tuple(dict.fromkeys(x.strip() for x in speed_fields)))
 
 
 @dataclass
@@ -142,15 +171,19 @@ def conflicts_with(read: str, kind: str, taxonomy: Sequence[Any] = ()) -> bool:
 
 def check_image(image_id: str, image_name: str, records: Iterable[Observation], mine: Callable[[str], bool], *,
                 carried: Optional[Sequence[CarryOver]] = None, taxonomy: Sequence[Any] = (),
-                settings: CheckSettings = CheckSettings(), shared: bool = True) -> CheckResult:
+                settings: CheckSettings = CheckSettings(), shared: bool = True,
+                spec_fields: Sequence[SpecField] = ()) -> CheckResult:
     """
     The 点検 of one's work on an image. `records`: those read (any image; the
-    image's are picked); `mine(name)`: whether a 記録者 is oneself;
-    `carried`: what may still be there (book.carried_for), None when the
-    image is not open (that check is skipped); `shared`: 協業 (others'
-    大分類 left alone).
+    image's are picked, and ありえない移動 looks at the others of the same
+    individuals); `mine(name)`: whether a 記録者 is oneself; `carried`: what
+    may still be there (book.carried_for), None when the image is not open
+    (that check is skipped); `shared`: 協業 (others' 大分類 left alone);
+    `spec_fields`: the whole classification's 諸元の項目 (the unit of a top
+    speed, when its value says none).
     """
-    here = [o for o in living(records) if o.image_id == image_id]
+    alive = living(records)
+    here = [o for o in alive if o.image_id == image_id]
     own = [o for o in here if mine(o.recorded_by)]
     others = [o for o in here if not mine(o.recorded_by)]
     result = CheckResult(image_id, image_name, own_records=len(own))
@@ -166,6 +199,18 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
                 first = rows[0]
                 out.append(Finding(TWICE, f"{first.object_name or '（名前なし）'} をこの画像で {len(rows)} 回記録",
+                                   tuple(o.id for o in rows), first.lon, first.lat))
+        # One known individual recorded as two things (モノ) or more: the same ship twice, whatever the things are called.
+        by_member: dict[str, list[Observation]] = {}
+        for o in here:
+            if o.member_id:
+                by_member.setdefault(o.member_id, []).append(o)
+        for rows in by_member.values():
+            if len({o.object_id for o in rows}) > 1 and any(mine(o.recorded_by) for o in rows):
+                rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
+                first = rows[0]
+                names = "・".join(dict.fromkeys(o.object_name or "（名前なし）" for o in rows))
+                out.append(Finding(TWICE, f"同じ個体を {len({o.object_id for o in rows})} つのモノ（{names}）としてこの画像で記録",
                                    tuple(o.id for o in rows), first.lon, first.lat))
 
     if settings.on(OVERLAP) and others:
@@ -209,4 +254,18 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
             if conflicts_with(o.read_kind, o.kind, taxonomy):
                 out.append(Finding(READ_CONFLICT, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」（同定）が判読「{o.read_kind}」と系統が違う",
                                    (o.id,), o.lon, o.lat))
+
+    if settings.on(IMPOSSIBLE_MOVE):
+        judged = [o for o in own if compared(o)]
+        tops = top_speeds(list(taxonomy), {o.member_id for o in judged}, spec_fields, settings.speed_fields) if judged else {}
+        said: set[frozenset] = set()
+        for o in judged:
+            # Two records of it in this image: 同じモノを 2 回 says so (unless it is off).
+            for move in moves_of(o, alive, tops.get(o.member_id), settings.speed_margin, settings.place_m,
+                                 same_image=not settings.on(TWICE)):
+                pair = frozenset((o.id, move.other.id))
+                if pair in said:
+                    continue
+                said.add(pair)
+                out.append(Finding(IMPOSSIBLE_MOVE, move_text(move), (o.id, move.other.id), o.lon, o.lat))
     return result

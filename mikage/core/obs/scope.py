@@ -66,6 +66,8 @@ class RecordQuery:
     names: tuple = ()
     #: At these buildings (建物台帳's BUILDING_ID).
     building_ids: tuple = ()
+    #: Of these known individuals (個体 ID, MEMBER_ID).
+    member_ids: tuple = ()
     #: Of these classes (each a kind `A > B`, with what is below it); any of them.
     kinds: tuple = ()
     #: With `kinds`: the 分類 ID of those classes and the classes below (ObservationBook.fetch adds them): a record kept
@@ -84,7 +86,7 @@ class RecordQuery:
 
     @property
     def lists(self) -> bool:
-        return bool(self.ids or self.image_ids or self.object_ids or self.names or self.building_ids)
+        return bool(self.ids or self.image_ids or self.object_ids or self.names or self.building_ids or self.member_ids)
 
     def everything(self) -> bool:
         """Whether nothing limits it (every record: refused by the stores that ask a server)."""
@@ -94,7 +96,8 @@ class RecordQuery:
         if self.living and o.deleted_at is not None:
             return False
         if self.lists and not (o.id in self.ids or o.image_id in self.image_ids or o.object_id in self.object_ids
-                               or o.object_name in self.names or (o.building_id and o.building_id in self.building_ids)):
+                               or o.object_name in self.names or (o.building_id and o.building_id in self.building_ids)
+                               or (o.member_id and o.member_id in self.member_ids)):
             return False
         if self.kinds and not (any(within(o.kind, path_of(k)) for k in self.kinds)
                                or (o.class_id and o.class_id in self.class_ids)):
@@ -140,7 +143,7 @@ class RecordQuery:
             return [" AND ".join(ands) or "1=1"]
         out = []
         for role, values in (("id", self.ids), ("imageId", self.image_ids), ("objectId", self.object_ids), ("objectName", self.names),
-                             ("buildingId", self.building_ids)):
+                             ("buildingId", self.building_ids), ("memberId", self.member_ids)):
             values = [v for v in dict.fromkeys(values) if v not in (None, "")]
             if not values or not has(role):
                 continue

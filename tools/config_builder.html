@@ -1694,6 +1694,10 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   [
    "readConflict",
    "判読と矛盾"
+  ],
+  [
+   "impossibleMove",
+   "ありえない移動"
   ]
  ],
  "assignmentModes": [
@@ -2863,6 +2867,9 @@ const SPEC = [
         O("checks", "点検（checks）", [
           N("nearMeters", "同じモノとみなす距離（m）", { min: 0, ph: "10" }),
           PICK("off", "しない点検", K.selfChecks, { only: true, help: "チェックした点検はしない" }),
+          N("placeMeters", "ありえない移動: 位置のずれの余裕（m）", { min: 0, ph: "300", help: "同じ個体の 2 つの記録がこれより離れ、最大の速さでも届かなければ注意。同じ時刻ならこれを超えるだけで注意" }),
+          N("speedMargin", "ありえない移動: 速さの余裕（%）", { min: 0, ph: "10", help: "最大の速さをこの割合だけ上回るまでは届くとみる" }),
+          L("speedFields", "ありえない移動: 最大の速さの諸元の項目", { help: "既定は「最大速度」「最大速力」。値に単位（kn・ノット・km/h・m/s・マッハ）がなければ項目の単位、それもなければ km/h" }),
         ])] }) },
     { key: "imageReviews", label: "画像の評価", doc: "画像の評価imagereviews", help: "画像が判読に使用できるか（可・一部・不可）を地名ごとに置く Esri の編集できるポリゴンのレイヤー（1 行 1 画像 × 1 地名。形状は地名のうち画像に写っている部分）。観測記録の分担の行の下の「評価…」で付け、分担の「完了」でまだ評価のない画像なら窓が開く。画像カタログの「評価」の列に出て、撮像依頼の照合ではすべて「不可」の画像を撮像済みに数えない。地名は namedAreas から読む。",
       field: SRC("imageReviews", "画像の評価のレイヤー（編集可）", K.roles.imageReviews, { help: "TBL_IMAGE_REVIEW" }) },
