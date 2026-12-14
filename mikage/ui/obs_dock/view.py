@@ -94,7 +94,8 @@ class ViewPart:
     def _render_carry_buttons(self) -> None:
         """
         「すべて継続」「すべて消失」, or with several rows chosen among which things of the images before and after,
-        「選択を継続」「選択を消失」 that record just those (tsudo 2026-12-11; one row chosen: 「すべて」 still). There
+        「選択を継続」「選択を消失」 that record just those (tsudo 2026-12-11; one row chosen: 「すべて」 still), or with
+        things out of the map's view left out of the list, 「範囲内を継続」「範囲内を消失」 (in_view.py). There
         while something they record is left: those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
         """
         tr = self.tr
@@ -112,6 +113,15 @@ class ViewPart:
             self.absent_all_button.setText(tr("選択を消失"))
             self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像のモノ（白抜きの印）だけを、この画像での消失として一括記録。不可範囲内のものは除く\n"
                                                  "選択を 1 行以下にすると「すべて消失」"))
+        elif self._out_of_view_carried:
+            # 「一覧は地図の表示範囲の記録だけ」 (in_view.py) left some out: those in view only (tsudo 2026-12-15 「範囲内だけ」).
+            self.carry_label.setText(text)
+            self.carry_all_button.setText(tr("範囲内を継続"))
+            self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像のモノ（白抜きの印）だけを、この画像でも継続として一括記録。"
+                                                "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
+            self.absent_all_button.setText(tr("範囲内を消失"))
+            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像のモノ（白抜きの印）だけを、この画像での消失として一括記録。"
+                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
         else:
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("すべて継続"))
@@ -151,14 +161,21 @@ class ViewPart:
 
     def _render_shown(self, book, image) -> None:
         """The image's list, its counts and buttons, the form's offers, the flow and the map (render, an image chosen)."""
-        # Only what the list shows (大分類), which is all 「すべて継続」「すべて消失」 record.
-        shown_carry = self._carry_shown()
-        carried = [c for c in self._carried_now(book) if shown_carry is None or shown_carry(c)]
+        # The map's view the list keeps to (「一覧は地図の表示範囲の記録だけ」, in_view.py; None: the whole image).
+        view = self._in_view_now = self._view_test()
+        # Only what the list shows (大分類, 自分の記録のみ, the view), which is all 「すべて継続」「すべて消失」 record.
+        filtered = self._carry_shown(view=False)
+        carry_listed = [c for c in self._carried_now(book) if filtered is None or filtered(c)]
+        carried = [c for c in carry_listed if view is None or view.carried(c)]
+        self._out_of_view_carried = len(carry_listed) - len(carried)
         hidden = book.unseen_carried(carried)
+        shown_carry = self._carry_shown()
         # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
         gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
         gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
-        self._carry_now = (carried, hidden, self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note if carried or gaps else "")
+        out_note = self.tr("（範囲外 {n} 件）").format(n=self._out_of_view_carried) if self._out_of_view_carried else ""
+        self._carry_now = (carried, hidden, self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note + out_note
+                           if carried or gaps or out_note else "")
         self._gaps_later(book, image)
         self._render_carry_buttons()
         self.unseen_inside_button.setVisible(bool(hidden))
@@ -191,14 +208,26 @@ class ViewPart:
         if self.mine_only.isChecked():
             mine = self.my_names()
             here = [o for o in here if is_mine(o.recorded_by, mine)]
+        # The view (in_view.py): what the map shows of them; noted with the rest, to tell when the map shows others.
+        areas = self._areas_listed(book)
+        self._view_note([*((f"o:{o.id}", o) for o in here), *((f"c:{c.source.object_id}", c) for c in carry_listed),
+                         *((f"a:{a.id}", a) for a in areas)], view)
+        out_of_view = 0
+        if view is not None:
+            inside = [o for o in here if view.record(o)]
+            out_of_view = len([o for o in here if o.deleted_at is None]) - len([o for o in inside if o.deleted_at is None])
+            here = inside
+            areas = [a for a in areas if view.area(a)]
         listed = len([o for o in here if o.deleted_at is None])
         counted = [quantity_of(o) for o in here if o.deleted_at is None]
-        text = (self.tr("この画像 {n} 件").format(n=every) if listed == every else
+        text = (self.tr("表示範囲 {n} / この画像 {all} 件").format(n=listed, all=every) if out_of_view else
+                self.tr("この画像 {n} 件").format(n=every) if listed == every else
                 self.tr("この画像 {n} / {all} 件").format(n=listed, all=every))
         # 数量 (2026-11-24): the things the records listed stand for, when one stands for several.
         self.count_label.setText(text + (self.tr("（数量 計 {n}）").format(n=f"{sum(counted):,}") if any(n >= 2 for n in counted) else "")
                                  + (self.tr("・削除済みも表示") if self.deleted_check.isChecked() else ""))
         self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
+                                            "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
                                             "数量 計: 表示中の記録が表すモノの数の合計（数量のない記録は 1、消失・不可は 0）"))
         shown_as = ("image", image.id if image is not None else None)
         kept = self._chosen_rows() if shown_as == self._shown_as else None
@@ -209,7 +238,7 @@ class ViewPart:
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setUpdatesEnabled(False)
         try:
-            self._render_image(here, carried, hidden)
+            self._render_image(here, carried, hidden, areas, len(self._view_shown) < len(self._view_items))
         finally:
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.table.setUpdatesEnabled(True)
@@ -263,10 +292,21 @@ class ViewPart:
         said = self.status.text()
         self.idle_note.setText(text + (f"\n\n{said}" if said and said != NO_IMAGE else ""))
 
-    def _render_image(self, here: list[Observation], carried: list[CarryOver], hidden: Optional[list[CarryOver]] = None) -> None:
+    def _areas_listed(self, book) -> list:
+        """The image's 不可範囲・誤検出 the list shows before the map's view (「自分の記録のみ」: one's own)."""
+        areas = book.image_areas(deleted=self.deleted_check.isChecked())
+        if self.mine_only.isChecked():
+            mine = self.my_names()
+            areas = [a for a in areas if is_mine(a.recorded_by, mine)]
+        return areas
+
+    def _render_image(self, here: list[Observation], carried: list[CarryOver], hidden: Optional[list[CarryOver]] = None,
+                      areas: Optional[list] = None, out_of_view: bool = False) -> None:
+        """The list: the image's records, the things carried over, the 不可範囲・誤検出 (`out_of_view`: the view left some out)."""
         tr = self.tr
         book = self.book
-        areas = book.image_areas(deleted=self.deleted_check.isChecked())
+        if areas is None:
+            areas = self._areas_listed(book)
         # 可動部 (2026-12-01): a column of its own while a record of this image says some.
         with_parts = any(o.parts for o in here)
         extra = [""] if with_parts else []
@@ -314,8 +354,6 @@ class ViewPart:
                       lambda s=s: self._open_row(s, source=s),
                       style="unseen" if id(c) in hidden_ids else "ghost", buttons=buttons, key=f"c:{s.object_id}")
         for a in areas:
-            if mine and not is_mine(a.recorded_by, mine):
-                continue
             gone = a.deleted_at is not None
             what = tr("不可範囲") if a.unseen else tr("誤検出")
             buttons = self._small((tr("復元"), tr("削除した{what}を復元").format(what=what), lambda a=a: self.restore_areas([a]))) if gone else \
@@ -326,7 +364,9 @@ class ViewPart:
             self._origin_tip(a.ai)
         self._end_rows()
         if self.table.rowCount() == 0:
-            self._row([tr("自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示") if mine else
+            every = len([o for o in book.records if o.image_id == (book.current.id if book.current else None) and o.deleted_at is None])
+            self._row([tr("表示範囲に記録なし（この画像 {n} 件）。地図を動かすか縮小すると表示").format(n=every) if out_of_view else
+                       tr("自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示") if mine else
                        tr("該当する記録なし（大分類の絞り込み中）") if self.class_filter else tr("記録なし。「クリック記録」を押して地図をクリック")])
 
     def _origin_tip(self, ai) -> None:
