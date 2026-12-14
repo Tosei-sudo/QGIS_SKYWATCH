@@ -392,8 +392,9 @@ def obs_course(p) -> Course:
         S("6-3", "備考を入れて記録する",
           "必要なら <b>備考</b> に気づいたことを書き、<b>記録</b>（Enter）を押します。記録は、その場で保存先に保存されます。やめるときは <b>取消</b>（Esc）です。",
           target=lambda: [obs.note_input, obs.submit_button] if obs.form.isVisible() else None, reveal=form_reveal,
-          begin=lambda: obs.table.model().rowCount(),
-          done=lambda n: n is not None and not obs.form.isVisible() and obs.table.model().rowCount() > n,
+          # The image's records counted, not the list's rows: the list keeps to the map's view (obs_dock/in_view.py).
+          begin=lambda: len(obs.book.here()) if obs.book is not None else None,
+          done=lambda n: n is not None and not obs.form.isVisible() and obs.book is not None and len(obs.book.here()) > n,
           demo=submit_new, ok="地図のモノに印と名前が付き、一覧に行が増えます"),
         S("7-1", "白抜きの印をクリックする",
           "白抜きの印は、前の画像で記録したモノです。この画像でもいるかを見て、印をクリックします。ドックにそのモノのフォームが開きます。",

@@ -426,10 +426,11 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>前の画像のモノの数は ① に出ます。全部まだいるなら <span class="ui">すべて継続</span>（②）、全部いなくなっていれば <span class="ui">すべて消失</span>（③）で、まとめて記録できます。</p>
 <p class="pic"><img src="images/obs-16-all.png" alt="前後の画像のモノの数と、すべて継続・すべて消失"></p>
 <p class="tip">一部だけまとめたいときは、一覧で灰色の行を <span class="key">Ctrl</span>・<span class="key">Shift</span> + クリックで 2 行以上選びます。ボタンが <span class="ui">選択を継続</span>・<span class="ui">選択を消失</span> に変わり、選んだモノだけを記録します（① に「選択 3 件」のように出ます）。選択が 1 行以下なら <span class="ui">すべて継続</span>・<span class="ui">すべて消失</span> のままです。</p>
+<p class="tip">地図を拡大していて、前の画像のモノの一部が地図に見えている範囲の外にあるときは、ボタンが <span class="ui">範囲内を継続</span>・<span class="ui">範囲内を消失</span> に変わり、見えている範囲のモノだけを記録します（① に「範囲外 2 件」のように出ます）。残りは地図を動かしてから同じように押します。</p>
 
 <h4>8. 記録を確かめる</h4>
 <p class="step">8-1. 一覧を見て確かめる</p>
-<p>一覧で、この画像で記録したモノ（①）と、まだ確かめていない前の画像のモノ（②、灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。<span class="ui">クリック記録</span> は 9. で完了すると止まるので、ここで止めなくてかまいません。</p>
+<p>一覧で、この画像で記録したモノ（①）と、まだ確かめていない前の画像のモノ（②、灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。<span class="ui">クリック記録</span> は 9. で完了すると止まるので、ここで止めなくてかまいません。一覧には地図に見えている範囲の分だけが出ます（拡大しているときは件数が「表示範囲 5 / この画像 12 件」のように出ます。地図を縮小するか動かすと追従します）。</p>
 <p class="pic"><img src="images/obs-19-list.png" alt="記録の一覧と、まだ確かめていない灰色の行"></p>
 
 <h4>9. 分担を完了にする</h4>
@@ -1342,8 +1343,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <ul>
 <li>いちばん上: 保存先（2 つ以上あるとき）、画像の行（◀ 画像 ▶ と <span class="ui">画像 ▾</span>）、分担・評価の行</li>
 <li><span class="ui">画像 ▾</span>: <span class="ui">ファイルのない画像を一覧に追加…</span>・<span class="ui">この画像をイベントに追加…</span>（イベントを使っているとき）・<span class="ui">この画像のみ地図に表示</span>・<span class="ui">地図の記録の印（H）</span></li>
-<li>タブ <span class="ui">記録</span>: 記録の道具（<span class="ui">クリック記録</span>・点数・<span class="ui">不可範囲</span>・<span class="ui">連続記録 ▾</span>）、前後の画像のモノ（<span class="ui">すべて継続</span>・<span class="ui">すべて消失</span>・<span class="ui">自動位置補正</span>）、この画像の一覧、記録のフォーム、モノの流れ</li>
-<li>タブ <span class="ui">管理</span>: 閲覧（<span class="ui">自分の記録…</span>・<span class="ui">最新を取得</span>・<span class="ui">削除済みも表示</span>）、出力（<span class="ui">報告書…</span>・<span class="ui">通報…</span>・<span class="ui">書き出し…</span>・<span class="ui">レイヤーとして追加</span>）、設定（<span class="ui">記録者</span>・<span class="ui">新規の記録は前回の値から始める</span>・<span class="ui">記録したらクリック記録を止める</span>・<span class="ui">分類体系の編集…</span>・<span class="ui">この PC の記録を消去…</span>）。画像を選ぶ前でも使用できます</li>
+<li>タブ <span class="ui">記録</span>: 記録の道具（<span class="ui">クリック記録</span>・点数・<span class="ui">不可範囲</span>・<span class="ui">連続記録 ▾</span>）、前後の画像のモノ（<span class="ui">すべて継続</span>・<span class="ui">すべて消失</span>・<span class="ui">自動位置補正</span>）、この画像の一覧（地図の表示範囲の分。<a href="#obs-in-view">表示範囲の記録だけを出す</a>）、記録のフォーム、モノの流れ</li>
+<li>タブ <span class="ui">管理</span>: 閲覧（<span class="ui">自分の記録…</span>・<span class="ui">最新を取得</span>・<span class="ui">削除済みも表示</span>）、出力（<span class="ui">報告書…</span>・<span class="ui">通報…</span>・<span class="ui">書き出し…</span>・<span class="ui">レイヤーとして追加</span>）、設定（<span class="ui">記録者</span>・<span class="ui">一覧は地図の表示範囲の記録だけ</span>・<span class="ui">新規の記録は前回の値から始める</span>・<span class="ui">記録したらクリック記録を止める</span>・<span class="ui">分類体系の編集…</span>・<span class="ui">この PC の記録を消去…</span>）。画像を選ぶ前でも使用できます</li>
 <li>一覧で記録を選ぶと、一覧の下に <span class="ui">一括編集…</span>（2 件以上のとき）と <span class="ui">その他 ▾</span>（<span class="ui">削除…</span>・<span class="ui">通報に追加</span>・<span class="ui">イベントに追加…</span>・<span class="ui">参考情報</span>・<span class="ui">要約…</span>。使用できるものだけ）が出ます。一覧の右クリックでも同じものが出ます</li>
 </ul>
 <p>記録のフォームは 3 つのタブに分かれています。開くといつも <span class="ui">基本</span> が出ます。</p>
@@ -1362,7 +1363,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li><span class="ui">クリック記録</span>（<span class="key">R</span>）を押し、地図でモノをクリック</li>
 <li>フォームで種別（ボタンで階層をたどる。<a href="#obs-org-filter">組織で絞る</a> こともできます）・活動（<span class="key">1</span>〜<span class="key">9</span>）・確度・備考を入れて <span class="key">Enter</span>。新規の記録は種別・活動・確度が空で始まります。前回記録した値から始めたいときは <span class="ui">管理 ▸ 設定</span> の <span class="ui">新規の記録は前回の値から始める</span> をオンにします（PC ごとに記憶。<span class="ui">継続</span>・記録の修正・<span class="ui">連続記録</span> には関係しません）。フォームは開いた位置にとどまり、段を選んで行が増えても上のボタンは動きません（増えた分は下に伸びます）。一覧はそれまでで一番高くなったフォームが入る分を空けるので、2 件目からはフォームが同じ位置に開き、段を深く選んでもドックに収まります（ドックの幅を変えるまで。ドックが低いときはスクロール）</li>
 <li><span class="ui">クリック記録</span> は記録したあとも続きます。1 件記録するたびに地図を動かしたいときは、<span class="ui">管理 ▸ 設定</span> の <span class="ui">記録したらクリック記録を止める</span> をオンにします。記録・継続・更新・消失・不可を確定すると <span class="ui">クリック記録</span> が止まり、地図をそのままドラッグで動かせます。次は <span class="key">R</span> か <span class="ui">クリック記録</span> で始めます（PC ごとに記憶。<span class="ui">連続記録</span> の間は止めません）</li>
-<li>前の画像にいたモノは白抜きの印で出ます。まだいるなら印をクリックするか <span class="ui">継続</span>、いなければ <span class="ui">消失</span>。全部まだいるなら <span class="ui">すべて継続</span>、全部いなければ <span class="ui">すべて消失</span>。一覧で灰色の行を 2 行以上選ぶと（<span class="key">Ctrl</span>・<span class="key">Shift</span> + クリック）、ボタンが <span class="ui">選択を継続</span>・<span class="ui">選択を消失</span> に変わり、選んだモノだけを記録します（選択が 1 行以下なら <span class="ui">すべて〜</span> のまま）。2〜4 点のときは、印をクリックしてそのまま測って継続できます（<a href="#obs-measure-carry">測って継続する</a>）</li>
+<li>前の画像にいたモノは白抜きの印で出ます。まだいるなら印をクリックするか <span class="ui">継続</span>、いなければ <span class="ui">消失</span>。全部まだいるなら <span class="ui">すべて継続</span>、全部いなければ <span class="ui">すべて消失</span>。一覧で灰色の行を 2 行以上選ぶと（<span class="key">Ctrl</span>・<span class="key">Shift</span> + クリック）、ボタンが <span class="ui">選択を継続</span>・<span class="ui">選択を消失</span> に変わり、選んだモノだけを記録します（選択が 1 行以下なら <span class="ui">すべて〜</span> のまま）。地図に見えている範囲の外にもモノがあるときは <span class="ui">範囲内を継続</span>・<span class="ui">範囲内を消失</span> になり、見えている分だけを記録します（<a href="#obs-in-view">表示範囲の記録だけを出す</a>）。2〜4 点のときは、印をクリックしてそのまま測って継続できます（<a href="#obs-measure-carry">測って継続する</a>）</li>
 <li>継続の記録は、前の画像で記録した位置にそのまま付きます。この画像が前の画像とずれていて印がモノから外れるときは、この画像を <a class="open" href="mikage:open/位置ずらし">位置ずらし</a> か <a href="#geo-fix">クイック幾何補正</a> で印に合わせます（継続の前でも後でもかまいません）。<a href="#obs-auto-lineup">自動位置補正</a> を押すと、ずれを推定して合わせます。記録は地図の上で動かず、AI の教師データに使う画素位置（<a href="#pixel-boxes">ピクセル座標の書き出し</a>・AI 学習）が合わせた画像の上の位置になります。印を 1 つずつドラッグして直した記録は、直した位置のままです</li>
 <li>画像を見終えたら、分担の <span class="ui">点検して完了</span> で担当を完了します。完了した画像は、AI の学習で不可範囲を除く画像全体が「記録済み」として使われます（見終わった範囲を描く必要はありません）</li>
 <li>雲などで判読できないところは <span class="ui">不可範囲</span>（<span class="key">K</span>）で囲んで理由（雲・霞・影など）を選びます。中の前の画像のモノは「不可（雲）」として記録され、消失にはなりません（共有の保存先でも、範囲の保存を待たずにすぐ「不可」で出ます）。次の画像では、最後に見えた記録からまた白抜きの印で出ます。画像全体が雲なら <span class="ui">画像の範囲</span>。1 つだけ判読できないときは、印をクリックしてフォームの <span class="ui">不可</span></li>
@@ -1530,6 +1531,17 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>自分の名前: 記録に付く名前は <span class="ui">管理 ▸ 記録者</span> の欄の名前です。初めは Windows のユーザー名（環境変数 USERNAME）が入っていて、書き換えるとその名前で記録します。空欄にするとユーザー名に戻ります</li>
 </ul>
 <div class="note">ほかの人が先に同じ記録を変えていたときは、上書きせずに止まります。「ほかの人が先に変更」と出たら、<span class="ui">管理 ▸ 最新を取得</span> を押してから直してください。</div>
+
+<h3 id="obs-in-view">表示範囲の記録だけを出す</h3>
+<p>一覧には、地図に見えている範囲にあるこの画像の記録・前後の画像のモノ・不可範囲だけが出ます。記録が多い画像でも、拡大した場所の分だけを見比べられます。地図を動かすと、止まってすぐ一覧が追従します。</p>
+<p class="pic"><img src="images/obs-in-view.png" alt="地図を拡大すると、一覧に表示範囲の記録と前後の画像のモノだけが出て、ボタンが範囲内を継続・範囲内を消失になる"></p>
+<ul>
+<li>件数: 拡大して一部だけが出ているときは「表示範囲 1 / この画像 3 件」。範囲に何もなければ「表示範囲に記録なし（この画像 3 件）」と出ます</li>
+<li>残る行: フォームで開いている記録と、一覧で選んだ行は、地図を動かしても残ります</li>
+<li>前後の画像のモノ: 範囲の外にもあるときは「前後の画像のモノ 2 件（範囲外 2 件）」と出て、ボタンが <span class="ui">範囲内を継続</span>・<span class="ui">範囲内を消失</span> になります。見えている分だけを記録し、残りは地図を動かしてから同じように押します（記録し残したモノは <span class="ui">点検して完了</span> で知らせます）。<span class="ui">不可範囲内 n 件を不可に</span> も見えている分だけです</li>
+<li>画像全体を出す: <span class="ui">管理 ▸ 設定</span> の <span class="ui">一覧は地図の表示範囲の記録だけ</span> を外します（PC ごとに記憶）</li>
+<li>地図の印・モノの流れ・自分の記録・書き出し・報告書は、いつも画像全体です</li>
+</ul>
 
 <h3 id="obs-mine">自分の記録を見直す</h3>
 <p>メニュー <a class="open" href="mikage:open/自分の記録…">観測記録 ▸ 自分の記録…</a>（観測記録ドックのタブ <span class="ui">管理</span> の <span class="ui">自分の記録…</span> でも）で、自分が作った記録が画像をまたいで 1 つの一覧に出ます。画像を選んでいなくても開けます。</p>

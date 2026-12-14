@@ -198,6 +198,8 @@ class MapInputPart:
         if self.overlay.isVisible():
             self.overlay.updatePosition()
             self.overlay.update()
+        # 「一覧は地図の表示範囲の記録だけ」 (in_view.py): the list follows once the map is still.
+        self._view_moved()
 
     def _set_area_ring(self, ring: list) -> None:
         self.area_ring = ring
