@@ -75,8 +75,11 @@ class CheckDialog(QDialog):
         self.lead = _bold(plain_label(QLabel(lead)))
         layout.addWidget(self.lead)
         self.findings = QListWidget()
+        # A long finding (ありえない移動 says when and who) wraps rather than runs off to the right.
+        self.findings.setWordWrap(True)
         for f in result.findings:
             item = QListWidgetItem(f"［{f.label}］ {f.text}")
+            item.setToolTip(f.text)
             item.setData(Qt.ItemDataRole.UserRole, f)
             item.setForeground(QColor("#b45309"))
             self.findings.addItem(item)

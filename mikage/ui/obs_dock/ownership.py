@@ -32,7 +32,9 @@ from typing import Any, Callable, Iterable, Optional
 from qgis.PyQt.QtCore import QTimer
 
 from ...core import audit, edit_stamp
-from ...core.obs.api import CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row, same_person
+from ...core.obs.api import (
+    IMPOSSIBLE_MOVE, CheckSettings, FormValues, ObservedImage, RecordQuery, check_image, is_mine, open_elsewhere, own_row, same_person,
+)
 from ...core.obs.api import DONE, areas_at, reviews as review_model
 from ...qgis_io.geometry import from_wgs84
 from ...qgis_io.prefs import observations as obs_prefs
@@ -364,11 +366,20 @@ class OwnershipPart:
             if cancelled:
                 cancelled()
 
+        settings = getattr(getattr(bar, "source", None), "checks", None) or CheckSettings()
+        unread = self._moves_unread()
+        unread.discard(image_id)
         if book.scoped:
             def read(b):
                 b.fetch(RecordQuery(image_ids=(image_id,)))
                 b.fetch_areas([image_id])
                 b.find_gaps(image_id)  # 画像の欠け: what lies in it is not looked for (read as prepared by do)
+                if settings.on(IMPOSSIBLE_MOVE):
+                    # ありえない移動: its individuals' records before and after it (not read: said as not checked).
+                    try:
+                        b.fetch_individuals(image_id)
+                    except Exception:  # noqa: BLE001
+                        unread.add(image_id)
 
             self.say(self.tr("{name} の記録を点検中…").format(name=x.label))
             self.do(self.tr("点検する記録の取得"), read, after=run, failed=not_read, read=True)
@@ -377,6 +388,13 @@ class OwnershipPart:
         book.find_gaps(image_id)
         run()
         return getattr(self, "_check_dialog", None)
+
+    def _moves_unread(self) -> set:
+        """The images whose individuals' records before and after could not be read for ありえない移動 (their 点検 says so)."""
+        unread = getattr(self, "_moves_not_read", None)
+        if unread is None:
+            unread = self._moves_not_read = set()
+        return unread
 
     def _checking(self) -> set:
         """The images whose 点検 is under way (records being read, 完了 being written): a second press waits for it."""
@@ -393,9 +411,13 @@ class OwnershipPart:
         with book.lock:
             records = list(book.records)
         carried = book.carried_for(image_id) if open_image is not None else None
-        return check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
-                           lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
-                           settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared)
+        result = check_image(image_id, image_name or (open_image.name if open_image else image_id), records,
+                             lambda n: is_mine(n, names), carried=carried, taxonomy=book.kept_taxonomy(),
+                             settings=getattr(bar.source, "checks", None) or CheckSettings(), shared=bar.shared,
+                             spec_fields=book.spec_fields)
+        if image_id in self._moves_unread():
+            result.skipped.append("ありえない移動（個体の前後の記録が未取得）")
+        return result
 
     def show_check(self, x, then: Optional[Callable[[], None]] = None, cancelled: Optional[Callable[[], None]] = None,
                    look_only: bool = False) -> Optional[CheckDialog]:
