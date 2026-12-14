@@ -68,14 +68,18 @@ class RecordsPart:
             return
         self.do(self.tr("継続の記録"), lambda b: b.carry(object_id, present), watch=True)
 
-    def _carry_shown(self) -> Optional[Callable[[CarryOver], bool]]:
-        """Which carried-over things the list shows (None: all), so 「すべて継続」「すべて消失」 leave the hidden ones alone."""
+    def _carry_shown(self, view: bool = True) -> Optional[Callable[[CarryOver], bool]]:
+        """
+        Which carried-over things the list shows (None: all), so 「すべて継続」「すべて消失」 leave the hidden ones alone:
+        大分類, 「自分の記録のみ」 and, with `view`, the map's view the list was shown for (in_view.py).
+        """
         mine = self.my_names() if self.mine_only.isChecked() else None
-        if (not self.class_filter and not mine) or self.book is None:
+        seen = self._in_view_now if view else None
+        if (not self.class_filter and not mine and seen is None) or self.book is None:
             return None
         taxa = self._once("taxonomy", self.book.taxonomy) if self.class_filter else []
         return lambda c: (not self.class_filter or self._shown_kind(c.source.kind, taxa)) and \
-            (not mine or is_mine(c.source.recorded_by, mine))
+            (not mine or is_mine(c.source.recorded_by, mine)) and (seen is None or seen.carried(c))
 
     def _carry_chosen(self) -> Optional[set[str]]:
         """
@@ -106,13 +110,15 @@ class RecordsPart:
         if not self.owns(self.book.current if self.book else None, self.carry_all):
             return
         only, chosen = self._carry_only()
-        self.do(self.tr("選択を継続") if chosen else self.tr("すべて継続"), lambda b: b.carry_all(only), watch=True)
+        self.do(self.tr("選択を継続") if chosen else self.tr("範囲内を継続") if self._out_of_view_carried else self.tr("すべて継続"),
+                lambda b: b.carry_all(only), watch=True)
 
     def absent_all(self) -> None:
         if not self.owns(self.book.current if self.book else None, self.absent_all):
             return
         only, chosen = self._carry_only()
-        self.do(self.tr("選択を消失") if chosen else self.tr("すべて消失"), lambda b: b.absent_all(only))
+        self.do(self.tr("選択を消失") if chosen else self.tr("範囲内を消失") if self._out_of_view_carried else self.tr("すべて消失"),
+                lambda b: b.absent_all(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""
