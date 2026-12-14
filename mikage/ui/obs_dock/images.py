@@ -5,9 +5,11 @@ its methods as they were, on the dock's widgets and state.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Optional, Sequence
 
 from qgis.core import QgsLayerTree, QgsMapLayerType, QgsProject, QgsRasterLayer, QgsRectangle
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDateTime, QTimer
 from qgis.PyQt.QtWidgets import QMessageBox
 
@@ -21,7 +23,7 @@ from ...core.obs.api import SATELLITE_ORIGINS
 from ...core.util import read_number
 from ...qgis_io.geometry import WGS84, from_wgs84, view_box
 from ...qgis_io.map_view_io import fitted_boxes
-from ...qgis_io import image_group, shift_io
+from ...qgis_io import image_group, layer_changes, shift_io
 from ...qgis_io.image_order import bring_up
 from ...qgis_io.listed_layers import listed_image_of
 from ...qgis_io.obs_images import (
@@ -35,15 +37,21 @@ from .common import _ms_of
 class ImagesPart:
     """観測記録ドックの画像."""
 
-    def refresh_images(self) -> None:
-        """The project's images again."""
+    def refresh_images(self, changed_only: bool = False) -> None:
+        """
+        The project's images again. `changed_only` (the project's layers
+        changed): the dock is drawn again only when its images did (another
+        layer added, as an AI result's, left the list as it was: about 70 ms
+        of a stopped screen with 300 records around, 2026-12-15).
+        """
         if self.book is None:
             return
         active = self.iface.activeLayer()
         images = open_images(satellites=self._satellite_lookup())
         was = self.book.current
         self.book.set_open_images(images, active.id() if isinstance(active, QgsRasterLayer) else None)
-        self.render()
+        if not changed_only or self.images_drawn() != self._drawn_images:
+            self.render()
         if was is not None and (self.book.current is None or self.book.current.id != was.id):
             # The image recorded on closed with one's 担当 with records open on it: asked closed (tsudo 2026-12-05).
             self.image_left(was)
@@ -102,8 +110,24 @@ class ImagesPart:
         origin = SATELLITE_ORIGINS.get(image.satellite_origin, "")
         return self.tr("画像: {n}\n衛星名: {s}").format(n=image.name, s=image.satellite) + (f"（{origin}）" if origin else "") + scenes
 
+    def images_drawn(self) -> Optional[tuple]:
+        """What the dock shows of the images (kept by render; refresh_images(changed_only) draws again when it differs)."""
+        book = self.book
+        return (id(book), [replace(e) for e in book.images], book.current) if book is not None else None
+
     def _layers_changed(self, *_args) -> None:
-        self.refresh_images()
+        # Layers added and removed together (an image opened, the one before closed): the images read again once, at the end.
+        if not layer_changes.later(("observations", id(self)), self._layers_settled):
+            self.refresh_images(changed_only=True)
+
+    def _layers_settled(self) -> None:
+        """After layers changed together (qgis_io/layer_changes.py): the images again, then the layer chosen meanwhile followed."""
+        if sip.isdeleted(self):
+            return
+        chosen, self._chosen_while_held = self._chosen_while_held, False
+        self.refresh_images(changed_only=True)
+        if chosen:
+            self._layer_chosen(self.iface.activeLayer())
 
     # ---- an image lined up anew: the pixels of the records carried into it ----
 
@@ -271,6 +295,10 @@ class ImagesPart:
     def _layer_chosen(self, layer) -> None:
         if hasattr(self, "record_on_action"):
             self.record_on_action.setChecked(isinstance(layer, QgsRasterLayer) and is_image_layer(layer))
+        if layer_changes.later(("observations", id(self)), self._layers_settled):
+            # (An image opening: followed once its layers are among the images, at the end.)
+            self._chosen_while_held = True
+            return
         if self._following or self.book is None:
             return
         typing_on = self._form_image if self._typed() else None

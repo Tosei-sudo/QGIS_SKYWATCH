@@ -274,3 +274,25 @@ def test_the_things_in_a_unseen_area_are_unseen_at_once(bare):
     assert sorted(o.object_name for o in dock.book.here() if o.unseen) == ["あおば", "しらせ"]
     fake.hold.set()
     assert wait_for(lambda: len(layer.rows) == 4 and not dock.sending_ids())
+
+
+def test_a_read_that_read_nothing_does_not_draw_the_dock_again(bare, monkeypatch):
+    """
+    2026-12-15, tsudo 「最近カクカクするのが増えた」: 「AI 結果」 asked for the records around the image
+    観測記録 had just read; nothing was read, and the dock was drawn again all the same (60–70 ms with
+    300 records). A read says whether it changed anything (`changed`); one that did not is not drawn.
+    """
+    p, iface, dock, tmp_path = bare
+    _shared(p, dock, tmp_path, FakeEsri())
+    image_id = dock.book.current.id
+    renders, got = [], []
+    render = dock.render
+    monkeypatch.setattr(dock, "render", lambda *a, **k: (renders.append(1), render(*a, **k)))
+    # Read already: book.read_around says nothing (None), and the dock stays as it is.
+    dock.fetch("まわりの記録の取得", lambda b: b.read_around(image_id), got.append, changed=lambda said: said is not None)
+    assert wait_for(lambda: got and not dock._running and not dock._queue)
+    assert got == [None] and renders == []
+    # Without `changed` (as every other read): drawn again, as before.
+    dock.fetch("まわりの記録の取得", lambda b: b.read_around(image_id), got.append)
+    assert wait_for(lambda: len(got) == 2 and not dock._running and not dock._queue)
+    assert renders == [1]

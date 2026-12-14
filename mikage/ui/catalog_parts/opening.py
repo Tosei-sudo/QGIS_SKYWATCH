@@ -13,6 +13,7 @@ from ...core.catalog.api import (
     CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, lookup_order, record_of, records_by_ids,
 )
 from ...core.obs.api import local_time
+from ...qgis_io import layer_changes
 from ...qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ...qgis_io.obs_images import IMAGE_ID
 from ...qgis_io.overviews_io import queue as overview_queue
@@ -150,6 +151,12 @@ class OpeningPart:
             self.status.setText(self.tr("画像 ID のある画像を一覧で選択（Ctrl・Shift + クリックで複数）"))
             return None
         dock = self.observations() if self.observations else None
+        # (Their footprints' layers added and those before removed: 観測記録 follows once, at the end.)
+        with layer_changes.together():
+            return self._list_records(images, listed, dock)
+
+    def _list_records(self, images: list, listed: list, dock):
+        """record_without_files once the images are known."""
         # 「前の画像を閉じる」 (tsudo 2026-11-25: ファイルなしの画像も): those listed here before go off the list once these are on it.
         closing = self.close_previous.isChecked() and not self._keeping
         together = self._together if closing else None
@@ -239,6 +246,10 @@ class OpeningPart:
         # (Their joined images read first for all: opened together after.)
         if self._join_units([r for _c, rs in groups for r in rs], lambda: self.open_records_of(groups)) is None:
             return []
+        with layer_changes.together():
+            return self._open_together(groups)
+
+    def _open_together(self, groups: list) -> list:
         self._together = ([], [])
         self._together_turned = False
         layers: list = []
@@ -278,30 +289,32 @@ class OpeningPart:
         unopened = []
         already = []
         mappings, names = self.context.config.path_mappings, self.context.known_names()
-        for join, rs in units:
-            if not rs:
-                continue
-            record = rs[0] if join is None else self._head_of(join, rs)
-            try:
-                if join is None:
-                    opened = open_record(record, catalog, mappings, self.choose_folder,
-                                         lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
-                else:
-                    opened = open_joined(join, rs, catalog, mappings, self.choose_folder,
-                                         lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
-            except Cancelled:
-                break
-            except PathError as error:
-                problems.append(str(error))
-                unopened.extend(rs)
-                continue
-            # Open already: chosen (and gone to) rather than added twice.
-            opened, there = add_or_choose(opened, record)
-            if there and not opened:
-                already.append(record.id)
-            overview_queue.request(opened, self.context.config.overviews, self.iface.messageBar())
-            layers += opened + there
-        note = self._opened(layers)
+        # The new images' layers added and those before removed: 観測記録 follows once, at the end (qgis_io/layer_changes.py).
+        with layer_changes.together():
+            for join, rs in units:
+                if not rs:
+                    continue
+                record = rs[0] if join is None else self._head_of(join, rs)
+                try:
+                    if join is None:
+                        opened = open_record(record, catalog, mappings, self.choose_folder,
+                                             lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
+                    else:
+                        opened = open_joined(join, rs, catalog, mappings, self.choose_folder,
+                                             lambda r, files, more: self.choose_images(r, files, more), problems, names=names)
+                except Cancelled:
+                    break
+                except PathError as error:
+                    problems.append(str(error))
+                    unopened.extend(rs)
+                    continue
+                # Open already: chosen (and gone to) rather than added twice.
+                opened, there = add_or_choose(opened, record)
+                if there and not opened:
+                    already.append(record.id)
+                overview_queue.request(opened, self.context.config.overviews, self.iface.messageBar())
+                layers += opened + there
+            note = self._opened(layers)
         if already:
             self.status.setText(self.tr("{id} は開いている画像。そのレイヤーを選択").format(id="、".join(already)) +
                                 ("\n" + note if note else ""))
@@ -477,10 +490,11 @@ class OpeningPart:
             self.status.setText(str(error))
             self.iface.messageBar().pushWarning(TITLE, plain_tip(str(error)))
             return
-        layers, there = add_or_choose(layers, record)
-        overview_queue.request(layers, self.context.config.overviews, self.iface.messageBar())
-        layers += there
-        note = self._opened(layers)
+        with layer_changes.together():
+            layers, there = add_or_choose(layers, record)
+            overview_queue.request(layers, self.context.config.overviews, self.iface.messageBar())
+            layers += there
+            note = self._opened(layers)
         if there and len(there) == len(layers):
             text = self.tr("{id} は開いている画像。そのレイヤーを選択").format(id=entry.image_id)
         else:

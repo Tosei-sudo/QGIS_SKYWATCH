@@ -208,6 +208,8 @@ class AiResultsDock(PluginDock):
         self._close_later.timeout.connect(self._remove_closed)
         #: The building of 建物台帳 each result is in (None: none), by result tag, as read (建物台帳 段階 3).
         self.building_at: dict[str, Optional[bl.LedgerBuilding]] = {}
+        #: place_of each result read (by id, with the result itself): worked out once (_place).
+        self._places: dict[int, tuple] = {}
         #: The tags being read, and the read in flight.
         self._building_asked: set[str] = set()
         self._building_task = None
@@ -605,7 +607,8 @@ class AiResultsDock(PluginDock):
         def failed(_message: str) -> None:
             self._reading_around = None
 
-        dock.fetch(_tr("まわりの記録の取得"), lambda b: b.read_around(image_id), done, failed)
+        # (Read already for 観測記録, as when it is asked for both at once: nothing read, 観測記録 not drawn again.)
+        dock.fetch(_tr("まわりの記録の取得"), lambda b: b.read_around(image_id), done, failed, changed=lambda said: said is not None)
 
     def _refresh_imported(self, expand: bool = True) -> None:
         """What is recorded (and recorded as wrong) on the image; `expand`: and which rows that makes 取り込み済み (誤) too."""
@@ -779,6 +782,7 @@ class AiResultsDock(PluginDock):
             read += [(source, r, (layer, fid)) for r, fid in found_here if r.score is None or r.score >= least]
         self.rows = [(source, r) for source, r, _w in read]
         self.local_rows = {row: where for row, (_s, _r, where) in enumerate(read) if isinstance(where, tuple)}
+        self._places = {}
         # Recorded or rejected (by the AI columns of the records and areas) before the order: the decided go last.
         self._expand_states()
         if self.order.currentData() == ORDERS[0]:
@@ -845,6 +849,18 @@ class AiResultsDock(PluginDock):
             return False
         return any(d.isVisible() for d in siblings)
 
+    def _place(self, r: AiResult):
+        """
+        place_of(r), worked out once for each result read: a polygon's is
+        measured in a projection of its own (a few ms each, for every row at
+        each look at the list; 2026-12-15, the screen stopped meanwhile).
+        """
+        kept = self._places.get(id(r))
+        if kept is None or kept[0] is not r:
+            kept = (r, place_of(r))
+            self._places[id(r)] = kept
+        return kept[1]
+
     def _match(self) -> None:
         """What the rows not recorded yet continue (the things of the images before and after), shown in the 継続 column."""
         self.continued = {}
@@ -870,7 +886,7 @@ class AiResultsDock(PluginDock):
             rules = rules_of.setdefault(id(source), rules_for(source, self.context.config))
             if not rules.on:
                 continue
-            place = place_of(r)
+            place = self._place(r)
             if place is None:
                 continue
             entry = import_entry(r, source, place[0], place[1], place[2], place[3])
@@ -1073,7 +1089,7 @@ class AiResultsDock(PluginDock):
                 # Recorded as wrong (誤検出): not recorded as a thing too (delete its 誤検出 to take that back).
                 wrong += 1
                 continue
-            place = place_of(r)
+            place = self._place(r)
             if place is None:
                 skipped += 1
                 continue
@@ -1084,7 +1100,7 @@ class AiResultsDock(PluginDock):
                 if own is None:
                     own = self._own_placements(book, image_id)
                 came = self.as_read.get(r.tag)
-                at = place_of(came) if came is not None else place
+                at = self._place(came) if came is not None else place
                 found = pixel_in(own, at[0], at[1]) if own and at else None
                 entry.pixel = found
             if entry.confidence and entry.confidence not in levels:
@@ -1153,7 +1169,7 @@ class AiResultsDock(PluginDock):
             self._render_building(row)
             if r.tag in self.building_at or r.tag in self._building_asked or any(t == r.tag for t, _x, _y in wanted):
                 continue
-            place = place_of(r)
+            place = self._place(r)
             if place is None:
                 self.building_at[r.tag] = None
                 continue

@@ -33,6 +33,7 @@ class ViewPart:
         self._show_footprints()
         book = self.book
         image = book.current if book else None
+        self._drawn_images = self.images_drawn()
         # The images.
         self.image_select.blockSignals(True)
         self.image_select.clear()

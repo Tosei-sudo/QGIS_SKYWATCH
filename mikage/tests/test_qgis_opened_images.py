@@ -227,3 +227,77 @@ def test_the_dialog_ticks_the_files_of_last_time_and_says_what_is_gone(tmp_path)
     assert d.files.isHidden() and not d.open_button.isEnabled()
     d.catalog_button.click()
     assert d.answer == open_again_dialog.FROM_CATALOG
+
+
+def _counting_renders(obs, monkeypatch) -> list:
+    renders: list = []
+    render = obs.render
+
+    def counted(*a, **k):
+        renders.append(obs.book.current.name if obs.book is not None and obs.book.current is not None else None)
+        return render(*a, **k)
+
+    monkeypatch.setattr(obs, "render", counted)
+    return renders
+
+
+def test_an_image_opened_with_the_one_before_closed_draws_the_obs_dock_once(plugin, monkeypatch):
+    """
+    2026-12-15, tsudo 「最近カクカクするのが増えた」: with 「前の画像を閉じる」 on (the default since 12-02),
+    観測記録 drew its list and marks again when the image's layer was added and again when the one before
+    was removed (60–70 ms each with 300 records around). Now once, the new image chosen.
+    """
+    import qgis.utils
+
+    p, iface, folder, fake, _ = plugin
+    monkeypatch.setattr(qgis.utils, "iface", iface)
+    dock, obs = p.api.image_catalog, p.api.observation_dock
+    assert dock.close_previous.isChecked()
+    searched(dock)
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
+    layers = {}
+    for image_id, scene in (("D", "Scene_D"), ("E", "Scene_E")):
+        (folder / "2026" / scene / "PAN").mkdir(parents=True, exist_ok=True)
+        geotiff(folder / "2026" / scene / "PAN" / "a_P.tif")
+        record = record_of({"attributes": {"IMG_ID": image_id, "SENSOR": "S1", "PATH": f"\\\\nas\\images\\2026\\{scene.lower()}"}},
+                           dock._shown_catalog.fields)
+        renders = _counting_renders(obs, monkeypatch)
+        [layer] = dock.open_records([record])
+        layers[image_id] = layer.id()
+        assert wait_for(lambda: obs.book is not None and obs.book.current is not None and layers[image_id] in obs.book.current.layer_ids)
+        if image_id == "E":
+            # D closed, E open: the dock drawn once for it (not for D gone and E not there yet).
+            assert layers["D"] not in QgsProject.instance().mapLayers()
+            assert len(renders) == 1, renders
+            assert [tuple(i.layer_ids) for i in obs.book.images] == [(layers["E"],)]
+
+
+def test_a_layer_that_is_not_an_image_does_not_draw_the_obs_dock_again(plugin, monkeypatch):
+    """A layer added or removed that leaves the dock's images as they are (an AI result's, a scratch layer): not drawn again."""
+    import qgis.utils
+    from qgis.core import QgsVectorLayer
+
+    p, iface, folder, fake, _ = plugin
+    monkeypatch.setattr(qgis.utils, "iface", iface)
+    dock, obs = p.api.image_catalog, p.api.observation_dock
+    searched(dock)
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
+    [image] = dock.open_records([r for r in dock.model.records if r.id == "A"])
+    assert wait_for(lambda: obs.book is not None and obs.book.current is not None and image.id() in obs.book.current.layer_ids)
+    renders = _counting_renders(obs, monkeypatch)
+    other = QgsVectorLayer("Point?crs=EPSG:4326", "メモ", "memory")
+    QgsProject.instance().addMapLayer(other, False)
+    QgsProject.instance().removeMapLayer(other.id())
+    assert renders == []
+    # An image added: drawn again (it is listed).
+    (folder / "2026" / "Scene_F" / "PAN").mkdir(parents=True, exist_ok=True)
+    geotiff(folder / "2026" / "Scene_F" / "PAN" / "a_P.tif")
+    from qgis.core import QgsRasterLayer
+    raster = QgsRasterLayer(str(folder / "2026" / "Scene_F" / "PAN" / "a_P.tif"), "F")
+    raster.setCustomProperty(IMAGE_ID, "F")
+    images = len(obs.book.images)
+    QgsProject.instance().addMapLayer(raster)
+    assert len(obs.book.images) == images + 1
+    assert renders
