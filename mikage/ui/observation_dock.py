@@ -84,6 +84,11 @@ from .obs_dock.ownership import OwnershipPart
 from .obs_dock.common import POINT_CHOICES, FlowStrip, _Saved
 
 
+def read_something(said: Optional[str]) -> bool:
+    """book.read_around's result: whether records were read (None: read before, nothing done)."""
+    return said is not None
+
+
 class ObservationDock(
         AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
@@ -183,6 +188,9 @@ class ObservationDock(
         self._after_read: dict[int, list] = {}
         #: Whether the dock shows only its note (no image chosen, or no store): None before the first render.
         self._idle: Optional[bool] = None
+        #: The images as last drawn (images_drawn), and whether a layer was chosen while layers changed together (obs_dock/images.py).
+        self._drawn_images: Optional[tuple] = None
+        self._chosen_while_held = False
         #: The settings the satellite names were asked for (_read_satellite_choices).
         self._satellites_asked = None
         self.said.connect(self._show_status)
@@ -1374,7 +1382,7 @@ class ObservationDock(
 
     def do(self, description: str, work: Callable[[ObservationBook], Any], after: Optional[Callable[[Any], None]] = None,
            watch: bool = False, failed: Optional[Callable[[str], None]] = None, read: bool = False,
-           ended: Optional[Callable[[Optional[str]], None]] = None) -> Any:
+           ended: Optional[Callable[[Optional[str]], None]] = None, changed: Optional[Callable[[Any], bool]] = None) -> Any:
         """
         Runs what changes the book: at once for the local store (its result
         returned), else in a task, one after another (None returned; `after`
@@ -1384,6 +1392,9 @@ class ObservationDock(
         the reads still waiting, in its own order (a slow server: a record
         confirmed does not wait behind them, 2026-11-28). `ended`: told once
         it is over (None, or why it failed), whatever book is recorded on then.
+        `changed`: whether a result changed the book (else the dock is not
+        drawn again after it: the records around an image asked twice, read
+        once; 2026-12-15, about 70 ms of a stopped screen each with 300 records).
         """
         book, s = self.book, self.store_set
         if book is None or s is None:
@@ -1399,7 +1410,7 @@ class ObservationDock(
                 after(result)
             self.render()
             return result.result if isinstance(result, _Saved) else result
-        item = (description, work, after, book, failed, read, ended)
+        item = (description, work, after, book, failed, read, ended, changed)
         if read:
             self._queue.append(item)
         else:
@@ -1411,7 +1422,7 @@ class ObservationDock(
     def _next(self) -> None:
         if self._running or not self._queue:
             return
-        description, work, after, book, failed, _read, ended = self._queue.pop(0)
+        description, work, after, book, failed, _read, ended, changed = self._queue.pop(0)
         self._running = True
 
         def finish(result=None, message: Optional[str] = None) -> None:
@@ -1424,7 +1435,7 @@ class ObservationDock(
                     failed(message)
             elif book is self.book and after is not None:
                 after(result)
-            if book is self.book:
+            if book is self.book and (message is not None or changed is None or changed(result)):
                 self.render()
             self._next()
 
@@ -1552,19 +1563,21 @@ class ObservationDock(
             finally:
                 reading.discard(key)
 
-        self.do(self.tr("まわりの記録の取得"), work, failed=lambda _m: reading.discard(key), read=True)
+        # (book.read_around says nothing, None, when the records were read already.)
+        self.do(self.tr("まわりの記録の取得"), work, failed=lambda _m: reading.discard(key), read=True, changed=read_something)
 
     def fetch(self, description: str, work: Callable[[ObservationBook], Any], then: Callable[[Any], None],
-              failed: Optional[Callable[[str], None]] = None) -> None:
+              failed: Optional[Callable[[str], None]] = None, changed: Optional[Callable[[Any], bool]] = None) -> None:
         """
         Reads what a feature needs of the records (`work(book)`: book.fetch and the like, scope.py) and
         gives it to `then`: at once for the local store, else in a task (`failed` gets the reason when it fails).
+        `changed`: as do's.
         """
         if self.book is None:
             if failed is not None:
                 failed(self.tr("観測記録の保存先なし"))
             return
-        self.do(description, work, after=then, failed=failed, read=True)
+        self.do(description, work, after=then, failed=failed, read=True, changed=changed)
 
     def with_records(self, ids: Sequence[str], then: Callable[[], Any]) -> bool:
         """

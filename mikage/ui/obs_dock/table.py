@@ -59,37 +59,12 @@ class TablePart:
         if r >= self.table.rowCount():
             self.table.insertRow(r)
         self._rows_filled = r + 1
+        # Each cell a copy of the row's look made once (2026-12-15, tsudo 「最近カクカクするのが増えた」): a font and colours
+        # set on every cell were half the time of a list of 300 records drawn again (~12 ms of ~25).
+        look = self._row_look(style, reported, sending, waiting)
         for i, c in enumerate(cells):
-            item = QTableWidgetItem("" if c is None else str(c))
-            if style == "deleted":
-                font = item.font()
-                font.setStrikeOut(True)
-                item.setFont(font)
-                item.setForeground(QColor("#888888"))
-            elif style == "ghost":
-                item.setForeground(QColor("#555555"))
-                font = item.font()
-                font.setItalic(True)
-                item.setFont(font)
-            elif style == "area":
-                item.setForeground(QColor("#0f766e"))
-            elif style == "unseen":
-                # 不可 (a record, a thing in a 不可範囲, the area): grey.
-                item.setForeground(QColor(UNSEEN_COLOR))
-            if reported and style != "deleted":
-                item.setBackground(QColor(REPORTED_ROW))
-                item.setForeground(QColor("#1f2937"))
-                item.setToolTip(self.tr("通報済み"))
-            if sending:
-                # Confirmed and listed at once, the server not answered yet (a slow server: sent behind the screen).
-                item.setBackground(QColor(SENDING_ROW))
-                item.setForeground(QColor("#075985"))
-                item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま記録を継続可能）"))
-            elif waiting:
-                # Not the local store: saved offline, on its way to this store's server.
-                item.setBackground(QColor(WAITING_ROW))
-                item.setForeground(QColor("#1e3a8a"))
-                item.setToolTip(self.tr("送信待ち（未送信）"))
+            item = look.clone()
+            item.setText("" if c is None else str(c))
             self.table.setItem(r, i, item)
         if buttons:
             self.row_buttons.set_row(r, buttons)
@@ -98,6 +73,45 @@ class TablePart:
         self._row_keys.append(key)
         if selected:
             self.table.selectRow(r)
+
+    def _row_look(self, style: str, reported: bool, sending: bool, waiting: bool) -> QTableWidgetItem:
+        """A cell of a row of this look (its font, colours and tip), made once and copied for each cell."""
+        looks = self.__dict__.setdefault("_row_looks", {})
+        key = (style, reported and style != "deleted", sending, waiting and not sending)
+        item = looks.get(key)
+        if item is not None:
+            return item
+        item = looks[key] = QTableWidgetItem()
+        if style == "deleted":
+            font = item.font()
+            font.setStrikeOut(True)
+            item.setFont(font)
+            item.setForeground(QColor("#888888"))
+        elif style == "ghost":
+            item.setForeground(QColor("#555555"))
+            font = item.font()
+            font.setItalic(True)
+            item.setFont(font)
+        elif style == "area":
+            item.setForeground(QColor("#0f766e"))
+        elif style == "unseen":
+            # 不可 (a record, a thing in a 不可範囲, the area): grey.
+            item.setForeground(QColor(UNSEEN_COLOR))
+        if key[1]:
+            item.setBackground(QColor(REPORTED_ROW))
+            item.setForeground(QColor("#1f2937"))
+            item.setToolTip(self.tr("通報済み"))
+        if sending:
+            # Confirmed and listed at once, the server not answered yet (a slow server: sent behind the screen).
+            item.setBackground(QColor(SENDING_ROW))
+            item.setForeground(QColor("#075985"))
+            item.setToolTip(self.tr("送信中（サーバーの返事待ち。そのまま記録を継続可能）"))
+        elif waiting:
+            # Not the local store: saved offline, on its way to this store's server.
+            item.setBackground(QColor(WAITING_ROW))
+            item.setForeground(QColor("#1e3a8a"))
+            item.setToolTip(self.tr("送信待ち（未送信）"))
+        return item
 
     def _chosen_rows(self) -> tuple[set[str], str]:
         """What the rows chosen now stand for, and the current row (where the keyboard and Shift + click go on from)."""

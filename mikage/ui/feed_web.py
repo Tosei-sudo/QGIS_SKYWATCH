@@ -37,7 +37,7 @@ from ..core.feed_areas import NAMES, choices, gone, interest_choices, interest_s
 from ..core.interests import section_lines
 from ..core.named_areas import read_shapes
 from ..core.named_areas import section_lines as org_section_lines
-from ..qgis_io import settings
+from ..qgis_io import layer_changes, settings
 from ..qgis_io.area_lists_io import union_rings
 from ..qgis_io.catalog_io import (
     Cancelled, add_or_choose, close_layers, footprint, layer_area, layers_extent, listed_record, mark_scene, open_joined, open_located,
@@ -431,10 +431,10 @@ class FeedWeb:
         located, files = extra.get("located"), extra.get("files")
         close_previous = bool(extra.get("closePrevious"))
         if located is not None:
-            return self.main.call(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous),
+            return self.main.call(lambda: self._together(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous)),
                                   late={"message": "MIKAGE で開いているところ"})
         scenes = self._scenes([(catalog, record)])
-        return self.main.call(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous),
+        return self.main.call(lambda: self._together(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous)),
                               late={"message": "MIKAGE で開いているところ（フォルダの選択などは QGIS で）"})
 
     def _scenes(self, pairs: list) -> dict:
@@ -457,6 +457,12 @@ class FeedWeb:
     def _problems(self, problems: list) -> None:
         if problems:
             self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
+
+    @staticmethod
+    def _together(work: Callable[[], Any]) -> Any:
+        """The images opened and those before closed as one change of layers (観測記録 follows once: qgis_io/layer_changes.py)."""
+        with layer_changes.together():
+            return work()
 
     def open_images(self, pairs: list, scenes: dict) -> list:
         """The images opened as raster layers (a scene of a joined image: the joined image), those without files listed in 観測記録."""

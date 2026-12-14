@@ -8,6 +8,7 @@ ai_shift_io) has a QGIS geometry in place of its Esri one.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, Callable, Optional, Sequence
 
 from qgis.core import (
@@ -82,7 +83,18 @@ def family_of(results: Sequence[AiResult]) -> str:
 
 
 def _local_crs(point: QgsPointXY) -> QgsCoordinateReferenceSystem:
-    return QgsCoordinateReferenceSystem.fromProj(f"+proj=aeqd +lat_0={point.y()} +lon_0={point.x()} +datum=WGS84 +units=m +no_defs")
+    """
+    An equidistant projection centred near the point (to 0.1°): made from its
+    PROJ text, a CRS took ~4 ms, once per result listed (2026-12-15, tsudo
+    「最近カクカクするのが増えた」). Within 0.1° of the centre, lengths of a few
+    km are off by less than a millionth.
+    """
+    return _aeqd(round(point.y(), 1), round(point.x(), 1))
+
+
+@lru_cache(maxsize=256)
+def _aeqd(lat: float, lon: float) -> QgsCoordinateReferenceSystem:
+    return QgsCoordinateReferenceSystem.fromProj(f"+proj=aeqd +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m +no_defs")
 
 
 def place_of(result: AiResult) -> Optional[tuple[float, float, Optional[float], Optional[float]]]:
