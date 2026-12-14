@@ -113,6 +113,18 @@ def set_stop_after_done(on: bool) -> None:
     set_pref("observations/stopAfterDone", "1" if on else "0")
 
 
+def list_in_view() -> bool:
+    """
+    「一覧は地図の表示範囲の記録だけ」 (観測記録 ▸ 管理 ▸ 設定; tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法が
+    あってもいいかも」「動作設定は、設定の中にオプトアウトで入れるのがいいかな？」): on unless turned off.
+    """
+    return pref("observations/listInView") != "0"
+
+
+def set_list_in_view(on: bool) -> None:
+    set_pref("observations/listInView", "1" if on else "0")
+
+
 def form_backup() -> Optional[dict]:
     """
     The form being typed, kept every few seconds (tsudo 2026-12-05: QGIS closed half way): what it said, its

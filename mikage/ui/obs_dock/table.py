@@ -144,6 +144,9 @@ class TablePart:
         record opened from its mark on the map is the one chosen in the list
         too (操作性点検 4, tsudo 2026-11-23: the form opened, no row chosen).
         """
+        if key and key not in self._row_keys:
+            # The list keeping to the map's view not following it yet (in_view.py): it does now.
+            self._view_flush()
         if not key or key not in self._row_keys:
             return
         r = self._row_keys.index(key)

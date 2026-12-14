@@ -1004,6 +1004,7 @@ def test_a_record_clicked_stays_chosen_after_the_read_in_a_task(plugin, tmp_path
 
 def test_the_rows_chosen_and_the_scroll_stay_while_the_same_list_is_shown_again(plugin):
     p, iface, dock, layers, _ = plugin
+    dock.in_view_check.setChecked(False)  # the whole image (「あ」 is west of the map's view)
     book = dock.book
     dock.resize(500, 700)
     for i in range(60):
@@ -1397,6 +1398,7 @@ def test_the_record_chosen_in_the_list_opens_below_the_list(plugin):
 
 def test_the_lists_are_filtered_by_a_top_class(plugin):
     p, iface, dock, layers, _ = plugin
+    dock.in_view_check.setChecked(False)  # the whole image (みずほ is east of the map's view)
     dock.set_active(True)
     for name, kind, lon in (("あおば", ["船舶", "護衛艦"], 139.7), ("はやて", ["航空機"], 139.8), ("みずほ", ["船舶"], 139.9)):
         dock.map_clicked(lon, 35.6, None)
@@ -1541,6 +1543,99 @@ def test_several_rows_chosen_carry_or_lose_just_those(plugin):
     dock.carry_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", False), ("C", True), ("D", True)]
     assert not dock.carry_all_button.isVisibleTo(dock)
+
+
+def test_the_list_keeps_to_the_maps_view(plugin):
+    """
+    「一覧は地図の表示範囲の記録だけ」 (tsudo 2026-12-15, on unless turned off in 管理 ▸ 設定): the list shows what the
+    map shows and follows it once still; the form's record and the rows chosen stay; 「すべて継続」「すべて消失」 read
+    「範囲内を継続」「範囲内を消失」 and record only the things in view (the card's 「範囲内だけ」).
+    """
+    from qgis.core import QgsRectangle
+    from qgis.PyQt.QtCore import QItemSelectionModel
+
+    from mikage.qgis_io.prefs import observations as obs_prefs
+
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    canvas = iface.canvas
+    assert dock.in_view_check.isChecked() and obs_prefs.list_in_view()
+    dock.set_active(True)
+    for name, lon in (("A", 139.62), ("B", 139.64), ("C", 139.76), ("D", 139.78)):
+        dock.map_clicked(lon, 35.60, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
+        dock.submit()
+    dock.set_active(False)
+
+    def names() -> list[str]:
+        return sorted(o.object_name for r in dock._row_records for o in r)
+
+    def look(west: float, east: float) -> None:
+        canvas.setExtent(QgsRectangle(west, 35.55, east, 35.65))
+        assert dock._view_timer.isActive()  # follows once the map is still
+        dock._view_settled()
+
+    assert names() == ["A", "B", "C", "D"] and dock.count_label.text() == "この画像 4 件"
+    look(139.60, 139.68)
+    assert names() == ["A", "B"] and dock.count_label.text() == "表示範囲 2 / この画像 4 件"
+    assert "表示範囲" in dock.count_label.toolTip()
+    # A move that shows the same records does not show the list anew.
+    shown = []
+    real = dock.render
+    dock.render = lambda: (shown.append(1), real())[1]
+    try:
+        look(139.605, 139.685)
+        assert not shown
+        look(139.70, 139.80)
+        assert shown and names() == ["C", "D"]
+    finally:
+        dock.render = real
+    # Nothing in view: said so, with the image's count.
+    look(139.90, 139.95)
+    assert dock.table.rowCount() == 1 and dock.table.item(0, 0).text().startswith("表示範囲に記録なし（この画像 4 件）")
+    # The rows chosen stay out of view (Ctrl + click, then the map moved).
+    look(139.60, 139.80)
+    a = next(o for o in book.here() if o.object_name == "A")
+    c = next(o for o in book.here() if o.object_name == "C")
+    dock.table.clearSelection()
+    model, last = dock.table.model(), dock.table.columnCount() - 1
+    for key in (f"o:{a.id}", f"o:{c.id}"):
+        r = dock._row_keys.index(key)
+        dock.table.selectionModel().select(model.index(r, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+    look(139.75, 139.80)
+    assert names() == ["A", "C", "D"] and {r.row() for r in dock.table.selectionModel().selectedRows()} == {
+        dock._row_keys.index(f"o:{a.id}"), dock._row_keys.index(f"o:{c.id}")}
+    dock.table.clearSelection()
+    # The record open in the form stays too.
+    dock.open_record(a)
+    look(139.75, 139.80)
+    assert "A" in names() and "B" not in names()
+    dock.close_form()
+
+    # The image after: the things carried over in view only, and 「範囲内を継続」 records just those.
+    dock.step(1)
+    look(139.60, 139.68)
+    assert dock.carry_label.text() == "前後の画像のモノ 2 件（範囲外 2 件）"
+    assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("範囲内を継続", "範囲内を消失")
+    assert "地図の表示範囲にある" in dock.carry_all_button.toolTip()
+    dock.carry_all()
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True)]
+    # Panned to the rest: 「すべて」 again (all that is left is in view), and the list shows the image's records in view.
+    look(139.70, 139.80)
+    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像のモノ 2 件")
+    assert dock.count_label.text() == "表示範囲 0 / この画像 2 件"
+    dock.absent_all()
+    assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True), ("C", False), ("D", False)]
+
+    # Turned off: the whole image, kept for next time; the map's moves leave the list alone.
+    dock.in_view_check.setChecked(False)
+    assert not obs_prefs.list_in_view()
+    assert names() == ["A", "B", "C", "D"] and dock.count_label.text() == "この画像 4 件"
+    canvas.setExtent(QgsRectangle(139.60, 35.55, 139.68, 35.65))
+    assert not dock._view_timer.isActive()
+    dock.in_view_check.setChecked(True)
+    assert obs_prefs.list_in_view() and names() == ["A", "B"]
 
 
 def test_others_records_are_read_quietly(plugin, tmp_path):

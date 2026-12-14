@@ -175,6 +175,19 @@ class ImagesPart:
             self._lineup_layers -= lined
             self.do(self.tr("継続の記録の画素位置"), lambda b, image_id=image.id: b.follow_lineup(image_id))
 
+    def _pyramid_switching(self, layer_ids) -> None:
+        """
+        Layers about to read their image without (or again with) its pyramid
+        (壊れたピラミッド, qgis_io/overview_repair.py): their files let go of
+        (Windows cannot replace a broken .ovr still open).
+        """
+        self._image_gaps.let_go(list(layer_ids))
+
+    def _pyramid_switched(self, layer_ids) -> None:
+        """Layers now reading their image another way: 画像の欠け read again on it (a broken pyramid read as no data)."""
+        if self.book is not None:
+            QTimer.singleShot(0, self.render)
+
     def _image_closing(self, layer_ids) -> None:
         """
         Layers about to go (the layer removed, 「前の画像を閉じる」, a new project): the image of a form with something

@@ -820,6 +820,11 @@ class CopyQueue:
             if switched and pyramids is not None:
                 # Its pyramids, from the copy (put beside the image on the share too where they would have gone).
                 overviews_io.queue.request(switched, pyramids, bar)
+            elif switched:
+                # The copy's pyramid checked all the same (a broken .ovr came with it: overview_repair).
+                from .overview_repair import repair
+
+                repair.request(switched, overviews_io.current, bar)
             elif path and pyramids is not None and not switched:
                 # Not copied (or no layer reads it any more): its pyramids from the share, as without localCopy.
                 layers = [layer for layer in QgsProject.instance().mapLayers().values()

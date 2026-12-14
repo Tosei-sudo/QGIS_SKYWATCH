@@ -17,12 +17,19 @@ variables as `%TEMP%`, `%LOCALAPPDATA%` (expand_folder).
                   "location": "cache",                   // "auto" (default): beside the image when it can be written; "temp"
                   "tempFolder": "%TEMP%/MIKAGE",         // "" (default): the system's temporary folder (location "temp")
                   "scope": "catalog",                    // "all" (default): every local image added to QGIS
-                  "threads": 2}                          // 0 (default): half the PC's cores
+                  "threads": 2,                          // 0 (default): half the PC's cores
+                  "check": false}                        // true (default): check pyramids already there
 
 Omitted, overviews are built with the defaults below. The levels are made
 by GDAL's own gdaladdo in a process of its own, at a lower priority and on
 `threads` cores, so QGIS keeps drawing the map smoothly meanwhile
 (qgis_io/overviews_io.py).
+
+An image's pyramid already there (an .ovr, or the levels inside a GeoTIFF)
+is checked against the image when it is added (`check`, on by default even
+with `"overviews": false`): one broken (cut off, of no data or of another
+image) is not used, and is built again when it can be (tsudo 2026-12-13
+「自動で直す」, qgis_io/overview_repair.py).
 """
 from __future__ import annotations
 
@@ -63,6 +70,8 @@ class OverviewOptions:
     threads: int = 0
     #: Where the .ovr go with `location` "temp" ("" for the system's temporary folder).
     temp_folder: str = ""
+    #: Whether a pyramid already there is checked against the image (and, broken, not used and built again).
+    check: bool = True
 
 
 DEFAULT_OVERVIEWS = OverviewOptions()
@@ -71,6 +80,7 @@ DEFAULT_OVERVIEWS = OverviewOptions()
 def overviews_of(value: Any, problems: list[str]) -> OverviewOptions:
     """The `overviews` entry (true / false / an object); the defaults with the reason in `problems` for what cannot be read."""
     if isinstance(value, bool):
+        # `false` turns building off; pyramids already there are still checked (`check`).
         return OverviewOptions(enabled=value)
     if not isinstance(value, dict):
         problems.append("overviews は true・false かオブジェクトで指定")
@@ -135,7 +145,13 @@ def overviews_of(value: Any, problems: list[str]) -> OverviewOptions:
             temp_folder = value["tempFolder"].strip()
         else:
             problems.append("overviews.tempFolder はフォルダのパス（文字列）で指定")
-    return OverviewOptions(enabled, resampling, min_size, compress, cache_folder, location, scope, threads, temp_folder)
+    check = DEFAULT_OVERVIEWS.check
+    if "check" in value:
+        if isinstance(value["check"], bool):
+            check = value["check"]
+        else:
+            problems.append("overviews.check は true か false で指定")
+    return OverviewOptions(enabled, resampling, min_size, compress, cache_folder, location, scope, threads, temp_folder, check)
 
 
 #: The folder under the system's temporary folder where `location` "temp" puts the .ovr.

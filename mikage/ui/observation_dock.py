@@ -39,6 +39,7 @@ from ..qgis_io.users_io import recorder_keeper_of
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.image_gaps import ImageGaps
+from ..qgis_io.overview_repair import repair as pyramid_repair
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
 from ..qgis_io.tasks import error_text, run_task
@@ -65,6 +66,7 @@ from .obs_tool import ObservationTool
 from .row_buttons import RowButtons
 from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
+from .obs_dock.in_view import InViewPart
 from .obs_dock.lineup import LineupPart
 from .obs_dock.modes import ModesPart
 from .obs_dock.map_input import MapInputPart
@@ -91,7 +93,7 @@ def read_something(said: Optional[str]) -> bool:
 
 class ObservationDock(
         AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
-        DraftsPart, ViewPart, OverlayPart, OwnershipPart, PluginDock):
+        DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -209,6 +211,10 @@ class ObservationDock(
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
         self.tool.deactivated.connect(self._tool_gone)
+        # 「一覧は地図の表示範囲の記録だけ」 (obs_dock/in_view.py): the list follows the map once it is still.
+        self._view_timer = QTimer(self)
+        self._view_timer.setSingleShot(True)
+        self._view_timer.timeout.connect(self._view_settled)
         self.canvas.extentsChanged.connect(self._extent_changed)
         project = QgsProject.instance()
         project.layersAdded.connect(self._layers_changed)
@@ -240,6 +246,9 @@ class ObservationDock(
         self._lineup_timer.setSingleShot(True)
         self._lineup_timer.timeout.connect(self.follow_lineups)
         shift_io.signals().moved.connect(self._image_lined_up)
+        # A broken pyramid (qgis_io/overview_repair.py): its layers read the image without it, then with a new one.
+        pyramid_repair.switching.connect(self._pyramid_switching)
+        pyramid_repair.switched.connect(self._pyramid_switched)
         # 画像の欠け (core/obs/gaps.py): the open images' gaps, read in a task (the image read now; the places last asked).
         self._image_gaps = ImageGaps()
         self._gaps_reading: Optional[str] = None
@@ -483,6 +492,8 @@ class ObservationDock(
         # What was there before: carried over or gone, all at once (those in a 不可範囲 on a line of their own).
         row = QHBoxLayout()
         self.carry_label = QLabel()
+        # Its notes (「（範囲外 2 件）」「・選択 2 件」「（画像の欠けの…）」) wrap rather than widen a narrow dock.
+        self.carry_label.setWordWrap(True)
         self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"),
                                              self.carry_all)
         emphasize(self.carry_all_button, LIGHT)
@@ -1040,6 +1051,15 @@ class ObservationDock(
         self.observer_input.setToolTip(tr("記録に付ける名前。既定は Windows のユーザー名。空欄にするとユーザー名に戻る"))
         self.observer_input.editingFinished.connect(self._observer_typed)
         sf.addRow(tr("記録者"), self.observer_input)
+        # Opt-out (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があってもいいかも」「設定の中にオプトアウトで」).
+        self.in_view_check = QCheckBox(tr("一覧は地図の表示範囲の記録だけ"))
+        self.in_view_check.setToolTip(tr("オン（最初）のとき、「記録」タブの一覧は地図に見えている範囲の記録・前後の画像のモノ・不可範囲だけを表示し、"
+                                         "地図を動かすと追従。フォームで開いている記録と選んだ行は範囲の外でも残る。\n"
+                                         "前後の画像のモノが範囲の外にあるときは「範囲内を継続」「範囲内を消失」になり、範囲内のモノだけを記録。\n"
+                                         "オフのとき、画像全体を表示（PC ごとに記憶）"))
+        self.in_view_check.setChecked(obs_prefs.list_in_view())
+        self.in_view_check.toggled.connect(self.set_list_in_view)
+        sf.addRow(self.in_view_check)
         # Opt-in (tsudo 2026-12-02: 次の観測記録を作るとき、モノの引き継ぎ…をオプトインにしたい): a new record starts empty.
         self.carry_check = QCheckBox(tr("新規の記録は前回の値から始める"))
         self.carry_check.setToolTip(tr("オンのとき、新規の記録は前回記録した種別・活動・確度から始まる（同じ種類を続けて記録するとき）。\n"
@@ -1734,12 +1754,15 @@ class ObservationDock(
                              (self.context.configChanged, self.reset_stores), (self.context.configChanged, self.assignment_bar.reset),
                              (self.context.configChanged, self.review_bar.reset),
                              (self.context.configChanged, self.reference_line.reset),
-                             (shift_io.signals().moved, self._image_lined_up)):
+                             (shift_io.signals().moved, self._image_lined_up),
+                             (pyramid_repair.switching, self._pyramid_switching),
+                             (pyramid_repair.switched, self._pyramid_switched)):
             try:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
         self._lineup_timer.stop()
+        self._view_timer.stop()
         self.footprints.close()
         if self._alerts is not None:
             try:
