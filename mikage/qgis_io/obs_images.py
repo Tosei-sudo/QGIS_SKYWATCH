@@ -130,15 +130,17 @@ def image_path(layer: QgsMapLayer) -> str:
 
 def _original(path: str) -> str:
     """
-    An image read from its copy on this PC (手元にコピーして見る, localCopy):
-    the image on the share, as records and the history know it (the copy is
-    read for everything else: its metadata, its pixels).
+    An image read from its copy on this PC (手元にコピーして見る, localCopy),
+    or through a pyramid built on this PC (a VRT of it: overview_repair):
+    the image itself, as records and the history know it (the copy is read
+    for everything else: its metadata, its pixels).
     """
     if not path:
         return path
     from .local_copy_io import original_of
+    from .overview_repair import local_original
 
-    return original_of(path) or path
+    return original_of(path) or local_original(path) or path
 
 
 def file_name(layer: QgsMapLayer) -> str:
@@ -172,6 +174,11 @@ def gdal_metadata(layer: QgsRasterLayer, domain: str = "") -> dict[str, str]:
     # The image's own file (not the VRT of an image moved by 位置ずらし).
     parts = QgsProviderRegistry.instance().decodeUri("gdal", _own_source(layer))
     path = source_of(layer) or parts.get("path")
+    if path:
+        # Read through a pyramid built on this PC (a VRT of it, which holds only some of its metadata): the image's own.
+        from .overview_repair import local_original
+
+        path = local_original(path) or path
     if not path or re.match(r"^/vsicurl/", path):
         # Not opened again over the network: the provider's own metadata then.
         return {}

@@ -23,8 +23,10 @@ from mikage.core.overviews import OverviewOptions  # noqa: E402
 from mikage.qgis_io import overview_check, overviews_io  # noqa: E402
 from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
 from mikage.qgis_io.overview_check import BESIDE, ELSEWHERE, INSIDE, NONE, OTHER  # noqa: E402
+from mikage.qgis_io import local_copy_io, obs_images  # noqa: E402
 from mikage.qgis_io.overview_repair import (  # noqa: E402
-    BUILDING_OFF, INSIDE_FILE, IN_USE, NO_PYRAMID, PROPERTY, READ_ONLY, layers_of, repair, stretch_from, without_pyramid,
+    BUILDING_OFF, INSIDE_FILE, IN_USE, LOCAL_IN_USE, NO_PYRAMID, PROPERTY, READ_ONLY, layers_of, reads_local, repair,
+    stretch_from, without_pyramid,
 )
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_overviews import in_fresh_gdal  # noqa: E402
@@ -144,6 +146,11 @@ def no_cache(monkeypatch):
     monkeypatch.setattr(overviews_io, "cache_folder", lambda: None)
 
 
+def opts(tmp_path, **kw):
+    """`overviews` with the test's own temporary folder (the pyramids built on this PC go there without a cache folder)."""
+    return OverviewOptions(temp_folder=str(tmp_path / "temp"), **kw)
+
+
 def add(path, name="img"):
     layer = QgsRasterLayer(path, name, "gdal")
     assert layer.isValid()
@@ -176,12 +183,12 @@ def test_good_pyramids_pass(tmp_path, how):
 @pytest.mark.parametrize("kind, where, says", [
     ("cut", BESIDE, "読めない"),
     ("empty", BESIDE, "GDAL が読めない"),
-    ("nodata", BESIDE, "値が画像と合わない"),
-    ("constant", BESIDE, "値が画像と合わない"),
+    ("nodata", BESIDE, "すべて 0"),
+    ("constant", BESIDE, "すべて 1"),
     ("other-size", BESIDE, "大きさ"),
     ("other-image", BESIDE, "値が画像と合わない"),
     ("half-image", BESIDE, "値が画像と合わない"),
-    ("inside", INSIDE, "値が画像と合わない"),
+    ("inside", INSIDE, "すべて 0"),
 ])
 def test_broken_pyramids_are_found(tmp_path, kind, where, says):
     v = overview_check.check(broken(tmp_path, kind))
@@ -195,6 +202,34 @@ def test_the_check_reads_little(tmp_path):
     overview_check.check(path)
     v = overview_check.check(path)
     assert v.ok and v.ms < 300, v
+
+
+@pytest.mark.parametrize("nodata", [None, 0])
+def test_zeros_on_a_dark_image(tmp_path, nodata):
+    """tsudo 2026-12-15: 「すべてが0のオーバービュー…ノーデータじゃなくて0が入ってる」: a dark image's 0s lie within its pixels' values."""
+    path = str(tmp_path / "dark.tif")
+    ds = gdal.GetDriverByName("GTiff").Create(path, 2000, 1500, 1, gdal.GDT_Byte, ["TILED=YES"])
+    if nodata is not None:
+        ds.GetRasterBand(1).SetNoDataValue(nodata)
+    ds.GetRasterBand(1).WriteArray(np.clip(np.random.default_rng(2).normal(8, 5, (1500, 2000)), 0, 255).astype(np.uint8))
+    ds = None
+    ovr(path)
+    assert overview_check.check(path).ok
+    ds = gdal.Open(path + ".ovr", gdal.GA_Update)
+    band = ds.GetRasterBand(1)
+    for level in [band] + [band.GetOverview(i) for i in range(band.GetOverviewCount())]:
+        level.WriteArray(np.zeros((level.YSize, level.XSize), np.uint8))
+    ds = None
+    v = overview_check.check(path)
+    assert not v.ok and "すべて 0" in v.reason, v
+
+
+def test_one_value_images_pass(tmp_path):
+    """An image of one value (all 0: nothing in it) has a pyramid of that value: not broken."""
+    for fill in (0, 100):
+        path = image(tmp_path / f"f{fill}.tif", fill=fill)
+        ovr(path)
+        assert overview_check.check(path).ok
 
 
 def test_no_pyramid_and_vrts_are_not_judged(tmp_path):
@@ -266,7 +301,8 @@ def test_the_gap_reads_the_image_once_the_pyramid_is_not_used(tmp_path, fresh, n
     assert gaps("img", [place]) == [False]
 
 
-def test_read_only_folder_goes_on_without(tmp_path, fresh, no_cache):
+def test_read_only_folder_built_on_this_pc(tmp_path, fresh, no_cache):
+    """tsudo 2026-12-15: 「上書きはしないけどローカルでそっちを使うってできないの？」"""
     folder = tmp_path / "ro"
     folder.mkdir()
     path = broken(folder, "cut")
@@ -282,11 +318,32 @@ def test_read_only_folder_goes_on_without(tmp_path, fresh, no_cache):
         before = open(path + ".ovr", "rb").read()
         layer = add(path)
         bar = Bar()
-        repair.request([layer], OverviewOptions(), bar)
+        options = opts(tmp_path)
+        repair.request([layer], options, bar)
+        assert wait_for(lambda: reads_local(layer), 120000)
+        vrt = reads_local(layer)
+        # A VRT of the image under its name, the new pyramid beside it, in the temporary folder (no cache folder here).
+        assert os.path.basename(vrt) == "img.tif" and os.path.isfile(vrt + ".ovr") and vrt.startswith(str(tmp_path / "temp"))
+        assert drawn(layer) > 3000 and layer.dataProvider().hasPyramids()
+        ce = layer.renderer().redContrastEnhancement()
+        assert 0 < ce.minimumValue() < ce.maximumValue() < 3100
+        assert bar.said == ["img.tif のピラミッドが壊れているため手元に作り直し中（完成までピラミッドなしで表示。引きの表示は低速）",
+                            f"img.tif のピラミッドを手元に作り直した（{READ_ONLY}）"]
+        assert open(path + ".ovr", "rb").read() == before
+        # Known by the image (観測記録, the history), and a project saved names the image.
+        assert obs_images.image_path(layer) == path and layers_of(path) == [layer]
+        project = QgsProject.instance()
+        assert local_copy_io._written_source(layer, project) == project.pathResolver().writePath(path)
+        # A layer added reading the VRT (a duplicate): its image's, nothing read again.
+        dup = add(vrt, "dup")
+        assert repair.request([dup], options) == [] and reads_local(dup) == vrt
+        # Opened again (another time: what was found forgotten): read through it at once, nothing built.
+        repair.forget()
+        fresh.clear()
+        again = add(path, "again")
+        repair.request([again], options, bar)
         assert wait_for(lambda: fresh, 30000)
-        assert without_pyramid(layer) and drawn(layer) > 3000
-        assert bar.said == [f"img.tif のピラミッドが壊れている。{READ_ONLY}（ピラミッドなしで表示。引きの表示は低速）［E512］"]
-        assert overviews_io.queue.pending() == [] and open(path + ".ovr", "rb").read() == before
+        assert reads_local(again) == vrt and overviews_io.queue.pending() == [] and len(bar.said) == 2
     finally:
         subprocess.run(undo)
 
@@ -296,11 +353,11 @@ def test_inside_the_image_is_never_written(tmp_path, fresh):
     before = open(path, "rb").read()
     layer = add(path)
     bar = Bar()
-    repair.request([layer], OverviewOptions(), bar)
-    assert wait_for(lambda: fresh, 30000)
-    assert fresh[0][1].verdict.where == INSIDE and without_pyramid(layer)
-    assert INSIDE_FILE in bar.said[0] and bar.said[0].endswith("［E512］")
-    assert overviews_io.queue.pending() == [] and open(path, "rb").read() == before
+    repair.request([layer], opts(tmp_path), bar)
+    assert wait_for(lambda: reads_local(layer), 120000)
+    assert fresh[0][1].verdict.where == INSIDE and drawn(layer) > 3000
+    assert bar.said[-1] == f"img.tif のピラミッドを手元に作り直した（{INSIDE_FILE}）"
+    assert open(path, "rb").read() == before
 
 
 def test_building_off_still_checks(tmp_path, fresh):
@@ -354,28 +411,48 @@ def test_an_image_checked_is_not_read_again(tmp_path, fresh):
     assert repair.request([second], options, bar) == [path]
 
 
-def test_in_use_elsewhere_goes_on_without(tmp_path, fresh, no_cache, monkeypatch):
+def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fresh, no_cache, monkeypatch):
     path = broken(tmp_path, "nodata")
     real = os.replace
+    refusing = [True]
 
     def refuse(src, dst):
-        if str(dst) == path + ".ovr":
+        if refusing[0] and str(dst) == path + ".ovr":
             raise PermissionError(13, "使用中")
         return real(src, dst)
 
     monkeypatch.setattr(overviews_io.os, "replace", refuse)
     layer = add(path)
     bar = Bar()
+    options = opts(tmp_path)
     ended = []
     overviews_io.queue.finished = lambda outcome, error: ended.append(outcome)
     try:
-        repair.request([layer], OverviewOptions(), bar)
-        assert wait_for(lambda: ended, 120000)
+        repair.request([layer], options, bar)
+        assert wait_for(lambda: reads_local(layer), 120000)
+        assert ended[0].kind == overviews_io.LOCAL and ended[0].why == LOCAL_IN_USE
+        vrt = reads_local(layer)
+        assert drawn(layer) > 3000 and bar.said[-1] == f"img.tif のピラミッドを手元に作り直した（{IN_USE}）"
+        assert not overview_check.check(path).ok  # the one there as it was
+        # The next time, no longer open elsewhere: the pyramid made here put in its place (not built again).
+        refusing[0] = False
+        built = []
+        build = overviews_io._build_in_temp
+        monkeypatch.setattr(overviews_io, "_build_in_temp", lambda *a: built.append(1) or build(*a))
+        repair.forget()
+        fresh.clear()
+        ended.clear()
+        again = add(path, "again")
+        repair.request([again], options, bar)
+        assert reads_local(again) == "" and wait_for(lambda: len(fresh) >= 2, 120000)
     finally:
         overviews_io.queue.finished = None
-    assert ended[0].kind == overviews_io.IN_USE
-    assert without_pyramid(layer) and IN_USE in bar.said[-1] and bar.said[-1].endswith("［E512］")
-    assert not overview_check.check(path).ok
+    assert ended[0].kind == overviews_io.BUILT and built == []
+    assert fresh[1][1].verdict.ok and overview_check.check(path).ok
+    assert not reads_local(layer) and not reads_local(again) and not without_pyramid(again)
+    assert layer.customProperty(local_copy_io.ORIGINAL) is None and drawn(layer) > 3000
+    assert not os.path.exists(os.path.dirname(vrt))
+    assert bar.said[-1] == "img.tif のピラミッドを作り直した"
 
 
 def test_replaced_by_someone_else_meanwhile(tmp_path, fresh, no_cache, monkeypatch):
@@ -429,7 +506,7 @@ first = o.build_external({path!r}, opts)
 data = open(first.ovr, 'rb').read()
 open(first.ovr, 'wb').write(data[:len(data) // 2])
 v = c.check({path!r})
-again = o.build_external({path!r}, opts, replace=(v, ovr_state(v.ovr)))
+again = o.build_external({path!r}, opts, replace=o.Rebuild(v, ovr_state(v.ovr)))
 print(json.dumps([first.kind, v.ok, v.where, v.ovr == first.ovr, again.kind, again.ovr != first.ovr, c.check({path!r}).ok]))
 """)
     assert out == [overviews_io.CACHED, False, ELSEWHERE, True, overviews_io.CACHED, True, True]

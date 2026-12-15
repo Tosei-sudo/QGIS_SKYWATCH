@@ -19,6 +19,12 @@ image itself, reading little of either (check):
   level's pixel lies within the values of the image's pixels it stands for
   (their least and most, with room for resampling and JPEG): a level of
   no data, of 0s or of one value, or of another image, fails at most of them.
+- 一色: the smallest level all one value (0s, say) while that value lies
+  outside the middle of the image's own values (CONSTANT_SHARE at either
+  end, over small windows at the places looked at): a dark image's 0s lie
+  within its pixels' least and most, so 中身 alone misses them (tsudo
+  2026-12-15: 「すべてが0のオーバービュー…0が入ってる」). Read only when the
+  level is all one value, which a real image's never is.
 
 Each level is read at the first place, the coarsest compared one at every
 place (a level failing there is looked at everywhere before it is judged);
@@ -54,6 +60,8 @@ MAX_WINDOW = 256
 #: Room around the image's least and most values a level's pixel may lie in: this share of their spread there, and
 #: of the spread over all places (resampling such as CUBIC overshoots a little, JPEG moves values a little).
 LOCAL_ROOM, GLOBAL_ROOM = 0.25, 0.05
+#: 一色: the share of the image's values at either end a level of one value must lie beyond, and the windows read (pixels).
+CONSTANT_SHARE, CONSTANT_WINDOW = 0.10, 32
 
 
 @dataclass(frozen=True)
@@ -172,8 +180,53 @@ def _valid(values: np.ndarray, nodata: Optional[float]) -> np.ndarray:
     return ok
 
 
-def check(path: str) -> Verdict:
-    """Whether an image's pyramid can be used (see the module); an image GDAL cannot open is not judged (ok)."""
+def _shown(value: float) -> str:
+    return "ノーデータ（NaN）" if math.isnan(value) else f"{value:g}"
+
+
+def _one_value(ds, smallest: list, errors: _Errors) -> str:
+    """
+    一色 (see the module): what is wrong when a band's smallest level is all one
+    value lying outside the middle of the image's own values there ("" when not).
+    """
+    width, height = ds.RasterXSize, ds.RasterYSize
+    side = min(CONSTANT_WINDOW, width, height)
+    for b, values in enumerate(smallest, 1):
+        if values.size < 4:
+            continue
+        flat = values.ravel()
+        if flat.dtype.kind == "f" and np.isnan(flat).all():
+            value = float("nan")
+        elif np.all(flat == flat[0]):
+            value = float(flat[0])
+        else:
+            continue
+        band = ds.GetRasterBand(b)
+        parts = []
+        for fx, fy in CANDIDATES:
+            x = min(width - side, max(0, int(width * fx) - side // 2))
+            y = min(height - side, max(0, int(height * fy) - side // 2))
+            window = _read(band, x, y, side, side, errors)
+            if window is None:
+                return ""  # the image itself cannot be read there: not judged
+            parts.append(window.ravel().astype(np.float64))
+        base = np.concatenate(parts)
+        base = base[~np.isnan(base)]
+        if base.size == 0:
+            continue
+        low, high = np.quantile(base, [CONSTANT_SHARE, 1.0 - CONSTANT_SHARE])
+        if math.isnan(value) or value < low or value > high:
+            return (f"バンド {b} ですべて {_shown(value)}（画像の値の大半は {float(low):.4g}〜{float(high):.4g}。"
+                    "0・一色で埋まったピラミッド）")
+    return ""
+
+
+def check(path: str, vrt: bool = False) -> Verdict:
+    """
+    Whether an image's pyramid can be used (see the module); an image GDAL
+    cannot open is not judged (ok), nor a VRT unless `vrt` (one of the
+    pyramids built on this PC: overview_repair's, with its .ovr beside it).
+    """
     started = time.perf_counter()
 
     def verdict(ok: bool, where: str, ovr: str = "", reason: str = "", level: int = 0) -> Verdict:
@@ -186,7 +239,7 @@ def check(path: str) -> Verdict:
             ds = None
         if ds is None or ds.RasterCount == 0:
             return verdict(True, NONE)
-        if _is_vrt(ds):
+        if _is_vrt(ds) and not vrt:
             return verdict(True, OTHER)
         where, ovr = _where(path, ds)
         if where == NONE:
@@ -203,12 +256,18 @@ def check(path: str) -> Verdict:
             return verdict(False, where, ovr, problem)
         # The smallest level whole, every band: GDAL writes it last, so a cut-off .ovr fails here.
         last = levels - 1
+        smallest = []
         for b in range(1, ds.RasterCount + 1):
             level = ds.GetRasterBand(b).GetOverview(last)
-            if _read(level, 0, 0, level.XSize, level.YSize, errors) is None:
+            values = _read(level, 0, 0, level.XSize, level.YSize, errors)
+            if values is None:
                 return verdict(False, where, ovr, f"段 {last + 1} が読めない（{(errors.messages or ['?'])[0]}）", last + 1)
+            smallest.append(values)
         if gdal.DataTypeIsComplex(first.DataType):
             return verdict(True, where, ovr)
+        problem = _one_value(ds, smallest, errors)
+        if problem:
+            return verdict(False, where, ovr, f"段 {last + 1}（最小）が{problem}", last + 1)
         width, height = ds.RasterXSize, ds.RasterYSize
         nodata = first.GetNoDataValue()
         overviews = [first.GetOverview(i) for i in range(levels)]
