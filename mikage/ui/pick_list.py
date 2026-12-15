@@ -4,7 +4,7 @@ A list to pick from that narrows as one types (tsudo 2026-12-02: 「かなり量
 
 The record form shows a class's known individuals as buttons, at most
 MEMBER_CHIPS_MAX of them; the rest were only counted (「ほか n」) and could
-be had only by typing the name in 「モノ」. `PickList` is the list that
+be had only by typing the name in 「対象物」. `PickList` is the list that
 「ほか n ▾」 opens under itself: a field on top (its focus at once) and the
 items under it, narrowed by every word typed (width, case and katakana /
 hiragana aside), those that start with it first. ↑↓ (and Page Up / Page Down)

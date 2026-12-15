@@ -1,6 +1,6 @@
 """諸元の項目を分類・個体ごとに in 分類体系の編集 (ui/taxonomy_dock.py, ui/spec_fields_dialog.py): a class's 諸元 tab shows the
 fields of the whole, of the classes above and its own; 「項目の追加・整理…」 adds or takes off fields for it and below,
-「この個体の項目…」 for one individual, 「全体の諸元の項目…」 for every class; the record form's このモノの詳細 follows."""
+「この個体の項目…」 for one individual, 「全体の諸元の項目…」 for every class; the record form's この対象物の詳細 follows."""
 import pytest
 
 pytest.importorskip("qgis.core")
@@ -98,7 +98,7 @@ def test_fields_are_set_for_a_class_and_below_taken_off_and_set_for_an_individua
     editor.select(SHIP)
     assert rows(editor.specs_form)[-1] == "排水量" and editor._spec_inputs["排水量"].text() == "10000"
 
-    # The record form's このモノの詳細: the fields the class uses, in their order; a value of a field set nowhere last.
+    # The record form's この対象物の詳細: the fields the class uses, in their order; a value of a field set nowhere last.
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.kind_input.setText("船舶 > 空母")

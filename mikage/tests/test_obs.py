@@ -134,12 +134,12 @@ class TestCarryOvers:
 class TestNamesCsvAndConfig:
     def test_numbers_new_things_by_kind(self):
         assert next_name("船舶", ["船舶-1", "船舶-3", "車両-9"]) == "船舶-4"
-        assert next_name("", []) == "モノ-1"
+        assert next_name("", []) == "対象物-1"
         assert next_name("船舶 > 支援船 > 〇〇級", ["〇〇級-1"]) == "〇〇級-2"
 
     def test_writes_csv_with_a_bom_quoted_where_needed(self):
         text = observations_csv([obs(note='a, "b"')])
-        assert text.startswith("﻿観測ID,モノID,モノ")
+        assert text.startswith("﻿観測ID,対象物ID,対象物")
         assert '"a, ""b"""' in text
 
     def test_writes_a_csv_column_per_level(self):
@@ -546,7 +546,7 @@ class TestReport:
         s = select_for_report(self.records, [area(note="港の上に雲")], options, self.levels)
         page = report_html(s, options, ReportContext("ローカル", "田中", day(25), self.levels, "data:image/jpeg;base64,AAAA"))
         assert "<title>週報</title>" in page
-        assert "モノ 3 件（最新で所在 3・消失 0）・記録 4 件・画像 3 枚・不可範囲 1 件" in page
+        assert "対象物 3 件（最新で所在 3・消失 0）・記録 4 件・画像 3 枚・不可範囲 1 件" in page
         assert '<img src="data:image/jpeg;base64,AAAA"' in page
         assert "タンカー&lt;A&gt;" in page and "タンカー<A>" not in page
         assert "港の上に雲" in page and "<h2>不可範囲</h2>" in page and "<h2>記録一覧</h2>" in page and "田中" in page

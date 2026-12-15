@@ -203,18 +203,18 @@ def test_the_dock_leaves_out_the_things_in_the_gap(plugin):
     book = dock.book
     assert [i.name for i in book.images] == ["d1.tif", "d2.tif"]
     # Recorded on d1 (black there is the picture: no no-data value): both halves.
-    book.add(WEST + 0.005, LAT, object="西のモノ", kind="船舶", activity="停泊")
-    book.add(EAST - 0.005, LAT, object="東のモノ", kind="船舶", activity="停泊")
+    book.add(WEST + 0.005, LAT, object="西の対象物", kind="船舶", activity="停泊")
+    book.add(EAST - 0.005, LAT, object="東の対象物", kind="船舶", activity="停泊")
     dock.step(1)
     assert book.current.name == "d2.tif"
     assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())
-    assert dock.carry_label.text() == "前後の画像のモノ 1 件（画像の欠けの 1 件を除く）"
-    assert [c.source.object_name for c in book.carried()] == ["東のモノ"]
+    assert dock.carry_label.text() == "前後の画像の対象物 1 件（画像の欠けの 1 件を除く）"
+    assert [c.source.object_name for c in book.carried()] == ["東の対象物"]
     # 白抜きの印: only the one carried.
-    assert [m.label for m in dock.scene().marks if m.role == "ghost"] == ["東のモノ"]
+    assert [m.label for m in dock.scene().marks if m.role == "ghost"] == ["東の対象物"]
     dock.carry_all()
     assert wait_for(lambda: any(o.image_id == book.current.id for o in book.living()))
-    assert sorted(o.object_name for o in book.living() if o.image_id == book.current.id) == ["東のモノ"]
+    assert sorted(o.object_name for o in book.living() if o.image_id == book.current.id) == ["東の対象物"]
     # Nothing left to record here; the gap's thing is still only counted.
-    assert wait_for(lambda: dock.carry_label.text() == "前後の画像のモノ 0 件（画像の欠けの 1 件を除く）")
+    assert wait_for(lambda: dock.carry_label.text() == "前後の画像の対象物 0 件（画像の欠けの 1 件を除く）")
     assert not dock.carry_all_button.isVisible()

@@ -6,8 +6,8 @@ virtual fields (group 「MIKAGE」 of the expression builder).
 - mikage_record_count(画像ID[, 種別]): the records of an image in the
   observation dock's store (present, not deleted; 種別: that class or below).
 - mikage_object_names(画像ID[, 種別]): the names of the things recorded there.
-- mikage_last_seen(モノ): when a thing (its id or name) was last seen there.
-- mikage_last_activity(モノ): its activity then.
+- mikage_last_seen(対象物): when a thing (its id or name) was last seen there.
+- mikage_last_activity(対象物): its activity then.
 - mikage_kind_level(種別, 階層): one level of a class path (1 = 大分類, -1 the last).
 - mikage_place(図形) / mikage_places(図形): the named area(s) the
   shape's point on surface is in, smallest first (alertReports.namedAreas,
@@ -165,11 +165,11 @@ _DOC = {
     "mikage_record_count": ("mikage_record_count(画像 ID[, 種別])",
                               "観測記録ドックで選んだ保存先の、その画像の記録の件数（在のみ・削除を除く）。種別を渡すとその分類と下位だけ。"
                               "<br>例: <code>mikage_record_count(\"IMG_ID\", '船舶')</code>"),
-    "mikage_object_names": ("mikage_object_names(画像 ID[, 種別])", "その画像に記録したモノの名前の配列。<br>例: "
+    "mikage_object_names": ("mikage_object_names(画像 ID[, 種別])", "その画像に記録した対象物の名前の配列。<br>例: "
                               "<code>array_to_string(mikage_object_names(\"IMG_ID\"), '、')</code>"),
-    "mikage_last_seen": ("mikage_last_seen(モノ)", "モノ（ID か名前）を最後に確認した画像の撮像日時。<br>例: "
+    "mikage_last_seen": ("mikage_last_seen(対象物)", "対象物（ID か名前）を最後に確認した画像の撮像日時。<br>例: "
                            "<code>mikage_last_seen(\"OBJ_ID\")</code>"),
-    "mikage_last_activity": ("mikage_last_activity(モノ)", "モノを最後に確認したときの活動。"),
+    "mikage_last_activity": ("mikage_last_activity(対象物)", "対象物を最後に確認したときの活動。"),
     "mikage_kind_level": ("mikage_kind_level(種別, 階層)", "種別（船舶 > 支援船 > 〇〇級）の 1 つの階層。1 が大分類、-1 が最も下。"
                             "<br>例: <code>mikage_kind_level(\"KIND\", 1)</code>"),
     "mikage_place": ("mikage_place(図形)", "図形（の内側の点）を含む地名のポリゴンのうち最も小さいものの名前（設定ファイルの namedAreas）。"

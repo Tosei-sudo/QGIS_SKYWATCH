@@ -195,7 +195,7 @@ class NoticesDock(PluginDock):
         bold = QFont()
         bold.setBold(True)
         for n in notices:
-            item = QTreeWidgetItem([time_text(n.found), n.text, time_text(n.acquired), n.target])
+            item = QTreeWidgetItem([time_text(n.found, seconds=False), n.text, time_text(n.acquired, seconds=False), n.target])
             item.setData(0, Qt.ItemDataRole.UserRole, n)
             if not n.read:
                 for c in range(4):

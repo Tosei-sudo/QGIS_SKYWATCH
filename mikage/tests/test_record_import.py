@@ -17,10 +17,10 @@ def rows(*dicts, points=None):
 
 
 def test_columns_are_guessed_from_the_plugins_own_exports_and_usual_names():
-    standard = ["観測ID", "モノID", "モノ", "種別", "分類1", "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
+    standard = ["観測ID", "対象物ID", "対象物", "種別", "分類1", "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
                 "幅（m）", "備考"]
     m = ri.guess_mapping(standard)
-    assert m == {"id": "観測ID", "image_id": "画像ID", "image_name": "画像", "image_time": "撮像日時", "object": "モノ", "kind": "種別",
+    assert m == {"id": "観測ID", "image_id": "画像ID", "image_name": "画像", "image_time": "撮像日時", "object": "対象物", "kind": "種別",
                  "activity": "活動", "present": "有無", "confidence": "確度", "note": "備考", "length": "長さ（m）", "heading": "向き（度）",
                  "width": "幅（m）", "lon": "経度", "lat": "緯度"}
     m = ri.guess_mapping(["OBS_ID", "IMAGE_ID", "OBJECT_NAME", "KIND", "LON", "LAT", "LENGTH_M", "HEADING_DEG"])

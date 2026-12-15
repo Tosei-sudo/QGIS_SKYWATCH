@@ -165,7 +165,7 @@ class RecordsPart:
         if book is not None and book.scoped and self.chosen and (id(book), self.chosen) not in self._whole_flows:
             self._whole_flows.add((id(book), self.chosen))
             chosen = self.chosen
-            self.do(self.tr("モノの記録の取得"), lambda b: b.fetch_things([chosen]),
+            self.do(self.tr("対象物の記録の取得"), lambda b: b.fetch_things([chosen]),
                     failed=lambda _m: self._whole_flows.discard((id(book), chosen)), read=True)
         self.render()
 
@@ -227,7 +227,7 @@ class RecordsPart:
         self.do(self.tr("名前の変更"), lambda b: b.rename(flow.object_id, name, kind_of(path_of(kind)) if kind else None, basis, confidence))
 
     def _render_rekind(self) -> None:
-        """「このモノの詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
+        """「この対象物の詳細 ▸ 種別」's levels, for the kind in its field (drawn while the box is open)."""
         if self.book is None or not self.flow_more.is_open():
             self.rekind_levels.clear()
             return
@@ -238,7 +238,7 @@ class RecordsPart:
 
     def _render_identify(self) -> None:
         """
-        「このモノの詳細」's 同定: its 確度 offered (the store's words), and
+        「この対象物の詳細」's 同定: its 確度 offered (the store's words), and
         the records whose 判読の種別 is another branch than the kind typed
         (判読と矛盾) said; saving is not stopped (what was read may be wrong).
         """
@@ -266,7 +266,7 @@ class RecordsPart:
         self.identify_warning.show()
 
     def _render_flow_member(self) -> None:
-        """「このモノの詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its
+        """「この対象物の詳細 ▸ 既知の個体」: when the thing's name is a known individual's (or one of its other names), its
         class, other names and own specifications on a line."""
         flow = self._chosen_flow()
         hit = self.book.find_member(flow.name) if self.book is not None and flow is not None and flow.name else None

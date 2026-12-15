@@ -458,7 +458,7 @@ class ObservationApi:
         allowed = {"kind", "activity", "confidence", "note", "present", "lon", "lat", "length", "heading", "width", "quantity"}
         unknown = [k for k in changes if k not in allowed]
         if unknown:
-            raise ValueError(f"変更不可の項目: {', '.join(unknown)}（モノの名前は rename_observed_thing で）")
+            raise ValueError(f"変更不可の項目: {', '.join(unknown)}（対象物の名前は rename_observed_thing で）")
         out: dict[str, Any] = {}
         for key in ("kind", "activity", "confidence", "note"):
             if key in changes:
@@ -489,8 +489,8 @@ class ObservationApi:
         if b.scoped and not any(o.object_id == object_id for o in b.records):
             self._run("観測記録の取得", lambda x: x.fetch_things([str(object_id)]))
         if not any(o.object_id == object_id for o in b.records):
-            raise LookupError(f"モノ「{object_id}」なし")
-        return self._said(b, self._run("モノの名前の変更", lambda bk: bk.rename(object_id, n)), "名前")
+            raise LookupError(f"対象物「{object_id}」なし")
+        return self._said(b, self._run("対象物の名前の変更", lambda bk: bk.rename(object_id, n)), "名前")
 
     def delete_observations(self, ids: Any) -> int:
         b = self._b()

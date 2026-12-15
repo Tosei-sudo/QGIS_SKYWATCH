@@ -1,8 +1,8 @@
 """
 Known individuals in QGIS (tsudo 2026-11-27): their rows in 「分類体系の編集」 and their own form (name, class, 別名,
 specifications with the class's shown faintly, note), drags and two-press deletes; in 「観測記録」 an other name typed
-in 「モノ」 brings the class and a one-click button for the individual's own name, the specifications shown are the
-individual's first, and 「このモノの詳細」 says what the classification knows of the thing.
+in 「対象物」 brings the class and a one-click button for the individual's own name, the specifications shown are the
+individual's first, and 「この対象物の詳細」 says what the classification knows of the thing.
 """
 import pytest
 
@@ -119,7 +119,7 @@ def test_an_other_name_typed_in_the_form_brings_the_class_and_offers_the_individ
     [record] = dock.book.living()
     assert record.object_name == "かが" and record.kind == "船舶 > 護衛艦 > いずも型"
     assert dock.book.find_member("DDH-184") == MemberHit(IZUMO, "かが", "DDH-184")
-    # 「このモノの詳細」: what the classification knows of the thing, and the way to it.
+    # 「この対象物の詳細」: what the classification knows of the thing, and the way to it.
     dock.render()
     APP.processEvents()
     _flow_button(dock.table, 0).click()

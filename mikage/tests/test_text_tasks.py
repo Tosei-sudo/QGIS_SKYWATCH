@@ -50,7 +50,7 @@ def test_only_the_fields_the_note_and_the_choices_support_are_kept():
     d = tt.fields_draft(raw, note, resolve, activities_of, CONFIDENCES)
     assert d.values == {"kind": ["船舶", "補給艦"], "activity": "停泊", "confidence": "推定", "length": 120.0, "object": "おうみ"}
     assert d.dropped == ("幅 25 は備考にない数字",)
-    assert d.text == "種別 船舶 > 補給艦・活動 停泊・確度 推定・長さ 120 m・モノ おうみ"
+    assert d.text == "種別 船舶 > 補給艦・活動 停泊・確度 推定・長さ 120 m・対象物 おうみ"
     # A kind not in the classification, an activity of another kind, a level not among them, a name not in the 備考.
     d = tt.fields_draft("種別: 潜水艦\n活動: 駐機\n確度: 確実\nモノ: むらさめ\n向き: 400", "向き400度", resolve, activities_of,
                         CONFIDENCES, kind_now="船舶")
@@ -76,10 +76,10 @@ def test_what_a_small_model_adds_to_the_fields_is_taken_off():
     d = tt.fields_draft("種別: 船舶\n活動: 航行\n確度: 確定\n長さ: 30\n向き: 200\nモノ: 駆逐艦", "駆逐艦30隻が入港のもよう、200度",
                         resolve, activities_of, CONFIDENCES, "", KINDS)
     assert d.values == {"kind": ["船舶", "駆逐艦"], "activity": "入港", "confidence": "推定", "heading": 200.0}
-    assert d.dropped == ("長さ 30 は備考でmの数字以外", "モノ「駆逐艦」は種類の名前（固有の名前以外）")
+    assert d.dropped == ("長さ 30 は備考でmの数字以外", "対象物「駆逐艦」は種類の名前（固有の名前以外）")
     # Part of the 備考 is no name (sarashina2.2 1B).
     d = tt.fields_draft("モノ: 戦闘機2機が駐機中", "戦闘機2機が駐機中", resolve, activities_of, CONFIDENCES, "", KINDS)
-    assert "object" not in d.values and d.dropped == ("モノ「2機が駐機中」は名前でなく文",)
+    assert "object" not in d.values and d.dropped == ("対象物「2機が駐機中」は名前でなく文",)
     # What the 備考 says plainly, when the model leaves it out.
     d = tt.fields_draft("", "全長１２０ｍ、幅二十メートル、針路045°", resolve, activities_of, CONFIDENCES, "船舶", KINDS)
     assert d.values == {"length": 120.0, "width": 20.0, "heading": 45.0}
@@ -103,7 +103,7 @@ def test_the_heading_in_words_the_cues_of_how_sure_and_class_names_as_names():
     d = tt.fields_draft("種別: 船舶\n確度: 推定\nモノ: 護衛艦", "護衛艦らしき艦影2隻、港外を北上中", resolve, activities_of,
                         ["確定", "推定", "不明"], "", KINDS)
     assert d.values["confidence"] == "推定" and "object" not in d.values
-    assert d.dropped == ("モノ「護衛艦」は種類の名前（固有の名前以外）",)
+    assert d.dropped == ("対象物「護衛艦」は種類の名前（固有の名前以外）",)
     assert tt.confidence_in("戦闘機4機が駐機しているのを確認", ["確定", "推定"]) == "確定"
     assert tt.confidence_in("北側は未確認", ["確定", "推定"]) is None
     # A class's name the classification does not have is no name either; a name is.

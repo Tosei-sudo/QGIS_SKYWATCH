@@ -68,7 +68,7 @@ DEFAULT_KEYS = ("present", "activity", "confidence", "quantity", "length", "widt
 #: What a key is called in a problem.
 KEY_LABELS = {
     "id": "id", "time": "観測日時（time）", "lon": "経度（lon）", "lat": "緯度（lat）", "kind": "種別（kind）",
-    "classId": "分類 ID（classId）", "name": "モノの名前（name）", "thing": "モノの ID（thing）", "objectId": "モノ ID（objectId）",
+    "classId": "分類 ID（classId）", "name": "対象物の名前（name）", "thing": "対象物の ID（thing）", "objectId": "対象物 ID（objectId）",
     "present": "在不在（present）", "activity": "活動（activity）", "confidence": "確度（confidence）", "quantity": "数量（quantity）",
     "length": "長さ（length）", "width": "幅（width）", "heading": "向き（heading）", "note": "備考（note）",
     "recordedBy": "記録者（recordedBy）", "image": "画像（image）",
@@ -96,7 +96,7 @@ def record_id_of(system: str, external_id: str) -> str:
 
 
 def thing_id_of(system: str, thing: str) -> str:
-    """The モノ ID (OBJECT_ID) of a system's thing (`OBJ-` and 10 letters, as the plugin's own: model.new_object_id)."""
+    """The 対象物 ID (OBJECT_ID) of a system's thing (`OBJ-` and 10 letters, as the plugin's own: model.new_object_id)."""
     digest = hashlib.sha256(f"thing\x1f{system}\x1f{thing}".encode("utf-8")).digest()
     n = int.from_bytes(digest[:8], "big") >> 14
     return "OBJ-" + "".join(_ID_LETTERS[(n >> (5 * i)) & 31] for i in range(10))
@@ -251,7 +251,7 @@ def record_query(data: ImportFile) -> RecordQuery:
 
 def individual(taxa: Sequence[Taxon], name: str, kind: str) -> bool:
     """Whether a name names one thing of a kind: an individual's (its class says what its names are called), not a class's."""
-    return bool(name) and name not in path_of(kind) and name != "モノ" and bool(name_label_of(list(taxa), path_of(kind)))
+    return bool(name) and name not in path_of(kind) and name != "対象物" and bool(name_label_of(list(taxa), path_of(kind)))
 
 
 def thing_query(data: ImportFile, taxa: Sequence[Taxon]) -> Optional[RecordQuery]:
@@ -441,7 +441,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
         object_id = _text(r.get("objectId"))
         if object_id:
             if object_id not in things:
-                warnings.append(f"モノ ID「{object_id}」の記録はまだない")
+                warnings.append(f"対象物 ID「{object_id}」の記録はまだない")
         elif _text(r.get("thing")):
             object_id = thing_id_of(system, _text(r.get("thing")))
         elif was is not None:
@@ -462,7 +462,7 @@ def plan(data: ImportFile, records: Sequence[Observation], classes: Classes, now
         elif was is not None:
             object_name = was.object_name
         else:
-            object_name = path_of(kind)[-1] if path_of(kind) else "モノ"
+            object_name = path_of(kind)[-1] if path_of(kind) else "対象物"
 
         present = r.get("present") is not False
         image = _image(r)

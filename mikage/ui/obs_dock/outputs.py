@@ -306,13 +306,13 @@ class OutputsPart:
         things = self.reference_targets(THING, records)
         menu.addAction(self.tr("記録を参考情報に紐付け…（{n} 件）").format(n=len(notes))).triggered.connect(
             lambda: dock.offer_link(notes, self))
-        thing = menu.addAction(self.tr("モノを参考情報に紐付け…（{n} 件）").format(n=len(things)))
+        thing = menu.addAction(self.tr("対象物を参考情報に紐付け…（{n} 件）").format(n=len(things)))
         thing.triggered.connect(lambda: dock.offer_link(things, self))
         thing.setEnabled(bool(things))
         menu.addSeparator()
         items = [(OBSERVATION, t.item_id) for t in notes] + [(THING, t.item_id) for t in things]
-        what = self.tr("記録「{n}」・そのモノ").format(n=notes[0].label) if len(notes) == 1 else self.tr("記録 {n} 件・そのモノ").format(n=len(notes))
-        menu.addAction(self.tr("この記録・モノの参考情報")).triggered.connect(lambda: dock.show_for_items(items, what))
+        what = self.tr("記録「{n}」・その対象物").format(n=notes[0].label) if len(notes) == 1 else self.tr("記録 {n} 件・その対象物").format(n=len(notes))
+        menu.addAction(self.tr("この記録・対象物の参考情報")).triggered.connect(lambda: dock.show_for_items(items, what))
         return True
 
     def reference_menu(self, at=None):

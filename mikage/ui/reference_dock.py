@@ -170,7 +170,7 @@ class ReferenceForm(QDialog):
         self.links.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.links.setMaximumHeight(90)
         self.unlink_button = QPushButton(self.tr("紐付けを解除"))
-        self.unlink_button.setToolTip(self.tr("選んだ紐付けを外す（イベント・モノ・記録そのものは残る）"))
+        self.unlink_button.setToolTip(self.tr("選んだ紐付けを外す（イベント・対象物・記録そのものは残る）"))
         self.unlink_button.clicked.connect(lambda: self.unlink())
         holder = QVBoxLayout()
         holder.setContentsMargins(0, 0, 0, 0)
@@ -1096,7 +1096,7 @@ class ReferenceDock(PluginDock):
             self.say(self.tr("削除可能なのは作成者（{w}）か管理者だけ").format(w=x.created_by))
             return
         n = len(self.links_of(x.id))
-        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元不可）\n紐付け {n} 件も消え、イベント・モノ・記録そのものは残る")
+        if confirm and not ask_no(self, TITLE, self.tr("「{t}」を削除（復元不可）\n紐付け {n} 件も消え、イベント・対象物・記録そのものは残る")
                                   .format(t=x.title, n=n), yes=self.tr("削除")):
             return
         s = self.settings

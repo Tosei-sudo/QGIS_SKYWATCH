@@ -4,7 +4,7 @@
 what the model is asked, and what is kept of its answer. Each gives a
 proposal only; the screens change nothing until the person takes it.
 
-- 項目の提案 (noteFields): the record's 種別・活動・確度・長さ・幅・向き・モノ
+- 項目の提案 (noteFields): the record's 種別・活動・確度・長さ・幅・向き・対象物 (the LLM answers in lines 「モノ: 」, FIELD_KEYS)
   picked from its 備考. Only the choices given are kept (the classification's
   kinds, the kind's activities, the 確度 levels); a number not written in
   the 備考 and a name it does not contain are dropped.
@@ -151,7 +151,7 @@ class FieldsDraft:
     @property
     def text(self) -> str:
         names = {"kind": "種別", "activity": "活動", "confidence": "確度", "length": "長さ", "width": "幅", "heading": "向き",
-                 "object": "モノ"}
+                 "object": "対象物"}
         units = {"length": " m", "width": " m", "heading": "°"}
         parts = []
         for k, v in self.values.items():
@@ -197,7 +197,7 @@ CONFIDENCE_CUES: dict[str, tuple[str, ...]] = {
            "見込", "推測", "かも", "みたい", "ようだ", "とみられ", "と見られ"),
     "不明": ("判別でき", "識別でき", "判読でき", "わからな", "分からな"),
 }
-#: Names of a kind of thing rather than of one thing (not a モノ).
+#: Names of a kind of thing rather than of one thing (not a 対象物).
 GENERIC_NAMES = {"機体", "船", "艦", "艦艇", "船舶", "車", "車両", "建物", "物体", "目標", "航空機", "不明"}
 #: A class's name rather than one thing's: kanji ending in 艦・船・機・艇・車 (「護衛艦」「貨物船」; 「おうみ」「能登丸」 are names).
 _CLASS_WORD = re.compile(r"^[\u4e00-\u9fff々]{1,6}[艦船機艇車]$")
@@ -269,7 +269,7 @@ _COUNTED = re.compile(r"\d+\s*(?:隻|機|台|両|基|棟|人|名|個|本)")
 
 
 def _phrase(name: str, activities: Sequence[str]) -> bool:
-    """Whether a モノ is part of the 備考 rather than a name (「2機が滑走路端で離陸準備のもよう」)."""
+    """Whether a 対象物 is part of the 備考 rather than a name (「2機が滑走路端で離陸準備のもよう」)."""
     return (len(name) > 24 or any(c in name for c in "、。，．") or bool(_COUNTED.search(name))
             or any(_named(a, _fold(name)) for a in activities))
 
@@ -367,14 +367,14 @@ def fields_draft(raw: str, note: str, resolve_kind: Callable[[str], Optional[lis
         name = unicodedata.normalize("NFKC", bare(got["モノ"]))
         classes = {_fold(_leaf(k)) for k in kinds} | {_fold(_root(k)) for k in kinds} | {_fold(w) for w in GENERIC_NAMES}
         if not name or "〇〇" in name or "○○" in name or _fold(name) in classes or _CLASS_WORD.match(name):
-            dropped.append(f"モノ「{name}」は種類の名前（固有の名前以外）")
+            dropped.append(f"対象物「{name}」は種類の名前（固有の名前以外）")
         else:
             for c in sorted(classes, key=len, reverse=True):
                 if c and _fold(name).startswith(c) and len(name) - len(c) >= 2:
                     name = name[len(c):].lstrip(" 　の・")
                     break
             if _phrase(name, words):
-                dropped.append(f"モノ「{name}」は名前でなく文")
+                dropped.append(f"対象物「{name}」は名前でなく文")
             elif _fold(name) in folded:
                 values["object"] = name
             else:

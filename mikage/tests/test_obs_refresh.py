@@ -148,7 +148,7 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     assert work.sendable() == 0
     # A new record whose answer was lost (the server holds it): sent again, it is not added twice.
     mine.save = down
-    new = FormValues(object="新しいモノ", kind="船舶")
+    new = FormValues(object="新しい対象物", kind="船舶")
     assert book.submit(139.7, 35.6, new) is None
     kept = [x for x in book.drafts() if not x.editing][0]
     real([kept.record])  # the server took it after all
@@ -156,7 +156,7 @@ def test_a_draft_of_a_change_is_not_sent_over_someone_elses_later_change(tmp_pat
     report = UploadReport()
     upload_drafts(stores(fake)[0], work, report)  # as after QGIS started again: the store knows nothing of it
     assert report.sent == {"observation": 1}
-    assert sum(1 for r in fake.layers[URL].rows if r["attributes"]["OBJECT_NAME"] == "新しいモノ") == 1
+    assert sum(1 for r in fake.layers[URL].rows if r["attributes"]["OBJECT_NAME"] == "新しい対象物") == 1
     assert [x.id for x in book.drafts()] == [d.id]
     assert book.drop_draft(d.id) and book.drafts() == [] and work.total() == 0
     db.close()
