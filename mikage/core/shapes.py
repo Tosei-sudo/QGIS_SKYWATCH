@@ -240,6 +240,41 @@ def _gap_to_ring(x: float, y: float, ring: Sequence) -> float:
     return best
 
 
+def crosses_itself(ring: Sequence) -> bool:
+    """
+    Whether a ring's outline (open or closed) crosses or touches itself
+    anywhere but where its neighbouring edges meet (a figure of eight, an
+    edge going back over another).
+    """
+    corners = [tuple(p[:2]) for p in ring]
+    if len(corners) > 1 and corners[0] == corners[-1]:
+        corners.pop()
+    n = len(corners)
+    if n < 4:
+        return False
+    edges = [(corners[i], corners[(i + 1) % n]) for i in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            if j == i + 1 or (i == 0 and j == n - 1):
+                # Neighbours: they share a corner; they only cross when one goes back over the other.
+                a, b = edges[i] if j == i + 1 else edges[j]
+                c = edges[j][1] if j == i + 1 else edges[i][1]
+                if _back_over(a, b, c):
+                    return True
+                continue
+            if _cross(*edges[i], *edges[j]):
+                return True
+    return False
+
+
+def _back_over(a, b, c) -> bool:
+    """Whether the path a → b → c turns right back over itself (c on the line ab, on a's side of b)."""
+    side = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    if side != 0:
+        return False
+    return (a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1]) > 0
+
+
 def part_at(rings: Sequence, x: float, y: float, reach: float = 0.0) -> Optional[int]:
     """
     Which part (its index in polygons_of(rings)) is at a point: the smallest

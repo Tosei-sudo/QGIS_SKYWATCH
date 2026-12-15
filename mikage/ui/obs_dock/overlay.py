@@ -30,7 +30,7 @@ class OverlayPart:
         s = self._base_scene()
         live = self._live_scene()
         s.marks.extend(live.marks)
-        for name in ("pending", "area_pending", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
+        for name in ("pending", "area_pending", "area_corners", "area_closes", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
             setattr(s, name, getattr(live, name))
         return s
 
@@ -144,6 +144,13 @@ class OverlayPart:
         if self.area_mode:
             if self.area_ring:
                 s.area_pending = self.area_ring
+                s.area_corners = list(self.area_points)
+            elif self.area_points:
+                # A polygon being drawn: its corners and the shape up to the pointer (closed back to the first).
+                shape = [*self.area_points, *([self.cursor] if self.cursor else [])]
+                s.area_pending = shape if len(shape) >= 2 else None
+                s.area_corners = list(self.area_points)
+                s.area_closes = len(self.area_points) >= 3
             elif self.area_corner and self.cursor:
                 (x1, y1), (x2, y2) = self.area_corner, self.cursor
                 s.area_pending = box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)])

@@ -20,7 +20,7 @@ from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -175,7 +175,12 @@ class ObservationDock(
         self.form_measure = None
         self.cursor: Optional[tuple] = None
         self.area_corner: Optional[tuple] = None
+        #: The corners of the 不可範囲 clicked so far while drawing it as a polygon (not closed yet).
+        self.area_points: list[tuple] = []
+        #: The 不可範囲 made: its outline (closed), once drawn, or taken from the view or the image.
         self.area_ring: Optional[list] = None
+        #: How a 不可範囲 is drawn (tsudo 2026-12-15): 'polygon' (a click a corner) or 'box' (two corners across).
+        self.area_shape = obs_prefs.unseen_shape()
         self.dragging: Optional[tuple] = None
         self._shown: Optional[dict[str, bool]] = None
         self._queue: list[tuple] = []
@@ -210,7 +215,8 @@ class ObservationDock(
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
                                     lambda: self.active and not self.area_mode and not self.rear and not self.measuring, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
-                                    stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
+                                    stamping=lambda: self.many.stamping, undo=lambda: self.area_undo() or self.many.undo(),
+                                    stepped=self.many.step, closing=self.area_close)
         self.tool.deactivated.connect(self._tool_gone)
         # 「一覧は地図の表示範囲の記録だけ」 (obs_dock/in_view.py): the list follows the map once it is still.
         self._view_timer = QTimer(self)
@@ -521,7 +527,22 @@ class ObservationDock(
         # A 不可範囲.
         self.area_form = QGroupBox(tr("不可範囲（雲など）"))
         f = QFormLayout(self.area_form)
+        # Its shape (tsudo 2026-12-15: 「矩形だけど、あれポリゴンで入れたい」): the one used last is kept.
+        shapes = QHBoxLayout()
+        self.area_polygon_button = self._button(tr("多角形"), tr("地図のクリックで頂点。ダブルクリック・右クリック・最初の頂点のクリックで閉じる\n"
+                                                              "Backspace で 1 点戻す、Esc で取消"), checkable=True)
+        self.area_box_button = self._button(tr("矩形"), tr("地図で対角の 2 点をクリック"), checkable=True)
+        self.area_shape_group = QButtonGroup(self.area_form)
+        self.area_shape_group.setExclusive(True)
+        for button, shape in ((self.area_polygon_button, "polygon"), (self.area_box_button, "box")):
+            button.setChecked(shape == self.area_shape)
+            self.area_shape_group.addButton(button)
+            shapes.addWidget(button)
+            button.toggled.connect(lambda on, shape=shape: on and self.set_area_shape(shape))
+        shapes.addStretch(1)
+        f.addRow(tr("形"), shapes)
         self.area_range = QLabel()
+        self.area_range.setWordWrap(True)
         f.addRow(self.area_range)
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("表示範囲"), tr("地図の表示範囲を範囲に"), self._area_view))
@@ -1108,7 +1129,8 @@ class ObservationDock(
         key(self, "ObsMarks", "観測記録（ドック内）: 地図の印の表示・非表示", "H", self.toggle_marks)
         key(self, "ObsStamp", "観測記録（ドック内）: 連続（見本で続けて記録）", "S", lambda: self.stamp_button.setChecked(not self.stamp_button.isChecked()))
         key(self, "ObsRow", "観測記録（ドック内）: 並べる（見本を列・格子に）", "G", lambda: self.row_button.setChecked(not self.row_button.isChecked()))
-        key(self, "ObsUndoMany", "観測記録（ドック内）: 連続・並べるの 1 つ取り消し", "Backspace", lambda: self.many.undo() if self.many.mode else None)
+        key(self, "ObsUndoMany", "観測記録（ドック内）: 連続・並べるの 1 つ取り消し、不可範囲の頂点の 1 点戻し", "Backspace",
+            lambda: self.area_undo() if self.area_mode else self.many.undo() if self.many.mode else None)
         key(self, "ObsRowMore", "観測記録（ドック内）: 並べる数を 1 つ増やす", "+", lambda: self.many.step(1))
         key(self, "ObsRowFewer", "観測記録（ドック内）: 並べる数を 1 つ減らす", "-", lambda: self.many.step(-1))
         for n in range(1, 10):

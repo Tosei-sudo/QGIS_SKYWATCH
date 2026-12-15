@@ -146,3 +146,20 @@ def set_form_backup(value: Optional[dict]) -> None:
     import json
 
     set_pref("observations/formBackup", json.dumps(value, ensure_ascii=False) if value else "")
+
+
+#: How a 不可範囲 is drawn on the map: a polygon (a click a corner) or a box (two corners across).
+UNSEEN_SHAPES = ("polygon", "box")
+
+
+def unseen_shape() -> str:
+    """
+    The shape a 不可範囲 is drawn in (the area form's 「多角形」「矩形」; tsudo 2026-12-15: 「不可範囲、いま範囲入力が
+    矩形だけど、あれポリゴンで入れたい」): the one used last, a polygon at first.
+    """
+    v = pref("observations/unseenShape")
+    return v if v in UNSEEN_SHAPES else "polygon"
+
+
+def set_unseen_shape(shape: str) -> None:
+    set_pref("observations/unseenShape", shape if shape in UNSEEN_SHAPES else "polygon")

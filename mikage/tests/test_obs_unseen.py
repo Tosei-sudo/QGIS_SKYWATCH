@@ -236,3 +236,17 @@ def test_csv_column_and_export_source_say_why():
     from mikage.core.obs.export import RECORD_SOURCES, STANDARD_COLUMNS
     assert "unseen" in RECORD_SOURCES and ("UNSEEN_REASON", "unseen") in STANDARD_COLUMNS
     assert json.dumps(state_text(obs(present=False, unseen="雲")), ensure_ascii=False) == '"不可（雲）"'
+
+
+def test_a_cloud_drawn_as_a_polygon_covers_its_shape_not_its_box():
+    """tsudo 2026-12-15 (不可範囲を多角形で): a place inside the polygon is under it; one inside its box only is not."""
+    from mikage.core.obs.areas import ObsArea, is_box, ring_km2
+
+    triangle = [[139.68, 35.58], [139.80, 35.58], [139.68, 35.70], [139.68, 35.58]]
+    area = ObsArea("t", "d3", "d3.tif", day(3), triangle, "", day(20), day(20), unseen="雲")
+    assert [a.id for a in covering_areas([area], "d3", 139.70, 35.60)] == ["t"]
+    assert covering_areas([area], "d3", 139.78, 35.68) == []
+    assert not is_box(triangle) and is_box(box_ring([139.6, 35.5, 139.7, 35.6])) and is_box(box_ring([139.6, 35.5, 139.7, 35.6])[:-1])
+    assert not is_box([[0, 0], [1, 0], [1, 1], [0, 2], [0, 0]])
+    # Roughly its size (km²): half of 0.12° × 0.12° at 35.6°N.
+    assert ring_km2(triangle) == pytest.approx(72.06, abs=0.05) and ring_km2(triangle[:2]) == 0.0

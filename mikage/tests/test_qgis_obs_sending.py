@@ -170,6 +170,7 @@ def test_what_saves_goes_before_the_reads_waiting(bare):
 
 def _area(dock, note):
     dock.set_area_mode(True)
+    dock.set_area_shape("box")
     dock.map_clicked(139.69, 35.59, None)
     dock.map_clicked(139.72, 35.62, None)
     dock.area_note.setText(note)
@@ -254,6 +255,7 @@ def test_the_things_in_a_unseen_area_are_unseen_at_once(bare):
     assert wait_for(lambda: dock.book.current.id == "IMG2" and not dock._running and not dock._queue)
     fake.hold.clear()
     dock.set_area_mode(True)
+    dock.set_area_shape("box")
     dock.map_clicked(139.69, 35.59, None)
     dock.map_clicked(139.72, 35.62, None)
     dock._submit_area()
