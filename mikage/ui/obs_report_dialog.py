@@ -177,7 +177,7 @@ class ReportDialog(QDialog):
         row = QHBoxLayout(parts)
         self.map_check = QCheckBox(self.tr("地図"))
         self.map_check.setToolTip(self.tr("記録の範囲の地図（記録の印・流れ・不可範囲）"))
-        self.flows_check = QCheckBox(self.tr("モノごとの流れ"))
+        self.flows_check = QCheckBox(self.tr("対象物ごとの流れ"))
         self.areas_check = QCheckBox(self.tr("不可範囲"))
         self.records_check = QCheckBox(self.tr("記録一覧"))
         for c, on in ((self.map_check, True), (self.flows_check, True), (self.areas_check, True), (self.records_check, False)):
@@ -287,7 +287,7 @@ class ReportDialog(QDialog):
             self.count_label.setText(why)
             return
         s = self.book.report_selection(o)
-        self.count_label.setText(f"モノ {len(s.flows)}・記録 {len(s.records)}・画像 {len(s.images)}{f'・不可範囲 {len(s.areas)}' if o.areas and s.areas else ''}")
+        self.count_label.setText(f"対象物 {len(s.flows)}・記録 {len(s.records)}・画像 {len(s.images)}{f'・不可範囲 {len(s.areas)}' if o.areas and s.areas else ''}")
 
     def _say(self, message: str) -> None:
         self.status.setText(message)

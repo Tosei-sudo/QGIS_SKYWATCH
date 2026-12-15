@@ -142,7 +142,7 @@ class ObservationDock(
         self.pending: Optional[tuple] = None
         #: What the form said when opened (to tell whether anything was typed since).
         self._filled: Optional[FormValues] = None
-        #: The name in 「モノ」 whose thing's kind and activity were put in last (_object_typed: again only when changed).
+        #: The name in 「対象物」 whose thing's kind and activity were put in last (_object_typed: again only when changed).
         self._object_said = ""
         #: The image the form is about (FormPart.open_form), None when it is closed.
         self._form_image = None
@@ -159,7 +159,7 @@ class ObservationDock(
         #: 「可動部の状態」 (ui/parts_board.py), made when first opened.
         self._parts_board = None
         self.offered: list[MatchCandidate] = []
-        #: The 同一候補 chosen in a new record's form: the record is saved as that thing's 継続 (while 「モノ」 says its name).
+        #: The 同一候補 chosen in a new record's form: the record is saved as that thing's 継続 (while 「対象物」 says its name).
         self.picked: Optional[MatchCandidate] = None
         #: 長さからの候補 shown (ui/obs_dock/form.py _render_size_candidates).
         self.size_offered: list = []
@@ -464,7 +464,7 @@ class ObservationDock(
         self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
-        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n中の前後の画像のモノは「不可」として記録。消失にはしない"),
+        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n中の前後の画像の対象物は「不可」として記録。消失にはしない"),
                                                self.set_area_mode, checkable=True)
         # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
@@ -494,17 +494,17 @@ class ObservationDock(
         self.carry_label = QLabel()
         # Its notes (「（範囲外 2 件）」「・選択 2 件」「（画像の欠けの…）」) wrap rather than widen a narrow dock.
         self.carry_label.setWordWrap(True)
-        self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"),
+        self.carry_all_button = self._button(tr("すべて継続"), tr("前後の画像の対象物（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"),
                                              self.carry_all)
         emphasize(self.carry_all_button, LIGHT)
-        self.absent_all_button = self._button(tr("すべて消失"), tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
+        self.absent_all_button = self._button(tr("すべて消失"), tr("前後の画像の対象物（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"),
                                               self.absent_all)
         # 自動位置補正 (tsudo 2026-12-05): the image moved under the things of the images before (ui/obs_dock/lineup.py).
         self.lineup_button = self._button(tr("自動位置補正"), tr(
             "この画像のずれを推定して位置ずらし（画像と AI 結果を動かす。継続の記録は動かさない）\n"
-            "補正基準: 前後の画像のモノと AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
+            "補正基準: 前後の画像の対象物と AI 結果の並び → 前の画像の模様 → 背景地図（写真・地図の輪郭）\n"
             "戻すにはメッセージの「元に戻す」"), self.auto_lineup)
-        self.unseen_inside_button = self._button("", tr("不可範囲内で記録のない前後の画像のモノを、この画像で「不可」として一括記録"),
+        self.unseen_inside_button = self._button("", tr("不可範囲内で記録のない前後の画像の対象物を、この画像で「不可」として一括記録"),
                                                  self.mark_unseen)
         row.addWidget(self.carry_label, 1)
         row.addWidget(self.carry_all_button)
@@ -571,7 +571,7 @@ class ObservationDock(
         self.form_tabs.addTab(self.detail_page, tr("詳細"))
         self.form_tabs.addTab(self.parts_page, tr("可動部"))
         form_box.addWidget(self.form_tabs)
-        self.object_label = QLabel(tr("モノ"))
+        self.object_label = QLabel(tr("対象物"))
         self.object_input = QLineEdit()
         self.object_input.setPlaceholderText(tr("空欄で新規"))
         self.objects_model = self._completer(self.object_input)
@@ -641,7 +641,7 @@ class ObservationDock(
         self.quantity_input = QLineEdit()
         self.quantity_input.setPlaceholderText("1")
         self.quantity_input.setMaximumWidth(self.fontMetrics().horizontalAdvance("0") * 9)
-        self.quantity_input.setToolTip(tr("この記録 1 件が表すモノの数（空欄は 1）\n"
+        self.quantity_input.setToolTip(tr("この記録 1 件が表す対象物の数（空欄は 1）\n"
                                           "同じ種別がまとまって並ぶとき（駐車場の車両 30 台など）に、1 つずつ置かずに 1 件で記録"))
         self.quantity_input.textEdited.connect(lambda _t: self._render_form_tabs())
         self.quantity_label = QLabel(tr("数量"))
@@ -894,7 +894,7 @@ class ObservationDock(
         self.reference_submenu.setToolTipsVisible(True)
         self.reference_submenu.aboutToShow.connect(lambda: self._fill_reference_menu(self.reference_submenu))
         self.reference_button = self.reference_submenu.menuAction()
-        self.reference_button.setToolTip(tr("選んだ記録・そのモノを参考情報に紐付ける、紐付けた参考情報を表示"))
+        self.reference_button.setToolTip(tr("選んだ記録・その対象物を参考情報に紐付ける、紐付けた参考情報を表示"))
         # まとめ (`textAssist.tasks.summary`): a few sentences on the records chosen (tsudo 2026-11-19).
         self.summary_button = self.chosen_menu.addAction(tr("要約…"))
         self.summary_button.setToolTip(tr("選んだ記録を数文にまとめて下書きを作成（この PC の生成 AI）"))
@@ -953,8 +953,8 @@ class ObservationDock(
         fl.addWidget(self.flow_plan)
         fl.addWidget(self.flow_parts)
         fl.addWidget(self.steps_table)
-        # 「このモノの詳細」 (ui/fold.py): closed again when another thing is chosen (records.py `choose`).
-        self.flow_more = Fold(tr("このモノの詳細"))
+        # 「この対象物の詳細」 (ui/fold.py): closed again when another thing is chosen (records.py `choose`).
+        self.flow_more = Fold(tr("この対象物の詳細"))
         more = QFormLayout(self.flow_more.body)
         more.setContentsMargins(0, 0, 0, 0)
         self.rename_input = QLineEdit()
@@ -978,7 +978,7 @@ class ObservationDock(
         fm.addWidget(self.flow_member_button)
         more.addRow(tr("既知の個体"), self.flow_member)
         # 組織 (2026-11-30): the thing's own (所属不明 linked later), else its individual's.
-        self.flow_org = OrgField(lambda: self._org_ledger(), add_tip=tr("このモノを組織に紐付ける（個体の組織と違うとき・所属不明だったモノ）"))
+        self.flow_org = OrgField(lambda: self._org_ledger(), add_tip=tr("この対象物を組織に紐付ける（個体の組織と違うとき・所属不明だった対象物）"))
         more.addRow(tr("組織"), self.flow_org)
         more.addRow(tr("種別"), self.rekind_input)
         more.addRow(self.rekind_levels)
@@ -999,14 +999,14 @@ class ObservationDock(
         theme.tint(self.identify_warning, "color: #b45309;")
         self.identify_warning.hide()
         more.addRow(self.identify_warning)
-        more.addRow(tr("同一のモノとして統合"), self.merge_select)
+        more.addRow(tr("同一の対象物として統合"), self.merge_select)
         actions = QHBoxLayout()
-        actions.addWidget(self._button(tr("名前・種別の変更"), tr("このモノのすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
+        actions.addWidget(self._button(tr("名前・種別の変更"), tr("この対象物のすべての記録の名前・種別（同定）を上の値に変える。記録ごとの判読の種別はそのまま"),
                                        self._rename_chosen))
-        actions.addWidget(self._button(tr("統合"), tr("このモノの記録を、選んだ統合先のモノの記録にする（同じモノを別々に記録していたとき）"),
+        actions.addWidget(self._button(tr("統合"), tr("この対象物の記録を、選んだ統合先の対象物の記録にする（同じ対象物を別々に記録していたとき）"),
                                        self._merge_chosen))
-        actions.addWidget(self._button(tr("範囲へ移動"), tr("このモノの記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self._chosen_flow())))
-        self.remove_all_button = self._button(tr("このモノの記録を削除"), tr("このモノの記録をすべて削除（2 回押す）"), self._remove_chosen)
+        actions.addWidget(self._button(tr("範囲へ移動"), tr("この対象物の記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self._chosen_flow())))
+        self.remove_all_button = self._button(tr("この対象物の記録を削除"), tr("この対象物の記録をすべて削除（2 回押す）"), self._remove_chosen)
         actions.addWidget(self.remove_all_button)
         more.addRow(actions)
         self.flow_more.opened.connect(lambda on: on and self._render_rekind())
@@ -1042,7 +1042,7 @@ class ObservationDock(
         line.addWidget(self._button(tr("報告書…"), tr("期間・分類・確度で絞って報告書を作成（保存・印刷）"), self.open_report))
         line.addWidget(self._button(tr("通報…"), tr("通報の条件に合う記録から通報文を作成"), lambda: self.open_alerts()))
         line.addWidget(self._button(tr("書き出し…"), tr("期間・場所・大分類で絞って、CSV か JSON に保存"), lambda: self.open_export()))
-        line.addWidget(self._button(tr("レイヤーとして追加"), tr("記録とモノの流れを、レイヤーとして地図に追加"), self.to_layers))
+        line.addWidget(self._button(tr("レイヤーとして追加"), tr("記録と対象物の流れを、レイヤーとして地図に追加"), self.to_layers))
         manage.addWidget(out)
         setting = QGroupBox(tr("設定"))
         sf = QFormLayout(setting)
@@ -1053,9 +1053,9 @@ class ObservationDock(
         sf.addRow(tr("記録者"), self.observer_input)
         # Opt-out (tsudo 2026-12-15: 「表示範囲の観測記録だけを出す方法があってもいいかも」「設定の中にオプトアウトで」).
         self.in_view_check = QCheckBox(tr("一覧は地図の表示範囲の記録だけ"))
-        self.in_view_check.setToolTip(tr("オン（最初）のとき、「記録」タブの一覧は地図に見えている範囲の記録・前後の画像のモノ・不可範囲だけを表示し、"
+        self.in_view_check.setToolTip(tr("オン（最初）のとき、「記録」タブの一覧は地図に見えている範囲の記録・前後の画像の対象物・不可範囲だけを表示し、"
                                          "地図を動かすと追従。フォームで開いている記録と選んだ行は範囲の外でも残る。\n"
-                                         "前後の画像のモノが範囲の外にあるときは「範囲内を継続」「範囲内を消失」になり、範囲内のモノだけを記録。\n"
+                                         "前後の画像の対象物が範囲の外にあるときは「範囲内を継続」「範囲内を消失」になり、範囲内の対象物だけを記録。\n"
                                          "オフのとき、画像全体を表示（PC ごとに記憶）"))
         self.in_view_check.setChecked(obs_prefs.list_in_view())
         self.in_view_check.toggled.connect(self.set_list_in_view)
@@ -1103,7 +1103,7 @@ class ObservationDock(
         key(self, "ObsEscape", "観測記録（ドック内）: 取消・終了", "Esc", self.escape)
         key(self, "ObsRecord", "観測記録（ドック内）: 記録の開始・終了", "R", self.toggle_recording)
         key(self, "ObsPoints", "観測記録（ドック内）: 入力点数の切り替え", "L", lambda: self.set_points(self.points % 4 + 1))
-        key(self, "ObsMeasureForm", "観測記録（ドック内）: フォームのモノを地図で測る", "M", lambda: self.measure_form())
+        key(self, "ObsMeasureForm", "観測記録（ドック内）: フォームの対象物を地図で測る", "M", lambda: self.measure_form())
         key(self, "ObsUnseenArea", "観測記録（ドック内）: 不可範囲（雲など）の記録", "K", lambda: self.set_area_mode(not self.area_mode))
         key(self, "ObsMarks", "観測記録（ドック内）: 地図の印の表示・非表示", "H", self.toggle_marks)
         key(self, "ObsStamp", "観測記録（ドック内）: 連続（見本で続けて記録）", "S", lambda: self.stamp_button.setChecked(not self.stamp_button.isChecked()))
@@ -1728,7 +1728,7 @@ class ObservationDock(
     def ask_remove(self, records: list[Observation]) -> bool:
         """Asks before deleting the chosen records (取消 by default)."""
         things = len({o.object_id for o in records})
-        what = self.tr("選んだ記録 {n} 件（モノ {m} 件）を削除").format(n=len(records), m=things)
+        what = self.tr("選んだ記録 {n} 件（対象物 {m} 件）を削除").format(n=len(records), m=things)
         how = (self.tr("この保存先では完全に消え、復元不可") if self.book.removes_for_good()
                else self.tr("「管理 ▸ 削除済みも表示」で復元可能"))
         return ask_no(self, self.tr("選んだ記録の削除"), what + "\n\n" + how, yes=self.tr("削除"))

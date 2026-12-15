@@ -1007,7 +1007,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "buildings": {{ "url": "{rest}/Sight/FeatureServer/2", "changes": "{rest}/Sight/FeatureServer/5",
                  "threeD": "{rest}/Sight/FeatureServer/3", "areaLinks": "{rest}/Sight/FeatureServer/4",
                  "openings": "{rest}/Sight/FeatureServer/0" }},
-  // 組織台帳（ドック「組織」: 相手方の部隊・機関・企業。個体・モノ・観測記録・地名・建物・イベント・参考情報に紐付ける）
+  // 組織台帳（ドック「組織」: 相手方の部隊・機関・企業。個体・対象物・観測記録・地名・建物・イベント・参考情報に紐付ける）
   "organizations": {{ "url": "{rest}/Organizations/FeatureServer/0", "links": "{rest}/Organizations/FeatureServer/1" }},
   // 見通し（ドック「見通し」: 見たい点の表。建物と開口部は buildings の表）
   "sight": {{ "targets": "{rest}/Sight/FeatureServer/1" }},

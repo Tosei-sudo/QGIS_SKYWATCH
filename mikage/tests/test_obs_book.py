@@ -127,7 +127,7 @@ def test_records_every_thing_carried_over_as_gone(book):
     # Only the ones kept (as the list shows them).
     made = book.absent_all(lambda x: x.source.kind == "船舶")
     assert sorted((o.object_id, o.present, o.activity) for o in made) == sorted([(a.object_id, False, ""), (b.object_id, False, "")])
-    assert book.status == "2 のモノを消失として記録"
+    assert book.status == "2 の対象物を消失として記録"
     assert [x.source.object_id for x in book.carried()] == [c.object_id]
     assert [(o.object_id, o.present) for o in book.absent_all()] == [(c.object_id, False)]
     assert book.carried() == [] and book.absent_all() == []
@@ -343,7 +343,7 @@ def test_listing_catalog_images_can_take_those_listed_before_off(book):
 def test_makes_a_report(book):
     book.submit(139.7, 35.6, FormValues(object="A", kind="船舶", confidence="確定"))
     page = book.report(ReportOptions(title="週報"))
-    assert "<title>週報</title>" in page and "モノ 1 件" in page and "ローカル" in page and "田中" in page
+    assert "<title>週報</title>" in page and "対象物 1 件" in page and "ローカル" in page and "田中" in page
 
 
 class TestImageTime:

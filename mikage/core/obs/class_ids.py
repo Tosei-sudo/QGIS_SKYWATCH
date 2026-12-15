@@ -3,7 +3,7 @@
 「やりましょうか」; design https://claude.ai/artifact/2TiXVDMMGUUH9HmeJEcLj5).
 
 A record keeps the id of its kind's class (CLASS_ID) beside the kind's text
-(KIND), and the id of the known individual its モノの名前 names (MEMBER_ID).
+(KIND), and the id of the known individual its 対象物の名前 names (MEMBER_ID).
 The text stays what people and
 the dashboards read, kept to the class's path now (a rename rewrites it).
 
@@ -27,7 +27,7 @@ from .taxonomy import SpecField, Taxon, default_member_id, kind_of, member_names
 
 @dataclass(frozen=True)
 class ClassMark:
-    """What a record says of its class: its kind, 分類 ID, モノの名前 and 個体 ID."""
+    """What a record says of its class: its kind, 分類 ID, 対象物の名前 and 個体 ID."""
     id: str
     kind: str
     class_id: str = ""
@@ -108,7 +108,7 @@ class MemberIds:
 
     def find(self, name: str, kind: str, current: str = "", keep: bool = True) -> str:
         """
-        The id of the individual a record's モノの名前 names: one of that
+        The id of the individual a record's 対象物の名前 names: one of that
         name (else other name) of the record's class, else of a class below
         or above it (any class when the record has no kind), when only one
         does. `current` (the record's id now) is kept when it is one of them,

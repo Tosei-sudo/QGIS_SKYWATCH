@@ -6,8 +6,8 @@ since (or from) its record just before (after) it in image time.
 
 - Only records of a known individual: one seen there (not 消失・不可), one
   thing (not 数量 2 or more), with its image's time. Records of other
-  things (モノ) naming the same individual are compared too: the
-  individual is one ship, whatever モノ it was recorded as.
+  things (対象物) naming the same individual are compared too: the
+  individual is one ship, whatever 対象物 it was recorded as.
 - Its top speed: the specification 「最大速度」 or 「最大速力」 (SPEED_FIELDS,
   `assignments.checks.speedFields`), the individual's own, else its class's
   or the nearest above (as the 諸元 are inherited); its unit as the value
@@ -184,7 +184,7 @@ def moves_of(record: Observation, records: Iterable[Observation], top: Optional[
     What is too far for `record` (one compared): its individual's records
     at the same time, and those just before and just after it (each the
     nearest in time; all of that time when several). `same_image` False
-    leaves out those of its own image (said otherwise: 同じモノを 2 回).
+    leaves out those of its own image (said otherwise: 同じ対象物を 2 回).
     """
     if not compared(record):
         return []

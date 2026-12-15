@@ -1677,7 +1677,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
  "selfChecks": [
   [
    "twice",
-   "同じモノを 2 回"
+   "同じ対象物を 2 回"
   ],
   [
    "overlap",
@@ -1685,7 +1685,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   ],
   [
    "unhandled",
-   "前の画像のモノが未処理"
+   "前の画像の対象物が未処理"
   ],
   [
    "unknownKind",
@@ -2062,7 +2062,7 @@ const ROLE_LABELS = {
   orbitDir: "軌道方向", timeOfDay: "時間帯", timeFrom: "時刻（から・日本時間 HH:MM）", timeTo: "時刻（まで）", cloudNoGo: "実施しない雲量", systems: "優先システム", shapeKind: "範囲の種類",
   requester: "依頼者", note: "備考", runId: "出力 ID", runDate: "出力日時", day: "対象日", requestId: "依頼 ID",
   cloud: "雲量", scenes: "シーン数", result: "結果", reason: "理由", file: "ファイル", captured: "撮像済みの判定",
-  boostDone: "繰り上げ済み", imageName: "画像名", imageTime: "撮像日時", objectId: "モノの ID", objectName: "モノの名前",
+  boostDone: "繰り上げ済み", imageName: "画像名", imageTime: "撮像日時", objectId: "対象物の ID", objectName: "対象物の名前",
   activity: "活動", present: "有無", heading: "向き（°）", width: "幅（m）", confidence: "確度", recordedBy: "記録者",
   pixelX: "画素X（画像ファイルの左上から右へ）", pixelY: "画素Y（下へ）", imageFile: "画素位置の画像ファイル",
   updatedBy: "更新者", deleted: "削除日時", path: "分類のパス", levels: "階層名", nameLabel: "名前の見出し",
@@ -2108,7 +2108,7 @@ const SOURCE_LABELS = {
 const GEOMETRY_LABELS = { wkt: "WKT", geojson: "GeoJSON", bbox: "西,南,東,北", center: "緯度,経度", centerRadius: "緯度,経度,半径km", vertices: "頂点の緯度経度",
   centerGeojson: "中央の GeoJSON（Point）" };
 const OBS_SOURCE_LABELS = {
-  id: "観測 ID", objectId: "モノ ID", objectName: "モノ", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
+  id: "観測 ID", objectId: "対象物 ID", objectName: "対象物", kind: "分類（level で階層）", activity: "活動", present: "有無", confidence: "確度",
   imageTime: "撮像日時", imageId: "画像 ID", imageName: "画像", lon: "経度", lat: "緯度", length: "長さ（m）", heading: "向き（度）",
   width: "幅（m）", pixelX: "画素X", pixelY: "画素Y", imageFile: "画像ファイル", note: "備考", recordedBy: "記録者", updatedBy: "更新者",
   created: "登録日時", updated: "更新日時", deleted: "削除日時",
@@ -2429,7 +2429,7 @@ const CATALOG = T("catalog", "撮像済みを確かめるカタログ", { help: 
 const CONTINUATION = (help, k = "continuation") => O(k, k === "continuation" ? "継続の判定（continuation）" : "判定", [
   I("rules", "自動継続のルール", [
     T("label", "名前", { help: "「継続」列と備考の [自動継続:名前] に出す（省略すると条件から）" }),
-    N("near", "記録の位置からの距離（m）", { min: 0, help: "長さのあるモノは長さの半分まで広げる" }),
+    N("near", "記録の位置からの距離（m）", { min: 0, help: "長さのある対象物は長さの半分まで広げる" }),
     B("centerInRecord", "AI の重心が記録の外形の中", { help: "幅まで測った（3 点・4 点入力の）記録の長さ × 幅の矩形" }),
     B("recordInAi", "記録の位置が AI のポリゴンの中", { help: "点だけの記録向け" }),
     N("overlap", "外形の重なり率（0〜1）", { min: 0, max: 1, help: "重なった面積 ÷ 2 つを合わせた面積（IoU）。両方に外形があるときだけ" }),
@@ -2753,7 +2753,7 @@ const SPEC = [
       ]) },
     { key: "observationMap", label: "観測記録の地図の表示", doc: "地図の表示observationmap", help: "観測記録ドックを開いている間の地図の印。全員に同じ。書かなければ既定。",
       field: O("observationMap", "地図の表示", [
-        N("labelSize", "ラベルの大きさ（pt）", { min: 6, max: 36, ph: "12", help: "地図のモノの名前・活動・不可範囲の名前の文字の大きさ。6〜36、既定 12" }),
+        N("labelSize", "ラベルの大きさ（pt）", { min: 6, max: 36, ph: "12", help: "地図の対象物の名前・活動・不可範囲の名前の文字の大きさ。6〜36、既定 12" }),
       ]) },
     { key: "glossary", label: "備考の単語集", doc: "備考の単語集glossary", help: "観測記録・不可範囲の備考に使う語を 1 語 1 行で置く Esri のテーブル（読むだけ）。備考を打っている間、打っている語の候補（よみ・表記ゆれからも）を出し、表記ゆれは欄の下に知らせて直せる。語はテーブルに置き、ここにはテーブルと属性名だけを書く。",
       field: SRC("glossary", "単語集のテーブル", K.roles.glossary, { help: "TBL_GLOSSARY。必須は term（語）。variants（表記ゆれ）・reading（よみ）・kinds（大分類）はカンマ区切り" }) },
@@ -2865,7 +2865,7 @@ const SPEC = [
         S("mode", "担当の方式（mode）", K.assignmentModes.map((m) => [m, { shared: "協業（shared）", exclusive: "排他（exclusive）" }[m] || m]), { ph: "shared", help: "協業は同じ画像を何人でも担当でき、排他はほかの人が担当中なら記録できない" }),
         N("staleHours", "止まっている担当を目立たせるまで（時間）", { min: 0, ph: "12", help: "動きのない担当を目立たせるまでの時間。0 で目立たせない" }),
         O("checks", "点検（checks）", [
-          N("nearMeters", "同じモノとみなす距離（m）", { min: 0, ph: "10" }),
+          N("nearMeters", "同じ対象物とみなす距離（m）", { min: 0, ph: "10" }),
           PICK("off", "しない点検", K.selfChecks, { only: true, help: "チェックした点検はしない" }),
           N("placeMeters", "ありえない移動: 位置のずれの余裕（m）", { min: 0, ph: "300", help: "同じ個体の 2 つの記録がこれより離れ、最大の速さでも届かなければ注意。同じ時刻ならこれを超えるだけで注意" }),
           N("speedMargin", "ありえない移動: 速さの余裕（%）", { min: 0, ph: "10", help: "最大の速さをこの割合だけ上回るまでは届くとみる" }),
@@ -2893,7 +2893,7 @@ const SPEC = [
         if (!it.layer) p.push(`${at}.layer: イベントのレイヤーが必要`);
         if (!it.links) p.push(`${at}.links: 紐付けテーブルが必要`);
       } }) },
-    { key: "referenceInfo", label: "参考情報（出典つき）", doc: "出典つきの参考情報referenceinfo", help: "画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確からしさをつけて場所と日時で置く。ドック「参考情報」で登録し、観測記録で画像を選ぶと撮像日時の前後 days 日の、画像の範囲か写っている地名の参考情報の件数が出る。イベント・モノ・観測記録に紐付けられる。Esri に置き、ここには URL と属性名だけ。",
+    { key: "referenceInfo", label: "参考情報（出典つき）", doc: "出典つきの参考情報referenceinfo", help: "画像の外から知った情報（発表・航行警報・報道・ほかの部署からの通報など）を、出典と確からしさをつけて場所と日時で置く。ドック「参考情報」で登録し、観測記録で画像を選ぶと撮像日時の前後 days 日の、画像の範囲か写っている地名の参考情報の件数が出る。イベント・対象物・観測記録に紐付けられる。Esri に置き、ここには URL と属性名だけ。",
       field: O("referenceInfo", "参考情報", [
         SRC("layer", "参考情報のレイヤー（ポイント、編集可）", K.roles.referenceInfo, { help: "TBL_REFERENCE_INFO" }),
         SRC("links", "紐付けテーブル（編集可）", K.roles.referenceLinks, { help: "TBL_REFERENCE_LINK。なければ紐付けは使わない" }),
@@ -2917,7 +2917,7 @@ const SPEC = [
           PICK("states", "知らせる状態", K.buildingStates.map((x) => [x, x]), { only: true, help: "既定は 建設中・解体済み" }),
         ], { allowFalse: "使わない（false）", shorthand: "seconds", help: "changes と通報のジオフェンス（alertReports.geofences）があれば既定で使う。ジオフェンスに当たる建物だけ（60 秒ごと・30 日以内・建設中と解体済み）。false で使わない、0 秒は手動だけ。変更の記録のエディター トラッキング（作成日時）が要る" }),
       ]) },
-    { key: "organizations", label: "組織台帳", doc: "組織台帳organizations", help: "相手方の部隊・機関・企業などを 1 組織 1 行で持つ台帳（TBL_ORGANIZATION）。上位の組織で木にする。既知の個体・モノ・観測記録・地名（共有の関心地域）・建物・イベント・参考情報を、組織の紐付け（TBL_ORG_LINK）で組織に結ぶ（関係といつから・いつまでつき）。ドック「組織」で探して直し、紐付いた項目を種類ごとに見る。全員が直せる。自分たちの組織（チーム・担当）とは別。",
+    { key: "organizations", label: "組織台帳", doc: "組織台帳organizations", help: "相手方の部隊・機関・企業などを 1 組織 1 行で持つ台帳（TBL_ORGANIZATION）。上位の組織で木にする。既知の個体・対象物・観測記録・地名（共有の関心地域）・建物・イベント・参考情報を、組織の紐付け（TBL_ORG_LINK）で組織に結ぶ（関係といつから・いつまでつき）。ドック「組織」で探して直し、紐付いた項目を種類ごとに見る。全員が直せる。自分たちの組織（チーム・担当）とは別。",
       field: O("organizations", "組織台帳", [
         URL_("TBL_ORGANIZATION（表、編集可）", "https://…/FeatureServer/46"),
         R("fields", "属性名", K.roles.organizations),
@@ -3027,7 +3027,7 @@ const SPEC = [
         N("minScore", "最低の確信度（0〜1）", { min: 0, max: 1 }), N("maxResults", "最大件数"),
         CONTINUATION("この出どころだけの継続の判定（書いたキーだけ aiContinuation より優先）"),
         T("activity", "取り込み時の活動"), T("confidence", "取り込み時の確度"), WHERE, TZ, STZ]) },
-    { key: "aiContinuation", label: "AI結果の継続の判定", doc: "継続の判定aicontinuation", help: "AI結果を取り込むとき、前後の画像のモノの続き（継続）とみなすルール。ルールの中の条件はすべて満たし、ルールはどれか 1 つで自動継続（上から順）。書かなければ 50 m 以内（か長さの半分）・分類が同じか上下・長さの差 30% 以内。外部 AI・転記先・プラグイン内の検出すべてに効く（aiResultSources の continuation が優先）。",
+    { key: "aiContinuation", label: "AI結果の継続の判定", doc: "継続の判定aicontinuation", help: "AI結果を取り込むとき、前後の画像の対象物の続き（継続）とみなすルール。ルールの中の条件はすべて満たし、ルールはどれか 1 つで自動継続（上から順）。書かなければ 50 m 以内（か長さの半分）・分類が同じか上下・長さの差 30% 以内。外部 AI・転記先・プラグイン内の検出すべてに効く（aiResultSources の continuation が優先）。",
       field: CONTINUATION("継続の判定", "aiContinuation") },
   ] },
   { group: "編集の記録", keys: [
@@ -3067,7 +3067,7 @@ const SPEC = [
         PICK("fromProduction", "本番から読む台帳", K.trainingMasters, { noneLabel: "見本だけ（false）", help: "内蔵の見本で練習するとき、この設定ファイルから読む読むだけの台帳。書き込む表は練習用のまま" }),
         O("scoring", "判読の練習の採点（組織の既定。問題ごとに上書きできる）", [
           N("tolerance", "位置の許容（m）", { min: 0, ph: "50" }),
-          N("toleranceByLength", "モノの長さに対する許容（割合）", { min: 0, ph: "0.5", help: "長さ × この割合のほうが大きければそちら" }),
+          N("toleranceByLength", "対象物の長さに対する許容（割合）", { min: 0, ph: "0.5", help: "長さ × この割合のほうが大きければそちら" }),
           M("weights", "配点の割合", { keys: K.scoringItems.map(([k]) => k), labels: Object.fromEntries(K.scoringItems), value: "number", help: "問題の種類にない項目は除いて 100 点に換算" }),
           M("kindCredit", "種別の部分点（0〜1）", { keys: ["exact", "parent", "top"], labels: { exact: "同じ分類（既定 1）", parent: "1 つ上の分類（0.5）", top: "大分類だけ（0.2）" }, value: "number" }),
           N("extraPenalty", "誤り 1 件の減点", { min: 0, ph: "5" }),
@@ -3078,7 +3078,7 @@ const SPEC = [
         ]),
         O("exercises", "判読の練習の組織の問題", [
           T("exercises", "問題の表（TBL_TRAINING_EXERCISE）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/29", help: "範囲のポリゴン 1 つで 1 問。判読の練習の指導者が ArcGIS Pro・Portal で入れる" }),
-          T("answers", "正解の表（TBL_TRAINING_ANSWER）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/30", help: "正解のモノ 1 つで 1 点（EXERCISE_ID で問題と結ぶ）" }),
+          T("answers", "正解の表（TBL_TRAINING_ANSWER）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/30", help: "正解の対象物 1 つで 1 点（EXERCISE_ID で問題と結ぶ）" }),
           T("results", "結果の表（TBL_TRAINING_RESULT）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/31", help: "提出 1 回で 1 行足す（練習モードで本番に書き込むのはこれだけ）。なしで結果はその PC だけ" }),
         ], { help: "練習モードで「判読の練習…」を開くたびに読む。問題と正解の表は両方要る",
              check: (o, at, p) => { if ((o.exercises || o.results) && !(o.exercises && o.answers)) p.push(`${at}: 問題の表（exercises）と正解の表（answers）の URL が要ります`); } }),

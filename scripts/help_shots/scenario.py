@@ -410,7 +410,7 @@ def flow_obs():
     spot = map_rect(canvas, new["lon"] - k2, new["lat"] - k2, new["lon"] + k2, new["lat"] + k2).translated(canvas.mapTo(win, canvas.rect().topLeft()))
     shoot(path("obs-15-recorded"), win, marks=[(spot, "1")] + ([(table_row(obs.table, kept, win), "2")] if kept is not None else []),
           crop=dock_and_map(obs, OBS_MAP, bottom=below_rows(obs.table, 180)), width=WIDE)
-    # 7 前の画像にいたモノ (白抜きの印): click it, 継続.
+    # 7 前の画像にいた対象物 (白抜きの印): click it, 継続.
     ghost = next((m for m in obs.scene().marks if m.role == "ghost"), None)
     if ghost is not None:
         canvas.setExtent(QgsRectangle(ghost.lon - d * 1.4, ghost.lat - d, ghost.lon + d * 1.4, ghost.lat + d))

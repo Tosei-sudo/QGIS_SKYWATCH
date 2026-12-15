@@ -2,7 +2,7 @@
 
 外部の判読システムの結果を変換するスクリプトを Python で書くとき、規定形式（[README.md](README.md)）の JSON をファイルに置かずに、関数で MIKAGE の観測記録へ流し込める（2026-12-04 追加。tsudo「この関数の呼び出し方法を詳し目に教えて」「リポジトリにもDOCSに入れといてほしい」）。動く例は [`example_from_csv.py`](example_from_csv.py)（CSV → 規定形式 → 取り込み）と [`example.csv`](example.csv)。
 
-関数がすることは、コマンド `import_observations.py --file` と同じ（点検・記録 ID・送り直しの上書き・モノの続き・分類・出どころ。決まりは [README.md の「取り込みの決まり」](README.md#取り込みの決まり)）。
+関数がすることは、コマンド `import_observations.py --file` と同じ（点検・記録 ID・送り直しの上書き・対象物の続き・分類・出どころ。決まりは [README.md の「取り込みの決まり」](README.md#取り込みの決まり)）。
 
 ## 1. 動かす Python と読み込み方
 
@@ -96,7 +96,7 @@ import_observations(data, config="", save=True, *, store="", user="", password="
 | `o.reason` | エラー・人が変更・削除済みの理由 |
 | `o.warnings` | 入ったが気をつけること |
 | `o.changed` | 「更新」で変わった項目 |
-| `o.record` | 書いた記録（新規・更新）か、既にある記録。`o.record.id` が MIKAGE の記録 ID（`OBS_ID`）、`o.record.object_id` がモノ ID（`OBJ-…`）。エラーなら `None` |
+| `o.record` | 書いた記録（新規・更新）か、既にある記録。`o.record.id` が MIKAGE の記録 ID（`OBS_ID`）、`o.record.object_id` が対象物 ID（`OBJ-…`）。エラーなら `None` |
 
 ```python
 for o in result.outcomes:
@@ -136,7 +136,7 @@ print(result.text())    # 試行: 新規 120・エラー 3（…）
 
 ## 9. 気をつけること
 
-- **`system` は決めたら変えない**。記録 ID とモノ ID は `system` と `id`・`thing` から決まるので、変えると別のシステムの記録として入り直す
+- **`system` は決めたら変えない**。記録 ID と対象物 ID は `system` と `id`・`thing` から決まるので、変えると別のシステムの記録として入り直す
 - **`id` は外部システムの中で一意で、変わらないもの**にする（同じ観測を送り直すと上書きになるのはこの `id` が同じとき）
 - **1 回に 10,000 件まで**。多いときは同じ `system` のまま分けて呼ぶ。呼ぶたびにサインインと分類体系の読み込みをするので、1 件ずつより、まとめて呼ぶほうが速い
 - **1 回に 1 システム**。システムが違えば別に呼ぶ

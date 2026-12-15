@@ -62,9 +62,9 @@ def test_lists_ones_records_across_the_images_and_opens_them_by_a_double_click(p
     p, iface, dock, layers, tmp_path = plugin
     book = dock.book
     first = _record(dock, 139.65, object="あおば", kind="船舶 > 護衛艦", activity="停泊")
-    _record(dock, 139.7, observer="鈴木", object="鈴木さんのモノ", kind="船舶", activity="航行")
+    _record(dock, 139.7, observer="鈴木", object="鈴木さんの対象物", kind="船舶", activity="航行")
     dock.step(1)
-    _record(dock, 139.72, observer="TANAKA", object="ユーザー名のモノ", kind="航空機", activity="駐機")
+    _record(dock, 139.72, observer="TANAKA", object="ユーザー名の対象物", kind="航空機", activity="駐機")
     dock.step(1)
     assert book.current.name == "d3.tif"
     # Opened from the menu (観測記録 ▸ 自分の記録…), a window of its own.
@@ -76,21 +76,21 @@ def test_lists_ones_records_across_the_images_and_opens_them_by_a_double_click(p
     assert dialog.who.currentText() == "自分（田中・tanaka）" and dialog.period.currentText() == "7 日"
     assert dialog.summary.text() == "自分の記録 2 件・画像 2 枚（直近 7 日）"
     assert [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())] == \
-        ["撮像日時", "画像", "モノ", "種別", "活動", "備考", "記録日時", "記録者", "更新者"]
+        ["撮像日時", "画像", "対象物", "種別", "活動", "備考", "記録日時", "記録者", "更新者"]
     # The newest made first.
-    assert _texts(table, 2) == ["ユーザー名のモノ", "あおば"] and _texts(table, 1) == ["d2.tif", "d1.tif"]
+    assert _texts(table, 2) == ["ユーザー名の対象物", "あおば"] and _texts(table, 1) == ["d2.tif", "d1.tif"]
     # Everyone; another person by name; 大分類; a text.
     dialog.who.setCurrentIndex(dialog.who.findData("\x00all"))
     dialog.who.activated.emit(dialog.who.currentIndex())
     assert len(_texts(table, 2)) == 3 and dialog.summary.text().startswith("全員の記録 3 件")
     dialog.who.setCurrentIndex(dialog.who.findData("鈴木"))
     dialog.who.activated.emit(dialog.who.currentIndex())
-    assert _texts(table, 2) == ["鈴木さんのモノ"]
+    assert _texts(table, 2) == ["鈴木さんの対象物"]
     dialog.who.setCurrentIndex(0)
     dialog.who.activated.emit(0)
     dialog.root.setCurrentIndex(dialog.root.findData("航空機"))
     dialog.root.activated.emit(dialog.root.currentIndex())
-    assert _texts(table, 2) == ["ユーザー名のモノ"]
+    assert _texts(table, 2) == ["ユーザー名の対象物"]
     dialog.root.setCurrentIndex(0)
     dialog.root.activated.emit(0)
     dialog.text.setText("護衛艦")
@@ -119,7 +119,7 @@ def test_a_records_image_not_open_is_opened_before_its_record(plugin, monkeypatc
     book = dock.book
     # A record on an image listed without its file, then taken off the list: its image is not open.
     dock.list_catalog_images([_listed("IMG9", 4)])
-    gone_image = _record(dock, 139.7, object="一覧外のモノ", kind="船舶")
+    gone_image = _record(dock, 139.7, object="一覧外の対象物", kind="船舶")
     dock._unlist()
     assert "IMG9" not in [i.id for i in book.images]
     # No catalog has it: listed without its file again (its name and time from the record), the record in the form.
@@ -156,8 +156,8 @@ def test_a_records_image_not_open_is_opened_before_its_record(plugin, monkeypatc
 
 def test_this_images_list_shows_who_recorded_and_only_ones_own(plugin):
     p, iface, dock, layers, tmp_path = plugin
-    _record(dock, 139.65, object="自分のモノ", kind="船舶")
-    _record(dock, 139.7, observer="鈴木", object="鈴木さんのモノ", kind="船舶")
+    _record(dock, 139.65, object="自分の対象物", kind="船舶")
+    _record(dock, 139.7, observer="鈴木", object="鈴木さんの対象物", kind="船舶")
     other = dock.book.living()[1]
     dock.book.update(other.id, note="直した")  # 田中 changes 鈴木's record
     dock.render()
@@ -168,10 +168,10 @@ def test_this_images_list_shows_who_recorded_and_only_ones_own(plugin):
     assert sorted(_texts(table, 6)) == ["田中", "鈴木（更新 田中）"] and set(_texts(table, 5)) == {""}
     assert dock.mine_only.isVisible() and dock.mine_only.text() == "自分の記録のみ"
     dock.mine_only.setChecked(True)
-    assert _texts(table, 0) == ["自分のモノ"]
+    assert _texts(table, 0) == ["自分の対象物"]
     # Carried over: only one's own things on the next image too.
     dock.step(1)
-    assert _texts(table, 0) == ["自分のモノ"] and dock.carry_label.text() == "前後の画像のモノ 1 件"
+    assert _texts(table, 0) == ["自分の対象物"] and dock.carry_label.text() == "前後の画像の対象物 1 件"
     dock.set_observer("佐藤")
     dock.render()
     assert _texts(table, 0) == ["自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示"]
@@ -231,7 +231,7 @@ def test_an_esri_stores_own_records_are_asked_without_reading_them_all(bare):
     for i, (who, made) in enumerate((("田中", now - 3600_000), ("tanaka", now - 86_400_000), ("鈴木", now - 3600_000), ("田中", now - 40 * 86_400_000))):
         layer.rows.append({"attributes": {
             "OBJECTID": i + 1, "OBS_ID": f"r{i}", "IMAGE_ID": f"IMG{i}", "IMAGE_NAME": f"IMG{i}", "IMAGE_TIME": ms(1), "OBJECT_ID": f"t{i}",
-            "OBJECT_NAME": f"モノ{i}", "KIND": "船舶", "ACTIVITY": "停泊", "PRESENT": 1, "NOTE": "", "OBSERVER": who, "UPDATED_BY": who,
+            "OBJECT_NAME": f"対象物{i}", "KIND": "船舶", "ACTIVITY": "停泊", "PRESENT": 1, "NOTE": "", "OBSERVER": who, "UPDATED_BY": who,
             "CREATED_AT": made, "UPDATED_AT": made, "DELETED_AT": None}, "geometry": {"x": 139.7, "y": 35.6}})
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"observationStores": [{"label": "共有", "url": URL}]}), encoding="utf-8")
@@ -242,7 +242,7 @@ def test_an_esri_stores_own_records_are_asked_without_reading_them_all(bare):
     dialog = dock.open_my_records()
     # One's own of the last 7 days, asked of the layer; the dock's records not read.
     assert wait_for(lambda: dialog.source == "made")
-    assert _texts(dialog.table, 2) == ["モノ0", "モノ1"] and not dock.book.loaded
+    assert _texts(dialog.table, 2) == ["対象物0", "対象物1"] and not dock.book.loaded
     asked = [f["where"] for u, f in fake.asked if u == URL + "/query" and "where" in f]
     assert any("UPPER(OBSERVER) IN ('田中', 'TANAKA')" in w for w in asked)
     # Everyone: everyone's of the period, asked of the layer too (never every record).
@@ -253,7 +253,7 @@ def test_an_esri_stores_own_records_are_asked_without_reading_them_all(bare):
     asked = [f["where"] for u, f in fake.asked if u == URL + "/query" and "where" in f]
     assert asked and all("CREATED_AT >= TIMESTAMP" in w and "OBSERVER" not in w for w in asked)
     # A double click on an image not open: no catalog has it, listed without its file and the record opened.
-    row = _texts(dialog.table, 2).index("モノ2")
+    row = _texts(dialog.table, 2).index("対象物2")
     dialog.table.cellDoubleClicked.emit(row, 0)
     # (The record as it is on the server now, asked first.)
     assert wait_for(lambda: dock.book.current is not None and dock.book.current.id == "IMG2" and dock.form.isVisible())

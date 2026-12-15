@@ -247,7 +247,7 @@ def _esri(p, extra=None):
     fake = FakeEsri()
     lyr = fake.add_layer(URL, FakeLayer({"NAME": "esriFieldTypeString", "KIND": "esriFieldTypeSmallInteger", "CREATED_USER": "esriFieldTypeString",
                                          "CREATED_DATE": "esriFieldTypeDate"}))
-    lyr.extra = {"name": "モノ", "extent": {"spatialReference": {"wkid": 4326}}, **(extra or {})}
+    lyr.extra = {"name": "対象物", "extent": {"spatialReference": {"wkid": 4326}}, **(extra or {})}
     p.context.esri = lambda: EsriClient(fake)
     return fake, lyr
 
@@ -260,7 +260,7 @@ def test_appends_into_an_esri_layer_with_who_and_when_and_takes_it_back(plugin):
     d.add_input(source)
     d.set_target_url(URL)
     assert wait_for(lambda: d.target is not None)
-    assert d.target.is_esri and "ArcGIS へ送信" in d.target_note.text() and d.target.name == "モノ（Things/0）"
+    assert d.target.is_esri and "ArcGIS へ送信" in d.target_note.text() and d.target.name == "対象物（Things/0）"
     row = [f.name for f in d.target.schema.fields].index("CREATED_USER")
     assert d.map_table.item(row, append_dialog.MERGE_COLUMN).text() == "自動（作成者・更新者（自動））"
     d.set_rule("KIND", "入力", ap.InputRule(ap.VALUE, value="3"))

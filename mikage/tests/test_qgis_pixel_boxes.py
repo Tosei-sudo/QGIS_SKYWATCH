@@ -53,7 +53,7 @@ def lonlat(x, y, step_x=1.0, step_y=1.0):
 
 
 def record(i, image, lon, lat, kind="船舶 > 支援船", **more):
-    return Observation(f"r{i}", image, image, 1764201600000, f"o{i}", f"モノ{i}", kind, "停泊", True, "", lon, lat, 0, 0, **more)
+    return Observation(f"r{i}", image, image, 1764201600000, f"o{i}", f"対象物{i}", kind, "停泊", True, "", lon, lat, 0, 0, **more)
 
 
 class Book:
@@ -117,7 +117,7 @@ def test_a_record_is_its_box_in_the_files_pixels_placed_by_the_file(provider, tm
     assert (p["length_m"], p["width_m"], p["heading"]) == (40.0, 10.0, 90.0)
     assert p["size_from"] == "記録（幅も）" and p["position_from"] == "記録時の画素"
     assert (p["image_id"], p["image_file"], p["image_width"], p["image_height"]) == ("a.tif", "a.tif", 400, 300)
-    assert p["kind"] == "船舶 > 支援船" and p["object_name"] == "モノ1" and p["image_time"] == "2025-11-27T00:00:00Z"
+    assert p["kind"] == "船舶 > 支援船" and p["object_name"] == "対象物1" and p["image_time"] == "2025-11-27T00:00:00Z"
     # Rear-left first: facing east, the rear is to the west and the left to the north (y smaller).
     rlx, rly, flx, fly, frx, fry, rrx, rry = p["corners_px"]
     assert rlx < 100.5 < flx and rly < 150.5 < rry

@@ -78,7 +78,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     reviewed = any(o.review_state for o in records)
     # 候補の種別 (2026-12-10): their names and what became of them, while some record has some.
     candidates = any(o.candidates for o in records)
-    head = ["観測ID", "モノID", "モノ", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
+    head = ["観測ID", "対象物ID", "対象物", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
             "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", *(("確認の状態",) if reviewed else ()),

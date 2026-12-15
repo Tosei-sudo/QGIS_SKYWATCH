@@ -93,7 +93,7 @@ def test_the_tables_told_with_their_values_the_place_column_and_no_deleted_recor
     schema = _schema({("TBL_OBSERVATION", "KIND"): ["船舶 > 艦艇 > 護衛艦", "船舶 > タグボート", "航空機 > 戦闘機"],
                       ("TBL_OBSERVATION", "CONFIDENCE"): ["不明", "推定", "確定"], ("TBL_NAMED_AREA", "NAME"): ["呉", "舞鶴"]})
     text = dc.schema_text(schema)
-    assert "■ TBL_OBSERVATION 観測記録（1 行 = 画像の上の 1 つのモノの記録。削除済みは入っていない）" in text
+    assert "■ TBL_OBSERVATION 観測記録（1 行 = 画像の上の 1 つの対象物の記録。削除済みは入っていない）" in text
     assert "KIND 種別のパス（例 '船舶 > 艦艇 > 護衛艦' '船舶 > タグボート' '航空機 > 戦闘機'。大分類は KIND LIKE '船舶%'）" in text
     assert "CONFIDENCE 確度（不明・推定・確定）" in text and "PLACE_NAME 記録の地名（呉・舞鶴）" in text
     # Columns the layer does not have are not told (SATELLITE, HEADING …), nor deleted's, nor the place's key.

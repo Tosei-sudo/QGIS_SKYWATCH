@@ -34,13 +34,14 @@ from .scope import RecordQuery
 from .stores import PartsError
 from .taxonomy import MemberHit, find, kind_of, member_finder, name_label_of, path_of
 
-#: The items a column can be: key → (label, names a column is guessed by (any case)).
+#: The items a column can be: key → (label, names a column is guessed by (any case)). Esri's aliases too
+#: (モノの名前・在不在: the aliases kept when the screens said 対象物・消失).
 TARGETS: list[tuple[str, str, tuple[str, ...]]] = [
     ("id", "観測ID（既存の記録の更新）", ("観測ID", "OBS_ID", "obs_id", "record_id", "observation_id")),
     ("image_id", "画像 ID（必須）", ("画像ID", "IMAGE_ID", "image_id", "imageid", "image", "IMG_ID", "scene_id")),
     ("image_name", "画像名", ("画像", "画像名", "IMAGE_NAME", "image_name")),
     ("image_time", "撮像日時", ("撮像日時", "IMAGE_TIME", "image_time", "acquired", "acquisition_time", "datetime")),
-    ("object", "モノ（名前）", ("モノ", "モノの名前", "OBJECT_NAME", "object_name", "OBJ_NAME", "name", "名称")),
+    ("object", "対象物（名前）", ("対象物", "対象物の名前", "モノの名前", "OBJECT_NAME", "object_name", "OBJ_NAME", "name", "名称")),
     ("kind", "種別", ("種別", "KIND", "kind", "class", "分類", "category")),
     ("activity", "活動", ("活動", "ACTIVITY", "activity")),
     ("present", "有無（あり・なし）", ("有無", "PRESENT", "present", "在不在")),
@@ -260,7 +261,7 @@ def _with_parts(was: tuple[PartValue, ...], said: tuple[PartValue, ...], spoken:
 
 def _individual(taxonomy: Sequence[Any], name: str, kind: str) -> bool:
     """Whether a name names one thing of a kind: an individual's (its class has a `nameLabel`), not a class's name."""
-    return bool(name) and name not in path_of(kind) and name != "モノ" and bool(name_label_of(list(taxonomy), path_of(kind)))
+    return bool(name) and name not in path_of(kind) and name != "対象物" and bool(name_label_of(list(taxonomy), path_of(kind)))
 
 
 def _kind_for(finder, kind: str, name: str) -> tuple[str, Optional[MemberHit]]:
@@ -445,7 +446,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
         if twin is not None:
             out.append(Planned(row.number, DUPLICATE, f"同じ画像・種別・場所に記録あり（{twin.object_name}）", warnings, twin))
             continue
-        default = not name or name in path_of(kind) or name == "モノ"
+        default = not name or name in path_of(kind) or name == "対象物"
         if name and name in names and _individual(taxonomy, name, kind):
             object_id, object_name = names[name].object_id, names[name].name
         elif not default and name in made:
@@ -453,7 +454,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
             object_id, object_name = made[name]
         else:
             object_id = new_object_id()
-            object_name = name or (path_of(kind)[-1] if path_of(kind) else "モノ")
+            object_name = name or (path_of(kind)[-1] if path_of(kind) else "対象物")
             if not default:
                 made[object_name] = (object_id, object_name)
         if any(o.image_id == image_id and o.object_id == object_id for o in alive) or any(

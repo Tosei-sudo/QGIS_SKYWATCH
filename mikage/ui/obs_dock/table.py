@@ -311,7 +311,7 @@ class TablePart:
         if book.keeps_quantity():
             many = quantity_of(first)
             fields.append(BulkField("quantity", self.tr("数量"), value=str(many) if many >= 2 else "",
-                                    tip=self.tr("この記録 1 件が表すモノの数（空欄・1 で 1 つずつに戻す）。消失・不可の記録は数量なしのまま"),
+                                    tip=self.tr("この記録 1 件が表す対象物の数（空欄・1 で 1 つずつに戻す）。消失・不可の記録は数量なしのまま"),
                                     check=self._quantity_problem))
         if book.keeps_parts():
             # 可動部 (2026-12-01): the states of the parts the chosen records' classes have (a record of another class keeps its own).
@@ -324,7 +324,7 @@ class TablePart:
             for d in seen.values():
                 fields.append(BulkField(f"part:{d.id}", self.tr("{p}の状態").format(p=d.name), choices=[*d.states, NONE],
                                         tip=self.tr("{p} のある分類の記録だけ（消失・不可・数量 2 以上は変えない）。角度・数値はそのまま").format(p=d.name)))
-        what = self.tr("選んだ記録 {n} 件（モノ {m} 件）").format(n=len(records), m=things)
+        what = self.tr("選んだ記録 {n} 件（対象物 {m} 件）").format(n=len(records), m=things)
         dialog = BulkEditDialog(self.tr("観測記録の一括編集"), what, fields, self)
         ids = [o.id for o in records]
         dialog.accepted.connect(lambda: self.apply_bulk(ids, dialog.values()))

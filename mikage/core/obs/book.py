@@ -414,7 +414,7 @@ class ObservationBook(ReviewFlowPart):
             message = f"{self.area_store.label} から不可範囲の取得に失敗: {_error_text(error)}"
         try:
             records = self.store.load()
-            text = f"{self.store.label}: {len(living(records))} 件の記録、{len(flows(records))} のモノ"
+            text = f"{self.store.label}: {len(living(records))} 件の記録、{len(flows(records))} の対象物"
         except Exception as error:  # noqa: BLE001
             records = []
             text = f"{self.store.label} から記録の取得に失敗: {_error_text(error)}"
@@ -1314,7 +1314,7 @@ class ObservationBook(ReviewFlowPart):
 
     def names_a_thing(self, name: str, kind: str) -> bool:
         """Whether a name typed for a kind names one thing: an individual's own name (not its class's name, given when none is typed)."""
-        return bool(name) and name not in path_of(kind) and name != "モノ" and self.individual(kind)
+        return bool(name) and name not in path_of(kind) and name != "対象物" and self.individual(kind)
 
     def flow_by_name(self, name: str, kind: str = "", ask: bool = False, skip: Iterable[str] = ()) -> Optional[ObjectFlow]:
         """
@@ -1351,7 +1351,7 @@ class ObservationBook(ReviewFlowPart):
     def default_name(self, kind: str) -> str:
         """A new thing's name when none is typed: its class's (車両; 船舶 > 護衛艦 → 護衛艦)."""
         path = path_of(kind)
-        return path[-1] if path else "モノ"
+        return path[-1] if path else "対象物"
 
     @staticmethod
     def _form_candidates(said: str, kind: str, editing: Optional[Observation]) -> tuple[KindCandidate, ...]:
@@ -1563,7 +1563,7 @@ class ObservationBook(ReviewFlowPart):
             d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, False, "", None,
                       c.source.id, now_ms(), "送信中")
             out.append(self._hold(record, d, "", None, f"{record.object_name} を{unseen_label(record.unseen)}として記録"))
-        self._say(f"{len(out)} のモノを不可として記録（送信中）")
+        self._say(f"{len(out)} の対象物を不可として記録（送信中）")
         return out
 
     def _hold(self, record: Observation, draft: Draft, replaces: str, form: Optional[tuple], done: str,
@@ -1835,7 +1835,7 @@ class ObservationBook(ReviewFlowPart):
                 record = replace(record, image_file=pixel[0], pixel_x=pixel[1], pixel_y=pixel[2])
             name = e.object.strip()
             # The same name typed twice in one save is one thing, but a class's name (given when none is typed).
-            if name and name not in path_of(record.kind) and name != "モノ":
+            if name and name not in path_of(record.kind) and name != "対象物":
                 if name in made:
                     record = replace(record, object_id=made[name][0], object_name=made[name][1])
                 made.setdefault(name, (record.object_id, record.object_name))
@@ -2129,7 +2129,7 @@ class ObservationBook(ReviewFlowPart):
             # An individual of the candidates named (its class already the kind): that one found out.
             done = f"「{name}」と同定（記録 {len(rows)} 件）"
         else:
-            done = f"モノの名前を「{name}」に変更"
+            done = f"対象物の名前を「{name}」に変更"
         if gone:
             done += f"。候補の種別（{gone_text}）を消去"
         if self._save_records(rows, done) is None:
@@ -2198,7 +2198,7 @@ class ObservationBook(ReviewFlowPart):
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now) for c in rows)
         note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
-        return self._save_records(made, f"{len(made)} のモノを継続として記録{note}") or []
+        return self._save_records(made, f"{len(made)} の対象物を継続として記録{note}") or []
 
     def absent_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
         """
@@ -2216,7 +2216,7 @@ class ObservationBook(ReviewFlowPart):
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
         note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
-        return self._save_records(made, f"{len(made)} のモノを消失として記録{note}") or []
+        return self._save_records(made, f"{len(made)} の対象物を消失として記録{note}") or []
 
     def mark_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, quiet: bool = False) -> list[Observation]:
         """
@@ -2230,7 +2230,7 @@ class ObservationBook(ReviewFlowPart):
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="",
                                            unseen=self.unseen_reason_at(c.source.lon, c.source.lat) or UNSEEN) for c in rows)
-        saved = self._save_records(made, "" if quiet else f"{len(made)} のモノを不可として記録（不可範囲内）")
+        saved = self._save_records(made, "" if quiet else f"{len(made)} の対象物を不可として記録（不可範囲内）")
         return saved or []
 
     # ---- 不可範囲・誤検出 ------------------------------------------------
@@ -2283,10 +2283,10 @@ class ObservationBook(ReviewFlowPart):
     def _area_recorded(self, area: ObsArea) -> ObsArea:
         """A 不可範囲 saved: its things carried over recorded 不可 in this image; what was recorded said."""
         here = self.current is not None and area.image_id == self.current.id
-        # The things that may be there: 不可 in this image (not left waiting as 前後の画像のモノ).
+        # The things that may be there: 不可 in this image (not left waiting as 前後の画像の対象物).
         marked = self.mark_unseen(lambda c: bool(covering_areas([area], area.image_id, c.source.lon, c.source.lat)),
                                   quiet=True) if here else []
-        self._say(f"{area_label(area)}を記録{f'（中の前後の画像のモノ {len(marked)} 件を不可として記録）' if marked else ''}")
+        self._say(f"{area_label(area)}を記録{f'（中の前後の画像の対象物 {len(marked)} 件を不可として記録）' if marked else ''}")
         return area
 
     def hold_area(self, ring: Sequence[Sequence[float]], unseen: str = UNSEEN, note: str = "", image: Optional[str] = None) -> Optional[ObsArea]:
@@ -2472,7 +2472,7 @@ class ObservationBook(ReviewFlowPart):
         hidden = [a for a in back if a.unseen and image is not None and a.image_id == image.id]
         marked = self.mark_unseen(lambda c: bool(covering_areas(hidden, image.id, c.source.lon, c.source.lat)),
                                   quiet=True) if hidden else []
-        self._say(f"{_areas_word(back)} {len(back)} 件を復元" + (f"（中の前後の画像のモノ {len(marked)} 件を不可として記録）" if marked else ""))
+        self._say(f"{_areas_word(back)} {len(back)} 件を復元" + (f"（中の前後の画像の対象物 {len(marked)} 件を不可として記録）" if marked else ""))
         return True
 
     def image_areas(self, deleted: bool = False) -> list[ObsArea]:
@@ -2534,7 +2534,7 @@ class ObservationBook(ReviewFlowPart):
     def _classed(self, rows: list[Observation]) -> list[Observation]:
         """
         Records with the 分類 ID of their kind's class and the 個体 ID of the
-        individual their モノの名前 names (MemberIds.find: kept while the
+        individual their 対象物の名前 names (MemberIds.find: kept while the
         name is the one saved before), as they are saved. As they were when
         the store does not keep the ids.
         """

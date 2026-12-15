@@ -69,8 +69,8 @@ MANAGER_NAME, EDITOR_NAME = "MikageExerciseManager", "MikageExerciseEditor"
 #: What each kind of exercise asks for (under the editor's 種類).
 TYPE_HINTS = {
     FIND: "範囲の中の対象の種別を、すべて見つけて記録（見落とし・誤りも採点）",
-    IDENTIFY: "印を付けたモノの種別と活動を回答（探さない）",
-    MEASURE: "印を付けたモノの長さ・幅・向きを 2〜4 点で測る",
+    IDENTIFY: "印を付けた対象物の種別と活動を回答（探さない）",
+    MEASURE: "印を付けた対象物の長さ・幅・向きを 2〜4 点で測る",
     CHANGE: "前の画像と比べて、来た・継続・消失を記録",
 }
 #: The answers' columns.

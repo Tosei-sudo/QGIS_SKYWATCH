@@ -516,7 +516,7 @@ class FormPart:
         self._render_kind_candidates()
         self.kind_path_box.setVisible(self.kind_levels.rows > 0 or self.kind_levels.head_shown())
         label = name_label_of(taxa, kind_path)
-        self.object_label.setText(f"モノ（{label}）" if label else "モノ")
+        self.object_label.setText(f"対象物（{label}）" if label else "対象物")
         path = kind_path
         self._render_specs(taxa, path)
         self._render_measure()
@@ -533,7 +533,7 @@ class FormPart:
         return tip
 
     def _pick_member(self, name: str, at: Optional[list] = None) -> None:
-        """An individual chosen (its button, or 「ほか n ▾」's list): its name in 「モノ」, its class as the kind; a candidate
+        """An individual chosen (its button, or 「ほか n ▾」's list): its name in 「対象物」, its class as the kind; a candidate
         while picking them (Ctrl held, 「候補」 pressed)."""
         if self.member_candidate(name, at):
             return
@@ -541,7 +541,7 @@ class FormPart:
         self._object_typed(chosen=True)
 
     def _mark_member(self) -> None:
-        """The individual in 「モノ」 pressed in its row: its button, else 「ほか n ▾」 when it is one of the list's (only one
+        """The individual in 「対象物」 pressed in its row: its button, else 「ほか n ▾」 when it is one of the list's (only one
         pressed; a name typed too)."""
         typed = self.object_input.text().strip()
         try:
@@ -583,12 +583,12 @@ class FormPart:
         return self.member_list
 
     def _member_typed(self, path: list[str]) -> Optional[str]:
-        """The known individual of the class at `path` whose name (or other name) is in 「モノ」, else None."""
+        """The known individual of the class at `path` whose name (or other name) is in 「対象物」, else None."""
         hit = self.book.find_member(self.object_input.text()) if self.book and path else None
         return hit.name if hit is not None and kind_of(hit.path) == kind_of(path) else None
 
     def _specs_here(self, taxa, path: list[str]) -> dict:
-        """The specifications shown: the known individual's own first (when 「モノ」 names one of the class), then the class's."""
+        """The specifications shown: the known individual's own first (when 「対象物」 names one of the class), then the class's."""
         if not path:
             return {}
         member = self._member_typed(path)
@@ -633,7 +633,7 @@ class FormPart:
     def _object_typed(self, chosen: bool = False) -> None:
         """A known thing's name typed: its kind and latest activity come with it; a known individual's name (or one of its
         other names) brings its class, and an other name is offered its individual's own name (one click). Only a name
-        changed does that (or one `chosen`: a candidate, an individual's button), not leaving 「モノ」 as it was."""
+        changed does that (or one `chosen`: a candidate, an individual's button), not leaving 「対象物」 as it was."""
         if self.book is None or not self.form.isVisible():
             return
         name = self.object_input.text().strip()
@@ -673,7 +673,7 @@ class FormPart:
         self._render_candidates()
 
     def _render_member_hint(self, typed: str, hit) -> None:
-        """Under 「モノ」: an other name (or another way of writing) of a known individual typed, with a button for its own name."""
+        """Under 「対象物」: an other name (or another way of writing) of a known individual typed, with a button for its own name."""
         if hit is None or hit.name == typed:
             self.member_hint.hide()
             return
@@ -683,12 +683,12 @@ class FormPart:
             text = self.tr("「{t}」は既知の個体「{n}」（{k}）").format(t=typed, n=hit.name, k=hit.path[-1])
         self.member_hint_label.setText(text)
         self.member_hint_button.setText(self.tr("{n} にする").format(n=hit.name))
-        self.member_hint_button.setToolTip(self.tr("モノの名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name))
+        self.member_hint_button.setToolTip(self.tr("対象物の名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name))
         self._hinted_member = hit.name
         self.member_hint.show()
 
     def use_member_name(self) -> None:
-        """The hint's button: 「モノ」 set to the known individual's own name."""
+        """The hint's button: 「対象物」 set to the known individual's own name."""
         name = getattr(self, "_hinted_member", None)
         if name:
             self.object_input.setText(name)
@@ -701,7 +701,7 @@ class FormPart:
             return None
 
     def _render_candidates(self) -> None:
-        """The things offered as the same one, under 「モノ」 in a new record's form (and what it may be, by its length)."""
+        """The things offered as the same one, under 「対象物」 in a new record's form (and what it may be, by its length)."""
         self._clear(self.candidates_layout)
         p = self.pending
         if self.book is None or p is None or p[2] is not None or p[3] is not None:
@@ -741,17 +741,17 @@ class FormPart:
         self.submit_button.setFocus()
 
     def _picked_source(self) -> Optional[Observation]:
-        """The record of the 同一候補 chosen, while 「モノ」 still says its name (another name typed: not that thing)."""
+        """The record of the 同一候補 chosen, while 「対象物」 still says its name (another name typed: not that thing)."""
         c = self.picked
         return c.source if c is not None and self.object_input.text().strip() == c.name else None
 
     def _render_size_candidates(self) -> None:
         """
-        長さからの候補 (tsudo 2026-12-02): under 「モノ」 in a new record's form
+        長さからの候補 (tsudo 2026-12-02): under 「対象物」 in a new record's form
         with a length, the classes and known individuals whose 全長 is near it
         (at most 3, under the 大分類 chosen and within the 所属組織 filter:
         `org_keeps`), one click each. Not for a record changed or carried over,
-        nor once 「モノ」 names a thing already recorded (a 同一候補 chosen, an
+        nor once 「対象物」 names a thing already recorded (a 同一候補 chosen, an
         individual's name typed: it is that thing).
         """
         self._clear(self.size_layout)
@@ -796,11 +796,11 @@ class FormPart:
             lines.append(self.tr("全幅 {f:g} m").format(f=c.width) + (self.tr("・測った幅 {n:g} m").format(n=round(width, 1)) if width else ""))
         if c.members:
             lines.append(self.tr("同じ全長の個体: {m}").format(m="、".join(c.members)))
-        lines.append(self.tr("押すと種別とモノの名前を入れる") if c.member else self.tr("押すと種別を入れる"))
+        lines.append(self.tr("押すと種別と対象物の名前を入れる") if c.member else self.tr("押すと種別を入れる"))
         return "\n".join(lines)
 
     def pick_size_candidate(self, c) -> None:
-        """A 長さからの候補 chosen: the record's kind is its class (an individual's name goes to 「モノ」 too); while picking
+        """A 長さからの候補 chosen: the record's kind is its class (an individual's name goes to 「対象物」 too); while picking
         候補の種別, it added to them or taken off."""
         if self.picking_candidates():
             self.toggle_kind_candidate(c.kind, c.member or "")

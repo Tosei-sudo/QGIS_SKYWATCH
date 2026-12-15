@@ -7,7 +7,7 @@
   other name, in its tree (or a new one made);
 - `OrgLinkDialog`: one link's organisation and 関係, with いつから・いつまで・
   出典・メモ folded under 「詳細」;
-- `OrgField`: an item's 「組織」 row (既知の個体・モノ・観測記録・共有の関心地域・
+- `OrgField`: an item's 「組織」 row (既知の個体・対象物・観測記録・共有の関心地域・
   建物・イベント・参考情報): its links now (and before, when asked), what it takes
   from above it when it has none (a thing its individual's, a record its
   thing's or individual's at the image's time), and ＋・直す・外す.

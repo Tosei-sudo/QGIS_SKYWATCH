@@ -41,7 +41,7 @@ class LineupPart:
             return
         things, placed = book.lineup_things()
         if not things:
-            self.say(self.tr("補正なし: 前後の画像のモノなし"))
+            self.say(self.tr("補正なし: 前後の画像の対象物なし"))
             return
         spots = [core.Spot(o.lon, o.lat, o.kind, o.length) for o, _source in things]
         taxa = book.kept_taxonomy()
