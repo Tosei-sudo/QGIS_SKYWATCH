@@ -205,6 +205,25 @@ EDIT_TIMEOUT_MS = 180_000
 _EDITS = re.compile(r"/(applyEdits|addFeatures|updateFeatures|deleteFeatures)/?$", re.IGNORECASE)
 
 
+#: While practising on settings assembled from the production's (training.services): whether an edit may go to a URL
+#: (core/training/assemble.edit_allowed; set by qgis_io/training_io.py). None: every edit goes.
+_edit_guard: Optional[Callable[[str], bool]] = None
+
+
+def set_edit_guard(allowed: Optional[Callable[[str], bool]]) -> None:
+    """The edits (applyEdits and the like) let through from now on: `allowed(url)`; None for all of them."""
+    global _edit_guard
+    _edit_guard = allowed
+
+
+def _guarded(url: str) -> None:
+    """Raises EsriError E706 for an edit `_edit_guard` does not let through (a production table while practising)."""
+    allowed = _edit_guard
+    address = _address(url)
+    if allowed is not None and _EDITS.search(address) and not allowed(address):
+        raise EsriError(code="E706", detail=f"{address}：練習モードで練習用のサービスに置き換えていない表")
+
+
 def _time_limit_ms(url: str) -> int:
     """How long a request may take (0: no limit of its own; QGIS's network timeout still applies)."""
     timeout = QgsNetworkAccessManager.timeout()
@@ -227,6 +246,7 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
     if feedback is not None and feedback.isCanceled():
         raise Cancelled()
     url = request.url().toString()
+    _guarded(url)
     limit = _time_limit_ms(url) if limit_ms is None else limit_ms
     rule = sign_in.rule_for(url)
     if rule is not None:

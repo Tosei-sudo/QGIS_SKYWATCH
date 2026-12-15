@@ -175,7 +175,7 @@ class StartDialog(QDialog):
     """「練習モードを開始」: what happens, whether to make the sample again with today's dates, and to open チュートリアル after."""
 
     def __init__(self, parent=None, builtin: bool = True, created: Optional[int] = None, now: Optional[datetime] = None,
-                 from_production: str = "", tutorial: bool = False, exercises: bool = False):
+                 from_production: str = "", tutorial: bool = False, exercises: bool = False, assembled: bool = False):
         super().__init__(parent)
         fit_text(self)
         self.setWindowTitle(self.tr("練習モードを開始"))
@@ -187,7 +187,8 @@ class StartDialog(QDialog):
         title.setFont(font)
         box.addWidget(title)
         data = (self.tr("練習用のデータ（東京湾・横須賀の見本）に切り替え。本番には書き込まない") if builtin else
-                self.tr("組織の練習用の設定ファイルに切り替え"))
+                self.tr("本番の設定のサービスを組織の練習用のサービスに置き換えて切り替え。置き換えていない本番の表は読むだけで、書き込まない")
+                if assembled else self.tr("組織の練習用の設定ファイルに切り替え"))
         read = ([self.tr("{m}は、本番の設定のもの（組織の実際の分類や衛星）を使用（読むだけで、書き換えない）").format(m=from_production)]
                 if from_production else [])
         box.addWidget(_bullets([

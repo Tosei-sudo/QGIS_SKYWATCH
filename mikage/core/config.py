@@ -21,7 +21,7 @@ from .auth import ArcgisPortalConfig, arcgis_portal_of
 from .sign_in import SignInRule, sign_in_rules_of
 from .audit import DEFAULT_AUDIT, AuditSettings, audit_log_of
 from .feature_use import DEFAULT_FEATURE_USE, FeatureUseSettings, feature_use_of
-from .training.api import DEFAULT_TRAINING, TrainingSettings, training_settings_of
+from .training.api import DEFAULT_TRAINING, TrainingSettings, training_settings_of, unused_services
 from .edit_stamp import DEFAULT_EDIT_TRACKING, EditTracking, edit_tracking_of
 from .basemaps import DEFAULT_BASE_MAPS, BaseMapConfig, base_maps_of, default_base_map_of
 from .catalog import CatalogConfig, catalog_of
@@ -488,6 +488,9 @@ def parse_config(value: Any) -> tuple[PluginConfig, list[str]]:
         problems.extend(level_key_problems(config.alert_reports, levels))
         # sensorKind・satellite.<key>: read from the satellite catalogs (core/obs/alert_sensors.py).
         problems.extend(sensor_problems(config.alert_reports, config.satellite_catalogs))
+    if config.training.services:
+        # 練習用のサービス: each one some URL of this file is under (core/training/assemble.py).
+        problems.extend(unused_services(value, config.training.services))
     leftover = token_problem(value)
     if leftover:
         problems.append(leftover)

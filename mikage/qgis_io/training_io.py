@@ -15,6 +15,12 @@ reaches the production tables. MIKAGE 練習版 (core/edition.py) keeps nothing
 aside: its settings are its own (mikage_training/…) and it never goes back
 to a production.
 
+The settings assembled from the production's (`training.services`,
+core/training/assemble.py: `write_assembled`): written here like the
+sample's, and while practising on them the plugin's edits go only to the
+practice's services and 判読の練習's results' table (qgis_io/network.py's
+edit guard, set by `begin` and taken away by `end`).
+
 The masters only read (satellites, the taxonomy, places, …:
 core/training/masters.py) may be the production's (`Production`), signed in
 to with the production's `signIn` (written with them). So are the
@@ -34,8 +40,8 @@ from typing import Callable, Optional
 
 from ..core import edition
 from ..core.config import load_jsonc
-from ..core.training.api import TrainingServer, masters, open_data, training_config
-from . import qsettings
+from ..core.training.api import Assembled, assembled, edit_allowed, TrainingServer, masters, open_data, training_config
+from . import network, qsettings
 
 #: Whether practising (set when it starts, taken away when it ends: still there at a start, QGIS stopped while practising).
 ACTIVE_KEY = "training/active"
@@ -154,6 +160,10 @@ class TrainingSession:
     production: Optional["Production"] = None
     #: The masters taken from it (core/training/settings.py's MASTERS' keys).
     from_production: tuple = ()
+    #: The settings assembled from the production's (training.services; None: not assembled).
+    assembled: Optional[Assembled] = None
+    #: Assembled: where the plugin's edits may go (the practice's services, 判読の練習's results' table); () : anywhere.
+    edits_to: tuple = ()
 
     @property
     def base(self) -> str:
@@ -255,6 +265,19 @@ def write_config(f: TrainingFiles, base: str, files: str, production: Optional[P
     return tuple(taken)
 
 
+def write_assembled(f: TrainingFiles, production: Production, services) -> Assembled:
+    """
+    The practice's settings file assembled from the production's (`services`:
+    training.services' pairs) and written where the sample's goes; what was
+    done to make it.
+    """
+    os.makedirs(f.outputs, exist_ok=True)
+    made = assembled(production.value, services, production.source, f.outputs)
+    with open(f.config, "w", encoding="utf-8") as out:
+        out.write(masters.config_text(made.value, made.head(production.source)))
+    return made
+
+
 def start_server(f: TrainingFiles, production: Optional[Production] = None) -> tuple[TrainingServer, tuple]:
     """
     The practice server started (on its last port when it is free) and the
@@ -286,12 +309,15 @@ def begin(session: TrainingSession) -> None:
         qsettings.set_value(ACTIVE_KEY, "1")
         qsettings.sync()
     _session = session
+    edits_to = tuple(session.edits_to)
+    network.set_edit_guard((lambda url: edit_allowed(url, edits_to)) if edits_to else None)
 
 
 def end() -> Optional[TrainingSession]:
     """練習モード off: the profile's data settings back as they were, the server stopped; the session that ended."""
     global _session
     session, _session = _session, None
+    network.set_edit_guard(None)
     if session is not None and session.server is not None:
         session.server.stop()
     put_back()

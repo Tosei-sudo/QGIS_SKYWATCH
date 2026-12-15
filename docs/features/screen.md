@@ -340,7 +340,20 @@ tsudo 2026-12-07「UIを、機能は変えずにモダンなかっこいい感�
   - `eventKinds`（イベントの種類）: `events.kinds`
   - `glossary`（備考の単語集）: `glossary`
   - 本番の設定ファイルから何かを読むときは、本番の `signIn`（サーバーのドメインごとのサインイン）も練習用の設定ファイルに写す。本番の設定ファイルからの相対パス（`./` `../`）は書き直す。本番の設定ファイルが URL で、いま読めていなければ前回読めたものを使う
-- **置き場所**: QGIS のユーザープロファイルの `mikage/training/`（人ごと）。練習用サーバーのデータ（`server/`）、練習用の設定ファイル（`config.training.jsonc`。始めるたびに書き出す。本番の URL・フォルダは入らない）、ローカルの観測記録（`observations.gpkg`）、送信待ち（`offline_work.sqlite`）、地名の控え・開いた画像の履歴・サムネイル、出力（`出力/`: 撮像計画ファイル・通報のファイル）
+- **本番の設定から組み立てる**（`training.services`、2026-12-16）: 組織の練習用サービス（SDE 上の練習用の表を載せたサービスなど）で練習するとき、練習用の設定ファイルを丸ごと書く（`training.config`）代わりに、本番のサービスと練習用のサービスの対応だけを書く（`mikage/core/training/assemble.py`）。練習モードを始めるたびに、本番の設定ファイルをそのときの中身で写して練習用の設定を組み立て、練習用のフォルダの `config.training.jsonc` に書き出す（先頭のコメントに、置き換えた URL の件数・本番のまま読むサービス・外したもの）。本番の設定ファイルを直せば、次の練習からそのまま効く
+  ```jsonc
+  "training": { "services": {
+    "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer": "https://gis.example/arcgis/rest/services/MIKAGE_TRAINING/FeatureServer"
+  } }
+  ```
+  - 置き換え: 設定ファイルのどこにある URL でも、左の URL（サービスかレイヤー）か、その下のもの（`…/FeatureServer/3`・`…/FeatureServer/3/query` など）は右の URL に置き換える。左はサービスでもレイヤーでもよく、長く一致するほうが優先（`…/FeatureServer` をまとめて置き換え、`…/FeatureServer/3` だけ別の番号に、など）。パスの区切りごとに比べる（`…/FeatureServer/1` の対応は `…/FeatureServer/12` には効かない）。大文字・小文字は区別しない
+  - 外すもの: 担当（`userRoles`）・利用者（`users`）・監査ログ（`auditLog`）・機能の使われ方（`featureUse`）・`training` は入れない（内蔵の見本のときと同じ）。画像カタログ（`imageCatalogs`）は入れず、ほかの練習と同じく `mode` が `training`・`both` のものだけを出す
+  - 書き出すファイル: 撮像計画ファイル（`requestExports[].folder`）・通報のファイル（`alertReports.file`）・引き継ぎメモのファイル（`handover.file`）は、練習用のフォルダの `出力/撮像計画ファイル`・`出力/通報`・`出力/引き継ぎ` に出す（ファイル名はそのまま）。本番の設定ファイルからの相対パスは書き直す
+  - 置き換えなかったサービス: 本番のまま読む（分類体系・衛星・地名など）。練習中は MIKAGE からそこへの書き込み（`applyEdits` など）を止め、「練習モードでは本番の表に書き込み不可［E706］」を出す（`mikage/qgis_io/network.py` の書き込みの見張り）。書き込めるのは練習用のサービスと、判読の練習の結果の表（`training.exercises.results`。今までどおり本番に送る）だけ。判読の練習の問題と正解の表は、今までどおり本番の `training.exercises` から読む
+  - 本番の設定ファイルを読めないとき（URL で、前回も読めていない）は練習モードを始めない。「練習データを初期化…」は内蔵の見本のときだけ（練習用サービスのデータは組織で管理）
+  - 設定ファイルの問題: `training.config` と両方あると `config` を使う。左の URL の下にこの設定ファイルの URL が 1 つもない（書き間違いなど）と「設定…」の問題に出す
+  - 設定ファイル作成ツール（`tools/config_builder.html`）の「練習モード」の「練習用のサービス」: 「この設定ファイルのサービスを並べる」で、設定ファイルで使っている ArcGIS のサービス（担当・監査ログなど入れないものを除く）を表に並べ、使っている所（キーとか所の数）を横に出す。練習用の URL を入れたものだけを書き出し、空欄のものは本番のまま
+- **置き場所**: QGIS のユーザープロファイルの `mikage/training/`（人ごと）。練習用サーバーのデータ（`server/`）、練習用の設定ファイル（`config.training.jsonc`。始めるたびに書き出す。内蔵の見本では本番の URL・フォルダは入らない。本番の設定から組み立てるときは、置き換えなかった本番のサービスが読むだけで入る）、ローカルの観測記録（`observations.gpkg`）、送信待ち（`offline_work.sqlite`）、地名の控え・開いた画像の履歴・サムネイル、出力（`出力/`: 撮像計画ファイル・通報のファイル）
 - **本番に書き込まない仕組み**: 練習中は設定ファイルとローカルのファイルを練習用に切り替える（`qgis_io/settings.py` が練習中は練習用の場所を答える。切り替えは設定ファイルを読み直すときと同じ道）。練習用の設定ファイルには `userRoles` も `auditLog` も `featureUse` もなく、地理院の地名検索（インターネット）も入れない（本番から読む地名に地理院が入っていれば、それは使う）
   - 担当: 練習中だけ切り替えられる（この PC だけ）。始めるときにユーザープロファイルの `mikage/roles`・`rolesPending`・`plan_reminders`・`request_export_folder` を `mikage/training/saved` に取っておき、終えると戻す。練習中に QGIS が落ちても、次の起動で戻す（`mikage/training/active`）。練習で選んだ担当が本番の `userRoles` に送られることはない
   - 監査ログ: 本番の監査ログに「練習モードを始めた」「終えた」（種類 `session`、`training-start`・`training-end`）だけを残し、その間は何も記録しない
