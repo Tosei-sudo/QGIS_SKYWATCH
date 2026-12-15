@@ -221,6 +221,18 @@ def no_raster_speed(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def nearest_zoomed_in(monkeypatch):
+    """拡大時の補間 is 最近傍 in every plugin test (they compare the pixels QGIS draws, many with an image drawn zoomed in;
+    tests/test_qgis_lagrange.py chooses Lagrange)."""
+    try:
+        from mikage.qgis_io import lagrange
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(lagrange, "_method", lagrange.NEAREST)
+    monkeypatch.setattr(lagrange, "DEFAULT", lagrange.NEAREST)
+
+
+@pytest.fixture(autouse=True)
 def no_shape_receiver(monkeypatch):
     """「外部から図形を受け取る」 does not listen in every plugin test (tests/test_qgis_shape_receiver.py turns it on)."""
     try:

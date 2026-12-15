@@ -27,7 +27,7 @@ class Rendering(Feature):
         self._raster_tuned = False
         self._qgis_started = False
         self.raster_dialog = None
-        #: MIKAGE の速い描画（試作）: the raster layers coloured by MIKAGE while the person has it on (qgis_io/fast_draw.py).
+        #: MIKAGE の速い描画（試作） and 拡大時の補間: the raster layers drawn by MIKAGE's renderers (qgis_io/fast_draw.py).
         self.fast_draw: Optional[fast_draw.FastDraw] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
@@ -37,10 +37,9 @@ class Rendering(Feature):
         context.configChanged.connect(self._overviews_changed)
         # 地図の描画を速くする設定 (`rasterSpeed`): GDAL's as the file says, QGIS's options once QGIS has started too.
         context.configChanged.connect(self._raster_speed_changed)
-        # MIKAGE の速い描画（試作）: on for those who turned it on in 「地図の描画の速さ」.
+        # MIKAGE の速い描画（試作） and 拡大時の補間 (Lagrange): as each person chose in 「地図の描画速度」.
         self.fast_draw = fast_draw.FastDraw()
-        if fast_draw.on():
-            self.fast_draw.start()
+        self.fast_draw.refresh()
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
         # complex SAR images are shown as amplitude first (`complexImages`). Before the docks' own layersAdded (imageRules).
         QgsProject.instance().layersAdded.connect(self._overview_layers_added)

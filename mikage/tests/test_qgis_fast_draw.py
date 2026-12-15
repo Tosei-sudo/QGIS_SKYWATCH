@@ -209,6 +209,7 @@ def test_the_project_layers_are_drawn_by_mikage_and_saved_as_qgis_own(tmp_path, 
     rgb.renderer().setOpacity(0.7)
     expected = {layer.name(): draw(layer) for layer in (rgb, gray)}
     project.addMapLayers([rgb, gray])
+    fast_draw.set_on(True)  # (the controller follows the person's choices: 速い描画 on, 拡大時の補間 最近傍)
     controller = fast_draw.FastDraw()
     assert controller.start() == 2
     assert type(rgb.renderer()) is FastMultiBand and type(gray.renderer()) is FastGray

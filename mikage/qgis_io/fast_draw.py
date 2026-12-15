@@ -30,6 +30,11 @@ raster layer drawn by those two renderers gets the fast one, those added
 later too, and again after its style is changed (the symbology page gives
 the layer a new QGIS renderer). Off, or the plugin unloaded: QGIS's own
 renderer with the same settings back on each.
+
+拡大時の補間 (qgis_io/lagrange.py, tsudo 2026-12-15) is drawn here too:
+zoomed in, block() colours the image's own pixels (MIKAGE's table or QGIS's
+C++ base) and interpolates them. With 速い描画 off, a layer gets ZoomMultiBand
+/ ZoomGray, the same subclasses that leave all colouring to QGIS (`place`).
 """
 from __future__ import annotations
 
@@ -40,13 +45,13 @@ from typing import Optional
 
 import numpy as np
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, QTimer
+from qgis.PyQt.QtCore import QByteArray, QObject, QTimer
 from qgis.core import (
     Qgis, QgsContrastEnhancement, QgsMapLayer, QgsMultiBandColorRenderer, QgsProject, QgsRasterBlock, QgsRasterLayer,
     QgsSingleBandGrayRenderer,
 )
 
-from . import qsettings
+from . import lagrange, qsettings
 
 KEY = "rasterSpeed/fastDraw"
 CE = QgsContrastEnhancement.ContrastEnhancementAlgorithm
@@ -282,8 +287,14 @@ def in_parts(n: int, fill) -> None:
 
 
 def _output(argb: np.ndarray, width: int, height: int) -> QgsRasterBlock:
+    """The pixels as QGIS's block: copied once (setData), from the array itself (a bytes copy first cost 1–4 ms more)."""
     out = QgsRasterBlock(Qgis.DataType.ARGB32_Premultiplied, width, height)
-    out.setData(argb.tobytes())
+    argb = np.ascontiguousarray(argb, dtype=np.uint32)
+    try:
+        raw = QByteArray.fromRawData(argb.data)
+    except TypeError:  # (a Qt binding without it from a buffer)
+        raw = argb.tobytes()
+    out.setData(raw)
     return out
 
 
@@ -467,43 +478,89 @@ LOG_TAG = "MIKAGE"
 _told: set = set()
 
 
-def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
-    """MIKAGE's pixels, else QGIS's own block() (the C++ base) for what MIKAGE leaves to it."""
-    if width > 0 and height > 0 and renderer.input() is not None:
+def _tell(what: str, error: Exception) -> None:
+    """A drawing error in the log, once (a drawing has many parts, and every view draws again)."""
+    said = f"{what}{type(error).__name__}: {error}"
+    if said in _told:
+        return
+    _told.add(said)
+    import traceback
+
+    from qgis.core import QgsMessageLog
+    QgsMessageLog.logMessage(what + "\n" + traceback.format_exc(), LOG_TAG, Qgis.MessageLevel.Warning, notifyUser=False)
+
+
+def _colours(renderer, base, argb_of, band_no, extent, width, height, feedback) -> Optional[np.ndarray]:
+    """The pixels (premultiplied ARGB32, H·W uint32) as the renderer colours them: MIKAGE's, else QGIS's; None for none."""
+    if argb_of is not None:
         try:
-            return _output(argb_of(renderer, extent, width, height, feedback), width, height)
+            return argb_of(renderer, extent, width, height, feedback)
         except Unsupported:
             pass
-        except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
-            said = f"{type(e).__name__}: {e}"
-            if said not in _told:
-                _told.add(said)
-                import traceback
+    block = base.block(renderer, band_no, extent, width, height, feedback)
+    if block is None or block.isEmpty() or block.dataType() != Qgis.DataType.ARGB32_Premultiplied:
+        return None
+    return np.frombuffer(bytes(block.data()), dtype=np.uint32, count=width * height)
 
-                from qgis.core import QgsMessageLog
-                QgsMessageLog.logMessage("MIKAGE の速い描画: QGIS の描画に切り替え\n" + traceback.format_exc(), LOG_TAG,
-                                         Qgis.MessageLevel.Warning, notifyUser=False)
+
+def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
+    """
+    MIKAGE's pixels (`argb_of`; None: QGIS colours), interpolated when zoomed in (拡大時の補間, qgis_io/lagrange.py),
+    else QGIS's own block() (the C++ base) for what MIKAGE leaves to it.
+    """
+    if width > 0 and height > 0 and renderer.input() is not None:
+        zoom = None
+        try:
+            zoom = lagrange.zoomed(renderer.input(), extent, width, height)
+            if zoom is not None:
+                argb = _colours(renderer, base, argb_of, band_no, zoom.extent, zoom.width, zoom.height, feedback)
+                if argb is not None:
+                    return _output(zoom.resample(argb), width, height)
+        except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
+            _tell("MIKAGE の拡大時の補間: 最近傍で描画", e)
+        if argb_of is not None:
+            try:
+                return _output(argb_of(renderer, extent, width, height, feedback), width, height)
+            except Unsupported:
+                pass
+            except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
+                _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
     return base.block(renderer, band_no, extent, width, height, feedback)
 
 
 class FastMultiBand(QgsMultiBandColorRenderer):
-    """QGIS's multiband colour renderer, drawn by MIKAGE (multiband_argb)."""
+    """QGIS's multiband colour renderer, drawn by MIKAGE (multiband_argb), interpolated when zoomed in."""
+    #: Whether MIKAGE colours the pixels (速い描画); else QGIS does and MIKAGE only interpolates them zoomed in.
+    COLOURS = True
 
     def clone(self):
-        return multiband_copy(self, FastMultiBand)
+        return multiband_copy(self, type(self))
 
     def block(self, band_no, extent, width, height, feedback=None):
-        return _drawn(self, QgsMultiBandColorRenderer, multiband_argb, band_no, extent, width, height, feedback)
+        return _drawn(self, QgsMultiBandColorRenderer, multiband_argb if self.COLOURS else None, band_no, extent, width,
+                      height, feedback)
 
 
 class FastGray(QgsSingleBandGrayRenderer):
-    """QGIS's single band gray renderer, drawn by MIKAGE (gray_argb)."""
+    """QGIS's single band gray renderer, drawn by MIKAGE (gray_argb), interpolated when zoomed in."""
+    COLOURS = True
 
     def clone(self):
-        return gray_copy(self, FastGray)
+        return gray_copy(self, type(self))
 
     def block(self, band_no, extent, width, height, feedback=None):
-        return _drawn(self, QgsSingleBandGrayRenderer, gray_argb, band_no, extent, width, height, feedback)
+        return _drawn(self, QgsSingleBandGrayRenderer, gray_argb if self.COLOURS else None, band_no, extent, width, height,
+                      feedback)
+
+
+class ZoomMultiBand(FastMultiBand):
+    """QGIS's multiband colour renderer coloured by QGIS, interpolated by MIKAGE when zoomed in (拡大時の補間 alone)."""
+    COLOURS = False
+
+
+class ZoomGray(FastGray):
+    """QGIS's single band gray renderer coloured by QGIS, interpolated by MIKAGE when zoomed in."""
+    COLOURS = False
 
 
 #: Renderers put on layers (a C++-made layer's renderer has its Python half only while Python holds it; see enhance_renderer._kept).
@@ -516,8 +573,18 @@ def _keep(renderer) -> None:
     _kept.add(renderer)
 
 
+OURS = (FastMultiBand, FastGray)
+QGIS_OWN = (QgsMultiBandColorRenderer, QgsSingleBandGrayRenderer)
+
+
 def fast(layer) -> bool:
-    return isinstance(layer, QgsRasterLayer) and isinstance(layer.renderer(), (FastMultiBand, FastGray))
+    """Whether MIKAGE colours the layer (速い描画)."""
+    return isinstance(layer, QgsRasterLayer) and isinstance(layer.renderer(), OURS) and layer.renderer().COLOURS
+
+
+def ours(layer) -> bool:
+    """Whether the layer is drawn by MIKAGE's renderer (速い描画, 拡大時の補間 or both)."""
+    return isinstance(layer, QgsRasterLayer) and isinstance(layer.renderer(), OURS)
 
 
 def drawable(renderer) -> bool:
@@ -534,23 +601,71 @@ def drawable(renderer) -> bool:
     return all(provider.dataType(band) in TYPES for band in bands + [renderer.alphaBand()] if band > 0)
 
 
-def wrap(layer) -> bool:
-    """
-    MIKAGE draws the layer (QGIS's multiband colour or single band gray renderer, its settings kept); whether it
-    does now. Not redrawn: the pixels are the same.
-    """
+def _classes(renderer) -> tuple:
+    """(MIKAGE colours, QGIS colours) of the renderer's kind."""
+    if isinstance(renderer, QgsMultiBandColorRenderer):
+        return FastMultiBand, ZoomMultiBand
+    return FastGray, ZoomGray
+
+
+def _put(layer, renderer, cls) -> None:
+    """The layer drawn by `cls` (one of OURS, or QGIS's own) with `renderer`'s settings."""
+    if issubclass(cls, QgsMultiBandColorRenderer):
+        new = multiband_copy(renderer, cls)
+    else:
+        new = gray_copy(renderer, cls)
+    layer.setRenderer(new)
+    if isinstance(new, OURS):
+        _keep(new)
+    if isinstance(renderer, OURS):
+        _kept.discard(renderer)
+
+
+def _plain(layer) -> bool:
+    """Whether the layer can be drawn by MIKAGE's renderer: QGIS's multiband colour or single band gray (or ours)."""
     if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
         return False
     r = layer.renderer()
-    if isinstance(r, (FastMultiBand, FastGray)):
+    return r is not None and (type(r) in QGIS_OWN or isinstance(r, OURS))
+
+
+def wrap(layer) -> bool:
+    """
+    MIKAGE colours the layer (QGIS's multiband colour or single band gray renderer, its settings kept); whether it
+    does now. Not redrawn: the pixels are the same.
+    """
+    if not _plain(layer):
+        return False  # other renderers (画像補正's, colour ramps, palettes): as they are
+    r = layer.renderer()
+    if isinstance(r, OURS) and r.COLOURS:
         _keep(r)  # (one put there by other code, a copy of another layer's)
         return True
-    if r is None or type(r) not in (QgsMultiBandColorRenderer, QgsSingleBandGrayRenderer) or not drawable(r):
-        return False  # other renderers (画像補正's, colour ramps, palettes) and floats: as they are
-    new = multiband_copy(r, FastMultiBand) if type(r) is QgsMultiBandColorRenderer else gray_copy(r, FastGray)
-    layer.setRenderer(new)
-    _keep(new)
+    if not drawable(r):
+        return False  # floats and 32 bits: QGIS colours them
+    _put(layer, r, _classes(r)[0])
     return True
+
+
+def place(layer) -> bool:
+    """
+    The layer drawn as the person's choices say: MIKAGE colours it (速い描画 on, 8 or 16 bits), else MIKAGE only
+    interpolates it zoomed in (拡大時の補間 not 最近傍), else QGIS's own renderer; whether MIKAGE's renderer draws it.
+    """
+    if not _plain(layer):
+        return False
+    r = layer.renderer()
+    colours, interpolates = _classes(r)
+    if on() and drawable(r):
+        wanted = colours
+    elif lagrange.method() != lagrange.NEAREST:
+        wanted = interpolates
+    else:
+        wanted = QgsMultiBandColorRenderer if isinstance(r, QgsMultiBandColorRenderer) else QgsSingleBandGrayRenderer
+    if type(r) is not wanted:
+        _put(layer, r, wanted)
+    elif isinstance(r, OURS):
+        _keep(r)
+    return issubclass(wanted, OURS)
 
 
 def unwrap(layer) -> bool:
@@ -558,18 +673,17 @@ def unwrap(layer) -> bool:
     if not isinstance(layer, QgsRasterLayer):
         return False
     r = layer.renderer()
-    if isinstance(r, FastMultiBand):
-        layer.setRenderer(multiband_copy(r))
-    elif isinstance(r, FastGray):
-        layer.setRenderer(gray_copy(r))
-    else:
+    if not isinstance(r, OURS):
         return False
-    _kept.discard(r)
+    _put(layer, r, QgsMultiBandColorRenderer if isinstance(r, QgsMultiBandColorRenderer) else QgsSingleBandGrayRenderer)
     return True
 
 
 class FastDraw(QObject):
-    """Keeps the project's raster layers drawn by MIKAGE while it is on: those added, and those whose style changed."""
+    """
+    Keeps the project's raster layers drawn as the person's choices say (`place`) while 速い描画 or 拡大時の補間 is
+    on: those added, and those whose style changed.
+    """
 
     def __init__(self, parent=None, project: Optional[QgsProject] = None):
         super().__init__(parent)
@@ -577,8 +691,15 @@ class FastDraw(QObject):
         self.running = False
         self._watched: dict = {}
 
+    def refresh(self) -> int:
+        """After a choice changed (and at start): on while either is, every layer as they say; how many MIKAGE colours."""
+        if on() or lagrange.method() != lagrange.NEAREST:
+            return self.start()
+        self.stop()
+        return 0
+
     def start(self) -> int:
-        """On: every raster layer now and later; how many are drawn by MIKAGE."""
+        """On: every raster layer now and later; how many are coloured by MIKAGE."""
         if not self.running:
             self.running = True
             self.project.layersAdded.connect(self._added)
@@ -618,8 +739,8 @@ class FastDraw(QObject):
                 layer.rendererChanged.connect(changed)
                 layer.willBeDeleted.connect(lambda layer_id=layer.id(): self._watched.pop(layer_id, None))
                 self._watched[layer.id()] = (layer, changed)
-            wrap(layer)
+            place(layer)
 
     def _again(self, layer) -> None:
         if self.running and not sip.isdeleted(layer):
-            wrap(layer)
+            place(layer)
