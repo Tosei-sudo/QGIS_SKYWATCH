@@ -1,6 +1,6 @@
 """
 諸元の項目を分類・個体ごとに (tsudo 2026-12-02: 「大分類ごと（もっと言えば
-モノごとにも）別々の諸元項目持たせられないかな」): fields set for the whole
+対象物ごとにも）別々の諸元項目持たせられないかな」): fields set for the whole
 classification, a class (for it and below) or an individual; inherited
 downward, set again (override) or taken off (off) below.
 """

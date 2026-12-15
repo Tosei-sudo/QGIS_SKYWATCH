@@ -16,7 +16,7 @@ Both live in Esri (the settings file's `referenceInfo` only says where,
   named area it is about and a note; the place as its point (none when not
   known);
 - the link table (TBL_REFERENCE_LINK, no shape): one row per item an info is
-  linked to — an event (`event`), a thing (`thing`, the 観測記録's モノ), a
+  linked to — an event (`event`), a thing (`thing`, the 観測記録's 対象物), a
   record (`observation`) or a building (`building`, 建物台帳's BUILDING_ID) —
   with a label to show without asking its source.
   The same info and item twice stays one row.
@@ -55,7 +55,7 @@ DEFAULT_LINK_FIELDS = {"info": "INFO_ID", "type": "ITEM_TYPE", "item": "ITEM_ID"
 #: What an info is linked to, and what the plugin calls them.
 EVENT, THING, OBSERVATION, BUILDING = "event", "thing", "observation", "building"
 ITEM_TYPES = (EVENT, THING, OBSERVATION, BUILDING)
-ITEM_LABELS = {EVENT: "イベント", THING: "モノ", OBSERVATION: "観測記録", BUILDING: "建物"}
+ITEM_LABELS = {EVENT: "イベント", THING: "対象物", OBSERVATION: "観測記録", BUILDING: "建物"}
 #: Days before and after an image's time its infos are shown (`referenceInfo.days`).
 DAYS = 7.0
 #: The roles' feature (core/roles.py): deleting another person's info.

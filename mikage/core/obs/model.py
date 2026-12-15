@@ -1,6 +1,6 @@
 """
 Observations (観測記録), as the viewer (observations.ts): one record per
-thing per image — when, where, what thing (モノ) and what it was doing
+thing per image — when, where, what thing (対象物) and what it was doing
 (活動), that it was no longer there (消失), or that it could not be seen
 there (不可: under cloud, haze, a shadow…; tsudo 2026-11-19).
 
@@ -94,7 +94,7 @@ class Observation:
     #: 分類 ID: the id of its kind's class (core/obs/class_ids.py; tsudo 2026-12-01), kept across a rename or a move of the
     #: class; '' when its kind is not a class (typed freely, none), an older record, a store without it.
     class_id: str = ""
-    #: 個体 ID: the known individual (TBL_TAXONOMY_MEMBER's MEMBER_ID) its モノの名前 names (its name or one of its other
+    #: 個体 ID: the known individual (TBL_TAXONOMY_MEMBER's MEMBER_ID) its 対象物の名前 names (its name or one of its other
     #: names), kept when the individual is renamed; '' when it names none.
     member_id: str = ""
     #: 可動部: what was seen of its thing's movable parts (core/obs/parts.py; tsudo 2026-12-01), one each; () none (not

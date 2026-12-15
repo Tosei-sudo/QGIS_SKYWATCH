@@ -210,5 +210,5 @@ def test_nothing_to_go_by_leaves_the_image(plugin):
     dock.step(1)
     assert not dock.lineup_button.isVisibleTo(dock)
     dock.auto_lineup()
-    assert dock.status.text() == "補正なし: 前後の画像のモノなし"
+    assert dock.status.text() == "補正なし: 前後の画像の対象物なし"
     assert shift_io.get_shift(layers[1]) == (0.0, 0.0)

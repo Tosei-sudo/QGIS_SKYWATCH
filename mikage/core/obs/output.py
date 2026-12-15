@@ -49,7 +49,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
     depth = max(1, *(len(path_of(o.kind)) for o in rows))
     levels = _levels(depth)
     points = ObservationLayer("観測記録", "point", [
-        LayerField("obs_id", "string", "観測ID"), LayerField("object_id", "string", "モノID"), LayerField("object", "string", "モノ"),
+        LayerField("obs_id", "string", "観測ID"), LayerField("object_id", "string", "対象物ID"), LayerField("object", "string", "対象物"),
         LayerField("kind", "string", "種別"), *levels, LayerField("activity", "string", "活動"), LayerField("present", "string", "有無"),
         LayerField("quantity", "integer", "数量"), LayerField("unseen", "string", "不可の理由"), LayerField("confidence", "string", "確度"), LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"),
         LayerField("image", "string", "画像"), LayerField("satellite", "string", "衛星名"), LayerField("length_m", "double", "長さ（m）"),
@@ -83,7 +83,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
             }))
     if outlines:
         out.append(ObservationLayer("観測の外形", "polygon", [
-            LayerField("obs_id", "string", "観測ID"), LayerField("object_id", "string", "モノID"), LayerField("object", "string", "モノ"),
+            LayerField("obs_id", "string", "観測ID"), LayerField("object_id", "string", "対象物ID"), LayerField("object", "string", "対象物"),
             LayerField("kind", "string", "種別"), *levels, LayerField("activity", "string", "活動"), LayerField("confidence", "string", "確度"),
             LayerField("image_time", "date", "撮像日時"), LayerField("image_id", "string", "画像ID"), LayerField("image", "string", "画像"),
             LayerField("length_m", "double", "長さ（m）"), LayerField("width_m", "double", "幅（m）"), LayerField("heading_deg", "double", "向き（度）"),
@@ -109,7 +109,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
         }))
     if lines:
         out.append(ObservationLayer("観測の流れ", "line", [
-            LayerField("object_id", "string", "モノID"), LayerField("object", "string", "モノ"), LayerField("kind", "string", "種別"), *levels,
+            LayerField("object_id", "string", "対象物ID"), LayerField("object", "string", "対象物"), LayerField("kind", "string", "種別"), *levels,
             LayerField("first", "date", "初出"), LayerField("last", "date", "最終"), LayerField("images", "integer", "画像数"),
             LayerField("distance_m", "double", "移動距離（m）"), LayerField("activity", "string", "最新の活動"),
         ], lines, time_field="first", end_field="last"))

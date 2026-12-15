@@ -18,7 +18,7 @@ def schema(**extra):
         ap.TargetField("SEEN_AT", ap.DATETIME, "日時"),
         ap.TargetField("NOTE", ap.STRING, "備考", 20),
     ]
-    return ap.TargetSchema(fields, ap.POINT, "モノ", **extra)
+    return ap.TargetSchema(fields, ap.POINT, "対象物", **extra)
 
 
 SOURCE = [ap.SourceField("name"), ap.SourceField("kind", ap.STRING), ap.SourceField("size", ap.DOUBLE), ap.SourceField("Seen At", ap.DATETIME),
@@ -189,7 +189,7 @@ def _esri():
     fake = FakeEsri()
     layer = fake.add_layer(URL, FakeLayer({"NAME": "esriFieldTypeString", "KIND": "esriFieldTypeInteger", "NOTE": "esriFieldTypeString",
                                            "SEEN_AT": "esriFieldTypeDate"}))
-    layer.extra = {"name": "モノ", "extent": {"spatialReference": {"wkid": 102100, "latestWkid": 3857}}}
+    layer.extra = {"name": "対象物", "extent": {"spatialReference": {"wkid": 102100, "latestWkid": 3857}}}
     return fake, layer, EsriClient(fake)
 
 

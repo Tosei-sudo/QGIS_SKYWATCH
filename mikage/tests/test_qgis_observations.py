@@ -185,7 +185,7 @@ def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(p
     assert [(m.role, m.label, m.ring) for m in marks] == [("obs", "あおば・停泊（推定）", "#d97706")]
     # The next image: carried over (a hollow mark), then still there.
     dock.step(1)
-    assert dock.carry_label.text() == "前後の画像のモノ 1 件" and dock.carry_all_button.isVisible()
+    assert dock.carry_label.text() == "前後の画像の対象物 1 件" and dock.carry_all_button.isVisible()
     assert [m.role for m in dock.scene().marks] == ["ghost"]
     ghost = dock.scene().marks[0]
     dock.map_clicked(ghost.lon, ghost.lat, ghost)
@@ -830,7 +830,7 @@ def test_a_cloud_and_one_thing_not_seen_are_recorded_neither_there_nor_gone(plug
     dock.map_clicked(139.72, 35.62, None)
     dock.area_reason.setCurrentText("霞")
     dock._submit_area()
-    assert not dock.area_mode and dock.status.text() == "不可範囲（霞）を記録（中の前後の画像のモノ 1 件を不可として記録）"
+    assert not dock.area_mode and dock.status.text() == "不可範囲（霞）を記録（中の前後の画像の対象物 1 件を不可として記録）"
     [a] = [o for o in book.here() if o.unseen]
     assert (a.object_name, a.unseen, a.present, a.activity) == ("A", "霞", False, "")
     scene = dock.scene()
@@ -899,7 +899,7 @@ def test_saves_csv_adds_layers_and_makes_a_report(plugin):
     assert lines.temporalProperties().mode() == QgsVectorLayerTemporalProperties.TemporalMode.ModeFeatureDateTimeStartAndEndFromFields
     # The report, its map drawn off the main thread.
     dialog = ReportDialog(dock, dock.book, dock.canvas, dock)
-    assert dialog.count_label.text() == "モノ 1・記録 2・画像 2"
+    assert dialog.count_label.text() == "対象物 1・記録 2・画像 2"
     got = []
     dialog.make(lambda html, o, image: got.append((html, image)))
     assert wait_for(lambda: got, 10000)
@@ -924,10 +924,10 @@ def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path):
     assert wait_for(lambda: dock.book.loaded)
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    dock.object_input.setText("共有のモノ")
+    dock.object_input.setText("共有の対象物")
     dock.submit()
     assert wait_for(lambda: len(layer.rows) == 1)
-    assert wait_for(lambda: dock.status.text() == "共有のモノを記録")
+    assert wait_for(lambda: dock.status.text() == "共有の対象物を記録")
     assert layer.rows[0]["attributes"]["OBSERVER"] == "田中"
     # The classification read again in a task too.
     dock.reload_taxonomy()
@@ -936,7 +936,7 @@ def test_saves_and_reads_an_esri_store_in_tasks(plugin, tmp_path):
     dock.store_select.setCurrentIndex(1)
     assert dock.book.label == "ローカル" and dock.book.living() == []
     dock.store_select.setCurrentIndex(0)
-    assert [o.object_name for o in living(dock.book.records)] == ["共有のモノ"]
+    assert [o.object_name for o in living(dock.book.records)] == ["共有の対象物"]
 
 
 def _click_row(table, row: int, modifier=Qt.KeyboardModifier.NoModifier) -> None:
@@ -1008,7 +1008,7 @@ def test_the_rows_chosen_and_the_scroll_stay_while_the_same_list_is_shown_again(
     book = dock.book
     dock.resize(500, 700)
     for i in range(60):
-        book.add(139.6 + i * 0.002, 35.6, object=f"モノ{i:02d}", kind="船舶", activity="停泊")
+        book.add(139.6 + i * 0.002, 35.6, object=f"対象物{i:02d}", kind="船舶", activity="停泊")
     dock.render()
     APP.processEvents()
     table, bar = dock.table, dock.table.verticalScrollBar()
@@ -1017,13 +1017,13 @@ def test_the_rows_chosen_and_the_scroll_stay_while_the_same_list_is_shown_again(
     scrolled = bar.value()
     names = [table.item(r, 0).text() for r in range(table.rowCount())]
     sel = table.selectionModel()
-    for name in ("モノ57", "モノ59"):
+    for name in ("対象物57", "対象物59"):
         sel.select(table.model().index(names.index(name), 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
     # A record added elsewhere moves the rows: the same records are chosen again, not the same row numbers.
     book.add(139.5, 35.6, object="あ", kind="船舶")
     dock.render()
     assert table.item(0, 0).text() == "あ" and bar.value() == scrolled
-    assert sorted(o.object_name for o in dock.selected_records()) == ["モノ57", "モノ59"]
+    assert sorted(o.object_name for o in dock.selected_records()) == ["対象物57", "対象物59"]
     # Another image: its own list, nothing chosen.
     dock.step(1)
     assert _chosen_rows(dock) == [] and bar.value() == 0
@@ -1083,7 +1083,7 @@ def test_a_things_flow_opens_below_the_list_and_a_row_of_it_clicked_only_goes_to
 
 
 def test_a_things_kind_is_chosen_in_its_flow_level_by_level_as_in_the_form(plugin):
-    # tsudo 2026-11-25: 「観測記録の流れの、種別を一気に直せる機能、あそこにツリー選択がほしい」: 「このモノの詳細 ▸ 種別」 has
+    # tsudo 2026-11-25: 「観測記録の流れの、種別を一気に直せる機能、あそこにツリー選択がほしい」: 「この対象物の詳細 ▸ 種別」 has
     # the form's level buttons (picked over a folding tree), a click puts the kind in the field, 「名前・種別の変更」 saves it.
     p, iface, dock, layers, _ = plugin
     book = dock.book
@@ -1099,7 +1099,7 @@ def test_a_things_kind_is_chosen_in_its_flow_level_by_level_as_in_the_form(plugi
     names = [table.item(r, 0).text() for r in range(table.rowCount())]
     _flow_button(table, names.index("船A")).click()
     levels = dock.rekind_levels
-    # Drawn once 「このモノの詳細」 is opened, the thing's kind pressed.
+    # Drawn once 「この対象物の詳細」 is opened, the thing's kind pressed.
     assert not levels.buttons()
     dock.flow_more.set_open(True)
     APP.processEvents()
@@ -1125,7 +1125,7 @@ def test_a_things_kind_is_chosen_in_its_flow_level_by_level_as_in_the_form(plugi
     rename.click()
     assert wait_for(lambda: {o.kind for o in book.living() if o.object_name == "船A"} == {"船舶 > 補給艦"})
     assert {o.kind for o in book.living() if o.object_name == "船B"} == {"航空機"}
-    # Another thing's flow (「このモノの詳細」 folded again): its kind, pressed.
+    # Another thing's flow (「この対象物の詳細」 folded again): its kind, pressed.
     _flow_button(dock.table, [dock.table.item(r, 0).text() for r in range(dock.table.rowCount())].index("船B")).click()
     assert not dock.flow_more.is_open() and dock.rekind_input.text() == "航空機"
     dock.flow_more.set_open(True)
@@ -1155,12 +1155,12 @@ def test_records_saved_offline_are_told_and_the_dock_keeps_drawing(plugin, tmp_p
     p.offline.act_forced.setChecked(True)
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    dock.object_input.setText("オフラインのモノ")
+    dock.object_input.setText("オフラインの対象物")
     dock.submit()
     assert wait_for(lambda: dock.waiting_ids())
     dock.render()
     assert dock.offline_note.isVisibleTo(dock) and "送信待ち 1 件" in dock.offline_note.text()
-    assert layer.rows == [] and [o.object_name for o in living(dock.book.records)] == ["オフラインのモノ"]
+    assert layer.rows == [] and [o.object_name for o in living(dock.book.records)] == ["オフラインの対象物"]
 
 
 def test_the_store_chosen_follows_the_settings_file(plugin, tmp_path):
@@ -1454,12 +1454,12 @@ def test_carry_all_keeps_to_the_top_class_shown(plugin):
     dock.step(1)
     dock.filter_root("船舶")
     # Only the ships count, and only they are recorded; the aircraft stay as they were.
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件"
+    assert dock.carry_label.text() == "前後の画像の対象物 2 件"
     dock.carry_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("C", True)]
     # Unfiltered again: the aircraft are still to be done.
     dock.filter_root(None)
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.carry_all_button.isVisibleTo(dock)
+    assert dock.carry_label.text() == "前後の画像の対象物 2 件" and dock.carry_all_button.isVisibleTo(dock)
     dock.carry_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True), ("C", True), ("D", True)]
 
@@ -1477,13 +1477,13 @@ def test_absent_all_records_every_thing_shown_as_gone(plugin):
     dock.step(1)
     assert dock.absent_all_button.isVisibleTo(dock) and dock.absent_all_button.text() == "すべて消失"
     dock.filter_root("船舶")
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.absent_all_button.isVisibleTo(dock)
+    assert dock.carry_label.text() == "前後の画像の対象物 2 件" and dock.absent_all_button.isVisibleTo(dock)
     dock.absent_all()
-    assert dock.status.text() == "2 のモノを消失として記録"
+    assert dock.status.text() == "2 の対象物を消失として記録"
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("C", False)]
     # Unfiltered again: the aircraft are still to be done.
     dock.filter_root(None)
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件" and dock.absent_all_button.isVisibleTo(dock)
+    assert dock.carry_label.text() == "前後の画像の対象物 2 件" and dock.absent_all_button.isVisibleTo(dock)
     dock.carry(next(c.source.object_id for c in book.carried() if c.source.object_name == "D"))
     dock.absent_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", False), ("B", False), ("C", False), ("D", True)]
@@ -1519,27 +1519,27 @@ def test_several_rows_chosen_carry_or_lose_just_those(plugin):
     # One row chosen: 「すべて」 still.
     choose(f"c:{ids['A']}")
     assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("すべて継続", "すべて消失")
-    assert dock.carry_label.text() == "前後の画像のモノ 4 件"
+    assert dock.carry_label.text() == "前後の画像の対象物 4 件"
     # Two: 「選択を継続」「選択を消失」, and only they are recorded.
     choose(f"c:{ids['A']}", f"c:{ids['C']}")
     assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("選択を継続", "選択を消失")
-    assert dock.carry_label.text() == "前後の画像のモノ 4 件・選択 2 件" and dock.carry_all_button.isVisibleTo(dock)
+    assert dock.carry_label.text() == "前後の画像の対象物 4 件・選択 2 件" and dock.carry_all_button.isVisibleTo(dock)
     assert "一覧で選んだ" in dock.carry_all_button.toolTip()
     dock.carry_all()
-    assert dock.status.text() == "2 のモノを継続として記録"
+    assert dock.status.text() == "2 の対象物を継続として記録"
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("C", True)]
     # The rows recorded are this image's now: nothing chosen is carried over, so 「すべて」 again.
-    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像のモノ 2 件")
+    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像の対象物 2 件")
     # A record of this image and a thing of the image before chosen: just that thing.
     here_a = next(o for o in book.here() if o.object_name == "A")
     choose(f"o:{here_a.id}", f"c:{ids['B']}")
-    assert dock.absent_all_button.text() == "選択を消失" and dock.carry_label.text() == "前後の画像のモノ 2 件・選択 1 件"
+    assert dock.absent_all_button.text() == "選択を消失" and dock.carry_label.text() == "前後の画像の対象物 2 件・選択 1 件"
     dock.absent_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", False), ("C", True)]
     # Only this image's records chosen: 「すべて」 (the records have their own buttons).
     here_b = next(o for o in book.here() if o.object_name == "B")
     choose(f"o:{here_a.id}", f"o:{here_b.id}")
-    assert dock.carry_all_button.text() == "すべて継続" and dock.carry_label.text() == "前後の画像のモノ 1 件"
+    assert dock.carry_all_button.text() == "すべて継続" and dock.carry_label.text() == "前後の画像の対象物 1 件"
     dock.carry_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", False), ("C", True), ("D", True)]
     assert not dock.carry_all_button.isVisibleTo(dock)
@@ -1616,14 +1616,14 @@ def test_the_list_keeps_to_the_maps_view(plugin):
     # The image after: the things carried over in view only, and 「範囲内を継続」 records just those.
     dock.step(1)
     look(139.60, 139.68)
-    assert dock.carry_label.text() == "前後の画像のモノ 2 件（範囲外 2 件）"
+    assert dock.carry_label.text() == "前後の画像の対象物 2 件（範囲外 2 件）"
     assert (dock.carry_all_button.text(), dock.absent_all_button.text()) == ("範囲内を継続", "範囲内を消失")
     assert "地図の表示範囲にある" in dock.carry_all_button.toolTip()
     dock.carry_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True)]
     # Panned to the rest: 「すべて」 again (all that is left is in view), and the list shows the image's records in view.
     look(139.70, 139.80)
-    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像のモノ 2 件")
+    assert (dock.carry_all_button.text(), dock.carry_label.text()) == ("すべて継続", "前後の画像の対象物 2 件")
     assert dock.count_label.text() == "表示範囲 0 / この画像 2 件"
     dock.absent_all()
     assert sorted((o.object_name, o.present) for o in book.here()) == [("A", True), ("B", True), ("C", False), ("D", False)]
@@ -1658,9 +1658,9 @@ def test_others_records_are_read_quietly(plugin, tmp_path):
     assert dock._refresh_timer.isActive() and dock._refresh_timer.interval() == 120_000
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    dock.object_input.setText("共有のモノ")
+    dock.object_input.setText("共有の対象物")
     dock.submit()
-    assert wait_for(lambda: dock.status.text() == "共有のモノを記録")
+    assert wait_for(lambda: dock.status.text() == "共有の対象物を記録")
     theirs = EsriObservationStore(observation_store_of({"url": URL}, [], 0), EsriClient(fake))
     [mine] = theirs.load()
     theirs.save([replace(mine, note="鈴木の備考", updated_by="鈴木", updated_at=now_ms() + 1000)])
@@ -1670,9 +1670,9 @@ def test_others_records_are_read_quietly(plugin, tmp_path):
     assert dock.pending[2].note == "鈴木の備考"
     dock.close_form()
     # A record of theirs: shown after the quiet read (on another image, at most every 30 s; forced here).
-    theirs.save([replace(mine, id="theirs-1", object_id="B", object_name="鈴木のモノ", updated_at=now_ms())])
+    theirs.save([replace(mine, id="theirs-1", object_id="B", object_name="鈴木の対象物", updated_at=now_ms())])
     dock.refresh(force=True)
-    assert wait_for(lambda: any(o.object_name == "鈴木のモノ" for o in dock.book.records))
+    assert wait_for(lambda: any(o.object_name == "鈴木の対象物" for o in dock.book.records))
 
 
 def test_a_read_asked_while_one_reads_is_done_after_it(plugin, tmp_path, monkeypatch):
@@ -1714,10 +1714,10 @@ def test_a_read_asked_while_one_reads_is_done_after_it(plugin, tmp_path, monkeyp
     monkeypatch.setattr(book, "refresh", slow)
     dock.refresh(force=True)
     assert wait_for(read.is_set)
-    theirs.save([obs(id="theirs-1", object_id="B", object_name="鈴木のモノ", updated_by="鈴木", updated_at=now_ms())])
+    theirs.save([obs(id="theirs-1", object_id="B", object_name="鈴木の対象物", updated_by="鈴木", updated_at=now_ms())])
     dock.refresh(force=True)  # asked while the first one has not ended
     let_go.set()
-    assert wait_for(lambda: any(o.object_name == "鈴木のモノ" for o in book.records))
+    assert wait_for(lambda: any(o.object_name == "鈴木の対象物" for o in book.records))
     assert wait_for(lambda: not dock._refreshing and not dock._running and not dock._queue) and len(reads) == 2
     # Another store chosen while one reads: its own reads are not held back.
     read.clear(), let_go.clear(), reads.clear()
@@ -1820,7 +1820,7 @@ def _idle(dock) -> bool:
 def test_with_no_image_chosen_only_a_note_is_shown_and_the_records_are_not_read(bare):
     """
     tsudo 2026-11-10: with no image chosen the dock showed empty lists (every
-    record read for 「モノ」) and could be worked on: now only a note, and the
+    record read for 「対象物」) and could be worked on: now only a note, and the
     records are read once an image is chosen (or something asks for them all).
     """
     p, iface, dock, tmp_path = bare
@@ -1894,7 +1894,7 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert wait_for(lambda: dock.book.loaded) and queries() > 0
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
-    dock.object_input.setText("共有のモノ")
+    dock.object_input.setText("共有の対象物")
     dock.submit()
     assert wait_for(lambda: len(layer.rows) == 1)
     assert wait_for(lambda: not dock._running and not dock._queue)
@@ -1917,7 +1917,7 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert taxonomy.isVisible() and (taxonomy.note.text() == "観測記録を取得中…") == (taxonomy.tree.topLevelItemCount() == 0)
     assert wait_for(lambda: dock.book.loaded) and wait_for(lambda: taxonomy.tree.topLevelItemCount() > 0)
     # (A shared store: the counts are of the records read, around the images opened.)
-    assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（モノと記録の数は取得した分だけ: 開いた画像とそのまわり）")
+    assert taxonomy.note.text().startswith("保存先: ") and taxonomy.note.text().endswith("分類（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）")
 
 
 def test_the_export_of_a_shared_store_reads_again_when_opened_again(bare):
@@ -2306,7 +2306,7 @@ def test_the_wheel_scrolls_the_dock_and_leaves_the_form_as_it_was(plugin, monkey
 
 def test_leaving_the_name_as_it_was_keeps_the_kind_and_activity(plugin, monkeypatch):
     """
-    tsudo 2026-12-02 (更新破棄確認): a record opened, 「モノ」 clicked and left (or Enter in it) put in the kind and activity of
+    tsudo 2026-12-02 (更新破棄確認): a record opened, 「対象物」 clicked and left (or Enter in it) put in the kind and activity of
     the thing's latest record, so the record looked changed (and would have been). Only a name changed (or a candidate
     chosen) brings them now.
     """
@@ -2332,7 +2332,7 @@ def test_leaving_the_name_as_it_was_keeps_the_kind_and_activity(plugin, monkeypa
     assert (dock.kind_input.text(), dock.activity_input.text()) == ("船舶", "") and not dock._typed()
     dock.map_clicked(139.74, 35.64, None)
     assert asked == []
-    # A name typed: its thing's kind and activity, as before; the kind changed by hand stays when 「モノ」 is left.
+    # A name typed: its thing's kind and activity, as before; the kind changed by hand stays when 「対象物」 is left.
     dock.object_input.setText("あおば")
     dock.object_input.textEdited.emit("あおば")
     assert (dock.kind_input.text(), dock.activity_input.text()) == ("船舶 > 護衛艦", "航行")

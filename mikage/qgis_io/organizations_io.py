@@ -1,7 +1,7 @@
 """
 組織台帳 in QGIS (core/organizations.py): the organisations and their links as
 read from Esri, kept once for the plugin (`OrgLedger`). The 「組織」 dock edits
-them, and each item's 「組織」 field (ui/org_widgets.OrgField: 既知の個体・モノ・
+them, and each item's 「組織」 field (ui/org_widgets.OrgField: 既知の個体・対象物・
 観測記録・共有の関心地域・建物・イベント・参考情報) shows and changes its links.
 
 Both tables are small (a few thousand organisations, tens of thousands of

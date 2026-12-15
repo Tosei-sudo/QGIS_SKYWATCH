@@ -113,7 +113,7 @@ def test_links_hold_between_their_dates():
 
 
 def test_a_record_takes_its_own_else_its_things_else_its_individuals():
-    """tsudo 2026-11-30: 「例外だけ記録に付けられる」・「個体には紐付けて、モノも紐付けられて」."""
+    """tsudo 2026-11-30: 「例外だけ記録に付けられる」・「個体には紐付けて、対象物も紐付けられて」."""
     moved = NOW - 30 * DAY_MS
     book = book_of([
         OrgLink("ORG-G1", MEMBER, "M1", kind="所属", end=moved),
@@ -121,17 +121,17 @@ def test_a_record_takes_its_own_else_its_things_else_its_individuals():
         OrgLink("ORG-YARD", THING, "T2", kind="所属"),
         OrgLink("ORG-YARD", OBSERVATION, "R3", kind="関与"),
     ])
-    levels = lambda obs, thing: [(OBSERVATION, obs, ""), (THING, thing, "モノ"), (MEMBER, "M1", "個体「△△」")]  # noqa: E731
+    levels = lambda obs, thing: [(OBSERVATION, obs, ""), (THING, thing, "対象物"), (MEMBER, "M1", "個体「△△」")]  # noqa: E731
     # The individual's group at each image's time.
     r = resolve(book, levels("R1", "T1"), NOW - 60 * DAY_MS)
     assert [x.org for x in r.links] == ["ORG-G1"] and r.source == "個体「△△」" and r.level == MEMBER
     assert [x.org for x in resolve(book, levels("R1", "T1"), NOW).links] == ["ORG-G2"]
     # The thing's link comes before the individual's; the record's own before both.
     r = resolve(book, levels("R1", "T2"), NOW)
-    assert [x.org for x in r.links] == ["ORG-YARD"] and r.source == "モノ"
+    assert [x.org for x in r.links] == ["ORG-YARD"] and r.source == "対象物"
     r = resolve(book, levels("R3", "T1"), NOW)
     assert [x.org for x in r.links] == ["ORG-YARD"] and r.source == "" and r.level == OBSERVATION
-    assert resolve(book, [(OBSERVATION, "R9", ""), (THING, "", "モノ")]).links == []
+    assert resolve(book, [(OBSERVATION, "R9", ""), (THING, "", "対象物")]).links == []
 
 
 def test_organisations_are_saved_read_and_deleted(monkeypatch):

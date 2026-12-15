@@ -129,7 +129,7 @@ def test_columns_exist():
 
 
 def test_record_org_follows_the_plugins_order():
-    """記録の組織（2026-12-02）: プラグインの resolve と同じ段（記録そのもの → モノ → 既知の個体 → 分類（2026-12-03））と、
+    """記録の組織（2026-12-02）: プラグインの resolve と同じ段（記録そのもの → 対象物 → 既知の個体 → 分類（2026-12-03））と、
     紐付けの期間の決め方。"""
     from mikage.core.organizations import CLASS, MEMBER, OBSERVATION, THING
 
@@ -229,7 +229,7 @@ def test_state_color_cases_mirror_the_state_cases():
 
 
 def test_fade_follows_the_age_classes():
-    """FADE_PCT（VW_OBS_RECORD）の区切りは VW_OBS_THING の AGE_CLASS と同じ。モノ・地名 × モノは最後の記録のもの。"""
+    """FADE_PCT（VW_OBS_RECORD）の区切りは VW_OBS_THING の AGE_CLASS と同じ。対象物・地名 × 対象物は最後の記録のもの。"""
     record, thing = _statements()["VW_OBS_RECORD"], _statements()["VW_OBS_THING"]
     month = re.compile(r"TRUNC\(ADD_MONTHS\(d\.TODAY, -1\), 'MM'\)\s+\+ LEAST\(.*?\) - 1 AS MONTH_AGO", re.DOTALL)
     assert month.search(record).group(0) == month.search(thing).group(0)

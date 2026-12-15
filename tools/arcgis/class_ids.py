@@ -12,13 +12,13 @@
 
 すること（何度実行してもよい。2 回目からは足りないものだけ）:
 1. TBL_TAXONOMY の CLASS_ID が空の分類に ID を入れる（パスから決まる UUID v5。プラグインが同じ分類に付ける値と同じ）
-2. TBL_OBSERVATION の記録に、種別の分類の CLASS_ID と、モノの名前が既知の個体（TBL_TAXONOMY_MEMBER）の
+2. TBL_OBSERVATION の記録に、種別の分類の CLASS_ID と、対象物の名前が既知の個体（TBL_TAXONOMY_MEMBER）の
    名前か別名と同じときその MEMBER_ID を入れる（種別の分類とその上下の個体で 1 つに決まるときだけ）
 3. 古い名前（今はどの分類でもないパス）のままで CLASS_ID のある記録の種別を、その分類の今のパスにする
 4. 分類体系にない種別（自由に書いた種別など）を件数つきで出す（そのまま。分類を足すか、記録の種別を直す）
 
 修正日時（UPDATED_AT）・更新者は変えない（変えると、開いている人の画面で「ほかの人が更新した」記録になる）。
-モノの名前（OBJECT_NAME）は書き換えない。
+対象物の名前（OBJECT_NAME）は書き換えない。
 """
 from __future__ import annotations
 

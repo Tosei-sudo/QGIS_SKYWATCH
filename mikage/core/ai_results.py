@@ -44,7 +44,7 @@ RESULT_ROLES = {
     "score": "確信度",
     "model": "モデル",
     "detectedAt": "検出日時",
-    "name": "モノの名前",
+    "name": "対象物の名前",
     "kind": "種別",
     "activity": "活動",
     "length": "長さ（m）",

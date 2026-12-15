@@ -406,7 +406,7 @@ def heading_text(deg: Optional[float]) -> str:
 def next_name(kind: str, taken: Iterable[str]) -> str:
     """The next free name of a kind (its deepest class): 船舶-1, 〇〇級-2…"""
     path = path_of(kind)
-    base = path[-1] if path else "モノ"
+    base = path[-1] if path else "対象物"
     prefix = base + "-"
     top = 0
     for name in taken:

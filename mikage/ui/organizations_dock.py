@@ -1,7 +1,7 @@
 """
 「組織」 (組織台帳, tsudo 2026-11-30): the other side's organisations in their
 tree (core/organizations.py, qgis_io/organizations_io.OrgLedger), each one's
-attributes, and what is linked to it, by kind of item (既知の個体・モノ・観測記録・
+attributes, and what is linked to it, by kind of item (既知の個体・対象物・観測記録・
 地名・建物・イベント・参考情報), with those of the organisations under it when
 asked, and those that ended (「以前の紐付けも」).
 
@@ -161,7 +161,7 @@ class OrganizationsDock(PluginDock):
         self.links.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.links.header().setStretchLastSection(False)
         self.links.setMinimumHeight(140)
-        self.links.setToolTip(self.tr("ダブルクリックでその項目を開く（個体は分類体系の編集、モノと記録は観測記録、地名は地図、建物・イベント・参考情報はそのドック）"))
+        self.links.setToolTip(self.tr("ダブルクリックでその項目を開く（個体は分類体系の編集、対象物と記録は観測記録、地名は地図、建物・イベント・参考情報はそのドック）"))
         self.links.itemDoubleClicked.connect(lambda item, _c: self.open_item(item))
         self.links.itemSelectionChanged.connect(self._update_buttons)
         lb.addWidget(self.links)

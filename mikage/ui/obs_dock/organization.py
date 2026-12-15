@@ -3,7 +3,7 @@
 organisation of a record and of a thing (core/organizations.py).
 
 tsudo: 「個体には紐付けて、モノも紐付けられて」「例外だけ記録に付けられる」.
-A thing's 「このモノの詳細 ▸ 組織」 links the thing (a thing of 所属不明 linked
+A thing's 「この対象物の詳細 ▸ 組織」 links the thing (a thing of 所属不明 linked
 later), and shows its known individual's when it has none, else its class's. A
 record's form shows the organisation at its image's time — its own link, else
 its thing's, else its individual's, else its class's or the nearest class's
@@ -93,11 +93,11 @@ class OrganizationPart:
         image = getattr(self, "_form_image", None)
         at = editing.image_time if editing is not None else (getattr(image, "time", None) if image is not None else None)
         kind = self.kind_input.text().strip() or (known.kind if known is not None else "")
-        levels = ([(THING, object_id, self.tr("モノ"))] if object_id else []) + self._member_level(name) + self._class_levels(kind)
+        levels = ([(THING, object_id, self.tr("対象物"))] if object_id else []) + self._member_level(name) + self._class_levels(kind)
         field.set_item(OBSERVATION, editing.id if editing is not None else "", self._record_label(editing, name), levels, at)
         field.add_button.setEnabled(field.add_button.isEnabled() and editing is not None)
-        field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録はモノ・個体の組織のまま）")
-                                    if editing is not None else self.tr("保存した記録で使用可能（新しい記録はモノ・個体の組織になる）"))
+        field.add_button.setToolTip(self.tr("この記録だけ別の組織にする（他の記録は対象物・個体の組織のまま）")
+                                    if editing is not None else self.tr("保存した記録で使用可能（新しい記録は対象物・個体の組織になる）"))
 
     def _record_label(self, editing, name: str) -> str:
         image = editing.image_name if editing is not None else ""
@@ -106,7 +106,7 @@ class OrganizationPart:
     # ---- the thing's details -------------------------------------------------------------------
 
     def _render_flow_org(self) -> None:
-        """「このモノの詳細 ▸ 組織」: the thing's links, and its individual's (else its class's) when it has none."""
+        """「この対象物の詳細 ▸ 組織」: the thing's links, and its individual's (else its class's) when it has none."""
         field = self.flow_org
         flow = self._chosen_flow() if self.book is not None else None
         shown = field.usable() and flow is not None
@@ -127,7 +127,7 @@ class OrganizationPart:
         self.org_filter_select = OrgFilterCombo(chars=12)
         self.org_filter_select.setObjectName("obsOrgFilter")
         self.org_filter_select.setToolTip(self.tr("種別のボタンと個体を、この組織（とその下の組織）のものに絞る\n"
-                                                  "個体・モノ・分類の組織の紐付け（画像の撮影時点）から。手入力は絞らない"))
+                                                  "個体・対象物・分類の組織の紐付け（画像の撮影時点）から。手入力は絞らない"))
         self.org_filter_select.activated.connect(self._org_filter_activated)
         self.org_filter_clear = QToolButton()
         self.org_filter_clear.setText("×")
@@ -262,7 +262,7 @@ class OrganizationPart:
         self.org_filter_clear.setVisible(bool(self.org_filter))
         if scope is not None and scope.is_empty():
             self.org_filter_note.setText(self.tr("紐付けなし"))
-            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・モノ・分類なし"))
+            self.org_filter_note.setToolTip(self.tr("この組織（とその下）に、画像の撮影時点で紐付いた個体・対象物・分類なし"))
         else:
             self.org_filter_note.setText("")
             self.org_filter_note.setToolTip("")

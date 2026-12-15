@@ -128,7 +128,7 @@ def test_every_individual_is_had_from_the_more_button_and_the_buttons_do_not_mov
     pick.type("ｄｄｈ－１８４")
     assert pick.shown() == ["かが（DDH-184）"]
     key(pick.field, Qt.Key.Key_Return)
-    # As its button would: the name in 「モノ」, the kind its class; 「ほか 16 ▾」 pressed, nothing moved.
+    # As its button would: the name in 「対象物」, the kind its class; 「ほか 16 ▾」 pressed, nothing moved.
     assert dock.object_input.text() == "かが" and dock.kind_input.text() == "船舶 > 護衛艦 > いずも型"
     more = dock.member_more
     assert more.isChecked() and more.text() == "ほか 16 ▾" and "選択中: かが" in more.toolTip()

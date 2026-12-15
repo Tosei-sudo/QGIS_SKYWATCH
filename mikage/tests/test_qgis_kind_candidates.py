@@ -1,7 +1,7 @@
 """
 候補の種別 in the observation dock (tsudo 2026-12-10, 「A か B か分からない」; ui/obs_dock/kind_candidates.py): the form's
 「候補」 (as Ctrl held) adds classes and individuals as candidates, the kind is their common class, the row lists them;
-a plain click is one kind again; the list shows them; 「このモノの詳細」 offers each to 同定.
+a plain click is one kind again; the list shows them; 「この対象物の詳細」 offers each to 同定.
 """
 import pytest
 
@@ -114,7 +114,7 @@ def test_an_individual_is_a_candidate_and_a_thing_carried_over_keeps_them(plugin
     dock._object_typed(chosen=True)
     dock.cands_button.setChecked(True)
     level(dock, "DD-152").click()
-    # The individual in 「モノ」 was the first candidate: not known to be it, so a new record's name is cleared.
+    # The individual in 「対象物」 was the first candidate: not known to be it, so a new record's name is cleared.
     assert [(c.kind, c.member) for c in dock.form_cands] == [("船舶 > 護衛艦 > あさぎり型", "DD-151"), ("船舶 > 護衛艦 > あさぎり型", "DD-152")]
     assert dock.object_input.text() == "" and dock.kind_input.text() == "船舶 > 護衛艦 > あさぎり型"
     assert level(dock, "DD-151").text() == "？DD-151"
