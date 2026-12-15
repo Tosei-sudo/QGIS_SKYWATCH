@@ -146,16 +146,16 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
     parts: list[str] = [f"<h1>{_escape(options.title or '観測報告')}</h1>",
                         '<dl class="meta">' + "".join(f"<dt>{_escape(k)}</dt><dd>{_escape(v)}</dd>" for k, v in meta) + "</dl>"]
     present = [f for f in things if f.present]
-    parts.append(f'<section><h2>概要</h2><p class="summary">モノ {len(things)} 件（最新で所在 {len(present)}・消失 {len(things) - len(present)}）・'
+    parts.append(f'<section><h2>概要</h2><p class="summary">対象物 {len(things)} 件（最新で所在 {len(present)}・消失 {len(things) - len(present)}）・'
                  f'記録 {len(records)} 件・画像 {len(images)} 枚{f"・不可範囲 {len(areas)} 件" if options.areas and areas else ""}</p>')
     by_class = _counts((path_of(f.kind) or ["種別なし"])[0] for f in things)
     by_activity = _counts(f.activity or "活動の記録なし" for f in present)
     by_confidence = _counts(o.confidence or "確度なし" for o in records)
-    parts.append(f'<div class="cols">{_table(["大分類", "モノ"], by_class)}{_table(["最新の活動", "モノ"], by_activity)}{_table(["確度", "記録"], by_confidence)}</div></section>')
+    parts.append(f'<div class="cols">{_table(["大分類", "対象物"], by_class)}{_table(["最新の活動", "対象物"], by_activity)}{_table(["確度", "記録"], by_confidence)}</div></section>')
     if options.map and context.map:
         parts.append(f'<section class="map"><h2>位置</h2><img src="{_escape(context.map)}" alt="記録の位置" /></section>')
     if options.flows and things:
-        parts.append("<section><h2>モノごとの流れ</h2>")
+        parts.append("<section><h2>対象物ごとの流れ</h2>")
         for f in things:
             last = f.observations[-1]
             latest = ((f.activity or "活動の記録なし") if f.present else "消失") + (f"（最新の画像では{unseen_label(f.unseen)}）" if f.unseen else "")
@@ -169,13 +169,13 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
     if options.areas and areas:
         rows = [[local_time(a.image_time), a.image_name or a.image_id, a.unseen, a.note, a.recorded_by or ""]
                 for a in sorted(areas, key=lambda a: a.image_time if a.image_time is not None else a.created_at)]
-        parts.append('<section><h2>不可範囲</h2><p class="note">雲などで見えなかった範囲（中のモノは不可）</p>'
+        parts.append('<section><h2>不可範囲</h2><p class="note">雲などで見えなかった範囲（中の対象物は不可）</p>'
                      + _table(["撮像日時", "画像", "理由", "備考", "記録者"], rows) + "</section>")
     if options.records and records:
         rows = [[local_time(o.image_time), o.object_name, o.kind, state_text(o), o.confidence or "",
                  to_fixed(o.lon, 5), to_fixed(o.lat, 5), o.note, o.recorded_by or ""]
                 for o in sorted(records, key=lambda o: (time_key(o), o.object_name))]
-        parts.append("<section><h2>記録一覧</h2>" + _table(["撮像日時", "モノ", "種別", "活動", "確度", "経度", "緯度", "備考", "記録者"], rows) + "</section>")
+        parts.append("<section><h2>記録一覧</h2>" + _table(["撮像日時", "対象物", "種別", "活動", "確度", "経度", "緯度", "備考", "記録者"], rows) + "</section>")
     parts.append("<section><h2>画像</h2>" + _table(["撮像日時", "画像", "画像 ID"], [[local_time(i.time) or "日時不明", i.name, i.id] for i in images]) + "</section>")
     title = _escape(options.title or "観測報告")
     body = "\n".join(parts)

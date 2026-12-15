@@ -286,7 +286,7 @@ def obs_course(p) -> Course:
             obs.record_button.setChecked(True)
         marks = ghosts()
         if not marks:
-            raise ValueError("前の画像のモノ（白抜きの印）がありません")
+            raise ValueError("前の画像の対象物（白抜きの印）がありません")
         go_to_ghost()
         obs.map_clicked(marks[0].lon, marks[0].lat, marks[0])
 
@@ -327,10 +327,10 @@ def obs_course(p) -> Course:
             return "地図を練習用の見本の場所（横須賀）に動かしました。"
         return ""
 
-    no_ghost = "この画像には、前の画像のモノ（白抜きの印）が残っていません。"
+    no_ghost = "この画像には、前の画像の対象物（白抜きの印）が残っていません。"
     form_reveal = ("記録のフォームを開き直す", click_ship)
     return Course("obs", "画像を探して記録し、担当を完了する", "OBSERVER",
-                  "画像カタログで検索 → 画像を開く → クリック記録 → 前の画像のモノを継続・消失 → 分担を完了（19 の手順）。",
+                  "画像カタログで検索 → 画像を開く → クリック記録 → 前の画像の対象物を継続・消失 → 分担を完了（19 の手順）。",
                   "howto-obs", [
         S("1-1", "画像カタログのドックを出す",
           "ツールバーの <b>画像カタログ</b>（赤い枠）を押します。画面の左に、画像カタログのドックが開きます。",
@@ -368,7 +368,7 @@ def obs_course(p) -> Course:
         S("3-1", "観測記録のドックを出して、3 か所を確かめる",
           "ツールバーの <b>観測記録</b> を押します。画面の右に観測記録のドックが開きます。記録を始める前に、"
           "<b>保存先</b>（記録を保存する所。練習では練習用観測記録）、<b>画像</b>（いま開いた画像）、"
-          "<b>分担の行</b>（だれがこの画像を担当しているか）を確かめます。前の画像で記録したモノは、地図に白抜きの印で出ます。",
+          "<b>分担の行</b>（だれがこの画像を担当しているか）を確かめます。前の画像で記録した対象物は、地図に白抜きの印で出ます。",
           target=lambda: [obs.store_select, obs.image_select, obs.assignment_bar] if shown(obs) else p.button("観測記録"),
           done=lambda _b: shown(obs) and obs.book is not None and obs.book.loaded and obs.book.current is not None,
           demo=lambda: show(obs)),
@@ -377,8 +377,8 @@ def obs_course(p) -> Course:
           "クリック記録中は、地図のクリックが記録になります。地図はホイールで拡大・縮小し、ホイールを押したままドラッグして動かします。",
           target=lambda: obs.record_button, reveal=reveal(obs, "観測記録"),
           done=lambda _b: obs.active, demo=lambda: obs.record_button.setChecked(True), ok="「分担: 自分が担当中」になります"),
-        S("5-1", "拡大して、記録するモノをクリックする",
-          "記録するモノ（赤い枠の船など）が見分けられるところまで拡大して、モノの上をクリックします。ドックに記録のフォームが開きます。",
+        S("5-1", "拡大して、記録する対象物をクリックする",
+          "記録する対象物（赤い枠の船など）が見分けられるところまで拡大して、対象物の上をクリックします。ドックに記録のフォームが開きます。",
           target=lambda: ship_rect() or canvas, done=lambda _b: form_new(), demo=click_ship, ok="ドックに記録のフォームが開きます"),
         S("6-1", "種別をたどる",
           "フォームのボタンを、大分類 → 種別 → 級 の順に押して種別をたどります。押した順に、上の <b>種別</b> の欄に「船舶 > 貨物船」のように入ります。"
@@ -395,9 +395,9 @@ def obs_course(p) -> Course:
           # The image's records counted, not the list's rows: the list keeps to the map's view (obs_dock/in_view.py).
           begin=lambda: len(obs.book.here()) if obs.book is not None else None,
           done=lambda n: n is not None and not obs.form.isVisible() and obs.book is not None and len(obs.book.here()) > n,
-          demo=submit_new, ok="地図のモノに印と名前が付き、一覧に行が増えます"),
+          demo=submit_new, ok="地図の対象物に印と名前が付き、一覧に行が増えます"),
         S("7-1", "白抜きの印をクリックする",
-          "白抜きの印は、前の画像で記録したモノです。この画像でもいるかを見て、印をクリックします。ドックにそのモノのフォームが開きます。",
+          "白抜きの印は、前の画像で記録した対象物です。この画像でもいるかを見て、印をクリックします。ドックにその対象物のフォームが開きます。",
           skip=lambda: "" if ghosts() or on_ghost() else no_ghost,
           target=ghost_rect, reveal=("白抜きの印へ地図を動かす", go_to_ghost), done=lambda _b: on_ghost(), demo=click_ghost),
         S("7-2", "継続か消失を押す",
@@ -407,16 +407,16 @@ def obs_course(p) -> Course:
           target=lambda: [obs.submit_button, obs.absent_button] if on_ghost() else ghost_rect(),
           begin=lambda: len(ghosts()), done=lambda n: n is not None and not obs.form.isVisible() and len(ghosts()) < n, demo=carry),
         S("7-3", "まとめて継続・消失にする",
-          "前の画像のモノの数は、この欄に出ます。全部まだいるなら <b>すべて継続</b>、全部いなくなっていれば <b>すべて消失</b> で、まとめて記録できます"
+          "前の画像の対象物の数は、この欄に出ます。全部まだいるなら <b>すべて継続</b>、全部いなくなっていれば <b>すべて消失</b> で、まとめて記録できます"
           "（練習では押さなくてもかまいません）。",
           target=lambda: [obs.carry_label, obs.carry_all_button, obs.absent_all_button], reveal=reveal(obs, "観測記録")),
         S("8-1", "一覧を見て確かめる",
-          "一覧で、この画像で記録したモノと、まだ確かめていない前の画像のモノ（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
+          "一覧で、この画像で記録した対象物と、まだ確かめていない前の画像の対象物（灰色の行）を見分けます。灰色の行が残っていれば、7. と同じように継続か消失にします。"
           "クリック記録 は、次の 9. で完了すると止まります（ここで止めなくてかまいません）。",
           target=lambda: obs.table, reveal=reveal(obs, "観測記録")),
         S("9-1", "点検して完了する",
           "見終わったら、分担の行の緑の <b>点検して完了</b> を押します。自分の記録を点検して、注意がなければそのまま完了します（窓は出ません）。"
-          "注意（同じモノを 2 回・前の画像のモノが未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
+          "注意（同じ対象物を 2 回・前の画像の対象物が未処理など）があれば窓が出るので、直してからもう一度押すか、理由を書いて <b>このまま完了</b> を押します。"
           "途中でやめて、ほかの人に任せるときは、<b>分担…</b> から引き渡します（自分の記録がなければ <b>手放す</b> でも構いません）。",
           target=lambda: obs.assignment_bar.check_button if obs.assignment_bar.check_button.isVisible() else obs.assignment_bar,
           reveal=reveal(obs, "観測記録"), done=lambda _b: "完了" in obs.assignment_bar.label.text(), demo=done_assignment,

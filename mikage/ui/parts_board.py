@@ -145,7 +145,7 @@ class BoardChart(QWidget):
     def _draw_bars(self, p: QPainter, y: float) -> float:
         b = self.board
         unit = UNITS[b.unit]
-        y = self._title(p, y, f"状態ごとのモノの数（{unit}ごと。1 モノ 1 {unit} 1 件）")
+        y = self._title(p, y, f"状態ごとの対象物の数（{unit}ごと。1 対象物 1 {unit} 1 件）")
         line = self._line()
         for row in self._legend_rows(self.width()):
             for text, color, x in row:
@@ -299,7 +299,7 @@ class PartsBoardDialog(QDialog):
         # いまの一覧: a thing a row, a part a column.
         now = QWidget()
         nl = QVBoxLayout(now)
-        note = QLabel(self.tr("各モノの期間内の最後の記録。● は前の記録から変わった部品（ダブルクリックで記録を開く）"))
+        note = QLabel(self.tr("各対象物の期間内の最後の記録。● は前の記録から変わった部品（ダブルクリックで記録を開く）"))
         note.setWordWrap(True)
         theme.tint(note, "color: #57606a;")
         nl.addWidget(note)
@@ -334,7 +334,7 @@ class PartsBoardDialog(QDialog):
         self.tabs.addTab(trend, self.tr("状態の推移"))
         # 変わった記録.
         self.changes_table = QTableWidget(0, 6)
-        self.changes_table.setHorizontalHeaderLabels([self.tr("撮像日時"), self.tr("モノ"), self.tr("部品"), self.tr("変化"),
+        self.changes_table.setHorizontalHeaderLabels([self.tr("撮像日時"), self.tr("対象物"), self.tr("部品"), self.tr("変化"),
                                                       self.tr("今の値"), self.tr("記録者")])
         self.changes_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.changes_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -345,8 +345,8 @@ class PartsBoardDialog(QDialog):
         layout.addWidget(self.tabs, 1)
 
         buttons = QHBoxLayout()
-        self.thing_button = QPushButton(self.tr("モノの詳細"))
-        self.thing_button.setToolTip(self.tr("選んだモノの流れ（可動部の推移）"))
+        self.thing_button = QPushButton(self.tr("対象物の詳細"))
+        self.thing_button.setToolTip(self.tr("選んだ対象物の流れ（可動部の推移）"))
         self.thing_button.setEnabled(False)
         close = QPushButton(self.tr("閉じる"))
         buttons.addWidget(self.thing_button)
@@ -472,7 +472,7 @@ class PartsBoardDialog(QDialog):
             self.summary.setText(note or self.tr("この期間に記録なし"))
             return
         where = self.tr("・表示範囲") if self.view_check.isChecked() else ""
-        self.summary.setText(self.tr("{c}: モノ {t}（{a}〜{b}{w}）・変わった記録 {n} 件").format(
+        self.summary.setText(self.tr("{c}: 対象物 {t}（{a}〜{b}{w}）・変わった記録 {n} 件").format(
             c=kind_of(self.class_select.currentData()), t=len(self.rows), a=_day(start, "day"), b=_day(end, "day"), w=where,
             n=len(self.changes)))
 
@@ -487,7 +487,7 @@ class PartsBoardDialog(QDialog):
         g = self.now_grid
         g.clear()
         g.setColumnCount(len(defs) + 2)
-        g.setHorizontalHeaderLabels([self.tr("モノ"), *[d.name for d in defs], self.tr("確認日")])
+        g.setHorizontalHeaderLabels([self.tr("対象物"), *[d.name for d in defs], self.tr("確認日")])
         g.setRowCount(len(self.rows))
         for r, row in enumerate(self.rows):
             name = QTableWidgetItem(row.name)

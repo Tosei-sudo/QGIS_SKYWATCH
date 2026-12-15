@@ -4,7 +4,7 @@
 the images, in a window of its own (観測記録 ▸ 自分の記録…, or the dock's
 button), also with no image chosen.
 
-- 「記録ごと」: one row per record (撮像日時・画像・モノ・種別・活動・備考・
+- 「記録ごと」: one row per record (撮像日時・画像・対象物・種別・活動・備考・
   記録日時・記録者・更新者), the newest made first; 「画像ごと」: one row per
   image (its records, per 大分類, when recorded on last): the images one
   worked on.
@@ -133,7 +133,7 @@ class MyRecordsDialog(QDialog):
         row.addWidget(self.root)
         self.text = QLineEdit()
         self.text.setClearButtonEnabled(True)
-        self.text.setPlaceholderText(tr("モノ・種別・活動・備考・画像で絞り込み"))
+        self.text.setPlaceholderText(tr("対象物・種別・活動・備考・画像で絞り込み"))
         self.text.textChanged.connect(lambda _t: self.render())
         row.addWidget(self.text, 1)
         layout.addLayout(row)
@@ -407,7 +407,7 @@ class MyRecordsDialog(QDialog):
         self._row_keys, self._row_records = [], []
         self._image_rows = images
         if self.modes.currentIndex() == 0:
-            heads = [tr("撮像日時"), tr("画像"), tr("モノ"), tr("種別"), tr("活動"), tr("備考"), tr("記録日時"), tr("記録者"), tr("更新者")]
+            heads = [tr("撮像日時"), tr("画像"), tr("対象物"), tr("種別"), tr("活動"), tr("備考"), tr("記録日時"), tr("記録者"), tr("更新者")]
             self.table.setColumnCount(len(heads))
             self.table.setHorizontalHeaderLabels(heads)
             self.table.setRowCount(len(records))

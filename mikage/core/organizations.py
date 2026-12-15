@@ -69,7 +69,7 @@ MEMBER, THING, OBSERVATION, NAMED_AREA, BUILDING, EVENT, REFERENCE = (
 #: whose individuals are not known one by one (core/obs/org_scope.py). Older plugins skip these links.
 CLASS = "class"
 ITEM_TYPES = (MEMBER, CLASS, THING, OBSERVATION, NAMED_AREA, BUILDING, EVENT, REFERENCE)
-ITEM_LABELS = {MEMBER: "既知の個体", CLASS: "分類", THING: "モノ", OBSERVATION: "観測記録", NAMED_AREA: "地名", BUILDING: "建物",
+ITEM_LABELS = {MEMBER: "既知の個体", CLASS: "分類", THING: "対象物", OBSERVATION: "観測記録", NAMED_AREA: "地名", BUILDING: "建物",
                EVENT: "イベント", REFERENCE: "参考情報"}
 #: How they are related: the words offered for each kind of item (the first is the default); any other may be typed.
 KINDS_FOR = {
@@ -477,7 +477,7 @@ def resolve(book: OrgBook, levels: Sequence[tuple[str, str, str]], at: Optional[
     The organisations of the first level that has links covering `at` (ms;
     None now): levels are (item type, item id, how it is shown), the item's
     own first — for a record ((observation, OBS_ID, ""), (thing, OBJECT_ID,
-    "モノ"), (member, MEMBER_ID, "個体「かが」"), (class, CLASS_ID, "分類「哨戒機」"),
+    "対象物"), (member, MEMBER_ID, "個体「かが」"), (class, CLASS_ID, "分類「哨戒機」"),
     the classes above it…). Nothing found: no links.
     """
     for kind_of_item, item_id, shown in levels:

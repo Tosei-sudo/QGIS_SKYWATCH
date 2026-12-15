@@ -1,7 +1,7 @@
 """
 組織台帳 with the records (tsudo, 2026-11-30: 「個体には紐付けて、モノも紐付け
 られて」「例外だけ記録に付けられる」): a known individual's 「組織」 in
-「分類体系の編集」 (a 所属 written as text before kept read only), a thing's in 「このモノの詳細」, and a record's in
+「分類体系の編集」 (a 所属 written as text before kept read only), a thing's in 「この対象物の詳細」, and a record's in
 its form: its own link, else its thing's, else its individual's, else its
 class's (2026-12-03), at the image's time; and 「組織」's dock opening an
 individual, a thing and a record.
@@ -147,7 +147,7 @@ def test_a_record_takes_its_things_or_individuals_organisation_unless_it_has_its
     assert wait_for(lambda: len(links(fake)) == 2 and links(fake)[-1]["ITEM_TYPE"] == THING)
     assert wait_for(lambda: thing.list.count() == 1 and thing.text.text() == "")
     dock.open_record(record)
-    assert field.text.text() == "モノから: 第2支援群（サンプル海軍）・所属"
+    assert field.text.text() == "対象物から: 第2支援群（サンプル海軍）・所属"
     # The record's own (an exception): it alone.
     field.add(ledger.book.find("ORG-SAMPLE04"))._save()
     assert wait_for(lambda: len(links(fake)) == 3 and links(fake)[-1]["ITEM_TYPE"] == OBSERVATION)

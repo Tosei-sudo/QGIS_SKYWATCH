@@ -98,7 +98,7 @@ class TestBook:
         assert book.keeps_unseen() and book.keeps_unseen_areas()
         area = book.add_area(CLOUD, note="港の上に雲", unseen=" 雲 ")
         assert (area.unseen, area.note) == ("雲", "港の上に雲") and area_label(area) == "不可範囲（雲）"
-        assert book.status == "不可範囲（雲）を記録（中の前後の画像のモノ 1 件を不可として記録）"
+        assert book.status == "不可範囲（雲）を記録（中の前後の画像の対象物 1 件を不可として記録）"
         [hidden] = [o for o in book.here() if o.object_id == a.object_id]
         assert (hidden.present, hidden.unseen, hidden.activity, hidden.lon) == (False, "雲", "", a.lon)
         # Only B waits; 「すべて消失」 cannot reach A (not 消失: not seen).
@@ -124,7 +124,7 @@ class TestBook:
         assert book.absent_all() == []
         marked = book.mark_unseen()
         assert sorted(o.object_id for o in marked) == sorted([a.object_id, c.object_id]) and all(o.unseen == "雲" for o in marked)
-        assert book.status == "2 のモノを不可として記録（不可範囲内）"
+        assert book.status == "2 の対象物を不可として記録（不可範囲内）"
 
     def test_one_thing_unseen_by_the_form_and_back_to_seen(self, book):
         a = book.submit(139.70, 35.60, FormValues(object="A", kind="船舶", activity="停泊"))
@@ -153,7 +153,7 @@ class TestBook:
         assert book.status == "不可範囲 1 件を削除（中の不可の記録 1 件も削除）"
         assert [c.source.object_id for c in book.carried()] == [a.object_id]
         assert book.restore_areas([x for x in book.image_areas(deleted=True) if x.id == area.id])
-        assert "中の前後の画像のモノ 1 件を不可として記録" in book.status and book.carried() == []
+        assert "中の前後の画像の対象物 1 件を不可として記録" in book.status and book.carried() == []
 
     def test_no_cloud_where_the_store_cannot_keep_it(self, book, monkeypatch):
         monkeypatch.setattr(type(book.area_store), "keeps_unseen", lambda self: False)

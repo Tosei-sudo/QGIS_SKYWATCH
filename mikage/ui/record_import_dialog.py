@@ -26,7 +26,7 @@ try:
 except AttributeError:  # older bindings: the enum unscoped
     VECTOR_LAYERS = QgsMapLayerProxyModel.VectorLayer
 CHANGE_LABELS = {"kind": "種別", "activity": "活動", "present": "有無", "confidence": "確度", "note": "備考", "length": "長さ",
-                 "heading": "向き", "width": "幅", "lon": "経度", "lat": "緯度", "object_name": "モノ", "quantity": "数量", "parts": "可動部"}
+                 "heading": "向き", "width": "幅", "lon": "経度", "lat": "緯度", "object_name": "対象物", "quantity": "数量", "parts": "可動部"}
 #: Rows shown in the dry run's table (all are counted and imported).
 SHOWN_ROWS = 2000
 
@@ -123,7 +123,7 @@ class RecordImportDialog(QDialog):
         self.errors_only.toggled.connect(lambda _on: self._render())
         main.addWidget(self.errors_only)
         self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels([self.tr("行"), self.tr("結果"), self.tr("モノ・種別"), self.tr("理由・変更"), self.tr("注意")])
+        self.table.setHorizontalHeaderLabels([self.tr("行"), self.tr("結果"), self.tr("対象物・種別"), self.tr("理由・変更"), self.tr("注意")])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)

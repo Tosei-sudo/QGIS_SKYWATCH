@@ -224,7 +224,7 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     menu = obs.reference_menu()
     assert isinstance(menu, QMenu)
     texts = [x.text() for x in menu.actions() if x.text()]
-    assert texts == ["記録を参考情報に紐付け…（1 件）", "モノを参考情報に紐付け…（1 件）", "この記録・モノの参考情報"]
+    assert texts == ["記録を参考情報に紐付け…（1 件）", "対象物を参考情報に紐付け…（1 件）", "この記録・対象物の参考情報"]
     # The record: REF-1 chosen in the window.
     menu.actions()[0].trigger()
     menu.close()
@@ -243,7 +243,7 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     dock.link(["REF-2"], things)
     assert wait_for(lambda: "紐付け済み" in dock.status.text() and idle(dock))
     assert len(links.rows) == 3
-    # 「この記録・モノの参考情報」.
+    # 「この記録・対象物の参考情報」.
     menu = obs.reference_menu()
     menu.actions()[-1].trigger()
     menu.close()
@@ -252,7 +252,7 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     # The chosen info's links, under the list and in its form (外す).
     dock.choose("REF-1")
     assert wait_for(lambda: "紐付け: " in dock.detail.text())
-    assert "モノ「船A / 貨物船」" in dock.detail.text()
+    assert "対象物「船A / 貨物船」" in dock.detail.text()
     form = dock.edit()
     assert form.links.count() == 2
     form.links.item(0).setSelected(True)

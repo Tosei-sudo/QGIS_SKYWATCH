@@ -1,5 +1,5 @@
 """
-「可動部の推移」 (このモノの流れ, 2026-12-01, 作り直し; core/obs/parts.py): a thing's movable parts along its images.
+「可動部の推移」 (この対象物の流れ, 2026-12-01, 作り直し; core/obs/parts.py): a thing's movable parts along its images.
 One row of bands a part with states (its state's colour; hatched grey where the image's record says nothing of it:
 記録なし), a turning part's angle as dots from 前 0° (右 90°, 後ろ 180°, 左 270°) down to 前 360°, its number as dots
 with their values. The images are placed by their time, as the flow's strip above; the thing's plan as its latest

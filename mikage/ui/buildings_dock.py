@@ -91,7 +91,7 @@ WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 COLUMNS = ("建物名", "用途", "状態", "高さ", "階数", "建物 ID")
 HISTORY_COLUMNS = ("日時", "項目", "前", "後", "確認の根拠", "誰")
 #: The records of 観測記録 at the building (BUILDING_ID).
-RECORD_COLUMNS = ("撮像日時", "モノ", "種別", "活動", "画像")
+RECORD_COLUMNS = ("撮像日時", "対象物", "種別", "活動", "画像")
 #: The states it went through (段階 3), the oldest first.
 STATE_COLUMNS = ("時期", "状態", "確認の根拠", "誰")
 #: The outlines' colours by state ("" and 不明 the last), and the one chosen.

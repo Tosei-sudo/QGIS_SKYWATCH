@@ -5,7 +5,7 @@ at rest when none is recorded), the part chosen outlined in blue, a part changed
 marked 「!」.
 
 Shown in the record form (ui/part_editor.py: pressed, a part is chosen, pressed again its next state; a turning part's
-tip dragged sets its angle), in 分類体系の編集 and このモノの流れ (only shown), and under the plan editor's canvas
+tip dragged sets its angle), in 分類体系の編集 and この対象物の流れ (only shown), and under the plan editor's canvas
 (ui/plan_editor.py, which draws on it).
 """
 from __future__ import annotations

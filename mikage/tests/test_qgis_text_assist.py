@@ -786,7 +786,7 @@ def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path
     # It stops once its 7 lines are written.
     assert loaded[0].until is not None and loaded[0].until("種別: a\n活動: b\n確度: c\n長さ: d\n幅: e\n向き: f\nモノ: g\n")
     # The 種別 made finer; the 活動 and 確度 written are kept (shown only); 幅 30 is not in the 備考. A 3B model: no caution.
-    assert fields.panel.label.text().endswith("種別 船舶 > 補給艦・長さ 120 m・モノ おうみ")
+    assert fields.panel.label.text().endswith("種別 船舶 > 補給艦・長さ 120 m・対象物 おうみ")
     assert fields.panel.warning.text() == ("確認: 幅 30 は備考にない数字。活動は入力済みのため変えない（案: 停泊）。"
                                            "確度は入力済みのため変えない（案: 推定）")
     assert fields.panel.replace_button.text() == "欄に入力"
