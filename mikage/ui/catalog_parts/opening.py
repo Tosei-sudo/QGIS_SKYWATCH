@@ -10,9 +10,8 @@ from qgis.core import Qgis, QgsProject
 from qgis.PyQt.QtWidgets import QFileDialog, QPushButton
 
 from ...core.catalog.api import (
-    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, lookup_order, record_of, records_by_ids,
+    CatalogConfig, PathError, PathMapping, OpenedImage, CatalogRecord, lookup_order, record_of, records_by_ids, time_text,
 )
-from ...core.obs.api import local_time
 from ...qgis_io import layer_changes
 from ...qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ...qgis_io.obs_images import IMAGE_ID
@@ -397,7 +396,8 @@ class OpeningPart:
             action.setEnabled(False)
             return
         for e in entries:
-            when = local_time(e.acquired)
+            # The image's 撮像日時 to the second, as the list shows it.
+            when = time_text(e.acquired)
             files = f"（{len(e.opened)} ファイル）" if len(e.opened) > 1 else ""
             action = self.recent_menu.addAction(" ".join(x for x in (e.image_id, when, e.sensor) if x) + files)
             action.setToolTip(e.place)
