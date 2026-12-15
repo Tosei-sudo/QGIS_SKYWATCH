@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional, Sequence
 
+from .. import time_display
 from .access import Opportunity
 from .output import natural_key
 from .satellites import SatelliteSpec, platform_key
@@ -79,12 +80,12 @@ def layout(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec], start: flo
         return LABEL + (min(end, max(start, t)) - start) / (end - start) * plot
 
     days = []
-    day = datetime.fromtimestamp(start / 1000).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    # Midnights in the person's 時刻の表示 (日本時間・UTC).
+    day = time_display.at(start).date() + timedelta(days=1)
     n_days = math.ceil((end - start) / 86400000)
     every = max(1, math.ceil(n_days * 46 / plot))
     k = 0
-    while day.timestamp() * 1000 < end:
-        t = day.timestamp() * 1000
+    while (t := time_display.day_ms(day)) < end:
         days.append((x(t), f"{day.month}/{day.day}" if k % every == 0 else ""))
         day += timedelta(days=1)
         k += 1

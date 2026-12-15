@@ -14,7 +14,8 @@ from qgis.PyQt.QtCore import QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from qgis.PyQt.QtWidgets import QSizePolicy, QToolTip, QWidget
 
-from ..core.obs.api import Observation, PartDef, local_time, match_parts, part_text, time_key
+from ..core import time_display
+from ..core.obs.api import Observation, PartDef, match_parts, part_text, time_key
 
 NO_RECORD = "#9ca3af"
 GRID = "#d0d7de"
@@ -241,7 +242,7 @@ class PartsChart(QWidget):
         for x, c in zip(xs, self.columns):
             p.drawLine(QPointF(x, y), QPointF(x, y + 4))
             if x - last_x >= 40:
-                p.drawText(QRectF(x - 24, y + 3, 48, 14), int(Qt.AlignmentFlag.AlignCenter), local_time(c.time)[5:10])
+                p.drawText(QRectF(x - 24, y + 3, 48, 14), int(Qt.AlignmentFlag.AlignCenter), time_display.text(c.time)[5:10])
                 last_x = x
         y += AXIS_H
         # The states' colours by part, and 記録なし (lines as wide as the chart).
@@ -272,6 +273,6 @@ class PartsChart(QWidget):
         i = min(range(len(self._xs)), key=lambda k: abs(self._xs[k] - x))
         c = self.columns[i]
         said = [part_text(v, d) for d in self.defs for v in [c.values.get(d.id)] if v is not None]
-        text = local_time(c.time) + "\n" + ("\n".join(said) if said else ("記録なし" if c.record.present else "消失・不可"))
+        text = time_display.text(c.time) + "\n" + ("\n".join(said) if said else ("記録なし" if c.record.present else "消失・不可"))
         pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         QToolTip.showText(pos, text, self)

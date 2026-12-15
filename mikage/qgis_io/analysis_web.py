@@ -14,6 +14,7 @@ from typing import Any, Callable, Optional
 from qgis.PyQt.QtCore import QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 
+from ..core import time_display
 from ..core.analysis_server import AnalysisServer
 from ..core.config import load_jsonc
 from . import network, qsettings
@@ -71,6 +72,11 @@ class AnalysisWeb:
         c = self.context
         self._settings = settings_of(c.source or "", c.config_text)
 
+    def _page_settings(self) -> dict:
+        # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
+        # and reads its times in it (as it opens).
+        return {**self._settings, "timeZone": time_display.choice()}
+
     def _ask(self, url: str, params: dict) -> dict:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
         return self.context.esri().ask(url, params)
@@ -93,7 +99,7 @@ class AnalysisWeb:
             except ValueError:
                 port = 0
             feed = self.feed() if self.feed is not None else None
-            self.server = AnalysisServer(page_bytes, lambda: self._settings, self._ask, port, self._fetch, feed)
+            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed)
             qsettings.set_pref(PORT_KEY, str(self.server.port))
         url = self.server.url + (f"#{view}" if view else "")
         QDesktopServices.openUrl(QUrl(url))

@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import fields, replace
-from datetime import datetime
 from typing import Optional, Sequence
 
 from ..plan.api import Opportunity, PlanTarget
 from ..plan.api import SatelliteSpec
-from .model import JST, ImagingRequest, day_bounds, jst_day, square_rings
+from .. import time_display
+from .model import ImagingRequest, day_bounds, jst_day, square_rings
 
 #: How many shots the note lists.
 NOTE_SHOTS = 5
@@ -47,7 +47,7 @@ def target_rings(target: PlanTarget, point_km: float) -> tuple[list, str]:
 
 
 def _when(ms: float) -> str:
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M")
+    return time_display.text(ms, "%m/%d %H:%M")
 
 
 def shot_note(ops: Sequence[Opportunity], sats: Sequence[SatelliteSpec]) -> str:

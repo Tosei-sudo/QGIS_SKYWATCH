@@ -17,6 +17,7 @@ from typing import Any, Callable, Optional, Sequence
 
 from .access import Opportunity, PlanTarget
 from .satellites import SatelliteSpec, satellite_label
+from .. import time_display
 
 #: The most reminders kept.
 MAX_REMINDERS = 500
@@ -184,8 +185,8 @@ def due_reminders(kept: Sequence[PlanReminder], now: float) -> tuple[list[PlanRe
 
 
 def _time_text(ms: float) -> str:
-    d = datetime.fromtimestamp(ms / 1000)
-    return f"{d.month}/{d.day} {d.hour:02d}:{d.minute:02d}"
+    d = time_display.at(ms)
+    return f"{d.month}/{d.day} {d.hour:02d}:{d.minute:02d}{time_display.mark()}"
 
 
 def reminder_text(r: PlanReminder, now: float) -> str:

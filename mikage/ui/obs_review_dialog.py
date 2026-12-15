@@ -26,7 +26,8 @@ from qgis.PyQt.QtWidgets import (
     QTableWidgetItem, QVBoxLayout,
 )
 
-from ..core.obs.api import local_time, reviews as rv
+from ..core import time_display
+from ..core.obs.api import reviews as rv
 from .docks import plain_label
 from .fit import fit_text
 
@@ -157,7 +158,7 @@ class ReviewDialog(QDialog):
         for r in self.reviews:
             i = self.table.rowCount()
             self.table.insertRow(i)
-            since = local_time(r.submitted_at) if r.submitted_at else ""
+            since = time_display.text(r.submitted_at) if r.submitted_at else ""
             cells = [r.label, "・".join(r.subjects), r.state + (self.tr("（本人）") if r.self_review else ""), since, r.reviewer]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)

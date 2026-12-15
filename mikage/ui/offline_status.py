@@ -12,13 +12,13 @@ shown here even with `offlineWork` off).
 from __future__ import annotations
 
 import random
-import time
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox, QToolButton, QWidget
 
 from . import theme
+from ..core import time_display
 from ..core import audit
 from ..core.obs.api import OutboxDrafts
 from ..core.offline import KINDS, OfflineWork, UploadReport
@@ -35,7 +35,7 @@ def tr(text: str) -> str:
 
 
 def _when(ms: Optional[int]) -> str:
-    return time.strftime("%m/%d %H:%M", time.localtime(ms / 1000)) if ms else ""
+    return time_display.text(ms, "%m/%d %H:%M") if ms else ""
 
 
 def counts_text(work: OfflineWork) -> str:

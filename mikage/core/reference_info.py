@@ -43,6 +43,7 @@ from .shapes import esri_rings
 from .sources import EsriSource, esri_source_of
 from .sql import timestamp
 from .util import is_number, is_record, js_string, ms_of
+from . import time_display
 
 #: The info layer's attributes by role.
 DEFAULT_INFO_FIELDS = {
@@ -505,7 +506,8 @@ def matches(info: ReferenceInfo, text: str = "", box: Optional[Sequence[float]] 
 
 
 def local_text(ms: Optional[int]) -> str:
-    return "" if ms is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000))
+    """A time on the screens (日本時間 or UTC, core/time_display.py)."""
+    return "" if ms is None else time_display.text(ms)
 
 
 def source_text(info: ReferenceInfo) -> str:

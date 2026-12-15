@@ -34,7 +34,7 @@ from ..core.named_areas import settings_for
 from ..core.image_reviews import (
     COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, save_reviews, visible_step,
 )
-from ..core.obs.api import local_time
+from ..core import time_display
 from ..qgis_io.geometry import from_wgs84, rings_geometry
 from ..qgis_io.reviews_io import AreaChoice, areas_over, choices_of, whole_unseen
 from ..qgis_io.tasks import error_text, run_task
@@ -76,7 +76,7 @@ class ImageReviewDialog(QDialog):
         self.setWindowTitle(self.tr("画像の評価"))
         self.resize(900, 520)
         layout = QVBoxLayout(self)
-        when = local_time(image.time) if getattr(image, "time", None) is not None else self.tr("日時不明")
+        when = time_display.text(image.time) if getattr(image, "time", None) is not None else self.tr("日時不明")
         head = plain_label(QLabel(f"{when}  {image.name or image.id}"))
         theme.tint(head, "font-weight: bold;")
         layout.addWidget(head)
@@ -246,7 +246,7 @@ class ImageReviewDialog(QDialog):
         note = QLineEdit(s.note if s is not None else "")
         note.setMaxLength(2000)
         self.table.setCellWidget(i, NOTE, note)
-        last = QTableWidgetItem(f"{s.reviewed_by}・{local_time(s.reviewed_at)}" if s is not None and s.reviewed_at else "")
+        last = QTableWidgetItem(f"{s.reviewed_by}・{time_display.text(s.reviewed_at)}" if s is not None and s.reviewed_at else "")
         last.setFlags(last.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(i, LAST, last)
         return drafted

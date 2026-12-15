@@ -15,11 +15,12 @@ from datetime import datetime, timezone
 from typing import Callable, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRasterLayer
-from qgis.PyQt.QtCore import QCoreApplication, QDateTime, Qt, QTimer, QTimeZone
+from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox, QWidget,
 )
 
+from ..core import time_display
 from ..core.cloud_cover import map_grid
 from ..core.plan.api import FORECAST_DAYS, PAST_DAYS, fetch_clouds
 from ..core.plan.api import forecast_file
@@ -36,12 +37,14 @@ FRAME_MS = 700
 
 
 def time_text(ms: float) -> str:
-    """`2026-11-08 06:00 UTC（PC 15:00）`"""
+    """`2026-11-08 06:00 UTC（日本時間 15:00）`; only the UTC time when the person's 時刻の表示 is UTC."""
     utc = datetime.fromtimestamp(ms / 1000, timezone.utc)
-    local = QDateTime.fromMSecsSinceEpoch(int(ms), QTimeZone.utc()).toLocalTime()
-    same_day = local.date().toString("yyyy-MM-dd") == utc.strftime("%Y-%m-%d")
-    there = local.toString("HH:mm" if same_day else "MM-dd HH:mm")
-    return f"{utc.strftime('%Y-%m-%d %H:%M')} UTC（PC {there}）"
+    head = f"{utc.strftime('%Y-%m-%d %H:%M')} UTC"
+    if time_display.is_utc():
+        return head
+    local = time_display.at(ms)
+    there = local.strftime("%H:%M" if local.date() == utc.date() else "%m-%d %H:%M")
+    return f"{head}（日本時間 {there}）"
 
 
 def lead_text(ms: float, issued: float) -> str:
@@ -257,6 +260,11 @@ class CloudDock(PluginDock):
             w.setEnabled(True)
         self.show_index(index)
         self.follow_controller()
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the forecast's time drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.show_index(self.slider.value())
 
     def show_index(self, index: int) -> None:
         """The band at `index` (time order) drawn, its time told."""

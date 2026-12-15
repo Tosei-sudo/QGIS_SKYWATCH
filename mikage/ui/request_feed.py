@@ -23,7 +23,6 @@ portal groups) are read again every 10 minutes.
 from __future__ import annotations
 
 import time
-from datetime import datetime
 from typing import Callable, Optional
 
 from qgis.PyQt import sip
@@ -31,9 +30,10 @@ from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import QAbstractItemView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
+from ..core import time_display
 from ..core import edit_stamp
 from ..core.request.api import (
-    AS_APPLICANT, JST, ApprovalNotice, RequestRepository, RequestStoreConfig, approval_notice_text, approval_notices, coordinated,
+    AS_APPLICANT, ApprovalNotice, RequestRepository, RequestStoreConfig, approval_notice_text, approval_notices, coordinated,
     needs_approval, unknown_applicants,
 )
 from ..qgis_io import qsettings
@@ -55,7 +55,7 @@ UNWATCHED_FACTOR = 2
 GROUPS_FOR_MS = 600_000
 #: When the tab was last looked at (ms, the newest notice's time then): those after it are new.
 SEEN_KEY = "notices/requestsSeenAt"
-COLUMNS = ("日時（日本時間）", "依頼", "チーム", "できごと", "誰", "理由・変更", "いま")
+COLUMNS = ("日時", "依頼", "チーム", "できごと", "誰", "理由・変更", "いま")
 
 
 def _now() -> float:
@@ -64,7 +64,7 @@ def _now() -> float:
 
 def _when(ms: Optional[float]) -> str:
     """日本時間 (as the rest of 撮像依頼)."""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M") if ms else ""
+    return time_display.text(ms, "%m/%d %H:%M") if ms else ""
 
 
 class RequestFeed(QWidget):
@@ -272,7 +272,7 @@ class RequestFeed(QWidget):
             text = self.tr("承認の要るチームなし（まとめ役のいるチームなし）")
         else:
             text = self.tr("あなたの申請への承認・差し戻し・却下と、まとめ役のチームの申請 {n} 件（{d} 日以内、{t} 確認、{s} 秒ごと）").format(
-                n=len(found), d=DAYS, t=datetime.now(JST).strftime("%H:%M:%S"), s=POLL_SECONDS)
+                n=len(found), d=DAYS, t=time_display.now_text("%H:%M:%S"), s=POLL_SECONDS)
         if not user.strip():
             text = self.tr("ユーザー名が分からないので、自分あての知らせは選択不可（管理者に連絡: editTracking）")
         self.status.setText(text)

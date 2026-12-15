@@ -13,6 +13,7 @@ from ..util import formula_safe
 from .access import Opportunity, PlanTarget
 from .satellites import SatelliteSpec, satellite_label
 from .scene import pass_shapes, scenes_taken
+from .. import time_display
 
 #: A TLE older than this many days is marked in the list.
 OLD_TLE = 14
@@ -34,16 +35,17 @@ def js_number(v: float) -> str:
 
 def local_text(ms: float, seconds: bool = False) -> str:
     """
-    A time in local time: on the screens `2026-10-11 10:23` (as every screen writes it, tsudo 2026-11-28);
-    `seconds`, the plan's CSV file's `2026/10/11 10:23:45` (the file as it was).
+    A time: on the screens `2026-10-11 10:23` (as every screen writes it, tsudo 2026-11-28; in the person's zone,
+    core/time_display.py); `seconds`, the plan's CSV file's `2026/10/11 10:23:45` (the file as it was: this PC's clock).
     """
-    d = datetime.fromtimestamp(ms / 1000)
-    return d.strftime("%Y/%m/%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M")
+    if not seconds:
+        return time_display.text(ms)
+    return datetime.fromtimestamp(ms / 1000).strftime("%Y/%m/%d %H:%M:%S")
 
 
 def short_text(ms: float) -> str:
-    """A time in local time where room is short, `10/11 10:23`."""
-    return datetime.fromtimestamp(ms / 1000).strftime("%m/%d %H:%M")
+    """A time on the screens where room is short, `10/11 10:23`."""
+    return time_display.text(ms, "%m/%d %H:%M")
 
 
 def utc_text(ms: float) -> str:

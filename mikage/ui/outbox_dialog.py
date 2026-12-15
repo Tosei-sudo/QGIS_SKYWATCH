@@ -13,7 +13,6 @@ The list belongs to the status bar's 「送信待ち」 (ui/offline_status.py); 
 """
 from __future__ import annotations
 
-from datetime import datetime
 
 from qgis.PyQt.QtCore import QCoreApplication, Qt
 from qgis.PyQt.QtGui import QBrush, QColor
@@ -21,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from ..core import time_display
 from ..core.obs.api import KIND as DRAFT
 from ..core.offline import CHECK, KINDS, Pending
 from .docks import ask_no, plain_label, plain_tip
@@ -36,7 +36,7 @@ def tr(text: str) -> str:
 
 
 def _time(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000).strftime("%m/%d %H:%M") if ms else ""
+    return time_display.text(ms, "%m/%d %H:%M") if ms else ""
 
 
 def kind_text(p: Pending) -> str:

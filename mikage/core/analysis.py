@@ -13,7 +13,8 @@ no ATTACH, no PRAGMA, no writing).
   (TBL_IMAGE_CATALOG, TBL_AI_RESULT …; a second entry of one kind
   TBL_AI_RESULT_2), the project's layers by their layer name made a name.
 - Columns are the attribute names as they are; dates are text in the
-  computer's time zone (`YYYY-MM-DD HH:MM:SS`, so `date(…)`,
+  zone the person shows times in (時刻の表示: 日本時間・UTC,
+  core/time_display.py) (`YYYY-MM-DD HH:MM:SS`, so `date(…)`,
   `strftime(…)` and comparisons with '2026-11-08' work); the shape is the
   column SHAPE (WKT in WGS 84), read only when the query names SHAPE.
 - `:name` in the query is a value asked for when it runs (as text; columns
@@ -43,6 +44,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Callable, Iterable, Optional, Sequence
 
+from . import time_display
 from .errors import Coded
 from .util import formula_safe
 
@@ -338,13 +340,17 @@ def quote_name(name: str) -> str:
 # ---- values -------------------------------------------------------------------------------------
 
 def local_time(ms: Any) -> Optional[str]:
-    """An Esri date (ms since 1970, UTC) as text in the computer's time zone; None for none."""
+    """
+    An Esri date (ms since 1970, UTC) as text in the zone the person shows times in (時刻の表示: 日本時間・UTC,
+    core/time_display.py; no mark: a value to compare); None for none.
+    """
     if ms is None or isinstance(ms, bool):
         return None
     try:
-        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(ms) / 1000))
-    except (TypeError, ValueError, OverflowError, OSError):
+        text = time_display.value_text(float(ms))
+    except (TypeError, ValueError):
         return str(ms)
+    return text if text is not None else str(ms)
 
 
 def plain(value: Any) -> Any:

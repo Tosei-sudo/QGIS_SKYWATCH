@@ -6,16 +6,17 @@ as they were, on the dock's widgets and state.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Optional
 
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QWidget
 
 from ...core.catalog.api import CatalogEntry, CatalogSearch, sensors_of
 from ...core.plan.api import natural_key
+from ...core import time_display
 from ...core.util import read_day_time, read_number
 from ...qgis_io.geometry import view_box
-from .common import _number, _is_clock, _period, PERIOD_TIP
+from .common import _number, _is_clock, _period, PERIOD_TIP, without_zone
 
 
 class ConditionsPart:
@@ -28,8 +29,11 @@ class ConditionsPart:
         return self._range(a, b, "YYYY-MM-DD [hh:mm]", "YYYY-MM-DD [hh:mm]")
 
     def yesterday_to_today(self) -> None:
-        """撮像日時 昨日〜今日 (this PC's days): the dock starts with it (tsudo 2026-12-02 「撮像時間をデフォルトで昨日から今日とかで」)."""
-        today = date.today()
+        """
+        撮像日時 昨日〜今日 (the days of the person's zone, core/time_display.py): the dock starts with it (tsudo
+        2026-12-02 「撮像時間をデフォルトで昨日から今日とかで」).
+        """
+        today = time_display.today()
         self.acquired_from.setText((today - timedelta(days=1)).isoformat())
         self.acquired_to.setText(today.isoformat())
 
@@ -159,11 +163,11 @@ class ConditionsPart:
 
         for label, start, end in periods:
             try:
-                first = read_day_time(start.text())
+                first = read_day_time(without_zone(start.text()))
             except ValueError:
                 return unread(label, start, self.tr("日付は 2026-11-09、時刻もなら 2026-11-09 10:30 の形で"))
             try:
-                read_day_time(end.text(), first[:10])
+                read_day_time(without_zone(end.text()), first[:10])
             except ValueError:
                 alone = not first and bool(end.text().strip()) and _is_clock(end.text())
                 kind = (self.tr("時刻だけなら左に日付を") if alone

@@ -2,11 +2,19 @@ import importlib.util
 import os
 import socketserver
 import sys
+import time
 
 # One BLAS thread per test process: the AI tests' NumPy otherwise starts a thread per core in each
 # pytest-xdist worker, and the threads fight over the cores (slower than one process). Before NumPy loads.
 for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
+
+# The PC's clock in 日本時間, as on the PCs MIKAGE runs on (the screens show 日本時間 whatever the PC's zone,
+# core/time_display.py; the tests that work out a time with the PC's clock then agree with them).
+# Set the zone only where it can be set (not on Windows).
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "Asia/Tokyo"
+    time.tzset()
 
 # The plugin's folder's parent, so `mikage` imports as a package.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -168,6 +176,15 @@ def no_time_zone_rules():
 
     yield
     time_zone.set_rules([])
+
+
+@pytest.fixture(autouse=True)
+def japan_time_display():
+    """Each test ends with the times shown in 日本時間 (時刻の表示 is module state, core/time_display.py)."""
+    from mikage.core import time_display
+
+    yield
+    time_display.choose("jst")
 
 
 @pytest.fixture(autouse=True)

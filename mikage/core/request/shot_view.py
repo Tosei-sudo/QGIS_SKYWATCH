@@ -8,17 +8,16 @@ that request (MERGED_INTO).
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional, Sequence
 
-from .model import JST
 from .store import HistoryRow, ShotRow
+from .. import time_display
 
 
 def _time(ms: Optional[float]) -> str:
     if ms is None or ms != ms:
         return ""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%H:%M")
+    return time_display.text(ms, "%H:%M")
 
 
 def companions(row: HistoryRow, rows: Sequence[HistoryRow]) -> list[HistoryRow]:
@@ -64,7 +63,7 @@ def shot_tip(shot: Optional[ShotRow]) -> str:
         return ""
     parts = []
     if shot.pass_time is not None:
-        parts.append(f"{_time(shot.pass_time)}（日本時間）")
+        parts.append(f"{_time(shot.pass_time)}{time_display.zone_note()}")
     if shot.satellite:
         parts.append(shot.satellite)
     if shot.off_nadir is not None:

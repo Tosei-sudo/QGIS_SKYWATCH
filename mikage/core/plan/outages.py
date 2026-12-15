@@ -53,6 +53,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError, fit_value
+from .. import time_display
 from ..util import is_number, js_string, ms_of
 from .names import plain
 
@@ -118,13 +119,15 @@ def _positive(v: Any) -> Optional[float]:
 
 
 def when_text(ms: Optional[float], empty: str = "未定") -> str:
-    """「11/20 18:00」 (JST; with the year when not this year's)."""
+    """「11/20 18:00」 (日本時間, or UTC: core/time_display.py; with the year when not this year's)."""
     if ms is None or not math.isfinite(ms):
         return empty
-    d = datetime.fromtimestamp(ms / 1000, tz=JST)
+    d = time_display.at(ms)
+    if d is None:
+        return empty
     # (No %-m: Windows' strftime does not know it.)
-    text = f"{d.month}/{d.day} {d:%H:%M}"
-    return text if d.year == datetime.now(JST).year else f"{d.year}/{text}"
+    text = f"{d.month}/{d.day} {d:%H:%M}{time_display.mark()}"
+    return text if d.year == time_display.now().year else f"{d.year}/{text}"
 
 
 @dataclass(frozen=True)

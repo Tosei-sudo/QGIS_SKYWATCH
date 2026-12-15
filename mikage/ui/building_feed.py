@@ -24,6 +24,7 @@ from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import QAbstractItemView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
+from ..core import time_display
 from ..core import buildings as bl
 from ..core.obs.api import load_geofences
 from ..qgis_io.tasks import run_task
@@ -233,7 +234,7 @@ class BuildingFeed(QWidget):
                 self.status.setText(self.tr("建物の状態の通知は使用不可: {m}（管理者に連絡）［E703］").format(m=why))
             else:
                 self.status.setText(self.tr("ジオフェンスに当たる建物で{states}になったもの {n} 件（{d:g} 日以内、{t} 確認{every}）").format(
-                    states="・".join(s.notice.states), n=len(found), d=s.notice.days, t=time.strftime("%H:%M:%S"),
+                    states="・".join(s.notice.states), n=len(found), d=s.notice.days, t=time_display.now_text("%H:%M:%S"),
                     every=self.tr("、{s:g} 秒ごと").format(s=s.notice.seconds) if s.notice.seconds > 0 else "")
                     + ("" if fences else self.tr("。有効なジオフェンスなし")))
             self.unseen_changed.emit(len(self.unseen))
@@ -266,7 +267,7 @@ class BuildingFeed(QWidget):
         self.table.setRowCount(len(self.rows))
         for r, n in enumerate(self.rows):
             c = n.change
-            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(c.at / 1000)) if c.at else ""
+            when = time_display.text(c.at) if c.at else ""
             name = n.label + ("" if n.building is not None else self.tr("（台帳から削除済み）"))
             values = (when, name, "・".join(n.fences), c.old, c.new, c.source + (f"（{c.image}）" if c.image else ""), c.by)
             for col, v in enumerate(values):

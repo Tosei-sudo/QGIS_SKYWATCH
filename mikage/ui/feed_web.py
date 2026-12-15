@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import threading
 import time
-from datetime import datetime
 from typing import Any, Callable, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsMapLayer, QgsProject, QgsRectangle, QgsWkbTypes
@@ -29,6 +28,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication
 
 from ..core import errors
+from ..core import time_display
 from ..core.catalog.api import PathError
 from ..core.catalog.api import saved_areas as saved_area_list
 from ..core.esri import EsriError
@@ -407,7 +407,7 @@ class FeedWeb:
     def save_area(self, name: str, rings: list) -> dict[str, Any]:
         """An area drawn on the page kept in 保存した範囲 (the image catalog's, this PC's), the dock's list read again."""
         def save():
-            areas, area = saved_area_list.add_area(image_prefs.saved_areas(), name, rings, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            areas, area = saved_area_list.add_area(image_prefs.saved_areas(), name, rings, time_display.now_text())
             image_prefs.set_saved_areas(areas)
             if self.saved_areas_changed is not None:
                 self.saved_areas_changed()

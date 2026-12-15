@@ -14,7 +14,6 @@ change it first: 調整, then 承認 there); 「地図で表示」 shows it on t
 from __future__ import annotations
 
 import math
-from datetime import datetime
 from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
@@ -24,8 +23,9 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..core import time_display
 from ..core.request.api import (
-    APPROVE, JST, NEEDS_REASON, REJECT, REQUEST_PENDING, REQUEST_RETURNED, SEND_BACK, ImagingRequest, asked_text, coordinated,
+    APPROVE, NEEDS_REASON, REJECT, REQUEST_PENDING, REQUEST_RETURNED, SEND_BACK, ImagingRequest, asked_text, coordinated,
     jst_day, overlapping, priority_text, waiting_approval,
 )
 from .docks import plain_label, plain_tip
@@ -43,7 +43,7 @@ def _period(r: ImagingRequest) -> str:
 
 
 def _when(ms: Optional[float]) -> str:
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M") if ms else ""
+    return time_display.text(ms, "%m/%d %H:%M") if ms else ""
 
 
 class RequestApprovalDialog(QDialog):

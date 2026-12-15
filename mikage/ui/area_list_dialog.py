@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QDateTime, QStringListModel, Qt
+from qgis.PyQt.QtCore import QStringListModel, Qt
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core.area_lists import (
     EVERYONE, MOST_ITEMS, NOTE_MAX, PERSONAL, SHARES, TEAM, AreaIdList, copy_name, new_list, parse_ids,
 )
@@ -37,7 +38,7 @@ TITLE = "管理番号リスト"
 LIST_COLUMNS = ("名前", "件数", "公開", "作成者", "更新")
 ITEM_COLUMNS = ("管理番号", "名前", "種類", "カテゴリー", "状態")
 def local_time_text(ms: Optional[int]) -> str:
-    return QDateTime.fromMSecsSinceEpoch(int(ms)).toString("yyyy-MM-dd HH:mm") if ms else ""
+    return time_display.text(ms) if ms else ""
 
 
 #: The 状態 of a 管理番号 there is no named area of, or whose area is stopped.

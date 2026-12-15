@@ -23,7 +23,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   searches and opens; the page sends keys of what MIKAGE found, never a path
   or a URL). Its POSTs, like every POST here, only from the page itself (Origin).
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
-  (JSON: name, config, problem); `/<token>/mikage/esri` POST JSON
+  (JSON: name, config, problem, timeZone); `/<token>/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
   `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed.
@@ -43,6 +43,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
+
+from . import time_display
 
 #: A layer or table of a feature or map service (as the settings file names them).
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
@@ -225,7 +227,8 @@ class AnalysisServer:
     """
     The server, running in a thread of its own (requests each in a thread)
     until stop(). `page()`: the HTML's bytes. `settings()`: {name, config,
-    problem} (config: the settings file's value, None without one). `ask(url,
+    problem, timeZone} (config: the settings file's value, None without one;
+    timeZone: 時刻の表示 `jst` or `utc`, core/time_display.py). `ask(url,
     params)`: the server's JSON of a read (raises with the reason when there
     is none: error_value). `feed`: 新着画像's addresses (core/feed.Feed), none without.
     """
@@ -479,7 +482,10 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--feed-store", default="", help="新着画像の保存した条件・既読を置く SQLite（既定: 一時フォルダ）")
+    parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
+                        help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     args = parser.parse_args(argv)
+    time_display.choose(args.time_zone)
 
     def page() -> bytes:
         with open(args.page, "rb") as f:
@@ -487,7 +493,7 @@ def main(argv: Optional[list] = None) -> None:
 
     def settings() -> dict:
         with open(args.config, encoding="utf-8-sig") as f:
-            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": ""}
+            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": "", "timeZone": args.time_zone}
 
     from tempfile import gettempdir
 

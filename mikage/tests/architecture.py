@@ -71,6 +71,9 @@ KERNEL = (
     # 画面の見た目 (標準・スマート): every dock and window drawn in the person's look (ui.fit makes each dialog take it), its
     # much used buttons (ui.emphasis), the person's choice kept with the plugin's keys (qgis_io.qsettings).
     "ui.theme", "ui.emphasis", "qgis_io.qsettings",
+    # 時刻の表示（日本時間・UTC）: the zone every screen shows and reads times in (core.time_display), the time boxes
+    # that follow it (ui.time_edit).
+    "core.time_display", "ui.time_edit",
 )
 
 #: Private names that are public by convention (namedtuple's, Qt's).

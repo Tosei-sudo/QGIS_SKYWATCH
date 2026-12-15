@@ -33,13 +33,14 @@ from typing import Callable, Optional
 
 from qgis.core import QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
-from qgis.PyQt.QtCore import QDateTime, Qt, QTimer
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from ..core.interests import AREA, KIND_LABELS, POINT, Interest, matches, new_interest
 from ..core.shapes import part_at, polygons_of, without_part
 from ..qgis_io import map_tools, qsettings
@@ -62,7 +63,7 @@ TAB_KEY = "interestsTab"
 
 
 def _local(ms: Optional[int]) -> str:
-    return QDateTime.fromMSecsSinceEpoch(int(ms)).toString("yyyy-MM-dd HH:mm") if ms else ""
+    return time_display.text(ms) if ms else ""
 
 
 class InterestsDock(PluginDock):
@@ -347,6 +348,11 @@ class InterestsDock(PluginDock):
         self._place_layers(True)
 
     # ---- the list ------------------------------------------------------------------------------
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def render(self) -> None:
         book = self.book
