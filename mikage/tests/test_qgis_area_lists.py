@@ -371,12 +371,22 @@ def test_an_areas_name_is_not_cut_to_the_image_id_column(plugin):
         for _ in range(5):
             QApplication.processEvents()
 
-    # Wide: the names end before the column 評価, the ratings in it (as the images' ratings).
+    # Wide: the names end before the column 評価, the ratings in it (as the images' ratings). (The floating dock is
+    # kept to the test's 800 px screen: センサー・角度 hidden, and the last column not stretched over their room, for
+    # room beside the times shown to the second.)
+    extra = [i for i in range(header.count()) if model.headerData(i, Qt.Orientation.Horizontal) in ("センサー", "角度")]
+    header.setStretchLastSection(False)
+    for i in extra:
+        header.hideSection(i)
+    dock.tree_fit.apply()
     settle()
     for k in range(2):
         name, room, (_rated, _text, at) = laid_out(k)
         assert room.width() >= metrics.horizontalAdvance(name)
         assert at.left() == header.sectionViewportPosition(review) + rows._margin()
+    for i in extra:
+        header.showSection(i)
+    header.setStretchLastSection(True)
     # Narrow: the column 画像 ID cut to less than a name, the names whole all the same, the ratings lined up after them.
     dock.resize(380, 700)
     settle()

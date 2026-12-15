@@ -260,11 +260,15 @@ def timed_text_fields(catalog: CatalogConfig, types: FieldTypes, search: Catalog
     return out
 
 
-def time_text(value: Any) -> str:
-    """A date-like value in local time (`2026-10-01 10:23`, as every screen writes it: tsudo 2026-11-28), or the text as it is."""
+def time_text(value: Any, seconds: bool = True) -> str:
+    """
+    A date-like value in local time, or the text as it is. The image catalog shows the seconds
+    (`2026-10-01 10:23:45`, tsudo 2026-12-15: images taken a few seconds apart tell apart); with
+    `seconds` False, `2026-10-01 10:23` as the other screens write it (tsudo 2026-11-28).
+    """
     if value is None or value == "":
         return ""
     t = time_of(value)
     if math.isnan(t):
         return str(value)
-    return datetime.fromtimestamp(t / 1000).strftime("%Y-%m-%d %H:%M")
+    return datetime.fromtimestamp(t / 1000).strftime("%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M")

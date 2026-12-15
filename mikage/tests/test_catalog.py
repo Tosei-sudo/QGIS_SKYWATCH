@@ -15,9 +15,9 @@ from mikage.core.catalog.paths import (
     PathError, PathMapping, PathRewrite, find_file, mapping_for, path_mapping_of, path_mappings_of, path_parts, resolve_path,
     rewrite_target, rewrites_of, url_for,
 )
-from mikage.core.catalog.query import EMPTY_SEARCH, day_range, local_day, where_of
+from mikage.core.catalog.query import EMPTY_SEARCH, day_range, local_day, time_text, where_of
 from mikage.core.catalog.search import (
-    catalog_info, list_columns, read_catalog_layer, record_of, search_catalog, sensor_view_of, sensors_of, sort_records,
+    catalog_info, cell_text, list_columns, read_catalog_layer, record_of, search_catalog, sensor_view_of, sensors_of, sort_records,
     source_of,
 )
 from mikage.core.catalog.similar import DEFAULT_TOLERANCE, SimilarTolerance, azimuth_difference, rank_similar, similar_search
@@ -180,6 +180,18 @@ def test_the_list_columns_and_the_information_rows():
     assert [c.label for c in list_columns(CATALOG)] == ["画像 ID", "撮像日時", "登録日時", "システム登録日時", "センサー", "オフナディア角", "方位角", "雲量", "ORBIT"]
     r = record({"IMG_ID": "A", "SENSOR": "S1", "OFF_NADIR": 10, "AZIMUTH": 120.5, "CLOUD": 5})
     assert catalog_info(r, CATALOG) == [("カタログ", "衛星画像"), ("画像 ID", "A"), ("センサー", "S1"), ("オフナディア角", "10°"), ("方位角", "120.5°"), ("雲量", "5")]
+
+
+def test_the_catalog_shows_times_to_the_second():
+    """tsudo 2026-12-15: 「画像カタログの時間表示、秒まで出したい」 (the list, the information rows, 最近開いた画像)."""
+    t = datetime(2026, 12, 15, 9, 5, 7).timestamp() * 1000
+    assert time_text(t) == "2026-12-15 09:05:07"
+    assert time_text(t, seconds=False) == "2026-12-15 09:05"
+    r = record({"IMG_ID": "A", "ACQ_TIME": t})
+    assert cell_text(r, "acquired") == "2026-12-15 09:05:07"
+    assert ("撮像日時", "2026-12-15 09:05:07") in catalog_info(r, CATALOG)
+    # Text as it is when it is not a time; nothing for none.
+    assert time_text("unknown") == "unknown" and time_text(None) == "" and time_text("") == ""
 
 
 # --------------------------------------------------------------------------- searching the fake service
