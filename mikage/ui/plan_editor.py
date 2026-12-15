@@ -661,7 +661,7 @@ class PlanEditorDialog(QDialog):
         self._render_colors(part)
         notes = []
         if part.turns:
-            notes.append(self.tr("角度を記録する（{f}から時計回り。右 90° がモノの右）").format(f=self.front))
+            notes.append(self.tr("角度を記録する（{f}から時計回り。右 90° が対象物の右）").format(f=self.front))
         if not part.records():
             notes.append(self.tr("状態も数値もない部品は目印（記録しない。居住区など）"))
         self.part_note.setText("\n".join(notes))

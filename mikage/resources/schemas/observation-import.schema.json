@@ -54,7 +54,7 @@
   "$defs": {
     "record": {
       "type": "object",
-      "description": "観測記録 1 件（1 つのモノを 1 回見た記録）",
+      "description": "観測記録 1 件（1 つの対象物を 1 回見た記録）",
       "required": ["id", "time", "lon", "lat"],
       "additionalProperties": false,
       "anyOf": [{ "required": ["kind"] }, { "required": ["classId"] }],
@@ -102,19 +102,19 @@
         },
         "name": {
           "type": ["string", "null"],
-          "description": "モノの名前（艦名・機番など。OBJECT_NAME）。既知の個体の名前か別名なら、個体 ID（MEMBER_ID）も入る。省くと、続きのモノの名前か分類の名前",
+          "description": "対象物の名前（艦名・機番など。OBJECT_NAME）。既知の個体の名前か別名なら、個体 ID（MEMBER_ID）も入る。省くと、続きの対象物の名前か分類の名前",
           "maxLength": 255,
           "examples": ["かが"]
         },
         "thing": {
           "type": ["string", "null"],
-          "description": "外部システムでのモノの ID（同じモノを追う ID）。system と合わせて MIKAGE のモノ ID（OBJECT_ID）が決まり、同じ thing の記録は毎回同じモノの続きになる",
+          "description": "外部システムでの対象物の ID（同じ対象物を追う ID）。system と合わせて MIKAGE の対象物 ID（OBJECT_ID）が決まり、同じ thing の記録は毎回同じ対象物の続きになる",
           "maxLength": 255,
           "examples": ["A-TRK-0042"]
         },
         "objectId": {
           "type": ["string", "null"],
-          "description": "MIKAGE のモノ ID（OBJECT_ID、OBJ-… の形）が分かっているとき。そのモノの続きとして入る（thing より先）",
+          "description": "MIKAGE の対象物 ID（OBJECT_ID、OBJ-… の形）が分かっているとき。その対象物の続きとして入る（thing より先）",
           "maxLength": 64,
           "examples": ["OBJ-K3F9Q2TX7M"]
         },
@@ -148,7 +148,7 @@
     },
     "quantity": {
       "type": ["integer", "null"],
-      "description": "数量: その記録 1 件が表すモノの数（駐車場の車両 30 台を 1 点で記録したときの 30）。1 は省くのと同じ",
+      "description": "数量: その記録 1 件が表す対象物の数（駐車場の車両 30 台を 1 点で記録したときの 30）。1 は省くのと同じ",
       "minimum": 1
     },
     "length": {

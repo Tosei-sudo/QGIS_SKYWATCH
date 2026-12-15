@@ -237,7 +237,7 @@ class TaxonomyDock(PluginDock):
         ml.setContentsMargins(0, 0, 0, 0)
         self.members_line = QLabel()
         self.members_line.setWordWrap(True)
-        self.members_line.setToolTip(tr("この分類の既知の個体（実名）。記録時にモノ欄へ名前か別名を入力で分類も自動入力。"
+        self.members_line.setToolTip(tr("この分類の既知の個体（実名）。記録時に対象物欄へ名前か別名を入力で分類も自動入力。"
                                         "別名・諸元はツリーで個体を選んで編集"))
         ml.addWidget(self.members_line, 1)
         self.add_members_button = self._button(tr("＋ 個体を追加…"), tr("既知の個体を追加（1 行に 1 つ、読点区切りも可）"), self.ask_members)
@@ -260,7 +260,7 @@ class TaxonomyDock(PluginDock):
         self.class_org_label.hide()
         # 可動部 (2026-12-01, 作り直し): the class's plan (平面図) and its movable parts, or the one of a class above it.
         self.parts_box = QWidget()
-        self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）のモノを上から見た図と、その動く部分"
+        self.parts_box.setToolTip(tr("この分類（と、自分の平面図のない下位の分類）の対象物を上から見た図と、その動く部分"
                                      "（ドア・ハッチ・ブームなど）。記録のフォームで部品を押して状態を入れる"))
         self.parts_layout = QVBoxLayout(self.parts_box)
         self.parts_layout.setContentsMargins(0, 6, 0, 0)
@@ -408,14 +408,14 @@ class TaxonomyDock(PluginDock):
         theme.tint(self.member_note, "color: palette(placeholder-text);")
         f.addRow(self.member_note)
         self.member_name_input = QLineEdit()
-        self.member_name_input.setToolTip(tr("正式な名前（記録のモノの名前に入る）。変えると、古い名前を使った記録があれば古い名前を別名に残す"))
+        self.member_name_input.setToolTip(tr("正式な名前（記録の対象物の名前に入る）。変えると、古い名前を使った記録があれば古い名前を別名に残す"))
         f.addRow(tr("名前"), self.member_name_input)
         self.member_class_select = QComboBox()
         self.member_class_select.setToolTip(tr("この個体の分類（変えると移動。記録の種別はそのまま）"))
         f.addRow(tr("分類"), self.member_class_select)
         self.member_alias_input = QLineEdit()
         self.member_alias_input.setPlaceholderText(tr("艦番号・英名・旧名など"))
-        self.member_alias_input.setToolTip(tr("他の名前（読点区切り）。観測記録のモノ欄にこの名前で入れても、この個体として分かる"))
+        self.member_alias_input.setToolTip(tr("他の名前（読点区切り）。観測記録の対象物欄にこの名前で入れても、この個体として分かる"))
         f.addRow(tr("別名（読点区切り）"), self.member_alias_input)
         self.member_specs_box = QWidget()
         self.member_specs_box.setToolTip(tr("空欄は分類の値"))
@@ -1095,7 +1095,7 @@ class TaxonomyDock(PluginDock):
             if self.member and (here is None or self.member not in (here.members or [])):
                 self.member = None
             self.note.setText(self.tr("保存先: {s}・{n} 分類").format(s=book.taxonomy_store.label, n=len(taxa))
-                              + (self.tr("（モノと記録の数は取得した分だけ: 開いた画像とそのまわり）") if book.scoped else ""))
+                              + (self.tr("（対象物と記録の数は取得した分だけ: 開いた画像とそのまわり）") if book.scoped else ""))
             flows = book.flows()
             records = book.living()
             q = self.query.text().strip().lower()
@@ -1126,7 +1126,7 @@ class TaxonomyDock(PluginDock):
                     depth = len(t.path) - 1
                     things = sum(1 for f in flows if within(f.kind, t.path))
                     count = sum(1 for o in records if within(o.kind, t.path))
-                    counts = f"モノ {things}・記録 {count}" if things or count else ""
+                    counts = f"対象物 {things}・記録 {count}" if things or count else ""
                     if t.members:
                         counts += f"{'・' if counts else ''}個体 {len(t.members)}"
                         if len(t.members) > MEMBERS_UNFOLDED and kind not in self._many_seen:
@@ -1203,7 +1203,7 @@ class TaxonomyDock(PluginDock):
             self._render_member(t, self.member)
             return
         if t is None:
-            self.hint.setText(self.tr("分類・個体（◆）の選択で詳細を表示（モノ {n}）。ドラッグで移動（行の間で前後、行の上で下位）、Alt+↑↓ で並べ替え、F2 で名前の変更、Insert で下位分類の追加").format(n=len(book.flows())))
+            self.hint.setText(self.tr("分類・個体（◆）の選択で詳細を表示（対象物 {n}）。ドラッグで移動（行の間で前後、行の上で下位）、Alt+↑↓ で並べ替え、F2 で名前の変更、Insert で下位分類の追加").format(n=len(book.flows())))
             self.hint.show()
             return
         self.hint.hide()
@@ -1229,7 +1229,7 @@ class TaxonomyDock(PluginDock):
         members = t.members or []
         self.members_label.setText(self.tr("既知の個体（{n}）").format(n=len(members)) if members else self.tr("既知の個体"))
         shown = "・".join(members[:12]) + (self.tr(" 他 {n}").format(n=len(members) - 12) if len(members) > 12 else "")
-        self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録のモノ欄で選択可能）").format(l=label or self.tr("個体名")))
+        self.members_line.setText(shown or self.tr("なし（{l}を登録すると、記録の対象物欄で選択可能）").format(l=label or self.tr("個体名")))
         self.activities_input.setText("、".join(t.activities or []))
         self._render_class_org(taxa, t)
         self._render_parts(taxa, t)
@@ -1319,7 +1319,7 @@ class TaxonomyDock(PluginDock):
             self.member_tabs.setCurrentIndex(0)
         label = name_label_of(taxa, path)
         self.member_form.setTitle(f"{kind_of(path)} ▸ {name}（{label or self.tr('個体')}）")
-        note = self.tr("分類「{c}」の個体。記録のモノ欄にこの名前か別名を入れると、この個体・分類で記録").format(c=path[-1])
+        note = self.tr("分類「{c}」の個体。記録の対象物欄にこの名前か別名を入れると、この個体・分類で記録").format(c=path[-1])
         if not kept:
             note += self.tr("。保存先（{s}）に個体の表がないので、別名・諸元・写真・備考は保存不可（管理者に連絡: taxonomyTable.members）").format(
                 s=book.taxonomy_store.label)

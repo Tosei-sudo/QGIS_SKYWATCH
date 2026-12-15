@@ -109,26 +109,26 @@ class ViewPart:
         if chosen:
             self.carry_label.setText(text + tr("・選択 {n} 件").format(n=len(chosen)))
             self.carry_all_button.setText(tr("選択を継続"))
-            self.carry_all_button.setToolTip(tr("一覧で選んだ前後の画像のモノ（白抜きの印）だけを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
+            self.carry_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
                                                 "選択を 1 行以下にすると「すべて継続」"))
             self.absent_all_button.setText(tr("選択を消失"))
-            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像のモノ（白抜きの印）だけを、この画像での消失として一括記録。不可範囲内のものは除く\n"
+            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、この画像での消失として一括記録。不可範囲内のものは除く\n"
                                                  "選択を 1 行以下にすると「すべて消失」"))
         elif self._out_of_view_carried:
             # 「一覧は地図の表示範囲の記録だけ」 (in_view.py) left some out: those in view only (tsudo 2026-12-15 「範囲内だけ」).
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("範囲内を継続"))
-            self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像のモノ（白抜きの印）だけを、この画像でも継続として一括記録。"
+            self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。"
                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
             self.absent_all_button.setText(tr("範囲内を消失"))
-            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像のモノ（白抜きの印）だけを、この画像での消失として一括記録。"
+            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、この画像での消失として一括記録。"
                                                  "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
         else:
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("すべて継続"))
-            self.carry_all_button.setToolTip(tr("前後の画像のモノ（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"))
+            self.carry_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"))
             self.absent_all_button.setText(tr("すべて消失"))
-            self.absent_all_button.setToolTip(tr("前後の画像のモノ（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"))
+            self.absent_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"))
         self.carry_all_button.setVisible(bool(rest))
         self.absent_all_button.setVisible(bool(rest))
 
@@ -175,7 +175,7 @@ class ViewPart:
         gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
         gap_note = self.tr("（画像の欠けの {n} 件を除く）").format(n=gaps) if gaps else ""
         out_note = self.tr("（範囲外 {n} 件）").format(n=self._out_of_view_carried) if self._out_of_view_carried else ""
-        self._carry_now = (carried, hidden, self.tr("前後の画像のモノ {n} 件").format(n=len(carried)) + gap_note + out_note
+        self._carry_now = (carried, hidden, self.tr("前後の画像の対象物 {n} 件").format(n=len(carried)) + gap_note + out_note
                            if carried or gaps or out_note else "")
         self._gaps_later(book, image)
         self._render_carry_buttons()
@@ -229,7 +229,7 @@ class ViewPart:
                                  + (self.tr("・削除済みも表示") if self.deleted_check.isChecked() else ""))
         self.count_label.setToolTip(self.tr("この画像の記録の件数（大分類・「自分の記録のみ」で絞り込み中は 表示 / 全体）\n"
                                             "表示範囲: 地図に見えている範囲の記録だけを一覧に表示中（管理 ▸ 設定の「一覧は地図の表示範囲の記録だけ」）\n"
-                                            "数量 計: 表示中の記録が表すモノの数の合計（数量のない記録は 1、消失・不可は 0）"))
+                                            "数量 計: 表示中の記録が表す対象物の数の合計（数量のない記録は 1、消失・不可は 0）"))
         shown_as = ("image", image.id if image is not None else None)
         kept = self._chosen_rows() if shown_as == self._shown_as else None
         scrolled = self.table.verticalScrollBar().value()
@@ -312,7 +312,7 @@ class ViewPart:
         with_parts = any(o.parts for o in here)
         extra = [""] if with_parts else []
         self._origin_column = 6 if with_parts else 5
-        self._set_head(tr("モノ"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
+        self._set_head(tr("対象物"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
                        tr("出どころ"), tr("記録者"), tr("更新"), "", rows=len(here) + len(carried) + len(areas))
 
         def parts(o: Observation) -> list:
@@ -332,7 +332,7 @@ class ViewPart:
         for o in here:
             gone = o.deleted_at is not None
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore([o]))) if gone else \
-                self._small((tr("流れ"), tr("このモノの流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
+                self._small((tr("流れ"), tr("この対象物の流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
@@ -466,11 +466,11 @@ class ViewPart:
             self.rename_input.setText(flow.name)
             self.rekind_input.setText(flow.kind)
             self.remove_all_button.setProperty("armed", False)
-            self.remove_all_button.setText(tr("このモノの記録を削除"))
+            self.remove_all_button.setText(tr("この対象物の記録を削除"))
         # The classification may have changed (分類体系の編集); what is typed stays.
         self._render_rekind()
         self.merge_select.clear()
-        self.merge_select.addItem(tr("統合先のモノ…"), "")
+        self.merge_select.addItem(tr("統合先の対象物…"), "")
         for f in self._once("flows", book.flows):
             if f.object_id != flow.object_id:
                 self.merge_select.addItem(f"{f.name}（{f.kind}・{local_time(f.last)}）", f.object_id)

@@ -39,7 +39,7 @@ def test_check_shows_what_was_found_and_finishes_from_its_window(plugin):
     dialog = dock.check_dialog()
     assert dialog is not None
     texts = [dialog.findings.item(i).text() for i in range(dialog.findings.count())]
-    assert any("同じモノを 2 回" in t for t in texts)
+    assert any("同じ対象物を 2 回" in t for t in texts)
     # Findings: 「このまま完了」, with why; Enter answers 取消.
     assert dialog.done_button.text() == "このまま完了" and dialog.cancel_button.isDefault() and dialog.reason.isVisible()
     dialog.findings.setCurrentRow(0)

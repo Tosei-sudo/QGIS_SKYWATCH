@@ -9,12 +9,12 @@ them. What is not one's own is left alone (協業: someone else's 大分類 is
 theirs to look over), except to say that one's record lies on someone
 else's (the same thing recorded twice by two people).
 
-- 同じモノを 2 回: one thing (OBJECT_ID) recorded more than once in the image.
+- 同じ対象物を 2 回: one thing (OBJECT_ID) recorded more than once in the image.
 - ほかの人の記録と重なる: one's record and someone else's of the same kind
   (or one under the other) within `near_m` of each other, as different
   things (tsudo: one's own close records are left alone; a car park is full
   of alike things side by side).
-- 前の画像のモノが未処理: a thing of an earlier image not recorded in this
+- 前の画像の対象物が未処理: a thing of an earlier image not recorded in this
   one (継続・消失・不可) where it could be (its footprint); in 協業 only
   those of a 大分類 one works on here, or nobody does.
 - 分類にない種別: a record of a kind not in the classification.
@@ -27,7 +27,7 @@ else's (the same thing recorded twice by two people).
   speed as its 諸元 say, the time between, a slack for where records are
   placed), or at two places at the same time.
 
-同じモノを 2 回 also takes one known individual recorded as two things (モノ)
+同じ対象物を 2 回 also takes one known individual recorded as two things (対象物)
 in the image (its MEMBER_ID).
 
 `assignments.checks.off` (the settings file) leaves some checks out.
@@ -48,7 +48,7 @@ TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT = "twice", "overlap", "un
 IMPOSSIBLE_MOVE = "impossibleMove"
 CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT, IMPOSSIBLE_MOVE)
 CHECK_LABELS = {
-    TWICE: "同じモノを 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像のモノが未処理",
+    TWICE: "同じ対象物を 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像の対象物が未処理",
     UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾", IMPOSSIBLE_MOVE: "ありえない移動",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
@@ -126,7 +126,7 @@ class CheckResult:
     findings: list[Finding] = field(default_factory=list)
     #: One's records (living) in the image, counted.
     own_records: int = 0
-    #: The checks that could not be done (and why), e.g. the image not open for 前の画像のモノ.
+    #: The checks that could not be done (and why), e.g. the image not open for 前の画像の対象物.
     skipped: list[str] = field(default_factory=list)
 
     @property
@@ -200,7 +200,7 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 first = rows[0]
                 out.append(Finding(TWICE, f"{first.object_name or '（名前なし）'} をこの画像で {len(rows)} 回記録",
                                    tuple(o.id for o in rows), first.lon, first.lat))
-        # One known individual recorded as two things (モノ) or more: the same ship twice, whatever the things are called.
+        # One known individual recorded as two things (対象物) or more: the same ship twice, whatever the things are called.
         by_member: dict[str, list[Observation]] = {}
         for o in here:
             if o.member_id:
@@ -210,7 +210,7 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 rows = sorted(rows, key=lambda o: (not mine(o.recorded_by), o.created_at))
                 first = rows[0]
                 names = "・".join(dict.fromkeys(o.object_name or "（名前なし）" for o in rows))
-                out.append(Finding(TWICE, f"同じ個体を {len({o.object_id for o in rows})} つのモノ（{names}）としてこの画像で記録",
+                out.append(Finding(TWICE, f"同じ個体を {len({o.object_id for o in rows})} つの対象物（{names}）としてこの画像で記録",
                                    tuple(o.id for o in rows), first.lon, first.lat))
 
     if settings.on(OVERLAP) and others:
@@ -223,13 +223,13 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
                 d = get_distance((o.lon, o.lat), (x.lon, x.lat))
                 if d <= settings.near_m:
                     out.append(Finding(OVERLAP, f"{o.object_name or '（名前なし）'} が {x.recorded_by or '（名前なし）'} さんの "
-                                                f"{x.object_name or '（名前なし）'} と {d:.0f} m（同じモノを 2 人で記録?）",
+                                                f"{x.object_name or '（名前なし）'} と {d:.0f} m（同じ対象物を 2 人で記録?）",
                                        (o.id, x.id), o.lon, o.lat))
                     break
 
     if settings.on(UNHANDLED):
         if carried is None:
-            result.skipped.append("前の画像のモノ（画像が未表示）")
+            result.skipped.append("前の画像の対象物（画像が未表示）")
         else:
             own_roots = {_root(o.kind) for o in own}
             their_roots = {_root(o.kind) for o in others} - own_roots
@@ -260,7 +260,7 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
         tops = top_speeds(list(taxonomy), {o.member_id for o in judged}, spec_fields, settings.speed_fields) if judged else {}
         said: set[frozenset] = set()
         for o in judged:
-            # Two records of it in this image: 同じモノを 2 回 says so (unless it is off).
+            # Two records of it in this image: 同じ対象物を 2 回 says so (unless it is off).
             for move in moves_of(o, alive, tops.get(o.member_id), settings.speed_margin, settings.place_m,
                                  same_image=not settings.on(TWICE)):
                 pair = frozenset((o.id, move.other.id))

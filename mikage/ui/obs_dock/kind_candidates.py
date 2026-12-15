@@ -107,7 +107,7 @@ class KindCandidatesPart:
 
     def toggle_kind_candidate(self, kind: str, member: str = "") -> None:
         """A class (or a known individual of it) added to the candidates, or taken off when it is one of them. The first one
-        starts with the kind chosen (and the individual in 「モノ」) as the other."""
+        starts with the kind chosen (and the individual in 「対象物」) as the other."""
         if self.book is None:
             return
         c = KindCandidate(kind_of(path_of(kind)), member=member)
@@ -154,7 +154,7 @@ class KindCandidatesPart:
             kind = common_kind(self.form_cands) if len(self.form_cands) > 1 else self.form_cands[0].kind
             self._cands_kind = kind
             self._cands_view = view or kind
-            # A new record's 「モノ」 naming one of the individuals: it is not known to be that one.
+            # A new record's 「対象物」 naming one of the individuals: it is not known to be that one.
             p = self.pending
             name = self.object_input.text().strip()
             if p is not None and p[2] is None and len(self.form_cands) > 1 and any(c.member and c.member == name for c in self.form_cands):
@@ -255,10 +255,10 @@ class KindCandidatesPart:
         offered = list(getattr(self, "size_offered", []) or [])
         self.set_kind_candidates([KindCandidate(c.kind, member=c.member or "") for c in offered])
 
-    # 「このモノの詳細」: the candidates its records were read with, one click each to 同定.
+    # 「この対象物の詳細」: the candidates its records were read with, one click each to 同定.
 
     def _init_flow_candidates(self, more: QFormLayout) -> None:
-        """The row 「候補の種別」 of 「このモノの詳細」 (under 種別; shown while the thing's records have candidates)."""
+        """The row 「候補の種別」 of 「この対象物の詳細」 (under 種別; shown while the thing's records have candidates)."""
         self.flow_cands = QWidget()
         self.flow_cands.setObjectName("obsFlowCandidates")
         self.flow_cands_layout = FlowLayout(self.flow_cands)
@@ -305,7 +305,7 @@ class KindCandidatesPart:
         self.flow_cands_layout.addWidget(status)
 
     def identify_as(self, c: KindCandidate) -> None:
-        """A candidate chosen in 「このモノの詳細」: its class in 「種別」 (an individual: its name in 「名前」; when that
+        """A candidate chosen in 「この対象物の詳細」: its class in 「種別」 (an individual: its name in 「名前」; when that
         individual's records are another thing's, that thing chosen to 統合 into)."""
         self.rekind_input.setText(c.kind)
         self.flow_cands_note.hide()
@@ -319,5 +319,5 @@ class KindCandidatesPart:
         at = self.merge_select.findData(other.object_id)
         if at >= 0:
             self.merge_select.setCurrentIndex(at)
-        self.flow_cands_note.setText(self.tr("「{m}」の記録が別のモノとしてある。同じモノなら「統合」（統合先に選んだ）").format(m=c.member))
+        self.flow_cands_note.setText(self.tr("「{m}」の記録が別の対象物としてある。同じ対象物なら「統合」（統合先に選んだ）").format(m=c.member))
         self.flow_cands_note.show()

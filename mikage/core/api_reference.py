@@ -37,24 +37,24 @@ ENTRIES: list[Entry] = [
           HOW_TO + "\napi.observation_images()"),
 
     # ---- 観測記録の関数 ----
-    Entry("observations", "観測記録の関数", "記録の一覧", "記録を辞書の一覧で返す。画像・モノ・種別・期間で絞れる。",
+    Entry("observations", "観測記録の関数", "記録の一覧", "記録を辞書の一覧で返す。画像・対象物・種別・期間で絞れる。",
           'api.observations(kind="船舶", start="2026-10-01", end="2026-10-31")'),
-    Entry("observed_things", "観測記録の関数", "モノと流れ", "モノ（同じ対象）ごとに、確認した画像と移動の流れ。", 'api.observed_things(kind="船舶")'),
+    Entry("observed_things", "観測記録の関数", "対象物と流れ", "対象物ごとに、確認した画像と移動の流れ。", 'api.observed_things(kind="船舶")'),
     Entry("observation_images", "観測記録の関数", "記録する画像の一覧", "開いている画像と一覧に加えた画像（撮像日時順）。", "api.observation_images()"),
     Entry("observe_image", "観測記録の関数", "記録する画像を選ぶ", "以後の add_observation の対象の画像を画像 ID で選ぶ。", 'api.observe_image("d2.tif")'),
     Entry("add_observation", "観測記録の関数", "記録を追加", "経度・緯度に記録を 1 件追加。省略した種別・活動・確度は前回の値。quantity でまとめた数（数量、省略は 1）。",
           'rec = api.add_observation(139.7, 35.6, object="あおば", kind="船舶 > 護衛艦", activity="停泊")'),
     Entry("update_observation", "観測記録の関数", "記録を変更", "記録 ID の記録の種別・活動・確度・備考・位置・長さ・数量などを変える（名前は rename_observed_thing）。",
           'api.update_observation(rec["id"], note="直した", confidence="確定")'),
-    Entry("rename_observed_thing", "観測記録の関数", "モノの名前を変える", "モノ ID のモノの名前を、すべての画像の記録で変える。",
+    Entry("rename_observed_thing", "観測記録の関数", "対象物の名前を変える", "対象物 ID の対象物の名前を、すべての画像の記録で変える。",
           'api.rename_observed_thing(rec["objectId"], "あおば（DDH）")'),
     Entry("delete_observations", "観測記録の関数", "記録を削除", "記録 ID の一覧を削除（保存先が対応していれば削除済みとして残る）。", 'api.delete_observations([rec["id"]])'),
     Entry("clear_observations", "観測記録の関数", "ローカルの記録を消去", "ローカルの保存先の記録を完全に消す（deleted_only=True で削除済みだけ）。",
           "api.clear_observations(deleted_only=True)"),
-    Entry("observation_candidates", "観測記録の関数", "同一候補", "その位置・種別・長さで、前の画像の同じモノの候補。", 'api.observation_candidates(139.7, 35.6, kind="船舶")'),
+    Entry("observation_candidates", "観測記録の関数", "同一候補", "その位置・種別・長さで、前の画像の同じ対象物の候補。", 'api.observation_candidates(139.7, 35.6, kind="船舶")'),
     Entry("confidences", "観測記録の関数", "確度の段階", "設定ファイルの確度の段階（名前・色・説明）。", "api.confidences()"),
     Entry("unseen_areas", "観測記録の関数", "不可範囲の一覧", "画像ごとの、雲などで見えなかった範囲。", 'api.unseen_areas(image="d2.tif")'),
-    Entry("add_unseen_area", "観測記録の関数", "不可範囲を追加", "矩形（bbox）か多角形と理由で不可範囲を追加（中の前後の画像のモノは不可として記録）。",
+    Entry("add_unseen_area", "観測記録の関数", "不可範囲を追加", "矩形（bbox）か多角形と理由で不可範囲を追加（中の前後の画像の対象物は不可として記録）。",
           'api.add_unseen_area(bbox=[139.69, 35.59, 139.72, 35.62], reason="雲")'),
     Entry("delete_unseen_areas", "観測記録の関数", "不可範囲を削除", "不可範囲 ID の一覧を削除（中の不可の記録も削除）。", 'api.delete_unseen_areas(["a1"])'),
     Entry("observation_report", "観測記録の関数", "報告書", "期間・種別の記録を報告書（地図つき HTML）にする。", 'api.observation_report(title="週報", save="/tmp/週報.html")'),
@@ -155,7 +155,7 @@ ENTRIES: list[Entry] = [
           ["figures", "categories", "click_value", "click_bin", "click_step", "set_heatmap", "clear_filter", "set_trend", "trends", "surge_regions"]),
     Entry("moving", "ドックと道具", "移動体（AIS・ADS-B）", "移動体のフィードと履歴。", "api.moving.go_live()", ["connect_feed", "open_history", "layers", "align_to_image", "go_live"]),
     Entry("events", "ドックと道具", "イベント", "イベントと画像・記録・依頼の紐付け。", "api.events.reload()", ["events", "links", "reload", "link_items", "choose", "export"]),
-    Entry("references", "ドックと道具", "参考情報", "出典つきの参考情報（Esri。設定ファイルの referenceInfo）と、イベント・モノ・記録との紐付け。"
+    Entry("references", "ドックと道具", "参考情報", "出典つきの参考情報（Esri。設定ファイルの referenceInfo）と、イベント・対象物・記録との紐付け。"
           "JSON からの取り込みは open_import(path)。",
           "for info in api.references.infos or []:\n    print(info.title, info.source, info.reliability)",
           ["infos", "reload", "choose", "save", "link", "show_for_items", "open_import"]),
@@ -193,7 +193,7 @@ ENTRIES: list[Entry] = [
           'import processing\nprocessing.algorithmHelp("mikage:cloud_cover")'),
 
     # ---- 式の関数 ----
-    Entry("expression:records", "式の関数", "記録の件数・モノ", "フィールド計算機・ラベル・スタイル・式による選択で使用できる（グループ「MIKAGE」）。"
+    Entry("expression:records", "式の関数", "記録の件数・対象物", "フィールド計算機・ラベル・スタイル・式による選択で使用できる（グループ「MIKAGE」）。"
           "観測記録ドックが読んだ記録が対象。",
           "mikage_record_count(\"IMG_ID\", '船舶')\narray_to_string(mikage_object_names(\"IMG_ID\"), '、')\n"
           "mikage_last_seen(\"OBJ_ID\")\nmikage_last_activity(\"OBJ_ID\")"),

@@ -160,9 +160,9 @@ def test_one_individual_as_two_things_in_one_image():
     a = obs(id="a", object_id="X", object_name="かが")
     b = obs(id="b", object_id="Y", object_name="船舶-3", lon=km_east(5))
     r = check_image("B", "b.tif", [a, b], mine, carried=[], taxonomy=taxonomy())
-    # 同じモノを 2 回 says it (not ありえない移動 again).
+    # 同じ対象物を 2 回 says it (not ありえない移動 again).
     assert [f.check for f in r.findings] == [TWICE]
-    assert "同じ個体を 2 つのモノ（かが・船舶-3）としてこの画像で記録" in r.findings[0].text
+    assert "同じ個体を 2 つの対象物（かが・船舶-3）としてこの画像で記録" in r.findings[0].text
     # With that check off, the two places at one time are said once.
     r = check_image("B", "b.tif", [a, b], mine, carried=[], taxonomy=taxonomy(), settings=CheckSettings(off=(TWICE,)))
     assert [f.check for f in r.findings] == [IMPOSSIBLE_MOVE] and "2 か所" in r.findings[0].text

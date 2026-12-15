@@ -73,14 +73,14 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_SATELLITE_OUTAGE`](#tbl_satellite_outage衛星の障害情報) | なし | 書き込み | 衛星・システムの障害情報（理由・期間・影響。2026-11-16 に追加、システムの受付停止・臨時の上限は 2026-11-24） | `satelliteOutages` |
 | [`TBL_GLOSSARY`](#tbl_glossary備考の単語集) | なし | 読み | 観測記録の備考の単語集（候補と表記ゆれ。2026-11-17 に追加） | `glossary` |
 | [`TBL_TRAINING_EXERCISE`](#tbl_training_exercise判読の練習の問題) | ポリゴン | 書き込み（判読の練習の指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の組織の問題（範囲。2026-11-22 に追加） | `training.exercises.exercises` |
-| [`TBL_TRAINING_ANSWER`](#tbl_training_answer判読の練習の正解) | ポイント | 書き込み（指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の正解（1 つのモノで 1 点） | `training.exercises.answers` |
+| [`TBL_TRAINING_ANSWER`](#tbl_training_answer判読の練習の正解) | ポイント | 書き込み（指導者が「判読の練習の問題を作る…」で書く。ほかの人は読むだけ） | 判読の練習の正解（1 つの対象物で 1 点） | `training.exercises.answers` |
 | [`TBL_TRAINING_RESULT`](#tbl_training_result判読の練習の結果) | なし | 書き込み | 判読の練習の結果（提出 1 回で 1 行） | `training.exercises.results` |
 | [`TBL_IMAGE_CORRECTION`](#tbl_image_correction画像の幾何補正) | なし | 書き込み | 画像ごとのクイック幾何補正（目印の点・地形の補正。2026-11-23 に追加） | `imageCorrections` |
 | [`TBL_AREA_CATEGORY`](#tbl_area_category地域のカテゴリー) | なし | 書き込み（「関心地域・地点」の「共有」の「カテゴリー…」、メニュー「基礎情報 ▸ 地域・建物のカテゴリー…」） | 共有の関心地域のカテゴリー（木の形。2026-11-24 に追加） | `namedAreas.categories` |
 | [`TBL_REQUEST_AREA_CHANGE`](#tbl_request_area_change依頼の範囲の変更記録) | ポリゴン | 書き込み（行を足すだけ） | 地域の形が変わって依頼の範囲を合わせた記録と、合わせる前の範囲（2026-11-24 に追加） | `requestStores[].areaChanges` |
 | [`TBL_IMAGE_REVIEW`](#tbl_image_review画像の評価) | ポリゴン | 書き込み | 画像の評価（画像 × 地名ごとに 1 行。判読に使用できるか・雲量・理由。2026-11-24 に追加） | `imageReviews` |
 | [`TBL_REFERENCE_INFO`](#tbl_reference_info参考情報) | ポイント | 書き込み（削除は作成者か管理者） | 出典つきの参考情報（発表・報道・通報など。場所と日時と出典・確度。2026-11-24 に追加） | `referenceInfo.layer` |
-| [`TBL_REFERENCE_LINK`](#tbl_reference_link参考情報の紐付け) | なし | 書き込み | 参考情報とイベント・モノ・観測記録の紐付け（同じ組は 1 行） | `referenceInfo.links` |
+| [`TBL_REFERENCE_LINK`](#tbl_reference_link参考情報の紐付け) | なし | 書き込み | 参考情報とイベント・対象物・観測記録の紐付け（同じ組は 1 行） | `referenceInfo.links` |
 | [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | なし | 書き込み | 分類体系の既知の個体の別名・個体の諸元・参考写真・備考（1 個体 1 行。2026-11-27 に追加） | `observationStores[].taxonomyTable.members` |
 | [`TBL_FEATURE_USE`](#tbl_feature_use機能の使われ方) | なし | 書き込み（行を足すだけ。作成者・更新者の 4 属性は付けない） | 機能の使われ方（日・利用者の符号・機能・どこからごとの回数。2026-11-28 に追加） | `featureUse` |
 | [`TBL_BUILDING_OPENING`](#tbl_building_opening開口部) | ライン（2 点） | 書き込み（計画担当と判読担当） | 見通しの口（扉・窓・軒下・すき間）の線・向き・高さ・開閉（2026-11-29 に追加） | `buildings.openings` |
@@ -90,7 +90,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_BUILDING_AREA_LINK`](#tbl_building_area_link建物と地名の紐付け) | なし | 書き込み（計画担当と判読担当がドック「建物」で。取り込みスクリプトも作る。2026-12-03 から） | 建物と地名・共有の関心地域（`TBL_NAMED_AREA`）の紐付け（1 棟 × 1 地域で 1 行。1 棟が複数の地域に入る。2026-11-29 に追加） | `buildings.areaLinks` |
 | [`TBL_BUILDING_CHANGE`](#tbl_building_change建物の変更記録) | ポリゴン（外形を変えた行だけ） | 書き込み（行を足すだけ） | 建物台帳の変更記録（1 属性の変更 1 行。外形の変更は前の外形を形に持つ。2026-11-29 に追加） | `buildings.changes` |
 | [`TBL_ORGANIZATION`](#tbl_organization組織台帳) | なし | 書き込み（全員） | 組織台帳: 相手方の組織（部隊・機関・企業など）を 1 組織 1 行で。上位の組織で木にする（2026-11-30 に追加） | `organizations` |
-| [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・モノ・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
+| [`TBL_ORG_LINK`](#tbl_org_link組織の紐付け) | なし | 書き込み（全員） | 組織と既知の個体・対象物・観測記録・地名・建物・イベント・参考情報の紐付け（関係・いつから・いつまで。2026-11-30 に追加） | `organizations.links` |
 | [`TBL_OBS_PART`](#tbl_obs_part観測記録の可動部) | なし（テーブル） | 書き込み | 観測記録の可動部（ハッチ・ブームなど）の状態・角度・数値（1 記録の 1 可動部 1 行。2026-12-01 に追加、同日に作り直し） | `observationStores[].parts` |
 | [`TBL_OBS_REVIEW`](#tbl_obs_review観測記録の確認) | なし（テーブル） | 書き込み（全員。確認するのは観測記録の担当） | 観測記録の確認の流れ: 画像 × 地域の確認の 1 件 1 行と、確認者・指摘（2026-12-05 に追加） | `observationStores[].reviews` |
 | [`TBL_NAMED_AREA_LIST`](#tbl_named_area_list管理番号リスト) | なし（テーブル） | 書き込み（全員。画面「管理番号リスト」） | 地名・共有の関心地域の管理番号のリスト（1 リスト 1 行。公開範囲は全員・チーム・個人。画像カタログの範囲「管理番号リスト」。2026-12-04 に追加） | `namedAreas.lists` |
@@ -125,7 +125,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_REQUEST_SHOT` | `SHOT_ID` | 撮像の範囲を ID で引く |
 | `TBL_REQUEST_SHOT` | `TARGET_DAY` | 対象日の範囲 |
 | `TBL_OBSERVATION` | `OBS_ID` | 保存前の確認、通報との照合 |
-| `TBL_OBSERVATION` | `OBJECT_ID` | モノごとの記録（継続・候補、ダッシュボード） |
+| `TBL_OBSERVATION` | `OBJECT_ID` | 対象物ごとの記録（継続・候補、ダッシュボード） |
 | `TBL_OBSERVATION` | `IMAGE_ID` | 画像ごとの記録 |
 | `TBL_OBSERVATION` | `NAMED_AREA_OBJECTID` | 地名ごとの集計（ダッシュボード） |
 | `TBL_OBSERVATION` | `UPDATED_AT` | ほかの人の変更（画像を替えるたび。追加） |
@@ -173,7 +173,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_REFERENCE_INFO` | `INFO_TIME` | 期間の参考情報（ドックの一覧、画像の前後の日数） |
 | `TBL_REFERENCE_INFO` | `NAMED_AREA_ID` | 地名ごとの参考情報（画像に写る地名の参考情報） |
 | `TBL_REFERENCE_LINK` | `INFO_ID` | 参考情報の紐付け |
-| `TBL_REFERENCE_LINK` | `ITEM_ID` | イベント・モノ・記録の参考情報 |
+| `TBL_REFERENCE_LINK` | `ITEM_ID` | イベント・対象物・記録の参考情報 |
 | `TBL_TAXONOMY_MEMBER` | `CLASS_PATH` | 分類ごとの個体（ダッシュボード・SQL） |
 | `TBL_TAXONOMY_MEMBER` | `MEMBER_NAME` | 個体の名前で引く（ほかの人が同じ個体を足していないかの確認） |
 | `TBL_TAXONOMY` | `CLASS_ID` | 分類 ID で引く（ダッシュボード・SQL で記録と結ぶ。追加） |
@@ -192,7 +192,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_ORGANIZATION` | `ORG_ID` | 組織を ID で引く・更新する |
 | `TBL_ORGANIZATION` | `PARENT_ID` | 下位の組織（ダッシュボード・SQL） |
 | `TBL_ORG_LINK` | `ORG_ID` | 組織ごとの紐付け（ドック「組織」の「紐付いたもの」） |
-| `TBL_ORG_LINK` | `ITEM_ID` | 項目の組織（個体・モノ・記録・地名・建物などの「組織」欄） |
+| `TBL_ORG_LINK` | `ITEM_ID` | 項目の組織（個体・対象物・記録・地名・建物などの「組織」欄） |
 | `TBL_OBS_PART` | `OBS_ID` | 記録の可動部を読む（記録を読むたび。記録と結ぶ） |
 | `TBL_OBS_PART` | `PART_ID` | 可動部ごとの集計（ダッシュボード・SQL） |
 | `TBL_OBS_REVIEW` | `REVIEW_ID` | 確認を ID で引く・更新する |
@@ -398,7 +398,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID（カタログの画像 ID か、ファイル名） | `imageId` |
 | `IMAGE_NAME` | 画像名 | `String(255)` | 画像の名前（カタログの画像は画像 ID、ほかはファイル名。ファイルなしで手入力した画像は入れた名前） | `imageName` |
 | `IMAGE_TIME` | 撮像日時 | `Date` | 画像の撮像日時 | `imageTime` |
-| `OBJECT_ID` | モノID | `String(64)` | モノ（同じ船・機体など）の ID（UUID）。**必須** | `objectId` |
+| `OBJECT_ID` | モノID | `String(64)` | 対象物（同じ船・機体など）の ID（UUID）。**必須** | `objectId` |
 | `OBJECT_NAME` | モノの名前 | `String(255)` | 船名・機番など | `objectName` |
 | `KIND` | 種別 | `String(1000)` | 分類のパス（`船舶 > 貨物船 > コンテナ船`） | `kind` |
 | `ACTIVITY` | 活動 | `String(255)` | 停泊・航行など | `activity` |
@@ -411,11 +411,11 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `PIXEL_Y` | 画素Y | `Double` | 同じく下へ数えた画素位置 | `pixelY` |
 | `IMAGE_FILE` | 画像ファイル | `String(255)` | その画素位置のファイル（フォルダのレコードの画像はフォルダ内のパス、ほかはファイル名） | `imageFile` |
 | `SATELLITE` | 衛星名 | `String(255)` | 画像を撮った衛星（センサー）。カタログの画像はカタログの「センサー」、カタログ外の画像はメタデータ・ファイル名から、分からなければ手入力（[衛星名](../features/observations.md#観測記録)）。書き方は画像カタログにそろえる。以前の記録は空。無くても動く（2026-11-20 に追加） | `satellite` |
-| `QUANTITY` | 数量 | `Integer` | その記録 1 件が表すモノの数（駐車場の車両 30 台を 1 点で記録したときの 30。[数量](../features/observations.md#数量まとめて-1-件で記録)）。2 以上のときだけ入り、空は 1（1 つずつの記録と以前の記録）。消失・不可の記録は空。台数などの集計は件数でなく数量の合計（空は 1）で。無くても動く（入力欄の「数量」が出ない。2026-11-24 に追加） | `quantity` |
+| `QUANTITY` | 数量 | `Integer` | その記録 1 件が表す対象物の数（駐車場の車両 30 台を 1 点で記録したときの 30。[数量](../features/observations.md#数量まとめて-1-件で記録)）。2 以上のときだけ入り、空は 1（1 つずつの記録と以前の記録）。消失・不可の記録は空。台数などの集計は件数でなく数量の合計（空は 1）で。無くても動く（入力欄の「数量」が出ない。2026-11-24 に追加） | `quantity` |
 | `BUILDING_ID` | 建物ID | `String(64)` | 記録のある建物（[`TBL_BUILDING`](#tbl_building建物台帳) の `BUILDING_ID`）。点を置いたとき、その点を外形に含む建物が入る（解体済みは除く）。入力欄の「建物」で近くの建物に替える・外すこともできる（格納庫の前の機体など）。建物の外の記録と以前の記録は空。無くても動く（入力欄の「建物」が出ない。2026-11-29 に追加） | `buildingId` |
 | `CLASS_ID` | 分類ID | `String(64)` | 記録の種別の分類の ID（[`TBL_TAXONOMY`](#tbl_taxonomy分類体系) の `CLASS_ID`）。保存するたびに種別から入る。分類の名前を変えても同じなので、分類と記録を結ぶキー。種別が分類体系にない記録（自由に書いた種別）は空。以前の記録は空のまま（ツール [`class_ids.py`](../arcgis-setup.md#既存の記録に分類-id-を入れる) か「記録の種別をそろえる…」で入る）。無くても動く（2026-12-01 に追加） | `classId` |
-| `MEMBER_ID` | 個体ID | `String(64)` | モノの名前が既知の個体（[`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `MEMBER_ID`）の名前か別名と同じとき、その個体の ID。種別の分類（とその上下）の個体で 1 つに決まるときだけ入る。モノの名前は書き換えない。個体の名前を変えても ID は残る。無くても動く（2026-12-01 に追加） | `memberId` |
-| `READ_KIND` | 判読の種別 | `String(255)` | その画像で見えたまま記録した種別（判読）。`KIND` はモノの同定で、あとで分かればそのモノのすべての記録で書き換わるが、`READ_KIND` は記録のフォーム・一括編集で直したときだけ変わる。空なら `KIND` と同じとみなす（まとめて入れるなら [既存の記録を確認済みにする](../arcgis-setup.md#既存の記録を確認済みにする)）。AI 学習データはこちらを使う（[判読と同定](../features/observations.md#判読と同定あとから分かった種別)）。無くても動く（2026-12-05 に追加） | `readKind` |
+| `MEMBER_ID` | 個体ID | `String(64)` | 対象物の名前が既知の個体（[`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) の `MEMBER_ID`）の名前か別名と同じとき、その個体の ID。種別の分類（とその上下）の個体で 1 つに決まるときだけ入る。対象物の名前は書き換えない。個体の名前を変えても ID は残る。無くても動く（2026-12-01 に追加） | `memberId` |
+| `READ_KIND` | 判読の種別 | `String(255)` | その画像で見えたまま記録した種別（判読）。`KIND` は対象物の同定で、あとで分かればその対象物のすべての記録で書き換わるが、`READ_KIND` は記録のフォーム・一括編集で直したときだけ変わる。空なら `KIND` と同じとみなす（まとめて入れるなら [既存の記録を確認済みにする](../arcgis-setup.md#既存の記録を確認済みにする)）。AI 学習データはこちらを使う（[判読と同定](../features/observations.md#判読と同定あとから分かった種別)）。無くても動く（2026-12-05 に追加） | `readKind` |
 | `REVIEW_STATE` | 確認の状態 | `String(20)` | 記録の確認の状態（[確認の流れ](../features/observations.md#確認の流れ)）: `作業中`（担当が完了していない）・`確認待ち`・`差し戻し`・`確認済み`。空は確認の流れを入れる前の記録で、確認済みとみなす（値を入れるなら [既存の記録を確認済みにする](../arcgis-setup.md#既存の記録を確認済みにする)）。状態だけを書き、更新者名・修正日時は変えない。`reviews` を書かなければ使わない。無くても動く（2026-12-05 に追加） | `reviewState` |
 | `KIND_CANDIDATES` | 候補の種別 | `String(2000)` | 「A か B」と判読した記録の候補（[候補の種別](../features/observations.md#候補の種別a-か-b-か分からないとき)）。JSON の配列 `[{"kind": "船舶 > 護衛艦 > あさぎり型", "classId": "…"}, …]`（個体は `member`・`memberId` も）。`KIND`・`READ_KIND` は候補の共通の上位。同定・統合で種別（か個体）が決まると空にする（消した候補は監査ログの同定の行に残る）。1 つの種別で判読した記録と以前の記録は空。ダッシュボードでは `VW_OBS_CANDIDATE` で 1 候補 1 行に開く。無くても動く（入力欄に候補の行が出ない。2026-12-10 に追加） | `candidates` |
 | `CONFIDENCE` | 確度 | `String(64)` | 確定・推定・不明など | `confidence` |
@@ -432,7 +432,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `AI_SCORE` | AI確信度 | `Double` | その結果の確信度（0〜1） | `aiScore` |
 | `AI_MODEL` | AIモデル | `String(255)` | 検出したモデル（似たものを探すは「見本照合」） | `aiModel` |
 | `AI_DETECTED_AT` | AI検出日時 | `Date` | 検出した日時 | `aiDetectedAt` |
-| `AI_CONTINUATION` | 継続の判定 | `String(255)` | 前の画像のモノの続き（継続）として取り込んだときの判定: `自動継続`、`自動継続:〈ルール名〉`、`選択継続`（一覧で選んだ）。新しいモノは空 | `aiContinuation` |
+| `AI_CONTINUATION` | 継続の判定 | `String(255)` | 前の画像の対象物の続き（継続）として取り込んだときの判定: `自動継続`、`自動継続:〈ルール名〉`、`選択継続`（一覧で選んだ）。新しい対象物は空 | `aiContinuation` |
 
 ### `TBL_OBSERVATION_AREA`（不可範囲・誤検出）
 
@@ -473,13 +473,13 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PATH` | 分類 | `String(1000)` | 分類のパス（`船舶 > 貨物船`）。**必須** | `path` |
 | `CLASS_ID` | 分類ID | `String(64)` | 分類の ID（UUID）。名前・場所を変えても変わらない。新しい分類は乱数の UUID、この列を足す前からある分類はパスから決まる UUID（v5。だれの PC でもツールでも同じ値）を、次に分類体系を保存したとき・ツールで入れる。観測記録の `CLASS_ID` がこれを指す。無ければ分類 ID は使わない（前と同じ動き。2026-12-01 に追加） | `id` |
 | `LEVELS` | 階層名 | `String(1000)` | 階層の名前（`大分類,種別,級`。大分類の行） | `levels` |
-| `NAME_LABEL` | 名前の見出し | `String(255)` | モノの名前の見出し（船名・機番） | `nameLabel` |
+| `NAME_LABEL` | 名前の見出し | `String(255)` | 対象物の名前の見出し（船名・機番） | `nameLabel` |
 | `MEMBERS` | 個体 | `String(8000)` | その分類の既知の個体の名前（カンマ区切り）。別名・個体の諸元は [`TBL_TAXONOMY_MEMBER`](#tbl_taxonomy_member分類の既知の個体) | `members` |
 | `SPECS` | 諸元 | `String(16000)` | 諸元（JSON） | `specs` |
 | `LENGTH_M` | 全長（m） | `Double` | 諸元の「全長」の数値（「約 248 m」なら 248）。分類体系を保存すると `SPECS` と一緒に書く。読むときは、`SPECS` の全長と違う数ならこちらを正とする（ArcGIS Pro や SQL で直した値が効き、次の保存で `SPECS` もそろう）。全長のない分類は空。前からある行はツール [`spec_lengths.py`](../arcgis-setup.md#全長の列を足す) で入る。観測記録の「長さからの候補」と、ダッシュボード・SQL での長さの検索・集計に。無くても動く（`SPECS` の中だけ。2026-12-02 に追加） | `length` |
 | `PHOTOS` | 参考写真 | `String(8000)` | 参考写真（JSON） | `photos` |
 | `ACTIVITIES` | 活動 | `String(2000)` | その大分類の活動（カンマ区切り） | `activities` |
-| `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類のモノを上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
+| `PART_PLAN` | 可動部の平面図 | `String(4000)` | その分類の対象物を上から見た平面図と可動部（JSON。`{"outline": [[x, y], …], "parts": [{"id", "name", "shape": "rect"・"circle"・"turn", "at", "states": ["開", "閉"], "colors", "value": {"name": "仰角", "unit": "°"}}]}`）。自分の平面図のない下位の分類にも効く。「分類体系の編集」の「平面図を作る…」で描く。無くても動く（2026-12-01 に追加） | `plan` |
 | `SPEC_FIELDS` | 諸元の項目 | `String(4000)` | その分類とその下の分類・個体で使う諸元の項目（JSON。`[{"name": "排水量", "type": "number", "unit": "t"}, {"name": "就役", "off": true}]`。形は全体の項目と同じで `use` も書ける。同じ名前を下の分類で書くとそこから種類・単位を上書き、`"off": true` は上の項目をそこ以下で使わない）。大分類の行に書けば大分類ごとの項目。「分類体系の編集」の分類の「諸元」タブの「項目の追加・整理…」で書く。無くても動く（全体の項目だけ。2026-12-02 に追加） | `fields` |
 | `SORT_ORDER` | 並び順 | `Integer` | 並び順 | `order` |
 
@@ -498,10 +498,10 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `WEIGHT` | 重み | `Double` | 重要度スコアの条件の重み（0〜1 か 0〜100、空欄は 1） | `weight` |
 | `PART_NAME` | 可動部 | `String(100)` | 可動部の名前（ブームなど。空欄でどの可動部でも。下の 3 つがどれも空欄なら可動部を問わない） | `part` |
 | `PART_STATES` | 可動部の状態 | `String(1000)` | 可動部の状態（カンマ区切り。空欄で問わない） | `partStates` |
-| `PART_CHANGE` | 状態が変わった | `SmallInteger` | 1 でそのモノの前の記録から状態が変わったときだけ（「起立になった」） | `partChange` |
-| `PART_TURN_DEG` | 角度の変化（度） | `Double` | この角度以上、そのモノの前の記録から回る部品の角度が変わったときだけ（空欄・0 で問わない） | `partTurn` |
+| `PART_CHANGE` | 状態が変わった | `SmallInteger` | 1 でその対象物の前の記録から状態が変わったときだけ（「起立になった」） | `partChange` |
+| `PART_TURN_DEG` | 角度の変化（度） | `Double` | この角度以上、その対象物の前の記録から回る部品の角度が変わったときだけ（空欄・0 で問わない） | `partTurn` |
 
-`PART_NAME`〜`PART_TURN_DEG` は 2026-12-01 から。ない表はそのまま読む（可動部の条件なし）。「前の記録」は同じモノの、その記録より前でその可動部の状態（角度）を記録した最新の記録。
+`PART_NAME`〜`PART_TURN_DEG` は 2026-12-01 から。ない表はそのまま読む（可動部の条件なし）。「前の記録」は同じ対象物の、その記録より前でその可動部の状態（角度）を記録した最新の記録。
 
 ### `TBL_ALERT_GEOFENCE`（ジオフェンス）
 
@@ -622,7 +622,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SCORE` | 確信度 | `Double` | 0〜1 | `score` |
 | `MODEL` | モデル | `String(255)` | モデルの名前 | `model` |
 | `DETECTED_AT` | 検出日時 | `Date` | 検出した日時 | `detectedAt` |
-| `OBJECT_NAME` | モノの名前 | `String(255)` | モノの名前 | `name` |
+| `OBJECT_NAME` | モノの名前 | `String(255)` | 対象物の名前 | `name` |
 | `KIND` | 種別 | `String(1000)` | 種別（分類のパス） | `kind` |
 | `ACTIVITY` | 活動 | `String(255)` | 活動 | `activity` |
 | `LENGTH_M` | 長さ | `Double` | 長さ（m） | `length` |
@@ -854,7 +854,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_TRAINING_ANSWER`（判読の練習の正解）
 
-判読の練習の正解のモノ 1 つで 1 点（2026-11-22 に追加）。経験者が確かめた答えを入れる。形状はモノの場所（中心）。変化を見つける問題で消えたモノ（`消失`）は前の画像での場所。属性名は下の名前で決まり。
+判読の練習の正解の対象物 1 つで 1 点（2026-11-22 に追加）。経験者が確かめた答えを入れる。形状は対象物の場所（中心）。変化を見つける問題で消えた対象物（`消失`）は前の画像での場所。属性名は下の名前で決まり。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
@@ -990,13 +990,13 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_REFERENCE_LINK`（参考情報の紐付け）
 
-参考情報とイベント・モノ・観測記録・建物の紐付け（1 行が 1 組。同じ参考情報と項目をもう一度紐付けても 1 行のまま）。「観測記録」の記録の「参考情報 ▾」と、「イベント」の「参考情報」の欄と、「建物」の「参考情報に紐付け…」で紐付ける。紐付けを外しても参考情報と項目はそのまま。`referenceInfo.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ紐付けは使わない）。
+参考情報とイベント・対象物・観測記録・建物の紐付け（1 行が 1 組。同じ参考情報と項目をもう一度紐付けても 1 行のまま）。「観測記録」の記録の「参考情報 ▾」と、「イベント」の「参考情報」の欄と、「建物」の「参考情報に紐付け…」で紐付ける。紐付けを外しても参考情報と項目はそのまま。`referenceInfo.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ紐付けは使わない）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `INFO_ID` | 情報ID | `String(64)` | 参考情報の ID（`TBL_REFERENCE_INFO` の `INFO_ID`）。**必須** | `info` |
-| `ITEM_TYPE` | 項目の種類 | `String(16)` | `event`（イベント）・`thing`（モノ）・`observation`（観測記録）・`building`（建物台帳の建物）。**必須** | `type` |
-| `ITEM_ID` | 項目ID | `String(255)` | イベント ID・モノ ID（観測記録の `OBJECT_ID`）・記録 ID・建物 ID。**必須** | `item` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `event`（イベント）・`thing`（対象物）・`observation`（観測記録）・`building`（建物台帳の建物）。**必須** | `type` |
+| `ITEM_ID` | 項目ID | `String(255)` | イベント ID・対象物 ID（観測記録の `OBJECT_ID`）・記録 ID・建物 ID。**必須** | `item` |
 | `LABEL` | 項目名 | `String(255)` | 一覧に出す名前（紐付けたときの名前） | `label` |
 
 ### `TBL_TAXONOMY_MEMBER`（分類の既知の個体）
@@ -1162,14 +1162,14 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 
 ### `TBL_ORG_LINK`（組織の紐付け）
 
-組織と項目の紐付け（2026-11-30 に追加）。1 行が 1 組織 × 1 項目で、関係・いつから・いつまでを持つ。1 つの項目に何行あってもよい（2 つの部隊が使う基地、所属替えした艦の前の所属）。所属替えは前の行の `END_AT` を入れて新しい行を足す（上書きしない）。項目の側の「組織」欄（分類体系の編集の個体、観測記録の「このモノの詳細」と記録、共有の関心地域の地域、ドック「建物」「イベント」「参考情報」）とドック「組織」で足す・直す・外す（全員）。観測記録の組織は、記録に直接付けたもの → モノ → 既知の個体の順で、撮像日時を含む紐付けで決まる（記録への直接の紐付けは例外のときだけ）。`organizations.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ組織台帳だけで紐付けは使わない）。
+組織と項目の紐付け（2026-11-30 に追加）。1 行が 1 組織 × 1 項目で、関係・いつから・いつまでを持つ。1 つの項目に何行あってもよい（2 つの部隊が使う基地、所属替えした艦の前の所属）。所属替えは前の行の `END_AT` を入れて新しい行を足す（上書きしない）。項目の側の「組織」欄（分類体系の編集の個体、観測記録の「この対象物の詳細」と記録、共有の関心地域の地域、ドック「建物」「イベント」「参考情報」）とドック「組織」で足す・直す・外す（全員）。観測記録の組織は、記録に直接付けたもの → 対象物 → 既知の個体の順で、撮像日時を含む紐付けで決まる（記録への直接の紐付けは例外のときだけ）。`organizations.links`（URL か `{ "url", "fields", "where" }`、既定は下の名前。なければ組織台帳だけで紐付けは使わない）。
 
 | 属性名 | エイリアス | 型 | 中身 | 役割 |
 | --- | --- | --- | --- | --- |
 | `LINK_ID` | 紐付けID | `String(64)` | 紐付けの ID（UUID） | `id` |
 | `ORG_ID` | 組織ID | `String(64)` | 組織の `ORG_ID`。**必須** | `org` |
-| `ITEM_TYPE` | 項目の種類 | `String(16)` | `member`（分類の既知の個体）・`class`（分類。`CLASS_ID`、2026-12-02 から）・`thing`（モノ）・`observation`（観測記録）・`namedArea`（地名・共有の関心地域）・`building`（建物台帳の建物）・`event`（イベント）・`referenceInfo`（参考情報）。**必須** | `type` |
-| `ITEM_ID` | 項目ID | `String(255)` | 個体の `MEMBER_ID`・モノの `OBJECT_ID`・記録の `OBS_ID`・地名の `NAMED_AREA_ID`・`BUILDING_ID`・`EVENT_ID`・`INFO_ID`。**必須** | `item` |
+| `ITEM_TYPE` | 項目の種類 | `String(16)` | `member`（分類の既知の個体）・`class`（分類。`CLASS_ID`、2026-12-02 から）・`thing`（対象物）・`observation`（観測記録）・`namedArea`（地名・共有の関心地域）・`building`（建物台帳の建物）・`event`（イベント）・`referenceInfo`（参考情報）。**必須** | `type` |
+| `ITEM_ID` | 項目ID | `String(255)` | 個体の `MEMBER_ID`・対象物の `OBJECT_ID`・記録の `OBS_ID`・地名の `NAMED_AREA_ID`・`BUILDING_ID`・`EVENT_ID`・`INFO_ID`。**必須** | `item` |
 | `ITEM_LABEL` | 項目名 | `String(255)` | 一覧に出す名前（紐付けたときの名前） | `label` |
 | `LINK_KIND` | 関係 | `String(32)` | `所属`・`拠点`・`使用`・`管理`・`関与`・`発表元`・`対象`・`関連`（ほかの言葉でもよい） | `kind` |
 | `START_AT` | いつから | `Date` | 関係の始まり（空は不明） | `start` |
@@ -1194,7 +1194,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `PART_ID` | 可動部ID | `String(64)` | 可動部の ID（分類体系の `PART_PLAN` の部品の `id`。名前を変えても変わらない） | `partId` |
 | `PART_NAME` | 可動部 | `String(100)` | 可動部の名前（記録したときの名前）。**必須** | `name` |
 | `PART_STATE` | 状態 | `String(100)` | 状態（`開`・`閉`・`起立` など。空は記録なし） | `state` |
-| `PART_ANGLE` | 角度 | `Double` | 回る部品の角度（度。モノの前から時計回り、0〜360。90 は右、270 は左。空は記録なし） | `angle` |
+| `PART_ANGLE` | 角度 | `Double` | 回る部品の角度（度。対象物の前から時計回り、0〜360。90 は右、270 は左。空は記録なし） | `angle` |
 | `PART_VALUE` | 数値 | `Double` | 可動部の数値（仰角など。名前と単位は分類体系の定義） | `value` |
 
 ### `TBL_OBS_REVIEW`（観測記録の確認）
@@ -1202,7 +1202,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 観測記録の確認の流れ（2026-12-05 に追加。tsudo「データガバナンスの確立に向けた品質保証の機能（特に観測結果）」）。確認待ちの一覧（キュー）と、確認の記録を兼ねる。1 行が 1 件の確認で、`RECORD_IDS` の記録（[`TBL_OBSERVATION`](#tbl_observation観測記録) の `OBS_ID`）を見る。形は持たない（テーブル。地域の範囲は `AREA_SHAPE` に JSON で）。`observationStores[].reviews`（URL か `{ "url", "fields", "areaWhere", "clusterMeters", "bufferMeters", "skipKinds" }`。[設定ファイル](config-file.md#項目の一覧)）。だれの記録を確認に回すかは [`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `DOUBLE_CHECK`（2026-12-07 から。前の `skipRecorders` は使わない）。書かなければ確認の流れは使わない（担当の「完了」で記録の状態は変わらない）。
 
 - 作り方と本番の移行（前からある記録を確認済みにする）は [観測記録の確認の流れを入れる](../arcgis-setup.md#観測記録の確認の流れを入れる)
-- 確認は画像 × 地域ごと。その画像のその地域に記録した全員の担当が完了したとき 1 行できる（目先の画像だけを確認する。tsudo 2026-12-05「外因（モノの統合や、判明による書き換え、遡った修正）は確認に回す必要ない」）。自分が担当している画像で確認済みの記録を直したときは、記録を作業中に戻し、その担当の完了でこの行に入る。担当していない画像の確認済みの記録の直し、削除、モノの統合、同定で種別を書き換えたときは行を作らず、記録は確認済みのまま（だれがしたかは監査ログに残る）
+- 確認は画像 × 地域ごと。その画像のその地域に記録した全員の担当が完了したとき 1 行できる（目先の画像だけを確認する。tsudo 2026-12-05「外因（モノの統合や、判明による書き換え、遡った修正）は確認に回す必要ない」）。自分が担当している画像で確認済みの記録を直したときは、記録を作業中に戻し、その担当の完了でこの行に入る。担当していない画像の確認済みの記録の直し、削除、対象物の統合、同定で種別を書き換えたときは行を作らず、記録は確認済みのまま（だれがしたかは監査ログに残る）
 - 地域は `areaWhere` の地名（[`TBL_NAMED_AREA`](#tbl_named_area地名のポリゴン)）のうち記録を含むいちばん小さいもの（`AREA_ID` はその管理番号）。どの地名にも入らない記録は `clusterMeters` 以内で寄せた仮想の地域（`VA-` と 8 文字の ID。範囲は寄せた記録の外接矩形を `bufferMeters` 広げたもの）。外部判読の取り込みは判読システム × 画像ごと（`AREA_ID` は `system:〈名前〉`）
 - 差し戻した確認を直して出し直すと、新しい行を足して `PREVIOUS_ID` に前の行の `REVIEW_ID` を入れる（前の行は `差し戻し` のまま残る）
 - 行は消さない（確認の記録）。確認待ちの一覧は `STATE IN ('確認待ち','確認中')` で読む
@@ -1213,7 +1213,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `IMAGE_ID` | 画像ID | `String(255)` | 画像の ID（記録の `IMAGE_ID`） | `imageId` |
 | `IMAGE_NAME` | 画像名 | `String(255)` | 画像の名前 | `imageName` |
 | `AREA_ID` | 地域ID | `String(255)` | 地域: 地名の管理番号（なければ名前）、仮想の地域は `VA-…`、外部判読は `system:〈名前〉` | `areaId` |
-| `AREA_NAME` | 地域名 | `String(255)` | 地域の名前（仮想の地域は「仮想地域（〈モノの名前〉 付近）」） | `areaName` |
+| `AREA_NAME` | 地域名 | `String(255)` | 地域の名前（仮想の地域は「仮想地域（〈対象物の名前〉 付近）」） | `areaName` |
 | `AREA_SHAPE` | 地域の範囲 | `String(4000)` | 仮想の地域の範囲（経度緯度の点の JSON 配列）。あとの記録が同じ仮想の地域に入るかをこれで決める。地名の地域は空 | `areaShape` |
 | `SUBJECT_USER` | 対象者 | `String(1000)` | 確認される人（その地域に記録した人。複数は `,` で区切る） | `subject` |
 | `STATE` | 状態 | `String(20)` | `確認待ち`・`確認中`・`確認済み`・`差し戻し`。**必須** | `state` |

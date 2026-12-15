@@ -46,7 +46,7 @@ def test_a_new_record_measured_is_offered_classes_and_individuals_by_length(obs_
     p, iface, dock, layers, _ = obs_plugin
     assert dock.book.set_taxonomy(TAXA)
     measure(dock)
-    # At most three, nearest first, on 「基本」 under 「モノ」: あさひ丸's own 167 m, A型 170 m, C型 163 m (B型 160 m fourth).
+    # At most three, nearest first, on 「基本」 under 「対象物」: あさひ丸's own 167 m, A型 170 m, C型 163 m (B型 160 m fourth).
     assert dock.size_box.isVisibleTo(dock.basic_page)
     assert chips(dock) == ["長さから:", "あさひ丸 167 m（±0%）", "A型 170 m（−2%）", "C型 163 m（+2%）"][1:]
     tip = chip(dock, "A型").toolTip()
@@ -56,7 +56,7 @@ def test_a_new_record_measured_is_offered_classes_and_individuals_by_length(obs_
     chip(dock, "A型").click()
     assert dock.kind_input.text() == "船舶 > タンカー > A型" and dock.object_input.text() == ""
     assert chip(dock, "A型").isChecked() and not chip(dock, "あさひ丸").isChecked()
-    # An individual: its name in 「モノ」 too.
+    # An individual: its name in 「対象物」 too.
     chip(dock, "あさひ丸").click()
     assert dock.object_input.text() == "あさひ丸" and dock.kind_input.text() == "船舶 > タンカー > A型"
     assert chip(dock, "あさひ丸").isChecked()

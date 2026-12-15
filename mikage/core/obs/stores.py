@@ -261,7 +261,7 @@ class LocalObservationStore:
         return []
 
     def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
-        """Every record's kind, 分類 ID, モノの名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
+        """Every record's kind, 分類 ID, 対象物の名前 and 個体 ID (those of some classes: `kinds`, or with some ids)."""
         query = RecordQuery(kinds=tuple(kinds))
         wanted = set(ids)
         return [ClassMark(o.id, o.kind, o.class_id, o.object_name, o.member_id, o.read_kind, candidates_json(o.candidates)) for o in self.load()
@@ -856,7 +856,7 @@ class EsriObservationStore:
 
     def class_marks(self, kinds: Sequence[str] = (), ids: Sequence[str] = ()) -> list[ClassMark]:
         """
-        Every record's kind, 分類 ID, モノの名前 and 個体 ID (only those
+        Every record's kind, 分類 ID, 対象物の名前 and 個体 ID (only those
         attributes: 「記録の種別をそろえる」 looks over the whole layer), or
         those of some classes (`kinds` and below, or with one of `ids`).
         """
@@ -1023,7 +1023,7 @@ class EsriObservationStore:
         None)`): every record of the images (the deleted too), and for each
         with a footprint the latest `before` records near it at or before its
         time and the first `after` after it, with their things' records of
-        that stretch of time anywhere. That is enough for 「前後の画像のモノ」
+        that stretch of time anywhere. That is enough for 「前後の画像の対象物」
         and 「同一候補」 (each thing's record nearest in time to the image):
         a thing's nearest record is never older than its latest one near the
         image. The stretch follows how often the place is imaged (a busy port:

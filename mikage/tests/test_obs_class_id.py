@@ -2,7 +2,7 @@
 分類 ID と個体 ID (tsudo 2026-12-01 「個体テーブルはIDがあるのに分類がないのはなぜ？」「やりましょうか」,
 design approved as recommended). A class has an id (CLASS_ID) kept across a
 rename or a move; a record keeps its kind's class id and the id of the known
-individual its モノの名前 names (確認範囲, which kept a class id too, went
+individual its 対象物の名前 names (確認範囲, which kept a class id too, went
 2026-12-05). A rename rewrites the records' kinds; a record kept with an old
 path is read by its id; 「記録の種別をそろえる」 and tools/arcgis/class_ids.py
 fill the rows kept before, with the same ids.

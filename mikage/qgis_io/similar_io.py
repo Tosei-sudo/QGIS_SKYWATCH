@@ -191,7 +191,7 @@ def found_layer(places: Sequence[tuple[float, float, float, float]], sample: Sam
     見本's outline at each place (a point when the 見本 has no width).
     """
     outlined = bool(sample.width and sample.width > 0)
-    kind = (path_of(sample.kind) or ["モノ"])[-1]
+    kind = (path_of(sample.kind) or ["対象物"])[-1]
     layer = QgsVectorLayer(f"{'Polygon' if outlined else 'Point'}?crs=EPSG:4326", f"似たもの（{kind}・{image_name or image_id}）", "memory")
     fields = QgsFields()
     for name, kind_ in (("class", QVariant.String), ("class_id", QVariant.Int), ("score", QVariant.Double), ("image", QVariant.String),

@@ -11,7 +11,7 @@ With `picking` (the record form's 候補の種別, tsudo 2026-12-10: Ctrl held o
 the candidates or take it off; `mark` shows those (「？」 before the name).
 
 Made for the record form (tsudo 2026-11-07, PR #46); the same rows are used by
-the flow's 「このモノの詳細 ▸ 種別」 and 「一括編集」's 種別 (tsudo 2026-11-25:
+the flow's 「この対象物の詳細 ▸ 種別」 and 「一括編集」's 種別 (tsudo 2026-11-25:
 「観測記録の流れの、種別を一気に直せる機能、あそこにツリー選択がほしい」).
 """
 from __future__ import annotations

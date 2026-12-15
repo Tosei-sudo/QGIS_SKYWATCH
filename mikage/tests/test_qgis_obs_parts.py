@@ -195,7 +195,7 @@ def test_the_list_column_and_the_flow_with_the_plan(dock):
     dock.submit()
     dock.render()
     heads = [dock.table.horizontalHeaderItem(i).text() for i in range(dock.table.columnCount())]
-    assert heads[:4] == ["モノ", "種別", "活動", "可動部"]
+    assert heads[:4] == ["対象物", "種別", "活動", "可動部"]
     assert dock.table.item(0, 3).text() == "ブーム 起立・右 45°"
     # Nothing of them on the map.
     [mark] = [m for m in dock._base_scene().marks if m.role == "obs"]
@@ -339,11 +339,11 @@ def test_the_board_of_a_class(dock, monkeypatch):
     board = dock.open_parts_board()
     assert [board.class_select.itemText(i) for i in range(board.class_select.count())] == [KIND]
     board.period_select.setCurrentIndex(3)  # 1 年 (the images are of October)
-    assert board.summary.text().startswith(f"{KIND}: モノ 2（")
+    assert board.summary.text().startswith(f"{KIND}: 対象物 2（")
     # いまの一覧: a thing a row, a part a column; the boom's turn of 10° is no change, the ramp said for the first time none.
     g = board.now_grid
     heads = [g.horizontalHeaderItem(c).text() for c in range(g.columnCount())]
-    assert heads == ["モノ", "ブーム", "ランプ", "確認日"]
+    assert heads == ["対象物", "ブーム", "ランプ", "確認日"]
     cells = {g.item(r, 0).text(): [g.item(r, c).text() for c in (1, 2)] for r in range(g.rowCount())}
     assert cells == {"第一クレーン船": ["起立・右 100°", "記録なし"], "第二クレーン船": ["記録なし", "上げ"]}
     assert g.item(0, 1).background().color().name() != "#000000"

@@ -9,7 +9,7 @@ the person takes the proposal, and nothing is saved by it.
   what to check in it (numbers it does not have, much longer). 「置き換え」
   changes the field as typing does (Ctrl+Z takes it back).
 - NoteFields (noteFields): 「項目を拾う」 beside the record's 備考: the 種別・活動・
-  確度・寸法・モノ read from it, for the fields still empty (and a 種別 made
+  確度・寸法・対象物 read from it, for the fields still empty (and a 種別 made
   finer: 船舶 → 船舶 > 補給艦), 「欄に入力」; a value differing from one
   written is only shown.
 - HandoverDraft (handoverDraft): 「申し送りの下書き」 under the 申し送り of the
@@ -288,13 +288,13 @@ class NoteFields(_TaskButton):
     """
 
     task = "noteFields"
-    NAMES = {"kind": "種別", "activity": "活動", "confidence": "確度", "length": "長さ", "width": "幅", "heading": "向き", "object": "モノ"}
+    NAMES = {"kind": "種別", "activity": "活動", "confidence": "確度", "length": "長さ", "width": "幅", "heading": "向き", "object": "対象物"}
 
     def __init__(self, edit: QLineEdit, assistant, form, parent: Optional[QObject] = None):
         super().__init__(assistant, QToolButton(), ProposalPanel(), parent or edit)
         button = self.button
         button.setText(self.tr("項目を抽出"))
-        button.setToolTip(self.tr("備考から種別・活動・確度・長さ・幅・向き・モノを拾い、空いている欄に入れる案を表示。「欄に入力」を押すまで欄は変わらない"))
+        button.setToolTip(self.tr("備考から種別・活動・確度・長さ・幅・向き・対象物を拾い、空いている欄に入れる案を表示。「欄に入力」を押すまで欄は変わらない"))
         self.panel.replace_button.setText(self.tr("欄に入力"))
         self.edit = edit
         self.form = form

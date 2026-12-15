@@ -56,8 +56,8 @@ def book(tmp_path):
     b.set_open_images([ObservedImage("d1", "d1.tif", day(1), list(BOX), "L1"),
                        ObservedImage("d3", "d3.tif", day(3), list(BOX), "L3"),
                        ObservedImage("d5", "d5.tif", day(5), list(BOX), "L5")], "L1")
-    b.add(139.65, 35.6, object="西のモノ", kind="船舶", activity="停泊")
-    b.add(139.75, 35.6, object="東のモノ", kind="船舶", activity="停泊")
+    b.add(139.65, 35.6, object="西の対象物", kind="船舶", activity="停泊")
+    b.add(139.75, 35.6, object="東の対象物", kind="船舶", activity="停泊")
     b.read_gaps = Reader()
     yield b
     db.close()
@@ -90,10 +90,10 @@ class TestMemory:
 class TestCarried:
     def test_until_read_every_thing_is_shown_then_those_in_the_gap_are_left_out(self, book):
         assert book.go_to("d3")
-        assert names(book.carried()) == ["東のモノ", "西のモノ"] and book.gap_carried() == []
+        assert names(book.carried()) == ["東の対象物", "西の対象物"] and book.gap_carried() == []
         assert len(book.unknown_gaps()) == 2
         assert book.find_gaps() == 1
-        assert names(book.carried()) == ["東のモノ"] and names(book.gap_carried()) == ["西のモノ"]
+        assert names(book.carried()) == ["東の対象物"] and names(book.gap_carried()) == ["西の対象物"]
         assert book.unknown_gaps() == []
         # Read once: asked again only for places not read yet.
         assert book.find_gaps() == 0 and len(book.read_gaps.asked) == 1
@@ -101,32 +101,32 @@ class TestCarried:
     def test_carry_all_and_absent_all_leave_the_gap_alone_and_read_it_first(self, book):
         book.go_to("d3")
         made = book.carry_all()
-        assert [o.object_name for o in made] == ["東のモノ"]
-        assert not any(o.image_id == "d3" and o.object_name == "西のモノ" for o in book.living())
+        assert [o.object_name for o in made] == ["東の対象物"]
+        assert not any(o.image_id == "d3" and o.object_name == "西の対象物" for o in book.living())
         # Nothing recorded for it: the next image carries it from its last record that saw it.
         book.go_to("d5")
         book.find_gaps()
-        assert {c.source.object_name: c.source.image_id for c in book.carried()} == {"東のモノ": "d3", "西のモノ": "d1"}
+        assert {c.source.object_name: c.source.image_id for c in book.carried()} == {"東の対象物": "d3", "西の対象物": "d1"}
 
     def test_absent_all_too(self, book):
         book.go_to("d3")
         made = book.absent_all()
-        assert [o.object_name for o in made] == ["東のモノ"] and not made[0].present
+        assert [o.object_name for o in made] == ["東の対象物"] and not made[0].present
 
     def test_another_image_and_the_check(self, book):
         book.go_to("d3")
         book.find_gaps()
         book.go_to("d5")
         # Another image (not the one recorded on): its footprint and its gap, as known.
-        assert names(book.carried_for("d3")) == ["東のモノ"] and names(book.carried_split("d3")[1]) == ["西のモノ"]
+        assert names(book.carried_for("d3")) == ["東の対象物"] and names(book.carried_split("d3")[1]) == ["西の対象物"]
         found = check_image("d3", "d3.tif", book.records, lambda n: n == "田中", carried=book.carried_for("d3"))
         unhandled = [f for f in found.findings if f.check == UNHANDLED]
-        assert len(unhandled) == 1 and "東のモノ" in unhandled[0].text
+        assert len(unhandled) == 1 and "東の対象物" in unhandled[0].text
 
     def test_a_thing_outside_an_image_is_not_carried_into_it_either(self, book):
         book.set_open_images([*book.images[:1], replace(book.images[1], box=[139.7, 35.5, 139.8, 35.7]), book.images[2]], "L1")
         # Before: an image not recorded on looked at no footprint.
-        assert names(book.carried_for("d3")) == ["東のモノ"]
+        assert names(book.carried_for("d3")) == ["東の対象物"]
 
     def test_no_reader_or_an_image_it_cannot_read_shows_every_thing(self, book):
         book.go_to("d3")
@@ -143,7 +143,7 @@ class TestCarried:
 
     def test_a_long_thing_asks_for_its_length(self, book):
         book.go_to("d1")
-        first = next(o for o in book.living() if o.object_name == "西のモノ")
+        first = next(o for o in book.living() if o.object_name == "西の対象物")
         book.update(first.id, length=300.0)
         book.go_to("d3")
         book.find_gaps()
@@ -157,10 +157,10 @@ class TestWithoutFile:
         strip = [[[139.72, 35.5], [139.8, 35.5], [139.8, 35.7], [139.72, 35.7], [139.72, 35.5]]]
         book.list_images([ListedImage("F", "f.tif", day(4), list(BOX), strip)])
         assert book.current.id == "F" and not book.current.file
-        assert names(book.carried()) == ["東のモノ"]
+        assert names(book.carried()) == ["東の対象物"]
         # No file: no pixels read.
         assert book.unknown_gaps() == [] and book.find_gaps() == 0
 
     def test_without_an_outline_its_box(self, book):
         book.list_images([ListedImage("G", "g.tif", day(4), list(BOX))])
-        assert names(book.carried()) == ["東のモノ", "西のモノ"]
+        assert names(book.carried()) == ["東の対象物", "西の対象物"]
