@@ -43,6 +43,7 @@ class TablePart:
         self._row_keys = []
         self.bulk_button.hide()
         self.remove_chosen_button.setVisible(False)
+        self.remove_things_button.setVisible(False)
         self.alert_add_button.setVisible(False)
         self._render_chosen_more()
 
@@ -179,6 +180,8 @@ class TablePart:
         rows = {i.row() for i in self.table.selectionModel().selectedRows()}
         self.bulk_button.setVisible(len(rows) > 1 and bool(self.selected_records()))
         self.remove_chosen_button.setVisible(len(rows) > 1 and bool(self.selected_records()))
+        # 対象物ごと削除: the things of the rows chosen, a white row's (a thing of the images before) too.
+        self.remove_things_button.setVisible(bool(rows) and bool(self.chosen_things()))
         self.alert_add_button.setVisible(bool(rows) and self.context.config.alert_reports is not None and bool(self.selected_records()))
         self.event_add_button.setVisible(bool(rows) and self.context.config.events is not None and bool(self.selected_records()))
         refs = self.context.config.reference_info
@@ -207,7 +210,8 @@ class TablePart:
         self.chosen_more_button.setVisible(any(a.isVisible() for a in self._chosen_actions()))
 
     def _chosen_actions(self) -> list:
-        return [self.remove_chosen_button, self.alert_add_button, self.event_add_button, self.reference_button, self.summary_button]
+        return [self.remove_chosen_button, self.remove_things_button, self.alert_add_button, self.event_add_button, self.reference_button,
+                self.summary_button]
 
     def chosen_context_menu(self, at) -> None:
         """The list's right-click: what 「その他 ▾」 offers (and 「一括編集…」 with several chosen), where it was clicked."""

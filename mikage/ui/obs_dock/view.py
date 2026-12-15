@@ -332,7 +332,7 @@ class ViewPart:
         sending = self.sending_ids()
         for o in here:
             gone = o.deleted_at is not None
-            buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore([o]))) if gone else \
+            buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore_row(o))) if gone else \
                 self._small((tr("流れ"), tr("この対象物の流れ（帯グラフ・表・地図の軌跡）を一覧の下に表示。もう一度押すと閉じる"),
                              lambda o=o: self.toggle_flow(o.object_id), o.object_id == self.chosen))
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
@@ -466,8 +466,6 @@ class ViewPart:
             self.flow_box.setProperty("object", flow.object_id)
             self.rename_input.setText(flow.name)
             self.rekind_input.setText(flow.kind)
-            self.remove_all_button.setProperty("armed", False)
-            self.remove_all_button.setText(tr("この対象物の記録を削除"))
         # The classification may have changed (分類体系の編集); what is typed stays.
         self._render_rekind()
         self.merge_select.clear()

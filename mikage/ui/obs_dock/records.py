@@ -300,24 +300,10 @@ class RecordsPart:
         self.rekind_input.setText(kind_of(path))
 
     def _remove_chosen(self) -> None:
+        """「この対象物の詳細」's 「対象物ごと削除…」 (asked first, as everywhere; ui/obs_dock/thing_removal.py)."""
         flow = self._chosen_flow()
-        if flow is None:
-            return
-        # Two steps, so one click never deletes a thing's records.
-        if not self.remove_all_button.property("armed"):
-            self.remove_all_button.setProperty("armed", True)
-            self.remove_all_button.setText(self.tr("もう一度押すと削除"))
-            return
-        object_id = flow.object_id
-
-        def every(b: ObservationBook):
-            # Every record of the thing (a shared store holds more than those read here).
-            if not b.read_whole([object_id]):
-                return False
-            whole = b.flow(object_id)
-            return b.remove(list(whole.observations)) if whole else True
-
-        self.do(self.tr("記録の削除"), every)
+        if flow is not None:
+            self.remove_things([flow.object_id])
 
     def _fit(self, points: list, buffer_m: float = 200) -> None:
         if not points:
