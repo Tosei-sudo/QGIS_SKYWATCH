@@ -2547,7 +2547,7 @@
     "                    QPushButton 「名前・種別の変更」",
     "                    QPushButton 「統合」",
     "                    QPushButton 「範囲へ移動」",
-    "                    QPushButton 「この対象物の記録を削除」",
+    "                    QPushButton 「対象物ごと削除…」",
     "        QTabBar",
     "          QToolButton#ScrollLeftButton (hidden)",
     "          QToolButton#ScrollRightButton (hidden)",
