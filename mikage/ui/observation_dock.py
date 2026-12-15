@@ -20,7 +20,7 @@ from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -174,13 +174,10 @@ class ObservationDock(
         #: What 「地図で測る」 measured for the open form (drawn until it closes).
         self.form_measure = None
         self.cursor: Optional[tuple] = None
-        self.area_corner: Optional[tuple] = None
-        #: The corners of the 不可範囲 clicked so far while drawing it as a polygon (not closed yet).
+        #: The corners of the 不可範囲 clicked so far, drawn as a polygon (tsudo 2026-12-15; the box by two corners went).
         self.area_points: list[tuple] = []
         #: The 不可範囲 made: its outline (closed), once drawn, or taken from the view or the image.
         self.area_ring: Optional[list] = None
-        #: How a 不可範囲 is drawn (tsudo 2026-12-15): 'polygon' (a click a corner) or 'box' (two corners across).
-        self.area_shape = obs_prefs.unseen_shape()
         self.dragging: Optional[tuple] = None
         self._shown: Optional[dict[str, bool]] = None
         self._queue: list[tuple] = []
@@ -470,7 +467,8 @@ class ObservationDock(
         self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
-        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n中の前後の画像の対象物は「不可」として記録。消失にはしない"),
+        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n地図のクリックで頂点、ダブルクリック・右クリック・最初の頂点で閉じる\n"
+                                                                 "中の前後の画像の対象物は「不可」として記録。消失にはしない"),
                                                self.set_area_mode, checkable=True)
         # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
@@ -527,20 +525,6 @@ class ObservationDock(
         # A 不可範囲.
         self.area_form = QGroupBox(tr("不可範囲（雲など）"))
         f = QFormLayout(self.area_form)
-        # Its shape (tsudo 2026-12-15: 「矩形だけど、あれポリゴンで入れたい」): the one used last is kept.
-        shapes = QHBoxLayout()
-        self.area_polygon_button = self._button(tr("多角形"), tr("地図のクリックで頂点。ダブルクリック・右クリック・最初の頂点のクリックで閉じる\n"
-                                                              "Backspace で 1 点戻す、Esc で取消"), checkable=True)
-        self.area_box_button = self._button(tr("矩形"), tr("地図で対角の 2 点をクリック"), checkable=True)
-        self.area_shape_group = QButtonGroup(self.area_form)
-        self.area_shape_group.setExclusive(True)
-        for button, shape in ((self.area_polygon_button, "polygon"), (self.area_box_button, "box")):
-            button.setChecked(shape == self.area_shape)
-            self.area_shape_group.addButton(button)
-            shapes.addWidget(button)
-            button.toggled.connect(lambda on, shape=shape: on and self.set_area_shape(shape))
-        shapes.addStretch(1)
-        f.addRow(tr("形"), shapes)
         self.area_range = QLabel()
         self.area_range.setWordWrap(True)
         f.addRow(self.area_range)

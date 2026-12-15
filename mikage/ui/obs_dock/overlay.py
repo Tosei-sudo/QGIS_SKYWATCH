@@ -9,7 +9,7 @@ from typing import Optional
 
 from ...core import time_display
 from ...core.obs.api import (
-    area_label, box_ring, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
+    area_label, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
     unseen_label, path_of, quantity_mark,
 )
 from ...qgis_io.prefs import observations as obs_prefs
@@ -151,11 +151,6 @@ class OverlayPart:
                 s.area_pending = shape if len(shape) >= 2 else None
                 s.area_corners = list(self.area_points)
                 s.area_closes = len(self.area_points) >= 3
-            elif self.area_corner and self.cursor:
-                (x1, y1), (x2, y2) = self.area_corner, self.cursor
-                s.area_pending = box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)])
-            elif self.area_corner:
-                s.pending = self.area_corner
         if self.rear:
             s.first = self.rear
             s.placed = list(self.placed)

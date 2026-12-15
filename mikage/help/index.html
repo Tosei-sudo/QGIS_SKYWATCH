@@ -1611,7 +1611,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>前の画像にいた対象物は白抜きの印で出ます。まだいるなら印をクリックするか <span class="ui">継続</span>、いなければ <span class="ui">消失</span>。全部まだいるなら <span class="ui">すべて継続</span>、全部いなければ <span class="ui">すべて消失</span>。一覧で灰色の行を 2 行以上選ぶと（<span class="key">Ctrl</span>・<span class="key">Shift</span> + クリック）、ボタンが <span class="ui">選択を継続</span>・<span class="ui">選択を消失</span> に変わり、選んだ対象物だけを記録します（選択が 1 行以下なら <span class="ui">すべて〜</span> のまま）。地図に見えている範囲の外にも対象物があるときは <span class="ui">範囲内を継続</span>・<span class="ui">範囲内を消失</span> になり、見えている分だけを記録します（<a href="#obs-in-view">表示範囲の記録だけを出す</a>）。2〜4 点のときは、印をクリックしてそのまま測って継続できます（<a href="#obs-measure-carry">測って継続する</a>）</li>
 <li>継続の記録は、前の画像で記録した位置にそのまま付きます。この画像が前の画像とずれていて印が対象物から外れるときは、この画像を <a class="open" href="mikage:open/位置ずらし">位置ずらし</a> か <a href="#geo-fix">クイック幾何補正</a> で印に合わせます（継続の前でも後でもかまいません）。<a href="#obs-auto-lineup">自動位置補正</a> を押すと、ずれを推定して合わせます。記録は地図の上で動かず、AI の教師データに使う画素位置（<a href="#pixel-boxes">ピクセル座標の書き出し</a>・AI 学習）が合わせた画像の上の位置になります。印を 1 つずつドラッグして直した記録は、直した位置のままです</li>
 <li>画像を見終えたら、分担の <span class="ui">点検して完了</span> で担当を完了します。完了した画像は、AI の学習で不可範囲を除く画像全体が「記録済み」として使われます（見終わった範囲を描く必要はありません）</li>
-<li>雲などで判読できないところは <span class="ui">不可範囲</span>（<span class="key">K</span>）で多角形か矩形に囲んで（<a href="#obs-unseen-area">不可範囲を囲む</a>）理由（雲・霞・影など）を選びます。中の前の画像の対象物は「不可（雲）」として記録され、消失にはなりません（共有の保存先でも、範囲の保存を待たずにすぐ「不可」で出ます）。次の画像では、最後に見えた記録からまた白抜きの印で出ます。画像全体が雲なら <span class="ui">画像の範囲</span>。1 つだけ判読できないときは、印をクリックしてフォームの <span class="ui">不可</span></li>
+<li>雲などで判読できないところは <span class="ui">不可範囲</span>（<span class="key">K</span>）で囲んで（<a href="#obs-unseen-area">不可範囲を囲む</a>）理由（雲・霞・影など）を選びます。中の前の画像の対象物は「不可（雲）」として記録され、消失にはなりません（共有の保存先でも、範囲の保存を待たずにすぐ「不可」で出ます）。次の画像では、最後に見えた記録からまた白抜きの印で出ます。画像全体が雲なら <span class="ui">画像の範囲</span>。1 つだけ判読できないときは、印をクリックしてフォームの <span class="ui">不可</span></li>
 <li id="obs-image-gaps">画像の欠け（ノーデータで透明なところ）にある前の画像の対象物は、その画像では出ません。一覧・白抜きの印・<span class="ui">すべて継続</span>・<span class="ui">すべて消失</span>・点検 のどれにも入らず、記録も残りません（画像の範囲外の対象物と同じ扱い）。件数の横に「前後の画像の対象物 12 件（画像の欠けの 3 件を除く）」と出ます。次の画像では、最後に見えた記録からまた白抜きの印で出ます。欠けの縁にかかる対象物（長さの半分、最低 10 m の範囲に画像があるもの）は出ます。画像を選んだ直後は全部出て、確かめ終わると外れます。ノーデータ値のない画像の黒い縁は欠けになりません。外したいときは、レイヤーのプロパティの <span class="ui">透過性</span> でノーデータ値に 0 を足します</li>
 <li>記録には画像を撮った衛星の名前（衛星名）も残ります。カタログの画像はカタログのセンサー、カタログ外の画像はファイルのメタデータかファイル名から自動で入り、画像の一覧に「（WV03）」のように出ます。分からないときは画像の行の下の <span class="ui">衛星名なし</span> で選ぶか入力して <span class="ui">入力</span>（その画像の衛星名が空の記録・不可範囲にも入ります）</li>
 <li>終わったら、分担の行の緑の <span class="ui">点検して完了</span>。自分の記録を点検して、注意がなければそのまま完了します（注意があれば窓が出ます。<a href="#quality-check">点検して完了する</a>）。完了すると <span class="ui">クリック記録</span> が止まります（止めたくないときは <span class="ui">管理 ▸ 設定</span> の <span class="ui">担当を完了したらクリック記録を止める</span> を外す。PC ごとに記憶）。まだ <a href="#obs-review">画像の評価</a> を付けていない画像なら、評価の窓が開きます（<span class="ui">あとで</span> で閉じられます）。記録の確認を使っている職場では、完了した記録は確認待ちになり、ほかの観測記録の担当が確かめます（<a href="#quality">観測記録の確認</a>）</li>
@@ -1778,13 +1778,12 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <div class="note">ほかの人が先に同じ記録を変えていたときは、上書きせずに止まります。「ほかの人が先に変更」と出たら、<span class="ui">管理 ▸ 最新を取得</span> を押してから直してください。</div>
 
 <h3 id="obs-unseen-area">不可範囲を囲む</h3>
-<p class="pic"><img src="images/obs-unseen-polygon.png" alt="不可範囲のフォームで形を多角形にして、雲のまわりの地図をクリックして頂点を打っているところ。頂点は白い点、マウスまでの形は灰色の斜線で出て、範囲の欄は 描画中（頂点 6）"></p>
+<p class="pic"><img src="images/obs-unseen-polygon.png" alt="不可範囲で、雲のまわりの地図をクリックして頂点を打っているところ。頂点は白い点、マウスまでの形は灰色の斜線で出て、範囲の欄は 描画中（頂点 6）"></p>
 <ul>
-<li><span class="ui">不可範囲</span>（<span class="key">K</span>）のフォームの <span class="ui">形</span> で <span class="ui">多角形</span> か <span class="ui">矩形</span> を選びます。前回の形を PC ごとに覚えています（最初は多角形）</li>
-<li>多角形: 地図をクリックして頂点を打ちます。ダブルクリック・右クリック・最初の頂点（大きい白い点）のクリックで閉じます。<span class="key">Enter</span> を押すと閉じてそのまま記録します。<span class="key">Backspace</span> で最後の頂点を 1 つ戻し、<span class="key">Esc</span> で描きかけを取り消します（もう一度で終了）</li>
+<li><span class="ui">不可範囲</span>（<span class="key">K</span>）を押し、地図をクリックして頂点を打ちます。ダブルクリック・右クリック・最初の頂点（大きい白い点）のクリックで閉じます。<span class="key">Enter</span> を押すと閉じてそのまま記録します。<span class="key">Backspace</span> で最後の頂点を 1 つ戻し、<span class="key">Esc</span> で描きかけを取り消します（もう一度で終了）</li>
 <li>頂点が 2 つ以下の形と、線が交差する形（8 の字など）は閉じられません。「線が交差」と出たら <span class="key">Backspace</span> で頂点を戻して描き直します</li>
-<li>矩形: 対角の 2 点をクリックします。<span class="ui">表示範囲</span>・<span class="ui">画像の範囲</span> も矩形で入ります</li>
-<li>中かどうかは描いた形どおりに決まります。囲みの外の対象物は、形を囲む四角の中にあっても不可になりません。雲が 2 か所なら不可範囲を 2 つ記録します</li>
+<li>地図の表示範囲や画像全体を囲むときは、<span class="ui">表示範囲</span>・<span class="ui">画像の範囲</span> を押します（矩形で入ります）</li>
+<li>中かどうかは描いた形どおりに決まります。形の外の対象物は、すぐそばにあっても不可になりません。雲が 2 か所なら不可範囲を 2 つ記録します</li>
 <li>記録した不可範囲の形はあとから直せません。違ったら一覧の不可範囲の行の <span class="ui">削除</span> で消して描き直します（中の「不可」の記録もいっしょに消えます）</li>
 <li>ペン（MIKAGE ペン）では、タップで頂点を打ち、最初の頂点か最後の頂点をもう一度タップして閉じます</li>
 </ul>
@@ -2339,7 +2338,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td>観測記録</td><td><span class="key">L</span></td><td>クリック数の切り替え（1 → 2 → 3 → 4 点）</td></tr>
 <tr><td>観測記録</td><td><span class="key">M</span></td><td>フォームの対象物を地図で測る（後端 → 前端 → 側面）</td></tr>
 <tr><td>観測記録</td><td><span class="key">K</span></td><td>不可範囲（雲など）の記録</td></tr>
-<tr><td>観測記録</td><td><span class="key">Backspace</span></td><td>不可範囲の最後の頂点を 1 つ戻す（多角形）・連続記録の 1 つ取り消し</td></tr>
+<tr><td>観測記録</td><td><span class="key">Backspace</span></td><td>不可範囲の最後の頂点を 1 つ戻す・連続記録の 1 つ取り消し</td></tr>
 <tr><td>観測記録</td><td><span class="key">H</span></td><td>地図の印を隠す・戻す</td></tr>
 <tr><td>観測記録（一覧）</td><td><span class="key">Delete</span></td><td>選んだ記録の削除（確認あり）</td></tr>
 <tr><td>撮像計画</td><td><span class="key">Ctrl+Enter</span> ／ <span class="key">Esc</span></td><td>計算 ／ 中止</td></tr>

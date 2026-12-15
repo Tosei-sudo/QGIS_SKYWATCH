@@ -447,11 +447,10 @@ def test_measures_by_two_points_and_offers_the_same_thing(plugin):
     assert dock.rear is not None
     assert esc_on_map() and dock.rear is None and dock.status.text() == "後端を取り消し"
     dock.set_area_mode(True)
-    dock.set_area_shape("box")
     dock.map_clicked(139.7, 35.6, None)
-    assert dock.area_corner is not None
+    assert dock.area_points
     esc_on_map()
-    assert dock.area_corner is None and dock.area_mode
+    assert not dock.area_points and dock.area_mode
     esc_on_map()
     assert not dock.area_mode
     # A drag under way: left where it was.
@@ -822,14 +821,14 @@ def test_a_cloud_and_one_thing_not_seen_are_recorded_neither_there_nor_gone(plug
     dock.step(1)
     assert dock.unseen_area_button.isVisible() and not dock.unseen_inside_button.isVisible()
     dock.set_area_mode(True)
-    dock.set_area_shape("box")
     assert dock.area_form.title() == "不可範囲（雲など）" and dock.area_submit_button.text() == "不可範囲を記録（Enter）"
     assert dock.area_reason.isVisible() and dock.area_reason.currentText() == "雲"
     assert dock.status.text().startswith("不可範囲（雲など）:") and dock.unseen_area_button.isChecked()
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_hovered(139.72, 35.62)
+    for lon, lat in ((139.69, 35.59), (139.72, 35.59), (139.72, 35.62)):
+        dock.map_clicked(lon, lat, None)
+    dock.map_hovered(139.69, 35.62)
     assert dock.scene().area_pending is not None
-    dock.map_clicked(139.72, 35.62, None)
+    dock.map_clicked(139.69, 35.62, None)
     dock.area_reason.setCurrentText("霞")
     dock._submit_area()
     assert not dock.area_mode and dock.status.text() == "不可範囲（霞）を記録（中の前後の画像の対象物 1 件を不可として記録）"
@@ -891,8 +890,6 @@ def test_a_cloud_drawn_as_a_polygon_takes_only_what_is_inside_it(plugin):
     book = dock.book
     _things_then_next_image(dock)
     dock.set_area_mode(True)
-    # A polygon at first (then the shape used last).
-    assert dock.area_shape == "polygon" and dock.area_polygon_button.isChecked() and not dock.area_box_button.isChecked()
     assert dock.status.text().startswith("不可範囲（雲など）: 地図のクリックで頂点、ダブルクリック・右クリック・最初の頂点で閉じる")
     assert dock.area_range.text() == "範囲: 未指定（地図のクリックで頂点）"
     dock.map_clicked(139.68, 35.58, None)
@@ -987,29 +984,21 @@ def test_a_polygon_cloud_is_closed_by_a_double_or_right_click_never_crossing_its
     dock.set_area_mode(False)
 
 
-def test_the_shape_of_a_cloud_is_kept_and_a_box_is_two_corners(plugin):
+def test_a_cloud_over_the_view_or_the_image_is_a_box(plugin):
+    """「多角形だけ」 (tsudo 2026-12-15): a box only by 「表示範囲」「画像の範囲」, the corners clicked let go."""
     p, iface, dock, layers, _ = plugin
     _things_then_next_image(dock)
     dock.set_area_mode(True)
     dock.map_clicked(139.68, 35.58, None)
-    # 「矩形」: the corners clicked let go, two corners across make a box.
-    dock.area_box_button.click()
-    assert dock.area_shape == "box" and obs_prefs.unseen_shape() == "box" and dock.area_points == []
-    assert dock.status.text().startswith("不可範囲（雲など）: 地図で 2 点クリック") and dock.area_range.text() == "範囲: 未指定（地図で 2 点クリック）"
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_clicked(139.72, 35.62, None)
-    assert dock.area_ring == [[139.69, 35.59], [139.72, 35.59], [139.72, 35.62], [139.69, 35.62], [139.69, 35.59]]
-    assert dock.area_range.text().startswith("範囲: ") and " × " in dock.area_range.text()
-    dock.set_area_mode(False)
-    # Kept: the next time starts as a box.
-    dock.set_area_mode(True)
-    assert dock.area_box_button.isChecked() and dock.status.text().startswith("不可範囲（雲など）: 地図で 2 点クリック")
-    # 「表示範囲」 in a polygon's place is a box too (its size as before).
-    dock.area_polygon_button.click()
-    assert dock.area_shape == "polygon" and obs_prefs.unseen_shape() == "polygon"
-    dock.map_clicked(139.68, 35.58, None)
     dock._area_view()
-    assert dock.area_points == [] and " × " in dock.area_range.text()
+    assert dock.area_points == [] and dock.area_range.text().startswith("範囲: ") and " × " in dock.area_range.text()
+    # A click after: a new polygon.
+    dock.map_clicked(139.68, 35.58, None)
+    assert dock.area_ring is None and dock.area_points == [(139.68, 35.58)] and dock.area_range.text() == "範囲: 描画中（頂点 1）"
+    assert _key_on_map(dock, Qt.Key.Key_Backspace) and dock.area_points == [] and dock.area_range.text() == "範囲: 未指定（地図のクリックで頂点）"
+    # Enter with nothing drawn says how.
+    dock._submit_area()
+    assert dock.area_mode and dock.status.text() == "範囲を指定（地図のクリックで頂点、または「表示範囲」「画像の範囲」）"
     dock.set_area_mode(False)
 
 

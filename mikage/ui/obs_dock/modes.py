@@ -8,7 +8,7 @@ from __future__ import annotations
 from ...qgis_io import map_tools
 from ...qgis_io.prefs import observations as obs_prefs
 from ..docks import plain_tip
-from .common import HINT, HINT_POINTS, HINT_UNSEEN, HINT_UNSEEN_POLYGON, NO_IMAGE
+from .common import HINT, HINT_POINTS, HINT_UNSEEN, NO_IMAGE
 
 
 class ModesPart:
@@ -249,7 +249,7 @@ class ModesPart:
         self.measuring = 0
 
     def set_area_mode(self, on: bool) -> None:
-        """Turns 「不可範囲」 on (a polygon or two corners on the map, the view or the image, then why: 雲・霞…) or off."""
+        """Turns 「不可範囲」 on (a polygon drawn on the map, the view or the image, then why: 雲・霞…) or off."""
         if on and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             on = False
@@ -265,7 +265,6 @@ class ModesPart:
             self.unseen_area_button.blockSignals(False)
         self.area_mode = on
         self.area_ring = None
-        self.area_corner = None
         self.area_points = []
         self.area_form.setVisible(on)
         self._use_tool(on or self.active)
@@ -284,7 +283,7 @@ class ModesPart:
         self.draw()
 
     def _area_hint(self) -> str:
-        return HINT_UNSEEN_POLYGON if self.area_shape == "polygon" else HINT_UNSEEN
+        return HINT_UNSEEN
 
     def escape(self) -> None:
         if self.dragging is not None:
@@ -292,14 +291,10 @@ class ModesPart:
             self.dragging = None
             self.draw()
         elif self.area_mode:
-            # A corner clicked (the polygon being drawn, all its corners): that goes first; then the mode.
+            # The polygon being drawn (all its corners) goes first; then the mode.
             if self.area_points and self.area_ring is None:
                 self.area_points = []
                 self._render_area_range()
-                self.say(self._area_hint())
-                self.draw()
-            elif self.area_corner is not None and self.area_ring is None:
-                self.area_corner = None
                 self.say(self._area_hint())
                 self.draw()
             else:

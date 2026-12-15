@@ -10,7 +10,6 @@ from typing import Any, Optional
 
 from ...core.obs.api import box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
 from ...core.shapes import crosses_itself
-from ...qgis_io.prefs import observations as obs_prefs
 from ..obs_overlay import Mark
 
 #: How near (px) a click on the first corner of a polygon being drawn closes it.
@@ -40,15 +39,7 @@ class MapInputPart:
             # One's 担当 on another image not closed (tsudo 2026-12-05): asked before anything is clicked here.
             return
         if self.area_mode:
-            if self.area_shape == "polygon":
-                self._area_corner_clicked(lon, lat)
-            elif self.area_corner is None or self.area_ring is not None:
-                self.area_corner = (lon, lat)
-                self.area_ring = None
-                self.say(self.tr("対角をクリック（Esc で取消）"))
-            else:
-                (x1, y1), (x2, y2) = self.area_corner, (lon, lat)
-                self._set_area_ring(box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]))
+            self._area_corner_clicked(lon, lat)
             self.draw()
             return
         if not self.active:
@@ -178,7 +169,7 @@ class MapInputPart:
         self.draw()
 
     def map_hovered(self, lon: float, lat: float) -> None:
-        if self.rear is not None or (self.area_mode and (self.area_corner is not None or self.area_points) and self.area_ring is None) or (
+        if self.rear is not None or (self.area_mode and self.area_points and self.area_ring is None) or (
                 self.many.mode and self.active and not self.area_mode):
             self.cursor = (lon, lat)
             self.draw_live()
@@ -223,7 +214,6 @@ class MapInputPart:
 
     def _set_area_ring(self, ring: list) -> None:
         self.area_ring = ring
-        self.area_corner = None
         self._render_area_range()
         self.area_reason.setFocus()
 
@@ -239,30 +229,7 @@ class MapInputPart:
             self._set_area_ring(box_ring(image.box))
             self.draw()
 
-    # ---- 不可範囲 as a polygon (tsudo 2026-12-15: 「矩形だけど、あれポリゴンで入れたい」) ----
-
-    def set_area_shape(self, shape: str) -> None:
-        """
-        How a 不可範囲 is drawn: 'polygon' (a click a corner, closed by a double or right click or on its first
-        corner) or 'box' (two corners across). Kept for the next time; the clicks under way let go (a shape made stays).
-        """
-        if shape not in ("polygon", "box"):
-            return
-        changed = shape != self.area_shape
-        self.area_shape = shape
-        obs_prefs.set_unseen_shape(shape)
-        for button, which in ((self.area_polygon_button, "polygon"), (self.area_box_button, "box")):
-            if button.isChecked() != (which == shape):
-                button.blockSignals(True)
-                button.setChecked(which == shape)
-                button.blockSignals(False)
-        if changed and self.area_mode:
-            if self.area_ring is None:
-                self.area_points = []
-            self.area_corner = None
-            self.say(self._area_hint())
-            self._render_area_range()
-            self.draw()
+    # ---- 不可範囲 drawn as a polygon (tsudo 2026-12-15: 「矩形だけど、あれポリゴンで入れたい」, 「多角形だけ」) ----
 
     def _area_corner_clicked(self, lon: float, lat: float) -> None:
         """A click while drawing a polygon: a corner, or the polygon closed (on its first corner, or the last one again)."""
@@ -297,7 +264,7 @@ class MapInputPart:
         The polygon being drawn closed (a double or right click, a click on its first corner, Enter): its outline is
         the 不可範囲's once it has three corners and does not cross itself. Whether there was one being drawn.
         """
-        if not self.area_mode or self.area_shape != "polygon" or self.area_ring is not None or not self.area_points:
+        if not self.area_mode or self.area_ring is not None or not self.area_points:
             return False
         points = self.area_points
         if len(points) < 3:
@@ -317,7 +284,7 @@ class MapInputPart:
         """Backspace while making a 不可範囲: the last corner taken back (a polygon closed opens again); whether there was one."""
         if not self.area_mode:
             return False
-        if self.area_shape == "polygon" and self.area_points:
+        if self.area_points:
             self.area_ring = None
             self.area_points.pop()
             self._render_area_range()
@@ -327,11 +294,6 @@ class MapInputPart:
                 self.say(self._area_hint())
             self.draw()
             return True
-        if self.area_corner is not None and self.area_ring is None:
-            self.area_corner = None
-            self.say(self._area_hint())
-            self.draw()
-            return True
         return False
 
     def _render_area_range(self) -> None:
@@ -339,10 +301,8 @@ class MapInputPart:
         if not ring:
             if self.area_points:
                 text = self.tr("範囲: 描画中（頂点 {n}）").format(n=len(self.area_points))
-            elif self.area_shape == "polygon":
-                text = self.tr("範囲: 未指定（地図のクリックで頂点）")
             else:
-                text = self.tr("範囲: 未指定（地図で 2 点クリック）")
+                text = self.tr("範囲: 未指定（地図のクリックで頂点）")
             self.area_range.setText(text)
             return
         if not is_box(ring):
@@ -362,10 +322,7 @@ class MapInputPart:
             if not self.area_ring:
                 return
         if not self.area_ring:
-            if self.area_shape == "polygon":
-                self.say(self.tr("範囲を指定（地図のクリックで頂点、または「表示範囲」「画像の範囲」）"))
-            else:
-                self.say(self.tr("範囲を指定（地図で 2 点クリック、または「表示範囲」「画像の範囲」）"))
+            self.say(self.tr("範囲を指定（地図のクリックで頂点、または「表示範囲」「画像の範囲」）"))
             return
         if not self.owns(self.book.current, self._submit_area):
             return
