@@ -395,6 +395,11 @@ class RequestDock(PluginDock):
 
     # --- The list -------------------------------------------------------------------------------
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
+
     def render(self) -> None:
         # Requests put in from elsewhere (the 「撮像計画ファイル出力」 dock's read): their groups listed too.
         self.group_filter.set_groups(self.groups, (r.group for r in self.requests), force=False)

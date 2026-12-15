@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core.training.api import (
     best_of, CHANGE, exam_taken, EXAM, Exercise, ITEM_NAMES, kind_text, MEASURE, MISSED, MISSED_BONUS, mistaken, Outcome,
     RIGHT, tries_of,
@@ -575,7 +576,7 @@ class MyResults(QDialog):
         self.table.setRowCount(len(tries))
         for r, t in enumerate(tries):
             try:
-                when = datetime.fromisoformat(t.get("finished") or "").strftime("%Y-%m-%d %H:%M")
+                when = time_display.text(datetime.fromisoformat(t.get("finished") or ""))
             except ValueError:
                 when = t.get("finished") or ""
             passed = t.get("passed") is True

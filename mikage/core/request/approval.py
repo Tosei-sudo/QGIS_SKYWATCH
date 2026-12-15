@@ -38,6 +38,7 @@ from datetime import datetime
 from typing import Callable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError
+from .. import time_display
 from ..shapes import rings_overlap
 from .groups import RequestGroup, coordinates, needs_approval, same
 from .model import JST, PENDING, REJECTED, RETURNED, ImagingRequest, priority_text, shape_text, window_text
@@ -175,7 +176,7 @@ class ApprovalRecord:
 
     def text(self) -> str:
         """「差し戻し（tsudo 12/05 10:00）: 範囲が広すぎる」."""
-        when = datetime.fromtimestamp(self.at / 1000, tz=JST).strftime("%m/%d %H:%M") if self.at else ""
+        when = time_display.text(self.at, "%m/%d %H:%M") if self.at else ""
         who = "・".join(x for x in (self.actor, when) if x)
         out = self.action + (f"（{who}）" if who else "")
         if self.note:
@@ -392,7 +393,7 @@ def state_text(req: ImagingRequest, records: Sequence[ApprovalRecord] = ()) -> s
     with nothing to tell).
     """
     def when(ms: Optional[float]) -> str:
-        return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M") if ms else ""
+        return time_display.text(ms, "%m/%d %H:%M") if ms else ""
 
     if req.status == PENDING:
         r = latest(records, req.id, (APPLY, REAPPLY, ADJUST))

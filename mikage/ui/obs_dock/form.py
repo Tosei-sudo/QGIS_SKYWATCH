@@ -13,8 +13,9 @@ from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 
 from .. import theme
+from ...core import time_display
 from ...core.obs.api import (
-    FormValues, KindCandidate, local_time, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
+    FormValues, KindCandidate, MatchCandidate, js_round, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at,
 )
 from ...core.util import read_number
@@ -713,7 +714,7 @@ class FormPart:
         picked = self._picked_source()
         self.candidates_layout.addWidget(QLabel(self.tr("同一候補:")))
         for i, c in enumerate(self.offered):
-            tip = f"{c.kind or '種別なし'}・{'・'.join(c.reasons)}・{local_time(c.source.image_time)} の記録（Alt+{i + 1}）"
+            tip = f"{c.kind or '種別なし'}・{'・'.join(c.reasons)}・{time_display.text(c.source.image_time)} の記録（Alt+{i + 1}）"
             # The one chosen pressed (things of a class share its name: 車両), else those of the name typed.
             pressed = c.object_id == picked.object_id if picked is not None else typed == c.name
             self.candidates_layout.addWidget(self._chip_button(f"{i + 1} {c.name}", tip, lambda c=c: self.pick_candidate(c), pressed))

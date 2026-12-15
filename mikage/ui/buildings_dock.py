@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
@@ -61,6 +61,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core import building_3d as b3
 from ..core import building_areas as ba
 from ..core import building_scene as bscene
@@ -116,7 +117,7 @@ def _local_day(ms: Optional[int]) -> str:
 def _local_time(ms: Optional[int]) -> str:
     if ms is None:
         return ""
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000.0))
+    return time_display.text(ms)
 
 
 class BuildingForm(QDialog):
@@ -858,6 +859,11 @@ class BuildingsDock(PluginDock):
         port.infos_for_items([(REFERENCE_BUILDING, b.id)], done, lambda _m: None)
 
     # ---- showing -------------------------------------------------------------------------------
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def render(self) -> None:
         chosen = self.chosen()

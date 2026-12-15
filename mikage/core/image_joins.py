@@ -119,10 +119,10 @@ def scene_order(records: Sequence[Any]) -> list[Any]:
 
 
 def _clock(ms: int) -> str:
-    """A scene's time in local time with its seconds (the scenes of one take are seconds apart)."""
-    from datetime import datetime
+    """A scene's time on the screens with its seconds (the scenes of one take are seconds apart)."""
+    from . import time_display
 
-    return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d %H:%M:%S")
+    return time_display.seconds(ms)
 
 
 def check_join(records: Sequence[Any], joined: Callable[[str], Optional[ImageJoin]] = lambda _i: None) -> list[str]:

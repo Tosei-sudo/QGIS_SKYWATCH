@@ -27,10 +27,10 @@ from typing import Callable, Optional, Sequence
 from qgis.core import QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QDateTime, QStringListModel, Qt, QUrl
+from qgis.PyQt.QtCore import QStringListModel, Qt, QUrl
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -45,6 +45,7 @@ from ..core.reference_info import (
 )
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import centre_map, fit_map, map_point, to_wgs84, view_box
+from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
@@ -62,10 +63,10 @@ COLUMNS = ("出来事の日時", "題名", "出典", "確度", "地名")
 POINT_COLOR, CHOSEN_COLOR = "#1565c0", "#f97316"
 
 
-def _time_edit(ms: Optional[int]) -> QDateTimeEdit:
-    e = QDateTimeEdit(QDateTime.fromMSecsSinceEpoch(int(ms if ms is not None else time.time() * 1000)))
+def _time_edit(ms: Optional[int]) -> ZoneTimeEdit:
+    """A time box in the person's zone (日本時間・UTC, ui/time_edit.py; now when None)."""
+    e = ZoneTimeEdit(ms)
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     return e
 
 
@@ -312,8 +313,8 @@ class ReferenceForm(QDialog):
         base = self.info
         return ReferenceInfo(
             id=base.id if base else new_id(), title=self.title_edit.text().strip(),
-            time=int(self.time_edit.dateTime().toMSecsSinceEpoch()),
-            published=int(self.published_edit.dateTime().toMSecsSinceEpoch()) if self.has_published.isChecked() else None,
+            time=self.time_edit.ms(),
+            published=self.published_edit.ms() if self.has_published.isChecked() else None,
             source=self.source_edit.text().strip(), source_ref=self.ref_edit.text().strip(),
             reliability=self.reliability.currentText().strip(), summary=self.summary_edit.toPlainText().strip(),
             kind=self.kind.currentText().strip(), area_id=self.area_id, note=self.note_edit.toPlainText().strip(),
@@ -752,6 +753,11 @@ class ReferenceDock(PluginDock):
             return None
         box = view_box(self.canvas)
         return box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def render(self) -> None:
         chosen = self.chosen()

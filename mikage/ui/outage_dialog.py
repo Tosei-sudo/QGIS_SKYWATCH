@@ -20,7 +20,7 @@ import dataclasses
 import time
 from typing import Callable, Optional, Sequence
 
-from qgis.PyQt.QtCore import QDateTime, Qt
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout,
@@ -33,6 +33,7 @@ from ..core.plan.api import (
     DIRECTIONS, ONGOING, OVERDUE, PLANNED, RECOVERED, Outage, check_outage, delete_outages, load_outages, new_id, save_outage,
     takes_systems, when_text,
 )
+from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import error_text, run_task
 from .docks import ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
@@ -44,8 +45,6 @@ SATELLITE, SYSTEM = "衛星", "システム"
 STATUS_COLORS = {ONGOING: "#c2410c", OVERDUE: "#b91c1c", PLANNED: "#b45309", RECOVERED: "#6b7280"}
 #: The feature of 新規・編集・復旧・削除 (core/roles.FEATURES).
 EDIT = "outages.edit"
-#: Japan's offset (the edits show JST on any PC).
-JST_MS = 9 * 3_600_000
 #: The longest texts (the table's lengths cut them anyway).
 REASON_MAX, OTHER_MAX = 1000, 1000
 
@@ -54,19 +53,16 @@ def now_ms() -> float:
     return time.time() * 1000
 
 
-def _time_edit(ms: float) -> QDateTimeEdit:
-    """A date-time box in JST (kept as UTC moved by 9 hours, so that the PC's zone never comes in)."""
-    e = QDateTimeEdit()
-    e.setTimeSpec(Qt.TimeSpec.UTC)
-    e.setDateTime(QDateTime.fromMSecsSinceEpoch(int(ms) + JST_MS, Qt.TimeSpec.UTC))
+def _time_edit(ms: float) -> ZoneTimeEdit:
+    """A date-time box in the person's zone (日本時間・UTC, ui/time_edit.py; the PC's zone never comes in)."""
+    e = ZoneTimeEdit(ms)
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     return e
 
 
-def _ms(edit: QDateTimeEdit) -> float:
+def _ms(edit: ZoneTimeEdit) -> float:
     """The moment of a box of `_time_edit` (seconds dropped)."""
-    ms = edit.dateTime().toMSecsSinceEpoch() - JST_MS
+    ms = edit.ms()
     return float(ms - ms % 60_000)
 
 
@@ -144,7 +140,7 @@ class OutageForm(QDialog):
         form.addRow(self.tr("理由"), self.reason)
         now = now_ms()
         self.start = _time_edit(outage.start if outage else now)
-        form.addRow(self.tr("発生日時（日本時間）"), self.start)
+        form.addRow(self.tr("発生日時"), self.start)
         self.expected, self.no_expected = self._optional_time(outage.expected if outage else None, self.tr("未定"), now, True)
         form.addRow(self.tr("復旧見込み"), self._row(self.expected, self.no_expected))
         self.recovered, self.has_recovered = self._optional_time(outage.recovered if outage else None, self.tr("復旧済み"), now, False)

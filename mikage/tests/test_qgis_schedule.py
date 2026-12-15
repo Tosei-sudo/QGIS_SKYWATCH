@@ -5,7 +5,7 @@ system's result file, 要求外 plans added and taken off, and a layer of them.
 """
 import json
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -424,7 +424,7 @@ def test_a_result_file_of_another_day_goes_on_its_days(plugin, monkeypatch):
     # A routine plan an import before 2026-11-20 put on the day shown (today), though planned for the day after tomorrow.
     stray = HistoryRow("OLD", time.time() * 1000, today.isoformat(), "", system="SYS-A", result="要求外", name="定常 東京", adoption="採用",
                        external_id="X-1", adoption_source="a_tomorrow.csv",
-                       planned_at=schedule_dock.datetime.fromisoformat(f"{later.isoformat()}T10:30+09:00").timestamp() * 1000)
+                       planned_at=datetime.fromisoformat(f"{later.isoformat()}T10:30+09:00").timestamp() * 1000)
     history.add({k: v for k, v in history_attributes(stray, DEFAULT_HISTORY_FIELDS).items() if v is not None}, None)
     dock = p.api.schedule
     dock.show()

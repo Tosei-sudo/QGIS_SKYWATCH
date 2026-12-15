@@ -40,7 +40,7 @@ from typing import Callable, Optional
 from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer, QgsWkbTypes
 from qgis.gui import QgsColorButton, QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QDateTime, Qt, QTimer
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QBrush, QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -48,6 +48,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core import area_rules
 from ..core.organizations import NAMED_AREA
 from ..core.request.api import area_links, links_of
@@ -91,7 +92,7 @@ DETAIL_ROLES = frozenset({"alias", "id", "parent", "ownerGroup", "priority", "co
 
 
 def _local(ms: Optional[int]) -> str:
-    return QDateTime.fromMSecsSinceEpoch(int(ms)).toString("yyyy-MM-dd HH:mm") if ms else ""
+    return time_display.text(ms) if ms else ""
 
 
 def _same(a: OrgArea, b: OrgArea) -> bool:

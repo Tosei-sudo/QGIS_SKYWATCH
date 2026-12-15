@@ -231,9 +231,9 @@ class TablePart:
         records = self.selected_records() if records is None else records
         if not records or not self.context.text_assist.has("summary"):
             return None
-        from ...core.obs.api import local_time
+        from ...core import time_display
 
-        dialog = SummaryDialog(self.context.text_assist, records, local_time, self.tr("選んだ記録"), self)
+        dialog = SummaryDialog(self.context.text_assist, records, time_display.text, self.tr("選んだ記録"), self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
         dialog.start()

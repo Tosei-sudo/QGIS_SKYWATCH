@@ -17,7 +17,7 @@ from qgis.gui import QgsMapLayerComboBox, QgsRubberBand
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QDateTimeEdit, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -31,6 +31,8 @@ from ..core.obs.api import areas_at, points_of
 from ..core.obs.api import RecordQuery, reviews as rv
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import from_wgs84, shape_of, to_wgs84, view_box
+from .time_edit import ZoneTimeEdit
+from ..core import time_display
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
 from .fit import fit_text
@@ -42,10 +44,11 @@ PLACES = (("all", "すべての場所"), ("extent", "地図の表示範囲"), ("
           ("named", "地名"))
 
 
-def _time_edit(t: QTime) -> QDateTimeEdit:
-    e = QDateTimeEdit(QDateTime(QDateTime.currentDateTime().date(), t))
+def _time_edit(t: QTime) -> ZoneTimeEdit:
+    """A time box in the person's zone (日本時間・UTC, ui/time_edit.py): today at `t`."""
+    today = time_display.today()
+    e = ZoneTimeEdit(time_display.ms_at(today.year, today.month, today.day, t.hour(), t.minute()))
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     e.setEnabled(False)
     return e
 
@@ -460,8 +463,8 @@ class ExportDialog(QDialog):
             roots = [self.root_list.item(i).text() for i in range(self.root_list.count())
                      if self.root_list.item(i).checkState() == Qt.CheckState.Checked]
         return ExportFilter(
-            start=self.start_edit.dateTime().toMSecsSinceEpoch() if self.start_check.isChecked() else None,
-            end=self.end_edit.dateTime().toMSecsSinceEpoch() + 59_999 if self.end_check.isChecked() else None,
+            start=self.start_edit.ms() if self.start_check.isChecked() else None,
+            end=self.end_edit.ms() + 59_999 if self.end_check.isChecked() else None,
             basis=self.basis_select.currentData() or "image", polygons=polygons, area_name=name, roots=roots,
             confidence=self.confidence_select.currentData() or "", presence=self.presence_select.currentData() or "all",
             deleted=self.deleted_check.isChecked(), review=self.review_select.currentData() or "submitted",
@@ -556,9 +559,8 @@ class ExportDialog(QDialog):
         if not rows:
             self._say(why or self.tr("該当する記録なし"))
             return None
-        from ..core.obs.api import local_time
 
-        dialog = SummaryDialog(self.dock.context.text_assist, rows, local_time, self.tr("条件に合う記録"), self)
+        dialog = SummaryDialog(self.dock.context.text_assist, rows, time_display.text, self.tr("条件に合う記録"), self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
         dialog.start()

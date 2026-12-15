@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import re
 import time
-from datetime import datetime
 from typing import Optional
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
@@ -30,6 +29,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
+from ..core import time_display
 from ..core import audit
 from ..qgis_io import qsettings
 from ..qgis_io.tasks import run_task
@@ -73,7 +73,7 @@ def _size(n: int) -> str:
 
 
 def _when(t: Optional[float]) -> str:
-    return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S") if t else ""
+    return time_display.text(t * 1000, time_display.SECONDS) if t else ""
 
 
 class AuditKeeper(QObject):

@@ -10,7 +10,7 @@ from typing import Optional, Sequence
 
 from qgis.core import QgsLayerTree, QgsMapLayerType, QgsProject, QgsRasterLayer, QgsRectangle
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QDateTime, QTimer
+from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtWidgets import QMessageBox
 
 try:  # Qt6
@@ -614,7 +614,7 @@ class ImagesPart:
         self.list_id.setText(image.id if listed else "")
         self.list_name.setText(image.name if listed and image.name != image.id else "")
         self.list_time_known.setChecked(bool(listed and image.time is not None))
-        self.list_time.setDateTime(QDateTime.fromMSecsSinceEpoch(image.time) if listed and image.time is not None else QDateTime.currentDateTime())
+        self.list_time.set_ms(image.time if listed and image.time is not None else None)
         self.list_box.setChecked(bool(listed and image.box))
         self.unlist_button.setVisible(listed)
         if self.book:

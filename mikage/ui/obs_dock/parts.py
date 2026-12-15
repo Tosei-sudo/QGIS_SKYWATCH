@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ...core.obs.api import Observation, front_of, local_time, parts_values_json, parts_values_of, path_of
+from ...core import time_display
+from ...core.obs.api import Observation, front_of, parts_values_json, parts_values_of, path_of
 
 
 class PartsPart:
@@ -27,7 +28,7 @@ class PartsPart:
     def _open_parts(self, editing: Optional[Observation], source: Optional[Observation]) -> None:
         """The form's parts as it opens: a record's own; a thing carried over from the form, its last values (said too)."""
         previous = source if source is not None else self._previous_record(editing) if editing is not None else None
-        when = local_time(previous.image_time)[5:10] if previous is not None and previous.image_time is not None else ""
+        when = time_display.text(previous.image_time)[5:10] if previous is not None and previous.image_time is not None else ""
         self._parts_previous = (previous.parts if previous is not None else (), when)
         values = editing.parts if editing is not None else source.parts if source is not None else ()
         self._render_parts(values, force=True)

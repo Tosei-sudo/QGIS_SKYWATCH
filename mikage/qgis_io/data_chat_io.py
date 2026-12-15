@@ -28,12 +28,11 @@ from __future__ import annotations
 import dataclasses
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtCore import QObject
 
-from ..core import audit
+from ..core import audit, time_display
 from ..core import data_chat as dc
 from ..core import text_command as tc
 from ..core.analysis import DEFAULT_TABLE_LIMIT, AnalysisError, Result, Table, esri_columns, esri_tables
@@ -45,7 +44,6 @@ from .tasks import run_task
 
 #: How long the columns and values read are kept (s): the tables change their columns rarely.
 KEEP_SECONDS = 1800
-JST = timezone(timedelta(hours=9))
 
 
 @dataclass
@@ -133,7 +131,8 @@ class DataChat(QObject):
         self.conversation += 1
 
     def _periods(self) -> dc.Periods:
-        return dc.Periods(datetime.now(JST).replace(tzinfo=None))
+        # 「今月」「先週」… in the zone the tables' dates are in (時刻の表示, core/analysis.py local_time).
+        return dc.Periods(time_display.now().replace(tzinfo=None))
 
     def read_tables(self, done: Callable[[dc.Schema], None], failed: Callable[[str], None]) -> None:
         """The tables' columns and values (kept KEEP_SECONDS), in a task; `done(schema)`."""

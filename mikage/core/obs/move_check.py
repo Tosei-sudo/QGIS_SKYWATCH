@@ -24,13 +24,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Iterable, Optional, Sequence
 
 from .geo import get_distance
 from .model import Observation, quantity_of
 from .size_match import spec_number
 from .taxonomy import SpecField, Taxon, default_member_id, fields_at, find, known_fields, specs_of
+from .. import time_display
 
 #: The specification fields read as a top speed (the first said, nearest the individual, counts).
 SPEED_FIELDS = ("最大速度", "最大速力")
@@ -223,7 +223,7 @@ def span_text(ms: int) -> str:
 
 
 def _when(ms: Optional[int]) -> str:
-    return datetime.fromtimestamp(ms / 1000).strftime("%m/%d %H:%M") if ms is not None else ""
+    return time_display.text(ms, "%m/%d %H:%M") if ms is not None else ""
 
 
 def move_text(move: Move) -> str:

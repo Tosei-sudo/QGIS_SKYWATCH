@@ -12,7 +12,6 @@ found nothing.
 from __future__ import annotations
 
 import os
-from datetime import datetime
 from typing import Callable, Iterable
 
 from qgis.PyQt.QtCore import QCoreApplication, Qt
@@ -22,6 +21,7 @@ from qgis.PyQt.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from ..core import feature_use as fu
 from ..core import roles
 from ..qgis_io.tasks import run_task
@@ -175,7 +175,7 @@ class FeatureUseDialog(QDialog):
         lines = []
         if s.source is not None:
             lines.append(tr("読み込み元: 使われ方の表（全員分） {u}").format(u=s.source.url))
-            sent = datetime.fromtimestamp(k.last_sent).strftime("%Y-%m-%d %H:%M") if k.last_sent else tr("未送信（この起動）")
+            sent = time_display.text(k.last_sent * 1000) if k.last_sent else tr("未送信（この起動）")
             lines.append(tr("この PC の送信: {w}（{m:g} 分ごと）・未送信 {n} 行").format(w=sent, m=s.send_minutes, n=k.store.waiting()))
             if k.last_error:
                 lines.append(tr("送信に失敗: {e}").format(e=k.last_error))

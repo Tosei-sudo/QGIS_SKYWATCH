@@ -164,6 +164,13 @@ def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
     assert b'name="mikage-analysis-version"' in urllib.request.urlopen(url, timeout=10).read()
     settings_value = json.loads(urllib.request.urlopen(url + "mikage/config", timeout=10).read())
     assert settings_value["name"] == "config.mock.jsonc" and settings_value["problem"] == ""
+    # The person's 時刻の表示, asked each time the page opens (2026-12-15).
+    assert settings_value["timeZone"] == "jst"
+    from mikage.core import time_display
+
+    time_display.choose("utc")
+    assert json.loads(urllib.request.urlopen(url + "mikage/config", timeout=10).read())["timeZone"] == "utc"
+    time_display.choose("jst")
     store = settings_value["config"]["observationStores"][0]
     layer = (store["url"] if isinstance(store, dict) else store).split("?")[0].rstrip("/")
     assert layer.startswith(base)

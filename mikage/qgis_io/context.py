@@ -6,13 +6,12 @@ from __future__ import annotations
 
 import re
 import threading
-import time
 from dataclasses import dataclass
 from typing import Optional
 
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
-from ..core import errors, sign_in
+from ..core import errors, sign_in, time_display
 from ..core.config import PluginConfig, load_jsonc, parse_config, parse_config_text, read_config_file
 from ..core.esri import EsriClient, LayerInfos
 from ..core.gp import service_root as gp_service_root
@@ -83,6 +82,8 @@ class PluginContext(QObject):
         #: 衛星の障害情報 (`satelliteOutages`) as last read (read again for each calculation; outagesChanged when they change).
         self._outages: tuple = ()
         self.configChanged.connect(lambda: self.set_outages(()))
+        # 時刻の表示 (日本時間・UTC): the person's choice before any screen shows a time (core/time_display.py).
+        settings.use_time_zone_choice()
         # First of all who hear it: every request after a reload reads dates by the new file's time zones.
         self.configChanged.connect(lambda: set_rules(self.config.time_zones))
         self.configChanged.connect(lambda: set_tracking(self.config.edit_tracking))
@@ -137,7 +138,7 @@ class PluginContext(QObject):
                 config, self.problems = parse_config_text(text)
                 self.config = training_io.shown(config, source)
                 try:
-                    settings.set_cached_config(source, load_jsonc(text), time.strftime("%Y-%m-%d %H:%M"))
+                    settings.set_cached_config(source, load_jsonc(text), time_display.now_text())
                 except ValueError:
                     pass
                 self.configChanged.emit()

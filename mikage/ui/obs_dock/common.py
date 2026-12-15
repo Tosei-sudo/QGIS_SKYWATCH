@@ -9,8 +9,10 @@ from typing import Any, Optional
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor, QPainter
 from qgis.PyQt.QtWidgets import QDateTimeEdit, QSizePolicy, QWidget
+from ..time_edit import ms_of
 
-from ...core.obs.api import local_time, ObjectFlow, time_key, unseen_label
+from ...core import time_display
+from ...core.obs.api import ObjectFlow, time_key, unseen_label
 from ..obs_overlay import UNSEEN_COLOR
 
 HINT = "地図クリックで記録（白抜きの印は継続）"
@@ -31,7 +33,9 @@ ACTIVITY_COLORS = ["#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db27
 
 
 def _ms_of(edit: QDateTimeEdit) -> int:
-    return edit.dateTime().toMSecsSinceEpoch()
+    """The instant a time box shows, in the person's zone (日本時間・UTC, ui/time_edit.py)."""
+    t = ms_of(edit.dateTime())
+    return int(t) if t is not None else 0
 
 
 class FlowStrip(QWidget):
@@ -47,7 +51,7 @@ class FlowStrip(QWidget):
         self.flow = flow
         if flow:
             tips = [f"{unseen_label(s.unseen) if s.unseen else (s.activity or '—') if s.present else '消失'}: "
-                    f"{local_time(s.start)}{f' 〜 {local_time(s.end)}' if s.end != s.start else ''}" for s in flow.steps]
+                    f"{time_display.text(s.start)}{f' 〜 {time_display.text(s.end)}' if s.end != s.start else ''}" for s in flow.steps]
             self.setToolTip("\n".join(tips))
         self.update()
 

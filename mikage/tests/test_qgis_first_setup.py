@@ -191,3 +191,34 @@ def test_the_look_is_chosen_here(monkeypatch):
     page.accept()
     assert theme.look() == theme.STANDARD and plugin.docks["SatObsObservations"].styleSheet() == ""
     plugin.unload()
+
+
+def test_the_time_zone_is_chosen_here():
+    """
+    「時刻の表示」 (tsudo 2026-12-15 「日本時間とUTCで個人で切り替えられるように」): 日本時間 unless chosen, kept per person;
+    the open docks drawn again at once (their lists and time boxes).
+    """
+    from mikage.core import time_display
+
+    plugin = start()
+    wait_for(lambda: plugin.setup_dialog is not None, ms=5000)
+    page = plugin.setup_dialog
+    assert [page.time_zone.itemText(i) for i in range(page.time_zone.count())] == ["日本時間", "UTC"]
+    assert page.time_zone.currentData() == "jst"
+    obs = plugin.docks["SatObsObservations"]
+    drawn = []
+    render = obs.render
+    obs.render = lambda: (drawn.append(1), render())
+    page.time_zone.setCurrentIndex(page.time_zone.findData("utc"))
+    page.accept()
+    APP.processEvents()
+    assert settings.time_zone_choice() == "utc" and time_display.is_utc()
+    assert drawn == [1]
+    assert obs.list_time.displayFormat().endswith("'UTC'")
+    page = plugin.open_first_setup()
+    assert page.time_zone.currentData() == "utc"
+    page.time_zone.setCurrentIndex(page.time_zone.findData("jst"))
+    page.accept()
+    assert settings.time_zone_choice() == "jst" and not time_display.is_utc()
+    assert not obs.list_time.displayFormat().endswith("'UTC'")
+    plugin.unload()

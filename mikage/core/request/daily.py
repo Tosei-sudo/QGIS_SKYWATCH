@@ -1198,13 +1198,12 @@ def merge_text(c: Candidate) -> str:
 
 
 def time_text(ms: Optional[float]) -> str:
-    """A moment as JST 「14:05」."""
-    from datetime import datetime
+    """A moment on the screens 「14:05」 (日本時間, or 「05:05 UTC」: core/time_display.py)."""
+    from .. import time_display
 
-    from .model import JST
     if ms is None or not math.isfinite(ms):
         return ""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%H:%M")
+    return time_display.text(ms, "%H:%M")
 
 
 def cloud_tip(c: Candidate) -> str:
@@ -1238,7 +1237,9 @@ def pass_text(c: Candidate) -> str:
         return ""
     shot = c.shots[0]
     look = shot.look
-    parts = [f"{time_text(c.planned)}（日本時間）", f"オフナディア角 {look['offNadir']:.1f}°", f"入射角 {look['incidence']:.1f}°",
+    from .. import time_display
+
+    parts = [f"{time_text(c.planned)}{time_display.zone_note()}", f"オフナディア角 {look['offNadir']:.1f}°", f"入射角 {look['incidence']:.1f}°",
              "昇交" if shot.ascending else "降交", f"{shot.side}観測", f"連続 {shot.frames} シーン"]
     if len(c.shots) > 1:
         parts.append(f"ほかに {len(c.shots) - 1} 回の撮像")

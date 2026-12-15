@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
-from datetime import datetime
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
@@ -21,10 +20,10 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
+from ..core import time_display
 from ..core.request.api import (
     AreaChange, FOLLOW_CHANGED, FOLLOW_HOLD, FOLLOW_SKIP, FOLLOW_UNDO, FOLLOW_UPDATE, FollowResult, load_changes, undo_change,
 )
-from ..core.request.api import JST
 from ..qgis_io.tasks import run_task
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
@@ -39,7 +38,7 @@ def _now_ms() -> float:
 
 
 def when_text(at: Optional[float]) -> str:
-    return datetime.fromtimestamp(at / 1000, tz=JST).strftime("%Y-%m-%d %H:%M") if at else ""
+    return time_display.text(at) if at else ""
 
 
 def latest_updates(changes: list[AreaChange]) -> set[str]:

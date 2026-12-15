@@ -10,7 +10,6 @@ whether it is still there. 「開く」 (Enter) opens the ticked ones,
 """
 from __future__ import annotations
 
-import time
 from typing import Optional, Union
 
 from qgis.PyQt.QtCore import Qt
@@ -19,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from ..core.catalog.api import OpenedImage
 from .docks import plain_label
 from .fit import fit_text
@@ -28,7 +28,7 @@ FROM_CATALOG = "catalog"
 
 
 def _when(ms: int) -> str:
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000)) if ms else ""
+    return time_display.text(ms) if ms else ""
 
 
 class OpenAgainDialog(QDialog):

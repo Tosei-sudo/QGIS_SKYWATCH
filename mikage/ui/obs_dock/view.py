@@ -12,8 +12,9 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
+from ...core import time_display
 from ...core.obs.api import (
-    area_label, local_time, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
+    area_label, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
     unseen_label, kind_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
     part_changed, path_of, reviews as rv,
 )
@@ -48,7 +49,7 @@ class ViewPart:
                 notes.append(twin.name())  # files of the same name in other folders: told apart by their layers
             note = f"（{'・'.join(notes)}）" if notes else ""
             # The time and the notes kept whole, the name (a long image ID) cut in its middle when the box is narrow.
-            self.image_select.add_parts(f"{local_time(e.time) if e.time is not None else '日時不明'}  ", e.name, note)
+            self.image_select.add_parts(f"{time_display.text(e.time) if e.time is not None else '日時不明'}  ", e.name, note)
             self.image_select.setItemData(self.image_select.count() - 1, self._image_tip(e), Qt.ItemDataRole.ToolTipRole)
         if book and image in book.images:
             self.image_select.setCurrentIndex(book.images.index(image))
@@ -349,7 +350,7 @@ class ViewPart:
             buttons = self._small((tr("継続"), tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
                                  (tr("消失"), tr("この画像での消失を記録"), lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
-            self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {local_time(s.image_time)}）", *extra, measure(s),
+            self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {time_display.text(s.image_time)}）", *extra, measure(s),
                        tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "",
                        "", s.recorded_by, "", ""],
                       lambda s=s: self._open_row(s, source=s),
@@ -360,7 +361,7 @@ class ViewPart:
             buttons = self._small((tr("復元"), tr("削除した{what}を復元").format(what=what), lambda a=a: self.restore_areas([a]))) if gone else \
                 self._small((tr("削除"), tr("この不可範囲を削除（中の「不可」の記録も削除）") if a.unseen else tr("この誤検出を削除（誤検出の判定を取り消し）"),
                              lambda a=a: self.remove_areas([a])))
-            self._row([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, local_time(a.updated_at), ""],
+            self._row([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, time_display.text(a.updated_at), ""],
                       lambda a=a: self._fit_area(a), style="deleted" if gone else "unseen" if a.unseen else "area", buttons=buttons, key=f"a:{a.id}")
             self._origin_tip(a.ai)
         self._end_rows()
@@ -378,7 +379,7 @@ class ViewPart:
 
     def _updated(self, o: Observation) -> str:
         """「更新」 of a row: when, and the 確認の状態 while it is not looked over (tsudo 2026-12-05)."""
-        when = local_time(o.updated_at)
+        when = time_display.text(o.updated_at)
         return f"{when}・{self.tr(o.review_state)}" if rv.unconfirmed(o) else when
 
     def _made_by(self, o: Observation) -> str:
@@ -427,7 +428,7 @@ class ViewPart:
         # 数量 as it went (30 → 22 → 31), for a group; the middle left out when it changed many times.
         shown = counts if len(counts) <= 6 else [*counts[:2], "…", *counts[-2:]]
         many = tr("・数量 {q}").format(q=" → ".join(str(n) for n in shown)) if counts else ""
-        self.flow_summary.setText(f"{local_time(flow.first)} 〜 {local_time(flow.last)}・{flow.seen} 画像で確認・移動 {km_text(flow.distance)}{many}・最新: {latest}")
+        self.flow_summary.setText(f"{time_display.text(flow.first)} 〜 {time_display.text(flow.last)}・{flow.seen} 画像で確認・移動 {km_text(flow.distance)}{many}・最新: {latest}")
         self.flow_strip.set_flow(flow)
         plan = book.plan_for(flow.kind) if book.keeps_parts() else None
         defs = plan.recorded() if plan is not None else []
@@ -443,14 +444,14 @@ class ViewPart:
             before = match_parts(seen[-2].parts, defs) if len(seen) >= 2 else {}
             self.flow_plan.set_plan(plan, front_of(path_of(flow.kind)))
             self.flow_plan.set_values(now, [d.id for d in defs if part_changed(now.get(d.id), before.get(d.id))])
-            self.flow_plan.setToolTip(tr("現在の平面図（{t} の記録。! は前の記録から変わった部品）").format(t=local_time(time_key(seen[-1]))))
+            self.flow_plan.setToolTip(tr("現在の平面図（{t} の記録。! は前の記録から変わった部品）").format(t=time_display.text(time_key(seen[-1]))))
         self.flow_plan.setVisible(bool(shown and seen))
         self.steps_table.setRowCount(0)
         self._steps = flow.steps
         for s in flow.steps:
             r = self.steps_table.rowCount()
             self.steps_table.insertRow(r)
-            cells = [local_time(s.start) if s.start == s.end else f"{local_time(s.start)} 〜 {local_time(s.end)}",
+            cells = [time_display.text(s.start) if s.start == s.end else f"{time_display.text(s.start)} 〜 {time_display.text(s.end)}",
                      tr(unseen_label(s.unseen)) if s.unseen else ((s.activity or "—") + (f" ×{s.quantity}" if s.quantity >= 2 else "")) if s.present else tr("消失"),
                      str(s.count),
                      km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
@@ -473,7 +474,7 @@ class ViewPart:
         self.merge_select.addItem(tr("統合先のモノ…"), "")
         for f in self._once("flows", book.flows):
             if f.object_id != flow.object_id:
-                self.merge_select.addItem(f"{f.name}（{f.kind}・{local_time(f.last)}）", f.object_id)
+                self.merge_select.addItem(f"{f.name}（{f.kind}・{time_display.text(f.last)}）", f.object_id)
         self._render_flow_candidates(rows)
 
     def _step_clicked(self, row: int, _col: int) -> None:
@@ -491,7 +492,7 @@ class ViewPart:
             if 0 <= row < self.steps_table.rowCount():
                 self.steps_table.selectRow(row)  # the flow was shown anew for the other image
             self._flash(o)
-            self.say(self.tr("{when} の画像へ移動。ダブルクリックでこの記録を編集").format(when=local_time(time_key(o))))
+            self.say(self.tr("{when} の画像へ移動。ダブルクリックでこの記録を編集").format(when=time_display.text(time_key(o))))
 
     def _step_double_clicked(self, row: int, _col: int) -> None:
         steps = getattr(self, "_steps", [])

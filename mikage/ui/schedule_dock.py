@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Optional
 
 from qgis.core import (
@@ -37,11 +37,12 @@ from qgis.core import (
     QgsSingleSymbolRenderer, QgsVectorLayer,
 )
 from qgis.gui import QgsMapToolExtent
-from qgis.PyQt.QtCore import QCoreApplication, QDate, QDateTime, Qt, QTime, QTimer, QVariant
+from qgis.PyQt.QtCore import QCoreApplication, QDate, Qt, QTimer, QVariant
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QStandardItem, QStandardItemModel, QTextCharFormat
+from ..core import time_display
 from ..core.image_reviews import UnusableImages
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCalendarWidget, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QAbstractItemView, QCalendarWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton, QTableView,
 )
 
@@ -53,7 +54,7 @@ from ..core.esri import EsriError
 from ..core.plan.api import plain
 from ..core.plan.api import handed_hit
 from ..core.request.api import ScheduleRepository
-from ..core.request.api import JST, jst_day
+from ..core.request.api import jst_day
 from ..core.request.api import ADOPTED, RESULT_REJECTED as REJECTED, WAITING, read_answers
 from ..core.request.api import (
     ADOPTION_ROLES, AWAITING, DECLINED, HELD_BACK, IMAGE_ARRIVED, PLANNED, STATES, UNREQUESTED, HistoryRow, RequestStoreConfig, state_of,
@@ -63,6 +64,7 @@ from ..core.request.api import FOLLOW_REDO, redo_mark, redo_text
 from ..qgis_io import map_tools
 from ..qgis_io.geometry import fit_map, multipolygon_of, polygon_of, shape_of, to_wgs84
 from ..qgis_io.request_io import load_schema
+from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock, ask_no, name_cancel, plain_label, plain_tip
 from .emphasis import emphasize
@@ -102,7 +104,7 @@ def _when(ms: Optional[float]) -> str:
     """「10:32」 (JST) of a planned time; the day too when it is not the target day's."""
     if ms is None or not math.isfinite(ms):
         return ""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M")
+    return time_display.text(ms, "%m/%d %H:%M")
 
 
 def row_state(row: HistoryRow) -> str:
@@ -610,6 +612,11 @@ class ScheduleDock(PluginDock):
                           shot.orbit_dir if shot else "", shot.look_side if shot else "", shot.off_nadir if shot else None,
                           center, _now_ms(), r.system)
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
+
     def render(self) -> None:
         self.shown = [r for r in self.rows if self._passes(r)]
         hit_count, hit_kinds = 0, set()
@@ -1114,16 +1121,15 @@ class UnrequestedDialog(QDialog):
         self.satellite = QLineEdit()
         form.addRow(self.tr("衛星"), self.satellite)
         self.timed = QCheckBox(self.tr("撮像予定"))
-        self.when = QDateTimeEdit()
-        self.when.setDisplayFormat("yyyy-MM-dd HH:mm")
         day = dock.chosen_day()
-        self.when.setDateTime(QDateTime(QDate(day.year, day.month, day.day), QTime(10, 0)))
+        # In the person's zone (日本時間・UTC, ui/time_edit.py): the day chosen, 10:00.
+        self.when = ZoneTimeEdit(time_display.ms_at(day.year, day.month, day.day, 10))
         self.when.setEnabled(False)
         self.timed.toggled.connect(self.when.setEnabled)
         timed = QHBoxLayout()
         timed.addWidget(self.timed)
         timed.addWidget(self.when, 1)
-        form.addRow(self.tr("日時（日本時間）"), timed)
+        form.addRow(self.tr("日時"), timed)
         self.note = QLineEdit()
         # Kept as the row's reason: the list shows it in 「理由」 (its own 「メモ」 column is the requests' note).
         self.note.setToolTip(self.tr("一覧の「理由」の列に出る"))
@@ -1200,9 +1206,8 @@ class UnrequestedDialog(QDialog):
             return
         planned = None
         if self.timed.isChecked():
-            dt = self.when.dateTime()
-            d, t = dt.date(), dt.time()
-            planned = datetime(d.year(), d.month(), d.day(), t.hour(), t.minute(), tzinfo=JST).timestamp() * 1000
+            ms = self.when.ms()
+            planned = float(ms - ms % 60_000)
         row = manual_unrequested(self.dock.day, self.system.currentData(), name, _now_ms(), self.rings,
                                  satellite=self.satellite.text().strip(), planned_at=planned, note=self.note.text().strip())
         self.dock.add_unrequested(row)

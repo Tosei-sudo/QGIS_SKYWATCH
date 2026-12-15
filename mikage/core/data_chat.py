@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional, Sequence
 
-from . import analysis_plan
+from . import analysis_plan, time_display
 from .analysis import KINDS, Table, fold
 # 撮像依頼の種別: 任意 and the satellites' kinds in use (`satelliteKinds`: 光学・SAR・IR), read each time told.
 from .request.api import REQUEST_KINDS
@@ -287,7 +287,8 @@ def schema_of(tables: Sequence[Table], values: Optional[dict[tuple[str, str], li
 
 def schema_text(schema: Schema) -> str:
     """The tables and their columns, as the model is told them."""
-    lines = ["表と列（SQLite。日時はすべて日本時間の文字 'YYYY-MM-DD HH:MM:SS'。日だけの列は 'YYYY-MM-DD'）"]
+    # (The tables' dates are in the person's 時刻の表示, core/analysis.py local_time.)
+    lines = [f"表と列（SQLite。日時はすべて{time_display.zone_name()}の文字 'YYYY-MM-DD HH:MM:SS'。日だけの列は 'YYYY-MM-DD'）"]
     for s in schema.shown:
         lines.append(f"■ {s.table.name} {s.title}")
         line = ""

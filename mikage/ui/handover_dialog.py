@@ -18,13 +18,13 @@ from __future__ import annotations
 import time
 from typing import Optional
 
-from qgis.PyQt.QtCore import QDateTime
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from ..core import audit, edit_stamp, errors
 from ..core.obs.api import (
     STATUSES, AlertLogRepository, Assignment, AssignmentRepository, progress_of, progress_text, same_person, with_status,
@@ -33,9 +33,9 @@ from ..core.obs.api import (
     HOUR_MS, HandoverData, handover_text, keep_memo, last_memo, open_requests, handover_write_file as write_file,
 )
 from ..core.obs.api import DONE, RecordQuery, is_stale, merged
-from ..core.time_zone import format_time
 from ..qgis_io.tasks import Cancelled, error_text, run_task
 from .list_views import column_menus
+from .time_edit import ZoneTimeEdit
 from .docks import ask_no
 from .fit import fit_text
 from .text_assist_ui import HandoverDraft
@@ -43,10 +43,10 @@ from .text_assist_ui import HandoverDraft
 DAY_MS = 86_400_000
 
 
-def _time_edit(ms: float) -> QDateTimeEdit:
-    e = QDateTimeEdit(QDateTime.fromMSecsSinceEpoch(int(ms)))
+def _time_edit(ms: float) -> ZoneTimeEdit:
+    """A time box in the person's zone (日本時間・UTC, ui/time_edit.py)."""
+    e = ZoneTimeEdit(ms)
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     return e
 
 
@@ -128,7 +128,7 @@ class HandoverDialog(QDialog):
         period.addWidget(QLabel("〜"))
         period.addWidget(self.end_edit, 1)
         self.now_button = QPushButton(self.tr("終了を今に"))
-        self.now_button.clicked.connect(lambda: self.end_edit.setDateTime(QDateTime.currentDateTime()))
+        self.now_button.clicked.connect(lambda: self.end_edit.set_ms(None))
         period.addWidget(self.now_button)
         form.addRow(self.tr("期間"), period)
         self.memo_edit = QPlainTextEdit()
@@ -214,13 +214,12 @@ class HandoverDialog(QDialog):
         items = [x for x in self.bar.items if (self.done_check.isChecked() or not x.done)
                  and (not self.mine_check.isChecked() or same_person(x.assignee, user))]
         self.shown_items = items
-        zone = self.settings.time_zone
         hours = getattr(self.bar.source, "stale_hours", 0) or 0
         now = int(time.time() * 1000)
         self.table.setRowCount(0)
         for r, x in enumerate(items):
             self.table.insertRow(r)
-            when = (lambda ms: "" if ms is None else str(format_time(ms, "%Y-%m-%d %H:%M", zone)))
+            when = (lambda ms: "" if ms is None else time_display.text(ms))
             progress = progress_of(x, records)
             # Not moving for `staleHours` (QGIS closed half way, or forgotten; tsudo 2026-12-05): said, to be taken over.
             stale = is_stale(x, progress.last, now, hours)
@@ -360,12 +359,11 @@ class HandoverDialog(QDialog):
                 self.last_label.setText(self.tr("前回の引き継ぎメモ: なし（30 日以内）"))
                 self.last_text.setPlainText("")
                 return
-            zone = self.settings.time_zone
-            when = "" if memo.written_at is None else str(format_time(memo.written_at, "%Y-%m-%d %H:%M", zone))
+            when = "" if memo.written_at is None else time_display.text(memo.written_at)
             self.last_label.setText(self.tr("前回の引き継ぎメモ（{who}・{when}）").format(who=memo.written_by or "—", when=when))
             self.last_text.setPlainText(memo.text.replace("\r\n", "\n"))
             if memo.end is not None and memo.end < time.time() * 1000:
-                self.start_edit.setDateTime(QDateTime.fromMSecsSinceEpoch(int(memo.end)))
+                self.start_edit.set_ms(memo.end)
 
         run_task(self.tr("前回の引き継ぎメモ"), lambda _t: last_memo(client, table, token, since), finished,
                  lambda m: self.last_label.setText(self.tr("前回の引き継ぎメモの取得に失敗: {m}").format(m=m)))
@@ -374,8 +372,8 @@ class HandoverDialog(QDialog):
         """Reads what goes in (in a task) and writes the memo."""
         from ..core.request.api import RequestRepository
 
-        start = self.start_edit.dateTime().toMSecsSinceEpoch()
-        end = self.end_edit.dateTime().toMSecsSinceEpoch()
+        start = self.start_edit.ms()
+        end = self.end_edit.ms()
         if end <= start:
             self._say(self.tr("期間の終わりが始まりより前"))
             if self._after_make is not None:

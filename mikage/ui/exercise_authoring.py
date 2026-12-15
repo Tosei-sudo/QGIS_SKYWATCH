@@ -47,6 +47,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core.obs.api import kind_of, RecordQuery
 from ..core.training.api import (
     answers_from_records, CHANGE, CHANGES, check, copied, DEFAULT_SCORING, Draft, DraftAnswer, EXAM, exercise_of_draft, FIND, IDENTIFY,
@@ -617,7 +618,7 @@ class ExerciseEditor(QDialog):
             a.object_id = written.object_id
         self.dirty = False
         self.setWindowTitle(self.tr("判読の練習の問題を作成 — {t}").format(t=d.title or d.id))
-        self.saved_label.setText(self.tr("保存済み（{t}）").format(t=datetime.now().strftime("%H:%M")))
+        self.saved_label.setText(self.tr("保存済み（{t}）").format(t=time_display.now_text("%H:%M")))
 
     def say(self, text: str, color: str = "#333") -> None:
         self.status.setText(f"<span style='color:{color}'>{text}</span>" if text else "")

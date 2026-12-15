@@ -16,10 +16,10 @@ from qgis.core import (
     QgsRendererCategory, QgsWkbTypes,
 )
 from qgis.gui import QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QCoreApplication, QDateTime, Qt, QTimer
+from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateTimeEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QPlainTextEdit, QPushButton, QTableView, QWidget,
 )
 
@@ -31,6 +31,7 @@ from ..core.plan.api import (
 from ..qgis_io.geometry import LOCAL_REACH, WGS84, clip_to_map, crs_name, fit_map, line_of, map_point, map_reach, polygon_of
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import memory_layer
+from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
 from .docks import PluginDock
 from .fold import Fold
@@ -236,7 +237,7 @@ class SatellitePassDock(PluginDock):
         self.mode.addItem(self.tr("期間"), "range")
         self.mode.currentIndexChanged.connect(self._mode_changed)
         form.addRow(self.tr("表示"), self.mode)
-        now = QDateTime.currentDateTime()
+        now = _now_ms()
         self.at = self._time_edit(now)
         now_button = QPushButton(self.tr("今"))
         now_button.setToolTip(self.tr("現在時刻に設定"))
@@ -250,7 +251,7 @@ class SatellitePassDock(PluginDock):
         at_row.setContentsMargins(0, 0, 0, 0)
         form.addRow(self.at_label, self.at_row)
         self.start = self._time_edit(now)
-        self.end = self._time_edit(now.addDays(1))
+        self.end = self._time_edit(now + 86_400_000)
         self.start_label = QLabel(self.tr("開始"))
         self.end_label = QLabel(self.tr("終了"))
         form.addRow(self.start_label, self.start)
@@ -340,9 +341,9 @@ class SatellitePassDock(PluginDock):
         self._mode_changed()
         self._update_buttons()
 
-    def _time_edit(self, value: QDateTime) -> QDateTimeEdit:
-        edit = QDateTimeEdit(value)
-        edit.setDisplayFormat("yyyy-MM-dd HH:mm")
+    def _time_edit(self, ms: float) -> ZoneTimeEdit:
+        """A time box in the person's zone (日本時間・UTC, ui/time_edit.py)."""
+        edit = ZoneTimeEdit(ms)
         edit.setCalendarPopup(True)
         edit.dateTimeChanged.connect(self.schedule)
         return edit
@@ -453,7 +454,7 @@ class SatellitePassDock(PluginDock):
             self.timer.start()
 
     def set_now(self) -> None:
-        self.at.setDateTime(QDateTime.fromMSecsSinceEpoch(int(_now_ms())))
+        self.at.set_ms(_now_ms())
         self.schedule()
 
     def set_live(self, on: bool) -> None:
@@ -468,7 +469,7 @@ class SatellitePassDock(PluginDock):
 
     def _tick(self) -> None:
         self.at.blockSignals(True)
-        self.at.setDateTime(QDateTime.fromMSecsSinceEpoch(int(_now_ms())))
+        self.at.set_ms(_now_ms())
         self.at.blockSignals(False)
         self.draw()
 
@@ -476,11 +477,11 @@ class SatellitePassDock(PluginDock):
         """Shows the satellites at a moment (ms), or over a period."""
         if at is not None:
             self.mode.setCurrentIndex(self.mode.findData("at"))
-            self.at.setDateTime(QDateTime.fromMSecsSinceEpoch(int(at)))
+            self.at.set_ms(at)
         else:
             self.mode.setCurrentIndex(self.mode.findData("range"))
-            self.start.setDateTime(QDateTime.fromMSecsSinceEpoch(int(start)))
-            self.end.setDateTime(QDateTime.fromMSecsSinceEpoch(int(end)))
+            self.start.set_ms(start)
+            self.end.set_ms(end)
         self.draw()
 
     def choose(self, names: list) -> None:
@@ -493,11 +494,11 @@ class SatellitePassDock(PluginDock):
     def period(self) -> dict | str:
         """The period to draw (ms), with a note when it was shortened; a problem when it cannot be read."""
         if self.mode.currentData() == "at":
-            at = self.at.dateTime().toMSecsSinceEpoch()
+            at = self.at.ms()
             minutes = self.window.currentData() or 15
             return {"start": at - minutes * 60000, "end": at + minutes * 60000, "note": "", "at": at}
-        start = self.start.dateTime().toMSecsSinceEpoch()
-        end = self.end.dateTime().toMSecsSinceEpoch()
+        start = self.start.ms()
+        end = self.end.ms()
         if end <= start:
             return self.tr("終了は開始より後で指定")
         note = ""
@@ -510,6 +511,12 @@ class SatellitePassDock(PluginDock):
         if self.task is not None:
             task, self.task = self.task, None
             task.cancel()
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the tracks' times (worked out again) drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        if self.tracks:
+            self.draw()
 
     def draw(self) -> None:
         """Works out the chosen satellites' tracks in a task, then draws them."""

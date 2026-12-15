@@ -1544,6 +1544,12 @@ class SightDock(PluginDock):
         self.task = task
         self.run_button.setEnabled(False)
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the passes listed drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        if self.result is not None:
+            self._list()
+
     def _list(self) -> None:
         """The passes in the window in the list and on the chart; how many there were in the status."""
         self.model.removeRows(0, self.model.rowCount())

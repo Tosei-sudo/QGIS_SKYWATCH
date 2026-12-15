@@ -13,7 +13,7 @@ from typing import Optional
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig
 
-from ..core import edit_stamp, edition, sign_in
+from ..core import edit_stamp, edition, sign_in, time_display
 from . import training_io
 from . import qsettings
 from .qsettings import pref, set_pref
@@ -177,6 +177,27 @@ def set_recorder(name: str) -> None:
     """
     name = name.strip()
     set_pref("recorder", "" if name == default_recorder().strip() else name)
+
+
+def time_zone_choice() -> str:
+    """
+    時刻の表示 (tsudo 2026-12-15): `jst` (日本時間, the default) or `utc`, kept per person on this PC
+    (core/time_display.py).
+    """
+    return "utc" if pref("timeDisplay") == "utc" else "jst"
+
+
+def use_time_zone_choice() -> None:
+    """The screens show and read times in the person's zone (as the plugin starts)."""
+    time_display.choose(time_zone_choice())
+
+
+def set_time_zone_choice(name: str) -> None:
+    """Keeps the person's zone and shows every screen in it (the time boxes at once: ui/time_edit.py)."""
+    if name not in (n for n, _ in time_display.CHOICES):
+        raise ValueError(name)
+    set_pref("timeDisplay", name)
+    time_display.choose(name)
 
 
 def auth_user_name(authcfg: Optional[str]) -> str:

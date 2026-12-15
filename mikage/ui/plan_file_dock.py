@@ -667,6 +667,11 @@ class PlanFileDock(PluginDock):
 
     # --- The table ------------------------------------------------------------------------------
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
+
     def render(self) -> None:
         self._rendering = True
         self.model.clear()
