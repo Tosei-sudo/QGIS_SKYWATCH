@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
-from ..qgis_io import complex_sar, fast_draw, local_copy_io, overviews_io, raster_speed
+from ..qgis_io import complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, raster_speed
 from ..qgis_io.preload import LOG_TAG
 from .base import Feature, disconnect, tr
 
@@ -38,6 +38,7 @@ class Rendering(Feature):
         # 地図の描画を速くする設定 (`rasterSpeed`): GDAL's as the file says, QGIS's options once QGIS has started too.
         context.configChanged.connect(self._raster_speed_changed)
         # MIKAGE の速い描画（試作） and 拡大時の補間 (Lagrange): as each person chose in 「地図の描画速度」.
+        lagrange.set_threshold(raster_speed.last_options().zoom_in_from)  # (the settings file's, as last read)
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
@@ -59,6 +60,9 @@ class Rendering(Feature):
         options = self.context.config.raster_speed
         raster_speed.remember_options(options)
         raster_speed.apply_gdal(options)
+        if lagrange.set_threshold(options.zoom_in_from) and lagrange.method() != lagrange.NEAREST:
+            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification)
+                canvas.refreshAllLayers()
         self._raster_read = True
         self._tune_qgis()
 

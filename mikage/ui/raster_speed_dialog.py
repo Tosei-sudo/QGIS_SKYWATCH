@@ -89,11 +89,7 @@ class RasterSpeedDialog(QDialog):
         row.addWidget(self.zoom)
         row.addStretch(1)
         layout.addLayout(row)
-        self.zoom_note = QLabel(tr(
-            "画像を {t} 倍以上に拡大したとき（画像の 1 画素が画面の {t} 画素以上）、画素の四角を Lagrange 補間でなめらかに描画。"
-            "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は最近傍（これまでどおり。そのほうが描画が軽い）。"
-            "4 点が標準、6 点は輪郭がよりくっきり（明暗の境に細い縁が少し出る）。"
-            "最近傍は画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}"))
+        self.zoom_note = QLabel(self._zoom_text())
         self.zoom_note.setWordWrap(True)
         layout.addWidget(self.zoom_note)
         layout.addWidget(QLabel(tr("手動で見直す設定（プラグインから変更不可のもの）")))
@@ -133,9 +129,18 @@ class RasterSpeedDialog(QDialog):
         self.fast.setChecked(fast_draw.on())
         self.fast.blockSignals(False)
         self.fast_note.setText(self._fast_text())
+        self.zoom_note.setText(self._zoom_text())
         self.zoom.blockSignals(True)
         self.zoom.setCurrentIndex(max(0, self.zoom.findData(lagrange.method())))
         self.zoom.blockSignals(False)
+
+    @staticmethod
+    def _zoom_text() -> str:
+        return tr(
+            "画像を {t} 倍以上に拡大したとき（画像の 1 画素が画面の {t} 画素以上）、画素の四角を Lagrange 補間でなめらかに描画。"
+            "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は最近傍（これまでどおり。倍率は設定ファイルの rasterSpeed.zoomInFrom）。"
+            "4 点が標準、6 点は輪郭がよりくっきり（明暗の境に細い縁が少し出る）。"
+            "最近傍は画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}")
 
     def _fast_text(self) -> str:
         text = tr(

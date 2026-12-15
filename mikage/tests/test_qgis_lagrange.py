@@ -136,7 +136,8 @@ def test_zoomed_out_and_about_one_to_one_it_is_nearest(tmp_path):
     rng = np.random.default_rng(1)
     layer = tif(tmp_path / "rgb.tif", rng.integers(0, 256, (3, 120, 160)))
     expected = {}
-    zooms = [0.5, 1.0, 1.3, 2.0, 3.0, lagrange.THRESHOLD * 0.99]
+    lagrange.set_threshold(4)  # (rasterSpeed.zoomInFrom; 1.5 by default)
+    zooms = [0.5, 1.0, 1.3, 2.0, 3.0, 4 * 0.99]
     for z in zooms:
         half = 50 / z
         expected[z] = draw(layer, QgsRectangle(80.3 - half, 40.2 - half, 80.3 + half, 40.2 + half), (100, 100))
@@ -242,9 +243,13 @@ def test_when_it_interpolates(tmp_path):
     p = layer.dataProvider()
     lagrange.set_method(lagrange.LAGRANGE4)
     assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 20, 10) is None  # 1:1
-    assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 29, 15) is None  # ×1.45
-    assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 60, 30) is None  # ×3: under THRESHOLD
+    assert lagrange.THRESHOLD == 1.5
+    assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 29, 15) is None  # ×1.45: under THRESHOLD
+    assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 30, 15) is not None  # ×1.5
+    lagrange.set_threshold(4)  # (rasterSpeed.zoomInFrom)
+    assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 60, 30) is None  # ×3
     assert lagrange.zoomed(p, QgsRectangle(500, 270, 560, 300), 80, 40) is not None  # ×4
+    assert "（4 倍から）" in lagrange.shown()
     z = lagrange.zoomed(p, QgsRectangle(510.4, 280.1, 530.4, 290.1), 40, 20)  # ×6
     assert z is not None
     # The image's own pixels: a window on its grid, the 4 点 around each map pixel (and no more than the image).

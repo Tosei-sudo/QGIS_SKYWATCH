@@ -26,9 +26,25 @@ def test_the_settings_file():
     config, found = parse_config({"rasterSpeed": {"gdalCacheMB": 512}})
     assert config.raster_speed.gdal_cache_mb == 512 and found == []
     assert parse_config({})[0].raster_speed == DEFAULT_RASTER_SPEED
-    for options in (DEFAULT_RASTER_SPEED, RasterSpeedOptions(False), RasterSpeedOptions(True, 3, None, False)):
+    for options in (DEFAULT_RASTER_SPEED, RasterSpeedOptions(False), RasterSpeedOptions(True, 3, None, False),
+                    RasterSpeedOptions(zoom_in_from=4.0)):
         assert RasterSpeedOptions.from_json(options.to_json()) == options
     assert RasterSpeedOptions.from_json("garbage") == DEFAULT_RASTER_SPEED
+
+
+def test_zoomed_in_interpolation_from_the_settings_file():
+    """拡大時の補間 from `zoomInFrom` on (1.5 by default; tsudo 2026-12-15), whatever `enabled` is."""
+    problems = []
+    assert DEFAULT_RASTER_SPEED.zoom_in_from == 1.5
+    assert raster_speed_of({"zoomInFrom": 4}, problems).zoom_in_from == 4.0
+    assert raster_speed_of({"zoomInFrom": "2.5", "enabled": False}, problems).zoom_in_from == 2.5
+    assert raster_speed_of({"zoomInFrom": 1}, problems).zoom_in_from == 1.0
+    assert problems == []
+    for bad in (0.5, "big", True, None):
+        found = []
+        assert raster_speed_of({"zoomInFrom": bad}, found).zoom_in_from == 1.5
+        assert found and found[0].startswith("rasterSpeed.zoomInFrom"), bad
+    assert parse_config({"rasterSpeed": {"zoomInFrom": 3}})[0].raster_speed.zoom_in_from == 3.0
 
 
 def test_gdal_threads_are_the_cores_less_one():

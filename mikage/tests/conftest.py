@@ -230,6 +230,7 @@ def nearest_zoomed_in(monkeypatch):
         return
     monkeypatch.setattr(lagrange, "_method", lagrange.NEAREST)
     monkeypatch.setattr(lagrange, "DEFAULT", lagrange.NEAREST)
+    monkeypatch.setattr(lagrange, "THRESHOLD", lagrange.THRESHOLD)  # (a settings file's rasterSpeed.zoomInFrom)
 
 
 @pytest.fixture(autouse=True)

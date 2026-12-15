@@ -16,15 +16,16 @@ size over the area asked, not on the image's grid: the image came out up to
 half an image pixel off (5 screen pixels at ×10), moving as the map moved.
 
 When: only zoomed in at least THRESHOLD (an image pixel at least that many
-map pixels); zoomed out and less zoomed in the image is drawn as before
-(nearest, from its overviews). tsudo wanted Lagrange as the default if it
-draws no slower than nearest. Measured on 2026-12-15 (scripts/
-lagrange_bench.py, 1700 × 1073 map, 8000² image, 4 cores): from ×4 on it is
-as fast or faster in every way of drawing (QGIS's colouring of a 16-bit
-image: 67 → 25 ms, as it colours only the image's pixels); from ×1.5 to ×3
-the interpolation (12–20 ms in NumPy) costs more than colouring the map's
-pixels where that is light (8-bit images, 速い描画, 画像補正: 5–15 ms more),
-and the blocks are small there.
+map pixels; the settings file's `rasterSpeed.zoomInFrom`, 1.5 by default:
+tsudo, 2026-12-15, 「閾値はコンフィグで変えられる？ デフォは1.5でいいかな」);
+zoomed out and less zoomed in the image is drawn as before (nearest, from
+its overviews). Measured on 2026-12-15 (scripts/lagrange_bench.py, 1700 ×
+1073 map, 8000² image, 4 cores): from ×4 on it is as fast or faster in
+every way of drawing (QGIS's colouring of a 16-bit image: 67 → 25 ms, as it
+colours only the image's pixels); from ×1.5 to ×3 the interpolation (12–20
+ms in NumPy) costs more than colouring the map's pixels where that is light
+(8-bit images, 速い描画, 画像補正: 5–15 ms more). tsudo chose ×1.5 with
+those numbers.
 """
 from __future__ import annotations
 
@@ -37,13 +38,13 @@ from qgis.core import QgsRasterInterface, QgsRectangle
 
 from ..core import lagrange as math
 from ..core.lagrange import LAGRANGE4, LAGRANGE6, METHODS, NEAREST, TAPS
+from ..core.raster_speed import ZOOM_IN_FROM
 from . import qsettings
 
 KEY = "rasterSpeed/zoomIn"
-#: No slower than nearest from THRESHOLD on (measured, above).
 DEFAULT = LAGRANGE4
-#: Interpolated from an image pixel of this many map pixels on (both ways).
-THRESHOLD = 4.0
+#: Interpolated from an image pixel of this many map pixels on (both ways): `rasterSpeed.zoomInFrom` (set_threshold).
+THRESHOLD = ZOOM_IN_FROM
 LABELS = {
     NEAREST: "最近傍（画素のまま）",
     LAGRANGE4: "Lagrange 4 点（3 次）",
@@ -80,9 +81,19 @@ def forget() -> None:
         _method = None
 
 
+def set_threshold(value: float) -> bool:
+    """Interpolate from `value` (≥ 1) on, as the settings file says; whether it changed."""
+    global THRESHOLD
+    value = max(1.0, float(value))
+    changed = value != THRESHOLD
+    THRESHOLD = value
+    return changed
+
+
 def shown() -> str:
     """The choice in a few words (the settings dialog, the log)."""
-    return "拡大時の補間 " + LABELS[method()]
+    chosen = method()
+    return "拡大時の補間 " + LABELS[chosen] + ("" if chosen == NEAREST else f"（{THRESHOLD:g} 倍から）")
 
 
 def taps(chosen: Optional[str] = None) -> int:
