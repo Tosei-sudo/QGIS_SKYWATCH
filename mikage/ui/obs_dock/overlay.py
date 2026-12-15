@@ -9,7 +9,7 @@ from typing import Optional
 
 from ...core import time_display
 from ...core.obs.api import (
-    area_label, box_ring, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
+    area_label, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
     unseen_label, path_of, quantity_mark,
 )
 from ...qgis_io.prefs import observations as obs_prefs
@@ -30,7 +30,7 @@ class OverlayPart:
         s = self._base_scene()
         live = self._live_scene()
         s.marks.extend(live.marks)
-        for name in ("pending", "area_pending", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
+        for name in ("pending", "area_pending", "area_corners", "area_closes", "first", "placed", "cursor", "rubber_outline", "rubber_label"):
             setattr(s, name, getattr(live, name))
         return s
 
@@ -144,11 +144,13 @@ class OverlayPart:
         if self.area_mode:
             if self.area_ring:
                 s.area_pending = self.area_ring
-            elif self.area_corner and self.cursor:
-                (x1, y1), (x2, y2) = self.area_corner, self.cursor
-                s.area_pending = box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)])
-            elif self.area_corner:
-                s.pending = self.area_corner
+                s.area_corners = list(self.area_points)
+            elif self.area_points:
+                # A polygon being drawn: its corners and the shape up to the pointer (closed back to the first).
+                shape = [*self.area_points, *([self.cursor] if self.cursor else [])]
+                s.area_pending = shape if len(shape) >= 2 else None
+                s.area_corners = list(self.area_points)
+                s.area_closes = len(self.area_points) >= 3
         if self.rear:
             s.first = self.rear
             s.placed = list(self.placed)

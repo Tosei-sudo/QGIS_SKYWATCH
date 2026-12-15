@@ -5,10 +5,27 @@ on the dock's widgets and state.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
-from ...core.obs.api import box_ring, side_points, get_distance, heading_text, km_text, UNSEEN
+from ...core.obs.api import box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
+from ...core.shapes import crosses_itself
 from ..obs_overlay import Mark
+
+#: How near (px) a click on the first corner of a polygon being drawn closes it.
+CLOSE_REACH = 10.0
+#: How near (px) a click on the last corner is that corner again (a pen's double tap: closes it).
+SAME_REACH = 3.0
+
+
+def area_size_text(m2: float) -> str:
+    """`約 2.4 km²`, `約 72 km²`, `約 3,500 m²`."""
+    km2 = m2 / 1e6
+    if km2 >= 10:
+        return f"約 {km2:,.0f} km²"
+    if km2 >= 1:
+        return f"約 {km2:.1f} km²"
+    return f"約 {m2:,.0f} m²"
 
 
 class MapInputPart:
@@ -22,13 +39,7 @@ class MapInputPart:
             # One's 担当 on another image not closed (tsudo 2026-12-05): asked before anything is clicked here.
             return
         if self.area_mode:
-            if self.area_corner is None or self.area_ring is not None:
-                self.area_corner = (lon, lat)
-                self.area_ring = None
-                self.say(self.tr("対角をクリック（Esc で取消）"))
-            else:
-                (x1, y1), (x2, y2) = self.area_corner, (lon, lat)
-                self._set_area_ring(box_ring([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]))
+            self._area_corner_clicked(lon, lat)
             self.draw()
             return
         if not self.active:
@@ -158,7 +169,7 @@ class MapInputPart:
         self.draw()
 
     def map_hovered(self, lon: float, lat: float) -> None:
-        if self.rear is not None or (self.area_mode and self.area_corner is not None and self.area_ring is None) or (
+        if self.rear is not None or (self.area_mode and self.area_points and self.area_ring is None) or (
                 self.many.mode and self.active and not self.area_mode):
             self.cursor = (lon, lat)
             self.draw_live()
@@ -203,24 +214,100 @@ class MapInputPart:
 
     def _set_area_ring(self, ring: list) -> None:
         self.area_ring = ring
-        self.area_corner = None
         self._render_area_range()
         self.area_reason.setFocus()
 
     def _area_view(self) -> None:
+        self.area_points = []
         self._set_area_ring(box_ring(self._view_box()))
         self.draw()
 
     def _area_image(self) -> None:
         image = self.book.current if self.book else None
         if image is not None and image.box:
+            self.area_points = []
             self._set_area_ring(box_ring(image.box))
             self.draw()
+
+    # ---- 不可範囲 drawn as a polygon (tsudo 2026-12-15: 「矩形だけど、あれポリゴンで入れたい」, 「多角形だけ」) ----
+
+    def _area_corner_clicked(self, lon: float, lat: float) -> None:
+        """A click while drawing a polygon: a corner, or the polygon closed (on its first corner, or the last one again)."""
+        if self.area_ring is not None:
+            # A shape made (drawn, the view, the image): a click starts another.
+            self.area_ring = None
+            self.area_points = []
+        points = self.area_points
+        if len(points) >= 3 and self._near_on_screen(points[0], lon, lat, CLOSE_REACH):
+            self.area_close()
+            return
+        if points and self._near_on_screen(points[-1], lon, lat, SAME_REACH):
+            # The last corner again (a pen's double tap): it closes the polygon once it has three.
+            if len(points) >= 3:
+                self.area_close()
+            return
+        points.append((lon, lat))
+        self.cursor = (lon, lat)
+        self._render_area_range()
+        if len(points) >= 3:
+            self.say(self.tr("次の頂点をクリック。ダブルクリック・右クリック・最初の頂点で閉じる（Enter で閉じて記録、Backspace で 1 点戻す）"))
+        else:
+            self.say(self.tr("次の頂点をクリック（Backspace で 1 点戻す、Esc で取消）"))
+
+    def _near_on_screen(self, place: tuple, lon: float, lat: float, reach: float) -> bool:
+        """Whether two places are within `reach` pixels of each other on the map."""
+        a, b = self.overlay.to_pixel(place[0], place[1]), self.overlay.to_pixel(lon, lat)
+        return math.hypot(a.x() - b.x(), a.y() - b.y()) <= reach
+
+    def area_close(self) -> bool:
+        """
+        The polygon being drawn closed (a double or right click, a click on its first corner, Enter): its outline is
+        the 不可範囲's once it has three corners and does not cross itself. Whether there was one being drawn.
+        """
+        if not self.area_mode or self.area_ring is not None or not self.area_points:
+            return False
+        points = self.area_points
+        if len(points) < 3:
+            self.say(self.tr("閉じるには頂点 3 つ以上"))
+            return True
+        ring = [[x, y] for x, y in points] + [[points[0][0], points[0][1]]]
+        if crosses_itself(ring):
+            self.say(self.tr("線が交差（Backspace で頂点を戻して描き直し）"))
+            self.draw()
+            return True
+        self._set_area_ring(ring)
+        self.say(self.tr("範囲を確定（頂点 {n}）。Enter で記録").format(n=len(points)))
+        self.draw()
+        return True
+
+    def area_undo(self) -> bool:
+        """Backspace while making a 不可範囲: the last corner taken back (a polygon closed opens again); whether there was one."""
+        if not self.area_mode:
+            return False
+        if self.area_points:
+            self.area_ring = None
+            self.area_points.pop()
+            self._render_area_range()
+            if self.area_points:
+                self.say(self.tr("頂点を 1 つ取り消し（残り {n}）").format(n=len(self.area_points)))
+            else:
+                self.say(self._area_hint())
+            self.draw()
+            return True
+        return False
 
     def _render_area_range(self) -> None:
         ring = self.area_ring
         if not ring:
-            self.area_range.setText(self.tr("範囲: 未指定（地図で 2 点クリック）"))
+            if self.area_points:
+                text = self.tr("範囲: 描画中（頂点 {n}）").format(n=len(self.area_points))
+            else:
+                text = self.tr("範囲: 未指定（地図のクリックで頂点）")
+            self.area_range.setText(text)
+            return
+        if not is_box(ring):
+            corners = len(ring) - (1 if list(ring[0]) == list(ring[-1]) else 0)
+            self.area_range.setText(self.tr("範囲: 多角形・頂点 {n}・{a}").format(n=corners, a=area_size_text(ring_km2(ring) * 1e6)))
             return
         lons = [p[0] for p in ring]
         lats = [p[1] for p in ring]
@@ -229,8 +316,13 @@ class MapInputPart:
         self.area_range.setText(self.tr("範囲: {w} × {h}").format(w=km_text(get_distance([w, mid], [e, mid])), h=km_text(get_distance([w, s], [w, n]))))
 
     def _submit_area(self) -> None:
+        if not self.area_ring and self.area_points:
+            # A polygon being drawn: Enter closes it and records it.
+            self.area_close()
+            if not self.area_ring:
+                return
         if not self.area_ring:
-            self.say(self.tr("範囲を指定（地図で 2 点クリック、または「表示範囲」「画像の範囲」）"))
+            self.say(self.tr("範囲を指定（地図のクリックで頂点、または「表示範囲」「画像の範囲」）"))
             return
         if not self.owns(self.book.current, self._submit_area):
             return

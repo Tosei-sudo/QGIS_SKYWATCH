@@ -95,6 +95,9 @@ class Scene:
     pending: Optional[tuple] = None
     #: The 不可範囲 being made (grey and hatched as it will be).
     area_pending: Optional[list] = None
+    #: The corners clicked of the 不可範囲 drawn as a polygon (dots), and whether a click on the first closes it (drawn larger).
+    area_corners: list[tuple] = field(default_factory=list)
+    area_closes: bool = False
     #: The first point clicked while measuring (the rear), the pointer, and the line's label.
     first: Optional[tuple] = None
     cursor: Optional[tuple] = None
@@ -228,6 +231,11 @@ class ScenePainter:
             self._area(painter, ring, label, UNSEEN_COLOR, QColor(107, 114, 128, 40), hatched=True)
         if s.area_pending:
             self._area(painter, s.area_pending, "", UNSEEN_COLOR, QColor(107, 114, 128, 40), hatched=True)
+        for i, corner in enumerate(s.area_corners):
+            painter.setPen(QPen(QColor(UNSEEN_COLOR), 2 * k))
+            painter.setBrush(QBrush(QColor("white")))
+            r = (6 if i == 0 and s.area_closes else 4) * k
+            painter.drawEllipse(self.to_pixel(corner[0], corner[1]), r, r)
         for track in [] if hidden else [s.track, *s.tracks]:
             if len(track) < 2:
                 continue
@@ -587,7 +595,7 @@ class ObservationOverlay(QgsMapCanvasItem):
     def _picture(self, ratio: float) -> tuple[Optional[QImage], list]:
         """The records' part painted on a picture the size of the canvas (None when there is nothing to paint)."""
         s = self.scene_
-        if not (s.marks or s.areas or s.unseen_areas or s.track or s.tracks or s.pending or s.area_pending or s.first):
+        if not (s.marks or s.areas or s.unseen_areas or s.track or s.tracks or s.pending or s.area_pending or s.area_corners or s.first):
             self._painter.painted = []
             return None, []
         rect = self.boundingRect()

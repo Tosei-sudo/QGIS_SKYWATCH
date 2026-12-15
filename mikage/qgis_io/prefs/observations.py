@@ -146,3 +146,4 @@ def set_form_backup(value: Optional[dict]) -> None:
     import json
 
     set_pref("observations/formBackup", json.dumps(value, ensure_ascii=False) if value else "")
+

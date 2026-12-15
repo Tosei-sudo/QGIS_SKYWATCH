@@ -168,10 +168,18 @@ def test_what_saves_goes_before_the_reads_waiting(bare):
     assert wait_for(lambda: ran == ["保存 1", "保存 2", "読み 1", "読み 2"])
 
 
+def _box_corners(dock):
+    """A 不可範囲 drawn as a polygon over 139.69–139.72, 35.59–35.62 (not closed: Enter closes it)."""
+    from qgis.core import QgsRectangle
+
+    dock.canvas.setExtent(QgsRectangle(139.6, 35.5, 139.8, 35.7))
+    for lon, lat in ((139.69, 35.59), (139.72, 35.59), (139.72, 35.62), (139.69, 35.62)):
+        dock.map_clicked(lon, lat, None)
+
+
 def _area(dock, note):
     dock.set_area_mode(True)
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_clicked(139.72, 35.62, None)
+    _box_corners(dock)
     dock.area_note.setText(note)
     dock._submit_area()
 
@@ -254,8 +262,7 @@ def test_the_things_in_a_unseen_area_are_unseen_at_once(bare):
     assert wait_for(lambda: dock.book.current.id == "IMG2" and not dock._running and not dock._queue)
     fake.hold.clear()
     dock.set_area_mode(True)
-    dock.map_clicked(139.69, 35.59, None)
-    dock.map_clicked(139.72, 35.62, None)
+    _box_corners(dock)
     dock._submit_area()
     # The area and the thing inside it (あおば) 不可 now, 送信中, while the server has not answered; しらせ (outside) not.
     [o] = [o for o in dock.book.here() if o.unseen]

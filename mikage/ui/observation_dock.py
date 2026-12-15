@@ -174,7 +174,9 @@ class ObservationDock(
         #: What 「地図で測る」 measured for the open form (drawn until it closes).
         self.form_measure = None
         self.cursor: Optional[tuple] = None
-        self.area_corner: Optional[tuple] = None
+        #: The corners of the 不可範囲 clicked so far, drawn as a polygon (tsudo 2026-12-15; the box by two corners went).
+        self.area_points: list[tuple] = []
+        #: The 不可範囲 made: its outline (closed), once drawn, or taken from the view or the image.
         self.area_ring: Optional[list] = None
         self.dragging: Optional[tuple] = None
         self._shown: Optional[dict[str, bool]] = None
@@ -210,7 +212,8 @@ class ObservationDock(
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
                                     lambda: self.active and not self.area_mode and not self.rear and not self.measuring, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
-                                    stamping=lambda: self.many.stamping, undo=self.many.undo, stepped=self.many.step)
+                                    stamping=lambda: self.many.stamping, undo=lambda: self.area_undo() or self.many.undo(),
+                                    stepped=self.many.step, closing=self.area_close)
         self.tool.deactivated.connect(self._tool_gone)
         # 「一覧は地図の表示範囲の記録だけ」 (obs_dock/in_view.py): the list follows the map once it is still.
         self._view_timer = QTimer(self)
@@ -464,7 +467,8 @@ class ObservationDock(
         self.points_select.currentIndexChanged.connect(lambda _i: self.set_points(self.points_select.currentData()))
         # 不可範囲 (tsudo 2026-11-19): a part of the image under cloud, haze…; the things there are 「不可」, not 消失.
         # (確認範囲 went on 2026-12-05: an image whose 担当 is 完了 was looked over as a whole.)
-        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n中の前後の画像の対象物は「不可」として記録。消失にはしない"),
+        self.unseen_area_button = self._button(tr("不可範囲"), tr("雲などで判読不可の範囲を記録（K）\n地図のクリックで頂点、ダブルクリック・右クリック・最初の頂点で閉じる\n"
+                                                                 "中の前後の画像の対象物は「不可」として記録。消失にはしない"),
                                                self.set_area_mode, checkable=True)
         # Many alike things (ui/obs_many.py): put down as the 見本, under 「連続記録 ▾」 (its menu takes the mode off, as Esc does).
         self.many_button = MenuToolButton()
@@ -522,6 +526,7 @@ class ObservationDock(
         self.area_form = QGroupBox(tr("不可範囲（雲など）"))
         f = QFormLayout(self.area_form)
         self.area_range = QLabel()
+        self.area_range.setWordWrap(True)
         f.addRow(self.area_range)
         actions = QHBoxLayout()
         actions.addWidget(self._button(tr("表示範囲"), tr("地図の表示範囲を範囲に"), self._area_view))
@@ -1108,7 +1113,8 @@ class ObservationDock(
         key(self, "ObsMarks", "観測記録（ドック内）: 地図の印の表示・非表示", "H", self.toggle_marks)
         key(self, "ObsStamp", "観測記録（ドック内）: 連続（見本で続けて記録）", "S", lambda: self.stamp_button.setChecked(not self.stamp_button.isChecked()))
         key(self, "ObsRow", "観測記録（ドック内）: 並べる（見本を列・格子に）", "G", lambda: self.row_button.setChecked(not self.row_button.isChecked()))
-        key(self, "ObsUndoMany", "観測記録（ドック内）: 連続・並べるの 1 つ取り消し", "Backspace", lambda: self.many.undo() if self.many.mode else None)
+        key(self, "ObsUndoMany", "観測記録（ドック内）: 連続・並べるの 1 つ取り消し、不可範囲の頂点の 1 点戻し", "Backspace",
+            lambda: self.area_undo() if self.area_mode else self.many.undo() if self.many.mode else None)
         key(self, "ObsRowMore", "観測記録（ドック内）: 並べる数を 1 つ増やす", "+", lambda: self.many.step(1))
         key(self, "ObsRowFewer", "観測記録（ドック内）: 並べる数を 1 つ減らす", "-", lambda: self.many.step(-1))
         for n in range(1, 10):

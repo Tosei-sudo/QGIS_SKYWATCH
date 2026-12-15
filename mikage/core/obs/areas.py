@@ -15,6 +15,7 @@ layer that are neither (確認範囲 made before) are not read.
 """
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -122,6 +123,25 @@ def box_ring(box) -> list[list[float]]:
     """The closed outline of a longitude / latitude box [west, south, east, north]."""
     w, s, e, n = box
     return [[w, s], [e, s], [e, n], [w, n], [w, s]]
+
+
+def is_box(ring) -> bool:
+    """Whether an outline is a longitude / latitude box (box_ring's: two corners, 「表示範囲」, 「画像の範囲」)."""
+    corners = [tuple(p[:2]) for p in ring]
+    if len(corners) > 1 and corners[0] == corners[-1]:
+        corners.pop()
+    return len(corners) == 4 and len({x for x, _ in corners}) == 2 and len({y for _, y in corners}) == 2
+
+
+def ring_km2(ring) -> float:
+    """Roughly how large an outline is (km²): on a plane, the longitudes scaled by its latitude's cosine."""
+    corners = [(p[0], p[1]) for p in ring]
+    if len(corners) < 3:
+        return 0.0
+    lat0 = sum(y for _, y in corners) / len(corners)
+    kx, ky = 111.32 * math.cos(math.radians(lat0)), 110.57
+    xy = [(x * kx, y * ky) for x, y in corners]
+    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(xy, xy[1:] + xy[:1]))) / 2
 
 
 def area_contains(area: ObsArea, lon: float, lat: float) -> bool:

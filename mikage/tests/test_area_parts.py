@@ -42,3 +42,20 @@ def test_one_ring_or_several():
     assert as_rings(ring) == [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]
     assert as_rings([ring, [[5, 5], [6, 5]]]) == as_rings(ring)
     assert as_rings(None) == [] and as_rings([]) == []
+
+
+def test_an_outline_crossing_itself_is_told():
+    """A 不可範囲 drawn as a polygon (2026-12-15) is refused when its outline crosses itself."""
+    from mikage.core.shapes import crosses_itself
+
+    square = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
+    assert not crosses_itself(square) and not crosses_itself(square[:-1])
+    # A figure of eight, either closed or not.
+    assert crosses_itself([[0, 0], [1, 0], [0, 1], [1, 1], [0, 0]]) and crosses_itself([[0, 0], [1, 0], [0, 1], [1, 1]])
+    # Concave (an L): fine.
+    assert not crosses_itself([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]])
+    # An edge going back over the one before it, a corner touching another edge.
+    assert crosses_itself([[0, 0], [2, 0], [1, 0], [1, 1]])
+    assert crosses_itself([[0, 0], [2, 0], [2, 2], [1, 0], [0, 2]])
+    # Fewer than four corners never cross.
+    assert not crosses_itself([[0, 0], [1, 0], [0, 1]])

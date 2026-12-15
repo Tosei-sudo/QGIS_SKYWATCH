@@ -249,7 +249,7 @@ class ModesPart:
         self.measuring = 0
 
     def set_area_mode(self, on: bool) -> None:
-        """Turns 「不可範囲」 on (two corners on the map, the view or the image, then why: 雲・霞…) or off."""
+        """Turns 「不可範囲」 on (a polygon drawn on the map, the view or the image, then why: 雲・霞…) or off."""
         if on and (self.book is None or self.book.current is None):
             self.say(NO_IMAGE)
             on = False
@@ -265,7 +265,7 @@ class ModesPart:
             self.unseen_area_button.blockSignals(False)
         self.area_mode = on
         self.area_ring = None
-        self.area_corner = None
+        self.area_points = []
         self.area_form.setVisible(on)
         self._use_tool(on or self.active)
         if on:
@@ -291,9 +291,10 @@ class ModesPart:
             self.dragging = None
             self.draw()
         elif self.area_mode:
-            # A corner clicked: that goes first; then the mode.
-            if self.area_corner is not None and self.area_ring is None:
-                self.area_corner = None
+            # The polygon being drawn (all its corners) goes first; then the mode.
+            if self.area_points and self.area_ring is None:
+                self.area_points = []
+                self._render_area_range()
                 self.say(self._area_hint())
                 self.draw()
             else:

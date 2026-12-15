@@ -10,7 +10,12 @@ While 「連続」 is on (`stamping()`, ui/obs_many.py), a double click is told
 from a click (tsudo, 2026-11-09): the click waits the system's double-click
 time and is dropped when the second one comes; a press elsewhere than on a
 record and dragged turns what is put down (`turned`). Backspace (or Ctrl+Z)
-takes the last put down back, ＋ / − change how many a row has.
+takes the last put down back (or the last corner of a 不可範囲 being drawn),
+＋ / − change how many a row has.
+
+A 不可範囲 drawn as a polygon (tsudo 2026-12-15) is closed by a double click
+(its first click added the last corner) or a right click (`closing()`, which
+says whether it took it).
 """
 from __future__ import annotations
 
@@ -42,14 +47,14 @@ class ObservationTool(QgsMapTool):
                  double_clicked: Optional[Callable[[float, float, Optional[Mark]], None]] = None,
                  turned: Optional[Callable[[float, float, float, float, bool], None]] = None,
                  stamping: Optional[Callable[[], bool]] = None, undo: Optional[Callable[[], bool]] = None,
-                 stepped: Optional[Callable[[int], bool]] = None):
+                 stepped: Optional[Callable[[int], bool]] = None, closing: Optional[Callable[[], bool]] = None):
         super().__init__(canvas)
         self.overlay = overlay
         self._clicked, self._hovered, self._dragged, self._can_drag = clicked, hovered, dragged, can_drag
         self._escaped = escaped
         self._entered = entered
         self._double_clicked, self._turned, self._stamping = double_clicked, turned, stamping
-        self._undo, self._stepped = undo, stepped
+        self._undo, self._stepped, self._closing = undo, stepped, closing
         self._press: Optional[tuple] = None
         self._drag: Optional[Mark] = None
         self._turning = False
@@ -106,6 +111,10 @@ class ObservationTool(QgsMapTool):
         self._hovered(p.x(), p.y())
 
     def canvasReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.RightButton and self._press is None and self._closing is not None:
+            # A right click: the polygon being drawn closed (nothing else takes it).
+            self._closing()
+            return
         if event.button() != Qt.MouseButton.LeftButton or self._press is None:
             return
         press, self._press = self._press, None
@@ -128,7 +137,14 @@ class ObservationTool(QgsMapTool):
 
     def canvasDoubleClickEvent(self, event) -> None:  # noqa: N802
         # Qt sends the second press of a double click as this alone (its release follows, with no press).
-        if event.button() != Qt.MouseButton.LeftButton or self._double_clicked is None or not self._stamps():
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if not self._stamps():
+            # The polygon being drawn closed (its first click added the last corner); its release does nothing.
+            if self._closing is not None and self._closing():
+                self._press = None
+            return
+        if self._double_clicked is None:
             return
         self._cancel_click()
         self._press = None
