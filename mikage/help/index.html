@@ -25,6 +25,7 @@ table { border-collapse: collapse; margin-top: 4px; margin-bottom: 8px; }
 th { background-color: #e8eff7; text-align: left; padding: 4px 8px; border: 1px solid #b6c6d8; }
 td { padding: 4px 8px; border: 1px solid #c9d4e0; vertical-align: top; }
 code { font-family: "Consolas", "Menlo", monospace; background-color: #f1f5f9; }
+pre { font-family: "Consolas", "Menlo", monospace; font-size: 9.5pt; background-color: #f1f5f9; padding: 6px 8px; white-space: pre-wrap; }
 .key { font-family: "Consolas", "Menlo", monospace; font-weight: bold; color: #0f3d73; background-color: #eef2f7; }
 .ui { font-weight: bold; color: #111827; }
 .note { background-color: #fff8e1; border-left: 4px solid #f5b400; padding: 6px 10px; margin: 6px 0; }
@@ -267,7 +268,19 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>入れるときは、「プラグインの管理」の一覧で <span class="ui">MIKAGE 練習版</span> を選びます。作り方と配り方は管理者向けの説明（docs/admin/install.md の「MIKAGE 練習版」）にあります。</p>
 
 <h3 id="training-admin">組織の練習用データで練習する（管理者）</h3>
-<p>設定ファイルの <span class="ui">training</span> で変えられます。書かなければ内蔵の見本で練習できます。<span class="ui">false</span> にすると練習モードはメニューに出ません。<span class="ui">{ "fromProduction": false }</span> にすると、衛星や分類体系も含めて見本だけで練習します（一部だけ本番から読むなら <span class="ui">["satellites", "taxonomy"]</span> のように名前を並べます）。<span class="ui">{ "config": "練習用の設定ファイル" }</span> にすると、内蔵の見本の代わりに、組織の練習用サービス（実際の画像や、練習用に用意した表）を指す設定ファイルで練習します。書き方は管理者向けの説明（docs/features/screen.md）にあります。</p>
+<p>設定ファイルの <span class="ui">training</span> で変えられます。書かなければ内蔵の見本で練習できます。<span class="ui">false</span> にすると練習モードはメニューに出ません。<span class="ui">{ "fromProduction": false }</span> にすると、衛星や分類体系も含めて見本だけで練習します（一部だけ本番から読むなら <span class="ui">["satellites", "taxonomy"]</span> のように名前を並べます）。組織の練習用サービス（練習用に用意した表を載せたサービスなど）で練習するときは、<span class="ui">services</span> に本番のサービスと練習用のサービスの対応だけを書きます。</p>
+<pre>"training": { "services": {
+  "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer":
+  "https://gis.example/arcgis/rest/services/MIKAGE_TRAINING/FeatureServer"
+} }</pre>
+<ul>
+<li>練習モードを始めるたびに、MIKAGE が本番の設定ファイルを写して、左のサービスの URL を右の練習用のサービスに置き換えた練習用の設定を組み立てます。本番の設定ファイルを直せば、練習用を作り直さなくても次の練習から効きます</li>
+<li>サービスごとでもレイヤーごと（<span class="ui">…/FeatureServer/3</span>）でも書けます。長く一致するほうが優先です</li>
+<li>置き換えなかったサービス（分類体系・衛星・地名など）は本番のまま読むだけです。練習中は MIKAGE からそこに書き込まず、書き込もうとすると「練習モードでは本番の表に書き込み不可［E706］」と出ます。本番に送るのは、今までどおり判読の練習の結果だけです</li>
+<li>担当・利用者・監査ログ・機能の使われ方は練習用の設定に入れません。撮像計画ファイル・通報・引き継ぎメモのファイルは練習用のフォルダに出します</li>
+<li>設定ファイル作成ツール（tools/config_builder.html）の <span class="ui">練習モード</span> で <span class="ui">この設定ファイルのサービスを並べる</span> を押すと、設定ファイルで使っているサービスが並ぶので、練習用の URL を入れるだけで書けます</li>
+</ul>
+<p>練習用の設定ファイルを丸ごと用意するときは、<span class="ui">{ "config": "練習用の設定ファイル" }</span> にします（<span class="ui">services</span> とはどちらか一方）。書き方は管理者向けの説明（docs/features/screen.md）にあります。</p>
 <h2 id="screen">画面のつくり</h2>
 <table>
 <tr><th>場所</th><th>中身</th></tr>
@@ -2480,6 +2493,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td class="code"><a name="E703">E703</a></td><td>保存先が未設定</td><td>この機能の保存先（Esri の表やフォルダ）が、設定ファイルにありません。</td><td>管理者に連絡してください（メッセージのカッコの中が、設定する項目です）。</td></tr>
 <tr><td class="code"><a name="E704">E704</a></td><td>保存先の表に必要な項目なし</td><td>保存先の表に、この機能が使う項目（属性）がありません。</td><td>管理者に連絡してください（メッセージのカッコの中が、ない項目です）。</td></tr>
 <tr><td class="code"><a name="E705">E705</a></td><td>保存先の表が見つからない</td><td>設定ファイルの保存先に、表やレイヤーがありません。</td><td>管理者に連絡してください。</td></tr>
+<tr><td class="code"><a name="E706">E706</a></td><td>練習モードでは本番の表に書き込み不可</td><td>練習モードの間は、練習用のサービスに置き換えていない本番の表に書き込みません（本番のデータを守るため）。</td><td>練習モードを終了してから、本番で作業してください。練習でも使いたいときは管理者に連絡してください。</td></tr>
 </table>
 <h3 id="errors-unexpected">想定外（E9xx）</h3>
 <table class="codes">

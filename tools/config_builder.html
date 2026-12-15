@@ -1646,6 +1646,32 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "備考の単語集"
   ]
  ],
+ "trainingLeftOut": [
+  [
+   "userRoles",
+   "担当"
+  ],
+  [
+   "users",
+   "利用者"
+  ],
+  [
+   "auditLog",
+   "監査ログ"
+  ],
+  [
+   "featureUse",
+   "機能の使われ方"
+  ],
+  [
+   "training",
+   "練習モード"
+  ],
+  [
+   "imageCatalogs",
+   "画像カタログ（mode で出す）"
+  ]
+ ],
  "scoringItems": [
   [
    "find",
@@ -3061,10 +3087,14 @@ const SPEC = [
       field: I("timeZones", "規則", [LABEL, T("match", "URL（正規表現）", { req: true }), T("timeZone", "タイムゾーン", { req: true, ph: "Asia/Tokyo" }), T("serviceTimeZone", "サービスの申告")], { title: (it) => it.label || it.match }) },
   ] },
   { group: "練習モード", keys: [
-    { key: "training", label: "練習モード", doc: "練習モードtraining", help: "本番のサーバーから切り離して練習用のデータで動く MIKAGE（メニュー「練習モード」）。書かなければ内蔵の見本（東京湾・横須賀。この PC の中の練習用サーバー）で練習できる。false で練習モードを出さない。config で、組織の練習用サービス（SDE 上の練習用の表・実際の画像など）を指す設定ファイルを使う。",
+    { key: "training", label: "練習モード", doc: "練習モードtraining", help: "本番のサーバーから切り離して練習用のデータで動く MIKAGE（メニュー「練習モード」）。書かなければ内蔵の見本（東京湾・横須賀。この PC の中の練習用サーバー）で練習できる。false で練習モードを出さない。組織の練習用サービス（SDE 上の練習用の表など）で練習するときは、練習用のサービス（services）に本番と練習用のサービスの対応だけを書く（練習用の設定ファイルは MIKAGE が組み立てる）か、config で練習用の設定ファイルを丸ごと指す。",
       field: O("training", "練習モード", [
         B("enabled", "練習モードを出す", { help: "既定 true（false で出さない。training: false と同じ）" }),
-        T("config", "組織の練習用の設定ファイル", { ph: "\\\\fileserver\\mikage\\config.training.jsonc", help: "パスか URL。相対パスはこの設定ファイルのフォルダから。なしで内蔵の見本" }),
+        { k: "services", t: "services", l: "練習用のサービス（本番の設定から組み立てる）",
+          help: "練習モードを始めるたびに、この設定ファイルの URL のうち本番のサービス（かレイヤー）の下のものを練習用のサービスに置き換えて練習用の設定を作る。"
+            + "空欄のサービスは本番のまま読むだけ（練習中は MIKAGE から書き込まない）。担当・利用者・監査ログ・機能の使われ方は入れず、画像カタログは mode で出す。"
+            + "撮像計画ファイル・通報・引き継ぎのファイルは練習用のフォルダへ。組織の練習用の設定ファイル（config）とはどちらか一方" },
+        T("config", "組織の練習用の設定ファイル", { ph: "\\\\fileserver\\mikage\\config.training.jsonc", help: "パスか URL。相対パスはこの設定ファイルのフォルダから。練習用のサービス（services）もこれもなしで内蔵の見本" }),
         PICK("fromProduction", "本番から読む台帳", K.trainingMasters, { noneLabel: "見本だけ（false）", help: "内蔵の見本で練習するとき、この設定ファイルから読む読むだけの台帳。書き込む表は練習用のまま" }),
         O("scoring", "判読の練習の採点（組織の既定。問題ごとに上書きできる）", [
           N("tolerance", "位置の許容（m）", { min: 0, ph: "50" }),
@@ -3083,7 +3113,16 @@ const SPEC = [
           T("results", "結果の表（TBL_TRAINING_RESULT）", { ph: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/31", help: "提出 1 回で 1 行足す（練習モードで本番に書き込むのはこれだけ）。なしで結果はその PC だけ" }),
         ], { help: "練習モードで「判読の練習…」を開くたびに読む。問題と正解の表は両方要る",
              check: (o, at, p) => { if ((o.exercises || o.results) && !(o.exercises && o.answers)) p.push(`${at}: 問題の表（exercises）と正解の表（answers）の URL が要ります`); } }),
-      ]) },
+      ], { check: (o, at, p) => {
+        if (o.config && isObj(o.services) && Object.keys(o.services).length) p.push(`${at}: 組織の練習用の設定ファイル（config）と練習用のサービス（services）はどちらか一方`);
+        if (!isObj(o.services)) return;
+        const texts = practiceStrings().map(([, t]) => t);
+        for (const [from, to] of Object.entries(o.services)) {
+          if (!/^https?:\/\/\S+$/i.test(from.trim()) || typeof to !== "string" || !/^https?:\/\/\S+$/i.test(to.trim())) { p.push(`${at}.services の「${from}」は本番と練習用の URL（http:// か https://）で指定`); continue; }
+          if (cleanUrl(from).toLowerCase() === cleanUrl(to).toLowerCase()) { p.push(`${at}.services の「${from}」は練習用が本番と同じ URL`); continue; }
+          if (!texts.some((t) => urlUnder(t, cleanUrl(from)))) p.push({ warn: true, text: `${at}.services の「${from}」は、この設定ファイルのどの URL にもない（練習用に置き換えるものなし）` });
+        }
+      } }) },
   ] },
   { group: "一覧", keys: [
     { key: "columnDrag", label: "列の見出しのドラッグ", doc: "一覧のビュー列並べ替え絞り込みの保存", help: "ドックの一覧の列を見出しのドラッグで並べ替えられるか。false でドラッグでは動かず、見出しの右クリックのメニュー（この列を左へ・右へ・先頭へ・末尾へ、列の表示と順番…）だけで並べ替える。",
@@ -3199,6 +3238,7 @@ function field(f, obj, commit, item, bare) {
   if (f.t === "source") return sourceField(f, obj, commit);
   if (f.t === "rows") return rowsField(f, obj, commit);
   if (f.t === "grouped") return groupedField(f, obj, commit);
+  if (f.t === "services") return servicesField(f, obj, commit);
   if (f.t === "enhance") return enhanceField(f, obj, commit);
   if (f.t === "taxonomy") return taxonomyField(f, obj, commit);
   let control;
@@ -3632,6 +3672,103 @@ function groupedField(f, obj, commit) {
   draw();
   return labeled(f, el("div", {}, table, dl, el("button", { type: "button", class: "small", text: "＋ 行を追加",
     onclick: () => { rows.push({ item: rows.length ? rows[rows.length - 1].item : "", from: "", to: "" }); draw(); } })));
+}
+
+/** ArcGIS のサービス（…/rest/services/…/FeatureServer など。レイヤー番号の前まで）: core/training/assemble.py の _SERVICE と同じ。 */
+const SERVICE_ROOT = /^(https?:\/\/[^?#]*?\/rest\/services\/[^?#]*?\/(?:FeatureServer|MapServer|ImageServer|GPServer|GeocodeServer|VectorTileServer|SceneServer|NAServer|GeometryServer))(?=$|[\/?#])/i;
+const cleanUrl = (u) => String(u).trim().split("?")[0].split("#")[0].replace(/\/+$/, "");
+/** u が prefix 自体かその下か（パスの区切りごと: …/FeatureServer/1 は …/FeatureServer/12 を含まない）。assemble._under と同じ。 */
+function urlUnder(u, prefix) {
+  const t = String(u).trim();
+  return prefix !== "" && t.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase() && (t.length === prefix.length || "/?#".includes(t[prefix.length]));
+}
+/** 設定ファイルの中の文字列（練習用の設定に入れないキーを除く）を、キーといっしょに。 */
+function practiceStrings() {
+  const out = [];
+  const left = new Set(K.trainingLeftOut.map(([k]) => k));
+  const walk = (key, x) => {
+    if (typeof x === "string") out.push([key, x.trim()]);
+    else if (Array.isArray(x)) x.forEach((v) => walk(key, v));
+    else if (isObj(x)) Object.values(x).forEach((v) => walk(key, v));
+  };
+  for (const [k, v] of Object.entries(state)) if (!left.has(k)) walk(k, v);
+  return out;
+}
+/** 設定ファイルで使っている ArcGIS のサービス（出てきた順）と、使っているキー・か所の数。 */
+function servicesUsed() {
+  const found = new Map();
+  for (const [key, text] of practiceStrings()) {
+    const m = SERVICE_ROOT.exec(text);
+    if (!m) continue;
+    const root = m[1];
+    const it = found.get(root.toLowerCase()) || { root, keys: new Set(), n: 0 };
+    it.keys.add(key); it.n++;
+    found.set(root.toLowerCase(), it);
+  }
+  return [...found.values()];
+}
+const keyLabel = (k) => (ALL.find((x) => x.key === k) || {}).label || k;
+/** 本番のサービスを使っている所（「観測記録の保存先・撮像依頼 12 か所」）。 */
+function usedText(from) {
+  const p = cleanUrl(from);
+  const hits = p ? practiceStrings().filter(([, t]) => urlUnder(t, p)) : [];
+  if (!hits.length) return "";
+  return `${[...new Set(hits.map(([k]) => k))].map(keyLabel).join("・")} ${hits.length} か所`;
+}
+
+/** 練習用のサービス（{ 本番の URL: 練習用の URL }）: 設定ファイルのサービスを並べて、練習用の URL を入れる。 */
+function servicesField(f, obj, commit) {
+  const v = obj[f.k];
+  if (v !== undefined && !(isObj(v) && Object.values(v).every((x) => typeof x === "string"))) return badShape(f, obj, commit);
+  const rows = Object.entries(v || {}).map(([from, to]) => ({ from, to }));
+  const store = () => {
+    const out = {};
+    for (const r of rows) if (r.from.trim() && r.to.trim()) out[r.from.trim()] = r.to.trim();
+    if (isEmpty(out)) delete obj[f.k]; else obj[f.k] = out;
+    commit();
+    changed();
+  };
+  const list = el("div", {});
+  const summary = el("small", {});
+  const tell = () => {
+    const set = rows.filter((r) => r.from.trim() && r.to.trim()).length;
+    const kept = rows.filter((r) => r.from.trim() && !r.to.trim()).length;
+    summary.textContent = rows.length ? `練習用に置き換えるサービス ${set} 件・本番のまま（読むだけ）${kept} 件` : "";
+  };
+  // 1 サービス 1 枠: 本番と練習用の URL を全幅で上下に（URL が長いため）、その下に使っている所。
+  const draw = () => {
+    list.replaceChildren();
+    rows.forEach((r, i) => {
+      const used = el("small", { text: usedText(r.from) || "この設定ファイルでは未使用", style: "grid-column: 2 / 4" });
+      // 練習用の URL を入れた枠は左に練習モードの橙の線。
+      const mark = () => { box.style.borderLeft = r.to.trim() ? "4px solid #f59e0b" : "1px solid #d6dbe1"; };
+      const box = el("div", { style: "display:grid; grid-template-columns:4.5em 1fr auto; gap:4px 6px; align-items:center; margin:6px 0; padding:6px 8px;"
+        + " border:1px solid #d6dbe1; border-radius:6px" });
+      const input = (k, attrs) => el("input", { type: "text", value: r[k], style: "width:100%; box-sizing:border-box", ...attrs, oninput: (e) => {
+        r[k] = e.target.value;
+        if (k === "from") used.textContent = usedText(r.from) || "この設定ファイルでは未使用";
+        mark();
+        store(); tell();
+      } });
+      box.append(el("span", { text: "本番" }), input("from", { placeholder: "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer" }),
+        el("button", { type: "button", class: "small danger", text: "×", title: "この行を消す", onclick: () => { rows.splice(i, 1); store(); draw(); } }),
+        el("span", { text: "練習用" }), input("to", { placeholder: "空欄: 本番のまま（読むだけ。練習中は書き込まない）" }), el("span"),
+        el("span"), used);
+      mark();
+      list.append(box);
+    });
+    tell();
+  };
+  /** 設定ファイルのサービスで、まだ表にないものを足す（練習用の URL は空欄）。 */
+  const listAll = () => {
+    const have = new Set(rows.map((r) => cleanUrl(r.from).toLowerCase()));
+    for (const s of servicesUsed()) if (!have.has(s.root.toLowerCase())) rows.push({ from: s.root, to: "" });
+    draw();
+  };
+  draw();
+  return labeled(f, el("div", {}, list, summary, el("div", {},
+    el("button", { type: "button", class: "small", text: "この設定ファイルのサービスを並べる", title: "設定ファイルで使っている ArcGIS のサービスを表に足す（練習用の URL は空欄）", onclick: listAll }),
+    el("button", { type: "button", class: "small", text: "＋ 行を追加", onclick: () => { rows.push({ from: "", to: "" }); draw(); } }))));
 }
 
 /** 補正の種類と、その値の名前。 */

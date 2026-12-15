@@ -314,7 +314,7 @@ class Training(Feature):
             return self._start_by_itself(tutorial)
         builtin = self.settings.builtin
         files = training_io.files()
-        ask = StartDialog(self.window(), builtin, files.created() if files.ready() else None,
+        ask = StartDialog(self.window(), builtin, files.created() if files.ready() else None, assembled=self.settings.assembled,
                           from_production=masters.names_text(self.settings.from_production) if builtin else "", tutorial=tutorial,
                           exercises=self._exercises_after_start or self._trial is not None)
         if ask.exec() != StartDialog.DialogCode.Accepted:
@@ -423,27 +423,46 @@ class Training(Feature):
                     value = load_jsonc(f.read())
         except (OSError, ValueError):
             value = None
-        if not isinstance(value, dict) or not (names or self.settings.exercises is not None or masters.practice_catalog_entries(value)):
+        if not isinstance(value, dict) or not (names or self.settings.exercises is not None or self.settings.assembled
+                                               or masters.practice_catalog_entries(value)):
             return None
         return training_io.Production(value, source, tuple(names))
 
     def _switch_on(self, files, builtin: bool) -> None:
         production = self._production()
+        made, edits_to = None, ()
+        if self.settings.assembled:
+            # The practice's settings made from the production's as it is now (training.services).
+            if production is None:
+                self.iface.messageBar().pushWarning(tr("練習モード"), tr("本番の設定ファイルは読み込み不可のため、練習用の設定を組み立て不可"))
+                self._given_up()
+                return
+            try:
+                made = training_io.write_assembled(files, production, self.settings.services)
+            except OSError as error:
+                self.iface.messageBar().pushWarning(tr("練習モード"), error_text(error))
+                self._given_up()
+                return
+            # Edits only to the practice's services, and 判読の練習's results' table (written in production as ever).
+            results = self.settings.exercises.results if self.settings.exercises is not None else ""
+            edits_to = (*(practice for _production, practice in self.settings.services), *([results] if results else []))
         try:
             server, taken = training_io.start_server(files, production) if builtin else (None, ())
         except OSError as error:
             self.iface.messageBar().pushWarning(tr("練習モード"), error_text(error))
             self._given_up()
             return
-        source = files.config if builtin else resolve_config(self.settings.config, settings.production_config_source()[0])
+        source = files.config if builtin or made is not None else resolve_config(self.settings.config,
+                                                                                 settings.production_config_source()[0])
         # In the production's audit log, then nothing more until it ends.
         if self.host.audit is not None:
-            self.host.audit.practise(True, {"builtin": builtin, "config": "" if builtin else source})
+            self.host.audit.practise(True, {"builtin": builtin, "config": "" if builtin else source,
+                                            **({"assembled": made.replaced} if made is not None else {})})
         # 機能の使われ方: nothing counted while practising.
         if getattr(self.host, "feature_use", None) is not None:
             self.host.feature_use.practise(True)
         training_io.begin(training_io.TrainingSession(files, source, builtin, server, production=production,
-                                                      from_production=taken))
+                                                      from_production=taken, assembled=made, edits_to=edits_to))
         self.context.switch_files()
         self.context.reload()
         self._forget_lists()
@@ -458,6 +477,9 @@ class Training(Feature):
         self._entries_state()
         read_names = masters.read_text(taken, production.value if production is not None else None)
         read = tr("{m}は本番から読み込み（読むだけ）。").format(m=read_names) if read_names else ""
+        if made is not None:
+            read = tr("本番の設定ファイルから組み立て（練習用に置き換えた URL {n} 件、本番のまま読むサービス {k} 件）。").format(
+                n=made.replaced, k=len(made.kept)) + read
         if edition.training_only():
             self.iface.messageBar().pushMessage(tr(edition.name()), tr("練習モードで開始。") + read + tr("操作の案内は地図の上の「チュートリアル」"),
                                                 Qgis.MessageLevel.Success, 8)

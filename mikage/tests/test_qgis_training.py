@@ -369,3 +369,82 @@ def test_the_production_catalogs_chosen_for_practising_come_after_the_samples(pl
     finally:
         p.end_training()
     assert [c.label for c in p.context.config.image_catalogs] == ["本番カタログ", "共通の画像"]
+
+
+PRACTICE = "https://practice.invalid/arcgis/rest/services"
+ASSEMBLED = {
+    "imageCatalogs": [{"label": "本番カタログ", "url": f"{PRODUCTION}/Catalog/FeatureServer/0", "fields": CATALOG_FIELDS},
+                      {"label": "共通の画像", "url": f"{PRODUCTION}/Both/FeatureServer/0", "fields": CATALOG_FIELDS, "mode": "both"}],
+    "satelliteCatalogs": [{"label": "本番衛星", "url": f"{PRODUCTION}/Masters/FeatureServer/0",
+                           "fields": {"name": "SAT_NAME", "tle1": "TLE_LINE1", "tle2": "TLE_LINE2"}}],
+    "observationStores": [{"label": "観測記録", "url": f"{PRODUCTION}/MIKAGE/FeatureServer/0",
+                           "taxonomyTable": f"{PRODUCTION}/Masters/FeatureServer/1"}],
+    "requestStores": [{"label": "撮像依頼", "url": f"{PRODUCTION}/MIKAGE/FeatureServer/1"}],
+    "signIn": [{"method": "none", "domains": ["production.invalid", "practice.invalid"]}],
+    "training": {"services": {f"{PRODUCTION}/MIKAGE/FeatureServer": f"{PRACTICE}/MIKAGE_TRAINING/FeatureServer"},
+                 "exercises": {"exercises": f"{PRODUCTION}/MIKAGE/FeatureServer/29", "answers": f"{PRODUCTION}/MIKAGE/FeatureServer/30",
+                               "results": f"{PRODUCTION}/MIKAGE/FeatureServer/31"}},
+}
+
+
+@pytest.mark.parametrize("plugin", [ASSEMBLED], indirect=True)
+def test_the_practice_settings_are_assembled_from_the_productions_and_its_tables_not_written(plugin, monkeypatch):
+    """training.services (tsudo 2026-12-16): the production's settings on the practice services, assembled at each start."""
+    import threading
+
+    from mikage.core.esri import EsriError
+    from mikage.qgis_io import network
+
+    p, iface = plugin
+    training = _feature(p)
+    assert training.settings.assembled and not training.settings.builtin
+    said = []
+    monkeypatch.setattr(iface.messageBar(), "pushMessage", lambda *args, **kwargs: said.append(" ".join(str(a) for a in args)))
+    texts = []
+    exec_before = training_mode.StartDialog.exec
+    monkeypatch.setattr(training_mode.StartDialog, "exec", lambda self: texts.append(self.findChildren(training_mode.QLabel)[1].text())
+                        or exec_before(self))
+    assert p.start_training()
+    try:
+        session = training_io.active()
+        assert session.server is None and session.assembled is not None and p.context.source == session.files.config
+        config = p.context.config
+        # Written on the practice services; read on the production's (not named).
+        store = config.observation_stores[0]
+        assert store.url == f"{PRACTICE}/MIKAGE_TRAINING/FeatureServer/0"
+        assert config.request_stores[0].url == f"{PRACTICE}/MIKAGE_TRAINING/FeatureServer/1"
+        assert store.taxonomy_table.url == f"{PRODUCTION}/Masters/FeatureServer/1"
+        assert [c.label for c in config.satellite_catalogs] == ["本番衛星"]
+        # The production's only: not there; the catalogs by their mode.
+        assert config.user_roles is None and [c.label for c in config.image_catalogs] == ["共通の画像"]
+        with open(session.files.config, encoding="utf-8") as f:
+            text = f.read()
+        assert text.startswith("// 練習モードの設定ファイル") and "練習用のサービスに置き換えた URL: 2 件" in text
+        assert any("練習用に置き換えた URL 2 件、本番のまま読むサービス 1 件" in s for s in said), said
+        assert any("置き換えていない本番の表は読むだけ" in t for t in texts), texts
+        # The production's tables are not written while practising: but 判読の練習's results'.
+        with pytest.raises(EsriError) as refused:
+            network._guarded(f"{PRODUCTION}/Masters/FeatureServer/1/applyEdits")
+        assert refused.value.code == "E706"
+        network._guarded(f"{PRACTICE}/MIKAGE_TRAINING/FeatureServer/0/applyEdits")
+        network._guarded(f"{PRODUCTION}/MIKAGE/FeatureServer/31/applyEdits")
+        network._guarded(f"{PRODUCTION}/Masters/FeatureServer/1/query")
+        # ... on the plugin's own way to the server.
+        caught = []
+        url = f"{PRODUCTION}/MIKAGE/FeatureServer/3/applyEdits"
+        worker = threading.Thread(target=lambda: _send_catching(network.qgis_transport(), url, caught))
+        worker.start()
+        worker.join(30)
+        assert [getattr(e, "code", None) for e in caught] == ["E706"]
+        assert not training._actions["練習データを初期化…"].isEnabled()
+    finally:
+        p.end_training()
+    assert network._edit_guard is None
+    assert p.context.config.observation_stores[0].url == f"{PRODUCTION}/MIKAGE/FeatureServer/0"
+
+
+def _send_catching(send, url, caught) -> None:
+    try:
+        send(url, {"f": "json"})
+    except Exception as error:  # noqa: BLE001 (what the test looks at)
+        caught.append(error)

@@ -11,6 +11,7 @@ from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from . import masters, sample
+    from .assemble import Assembled, assembled, edit_allowed, replaced, service_root, services_of, unused_services
     from .authoring import (
         answers_from_records, check, copied, delete_draft, Draft, DraftAnswer, drafts_of, exercise_of_draft, new_exercise_id, read_drafts,
         save_draft, set_active,
@@ -38,13 +39,13 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
 __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
-    "add_result", "advice", "Answer", "ANSWER_FIELDS", "answers_from_records", "AREA", "best_of", "CAME", "Cell", "CHANGE", "CHANGES", "check",
+    "add_result", "advice", "Answer", "Assembled", "assembled", "ANSWER_FIELDS", "answers_from_records", "AREA", "best_of", "CAME", "Cell", "CHANGE", "CHANGES", "check",
     "Column", "confusion", "confusions", "copied", "courses_of", "DEFAULT_SCORING", "DEFAULT_TRAINING", "delete_draft", "Draft", "DraftAnswer", "drafts_of",
-    "EXAM", "exam_taken", "Exercise", "EXERCISE_FIELDS", "exercise_of_draft", "ExerciseTables", "EXTRA", "FIND", "fitted", "GONE", "Grades",
+    "edit_allowed", "EXAM", "exam_taken", "Exercise", "EXERCISE_FIELDS", "exercise_of_draft", "ExerciseTables", "EXTRA", "FIND", "fitted", "GONE", "Grades",
     "grades", "grades_csv", "hint", "IDENTIFY", "image_plans", "in_period", "ITEM_NAMES", "ITEMS", "kept", "kind_text", "Mark", "mark_sent",
     "masters", "MASTERS", "MEASURE", "merged_results", "metres", "MISSED", "MISSED_BONUS", "mistaken", "new_exercise_id", "open_data", "org_exercises",
     "Outcome", "PERIODS", "PRACTICE", "read_all_results", "read_drafts", "read_exercises", "read_progress", "read_results", "read_results_of",
-    "rebase", "resolve_config", "RESULT_FIELDS", "result_attributes", "result_record", "RIGHT", "sample", "sample_exercises", "save_draft",
-    "score", "Scoring", "scoring_of", "send_results", "set_active", "STAYED", "Store", "taken_for_others", "training_config",
-    "training_settings_of", "TrainingServer", "TrainingSettings", "tries_of", "TYPES", "unsent", "write_progress",
+    "rebase", "replaced", "resolve_config", "RESULT_FIELDS", "result_attributes", "result_record", "RIGHT", "sample", "sample_exercises", "save_draft",
+    "score", "Scoring", "scoring_of", "send_results", "service_root", "services_of", "set_active", "STAYED", "Store", "taken_for_others", "training_config",
+    "training_settings_of", "TrainingServer", "TrainingSettings", "tries_of", "TYPES", "unsent", "unused_services", "write_progress",
 ]

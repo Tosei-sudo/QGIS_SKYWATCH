@@ -31,7 +31,7 @@ def plugin_constants() -> dict:
     from mikage.core.obs import taxonomy as obs_taxonomy
     from mikage.core.plan import modes, names, outages, satellites, sight_data
     from mikage.core.request import export, groups as request_groups, link_id, result_file, store as request_store, systems
-    from mikage.core.training import exercises as training_exercises, settings as training_settings
+    from mikage.core.training import assemble as training_assemble, exercises as training_exercises, settings as training_settings
 
     return {
         "keys": list(config.KEYS),
@@ -149,6 +149,7 @@ def plugin_constants() -> dict:
         "signInMethods": [[k, v] for k, v in sign_in.METHODS.items()],
         "preloadItems": [[k, v] for k, v in preload.ITEMS.items()],
         "trainingMasters": [[k, v] for k, v in training_settings.MASTERS.items()],
+        "trainingLeftOut": [[k, training_assemble.LEFT_OUT_NAMES[k]] for k in training_assemble.LEFT_OUT],
         "scoringItems": [[k, v] for k, v in training_exercises.ITEM_NAMES.items()],
         "buildingStates": list(buildings.STATES),
         "selfChecks": [[c, self_check.CHECK_LABELS[c]] for c in self_check.CHECKS],

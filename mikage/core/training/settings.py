@@ -7,6 +7,11 @@ The settings file's `training` (練習モード):
   file (its own practice services, e.g. practice tables on SDE, real images)
   instead of the built-in sample; a relative path is the main settings
   file's folder's. `"enabled": false` hides it as `false` does.
+* `{ "services": { "<production URL>": "<practice URL>" } }`: the practice
+  settings made from the main settings file each time practice starts,
+  every URL under a service named the practice's (assemble.py; 2026-12-16,
+  tsudo 「ArcGISサービスの差分だけ定義したらそれっぽく設定ファイルになる」).
+  Either `config` or `services`.
 
 With the built-in sample, the masters that are only read (satellites, the
 taxonomy, places, the events' kinds, the notes' glossary: `MASTERS`) are the
@@ -31,10 +36,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from .assemble import services_of
 from .exercises import DEFAULT_SCORING, Scoring, scoring_of
 from .tables import exercise_tables_of, ExerciseTables
 
-KEYS = ("enabled", "config", "fromProduction", "scoring", "exercises")
+KEYS = ("enabled", "config", "services", "fromProduction", "scoring", "exercises")
 #: The masters read from the main settings file while practising (masters.py), with their names in Japanese.
 MASTERS = {"satellites": "衛星", "taxonomy": "分類体系", "places": "地名", "eventKinds": "イベントの種類", "glossary": "備考の単語集"}
 
@@ -42,8 +48,11 @@ MASTERS = {"satellites": "衛星", "taxonomy": "分類体系", "places": "地名
 @dataclass(frozen=True)
 class TrainingSettings:
     enabled: bool = True
-    #: The organisation's practice settings file ("" : the built-in sample and server).
+    #: The organisation's practice settings file ("" : the built-in sample and server, or the assembled one).
     config: str = ""
+    #: The production's services and their practice twins (production, practice), the longest first: the practice
+    #: settings assembled from the main settings file (assemble.py). () : not assembled.
+    services: tuple[tuple[str, str], ...] = ()
     #: The masters taken from the main settings file while practising on the built-in sample (MASTERS' keys).
     from_production: tuple[str, ...] = tuple(MASTERS)
     #: 判読の練習's scoring (the organisation's).
@@ -54,7 +63,12 @@ class TrainingSettings:
     @property
     def builtin(self) -> bool:
         """Whether the built-in sample is practised on (the plugin's own server)."""
-        return not self.config
+        return not self.config and not self.services
+
+    @property
+    def assembled(self) -> bool:
+        """Whether the practice settings are made from the main settings file (`services`)."""
+        return bool(self.services) and not self.config
 
 
 DEFAULT_TRAINING = TrainingSettings()
@@ -64,7 +78,7 @@ def training_settings_of(value: Any, problems: list[str]) -> TrainingSettings:
     if isinstance(value, bool):
         return TrainingSettings(enabled=value)
     if not isinstance(value, dict):
-        problems.append("training は true・false か { \"config\": \"設定ファイル\" } で指定")
+        problems.append("training は true・false か { \"config\": \"設定ファイル\" }・{ \"services\": { 本番: 練習用 } } で指定")
         return DEFAULT_TRAINING
     unknown = [k for k in value if k not in KEYS]
     if unknown:
@@ -88,8 +102,13 @@ def training_settings_of(value: Any, problems: list[str]) -> TrainingSettings:
     unknown = [n for n in names if n not in MASTERS]
     if unknown:
         problems.append(f"training.fromProduction に不明な名前「{'・'.join(unknown)}」（{'・'.join(MASTERS)}）")
+    services = services_of(value.get("services"), problems)
+    if services and config.strip():
+        problems.append("training.config と training.services はどちらか一方で指定（config を使用）")
+        services = ()
     scoring = scoring_of(value.get("scoring"), problems)
-    return TrainingSettings(enabled=enabled, config=config.strip(), from_production=tuple(n for n in MASTERS if n in names),
+    return TrainingSettings(enabled=enabled, config=config.strip(), services=services,
+                            from_production=tuple(n for n in MASTERS if n in names),
                             scoring=scoring, exercises=exercise_tables_of(value.get("exercises"), problems))
 
 
