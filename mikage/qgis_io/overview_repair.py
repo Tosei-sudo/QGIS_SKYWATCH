@@ -27,11 +27,22 @@ A broken pyramid:
   the image is checked again, its layers read it with the new pyramid, the
   statistics GDAL kept from the broken one in its .aux.xml are cleared (QGIS
   would draw everyone's layers of it with them), and the stretch is set again.
-- is not built again when it cannot be: the levels inside the image file
-  (never written), an .ovr beside it in a folder that cannot be written,
-  building turned off, the .ovr in use (Windows cannot replace a file open on
-  another PC). Its layers go on reading the image without it; the message
-  bar says why (E512), the log what was broken.
+- is built again on this PC when it cannot be replaced there (tsudo
+  2026-12-15: 「上書きはしないけどローカルでそっちを使うってできないの？」):
+  the .ovr in use (Windows cannot replace a file open on another PC), an
+  .ovr beside the image in a folder that cannot be written, the levels
+  inside the image file (never written). The new pyramid goes in a folder
+  of its own (`pyramids/<16 letters of the image's place>` in the cache
+  folder, or this QGIS's temporary folder with `location` "temp"), beside a
+  VRT of the image under the image's own name, which reads the image without
+  its pyramid (GDAL finds `<name>.ovr` beside the VRT as beside any image);
+  its layers read that VRT, and are known by the image (local_original:
+  観測記録, the history, a project saved). The next time the image is opened
+  it is read so at once; one in use is tried again then (the pyramid made
+  here put in its place), and once it is fine its layers read the image again.
+- is not built again when building is turned off (`overviews` false), or
+  when it failed: its layers go on reading the image without it; the
+  message bar says why (E512), the log what was broken.
 
 A layer saved in a project while it read its image without the pyramid is
 checked again when the project is read, and reads it with its pyramid again
@@ -39,7 +50,12 @@ when that is fine by then.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import shutil
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
@@ -60,11 +76,18 @@ TITLE = "ピラミッド"
 NO_PYRAMID = "OVERVIEW_LEVEL=NONE"
 #: On a layer reading its image without the pyramid: why (the check's reason).
 PROPERTY = "mikage/brokenPyramid"
-#: What E512 says after the image's name, by why the pyramid is not built again.
-INSIDE_FILE = "画像ファイルの中のピラミッドのため作り直し不可（画像本体は書き換えない。データの提供元に作り直しを依頼）"
-READ_ONLY = "フォルダに書き込めないため作り直し不可（管理者に .ovr の削除か作り直しを依頼）"
+#: What E512 says after the image's name when the pyramid is not built again.
 BUILDING_OFF = "ピラミッドの自動作成がオフ（overviews）のため作り直し不可（管理者に .ovr の削除か作り直しを依頼）"
-IN_USE = "ほかの PC で開いているため置き換え不可。次に開いたときに再度作り直す"
+#: Why a pyramid was built on this PC (overviews_io's Outcome.why), and what the message bar says of it.
+LOCAL_IN_USE, LOCAL_READ_ONLY, LOCAL_INSIDE = "in-use", "read-only", "inside"
+IN_USE = "ほかの PC で開いていて置き換え不可。次に開いたときに置き換えを再試行"
+READ_ONLY = "フォルダに書き込めないため。元の .ovr はそのまま"
+INSIDE_FILE = "画像ファイルの中のピラミッドのため。画像本体はそのまま"
+LOCAL_WHY = {LOCAL_IN_USE: IN_USE, LOCAL_READ_ONLY: READ_ONLY, LOCAL_INSIDE: INSIDE_FILE}
+#: The folder of the pyramids built on this PC (in the cache folder, or this QGIS's temporary one), and the file
+#: written last in each of theirs: the image's place, size and time, the VRT's name, why.
+LOCAL_FOLDER = "pyramids"
+LOCAL_META = "mikage-pyramid.json"
 
 
 def _log(text: str, level=Qgis.MessageLevel.Info) -> None:
@@ -121,7 +144,7 @@ def source_for(layer: QgsRasterLayer, without: bool) -> str:
 
 
 def layers_of(path: str, project: Optional[QgsProject] = None) -> list[QgsRasterLayer]:
-    """The project's layers reading an image (with or without its pyramid)."""
+    """The project's layers reading an image (with or without its pyramid, or through one built on this PC)."""
     from .overviews_io import local_path
 
     project = project or QgsProject.instance()
@@ -129,26 +152,43 @@ def layers_of(path: str, project: Optional[QgsProject] = None) -> list[QgsRaster
     out = []
     for layer in project.mapLayers().values():
         p = local_path(layer)
-        if p and _key(p) == key:
+        if not p:
+            continue
+        original = local_original(p)
+        if _key(p) == key or (original and _key(original) == key):
             out.append(layer)
     return out
 
 
+def reads_local(layer: QgsRasterLayer) -> str:
+    """The VRT of a pyramid built on this PC the layer reads, "" when it reads its image itself."""
+    from .overviews_io import local_path
+
+    p = local_path(layer)
+    return p if p and local_original(p) else ""
+
+
 def switch(layer: QgsRasterLayer, without: bool) -> bool:
+    """The layer reads its image without (or with) its pyramid (_point). Whether it did."""
+    if without_pyramid(layer) == without:
+        return False
+    return _point(layer, source_for(layer, without))
+
+
+def _point(layer: QgsRasterLayer, source: str) -> bool:
     """
-    The layer reads its image without (or with) its pyramid: style, CRS and
-    correction kept (as 手元のコピー does; the correction's statistics are
-    read again, those from the broken pyramid being wrong). Whether it did.
+    The layer reads `source`: style, CRS and correction kept (as 手元のコピー
+    does; the correction's statistics are read again, those from the broken
+    pyramid being wrong); back on what it read when that cannot be opened.
+    Whether it did.
     """
     from . import enhance_renderer as er
 
-    if without_pyramid(layer) == without:
-        return False
     crs = layer.crs()
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
     before = layer.source()
-    layer.setDataSource(source_for(layer, without), layer.name(), "gdal", options)
+    layer.setDataSource(source, layer.name(), "gdal", options)
     if not layer.isValid():
         layer.setDataSource(before, layer.name(), "gdal", options)
         _log(f"レイヤー「{layer.name()}」の読み方を切り替え不可（{layer.error().summary() if layer.error() else '理由不明'}）",
@@ -230,6 +270,156 @@ def clear_statistics(path: str) -> bool:
         return False
 
 
+# ---- pyramids built on this PC ------------------------------------------------------------------------
+
+_locals: dict = {}
+_locals_lock = threading.Lock()
+
+
+def _remember(vrt: str, original: str) -> None:
+    with _locals_lock:
+        _locals[_key(vrt)] = original
+
+
+def local_roots(options: OverviewOptions) -> list[str]:
+    """Where the pyramids built on this PC are: the cache folder's, this QGIS's temporary folder's."""
+    from . import overviews_io
+
+    roots = []
+    cache = overviews_io.cache_folder()
+    if cache:
+        roots.append(os.path.join(cache, LOCAL_FOLDER))
+    try:
+        roots.append(os.path.join(overviews_io.temp_folder(options, make=False), LOCAL_FOLDER))
+    except OSError:
+        pass
+    return roots
+
+
+def local_root(options: OverviewOptions) -> str:
+    """Where a new one goes: this QGIS's temporary folder with `location` "temp" (or without a cache folder), else the cache folder."""
+    from . import overviews_io
+
+    cache = overviews_io.cache_folder()
+    if options.location != "temp" and cache:
+        return os.path.join(cache, LOCAL_FOLDER)
+    return os.path.join(overviews_io.temp_folder(options), LOCAL_FOLDER)
+
+
+def _local_name(path: str) -> str:
+    return hashlib.sha1(_key(path).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def fresh_local_folder(path: str, options: OverviewOptions) -> str:
+    """
+    A new empty folder for an image's pyramid built on this PC: `<name>`, or
+    `<name>-2`… (an older one may be read now: it is removed once unused).
+    """
+    root = local_root(options)
+    os.makedirs(root, exist_ok=True)
+    name = _local_name(path)
+    for i in range(1, 100):
+        folder = os.path.join(root, name if i == 1 else f"{name}-{i}")
+        try:
+            os.mkdir(folder)
+            return folder
+        except FileExistsError:
+            continue
+    raise OSError(f"手元のピラミッドのフォルダを作成不可（{root}）")
+
+
+def write_local_meta(folder: str, path: str, image: str, why: str) -> None:
+    """The folder's LOCAL_META, written last (a folder without it is never used)."""
+    st = os.stat(path)
+    data = {"source": path, "size": st.st_size, "mtime": st.st_mtime, "image": image, "why": why, "made": time.time()}
+    part = os.path.join(folder, LOCAL_META + ".part")
+    with open(part, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(part, os.path.join(folder, LOCAL_META))
+
+
+def _read_local(folder: str) -> Optional[dict]:
+    try:
+        with open(os.path.join(folder, LOCAL_META), encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return None
+        data["size"], data["mtime"], data["made"] = int(data["size"]), float(data["mtime"]), float(data.get("made", 0))
+        if not isinstance(data.get("source"), str) or not isinstance(data.get("image"), str) or not data["image"]:
+            return None
+        return data
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def local_original(path: str) -> Optional[str]:
+    """The image a pyramid built on this PC is read for (its VRT's path given), None for any other file."""
+    if not path:
+        return None
+    key = _key(path)
+    with _locals_lock:
+        known = _locals.get(key)
+    if known:
+        return known
+    folder = os.path.dirname(key)
+    if os.path.basename(os.path.dirname(folder)) != os.path.normcase(LOCAL_FOLDER):
+        return None
+    meta = _read_local(os.path.dirname(os.path.abspath(path)))
+    if meta is None or _key(os.path.join(os.path.dirname(os.path.abspath(path)), meta["image"])) != key:
+        return None
+    _remember(path, meta["source"])
+    return meta["source"]
+
+
+def find_local(path: str, options: OverviewOptions) -> str:
+    """The VRT of a pyramid built on this PC before for the image as it is now (size and time), "" when none."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    name = _local_name(path)
+    best = None
+    for root in local_roots(options):
+        try:
+            entries = [e for e in os.scandir(root) if e.is_dir(follow_symlinks=False)]
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name != name and not (entry.name.startswith(name + "-") and entry.name[len(name) + 1:].isdigit()):
+                continue
+            meta = _read_local(entry.path)
+            if meta is None or _key(meta["source"]) != _key(path):
+                continue
+            if meta["size"] != st.st_size or abs(meta["mtime"] - st.st_mtime) >= 2.0:
+                continue
+            vrt = os.path.join(entry.path, meta["image"])
+            if not (os.path.isfile(vrt) and os.path.isfile(vrt + ".ovr")):
+                continue
+            if best is None or meta["made"] > best[0]:
+                best = (meta["made"], vrt)
+    if best is None:
+        return ""
+    _remember(best[1], path)
+    return best[1]
+
+
+def drop_local(vrt: str) -> bool:
+    """A pyramid built on this PC removed (its folder, LOCAL_META first); whether it is gone (Windows: one still open stays)."""
+    folder = os.path.dirname(os.path.abspath(vrt))
+    if os.path.basename(os.path.dirname(folder)) != LOCAL_FOLDER:
+        return False
+    try:
+        os.remove(os.path.join(folder, LOCAL_META))
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    shutil.rmtree(folder, ignore_errors=True)
+    with _locals_lock:
+        _locals.pop(_key(vrt), None)
+    return not os.path.exists(folder)
+
+
 @dataclass
 class Found:
     """What was found for an image's file (as file_state)."""
@@ -243,6 +433,8 @@ class Found:
     rebuilding: bool = False
     #: Why it is not built again ("" when it is, or when fine).
     cannot: str = ""
+    #: The VRT of the pyramid built on this PC its layers read ("" none).
+    local: str = ""
 
 
 class PyramidRepair(QObject):
@@ -295,6 +487,8 @@ class PyramidRepair(QObject):
             path = local_path(layer)
             if not path:
                 continue
+            # A layer reading a pyramid built on this PC (a copy of such a layer): its image's.
+            path = local_original(path) or path
             state = file_state(path)
             found = self._found.get(state) if state else None
             if found is not None and not force:
@@ -390,46 +584,69 @@ class PyramidRepair(QObject):
         """The image's layers read it as what was found says: without a broken pyramid, with a fine one."""
         if found.verdict.ok:
             self.use_with(path)
+        elif found.local and os.path.isfile(found.local):
+            self.use_local(path, found)
         else:
             self.use_without(path, found)
 
     def _broken(self, path: str, options: OverviewOptions, found: Found) -> None:
-        """A broken pyramid: not used at once, built again when it can be (module)."""
+        """A broken pyramid: not used at once (one built on this PC before used instead), built again when it can be (module)."""
         from . import overviews_io
 
-        self.use_without(path, found)
+        if not found.local:
+            found.local = find_local(path, options)
+        if found.local:
+            self.use_local(path, found)
+        else:
+            self.use_without(path, found)
         verdict = found.verdict
-        found.cannot = self._cannot(path, verdict, options)
         name = os.path.basename(path)
+        mode, why = self._plan(path, verdict, options)
         if _key(path) in self._rebuilt:
             # Built again, and broken again: not built a third time (said once).
             self._rebuilt.discard(_key(path))
-            found.cannot = "作り直しても点検に不合格"
-        elif not found.cannot and self._copying(path):
+            mode, why = "cannot", "作り直しても点検に不合格"
+        elif mode != "cannot" and self._copying(path):
             _log(f"{name}: 手元にコピー中のため、コピーのほうで点検・作り直し")
             return
-        if not found.cannot:
-            found.rebuilding = True
-            self._rebuilding[_key(path)] = (options, verdict)
-            overviews_io.queue.rebuild(path, options, verdict, ovr_state(verdict.ovr) if verdict.ovr else (-1, 0))
-            self._tell(found, f"{name} のピラミッドが壊れているため作り直し中（完成までピラミッドなしで表示。引きの表示は低速）",
-                       Qgis.MessageLevel.Warning, 10)
+        if mode == "cannot":
+            found.cannot = why
+            if found.local:
+                _log(f"{name}: {why}。手元に前に作り直したピラミッドで表示（{found.local}）")
+            else:
+                self._tell(found, errors.tagged(f"{name} のピラミッドが壊れている。{why}（ピラミッドなしで表示。引きの表示は低速）", "E512"),
+                           Qgis.MessageLevel.Warning, 15)
+            return
+        if mode == "local" and found.local:
+            _log(f"{name}: 手元に前に作り直したピラミッドで表示（{LOCAL_WHY.get(why, why)}。{found.local}）")
+            return
+        ready = found.local + ".ovr" if found.local and mode == "replace" and verdict.where == BESIDE else ""
+        found.rebuilding = True
+        self._rebuilding[_key(path)] = (options, verdict)
+        overviews_io.queue.rebuild(path, options, verdict, ovr_state(verdict.ovr) if verdict.ovr else (-1, 0),
+                                   local=mode == "local", why=why, ready=ready)
+        if ready:
+            _log(f"{name}: 手元に前に作り直したピラミッドで表示し、それで {verdict.ovr} の置き換えを再試行")
         else:
-            self._tell(found, errors.tagged(f"{name} のピラミッドが壊れている。{found.cannot}（ピラミッドなしで表示。引きの表示は低速）", "E512"),
-                       Qgis.MessageLevel.Warning, 15)
+            where = "手元に" if mode == "local" else ""
+            self._tell(found, f"{name} のピラミッドが壊れているため{where}作り直し中（完成までピラミッドなしで表示。引きの表示は低速）",
+                       Qgis.MessageLevel.Warning, 10)
 
     @staticmethod
-    def _cannot(path: str, verdict: Verdict, options: OverviewOptions) -> str:
-        """Why the pyramid is not built again ("" when it is)."""
+    def _plan(path: str, verdict: Verdict, options: OverviewOptions) -> tuple[str, str]:
+        """
+        How the pyramid is built again: ("replace", "") where it is, ("local",
+        why) on this PC (it cannot be replaced there), ("cannot", why).
+        """
         from . import overviews_io
 
-        if verdict.where == INSIDE:
-            return INSIDE_FILE
         if not options.enabled:
-            return BUILDING_OFF
+            return "cannot", BUILDING_OFF
+        if verdict.where == INSIDE:
+            return "local", LOCAL_INSIDE
         if verdict.where == BESIDE and not overviews_io.writable_folder(os.path.dirname(os.path.abspath(verdict.ovr or path))):
-            return READ_ONLY
-        return ""
+            return "local", LOCAL_READ_ONLY
+        return "replace", ""
 
     @staticmethod
     def _copying(path: str) -> bool:
@@ -449,7 +666,7 @@ class PyramidRepair(QObject):
 
     def use_without(self, path: str, found: Found) -> list[QgsRasterLayer]:
         """The image's layers read it without its pyramid, their stretch from its own values; those switched now."""
-        layers = [layer for layer in layers_of(path) if not without_pyramid(layer)]
+        layers = [layer for layer in layers_of(path) if not without_pyramid(layer) and not reads_local(layer)]
         if not layers:
             return []
         ids = [layer.id() for layer in layers]
@@ -465,27 +682,71 @@ class PyramidRepair(QObject):
             self.switched.emit([layer.id() for layer in done])
         return done
 
+    def use_local(self, path: str, found: Found) -> list[QgsRasterLayer]:
+        """
+        The image's layers read it through the pyramid built on this PC
+        (found.local, a VRT of it), known by the image (local_copy_io.ORIGINAL:
+        a project saved names the image); those switched now.
+        """
+        from .local_copy_io import ORIGINAL
+
+        vrt = found.local
+        _remember(vrt, path)
+        layers = [layer for layer in layers_of(path) if _key(reads_local(layer) or path) != _key(vrt)]
+        if not layers:
+            return []
+        # (An older one built here, read until now: removed once unused.)
+        self._stale.update(v for v in (reads_local(layer) for layer in layers) if v)
+        self.switching.emit([layer.id() for layer in layers])
+        done = []
+        source = QgsProviderRegistry.instance().encodeUri("gdal", {"path": vrt})
+        for layer in layers:
+            if _point(layer, source):
+                layer.setCustomProperty(ORIGINAL, path)
+                layer.setCustomProperty(PROPERTY, found.verdict.reason)
+                # Its statistics are read from the new pyramid now: QGIS's own stretch.
+                if not stretch_again(layer):
+                    stretch_from(layer, found.samples)
+                done.append(layer)
+        if done:
+            _log(f"{os.path.basename(path)}: レイヤー {len(done)} 件を手元に作り直したピラミッドで表示に切り替え（{vrt}）")
+            self.switched.emit([layer.id() for layer in done])
+        return done
+
     def use_with(self, path: str, rebuilt: bool = False) -> list[QgsRasterLayer]:
         """
-        The image's layers read it with its pyramid again (fine now); after it
-        was built again, GDAL's statistics from the broken one are cleared
-        first and the stretch computed again. Those switched now.
+        The image's layers read it with its pyramid again (fine now), those
+        reading one built on this PC too (which is then removed); after it was
+        built again, GDAL's statistics from the broken one are cleared first
+        and the stretch computed again. Those switched now.
         """
-        layers = [layer for layer in layers_of(path) if without_pyramid(layer)]
+        from .local_copy_io import ORIGINAL
+
+        layers = [layer for layer in layers_of(path) if without_pyramid(layer) or reads_local(layer)]
         if not layers and not rebuilt:
             return []
         ids = [layer.id() for layer in layers]
         if ids:
             self.switching.emit(ids)
+        built_here = set()
         for layer in layers:
-            switch(layer, False)
+            vrt = reads_local(layer)
+            if vrt:
+                built_here.add(vrt)
+                if _point(layer, QgsProviderRegistry.instance().encodeUri("gdal", {"path": path})):
+                    layer.removeCustomProperty(ORIGINAL)
+            else:
+                switch(layer, False)
             layer.removeCustomProperty(PROPERTY)
-        if rebuilt:
+        if rebuilt or built_here:
             # Statistics GDAL computed from the broken pyramid (kept in the .aux.xml: everyone's QGIS would draw with them).
             clear_statistics(path)
             for layer in layers_of(path):
                 layer.dataProvider().reloadData()
                 stretch_again(layer)
+        for vrt in built_here:
+            if not drop_local(vrt):
+                self._stale.add(vrt)
         if layers:
             _log(f"{os.path.basename(path)}: レイヤー {len(layers)} 件をピラミッドありの表示に戻した")
             self.switched.emit(ids)
@@ -494,10 +755,18 @@ class PyramidRepair(QObject):
     # ---- built again -----------------------------------------------------------------------------
 
     def _remove_stale(self, now: Verdict) -> None:
-        """The broken .ovr left in the cache or temporary folder removed (one still open stays: the cache's clearing takes it)."""
+        """
+        The broken .ovr left in the cache or temporary folder removed, and the
+        pyramids built on this PC no longer read (one still open stays: the
+        cache's clearing takes it).
+        """
         for ovr in list(self._stale):
             if now.ovr and _key(ovr) == _key(now.ovr):
                 self._stale.discard(ovr)
+                continue
+            if local_original(ovr) or os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(ovr)))) == LOCAL_FOLDER:
+                if drop_local(ovr):
+                    self._stale.discard(ovr)
                 continue
             try:
                 os.remove(ovr)
@@ -512,16 +781,37 @@ class PyramidRepair(QObject):
         """Whether the image's pyramid is being built again."""
         return _key(path) in self._rebuilding
 
-    def rebuilt(self, path: str, kind: str, error: Optional[str] = None) -> None:
+    def rebuilt(self, path: str, kind: str, error: Optional[str] = None, outcome=None) -> None:
         """
         A rebuild ended (overviews_io's queue): built, the image is checked
-        again, and its layers then read the new pyramid (use_with); in use
-        elsewhere or failed, they go on without it (said once).
+        again, and its layers then read the new pyramid (use_with); built on
+        this PC, its layers read that (use_local); failed, they go on as they
+        were (said once).
         """
         from . import overviews_io
 
         options, old = self._rebuilding.pop(_key(path), None) or (overviews_io.current, None)
         name = os.path.basename(path)
+        found = self.found(path)
+        if found is not None:
+            found.rebuilding = False
+        if kind == overviews_io.LOCAL and outcome is not None and outcome.ovr:
+            _remember(outcome.ovr, path)
+            if found is None:
+                # The image or its .ovr changed meanwhile: checked again (the pyramid built here is found then).
+                self.request(layers_of(path), options, force=True)
+                return
+            again = bool(found.local) and _key(found.local) == _key(outcome.ovr)
+            found.local = outcome.ovr
+            self.use_local(path, found)
+            why = LOCAL_WHY.get(outcome.why, outcome.why)
+            if again:
+                _log(f"{name}: {why}（手元に作り直したピラミッドで表示を継続）")
+            else:
+                _log(f"{name}: ピラミッドを手元に作り直した（{why}。{outcome.ovr}）")
+                if self.message_bar is not None:
+                    self.message_bar.pushMessage(TITLE, f"{name} のピラミッドを手元に作り直した（{why}）", Qgis.MessageLevel.Success, 8)
+            return
         if kind in (overviews_io.BUILT, overviews_io.CACHED, overviews_io.TEMPORARY, overviews_io.OTHERS):
             self._rebuilt.add(_key(path))
             if old is not None and old.where == ELSEWHERE and old.ovr:
@@ -537,6 +827,9 @@ class PyramidRepair(QObject):
         why = {overviews_io.IN_USE: IN_USE, overviews_io.NO_CACHE: "キャッシュフォルダなし",
                overviews_io.UNSUPPORTED: "この GDAL ではキャッシュに配置不可",
                overviews_io.READ_ONLY: "フォルダは書き込み不可、キャッシュフォルダもなし"}.get(kind) or error or kind or "理由不明"
+        if found is not None and found.local:
+            _log(f"{name}: ピラミッドを作り直し不可（{why}）。手元に前に作り直したピラミッドで表示を継続", Qgis.MessageLevel.Warning)
+            return
         if self.message_bar is not None and error != "取消":
             self.message_bar.pushMessage(TITLE, errors.tagged(f"{name} のピラミッドは作り直し不可: {why}（ピラミッドなしで表示を継続）", "E512"),
                                          Qgis.MessageLevel.Warning, 15)

@@ -611,10 +611,16 @@ def switch_layers(original: str, copy: str, project: Optional[QgsProject] = None
 
 
 def _written_source(layer: QgsMapLayer, project: QgsProject) -> Optional[str]:
-    """How a project names a layer reading a copy: the image on the share (as QGIS writes a path); None for other layers."""
+    """
+    How a project names a layer reading a copy, or a pyramid built on this PC
+    (a VRT of the image: overview_repair): the image itself (as QGIS writes a
+    path); None for other layers.
+    """
+    from .overview_repair import local_original
+
     original = layer.customProperty(ORIGINAL) if isinstance(layer, QgsRasterLayer) else None
     path = overviews_io.local_path(layer) if original else None
-    if not (original and path and original_of(path)):
+    if not (original and path and (original_of(path) or local_original(path))):
         return None
     return project.pathResolver().writePath(QgsProviderRegistry.instance().encodeUri("gdal", {"path": str(original)}))
 
