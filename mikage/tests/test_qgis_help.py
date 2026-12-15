@@ -27,9 +27,12 @@ def test_the_page_stands_alone_and_its_links_lead_somewhere():
     # Nothing from outside: the page works the same in a closed network.
     assert not re.search(r'(src|href)="(https?:)?//', PAGE) and "<script" not in PAGE and "@import" not in PAGE
     entries = {t for _title, texts in MENU_GROUPS for t in texts if t} | set(MENU_TOP)
+    # A link may also lead to a big step of a 手順書 (an h4 with an id: 「共有の関心地域を直す」's table of cases).
+    steps = re.findall(r'<h4\s+id="([^"]+)"', PAGE)
+    assert not set(steps) & set(ids) and len(steps) == len(set(steps))
     for href in links(PAGE):
         if href.startswith("#"):
-            assert href[1:] in ids, href
+            assert href[1:] in ids or href[1:] in steps, href
         else:
             assert href.startswith(OPEN) and href[len(OPEN):] in entries, href
     # Every subsection has words; the admin matters stay in the README.

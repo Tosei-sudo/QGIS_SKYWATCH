@@ -2,12 +2,17 @@
 The screenshots of the help's 「画面つきの手順書」, taken in a real QGIS
 against scripts/mock_esri (started by make_shots.py, which runs this with
 `qgis --code`). Environment: SHOTS (folder for the pictures), FLOWS (which
-flows, comma-separated: obs, request, plan, check, layer; default all), WORK (a folder
+flows, comma-separated: obs, request, plan, check, layer, areas; default all), WORK (a folder
 for files written on the way).
 """
 import json
 import os
+import re
 import sys
+import time
+import urllib.parse
+import urllib.request
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -24,7 +29,7 @@ from qgis.core import (
     QgsVectorLayer,
     QgsVectorLayerSimpleLabeling,
 )
-from qgis.PyQt.QtCore import QDate, QRect, Qt, QVariant
+from qgis.PyQt.QtCore import QDate, QPoint, QRect, Qt, QVariant
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QApplication,
@@ -54,7 +59,7 @@ from shots_lib import (
 
 OUT = os.environ["SHOTS"]
 WORK = os.environ.get("WORK", OUT)
-FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer").split(",") if f]
+FLOWS = [f for f in os.environ.get("FLOWS", "obs,request,plan,check,layer,areas").split(",") if f]
 LOG = open(os.path.join(OUT, "scenario.log"), "w", encoding="utf-8")
 #: The width of the pictures of the whole window, as shown in the help.
 WIDE = 720
@@ -65,7 +70,8 @@ OBS_MAP = 300
 #: The part of the map shown beside the docks of the imaging plan.
 PLAN_MAP = 260
 #: The main window for each flow (the plan's docks shorter: less empty list below their rows).
-WINDOW = {"obs": (1600, 1000), "request": (1600, 640), "plan": (1600, 800), "check": (1600, 820), "layer": (1600, 640)}
+WINDOW = {"obs": (1600, 1000), "request": (1600, 640), "plan": (1600, 800), "check": (1600, 820), "layer": (1600, 640),
+          "areas": (1600, 1050)}
 #: The name of the background map added for the pictures.
 BASEMAP_NAME = "背景（見本）"
 
@@ -1019,7 +1025,487 @@ def flow_layer():
           crop=[requests.status, table_rows(requests.table, requests), requests.more.button], margin=4)
     log(f"imported: {requests.status.text()}")
 
-SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer}
+# --- 4. 共有の関心地域を直す（全員）. Last: it changes the sample's areas and adds a request linked to one. -------------
+
+#: The part of the map shown beside the 関心地域・地点 dock.
+AREA_MAP = 420
+#: The width of the 関心地域・地点 dock in these pictures.
+AREA_DOCK = 470
+#: 長浦港 (the sample's area of interest only) as it is redrawn, a vertex moved, a part added; 走水, a new area (lon, lat).
+REDRAWN = [(139.733, 35.299), (139.751, 35.297), (139.755, 35.308), (139.746, 35.315), (139.734, 35.313)]
+MOVED_FROM, MOVED_TO = (139.755, 35.308), (139.760, 35.305)
+EXTRA_PART = [(139.762, 35.317), (139.772, 35.316), (139.773, 35.324), (139.763, 35.325)]
+NEW_AREA = [(139.775, 35.276), (139.790, 35.274), (139.794, 35.286), (139.781, 35.291)]
+#: One's own area (自分), made 共有.
+MINE = [(139.800, 35.250), (139.815, 35.248), (139.818, 35.260), (139.803, 35.262)]
+#: The file of 取り込み…: 長浦港 by its 管理番号 (updated), 猿島 (new), 横須賀本港 by name only (not taken in at first).
+IMPORT_NAME = "港湾施設_2026-12.geojson"
+
+
+def box_of(points) -> tuple:
+    xs, ys = [x for x, _y in points], [y for _x, y in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def fit_in(west: float, south: float, east: float, north: float, rect: QRect, border: int = 30) -> None:
+    """The map moved and zoomed so that this area is in `rect` (the canvas's pixels)."""
+    inner = rect.adjusted(border, border, -border, -border)
+    unit = max((east - west) / max(1, inner.width()), (north - south) / max(1, inner.height()))
+    centre = inner.center()
+    left = (west + east) / 2 - centre.x() * unit
+    top = (south + north) / 2 + centre.y() * unit
+    canvas.setExtent(QgsRectangle(left, top - canvas.height() * unit, left + canvas.width() * unit, top))
+    canvas.refresh()
+
+
+def band_of(top: int, bottom: int) -> QRect:
+    """The map's part beside the dock between these rows of the window, in the canvas's pixels."""
+    origin = canvas.mapTo(win, canvas.rect().topLeft())
+    return QRect(0, top - origin.y(), AREA_MAP, bottom - top)
+
+
+def on_window(west: float, south: float, east: float, north: float, grow: int = 8) -> QRect:
+    """An area of the map in the window's pixels (a red frame around it)."""
+    return map_rect(canvas, west, south, east, north).translated(canvas.mapTo(win, canvas.rect().topLeft())).adjusted(-grow, -grow, grow, grow)
+
+
+def beside(d: QDockWidget, top: int, bottom: int) -> QRect:
+    """The dock and the map beside it, between these rows of the window."""
+    r = rect_in(d, win)
+    return QRect(r.left(), top, r.width() + AREA_MAP, bottom - top)
+
+
+def mock_base() -> str:
+    """The mock's services (as the settings file has them)."""
+    with open(os.path.join(WORK, "config.jsonc"), encoding="utf-8") as f:
+        return re.search(r"https?://[^\"\s]+?/arcgis/rest/services", f.read()).group(0)
+
+
+def add_linked_request(area) -> None:
+    """A request made from 長浦港 that follows its shape (地域の形に合わせる), straight into the mock's ledger."""
+    now = int(time.time() * 1000)
+    day = 86400 * 1000
+    attributes = {"REQ_ID": str(uuid.uuid4()), "REQ_NAME": f"{area.name} 定点", "MANAGEMENT_NO": "M-0101", "REQUEST_GROUP": "第2班",
+                  "CATEGORY": "定点", "ACHIEVE": "毎回", "START_AT": now - day, "END_AT": now + 30 * day, "REPEAT": "毎日", "STATUS": "有効",
+                  "PRIORITY": 200, "BOOST": 0, "KIND": "光学", "SERIES": "", "LOOK_SIDE": "任意", "ORBIT_DIR": "任意", "TIME_OF_DAY": "任意",
+                  "CLOUD_NO_GO": 60, "SHAPE_KIND": "範囲", "REQUESTER": "田中", "NAMED_AREA_ID": area.id, "AREA_FOLLOW": 1,
+                  "CREATED_AT": now, "UPDATED_AT": now}
+    body = urllib.parse.urlencode({"f": "json", "adds": json.dumps([{"attributes": attributes, "geometry": {"rings": area.rings}}])}).encode()
+    with urllib.request.urlopen(mock_base() + "/Requests/FeatureServer/0/applyEdits", body, timeout=10) as r:
+        log("linked request: " + r.read().decode("utf-8")[:200])
+
+
+def write_import_file() -> str:
+    """The file another section sent (GeoJSON): 名称・管理番号・区分・備考."""
+    def feature(name, number, category, note, ring):
+        return {"type": "Feature", "properties": {"名称": name, "管理番号": number, "区分": category, "備考": note},
+                "geometry": {"type": "Polygon", "coordinates": [[list(p) for p in ring + ring[:1]]]}}
+
+    features = [
+        feature("長浦港", "NA-000103", "軍港", "2026-12 岸壁の延長を反映",
+                [(139.733, 35.299), (139.753, 35.296), (139.762, 35.305), (139.748, 35.316), (139.734, 35.313)]),
+        feature("猿島", "", "", "無人島", [(139.709, 35.295), (139.716, 35.294), (139.717, 35.302), (139.710, 35.303)]),
+        feature("横須賀本港", "", "軍港", "", [(139.736, 35.286), (139.764, 35.286), (139.764, 35.314), (139.736, 35.314)]),
+    ]
+    out = os.path.join(WORK, IMPORT_NAME)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "features": features}, f, ensure_ascii=False)
+    return out
+
+
+def scroll_to(d: QDockWidget, widget: QWidget) -> None:
+    """The dock's body scrolled so that the widget is in view (the 共有 tab with its form is taller than the dock)."""
+    for area in d.findChildren(QScrollArea):
+        if area.widget() is not None and area.widget().isAncestorOf(widget):
+            area.ensureWidgetVisible(widget, 0, 0)
+    settle(5)
+
+
+def tree_row(tree, item, owner: QWidget) -> QRect:
+    """A tree's row as far as the tree shows it (not the columns scrolled out of view), in the owner's pixels."""
+    view = tree.viewport()
+    r = tree.visualItemRect(item).intersected(view.rect())
+    return moved(QRect(0, r.top(), view.width(), r.height()), view, owner)
+
+
+def hover(x: float, y: float) -> None:
+    """The mouse over this point of the map (the map tool's own move: QGIS's vertex tool shows the vertex under it)."""
+    from qgis.gui import QgsMapMouseEvent
+    from qgis.PyQt.QtCore import QEvent
+
+    p = canvas.getCoordinateTransform().transform(x, y)
+    event = QgsMapMouseEvent(canvas, QEvent.Type.MouseMove, QPoint(int(p.x()), int(p.y())), Qt.MouseButton.NoButton,
+                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    canvas.mapTool().canvasMoveEvent(event)
+    canvas.refresh()
+
+
+def form_band(panel) -> tuple:
+    """The window's rows from the form's top to the line under it (what was said)."""
+    return rect_in(panel.form, win).top() - 6, rect_in(panel.status, win).bottom() + 8
+
+
+def close_follow(requests) -> None:
+    d = getattr(requests, "follow_dialog", None)
+    if d is not None and d.isVisible():
+        d.close()
+
+
+def saved(panel, name: str):
+    """Waiting for a save of that area (and what followed it: the records' rules, the requests)."""
+    def done():
+        return not panel._saving and not panel._rules_running and panel.status.text().startswith(f"「{name}」を保存") \
+            and "…" not in panel.status.text()
+    return done
+
+
+def flow_areas():
+    interests = dock("SatObsInterests")
+    panel = interests.org
+    requests = dock("SatObsRequests")
+    # 1-1 メニュー 基礎情報 ▸ 地名・共有の関心地域.
+    layout()
+    canvas.setExtent(QgsRectangle(139.70, 35.26, 139.80, 35.34))
+    canvas.refresh()
+    yield 800
+    quiet_bar()
+    sub = next(m for m in plugin()._submenus if m.title().replace("&", "").startswith("基礎情報"))
+    sub.popup(win.mapToGlobal(QPoint(380, 140)))
+    yield 700
+    entry = next(a for a in sub.actions() if a.text() == "地名・共有の関心地域")
+    sub.setActiveAction(entry)
+    yield 400
+    r = sub.actionGeometry(entry)
+    shoot_screen(path("area-00-menu"), global_rect(sub).adjusted(-40, -6, 6, 6),
+                 marks=[(QRect(sub.mapToGlobal(r.topLeft()), r.size()), "1")])
+    sub.hide()
+    yield 300
+    plugin().run_menu_entry("地名・共有の関心地域")
+    yield 500
+    layout(left=[interests], widths=(AREA_DOCK,))
+    interests.tabs.setCurrentWidget(panel)
+    yield lambda: panel.book.list is not None and not panel.book.loading
+    if not panel.buttons["map"].isChecked():
+        panel.buttons["map"].setChecked(True)
+    yield lambda: any(layer.name() == "共有の関心地域" for layer in QgsProject.instance().mapLayers().values())
+    yield lambda: requests.store is not None
+    fit_in(139.70, 35.26, 139.80, 35.34, band_of(rect_in(interests, win).top(), rect_in(interests, win).top() + 560))
+    yield 1500
+    quiet_bar()
+    d = rect_in(interests, win)
+    tab = interests.tabs.tabBar()
+    last = panel.tree.topLevelItem(panel.tree.topLevelItemCount() - 1)
+    while last.childCount() and last.isExpanded():
+        last = last.child(last.childCount() - 1)
+    rows = rect_in(panel.tree, win)
+    rows.setBottom(tree_row(panel.tree, last, win).bottom() + 6)
+    fit_in(139.70, 35.26, 139.80, 35.34, band_of(d.top() - 2, rows.bottom() + 40), border=12)
+    yield 1500
+    shoot(path("area-01-dock"), win, marks=[(moved(tab.tabRect(1), tab, win), "1", "right"), (panel.search, "2"), (rows, "3")],
+          crop=beside(interests, d.top() - 2, rows.bottom() + 40), width=WIDE, pad=30)
+    # 1-2 探して選ぶ: 長浦港 (numbered NA-000103 by the mock as it started).
+    nagaura = next(a for a in panel.book.areas if a.name == "長浦港")
+    panel.search.setText("長浦")
+    yield 600
+    panel.choose(nagaura.key)
+    yield lambda: panel.form.isVisible() and panel.draft is not None and panel.draft.name == "長浦港"
+    yield 800
+    top = rect_in(panel.search, win).top() - 6
+    form = rect_in(panel.form, win)
+    shoot(path("area-02-choose"), win, marks=[(panel.search, "1"), (tree_row(panel.tree, panel._items[nagaura.key], win), "2"),
+                                              (QRect(form.left(), form.top(), form.width(), 24), "3")],
+          crop=QRect(d.left(), top, d.width(), form.top() + 60 - top), pad=30)
+    # 2-1 基本: 名前・種類・カテゴリー.
+    panel.kind.setCurrentIndex(max(0, panel.kind.findData("港")))
+    scroll_to(interests, panel.status)
+    yield 500
+    form = rect_in(panel.form, win)
+    page = panel.form_tabs
+    shoot(path("area-03-basic"), win, marks=[(with_label(panel.name, win, "名前"), "1"), (with_label(panel.rows["kind"][1], win, "種類"), "2"),
+                                             (with_label(panel.category, win, "カテゴリー"), "3")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), rect_in(page, win).bottom() - form.top() + 10), pad=30)
+    # 2-2 詳細: 担当チーム・重要度.
+    panel.form_tabs.setCurrentIndex(1)
+    scroll_to(interests, panel.status)
+    yield 400
+    panel.owner_group.setEditText("第1班")
+    panel.priority.setValue(150)
+    yield 500
+    shoot(path("area-04-detail"), win, marks=[(moved(page.tabBar().tabRect(1), page.tabBar(), win), "1", "top"),
+                                              (with_label(panel.owner_group, win, "担当チーム"), "2"), (with_label(panel.priority, win, "重要度"), "3")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), rect_in(page, win).bottom() - form.top() + 10), pad=30)
+    # 2-3 保存.
+    panel.save()
+    yield saved(panel, "長浦港")
+    scroll_to(interests, panel.status)
+    yield 600
+    shoot(path("area-05-saved"), win, marks=[(panel.save_button, "1"), (panel.status, "2")],
+          crop=QRect(d.left(), rect_in(panel.save_button, win).top() - 8, d.width(),
+                     rect_in(panel.status, win).bottom() - rect_in(panel.save_button, win).top() + 16), pad=30)
+    log("saved: " + panel.status.text())
+    panel.form_tabs.setCurrentIndex(0)
+    # A request made from 長浦港 that follows its shape (for 11. 保存のあと).
+    nagaura = panel.book.find(nagaura.key)
+    add_linked_request(nagaura)
+    reloaded = []
+    requests.reload(lambda: reloaded.append(1))
+    yield lambda: reloaded
+    panel.render()
+    panel.choose(nagaura.key)
+    yield 600
+    # 3-1 形を描き直す.
+    panel.redraw_button.setChecked(True)
+    scroll_to(interests, panel.status)
+    yield 300
+    top, bottom = form_band(panel)
+    west, south, east, north = box_of(REDRAWN + [(139.735, 35.300), (139.750, 35.312)])
+    fit_in(west, south, east, north, band_of(top, bottom), border=60)
+    yield 1200
+    draw_polygon(panel, REDRAWN)
+    yield 800
+    shoot(path("area-06-redraw"), win, marks=[(panel.redraw_button, "1"), (on_window(west, south, east, north, 12), "2", "top")],
+          crop=beside(interests, top, bottom), width=WIDE)
+    panel.draw_tool.points = []
+    panel.draw_tool._show()
+    panel._drawn([list(p) for p in REDRAWN])
+    yield 1000
+    shoot(path("area-07-redrawn"), win, marks=[(panel.shape, "1"), (panel.save_button, "2")],
+          crop=beside(interests, top, bottom), width=WIDE)
+    # 3-2 保存: the records' rules and the request that follows (11.).
+    panel.save()
+    yield saved(panel, "長浦港")
+    yield lambda: getattr(requests, "follow_dialog", None) is not None and requests.follow_dialog.isVisible()
+    yield 1000
+    log("redrawn: " + panel.status.text())
+    scroll_to(interests, panel.status)
+    s = rect_in(panel.status, win)
+    shoot(path("area-08-after-save"), win, marks=[(panel.status, "1")], crop=QRect(d.left(), s.top() - 8, d.width(), s.height() + 16), pad=30)
+    follow = requests.follow_dialog
+    follow.resize(760, 300)
+    follow.move(win.x() + 200, win.y() + 120)
+    yield 800
+    shoot(path("area-09-follow"), follow)
+    close_follow(requests)
+    yield 400
+    # 4. 頂点を編集: one vertex moved.
+    panel.vertex_button.setChecked(True)
+    yield lambda: panel._edit_layer is not None
+    scroll_to(interests, panel.status)
+    west, south, east, north = box_of(REDRAWN + [MOVED_TO])
+    fit_in(west, south, east, north, band_of(top, bottom), border=60)
+    yield 1200
+    layer = panel._edit_layer
+    feature = next(layer.getFeatures())
+    vertex = feature.geometry().closestVertex(QgsPointXY(*MOVED_FROM))[1]
+    layer.moveVertex(MOVED_TO[0], MOVED_TO[1], feature.id(), vertex)
+    canvas.refresh()
+    yield 1000
+    hover(*MOVED_TO)
+    yield 1500
+    hover(MOVED_TO[0] - 0.0004, MOVED_TO[1])
+    yield 300
+    hover(*MOVED_TO)
+    yield 1000
+    shoot(path("area-10-vertex"), win, marks=[(panel.vertex_button, "1"), (on_window(MOVED_TO[0] - 0.0012, MOVED_TO[1] - 0.0012, MOVED_TO[0] + 0.0012,
+                                                                                    MOVED_TO[1] + 0.0012, 6), "2", "right")],
+          crop=beside(interests, top, bottom), width=WIDE)
+    panel.vertex_button.setChecked(False)
+    yield 600
+    log("vertex: " + panel.shape.text())
+    panel.save()
+    yield saved(panel, "長浦港")
+    yield 1500
+    close_follow(requests)
+    # 5. 部分を足す・部分を消す.
+    panel.add_part_button.setChecked(True)
+    scroll_to(interests, panel.status)
+    yield 300
+    west, south, east, north = box_of(REDRAWN + EXTRA_PART)
+    fit_in(west, south, east, north, band_of(top, bottom), border=50)
+    yield 1200
+    draw_polygon(panel, EXTRA_PART)
+    yield 800
+    shoot(path("area-11-add-part"), win, marks=[(panel.add_part_button, "1"), (on_window(*box_of(EXTRA_PART), 10), "2", "top")],
+          crop=beside(interests, top, bottom), width=WIDE)
+    panel.draw_tool.points = []
+    panel.draw_tool._show()
+    panel._drawn([list(p) for p in EXTRA_PART])
+    yield 1000
+    shoot(path("area-12-parts"), win, marks=[(panel.shape, "1"), (panel.status, "2")], crop=beside(interests, top, bottom), width=WIDE)
+    log("parts: " + panel.shape.text() + " / " + panel.status.text())
+    panel.remove_part_button.setChecked(True)
+    yield 600
+    shoot(path("area-13-remove-part"), win, marks=[(panel.remove_part_button, "1"), (on_window(*box_of(EXTRA_PART), 10), "2", "top")],
+          crop=beside(interests, top, bottom), width=WIDE)
+    xs, ys = box_of(EXTRA_PART)[0::2], box_of(EXTRA_PART)[1::2]
+    panel._part_clicked(QgsPointXY(sum(xs) / 2, sum(ys) / 2))
+    yield 500
+    log("removed: " + panel.status.text())
+    panel.cancel()
+    yield 500
+    # 6. 新しい地域: 走水.
+    panel.search.setText("")
+    yield 400
+    panel.buttons["new"].setChecked(True)
+    yield 300
+    t = rect_in(panel.tree, win)
+    b = rect_in(panel.buttons["new"], win)
+    fit_in(*box_of(NEW_AREA), band_of(t.top(), b.bottom()), border=60)
+    yield 1200
+    draw_polygon(panel, NEW_AREA)
+    yield 800
+    shoot(path("area-14-new"), win, marks=[(panel.buttons["new"], "1"), (on_window(*box_of(NEW_AREA), 10), "2", "top")],
+          crop=beside(interests, t.top() - 4, b.bottom() + 8), width=WIDE)
+    panel.draw_tool.points = []
+    panel.draw_tool._show()
+    panel._drawn([list(p) for p in NEW_AREA])
+    yield lambda: panel.form.isVisible() and panel.draft is not None and panel.draft.oid is None
+    panel.name.setText("走水")
+    panel.kana.setText("はしりみず")
+    panel.kind.setCurrentIndex(max(0, panel.kind.findData("港")))
+    panel.category.setCurrentIndex(max(0, panel.category.findData("PORT")))
+    panel._form_edited()
+    scroll_to(interests, panel.status)
+    yield 600
+    form = rect_in(panel.form, win)
+    shoot(path("area-15-new-form"), win, marks=[(QRect(form.left(), form.top(), form.width(), 24), "1"), (with_label(panel.name, win, "名前"), "2"),
+                                                (panel.save_button, "3")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), rect_in(panel.status, win).bottom() - form.top() + 12), pad=30)
+    panel.save()
+    yield saved(panel, "走水")
+    scroll_to(interests, panel.status)
+    yield 600
+    s = rect_in(panel.status, win)
+    shoot(path("area-16-new-saved"), win, marks=[(panel.status, "1")], crop=QRect(d.left(), s.top() - 8, d.width(), s.height() + 16), pad=30)
+    log("new: " + panel.status.text())
+    # 7. 使わなくなった地域: 有効を外す.
+    panel.form_tabs.setCurrentIndex(1)
+    scroll_to(interests, panel.status)
+    yield 300
+    panel.active.setChecked(False)
+    yield 500
+    form = rect_in(panel.form, win)
+    shoot(path("area-17-inactive"), win, marks=[(with_label(panel.active, win, "有効"), "1"), (panel.save_button, "2")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), form.height() + 8), pad=30)
+    panel.save()
+    yield saved(panel, "走水")
+    yield 600
+    panel.form_tabs.setCurrentIndex(0)
+    # 8. 一括編集: 長浦港 and 横須賀本港.
+    honko = next(a for a in panel.book.areas if a.name == "横須賀本港")
+    panel.tree.clearSelection()
+    for key in (honko.key, nagaura.key):
+        panel._items[key].setSelected(True)
+    scroll_to(interests, panel.tree)
+    yield 800
+    rows = union(*[tree_row(panel.tree, panel._items[k], win) for k in (honko.key, nagaura.key)])
+    t = rect_in(panel.tree, win)
+    shoot(path("area-18-bulk-choose"), win, marks=[(rows, "1"), (panel.buttons["bulk"], "2")],
+          crop=QRect(d.left(), t.top() - 4, d.width(), rect_in(panel.buttons["bulk"], win).bottom() - t.top() + 12), pad=30)
+    panel.open_bulk()
+    yield lambda: panel.bulk_dialog is not None and panel.bulk_dialog.isVisible()
+    bulk = panel.bulk_dialog
+    bulk.tick("ownerGroup", "第1班")
+    bulk.tick("note", ("2026-12 見直し", True))
+    from qgis.PyQt.QtGui import QIcon
+    for b in bulk.buttons.buttons():
+        b.setIcon(QIcon())
+    yield 600
+    ok = bulk.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    shoot(path("area-19-bulk"), bulk, marks=[(union(rect_in(bulk.ticks["ownerGroup"], bulk), rect_in(bulk.inputs["ownerGroup"], bulk)), "1"),
+                                             (union(rect_in(bulk.ticks["note"], bulk), rect_in(bulk.inputs["note"], bulk)), "2"), (ok, "3")])
+    later(ok.click)
+    yield lambda: isinstance(modal(), QMessageBox)
+    yield 600
+    box = modal()
+    go = go_button(box)
+    shoot(path("area-20-bulk-confirm"), box, marks=[(go, "1")])
+    go.click()
+    yield lambda: modal() is None
+    yield lambda: not panel._bulk_running and not panel._rules_running and panel.bulk_undo_button.isVisible()
+    scroll_to(interests, panel.status)
+    yield 800
+    s = union(rect_in(panel.status, win), rect_in(panel.bulk_undo_button, win))
+    shoot(path("area-21-bulk-done"), win, marks=[(panel.status, "1"), (panel.bulk_undo_button, "2", "top")],
+          crop=QRect(d.left(), s.top() - 30, d.width(), s.height() + 38), pad=30)
+    log("bulk: " + panel.status.text())
+    # 9. 取り込み: the file (長浦港 by 管理番号, 猿島 new, 走水 by name only).
+    source = write_import_file()
+    panel.open_import()
+    yield lambda: panel.import_dialog is not None and panel.import_dialog.isVisible()
+    dialog = panel.import_dialog
+    dialog.resize(900, 760)
+    dialog.move(win.x() + 120, win.y() + 20)
+    dialog.choose_file(source)
+    yield 800
+    dialog.try_run()
+    yield lambda: dialog.plan is not None
+    yield 800
+    shoot(path("area-22-import"), dialog, marks=[(dialog.file_label, "1"), (dialog.try_button, "2"), (dialog.table, "3")], width=WIDE)
+    dialog.run_import(ask=False)
+    yield lambda: not dialog._running and dialog.result is not None
+    yield lambda: not panel._rules_running
+    yield 1500
+    close_follow(requests)
+    shoot(path("area-23-import-done"), dialog, marks=[(dialog.status, "1", "top"), (dialog.undo_button, "2", "top")],
+          crop=[dialog.status, dialog.undo_button], margin=(8, 34))
+    log("import: " + dialog.status.text())
+    dialog.close()
+    yield 500
+    # 10. 自分の関心地域から共有の地域に登録: an area of one's own first.
+    interests.tabs.setCurrentIndex(0)
+    yield lambda: interests.book.items is not None
+    interests.buttons["area"].setChecked(True)
+    interests._drawn([list(p) for p in MINE])
+    interests.name.setText("観音崎の沖")
+    interests._form_edited()
+    interests.save()
+    yield lambda: not interests._saving and any(i.name == "観音崎の沖" for i in interests.book.items or [])
+    yield 600
+    mine = next(i for i in interests.book.items if i.name == "観音崎の沖")
+    interests.choose(mine.id)
+    scroll_to(interests, interests.table)
+    yield 800
+    tab = interests.tabs.tabBar()
+    mine_top = rect_in(interests.tabs, win).top() - 32
+    shoot(path("area-24-mine"), win, marks=[(moved(tab.tabRect(0), tab, win), "1", "top"),
+                                            (table_row(interests.table, [i.id for i in interests.shown].index(mine.id), win), "2"), (interests.buttons["org"], "3")],
+          crop=QRect(d.left(), mine_top, d.width(), rect_in(interests.buttons["org"], win).bottom() - mine_top + 10), pad=30)
+    interests.to_org()
+    yield lambda: panel.isVisible() and panel.draft is not None and panel.draft.oid is None
+    scroll_to(interests, panel.status)
+    yield 800
+    form = rect_in(panel.form, win)
+    shoot(path("area-25-mine-shared"), win, marks=[(QRect(form.left(), form.top(), form.width(), 24), "1"), (with_label(panel.name, win, "名前"), "2"),
+                                                   (panel.save_button, "3")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), rect_in(panel.status, win).bottom() - form.top() + 10), pad=30)
+    panel.cancel()
+    yield 500
+    # 12. 最新を取得.
+    scroll_to(interests, panel.search)
+    yield 300
+    r = rect_in(panel.reload_button, win)
+    shoot(path("area-26-reload"), win, marks=[(panel.reload_button, "1")], crop=QRect(d.left(), r.top() - 8, d.width(), r.height() + 16), pad=30)
+    # 13. 保存できないとき: a 管理番号 another area has.
+    sashimizu = next(a for a in panel.book.areas if a.name == "走水")
+    panel.choose(sashimizu.key)
+    yield lambda: panel.draft is not None and panel.draft.name == "走水"
+    panel.form_tabs.setCurrentIndex(1)
+    panel.area_id.setText("NA-000101")
+    panel._form_edited()
+    panel.save()
+    scroll_to(interests, panel.status)
+    yield 600
+    form = rect_in(panel.form, win)
+    shoot(path("area-27-problem"), win, marks=[(with_label(panel.area_id, win, "管理番号"), "1"), (panel.problem, "2")],
+          crop=QRect(d.left(), form.top() - 4, d.width(), form.height() + 8), pad=30)
+    log("problem: " + panel.problem.text())
+    panel.cancel()
+    panel.form_tabs.setCurrentIndex(0)
+    yield 300
+
+
+SCENARIOS = {"obs": flow_obs, "request": flow_request, "plan": flow_plan, "check": flow_check, "layer": flow_layer, "areas": flow_areas}
 
 
 def set_role(name: str) -> None:
@@ -1030,7 +1516,8 @@ def set_role(name: str) -> None:
     settle(5)
 
 
-ROLES = {"obs": "観測記録の担当", "request": "撮像を依頼する人", "plan": "撮像計画の担当", "check": "撮像を依頼する人", "layer": "撮像を依頼する人"}
+ROLES = {"obs": "観測記録の担当", "request": "撮像を依頼する人", "plan": "撮像計画の担当", "check": "撮像を依頼する人", "layer": "撮像を依頼する人",
+         "areas": "観測記録の担当"}
 
 
 def add_basemap() -> None:
