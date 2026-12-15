@@ -37,7 +37,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
-from ..core.obs.api import local_time
+from ..core import time_display
 from ..core.obs.api import (
     DEFAULT_DAYS, ImageRow, MineFilter, by_image, changed_by_other, is_mine, observer_names, root_of,
     mine_roots_text as roots_text, mine_select as select, since_of,
@@ -413,10 +413,10 @@ class MyRecordsDialog(QDialog):
             self.table.setRowCount(len(records))
             for r, o in enumerate(records):
                 others = changed_by_other(o, me)
-                cells = [local_time(o.image_time) if o.image_time is not None else "", o.image_name or o.image_id,
+                cells = [time_display.text(o.image_time) if o.image_time is not None else "", o.image_name or o.image_id,
                          o.object_name or o.object_id, o.kind, tr(state_text(o)) if not o.present else o.activity, o.note,
-                         local_time(o.created_at), o.recorded_by, o.updated_by if o.updated_at > o.created_at else ""]
-                tip = tr("更新 {when}（{who}）").format(when=local_time(o.updated_at), who=o.updated_by or "—")
+                         time_display.text(o.created_at), o.recorded_by, o.updated_by if o.updated_at > o.created_at else ""]
+                tip = tr("更新 {when}（{who}）").format(when=time_display.text(o.updated_at), who=o.updated_by or "—")
                 self._put(r, cells, o.deleted_at is not None, o.id in waiting, o.id in reported, others, tip)
                 self._row_keys.append(f"o:{o.id}")
                 self._row_records.append([o])
@@ -429,8 +429,8 @@ class MyRecordsDialog(QDialog):
                 living = [o for o in i.records if o.deleted_at is None]
                 entry = open_ids.get(i.image_id)
                 state = "" if entry is None else tr("表示中") if entry.file else tr("一覧のみ")
-                cells = [local_time(i.image_time) if i.image_time is not None else "", i.image_name, tr("{n} 件").format(n=len(living)),
-                         roots_text(i.roots), local_time(i.last_made), state]
+                cells = [time_display.text(i.image_time) if i.image_time is not None else "", i.image_name, tr("{n} 件").format(n=len(living)),
+                         roots_text(i.roots), time_display.text(i.last_made), state]
                 others = any(changed_by_other(o, me) for o in living)
                 self._put(r, cells, not living, any(o.id in waiting for o in i.records), any(o.id in reported for o in living), others,
                           tr("ダブルクリックで画像を開く"))

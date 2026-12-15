@@ -5,7 +5,6 @@ to copy for whoever looks after the services.
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional
 
 from qgis.PyQt.QtCore import QCoreApplication
@@ -14,6 +13,7 @@ from qgis.PyQt.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
+from ..core import time_display
 from ..core.health import NOTE, OK, PROBLEM, Result, check_all, report_text
 from ..qgis_io.tasks import run_task
 from .docks import plain_label
@@ -136,7 +136,7 @@ class HealthDialog(QDialog):
 
     def show_results(self, results: list[Result]) -> None:
         self.results = results
-        self.checked_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self.checked_at = time_display.now_text()
         problems = sum(1 for r in results if r.level == PROBLEM)
         notes = sum(1 for r in results if r.level == NOTE)
         if not results:

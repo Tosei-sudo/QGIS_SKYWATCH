@@ -35,11 +35,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Callable, Collection, Optional, Sequence
 
-from .model import JST, ImagingRequest, bbox_of, day_bounds, jst_day, occurs_on
+from .model import ImagingRequest, bbox_of, day_bounds, jst_day, occurs_on
 from ..shapes import in_rings
+from .. import time_display
 from .store import AWAITING, DECLINED, HELD_BACK, PLANNED, UNREQUESTED, HistoryRow, ShotRow, state_of
 
 #: The days ahead that may be shown, and the default.
@@ -377,8 +378,8 @@ def day_text(day: str) -> str:
 def when_text(m: Mark) -> str:
     """「11/15(土) 10:32」, 「11/15(土) 時刻未定」, a request's day 「11/16(日)」."""
     if m.timed:
-        t = datetime.fromtimestamp(m.start / 1000, tz=JST)
-        return f"{day_text(jst_day(m.start).isoformat())} {t:%H:%M}"
+        t = time_display.at(m.start)
+        return f"{day_text(t.date().isoformat())} {t:%H:%M}{time_display.mark()}"
     return day_text(m.day) + ("" if m.state == REQUEST else " 時刻未定")
 
 

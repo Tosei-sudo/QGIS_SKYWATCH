@@ -25,15 +25,14 @@ infos linked to the event (ui/reference_dock.py, through its port):
 """
 from __future__ import annotations
 
-import time
 from typing import Callable, Optional, Sequence
 
 from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QDateTime, QPoint, Qt
+from qgis.PyQt.QtCore import QPoint, Qt
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -54,6 +53,8 @@ from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import make_field
 from ..qgis_io.overviews_io import queue as overview_queue
+from .time_edit import ZoneTimeEdit
+from ..core import time_display
 from ..qgis_io.tasks import run_task
 from .docks import SENDING_ROW, PluginDock, ask_no, name_cancel, plain_tip
 from .ports import Ports
@@ -67,13 +68,14 @@ TITLE = "イベント"
 
 
 def _local(ms: Optional[int]) -> str:
-    return "" if ms is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000))
+    """A time on the screens, in the person's zone (日本時間・UTC, core/time_display.py)."""
+    return "" if ms is None else time_display.text(ms)
 
 
-def _time_edit(ms: Optional[int]) -> QDateTimeEdit:
-    e = QDateTimeEdit(QDateTime.fromMSecsSinceEpoch(int(ms if ms is not None else time.time() * 1000)))
+def _time_edit(ms: Optional[int]) -> ZoneTimeEdit:
+    """A time box in the person's zone (now when None)."""
+    e = ZoneTimeEdit(ms)
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     return e
 
 
@@ -192,8 +194,8 @@ class EventForm(QDialog):
     def values(self) -> dict:
         return {
             "name": self.name.text().strip(), "kind": self.kind.currentText().strip(), "status": self.status.currentText(),
-            "start": int(self.start.dateTime().toMSecsSinceEpoch()) if self.has_start.isChecked() else None,
-            "end": int(self.end.dateTime().toMSecsSinceEpoch()) if self.has_end.isChecked() else None,
+            "start": self.start.ms() if self.has_start.isChecked() else None,
+            "end": self.end.ms() if self.has_end.isChecked() else None,
             "note": self.note.toPlainText().strip(), "rings": self.rings,
         }
 
@@ -544,6 +546,11 @@ class EventsDock(PluginDock):
         self._start(self.tr("イベントの取得"), work, done, not_read)
 
     # ---- showing -------------------------------------------------------------------------------
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the list drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def render(self) -> None:
         chosen = self.chosen()
@@ -1293,7 +1300,8 @@ class EventsDock(PluginDock):
         dock = self.catalog()
         if e is None or dock is None:
             return
-        day = lambda ms: time.strftime("%Y-%m-%d", time.localtime(ms / 1000)) if ms is not None else ""  # noqa: E731
+        # (The catalog's period boxes read days in the person's zone.)
+        day = lambda ms: time_display.day_text(ms) if ms is not None else ""  # noqa: E731
         if e.rings:
             ring = e.rings[0] if len(e.rings) == 1 else None
             if ring is None:

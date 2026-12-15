@@ -185,6 +185,11 @@ class NoticesDock(PluginDock):
 
     # --- 撮像計画 ---------------------------------------------------------------------------------
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the notices drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.refresh()
+
     def refresh(self) -> None:
         try:
             notices = self.store().notices()

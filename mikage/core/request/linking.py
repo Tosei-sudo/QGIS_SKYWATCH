@@ -21,16 +21,17 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Callable, Optional, Sequence
 
 from .. import time_zone
+from .. import time_display
 from ..catalog.api import CatalogConfig
 from ..esri import EsriClient, EsriError, quote
 from ..plan.api import NO_NAMES, SatelliteNames
 from ..time_query import between_condition, text_sample
 from .follow import Finding, _moment, fitting_images, image_id_of
-from .model import JST, ImagingRequest, day_bounds
+from .model import ImagingRequest, day_bounds
 from .store import HistoryRow, RequestStoreConfig, ShotRow, load_history, shot_outcome
 from ..shapes import esri_rings
 
@@ -137,10 +138,10 @@ class ImageCandidate:
 
 
 def time_text(ms: Optional[float]) -> str:
-    """A moment in JST: 「2026-11-10 22:04」 ('' when unknown)."""
+    """A moment on the screens: 「2026-11-10 22:04」 (or UTC: core/time_display.py; '' when unknown)."""
     if ms is None or not math.isfinite(ms):
         return ""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%Y-%m-%d %H:%M")
+    return time_display.text(ms)
 
 
 def gap_text(ms: Optional[float], target: float) -> str:

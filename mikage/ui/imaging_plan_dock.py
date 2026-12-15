@@ -18,11 +18,11 @@ from typing import Callable, Optional
 
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.gui import QgsMapToolEmitPoint
-from qgis.PyQt.QtCore import QDateTime, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QStandardItemModel
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateTimeEdit, QDoubleSpinBox, QFormLayout, QGridLayout,
+    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout,
     QFrame, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QTableView,
     QTabWidget, QVBoxLayout, QWidget,
 )
@@ -36,6 +36,7 @@ from ..core.request.api import system_names
 from ..core.plan.api import BUILT_IN_DEFAULTS, SatelliteSpec, sample_satellites
 from ..qgis_io.prefs import plan as plan_prefs
 from ..qgis_io.tasks import run_task
+from .time_edit import ZoneTimeEdit
 from . import shortcuts
 from .docks import PluginDock, plain_label
 from .emphasis import LIGHT, emphasize
@@ -154,8 +155,8 @@ class ImagingPlanDock(
         target_row.addWidget(self.target, 1)
         target_row.addWidget(self.pick)
         form.addRow(self.tr("対象"), target_row)
-        self.start = QDateTimeEdit(QDateTime.currentDateTime())
-        self.start.setDisplayFormat("yyyy-MM-dd HH:mm")
+        # In the person's zone (日本時間・UTC, ui/time_edit.py).
+        self.start = ZoneTimeEdit()
         self.start.setCalendarPopup(True)
         form.addRow(self.tr("開始"), self.start)
         self.days = QComboBox()
@@ -633,7 +634,7 @@ class ImagingPlanDock(
     # --- Planning -----------------------------------------------------------------------------
 
     def plan_options(self) -> PlanOptions:
-        start = self.start.dateTime().toMSecsSinceEpoch()
+        start = self.start.ms()
         days = self.days.currentData() or 7
 
         def angle(box: QDoubleSpinBox) -> Optional[float]:
@@ -734,8 +735,8 @@ class ImagingPlanDock(
         self.target.setCurrentIndex(max(0, self.target.findData("moving")))
         # Reports older than the horizon: plan from the latest of them, as nothing can be guessed later.
         latest = max(s.t for s in ships)
-        if latest + MAX_HORIZON * 3600000 < self.start.dateTime().toMSecsSinceEpoch():
-            self.start.setDateTime(QDateTime.fromMSecsSinceEpoch(int(latest)))
+        if latest + MAX_HORIZON * 3600000 < self.start.ms():
+            self.start.set_ms(latest)
         self.show_targets()
         self.run()
 
@@ -794,6 +795,11 @@ class ImagingPlanDock(
     def _running(self, on: bool) -> None:
         self.cancel_button.setEnabled(on)
         self.run_button.setEnabled(not on)
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the shots listed drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def show_plan(self, plan: dict, view: str) -> None:
         self.plan = plan

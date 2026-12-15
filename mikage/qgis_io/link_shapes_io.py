@@ -6,7 +6,6 @@ there — as the viewer's 「リンクの図形」 (main.ts addLinkShapes).
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional, Sequence
 
 from qgis.core import (
@@ -16,6 +15,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtGui import QColor
 
+from ..core import time_display
 from ..core.link_shapes import POINT_ZOOM, LinkShape, LinkShapes, bbox_of, family_of, to_wkt, zoom_scale
 from .pinned_layers import top_index
 from .plan_layer import make_field
@@ -38,7 +38,7 @@ def layers_of_shapes(shapes: LinkShapes, sender: str) -> list[QgsVectorLayer]:
     by_kind: dict[str, list[LinkShape]] = {}
     for s in shapes.shapes:
         by_kind.setdefault(family_of(s.geometry), []).append(s)
-    received = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    received = time_display.now_text(time_display.SECONDS)
     layers = []
     for kind in ("polygon", "line", "point"):
         items = by_kind.get(kind)

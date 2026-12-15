@@ -184,12 +184,10 @@ def form_span(req: ImagingRequest, now: float, days: int = FORM_DAYS) -> Optiona
 
 
 def _when(ms: float) -> str:
-    from datetime import datetime
+    from .. import time_display
 
-    from .model import JST
-
-    t = datetime.fromtimestamp(ms / 1000, tz=JST)
-    return f"{t.month}/{t.day} {t.hour:02d}:{t.minute:02d}"
+    t = time_display.at(ms)
+    return f"{t.month}/{t.day} {t.hour:02d}:{t.minute:02d}{time_display.mark()}"
 
 
 def form_text(req: ImagingRequest, passes: Optional[Passes], sats: Sequence[SatelliteSpec], span: Optional[tuple],

@@ -7,8 +7,9 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Optional
 
+from ...core import time_display
 from ...core.obs.api import (
-    area_label, box_ring, local_time, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
+    area_label, box_ring, ends_of, flow_of, heading_text, outline_of, side_points, two_point, km_text,
     unseen_label, path_of, quantity_mark,
 )
 from ...qgis_io.prefs import observations as obs_prefs
@@ -66,7 +67,7 @@ class OverlayPart:
                 last = None
                 for o in flow.observations:
                     what = "" if o.present else "（不可）" if o.unseen else "（消失）"
-                    label = f"{local_time(o.image_time)[5:]}{what}"
+                    label = f"{time_display.text(o.image_time)[5:]}{what}"
                     if last is not None and (last.lon, last.lat) == (o.lon, o.lat):
                         # The same place (a 不可 or 消失 record stays where it was last seen): one mark, its labels joined.
                         last.label += f"・{label}"

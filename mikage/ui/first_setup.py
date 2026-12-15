@@ -9,7 +9,8 @@ may set for themselves:
 * how the docks open: joined to the main window (as tabs) or each in its own
   window (floating, tsudo's wish);
 * the recorder's name, the clicks a record takes, the 主たるチーム (core/users.py), the cursor
-  position's notation, the look of the plugin's screens (標準 / スマート, ui/theme.py).
+  position's notation, the look of the plugin's screens (標準 / スマート, ui/theme.py), the zone times are
+  shown and typed in (時刻の表示: 日本時間 / UTC, core/time_display.py).
 
 The same page is in the menu (「担当と個人設定…」) to choose again.
 
@@ -27,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
     QMainWindow, QPushButton, QRadioButton, QVBoxLayout, QWidget,
 )
 
-from ..core import roles as role_list
+from ..core import roles as role_list, time_display
 from ..core.coords import NOTATIONS
 from ..qgis_io import qsettings, roles_io, settings
 from ..qgis_io.prefs import observations as obs_prefs
@@ -251,6 +252,14 @@ class FirstSetupDialog(QDialog):
         self.look.setToolTip(tr("このプラグインのドックと画面の見た目。標準: これまでどおり。スマート: 見出しを紺に、"
                                 "一覧や入力欄を白いカードにした見た目。QGIS の暗いテーマにも合わせる。QGIS の画面は変えない"))
         form.addRow(tr("画面の見た目"), self.look)
+        # 時刻の表示 (tsudo 2026-12-15 「日本時間とUTCで個人で切り替えられるように」): 日本時間 unless chosen.
+        self.time_zone = QComboBox()
+        for id_, label in time_display.CHOICES:
+            self.time_zone.addItem(tr(label), id_)
+        self.time_zone.setCurrentIndex(max(0, self.time_zone.findData(settings.time_zone_choice())))
+        self.time_zone.setToolTip(tr("画面の日時と、日時の入力欄の時刻。UTC では日時の後ろに「UTC」が付く。"
+                                     "ファイル・通報の書式・Esri に書く値と、撮像依頼の時間帯（日本時間）は変わらない"))
+        form.addRow(tr("時刻の表示"), self.time_zone)
         # 生成 AI (tsudo 2026-11-21: 「生成AIの機能はオプトインにしよう」): off until turned on here.
         self.ai = QCheckBox(tr("使う（文章の手伝い・ミカゲと話す。この PC で動く生成 AI）"))
         self.ai.setChecked(text_assist is not None and text_assist.enabled)
@@ -381,7 +390,7 @@ class FirstSetupDialog(QDialog):
         super().accept()
 
     def save(self) -> None:
-        """Keeps the choices and applies them: the docks, the recorder, the clicks, the notation and the look."""
+        """Keeps the choices and applies them: the docks, the recorder, the clicks, the notation, the look and the zone."""
         names = self.chosen_roles()
         floating = self.floating.isChecked()
         was_floating = docks_floating()
@@ -426,4 +435,5 @@ class FirstSetupDialog(QDialog):
 
             set_cursor_notation(notation)
         theme.set_look(self.look.currentData())
+        settings.set_time_zone_choice(self.time_zone.currentData())
         mark_done()

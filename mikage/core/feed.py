@@ -48,6 +48,7 @@ from .catalog.api import (
     thumbnail_address, unmet, versions_text,
 )
 from .esri import quote
+from . import time_display
 from .feed_areas import CHOSEN, area_choice, shown
 from .util import time_of
 
@@ -230,8 +231,11 @@ def _bounds(period: dict[str, Any], now: datetime) -> tuple[str, str]:
 
 
 def search_of(conditions: dict[str, Any], now: Optional[datetime] = None) -> CatalogSearch:
-    """The catalog search of the conditions (「直近 n 日」 from now, in this PC's time as the catalog's periods are)."""
-    now = now or datetime.now()
+    """
+    The catalog search of the conditions (「直近 n 日」 from now, in the person's zone as the catalog's periods are:
+    core/time_display.py).
+    """
+    now = now or time_display.now().replace(tzinfo=None)
     acquired_from, acquired_to = _bounds(conditions.get("acquired") or {}, now)
     registered_from, registered_to = _bounds(conditions.get("registered") or {}, now)
     return CatalogSearch(
@@ -1068,7 +1072,7 @@ class PlainEnv:
         from .feed_areas import saved_choices
 
         try:
-            self.saved_areas, area = saved_area_list.add_area(self.saved_areas, name, rings, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            self.saved_areas, area = saved_area_list.add_area(self.saved_areas, name, rings, time_display.now_text())
         except ValueError as error:
             raise FeedError(str(error)) from None
         return saved_choices([area])[0]

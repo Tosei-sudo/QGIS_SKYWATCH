@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from ..core.image_joins import ImageJoin, check_join, new_join, scene_order
 from ..core.util import ms_of
 from . import theme
@@ -23,9 +24,8 @@ COLUMNS = ("画像 ID", "撮像日時", "センサー", "前との差")
 
 
 def _clock(ms: Optional[int]) -> str:
-    from datetime import datetime
 
-    return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d %H:%M:%S") if ms is not None else ""
+    return time_display.seconds(ms) if ms is not None else ""
 
 
 def _gap(ms: Optional[int], before: Optional[int]) -> str:

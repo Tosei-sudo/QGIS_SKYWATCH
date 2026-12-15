@@ -25,6 +25,7 @@ from typing import Callable, Optional
 import numpy as np
 from osgeo import gdal, ogr, osr
 
+from ..core import time_display
 from ..core import building_scene as scn
 from ..core import building_shape as bs
 from ..core import sar_sim as ss
@@ -345,7 +346,7 @@ def compute(context, request: Request, task, status: Callable[[str], None]) -> O
     os.makedirs(folder, exist_ok=True)
     files = write_layers(folder, frame, picture)
     seconds = time.monotonic() - started
-    title = f"SAR シミュレーション {time.strftime('%m/%d %H:%M')}（{look_text(request.look)}）"
+    title = f"SAR シミュレーション {time_display.now_text('%m/%d %H:%M')}（{look_text(request.look)}）"
     _write_notes(folder, request, plan, notes, seconds, total)
     progress(1.0, "")
     return Outcome(folder, files, notes, request, seconds, title)

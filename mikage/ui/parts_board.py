@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
 from typing import Optional
 
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
@@ -27,8 +26,9 @@ from qgis.PyQt.QtWidgets import (
 
 from . import theme
 from ..core.obs.api import Observation, PartDef, RecordQuery
+from ..core import time_display
 from ..core.obs.api import (
-    PART_UNITS as UNITS, NowRow, PartBoard, angle_text, classes_with_parts, definitions_at, kind_of, local_time, now_table,
+    PART_UNITS as UNITS, NowRow, PartBoard, angle_text, classes_with_parts, definitions_at, kind_of, now_table,
     part_board, part_changes, part_text,
 )
 from ..core.dashboard import BASELINE
@@ -54,7 +54,7 @@ LOOK_BACK = 30 * DAY
 
 
 def _day(t: float, unit: str) -> str:
-    d = datetime.fromtimestamp(t / 1000)
+    d = time_display.at(t)
     return f"{d.month}/{d.day}" + ("〜" if unit == "week" else "")
 
 
@@ -429,7 +429,8 @@ class PartsBoardDialog(QDialog):
             return
         days = self.period_select.currentData() or 30
         end = time.time() * 1000
-        start = float(datetime.fromtimestamp((end - (days - 1) * DAY) / 1000).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+        first = time_display.at(end - (days - 1) * DAY)
+        start = float(time_display.ms_at(first.year, first.month, first.day))
         box = tuple(self.dock.view_box()) if self.view_check.isChecked() else None
         query = RecordQuery(kinds=(kind_of(path),), basis="image", start=start - LOOK_BACK, end=end, box=box, living=True)
         self._asked += 1
@@ -519,7 +520,7 @@ class PartsBoardDialog(QDialog):
                     item.setFont(font)
                     item.setToolTip(self.tr("{p}: {c}（前の記録から）").format(p=d.name, c=change))
                 g.setItem(r, c, item)
-            g.setItem(r, len(defs) + 1, QTableWidgetItem(local_time(row.record.image_time)[5:10] if row.record.image_time else ""))
+            g.setItem(r, len(defs) + 1, QTableWidgetItem(time_display.text(row.record.image_time)[5:10] if row.record.image_time else ""))
         g.resizeColumnsToContents()
 
     def _render_changes(self) -> None:
@@ -527,7 +528,7 @@ class PartsBoardDialog(QDialog):
         t.setRowCount(len(self.changes))
         for r, c in enumerate(self.changes):
             o = c.record
-            cells = [local_time(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, with_name=False),
+            cells = [time_display.text(o.image_time), o.object_name or o.object_id, c.part, c.what, part_text(c.after, with_name=False),
                      o.recorded_by]
             for col, text in enumerate(cells):
                 t.setItem(r, col, QTableWidgetItem(text or ""))

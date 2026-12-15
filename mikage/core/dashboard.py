@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, Optional
 
+from . import time_display
+
 #: What is summed per value of the attribute.
 STATISTICS = {"count": "件数", "sum": "合計", "mean": "平均"}
 #: The most values listed; the rest go into 「その他」.
@@ -185,11 +187,13 @@ STEPS = [("second", 1), ("second", 10), ("minute", 1), ("minute", 5), ("minute",
 
 
 def _local(t: float) -> datetime:
-    return datetime.fromtimestamp(t / 1000)
+    """The clock at `t` in the person's zone (日本時間 or UTC, core/time_display.py), without the zone."""
+    return datetime.fromtimestamp(t / 1000, time_display.zone()).replace(tzinfo=None)
 
 
 def _ms(d: datetime) -> float:
-    return d.timestamp() * 1000
+    """The instant of a clock of the person's zone."""
+    return d.replace(tzinfo=time_display.zone()).timestamp() * 1000
 
 
 def add_time(t: float, unit: str, count: int) -> float:
@@ -222,7 +226,7 @@ def floor_time(t: float, unit: str, count: int = 1) -> float:
             day = day.replace(day=1 + (d.day - 1) // count * count)
         return _ms(day)
     size = _FIXED[unit] * count
-    offset = -d.astimezone().utcoffset().total_seconds() * 1000
+    offset = -time_display.zone().utcoffset(None).total_seconds() * 1000
     return math.floor((t - offset) / size) * size + offset
 
 
@@ -258,8 +262,8 @@ def format_time(t: float, unit: str = "second") -> str:
     if unit in ("week", "day"):
         return d.strftime("%Y-%m-%d")
     if unit in ("hour", "minute"):
-        return d.strftime("%Y-%m-%d %H:%M")
-    return d.strftime("%Y-%m-%d %H:%M:%S")
+        return d.strftime("%Y-%m-%d %H:%M") + time_display.mark()
+    return d.strftime("%Y-%m-%d %H:%M:%S") + time_display.mark()
 
 
 @dataclass

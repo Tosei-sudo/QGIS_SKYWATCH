@@ -32,6 +32,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core.geo_fix import MAX_POINTS, GeoFix, TiePoint, compass, kind_name
 from ..qgis_io import geo_fix_io, map_tools
 from ..qgis_io.geo_fix_keeper import FixKeeper, image_key
@@ -208,9 +209,7 @@ class GeoFixPanel(QDialog):
         if saved is not None:
             when = ""
             if saved.at:
-                from datetime import datetime
-
-                when = datetime.fromtimestamp(saved.at / 1000).strftime("%m/%d %H:%M")
+                when = time_display.text(saved.at, "%m/%d %H:%M")
             text = tr("保存済み（{where}、{by} {when}）").format(where=where, by=saved.by or tr("不明"), when=when)
             if dirty:
                 text += tr(" — 変更あり（未保存）")

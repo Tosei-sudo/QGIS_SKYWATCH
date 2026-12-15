@@ -5,20 +5,19 @@ catalog-query.ts). The watches build the same queries.
 """
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Optional
 
-from .. import time_zone
+from .. import time_display, time_zone
 from ..esri import EsriError, contains, own_condition
 from ..geocode import kana_variants
 from ..time_query import text_at
 from ..time_zone import TimeZone
 from .. import sql
-from ..util import is_number, time_of
+from ..util import is_number
 from .config import CatalogConfig
 from .sensors import sensor_list
 
@@ -31,9 +30,12 @@ _WHEN = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$
 
 
 def local_day(day: str, plus: int = 0) -> int:
-    """The start of a local day (`yyyy-mm-dd`, plus some days), in ms."""
+    """
+    The start of a day (`yyyy-mm-dd`, plus some days), in ms: in the zone the screens read times in (日本時間 or UTC,
+    core/time_display.py).
+    """
     y, m, d = (int(x) for x in day.split("-"))
-    return int((datetime(y, m, d) + timedelta(days=plus)).timestamp() * 1000)
+    return int(time_display.day_ms(date(y, m, d) + timedelta(days=plus)))
 
 
 def _next_day(day: str) -> str:
@@ -49,10 +51,10 @@ def has_time(when: str) -> bool:
 
 def local_time(when: str, end: bool = False) -> int:
     """
-    The instant (ms) a period's bound stands for, in local time (as the list
-    shows times): its start, or with `end` the instant just after it (the
-    next day, minute or second, as far as it is written: `2026-11-09 12:00`
-    takes in 12:00:59).
+    The instant (ms) a period's bound stands for, in the zone the screens
+    show and read times in (日本時間 or UTC, as the list shows times): its
+    start, or with `end` the instant just after it (the next day, minute or
+    second, as far as it is written: `2026-11-09 12:00` takes in 12:00:59).
     """
     m = _WHEN.match(when)
     if m is None:
@@ -60,10 +62,12 @@ def local_time(when: str, end: bool = False) -> int:
     y, mo, d, h, mi, s = (int(x) if x is not None else None for x in m.groups())
     if h is None:
         return local_day(when[:10], 1 if end else 0)
-    t = datetime(y, mo, d, h, mi, s or 0)
+    t = time_display.ms_at(y, mo, d, h, mi, s or 0)
+    if t is None:
+        raise ValueError(when)
     if end:
-        t += timedelta(seconds=1) if s is not None else timedelta(minutes=1)
-    return int(t.timestamp() * 1000)
+        t += 1000 if s is not None else 60000
+    return int(t)
 
 
 def day_range(field: str, field_type: Optional[str], start: str, end: str, like: str = "",
@@ -262,13 +266,8 @@ def timed_text_fields(catalog: CatalogConfig, types: FieldTypes, search: Catalog
 
 def time_text(value: Any, seconds: bool = True) -> str:
     """
-    A date-like value in local time, or the text as it is. The image catalog shows the seconds
-    (`2026-10-01 10:23:45`, tsudo 2026-12-15: images taken a few seconds apart tell apart); with
-    `seconds` False, `2026-10-01 10:23` as the other screens write it (tsudo 2026-11-28).
+    A date-like value in the person's zone (日本時間 or UTC, core/time_display.py), or the text as it is. The image
+    catalog shows the seconds (`2026-10-01 10:23:45`, tsudo 2026-12-15: images taken a few seconds apart tell apart);
+    with `seconds` False, `2026-10-01 10:23` as the other screens write it (tsudo 2026-11-28).
     """
-    if value is None or value == "":
-        return ""
-    t = time_of(value)
-    if math.isnan(t):
-        return str(value)
-    return datetime.fromtimestamp(t / 1000).strftime("%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M")
+    return time_display.text(value, time_display.SECONDS if seconds else time_display.MINUTES)

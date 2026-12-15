@@ -4,13 +4,13 @@ What the 画像カタログドック's parts share (ui/catalog_parts).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Callable, Optional
 
 from qgis.PyQt.QtWidgets import QLineEdit
 
 from ...core.catalog.api import CatalogConfig, CatalogEntry, CatalogSearch, RecordMerger
 from ...core.util import read_clock, read_day_time, read_number
+from ...core import time_display
 
 TITLE = "画像カタログ"
 
@@ -95,14 +95,20 @@ def _when(edit: QLineEdit, day: str = "") -> str:
     tells which).
     """
     try:
-        return read_day_time(edit.text(), day)
+        return read_day_time(without_zone(edit.text()), day)
     except ValueError:
         return ""
 
 
+def without_zone(text: str) -> str:
+    """A time as the list shows it, its 「UTC」 dropped (a time copied from the list reads as typed: the zone is the person's)."""
+    t = (text or "").strip()
+    return t[:-3].rstrip() if t[-3:].upper() == "UTC" else t
+
+
 def local_now() -> str:
-    """Now, this PC's time, as the saved areas keep it (2026-11-19 12:43)."""
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+    """Now as the saved areas keep it (2026-11-19 12:43, in the person's zone: core/time_display.py)."""
+    return time_display.now_text()
 
 
 def _is_clock(text: str) -> bool:
@@ -121,4 +127,4 @@ def _period(start: QLineEdit, end: QLineEdit) -> tuple[str, str]:
 #: The hint of the period boxes.
 PERIOD_TIP = ("日付だけなら、その日の 0 時から（〜の左）・その日の終わりまで（〜の右）。"
               "時刻をつけると分（秒も書けば秒）の単位で絞る（例 2026-11-09 10:30。10時30分・1030 も可）。"
-              "右に時刻だけ（12:00）なら左と同じ日。時刻はこの PC の時刻で、一覧の日時と同じ")
+              "右に時刻だけ（12:00）なら左と同じ日。日時は個人設定の「時刻の表示」（日本時間・UTC）で、一覧の日時と同じ")

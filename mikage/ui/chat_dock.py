@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from typing import Callable, Optional, Sequence
 
 from qgis.PyQt import sip
@@ -40,6 +40,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from ..core import time_display
 from ..core import audit, chat, errors
 from ..core.analysis import cell_text, csv_text, tsv_text
 from ..core.text_command import BY_KEY, Operation, Reading, read, word_matches
@@ -67,7 +68,7 @@ NOTE_STYLE = "QLabel { color: palette(mid); }"
 def jst_text(value) -> str:
     """A time of the catalog (ms, ISO …) as 「2026-11-27 10:32」 (JST); "" when not one."""
     ms = ms_of(value)
-    return datetime.fromtimestamp(ms / 1000.0, JST).strftime("%Y-%m-%d %H:%M") if ms is not None else ""
+    return time_display.text(ms) if ms is not None else ""
 
 
 class Said(QWidget):

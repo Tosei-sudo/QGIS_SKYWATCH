@@ -20,7 +20,7 @@ from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateTimeEdit, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
     QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -43,6 +43,7 @@ from ..qgis_io.overview_repair import repair as pyramid_repair
 from ..qgis_io.listed_layers import ListedLayers
 from ..qgis_io.pixel_place import locator as pixel_locator
 from ..qgis_io.tasks import error_text, run_task
+from .time_edit import ZoneTimeEdit
 from . import shortcuts
 from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .elided_combo import ElidedCombo, ShortCombo
@@ -366,9 +367,9 @@ class ObservationDock(
         self.recorded_model = self._completer(self.list_id)
         self.list_name = QLineEdit()
         self.list_name.setPlaceholderText(tr("空欄で画像 ID"))
-        self.list_time = QDateTimeEdit()
+        # Times in the person's zone (日本時間・UTC, ui/time_edit.py).
+        self.list_time = ZoneTimeEdit()
         self.list_time.setCalendarPopup(True)
-        self.list_time.setDisplayFormat("yyyy-MM-dd HH:mm")
         self.list_time_known = QCheckBox(tr("撮像日時あり"))
         self.list_box = QCheckBox(tr("範囲: 地図の表示範囲"))
         self.list_box.setToolTip(tr("継続候補（白抜きの印）を地図の表示範囲内に限定"))
@@ -398,9 +399,8 @@ class ObservationDock(
         t = QHBoxLayout(self.time_row)
         t.setContentsMargins(0, 0, 0, 0)
         t.addWidget(QLabel(tr("撮像日時なし")))
-        self.time_input = QDateTimeEdit()
+        self.time_input = ZoneTimeEdit()
         self.time_input.setCalendarPopup(True)
-        self.time_input.setDisplayFormat("yyyy-MM-dd HH:mm")
         t.addWidget(self.time_input, 1)
         t.addWidget(self._button(tr("入力"), "", self._set_image_time))
         self.time_row.hide()
@@ -1521,6 +1521,11 @@ class ObservationDock(
     def api(self) -> ObservationApi:
         """The observations for scripts (plugin.api)."""
         return ObservationApi(lambda: self.book, self.run_now, self.report_html)
+
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the images, records and flows drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
 
     def reload(self) -> None:
         """

@@ -39,6 +39,7 @@ from typing import Optional, Sequence
 
 from .access import PlanOptions, PlanTarget, plan_access
 from .orbit import sun_angles
+from .. import time_display
 
 RAD = math.pi / 180
 DEG = 180 / math.pi
@@ -397,8 +398,8 @@ def with_swung(straight: Sequence, swung_ops: Sequence, swingers: set) -> list:
 
 
 def pass_time(ms: float) -> str:
-    """「12/03 11:43」 (JST)."""
-    return datetime.fromtimestamp(ms / 1000, tz=JST).strftime("%m/%d %H:%M")
+    """「12/03 11:43」 (日本時間, or UTC: core/time_display.py)."""
+    return time_display.text(ms, "%m/%d %H:%M")
 
 
 def _name(sat) -> str:

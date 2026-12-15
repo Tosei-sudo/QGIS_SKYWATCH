@@ -1045,6 +1045,11 @@ class DashboardDock(PluginDock):
             return start
         return None
 
+    def zone_changed(self) -> None:
+        """時刻の表示 changed (日本時間・UTC): the charts and tiles drawn again in it (ui/docks.py)."""
+        super().zone_changed()
+        self.render()
+
     def render(self) -> None:
         if not self.isVisible():
             return

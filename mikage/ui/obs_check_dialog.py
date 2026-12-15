@@ -18,7 +18,6 @@
 """
 from __future__ import annotations
 
-import time
 from typing import Callable, Optional, Sequence
 
 from qgis.PyQt.QtCore import Qt
@@ -28,6 +27,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from ..core import time_display
 from . import theme
 from .docks import CANCEL, plain_label
 from .fit import fit_text
@@ -41,7 +41,7 @@ GATE, START, BACK_ONLINE, LEAVE = "gate", "start", "online", "leave"
 
 
 def _when(ms: Optional[int]) -> str:
-    return time.strftime("%m-%d %H:%M", time.localtime(ms / 1000)) if ms else ""
+    return time_display.text(ms, "%m-%d %H:%M") if ms else ""
 
 
 def _bold(label: QLabel) -> QLabel:

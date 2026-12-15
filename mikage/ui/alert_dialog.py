@@ -29,7 +29,7 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QDateTime, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateTimeEdit, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -46,6 +46,7 @@ from ..core.obs.api import areas_at, points_of
 from ..core.obs.api import AlertLogRepository, RecordQuery, reviews as rv
 from ..core.time_zone import format_time
 from ..qgis_io.tasks import run_task
+from .time_edit import ZoneTimeEdit
 from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
@@ -85,14 +86,14 @@ def sensor_reader(context, s: Optional[AlertSettings]) -> Optional[Callable]:
     return read
 
 
-def _ms(edit: QDateTimeEdit) -> int:
-    return int(edit.dateTime().toMSecsSinceEpoch())
+def _ms(edit: ZoneTimeEdit) -> int:
+    return edit.ms()
 
 
-def _time_edit(ms: int) -> QDateTimeEdit:
-    e = QDateTimeEdit(QDateTime.fromMSecsSinceEpoch(int(ms)))
+def _time_edit(ms: int) -> ZoneTimeEdit:
+    """A time box in the person's zone (日本時間・UTC, ui/time_edit.py)."""
+    e = ZoneTimeEdit(ms)
     e.setCalendarPopup(True)
-    e.setDisplayFormat("yyyy-MM-dd HH:mm")
     return e
 
 

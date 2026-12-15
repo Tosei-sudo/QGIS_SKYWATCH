@@ -13,13 +13,15 @@ body scrolls; at its full size nothing changes.
 from __future__ import annotations
 
 import html
+import weakref
 from typing import Callable, Optional
 
+from qgis.core import Qgis, QgsMessageLog
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QTimer, Qt
 from qgis.PyQt.QtGui import QGuiApplication
-from qgis.PyQt.QtWidgets import QDialogButtonBox, QDockWidget, QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QAbstractItemView, QDialogButtonBox, QDockWidget, QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
-from ..core import audit, errors, roles
+from ..core import audit, errors, roles, time_display
 from ..qgis_io.context import PluginContext
 from . import error_help, theme
 from .wheel_guard import WheelGuard, guard_tabs
@@ -141,6 +143,7 @@ class PluginDock(QDockWidget):
         #: The wheel over the dock's tabs scrolls the dock, never turns the tab (ui/wheel_guard.py; set on each show).
         self.tab_guard: Optional[WheelGuard] = None
         self.topLevelChanged.connect(lambda _: QTimer.singleShot(0, self.keep_on_screen))
+        _DOCKS.add(self)
 
     #: Whether the person's roles (担当, core/roles.py) use a feature: the plugin sets it (`set_allows`).
     allows: Callable[[str], bool] = staticmethod(lambda _feature: True)
@@ -163,6 +166,16 @@ class PluginDock(QDockWidget):
         if isinstance(status, QLabel):
             status.setText(roles.refusal(feature))
         return True
+
+    def zone_changed(self) -> None:
+        """
+        時刻の表示 (日本時間・UTC, core/time_display.py) changed: the times shown drawn again in it. Here the lists
+        drawn from their models (their text asked again as they paint); the docks that fill their lists once
+        (each its `render` or `refresh`, from what they read: no server asked) do that again too. The time
+        boxes follow by themselves (ui/time_edit.py).
+        """
+        for view in self.findChildren(QAbstractItemView):
+            view.viewport().update()
 
     def reveal(self, widget: QWidget) -> None:
         """Scrolls the dock so that a part just shown (as a form under a list) is in view, once it is laid out (scroll_to)."""
@@ -224,3 +237,21 @@ class PluginDock(QDockWidget):
         x = min(max(frame.x(), screen.x()), screen.right() + 1 - (w + extra_w))
         y = min(max(frame.y(), screen.y()), screen.bottom() + 1 - (h + extra_h))
         self.setGeometry(x + (self.geometry().x() - frame.x()), y + (self.geometry().y() - frame.y()), w, h)
+
+
+#: The docks made (the plugin's, until they are deleted), told when 時刻の表示 changes.
+_DOCKS: "weakref.WeakSet[PluginDock]" = weakref.WeakSet()
+
+
+def _zone_changed() -> None:
+    for dock in list(_DOCKS):
+        try:
+            dock.zone_changed()
+        except RuntimeError:  # deleted (the plugin unloaded)
+            _DOCKS.discard(dock)
+        except Exception as error:  # noqa: BLE001 (one dock failing: the others still drawn, QGIS not stopped)
+            QgsMessageLog.logMessage(f"時刻の表示の切り替え（{dock.objectName()}）: {error!r}", "MIKAGE", Qgis.MessageLevel.Warning,
+                                     notifyUser=False)
+
+
+time_display.on_change(_zone_changed)
