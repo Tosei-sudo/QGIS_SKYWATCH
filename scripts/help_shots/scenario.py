@@ -430,6 +430,32 @@ def flow_obs():
         yield 500
         shoot(path("obs-18-carry"), obs.form, marks=[(obs.submit_button, "1"), (obs.absent_button, "2", "top")],
               crop=[obs.note_input, obs.submit_button, obs.absent_button], margin=(8, 30))
+        # 対象物ごと削除 (tsudo 2026-12-16): the form's 「その他 ▾」 opened on it (nothing deleted; closed again).
+        # Opened up and to the left of the button, over the form (below it is QGIS's status bar), room for ① above the button.
+        more = obs.form_more_menu
+        size, button = more.sizeHint(), obs.form_more_button
+        more.popup(button.mapToGlobal(QPoint(-size.width() - 8, -size.height() - 6)))
+        yield 700
+        more.setActiveAction(obs.remove_thing_button)
+        yield 400
+        r = more.actionGeometry(obs.remove_thing_button)
+        form, menu = global_rect(obs.form), global_rect(more)
+        top = min(global_rect(obs.note_input).top(), menu.top()) - 10
+        bottom = max(global_rect(obs.submit_button).bottom(), menu.bottom()) + 8
+        left, right = min(form.left(), menu.left()) - 4, max(form.right(), menu.right()) + 4
+        shoot_screen(path("obs-remove-thing"), QRect(left, top, right - left, bottom - top),
+                     marks=[(obs.form_more_button, "1", "top"), (QRect(more.mapToGlobal(r.topLeft()), r.size()), "2")])
+        more.hide()
+        yield 300
+        # What is asked before it (取消: nothing deleted, the form still open).
+        later(obs.remove_form_thing)
+        yield lambda: isinstance(modal(), QMessageBox)
+        yield 500
+        box = modal()
+        shoot(path("obs-remove-thing-ask"), box)
+        box.escapeButton().click()
+        yield lambda: modal() is None
+        yield 300
         obs.submit()
         yield lambda: not obs.form.isVisible()
         yield 1000

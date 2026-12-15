@@ -436,6 +436,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>まだいれば <span class="ui">継続</span>（①、<span class="key">Enter</span>）、いなければ <span class="ui">消失</span>（②）を押します。活動が変わっていれば、押す前に活動のボタンで選び直します。</p>
 <p class="pic"><img src="images/obs-18-carry.png" alt="継続と消失のボタン"></p>
 <p class="tip">一覧の灰色の行の右端にも <span class="ui">継続</span>・<span class="ui">消失</span> のボタンがあり、同じように記録できます。</p>
+<p class="tip">前の画像で誤って記録していた対象物（岩を船と読んだなど）は、消失にしません。フォームの <span class="ui">その他 ▾ ▸ 対象物ごと削除…</span> で、前の画像の記録ごと消します（<a href="#obs-remove-thing">誤って記録した対象物を消す</a>）。</p>
 
 <p class="step">7-3. まとめて継続・消失にする</p>
 <p>前の画像の対象物の数は ① に出ます。全部まだいるなら <span class="ui">すべて継続</span>（②）、全部いなくなっていれば <span class="ui">すべて消失</span>（③）で、まとめて記録できます。</p>
@@ -1779,16 +1780,30 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>印が画像の邪魔なとき: <span class="ui">画像 ▾ ▸ 地図の記録の印（H）</span> で <span class="ui">枠のみ</span>（塗らずに輪と枠線だけ）か <span class="ui">非表示</span>。<span class="key">H</span>（どこからでも <span class="key">Ctrl+Alt+D</span>）で隠す・戻すを切り替えられます</li>
 <li>場所を直す: 地図の印をドラッグ</li>
 <li>中身を直す: 印をクリックしてフォームで変えて <span class="ui">更新</span>。確認済みの記録を、自分が担当している画像で直すと作業中に戻り、完了でもう一度確かめます。担当していない画像の分は確認済みのままです（<a href="#quality-unit">確認の単位</a>）</li>
-<li>消す: フォームの <span class="ui">その他 ▾ ▸ この記録を削除</span>、または一覧で選んで <span class="ui">その他 ▾ ▸ 削除…</span>（<span class="key">Delete</span>）。ふつうは削除済みとして残り、<span class="ui">管理 ▸ 削除済みも表示</span> から戻せます（一覧の件数に「・削除済みも表示」と出ます）</li>
+<li>消す: フォームの <span class="ui">その他 ▾ ▸ この記録を削除</span>、または一覧で選んで <span class="ui">その他 ▾ ▸ 削除…</span>（<span class="key">Delete</span>）。ふつうは削除済みとして残り、<span class="ui">管理 ▸ 削除済みも表示</span> から戻せます（一覧の件数に「・削除済みも表示」と出ます）。消えるのはその画像の記録だけです。誤って記録した対象物を、ほかの画像の記録ごと消すときは <a href="#obs-remove-thing">対象物ごと削除</a></li>
 <li>まとめて変える: 一覧で Ctrl・Shift + クリックで複数選んで <span class="ui">一括編集…</span>。チェックした項目（種別・活動・確度・数量）だけが変わります。種別は欄の下の 大分類 → 種別 → 級 のボタンでも選べます（フォームと同じ。押すと <span class="ui">種別</span> にチェックが入ります）</li>
 <li id="obs-summary">数文にまとめる: 「文章の手伝い」を用意しているときは、一覧で記録を選ぶと <span class="ui">その他 ▾</span> に <span class="ui">要約…</span> が出ます。選んだ記録を 3〜6 文にまとめた下書きが窓に出るので、直してから <span class="ui">コピー</span>。件数はプラグインが数えて渡しますが、記録にない数字が出たら「確認」と出ます</li>
 <li>対象物の流れを見る: 一覧の行の <span class="ui">流れ</span> で、その対象物の流れ（帯グラフ・表・地図の軌跡）が一覧の下に出ます。もう一度押すか <span class="ui">×</span> で閉じます。流れの表の行をクリックするとその画像へ移動して場所が点滅し、ダブルクリックでその記録をフォームで直せます（開いていない画像は、ダブルクリックで開いてから）</li>
-<li id="obs-rekind">対象物の名前・種別をまとめて直す: 流れの <span class="ui">この対象物の詳細</span> を開き、<span class="ui">名前</span>・<span class="ui">種別</span> を変えて <span class="ui">名前・種別の変更</span>。その対象物のすべての記録が変わります（押すまでは変わりません）。種別は欄に入れるか、欄の下の 大分類 → 種別 → 級 のボタンで選びます。押し方は記録のフォームと同じで、押してあるボタンをもう一度押すとその段から下が外れます。ここで種別を変えるのは「同定」（あとから分かった、その対象物が何か）で、各記録の判読の種別はそのままです。<span class="ui">同定の根拠</span>・<span class="ui">同定の確度</span> も入れます（<a href="#quality-identify">判読と同定</a>）。「A か B」と記録した対象物は、<span class="ui">〇〇 に同定</span> のボタンで候補から選べます（<a href="#obs-candidates">候補の種別</a>）。ほかに <span class="ui">統合</span>（同じ対象物を別々に記録していたとき）、<span class="ui">この対象物の記録を削除</span></li>
+<li id="obs-rekind">対象物の名前・種別をまとめて直す: 流れの <span class="ui">この対象物の詳細</span> を開き、<span class="ui">名前</span>・<span class="ui">種別</span> を変えて <span class="ui">名前・種別の変更</span>。その対象物のすべての記録が変わります（押すまでは変わりません）。種別は欄に入れるか、欄の下の 大分類 → 種別 → 級 のボタンで選びます。押し方は記録のフォームと同じで、押してあるボタンをもう一度押すとその段から下が外れます。ここで種別を変えるのは「同定」（あとから分かった、その対象物が何か）で、各記録の判読の種別はそのままです。<span class="ui">同定の根拠</span>・<span class="ui">同定の確度</span> も入れます（<a href="#quality-identify">判読と同定</a>）。「A か B」と記録した対象物は、<span class="ui">〇〇 に同定</span> のボタンで候補から選べます（<a href="#obs-candidates">候補の種別</a>）。ほかに <span class="ui">統合</span>（同じ対象物を別々に記録していたとき）、<span class="ui">対象物ごと削除…</span>（<a href="#obs-remove-thing">誤って記録した対象物を消す</a>）</li>
 <li>分類で絞る: 大分類の行のコンボで大分類を選びます（横にこの画像の件数）。もっと下の分類は <span class="ui">分類体系の編集</span>（<span class="ui">管理 ▸ 分類体系の編集…</span> でも開く）で分類を選んで <span class="ui">この画像で絞り込み</span>。<span class="ui">×</span> で解除</li>
 <li>だれが記録したか: 一覧の <span class="ui">記録者</span> の列。ほかの人があとで直した記録は「田中（更新 鈴木）」のように出ます。大分類の横の <span class="ui">自分の記録のみ</span> で、自分の記録だけにできます</li>
 <li>自分の名前: 記録に付く名前は <span class="ui">管理 ▸ 記録者</span> の欄の名前です。初めは Windows のユーザー名（環境変数 USERNAME）が入っていて、書き換えるとその名前で記録します。空欄にするとユーザー名に戻ります</li>
 </ul>
 <div class="note">ほかの人が先に同じ記録を変えていたときは、上書きせずに止まります。「ほかの人が先に変更」と出たら、<span class="ui">管理 ▸ 最新を取得</span> を押してから直してください。</div>
+
+<h3 id="obs-remove-thing">誤って記録した対象物を消す（対象物ごと削除）</h3>
+<p>岩を船と読んだなど、そもそもいなかった対象物は、<span class="ui">消失</span> にせずに <span class="ui">対象物ごと削除…</span> で消します。前の画像の記録も、ほかの人の記録も含めて、その対象物の記録がすべて消えます。消失は「いたものがいなくなった」記録として流れや集計に残りますが、対象物ごと削除は「いなかった」ことになり、流れ・集計・通報の判定にも出なくなります。</p>
+<p class="pic"><img src="images/obs-remove-thing.png" alt="白抜きの印をクリックして開いたフォームで、その他 のメニューを開き、対象物ごと削除 を選んでいるところ"></p>
+<ul>
+<li>最新の画像から: 地図の白抜きの印（または一覧の灰色の行）をクリックし、フォームの <span class="ui">その他 ▾</span>（①）から <span class="ui">対象物ごと削除…</span>（②）。この画像で記録した対象物なら、その記録のフォームの <span class="ui">その他 ▾</span> にも出ます</li>
+<li>一覧から: 灰色の行や記録の行を選んで（<span class="key">Ctrl</span>・<span class="key">Shift</span> + クリックで複数）、<span class="ui">その他 ▾ ▸ 対象物ごと削除…</span>（一覧の右クリックでも）。灰色の行だけを選んでいるときは <span class="key">Delete</span> でも同じです</li>
+<li>流れから: 行の <span class="ui">流れ</span> で <span class="ui">この対象物の詳細</span> を開き、<span class="ui">対象物ごと削除…</span></li>
+<li>消す前に、記録の件数・画像の枚数・期間、ほかの人の記録（名前と件数）、確認済み・通報済みの件数が出ます。既定は <span class="ui">取消</span> で、<span class="ui">削除</span> を押したときだけ消えます。通報済みの記録は、通報記録の <span class="ui">通報後</span> の列に「削除あり」と出ます</li>
+<li>戻す: 消したあと地図の上に出るメッセージの <span class="ui">元に戻す</span> で、消した記録がすべて戻ります。あとからでも、<span class="ui">管理 ▸ 削除済みも表示</span> で消えた記録の <span class="ui">復元</span> を押すと、いっしょに消した記録も <span class="ui">まとめて復元</span> するか、<span class="ui">この記録だけ</span> にするかを聞きます</li>
+<li>保存先によっては（削除済みを残さない設定の Esri のレイヤー）完全に消えて戻せません。そのときは消す前の確認にそう出ます</li>
+<li>だれが、いつ、どの対象物を消したかは監査ログに残ります。ほかの人がちょうど直していた記録は消さずに残し、件数を知らせます</li>
+</ul>
+<p class="pic"><img src="images/obs-remove-thing-ask.png" alt="消す前の確認。対象物の名前、記録の件数・画像の枚数・期間、戻し方が出て、削除 と 取消 のボタン"></p>
 
 <h3 id="obs-unseen-area">不可範囲を囲む</h3>
 <p class="pic"><img src="images/obs-unseen-polygon.png" alt="不可範囲で、雲のまわりの地図をクリックして頂点を打っているところ。頂点は白い点、マウスまでの形は灰色の斜線で出て、範囲の欄は 描画中（頂点 6）"></p>
@@ -2550,6 +2565,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td>確度</td><td>その判読がどのくらい確かか</td></tr>
 <tr><td>数量</td><td>1 件の記録が表す対象物の数。並んだ車両 30 台などを 1 つずつ置かずに 1 件で記録するときに入れる。空欄は 1</td></tr>
 <tr><td>継続・消失</td><td>前の画像にいた対象物が、この画像でもいる（継続）・いない（消失）</td></tr>
+<tr><td>対象物ごと削除</td><td>誤って記録した対象物を、すべての画像の記録ごと消すこと（いなかったことにする）。消失（いたものがいなくなった）とは違う</td></tr>
 <tr><td>不可・不可範囲</td><td>雲・霞・影などで、その画像では対象物が見えなかったこと（継続でも消失でもない）。不可範囲は、その画像で見えなかった場所</td></tr>
 <tr><td>分担</td><td>誰がどの画像を担当しているかの共有。協業（何人でも）と排他（1 人だけ）がある</td></tr>
 <tr><td>点検</td><td>担当を完了する前に、MIKAGE が自分の記録の重なり・処理していない前の画像の対象物などを見直すこと（<a href="#quality-check">点検して完了する</a>）</td></tr>

@@ -80,6 +80,7 @@ from .obs_dock.parts import PartsPart
 from .obs_dock.records import RecordsPart
 from .obs_dock.outputs import OutputsPart
 from .obs_dock.table import TablePart
+from .obs_dock.thing_removal import TIP as THING_REMOVAL_TIP, ThingRemovalPart
 from .obs_dock.drafts import DraftsPart
 from .obs_dock.view import ViewPart
 from .obs_dock.overlay import OverlayPart
@@ -94,7 +95,7 @@ def read_something(said: Optional[str]) -> bool:
 
 class ObservationDock(
         AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
-        DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, PluginDock):
+        ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
     #: A message of the book, from any thread (shown on this one).
@@ -764,7 +765,7 @@ class ObservationDock(
         # Less often (a record changed): 「その他 ▾」.
         self.form_more_button = MenuToolButton()
         self.form_more_button.setText(tr("その他"))
-        self.form_more_button.setToolTip(tr("この記録の削除・通報"))
+        self.form_more_button.setToolTip(tr("この記録の削除・対象物ごと削除・通報"))
         self.form_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.form_more_menu = QMenu(self.form_more_button)
         self.form_more_menu.setToolTipsVisible(True)
@@ -772,6 +773,10 @@ class ObservationDock(
         self.delete_button = self.form_more_menu.addAction(tr("この記録を削除"))
         self.delete_button.setToolTip(tr("この記録を削除（「管理 ▸ 削除済みも表示」で復元可能）"))
         self.delete_button.triggered.connect(lambda _on=False: self._delete_pending())
+        # 対象物ごと削除 (tsudo 2026-12-16): a thing recorded by mistake, with its records on the other images (not 消失).
+        self.remove_thing_button = self.form_more_menu.addAction(tr("対象物ごと削除…"))
+        self.remove_thing_button.setToolTip(tr(THING_REMOVAL_TIP))
+        self.remove_thing_button.triggered.connect(lambda _on=False: self.remove_form_thing())
         self.alert_button = self.form_more_menu.addAction(tr("この記録を通報文に追加"))
         self.alert_button.setToolTip(tr("この記録を通報文に追加（通報の条件に合わなくても）"))
         self.alert_button.triggered.connect(
@@ -876,7 +881,7 @@ class ObservationDock(
         # The rest of what is done with the records chosen: 「その他 ▾」, also the list's right-click.
         self.chosen_more_button = MenuToolButton()
         self.chosen_more_button.setText(tr("その他"))
-        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・通報・イベント・参考情報・まとめ（一覧の右クリックでも同じ）"))
+        self.chosen_more_button.setToolTip(tr("選んだ記録の削除・対象物ごと削除・通報・イベント・参考情報・まとめ（一覧の右クリックでも同じ）"))
         self.chosen_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.chosen_menu = QMenu(self.chosen_more_button)
         self.chosen_menu.setToolTipsVisible(True)
@@ -885,9 +890,15 @@ class ObservationDock(
         self.remove_chosen_button = self.chosen_menu.addAction(tr("選んだ記録を削除…（Delete）"))
         self.remove_chosen_button.setToolTip(tr("選んだ記録（Ctrl・Shift + クリックで複数）をまとめて削除"))
         self.remove_chosen_button.triggered.connect(lambda _on=False: self.remove_selected())
+        # 対象物ごと削除 (tsudo 2026-12-16): the things of the rows chosen, the white ones (前後の画像の対象物) too.
+        self.remove_things_button = self.chosen_menu.addAction(tr("対象物ごと削除…"))
+        self.remove_things_button.setToolTip(tr("選んだ行の対象物を、ほかの画像の記録も含めてすべて削除（誤って記録したとき。"
+                                                "いたものがいなくなったときは「消失」）"))
+        self.remove_things_button.triggered.connect(lambda _on=False: self.remove_chosen_things())
+        self.remove_things_button.setVisible(False)
         delete_key = QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.table)
         delete_key.setContext(Qt.ShortcutContext.WidgetShortcut)
-        delete_key.activated.connect(lambda: self.remove_selected())
+        delete_key.activated.connect(lambda: self.delete_key())
         self.alert_add_button = self.chosen_menu.addAction(tr("通報に追加"))
         self.alert_add_button.setToolTip(tr("選んだ記録を通報文に追加（通報の条件に合わなくても）"))
         self.alert_add_button.triggered.connect(lambda _on=False: self.add_to_alerts())
@@ -1011,7 +1022,7 @@ class ObservationDock(
         actions.addWidget(self._button(tr("統合"), tr("この対象物の記録を、選んだ統合先の対象物の記録にする（同じ対象物を別々に記録していたとき）"),
                                        self._merge_chosen))
         actions.addWidget(self._button(tr("範囲へ移動"), tr("この対象物の記録すべての範囲へ地図を移動"), lambda: self._fit_flow(self._chosen_flow())))
-        self.remove_all_button = self._button(tr("この対象物の記録を削除"), tr("この対象物の記録をすべて削除（2 回押す）"), self._remove_chosen)
+        self.remove_all_button = self._button(tr("対象物ごと削除…"), tr(THING_REMOVAL_TIP), self._remove_chosen)
         actions.addWidget(self.remove_all_button)
         more.addRow(actions)
         self.flow_more.opened.connect(lambda on: on and self._render_rekind())

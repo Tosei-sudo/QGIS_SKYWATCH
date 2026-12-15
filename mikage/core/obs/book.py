@@ -246,7 +246,7 @@ class BulkOutcome:
 
 @dataclass
 class RemoveOutcome:
-    """What became of deleting several records at once."""
+    """What became of deleting several records at once (or some things' records: 対象物ごと削除)."""
     removed: list = field(default_factory=list)
     #: Chosen but no longer here (already deleted).
     missing: int = 0
@@ -254,9 +254,17 @@ class RemoveOutcome:
     failed: int = 0
     conflicts: int = 0
     error: str = ""
+    #: 対象物ごと削除: the things' names (said instead of the count alone).
+    things: list = field(default_factory=list)
 
     def text(self) -> str:
-        parts = [f"{len(self.removed)} 件の記録を削除"]
+        if self.things:
+            from .thing_removal import names_text
+
+            images = len({o.image_id for o in self.removed if o.image_id})
+            parts = [f"{names_text(self.things)}の記録 {len(self.removed)} 件（画像 {images} 枚）を削除"]
+        else:
+            parts = [f"{len(self.removed)} 件の記録を削除"]
         if self.missing:
             parts.append(f"削除済み {self.missing} 件")
         if self.failed:
@@ -2034,6 +2042,12 @@ class ObservationBook(ReviewFlowPart):
         if not targets:
             self._say(outcome.text())
             return outcome
+        self._remove_targets(targets, outcome)
+        self._say(outcome.text())
+        return outcome
+
+    def _remove_targets(self, targets: list[Observation], outcome: "RemoveOutcome") -> None:
+        """Deletes the records in one go (remove_many, remove_things): what went through taken out (or marked) here, the rest in `outcome`."""
         try:
             marked = self.store.remove(targets)
             done = {o.id for o in targets}
@@ -2047,8 +2061,68 @@ class ObservationBook(ReviewFlowPart):
         with self.lock:
             self.records = [kept.get(o.id, o) for o in self.records if o.id not in done or o.id in kept]
         outcome.removed = [o for o in targets if o.id in done]
+
+    def whole_things(self, object_ids: Iterable[str]) -> Optional[list[Observation]]:
+        """
+        Every living record of some things (on every image, by everyone; a shared
+        store's read first): what 対象物ごと削除 asks about. None when they could
+        not be read (said).
+        """
+        ids = set(i for i in object_ids if i)
+        if not self.read_whole(ids):
+            return None
+        with self.lock:
+            return [o for o in self.records if o.object_id in ids and o.deleted_at is None]
+
+    def remove_things(self, object_ids: Sequence[str]) -> Optional["RemoveOutcome"]:
+        """
+        対象物ごと削除 (tsudo 2026-12-16: 「誤ってつけてたやつを、消失じゃなくて、
+        そのまま消したい 過去の含めて」): every record of some things, on every
+        image and by everyone, deleted in one go as remove_many deletes (marked
+        where the store does, so 復元 brings them back; one someone else
+        changed since read is left and told), as if they had never been
+        recorded. 消失 says one was there and went. A shared store's records
+        of them are read whole first (None when they could not be: said).
+        Not reviewed (a delete, tsudo 2026-12-05); said in the audit log.
+        """
+        ids = list(dict.fromkeys(i for i in object_ids if i))
+        targets = self.whole_things(ids)
+        if targets is None:
+            return None
+        from .thing_removal import thing_names
+
+        if not targets:
+            self._say("削除する記録なし（削除済み）")
+            return RemoveOutcome()
+        outcome = RemoveOutcome(things=thing_names(targets, ids))
+        self._remove_targets(targets, outcome)
+        if outcome.removed:
+            from .. import audit
+
+            audit.record("edit", "remove-thing", "・".join(n for n in outcome.things if n), count=len(outcome.removed),
+                         ids=[o.id for o in outcome.removed],
+                         detail={"objectIds": ids, "images": len({o.image_id for o in outcome.removed if o.image_id}),
+                                 "forGood": self.removes_for_good(), "failed": outcome.failed})
         self._say(outcome.text())
         return outcome
+
+    def deleted_with(self, record: Observation) -> list[Observation]:
+        """
+        A deleted record and the records of its thing deleted with it (対象物ごと
+        削除: the same 削除日時), itself first; [record] when deleted on its
+        own. A shared store's records of the thing are read first (as they
+        are now: someone may have brought some back).
+        """
+        from .thing_removal import deleted_together
+
+        if record.deleted_at is None or not record.object_id:
+            return [record]
+        if self.scoped:
+            found = self.fetch_things([record.object_id])
+            record = next((o for o in found if o.id == record.id), record)
+        with self.lock:
+            records = list(self.records)
+        return deleted_together(record, records)
 
     def restore(self, rows: Iterable[Observation]) -> bool:
         """Brings deleted records back."""

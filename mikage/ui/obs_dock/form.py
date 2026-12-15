@@ -96,8 +96,10 @@ class FormPart:
         self._building_opened(lon, lat, editing, source)
         self._render_record_org()
         self.delete_button.setVisible(editing is not None)
+        # 対象物ごと削除: a thing known (a record changed, a white mark of the images before).
+        self.remove_thing_button.setVisible(known is not None and bool(known.object_id))
         self.alert_button.setVisible(editing is not None and self.context.config.alert_reports is not None)
-        self.form_more_button.setVisible(self.delete_button.isVisible() or self.alert_button.isVisible())
+        self.form_more_button.setVisible(self.delete_button.isVisible() or self.remove_thing_button.isVisible() or self.alert_button.isVisible())
         self.absent_button.setVisible(known is not None)
         # 「不可」: a thing known (carried over, or a record changed) that this image does not show.
         self.unseen_button.setVisible(known is not None and self.book.keeps_unseen())
