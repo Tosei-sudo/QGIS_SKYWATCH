@@ -32,7 +32,13 @@ what only a person (or the data's side) can do.
     "rasterSpeed": false                       // the plugin changes nothing
     "rasterSpeed": {"gdalThreads": "auto",     // a number of cores, or false (not changed)
                     "gdalCacheMB": "auto",     // MB, or false (not changed)
-                    "qgisSettings": true}      // false: QGIS's options are never changed
+                    "qgisSettings": true,      // false: QGIS's options are never changed
+                    "zoomInFrom": 1.5}         // 拡大時の補間 from this magnification on (qgis_io/lagrange.py)
+
+`zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
+でいいかな」): an image pixel at least that many map pixels is drawn
+interpolated (Lagrange, as each person chose), less zoomed in as it is. It
+applies whatever `enabled` is (it is not one of the speed settings).
 """
 from __future__ import annotations
 
@@ -46,6 +52,8 @@ CACHE_SHARE = 0.10
 CACHE_MOST_SHARE = 0.5
 #: GDAL decodes one read on several cores from this version (GTiff's multi-threaded reading).
 THREADED_READS = 3060000
+#: 拡大時の補間 from this magnification on (`zoomInFrom`; tsudo 2026-12-15).
+ZOOM_IN_FROM = 1.5
 
 
 @dataclass(frozen=True)
@@ -58,10 +66,12 @@ class RasterSpeedOptions:
     gdal_cache_mb: Optional[int] = 0
     #: QGIS's own options (parallel rendering, cores, render cache, early resampling), put right once in a profile.
     qgis_settings: bool = True
+    #: 拡大時の補間 from an image pixel of this many map pixels on (at least 1).
+    zoom_in_from: float = ZOOM_IN_FROM
 
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
-                "qgisSettings": self.qgis_settings}
+                "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -73,7 +83,20 @@ class RasterSpeedOptions:
             return int(v) if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
 
         return RasterSpeedOptions(value.get("enabled") is not False, count(value.get("gdalThreads")),
-                                  count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False)
+                                  count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False,
+                                  _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM)
+
+
+def _magnification(v: Any) -> Optional[float]:
+    """A magnification of at least 1 (a number, or its text as a text field writes it); None for anything else."""
+    if isinstance(v, str):
+        try:
+            v = float(v.strip())
+        except ValueError:
+            return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 1 <= v < float("inf"):
+        return float(v)
+    return None
 
 
 DEFAULT_RASTER_SPEED = RasterSpeedOptions()
@@ -114,7 +137,13 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if not isinstance(qgis, bool):
         problems.append("rasterSpeed.qgisSettings は true か false で指定")
         qgis = True
-    return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis)
+    zoom_in = ZOOM_IN_FROM
+    if "zoomInFrom" in value:
+        zoom_in = _magnification(value["zoomInFrom"])
+        if zoom_in is None:
+            problems.append(f"rasterSpeed.zoomInFrom は 1 以上の数（倍率）で指定（既定 {ZOOM_IN_FROM:g}）")
+            zoom_in = ZOOM_IN_FROM
+    return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

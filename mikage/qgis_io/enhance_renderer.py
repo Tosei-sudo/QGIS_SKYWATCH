@@ -63,6 +63,7 @@ from ..core.enhance.api import (
     valid_mask,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
+from . import lagrange
 
 RENDERER_TYPE = "satobsEnhance"
 PROPERTY = "satobs/enhance"
@@ -452,7 +453,13 @@ class EnhanceRenderer(QgsRasterRenderer):
         if provider is None or width <= 0 or height <= 0:
             return out
         try:
-            argb = self.argb(extent, width, height, feedback)
+            zoom = self.zoom(extent, width, height)
+            if zoom is not None:
+                # 拡大時の補間: the image's own pixels corrected, then interpolated onto the map's (qgis_io/lagrange.py).
+                argb = self.argb(zoom.extent, zoom.width, zoom.height, feedback)
+                argb = zoom.resample(argb) if argb is not None else None
+            else:
+                argb = self.argb(extent, width, height, feedback)
         except Exception:  # noqa: BLE001 (a drawing error must not take QGIS down; the area stays empty)
             import traceback
 
@@ -465,6 +472,16 @@ class EnhanceRenderer(QgsRasterRenderer):
             return out
         out.setData(argb.tobytes())
         return out
+
+    def zoom(self, extent: QgsRectangle, width: int, height: int):
+        """
+        How a drawing zoomed in is interpolated (拡大時の補間); None to draw the map's pixels as before: not zoomed in,
+        nearest chosen, colour classes (a class is never mixed with the next), or クイックパンシャープン (its detail is
+        the pan's, finer than the image's own pixels).
+        """
+        if self.settings.classes or self.state.pan is not None:
+            return None
+        return lagrange.zoomed(self.input(), extent, width, height)
 
     # ---- the picture ----
 

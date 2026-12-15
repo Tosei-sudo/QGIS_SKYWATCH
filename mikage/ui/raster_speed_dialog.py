@@ -2,8 +2,9 @@
 「地図の描画の速さ」 (設定ダイアログの「地図の描画」の「詳しく…」, and the
 message bar's after QGIS's options were changed): what MIKAGE sets for
 drawing images faster (qgis_io/raster_speed.py), turning it off and on,
-MIKAGE の速い描画（試作, qgis_io/fast_draw.py) on and off, and what only a
-person can do (core/raster_speed.MANUAL).
+MIKAGE の速い描画（試作, qgis_io/fast_draw.py) on and off, 拡大時の補間
+(最近傍／Lagrange 4 点／6 点, qgis_io/lagrange.py), and what only a person can
+do (core/raster_speed.MANUAL).
 """
 from __future__ import annotations
 
@@ -12,12 +13,12 @@ from typing import Callable, Iterable, Optional
 
 from qgis.PyQt.QtCore import QCoreApplication, Qt
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHeaderView, QLabel, QTableWidget, QTableWidgetItem, QTextBrowser,
-    QVBoxLayout,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget,
+    QTableWidgetItem, QTextBrowser, QVBoxLayout,
 )
 
 from ..core.raster_speed import MANUAL, RasterSpeedOptions
-from ..qgis_io import fast_draw, raster_speed
+from ..qgis_io import fast_draw, lagrange, raster_speed
 from .fit import fit_text
 
 
@@ -78,6 +79,19 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.fast_note)
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
+        # 拡大時の補間 (qgis_io/lagrange.py): how the image's pixels look zoomed in.
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("拡大時の補間")))
+        self.zoom = QComboBox()
+        for m in lagrange.METHODS:
+            self.zoom.addItem(tr(lagrange.LABELS[m]), m)
+        self.zoom.setToolTip(tr("画像を拡大して見るときの画素の描き方"))
+        row.addWidget(self.zoom)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self.zoom_note = QLabel(self._zoom_text())
+        self.zoom_note.setWordWrap(True)
+        layout.addWidget(self.zoom_note)
         layout.addWidget(QLabel(tr("手動で見直す設定（プラグインから変更不可のもの）")))
         self.manual = QTextBrowser()
         self.manual.setOpenExternalLinks(False)
@@ -89,6 +103,7 @@ class RasterSpeedDialog(QDialog):
         self.refresh()
         self.use.toggled.connect(self._toggled)
         self.fast.toggled.connect(self._fast_toggled)
+        self.zoom.currentIndexChanged.connect(self._zoom_chosen)
 
     def refresh(self) -> None:
         options = self._options()
@@ -114,6 +129,18 @@ class RasterSpeedDialog(QDialog):
         self.fast.setChecked(fast_draw.on())
         self.fast.blockSignals(False)
         self.fast_note.setText(self._fast_text())
+        self.zoom_note.setText(self._zoom_text())
+        self.zoom.blockSignals(True)
+        self.zoom.setCurrentIndex(max(0, self.zoom.findData(lagrange.method())))
+        self.zoom.blockSignals(False)
+
+    @staticmethod
+    def _zoom_text() -> str:
+        return tr(
+            "画像を {t} 倍以上に拡大したとき（画像の 1 画素が画面の {t} 画素以上）、画素の四角を Lagrange 補間でなめらかに描画。"
+            "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は最近傍（これまでどおり。倍率は設定ファイルの rasterSpeed.zoomInFrom）。"
+            "4 点が標準、6 点は輪郭がよりくっきり（明暗の境に細い縁が少し出る）。"
+            "最近傍は画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}")
 
     def _fast_text(self) -> str:
         text = tr(
@@ -140,13 +167,31 @@ class RasterSpeedDialog(QDialog):
         fast_draw.set_on(on)
         if self._fast is None:
             return
+        n = self._fast.refresh()
         if on:
-            n = self._fast.start()
             self.status.setText(tr("画像の色付けを MIKAGE で描画（今の画像 {n} 件と、これから開く画像）").format(n=n))
         else:
-            self._fast.stop()
             self.status.setText(tr("画像の色付けを QGIS の描画に変更"))
         self.fast_note.setText(self._fast_text())
+
+    def _zoom_chosen(self, _index: int = 0) -> None:
+        chosen = self.zoom.currentData()
+        if chosen not in lagrange.METHODS or chosen == lagrange.method():
+            return
+        lagrange.set_method(chosen)
+        if self._fast is not None:
+            self._fast.refresh()
+        for canvas in self._canvases():
+            try:
+                canvas.refreshAllLayers()
+            except (AttributeError, RuntimeError):
+                pass
+        self.status.setText(tr("拡大時の補間を「{m}」に変更").format(m=tr(lagrange.LABELS[chosen])))
+
+    def set_zoom(self, chosen: str) -> str:
+        """拡大時の補間 as chosen in the list (for scripts and tests); the status line after."""
+        self.zoom.setCurrentIndex(self.zoom.findData(chosen))
+        return self.status.text()
 
     def set_fast(self, on: bool) -> str:
         """The 速い描画 checkbox as clicked (for scripts and tests); the status line after."""

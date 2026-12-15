@@ -26,7 +26,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import sign_in
 from ..core.obs.api import place_cache
-from ..qgis_io import fast_draw, local_copy_io, overviews_io, raster_speed, settings
+from ..qgis_io import fast_draw, lagrange, local_copy_io, overviews_io, raster_speed, settings
 from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.context import PluginContext
@@ -243,11 +243,12 @@ class SettingsDialog(QDialog):
 
     def _show_raster(self) -> None:
         """In use or not, in plain words (GDAL's threads and cache are in 「詳しく…」 and the log: raster_speed.summary)."""
+        zoom = self.tr("、") + self.tr(lagrange.shown())
         if raster_speed.personal_off():
-            self.raster.setText(self.tr("使わない（「詳細…」で切り替え）"))
+            self.raster.setText(self.tr("使わない（「詳細…」で切り替え）") + zoom)
             return
         text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。中身は「詳細…」）").format(n=len(raster_speed.qgis_changed()))
-        self.raster.setText(text + (self.tr("、MIKAGE の高速描画（試作）") if fast_draw.on() else ""))
+        self.raster.setText(text + (self.tr("、MIKAGE の高速描画（試作）") if fast_draw.on() else "") + zoom)
 
     def _raster_details(self) -> None:
         if self._open_raster is not None:
