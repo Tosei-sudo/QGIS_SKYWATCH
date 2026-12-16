@@ -139,10 +139,17 @@ def _original(path: str) -> str:
         return path
     from .local_copy_io import original_of
     from .overview_repair import local_original
+    from .placement_io import read_by
 
-    # (A pyramid built on this PC for a copy: its VRT reads the copy, known by the image on the share.)
-    built_for = local_original(path)
-    return original_of(path) or (original_of(built_for) if built_for else None) or built_for or path
+    # (A pyramid built on this PC for a copy: its VRT reads the copy, known by the image on the share. An image
+    # placed as its file says (placement_io): its VRT reads the image, or its copy.)
+    seen = path
+    for _ in range(4):
+        through = local_original(seen) or read_by(seen)
+        if not through or through == seen:
+            break
+        seen = through
+    return original_of(seen) or seen
 
 
 def file_name(layer: QgsMapLayer) -> str:
@@ -179,8 +186,11 @@ def gdal_metadata(layer: QgsRasterLayer, domain: str = "") -> dict[str, str]:
     if path:
         # Read through a pyramid built on this PC (a VRT of it, which holds only some of its metadata): the image's own.
         from .overview_repair import local_original
+        from .placement_io import read_by
 
         path = local_original(path) or path
+        # (Placed as its file says: the image's own, not its VRT's.)
+        path = read_by(path) or path
     if not path or re.match(r"^/vsicurl/", path):
         # Not opened again over the network: the provider's own metadata then.
         return {}

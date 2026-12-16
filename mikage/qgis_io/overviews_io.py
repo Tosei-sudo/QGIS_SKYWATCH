@@ -1330,12 +1330,15 @@ class OverviewQueue:
             self.message_bar = message_bar
         known = {os.path.normcase(os.path.abspath(p)) for p in self.pending()}
         queued = []
+        from .placement_io import read_by
+
         for layer in layers:
             path = local_path(layer)
             if not path:
                 continue
             key = os.path.normcase(os.path.abspath(path))
-            if key in known or key in copying:
+            placed = read_by(path)
+            if key in known or key in copying or (placed and local_copy_io.place_key(placed) in copying):
                 continue
             known.add(key)
             self._waiting.append((path, options, None))

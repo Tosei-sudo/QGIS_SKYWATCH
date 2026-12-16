@@ -402,13 +402,22 @@ def copies(folder: Optional[str] = None) -> list[CopyInfo]:
 
 
 def _copy_read(path: str) -> Optional[str]:
-    """The copy a file read is (or that a pyramid built on this PC for a copy reads through its VRT), else None."""
+    """
+    The copy a file read is (or that a pyramid built on this PC for a copy,
+    or an image placed as its file says, reads through its VRT), else None.
+    """
     from .overview_repair import local_original
+    from .placement_io import read_by
 
-    if original_of(path):
-        return path
-    built_for = local_original(path)
-    return built_for if built_for and original_of(built_for) else None
+    seen = path
+    for _ in range(4):
+        if original_of(seen):
+            return seen
+        through = local_original(seen) or read_by(seen)
+        if not through or through == seen:
+            return None
+        seen = through
+    return None
 
 
 def working() -> set:
@@ -657,14 +666,35 @@ def switch_layer(layer: QgsRasterLayer, copy: str, original: str) -> bool:
     return ok
 
 
+def _reads(layer: QgsMapLayer, path: str) -> bool:
+    """Whether a layer reads the image `path` (itself, or through the VRT placing it as its file says)."""
+    from .placement_io import read_by
+
+    own = overviews_io.local_path(layer)
+    if not own:
+        return False
+    return place_key(own) == place_key(path) or place_key(read_by(own) or own) == place_key(path)
+
+
 def switch_layers(original: str, copy: str, project: Optional[QgsProject] = None) -> list[QgsRasterLayer]:
-    """The project's layers of an image switched to its copy (those read through a VRT, such as 位置ずらし, stay)."""
+    """
+    The project's layers of an image switched to its copy (those read through
+    a VRT, such as 位置ずらし, stay; one placed as its file says reads a VRT
+    of the copy: placement_io).
+    """
+    from . import placement_io
+
     project = project or QgsProject.instance()
     key = place_key(original)
     out = []
     for layer in list(project.mapLayers().values()):
         path = overviews_io.local_path(layer)
-        if path and place_key(path) == key and switch_layer(layer, copy, original):
+        if not path:
+            continue
+        placed = placement_io.read_by(path)
+        if place_key(path) == key and switch_layer(layer, copy, original):
+            out.append(layer)
+        elif placed and place_key(placed) == key and placement_io.switch_to_copy(layer, copy, original):
             out.append(layer)
     return out
 
@@ -676,9 +706,14 @@ def _written_source(layer: QgsMapLayer, project: QgsProject) -> Optional[str]:
     path); None for other layers.
     """
     from .overview_repair import local_original
+    from .placement_io import read_by, written_image
 
+    path = overviews_io.local_path(layer) if isinstance(layer, QgsRasterLayer) else None
+    if path and read_by(path):
+        # Placed as its file says (placement_io): the image, placed again when the project is opened.
+        image = written_image(layer) or read_by(path)
+        return project.pathResolver().writePath(QgsProviderRegistry.instance().encodeUri("gdal", {"path": str(image)}))
     original = layer.customProperty(ORIGINAL) if isinstance(layer, QgsRasterLayer) else None
-    path = overviews_io.local_path(layer) if original else None
     if not (original and path and (original_of(path) or local_original(path))):
         return None
     return project.pathResolver().writePath(QgsProviderRegistry.instance().encodeUri("gdal", {"path": str(original)}))
@@ -765,10 +800,14 @@ class CopyQueue:
         if not options.enabled:
             return taken
         start = False
+        from .placement_io import read_by
+
         for layer in layers:
             path = overviews_io.local_path(layer)
             if not path:
                 continue
+            # (Placed as its file says: the image its VRT reads is copied, then read through a VRT of the copy.)
+            path = read_by(path) or path
             key = place_key(path)
             name = os.path.basename(path)
             if key in busy:
@@ -892,8 +931,7 @@ class CopyQueue:
                 repair.request(switched, overviews_io.current, bar)
             elif path and pyramids is not None and not switched:
                 # Not copied (or no layer reads it any more): its pyramids from the share, as without localCopy.
-                layers = [layer for layer in QgsProject.instance().mapLayers().values()
-                          if overviews_io.local_path(layer) and place_key(overviews_io.local_path(layer)) == place_key(path)]
+                layers = [layer for layer in QgsProject.instance().mapLayers().values() if _reads(layer, path)]
                 if layers:
                     overviews_io.queue.request(layers, pyramids, bar)
             if outcome is not None and outcome.kind == NO_ROOM and bar is not None:

@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
-from ..qgis_io import complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, raster_speed
+from ..qgis_io import complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -165,9 +165,15 @@ class Rendering(Feature):
         return config.complex_images
 
     def _raster_layers_added(self, layers) -> None:
-        """Complex SAR images first get their amplitude VRT (`complexImages`), whose overviews are then built, not those of I and Q."""
+        """
+        Complex SAR images first get their amplitude VRT (`complexImages`), whose overviews are then built, not those of I and Q;
+        images GDAL places in part are placed as their files say (placement_io) before they are copied or get pyramids.
+        """
         layers = list(layers)
         complex_sar.layers_added(layers, self._complex_mode, self.iface.messageBar())
+        # Images whose file says more about where they are than GDAL reads (tie points GDAL drops, an RPC model QGIS
+        # does not use beside a north-up geotransform): read through a VRT placing them as the file says.
+        placement_io.layers_added(layers, self.iface.messageBar())
         # Large images on network folders, however they were added, copied to this PC to be read there (`localCopy`).
         local_copy_io.queue.request(layers, self.iface.messageBar())
         overviews_io.layers_added(layers, self.iface.messageBar())
