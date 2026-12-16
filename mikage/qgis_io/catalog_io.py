@@ -631,9 +631,11 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
 
 
 def _copy_of(path: str) -> Optional[str]:
-    """The copy of an image on this PC made before (localCopy), opened instead of the share's, else None."""
+    """The COG (localCopy.cog) or copy (localCopy) of an image on this PC made before, opened instead of the image, else None."""
+    from . import cog_io
+
     try:
-        return local_copy_io.copy_of(path) if local_copy_io.wanted(path) else None
+        return cog_io.cog_of(path) or (local_copy_io.copy_of(path) if local_copy_io.wanted(path) else None)
     except OSError:
         return None
 

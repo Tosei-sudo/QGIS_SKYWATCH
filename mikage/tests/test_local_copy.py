@@ -37,7 +37,8 @@ def test_an_object_and_what_cannot_be_read():
     assert local_copy_of("yes", problems) == DEFAULT_LOCAL_COPY and problems == ["localCopy は true・false かオブジェクトで指定"]
     config, problems = parse_config({"localCopy": {"maxGB": True}})
     assert config.local_copy == DEFAULT_LOCAL_COPY and problems == ["localCopy.maxGB は 0 より大きい数（GB）で指定"]
-    assert LocalCopyOptions().to_json() == {"enabled": True, "minMB": 300, "location": "temp", "folder": "", "maxGB": 30.0}
+    assert LocalCopyOptions().to_json() == {"enabled": True, "minMB": 300, "location": "temp", "folder": "", "maxGB": 30.0,
+                                            "cog": True, "cogMinMB": 300}
 
 
 def test_where_the_copies_go(tmp_path):

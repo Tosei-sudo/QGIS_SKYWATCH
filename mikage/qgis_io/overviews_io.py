@@ -778,8 +778,8 @@ def _build_in_temp(path: str, work: str, options: OverviewOptions, factors: list
 
 #: gdaladdo's niceness below QGIS (Linux, macOS); on Windows its process is BELOW_NORMAL_PRIORITY_CLASS.
 NICE = 10
-_addo: Optional[str] = None
-_addo_tried = False
+#: The GDAL programs found (name → path, or None when there is none), each looked for once.
+_programs: dict = {}
 _addo_lock = threading.Lock()
 
 
@@ -789,30 +789,45 @@ def gdaladdo() -> Optional[str]:
     PATH), of the same GDAL major version as QGIS's; None when there is none
     (the levels are then made in QGIS). Looked for once.
     """
-    global _addo, _addo_tried
+    found = gdal_program("gdaladdo")
+    if "gdaladdo" not in _told:
+        _told.add("gdaladdo")
+        QgsMessageLog.logMessage(f"ピラミッドは別のプロセスで作成（{found}）" if found else
+                                 "gdaladdo が見つからず: ピラミッドは QGIS の中で作成", LOG_TAG, Qgis.MessageLevel.Info)
+    return found
+
+
+_told: set = set()
+
+
+def gdal_program(name: str) -> Optional[str]:
+    """
+    A GDAL program (gdaladdo, gdal_translate…) that comes with this QGIS
+    (beside its programs, else on PATH), of the same GDAL major version as
+    QGIS's; None when there is none. Looked for once.
+    """
     with _addo_lock:
-        if _addo_tried:
-            return _addo
-        _addo_tried = True
-        name = "gdaladdo.exe" if sys.platform == "win32" else "gdaladdo"
+        if name in _programs:
+            return _programs[name]
+        exe_name = f"{name}.exe" if sys.platform == "win32" else name
         folders = [os.path.dirname(sys.executable)]
         prefix = QgsApplication.prefixPath()
         if prefix:
             # Windows: <QGIS>/apps/qgis(-ltr) → <QGIS>/bin; macOS: QGIS.app/Contents/MacOS/bin; Linux: /usr/bin.
             folders += [os.path.join(prefix, "bin"), os.path.join(prefix, "..", "..", "bin")]
         folders.append(os.path.join(sys.prefix, "..", "..", "bin"))
-        candidates = [os.path.normpath(os.path.join(f, name)) for f in folders if f] + [shutil.which("gdaladdo")]
+        candidates = [os.path.normpath(os.path.join(f, exe_name)) for f in folders if f] + [shutil.which(name)]
         wanted = gdal.__version__.split(".")[0]
+        found = None
         for exe in dict.fromkeys(c for c in candidates if c):
             if not os.path.isfile(exe):
                 continue
             version = _version_of(exe)
             if version and version.split(".")[0] == wanted:
-                _addo = exe
-                QgsMessageLog.logMessage(f"ピラミッドは別のプロセスで作成（{exe}、GDAL {version}）", LOG_TAG, Qgis.MessageLevel.Info)
-                return exe
-        QgsMessageLog.logMessage("gdaladdo が見つからず: ピラミッドは QGIS の中で作成", LOG_TAG, Qgis.MessageLevel.Info)
-        return None
+                found = exe
+                break
+        _programs[name] = found
+        return found
 
 
 def _hidden() -> int:

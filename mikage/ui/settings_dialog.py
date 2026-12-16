@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import sign_in
+from ..core.local_copy import COG
 from ..core.obs.api import place_cache
 from ..qgis_io import fast_draw, lagrange, local_copy_io, overviews_io, raster_speed, settings
 from ..qgis_io.prefs import images as image_prefs
@@ -145,7 +146,8 @@ class SettingsDialog(QDialog):
         self.copies = QLabel()
         self.copies.setWordWrap(True)
         self.clear_copies = QPushButton(self.tr("未使用のコピーを消去"))
-        self.clear_copies.setToolTip(self.tr("共有フォルダの大きな画像を手元にコピーしたもののうち、開いていないものを消す（次に開くとき、またコピーする）"))
+        self.clear_copies.setToolTip(self.tr("共有フォルダの大きな画像を手元にコピーしたもの・描画の遅い画像を COG に変換したもののうち、"
+                                             "開いていないものを消す（次に開くとき、またコピー・変換する）"))
         self.clear_copies.clicked.connect(self._clear_copies)
         kept.addWidget(QLabel(self.tr("手元のコピー")), 3, 0)
         kept.addWidget(self.copies, 3, 1)
@@ -283,10 +285,14 @@ class SettingsDialog(QDialog):
             self.clear_copies.setEnabled(False)
             return
         folder = local_copy_io.base_folder(options)
-        n, size = local_copy_io.size_of(folder)
+        found = local_copy_io.copies(folder)
+        n, size = len(found), sum(c.bytes for c in found)
+        # 裏で COG に変換 (`localCopy.cog`, qgis_io/cog_io.py): the COGs are kept with the copies.
+        cogs = sum(1 for c in found if c.kind == COG)
         when = self.tr("QGIS を閉じると消去") if options.location == "temp" else self.tr("次回も使う")
-        self.copies.setText(self.tr("{folder}（{n} 件、{gb:.1f} GB。上限 {top:g} GB、{when}）").format(
-            folder=folder, n=n, gb=size / 1024 ** 3, top=options.max_gb, when=when))
+        self.copies.setText(self.tr("{folder}（{n} 件{cogs}、{gb:.1f} GB。上限 {top:g} GB、{when}）").format(
+            folder=folder, n=n, cogs=self.tr("、うち COG {c} 件").format(c=cogs) if cogs else "", gb=size / 1024 ** 3,
+            top=options.max_gb, when=when))
         self.clear_copies.setEnabled(n > 0)
 
     def _clear_copies(self) -> None:

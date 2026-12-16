@@ -17,12 +17,17 @@ image once, in order, as the build from the share did anyway.
     "localCopy": {"minMB": 300,             // images at least this big (MB; 0: all)
                   "location": "temp",       // "temp": deleted when QGIS closes; "cache": kept for next time
                   "folder": "",             // "": %TEMP%\\MIKAGE\\copies or %LOCALAPPDATA%\\MIKAGE\\copies
-                  "maxGB": 30}              // the copies at most (those not in use, least recently used first)
+                  "maxGB": 30,              // the copies at most (those not in use, least recently used first)
+                  "cog": true,              // images slow to draw made into a COG here too (core/cog.py)
+                  "cogMinMB": 300}          // images at least this big, as pixels (MB) made into a COG
 
 Omitted, images of 300 MB and more on network folders are copied to the
-temporary folder. A rewrite of `pathMappings` (`pattern` / `to`) may say
-`"localCopy": true` (its images are copied wherever they are) or `false`
-(never copied) for the images it finds.
+temporary folder, and images slow to draw (in strips, JPEG 2000…) of 300 MB
+of pixels and more, wherever they are, are made into a COG there too, which
+the layers read once made (qgis_io/cog_io.py; tsudo, 2026-12-17). A rewrite
+of `pathMappings` (`pattern` / `to`) may say `"localCopy": true` (its images
+are copied wherever they are) or `false` (never copied) for the images it
+finds.
 """
 from __future__ import annotations
 
@@ -94,10 +99,14 @@ class LocalCopyOptions:
     folder: str = ""
     #: The copies' total at most (GB): those not in use go, least recently used first, to make room.
     max_gb: float = 30.0
+    #: Whether images slow to draw are made into a COG on this PC in the background, and read there (core/cog.py).
+    cog: bool = True
+    #: The smallest image made into a COG (MB of pixels, as GDAL reads them: a JPEG 2000 file is far smaller).
+    cog_min_mb: int = 300
 
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "minMB": self.min_mb, "location": self.location, "folder": self.folder,
-                "maxGB": self.max_gb}
+                "maxGB": self.max_gb, "cog": self.cog, "cogMinMB": self.cog_min_mb}
 
 
 DEFAULT_LOCAL_COPY = LocalCopyOptions()
@@ -132,7 +141,15 @@ def local_copy_of(value: Any, problems: list[str]) -> LocalCopyOptions:
     if not (isinstance(max_gb, (int, float)) and not isinstance(max_gb, bool) and max_gb > 0):
         problems.append("localCopy.maxGB は 0 より大きい数（GB）で指定")
         max_gb = d.max_gb
-    return LocalCopyOptions(enabled, int(min_mb), location, folder.strip(), float(max_gb))
+    cog = value.get("cog", d.cog)
+    if not isinstance(cog, bool):
+        problems.append("localCopy.cog は true か false で指定")
+        cog = d.cog
+    cog_min_mb = value.get("cogMinMB", d.cog_min_mb)
+    if not (isinstance(cog_min_mb, (int, float)) and not isinstance(cog_min_mb, bool) and cog_min_mb >= 0):
+        problems.append("localCopy.cogMinMB は 0 以上の数（MB）で指定")
+        cog_min_mb = d.cog_min_mb
+    return LocalCopyOptions(enabled, int(min_mb), location, folder.strip(), float(max_gb), cog, int(cog_min_mb))
 
 
 def default_cache_root(environ=None) -> str:
@@ -160,6 +177,12 @@ def place_key(path: str) -> str:
 def copy_name(path: str) -> str:
     """The folder of an image's copy: 16 letters of its place, so two images of one name never meet."""
     return hashlib.sha1(place_key(path).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+#: The start of the folder of an image's COG (`cog-` + copy_name), beside its copies (kind COG in its META).
+COG_PREFIX = "cog-"
+#: A copy's kinds: the image's files as they are, or a COG made of it (core/cog.py).
+COPY, COG = "copy", "cog"
 
 
 def big_enough(size: int, options: LocalCopyOptions) -> bool:
@@ -209,6 +232,8 @@ class CopyInfo:
     files: tuple[str, ...]
     bytes: int
     used: float
+    #: COPY (the image's files) or COG (a COG made of it, with the files GDAL reads with it).
+    kind: str = COPY
 
     @property
     def image(self) -> str:
@@ -216,8 +241,11 @@ class CopyInfo:
         return os.path.join(self.folder, *self.files[0].split("/")) if self.files else ""
 
     def to_json(self) -> dict:
-        return {"source": self.source, "size": self.size, "mtime": self.mtime, "files": list(self.files),
-                "bytes": self.bytes, "used": self.used}
+        out = {"source": self.source, "size": self.size, "mtime": self.mtime, "files": list(self.files),
+               "bytes": self.bytes, "used": self.used}
+        if self.kind != COPY:
+            out["kind"] = self.kind
+        return out
 
 
 def meta_of(folder: str, value: Any) -> Optional[CopyInfo]:
@@ -228,8 +256,11 @@ def meta_of(folder: str, value: Any) -> Optional[CopyInfo]:
         files = tuple(str(f) for f in value["files"])
         if not files or any(not f or f.startswith("/") or ".." in f.split("/") for f in files):
             return None
+        kind = value.get("kind", COPY)
+        if kind not in (COPY, COG):
+            return None
         return CopyInfo(folder, str(value["source"]), int(value["size"]), float(value["mtime"]), files,
-                        int(value.get("bytes", 0)), float(value.get("used", 0)))
+                        int(value.get("bytes", 0)), float(value.get("used", 0)), kind)
     except (KeyError, TypeError, ValueError):
         return None
 

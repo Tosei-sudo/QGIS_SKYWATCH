@@ -60,8 +60,9 @@ from qgis.core import (
 
 from ..core import errors
 from ..core.local_copy import (
-    GB, MB, META, NETWORK_TYPES, REPLACE_WAITS, CopyInfo, LocalCopyOptions, big_enough, copy_name, meta_of, mount_type,
-    place_key, relative_name, replace_retrying, reserve_for, root_of, same_folder_files, still_same, to_evict, unc_path,
+    COPY, GB, MB, META, NETWORK_TYPES, REPLACE_WAITS, CopyInfo, LocalCopyOptions, big_enough, copy_name, meta_of,
+    mount_type, place_key, relative_name, replace_retrying, reserve_for, root_of, same_folder_files, still_same, to_evict,
+    unc_path,
 )
 from . import overviews_io
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
@@ -325,7 +326,7 @@ def copy_of(path: str, options: Optional[LocalCopyOptions] = None) -> Optional[s
     found = []
     for folder in _folders_of(path, base_folder(options)):
         info = _read_meta(folder)
-        if info is not None and place_key(info.source) == place_key(path):
+        if info is not None and info.kind == COPY and place_key(info.source) == place_key(path):
             found.append(info)
     if not found:
         return None
@@ -354,9 +355,12 @@ def copy_of(path: str, options: Optional[LocalCopyOptions] = None) -> Optional[s
     return None
 
 
-def _folders_of(path: str, base: str) -> list[str]:
-    """The folders an image's copies may be in: `<name>`, and `<name>-2`… made while an older one could not be deleted."""
-    name = copy_name(path)
+def _folders_of(path: str, base: str, name: Optional[str] = None) -> list[str]:
+    """
+    The folders an image's copies may be in: `<name>`, and `<name>-2`… made
+    while an older one could not be deleted (`name`: copy_name, or its COG's: cog_io).
+    """
+    name = name or copy_name(path)
     try:
         entries = [e.name for e in os.scandir(base) if e.is_dir(follow_symlinks=False)]
     except OSError:
@@ -364,13 +368,13 @@ def _folders_of(path: str, base: str) -> list[str]:
     return [os.path.join(base, n) for n in entries if n == name or (n.startswith(name + "-") and n[len(name) + 1:].isdigit())]
 
 
-def _fresh_folder(path: str, base: str, busy: set) -> str:
+def _fresh_folder(path: str, base: str, busy: set, name: Optional[str] = None) -> str:
     """
     An empty folder for an image's new copy: its own (`<name>`), emptied, or
     when that cannot be (Windows: an older copy still open) or is read now
-    (`busy`), the first of `<name>-2`… that can.
+    (`busy`), the first of `<name>-2`… that can (`name`: copy_name, or its COG's: cog_io).
     """
-    name = copy_name(path)
+    name = name or copy_name(path)
     skipped = []
     for i in range(1, 100):
         folder = os.path.join(base, name if i == 1 else f"{name}-{i}")
@@ -429,6 +433,7 @@ def working() -> set:
     [WinError 32]」), its other files went, and the pyramids waiting for the
     copies deleted failed (tsudo 2026-12-16).
     """
+    from .cog_io import queue as cogs
     from .overview_repair import repair
 
     out = set()
@@ -436,6 +441,13 @@ def working() -> set:
         copy = _copy_read(path) if path else None
         if copy:
             out.add(place_key(os.path.dirname(copy)))
+    # A COG being made: the copy it is made from, and its own folder (cog_io).
+    for path in cogs.working():
+        copy = _copy_read(path)
+        if copy:
+            out.add(place_key(os.path.dirname(copy)))
+        elif os.path.isdir(path):
+            out.add(place_key(path))
     return out
 
 
@@ -465,9 +477,12 @@ def clear_unused(project: Optional[QgsProject] = None) -> tuple[int, int]:
         if drop(info.folder):
             n += 1
             size += info.bytes
-    _log(f"使っていないコピーを消去: {n} 件、{_mb(size)}（表示中 {len(busy)} 件は残す）")
-    # Room made: the images not copied for want of it may be tried again.
+    _log(f"使っていないコピー・COG を消去: {n} 件、{_mb(size)}（表示中 {len(busy)} 件は残す）")
+    # Room made: the images not copied (or made into COGs) for want of it may be tried again.
+    from .cog_io import queue as cogs
+
     queue.forget(NO_ROOM)
+    cogs.forget()
     return n, size
 
 
@@ -629,11 +644,12 @@ def _without_broken_pyramid(image: str, folder: str, names: list[str]) -> list[s
 
 # ---- the layers -----------------------------------------------------------------------------------
 
-def switch_layer(layer: QgsRasterLayer, copy: str, original: str) -> bool:
+def switch_layer(layer: QgsRasterLayer, copy: str, original: str, back: Optional[str] = None) -> bool:
     """
     The layer reads the copy instead of the image, keeping its style, its
     correction's state and its CRS (as 位置ずらし does); back on the image
-    when the copy cannot be opened. Whether it reads the copy.
+    (or on `back`, what it read: a COG in place of a copy, cog_io) when the
+    copy cannot be opened. Whether it reads the copy.
     """
     from . import enhance_renderer as er
 
@@ -646,13 +662,16 @@ def switch_layer(layer: QgsRasterLayer, copy: str, original: str) -> bool:
     layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": copy}), layer.name(), "gdal", options)
     if not layer.isValid():
         why = layer.error().summary() if layer.error() else ""
-        layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": original}), layer.name(), "gdal", options)
-        layer.removeCustomProperty(ORIGINAL)
-        _log(f"レイヤー「{layer.name()}」を手元のコピーに切り替えられず共有フォルダのまま（{copy} の読み込みに失敗: "
+        layer.setDataSource(QgsProviderRegistry.instance().encodeUri("gdal", {"path": back or original}), layer.name(), "gdal",
+                            options)
+        if not back or not original_of(back):
+            layer.removeCustomProperty(ORIGINAL)
+        _log(f"レイヤー「{layer.name()}」を {copy} に切り替えられず、元のまま（読み込みに失敗: "
              f"{why or gdal.GetLastErrorMsg() or '理由不明'}）", Qgis.MessageLevel.Warning)
         ok = False
     else:
-        _log(f"レイヤー「{layer.name()}」を手元のコピーから表示: {copy}")
+        _log(f"レイヤー「{layer.name()}」を手元の{'COG' if os.path.basename(os.path.dirname(copy)).startswith('cog-') else 'コピー'}"
+             f"から表示: {copy}")
         # It read the image without its broken pyramid until now (overview_repair): the copy is checked on its own.
         from .overview_repair import PROPERTY
 
@@ -785,6 +804,10 @@ class CopyQueue:
     def pending(self) -> list[str]:
         return ([self._current] if self._current else []) + [p for p, _ in self._waiting]
 
+    def copying(self) -> Optional[str]:
+        """The image being copied now (a COG made meanwhile waits: cog_io)."""
+        return self._current
+
     def request(self, layers: Sequence[QgsMapLayer], message_bar=None, pyramids=None) -> set:
         """
         The layers' images to copy queued, and those copied before switched to
@@ -807,7 +830,8 @@ class CopyQueue:
             if not path:
                 continue
             # (Placed as its file says: the image its VRT reads is copied, then read through a VRT of the copy.)
-            path = read_by(path) or path
+            placed = read_by(path)
+            path = placed or path
             key = place_key(path)
             name = os.path.basename(path)
             if key in busy:
@@ -821,6 +845,17 @@ class CopyQueue:
             if why:
                 if why not in ("ネットワーク上のフォルダ以外", "手元のコピーそのもの") or place_choice(path) is not None:
                     _log(f"{name}（レイヤー「{layer.name()}」）はコピーしない: {why}")
+                continue
+            from .cog_io import cog_of, switch_layers as to_cog
+
+            # (A placed image is not read from a COG: its layers read a VRT of the image or its copy.)
+            made = None if placed else cog_of(path, options)
+            if made:
+                # Made into a COG before (this QGIS, or kept): read at once, not copied (cog_io).
+                _log(f"{name}（レイヤー「{layer.name()}」）は前に作った COG を使う: {made}")
+                if to_cog(path, made):
+                    self._reused += 1
+                    self._tell()
                 continue
             made = copy_of(path, options)
             if made:
