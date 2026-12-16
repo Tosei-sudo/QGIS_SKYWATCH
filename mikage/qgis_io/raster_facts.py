@@ -3,7 +3,8 @@
 layer's own file with GDAL (its metadata by domain; whether its pixels are
 complex SAR), read once per layer and kept. Each image added to the project
 was opened again four or five times on the main thread (the observation
-dock's images, whether it is an image to record on, complex SAR), and
+dock's images, whether it is an image to record on, complex SAR, whether
+it is placed as GDAL reads it: placement_io), and
 every layer already open again too: each open from a share is a few dozen
 ms (more in a folder of thousands of images).
 
@@ -40,6 +41,11 @@ def complex_outputs(key: str, path: str) -> list:
     return list(found) if found else []
 
 
+def placement(key: str, path: str):
+    """How the file is placed instead of as GDAL reads it (placement_io.decide), None when as GDAL reads it or it cannot be read."""
+    return _read(key, path, ("placement",))
+
+
 def _read(key: str, path: str, what: tuple) -> Optional[Any]:
     entry_key = (key or "", path)
     with _lock:
@@ -73,10 +79,17 @@ def _open_and_read(path: str, what: tuple, first: bool) -> Optional[dict]:
         if dataset is None:
             return None
         read: dict = {}
-        wanted = [what] + ([("metadata", ""), ("complex",)] if first else [])
+        wanted = [what] + ([("metadata", ""), ("complex",), ("placement",)] if first else [])
         for item in dict.fromkeys(wanted):
             if item[0] == "metadata":
                 read[item] = dict(dataset.GetMetadata(item[1]) or {})
+            elif item[0] == "placement":
+                from .placement_io import decide
+
+                try:
+                    read[item] = decide(dataset, path)
+                except Exception:  # noqa: BLE001 (placed as GDAL reads it; the rest still read)
+                    read[item] = None
             else:
                 from .complex_sar import outputs_of
 

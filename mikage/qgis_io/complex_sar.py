@@ -130,16 +130,21 @@ def build_vrt(path: str, mode: str, folder: str) -> Optional[str]:
     outputs = _outputs_at(path)
     if not outputs:
         return None
+    from .placement_io import RPC, decide, strip_geotransform, translate_options
+
+    src = gdal.Open(path)
+    # Placed as the file says where GDAL reads it in part (placement_io: tie points, RPC).
+    decision = decide(src, path)
+    named = mode if decision is None else f"{mode}-{decision.how}"
     os.makedirs(folder, exist_ok=True)
-    target = os.path.join(folder, vrt_name(path, mode))
+    target = os.path.join(folder, vrt_name(path, named))
     if os.path.isfile(target):
         return target
-    src = gdal.Open(path)
     width, height = src.RasterXSize, src.RasterYSize
     pairs = [o for o in outputs if len(o.bands) == 2]
     iq_path = None
     if pairs:
-        iq_path = target[: -len(f".{mode}.vrt")] + ".iq.vrt"
+        iq_path = target[: -len(f".{named}.vrt")] + ".iq.vrt"
         iq = ElementTree.Element("VRTDataset", rasterXSize=str(width), rasterYSize=str(height))
         for n, o in enumerate(pairs, 1):
             band = ElementTree.SubElement(iq, "VRTRasterBand", dataType="CFloat32", band=str(n), subClass="VRTDerivedRasterBand")
@@ -148,9 +153,10 @@ def build_vrt(path: str, mode: str, folder: str) -> Optional[str]:
                 _source(band, path, b)
         _write(iq_path, iq)
     # The image's georeferencing, GCPs and metadata (RPC too) from GDAL's own VRT of it, its bands replaced.
-    skeleton = gdal.Translate("", src, format="VRT", bandList=[1])
-    root = ElementTree.fromstring(skeleton.GetMetadata("xml:VRT")[0])
+    skeleton = gdal.Translate("", src, format="VRT", bandList=[1], **translate_options(decision))
+    text = skeleton.GetMetadata("xml:VRT")[0]
     skeleton = None
+    root = ElementTree.fromstring(strip_geotransform(text) if decision is not None and decision.how == RPC else text)
     for band in root.findall("VRTRasterBand"):
         root.remove(band)
     pair_no = 0
