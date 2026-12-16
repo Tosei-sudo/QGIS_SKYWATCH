@@ -723,6 +723,11 @@ class MikagePlugin:
     def unload(self) -> None:
         if self.stood_aside:
             return
+        # First (before anything takes layers off): the map stays as it is, and what is kept to put it back when the
+        # images go is left for the plugin started next (ui/map_orient.py).
+        from .ui import map_orient
+
+        map_orient.hand_over()
         if self.offline is not None:
             self.offline.unload()
             self.offline = None
