@@ -33,8 +33,10 @@ image) is not used, and is built again when it can be (tsudo 2026-12-13
 """
 from __future__ import annotations
 
+import ntpath
 import os
 import re
+import sys
 import tempfile
 from dataclasses import dataclass
 from typing import Any
@@ -186,6 +188,35 @@ def expand_folder(text: str, environ=None) -> str:
 def temp_root(options: OverviewOptions) -> str:
     """Where `location` "temp" puts the .ovr: `tempFolder` (its variables filled in), else MIKAGE's in the system's."""
     return expand_folder(options.temp_folder) or os.path.join(tempfile.gettempdir(), TEMP_SUBFOLDER)
+
+
+#: Paths from this many characters on are given to Windows as `\\?\…` (long_path): Windows' MAX_PATH is 260 with
+#: the closing NUL, 248 for a folder.
+LONG_PATH = 240
+
+
+def long_path(path: str, windows: bool | None = None) -> str:
+    r"""
+    A path Python reads and writes on Windows whatever its length: from
+    LONG_PATH characters on, `\\?\C:\…` (`\\?\UNC\server\share\…`
+    for a shared folder). Python in QGIS takes a longer one for missing
+    (FileNotFoundError: QGIS's program is not marked for long paths), while
+    GDAL tries such a one again that way by itself: the .aux.xml GDAL keeps
+    for an image in the cache folder, `NNNNNN_` and up to 220 letters of the
+    image's whole path, is often longer (tsudo 2026-12-17: 「ファイル・フォルダ
+    がないからオーバービュー作れない…画像のaux.xmlが無い」). As it is
+    elsewhere, shorter, relative, or already so.
+    """
+    if windows is None:
+        windows = sys.platform == "win32"
+    if not windows or not path or len(path) < LONG_PATH or path.startswith(("\\\\?\\", "//?/", "\\\\.\\", "//./")):
+        return path
+    full = ntpath.normpath(path)
+    if full.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + full[2:]
+    if len(full) >= 3 and full[1] == ":" and full[2] == "\\":
+        return "\\\\?\\" + full
+    return path
 
 
 def build_threads(options: OverviewOptions, cores: int | None = None) -> int:

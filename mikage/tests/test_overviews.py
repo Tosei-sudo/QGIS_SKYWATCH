@@ -1,6 +1,6 @@
 """The settings file's `overviews` and the levels built."""
 from mikage.core.config import parse_config
-from mikage.core.overviews import DEFAULT_OVERVIEWS, OverviewOptions, overview_factors, overviews_of
+from mikage.core.overviews import LONG_PATH, DEFAULT_OVERVIEWS, OverviewOptions, long_path, overview_factors, overviews_of
 
 
 def test_default_is_on():
@@ -87,3 +87,17 @@ def test_check():
     assert not overviews_of({"check": False}, problems).check and problems == []
     assert overviews_of({"check": "no"}, problems).check
     assert problems == ["overviews.check は true か false で指定"]
+
+
+def test_long_path_on_windows():
+    # GDAL's .aux.xml of an image in QGIS's cache folder: `NNNNNN_` and the image's whole path (tsudo 2026-12-17).
+    proxy = "C:/Users/tsudo/AppData/Roaming/QGIS/QGIS3/profiles/default/gdal_pam//000012_" + "a" * 180 + ".aux.xml"
+    assert long_path(proxy, windows=True) == \
+        "\\\\?\\C:\\Users\\tsudo\\AppData\\Roaming\\QGIS\\QGIS3\\profiles\\default\\gdal_pam\\000012_" + "a" * 180 + ".aux.xml"
+    share = "\\\\server\\share\\" + "b" * LONG_PATH
+    assert long_path(share, windows=True) == "\\\\?\\UNC\\server\\share\\" + "b" * LONG_PATH
+    assert long_path("//server/share/" + "b" * LONG_PATH, windows=True) == "\\\\?\\UNC\\server\\share\\" + "b" * LONG_PATH
+    # As they are: short, already so, relative, and on other systems.
+    for path in ("C:/Users/a/img.tif", "\\\\?\\C:\\" + "c" * LONG_PATH, "d" * LONG_PATH, "", "/home/" + "e" * LONG_PATH):
+        assert long_path(path, windows=True) == path
+    assert long_path(proxy, windows=False) == proxy

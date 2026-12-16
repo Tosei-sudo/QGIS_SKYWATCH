@@ -52,7 +52,7 @@ from ..core.local_copy import (
     COG, COG_PREFIX, COPY, GB, MB, REPLACE_WAITS, CopyInfo, LocalCopyOptions, copy_name, place_key, relative_name,
     reserve_for, same_folder_files, still_same, to_evict,
 )
-from . import local_copy_io, overviews_io
+from . import local_copy_io, overviews_io, placement_io
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
 
 TITLE = "COG"
@@ -709,6 +709,10 @@ class CogQueue:
         for layer in layers:
             path = overviews_io.local_path(layer)
             if not path or is_cog(path):
+                continue
+            if placement_io.read_by(path):
+                # Placed as its file says (placement_io): read through its VRT, as it is.
+                _log(f"{os.path.basename(path)}（レイヤー「{layer.name()}」）は COG にしない: ファイルの通りに置き直して表示中")
                 continue
             original = image_of(path)
             key = place_key(original)

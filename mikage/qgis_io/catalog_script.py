@@ -248,6 +248,14 @@ def read_raster(path: str, is_url: bool = False, image_id: str = "", file: str =
             info.data_type = gdal.GetDataTypeName(band.DataType) or ""
             info.nodata = band.GetNoDataValue()
             info.overviews = band.GetOverviewCount()
+        from .placement_io import decide, vrt_text
+
+        # Placed as the file says where GDAL reads it in part (tie points, RPC), as MIKAGE shows it.
+        decision = decide(ds, source)
+        if decision is not None:
+            placed = gdal.Open(vrt_text(ds, decision))
+            if placed is not None:
+                ds = placed
         gt = ds.GetGeoTransform(can_return_null=True)
         gcps = ds.GetGCPs() or ()
         rpc = ds.GetMetadata("RPC") or {}

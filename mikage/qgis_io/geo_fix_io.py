@@ -319,6 +319,10 @@ def open_base(path: str) -> Base:
         # A complex SAR image's amplitude VRT: the maker's files are beside the image itself.
         files = ds.GetFileList() or []
         real = next((f for f in files[1:] if os.path.exists(f)), path)
+    from .placement_io import read_by
+
+    # An image placed as its file says (placement_io): its VRT, under the image's name, reads the image.
+    real = read_by(path) or real
     base = Base(path=path, width=ds.RasterXSize, height=ds.RasterYSize, how=how, wkt=wkt, rpc=dict(ds.GetMetadata("RPC") or {}),
                 gcp_heights=gcps, text=metadata_text(ds, real), no_data=band.GetNoDataValue(),
                 integer=band.DataType not in (gdal.GDT_Float32, gdal.GDT_Float64))
