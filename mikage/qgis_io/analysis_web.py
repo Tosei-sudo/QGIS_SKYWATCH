@@ -2,9 +2,15 @@
 「統合データ分析（ブラウザ）」: opens the bundled page of mikage-analysis
 (web/mikage-analysis.html) in the default browser, served by MIKAGE's small
 web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
-settings file and sign-in. The server starts the first time it is opened and
-stops when the plugin is unloaded. The page's background maps are read
-through MIKAGE too (QGIS's network: its proxy and the portal sign-in).
+settings file and sign-in. The server starts the first time it is opened (or
+as MIKAGE reads a settings file with `dashboards`, so that a dashboard's shared
+link http://127.0.0.1:<analysisPort>/dashboard/<ID> opens without opening the
+page first) and stops when the plugin is unloaded. It listens on the settings
+file's `analysisPort` (47632 when not set: the same on every PC, so the links
+work on each one); another free port when that one is taken. The page's
+background maps are read through MIKAGE too (QGIS's network: its proxy and the
+portal sign-in). Dashboards are read and written by MIKAGE
+(core/dashboards.py), with this PC's sign-in.
 """
 from __future__ import annotations
 
@@ -14,16 +20,17 @@ from typing import Any, Callable, Optional
 from qgis.PyQt.QtCore import QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 
-from ..core import time_display
+from ..core import edit_stamp, time_display
 from ..core.analysis_server import AnalysisServer
-from ..core.config import load_jsonc
-from . import network, qsettings
+from ..core.config import ANALYSIS_PORT, load_jsonc
+from ..core.dashboards import Dashboards
+from . import network
 from .settings import _without_tokens, auth_for, cached_config
 
 #: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "mikage-analysis.html")
-#: The port used last: asked for again, so the page's own choices in the browser (by its address) stay.
-PORT_KEY = "analysisWebPort"
+#: Start the server as a settings file with `dashboards` is read (the tests turn it off: tests/conftest.py).
+AUTOSTART = True
 
 
 def page_bytes() -> bytes:
@@ -54,6 +61,26 @@ def settings_of(source: str, text: Optional[str]) -> dict:
     return {"name": name, "config": None, "problem": "設定ファイルが未取得（少し待って開き直す）"}
 
 
+class ContextDashboardEnv:
+    """ダッシュボード's table (TBL_DASHBOARD) with a PluginContext's settings file and sign-in (core/dashboards.DashboardEnv)."""
+
+    def __init__(self, context):
+        self.context = context
+
+    def source(self):
+        config = self.context.config
+        if config is None or config.dashboards is None:
+            return None, "設定ファイルに dashboards（ダッシュボードの表）なし。管理者に連絡"
+        return config.dashboards, ""
+
+    def client(self):
+        # (A thread of the server's: MIKAGE's client, as in a task.)
+        return self.context.esri()
+
+    def user(self) -> str:
+        return edit_stamp.user_name()
+
+
 class AnalysisWeb:
     """
     The server for 「統合データ分析（ブラウザ）」 of a PluginContext. `feed`:
@@ -64,6 +91,7 @@ class AnalysisWeb:
         self.context = context
         self.feed = feed
         self.server: Optional[AnalysisServer] = None
+        self.dashboards = Dashboards(ContextDashboardEnv(context))
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -85,23 +113,24 @@ class AnalysisWeb:
         # (A thread of the server's.) A background map of the settings: core/analysis_server.py checked the address.
         return network.get_bytes(url, auth_for(url))
 
-    def open(self, view: str = "") -> str:
-        """
-        Starts the server (once) and opens the page in the default browser
-        (on the screen `view`: 新着画像 `feed`); gives its address.
-        """
+    def start(self) -> AnalysisServer:
+        """Starts the server (once), on the settings file's `analysisPort`."""
         if not os.path.isfile(PAGE):
             raise FileNotFoundError(PAGE)
         self._take_settings()
         if self.server is None:
-            try:
-                port = int(qsettings.pref(PORT_KEY, "0") or 0)
-            except ValueError:
-                port = 0
+            config = self.context.config
+            port = config.analysis_port if config is not None else ANALYSIS_PORT
             feed = self.feed() if self.feed is not None else None
-            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed)
-            qsettings.set_pref(PORT_KEY, str(self.server.port))
-        url = self.server.url + (f"#{view}" if view else "")
+            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards)
+        return self.server
+
+    def open(self, view: str = "") -> str:
+        """
+        Starts the server (once) and opens the page in the default browser
+        (on the screen `view`: 新着画像 `feed`, a dashboard `dashboard/<ID>`); gives its address.
+        """
+        url = self.start().url + (f"#{view}" if view else "")
         QDesktopServices.openUrl(QUrl(url))
         return url
 

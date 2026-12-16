@@ -65,6 +65,7 @@ from .buildings import BuildingSettings, building_settings_of
 from .organizations import OrgSettings, org_settings_of
 from .roles import user_roles_settings_of
 from .users import users_settings_of
+from .dashboards import dashboards_settings_of
 from .startup_layers import StartupLayer, startup_layers_of
 from .time_zone import TimeZoneRule, time_zones_of
 from .preload import ITEMS as PRELOAD_ITEMS, preload_of
@@ -72,6 +73,10 @@ from .shape_receiver import DEFAULT_RECEIVER, ReceiverSettings, receiver_setting
 from .text_assist import TextAssistSettings, text_assist_settings_of
 from .analysis_cache import DEFAULT_MINUTES as ANALYSIS_CACHE_MINUTES
 from .util import is_number
+
+#: 統合データ分析's port on 127.0.0.1 (`analysisPort`): one for everybody, so that a dashboard's link opens on any PC
+#: (shapeReceiver's is the one before).
+ANALYSIS_PORT = 47632
 
 
 @dataclass
@@ -208,6 +213,10 @@ class PluginConfig:
     training: TrainingSettings = DEFAULT_TRAINING
     #: `analysisCacheMinutes`: how long 「データ分析」 answers the same Esri query from memory (core/analysis_cache.py; 0: never).
     analysis_cache_minutes: float = ANALYSIS_CACHE_MINUTES
+    #: `dashboards`: the table of 統合データ分析's dashboards (TBL_DASHBOARD, core/dashboards.py); None: no dashboards.
+    dashboards: Optional[EsriSource] = None
+    #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: the dashboards' links).
+    analysis_port: int = ANALYSIS_PORT
 
 
 @dataclass
@@ -340,6 +349,13 @@ def _analysis_cache_minutes(minutes: Any, problems: list[str]) -> float:
     return ANALYSIS_CACHE_MINUTES
 
 
+def _analysis_port(port: Any, problems: list[str]) -> int:
+    if isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535:
+        return port
+    problems.append(f"analysisPort は統合データ分析のポート（1024〜65535 の整数。既定 {ANALYSIS_PORT}）で指定")
+    return ANALYSIS_PORT
+
+
 def _listed(key: str, value: Any, read, problems: list[str]) -> list:
     """The items of a list key, each read on its own (those that cannot be left out, and why)."""
     if not isinstance(value, list):
@@ -398,6 +414,8 @@ SECTIONS = (
     Section("offlineWork", "offline_work", offline_settings_of),
     Section("columnDrag", "column_drag", _flag("columnDrag", True)),
     Section("analysisCacheMinutes", "analysis_cache_minutes", _analysis_cache_minutes),
+    Section("analysisPort", "analysis_port", _analysis_port),
+    Section("dashboards", "dashboards", dashboards_settings_of),
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),
     Section("observationVocabulary", "observation_vocabulary", vocabulary_of),

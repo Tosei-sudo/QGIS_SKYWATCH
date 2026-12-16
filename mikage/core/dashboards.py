@@ -1,0 +1,392 @@
+"""
+ダッシュボード (tsudo 2026-12-17, card 「この設計で作る」): the 統合データ分析 page
+(Tosei-sudo/mikage-analysis) lays charts, maps, tables, numbers and texts out
+on one screen; MIKAGE keeps each dashboard as one row of the settings file's
+`dashboards` (TBL_DASHBOARD) and opens it by a link everyone can use
+(`http://127.0.0.1:<analysisPort>/dashboard/<ID>`, core/analysis_server.py).
+
+* The row holds the layout only (LAYOUT: JSON the page writes and reads: the
+  panels' places, queries and looks). No business rows: whoever opens it
+  reads them again with their own sign-in.
+* Only the person who made it (OWNER_USER, compared in capitals as Windows
+  user names are) changes or deletes it; the others copy it (the page saves
+  the copy as a new one of theirs).
+* SHARED 1: in everyone's list; 0: in its owner's only (anyone with the link
+  still opens it).
+* REVISION counts the saves: a save of a dashboard someone saved since it was
+  read is refused (E301), so nobody overwrites another window's work.
+* The page asks MIKAGE (`mikage/dashboards/…`); MIKAGE writes with its own
+  client. The page itself still sends the servers nothing but `query`.
+
+Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
+environment: the table, a client, the user name).
+"""
+from __future__ import annotations
+
+import json
+import secrets
+from dataclasses import dataclass
+from typing import Any, Callable, Optional, Protocol
+
+from .esri import ConflictError, EsriError, fit_value, quote
+from .sources import EsriSource, esri_source_of
+
+#: The attributes of TBL_DASHBOARD by role.
+DEFAULT_DASHBOARD_FIELDS = {
+    "id": "DASHBOARD_ID", "title": "TITLE", "description": "DESCRIPTION", "layout": "LAYOUT",
+    "owner": "OWNER_USER", "shared": "SHARED", "revision": "REVISION",
+}
+#: The roles a table must have (the others are left out when it lacks them).
+NEEDED = ("id", "title", "layout", "owner")
+#: What the page writes in LAYOUT (mikage-analysis src/dash/model.ts).
+LAYOUT_FORMAT = "mikage-dashboard"
+#: The most dashboards listed.
+LIMIT = 5000
+#: Letters of a new id (Crockford's base 32: no I, L, O, U).
+ID_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+#: An id as the page and the link carry it.
+ID_CHARS = set(ID_LETTERS + "abcdefghjkmnpqrstvwxyz-_")
+#: The most of a title and a description (the table's own length when shorter).
+TITLE_MAX, DESCRIPTION_MAX = 255, 1000
+
+
+class DashboardError(ValueError):
+    """What the page is told when a request cannot be done (guidance, not a failure: no code)."""
+
+
+def dashboards_settings_of(value: Any, problems: list[str]) -> Optional[EsriSource]:
+    """`dashboards`: the table of the dashboards (URL or `{ "url", "fields", "where" }`)."""
+    return esri_source_of(value, "dashboards", DEFAULT_DASHBOARD_FIELDS, problems, editable=True)
+
+
+def new_id() -> str:
+    """A new dashboard's id: `DB-` and 8 letters (about 10^12 of them: no counter on the server needed)."""
+    return "DB-" + "".join(secrets.choice(ID_LETTERS) for _ in range(8))
+
+
+def clean_id(value: Any) -> str:
+    """An id the page sent, or ""."""
+    text = str(value or "").strip()
+    return text if 0 < len(text) <= 64 and set(text) <= ID_CHARS else ""
+
+
+def _text(value: Any) -> str:
+    return str(value).strip() if value is not None else ""
+
+
+def _oid(value: Any) -> Optional[int]:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _number(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def same_user(a: str, b: str) -> bool:
+    return bool(a.strip()) and a.strip().upper() == b.strip().upper()
+
+
+@dataclass(frozen=True)
+class Dashboard:
+    """A row of the table (`layout` only when read whole)."""
+    id: str
+    title: str
+    description: str = ""
+    owner: str = ""
+    shared: bool = True
+    revision: int = 0
+    updated: Optional[int] = None
+    layout: Optional[dict] = None
+
+    def value(self, user: str) -> dict[str, Any]:
+        """As the page reads it."""
+        out = {"id": self.id, "title": self.title, "description": self.description, "owner": self.owner,
+               "shared": self.shared, "revision": self.revision, "updated": self.updated, "mine": same_user(self.owner, user)}
+        if self.layout is not None:
+            out["layout"] = self.layout
+        return out
+
+
+class DashboardEnv(Protocol):
+    def source(self) -> tuple[Optional[EsriSource], str]: ...  # the table, or None and why
+    def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
+    def user(self) -> str: ...  # the person's user name (editTracking's)
+
+
+class Dashboards:
+    """
+    The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
+    GET `/one?id=`, POST `/save` {id?, title, description, shared, layout,
+    revision}, POST `/delete` {id, revision}. Answers (status, JSON value).
+    """
+
+    def __init__(self, env: DashboardEnv):
+        self.env = env
+
+    # ---- the requests -------------------------------------------------------------------------------
+
+    def handle(self, method: str, path: str, query: dict[str, list[str]], body: Any) -> tuple[int, Any]:
+        routes: dict[tuple[str, str], Callable[[], Any]] = {
+            ("GET", "/list"): self.listed,
+            ("GET", "/one"): lambda: self.one((query.get("id") or [""])[0]),
+            ("POST", "/save"): lambda: self.save(body),
+            ("POST", "/delete"): lambda: self.delete(body),
+        }
+        work = routes.get((method, path))
+        if work is None:
+            return 404, {"error": {"code": 404, "message": "ない"}}
+        try:
+            return 200, work()
+        except DashboardError as error:
+            return 400, {"error": {"code": 400, "message": str(error)}}
+
+    # ---- the table ----------------------------------------------------------------------------------
+
+    def _source(self) -> EsriSource:
+        source, why = self.env.source()
+        if source is None:
+            raise DashboardError(why or "設定ファイルに dashboards（ダッシュボードの表）なし。管理者に連絡")
+        return source
+
+    def _info(self, client, source: EsriSource, refresh: bool = False):
+        info = client.layer(source.url, refresh=refresh)
+        missing = [source.fields[k] for k in NEEDED if source.fields.get(k) not in info.field_types]
+        if missing:
+            raise EsriError(f"ダッシュボードの表に必要な項目なし（管理者に連絡: {'・'.join(missing)}）", code="E704")
+        return info
+
+    @staticmethod
+    def _has(source: EsriSource, info, role: str) -> bool:
+        return source.fields.get(role) in info.field_types
+
+    def _where(self, source: EsriSource, more: str = "") -> str:
+        parts = [p for p in (source.where, more) if p]
+        return " AND ".join(f"({p})" for p in parts) if parts else "1=1"
+
+    def _row(self, a: dict, source: EsriSource, info, whole: bool) -> Dashboard:
+        f = source.fields
+        upper = {str(k).upper(): v for k, v in a.items()}
+
+        def get(role: str) -> Any:
+            return upper.get(f[role].upper()) if self._has(source, info, role) else None
+
+        layout = None
+        if whole:
+            try:
+                value = json.loads(_text(get("layout")) or "{}")
+            except ValueError:
+                value = None
+            layout = value if isinstance(value, dict) else {}
+        updated = None
+        from .edit_stamp import tracked_fields
+
+        stamps = tracked_fields(info.field_types)
+        if "updatedAt" in stamps:
+            when = upper.get(stamps["updatedAt"][0].upper())
+            updated = int(when) if isinstance(when, (int, float)) and not isinstance(when, bool) else None
+        shared = get("shared")
+        return Dashboard(id=_text(get("id")), title=_text(get("title")) or "（無題）", description=_text(get("description")),
+                         owner=_text(get("owner")), shared=shared is None or _number(shared) != 0,
+                         revision=_number(get("revision")), updated=updated, layout=layout)
+
+    def _read(self, client, source: EsriSource, info, where: str, whole: bool, limit: int = LIMIT) -> list[tuple[Optional[int], Dashboard]]:
+        roles = [r for r in DEFAULT_DASHBOARD_FIELDS if self._has(source, info, r) and (whole or r != "layout")]
+        from .edit_stamp import tracked_fields
+
+        stamps = tracked_fields(info.field_types)
+        names = [info.object_id_field, *(source.fields[r] for r in roles), *([stamps["updatedAt"][0]] if "updatedAt" in stamps else [])]
+        features = client.query_all(source.url, self._where(source, where), out_fields=",".join(names), geometry=False,
+                                    limit=limit, cut=True)
+        rows = []
+        for feature in features:
+            a = feature.get("attributes") or {}
+            oid = _oid(next((v for k, v in a.items() if str(k).upper() == info.object_id_field.upper()), None))
+            rows.append((oid, self._row(a, source, info, whole)))
+        rows.sort(key=lambda r: (r[0] is None, r[0] or 0))
+        return rows
+
+    def _by_id(self, client, source: EsriSource, info, dashboard_id: str, whole: bool) -> tuple[Optional[int], Optional[Dashboard]]:
+        rows = self._read(client, source, info, f"{source.fields['id']} = {quote(dashboard_id)}", whole, limit=100)
+        # Two rows of one id (added twice by hand): the oldest is the dashboard.
+        return rows[0] if rows else (None, None)
+
+    # ---- what the page asks -------------------------------------------------------------------------
+
+    def listed(self) -> dict[str, Any]:
+        """Everyone's shared dashboards and the person's own, newest first (no layouts)."""
+        source, why = self.env.source()
+        user = self.env.user()
+        if source is None:
+            return {"ready": False, "why": why or "設定ファイルに dashboards（ダッシュボードの表）なし", "user": user, "items": []}
+        client = self.env.client()
+        info = self._info(client, source, refresh=True)
+        mine = f"UPPER({source.fields['owner']}) = {quote(user.strip().upper())}" if user.strip() else ""
+        shared = f"{source.fields['shared']} <> 0" if self._has(source, info, "shared") else ""
+        where = f"({shared}) OR ({mine})" if shared and mine else ("" if not shared else shared)
+        rows = self._read(client, source, info, where, whole=False)
+        seen: set[str] = set()
+        items = []
+        for _oid_, d in rows:
+            if d.id and d.id not in seen:
+                seen.add(d.id)
+                items.append(d)
+        items.sort(key=lambda d: -(d.updated or 0))
+        return {"ready": True, "why": "", "user": user, "items": [d.value(user) for d in items]}
+
+    def one(self, dashboard_id: str) -> dict[str, Any]:
+        """A dashboard with its layout (anyone may open one by its id)."""
+        dashboard_id = clean_id(dashboard_id)
+        if not dashboard_id:
+            raise DashboardError("ダッシュボードの ID が不正")
+        source = self._source()
+        client = self.env.client()
+        info = self._info(client, source)
+        _oid_, found = self._by_id(client, source, info, dashboard_id, whole=True)
+        if found is None:
+            raise DashboardError(f"ダッシュボード {dashboard_id} なし（削除済みか、ID の誤り）")
+        return {"item": found.value(self.env.user())}
+
+    def save(self, body: Any) -> dict[str, Any]:
+        """
+        Adds a dashboard (no `id`) or changes one of the person's own; the saved
+        row as the page reads it. A dashboard saved by another window since
+        `revision` was read is not overwritten (E301).
+        """
+        if not isinstance(body, dict):
+            raise DashboardError("要求は読み込み不可")
+        title = _text(body.get("title"))
+        if not title:
+            raise DashboardError("題名を入力")
+        layout = body.get("layout")
+        if not isinstance(layout, dict) or layout.get("format") != LAYOUT_FORMAT:
+            raise DashboardError("構成の形式が不正（format が mikage-dashboard 以外）")
+        user = self.env.user().strip()
+        if not user:
+            raise EsriError(code="E205")
+        source = self._source()
+        client = self.env.client()
+        info = self._info(client, source, refresh=True)
+        f, types, lengths = source.fields, info.field_types, info.field_lengths
+        text = json.dumps(layout, ensure_ascii=False, separators=(",", ":"))
+        room = lengths.get(f["layout"])
+        if room and len(text) > room:
+            raise DashboardError(f"構成が過大（{len(text):,} 文字。表の上限は {room:,} 文字）。パネルか式を減らす")
+
+        def fit(role: str, value: Any) -> Any:
+            name = f[role]
+            if isinstance(value, str) and lengths.get(name):
+                value = value[:lengths[name]]
+            return fit_value(value, types.get(name))
+
+        values = {"title": title[:TITLE_MAX], "layout": text}
+        if self._has(source, info, "description"):
+            values["description"] = _text(body.get("description"))[:DESCRIPTION_MAX] or None
+        if self._has(source, info, "shared"):
+            values["shared"] = 0 if body.get("shared") is False else 1
+        dashboard_id = clean_id(body.get("id"))
+        if not dashboard_id:
+            for _ in range(5):
+                candidate = new_id()
+                if self._by_id(client, source, info, candidate, whole=False)[1] is None:
+                    dashboard_id = candidate
+                    break
+            else:
+                raise EsriError(code="E305", detail="ダッシュボードの ID が 5 回重複")
+            attributes = {f["id"]: fit("id", dashboard_id), f["owner"]: fit("owner", user),
+                          **{f[k]: fit(k, v) for k, v in values.items()}}
+            if self._has(source, info, "revision"):
+                attributes[f["revision"]] = 1
+            result = client.apply_edits(source.url, adds=[{"attributes": attributes}])
+        else:
+            oid, found = self._by_id(client, source, info, dashboard_id, whole=False)
+            if found is None or oid is None:
+                raise EsriError(code="E302", detail=f"ダッシュボード {dashboard_id}")
+            if not same_user(found.owner, user):
+                raise DashboardError(f"作成者（{found.owner}）以外は変更不可。「複製」で自分のダッシュボードとして保存")
+            if self._has(source, info, "revision") and _number(body.get("revision")) != found.revision:
+                raise ConflictError()
+            attributes = {info.object_id_field: oid, **{f[k]: fit(k, v) for k, v in values.items()}}
+            if self._has(source, info, "revision"):
+                attributes[f["revision"]] = found.revision + 1
+            result = client.apply_edits(source.url, updates=[{"attributes": attributes}])
+        failures = result.failures()
+        if failures:
+            raise EsriError(code="E305", detail="ダッシュボードの表: " + "、".join(failures[:3]))
+        _oid_, saved = self._by_id(client, source, info, dashboard_id, whole=True)
+        if saved is None:
+            raise EsriError(code="E305", detail=f"ダッシュボード {dashboard_id} が保存後に見つからない")
+        return {"item": saved.value(user)}
+
+    def delete(self, body: Any) -> dict[str, Any]:
+        """Deletes one of the person's own dashboards (every row of its id)."""
+        dashboard_id = clean_id(body.get("id") if isinstance(body, dict) else None)
+        if not dashboard_id:
+            raise DashboardError("ダッシュボードの ID が不正")
+        user = self.env.user().strip()
+        source = self._source()
+        client = self.env.client()
+        info = self._info(client, source, refresh=True)
+        rows = self._read(client, source, info, f"{source.fields['id']} = {quote(dashboard_id)}", whole=False, limit=100)
+        if not rows:
+            return {"deleted": dashboard_id}
+        found = rows[0][1]
+        if not same_user(found.owner, user):
+            raise DashboardError(f"作成者（{found.owner}）以外は削除不可")
+        if self._has(source, info, "revision") and "revision" in body and _number(body.get("revision")) != found.revision:
+            raise ConflictError()
+        result = client.apply_edits(source.url, deletes=[oid for oid, _d in rows if oid is not None])
+        failures = result.failures()
+        if failures:
+            raise EsriError(code="E305", detail="ダッシュボードの表: " + "、".join(failures[:3]))
+        return {"deleted": dashboard_id}
+
+
+# ---- without QGIS (the page's browser tests) -------------------------------------------------------------
+
+
+class PlainDashboardEnv:
+    """
+    `python3 -m mikage.core.analysis_server`'s (no QGIS: the tool's browser
+    tests against mock_esri): the settings file's `dashboards` asked plainly,
+    the user as editTracking names it.
+    """
+
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict]):
+        self.settings, self._ask = settings, ask
+        self._client = None
+
+    def _config(self):
+        from .config import parse_config
+
+        value = (self.settings() or {}).get("config")
+        if value is None:
+            return None
+        config, _problems = parse_config(value)
+        return config
+
+    def source(self) -> tuple[Optional[EsriSource], str]:
+        config = self._config()
+        if config is None:
+            return None, "設定ファイルなし"
+        if config.dashboards is None:
+            return None, "設定ファイルに dashboards（ダッシュボードの表）なし。管理者に連絡"
+        return config.dashboards, ""
+
+    def client(self):
+        from .esri import EsriClient
+
+        if self._client is None:
+            def transport(url: str, form: dict) -> bytes:
+                return json.dumps(self._ask(url, {k: v for k, v in form.items() if k != "f"})).encode("utf-8")
+
+            self._client = EsriClient(transport)
+        return self._client
+
+    def user(self) -> str:
+        from .edit_stamp import user_name
+
+        config = self._config()
+        return user_name(getattr(config, "edit_tracking", None))

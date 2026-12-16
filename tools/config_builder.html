@@ -200,6 +200,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "offlineWork",
   "columnDrag",
   "analysisCacheMinutes",
+  "analysisPort",
+  "dashboards",
   "preload",
   "shapeReceiver",
   "observationVocabulary",
@@ -767,6 +769,15 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "user": "USER_NAME",
    "team": "PRIMARY_TEAM",
    "recorder": "RECORDER_NAME"
+  },
+  "dashboards": {
+   "id": "DASHBOARD_ID",
+   "title": "TITLE",
+   "description": "DESCRIPTION",
+   "layout": "LAYOUT",
+   "owner": "OWNER_USER",
+   "shared": "SHARED",
+   "revision": "REVISION"
   },
   "satelliteOutages": {
    "id": "OUTAGE_ID",
@@ -3131,6 +3142,10 @@ const SPEC = [
   { group: "データ分析", keys: [
     { key: "analysisCacheMinutes", label: "読み込みのキャッシュ", doc: "データ分析", help: "データ分析で、同じ表への同じ問い合わせにメモリの答えを使う分数。サーバーが最終更新日時を返す表はそれが変われば読み直す。「一覧を更新」で捨てる。0 で使わない。",
       field: N("analysisCacheMinutes", "分", { min: 0, max: 1440, ph: "5" }) },
+    { key: "dashboards", label: "ダッシュボード", doc: "ダッシュボード", help: "統合データ分析（ブラウザ）のダッシュボード（表・グラフ・地図などのパネルを 1 画面に並べたもの）を置く Esri の編集できるテーブル（1 ダッシュボード 1 行）。書くのは MIKAGE（作成者だけが変更可）。書くと MIKAGE を起動したときに統合データ分析のサーバーを立て、共有のリンクがすぐ開く。書かなければダッシュボードは使えない。",
+      field: SRC("dashboards", "ダッシュボードのテーブル（編集可）", K.roles.dashboards, { help: "TBL_DASHBOARD。作成者は editTracking のユーザー名" }) },
+    { key: "analysisPort", label: "統合データ分析のポート", doc: "ダッシュボード", help: "統合データ分析（ブラウザ）のサーバーのポート。ダッシュボードの共有のリンク http://127.0.0.1:<番号>/dashboard/<ID> に入るので、全員同じ番号に。変えたら QGIS を再起動。",
+      field: N("analysisPort", "番号", { min: 1024, max: 65535, ph: "47632" }) },
   ] },
 ];
 // Where each key's explanation is (README.md was split into docs/features/ and docs/admin/, 2026-11-20).
@@ -3149,6 +3164,7 @@ const DOC_FILES = {
   "サーバー処理": "docs/features/analysis.md",
   "sar-シミュレーションsarsimservice": "docs/features/enhance.md",
   "データ分析": "docs/features/analysis.md",
+  "ダッシュボード": "docs/features/analysis.md",
   "パスの読み替えpathmappings": "docs/features/images.md",
   "ピラミッドovrの自動作成overviews": "docs/features/images.md",
   "手元にコピーして見るlocalcopy": "docs/features/images.md",
