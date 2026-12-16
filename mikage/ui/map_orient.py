@@ -23,6 +23,15 @@ degrees; the map left as it is (and why) when the way is not known.
 One MapOrienter for a map (`shared_orienter`): the docks share it, so there
 is one north arrow and one map to put back.
 
+The plugin stopped (updated, reloaded; tsudo 2026-12-16: 「再読込後、前の
+バージョンで観測記録を作ってたやつを外しても、投影法と向きって戻らないよね」):
+the map stays as it is, and what the orienter keeps to put back is left on
+the map (`hand_over`, before any dock closes: the footprints the plugin takes
+off as it stops are not the person closing images) for the orienter of the
+plugin started next (`take_up`): the images still open, the footprints once
+they are back (by their image), the CRS or rotation changed meanwhile the
+person's.
+
 `NorthArrow`: while the map is turned (by anyone), an arrow in its top
 right corner shows where north is; a click turns the map back north up.
 """
@@ -39,12 +48,17 @@ from qgis.PyQt.QtWidgets import QToolButton
 
 from ..core.map_view import ORIENTATION_LABELS, bearing_up, rotation_for, turned_text
 from ..qgis_io.geometry import WGS84
+from ..qgis_io.listed_layers import STORE_PROPERTY, listed_image_of
 from ..qgis_io.map_view_io import centre_of, crs_for, directions_of, fitted_extent, grid_bearing
 
 #: Rotations closer to 0 than this are north up.
 _STILL = 0.05
 #: The maps' orienters (by the canvas), while a dock holds them (`shared_orienter`).
 _SHARED: dict = {}
+#: The map's child (its object name) carrying what an orienter keeps to put back from the plugin stopped to the one
+#: started next (`hand_over`, `take_up`; its property "kept"): read by the plugin of another version, so never renamed,
+#: and what it carries read as it may be.
+HANDED_OVER = "MikageMapToPutBack"
 
 
 class NorthArrow(QToolButton):
@@ -144,8 +158,13 @@ class MapOrienter(QObject):
         self.way: Optional[tuple[str, float]] = None
         #: The docks holding it (`shared_orienter`).
         self.users: set[int] = set()
+        #: The images recorded without their files it was done for before the plugin stopped (their store and id,
+        #: `take_up`): their footprints not back yet (then in `layer_ids`).
+        self._coming: set[tuple[str, str]] = set()
+        self._stopped = False
         self.arrow = NorthArrow(canvas)
         self.project.layersWillBeRemoved.connect(self._removed)
+        self.project.layersAdded.connect(self._added)
         self.project.removeAll.connect(self.forget)
         self.project.readProject.connect(self.forget)
         canvas.destinationCrsChanged.connect(self._crs_changed)
@@ -166,8 +185,12 @@ class MapOrienter(QObject):
         return None
 
     def unload(self) -> None:
-        # (the map may be gone already: a dock deleted after it lets go then)
-        for source, signal, slot in ((self.project, "layersWillBeRemoved", self._removed), (self.project, "removeAll", self.forget),
+        # (the map may be gone already: a dock deleted after it lets go then; stopped already by `hand_over`)
+        if self._stopped:
+            return
+        self._stopped = True
+        for source, signal, slot in ((self.project, "layersWillBeRemoved", self._removed), (self.project, "layersAdded", self._added),
+                                     (self.project, "removeAll", self.forget),
                                      (self.project, "readProject", self.forget), (self.canvas, "destinationCrsChanged", self._crs_changed),
                                      (self.canvas, "rotationChanged", self._rotation_changed)):
             try:
@@ -185,6 +208,7 @@ class MapOrienter(QObject):
     def forget(self, *_args) -> None:
         self.before = None
         self.layer_ids.clear()
+        self._coming.clear()
         self._missed = False
 
     def _crs_changed(self) -> None:
@@ -207,7 +231,7 @@ class MapOrienter(QObject):
         if not self.layer_ids:
             return
         self.layer_ids -= set(ids)
-        if not self.layer_ids and self.before is not None:
+        if not self.layer_ids and not self._coming and self.before is not None:
             if self._held:
                 self._missed = True
             else:
@@ -227,13 +251,14 @@ class MapOrienter(QObject):
             self._held -= 1
             if not self._held:
                 missed, self._missed = self._missed, False
-                if missed and not self.layer_ids and self.before is not None:
+                if missed and not self.layer_ids and not self._coming and self.before is not None:
                     self.put_back()
 
     def put_back(self) -> None:
         """The CRS and rotation the map had before images changed them (those the person did not change since)."""
         before, self.before = self.before, None
         self.layer_ids.clear()
+        self._coming.clear()
         if not before:
             return
         crs, rotation = before.get("crs"), before.get("rotation")
@@ -255,6 +280,103 @@ class MapOrienter(QObject):
         finally:
             self._busy = False
         self.canvas.refresh()
+
+    # ---- the plugin stopped and started again ----
+
+    def hand_over(self) -> None:
+        """
+        The plugin stops (updated, reloaded, turned off): what it keeps to put back left on the map for the orienter
+        of the plugin started next (`take_up`), and it stops at once: the map stays as it is (the footprints the
+        plugin takes off as it stops do not put it back).
+        """
+        kept = self._kept()
+        self.unload()
+        if kept is None:
+            return
+        try:
+            for old in self.canvas.findChildren(QObject, HANDED_OVER):
+                old.setObjectName("")
+                old.deleteLater()
+            keeper = QObject(self.canvas)
+            keeper.setObjectName(HANDED_OVER)
+            keeper.setProperty("kept", kept)
+        except RuntimeError:  # (the map gone: QGIS closing)
+            return
+        # Another project read, or this one cleared, before a plugin takes it up: forgotten (as `forget`).
+        for signal in (self.project.removeAll, self.project.cleared, self.project.readProject):
+            signal.connect(keeper.deleteLater)
+
+    def _kept(self) -> Optional[dict]:
+        """What it keeps to put back (`hand_over`), None for nothing."""
+        if self.before is None or not (self.layer_ids or self._coming):
+            return None
+        layers, listed = [], [list(x) for x in self._coming]
+        for layer_id in self.layer_ids:
+            layer = self.project.mapLayer(layer_id)
+            image = listed_image_of(layer)
+            if image:
+                listed.append([str(layer.customProperty(STORE_PROPERTY) or ""), image])
+            elif layer is not None:
+                layers.append(layer_id)
+        try:
+            crs, rotation = QgsCoordinateReferenceSystem(self.canvas.mapSettings().destinationCrs()), self.canvas.rotation()
+        except RuntimeError:
+            return None
+        # The map as it is now: changed before a plugin takes it up, by the person.
+        return {"before": dict(self.before), "layers": layers, "listed": listed, "crs": crs, "rotation": rotation,
+                "way": list(self.way) if self.way is not None else None}
+
+    def take_up(self) -> None:
+        """What the orienter of the plugin stopped before left on the map to put back (`hand_over`), kept on."""
+        try:
+            keepers = self.canvas.findChildren(QObject, HANDED_OVER)
+        except RuntimeError:
+            return
+        for keeper in keepers:
+            kept = keeper.property("kept")
+            keeper.setObjectName("")
+            keeper.deleteLater()
+            try:
+                self._take(kept)
+            except Exception:  # noqa: BLE001 (another version's, read as it may be: never keeps the plugin from starting)
+                self.forget()
+
+    def _take(self, kept) -> None:
+        if not isinstance(kept, dict) or not isinstance(kept.get("before"), dict):
+            return
+        crs, rotation = kept["before"].get("crs"), kept["before"].get("rotation")
+        before = {"crs": crs if isinstance(crs, QgsCoordinateReferenceSystem) and crs.isValid() else None,
+                  "rotation": float(rotation) if isinstance(rotation, (int, float)) else None}
+        # The CRS or rotation changed while no plugin ran (QGIS's own boxes): the person's, not put back.
+        then = kept.get("crs")
+        if not isinstance(then, QgsCoordinateReferenceSystem) or then != self.canvas.mapSettings().destinationCrs():
+            before["crs"] = None
+        then = kept.get("rotation")
+        turned_since = not isinstance(then, (int, float)) or abs(self.canvas.rotation() - then) > 1e-6
+        if turned_since:
+            before["rotation"] = None
+        # The images it was done for still open (closed meanwhile: the map left as it is), the footprints once back.
+        layer_ids = {x for x in kept.get("layers") or () if isinstance(x, str) and self.project.mapLayer(x) is not None}
+        coming = {(str(x[0]), str(x[1])) for x in kept.get("listed") or () if isinstance(x, (list, tuple)) and len(x) == 2}
+        if (before["crs"] is None and before["rotation"] is None) or not (layer_ids or coming):
+            return
+        self.before, self.layer_ids, self._coming = before, layer_ids, coming
+        self._added(list(self.project.mapLayers().values()))
+        way = kept.get("way")
+        if not turned_since and isinstance(way, (list, tuple)) and len(way) == 2:
+            self.way = (str(way[0]), float(way[1]))
+        self.turned.emit()
+
+    def _added(self, layers) -> None:
+        """A footprint of an image it was done for before the plugin stopped back (`take_up`): its layer one of those."""
+        if not self._coming:
+            return
+        for layer in layers:
+            image = listed_image_of(layer)
+            key = (str(layer.customProperty(STORE_PROPERTY) or ""), image) if image else None
+            if key in self._coming:
+                self._coming.discard(key)
+                self.layer_ids.add(layer.id())
 
     # ---- an image opened ----
 
@@ -374,6 +496,7 @@ def shared_orienter(canvas, user) -> MapOrienter:
     if o is None or o.canvas is not canvas or not o.users:
         o = MapOrienter(canvas)
         _SHARED[id(canvas)] = o
+        o.take_up()
     key = id(user)
     if key not in o.users:
         o.users.add(key)
@@ -383,6 +506,16 @@ def shared_orienter(canvas, user) -> MapOrienter:
         if destroyed is not None:
             destroyed.connect(lambda *_a, o=o, key=key: _let_go(o, key))
     return o
+
+
+def hand_over() -> None:
+    """
+    The plugin stops (updated, reloaded, turned off; before its docks close): each map's orienter leaves what it keeps
+    to put back on the map for the plugin started next, and stops (`MapOrienter.hand_over`).
+    """
+    for orienter in list(_SHARED.values()):
+        orienter.hand_over()
+    _SHARED.clear()
 
 
 def release_orienter(orienter: MapOrienter, user) -> None:

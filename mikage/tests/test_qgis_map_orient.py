@@ -538,3 +538,110 @@ def test_the_toolbar_of_its_own_turns_the_map_and_switches_the_correction_and_dr
     bar.set_allowed(True)
     assert bar.toolbar.toggleViewAction().isVisible()
 
+
+
+def _started_again(p, iface, request, monkeypatch):
+    """The plugin stopped (updated, reloaded) and the next one started in the same QGIS, on the same map."""
+    from mikage.tests.feature_harness import small_plugin
+
+    p.unload()
+    monkeypatch.setattr(p, "unload", lambda: None)
+    again = small_plugin(iface, request=request)
+    again.initGui()
+    return again
+
+
+def test_the_plugin_started_again_puts_the_map_back_when_the_image_goes(opened, plugin, request, monkeypatch):  # noqa: F811
+    """
+    tsudo 2026-12-16 (再読込後、前のバージョンで観測記録を作ってたやつを外しても、投影法と向きって戻らないよね): the
+    plugin stopped leaves the map as it is, and the one started next puts it back once the image goes; a rotation the
+    person changed while no plugin ran is theirs.
+    """
+    dock, canvas, records = opened
+    p, iface, *_ = plugin
+    dock.match_crs.setChecked(True)
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
+    [layer] = dock.open_records([records["A"]])
+    turned = canvas.rotation()
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654" and abs(turned) > 1
+    again = _started_again(p, iface, request, monkeypatch)
+    try:
+        assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654" and canvas.rotation() == turned
+        orienter = again.api.image_catalog.orienter
+        assert orienter.arrow.isVisibleTo(canvas) and orienter.current_way() == "look"
+        QgsProject.instance().removeMapLayer(layer.id())
+        assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 0
+        assert QgsProject.instance().crs() == WGS84
+        # Turned again, the plugin stopped, the map turned by the person meanwhile: only the CRS put back.
+        dock = again.api.image_catalog
+        monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(plugin[2]))
+        dock.acquired_from.clear()
+        dock.acquired_to.clear()
+        searched(dock)
+        [layer] = dock.open_records([r for r in dock.records if r.id == "A"])
+        assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
+        third = _started_again(again, iface, request, monkeypatch)
+        try:
+            canvas.setRotation(30)
+            QgsProject.instance().removeMapLayer(layer.id())
+            assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 30
+        finally:
+            third.unload()
+    finally:
+        again.unload()
+
+
+def test_images_recorded_without_their_files_keep_the_map_turned_over_a_reload(without_files, plugin, request,  # noqa: F811
+                                                                                monkeypatch):
+    """
+    The footprints go with the plugin stopped and come back with the next one: the map stays turned meanwhile (it
+    was put back as the plugin stopped), and goes back when the footprint is taken off after.
+    """
+    from mikage.tests.qgis_fakes import wait_for
+
+    dock, canvas, records, obs = without_files
+    p, iface, *_ = plugin
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
+    dock.record_without_files([records["A"]])
+    turned = canvas.rotation()
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654" and abs(turned) > 1
+    again = _started_again(p, iface, request, monkeypatch)
+    try:
+        assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654" and canvas.rotation() == turned
+        obs = again.api.observation_dock
+        assert wait_for(lambda: obs.listed_layer("A") is not None)
+        footprint = obs.listed_layer("A")
+        assert footprint.id() in again.api.image_catalog.orienter.layer_ids
+        QgsProject.instance().removeMapLayer(footprint.id())
+        assert canvas.mapSettings().destinationCrs() == WGS84 and canvas.rotation() == 0
+        # (the dock following the list before it stops)
+        wait_for(lambda: False, 50)
+    finally:
+        again.unload()
+
+
+def test_what_is_kept_is_forgotten_with_the_project_and_read_as_it_may_be():
+    """Another project read (or this one cleared) before a plugin takes it up: forgotten; a value of another version's
+    shape never keeps the plugin from starting."""
+    from qgis.gui import QgsMapCanvas
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject
+
+    from mikage.ui import map_orient
+
+    canvas = QgsMapCanvas()
+    canvas.setDestinationCrs(WGS84)
+    user = object()
+    o = map_orient.shared_orienter(canvas, user)
+    o.before, o.layer_ids = {"crs": WGS84, "rotation": 0.0}, {"gone"}
+    map_orient.hand_over()
+    assert len(canvas.findChildren(QObject, map_orient.HANDED_OVER)) == 1
+    QgsProject.instance().clear()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not canvas.findChildren(QObject, map_orient.HANDED_OVER)
+    for kept in ("text", {"before": 3}, {"before": {"crs": "EPSG:4326"}, "layers": 5, "listed": [1]}):
+        keeper = QObject(canvas)
+        keeper.setObjectName(map_orient.HANDED_OVER)
+        keeper.setProperty("kept", kept)
+        o = map_orient.shared_orienter(canvas, user)
+        assert o.before is None and not o.layer_ids
+        map_orient.release_orienter(o, user)
