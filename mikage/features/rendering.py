@@ -1,7 +1,8 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画（試作）,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
-(`localCopy`) and complex SAR images shown as amplitude (`complexImages`).
+(`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
+SAR images shown as amplitude (`complexImages`).
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
-from ..qgis_io import complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, raster_speed
+from ..qgis_io import cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, raster_speed
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -32,6 +33,8 @@ class Rendering(Feature):
         self.fast_draw: Optional[fast_draw.FastDraw] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
+        #: 裏で COG に変換 (`localCopy.cog`): the COG being made stops while the map is drawn (qgis_io/cog_io.py).
+        self.draw_watch: Optional[cog_io.DrawWatch] = None
 
     def start(self) -> None:
         context = self.context
@@ -48,10 +51,15 @@ class Rendering(Feature):
         # 手元にコピーして見る (`localCopy`): a project saved names the images on the share, not their copies here.
         QgsProject.instance().writeProject.connect(self._project_written)
         QgsProject.instance().writeMapLayer.connect(self._layer_written)
+        self.draw_watch = cog_io.DrawWatch()
+        self.draw_watch.watch(self._map_canvases())
 
     def qgis_started(self) -> None:
         self._qgis_started = True
         self._tune_qgis()
+        if self.draw_watch is not None:
+            # (The map views opened with the project.)
+            self.draw_watch.watch(self._map_canvases())
 
     # ---- 地図の描画を速くする設定 (qgis_io/raster_speed.py) ---------------------------------------------
 
@@ -138,6 +146,7 @@ class Rendering(Feature):
             return
         overviews_io.configure_cache(self.context.config.overviews)
         local_copy_io.configure(self.context.config.local_copy)
+        cog_io.queue.resampling = self.context.config.overviews.resampling
         if not self._overviews_ready:
             self._overviews_ready = True
             # Those added before the settings file was read (a project opened at start): its `location` and `scope` apply.
@@ -170,6 +179,11 @@ class Rendering(Feature):
         complex_sar.layers_added(layers, self._complex_mode, self.iface.messageBar())
         # Large images on network folders, however they were added, copied to this PC to be read there (`localCopy`).
         local_copy_io.queue.request(layers, self.iface.messageBar())
+        # Those slow to draw made into a COG once shown, copied and with their pyramids (`localCopy.cog`); one made
+        # before read at once (its pyramid is inside: none built for the image).
+        if self.draw_watch is not None:
+            self.draw_watch.watch(self._map_canvases())
+        cog_io.queue.request(layers, self.iface.messageBar())
         overviews_io.layers_added(layers, self.iface.messageBar())
 
     def _project_written(self, doc) -> None:
@@ -202,3 +216,7 @@ class Rendering(Feature):
         disconnect(QgsProject.instance().layersAdded, self._overview_layers_added)
         disconnect(QgsProject.instance().writeProject, self._project_written)
         disconnect(QgsProject.instance().writeMapLayer, self._layer_written)
+        if self.draw_watch is not None:
+            self.draw_watch.stop()
+            self.draw_watch.deleteLater()
+            self.draw_watch = None
