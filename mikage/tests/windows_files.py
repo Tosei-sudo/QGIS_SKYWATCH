@@ -14,6 +14,8 @@ file can be deleted or replaced).
 """
 from __future__ import annotations
 
+import builtins
+import errno
 import os
 import traceback
 
@@ -129,3 +131,52 @@ class Held:
 
     def report(self) -> str:
         return "\n".join(f"{op} {paths}\n{where}" for op, paths, where in self.refused)
+
+
+class ShortPaths:
+    r"""
+    Windows' MAX_PATH for Python in QGIS, on Linux, for tests: a path of
+    `limit` characters or more is taken for missing (FileNotFoundError, as
+    Python raises it there: QGIS's program is not marked for long paths),
+    unless given as the plugin's long_path gives it (`\\?\` first, here
+    before the path as it is). GDAL itself is not limited (it tries such a
+    path again that way by itself). The paths refused are kept.
+
+        ShortPaths(limit).install(setattr, overviews_io, overview_repair)
+    """
+    PREFIX = "\\\\?\\"
+
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.refused: list[str] = []
+
+    def long_path(self, path: str, windows=None) -> str:
+        if not path or len(path) < self.limit or path.startswith(self.PREFIX):
+            return path
+        return self.PREFIX + path
+
+    def _real(self, path):
+        if not isinstance(path, str):
+            return path
+        if path.startswith(self.PREFIX):
+            return path[len(self.PREFIX):]
+        if len(path) >= self.limit:
+            self.refused.append(path)
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", path)
+        return path
+
+    def _first(self, real, n: int):
+        def call(*args, **kw):
+            return real(*[self._real(a) for a in args[:n]], *args[n:], **kw)
+        return call
+
+    def install(self, setattr, *modules) -> "ShortPaths":
+        """Python's file functions limited, and `long_path` of each of `modules` (imported by name there) made this one's."""
+        setattr(builtins, "open", self._first(builtins.open, 1))
+        for name in ("stat", "lstat", "remove", "unlink", "mkdir", "rmdir", "scandir", "listdir"):
+            setattr(os, name, self._first(getattr(os, name), 1))
+        for name in ("replace", "rename"):
+            setattr(os, name, self._first(getattr(os, name), 2))
+        for module in modules:
+            setattr(module, "long_path", self.long_path)
+        return self

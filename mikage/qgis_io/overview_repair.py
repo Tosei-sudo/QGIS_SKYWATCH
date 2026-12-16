@@ -66,7 +66,7 @@ from qgis.PyQt.QtCore import QObject, pyqtSignal
 from osgeo import gdal
 
 from ..core import errors
-from ..core.overviews import OverviewOptions
+from ..core.overviews import OverviewOptions, long_path
 from . import overview_check
 from .overview_check import BESIDE, ELSEWHERE, INSIDE, Verdict
 from .tasks import LOG_TAG, FunctionTask, run_task
@@ -791,7 +791,8 @@ class PyramidRepair(QObject):
                     self._stale.discard(ovr)
                 continue
             try:
-                os.remove(ovr)
+                # (Its name, an image's in the cache folder, may be long: long_path.)
+                os.remove(long_path(ovr))
                 self._stale.discard(ovr)
                 _log(f"壊れた {ovr} を削除")
             except FileNotFoundError:
