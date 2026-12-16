@@ -458,3 +458,134 @@ def test_a_copy_cancelled_is_not_started_again(share, monkeypatch):
     q._task.cancel()
     assert wait_for(lambda: built, 60000) and built == [overviews_io.BUILT]
     assert tried == [path] and q.given_up(path) == "取消" and overviews_io.local_path(layer) == path
+
+
+# ---- Windows: a file this QGIS reads cannot be replaced nor deleted (tsudo 2026-12-16: 「手元のコピーの場合…WinError32…
+# 失敗」「ファイル・フォルダなしというエラーで生成失敗」) --------------------------------------------------------------
+
+@pytest.fixture
+def held(monkeypatch):
+    """Windows' rule for the files open in this process or those it started (tests/windows_files.py)."""
+    from mikage.tests.windows_files import Held, available
+
+    if not available():
+        pytest.skip("/proc がない")
+    return Held().install(monkeypatch)
+
+
+@pytest.fixture
+def repaired():
+    """The pyramids' checks as at a start (overview_repair), forgotten after."""
+    from mikage.qgis_io.overview_repair import repair
+
+    repair.forget()
+    yield repair
+    repair.cancel_all()
+    repair.forget()
+
+
+def broken_on_share(folder, name="img.tif"):
+    """An image on the share whose .ovr beside it is cut off (as met: a copy of it that stopped)."""
+    path = image(folder / name, size=(3000, 2000))
+    ds = gdal.Open(path)
+    assert ds.BuildOverviews("AVERAGE", [2, 4, 8]) == 0
+    ds = None
+    data = open(path + ".ovr", "rb").read()
+    open(path + ".ovr", "wb").write(data[: len(data) // 2])
+    return path
+
+
+def test_a_broken_pyramid_on_the_share_is_left_out_of_the_copy_and_replaced(share, held, repaired):
+    """
+    The broken .ovr came with the copy, was read at once, and could not be
+    replaced while this QGIS read it: built elsewhere every time it was opened,
+    the one on the share never replaced. Now the copy is made without it, gets a
+    new one, and the share's is replaced by it.
+    """
+    from mikage.qgis_io import overview_check
+    from mikage.qgis_io.obs_images import image_path
+    from mikage.qgis_io.overview_repair import PROPERTY
+
+    path = broken_on_share(share)
+    assert not overview_check.check(path).ok
+    layer = QgsRasterLayer(path, "img", "gdal")
+    QgsProject.instance().addMapLayer(layer)
+    built = []
+    overviews_io.queue.finished = lambda outcome, error: built.append((outcome, error))
+    overviews_io.queue.request([layer], OverviewOptions())
+    assert wait_for(lambda: built and repaired.pending() == [], 120000)
+    outcome, error = built[0]
+    assert error is None and outcome.kind == overviews_io.BUILT and outcome.shared, held.report()
+    copy = os.path.join(copy_folder(path), "img.tif")
+    assert overviews_io.local_path(layer) == copy and layer.customProperty(ORIGINAL) == path and image_path(layer) == path
+    assert not layer.customProperty(PROPERTY) and layer.dataProvider().hasPyramids()
+    assert overview_check.check(copy).ok and overview_check.check(path).ok
+    assert held.refused == [], held.report()
+    # Opened again: the copy is whole (its file list as it is) and used at once.
+    assert local_copy_io.copy_of(path) == copy
+
+
+def test_a_copy_whose_pyramid_is_being_built_is_not_deleted_to_make_room(share, held, monkeypatch):
+    """
+    Room made for the next image while the pyramid of one no longer shown
+    was built from its copy: Windows refused its image (「削除不可（使用中の
+    ファイル）」), its other files went, and the pyramids still waiting for the
+    copies deleted failed (「ファイル・フォルダなし」).
+    """
+    first = make_copy(image(share / "first.tif"), local_copy_io.current)
+    folder = os.path.dirname(first.copy)
+    before = sorted(os.listdir(folder))
+    # Its pyramid being built (gdaladdo reads it), no layer showing it.
+    reading = gdal.Open(first.copy)
+    monkeypatch.setattr(overviews_io.queue, "_current", first.copy)
+    local_copy_io.current = LocalCopyOptions(min_mb=0, folder=local_copy_io.current.folder, max_gb=first.bytes * 1.5 / 1024 ** 3)
+    second = make_copy(image(share / "second.tif"), local_copy_io.current)
+    reading = None
+    assert second.kind == NO_ROOM
+    assert sorted(os.listdir(folder)) == before and local_copy_io.copy_of(first.path) == first.copy
+    assert held.refused == [], held.report()
+    # Built: room is made from it next time.
+    monkeypatch.setattr(overviews_io.queue, "_current", None)
+    assert make_copy(second.path, local_copy_io.current).kind == COPIED and not os.path.exists(folder)
+
+
+def test_a_pyramid_asked_for_a_copy_deleted_since_is_not_built(share):
+    """Its layers closed and its copy deleted to make room: nothing to build, nothing said (it was E503 every time)."""
+    made = make_copy(image(share / "img.tif", size=(3000, 2000)), local_copy_io.current)
+    assert local_copy_io.drop(os.path.dirname(made.copy))
+    outcome = overviews_io.build_external(made.copy, OverviewOptions())
+    assert outcome.kind == overviews_io.GONE
+
+
+def test_a_copy_read_through_a_pyramid_built_on_this_pc_is_known_and_kept(share, held, repaired):
+    """
+    The levels inside the image broken (never written): built on this PC,
+    the layer reads a VRT of the copy. It was then known by the copy (a
+    temporary file) instead of the image on the share, and its copy was not
+    counted in use, so it was deleted to make room while read.
+    """
+    from mikage.qgis_io.obs_images import image_path
+    from mikage.qgis_io.overview_repair import reads_local
+
+    path = image(share / "img.tif", size=(3000, 2000))
+    ds = gdal.Open(path, gdal.GA_Update)
+    assert ds.BuildOverviews("AVERAGE", [2, 4, 8]) == 0
+    for b in range(1, 4):
+        band = ds.GetRasterBand(b)
+        for i in range(band.GetOverviewCount()):
+            level = band.GetOverview(i)
+            level.WriteArray(np.zeros((level.YSize, level.XSize), np.uint16))
+    ds = None
+    layer = QgsRasterLayer(path, "img", "gdal")
+    QgsProject.instance().addMapLayer(layer)
+    overviews_io.queue.request([layer], OverviewOptions(temp_folder=str(share.parent / "temp")))
+    try:
+        assert wait_for(lambda: reads_local(layer), 120000)
+        copy = os.path.join(copy_folder(path), "img.tif")
+        assert layer.customProperty(ORIGINAL) == path and image_path(layer) == path
+        assert local_copy_io.in_use() == {local_copy_io.place_key(os.path.dirname(copy))}
+        assert local_copy_io.clear_unused() == (0, 0) and os.path.isfile(copy)
+        assert held.refused == [], held.report()
+    finally:
+        QgsProject.instance().removeAllMapLayers()
+        overviews_io.end_session()

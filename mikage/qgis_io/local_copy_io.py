@@ -60,8 +60,8 @@ from qgis.core import (
 
 from ..core import errors
 from ..core.local_copy import (
-    GB, MB, META, NETWORK_TYPES, CopyInfo, LocalCopyOptions, big_enough, copy_name, meta_of, mount_type, place_key,
-    relative_name, reserve_for, root_of, same_folder_files, still_same, to_evict, unc_path,
+    GB, MB, META, NETWORK_TYPES, REPLACE_WAITS, CopyInfo, LocalCopyOptions, big_enough, copy_name, meta_of, mount_type,
+    place_key, relative_name, replace_retrying, reserve_for, root_of, same_folder_files, still_same, to_evict, unc_path,
 )
 from . import overviews_io
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
@@ -74,9 +74,6 @@ CHUNK = 8 * 1024 * 1024
 
 #: Outcomes of a copy.
 COPIED, NO_ROOM, CHANGED = "copied", "no-room", "changed"
-#: Pauses (s) between tries of a rename Windows refuses (an antivirus reading the file just written, as
-#: core/win64.RENAME_WAITS; a large image takes longer): about 10 s in all.
-REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3.0, 4.0)
 
 
 def _log(text: str, level=Qgis.MessageLevel.Info) -> None:
@@ -242,29 +239,11 @@ def _write_meta(info: CopyInfo, waits: Sequence[float] = ()) -> None:
     replace(part, path, waits)
 
 
-def _refused(error: OSError) -> bool:
-    """Whether Windows refused a file in use (by QGIS, or an antivirus reading it): access denied, a sharing violation."""
-    return isinstance(error, PermissionError) or getattr(error, "winerror", None) in (5, 32, 33)
-
-
 def replace(part: str, target: str, waits: Sequence[float] = REPLACE_WAITS,
             cancelled: Callable[[], bool] = lambda: False) -> None:
     """os.replace, tried again after each of `waits` while Windows refuses it (a file in use); the last refusal raised."""
-    tries = 0
-    for wait in (*waits, None):
-        try:
-            os.replace(part, target)
-            if tries:
-                _log(f"{os.path.basename(target)} の名前の付け替えが {tries + 1} 回目にできた")
-            return
-        except OSError as error:
-            tries += 1
-            if wait is None or not _refused(error) or cancelled():
-                _log(f"{os.path.basename(part)} → {os.path.basename(target)} の名前の付け替えに失敗（{tries} 回目、{error}）",
-                     Qgis.MessageLevel.Warning)
-                raise
-            _log(f"{os.path.basename(target)} の名前の付け替えを Windows が拒否（{error}）。{wait:g} 秒待ってやり直す（{tries} 回目）")
-            time.sleep(wait)
+    replace_retrying(part, target, waits, cancelled,
+                     lambda text, problem: _log(text, Qgis.MessageLevel.Warning if problem else Qgis.MessageLevel.Info))
 
 
 def drop(folder: str) -> bool:
@@ -360,7 +339,9 @@ def copy_of(path: str, options: Optional[LocalCopyOptions] = None) -> Optional[s
             _log(f"{info.folder} は使わない: 共有フォルダの画像が変わった（大きさ {info.size:,} → {st.st_size:,}、"
                  f"更新日時 {_stamp(info.mtime)} → {_stamp(st.st_mtime)}）")
             continue
-        missing = [f for f in info.files if not os.path.isfile(os.path.join(info.folder, *f.split("/")))]
+        # (Not an .aux.xml: GDAL keeps it, and deletes it once nothing is left in it, its statistics cleared.)
+        missing = [f for f in info.files if not os.path.isfile(os.path.join(info.folder, *f.split("/")))
+                   and not f.lower().endswith(".aux.xml")]
         if missing:
             _log(f"{info.folder} は使わない: ファイルが欠けている（{'、'.join(missing)}）")
             continue
@@ -420,14 +401,48 @@ def copies(folder: Optional[str] = None) -> list[CopyInfo]:
     return out
 
 
-def in_use(project: Optional[QgsProject] = None) -> set:
-    """The folders of the copies the project's layers read (place_key)."""
-    project = project or QgsProject.instance()
+def _copy_read(path: str) -> Optional[str]:
+    """The copy a file read is (or that a pyramid built on this PC for a copy reads through its VRT), else None."""
+    from .overview_repair import local_original
+
+    if original_of(path):
+        return path
+    built_for = local_original(path)
+    return built_for if built_for and original_of(built_for) else None
+
+
+def working() -> set:
+    """
+    The folders of the copies whose pyramid is being built or checked now
+    (place_key; any thread): read by this QGIS or gdaladdo, not deleted
+    then. Deleting one made room for another image's copy while its pyramid
+    was built: Windows refused the image (「削除不可（使用中のファイル）…
+    [WinError 32]」), its other files went, and the pyramids waiting for the
+    copies deleted failed (tsudo 2026-12-16).
+    """
+    from .overview_repair import repair
+
     out = set()
+    for path in (overviews_io.queue.building(), repair.checking()):
+        copy = _copy_read(path) if path else None
+        if copy:
+            out.add(place_key(os.path.dirname(copy)))
+    return out
+
+
+def in_use(project: Optional[QgsProject] = None) -> set:
+    """
+    The folders of the copies in use (place_key): read by the project's
+    layers (also through a pyramid built on this PC for one), or by its
+    pyramid's build or check now (working).
+    """
+    project = project or QgsProject.instance()
+    out = working()
     for layer in project.mapLayers().values():
         path = overviews_io.local_path(layer)
-        if path and original_of(path):
-            out.add(place_key(os.path.dirname(path)))
+        copy = _copy_read(path) if path else None
+        if copy:
+            out.add(place_key(os.path.dirname(copy)))
     return out
 
 
@@ -489,7 +504,9 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
     except OSError as error:
         raise CopyError("手元のフォルダは作成不可", detail=str(error)) from None
     have = copies(base)
-    evict = to_evict(have, total, int(options.max_gb * GB), set(busy))
+    # (The copies whose pyramid is built or checked now, as they are when room is made.)
+    busy = set(busy) | working()
+    evict = to_evict(have, total, int(options.max_gb * GB), busy)
     freed = sum(c.bytes for c in evict or [])
     room = (f"コピー {_mb(total)}、今のコピー {len(have)} 件 {_mb(sum(c.bytes for c in have))}（表示中 {len(busy)} 件）、"
             f"上限 {options.max_gb:g} GB、ディスクの空き {_mb(usage.free)}（残す {_mb(reserve_for(usage.total))}）")
@@ -546,6 +563,7 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
         copied = None
         if not ok:
             raise CopyError("コピーは画像として読み込み不可", detail=f"{image}（{gdal.GetLastErrorMsg() or '大きさかバンド数が違う'}）")
+        names = _without_broken_pyramid(image, folder, names)
         _write_meta(CopyInfo(folder, path, before.st_size, before.st_mtime, tuple(names), done, time.time()), REPLACE_WAITS)
     except OSError as error:
         _log(f"{os.path.basename(path)} のコピーに失敗（{_mb(done)} まで）: {error!r}", Qgis.MessageLevel.Warning)
@@ -561,6 +579,43 @@ def make_copy(path: str, options: LocalCopyOptions, busy: set = frozenset(),
     _log(f"コピー完了: {image}（{_mb(done)}、{took:.1f} 秒、{done / MB / max(took, 0.001):.0f} MB/秒）")
     progress(100.0)
     return Outcome(COPIED, path, image, done)
+
+
+def _without_broken_pyramid(image: str, folder: str, names: list[str]) -> list[str]:
+    """
+    A broken .ovr that came with the copy (the one beside the image on the
+    share) is left out of it, before any layer reads the copy, and the
+    statistics QGIS computed from it (in the .aux.xml that came too) are
+    cleared: the copy gets a new pyramid beside it as one without (which is
+    then put beside the image on the share in place of the broken one,
+    overviews_io.share_beside). Kept, it was read at once, and could not be
+    replaced while this QGIS read it (Windows), so it was built again
+    elsewhere every time the image was opened (tsudo 2026-12-16). Only when
+    pyramids are checked (`overviews.check`). The names copied left.
+    """
+    if not overviews_io.current.check:
+        return names
+    from . import overview_check
+    from .overview_repair import clear_statistics
+
+    try:
+        verdict = overview_check.check(image)
+    except Exception as error:  # noqa: BLE001 (the copy is used as it is)
+        _log(f"{os.path.basename(image)} のピラミッドの点検に失敗（{error!r}）")
+        return names
+    ovr = verdict.ovr
+    if verdict.ok or not ovr or os.path.dirname(place_key(ovr)) != os.path.dirname(place_key(image)):
+        return names
+    try:
+        os.remove(ovr)
+    except OSError as error:
+        _log(f"{os.path.basename(ovr)} は壊れているが手元のコピーから削除不可（{error}）", Qgis.MessageLevel.Warning)
+        return names
+    clear_statistics(image)
+    _log(f"共有フォルダの {os.path.basename(ovr)} は壊れているので手元のコピーには入れない（{verdict.reason}）。"
+         "ピラミッドは手元で作り直す")
+    # (GDAL deletes an .aux.xml left empty.)
+    return [n for n in names if os.path.isfile(os.path.join(folder, *n.split("/")))]
 
 
 # ---- the layers -----------------------------------------------------------------------------------
@@ -589,6 +644,10 @@ def switch_layer(layer: QgsRasterLayer, copy: str, original: str) -> bool:
         ok = False
     else:
         _log(f"レイヤー「{layer.name()}」を手元のコピーから表示: {copy}")
+        # It read the image without its broken pyramid until now (overview_repair): the copy is checked on its own.
+        from .overview_repair import PROPERTY
+
+        layer.removeCustomProperty(PROPERTY)
         ok = True
     if crs.isValid() and layer.crs() != crs:
         layer.setCrs(crs)

@@ -30,10 +30,44 @@ import hashlib
 import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .overviews import expand_folder
+
+#: Pauses (s) between tries of a rename Windows refuses (an antivirus reading the file just written, as
+#: core/win64.RENAME_WAITS; a large image or pyramid takes longer): about 10 s in all.
+REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3.0, 4.0)
+
+
+def refused(error: OSError) -> bool:
+    """Whether Windows refused a file in use (by QGIS, or an antivirus reading it): access denied, a sharing violation."""
+    return isinstance(error, PermissionError) or getattr(error, "winerror", None) in (5, 32, 33)
+
+
+def replace_retrying(part: str, target: str, waits: Sequence[float] = REPLACE_WAITS,
+                     cancelled: Callable[[], bool] = lambda: False,
+                     log: Callable[[str, bool], None] = lambda text, problem: None) -> None:
+    """
+    os.replace, tried again after each of `waits` while Windows refuses it
+    (a file in use: the one just written read by an antivirus); the last
+    refusal raised. `log(text, problem)` is told each refusal.
+    """
+    tries = 0
+    for wait in (*waits, None):
+        try:
+            os.replace(part, target)
+            if tries:
+                log(f"{os.path.basename(target)} の名前の付け替えが {tries + 1} 回目にできた", False)
+            return
+        except OSError as error:
+            tries += 1
+            if wait is None or not refused(error) or cancelled():
+                log(f"{os.path.basename(part)} → {os.path.basename(target)} の名前の付け替えに失敗（{tries} 回目、{error}）", True)
+                raise
+            log(f"{os.path.basename(target)} の名前の付け替えを Windows が拒否（{error}）。{wait:g} 秒待ってやり直す（{tries} 回目）", False)
+            time.sleep(wait)
 
 #: Where the copies go: deleted when QGIS closes, or kept (up to `maxGB`).
 LOCATIONS = ("temp", "cache")
