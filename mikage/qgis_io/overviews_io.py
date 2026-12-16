@@ -66,7 +66,7 @@ from qgis.core import Qgis, QgsApplication, QgsMapLayer, QgsMessageLog, QgsProje
 
 from ..core import errors
 from ..core.local_copy import REPLACE_WAITS, replace_retrying
-from ..core.overviews import OverviewOptions, build_threads, expand_folder, overview_factors, temp_root
+from ..core.overviews import OverviewOptions, build_threads, expand_folder, long_path, overview_factors, temp_root
 from . import overview_check, settings
 from .prefs import images as image_prefs
 from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
@@ -209,7 +209,7 @@ def clear_folder(folder: str) -> int:
     for entry in os.scandir(folder):
         if entry.is_file() and PROXY_FILE.match(entry.name):
             try:
-                os.remove(entry.path)
+                os.remove(long_path(entry.path))
                 n += 1
             except OSError:
                 pass
@@ -939,12 +939,13 @@ def _build_attached(path: str, options: OverviewOptions, factors: list[int], con
     way, by GDAL writing them to the cache folder).
     """
     target = os.path.join(cache_folder(), cached_ovr_name(path, fresh))
-    part = target + f".{uuid.uuid4().hex[:8]}.part"
+    # (The cache folder's files read and written as long_path: the cache folder and an image's name may be long.)
+    part = long_path(target + f".{uuid.uuid4().hex[:8]}.part")
     work = tempfile.mkdtemp(prefix="satobs-ovr-")
     try:
         built = _build_in_temp(path, work, options, factors, config, progress, cancelled, fresh=fresh)
         shutil.copyfile(built, part)
-        _replace(part, target, cancelled)
+        _replace(part, long_path(target), cancelled)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if os.path.exists(part):
@@ -963,7 +964,7 @@ def _build_attached(path: str, options: OverviewOptions, factors: list[int], con
         return Outcome(CACHED, path, tuple(factors), target, native=True)
     QgsMessageLog.logMessage(f"{os.path.basename(path)}: キャッシュの .ovr を GDAL が見つけず、GDAL 自身に作り直させる", LOG_TAG, Qgis.MessageLevel.Info)
     try:
-        os.remove(target)
+        os.remove(long_path(target))
     except OSError:
         pass
     return None
@@ -1005,7 +1006,8 @@ def _build_into_cache(path: str, options: OverviewOptions, factors: list[int], c
     What that one says is copied into it.
     """
     target = os.path.join(folder or cache_folder(), cached_ovr_name(path, fresh))
-    part = target + f".{uuid.uuid4().hex[:8]}.part"
+    # (The cache and temporary folders' files read and written as long_path: the folder and an image's name may be long.)
+    part = long_path(target + f".{uuid.uuid4().hex[:8]}.part")
     work = tempfile.mkdtemp(prefix="satobs-ovr-")
     try:
         built = _build_in_temp(path, work, options, factors, config, progress, cancelled, fresh=fresh)
@@ -1014,7 +1016,7 @@ def _build_into_cache(path: str, options: OverviewOptions, factors: list[int], c
             os.replace(built, part)
         except OSError:
             shutil.copyfile(built, part)
-        _replace(part, target, cancelled)
+        _replace(part, long_path(target), cancelled)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if os.path.exists(part):
@@ -1037,6 +1039,7 @@ def _spellings(path: str) -> list[str]:
 
 def _read_pam(path: str):
     root = None
+    path = long_path(path)
     if os.path.exists(path):
         try:
             root = ElementTree.parse(path).getroot()
@@ -1050,7 +1053,9 @@ def proxy_pams(path: str, made: Optional[list] = None) -> list[str]:
     The image's .aux.xml in the cache folder (one per spelling of its path),
     registered through GDAL (PamAllocateProxy) with what the one beside the
     image says when it has none there yet. From then on GDAL reads and
-    writes these instead of the one beside the image.
+    writes these instead of the one beside the image. (GDAL names them
+    `NNNNNN_` and up to 220 letters of the image's path: often too long for
+    Python on Windows, so read and written through long_path.)
     """
     alloc, get = pam_proxy()
     out = []
@@ -1059,14 +1064,14 @@ def proxy_pams(path: str, made: Optional[list] = None) -> list[str]:
         proxied = get(raw)
         if proxied:
             aux = proxied.decode("utf-8")
-            if not os.path.exists(aux):
-                ElementTree.ElementTree(_read_pam(key + ".aux.xml")).write(aux, encoding="utf-8", xml_declaration=False)
+            if not os.path.exists(long_path(aux)):
+                ElementTree.ElementTree(_read_pam(key + ".aux.xml")).write(long_path(aux), encoding="utf-8", xml_declaration=False)
         else:
             proxied = alloc(raw)
             if not proxied:
                 raise OverviewError(detail="GDAL のキャッシュフォルダ（GDAL_PAM_PROXY_DIR）への登録に失敗")
             aux = proxied.decode("utf-8")
-            ElementTree.ElementTree(_read_pam(key + ".aux.xml")).write(aux, encoding="utf-8", xml_declaration=False)
+            ElementTree.ElementTree(_read_pam(key + ".aux.xml")).write(long_path(aux), encoding="utf-8", xml_declaration=False)
             if made is not None:
                 made.append(aux)
         out.append(aux)
@@ -1081,7 +1086,7 @@ def point_to_overviews(path: str, ovr: str) -> None:
             root.remove(m)
         meta = ElementTree.SubElement(root, "Metadata", domain="OVERVIEWS")
         ElementTree.SubElement(meta, "MDI", key="OVERVIEW_FILE").text = ovr
-        ElementTree.ElementTree(root).write(aux, encoding="utf-8", xml_declaration=False)
+        ElementTree.ElementTree(root).write(long_path(aux), encoding="utf-8", xml_declaration=False)
 
 
 #: The settings file's `overviews` now (set by the plugin when it is read).

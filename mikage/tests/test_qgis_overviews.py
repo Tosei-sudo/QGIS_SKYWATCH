@@ -203,6 +203,33 @@ def test_cache_location_even_when_writable(tmp_path):
     assert n >= 2 and size > 0
 
 
+def test_cache_location_for_an_image_whose_cache_name_is_too_long_for_python_on_windows(tmp_path):
+    # GDAL names an image's .aux.xml in the cache folder `NNNNNN_` and up to 220 letters of the image's whole path:
+    # past Windows' 260 letters for a deep shared folder, which Python in QGIS takes for missing. Written by Python,
+    # the pyramid failed every time with 「ファイル・フォルダなし」 (tsudo 2026-12-17: 「画像のaux.xmlが無いよ〜」,
+    # 「strにwriteプロパティ」: ElementTree's own AttributeError before the FileNotFoundError).
+    folder = tmp_path / "share" / "S1A_IW_GRDH_1SDV_20261215T092512_20261215T092537_056789_06F0A1_ABCD.SAFE" / "measurement"
+    folder.mkdir(parents=True)
+    path = image(folder / "s1a-iw-grd-vv-20261215t092512-20261215t092537-056789-06f0a1-001.tif")
+    (folder / (os.path.basename(path) + ".aux.xml")).write_text('<PAMDataset><Metadata><MDI key="NOTE">beside</MDI></Metadata></PAMDataset>')
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    limit = len(path) + 12
+    out = in_fresh_gdal(cache, "from mikage.qgis_io import overview_repair\n"
+                               "from mikage.tests.windows_files import ShortPaths\n"
+                               f"short = ShortPaths({limit}).install(setattr, o, overview_repair)\n"
+                               "o.current = OverviewOptions(location='cache')\n"
+                               f"o.before_open({path!r})\n"
+                               f"r = o.build_external({path!r}, OverviewOptions(location='cache'))\n"
+                               f"ds = gdal.Open({path!r})\n"
+                               f"longest = max(len(os.path.join({str(cache)!r}, n)) for n in os.listdir({str(cache)!r}))\n"
+                               f"print(json.dumps([r.kind, count({path!r}), ds.GetMetadataItem('NOTE'), short.refused, longest]))")
+    kind, levels, note, refused, longest = out
+    assert longest >= limit, "the cache's .aux.xml is not past the limit: nothing tried"
+    assert (kind, levels, note, refused) == (CACHED, 4, "beside", [])
+    assert sorted(os.listdir(folder)) == [os.path.basename(path), os.path.basename(path) + ".aux.xml"]
+
+
 def test_cache_location_without_cache(tmp_path, no_cache):
     path = image(tmp_path / "n.tif")
     assert build_external(path, OverviewOptions(location="cache")).kind == overviews_io.NO_CACHE
