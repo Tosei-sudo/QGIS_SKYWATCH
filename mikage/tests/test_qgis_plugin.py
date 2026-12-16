@@ -84,7 +84,7 @@ def test_the_plugin_registers_its_docks_menu_and_reads_the_settings_file():
         ("画像", ["画像カタログ", "通知", "新着画像（ブラウザ）", "関心地域・地点", "-", "画像補正", "影から高さ", "スペクトル", "SAR シミュレーション", "移動体（AIS・ADS-B）", "-", "スワイプ比較", "位置ずらし", "位置ずらしの解除", "クイック幾何補正"]),
         ("解析・処理", ["データ分析", "統合データ分析（ブラウザ）", "ミカゲと話す", "ダッシュボード", "可動部の状態…", "-", "パンシャープン…", "クイックパンシャープン", "変化抽出（2 時期）…", "自動位置合わせ…", "土地被覆分類…", "簡易オルソ補正…", "CMYK を RGB に変換…", "-",
                     "測地線バッファ…", "正距方位での重心…", "移動体と検出の照合…", "-", "サーバー処理…"]),
-        ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", "-", "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…", "AI 学習（物体検出）…"]),
+        ("AI", ["物体検出（AI）…", "クリック抽出（AI）", "AI 結果", "検出結果を DB へ転記…", "-", "教師データセットの作成…", "観測記録をピクセル座標で書き出す…", "アノテーション変換（点→矩形）…", "アノテーション変換（教師データセット）…", "AI 学習（物体検出）…", "AI 検出の精度評価…"]),
         ("地図・レイヤー", ["背景地図", "設定ファイルのレイヤーを追加", "新規スクラッチレイヤー（テンプレート）…", "アペンド（既存レイヤーへ追加）…", "-",
                        "ArcGIS Web マップを開く…", "ArcGIS Web マップとして保存…"]),
         # 基礎情報 (tsudo 2026-12-01): the ledgers the other screens link to, together.
@@ -367,7 +367,7 @@ def test_each_feature_has_its_own_icon():
     drawn = [png(a) for a in plugin.actions]
     assert all(not a.icon().isNull() for a in plugin.actions)
     # No two menu entries look the same.
-    assert len(set(drawn)) == len(plugin.actions) == 95
+    assert len(set(drawn)) == len(plugin.actions) == 96
     plugin.unload()
 
 

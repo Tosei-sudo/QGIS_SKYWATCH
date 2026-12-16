@@ -10,6 +10,11 @@ from typing import TYPE_CHECKING
 from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
+    from .accuracy import (
+        ALL as ACCURACY_ALL, classes_agree, CODES as JUDGEMENT_CODES, Counts, Evaluation, FN, FP, Judged, Labelled, match, number_text,
+        Overlap, PrPoint, summary as accuracy_summary, TP,
+    )
+    from .accuracy_report import report_html
     from .annotation_boxes import (
         Box, convert, ConvertError, dota_row, is_point_box, mask_shape, parse_lengths, Rules, Shape, threshold_mask, UNKNOWN_MODES,
         WIDTH_MODES, window_at, window_side,
@@ -58,4 +63,6 @@ __all__ = [
     "transfer_attributes", "TRANSFER_ROLES", "UNKNOWN_MODES", "wanted", "WIDTH_MODES", "Window", "window_at", "window_side",
     "length_for", "positive_or_none",
     "box_properties", "collection", "feature", "METRE_DIGITS", "PixelRect", "turned_box", "upright_box",
+    "ACCURACY_ALL", "classes_agree", "JUDGEMENT_CODES", "Counts", "Evaluation", "FN", "FP", "Judged", "Labelled", "match", "number_text",
+    "Overlap", "PrPoint", "accuracy_summary", "TP", "report_html",
 ]

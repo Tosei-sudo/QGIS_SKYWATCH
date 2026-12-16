@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- AI 検出の精度評価: a PR curve (precision against recall) over a detection box and its right answer -->
+  <rect x="3" y="3" width="26" height="26" rx="2" fill="#334155" stroke="#0f172a" stroke-width="1"/>
+  <path d="M7 6v19h19" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
+  <path d="M8 9h7l3 2 3 4 3 8" fill="none" stroke="#facc15" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="11" y="15" width="7" height="6" fill="none" stroke="#22c55e" stroke-width="1.4"/>
+  <rect x="13" y="17" width="7" height="6" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="2 1.2"/>
+</svg>
