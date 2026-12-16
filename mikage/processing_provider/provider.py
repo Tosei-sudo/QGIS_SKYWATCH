@@ -8,6 +8,7 @@ from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtGui import QIcon
 
+from .accuracy_algorithm import AccuracyAlgorithm
 from .align_algorithm import AlignAlgorithm
 from .append_algorithm import AppendAlgorithm
 from .annotation_algorithm import DatasetPointsToBoxesAlgorithm, PointsToBoxesAlgorithm
@@ -48,7 +49,7 @@ class SatObsProvider(QgsProcessingProvider):
         for algorithm in (PanSharpenAlgorithm(), ChangeAlgorithm(), AlignAlgorithm(), ClassifyAlgorithm(), SimpleOrthoAlgorithm(),
                           CmykToRgbAlgorithm(), GeodesicBufferAlgorithm(), GeodesicCentroidAlgorithm(), MovingMatchAlgorithm(), CloudCoverAlgorithm(),
                           DetectAlgorithm(), TrainAlgorithm(), DatasetAlgorithm(), PointsToBoxesAlgorithm(),
-                          DatasetPointsToBoxesAlgorithm(), PixelBoxAlgorithm(), AppendAlgorithm()):
+                          DatasetPointsToBoxesAlgorithm(), PixelBoxAlgorithm(), AccuracyAlgorithm(), AppendAlgorithm()):
             feature = ALGORITHM_FEATURES.get(algorithm.name())
             if feature is None or allowed(feature):
                 self.addAlgorithm(algorithm)

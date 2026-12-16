@@ -468,6 +468,12 @@
      "name": "",
      "checkable": false,
      "icon": "ai_train.svg:afb5c316b09d"
+    },
+    {
+     "text": "AI 検出の精度評価…",
+     "name": "",
+     "checkable": false,
+     "icon": "ai_accuracy.svg:57768e18bbb5"
     }
    ]
   },
@@ -656,6 +662,7 @@
  ],
  "actions": [
   "AI 学習（物体検出）…",
+  "AI 検出の精度評価…",
   "AI 結果",
   "ArcGIS Web マップとして保存…",
   "ArcGIS Web マップを開く…",

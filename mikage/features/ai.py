@@ -1,6 +1,6 @@
 """
 AI: AI 結果, 「物体検出（AI）…」「AI 学習（物体検出）…」「教師データセットの作成…」, 「観測記録をピクセル座標で
-書き出す…」, the annotations' conversions, 「クリック抽出（AI）」 and 「検出結果を DB へ転記…」.
+書き出す…」, the annotations' conversions, 「クリック抽出（AI）」, 「検出結果を DB へ転記…」 and 「AI 検出の精度評価…」.
 """
 from __future__ import annotations
 
@@ -20,7 +20,8 @@ def _layers() -> list:
 
 
 class Ai(Feature):
-    COMMANDS = ("open_detect", "open_train", "open_dataset", "open_points_to_boxes", "open_dataset_points_to_boxes", "open_pixel_boxes", "open_transfer")
+    COMMANDS = ("open_detect", "open_train", "open_dataset", "open_points_to_boxes", "open_dataset_points_to_boxes", "open_pixel_boxes", "open_transfer",
+                "open_accuracy")
 
     def __init__(self, host):
         super().__init__(host)
@@ -56,6 +57,8 @@ class Ai(Feature):
         segment = self.entry("ai_segment", "クリック抽出（AI）", name="SatObsSegment")
         self.host.segment = SegmentTool(self.iface, self.context, segment, self.window())
         self.entry("ai_transfer", "検出結果を DB へ転記…", "open_transfer")
+        # The detections against the right answers (the records, or a layer): precision, recall, F1, the PR curve.
+        self.entry("ai_accuracy", "AI 検出の精度評価…", "open_accuracy")
 
     def open_detect(self) -> None:
         """The algorithm's dialog, with the active image (else the first), the map's extent and the screen's pixel size."""
@@ -86,6 +89,14 @@ class Ai(Feature):
         from ..processing_provider.pixel_box_algorithm import default_inputs as pixel_inputs
 
         processing.execAlgorithmDialog("mikage:records_to_pixel_boxes", pixel_inputs(_layers(), self.iface.activeLayer()))
+
+    def open_accuracy(self) -> None:
+        """「AI 検出の精度評価」 with the active AI results (else those of the active image), the records as the right answers."""
+        import processing  # QGIS's Processing plugin (loaded with QGIS)
+
+        from ..processing_provider.accuracy_algorithm import default_inputs as accuracy_inputs
+
+        processing.execAlgorithmDialog("mikage:detection_accuracy", accuracy_inputs(_layers(), self.iface.activeLayer()))
 
     def open_points_to_boxes(self) -> None:
         """「アノテーション変換（点→矩形）」 with the active point layer and image."""

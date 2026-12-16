@@ -124,6 +124,7 @@ FEATURES: dict[str, frozenset] = {
     "アノテーション変換（教師データセット）…": frozenset({TRAIN}),
     "観測記録をピクセル座標で書き出す…": frozenset({TRAIN}),
     "AI 学習（物体検出）…": frozenset({TRAIN}),
+    "AI 検出の精度評価…": frozenset({TRAIN}),
     #: AI 結果: 「確認結果で追加学習…」.
     "ai_results.train": frozenset({TRAIN}),
     # 判読練習の指導
@@ -162,6 +163,7 @@ ALGORITHM_FEATURES = {
     "points_to_boxes": "アノテーション変換（点→矩形）…",
     "dataset_points_to_boxes": "アノテーション変換（教師データセット）…",
     "records_to_pixel_boxes": "観測記録をピクセル座標で書き出す…",
+    "detection_accuracy": "AI 検出の精度評価…",
 }
 
 #: The attributes of TBL_USER_ROLE by role (one row per role of a person).
