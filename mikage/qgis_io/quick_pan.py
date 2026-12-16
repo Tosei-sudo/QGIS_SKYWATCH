@@ -56,6 +56,7 @@ from . import enhance_renderer as er
 from . import fast_draw
 from . import shift_io
 from .pansharpen_io import Overlap, sample_windows
+from .raster_reader import reader as image_reader
 from .tasks import run_task
 
 PROPERTY = "mikage/quickPan"
@@ -191,13 +192,13 @@ class PanLink:
 
     def take(self, ms: QgsRasterLayer, pan: QgsRasterLayer) -> None:
         """The providers read from, made again from the layers' sources now."""
-        ms_provider = ms.dataProvider().clone()
+        ms_provider = image_reader(ms)
         hint = QgsRasterDataProvider.ProviderCapability.ProviderHintCanPerformProviderResampling
         if ms_provider.providerCapabilities() & hint:
             # Bilinear when zoomed in, as pan-sharpening wants it (the layer itself keeps its own resampling).
             ms_provider.enableProviderResampling(True)
             ms_provider.setZoomedInResamplingMethod(QgsRasterDataProvider.ResamplingMethod.Bilinear)
-        pan_provider = pan.dataProvider().clone()
+        pan_provider = image_reader(pan)
         reader = pan_provider
         projector = None
         if pan.crs() != ms.crs():

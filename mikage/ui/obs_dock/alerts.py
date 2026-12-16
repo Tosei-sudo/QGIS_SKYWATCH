@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ...core.obs.api import AlertLogRepository, ObservationBook, Observation
 from ...qgis_io.tasks import run_task
+from ..docks import push_message
 from .common import _Saved
 
 
@@ -124,7 +125,7 @@ class AlertsPart:
         widget.layout().addWidget(button)
         if shown:
             bar.popWidget(self._alert_widget)
-        bar.pushWidget(widget, Qgis.MessageLevel.Info, 0)
+        push_message(bar, widget, Qgis.MessageLevel.Info, 0)
         self._alert_widget, self._alert_items = widget, list(items)
 
     def refresh_reported(self) -> None:

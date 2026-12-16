@@ -54,6 +54,7 @@ from ..qgis_io import enhance_renderer as er
 from ..qgis_io import complex_sar
 from ..qgis_io import quick_pan
 from ..qgis_io.catalog_io import record_of_layer
+from ..qgis_io.raster_reader import reader
 from ..qgis_io.tasks import run_task
 from .colorize_box import ColorizeBox, paired_with, set_blend
 from .curve_editor import CurveEditor
@@ -898,7 +899,7 @@ class EnhanceDock(PluginDock):
                 continue
             r = er.enhance_renderer(layer)
             corrected = corrected or r is not None
-            items.append((layer.dataProvider().clone(), r.settings if r else er.default_settings(layer),
+            items.append((reader(layer), r.settings if r else er.default_settings(layer),
                           r.state if r else er.EnhanceState(), view))
         return items, corrected
 

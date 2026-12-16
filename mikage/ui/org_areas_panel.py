@@ -1835,8 +1835,14 @@ class OrgAreasPanel(QWidget):
         self._use_tool(None)
         self.canvas.scene().removeItem(self.band)
         self.draw_tool.remove()
-        if self.dialog is not None:
-            self.dialog.close()
+        # The windows under QGIS's window go with the plugin (the 取り込み window's layer list answered the project's
+        # signals after unload, the sequence audit of 2026-12-16).
+        for name in ("dialog", "import_dialog", "bulk_dialog"):
+            d = getattr(self, name)
+            setattr(self, name, None)
+            if d is not None and not sip.isdeleted(d):
+                d.close()
+                d.deleteLater()
 
 
 def _swatch(colour: QColor):

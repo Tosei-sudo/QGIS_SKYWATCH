@@ -267,3 +267,39 @@ def test_points_too_many_columns_and_kinds(org, tmp_path):
     assert wait_for(lambda: panel.status.text().startswith("取り込み: 新規 1 件"))
     assert panel.chosen() == []
     d.close()
+
+
+def test_nothing_of_the_windows_answers_qgis_after_the_plugin_is_stopped(org, monkeypatch):
+    """
+    The 取り込み and 一括編集 windows, opened and closed, go with the plugin (the sequence audit of 2026-12-16: the
+    取り込み window stayed under QGIS's window after unload, and its layer list ran the old plugin's code as the
+    project changed).
+    """
+    import os
+    import sys
+
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+
+    p, _iface, _places, _c, _fake = org
+    _dock, panel = panel_of(p)
+    d = open_import(panel)
+    d.close()
+    p.unload()
+    monkeypatch.setattr(p, "unload", lambda: None)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    plugin_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ran = []
+
+    def calls(frame, event, _arg):
+        path = frame.f_code.co_filename
+        if event == "call" and path.startswith(plugin_dir) and os.sep + "tests" + os.sep not in path:
+            ran.append(f"{os.path.relpath(path, plugin_dir)}:{frame.f_code.co_firstlineno} {frame.f_code.co_name}")
+
+    layer = QgsVectorLayer("Polygon?crs=EPSG:4326&field=NAME:string", "areas", "memory")
+    sys.setprofile(calls)
+    try:
+        QgsProject.instance().addMapLayer(layer)
+        QgsProject.instance().clear()
+    finally:
+        sys.setprofile(None)
+    assert ran == []

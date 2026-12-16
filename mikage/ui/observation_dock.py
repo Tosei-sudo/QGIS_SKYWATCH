@@ -1785,6 +1785,8 @@ class ObservationDock(
                 pass
         self._lineup_timer.stop()
         self._view_timer.stop()
+        # The images' readers let go of (their files closed, whatever still holds the dock).
+        self._image_gaps.forget()
         self.footprints.close()
         if self._alerts is not None:
             try:

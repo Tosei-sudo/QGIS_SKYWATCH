@@ -14,6 +14,7 @@ from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, raster_speed
 from ..qgis_io.preload import LOG_TAG
+from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
 
 
@@ -105,7 +106,7 @@ class Rendering(Feature):
 
         undo.clicked.connect(put_back)
         item.layout().addWidget(undo)
-        bar.pushWidget(item, Qgis.MessageLevel.Info, 0)
+        push_message(bar, item, Qgis.MessageLevel.Info, 0)
         self._raster_message = item
 
     def open_raster_speed(self, parent=None):

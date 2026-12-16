@@ -344,3 +344,32 @@ def test_an_event_saved_is_listed_at_once_and_the_list_is_not_read_again(plugin,
     assert wait_for(lambda: not dock.sending and events.rows)
     assert dock.table.item(0, 0).text() == "地震" and dock.events[0].oid is not None and dock.buttons["edit"].isEnabled()
     assert reads == []
+
+
+def test_images_of_the_catalog_that_cannot_be_opened_say_why(plugin):
+    """
+    「開く」 on catalog images whose place is not known: once read, the dock says why none opened, not 「画像の取得中…」
+    left as it was (sequence audit 2026-12-16).
+    """
+    p, iface, events, links, tmp_path = plugin
+    dock = p.api.events
+    dock.show()
+    assert wait_for(lambda: dock.events == [] and dock.task is None)
+    quake = new_event("〇〇沖地震", kind="地震", start=int(time.time() * 1000) - 5 * DAY)
+    saved(dock, quake)
+    catalog = p.api.image_catalog
+    catalog.show()
+    catalog.area_box.setCurrentIndex(catalog.area_box.findData("none"))
+    catalog.acquired_from.clear()
+    catalog.acquired_to.clear()
+    catalog.search()
+    assert wait_for(lambda: catalog.model.rowCount() == 2)
+    catalog.table.selectAll()
+    menu = catalog.add_to_event()
+    menu.actions()[0].trigger()
+    menu.close()
+    assert wait_for(lambda: len(links.rows) == 2 and dock.task is None)
+    dock.choose(quake.id)
+    dock.open_items("image", dock.links_of(dock.chosen(), "image"))
+    assert wait_for(lambda: dock.task is None and "取得中" not in dock.status.text(), 8000), dock.status.text()
+    assert dock.status.text().startswith("画像は表示不可: IMG") and "E501" in dock.status.text()

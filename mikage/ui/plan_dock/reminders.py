@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import (
 from ...core.plan.api import due_reminders, merge_reminders, new_reminders, plan_ics, reminder_of, reminder_text
 from ...qgis_io.prefs import plan as plan_prefs
 from ...qgis_io.geometry import fit_map
-from ..docks import ask_no, save_text
+from ..docks import ask_no, push_message, save_text
 from .common import _now_ms
 
 
@@ -89,7 +89,7 @@ class RemindersPart:
 
             go.clicked.connect(zoom)
             widget.layout().addWidget(go)
-        bar.pushWidget(widget, Qgis.MessageLevel.Info, 0)
+        push_message(bar, widget, Qgis.MessageLevel.Info, 0)
 
     def default_ics_name(self) -> str:
         return self.default_file_name()[:-4] + ".ics"

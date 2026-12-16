@@ -166,3 +166,19 @@ def test_a_shared_store_reads_the_thing_whole_in_a_task_and_says_whose_records_g
     [button] = [b for b in widget.findChildren(QPushButton) if b.text() == "元に戻す"]
     button.click()
     assert wait_for(lambda: not any(r["attributes"]["DELETED_AT"] for r in layer.rows))
+
+
+def test_the_message_and_its_undo_go_when_the_plugin_stops(plugin, monkeypatch):
+    """
+    Stopped (updated, reloaded) with 「元に戻す」 still on QGIS's message bar: the message goes with the plugin (its
+    button restored the records through the stopped plugin; sequence audit 2026-12-16).
+    """
+    p, iface, dock, layers, _ = plugin
+    ids = _recorded(dock)
+    _asked(monkeypatch, True)
+    dock.remove_things([ids["さざなみ"]])
+    bar = iface.messageBar()
+    assert [b.text() for w in bar.items() for b in w.findChildren(QPushButton)] == ["元に戻す"]
+    p.unload()
+    monkeypatch.setattr(p, "unload", lambda: None)
+    assert [b.text() for w in bar.items() for b in w.findChildren(QPushButton)] == []

@@ -1072,6 +1072,7 @@ class EventsDock(PluginDock):
                                      catalog_dock.choose_images if catalog_dock else None, problems,
                                      names=self.context.known_names())
                 except Cancelled:
+                    self.say(self.tr("取消"))
                     return
                 except PathError as error:
                     problems.append(str(error))
@@ -1097,7 +1098,9 @@ class EventsDock(PluginDock):
             self.iface.messageBar().pushWarning(TITLE, plain_tip(" / ".join(problems)))
         said = [self.tr("画像 {n} 枚を表示").format(n=opened) if opened else "",
                 self.tr("ファイルなしの画像 {n} 件を観測記録へ").format(n=listed) if listed else ""]
-        self.say("、".join(x for x in said if x) or self.status.text())
+        # None opened: why, not 「画像の取得中…」 left (sequence audit 2026-12-16).
+        self.say("、".join(x for x in said if x) or (self.tr("画像は表示不可: {p}").format(p=problems[0] + ("…" if len(problems) > 1 else ""))
+                                                   if problems else self.tr("表示する画像なし")))
 
     def show_in_catalog(self) -> None:
         links = [x for x in self.links_of(self.chosen(), "image") if not self.is_local(x)]

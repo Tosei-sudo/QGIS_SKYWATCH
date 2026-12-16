@@ -42,6 +42,32 @@ def settle_layouts(depth: int = 24) -> None:
         QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
 
 
+#: The plugin's messages left on QGIS's message bar until closed (their buttons call into the plugin): taken off as it
+#: stops (else 「元に戻す」 and the like ran the stopped plugin's code after a reload; sequence audit 2026-12-16).
+_bar_messages: list = []
+
+
+def push_message(bar, item, level, duration: int = 0) -> None:
+    """`item` (bar.createMessage's) pushed on `bar`, and taken off by `take_off_messages` if it is still there then."""
+    from qgis.PyQt import sip
+
+    bar.pushWidget(item, level, duration)
+    _bar_messages[:] = [(b, i) for b, i in _bar_messages if not sip.isdeleted(i)] + [(bar, item)]
+
+
+def take_off_messages() -> None:
+    """The plugin stopping: its messages still on the bar taken off."""
+    from qgis.PyQt import sip
+
+    pushed, _bar_messages[:] = list(_bar_messages), []
+    for bar, item in pushed:
+        try:
+            if not sip.isdeleted(bar) and not sip.isdeleted(item) and any(i is item for i in bar.items()):
+                bar.popWidget(item)
+        except RuntimeError:
+            pass
+
+
 def plain_tip(text: str) -> str:
     """
     Other people's text (a name, a note, a URL) for a tooltip, a message box

@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import QApplication, QCheckBox, QMessageBox, QPushButto
 from ...core.obs.api import class_relation, is_mine, lineup as core
 from ...qgis_io import lineup_io
 from ...qgis_io.ai_shift_io import rasters_of
+from ..docks import push_message
 
 TITLE = "自動位置補正"
 
@@ -125,7 +126,7 @@ class LineupPart:
 
         button.clicked.connect(undo)
         widget.layout().addWidget(button)
-        bar.pushWidget(widget, Qgis.MessageLevel.Info, 0)
+        push_message(bar, widget, Qgis.MessageLevel.Info, 0)
         self._lineup_widget = widget
 
 

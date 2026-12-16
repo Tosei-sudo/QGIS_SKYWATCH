@@ -394,6 +394,38 @@ def test_the_inbox_is_taken_and_files_moved(tmp_path, served):
     assert json.loads((inbox / "done" / "a-2.result.json").read_text(encoding="utf-8"))["counts"]["unchanged"] == 2
 
 
+def test_a_file_another_program_holds_stays_for_the_next_run(tmp_path, served, monkeypatch):
+    """
+    Windows: a file still open in another program cannot be moved. It stays in the inbox for the next run (taken
+    again: unchanged) and the other files go on; not copied into done/ every run beside it nor the run stopped
+    as an unexpected error (shutil.move copied it, then could not delete it; sequence audit 2026-12-16).
+    """
+    from mikage.tests import windows_files
+
+    if not windows_files.available():
+        pytest.skip("no /proc")
+    fake, layer, config = served
+    (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    _write(inbox / "a.json", data(record("A-1")))
+    _write(inbox / "b.json", data(record("B-1")))
+    args = ["--config", str(tmp_path / "config.json"), "--folder", str(tmp_path / "state"), "--quiet", "--inbox", str(inbox)]
+    held = windows_files.Held().install(monkeypatch)
+    with open(inbox / "a.json", encoding="utf-8"):
+        assert job.main(args) == 0
+        assert job.main(args) == 0
+    assert held.refused
+    assert sorted(os.listdir(inbox / "done")) == ["b.json", "b.result.json"]
+    assert sorted(os.listdir(inbox)) == ["a.json", "a.result.json", "done"]
+    assert set(rows(layer)) == {"A-1", "B-1"}
+    log = open(next(p for p in (tmp_path / "state").iterdir() if p.name.startswith("import-")), encoding="utf-8").read()
+    assert "a.json は移せない" in log and "思わぬエラー" not in log
+    # Let go of: moved at the next run.
+    assert job.main(args) == 0
+    assert sorted(os.listdir(inbox / "done")) == ["a.json", "a.result.json", "b.json", "b.result.json"]
+
+
 def test_a_dry_run_moves_nothing_and_one_file_gets_its_result(tmp_path, served):
     fake, layer, config = served
     (tmp_path / "config.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")

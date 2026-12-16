@@ -214,3 +214,37 @@ def test_an_imaging_plan_candidate_gives_its_look(plugin):
     assert "撮像計画「ICEYE-X2 12/09 10:31」" in dock.look_label.text() and "西" in dock.look_label.text()
     width, height = dock.size_of(dock.box())
     assert width == pytest.approx(400, rel=0.01)
+
+
+def test_a_stopped_run_says_so_and_is_no_error(plugin, monkeypatch):
+    """
+    「中止」 in the middle of the run: said as stopped, not 想定外のエラー［E901］ with a warning and its traceback in the log
+    (the simulation's own Cancelled was not the tasks' one; sequence audit 2026-12-16).
+    """
+    import time
+
+    from qgis.core import QgsApplication
+
+    p, fake, iface, tmp_path = plugin
+    dock = p.docks["SatObsSarSim"]
+    started = []
+
+    def run(scene, plan, progress, cancelled):
+        started.append(True)
+        until = time.monotonic() + 20
+        while not cancelled() and time.monotonic() < until:
+            time.sleep(0.01)
+        raise ss.Cancelled()
+
+    monkeypatch.setattr(ss, "run", run)
+    logged = []
+    QgsApplication.messageLog().messageReceived.connect(lambda message, tag, level: logged.append(message))
+    dock.use_place(*sample._sight_at(0, 0), "庁舎")
+    dock.set_look(40.0, 270.0, "テスト")
+    _quick(dock)
+    dock.run()
+    assert wait_for(lambda: started, 30000), dock.status.text()
+    dock.stop()
+    assert wait_for(lambda: dock.task is None, 30000), dock.status.text()
+    assert dock.status.text() == "中止した"
+    assert not [m for m in logged if "E901" in m or "Traceback" in m]

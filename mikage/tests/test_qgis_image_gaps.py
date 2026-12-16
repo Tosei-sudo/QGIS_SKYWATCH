@@ -3,6 +3,7 @@
 (the file's no-data value, its alpha band or mask, a no-data value added in the layer's properties; not
 black edges with no no-data value, tsudo 「しない」) its things of the images before are not carried into it.
 """
+import os
 from datetime import datetime, timezone
 
 import numpy as np
@@ -21,6 +22,7 @@ from mikage.features.observations import Observations  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
 from mikage.qgis_io.obs_images import image_layer, observed_image  # noqa: E402
+from mikage.tests import windows_files  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 
@@ -164,6 +166,26 @@ def test_an_image_not_prepared_cannot_say(project, tmp_path):
     assert gaps(image.id, PLACES) is None
 
 
+def test_an_image_read_and_closed_leaves_no_file_open(project, tmp_path):
+    """
+    Its gap read, then the image closed: neither its file nor its pyramid is open any more (a provider clone kept
+    both open until QGIS closed: on Windows the local copy could not be deleted nor the broken pyramid replaced).
+    """
+    path = tif(tmp_path / "ovr.tif", nodata=0)
+    ds = gdal.Open(path)  # read-only: the pyramid in ovr.tif.ovr
+    ds.BuildOverviews("NEAREST", [2, 4, 8])
+    ds = None
+    layer = QgsRasterLayer(path, "ovr")
+    # A small thing and a large one (its surroundings read from the pyramid).
+    found, gaps, image = _read(project, layer, places=PLACES + [(WEST + 0.02, LAT, 1500.0)])
+    assert found[:4] == [True, False, False, True]
+    gaps.let_go([layer.id()])
+    project.removeMapLayer(layer.id())
+    folder = os.path.realpath(str(tmp_path))
+    files, _ = windows_files.open_now()
+    assert sorted(f for f in files if f.startswith(folder + os.sep)) == []
+
+
 # ---- the dock ------------------------------------------------------------------------------------------------
 
 
@@ -218,3 +240,33 @@ def test_the_dock_leaves_out_the_things_in_the_gap(plugin):
     # Nothing left to record here; the gap's thing is still only counted.
     assert wait_for(lambda: dock.carry_label.text() == "前後の画像の対象物 0 件（画像の欠けの 1 件を除く）")
     assert not dock.carry_all_button.isVisible()
+
+
+def test_the_images_are_let_go_of_when_the_plugin_stops(plugin, monkeypatch):
+    """
+    Stopped (updated, reloaded) with the gaps read: no image file stays open. The dock can outlive the unload (held by
+    objects of the plugin left under QGIS's map and window, as its map tool); its readers of the images are let go of
+    in close_down (sequence audit 2026-12-16).
+    """
+    import gc
+
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+
+    p, iface, dock, layers = plugin
+    book = dock.book
+    book.add(WEST + 0.005, LAT, object="西の対象物", kind="船舶", activity="停泊")
+    book.add(EAST - 0.005, LAT, object="東の対象物", kind="船舶", activity="停泊")
+    dock.step(1)
+    assert wait_for(lambda: "画像の欠けの 1 件を除く" in dock.carry_label.text())
+    dock.set_active(True)
+    folder = os.path.realpath(os.path.dirname(layers[0].source()))
+    del dock, book
+    p.unload()
+    monkeypatch.setattr(p, "unload", lambda: None)
+    QgsProject.instance().removeAllMapLayers()
+    for _ in range(3):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        wait_for(lambda: False, 20)
+    gc.collect()
+    files, _ = windows_files.open_now()
+    assert sorted(os.path.basename(f) for f in files if f.startswith(folder + os.sep)) == []

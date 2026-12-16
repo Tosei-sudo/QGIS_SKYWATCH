@@ -64,6 +64,7 @@ from ..core.enhance.api import (
 )
 from ..core.enhance.api import count_pixels, resolve_ops
 from . import lagrange
+from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
 PROPERTY = "satobs/enhance"
@@ -258,7 +259,7 @@ def _join(layer: QgsRasterLayer, renderer: "EnhanceRenderer", moved: bool = Fals
     share = _shares.setdefault(key, GroupShare())
     current = share.members.get(layer.id())
     if current is None or current[1] is not renderer.state or moved:
-        provider = layer.dataProvider().clone()
+        provider = reader(layer)
         with share.lock:
             share.members[layer.id()] = (provider, renderer.state)
             if moved and current is not None:

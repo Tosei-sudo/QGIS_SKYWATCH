@@ -5,8 +5,9 @@ shows a file's mask as an alpha band of its own), a no-data value added in
 the layer's properties. Black edges of a file with no no-data value are not
 (tsudo 2026-12-05 「しない」).
 
-Each layer's provider is cloned on the main thread (ImageGaps.prepare) and
-read in any thread, as QGIS's map renderer does: the image as it lies on
+Each layer is read by a provider of its own (raster_reader.reader: a clone
+kept the file open after the image was closed) made on the main thread
+(ImageGaps.prepare) and read in any thread: the image as it lies on
 the map now (a SAR or GCP/RPC image as QGIS places it, one moved by 位置ずらし
 or クイック幾何補正). Around each place SAMPLES × SAMPLES pixels are read,
 from the place out to its reach (the thing's size) each way (QGIS reads
@@ -25,6 +26,7 @@ from qgis.core import (
 )
 
 from .obs_images import image_layers
+from .raster_reader import reader
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 #: Pixels read across a place's surroundings, each way (the outer ones at its reach).
@@ -54,7 +56,7 @@ class _LayerGaps:
     """One layer's gap, read in any thread (one read at a time)."""
 
     def __init__(self, layer: QgsRasterLayer, context: QgsCoordinateTransformContext):
-        self.provider = layer.dataProvider().clone()
+        self.provider = reader(layer)
         self.crs = QgsCoordinateReferenceSystem(layer.crs())
         self.extent = QgsRectangle(layer.extent())
         self.to_layer = QgsCoordinateTransform(WGS84, self.crs, context)
@@ -154,6 +156,10 @@ class ImageGaps:
         going = set(layer_ids)
         self._images = {image_id: entry for image_id, entry in self._images.items()
                         if not going & {look[0] for look in entry[0]}}
+
+    def forget(self) -> None:
+        """Every image forgotten (the plugin unloads: the readers and their files let go of)."""
+        self._images = {}
 
     def __call__(self, image_id: str, places: Sequence[tuple]) -> Optional[list[bool]]:
         entry = self._images.get(image_id)
