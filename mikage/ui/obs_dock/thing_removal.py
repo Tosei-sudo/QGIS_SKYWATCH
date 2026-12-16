@@ -16,7 +16,7 @@ from qgis.PyQt.QtWidgets import QMessageBox, QPushButton
 
 from ...core import time_display
 from ...core.obs.api import Observation, thing_removal_question, thing_removal_summary
-from ..docks import CANCEL, ask_no
+from ..docks import CANCEL, ask_no, push_message
 
 TITLE = "対象物ごと削除"
 #: The tip of every 「対象物ごと削除…」.
@@ -122,7 +122,7 @@ class ThingRemovalPart:
 
             button.clicked.connect(undo)
             widget.layout().addWidget(button)
-        bar.pushWidget(widget, Qgis.MessageLevel.Info, 0 if kept else 8)
+        push_message(bar, widget, Qgis.MessageLevel.Info, 0 if kept else 8)
         self._thing_removal_widget = widget
 
     # ---- 復元 of one of them --------------------------------------------------------------------

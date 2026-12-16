@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import shutil
 import ssl
 import sys
 import time
@@ -132,7 +131,9 @@ def _move(path: str, folder: str) -> str:
     while os.path.exists(to) or os.path.exists(result_path(to)):
         n += 1
         to = os.path.join(folder, f"{stem}-{n}{ext}")
-    shutil.move(path, to)
+    # A rename (the folder is beside it): a file another program still holds is refused on Windows, and left where
+    # it is (shutil.move copied it first, then could not delete it: a copy more in done/ every run).
+    os.rename(path, to)
     return to
 
 
@@ -203,7 +204,13 @@ def run(args: argparse.Namespace, folder: str) -> int:
                     log.info(f"失敗: {os.path.basename(path)} は受け口に残し、次の回にもう一度")
                     _write_beside(path, result)
                     break
-                to = _move(path, os.path.join(args.inbox, ERROR_FOLDER if result.problems else DONE_FOLDER))
+                try:
+                    to = _move(path, os.path.join(args.inbox, ERROR_FOLDER if result.problems else DONE_FOLDER))
+                except OSError as error:
+                    # In use by another program (Windows): taken again at the next run (unchanged then) and moved.
+                    log.info(f"注意: {os.path.basename(path)} は移せない（{error.strerror or error}）。受け口に残し、次の回にもう一度")
+                    _write_beside(path, result)
+                    continue
                 _write_beside(to, result)
     finally:
         record.finish()

@@ -20,7 +20,7 @@ from ...qgis_io.catalog_io import (
     Cancelled, add_or_choose, close_layers, listed_record, located_again, open_joined, open_located, open_record,
     opened_images, record_of_layer,
 )
-from ..docks import plain_tip
+from ..docks import plain_tip, push_message
 from ..image_files_dialog import choose_image_files
 from .. import open_again_dialog
 from .common import TITLE
@@ -681,6 +681,6 @@ class OpeningPart:
         before = getattr(self, "unopened_message", None)
         if before is not None and any(w is before for w in bar.items()):
             bar.popWidget(before)
-        bar.pushWidget(widget, Qgis.MessageLevel.Warning, 0)
+        push_message(bar, widget, Qgis.MessageLevel.Warning, 0)
         #: The last such message (for scripts and tests).
         self.unopened_message = widget

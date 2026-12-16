@@ -33,7 +33,7 @@ from ..qgis_io import map_tools
 from ..qgis_io import sar_sim_io as io
 from ..qgis_io.context import PluginContext
 from ..qgis_io.geometry import from_wgs84, to_wgs84
-from ..qgis_io.tasks import run_task
+from ..qgis_io.tasks import Cancelled, run_task
 from .docks import PluginDock, ask_no
 from .fold import Fold
 from .last_inputs import InputMemory
@@ -440,7 +440,10 @@ class SarSimDock(PluginDock):
         request = io.Request(box, self.look(), o, self.on_server.isChecked() and self.on_server.isEnabled(), self.look_from)
 
         def work(task):
-            return io.compute(self.context, request, task, self._say_later)
+            try:
+                return io.compute(self.context, request, task, self._say_later)
+            except ss.Cancelled:
+                raise Cancelled() from None  # 中止: no error (the simulation's own stop, the tasks' Cancelled)
 
         def done(outcome: io.Outcome) -> None:
             self.task = None
@@ -454,7 +457,7 @@ class SarSimDock(PluginDock):
         def failed(message: str) -> None:
             self.task = None
             self.ticker.stop()
-            self.say(_tr("計算できなかった: {m}").format(m=message))
+            self.say(_tr("中止した") if message == "取消" else _tr("計算できなかった: {m}").format(m=message))
             self._update_buttons()
 
         self.say(_tr("計算中…"))

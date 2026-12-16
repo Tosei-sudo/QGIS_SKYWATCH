@@ -41,6 +41,7 @@ from .qgis_io.stall_watch import StallWatch
 from .ui import first_setup
 from .ui.audit_status import AuditKeeper
 from .ui.dock_layouts import float_docks
+from .ui.docks import take_off_messages
 from .ui.offline_status import OfflineController
 from .ui.ports import PluginEvents, Ports
 from .ui.feature_use import FeatureUseKeeper, plugin_menu
@@ -769,6 +770,8 @@ class MikagePlugin:
         self._features_started = False
         for feature in features:
             feature.unload()
+        # Its messages left on the bar (their buttons would call into it after a reload).
+        take_off_messages()
         for action in self._menu_top:
             self.iface.removePluginMenu(menu_name(), action)
         if self._menu_separator is not None:

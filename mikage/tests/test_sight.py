@@ -26,6 +26,20 @@ ACROSS = iss(sar=True, swath=12, length=10, scenesPerPass=1)
 SWING = replace(ACROSS, maxSquint=30)
 
 
+def test_an_obstacle_against_the_opening_of_a_point_in_it():
+    """
+    The point in the opening (奥行き 0) and the obstacle against it (距離 0, as ticked with the boxes at 0): higher than
+    the point it hides the whole sky, lower it hides nothing (it divided by zero; sequence audit 2026-12-16).
+    """
+    hidden = SightBox(0, 4, 0, 4, 0, 1, 0, 3)
+    assert elevation_range(hidden, 0) is None and window_profile(hidden) == []
+    assert not sees(hidden, 0, 45)
+    low = SightBox(0, 4, 0, 4, 0, 1, 0, 0.5)
+    open_ = SightBox(0, 4, 0, 4, 0, 1)
+    assert elevation_range(low, 0) == elevation_range(open_, 0) == (0.0, 90.0)
+    assert window_profile(low) == window_profile(open_)
+
+
 def test_the_window_along_an_azimuth():
     # Under the eaves (5 m) 3 m deep, the next building 8 m on and 10 m high: from 42° (over it) to 59° (under the eaves).
     low, high = elevation_range(EAVES, 90)

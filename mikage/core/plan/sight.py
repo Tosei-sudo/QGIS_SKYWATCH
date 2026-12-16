@@ -122,7 +122,12 @@ def elevation_range(box: SightBox, azimuth: float) -> Optional[tuple[float, floa
     elif not (box.bottom <= box.height <= box.top and abs(box.offset) <= box.width / 2 + 1e-9):
         return None
     if box.blocked:
-        low = max(low, (box.block_height - box.height) / ((depth + max(0.0, box.block_distance)) / c))
+        run = (depth + max(0.0, box.block_distance)) / c
+        if run > 0:
+            low = max(low, (box.block_height - box.height) / run)
+        elif box.block_height > box.height:
+            # The point right in the opening with the obstacle against it, higher than the point: nothing is seen.
+            return None
     if high <= 0 or high < low:
         return None
     return math.atan(low) * DEG, 90.0 if math.isinf(high) else math.atan(high) * DEG

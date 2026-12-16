@@ -46,6 +46,7 @@ from ..core.enhance.api import (
 )
 from ..qgis_io import enhance_renderer as er
 from ..qgis_io.obs_images import observed_image
+from ..qgis_io.raster_reader import reader
 from ..qgis_io.tasks import run_task
 from .elided_combo import ElidedCombo
 
@@ -512,7 +513,7 @@ class ColorizeBox(QgsCollapsibleGroupBoxBasic):
     def _read_histogram(self, layer: QgsRasterLayer, then: Callable):
         r = er.enhance_renderer(layer)
         settings = r.settings if r else er.default_settings(layer)
-        provider = layer.dataProvider().clone()
+        provider = reader(layer)
         layer_id = layer.id()
 
         def done(hist):
