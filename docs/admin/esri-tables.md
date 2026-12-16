@@ -99,6 +99,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_IMAGE_JOIN`](#tbl_image_join結合画像) | なし | 書き込み | 1 枚の画像として記録する分割シーンの組（結合画像。2026-12-09 に追加） | `imageJoins` |
 | [`TBL_USERS`](#tbl_users利用者) | なし | 書き込み | 一人ひとりの行: 主たるチーム・記録者名（2026-12-09 に追加） | `users` |
 | [`TBL_IMAGE_JOIN_RULE`](#tbl_image_join_rule結合ルール) | なし | 書き込み | 分割されたシーンを自動で結合画像にまとめるルール（2026-12-09 に追加） | `imageJoinRules` |
+| [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) | なし | 書き込み | 統合データ分析のダッシュボード: パネルの並びと問い・見せ方（2026-12-17 に追加） | `dashboards` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -208,6 +209,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_JOIN` | `IMAGE_ID` | シーンの結合画像を引く（画像カタログの検索・画像を開くたび） |
 | `TBL_USERS` | `USER_NAME` | 本人の行（起動のとき・主たるチームや記録者名を選んだとき） |
 | `TBL_IMAGE_JOIN_RULE` | `RULE_NAME` | ルールを名前で引く |
+| `TBL_DASHBOARD` | `DASHBOARD_ID` | ダッシュボードを開く・保存する（共有のリンクを開くたび） |
+| `TBL_DASHBOARD` | `OWNER_USER` | 自分のダッシュボードの一覧 |
 
 ほかに:
 
@@ -1308,9 +1311,23 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SORT_ORDER` | 順番 | `Integer` | 当てる順（小さいほど先）。1 つのシーンは先に当てたルールでまとまる | `order` |
 | `NOTE` | メモ | `String(1000)` | ルールの説明 | `note` |
 
+### `TBL_DASHBOARD`（ダッシュボード）
+
+統合データ分析（ブラウザ）の[ダッシュボード](../features/analysis.md#ダッシュボード)（2026-12-17 に追加。tsudo「チャートとか、地図とかを保存して、組み合わせて、ArcGIS ダッシュボードみたいに1画面で可視化」「配置や構成はSDEに保存」）。1 ダッシュボード 1 行。パネルの並びと、それぞれの問い（SQL・SPARQL）・見せ方（表・グラフ・地図・数値・文字）・式（JavaScript）を `LAYOUT` に JSON で置く。結果の行は置かない（開いた人が自分のサインインで読み直す）。書くのは MIKAGE だけで（ページは MIKAGE に頼む。統合データ分析は ArcGIS へ `query` しか送らない）、変えられるのは作成者だけ（ほかの人は「複製」で自分のものにする）。保存のたびに `REVISION` を 1 つ上げ、開いたあとにほかの画面で保存されていれば上書きしない（E301）。`dashboards`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、ダッシュボードの画面に理由を出す。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `DASHBOARD_ID` | ダッシュボードID | `String(64)` | `DB-` と 8 文字（MIKAGE が決める。共有のリンク `http://127.0.0.1:<analysisPort>/dashboard/<ID>` に入る）。**必須** | `id` |
+| `TITLE` | 題名 | `String(255)` | 一覧と画面の上に出す名前。**必須** | `title` |
+| `DESCRIPTION` | 説明 | `String(1000)` | 一覧に出す説明 | `description` |
+| `LAYOUT` | 構成 | `String(100000)` | パネルの並び・問い・見せ方・式・共通の条件の既定の値・自動更新の JSON（`{"format": "mikage-dashboard", "version": 1, …}`）。長さを超える構成は保存しない（理由を出す）。**必須** | `layout` |
+| `OWNER_USER` | 作成者 | `String(255)` | 作った人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ。大文字・小文字は区別しない）。この人だけが変更・削除できる。**必須** | `owner` |
+| `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
+| `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1406,6 +1423,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "imageJoins": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/53",                    // TBL_IMAGE_JOIN
   "users": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54",                         // TBL_USERS
   "imageJoinRules": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/55",                // TBL_IMAGE_JOIN_RULE
+  "dashboards": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/56",                    // TBL_DASHBOARD
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY

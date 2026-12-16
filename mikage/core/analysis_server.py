@@ -22,11 +22,21 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   cards, thumbnails, saved conditions and commands (core/feed.py: MIKAGE
   searches and opens; the page sends keys of what MIKAGE found, never a path
   or a URL). Its POSTs, like every POST here, only from the page itself (Origin).
+* ダッシュボード (2026-12-17): `mikage/dashboards/…` lists, reads and saves the
+  page's dashboards in the settings' `dashboards` table (core/dashboards.py:
+  MIKAGE writes that table only, and only its user's own rows). A dashboard's
+  link `/dashboard/<ID>` (the one address without the word, so that it is the
+  same on every PC: the port is the settings' `analysisPort`) answers nothing
+  but a move to this server's page on that dashboard, and only to the
+  browser's own navigation (Sec-Fetch-Dest document): never to another page's
+  fetch, image or frame. Its Host may be `localhost` too.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem, timeZone); `/<token>/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
-  `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed.
+  `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
+  `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
+  `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
 (qgis_io/analysis_web.py). `python3 -m mikage.core.analysis_server --page …
@@ -64,6 +74,10 @@ _STYLE_KEYS = {"url", "tiles", "sprite", "glyphs"}
 MAX_LEARNED = 500
 #: 新着画像's addresses (core/feed.py).
 FEED = "/mikage/feed"
+#: ダッシュボード's addresses (core/dashboards.py).
+DASHBOARDS = "/mikage/dashboards"
+#: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
+SHARE = re.compile(r"^/dashboard/([A-Za-z0-9_-]{1,64})/?$")
 
 
 def clean_url(url: str) -> str:
@@ -231,11 +245,13 @@ class AnalysisServer:
     timeZone: 時刻の表示 `jst` or `utc`, core/time_display.py). `ask(url,
     params)`: the server's JSON of a read (raises with the reason when there
     is none: error_value). `feed`: 新着画像's addresses (core/feed.Feed), none without.
+    `dashboards`: ダッシュボード's (core/dashboards.Dashboards), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
-                 fetch: Optional[Callable[[str], bytes]] = None, feed: Any = None):
+                 fetch: Optional[Callable[[str], bytes]] = None, feed: Any = None, dashboards: Any = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
+        self.dashboards = dashboards
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -352,7 +368,32 @@ class _Handler(BaseHTTPRequestHandler):
 
     # ---- the addresses --------------------------------------------------------------------------------
 
+    def _share(self) -> bool:
+        """
+        A dashboard's link (`/dashboard/<ID>`, no word): a move to the page on
+        that dashboard (its `?name=value` too). True when it was one (answered).
+        """
+        split = urlsplit(self.path)
+        m = SHARE.match(split.path)
+        if m is None:
+            return False
+        owner = self.server.owner
+        if self.headers.get("Host", "") not in (f"127.0.0.1:{owner.port}", f"localhost:{owner.port}"):
+            self._fail(403, "この PC の 127.0.0.1 からのみ接続可能")
+            return True
+        # Only the browser's own navigation (a link clicked, an address typed, another program): never another
+        # page's fetch, image, script or frame (they could not read the page, but need not reach it either).
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if dest is not None and dest != "document":
+            self._fail(403, "ほかのページからは使用不可")
+            return True
+        target = f"http://127.0.0.1:{owner.port}/{owner.token}/#dashboard/{m.group(1)}" + (f"?{split.query}" if split.query else "")
+        self._send(302, b"", "text/plain", {"Location": target})
+        return True
+
     def do_GET(self) -> None:  # noqa: N802 (the base class's name)
+        if self._share():
+            return
         where = self._where()
         if where is None:
             return
@@ -367,8 +408,22 @@ class _Handler(BaseHTTPRequestHandler):
             self._base()
         elif where.startswith(FEED + "/"):
             self._feed("GET", where[len(FEED):], None)
+        elif where.startswith(DASHBOARDS + "/"):
+            self._dashboards("GET", where[len(DASHBOARDS):], None)
         else:
             self._fail(404, "ない")
+
+    def _dashboards(self, method: str, path: str, body: Any) -> None:
+        """ダッシュボード's address (core/dashboards.Dashboards.handle): its JSON."""
+        dashboards = self.server.owner.dashboards
+        if dashboards is None:
+            return self._fail(404, "この MIKAGE はダッシュボードを扱わない")
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            status, value = dashboards.handle(method, path, query, body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._json(500, error_value(error))
+        self._json(status, value)
 
     def _feed(self, method: str, path: str, body: Any) -> None:
         """新着画像's address (core/feed.Feed.handle): its JSON, or a thumbnail's bytes."""
@@ -416,7 +471,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使用不可")
-        if where != "/mikage/esri" and not where.startswith(FEED + "/"):
+        if where != "/mikage/esri" and not where.startswith((FEED + "/", DASHBOARDS + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -424,11 +479,13 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where.startswith(FEED + "/"):
+        if where.startswith((FEED + "/", DASHBOARDS + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 return self._fail(400, "要求は読み込み不可（JSON で送る）")
+            if where.startswith(DASHBOARDS + "/"):
+                return self._dashboards("POST", where[len(DASHBOARDS):], body)
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -497,11 +554,13 @@ def main(argv: Optional[list] = None) -> None:
 
     from tempfile import gettempdir
 
+    from .dashboards import Dashboards, PlainDashboardEnv
     from .feed import Feed, FeedStore, PlainEnv
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
     feed = Feed(PlainEnv(settings, _ask_directly, _fetch_directly), store)
-    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed)
+    dashboards = Dashboards(PlainDashboardEnv(settings, _ask_directly))
+    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed, dashboards)
     print(server.url, flush=True)
     try:
         while True:

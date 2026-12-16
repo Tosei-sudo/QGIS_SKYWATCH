@@ -2324,7 +2324,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>右上の <span class="ui">このツールについて</span> で、ページの版と、中に入っている部品のライセンスが見られます</li>
 </ul>
 
-<h3 id="data-analysis-views">画面の切り替え（ネットワーク図・SQL・SPARQL・地図・新着画像）</h3>
+<h3 id="data-analysis-views">画面の切り替え（ネットワーク図・SQL・SPARQL・地図・新着画像・ダッシュボード）</h3>
 <table>
 <tr><th>画面</th><th>できること</th></tr>
 <tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
@@ -2332,6 +2332,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">SPARQL</span></td><td>記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</td></tr>
 <tr><td><span class="ui">地図</span></td><td>結果を点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子で描き、レイヤーを重ねます。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます。背景地図は設定ファイルの背景地図から選びます</td></tr>
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
+<tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）</td></tr>
 </table>
 
 <h3 id="data-analysis-spatial">場所と時期の偏りを調べる（空間・時空間の分析）</h3>
@@ -2369,6 +2370,29 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 
 <h3 id="data-analysis-notes">分析ノートで繰り返す</h3>
 <p>結果の上の <span class="ui">ノートに追加</span> で、問い（SQL・SPARQL）と見せ方（グラフ・地図・分析の条件）を順にためていき、左の <span class="ui">分析ノート</span> からファイル（.json）に保存します。ノートを開いて項目を選ぶと、同じ問いと分析をそのときのデータでやり直します。ノートにデータは入らないので、同じ分析をする人に渡せます。</p>
+
+<h3 id="data-analysis-dashboard">ダッシュボードで並べて見る</h3>
+<p>上の <span class="ui">ダッシュボード</span> で、表・グラフ・地図・数値・文字のパネルを 1 画面に並べます。並べ方は設定ファイルの <code>dashboards</code> の表に保存され、リンクを送ればほかの人も同じ画面を開けます。パネルに入っているのは問い（SQL・SPARQL）と見せ方だけで、開くたびに、開いた人のサインインでそのときのデータを読み直します。</p>
+<p class="pic"><img src="images/ana-04-dashboard.png" alt="ダッシュボードの画面。上に 共通の条件 の欄、下に 件数の数値・種類ごとの棒グラフ・地図・表のパネルが並んでいる"></p>
+<ul>
+<li>作る: SQL・SPARQL の結果の上の <span class="ui">ダッシュボードに追加</span> か、左の分析ノートの項目の <span class="ui">ダッシュボードに追加</span> で、その問いと見せ方をパネルにします。ダッシュボードの画面の <span class="ui">新しいダッシュボード</span> から始めて、<span class="ui">パネルを追加</span> で数値や文字のパネルを足すこともできます。最後に <span class="ui">保存</span></li>
+<li>並べ方: <span class="ui">編集</span> の間は、パネルの題を持って動かし、右下の角で大きさを変えます（横 12 マスの升目にそろいます）。パネルの <span class="ui">⋯</span> の <span class="ui">編集…</span> で題・問い・見せ方・式を、<span class="ui">SQL で開いて編集</span> で SQL の画面の結果とグラフを見ながら直し、<span class="ui">パネルに反映</span> で戻ります</li>
+<li>共通の条件: 問いに <code>:種類</code> のような名前を書くと、上に入れる欄が出て、同じ名前を使うパネルがまとめて変わります。空のときは空の文字（<code>''</code>）が入るので、<code>(:種類 = '' OR KIND = :種類)</code> と書けば「空ならすべて」になります</li>
+<li>押して絞り込み: パネルの編集で <span class="ui">押して絞り込み</span> に列と名前を決めると、グラフの棒・表の行・地図の点を押したとき、その値が共通の条件に入ります。もう一度押すと外れます</li>
+<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます</li>
+<li>見せる相手: 作った人だけが変更できます。<span class="ui">設定…</span> の <span class="ui">全員の一覧に表示</span> にチェックすると、ほかの人の <span class="ui">全員の</span> の一覧に出ます。ほかの人のダッシュボードを直したいときは <span class="ui">複製</span> で自分のものにします</li>
+</ul>
+<h4>リンクで共有する</h4>
+<p><span class="ui">リンクをコピー</span> で <code>http://127.0.0.1:47632/dashboard/DB-…</code> のようなリンクができます。メールやチャットで送ると、受け取った人の PC のミカゲがそのダッシュボードを開きます（ミカゲを起動していることが条件です。ほかの PC のミカゲにつなぐのではありません）。そのときの共通の条件も <code>?種類=…</code> としてリンクに入ります。リンクには合言葉もデータも入らないので、送っても困るものはありません。</p>
+<h4>式で色と値を変える</h4>
+<p>パネルの編集の <span class="ui">式</span> に JavaScript で書くと、値の変更（<code>transform(rows)</code>）や、色・文字の調整（<code>style(x)</code>）ができます。<span class="ui">手本を入れる</span> で、そのパネルの種類の例が入ります。</p>
+<p class="pic"><img src="images/ana-05-script.png" alt="パネルの編集の画面。式 の欄に、件数が 10 を超えたら赤く「いつもより多い」と出す style の式が書かれている"></p>
+<ul>
+<li><code>transform(rows)</code>: 読んだ行を受け取り、行の配列を返します（列の足し引き、単位の換算、並べ替えなど）</li>
+<li><code>style(x)</code>: 数値は <code>{text, sub, color, background}</code>、表の行は <code>{color, background, cells}</code>、グラフの棒や点は <code>{color, label}</code>、地図の点は <code>{color, size, label, opacity}</code> を返します。使える道具は <code>num</code>・<code>date</code>・<code>scale</code>・<code>palette</code> です</li>
+<li>式は閉じた箱の中で動き、通信・ページの中身・ブラウザの保存領域には触れません。3 秒で終わらないと止めます。間違いがあると、パネルに「式の実行に失敗（2 行目）」のように行が出ます</li>
+</ul>
+<p>ダッシュボードを使うには、管理者が設定ファイルに <code>dashboards</code>（表の場所）を書きます。ミカゲは起動のときにページの窓口を開くので、統合データ分析をメニューから開く前でもリンクが使えます。ページをファイルとして開いたときは、ダッシュボードを見るだけで、保存はできません。</p>
 <h2 id="keys">キーボードショートカット</h2>
 <p>どれも QGIS の <span class="ui">設定 ▸ キーボードショートカット…</span> に名前付きで並んでいて（「観測記録」などで検索）、そこで変えられます。</p>
 <h3 id="keys-global">どこにいても効くキー</h3>

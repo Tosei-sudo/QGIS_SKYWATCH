@@ -4,12 +4,17 @@
 """
 from __future__ import annotations
 
+import logging
+import os
+
 from qgis.core import QgsProject, QgsVectorLayer
 
 from ..processing_provider.pansharpen_algorithm import default_inputs
 from ..ui.analysis_dock import AnalysisDock
 from ..ui.gp_dialog import RemoteProcessingDialog
 from .base import DockSpec, Feature, close, tr
+
+log = logging.getLogger(__name__)
 
 #: The vector algorithms of the menu: (icon, algorithm, entry).
 VECTOR_ALGORITHMS = (("geodesic_buffer", "mikage:geodesic_buffer", "測地線バッファ…"),
@@ -34,6 +39,11 @@ class Analysis(Feature):
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
         # The page opened on one of its screens (新着画像 of features/images.py).
         host.ports.analysis_web = lambda: self
+
+    def connect(self) -> None:
+        # ダッシュボード: the server starts with a settings file that has `dashboards` (its shared links open at once).
+        self.context.configChanged.connect(self._start_for_dashboards)
+        self._start_for_dashboards()
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -126,6 +136,27 @@ class Analysis(Feature):
         """The page in the default browser, served by MIKAGE on this PC (its settings file and sign-in)."""
         self.open_page()
 
+    def _web(self):
+        from ..qgis_io.analysis_web import AnalysisWeb
+
+        host = self.host
+        if host.analysis_web is None:
+            # 新着画像's addresses (core/feed.py), given by features/images.py.
+            host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)())
+        return host.analysis_web
+
+    def _start_for_dashboards(self) -> None:
+        """With `dashboards` in the settings file: the server now (a shared link opens without opening the page first)."""
+        from ..qgis_io import analysis_web
+
+        config = self.context.config
+        if not analysis_web.AUTOSTART or config is None or config.dashboards is None or not os.path.isfile(analysis_web.PAGE):
+            return
+        try:
+            self._web().start()
+        except OSError as error:
+            log.warning("統合データ分析のサーバーの起動に失敗: %s", error)
+
     def open_page(self, view: str = "") -> bool:
         """
         The page in the default browser on one of its screens (`view`: its
@@ -133,14 +164,8 @@ class Analysis(Feature):
         """
         from qgis.core import Qgis
 
-        from ..qgis_io.analysis_web import AnalysisWeb
-
-        host = self.host
-        if host.analysis_web is None:
-            # 新着画像's addresses (core/feed.py), given by features/images.py.
-            host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)())
         try:
-            host.analysis_web.open(view)
+            self._web().open(view)
         except OSError as error:
             title = tr("新着画像") if view == "feed" else tr("統合データ分析")
             self.iface.messageBar().pushMessage(title, tr("読み込みに失敗: {0}").format(error), Qgis.MessageLevel.Warning, 8)
@@ -148,6 +173,10 @@ class Analysis(Feature):
         return True
 
     def unload(self) -> None:
+        try:
+            self.context.configChanged.disconnect(self._start_for_dashboards)
+        except (TypeError, RuntimeError):
+            pass
         if self.host.analysis_web is not None:
             self.host.analysis_web.stop()
             self.host.analysis_web = None

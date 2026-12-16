@@ -196,3 +196,53 @@ def test_the_analysis_page_reads_through_mikage(plugin, monkeypatch):
     # Opened again: the same server.
     p.open_analysis_web()
     assert opened[1] == url
+
+
+def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(plugin, monkeypatch):
+    """ダッシュボード: with `dashboards` in the settings file the server starts at once (on analysisPort, else a free port), so a
+    shared link opens without opening the page first; the page's saves are written by MIKAGE (off QGIS's main thread)."""
+    import http.client
+    import json
+
+    from mikage.qgis_io import analysis_web
+
+    p, _, base = plugin
+    assert p.analysis_web is None or p.analysis_web.server is None
+    monkeypatch.setattr(analysis_web, "AUTOSTART", True)
+    p.context.configChanged.emit()
+    server = p.analysis_web.server
+    assert server is not None and p.context.config.dashboards.url.startswith(base)
+    answers = {}
+
+    def ask(method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", server.port, timeout=30)
+        h = {"Host": f"127.0.0.1:{server.port}", **(headers or {})}
+        if body is not None:
+            h["Content-Type"] = "application/json"
+        c.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=h)
+        r = c.getresponse()
+        out = r.status, r.getheader("Location"), r.read()
+        c.close()
+        return out
+
+    layout = {"format": "mikage-dashboard", "version": 1, "panels": []}
+
+    def work():
+        saved = ask("POST", f"/{server.token}/mikage/dashboards/save", {"title": "観測の様子", "layout": layout})
+        answers["saved"] = json.loads(saved[2])
+        answers["list"] = json.loads(ask("GET", f"/{server.token}/mikage/dashboards/list")[2])
+        answers["link"] = ask("GET", f"/dashboard/{answers['saved']['item']['id']}")
+
+    threading.Thread(target=work, daemon=True).start()
+    assert wait_for(lambda: len(answers) == 3, 30000), answers
+    item = answers["saved"]["item"]
+    assert item["id"].startswith("DB-") and item["revision"] == 1 and item["mine"]
+    assert [x["title"] for x in answers["list"]["items"]] == ["観測の様子"]
+    assert answers["link"][0] == 302 and answers["link"][1] == f"{server.url}#dashboard/{item['id']}"
+    # Opening the page uses the same server.
+    from qgis.PyQt.QtGui import QDesktopServices
+
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    p.open_analysis_web()
+    assert opened == [server.url]
