@@ -706,8 +706,8 @@ def test_put_beside_by_someone_else_meanwhile(tmp_path, no_cache, monkeypatch):
     assert layer.isValid() and not layer.dataProvider().hasPyramids()
     build = overviews_io._build_in_temp
 
-    def theirs_first(src, work, *args):
-        built = build(src, work, *args)
+    def theirs_first(src, work, *args, **kw):
+        built = build(src, work, *args, **kw)
         with open(built, "rb") as f, open(path + ".ovr", "wb") as out:
             out.write(f.read())
         return built

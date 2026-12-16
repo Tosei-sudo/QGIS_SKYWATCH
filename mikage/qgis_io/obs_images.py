@@ -140,7 +140,9 @@ def _original(path: str) -> str:
     from .local_copy_io import original_of
     from .overview_repair import local_original
 
-    return original_of(path) or local_original(path) or path
+    # (A pyramid built on this PC for a copy: its VRT reads the copy, known by the image on the share.)
+    built_for = local_original(path)
+    return original_of(path) or (original_of(built_for) if built_for else None) or built_for or path
 
 
 def file_name(layer: QgsMapLayer) -> str:

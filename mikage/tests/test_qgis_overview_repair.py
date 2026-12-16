@@ -7,6 +7,8 @@ again where it can be.
 import os
 import shutil
 import subprocess
+import sys
+import time
 
 import numpy as np
 import pytest
@@ -19,6 +21,7 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import QgsProject, QgsProviderRegistry, QgsRasterLayer  # noqa: E402
 
+from mikage.core.local_copy import REPLACE_WAITS  # noqa: E402
 from mikage.core.overviews import OverviewOptions  # noqa: E402
 from mikage.qgis_io import overview_check, overviews_io  # noqa: E402
 from mikage.qgis_io.image_gaps import ImageGaps  # noqa: E402
@@ -422,6 +425,8 @@ def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fr
         return real(src, dst)
 
     monkeypatch.setattr(overviews_io.os, "replace", refuse)
+    # (Refused for good: not tried again for 10 s.)
+    monkeypatch.setattr(overviews_io, "REPLACE_WAITS", ())
     layer = add(path)
     bar = Bar()
     options = opts(tmp_path)
@@ -438,7 +443,7 @@ def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fr
         refusing[0] = False
         built = []
         build = overviews_io._build_in_temp
-        monkeypatch.setattr(overviews_io, "_build_in_temp", lambda *a: built.append(1) or build(*a))
+        monkeypatch.setattr(overviews_io, "_build_in_temp", lambda *a, **k: built.append(1) or build(*a, **k))
         repair.forget()
         fresh.clear()
         ended.clear()
@@ -461,8 +466,8 @@ def test_replaced_by_someone_else_meanwhile(tmp_path, fresh, no_cache, monkeypat
     theirs = ovr(str(tmp_path / "other" / "same.tif"))
     built_aside = overviews_io._build_in_temp
 
-    def theirs_first(src, work, *args):
-        out = built_aside(src, work, *args)
+    def theirs_first(src, work, *args, **kw):
+        out = built_aside(src, work, *args, **kw)
         shutil.copyfile(theirs, path + ".ovr.tmp")
         os.replace(path + ".ovr.tmp", path + ".ovr")
         return out
@@ -557,3 +562,66 @@ def test_share_beside_replaces_a_broken_one_on_the_share(tmp_path, monkeypatch, 
     assert wait_for(lambda: fresh, 30000) and repair.broken(original)
     assert overviews_io.share_beside(copy, OverviewOptions())
     assert overview_check.check(original).ok
+
+
+@pytest.fixture
+def held(monkeypatch):
+    """Windows' rule for the files open in this process or those it started (tests/windows_files.py)."""
+    from mikage.tests.windows_files import Held, available
+
+    if not available():
+        pytest.skip("/proc がない")
+    return Held().install(monkeypatch)
+
+
+@pytest.mark.parametrize("kind", ["cut", "nodata"])
+def test_replaced_where_it_is_though_this_qgis_read_it(tmp_path, fresh, no_cache, held, kind):
+    """
+    tsudo 2026-12-16 (「QGIS 自身が握ってる」): building it again opened the image
+    (and so its broken .ovr) and kept it open until the new one was put in its
+    place, which Windows refused: 「置き換え不可（[WinError 32]…）」, built on this
+    PC every time (「ほかの PC で開いていて」), the broken one never replaced.
+    """
+    path = broken(tmp_path, kind)
+    layer = add(path)
+    ended = []
+    overviews_io.queue.finished = lambda outcome, error: ended.append(outcome)
+    try:
+        overviews_io.layers_added([layer], Bar())
+        assert wait_for(lambda: len(fresh) >= 2, 120000), held.report()
+    finally:
+        overviews_io.queue.finished = None
+    # (A new pyramid asked for too, as for any image added: it found the one there.)
+    assert [o.kind for o in ended] == [overviews_io.HAS_OVERVIEWS, overviews_io.BUILT] and fresh[1][1].verdict.ok
+    assert not reads_local(layer) and not without_pyramid(layer) and drawn(layer) > 3000
+    assert overview_check.check(path).ok
+    assert held.refused == [], held.report()
+
+
+def test_a_rename_refused_for_a_while_is_tried_again(tmp_path, monkeypatch):
+    """Windows: an antivirus reads the .ovr just written for a while, and refused the rename (a failure before)."""
+    path = image(tmp_path / "img.tif")
+    real, refusals, waits = os.replace, [3], []
+
+    def refuse(src, dst):
+        if str(dst).endswith(".ovr") and refusals[0] > 0:
+            refusals[0] -= 1
+            error = PermissionError(13, "プロセスはファイルにアクセスできません。別のプロセスが使用中です。", str(src))
+            error.winerror = 32
+            raise error
+        return real(src, dst)
+
+    sleep = time.sleep
+
+    def waited(seconds):
+        # (The pauses between the tries only: gdaladdo's process is waited for with pauses too.)
+        if sys._getframe(1).f_code.co_name == "replace_retrying":
+            waits.append(seconds)
+        else:
+            sleep(seconds)
+
+    monkeypatch.setattr(os, "replace", refuse)
+    monkeypatch.setattr(time, "sleep", waited)
+    outcome = overviews_io.build_external(path, OverviewOptions(min_size=256))
+    assert outcome.kind == overviews_io.BUILT and refusals == [0] and waits == list(REPLACE_WAITS[:3])
+    assert overview_check.check(path).ok and not [n for n in os.listdir(tmp_path) if n.endswith(".part")]

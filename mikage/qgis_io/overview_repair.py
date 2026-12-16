@@ -98,6 +98,13 @@ def _key(path: str) -> str:
     return os.path.normcase(os.path.abspath(path))
 
 
+def _image_of(path: str) -> str:
+    """The image a layer is known by: the one on the share for a copy on this PC (localCopy), else the file itself."""
+    from .local_copy_io import original_of
+
+    return original_of(path) or path
+
+
 def file_state(path: str) -> Optional[tuple]:
     """The image's file as it is now (size, time) and the .ovr beside it: what was found is kept for this."""
     try:
@@ -530,8 +537,17 @@ class PyramidRepair(QObject):
 
     # ---- the checks ------------------------------------------------------------------------------
 
+    def checking(self) -> Optional[str]:
+        """The image being checked now (read by this QGIS: a copy of it is not deleted then)."""
+        return self._current
+
     def _next(self) -> None:
-        if self._task is not None or not self._waiting:
+        if self._task is not None:
+            return
+        while self._waiting and not os.path.exists(self._waiting[0][0]):
+            # Gone meanwhile (a copy on this PC deleted once no layer read it): nothing to check.
+            _log(f"{self._waiting.pop(0)[0]} はもうないため点検せず")
+        if not self._waiting:
             return
         path, options, _force = self._waiting.pop(0)
         self._current = path
@@ -695,6 +711,8 @@ class PyramidRepair(QObject):
         layers = [layer for layer in layers_of(path) if _key(reads_local(layer) or path) != _key(vrt)]
         if not layers:
             return []
+        # A copy on this PC's pyramid (localCopy): the layer is still known by the image on the share.
+        image = _image_of(path)
         # (An older one built here, read until now: removed once unused.)
         self._stale.update(v for v in (reads_local(layer) for layer in layers) if v)
         self.switching.emit([layer.id() for layer in layers])
@@ -702,7 +720,7 @@ class PyramidRepair(QObject):
         source = QgsProviderRegistry.instance().encodeUri("gdal", {"path": vrt})
         for layer in layers:
             if _point(layer, source):
-                layer.setCustomProperty(ORIGINAL, path)
+                layer.setCustomProperty(ORIGINAL, image)
                 layer.setCustomProperty(PROPERTY, found.verdict.reason)
                 # Its statistics are read from the new pyramid now: QGIS's own stretch.
                 if not stretch_again(layer):
@@ -734,7 +752,11 @@ class PyramidRepair(QObject):
             if vrt:
                 built_here.add(vrt)
                 if _point(layer, QgsProviderRegistry.instance().encodeUri("gdal", {"path": path})):
-                    layer.removeCustomProperty(ORIGINAL)
+                    # Back on the image itself; a copy on this PC's layer stays known by the image on the share.
+                    if _image_of(path) != path:
+                        layer.setCustomProperty(ORIGINAL, _image_of(path))
+                    else:
+                        layer.removeCustomProperty(ORIGINAL)
             else:
                 switch(layer, False)
             layer.removeCustomProperty(PROPERTY)
@@ -795,6 +817,10 @@ class PyramidRepair(QObject):
         found = self.found(path)
         if found is not None:
             found.rebuilding = False
+        if kind == overviews_io.GONE:
+            # A copy on this PC deleted meanwhile (no layer read it any more): nothing to build again, nothing to say.
+            self._rebuilt.discard(_key(path))
+            return
         if kind == overviews_io.LOCAL and outcome is not None and outcome.ovr:
             _remember(outcome.ovr, path)
             if found is None:
