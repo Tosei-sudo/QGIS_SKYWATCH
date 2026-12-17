@@ -3,7 +3,9 @@
 「SARのMLA画像が…場所はあってるんだけど角度がうまくフィットしてない」. A GeoTIFF
 with the pixel size and several tie points (GDAL keeps only the first: north
 up), and a north-up geotransform beside an RPC model turning the image
-(QGIS never uses the RPC), are placed as the file says.
+(QGIS never uses the RPC), are placed as the file says. Then (iQPS L1.1 MLA, 「まだ治ってなかった」): the pixel
+size and a tie point beside a turning transformation matrix (GDAL drops the
+matrix).
 """
 import io
 import math
@@ -115,6 +117,19 @@ def grid_ties(turn=TURN, point=False):
     return out
 
 
+def turning_matrix(turn=TURN):
+    """ModelTransformationTag of the test image turned `turn`° (raster corner (0, 0) at its top left)."""
+    a = math.radians(turn)
+    return (PIXEL * math.cos(a), PIXEL * math.sin(a), 0, X0, PIXEL * math.sin(a), -PIXEL * math.cos(a), 0, Y0,
+            0, 0, 0, 0, 0, 0, 0, 1)
+
+
+def matrix_tif(path, turn=TURN):
+    """The pixel size, one tie point (the image's centre, where it is) and a matrix turning the image: GDAL drops the matrix."""
+    centre = (W / 2, H / 2, 0.0, *where(W / 2, H / 2, turn), 0.0)
+    return write_geotiff(path, picture(), scale=(PIXEL, PIXEL, 0), ties=[centre], matrix=turning_matrix(turn))
+
+
 def turned_tif(path, **kw):
     """Like the images reported: the pixel size and a tie point grid of an image turned 30°."""
     return write_geotiff(path, picture(), scale=(PIXEL, PIXEL, 0), ties=grid_ties(), **kw)
@@ -168,6 +183,30 @@ def test_tie_points_that_agree_with_north_up_change_nothing():
     # Pixels as points: a tie point names a pixel's centre (GDAL's numbering: + 0.5).
     point = core.GeoTiffTags(scale=(PIXEL, PIXEL, 0), ties=tuple(grid_ties(point=True)))
     assert core.ignored_tie_points(point, gt, point=True)[0][:2] == (0.5, 0.5)
+
+
+def test_the_matrix_gdal_drops_beside_the_pixel_size_and_a_tie_point(tmp_path):
+    path = matrix_tif(tmp_path / "m.tif")
+    ds = gdal.Open(path)
+    # GDAL: the tie point and the pixel size, north up, around the right centre; the matrix dropped.
+    gt = ds.GetGeoTransform()
+    assert gt[2] == gt[4] == 0 and gt[1] == PIXEL and ds.GetGCPCount() == 0
+    tags = core.read_geotiff_tags(path)
+    assert tags.matrix == pytest.approx(turning_matrix()) and len(tags.ties) == 1
+    gcps = core.ignored_matrix(tags, gt, (W, H))
+    assert [g[:2] for g in gcps] == [(0, 0), (W, 0), (W, H), (0, H), (W / 2, H / 2)]
+    assert gcps[2][2:4] == pytest.approx(where(W, H)) and gcps[4][2:4] == pytest.approx(where(W / 2, H / 2))
+    assert core.ignored_matrix(tags, gt, (W, H), point=True)[0][:2] == (0.5, 0.5)
+    # A matrix agreeing with north up, a matrix without the pixel size (GDAL reads it), none: nothing.
+    north = core.GeoTiffTags(scale=(PIXEL, PIXEL, 0), ties=tags.ties[:1], matrix=turning_matrix(0))
+    assert core.ignored_matrix(north, (X0, PIXEL, 0, Y0, 0, -PIXEL), (W, H)) == []
+    assert core.ignored_matrix(core.GeoTiffTags(ties=tags.ties, matrix=tags.matrix), gt, (W, H)) == []
+    assert core.ignored_matrix(core.GeoTiffTags(scale=tags.scale, ties=tags.ties), gt, (W, H)) == []
+    assert core.ignored_matrix(core.GeoTiffTags(scale=tags.scale, ties=tags.ties, matrix=(0,) * 16), gt, (W, H)) == []
+    # Several tie points beside it: they place the image (GDAL drops both).
+    both = core.GeoTiffTags(scale=tags.scale, ties=tuple(grid_ties()), matrix=tags.matrix)
+    assert core.ignored_matrix(both, (X0, PIXEL, 0, Y0, 0, -PIXEL), (W, H)) == []
+    assert len(core.ignored_tie_points(both, (X0, PIXEL, 0, Y0, 0, -PIXEL))) == 9
 
 
 def test_turns_between_two_placings():
@@ -228,6 +267,36 @@ def test_an_image_with_dropped_tie_points_is_placed_by_them(tmp_path):
     assert placement_io.read_by(vrt) == path and placement_io.read_by(path) is None
 
 
+def test_an_image_whose_matrix_gdal_drops_is_placed_by_it(tmp_path):
+    path = matrix_tif(tmp_path / "QPS_MLA.tif")
+    layer = QgsRasterLayer(path, "QPS_MLA", "gdal")
+    bar_end = where(W - 20, 150)
+    assert value_at(layer, *bar_end) != 100  # as GDAL reads it: north up about the right centre
+
+    class Bar:
+        said = []
+
+        def pushInfo(self, title, text):
+            self.said.append((title, text))
+
+    assert placement_io.layers_added([layer], Bar(), folder=str(tmp_path / "placed")) == [layer]
+    assert Bar.said == [("画像の位置", "QPS_MLA をファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）")]
+    assert value_at(layer, *bar_end) == pytest.approx(100)
+    assert value_at(layer, *where(5, 50)) == pytest.approx(50)
+    assert value_at(layer, *where(W - 5, 50)) == pytest.approx(0)
+    assert layer.customProperty(placement_io.PLACED_HOW) == "matrix" and layer.renderer().alphaBand() == 2
+    assert placement_io.read_by(layer.source()) == path and file_name(layer) == "QPS_MLA.tif"
+    # The MIKAGE log says how the file says where it is (what to ask for when an image is still off).
+    told = placement_io.described(gdal.Open(path), path, placement_io.decide_path(path))
+    assert told == ("QPS_MLA.tif の位置情報: GDAL の読み = 北が上（画素 10 × 10）・画素の大きさ あり・基準点 1 点・変換行列 あり"
+                    "・RPC なし・GCP 0 点・AREA_OR_POINT=Area → ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）")
+    plain = write_geotiff(tmp_path / "plain.tif", picture(), scale=(PIXEL, PIXEL, 0), ties=grid_ties()[:1])
+    assert placement_io.described(gdal.Open(plain), plain, None).endswith("基準点 1 点・変換行列 なし・RPC なし・GCP 0 点"
+                                                                           "・AREA_OR_POINT=Area → GDAL の読みどおりに表示")
+    (tmp_path / "x.png").write_bytes(b"")
+    assert placement_io.described(None, str(tmp_path / "x.png"), None) is None
+
+
 def test_images_gdal_reads_whole_are_left_as_they_are(tmp_path):
     north = write_geotiff(tmp_path / "north.tif", picture(), scale=(PIXEL, PIXEL, 0), ties=grid_ties(turn=0))
     one = write_geotiff(tmp_path / "one.tif", picture(), scale=(PIXEL, PIXEL, 0), ties=grid_ties()[:1])
@@ -235,9 +304,10 @@ def test_images_gdal_reads_whole_are_left_as_they_are(tmp_path):
     matrix = (PIXEL * math.cos(a), PIXEL * math.sin(a), 0, X0, PIXEL * math.sin(a), -PIXEL * math.cos(a), 0, Y0,
               0, 0, 0, 0, 0, 0, 0, 1)
     rotated = write_geotiff(tmp_path / "rotated.tif", picture(), matrix=matrix)
-    layers = [QgsRasterLayer(p, os.path.basename(p), "gdal") for p in (north, one, rotated)]
+    agreeing = matrix_tif(tmp_path / "agreeing.tif", turn=0)
+    layers = [QgsRasterLayer(p, os.path.basename(p), "gdal") for p in (north, one, rotated, agreeing)]
     assert placement_io.layers_added(layers, None, folder=str(tmp_path / "placed")) == []
-    assert [layer.source() for layer in layers] == [north, one, rotated]
+    assert [layer.source() for layer in layers] == [north, one, rotated, agreeing]
     # (QGIS turns the one with a rotated geotransform itself.)
     assert value_at(layers[2], *where(W - 20, 150)) == pytest.approx(100)
 

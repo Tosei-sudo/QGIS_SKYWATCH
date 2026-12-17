@@ -90,6 +90,7 @@ def _open_and_read(path: str, what: tuple, first: bool) -> Optional[dict]:
                     read[item] = decide(dataset, path)
                 except Exception:  # noqa: BLE001 (placed as GDAL reads it; the rest still read)
                     read[item] = None
+                _log_placing(dataset, path, read[item])
             else:
                 from .complex_sar import outputs_of
 
@@ -99,6 +100,20 @@ def _open_and_read(path: str, what: tuple, first: bool) -> Optional[dict]:
         return None
     finally:
         gdal.PopErrorHandler()
+
+
+def _log_placing(dataset, path: str, decision) -> None:
+    """How the file says where it is, once a file (the MIKAGE log, not shown): what to ask for when an image is off."""
+    try:
+        from qgis.core import Qgis, QgsMessageLog
+
+        from .placement_io import described
+
+        line = described(dataset, path, decision)
+        if line:
+            QgsMessageLog.logMessage(line, "MIKAGE", Qgis.MessageLevel.Info, notifyUser=False)
+    except Exception:  # noqa: BLE001 (a note only)
+        pass
 
 
 def forget() -> None:

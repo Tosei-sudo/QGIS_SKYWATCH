@@ -16,8 +16,17 @@ GDAL 3.8; the plugin places such an image as the rest of the file says:
    apart by more than TURN_TOLERANCE degrees (or one mirrors it): a north-up
    ortho image that carries its RPC too (optical ortho-ready products)
    agrees with it in direction and is left as it is.
+3. A GeoTIFF with the pixel size, a tie point and the transformation matrix
+   (ModelTransformationTag: the image turned). GDAL reads the pixel size and
+   the tie point (north up) and drops the matrix without a word: the tie
+   point's place is right, the image is not turned. Placed by the matrix
+   (GCPs at the corners and the centre) when it puts the image more than
+   TIE_TOLERANCE pixels from that. (A matrix without the pixel size GDAL
+   reads; several tie points beside it: 1.)
 
 tsudo 2026-12-17: 「多分2だと思うんだよね〜〜、どっちにも対応は難しい？」 → both.
+tsudo 2026-12-17 (iQPS の L1.1 MLA, after 1 and 2): 「まだ治ってなかった」「(画像の位置の
+メッセージは) 出てなかった気がする」 → 3.
 
 Here: reading a TIFF's own tags (stdlib only) and the decisions on numbers;
 qgis_io/placement_io.py opens the files and points the layers at a VRT.
@@ -129,19 +138,49 @@ def ignored_tie_points(tags: Optional[GeoTiffTags], geotransform: Optional[Seque
     puts it; [] otherwise. `point`: the file's pixels are points
     (AREA_OR_POINT=Point: a tie point names a pixel's centre).
     """
-    if tags is None or tags.scale is None or tags.matrix is not None or len(tags.ties) < 3 or geotransform is None:
+    # (A matrix beside them GDAL drops too: the pixel size and the first tie point win.)
+    if tags is None or tags.scale is None or len(tags.ties) < 3 or geotransform is None:
         return []
     gt = [float(v) for v in geotransform]
-    sx, sy = abs(gt[1]) or 1.0, abs(gt[5]) or 1.0
     half = 0.5 if point else 0.0
     gcps = [(i + half, j + half, x, y, z) for i, j, _k, x, y, z in tags.ties]
     if not all(math.isfinite(v) for g in gcps for v in g) or _on_one_line([(g[0], g[1]) for g in gcps]):
         return []
+    return gcps if _worst(gcps, gt) > TIE_TOLERANCE else []
+
+
+def _worst(gcps: Sequence[tuple], gt: Sequence[float]) -> float:
+    """How far (image pixels) GDAL's geotransform puts the farthest of the GCPs (pixel, line, x, y, z) from its place."""
+    sx, sy = abs(gt[1]) or 1.0, abs(gt[5]) or 1.0
     worst = 0.0
     for px, ln, x, y, _z in gcps:
         ex, ey = gt[0] + px * gt[1] + ln * gt[2], gt[3] + px * gt[4] + ln * gt[5]
         worst = max(worst, math.hypot((x - ex) / sx, (y - ey) / sy))
-    return gcps if worst > TIE_TOLERANCE else []
+    return worst
+
+
+def ignored_matrix(tags: Optional[GeoTiffTags], geotransform: Optional[Sequence[float]], size: Sequence[int],
+                   point: bool = False) -> list:
+    """
+    The transformation matrix GDAL dropped (beside the pixel size and a tie
+    point), as GCPs (pixel, line, x, y, z) at the image's corners and centre
+    in GDAL's pixel numbering, when it puts one of them more than
+    TIE_TOLERANCE pixels from GDAL's geotransform; [] otherwise (or when
+    three or more tie points place the image: ignored_tie_points). `size`:
+    the image's (width, height). `point` as ignored_tie_points.
+    """
+    if tags is None or tags.scale is None or not tags.ties or tags.matrix is None or len(tags.matrix) != 16:
+        return []
+    if geotransform is None or (len(tags.ties) >= 3 and not _on_one_line([(t[0], t[1]) for t in tags.ties])):
+        return []
+    m = [float(v) for v in tags.matrix]
+    if not all(math.isfinite(v) for v in m) or m[0] * m[5] - m[1] * m[4] == 0:
+        return []
+    w, h = float(size[0]), float(size[1])
+    half = 0.5 if point else 0.0
+    gcps = [(i + half, j + half, m[0] * i + m[1] * j + m[3], m[4] * i + m[5] * j + m[7], 0.0)
+            for i, j in ((0.0, 0.0), (w, 0.0), (w, h), (0.0, h), (w / 2, h / 2))]
+    return gcps if _worst(gcps, [float(v) for v in geotransform]) > TIE_TOLERANCE else []
 
 
 def axes(corners: Sequence[tuple], x_scale: float = 1.0) -> Optional[tuple]:
