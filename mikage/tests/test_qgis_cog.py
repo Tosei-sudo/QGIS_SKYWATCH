@@ -251,6 +251,37 @@ def test_an_image_closed_is_dropped(place):
     assert q.pending() == []
 
 
+def test_an_image_closed_while_its_cog_is_made_is_made_when_opened_again(place, monkeypatch):
+    path = image(place / "local" / "img.tif")
+    layer = added(path)
+    # (A conversion as long as a large image's.)
+    monkeypatch.setattr(cog_io, "translate_args", lambda *a, **k: [sys.executable, "-c", "import time; time.sleep(60)"])
+    q = CogQueue()
+    queued, ended = run(q, [layer])
+    assert queued == [path] and wait_for(lambda: q._task is not None, 10000)
+    # Closed meanwhile (the next image opened): stopped, nothing left.
+    QgsProject.instance().removeMapLayer(layer.id())
+    q.tick()
+    assert wait_for(lambda: ended, 30000) and ended[0] == (None, "取消")
+    assert q.pending() == [] and local_copy_io.copies() == []
+    # Opened again: nothing was wrong with it, so it is made (before, it was not tried again in this QGIS).
+    assert q.given_up(path) is None
+    assert q.request([added(path)]) == [path]
+
+
+def test_a_conversion_the_person_stopped_is_not_tried_again(place, monkeypatch):
+    path = image(place / "local" / "img.tif")
+    layer = added(path)
+    monkeypatch.setattr(cog_io, "translate_args", lambda *a, **k: [sys.executable, "-c", "import time; time.sleep(60)"])
+    q = CogQueue()
+    queued, ended = run(q, [layer])
+    assert queued == [path] and wait_for(lambda: q._task is not None, 10000)
+    # Stopped in QGIS's list of tasks while the image is still shown: as the person said, not again in this QGIS.
+    q._task.cancel()
+    assert wait_for(lambda: ended, 30000) and ended[0] == (None, "取消")
+    assert q.given_up(path) == "取消" and q.request([layer]) == []
+
+
 def test_not_made_is_not_tried_again(place, monkeypatch):
     path = image(place / "local" / "img.tif")
     layer = added(path)

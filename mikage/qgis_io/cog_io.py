@@ -681,6 +681,8 @@ class CogQueue:
         self._reused = 0
         #: Images not made into a COG in this QGIS (place_key → (why, size, time)): not tried again until they change.
         self._given_up: dict = {}
+        #: The image being made was closed (its task stopped for that, not by the person): made when it is opened again.
+        self._closed = False
         #: `overviews.resampling` (the COG's own pyramid, when the image's is not taken).
         self.resampling = "AVERAGE"
         #: Called with each Outcome, or the error (tests).
@@ -786,6 +788,7 @@ class CogQueue:
         if self._task is not None:
             if self._current and not layers_of(self._current):
                 _log(f"{os.path.basename(self._current)} は閉じたので COG への変換を取消")
+                self._closed = True
                 self._task.cancel()
             return
         for original in list(self._waiting):
@@ -819,7 +822,7 @@ class CogQueue:
         return source, fresh
 
     def _start(self, original: str, source: str, fresh: bool) -> None:
-        self._current, self._source, self._folder = original, source, None
+        self._current, self._source, self._folder, self._closed = original, source, None, False
         options = local_copy_io.current
         busy = local_copy_io.in_use()
         resampling = self.resampling
@@ -839,7 +842,7 @@ class CogQueue:
         self._waiting.clear()
         if self._task is not None:
             self._task.cancel()
-        self._task, self._current, self._source, self._folder = None, None, None, None
+        self._task, self._current, self._source, self._folder, self._closed = None, None, None, None, False
         if self._timer is not None:
             self._timer.stop()
         throttle.detach()
@@ -848,11 +851,14 @@ class CogQueue:
     def _ended(self, outcome: Optional[Outcome], error: Optional[str]) -> None:
         original, self._current, self._task = self._current, None, None
         self._source = self._folder = None
+        closed, self._closed = self._closed, False
         name = os.path.basename(original or "")
         bar = self.message_bar
         try:
             made = outcome is not None and outcome.kind == MADE
-            if original and not made:
+            # Stopped because the image was closed (tick): nothing is wrong with it, it is made when opened again
+            # (as one closed while it waited). One the person stopped, or that could not be made, is not tried again.
+            if original and not made and not (closed and outcome is None and error == "取消"):
                 self._give_up(original, outcome.kind if outcome is not None else (error or "失敗"))
             switched = switch_layers(outcome.original, outcome.cog) if made else []
             if switched:
