@@ -219,6 +219,36 @@ def test_records_by_a_click_carries_over_marks_gone_drags_deletes_and_restores(p
     assert len(dock.book.living()) == 3 and dock.book is not book
 
 
+def test_the_form_carrying_a_thing_over_starts_with_its_note_and_activity(plugin):
+    """tsudo 2026-12-17: 「継続のとき、備考とか活動とかそのへんも引き継いて欲しい」."""
+    p, iface, dock, layers, tmp_path = plugin
+    book = dock.book
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    dock.object_input.setText("あおば")
+    dock.kind_input.setText("船舶 > 護衛艦")
+    dock._pick_activity("停泊")
+    dock.note_input.setText("岸壁の北")
+    dock.submit()
+    [a] = book.living()
+    dock.step(1)
+    ghost = next(m for m in dock.scene().marks if m.role == "ghost")
+    dock.map_clicked(ghost.lon, ghost.lat, ghost)
+    assert dock.submit_button.text() == "継続（Enter）"
+    assert (dock.activity_input.text(), dock.note_input.text()) == ("停泊", "岸壁の北")
+    # Nothing typed yet (closing it asks nothing).
+    assert not dock._typed()
+    dock.submit()
+    assert [(o.activity, o.note) for o in book.flow(a.object_id).observations] == [("停泊", "岸壁の北")] * 2
+    # 消失 from the form: the note of the thing seen is not kept.
+    dock.step(1)
+    ghost = next(m for m in dock.scene().marks if m.role == "ghost")
+    dock.map_clicked(ghost.lon, ghost.lat, ghost)
+    assert dock.note_input.text() == "岸壁の北"
+    dock.submit(False)
+    assert (book.flow(a.object_id).present, book.flow(a.object_id).observations[-1].note) == (False, "")
+
+
 def test_clears_the_local_records_after_asking(plugin, monkeypatch):
     p, iface, dock, layers, tmp_path = plugin
     book = dock.book

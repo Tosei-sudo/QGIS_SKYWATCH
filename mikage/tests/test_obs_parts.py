@@ -209,10 +209,12 @@ class TestValues:
         assert _counted([obs(parts=v, present=False)])[0].parts == ()
         assert _counted([obs(parts=v, quantity=2)])[0].parts == ()
 
-    def test_a_thing_carried_over_from_the_list_has_none(self):
+    def test_a_thing_carried_over_from_the_list_keeps_them_but_not_when_gone(self):
+        # tsudo 2026-12-17 (card): 「可動部も行の継続で引き継ぐ」 (before: only the form's 継続, 2026-12-01).
         img = ObservedImage("d2", "d2.tif", day(2), [139.6, 35.5, 139.8, 35.7], "L1")
-        o = carried_into(obs(parts=(PartValue("hatch1", "ハッチ 1", "開"),)), img)
-        assert o.parts == ()
+        v = (PartValue("hatch1", "ハッチ 1", "開"),)
+        assert carried_into(obs(parts=v), img).parts == v
+        assert carried_into(obs(parts=v), img, present=False).parts == () and carried_into(obs(parts=v), img, unseen="雲").parts == ()
 
     def test_a_record_waiting_offline_keeps_them(self):
         o = obs(parts=(PartValue("boom", "ブーム", "起立", 30.0, 40.0),))

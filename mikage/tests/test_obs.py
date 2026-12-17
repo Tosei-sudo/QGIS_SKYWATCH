@@ -111,6 +111,21 @@ class TestCarryOvers:
             ("A", "d4", "d4.tif", day(4), day(30), day(30), None, "航行")
         assert copy.id != self.records[1].id
 
+    def test_carries_the_note_but_not_the_ai_result_nor_the_review_and_drops_activity_and_note_when_gone(self):
+        # tsudo 2026-12-17: 「継続のとき、備考とか活動とかそのへんも引き継いて欲しい」.
+        from mikage.core.obs.ai_origin import AiOrigin
+        seen = obs(activity="停泊", note="岸壁の北", confidence="推定", length=150.0, quantity=3, building_id="B1",
+                   ai=AiOrigin("AI検出", "検出", "7"), review_state="確認済み")
+        copy = carried_into(seen, ImageRef("d4", "d4.tif", day(4)), day(30))
+        assert (copy.activity, copy.note, copy.confidence, copy.length, copy.quantity, copy.building_id) == ("停泊", "岸壁の北", "推定", 150.0, 3, "B1")
+        # A person carried it: not the AI's result (it was on the other image); a new record, not reviewed yet.
+        assert copy.ai is None and copy.review_state == ""
+        # Gone or 不可 there: without what was of the thing seen; what is given wins.
+        for gone in (carried_into(seen, ImageRef("d4"), day(30), present=False), carried_into(seen, ImageRef("d4"), day(30), unseen="雲")):
+            assert (gone.activity, gone.note) == ("", "")
+        assert carried_into(seen, ImageRef("d4"), day(30), present=False, note="曳航された").note == "曳航された"
+        assert carried_into(seen, ImageRef("d4"), day(30), note="").note == ""
+
     def test_tells_the_records_whose_place_was_carried_from_another_image(self):
         # tsudo 2026-12-04: a record carried (継続・すべて継続) stands where the thing was in another image, not looked for here.
         a1 = obs(object_id="A", image_id="d1", created_at=day(20))

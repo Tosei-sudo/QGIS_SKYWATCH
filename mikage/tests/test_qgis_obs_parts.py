@@ -175,10 +175,12 @@ def test_carried_over_from_the_form_with_the_last_values_marks_and_the_same_agai
     second = next(o for o in book.living() if o.image_id != first.image_id)
     assert second.object_id == first.object_id
     assert {p.name: (p.state, p.angle) for p in second.parts} == {"ブーム": ("起立", 45.0), "ランプ": ("上げ", None)}
-    # The list's 継続 says nothing of them.
+    # The list's 継続 copies them as they were (tsudo 2026-12-17, card: 「可動部も行の継続で引き継ぐ」), kept in the store.
     dock.step(1)
     rec = book.carry(first.object_id)
-    assert rec is not None and rec.parts == ()
+    assert rec is not None and {p.name: (p.state, p.angle) for p in rec.parts} == {"ブーム": ("起立", 45.0), "ランプ": ("上げ", None)}
+    book.reload()
+    assert book.record(rec.id).parts == rec.parts
 
 
 def test_the_list_column_and_the_flow_with_the_plan(dock):

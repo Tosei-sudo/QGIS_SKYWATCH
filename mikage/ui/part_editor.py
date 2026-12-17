@@ -4,8 +4,8 @@ A part pressed is chosen, pressed again goes to its next state (then 記録な�
 angle (from the thing's front). Under the plan, the chosen part's states as buttons (and 記録なし), its angle and its
 number typed, what the thing's record before said of it; then all the parts in a table (部品・今回・前回).
 
-With the thing's record before (継続 from the form: 「フォームのときだけ引き継ぐ」), its values are filled in; a part
-changed from it is marked 「!」, counted at the top, with 「前回と同じ」.
+With the thing's record before (継続 from the form; the list's 継続 and 「すべて継続」 copy them as they are since
+2026-12-17), its values are filled in; a part changed from it is marked 「!」, counted at the top, with 「前回と同じ」.
 """
 from __future__ import annotations
 

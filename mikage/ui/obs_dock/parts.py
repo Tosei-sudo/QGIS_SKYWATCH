@@ -1,7 +1,7 @@
 """
 観測記録ドックの可動部 (ui/obs_dock; core/obs/parts.py, 作り直し 2026-12-01): the form's 「可動部」 (ui/part_editor.py):
-the plan of the record's class with its values, the thing's last values said (継続 from the form: 「フォームのときだけ
-引き継ぐ」). Nothing of them is drawn on the map. A part of ObservationDock (ui/observation_dock.py).
+the plan of the record's class with its values, the thing's last values said (継続 from the form; the list's 継続 copies
+them as they are, 2026-12-17). Nothing of them is drawn on the map. A part of ObservationDock (ui/observation_dock.py).
 """
 from __future__ import annotations
 
