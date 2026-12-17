@@ -12,8 +12,8 @@ from mikage.core.config import parse_config
 from mikage.core.esri import EsriClient
 from mikage.core.image_reviews import (
     BAD, DEFAULT_REVIEW_FIELDS, GOOD, PART, WHOLE, ImageReview, attributes_of, catalog_rating, catalog_text, from_unseen, lines_of,
-    load_reviews, rating_of, reasons_of, review_of, save_reviews, summary_text, unusable_over, unusable_text, VISIBLE_STEPS,
-    visible_step,
+    fits, load_reviews, rating_for, rating_of, reasons_of, review_of, save_reviews, summary_text, unusable_over, unusable_text,
+    VISIBLE_STEPS, visible_for, visible_step,
 )
 from mikage.core.shapes import rings_overlap
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -137,6 +137,41 @@ def test_visible_steps():
     """可視率 is chosen in 10% steps (tsudo 2026-12-11); a value written otherwise shown on the nearest step."""
     assert VISIBLE_STEPS == (100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0)
     assert [visible_step(v) for v in (None, "", 0, 4.9, 5, 35, 94, 95, 100, 130, -5)] == [None, None, 0, 0, 10, 40, 90, 100, 100, 100, 0]
+
+
+@pytest.mark.parametrize("rating, visible, then", [
+    # 可 → 100% (tsudo 2026-12-18 「可にしたら、可視率100」), whatever was shown.
+    (GOOD, None, 100), (GOOD, 50, 100), (GOOD, 0, 100), (GOOD, 100, 100),
+    # 不可 → 0% (card 「0% に合わせる」) unless 0–90% is shown: 不可 with 20% seen stays so.
+    (BAD, None, 0), (BAD, 100, 0), (BAD, 20, 20), (BAD, 90, 90), (BAD, 0, 0),
+    # 一部 → — when 100% or 0% is shown (how much is for the person to say); 10–90% kept.
+    (PART, 100, None), (PART, 0, None), (PART, None, None), (PART, 50, 50), (PART, 10, 10), (PART, 90, 90),
+    # No rating: the 可視率 kept.
+    ("", 100, 100), ("", None, None), ("", 30, 30)])
+def test_the_visible_follows_the_rating_chosen(rating, visible, then):
+    assert visible_for(rating, visible) == then
+
+
+@pytest.mark.parametrize("visible, rating, then", [
+    # 「50%とかにしたら一部」: 10–90% → 一部, 100% → 可, 0% → 不可 from no rating or one that does not go with it.
+    (50, "", PART), (100, "", GOOD), (0, "", BAD), (10, GOOD, PART), (90, GOOD, PART), (100, PART, GOOD), (0, PART, BAD),
+    (100, BAD, GOOD),
+    # Kept when it goes with it: 不可 with 20% (too little seen), 一部 with 70%, 可 with 100%.
+    (20, BAD, BAD), (90, BAD, BAD), (0, BAD, BAD), (70, PART, PART), (100, GOOD, GOOD),
+    # — keeps the rating.
+    (None, GOOD, GOOD), (None, "", "")])
+def test_the_rating_follows_the_visible_chosen(visible, rating, then):
+    assert rating_for(visible, rating) == then
+
+
+def test_what_goes_with_what():
+    assert [fits(GOOD, v) for v in (100, 95, 90, None)] == [True, True, False, False]
+    assert [fits(PART, v) for v in (100, 90, 10, 0, None)] == [False, True, True, False, False]
+    assert [fits(BAD, v) for v in (100, 90, 0, None)] == [False, True, True, False]
+    assert not fits("", 50)
+    # Each rating's own 可視率 goes with it, so choosing the one again changes nothing.
+    for rating in (GOOD, BAD):
+        assert rating_for(visible_for(rating, None), rating) == rating
 
 
 def test_the_follow_up_does_not_count_an_image_unusable_over_the_area():

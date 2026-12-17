@@ -129,6 +129,51 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
     assert bar.label.text().startswith("評価: ")
 
 
+def _choose(dialog, i, column, text):
+    """As the person chooses in a row's pull-down (the window's own settings do not send `activated`)."""
+    combo = dialog.table.cellWidget(i, column)
+    k = combo.findText(text)
+    assert k >= 0, text
+    combo.setCurrentIndex(k)
+    combo.activated.emit(k)
+
+
+def test_the_rating_and_the_visible_follow_each_other_as_chosen(plugin):
+    """tsudo 2026-12-18: 「可にしたら、可視率100」「50%とかにしたら一部」「あくまで入力のときね」; 不可 → 0%."""
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    _bar, dialog = _open(dock)
+    i = dialog.row_of("東京湾")
+    _choose(dialog, i, 1, GOOD)
+    assert dialog.visible_of(i) == 100
+    _choose(dialog, i, 2, "50%")
+    assert dialog.rating_of(i) == PART and dialog.visible_of(i) == 50
+    _choose(dialog, i, 1, BAD)  # 50% goes with 不可 (too little seen): kept
+    assert dialog.visible_of(i) == 50
+    _choose(dialog, i, 2, "20%")  # 不可 goes with 20%: kept
+    assert dialog.rating_of(i) == BAD
+    _choose(dialog, i, 2, "100%")
+    assert dialog.rating_of(i) == GOOD
+    _choose(dialog, i, 1, PART)  # 100% does not go with 一部: — for the person to choose
+    assert dialog.visible_of(i) is None
+    _choose(dialog, i, 1, BAD)
+    assert dialog.visible_of(i) == 0
+    _choose(dialog, i, 2, "0%")
+    assert dialog.rating_of(i) == BAD
+    _choose(dialog, i, 2, "—")  # — keeps the rating
+    assert dialog.rating_of(i) == BAD and dialog.visible_of(i) is None
+    # The colour follows the rating set by the 可視率.
+    _choose(dialog, i, 2, "100%")
+    assert "#2e7d32" in dialog.table.cellWidget(i, 1).styleSheet()
+    # Only as chosen: the window's own setting (rows saved, first ratings) leaves the other alone.
+    j = dialog.row_of("横須賀港")
+    dialog.set_rating(j, GOOD)
+    assert dialog.visible_of(j) is None
+    dialog.set_visible(j, 30)
+    assert dialog.rating_of(j) == GOOD
+    dialog.reject()
+
+
 def test_first_ratings_come_from_the_unseen_areas(plugin):
     p, iface, dock, tmp_path = plugin
     _setup(p, tmp_path)

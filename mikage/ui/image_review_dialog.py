@@ -9,6 +9,12 @@ pull-down: — · 100% … 0%), the reasons (不可の理由's words) and a note
 and saves behind (a slow server, tsudo 2026-11-28): it comes back as it was
 when the save does not go.
 
+The rating and the 可視率 follow each other as the person chooses them
+(tsudo 2026-12-18, only when input: the pull-downs' `activated`, never what
+the window shows on opening): 可 → 100%, 不可 → 0%, 一部 → —; 100% → 可,
+10–90% → 一部, 0% → 不可; the other kept when it goes with the one chosen
+(core/image_reviews.py fits).
+
 A row not rated yet takes a first rating from the 不可範囲 drawn on the
 image (half or more of it covered → 不可, some → 一部; their reasons; the
 share not covered as its 可視率), said as such (in italics) until saved. Saving writes the rows rated and deletes those
@@ -32,7 +38,8 @@ from ..core import edit_stamp
 from ..core.esri import EsriError
 from ..core.named_areas import settings_for
 from ..core.image_reviews import (
-    COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, save_reviews, visible_step,
+    COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_for, save_reviews, visible_for,
+    visible_step,
 )
 from ..core import time_display
 from ..qgis_io.geometry import from_wgs84, rings_geometry
@@ -232,6 +239,9 @@ class ImageReviewDialog(QDialog):
             seen.currentIndexChanged.connect(lambda _i, c=seen: theme.tint(c, ""))
         seen.setToolTip(tip)
         self.table.setCellWidget(i, VISIBLE, seen)
+        # Chosen by the person (not set by the window): the other follows (tsudo 2026-12-18 「あくまで入力のときね」).
+        combo.activated.connect(lambda _i, r=combo, v=seen: self._show_visible(v, visible_for(r.currentText(), v.currentData())))
+        seen.activated.connect(lambda _i, r=combo, v=seen: self._show_rating(r, rating_for(v.currentData(), r.currentText())))
         pick = MenuToolButton()
         pick.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(pick)
@@ -270,8 +280,7 @@ class ImageReviewDialog(QDialog):
         return combo.currentText() if combo is not None else ""
 
     def set_rating(self, i: int, rating: str) -> None:
-        combo = self.table.cellWidget(i, RATING)
-        combo.setCurrentIndex(RATINGS.index(rating) + 1 if rating in RATINGS else 0)
+        self._show_rating(self.table.cellWidget(i, RATING), rating)
 
     def visible_of(self, i: int) -> Optional[int]:
         """The row's 可視率 (%), None for —."""
@@ -279,8 +288,16 @@ class ImageReviewDialog(QDialog):
         return combo.currentData() if combo is not None else None
 
     def set_visible(self, i: int, visible: Optional[float]) -> None:
+        self._show_visible(self.table.cellWidget(i, VISIBLE), visible)
+
+    @staticmethod
+    def _show_rating(combo: QComboBox, rating: str) -> None:
+        combo.setCurrentIndex(RATINGS.index(rating) + 1 if rating in RATINGS else 0)
+
+    @staticmethod
+    def _show_visible(combo: QComboBox, visible: Optional[float]) -> None:
         step = visible_step(visible)
-        self.table.cellWidget(i, VISIBLE).setCurrentIndex(0 if step is None else VISIBLE_STEPS.index(step) + 1)
+        combo.setCurrentIndex(0 if step is None else VISIBLE_STEPS.index(step) + 1)
 
     def row_of(self, name: str) -> int:
         return next(i for i, r in enumerate(self.rows) if r.name == name)
