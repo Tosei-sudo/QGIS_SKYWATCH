@@ -1,8 +1,8 @@
 """
 新着画像（ブラウザ） (core/feed.py, tsudo 2026-12-12): the conditions set on the page,
-what MIKAGE keeps of them (saved, last, read), the search and its cards, a card's
-files and features, the thumbnail, the commands; and its addresses on the page's
-server (core/analysis_server.py).
+what MIKAGE keeps of them (saved, last), the search and its cards (判読済み and
+画像の評価 too), a card's files and features, the thumbnail, the commands; and its
+addresses on the page's server (core/analysis_server.py).
 """
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer
 URL = "https://gis.example/arcgis/rest/services/{}/FeatureServer/0"
 OBS = "https://gis.example/arcgis/rest/services/Obs/FeatureServer/0"
 PLACES = "https://gis.example/arcgis/rest/services/Places/FeatureServer/0"
+DONE = "https://gis.example/arcgis/rest/services/Work/FeatureServer/3"
+REVIEWS = "https://gis.example/arcgis/rest/services/Work/FeatureServer/2"
 TYPES = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString", "PATH": "esriFieldTypeString",
          "NOTE": "esriFieldTypeString"}
 
@@ -68,6 +70,17 @@ class Env:
                        ("list", "定点"): {"rings": ring(139.6, 35.2, 139.7, 35.3)["rings"]},
                        ("layer", "layer-1"): {"paths": [[[139.6, 35.2], [139.7, 35.3]]]}}
         self.saved = []
+        self.done = self.reviews = None
+        self.person = "tsudo"
+
+    def done_source(self):
+        return self.done
+
+    def review_source(self):
+        return self.reviews
+
+    def user(self):
+        return self.person
 
     def ready(self):
         return None
@@ -128,7 +141,26 @@ def images_fake():
     obs.add({"IMAGE_ID": "OLD", "DELETED_AT": utc(2026, 12, 2)}, {"x": 139.7, "y": 35.3})
     places = fake.add_layer(PLACES, FakeLayer({"NAME": "esriFieldTypeString"}, "esriGeometryPolygon"))
     places.add({"NAME": "横須賀本港"}, ring(139.65, 35.25, 139.7, 35.3))
+    done = fake.add_layer(DONE, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "CATALOG_NAME": "esriFieldTypeString",
+                                           "SENSOR": "esriFieldTypeString", "IMAGE_TIME": "esriFieldTypeDate",
+                                           "DONE_USER": "esriFieldTypeString", "DONE_AT": "esriFieldTypeDate"}, None))
+    done.ordered = True
+    done.add({"IMAGE_ID": "OLD", "DONE_USER": "TSUDO", "DONE_AT": utc(2026, 12, 11, 20, 10)})
+    done.add({"IMAGE_ID": "NEW", "DONE_USER": "sato", "DONE_AT": utc(2026, 12, 11, 21, 0)})
+    reviews = fake.add_layer(REVIEWS, FakeLayer({k: "esriFieldTypeString" for k in (
+        "REVIEW_ID", "IMAGE_ID", "NAMED_AREA_ID", "NAMED_AREA_NAME", "RATING", "REASONS")} | {"VISIBLE_PCT": "esriFieldTypeDouble"},
+        "esriGeometryPolygon"))
+    reviews.add({"REVIEW_ID": "R1", "IMAGE_ID": "OLD", "NAMED_AREA_ID": "NA-1", "NAMED_AREA_NAME": "横須賀本港", "RATING": "不可",
+                 "VISIBLE_PCT": 20, "REASONS": "雲"})
+    reviews.add({"REVIEW_ID": "R2", "IMAGE_ID": "OLD", "NAMED_AREA_ID": "NA-2", "NAMED_AREA_NAME": "長浦", "RATING": "可"})
     return fake
+
+
+def sources(env):
+    from mikage.core.image_done import done_source_of
+    from mikage.core.image_reviews import review_source_of
+
+    env.done, env.reviews = done_source_of(DONE, []), review_source_of(REVIEWS, [])
 
 
 @pytest.fixture
@@ -183,23 +215,18 @@ def test_mikage_keeps_the_saved_and_last_conditions_and_what_was_read(tmp_path):
         store.save("  ", {}, 5)
     store.delete("横須賀港")
     assert [s["name"] for s in store.saved()] == ["厚木"] and store.last()["name"] == ""
-    # Read by key, whatever the conditions; marked unread again.
-    store.mark(["id:a", "id:b"])
-    assert store.read_of(["id:a", "id:c"]) == {"id:a"}
-    store.mark(["id:a"], read=False)
-    assert store.read_of(["id:a", "id:b"]) == {"id:b"}
     # Another start reads the same file.
-    assert FeedStore(store.path).read_of(["id:b"]) == {"id:b"}
+    assert [s["name"] for s in FeedStore(store.path).saved()] == ["厚木"]
 
 
-def test_the_search_gives_the_cards_oldest_first_with_read_and_records(feed):
-    feed.store.mark(["id:old"])
+def test_the_search_gives_the_cards_oldest_first_with_records(feed):
     found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
     images = found["images"]
     # FAR is outside the map; the newest at the bottom (the page lays them out so).
     assert [i["id"] for i in images] == ["OLD", "NEW"] and found["catalog"] == "画像" and found["notes"] == []
     old, new = images
-    assert old["key"] == "id:old" and old["read"] is True and new["read"] is False
+    # Without imageDone and imageReviews: no button, no ratings.
+    assert old["key"] == "id:old" and old["markable"] is False and old["done"] is None and old["review"] is None
     # 観測記録 not deleted, by image id.
     assert old["records"] == 2 and new["records"] == 0
     assert old["rows"][0] == ["カタログ", "画像"] and ["備考", "定期"] in old["rows"] and old["files"] and old["thumb"] and old["details"]
@@ -209,6 +236,68 @@ def test_the_search_gives_the_cards_oldest_first_with_read_and_records(feed):
     assert "ACQ >=" in queries[-1]["where"] and json.loads(queries[-1]["geometry"])["xmin"] == 139
     # A sensor narrows it; anywhere finds FAR too.
     assert [i["id"] for i in feed.search({"sensors": ["S1"], "acquired": {"kind": "days", "days": 30}})["images"]] == ["OLD", "FAR"]
+
+
+def test_the_cards_carry_the_persons_marks_and_the_images_ratings(feed):
+    """判読済み (one's own, from imageDone) and 画像の評価 (imageReviews), read again at every search (tsudo 2026-12-18)."""
+    sources(feed.test_env)
+    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    old, new = found["images"]
+    # The person's own mark only (user names compared in capitals): sato's mark of NEW is not tsudo's.
+    assert old["markable"] is True and old["done"] == utc(2026, 12, 11, 20, 10) and new["done"] is None and new["markable"] is True
+    # The catalog's 評価 column (one 不可 of two areas: 一部), a line a row, each named area's by its key.
+    assert old["review"] == {"text": "一部（不可 1/2）", "rating": "一部", "lines": ["横須賀本港: 不可（可視率 20%・雲）", "長浦: 可"],
+                             "whole": "", "areas": {"NA-1": "不可（可視率 20%・雲）", "NA-2": "可"}}
+    assert new["review"] is None
+    # A table that cannot be read: the cards without them, and why.
+    from mikage.core.image_done import done_source_of
+    from mikage.core.image_reviews import review_source_of
+
+    feed.test_env.done = done_source_of(DONE.replace("/3", "/9"), [])
+    feed.test_env.reviews = review_source_of(REVIEWS.replace("/2", "/8"), [])
+    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    assert [i["done"] for i in found["images"]] == [None, None] and [i["markable"] for i in found["images"]] == [False, False]
+    assert [n[:10] for n in found["notes"]] == ["判読済みの取得に失敗", "画像の評価の取得に失"]
+
+
+def test_marking_done_and_taking_it_back_and_the_history(feed):
+    env = feed.test_env
+    sources(env)
+    feed.search({"acquired": {"kind": "days", "days": 30}})
+    rows = lambda: [(r["attributes"]["IMAGE_ID"], r["attributes"]["DONE_USER"]) for r in env.fake.layers[DONE].rows]  # noqa: E731
+    status, value, _k = feed.handle("POST", "/done", {}, {"keys": ["id:new", "id:far", "id:old"], "done": True})
+    # OLD was marked already (kept, its time); NEW and FAR added with the catalog, sensor and acquisition time.
+    assert status == 200 and value["done"]["id:old"] == utc(2026, 12, 11, 20, 10) and value["done"]["id:new"] > value["done"]["id:old"]
+    assert rows() == [("OLD", "TSUDO"), ("NEW", "sato"), ("NEW", "tsudo"), ("FAR", "tsudo")]
+    added = env.fake.layers[DONE].rows[2]["attributes"]
+    assert (added["CATALOG_NAME"], added["SENSOR"], added["IMAGE_TIME"]) == ("画像", "S2", utc(2026, 12, 10))
+    status, value, _k = feed.handle("GET", "/history", {"days": ["7"]}, None)
+    assert status == 200 and value["days"] == 7 and [i["imageId"] for i in value["items"]][:2] in (["NEW", "FAR"], ["FAR", "NEW"])
+    assert value["items"][0]["catalog"] == "画像" and value["cut"] is False
+    # Taken back: only the person's rows.
+    status, value, _k = feed.handle("POST", "/done", {}, {"keys": ["id:new"], "done": False})
+    assert status == 200 and value["done"] == {"id:new": None} and ("NEW", "sato") in rows() and ("NEW", "tsudo") not in rows()
+    # A card gone, or no table: told.
+    assert feed.handle("POST", "/done", {}, {"keys": ["id:nothing"], "done": True})[1]["error"]["message"] == \
+        "この画像はもう一覧になし（最新を取得）"
+    env.done = None
+    assert "imageDone" in feed.handle("POST", "/done", {}, {"keys": ["id:new"], "done": True})[1]["error"]["message"]
+    assert "imageDone" in feed.handle("GET", "/history", {}, None)[1]["error"]["message"]
+    status, value, _k = feed.handle("GET", "/state", {}, None)
+    assert value["done"] is False and value["reviews"] is True and value["historyDays"] == 30
+
+
+def test_the_shared_areas_lines_carry_their_keys_for_the_ratings():
+    from mikage.core.feed import _lines, org_lines, review_value
+    from mikage.core.named_areas import OrgArea
+
+    areas = [OrgArea(id="NA-2", name="長浦", category="C1", rings=[]), OrgArea(id="", name="本港", rings=[])]
+    lines = org_lines(areas)
+    # In the card's order (by name); each with its key.
+    assert sorted((t, k) for t, _c, k in lines) == [("本港", "名前:本港"), ("長浦", "NA-2")]
+    assert _lines([("長浦", "#ff0000", "NA-2"), ("本港", None), "なし"]) == \
+        [{"text": "長浦", "color": "#ff0000", "key": "NA-2"}, {"text": "本港", "color": None}, {"text": "なし", "color": None}]
+    assert review_value([]) is None
 
 
 def test_a_shared_area_of_interest_is_read_by_mikage_and_a_gone_one_is_told(feed):
@@ -316,8 +405,8 @@ def test_the_commands_take_numbers_into_mikages_own_file_list(feed):
     feed.command("open", {"key": "id:new"})
     assert env.commands[-1] == ("open", "NEW", None, False)
     feed.command("map", {"key": "id:far"})
-    # Every one of them read.
-    assert feed.store.read_of(["id:old", "id:new", "id:far"]) == {"id:old", "id:new", "id:far"}
+    # None of them marks the image 判読済み (tsudo 2026-12-18: the person says when).
+    assert not [u for u, f in env.fake.asked if u.startswith(DONE)]
     # 「ファイルなしで記録」 is for a catalog without files only.
     with pytest.raises(FeedError, match="画像ファイルのある"):
         feed.command("record", {"key": "id:new"})
@@ -375,11 +464,15 @@ def test_the_feed_addresses_on_the_server(feed):
         status, headers, body = request(s, "GET", f"/{s.token}/mikage/feed/thumb?key=id%3Anew")
         assert status == 200 and headers["Content-Type"] == "image/png" and body.startswith(b"\x89PNG")
         # Another page cannot command MIKAGE; without the word, nothing.
-        assert request(s, "POST", f"/{s.token}/mikage/feed/read", {"keys": ["id:new"]}, {"Origin": "http://evil.example"})[0] == 403
-        assert feed.store.read_of(["id:new"]) == set()
+        sources(feed.test_env)
+        rows = lambda: [r["attributes"]["IMAGE_ID"] for r in feed.test_env.fake.layers[DONE].rows]  # noqa: E731
+        assert request(s, "POST", f"/{s.token}/mikage/feed/done", {"keys": ["id:new"], "done": True}, {"Origin": "http://evil.example"})[0] == 403
+        assert rows() == ["OLD", "NEW"]
         assert request(s, "GET", "/mikage/feed/state")[0] == 404
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/read", {"keys": ["id:new"]}, origin)
-        assert status == 200 and feed.store.read_of(["id:new"]) == {"id:new"}
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/done", {"keys": ["id:new"], "done": True}, origin)
+        assert status == 200 and json.loads(body)["done"]["id:new"] > 0 and rows() == ["OLD", "NEW", "NEW"]
+        status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/history?days=3650")
+        assert status == 200 and [i["imageId"] for i in json.loads(body)["items"]][0] == "NEW" and json.loads(body)["days"] == 366
         status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/search", {"conditions": {"catalog": "ない"}}, origin)
         assert status == 400 and "ない" in json.loads(body)["error"]["message"]
     finally:
