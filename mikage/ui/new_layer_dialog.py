@@ -17,6 +17,7 @@ from typing import Callable, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsMapLayer, QgsProject
 from qgis.gui import QgsProjectionSelectionWidget
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -419,16 +420,24 @@ class ScratchDialogHook(QObject):
         super().__init__(parent)
         self.open_with = open_with
         self.templates = templates
+        #: The rows put in QGIS's dialogs (those still there are taken out when the plugin stops).
+        self._rows: list[QWidget] = []
         QApplication.instance().focusChanged.connect(self._focus)
 
     def close_down(self) -> None:
+        """
+        The rows it put in QGIS's dialogs taken out. Only those (2026-12-17): it looked for them under every window
+        of QGIS (findChild under each of QApplication.topLevelWidgets()), which hands every object of every window
+        to Python, and now and then ended the process there (a segmentation fault as the plugin stopped, seen in
+        the tests' workers).
+        """
         try:
             QApplication.instance().focusChanged.disconnect(self._focus)
         except (TypeError, RuntimeError):
             pass
-        for widget in QApplication.topLevelWidgets():
-            row = widget.findChild(QWidget, self.MARK)
-            if row is not None:
+        rows, self._rows = self._rows, []
+        for row in rows:
+            if not sip.isdeleted(row):
                 row.deleteLater()
 
     def _focus(self, _old, new) -> None:
@@ -474,6 +483,8 @@ class ScratchDialogHook(QObject):
         except Exception:  # noqa: BLE001 (QGIS's dialog may change; the row is a convenience)
             row.deleteLater()
             return None
+        # (the rows of dialogs closed since are gone with them)
+        self._rows = [r for r in self._rows if not sip.isdeleted(r)] + [row]
         return row
 
     @staticmethod
