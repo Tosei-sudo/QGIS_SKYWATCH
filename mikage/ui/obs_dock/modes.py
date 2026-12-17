@@ -286,9 +286,10 @@ class ModesPart:
         return HINT_UNSEEN
 
     def escape(self) -> None:
-        if self.dragging is not None:
-            # A record being dragged (Esc on the map): left where it was.
-            self.dragging = None
+        if self.dragging is not None or self.rotating is not None:
+            # A record (or a thing carried over) being dragged or turned (Esc on the map): left as it was.
+            self.say(self.tr("ドラッグを取り消し") if self.dragging is not None else self.tr("回転を取り消し"))
+            self.dragging = self.rotating = None
             self.draw()
         elif self.area_mode:
             # The polygon being drawn (all its corners) goes first; then the mode.

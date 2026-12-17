@@ -1,8 +1,11 @@
 """
 Recording on the map (the viewer's clicks on its overlay): a click gives a
 place (or the record or carried-over thing under it), a press on one of this
-image's records drags it to a new place, and the pointer's moves feed the
-line drawn while measuring by two points. Esc on the map steps back as Esc in
+image's records drags it to a new place (a thing carried over that is chosen
+too: carried over where it is let go, tsudo 2026-12-17), and the pointer's
+moves feed the line drawn while measuring by two points. The right button
+held on a chosen record (or thing carried over) and dragged turns it round
+its centre, its front towards the pointer (tsudo 2026-12-17). Esc on the map steps back as Esc in
 the dock does (the last point, the area corner, then the form), and Enter on
 the map saves the open form (or the area) as Enter in the dock does.
 
@@ -35,19 +38,24 @@ class ObservationTool(QgsMapTool):
     """
     `clicked(lon, lat, mark)` on a click (`mark`: the record or carried-over
     thing hit, else None), `hovered(lon, lat)` on moves, `dragged(mark, lon,
-    lat, done)` while a record is dragged, `escaped()` on Esc and `entered()` on
+    lat, done)` while a record (or a thing carried over) is dragged,
+    `rotated(mark, lon, lat, done)` while one is turned with the right button
+    (its front towards `lon`, `lat`), `escaped()` on Esc and `entered()` on
     Enter while the map has the focus (`entered` says whether it took the key);
-    `can_drag()` says whether records may move now.
+    `can_drag(mark)` and `can_rotate(mark)` say whether that one may move or
+    turn now.
     """
 
     def __init__(self, canvas, overlay: ObservationOverlay, clicked: Callable[[float, float, Optional[Mark]], None],
                  hovered: Callable[[float, float], None], dragged: Callable[[Mark, float, float, bool], None],
-                 can_drag: Callable[[], bool], escaped: Optional[Callable[[], None]] = None,
+                 can_drag: Callable[[Mark], bool], escaped: Optional[Callable[[], None]] = None,
                  entered: Optional[Callable[[], bool]] = None,
                  double_clicked: Optional[Callable[[float, float, Optional[Mark]], None]] = None,
                  turned: Optional[Callable[[float, float, float, float, bool], None]] = None,
                  stamping: Optional[Callable[[], bool]] = None, undo: Optional[Callable[[], bool]] = None,
-                 stepped: Optional[Callable[[int], bool]] = None, closing: Optional[Callable[[], bool]] = None):
+                 stepped: Optional[Callable[[int], bool]] = None, closing: Optional[Callable[[], bool]] = None,
+                 rotated: Optional[Callable[[Mark, float, float, bool], None]] = None,
+                 can_rotate: Optional[Callable[[Mark], bool]] = None):
         super().__init__(canvas)
         self.overlay = overlay
         self._clicked, self._hovered, self._dragged, self._can_drag = clicked, hovered, dragged, can_drag
@@ -55,8 +63,11 @@ class ObservationTool(QgsMapTool):
         self._entered = entered
         self._double_clicked, self._turned, self._stamping = double_clicked, turned, stamping
         self._undo, self._stepped, self._closing = undo, stepped, closing
+        self._rotated, self._can_rotate = rotated, can_rotate
         self._press: Optional[tuple] = None
         self._drag: Optional[Mark] = None
+        #: The right button held on a chosen record: (x, y, mark, turning yet).
+        self._turn: Optional[list] = None
         self._turning = False
         #: A click waiting to be told from a double click: (lon, lat, mark).
         self._waiting: Optional[tuple] = None
@@ -76,7 +87,22 @@ class ObservationTool(QgsMapTool):
     def _stamps(self) -> bool:
         return self._stamping is not None and self._stamping()
 
+    def _drag_reach(self, mark: Mark) -> float:
+        """
+        How far (px) a press on a mark goes before it is a drag: a record a few
+        px; a thing carried over the system's drag distance, as a click there
+        opens its form and a drag records it (a click's shake does not).
+        """
+        return max(3.0, float(QApplication.startDragDistance())) if mark.role == "ghost" else 3.0
+
     def canvasPressEvent(self, event) -> None:  # noqa: N802 (QGIS's name)
+        if event.button() == Qt.MouseButton.RightButton:
+            # The right button held on a chosen record: it turns once the pointer moves (a right click stays one).
+            x, y = event.pos().x(), event.pos().y()
+            mark = self.overlay.hit(x, y) if self._press is None else None
+            ok = mark is not None and mark.key and self._rotated is not None and self._can_rotate is not None and self._can_rotate(mark)
+            self._turn = [x, y, mark, False] if ok else None
+            return
         if event.button() != Qt.MouseButton.LeftButton:
             return
         x, y = event.pos().x(), event.pos().y()
@@ -87,15 +113,25 @@ class ObservationTool(QgsMapTool):
 
     def canvasMoveEvent(self, event) -> None:  # noqa: N802
         p = self._lon_lat(event)
+        turn = self._turn
+        if turn is not None and self._press is None:
+            x, y, mark, turning = turn
+            if not turning and math.hypot(event.pos().x() - x, event.pos().y() - y) > max(3.0, float(QApplication.startDragDistance())):
+                turn[3] = turning = True
+                self.canvas().setCursor(Qt.CursorShape.SizeAllCursor)
+            if turning:
+                self._rotated(mark, p.x(), p.y(), False)
+                return
         press = self._press
         if press is not None:
             x, y, mark, start = press
-            moved = math.hypot(event.pos().x() - x, event.pos().y() - y) > 3
-            if self._drag is None and not self._turning and moved:
-                if mark is not None and mark.role == "obs" and mark.key and self._can_drag():
-                    self._drag = mark
-                    self.canvas().setCursor(Qt.CursorShape.ClosedHandCursor)
-                elif self._turned is not None and self._stamps():
+            far = math.hypot(event.pos().x() - x, event.pos().y() - y)
+            if self._drag is None and not self._turning:
+                if mark is not None and mark.role in ("obs", "ghost") and mark.key and self._can_drag(mark):
+                    if far > self._drag_reach(mark):
+                        self._drag = mark
+                        self.canvas().setCursor(Qt.CursorShape.ClosedHandCursor)
+                elif far > 3 and self._turned is not None and self._stamps():
                     # 連続: what is put down at the press turns to the pointer.
                     self._turning = True
                     self._cancel_click()
@@ -111,9 +147,16 @@ class ObservationTool(QgsMapTool):
         self._hovered(p.x(), p.y())
 
     def canvasReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.RightButton and self._press is None and self._closing is not None:
-            # A right click: the polygon being drawn closed (nothing else takes it).
-            self._closing()
+        if event.button() == Qt.MouseButton.RightButton:
+            turn, self._turn = self._turn, None
+            if turn is not None and turn[3]:
+                # A record turned: its heading kept where the pointer is let go.
+                self.canvas().setCursor(Qt.CursorShape.CrossCursor)
+                p = self._lon_lat(event)
+                self._rotated(turn[2], p.x(), p.y(), True)
+            elif self._press is None and self._closing is not None:
+                # A right click: the polygon being drawn closed (nothing else takes it).
+                self._closing()
             return
         if event.button() != Qt.MouseButton.LeftButton or self._press is None:
             return
@@ -163,14 +206,15 @@ class ObservationTool(QgsMapTool):
     def deactivate(self) -> None:
         self._cancel_click()
         self._turning = False
+        self._turn = None
         super().deactivate()
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
         # The dock's Esc key works only while the dock has the focus; on the map it comes here.
         if key == Qt.Key.Key_Escape and self._escaped is not None and not event.isAutoRepeat():
-            # A record being dragged stays where it was (the dock forgets the drag), a turn is dropped.
-            self._drag = self._press = None
+            # A record being dragged (or turned) stays as it was (the dock forgets the drag), a turn is dropped.
+            self._drag = self._press = self._turn = None
             self._turning = False
             self._cancel_click()
             self.canvas().setCursor(Qt.CursorShape.CrossCursor)
