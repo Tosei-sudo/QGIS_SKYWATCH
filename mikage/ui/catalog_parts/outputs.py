@@ -1,7 +1,7 @@
 """
 画像カタログドックの書き出しと受け渡し (ui/catalog_parts, docs/architecture.md): the chosen images to an event, their paths copied,
-their folders, the list as a layer. A part of CatalogDock (ui/catalog_dock.py): its methods as they were,
-on the dock's widgets and state.
+their folders, their files to an external program (外部ソフトで開く), the list as a layer. A part of CatalogDock
+(ui/catalog_dock.py): its methods as they were, on the dock's widgets and state.
 """
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ from qgis.PyQt.QtWidgets import QApplication
 
 from ...core import audit
 from ...core.catalog.api import PathError
-from ...qgis_io.catalog_io import Cancelled, RecordFolder, record_folder, results_layer
+from ...core.external_apps import MOST_AT_ONCE, ExternalApp
+from ...qgis_io.catalog_io import Cancelled, RecordFolder, locate_record, record_folder, results_layer
+from ...qgis_io.external_apps_io import hand_over
+from ..external_apps import said
 from .common import TITLE
 
 
@@ -96,6 +99,69 @@ class OutputsPart:
         if text:
             self.status.setText(text)
         return shown
+
+    def _show_external(self) -> None:
+        """外部ソフトで開く: offered with the settings file's `externalApps`, in a list of images with files."""
+        if getattr(self, "external", None) is None:  # the catalog chosen while the dock is still being made
+            return
+        self.external.offer(self.context.config.external_apps, self.has_files())
+        self.external.set_enabled(bool(self.table.selectionModel().selectedRows()))
+
+    def open_externally(self, app: ExternalApp, records=None) -> list[str]:
+        """
+        外部ソフトで開く (tsudo 2026-12-18): the files of the chosen images (`records`) handed to the program `app`, each
+        its first argument (core/external_apps.py), found as 「開く」 finds them: the rewrites of `pathMappings` first,
+        the folder chosen for a prefix (asked the first time), a folder's images chosen in the same window
+        (all of them when there is one). At most MOST_AT_ONCE files; an image at a URL or of a catalog without files
+        has none to hand over (why, in the status). The files handed over.
+        """
+        records = self.chosen() if records is None else list(records)
+        if not records:
+            self.status.setText(self.tr("一覧で画像を選択（Ctrl・Shift + クリックで複数）"))
+            return []
+        mappings, names = self.context.config.path_mappings, self.context.known_names()
+        files: list[str] = []
+        ids: list[str] = []
+        problems: list[str] = []
+        more = False
+        for record in records:
+            if len(files) >= MOST_AT_ONCE:
+                more = True
+                break
+            catalog = self.catalog_of(record)
+            label = record.id or self.tr("画像")
+            if catalog is None or not catalog.image_files:
+                problems.append(self.tr("{id} はファイルのない画像。外部ソフトに渡せるファイルなし").format(id=label))
+                continue
+            try:
+                where = locate_record(record, catalog, mappings, self.choose_folder, names)
+            except Cancelled:
+                break
+            except PathError as error:
+                problems.append(str(error))
+                continue
+            if where.is_url:
+                problems.append(self.tr("{id} の画像は URL（{url}）。外部ソフトに渡せるファイルなし").format(id=label, url=where.place))
+                continue
+            paths = [where.place]
+            if where.files:
+                chosen = list(where.files)
+                if len(chosen) > 1 or where.more:
+                    chosen = self.choose_images(record, chosen, where.more)
+                    if not chosen:
+                        break
+                paths = [os.path.join(where.place, *rel.split("/")) for rel in chosen]
+            for path in paths:
+                if len(files) >= MOST_AT_ONCE:
+                    more = True
+                    break
+                files.append(path)
+                ids.append(record.id)
+        handed, failed = hand_over(app, files, ids) if files else ([], [])
+        text = said(app, handed, problems + failed, more)
+        if text:
+            self.status.setText(text)
+        return handed
 
     def add_layer(self):
         """

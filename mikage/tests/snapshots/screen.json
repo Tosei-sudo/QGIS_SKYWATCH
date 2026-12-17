@@ -243,6 +243,12 @@
      "checkable": true,
      "icon": "interests.svg:86ce838ce9e9"
     },
+    {
+     "text": "外部ソフトで開く…",
+     "name": "SatObsExternalApps",
+     "checkable": false,
+     "icon": "external_apps.svg:a0b686cc42d3"
+    },
     "-",
     {
      "text": "画像補正",
@@ -706,6 +712,7 @@
   "地域・建物のカテゴリー…",
   "地点ごとの撮像予定",
   "変化抽出（# 時期）…",
+  "外部ソフトで開く…",
   "年間撮像上限…",
   "建物",
   "引き継ぎメモ…",
@@ -4593,6 +4600,7 @@
   "detectionOutputs",
   "editTracking",
   "events",
+  "externalApps",
   "featureUse",
   "geocoders",
   "glossary",
@@ -4764,6 +4772,7 @@
   "'catalog/zoomToOpened'",
   "'config_cache'",
   "'config_source'",
+  "'external_apps/folder'",
   "'local_gpkg'",
   "'observations/carryLast'",
   "'observations/formBackup'",

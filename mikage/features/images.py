@@ -1,6 +1,7 @@
 """
 画像: 画像カタログ, 新着画像 (the screen of the 統合データ分析 page in the browser, ui/feed_web.py), 通知,
-関心地域・地点 and 「類似画像の検索…」 of the layers opened from the catalog.
+関心地域・地点, 「類似画像の検索…」 of the layers opened from the catalog, and 外部ソフトで開く (core/external_apps.py)
+from the raster layers' right-click menu and the menu's 「外部ソフトで開く…」 (a file chosen).
 """
 from __future__ import annotations
 
@@ -13,7 +14,9 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
+from ..core.errors import Failed
 from ..qgis_io.catalog_io import FEATURE
+from ..qgis_io.external_apps_io import hand_over, layer_file
 from ..qgis_io.interests_io import InterestBook
 from ..qgis_io.map_view_io import typed_toward
 from ..qgis_io.org_areas_io import OrgAreaBook
@@ -22,6 +25,7 @@ from ..ui import area_list_dialog
 from ..ui import command_runs as runs
 from ..ui.catalog_dock import CatalogDock
 from ..ui.docks import plain_tip
+from ..ui import external_apps as external_ui
 from ..ui.feed_web import FeedWeb
 from ..ui.interests_dock import InterestsDock
 from ..ui.notices_dock import NoticesDock
@@ -47,6 +51,10 @@ def badged(base: QIcon, n: int) -> QIcon:
     return QIcon(pixmap)
 
 
+#: The menu's entry of 外部ソフトで開く (a file chosen; hidden without `externalApps`).
+EXTERNAL_ENTRY = "外部ソフトで開く…"
+
+
 class Images(Feature):
     COMMANDS = ("open_feed",)
 
@@ -62,6 +70,10 @@ class Images(Feature):
         #: 管理番号リスト (qgis_io/area_lists_io.AreaListBook): the window 「管理番号リスト」 and the catalog's 範囲.
         host.area_lists = None
         host.similar_action = None
+        #: 外部ソフトで開く in the raster layers' right-click menu (one entry per program of `externalApps`).
+        self.layer_external: list = []
+        #: The menu's 「外部ソフトで開く…」.
+        self.external_entry = None
         #: 「結合ルール…」 (ui/image_join_rules_dialog.py), once opened.
         host.join_rules_dialog = None
         # Its ports: 画像カタログ (to open and list images) and 通知 (the imaging plan's reminders).
@@ -211,6 +223,85 @@ class Images(Feature):
         categories.setToolTip(tr("地名・共有の関心地域のカテゴリーと建物の用途の一覧と追加・変更（全員が編集可能）"))
         rules = self.entry("image_join_rules", "結合ルール…", self.open_join_rules, name="SatObsImageJoinRules")
         rules.setToolTip(tr("分割されたシーンを 1 枚の画像（結合画像）にまとめるルールの一覧と編集。チームごとに使うルールは「チーム…」で選ぶ"))
+        # 外部ソフトで開く (tsudo 2026-12-18): a file chosen in a window (an image outside the catalog too), and the raster
+        # layers' right-click menu; both only with the settings file's `externalApps`.
+        self.external_entry = self.entry("external_apps", EXTERNAL_ENTRY, self.open_file_externally, name="SatObsExternalApps")
+        self.context.configChanged.connect(self._external_apps_changed)
+        self._external_apps_changed(apply=False)  # (the roles are applied once every entry is in the menu)
+
+    # ---- 外部ソフトで開く (core/external_apps.py) ----
+
+    def _external_apps_changed(self, apply: bool = True) -> None:
+        """The settings file read: the menu's entry and the layers' right-click entries for its `externalApps`."""
+        apps = list(self.context.config.external_apps)
+        hidden = self.host.hidden_entries
+        text = tr(EXTERNAL_ENTRY)
+        if (text in hidden) == bool(apps):
+            if apps:
+                hidden.discard(text)
+            else:
+                hidden.add(text)
+            if apply:
+                self.host.apply_roles()
+        if self.external_entry is not None and apps:
+            self.external_entry.setToolTip(external_ui.tip(apps, tr("選んだファイル（カタログにない画像も）")))
+        self._offer_on_layers(apps)
+
+    def _offer_on_layers(self, apps) -> None:
+        """「ENVI で開く」 (one program) or 「外部ソフトで開く ▸ ENVI・…」 in every raster layer's right-click menu."""
+        for action in self.layer_external:
+            self.iface.removeCustomActionForLayerType(action)
+            action.deleteLater()
+        self.layer_external = []
+        for app in apps:
+            action = QAction(external_ui.one_text(app) if len(apps) == 1 else app.label, self.window())
+            action.setToolTip(external_ui.tip([app], tr("画像のファイル")))
+            action.triggered.connect(lambda _on=False, a=app: self.open_layer_externally(a))
+            self.iface.addCustomActionForLayerType(action, "" if len(apps) == 1 else tr(external_ui.TITLE),
+                                                   QgsMapLayerType.RasterLayer, True)
+            self.layer_external.append(action)
+
+    def open_layer_externally(self, app, layer=None) -> list[str]:
+        """
+        The image file of the layer chosen (`layer`: the active one) to the program: the original file, not the copy
+        on this PC nor a VRT MIKAGE made of it (qgis_io/external_apps_io.layer_file). Told in the message bar.
+        """
+        layer = layer or self.iface.activeLayer()
+        try:
+            file = layer_file(layer)
+        except Failed as error:
+            self.iface.messageBar().pushWarning(tr("外部ソフトで開く"), plain_tip(str(error)))
+            return []
+        from ..qgis_io.obs_images import IMAGE_ID
+
+        image_id = str(layer.customProperty(IMAGE_ID) or "") or None
+        return self._handed(app, [file], [image_id] if image_id else None)
+
+    def open_file_externally(self, app=None, file: str = "") -> list[str]:
+        """
+        The menu's 「外部ソフトで開く…」: the program (picked at the mouse when there are several), then the file in a window
+        (where the last one was), handed to it.
+        """
+        apps = list(self.context.config.external_apps)
+        if not apps:
+            self.iface.messageBar().pushWarning(tr("外部ソフトで開く"), tr("外部ソフトが未設定（管理者に連絡: externalApps）"))
+            return []
+        app = app or external_ui.pick_app(apps, self.window())
+        if app is None:
+            return []
+        file = file or external_ui.pick_file(app, self.window())
+        if not file:
+            return []
+        return self._handed(app, [file])
+
+    def _handed(self, app, files: list[str], ids=None) -> list[str]:
+        handed, problems = hand_over(app, files, ids)
+        text = external_ui.said(app, handed, problems)
+        if problems:
+            self.iface.messageBar().pushWarning(tr("外部ソフトで開く"), plain_tip(text))
+        elif text:
+            self.iface.messageBar().pushInfo(tr("外部ソフトで開く"), plain_tip(text))
+        return handed
 
     def open_shared_areas(self) -> None:
         """関心地域・地点 in front with its 「共有」 tab."""
@@ -314,6 +405,11 @@ class Images(Feature):
 
     def unload(self) -> None:
         host = self.host
+        if self.context is not None:
+            disconnect(self.context.configChanged, self._external_apps_changed)
+        for action in self.layer_external:
+            self.iface.removeCustomActionForLayerType(action)
+        self.layer_external = []
         if host.similar_action is not None:
             disconnect(QgsProject.instance().layersAdded, self._layers_added)
             self.iface.removeCustomActionForLayerType(host.similar_action)
