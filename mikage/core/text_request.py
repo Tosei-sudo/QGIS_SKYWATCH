@@ -95,11 +95,21 @@ def _add_months(d: date, n: int) -> date:
 
 
 def _ahead(year: Optional[str], month: int, day: int, today: date) -> Optional[date]:
-    """A day written: without a year this year's, or next year's when it would be long past."""
+    """
+    A day written: without a year this year's, or next year's when it would be long past. A day this year does not
+    have (2月29日) is next year's the same way, when next year has it (written in December 2027: 2028-02-29).
+    """
     try:
         d = date(int(year) if year else today.year, month, day)
     except ValueError:
-        return None
+        if year:
+            return None
+        try:
+            ahead = date(today.year + 1, month, day)
+            long_past = _month_end(date(today.year, month, 1)) < today - timedelta(days=PAST_DAYS)
+        except ValueError:
+            return None
+        return ahead if long_past else None
     if not year and d < today - timedelta(days=PAST_DAYS):
         try:
             d = d.replace(year=d.year + 1)

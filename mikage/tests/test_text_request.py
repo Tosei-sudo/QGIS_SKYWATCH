@@ -59,6 +59,25 @@ def test_the_period_a_text_names():
     assert p("毎週月・木", TODAY)[:2] == (None, None)
 
 
+def test_the_29th_of_february_written_the_year_before():
+    """2月29日 without a year, written when this year has none: next year's (not no day at all), once February is long past."""
+    p = tr.period_of
+    december = date(2027, 12, 20)
+    assert p("2月29日に撮像", december)[:2] == (date(2028, 2, 29), date(2028, 2, 29))
+    assert p("2/29〜3/5", december)[:2] == (date(2028, 2, 29), date(2028, 3, 5))
+    assert p("2/28〜2/29", december)[:2] == (date(2028, 2, 28), date(2028, 2, 29))
+    # The year itself, and the day before, as they were.
+    assert p("2月29日に撮像", date(2028, 1, 15))[:2] == (date(2028, 2, 29), date(2028, 2, 29))
+    assert p("2月28日に撮像", december)[:2] == (date(2028, 2, 28), date(2028, 2, 28))
+    # Not a day: February just past or still ahead in a year without it (a slip, not the year after next), no such day in any
+    # year, and next year without it either.
+    assert p("2月29日に撮像", date(2027, 1, 10))[:2] == (None, None)
+    assert p("2月29日に撮像", date(2027, 3, 20))[:2] == (None, None)
+    assert p("2月30日に撮像", december)[:2] == (None, None)
+    assert p("2月29日に撮像", date(2026, 12, 20))[:2] == (None, None)
+    assert p("2027年2月29日に撮像", december)[:2] == (None, None)
+
+
 def test_a_request_extended():
     assert tr.extension_of("1週間延長してください", date(2026, 11, 30)) == date(2026, 12, 7)
     assert tr.extension_of("2か月延長", date(2026, 11, 30)) == date(2027, 1, 30)
