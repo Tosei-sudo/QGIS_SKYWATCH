@@ -73,6 +73,7 @@ from .preload import ITEMS as PRELOAD_ITEMS, preload_of
 from .shape_receiver import DEFAULT_RECEIVER, ReceiverSettings, receiver_settings_of
 from .text_assist import TextAssistSettings, text_assist_settings_of
 from .analysis_cache import DEFAULT_MINUTES as ANALYSIS_CACHE_MINUTES
+from .external_apps import ExternalApp, external_apps_of
 from .util import is_number
 
 #: 統合データ分析's port on 127.0.0.1 (`analysisPort`): one for everybody, so that a dashboard's link opens on any PC
@@ -99,6 +100,8 @@ class PluginConfig:
     local_copy: LocalCopyOptions = DEFAULT_LOCAL_COPY
     #: `complexImages`: complex SAR images (SICD's I/Q bands, complex pixels) shown as "dB" or "amplitude"; None as QGIS opens them.
     complex_images: Optional[str] = DEFAULT_COMPLEX_MODE
+    #: `externalApps`: programs an image's file is handed to (its first argument; core/external_apps.py), in order.
+    external_apps: list[ExternalApp] = field(default_factory=list)
     satellite_catalogs: list[SatelliteCatalogConfig] = field(default_factory=list)
     #: `satelliteKinds`: 衛星の種別 (光学・SAR・IR by default; core/plan/kinds.py), in the order listed.
     satellite_kinds: SatelliteKinds = DEFAULT_KINDS
@@ -405,6 +408,7 @@ SECTIONS = (
     Section("rasterSpeed", "raster_speed", raster_speed_of),
     Section("localCopy", "local_copy", local_copy_of),
     Section("complexImages", "complex_images", complex_images_of),
+    Section("externalApps", "external_apps", external_apps_of),
     Section("satelliteKinds", "satellite_kinds", satellite_kinds_of),
     Section("satelliteCatalogs", "satellite_catalogs", satellite_catalog_of, listed=True),
     Section("sensorCatalogs", "sensor_catalogs", sensor_catalog_of, listed=True),

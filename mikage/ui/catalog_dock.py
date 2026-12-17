@@ -56,6 +56,7 @@ from .catalog_overlay import DrawTool, FootprintOverlay, FootprintTool
 from .docks import PluginDock, plain_label
 from .elided_column import ElidedColumn
 from .emphasis import LIGHT, emphasize
+from .external_apps import ExternalEntry
 from .flow_layout import FlowLayout
 from .fold import Fold
 from .list_views import ListViews, MenuToolButton
@@ -426,6 +427,10 @@ class CatalogDock(
                 action.changed.connect(lambda b=button, a=action: (b.setEnabled(a.isEnabled()), b.setVisible(a.isVisible())))
                 buttons.addWidget(button)
                 self.buttons[key] = button
+        # 外部ソフトで開く (tsudo 2026-12-18, core/external_apps.py): the chosen images' files handed to a program of
+        # `externalApps` (「ENVI で開く」, or 「外部ソフトで開く ▸」 for several), after 「フォルダを開く」.
+        self.external = ExternalEntry(self, lambda app: self.open_externally(app), self.tr("選んだ画像のファイル"))
+        self.image_actions["external"], self.image_actions["externals"] = self.external.actions()
         pick = QPushButton(self.tr("地図で選択"))
         pick.setToolTip(tips["pick"])
         pick.setCheckable(True)
@@ -433,13 +438,13 @@ class CatalogDock(
         buttons.addWidget(pick)
         self.buttons["pick"] = pick
         self.more_menu = QMenu(self)
-        for key in ("copy", "folder", "layer", "similar", "event", None, "join", "unjoin"):
+        for key in ("copy", "folder", "external", "externals", "layer", "similar", "event", None, "join", "unjoin"):
             if key is None:
                 self.more_menu.addSeparator()
             else:
                 self.more_menu.addAction(self.image_actions[key])
         more = QPushButton(self.tr("その他"))
-        more.setToolTip(self.tr("パスをコピー・フォルダを開く・レイヤーとして追加・類似画像の検索・監視・イベントに追加・"
+        more.setToolTip(self.tr("パスをコピー・フォルダを開く・外部ソフトで開く・レイヤーとして追加・類似画像の検索・イベントに追加・"
                                 "結合して開く・結合を解く（一覧の右クリックでも）"))
         more.setMenu(self.more_menu)
         buttons.addWidget(more)
@@ -514,7 +519,8 @@ class CatalogDock(
         """
         view = view or self.table
         menu = QMenu(view)
-        for key in ("open", "record", "zoom", None, "copy", "folder", "layer", "similar", "event", None, "join", "unjoin"):
+        for key in ("open", "record", "zoom", None, "copy", "folder", "external", "externals", "layer", "similar", "event", None,
+                    "join", "unjoin"):
             if key is None:
                 menu.addSeparator()
             elif self.image_actions[key].isVisible():
@@ -612,6 +618,7 @@ class CatalogDock(
         self.catalog_box.blockSignals(False)
         self.layers = {}
         self.image_actions["event"].setVisible(self.context.config.events is not None)
+        self._show_external()
         self.unworked_only.setVisible(self.context.config.assignments is not None)
         if self.context.config.assignments is None:
             self.unworked_only.setChecked(False)

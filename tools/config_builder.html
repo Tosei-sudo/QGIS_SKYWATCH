@@ -188,6 +188,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "rasterSpeed",
   "localCopy",
   "complexImages",
+  "externalApps",
   "satelliteKinds",
   "satelliteCatalogs",
   "sensorCatalogs",
@@ -2645,6 +2646,14 @@ const SPEC = [
       ], { allowFalse: "コピー・COG を使わない（false）" }) },
     { key: "complexImages", label: "複素 SAR 画像（SICD）の表示", doc: "複素-sar-画像sicdの表示compleximages", help: "SICD の I・Q バンドや複素数の画素の画像を振幅で表示する（既定は dB）。",
       field: S("complexImages", "表示", [["dB", "dB（20·log10 振幅）"], ["amplitude", "amplitude（振幅 √(I²+Q²)）"]], { ph: "dB", falseLabel: "false（QGIS のまま I・Q を表示）" }) },
+    { key: "externalApps", label: "外部ソフトで開く", doc: "外部ソフトで開くexternalapps", help: "画像のファイルを QGIS の外のソフトで開く（画像カタログの「その他」と右クリック、ラスターレイヤーの右クリック、メニュー「画像 ▸ 外部ソフトで開く…」でファイルを選んで）。ファイルのフルパスを第 1 引数で渡して起動し、終わるのは待たない。書かなければどこにも出さない。",
+      field: I("externalApps", "外部ソフト", [
+        T("label", "名前", { ph: "ENVI", help: "メニューに出す名前（「ENVI で開く」）。省略するとファイル名（.exe を除く）" }),
+        T("path", "ソフトのパス", { req: true, ph: "%ProgramFiles%\\Harris\\ENVI57\\IDL89\\bin\\bin.x86_64\\envi.exe",
+          help: "実行ファイルのパス。%ProgramFiles%・%LOCALAPPDATA% などの環境変数を書ける（PC ごとに入れた場所が違うとき）。名前だけ（notepad.exe）なら PATH から探す" }),
+      ], { title: (it) => it.label || it.path, check: (it, at, p, all) => {
+        if (!it.path) p.push(`${at}: path（ソフトのパス）が必要`);
+      } }) },
     { key: "imageRules", label: "画像ごとの補正", doc: "画像補正", help: "ファイル名に合う画像に補正・バンド・no data を当てる。",
       field: I("imageRules", "規則", [
         LABEL, T("match", "ファイル名（正規表現）", { req: true, ph: "^WV03_.*\\.tif$" }), B("caseSensitive", "大文字小文字を区別"),
@@ -3213,6 +3222,7 @@ const DOC_FILES = {
   "衛星の障害情報satelliteoutages": "docs/features/plan.md",
   "衛星名の対応表satellitealiases": "docs/features/plan.md",
   "複素-sar-画像sicdの表示compleximages": "docs/features/images.md",
+  "外部ソフトで開くexternalapps": "docs/features/images.md",
   "観測記録": "docs/features/observations.md",
   "練習モードtraining": "docs/features/screen.md",
   "観測記録の書き出しobservationexports": "docs/features/observations.md",

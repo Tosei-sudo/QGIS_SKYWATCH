@@ -95,7 +95,8 @@ class ConditionsPart:
 
     def _show_file_buttons(self) -> None:
         """
-        A catalog without image files: 「ファイルなしで記録」 instead of 「開く」, and no paths to copy or folders to open.
+        A catalog without image files: 「ファイルなしで記録」 instead of 「開く」, and no paths to copy, folders to open nor
+        files for 外部ソフト.
         A list of several catalogs with and without files: 「開く」 (each image as its catalog: opened, or recorded
         without its file).
         """
@@ -114,6 +115,7 @@ class ConditionsPart:
         self.image_actions["join"].setText(self.tr("結合して開く") if files else self.tr("結合して記録"))
         self.image_actions["join"].setVisible(self.allows("catalog.join"))
         self.image_actions["unjoin"].setVisible(self.allows("catalog.join"))
+        self._show_external()
         self._summarize_options()
 
     def _show_keyword(self, entry: Optional[CatalogEntry]) -> None:

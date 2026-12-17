@@ -157,3 +157,12 @@ def similar_tolerance() -> dict:
 
 def set_similar_tolerance(value: dict) -> None:
     set_pref("catalog/similar_tolerance", json.dumps(value))
+
+
+def external_folder() -> str:
+    """The folder 「外部ソフトで開く…」's file window opened in last ("" before the first time)."""
+    return pref("external_apps/folder")
+
+
+def set_external_folder(folder: str) -> None:
+    set_pref("external_apps/folder", folder or "")
