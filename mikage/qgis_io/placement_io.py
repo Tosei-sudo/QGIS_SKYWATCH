@@ -1,9 +1,10 @@
 """
 画像の置き直し (core/placement.py): an image whose file says more about
-where it is than QGIS (GDAL) reads — tie points GDAL drops, an RPC model
-QGIS does not use beside a north-up geotransform — is read through a VRT
-that places it as the rest of the file says (its tie points as GCPs, or its
-RPC model without the geotransform), however it is added (the catalog, Add
+where it is than QGIS (GDAL) reads — tie points or a transformation matrix
+GDAL drops, an RPC model QGIS does not use beside a north-up geotransform —
+is read through a VRT that places it as the rest of the file says (its tie
+points or its matrix as GCPs, or its RPC model without the geotransform),
+however it is added (the catalog, Add
 Layer, a project read: QgsProject.layersAdded, as complex SAR images).
 
 The VRT is GDAL's own of the file (every band, metadata, RPC) with its
@@ -29,13 +30,15 @@ from typing import Optional, Sequence
 
 from osgeo import gdal, osr
 
-from ..core.placement import axes, ignored_tie_points, read_geotiff_tags, rpc_turned
+from ..core.placement import axes, ignored_matrix, ignored_tie_points, read_geotiff_tags, rpc_turned
 
 #: Layer property: the file the layer's placing VRT reads (the image, or its copy on this PC).
 PLACED = "mikage/placedSource"
-#: How it is placed: TIES or RPC.
+#: How it is placed: TIES, MATRIX or RPC.
 PLACED_HOW = "mikage/placedHow"
-TIES, RPC = "ties", "rpc"
+TIES, MATRIX, RPC = "ties", "matrix", "rpc"
+#: Placed by GCPs (the tie points, or the matrix at the corners and the centre).
+BY_GCPS = (TIES, MATRIX)
 FOLDER = "placed"
 META = "mikage-placed.json"
 TITLE = "画像の位置"
@@ -45,7 +48,7 @@ TITLE = "画像の位置"
 class Decision:
     """How a file is placed instead of as GDAL reads it."""
     how: str
-    #: TIES: the tie points as GCPs (pixel, line, x, y, z) in `wkt`.
+    #: TIES, MATRIX: GCPs (pixel, line, x, y, z) in `wkt`.
     gcps: tuple = ()
     wkt: str = ""
     #: RPC: how far it turns the image from the geotransform (degrees).
@@ -55,6 +58,8 @@ class Decision:
         """Why, in a few words (the message bar, the log)."""
         if self.how == TIES:
             return f"ファイル内の基準点 {len(self.gcps)} 点で配置（QGIS は 1 点目だけで北が上に置くため）"
+        if self.how == MATRIX:
+            return "ファイル内の変換行列（回転を含む）で配置（QGIS は画素の大きさと基準点だけで北が上に置くため）"
         return f"ファイル内の RPC で配置（北が上の位置情報と向きが {self.turn:.0f}° 食い違うため）"
 
 
@@ -122,9 +127,13 @@ def decide(ds, path: str = "") -> Optional[Decision]:
     driver = ds.GetDriver().ShortName if ds.GetDriver() is not None else ""
     if path and driver in ("GTiff", "COG") and os.path.isfile(path):
         point = (ds.GetMetadataItem("AREA_OR_POINT") or "").strip().lower() == "point"
-        gcps = ignored_tie_points(read_geotiff_tags(path), gt, point)
+        tags = read_geotiff_tags(path)
+        gcps = ignored_tie_points(tags, gt, point)
         if gcps:
             return Decision(TIES, gcps=tuple(gcps), wkt=ds.GetProjection() or "")
+        gcps = ignored_matrix(tags, gt, (ds.RasterXSize, ds.RasterYSize), point)
+        if gcps:
+            return Decision(MATRIX, gcps=tuple(gcps), wkt=ds.GetProjection() or "")
     rpc = ds.GetMetadata("RPC") or {}
     if rpc:
         by_gt = _quiet(lambda: _gt_corners(ds, gt))
@@ -138,6 +147,34 @@ def decide(ds, path: str = "") -> Optional[Decision]:
     return None
 
 
+def described(ds, path: str, decision: Optional[Decision]) -> Optional[str]:
+    """
+    One line on how the file says where it is and how it is shown (the
+    MIKAGE log, on the first open: what to ask for when an image is still
+    off, without gdalinfo); None for a file saying nothing about it.
+    """
+    if ds is None:
+        return None
+    gt = ds.GetGeoTransform(can_return_null=True)
+    tags = read_geotiff_tags(path) if path and os.path.isfile(path) else None
+    rpc = bool(ds.GetMetadata("RPC"))
+    gcps = ds.GetGCPCount()
+    if gt is None and not rpc and not gcps and (tags is None or not (tags.scale or tags.ties or tags.matrix)):
+        return None
+    if gt is None:
+        read = "位置情報なし"
+    elif gt[2] == 0 and gt[4] == 0:
+        read = f"北が上（画素 {abs(gt[1]):g} × {abs(gt[5]):g}）"
+    else:
+        read = "回転あり"
+    parts = [f"GDAL の読み = {read}"]
+    if tags is not None:
+        parts.append(f"画素の大きさ {'あり' if tags.scale else 'なし'}・基準点 {len(tags.ties)} 点・変換行列 {'あり' if tags.matrix else 'なし'}")
+    parts.append(f"RPC {'あり' if rpc else 'なし'}・GCP {gcps} 点・AREA_OR_POINT={ds.GetMetadataItem('AREA_OR_POINT') or '-'}")
+    shown = decision.told() if decision is not None else "GDAL の読みどおりに表示"
+    return f"{os.path.basename(path) or '?'} の位置情報: {'・'.join(parts)} → {shown}"
+
+
 def decide_path(path: str) -> Optional[Decision]:
     """decide for a file (opened here)."""
     return _quiet(lambda: decide(gdal.Open(path), path))
@@ -146,8 +183,8 @@ def decide_path(path: str) -> Optional[Decision]:
 # ---- the VRT -------------------------------------------------------------------------------------------
 
 def translate_options(decision: Optional[Decision]) -> dict:
-    """gdal.Translate's options making a VRT of the file placed as decided (TIES); {} otherwise (RPC: strip_geotransform)."""
-    if decision is None or decision.how != TIES:
+    """gdal.Translate's options making a VRT of the file placed as decided (TIES, MATRIX); {} otherwise (RPC: strip_geotransform)."""
+    if decision is None or decision.how not in BY_GCPS:
         return {}
     return {"GCPs": [gdal.GCP(x, y, z, px, ln) for px, ln, x, y, z in decision.gcps], "outputSRS": decision.wkt}
 
