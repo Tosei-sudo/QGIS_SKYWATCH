@@ -87,6 +87,46 @@ def visible_step(value: Any) -> Optional[int]:
     return int(math.floor(v / STEP + 0.5)) * STEP
 
 
+# ---- the window's rating and 可視率 follow each other as chosen -------------------------------------
+# tsudo 2026-12-18: 「画像の評価、可にしたら、可視率100にしてほしいのと、逆に50%とかにしたら一部みたいな、連動が
+# 欲しい」「あくまで入力のときね」; card 「0% に合わせる」 for 不可. Only when the person chooses one in the window
+# (ui/image_review_dialog.py): rows saved or drafted from the 不可範囲 are shown as they are.
+
+
+def fits(rating: str, visible: Any) -> bool:
+    """Whether a 可視率 goes with a rating: 可 100%, 一部 10–90%, 不可 0–90% (none goes with none)."""
+    step = visible_step(visible)
+    if step is None:
+        return False
+    if rating == GOOD:
+        return step == 100
+    if rating == PART:
+        return STEP <= step <= 100 - STEP
+    return rating == BAD and step <= 100 - STEP
+
+
+def visible_for(rating: str, visible: Any) -> Optional[int]:
+    """
+    The 可視率 once a rating is chosen: the one shown when it goes with the
+    rating (or no rating is chosen), else 可 100%, 不可 0%, 一部 — (None:
+    how much is for the person to say).
+    """
+    if rating not in RATINGS or fits(rating, visible):
+        return visible_step(visible)
+    return {GOOD: 100, BAD: 0}.get(rating)
+
+
+def rating_for(visible: Any, rating: str) -> str:
+    """
+    The rating once a 可視率 is chosen: the one shown when it goes with the
+    可視率 (or — is chosen), else 100% 可, 10–90% 一部, 0% 不可.
+    """
+    step = visible_step(visible)
+    if step is None or fits(rating, step):
+        return rating
+    return GOOD if step == 100 else BAD if step == 0 else PART
+
+
 def new_id(now: int) -> str:
     """`REV-20261124-213000-1a2b` (the moment in JST and a few random letters)."""
     import secrets
@@ -436,7 +476,7 @@ def from_unseen(share: float, reasons: Sequence[str], half: float = 0.5) -> tupl
 
 __all__ = [
     "BAD", "COLORS", "DEFAULT_REVIEW_FIELDS", "GOOD", "ImageReview", "PART", "RATINGS", "Saved", "STEP", "VISIBLE_STEPS", "WHOLE",
-    "area_key", "catalog_rating", "catalog_text", "counts_of", "from_unseen", "lines_of", "load_reviews", "over", "rating_of",
-    "reasons_of", "review_of", "review_source_of", "save_reviews", "summary_text", "UnusableImages", "unusable_over",
-    "unusable_text", "visible_step",
+    "area_key", "catalog_rating", "catalog_text", "counts_of", "fits", "from_unseen", "lines_of", "load_reviews", "over",
+    "rating_for", "rating_of", "reasons_of", "review_of", "review_source_of", "save_reviews", "summary_text", "UnusableImages",
+    "unusable_over", "unusable_text", "visible_for", "visible_step",
 ]
