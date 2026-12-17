@@ -1062,8 +1062,8 @@ REDRAWN = [(139.733, 35.299), (139.751, 35.297), (139.755, 35.308), (139.746, 35
 MOVED_FROM, MOVED_TO = (139.755, 35.308), (139.760, 35.305)
 EXTRA_PART = [(139.762, 35.317), (139.772, 35.316), (139.773, 35.324), (139.763, 35.325)]
 NEW_AREA = [(139.775, 35.276), (139.790, 35.274), (139.794, 35.286), (139.781, 35.291)]
-#: One's own area (自分), made 共有.
-MINE = [(139.800, 35.250), (139.815, 35.248), (139.818, 35.260), (139.803, 35.262)]
+#: One's own area (自分), made 共有 (not `MINE`: that is the request's name of flow_request, read by the flows after it).
+MY_AREA = [(139.800, 35.250), (139.815, 35.248), (139.818, 35.260), (139.803, 35.262)]
 #: The file of 取り込み…: 長浦港 by its 管理番号 (updated), 猿島 (new), 横須賀本港 by name only (not taken in at first).
 IMPORT_NAME = "港湾施設_2026-12.geojson"
 
@@ -1482,7 +1482,7 @@ def flow_areas():
     interests.tabs.setCurrentIndex(0)
     yield lambda: interests.book.items is not None
     interests.buttons["area"].setChecked(True)
-    interests._drawn([list(p) for p in MINE])
+    interests._drawn([list(p) for p in MY_AREA])
     interests.name.setText("観音崎の沖")
     interests._form_edited()
     interests.save()
