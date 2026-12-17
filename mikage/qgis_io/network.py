@@ -233,7 +233,13 @@ def _time_limit_ms(url: str) -> int:
     return timeout
 
 
-def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes] = None, limit_ms: Optional[int] = None) -> bytes:
+#: Redirects to another origin followed for one request at most (those to the same origin are Qt's own: 50).
+MAX_REDIRECTS = 5
+_REDIRECTS = (301, 302, 303, 307, 308)
+
+
+def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes] = None, limit_ms: Optional[int] = None,
+          hops: int = 0) -> bytes:
     """
     Makes a request (on a line kept for requests) and waits for its answer;
     it stops as soon as the task running it is cancelled or it takes too
@@ -241,6 +247,14 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
     cancel could leave it waiting for good): quitting the line's thread ends
     the event loop QGIS waits in, and the request is dropped with it (the
     line is not used again).
+
+    A sign-in goes only where it is meant (2026-12-17): a request with one
+    (an `iwa` portal's token in its headers, an authentication
+    configuration) is redirected by Qt to the same origin only. Qt sends a
+    redirected request with the first one's headers, so the portal token went
+    to whatever host a server of its domains redirected to. A redirect to
+    another origin is followed here instead (`_redirected`, `hops` so far),
+    as a request of its own: with the sign-in of the address it goes to.
     """
     feedback = current_feedback()
     if feedback is not None and feedback.isCanceled():
@@ -248,6 +262,8 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
     url = request.url().toString()
     _guarded(url)
     limit = _time_limit_ms(url) if limit_ms is None else limit_ms
+    asked = authcfg
+    signed = False
     rule = sign_in.rule_for(url)
     if rule is not None:
         # An iwa portal's token goes in the headers here (the freshest one, asked again when refused), not its authcfg.
@@ -256,7 +272,10 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
             return _send_windows(request, url, body, limit, feedback)
         for name, value in sign_in.headers_for(url, rule).items():
             request.setRawHeader(name.encode("ascii"), value.encode("utf-8"))
-    request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
+            signed = True
+    policy = QNetworkRequest.RedirectPolicy
+    request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
+                         policy.SameOriginRedirectPolicy if signed or authcfg else policy.NoLessSafeRedirectPolicy)
     job = _Job(request, authcfg, body)
     line = _take()
     started = time.monotonic()
@@ -273,7 +292,39 @@ def _send(request: QNetworkRequest, authcfg: Optional[str], body: Optional[bytes
         raise Cancelled()
     if job.error is not None:
         raise job.error
+    target = _redirected(job.reply, url)
+    if target is not None:
+        if hops >= MAX_REDIRECTS:
+            raise EsriError(code="E104", detail=f"{_address(url)}：転送が {MAX_REDIRECTS} 回を超えた")
+        status = job.reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        # As Qt and the browsers do: the same request again for 307 and 308, a GET without the body for the others.
+        again = body if status in (307, 308) else None
+        onward = _request(target)
+        content_type = request.header(QNetworkRequest.KnownHeaders.ContentTypeHeader)
+        if again is not None and content_type:
+            onward.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, content_type)
+        # The person's choice of authentication configuration was for the service asked: kept on its own host only (a
+        # server sending http on to https). A `signIn` entry's sign-in is decided again by the new address's host.
+        same_host = sign_in.host_of(target) == sign_in.host_of(url)
+        return _send(onward, asked if same_host else None, again, limit_ms, hops + 1)
     return _answer(job.reply, url, authcfg)
+
+
+def _redirected(reply, url: str) -> Optional[str]:
+    """
+    Where a request with a sign-in was redirected when Qt did not follow (another origin: SameOriginRedirectPolicy):
+    the address, or None when the answer is none of that. https is not followed on to http, as Qt does not (EsriError).
+    """
+    if reply.error() != QNetworkReply.NetworkError.InsecureRedirectError:
+        return None
+    status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+    location = bytes(reply.rawHeader(b"Location")).decode("latin-1").strip()
+    if status not in _REDIRECTS or not location:
+        return None
+    target = QUrl(url).resolved(QUrl(location))
+    if target.scheme() not in ("http", "https") or not target.host() or (QUrl(url).scheme() == "https" and target.scheme() != "https"):
+        raise EsriError(code="E104", detail=f"{_address(url)}：{_address(target.toString())} への転送には従わない")
+    return target.toString()
 
 
 def _send_windows(request: QNetworkRequest, url: str, body: Optional[bytes], limit: int, feedback) -> bytes:
