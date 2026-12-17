@@ -18,7 +18,9 @@ from qgis.core import (  # noqa: E402
     QgsEditorWidgetSetup, QgsFieldConstraints, QgsProject, QgsSettings, QgsVectorLayer, QgsVectorLayerUtils, QgsWkbTypes,
 )
 from qgis.gui import QgsNewMemoryLayerDialog  # noqa: E402
-from qgis.PyQt.QtWidgets import QComboBox, QWidget  # noqa: E402
+from qgis.PyQt import sip  # noqa: E402
+from qgis.PyQt.QtCore import QCoreApplication, QEvent  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QComboBox, QWidget  # noqa: E402
 
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -190,3 +192,33 @@ def test_qgis_own_scratch_layer_dialog_gets_a_template_row(plugin):
     other = QgsNewMemoryLayerDialog(iface.window)
     p.scratch_hook._focus(None, other.findChild(QWidget, "mNameLineEdit"))
     assert other.findChild(QWidget, "SatObsTemplateRow") is not None
+
+
+def test_stopping_takes_out_the_rows_it_put_in_and_looks_at_no_other_window(plugin, monkeypatch):
+    """
+    The plugin stopped: the rows put in QGIS's dialogs are taken out, without looking under every window of QGIS
+    (2026-12-17: findChild under each of QApplication.topLevelWidgets() ended the process now and then).
+    """
+    p, iface = plugin
+    hook = p.scratch_hook
+    native = QgsNewMemoryLayerDialog(iface.window)
+    row = hook.attach(native)
+    closed = QgsNewMemoryLayerDialog(iface.window)
+    gone = hook.attach(closed)
+    assert row is not None and gone is not None
+    sip.delete(closed)  # (a dialog closed and deleted since: its row went with it)
+    assert sip.isdeleted(gone)
+    # A thing of the same name that is not the hook's stays.
+    other = QWidget()
+    theirs = QWidget(other)
+    theirs.setObjectName(hook.MARK)
+    looked = []
+    monkeypatch.setattr(QApplication, "topLevelWidgets", staticmethod(lambda: looked.append(1) or []))
+    hook.close_down()
+    monkeypatch.undo()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not looked
+    assert sip.isdeleted(row) and native.findChild(QWidget, hook.MARK) is None
+    assert not sip.isdeleted(theirs) and other.findChild(QWidget, hook.MARK) is theirs
+    # (the plugin's own stop after it: nothing left to take out)
+    hook.close_down()
