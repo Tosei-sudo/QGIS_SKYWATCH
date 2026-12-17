@@ -2,7 +2,8 @@
 新着画像（ブラウザ） in QGIS (tsudo, 2026-12-12): MIKAGE's side of the screen of the
 統合データ分析 page (ui/feed_web.py): the search with MIKAGE's client, a card's
 files, thumbnail and 「写っている地物」, 「MIKAGE で開く」 (前の画像を閉じる) and
-「MIKAGE の地図に表示」, and the menu opening the page on that screen.
+「MIKAGE の地図に表示」, 判読済み (the person's rows in imageDone) and 画像の評価, and
+the menu opening the page on that screen.
 """
 import http.client
 import json
@@ -19,6 +20,7 @@ APP = start_app()
 from qgis.core import QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
 
+from mikage.core import edit_stamp  # noqa: E402
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.features.analysis import Analysis  # noqa: E402
 from mikage.features.images import Images  # noqa: E402
@@ -33,6 +35,8 @@ from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
 
 IMAGES = "https://example.com/arcgis/rest/services/Images/FeatureServer/0"
 PLACES = "https://example.com/arcgis/rest/services/Places/FeatureServer/0"
+DONE = "https://example.com/arcgis/rest/services/Work/FeatureServer/3"
+REVIEWS = "https://example.com/arcgis/rest/services/Work/FeatureServer/2"
 TYPES = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
          "PATH": "esriFieldTypeString", "CLOUD": "esriFieldTypeDouble"}
 DAY = 86400000
@@ -61,12 +65,12 @@ def write_config(tmp_path, config):
 
 @pytest.fixture
 def plugin(tmp_path, monkeypatch, request):
-    """MIKAGE with 画像 (the fixture of the other tests of 写っている地物 too): images A (read before), B and C in the catalog."""
+    """MIKAGE with 画像 (the fixture of the other tests of 写っている地物 too): images A (判読済み before), B and C in the catalog."""
     QgsProject.instance().removeAllMapLayers()
     QgsSettings().remove("mikage")
     qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
     monkeypatch.setattr(settings, "profile_folder", lambda: str(tmp_path / "profile"))
-    write_config(tmp_path, config_of(tmp_path))
+    write_config(tmp_path, {**config_of(tmp_path), "imageDone": DONE, "imageReviews": REVIEWS})
     (tmp_path / "ql").mkdir()
     (tmp_path / "img").mkdir()
     for image_id, color in (("A", "#ff0000"), ("B", "#00ff00")):
@@ -86,6 +90,13 @@ def plugin(tmp_path, monkeypatch, request):
     places.add({"NAME": "横須賀本港", "NAME_EN": "Yokosuka Port"}, {"x": 139.66, "y": 35.6})
     places.add({"NAME": "長浦港", "NAME_EN": None}, {"x": 139.64, "y": 35.62})
     places.add({"NAME": "館山", "NAME_EN": "Tateyama"}, {"x": 140.1, "y": 35.6})
+    done = fake.add_layer(DONE, FakeLayer({"IMAGE_ID": "esriFieldTypeString", "CATALOG_NAME": "esriFieldTypeString",
+                                           "SENSOR": "esriFieldTypeString", "IMAGE_TIME": "esriFieldTypeDate",
+                                           "DONE_USER": "esriFieldTypeString", "DONE_AT": "esriFieldTypeDate"}, None))
+    done.add({"IMAGE_ID": "A", "DONE_USER": edit_stamp.user_name(), "DONE_AT": now - DAY})
+    reviews = fake.add_layer(REVIEWS, FakeLayer({k: "esriFieldTypeString" for k in (
+        "REVIEW_ID", "IMAGE_ID", "NAMED_AREA_ID", "NAMED_AREA_NAME", "RATING")}, "esriGeometryPolygon"))
+    reviews.add({"REVIEW_ID": "R1", "IMAGE_ID": "B", "RATING": "不可"})
     monkeypatch.setattr(PluginContext, "esri", lambda self: EsriClient(fake))
     iface = FakeIface()
     iface.window.resize(1300, 900)
@@ -96,7 +107,6 @@ def plugin(tmp_path, monkeypatch, request):
         dock.hide()
     assert p.api.problems == [], p.api.problems
     p.feed_web.thumbnail_folder = str(tmp_path / "thumbs")
-    p.feed_web.feed.store.mark(["id:a"])
     yield p, iface, fake, tmp_path
     p.unload()
     QgsProject.instance().removeAllMapLayers()
@@ -107,10 +117,10 @@ def search(p, conditions=None):
     return {i["id"]: i for i in p.feed_web.feed.search(conditions or WEEK)["images"]}
 
 
-def sections(p, image_id, conditions=None):
+def sections(p, image_id, conditions=None, keys=False):
     """
     A card's 「写っている地物」 as the page gets it, once the areas of interest are read (asked again while
-    they are, as the page does): [(heading, [(text, colour)])] in order.
+    they are, as the page does): [(heading, [(text, colour)])] in order ((text, colour, key) with `keys`).
     """
     key = search(p, conditions)[image_id]["key"]
     found: dict = {}
@@ -120,16 +130,18 @@ def sections(p, image_id, conditions=None):
         return not found["pending"]
 
     assert wait_for(ready)
-    return [(s["heading"], [(line["text"], line["color"]) for line in s["lines"]]) for s in found["sections"]]
+    return [(s["heading"], [(line["text"], line["color"], *([line.get("key")] if keys else [])) for line in s["lines"]])
+            for s in found["sections"]]
 
 
 def test_the_search_goes_through_mikages_client(plugin):
     p, _iface, fake, _tmp = plugin
     found = p.feed_web.feed.search(WEEK)
-    # The oldest first (the newest at the bottom); what was read stays read.
+    # The oldest first (the newest at the bottom); the person's 判読済み (the same user name as editTracking's) and 画像の評価.
     assert [i["id"] for i in found["images"]] == ["A", "B", "C"]
-    a = found["images"][0]
-    assert a["read"] is True and found["images"][1]["read"] is False and a["records"] is None
+    a, b = found["images"][:2]
+    assert a["done"] and a["markable"] and b["done"] is None and a["records"] is None
+    assert a["review"] is None and (b["review"]["text"], b["review"]["rating"]) == ("不可", "不可")
     assert ["雲量", "10"] in a["rows"] and a["files"] and a["thumb"] and a["details"]
     assert any(u == IMAGES + "/query" for u, _f in fake.asked)
     # The map's box narrows it.
@@ -167,7 +179,8 @@ def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
     done = feed.command("open", {"key": images["B"]["key"], "closePrevious": True})
     rasters = [layer for layer in QgsProject.instance().mapLayers().values() if isinstance(layer, QgsRasterLayer)]
     assert done["opened"] == 1 and [layer.name() for layer in rasters] == ["B"]
-    assert feed.store.read_of([images["B"]["key"]]) == {images["B"]["key"]}
+    # Opening is not 判読済み (the person says when).
+    assert search(p)["B"]["done"] is None
     # The map moved to B.
     box = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())
     assert box.xMinimum() < 140.1 < box.xMaximum()
@@ -179,7 +192,12 @@ def test_show_on_mikages_map(plugin):
     assert "地図に表示" in p.feed_web.feed.command("map", {"key": images["C"]["key"]})["message"]
     box = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())
     assert box.contains(139.52, 35.02) and box.width() < 1
-    assert p.feed_web.feed.store.read_of([images["C"]["key"]]) == {images["C"]["key"]}
+    # Marked 判読済み by the button, in the person's name; taken back.
+    feed = p.feed_web.feed
+    assert feed.handle("POST", "/done", {}, {"keys": [images["C"]["key"]], "done": True})[1]["done"][images["C"]["key"]] > 0
+    assert search(p)["C"]["done"] and feed.handle("GET", "/history", {}, None)[1]["items"][0]["imageId"] in ("A", "C")
+    feed.handle("POST", "/done", {}, {"keys": [images["C"]["key"]], "done": False})
+    assert search(p)["C"]["done"] is None
 
 
 def test_a_catalog_without_image_files_records_from_the_page(plugin, tmp_path):
@@ -197,7 +215,6 @@ def test_a_catalog_without_image_files_records_from_the_page(plugin, tmp_path):
     obs = p.api.observation_dock
     assert done["message"] == "観測記録の画像一覧に追加" and obs.book.current.id == "B" and not obs.book.current.file
     assert obs.book.current.box == pytest.approx([140.0, 35.5, 140.2, 35.7])
-    assert feed.store.read_of([images["B"]["key"]]) == {images["B"]["key"]}
     # 「MIKAGE で開く」 asked anyway: recorded the same way, nothing opened.
     feed.command("open", {"key": images["C"]["key"]})
     assert obs.book.current.id == "C" and not any(isinstance(x, QgsRasterLayer) for x in QgsProject.instance().mapLayers().values())

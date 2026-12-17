@@ -236,6 +236,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "observationExports",
   "assignments",
   "imageReviews",
+  "imageDone",
   "handover",
   "events",
   "referenceInfo",
@@ -778,6 +779,14 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "owner": "OWNER_USER",
    "shared": "SHARED",
    "revision": "REVISION"
+  },
+  "imageDone": {
+   "imageId": "IMAGE_ID",
+   "catalog": "CATALOG_NAME",
+   "sensor": "SENSOR",
+   "imageTime": "IMAGE_TIME",
+   "user": "DONE_USER",
+   "at": "DONE_AT"
   },
   "satelliteOutages": {
    "id": "OUTAGE_ID",
@@ -2665,6 +2674,8 @@ const SPEC = [
       field: SRC("imageJoins", "結合画像のテーブル", K.roles.imageJoins, { help: "TBL_IMAGE_JOIN。必須は joinId（結合画像の ID ＝ 先頭のシーンの画像 ID）と imageId（シーンの画像 ID）" }) },
     { key: "imageJoinRules", label: "結合ルール", doc: "結合ルールimagejoinrules", help: "分割されたシーンを自動で 1 枚の画像（結合画像）にまとめるルールの Esri のテーブル（編集可、1 行 1 ルール）。管理者がメニュー「基礎情報 ▸ 結合ルール…」で作り、チームごとに使うルールを「撮像依頼 ▸ チーム…」で選ぶ（チームの表に JOIN_RULES が要る）。開く人の主たるチーム（とその上のチーム）が選んだルールで、同じ撮像のシーンをまとめて開く。書かなければ結合は「結合して開く」で手で作ったものだけ。",
       field: SRC("imageJoinRules", "結合ルールのテーブル（編集可）", K.roles.imageJoinRules, { help: "TBL_IMAGE_JOIN_RULE。必須は name（ルールの名前）と same（同じになる属性: 「sensor, id:20」のように役割か属性名、「:n」で前の n 文字）" }) },
+    { key: "imageDone", label: "判読済み（新着画像）", doc: "判読済みimagedone", help: "新着画像（ブラウザ）の「判読済み」を置く Esri の編集できるテーブル（1 人 1 画像 1 行。押した人・日時・画像 ID・カタログ・センサー・撮像日時）。書くのは MIKAGE。自分の行だけを読むので、どの PC でも同じ印と「判読の履歴」が出る。統合データ分析で日ごとの判読の数などに使える。書かなければ「判読済み」のボタンを出さない。",
+      field: SRC("imageDone", "判読済みのテーブル（編集可）", K.roles.imageDone, { help: "TBL_IMAGE_DONE。判読者は editTracking のユーザー名" }) },
   ] },
   { group: "撮像計画・撮像依頼", keys: [
     { key: "satelliteKinds", label: "衛星の種別", doc: "撮像計画", help: "衛星の大分類（撮像計画・撮像依頼の衛星の一覧のいちばん上、依頼の種別）。並べた順に画面に出る。書かなければ 光学・SAR・IR。衛星がどの種別かは衛星カタログの種別の属性（fields.kind）で決め、名前と同じか match に当たる種別、どれにも当たらなければ match のない種別（既定は光学）。name が 光学・SAR・IR なら、書かない項目は組み込みの値。",
@@ -3172,6 +3183,7 @@ const DOC_FILES = {
   "手元にコピーして見るlocalcopy": "docs/features/images.md",
   "結合画像結合して開くimagejoins": "docs/features/images.md",
   "結合ルールimagejoinrules": "docs/features/images.md",
+  "判読済みimagedone": "docs/features/images.md",
   "一覧のビュー列並べ替え絞り込みの保存": "docs/features/screen.md",
   "作成者更新者の記録edittracking": "docs/admin/operations.md",
   "個人の関心地域地点interests": "docs/features/images.md",

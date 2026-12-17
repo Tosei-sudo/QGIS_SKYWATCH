@@ -100,6 +100,7 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_USERS`](#tbl_users利用者) | なし | 書き込み | 一人ひとりの行: 主たるチーム・記録者名（2026-12-09 に追加） | `users` |
 | [`TBL_IMAGE_JOIN_RULE`](#tbl_image_join_rule結合ルール) | なし | 書き込み | 分割されたシーンを自動で結合画像にまとめるルール（2026-12-09 に追加） | `imageJoinRules` |
 | [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) | なし | 書き込み | 統合データ分析のダッシュボード: パネルの並びと問い・見せ方（2026-12-17 に追加） | `dashboards` |
+| [`TBL_IMAGE_DONE`](#tbl_image_done判読済み) | なし | 書き込み | 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行。2026-12-18 に追加） | `imageDone` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -211,6 +212,9 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_JOIN_RULE` | `RULE_NAME` | ルールを名前で引く |
 | `TBL_DASHBOARD` | `DASHBOARD_ID` | ダッシュボードを開く・保存する（共有のリンクを開くたび） |
 | `TBL_DASHBOARD` | `OWNER_USER` | 自分のダッシュボードの一覧 |
+| `TBL_IMAGE_DONE` | `IMAGE_ID` | 新着画像のカードの判読済み（更新のたび） |
+| `TBL_IMAGE_DONE` | `DONE_USER` | 自分の判読済み・判読の履歴 |
+| `TBL_IMAGE_DONE` | `DONE_AT` | 判読の履歴（期間）・日ごとの件数（統合データ分析） |
 
 ほかに:
 
@@ -1325,9 +1329,22 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `SHARED` | 全員の一覧に表示 | `SmallInteger` | 1: 全員の一覧に出す、0: 作成者の一覧だけ（リンクを知っていれば誰でも開く）。空は 1 | `shared` |
 | `REVISION` | 版 | `Integer` | 保存のたびに 1 つ上げる（ほかの画面の保存を上書きしないため） | `revision` |
 
+### `TBL_IMAGE_DONE`（判読済み）
+
+[新着画像](../features/images.md#新着画像ブラウザ)の「判読済み」（2026-12-18 に追加。tsudo「既読の機能、あれ自分用の進捗管理にも使いたいから、DB管理して、既読というより、履歴みたいに完了ボタン(担当とかぶるので文言は調整)」）。押した人と画像ごとに 1 行。もう一度押すと（取消）その人のその画像の行を消す。読むのは自分の行だけ（`DONE_USER` を大文字にして比べる）なので、どの PC でも同じ印が出る。書くのは MIKAGE だけ（ページは MIKAGE に頼む。統合データ分析は ArcGIS へ `query` しか送らない）。統合データ分析の SQL・ダッシュボードで、日・人・センサーごとの判読の数に使える。`imageDone`（URL か `{ "url", "fields", "where" }`、既定は下の名前）。設定がないときは、新着画像に「判読済み」のボタンを出さない。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `IMAGE_ID` | 画像ID | `String(255)` | 画像 ID（カタログが違っても同じ画像 ID は同じ画像）。**必須** | `imageId` |
+| `CATALOG_NAME` | カタログ | `String(255)` | 押したときのカードのカタログの名前 | `catalog` |
+| `SENSOR` | センサー | `String(255)` | 画像のセンサー | `sensor` |
+| `IMAGE_TIME` | 撮像日時 | `Date` | 画像の撮像日時 | `imageTime` |
+| `DONE_USER` | 判読者 | `String(255)` | 押した人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ）。**必須** | `user` |
+| `DONE_AT` | 判読済みの日時 | `Date` | 押した日時。**必須** | `at` |
+
 ### 上の表の名前で作ったときの設定
 
-既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
+既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
 
 ```jsonc
 {
@@ -1424,6 +1441,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
   "users": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/54",                         // TBL_USERS
   "imageJoinRules": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/55",                // TBL_IMAGE_JOIN_RULE
   "dashboards": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/56",                    // TBL_DASHBOARD
+  "imageDone": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/57",                     // TBL_IMAGE_DONE
   "namedAreas": {
     "url": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/11",                          // TBL_NAMED_AREA（共有の関心地域）
     "categories": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/33",                   // TBL_AREA_CATEGORY

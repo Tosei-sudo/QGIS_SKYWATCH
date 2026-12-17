@@ -27,16 +27,15 @@ from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication
 
-from ..core import errors
+from ..core import edit_stamp, errors
 from ..core import time_display
 from ..core.catalog.api import PathError
 from ..core.catalog.api import saved_areas as saved_area_list
 from ..core.esri import EsriError
-from ..core.feed import Feed, FeedError, FeedStore
+from ..core.feed import Feed, FeedError, FeedStore, org_lines
 from ..core.feed_areas import NAMES, choices, gone, interest_choices, interest_shape, list_choices, list_shape, polygon, saved_choices
 from ..core.interests import section_lines
 from ..core.named_areas import read_shapes
-from ..core.named_areas import section_lines as org_section_lines
 from ..qgis_io import layer_changes, settings
 from ..qgis_io.area_lists_io import union_rings
 from ..qgis_io.catalog_io import (
@@ -105,12 +104,12 @@ class MainThread(QObject):
 
 
 def _colored(lines: list) -> list:
-    """Each line's colour as #rrggbb (the settings may name it as Qt does, 「pink」), the page draws it so."""
+    """Each line's colour as #rrggbb (the settings may name it as Qt does, 「pink」), the page draws it so; a key kept."""
     out = []
     for line in lines:
         if isinstance(line, tuple) and line[1]:
             color = QColor(line[1])
-            out.append((line[0], color.name() if color.isValid() else None))
+            out.append((line[0], color.name() if color.isValid() else None, *line[2:]))
         else:
             out.append(line)
     return out
@@ -172,6 +171,15 @@ class FeedWeb:
 
     def client(self):
         return self.context.esri()
+
+    def done_source(self):
+        return self.context.config.image_done
+
+    def review_source(self):
+        return self.context.config.image_reviews
+
+    def user(self) -> str:
+        return edit_stamp.user_name()
 
     def files(self, record, catalog, cancelled):
         try:
@@ -242,7 +250,7 @@ class FeedWeb:
             elif org.interest_areas():
                 if geometry is not None:
                     found = org.over(geometry)
-                    out.append((f"{label}（{len(found)} 件）", _colored(org_section_lines(found, org.categories)) or ["なし"]))
+                    out.append((f"{label}（{len(found)} 件）", _colored(org_lines(found, org.categories)) or ["なし"]))
                 else:
                     out.append((label, []))
         return out

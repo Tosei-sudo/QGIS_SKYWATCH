@@ -538,7 +538,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--page", required=True, help="mikage-analysis の HTML")
     parser.add_argument("--config", required=True, help="設定ファイル（.json・.jsonc）")
     parser.add_argument("--port", type=int, default=0)
-    parser.add_argument("--feed-store", default="", help="新着画像の保存した条件・既読を置く SQLite（既定: 一時フォルダ）")
+    parser.add_argument("--feed-store", default="", help="新着画像の保存した条件を置く SQLite（既定: 一時フォルダ）")
     parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     args = parser.parse_args(argv)

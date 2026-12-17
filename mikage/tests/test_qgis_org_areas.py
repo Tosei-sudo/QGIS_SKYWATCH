@@ -88,6 +88,9 @@ def test_the_cards_name_the_organisations_areas_after_mine(org):
     assert headings.index("私の関心（0 件）") < headings.index("組織の関心（1 件）")
     assert dict(sections(p, "B"))["組織の関心（1 件）"] == [("長浦（軍港）", "#dc2626")]
     assert "組織の関心（0 件）" in dict(sections(p, "C"))
+    # Each line carries its area's key (the 管理番号, else the name), which 画像の評価 goes by (2026-12-18).
+    assert dict(sections(p, "A", keys=True))["組織の関心（1 件）"] == [("横須賀港（港湾）", "#0ea5e9", "NA-000101")]
+    assert dict(sections(p, "B", keys=True))["組織の関心（1 件）"] == [("長浦（軍港）", "#dc2626", "名前:長浦")]
 
 
 def test_the_list_by_category_parent_and_use(org):

@@ -839,6 +839,15 @@ TABLES = (
         F("SHARED", "全員の一覧に表示", "SHORT", None, "shared"),
         F("REVISION", "版", "LONG", None, "revision"),
     )),
+    # 判読済み (2026-12-18): 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行、自分の進捗・判読の履歴）。
+    Table("TBL_IMAGE_DONE", "判読済み", None, writable=True, setting="imageDone", fields=(
+        F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
+        F("CATALOG_NAME", "カタログ", "TEXT", 255, "catalog"),
+        F("SENSOR", "センサー", "TEXT", 255, "sensor"),
+        F("IMAGE_TIME", "撮像日時", "DATE", None, "imageTime"),
+        F("DONE_USER", "判読者", "TEXT", 255, "user"),
+        F("DONE_AT", "判読済みの日時", "DATE", None, "at"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -877,6 +886,7 @@ INDEXES = {
     "TBL_USERS": ("USER_NAME",),
     "TBL_IMAGE_JOIN_RULE": ("RULE_NAME",),
     "TBL_DASHBOARD": ("DASHBOARD_ID", "OWNER_USER"),
+    "TBL_IMAGE_DONE": ("IMAGE_ID", "DONE_USER", "DONE_AT"),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -1018,6 +1028,8 @@ def plugin_config(urls: dict) -> dict:
         config["imageJoinRules"] = urls["TBL_IMAGE_JOIN_RULE"]
     if has("TBL_DASHBOARD"):
         config["dashboards"] = urls["TBL_DASHBOARD"]
+    if has("TBL_IMAGE_DONE"):
+        config["imageDone"] = urls["TBL_IMAGE_DONE"]
     if has("TBL_NAMED_AREA"):
         # 共有の関心地域 (2026-11-24): the same layer, edited in 「関心地域・地点」 ▸ 「組織」 (countries: alertReports').
         config["namedAreas"] = {"url": urls["TBL_NAMED_AREA"], **({"categories": urls["TBL_AREA_CATEGORY"]} if has("TBL_AREA_CATEGORY") else {})}

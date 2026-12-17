@@ -37,6 +37,7 @@ from .obs.alerts import AlertSettings, alert_settings_of, level_key_problems, se
 from .sources import EsriSource
 from .obs.assignments import assignment_source_of
 from .obs.glossary import glossary_source_of
+from .image_done import done_source_of
 from .image_reviews import review_source_of
 from .geo_fix import DemSettings, dem_settings_of, fix_source_of
 from .image_joins import join_source_of
@@ -178,6 +179,8 @@ class PluginConfig:
     assignments: Optional[EsriSource] = None
     #: `imageReviews`: the Esri polygon layer of the images' ratings by named area (画像の評価, core/image_reviews.py); None for none.
     image_reviews: Optional[EsriSource] = None
+    #: `imageDone`: the Esri table of the images each person marked 判読済み (新着画像, core/image_done.py); None: no marks.
+    image_done: Optional[EsriSource] = None
     #: `handover`: how the shift handover memo (引き継ぎメモ) is written and kept.
     handover: HandoverSettings = field(default_factory=HandoverSettings)
     #: `events`: the event layer and its link table (イベント); None hides the dock's work.
@@ -451,6 +454,7 @@ SECTIONS = (
     Section("observationExports", "observation_exports", export_settings_of),
     Section("assignments", "assignments", assignment_source_of),
     Section("imageReviews", "image_reviews", review_source_of),
+    Section("imageDone", "image_done", done_source_of),
     Section("handover", "handover", handover_settings_of),
     Section("events", "events", events_settings_of),
     Section("referenceInfo", "reference_info", reference_settings_of),

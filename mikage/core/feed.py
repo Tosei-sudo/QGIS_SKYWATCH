@@ -19,9 +19,15 @@ for, through the page's server (core/analysis_server.py, `/<token>/mikage/feed/�
   last search is its 「新着」.
 * Kept by MIKAGE in a small SQLite file of the profile (FeedStore), not by
   the browser (whose storage is the port's, and which keeps no business data
-  of MIKAGE's): the conditions named and saved, the last ones used with the
-  interval (shown again when the page is opened), and which images were
-  read (by image id, whatever the conditions).
+  of MIKAGE's): the conditions named and saved, and the last ones used with
+  the interval (put back in the page's boxes when it is opened; it searches
+  when 「この条件で表示」 is pressed).
+* 判読済み (2026-12-18, core/image_done.py): the images the person has gone
+  through, in the settings file's `imageDone` table (TBL_IMAGE_DONE: their own
+  rows, on every PC; 「判読の履歴」 lists them). Opening an image does not mark it.
+* 画像の評価 (2026-12-18, `imageReviews`, core/image_reviews.py): each card's
+  rating as the image catalog's column shows it, and each 共有の関心地域 line
+  of 「写っている地物」 with its area's rating, read again at every search.
 
 The QGIS side (qgis_io/feed_web.py) gives `FeedEnv`: the catalogs, the
 client, the files, the areas of interest, the thumbnails and the commands
@@ -57,8 +63,8 @@ INTERVALS = (1, 5, 10, 30, 0)
 DEFAULT_INTERVAL = 5
 #: The newest images one search keeps (of every catalog together): the page is for what came in lately.
 MAX_IMAGES = 1000
-#: Images read kept at most (the oldest marks go first).
-MAX_READ = 50_000
+#: 「判読の履歴」: the days back it shows by default, and at most.
+HISTORY_DAYS, MAX_HISTORY_DAYS = 30, 366
 #: Conditions saved at most.
 MAX_SAVED = 200
 #: Images known by key at most (those of the last searches; the page's cards are among them).
@@ -204,8 +210,8 @@ def conditions_of(value: Any) -> dict[str, Any]:
     return out
 
 
-#: The page's display choices kept with the last conditions (on or off): 未読のみ, 前の画像を閉じる, ブラウザの通知.
-CHOICES = ("unreadOnly", "closePrevious", "notify")
+#: The page's display choices kept with the last conditions (on or off): 未判読のみ, 前の画像を閉じる, ブラウザの通知.
+CHOICES = ("undoneOnly", "closePrevious", "notify")
 
 
 def choices_of(value: Any) -> dict[str, bool]:
@@ -250,7 +256,7 @@ def search_of(conditions: dict[str, Any], now: Optional[datetime] = None) -> Cat
 
 class FeedStore:
     """
-    The saved conditions, the last ones used and the images read, in a
+    The saved conditions and the last ones used, in a
     SQLite file of this PC's profile (one connection per call: the page's
     requests come in threads of their own).
     """
@@ -261,8 +267,6 @@ class FeedStore:
         with self._open() as db:
             db.execute("CREATE TABLE IF NOT EXISTS saved (name TEXT PRIMARY KEY, body TEXT NOT NULL, updated REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS read (key TEXT PRIMARY KEY, at REAL NOT NULL)")
-            db.execute("CREATE INDEX IF NOT EXISTS read_at ON read (at)")
 
     def _open(self) -> sqlite3.Connection:
         folder = os.path.dirname(self.path)
@@ -352,39 +356,6 @@ class FeedStore:
         self._do(lambda db: db.execute("INSERT OR REPLACE INTO state (key, value) VALUES ('last', ?)", (body,)))
         return kept
 
-    # The images read
-
-    def read_of(self, keys: Sequence[str]) -> set[str]:
-        """Those of `keys` read."""
-        keys = list(dict.fromkeys(k for k in keys if k))
-
-        def work(db: sqlite3.Connection) -> set[str]:
-            out: set[str] = set()
-            for i in range(0, len(keys), 500):
-                part = keys[i:i + 500]
-                marks = ", ".join("?" for _ in part)
-                out.update(r[0] for r in db.execute(f"SELECT key FROM read WHERE key IN ({marks})", part))
-            return out
-
-        return self._do(work) if keys else set()
-
-    def mark(self, keys: Sequence[str], read: bool = True, now: Optional[float] = None) -> None:
-        keys = list(dict.fromkeys(k for k in keys if k))
-        if not keys:
-            return
-        at = now or time.time() * 1000
-
-        def work(db: sqlite3.Connection) -> None:
-            if read:
-                db.executemany("INSERT OR REPLACE INTO read (key, at) VALUES (?, ?)", [(k, at) for k in keys])
-                count = db.execute("SELECT COUNT(*) FROM read").fetchone()[0]
-                if count > MAX_READ:
-                    db.execute("DELETE FROM read WHERE key IN (SELECT key FROM read ORDER BY at LIMIT ?)", (count - MAX_READ,))
-            else:
-                db.executemany("DELETE FROM read WHERE key = ?", [(k,) for k in keys])
-
-        self._do(work)
-
 
 def _name(value: Any) -> str:
     name = _text(value, 100)
@@ -429,6 +400,12 @@ class FeedEnv(Protocol):
 
     def ready(self) -> Optional[str]: ...  # why the feed cannot search now (no settings file…), or None
 
+    def done_source(self) -> Any: ...  # `imageDone` (判読済み, TBL_IMAGE_DONE) or None
+
+    def review_source(self) -> Any: ...  # `imageReviews` (画像の評価, TBL_IMAGE_REVIEW) or None
+
+    def user(self) -> str: ...  # the person's user name (editTracking's)
+
 
 @dataclass
 class Known:
@@ -441,7 +418,7 @@ class Known:
 
 
 def image_key(record: CatalogRecord, catalog: CatalogConfig) -> str:
-    """An image's key on the page and in the marks read: its image id (as the versions of a group match it), else its object id."""
+    """An image's key on the page: its image id (as the versions of a group match it), else its object id."""
     from .catalog.api import image_key as id_key
 
     if record.id and catalog.fields.get("id"):
@@ -452,6 +429,11 @@ def image_key(record: CatalogRecord, catalog: CatalogConfig) -> str:
 def _ms(value: Any) -> Optional[float]:
     t = time_of(value)
     return None if math.isnan(t) else t
+
+
+def _whole_ms(value: Any) -> Optional[int]:
+    t = _ms(value)
+    return int(t) if t is not None else None
 
 
 def _rings_of(geometry: Optional[dict]) -> Optional[list]:
@@ -468,13 +450,42 @@ def _rings_of(geometry: Optional[dict]) -> Optional[list]:
 
 
 def _lines(lines: Sequence[Any]) -> list[dict[str, Any]]:
+    """The page's lines: a text, or (text, colour) and (text, colour, key): a 共有の関心地域's key, which its rating goes by."""
     out = []
     for line in lines:
         if isinstance(line, tuple):
-            out.append({"text": str(line[0]), "color": line[1] or None})
+            out.append({"text": str(line[0]), "color": line[1] or None, **({"key": str(line[2])} if len(line) > 2 and line[2] else {})})
         else:
             out.append({"text": str(line), "color": None})
     return out
+
+
+def org_lines(areas: Sequence[Any], categories: Optional[Sequence[Any]] = None) -> list[tuple[str, str, str]]:
+    """
+    The 共有の関心地域 lines of a card (core/named_areas.section_lines: name,
+    category and colour) with each area's key as 画像の評価 names its rows.
+    """
+    from .image_reviews import area_key
+    from .named_areas import area_sort_key, section_lines
+
+    ordered = sorted(areas, key=area_sort_key)
+    return [(text, color, area_key(a.id, a.name)) for (text, color), a in zip(section_lines(ordered, categories), ordered)]
+
+
+def review_value(rows: Sequence[Any]) -> Optional[dict[str, Any]]:
+    """
+    A card's 画像の評価 (core/image_reviews.ImageReview rows of the image): the
+    text and the rating of the image catalog's column, a line per row, and
+    each named area's rating by its key; None for none.
+    """
+    from .image_reviews import catalog_rating, catalog_text, lines_of
+
+    if not rows:
+        return None
+    whole = next((r for r in rows if r.whole), None)
+    return {"text": catalog_text(rows), "rating": catalog_rating(rows), "lines": lines_of(rows),
+            "whole": whole.detail_text() if whole is not None else "",
+            "areas": {r.key: r.detail_text() for r in rows if not r.whole}}
 
 
 def entry_info(catalogs: Sequence[CatalogConfig]) -> list[dict[str, Any]]:
@@ -513,7 +524,8 @@ class Feed:
             ("GET", "/thumb"): lambda: self.thumb((query.get("key") or [""])[0]),
             ("POST", "/search"): lambda: self.search(_field(body, "conditions")),
             ("POST", "/details"): lambda: self.details(_text(_field(body, "key"), 1000)),
-            ("POST", "/read"): lambda: self.mark(_field(body, "keys"), _field(body, "read") is not False),
+            ("POST", "/done"): lambda: self.set_done(_field(body, "keys"), _field(body, "done") is not False),
+            ("GET", "/history"): lambda: self.history((query.get("days") or [""])[0]),
             ("POST", "/open"): lambda: self.command("open", body),
             ("POST", "/map"): lambda: self.command("map", body),
             ("POST", "/record"): lambda: self.command("record", body),
@@ -543,7 +555,8 @@ class Feed:
             "problem": why or ("" if catalogs else "設定ファイルに画像カタログ（imageCatalogs）なし"),
             "catalogs": entry_info(catalogs), "saved": self.store.saved(), "last": self.store.last(), "areas": self.areas(),
             "intervals": list(INTERVALS), "defaultInterval": DEFAULT_INTERVAL, "observations": self.env.observation_store() is not None,
-            "maxImages": MAX_IMAGES,
+            "maxImages": MAX_IMAGES, "done": not why and self.env.done_source() is not None,
+            "reviews": not why and self.env.review_source() is not None, "historyDays": HISTORY_DAYS,
         }
 
     def areas(self) -> dict[str, Any]:
@@ -619,7 +632,8 @@ class Feed:
         The images matching the conditions, newest first (MAX_IMAGES at most,
         every catalog of the entry together, a group's versions of an image
         as one), as the page's cards begin: their heads (the details come
-        with `details`), read or not, and how many 観測記録 each has.
+        with `details`), when the person marked each 判読済み, its 画像の評価
+        and how many 観測記録 each has.
         """
         why = self.env.ready()
         if why:
@@ -664,12 +678,13 @@ class Feed:
                 self._known[key] = old if same else Known(c, r)
             while len(self._known) > MAX_KNOWN:
                 self._known.popitem(last=False)
-        read = self.store.read_of(keys)
-        counts, count_problem = self._counts(client, [r.id for _c, r in pairs])
-        if count_problem:
-            notes.append(count_problem)
+        ids = [r.id for _c, r in pairs]
+        counts, count_problem = self._counts(client, ids)
+        done, done_problem = self._done(client, ids)
+        reviews, review_problem = self._reviews(client, ids)
+        notes += [n for n in (count_problem, done_problem, review_problem) if n]
         personal = self._has_sections()
-        images = [self._head(key, c, r, key in read, counts, personal) for key, (c, r) in zip(keys, pairs)]
+        images = [self._head(key, c, r, done, reviews, counts, personal) for key, (c, r) in zip(keys, pairs)]
         # The oldest first, as the cards are laid out (the newest at the bottom).
         images.reverse()
         return {"images": images, "notes": notes, "at": time.time() * 1000, "area": drawn, "conditions": conditions,
@@ -693,19 +708,27 @@ class Feed:
             note = f"{catalog.label}: {total} 件中 {len(out)} 件だけ（サービスが続きを返さない）"
         return out, note
 
-    def _head(self, key: str, catalog: CatalogConfig, record: CatalogRecord, read: bool, counts: Optional[dict[str, int]],
-              personal: bool) -> dict[str, Any]:
-        """A card's head: what the list shows of the image, without its files and features (`personal`: areas of interest to name)."""
+    def _head(self, key: str, catalog: CatalogConfig, record: CatalogRecord, done: Optional[dict[str, Optional[int]]],
+              reviews: Optional[dict[str, list]], counts: Optional[dict[str, int]], personal: bool) -> dict[str, Any]:
+        """
+        A card's head: what the list shows of the image, without its files and
+        features (`personal`: areas of interest to name). `done`: the person's
+        判読済み by image id (None: no table or not read); `reviews`: 画像の評価.
+        """
         rows = [["カタログ", versions_text(record) or catalog.label]]
         rows += [[c.label, cell_text(record, c.key)] for c in list_columns(catalog) if c.key != "id"]
         rings = _rings_of(record.geometry)
         sections = bool(catalog.footprint_layers) or personal
+        image_id = (record.id or "").strip()
         return {
             "key": key, "id": record.id or f"（画像 ID なし: {record.object_id}）", "catalog": catalog.label,
             "acquired": _ms(record.acquired), "registered": _ms(record.registered), "sensor": record.sensor,
             "rows": [r for r in rows if r[1]], "footprint": rings, "files": catalog.image_files,
-            "thumb": catalog.thumbnail is not None, "details": catalog.image_files or sections, "read": read,
-            "records": None if counts is None else counts.get((record.id or "").strip(), 0),
+            "thumb": catalog.thumbnail is not None, "details": catalog.image_files or sections,
+            # 判読済み: when (ms; 0 when the row has no time), None when not marked
+            "markable": done is not None and bool(image_id), "done": (done[image_id] or 0) if done is not None and image_id in done else None,
+            "review": review_value((reviews or {}).get(image_id, [])) if reviews is not None else None,
+            "records": None if counts is None else counts.get(image_id, 0),
         }
 
     def _has_sections(self) -> bool:
@@ -713,6 +736,34 @@ class Feed:
             return bool(self.env.sections(None))
         except Exception:  # noqa: BLE001
             return False
+
+    def _done(self, client, ids: Sequence[str]) -> tuple[Optional[dict[str, Optional[int]]], str]:
+        """The person's 判読済み of the images by id (None without the table, or when it could not be read) and why not."""
+        from .image_done import done_of
+
+        source = self.env.done_source()
+        if source is None:
+            return None, ""
+        try:
+            return done_of(client, source, self.env.user(), ids), ""
+        except Exception as error:  # noqa: BLE001 (the cards without the marks)
+            return None, f"判読済みの取得に失敗（{error}）"
+
+    def _reviews(self, client, ids: Sequence[str]) -> tuple[Optional[dict[str, list]], str]:
+        """画像の評価 of the images by id (None without the table, or when it could not be read) and why not."""
+        from .image_reviews import load_reviews
+
+        source = self.env.review_source()
+        if source is None:
+            return None, ""
+        try:
+            found = load_reviews(client, source, [i.strip() for i in ids if i and i.strip()])
+        except Exception as error:  # noqa: BLE001 (the cards without the ratings)
+            return None, f"画像の評価の取得に失敗（{error}）"
+        out: dict[str, list] = {}
+        for image_id, rows in found.items():
+            out.setdefault(image_id.strip(), []).extend(rows)
+        return out, ""
 
     def _counts(self, client, ids: Sequence[str]) -> tuple[Optional[dict[str, int]], str]:
         """How many 観測記録 (not deleted) each image id has (None without a store), and why not counted."""
@@ -730,7 +781,7 @@ class Feed:
         with self._lock:
             known = self._known.get(key)
         if known is None:
-            raise FeedError("この画像はもう一覧になし（今すぐ更新）")
+            raise FeedError("この画像はもう一覧になし（最新を取得）")
         return known
 
     def details(self, key: str) -> dict[str, Any]:
@@ -799,16 +850,60 @@ class Feed:
 
     # ---- what the cards do ------------------------------------------------------------------------
 
-    def mark(self, keys: Any, read: bool) -> dict[str, Any]:
-        keys = [k for k in (_text(x, 1000) for x in keys) if k] if isinstance(keys, list) else []
-        self.store.mark(keys, read)
-        return {"ok": True, "keys": keys, "read": read}
+    def set_done(self, keys: Any, done: bool) -> dict[str, Any]:
+        """
+        「判読済み」 (or its 取消) of cards: the person's rows in `imageDone`
+        added (once an image) or deleted; when each card is marked now (None: not).
+        """
+        from .esri import EsriError
+        from .image_done import Done, mark, unmark
+
+        source = self.env.done_source()
+        if source is None:
+            raise FeedError("設定ファイルに imageDone（判読済みの表）なし。管理者に連絡")
+        keys = list(dict.fromkeys(k for k in (_text(x, 1000) for x in keys) if k)) if isinstance(keys, list) else []
+        with self._lock:
+            known = {k: self._known[k] for k in keys if k in self._known}
+        if not known:
+            raise FeedError("この画像はもう一覧になし（最新を取得）")
+        items = {k: Done(image_id=(x.record.id or "").strip(), catalog=versions_text(x.record) or x.catalog.label,
+                         sensor=x.record.sensor or "", image_time=_whole_ms(x.record.acquired))
+                 for k, x in known.items() if (x.record.id or "").strip()}
+        if not items:
+            raise FeedError("画像 ID のない画像は判読済みに不可")
+        client, user = self.env.client(), self.env.user()
+        try:
+            if done:
+                marks = mark(client, source, user, list(items.values()), int(time.time() * 1000))
+            else:
+                unmark(client, source, user, [d.image_id for d in items.values()])
+                marks = {}
+        except EsriError as error:
+            raise FeedError(f"判読済みの{'保存' if done else '取消'}に失敗: {error}") from None
+        return {"ok": True, "done": {k: (marks[d.image_id] or 0) if d.image_id in marks else None for k, d in items.items()}}
+
+    def history(self, days: Any) -> dict[str, Any]:
+        """「判読の履歴」: the person's 判読済み of the last `days` days, newest first."""
+        from .esri import EsriError
+        from .image_done import history
+
+        source = self.env.done_source()
+        if source is None:
+            raise FeedError("設定ファイルに imageDone（判読済みの表）なし。管理者に連絡")
+        n = _number(days)
+        n = HISTORY_DAYS if n is None else int(min(MAX_HISTORY_DAYS, max(1, n)))
+        since = int(time.time() * 1000) - n * 86_400_000
+        try:
+            items, cut = history(self.env.client(), source, self.env.user(), since)
+        except EsriError as error:
+            raise FeedError(f"判読の履歴の取得に失敗: {error}") from None
+        return {"items": [d.value() for d in items], "cut": cut, "days": n}
 
     def command(self, name: str, body: Any) -> dict[str, Any]:
         """
         「MIKAGE で開く」 (the files checked: numbers into the card's 「画像ファイル」),
         「MIKAGE の地図に表示」, 「ファイルなしで記録」: done by MIKAGE (QGIS in
-        front), the image read.
+        front). None of them marks the image 判読済み.
         """
         key = _text(_field(body, "key"), 1000)
         known = self._known_of(key)
@@ -825,7 +920,6 @@ class Feed:
         if name == "record" and known.catalog.image_files:
             raise FeedError("画像ファイルのあるカタログの画像（「MIKAGE で開く」で開く）")
         done = self.env.command(name, known.catalog, known.record, extra)
-        self.store.mark([key])
         return {"ok": True, "key": key, **(done or {})}
 
     def save(self, body: Any) -> dict[str, Any]:
@@ -933,6 +1027,7 @@ class PlainEnv:
         self.commands: list[dict[str, Any]] = []
         self.saved_areas: list = []
         self._client = None
+        self._category_list: list = []
 
     def _config(self):
         from .config import parse_config
@@ -970,7 +1065,42 @@ class PlainEnv:
         return _Here(source.value)
 
     def sections(self, geometry):
-        return []
+        """共有の関心地域 over the image (no 個人の関心地域: QGIS's own), read again after a minute."""
+        from .shapes import rings_overlap
+
+        config = self._config()
+        if config is None:
+            return []
+        try:
+            named, areas = self._org(config)
+        except Exception as error:  # noqa: BLE001 (told on the card)
+            return [("共有の関心地域", [f"取得に失敗: {error}"])]
+        if named is None or not areas:
+            return []
+        if geometry is None:
+            return [(named.label, [])]
+        rings = _rings_of(geometry) or []
+        found = [a for a in areas if rings_overlap(rings, a.rings or [])]
+        return [(f"{named.label}（{len(found)} 件）", org_lines(found, self._category_list) or ["なし"])]
+
+    def _org(self, config) -> tuple[Any, list]:
+        at, value = getattr(self, "_org_read", (None, None))
+        if at is None or time.monotonic() - at > 60:
+            value = self._regions(config)
+            self._org_read = (time.monotonic(), value)
+        return value
+
+    def done_source(self):
+        config = self._config()
+        return getattr(config, "image_done", None) if config is not None else None
+
+    def review_source(self):
+        config = self._config()
+        return getattr(config, "image_reviews", None) if config is not None else None
+
+    def user(self) -> str:
+        config = self._config()
+        return self._user(config) if config is not None else ""
 
     def _user(self, config) -> str:
         from .edit_stamp import user_name
@@ -985,6 +1115,7 @@ class PlainEnv:
             return None, []
         found = load_areas(self.client(), named)
         self._categories = {c.id.casefold(): c.name for c in found.categories or []}
+        self._category_list = list(found.categories or [])
         return named, [a for a in found.areas if a.is_interest and a.active]
 
     def _interests(self, config) -> tuple[Any, list]:
@@ -1098,4 +1229,4 @@ class PlainEnv:
 
 
 __all__ = ["DEFAULT_INTERVAL", "Feed", "FeedEnv", "FeedError", "FeedStore", "INTERVALS", "MAX_IMAGES", "PlainEnv", "conditions_of",
-           "entry_info", "image_key", "interval_of", "picture_type", "record_counts", "search_of"]
+           "entry_info", "image_key", "interval_of", "org_lines", "picture_type", "record_counts", "review_value", "search_of"]
