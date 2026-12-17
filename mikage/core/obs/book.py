@@ -2007,6 +2007,15 @@ class ObservationBook(ReviewFlowPart):
         saved = self._save_records([record], f"{record.object_name} の位置を修正", by_hand=True)
         return saved[0] if saved else None
 
+    def turn(self, record_id: str, heading: float) -> Optional[Observation]:
+        """A record turned on the map (the right button held, tsudo 2026-12-17): its heading corrected (0.1°)."""
+        was = next((o for o in self.records if o.id == record_id and o.deleted_at is None), None)
+        if was is None:
+            return None
+        record = replace(was, heading=round(heading % 360, 1), updated_at=now_ms())
+        saved = self._save_records([record], f"{record.object_name} の向きを修正", by_hand=True)
+        return saved[0] if saved else None
+
     def remove(self, rows: Iterable[Observation]) -> bool:
         """Deletes records (kept, marked, where the store does)."""
         rows = list(rows)

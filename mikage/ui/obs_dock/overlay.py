@@ -4,6 +4,7 @@ ObservationDock (ui/observation_dock.py): its methods as they were, on the dock'
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import lru_cache
 from typing import Optional
 
@@ -81,18 +82,18 @@ class OverlayPart:
         s.unseen_areas = [(a.ring, area_label(a) + (late if a.id in held else "")) for a in areas if a.unseen]
         chosen = self._chosen_keys()
         self._chosen_drawn = chosen
+        moving = self._moving_key()
         for c in self._carried_now(book):
             o = c.source
-            ends, outline = _shape(o.lon, o.lat, o.length, o.width, o.heading)
-            s.marks.append(Mark("ghost", o.lon, o.lat, color(o.kind), o.object_name + quantity_mark(o), ends=ends, heading=o.heading, key=o.id,
-                                outline=outline, chosen=f"c:{o.object_id}" in chosen))
+            if o.id == moving:
+                continue  # the one dragged or turned follows the pointer (_live_scene)
+            s.marks.append(self._ghost_mark(o, o.lon, o.lat, o.heading, f"c:{o.object_id}" in chosen))
         editing = self.pending[2].id if self.pending and self.pending[2] else None
         waiting = self.waiting_ids()
         sending = self.sending_ids()
-        dragged = self.dragging[0] if self.dragging else None
         for o in living:
-            if o.image_id != image.id or o.id == dragged:
-                continue  # the one dragged follows the pointer (_live_scene)
+            if o.image_id != image.id or o.id == moving:
+                continue  # the one dragged or turned follows the pointer (_live_scene)
             s.marks.append(self._record_mark(o, o.lon, o.lat, color, ring_of, surest, editing, waiting, sending, chosen))
         self.many.paint_waiting(s, color)
         return s
@@ -110,6 +111,16 @@ class OverlayPart:
             elif source is not None:
                 keys.add(f"c:{source.object_id}")
         return keys
+
+    def _moving_key(self) -> Optional[str]:
+        """The record (or thing carried over) dragged or turned now: drawn as it goes (_live_scene), not where it was."""
+        return self.dragging[0] if self.dragging else self.rotating[0] if self.rotating else None
+
+    def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool) -> Mark:
+        """A thing carried over (白抜きの印), the earlier record `o` shown at `lon`, `lat` facing `heading`."""
+        ends, outline = _shape(lon, lat, o.length, o.width, heading)
+        return Mark("ghost", lon, lat, self._mark_color(o.kind), o.object_name + quantity_mark(o), ends=ends, heading=heading, key=o.id,
+                    outline=outline, chosen=chosen)
 
     def _record_mark(self, o, lon: float, lat: float, color, ring_of: dict, surest: Optional[str], editing: Optional[str],
                      waiting: set, sending: frozenset = frozenset(), chosen: frozenset = frozenset()) -> Mark:
@@ -130,14 +141,24 @@ class OverlayPart:
         image = book.current if book is not None else None
         if image is None:
             return s
-        if self.dragging:
-            o = book.record(self.dragging[0])
+        moving = self._moving_key()
+        if moving:
+            # Dragged (where the pointer is) or turned (its front towards the pointer): a record, or a thing carried over.
+            o = book.record(moving)
+            heading = self.rotating[1] if self.rotating else None
             if o is not None and o.deleted_at is None and o.image_id == image.id:
+                lon, lat = (self.dragging[1], self.dragging[2]) if self.dragging else (o.lon, o.lat)
                 levels = book.confidences()
                 editing = self.pending[2].id if self.pending and self.pending[2] else None
-                s.marks.append(self._record_mark(o, self.dragging[1], self.dragging[2], self._mark_color, {c.label: c.color for c in levels if c.color},
-                                                 levels[0].label if levels else None, editing, self.waiting_ids(), self.sending_ids(),
-                                                 self._chosen_keys()))
+                s.marks.append(self._record_mark(o if heading is None else replace(o, heading=heading), lon, lat, self._mark_color,
+                                                 {c.label: c.color for c in levels if c.color}, levels[0].label if levels else None, editing,
+                                                 self.waiting_ids(), self.sending_ids(), self._chosen_keys()))
+            else:
+                c = next((x for x in self._carried_now(book) if x.source.id == moving), None)
+                if c is not None:
+                    o = c.source
+                    lon, lat = (self.dragging[1], self.dragging[2]) if self.dragging else (o.lon, o.lat)
+                    s.marks.append(self._ghost_mark(o, lon, lat, o.heading if heading is None else heading, True))
         p = self.pending
         if p and not p[2]:
             s.pending = (p[0], p[1])

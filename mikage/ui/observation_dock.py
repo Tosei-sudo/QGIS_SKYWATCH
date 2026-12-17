@@ -180,6 +180,8 @@ class ObservationDock(
         #: The 不可範囲 made: its outline (closed), once drawn, or taken from the view or the image.
         self.area_ring: Optional[list] = None
         self.dragging: Optional[tuple] = None
+        #: A record (or a thing carried over) turned with the right button (tsudo 2026-12-17): (its key, the heading now).
+        self.rotating: Optional[tuple] = None
         self._shown: Optional[dict[str, bool]] = None
         self._queue: list[tuple] = []
         self._running = False
@@ -211,10 +213,10 @@ class ObservationDock(
                                           context.config.observation_map.label_size)
         self.overlay.hide()
         self.tool = ObservationTool(self.canvas, self.overlay, self.map_clicked, self.map_hovered, self.map_dragged,
-                                    lambda: self.active and not self.area_mode and not self.rear and not self.measuring, self.escape,
+                                    self.can_drag, self.escape,
                                     self.map_entered, double_clicked=self.many.double_clicked, turned=self.many.turned,
                                     stamping=lambda: self.many.stamping, undo=lambda: self.area_undo() or self.many.undo(),
-                                    stepped=self.many.step, closing=self.area_close)
+                                    stepped=self.many.step, closing=self.area_close, rotated=self.map_rotated, can_rotate=self.can_rotate)
         self.tool.deactivated.connect(self._tool_gone)
         # 「一覧は地図の表示範囲の記録だけ」 (obs_dock/in_view.py): the list follows the map once it is still.
         self._view_timer = QTimer(self)

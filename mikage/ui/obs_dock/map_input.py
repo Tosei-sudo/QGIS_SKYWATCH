@@ -1,6 +1,6 @@
 """
-観測記録ドックの地図での操作 (ui/obs_dock, docs/architecture.md 段階7): the clicks, the hover and the drags on the map,
-and the area being drawn. A part of ObservationDock (ui/observation_dock.py): its methods as they were,
+観測記録ドックの地図での操作 (ui/obs_dock, docs/architecture.md 段階7): the clicks, the hover and the drags on the map
+(a record moved, a chosen thing carried over dragged or turned: carried over so), and the area being drawn. A part of ObservationDock (ui/observation_dock.py): its methods as they were,
 on the dock's widgets and state.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
-from ...core.obs.api import box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
+from ...core.obs.api import bearing, box_ring, is_box, ring_km2, side_points, get_distance, heading_text, km_text, UNSEEN
 from ...core.shapes import crosses_itself
 from ..obs_overlay import Mark
 
@@ -174,18 +174,67 @@ class MapInputPart:
             self.cursor = (lon, lat)
             self.draw_live()
 
+    def can_drag(self, mark: Mark) -> bool:
+        """
+        Whether a press on `mark` may drag it now: this image's records (not while measuring), a thing carried over
+        only while chosen (its row chosen, or its form open; tsudo 2026-12-17 「選択状態の未継続のやつも」), with
+        「測って継続」 started on it too until its rear is clicked.
+        """
+        if not self.active or self.area_mode or self.rear is not None:
+            return False
+        if mark.role == "obs":
+            return not self.measuring
+        return mark.role == "ghost" and mark.chosen and (not self.measuring or self._form_mark(mark))
+
+    def can_rotate(self, mark: Mark) -> bool:
+        """
+        Whether the right button held on `mark` may turn it (tsudo 2026-12-17 「選択状態で、右クリックホールドでその場で
+        回転」): a chosen record of this image seen there, or a chosen thing carried over, with a length (a point shows
+        no heading); 「測って継続」 started on it as dragging.
+        """
+        if not self.active or self.area_mode or self.rear is not None or not mark.chosen:
+            return False
+        if self.measuring and not self._form_mark(mark):
+            return False
+        o = self._marked(mark)
+        if o is None or not (o.length or 0) > 0:
+            return False
+        return mark.role == "ghost" or (o.present and not o.unseen)
+
+    def _marked(self, mark: Mark):
+        """The record a mark stands for: this image's (`obs`), or the earlier one of a thing carried over (`ghost`)."""
+        if self.book is None or not mark.key:
+            return None
+        if mark.role == "obs":
+            o = self.book.record(mark.key)
+            return o if o is not None and o.deleted_at is None else None
+        if mark.role == "ghost":
+            c = next((x for x in self.book.carried() if x.source.id == mark.key), None)
+            return c.source if c is not None else None
+        return None
+
     def map_dragged(self, mark: Mark, lon: float, lat: float, done: bool) -> None:
-        """A record's mark dragged: its place corrected when let go."""
+        """A record's mark dragged: its place corrected when let go (a thing carried over: carried over there)."""
         if self.book is None or not mark.key:
             return
         if not done:
             started = self.dragging is None or self.dragging[0] != mark.key
             self.dragging = (mark.key, lon, lat)
+            if started and mark.role == "ghost":
+                self.say(self.tr("離した位置で継続（Esc で取消）"))
             # Once taken off the records' picture, it follows the pointer alone.
             self.draw() if started else self.draw_live()
             return
+        if mark.role == "ghost":
+            self._carry_changed(mark, place=(lon, lat))
+            return
         key = mark.key
         moved = self.book.record(key)
+        if moved is not None and self._form_holds(editing=moved):
+            # Its form open: the place goes in the form, saved with it as Enter (else Enter put it back where it was).
+            self.dragging = None
+            self._save_form_as(place=(lon, lat))
+            return
         if moved is not None and not self.owns(self.image_named(moved.image_id), lambda: self.map_dragged(mark, lon, lat, True),
                                                records=[moved]):
             # Not one's 担当 yet (another one to close first, or being taken): left where it was meanwhile.
@@ -204,6 +253,84 @@ class MapInputPart:
             self.draw()
 
         self.do(self.tr("位置の修正"), lambda b: b.move(key, lon, lat), saved, watch=True, failed=failed)
+
+    def map_rotated(self, mark: Mark, lon: float, lat: float, done: bool) -> None:
+        """
+        A chosen record turned with the right button held (tsudo 2026-12-17): its front towards the pointer, round its
+        centre, as 「連続」 turns what it puts down. Let go: a record of this image keeps the heading, a thing carried
+        over is carried over facing it.
+        """
+        if self.book is None or not mark.key:
+            return
+        heading = round(bearing((mark.lon, mark.lat), (lon, lat)), 1) % 360
+        if not done:
+            started = self.rotating is None or self.rotating[0] != mark.key
+            self.rotating = (mark.key, heading)
+            what = self.tr("継続") if mark.role == "ghost" else self.tr("確定")
+            self.say(self.tr("向き {h}（離して{w}、Esc で取消）").format(h=heading_text(heading), w=what))
+            self.draw() if started else self.draw_live()
+            return
+        if mark.role == "ghost":
+            self._carry_changed(mark, heading=heading)
+            return
+        key = mark.key
+        record = self.book.record(key)
+        if record is None:
+            self.rotating = None
+            self.draw()
+            return
+        if self._form_holds(editing=record):
+            self.rotating = None
+            self._save_form_as(heading=heading)
+            return
+        if not self.owns(self.image_named(record.image_id), lambda: self.map_rotated(mark, lon, lat, True), records=[record]):
+            self.rotating = None
+            self.draw()
+            return
+        # Shown turned until saved, then as the book has it.
+        self.rotating = (key, heading)
+
+        def saved(_result=None) -> None:
+            if self.rotating is not None and self.rotating[0] == key:
+                self.rotating = None
+
+        def failed(_message: str) -> None:
+            saved()
+            self.draw()
+
+        self.do(self.tr("向きの修正"), lambda b: b.turn(key, heading), saved, watch=True, failed=failed)
+
+    def _carry_changed(self, mark: Mark, place: Optional[tuple] = None, heading: Optional[float] = None) -> None:
+        """
+        A chosen thing carried over dragged (`place`: where let go) or turned (`heading`): carried over so (tsudo
+        2026-12-17), as Enter on its form would (with what its form has, when open; something typed in another form
+        asked about first).
+        """
+        self.dragging = self.rotating = None
+        c = next((x for x in self.book.carried() if x.source.id == mark.key), None) if self.book is not None else None
+        if c is None:
+            self.draw()
+            return
+        if not self._form_holds(source=c.source):
+            if not self._let_form_go(self.tr("「{n}」を継続").format(n=self._named(c.source))):
+                self.draw()
+                return
+            self.open_form(c.source.lon, c.source.lat, source=c.source)
+        self._save_form_as(place=place, heading=heading)
+
+    def _save_form_as(self, place: Optional[tuple] = None, heading: Optional[float] = None) -> None:
+        """The open form saved as Enter would, at `place` and facing `heading` when given (「測って継続」 dropped)."""
+        if self.pending is None:
+            return
+        if self.measuring:
+            self._clear_points()
+        lon, lat, editing, source = self.pending
+        if place is not None:
+            lon, lat = place
+        self.pending = (lon, lat, editing, source)
+        if heading is not None:
+            self.heading_input.setText(f"{heading:.1f}")
+        self.submit()
 
     def _extent_changed(self) -> None:
         if self.overlay.isVisible():
