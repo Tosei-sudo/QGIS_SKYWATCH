@@ -1428,11 +1428,15 @@ class ObservationBook(ReviewFlowPart):
         else:
             flow = self.flow_by_name(name, kind, ask=ask)
             known = (flow.object_id, flow.name) if flow else None
+        note = values.note
+        if source is not None and not present and note.strip() == source.note.strip():
+            # 消失・不可: the note carried over with the form (of the thing seen) is not kept, as its activity; one typed is.
+            note = ""
         return self._made_now([Observation(
             id=new_observation_id(), image_id=image.id, image_name=image.name, image_time=image.time, satellite=image.satellite,
             object_id=known[0] if known else new_object_id(),
             object_name=known[1] if known else (name or self.default_name(kind)),
-            kind=kind, activity=activity, present=present, unseen=unseen, confidence=confidence, note=values.note, lon=lon, lat=lat,
+            kind=kind, activity=activity, present=present, unseen=unseen, confidence=confidence, note=note, lon=lon, lat=lat,
             created_at=now, updated_at=now, deleted_at=None, building_id=building, **measure,
         )])[0]
 
@@ -1819,13 +1823,14 @@ class ObservationBook(ReviewFlowPart):
             if source is not None and source.object_id in here:
                 source = None
             if source is not None:
-                # The same thing: its class unless the AI says it (or one below it), its activity and size when the AI has none.
+                # The same thing: its class unless the AI says it (or one below it), its activity, note and size when the AI has
+                # none, its 可動部 (as the list's 継続, tsudo 2026-12-17).
                 kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) else source.kind
-                values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence, note=e.note,
+                values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence, note=e.note or source.note,
                                     length=_text(e.length if e.length is not None else source.length),
                                     heading=_text(e.heading if e.heading is not None else source.heading),
                                     width=_text(_width_of(e) if _width_of(e) is not None else source.width),
-                                    building=getattr(e, "building", "") or "")
+                                    building=getattr(e, "building", "") or "", parts=values_json(source.parts) if source.parts else "")
                 record = self.record_from(info, e.lon, e.lat, None, source, values, True)
                 # The AI result it was made from (its columns, not the note; 2026-11-27).
                 record = replace(record, ai=getattr(e, "ai", None))

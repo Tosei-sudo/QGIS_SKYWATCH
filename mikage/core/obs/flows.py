@@ -199,14 +199,22 @@ def carry_overs(records: Iterable[Observation], image: ImageRef, inside: Optiona
 
 
 def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None, **changes: Any) -> Observation:
-    """A copy of `source` for another image (the same thing, its place and activity), stamped now."""
+    """
+    A copy of `source` for another image (the same thing: its place, kind, activity, 確度, size, 数量, building, note
+    and 可動部), stamped now. Gone or 不可 there (`present` False, `unseen`): without its activity, note and parts,
+    which were of the thing seen (`changes` say otherwise when given).
+    """
     now = now_ms() if now is None else now
+    seen = changes.get("present", source.present) and not changes.get("unseen")
+    # Its note and parts (可動部) too (tsudo 2026-12-17: 「継続のとき、備考とか活動とかそのへんも引き継いて欲しい」, and on
+    # the card 「可動部も行の継続で引き継ぐ」: before, only the form's 継続 had them, 2026-12-01).
     # Its pixels are the other image's: found again in this one when saved (book._placed); its 衛星名 this image's.
-    # Its parts (可動部) not: what was not looked at in this image is not said (tsudo 2026-12-01: carried over only
-    # through the form, where they are seen: 「フォームのときだけ引き継ぐ」).
     # Its 候補の種別 while not settled (a thing found out since is that thing: its candidates stay on the records read so).
-    return replace(source, **{"note": "", "unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "", "parts": (),
-                              "candidates": open_candidates(source), **changes},
+    # Not its AI result (a person carried it: the result was on the other image) nor its 確認の状態 (a new record of
+    # this image, 作業中 until reviewed: book._reviewed).
+    return replace(source, **{"unseen": "", "pixel_x": None, "pixel_y": None, "image_file": "",
+                              "candidates": open_candidates(source), "ai": None, "review_state": "",
+                              **({} if seen else {"activity": "", "note": "", "parts": ()}), **changes},
                    id=new_observation_id(),
                    image_id=image.id, image_name=image.name, satellite=image.satellite,
                    image_time=image.time, created_at=now, updated_at=now, deleted_at=None)

@@ -3,6 +3,7 @@ The panel's workings without the screen (core/obs/book.py) over the local
 GeoPackage, and when images were taken (core/obs/image_time.py).
 """
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -91,6 +92,51 @@ def test_records_carries_over_and_marks_gone(book):
     assert gone.present is False and gone.activity == ""
     flow = book.flow(a.object_id)
     assert [s.activity for s in flow.steps] == ["停泊", "航行", ""] and flow.present is False
+
+
+def test_carrying_over_keeps_the_note_and_activity_but_not_on_what_is_gone(book):
+    """tsudo 2026-12-17: 「継続のとき、備考とか活動とかそのへんも引き継いて欲しい」: every way of 継続 keeps the note."""
+    a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶 > 護衛艦", activity="停泊", note="岸壁の北", confidence="推定"))
+    b = book.submit(139.71, 35.61, FormValues(object="むらさめ", kind="船舶 > 護衛艦", activity="航行", note="出港直後"))
+    c = book.submit(139.72, 35.62, FormValues(object="船A", kind="船舶", activity="停泊", note="錨泊"))
+    book.step(1)
+    # The row's 継続, 「すべて継続」.
+    assert (book.carry(a.object_id).note, book.carry(a.object_id) is None) == ("岸壁の北", True)
+    made = book.carry_all(lambda x: x.source.object_id == b.object_id)
+    assert [(o.activity, o.note) for o in made] == [("航行", "出港直後")]
+    # The form's 継続 (its note filled in from the record carried over): as typed; 消失 or 不可 with it as it was: none.
+    src = next(x.source for x in book.carried() if x.source.object_id == c.object_id)
+    gone = book.submit(src.lon, src.lat, FormValues(object="船A", kind="船舶", activity="停泊", note="錨泊"), present=False, source=src)
+    assert (gone.present, gone.activity, gone.note) == (False, "", "")
+    book.step(1)
+    src = next(x.source for x in book.carried() if x.source.object_id == a.object_id)
+    kept = book.submit(src.lon, src.lat, FormValues(object="あおば", kind="船舶 > 護衛艦", activity="停泊", note="岸壁の北・タグボート"), source=src)
+    assert (kept.object_id, kept.note) == (a.object_id, "岸壁の北・タグボート")
+    # Written for its 消失: kept.
+    src = next(x.source for x in book.carried() if x.source.object_id == b.object_id)
+    said = book.submit(src.lon, src.lat, FormValues(object="むらさめ", kind="船舶", note="曳航された"), present=False, source=src)
+    assert said.note == "曳航された"
+    # 「すべて消失」: none.
+    book.set_open_images(book.images + [ObservedImage("d9", "d9.tif", day(9), [139.6, 35.5, 139.8, 35.7], "L9")])
+    assert book.go_to("d9")
+    assert [(o.object_id, o.note) for o in book.absent_all(lambda x: x.source.object_id == a.object_id)] == [(a.object_id, "")]
+
+
+def test_an_ai_result_taken_as_carried_over_has_its_own_note_else_the_one_carried_over_and_its_parts(book):
+    from mikage.core.obs.parts import PartValue, values_json
+    ramp = (PartValue("ramp", "ランプ", "上げ"),)
+    a = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶 > 護衛艦", activity="停泊", note="岸壁の北", parts=values_json(ramp)))
+    assert a.parts == ramp
+    c = book.submit(139.72, 35.62, FormValues(object="船A", kind="船舶", activity="停泊", note="錨泊"))
+    book.step(1)
+    last = {x.source.object_id: x.source for x in book.carried()}
+    entry = SimpleNamespace(lon=139.70, lat=35.60, object="", kind="", activity="", confidence="", note="", length=None, heading=None,
+                            width=None, carry=last[a.object_id])
+    said = SimpleNamespace(**{**vars(entry), "note": "船尾が欠け", "lat": 35.62, "carry": last[c.object_id]})
+    made = book.add_many([entry, said])
+    assert [(o.object_id, o.activity, o.note) for o in made] == [(a.object_id, "停泊", "岸壁の北"), (c.object_id, "停泊", "船尾が欠け")]
+    # Its 可動部 as the list's 継続 (tsudo 2026-12-17).
+    assert [o.parts for o in made] == [ramp, ()]
 
 
 def test_remembers_what_the_next_record_offers_per_store_across_sessions(book):

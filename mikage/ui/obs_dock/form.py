@@ -79,7 +79,9 @@ class FormPart:
         self.activity_input.setText(known.activity if known else last.activity)
         if not known:
             self._fit_activity()
-        self.note_input.setText(editing.note if editing else "")
+        # 備考: a record's own; a thing carried over, its last record's (tsudo 2026-12-17: 「継続のとき、備考とか活動とか
+        # そのへんも引き継いて欲しい」), to keep, change or clear (消失・不可: not kept unless changed, book.record_from).
+        self.note_input.setText(known.note if known else "")
         # The AI result the record came from (a record changed keeps it; a thing carried over by hand is the person's).
         origin = origin_text(editing.ai) if editing is not None else ""
         self.origin_text.setText(origin)
@@ -726,7 +728,7 @@ class FormPart:
     def pick_candidate(self, c: MatchCandidate) -> None:
         """
         A candidate chosen: the record is of that thing, saved as its 継続 (its
-        kind and activity come with it). A thing told apart only by 継続 and
+        kind, activity and note come with it). A thing told apart only by 継続 and
         同一候補 (車両: its name is its class's) too, not only an individual.
         """
         self.picked = c
@@ -740,6 +742,9 @@ class FormPart:
                 self.activity_input.setText(c.source.activity)
             self._render_chips()
             self._render_candidates()
+        # Its note as 継続's (nothing typed yet).
+        if not self.note_input.text().strip():
+            self.note_input.setText(c.source.note)
         self.submit_button.setFocus()
 
     def _picked_source(self) -> Optional[Observation]:

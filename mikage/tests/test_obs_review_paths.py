@@ -83,6 +83,24 @@ def test_carried_and_unseen_things_sent_behind_are_being_worked_on(world, tmp_pa
     assert world.state(carried.record.id) == WORKING and world.state(unseen[0].record.id) == WORKING
 
 
+def test_a_sure_thing_carried_over_is_worked_on_in_the_next_image(world):
+    """A record carried over from a sure one is a new record of its image: 作業中, not the record before's 確認済み."""
+    book = world.book("田中")
+    first = book.submit(139.70, 35.60, FormValues(object="あおば", kind="船舶", activity="停泊"))
+    other = book.submit(139.72, 35.62, FormValues(object="むらさめ", kind="船舶", activity="停泊"))
+    third = book.submit(139.74, 35.64, FormValues(object="船A", kind="船舶", activity="停泊"))
+    _sure(world, book, first.id, other.id, third.id)
+    book.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.0, 35.0, 140.0, 36.0], "L1"),
+                          ObservedImage("d2", "d2.tif", day(2), [139.0, 35.0, 140.0, 36.0], "L2")], "L2")
+    assert book.go_to("d2")
+    carried = book.carry(first.object_id)
+    [carried_all] = book.carry_all(lambda c: c.source.object_id == other.object_id)
+    held = book.hold_carry(third.object_id)
+    assert carried.review_state == WORKING and carried_all.review_state == WORKING and held.record.review_state == WORKING
+    book.send_held()
+    assert {world.state(i) for i in (carried.id, carried_all.id, held.record.id)} == {WORKING}
+
+
 # ---- 統合・名前の変更・同定 ---------------------------------------------------------------------------
 
 
