@@ -69,6 +69,7 @@ from ..core import building_shape as bs
 from ..core import buildings as bl
 from ..core import events as ev
 from ..core.named_areas import category_names, category_tree
+from ..core.obs.api import absent_word, not_yet_ids
 from ..core.organizations import BUILDING as ORG_BUILDING
 from ..core.reference_info import BUILDING as REFERENCE_BUILDING, LinkTarget
 from ..qgis_io import building_scene_io as scene_io
@@ -966,8 +967,10 @@ class BuildingsDock(PluginDock):
         self.area_field.set_building(b, self.links.get(b.id) if b is not None else None)
         records = self.records_of.get(b.id, []) if b is not None else []
         self.records.setRowCount(len(records))
+        # 「不在」 before a thing was first seen (not come yet), 「消失」 after (tsudo 2026-12-18).
+        early = not_yet_ids(records)
         for i, o in enumerate(records):
-            values = (_local_time(o.image_time), o.object_name or o.object_id, o.kind, o.activity if o.present else self.tr("消失"),
+            values = (_local_time(o.image_time), o.object_name or o.object_id, o.kind, o.activity if o.present else self.tr(absent_word(o.id in early)),
                       o.image_name or o.image_id)
             for j, v in enumerate(values):
                 item = QTableWidgetItem(v)

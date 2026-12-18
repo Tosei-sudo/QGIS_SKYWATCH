@@ -1,8 +1,8 @@
 """
 Observations (観測記録), as the viewer (observations.ts): one record per
 thing per image — when, where, what thing (対象物) and what it was doing
-(活動), that it was no longer there (消失), or that it could not be seen
-there (不可: under cloud, haze, a shadow…; tsudo 2026-11-19).
+(活動), that it was no longer there (消失) or not there yet (不在), or that
+it could not be seen there (不可: under cloud, haze, a shadow…; tsudo 2026-11-19).
 
 This module holds the record, the vocabulary (活動・確度・分類) and the
 `observationStores` / `observationVocabulary` entries of the settings file.
@@ -215,6 +215,11 @@ DEFAULT_ACTIVITIES = ["停泊", "航行", "駐機", "移動", "工事", "集積"
 DEFAULT_UNSEEN_REASONS = ["雲", "霞", "影", "画像の欠け", "その他"]
 #: The reason written when none is given.
 UNSEEN = "不可"
+#: What a record of a thing not there (`present` False, not 不可) is called (tsudo 2026-12-18: 「すでに記録がある画像の
+#: 前の画像にも今、消失オプションが出る…直感的には消失じゃなくて不在」, card 「場面で言い分ける」): 「消失」 after it was
+#: seen (it went), 「不在」 on an image before the first one it was seen in (not come yet: the white mark of an image
+#: after). Kept the same (PRESENT 0); only the screens tell them apart (flows.not_yet_ids).
+GONE, NOT_YET = "消失", "不在"
 
 
 #: What may follow the number of a 数量 typed (30 台, ×30): a counter word or the times sign.
@@ -264,11 +269,16 @@ def unseen_label(reason: str) -> str:
     return f"不可（{reason}）" if reason and reason != UNSEEN else UNSEEN
 
 
-def state_text(o: "Observation") -> str:
-    """What a record says of its thing: its activity, 「消失」 or 「不可（雲）」."""
+def state_text(o: "Observation", not_yet: bool = False) -> str:
+    """What a record says of its thing: its activity, 「消失」 (「不在」 when `not_yet`: flows.not_yet_ids) or 「不可（雲）」."""
     if o.unseen:
         return unseen_label(o.unseen)
-    return o.activity if o.present else "消失"
+    return o.activity if o.present else absent_word(not_yet)
+
+
+def absent_word(not_yet: bool) -> str:
+    """「不在」 for a thing not there yet (before it was first seen), 「消失」 for one gone."""
+    return NOT_YET if not_yet else GONE
 
 
 def default_taxonomy() -> list[Taxon]:

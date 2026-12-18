@@ -19,12 +19,12 @@ from mikage.core.obs.areas import (
 )
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.flows import (
-    ImageRef, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates, next_name, outline_of, side_points,
-    two_point,
+    CarryOver, ImageRef, absent_word_of, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates, next_name,
+    not_yet_ids, outline_of, side_points, two_point,
 )
 from mikage.core.obs.geo import bearing, get_distance, offset
 from mikage.core.obs.model import (
-    ConfidenceLevel, Observation, observation_store_of, parse_listed_images, recorded_images, vocabulary_of,
+    ConfidenceLevel, Observation, observation_store_of, parse_listed_images, recorded_images, state_text, vocabulary_of,
 )
 from mikage.core.listed_image import ListedImage
 from mikage.core.obs.report import ReportContext, ReportOptions, report_file_name, report_html, select_for_report
@@ -104,6 +104,37 @@ class TestCarryOvers:
     def test_leaves_out_what_is_already_recorded_in_the_image_and_what_is_outside_it(self):
         assert [c.source.object_id for c in carry_overs(self.records, ImageRef("d3", time=day(3)))] == ["C"]
         assert [c.source.object_id for c in carry_overs(self.records, ImageRef("d4", time=day(4)), lambda lon, lat: lon < 140)] == ["A"]
+
+    def test_a_thing_not_come_yet_is_not_gone(self):
+        """
+        不在 (tsudo 2026-12-18: 「すでに記録がある画像の前の画像にも今、消失オプションが出ると思うんだけど、これ直感的には
+        消失じゃなくて不在？」, card 「場面で言い分ける」): a thing first seen on day 5, marked not there on day 1, is not
+        gone but not come yet; on day 3, between, it is still offered from day 5; before day 1 not.
+        """
+        records = [
+            obs(id="n1", object_id="N", object_name="N", image_id="d1", image_time=day(1), present=False, activity=""),
+            obs(id="n5", object_id="N", object_name="N", image_id="d5", image_time=day(5)),
+            obs(id="n7", object_id="N", object_name="N", image_id="d7", image_time=day(7), present=False, activity=""),
+            obs(id="u2", object_id="N", object_name="N", image_id="d2", image_time=day(2), present=False, activity="", unseen="雲"),
+        ]
+        assert not_yet_ids(records) == {"n1"}
+        assert [(c.source.id, c.side) for c in carry_overs(records, ImageRef("d3", time=day(3)))] == [("n5", "after")]
+        assert carry_overs(records, ImageRef("d0", time=day(1) - 3600000)) == []
+        # After day 7's 消失: gone, as always.
+        assert carry_overs(records, ImageRef("d8", time=day(8))) == []
+        # Its flow: 不在, then seen, then 消失 (a 不可 says neither).
+        [flow] = flows(records)
+        assert [(s.present, s.unseen, s.not_yet) for s in flow.steps] == [(False, "", True), (False, "雲", False), (True, "", False),
+                                                                           (False, "", False)]
+        assert flow.not_yet is False
+        assert (state_text(records[0], True), state_text(records[2]), state_text(records[3], True)) == ("不在", "消失", "不可（雲）")
+        # Never seen in the records: 不在 too.
+        assert not_yet_ids([records[0]]) == {"n1"} and flows([records[0]])[0].not_yet is True
+
+    def test_says_gone_or_not_there_yet_by_where_the_things_came_from(self):
+        before, after = (CarryOver(obs(), "before"), CarryOver(obs(), "after"))
+        assert (absent_word_of([before]), absent_word_of([after, after]), absent_word_of([after, before]), absent_word_of([])) == \
+            ("消失", "不在", "消失・不在", "消失")
 
     def test_copies_a_carried_thing_into_an_image_with_fresh_ids_and_times(self):
         copy = carried_into(self.records[1], ImageRef("d4", "d4.tif", day(4)), day(30))

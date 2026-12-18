@@ -117,8 +117,8 @@ class RecordsPart:
         if not self.owns(self.book.current if self.book else None, self.absent_all):
             return
         only, chosen = self._carry_only()
-        self.do(self.tr("選択を消失") if chosen else self.tr("範囲内を消失") if self._out_of_view_carried else self.tr("すべて消失"),
-                lambda b: b.absent_all(only))
+        # As the button says it: 「…を消失」, 「…を不在」 (things of images after only) or 「…を消失・不在」 (tsudo 2026-12-18).
+        self.do(self.absent_all_button.text(), lambda b: b.absent_all(only))
 
     def mark_unseen(self) -> None:
         """「不可範囲内 n 件を不可に」: the things carried over into a 不可範囲, recorded 不可 (those the list shows)."""

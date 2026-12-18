@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import QDateTimeEdit, QSizePolicy, QWidget
 from ..time_edit import ms_of
 
 from ...core import time_display
-from ...core.obs.api import ObjectFlow, time_key, unseen_label
+from ...core.obs.api import absent_word, ObjectFlow, time_key, unseen_label
 from ..obs_overlay import UNSEEN_COLOR
 
 HINT = "地図クリックで記録（白抜きの印は継続）"
@@ -51,7 +51,7 @@ class FlowStrip(QWidget):
     def set_flow(self, flow: Optional[ObjectFlow]) -> None:
         self.flow = flow
         if flow:
-            tips = [f"{unseen_label(s.unseen) if s.unseen else (s.activity or '—') if s.present else '消失'}: "
+            tips = [f"{unseen_label(s.unseen) if s.unseen else (s.activity or '—') if s.present else absent_word(s.not_yet)}: "
                     f"{time_display.text(s.start)}{f' 〜 {time_display.text(s.end)}' if s.end != s.start else ''}" for s in flow.steps]
             self.setToolTip("\n".join(tips))
         self.update()
@@ -84,7 +84,8 @@ class FlowStrip(QWidget):
                 p.setBrush(QBrush(QColor("#9ca3af"), Qt.BrushStyle.BDiagPattern))
                 p.drawRoundedRect(int(start), 6, int(max(6, end - start)), 14, 3, 3)
                 continue
-            p.setPen(QColor("#dc2626") if not s.present else Qt.PenStyle.NoPen)
+            # 消失: grey with a red edge (it went); 不在: grey with a grey edge (not come yet, tsudo 2026-12-18).
+            p.setPen(Qt.PenStyle.NoPen if s.present else QColor("#a1a1aa") if s.not_yet else QColor("#dc2626"))
             p.setBrush(color)
             p.drawRoundedRect(int(start), 6, int(max(6, end - start)), 14, 3, 3)
         p.setPen(Qt.PenStyle.NoPen)
