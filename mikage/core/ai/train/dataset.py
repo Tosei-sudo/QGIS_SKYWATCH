@@ -28,7 +28,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Iterable, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 
 from ...errors import Coded
 
@@ -316,7 +316,7 @@ def read_yolo(text: str, names: Sequence[str]) -> list[PixelBox]:
         try:
             number = int(float(p[0]))
             values = [float(v) for v in p[1:]]
-        except ValueError:
+        except (ValueError, OverflowError):  # (OverflowError: a class like 1e309, infinity)
             continue
         name = names[number] if 0 <= number < len(names) else str(number)
         if len(values) >= 8:
@@ -383,20 +383,48 @@ class Coco:
         return self.boxes.get(key) or self.boxes.get(os.path.basename(key).lower(), [])
 
 
-def read_coco(text: str) -> Coco:
+def _coco_data(text: str, where: str = "") -> dict:
+    """
+    A COCO file's JSON object; DatasetError when the text is no JSON or no
+    object (a detector's results are a list: `[{"image_id", "bbox", "score"}]`).
+    """
+    named = f": {os.path.basename(where)}" if where else ""
     try:
         data = json.loads(text)
     except ValueError as e:
-        raise DatasetError("COCO の JSON は読み込み不可", detail=str(e))
-    names = {c["id"]: str(c.get("name", c["id"])) for c in data.get("categories") or []}
-    files = {im["id"]: str(im.get("file_name", "")) for im in data.get("images") or []}
+        raise DatasetError(f"COCO の JSON は読み込み不可{named}", detail=str(e))
+    if not isinstance(data, dict):
+        raise DatasetError(f"COCO の JSON は読み込み不可{named}",
+                           detail=f"images・annotations を持つオブジェクト以外（{type(data).__name__}。検出結果の JSON は注釈に使用不可）")
+    return data
+
+
+def _records(data: dict, key: str) -> list[dict]:
+    """The objects of a COCO list (`images`, `categories`, `annotations`); anything else in it is passed over."""
+    value = data.get(key)
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+
+def _coco_id(value: Any) -> bool:
+    """Whether `value` is an id a COCO file can name things by (a number or a text)."""
+    return isinstance(value, (int, float, str)) and not isinstance(value, bool)
+
+
+def read_coco(text: str, where: str = "") -> Coco:
+    """The objects of a COCO file (`where`: its path, for the message); an image, class or object that is not whole is passed over."""
+    data = _coco_data(text, where)
+    names = {c["id"]: str(c.get("name", c["id"])) for c in _records(data, "categories") if _coco_id(c.get("id"))}
+    files = {im["id"]: str(im.get("file_name", "")) for im in _records(data, "images") if _coco_id(im.get("id"))}
     by_id: dict = {i: [] for i in files}
-    for a in data.get("annotations") or []:
-        bbox = a.get("bbox")
-        if a.get("image_id") not in by_id or not bbox or len(bbox) < 4:
+    for a in _records(data, "annotations"):
+        bbox, image, kind = a.get("bbox"), a.get("image_id"), a.get("category_id")
+        if not _coco_id(image) or image not in by_id or not isinstance(bbox, list) or len(bbox) < 4:
             continue
-        x, y, w, h = (float(v) for v in bbox[:4])
-        by_id[a["image_id"]].append(PixelBox(names.get(a.get("category_id"), str(a.get("category_id"))), x, y, x + w, y + h))
+        try:
+            x, y, w, h = (float(v) for v in bbox[:4])
+        except (TypeError, ValueError):
+            continue
+        by_id[image].append(PixelBox(names.get(kind, str(kind)) if _coco_id(kind) else str(kind), x, y, x + w, y + h))
     out: dict[str, list[PixelBox]] = {}
     for i, name in files.items():
         out[name] = by_id[i]
@@ -406,9 +434,12 @@ def read_coco(text: str) -> Coco:
 
 def coco_files(coco_path: str) -> list[str]:
     """The images a COCO file names, as written."""
-    with open(coco_path, encoding="utf-8") as f:
-        data = json.load(f)
-    return [str(im.get("file_name", "")) for im in data.get("images") or [] if im.get("file_name")]
+    try:
+        with open(coco_path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise DatasetError(f"注釈は読み込み不可: {os.path.basename(coco_path)}", detail=f"{coco_path}: {getattr(e, 'strerror', None) or e}")
+    return [str(im.get("file_name", "")) for im in _records(_coco_data(text, coco_path), "images") if im.get("file_name")]
 
 
 class Reader:
@@ -428,12 +459,13 @@ class Reader:
                 coco = self._coco.get(item.labels)
                 if coco is None:
                     with open(item.labels, encoding="utf-8") as f:
-                        coco = self._coco[item.labels] = read_coco(f.read())
+                        coco = self._coco[item.labels] = read_coco(f.read(), item.labels)
                 return coco.of(item.key or os.path.basename(item.image))
             with open(item.labels, encoding="utf-8", errors="replace") as f:
                 text = f.read()
-        except OSError as e:
-            raise DatasetError(f"注釈は読み込み不可: {os.path.basename(str(item.labels))}", detail=f"{item.labels}: {e.strerror or e}")
+        except (OSError, UnicodeDecodeError) as e:
+            raise DatasetError(f"注釈は読み込み不可: {os.path.basename(str(item.labels))}",
+                               detail=f"{item.labels}: {getattr(e, 'strerror', None) or e}")
         if group.format == "yolo":
             return read_yolo(text, group.names)
         if group.format == "dota":
