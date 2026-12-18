@@ -2427,7 +2427,8 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>高さ: <span class="ui">設定…</span> の <span class="ui">高さ</span> で選びます。<span class="ui">画面に合わせる</span>（はじめの値）は、パネルを画面の高さに合わせて伸び縮みさせ、1 画面に収めます。<span class="ui">縦にスクロール</span> は、パネルの高さを決めたまま下へいくらでも並べられ、縦にスクロールして見ます。編集中にパネルを画面の上下の端へ運ぶと、自動でスクロールします</li>
 <li>共通の条件: 問いに <code>:種類</code> のような名前を書くと、上に入れる欄が出て、同じ名前を使うパネルがまとめて変わります。空のときは空の文字（<code>''</code>）が入るので、<code>(:種類 = '' OR KIND = :種類)</code> と書けば「空ならすべて」になります</li>
 <li>押して絞り込み: パネルの編集で <span class="ui">押して絞り込み</span> に列と名前を決めると、グラフの棒・表の行・地図の点を押したとき、その値が共通の条件に入ります。もう一度押すと外れます</li>
-<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます</li>
+<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます。<span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、暗い部屋の壁の画面でも見やすくなります</li>
+<li>開いたときの案内: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に出ます（見方やデータの説明に）</li>
 <li>見せる相手: 作った人だけが変更できます。<span class="ui">設定…</span> の <span class="ui">全員の一覧に表示</span> にチェックすると、ほかの人の <span class="ui">全員の</span> の一覧に出ます。ほかの人のダッシュボードを直したいときは <span class="ui">複製</span> で自分のものにします</li>
 </ul>
 <h4 id="data-analysis-dashboard-link">選んでほかのパネルを絞り込む（連動）</h4>
@@ -2439,6 +2440,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>選び方: グラフの棒や点を押す（Ctrl か Shift を押しながらで足す・外す）、折れ線・散布図はドラッグで範囲、地図は右上の <span class="ui">四角で選ぶ</span>・<span class="ui">投げ縄で選ぶ</span>・<span class="ui">表示範囲で絞り込む</span>（地図を動かすと選び直す）、表は行を押します。選んでいるものは上に <span class="ui">選択中</span> として並び、<span class="ui">×</span> で 1 つずつ、<span class="ui">すべて解除</span> か Esc でまとめて外します。選んだものはリンクには入りません</li>
 <li>ほかの選択への反応: パネルの <span class="ui">⋯</span> ▸ <span class="ui">ほかの選択で</span> で選びます。<span class="ui">絞り込む</span>（グラフ・数値・表のはじめの値。グラフは絞り込んだ値を濃く、全体を薄く後ろに重ねます）、<span class="ui">強調する</span>（地図のはじめの値。全体を出したまま該当するものを目立たせます。表は該当する行を選んで先頭へ）、<span class="ui">連動しない</span>。選んだパネル自身は絞り込まれず、選んだ棒や行に印が付きます</li>
 <li>つなぐ列: 別のデータどうしは、<span class="ui">データ…</span> の下の <span class="ui">つなぐ列</span> で結びます（例: 観測記録の画像 ID ＝ 画像の画像 ID）。画像のセンサーの棒を押すと、そのセンサーの画像の観測記録に絞り込まれ、反対向きにも効きます</li>
+<li>位置でつなぐ: つなぎ方を <span class="ui">と位置が重なる</span> にして形状の列（SHAPE）どうしを結ぶと、地名の範囲を押したとき、その中の観測記録に絞り込まれます（反対向きは、選んだ記録が入る地名）。経度・緯度のまま見るので、縁の近くでは少しずれます。記録がとても多いと時間がかかります</li>
 </ul>
 <h4 id="data-analysis-dashboard-kinds">パネルの種類</h4>
 <table>
@@ -2449,7 +2451,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">リスト</span></td><td>行ごとに 2 行の文字</td><td>上の行・下の行（<code>{列名}</code> で値を入れる）、検索の欄。押すとその記録を選びます</td></tr>
 <tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて</td><td>‹ › で前・次へ。ほかのパネルで選ぶと、選んだ記録だけを送ります</td></tr>
 <tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a></td></tr>
-<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例をはじめから出す（右上の <span class="ui">凡例</span> でも出し入れ）。地図を動かすと窓は閉じます</td></tr>
+<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）</td></tr>
 <tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
 <tr><td><span class="ui">条件</span></td><td>選ぶ欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
 </table>
@@ -2462,8 +2464,18 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>入れる先: <span class="ui">データを絞る</span> は、グラフの棒を押したときと同じように、データから作ったパネルを絞り込み・強調します（上の <span class="ui">選択中</span> にも出ます）。<span class="ui">共通の条件</span> は、選んだ値を <code>:名前</code> に入れます（範囲は 2 つの名前）</li>
 <li>開いたとき: はじめに選んでおく値。<span class="ui">今の値にする</span> で、今選んでいる値を決めます。日付の決まった範囲（直近 30 日など）は、開くたび・更新のたびに今日から数え直します</li>
 </ul>
+<h4 id="data-analysis-dashboard-operate">見る人の操作</h4>
+<p class="pic"><img src="images/ana-08-operate.png" alt="地名ごとの観測のダッシュボード。左上に 地名 と 観測の表 のタブ（横須賀港を選択中）、左下に 地名の中の観測記録 45 件 とその説明の吹き出し、右に観測記録の地図（選んだ地名の記録へ寄せ、測った線と 距離 4.34 km、縮尺）"></p>
+<ul>
+<li>大きく表示: パネルの <span class="ui">⋯</span> ▸ <span class="ui">大きく表示</span> か、題のダブルクリックで、そのパネルを画面いっぱいに出します。Esc か右上のボタンで戻ります</li>
+<li>データを見る: パネルの <span class="ui">⋯</span> ▸ <span class="ui">データを見る</span> で、そのパネルの今の答え（ほかの選択で絞った行）を表で見て、<span class="ui">CSV で保存</span> します（<span class="ui">⋯</span> ▸ <span class="ui">CSV で保存</span> でもすぐに）</li>
+<li>説明: 題の横の ⓘ を押すと、作った人が書いた説明（データの出どころ・見方）が出ます</li>
+<li>タブ: 同じ場所に重ねたパネルは、題のところのタブで切り替えます</li>
+<li>地図の右上の道具: 四角・円・投げ縄で囲んで選ぶ、表示範囲で絞り込む、選んだ記録へ寄せる、全体に戻す、定規のボタンで <span class="ui">距離</span>・<span class="ui">面積</span> を測る（点を押して、ダブルクリックで終わり）と背景地図の切り替え、凡例</li>
+</ul>
+<p>作る人は、パネルの編集で <span class="ui">説明</span>、<span class="ui">行がないとき</span> の文字（はじめは「データなし」）、<span class="ui">重ねる</span>（ほかのパネルの場所にタブで重ねる）を決めます。題に <code>{行数}</code> や <code>{列名}</code> を書くと、今の答えの値が入ります（例: <code>地名（{行数}）</code>）。</p>
 <h4>リンクで共有する</h4>
-<p><span class="ui">リンクをコピー</span> で <code>http://127.0.0.1:47632/dashboard/DB-…</code> のようなリンクができます。メールやチャットで送ると、受け取った人の PC のミカゲがそのダッシュボードを開きます（ミカゲを起動していることが条件です。ほかの PC のミカゲにつなぐのではありません）。そのときの共通の条件も <code>?種類=…</code> としてリンクに入ります。リンクには合言葉もデータも入らないので、送っても困るものはありません。</p>
+<p><span class="ui">リンクをコピー</span> で <code>http://127.0.0.1:47632/dashboard/DB-…</code> のようなリンクができます。メールやチャットで送ると、受け取った人の PC のミカゲがそのダッシュボードを開きます（ミカゲを起動していることが条件です。ほかの PC のミカゲにつなぐのではありません）。そのときの共通の条件と、上の欄・左の欄などの条件で選んでいる値も <code>?種類=…</code> としてリンクに入ります（受け取った人の画面も同じ条件で開きます）。リンクには合言葉もデータも入らないので、送っても困るものはありません。</p>
 <h4>式で色と値を変える</h4>
 <p>パネルの編集の <span class="ui">式</span> に JavaScript で書くと、値の変更（<code>transform(rows)</code>）や、色・文字の調整（<code>style(x)</code>）ができます。<span class="ui">手本を入れる</span> で、そのパネルの種類の例が入ります。</p>
 <p class="pic"><img src="images/ana-05-script.png" alt="パネルの編集の画面。式 の欄に、件数が 10 を超えたら赤く「いつもより多い」と出す style の式が書かれている"></p>
@@ -2480,7 +2492,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>右の軸（系列ごとに右の目盛りへ）、平均・中央値の線、基準線（目標・上限など、値と名前と色）、網掛け（横軸の範囲）</li>
 <li>系列ごとの色と凡例の出し方（<span class="ui">自動（系列が 2 つ以上）</span>・<span class="ui">表示</span>・<span class="ui">非表示</span>）と凡例の位置。グラフの凡例を押すとその系列を隠したり出したりでき、ダブルクリックするとその系列だけを出します（もう一度ダブルクリックで全部に戻ります）</li>
 </ul>
-<p>PNG・PowerPoint に保存したグラフも同じ見た目になります（PowerPoint では積み上げ・面・円もグラフのまま。カレンダーヒートは画像）。SQL では、中央値の <code>MEDIAN(列)</code> と標準偏差の <code>STDDEV(列)</code> も使えます。</p>
+<p>PNG・PowerPoint に保存したグラフも同じ見た目になります（PowerPoint では積み上げ・面・円もグラフのまま。カレンダーヒートは画像）。SQL では、中央値の <code>MEDIAN(列)</code> と標準偏差の <code>STDDEV(列)</code>、形状が重なるかの <code>ST_INTERSECTS(形状, 形状)</code>（重なれば 1）も使えます。</p>
 <p>ダッシュボードを使うには、管理者が設定ファイルに <code>dashboards</code>（表の場所）を書きます。ミカゲは起動のときにページの窓口を開くので、統合データ分析をメニューから開く前でもリンクが使えます。ページをファイルとして開いたときは、ダッシュボードを見るだけで、保存はできません。</p>
 <h2 id="keys">キーボードショートカット</h2>
 <p>どれも QGIS の <span class="ui">設定 ▸ キーボードショートカット…</span> に名前付きで並んでいて（「観測記録」などで検索）、そこで変えられます。</p>
