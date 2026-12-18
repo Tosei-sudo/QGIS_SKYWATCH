@@ -2,9 +2,10 @@
 「地図の描画の速さ」 (設定ダイアログの「地図の描画」の「詳しく…」, and the
 message bar's after QGIS's options were changed): what MIKAGE sets for
 drawing images faster (qgis_io/raster_speed.py), turning it off and on,
-MIKAGE の速い描画（試作, qgis_io/fast_draw.py) on and off, 拡大時の補間
-(最近傍／Lagrange 4 点／6 点, qgis_io/lagrange.py), and what only a person can
-do (core/raster_speed.MANUAL).
+MIKAGE の速い描画 (qgis_io/fast_draw.py) on and off, 拡大時の補間 (最近傍／
+Lagrange 4 点／6 点, qgis_io/lagrange.py), 縮小時のピラミッド (qgis_io/
+coarser_level.py, on and off with the speed settings), and what only a person
+can do (core/raster_speed.MANUAL).
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.raster_speed import MANUAL, RasterSpeedOptions
-from ..qgis_io import fast_draw, lagrange, raster_speed
+from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed
 from .fit import fit_text
 
 
@@ -52,7 +53,8 @@ class RasterSpeedDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
-        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、次の起動からも使わない"))
+        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小表示のピラミッドも GDAL の選択に戻す。"
+                               "次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels([tr("項目"), tr("今の値"), tr("状態")])
@@ -69,7 +71,7 @@ class RasterSpeedDialog(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.fast = QCheckBox(tr("画像の色付けを MIKAGE で高速描画（試作）"))
+        self.fast = QCheckBox(tr("画像の色付けを MIKAGE で高速描画"))
         self.fast.setToolTip(tr(
             "QGIS の「マルチバンドカラー」「単バンドグレー」で描く 8・16 ビットの画像を、その設定のまま MIKAGE が同じ色で描く。"
             "外すと QGIS の描画に戻す"))
@@ -147,7 +149,7 @@ class RasterSpeedDialog(QDialog):
             "QGIS の色付け（引き伸ばし・no data・不透明度）を MIKAGE が代わりに描画。"
             "色は QGIS と画素単位で同じで、大きな 16 ビット画像の 1 画面が約 0.12 秒から約 0.05 秒に短縮。"
             "QGIS のシンボロジの設定はそのまま使用でき、プロジェクトには QGIS の設定として保存（MIKAGE のない QGIS でも開ける）。"
-            "このプロファイルだけの設定")
+            "標準でオン。外すとこのプロファイルだけ QGIS の描画に戻す")
         if self._fast is not None and fast_draw.on():
             text += "。" + tr("今 MIKAGE が描いている画像: {n} 件").format(n=self._fast.count())
         return text
@@ -161,6 +163,15 @@ class RasterSpeedDialog(QDialog):
         else:
             back = raster_speed.turn_off(canvases)
             self.status.setText(tr("使用を停止。GDAL の設定と QGIS のオプション {n} 件を復元").format(n=len(back)))
+        # 縮小時のピラミッド: on and off with the rest (drawn again at once).
+        if coarser_level.set_limit(raster_speed.in_use(self._options()).coarser()):
+            if self._fast is not None:
+                self._fast.refresh()
+            for canvas in canvases:
+                try:
+                    canvas.refreshAllLayers()
+                except (AttributeError, RuntimeError):
+                    pass
         self.refresh()
 
     def _fast_toggled(self, on: bool) -> None:

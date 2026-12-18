@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 from mikage.core.raster_speed import (  # noqa: E402
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, ZOOMED_OUT, RasterSpeedOptions,
 )
-from mikage.qgis_io import raster_speed, settings  # noqa: E402
+from mikage.qgis_io import coarser_level, raster_speed, settings  # noqa: E402
 from mikage.qgis_io.raster_speed import CACHE, MB, THREADS  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.rendering import Rendering  # noqa: E402
@@ -152,13 +152,15 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     wait_for(lambda: raster_speed.qgis_changed() != [], ms=5000)
     dialog = plugin.open_raster_speed()
     assert dialog.windowTitle() == "地図の描画速度" and dialog.use.isChecked() and dialog.use.isEnabled()
-    assert dialog.table.rowCount() == 6
+    assert dialog.table.rowCount() == 7
     texts = [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert "MIKAGE が変更（元: オフ）" in texts
+    # 縮小時のピラミッド (rasterSpeed.coarserLevel, 2 by default): on and off with the rest.
+    assert coarser_level.LIMIT == 2 and "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）" in texts
     assert "ウイルス対策" in dialog.manual.toPlainText() and "COG" in dialog.manual.toPlainText()
     before_cache = raster_speed.gdal_set().get("before_" + CACHE)
     status = dialog.set_use(False)
-    assert "を復元" in status and raster_speed.personal_off()
+    assert "を復元" in status and raster_speed.personal_off() and not coarser_level.on()
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and not iface.mapCanvas().isParallelRenderingEnabled()
     assert raster_speed.gdal_set() == {} and gdal.GetConfigOption(THREADS) is None
     if before_cache is not None:
@@ -170,8 +172,10 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     assert raster_speed.gdal_set() == {} and not raster_speed.as_bool(s.value(PARALLEL), True)
     dialog = plugin.open_raster_speed()
     assert not dialog.use.isChecked()
+    assert not coarser_level.on()
     status = dialog.set_use(True)
     assert "1 件" in status and raster_speed.as_bool(s.value(PARALLEL), False) and not raster_speed.personal_off()
+    assert coarser_level.LIMIT == 2
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     # The settings dialog's row says what is in use and opens the same window.
@@ -198,14 +202,15 @@ def test_the_settings_file_can_stop_it(tmp_path):
     assert raster_speed.gdal_set() == {} and gdal.GetConfigOption(THREADS) is None
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and raster_speed.qgis_changed() == []
     assert raster_speed.last_options() == RasterSpeedOptions(enabled=False)  # for the next start, before the file is read
+    assert not coarser_level.on()  # (縮小時のピラミッド: GDAL's choice)
     dialog = plugin.open_raster_speed()
     assert not dialog.use.isEnabled() and "組織の設定" in dialog.use.toolTip()
     plugin.unload()
     # Only QGIS's options left alone.
-    path.write_text(json.dumps({"rasterSpeed": {"qgisSettings": False}}), encoding="utf-8")
+    path.write_text(json.dumps({"rasterSpeed": {"qgisSettings": False, "coarserLevel": 3}}), encoding="utf-8")
     plugin, iface = start(str(path))
     APP.processEvents()
-    assert not raster_speed.as_bool(s.value(PARALLEL), True)
+    assert not raster_speed.as_bool(s.value(PARALLEL), True) and coarser_level.LIMIT == 3
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     plugin.unload()

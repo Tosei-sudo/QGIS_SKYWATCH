@@ -63,7 +63,7 @@ from ..core.enhance.api import (
     valid_mask,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import lagrange
+from . import coarser_level, lagrange
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -438,7 +438,7 @@ class EnhanceRenderer(QgsRasterRenderer):
     def clone(self):
         r = EnhanceRenderer(self.input(), self.settings, self.state, self._eight_bit)
         r.copyCommonProperties(self, True)
-        return r
+        return coarser_level.carry(self, r)
 
     def usesBands(self):  # noqa: N802 (QGIS's name)
         return list(self.settings.bands)
@@ -455,10 +455,15 @@ class EnhanceRenderer(QgsRasterRenderer):
             return out
         try:
             zoom = self.zoom(extent, width, height)
+            shrink = self.shrink(extent, width, height) if zoom is None else None
             if zoom is not None:
                 # 拡大時の補間: the image's own pixels corrected, then interpolated onto the map's (qgis_io/lagrange.py).
                 argb = self.argb(zoom.extent, zoom.width, zoom.height, feedback)
                 argb = zoom.resample(argb) if argb is not None else None
+            elif shrink is not None:
+                # 縮小時のピラミッド: a coarser level's pixels corrected, then enlarged (qgis_io/coarser_level.py).
+                argb = self.argb(extent, shrink.width, shrink.height, feedback)
+                argb = shrink.enlarge(argb) if argb is not None else None
             else:
                 argb = self.argb(extent, width, height, feedback)
         except Exception:  # noqa: BLE001 (a drawing error must not take QGIS down; the area stays empty)
@@ -483,6 +488,16 @@ class EnhanceRenderer(QgsRasterRenderer):
         if self.settings.classes or self.state.pan is not None:
             return None
         return lagrange.zoomed(self.input(), extent, width, height)
+
+    def shrink(self, extent: QgsRectangle, width: int, height: int):
+        """
+        How a drawing zoomed out between two pyramid levels reads the coarser one (縮小時のピラミッド); None to draw the
+        map's pixels as before: not between two levels, クイックパンシャープン (the pan's detail), or a filter over
+        neighbouring pixels (sharpen: its strength is in the pixels it is drawn at).
+        """
+        if self.state.pan is not None or self.settings.correction.margin:
+            return None
+        return coarser_level.shrunk(self, extent, width, height)
 
     # ---- the picture ----
 

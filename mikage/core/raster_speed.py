@@ -33,12 +33,20 @@ what only a person (or the data's side) can do.
     "rasterSpeed": {"gdalThreads": "auto",     // a number of cores, or false (not changed)
                     "gdalCacheMB": "auto",     // MB, or false (not changed)
                     "qgisSettings": true,      // false: QGIS's options are never changed
-                    "zoomInFrom": 1.5}         // 拡大時の補間 from this magnification on (qgis_io/lagrange.py)
+                    "zoomInFrom": 1.5,         // 拡大時の補間 from this magnification on (qgis_io/lagrange.py)
+                    "coarserLevel": 2}         // zoomed out, pyramid levels up to this many times as coarse as a
+                                               // map pixel are read (core/coarser_level.py); 1: GDAL's choice
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
 interpolated (Lagrange, as each person chose), less zoomed in as it is. It
 applies whatever `enabled` is (it is not one of the speed settings).
+
+`coarserLevel` (tsudo, 2026-12-18, 案 2 of 「画像の描画をさらに速くする」):
+zoomed out between two pyramid levels, the coarser one is read when it is at
+most that many times as coarse as a map pixel, and enlarged. A speed
+setting: `"rasterSpeed": false` (or `enabled` false) turns it off too, and so
+does the person's 「高速描画の設定を使用」 unticked.
 """
 from __future__ import annotations
 
@@ -54,6 +62,8 @@ CACHE_MOST_SHARE = 0.5
 THREADED_READS = 3060000
 #: 拡大時の補間 from this magnification on (`zoomInFrom`; tsudo 2026-12-15).
 ZOOM_IN_FROM = 1.5
+#: Zoomed out, pyramid levels up to this many times as coarse as a map pixel are read (`coarserLevel`; 2026-12-18).
+COARSER_LEVEL = 2.0
 
 
 @dataclass(frozen=True)
@@ -68,10 +78,16 @@ class RasterSpeedOptions:
     qgis_settings: bool = True
     #: 拡大時の補間 from an image pixel of this many map pixels on (at least 1).
     zoom_in_from: float = ZOOM_IN_FROM
+    #: Zoomed out, pyramid levels up to this many times as coarse as a map pixel are read (at least 1; 1: GDAL's).
+    coarser_level: float = COARSER_LEVEL
+
+    def coarser(self) -> float:
+        """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
+        return self.coarser_level if self.enabled else 1.0
 
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
-                "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from}
+                "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -84,7 +100,8 @@ class RasterSpeedOptions:
 
         return RasterSpeedOptions(value.get("enabled") is not False, count(value.get("gdalThreads")),
                                   count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False,
-                                  _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM)
+                                  _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM,
+                                  _magnification(value.get("coarserLevel")) or COARSER_LEVEL)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -143,7 +160,14 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
         if zoom_in is None:
             problems.append(f"rasterSpeed.zoomInFrom は 1 以上の数（倍率）で指定（既定 {ZOOM_IN_FROM:g}）")
             zoom_in = ZOOM_IN_FROM
-    return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in)
+    coarser = COARSER_LEVEL
+    if "coarserLevel" in value:
+        coarser = _magnification(value["coarserLevel"])
+        if coarser is None:
+            problems.append(f"rasterSpeed.coarserLevel は 1 以上の数（倍率。1 で使わない）で指定（既定 {COARSER_LEVEL:g}）")
+            coarser = COARSER_LEVEL
+    return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
+                              coarser)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:
@@ -296,8 +320,8 @@ MANUAL = (
      "早期リサンプリングは新しく追加するレイヤーから。保存済みのレイヤーで縮小時に「バイリニア」などを使っていれば、"
      "レイヤーのプロパティ > シンボロジ > リサンプリングで「早期リサンプリング」をオン（または「最近傍」）にする"),
     ("16 ビット画像の色付け",
-     "残りの時間の多くは QGIS 自身の色付け（1 画面 約 0.09 秒）で、上の設定では変わらない。「画像の色付けを MIKAGE で高速描画"
-     "（試作）」をオンにすると、MIKAGE が同じ色で速く描く。「画像補正」ドックで補正をオンにした画像は、もともと MIKAGE の色付けで描く"),
+     "QGIS 自身の色付けは 1 画面 約 0.09 秒で、上の設定では変わらない。標準では MIKAGE が同じ色で約 0.03 秒で描く。"
+     "下の「画像の色付けを MIKAGE で高速描画」を外していれば付ける。「画像補正」ドックで補正をオンにした画像は、もともと MIKAGE の色付けで描く"),
     ("電源の設定",
      "ノート PC は電源につなぐ。Windows の電源モードを「最適なパフォーマンス」（高パフォーマンス）にする"),
     ("値を固定したいとき（管理者）",

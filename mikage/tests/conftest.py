@@ -262,6 +262,17 @@ def nearest_zoomed_in(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def gdal_chooses_the_level(monkeypatch):
+    """縮小時のピラミッド is not used in every plugin test (GDAL's choice of a pyramid level, as the tests' pixels were
+    drawn; tests/test_qgis_coarser_level.py uses it). 速い描画 is on as it is for everyone (its pixels are QGIS's)."""
+    try:
+        from mikage.qgis_io import coarser_level
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(coarser_level, "LIMIT", 1.0)
+
+
+@pytest.fixture(autouse=True)
 def no_shape_receiver(monkeypatch):
     """「外部から図形を受け取る」 does not listen in every plugin test (tests/test_qgis_shape_receiver.py turns it on)."""
     try:
