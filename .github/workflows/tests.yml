@@ -43,15 +43,34 @@ jobs:
           # man のデータベースの作り直しを止める（入れるのが速くなる）
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -q
+          # フォントは Claude が手元で回す環境と同じものにそろえる（ボタンの幅や、文字の入ったアイコンの絵を比べるテストが
+          # フォントで変わる。既定の文字は Inter、日本語は WenQuanYi Zen Hei になる）
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             python3-qgis qgis-providers libopenblas0-pthread \
-            fonts-ipafont-gothic fonts-wqy-zenhei
+            fonts-inter fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-liberation2 \
+            fonts-crosextra-caladea fonts-crosextra-carlito fonts-freefont-ttf fonts-jetbrains-mono \
+            fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-ipafont-gothic fonts-wqy-zenhei
           $PYTHON -c "from qgis.core import Qgis; print('QGIS', Qgis.version())"
 
       - name: テスト用の Python パッケージを入れる
         run: |
           $PYTHON -m pip install --user --break-system-packages -r requirements-test.txt
           $PYTHON -c "import numpy, pytest; print('NumPy', numpy.__version__, 'pytest', pytest.__version__)"
+
+      - name: 画面の部品と文字の環境
+        # テストが手元と違う結果になったときに見比べるため
+        run: |
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'; fc-list : family | sort -u | wc -l
+          $PYTHON - <<'PY'
+          from qgis.testing import start_app
+          start_app()
+          from qgis.PyQt.QtCore import QT_VERSION_STR
+          from qgis.PyQt.QtGui import QFontInfo
+          from qgis.PyQt.QtWidgets import QApplication
+          font = QApplication.font()
+          print("Qt", QT_VERSION_STR, "部品の見た目", QApplication.style().objectName(),
+                "既定の文字", font.family(), font.pointSizeF(), "→", QFontInfo(font).family())
+          PY
 
       - name: 完全版にするか決める
         id: mode
