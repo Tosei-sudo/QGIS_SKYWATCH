@@ -114,6 +114,16 @@ MIKAGE_SGP4=bundled python3 -m pytest        # 同梱の純 Python 版 SGP4 で
 - pytest-timeout があれば、1 件 5 分を超えたテストは全スレッドのスタックを出して止める（固まったまま待たない）
 - NumPy 2 では QGIS / GDAL の `gdal_array` が読めず約 200 件が落ちるので、テストは始まる前に止まる。`pip uninstall numpy` でシステムの 1.x に戻す
 
+### GitHub での自動テスト
+
+PR（フォークからの PR も）を出したとき・更新したとき、main に入ったときに、GitHub Actions（`.github/workflows/tests.yml`）が上のテストを回す。結果は PR のチェックと、実行の「Summary」に出る。
+
+- 環境は Ubuntu 24.04 の apt の QGIS 3.34 と `requirements-test.txt`（`-p no:nose` を付ける）
+- PR は高速版。AI（上の「完全版も」の場所）を変えた PR と main は完全版。Actions の画面から手で回すこともできる（「Run workflow」、完全版を選べる）
+- 落ちたテストは 1 回だけ並列なしで回し直す。回し直しで通ったものは「不安定」として Summary と警告に出し、失敗にはしない。回し直しでも落ちたら失敗
+- フォークの PR は読み取りだけの権限で回し、秘密の値は渡さない（`pull_request_target` は使わない）。初めての協力者の PR は、持ち主が PR の「Approve and run」を押してから回る（GitHub の既定。一度マージされた人は以後自動）
+- マージは止めない（必須のチェックにはしていない）。1 回 10 分ほど
+
 ### 画面の重なりの点検（本物の QGIS で）
 
 ```
