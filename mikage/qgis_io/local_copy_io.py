@@ -65,7 +65,7 @@ from ..core.local_copy import (
     unc_path,
 )
 from . import overviews_io
-from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
+from .tasks import LOG_TAG, Cancelled, FunctionTask, abandon, run_task
 
 TITLE = "手元のコピー"
 #: The layer's custom property: the image on the share its copy was made from.
@@ -917,8 +917,8 @@ class CopyQueue:
         """Stops all (the plugin is unloaded)."""
         self._waiting.clear()
         self._pyramids.clear()
-        if self._task is not None:
-            self._task.cancel()
+        # Its answer dropped: the queue starts afresh now (a late answer was taken as the next task's).
+        abandon(self._task)
         self._task, self._current = None, None
         # The message bar of the QGIS window it was given (gone with a plugin reloaded, or a test's window).
         self.message_bar = None

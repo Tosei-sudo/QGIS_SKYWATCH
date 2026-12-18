@@ -414,6 +414,38 @@ def test_an_image_checked_is_not_read_again(tmp_path, fresh):
     assert repair.request([second], options, bar) == [path]
 
 
+def test_a_check_still_running_when_all_is_stopped_is_not_taken_as_the_next_ones(tmp_path, fresh, monkeypatch):
+    """
+    GitHub's tests 2026-12-18: a check does not stop when cancelled, and its answer came after `cancel_all`, while
+    the next check ran: taken as that one's (told to whoever asked next, the queue thinking nothing ran).
+    """
+    import threading
+
+    first, second = image(tmp_path / "a.tif"), image(tmp_path / "b.tif")
+    held, checking = threading.Event(), threading.Event()
+    real = overview_check.check
+
+    def slow(path, *args, **kw):
+        if path == first:
+            checking.set()
+            held.wait(30)
+        return real(path, *args, **kw)
+
+    monkeypatch.setattr(overview_check, "check", slow)
+    options = OverviewOptions(enabled=False)
+    try:
+        assert repair.request([add(first, "a")], options, Bar()) == [first]
+        assert checking.wait(30)
+        repair.cancel_all()
+        assert repair.request([add(second, "b")], options, Bar()) == [second]
+        assert wait_for(lambda: fresh, 30000) and [p for p, _f in fresh] == [second]
+    finally:
+        held.set()
+    # The stopped one ends now: its answer dropped (nothing told, nothing kept as found).
+    assert not wait_for(lambda: len(fresh) > 1, 2000)
+    assert repair.found(first) is None and repair.found(second) is not None
+
+
 def test_in_use_elsewhere_built_on_this_pc_then_put_there_next_time(tmp_path, fresh, no_cache, monkeypatch):
     path = broken(tmp_path, "nodata")
     real = os.replace

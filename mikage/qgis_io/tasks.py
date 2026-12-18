@@ -368,6 +368,18 @@ def wait(description: str, work: Callable[[FunctionTask], Any]) -> Any:
     return got["result"]
 
 
+def abandon(task: Optional[FunctionTask]) -> None:
+    """
+    Cancels `task` and drops its answer: neither `done` nor `failed` is called. For a queue that stops all and
+    forgets its task at once: work that does not stop when cancelled (a check, a copy) still ends with an answer,
+    which came after the queue had moved on (another task running) and was taken as that one's.
+    """
+    if task is None:
+        return
+    task.discarded = True
+    task.cancel()
+
+
 def cancel_all(wait_ms: int = 5000) -> int:
     """
     Cancels the plugin's running tasks and drops their answers, waiting up to
