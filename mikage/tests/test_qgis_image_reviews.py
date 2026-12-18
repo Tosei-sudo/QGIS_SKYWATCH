@@ -188,14 +188,14 @@ def test_rating_buttons_choose_switch_clear_with_one_click_and_keep_the_row_heig
     p, iface, dock, tmp_path = plugin
     _setup(p, tmp_path)
     _bar, dialog = _open(dock)
-    assert dialog.table.horizontalHeaderItem(1).text() == "判読可否"
+    assert dialog.table.horizontalHeaderItem(1).text() == "評価"
     row = dialog.row_of("東京湾")
     buttons = dialog.table.cellWidget(row, 1)
     other = dialog.row_of("横須賀港")
     height = dialog.table.rowHeight(row)
     QApplication.processEvents()
     assert height == dialog.table.verticalHeader().defaultSectionSize()
-    assert [b.text() for b in buttons.buttons.values()] == ["○", "△", "×"]
+    assert [b.text() for b in buttons.buttons.values()] == ["○", "△", "✕"]
     assert [b.toolTip() for b in buttons.buttons.values()] == [GOOD, PART, BAD]
     assert [b.accessibleName() for b in buttons.buttons.values()] == [GOOD, PART, BAD]
     assert len({b.font().toString() for b in buttons.buttons.values()}) == 1
@@ -249,17 +249,104 @@ def test_rating_buttons_clear_keeps_the_visible_and_saved_rows_are_deleted_only_
     assert wait_for(lambda: bar.dialog is None) and not reviews.rows
 
 
-def test_rating_buttons_support_keyboard_selection_and_clear(plugin):
+@pytest.mark.parametrize("suggestion", (False, True))
+def test_rating_buttons_support_keyboard_selection_and_clear(plugin, suggestion):
     p, iface, dock, tmp_path = plugin
     _setup(p, tmp_path)
+    if suggestion:
+        assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
     _bar, dialog = _open(dock)
-    row = dialog.row_of("東京湾")
-    button = dialog.table.cellWidget(row, 1).buttons[GOOD]
+    row = dialog.row_of("横須賀港" if suggestion else "東京湾")
+    value, visible = (BAD, 0) if suggestion else (GOOD, 100)
+    button = dialog.table.cellWidget(row, 1).buttons[value]
     button.setFocus()
     QTest.keyClick(button, Qt.Key.Key_Space)
-    assert dialog.rating_of(row) == GOOD and dialog.visible_of(row) == 100
+    assert dialog.rating_of(row) == value and dialog.visible_of(row) == visible
     QTest.keyClick(button, Qt.Key.Key_Space)
-    assert dialog.rating_of(row) == "" and dialog.visible_of(row) == 100
+    assert dialog.rating_of(row) == "" and dialog.visible_of(row) == visible
+    dialog.reject()
+
+
+@pytest.mark.parametrize("look", ("standard", "smart"))
+@pytest.mark.parametrize("area", ("横須賀港", WHOLE))
+def test_first_rating_is_confirmed_before_the_same_button_clears_it(plugin, monkeypatch, look, area):
+    from mikage.ui import theme
+
+    monkeypatch.setattr(theme, "look", lambda: look)
+    p, iface, dock, tmp_path = plugin
+    _fake, reviews = _setup(p, tmp_path)
+    assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
+    bar, dialog = _open(dock)
+    row = dialog.row_of(area)
+    value, visible = dialog.rating_of(row), dialog.visible_of(row)
+    assert value == (BAD if area == "横須賀港" else PART)
+    saved_name = "" if area == WHOLE else area
+    buttons = dialog.table.cellWidget(row, 1)
+    assert buttons.drafted
+    _choose(dialog, row, 1, value)  # Confirm the suggested 不可/一部, rather than losing its row.
+    assert dialog.rating_of(row) == value and dialog.visible_of(row) == visible
+    assert not buttons.drafted and not buttons.buttons[value].font().italic()
+    seen = dialog.table.cellWidget(row, 2)
+    assert "案" not in seen.toolTip() and "italic" not in seen.styleSheet()
+    assert any(r.area_name == saved_name and r.rating == value for r in dialog.wanted()[0])
+    other = dialog.row_of(WHOLE if area != WHOLE else "横須賀港")
+    assert dialog.table.cellWidget(other, 1).drafted  # Another row's suggestion is untouched.
+    _choose(dialog, row, 1, value)
+    assert dialog.rating_of(row) == ""
+    assert not any(r.area_name == saved_name for r in dialog.wanted()[0])
+    _choose(dialog, row, 1, value)
+    dialog.save()
+    assert wait_for(lambda: bar.dialog is None)
+    assert any((r["attributes"]["NAMED_AREA_NAME"] or "") == saved_name and r["attributes"]["RATING"] == value for r in reviews.rows)
+
+
+@pytest.mark.parametrize("visible", (0, 20, None))
+def test_explicit_visible_choice_removes_its_draft_description_without_changing_the_rating(plugin, visible):
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
+    _bar, dialog = _open(dock)
+    row = dialog.row_of("横須賀港")
+    _choose(dialog, row, 2, "—" if visible is None else f"{visible}%")
+    seen = dialog.table.cellWidget(row, 2)
+    assert dialog.rating_of(row) == BAD and dialog.visible_of(row) == visible
+    assert "案" not in seen.toolTip() and "italic" not in seen.styleSheet()
+    dialog.reject()
+
+
+def test_first_rating_tip_is_visible_on_the_button_and_changes_when_confirmed(plugin):
+    from qgis.PyQt.QtCore import QEvent
+    from qgis.PyQt.QtGui import QHelpEvent
+    from qgis.PyQt.QtWidgets import QApplication, QToolTip
+
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
+    _bar, dialog = _open(dock)
+    row = dialog.row_of("横須賀港")
+    buttons = dialog.table.cellWidget(row, 1)
+    button = buttons.buttons[BAD]
+    point = button.rect().center()
+    for expected in ("不可（不可範囲からの案）", BAD):
+        QApplication.sendEvent(button, QHelpEvent(QEvent.Type.ToolTip, point, button.mapToGlobal(point)))
+        QApplication.processEvents()
+        assert QToolTip.text() == expected
+        QToolTip.hideText()
+        if expected != BAD:
+            _choose(dialog, row, 1, BAD)
+    dialog.reject()
+
+
+def test_first_rating_can_be_replaced_with_a_different_choice(plugin):
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    assert dock.book.add_area([[139.61, 35.61], [139.67, 35.61], [139.67, 35.67], [139.61, 35.67], [139.61, 35.61]], unseen="雲")
+    _bar, dialog = _open(dock)
+    row = dialog.row_of("横須賀港")
+    _choose(dialog, row, 1, GOOD)
+    assert dialog.rating_of(row) == GOOD and dialog.visible_of(row) == 100
+    assert not dialog.table.cellWidget(row, 1).drafted
+    assert any(r.area_name == "横須賀港" and r.rating == GOOD for r in dialog.wanted()[0])
     dialog.reject()
 
 
