@@ -273,6 +273,19 @@ def gdal_chooses_the_level(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def qgis_reprojects(monkeypatch):
+    """座標系の違う画像 are drawn by QGIS's projector in every test but tests/test_qgis_warp_draw.py (GDAL's warp places
+    the pixels as QGIS does, but not to the last pixel's edge); its warped images are let go of after each test."""
+    try:
+        from mikage.qgis_io import warp_draw
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(warp_draw, "ON", False)
+    yield
+    warp_draw.forget()
+
+
+@pytest.fixture(autouse=True)
 def no_shape_receiver(monkeypatch):
     """「外部から図形を受け取る」 does not listen in every plugin test (tests/test_qgis_shape_receiver.py turns it on)."""
     try:

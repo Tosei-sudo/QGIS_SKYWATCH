@@ -29,7 +29,7 @@ from ..core.raster_speed import (
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, RasterSpeedOptions, Change,
     as_bool, as_int, cache_for, qgis_changes, shown, threads_for,
 )
-from . import coarser_level, fast_draw, lagrange
+from . import coarser_level, fast_draw, lagrange, warp_draw
 from . import qsettings
 
 THREADS = "GDAL_NUM_THREADS"
@@ -325,6 +325,14 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     else:
         now, state = "GDAL の選択のまま", "使わない"
     out.append(Row("縮小表示で一段粗いピラミッドを読む", now, state))
+    # 座標系の違う画像の置き直し (qgis_io/warp_draw.py).
+    if warp_draw.ON:
+        now, state = "GDAL で地図の座標系に置き直す", "MIKAGE が使用（設定ファイルの rasterSpeed.gdalWarp）"
+    elif options.enabled and not options.gdal_warp and not personal_off():
+        now, state = "QGIS の再投影", "使わない（設定ファイルの rasterSpeed.gdalWarp が false）"
+    else:
+        now, state = "QGIS の再投影", "使わない"
+    out.append(Row("座標系の違う画像の描画", now, state))
     return out
 
 
@@ -337,7 +345,8 @@ def summary() -> str:
     parts.append(f"ブロックキャッシュ {gdal.GetCacheMax() // MB:,} MB" + (f"（既定 {ours['before_' + CACHE]:,} MB）" if CACHE in ours else ""))
     changed = qgis_changed()
     parts.append(f"QGIS の設定の変更 {len(changed)} 件")
-    fast = ("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown() + "、" + coarser_level.shown()
+    fast = (("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown() + "、" + coarser_level.shown()
+            + ("、座標系の違う画像は GDAL で置き直し" if warp_draw.ON else "、座標系の違う画像は QGIS の再投影"))
     if personal_off():
         return "使わない（" + "、".join(parts) + "）" + fast
     return "、".join(parts) + fast

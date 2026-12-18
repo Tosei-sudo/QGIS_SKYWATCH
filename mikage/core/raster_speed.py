@@ -34,8 +34,10 @@ what only a person (or the data's side) can do.
                     "gdalCacheMB": "auto",     // MB, or false (not changed)
                     "qgisSettings": true,      // false: QGIS's options are never changed
                     "zoomInFrom": 1.5,         // 拡大時の補間 from this magnification on (qgis_io/lagrange.py)
-                    "coarserLevel": 2}         // zoomed out, pyramid levels up to this many times as coarse as a
+                    "coarserLevel": 2,         // zoomed out, pyramid levels up to this many times as coarse as a
                                                // map pixel are read (core/coarser_level.py); 1: GDAL's choice
+                    "gdalWarp": true}          // an image in another CRS than the map's read warped into the
+                                               // map's by GDAL (qgis_io/warp_draw.py); false: QGIS's projector
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
@@ -47,6 +49,11 @@ zoomed out between two pyramid levels, the coarser one is read when it is at
 most that many times as coarse as a map pixel, and enlarged. A speed
 setting: `"rasterSpeed": false` (or `enabled` false) turns it off too, and so
 does the person's 「高速描画の設定を使用」 unticked.
+
+`gdalWarp` (tsudo, 2026-12-18, 案 3): an image drawn in a map of another CRS
+(GCP and RPC images, an image in another projection) is read warped by GDAL
+straight into the map's CRS instead of QGIS's per-pixel projection. A speed
+setting too.
 """
 from __future__ import annotations
 
@@ -80,14 +87,21 @@ class RasterSpeedOptions:
     zoom_in_from: float = ZOOM_IN_FROM
     #: Zoomed out, pyramid levels up to this many times as coarse as a map pixel are read (at least 1; 1: GDAL's).
     coarser_level: float = COARSER_LEVEL
+    #: An image in another CRS than the map's read warped into the map's by GDAL.
+    gdal_warp: bool = True
 
     def coarser(self) -> float:
         """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
         return self.coarser_level if self.enabled else 1.0
 
+    def warp(self) -> bool:
+        """Whether images in another CRS are read warped by GDAL as the plugin uses it (off with the speed settings)."""
+        return self.enabled and self.gdal_warp
+
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
-                "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level}
+                "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level,
+                "gdalWarp": self.gdal_warp}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -101,7 +115,8 @@ class RasterSpeedOptions:
         return RasterSpeedOptions(value.get("enabled") is not False, count(value.get("gdalThreads")),
                                   count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False,
                                   _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM,
-                                  _magnification(value.get("coarserLevel")) or COARSER_LEVEL)
+                                  _magnification(value.get("coarserLevel")) or COARSER_LEVEL,
+                                  value.get("gdalWarp") is not False)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -166,8 +181,12 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
         if coarser is None:
             problems.append(f"rasterSpeed.coarserLevel は 1 以上の数（倍率。1 で使わない）で指定（既定 {COARSER_LEVEL:g}）")
             coarser = COARSER_LEVEL
+    warp = value.get("gdalWarp", True)
+    if not isinstance(warp, bool):
+        problems.append("rasterSpeed.gdalWarp は true か false で指定")
+        warp = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
-                              coarser)
+                              coarser, warp)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

@@ -489,6 +489,11 @@ class EnhanceRenderer(QgsRasterRenderer):
             return None
         return lagrange.zoomed(self.input(), extent, width, height)
 
+    def warpable(self) -> bool:
+        """Whether a copy of it may draw the image warped into the map's CRS (qgis_io/warp_draw.py): not with
+        クイックパンシャープン (the pan is read in its own CRS, where the image lies)."""
+        return self.state.pan is None
+
     def shrink(self, extent: QgsRectangle, width: int, height: int):
         """
         How a drawing zoomed out between two pyramid levels reads the coarser one (縮小時のピラミッド); None to draw the

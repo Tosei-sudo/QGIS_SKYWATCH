@@ -1,6 +1,6 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
-縮小時のピラミッド,
+縮小時のピラミッド, 座標系の違う画像の置き直し,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
@@ -14,7 +14,9 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
-from ..qgis_io import coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed
+from ..qgis_io import (
+    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, warp_draw,
+)
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -33,6 +35,8 @@ class Rendering(Feature):
         #: MIKAGE の速い描画, 拡大時の補間 and 縮小時のピラミッド: the raster layers drawn by MIKAGE's renderers
         #: (qgis_io/fast_draw.py).
         self.fast_draw: Optional[fast_draw.FastDraw] = None
+        #: 座標系の違う画像の置き直し: the raster layers' pipes drawn by MIKAGE's projector (qgis_io/warp_draw.py).
+        self.warp_draw: Optional[warp_draw.WarpDraw] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
         #: 裏で COG に変換 (`localCopy.cog`): the COG being made stops while the map is drawn (qgis_io/cog_io.py).
@@ -47,8 +51,14 @@ class Rendering(Feature):
         # Lagrange starts at and 縮小時のピラミッド: the settings file's, as last read (the latter off with the speed settings).
         lagrange.set_threshold(raster_speed.last_options().zoom_in_from)
         coarser_level.set_limit(raster_speed.in_use().coarser())
+        warp_draw.set_on(raster_speed.in_use().warp())
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
+        self.warp_draw = warp_draw.WarpDraw()
+        self.warp_draw.refresh()
+        # (A broken pyramid about to be replaced: the warped images' readers let its files go first.)
+        from ..qgis_io.overview_repair import repair
+        repair.switching.connect(self.warp_draw.let_go)
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
         # complex SAR images are shown as amplitude first (`complexImages`). Before the docks' own layersAdded (imageRules).
         QgsProject.instance().layersAdded.connect(self._overview_layers_added)
@@ -74,15 +84,28 @@ class Rendering(Feature):
         raster_speed.remember_options(options)
         raster_speed.apply_gdal(options)
         redraw = lagrange.set_threshold(options.zoom_in_from) and lagrange.method() != lagrange.NEAREST
-        if coarser_level.set_limit(raster_speed.in_use(options).coarser()):
-            redraw = True
-            if self.fast_draw is not None:
-                self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
-        if redraw:
-            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification, 縮小時のピラミッド changed)
+        if self.follow_speed(options) or redraw:
+            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification)
                 canvas.refreshAllLayers()
         self._raster_read = True
         self._tune_qgis()
+
+    def follow_speed(self, options=None) -> bool:
+        """
+        縮小時のピラミッド and 座標系の違う画像の置き直し as the speed settings in use say (the settings file's, the
+        person's 「高速描画の設定を使用」); whether either changed (the layers are to be drawn again).
+        """
+        use = raster_speed.in_use(options)
+        changed = False
+        if coarser_level.set_limit(use.coarser()):
+            changed = True
+            if self.fast_draw is not None:
+                self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
+        if warp_draw.set_on(use.warp()):
+            changed = True
+            if self.warp_draw is not None:
+                self.warp_draw.refresh()
+        return changed
 
     def _map_canvases(self) -> list:
         try:
@@ -134,7 +157,8 @@ class Rendering(Feature):
             return None
         context = self.context
         if parent is not None:
-            dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, parent, self.fast_draw)
+            dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, parent, self.fast_draw,
+                                       self.follow_speed)
             try:
                 dialog.exec()
             finally:
@@ -143,7 +167,7 @@ class Rendering(Feature):
         if self.raster_dialog is not None:
             self.raster_dialog.deleteLater()
         self.raster_dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, self.window(),
-                                               self.fast_draw)
+                                               self.fast_draw, self.follow_speed)
         self.raster_dialog.show()
         self.raster_dialog.raise_()
         return self.raster_dialog
@@ -228,6 +252,12 @@ class Rendering(Feature):
             self.fast_draw.stop()
             self.fast_draw.deleteLater()
             self.fast_draw = None
+        if self.warp_draw is not None:
+            from ..qgis_io.overview_repair import repair
+            disconnect(repair.switching, self.warp_draw.let_go)
+            self.warp_draw.stop()
+            self.warp_draw.deleteLater()
+            self.warp_draw = None
         disconnect(QgsProject.instance().layersAdded, self._overview_layers_added)
         disconnect(QgsProject.instance().writeProject, self._project_written)
         disconnect(QgsProject.instance().writeMapLayer, self._layer_written)
