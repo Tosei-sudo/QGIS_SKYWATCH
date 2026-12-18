@@ -44,12 +44,21 @@ jobs:
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -q
           # フォントは Claude が手元で回す環境と同じものにそろえる（ボタンの幅や、文字の入ったアイコンの絵を比べるテストが
-          # フォントで変わる。既定の文字は Inter、日本語は WenQuanYi Zen Hei になる）
+          # フォントで変わる。既定の文字は Inter、日本語は WenQuanYi Zen Hei。Inter を既定にする設定は下で書く）
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             python3-qgis qgis-providers libopenblas0-pthread \
             fonts-inter fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-liberation2 \
             fonts-crosextra-caladea fonts-crosextra-carlito fonts-freefont-ttf fonts-jetbrains-mono \
             fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-ipafont-gothic fonts-wqy-zenhei
+          # 手元の環境と同じく、sans-serif（QGIS の既定の文字）に Inter を選ばせる
+          sudo tee /etc/fonts/conf.d/56-prefer-inter.conf > /dev/null <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f > /dev/null
           $PYTHON -c "from qgis.core import Qgis; print('QGIS', Qgis.version())"
 
       - name: テスト用の Python パッケージを入れる
