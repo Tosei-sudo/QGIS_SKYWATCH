@@ -2128,6 +2128,9 @@ def test_an_esri_store_is_not_asked_until_an_image_is_chosen(bare):
     assert wait_for(lambda: not dock._running and not dock._queue)
     dock._unlist()
     dock.reset_stores()
+    # The image left starts a quiet read of others' records (他の人の記録の取得) on the store as it was: let it end first.
+    # (On GitHub's slower machines its query came after `asked` was counted, every run, 2026-12-18.)
+    assert wait_for(lambda: not dock._running and not dock._queue)
     asked = queries()
     APP.processEvents()
     assert _idle(dock) and not dock.book.loaded and queries() == asked

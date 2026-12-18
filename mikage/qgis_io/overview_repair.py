@@ -69,7 +69,7 @@ from ..core import errors
 from ..core.overviews import OverviewOptions, long_path
 from . import overview_check
 from .overview_check import BESIDE, ELSEWHERE, INSIDE, Verdict
-from .tasks import LOG_TAG, FunctionTask, run_task
+from .tasks import LOG_TAG, FunctionTask, abandon, run_task
 
 TITLE = "ピラミッド"
 #: GDAL's open option that reads an image without its pyramid.
@@ -522,8 +522,8 @@ class PyramidRepair(QObject):
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded)."""
         self._waiting.clear()
-        if self._task is not None:
-            self._task.cancel()
+        # Its answer dropped: the queue starts afresh now (a late answer was taken as the next task's).
+        abandon(self._task)
         self._task, self._current = None, None
         self.message_bar = None
         self._rebuilding.clear()

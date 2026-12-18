@@ -69,7 +69,7 @@ from ..core.local_copy import REPLACE_WAITS, replace_retrying
 from ..core.overviews import OverviewOptions, build_threads, expand_folder, long_path, overview_factors, temp_root
 from . import overview_check, settings
 from .prefs import images as image_prefs
-from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
+from .tasks import LOG_TAG, Cancelled, FunctionTask, abandon, run_task
 
 
 class OverviewError(errors.Coded, RuntimeError):
@@ -1388,8 +1388,8 @@ class OverviewQueue:
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded): the running task's answer is dropped with the others' (#88)."""
         self._waiting.clear()
-        if self._task is not None:
-            self._task.cancel()
+        # Its answer dropped: the queue starts afresh now (a late answer was taken as the next task's).
+        abandon(self._task)
         self._task, self._current = None, None
         # The message bar of the QGIS window it was given (gone with a plugin reloaded, or a test's window).
         self.message_bar = None

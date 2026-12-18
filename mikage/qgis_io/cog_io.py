@@ -53,7 +53,7 @@ from ..core.local_copy import (
     reserve_for, same_folder_files, still_same, to_evict,
 )
 from . import local_copy_io, overviews_io, placement_io
-from .tasks import LOG_TAG, Cancelled, FunctionTask, run_task
+from .tasks import LOG_TAG, Cancelled, FunctionTask, abandon, run_task
 
 TITLE = "COG"
 #: Outcomes of a COG made.
@@ -840,8 +840,8 @@ class CogQueue:
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded)."""
         self._waiting.clear()
-        if self._task is not None:
-            self._task.cancel()
+        # Its answer dropped: the queue starts afresh now (a late answer was taken as the next task's).
+        abandon(self._task)
         self._task, self._current, self._source, self._folder, self._closed = None, None, None, None, False
         if self._timer is not None:
             self._timer.stop()
