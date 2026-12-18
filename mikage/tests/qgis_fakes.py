@@ -226,3 +226,19 @@ class map_crs:  # noqa: N801 (used as a context manager, as a function)
         QgsProject.instance().setCrs(self.before[0])
         self.canvas.setDestinationCrs(self.before[1])
         return False
+
+
+def shown_tip(tip: str) -> str:
+    """
+    What a tooltip shows, as text: Qt reads it as HTML when it looks like it
+    (Qt.mightBeRichText; ui/docks.plain_tip's escaped text), else as it is.
+    """
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtGui import QTextDocument
+
+    doc = QTextDocument()
+    if Qt.mightBeRichText(tip):
+        doc.setHtml(tip)
+    else:
+        doc.setPlainText(tip)
+    return doc.toPlainText().replace("\u2028", "\n")

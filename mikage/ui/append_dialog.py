@@ -31,7 +31,7 @@ from ..core.errors import tagged, text as code_text
 from ..qgis_io import append_io
 from ..qgis_io.prefs import maps as prefs
 from ..qgis_io.tasks import error_text, run_task
-from .docks import ask_no, plain_label
+from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .list_views import MenuToolButton
 
@@ -723,7 +723,7 @@ class AppendDialog(QDialog):
             tips = [self.tr("必須（空欄不可）")] if required else []
             if f.domain is not None:
                 tips.append(self.tr("許容値: {d}").format(d=f.domain.text()))
-            name.setToolTip("\n".join(tips))
+            name.setToolTip(plain_tip("\n".join(tips)))
             kind = ap.TYPE_NAMES.get(f.type, f.type) + (f"({f.length})" if f.length else "")
             type_item = QTableWidgetItem(kind)
             type_item.setToolTip(f.type_text)

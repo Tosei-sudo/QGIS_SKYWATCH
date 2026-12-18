@@ -17,7 +17,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.named_areas import area_tree
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .fit import fit_text
 
 #: The most rows listed (a place name layer may have 100,000s): the rest are found by typing.
@@ -117,7 +117,7 @@ class AreaPickDialog(QDialog):
             item = QTreeWidgetItem([a.name, a.id or self.tr("（未付番）"), names.get(a.category, a.category), a.use, a.kind])
             item.setData(0, Qt.ItemDataRole.UserRole, i)
             if a.kana or a.aliases:
-                item.setToolTip(0, "・".join(n for n in (a.kana, *a.aliases) if n))
+                item.setToolTip(0, plain_tip("・".join(n for n in (a.kana, *a.aliases) if n)))
             if a.key in keys:
                 item.setText(0, self.tr("{n}（候補）").format(n=a.name))
                 item.setFont(0, bold)

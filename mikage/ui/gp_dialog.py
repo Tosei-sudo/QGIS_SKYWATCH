@@ -22,6 +22,7 @@ from ..processing_provider import gp_algorithm
 from ..qgis_io import gp_io, qsettings, settings
 from ..qgis_io.tasks import run_task
 from .fit import fit_text
+from .docks import plain_tip
 
 RECENT_KEY = "gp_recent"
 MAX_RECENT = 10
@@ -171,7 +172,7 @@ class RemoteProcessingDialog(QDialog):
         for task_id, title, url in value.tasks:
             item = QListWidgetItem(title if title == task_id else f"{title}（{task_id}）")
             item.setData(Qt.ItemDataRole.UserRole, url)
-            item.setToolTip(url)
+            item.setToolTip(plain_tip(url))
             self.tasks.addItem(item)
         if value.tasks:
             self.tasks.setCurrentRow(0)

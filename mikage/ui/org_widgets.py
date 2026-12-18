@@ -30,7 +30,7 @@ from ..core.organizations import (
     ITEM_LABELS, KINDS_FOR, MEMBER, OrgBook, OrgLink, Organization, alias_text, aliases_of, check_org, link_sort_key, link_text,
     new_org_id, resolve,
 )
-from .docks import name_cancel, plain_label
+from .docks import name_cancel, plain_label, plain_tip
 from .fit import fit_text
 from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
@@ -678,7 +678,7 @@ class OrgField(QWidget):
             item = QListWidgetItem(link_text(book, x) + (self.tr("（以前）") if x.is_past(now) else ""))
             item.setData(Qt.ItemDataRole.UserRole, x.oid if x.oid is not None else x.id)
             tip = [book.path_text(x.org)] + [t for t in (x.source and self.tr("出典 {s}").format(s=x.source), x.note) if t]
-            item.setToolTip("\n".join(t for t in tip if t))
+            item.setToolTip(plain_tip("\n".join(t for t in tip if t)))
             if x.is_past(now) or self.at is not None and not x.covers(self.at):
                 faint(item)
             self.list.addItem(item)

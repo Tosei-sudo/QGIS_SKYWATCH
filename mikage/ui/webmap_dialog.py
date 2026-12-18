@@ -32,7 +32,7 @@ from ..qgis_io.tasks import error_text, run_task
 from ..qgis_io.webmap_io import (
     add_opened, auth_with_portal, fetch_web_map, open_plan, project_web_map, save_to_portal, view_in_degrees,
 )
-from .docks import save_text
+from .docks import plain_tip, save_text
 from .fit import fit_text
 
 TITLE = "ArcGIS Web マップ"
@@ -94,7 +94,7 @@ class PortalRow(QObject):
 
 def _list_item(text: str, problem: bool) -> QListWidgetItem:
     item = QListWidgetItem(text)
-    item.setToolTip(text)
+    item.setToolTip(plain_tip(text))
     if problem:
         item.setForeground(Qt.GlobalColor.darkRed)
     return item

@@ -123,6 +123,57 @@ def test_a_coco_group_from_one_file(tmp_path):
     assert [b.name for b in Reader().boxes(g, one)] == ["ship"]
 
 
+DETECTIONS = [{"image_id": 1, "category_id": 1, "bbox": [1, 2, 3, 4], "score": 0.9}]
+
+
+@pytest.mark.parametrize("text", ["{", json.dumps(DETECTIONS), "7", "null", '"images"'])
+def test_a_coco_file_that_is_no_json_object_is_refused_with_its_name(tmp_path, text):
+    """#548: a detector's results (a list) or a broken file named as COCO: DatasetError, not AttributeError / JSONDecodeError."""
+    write(tmp_path / "img" / "one.png")
+    coco = write(tmp_path / "ann" / "results.json", text)
+    with pytest.raises(DatasetError, match="COCO の JSON は読み込み不可: results.json"):
+        make_group(str(tmp_path / "img"), coco, "coco")
+    with pytest.raises(DatasetError, match="COCO の JSON は読み込み不可"):
+        read_coco(text)
+    group = Group("coco", items=[Item(str(tmp_path / "img" / "one.png"), coco, "one.png")])
+    with pytest.raises(DatasetError, match="results.json"):
+        Reader().boxes(group, group.items[0])
+
+
+def test_a_coco_file_not_in_utf8_is_refused(tmp_path):
+    write(tmp_path / "img" / "one.png")
+    coco = tmp_path / "ann.json"
+    coco.write_bytes(b'{"images": [{"id": 1, "file_name": "\x8e\xa9.png"}]}')
+    with pytest.raises(DatasetError, match="注釈は読み込み不可: ann.json"):
+        make_group(str(tmp_path / "img"), str(coco), "coco")
+
+
+def test_coco_entries_that_are_not_whole_are_passed_over():
+    """#548: an image or class without its id, a box of words, ids of the wrong kind: that entry only, nothing raises."""
+    coco = read_coco(json.dumps({
+        "images": [{"id": 1, "file_name": "one.png"}, {"file_name": "no-id.png"}, {"id": [2], "file_name": "list-id.png"}, "two.png", None],
+        "categories": [{"id": 5, "name": "ship"}, {"name": "no id"}, {"id": {"a": 1}, "name": "odd"}, 3],
+        "annotations": [
+            {"image_id": 1, "category_id": 5, "bbox": [10, 20, 30, 40]},
+            {"image_id": 1, "category_id": 5, "bbox": ["a", 2, 3, 4]},
+            {"image_id": 1, "category_id": 5, "bbox": [None, 2, 3, 4]},
+            {"image_id": 1, "category_id": 5, "bbox": "1 2 3 4"},
+            {"image_id": [1], "category_id": 5, "bbox": [1, 2, 3, 4]},
+            {"image_id": 1, "category_id": [5], "bbox": [1, 2, 3, 4]},
+            "not an object",
+        ],
+    }))
+    assert [(b.name, b.x1, b.y1, b.x2, b.y2) for b in coco.of("one.png")] == [("ship", 10, 20, 40, 60), ("[5]", 1, 2, 4, 6)]
+    assert coco.of("no-id.png") == [] and coco.of("list-id.png") == []
+    # Lists that are not lists.
+    assert read_coco(json.dumps({"images": {"id": 1}, "categories": "ship", "annotations": 3})).boxes == {}
+
+
+def test_a_yolo_class_too_large_for_a_number_is_passed_over():
+    """#548: `1e309` is infinity as a float: the row is passed over as a row of words is, not OverflowError."""
+    assert [(b.name, b.x1) for b in read_yolo("1e309 0.5 0.5 0.2 0.2\n0 0.5 0.5 0.2 0.2\nnan 0.5 0.5 0.2 0.2\n", ["ship"])] == [("ship", 0.4)]
+
+
 def test_a_vector_file_for_every_image(tmp_path):
     write(tmp_path / "img" / "a.tif")
     write(tmp_path / "img" / "b.tif")

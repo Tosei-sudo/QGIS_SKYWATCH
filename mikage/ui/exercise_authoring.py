@@ -59,7 +59,7 @@ from ..qgis_io.obs_images import IMAGE_ID, image_path
 from .catalog_overlay import DrawTool
 from .exercise_map import ClickTool, ExerciseMarks, fit_into, free_part, Spot
 from .exercise_screens import BAD, GOOD, GREY, ORANGE
-from .docks import ask_no
+from .docks import ask_no, plain_tip
 from .emphasis import emphasize
 from .fit import fit_text
 from .list_views import MenuToolButton
@@ -687,7 +687,7 @@ class ExerciseEditor(QDialog):
                     if c in (C_NO, C_REFERENCE):
                         item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
                     if c == C_REFERENCE and a.reference:
-                        item.setToolTip(a.reference)
+                        item.setToolTip(plain_tip(a.reference))
                     self.table.setItem(r, c, item)
                 change = QComboBox()
                 change.addItems(["", *CHANGES])

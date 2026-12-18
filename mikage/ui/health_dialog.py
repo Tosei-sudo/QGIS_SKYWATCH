@@ -16,7 +16,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import time_display
 from ..core.health import NOTE, OK, PROBLEM, Result, check_all, report_text
 from ..qgis_io.tasks import run_task
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .fit import fit_text
 
 COLORS = {PROBLEM: "#b91c1c", NOTE: "#b45309", OK: "#15803d"}
@@ -91,7 +91,7 @@ class HealthDialog(QDialog):
         for child_level, line in signed:
             child = QTreeWidgetItem([line])
             child.setForeground(0, QBrush(QColor(COLORS[child_level])))
-            child.setToolTip(0, line)
+            child.setToolTip(0, plain_tip(line))
             item.addChild(child)
             children.append(child)
         self.tree.insertTopLevelItem(0, item)
@@ -156,7 +156,7 @@ class HealthDialog(QDialog):
             for f in r.findings:
                 child = QTreeWidgetItem([f"{f.level}: {f.text}" if f.level != OK else f.text])
                 child.setForeground(0, QBrush(QColor(COLORS[f.level])))
-                child.setToolTip(0, f.text)
+                child.setToolTip(0, plain_tip(f.text))
                 item.addChild(child)
                 children.append(child)
             self.tree.addTopLevelItem(item)

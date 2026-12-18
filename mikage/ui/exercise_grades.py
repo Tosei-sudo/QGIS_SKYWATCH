@@ -34,6 +34,7 @@ from ..core.training.api import advice, Column, confusion, courses_of, grades, g
 from ..qgis_io.tasks import error_text
 from .exercise_screens import BAD, GOOD, GREY, minutes_text
 from .fit import fit_text
+from .docks import plain_label, plain_tip
 
 GRADES_NAME = "MikageExerciseGrades"
 PASS_BG, FAIL_BG, NONE_BG = "#dcfce7", "#fee2e2", "#f8fafc"
@@ -55,7 +56,7 @@ def _cell(text: str, color: Optional[str] = None, background: Optional[str] = No
         font.setBold(True)
         item.setFont(font)
     if tip:
-        item.setToolTip(tip)
+        item.setToolTip(plain_tip(tip))
     return item
 
 
@@ -107,7 +108,7 @@ class GradesDialog(QDialog):
         self.grid.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.grid.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         box.addWidget(self.grid, 3)
-        self.summary = QLabel()
+        self.summary = plain_label(QLabel())
         theme.tint(self.summary, "color: #555;")
         box.addWidget(self.summary)
         lower = QHBoxLayout()
@@ -162,7 +163,7 @@ class GradesDialog(QDialog):
         for i, c in enumerate(table.columns):
             head = self.grid.horizontalHeaderItem(i + 1)
             if head is not None:
-                head.setToolTip(f"{i + 1}. {c.title}（{c.mode or '練習'}）")
+                head.setToolTip(plain_tip(f"{i + 1}. {c.title}（{c.mode or '練習'}）"))
         self.grid.setRowCount(len(table.people))
         for r, person in enumerate(table.people):
             name = QTableWidgetItem(person)
@@ -186,7 +187,7 @@ class GradesDialog(QDialog):
             header.setSectionResizeMode(c, QHeaderView.ResizeMode.Stretch if c < len(heads) - 1 else QHeaderView.ResizeMode.ResizeToContents)
         names = "　".join(f"{i + 1}. {c.title}" for i, c in enumerate(table.columns))
         self.summary.setText(self.tr("{p} 人・{t} 回の提出").format(p=len(table.people), t=len(tries)) + ("　／　" + names if names else ""))
-        self.summary.setToolTip(names)
+        self.summary.setToolTip(plain_tip(names))
         kinds, counts, people = confusion(tries)
         self._fill_matrix(kinds, counts)
         lines = advice(tries, table, counts, people)
@@ -213,11 +214,11 @@ class GradesDialog(QDialog):
         for c, g in enumerate(givens):
             item = self.matrix.horizontalHeaderItem(c)
             if item is not None:
-                item.setToolTip(g)
+                item.setToolTip(plain_tip(g))
         for r, t in enumerate(truths):
             item = self.matrix.verticalHeaderItem(r)
             if item is not None:
-                item.setToolTip(t)
+                item.setToolTip(plain_tip(t))
             total = answered.get(t, 0) or 1
             for c, g in enumerate(givens):
                 n = counts.get((t, g), 0)
@@ -232,7 +233,7 @@ class GradesDialog(QDialog):
                     shade.setAlphaF(min(0.85, 0.15 + share))
                     cell = _cell(str(n), "#ffffff" if share > 0.35 else BAD, bold=True)
                     cell.setBackground(shade)
-                cell.setToolTip(f"{t} → {g}: {n} 回")
+                cell.setToolTip(plain_tip(f"{t} → {g}: {n} 回"))
                 self.matrix.setItem(r, c, cell)
         self.matrix.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
 

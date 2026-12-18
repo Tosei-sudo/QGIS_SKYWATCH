@@ -25,7 +25,7 @@ from ..core.obs.api import kind_of
 from ..core.obs.api import taxonomy_import as ti
 from ..qgis_io import taxonomy_import_io as tio
 from ..qgis_io.tasks import error_text
-from .docks import ask_no, plain_label
+from .docks import ask_no, plain_label, plain_tip
 from .fit import fit_text
 from .record_import_dialog import VECTOR_LAYERS
 
@@ -412,7 +412,7 @@ class TaxonomyImportDialog(QDialog):
                 font.setStrikeOut(True)
                 item.setFont(0, font)
                 item.setForeground(0, QBrush(QColor(COLOURS[ti.REMOVED])))
-            item.setToolTip(2, c.text())
+            item.setToolTip(2, plain_tip(c.text()))
             parent = items.get(kind_of(c.path[:-1]))
             if parent is not None:
                 parent.addChild(item)

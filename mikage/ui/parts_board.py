@@ -33,7 +33,7 @@ from ..core.obs.api import (
 )
 from ..core.dashboard import BASELINE
 from ..qgis_io.tasks import run_task
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .fit import fit_text
 
 NO_RECORD = "#9ca3af"
@@ -518,7 +518,7 @@ class PartsBoardDialog(QDialog):
                     font = QFont(item.font())
                     font.setBold(True)
                     item.setFont(font)
-                    item.setToolTip(self.tr("{p}: {c}（前の記録から）").format(p=d.name, c=change))
+                    item.setToolTip(plain_tip(self.tr("{p}: {c}（前の記録から）").format(p=d.name, c=change)))
                 g.setItem(r, c, item)
             g.setItem(r, len(defs) + 1, QTableWidgetItem(time_display.text(row.record.image_time)[5:10] if row.record.image_time else ""))
         g.resizeColumnsToContents()

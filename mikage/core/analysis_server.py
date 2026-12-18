@@ -244,12 +244,15 @@ class AnalysisServer:
     problem, timeZone} (config: the settings file's value, None without one;
     timeZone: 時刻の表示 `jst` or `utc`, core/time_display.py). `ask(url,
     params)`: the server's JSON of a read (raises with the reason when there
-    is none: error_value). `feed`: 新着画像's addresses (core/feed.Feed), none without.
-    `dashboards`: ダッシュボード's (core/dashboards.Dashboards), none without.
+    is none: error_value). `fetch(url, allowed)`: a background map's bytes,
+    redirected only to the addresses `allowed` lets in (raises otherwise);
+    none: background maps are not passed. `feed`: 新着画像's addresses
+    (core/feed.Feed), none without. `dashboards`: ダッシュボード's
+    (core/dashboards.Dashboards), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
-                 fetch: Optional[Callable[[str], bytes]] = None, feed: Any = None, dashboards: Any = None):
+                 fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards = dashboards
         self.token = secrets.token_urlsafe(18)
@@ -448,9 +451,20 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(404, "この MIKAGE は背景地図を通さない")
         if not owner.base_allowed(url):
             return self._fail(403, BASE_ONLY)
+        # Where the map's server sends the request on to is let in as the address asked is (#545: a redirect read anything).
+        refused: list[str] = []
+
+        def allowed(target: str) -> bool:
+            if owner.base_allowed(target):
+                return True
+            refused.append(target)
+            return False
+
         try:
-            body = owner.fetch(_http(url) or url)
+            body = owner.fetch(_http(url) or url, allowed)
         except Exception as error:  # noqa: BLE001 (the page shows the reason; the map leaves the tile empty)
+            if refused:
+                return self._fail(403, BASE_ONLY)
             return self._fail(502, error_value(error)["error"]["message"])
         if len(body) > MAX_BASE:
             return self._fail(502, "背景地図の答えが過大")
@@ -519,11 +533,20 @@ def _ask_directly(url: str, form: dict) -> dict:
         return json.loads(reply.read().decode("utf-8-sig"))
 
 
-def _fetch_directly(url: str) -> bytes:
-    """A background map without MIKAGE (no sign-in, no proxy): the tool's browser tests."""
-    from urllib.request import Request, urlopen
+def _fetch_directly(url: str, allowed: Callable[[str], bool]) -> bytes:
+    """A background map without MIKAGE (no sign-in, no proxy): the tool's browser tests. Redirected only where `allowed`."""
+    from urllib.error import URLError
+    from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-    with urlopen(Request(url, headers={"User-Agent": "MIKAGE"}), timeout=60) as reply:  # noqa: S310 (base_allowed() first)
+    class Checked(HTTPRedirectHandler):
+        max_redirections = 5
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001 (urllib's)
+            if not allowed(newurl):
+                raise URLError(f"{newurl.split('?', 1)[0]} への転送には従わない")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    with build_opener(Checked).open(Request(url, headers={"User-Agent": "MIKAGE"}), timeout=60) as reply:  # noqa: S310 (base_allowed() first)
         return reply.read(MAX_BASE + 1)
 
 

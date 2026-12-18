@@ -35,7 +35,7 @@ from ..core.organizations import (
 )
 from ..qgis_io.geometry import from_wgs84, rings_geometry
 from ..qgis_io.tasks import run_task
-from .docks import PluginDock, ask_no, plain_label
+from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .flow_layout import FlowLayout
 from .org_widgets import OrgForm, OrgLinkDialog, faint, names_in_full
 from .ports import Ports
@@ -271,7 +271,7 @@ class OrganizationsDock(PluginDock):
             n = book.link_count(o.id)
             item = QTreeWidgetItem([o.name + ("" if o.active else self.tr("（廃止）")), o.kind, o.country, str(n) if n else ""])
             item.setData(0, Qt.ItemDataRole.UserRole, o.id)
-            item.setToolTip(0, "\n".join(t for t in (o.name_en, o.kana, "、".join(o.aliases), o.id, o.note) if t))
+            item.setToolTip(0, plain_tip("\n".join(t for t in (o.name_en, o.kana, "、".join(o.aliases), o.id, o.note) if t)))
             if not wanted(o):  # there as above one found
                 faint(item, 4)
             del parents[depth:]
@@ -345,7 +345,7 @@ class OrganizationsDock(PluginDock):
         short = name if len(name) <= TITLE_CHARS else name[:TITLE_CHARS - 1] + "…"
         self.form_box.setTitle(self.tr("組織「{n}」").format(n=short) if o is not None else (
             self.tr("組織") if none else self.tr("新しい組織")))
-        self.form_box.setToolTip(name if short != name else "")
+        self.form_box.setToolTip(plain_tip(name) if short != name else "")
         self.form.set_org(o, parent_id)
         self.say_form("")
         self.render_links()  # the links of the one in the form (none for a new one)
@@ -460,7 +460,7 @@ class OrganizationsDock(PluginDock):
                 item = QTreeWidgetItem([x.label or x.item, x.kind, "" if x.org.casefold() == o.id.casefold() else book.label(x.org),
                                         day_text(x.start), day_text(x.end), x.source])
                 item.setData(0, Qt.ItemDataRole.UserRole, x.oid if x.oid is not None else x.id)
-                item.setToolTip(0, "\n".join(t for t in (x.item, x.note) if t))
+                item.setToolTip(0, plain_tip("\n".join(t for t in (x.item, x.note) if t)))
                 if x.is_past(now):
                     faint(item, len(LINK_COLUMNS))
                 group.addChild(item)

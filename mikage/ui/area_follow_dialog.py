@@ -184,7 +184,7 @@ class AreaChangeDialog(QDialog):
             item.setData(0, Qt.ItemDataRole.UserRole, c)
             item.setForeground(1, QBrush(QColor(COLORS.get(c.action, "#111827"))))
             item.setToolTip(_REASON, plain_tip(c.reason))
-            item.setToolTip(3, self.tr("管理番号 {id}").format(id=c.area_id) if c.area_id else "")
+            item.setToolTip(3, plain_tip(self.tr("管理番号 {id}").format(id=c.area_id)) if c.area_id else "")
             item.setData(1, Qt.ItemDataRole.UserRole, c.change_id in undoable)
             self.tree.addTopLevelItem(item)
         self._update_buttons()

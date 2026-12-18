@@ -18,8 +18,10 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QByteArray, QUrl, QVariant
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
+from ..core import sign_in
+from ..core.esri import EsriError
 from ..core.gp import FeatureInput, GpError, GpOutput
-from . import settings
+from . import network, settings
 from .tasks import current_feedback
 from .webmap_io import _attribute
 
@@ -27,16 +29,51 @@ WEB_MERCATOR = QgsCoordinateReferenceSystem("EPSG:3857")
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
 
+#: Headers that carry a sign-in (core/gp.py's bearer token): not sent on to another host a request is redirected to.
+SIGN_IN_HEADERS = ("authorization", "cookie", "proxy-authorization")
+
+
 def http(method: str, url: str, body: Optional[bytes], headers: dict, feedback=None) -> tuple:
-    """One request through QGIS (in a task or a Processing run): (status, headers with lower-case names, body)."""
+    """
+    One request through QGIS (in a task or a Processing run): (status,
+    headers with lower-case names, body).
+
+    Redirects (#544): Qt follows those to the same origin only, with the
+    request's headers. One to another origin is followed here, as
+    network.py does: the authentication configuration and the sign-in
+    headers to the same host only, a form without its `token` to another,
+    the same request again for 307 and 308 and a GET for the others, https
+    never on to http, at most network.MAX_REDIRECTS (QGIS would send it on
+    with the same authentication configuration to whatever host it is).
+    """
+    feedback = feedback or current_feedback()
+    authcfg = settings.auth_for(url)
+    for _hop in range(network.MAX_REDIRECTS + 1):
+        status, names, content, target = _once(method, url, body, headers, authcfg, feedback)
+        if target is None:
+            return status, names, content
+        same_host = sign_in.host_of(target) == sign_in.host_of(url)
+        kind = next((v for k, v in headers.items() if k.lower() == "content-type"), "")
+        body = network.resent_body(status, body, kind, same_host)
+        if status not in (307, 308):
+            method = "GET"
+            headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
+        if not same_host:
+            authcfg = None
+            headers = {k: v for k, v in headers.items() if k.lower() not in SIGN_IN_HEADERS}
+        url = target
+    raise GpError(code="E104", detail=f"{url.split('?', 1)[0]}：転送が {network.MAX_REDIRECTS} 回を超えた")
+
+
+def _once(method: str, url: str, body: Optional[bytes], headers: dict, authcfg: Optional[str], feedback) -> tuple:
+    """One request (Qt following redirects to the same origin only): (status, headers, body, where it was redirected or None)."""
     request = QNetworkRequest(QUrl(url))
     for name, value in headers.items():
         request.setRawHeader(name.encode(), value.encode())
+    request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.SameOriginRedirectPolicy)
     blocking = QgsBlockingNetworkRequest()
-    authcfg = settings.auth_for(url)
     if authcfg:
         blocking.setAuthCfg(authcfg)
-    feedback = feedback or current_feedback()
     if method == "GET":
         error = blocking.get(request, True, feedback)
     elif method == "POST":
@@ -51,8 +88,12 @@ def http(method: str, url: str, body: Optional[bytes], headers: dict, feedback=N
         # No answer at all; the message may repeat the address with a token in its query.
         detail = re.sub(r"\?\S*", "", blocking.errorMessage())
         raise GpError(code="E101", detail=f"{url.split('?', 1)[0]}{'：' + detail if detail else ''}")
+    try:
+        target = network.redirect_target(reply, url)
+    except EsriError as e:
+        raise GpError(code=e.code, detail=e.detail) from None
     names = {bytes(h).decode("latin-1").lower(): bytes(reply.rawHeader(h)).decode("latin-1") for h in reply.rawHeaderList()}
-    return int(status or 0), names, bytes(reply.content())
+    return int(status or 0), names, bytes(reply.content()), target
 
 
 def feature_input(source, crs: QgsCoordinateReferenceSystem, project: Optional[QgsProject] = None, table: bool = False) -> FeatureInput:

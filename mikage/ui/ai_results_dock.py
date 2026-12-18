@@ -80,7 +80,7 @@ from ..qgis_io.obs_images import IMAGE_ID, background_layer, image_layers, obser
 from ..qgis_io.pixel_place import original_placement, pixel_in
 from ..qgis_io.review_io import rejection_ring
 from ..qgis_io.tasks import Cancelled, current_feedback, error_text, run_task
-from .docks import PluginDock, ask_no, plain_label
+from .docks import PluginDock, ask_no, plain_label, plain_tip
 from .emphasis import LIGHT, emphasize
 from .flow_layout import FlowLayout
 from .last_inputs import InputMemory
@@ -1213,7 +1213,7 @@ class AiResultsDock(PluginDock):
             return
         b = self.building_at.get(self.rows[row][1].tag)
         item.setText(BUILDING_COLUMN, b.label if b is not None else "")
-        item.setToolTip(BUILDING_COLUMN, _tr("{n}（{id}）の中。取り込むと観測記録の建物になる").format(n=b.label, id=b.id) if b is not None else "")
+        item.setToolTip(BUILDING_COLUMN, plain_tip(_tr("{n}（{id}）の中。取り込むと観測記録の建物になる").format(n=b.label, id=b.id)) if b is not None else "")
 
     # ---- the review (能動学習) ---------------------------------------------------
 

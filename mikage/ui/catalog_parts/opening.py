@@ -400,7 +400,7 @@ class OpeningPart:
             when = time_text(e.acquired)
             files = f"（{len(e.opened)} ファイル）" if len(e.opened) > 1 else ""
             action = self.recent_menu.addAction(" ".join(x for x in (e.image_id, when, e.sensor) if x) + files)
-            action.setToolTip(e.place)
+            action.setToolTip(plain_tip(e.place))
             action.triggered.connect(lambda _on=False, e=e: self.open_again(e))
 
     def open_image_id(self, text: str, then: Optional[Callable[[list], None]] = None,

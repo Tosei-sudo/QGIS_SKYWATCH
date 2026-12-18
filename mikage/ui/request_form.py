@@ -54,7 +54,7 @@ from ..qgis_io import map_tools
 from ..qgis_io.geometry import shape_of, shape_rings, to_wgs84
 from ..qgis_io.tasks import run_task
 from .catalog_overlay import DrawTool
-from .docks import ask_no, plain_label
+from .docks import ask_no, plain_label, plain_tip
 from .emphasis import emphasize
 from .fit import VerticalScroll, fit_text
 from .flow_layout import FlowLayout
@@ -895,7 +895,7 @@ class RequestForm(QDialog):
         for key, edit in (("management_no", self.management_no), ("identification_no", self.identification_no)):
             if fields.get(key):
                 edit.setPlaceholderText(self.tr("属性「{field}」から").format(field=fields[key]))
-                edit.setToolTip(self.tr("属性「{field}」の値で登録。ここに入れた値は属性が空の地物に").format(field=fields[key]))
+                edit.setToolTip(plain_tip(self.tr("属性「{field}」の値で登録。ここに入れた値は属性が空の地物に").format(field=fields[key])))
         self.canvas.refresh()
 
     def _area_changed(self) -> None:
@@ -928,8 +928,8 @@ class RequestForm(QDialog):
         self.link_label.setText(self.tr("地域: {name}（{id}）").format(name=name, id=self.area_id) if name and linked
                                 else self.tr("地域: {id}").format(id=self.area_id) if linked else "")
         before = self.previous(self.area_id, self.request.id) if linked and self.previous is not None else None
-        self.previous_button.setToolTip(self.tr("この地域の前回の依頼「{name}」の条件（区分・達成条件・繰り返し・衛星・角度・雲量など）を入力。"
-                                                "名前・範囲・期間・チーム・優先度はそのまま").format(name=before.name) if before else "")
+        self.previous_button.setToolTip(plain_tip(self.tr("この地域の前回の依頼「{name}」の条件（区分・達成条件・繰り返し・衛星・角度・雲量など）を入力。"
+                                                          "名前・範囲・期間・チーム・優先度はそのまま").format(name=before.name)) if before else "")
         for w in (self.link_label, self.follow_check, self.unlink_button):
             w.setVisible(linked)
         self.previous_button.setVisible(before is not None)

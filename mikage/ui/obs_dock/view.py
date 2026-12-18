@@ -23,6 +23,7 @@ from ...qgis_io.tasks import run_task
 from ..obs_overlay import UNSEEN_COLOR
 from ..parts_chart import parts_summary
 from .common import NO_IMAGE
+from ..docks import plain_tip
 
 
 class ViewPart:
@@ -59,7 +60,7 @@ class ViewPart:
         self.next_button.setEnabled(many)
         self.time_row.setVisible(image is not None and image.time is None)
         self.satellite_row.setVisible(image is not None and not image.satellite and book.keeps_satellite())
-        self.image_select.setToolTip(self._image_tip(image))
+        self.image_select.setToolTip(plain_tip(self._image_tip(image)))
         self.assignment_bar.show_image(image)
         self.review_bar.show_image(image)
         self.reference_line.show_image(image)
@@ -384,7 +385,7 @@ class ViewPart:
         """The 出どころ cell of the row just added says all of it when pointed at (the model, the score, the result's id)."""
         item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if ai is not None else None
         if item is not None:
-            item.setToolTip(origin_text(ai))
+            item.setToolTip(plain_tip(origin_text(ai)))
 
     def _updated(self, o: Observation) -> str:
         """「更新」 of a row: when, and the 確認の状態 while it is not looked over (tsudo 2026-12-05)."""

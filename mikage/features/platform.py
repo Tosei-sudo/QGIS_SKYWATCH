@@ -15,7 +15,7 @@ from ..qgis_io import settings
 from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
-from ..ui.docks import push_message
+from ..ui.docks import plain_tip, push_message
 from ..ui.list_views import set_column_drag
 from ..ui.settings_dialog import SettingsDialog
 from ..ui.toolbar_buttons import ToolbarButtonsDialog
@@ -133,7 +133,7 @@ class Platform(Feature):
         button = QPushButton(tr("設定…"), item)
         button.clicked.connect(self.open_settings)
         item.layout().addWidget(button)
-        item.setToolTip("\n".join(c.problems))
+        item.setToolTip(plain_tip("\n".join(c.problems)))
         push_message(bar, item, Qgis.MessageLevel.Warning, 0)
 
     def _column_drag_changed(self) -> None:

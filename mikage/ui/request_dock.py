@@ -443,7 +443,7 @@ class RequestDock(PluginDock):
                 if mark is not None:
                     tip += "\n" + self.mark_text(mark)
                     items[1].setForeground(QBrush(QColor("#b45309")))
-                items[1].setToolTip(tip)
+                items[1].setToolTip(plain_tip(tip))
             if r.id in self.sending:
                 for item in items:
                     item.setBackground(QBrush(QColor(SENDING_ROW)))

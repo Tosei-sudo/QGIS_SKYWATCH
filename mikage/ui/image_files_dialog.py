@@ -16,7 +16,7 @@ from qgis.PyQt.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .docks import name_cancel
+from .docks import name_cancel, plain_tip
 from .fit import fit_text
 
 
@@ -62,8 +62,8 @@ class ImageFilesDialog(QDialog):
         for f in files:
             item = QTreeWidgetItem([file_name(f), f])
             item.setData(NAME, Qt.ItemDataRole.UserRole, f)
-            item.setToolTip(NAME, f)
-            item.setToolTip(PATH, f)
+            item.setToolTip(NAME, plain_tip(f))
+            item.setToolTip(PATH, plain_tip(f))
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(NAME, Qt.CheckState.Checked)
             self.list.addTopLevelItem(item)
