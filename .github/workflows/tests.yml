@@ -155,7 +155,7 @@ jobs:
           fi
 
           # 負荷でたまに落ちる既知のテストがあるので、落ちたものだけ 1 回、並列なしで回し直す
-          grep -E '^(FAILED|ERROR) ' first.log | sed -E 's/ - .*//' > failed-first.txt
+          grep -E '^(FAILED|ERROR) mikage/' first.log | sed -E 's/ - .*//' > failed-first.txt
           {
             echo
             echo "<details><summary>1 回目に落ちたテスト（$(wc -l < failed-first.txt) 件）</summary>"
@@ -182,7 +182,7 @@ jobs:
             echo
             echo "**回し直しでも落ちたテスト**:"
             echo
-            grep -E '^(FAILED|ERROR) ' second.log | sed -E 's/^/- /'
+            grep -E '^(FAILED|ERROR) mikage/' second.log | sed -E 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
