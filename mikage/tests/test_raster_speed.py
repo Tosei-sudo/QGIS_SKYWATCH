@@ -107,3 +107,22 @@ def test_what_only_a_person_can_do_is_listed():
     assert len(titles) == len(set(titles)) >= 5
     assert any("ウイルス" in t for t in titles) and any("形式" in t for t in titles)
     assert all(len(text) > 30 for _title, text in rs.MANUAL)
+
+
+def test_gdal_warp_in_the_settings_file():
+    """`rasterSpeed.gdalWarp` (座標系の違う画像を GDAL で置き直して描く, 2026-12-18): on by default, off with the rest."""
+    from mikage.core.config import parse_config
+    from mikage.core.raster_speed import RasterSpeedOptions, raster_speed_of
+
+    problems: list = []
+    assert raster_speed_of({}, problems).gdal_warp and raster_speed_of({}, problems).warp()
+    assert not raster_speed_of({"gdalWarp": False}, problems).warp()
+    assert not problems
+    found: list = []
+    assert raster_speed_of({"gdalWarp": "no"}, found).gdal_warp and found == ["rasterSpeed.gdalWarp は true か false で指定"]
+    assert not raster_speed_of(False, problems).warp()
+    assert not raster_speed_of({"enabled": False}, problems).warp()
+    assert not parse_config({"rasterSpeed": {"gdalWarp": False}})[0].raster_speed.gdal_warp
+    options = RasterSpeedOptions(gdal_warp=False)
+    assert RasterSpeedOptions.from_json(options.to_json()) == options
+    assert RasterSpeedOptions.from_json({"enabled": True}).gdal_warp

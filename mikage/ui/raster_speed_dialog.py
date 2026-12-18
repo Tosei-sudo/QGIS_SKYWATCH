@@ -34,16 +34,19 @@ def manual_html() -> str:
 
 class RasterSpeedDialog(QDialog):
     def __init__(self, options: Callable[[], RasterSpeedOptions], canvases: Callable[[], Iterable] = lambda: (),
-                 parent=None, fast: Optional[fast_draw.FastDraw] = None):
+                 parent=None, fast: Optional[fast_draw.FastDraw] = None,
+                 follow: Optional[Callable[[RasterSpeedOptions], bool]] = None):
         """
         `options`: the settings file's `rasterSpeed` now; `canvases`: QGIS's map canvases (changed right away);
-        `fast`: the plugin's 速い描画 (its switch is shown with it).
+        `fast`: the plugin's 速い描画 (its switch is shown with it); `follow`: what draws by the speed settings in use
+        (縮小時のピラミッド, 置き直し) made to follow them, whether it changed (features/rendering.follow_speed).
         """
         super().__init__(parent)
         fit_text(self)
         self._options = options
         self._canvases = canvases
         self._fast = fast
+        self._follow = follow
         self.setWindowTitle(tr("地図の描画速度"))
         self.resize(820, 640)
         layout = QVBoxLayout(self)
@@ -53,8 +56,8 @@ class RasterSpeedDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
-        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小表示のピラミッドも GDAL の選択に戻す。"
-                               "次の起動からも使わない"))
+        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小表示のピラミッドは GDAL の選択に、"
+                               "座標系の違う画像は QGIS の再投影に戻す。次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels([tr("項目"), tr("今の値"), tr("状態")])
@@ -163,10 +166,14 @@ class RasterSpeedDialog(QDialog):
         else:
             back = raster_speed.turn_off(canvases)
             self.status.setText(tr("使用を停止。GDAL の設定と QGIS のオプション {n} 件を復元").format(n=len(back)))
-        # 縮小時のピラミッド: on and off with the rest (drawn again at once).
-        if coarser_level.set_limit(raster_speed.in_use(self._options()).coarser()):
-            if self._fast is not None:
+        # 縮小時のピラミッド and 置き直し: on and off with the rest (drawn again at once).
+        if self._follow is None:
+            changed = coarser_level.set_limit(raster_speed.in_use(self._options()).coarser())
+            if changed and self._fast is not None:
                 self._fast.refresh()
+        else:
+            changed = self._follow(self._options())
+        if changed:
             for canvas in canvases:
                 try:
                     canvas.refreshAllLayers()

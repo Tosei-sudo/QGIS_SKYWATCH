@@ -58,7 +58,8 @@ def image(path, dtype, gdal_type, bands=3, size=(64, 48), no_data=None, seed=1):
         small = rng.random((h, w)) < 0.15
         a[small] = rng.integers(max(info.min, -50), min(info.max, 400), size=int(small.sum()))
         if bands == 4 and b == 3:
-            a = rng.choice([0, 255, 128, 37], size=(h, w))  # an alpha band
+            # An alpha band (65535: QGIS's own of a 16-bit GCP or RPC image, opaque).
+            a = rng.choice([0, 255, 128, 37] + ([65535] if dtype == np.uint16 else []), size=(h, w))
         band = ds.GetRasterBand(b + 1)
         band.WriteArray(a.astype(dtype))
         if no_data is not None:

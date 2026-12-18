@@ -369,33 +369,50 @@ def multiband_argb(renderer, extent, width: int, height: int, feedback=None) -> 
     alpha = reads[alpha_band][0] if alpha_band > 0 else None
     indexes = [index(v, ty) for v, ty in zip(values, types)]
     argb = np.empty(n, dtype=np.uint32)
-    if alpha is None:
-        key = ("rgb", tuple((ce_key(ce, ty), int(ty)) for ce, ty in zip(ces, types)), opacity)
-        parts = _cached(key, lambda: [channel_table(None if t is None else t[0], ty, opacity, 16 - 8 * c, c == 0)
-                                      for c, (t, ty) in enumerate(zip(tables, types))])
+    # The pixel of each value at the renderer's opacity, one table a band: every pixel without an alpha band, and
+    # with one those of alpha 255 (QGIS's opacity × 255 / 255 is the opacity itself) and of the alpha band's whole
+    # (QGIS's own alpha band of a 16-bit GCP or RPC image: 65535 on the image, 0 off it), at the opacity × it / 255.
+    def parts_at(o):
+        key = ("rgb", tuple((ce_key(ce, ty), int(ty)) for ce, ty in zip(ces, types)), o)
+        return _cached(key, lambda: [channel_table(None if t is None else t[0], ty, o, 16 - 8 * c, c == 0)
+                                     for c, (t, ty) in enumerate(zip(tables, types))])
 
-        def fill(s, e):
-            out = parts[0][indexes[0][s:e]]
-            out |= parts[1][indexes[1][s:e]]
-            out |= parts[2][indexes[2][s:e]]
-            if hide is not None:
-                out[hide[indexes[0][s:e]]] = color
-            for mask in no_data:
-                out[mask[s:e]] = color
-            argb[s:e] = out
-    else:
-        def fill(s, e):
-            channels = [t[0][i[s:e]] if t is not None else v[s:e] for t, i, v in zip(tables, indexes, values)]
-            a = alpha[s:e].astype(np.float64)
-            out = pack(channels[0], channels[1], channels[2], opacity * (a / 255.0))
+    parts = parts_at(opacity)
+    whole = _whole(alpha)
+    parts_whole = parts_at(opacity * whole / 255.0) if whole else None
+
+    def fill(s, e):
+        out = parts[0][indexes[0][s:e]]
+        out |= parts[1][indexes[1][s:e]]
+        out |= parts[2][indexes[2][s:e]]
+        if alpha is not None:
+            a = alpha[s:e]
+            rest = (a != 255) & (a != 0)
+            if parts_whole is not None:
+                at_whole = a == whole
+                rest &= ~at_whole
+                if at_whole.any():
+                    at = np.flatnonzero(at_whole) + s
+                    out[at - s] = parts_whole[0][indexes[0][at]] | parts_whole[1][indexes[1][at]] | parts_whole[2][indexes[2][at]]
+            # The other alpha values (an image's own alpha band: any) pixel by pixel, as QGIS does.
+            some = np.flatnonzero(rest)
+            if len(some):
+                at = some + s
+                channels = [t[0][i[at]] if t is not None else v[at] for t, i, v in zip(tables, indexes, values)]
+                out[some] = pack(channels[0], channels[1], channels[2], opacity * (a[some].astype(np.float64) / 255.0))
             out[a == 0] = color
-            if hide is not None:
-                out[hide[indexes[0][s:e]]] = color
-            for mask in no_data:
-                out[mask[s:e]] = color
-            argb[s:e] = out
+        if hide is not None:
+            out[hide[indexes[0][s:e]]] = color
+        for mask in no_data:
+            out[mask[s:e]] = color
+        argb[s:e] = out
     in_parts(n, fill)
     return argb
+
+
+def _whole(alpha: Optional[np.ndarray]) -> int:
+    """The largest value of a 16-bit alpha band (one more table than 255 for its pixels); 0 for none or 8 bits."""
+    return 65535 if alpha is not None and alpha.dtype == np.uint16 else 0
 
 
 def gray_argb(renderer, extent, width: int, height: int, feedback=None) -> np.ndarray:
@@ -423,33 +440,54 @@ def gray_argb(renderer, extent, width: int, height: int, feedback=None) -> np.nd
         return 255 - gray if white_to_black else gray
 
     argb = np.empty(n, dtype=np.uint32)
-    if alpha is None:
-        # One table from the value straight to the pixel, the values not displayable included.
-        def make():
-            out = pack(*(grays(),) * 3, opacity)
+
+    # One table from the value straight to the pixel, the values not displayable included: every pixel without an
+    # alpha band, and with one those of alpha 255 (QGIS's opacity × 255 / 255 is the opacity itself).
+    def make():
+        out = pack(*(grays(),) * 3, opacity)
+        if table is not None and table[1] is not None:
+            out[~table[1]] = color
+        return out
+
+    pixels = _cached(("gray", ce_key(ce, data_type), int(data_type), white_to_black, opacity, int(color)), make)
+    gray_of = _cached(("grays", ce_key(ce, data_type), int(data_type), white_to_black), grays) if alpha is not None else None
+    # The alpha band's whole (QGIS's own alpha band of a 16-bit GCP or RPC image: 65535 on the image, 0 off it): a
+    # table at the opacity × it / 255 too.
+    whole = _whole(alpha)
+    pixels_whole = None
+    if whole:
+        o_whole = opacity * whole / 255.0
+
+        def make_whole():
+            out = pack(*(grays(),) * 3, o_whole)
             if table is not None and table[1] is not None:
                 out[~table[1]] = color
             return out
 
-        pixels = _cached(("gray", ce_key(ce, data_type), int(data_type), white_to_black, opacity, int(color)), make)
+        pixels_whole = _cached(("gray", ce_key(ce, data_type), int(data_type), white_to_black, o_whole, int(color)),
+                               make_whole)
 
-        def fill(s, e):
-            out = pixels[i[s:e]]
-            if no_data is not None:
-                out[no_data[s:e]] = color
-            argb[s:e] = out
-    else:
-        gray_of = _cached(("grays", ce_key(ce, data_type), int(data_type), white_to_black), grays)
-
-        def fill(s, e):
-            a = alpha[s:e].astype(np.float64)
-            out = pack(*(gray_of[i[s:e]],) * 3, opacity * (a / 255.0))
+    def fill(s, e):
+        out = pixels[i[s:e]]
+        if alpha is not None:
+            # The other alpha values pixel by pixel, as QGIS does.
+            a = alpha[s:e]
+            rest = (a != 255) & (a != 0)
+            if pixels_whole is not None:
+                at_whole = a == whole
+                rest &= ~at_whole
+                out[at_whole] = pixels_whole[i[s:e][at_whole]]
+            some = np.flatnonzero(rest)
+            if len(some):
+                at = i[some + s]
+                part = pack(*(gray_of[at],) * 3, opacity * (a[some].astype(np.float64) / 255.0))
+                if table is not None and table[1] is not None:
+                    part[~table[1][at]] = color
+                out[some] = part
             out[a == 0] = color
-            if table is not None and table[1] is not None:
-                out[~table[1][i[s:e]]] = color
-            if no_data is not None:
-                out[no_data[s:e]] = color
-            argb[s:e] = out
+        if no_data is not None:
+            out[no_data[s:e]] = color
+        argb[s:e] = out
     in_parts(n, fill)
     return argb
 
