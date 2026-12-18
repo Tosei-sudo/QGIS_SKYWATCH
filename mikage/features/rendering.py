@@ -1,5 +1,6 @@
 """
-地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画（試作）,
+地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
+縮小時のピラミッド,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
@@ -13,7 +14,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
-from ..qgis_io import cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed
+from ..qgis_io import coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
 from .base import Feature, disconnect, tr
@@ -29,7 +30,8 @@ class Rendering(Feature):
         self._raster_tuned = False
         self._qgis_started = False
         self.raster_dialog = None
-        #: MIKAGE の速い描画（試作） and 拡大時の補間: the raster layers drawn by MIKAGE's renderers (qgis_io/fast_draw.py).
+        #: MIKAGE の速い描画, 拡大時の補間 and 縮小時のピラミッド: the raster layers drawn by MIKAGE's renderers
+        #: (qgis_io/fast_draw.py).
         self.fast_draw: Optional[fast_draw.FastDraw] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
@@ -41,8 +43,10 @@ class Rendering(Feature):
         context.configChanged.connect(self._overviews_changed)
         # 地図の描画を速くする設定 (`rasterSpeed`): GDAL's as the file says, QGIS's options once QGIS has started too.
         context.configChanged.connect(self._raster_speed_changed)
-        # MIKAGE の速い描画（試作） and 拡大時の補間 (Lagrange): as each person chose in 「地図の描画速度」.
-        lagrange.set_threshold(raster_speed.last_options().zoom_in_from)  # (the settings file's, as last read)
+        # MIKAGE の速い描画 and 拡大時の補間 (Lagrange): as each person chose in 「地図の描画速度」; the magnification
+        # Lagrange starts at and 縮小時のピラミッド: the settings file's, as last read (the latter off with the speed settings).
+        lagrange.set_threshold(raster_speed.last_options().zoom_in_from)
+        coarser_level.set_limit(raster_speed.in_use().coarser())
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
@@ -69,8 +73,13 @@ class Rendering(Feature):
         options = self.context.config.raster_speed
         raster_speed.remember_options(options)
         raster_speed.apply_gdal(options)
-        if lagrange.set_threshold(options.zoom_in_from) and lagrange.method() != lagrange.NEAREST:
-            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification)
+        redraw = lagrange.set_threshold(options.zoom_in_from) and lagrange.method() != lagrange.NEAREST
+        if coarser_level.set_limit(raster_speed.in_use(options).coarser()):
+            redraw = True
+            if self.fast_draw is not None:
+                self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
+        if redraw:
+            for canvas in self._map_canvases():  # (拡大時の補間 from another magnification, 縮小時のピラミッド changed)
                 canvas.refreshAllLayers()
         self._raster_read = True
         self._tune_qgis()

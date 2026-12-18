@@ -250,7 +250,7 @@ class SettingsDialog(QDialog):
             self.raster.setText(self.tr("使わない（「詳細…」で切り替え）") + zoom)
             return
         text = self.tr("描画を速くする設定を使用中（QGIS の設定の変更 {n} 件。中身は「詳細…」）").format(n=len(raster_speed.qgis_changed()))
-        self.raster.setText(text + (self.tr("、MIKAGE の高速描画（試作）") if fast_draw.on() else "") + zoom)
+        self.raster.setText(text + (self.tr("、MIKAGE の高速描画") if fast_draw.on() else "") + zoom)
 
     def _raster_details(self) -> None:
         if self._open_raster is not None:

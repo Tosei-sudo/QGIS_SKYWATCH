@@ -118,6 +118,7 @@ OFFSETS = [(0, 0), (0.13, 0.07), (0.27, 0.41), (0.41, 0.55), (0.55, 0.13), (0.77
 def test_a_lone_pixel_stays_where_it_is_wherever_the_map_is(tmp_path, chosen):
     layer = dot_image(tmp_path / "dot.tif")
     lagrange.set_method(chosen)
+    fast_draw.set_on(False)  # (拡大時の補間 alone: QGIS colours)
     assert fast_draw.place(layer) and type(layer.renderer()) is ZoomGray
     for dx, dy in OFFSETS:
         ox, oy = dot_offset(layer, dx, dy)
@@ -142,6 +143,7 @@ def test_zoomed_out_and_about_one_to_one_it_is_nearest(tmp_path):
         half = 50 / z
         expected[z] = draw(layer, QgsRectangle(80.3 - half, 40.2 - half, 80.3 + half, 40.2 + half), (100, 100))
     lagrange.set_method(lagrange.LAGRANGE4)
+    fast_draw.set_on(False)  # (拡大時の補間 alone: QGIS colours)
     fast_draw.place(layer)
     assert type(layer.renderer()) is ZoomMultiBand
     for z in zooms:
@@ -188,15 +190,18 @@ def test_the_renderers_each_layer_gets(tmp_path):
     assert type(floats.renderer()) is QgsSingleBandGrayRenderer
     project.addMapLayers([rgb, floats, classes])
     controller = fast_draw.FastDraw()
-    # Nothing chosen: 拡大時の補間 is Lagrange 4 点 (the default), 速い描画 off.
-    assert lagrange.method() == SHIPPED == lagrange.LAGRANGE4
+    # Nothing chosen: 拡大時の補間 is Lagrange 4 点 and 速い描画 on (the defaults): MIKAGE colours the 8-bit image,
+    # the floats stay QGIS's colours.
+    assert lagrange.method() == SHIPPED == lagrange.LAGRANGE4 and fast_draw.on()
+    assert controller.refresh() == 1 and controller.running
+    assert type(rgb.renderer()) is FastMultiBand and type(floats.renderer()) is ZoomGray
+    assert type(classes.renderer()) is QgsPalettedRasterRenderer  # classes are never mixed
+    # 速い描画 off: 拡大時の補間 alone, QGIS colours.
+    fast_draw.set_on(False)
     assert controller.refresh() == 0 and controller.running
     assert type(rgb.renderer()) is ZoomMultiBand and type(floats.renderer()) is ZoomGray
-    assert type(classes.renderer()) is QgsPalettedRasterRenderer  # classes are never mixed
-    # 速い描画 on too: MIKAGE colours the 8-bit image, the floats stay QGIS's colours.
     fast_draw.set_on(True)
     assert controller.refresh() == 1
-    assert type(rgb.renderer()) is FastMultiBand and type(floats.renderer()) is ZoomGray
     # 最近傍 with 速い描画: the floats get QGIS's own renderer back.
     lagrange.set_method(lagrange.NEAREST)
     controller.refresh()
@@ -266,6 +271,7 @@ def test_the_choice_in_the_dialog_stays_in_the_profile(tmp_path):
     layer = tif(tmp_path / "rgb.tif", np.random.default_rng(4).integers(0, 256, (3, 30, 40)))
     project.addMapLayer(layer)
     iface = FakeIface()
+    fast_draw.set_on(False)  # (拡大時の補間 alone: QGIS colours)
     plugin = small_plugin(iface, Rendering)
     plugin.initGui()
     assert type(layer.renderer()) is ZoomMultiBand  # Lagrange 4 点 unless the person chose otherwise

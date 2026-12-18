@@ -1,5 +1,5 @@
 """
-MIKAGE の速い描画（試作）. tsudo, 2026-11-18, chosen after 「地図の描画を速く
+MIKAGE の速い描画. tsudo, 2026-11-18, chosen after 「地図の描画を速く
 する設定」 (qgis_io/raster_speed.py) showed that most of a 16-bit image's
 drawing is QGIS's own colouring (≈ 90 of ≈ 120 ms for a 1700×1073 map): QGIS
 colours pixel by pixel in C++ (QgsMultiBandColorRenderer /
@@ -25,16 +25,21 @@ enhancement, a min equal to the max, transparent pixel lists, an enhancement
 whose own answers differ from the table at a few values (`agrees`: one made
 for another type than the band's, or another QGIS's formulas), or any error.
 
-Turned on by the person (「地図の描画の速さ」, kept in the profile): every
-raster layer drawn by those two renderers gets the fast one, those added
-later too, and again after its style is changed (the symbology page gives
-the layer a new QGIS renderer). Off, or the plugin unloaded: QGIS's own
-renderer with the same settings back on each.
+On for everyone since 2026-12-18 (tsudo: 案 1 of 「画像の描画をさらに速く
+する」; a 試作 the person turned on before), unless the person turned it off
+(「地図の描画速度」, kept in the profile): every raster layer drawn by those
+two renderers gets the fast one, those added later too, and again after its
+style is changed (the symbology page gives the layer a new QGIS renderer).
+Off, or the plugin unloaded: QGIS's own renderer with the same settings back
+on each.
 
 拡大時の補間 (qgis_io/lagrange.py, tsudo 2026-12-15) is drawn here too:
 zoomed in, block() colours the image's own pixels (MIKAGE's table or QGIS's
 C++ base) and interpolates them. With 速い描画 off, a layer gets ZoomMultiBand
 / ZoomGray, the same subclasses that leave all colouring to QGIS (`place`).
+So is 縮小時のピラミッド (qgis_io/coarser_level.py, tsudo 2026-12-18): zoomed
+out between two pyramid levels, block() colours the coarser level's pixels
+and enlarges them.
 """
 from __future__ import annotations
 
@@ -51,9 +56,12 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import lagrange, qsettings
+from . import coarser_level, lagrange, qsettings
 
 KEY = "rasterSpeed/fastDraw"
+#: On unless the person turned it off (tsudo, 2026-12-18: 案 1 of 「画像の描画をさらに速くする」; before, off unless
+#: turned on: a choice kept then, either way, stays).
+DEFAULT = True
 CE = QgsContrastEnhancement.ContrastEnhancementAlgorithm
 #: The integer types QGIS colours through a table of every value (≤ 16 bits): their NumPy type and range.
 TYPES = {
@@ -68,7 +76,8 @@ OPAQUE = np.uint32(0xFF000000)
 
 
 def on() -> bool:
-    return qsettings.pref(KEY) == "1"
+    chosen = qsettings.pref(KEY)
+    return chosen == "1" if chosen in ("0", "1") else DEFAULT
 
 
 def set_on(value: bool) -> None:
@@ -506,10 +515,10 @@ def _colours(renderer, base, argb_of, band_no, extent, width, height, feedback) 
 def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
     """
     MIKAGE's pixels (`argb_of`; None: QGIS colours), interpolated when zoomed in (拡大時の補間, qgis_io/lagrange.py),
-    else QGIS's own block() (the C++ base) for what MIKAGE leaves to it.
+    from a coarser pyramid level when zoomed out between two (qgis_io/coarser_level.py), else QGIS's own block() (the
+    C++ base) for what MIKAGE leaves to it.
     """
     if width > 0 and height > 0 and renderer.input() is not None:
-        zoom = None
         try:
             zoom = lagrange.zoomed(renderer.input(), extent, width, height)
             if zoom is not None:
@@ -518,6 +527,14 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                     return _output(zoom.resample(argb), width, height)
         except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
             _tell("MIKAGE の拡大時の補間: 最近傍で描画", e)
+        try:
+            shrink = coarser_level.shrunk(renderer, extent, width, height)
+            if shrink is not None:
+                argb = _colours(renderer, base, argb_of, band_no, extent, shrink.width, shrink.height, feedback)
+                if argb is not None:
+                    return _output(shrink.enlarge(argb), width, height)
+        except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
+            _tell("MIKAGE の縮小時のピラミッド: GDAL の選んだ段で描画", e)
         if argb_of is not None:
             try:
                 return _output(argb_of(renderer, extent, width, height, feedback), width, height)
@@ -534,7 +551,7 @@ class FastMultiBand(QgsMultiBandColorRenderer):
     COLOURS = True
 
     def clone(self):
-        return multiband_copy(self, type(self))
+        return coarser_level.carry(self, multiband_copy(self, type(self)))
 
     def block(self, band_no, extent, width, height, feedback=None):
         return _drawn(self, QgsMultiBandColorRenderer, multiband_argb if self.COLOURS else None, band_no, extent, width,
@@ -546,7 +563,7 @@ class FastGray(QgsSingleBandGrayRenderer):
     COLOURS = True
 
     def clone(self):
-        return gray_copy(self, type(self))
+        return coarser_level.carry(self, gray_copy(self, type(self)))
 
     def block(self, band_no, extent, width, height, feedback=None):
         return _drawn(self, QgsSingleBandGrayRenderer, gray_argb if self.COLOURS else None, band_no, extent, width, height,
@@ -554,12 +571,13 @@ class FastGray(QgsSingleBandGrayRenderer):
 
 
 class ZoomMultiBand(FastMultiBand):
-    """QGIS's multiband colour renderer coloured by QGIS, interpolated by MIKAGE when zoomed in (拡大時の補間 alone)."""
+    """QGIS's multiband colour renderer coloured by QGIS, interpolated by MIKAGE when zoomed in (拡大時の補間) and read
+    from a coarser level zoomed out (縮小時のピラミッド)."""
     COLOURS = False
 
 
 class ZoomGray(FastGray):
-    """QGIS's single band gray renderer coloured by QGIS, interpolated by MIKAGE when zoomed in."""
+    """QGIS's single band gray renderer coloured by QGIS, interpolated by MIKAGE when zoomed in, a coarser level zoomed out."""
     COLOURS = False
 
 
@@ -649,7 +667,8 @@ def wrap(layer) -> bool:
 def place(layer) -> bool:
     """
     The layer drawn as the person's choices say: MIKAGE colours it (速い描画 on, 8 or 16 bits), else MIKAGE only
-    interpolates it zoomed in (拡大時の補間 not 最近傍), else QGIS's own renderer; whether MIKAGE's renderer draws it.
+    interpolates it zoomed in (拡大時の補間 not 最近傍) and reads a coarser level zoomed out (縮小時のピラミッド), else
+    QGIS's own renderer; whether MIKAGE's renderer draws it.
     """
     if not _plain(layer):
         return False
@@ -657,7 +676,7 @@ def place(layer) -> bool:
     colours, interpolates = _classes(r)
     if on() and drawable(r):
         wanted = colours
-    elif lagrange.method() != lagrange.NEAREST:
+    elif lagrange.method() != lagrange.NEAREST or coarser_level.on():
         wanted = interpolates
     else:
         wanted = QgsMultiBandColorRenderer if isinstance(r, QgsMultiBandColorRenderer) else QgsSingleBandGrayRenderer
@@ -692,8 +711,8 @@ class FastDraw(QObject):
         self._watched: dict = {}
 
     def refresh(self) -> int:
-        """After a choice changed (and at start): on while either is, every layer as they say; how many MIKAGE colours."""
-        if on() or lagrange.method() != lagrange.NEAREST:
+        """After a choice changed (and at start): on while any is, every layer as they say; how many MIKAGE colours."""
+        if on() or lagrange.method() != lagrange.NEAREST or coarser_level.on():
             return self.start()
         self.stop()
         return 0

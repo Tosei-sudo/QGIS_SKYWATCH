@@ -1,5 +1,5 @@
 """
-MIKAGE の速い描画（試作, qgis_io/fast_draw.py): the very pixels QGIS's multiband colour and single band gray renderers
+MIKAGE の速い描画 (qgis_io/fast_draw.py, on for everyone since 2026-12-18): the very pixels QGIS's multiband colour and single band gray renderers
 give (byte for byte, every enhancement, opacity, alpha band, no data, the layer's empty transparency), what is left to
 QGIS, the layers of the project drawn so (added later, after a style change, saved as QGIS's own), and the switch in
 「地図の描画の速さ」.
@@ -260,23 +260,35 @@ def test_the_switch_in_the_dialog_stays_in_the_profile(tmp_path):
     iface = FakeIface()
     plugin = small_plugin(iface, Rendering)
     plugin.initGui()
-    assert not fast_draw.on() and type(layer.renderer()) is QgsMultiBandColorRenderer  # off unless the person turns it on
+    # On unless the person turns it off (since 2026-12-18; before, off unless turned on).
+    assert fast_draw.DEFAULT and fast_draw.on() and type(layer.renderer()) is FastMultiBand
     dialog = plugin.open_raster_speed()
-    assert dialog.fast.isVisible() and not dialog.fast.isChecked()
-    status = dialog.set_fast(True)
-    assert "1 件" in status and fast_draw.on() and type(layer.renderer()) is FastMultiBand
+    assert dialog.fast.isVisible() and dialog.fast.isChecked() and "試作" not in dialog.fast.text()
     assert "今 MIKAGE が描いている画像: 1 件" in dialog.fast_note.text()
     from mikage.qgis_io import raster_speed
 
-    assert "MIKAGE の速い描画（試作）" in raster_speed.summary()
-    plugin.unload()
-    assert type(layer.renderer()) is QgsMultiBandColorRenderer  # unloaded: QGIS's own again
-    # On at the next start; off from the dialog puts QGIS's renderer back.
-    plugin = small_plugin(iface, Rendering)
-    plugin.initGui()
-    assert type(layer.renderer()) is FastMultiBand
-    dialog = plugin.open_raster_speed()
-    assert dialog.fast.isChecked()
+    assert "MIKAGE の速い描画" in raster_speed.summary() and "試作" not in raster_speed.summary()
     assert "QGIS の描画に変更" in dialog.set_fast(False)
     assert not fast_draw.on() and type(layer.renderer()) is QgsMultiBandColorRenderer
+    assert "QGIS の色付け" in raster_speed.summary()
     plugin.unload()
+    # Off at the next start too (kept in the profile); on again from the dialog.
+    plugin = small_plugin(iface, Rendering)
+    plugin.initGui()
+    assert not fast_draw.on() and type(layer.renderer()) is QgsMultiBandColorRenderer
+    dialog = plugin.open_raster_speed()
+    assert not dialog.fast.isChecked()
+    status = dialog.set_fast(True)
+    assert "1 件" in status and fast_draw.on() and type(layer.renderer()) is FastMultiBand
+    plugin.unload()
+    assert type(layer.renderer()) is QgsMultiBandColorRenderer  # unloaded: QGIS's own again
+
+
+def test_a_choice_kept_before_it_was_on_for_everyone_stays():
+    # Before 2026-12-18 it was off unless turned on: "1" (turned on) and "0" (turned on, then off) both stay.
+    for kept, expected in ((None, True), ("1", True), ("0", False), ("", True), ("x", True)):
+        if kept is None:
+            QgsSettings().remove("mikage/" + fast_draw.KEY)
+        else:
+            QgsSettings().setValue("mikage/" + fast_draw.KEY, kept)
+        assert fast_draw.on() is expected, kept
