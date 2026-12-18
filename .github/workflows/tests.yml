@@ -1,0 +1,177 @@
+name: テスト
+
+# PR（フォークからの PR も）と main への push で、プラグインのテストを本物の QGIS で回す。
+# 環境は Claude が手元で回している環境と同じ: Ubuntu 24.04 の apt の QGIS 3.34 + requirements-test.txt。
+# 結果は PR のチェックと、この実行の「Summary」に出る（マージは止めない。必須にするかはリポジトリの設定で決める）。
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "完全版（--full: AI 学習が当たるまで学ぶテストも）"
+        type: boolean
+        default: true
+
+# フォークの PR にも読み取りだけの権限で回す。秘密の値は使わない（pull_request_target は使わない）。
+permissions:
+  contents: read
+
+# 同じ PR に新しい push が来たら、古い実行は止める。main の実行は最後まで回す。
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    name: pytest（QGIS 3.34・Ubuntu 24.04）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHON: /usr/bin/python3.12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # PR のマージ結果（HEAD）とその元の main（HEAD^1）を比べて、AI のコードを触ったかを見る
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: QGIS を入れる
+        run: |
+          # man のデータベースの作り直しを止める（入れるのが速くなる）
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -q
+          # フォントは Claude が手元で回す環境と同じものにそろえる（ボタンの幅や、文字の入ったアイコンの絵を比べるテストが
+          # フォントで変わる。既定の文字は Inter、日本語は WenQuanYi Zen Hei。Inter を既定にする設定は下で書く）
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            python3-qgis qgis-providers libopenblas0-pthread \
+            fonts-inter fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-liberation2 \
+            fonts-crosextra-caladea fonts-crosextra-carlito fonts-freefont-ttf fonts-jetbrains-mono \
+            fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-ipafont-gothic fonts-wqy-zenhei
+          # 手元の環境と同じく、sans-serif（QGIS の既定の文字）に Inter を選ばせる
+          sudo tee /etc/fonts/conf.d/56-prefer-inter.conf > /dev/null <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f > /dev/null
+          $PYTHON -c "from qgis.core import Qgis; print('QGIS', Qgis.version())"
+
+      - name: テスト用の Python パッケージを入れる
+        run: |
+          $PYTHON -m pip install --user --break-system-packages -r requirements-test.txt
+          $PYTHON -c "import numpy, pytest; print('NumPy', numpy.__version__, 'pytest', pytest.__version__)"
+
+      - name: 画面の部品と文字の環境
+        # テストが手元と違う結果になったときに見比べるため
+        run: |
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'; fc-list : family | sort -u | wc -l
+          $PYTHON - <<'PY'
+          from qgis.testing import start_app
+          start_app()
+          from qgis.PyQt.QtCore import QT_VERSION_STR
+          from qgis.PyQt.QtGui import QFontInfo
+          from qgis.PyQt.QtWidgets import QApplication
+          font = QApplication.font()
+          print("Qt", QT_VERSION_STR, "部品の見た目", QApplication.style().objectName(),
+                "既定の文字", font.family(), font.pointSizeF(), "→", QFontInfo(font).family())
+          PY
+
+      - name: 完全版にするか決める
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL_INPUT: ${{ inputs.full }}
+        run: |
+          full=0
+          why="高速版"
+          if [ "$EVENT" = "push" ]; then
+            full=1; why="完全版（main）"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$FULL_INPUT" = "true" ]; then full=1; why="完全版（手で実行）"; fi
+          else
+            # AI（core/ai・processing_provider の学習・検出・データセット）を変えた PR は完全版も（README「テスト」）
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            if echo "$changed" | grep -qE '^mikage/core/ai/|^mikage/processing_provider/(train|detect|dataset)_algorithm\.py$|^mikage/tests/test_(qgis_)?ai_train\.py$'; then
+              full=1; why="完全版（AI のコードを変えた PR）"
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "why=$why" >> "$GITHUB_OUTPUT"
+          echo "$why"
+
+      - name: テスト
+        env:
+          FULL: ${{ steps.mode.outputs.full }}
+          WHY: ${{ steps.mode.outputs.why }}
+        run: |
+          set +e
+          args="-p no:nose -ra"
+          if [ "$FULL" = "1" ]; then args="$args --full"; fi
+          {
+            echo "## テストの結果"
+            echo
+            echo "$WHY: \`pytest -n auto $args\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          $PYTHON -m pytest -n auto $args 2>&1 | tee first.log
+          rc=${PIPESTATUS[0]}
+          tally=$(grep -E '^=+ .*(passed|failed|error).* in [0-9.]+s' first.log | tail -1 | sed -E 's/^=+ //; s/ =+$//')
+          echo "1 回目: ${tally:-（集計の行なし）}（終了コード $rc）" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" = "0" ]; then
+            echo "すべて通った。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$rc" != "1" ]; then
+            # 1 以外は、テストの失敗でなく pytest が途中で止まった（集める段の誤り・中断など）
+            echo "pytest が途中で止まった。ログを見てください。" >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+
+          # 負荷でたまに落ちる既知のテストがあるので、落ちたものだけ 1 回、並列なしで回し直す
+          grep -E '^(FAILED|ERROR) ' first.log | sed -E 's/ - .*//' > failed-first.txt
+          {
+            echo
+            echo "<details><summary>1 回目に落ちたテスト（$(wc -l < failed-first.txt) 件）</summary>"
+            echo
+            sed 's/^/- /' failed-first.txt
+            echo
+            echo "</details>"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::落ちたテストだけ回し直す"
+          $PYTHON -m pytest $args --lf 2>&1 | tee second.log
+          rc=${PIPESTATUS[0]}
+          echo "::endgroup::"
+          tally=$(grep -E '^=+ .*(passed|failed|error).* in [0-9.]+s' second.log | tail -1 | sed -E 's/^=+ //; s/ =+$//')
+          echo "回し直し: ${tally:-（集計の行なし）}（終了コード $rc）" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" = "0" ]; then
+            echo >> "$GITHUB_STEP_SUMMARY"
+            echo "**回し直しですべて通った**: 1 回目に落ちたものは不安定なテスト（並列・負荷で落ちる）。続くようなら直す。" >> "$GITHUB_STEP_SUMMARY"
+            while read -r line; do echo "::warning::不安定（回し直しで通った）: ${line#* }"; done < failed-first.txt
+            exit 0
+          fi
+          {
+            echo
+            echo "**回し直しでも落ちたテスト**:"
+            echo
+            grep -E '^(FAILED|ERROR) ' second.log | sed -E 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: ログを残す
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pytest-log
+          path: |
+            first.log
+            second.log
+          if-no-files-found: ignore
+          retention-days: 14
