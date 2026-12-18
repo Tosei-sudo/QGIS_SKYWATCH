@@ -106,8 +106,10 @@ class FixPointTool(QgsMapTool):
         super().deactivate()
 
     def close(self) -> None:
+        # Only while the line is on the map: the plugin's stop closes the tool twice (LayerFix.close, then its deleteLater),
+        # and a second removeItem has Qt warn each time (#547).
         scene = self.canvas().scene()
-        if scene is not None and not sip.isdeleted(self._line):
+        if scene is not None and not sip.isdeleted(self._line) and self._line.scene() is scene:
             scene.removeItem(self._line)
 
 

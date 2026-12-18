@@ -547,3 +547,26 @@ def test_opening_the_panel_puts_a_kept_correction_on_not_the_default(plugin, fil
     assert wait_for(lambda: geo_fix_io.is_fixed(layer))
     assert geo_fix_io.fix_of(layer).points == kept.points and not geo_fix_io.fix_of(layer).terrain and not tool.dirty
     tool.set_active(False)
+
+
+def test_stopping_the_plugin_leaves_no_qt_warning(files, tmp_path, monkeypatch):
+    """#547: the plugin's stop closed the tool twice (LayerFix.close, then its deleteLater) and Qt warned of the line each time."""
+    from qgis.PyQt.QtCore import qInstallMessageHandler
+
+    monkeypatch.setattr(geo_fix_keeper, "local_path", lambda: str(tmp_path / "image_corrections.json"))
+    QgsSettings().remove("mikage")
+    iface = FakeIface()
+    p = small_plugin(iface, Enhance)
+    p.initGui()
+    for dock in p.docks.values():
+        dock.hide()
+    p.geo_fix.set_active(True)
+    p.geo_fix.set_active(False)
+    said = []
+    before = qInstallMessageHandler(lambda kind, context, text: said.append(text))
+    try:
+        p.unload()
+    finally:
+        qInstallMessageHandler(before)
+    assert [t for t in said if "QGraphicsScene" in t] == []
+    QgsSettings().remove("mikage")
