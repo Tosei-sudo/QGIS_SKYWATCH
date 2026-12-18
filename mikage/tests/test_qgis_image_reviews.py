@@ -15,6 +15,8 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.core import QgsGeometry  # noqa: E402
+from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtTest import QSignalSpy, QTest  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
 from mikage.core.image_reviews import BAD, GOOD, PART, WHOLE, ImageReview  # noqa: E402
@@ -130,7 +132,10 @@ def test_saved_one_row_per_named_area_and_written_over(plugin):
 
 
 def _choose(dialog, i, column, text):
-    """As the person chooses in a row's pull-down (the window's own settings do not send `activated`)."""
+    """The person's input: one rating button click, or the 可視率 pull-down's activation."""
+    if column == 1:
+        QTest.mouseClick(dialog.table.cellWidget(i, column).buttons[text], Qt.MouseButton.LeftButton)
+        return
     combo = dialog.table.cellWidget(i, column)
     k = combo.findText(text)
     assert k >= 0, text
@@ -162,15 +167,99 @@ def test_the_rating_and_the_visible_follow_each_other_as_chosen(plugin):
     assert dialog.rating_of(i) == BAD
     _choose(dialog, i, 2, "—")  # — keeps the rating
     assert dialog.rating_of(i) == BAD and dialog.visible_of(i) is None
-    # The colour follows the rating set by the 可視率.
+    # The checked button follows the rating set by the 可視率.
     _choose(dialog, i, 2, "100%")
-    assert "#2e7d32" in dialog.table.cellWidget(i, 1).styleSheet()
+    assert dialog.table.cellWidget(i, 1).buttons[GOOD].isChecked()
     # Only as chosen: the window's own setting (rows saved, first ratings) leaves the other alone.
     j = dialog.row_of("横須賀港")
     dialog.set_rating(j, GOOD)
     assert dialog.visible_of(j) is None
     dialog.set_visible(j, 30)
     assert dialog.rating_of(j) == GOOD
+    dialog.reject()
+
+
+@pytest.mark.parametrize("look", ("standard", "smart"))
+def test_rating_buttons_choose_switch_clear_with_one_click_and_keep_the_row_height(plugin, monkeypatch, look):
+    from qgis.PyQt.QtWidgets import QApplication
+    from mikage.ui import theme
+
+    monkeypatch.setattr(theme, "look", lambda: look)
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    _bar, dialog = _open(dock)
+    assert dialog.table.horizontalHeaderItem(1).text() == "判読可否"
+    row = dialog.row_of("東京湾")
+    buttons = dialog.table.cellWidget(row, 1)
+    other = dialog.row_of("横須賀港")
+    height = dialog.table.rowHeight(row)
+    QApplication.processEvents()
+    assert height == dialog.table.verticalHeader().defaultSectionSize()
+    assert [b.text() for b in buttons.buttons.values()] == ["○", "△", "×"]
+    assert [b.toolTip() for b in buttons.buttons.values()] == [GOOD, PART, BAD]
+    assert [b.accessibleName() for b in buttons.buttons.values()] == [GOOD, PART, BAD]
+    assert len({b.font().toString() for b in buttons.buttons.values()}) == 1
+    for button in buttons.buttons.values():
+        assert button.width() == button.height() == height - 1
+        assert button.geometry().right() < buttons.width()
+    assert not any(b.isChecked() for b in buttons.buttons.values())
+    chosen = QSignalSpy(buttons.chosen)
+    for value in (GOOD, PART, BAD):
+        before = len(chosen)
+        _choose(dialog, row, 1, value)
+        assert len(chosen) == before + 1 and chosen[-1] == [value]
+        assert dialog.rating_of(row) == value
+        assert [v for v, b in buttons.buttons.items() if b.isChecked()] == [value]
+        assert dialog.rating_of(other) == ""
+        assert dialog.table.rowHeight(row) == height
+    _choose(dialog, row, 1, BAD)
+    assert chosen[-1] == [""] and dialog.rating_of(row) == ""
+    assert not any(b.isChecked() for b in buttons.buttons.values())
+    # The squares follow a resized row, without changing the row themselves.
+    dialog.table.setRowHeight(row, height + 8)
+    QApplication.processEvents()
+    assert all(b.width() == b.height() == height + 7 for b in buttons.buttons.values())
+    assert dialog.table.columnWidth(1) >= buttons.width()
+    dialog.reject()
+
+
+def test_rating_buttons_clear_keeps_the_visible_and_saved_rows_are_deleted_only_on_save(plugin):
+    p, iface, dock, tmp_path = plugin
+    fake, reviews = _setup(p, tmp_path)
+    bar, dialog = _open(dock)
+    row = dialog.row_of("東京湾")
+    _choose(dialog, row, 2, "50%")
+    _choose(dialog, row, 1, PART)  # The current button again: empty, but 可視率 still 50%.
+    assert dialog.rating_of(row) == "" and dialog.visible_of(row) == 50
+    assert dialog.wanted() == ([], []) and not reviews.rows
+    _choose(dialog, row, 1, BAD)
+    dialog.save()
+    assert wait_for(lambda: bar.dialog is None)
+    assert len(reviews.rows) == 1 and reviews.rows[0]["attributes"]["RATING"] == BAD
+    _bar, again = _open(dock)
+    row = again.row_of("東京湾")
+    assert again.table.cellWidget(row, 1).buttons[BAD].isChecked()
+    _choose(again, row, 1, BAD)
+    assert again.wanted()[1] and len(reviews.rows) == 1
+    again.reject()  # Closing without saving the clear leaves the saved row.
+    _bar, last = _open(dock)
+    assert last.rating_of(last.row_of("東京湾")) == BAD
+    _choose(last, last.row_of("東京湾"), 1, BAD)
+    last.save()
+    assert wait_for(lambda: bar.dialog is None) and not reviews.rows
+
+
+def test_rating_buttons_support_keyboard_selection_and_clear(plugin):
+    p, iface, dock, tmp_path = plugin
+    _setup(p, tmp_path)
+    _bar, dialog = _open(dock)
+    row = dialog.row_of("東京湾")
+    button = dialog.table.cellWidget(row, 1).buttons[GOOD]
+    button.setFocus()
+    QTest.keyClick(button, Qt.Key.Key_Space)
+    assert dialog.rating_of(row) == GOOD and dialog.visible_of(row) == 100
+    QTest.keyClick(button, Qt.Key.Key_Space)
+    assert dialog.rating_of(row) == "" and dialog.visible_of(row) == 100
     dialog.reject()
 
 

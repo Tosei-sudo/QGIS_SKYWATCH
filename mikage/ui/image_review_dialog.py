@@ -3,14 +3,14 @@
 first row is the whole image (画像全体: the sea far from any named place
 too), then the named areas the image shows (the named area layer, cut by
 the footprint): those the image's records are in first, then the smaller
-first; a search box narrows a long list. Each row: the rating (empty ·
-可 · 一部 · 不可), the 可視率 (the share seen, in 10% steps from a
+first; a search box narrows a long list. Each row: 判読可否 (○ 可 · △ 一部 · × 不可;
+one click to choose, the same button again to clear), the 可視率 (the share seen, in 10% steps from a
 pull-down: — · 100% … 0%), the reasons (不可の理由's words) and a note. The row chosen is lit on the map. 「保存」 puts the window away at once
 and saves behind (a slow server, tsudo 2026-11-28): it comes back as it was
 when the save does not go.
 
 The rating and the 可視率 follow each other as the person chooses them
-(tsudo 2026-12-18, only when input: the pull-downs' `activated`, never what
+(tsudo 2026-12-18, only when input: the rating's `chosen` and 可視率's `activated`, never what
 the window shows on opening): 可 → 100%, 不可 → 0%, 一部 → —; 100% → 可,
 10–90% → 一部, 0% → 不可; the other kept when it goes with the one chosen
 (core/image_reviews.py fits).
@@ -30,7 +30,7 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton,
-    QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+    QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import theme
@@ -38,7 +38,7 @@ from ..core import edit_stamp
 from ..core.esri import EsriError
 from ..core.named_areas import settings_for
 from ..core.image_reviews import (
-    COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_for, save_reviews, visible_for,
+    RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_for, save_reviews, visible_for,
     visible_step,
 )
 from ..core import time_display
@@ -50,8 +50,69 @@ from .fit import fit_text
 from .list_views import MenuToolButton
 
 #: The columns.
-COLUMNS = ("地名", "評価", "可視率", "理由", "メモ", "前回")
+COLUMNS = ("地名", "判読可否", "可視率", "理由", "メモ", "前回")
 NAME, RATING, VISIBLE, REASONS, NOTE, LAST = range(len(COLUMNS))
+
+
+class _RatingButtons(QWidget):
+    """One rating, or none: choosing twice clears it; setting a saved value is not input."""
+
+    chosen = pyqtSignal(str)
+
+    def __init__(self, rating: str, side: int, drafted: bool = False):
+        super().__init__()
+        self.rating = rating if rating in RATINGS else ""
+        self.drafted = drafted
+        self.buttons: dict[str, QToolButton] = {}
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        # Local input colours only; the catalog and saved values keep their existing meanings.
+        for value, symbol, colour in zip(RATINGS, ("○", "△", "×"), ("#1565c0", "#e6a000", "#c62828")):
+            button = QToolButton()
+            button.setText(symbol)
+            button.setToolTip(self.tr(value))
+            button.setAccessibleName(self.tr(value))
+            button.setCheckable(True)
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            theme.tint(button, f"QToolButton {{ color: {colour}; background-color: palette(button);"
+                       " border: 1px outset palette(light); border-radius: 3px; padding: 0px; }"
+                       " QToolButton:checked, QToolButton:pressed { background-color: palette(midlight);"
+                       " border: 2px inset palette(dark); border-top-color: palette(shadow);"
+                       " border-left-color: palette(shadow); border-bottom-color: palette(light);"
+                       " border-right-color: palette(light); }"
+                       " QToolButton:focus { border-bottom-color: palette(highlight); }"
+                       " QToolButton:disabled { color: palette(mid); }")
+            button.clicked.connect(lambda _on=False, v=value: self._choose(v))
+            layout.addWidget(button)
+            self.buttons[value] = button
+        self.set_side(side)
+        self._render()
+
+    def set_side(self, side: int) -> None:
+        """Fit squares inside the existing row, without increasing its height."""
+        side = max(1, side)
+        for button in self.buttons.values():
+            button.setFixedSize(side, side)
+        self.setFixedSize(3 * side + 2 * self.layout().spacing(), side)
+
+    def set_rating(self, rating: str) -> None:
+        rating = rating if rating in RATINGS else ""
+        if self.rating != rating:
+            self.rating, self.drafted = rating, False
+            self._render()
+
+    def _choose(self, rating: str) -> None:
+        self.set_rating("" if self.rating == rating else rating)
+        self.chosen.emit(self.rating)
+
+    def _render(self) -> None:
+        self.setToolTip(self.tr("不可範囲からの案（保存するまでは案）") if self.drafted else "")
+        for value, button in self.buttons.items():
+            button.setChecked(value == self.rating)
+            font = QFont(self.font())
+            font.setItalic(self.drafted)
+            button.setFont(font)
 
 
 class _Row:
@@ -107,6 +168,7 @@ class ImageReviewDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.verticalHeader().hide()
+        self.table.verticalHeader().sectionResized.connect(self._size_rating_buttons)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(NAME, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(NOTE, QHeaderView.ResizeMode.Stretch)
@@ -216,15 +278,8 @@ class ImageReviewDialog(QDialog):
         if row.area_id:
             name.setToolTip(plain_tip(self.tr("管理番号 {i}").format(i=row.area_id)))
         self.table.setItem(i, NAME, name)
-        combo = QComboBox()
-        combo.addItem("")
-        combo.addItems([self.tr(r) for r in RATINGS])
-        combo.setCurrentIndex(RATINGS.index(rating) + 1 if rating in RATINGS else 0)
-        if drafted:
-            combo.setToolTip(self.tr("不可範囲からの案（保存するまでは案）"))
-        combo.currentIndexChanged.connect(lambda _i, c=combo: self._colour(c))
-        self._colour(combo, drafted)
-        self.table.setCellWidget(i, RATING, combo)
+        buttons = _RatingButtons(rating, self.table.rowHeight(i) - 1, drafted)
+        self.table.setCellWidget(i, RATING, buttons)
         seen = QComboBox()
         seen.addItem("—", None)
         for step in VISIBLE_STEPS:
@@ -240,8 +295,8 @@ class ImageReviewDialog(QDialog):
         seen.setToolTip(tip)
         self.table.setCellWidget(i, VISIBLE, seen)
         # Chosen by the person (not set by the window): the other follows (tsudo 2026-12-18 「あくまで入力のときね」).
-        combo.activated.connect(lambda _i, r=combo, v=seen: self._show_visible(v, visible_for(r.currentText(), v.currentData())))
-        seen.activated.connect(lambda _i, r=combo, v=seen: self._show_rating(r, rating_for(v.currentData(), r.currentText())))
+        buttons.chosen.connect(lambda value, v=seen: self._show_visible(v, visible_for(value, v.currentData())))
+        seen.activated.connect(lambda _i, r=buttons, v=seen: r.set_rating(rating_for(v.currentData(), r.rating)))
         pick = MenuToolButton()
         pick.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(pick)
@@ -261,12 +316,11 @@ class ImageReviewDialog(QDialog):
         self.table.setItem(i, LAST, last)
         return drafted
 
-    @staticmethod
-    def _colour(combo: QComboBox, drafted: bool = False) -> None:
-        """The rating's colour (a first rating from the 不可範囲 in italics until changed or saved)."""
-        text = combo.currentText()
-        style = ("font-style: italic;" if drafted else "") + (f"color: {COLORS[text]};" if text in COLORS else "")
-        theme.tint(combo, f"QComboBox {{ {style} }}" if style else "")
+    def _size_rating_buttons(self, i: int, _old: int, height: int) -> None:
+        buttons = self.table.cellWidget(i, RATING)
+        if buttons is not None:
+            buttons.set_side(height - 1)
+            self.table.resizeColumnToContents(RATING)
 
     @staticmethod
     def _reasons_text(button: QToolButton, menu: QMenu) -> None:
@@ -276,11 +330,11 @@ class ImageReviewDialog(QDialog):
     # ---- looking -----------------------------------------------------------------------------------
 
     def rating_of(self, i: int) -> str:
-        combo = self.table.cellWidget(i, RATING)
-        return combo.currentText() if combo is not None else ""
+        buttons = self.table.cellWidget(i, RATING)
+        return buttons.rating if buttons is not None else ""
 
     def set_rating(self, i: int, rating: str) -> None:
-        self._show_rating(self.table.cellWidget(i, RATING), rating)
+        self.table.cellWidget(i, RATING).set_rating(rating)
 
     def visible_of(self, i: int) -> Optional[int]:
         """The row's 可視率 (%), None for —."""
@@ -289,10 +343,6 @@ class ImageReviewDialog(QDialog):
 
     def set_visible(self, i: int, visible: Optional[float]) -> None:
         self._show_visible(self.table.cellWidget(i, VISIBLE), visible)
-
-    @staticmethod
-    def _show_rating(combo: QComboBox, rating: str) -> None:
-        combo.setCurrentIndex(RATINGS.index(rating) + 1 if rating in RATINGS else 0)
 
     @staticmethod
     def _show_visible(combo: QComboBox, visible: Optional[float]) -> None:
