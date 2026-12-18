@@ -2,7 +2,9 @@ name: テスト
 
 # PR（フォークからの PR も）と main への push で、プラグインのテストを本物の QGIS で回す。
 # 環境は Claude が手元で回している環境と同じ: Ubuntu 24.04 の apt の QGIS 3.34 + requirements-test.txt。
-# 結果は PR のチェックと、この実行の「Summary」に出る（マージは止めない。必須にするかはリポジトリの設定で決める）。
+# テストは 2 つに分けて同時に回す（集めたテストを 1 件ずつ交互に分ける）。待ち時間は約 4 分半。
+# 結果は PR のチェックと、この実行の「Summary」に出る。「テスト（まとめ）」が 2 つとも通ったかを 1 つのチェックで出す
+# （マージは止めない。必須にするなら、リポジトリの設定で「テスト（まとめ）」を必須のチェックにする）。
 on:
   pull_request:
   push:
@@ -25,12 +27,19 @@ concurrency:
 
 jobs:
   pytest:
-    name: pytest（QGIS 3.34・Ubuntu 24.04）
+    name: テスト ${{ matrix.shard }}/2（QGIS 3.34・Ubuntu 24.04）
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      # 片方が落ちても、もう片方は最後まで回す（落ちたテストをすべて出す）
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHON: /usr/bin/python3.12
+      SHARD: ${{ matrix.shard }}
+      SHARDS: 2
     steps:
       - uses: actions/checkout@v6
         with:
@@ -112,14 +121,26 @@ jobs:
           set +e
           args="-p no:nose -ra"
           if [ "$FULL" = "1" ]; then args="$args --full"; fi
+
+          # すべてのテストを集め、1 件ずつ交互に分けて、この組（SHARD 番目）の分だけ回す
+          $PYTHON -m pytest $args --collect-only -q > collected.log 2>&1
+          rc=$?
+          if [ "$rc" != "0" ]; then
+            cat collected.log
+            echo "## テストの結果（$SHARD/$SHARDS）" >> "$GITHUB_STEP_SUMMARY"
+            echo "テストを集める段で止まった（終了コード $rc）。ログを見てください。" >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          grep -E '^mikage/tests/[^ ]*\.py::' collected.log > all-ids.txt
+          awk -v n="$SHARDS" -v k="$SHARD" 'NR % n == k % n' all-ids.txt > ids.txt
           {
-            echo "## テストの結果"
+            echo "## テストの結果（$SHARD/$SHARDS）"
             echo
-            echo "$WHY: \`pytest -n auto $args\`"
+            echo "$WHY: \`pytest -n auto $args\`、全 $(wc -l < all-ids.txt) 件のうちこの組の $(wc -l < ids.txt) 件"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-          $PYTHON -m pytest -n auto $args 2>&1 | tee first.log
+          $PYTHON -m pytest -n auto $args @ids.txt 2>&1 | tee first.log
           rc=${PIPESTATUS[0]}
           tally=$(grep -E '^=+ .*(passed|failed|error).* in [0-9.]+s' first.log | tail -1 | sed -E 's/^=+ //; s/ =+$//')
           echo "1 回目: ${tally:-（集計の行なし）}（終了コード $rc）" >> "$GITHUB_STEP_SUMMARY"
@@ -134,7 +155,7 @@ jobs:
           fi
 
           # 負荷でたまに落ちる既知のテストがあるので、落ちたものだけ 1 回、並列なしで回し直す
-          grep -E '^(FAILED|ERROR) ' first.log | sed -E 's/ - .*//' > failed-first.txt
+          grep -E '^(FAILED|ERROR) mikage/' first.log | sed -E 's/ - .*//' > failed-first.txt
           {
             echo
             echo "<details><summary>1 回目に落ちたテスト（$(wc -l < failed-first.txt) 件）</summary>"
@@ -161,7 +182,7 @@ jobs:
             echo
             echo "**回し直しでも落ちたテスト**:"
             echo
-            grep -E '^(FAILED|ERROR) ' second.log | sed -E 's/^/- /'
+            grep -E '^(FAILED|ERROR) mikage/' second.log | sed -E 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
@@ -169,9 +190,24 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@v6
         with:
-          name: pytest-log
+          name: pytest-log-${{ matrix.shard }}
           path: |
             first.log
             second.log
           if-no-files-found: ignore
           retention-days: 14
+
+  # 2 つの組がどちらも通ったか（必須のチェックにするときはこれを選ぶ。組の数を変えても名前は変わらない）
+  result:
+    name: テスト（まとめ）
+    needs: pytest
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 2 つの組の結果
+        env:
+          RESULT: ${{ needs.pytest.result }}
+        run: |
+          echo "テストの組の結果: $RESULT"
+          test "$RESULT" = "success"
