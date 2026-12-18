@@ -1716,6 +1716,63 @@ def test_several_rows_chosen_carry_or_lose_just_those(plugin):
     assert not dock.carry_all_button.isVisibleTo(dock)
 
 
+def test_a_thing_of_an_image_after_is_not_there_yet(plugin):
+    """
+    不在 (tsudo 2026-12-18: 「すでに記録がある画像の前の画像にも今、消失オプションが出ると思うんだけど、これ直感的には
+    消失じゃなくて不在？」, card 「場面で言い分ける」): a thing recorded only on a later image is 「不在」 on an earlier one
+    (its row, the form, 「すべて」; mixed with things of the image before: 「すべて消失・不在」), and its record says so in
+    the list, on the map and in its flow. An image before a 不在 does not offer it; one between it and day 3 still would.
+    """
+    p, iface, dock, layers, _ = plugin
+    book = dock.book
+    dock.set_active(True)
+
+    def record(name: str, lon: float) -> None:
+        dock.map_clicked(lon, 35.60, None)
+        dock.object_input.setText(name)
+        dock.kind_input.setText("船舶")
+        dock.submit()
+
+    record("A", 139.70)
+    dock.step(2)
+    record("B", 139.72)
+    record("C", 139.74)
+    dock.step(-1)
+    assert book.current.name == "d2.tif"
+
+    def row_buttons() -> dict:
+        found = dock.table.findChild(RowButtons)
+        return {dock.table.item(r, 0).text(): [b.text for b in found.of(r)] for r, key in enumerate(dock._row_keys) if key.startswith("c:")}
+
+    assert row_buttons() == {"A": ["継続", "消失"], "B": ["継続", "不在"], "C": ["継続", "不在"]}
+    assert dock.absent_all_button.text() == "すべて消失・不在" and "不在（後の画像だけの対象物）" in dock.absent_all_button.toolTip()
+    # The form: 「不在」 for B, 「消失」 for A.
+    sources = {c.source.object_name: c.source for c in book.carried()}
+    dock.open_form(sources["A"].lon, sources["A"].lat, source=sources["A"])
+    assert dock.absent_button.text() == "消失"
+    dock.close_form()
+    dock.open_form(sources["B"].lon, sources["B"].lat, source=sources["B"])
+    assert (dock.absent_button.text(), dock.absent_button.toolTip()) == ("不在", "この画像での不在（まだ来ていない）を記録")
+    dock.submit(False)
+    assert dock.status.text() == "B（不在）を記録"
+    gone_b = next(o for o in book.here() if o.object_name == "B")
+    row = dock._row_keys.index(f"o:{gone_b.id}")
+    assert dock.table.item(row, 2).text() == "不在"
+    assert any(m.label == "B（不在）" for m in dock._base_scene().marks)
+    # Its flow: 不在 then seen.
+    dock.toggle_flow(gone_b.object_id)
+    assert [dock.steps_table.item(r, 1).text() for r in range(dock.steps_table.rowCount())] == ["不在", "—"]
+    dock.toggle_flow(gone_b.object_id)
+    # Day 1: A is recorded there; B was not there yet on day 2, so not offered; C only: 「すべて不在」.
+    dock.step(-1)
+    assert [c.source.object_name for c in book.carried()] == ["C"] and dock.absent_all_button.text() == "すべて不在"
+    dock.absent_all()
+    assert dock.status.text() == "1 の対象物を不在として記録"
+    # Day 2 again: C is offered still (between its 不在 and day 3), its row 「不在」.
+    dock.step(1)
+    assert row_buttons() == {"A": ["継続", "消失"], "C": ["継続", "不在"]}
+
+
 def test_the_list_keeps_to_the_maps_view(plugin):
     """
     「一覧は地図の表示範囲の記録だけ」 (tsudo 2026-12-15, on unless turned off in 管理 ▸ 設定): the list shows what the

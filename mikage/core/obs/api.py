@@ -61,13 +61,14 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         settings_for,
     )
     from .flows import (
-        CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, Measure, now_ms, outline_of, side_points, two_point,
+        absent_word_of, CarryOver, carried_places, ends_of, flow_of, flows, heading_text, MatchCandidate, Measure, not_yet_ids, now_ms, outline_of,
+        side_points, two_point,
     )
     from .geo import bearing, get_distance, km_text
     from .glossary import Glossary, load_glossary, NO_GLOSSARY, Suggestion, Variant
     from .image_time import image_time
     from .mine import is_mine, my_names
-    from .model import quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
+    from .model import absent_word, GONE, NOT_YET, quantity_mark, quantity_of, read_quantity, state_text, UNSEEN, unseen_label
     from ..listed_image import ListedImage
     from .offline_stores import OfflineAreaStore, OfflineObservationStore, upload_drafts
     from .org_scope import classes_up, OrgScope, org_scope, orgs_with_classes
@@ -628,7 +629,7 @@ __all__ = [
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
-    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
+    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GONE", "NOT_YET", "not_yet_ids", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",

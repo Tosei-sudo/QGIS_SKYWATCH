@@ -28,11 +28,11 @@ from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
 from .flows import (
-    CarryOver, ImageRef, MatchCandidate, ObjectFlow, carried_from, carried_into, carried_places, carry_overs, flow_of, flows, living,
-    match_candidates, now_ms,
+    CarryOver, ImageRef, MatchCandidate, ObjectFlow, absent_word_of, carried_from, carried_into, carried_places, carry_overs, flow_of, flows,
+    living, match_candidates, not_yet_ids, now_ms, time_key,
 )
 from .model import (
-    NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, new_object_id, new_observation_id,
+    NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, absent_word, new_object_id, new_observation_id,
     parse_listed_images, kept_quantity, read_quantity, recorded_images, state_text, unseen_label,
 )
 from ..listed_image import ListedImage
@@ -698,6 +698,25 @@ class ObservationBook(ReviewFlowPart):
 
     def living(self) -> list[Observation]:
         return living(self.records)
+
+    def not_yet_ids(self) -> set[str]:
+        """The ids of the 不在 records read (flows.not_yet_ids: not there yet, before the thing was first seen; not 消失)."""
+        return not_yet_ids(self.records)
+
+    def absent_word(self, object_id: str, at: Optional[int], leaving: str = "") -> str:
+        """
+        What a record of a thing as not there at a time (an image's) is called: 「不在」 before the thing was first seen
+        (by its records but `leaving`'s, the one being changed; never seen: 不在 too, as not_yet_ids), else 「消失」
+        (tsudo 2026-12-18). 「消失」 without a time.
+        """
+        if at is None:
+            return absent_word(False)
+        seen = [time_key(o) for o in living(self.records) if o.object_id == object_id and o.id != leaving and o.present]
+        return absent_word(not seen or at < min(seen))
+
+    def _said_absent(self, record: Observation) -> str:
+        """「消失」 or 「不在」 for a record saved as not there (as the list will show it)."""
+        return state_text(record, self.absent_word(record.object_id, time_key(record), record.id) == absent_word(True))
 
     def flow(self, object_id: str) -> Optional[ObjectFlow]:
         rows = [o for o in living(self.records) if o.object_id == object_id]
@@ -1473,7 +1492,7 @@ class ObservationBook(ReviewFlowPart):
             # The same record as the first try: one the server took meanwhile is updated, not added twice (#73).
             record = replace(record, id=kept.record.id, created_at=kept.record.created_at)
         self.last = FormValues(kind=record.kind, activity=record.activity if present else self.last.activity, confidence=record.confidence)
-        what = (f"（{record.activity}）" if record.activity else "") if present else f"（{state_text(record)}）"
+        what = (f"（{record.activity}）" if record.activity else "") if present else f"（{self._said_absent(record)}）"
         saved = self._save_records([record], f"{record.object_name}{what}を{'更新' if editing else '記録'}", by_hand=editing is not None)
         if saved:
             if kept is not None:
@@ -1535,7 +1554,7 @@ class ObservationBook(ReviewFlowPart):
                 self._made.discard(record.id)
             record = replace(record, id=kept.record.id, created_at=kept.record.created_at)
         self.last = FormValues(kind=record.kind, activity=record.activity if present else self.last.activity, confidence=record.confidence)
-        what = (f"（{record.activity}）" if record.activity else "") if present else f"（{state_text(record)}）"
+        what = (f"（{record.activity}）" if record.activity else "") if present else f"（{self._said_absent(record)}）"
         d = Draft(record, {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, present, editing.id if editing else "",
                   editing.updated_at if editing else None, source.id if source else "", now_ms(), "送信中")
         held = self._hold(record, d, kept.id if kept else "", (lon, lat, editing, source, values),
@@ -1553,7 +1572,7 @@ class ObservationBook(ReviewFlowPart):
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), present=present, **({} if present else {"activity": ""}))])[0]
         d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, present, "", None,
                   c.source.id, now_ms(), "送信中")
-        return self._hold(record, d, "", None, f"{record.object_name} を{'継続' if present else '消失'}として記録")
+        return self._hold(record, d, "", None, f"{record.object_name} を{'継続' if present else absent_word_of([c])}として記録")
 
     def hold_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, area: Optional[ObsArea] = None) -> list[Held]:
         """
@@ -2267,7 +2286,7 @@ class ObservationBook(ReviewFlowPart):
             present = False
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), **{"present": present, **({} if present else {"activity": ""}),
                                                                                 "unseen": unseen, **changes})])[0]
-        what = unseen_label(unseen) if unseen else "継続" if present else "消失"
+        what = unseen_label(unseen) if unseen else "継続" if present else absent_word_of([c])
         saved = self._save_records([record], f"{record.object_name} を{what}として記録")
         return saved[0] if saved else None
 
@@ -2290,9 +2309,8 @@ class ObservationBook(ReviewFlowPart):
 
     def absent_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
         """
-        Records every carried-over thing as gone in this image (but those in a 不可範囲: what could
-        not be seen is not 消失); with `only`, just the ones it
-        keeps (those the list shows).
+        Records every carried-over thing as gone (or not there yet: 不在, a thing of an image after) in this image (but
+        those in a 不可範囲: what could not be seen is not 消失); with `only`, just the ones it keeps (those the list shows).
         """
         image = self.current
         self.find_gaps()
@@ -2304,7 +2322,8 @@ class ObservationBook(ReviewFlowPart):
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
         note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
-        return self._save_records(made, f"{len(made)} の対象物を消失として記録{note}") or []
+        # 「不在」 for the things of images after only (not come yet), 「消失・不在」 for both (tsudo 2026-12-18).
+        return self._save_records(made, f"{len(made)} の対象物を{absent_word_of(rows)}として記録{note}") or []
 
     def mark_unseen(self, only: Optional[Callable[[CarryOver], bool]] = None, quiet: bool = False) -> list[Observation]:
         """

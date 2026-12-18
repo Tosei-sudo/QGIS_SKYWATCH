@@ -179,6 +179,26 @@ def test_records_every_thing_carried_over_as_gone(book):
     assert book.carried() == [] and book.absent_all() == []
 
 
+def test_a_thing_of_an_image_after_is_not_there_yet_not_gone(book):
+    """
+    不在 (tsudo 2026-12-18, 「場面で言い分ける」): things recorded on day 3 only, marked not there on day 1, are 不在
+    (not come yet), by the form, their row and 「すべて」 alike; after day 3 it would be 消失.
+    """
+    book.step(1)
+    a, b, c = (book.submit(139.70 + i / 100, 35.60, FormValues(object=n, kind="船舶")) for i, n in enumerate("ABC"))
+    book.step(-1)
+    assert book.current.id == "d1" and {x.side for x in book.carried()} == {"after"}
+    assert book.absent_word(a.object_id, day(1)) == "不在" and book.absent_word(a.object_id, day(4)) == "消失"
+    # Changing its only sighting: then never seen (不在 too, as not_yet_ids); no time: 消失.
+    assert book.absent_word(a.object_id, day(3), a.id) == "不在" and book.absent_word(a.object_id, None) == "消失"
+    book.submit(139.70, 35.60, FormValues(object="A", kind="船舶"), present=False, source=a)
+    assert book.status == "A（不在）を記録"
+    book.carry(b.object_id, False)
+    assert book.status == "B を不在として記録"
+    assert [o.object_id for o in book.absent_all()] == [c.object_id] and book.status == "1 の対象物を不在として記録"
+    assert book.not_yet_ids() == {o.id for o in book.here()} and len(book.here()) == 3
+
+
 def test_offers_the_same_thing_and_names_it_by_a_known_name(book):
     a = book.submit(139.7, 35.6, FormValues(object="タンカーA", kind="船舶 > タンカー", length="180", heading="90"))
     book.step(1)

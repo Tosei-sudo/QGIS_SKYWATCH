@@ -13,7 +13,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .candidates import open_candidates
 from .geo import bearing, get_distance, js_round, offset, to_fixed
-from .model import MATCH_METRES, Observation, new_observation_id, quantity_of
+from .model import GONE, MATCH_METRES, NOT_YET, Observation, new_observation_id, quantity_of
 from .taxonomy import kind_of, path_of, within
 
 #: Farther than this (m) between two records counts as having moved.
@@ -32,6 +32,29 @@ def _by_time(o: Observation) -> tuple[int, int]:
 def living(records: Iterable[Observation]) -> list[Observation]:
     """The records that count (not deleted)."""
     return [o for o in records if o.deleted_at is None]
+
+
+def _first_seen(records: Iterable[Observation]) -> dict[str, int]:
+    """{a thing: when it was first seen (time_key of its earliest living record that says it was there)}."""
+    out: dict[str, int] = {}
+    for o in living(records):
+        if o.present and not o.unseen:
+            t = time_key(o)
+            if t < out.get(o.object_id, t + 1):
+                out[o.object_id] = t
+    return out
+
+
+def not_yet_ids(records: Iterable[Observation]) -> set[str]:
+    """
+    The ids of the 不在 records (model.NOT_YET): living records saying a thing
+    was not there (not 不可) on an image before the first one it was seen in
+    — not come yet, where 消失 says it went (tsudo 2026-12-18). A thing never
+    seen in the records given: its are 不在 too. Kept as 消失 is (PRESENT 0).
+    """
+    rows = living(records)
+    first = _first_seen(rows)
+    return {o.id for o in rows if not o.present and not o.unseen and (o.object_id not in first or time_key(o) < first[o.object_id])}
 
 
 def _distance(a: Observation, b: Observation) -> float:
@@ -53,6 +76,8 @@ class FlowStep:
     unseen: str = ""
     #: 数量 in these images (a change starts a new step; 1 for one thing, 0 for 消失 and 不可).
     quantity: int = 1
+    #: Not there yet (不在: before the thing was first seen), not gone (消失); only when `present` is False and not 不可.
+    not_yet: bool = False
 
 
 @dataclass
@@ -76,6 +101,8 @@ class ObjectFlow:
     unseen: str = ""
     #: 数量 of its latest record that looked (1 for one thing, 0 when it was gone then).
     quantity: int = 1
+    #: Its latest record that looked says 不在 (never seen in the records: not come yet), not 消失.
+    not_yet: bool = False
 
     def quantities(self) -> list[int]:
         """数量 as it went, image by image where it was seen (a change at a time: 30, 22, 31); [] when always one thing."""
@@ -91,6 +118,7 @@ def flow_of(records: Iterable[Observation]) -> ObjectFlow:
     """The flow of one thing (its living records, any order)."""
     rows = sorted(records, key=_by_time)
     last = rows[-1]
+    early = not_yet_ids(rows)
     steps: list[FlowStep] = []
     path = 0.0
     previous: Optional[Observation] = None
@@ -107,7 +135,7 @@ def flow_of(records: Iterable[Observation]) -> ObjectFlow:
             step.observations.append(o)
         else:
             steps.append(FlowStep(o.activity if o.present else "", o.present, time_key(o), time_key(o), 1, moved if steps else None, [o],
-                                  o.unseen, quantity_of(o)))
+                                  o.unseen, quantity_of(o), o.id in early))
         if o.present:
             previous = o
     # The name and kind as last written; the kind as deep as any record knows it below that (one image may tell only 「船舶」).
@@ -133,6 +161,7 @@ def flow_of(records: Iterable[Observation]) -> ObjectFlow:
         steps=steps,
         unseen=last.unseen,
         quantity=quantity_of(known) if known else 1,
+        not_yet=known is not None and known.id in early,
     )
 
 
@@ -174,7 +203,10 @@ def carry_overs(records: Iterable[Observation], image: ImageRef, inside: Optiona
     by its nearest record in time — an earlier one first, else a later one —
     unless that record says it had gone. `inside` limits them to a place
     (the image's footprint). A 不可 record says nothing of the thing: the
-    nearest record that looked at it is the one.
+    nearest record that looked at it is the one. Nor does an earlier 不在
+    (not come yet, not_yet_ids): on an image between it and the one the thing
+    was first seen in, the thing is carried from that later one (tsudo
+    2026-12-18); a later 不在 says it was not there yet at this time either.
     """
     here: set[str] = set()
     others: dict[str, list[Observation]] = {}
@@ -188,14 +220,29 @@ def carry_overs(records: Iterable[Observation], image: ImageRef, inside: Optiona
         if object_id in here:
             continue
         rows.sort(key=_by_time)
+        early = not_yet_ids(rows)
         before = rows if image.time is None else [o for o in rows if time_key(o) <= image.time]
-        pick = CarryOver(before[-1], "before") if before else CarryOver(rows[0], "after")
-        if not pick.source.present:
+        later = rows[len(before):]
+        seen_before = [o for o in before if o.id not in early]
+        pick = CarryOver(seen_before[-1], "before") if seen_before else CarryOver(later[0], "after") if later else None
+        if pick is None or not pick.source.present:
             continue
         if inside is not None and not inside(pick.source.lon, pick.source.lat):
             continue
         out.append(pick)
     return sorted(out, key=lambda c: c.source.object_name)
+
+
+def absent_word_of(carried: Iterable[CarryOver]) -> str:
+    """
+    What recording things carried over as not there is called: 「不在」 when
+    all are of images after (not come yet), 「消失」 when all were seen before,
+    「消失・不在」 when both (tsudo 2026-12-18).
+    """
+    sides = {c.side for c in carried}
+    if sides == {"after"}:
+        return NOT_YET
+    return f"{GONE}・{NOT_YET}" if "after" in sides else GONE
 
 
 def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None, **changes: Any) -> Observation:

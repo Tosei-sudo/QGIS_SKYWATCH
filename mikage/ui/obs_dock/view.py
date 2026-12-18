@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
 from ...core import time_display
 from ...core.obs.api import (
-    area_label, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
+    absent_word, absent_word_of, area_label, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
     unseen_label, kind_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
     part_changed, path_of, reviews as rv,
 )
@@ -95,7 +95,8 @@ class ViewPart:
 
     def _render_carry_buttons(self) -> None:
         """
-        「すべて継続」「すべて消失」, or with several rows chosen among which things of the images before and after,
+        「すべて継続」「すべて消失」 (「すべて不在」 for things of images after only, 「すべて消失・不在」 for both:
+        absent_word_of), or with several rows chosen among which things of the images before and after,
         「選択を継続」「選択を消失」 that record just those (tsudo 2026-12-11; one row chosen: 「すべて」 still), or with
         things out of the map's view left out of the list, 「範囲内を継続」「範囲内を消失」 (in_view.py). There
         while something they record is left: those in a 不可範囲 are left to 「不可範囲内 n 件を不可に」.
@@ -107,29 +108,33 @@ class ViewPart:
             chosen &= {c.source.object_id for c in carried}
         hidden_ids = {id(c) for c in hidden}
         rest = [c for c in carried if id(c) not in hidden_ids and (not chosen or c.source.object_id in chosen)]
+        # 「すべて不在」 when all are of images after (not come yet), 「すべて消失・不在」 when both (tsudo 2026-12-18).
+        word = tr(absent_word_of(rest))
+        as_word = (tr("この画像での消失（前の画像の対象物）・不在（後の画像だけの対象物）として一括記録") if "・" in word
+                   else tr("この画像での{w}として一括記録").format(w=word))
         if chosen:
             self.carry_label.setText(text + tr("・選択 {n} 件").format(n=len(chosen)))
             self.carry_all_button.setText(tr("選択を継続"))
             self.carry_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。不可範囲内のものは除く\n"
                                                 "選択を 1 行以下にすると「すべて継続」"))
-            self.absent_all_button.setText(tr("選択を消失"))
-            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、この画像での消失として一括記録。不可範囲内のものは除く\n"
-                                                 "選択を 1 行以下にすると「すべて消失」"))
+            self.absent_all_button.setText(tr("選択を{w}").format(w=word))
+            self.absent_all_button.setToolTip(tr("一覧で選んだ前後の画像の対象物（白抜きの印）だけを、{a}。不可範囲内のものは除く\n"
+                                                 "選択を 1 行以下にすると「すべて{w}」").format(a=as_word, w=word))
         elif self._out_of_view_carried:
             # 「一覧は地図の表示範囲の記録だけ」 (in_view.py) left some out: those in view only (tsudo 2026-12-15 「範囲内だけ」).
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("範囲内を継続"))
             self.carry_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、この画像でも継続として一括記録。"
                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
-            self.absent_all_button.setText(tr("範囲内を消失"))
-            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、この画像での消失として一括記録。"
-                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定"))
+            self.absent_all_button.setText(tr("範囲内を{w}").format(w=word))
+            self.absent_all_button.setToolTip(tr("地図の表示範囲にある前後の画像の対象物（白抜きの印）だけを、{a}。"
+                                                 "範囲外と不可範囲内のものは除く\n地図を動かすと範囲が変わる。画像全体は 管理 ▸ 設定").format(a=as_word))
         else:
             self.carry_label.setText(text)
             self.carry_all_button.setText(tr("すべて継続"))
             self.carry_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、この画像でも継続として一括記録。不可範囲内のものは除く"))
-            self.absent_all_button.setText(tr("すべて消失"))
-            self.absent_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、この画像での消失として一括記録。不可範囲内のものは除く"))
+            self.absent_all_button.setText(tr("すべて{w}").format(w=word))
+            self.absent_all_button.setToolTip(tr("前後の画像の対象物（白抜きの印）を、{a}。不可範囲内のものは除く").format(a=as_word))
         self.carry_all_button.setVisible(bool(rest))
         self.absent_all_button.setVisible(bool(rest))
 
@@ -330,6 +335,8 @@ class ViewPart:
 
         waiting = self.waiting_ids()
         sending = self.sending_ids()
+        # 「不在」 for a record before its thing was first seen (not come yet), 「消失」 after (tsudo 2026-12-18).
+        not_yet = self._once("not_yet", book.not_yet_ids)
         for o in here:
             gone = o.deleted_at is not None
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore_row(o))) if gone else \
@@ -338,7 +345,7 @@ class ViewPart:
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
             kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
-            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o)), *parts(o), measure(o), o.note,
+            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in not_yet)), *parts(o), measure(o), o.note,
                        origin_label(o.ai), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
@@ -347,8 +354,10 @@ class ViewPart:
         hidden_ids = {id(c) for c in hidden or []}
         for c in carried:
             s = c.source
+            # A thing of an image after only (not come yet): 「不在」, not 「消失」 (tsudo 2026-12-18).
+            absent = (tr("不在"), tr("この画像での不在（まだ来ていない）を記録")) if c.side == "after" else (tr("消失"), tr("この画像での消失を記録"))
             buttons = self._small((tr("継続"), tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
-                                 (tr("消失"), tr("この画像での消失を記録"), lambda s=s: self.carry(s.object_id, False)))
+                                 (*absent, lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
             self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {time_display.text(s.image_time)}）", *extra, measure(s),
                        tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "",
@@ -421,7 +430,7 @@ class ViewPart:
         flow = flow_of(rows)
         tr = self.tr
         self.flow_box.setTitle(f"{flow.name}（{flow.kind or tr('種別なし')}・{flow.object_id}）")
-        latest = (flow.activity or tr("活動の記録なし")) if flow.present else tr("消失")
+        latest = (flow.activity or tr("活動の記録なし")) if flow.present else tr(absent_word(flow.not_yet))
         if flow.unseen:
             latest += tr("（最新の画像では{u}）").format(u=unseen_label(flow.unseen))
         counts = flow.quantities()
@@ -452,7 +461,8 @@ class ViewPart:
             r = self.steps_table.rowCount()
             self.steps_table.insertRow(r)
             cells = [time_display.text(s.start) if s.start == s.end else f"{time_display.text(s.start)} 〜 {time_display.text(s.end)}",
-                     tr(unseen_label(s.unseen)) if s.unseen else ((s.activity or "—") + (f" ×{s.quantity}" if s.quantity >= 2 else "")) if s.present else tr("消失"),
+                     tr(unseen_label(s.unseen)) if s.unseen else ((s.activity or "—") + (f" ×{s.quantity}" if s.quantity >= 2 else "")) if s.present
+                     else tr(absent_word(s.not_yet)),
                      str(s.count),
                      km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
             for i, c in enumerate(cells):
