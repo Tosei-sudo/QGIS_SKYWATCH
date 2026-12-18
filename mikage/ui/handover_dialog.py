@@ -432,6 +432,12 @@ class HandoverDialog(QDialog):
                         data.records = merged(data.records, book.fetch(RecordQuery(image_ids=ids))) if ids else data.records
                 except Exception as error:  # noqa: BLE001
                     problems.append(f"分担: {error_text(error)}")
+            if book is not None:
+                # 消失・不在 (2026-12-18) of the records made in the period, by their things' whole records.
+                try:
+                    data.away = book.away_of(o for o in data.records if start <= o.created_at <= end)
+                except Exception as error:  # noqa: BLE001 (the memo goes on, the records' own order used)
+                    problems.append(f"観測記録（消失・不在）: {error_text(error)}")
             data.problems = problems
             return handover_text(data, settings)
 

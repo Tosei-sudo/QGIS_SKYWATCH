@@ -9,6 +9,7 @@ from mikage.core.obs.export import (
     select_records, settings_for,
 )
 from mikage.core.obs.model import ConfidenceLevel
+from mikage.core.obs.output import observation_layers
 from mikage.tests.test_obs import day, obs
 
 
@@ -112,8 +113,27 @@ class TestWrite:
         head, first, second = out.text.lstrip("﻿").strip().split("\r\n")
         # 数量 (2026-11-24) last: the columns before it stay where they were.
         # The AI columns (2026-11-27) after it: empty for a record a person made.
-        assert head.endswith("削除日時,地名,地名の種別,含まれる地名,ジオフェンス,数量,出どころ,AI結果のレイヤー,AI結果ID,AI確信度,AIモデル,AI検出日時,継続の判定")
-        assert first.endswith(",横須賀港,港,横須賀港・東京湾,湾内,1,,,,,,,") and second.endswith(",,,,,")  # 消失: no 数量
+        # 消失・不在 (2026-12-18) after them: empty for a thing there.
+        assert head.endswith("削除日時,地名,地名の種別,含まれる地名,ジオフェンス,数量,出どころ,AI結果のレイヤー,AI結果ID,AI確信度,AIモデル,AI検出日時,継続の判定,消失・不在")
+        assert first.endswith(",横須賀港,港,横須賀港・東京湾,湾内,1,,,,,,,,") and second.endswith(",,,,,,不在")  # never seen: 不在, no 数量
+
+    def test_tells_its_going_from_its_staying_away(self):
+        # 2026-12-18 (card 「画面と出力で不在に」): the first record of a thing not there after it was seen is its 消失, the
+        # others 不在; worked out from the things' whole records when given (the export dialog: book.away_of).
+        rs = [obs(id="s1", object_id="S", image_time=day(1)), obs(id="s2", object_id="S", image_time=day(2), present=False, activity=""),
+              obs(id="s3", object_id="S", image_time=day(3), present=False, activity=""),
+              obs(id="u4", object_id="S", image_time=day(4), present=False, activity="", unseen="雲")]
+        s, problems = settings({"formats": [{"name": "消失", "columns": ["id", {"key": "W", "source": "absence"}]}]})
+        assert problems == []
+        out = render(items_of(rs), ExportContext(s.formats[0], ExportFilter(), day(20)))
+        assert out.text.split("\r\n")[:5] == ["id,W", "s1,", "s2,消失", "s3,不在", "u4,"]
+        # A period's records alone: the ids worked out from all the things' records are the ones used.
+        assert [it.away for it in items_of(rs[2:3], away={"s3"})] == [True] and [it.away for it in items_of(rs[1:2], away=set())] == [False]
+        value = json.loads(render(items_of(rs), ExportContext(settings_for(None).format(BUILTIN_JSON), ExportFilter(), day(20))).text)
+        assert [v["ABSENCE"] for v in value] == ["", "消失", "不在", ""]
+        # The layer of the records (レイヤーに出す) too.
+        points = observation_layers(rs, [])[0]
+        assert [values["absence"] for _g, values in points.features] == ["", "消失", "不在", ""]
 
     def test_csv_by_columns_with_levels_maps_formats_affixes_and_file_values(self):
         s, problems = settings({"formats": [{"name": "集計", "delimiter": ";", "dateFormat": "%Y/%m/%d %H:%M", "timeZone": "Asia/Tokyo", "columns": [

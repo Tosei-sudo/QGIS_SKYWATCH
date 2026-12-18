@@ -47,9 +47,9 @@ from .alerts import (
 )
 from ..sources import EsriSource, esri_source_of
 from .csv import observations_csv
-from .flows import time_key
+from .flows import away_ids, time_key
 from .geo import to_fixed
-from .model import ConfidenceLevel, Observation, quantity_of, read_kind_of
+from .model import AWAY, GONE, ConfidenceLevel, Observation, quantity_of, read_kind_of
 from .parts import values_text
 from .reviews import taken_by
 from .candidates import SEPARATOR, candidate_state, names_text
@@ -75,6 +75,9 @@ RECORD_SOURCES = (
     # 候補の種別 (core/obs/candidates.py, 2026-12-10): their names (あさぎり型・むらさめ型; JSON an array of {kind, classId,
     # member, memberId}), their 分類 IDs, and what became of them (未決着; 決着・候補外 only before 同定 takes them off).
     "candidates", "candidateIds", "candidateState",
+    # 消失・不在 (2026-12-18): what a record of a thing not there is, from the thing's records in time (flows.away_ids):
+    # 「消失」 the first after it was seen, 「不在」 any other; empty for one seen and for 不可.
+    "absence",
 )
 #: Of the file, the same for every record.
 FILE_SOURCES = ("count", "exportedAt", "exportedBy", "periodStart", "periodEnd", "periodBasis", "areaName", "format")
@@ -197,6 +200,8 @@ STANDARD_COLUMNS = (
     ("REVIEW_STATE", "reviewState"),
     # 候補の種別 (2026-12-10), after it.
     ("KIND_CANDIDATES", "candidates"), ("CANDIDATE_STATE", "candidateState"),
+    # 消失・不在 (2026-12-18), after it.
+    ("ABSENCE", "absence"),
 )
 PLACE_COLUMNS = (("PLACE", "place"), ("PLACE_KIND", "placeKind"), ("PLACES", "places"))
 FENCE_COLUMNS = (("GEOFENCES", "geofences"),)
@@ -462,14 +467,24 @@ class ExportItem:
     places: list[NamedArea] = field(default_factory=list)
     #: The geofences it is in.
     fences: list[str] = field(default_factory=list)
+    #: A record of the thing not there that is 不在, not 消失 (flows.away_ids over the thing's records, 2026-12-18).
+    away: bool = False
 
 
-def items_of(records: Iterable[Observation], named: Sequence[NamedArea] = (), fences: Sequence[Geofence] = ()) -> list[ExportItem]:
+def items_of(records: Iterable[Observation], named: Sequence[NamedArea] = (), fences: Sequence[Geofence] = (),
+             away: Optional[Iterable[str]] = None) -> list[ExportItem]:
+    """
+    The records to write, with their places and geofences, and which are 不在 (`away`: the ids, from the things'
+    whole records, ObservationBook.away_of; None: worked out from these records alone).
+    """
+    records = list(records)
+    away = set(away_ids(records) if away is None else away)
     out = []
     for o in records:
         out.append(ExportItem(
             o, places_of(o.lon, o.lat, named) if named else [],
             list(dict.fromkeys(g.name for g in fences if inside_rings(o.lon, o.lat, g.rings))) if fences else [],
+            o.id in away,
         ))
     return out
 
@@ -525,6 +540,8 @@ def raw_value(item: Optional[ExportItem], col: ExportColumn, index: int, ctx: Ex
         return ids if as_object else SEPARATOR.join(ids)
     if s == "candidateState":
         return candidate_state(o)
+    if s == "absence":
+        return "" if o.present or o.unseen else AWAY if item.away else GONE
     point = (o.lon, o.lat)
     places = of_kinds(item.places, col.place_kinds) if col.place_kinds else item.places
     return {
@@ -706,6 +723,7 @@ def render(items: Sequence[ExportItem], ctx: ExportContext, load_schema: Optiona
             [it.record for it in items],
             places={it.record.id: it.places for it in items} if ctx.places else None,
             fences={it.record.id: it.fences for it in items} if ctx.fences else None,
+            away={it.record.id for it in items if it.away},
         )
     elif fmt.format == "json":
         schema = fmt.schema

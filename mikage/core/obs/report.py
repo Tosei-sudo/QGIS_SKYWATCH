@@ -15,9 +15,9 @@ from typing import Iterable, Optional, Sequence
 
 from .areas import ObsArea
 from .csv import local_time
-from .flows import ObjectFlow, flows, living, time_key
+from .flows import ObjectFlow, away_ids, flows, living, time_key
 from .geo import km_text, to_fixed
-from .model import ConfidenceLevel, Observation, state_text, unseen_label
+from .model import ConfidenceLevel, Observation, absent_word, state_text, unseen_label
 from .taxonomy import kind_of, path_of, within
 
 
@@ -61,7 +61,11 @@ def _in_period(t: Optional[int], o: ReportOptions) -> bool:
 
 def select_for_report(everything: Iterable[Observation], areas: Iterable[ObsArea], options: ReportOptions,
                       levels: Sequence[ConfidenceLevel]) -> ReportSelection:
-    """The records (living), things and 不可範囲 of the period, class and 確度 asked for."""
+    """
+    The records (living), things and 不可範囲 of the period, class and 確度 asked for. 消失・不在 (2026-12-18) by
+    all the records given (away_ids), not only the period's: a 消失 whose sighting came before it stays 消失.
+    """
+    everything = list(everything)
     kind = path_of(options.kind)
     labels = [lv.label for lv in levels]
 
@@ -80,7 +84,7 @@ def select_for_report(everything: Iterable[Observation], areas: Iterable[ObsArea
             images[x.image_id] = ReportImage(x.image_id, x.image_name or x.image_id, x.image_time)
     return ReportSelection(
         records=records,
-        flows=flows(records),
+        flows=flows(records, away_ids(everything)),
         areas=shown,
         images=sorted(images.values(), key=lambda i: (i.time if i.time is not None else float("inf"), i.name)),
     )
@@ -146,7 +150,10 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
     parts: list[str] = [f"<h1>{_escape(options.title or '観測報告')}</h1>",
                         '<dl class="meta">' + "".join(f"<dt>{_escape(k)}</dt><dd>{_escape(v)}</dd>" for k, v in meta) + "</dl>"]
     present = [f for f in things if f.present]
-    parts.append(f'<section><h2>概要</h2><p class="summary">対象物 {len(things)} 件（最新で所在 {len(present)}・消失 {len(things) - len(present)}）・'
+    # 消失 (its latest record says it went) and 不在 (still away after it, or not come yet), 2026-12-18.
+    away = sum(1 for f in things if not f.present and f.away)
+    gone = len(things) - len(present) - away
+    parts.append(f'<section><h2>概要</h2><p class="summary">対象物 {len(things)} 件（最新で所在 {len(present)}・消失 {gone}{f"・不在 {away}" if away else ""}）・'
                  f'記録 {len(records)} 件・画像 {len(images)} 枚{f"・不可範囲 {len(areas)} 件" if options.areas and areas else ""}</p>')
     by_class = _counts((path_of(f.kind) or ["種別なし"])[0] for f in things)
     by_activity = _counts(f.activity or "活動の記録なし" for f in present)
@@ -158,10 +165,10 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
         parts.append("<section><h2>対象物ごとの流れ</h2>")
         for f in things:
             last = f.observations[-1]
-            latest = ((f.activity or "活動の記録なし") if f.present else "消失") + (f"（最新の画像では{unseen_label(f.unseen)}）" if f.unseen else "")
+            latest = ((f.activity or "活動の記録なし") if f.present else absent_word(f.away)) + (f"（最新の画像では{unseen_label(f.unseen)}）" if f.unseen else "")
             line = f"{local_time(f.first)} 〜 {local_time(f.last)}・{f.seen} 画像で確認・移動 {km_text(f.distance)}・最新: {latest}{f'（{last.confidence}）' if last.confidence else ''}"
             steps = [[local_time(s.start) if s.start == s.end else f"{local_time(s.start)} 〜 {local_time(s.end)}",
-                      unseen_label(s.unseen) if s.unseen else (s.activity or "—") if s.present else "消失", s.count, km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
+                      unseen_label(s.unseen) if s.unseen else (s.activity or "—") if s.present else absent_word(s.away), s.count, km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
                      for s in f.steps]
             parts.append(f'<article class="thing"><h3>{_escape(f.name)} <small>{_escape(f.kind or "種別なし")}・{_escape(f.object_id)}</small></h3>'
                          f"<p>{_escape(line)}</p>" + _table(["期間", "活動", "画像", "移動"], steps) + "</article>")
@@ -172,7 +179,8 @@ def report_html(selection: ReportSelection, options: ReportOptions, context: Rep
         parts.append('<section><h2>不可範囲</h2><p class="note">雲などで見えなかった範囲（中の対象物は不可）</p>'
                      + _table(["撮像日時", "画像", "理由", "備考", "記録者"], rows) + "</section>")
     if options.records and records:
-        rows = [[local_time(o.image_time), o.object_name, o.kind, state_text(o), o.confidence or "",
+        away = {o.id for f in things for s in f.steps if s.away for o in s.observations}
+        rows = [[local_time(o.image_time), o.object_name, o.kind, state_text(o, o.id in away), o.confidence or "",
                  to_fixed(o.lon, 5), to_fixed(o.lat, 5), o.note, o.recorded_by or ""]
                 for o in sorted(records, key=lambda o: (time_key(o), o.object_name))]
         parts.append("<section><h2>記録一覧</h2>" + _table(["撮像日時", "対象物", "種別", "活動", "確度", "経度", "緯度", "備考", "記録者"], rows) + "</section>")

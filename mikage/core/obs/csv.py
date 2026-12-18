@@ -4,13 +4,13 @@ from __future__ import annotations
 import math
 import re
 from datetime import datetime
-from typing import Iterable, Optional
+from typing import Collection, Iterable, Optional
 
 from ..util import formula_safe, iso_text
-from .flows import time_key
+from .flows import away_ids, time_key
 from .geo import to_fixed
 from .candidates import candidate_state, names_text
-from .model import Observation, quantity_of, unseen_label
+from .model import Observation, absent_word, quantity_of, unseen_label
 from .taxonomy import kind_of, path_of
 
 
@@ -61,13 +61,16 @@ def part_cell(o: Observation, name: str, what: str) -> str:
     return x if isinstance(x, str) else to_fixed(x, 1)
 
 
-def observations_csv(records: list[Observation], places: Optional[dict] = None, fences: Optional[dict] = None) -> str:
+def observations_csv(records: list[Observation], places: Optional[dict] = None, fences: Optional[dict] = None,
+                     away: Optional[Collection[str]] = None) -> str:
     """
     The CSV of observations (with a BOM, for spreadsheets), by thing and in
     flow order; with `places` (record id → its named areas, smallest first)
     the columns 地名・地名の種別・含まれる地名, with `fences` (record id →
     geofence names) ジオフェンス; 数量 (2026-11-24: the things a record stands for, empty for 消失・不可), then the AI
-    result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); 確認の状態 while some record
+    result it was made from (2026-11-27: 出どころ…継続の判定, empty for a record a person made); 消失・不在 (2026-12-18:
+    「消失」 or 「不在」 for a record of a thing not there, `away` the ids of the 不在 ones from the things' whole records,
+    None: from these records alone, flows.away_ids); 確認の状態 while some record
     has one (2026-12-05); then the 可動部
     (2026-12-01) the records say, a column a part and value (「ブーム.状態」「ブーム.角度（度）」…, those said; the angle
     from the thing's front, clockwise).
@@ -78,10 +81,11 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
     reviewed = any(o.review_state for o in records)
     # 候補の種別 (2026-12-10): their names and what became of them, while some record has some.
     candidates = any(o.candidates for o in records)
+    away = set(away_ids(records) if away is None else away)
     head = ["観測ID", "対象物ID", "対象物", "種別", *levels, "活動", "有無", "確度", "撮像日時", "画像ID", "画像", "経度", "緯度", "長さ（m）", "向き（度）",
             "幅（m）", "備考", "記録者", "更新者", "登録日時", "更新日時", "削除日時",
             *(("地名", "地名の種別", "含まれる地名") if places is not None else ()), *(("ジオフェンス",) if fences is not None else ()), "数量",
-            "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", *(("確認の状態",) if reviewed else ()),
+            "出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", "消失・不在", *(("確認の状態",) if reviewed else ()),
             *(("候補の種別", "候補の状態") if candidates else ()), *(c[0] for c in parts)]
     rows = []
     for o in sorted(records, key=lambda o: (o.object_id, time_key(o), o.created_at)):
@@ -102,6 +106,7 @@ def observations_csv(records: list[Observation], places: Optional[dict] = None, 
         rows[-1] += ["", "", "", "", "", "", ""] if ai is None else [
             ai.source, ai.layer, ai.result_id, "" if ai.score is None else f"{ai.score:.4f}".rstrip("0").rstrip("."), ai.model,
             _iso(ai.detected_at), ai.continuation]
+        rows[-1].append("" if o.present or o.unseen else absent_word(o.id in away))
         if reviewed:
             rows[-1].append(o.review_state)
         if candidates:

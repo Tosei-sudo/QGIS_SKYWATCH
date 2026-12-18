@@ -20,7 +20,7 @@ from mikage.core.obs.areas import (
 from mikage.core.obs.csv import observations_csv
 from mikage.core.obs.flows import (
     CarryOver, ImageRef, absent_word_of, carried_into, carried_places, carry_overs, ends_of, flows, heading_text, match_candidates, next_name,
-    not_yet_ids, outline_of, side_points, two_point,
+    away_ids, outline_of, side_points, two_point,
 )
 from mikage.core.obs.geo import bearing, get_distance, offset
 from mikage.core.obs.model import (
@@ -117,19 +117,55 @@ class TestCarryOvers:
             obs(id="n7", object_id="N", object_name="N", image_id="d7", image_time=day(7), present=False, activity=""),
             obs(id="u2", object_id="N", object_name="N", image_id="d2", image_time=day(2), present=False, activity="", unseen="雲"),
         ]
-        assert not_yet_ids(records) == {"n1"}
+        assert away_ids(records) == {"n1"}
         assert [(c.source.id, c.side) for c in carry_overs(records, ImageRef("d3", time=day(3)))] == [("n5", "after")]
         assert carry_overs(records, ImageRef("d0", time=day(1) - 3600000)) == []
         # After day 7's 消失: gone, as always.
         assert carry_overs(records, ImageRef("d8", time=day(8))) == []
         # Its flow: 不在, then seen, then 消失 (a 不可 says neither).
         [flow] = flows(records)
-        assert [(s.present, s.unseen, s.not_yet) for s in flow.steps] == [(False, "", True), (False, "雲", False), (True, "", False),
+        assert [(s.present, s.unseen, s.away) for s in flow.steps] == [(False, "", True), (False, "雲", False), (True, "", False),
                                                                            (False, "", False)]
-        assert flow.not_yet is False
+        assert flow.away is False
         assert (state_text(records[0], True), state_text(records[2]), state_text(records[3], True)) == ("不在", "消失", "不可（雲）")
         # Never seen in the records: 不在 too.
-        assert not_yet_ids([records[0]]) == {"n1"} and flows([records[0]])[0].not_yet is True
+        assert away_ids([records[0]]) == {"n1"} and flows([records[0]])[0].away is True
+
+    def test_only_the_first_absence_after_a_sighting_is_its_going(self):
+        """
+        tsudo 2026-12-18: 「画像登録の前後により同じものが2回消失になるけど、これデータガバナンス的にはどうなの？」, card
+        「画面と出力で不在に」: seen on day 1, not there on day 3 (recorded first), then day 2's image came and said not
+        there too. Both records stay (each image's fact); day 2's is the 消失 (its going), day 3's 不在 (still away). The
+        word follows the images' order, not the order of recording: worked out again each time.
+        """
+        records = [
+            obs(id="a1", object_id="A", image_id="d1", image_time=day(1), created_at=day(20)),
+            obs(id="a3", object_id="A", image_id="d3", image_time=day(3), present=False, activity="", created_at=day(21)),
+        ]
+        assert away_ids(records) == set()
+        late = obs(id="a2", object_id="A", image_id="d2", image_time=day(2), present=False, activity="", created_at=day(22))
+        records.append(late)
+        assert away_ids(records) == {"a3"}
+        # Still gone after it: day 4 is offered nothing, as before.
+        assert carry_overs(records, ImageRef("d4", time=day(4))) == []
+        # Its flow: seen, 消失 (its going), 不在 (still away); latest 不在.
+        [flow] = flows(records)
+        assert [(s.present, s.away, s.count) for s in flow.steps] == [(True, False, 1), (False, False, 1), (False, True, 1)]
+        assert flow.away is True and flow.present is False
+        # Seen again on day 5, then not there on day 6: that is a 消失 again (it went again); a 不可 between says nothing.
+        records += [obs(id="a5", object_id="A", image_id="d5", image_time=day(5)),
+                    obs(id="u55", object_id="A", image_id="d55", image_time=day(5) + 3600000, present=False, activity="", unseen="雲"),
+                    obs(id="a6", object_id="A", image_id="d6", image_time=day(6), present=False, activity=""),
+                    obs(id="a7", object_id="A", image_id="d7", image_time=day(7), present=False, activity="")]
+        assert away_ids(records) == {"a3", "a7"}
+        # A deleted record does not count: day 2's gone, day 3's is the 消失.
+        records[2] = replace(late, deleted_at=day(23))
+        assert away_ids(records) == {"a7"}
+        # The standard CSV tells them apart; present and 不可 records leave it empty.
+        rows = [line.split(",")[-1] for line in observations_csv([records[0], late, records[1], records[4]], away={"a3"}).splitlines()]
+        assert rows == ["消失・不在", "", "消失", "不在", ""]
+        # Without the ids: from the records given.
+        assert [line[-3:] for line in observations_csv([records[0], late, records[1]]).splitlines()[2:]] == [",消失", ",不在"]
 
     def test_says_gone_or_not_there_yet_by_where_the_things_came_from(self):
         before, after = (CarryOver(obs(), "before"), CarryOver(obs(), "after"))
@@ -598,6 +634,23 @@ class TestReport:
         assert "港の上に雲" in page and "<h2>不可範囲</h2>" in page and "<h2>記録一覧</h2>" in page and "田中" in page
         made = int(datetime(2026, 10, 25, 12).timestamp() * 1000)
         assert report_file_name("週報 10/25", made) == "週報_10_25_20261025.html"
+
+    def test_tells_its_going_from_its_staying_away_by_all_its_records(self):
+        # 2026-12-18 (card 「画面と出力で不在に」): seen before the period, 消失 on day 2, still away on day 3 (不在); E not come
+        # yet on day 2, seen on day 3.
+        records = [obs(id="g1", object_id="G", object_name="G", image_id="d1", image_time=day(1)),
+                   obs(id="g2", object_id="G", object_name="G", image_id="d2", image_time=day(2), present=False, activity=""),
+                   obs(id="g3", object_id="G", object_name="G", image_id="d3", image_time=day(3), present=False, activity=""),
+                   obs(id="e2", object_id="E", object_name="E", image_id="d2", image_time=day(2), present=False, activity=""),
+                   obs(id="e3", object_id="E", object_name="E", image_id="d3", image_time=day(3))]
+        options = ReportOptions(start=day(2) - 3600_000, end=day(4), records=True)
+        s = select_for_report(records, [], options, self.levels)
+        assert {f.name: [(st.present, st.away) for st in f.steps] for f in s.flows} == {"G": [(False, False), (False, True)],
+                                                                                        "E": [(False, True), (True, False)]}
+        page = report_html(s, options, ReportContext("ローカル", "田中", day(25), self.levels, ""))
+        assert "対象物 2 件（最新で所在 1・消失 0・不在 1）" in page and "最新: 不在" in page
+        # The records: G's going once, then 不在 (as E's before it came).
+        assert page.count("<td>消失</td>") == 2 and page.count("<td>不在</td>") == 4
 
 
 def test_three_and_four_points_measure_the_width():

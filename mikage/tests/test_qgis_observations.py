@@ -1752,7 +1752,7 @@ def test_a_thing_of_an_image_after_is_not_there_yet(plugin):
     assert dock.absent_button.text() == "消失"
     dock.close_form()
     dock.open_form(sources["B"].lon, sources["B"].lat, source=sources["B"])
-    assert (dock.absent_button.text(), dock.absent_button.toolTip()) == ("不在", "この画像での不在（まだ来ていない）を記録")
+    assert (dock.absent_button.text(), dock.absent_button.toolTip()) == ("不在", "この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ")
     dock.submit(False)
     assert dock.status.text() == "B（不在）を記録"
     gone_b = next(o for o in book.here() if o.object_name == "B")

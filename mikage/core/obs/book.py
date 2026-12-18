@@ -29,7 +29,7 @@ from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, absent_word_of, carried_from, carried_into, carried_places, carry_overs, flow_of, flows,
-    living, match_candidates, not_yet_ids, now_ms, time_key,
+    living, match_candidates, away_ids, now_ms, time_key,
 )
 from .model import (
     NO_BUILDING, UNSEEN, ConfidenceLevel, Observation, ObservationVocabulary, absent_word, new_object_id, new_observation_id,
@@ -699,20 +699,38 @@ class ObservationBook(ReviewFlowPart):
     def living(self) -> list[Observation]:
         return living(self.records)
 
-    def not_yet_ids(self) -> set[str]:
-        """The ids of the 不在 records read (flows.not_yet_ids: not there yet, before the thing was first seen; not 消失)."""
-        return not_yet_ids(self.records)
+    def away_ids(self) -> set[str]:
+        """The ids of the 不在 records read (flows.away_ids: not come yet, or still away after its 消失)."""
+        return away_ids(self.records)
+
+    def away_of(self, records: Iterable[Observation]) -> set[str]:
+        """
+        Of some records (to be written: 書き出し, 報告書, 引き継ぎ), the ids of the 不在 ones (flows.away_ids), from
+        their things' whole records: a shared store is asked for the flows of the things some of them say were not
+        there (a period's records alone would make a 消失 whose sighting came before the period read 不在).
+        """
+        records = list(records)
+        absent = {o.object_id for o in records if not o.present and not o.unseen}
+        if not absent:
+            return set()
+        if self.scoped:
+            self.fetch_things(absent)
+        with self.lock:
+            known = {o.id: o for o in self.records if o.object_id in absent}
+        known.update((o.id, o) for o in records if o.object_id in absent)
+        return away_ids(known.values()) & {o.id for o in records}
 
     def absent_word(self, object_id: str, at: Optional[int], leaving: str = "") -> str:
         """
-        What a record of a thing as not there at a time (an image's) is called: 「不在」 before the thing was first seen
-        (by its records but `leaving`'s, the one being changed; never seen: 不在 too, as not_yet_ids), else 「消失」
-        (tsudo 2026-12-18). 「消失」 without a time.
+        What a record of a thing as not there at a time (an image's) is called, as away_ids: 「消失」 when the record
+        of it just before (that looked, but `leaving`'s, the one being changed) says it was there, else 「不在」 (not
+        come yet, or still away). 「消失」 without a time.
         """
         if at is None:
             return absent_word(False)
-        seen = [time_key(o) for o in living(self.records) if o.object_id == object_id and o.id != leaving and o.present]
-        return absent_word(not seen or at < min(seen))
+        rows = sorted((o for o in living(self.records) if o.object_id == object_id and o.id != leaving and not o.unseen
+                       and time_key(o) <= at), key=lambda o: (time_key(o), o.created_at))
+        return absent_word(not rows or not rows[-1].present)
 
     def _said_absent(self, record: Observation) -> str:
         """「消失」 or 「不在」 for a record saved as not there (as the list will show it)."""
@@ -3136,7 +3154,9 @@ class ObservationBook(ReviewFlowPart):
     def read_for_report(self, options: ReportOptions) -> None:
         """Reads what a report holds (a shared store: the records and 不可範囲 of its period; in a task). Raises what the store raises."""
         if self.scoped:
-            self.fetch(self.report_query(options))
+            found = self.fetch(self.report_query(options))
+            # 消失・不在 (2026-12-18) by the whole records of the things said not there (a period's alone may lack the sighting).
+            self.fetch_things({o.object_id for o in found if not o.present and not o.unseen})
             self.fetch_areas(start=options.start, end=options.end)
         elif not self.loaded:
             self.reload()

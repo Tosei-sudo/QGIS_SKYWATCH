@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QToolButton, QWidget
 from .. import theme
 from ...core import time_display
 from ...core.obs.api import (
-    FormValues, KindCandidate, MatchCandidate, js_round, NOT_YET, now_ms, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
+    FormValues, KindCandidate, MatchCandidate, js_round, AWAY, now_ms, UNSEEN, Observation, unseen_label, find, kind_of, member_names,
     member_specs_at, name_label_of, origin_text, path_of, quantity_of, read_quantity, size_candidate_text, spec_text, specs_at, time_key,
 )
 from ...core.util import read_number
@@ -104,13 +104,13 @@ class FormPart:
         self.form_more_button.setVisible(self.delete_button.isVisible() or self.remove_thing_button.isVisible() or self.alert_button.isVisible())
         self.absent_button.setVisible(known is not None)
         if known is not None:
-            # 「不在」 before the thing was first seen (a white mark of an image after: not come yet), 「消失」 after it
-            # (tsudo 2026-12-18 「直感的には消失じゃなくて不在」).
+            # 「消失」 when the record of it just before says it was there (it went), else 「不在」 (a white mark of an image
+            # after: not come yet; a record after its 消失: still away). tsudo 2026-12-18, cards 「場面で言い分ける」「画面と出力で不在に」.
             image = self.book.current
             at = time_key(editing) if editing is not None else image.time if image is not None and image.time is not None else now_ms()
             word = self.book.absent_word(known.object_id, at, editing.id if editing is not None else "")
             self.absent_button.setText(self.tr(word))
-            self.absent_button.setToolTip(self.tr("この画像での不在（まだ来ていない）を記録") if word == NOT_YET
+            self.absent_button.setToolTip(self.tr("この画像での不在（いない）を記録。消失は、見えたあとの最初の 1 回だけ") if word == AWAY
                                           else self.tr("この画像での消失（見当たらず）を記録"))
         # 「不可」: a thing known (carried over, or a record changed) that this image does not show.
         self.unseen_button.setVisible(known is not None and self.book.keeps_unseen())

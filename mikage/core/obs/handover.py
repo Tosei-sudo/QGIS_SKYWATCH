@@ -17,7 +17,7 @@ import math
 import os
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Collection, Iterable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError, fit_value
 from ..time_zone import format_time
@@ -28,6 +28,7 @@ from ..util import encodable, is_number, is_record, js_string, ms_of
 from .alerts import ENCODINGS, NEWLINES, FileOutput, LogRow
 from ..sources import EsriSource, esri_source_of
 from .assignments import Assignment, Progress, assignees, progress_of, progress_text, same_person
+from .flows import away_ids
 from .model import Observation
 from .taxonomy import path_of
 
@@ -131,6 +132,8 @@ class HandoverData:
     memo: str = ""
     #: Problems met while reading (a part that could not be read).
     problems: Sequence[str] = ()
+    #: The ids of the records that are 不在, not 消失 (ObservationBook.away_of, 2026-12-18); None: from `records` alone.
+    away: Optional[Collection[str]] = None
 
 
 def open_requests(requests: Iterable[ImagingRequest], now: float, store: str = "") -> list[OpenRequest]:
@@ -171,9 +174,12 @@ def records_section(d: HandoverData, s: HandoverSettings) -> list[str]:
     made = [o for o in d.records if o.deleted_at is None and _in(o.created_at, d.start, d.end)]
     changed = [o for o in d.records if o.deleted_at is None and not _in(o.created_at, d.start, d.end) and _in(o.updated_at, d.start, d.end)]
     gone = [o for o in d.records if _in(o.deleted_at, d.start, d.end) and not _in(o.created_at, d.start, d.end)]
-    absent = sum(1 for o in made if not o.present and not o.unseen)
+    # 消失 (it went) and 不在 (not come yet, or still away) apart (2026-12-18: 「同じものが2回消失になる」).
+    away = set(away_ids(d.records) if d.away is None else d.away)
+    absent = [o for o in made if not o.present and not o.unseen]
+    went = sum(1 for o in absent if o.id not in away)
     unseen = sum(1 for o in made if o.unseen)
-    parts = [f"消失 {absent} 件"] * bool(absent) + [f"不可 {unseen} 件"] * bool(unseen)
+    parts = [f"消失 {went} 件"] * bool(went) + [f"不在 {len(absent) - went} 件"] * bool(len(absent) - went) + [f"不可 {unseen} 件"] * bool(unseen)
     out = [f"■ 観測記録: 新規 {len(made)} 件" + (f"（うち{'・'.join(parts)}）" if parts else "") + f"・更新 {len(changed)} 件・削除 {len(gone)} 件"]
     if made:
         out.append("  分類: " + _counts((path_of(o.kind) or [""])[0] for o in made))

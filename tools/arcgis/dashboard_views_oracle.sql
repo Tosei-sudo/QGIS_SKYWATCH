@@ -633,6 +633,11 @@ LEFT JOIN grp p4 ON p4.GROUP_KEY = p3.PARENT_KEY;
 --    CANDIDATE_STATE はプラグインの candidate_state（core/obs/candidates.py）と同じ: 種別がどれかの候補（かその下。個体の候補は
 --    個体 ID か対象物の名前も合う）なら 決着、種別がまだ候補の上なら 未決着、どちらでもなければ 候補外。候補のない記録は空。
 --    候補 1 つ = 1 行で数えるときは VW_OBS_CANDIDATE（16）。TBL_OBSERVATION に KIND_CANDIDATES を足してから作る。
+--    消失・不在（2026-12-18）: ABSENCE は「いない」記録（PRESENT = 0）が 消失 か 不在 か。その対象物の記録を見た日時の順に
+--    並べ（不可の記録はとばす）、すぐ前の記録が在なら 消失（いなくなった 1 回）、前がない・前もいないなら 不在（まだ来て
+--    いない、または消失のあとも続けていない）。在・不可の記録は空。プラグインの flows.away_ids と同じ。保存した値から
+--    毎回求めるので、あとから間に画像が登録されても記録を書き換えずに合う。消失の件数（いなくなった回数）は
+--    ABSENCE = '消失' で数える（PRESENT_LABEL の 消失 は不在も含む「いない」記録すべて。前からの絞り込みのため変えない）。
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW VW_OBS_RECORD AS
 WITH clock AS (
@@ -796,6 +801,11 @@ SELECT
         WHEN o.PRESENT = 1               THEN '在'
         WHEN o.PRESENT = 0               THEN '消失'
     END                                                                AS PRESENT_LABEL,
+    CASE
+        WHEN o.UNSEEN_REASON IS NOT NULL OR NVL(o.PRESENT, 1) <> 0 THEN NULL
+        WHEN o.PREV_PRESENT = 1                                      THEN '消失'
+        ELSE '不在'
+    END                                                                AS ABSENCE,
     o.UNSEEN_REASON,
     CASE WHEN o.UNSEEN_REASON IS NULL THEN 1 ELSE 0 END               AS LOOKED,
     CASE WHEN o.UNSEEN_REASON IS NULL AND NVL(o.PRESENT, 1) <> 0
@@ -866,7 +876,10 @@ SELECT
 FROM (
     SELECT x.*,
            CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE)                    AS SEEN_AT,
-           TRUNC(CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE) + 9 / 24)    AS JST_DAY
+           TRUNC(CAST(NVL(x.IMAGE_TIME, x.CREATED_AT) AS DATE) + 9 / 24)    AS JST_DAY,
+           -- すぐ前の見た記録の在・いない（不可の記録はとばす。ABSENCE）
+           LAG(CASE WHEN x.UNSEEN_REASON IS NULL THEN x.PRESENT END IGNORE NULLS) OVER (
+               PARTITION BY x.OBJECT_ID ORDER BY NVL(x.IMAGE_TIME, x.CREATED_AT), x.CREATED_AT, x.OBJECTID) AS PREV_PRESENT
     FROM TBL_OBSERVATION x
     WHERE x.DELETED_AT IS NULL
 ) o

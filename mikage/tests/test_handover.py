@@ -175,6 +175,23 @@ def test_the_memo_has_every_part():
     assert "通報" not in text and "撮像依頼" not in text and "■ 分担" not in text and "  分担: 接続不可" in text and "  なし" in text
 
 
+def test_the_memo_tells_its_going_from_its_staying_away():
+    # 2026-12-18 tsudo: 「画像登録の前後により同じものが2回消失になる」 → card 「画面と出力で不在に」: seen before the shift,
+    # not there on two images in it: one 消失, one 不在; a thing never seen: 不在.
+    _, _, _, config = esri()
+    seen = obs(id="s", image_time=T0 - 5 * H, created_at=T0 - 4 * H, updated_at=T0 - 4 * H)
+    late = obs(id="l", image_id="IMG2", image_time=T0 - 3 * H, present=False, created_at=T0 + 2 * H, updated_at=T0 + 2 * H)
+    first = obs(id="f", image_id="IMG3", image_time=T0 - 2 * H, present=False)
+    never = obs(id="n", object_id="OBJ-2", present=False)
+    d = HandoverData(start=T0, end=T0 + 8 * H, now=T0 + 8 * H, user="sato", records=[first, late, never])
+    # By the shift's records alone the sighting is not known: all 不在. With the whole flows (the dialog: book.away_of): one 消失.
+    assert "■ 観測記録: 新規 3 件（うち不在 3 件）・更新 0 件・削除 0 件" in handover_text(d, config.handover).split("\n")
+    d.away = {"f", "n"}
+    assert "■ 観測記録: 新規 3 件（うち消失 1 件・不在 2 件）・更新 0 件・削除 0 件" in handover_text(d, config.handover).split("\n")
+    d.records, d.away = [seen, first, late, never], None
+    assert "■ 観測記録: 新規 3 件（うち消失 1 件・不在 2 件）・更新 0 件・削除 0 件" in handover_text(d, config.handover).split("\n")
+
+
 def test_lists_are_cut_at_the_limit():
     s = handover_settings_of({"limit": 2}, [])
     d = HandoverData(start=T0, end=T0 + H, now=T0, requests=open_requests([_request(id=f"q{i}", name=f"r{i}") for i in range(5)], T0))

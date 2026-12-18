@@ -66,9 +66,9 @@ class OverlayPart:
                 if len(seen) > 1:
                     s.track = [(o.lon, o.lat) for o in seen]
                 last = None
-                early = {x.id for step in flow.steps if step.not_yet for x in step.observations}
+                early = {x.id for step in flow.steps if step.away for x in step.observations}
                 for o in flow.observations:
-                    # 「不在」 before it was first seen (not come yet), 「消失」 after (tsudo 2026-12-18).
+                    # 「消失」 the first time it was not there after a sighting, 「不在」 otherwise (not come yet, still away; 2026-12-18).
                     what = "" if o.present else "（不可）" if o.unseen else f"（{absent_word(o.id in early)}）"
                     label = f"{time_display.text(o.image_time)[5:]}{what}"
                     if last is not None and (last.lon, last.lat) == (o.lon, o.lat):
@@ -128,7 +128,7 @@ class OverlayPart:
                      waiting: set, sending: frozenset = frozenset(), chosen: frozenset = frozenset()) -> Mark:
         """A record of this image on the map (at `lon`, `lat`: where it is, or where it is being dragged)."""
         what = ((f"・{o.activity}" if o.activity else "") if o.present else f"（{unseen_label(o.unseen)}）" if o.unseen
-                else f"（{absent_word(o.id in self._once('not_yet', self.book.not_yet_ids))}）")
+                else f"（{absent_word(o.id in self._once('away', self.book.away_ids))}）")
         sure = f"（{o.confidence}）" if o.confidence and o.confidence != surest else ""
         late = self.tr("（送信中）") if o.id in sending else self.tr("（送信待ち）") if o.id in waiting else ""
         ends, outline = _shape(lon, lat, o.length, o.width, o.heading)
