@@ -8,6 +8,7 @@ background maps of the settings (and only those) through MIKAGE.
 from __future__ import annotations
 
 import http.client
+import http.server
 import json
 import os
 import re
@@ -18,7 +19,7 @@ import gzip
 from urllib.parse import quote
 
 from mikage.core.analysis_server import (
-    BASE_ONLY, AnalysisServer, base_map_roots, clean_url, error_value, kind_of, layer_urls, refusal, style_addresses,
+    BASE_ONLY, AnalysisServer, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, refusal, style_addresses,
 )
 from mikage.core.esri import EsriError, UnreachableError
 
@@ -198,8 +199,15 @@ STYLE = {"version": 8, "sprite": "https://maps.example.jp/sprites/std",
 def base_server():
     fetched = []
 
-    def fetch(url):
+    def fetch(url, allowed):
         fetched.append(url)
+        if "/moved-to/" in url:
+            # The map's server sends the request on (a redirect): read there only when it is let in.
+            target = "https://" + url.split("/moved-to/", 1)[1]
+            if not allowed(target):
+                raise EsriError(code="E104", detail=f"{target} への転送には従わない")
+            fetched.append(target)
+            return PNG
         if url == STYLE_URL:
             return json.dumps(STYLE).encode()
         if url.endswith("/down.png"):
@@ -282,6 +290,62 @@ def test_a_background_map_answer_is_cached_by_the_browser_and_failures_say_why(b
     assert "接続不可" in json.loads(body)["error"]["message"]
     # Without the word in the address: nothing.
     assert request(base_server, "GET", "/nope/mikage/base?u=" + quote(STYLE_URL, safe=""))[0] == 404
+
+
+def test_a_background_map_redirected_elsewhere_is_not_read(base_server):
+    """#545: the settings' map server sending the request on to an address not of the settings: refused as asking it is."""
+    secret = "https://intra.example.jp/internal/secret.json"
+    assert base(base_server, secret)[0] == 403
+    status, _h, body = base(base_server, "https://tiles.example.jp/xyz/std/moved-to/intra.example.jp/internal/secret.json")
+    assert status == 403 and json.loads(body)["error"]["message"] == BASE_ONLY
+    assert secret not in base_server.fetched
+    # Within the settings' maps: read.
+    status, _h, body = base(base_server, "https://tiles.example.jp/xyz/std/moved-to/tiles.example.jp/xyz/std/1/1/1.png")
+    assert (status, body) == (200, PNG)
+    assert base_server.fetched[-1] == "https://tiles.example.jp/xyz/std/1/1/1.png"
+
+
+class _Moving(http.server.BaseHTTPRequestHandler):
+    """`/xyz/to/<rest>` sends the request on to `/<rest>` (a redirect); the rest answer a PNG."""
+    seen: list = []
+
+    def do_GET(self):  # noqa: N802
+        _Moving.seen.append(self.path)
+        if self.path.startswith("/xyz/to/"):
+            self.send_response(302)
+            self.send_header("Location", self.path[len("/xyz/to"):])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PNG)))
+        self.end_headers()
+        self.wfile.write(PNG)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_without_mikage_a_background_map_is_redirected_within_the_settings_only():
+    """#545, the page without MIKAGE (`_fetch_directly`, urllib): each redirect checked as in MIKAGE."""
+    import threading
+
+    tiles = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Moving)
+    threading.Thread(target=tiles.serve_forever, daemon=True).start()
+    root = f"http://127.0.0.1:{tiles.server_address[1]}"
+    config = {"baseMaps": [{"id": "t", "url": root + "/xyz/{z}/{x}/{y}.png"}]}
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": config, "problem": ""}, lambda u, p: {}, fetch=_fetch_directly)
+    try:
+        _Moving.seen = []
+        status, _h, body = base(s, root + "/xyz/to/xyz/1/1/1.png")
+        assert (status, body) == (200, PNG)
+        assert _Moving.seen == ["/xyz/to/xyz/1/1/1.png", "/xyz/1/1/1.png"]
+        _Moving.seen = []
+        assert base(s, root + "/xyz/to/internal/secret.json")[0] == 403
+        assert _Moving.seen == ["/xyz/to/internal/secret.json"]
+    finally:
+        s.stop()
+        tiles.shutdown()
 
 
 def test_without_a_fetch_the_background_maps_are_not_passed(server):

@@ -163,12 +163,18 @@ def download(url: str, target: str, authcfg: Optional[str] = None, progress: Opt
     """
     Downloads `url` to `target` (off the main thread) through QGIS's network,
     written as it comes; it gives up when nothing arrives for `idle_seconds`.
+    `authcfg` goes to the same host only (#544): with it Qt follows redirects
+    to the same origin only, and one to another origin (a model's server
+    handing the file over from storage elsewhere) is followed here by
+    network.py's rules, without it on another host.
     """
     from qgis.core import QgsApplication, QgsNetworkAccessManager
     from qgis.PyQt.QtCore import QEventLoop, QThread, QTimer, QUrl
     from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
-    from .network import on_main_thread
+    from ..core import sign_in
+    from ..core.esri import EsriError
+    from .network import MAX_REDIRECTS, on_main_thread, redirect_target
 
     if on_main_thread():
         raise RuntimeError("モデルの取得は QgsTask の中で実行")
@@ -183,8 +189,23 @@ def download(url: str, target: str, authcfg: Optional[str] = None, progress: Opt
                 state["error"] = error
 
     def fetch() -> None:
+        address, auth = url, authcfg
+        for _hop in range(MAX_REDIRECTS + 1):
+            onward = fetch_one(address, auth)
+            if onward is None:
+                return
+            # The person's authentication configuration was for the address asked: on its own host only.
+            if sign_in.host_of(onward) != sign_in.host_of(address):
+                auth = None
+            address = onward
+        raise AiError("モデルは取得不可", code="E104", detail=f"{url.split('?', 1)[0]}：転送が {MAX_REDIRECTS} 回を超えた")
+
+    def fetch_one(url: str, authcfg: Optional[str]) -> Optional[str]:
+        """One request, written to `partial`: None, or where it was redirected (another origin, with `authcfg`)."""
         request = QNetworkRequest(QUrl(url))
-        request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute, QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
+        policy = QNetworkRequest.RedirectPolicy
+        request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
+                             policy.SameOriginRedirectPolicy if authcfg else policy.NoLessSafeRedirectPolicy)
         # Python gets (ok, request) back: the tuple itself is always true.
         if authcfg and not QgsApplication.authManager().updateNetworkRequest(request, authcfg)[0]:
             raise AiError(code="E204", detail=f"認証設定 {authcfg}（{url.split('?', 1)[0]}）")
@@ -227,10 +248,17 @@ def download(url: str, target: str, authcfg: Optional[str] = None, progress: Opt
                 raise AiError("中止")
             if last["timed_out"]:
                 raise AiError("モデルの取得が途中で停止", code="E101", detail=url.split('?', 1)[0])
+            try:
+                onward = redirect_target(reply, url)
+            except EsriError as e:
+                raise AiError("モデルは取得不可", code=e.code, detail=e.detail) from None
+            if onward is not None:
+                return onward
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
             if reply.error() != QNetworkReply.NetworkError.NoError or (isinstance(status, int) and status >= 400):
                 raise AiError("モデルは取得不可", code=("E103" if status >= 500 else "E104") if isinstance(status, int) else "E101",
                               detail=f"{url.split('?', 1)[0]}：{'HTTP ' + str(status) if isinstance(status, int) else '接続不可'}")
+            return None
         finally:
             reply.deleteLater()
 

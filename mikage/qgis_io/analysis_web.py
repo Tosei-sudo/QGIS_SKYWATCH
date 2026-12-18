@@ -109,9 +109,10 @@ class AnalysisWeb:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
         return self.context.esri().ask(url, params)
 
-    def _fetch(self, url: str) -> bytes:
-        # (A thread of the server's.) A background map of the settings: core/analysis_server.py checked the address.
-        return network.get_bytes(url, auth_for(url))
+    def _fetch(self, url: str, allowed: Callable[[str], bool]) -> bytes:
+        # (A thread of the server's.) A background map of the settings: core/analysis_server.py checked the address, and
+        # `allowed` checks each address the map's server redirects it to (#545).
+        return network.get_bytes(url, auth_for(url), allowed)
 
     def start(self) -> AnalysisServer:
         """Starts the server (once), on the settings file's `analysisPort`."""
