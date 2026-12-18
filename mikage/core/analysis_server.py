@@ -186,6 +186,8 @@ def style_addresses(value: Any, url: str) -> list[tuple[str, bool]]:
     information) read from `url` names: (address, any_after). Relative ones
     are taken from `url` (a VectorTileServer's from below it).
     """
+    from .basemaps import PMTILES_AS_XYZ, pmtiles_archive
+
     base = clean_url(url)
     base = base + "/" if re.search(r"/VectorTileServer$", base, re.IGNORECASE) else url
     out: list[tuple[str, bool]] = []
@@ -196,7 +198,13 @@ def style_addresses(value: Any, url: str) -> list[tuple[str, bool]]:
             stack.extend(v.items())
         elif isinstance(v, list):
             stack.extend((key, x) for x in v)
-        elif isinstance(v, str) and key in _STYLE_KEYS and v and not v.startswith(("mapbox:", "pmtiles:", "data:")):
+        elif isinstance(v, str) and key in _STYLE_KEYS and v.startswith("pmtiles:"):
+            # The page reads a PMTiles archive that is also served as {z}/{x}/{y} tiles (地理院 最適化ベクトルタイル) from those tiles.
+            archive = pmtiles_archive(v)
+            xyz = PMTILES_AS_XYZ.get(urljoin(base, archive)) if archive else None
+            if xyz:
+                out.append((xyz, False))
+        elif isinstance(v, str) and key in _STYLE_KEYS and v and not v.startswith(("mapbox:", "data:")):
             out.append((urljoin(base, v) if not _http(v) else v, key == "sprite"))
     return out
 
@@ -581,7 +589,8 @@ def main(argv: Optional[list] = None) -> None:
     from .feed import Feed, FeedStore, PlainEnv
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
-    feed = Feed(PlainEnv(settings, _ask_directly, _fetch_directly), store)
+    # 新着画像's thumbnails (a URL each, no sign-in here) follow redirects as MIKAGE's own thumbnails do; the check of #545 is the background maps'.
+    feed = Feed(PlainEnv(settings, _ask_directly, lambda url: _fetch_directly(url, lambda _target: True)), store)
     dashboards = Dashboards(PlainDashboardEnv(settings, _ask_directly))
     server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed, dashboards)
     print(server.url, flush=True)

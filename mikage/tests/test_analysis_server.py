@@ -356,6 +356,11 @@ def test_without_a_fetch_the_background_maps_are_not_passed(server):
 def test_style_addresses_and_the_kind_of_an_answer():
     got = dict(style_addresses({"tiles": ["tile/{z}/{y}/{x}.pbf"], "sprite": "../sprites/sprite"}, VTS + "?f=json"))
     assert got == {VTS + "/tile/{z}/{y}/{x}.pbf": False, "https://gis.example.jp/arcgis/rest/services/Base/sprites/sprite": True}
+    # 地理院 ベクトル: the page reads its PMTiles archive from the same {z}/{x}/{y} tiles; an unknown archive lets nothing in.
+    gsi = {"sources": {"v": {"type": "vector", "url": "pmtiles://https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles"}}}
+    assert style_addresses(gsi, "https://gsi-cyberjapan.github.io/optimal_bvmap/style/std.json") == [
+        ("https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{x}/{y}.pbf", False)]
+    assert style_addresses({"sources": {"v": {"type": "vector", "url": "pmtiles://https://x.example.jp/a.pmtiles"}}}, STYLE_URL) == []
     assert kind_of(PNG)[0] == "image/png"
     assert kind_of(b"\xff\xd8\xff\xe0..")[0] == "image/jpeg"
     assert kind_of(b' {"a":1}')[0].startswith("application/json")
