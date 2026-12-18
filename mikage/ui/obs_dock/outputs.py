@@ -144,7 +144,7 @@ class OutputsPart:
             path, _ = QFileDialog.getSaveFileName(self, self.tr("CSV で保存"), csv_file_name(now_ms()), "CSV (*.csv)")
         if not path:
             return None
-        failed = save_text(path, observations_csv(rows), newline="", what="observations-csv", count=len(rows))
+        failed = save_text(path, observations_csv(rows, away=self.book.away_ids()), newline="", what="observations-csv", count=len(rows))
         if failed:
             self.say(self.tr("CSV の保存に失敗: {m}").format(m=failed))
             return None

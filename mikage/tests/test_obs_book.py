@@ -189,14 +189,41 @@ def test_a_thing_of_an_image_after_is_not_there_yet_not_gone(book):
     book.step(-1)
     assert book.current.id == "d1" and {x.side for x in book.carried()} == {"after"}
     assert book.absent_word(a.object_id, day(1)) == "不在" and book.absent_word(a.object_id, day(4)) == "消失"
-    # Changing its only sighting: then never seen (不在 too, as not_yet_ids); no time: 消失.
+    # Changing its only sighting: then never seen (不在 too, as away_ids); no time: 消失.
     assert book.absent_word(a.object_id, day(3), a.id) == "不在" and book.absent_word(a.object_id, None) == "消失"
     book.submit(139.70, 35.60, FormValues(object="A", kind="船舶"), present=False, source=a)
     assert book.status == "A（不在）を記録"
     book.carry(b.object_id, False)
     assert book.status == "B を不在として記録"
     assert [o.object_id for o in book.absent_all()] == [c.object_id] and book.status == "1 の対象物を不在として記録"
-    assert book.not_yet_ids() == {o.id for o in book.here()} and len(book.here()) == 3
+    assert book.away_ids() == {o.id for o in book.here()} and len(book.here()) == 3
+
+
+def test_a_second_absence_registered_late_is_its_going_and_the_one_after_it_staying_away(book):
+    """
+    tsudo 2026-12-18: 「画像登録の前後により同じものが2回消失になるけど、これデータガバナンス的にはどうなの？」, card
+    「画面と出力で不在に」: seen on day 1, 消失 on day 3; day 2's image comes later and says it was not there either. Both
+    records stay; day 2's is now the 消失 and day 3's 不在, worked out again (the stored value is not changed).
+    """
+    a = book.submit(139.70, 35.60, FormValues(object="A", kind="船舶"))
+    book.step(1)
+    assert book.current.id == "d3"
+    book.carry(a.object_id, False)
+    assert book.status == "A を消失として記録"
+    [d3] = book.here()
+    assert book.away_ids() == set() and book.away_of([d3]) == set()
+    images = [ObservedImage("d3", "d3.tif", day(3), [139.6, 35.5, 139.8, 35.7], "L3"), ObservedImage("d1", "d1.tif", day(1), None, "L1"),
+              ObservedImage("d2", "d2.tif", day(2), None, "L2")]
+    book.set_open_images(images)
+    book.step(-1)
+    assert book.current.id == "d2" and [c.side for c in book.carried()] == ["before"]
+    assert book.absent_word(a.object_id, day(2)) == "消失"
+    book.carry(a.object_id, False)
+    assert book.status == "A を消失として記録"
+    [d2] = book.here()
+    assert book.away_ids() == {d3.id} and book.away_of([d2, d3]) == {d3.id}
+    # The form on day 3 (changing its record): 不在 now; its saved value is as it was.
+    assert book.absent_word(a.object_id, day(3), d3.id) == "不在" and book.record(d3.id).present is False
 
 
 def test_offers_the_same_thing_and_names_it_by_a_known_name(book):

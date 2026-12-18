@@ -335,8 +335,8 @@ class ViewPart:
 
         waiting = self.waiting_ids()
         sending = self.sending_ids()
-        # 「不在」 for a record before its thing was first seen (not come yet), 「消失」 after (tsudo 2026-12-18).
-        not_yet = self._once("not_yet", book.not_yet_ids)
+        # 「消失」 the first time its thing was not there after a sighting, 「不在」 otherwise (not come yet, still away; 2026-12-18).
+        away = self._once("away", book.away_ids)
         for o in here:
             gone = o.deleted_at is not None
             buttons = self._small((tr("復元"), tr("削除した記録を復元"), lambda o=o: self.restore_row(o))) if gone else \
@@ -345,7 +345,7 @@ class ViewPart:
             # 判読の種別 (2026-12-05) after the kind (同定) when it was read as another.
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
             kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
-            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in not_yet)), *parts(o), measure(o), o.note,
+            self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in away)), *parts(o), measure(o), o.note,
                        origin_label(o.ai), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
@@ -430,7 +430,7 @@ class ViewPart:
         flow = flow_of(rows)
         tr = self.tr
         self.flow_box.setTitle(f"{flow.name}（{flow.kind or tr('種別なし')}・{flow.object_id}）")
-        latest = (flow.activity or tr("活動の記録なし")) if flow.present else tr(absent_word(flow.not_yet))
+        latest = (flow.activity or tr("活動の記録なし")) if flow.present else tr(absent_word(flow.away))
         if flow.unseen:
             latest += tr("（最新の画像では{u}）").format(u=unseen_label(flow.unseen))
         counts = flow.quantities()
@@ -462,7 +462,7 @@ class ViewPart:
             self.steps_table.insertRow(r)
             cells = [time_display.text(s.start) if s.start == s.end else f"{time_display.text(s.start)} 〜 {time_display.text(s.end)}",
                      tr(unseen_label(s.unseen)) if s.unseen else ((s.activity or "—") + (f" ×{s.quantity}" if s.quantity >= 2 else "")) if s.present
-                     else tr(absent_word(s.not_yet)),
+                     else tr(absent_word(s.away)),
                      str(s.count),
                      km_text(s.moved) if s.moved is not None and s.moved > 0 else ""]
             for i, c in enumerate(cells):

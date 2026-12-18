@@ -183,12 +183,13 @@ class TestOutputs:
     def test_csv_json_layers_and_scripts(self):
         text = observations_csv(self.rows()).lstrip("﻿")
         head, first, second = text.strip().split("\r\n")
-        assert head.split(",")[-7:] == ["出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定"]
-        assert first.split(",")[-7:-1] == ["AI検出", "物体検出（港湾モデル）", "3", "0.87", "港湾モデル", first.split(",")[-2]]
-        assert first.split(",")[-1] == "自動継続" and first.split(",")[-2] and second.split(",")[-7:] == [""] * 7
+        # 消失・不在 (2026-12-18) after them.
+        assert head.split(",")[-8:] == ["出どころ", "AI結果のレイヤー", "AI結果ID", "AI確信度", "AIモデル", "AI検出日時", "継続の判定", "消失・不在"]
+        assert first.split(",")[-8:-2] == ["AI検出", "物体検出（港湾モデル）", "3", "0.87", "港湾モデル", first.split(",")[-3]]
+        assert first.split(",")[-2] == "自動継続" and first.split(",")[-3] and second.split(",")[-8:-1] == [""] * 7
         out = render(items_of(self.rows()), ExportContext(settings_for(None).format("標準（JSON）"), ExportFilter(), day(20)))
         data = json.loads(out.text)
-        assert list(data[0])[-12:-5] == AI_COLUMNS and data[0]["AI_SCORE"] == 0.87 and (data[1]["SOURCE"], data[1]["AI_SCORE"]) == ("", None)
+        assert list(data[0])[-13:-6] == AI_COLUMNS and data[0]["AI_SCORE"] == 0.87 and (data[1]["SOURCE"], data[1]["AI_SCORE"]) == ("", None)
         points = observation_layers(self.rows(), [])[0]
         assert [values["source"] for _g, values in points.features] == ["AI検出", ""]
         assert record_out(self.rows()[0])["aiResultId"] == "3" and record_out(self.rows()[1])["aiSource"] == ""

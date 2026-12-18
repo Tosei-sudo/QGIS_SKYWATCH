@@ -650,11 +650,15 @@ class ExportDialog(QDialog):
             with open(where, encoding="utf-8-sig") as fh:
                 return json.load(fh)
 
+        book = self.dock.book
+
         def work(_task):
             # The records' squares from the cache (place_cache): the whole layer is not read.
             named = areas_at(client, named_source, points_of(rows), tokens[0]) if named_source else []
             fences = load_geofences(client, fence_source, tokens[1]) if fence_source else []
-            out = render(items_of(rows, named, fences), ctx, load_schema)
+            # 消失・不在 (2026-12-18) by the things' whole records (a shared store asked for those not there).
+            away = book.away_of(rows) if book is not None else None
+            out = render(items_of(rows, named, fences, away), ctx, load_schema)
             if out.data:
                 with open(path, "wb") as fh:
                     fh.write(out.data)

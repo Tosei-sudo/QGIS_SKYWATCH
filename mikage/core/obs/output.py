@@ -12,9 +12,9 @@ from typing import Iterable, Optional
 
 from ..plan.api import LayerField
 from .areas import ObsArea
-from .flows import flows, living, outline_of
+from .flows import away_ids, flows, living, outline_of
 from .geo import js_round
-from .model import Observation, quantity_of
+from .model import Observation, absent_word, quantity_of
 from .taxonomy import path_of
 
 
@@ -47,6 +47,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
     if not rows:
         return []
     depth = max(1, *(len(path_of(o.kind)) for o in rows))
+    away = away_ids(rows)
     levels = _levels(depth)
     points = ObservationLayer("観測記録", "point", [
         LayerField("obs_id", "string", "観測ID"), LayerField("object_id", "string", "対象物ID"), LayerField("object", "string", "対象物"),
@@ -60,6 +61,8 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
         LayerField("source", "string", "出どころ"), LayerField("ai_layer", "string", "AI結果のレイヤー"), LayerField("ai_result_id", "string", "AI結果ID"),
         LayerField("ai_score", "double", "AI確信度"), LayerField("ai_model", "string", "AIモデル"), LayerField("ai_detected_at", "date", "AI検出日時"),
         LayerField("ai_continuation", "string", "継続の判定"),
+        # 消失・不在 (2026-12-18): 「消失」 the first record not there after the thing was seen, 「不在」 any other (away_ids).
+        LayerField("absence", "string", "消失・不在"),
     ], [((o.lon, o.lat), {
         **_level_values(o.kind, depth), "obs_id": o.id, "object_id": o.object_id, "object": o.object_name, "kind": o.kind,
         "activity": o.activity, "present": "不可" if o.unseen else "あり" if o.present else "なし", "unseen": o.unseen,
@@ -70,6 +73,7 @@ def observation_layers(records: Iterable[Observation], areas: Iterable[ObsArea])
         "source": o.ai.source if o.ai else "", "ai_layer": o.ai.layer if o.ai else "", "ai_result_id": o.ai.result_id if o.ai else "",
         "ai_score": o.ai.score if o.ai else None, "ai_model": o.ai.model if o.ai else "", "ai_detected_at": o.ai.detected_at if o.ai else None,
         "ai_continuation": o.ai.continuation if o.ai else "",
+        "absence": "" if o.present or o.unseen else absent_word(o.id in away),
     }) for o in rows], time_field="image_time")
     out = [points]
     outlines = []
