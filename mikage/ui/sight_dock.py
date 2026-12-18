@@ -49,7 +49,7 @@ from ..core.request.api import system_names
 from ..qgis_io import map_tools, qsettings
 from ..qgis_io.geometry import WGS84, clip_to_map, crs_name, line_of, map_point, place_of, polygon_of
 from ..qgis_io.tasks import run_task
-from .docks import PluginDock, ask_no
+from .docks import PluginDock, ask_no, plain_tip
 from .flow_layout import FlowLayout
 from .fold import Fold
 from .last_inputs import InputMemory
@@ -1577,7 +1577,7 @@ class SightDock(PluginDock):
                 items[OVERLAP_COLUMN].setToolTip(self.tr("点と同じ距離に、衛星に向いた建物の面（屋根・壁）がある。SAR では同じ画素に重なって写る"))
             if p.edge:
                 items[3].setToolTip(self.tr("窓の縁から 1° 以内。軌道の誤差で外れることがある"))
-            items[SQUINT_COLUMN].setToolTip(squint_title(op, p.sat))
+            items[SQUINT_COLUMN].setToolTip(plain_tip(squint_title(op, p.sat)))
             self.model.appendRow(items)
         swings = squinting(result["sats"])
         self.table.setColumnHidden(SQUINT_COLUMN, not swings)

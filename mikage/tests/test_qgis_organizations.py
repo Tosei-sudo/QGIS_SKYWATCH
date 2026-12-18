@@ -34,7 +34,7 @@ from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.building_fakes import _types, add_building_layers, buildings_config  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
-from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.qgis_fakes import FakeIface, shown_tip, wait_for  # noqa: E402
 from mikage.ui.org_widgets import FAINT_COLOR, OrgPickDialog  # noqa: E402
 from mikage.ui.more_menu import wanted  # noqa: E402
 
@@ -321,3 +321,17 @@ def test_events_infos_and_areas_have_the_field(plugin):
     panel._fill(area)
     assert panel.org_field.item_type == NAMED_AREA and panel.org_field.list.count() == 1
     assert panel.org_field.list.item(0).text() == "第1支援群（サンプル海軍）・拠点"
+
+
+def test_other_people_s_names_in_the_tree_s_tooltip_show_as_written(plugin):
+    """#546: an English name `Fleet <b>X</b>` was read as HTML: bold, the tag gone, the lines run together."""
+    p, fake, _iface = plugin
+    row = next(r for r in fake.layers[ORGS].rows if r["attributes"]["ORG_ID"] == "ORG-SAMPLE02")
+    row["attributes"]["ORG_NAME_EN"] = "Fleet <b>X</b>"
+    row["attributes"]["NOTE"] = "<img src='x.png'> & more"
+    dock = org_dock(p)
+    item = dock.tree.topLevelItem(0).child(0)
+    assert item.text(0) == "第1支援群"
+    assert shown_tip(item.toolTip(0)) == "Fleet <b>X</b>\nだいいちしえんぐん\n1SG\nORG-SAMPLE02\n<img src='x.png'> & more"
+    # Without anything like a tag: as it was.
+    assert dock.tree.topLevelItem(0).toolTip(0) == "Sample Navy\nさんぷるかいぐん\nORG-SAMPLE01\n練習用の組織"

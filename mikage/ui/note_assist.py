@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QPus
 
 from . import theme
 from ..core.obs.api import Suggestion, Variant
+from .docks import plain_tip
 
 #: How long after the last change the text is checked for other spellings (ms).
 CHECK_MS = 250
@@ -133,7 +134,7 @@ class NoteAssist(QObject):
             item = QStandardItem(s.label)
             item.setData(i, _ROW)
             if s.term.description:
-                item.setToolTip(s.term.description)
+                item.setToolTip(plain_tip(s.term.description))
             item.setEditable(False)
             self.model.appendRow(item)
         popup = self.completer.popup()

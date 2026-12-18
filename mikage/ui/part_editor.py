@@ -23,7 +23,7 @@ from ..core.obs.api import (
     PartDef, PartValue, Plan, angle_text, js_round, match_parts as match, part_changed, part_text as value_text, read_angle,
 )
 from ..core.util import read_number
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .flow_layout import FlowLayout
 from .plan_view import NO_RECORD, PlanView
 
@@ -223,7 +223,7 @@ class PartsEditor(QWidget):
         b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         b.setCheckable(True)
         b.setChecked(on)
-        b.setToolTip(self.tr("{p}: {s}（キー {k}）").format(p=d.name, s=state or self.tr("記録なし"), k=key))
+        b.setToolTip(plain_tip(self.tr("{p}: {s}（キー {k}）").format(p=d.name, s=state or self.tr("記録なし"), k=key)))
         b.clicked.connect(lambda _on=False, pid=d.id, s=state: self.set_state(pid, s))
         return b
 

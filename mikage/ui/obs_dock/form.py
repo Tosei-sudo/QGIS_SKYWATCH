@@ -434,7 +434,7 @@ class FormPart:
             _offered, at = self.book.activities_for(kind)
             self.activities_model.setStringList(self.book.activity_words(kind))
             self.activity_input.setPlaceholderText(self.tr("{c}の活動").format(c=at[-1]) if at else "")
-            self.chips_box.setToolTip(self.tr("分類「{c}」の活動（分類の編集で変更）").format(c=kind_of(at)) if at else self.tr("既定の活動"))
+            self.chips_box.setToolTip(plain_tip(self.tr("分類「{c}」の活動（分類の編集で変更）").format(c=kind_of(at))) if at else self.tr("既定の活動"))
         for i, w in enumerate(self._activity_words()):
             self.chips_layout.addWidget(self._chip_button(f"{i + 1} {w}", f"{w}（{i + 1}）", lambda w=w: self._pick_activity(w), value == w))
 
@@ -568,7 +568,7 @@ class FormPart:
             more.setChecked(bool(chosen))
             more.setProperty("chosen", bool(chosen))
             tip = self.tr("{label}をすべて（{all} 件）一覧で選ぶ。名前・別名で絞り込める").format(label=label or "個体", all=len(members))
-            more.setToolTip(tip + (self.tr("\n選択中: {m}").format(m=chosen) if chosen else ""))
+            more.setToolTip(plain_tip(tip + (self.tr("\n選択中: {m}").format(m=chosen) if chosen else "")))
         except RuntimeError:
             # The row was let go (drawn again later in this click).
             pass
@@ -696,7 +696,7 @@ class FormPart:
             text = self.tr("「{t}」は既知の個体「{n}」（{k}）").format(t=typed, n=hit.name, k=hit.path[-1])
         self.member_hint_label.setText(text)
         self.member_hint_button.setText(self.tr("{n} にする").format(n=hit.name))
-        self.member_hint_button.setToolTip(self.tr("対象物の名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name))
+        self.member_hint_button.setToolTip(plain_tip(self.tr("対象物の名前を既知の個体の名前「{n}」に（語彙をそろえる）").format(n=hit.name)))
         self._hinted_member = hit.name
         self.member_hint.show()
 
@@ -870,5 +870,5 @@ class FormPart:
     def _render_confidence(self) -> None:
         value = self.confidence_select.currentData()
         level = next((c for c in (self.book.confidences() if self.book else []) if c.label == value), None)
-        self.confidence_select.setToolTip(level.note or "" if level else "")
+        self.confidence_select.setToolTip(plain_tip(level.note or "") if level else "")
         theme.tint(self.confidence_select, f"QComboBox {{ border-left: 4px solid {level.color}; }}" if level and level.color else "")

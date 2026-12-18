@@ -10,6 +10,7 @@ APP = start_app()
 from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
 
 from mikage.core.obs.taxonomy import Member, Taxon  # noqa: E402
+from mikage.tests.qgis_fakes import shown_tip  # noqa: E402
 from mikage.tests.test_qgis_observations import plugin as obs_plugin  # noqa: E402,F401
 
 TAXA = [
@@ -49,7 +50,7 @@ def test_a_new_record_measured_is_offered_classes_and_individuals_by_length(obs_
     # At most three, nearest first, on 「基本」 under 「対象物」: あさひ丸's own 167 m, A型 170 m, C型 163 m (B型 160 m fourth).
     assert dock.size_box.isVisibleTo(dock.basic_page)
     assert chips(dock) == ["長さから:", "あさひ丸 167 m（±0%）", "A型 170 m（−2%）", "C型 163 m（+2%）"][1:]
-    tip = chip(dock, "A型").toolTip()
+    tip = shown_tip(chip(dock, "A型").toolTip())
     assert "船舶 > タンカー > A型" in tip and "全長 170 m・測った長さ 166.8 m" in tip and "全幅 36 m" in tip
     # A class: its kind, the button pressed; never put in by itself.
     assert dock.kind_input.text() == "船舶"

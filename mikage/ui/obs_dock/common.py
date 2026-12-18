@@ -14,6 +14,7 @@ from ..time_edit import ms_of
 from ...core import time_display
 from ...core.obs.api import absent_word, ObjectFlow, time_key, unseen_label
 from ..obs_overlay import UNSEEN_COLOR
+from ..docks import plain_tip
 
 HINT = "地図クリックで記録（白抜きの印は継続）"
 HINT_POINTS = {
@@ -53,7 +54,7 @@ class FlowStrip(QWidget):
         if flow:
             tips = [f"{unseen_label(s.unseen) if s.unseen else (s.activity or '—') if s.present else absent_word(s.away)}: "
                     f"{time_display.text(s.start)}{f' 〜 {time_display.text(s.end)}' if s.end != s.start else ''}" for s in flow.steps]
-            self.setToolTip("\n".join(tips))
+            self.setToolTip(plain_tip("\n".join(tips)))
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt's name)

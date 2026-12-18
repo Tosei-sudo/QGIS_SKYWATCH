@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core.obs.api import FieldAt, SpecField, kind_of
 from .fit import fit_text
+from .docks import plain_tip
 
 FIELD_TYPES = [("text", "文字"), ("number", "数値"), ("list", "複数（読点区切り）"), ("url", "URL")]
 FIELD_USES = [("both", "分類・個体"), ("class", "分類だけ"), ("member", "個体だけ")]
@@ -152,7 +153,7 @@ class SpecFieldsDialog(QDialog):
             t.setItem(i, 0, name)
             t.setItem(i, 1, QTableWidgetItem(field_text(x.field)))
             where = QTableWidgetItem(where_text(x))
-            where.setToolTip(where_tip(x))
+            where.setToolTip(plain_tip(where_tip(x)))
             t.setItem(i, 2, where)
             use = QCheckBox()
             if x.field.name in mine:

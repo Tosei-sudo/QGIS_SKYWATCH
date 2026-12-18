@@ -20,6 +20,7 @@ from ..core.plan.api import SatelliteSpec
 from ..core.plan.api import Group, Listed, SatelliteChoice, facts_of, is_old, label_of, source_text, tle_age_days
 from ..core.plan.api import js_round
 from .last_inputs import checked_satellites, keep_checked_satellites
+from .docks import plain_tip
 
 ROLE = Qt.ItemDataRole.UserRole
 OLD_COLOR = QColor("#b45309")
@@ -96,7 +97,7 @@ class SatelliteTree(QWidget):
                 item = QTreeWidgetItem([node.name])
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setData(0, ROLE, node)
-                item.setToolTip(0, self.tr("{name}をすべて選択").format(name=node.name))
+                item.setToolTip(0, plain_tip(self.tr("{name}をすべて選択").format(name=node.name)))
                 (parent.addChild(item) if isinstance(parent, QTreeWidgetItem) else self.tree.addTopLevelItem(item))
                 self._items.append((item, node))
                 for child in node.children:
@@ -108,20 +109,20 @@ class SatelliteTree(QWidget):
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setData(0, ROLE, node)
                 facts = facts_of(node.sat)
-                item.setToolTip(0, f"{source_text(node.sat, now)}\n{facts}")
+                # (The satellites' table: other people's names and notes, #546.)
+                tip = f"{source_text(node.sat, now)}\n{facts}"
                 if is_old(node.sat, now):
                     item.setText(0, f"{label_of(node)}（TLE 古い）")
                     item.setForeground(0, QBrush(OLD_COLOR))
-                    item.setToolTip(0, f"{source_text(node.sat, now)}\n{facts}\n"
-                                    + self.tr("TLE の元期が {days} 日前。予測がずれる場合あり").format(days=js_round(tle_age_days(node.sat, now), 0)))
+                    tip += "\n" + self.tr("TLE の元期が {days} 日前。予測がずれる場合あり").format(days=js_round(tle_age_days(node.sat, now), 0))
                 # 衛星の障害情報: one now (or past its expected end) marked, one planned told; recovered ones not.
                 outages = [o for o in getattr(node.sat, "outages", ()) or () if o.status(now) in (ONGOING, OVERDUE, PLANNED)]
                 if outages:
                     now_on = any(o.status(now) != PLANNED for o in outages)
                     item.setText(0, item.text(0) + (self.tr("（障害）") if now_on else self.tr("（障害予定）")))
                     item.setForeground(0, QBrush(OUTAGE_COLOR))
-                    item.setToolTip(0, item.toolTip(0) + "\n" + "\n".join(
-                        self.tr("衛星の障害（{s}）: {t}").format(s=o.status(now), t=o.short_text(now)) for o in outages))
+                    tip += "\n" + "\n".join(self.tr("衛星の障害（{s}）: {t}").format(s=o.status(now), t=o.short_text(now)) for o in outages)
+                item.setToolTip(0, plain_tip(tip))
                 parent.addChild(item)
                 self._items.append((item, node))
 

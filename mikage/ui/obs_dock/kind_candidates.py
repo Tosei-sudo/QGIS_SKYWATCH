@@ -22,6 +22,7 @@ from ...core.obs.api import (
 )
 from ..flow_layout import FlowLayout
 from ..kind_levels import KindLevels, chip_button
+from ..docks import plain_tip
 
 
 class KindCandidatesPart:
@@ -295,8 +296,8 @@ class KindCandidatesPart:
         for key, c in cands.items():
             b = QToolButton()
             b.setText(self.tr("{c} に同定").format(c=c.name()))
-            b.setToolTip(self.tr("{c}（記録 {n} 件の候補）\n押すと種別{name}に入れる。保存は「名前・種別の変更」").format(
-                c=c.text(), n=counts[key], name=self.tr("と名前") if c.member else ""))
+            b.setToolTip(plain_tip(self.tr("{c}（記録 {n} 件の候補）\n押すと種別{name}に入れる。保存は「名前・種別の変更」").format(
+                c=c.text(), n=counts[key], name=self.tr("と名前") if c.member else "")))
             b.clicked.connect(lambda _on=False, c=c: self.identify_as(c))
             self.flow_cands_layout.addWidget(b)
         state = "・".join(f"{s} {states.count(s)} 件" for s in dict.fromkeys(states))

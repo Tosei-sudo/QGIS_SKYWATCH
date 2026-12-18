@@ -33,7 +33,7 @@ from ..qgis_io.prefs import maps as map_prefs
 from ..qgis_io.context import PluginContext
 from ..qgis_io.users_io import recorder_keeper_of
 from . import last_inputs
-from .docks import name_cancel
+from .docks import name_cancel, plain_tip
 from .fit import fit_text
 
 
@@ -364,7 +364,7 @@ class SettingsDialog(QDialog):
                 # The settings file says how this server is signed in to: nothing to choose here.
                 item = QTableWidgetItem(self.tr("設定ファイル（{how}）").format(how=sign_in.METHODS[rule.method]))
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                item.setToolTip(self.tr("signIn の「{label}」").format(label=rule.label))
+                item.setToolTip(plain_tip(self.tr("signIn の「{label}」").format(label=rule.label)))
                 self.services.setItem(i, 3, item)
                 self.services.removeCellWidget(i, 3)
                 continue

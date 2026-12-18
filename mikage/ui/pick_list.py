@@ -31,6 +31,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
+from .docks import plain_tip
 
 #: The list's rows shown at once (more scroll).
 ROWS_SHOWN = 14
@@ -124,8 +125,8 @@ class PickList(QFrame):
             row.setData(0, Qt.ItemDataRole.UserRole, at)
             row.setForeground(1, dim)
             if item.tip:
-                row.setToolTip(0, item.tip)
-                row.setToolTip(1, item.tip)
+                row.setToolTip(0, plain_tip(item.tip))
+                row.setToolTip(1, plain_tip(item.tip))
             if self.current is not None and item.value == self.current:
                 font = row.font(0)
                 font.setBold(True)

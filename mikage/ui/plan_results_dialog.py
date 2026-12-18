@@ -37,6 +37,7 @@ from .list_views import column_menus
 from .memo_column import MEMO, memo_item
 from .check_filter import CheckFilter
 from .fit import fit_text
+from .docks import plain_tip
 
 #: 「メモ」: the request's note, hidden until shown from the header's menu (tsudo 2026-11-24).
 COLUMNS = ("対象日", "システム", "衛星", "依頼 ID", "依頼", "撮像", "画像 ID", "この先", MEMO)
@@ -270,7 +271,7 @@ class PlanResultsDialog(QDialog):
                 items[5].setText(self.tr("撮像済み（要確認）"))
                 items[5].setForeground(QBrush(QColor(UNUSABLE_COLOR)))
                 for item in (items[5], items[6]):
-                    item.setToolTip(mark)
+                    item.setToolTip(plain_tip(mark))
             self.model.appendRow(items)
         tallies = tally(handed)
         self.summary.setText("\n".join(f"{t.system}: {t.text}" for t in tallies) if tallies

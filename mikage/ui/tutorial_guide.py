@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..qgis_io.tasks import error_text
 from .fit import fit_text
+from .docks import plain_tip
 
 #: The help pictures' red (the frames and numbers of 画面つきの手順書).
 RED = "#e11d48"
@@ -570,7 +571,7 @@ class CourseList(QDialog):
             if course.role and course.role in roles:
                 role += self.tr("（あなたの担当）")
             item = QTreeWidgetItem([course.title, role, str(len(course.steps)), state])
-            item.setToolTip(0, course.summary)
+            item.setToolTip(0, plain_tip(course.summary))
             item.setData(0, Qt.ItemDataRole.UserRole, course.key)
             self.tree.addTopLevelItem(item)
         header = self.tree.header()

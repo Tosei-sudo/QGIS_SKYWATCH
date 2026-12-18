@@ -25,6 +25,7 @@ from . import theme
 from ..core.obs.api import children_of, kind_of, level_name, path_of
 from .flow_layout import FlowLayout, show_now
 from .pick_list import SearchCombo
+from .docks import plain_tip
 
 #: More choices than this at a level go in a drop-down instead of buttons.
 KIND_CHIPS_MAX = 16
@@ -82,7 +83,8 @@ def chip_button(text: str, tip: str, run: Callable, pressed: bool = False) -> QT
     """A button that stays pressed when chosen (a level's choice, an activity, an individual)."""
     b = QToolButton()
     b.setText(text)
-    b.setToolTip(tip)
+    # Names of the classification, other people's (#546).
+    b.setToolTip(plain_tip(tip))
     b.setCheckable(True)
     b.setChecked(pressed)
     b.setAutoRaise(False)
@@ -268,7 +270,7 @@ class KindLevels(QWidget):
                 for c in choices:
                     combo.addItem(c, c)
                 combo.setCurrentIndex(max(0, combo.findData(chosen)))
-                combo.setToolTip(f"{name}の選択")
+                combo.setToolTip(plain_tip(f"{name}の選択"))
                 combo.activated.connect(lambda i, combo=combo, up=up: self._clicked(up + [combo.itemData(i)] if combo.itemData(i) else [],
                                                                                     up + ([combo.itemData(i)] if combo.itemData(i) else [])))
                 self.add_row(name, combo)
@@ -298,7 +300,7 @@ class KindLevels(QWidget):
             path = b.property("kindPath")
             if path and path in kinds and not b.text().startswith(self.CANDIDATE_MARK):
                 b.setText(self.CANDIDATE_MARK + b.text())
-                b.setToolTip(tip or b.toolTip())
+                b.setToolTip(plain_tip(tip) if tip else b.toolTip())
 
     def buttons(self) -> list[QToolButton]:
         """The level buttons shown (for tests and scripts; not the head's)."""

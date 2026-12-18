@@ -29,7 +29,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import time_display
 from . import theme
-from .docks import CANCEL, plain_label
+from .docks import CANCEL, plain_label, plain_tip
 from .fit import fit_text
 
 #: The 点検 button's look, on the 分担 line and here (tsudo 2026-12-05: 「点検ボタンはちょっと目立たせよう」).
@@ -79,7 +79,7 @@ class CheckDialog(QDialog):
         self.findings.setWordWrap(True)
         for f in result.findings:
             item = QListWidgetItem(f"［{f.label}］ {f.text}")
-            item.setToolTip(f.text)
+            item.setToolTip(plain_tip(f.text))
             item.setData(Qt.ItemDataRole.UserRole, f)
             item.setForeground(QColor("#b45309"))
             self.findings.addItem(item)

@@ -45,7 +45,7 @@ from ..core.dashboard import (
     time_bins, trend_step, trends,
 )
 from ..qgis_io.pinned_layers import top_index
-from .docks import PluginDock
+from .docks import PluginDock, plain_tip
 from .list_views import column_menus
 
 HEATMAP = "satobs/dashboard_heatmap"
@@ -1107,7 +1107,7 @@ class DashboardDock(PluginDock):
                 count = "" if node is None or node.isVisible() else _tr("非表示")
             item = QTreeWidgetItem([layer.name(), kind, count])
             item.setData(0, Qt.ItemDataRole.UserRole, layer.id())
-            item.setToolTip(0, layer.name())
+            item.setToolTip(0, plain_tip(layer.name()))
             if layer is self.layer:
                 font = item.font(0)
                 font.setBold(True)

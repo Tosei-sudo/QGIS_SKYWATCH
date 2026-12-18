@@ -30,7 +30,7 @@ from . import theme
 from ..core.obs.api import (
     PART_SHAPES, PLAN_LIMIT, PLAN_TEMPLATES, PartDef, PartValue, Plan, copied_part, new_part_id, plan_json,
 )
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .fit import fit_text
 from .plan_view import CHOSEN, OUTLINE, PlanView
 
@@ -680,7 +680,7 @@ class PlanEditorDialog(QDialog):
         for i, s in enumerate(part.states):
             color = part.color_of(s)
             b = QPushButton(s)
-            b.setToolTip(self.tr("「{s}」の色。クリックで変更").format(s=s))
+            b.setToolTip(plain_tip(self.tr("「{s}」の色。クリックで変更").format(s=s)))
             swatch = QPixmap(12, 12)
             swatch.fill(QColor(color))
             b.setIcon(QIcon(swatch))

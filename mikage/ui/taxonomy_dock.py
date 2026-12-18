@@ -589,7 +589,7 @@ class TaxonomyDock(PluginDock):
         item.setData(0, ADDING_ROLE, kind)
         item.setData(0, KIND_ROLE, "")
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-        item.setToolTip(0, f"{level_name(taxa, parent, len(parent)) or ('下位分類' if parent else '大分類')}の名前（Enter で追加、「A > B」で階層ごと）")
+        item.setToolTip(0, plain_tip(f"{level_name(taxa, parent, len(parent)) or ('下位分類' if parent else '大分類')}の名前（Enter で追加、「A > B」で階層ごと）"))
         if parent_item is not None:
             parent_item.addChild(item)
             parent_item.setExpanded(True)
@@ -1136,7 +1136,7 @@ class TaxonomyDock(PluginDock):
                                 self.folded.add(kind)
                     item = QTreeWidgetItem([t.path[depth], level_name(taxa, t.path, depth), counts])
                     item.setData(0, KIND_ROLE, kind)
-                    item.setToolTip(0, f"{kind}（ダブルクリック・F2 で名前の変更）")
+                    item.setToolTip(0, plain_tip(f"{kind}（ダブルクリック・F2 で名前の変更）"))
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled)
                     if q and t in matches:
                         font = item.font(0)
@@ -1251,7 +1251,7 @@ class TaxonomyDock(PluginDock):
             above = inherited.get(f.name)
             if above and kind_of(above[1]) != kind_of(path):
                 box.setPlaceholderText(f"{spec_text(f, above[0])}（{above[1][-1]}）")
-                box.setToolTip(f"上位の分類「{kind_of(above[1])}」の値。入力でこの分類以下を上書き")
+                box.setToolTip(plain_tip(f"上位の分類「{kind_of(above[1])}」の値。入力でこの分類以下を上書き"))
             elif f.type == "list":
                 box.setPlaceholderText("読点区切り")
             box.returnPressed.connect(self.apply)
@@ -1301,7 +1301,7 @@ class TaxonomyDock(PluginDock):
     @staticmethod
     def _spec_label(f: SpecField, tip: str) -> QLabel:
         label = QLabel(f"{f.name}（{f.unit}）" if f.unit else f.name)
-        label.setToolTip(tip)
+        label.setToolTip(plain_tip(tip))
         return label
 
     def _render_member(self, t: Taxon, name: str) -> None:
@@ -1344,7 +1344,7 @@ class TaxonomyDock(PluginDock):
             above = inherited.get(f.name)
             if above and kind_of(above[1]) != kind_of([*path, name]):
                 box.setPlaceholderText(f"{spec_text(f, above[0])}（{above[1][-1]}）")
-                box.setToolTip(f"分類「{kind_of(above[1])}」の値。入力でこの個体だけ上書き")
+                box.setToolTip(plain_tip(f"分類「{kind_of(above[1])}」の値。入力でこの個体だけ上書き"))
             elif f.type == "list":
                 box.setPlaceholderText("読点区切り")
             box.returnPressed.connect(self.apply_member)

@@ -31,7 +31,7 @@ from ..core.area_lists import (
     EVERYONE, MOST_ITEMS, NOTE_MAX, PERSONAL, SHARES, TEAM, AreaIdList, copy_name, new_list, parse_ids,
 )
 from ..core.named_areas import category_names
-from .docks import ask_no, name_cancel, plain_label
+from .docks import ask_no, name_cancel, plain_label, plain_tip
 from .fit import fit_text
 
 TITLE = "管理番号リスト"
@@ -337,7 +337,7 @@ class AreaListDialog(QDialog):
                 item = QTableWidgetItem(text)
                 if c == 0:
                     item.setData(Qt.ItemDataRole.UserRole, lst.id)
-                    item.setToolTip(lst.note or lst.name)
+                    item.setToolTip(plain_tip(lst.note or lst.name))
                     if lst.owned_by(user):
                         f = item.font()
                         f.setBold(True)

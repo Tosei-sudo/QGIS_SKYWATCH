@@ -44,7 +44,7 @@ from ..core.obs.api import (
 )
 from ..core.obs.api import Observation, state_text
 from ..core.obs.api import RecordQuery
-from .docks import plain_label
+from .docks import plain_label, plain_tip
 from .fit import fit_text
 from .list_views import column_menus
 
@@ -466,7 +466,7 @@ class MyRecordsDialog(QDialog):
             elif color:
                 item.setBackground(QColor(color))
                 item.setForeground(QColor("#1f2937"))
-            item.setToolTip("\n".join(t for t in (why, tip) if t))
+            item.setToolTip(plain_tip("\n".join(t for t in (why, tip) if t)))
             self.table.setItem(r, c, item)
 
     def _chosen_keys(self) -> tuple[set[str], str]:

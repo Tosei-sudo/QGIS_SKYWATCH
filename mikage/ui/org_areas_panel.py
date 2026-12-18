@@ -800,7 +800,7 @@ class OrgAreasPanel(QWidget):
                 tips.append(self.tr("更新: {who} {when}").format(who=a.updated_by, when=_local(a.updated_at)))
             it.setToolTip(0, plain_tip("\n".join(tips)))
             if a.country in countries:
-                it.setToolTip(4, countries[a.country])
+                it.setToolTip(4, plain_tip(countries[a.country]))
             if not a.active:
                 for c in range(len(COLUMNS)):
                     it.setForeground(c, grey)
