@@ -48,7 +48,7 @@ class ReviewBar(QWidget):
         row.addWidget(self.label)
         self.button = QToolButton()
         self.button.setText(self.tr("評価…"))
-        self.button.setToolTip(self.tr("この画像が判読に使用できるかを、地名ごとに付ける（画像の評価）"))
+        self.button.setToolTip(self.tr("この画像が判読に使用できるかを、地名ごとに評価する（画像の評価）"))
         self.button.clicked.connect(lambda _on=False: self.open())
         row.addWidget(self.button)
         self.setVisible(False)
