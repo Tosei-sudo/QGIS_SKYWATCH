@@ -67,6 +67,26 @@ class ObservationsPort(Protocol):
     def open_alerts(self, tab: int = 0) -> Any:
         """「通報文の作成」 (0) or 「通報記録の確認」 (1)."""
 
+    def do(self, description: str, work: Callable[[Any], Any], after: Optional[Callable[[Any], None]] = None, watch: bool = False,
+           failed: Optional[Callable[[str], None]] = None, read: bool = False, ended: Optional[Callable[[Optional[str]], None]] = None,
+           changed: Optional[Callable[[Any], bool]] = None) -> Any:
+        """
+        work(book) in the book's order (at once for the local store, else in a task; `read`: it only reads); `ended` is told
+        once it is over (None, or why it failed). The dashboards' 入力 change the book through it (ui/dash_inputs_web.py).
+        """
+
+    def my_names(self) -> list:
+        """Oneself: the 「記録者」 name and the user name."""
+
+    def written_outside(self, part: str, image_ids: Sequence[str]) -> None:
+        """The dashboards' 入力 wrote (`part`): what the dock shows of those images read again."""
+
+    def open_image(self, image_id: str, name: str = "", image_time: Optional[int] = None, then: Optional[Callable[[], Any]] = None) -> bool:
+        """A record's image recorded on: gone to when open, else opened (catalog, or listed without its file); `then` once it is."""
+
+    def go_to_record(self, o: Any, quiet: bool = False) -> bool:
+        """The map on a record of the image shown."""
+
     def show(self) -> None: ...
 
     def raise_(self) -> None: ...

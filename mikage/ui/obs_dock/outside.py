@@ -3,6 +3,9 @@
 its own way (a loop drawn round it with a pen) opens the record form with the length, width and heading, as
 「地図で測る」 and the 2–4 点 clicks do. The checks are the clicks' own (one's 担当, something typed in the form).
 A part of ObservationDock (ui/observation_dock.py), on the dock's widgets and state.
+
+The dashboards' 入力 (統合データ分析, core/dash_inputs) write through MIKAGE too: `written_outside` reads again
+what the dock shows of what they wrote (分担, 画像の評価, the review window).
 """
 from __future__ import annotations
 
@@ -131,6 +134,25 @@ class OutsidePart:
         self.say(self.tr("向きを反転（{h}°）").format(h=f"{heading:.0f}"))
         self.draw()
         return True
+
+    def written_outside(self, part: str, image_ids: Sequence[str]) -> None:
+        """
+        ダッシュボードの入力（統合データ分析）が書いた（part: review 画像の評価・work 判読済みと分担・check 記録の確認…）:
+        その画像の分担・評価、開いている「記録の確認」を読み直す。
+        """
+        ids = [i for i in image_ids if i]
+        if part == "review":
+            for image_id in ids:
+                self.review_bar.read_at.pop(image_id, None)
+            self.review_bar.show_image(self.review_bar.image)
+        elif part == "work":
+            for image_id in ids:
+                self.assignment_bar.reload_image(image_id)
+        elif part == "check":
+            dialog = getattr(self, "_reviews_dialog", None)
+            if dialog is not None and dialog.isVisible():
+                dialog.reload()
+            self.render()
 
     def _ring_pixels(self, ring: Sequence[Sequence[float]]) -> QPolygonF:
         return QPolygonF([self.overlay.to_pixel(p[0], p[1]) for p in ring])

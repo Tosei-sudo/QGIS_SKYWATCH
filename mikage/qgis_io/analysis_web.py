@@ -13,7 +13,8 @@ portal sign-in). The page reads the layers itself, from the browser, with
 tokens MIKAGE gives it (core/analysis_direct.py: MIKAGE's process does not
 carry its reads), through MIKAGE when it cannot. Dashboards are read and
 written by MIKAGE (core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
-words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py).
+words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py). A dashboard's 入力
+parts (画像の評価, 判読済み・分担, …) have MIKAGE write what they say (core/dash_inputs, ui/dash_inputs_web.py).
 """
 from __future__ import annotations
 
@@ -91,12 +92,14 @@ class AnalysisWeb:
     The server for 「統合データ分析（ブラウザ）」 of a PluginContext. `feed`:
     gives 新着画像's addresses (core/feed.Feed) when the server starts, None without.
     `show_on_map`: a dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), None without.
+    `inputs`: gives the dashboards' 入力 addresses (core/dash_inputs.Inputs) when the server starts, None without.
     """
 
     def __init__(self, context, feed: Optional[Callable[[], Any]] = None,
-                 show_on_map: Optional[Callable[[str, list], dict]] = None):
+                 show_on_map: Optional[Callable[[str, list], dict]] = None, inputs: Optional[Callable[[], Any]] = None):
         self.context = context
         self.feed = feed
+        self.inputs = inputs
         self.server: Optional[AnalysisServer] = None
         self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map))
         self.words = DashboardWords(context)
@@ -112,10 +115,11 @@ class AnalysisWeb:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
         # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
         # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る.
-        # Whether the page reads the servers itself (`analysisDirect`, core/analysis_direct.py).
+        # Whether the page reads the servers itself (`analysisDirect`, core/analysis_direct.py); whether a dashboard's 入力
+        # parts can write through MIKAGE (core/dash_inputs).
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
-                "words": self.words.offered, "direct": config is not None and config.analysis_direct}
+                "words": self.words.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
         # (A thread of the server's.) How the page reads a layer of the settings: directly with a token of the page's own,
@@ -142,8 +146,9 @@ class AnalysisWeb:
             config = self.context.config
             port = config.analysis_port if config is not None else ANALYSIS_PORT
             feed = self.feed() if self.feed is not None else None
+            inputs = self.inputs() if self.inputs is not None else None
             self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route)
+                                         self._route, inputs)
         return self.server
 
     def open(self, view: str = "") -> str:
