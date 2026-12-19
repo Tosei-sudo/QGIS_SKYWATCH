@@ -226,6 +226,9 @@ class PluginConfig:
     analysis_port: int = ANALYSIS_PORT
     #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
     analysis_tables: list[AnalysisTable] = field(default_factory=list)
+    #: `analysisDirect`: 統合データ分析's page reads the servers itself with tokens from MIKAGE (core/analysis_direct.py);
+    #: false: every read through MIKAGE.
+    analysis_direct: bool = True
 
 
 @dataclass
@@ -425,6 +428,7 @@ SECTIONS = (
     Section("columnDrag", "column_drag", _flag("columnDrag", True)),
     Section("analysisCacheMinutes", "analysis_cache_minutes", _analysis_cache_minutes),
     Section("analysisPort", "analysis_port", _analysis_port),
+    Section("analysisDirect", "analysis_direct", _flag("analysisDirect", True)),
     Section("dashboards", "dashboards", dashboards_settings_of),
     Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),

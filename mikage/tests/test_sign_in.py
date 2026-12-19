@@ -128,6 +128,44 @@ def test_a_refused_token_is_asked_again_once_for_requests_refused_together():
     assert tokens.renew(rule) == "t3"
 
 
+def test_the_analysis_pages_own_token_is_bound_to_its_origin_and_asked_again_before_it_ends():
+    clock, log = Clock(), []
+    tokens = PortalTokens(portal_answers(clock, log), clock)
+    rule = SignInRule("iwa", PORTAL, "", ("gis.example.co.jp",))
+    page = "http://127.0.0.1:47632/"
+    assert tokens.page_token(rule, page) == ("t1", clock.now + 60 * 60_000)
+    assert log[0][1] == {"request": "getToken", "client": "referer", "referer": page, "expiration": "60", "f": "json"}
+    # Not the plugin's own token (bound to the portal's origin), nor the other way round.
+    assert tokens.token(rule) == "t2" and tokens.page_token(rule, page)[0] == "t1"
+    clock.now += 50 * 60_000
+    assert tokens.page_token(rule, page)[0] == "t1"
+    clock.now += 6 * 60_000  # 4 minutes left: the page asks, and gets a new one
+    assert tokens.page_token(rule, page)[0] == "t3"
+    # Refused: a new one, once for the page's requests refused together.
+    assert tokens.page_token(rule, page, renew=True)[0] == "t3"
+    clock.now += 31_000
+    assert tokens.page_token(rule, page, renew=True)[0] == "t4"
+    # Another port (another QGIS): a token of its own.
+    assert tokens.page_token(rule, "http://127.0.0.1:50000/")[0] == "t5"
+    tokens.forget()
+    assert tokens.page_token(rule, page)[0] == "t6"
+
+
+def test_a_page_token_the_portal_refused_is_not_asked_again_at_once():
+    clock, log = Clock(), []
+
+    def refuse(url, form):
+        log.append(url)
+        return b'{"error": {"code": 400, "message": "Unable to generate token."}}'
+
+    tokens = PortalTokens(refuse, clock)
+    rule = SignInRule("iwa", PORTAL, "", ("gis.example.co.jp",))
+    for _ in range(2):
+        with pytest.raises(EsriError):
+            tokens.page_token(rule, "http://127.0.0.1:47632/")
+    assert len(log) == 1
+
+
 def test_the_portal_user():
     clock, log = Clock(), []
     tokens = PortalTokens(portal_answers(clock, log), clock)

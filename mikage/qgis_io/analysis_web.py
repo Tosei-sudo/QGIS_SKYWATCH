@@ -9,8 +9,10 @@ page first) and stops when the plugin is unloaded. It listens on the settings
 file's `analysisPort` (47632 when not set: the same on every PC, so the links
 work on each one); another free port when that one is taken. The page's
 background maps are read through MIKAGE too (QGIS's network: its proxy and the
-portal sign-in). Dashboards are read and written by MIKAGE
-(core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
+portal sign-in). The page reads the layers itself, from the browser, with
+tokens MIKAGE gives it (core/analysis_direct.py: MIKAGE's process does not
+carry its reads), through MIKAGE when it cannot. Dashboards are read and
+written by MIKAGE (core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
 words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py).
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from qgis.PyQt.QtCore import QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 
 from ..core import edit_stamp, time_display
+from ..core.analysis_direct import route_of
 from ..core.analysis_server import AnalysisServer
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
@@ -112,8 +115,17 @@ class AnalysisWeb:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
         # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
         # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る.
+        # Whether the page reads the servers itself (`analysisDirect`, core/analysis_direct.py).
+        config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
-                "words": self.words.offered}
+                "words": self.words.offered, "direct": config is not None and config.analysis_direct}
+
+    def _route(self, url: str, renew: bool, referer: str) -> dict:
+        # (A thread of the server's.) How the page reads a layer of the settings: directly with a token of the page's own,
+        # or through MIKAGE (a saml portal, the person's authentication configuration, dates converted, a server down).
+        config = self.context.config
+        return route_of(url, referer, renew, on=config is not None and config.analysis_direct, down=self.context.offline.down,
+                        authcfg=auth_for)
 
     def _ask(self, url: str, params: dict) -> dict:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
@@ -133,7 +145,8 @@ class AnalysisWeb:
             config = self.context.config
             port = config.analysis_port if config is not None else ANALYSIS_PORT
             feed = self.feed() if self.feed is not None else None
-            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words)
+            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
+                                         self._route)
         return self.server
 
     def open(self, view: str = "") -> str:
