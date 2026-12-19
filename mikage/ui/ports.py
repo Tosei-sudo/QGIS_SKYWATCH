@@ -190,6 +190,13 @@ class SatellitesPort(Protocol):
         """The satellites as read so far (none before)."""
 
 
+class PlanFilesPort(Protocol):
+    """撮像計画ファイル出力 (features/requests.py): what the dashboards' 入力 part of the same name tells it."""
+
+    def written_outside(self) -> None:
+        """The day's files written from the page: 撮像依頼・撮像予定 read again, the dock's own day said to be stale."""
+
+
 class OrgAreasPort(Protocol):
     """共有の関心地域 (qgis_io/org_areas_io.OrgAreaBook): the named area layer's rows."""
 
@@ -366,6 +373,8 @@ class Ports:
         self.organizations: Callable[[], Optional[OrganizationsPort]] = _none
         self.notices: Callable[[], Optional[NoticesPort]] = _none
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
+        #: 撮像計画ファイル出力 (the dashboards' 入力 part wrote the day's files).
+        self.plan_files: Callable[[], Optional[PlanFilesPort]] = _none
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
         self.interests: Callable[[], Optional[InterestsPort]] = _none
         self.analysis: Callable[[], Optional[AnalysisPort]] = _none

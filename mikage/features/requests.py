@@ -32,6 +32,8 @@ class Requests(Feature):
         host.request_approval_dialog = None
         # Its port: 撮像依頼 (イベント chooses requests there, 撮像計画 makes 臨時 ones).
         host.ports.requests = lambda: host.docks.get("SatObsRequests")
+        # 撮像計画ファイル出力: the dashboards' 入力 part of the same name wrote the day's files.
+        host.ports.plan_files = lambda: _PlanFilesEntry(self)
 
     def _satellites(self):
         """The satellites (its port, ui/ports.SatellitesPort), read once (then(list), failed(text))."""
@@ -272,3 +274,17 @@ class Requests(Feature):
                 pass
         close(self.host.request_group_dialog)
         self.host.request_group_dialog = None
+
+
+class _PlanFilesEntry:
+    """The plan files port (ui/ports.PlanFilesPort)."""
+
+    def __init__(self, feature: Requests):
+        self.feature = feature
+
+    def written_outside(self) -> None:
+        host = self.feature.host
+        dock = host.docks.get("SatObsPlanFiles")
+        if dock is not None:
+            dock.written_outside()
+        host.signals.requests_changed.emit(None)

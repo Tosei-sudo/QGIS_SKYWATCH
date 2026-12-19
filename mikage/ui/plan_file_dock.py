@@ -32,8 +32,6 @@ writes every system's file, as before.
 """
 from __future__ import annotations
 
-import dataclasses
-import os
 import time
 from datetime import date
 from typing import Optional
@@ -47,35 +45,25 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import theme
-from ..core import audit, errors
 from ..core.catalog.api import CatalogConfig
-from ..core.esri import EsriError
 from ..core.named_areas import settings_for as named_area_settings
-from ..core.plan.api import attach, on_day, summary_text
-from ..core.plan.api import fetch_clouds
-from ..core.request.api import ahead_span, chances_of, ScheduleRepository, wanted
+from ..core.request.api import ScheduleRepository
 from ..core.request.api import (
     HELD, TAKEN, chance_text, cloud_tip, cover_text, kind_text, merge_text, occurrence_text, pace_text, part_text, pass_text,
     room_text, satellite_name, daily_time_text as time_text,
 )
-from ..core.request.api import convert_priority, encoded, files_of, leftover_files, render, row_rings, write
-from ..core.request.api import missed_ids
-from ..core.request.api import follow_areas, redo_count
+from ..core.request.api import convert_priority, row_rings
 from ..core.request.api import look_text
-from ..core.request.api import day_bounds, jst_day, priority_text
-from ..core.request.api import day_passes, find_passes
-from ..core.request.api import QuotaData
-from ..core.request.api import UseBook
-from ..core.request.api import system_names
+from ..core.request.api import jst_day, priority_text
 from ..core.request.api import BOOST, NO_SYSTEM, CandidateFilter, series_choices, shown
+from ..core.request.api import RequestStoreConfig
+from ..core.request.api import DayPlan
+# 計算 and 書き出し themselves (core/request/day_files.py: the dashboards' 入力 part 撮像計画ファイル出力 does the same).
 from ..core.request.api import (
-    RequestStoreConfig, Saved, followed_where, handed_where,
-    history_where, replaced_where, shots_replaced_where,
+    build_files, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, prepare, reset_plan, rows_of, save_written,
+    write_files, written_text,
 )
-from ..core.request.api import (
-    DayPlan, Rewrite, boost_changes, clouds_of, forecast_places, history_of, keep_answers, missed_done, new_run_id, not_written, old_tle_text,
-    orbiting, plan_day, radar_of, shots_of, written_summary,
-)
+from ..core.request.api import plan_chances_text, plan_merged_text, plan_shared_text
 from ..qgis_io import settings
 from ..qgis_io.prefs import requests as request_prefs
 from ..qgis_io.geometry import fit_map
@@ -413,6 +401,17 @@ class PlanFileDock(PluginDock):
         """The store's reads and writes (データ窓口)."""
         return ScheduleRepository(self.context.esri(), self.store, None)
 
+    def written_outside(self) -> None:
+        """
+        The day's files written from the dashboards' 入力 part 撮像計画ファイル出力: the day worked out here is
+        of the history as it was (「計算」 again before writing from here).
+        """
+        if self.plan is not None and self.task is None:
+            note = self.tr("ダッシュボードの「撮像計画ファイル出力」で書き出しあり。ここから書き出す前に「計算」し直す")
+            text = self.status.text()
+            if note not in text:
+                self.status.setText(f"{text}。{note}" if text else note)
+
     def close_all(self) -> None:
         """Stops nothing running but forgets the day (when the plugin is unloaded)."""
         self.plan = None
@@ -470,160 +469,37 @@ class PlanFileDock(PluginDock):
         authcfg = settings.auth_for(forecast.url) if forecast else None
         now = _now_ms()
         catalog = self.catalog()
-        catalog_token = None
         follow = self._area_follow()
+        context = self.context
         self.status.setText(self.tr("依頼と雲量予報を取得中…"))
 
         def work(task):
-            notes = []
-            # 衛星の障害情報 as they are now: each satellite (mode) carries those that hit it (their passes are left out),
-            # and the day's satellites their stricter values (outages.on_day; the same order, the passes' indices).
-            outages, problem = self.context.read_outages(repo.client, task.isCanceled)
-            if problem:
-                notes.append(problem)
-            hit = attach(sats, outages, system_names(systems))
-            day_sats = on_day(hit, day, now)
-            requests = repo.load_requests(task.isCanceled)
-            # 地域の形に合わせる (tsudo 2026-11-24): the requests following an area whose shape was changed (in ArcGIS Pro too)
-            # take it before the day is worked out (only when the named area layer was edited since the last time).
-            followed = None
-            if follow is not None and any(r.named_area_id and r.area_follow for r in requests):
-                areas, area_token, (since, checked) = follow[1:]
-                try:
-                    followed = follow_areas(repo.client, store, repo.token, areas, requests, now, since, area_token, task.isCanceled,
-                                            checked)
-                    requests = followed.requests
-                    if followed.result is not None:
-                        notes += [t for t in (followed.result.text(),) if t] + followed.result.problems
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on with the requests' areas as they are, said so)
-                    notes.append(f"地域の形への調整に失敗。依頼の今の範囲で計算（{error_text(error)}）")
-            groups, note = repo.read_groups(task.isCanceled)
-            if note:
-                notes.append(note)
-            # Only the rows still to be followed up or raised for, not the whole (ever growing) table. They are not
-            # followed up here (tsudo, 2026-11-11: 「その照合、計算時の照合なくして」): as 照合 (「照合…」, the
-            # scheduled scheduled_follow.py) left them.
-            history = (repo.load_history(history_where(store, open_rows=True), cancelled=task.isCanceled, shapes=True)
-                       if store.history else [])
-            task.progress(50)
-            # What of the 期間内1回 areas is taken already (the catalog's images of their 撮像済み rows) or handed out on
-            # earlier days and not followed up yet (撮像待ち): left out of the day's shots (covered.py).
-            covered = {}
-            if store.history:
-                try:
-                    covered, more = repo.read_covered(catalog, catalog_token, requests, day, history,
-                                                      self.context.satellite_names(repo.client, task.isCanceled), task.isCanceled)
-                    notes += more
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on with the whole areas, said so)
-                    notes.append(f"撮像済み・撮像待ちの範囲は読み込み不可、範囲全体で計算（{error_text(error)}）")
-            task.progress(60)
-            forecasts = {}
-            # Also for the requests missed and carried over to this day (they are candidates too).
-            places = forecast_places(requests, day, day_sats, missed_ids(history))
-            if places and forecast is not None:
-                try:
-                    forecasts = fetch_clouds(forecast, places, lambda url: get_bytes(url, authcfg), task.isCanceled)
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on without the weather)
-                    notes.append(f"雲量予報の取得に失敗: {error_text(error)}")
-            elif places:
-                notes.append("雲量予報なし（組織の設定）")
-            task.progress(70)
-            # The satellites' passes over the day's requests, from their orbits (once; the hand's changes fit again on them).
-            passes = day_passes(requests, day, hit, now, task.isCanceled)
-            task.check()
-            if passes.problems:
-                notes.append("TLE の読み込み不可の衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
-            # The passes of the next days over the 期間内1回 requests: their chances left (改修案 4, chances.py).
-            ahead = None
-            looked = wanted(requests, day, missed_ids(history)) if store.look_ahead_days > 0 else []
-            if looked:
-                first, last = ahead_span(day, store.look_ahead_days)
-                ahead = find_passes(looked, first, last, hit, now, task.isCanceled)
-                task.check()
-            # How each 定点 request's last image was taken: the passes like it first (改修案 5, geometry.py).
-            last_looks = {}
-            if store.same_geometry:
-                try:
-                    last_looks = repo.read_last_looks(requests, day, task.isCanceled)
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on without it, said so)
-                    notes.append(f"前回の撮り方は読み込み不可、それなしで計算（{error_text(error)}）")
-            quotas = QuotaData()
-            if store.quotas:
-                # What the yearly quotas have left (年間撮像上限): the shots of their years, as 照合 left them.
-                try:
-                    quotas = repo.read_quota_data([day], task.isCanceled)
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on without the quotas, said so)
-                    notes.append(f"年間撮像上限は読み込み不可、上限なしで計算（{error_text(error)}）")
-                notes += quotas.problems[:3]
-            others = []
-            if store.shots and any(s.use_time.limited for s in systems):
-                # 軌道の使用時間: the shots of the days before and after handed out on the day's passes count too.
-                try:
-                    others = repo.read_other_uses(day, task.isCanceled)
-                except Cancelled:
-                    raise
-                except Exception as error:  # noqa: BLE001 (the day goes on with its own shots only, said so)
-                    notes.append(f"前後の日の撮像の使用時間は読み込み不可、この日の撮像だけで計算（{error_text(error)}）")
-            outage_line = summary_text(day_sats, *day_bounds(day), now)
-            if outage_line:
-                notes.insert(0, outage_line)
-            redo = redo_count(history, requests, jst_day(now))
-            if redo:
-                notes.append(f"地域の形が変わって出し直し候補の行 {redo} 件（撮像予定の理由欄）")
-            return (requests, history, forecasts, passes, notes, groups, quotas, covered, (looked, ahead), last_looks, others,
-                    (day_sats, outages), followed)
+            return gather_day(repo, systems, sats, day, now, forecast=forecast, fetch=lambda url: get_bytes(url, authcfg),
+                              read_outages=context.read_outages, satellite_names=context.satellite_names, catalog=catalog,
+                              follow=follow, cancelled=task.isCanceled, check=task.check, progress=task.progress,
+                              stop=(Cancelled,), said=error_text)
 
-        def done(result):
+        def done(gathered):
             self.task = None
             if store is not self.store:
                 # Another ledger chosen (or the settings read again) meanwhile: its day is not this one's to write.
                 self.status.setText(self.tr("計算のあいだに撮像依頼の保存先が変わったため結果を使わない（「計算」し直す）"))
                 self._update_buttons()
                 return
-            (requests, history, forecasts, passes, notes, groups, quotas, covered, (looked, ahead), last_looks, others,
-             (sats, outages), followed) = result
-            self.context.set_outages(outages)
+            self.context.set_outages(gathered.outages)
+            followed = gathered.followed
             if followed is not None and follow is not None:
                 # Kept when nothing was held back (those are tried again at the next 「計算」).
                 if followed.stamp is not None and not (followed.result and followed.result.held):
                     request_prefs.set_area_follow_stamp(follow[0], followed.stamp, now)
-            if groups is not None:
-                self.groups = groups
-            self.group_filter.set_groups(self.groups, (r.group for r in requests))
-            self.requests_changed(requests)
-            # At each pass's moment for the satellites fitted on the orbits; the daylight hours' mean for the others.
-            used = orbiting(systems, sats)
-            clouds = clouds_of(requests, day, forecasts, passes=passes, sats=used, radar=radar_of(sats))
-            book = quotas.book(day) if quotas.quotas else None
-            chances = chances_of(looked, day, passes, ahead, sats, forecasts, used, clouds, store.look_ahead_days) if ahead else None
-            self.plan = plan_day(requests, day, systems, sats, clouds, history, self.target(), passes, book, covered, chances,
-                                 last_looks, UseBook(others))
+            if gathered.groups is not None:
+                self.groups = gathered.groups
+            self.group_filter.set_groups(self.groups, (r.group for r in gathered.requests))
+            self.requests_changed(gathered.requests)
+            self.plan = fit_day(gathered, day, systems, store.look_ahead_days, self.target())
             self._fill_series()
             self.render()
-            # The shots of an area shared out past its first are rows of it, not requests of their own.
-            own = [c for c in self.plan.candidates if c.main is None]
-            taken = sum(1 for c in own if c.result == TAKEN)
-            text = self.tr("{day}: 候補 {n} 件・採用 {t} 件・見送り {h} 件").format(day=day.isoformat(), n=len(own), t=taken,
-                                                                         h=len(own) - taken)
-            pinned = sum(1 for c in self.plan.candidates if c.pinned)
-            if pinned:
-                text += self.tr("（うち 他のシステムで書き出し済み {n} 件）").format(n=pinned)
-            text += self.merged_text() + self.shared_text() + self.chances_text()
-            if not systems:
-                text += self.tr("（出力するシステムなし。管理者に連絡: requestExports）")
-            # The orbits it was placed on from TLEs far from the day (改修案 10).
-            old = old_tle_text(self.plan)
-            self.status.setText("。".join([text, *notes, *([old] if old else [])]))
+            self.status.setText(day_text(self.plan, gathered.notes, not systems))
             self._update_buttons()
 
         def failed(message):
@@ -635,35 +511,15 @@ class PlanFileDock(PluginDock):
 
     def merged_text(self) -> str:
         """「・まとめ 2 組（5 件）」: requests put into one shot, after a calculation."""
-        if self.plan is None:
-            return ""
-        leads = [c for c in self.plan.candidates if c.result == TAKEN and c.merged and not c.member]
-        if not leads:
-            return ""
-        return self.tr("・まとめ {n} 組（{m} 件を {n} 回の撮像に）").format(n=len(leads), m=sum(len(c.together) for c in leads))
+        return plan_merged_text(self.plan)
 
     def chances_text(self) -> str:
         """「・残りの撮像機会が少なく先に置いた依頼 2 件・晴れる日を待つ依頼 1 件」: what the chances did, after a calculation."""
-        if self.plan is None:
-            return ""
-        own = [c for c in self.plan.candidates if c.main is None and not c.extra]
-        scarce = sum(1 for c in own if c.scarce)
-        later = sum(1 for c in own if chance_text(c) and c.later)
-        parts = []
-        if scarce:
-            parts.append(self.tr("残りの撮像機会が少なく先に置いた依頼 {n} 件").format(n=scarce))
-        if later:
-            parts.append(self.tr("晴れる日を待つ依頼 {n} 件").format(n=later))
-        return "・" + "・".join(parts) if parts else ""
+        return plan_chances_text(self.plan)
 
     def shared_text(self) -> str:
         """「・分担 2 件（5 回の撮像に）」: areas too big for one shot handed out in shots of several satellites or passes."""
-        if self.plan is None:
-            return ""
-        heads = [c for c in self.plan.candidates if c.result == TAKEN and c.part == 1 and c.parts > 1]
-        if not heads:
-            return ""
-        return self.tr("・分担 {n} 件（{m} 回の撮像に）").format(n=len(heads), m=sum(c.parts for c in heads))
+        return plan_shared_text(self.plan)
 
     # --- The table ------------------------------------------------------------------------------
 
@@ -858,9 +714,8 @@ class PlanFileDock(PluginDock):
     def reset(self) -> None:
         if self.plan is None or self.task is not None:
             return
-        for c in self.plan.candidates:
-            c.manual, c.rank, c.boost_taken = None, None, True
-        self.refit()
+        reset_plan(self.plan)
+        self.render()
 
     def _update_buttons(self) -> None:
         busy = self.task is not None
@@ -891,35 +746,21 @@ class PlanFileDock(PluginDock):
             live.refit()
             self.render()
         # One copy for the files, the history and the raises, whatever is changed in the table meanwhile (#84).
-        plan = dataclasses.replace(live, candidates=[dataclasses.replace(c, warnings=list(c.warnings)) for c in live.candidates])
-        target = plan.target
+        plan = frozen(live)
         run = _now_ms()
         repo = self.repository()
         self.status.setText(self.tr("ファイルを作成中…"))
 
         def work(task):
-            day = plan.day.isoformat()
-            if target and repo.store and repo.store.history:
-                # Another system written since 計算 would leave a request in two files, or in none.
-                now = frozenset((r.request_id, r.system) for r in repo.load_history(handed_where(repo.store, day))
-                                if r.system and r.system != target)
-                if now != plan.others_handed():
-                    return None, sorted({s for _, s in now ^ plan.others_handed()})
-            systems = [s for s in plan.systems if s.system == target] if target else plan.systems
-            files = render(plan.candidates, systems, plan.day, run, load_schema)
-            earlier = repo.count_history(replaced_where(repo.store, day, target)) if repo.store and repo.store.history else 0
-            return files, earlier
+            return build_files(plan, repo, run, load_schema)
 
-        def done(result):
+        def done(built):
             self.task = None
             self._update_buttons()
-            files, earlier = result
-            if files is None:
-                labels = {s.system: s.label for s in plan.systems}
-                self.status.setText(self.tr("計算のあとに {list} の出力履歴が変わったため書き出しを取りやめ。"
-                                            "「計算」し直してから書き出し").format(list="・".join(labels.get(s, s) for s in earlier)))
+            if built.files is None:
+                self.status.setText(changed_text(plan, built.changed))
                 return
-            self._write_files(plan, run, files, ask, earlier)
+            self._write_files(plan, run, built.files, ask, built.earlier)
 
         def failed(message):
             self.task = None
@@ -929,18 +770,16 @@ class PlanFileDock(PluginDock):
         self.task = run_task(self.tr("出力ファイルの作成"), work, done, failed)
         self._update_buttons()
 
-    def _confirm(self, lines: list, earlier: int, label: str = "") -> Optional[bool]:
+    def _confirm(self, lines: list, ready) -> Optional[bool]:
         """
         Asks before writing: None to stop, else whether the day's earlier
-        history rows (not yet followed up; of the system written, `label`)
-        are replaced rather than kept.
+        history rows (not yet followed up; of the system written) are
+        replaced rather than kept.
         """
-        if not earlier:
+        if not ready.earlier:
             ok = QMessageBox.question(self, self.tr("書き出し"), plain_tip("\n".join(lines))) == QMessageBox.StandardButton.Yes
             return False if ok else None
-        whose = self.tr("{system} の").format(system=label) if label else ""
-        lines = [*lines, "", self.tr("この日の{whose}出力履歴（未判定）がすでに {n} 件ある。置き換えると前回の行を消して今回の行を保存。"
-                                      "採否は、今回も同じシステムに出す依頼には引き継ぎ、今回出さない依頼の行は採否ごと残る").format(whose=whose, n=earlier)]
+        lines = [*lines, "", earlier_line(ready)]
         box = QMessageBox(QMessageBox.Icon.Question, self.tr("書き出し"), plain_tip("\n".join(lines)), parent=self)
         replace = box.addButton(self.tr("置き換えて書き出し"), QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(self.tr("追加して書き出し"), QMessageBox.ButtonRole.AcceptRole)
@@ -950,182 +789,33 @@ class PlanFileDock(PluginDock):
         clicked = box.clickedButton()
         return True if clicked is replace else False if clicked is keep else None
 
-    @staticmethod
-    def _leftovers(plan: DayPlan, run: float, targets: list, fallback: str = "") -> list:
-        """
-        (system, folder, name) of the files in the folders named as a system's
-        files of the day with another number (`maxPerFile`): left from an
-        earlier writing split otherwise, they are deleted once its files are
-        written. Never a file that could be another system's of the same
-        folder (`fallback`: the folder of the systems that name none).
-        """
-        def same(a: str, b: str) -> bool:
-            return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
-
-        out = []
-        for system in {w.system.system: w.system for w, _ in targets}.values():
-            if system.max_per_file <= 0:
-                continue
-            for folder in dict.fromkeys(f for w, f in targets if w.system is system):
-                try:
-                    listed = os.listdir(folder)
-                except OSError:
-                    continue
-                names = [w.file_name for w, f in targets if w.system is system and f == folder]
-                others = [s for s in plan.systems if s.system != system.system and (s.folder or fallback)
-                          and same(s.folder or fallback, folder)]
-                out += [(system.system, folder, n) for n in leftover_files(system, plan.day, run, names, listed, others)]
-        return out
-
-    @staticmethod
-    def _label(w) -> str:
-        """「A システム」, one of a system's files 「A システム（2/3）」."""
-        return f"{w.system.label}（{w.part}/{w.parts}）" if w.parts > 1 else w.system.label
-
     def _write_files(self, plan: DayPlan, run: float, files: list, ask: bool, earlier: int = 0) -> None:
         # A system split into files (maxPerFile) writes all of them or, when one is not fit (schema …), none.
-        broken = [w for w in files if w.errors]
-        unfit = {w.system.system for w in broken}
-        good = [w for w in files if w.system.system not in unfit]
         fallback = self.folder.text().strip()
-        if any(not w.system.folder for w in good) and not fallback:
-            self.status.setText(self.tr("出力先のフォルダを指定"))
+        ready = prepare(plan, run, files, fallback, earlier)
+        if ready.problem:
+            self.status.setText(ready.problem)
             return
-        targets = [(w, w.system.folder or fallback) for w in good]
-        existing = [os.path.join(f, w.file_name) for w, f in targets if os.path.exists(os.path.join(f, w.file_name))]
-        leftovers = self._leftovers(plan, run, targets, fallback)
         replace = bool(earlier)
-        target = plan.target
-        label = next((s.label for s in plan.systems if s.system == target), target or "")
         if ask:
-            lines = [f"{self._label(w)}: {os.path.join(f, w.file_name)}（{w.count} 件）" for w, f in targets]
-            if target:
-                lines.append(self.tr("{system} の分だけ書き出し（他のシステムのファイルと出力履歴はそのまま）").format(system=label))
-            if broken:
-                lines += [self.tr("書き出さないもの（スキーマに不一致など）:")] + [f"{self._label(w)}: {'、'.join(w.errors[:3])}" for w in broken]
-                if any(w.parts > 1 for w in broken):
-                    lines.append(self.tr("（分けたファイルのどれかが合わないシステムは、全部のファイルを書き出さない）"))
-            if existing:
-                lines.append(self.tr("上書きするファイル {n} 件").format(n=len(existing)))
-            if leftovers:
-                lines.append(self.tr("前の書き出しで残っている番号違いのファイル {n} 件を削除: {list}").format(
-                    n=len(leftovers), list="、".join(n for _, _, n in leftovers[:5]) + (" …" if len(leftovers) > 5 else "")))
-            choice = self._confirm(lines, earlier, label)
+            choice = self._confirm(ready.lines, ready)
             if choice is None:
                 self.status.setText(self.tr("書き出しを取消"))
                 return
             replace = choice
-        paths, problems = [], []
-        done_files = []
-        failures: dict = {}
-        for w in broken:
-            failures.setdefault(w.system.system, "、".join(w.errors[:2]))
-        for w, folder in targets:
-            try:
-                path = write(w, folder)
-                paths.append(path)
-                done_files.append(w)
-                audit.record("export", "plan-file", path, count=w.count, detail={"system": w.system.system, "day": plan.day.isoformat()}, file=path)
-            except OSError as error:
-                reason, said = errors.describe(error)
-                problems.append(f"{self._label(w)}: {reason}")
-                audit.error("file-save", getattr(error, "filename", None) or folder, reason,
-                            detail={"what": "plan-file", "system": w.system.system, "said": said})
-                failures.setdefault(w.system.system, reason)
-                continue
-            _, notes = encoded(w)
-            problems += [f"{self._label(w)}: {n}" for n in notes + w.warnings[:3]]
-        # A request is 採用 with the file it is in; those of a file not written are kept as 見送り.
-        written = files_of(done_files)
-        cleared = 0
-        for system, folder, name in leftovers:
-            if system in failures:
-                continue
-            try:
-                os.remove(os.path.join(folder, name))
-                cleared += 1
-                audit.record("export", "plan-file-removed", os.path.join(folder, name), detail={"system": system})
-            except OSError as error:
-                problems.append(self.tr("{name} の削除に失敗: {m}").format(name=name, m=errors.describe(error)[0]))
-        self.paths = paths
+        writing = write_files(plan, ready)
+        self.paths = writing.paths
         if fallback:
             request_prefs.set_request_export_folder(fallback)
         repo = self.repository()
-        # A request taken for a system whose file was not written is kept as 見送り, its raise left for later.
-        run_id = new_run_id()
-        rows = history_of(plan, run, written, run_id, failures=failures, system=target)
-        # The shots of the rows written (撮像の範囲), each request's history row naming its own (SHOT_ID).
-        shots = shots_of(plan, run, written, run_id, target) if repo.store and repo.store.shots else []
-        skip = not_written(plan, written, target)
-        boosts = boost_changes(plan, skip, target)
-        done_rows = missed_done(plan, skip, target)
-        day = plan.day.isoformat()
-
-        linked = any(w.links for w in done_files)
+        rows = rows_of(plan, run, writing, repo)
 
         def work(task):
-            notes = []
-            if linked and repo.store is not None and repo.store.history:
-                # A file naming its rows by 外部連携ID, and a table that cannot keep them: the answers cannot be matched by them.
-                lacking = repo.history_has(("linkId",))
-                if lacking:
-                    notes.append(f"出力履歴に属性 {lacking[0]} がないため外部連携IDの保存に失敗（管理者に連絡）［E704］")
-            removed = 0
-            rewrite = Rewrite(rows=list(rows))
-            if replace and earlier and repo.store.history:
-                # The systems' answers already read in are carried to the new rows, or kept (tsudo, 2026-11-09).
-                # With their areas: an answer for an area changed since (地域の形に合わせる) is not carried.
-                before = repo.load_history(replaced_where(repo.store, day, target), shapes=True)
-                rewrite = keep_answers(before, rows)
-                gone = repo.delete_history_rows(rewrite.gone)
-                removed, notes = int(gone), notes + gone.problems
-                if repo.store.shots:
-                    # The earlier shots go with their rows; those of rows kept as they were stay, and those of rows
-                    # already followed up (not replaced: what they were taken in, and its 「数えない」).
-                    left = {r.shot_id for r in before if r.object_id not in set(rewrite.gone)}
-                    try:
-                        left |= {r.shot_id for r in repo.load_history(followed_where(repo.store, day, target))}
-                        notes += repo.delete_shots(shots_replaced_where(repo.store, day, target, sorted(left))).problems
-                    except EsriError as error:
-                        notes.append(f"前回の撮像の範囲は消去不可（{error}）")
-            saved = repo.add_history(rewrite.rows)
-            try:
-                kept_shots = repo.add_shots(shots)
-            except EsriError as error:
-                # The history (what each request was) matters more: kept even when the shots cannot be.
-                kept_shots = Saved(0, [f"撮像の範囲の保存に失敗: {error}"])
-            notes += kept_shots.problems
-            raised = repo.update_requests(boosts, run)
-            marked = repo.update_history(done_rows)
-            return saved, raised, marked, removed, rewrite, notes + saved.problems + raised.problems + marked.problems, int(kept_shots)
+            return save_written(repo, plan, run, rows, writing, replace, earlier)
 
         def done(result):
             self.task = None
-            saved, raised, _, removed, rewrite, failed_saves, shot_count = result
-            text = self.tr("書き出し: {s}").format(s=written_summary(done_files))
-            if cleared:
-                text += self.tr("・残っていた番号違いのファイル {n} 件を削除").format(n=cleared)
-            if repo.store.history:
-                text += (self.tr("・出力履歴 {n} 件").format(n=saved) if saved == len(rows)
-                         else self.tr("・出力履歴 {n}/{m} 件").format(n=saved, m=len(rows)))
-                if removed:
-                    text += self.tr("（前回の {n} 件を置き換え）").format(n=removed)
-                if rewrite.carried:
-                    text += self.tr("・採否を引き継いだ行 {n} 件").format(n=rewrite.carried)
-                if rewrite.kept:
-                    text += self.tr("・採否ごと残した前回の行 {n} 件").format(n=rewrite.kept)
-            if shots:
-                text += (self.tr("・撮像の範囲 {n} 件").format(n=shot_count) if shot_count == len(shots)
-                         else self.tr("・撮像の範囲 {n}/{m} 件").format(n=shot_count, m=len(shots)))
-            if raised:
-                text += self.tr("・繰り上げ {n} 件").format(n=raised)
-            if broken:
-                text += self.tr("・書き出さなかったシステム {n}（{list}）").format(n=len(unfit), list="、".join(f"{self._label(w)}: {w.errors[0]}" for w in broken))
-            if problems:
-                text += "・" + "、".join(problems)
-            if failed_saves:
-                text += self.tr("。保存に失敗したもの（もう一度「書き出し」で置き換えるとやり直し可能）: {m}").format(m="、".join(failed_saves[:5]))
-            self.status.setText(text)
+            self.status.setText(written_text(ready, writing, rows, result, bool(repo.store.history)))
             self._update_buttons()
             self.requests_changed()
 
