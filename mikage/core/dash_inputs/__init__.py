@@ -48,7 +48,10 @@ PARTS = (
     # 段 2
 
     # 段 3
-
+    "obs_edit",
+    "alert",
+    "request",
+    "outage",
 )
 
 

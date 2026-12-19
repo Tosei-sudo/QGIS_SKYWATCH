@@ -729,7 +729,15 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                                                        "SCENE_LENGTH": D, "SCENES_PER_PASS": I, "RESOLUTION_M": D, "IS_DEFAULT": F},
              "features": feats(sensors)},
             {"id": 2, "name": "衛星名の対応表", "fields": {"SAT_NAME": S, "ALIAS": {"type": S, "length": 1000}},
-             "features": feats([{"attributes": {"SAT_NAME": n, "ALIAS": a}} for n, a in SATELLITE_ALIASES])}]},
+             "features": feats([{"attributes": {"SAT_NAME": n, "ALIAS": a}} for n, a in SATELLITE_ALIASES])},
+            # 衛星の障害情報 (core/plan/outages.py; empty: entered in the practice, and by the dashboards' 入力).
+            {"id": 3, "name": "衛星の障害情報", "fields": {
+                "OUTAGE_ID": S, "SAT_NAME": S, "SENSOR": S, "SENSOR_MODE": S, "OUTAGE_REASON": S, "START_TIME": T, "EXPECTED_END": T,
+                "RECOVERED_AT": T, "STOP_IMAGING": F, "NO_ASC_RIGHT": F, "NO_ASC_LEFT": F, "NO_DESC_RIGHT": F, "NO_DESC_LEFT": F,
+                "LIMIT_OFF_NADIR": D, "LIMIT_PER_DAY": I, "LIMIT_SCENES_PER_PASS": I, "LIMIT_INTERVAL_MIN": D, "NO_NIGHT": F,
+                "OTHER_IMPACT": S, "NOTE": {"type": S, "length": 1000}, "SYSTEM_NAME": S, "LIMIT_ORDERS_PER_DAY": I,
+                "LIMIT_SCENES_PER_DAY": I},
+             "features": []}]},
         {"name": "Observations", "layers": [
             {"id": 0, "name": "観測記録", "geometryType": "point", "fields": OBSERVATION_FIELDS, "attributeRules": OBSERVATION_RULES,
              "features": feats(observations)},
@@ -930,6 +938,7 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   ],
   "satelliteAliases": {{ "label": "モック衛星名の対応表", "url": "{rest}/Satellites/FeatureServer/2",
                         "fields": {{ "satellite": "SAT_NAME", "alias": "ALIAS" }} }},
+  "satelliteOutages": "{rest}/Satellites/FeatureServer/3",
   // 閉じたネットワークでも動くよう雲量予報は使わない（使うなら {{ "url": "https://api.open-meteo.com/v1/forecast" }}）
   "cloudForecast": false,
   "groundStations": [{{ "name": "勝浦", "lon": 140.3, "lat": 35.15, "minElevation": 5 }}],

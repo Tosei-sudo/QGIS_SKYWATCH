@@ -37,6 +37,13 @@ def _observations(ports: Any, part: str, ids: list) -> None:
         dock.written_outside(part, ids)
 
 
+def _requests(ports: Any, part: str, ids: list) -> None:
+    """撮像依頼（簡易）: 撮像依頼's dock reads its ledger again (once it was read)."""
+    dock = ports.requests()
+    if dock is not None and getattr(dock, "store", None) is not None and dock.loaded:
+        dock.reload()
+
+
 #: What QGIS reads again after a part wrote (on QGIS's main thread): part → fn(ports, part, image or
 #: record ids). One line per part (a part writing nothing QGIS shows has none).
 REREAD: dict[str, Callable[[Any, str, list], None]] = {
@@ -47,8 +54,9 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
 
     # 段 2
 
-    # 段 3
-
+    # 段 3 (観測記録の直し: written through the dock's own queue, which draws again)
+    "alert": _observations,
+    "request": _requests,
 }
 
 
@@ -186,6 +194,38 @@ def _open_record(env: DashInputsWeb, value: dict) -> str:
     return env.main.call(go, WAIT_S, late="MIKAGE で表示中…")
 
 
+def _copy(env: DashInputsWeb, value: dict) -> str:
+    """通報's 「記録してコピー」: {text} onto the clipboard."""
+    from qgis.PyQt.QtWidgets import QApplication
+
+    text = value.get("text") or ""
+    env.main.call(lambda: QApplication.clipboard().setText(text), WAIT_S, late=None)
+    return "クリップボードへコピー"
+
+
+def _mail(env: DashInputsWeb, value: dict) -> str:
+    """通報's mail: {url} (mailto:) in the default mail program, as the 通知 dock's 「メールを作成」; InputError when it did not open."""
+    from qgis.PyQt.QtCore import QUrl
+    from qgis.PyQt.QtGui import QDesktopServices
+
+    from ..core.dash_inputs.alert import PRACTICE
+    from ..qgis_io import training_io
+
+    if training_io.active() is not None:
+        return PRACTICE  # (練習モード: nothing practised leaves the computer)
+    url = value.get("url") or ""
+    if not env.main.call(lambda: bool(QDesktopServices.openUrl(QUrl.fromEncoded(url.encode("ascii")))), WAIT_S, late=False):
+        raise InputError("メールソフトの起動に失敗")
+    return "メールソフトにメールを作成"
+
+
+def _outages(env: DashInputsWeb, value: dict) -> str:
+    """衛星の障害情報 written: {outages} (as read again) kept by MIKAGE (outagesChanged: 撮像計画, 撮像予定, the dialog)."""
+    outages = list(value.get("outages") or [])
+    env.main.later(lambda: env.context.set_outages(outages))
+    return ""
+
+
 #: What a part may ask MIKAGE to do in QGIS (InputEnv.command): name → fn(env, value) → message. One line each.
 COMMANDS: dict[str, Callable[[DashInputsWeb, dict], str]] = {
     # 段 1
@@ -194,5 +234,7 @@ COMMANDS: dict[str, Callable[[DashInputsWeb, dict], str]] = {
     # 段 2
 
     # 段 3
-
+    "copy": _copy,
+    "mail": _mail,
+    "outages": _outages,
 }
