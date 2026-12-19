@@ -3,8 +3,9 @@
 統合データ分析 page (core/feed.py has the screen's addresses; this gives it QGIS).
 
 * The page's requests come in threads of the page's server. What reads the
-  servers (searching, the files, the features over an image, the
-  thumbnails) runs there, as in a task; what touches QGIS (opening layers,
+  servers (the query of a search, the images found that a card needs, the
+  files, the features over an image, the thumbnails; the page reads the
+  catalogs itself, core/feed.py) runs there, as in a task; what touches QGIS (opening layers,
   the map, the docks, the areas of interest) is handed to QGIS's main thread
   (`MainThread`) and waited for a while.
 * 「MIKAGE で開く」 opens as the 通知 dock's 新着画像 used to (its folder dialog, a

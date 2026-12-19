@@ -15,6 +15,7 @@ from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsSettin
 from mikage.qgis_io import qsettings  # noqa: E402
 from mikage.qgis_io.interests_io import layers_of  # noqa: E402
 from mikage.tests.fake_esri import FakeLayer  # noqa: E402
+from mikage.tests.feed_page import page_search  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_feed_web import config_of, plugin, sections, write_config  # noqa: E402,F401
 from mikage.ui.interests_dock import ON_MAP_KEY  # noqa: E402
@@ -292,9 +293,9 @@ def test_the_new_images_page_searches_over_one_of_mine(interests):
     assert offered["labels"]["interest"] == "私の関心"
     assert [(i["name"], i["point"]) for i in offered["interest"]] == [("房総の沖", False), ("横須賀の岸壁", True)]
     week = {"acquired": {"kind": "days", "days": 7}}
-    found = web.feed.search({**week, "area": {"kind": "interest", "id": "p1", "name": "横須賀の岸壁"}})
+    found = page_search(web.feed, {**week, "area": {"kind": "interest", "id": "p1", "name": "横須賀の岸壁"}})
     assert [i["id"] for i in found["images"]] == ["A"] and found["area"] == {"points": [[139.66, 35.6]]}
-    found = web.feed.search({**week, "area": {"kind": "interest", "id": "a1", "name": "房総の沖"}})
+    found = page_search(web.feed, {**week, "area": {"kind": "interest", "id": "a1", "name": "房総の沖"}})
     assert [i["id"] for i in found["images"]] == ["B"]
     with pytest.raises(Exception, match="個人の関心地域・地点「佐藤さんの港」なし"):
-        web.feed.search({**week, "area": {"kind": "interest", "id": "p2", "name": "佐藤さんの港"}})
+        page_search(web.feed, {**week, "area": {"kind": "interest", "id": "p2", "name": "佐藤さんの港"}})

@@ -28,6 +28,7 @@ from mikage.features.observations import Observations  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.geometry import to_wgs84  # noqa: E402
+from mikage.tests.feed_page import page_search  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
@@ -114,7 +115,7 @@ def plugin(tmp_path, monkeypatch, request):
 
 
 def search(p, conditions=None):
-    return {i["id"]: i for i in p.feed_web.feed.search(conditions or WEEK)["images"]}
+    return {i["id"]: i for i in page_search(p.feed_web.feed, conditions or WEEK)["images"]}
 
 
 def sections(p, image_id, conditions=None, keys=False):
@@ -136,7 +137,7 @@ def sections(p, image_id, conditions=None, keys=False):
 
 def test_the_search_goes_through_mikages_client(plugin):
     p, _iface, fake, _tmp = plugin
-    found = p.feed_web.feed.search(WEEK)
+    found = page_search(p.feed_web.feed, WEEK)
     # The oldest first (the newest at the bottom); the person's 判読済み (the same user name as editTracking's) and 画像の評価.
     assert [i["id"] for i in found["images"]] == ["A", "B", "C"]
     a, b = found["images"][:2]
