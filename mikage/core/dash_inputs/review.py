@@ -1,0 +1,144 @@
+"""
+入力「画像の評価」 (core/image_reviews.py; QGIS: 観測記録 ▸ 「評価…」,
+ui/image_review_dialog.py): the image chosen on the dashboard, each named area
+it shows a row (画像全体 first), rated 可・一部・不可 with its 可視率 and
+reasons, saved as the window saves them (a row written over by image and
+named area, a rating put back to empty deleted). The named areas are cut by
+the footprint and drafted from the 不可範囲 as the window does when MIKAGE can
+(QGIS); MIKAGE finds them again at the save (the page sends keys and values).
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from ..image_reviews import COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_of, \
+    save_reviews, summary_text, visible_step
+from ..named_areas import areas_over, settings_for
+from .common import Ask, InputError, field_of, image_of, number, text, texts, wrote
+
+LABEL = "画像の評価"
+#: The roles that rate images (観測記録's 「評価…」).
+FEATURE = "観測記録"
+
+
+def _source(ask: Ask):
+    source = getattr(ask.config(), "image_reviews", None)
+    if source is None:
+        raise InputError("画像の評価の表が未設定（管理者に連絡: imageReviews）［E703］")
+    return source
+
+
+def _reasons(ask: Ask) -> list[str]:
+    book = ask.env.book()
+    vocabulary = getattr(book, "vocabulary", None) if book is not None else getattr(ask.config(), "observation_vocabulary", None)
+    return list(getattr(vocabulary, "unseen_reasons", None) or [])
+
+
+def state(ask: Ask) -> dict[str, Any]:
+    _source(ask)
+    return {"ratings": list(RATINGS), "steps": list(VISIBLE_STEPS), "colors": dict(COLORS), "whole": WHOLE, "reasons": _reasons(ask),
+            "canSave": ask.env.allows(FEATURE)}
+
+
+def _rows(ask: Ask, image, source) -> tuple[list[dict[str, Any]], list[str]]:
+    """
+    The rows as the window lists them (画像全体, the named areas shown — those
+    recorded in first, then the smaller —, then rows saved of named areas no
+    longer shown), each with its rings kept here (`_rings`), and the notes.
+    """
+    client = ask.client()
+    saved = load_reviews(client, source, [image.id]).get(image.id, [])
+    named = settings_for(ask.config())
+    found, more, problem = [], False, ""
+    if named is not None and image.footprint:
+        try:
+            found, more = areas_over(client, named, image.footprint)
+        except Exception as error:  # noqa: BLE001 (画像全体 still rated)
+            problem = str(error)
+    parts, share, reasons = ask.env.cut(found, image.footprint, image.id) if image.footprint else ([], 0.0, ())
+    by_key = {r.key: r for r in saved}
+    rows = [_row("", "", WHOLE, image.footprint or [], by_key.pop("", None), from_unseen(share, reasons))]
+    for p in parts:
+        key = area_key(p.area_id, p.name)
+        rows.append(_row(key, p.area_id, p.name, p.rings, by_key.pop(key, None), from_unseen(p.unseen, p.reasons), p.records))
+    # Rows saved of named areas no longer shown (moved, made inactive): listed, to be seen and cleared.
+    for r in by_key.values():
+        rows.append(_row(r.key, r.area_id, r.area_name, r.rings or [], r, ("", (), None)))
+    notes = [f"地名 {len(rows) - 1} 件"]
+    if named is None:
+        notes = ["地名の表が未設定のため画像全体だけ（管理者に連絡: namedAreas）"]
+    elif not image.footprint:
+        notes = ["画像の範囲が不明のため画像全体だけ（画像カタログに画像 ID なし）" if not image.found else "画像の範囲が不明のため画像全体だけ"]
+    if more:
+        notes.append("地名が多いため一部のみ")
+    if problem:
+        notes.append(f"地名の取得に失敗: {problem}")
+    drafts = sum(1 for r in rows if r["draft"])
+    if drafts:
+        notes.append(f"不可範囲から {drafts} 行に案（保存するまでは案）")
+    return rows, notes
+
+
+def _row(key: str, area_id: str, name: str, rings: list, saved: Optional[ImageReview], draft: tuple, records: int = 0) -> dict[str, Any]:
+    rating, reasons, visible = (saved.rating, saved.reasons, saved.visible) if saved is not None else draft
+    return {"key": key, "areaId": area_id, "name": name, "whole": key == "", "records": records, "rating": rating or "",
+            "visible": visible_step(visible), "reasons": list(reasons or ()), "note": saved.note if saved is not None else "",
+            "saved": saved is not None, "draft": saved is None and bool(rating),
+            "by": saved.reviewed_by if saved is not None else "", "at": saved.reviewed_at if saved is not None else None, "_rings": rings}
+
+
+def _shown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "_rings"} for r in rows]
+
+
+def form(ask: Ask, body: Any) -> dict[str, Any]:
+    """The image's rows to rate ({image}: the row chosen's values, its id at least)."""
+    source = _source(ask)
+    image = image_of(ask, field_of(body, "image"))
+    rows, notes = _rows(ask, image, source)
+    return {"image": image.value(), "rows": _shown(rows), "notes": notes, "canSave": ask.env.allows(FEATURE)}
+
+
+def save(ask: Ask, body: Any) -> dict[str, Any]:
+    """
+    「保存」 ({image, rows: [{key, rating, visible, reasons, note}]}): the rows
+    rated written, those put back to empty (saved before) deleted; the
+    image's rows as they are now.
+    """
+    source = _source(ask)
+    ask.need(FEATURE, "画像の評価の保存")
+    user = ask.user()
+    image = image_of(ask, field_of(body, "image"))
+    given = field_of(body, "rows")
+    if not isinstance(given, list):
+        raise InputError("評価の行なし")
+    rows, _notes = _rows(ask, image, source)
+    known = {r["key"]: r for r in rows}
+    wanted, cleared = [], []
+    for item in given[:2000]:
+        key = text(field_of(item, "key"), 500)
+        row = known.get(key)
+        if row is None:
+            continue
+        rating = rating_of(field_of(item, "rating"))
+        if not rating:
+            if row["saved"]:
+                cleared.append(key)
+            continue
+        visible = visible_step(number(field_of(item, "visible")))
+        wanted.append(ImageReview(
+            image_id=image.id, rating=rating, area_id=row["areaId"], area_name="" if key == "" else row["name"],
+            visible=float(visible) if visible is not None else None, reasons=tuple(texts(field_of(item, "reasons"), 20, 100)),
+            note=text(field_of(item, "note"), 2000), image_name=image.name, image_time=image.time, satellite=image.satellite,
+            rings=row["_rings"] or None))
+    if not wanted and not cleared:
+        raise InputError("変更なし（評価を選んでから保存）")
+    result = save_reviews(ask.client(), source, image.id, wanted, cleared, user=user)
+    ask.env.changed("review", [image.id])
+    rows, notes = _rows(ask, image, source)
+    return {"ok": not result.problems, "image": image.value(), "rows": _shown(rows), "notes": notes, "summary": summary_text(result.rows),
+            "problems": list(result.problems), "added": result.added, "updated": result.updated, "deleted": result.deleted,
+            "canSave": True, "wrote": wrote(source)}
+
+
+ROUTES = {("POST", "/form"): form, ("POST", "/save"): save}

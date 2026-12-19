@@ -14,9 +14,9 @@ from qgis.PyQt.QtWidgets import QToolButton
 
 from . import theme
 from ..core.esri import EsriError
-from ..core.named_areas import settings_for
+from ..core.named_areas import areas_over, settings_for
 from ..core.reference_info import ReferenceInfo, local_text, near_image
-from ..qgis_io.reviews_io import areas_over, footprint_of
+from ..qgis_io.reviews_io import footprint_of
 from ..qgis_io.tasks import run_task
 from .docks import plain_tip
 

@@ -27,13 +27,13 @@ from qgis.PyQt.QtWidgets import (
 from ..core import time_display
 from ..core import audit, edit_stamp, errors
 from ..core.obs.api import (
-    STATUSES, AlertLogRepository, Assignment, AssignmentRepository, progress_of, progress_text, same_person, with_status,
+    STATUSES, Assignment, progress_of, progress_text, same_person, with_status,
 )
 from ..core.obs.api import (
-    HOUR_MS, HandoverData, handover_text, keep_memo, last_memo, open_requests, handover_write_file as write_file,
+    HOUR_MS, HandoverData, handover_text, keep_memo, last_memo, handover_write_file as write_file,
 )
-from ..core.obs.api import DONE, RecordQuery, is_stale, merged
-from ..qgis_io.tasks import Cancelled, error_text, run_task
+from ..core.obs.api import DONE, RecordQuery, is_stale
+from ..qgis_io.tasks import error_text, run_task
 from .list_views import column_menus
 from .time_edit import ZoneTimeEdit
 from .docks import ask_no
@@ -370,7 +370,7 @@ class HandoverDialog(QDialog):
 
     def make(self) -> None:
         """Reads what goes in (in a task) and writes the memo."""
-        from ..core.request.api import RequestRepository
+        from ..core.handover_parts import gather
 
         start = self.start_edit.ms()
         end = self.end_edit.ms()
@@ -390,55 +390,13 @@ class HandoverDialog(QDialog):
         config, client = self.dock.context.config, self.dock.context.esri()
         records = list(book.records) if book else []
         images = [(i.id, i.name) for i in book.images] if book else []
-        stores = [RequestRepository(client, s, None) for s in config.request_stores]
-        alerts = config.alert_reports if config.alert_reports and config.alert_reports.table else None
-        alert_log = AlertLogRepository(client, alerts, None) if alerts else None
-        source = self.bar.source
-        assignments = AssignmentRepository(client, source, None)
         now = time.time() * 1000
         data = HandoverData(start=start, end=end, now=now, user=edit_stamp.user_name(), records=records, images=images,
                             memo=self.memo_edit.toPlainText())
         settings = self.settings
 
         def work(task):
-            problems = []
-            if scoped:
-                # A shared store: the records made or changed (or deleted) in the period, asked of it.
-                try:
-                    found = book.fetch(RecordQuery(basis="created", start=start, end=end))
-                    data.records = merged(found, book.fetch(RecordQuery(basis="updated", start=start, end=end)))
-                except Exception as error:  # noqa: BLE001 (the other parts still go in)
-                    problems.append(f"観測記録: {error_text(error)}")
-            if alerts:
-                try:
-                    data.alerts = alert_log.load_log(start, end)
-                except Exception as error:  # noqa: BLE001 (the other parts still go in)
-                    problems.append(f"通報記録: {error_text(error)}")
-            if stores:
-                data.requests = []
-                for repo in stores:
-                    try:
-                        data.requests += open_requests(repo.load_requests(task.isCanceled), now, repo.store.label)
-                    except Cancelled:
-                        raise
-                    except Exception as error:  # noqa: BLE001
-                        problems.append(f"撮像依頼（{repo.store.label}）: {error_text(error)}")
-            if source:
-                try:
-                    data.assignments = assignments.load_assignments(done_since=start)
-                    if scoped and data.assignments:
-                        # Their images' records too (how far each has gone).
-                        ids = tuple(dict.fromkeys(x.image_id for x in data.assignments if x.image_id))
-                        data.records = merged(data.records, book.fetch(RecordQuery(image_ids=ids))) if ids else data.records
-                except Exception as error:  # noqa: BLE001
-                    problems.append(f"分担: {error_text(error)}")
-            if book is not None:
-                # 消失・不在 (2026-12-18) of the records made in the period, by their things' whole records.
-                try:
-                    data.away = book.away_of(o for o in data.records if start <= o.created_at <= end)
-                except Exception as error:  # noqa: BLE001 (the memo goes on, the records' own order used)
-                    problems.append(f"観測記録（消失・不在）: {error_text(error)}")
-            data.problems = problems
+            gather(data, book, config, client, task.isCanceled, error_text)
             return handover_text(data, settings)
 
         def finished(text: str) -> None:

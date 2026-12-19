@@ -36,14 +36,14 @@ from qgis.PyQt.QtWidgets import (
 from . import theme
 from ..core import edit_stamp
 from ..core.esri import EsriError
-from ..core.named_areas import settings_for
+from ..core.named_areas import areas_over, settings_for
 from ..core.image_reviews import (
     COLORS, RATINGS, VISIBLE_STEPS, WHOLE, ImageReview, area_key, from_unseen, load_reviews, rating_for, save_reviews, visible_for,
     visible_step,
 )
 from ..core import time_display
 from ..qgis_io.geometry import from_wgs84, rings_geometry
-from ..qgis_io.reviews_io import AreaChoice, areas_over, choices_of, whole_unseen
+from ..qgis_io.reviews_io import AreaChoice, choices_of, whole_unseen
 from ..qgis_io.tasks import error_text, run_task
 from .docks import plain_label, plain_tip
 from .fit import fit_text

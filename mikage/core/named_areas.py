@@ -42,7 +42,7 @@ from .esri import EsriClient, EsriError, fit_value, quote
 from .obs.api import (
     AREA_USES, DEFAULT_COUNTRY_FIELDS, DEFAULT_PLACE_FIELDS, USE_BOTH, USE_INTEREST, USE_PLACE, area_use_of,
 )
-from .shapes import in_rings, parts_text, ring_area
+from .shapes import esri_rings, in_rings, parts_text, ring_area
 from .sources import EsriSource, esri_source_of
 from .util import is_color, is_number, is_record, js_string, ms_of
 
@@ -448,6 +448,33 @@ def areas_at(client: EsriClient, settings: NamedAreaSettings, lon: float, lat: f
         if area.active:
             out.append(area)
     return sorted(out, key=lambda a: (size_of(a.rings), area_sort_key(a)))
+
+
+#: Named areas over an image read at most (a coast of many small harbours; more are left out and said so: areas_over).
+MOST_OVER = 500
+
+
+def areas_over(client: EsriClient, settings: NamedAreaSettings, footprint: Sequence, token: Optional[str] = None,
+               most: int = MOST_OVER) -> tuple[list[tuple], bool]:
+    """
+    The active named areas crossing a footprint (each (OrgArea, rings)), of
+    every use (地名・関心地域・両方), and whether more were left out. Asked by
+    the footprint (the layer's spatial index), not read whole. (画像の評価's
+    window and the 統合データ分析 page's 「画像の評価」: core/dash_inputs.py.)
+    """
+    source = settings.areas
+    geometry = {"rings": esri_rings(footprint), "spatialReference": {"wkid": 4326}}
+    rows = client.query_all(source.url, source.where or "1=1", token, geometry=True, limit=most + 1, cut=True, extra={
+        "geometry": json.dumps(geometry), "geometryType": "esriGeometryPolygon", "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects"})
+    oid = client.layer(source.url, token).object_id_field
+    out = []
+    for row in rows[:most]:
+        rings = (row.get("geometry") or {}).get("rings") or []
+        area = area_of(row.get("attributes") or {}, source.fields, oid)
+        if rings and area.active and (area.name or area.id):
+            out.append((area, rings))
+    return out, len(rows) > most
 
 
 #: Rows read at most around a building (areas_near).
