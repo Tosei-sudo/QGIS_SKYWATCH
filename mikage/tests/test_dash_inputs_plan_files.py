@@ -12,7 +12,7 @@ import pytest
 
 from mikage.core import edit_stamp
 from mikage.core.config import parse_config
-from mikage.core.dash_inputs import Inputs, plan_files
+from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.common import InputError
 from mikage.core.esri import EsriClient
 from mikage.core.request.model import ImagingRequest, jst_day, square_rings
