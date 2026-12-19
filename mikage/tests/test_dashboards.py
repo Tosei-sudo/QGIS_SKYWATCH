@@ -173,3 +173,21 @@ def test_without_dashboards_the_server_says_so():
         assert status == 404 and "ダッシュボードを扱わない" in json.loads(body)["error"]["message"]
     finally:
         s.stop()
+
+
+def test_mikage_s_map_shows_a_panel_s_shapes(table):
+    """「MIKAGE の地図で見る」 (第 3 弾): the plugin's map takes the shapes; the page alone (no QGIS) is told so."""
+    fake, _layer = table
+    alone = dash.Dashboards(Env(fake, "suzuki")).handle("POST", "/show", {}, {"title": "船", "shapes": ["POINT (139 35)"]})
+    assert alone == (400, {"error": {"code": 400, "message": dash.NO_MAP}})
+    env, sent = Env(fake, "suzuki"), []
+    env.show_on_map = lambda title, shapes: sent.append((title, shapes)) or {"message": "ok", "shown": len(shapes)}
+    d = dash.Dashboards(env)
+    assert d.handle("POST", "/show", {}, {"title": "  船の\n位置 ", "shapes": ["POINT (139 35)", " ", "POINT (140 36)"]}) == (200, {"message": "ok", "shown": 2})
+    assert sent == [("船の 位置", ["POINT (139 35)", "POINT (140 36)"])]
+    assert d.handle("POST", "/show", {}, {"shapes": ["POINT (1 2)"]})[1]["shown"] == 1 and sent[-1][0] == "ダッシュボード"
+    for body, why in (([], "JSON"), ({"shapes": "POINT (1 2)"}, "WKT"), ({"shapes": [1]}, "WKT"), ({"shapes": [""]}, "位置のある記録なし"),
+                      ({"shapes": ["POINT (1 2)"] * (dash.SHOW_MAX + 1)}, "多すぎ")):
+        status, value = d.handle("POST", "/show", {}, body)
+        assert status == 400 and why in value["error"]["message"]
+    assert len(sent) == 2

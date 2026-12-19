@@ -36,6 +36,8 @@ class Analysis(Feature):
         host.remote_dialog = None
         #: 「統合データ分析（ブラウザ）」's web server (qgis_io/analysis_web.py), once opened.
         host.analysis_web = None
+        #: A dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), with the server.
+        host.dashboard_map = None
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
         # The page opened on one of its screens (新着画像 of features/images.py).
         host.ports.analysis_web = lambda: self
@@ -141,8 +143,12 @@ class Analysis(Feature):
 
         host = self.host
         if host.analysis_web is None:
-            # 新着画像's addresses (core/feed.py), given by features/images.py.
-            host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)())
+            from ..ui.dashboard_map import DashboardMap
+
+            # 新着画像's addresses (core/feed.py), given by features/images.py; a dashboard's 「MIKAGE の地図で見る」.
+            host.dashboard_map = DashboardMap(self.iface)
+            host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)(),
+                                            show_on_map=host.dashboard_map.show)
         return host.analysis_web
 
     def _start_for_dashboards(self) -> None:
@@ -180,6 +186,9 @@ class Analysis(Feature):
         if self.host.analysis_web is not None:
             self.host.analysis_web.stop()
             self.host.analysis_web = None
+        if self.host.dashboard_map is not None:
+            self.host.dashboard_map.close_down()
+            self.host.dashboard_map = None
         if "SatObsAnalysis" in self.docks:
             self.docks["SatObsAnalysis"].close_all()
         close(self.host.remote_dialog)

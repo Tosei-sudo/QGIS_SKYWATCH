@@ -64,8 +64,11 @@ def settings_of(source: str, text: Optional[str]) -> dict:
 class ContextDashboardEnv:
     """ダッシュボード's table (TBL_DASHBOARD) with a PluginContext's settings file and sign-in (core/dashboards.DashboardEnv)."""
 
-    def __init__(self, context):
+    def __init__(self, context, show_on_map: Optional[Callable[[str, list], dict]] = None):
         self.context = context
+        #: 「MIKAGE の地図で見る」 (core/dashboards.Dashboards.show; ui/dashboard_map.py), None without.
+        if show_on_map is not None:
+            self.show_on_map = show_on_map
 
     def source(self):
         config = self.context.config
@@ -85,13 +88,15 @@ class AnalysisWeb:
     """
     The server for 「統合データ分析（ブラウザ）」 of a PluginContext. `feed`:
     gives 新着画像's addresses (core/feed.Feed) when the server starts, None without.
+    `show_on_map`: a dashboard's 「MIKAGE の地図で見る」 (ui/dashboard_map.py), None without.
     """
 
-    def __init__(self, context, feed: Optional[Callable[[], Any]] = None):
+    def __init__(self, context, feed: Optional[Callable[[], Any]] = None,
+                 show_on_map: Optional[Callable[[str, list], dict]] = None):
         self.context = context
         self.feed = feed
         self.server: Optional[AnalysisServer] = None
-        self.dashboards = Dashboards(ContextDashboardEnv(context))
+        self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map))
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -102,8 +107,8 @@ class AnalysisWeb:
 
     def _page_settings(self) -> dict:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
-        # and reads its times in it (as it opens).
-        return {**self._settings, "timeZone": time_display.choice()}
+        # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
+        return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None))}
 
     def _ask(self, url: str, params: dict) -> dict:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
