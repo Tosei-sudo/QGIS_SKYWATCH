@@ -96,7 +96,11 @@ A sensor or mode with a yearly quota (年間撮像上限, quota.py; tsudo
 2026-11-11) takes no more scenes than its year has left, what the shots
 handed out and not settled yet will use taken off: a request then tries the
 next satellite or mode, and is held back (年間上限) when none has room. One
-taken by hand (or pinned) goes past it, with a warning.
+taken by hand (or pinned) goes past it, with a warning. A quota shared out
+among the teams (チームの配分, quota.py) also gives a request's team no
+more than its share has left (its team's own, the nearest team above with
+one, else 未配分; held back: 年間上限（チームの配分…）); a request put
+into another's shot (まとめ) counts to the team of that shot's first request.
 
 A system with use time limits (`useTime`, 軌道の使用時間, use_time.py;
 tsudo 2026-11-14) uses each of its satellites no more seconds a pass (from
@@ -127,7 +131,7 @@ from .covered import Covered, Shares, percent, shares_of, short_day, subtracts
 from .geometry import look_of, mismatch, pass_look, satellite_rank
 from .model import ImagingRequest, clamp_priority, day_bounds, days_left, next_boost, occurs_on
 from .passes import Passes
-from .quota import PACE_FROM, QUOTA, QUOTA_OVER, QuotaBook
+from .quota import PACE_FROM, QUOTA, QUOTA_OVER, TEAM_QUOTA, QuotaBook
 from .route import fitting, scenes_of, system_of_satellite, why_not
 from .shots import GOAL, Book, Placement
 from .systems import ExportSystem
@@ -637,6 +641,17 @@ def placement_rows(p: Placement) -> int:
     return len(p.shots) if p.coverage is not None else 1
 
 
+def team_of(c: Candidate, p: Optional[Placement] = None) -> str:
+    """
+    The team whose share of the yearly quotas a candidate's scenes count to
+    (チームの配分): its request's, or for a shot it joins (まとめ) the team of
+    that shot's first request ("" for none).
+    """
+    if p is not None and p.into is not None and p.into.members:
+        return p.into.members[0].request.group or ""
+    return c.request.group or ""
+
+
 def _manual_warning(w: str) -> bool:
     """A warning the fitting itself adds (made again by each fitting)."""
     return (w.startswith(OVER) or w.endswith("（手動で採用）") or w.startswith(PART) or w.startswith(SHOT_CLOUD)
@@ -748,16 +763,16 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         room.by_category[c.request.category] = room.by_category.get(c.request.category, 0) + 1
         if sat is not None:
             per_sat[platform_key(sat)] = per_sat.get(platform_key(sat), 0) + 1
-        quota_check(c, sat, scenes)
-        book_quota.take(sat, scenes)
+        quota_check(c, sat, scenes, team_of(c))
+        book_quota.take(sat, scenes, team_of(c))
         over = use_book.check_counted(system, sat, scenes)
         if over is not None:
             c.warnings.append(use_book.warning(sat, over))
         use_book.take_counted(system, sat, scenes)
 
-    def quota_check(c: Candidate, sat: Optional[SatelliteSpec], scenes: int) -> None:
-        """Warns of a request taken past a quota's year (by hand, or pinned)."""
-        over = book_quota.over(sat, scenes)
+    def quota_check(c: Candidate, sat: Optional[SatelliteSpec], scenes: int, team: str) -> None:
+        """Warns of a request taken past a quota's year or its team's share of it (by hand, or pinned)."""
+        over = book_quota.over(sat, scenes, team)
         if over is not None:
             c.warnings.append(book_quota.over_text(over))
 
@@ -782,8 +797,9 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             room.count += rows
             room.by_category[c.request.category] = room.by_category.get(c.request.category, 0) + rows
         room.scenes += p.scenes
-        quota_check(c, sat, p.scenes)
-        book_quota.take(sat, p.scenes)
+        team = team_of(c, p)
+        quota_check(c, sat, p.scenes, team)
+        book_quota.take(sat, p.scenes, team)
 
     def sky(c: Candidate, system: ExportSystem, sat: SatelliteSpec) -> int:
         """The tenth of the cover of a satellite's least cloudy pass over a request (the day's for one fitted by counting)."""
@@ -863,7 +879,7 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
         """Whether an area's shots (how many, their scenes, the shots) still fit the system's day, the satellite's quota and use time."""
         room = rooms[system.system]
         return lambda shots, scenes, made=(): (_room_fits(system, room, c.request.category, shots, scenes)
-                                               and book_quota.over(sat, scenes) is None
+                                               and book_quota.over(sat, scenes, team_of(c)) is None
                                                and use_book.check_shots(system, sat, made) is None)
 
     def by_orbit(c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: set, forced: bool = False,
@@ -901,8 +917,9 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
             if not fits and not forced:
                 why.add(OVER)
                 continue
-            if not forced and book_quota.over(sat, p.scenes) is not None:
-                why.add(QUOTA)
+            held = book_quota.over(sat, p.scenes, team_of(c, p))
+            if not forced and held is not None:
+                why.add(held.reason)
                 continue
             over = use_book.check(system, sat, p)
             if over is not None and not forced:
@@ -1028,8 +1045,9 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
                 scenes = scenes_of(req, *(((sat.swath, sat.length) if req.modes or req.satellites else system.scene_km)))
                 used = per_sat.get(platform_key(sat), 0)
                 if (not sat.maxPerDay or used + 1 <= sat.maxPerDay) and _room_fits(system, room, req.category, 1, scenes):
-                    if book_quota.over(sat, scenes) is not None:
-                        why.add(QUOTA)
+                    held = book_quota.over(sat, scenes, team_of(c))
+                    if held is not None:
+                        why.add(held.reason)
                         continue
                     over = use_book.check_counted(system, sat, scenes)
                     if over is not None:
@@ -1055,7 +1073,8 @@ def allocate(cands: Sequence[Candidate], systems: Sequence[ExportSystem], sats: 
                 c.cloudy_kinds = tuple(dict.fromkeys((*c.cloudy_kinds, *(s.kind_name for s in over))))
             break
         if c.result != TAKEN:
-            c.reason = (NO_SYSTEM if not tried_any else QUOTA if QUOTA in why else USE_DAY if USE_DAY in why
+            c.reason = (NO_SYSTEM if not tried_any else QUOTA if QUOTA in why else TEAM_QUOTA if TEAM_QUOTA in why
+                        else USE_DAY if USE_DAY in why
                         else USE_PASS if USE_PASS in why else OVER if OVER in why else BUSY if BUSY in why
                         else CLOUDY if CLOUDY in why else GAP if GAP in why else OUTAGE if OUTAGE in why
                         else OFF_CLOCK if OFF_CLOCK in why else NO_PASS if NO_PASS in why else OVER)

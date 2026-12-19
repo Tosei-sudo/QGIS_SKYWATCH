@@ -370,7 +370,19 @@ SHOT_FIELDS = {"SHOT_ID": {"type": S, "length": 64}, "RUN_ID": {"type": S, "leng
                "SYSTEM": S, "SATELLITE": S, "PASS_TIME": T, "OFF_NADIR": D, "INCIDENCE": D, "ORBIT_DIR": S, "LOOK_SIDE": S, "SCENES": I,
                "SHOT_COUNT": I, "COVERAGE": D, "REQ_ID": {"type": S, "length": 64}, "REQ_IDS": {"type": S, "length": 4000},
                "REQ_NAMES": {"type": S, "length": 4000}, "REQ_COUNT": I, "OUTPUT_FILE": {"type": S, "length": 1000},
-               "USE_START": T, "USE_END": T, "PASS_ID": {"type": S, "length": 20}}
+               "USE_START": T, "USE_END": T, "PASS_ID": {"type": S, "length": 20},
+               # 年間撮像上限 (2026-12-19: the practice and the dashboards' part count the shots per sensor and team).
+               "SENSOR": S, "SENSOR_MODE": S, "CAPTURED": {"type": S, "length": 16}, "IMAGE_ID": S, "UNCOUNTED_SCENES": I,
+               "UNCOUNTED_REASON": {"type": S, "length": 1000}, "REQUEST_GROUP": S}
+#: 年間撮像上限 (TBL_IMAGING_QUOTA, core/request/quota.py), the teams' shares of its years and their log (2026-12-19).
+QUOTA_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "ANNUAL_LIMIT": I, "YEAR_START_MONTH": I, "INITIAL_USED": I, "COUNT_FROM": T,
+                "NOTE": {"type": S, "length": 1000}}
+QUOTA_SHARE_FIELDS = {"SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16}, "REQUEST_GROUP": S, "SHARE_SCENES": I,
+                      "NOTE": {"type": S, "length": 1000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+QUOTA_LOG_FIELDS = {"LOG_ID": {"type": S, "length": 64}, "SENSOR": S, "SENSOR_MODE": S, "YEAR_START": {"type": S, "length": 16},
+                    "ACTION": {"type": S, "length": 16}, "FROM_GROUP": S, "TO_GROUP": S, "SCENES": I, "SHARES": {"type": S, "length": 4000},
+                    "REASON": {"type": S, "length": 1000}, "ACTOR": S, "ACTED_AT": T, "CREATED_DATE": T, "CREATED_USER": S,
+                    "UPDATED_DATE": T, "UPDATED_USER": S}
 #: 依頼の範囲の変更記録 (TBL_REQUEST_AREA_CHANGE, 地域の形に合わせる): with the edit tracking attributes (who and when).
 AREA_CHANGE_FIELDS = {"CHANGE_ID": {"type": S, "length": 64}, "NAMED_AREA_ID": S, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S,
                       "CHANGE_ACTION": {"type": S, "length": 16}, "REASON": {"type": S, "length": 1000},
@@ -386,6 +398,14 @@ GROUP_FIELDS = {"GROUP_NAME": S, "MEMBERS": {"type": S, "length": 4000}, "SORT_O
 APPROVAL_FIELDS = {"APPROVAL_ID": {"type": S, "length": 64}, "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "REQUEST_GROUP": S,
                    "ACTION": {"type": S, "length": 32}, "ACTOR": S, "ACTED_AT": T, "NOTE": {"type": S, "length": 1000},
                    "CHANGES": {"type": S, "length": 4000}, "CREATED_DATE": T, "CREATED_USER": S, "UPDATED_DATE": T, "UPDATED_USER": S}
+
+
+def _year_start(now: float, month: int) -> str:
+    """The first day of the quota year (starting in `month`) that today (JST) falls in: 「2026-04-01」."""
+    from datetime import date, datetime, timedelta, timezone
+
+    today = datetime.fromtimestamp(now / 1000, tz=timezone(timedelta(hours=9))).date()
+    return date(today.year if today.month >= month else today.year - 1, month, 1).isoformat()
 
 
 def _user() -> str:
@@ -771,7 +791,16 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
                 {"GROUP_NAME": "旧体制", "MEMBERS": "", "SORT_ORDER": 9, "ACTIVE": 0, "NOTE": "使用停止（古い依頼のため残す）"})])},
             {"id": 3, "name": "撮像の範囲", "geometryType": "polygon", "fields": SHOT_FIELDS, "features": []},
             {"id": 4, "name": "依頼の範囲の変更記録", "geometryType": "polygon", "fields": AREA_CHANGE_FIELDS, "features": []},
-            {"id": 5, "name": "撮像依頼の承認の記録", "fields": APPROVAL_FIELDS, "features": []}]},
+            {"id": 5, "name": "撮像依頼の承認の記録", "fields": APPROVAL_FIELDS, "features": []},
+            # 年間撮像上限: SAR-Y のスポットライト（4 月から）は第1班・第2班に配分、ストリップマップは配分なし、OPT-X1 は数えるだけ.
+            {"id": 6, "name": "年間撮像上限", "fields": QUOTA_FIELDS, "features": feats([{"attributes": a} for a in (
+                {"SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "ANNUAL_LIMIT": 400, "YEAR_START_MONTH": 4, "NOTE": "契約 A-1"},
+                {"SENSOR": "SAR-Y", "SENSOR_MODE": "ストリップマップ", "ANNUAL_LIMIT": 300, "YEAR_START_MONTH": 1},
+                {"SENSOR": "OPT-X1", "YEAR_START_MONTH": 1, "NOTE": "上限なし（数えるだけ）"})])},
+            {"id": 7, "name": "チームの配分", "fields": QUOTA_SHARE_FIELDS, "features": feats([{"attributes": {
+                "SENSOR": "SAR-Y", "SENSOR_MODE": "スポットライト", "YEAR_START": _year_start(now, 4), "REQUEST_GROUP": team, "SHARE_SCENES": n}}
+                for team, n in (("第1班", 150), ("第2班", 150))])},
+            {"id": 8, "name": "配分の記録", "fields": QUOTA_LOG_FIELDS, "features": []}]},
         {"name": "Alerts", "layers": [
             {"id": 0, "name": "通報条件", "fields": ALERT_RULE_FIELDS, "features": feats([{"attributes": r} for r in ALERT_RULES])},
             {"id": 1, "name": "ジオフェンス", "geometryType": "polygon", "fields": {"NAME": S, "ACTIVE": F, "WEIGHT": D, "NAME_EN": S},
@@ -971,7 +1000,9 @@ def config_text(base: str, files: str, label: str = "モック", alerts: Optiona
   "requestStores": [
     {{ "label": "モック撮像依頼", "url": "{rest}/Requests/FeatureServer/0", "history": "{rest}/Requests/FeatureServer/1",
       "groups": "{rest}/Requests/FeatureServer/2", "shots": "{rest}/Requests/FeatureServer/3",
-      "areaChanges": "{rest}/Requests/FeatureServer/4", "approvals": "{rest}/Requests/FeatureServer/5", "catalog": "モック画像カタログ",
+      "areaChanges": "{rest}/Requests/FeatureServer/4", "approvals": "{rest}/Requests/FeatureServer/5",
+      "quotas": "{rest}/Requests/FeatureServer/6", "quotaShares": "{rest}/Requests/FeatureServer/7",
+      "quotaShareLog": "{rest}/Requests/FeatureServer/8", "catalog": "モック画像カタログ",
       "fields": {{}} }}
   ],
   "requestExports": [

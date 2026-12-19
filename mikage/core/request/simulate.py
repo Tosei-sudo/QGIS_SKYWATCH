@@ -58,7 +58,7 @@ from .daily import BUSY, CLOUDY, GAP, NO_PASS, NO_SYSTEM, OFF_CLOCK, OVER, TAKEN
 from .follow import missed_ids
 from .model import ImagingRequest, day_bounds, days_left, jst_day
 from .passes import Passes, find_passes
-from .quota import QUOTA, QuotaData
+from .quota import QUOTA, TEAM_QUOTA, QuotaData
 from .route import system_of_satellite, why_not
 from .store import HistoryRow
 from .systems import ExportSystem
@@ -211,7 +211,7 @@ def simulate(requests: Sequence[ImagingRequest], start: date, days: int, systems
     run_days = horizon_days(start, days)
     # The days of the run are planned again: what was handed out for them is not 見込み.
     replanned = (run_days[0].isoformat(), run_days[-1].isoformat())
-    #: (quota index, year's first day) → scenes handed out by the run's earlier days.
+    #: (quota index, year's first day) → scenes handed out by the run's earlier days (and with a team key, of its share).
     handed: dict = {}
     #: request id → what of its area the run's earlier days handed out (taken as captured).
     covered: dict = {}
@@ -233,9 +233,8 @@ def simulate(requests: Sequence[ImagingRequest], start: date, days: int, systems
         cands = allocate(cands, systems, sats, passes, day, book, uses)
         before = uses.own()
         if book is not None:
-            for index, u in zip(book.indices, book.usages):
-                key = (index, u.window.first)
-                handed[key] = handed.get(key, 0) + book.spent.get(id(u), 0)
+            # What the day gave each quota (and each team's share of it) is 見込み for the days after.
+            book.hand_out(handed)
         result = DayResult(day, candidates=sum(1 for c in cands if not c.extra and c.main is None))
         times: dict = {}
         for c in cands:
@@ -258,7 +257,7 @@ def simulate(requests: Sequence[ImagingRequest], start: date, days: int, systems
             if c.extra:
                 # A time past the n it needs, tried only in the room left.
                 continue
-            if c.reason == QUOTA:
+            if c.reason in (QUOTA, TEAM_QUOTA):
                 result.quota += 1
             elif c.reason in (USE_PASS, USE_DAY):
                 result.use_time += 1

@@ -431,7 +431,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "uncountedReason": "UNCOUNTED_REASON",
    "useStart": "USE_START",
    "useEnd": "USE_END",
-   "passId": "PASS_ID"
+   "passId": "PASS_ID",
+   "team": "REQUEST_GROUP"
   },
   "requestQuotas": {
    "sensor": "SENSOR",
@@ -460,6 +461,28 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
    "at": "ACTED_AT",
    "note": "NOTE",
    "changes": "CHANGES"
+  },
+  "requestQuotaShares": {
+   "sensor": "SENSOR",
+   "mode": "SENSOR_MODE",
+   "yearStart": "YEAR_START",
+   "team": "REQUEST_GROUP",
+   "share": "SHARE_SCENES",
+   "note": "NOTE"
+  },
+  "requestQuotaLog": {
+   "id": "LOG_ID",
+   "sensor": "SENSOR",
+   "mode": "SENSOR_MODE",
+   "yearStart": "YEAR_START",
+   "action": "ACTION",
+   "fromTeam": "FROM_GROUP",
+   "toTeam": "TO_GROUP",
+   "scenes": "SCENES",
+   "shares": "SHARES",
+   "reason": "REASON",
+   "actor": "ACTOR",
+   "at": "ACTED_AT"
   },
   "observationStores": {
    "id": "OBS_ID",
@@ -2738,6 +2761,10 @@ const SPEC = [
         R("shotFields", "撮像の範囲の属性名", K.roles.requestShots),
         T("quotas", "年間撮像上限のテーブル", { ph: "https://…/FeatureServer/23", help: "TBL_IMAGING_QUOTA。センサー・モードごとの年間撮像枚数の上限（年の始まりの月・当初の消費枚数）。行のないセンサー・モードは上限なし。撮像ごとに数えるので撮像の範囲のレイヤーも要る。値は衛星・センサー編集ツールで" }),
         R("quotaFields", "年間撮像上限の属性名", K.roles.requestQuotas),
+        T("quotaShares", "チームの配分のテーブル", { ph: "https://…/FeatureServer/58", help: "TBL_QUOTA_SHARE。年間撮像上限の年ごとのチームの配分（センサー・モード・年の始まりの日・チーム・枚数）。日々の計算はチームの残りを超えて採用しない（配分のないチームは上のチームの配分か未配分から）。統合データ分析のダッシュボードの部品「年間撮像上限」で設定・移す。年間撮像上限のテーブルも要る" }),
+        R("quotaShareFields", "チームの配分の属性名", K.roles.requestQuotaShares),
+        T("quotaShareLog", "配分の記録のテーブル", { ph: "https://…/FeatureServer/59", help: "TBL_QUOTA_SHARE_LOG。チームの配分の設定・移した記録（だれが・いつ・枚数・理由）。なくても配分は使える（記録が残らない）" }),
+        R("quotaShareLogFields", "配分の記録の属性名", K.roles.requestQuotaLog),
         T("areaChanges", "依頼の範囲の変更記録のレイヤー", { ph: "https://…/FeatureServer/34", help: "TBL_REQUEST_AREA_CHANGE（ポリゴン）。地域（共有の関心地域）の形が変わって MIKAGE が依頼の範囲を合わせた記録と、合わせる前の範囲。撮像依頼ドックの「範囲の変更記録…」で見て、元に戻せる。なくても合わせる（元に戻せない）" }),
         R("areaChangeFields", "範囲の変更記録の属性名", K.roles.requestAreaChanges),
         T("approvals", "承認の記録のテーブル", { ph: "https://…/FeatureServer/52", help: "TBL_REQUEST_APPROVAL。撮像依頼の承認制（チームにまとめ役がいるとき）の申請・承認・差し戻し・却下の記録。なくても承認はできるが、記録と差し戻し・却下の理由が残らない（差し戻し・却下はできない）" }),

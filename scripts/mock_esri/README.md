@@ -51,7 +51,7 @@ URL は `http://127.0.0.1:8765/arcgis/rest/services/<名前>/FeatureServer/<番�
 | AI | 0 | 外部AIの結果（画像ごとの船と誤検出 1 件） | `aiResultSources` |
 | Detections | 0 | AI 結果の転記先（空） | `detectionOutputs` |
 | Places | 0 | 地名（横須賀港など 6 件。`NAME`・`NAME_KANA`（読み）・`ALIAS`（別名）） | `geocoders`（`type: "features"`） |
-| Requests | 0, 1, 2, 3, 4 | 撮像依頼台帳（3 件）と出力履歴（docs/imaging-requests.md の既定の属性名）、チーム（3 件。第1班のメンバーは起動したユーザー）、撮像の範囲（空。書き出すと入る）、依頼の範囲の変更記録（空。地域の形に合わせると入る） | `requestStores`（`groups`・`shots`・`areaChanges` も）。日次出力のシステムは `requestExports`（光学 CSV・SAR JSON の 2 つ） |
+| Requests | 0〜8 | 撮像依頼台帳（3 件）と出力履歴（docs/imaging-requests.md の既定の属性名）、チーム（3 件。第1班のメンバーは起動したユーザー）、撮像の範囲（空。書き出すと入る）、依頼の範囲の変更記録（空。地域の形に合わせると入る）、承認の記録（空）、年間撮像上限（SAR-Y スポットライト 400 枚・4 月から、ストリップマップ 300 枚、OPT-X1 は数えるだけ）、チームの配分（スポットライトの今年: 第1班 150・第2班 150）、配分の記録（空） | `requestStores`（`groups`・`shots`・`areaChanges`・`approvals`・`quotas`・`quotaShares`・`quotaShareLog` も）。日次出力のシステムは `requestExports`（光学 CSV・SAR JSON の 2 つ） |
 | Alerts | 0〜4 | 通報条件（3 行、1 行は停止中）・ジオフェンス（横須賀）・通報記録（空）・地名のポリゴン（東京湾 ⊃ 横須賀港 ⊃ 横須賀本港。管理番号 `NAMED_AREA_ID` は `NA-0001`・`NA-0101`・`NA-0102`）・国（日本） | `alertReports`（`rules`・`geofences`・`table`・`namedAreas`・`countries`。フォーマット「速報」（既定）・「English」・「ファイル（タブ区切り）」） |
 | Work | 0〜3 | 分担（画像ごとの担当、空）・引き継ぎメモ（空）・画像の評価（空）・判読済み（空。新着画像の「判読済み」で入る） | `assignments`・`handover.table`・`imageReviews`・`imageDone` |
 | Events | 0, 1 | イベント（1 件、範囲は横須賀）・イベントの紐付け（空） | `events` |

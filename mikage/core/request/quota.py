@@ -37,25 +37,39 @@ limit than PACE_AHEAD times the share of its year gone is ahead of its pace
 priority (output priority above PACE_FROM: 低・最低) then tries the modes on
 their pace first, after the clouds (said in its note); it is never held
 back for the pace, only for the limit itself.
+
+チームの配分 (tsudo 2026-12-19, 確認カード「この方針で作る」; shares.py reads
+and writes the tables): a quota's year may be shared out among the teams.
+Each shot counts to the team of the request whose row it is (ShotRow.team;
+まとめ counts to its first request's team), through its pool (TeamUse): the
+team's own share, else the nearest team above with one, else 未配分 (the
+limit less INITIAL_USED less the shares; a request of no team too). The
+day's calculation gives a team no more than its pool has left besides the
+quota itself (held back: TEAM_QUOTA), but for requests taken by hand
+(warned). plan_move and plan_set say what moving or setting shares makes of
+them, or why it cannot be done.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, ClassVar, Iterable, Optional, Sequence
 
 from ..esri import EsriClient, EsriError, quote
 from ..plan.api import plain
 from ..util import is_number
 from .model import JST
+from .shares import UNSHARED_WORD, ShareError, TeamShare, load_shares, team_key
 from .store import (
-    HistoryRow, RequestStoreConfig, ShotRow, load_history, load_shots_where, shot_days_where,
+    HistoryRow, RequestStoreConfig, ShotRow, load_history, load_requests, load_shots_where, shot_days_where,
 )
 
 #: Why a request is held back: every mode that could take it has used its year's scenes.
 QUOTA = "年間上限（残りの枚数なし）"
-#: The start of the warning of a request taken by hand past a quota.
+#: Why a request is held back: its team's share (or 未配分) of every mode that could take it is used (チームの配分).
+TEAM_QUOTA = "年間上限（チームの配分の残りなし）"
+#: The start of the warning of a request taken by hand past a quota (or its team's share).
 QUOTA_OVER = "年間上限を超える（"
 #: What became of a shot, for the quotas (NO_ROWS: no history row names it any more, e.g. its rows were written again).
 USED, PENDING, MISSED, REJECTED, NO_ROWS = "撮像済み", "見込み", "未撮像", "不採用", "履歴なし"
@@ -263,6 +277,9 @@ class ShotUse:
     rows: list = field(default_factory=list)
     #: A shot of a day planned again (not counted as 見込み for it).
     replanned: bool = False
+    #: The team it counts to (its own, else its request's in the ledger; "" for none) and the pool that is (チームの配分).
+    team: str = ""
+    pool: str = ""
 
     @property
     def scenes(self) -> int:
@@ -276,6 +293,47 @@ class ShotUse:
     @property
     def counted(self) -> int:
         return self.scenes - self.uncounted
+
+
+def pool_team(team: str, shared: dict, parents: dict) -> str:
+    """
+    The team whose share a team's scenes count to: itself when it has one,
+    else the nearest team above it with one (`parents`: team key → the name
+    above); "" (未配分) for none, and for no team. `shared`: team key → name.
+    """
+    key, seen = team_key(team), set()
+    while key and key not in seen:
+        if key in shared:
+            return shared[key]
+        seen.add(key)
+        key = team_key(parents.get(key, ""))
+    return ""
+
+
+@dataclass
+class TeamUse:
+    """What one team's share of a quota's year (or 未配分, team "") has used, and what is left of it (チームの配分)."""
+    team: str
+    #: Its scenes for the year; for 未配分 what no team has a share of (the limit less INITIAL_USED less the shares; below 0 when over).
+    share: int
+    #: The quota's label (for the warnings).
+    quota_label: str = ""
+    used: int = 0
+    pending: int = 0
+    uncounted: int = 0
+    shots: list = field(default_factory=list, repr=False)
+    #: The reason a request is held back when it has no room.
+    reason: ClassVar[str] = TEAM_QUOTA
+
+    @property
+    def word(self) -> str:
+        """「第1班の配分」, 「未配分」."""
+        return f"{self.team}の配分" if self.team else UNSHARED_WORD
+
+    @property
+    def remaining(self) -> int:
+        """What is left (the 見込み taken off). Below 0 when gone past."""
+        return self.share - self.used - self.pending
 
 
 @dataclass
@@ -292,6 +350,25 @@ class Usage:
     #: Scenes of the shots taken that the system does not count.
     uncounted: int = 0
     shots: list = field(default_factory=list)
+    #: The teams' shares of the year (team name → scenes; チームの配分); {} when none: the quota is the teams' together.
+    shares: dict = field(default_factory=dict)
+    #: The pools (TeamUse: the teams with a share, in the teams' order, then 未配分); [] without shares (or a limit).
+    teams: list = field(default_factory=list, repr=False)
+    #: The teams' tree (team key → the name above), for pool_of.
+    parents: dict = field(default_factory=dict, repr=False)
+    #: The reason a request is held back when it has no room.
+    reason: ClassVar[str] = QUOTA
+
+    def pool_name(self, team: str) -> str:
+        """The team whose share a team's scenes count to ("" for 未配分; pool_team)."""
+        return pool_team(team, {team_key(t): t for t in self.shares}, self.parents)
+
+    def pool_of(self, team: Optional[str]) -> Optional[TeamUse]:
+        """The pool a team's scenes count to (None without shares)."""
+        if not self.teams or team is None:
+            return None
+        key = team_key(self.pool_name(team))
+        return next((p for p in self.teams if team_key(p.team) == key), self.teams[-1])
 
     @property
     def consumed(self) -> int:
@@ -373,7 +450,9 @@ class Usage:
 
 
 def usage_of(quota: Quota, window: Window, shots: Sequence[ShotRow], rows: Optional[dict] = None,
-             replanned: Optional[tuple] = None, extra: int = 0, looked: bool = True) -> Usage:
+             replanned: Optional[tuple] = None, extra: int = 0, looked: bool = True, shares: Optional[dict] = None,
+             parents: Optional[dict] = None, order: Optional[dict] = None, teams_of: Optional[dict] = None,
+             team_extra: Optional[dict] = None) -> Usage:
     """
     What a quota's year has used: `shots` (any; those of the year and of the
     quota's sensor and mode count), `rows` the history rows by SHOT_ID of
@@ -381,12 +460,25 @@ def usage_of(quota: Quota, window: Window, shots: Sequence[ShotRow], rows: Optio
     `replanned` (first, last day: text) the days planned again (their open
     shots are not 見込み), `extra` scenes handed out besides (a simulation's
     earlier days).
+
+    With `shares` (team → scenes of the year; a quota with a limit), what
+    each team's pool has used too (TeamUse; `parents` the teams' tree by
+    key, `order` their places by key, `teams_of` request id → team for the
+    shots that do not name one, `team_extra` team key → scenes handed out besides).
     """
     rows = rows or {}
     u = Usage(quota, window, pending=extra)
     start = quota.count_from if quota.count_from is not None and window.has(quota.count_from) else None
     if start is not None:
         u.initial = quota.initial_used
+    if shares and quota.limit is not None:
+        u.shares, u.parents = dict(shares), dict(parents or {})
+        places = order or {}
+        pools = sorted((TeamUse(t, n, quota.label) for t, n in shares.items()),
+                       key=lambda p: (places.get(team_key(p.team), math.inf), p.team.casefold()))
+        u.teams = pools + [TeamUse("", quota.limit - u.initial - sum(shares.values()), quota.label)]
+        for p in u.teams:
+            p.pending = (team_extra or {}).get(team_key(p.team), 0)
     for shot in shots:
         if not window.has(shot.day) or not quota.matches_shot(shot):
             continue
@@ -395,15 +487,25 @@ def usage_of(quota: Quota, window: Window, shots: Sequence[ShotRow], rows: Optio
             continue
         mine = rows.get(shot.shot_id, [])
         use = ShotUse(shot, shot_state(shot, mine, looked), list(mine))
+        use.team = shot.team or (teams_of or {}).get(shot.request_id, "")
+        pool = u.pool_of(use.team)
+        use.pool = pool.team if pool is not None else ""
         u.shots.append(use)
+        if pool is not None:
+            pool.shots.append(use)
         if use.state == USED:
             u.used += use.counted
             u.uncounted += use.uncounted
+            if pool is not None:
+                pool.used += use.counted
+                pool.uncounted += use.uncounted
         elif use.state == PENDING:
             if replanned and replanned[0] <= shot.day[:10] <= replanned[1]:
                 use.replanned = True
                 continue
             u.pending += use.counted
+            if pool is not None:
+                pool.pending += use.counted
     u.shots.sort(key=lambda s: (s.shot.day, s.shot.pass_time or 0, s.shot.shot_id))
     return u
 
@@ -418,16 +520,34 @@ class QuotaData:
     #: Whether the history was read for those shots (there is a history table).
     looked: bool = True
     problems: list = field(default_factory=list)
+    #: The teams' shares (shares.TeamShare; チームの配分), the teams' tree (team key → the name above), their places
+    #: (team key → place in the tree), and the teams of the requests of the shots written before shots named them.
+    shares: list = field(default_factory=list)
+    parents: dict = field(default_factory=dict)
+    order: dict = field(default_factory=dict)
+    request_teams: dict = field(default_factory=dict)
+
+    def shares_of(self, quota: Quota, window: Window) -> dict:
+        """The teams' shares of a quota's year (team → scenes, in the teams' order)."""
+        found = [s for s in self.shares if s.of(quota.sensor, quota.mode, window.first)]
+        found.sort(key=lambda s: (self.order.get(team_key(s.team), math.inf), s.team.casefold()))
+        return {s.team: s.share for s in found}
 
     def usages(self, day: date, replanned: Optional[tuple] = None, extra: Optional[dict] = None,
                limited: bool = False) -> list[Usage]:
-        """Each quota's year of `day` (only those with a limit when `limited`); `extra`: (quota index, year's first day) → scenes."""
+        """
+        Each quota's year of `day` (only those with a limit when `limited`); `extra`: (quota index, year's first day) →
+        scenes, and (quota index, year's first day, team key) → scenes of a team's pool.
+        """
         out = []
+        extra = extra or {}
         for i, q in enumerate(self.quotas):
             if limited and q.limit is None:
                 continue
             w = q.window(day)
-            out.append(usage_of(q, w, self.shots, self.rows, replanned, (extra or {}).get((i, w.first), 0), self.looked))
+            teams = {k[2]: v for k, v in extra.items() if len(k) == 3 and k[0] == i and k[1] == w.first}
+            out.append(usage_of(q, w, self.shots, self.rows, replanned, extra.get((i, w.first), 0), self.looked,
+                                self.shares_of(q, w), self.parents, self.order, self.request_teams, teams))
         return out
 
     def book(self, day: date, replanned: Optional[tuple] = None, extra: Optional[dict] = None) -> "QuotaBook":
@@ -449,6 +569,7 @@ def read_quota_data(client: EsriClient, store: RequestStoreConfig, token: Option
     out.quotas = load_quotas(client, store, token, cancelled, out.problems)
     if not out.quotas or not days:
         return out
+    read_teams(client, store, token, out, cancelled)
     if not store.shots:
         out.problems.append("撮像の範囲の表がないため、年間撮像上限は当初の消費枚数だけで数える（管理者に連絡: requestStores[].shots）")
         return out
@@ -467,7 +588,51 @@ def read_quota_data(client: EsriClient, store: RequestStoreConfig, token: Option
         for r in load_history(client, store, token, where, cancelled=cancelled):
             if r.shot_id in wanted:
                 out.rows.setdefault(r.shot_id, []).append(r)
+    if out.shares:
+        read_request_teams(client, store, token, out, cancelled)
     return out
+
+
+#: Request ids asked for at once (the teams of the shots that do not name one).
+IDS_PER_QUERY = 500
+
+
+def read_teams(client: EsriClient, store: RequestStoreConfig, token: Optional[str], data: QuotaData,
+               cancelled: Optional[Callable[[], bool]] = None) -> None:
+    """The teams' shares and the teams' tree into `data` (what cannot be read said in its problems: the quotas still hold)."""
+    if not store.quota_shares:
+        return
+    try:
+        data.shares = load_shares(client, store, token, cancelled, data.problems)
+    except EsriError as error:
+        data.problems.append(f"チームの配分の取得に失敗（チームごとの上限は使わない）: {error}")
+        return
+    if not data.shares or not store.groups:
+        return
+    from .groups import read_groups, tree
+
+    groups, note = read_groups(client, store.groups, store.group_fields, token, cancelled)
+    if note:
+        data.problems.append(note)
+    for n, (g, _depth) in enumerate(tree(groups or [])):
+        data.order[team_key(g.name)] = n
+        if g.parent:
+            data.parents[team_key(g.name)] = g.parent
+
+
+def read_request_teams(client: EsriClient, store: RequestStoreConfig, token: Optional[str], data: QuotaData,
+                       cancelled: Optional[Callable[[], bool]] = None) -> None:
+    """The ledger's teams of the requests of the shots that do not name a team (written before shots kept it)."""
+    ids = sorted({s.request_id for s in data.shots if not s.team and s.request_id})
+    f = store.fields
+    try:
+        for i in range(0, len(ids), IDS_PER_QUERY):
+            part = ids[i:i + IDS_PER_QUERY]
+            where = f"{f['id']} IN ({','.join(quote(x) for x in part)})"
+            for r in load_requests(client, store, token, cancelled, where=where):
+                data.request_teams[r.id] = r.group
+    except EsriError as error:
+        data.problems.append(f"前からの撮像のチームの取得に失敗（未配分として数える）: {error}")
 
 
 # --- The day's fitting ---------------------------------------------------------------------------
@@ -490,14 +655,25 @@ class QuotaBook:
         """The limited quotas a satellite (a mode of it) counts against."""
         return [u for u in self.usages if u.quota.limit is not None and u.quota.matches_satellite(sat)]
 
-    def left(self, u: Usage) -> int:
+    def left(self, u) -> int:
+        """What a quota (Usage) or a team's pool of it (TeamUse) has left after what the fitting gave."""
         return (u.remaining or 0) - self.spent.get(id(u), 0)
 
-    def over(self, sat, scenes: int) -> Optional[Usage]:
-        """The first quota that `scenes` more of a satellite would go past; None when all have room (or none limits it)."""
+    def over(self, sat, scenes: int, team: Optional[str] = None):
+        """
+        The first quota that `scenes` more of a satellite would go past, or
+        the pool of `team` in it (TeamUse: its share, or 未配分; "" for no
+        team, None not to look at the teams); None when all have room.
+        """
         if sat is None or scenes <= 0:
             return None
-        return next((u for u in self.of(sat) if scenes > self.left(u)), None)
+        for u in self.of(sat):
+            if scenes > self.left(u):
+                return u
+            pool = u.pool_of(team)
+            if pool is not None and scenes > self.left(pool):
+                return pool
+        return None
 
     def ahead(self, sat) -> Optional[Usage]:
         """The first quota a satellite counts against that is ahead of its pace (what the fitting gave counted); None otherwise."""
@@ -505,22 +681,127 @@ class QuotaBook:
             return None
         return next((u for u in self.of(sat) if u.ahead(self.day, self.spent.get(id(u), 0))), None)
 
-    def take(self, sat, scenes: int) -> None:
+    def take(self, sat, scenes: int, team: Optional[str] = None) -> None:
+        """`scenes` of a satellite given (to `team`'s pool too: "" for no team, None not to count them to a team)."""
         if sat is None or scenes <= 0:
             return
         for u in self.of(sat):
             self.spent[id(u)] = self.spent.get(id(u), 0) + scenes
+            pool = u.pool_of(team)
+            if pool is not None:
+                self.spent[id(pool)] = self.spent.get(id(pool), 0) + scenes
 
-    def over_text(self, u: Usage) -> str:
-        """The warning of a request taken by hand past a quota: 「年間上限を超える（WV110（パン）残り 0 枚・手動で採用）」."""
+    def over_text(self, u) -> str:
+        """
+        The warning of a request taken by hand past a quota: 「年間上限を超える（WV110（パン）残り 0 枚・手動で採用）」,
+        or past its team's share: 「年間上限を超える（WV110（パン）第1班の配分 残り 0 枚・手動で採用）」.
+        """
+        if isinstance(u, TeamUse):
+            return f"{QUOTA_OVER}{u.quota_label} {u.word} 残り {max(0, self.left(u))} 枚・手動で採用）"
         return f"{QUOTA_OVER}{u.quota.label} 残り {max(0, self.left(u))} 枚・手動で採用）"
+
+    def hand_out(self, handed: dict) -> None:
+        """Adds what the fitting gave to `handed` (a simulation's earlier days: QuotaData.book's `extra`)."""
+        for index, u in zip(self.indices, self.usages):
+            key = (index, u.window.first)
+            handed[key] = handed.get(key, 0) + self.spent.get(id(u), 0)
+            for p in u.teams:
+                k = (index, u.window.first, team_key(p.team))
+                handed[k] = handed.get(k, 0) + self.spent.get(id(p), 0)
 
     def relevant(self, sats: Iterable) -> list[Usage]:
         """The usages some of `sats` count against, in the table's order."""
         sats = list(sats)
         return [u for u in self.usages if any(u.quota.matches_satellite(s) for s in sats)]
 
+    def team_text(self, u: Usage) -> str:
+        """「チームの配分の残り: 第1班 5・第2班 24・未配分 0」 after what the fitting gave ("" without shares)."""
+        if not u.teams:
+            return ""
+        return "チームの配分の残り: " + "・".join(f"{p.team or UNSHARED_WORD} {self.left(p)}" for p in u.teams)
+
     def texts(self, sats: Optional[Iterable] = None) -> list[tuple[str, bool]]:
-        """(Usage.text with what the fitting gave, running low or past) of the quotas `sats` count against (all when None)."""
+        """
+        (Usage.text with what the fitting gave, and the teams' pools left; running low or past) of the quotas `sats`
+        count against (all when None).
+        """
         usages = self.usages if sats is None else self.relevant(sats)
-        return [(u.text(self.spent.get(id(u), 0)), u.low(self.spent.get(id(u), 0))) for u in usages]
+        out = []
+        for u in usages:
+            text, team = u.text(self.spent.get(id(u), 0)), self.team_text(u)
+            out.append((f"{text}。{team}" if team else text, u.low(self.spent.get(id(u), 0))))
+        return out
+
+
+# --- Setting and moving the teams' shares (チームの配分; written by shares.save_shares) -------------------
+
+def _scenes(value: Any) -> Optional[int]:
+    return _whole(value) if not isinstance(value, float) or value == int(value) else None
+
+
+def _known(u: Usage, name: str, teams: Sequence[str]) -> str:
+    """A team's name as the shares (or the teams table) write it; ShareError for one not known."""
+    for t in list(u.shares) + list(teams):
+        if team_key(t) == team_key(name):
+            return t
+    raise ShareError(f"チーム「{name}」なし（チームの表にない名前）")
+
+
+def plan_move(u: Usage, source: str, target: str, scenes: Any, teams: Sequence[str] = ()) -> dict:
+    """
+    What moving `scenes` of what `source` has left to `target` makes of the
+    shares (team → its new scenes): "" is 未配分 for either. `teams`: the
+    names of the teams table (a team without a share may get one). Only what
+    a pool has left may be moved (its 見込み counted). ShareError with why.
+    """
+    if u.quota.limit is None:
+        raise ShareError(f"{u.quota.label} は上限なしのため配分なし")
+    n = _scenes(scenes)
+    if n is None or n < 1:
+        raise ShareError("移す枚数は 1 以上の整数")
+    src = _known(u, source, teams) if source else ""
+    dst = _known(u, target, teams) if target else ""
+    if team_key(src) == team_key(dst):
+        raise ShareError("移す先は別のチーム")
+    if src and src not in u.shares:
+        raise ShareError(f"「{src}」に配分なし（{u.pool_name(src) or UNSHARED_WORD}から使用）")
+    pool = u.pool_of(src) if u.teams else None
+    left = pool.remaining if pool is not None else (u.remaining or 0)
+    if n > max(0, left):
+        raise ShareError(f"移せるのは「{src or UNSHARED_WORD}」の残り {max(0, left)} 枚まで")
+    out: dict = {}
+    if src:
+        out[src] = u.shares[src] - n
+    if dst:
+        out[dst] = u.shares.get(dst, 0) + n
+    return out
+
+
+def plan_set(u: Usage, wanted: dict, teams: Sequence[str] = ()) -> dict:
+    """
+    What setting the teams' shares of a year makes of them (team → scenes,
+    None for no share), only those that change. The shares together may not
+    go past the limit less what was used before MIKAGE counted. ShareError with why.
+    """
+    if u.quota.limit is None:
+        raise ShareError(f"{u.quota.label} は上限なしのため配分なし")
+    after = dict(u.shares)
+    out: dict = {}
+    for name, value in wanted.items():
+        team = _known(u, name, teams)
+        n = None if value is None or value == "" else _scenes(value)
+        if value not in (None, "") and n is None:
+            raise ShareError(f"「{team}」の配分は 0 以上の整数（空でなし）")
+        old = after.get(team)
+        if n is None:
+            after.pop(team, None)
+        else:
+            after[team] = n
+        if old != n:
+            out[team] = n
+    cap = u.quota.limit - u.initial
+    total = sum(after.values())
+    if total > cap:
+        before = f"・当初 {u.initial} 枚" if u.initial else ""
+        raise ShareError(f"配分の合計 {total} 枚が配分できる {cap} 枚（上限 {u.quota.limit} 枚{before}）を超える")
+    return out
