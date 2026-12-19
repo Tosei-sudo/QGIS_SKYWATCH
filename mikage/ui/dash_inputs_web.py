@@ -46,6 +46,10 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     "check": _observations,
 
     # 段 2
+    "reference": lambda ports, part, ids: ports.references() and ports.references().reload(),
+    "events": lambda ports, part, ids: ports.events() and ports.events().reload(),
+    "approval": lambda ports, part, ids: ports.requests() and ports.requests().reload(),
+    "interests": lambda ports, part, ids: ports.interests() and ports.interests().load(),
 
     # 段 3
 

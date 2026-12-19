@@ -82,7 +82,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         clock_text, in_window, repeat_of, repeat_text, shape_text, window_text,
     )
     from .approval import (
-        ACTIONS as APPROVAL_ACTIONS, adjusted as approval_adjusted, APPROVE, ApprovalRecord, asked_text, changes_text,
+        ACTIONS as APPROVAL_ACTIONS, ACTIVE as REQUEST_ACTIVE, adjusted as approval_adjusted, APPROVE, ApprovalRecord, asked_text, changes_text,
         conditions_changed,
         DECISIONS, NEEDS_REASON, NotAllowed, overlapping, REJECT, RETURN as SEND_BACK, settle, Settled,
         state_text as approval_text, waiting as waiting_approval, ApprovalNotice, AS_APPLICANT, AS_COORDINATOR,
@@ -127,7 +127,7 @@ __all__ = [
     "QUOTA_REJECTED", "QuotaData", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "rename_parents", "render", "Repeat", "repeat_of", "repeat_text", "replaced_where", "REQUEST",
-    "REQUEST_KINDS", "request_of_row", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "RequestChange",
+    "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "RequestChange",
     "RequestGroup", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
     "ResultColumn", "ResultFile", "Rewrite", "rings_moved", "room_text", "ROW", "row_of", "row_problems", "row_rings",
     "run_passes", "same", "satellite_name", "save_marked", "save_request", "save_requests", "Saved", "ScheduleRepository",
