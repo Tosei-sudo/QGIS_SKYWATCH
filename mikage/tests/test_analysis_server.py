@@ -150,6 +150,36 @@ def test_the_settings_files_layers():
     assert "設定ファイルにない" in refusal("https://gis.example.jp/arcgis/rest/services/MIKAGE/FeatureServer/9", layers)
 
 
+VIEWS = "https://gis.example.jp/arcgis/rest/services/MIKAGE_DASHBOARD/FeatureServer"
+
+
+def test_analysis_tables_services_and_layers():
+    """analysisTables (database views' services): a service's information and its layers' information and query, nothing else."""
+    layers = layer_urls({**CONFIG, "analysisTables": [VIEWS + "/", {"url": "https://gis.example.jp/arcgis/rest/services/X/MapServer/4", "name": "VW_X"}]})
+    assert VIEWS.lower() in layers and "https://gis.example.jp/arcgis/rest/services/x/mapserver/4" in layers
+    for ok in (VIEWS, VIEWS + "/3", VIEWS + "/12/query", VIEWS.lower() + "/0/query?f=json", "https://gis.example.jp/arcgis/rest/services/X/MapServer/4/query"):
+        assert refusal(ok, layers) is None, ok
+    for no in (VIEWS + "/query", VIEWS + "/3/applyEdits", VIEWS + "/applyEdits", VIEWS + "/3/4", VIEWS + "/3/queryRelatedRecords",
+               "https://gis.example.jp/arcgis/rest/services/X/MapServer", "https://gis.example.jp/arcgis/rest/services/X/MapServer/5",
+               "https://gis.example.jp/arcgis/rest/services/MIKAGE/FeatureServer"):
+        assert refusal(no, layers), no
+    # A service written elsewhere in the file (not analysisTables) is not opened up.
+    assert "https://gis.example.jp/arcgis/rest/services/mikage_dashboard/featureserver" not in layer_urls({"layers": [{"type": "esri", "url": VIEWS, "layer": "0"}]})
+
+
+def test_analysis_tables_in_the_settings_file():
+    from mikage.core.config import parse_config
+
+    config, problems = parse_config({"analysisTables": [VIEWS, {"url": VIEWS + "/2?f=json", "name": "VW_Y", "label": "Y", "where": "A = 1"}]})
+    assert problems == []
+    assert [(t.url, t.service, t.name, t.label, t.where) for t in config.analysis_tables] == [
+        (VIEWS, True, "", "", ""), (VIEWS + "/2", False, "VW_Y", "Y", "A = 1")]
+    config, problems = parse_config({"analysisTables": [3, VIEWS + "/query", {"url": VIEWS, "name": "A"}, {"url": VIEWS + "/1", "name": "1A"}]})
+    assert [t.url for t in config.analysis_tables] == [VIEWS, VIEWS + "/1"]
+    assert len(problems) == 4 and "analysisTables[0]" in problems[0] and "レイヤーの URL のときだけ" in problems[2]
+    assert parse_config({"analysisTables": VIEWS})[0].analysis_tables[0].service
+
+
 def test_a_port_in_use_gives_another():
     first = AnalysisServer(lambda: b"", lambda: {}, lambda u, p: {})
     try:

@@ -428,6 +428,7 @@ return { middleTextColor: DefaultValue($datapoint.TREND_COLOR, ''), attributes: 
 4. ArcGIS Pro で所有者として接続し、各ビューを「ジオデータベースに登録」する（ObjectID は `OBJECTID`。形状のあるビューは元のテーブルと同じ形状の種類・座標系）
 5. ビューだけを入れた地図を別のサービス（例 `MIKAGE_DASHBOARD`、参照で公開、フィーチャ アクセスは Query だけ）として公開する。編集用の `MIKAGE` サービスには入れない（`publish_service.py` がレイヤー番号を一覧の順に固定しているため）
 6. Map Viewer で Web マップを作り（色は上の各案のとおり）、Dashboards で要素を置く。レイヤーの更新間隔は 5〜10 分
+7. 統合データ分析（ブラウザ）の SQL・ダッシュボードでも読むときは、設定ファイルの `analysisTables` にこのサービスの URL（例 `…/MIKAGE_DASHBOARD/FeatureServer`）を書く。ビューはレイヤーの名前（`VW_OBS_RECORD` など）の表になる（[そのほかの表（ビューなど）](features/analysis.md#そのほかの表ビューなど)）
 
 注意:
 
