@@ -136,6 +136,36 @@ def test_the_page_is_told_how_to_read_the_settings_layers_only(server):
     assert len(server.routes) == 2
 
 
+
+def test_the_settings_background_maps_get_a_route_too():
+    """背景地図も直接（2026-12-19、2 段目）: base: true は設定ファイルの baseMaps の地図だけ（表の URL・ほかの地図は断る）。"""
+    routes = []
+
+    def route(url, renew, referer):
+        routes.append(url)
+        return {"direct": True, "token": "t", "expires": 5}
+
+    tiles = "https://maps.example.jp/arcgis/rest/services/Base/VectorTileServer"
+    config = {**CONFIG, "baseMaps": [{"id": "in", "label": "社内", "url": tiles}]}
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": config, "problem": ""}, lambda url, params: {}, route=route)
+    try:
+        assert token(s, {"url": tiles, "base": True}) == (200, {"direct": True, "token": "t", "expires": 5})
+        assert token(s, {"url": tiles + "/resources/styles/root.json", "base": True})[0] == 200
+        assert routes == [tiles, tiles + "/resources/styles/root.json"]
+        # 表の URL は base では聞けず、地図の URL は base なしでは聞けない。ほかの地図も断る
+        assert token(s, {"url": IWA, "base": True})[0] == 403
+        assert token(s, {"url": tiles})[0] == 403
+        assert token(s, {"url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "base": True})[0] == 403
+        assert len(routes) == 2
+    finally:
+        s.stop()
+    # baseMaps を書いていなければ決まった一覧（地理院など）
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": CONFIG, "problem": ""}, lambda url, params: {}, route=route)
+    try:
+        assert token(s, {"url": "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", "base": True})[0] == 200
+    finally:
+        s.stop()
+
 def test_a_route_that_fails_sends_the_page_through_mikage():
     def route(url, renew, referer):
         raise RuntimeError("壊れた")

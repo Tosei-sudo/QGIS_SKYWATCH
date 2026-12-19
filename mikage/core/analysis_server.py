@@ -40,7 +40,9 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   layer of the settings: directly from the browser, with the token MIKAGE
   gives it, or through `mikage/esri` as before, and why
   (core/analysis_direct.py). MIKAGE then only gives tokens: the page's reads no
-  longer pass through QGIS's process.
+  longer pass through QGIS's process. The background maps too (`base: true`,
+  the settings' `baseMaps`): the page reads them directly and goes back to
+  `mikage/base` for a map whose server it cannot reach.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem, timeZone, words: whether 言葉で作る is
   offered); `/<token>/mikage/esri` POST JSON
@@ -49,8 +51,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
   `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
-  `/<token>/mikage/token` POST JSON {url, renew?} → {direct: true, token, expires} or {direct: false, why}
-  (core/analysis_direct.py; the settings' layers only);
+  `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
+  (core/analysis_direct.py; the settings' layers only, or with base the settings' background maps);
   `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
@@ -475,14 +477,22 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(status, value)
 
     def _route(self, body: Any) -> None:
-        """How the page reads a layer of the settings (core/analysis_direct.py): {direct, token, expires} or {direct, why}."""
+        """
+        How the page reads a layer of the settings (core/analysis_direct.py):
+        {direct, token, expires} or {direct, why}. With `base: true`, a
+        background map of the settings' `baseMaps` (its URL as written).
+        """
         owner = self.server.owner
         url = body.get("url") if isinstance(body, dict) else None
         if not isinstance(url, str):
             return self._fail(400, "要求は読み込み不可（{url, renew} の JSON で送る）")
-        why = refusal(url, owner.layers())
-        if why:
-            return self._fail(403, why)
+        if body.get("base") is True:
+            if not base_map_roots((owner.settings() or {}).get("config")).allows(url):
+                return self._fail(403, BASE_ONLY)
+        else:
+            why = refusal(url, owner.layers())
+            if why:
+                return self._fail(403, why)
         if owner.route is None:
             return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
         try:
@@ -663,7 +673,8 @@ def main(argv: Optional[list] = None) -> None:
 
     def route(url: str, renew: bool, referer: str) -> dict:
         found = route_of(url, referer, renew, on=direct_on(settings()["config"]))
-        return {**found, "token": args.token} if found["direct"] else found
+        # The token is the ArcGIS server's (a background map elsewhere, a tile server, gets none).
+        return {**found, "token": args.token} if found["direct"] and "/rest/services/" in url.lower() else found
 
     from tempfile import gettempdir
 
