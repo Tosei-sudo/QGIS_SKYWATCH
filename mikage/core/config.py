@@ -17,6 +17,7 @@ from . import errors
 from .ai.model_config import AiModelConfig, ai_model_of
 from .ai.transfer import DetectionOutput, detection_output_of
 from .ai_results import AiResultSource, ai_continuation_of, ai_result_source_of
+from .analysis_tables import AnalysisTable, analysis_tables_of
 from .auth import ArcgisPortalConfig, arcgis_portal_of
 from .sign_in import SignInRule, sign_in_rules_of
 from .audit import DEFAULT_AUDIT, AuditSettings, audit_log_of
@@ -223,6 +224,8 @@ class PluginConfig:
     dashboards: Optional[EsriSource] = None
     #: `analysisPort`: the port of 統合データ分析's server on 127.0.0.1 (the same on every PC: the dashboards' links).
     analysis_port: int = ANALYSIS_PORT
+    #: `analysisTables`: tables 統合データ分析 reads besides MIKAGE's (database views' services, core/analysis_tables.py).
+    analysis_tables: list[AnalysisTable] = field(default_factory=list)
 
 
 @dataclass
@@ -423,6 +426,7 @@ SECTIONS = (
     Section("analysisCacheMinutes", "analysis_cache_minutes", _analysis_cache_minutes),
     Section("analysisPort", "analysis_port", _analysis_port),
     Section("dashboards", "dashboards", dashboards_settings_of),
+    Section("analysisTables", "analysis_tables", analysis_tables_of),
     Section("preload", "preload", preload_of),
     Section("shapeReceiver", "shape_receiver", receiver_settings_of),
     Section("observationVocabulary", "observation_vocabulary", vocabulary_of),

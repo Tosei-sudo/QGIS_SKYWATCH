@@ -22,6 +22,10 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   cards, thumbnails, saved conditions and commands (core/feed.py: MIKAGE
   searches and opens; the page sends keys of what MIKAGE found, never a path
   or a URL). Its POSTs, like every POST here, only from the page itself (Origin).
+* そのほかの表 (2026-12-19): the settings' `analysisTables` (database views'
+  services, core/analysis_tables.py): their layers' information and query
+  like the settings' layers, and a service's own information (the page asks
+  it which layers and tables it has). Nothing else of those services.
 * ダッシュボード (2026-12-17): `mikage/dashboards/…` lists, reads and saves the
   page's dashboards in the settings' `dashboards` table (core/dashboards.py:
   MIKAGE writes that table only, and only its user's own rows). A dashboard's
@@ -59,13 +63,14 @@ from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from . import time_display
+from .analysis_tables import SERVICE_URL, services_of
 
 #: A layer or table of a feature or map service (as the settings file names them).
 LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", re.IGNORECASE)
 #: The most a request of the page may carry (a query's where with 500 keys is a few tens of kB).
 MAX_BODY = 4 * 1024 * 1024
 #: What the page is told when it asks for anything but reading.
-READ_ONLY = "MIKAGE から開いたときは、設定ファイルの表のレイヤーの情報と query だけを読む（書き込みとほかの操作はしない）"
+READ_ONLY = "MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）の情報と query だけを読む（書き込みとほかの操作はしない）"
 #: Form fields MIKAGE sets itself.
 OWN_FIELDS = ("f", "token")
 #: The most a background map's answer may be (a style JSON, a sprite or a tile).
@@ -92,8 +97,11 @@ def clean_url(url: str) -> str:
 
 
 def layer_urls(value: Any) -> set[str]:
-    """Every layer or table URL in a settings file's value (lowercase, without a query): strings anywhere in it."""
-    out: set[str] = set()
+    """
+    Every layer or table URL in a settings file's value (lowercase, without a query): strings anywhere in it;
+    and the services of its `analysisTables` (…/featureserver: the service's information and every layer in it).
+    """
+    out: set[str] = services_of(value)
     stack = [value]
     while stack:
         v = stack.pop()
@@ -115,7 +123,12 @@ def refusal(url: str, layers: set[str]) -> Optional[str]:
     low = clean_url(url).lower()
     if low in layers:
         return None
-    if low.endswith("/query") and low[: -len("/query")] in layers:
+    base = low[: -len("/query")] if low.endswith("/query") else low
+    if base != low and base in layers and not SERVICE_URL.match(base):
+        return None
+    # analysisTables' services: a layer or table in one (by its number), its information or its query.
+    service, _, number = base.rpartition("/")
+    if number.isdigit() and service in layers and SERVICE_URL.match(service):
         return None
     if LAYER_URL.match(low) or low.endswith("/query") and LAYER_URL.match(low[: -len("/query")]):
         return f"設定ファイルにないレイヤー（{clean_url(url)}）。{READ_ONLY}"

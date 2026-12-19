@@ -170,6 +170,15 @@
 <p>PNG・PowerPoint に保存したグラフも同じ見た目になります（PowerPoint では積み上げ・面・円もグラフのまま。カレンダーヒートは画像）。SQL では、中央値の <code>MEDIAN(列)</code> と標準偏差の <code>STDDEV(列)</code>、形状が重なるかの <code>ST_INTERSECTS(形状, 形状)</code>（重なれば 1）も使えます。</p>
 <p>ダッシュボードを使うには、管理者が設定ファイルに <code>dashboards</code>（表の場所）を書きます。ミカゲは起動のときにページの窓口を開くので、統合データ分析をメニューから開く前でもリンクが使えます。ページをファイルとして開いたときは、ダッシュボードを見るだけで、保存はできません。</p>
 
+<h3 id="data-analysis-db-views">データベースのビューを読む（そのほかの表）</h3>
+<p>ArcGIS ダッシュボード用に作ったデータベースのビュー（<code>VW_OBS_RECORD</code> など）も、SQL とダッシュボードで表として読めます。管理者が設定ファイルの <code>analysisTables</code> に、ビューを公開したサービスの URL（例 <code>…/MIKAGE_DASHBOARD/FeatureServer</code>）を書いておきます。</p>
+<ul>
+<li>SQL の画面の左の表の一覧で、ミカゲの表のあとの <span class="ui">そのほかの表</span> に並びます。名前はサービスでのレイヤーの名前です（<code>MIKAGE.</code> は付きません）。名前を押すと SQL に入り、▸ で列が見られます</li>
+<li>ミカゲの表と同じく、SQL・簡易集計・ダッシュボードのデータとパネル・連動・自動更新で使えます。例: <code>SELECT ROOT_ORG_LABEL, COUNT(*) FROM VW_OBS_RECORD GROUP BY ROOT_ORG_LABEL</code></li>
+<li>ビューが増えても、サービスを上書きしたあとページを読み込み直せば（F5）並びます</li>
+<li>読むだけです。ネットワーク図・地図の画面・SPARQL・言葉で作るでは使えません</li>
+</ul>
+
 <h3 id="data-analysis-dates">日付と日時で集計する（日数の差・月ごと・曜日ごと）</h3>
 <p>撮像から登録までの日数のような日時の差や、年をまたいだ「7 月」「月曜」ごとの集計を、日付として計算します。</p>
 <p class="pic"><img src="images/ana-11-dates.png" alt="日付で集計したダッシュボード。センサーごとの登録までの日数の平均、登録までの日数の分布（0〜1・1〜2 … の縦棒）、撮像の月（1〜12 月）の縦棒（7 月を選択中）、撮像日ごとの画像の縦棒が並び、7 月を選んだので、ほかのグラフは 7 月の記録が濃く、全体が薄く重なっている"></p>

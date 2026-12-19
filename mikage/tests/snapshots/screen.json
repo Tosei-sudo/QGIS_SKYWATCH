@@ -4586,6 +4586,7 @@
   "alertReports",
   "analysisCacheMinutes",
   "analysisPort",
+  "analysisTables",
   "arcgisPortals",
   "assignments",
   "auditLog",
