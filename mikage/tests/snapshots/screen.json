@@ -4585,6 +4585,7 @@
   "aiResultSources",
   "alertReports",
   "analysisCacheMinutes",
+  "analysisDirect",
   "analysisPort",
   "analysisTables",
   "arcgisPortals",
