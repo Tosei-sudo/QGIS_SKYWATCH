@@ -138,7 +138,7 @@ def save(ask: Ask, body: Any) -> dict[str, Any]:
     rows, notes = _rows(ask, image, source)
     return {"ok": not result.problems, "image": image.value(), "rows": _shown(rows), "notes": notes, "summary": summary_text(result.rows),
             "problems": list(result.problems), "added": result.added, "updated": result.updated, "deleted": result.deleted,
-            "wrote": wrote(source)}
+            "canSave": True, "wrote": wrote(source)}
 
 
 ROUTES = {("POST", "/form"): form, ("POST", "/save"): save}
