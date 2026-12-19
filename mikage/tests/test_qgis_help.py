@@ -97,7 +97,7 @@ def _shown(dialog) -> str:
 
 def test_the_search_goes_from_hit_to_hit_and_section_to_section(monkeypatch):
     sent = []
-    monkeypatch.setattr(help_dialog.QDesktopServices, "openUrl", lambda url: sent.append(url.toString()))
+    monkeypatch.setattr(help_dialog.browser_io.QDesktopServices, "openUrl", lambda url: sent.append(url.toString()))
     dialog = help_dialog.HelpDialog()
     dialog.show()
     APP.setActiveWindow(dialog)
@@ -206,7 +206,7 @@ def test_from_the_menu_with_search_and_links(plugin, monkeypatch):  # noqa: F811
     assert dialog.follow(QUrl(OPEN + "接続と表の点検…")) and opened == ["health"]
     # Outside links go to the system's browser; the page's own anchors stay here.
     sent = []
-    monkeypatch.setattr(help_dialog.QDesktopServices, "openUrl", lambda url: sent.append(url.toString()))
+    monkeypatch.setattr(help_dialog.browser_io.QDesktopServices, "openUrl", lambda url: sent.append(url.toString()))
     assert dialog.follow(QUrl("#keys")) and sent == []
     dialog.follow(QUrl("https://example.com/"))
     assert sent == ["https://example.com/"]

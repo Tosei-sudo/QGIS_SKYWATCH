@@ -29,7 +29,7 @@ import os
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QByteArray, QPointF, QTimer, Qt, QUrl
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QPainter, QPixmap, QPolygonF
+from qgis.PyQt.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
@@ -44,6 +44,7 @@ from ..core.obs.api import (
     name_label_of, path_of, photos_at, same_name, spec_text, specs_at, within, front_of, plan_at, state_sets, template_of,
 )
 from ..core.organizations import CLASS, MEMBER
+from ..qgis_io import browser_io
 from ..qgis_io.context import PluginContext
 from . import shortcuts
 from .docks import PluginDock, plain_label, plain_tip
@@ -960,7 +961,7 @@ class TaxonomyDock(PluginDock):
             # Only a web page: a photo is shared text, and a file, a UNC path or another scheme would be run by the system.
             web = photo_url(ref) or ""
             if re.match(r"^https?://", web, re.IGNORECASE):
-                thumb.clicked.connect(lambda _on=False, web=web: QDesktopServices.openUrl(QUrl(web)))
+                thumb.clicked.connect(lambda _on=False, web=web: browser_io.open_url(QUrl(web)))
             else:
                 thumb.setEnabled(False)
         thumb.setToolTip(plain_tip(title if pixmap is not None else f"{title}: {ref}"))

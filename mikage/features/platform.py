@@ -1,7 +1,8 @@
 """
 The plugin's own entries (MENU_TOP): 「担当と個人設定…」「ツールバーのボタン…」「ドックのレイアウト」
 「ドックを初期位置に戻す」「接続と表の点検…」「監査ログ…」「機能の使われ方…」「使い方（ヘルプ）…」「Python API リファレンス…」
-「設定…」, the settings file's problems in the message bar and the lists' column drag (`columnDrag`).
+「設定…」, the settings file's problems in the message bar, the lists' column drag (`columnDrag`) and the browser web
+pages open in (`browser`, qgis_io/browser_io.py).
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from qgis.core import Qgis
 from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import edition, errors
-from ..qgis_io import settings
+from ..qgis_io import browser_io, settings
 from ..qgis_io.users_io import recorder_keeper_of, team_keeper_of
 from ..ui import error_help, first_setup
 from ..ui.dock_layouts import DockLayoutMenu
@@ -49,8 +50,9 @@ class Platform(Feature):
         self._bar_help: Optional[error_help.BarHelp] = None
 
     def start(self) -> None:
-        # `columnDrag`: the lists' columns dragged by their header or only moved from its menu.
+        # `columnDrag`: the lists' columns dragged by their header or only moved from its menu. `browser`: where web pages open.
         self.context.configChanged.connect(self._column_drag_changed)
+        self.context.configChanged.connect(self._browser_changed)
         # The docks no longer show the settings file's state: problems go to the message bar, once per file and list.
         self.context.configChanged.connect(self._config_problems)
         # エラーコード: 「対処法」 on the message bar's items with one, and a click on a dock's status line (ui/error_help.py).
@@ -139,6 +141,10 @@ class Platform(Feature):
     def _column_drag_changed(self) -> None:
         if self.context is not None:
             set_column_drag(self.context.config.column_drag)
+
+    def _browser_changed(self) -> None:
+        if self.context is not None and self.context.config is not None:
+            browser_io.use_config(self.context.config.browser)
 
     # ---- the plugin's own dialogs ------------------------------------------------------------------------
 

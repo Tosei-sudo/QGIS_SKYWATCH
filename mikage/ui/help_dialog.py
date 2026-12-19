@@ -38,7 +38,7 @@ import re
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QDesktopServices, QKeySequence, QTextCharFormat, QTextCursor
+from qgis.PyQt.QtGui import QColor, QKeySequence, QTextCharFormat, QTextCursor
 from qgis.PyQt.QtWidgets import (
     QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTextBrowser, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
@@ -50,6 +50,7 @@ except ImportError:  # Qt 5
 
 from ..core import errors
 from ..core.help_search import Found, Index
+from ..qgis_io import browser_io
 from .fit import fit_text
 
 PAGE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "help", "index.html")
@@ -131,7 +132,7 @@ class HelpDialog(QDialog):
         top.addWidget(self.previous_button)
         top.addWidget(self.next_button)
         browser = self._button(self.tr("ブラウザで開く"), self.tr("同じページを PC のブラウザで開く（印刷・拡大に）"),
-                               lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.path)))
+                               lambda: browser_io.open_url(QUrl.fromLocalFile(self.path)))
         top.addWidget(browser)
         main.addLayout(top)
         # Anywhere in the window: the page and the contents too.
@@ -285,7 +286,7 @@ class HelpDialog(QDialog):
         if url.hasFragment() and (not url.scheme() or url.isLocalFile() and url.toLocalFile() == self.path):
             self.go(url.fragment())
             return True
-        QDesktopServices.openUrl(url)
+        browser_io.open_url(url)
         return True
 
     def _section_clicked(self, item: QTreeWidgetItem) -> None:
