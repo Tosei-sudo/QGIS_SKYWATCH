@@ -246,6 +246,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | 項目 | 形 | 主な中身 | 既定 | 詳しく |
 | --- | --- | --- | --- | --- |
 | `columnDrag` | `true`・`false` | `false` で一覧の列を見出しのドラッグで並べ替えない（見出しの右クリックのメニューだけ） | `true` | [一覧のビュー](../features/screen.md#一覧のビュー列並べ替え絞り込みの保存) |
+| `browser` | 文字列 | MIKAGE がウェブページ（統合データ分析・ダッシュボード・新着画像、ヘルプの「ブラウザで開く」、参考情報・分類体系のリンク）を開くブラウザ。`"chrome"`: Google Chrome を MIKAGE が探して起動する（Windows の既定のブラウザが Edge のままでも。ない PC は既定のブラウザ）。`"default"`: Windows の既定のブラウザ。ブラウザの実行ファイルのパスも可（`%ProgramFiles%` などの環境変数を書ける）。各自が「担当と個人設定…」の「ブラウザ」で変えられる | `"default"` | [ブラウザ](../features/screen.md#ブラウザbrowser) |
 | `analysisCacheMinutes` | 数 | データ分析で、同じ表への同じ問い合わせにメモリの答えを使う分数（0〜1440、0 で使わない） | 5 | [データ分析](../features/analysis.md#データ分析) |
 | `dashboards` | URL かオブジェクト | 統合データ分析のダッシュボードを置く Esri のテーブル（編集可、1 ダッシュボード 1 行。書くのは MIKAGE）。`{ "url", "fields", "where" }`（既定の属性名は [`TBL_DASHBOARD`](esri-tables.md#tbl_dashboardダッシュボード)）。書くと MIKAGE を起動したときに統合データ分析のサーバーを立てる（共有のリンクがすぐ開く） | なし（ダッシュボードの画面に理由） | [ダッシュボード](../features/analysis.md#ダッシュボード) |
 | `analysisTables` | 配列 | 統合データ分析（ブラウザ）の SQL とダッシュボードで、MIKAGE の表のほかに読む表（読むだけ）。データベースのビューを公開したサービスの URL（`…/FeatureServer`・`…/MapServer`）なら中のレイヤーと表をすべて、レイヤーの URL（`…/FeatureServer/3`）ならそれだけ。`{ "url", "name", "label", "where" }` も可（`name` は SQL での名前、レイヤーの URL のときだけ）。SQL での名前は既定でサービスでのレイヤーの名前（所有者 `MIKAGE.` は外す） | なし | [そのほかの表（ビューなど）](../features/analysis.md#そのほかの表ビューなど) |

@@ -36,7 +36,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 
 ## 統合データ分析（ブラウザ）
 
-メニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」で、別のリポジトリ [Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) のページ（SQL・SPARQL・ネットワーク図・地図・空間・時空間の分析・分析ノート・作業データ）を既定のブラウザに開く（2026-12-06、設計の文書 https://claude.ai/artifact/4d1tp26g6DtyW1W583N1Pb の 5 段「MIKAGE から開く」）。共有の Web サーバーがないので、MIKAGE の中に小さな Web サーバーを立てて出す。
+メニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」で、別のリポジトリ [Tosei-sudo/mikage-analysis](https://github.com/Tosei-sudo/mikage-analysis) のページ（SQL・SPARQL・ネットワーク図・地図・空間・時空間の分析・分析ノート・作業データ）をブラウザに開く（既定のブラウザ。設定ファイルの `browser`・個人設定の「ブラウザ」で Chrome も: [ブラウザ](screen.md#ブラウザbrowser)）（2026-12-06、設計の文書 https://claude.ai/artifact/4d1tp26g6DtyW1W583N1Pb の 5 段「MIKAGE から開く」）。共有の Web サーバーがないので、MIKAGE の中に小さな Web サーバーを立てて出す。
 
 - サーバー（`core/analysis_server.py`、開くのは `qgis_io/analysis_web.py`）: 127.0.0.1 だけで待ち受け、番号は設定ファイルの `analysisPort`（既定 47632。どの PC でも同じ番号なので、ダッシュボードの共有のリンクが開く。使われていれば空いている番号）。アドレスには立てるたびに変わる合言葉が入り（`http://127.0.0.1:<番号>/<合言葉>/`）、Host が `127.0.0.1:<番号>` でない要求と、ほかのページからの POST は断る。応答は `Referrer-Policy: no-referrer`（背景地図のサイトに合言葉を送らない）。初めて開いたとき（設定ファイルに `dashboards` があれば、設定ファイルを読んだとき）に立て、プラグインを閉じると止める
 - 設定ファイル（`mikage/config`）: MIKAGE が読んでいる設定ファイル（URL なら読んだ文、読めなかったときは控え。トークンは外す）。設定ファイルを読み直したら、ページを読み込み直すと新しいものになる

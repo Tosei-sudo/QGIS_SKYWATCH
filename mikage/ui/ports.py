@@ -317,7 +317,7 @@ class AnalysisWebPort(Protocol):
     """統合データ分析（ブラウザ） (features/analysis.py)."""
 
     def open_page(self, view: str = "") -> bool:
-        """The page in the default browser on one of its screens (`feed`: 新着画像); False when it cannot open."""
+        """The page in the browser (qgis_io/browser_io.py) on one of its screens (`feed`: 新着画像); False when it cannot open."""
 
 
 class Ports:

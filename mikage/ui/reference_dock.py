@@ -28,7 +28,7 @@ from qgis.core import QgsRectangle, QgsWkbTypes
 from qgis.gui import QgsMapToolEmitPoint, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QStringListModel, Qt, QUrl
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices
+from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QTableWidget,
@@ -43,7 +43,7 @@ from ..core.reference_info import (
     DELETE_ANY, ITEM_LABELS, LinkTarget, ReferenceInfo, ReferenceLink, add_links, can_delete, delete_info, detail_lines,
     is_url, load_infos, load_links, local_text, matches, new_id, remove_links, save_info, source_text,
 )
-from ..qgis_io import map_tools
+from ..qgis_io import browser_io, map_tools
 from ..qgis_io.geometry import centre_map, fit_map, map_point, to_wgs84, view_box
 from .time_edit import ZoneTimeEdit
 from ..qgis_io.tasks import run_task
@@ -110,7 +110,7 @@ class ReferenceForm(QDialog):
         self.ref_edit.setPlaceholderText(self.tr("文書番号か https://…"))
         self.open_button = QPushButton(self.tr("開く"))
         self.open_button.setToolTip(self.tr("URL をブラウザーで開く"))
-        self.open_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.ref_edit.text().strip())))
+        self.open_button.clicked.connect(lambda: browser_io.open_url(QUrl(self.ref_edit.text().strip())))
         self.ref_edit.textChanged.connect(lambda t: self.open_button.setEnabled(is_url(t)))
         self.open_button.setEnabled(is_url(self.ref_edit.text()))
         ref.addWidget(self.ref_edit, 1)
@@ -1132,7 +1132,7 @@ class ReferenceDock(PluginDock):
         x = self.chosen()
         if x is None or not x.url:
             return False
-        return QDesktopServices.openUrl(QUrl(x.url))
+        return browser_io.open_url(QUrl(x.url))
 
     def copy_text(self) -> str:
         x = self.chosen()

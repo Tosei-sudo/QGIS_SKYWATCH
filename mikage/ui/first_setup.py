@@ -10,7 +10,8 @@ may set for themselves:
   window (floating, tsudo's wish);
 * the recorder's name, the clicks a record takes, the 主たるチーム (core/users.py), the cursor
   position's notation, the look of the plugin's screens (標準 / スマート, ui/theme.py), the zone times are
-  shown and typed in (時刻の表示: 日本時間 / UTC, core/time_display.py).
+  shown and typed in (時刻の表示: 日本時間 / UTC, core/time_display.py), the browser web pages open in (ブラウザ:
+  the settings file's, the default browser or Google Chrome, core/browser.py).
 
 The same page is in the menu (「担当と個人設定…」) to choose again.
 
@@ -28,9 +29,9 @@ from qgis.PyQt.QtWidgets import (
     QMainWindow, QPushButton, QRadioButton, QVBoxLayout, QWidget,
 )
 
-from ..core import roles as role_list, time_display
+from ..core import browser, roles as role_list, time_display
 from ..core.coords import NOTATIONS
-from ..qgis_io import qsettings, roles_io, settings
+from ..qgis_io import browser_io, qsettings, roles_io, settings
 from ..qgis_io.prefs import observations as obs_prefs
 from . import theme
 from .dock_layouts import DockLayoutStore, apply as apply_layout, float_docks, merged
@@ -260,6 +261,21 @@ class FirstSetupDialog(QDialog):
         self.time_zone.setToolTip(tr("画面の日時と、日時の入力欄の時刻。UTC では日時の後ろに「UTC」が付く。"
                                      "ファイル・通報の書式・Esri に書く値と、撮像依頼の時間帯（日本時間）は変わらない"))
         form.addRow(tr("時刻の表示"), self.time_zone)
+        # ブラウザ (tsudo 2026-12-19: Windows' default browser cannot be changed from Edge, and dashboards are wanted in Chrome):
+        # the settings file's unless chosen.
+        self.browser = QComboBox()
+        here = bool(browser_io.find_chrome())
+        for id_, label in browser.CHOICES:
+            if not id_:
+                label = f"{label}（{browser.label_of(browser_io.config_choice())}）"
+            elif id_ == browser.CHROME and not here:
+                label = f"{label}（この PC になし）"
+            self.browser.addItem(tr(label), id_)
+        self.browser.setCurrentIndex(max(0, self.browser.findData(browser_io.person_choice())))
+        self.browser.setToolTip(tr("統合データ分析・ダッシュボード・新着画像、ヘルプの「ブラウザで開く」、参考情報や分類体系のリンクを開くブラウザ。"
+                                   "Google Chrome は Windows の既定のブラウザが Edge のままでも MIKAGE が起動して開く（この PC にないときは"
+                                   "既定のブラウザ）。メールとフォルダは Windows のまま"))
+        form.addRow(tr("ブラウザ"), self.browser)
         # 生成 AI (tsudo 2026-11-21: 「生成AIの機能はオプトインにしよう」): off until turned on here.
         self.ai = QCheckBox(tr("使う（文章の手伝い・ミカゲと話す。この PC で動く生成 AI）"))
         self.ai.setChecked(text_assist is not None and text_assist.enabled)
@@ -390,7 +406,7 @@ class FirstSetupDialog(QDialog):
         super().accept()
 
     def save(self) -> None:
-        """Keeps the choices and applies them: the docks, the recorder, the clicks, the notation, the look and the zone."""
+        """Keeps the choices and applies them: the docks, the recorder, the clicks, the notation, the look, the zone and the browser."""
         names = self.chosen_roles()
         floating = self.floating.isChecked()
         was_floating = docks_floating()
@@ -436,4 +452,5 @@ class FirstSetupDialog(QDialog):
             set_cursor_notation(notation)
         theme.set_look(self.look.currentData())
         settings.set_time_zone_choice(self.time_zone.currentData())
+        browser_io.set_person_choice(self.browser.currentData())
         mark_done()

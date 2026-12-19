@@ -248,6 +248,18 @@ tsudo 2026-12-07「UIを、機能は変えずにモダンなかっこいい感�
 - 変えないもの: ファイル（CSV・撮像計画ファイル・観測記録や通報の書式・ファイル名の日付）とサーバー（Esri）に書く日時、日本時間で決まっているもの（撮像依頼の時間帯・日の区切り、日次の出力の日）、もともと UTC と書いてある画面（影の計算・雲量の予報。雲量の予報の添え書きは日本時間のときだけ「日本時間 hh:mm」）、日付だけの欄（建物の状態の日・組織の紐付けの期間・自分の記録の期間など）、QGIS の属性テーブル、ミカゲと話すの過去の答え
 - 作り: `core/time_display.py`（表示 `text`・読む `ms_at`・変わったら知らせる `on_change`）と `ui/time_edit.py`（日時の欄 `ZoneTimeEdit`）。画面が日時を自分で書くことは `tests/test_time_display.py` が止める（許した画面とその理由はテストの `ALLOWED`）
 
+## ブラウザ（`browser`）
+
+2026-12-19 tsudo「規定のブラウザがEDGEから変えられないんだけど、Chromeで開きたいんだよねダッシュボードとか。こっちから無理やりChrome立ち上げにできない？」。どこで選ぶかは確認カードで「両方」（設定ファイルで全員の初期値、個人設定で人ごとに変える）。
+
+- MIKAGE が開くウェブページを、選んだブラウザを MIKAGE が自分で起動して開く（Windows の既定のブラウザが Edge のままでも）。対象: 統合データ分析・ダッシュボード・新着画像（`qgis_io/analysis_web.py`）、ヘルプの「ブラウザで開く」とヘルプの外へのリンク、参考情報の「開く」・URL、分類体系の写真の「URL を開く」。http・https とこの PC の HTML ファイルだけ（`core/browser.is_web`）。メール（mailto:）・フォルダ・ほかのファイルはこれまでどおり Windows が開く
+- 設定ファイルの `browser`: `"default"`（既定。Windows の既定のブラウザ）・`"chrome"`（Google Chrome）・ブラウザの実行ファイルのパス（`%ProgramFiles%` などの環境変数、名前だけなら PATH から探す）
+- 「担当と個人設定…」の個人の設定「ブラウザ」: 設定ファイルのとおり（既定。括弧に設定ファイルの値）・既定のブラウザ・Google Chrome。QGIS 設定の `mikage/browser`（`default`・`chrome`、なしは設定ファイルのとおり）、この PC のこのユーザーだけ。この PC に Chrome がないと「Google Chrome（この PC になし）」
+- Chrome の探し方（`qgis_io/browser_io.find_chrome`）: Windows はレジストリの App Paths（`HKCU`、次に `HKLM` の `…\App Paths\chrome.exe`）、なければ `%ProgramFiles%`・`%ProgramFiles(x86)%`・`%LOCALAPPDATA%` の `Google\Chrome\Application\chrome.exe`。Mac は Applications の `Google Chrome.app`（`open -a`）、Linux は PATH の `google-chrome`・`chromium`
+- 起動: ブラウザの実行ファイルにアドレスを 1 つ渡して起動し、待たない。開いている Chrome があれば、その窓の新しいタブ。外部ソフトで開くと同じく QGIS の環境変数（PATH の QGIS のフォルダなど）は渡さない
+- ブラウザが見つからない・起動できないときは Windows の既定のブラウザで開き、メッセージバーに「この PC に Google Chrome なし。既定のブラウザで表示」「Google Chrome は起動不可。既定のブラウザで表示（理由）」
+- できないこと: メール・Teams などに貼ったダッシュボードの共有のリンクを押したときは Windows が開く（既定のブラウザ）。Chrome で開きたいときは、リンクを Chrome に貼る・Chrome のブックマークにする（MIKAGE が動いている間はそれで開ける）
+
 ## 担当と使える機能（`userRoles`）
 
 一人ひとりが自分の担当（複数選択）を「最初の設定」「担当と個人設定…」でチェックし、その担当で使わない機能はメニュー・ツールバー・ドックのボタン・キー・プロセシングのツールに出さない（2026-11-15。一般の利用者に管理用の機能を出さない、観測の担当に計画のシステム入力を出さない、など）。担当は自分で選ぶ（運用の手間を減らすため。管理者の承認は要らない）。

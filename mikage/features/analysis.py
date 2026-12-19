@@ -135,7 +135,7 @@ class Analysis(Feature):
         host.remote_dialog.raise_()
 
     def open_analysis_web(self) -> None:
-        """The page in the default browser, served by MIKAGE on this PC (its settings file and sign-in)."""
+        """The page in the browser (the default one, or Chrome: qgis_io/browser_io.py), served by MIKAGE on this PC (its settings file and sign-in)."""
         self.open_page()
 
     def _web(self):
@@ -165,7 +165,7 @@ class Analysis(Feature):
 
     def open_page(self, view: str = "") -> bool:
         """
-        The page in the default browser on one of its screens (`view`: its
+        The page in the browser (qgis_io/browser_io.py) on one of its screens (`view`: its
         address's #…, 新着画像 `feed`); False when it cannot open (why in the message bar).
         """
         from qgis.core import Qgis

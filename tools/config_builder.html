@@ -200,6 +200,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "localObservations",
   "offlineWork",
   "columnDrag",
+  "browser",
   "analysisCacheMinutes",
   "analysisPort",
   "analysisDirect",
@@ -3166,6 +3167,8 @@ const SPEC = [
   { group: "一覧", keys: [
     { key: "columnDrag", label: "列の見出しのドラッグ", doc: "一覧のビュー列並べ替え絞り込みの保存", help: "ドックの一覧の列を見出しのドラッグで並べ替えられるか。false でドラッグでは動かず、見出しの右クリックのメニュー（この列を左へ・右へ・先頭へ・末尾へ、列の表示と順番…）だけで並べ替える。",
       field: B("columnDrag", "ドラッグで並べ替える", { help: "既定 true" }) },
+    { key: "browser", label: "ブラウザ", doc: "ブラウザbrowser", help: "MIKAGE がウェブページ（統合データ分析・ダッシュボード・新着画像、ヘルプの「ブラウザで開く」、参考情報・分類体系のリンク）を開くブラウザ。chrome: Google Chrome を MIKAGE が探して起動する（Windows の既定のブラウザが Edge のままでも。ない PC は既定のブラウザ）。default: Windows の既定のブラウザ。各自が「担当と個人設定…」の「ブラウザ」で変えられる。メールとフォルダは Windows のまま。",
+      field: T("browser", "ブラウザ", { ph: "chrome", help: "chrome・default か、ブラウザの実行ファイルのパス（%ProgramFiles% などの環境変数を書ける）。既定 default" }) },
   ] },
   { group: "データ分析", keys: [
     { key: "analysisCacheMinutes", label: "読み込みのキャッシュ", doc: "データ分析", help: "データ分析で、同じ表への同じ問い合わせにメモリの答えを使う分数。サーバーが最終更新日時を返す表はそれが変われば読み直す。「一覧を更新」で捨てる。0 で使わない。",
@@ -3212,6 +3215,7 @@ const DOC_FILES = {
   "結合ルールimagejoinrules": "docs/features/images.md",
   "判読済みimagedone": "docs/features/images.md",
   "一覧のビュー列並べ替え絞り込みの保存": "docs/features/screen.md",
+  "ブラウザbrowser": "docs/features/screen.md",
   "作成者更新者の記録edittracking": "docs/admin/operations.md",
   "個人の関心地域地点interests": "docs/features/images.md",
   "共有の関心地域namedareas": "docs/features/images.md",

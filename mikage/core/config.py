@@ -75,6 +75,7 @@ from .shape_receiver import DEFAULT_RECEIVER, ReceiverSettings, receiver_setting
 from .text_assist import TextAssistSettings, text_assist_settings_of
 from .analysis_cache import DEFAULT_MINUTES as ANALYSIS_CACHE_MINUTES
 from .external_apps import ExternalApp, external_apps_of
+from .browser import DEFAULT as DEFAULT_BROWSER, browser_of
 from .util import is_number
 
 #: 統合データ分析's port on 127.0.0.1 (`analysisPort`): one for everybody, so that a dashboard's link opens on any PC
@@ -214,6 +215,9 @@ class PluginConfig:
     offline_work: OfflineSettings = field(default_factory=lambda: OfflineSettings())
     #: `columnDrag`: whether a list's columns may be dragged by their header (false: only from the header's menu).
     column_drag: bool = True
+    #: `browser`: the browser MIKAGE opens web pages in (core/browser.py): `default` (Windows' default browser), `chrome`
+    #: or a browser program's path; the person's 「ブラウザ」 (担当と個人設定) over it.
+    browser: str = DEFAULT_BROWSER
     #: `shapeReceiver`: shapes taken from AutoMap, links and programs on this computer (127.0.0.1) and shown on the map.
     shape_receiver: ReceiverSettings = DEFAULT_RECEIVER
     #: `training`: 練習モード (false hides it; `config`: the organisation's own practice settings file).
@@ -426,6 +430,7 @@ SECTIONS = (
     Section("localObservations", "local_observations", _flag("localObservations", True)),
     Section("offlineWork", "offline_work", offline_settings_of),
     Section("columnDrag", "column_drag", _flag("columnDrag", True)),
+    Section("browser", "browser", browser_of),
     Section("analysisCacheMinutes", "analysis_cache_minutes", _analysis_cache_minutes),
     Section("analysisPort", "analysis_port", _analysis_port),
     Section("analysisDirect", "analysis_direct", _flag("analysisDirect", True)),

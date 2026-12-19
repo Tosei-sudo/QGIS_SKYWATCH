@@ -1,6 +1,6 @@
 """
 「統合データ分析（ブラウザ）」: opens the bundled page of mikage-analysis
-(web/mikage-analysis.html) in the default browser, served by MIKAGE's small
+(web/mikage-analysis.html) in the browser (the default one, or Chrome: browser_io.py), served by MIKAGE's small
 web server on this PC (core/analysis_server.py), so it reads with MIKAGE's
 settings file and sign-in. The server starts the first time it is opened (or
 as MIKAGE reads a settings file with `dashboards`, so that a dashboard's shared
@@ -20,15 +20,12 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Optional
 
-from qgis.PyQt.QtCore import QUrl
-from qgis.PyQt.QtGui import QDesktopServices
-
 from ..core import edit_stamp, time_display
 from ..core.analysis_direct import route_of
 from ..core.analysis_server import AnalysisServer
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
-from . import network
+from . import browser_io, network
 from .dashboard_words_io import DashboardWords
 from .settings import _without_tokens, auth_for, cached_config
 
@@ -151,11 +148,11 @@ class AnalysisWeb:
 
     def open(self, view: str = "") -> str:
         """
-        Starts the server (once) and opens the page in the default browser
-        (on the screen `view`: 新着画像 `feed`, a dashboard `dashboard/<ID>`); gives its address.
+        Starts the server (once) and opens the page in the browser chosen (qgis_io/browser_io.py: the default
+        browser, or Chrome) on the screen `view` (新着画像 `feed`, a dashboard `dashboard/<ID>`); gives its address.
         """
         url = self.start().url + (f"#{view}" if view else "")
-        QDesktopServices.openUrl(QUrl(url))
+        browser_io.open_url(url)
         return url
 
     def stop(self) -> None:
