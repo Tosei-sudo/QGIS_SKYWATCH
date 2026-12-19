@@ -2506,6 +2506,16 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>重ねるレイヤー: 地図のパネルの編集の <span class="ui">重ねるレイヤー</span> ▸ <span class="ui">レイヤーを追加</span> で、1 つの地図に 8 つまで重ねます。レイヤーごとに <span class="ui">元</span>（データか自分の問い）・<span class="ui">問い</span>・<span class="ui">描き方</span>（点・線（動き）・面・線（形のまま）・ヒートマップ・格子と色分け）・<span class="ui">更新の間隔</span>・<span class="ui">ほかの選択で</span>・<span class="ui">表示</span> を決めます。パネルの問いがいちばん下で、一覧の後ろのレイヤーほど上に描きます。凡例と選択もレイヤーごとです</li>
 <li>SQL の関数: <code>SAT_POINT(TLE1, TLE2)</code>（真下の点）・<code>SAT_LAT</code>・<code>SAT_LON</code>（度）・<code>SAT_ALT_KM</code>（高度 km）・<code>SAT_TRACK(TLE1, TLE2, 15)</code>（前後 15 分の軌跡）・<code>SAT_EPOCH(TLE1)</code>（TLE の元期）。最後に日時を書くとその時刻の位置です（例: <code>SAT_POINT(TLE_LINE1, TLE_LINE2, '2026-12-20 09:00:00')</code>）。SQL の画面でも使えます</li>
 </ul>
+<h4 id="data-analysis-dashboard-sat-status">衛星の状況・画像のカード</h4>
+<p>衛星ごとの状態と、画像カタログの新しい画像を、MIKAGE と同じ言い方・同じカードで出します。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">衛星の状況</span>・<span class="ui">画像のカード</span> です（データ <span class="ui">衛星の状況</span>・<span class="ui">画像</span> がなければ足します）。</p>
+<p class="pic"><img src="images/ana-16-sat-status.png" alt="衛星の状況と新しい画像のダッシュボード。左上の 衛星 は 光学・SAR ▸ 衛星シリーズ ▸ 衛星 の木で、障害・障害予定 の印。左下の 衛星の状況 は上に 稼働 1・制限あり 2・撮像停止 1・障害予定 1、光学 の OPT-X1 は 制限あり（リアクションホイールの不調・使用不可の方向: 降交右・降交左、復旧見込み 12/18 11:00 を超過）、OPT-X2 は 撮像停止（姿勢制御の不具合、復旧見込み 12/22 14:00）、SAR の SAR-Y1 は 制限あり（電源の制約・オフナディア角 25° まで、1 日 4 回まで）、SAR-Y2 は 稼働 で 12/21 23:00 から障害予定: 定期点検、撮像停止。右端に 7 日・30 日の画像の数。右の 画像のカード は新しい順に 6 枚で、サムネイル・画像 ID・撮像日時・センサー・角度・観測記録の数・判読済み、MIKAGE で開く・地図・判読済み のボタン"></p>
+<ul>
+<li>衛星の状況: 衛星カタログの衛星ごとに、<span class="ui">稼働</span>・<span class="ui">制限あり</span>・<span class="ui">撮像停止</span> を出します。今起きている障害（衛星の障害情報）で決め、センサー・モードを決めない撮像停止とシステムの受付停止は <span class="ui">撮像停止</span>、ほかの障害は <span class="ui">制限あり</span> です。障害の当て方は撮像計画と同じです（衛星名・NORAD 番号・別名・衛星シリーズ。衛星名が空ならシステムの衛星すべて）</li>
+<li>見方: 種別（光学・SAR・IR）ごとにまとめ、理由と影響（撮像停止・1 日 N 回まで・オフナディア角 N° まで…）、<span class="ui">復旧見込み</span>（過ぎていれば <span class="ui">超過</span>、ないときは <span class="ui">未定</span>）を出します。これからの障害は <span class="ui">障害予定</span> の行で、始まると状態が変わります（1 分ごとに今の時刻で決め直します）。右の数は、画像カタログのうちセンサーがその衛星（別名も）の画像の、直近 7 日・30 日の枚数です</li>
+<li>選ぶ: 上の <span class="ui">稼働</span>・<span class="ui">制限あり</span>・<span class="ui">撮像停止</span>・<span class="ui">障害予定</span> を押すとその衛星を、行を押すとその衛星を選び、ほかのパネルを絞ります。衛星の条件と衛星の名前でつながるので、左の衛星で絞ると状況も絞られます</li>
+<li>画像のカード: 新着画像と同じカードです（サムネイル・画像 ID・撮像日時・センサー・角度・画像の評価・観測記録の数・判読済み）。<span class="ui">MIKAGE で開く</span>・<span class="ui">地図</span>・<span class="ui">判読済み</span>（<span class="ui">取消</span>）は新着画像の画面と同じ働きです。新しい順に 200 枚まで出し、<span class="ui">さらに表示</span> で続きを出します。カードを押すとその画像を選び、ほかのパネルを絞ります</li>
+<li>画像のカードは MIKAGE から開いたダッシュボードだけで使えます（サムネイル・開く・判読済みは MIKAGE がします）。サムネイルは設定ファイルにサムネイルのアドレスがあるカタログだけ出ます</li>
+</ul>
 <h4 id="data-analysis-dashboard-operate">見る人の操作</h4>
 <p class="pic"><img src="images/ana-08-operate.png" alt="地名ごとの観測のダッシュボード。左上に 地名 と 観測の表 のタブ（横須賀港を選択中）、左下に 地名の中の観測記録 45 件 とその説明の吹き出し、右に観測記録の地図（選んだ地名の記録へ寄せ、測った線と 距離 4.34 km、縮尺）"></p>
 <ul>
