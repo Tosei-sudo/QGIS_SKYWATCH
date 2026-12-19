@@ -12,8 +12,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from ..request.api import REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, RequestRepository, overlapping
-from ..request.approval import ITEMS, adjusted, changes_text, item_text
+from ..request.api import (
+    APPROVAL_ITEMS as ITEMS, REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, RequestRepository, approval_adjusted as adjusted,
+    approval_item_text as item_text, changes_text, overlapping,
+)
 from ..esri import quote
 from .approval import _text, request_value
 from .common import Ask, InputError

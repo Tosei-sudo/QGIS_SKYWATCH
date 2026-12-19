@@ -87,6 +87,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         DECISIONS, NEEDS_REASON, NotAllowed, overlapping, REJECT, RETURN as SEND_BACK, settle, Settled,
         state_text as approval_text, waiting as waiting_approval, ApprovalNotice, AS_APPLICANT, AS_COORDINATOR,
         notices as approval_notices, notice_text as approval_notice_text, unknown_applicants,
+        ITEMS as APPROVAL_ITEMS, item_text as approval_item_text, latest as latest_approval, STOP as APPROVAL_STOP,
+        STOPPED as REQUEST_STOPPED,
     )
     from .place_plans import (
         DAYS, DAY_CHOICES, MOST_PLACES, NOT_HELD_BACK, KINDS as PLACE_KINDS, Place, SHOWN, lanes_of, mark_name, next_of,
@@ -100,8 +102,8 @@ __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
     "_time", "ACHIEVES", "add_history", "add_shots", "ADOPTED", "ADOPTION_ROLES", "ahead_span", "ancestors", "answer_bytes",
-    "answer_changes", "apply_change", "apply_follows", "APPROVAL_ACTIONS", "approval_adjusted", "approval_notice_text",
-    "approval_notices", "approval_text", "ApprovalNotice", "ApprovalRecord", "APPROVE", "approvers", "area_links", "AreaChange",
+    "answer_changes", "apply_change", "apply_follows", "APPROVAL_ACTIONS", "approval_adjusted", "APPROVAL_ITEMS", "approval_item_text", "approval_notice_text",
+    "approval_notices", "APPROVAL_STOP", "approval_text", "ApprovalNotice", "ApprovalRecord", "APPROVE", "approvers", "area_links", "AreaChange",
     "AreaLinks", "AS_APPLICANT", "AS_COORDINATOR", "asked_text", "AWAITING", "bbox_of", "below", "BOOST", "boost_changes",
     "BY_CLOCK", "CandidateFilter", "CATEGORIES", "chance_text", "chances_of", "change_of", "changed_systems", "changes_text",
     "check_group", "checks_of", "children_of", "clock_minutes", "clock_text", "cloud_tip", "clouds_of", "code_text",
@@ -114,7 +116,7 @@ __all__ = [
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "gap_text", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",
     "group_tree", "handed_out", "handed_where", "HEAD", "HELD", "HELD_BACK", "history_has", "history_of", "history_where",
     "HistoryRow", "horizon_days", "IMAGE_ARRIVED", "ImagingRequest", "in_days", "in_window", "JST", "jst_day", "keep_answers",
-    "kind_text", "LABEL", "Lane", "lane_at", "lanes_of", "Layout", "layout", "leftover_files", "level_of", "link_findings",
+    "kind_text", "LABEL", "latest_approval", "Lane", "lane_at", "lanes_of", "Layout", "layout", "leftover_files", "level_of", "link_findings",
     "link_text", "linking_time_text", "links_of", "listed", "load_changes", "load_day", "load_days", "load_groups",
     "load_history", "load_requests", "load_shots", "load_shots_where", "load_system_rows", "LOOK_SIDES", "look_text", "main",
     "MANUAL", "manual_changes", "manual_unrequested", "Mark", "mark_name", "mark_tip", "marked", "marks_at", "match_answers",
@@ -127,7 +129,7 @@ __all__ = [
     "QUOTA_REJECTED", "QuotaData", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "rename_parents", "render", "Repeat", "repeat_of", "repeat_text", "replaced_where", "REQUEST",
-    "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "RequestChange",
+    "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "REQUEST_STOPPED", "RequestChange",
     "RequestGroup", "RequestRepository", "requests_of", "requests_of_plan", "RequestStoreConfig", "RESULT_REJECTED",
     "ResultColumn", "ResultFile", "Rewrite", "rings_moved", "room_text", "ROW", "row_of", "row_problems", "row_rings",
     "run_passes", "same", "satellite_name", "save_marked", "save_request", "save_requests", "Saved", "ScheduleRepository",

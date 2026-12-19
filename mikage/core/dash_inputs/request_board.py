@@ -21,18 +21,15 @@ from typing import Any, Optional
 
 from ..esri import quote
 from ..request.api import (
-    REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, REQUEST_REJECTED as REJECTED, REQUEST_RETURNED as RETURNED, NotAllowed,
-    RequestRepository, coordinated, coordinates, overlapping, settle,
+    APPROVAL_STOP as STOP, APPROVE, JST, REJECT, REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, REQUEST_REJECTED as REJECTED,
+    REQUEST_RETURNED as RETURNED, REQUEST_STOPPED as STOPPED, SEND_BACK as RETURN, NotAllowed, RequestRepository, below, coordinated,
+    coordinates, latest_approval as latest, overlapping, same, settle,
 )
-from ..request.approval import APPROVE, REJECT, RETURN, STOP, latest
-from ..request.groups import below, same
-from ..request.model import JST
 from ..sql import timestamp
 from .approval import FEATURE, MAX_IDS, NOTE_MAX, _store, _stores, _text, request_value
 from .common import Ask, InputError, wrote
 
 LABEL = "撮像依頼の有効・無効"
-STOPPED = "停止"
 #: 却下を出す日数（数と一覧だけ。却下は変えられない）。
 REJECTED_DAYS = 30
 #: 枠ごとの上限（多すぎるときは古いものを出さない）。
