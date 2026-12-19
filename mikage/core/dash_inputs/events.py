@@ -75,6 +75,12 @@ def state(ask: Ask) -> dict[str, Any]:
     }
 
 
+def listed(ask: Ask, _body: Any) -> dict[str, Any]:
+    """開いているイベント（対応中、新しい順）と、終了の数。"""
+    events = load_events(ask.client(), _settings(ask))
+    return {"events": [event_value(e) for e in events if e.open][:OPEN_MOST], "closed": sum(1 for e in events if not e.open)}
+
+
 def _time(v: Any, what: str) -> Optional[int]:
     if v is None or v == "":
         return None
@@ -260,6 +266,7 @@ def get(ask: Ask, body: Any) -> dict[str, Any]:
 
 
 ROUTES = {
+    ("POST", "/list"): listed,
     ("POST", "/get"): get,
     ("POST", "/save"): save,
     ("POST", "/status"): status,

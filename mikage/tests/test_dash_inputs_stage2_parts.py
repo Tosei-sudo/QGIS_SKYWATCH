@@ -194,7 +194,7 @@ def test_events_are_made_closed_and_hold_the_items_chosen(world):
     assert out["new"] and out["added"] == 2 and ev["status"] == "対応中" and ev["rings"][0][0] == ev["rings"][0][-1]
     links = rows(fake, EV_LINKS)
     assert {(x["ITEM_TYPE"], x["SOURCE"]) for x in links} == {("image", CATALOG), ("observation", OBS)}
-    assert [x["id"] for x in events.state(a)["events"]] == [ev["id"]]
+    assert [x["id"] for x in events.state(a)["events"]] == [ev["id"]] == [x["id"] for x in events.listed(a, {})["events"]]
     # 直す: 範囲を送らなければ今の範囲のまま
     edited = events.save(a, {"event": {"id": ev["id"], "name": "〇〇沖地震（M7）", "kind": "地震", "start": NOW}})
     assert edited["event"]["rings"] and fake.layers[EVENTS].rows[0]["geometry"]["rings"]
