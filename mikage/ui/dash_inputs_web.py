@@ -61,6 +61,9 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     # 段 3 (観測記録の直し: written through the dock's own queue, which draws again)
     "alert": _observations,
     "request": _requests,
+
+    # 追加の部品
+    "request_board": _requests,
 }
 
 

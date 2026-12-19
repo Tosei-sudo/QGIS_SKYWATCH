@@ -26,6 +26,8 @@ InputError for what the person can put right (said on the page, 400).
 
 The parts (段 1, this package; 段 2・3 add theirs): 画像の評価 (review.py),
 判読済み・分担 (work.py), 観測記録の確認 (check.py), 引き継ぎメモ (handover.py).
+Added later, one at a time as tsudo thinks of them: 撮像依頼の有効・無効
+(request_board.py, a まとめ役's drag board) and 撮像依頼の詳細 (request_detail.py).
 """
 from __future__ import annotations
 
@@ -56,6 +58,10 @@ PARTS = (
     "alert",
     "request",
     "outage",
+
+    # 追加の部品（思いついたもの）
+    "request_board",
+    "request_detail",
 )
 
 
