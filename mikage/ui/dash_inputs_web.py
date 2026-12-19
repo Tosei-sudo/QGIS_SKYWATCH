@@ -37,6 +37,13 @@ def _observations(ports: Any, part: str, ids: list) -> None:
         dock.written_outside(part, ids)
 
 
+def _plan_files(ports: Any, part: str, ids: list) -> None:
+    """撮像計画ファイル出力 written from the page: the 「撮像依頼」・「撮像予定」 docks read again, the dock's day is told it is stale."""
+    port = ports.plan_files()
+    if port is not None:
+        port.written_outside()
+
+
 def _requests(ports: Any, part: str, ids: list) -> None:
     """撮像依頼（簡易）: 撮像依頼's dock reads its ledger again (once it was read)."""
     dock = ports.requests()
@@ -65,6 +72,7 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
     # 追加の部品
     "request_board": _requests,
     "org_areas": lambda ports, part, ids: ports.org_areas() and ports.org_areas().load(),
+    "plan_files": _plan_files,
 }
 
 
@@ -167,6 +175,60 @@ class DashInputsWeb:
         share, reasons = whole_unseen(footprint, unseen) if footprint and unseen else (0.0, ())
         return ([AreaPart(c.area_id, c.name, c.rings, c.records, c.unseen, c.reasons) for c in choices], share, reasons)
 
+    def plan_tools(self, ask: Any) -> Any:
+        """
+        撮像計画ファイル出力's surroundings as the dock has them (core/dash_inputs/plan_files.PlanTools): 撮像計画's
+        satellites (its catalog as read there, outages attached), a GET with the sign-in (the cloud forecast), the
+        outages and other names MIKAGE keeps, the schemas as the dock reads them, the dock's 出力先 and 地域の形に合わせる.
+        """
+        from ..core.dash_inputs.plan_files import PlanTools
+        from ..core.named_areas import settings_for as named_area_settings
+        from ..qgis_io import settings
+        from ..qgis_io.network import get_bytes
+        from ..qgis_io.prefs import requests as request_prefs
+        from ..qgis_io.request_io import load_schema
+
+        context, main, ports = self.context, self.main, self.ports
+
+        def sats() -> list:
+            port = ports.satellites() if ports is not None else None
+            if port is None:
+                return []
+            done = threading.Event()
+            box: dict[str, Any] = {}
+
+            def then(found) -> None:
+                box["sats"] = list(found)
+                done.set()
+
+            def failed(message) -> None:
+                box["error"] = str(message)
+                done.set()
+
+            main.later(lambda: port.read(then, failed))
+            if not done.wait(RUN_S):
+                raise InputError("衛星カタログの取得待ちのまま（MIKAGE の「撮像計画」で確認）")
+            if "error" in box:
+                raise InputError(f"衛星カタログの取得に失敗: {box['error']}")
+            return box["sats"]
+
+        def follow(store) -> Optional[tuple]:
+            areas = named_area_settings(context.config)
+            if areas is None or store is None:
+                return None
+            key = f"{store.url}|{areas.areas.url}"
+            return key, areas, None, main.call(lambda: request_prefs.area_follow_stamp(key), WAIT_S, late=(None, None))
+
+        def followed(key: str, stamp: Any, now: float) -> None:
+            main.later(lambda: request_prefs.set_area_follow_stamp(key, stamp, now))
+
+        def outages_read(outages: list) -> None:
+            main.later(lambda: context.set_outages(outages))
+
+        return PlanTools(sats, lambda url: get_bytes(url, settings.auth_for(url)), context.read_outages, context.satellite_names,
+                         load_schema, lambda: main.call(request_prefs.request_export_folder, WAIT_S, late="") or "", follow, followed,
+                         outages_read)
+
     def changed(self, part: str, ids: Sequence[str]) -> None:
         reread, ports, ids = REREAD.get(part), self.ports, list(ids)
         if reread is not None and ports is not None:
@@ -227,6 +289,16 @@ def _mail(env: DashInputsWeb, value: dict) -> str:
     return "メールソフトにメールを作成"
 
 
+def _open_folder(env: DashInputsWeb, value: dict) -> str:
+    """撮像計画ファイル出力's 「フォルダを開く」: {path} (a folder its files were written to) in the file manager."""
+    from ..qgis_io.file_manager import show_folder
+
+    path = value.get("path") or ""
+    if not path or not env.main.call(lambda: show_folder(path), WAIT_S, late=True):
+        raise InputError("フォルダを開けない")
+    return "フォルダを表示"
+
+
 def _outages(env: DashInputsWeb, value: dict) -> str:
     """衛星の障害情報 written: {outages} (as read again) kept by MIKAGE (outagesChanged: 撮像計画, 撮像予定, the dialog)."""
     outages = list(value.get("outages") or [])
@@ -245,4 +317,7 @@ COMMANDS: dict[str, Callable[[DashInputsWeb, dict], str]] = {
     "copy": _copy,
     "mail": _mail,
     "outages": _outages,
+
+    # 追加の部品
+    "open_folder": _open_folder,
 }

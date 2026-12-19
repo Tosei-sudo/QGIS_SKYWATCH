@@ -17,8 +17,12 @@ from .common import AreaPart, InputError
 
 
 class PlainInputEnv:
-    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None):
+    def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None,
+                 files: str = "", out: str = ""):
         self.settings, self._ask = settings, ask
+        #: 撮像計画ファイル出力: where relative schema paths start (the settings file's folder), and the folder of the
+        #: systems that name none (QGIS: the dock's 出力先).
+        self.files, self.out = files, out
         #: The roles' codes (core/roles.py) the person has; None: every feature (no roles ticked, admin's too).
         self.roles = roles
         self.changes: list[tuple[str, list[str]]] = []
