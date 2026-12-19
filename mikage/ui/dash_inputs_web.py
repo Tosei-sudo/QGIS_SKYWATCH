@@ -1,0 +1,156 @@
+"""
+ダッシュボードの入力 (core/dash_inputs) in QGIS: what the 入力 parts of the
+統合データ分析 page's dashboards need of MIKAGE (InputEnv).
+
+* The page's requests come in threads of the page's server. Reads and
+  writes of the tables run there, as in a task; what changes 観測記録's book
+  (a review taken, finished, sent back) goes through the dock's own queue
+  (ObservationDock.do: one after another, the slow server's order) and is
+  waited for; what touches QGIS (the docks, the map) is handed to QGIS's main
+  thread (`MainThread`).
+* The person is MIKAGE's (editTracking's user name, the 記録者 name) and the
+  roles in use (担当) allow the same as in QGIS.
+* After a write the observation dock reads again what it shows of it
+  (written_outside); 「画像を開く」 opens the image there and brings QGIS in front.
+"""
+from __future__ import annotations
+
+import threading
+from typing import Any, Callable, Optional, Sequence
+
+from ..core import edit_stamp
+from ..core.dash_inputs import Inputs
+from ..core.dash_inputs.common import AreaPart, InputError
+from ..qgis_io.reviews_io import choices_of, whole_unseen
+from .feed_web import MainThread, bring_to_front
+
+#: How long a change of the book is waited for (s): a slow server's queue.
+RUN_S = 120
+#: How long QGIS's main thread is waited for a small thing (s).
+WAIT_S = 20
+
+
+class DashInputsWeb:
+    """
+    The InputEnv of a plugin (core/dash_inputs/common.py): its settings and
+    client, 観測記録's dock (`observations`: the port, None without) and the
+    roles (`allows`). `inputs`: the page's addresses.
+    """
+
+    def __init__(self, iface, context, observations: Callable[[], Any], allows: Callable[[str], bool]):
+        self.iface, self.context = iface, context
+        self.observations, self._allows = observations, allows
+        self.main = MainThread()
+        self.inputs = Inputs(self)
+
+    def close_down(self) -> None:
+        """The plugin unloaded (the page's server stops with features/analysis.py)."""
+        self.observations = lambda: None
+        self.main.deleteLater()
+
+    def _dock(self) -> Any:
+        return self.observations() if self.observations is not None else None
+
+    # ---- InputEnv ----------------------------------------------------------------------------------
+
+    def ready(self) -> Optional[str]:
+        if self.context.loading:
+            return "MIKAGE が設定ファイルを読んでいるところ（少し待って更新）"
+        if self.context.config is None:
+            return "MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）"
+        return None
+
+    def config(self) -> Any:
+        return self.context.config
+
+    def client(self) -> Any:
+        # (A thread of the server's: MIKAGE's client, as in a task.)
+        return self.context.esri()
+
+    def user(self) -> str:
+        return edit_stamp.user_name()
+
+    def names(self) -> list[str]:
+        dock, user = self._dock(), self.user()
+        if dock is None:
+            return [user] if user else []
+        return list(self.main.call(dock.my_names, WAIT_S, late=None) or ([user] if user else []))
+
+    def allows(self, feature: str) -> bool:
+        return bool(self.main.call(lambda: self._allows(feature), WAIT_S, late=False))
+
+    def book(self) -> Any:
+        dock = self._dock()
+        return getattr(dock, "book", None) if dock is not None else None
+
+    def run(self, label: str, work: Callable[[Any], Any], read: bool = False) -> Any:
+        """work(book) through the dock's queue (its order: a save before the reads waiting), waited for."""
+        dock = self._dock()
+        if dock is None or getattr(dock, "book", None) is None:
+            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+        done = threading.Event()
+        box: dict[str, Any] = {}
+
+        def kept(book) -> Any:
+            box["value"] = work(book)
+            return box["value"]
+
+        def ended(message: Optional[str]) -> None:
+            if message is not None:
+                box["error"] = message
+            done.set()
+
+        def start() -> None:
+            try:
+                dock.do(label, kept, read=read, ended=ended)
+            except Exception as error:  # noqa: BLE001 (the local store runs at once: its failure said)
+                box["error"] = str(error) or type(error).__name__
+                done.set()
+            else:
+                if getattr(dock, "book", None) is None:
+                    box.setdefault("error", "観測記録の保存先が未選択")
+                    done.set()
+
+        self.main.later(start)
+        if not done.wait(RUN_S):
+            raise InputError(f"{label}: MIKAGE の処理待ちのまま（QGIS の観測記録で確認）")
+        if "error" in box:
+            raise InputError(f"{label}に失敗: {box['error']}")
+        return box.get("value")
+
+    def cut(self, found: Sequence[tuple], footprint: Optional[list], image_id: str) -> tuple[list[AreaPart], float, tuple]:
+        """As 画像の評価's window: cut by the footprint, the records in each and the 不可範囲 over each (of the image's read)."""
+        book = self.book()
+        points = [(o.lon, o.lat) for o in getattr(book, "records", ()) if o.image_id == image_id and o.deleted_at is None]
+        unseen = [([a.ring], a.unseen) for a in getattr(book, "areas", ()) if a.image_id == image_id and a.unseen and a.deleted_at is None]
+        choices = choices_of(found, footprint, points, unseen) if found and footprint else []
+        share, reasons = whole_unseen(footprint, unseen) if footprint and unseen else (0.0, ())
+        return ([AreaPart(c.area_id, c.name, c.rings, c.records, c.unseen, c.reasons) for c in choices], share, reasons)
+
+    def changed(self, part: str, ids: Sequence[str]) -> None:
+        dock, ids = self._dock(), list(ids)
+        if dock is not None:
+            self.main.later(lambda: dock.written_outside(part, ids))
+
+    def command(self, name: str, value: dict) -> dict:
+        if name != "review":
+            raise InputError(f"MIKAGE の操作が不明: {name}")
+        dock = self._dock()
+        if dock is None or getattr(dock, "book", None) is None:
+            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+        image_id, name_, record = value.get("imageId") or "", value.get("imageName") or "", value.get("recordId") or ""
+
+        def on_record() -> None:
+            o = dock.book.record(record) if record and dock.book is not None else None
+            if o is not None:
+                dock.go_to_record(o, quiet=True)
+
+        def go() -> str:
+            dock.open_image(image_id, name_, None, then=on_record if record else None)
+            dock.show()
+            dock.raise_()
+            bring_to_front(self.iface.mainWindow())
+            return f"{name_ or image_id} を MIKAGE で表示"
+
+        message = self.main.call(go, WAIT_S, late="MIKAGE で表示中…")
+        return {"message": message}

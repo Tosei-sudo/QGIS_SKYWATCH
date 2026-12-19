@@ -1,25 +1,18 @@
 """
-画像の評価 in QGIS (core/image_reviews.py): the named areas an image shows,
-each cut by the image's footprint (the shape of its row), how much of each
-the 不可範囲 cover (the window's first ratings), and the records in each
+画像の評価 in QGIS (core/image_reviews.py): the named areas an image shows
+(core/named_areas.areas_over), each cut by the image's footprint (the shape
+of its row), how much of each the 不可範囲 cover (the window's first ratings), and the records in each
 (the window lists the named areas recorded in first).
 """
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from qgis.core import QgsGeometry, QgsPointXY
 
-from ..core.esri import EsriClient
-from ..core.named_areas import NamedAreaSettings, area_of
-from ..core.shapes import esri_rings
 from .geometry import rings_geometry
-
-#: Named areas over an image read at most (a coast of many small harbours; more are left out and said so).
-MOST = 500
 
 
 @dataclass
@@ -63,28 +56,6 @@ def _km2(g: QgsGeometry) -> float:
         return 0.0
     lat = g.centroid().asPoint().y() if not g.centroid().isEmpty() else 0.0
     return g.area() * 111.32 * 111.32 * max(0.01, math.cos(math.radians(lat)))
-
-
-def areas_over(client: EsriClient, settings: NamedAreaSettings, footprint: Sequence, token: Optional[str] = None,
-               most: int = MOST) -> tuple[list[tuple], bool]:
-    """
-    The active named areas crossing a footprint (each (OrgArea, rings)), of
-    every use (地名・関心地域・両方), and whether more were left out. Asked by
-    the footprint (the layer's spatial index), not read whole.
-    """
-    source = settings.areas
-    geometry = {"rings": esri_rings(footprint), "spatialReference": {"wkid": 4326}}
-    rows = client.query_all(source.url, source.where or "1=1", token, geometry=True, limit=most + 1, cut=True, extra={
-        "geometry": json.dumps(geometry), "geometryType": "esriGeometryPolygon", "inSR": "4326",
-        "spatialRel": "esriSpatialRelIntersects"})
-    oid = client.layer(source.url, token).object_id_field
-    out = []
-    for row in rows[:most]:
-        rings = (row.get("geometry") or {}).get("rings") or []
-        area = area_of(row.get("attributes") or {}, source.fields, oid)
-        if rings and area.active and (area.name or area.id):
-            out.append((area, rings))
-    return out, len(rows) > most
 
 
 def choices_of(found: Sequence[tuple], footprint: Sequence, points: Sequence[tuple] = (),

@@ -1,0 +1,111 @@
+"""
+ダッシュボードの入力の部品 (tsudo, 2026-12-19: 「手元で開いてデータ分析の補助や
+作業の補助」をするダッシュボードに「インプットコンテンツも欲しい」「汎用
+コンテンツはなかなか難しい気がするから、多様な専用編集コンポーネント」;
+設計方針案に「とりあえずこの１２個を」): MIKAGE's 入力の窓口 for the dashboards
+of the 統合データ分析 page (Tosei-sudo/mikage-analysis), through the page's server
+(core/analysis_server.py, `/<token>/mikage/input/<part>/…`).
+
+* The page never writes to ArcGIS itself (its read-only test): a part says
+  what to change and MIKAGE writes it with the same functions as its own
+  windows (their checks, editTracking, the audit log, the slow server's
+  sending behind), as the person using MIKAGE on this PC; the roles (担当)
+  allow the same as in QGIS. Only a page opened from MIKAGE reaches it; the
+  page's scripts and 言葉で作る cannot write.
+* What a part writes on is chosen in the dashboard's other panels (an image
+  id, a review, …): the page sends ids and values, MIKAGE reads the rest
+  again. After a write MIKAGE says the layers written (`wrote`: their URLs;
+  the page reads the panels on them again) and QGIS's docks showing them
+  read again (InputEnv.changed).
+
+A part is a module of this package (its name the address's `<part>`, listed
+in PARTS): `LABEL` (the page's name of it), `state(ask)` → {ok, why, …}
+(whether it can be used now, and what its form needs to know first), and
+`ROUTES` {(method, "/path"): fn(ask, body) → JSON value}. A route raises
+InputError for what the person can put right (said on the page, 400).
+
+The parts (段 1, this package; 段 2・3 add theirs): 画像の評価 (review.py),
+判読済み・分担 (work.py), 観測記録の確認 (check.py), 引き継ぎメモ (handover.py).
+"""
+from __future__ import annotations
+
+import importlib
+import threading
+import time
+from typing import Any, Callable, Optional
+
+from .common import Ask, InputEnv, InputError
+
+#: The parts, by the name of their module (and address): one line each.
+PARTS = (
+    "review",
+    "work",
+    "check",
+    "handover",
+)
+
+
+def part_module(name: str) -> Any:
+    """A part's module (None for a name not in PARTS)."""
+    if name not in PARTS:
+        return None
+    return importlib.import_module(f"{__name__}.{name}")
+
+
+def _error(status: int, message: str) -> tuple[int, dict]:
+    return status, {"error": {"code": status, "message": message}}
+
+
+class Inputs:
+    """The `mikage/input/…` addresses of the page's server (see the package's text)."""
+
+    def __init__(self, env: InputEnv, now: Callable[[], int] = lambda: int(time.time() * 1000)):
+        self.env, self.now = env, now
+        #: What the parts keep between requests (Ask.kept).
+        self.kept: dict = {}
+        self._lock = threading.Lock()
+
+    def ask(self, query: Optional[dict] = None) -> Ask:
+        return Ask(self.env, self.now(), query or {}, self.kept)
+
+    def handle(self, method: str, path: str, query: dict, body: Any) -> tuple[int, Any]:
+        """One request (`path` after `mikage/input`): (status, its JSON value)."""
+        if (method, path) == ("GET", "/state"):
+            return 200, self.state()
+        name, _, rest = path.lstrip("/").partition("/")
+        module = part_module(name)
+        work = getattr(module, "ROUTES", {}).get((method, "/" + rest)) if module is not None else None
+        if work is None:
+            return _error(404, "ない")
+        why = self.env.ready()
+        if why:
+            return _error(400, why)
+        try:
+            return 200, work(self.ask(query), body)
+        except InputError as error:
+            return _error(400, str(error))
+
+    def state(self) -> dict[str, Any]:
+        """What the page asks first: why nothing can be written (''), who writes, and each part's {label, ok, why, …}."""
+        why = self.env.ready() or ""
+        parts: dict[str, Any] = {}
+        for name in PARTS:
+            module = part_module(name)
+            label = getattr(module, "LABEL", name)
+            if why:
+                parts[name] = {"label": label, "ok": False, "why": why}
+                continue
+            try:
+                parts[name] = {"label": label, "ok": True, "why": "", **module.state(self.ask())}
+            except Exception as error:  # noqa: BLE001 (that part is not offered, why told)
+                parts[name] = {"label": label, "ok": False, "why": str(error) or type(error).__name__}
+        user = ""
+        if not why:
+            try:
+                user = self.env.user()
+            except Exception:  # noqa: BLE001
+                user = ""
+        return {"problem": why, "user": user, "parts": parts}
+
+
+__all__ = ["Ask", "InputEnv", "InputError", "Inputs", "PARTS", "part_module"]
