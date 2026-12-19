@@ -17,6 +17,9 @@ on one screen; MIKAGE keeps each dashboard as one row of the settings file's
   read is refused (E301), so nobody overwrites another window's work.
 * The page asks MIKAGE (`mikage/dashboards/…`); MIKAGE writes with its own
   client. The page itself still sends the servers nothing but `query`.
+* 「MIKAGE の地図で見る」 (第 3 弾, 2026-12-19): POST `/show` {title, shapes: [WKT…]}
+  hands a panel's records' shapes to QGIS's map (the plugin's environment
+  only: ui/dashboard_map.py, as layers of 「受け取った図形」).
 
 Plain Python (the plugin and `python3 -m mikage.core.analysis_server` give the
 environment: the table, a client, the user name).
@@ -29,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
 
 from .esri import ConflictError, EsriError, fit_value, quote
+from .link_shapes import MAX_SHAPES
 from .sources import EsriSource, esri_source_of
 
 #: The attributes of TBL_DASHBOARD by role.
@@ -48,6 +52,10 @@ ID_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ID_CHARS = set(ID_LETTERS + "abcdefghjkmnpqrstvwxyz-_")
 #: The most of a title and a description (the table's own length when shorter).
 TITLE_MAX, DESCRIPTION_MAX = 255, 1000
+#: The most shapes 「MIKAGE の地図で見る」 takes at once (as many as 「受け取った図形」 shows: the page sends the first ones).
+SHOW_MAX = MAX_SHAPES
+#: Where QGIS's map is not at hand (`python3 -m mikage.core.analysis_server`).
+NO_MAP = "MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能"
 
 
 class DashboardError(ValueError):
@@ -114,13 +122,15 @@ class DashboardEnv(Protocol):
     def source(self) -> tuple[Optional[EsriSource], str]: ...  # the table, or None and why
     def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
     def user(self) -> str: ...  # the person's user name (editTracking's)
+    # Optional: `show_on_map(title, wkts)` → {message, shown} (the plugin's: ui/dashboard_map.py; raises DashboardError).
 
 
 class Dashboards:
     """
     The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
     GET `/one?id=`, POST `/save` {id?, title, description, shared, layout,
-    revision}, POST `/delete` {id, revision}. Answers (status, JSON value).
+    revision}, POST `/delete` {id, revision}, POST `/show` {title, shapes}.
+    Answers (status, JSON value).
     """
 
     def __init__(self, env: DashboardEnv):
@@ -134,6 +144,7 @@ class Dashboards:
             ("GET", "/one"): lambda: self.one((query.get("id") or [""])[0]),
             ("POST", "/save"): lambda: self.save(body),
             ("POST", "/delete"): lambda: self.delete(body),
+            ("POST", "/show"): lambda: self.show(body),
         }
         work = routes.get((method, path))
         if work is None:
@@ -142,6 +153,24 @@ class Dashboards:
             return 200, work()
         except DashboardError as error:
             return 400, {"error": {"code": 400, "message": str(error)}}
+
+    def show(self, body: Any) -> dict[str, Any]:
+        """「MIKAGE の地図で見る」: a panel's records' shapes (WKT in WGS 84) on QGIS's map."""
+        show = getattr(self.env, "show_on_map", None)
+        if not callable(show):
+            raise DashboardError(NO_MAP)
+        if not isinstance(body, dict):
+            raise DashboardError("送り方の誤り（JSON のオブジェクトで）")
+        shapes = body.get("shapes")
+        if not isinstance(shapes, list) or not all(isinstance(s, str) for s in shapes):
+            raise DashboardError("送り方の誤り（shapes は WKT の文字列の配列で）")
+        shapes = [s for s in shapes if s.strip()]
+        if not shapes:
+            raise DashboardError("位置のある記録なし")
+        if len(shapes) > SHOW_MAX:
+            raise DashboardError(f"図形が多すぎ（一度に {SHOW_MAX:,} 個まで）")
+        title = " ".join(_text(body.get("title")).split())[:100] or "ダッシュボード"
+        return show(title, shapes)
 
     # ---- the table ----------------------------------------------------------------------------------
 

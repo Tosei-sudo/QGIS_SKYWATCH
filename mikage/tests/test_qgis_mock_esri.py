@@ -246,3 +246,18 @@ def test_dashboards_start_the_server_with_the_settings_and_are_saved_by_mikage(p
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
     p.open_analysis_web()
     assert opened == [server.url]
+    # 「MIKAGE の地図で見る」 (第 3 弾): the page is told QGIS's map takes shapes; a panel's shapes become layers of 「受け取った図形」.
+    from qgis.core import QgsProject
+
+    from mikage.ui.dashboard_map import SENDER
+    from mikage.qgis_io.link_shapes_io import SENDER_PROPERTY
+
+    assert json.loads(ask("GET", f"/{server.token}/mikage/config")[2])["qgisMap"] is True
+    shown = {}
+    threading.Thread(target=lambda: shown.update(answer=ask("POST", f"/{server.token}/mikage/dashboards/show",
+                                                            {"title": "観測記録の場所", "shapes": ["POINT (139.7 35.6)", "POINT (139.8 35.7)"]})),
+                     daemon=True).start()
+    assert wait_for(lambda: "answer" in shown, 30000)
+    assert shown["answer"][0] == 200 and json.loads(shown["answer"][2])["shown"] == 2
+    layers = [layer for layer in QgsProject.instance().mapLayers().values() if layer.customProperty(SENDER_PROPERTY) == SENDER]
+    assert [(layer.name(), layer.featureCount()) for layer in layers] == [("観測記録の場所", 2)]
