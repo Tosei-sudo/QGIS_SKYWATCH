@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import replace
 from typing import Any, Optional
 
@@ -28,28 +27,30 @@ from ..events import (
     new_event, remove_links, save_event, set_status,
 )
 from ..esri import quote
+from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "イベント"
 MAX_TEXT, MAX_LONG = 255, 4000
 MAX_ITEMS = 500
+#: 開いているイベントをページに出す上限。
+OPEN_MOST = 200
 #: 範囲の頂点の上限（ページで描くもの。多すぎるのは描いたものでない）。
 MAX_VERTICES = 20_000
 
 
-class Refused(ValueError):
-    """ページに理由をそのまま返す（保存しない）。"""
-
-
 def _text(v: Any, most: int = MAX_TEXT) -> str:
-    return "" if v is None else js_string(v).strip()[:most]
+    return "" if v is None or isinstance(v, (dict, list, bool)) else js_string(v).strip()[:most]
 
 
-def _settings(ask) -> EventSettings:
-    config = ask.config()
-    s = getattr(config, "events", None) if config is not None else None
+def _body(body: Any) -> dict:
+    return body if isinstance(body, dict) else {}
+
+
+def _settings(ask: Ask) -> EventSettings:
+    s = getattr(ask.config(), "events", None)
     if s is None:
-        raise Refused("設定ファイルに events（イベントの表）なし。管理者に連絡")
+        raise InputError("設定ファイルに events（イベントの表）なし。管理者に連絡")
     return s
 
 
@@ -61,19 +62,16 @@ def event_value(e: Event, area: bool = False) -> dict[str, Any]:
     return out
 
 
-def state(ask) -> dict[str, Any]:
+def state(ask: Ask) -> dict[str, Any]:
     """種別の候補・状態・紐付けられる項目・範囲を持てるか・開いているイベント（対応中、新しい順）。"""
-    config = ask.config()
-    s = getattr(config, "events", None) if config is not None else None
-    if s is None:
-        return {"ready": False, "why": "設定ファイルに events（イベントの表）なし。管理者に連絡"}
+    s = _settings(ask)
     client = ask.client()
     events = load_events(client, s)
     info = client.layer(s.layer.url)
     return {
-        "ready": True, "user": ask.user(), "kinds": s.kind_choices(e.kind for e in events), "statuses": list(STATUSES),
+        "kinds": s.kind_choices(e.kind for e in events), "statuses": list(STATUSES),
         "types": [[t, TYPE_LABELS[t]] for t in TYPES], "area": info.geometry_type == "esriGeometryPolygon",
-        "events": [event_value(e) for e in events if e.open][:200], "closed": sum(1 for e in events if not e.open),
+        "events": [event_value(e) for e in events if e.open][:OPEN_MOST], "closed": sum(1 for e in events if not e.open),
     }
 
 
@@ -82,7 +80,7 @@ def _time(v: Any, what: str) -> Optional[int]:
         return None
     t = ms_of(v)
     if t is None or not math.isfinite(t):
-        raise Refused(f"{what}の日時が読めない")
+        raise InputError(f"{what}の日時が読めない")
     return t
 
 
@@ -91,20 +89,20 @@ def rings_of(value: Any) -> Optional[list]:
     if value is None:
         return None
     if not isinstance(value, list):
-        raise Refused("範囲が読めない")
+        raise InputError("範囲が読めない")
     out, n = [], 0
     for ring in value:
         pts = [[float(p[0]), float(p[1])] for p in ring if isinstance(p, list) and len(p) >= 2 and is_number(p[0]) and is_number(p[1])] \
             if isinstance(ring, list) else []
         if any(not (-180 <= x <= 180 and -90 <= y <= 90) for x, y in pts):
-            raise Refused("範囲は経度・緯度（-180〜180・-90〜90）で指定")
+            raise InputError("範囲は経度・緯度（-180〜180・-90〜90）で指定")
         if len(pts) > 1 and pts[0] == pts[-1]:
             pts.pop()
         if len(pts) >= 3:
             out.append([*pts, pts[0]])
             n += len(pts)
     if n > MAX_VERTICES:
-        raise Refused(f"範囲の頂点が多すぎる（{MAX_VERTICES} まで）")
+        raise InputError(f"範囲の頂点が多すぎる（{MAX_VERTICES} まで）")
     return out
 
 
@@ -121,23 +119,25 @@ def one(client, s: EventSettings, event_id: str) -> Event:
             a = f.get("attributes") or {}
             oid = a.get(info.object_id_field)
             return replace(e, oid=int(oid) if is_number(oid) else e.oid)
-    raise Refused("このイベントはもうない（ほかの人が削除済みか）")
+    raise InputError("このイベントはもうない（ほかの人が削除済みか）")
 
 
-def save(ask, body: dict) -> dict[str, Any]:
+def save(ask: Ask, body: Any) -> dict[str, Any]:
     """新しく作る（id なし）・直す（id あり）。body = {event: {id?, name, kind, status, start, end, note, rings?}, items?: [...]}。"""
+    body = _body(body)
     s = _settings(ask)
     v = body.get("event") if isinstance(body.get("event"), dict) else {}
     name = _text(v.get("name"))
     if not name:
-        raise Refused("名前を入力")
+        raise InputError("名前を入力")
     status = _text(v.get("status"), 20) or OPEN
     if status not in STATUSES:
-        raise Refused(f"状態は {'・'.join(STATUSES)} のどちらか")
+        raise InputError(f"状態は {'・'.join(STATUSES)} のどちらか")
     start, end = _time(v.get("start"), "始まり"), _time(v.get("end"), "終わり")
     if start is not None and end is not None and end < start:
-        raise Refused("終わりが始まりより前")
+        raise InputError("終わりが始まりより前")
     rings = rings_of(v.get("rings"))
+    ask.user()
     client = ask.client()
     event_id = _text(v.get("id"), 100)
     values = dict(name=name, kind=_text(v.get("kind")), status=status, start=start, end=end, note=_text(v.get("note"), MAX_LONG))
@@ -147,23 +147,27 @@ def save(ask, body: dict) -> dict[str, Any]:
     else:
         event = new_event(name, **{k: x for k, x in values.items() if k != "name"}, rings=rings or None)
     if status == CLOSED and event.end is None:
-        event.end = int(time.time() * 1000)
+        event.end = ask.now
     saved = save_event(client, s, event)
     items = items_of(ask, body.get("items"))
     linked = add_links(client, s, [saved.id], items) if items else (0, 0)
+    ask.env.changed("events", [saved.id])
     return {"ok": True, "event": event_value(saved, area=True), "new": not event_id, "added": linked[0], "there": linked[1],
-            "wrote": [s.layer.url, *([s.links.url] if items else [])]}
+            "wrote": wrote(s.layer, s.links if items else None)}
 
 
-def status(ask, body: dict) -> dict[str, Any]:
+def status(ask: Ask, body: Any) -> dict[str, Any]:
     """終了（終わりの日時がなければ今）・再開。"""
+    body = _body(body)
     s = _settings(ask)
     want = _text(body.get("status"), 20)
     if want not in STATUSES:
-        raise Refused(f"状態は {'・'.join(STATUSES)} のどちらか")
+        raise InputError(f"状態は {'・'.join(STATUSES)} のどちらか")
+    ask.user()
     client = ask.client()
-    saved = set_status(client, s, one(client, s, _text(body.get("id"), 100)), want)
-    return {"ok": True, "event": event_value(saved, area=True), "wrote": [s.layer.url]}
+    saved = set_status(client, s, one(client, s, _text(body.get("id"), 100)), want, now=ask.now)
+    ask.env.changed("events", [saved.id])
+    return {"ok": True, "event": event_value(saved, area=True), "wrote": wrote(s.layer)}
 
 
 def _same_url(a: str, b: str) -> bool:
@@ -187,7 +191,7 @@ def sources_of(config, type_: str) -> list[str]:
     return []
 
 
-def items_of(ask, value: Any) -> list[LinkItem]:
+def items_of(ask: Ask, value: Any) -> list[LinkItem]:
     """ページで選んだ項目 [{type, id, label, time, layer}] → イベントの項目（種類の違うもの・ID のないものは外す。同じものは 1 つ）。"""
     config = ask.config()
     out: dict[tuple[str, str], LinkItem] = {}
@@ -203,28 +207,33 @@ def items_of(ask, value: Any) -> list[LinkItem]:
         t_ms = ms_of(x.get("time")) if x.get("time") not in (None, "") else None
         out.setdefault((t, i), LinkItem(t, i, label=_text(x.get("label")) or i, time=t_ms, source=source))
     if len(out) > MAX_ITEMS:
-        raise Refused(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
+        raise InputError(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
     return list(out.values())
 
 
-def link(ask, body: dict) -> dict[str, Any]:
+def link(ask: Ask, body: Any) -> dict[str, Any]:
     """選んだ項目（items）をイベント（events: ID の並び）に入れる・外す（unlink: true）。"""
+    body = _body(body)
     s = _settings(ask)
     ids = [i for i in (_text(x, 100) for x in (body.get("events") or [] if isinstance(body.get("events"), list) else [])) if i][:50]
     items = items_of(ask, body.get("items"))
     if not ids or not items:
-        raise Refused("イベントと入れる項目を選択")
+        raise InputError("イベントと入れる項目を選択")
     client = ask.client()
     if body.get("unlink") is True:
         keys = {(x.type, x.item_id) for x in items}
         gone = [x for x in load_links(client, s, ids) if (x.type, x.item_id) in keys]
-        return {"ok": True, "removed": remove_links(client, s, gone), "wrote": [s.links.url]}
+        removed = remove_links(client, s, gone)
+        ask.env.changed("events", ids)
+        return {"ok": True, "removed": removed, "wrote": wrote(s.links)}
     added, there = add_links(client, s, ids, items, note=_text(body.get("note"), MAX_LONG))
-    return {"ok": True, "added": added, "there": there, "wrote": [s.links.url]}
+    ask.env.changed("events", ids)
+    return {"ok": True, "added": added, "there": there, "wrote": wrote(s.links)}
 
 
-def of_items(ask, body: dict) -> dict[str, Any]:
+def of_items(ask: Ask, body: Any) -> dict[str, Any]:
     """選んだ項目が入っているイベント（項目ごと）。"""
+    body = _body(body)
     s = _settings(ask)
     items = items_of(ask, body.get("items"))
     client = ask.client()
@@ -238,8 +247,9 @@ def of_items(ask, body: dict) -> dict[str, Any]:
     return {"items": found}
 
 
-def get(ask, body: dict) -> dict[str, Any]:
+def get(ask: Ask, body: Any) -> dict[str, Any]:
     """1 件（範囲ごと、直すとき）と、その項目の数。"""
+    body = _body(body)
     s = _settings(ask)
     client = ask.client()
     e = one(client, s, _text(body.get("id"), 100))
@@ -250,7 +260,6 @@ def get(ask, body: dict) -> dict[str, Any]:
 
 
 ROUTES = {
-    ("GET", "/state"): lambda ask, _body: state(ask),
     ("POST", "/get"): get,
     ("POST", "/save"): save,
     ("POST", "/status"): status,

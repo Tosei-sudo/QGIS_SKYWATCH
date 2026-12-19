@@ -72,6 +72,8 @@ def test_a_feature_touches_only_its_own_docks():
     ("CatalogPort", "mikage.ui.catalog_dock.CatalogDock"),
     ("RequestsPort", "mikage.ui.request_dock.RequestDock"),
     ("EventsPort", "mikage.ui.events_dock.EventsDock"),
+    ("ReferencesPort", "mikage.ui.reference_dock.ReferenceDock"),
+    ("InterestsPort", "mikage.qgis_io.interests_io.InterestBook"),
     ("NoticesPort", "mikage.ui.notices_dock.NoticesDock"),
     ("SatellitesPort", "mikage.features.plan.PlanSatellites"),
     ("SarSimPort", "mikage.features.enhance._SarSimEntry"),

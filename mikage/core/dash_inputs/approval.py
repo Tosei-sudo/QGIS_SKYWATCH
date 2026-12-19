@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import replace
 from typing import Any, Optional
 
@@ -28,6 +27,7 @@ from ..request.model import PENDING, ImagingRequest, priority_text
 from ..request.repository import RequestRepository
 from ..util import js_string
 from .. import time_display
+from .common import Ask, InputError, wrote
 
 LABEL = "撮像依頼の承認"
 #: 機能の決まり（core/roles.FEATURES）。
@@ -36,25 +36,24 @@ MAX_IDS = 200
 NOTE_MAX = 1000
 
 
-class Refused(ValueError):
-    """ページに理由をそのまま返す（保存しない）。"""
-
-
 def _text(v: Any, most: int = 255) -> str:
-    return "" if v is None else js_string(v).strip()[:most]
+    return "" if v is None or isinstance(v, (dict, list, bool)) else js_string(v).strip()[:most]
 
 
-def _stores(ask) -> list:
+def _body(body: Any) -> dict:
+    return body if isinstance(body, dict) else {}
+
+
+def _stores(ask: Ask) -> list:
     """承認制を使える保存先（チームの表があるもの）。"""
-    config = ask.config()
-    return [st for st in (getattr(config, "request_stores", None) or []) if st.groups] if config is not None else []
+    return [st for st in (getattr(ask.config(), "request_stores", None) or []) if st.groups]
 
 
-def _store(ask, key: str):
+def _store(ask: Ask, key: str):
     stores = _stores(ask)
     found = next((st for st in stores if st.label == key), None) if key else (stores[0] if len(stores) == 1 else None)
     if found is None:
-        raise Refused("撮像依頼の保存先が不明（最新を取得）")
+        raise InputError("撮像依頼の保存先が不明（最新を取得）")
     return found
 
 
@@ -77,55 +76,60 @@ def _status_where(store, statuses) -> str:
     return f"{f['status']} IN ({','.join(quote(s) for s in statuses)})"
 
 
-def state(ask) -> dict[str, Any]:
-    """保存先・まとめ役か・承認待ち（古い順）。"""
+def state(ask: Ask) -> dict[str, Any]:
+    """保存先と、決められるか（担当）・決め方。承認待ちは `waiting`。"""
     stores = _stores(ask)
     if not stores:
-        return {"ready": False, "why": "撮像依頼の承認制は未使用（設定ファイルの requestStores にチームの表 groups なし）"}
+        raise InputError("撮像依頼の承認制は未使用（設定ファイルの requestStores にチームの表 groups なし）")
+    return {"canDecide": ask.env.allows(FEATURE), "stores": [{"label": st.label, "approvals": bool(st.approvals)} for st in stores],
+            "decisions": list(DECISIONS), "needsReason": list(NEEDS_REASON)}
+
+
+def waiting_list(ask: Ask, _body: Any) -> dict[str, Any]:
+    """この人がまとめ役のチーム（下のチームも）の申請中の依頼（古い順）と、重なる依頼の数。まとめ役でなければ空。"""
     user = ask.user()
-    allowed = bool(ask.allows(FEATURE))
-    out_stores, rows, notes = [], [], []
-    for st in stores:
+    allowed = bool(ask.env.allows(FEATURE))
+    coordinator, rows, notes = [], [], []
+    for st in _stores(ask):
         repo = RequestRepository(ask.client(), st, None)
         groups, note = repo.read_groups()
         if note:
             notes.append(f"{st.label}: {note}")
         mine = coordinated(groups or [], user) if allowed else []
-        out_stores.append({"label": st.label, "approvals": bool(st.approvals), "coordinator": bool(mine), "groups": mine})
+        coordinator += [g for g in mine if g not in coordinator]
         if not mine:
             continue
         requests = repo.load_requests(where=_status_where(st, (PENDING, ACTIVE)))
         todo = waiting(requests, groups or [], user)
         records = repo.load_records([r.id for r in todo]) if todo and st.approvals else []
         rows += [request_value(r, st.label, records, len(overlapping(r, requests)), True) for r in todo]
-    return {"ready": True, "user": user, "allowed": allowed, "stores": out_stores, "waiting": rows, "notes": notes,
-            "decisions": list(DECISIONS), "needsReason": list(NEEDS_REASON)}
+    return {"allowed": allowed, "groups": coordinator, "waiting": rows, "notes": notes}
 
 
 def _ids(value: Any) -> list[str]:
     ids = [i for i in (_text(x, 100) for x in (value if isinstance(value, list) else [])) if i]
     if len(ids) > MAX_IDS:
-        raise Refused(f"1 回に {MAX_IDS} 件まで")
+        raise InputError(f"1 回に {MAX_IDS} 件まで")
     return list(dict.fromkeys(ids))
 
 
-def decide(ask, body: dict) -> dict[str, Any]:
+def decide(ask: Ask, body: Any) -> dict[str, Any]:
     """承認・差し戻し・却下（body = {store, ids, decision, note}）。表から読み直した依頼ごとに決め、まとめて保存して記録する。"""
-    if not ask.allows(FEATURE):
-        raise Refused("依頼の承認は撮像依頼・撮像計画の担当だけ")
+    body = _body(body)
+    ask.need(FEATURE, "依頼の承認")
     store = _store(ask, _text(body.get("store")))
     decision, note = _text(body.get("decision"), 20), _text(body.get("note"), NOTE_MAX)
     if decision not in DECISIONS:
-        raise Refused(f"操作は {'・'.join(DECISIONS)} のいずれか")
+        raise InputError(f"操作は {'・'.join(DECISIONS)} のいずれか")
     if decision in NEEDS_REASON and not note:
-        raise Refused(f"{decision}の理由を入力")
+        raise InputError(f"{decision}の理由を入力")
     ids = _ids(body.get("ids"))
     if not ids:
-        raise Refused("依頼を選択")
+        raise InputError("依頼を選択")
     repo = RequestRepository(ask.client(), store, None)
     groups = repo.load_groups()
     found = repo.requests_of(ids)
-    user, now = ask.user(), time.time() * 1000
+    user, now = ask.user(), ask.now
     todo, records, refused = [], {}, []
     for i in ids:
         r = found.get(i)
@@ -158,18 +162,21 @@ def decide(ask, body: dict) -> dict[str, Any]:
         text += f"（できなかったもの {len(failed) + len(refused)} 件: {'、'.join((failed + refused)[:3])}）"
     if problem:
         text += "。" + problem
+    if saved:
+        ask.env.changed("approval", [x.id for x in saved])
     return {"ok": bool(saved) and not failed and not refused, "saved": [x.id for x in saved], "failed": failed + refused, "text": text,
-            "wrote": [store.url, *([store.approvals] if store.approvals and saved else [])] if saved else []}
+            "wrote": wrote(store.url, store.approvals) if saved else []}
 
 
-def of_ids(ask, body: dict) -> dict[str, Any]:
+def of_ids(ask: Ask, body: Any) -> dict[str, Any]:
     """選んだ依頼（ids、保存先 store は任意）の状態と、この人が決められるか。"""
+    body = _body(body)
     ids = _ids(body.get("ids"))
     if not ids:
         return {"requests": []}
     key = _text(body.get("store"))
     stores = [_store(ask, key)] if key else _stores(ask)
-    user, allowed = ask.user(), bool(ask.allows(FEATURE))
+    user, allowed = ask.user(), bool(ask.env.allows(FEATURE))
     out, left = [], set(ids)
     for st in stores:
         if not left:
@@ -188,7 +195,7 @@ def of_ids(ask, body: dict) -> dict[str, Any]:
 
 
 ROUTES = {
-    ("GET", "/state"): lambda ask, _body: state(ask),
+    ("POST", "/waiting"): waiting_list,
     ("POST", "/decide"): decide,
     ("POST", "/of"): of_ids,
 }

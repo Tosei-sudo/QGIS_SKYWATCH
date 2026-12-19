@@ -81,6 +81,8 @@ class Images(Feature):
         host.ports.notices = lambda: host.docks.get("SatObsNotices")
         # 共有の関心地域: the rows of the named area layer (撮像依頼 makes requests of them).
         host.ports.org_areas = lambda: host.org_areas
+        # 個人の関心地域・地点: the person's own items (ダッシュボードの入力 reads them again after it wrote).
+        host.ports.interests = lambda: host.interests
         # 新着画像's addresses on the 統合データ分析 page (core/feed.py), served by features/analysis.py's server.
         host.ports.feed = lambda: host.feed_web.feed if host.feed_web is not None else None
 

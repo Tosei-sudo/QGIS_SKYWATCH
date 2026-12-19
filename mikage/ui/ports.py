@@ -224,9 +224,15 @@ class EventsPort(Protocol):
     def show_event(self, event_id: str) -> None:
         """An event chosen in the dock (read first when not listed), the dock in front (組織's linked items)."""
 
+    def reload(self, then: Optional[Callable[[], None]] = None, keep: Optional[str] = None) -> None:
+        """The events and links read again (ダッシュボードの入力 wrote them), the event chosen kept."""
+
 
 class ReferencesPort(Protocol):
     """参考情報 (ui/reference_dock.py)."""
+
+    def reload(self, then: Optional[Callable[[], None]] = None, keep: Optional[str] = None) -> None:
+        """The infos read again (ダッシュボードの入力 wrote them), the info chosen kept."""
 
     def can_link(self) -> bool:
         """Whether infos can be linked (`referenceInfo.links`)."""
@@ -333,6 +339,13 @@ class AnalysisPort(Protocol):
     def raise_(self) -> None: ...
 
 
+class InterestsPort(Protocol):
+    """個人の関心地域・地点 (qgis_io/interests_io.InterestBook): the person's own items (their dock, the map, the 新着画像 cards)."""
+
+    def load(self, then: Optional[Callable[[], None]] = None) -> None:
+        """The items read again (in a task), `changed` once read."""
+
+
 class AnalysisWebPort(Protocol):
     """統合データ分析（ブラウザ） (features/analysis.py)."""
 
@@ -354,6 +367,7 @@ class Ports:
         self.notices: Callable[[], Optional[NoticesPort]] = _none
         self.satellites: Callable[[], Optional[SatellitesPort]] = _none
         self.org_areas: Callable[[], Optional[OrgAreasPort]] = _none
+        self.interests: Callable[[], Optional[InterestsPort]] = _none
         self.analysis: Callable[[], Optional[AnalysisPort]] = _none
         self.shadow: Callable[[], Optional[ShadowPort]] = _none
         self.sar_sim: Callable[[], Optional[SarSimPort]] = _none

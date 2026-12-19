@@ -9,7 +9,8 @@ import pytest
 
 from mikage.core import edit_stamp
 from mikage.core.config import parse_config
-from mikage.core.dash_inputs import approval, events, interests, reference
+from mikage.core.dash_inputs import Inputs, approval, events, interests, reference
+from mikage.core.dash_inputs.common import Ask, InputError
 from mikage.core.esri import EsriClient
 from mikage.core.request.store import DEFAULT_APPROVAL_FIELDS, DEFAULT_REQUEST_FIELDS
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
@@ -24,11 +25,15 @@ RING = [[139.6, 35.2], [139.8, 35.2], [139.8, 35.4], [139.6, 35.4]]
 NOW = time.time() * 1000
 
 
-class Ask:
-    """ページの窓口が部品に渡すもの（設定・MIKAGE のサインインの client・利用者・機能の決まり）。"""
+class Env:
+    """MIKAGE の側（core/dash_inputs/common.InputEnv）: 設定・サインインの client・利用者・担当の機能・書いたあとの知らせ。"""
 
-    def __init__(self, config, client, user="tsudo", features=()):
-        self._config, self._client, self.name, self.features = config, client, user, set(features)
+    def __init__(self, config, client, user="tsudo", features=None):
+        self._config, self._client, self.name, self.features = config, client, user, features
+        self.changes = []
+
+    def ready(self):
+        return None if self._config is not None else "設定ファイルなし"
 
     def config(self):
         return self._config
@@ -39,8 +44,21 @@ class Ask:
     def user(self):
         return self.name
 
+    def names(self):
+        return [self.name]
+
     def allows(self, feature):
-        return feature in self.features
+        return self.features is None or feature in self.features
+
+    def book(self):
+        return None
+
+    def changed(self, part, ids):
+        self.changes.append((part, list(ids)))
+
+
+def ask_of(env):
+    return Ask(env, int(NOW))
 
 
 @pytest.fixture
@@ -84,7 +102,7 @@ def world(monkeypatch):
 
     def ask(name="tsudo", features=()):
         user["name"] = name
-        return Ask(config, client, name, features)
+        return ask_of(Env(config, client, name, set(features)))
 
     return fake, ask
 
@@ -100,18 +118,19 @@ def test_reference_is_saved_linked_edited_and_deleted_by_its_creator(world):
     fake, ask = world
     a = ask()
     st = reference.state(a)
-    assert st["ready"] and st["links"] and ["thing", "対象物"] in st["linkTypes"] and st["reliabilities"] and not st["deleteAny"]
-    with pytest.raises(reference.Refused, match="題名"):
+    assert st["links"] and ["thing", "対象物"] in st["linkTypes"] and st["reliabilities"] and not st["deleteAny"]
+    with pytest.raises(InputError, match="題名"):
         reference.save(a, {"info": {"title": " ", "time": NOW}})
-    with pytest.raises(reference.Refused, match="1 年以上前"):
+    with pytest.raises(InputError, match="1 年以上前"):
         reference.save(a, {"info": {"title": "x", "time": NOW, "published": NOW - 400 * 86400000}})
-    with pytest.raises(reference.Refused, match="経度・緯度"):
+    with pytest.raises(InputError, match="経度・緯度"):
         reference.save(a, {"info": {"title": "x", "time": NOW, "lon": 200, "lat": 35}})
     out = reference.save(a, {"info": {"title": "〇〇港でクレーン設置", "time": NOW, "source": "〇〇新聞", "reliability": "推定", "lon": 139.7, "lat": 35.6},
                              "links": [{"type": "thing", "id": "OBJ-1", "label": "あおば"}, {"type": "thing", "id": "OBJ-1"},
                                        {"type": "bogus", "id": "x"}, {"type": "event", "id": ""}]})
     assert out["new"] and out["added"] == 1 and out["wrote"] == [INFOS, REF_LINKS]
     info = out["info"]
+    assert a.env.changes == [("reference", [info["id"]])]
     assert info["title"] == "〇〇港でクレーン設置" and info["lon"] == 139.7 and info["createdBy"] == "tsudo" and info["mayDelete"]
     assert rows(fake, REF_LINKS)[0]["ITEM_ID"] == "OBJ-1" and rows(fake, REF_LINKS)[0]["LABEL"] == "あおば"
     # 選んだ対象物の参考情報
@@ -120,24 +139,40 @@ def test_reference_is_saved_linked_edited_and_deleted_by_its_creator(world):
     # 直す: 送らなかった値はそのまま、場所を外す
     edited = reference.save(a, {"info": {"id": info["id"], "title": "クレーン 2 基", "time": NOW, "source": "〇〇新聞", "lon": None, "lat": None}})
     assert not edited["new"] and edited["info"]["title"] == "クレーン 2 基" and edited["info"]["lon"] is None
+    assert edited["info"]["reliability"] == "推定"
     assert len(fake.layers[INFOS].rows) == 1 and edited["wrote"] == [INFOS]
     # 紐付けを足す・外す
     assert reference.link(a, {"ids": [info["id"]], "items": [{"type": "event", "id": "EV-1", "label": "地震"}]})["added"] == 1
     assert reference.link(a, {"ids": [info["id"]], "items": [{"type": "event", "id": "EV-1"}], "unlink": True})["removed"] == 1
     # ほかの人は消せない、管理者は消せる
-    with pytest.raises(reference.Refused, match="作成者"):
+    with pytest.raises(InputError, match="作成者"):
         reference.delete(ask("sato"), {"id": info["id"]})
     gone = reference.delete(ask("admin", {reference.DELETE_ANY}), {"id": info["id"]})
     assert gone["removed"] == 1 and not fake.layers[INFOS].rows and not fake.layers[REF_LINKS].rows
-    with pytest.raises(reference.Refused, match="もうない"):
+    with pytest.raises(InputError, match="もうない"):
         reference.delete(a, {"id": info["id"]})
+    # 最近の参考情報
+    reference.save(a, {"info": {"title": "古いもの", "time": NOW - 40 * 86400000}})
+    assert reference.recent(a, {})["infos"] == [] and [x["title"] for x in reference.recent(a, {"days": 60})["infos"]] == ["古いもの"]
 
 
-def test_reference_without_its_table():
-    a = Ask(parse_config({})[0], None)
-    assert reference.state(a) == {"ready": False, "why": "設定ファイルに referenceInfo（参考情報の表）なし。管理者に連絡"}
-    with pytest.raises(reference.Refused):
-        reference.save(a, {"info": {"title": "x", "time": NOW}})
+def test_the_parts_say_why_they_cannot_be_used():
+    inputs = Inputs(Env(parse_config({})[0], None))
+    parts = inputs.state()["parts"]
+    assert parts["reference"] == {"label": "参考情報", "ok": False, "why": "設定ファイルに referenceInfo（参考情報の表）なし。管理者に連絡"}
+    assert not parts["events"]["ok"] and not parts["interests"]["ok"] and "groups なし" in parts["approval"]["why"]
+    assert inputs.handle("POST", "/reference/save", {}, {"info": {"title": "x", "time": NOW}})[0] == 400
+
+
+def test_the_parts_through_the_window(world):
+    fake, ask = world
+    env = ask().env
+    parts = Inputs(env).state()["parts"]
+    assert all(parts[n]["ok"] for n in ("reference", "events", "approval", "interests")), parts
+    assert parts["approval"]["canDecide"] is False and parts["interests"]["kinds"] == [["point", "地点"], ["area", "地域"]]
+    status, value = Inputs(env).handle("POST", "/interests/save", {}, {"item": {"name": "x", "point": [139.7, 35.6]}})
+    assert status == 200 and value["wrote"] == [POINTS] and env.changes == [("interests", [value["item"]["id"]])]
+    assert Inputs(env).handle("POST", "/events/save", {}, "x") == (400, {"error": {"code": 400, "message": "名前を入力"}})
 
 
 # ---- イベント ------------------------------------------------------------------------------------
@@ -147,10 +182,10 @@ def test_events_are_made_closed_and_hold_the_items_chosen(world):
     fake, ask = world
     a = ask()
     st = events.state(a)
-    assert st["ready"] and st["kinds"] == ["地震", "風水害"] and st["area"] and st["events"] == [] and ["image", "画像"] in st["types"]
-    with pytest.raises(events.Refused, match="名前"):
+    assert st["kinds"] == ["地震", "風水害"] and st["area"] and st["events"] == [] and ["image", "画像"] in st["types"]
+    with pytest.raises(InputError, match="名前"):
         events.save(a, {"event": {"name": ""}})
-    with pytest.raises(events.Refused, match="終わりが始まりより前"):
+    with pytest.raises(InputError, match="終わりが始まりより前"):
         events.save(a, {"event": {"name": "x", "start": NOW, "end": NOW - 1}})
     out = events.save(a, {"event": {"name": "〇〇沖地震", "kind": "地震", "start": NOW, "rings": [RING]},
                           "items": [{"type": "image", "id": "IMG-1", "label": "IMG-1 WV03", "time": NOW, "layer": CATALOG + "/"},
@@ -172,7 +207,7 @@ def test_events_are_made_closed_and_hold_the_items_chosen(world):
     assert events.get(a, {"id": ev["id"]})["counts"] == {"observation": 1, "request": 1}
     # 終了: 終わりの日時が入る
     closed = events.status(a, {"id": ev["id"], "status": "終了"})["event"]
-    assert closed["status"] == "終了" and closed["end"] and events.state(a)["events"] == [] and events.state(a)["closed"] == 1
+    assert closed["status"] == "終了" and closed["end"] == int(NOW) and events.state(a)["events"] == [] and events.state(a)["closed"] == 1
 
 
 # ---- 個人の関心地域・地点 -------------------------------------------------------------------------
@@ -181,22 +216,22 @@ def test_events_are_made_closed_and_hold_the_items_chosen(world):
 def test_interests_are_each_persons_own(world):
     fake, ask = world
     a = ask()
-    with pytest.raises(interests.Refused, match="地図のパネル"):
+    with pytest.raises(InputError, match="地図のパネル"):
         interests.save(a, {"item": {"kind": "area", "name": "東京湾口"}})
-    with pytest.raises(interests.Refused, match="色"):
+    with pytest.raises(InputError, match="色"):
         interests.save(a, {"item": {"kind": "point", "name": "x", "point": [139, 35], "color": "red;"}})
     p = interests.save(a, {"item": {"name": "横須賀本港", "point": [139.67, 35.29], "note": "毎朝"}})["item"]
     area = interests.save(a, {"item": {"kind": "area", "name": "東京湾口", "rings": [RING], "color": "#2563eb"}})
     assert p["kind"] == "point" and p["shape"] == "地点 139.67000, 35.29000" and area["wrote"] == [AREAS]
     assert rows(fake, POINTS)[0]["OWNER_USER"] == "tsudo"
-    st = interests.state(a)
-    assert [x["name"] for x in st["items"]] == ["東京湾口", "横須賀本港"] and st["kinds"] == [["point", "地点"], ["area", "地域"]]
+    assert interests.state(a)["kinds"] == [["point", "地点"], ["area", "地域"]]
+    assert sorted(x["name"] for x in interests.listed(a, {})["items"]) == ["東京湾口", "横須賀本港"]
     # 直す: 形を送らなければそのまま
     again = interests.save(a, {"item": {"id": area["item"]["id"], "name": "東京湾口（南）"}})["item"]
     assert again["name"] == "東京湾口（南）" and again["rings"]
     # ほかの人には見えず、消せない
-    assert interests.state(ask("sato"))["items"] == []
-    with pytest.raises(interests.Refused, match="もうない"):
+    assert interests.listed(ask("sato"), {})["items"] == []
+    with pytest.raises(InputError, match="もうない"):
         interests.delete(ask("sato"), {"ids": [p["id"]]})
     out = interests.delete(ask("tsudo"), {"ids": [p["id"], area["item"]["id"]]})
     assert out["ok"] and sorted(out["wrote"]) == [POINTS, AREAS] and not fake.layers[POINTS].rows and not fake.layers[AREAS].rows
@@ -209,17 +244,18 @@ def test_a_coordinator_approves_and_sends_back_from_the_page(world):
     fake, ask = world
     feature = {approval.FEATURE}
     # まとめ役でない人: 承認待ちなし。選んだ依頼の状態は見える
-    st = approval.state(ask("yamada", feature))
-    assert st["ready"] and st["waiting"] == [] and st["stores"][0]["coordinator"] is False
+    assert approval.state(ask("yamada", feature))["canDecide"] and not approval.state(ask("yamada"))["canDecide"]
+    st = approval.waiting_list(ask("yamada", feature), {})
+    assert st["waiting"] == [] and st["groups"] == []
     seen = approval.of_ids(ask("yamada", feature), {"ids": ["R-2", "R-9"]})
     assert seen["requests"][0]["state"].startswith("申請中") and not seen["requests"][0]["mayDecide"] and seen["missing"] == ["R-9"]
-    with pytest.raises(approval.Refused, match="担当"):
+    with pytest.raises(InputError, match="担当"):
         approval.decide(ask("kacho"), {"store": "撮像依頼", "ids": ["R-2"], "decision": "承認"})
     # まとめ役（第1課）: 第1課の申請中だけ（総務はまとめ役なし）
     k = ask("kacho", feature)
-    st = approval.state(k)
-    assert [x["id"] for x in st["waiting"]] == ["R-2", "R-3"] and st["waiting"][0]["overlaps"] == 3 and st["stores"][0]["groups"] == ["第1課"]
-    with pytest.raises(approval.Refused, match="理由"):
+    st = approval.waiting_list(k, {})
+    assert [x["id"] for x in st["waiting"]] == ["R-2", "R-3"] and st["waiting"][0]["overlaps"] == 3 and st["groups"] == ["第1課"]
+    with pytest.raises(InputError, match="理由"):
         approval.decide(k, {"store": "撮像依頼", "ids": ["R-3"], "decision": "差し戻し"})
     out = approval.decide(k, {"store": "撮像依頼", "ids": ["R-2", "R-4", "R-1"], "decision": "承認"})
     assert out["saved"] == ["R-2"] and len(out["failed"]) == 2 and out["wrote"] == [LEDGER, LOG]
@@ -229,7 +265,7 @@ def test_a_coordinator_approves_and_sends_back_from_the_page(world):
     assert back["ok"] and led_status(fake, "R-3") == "差し戻し"
     log = rows(fake, LOG)
     assert [(x["ACTION"], x["REQ_ID"]) for x in log] == [("承認", "R-2"), ("差し戻し", "R-3")] and log[1]["NOTE"] == "範囲が広すぎる"
-    assert approval.state(k)["waiting"] == []
+    assert approval.waiting_list(k, {})["waiting"] == [] and k.env.changes == [("approval", ["R-2"]), ("approval", ["R-3"])]
     mine = approval.of_ids(ask("yamada", feature), {"ids": ["R-3"]})["requests"][0]
     assert mine["state"].startswith("差し戻し") and "範囲が広すぎる" in mine["state"]
 

@@ -24,30 +24,32 @@ from ..reference_info import (
     DELETE_ANY, ITEM_LABELS, ITEM_TYPES, LinkTarget, ReferenceInfo, ReferenceSettings, add_links, can_delete, delete_info,
     load_infos, load_links, new_id, remove_links, save_info, source_text,
 )
+from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
 
 LABEL = "参考情報"
 #: 文字の長さの上限（ページから来る値。表の長さはさらに save_info が切る）。
 MAX_TEXT, MAX_LONG = 500, 4000
+#: 「最近の参考情報」の件数の上限（ページに出すもの）と、読む上限。
+RECENT, MOST = 200, 20_000
 #: 1 回に紐付ける・調べる項目の上限。
 MAX_ITEMS = 500
 #: 発表日時が出来事の日時よりこれ以上前なら確かめてもらう（ドックと同じ 1 年）。
 YEAR_MS = 366 * 86_400_000
 
 
-class Refused(ValueError):
-    """ページに理由をそのまま返す（保存しない）。"""
-
-
 def _text(v: Any, most: int = MAX_TEXT) -> str:
-    return "" if v is None else js_string(v).strip()[:most]
+    return "" if v is None or isinstance(v, (dict, list, bool)) else js_string(v).strip()[:most]
 
 
-def _settings(ask) -> ReferenceSettings:
-    config = ask.config()
-    s = getattr(config, "reference_info", None) if config is not None else None
+def _body(body: Any) -> dict:
+    return body if isinstance(body, dict) else {}
+
+
+def _settings(ask: Ask) -> ReferenceSettings:
+    s = getattr(ask.config(), "reference_info", None)
     if s is None:
-        raise Refused("設定ファイルに referenceInfo（参考情報の表）なし。管理者に連絡")
+        raise InputError("設定ファイルに referenceInfo（参考情報の表）なし。管理者に連絡")
     return s
 
 
@@ -62,16 +64,14 @@ def reliabilities(config) -> list[str]:
     return [c.label for c in vocabulary.confidences or []]
 
 
-def state(ask) -> dict[str, Any]:
-    """部品が最初に読む: 使えるか、確度の段、紐付けられる項目、消せるか。"""
+def state(ask: Ask) -> dict[str, Any]:
+    """部品が最初に読む: 確度の段、紐付けられる項目、ほかの人のものも消せるか、出来事の前後の日数。"""
     config = ask.config()
-    s = getattr(config, "reference_info", None) if config is not None else None
-    if s is None:
-        return {"ready": False, "why": "設定ファイルに referenceInfo（参考情報の表）なし。管理者に連絡"}
+    s = _settings(ask)
     return {
-        "ready": True, "user": ask.user(), "reliabilities": reliabilities(config),
+        "reliabilities": reliabilities(config),
         "links": s.links is not None, "linkTypes": [[t, ITEM_LABELS[t]] for t in ITEM_TYPES] if s.links is not None else [],
-        "deleteAny": bool(ask.allows(DELETE_ANY)), "days": s.days,
+        "deleteAny": bool(ask.env.allows(DELETE_ANY)), "days": s.days,
     }
 
 
@@ -90,7 +90,7 @@ def _place(v: dict) -> tuple[Optional[float], Optional[float]]:
     if lon is None and lat is None:
         return None, None
     if not (is_number(lon) and is_number(lat)) or not (-180 <= float(lon) <= 180 and -90 <= float(lat) <= 90):
-        raise Refused("場所は経度・緯度（-180〜180・-90〜90）で指定")
+        raise InputError("場所は経度・緯度（-180〜180・-90〜90）で指定")
     return float(lon), float(lat)
 
 
@@ -99,7 +99,7 @@ def _time(v: Any, what: str) -> Optional[int]:
         return None
     t = ms_of(v)
     if t is None or not math.isfinite(t):
-        raise Refused(f"{what}の日時が読めない")
+        raise InputError(f"{what}の日時が読めない")
     return t
 
 
@@ -113,81 +113,94 @@ def targets_of(items: Any) -> list[LinkTarget]:
         if t in ITEM_TYPES and i:
             out.setdefault((t, i), LinkTarget(t, i, _text(x.get("label"), 255)))
     if len(out) > MAX_ITEMS:
-        raise Refused(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
+        raise InputError(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
     return list(out.values())
 
 
-def _one(ask, s: ReferenceSettings, info_id: str) -> ReferenceInfo:
+def _one(ask: Ask, s: ReferenceSettings, info_id: str) -> ReferenceInfo:
     found = load_infos(ask.client(), s, ids=[info_id]) if info_id else []
     if not found:
-        raise Refused("この参考情報はもうない（ほかの人が削除済みか）")
+        raise InputError("この参考情報はもうない（ほかの人が削除済みか）")
     return found[0]
 
 
-def save(ask, body: dict) -> dict[str, Any]:
+def save(ask: Ask, body: Any) -> dict[str, Any]:
     """
     新しく入れる（id なし）・直す（id あり: 表のものに今の値を重ねる）。
     body = {info: {...}, links?: [{type, id, label}]}。保存したもの・紐付けた数。
     """
+    body = _body(body)
     s = _settings(ask)
     v = body.get("info") if isinstance(body.get("info"), dict) else {}
     title = _text(v.get("title"))
     if not title:
-        raise Refused("題名を入力")
+        raise InputError("題名を入力")
     t, published = _time(v.get("time"), "出来事"), _time(v.get("published"), "発表")
     if t is None:
-        raise Refused("出来事の日時を入力")
+        raise InputError("出来事の日時を入力")
     if published is not None and published < t - YEAR_MS:
-        raise Refused("発表日時が出来事の日時より 1 年以上前（日時を確認）")
+        raise InputError("発表日時が出来事の日時より 1 年以上前（日時を確認）")
     lon, lat = _place(v)
-    values = dict(title=title, time=t, published=published, source=_text(v.get("source")), source_ref=_text(v.get("sourceRef")),
-                  reliability=_text(v.get("reliability"), 100), summary=_text(v.get("summary"), MAX_LONG), kind=_text(v.get("kind")),
-                  area_id=_text(v.get("areaId"), 255), note=_text(v.get("note"), MAX_LONG), lon=lon, lat=lat)
+    values: dict[str, Any] = dict(title=title, time=t, published=published, lon=lon, lat=lat)
+    # 送られた項目だけ（直すとき、ページの出さない項目（地名など）は表のまま）
+    for key, name, most in (("source", "source", MAX_TEXT), ("sourceRef", "source_ref", MAX_TEXT), ("reliability", "reliability", 100),
+                            ("summary", "summary", MAX_LONG), ("kind", "kind", MAX_TEXT), ("areaId", "area_id", 255),
+                            ("note", "note", MAX_LONG)):
+        if key in v:
+            values[name] = _text(v.get(key), most)
     info_id = _text(v.get("id"), 100)
     targets = targets_of(body.get("links"))
     if targets and s.links is None:
-        raise Refused("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
+        raise InputError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
+    ask.user()
     client = ask.client()
     base = _one(ask, s, info_id) if info_id else ReferenceInfo(id=new_id(), title=title)
     saved = save_info(client, s, replace(base, **values))
     # 表のとおり（作った人・日時は編集の記録が付ける）
     saved = next(iter(load_infos(client, s, ids=[saved.id])), saved)
     linked = add_links(client, s, [saved.id], targets) if targets else (0, 0)
-    wrote = [s.layer.url, *([s.links.url] if targets and s.links else [])]
-    return {"ok": True, "info": info_value(saved, ask.user(), bool(ask.allows(DELETE_ANY))), "added": linked[0], "there": linked[1],
-            "new": not info_id, "wrote": wrote}
+    ask.env.changed("reference", [saved.id])
+    return {"ok": True, "info": info_value(saved, ask.user(), bool(ask.env.allows(DELETE_ANY))), "added": linked[0], "there": linked[1],
+            "new": not info_id, "wrote": wrote(s.layer, s.links if targets else None)}
 
 
-def delete(ask, body: dict) -> dict[str, Any]:
+def delete(ask: Ask, body: Any) -> dict[str, Any]:
     """作った人か管理者が消す（紐付けも消え、項目は残る）。"""
+    body = _body(body)
     s = _settings(ask)
     x = _one(ask, s, _text(body.get("id"), 100))
-    if not can_delete(x, ask.user(), bool(ask.allows(DELETE_ANY))):
-        raise Refused(f"削除可能なのは作成者（{x.created_by}）か管理者だけ")
+    if not can_delete(x, ask.user(), bool(ask.env.allows(DELETE_ANY))):
+        raise InputError(f"削除可能なのは作成者（{x.created_by}）か管理者だけ")
     removed = delete_info(ask.client(), s, x)
-    return {"ok": True, "id": x.id, "title": x.title, "removed": removed, "wrote": [s.layer.url, *([s.links.url] if s.links else [])]}
+    ask.env.changed("reference", [x.id])
+    return {"ok": True, "id": x.id, "title": x.title, "removed": removed, "wrote": wrote(s.layer, s.links)}
 
 
-def link(ask, body: dict) -> dict[str, Any]:
+def link(ask: Ask, body: Any) -> dict[str, Any]:
     """参考情報（ids）を選んだ項目（items）に紐付ける・外す（unlink: true）。"""
+    body = _body(body)
     s = _settings(ask)
     if s.links is None:
-        raise Refused("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
+        raise InputError("参考情報の紐付けは使用不可（管理者に連絡: referenceInfo.links）")
     ids = [i for i in (_text(x, 100) for x in (body.get("ids") or [] if isinstance(body.get("ids"), list) else [])) if i][:MAX_ITEMS]
     targets = targets_of(body.get("items"))
     if not ids or not targets:
-        raise Refused("参考情報と紐付ける項目を選択")
+        raise InputError("参考情報と紐付ける項目を選択")
     client = ask.client()
     if body.get("unlink") is True:
         keys = {(t.type, t.item_id) for t in targets}
         gone = [x for x in load_links(client, s, ids) if (x.type, x.item_id) in keys]
-        return {"ok": True, "removed": remove_links(client, s, gone), "wrote": [s.links.url]}
+        removed = remove_links(client, s, gone)
+        ask.env.changed("reference", ids)
+        return {"ok": True, "removed": removed, "wrote": wrote(s.links)}
     added, there = add_links(client, s, ids, targets)
-    return {"ok": True, "added": added, "there": there, "wrote": [s.links.url]}
+    ask.env.changed("reference", ids)
+    return {"ok": True, "added": added, "there": there, "wrote": wrote(s.links)}
 
 
-def of_items(ask, body: dict) -> dict[str, Any]:
+def of_items(ask: Ask, body: Any) -> dict[str, Any]:
     """選んだ項目に紐付いた参考情報（新しい順）と、その紐付け。items なしは空。"""
+    body = _body(body)
     s = _settings(ask)
     targets = targets_of(body.get("items"))
     if not targets or s.links is None:
@@ -195,17 +208,28 @@ def of_items(ask, body: dict) -> dict[str, Any]:
     client = ask.client()
     links = load_links(client, s, items=[(t.type, t.item_id) for t in targets])
     infos = load_infos(client, s, ids=list(dict.fromkeys(x.info_id for x in links))) if links else []
-    user, admin = ask.user(), bool(ask.allows(DELETE_ANY))
+    user, admin = ask.user(), bool(ask.env.allows(DELETE_ANY))
     return {
         "infos": [info_value(x, user, admin) for x in infos],
         "links": [{"info": x.info_id, "type": x.type, "id": x.item_id, "label": x.label} for x in links],
     }
 
 
+def recent(ask: Ask, body: Any) -> dict[str, Any]:
+    """出来事の日時が近いもの（days 日前から、新しい順に RECENT 件まで）。"""
+    body = _body(body)
+    s = _settings(ask)
+    days = body.get("days") if is_number(body.get("days")) else 30
+    days = min(max(float(days), 1.0), 3660.0)
+    infos = load_infos(ask.client(), s, since=ask.now - days * 86_400_000, most=MOST)
+    user, admin = ask.user(), bool(ask.env.allows(DELETE_ANY))
+    return {"infos": [info_value(x, user, admin) for x in infos[:RECENT]], "more": len(infos) > RECENT}
+
+
 ROUTES = {
-    ("GET", "/state"): lambda ask, _body: state(ask),
     ("POST", "/save"): save,
     ("POST", "/delete"): delete,
     ("POST", "/link"): link,
     ("POST", "/of"): of_items,
+    ("POST", "/recent"): recent,
 }
