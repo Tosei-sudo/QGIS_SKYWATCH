@@ -401,6 +401,17 @@ class PlanFileDock(PluginDock):
         """The store's reads and writes (データ窓口)."""
         return ScheduleRepository(self.context.esri(), self.store, None)
 
+    def written_outside(self) -> None:
+        """
+        The day's files written from the dashboards' 入力 part 撮像計画ファイル出力: the day worked out here is
+        of the history as it was (「計算」 again before writing from here).
+        """
+        if self.plan is not None and self.task is None:
+            note = self.tr("ダッシュボードの「撮像計画ファイル出力」で書き出しあり。ここから書き出す前に「計算」し直す")
+            text = self.status.text()
+            if note not in text:
+                self.status.setText(f"{text}。{note}" if text else note)
+
     def close_all(self) -> None:
         """Stops nothing running but forgets the day (when the plugin is unloaded)."""
         self.plan = None

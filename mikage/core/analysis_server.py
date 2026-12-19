@@ -681,6 +681,7 @@ def main(argv: Optional[list] = None) -> None:
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
+    parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
@@ -721,7 +722,8 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.words, encoding="utf-8-sig") as f:
             words = canned(json.load(f))
     roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
-    inputs = Inputs(PlainInputEnv(settings, ask, roles))
+    out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
+    inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out))
     server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs)
     print(server.url, flush=True)
     try:
