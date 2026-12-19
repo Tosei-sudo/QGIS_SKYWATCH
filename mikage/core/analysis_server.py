@@ -36,6 +36,11 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   fetch, image or frame. Its Host may be `localhost` too.
 * 言葉で作る (2026-12-19): `mikage/words` has 「ミカゲと話す」's model write a
   dashboard panel's SQL from words (core/dashboard_words.py); the page runs it.
+* ArcGIS へ直接 (2026-12-19): `mikage/token` tells the page how to read a
+  layer of the settings: directly from the browser, with the token MIKAGE
+  gives it, or through `mikage/esri` as before, and why
+  (core/analysis_direct.py). MIKAGE then only gives tokens: the page's reads no
+  longer pass through QGIS's process.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem, timeZone, words: whether 言葉で作る is
   offered); `/<token>/mikage/esri` POST JSON
@@ -44,6 +49,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
   `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
+  `/<token>/mikage/token` POST JSON {url, renew?} → {direct: true, token, expires} or {direct: false, why}
+  (core/analysis_direct.py; the settings' layers only);
   `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
@@ -87,6 +94,8 @@ FEED = "/mikage/feed"
 DASHBOARDS = "/mikage/dashboards"
 #: ダッシュボードの「言葉で作る」's address (core/dashboard_words.py).
 WORDS = "/mikage/words"
+#: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
+TOKEN = "/mikage/token"
 #: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
 SHARE = re.compile(r"^/dashboard/([A-Za-z0-9_-]{1,64})/?$")
 
@@ -277,13 +286,16 @@ class AnalysisServer:
     (core/feed.Feed), none without. `dashboards`: ダッシュボード's
     (core/dashboards.Dashboards), none without. `words(body)`: 言葉で作る's
     answer (core/dashboard_words.py; raises with the reason), none without.
+    `route(url, renew, referer)`: how the page reads a layer of the settings
+    (core/analysis_direct.route_of; `referer` the page's origin as the browser
+    sends it), none: through MIKAGE always.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
-                 words: Optional[Callable[[Any], dict]] = None):
+                 words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
-        self.dashboards, self.words = dashboards, words
+        self.dashboards, self.words, self.route = dashboards, words, route
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -307,6 +319,11 @@ class AnalysisServer:
     def url(self) -> str:
         """The page's address (with the word that lets it in)."""
         return f"http://127.0.0.1:{self.port}/{self.token}/"
+
+    @property
+    def origin(self) -> str:
+        """The page's origin as the browser sends it as the referer of its requests to the servers (never the word)."""
+        return f"http://127.0.0.1:{self.port}/"
 
     def stop(self) -> None:
         self._httpd.shutdown()
@@ -457,6 +474,23 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(500, error_value(error))
         self._json(status, value)
 
+    def _route(self, body: Any) -> None:
+        """How the page reads a layer of the settings (core/analysis_direct.py): {direct, token, expires} or {direct, why}."""
+        owner = self.server.owner
+        url = body.get("url") if isinstance(body, dict) else None
+        if not isinstance(url, str):
+            return self._fail(400, "要求は読み込み不可（{url, renew} の JSON で送る）")
+        why = refusal(url, owner.layers())
+        if why:
+            return self._fail(403, why)
+        if owner.route is None:
+            return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
+        try:
+            value = owner.route(clean_url(url), body.get("renew") is True, owner.origin)
+        except Exception as error:  # noqa: BLE001 (read through MIKAGE then, and why)
+            value = {"direct": False, "why": error_value(error)["error"]["message"]}
+        self._json(200, value)
+
     def _words(self, body: Any) -> None:
         """言葉で作る (core/dashboard_words.py): the SQL written, or why not ({error}); the model may take a while."""
         words = self.server.owner.words
@@ -525,7 +559,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS) and not where.startswith((FEED + "/", DASHBOARDS + "/")):
+        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -533,13 +567,15 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where == WORDS or where.startswith((FEED + "/", DASHBOARDS + "/")):
+        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 return self._fail(400, "要求は読み込み不可（JSON で送る）")
             if where == WORDS:
                 return self._words(body)
+            if where == TOKEN:
+                return self._route(body)
             if where.startswith(DASHBOARDS + "/"):
                 return self._dashboards("POST", where[len(DASHBOARDS):], body)
             return self._feed("POST", where[len(FEED):], body)
@@ -564,12 +600,12 @@ class _Handler(BaseHTTPRequestHandler):
 # ---- alone (the tool's browser tests: mock_esri) --------------------------------------------------------
 
 
-def _ask_directly(url: str, form: dict) -> dict:
-    """A read without MIKAGE: the form POSTed as it is (no sign-in); the server's error answers as they are."""
+def _ask_directly(url: str, form: dict, token: str = "") -> dict:
+    """A read without MIKAGE: the form POSTed as it is (with `token` when given); the server's error answers as they are."""
     from urllib.parse import urlencode
     from urllib.request import Request, urlopen
 
-    request = Request(url, data=urlencode({**form, "f": "json"}).encode("utf-8"), method="POST",
+    request = Request(url, data=urlencode({**form, "f": "json", **({"token": token} if token else {})}).encode("utf-8"), method="POST",
                       headers={"Content-Type": "application/x-www-form-urlencoded"})
     with urlopen(request, timeout=60) as reply:  # noqa: S310 (a layer of the settings file only: refusal())
         return json.loads(reply.read().decode("utf-8-sig"))
@@ -597,6 +633,7 @@ def main(argv: Optional[list] = None) -> None:
     import os
     import time
 
+    from .analysis_direct import direct_on, route_of
     from .config import load_jsonc
 
     parser = argparse.ArgumentParser(description="統合データ分析のページを MIKAGE なしで出す（サインインのないサーバー向け。ブラウザのテスト用）")
@@ -607,6 +644,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
+    parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
 
@@ -616,8 +654,16 @@ def main(argv: Optional[list] = None) -> None:
 
     def settings() -> dict:
         with open(args.config, encoding="utf-8-sig") as f:
-            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": "", "timeZone": args.time_zone,
-                    "words": bool(args.words)}
+            config = load_jsonc(f.read())
+        return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
+                "words": bool(args.words), "direct": direct_on(config)}
+
+    def ask(url: str, form: dict) -> dict:
+        return _ask_directly(url, form, args.token)
+
+    def route(url: str, renew: bool, referer: str) -> dict:
+        found = route_of(url, referer, renew, on=direct_on(settings()["config"]))
+        return {**found, "token": args.token} if found["direct"] else found
 
     from tempfile import gettempdir
 
@@ -626,15 +672,15 @@ def main(argv: Optional[list] = None) -> None:
 
     store = FeedStore(args.feed_store or os.path.join(gettempdir(), f"mikage-feed-{os.getpid()}.sqlite"))
     # 新着画像's thumbnails (a URL each, no sign-in here) follow redirects as MIKAGE's own thumbnails do; the check of #545 is the background maps'.
-    feed = Feed(PlainEnv(settings, _ask_directly, lambda url: _fetch_directly(url, lambda _target: True)), store)
-    dashboards = Dashboards(PlainDashboardEnv(settings, _ask_directly))
+    feed = Feed(PlainEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True)), store)
+    dashboards = Dashboards(PlainDashboardEnv(settings, ask))
     words = None
     if args.words:
         from .dashboard_words import canned
 
         with open(args.words, encoding="utf-8-sig") as f:
             words = canned(json.load(f))
-    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed, dashboards, words)
+    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route)
     print(server.url, flush=True)
     try:
         while True:

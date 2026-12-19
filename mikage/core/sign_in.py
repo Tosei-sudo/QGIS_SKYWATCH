@@ -52,6 +52,8 @@ from .util import is_record
 METHODS = {"iwa": "統合 Windows 認証（IWA）", "saml": "SAML（OAuth2）", "none": "サインインなし"}
 #: Minutes a portal token is asked for (the portal may give less: it says when it ends).
 TOKEN_MINUTES = 120
+#: Minutes a token for 統合データ分析's page is asked for (core/analysis_direct.py: the page asks again before it ends).
+PAGE_TOKEN_MINUTES = 60
 #: A token this close to its end (ms) is asked for again before it is sent.
 RENEW_BEFORE_MS = 5 * 60 * 1000
 #: A token asked this recently (ms) is not asked again when a server refuses it (the requests refused together).
@@ -296,6 +298,8 @@ class PortalTokens:
         self._asked: dict[str, float] = {}
         #: portal → (when the last ask failed (ms), the error)
         self._failed: dict[str, tuple[float, EsriError]] = {}
+        #: (portal, the page's referer) → (token, the ms it ends, when it was asked (ms)): 統合データ分析's page's own
+        self._page: dict[tuple[str, str], tuple[str, float, float]] = {}
         self._users: dict[str, PortalUser] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
@@ -346,33 +350,60 @@ class PortalTokens:
             self._asked.clear()
             self._failed.clear()
             self._users.clear()
+            self._page.clear()
+
+    def page_token(self, rule: SignInRule, referer: str, renew: bool = False) -> tuple[str, float]:
+        """
+        A token of the entry's portal for 統合データ分析's page, which reads
+        the servers itself (core/analysis_direct.py): one of its own (not the
+        plugin's), bound to the page's `referer` (its origin, as the browser
+        sends it) and asked for PAGE_TOKEN_MINUTES; (token, the ms it ends).
+        Kept while it has more than RENEW_BEFORE_MS left (the page asks again
+        a little later than that, so it gets a new one). `renew`: the page's
+        was refused; one asked in the last RECENT_MS is taken as the new one.
+        Raises EsriError.
+        """
+        key = (rule.portal, referer)
+        with self._lock_of(rule.portal):
+            kept = self._page.get(key)
+            now = self.clock()
+            if kept and (kept[1] - now > RENEW_BEFORE_MS and not renew or renew and now - kept[2] < RECENT_MS):
+                return kept[0], kept[1]
+            token, ends = self._asked_or_failed(rule, referer, PAGE_TOKEN_MINUTES)
+            self._page[key] = (token, ends, self.clock())
+            return token, ends
 
     def _generate(self, rule: SignInRule) -> str:
-        failed = self._failed.get(rule.portal)
-        if failed and self.clock() - failed[0] < FAILED_MS:
-            error = failed[1]
-            raise type(error)(error.message, code=error.code, detail=error.detail)
-        try:
-            token, ends = self._ask_token(rule)
-        except EsriError as error:
-            self._failed[rule.portal] = (self.clock(), error)
-            raise
-        self._failed.pop(rule.portal, None)
+        token, ends = self._asked_or_failed(rule, referer_of(rule), self.minutes)
         now = self.clock()
         self._tokens[rule.portal] = (token, ends)
         self._asked[rule.portal] = now
         return token
 
-    def _ask_token(self, rule: SignInRule) -> tuple[str, float]:
+    def _asked_or_failed(self, rule: SignInRule, referer: str, minutes: int) -> tuple[str, float]:
+        """A token asked of the portal, or the error of an ask that failed within FAILED_MS (not asked again)."""
+        failed = self._failed.get(rule.portal)
+        if failed and self.clock() - failed[0] < FAILED_MS:
+            error = failed[1]
+            raise type(error)(error.message, code=error.code, detail=error.detail)
+        try:
+            found = self._ask_token(rule, referer, minutes)
+        except EsriError as error:
+            self._failed[rule.portal] = (self.clock(), error)
+            raise
+        self._failed.pop(rule.portal, None)
+        return found
+
+    def _ask_token(self, rule: SignInRule, referer: str, minutes: int) -> tuple[str, float]:
         url = f"{rule.portal}/sharing/rest/generateToken"
-        value = _json(self.ask(url, {"request": "getToken", "client": "referer", "referer": referer_of(rule),
-                                     "expiration": str(self.minutes), "f": "json"}), "ポータルのトークン")
+        value = _json(self.ask(url, {"request": "getToken", "client": "referer", "referer": referer,
+                                     "expiration": str(minutes), "f": "json"}), "ポータルのトークン")
         token = value.get("token")
         if not isinstance(token, str) or not token:
             raise EsriError(code="E203", detail=f"{rule.portal}：トークンが発行されなかった")
         expires = value.get("expires")
         now = self.clock()
-        return token, (float(expires) if isinstance(expires, (int, float)) and expires > now else now + self.minutes * 60_000)
+        return token, (float(expires) if isinstance(expires, (int, float)) and expires > now else now + minutes * 60_000)
 
     def user(self, rule: SignInRule, again: bool = False) -> PortalUser:
         """Who the portal says the Windows logon is (asked once); raises EsriError."""

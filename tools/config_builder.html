@@ -202,6 +202,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "columnDrag",
   "analysisCacheMinutes",
   "analysisPort",
+  "analysisDirect",
   "dashboards",
   "analysisTables",
   "preload",
@@ -3181,6 +3182,8 @@ const SPEC = [
         } }) },
     { key: "analysisPort", label: "統合データ分析のポート", doc: "ダッシュボード", help: "統合データ分析（ブラウザ）のサーバーのポート。ダッシュボードの共有のリンク http://127.0.0.1:<番号>/dashboard/<ID> に入るので、全員同じ番号に。変えたら QGIS を再起動。",
       field: N("analysisPort", "番号", { min: 1024, max: 65535, ph: "47632" }) },
+    { key: "analysisDirect", label: "統合データ分析の直接の読み込み", doc: "統合データ分析ブラウザ", help: "統合データ分析（ブラウザ）のページが表をサーバーへ直接読むか。MIKAGE はページ用のトークンを渡すだけで、読み込みが QGIS を通らない（ダッシュボードの自動更新などで MIKAGE が重くならない）。SAML・「設定…」の認証設定・timeZone のある表と、ページから届かないサーバーは MIKAGE を通す。ポータル・ArcGIS Server で許可するオリジンを絞っているときは http://127.0.0.1:47632 を足す。false ですべて MIKAGE を通す。",
+      field: B("analysisDirect", "ページから直接読む", { help: "既定 true" }) },
   ] },
 ];
 // Where each key's explanation is (README.md was split into docs/features/ and docs/admin/, 2026-11-20).
@@ -3201,6 +3204,7 @@ const DOC_FILES = {
   "データ分析": "docs/features/analysis.md",
   "ダッシュボード": "docs/features/analysis.md",
   "そのほかの表ビューなど": "docs/features/analysis.md",
+  "統合データ分析ブラウザ": "docs/features/analysis.md",
   "パスの読み替えpathmappings": "docs/features/images.md",
   "ピラミッドovrの自動作成overviews": "docs/features/images.md",
   "手元にコピーして見るlocalcopy": "docs/features/images.md",
