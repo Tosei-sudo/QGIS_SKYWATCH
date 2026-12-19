@@ -159,7 +159,7 @@ class Analysis(Feature):
 
         host = self.host
         if host.dash_inputs is None:
-            host.dash_inputs = DashInputsWeb(self.iface, self.context, lambda: self.ports.observations(), host.allows)
+            host.dash_inputs = DashInputsWeb(self.iface, self.context, self.ports, host.allows)
         return host.dash_inputs.inputs
 
     def _start_for_dashboards(self) -> None:

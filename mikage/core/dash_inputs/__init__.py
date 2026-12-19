@@ -36,12 +36,19 @@ from typing import Any, Callable, Optional
 
 from .common import Ask, InputEnv, InputError
 
-#: The parts, by the name of their module (and address): one line each.
+#: The parts, by the name of their module (and address): one line each, under their 段
+#: (the page lists them in its own order: mikage-analysis src/dash/inputs.ts INPUT_PARTS).
 PARTS = (
+    # 段 1
     "review",
     "work",
     "check",
     "handover",
+
+    # 段 2
+
+    # 段 3
+
 )
 
 

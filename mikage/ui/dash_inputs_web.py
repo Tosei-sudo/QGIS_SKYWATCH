@@ -10,8 +10,9 @@
   thread (`MainThread`).
 * The person is MIKAGE's (editTracking's user name, the 記録者 name) and the
   roles in use (担当) allow the same as in QGIS.
-* After a write the observation dock reads again what it shows of it
-  (written_outside); 「画像を開く」 opens the image there and brings QGIS in front.
+* After a write the docks showing it read it again (REREAD: one line per
+  part; 観測記録's dock through written_outside); 「画像を開く」 opens the image
+  there and brings QGIS in front.
 """
 from __future__ import annotations
 
@@ -30,26 +31,49 @@ RUN_S = 120
 WAIT_S = 20
 
 
+def _observations(ports: Any, part: str, ids: list) -> None:
+    dock = ports.observations()
+    if dock is not None:
+        dock.written_outside(part, ids)
+
+
+#: What QGIS reads again after a part wrote (on QGIS's main thread): part → fn(ports, part, image or
+#: record ids). One line per part (a part writing nothing QGIS shows has none).
+REREAD: dict[str, Callable[[Any, str, list], None]] = {
+    # 段 1
+    "review": _observations,
+    "work": _observations,
+    "check": _observations,
+
+    # 段 2
+
+    # 段 3
+
+}
+
+
 class DashInputsWeb:
     """
     The InputEnv of a plugin (core/dash_inputs/common.py): its settings and
-    client, 観測記録's dock (`observations`: the port, None without) and the
-    roles (`allows`). `inputs`: the page's addresses.
+    client, the docks (`ports`: ui/ports.Ports; 観測記録's dock is
+    ports.observations(), None without) and the roles (`allows`). `inputs`:
+    the page's addresses.
     """
 
-    def __init__(self, iface, context, observations: Callable[[], Any], allows: Callable[[str], bool]):
+    def __init__(self, iface, context, ports: Any, allows: Callable[[str], bool]):
         self.iface, self.context = iface, context
-        self.observations, self._allows = observations, allows
+        self.ports, self._allows = ports, allows
         self.main = MainThread()
         self.inputs = Inputs(self)
 
     def close_down(self) -> None:
         """The plugin unloaded (the page's server stops with features/analysis.py)."""
-        self.observations = lambda: None
+        self.ports = None
         self.main.deleteLater()
 
-    def _dock(self) -> Any:
-        return self.observations() if self.observations is not None else None
+    def dock(self) -> Any:
+        """観測記録's dock (None without)."""
+        return self.ports.observations() if self.ports is not None else None
 
     # ---- InputEnv ----------------------------------------------------------------------------------
 
@@ -71,7 +95,7 @@ class DashInputsWeb:
         return edit_stamp.user_name()
 
     def names(self) -> list[str]:
-        dock, user = self._dock(), self.user()
+        dock, user = self.dock(), self.user()
         if dock is None:
             return [user] if user else []
         return list(self.main.call(dock.my_names, WAIT_S, late=None) or ([user] if user else []))
@@ -80,12 +104,12 @@ class DashInputsWeb:
         return bool(self.main.call(lambda: self._allows(feature), WAIT_S, late=False))
 
     def book(self) -> Any:
-        dock = self._dock()
+        dock = self.dock()
         return getattr(dock, "book", None) if dock is not None else None
 
     def run(self, label: str, work: Callable[[Any], Any], read: bool = False) -> Any:
         """work(book) through the dock's queue (its order: a save before the reads waiting), waited for."""
-        dock = self._dock()
+        dock = self.dock()
         if dock is None or getattr(dock, "book", None) is None:
             raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
         done = threading.Event()
@@ -128,29 +152,47 @@ class DashInputsWeb:
         return ([AreaPart(c.area_id, c.name, c.rings, c.records, c.unseen, c.reasons) for c in choices], share, reasons)
 
     def changed(self, part: str, ids: Sequence[str]) -> None:
-        dock, ids = self._dock(), list(ids)
-        if dock is not None:
-            self.main.later(lambda: dock.written_outside(part, ids))
+        reread, ports, ids = REREAD.get(part), self.ports, list(ids)
+        if reread is not None and ports is not None:
+            self.main.later(lambda: reread(ports, part, ids))
 
     def command(self, name: str, value: dict) -> dict:
-        if name != "review":
+        """「MIKAGE で開く」 and the like (COMMANDS), done on QGIS's main thread: {message}."""
+        work = COMMANDS.get(name)
+        if work is None:
             raise InputError(f"MIKAGE の操作が不明: {name}")
-        dock = self._dock()
-        if dock is None or getattr(dock, "book", None) is None:
-            raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
-        image_id, name_, record = value.get("imageId") or "", value.get("imageName") or "", value.get("recordId") or ""
+        return {"message": work(self, value)}
 
-        def on_record() -> None:
-            o = dock.book.record(record) if record and dock.book is not None else None
-            if o is not None:
-                dock.go_to_record(o, quiet=True)
 
-        def go() -> str:
-            dock.open_image(image_id, name_, None, then=on_record if record else None)
-            dock.show()
-            dock.raise_()
-            bring_to_front(self.iface.mainWindow())
-            return f"{name_ or image_id} を MIKAGE で表示"
+def _open_record(env: DashInputsWeb, value: dict) -> str:
+    """{imageId, imageName, recordId?}: 観測記録 opens the image (when not open) and goes to the record."""
+    dock = env.dock()
+    if dock is None or getattr(dock, "book", None) is None:
+        raise InputError("観測記録の保存先が未選択（MIKAGE の「観測記録」で選ぶ）")
+    image_id, name, record = value.get("imageId") or "", value.get("imageName") or "", value.get("recordId") or ""
 
-        message = self.main.call(go, WAIT_S, late="MIKAGE で表示中…")
-        return {"message": message}
+    def on_record() -> None:
+        o = dock.book.record(record) if record and dock.book is not None else None
+        if o is not None:
+            dock.go_to_record(o, quiet=True)
+
+    def go() -> str:
+        dock.open_image(image_id, name, None, then=on_record if record else None)
+        dock.show()
+        dock.raise_()
+        bring_to_front(env.iface.mainWindow())
+        return f"{name or image_id} を MIKAGE で表示"
+
+    return env.main.call(go, WAIT_S, late="MIKAGE で表示中…")
+
+
+#: What a part may ask MIKAGE to do in QGIS (InputEnv.command): name → fn(env, value) → message. One line each.
+COMMANDS: dict[str, Callable[[DashInputsWeb, dict], str]] = {
+    # 段 1
+    "review": _open_record,
+
+    # 段 2
+
+    # 段 3
+
+}
