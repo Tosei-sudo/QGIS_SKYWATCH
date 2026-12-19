@@ -5,11 +5,18 @@
 screen 「新着画像」 of the 統合データ分析 page (Tosei-sudo/mikage-analysis) asks MIKAGE
 for, through the page's server (core/analysis_server.py, `/<token>/mikage/feed/…`).
 
-* The page only shows, chooses and commands. MIKAGE searches the catalogs
-  (its sign-in, as the image catalog dock does), keeps what was found by a
-  key (the image id), makes the thumbnails, finds the files and the features
-  over each image, opens images and moves its map. The page sends keys and
-  numbers into MIKAGE's own lists, never a path or a URL.
+* The page searches the catalogs itself (2026-12-19, tsudo 「画像カタログの
+  検索とか回るとミカゲ側がちと重くなる」「最初のトークン取るとこ以外、直接
+  通信できないかな」: ArcGIS へ直接, or through `mikage/esri`): MIKAGE gives it
+  each catalog's query (`plan`: the conditions as a WHERE, the area's shape),
+  and the page reads, puts a group's versions together, orders and keeps the
+  newest. It tells MIKAGE what it found (`marks`: keys, image ids, each
+  version's object id), and MIKAGE answers the person's 判読済み, 画像の評価
+  and 観測記録 counts of them.
+* MIKAGE reads an image's record again (by object id) when a card first
+  needs it, makes the thumbnails, finds the files and the features over each
+  image, opens images and moves its map. The page sends keys and numbers into
+  MIKAGE's own lists, never a path or a URL.
 * The conditions are set on the page each time (no preset watches): the
   catalog, the area (the page's map, an area drawn there, anywhere, or one
   chosen of MIKAGE's: 保存した範囲, 共有の関心地域, 個人の関心地域・地点,
@@ -49,14 +56,13 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Optional, Protocol, Sequence
 
 from .catalog.api import (
-    SENSOR_SEPARATOR, CatalogConfig, CatalogLayerInfo, CatalogRecord, CatalogSearch, PathError, catalog_entries, cell_text,
-    contents_lines, contents_of, list_columns, merge_records, read_catalog_layer, search_catalog, sensors_of, sort_records,
-    thumbnail_address, unmet, versions_text,
+    SENSOR_SEPARATOR, CatalogConfig, CatalogLayerInfo, CatalogRecord, CatalogSearch, PathError, catalog_entries,
+    contents_lines, contents_of, merge_records, read_catalog_layer, record_of, search_query, sensors_of, thumbnail_address, unmet,
 )
 from .esri import quote
 from . import time_display
 from .feed_areas import CHOSEN, area_choice, shown
-from .util import time_of
+from .util import js_string
 
 #: How often the page searches again (minutes; 0: not by itself), and the first time.
 INTERVALS = (1, 5, 10, 30, 0)
@@ -417,23 +423,59 @@ class Known:
     contents: dict[str, Any] = field(default_factory=dict)
 
 
-def image_key(record: CatalogRecord, catalog: CatalogConfig) -> str:
-    """An image's key on the page: its image id (as the versions of a group match it), else its object id."""
-    from .catalog.api import image_key as id_key
-
-    if record.id and catalog.fields.get("id"):
-        return "id:" + id_key(record.id)
-    return f"oid:{catalog.url.rstrip('/').lower()}#{record.object_id}"
+#: The roles a catalog maps that the page's cards show (core/catalog/search.list_columns' order).
+ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth")
+#: The images read from one catalog in one question when a card needs its record (`_read_refs`).
+READ_CHUNK = 100
 
 
-def _ms(value: Any) -> Optional[float]:
-    t = time_of(value)
-    return None if math.isnan(t) else t
+@dataclass
+class ImageRef:
+    """
+    An image the page found (`marks`): its id, the text 判読済み keeps of it
+    (the catalogs it is in, the sensor, the time taken) and its versions —
+    (catalog label, object id), the one shown first — that MIKAGE reads when
+    a card needs the record. `stamp`: the page's fingerprint of the
+    attributes (a new one: read again).
+    """
+    id: str
+    catalogs: str
+    sensor: str
+    acquired: Optional[int]
+    versions: list[tuple[str, str]]
+    stamp: str
 
 
-def _whole_ms(value: Any) -> Optional[int]:
-    t = _ms(value)
-    return int(t) if t is not None else None
+def _ref_of(item: Any) -> Optional[tuple[str, ImageRef]]:
+    """One image of `marks` (key, its ref), None when it is not one."""
+    if not isinstance(item, dict):
+        return None
+    key = _text(item.get("key"), 1000)
+    versions = []
+    for v in item.get("versions") if isinstance(item.get("versions"), list) else []:
+        if not isinstance(v, dict):
+            continue
+        label, oid = _text(v.get("catalog"), 300), v.get("oid")
+        if label and (_whole(oid) is not None):
+            versions.append((label, str(_whole(oid))))
+    if not key or not versions:
+        return None
+    acquired = _number(item.get("acquired"))
+    return key, ImageRef(_text(item.get("id"), 500), _text(item.get("catalogs"), 1000) or versions[0][0], _text(item.get("sensor"), 300),
+                         int(acquired) if acquired is not None else None, versions[:20], _text(item.get("stamp"), 100))
+
+
+def _whole(value: Any) -> Optional[int]:
+    """A whole number (an object id), None when it is not one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"-?\d{1,18}", value.strip()):
+        return int(value.strip())
+    return None
 
 
 def _rings_of(geometry: Optional[dict]) -> Optional[list]:
@@ -508,6 +550,8 @@ class Feed:
     def __init__(self, env: FeedEnv, store: FeedStore, now: Callable[[], datetime] = datetime.now):
         self.env, self.store, self.now = env, store, now
         self._known: "OrderedDict[str, Known]" = OrderedDict()
+        #: The images the page's last searches found (`marks`), by key: read when a card needs them.
+        self._refs: "OrderedDict[str, ImageRef]" = OrderedDict()
         self._layers: dict[str, CatalogLayerInfo] = {}
         self._lock = threading.Lock()
 
@@ -522,7 +566,8 @@ class Feed:
             ("GET", "/state"): self.state,
             ("GET", "/sensors"): lambda: self.sensors((query.get("catalog") or [""])[0]),
             ("GET", "/thumb"): lambda: self.thumb((query.get("key") or [""])[0]),
-            ("POST", "/search"): lambda: self.search(_field(body, "conditions")),
+            ("POST", "/plan"): lambda: self.plan(_field(body, "conditions")),
+            ("POST", "/marks"): lambda: self.marks(body),
             ("POST", "/details"): lambda: self.details(_text(_field(body, "key"), 1000)),
             ("POST", "/done"): lambda: self.set_done(_field(body, "keys"), _field(body, "done") is not False),
             ("GET", "/history"): lambda: self.history((query.get("days") or [""])[0]),
@@ -627,13 +672,13 @@ class Feed:
             return shape, shown(shape), list(notes)
         return None, None, []
 
-    def search(self, value: Any) -> dict[str, Any]:
+    def plan(self, value: Any) -> dict[str, Any]:
         """
-        The images matching the conditions, newest first (MAX_IMAGES at most,
-        every catalog of the entry together, a group's versions of an image
-        as one), as the page's cards begin: their heads (the details come
-        with `details`), when the person marked each 判読済み, its 画像の評価
-        and how many 観測記録 each has.
+        How the page searches (2026-12-19, tsudo 「画像カタログの検索とか回るとミカゲ側がちと重くなる」:
+        the page asks the catalogs itself, ArcGIS へ直接 or through `mikage/esri`): for each catalog
+        of the entry, its query (core/catalog/search.search_query: the conditions as its WHERE, over
+        the area), how it pages, its roles and columns; the area to draw and notes. MIKAGE reads
+        only the layers' information (once) and the areas chosen of its own.
         """
         why = self.env.ready()
         if why:
@@ -644,7 +689,7 @@ class Feed:
         box, drawn, notes = self._where(conditions["area"])
         client = self.env.client()
         several = entry.several
-        records: list[CatalogRecord] = []
+        catalogs = []
         for c in entry.catalogs:
             missing = unmet(c, search)
             if missing:
@@ -653,82 +698,60 @@ class Feed:
                 notes.append(f"{c.label}: {'・'.join(missing)}の属性がないため対象外")
                 continue
             try:
-                found, note = self._read(client, c, search, box)
+                layer = self._layer(client, c)
+                params, order = search_query(client, c, layer, search, box, None)
             except Exception as error:  # noqa: BLE001 (one catalog of several failing: the others go on)
                 if not several:
                     raise FeedError(f"{c.label} の検索に失敗: {error}") from None
                 notes.append(f"{c.label}: 検索に失敗（{error}）")
                 continue
-            records += found
-            if note:
-                notes.append(note)
-        if several:
-            records = merge_records(records, entry.catalogs)
-        records = sort_records(records, "acquired", True)
-        cut = len(records) > MAX_IMAGES
-        records = records[:MAX_IMAGES]
-        if cut:
-            notes.append(f"新しい {MAX_IMAGES} 件だけ（条件で絞ると古い画像も）")
-        pairs = [(r.catalog or entry.first, r) for r in records]
-        keys = [image_key(r, c) for c, r in pairs]
+            catalogs.append({
+                "label": c.label, "url": c.url, "group": c.group or "", "params": params, "order": order or "",
+                "objectIdField": layer.object_id_field, "paging": layer.paging, "pageSize": layer.max_record_count,
+                "fields": {role: c.fields.get(role) or "" for role in ROLES}, "source": list(c.fields.get("source") or []),
+                "labels": {role: c.label_of(role) for role in ROLES if c.fields.get(role)},
+                "columns": [{"field": col["field"], "label": col["label"]} for col in c.columns],
+                "files": c.image_files, "thumb": c.thumbnail is not None, "sections": bool(c.footprint_layers),
+            })
+        return {"catalog": entry.label, "catalogs": catalogs, "notes": notes, "area": drawn, "conditions": conditions,
+                "max": MAX_IMAGES, "personal": self._has_sections()}
+
+    def marks(self, body: Any) -> dict[str, Any]:
+        """
+        The images the page's search found (its cards, MAX_IMAGES at most): kept
+        by key (read again from their catalogs when a card first needs more:
+        its thumbnail, files, features or a command), and by image id the
+        person's 判読済み, 画像の評価 and how many 観測記録 each has.
+        """
+        why = self.env.ready()
+        if why:
+            raise FeedError(why)
+        items = _field(body, "images")
+        if not isinstance(items, list):
+            raise FeedError("画像の一覧なし")
+        refs: dict[str, ImageRef] = {}
+        for item in items[:MAX_IMAGES]:
+            found = _ref_of(item)
+            if found is not None:
+                refs[found[0]] = found[1]
         with self._lock:
-            for key, (c, r) in zip(keys, pairs):
-                old = self._known.pop(key, None)
-                same = old is not None and old.catalog is c and old.record.attributes == r.attributes
-                self._known[key] = old if same else Known(c, r)
-            while len(self._known) > MAX_KNOWN:
-                self._known.popitem(last=False)
-        ids = [r.id for _c, r in pairs]
+            for key, ref in refs.items():
+                old = self._refs.pop(key, None)
+                self._refs[key] = ref
+                if old is None or old.stamp != ref.stamp or old.versions != ref.versions:
+                    self._known.pop(key, None)
+            while len(self._refs) > MAX_KNOWN:
+                gone, _ref = self._refs.popitem(last=False)
+                self._known.pop(gone, None)
+        client = self.env.client()
+        ids = [r.id for r in refs.values() if r.id]
         counts, count_problem = self._counts(client, ids)
         done, done_problem = self._done(client, ids)
         reviews, review_problem = self._reviews(client, ids)
-        notes += [n for n in (count_problem, done_problem, review_problem) if n]
-        personal = self._has_sections()
-        images = [self._head(key, c, r, done, reviews, counts, personal) for key, (c, r) in zip(keys, pairs)]
-        # The oldest first, as the cards are laid out (the newest at the bottom).
-        images.reverse()
-        return {"images": images, "notes": notes, "at": time.time() * 1000, "area": drawn, "conditions": conditions,
-                "catalog": entry.label}
-
-    def _read(self, client, catalog: CatalogConfig, search: CatalogSearch, box) -> tuple[list[CatalogRecord], str]:
-        """The newest images of one catalog (page after page, MAX_IMAGES at most) and a note."""
-        layer = self._layer(client, catalog)
-        out: list[CatalogRecord] = []
-        offset = 0
-        total = None
-        while True:
-            result = search_catalog(client, catalog, layer, search, box, None, offset)
-            out += result.records
-            total = result.total if result.total is not None else total
-            if result.next_offset is None or len(out) >= MAX_IMAGES:
-                break
-            offset = result.next_offset
-        note = ""
-        if result.next_offset is None and total is not None and total > len(out) and len(out) < MAX_IMAGES:
-            note = f"{catalog.label}: {total} 件中 {len(out)} 件だけ（サービスが続きを返さない）"
-        return out, note
-
-    def _head(self, key: str, catalog: CatalogConfig, record: CatalogRecord, done: Optional[dict[str, Optional[int]]],
-              reviews: Optional[dict[str, list]], counts: Optional[dict[str, int]], personal: bool) -> dict[str, Any]:
-        """
-        A card's head: what the list shows of the image, without its files and
-        features (`personal`: areas of interest to name). `done`: the person's
-        判読済み by image id (None: no table or not read); `reviews`: 画像の評価.
-        """
-        rows = [["カタログ", versions_text(record) or catalog.label]]
-        rows += [[c.label, cell_text(record, c.key)] for c in list_columns(catalog) if c.key != "id"]
-        rings = _rings_of(record.geometry)
-        sections = bool(catalog.footprint_layers) or personal
-        image_id = (record.id or "").strip()
         return {
-            "key": key, "id": record.id or f"（画像 ID なし: {record.object_id}）", "catalog": catalog.label,
-            "acquired": _ms(record.acquired), "registered": _ms(record.registered), "sensor": record.sensor,
-            "rows": [r for r in rows if r[1]], "footprint": rings, "files": catalog.image_files,
-            "thumb": catalog.thumbnail is not None, "details": catalog.image_files or sections,
-            # 判読済み: when (ms; 0 when the row has no time), None when not marked
-            "markable": done is not None and bool(image_id), "done": (done[image_id] or 0) if done is not None and image_id in done else None,
-            "review": review_value((reviews or {}).get(image_id, [])) if reviews is not None else None,
-            "records": None if counts is None else counts.get(image_id, 0),
+            "records": counts, "done": done,
+            "reviews": None if reviews is None else {i: review_value(rows) for i, rows in reviews.items()},
+            "notes": [n for n in (count_problem, done_problem, review_problem) if n],
         }
 
     def _has_sections(self) -> bool:
@@ -778,11 +801,63 @@ class Feed:
     # ---- one card ---------------------------------------------------------------------------------
 
     def _known_of(self, key: str) -> Known:
+        """An image the page found (`marks`): read from its catalogs the first time a card needs it."""
+        with self._lock:
+            known = self._known.get(key)
+            ref = self._refs.get(key)
+        if known is not None:
+            return known
+        if ref is None:
+            raise FeedError("この画像はもう一覧になし（最新を取得）")
+        self._read_refs(key, ref)
         with self._lock:
             known = self._known.get(key)
         if known is None:
             raise FeedError("この画像はもう一覧になし（最新を取得）")
         return known
+
+    def _read_refs(self, key: str, ref: "ImageRef") -> None:
+        """
+        Reads an image's versions by object id, and with them those of the
+        other images found not read yet in the same catalogs (READ_CHUNK a
+        catalog: the thumbnails of a page of cards in a few questions).
+        """
+        catalogs = {}
+        for c in self.env.catalogs():
+            catalogs.setdefault(c.label, c)
+        wanted: dict[str, list[str]] = {}
+        for label, oid in ref.versions:
+            wanted.setdefault(label, []).append(oid)
+        with self._lock:
+            others = [(k, r) for k, r in reversed(self._refs.items()) if k != key and k not in self._known]
+        for _k, r in others:
+            for label, oid in r.versions:
+                if label in wanted and len(wanted[label]) < READ_CHUNK and oid not in wanted[label]:
+                    wanted[label].append(oid)
+        client = self.env.client()
+        read: dict[tuple[str, str], CatalogRecord] = {}
+        for label, oids in wanted.items():
+            c = catalogs.get(label)
+            if c is None:
+                continue
+            layer = self._layer(client, c)
+            answer = client.ask(f"{c.url}/query", {
+                "objectIds": ",".join(oids), "outFields": "*", "returnGeometry": "true", "outSR": "4326",
+            }, None)
+            oid_field = answer.get("objectIdFieldName") or layer.object_id_field
+            for feature in answer.get("features") or []:
+                if isinstance(feature, dict):
+                    r = record_of(feature, c.fields, oid_field)
+                    r.catalog = c
+                    read[(label, js_string(r.object_id))] = r
+        order = self.env.catalogs()
+        with self._lock:
+            for k, r in [(key, ref), *others]:
+                versions = [read[v] for v in r.versions if v in read]
+                if not versions or k in self._known or self._refs.get(k) is not r:
+                    continue
+                record = merge_records(versions, order)[0] if len(versions) > 1 else versions[0]
+                self._known[k] = Known(record.catalog or versions[0].catalog, record)
 
     def details(self, key: str) -> dict[str, Any]:
         """
@@ -863,12 +938,11 @@ class Feed:
             raise FeedError("設定ファイルに imageDone（判読済みの表）なし。管理者に連絡")
         keys = list(dict.fromkeys(k for k in (_text(x, 1000) for x in keys) if k)) if isinstance(keys, list) else []
         with self._lock:
-            known = {k: self._known[k] for k in keys if k in self._known}
-        if not known:
+            found = {k: self._refs[k] for k in keys if k in self._refs}
+        if not found:
             raise FeedError("この画像はもう一覧になし（最新を取得）")
-        items = {k: Done(image_id=(x.record.id or "").strip(), catalog=versions_text(x.record) or x.catalog.label,
-                         sensor=x.record.sensor or "", image_time=_whole_ms(x.record.acquired))
-                 for k, x in known.items() if (x.record.id or "").strip()}
+        items = {k: Done(image_id=r.id.strip(), catalog=r.catalogs, sensor=r.sensor, image_time=r.acquired)
+                 for k, r in found.items() if r.id.strip()}
         if not items:
             raise FeedError("画像 ID のない画像は判読済みに不可")
         client, user = self.env.client(), self.env.user()
@@ -1229,4 +1303,4 @@ class PlainEnv:
 
 
 __all__ = ["DEFAULT_INTERVAL", "Feed", "FeedEnv", "FeedError", "FeedStore", "INTERVALS", "MAX_IMAGES", "PlainEnv", "conditions_of",
-           "entry_info", "image_key", "interval_of", "org_lines", "picture_type", "record_counts", "review_value", "search_of"]
+           "entry_info", "interval_of", "org_lines", "picture_type", "record_counts", "review_value", "search_of"]

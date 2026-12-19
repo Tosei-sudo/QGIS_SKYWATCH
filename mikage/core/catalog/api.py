@@ -28,7 +28,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .search import (
         catalog_info, CatalogLayerInfo, CatalogRecord, cell_text, Column, list_columns, listed_image, place_text,
-        read_catalog_layer, record_of, records_by_ids, search_catalog, sensor_view_of, sensors_of, sort_records,
+        read_catalog_layer, record_of, records_by_ids, search_catalog, search_query, sensor_view_of, sensors_of, sort_records,
     )
     from .similar import rank_similar, similar_search, SimilarTolerance
     from .thumbnail import (
@@ -44,7 +44,7 @@ __all__ = [
     "contents_lines", "contents_of", "DEFAULT_HEIGHT", "DEFAULT_WIDTH", "find_images", "FolderImages", "footprint_of",
     "is_address", "list_columns", "listed_image", "MODES", "OpenedImage", "OpenedImages",
     "path_mappings_of", "PathError", "PathMapping", "PathRewrite", "patterns_for", "place_text", "rank_similar", "read_catalog_layer", "record_of",
-    "records_by_ids", "resolve_path", "rewrites_of", "saved_areas", "search_catalog", "sensor_view_of",
+    "records_by_ids", "resolve_path", "rewrites_of", "saved_areas", "search_catalog", "search_query", "sensor_view_of",
     "sensors_of", "similar_search", "SimilarTolerance", "sort_records", "thumbnail_address", "time_text",
     "KINDS", "kind_word", "kinds_in", "OPTICAL", "pick_sensors", "SAR", "satellite_kind", "satellites_of_sensor", "SensorPick",
     "sensor_kind", "sensor_list", "sensors_named", "SENSOR_SEPARATOR", "sensor_words_of",

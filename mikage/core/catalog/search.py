@@ -227,6 +227,19 @@ def text_samples(client: EsriClient, catalog: CatalogConfig, layer: CatalogLayer
     return layer.samples
 
 
+def search_query(client: EsriClient, catalog: CatalogConfig, layer: CatalogLayerInfo, search: CatalogSearch,
+                 box: Optional[Any], token: Optional[str]) -> tuple[dict[str, str], Optional[str]]:
+    """
+    A search's query (its WHERE with the text date fields' samples, over
+    `box`: see `spatial_filter`): the parameters every page of it sends, and
+    the field it is ordered by, newest first (None: by object id only).
+    新着画像 gives it to the page, which asks the catalog itself (core/feed.py `plan`).
+    """
+    where = where_of(catalog, layer.types, search, text_samples(client, catalog, layer, search, token))
+    order = catalog.fields.get("acquired") or catalog.fields.get("registered")
+    return {"where": where, **spatial_filter(box), "outFields": "*", "returnGeometry": "true", "outSR": "4326"}, order
+
+
 def search_catalog(client: EsriClient, catalog: CatalogConfig, layer: CatalogLayerInfo, search: CatalogSearch,
                    box: Optional[Any], token: Optional[str], offset: int = 0,
                    cancelled: Optional[Callable[[], bool]] = None) -> CatalogResult:
@@ -240,10 +253,9 @@ def search_catalog(client: EsriClient, catalog: CatalogConfig, layer: CatalogLay
     order or page results are asked for everything (what one answer holds)
     and sorted here; they have no 「続き」.
     """
-    where = where_of(catalog, layer.types, search, text_samples(client, catalog, layer, search, token))
-    spatial = spatial_filter(box)
-    order = catalog.fields.get("acquired") or catalog.fields.get("registered")
-    base = {"where": where, **spatial, "outFields": "*", "returnGeometry": "true", "outSR": "4326"}
+    base, order = search_query(client, catalog, layer, search, box, token)
+    where = base["where"]
+    spatial = {k: base[k] for k in ("geometry", "geometryType", "inSR", "spatialRel") if k in base}
     url = f"{catalog.url}/query"
     try:
         count = client.ask(url, {"where": where, **spatial, "returnCountOnly": "true"}, token).get("count")

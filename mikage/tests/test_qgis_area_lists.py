@@ -25,6 +25,7 @@ from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
+from mikage.tests.feed_page import page_search  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.ui import area_list_dialog  # noqa: E402
 
@@ -414,10 +415,10 @@ def test_the_new_images_page_searches_over_a_list(plugin):
     assert [(x["name"], x["count"]) for x in offered["list"]] == [("横須賀の定点", 6), ("第1班の港", 1), ("自分の確認用", 1)]
     # The shared areas of interest are offered too (用途 関心地域・両方, active), by name.
     assert sorted(x["id"] for x in offered["region"]) == ["NA-000101", "NA-000102", "NA-000103", "NA-000104"]
-    found = web.feed.search({"area": {"kind": "list", "id": FIXED, "name": "横須賀の定点"}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(web.feed, {"area": {"kind": "list", "id": FIXED, "name": "横須賀の定点"}, "acquired": {"kind": "days", "days": 30}})
     assert sorted(i["id"] for i in found["images"]) == ["A", "B", "C"]
     assert found["notes"] == ["管理番号リスト「横須賀の定点」で範囲に入れていない管理番号（停止中: NA-000050、見つからない: NA-999999）"]
     # 横須賀本港 inside 横須賀港 merged into it (no hole): 3 rings with 長浦港 and 久里浜港, drawn on the page.
     assert len(found["area"]["rings"]) == 3
     with pytest.raises(Exception, match="管理番号リスト「消えたリスト」なし"):
-        web.feed.search({"area": {"kind": "list", "id": "gone", "name": "消えたリスト"}})
+        page_search(web.feed, {"area": {"kind": "list", "id": "gone", "name": "消えたリスト"}})

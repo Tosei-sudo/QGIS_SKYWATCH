@@ -18,9 +18,10 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   under one of those maps, or under a source, tile, sprite or glyph address
   that a style read here names. The browser needs no CORS of those servers,
   and the map can be saved as a picture.
-* 新着画像 (2026-12-12): `mikage/feed/…` the screen 「新着画像」's searches,
+* 新着画像 (2026-12-12): `mikage/feed/…` the screen 「新着画像」's queries,
   cards, thumbnails, saved conditions and commands (core/feed.py: MIKAGE
-  searches and opens; the page sends keys of what MIKAGE found, never a path
+  makes each catalog's query and opens; the page reads the catalogs itself,
+  2026-12-19, and sends keys and object ids of what it found, never a path
   or a URL). Its POSTs, like every POST here, only from the page itself (Origin).
 * そのほかの表 (2026-12-19): the settings' `analysisTables` (database views'
   services, core/analysis_tables.py): their layers' information and query
