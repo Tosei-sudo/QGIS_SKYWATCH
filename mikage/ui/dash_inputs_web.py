@@ -64,6 +64,7 @@ REREAD: dict[str, Callable[[Any, str, list], None]] = {
 
     # 追加の部品
     "request_board": _requests,
+    "org_areas": lambda ports, part, ids: ports.org_areas() and ports.org_areas().load(),
 }
 
 
