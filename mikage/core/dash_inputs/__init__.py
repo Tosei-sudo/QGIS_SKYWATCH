@@ -46,6 +46,10 @@ PARTS = (
     "handover",
 
     # 段 2
+    "reference",
+    "events",
+    "approval",
+    "interests",
 
     # 段 3
     "obs_edit",

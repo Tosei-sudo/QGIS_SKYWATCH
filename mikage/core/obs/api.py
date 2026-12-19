@@ -89,7 +89,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .report import report_file_name, ReportSelection
     from .satellites import clean, load_satellite_choices, NO_CHOICES, satellite_in_metadata, SatelliteChoices
     from .scope import merged
-    from .setup import LOCAL_LABEL, store_sets, StoreSet
+    from .setup import LOCAL_LABEL, store_sets, store_vocabulary, StoreSet
     from .similar import ANGLES_ALL, ANGLES_NEAR, Cancelled, find_similar
     from .size_match import candidate_text as size_candidate_text, SizeCandidate
     from .stamps import default_count, entry_of, Layout, MOST, Sample, sample_of, sample_text, StampEntry
@@ -629,7 +629,7 @@ __all__ = [
     "progress_of", "progress_text", "quantity_mark", "quantity_of", "read_kind_of", "read_quantity", "record_import", "record_out", "taxonomy_import", "RecordQuery", "render", "report_file_name",
     "ReportOptions", "ReportSelection", "ring_of", "same_person", "Sample", "sample_of", "sample_text",
     "same_name", "satellite_in_metadata", "SatelliteChoices", "select_records", "settings_for", "side_points", "SourceRow", "spec_text",
-    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GONE", "AWAY", "away_ids", "STATUSES", "store_sets", "StoreSet", "Suggestion", "Taxon",
+    "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GONE", "AWAY", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
     "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
