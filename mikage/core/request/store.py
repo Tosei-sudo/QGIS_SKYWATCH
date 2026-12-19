@@ -53,12 +53,21 @@ DEFAULT_SHOT_FIELDS: dict[str, str] = {
     "requestId": "REQ_ID", "requestIds": "REQ_IDS", "names": "REQ_NAMES", "count": "REQ_COUNT", "file": "OUTPUT_FILE",
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "captured": "CAPTURED", "imageId": "IMAGE_ID",
     "uncounted": "UNCOUNTED_SCENES", "uncountedReason": "UNCOUNTED_REASON",
-    "useStart": "USE_START", "useEnd": "USE_END", "passId": "PASS_ID",
+    "useStart": "USE_START", "useEnd": "USE_END", "passId": "PASS_ID", "team": "REQUEST_GROUP",
 }
 #: The yearly quotas' names (TBL_IMAGING_QUOTA: one row a sensor, or a mode of it; core/request/quota.py).
 DEFAULT_QUOTA_FIELDS: dict[str, str] = {
     "sensor": "SENSOR", "mode": "SENSOR_MODE", "limit": "ANNUAL_LIMIT", "startMonth": "YEAR_START_MONTH",
     "initialUsed": "INITIAL_USED", "countFrom": "COUNT_FROM", "note": "NOTE",
+}
+#: The teams' shares of a quota's year (TBL_QUOTA_SHARE: one row a quota × year × team; core/request/quota.py, 2026-12-19).
+DEFAULT_QUOTA_SHARE_FIELDS: dict[str, str] = {
+    "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "team": "REQUEST_GROUP", "share": "SHARE_SCENES", "note": "NOTE",
+}
+#: The log of the shares set and moved (TBL_QUOTA_SHARE_LOG: one row an action, only added).
+DEFAULT_QUOTA_LOG_FIELDS: dict[str, str] = {
+    "id": "LOG_ID", "sensor": "SENSOR", "mode": "SENSOR_MODE", "yearStart": "YEAR_START", "action": "ACTION", "fromTeam": "FROM_GROUP",
+    "toTeam": "TO_GROUP", "scenes": "SCENES", "shares": "SHARES", "reason": "REASON", "actor": "ACTOR", "at": "ACTED_AT",
 }
 #: The changes of the requests' areas made to follow their areas (TBL_REQUEST_AREA_CHANGE, core/request/area_follow.py;
 #: the row's shape is the request's area before the change).
@@ -110,6 +119,12 @@ class RequestStoreConfig:
     #: The yearly quotas table (年間撮像上限, core/request/quota.py; None: no quota is kept).
     quotas: Optional[str] = None
     quota_fields: dict = field(default_factory=lambda: dict(DEFAULT_QUOTA_FIELDS))
+    #: The teams' shares of the quotas' years (チームの配分, quota.py; None: no shares, the quotas are the teams' together).
+    quota_shares: Optional[str] = None
+    quota_share_fields: dict = field(default_factory=lambda: dict(DEFAULT_QUOTA_SHARE_FIELDS))
+    #: The log of the shares set and moved (配分の記録; None: not kept).
+    quota_log: Optional[str] = None
+    quota_log_fields: dict = field(default_factory=lambda: dict(DEFAULT_QUOTA_LOG_FIELDS))
     #: The log of the requests' areas changed to follow their areas (地域の形に合わせる, area_follow.py; None: not kept,
     #: the changes still made but not undone later).
     area_changes: Optional[str] = None
@@ -163,6 +178,16 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         quotas = None
     if quotas and not shots:
         problems.append(f"{at} の quotas（年間撮像上限）は撮像ごとに数えるので shots（撮像の範囲）も指定")
+    shares = value.get("quotaShares")
+    if shares is not None and (not isinstance(shares, str) or not _FEATURE_LAYER.search(shares.split("?", 1)[0])):
+        problems.append(f"{at} の quotaShares はチームの配分のテーブルの URL（…/FeatureServer/58 など）で指定")
+        shares = None
+    if shares and not quotas:
+        problems.append(f"{at} の quotaShares（チームの配分）は quotas（年間撮像上限）も指定")
+    share_log = value.get("quotaShareLog")
+    if share_log is not None and (not isinstance(share_log, str) or not _FEATURE_LAYER.search(share_log.split("?", 1)[0])):
+        problems.append(f"{at} の quotaShareLog は配分の記録のテーブルの URL（…/FeatureServer/59 など）で指定")
+        share_log = None
     changes = value.get("areaChanges")
     if changes is not None and (not isinstance(changes, str) or not _FEATURE_LAYER.search(changes.split("?", 1)[0])):
         problems.append(f"{at} の areaChanges は依頼の範囲の変更記録のポリゴンレイヤーの URL（…/FeatureServer/34 など）で指定")
@@ -195,6 +220,10 @@ def request_store_of(value: Any, problems: list[str], index: int) -> Optional[Re
         shot_fields=_fields(value.get("shotFields"), DEFAULT_SHOT_FIELDS, f"{at}.shotFields", problems),
         quotas=layer_url(quotas) if quotas else None,
         quota_fields=_fields(value.get("quotaFields"), DEFAULT_QUOTA_FIELDS, f"{at}.quotaFields", problems),
+        quota_shares=layer_url(shares) if shares else None,
+        quota_share_fields=_fields(value.get("quotaShareFields"), DEFAULT_QUOTA_SHARE_FIELDS, f"{at}.quotaShareFields", problems),
+        quota_log=layer_url(share_log) if share_log else None,
+        quota_log_fields=_fields(value.get("quotaShareLogFields"), DEFAULT_QUOTA_LOG_FIELDS, f"{at}.quotaShareLogFields", problems),
         area_changes=layer_url(changes) if changes else None,
         area_change_fields=_fields(value.get("areaChangeFields"), DEFAULT_AREA_CHANGE_FIELDS, f"{at}.areaChangeFields", problems),
         approvals=layer_url(approvals) if approvals else None,
@@ -1323,6 +1352,9 @@ class ShotRow:
     use_start: Optional[float] = None
     use_end: Optional[float] = None
     pass_id: str = ""
+    #: The team of the request whose row it is (the first; まとめ counts to it): whose share of the yearly quota it uses
+    #: (チームの配分, quota.py; 2026-12-19). "" for none, or a shot written before (its request's team in the ledger then).
+    team: str = ""
 
     @property
     def count(self) -> int:
@@ -1341,6 +1373,7 @@ def shot_attributes(row: ShotRow, f: dict) -> dict:
         f["mode"]: row.mode[:250] or None, f["captured"]: row.captured or None, f["imageId"]: row.image_id[:250] or None,
         f["uncounted"]: row.uncounted, f["uncountedReason"]: row.uncounted_reason[:1000] or None,
         f["useStart"]: row.use_start, f["useEnd"]: row.use_end, f["passId"]: row.pass_id[:20] or None,
+        f["team"]: row.team[:255] or None,
     }
 
 
@@ -1371,7 +1404,8 @@ def shot_row_of(a: dict, geometry: Any, f: dict, oid: str) -> ShotRow:
         sensor=_text(a.get(f["sensor"])), mode=_text(a.get(f["mode"])), captured=_choice(a.get(f["captured"]), CAPTURED, "未判定"),
         image_id=_code(a.get(f["imageId"])), uncounted=max(0, int(uncounted)) if uncounted is not None else None,
         uncounted_reason=_text(a.get(f["uncountedReason"])),
-        use_start=_moment(a.get(f["useStart"])), use_end=_moment(a.get(f["useEnd"])), pass_id=_text(a.get(f["passId"]))[:20])
+        use_start=_moment(a.get(f["useStart"])), use_end=_moment(a.get(f["useEnd"])), pass_id=_text(a.get(f["passId"]))[:20],
+        team=_text(a.get(f["team"])))
 
 
 def _shot_layer(client: EsriClient, store: RequestStoreConfig, token: Optional[str]) -> tuple[set, str]:

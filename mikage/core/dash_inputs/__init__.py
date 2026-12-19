@@ -28,8 +28,9 @@ The parts (段 1, this package; 段 2・3 add theirs): 画像の評価 (review.p
 判読済み・分担 (work.py), 観測記録の確認 (check.py), 引き継ぎメモ (handover.py).
 Added later, one at a time as tsudo thinks of them: 撮像依頼の有効・無効
 (request_board.py, a まとめ役's drag board), 撮像依頼の詳細 (request_detail.py), 共有の関心地域
-(org_areas.py: the organisation's areas drawn on the page's map and looked over) and 撮像計画ファイル出力
-(plan_files.py: the day's candidates taken, held back and put in order by dragging, and the files written).
+(org_areas.py: the organisation's areas drawn on the page's map and looked over), 撮像計画ファイル出力
+(plan_files.py: the day's candidates taken, held back and put in order by dragging, and the files written) and
+年間撮像上限 (quota.py: the teams' shares of the yearly quotas, moved by dragging).
 """
 from __future__ import annotations
 
@@ -66,6 +67,7 @@ PARTS = (
     "request_detail",
     "org_areas",
     "plan_files",
+    "quota",
 )
 
 

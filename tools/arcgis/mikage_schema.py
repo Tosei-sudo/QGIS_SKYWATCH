@@ -439,6 +439,8 @@ TABLES = (
         F("USE_START", "使用開始", "DATE", None, "useStart"),
         F("USE_END", "使用終了", "DATE", None, "useEnd"),
         F("PASS_ID", "パス番号", "TEXT", 20, "passId"),
+        # 2026-12-19 に追加（年間撮像上限のチームの配分）: ファイルの行になった依頼のチーム（まとめは先頭の依頼のチーム）。
+        F("REQUEST_GROUP", "チーム", "TEXT", 255, "team"),
     )),
     Table("TBL_IMAGING_QUOTA", "年間撮像上限", None, writable=True, setting="requestStores[].quotas", fields=(
         F("SENSOR", "センサー", "TEXT", 255, "sensor"),
@@ -848,6 +850,29 @@ TABLES = (
         F("DONE_USER", "判読者", "TEXT", 255, "user"),
         F("DONE_AT", "判読済みの日時", "DATE", None, "at"),
     )),
+    # 2026-12-19 に追加（年間撮像上限のチームの配分。統合データ分析のダッシュボードの部品「年間撮像上限」で MIKAGE が書く）。
+    Table("TBL_QUOTA_SHARE", "チームの配分", None, writable=True, setting="requestStores[].quotaShares", fields=(
+        F("SENSOR", "センサー", "TEXT", 255, "sensor"),
+        F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
+        F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
+        F("REQUEST_GROUP", "チーム", "TEXT", 255, "team"),
+        F("SHARE_SCENES", "配分の枚数", "LONG", None, "share"),
+        F("NOTE", "メモ", "TEXT", 1000, "note"),
+    )),
+    Table("TBL_QUOTA_SHARE_LOG", "配分の記録", None, writable=True, setting="requestStores[].quotaShareLog", fields=(
+        F("LOG_ID", "記録ID", "TEXT", 64, "id"),
+        F("SENSOR", "センサー", "TEXT", 255, "sensor"),
+        F("SENSOR_MODE", "センサーモード", "TEXT", 255, "mode"),
+        F("YEAR_START", "年の始まりの日", "TEXT", 16, "yearStart"),
+        F("ACTION", "操作", "TEXT", 16, "action"),
+        F("FROM_GROUP", "移したチーム", "TEXT", 255, "fromTeam"),
+        F("TO_GROUP", "移した先のチーム", "TEXT", 255, "toTeam"),
+        F("SCENES", "枚数", "LONG", None, "scenes"),
+        F("SHARES", "設定した配分", "TEXT", 4000, "shares"),
+        F("REASON", "理由", "TEXT", 1000, "reason"),
+        F("ACTOR", "操作した人", "TEXT", 255, "actor"),
+        F("ACTED_AT", "操作日時", "DATE", None, "at"),
+    )),
 )
 
 #: 属性インデックス（テーブル → 属性）。ID で引く・紐付ける属性と、日時の範囲で引く属性（2026-11-18: 200 人規模の点検で
@@ -887,6 +912,8 @@ INDEXES = {
     "TBL_IMAGE_JOIN_RULE": ("RULE_NAME",),
     "TBL_DASHBOARD": ("DASHBOARD_ID", "OWNER_USER"),
     "TBL_IMAGE_DONE": ("IMAGE_ID", "DONE_USER", "DONE_AT"),
+    "TBL_QUOTA_SHARE": ("YEAR_START",),
+    "TBL_QUOTA_SHARE_LOG": ("YEAR_START",),
     "TBL_AREA_CATEGORY": ("CATEGORY_ID",),
     "TBL_REQUEST_AREA_CHANGE": ("REQ_ID", "NAMED_AREA_ID"),
     "TBL_REQUEST_APPROVAL": ("REQ_ID", "ACTED_AT"),
@@ -964,6 +991,10 @@ def plugin_config(urls: dict) -> dict:
             store["shots"] = urls["TBL_REQUEST_SHOT"]
         if has("TBL_IMAGING_QUOTA"):
             store["quotas"] = urls["TBL_IMAGING_QUOTA"]
+        if has("TBL_QUOTA_SHARE"):
+            store["quotaShares"] = urls["TBL_QUOTA_SHARE"]
+        if has("TBL_QUOTA_SHARE_LOG"):
+            store["quotaShareLog"] = urls["TBL_QUOTA_SHARE_LOG"]
         if has("TBL_REQUEST_AREA_CHANGE"):
             store["areaChanges"] = urls["TBL_REQUEST_AREA_CHANGE"]
         if has("TBL_REQUEST_APPROVAL"):

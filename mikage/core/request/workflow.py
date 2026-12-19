@@ -223,7 +223,9 @@ def shots_of(plan: DayPlan, run: float, files: dict, run_id: str, system: Option
     A request fitted without the orbits has one too (tsudo: 「個の画像に関して
     管理する情報はショットのほうがいい」): its area, no pass. Each names the
     sensor and mode it is taken with, what its scenes count against
-    (年間撮像上限), and starts 未判定. With the orbits, when it uses its
+    (年間撮像上限), the team of the request whose row it is (whose share of
+    the quota it uses, チームの配分: まとめ counts to that request's team), and
+    starts 未判定. With the orbits, when it uses its
     satellite (軌道の使用時間: from its shots' start less the system's setup
     seconds to their end) and its pass's number.
     """
@@ -237,6 +239,7 @@ def shots_of(plan: DayPlan, run: float, files: dict, run_id: str, system: Option
             coverage=c.gain if c.part else c.coverage,
             request_id=c.request.id, request_ids=[m.request.id for m in members], names=[m.request.name or m.request.id for m in members],
             file=file_of(files, c.system.system, c.key) or "", sensor=(sat.sensor or "") if sat else "", mode=(sat.mode or "") if sat else "",
+            team=c.request.group or "",
             rings=[s.area_ring() for s in c.shots] if c.shots else [[list(p[:2]) for p in r] for r in c.request.rings])
         if c.shots:
             first = c.shots[0]

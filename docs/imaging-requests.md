@@ -944,6 +944,18 @@ tsudo「センサー、モードごとに、年間撮像枚数の上限がある
 
 実装: `core/request/quota.py`（`Quota`・`Window`・`usage_of`・`QuotaData`・`read_quota_data`・`QuotaBook`）、`core/request/store.py`（`DEFAULT_QUOTA_FIELDS`・`ShotRow` の `sensor`・`mode`・`captured`・`image_id`・`uncounted`・`sync_shots`・`update_shots`・`followed_where`）、`core/request/daily.py`（`allocate` の `quotas`、`QUOTA`）、`core/request/workflow.py`（`shots_of`）、`core/request/follow.py`（`save_shots`）、`core/request/simulate.py`、`ui/quota_dialog.py`・`ui/plan_file_dock.py`・`ui/limit_sim_dialog.py`、`tools/satellite_editor.html`（上限の行の編集）。テスト: `tests/test_request_quota.py`。
 
+### 27.1 チームの配分（2026-12-19 追加）
+
+tsudo（統合データ分析の入力の部品の案 7「年間上限の調整: チームごとの残りを見ながら配分を移す」に「3と7いいかも」、確認カード「この方針で作る」= 日次の計算でもチームの配分を守る）。
+
+- **配分の表** `TBL_QUOTA_SHARE`（`requestStores[].quotaShares`、`quotaShareFields`）: 1 行 = 上限（センサー・モード）の 1 年（`YEAR_START` = その年の始まりの日）のあるチームの枚数（`SHARE_SCENES`）。同じチームの行が 2 つ以上なら先の行を使う（設定の問題に出す）。**配分の記録** `TBL_QUOTA_SHARE_LOG`（`quotaShareLog`）: 設定・移すごとに 1 行（誰が・いつ・どこからどこへ何枚・理由）。どちらも [テーブル定義](admin/esri-tables.md)。表がなければ今までどおり（センサー・モードの上限だけ）。
+- **どのチームに数えるか**: 撮像（`TBL_REQUEST_SHOT`）の `REQUEST_GROUP`（書き出しのとき、撮像の先頭の依頼のチーム。まとめの撮像は先頭の依頼のチームに数える）。`REQUEST_GROUP` のない前からの撮像は台帳の依頼のチーム（読めなければ未配分）。
+- **配分のプール**: 配分のあるチームは自分の配分から使う。配分のないチームは、親チーム（`PARENT_GROUP`）をたどって最初に配分のあるチームの配分から、なければ **未配分** から。未配分 = 上限 − 当初の消費枚数 − 配分の合計（当初の消費枚数はどのプールにも入れない）。プールの残り = 配分 − 撮像済み − 見込み。プールの残りの合計 = 上限の残り。
+- **計算（§24）**: 撮像のモードの上限の残りに加えて、その撮像のチームのプールの残り（その日に詰めた分を引いていく）を超える配置は試さない。どれもなければ見送りの理由「年間上限（チームの配分の残りなし）」。手で採用した依頼は超えても出し、「年間上限を超える（… 第1班の配分 残り 0 枚・手動で採用）」と警告。一覧の下の上限の行に「チームの配分の残り: 第1班 0・未配分 1」。上限シミュレーションも同じ（日をまたいでプールの残りを引いていく）。
+- **移す・設定**: 統合データ分析の入力の部品「年間撮像上限」（`core/dash_inputs/quota.py`、窓口 `mikage/input/quota/list`・`move`・`set`）。移せるのは移す元の残りまで（未配分からも、配分のないチームへも = 配分を作る）。設定は配分の合計が上限 − 当初の消費枚数まで（空はそのチームの配分をなくす）。どちらも表を読み直してから決め、配分の表と配分の記録に書く。去年の配分は変えない。機能の決まりは「年間撮像上限…」（撮像計画の担当）。
+
+実装: `core/request/shares.py`（`TeamShare`・`load_shares`・`save_shares`・`ShareLog`・`add_log`・`load_log`）、`core/request/quota.py`（`TeamUse`・`pool_team`・`Usage.pool_of`・`QuotaBook.over`/`take` の `team`・`hand_out`・`plan_move`・`plan_set`・`TEAM_QUOTA`）、`core/request/daily.py`（`team_of`）、`core/request/workflow.py`（`shots_of` の `team`）。テスト `mikage/tests/test_request_quota_shares.py`・`test_dash_inputs_quota.py`。
+
 ## 28. 画像とショットの手動関連付け（2026-11-11 追加）
 
 tsudo「手の照合は、今の方法に加えて、この画像カタログのレコードがこのショットという本当の手動関連付け画面がほしい」。それまでの手の照合（§16 の「撮像済みに変更」）は依頼の行を選んで画像 ID を打ち込むだけで、どの画像がどの撮像に当たるかを画像カタログと地図で見比べられなかった。

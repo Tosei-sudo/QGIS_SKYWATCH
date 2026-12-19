@@ -100,6 +100,11 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         sort_by_next, span_of, taken_text, tally_text,
     )
     from .quota import MISSED, NO_ROWS, PACE_AHEAD, PENDING, REJECTED as QUOTA_REJECTED, UNCOUNTED_REASONS, USED, Usage
+    from .quota import plan_move as plan_share_move, plan_set as plan_share_set, TEAM_QUOTA, TeamUse
+    from .shares import (
+        add_log as add_share_log, load_log as load_share_log, MOVE as SHARE_MOVE, save_shares, SET as SHARE_SET, ShareError, ShareLog,
+        shares_text, team_key, UNSHARED_WORD,
+    )
     from .practice_answer import answer_bytes, handed_out
     from .result_file import ADOPTED, REJECTED as RESULT_REJECTED, ResultColumn, ResultFile, WAITING, read_answers
 
@@ -131,7 +136,8 @@ __all__ = [
     "occurrence_text", "offered", "old_tle_text", "ORBIT_DIRS", "orbiting", "order_changes", "overlapping", "own_choices",
     "PACE_AHEAD", "pace_text", "part_text", "pass_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
     "PLAIN_STATUSES", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "PLANNED", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
-    "QUOTA_REJECTED", "QuotaData", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
+    "QUOTA_REJECTED", "QuotaData", "add_share_log", "load_share_log", "plan_share_move", "plan_share_set", "save_shares", "SHARE_MOVE",
+    "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",
     "remembered", "rename_parents", "render", "reset_plan", "Repeat", "repeat_of", "repeat_text", "replaced_where", "REQUEST",
     "REQUEST_KINDS", "request_of_row", "REQUEST_ACTIVE", "REQUEST_PENDING", "REQUEST_REJECTED", "REQUEST_RETURNED", "REQUEST_STOPPED", "RequestChange",

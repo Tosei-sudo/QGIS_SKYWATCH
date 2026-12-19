@@ -101,6 +101,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | [`TBL_IMAGE_JOIN_RULE`](#tbl_image_join_rule結合ルール) | なし | 書き込み | 分割されたシーンを自動で結合画像にまとめるルール（2026-12-09 に追加） | `imageJoinRules` |
 | [`TBL_DASHBOARD`](#tbl_dashboardダッシュボード) | なし | 書き込み | 統合データ分析のダッシュボード: パネルの並びと問い・見せ方（2026-12-17 に追加） | `dashboards` |
 | [`TBL_IMAGE_DONE`](#tbl_image_done判読済み) | なし | 書き込み | 新着画像で自分が判読を終えた画像（1 人 1 画像 1 行。2026-12-18 に追加） | `imageDone` |
+| [`TBL_QUOTA_SHARE`](#tbl_quota_shareチームの配分) | なし | 書き込み（統合データ分析のダッシュボードの部品「年間撮像上限」で MIKAGE が書く。撮像計画の担当） | 年間撮像上限の年ごとのチームの配分（上限 × 年 × チームで 1 行。2026-12-19 に追加） | `requestStores[].quotaShares` |
+| [`TBL_QUOTA_SHARE_LOG`](#tbl_quota_share_log配分の記録) | なし | 書き込み（行を足すだけ） | チームの配分を設定した・移した記録（2026-12-19 に追加） | `requestStores[].quotaShareLog` |
 
 使う機能のテーブルだけあればよい（例えば観測記録だけなら `TBL_OBSERVATION`）。「読み」のテーブルはほかのシステムが作るものでもよく、属性名が違えば `fields` で合わせる。表の「必須」は、その属性がないとプラグインがそのテーブルを使わない（理由を出す）もの。ほかの属性は、なければその値を読み書きしない。
 
@@ -215,6 +217,8 @@ ArcGIS Enterprise のダッシュボード（撮像計画・観測結果・地�
 | `TBL_IMAGE_DONE` | `IMAGE_ID` | 新着画像のカードの判読済み（更新のたび） |
 | `TBL_IMAGE_DONE` | `DONE_USER` | 自分の判読済み・判読の履歴 |
 | `TBL_IMAGE_DONE` | `DONE_AT` | 判読の履歴（期間）・日ごとの件数（統合データ分析） |
+| `TBL_QUOTA_SHARE` | `YEAR_START` | 年のチームの配分（撮像計画の計算・年間撮像上限の部品を開くたび） |
+| `TBL_QUOTA_SHARE_LOG` | `YEAR_START` | 年の配分の記録（年間撮像上限の部品） |
 
 ほかに:
 
@@ -737,6 +741,7 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `USE_START` | 使用開始 | `Date` | 衛星を使い始める時刻（撮像の始まり − システムの準備秒 `useTime.setupSeconds`。軌道を使わずに詰めた行は空）。[軌道の使用時間の上限](../imaging-requests.md) | `useStart` |
 | `USE_END` | 使用終了 | `Date` | 衛星を使い終わる時刻（撮像の終わり） | `useEnd` |
 | `PASS_ID` | パス番号 | `String(20)` | 撮像のパス（半周）の番号: TLE の周回番号から数えた周回番号と向き（`45123昇`・`45123降`） | `passId` |
+| `REQUEST_GROUP` | チーム | `String(255)` | ファイルの行になった依頼のチーム（まとめた撮像は先頭の依頼のチーム）。年間撮像上限の[チームの配分](#tbl_quota_shareチームの配分)の数え先（2026-12-19 に追加。空の前からの撮像は台帳のその依頼のチームで数える。ない表でも動く） | `team` |
 
 ### `TBL_IMAGING_QUOTA`（年間撮像上限）
 
@@ -756,6 +761,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `INITIAL_USED` | 当初の消費枚数 | `Integer` | `COUNT_FROM` より前にその年に使った枚数（プラグインで数え始める前の分） | `initialUsed` |
 | `COUNT_FROM` | 数え始める日 | `Date` | 撮像の範囲で数え始める日（日本時間）。`INITIAL_USED` を書くときは必須 | `countFrom` |
 | `NOTE` | メモ | `String(1000)` | 契約の番号など | `note` |
+
+上限の年をチームに分けるときは [`TBL_QUOTA_SHARE`](#tbl_quota_shareチームの配分)（チームの配分）。
 
 ### `TBL_INTEREST_POINT`（関心地点）
 
@@ -1342,6 +1349,43 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
 | `DONE_USER` | 判読者 | `String(255)` | 押した人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ）。**必須** | `user` |
 | `DONE_AT` | 判読済みの日時 | `Date` | 押した日時。**必須** | `at` |
 
+### `TBL_QUOTA_SHARE`（チームの配分）
+
+[年間撮像上限](#tbl_imaging_quota年間撮像上限)の 1 年をチームに分けた枚数（2026-12-19 に追加。tsudo「年間上限の調整: チームごとの残りを見ながら配分を移す」）。上限 × 年 × チームで 1 行。書くのは MIKAGE だけで、統合データ分析のダッシュボードの部品「年間撮像上限」（[docs/features/analysis.md](../features/analysis.md)）で設定・移す（担当は撮像計画の担当。ページは MIKAGE に頼む）。行のない年はチームに分けない（上限はチーム全体で、これまでどおり）。`requestStores[].quotaShares`（属性名が違えば `requestStores[].quotaShareFields`）。`requestStores[].quotas` も要る。
+
+- **チームの使用** = その年の撮像（[`TBL_REQUEST_SHOT`](#tbl_request_shot撮像の範囲)）のうち、そのチームの撮像の撮像済み（数えない枚数を除く）と見込み。撮像のチームは `REQUEST_GROUP`（まとめた撮像は先頭の依頼のチーム）。配分のないチームの撮像は、配分のある上のチーム（[`TBL_REQUEST_GROUP`](#tbl_request_groupチーム) の `PARENT_GROUP` をたどる）、なければ未配分で数える
+- **未配分** = 上限 − 当初の消費枚数 − 配分の合計。チームのない依頼・配分のないチームが使う。チームの残りの合計 ＋ 未配分の残り ＝ 上限の残り
+- 撮像計画の計算は、上限の残りに加えて、チーム（の配分か未配分）の残りを超えて採用しない（理由「年間上限（チームの配分の残りなし）」）。手で採用したものは超えても出す（注意つき）
+- 配分の合計は「上限 − 当初の消費枚数」まで。移せるのは、移すチーム（か未配分）の残り（見込みを引いたもの）まで
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `SENSOR` | センサー | `String(255)` | 上限の `SENSOR`（大文字・小文字・記号は区別しない）。**必須** | `sensor` |
+| `SENSOR_MODE` | センサーモード | `String(255)` | 上限の `SENSOR_MODE`（空は全モードの上限） | `mode` |
+| `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`）。**必須** | `yearStart` |
+| `REQUEST_GROUP` | チーム | `String(255)` | チーム名（`TBL_REQUEST_GROUP` の `GROUP_NAME`）。**必須** | `team` |
+| `SHARE_SCENES` | 配分の枚数 | `Integer` | その年のチームの枚数（0 はそのチームは撮れない。行がなければ上のチームの配分か未配分から） | `share` |
+| `NOTE` | メモ | `String(1000)` | メモ | `note` |
+
+### `TBL_QUOTA_SHARE_LOG`（配分の記録）
+
+チームの配分を設定した・移した記録（2026-12-19 に追加）。1 回の操作で 1 行、足すだけ。部品「年間撮像上限」の下の「配分の記録」に出す。なくても配分は使える（記録が残らない）。`requestStores[].quotaShareLog`（`requestStores[].quotaShareLogFields`）。
+
+| 属性名 | エイリアス | 型 | 中身 | 役割 |
+| --- | --- | --- | --- | --- |
+| `LOG_ID` | 記録ID | `String(64)` | 記録の ID（UUID） | `id` |
+| `SENSOR` | センサー | `String(255)` | 上限の `SENSOR` | `sensor` |
+| `SENSOR_MODE` | センサーモード | `String(255)` | 上限の `SENSOR_MODE` | `mode` |
+| `YEAR_START` | 年の始まりの日 | `String(16)` | 上限の年の最初の日（`2026-04-01`） | `yearStart` |
+| `ACTION` | 操作 | `String(16)` | `設定`（年の配分をまとめて設定）・`移す`（あるチームの残りを別のチームへ）。**必須** | `action` |
+| `FROM_GROUP` | 移したチーム | `String(255)` | 移したチーム（空は未配分から） | `fromTeam` |
+| `TO_GROUP` | 移した先のチーム | `String(255)` | 移した先のチーム（空は未配分へ） | `toTeam` |
+| `SCENES` | 枚数 | `Integer` | 移した枚数 | `scenes` |
+| `SHARES` | 設定した配分 | `String(4000)` | 設定したあとのチームの配分（`第1班 130・第2班 170・第3班 60`） | `shares` |
+| `REASON` | 理由 | `String(1000)` | 理由 | `reason` |
+| `ACTOR` | 操作した人 | `String(255)` | 操作した人のユーザー名（[`editTracking`](operations.md#作成者更新者の記録edittracking) と同じ） | `actor` |
+| `ACTED_AT` | 操作日時 | `Date` | 操作した日時 | `at` |
+
 ### 上の表の名前で作ったときの設定
 
 既定の属性名のある項目（撮像計画・撮像依頼・観測記録・通報・分担・画像の評価・引き継ぎ・イベント・参考情報・関心地域・地点・担当・主たるチーム・結合ルール・衛星の障害情報・備考の単語集・判読の練習・画像の幾何補正・機能の使われ方・建物台帳・見通し・組織台帳・管理番号リスト・ダッシュボード・判読済み）は URL だけ書けばよい。既定のない項目は `fields` に属性名を書く。URL はサービスに合わせる。
@@ -1376,6 +1420,8 @@ AI の列（`SOURCE` から `AI_DETECTED_AT`、観測記録は `AI_CONTINUATION`
       "groups": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/21",                     // TBL_REQUEST_GROUP
       "shots": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/22",                      // TBL_REQUEST_SHOT
       "quotas": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/23",                     // TBL_IMAGING_QUOTA
+      "quotaShares": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/58",                // TBL_QUOTA_SHARE
+      "quotaShareLog": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/59",              // TBL_QUOTA_SHARE_LOG
       "areaChanges": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/34",                // TBL_REQUEST_AREA_CHANGE
       "approvals": "https://gis.example/arcgis/rest/services/MIKAGE/FeatureServer/52" }                 // TBL_REQUEST_APPROVAL
   ],
