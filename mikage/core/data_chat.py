@@ -737,6 +737,52 @@ def expand_place(sql: str, schema: Schema) -> str:
     return analysis_plan._text(out)
 
 
+def with_conditions(sql: str, schema: Schema) -> str:
+    """
+    `sql` with the tables' read conditions (schema.conditions: the records
+    deleted left out) in the WHERE of each SELECT that reads them, the
+    condition's columns named with the table's alias: for an engine that
+    reads the tables without them (the dashboard's page, core/dashboard_words.py).
+    A plain SELECT stays one (its conditions still go to the server).
+    """
+    if not schema.conditions:
+        return sql
+    toks = analysis_plan.tokens(sql)
+    if not toks:
+        return sql
+    conditions = {fold(n): analysis_plan.tokens(c) or [] for n, c in schema.conditions.items()}
+    selects, _owner = _selects(toks)
+    inserts: dict[int, list[tuple[str, str]]] = {}
+    for s in selects:
+        added: list[tuple[str, str]] = []
+        for name, alias in s.sources:
+            cond = conditions.get(fold(name))
+            if not cond:
+                continue
+            qualified: list[tuple[str, str]] = []
+            for k, v in cond:
+                if k in ("word", "qid"):
+                    qualified += [("word", _q(alias)), ("punct", ".")]
+                qualified.append((k, v))
+            added += ([("kw", "AND")] if added else []) + [("punct", "(")] + qualified + [("punct", ")")]
+        if not added:
+            continue
+        if s.where_start is not None:
+            inserts.setdefault(s.where_start + 1, []).extend(added + [("kw", "AND"), ("punct", "(")])
+            inserts.setdefault(s.where_end, []).insert(0, ("punct", ")"))
+        else:
+            at = s.from_end if s.from_end is not None else len(toks)
+            inserts.setdefault(at, []).extend([("kw", "WHERE"), *added])
+    if not inserts:
+        return sql
+    out: list[tuple[str, str]] = []
+    for i, t in enumerate(toks):
+        out.extend(inserts.get(i, []))
+        out.append(t)
+    out.extend(inserts.get(len(toks), []))
+    return analysis_plan._text(out)
+
+
 def _q(name: str) -> str:
     return name if re.fullmatch(r"[^\W\d]\w*", name) else '"' + name.replace('"', '""') + '"'
 

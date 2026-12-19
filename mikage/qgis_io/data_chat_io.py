@@ -108,6 +108,11 @@ class DataChat(QObject):
     def busy(self) -> bool:
         return self._busy
 
+    @property
+    def values(self) -> dict:
+        """The values of the tables named to the model (read with the tables: read_tables)."""
+        return self._values
+
     def task(self):
         s = self.assistant.settings
         return s.task(dc.TASK) if s is not None else None
