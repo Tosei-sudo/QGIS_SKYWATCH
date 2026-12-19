@@ -19,7 +19,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QSignalSpy, QTest  # noqa: E402
 
 from mikage.core.esri import EsriClient  # noqa: E402
-from mikage.core.image_reviews import BAD, GOOD, PART, WHOLE, ImageReview  # noqa: E402
+from mikage.core.image_reviews import BAD, COLORS, GOOD, PART, WHOLE, ImageReview  # noqa: E402
 from mikage.qgis_io import settings  # noqa: E402
 from mikage.qgis_io.geometry import rings_geometry  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
@@ -283,6 +283,9 @@ def test_first_rating_is_confirmed_before_the_same_button_clears_it(plugin, monk
     saved_name = "" if area == WHOLE else area
     buttons = dialog.table.cellWidget(row, 1)
     assert buttons.drafted
+    # Only the suggested button in italics (the other two upright), its dotted border in its colour.
+    assert [b.font().italic() for b in buttons.buttons.values()] == [v == value for v in buttons.buttons]
+    assert f"dotted {COLORS[value]}" in theme.written(buttons.buttons[value])
     _choose(dialog, row, 1, value)  # Confirm the suggested 不可/一部, rather than losing its row.
     assert dialog.rating_of(row) == value and dialog.visible_of(row) == visible
     assert not buttons.drafted and not buttons.buttons[value].font().italic()

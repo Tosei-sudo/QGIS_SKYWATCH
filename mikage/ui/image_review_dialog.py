@@ -17,7 +17,7 @@ the window shows on opening): 可 → 100%, 不可 → 0%, 一部 → —; 100% 
 
 A row not rated yet takes a first rating from the 不可範囲 drawn on the
 image (half or more of it covered → 不可, some → 一部; their reasons; the
-share not covered as its 可視率), marked by a dotted border and the button's tip until confirmed or saved. Saving writes the rows rated and deletes those
+share not covered as its 可視率), marked by a dotted border in its colour, italics and the button's tip until confirmed or saved. Saving writes the rows rated and deletes those
 put back to empty.
 """
 from __future__ import annotations
@@ -85,7 +85,7 @@ class _RatingButtons(QWidget):
                        " border-left-color: palette(shadow); border-bottom-color: palette(light);"
                        " border-right-color: palette(light); }"
                        " QToolButton:focus { border-bottom-color: palette(highlight); }"
-                       ' QToolButton[imageReviewDraft="true"]:checked { border: 2px dotted palette(dark); }'
+                       f' QToolButton[imageReviewDraft="true"]:checked {{ border: 2px dotted {colour}; }}'
                        " QToolButton:disabled { color: palette(mid); }")
             button.clicked.connect(lambda _on=False, v=value: self._choose(v))
             layout.addWidget(button)
@@ -122,7 +122,7 @@ class _RatingButtons(QWidget):
             button.setProperty("imageReviewDraft", draft)
             button.setToolTip(self.tr(value) + (self.tr("（不可範囲からの案）") if draft else ""))
             font = QFont(self.font())
-            font.setItalic(self.drafted)
+            font.setItalic(draft)  # only the suggested one (the other two stay upright)
             button.setFont(font)
             button.style().unpolish(button)
             button.style().polish(button)
@@ -162,7 +162,7 @@ class ImageReviewDialog(QDialog):
         head = plain_label(QLabel(f"{when}  {image.name or image.id}"))
         theme.tint(head, "font-weight: bold;")
         layout.addWidget(head)
-        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを付ける（付けた行だけ保存。空に戻すとその行を消す）")))
+        hint = plain_label(QLabel(self.tr("地名ごとに、判読に使用できるかを評価する（評価した行だけ保存。未選択に戻すとその行を消す）")))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         top = QHBoxLayout()
