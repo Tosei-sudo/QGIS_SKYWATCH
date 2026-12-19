@@ -1927,10 +1927,11 @@ class ObservationBook(ReviewFlowPart):
 
     def update_many(self, record_ids: Sequence[str], kind: Optional[str] = None, activity: Optional[str] = None,
                     confidence: Optional[str] = None, quantity: Optional[int] = None,
-                    parts: Optional[Mapping[str, str]] = None) -> "BulkOutcome":
+                    parts: Optional[Mapping[str, str]] = None, note: Optional[str] = None) -> "BulkOutcome":
         """
         Sets the kind, the activity, the 確度, the 数量 (1: one thing each) or the states of some 可動部 ({part id: state},
-        '' 記録なし) of several records at once (一括編集), in one save. A 消失 record keeps no activity, and no 数量 (or a
+        '' 記録なし) of several records at once (一括編集), in one save; `note` (備考: the 手元用ダッシュボード's
+        「観測記録の直し」, 2026-12-19) replaces each record's. A 消失 record keeps no activity, and no 数量 (or a
         不可 one); 消失・不可 records and those of several things keep no parts, nor do records whose class has none of
         them. The store's checks hold: records someone else changed since they were read are not overwritten; those that
         went through are kept here, and the rest told.
@@ -1956,6 +1957,8 @@ class ObservationBook(ReviewFlowPart):
                 outcome.absent += 1
             if confidence is not None and confidence.strip() != o.confidence:
                 values["confidence"] = confidence.strip()
+            if note is not None and note.strip() != (o.note or ""):
+                values["note"] = note.strip()
             if quantity is not None and o.present and not o.unseen and kept_quantity(quantity) != kept_quantity(o.quantity):
                 values["quantity"] = kept_quantity(quantity)
                 if (kept_quantity(quantity) or 1) >= 2 and o.parts:

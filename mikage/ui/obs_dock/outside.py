@@ -138,7 +138,7 @@ class OutsidePart:
     def written_outside(self, part: str, image_ids: Sequence[str]) -> None:
         """
         ダッシュボードの入力（統合データ分析）が書いた（part: review 画像の評価・work 判読済みと分担・check 記録の確認…）:
-        その画像の分担・評価、開いている「記録の確認」を読み直す。
+        その画像の分担・評価、開いている「記録の確認」を読み直す。alert 通報（ids は記録）: 通報済みの印。
         """
         ids = [i for i in image_ids if i]
         if part == "review":
@@ -153,6 +153,9 @@ class OutsidePart:
             if dialog is not None and dialog.isVisible():
                 dialog.reload()
             self.render()
+        elif part == "alert":
+            # 通報 (ids: the records reported): shown 通報済み, as after 「通報文の作成…」.
+            self.mark_reported(set(ids))
 
     def _ring_pixels(self, ring: Sequence[Sequence[float]]) -> QPolygonF:
         return QPolygonF([self.overlay.to_pixel(p[0], p[1]) for p in ring])
