@@ -30,12 +30,16 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   but a move to this server's page on that dashboard, and only to the
   browser's own navigation (Sec-Fetch-Dest document): never to another page's
   fetch, image or frame. Its Host may be `localhost` too.
+* 言葉で作る (2026-12-19): `mikage/words` has 「ミカゲと話す」's model write a
+  dashboard panel's SQL from words (core/dashboard_words.py); the page runs it.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
-  (JSON: name, config, problem, timeZone); `/<token>/mikage/esri` POST JSON
+  (JSON: name, config, problem, timeZone, words: whether 言葉で作る is
+  offered); `/<token>/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
   `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
   `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
+  `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
@@ -76,6 +80,8 @@ MAX_LEARNED = 500
 FEED = "/mikage/feed"
 #: ダッシュボード's addresses (core/dashboards.py).
 DASHBOARDS = "/mikage/dashboards"
+#: ダッシュボードの「言葉で作る」's address (core/dashboard_words.py).
+WORDS = "/mikage/words"
 #: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
 SHARE = re.compile(r"^/dashboard/([A-Za-z0-9_-]{1,64})/?$")
 
@@ -256,13 +262,15 @@ class AnalysisServer:
     redirected only to the addresses `allowed` lets in (raises otherwise);
     none: background maps are not passed. `feed`: 新着画像's addresses
     (core/feed.Feed), none without. `dashboards`: ダッシュボード's
-    (core/dashboards.Dashboards), none without.
+    (core/dashboards.Dashboards), none without. `words(body)`: 言葉で作る's
+    answer (core/dashboard_words.py; raises with the reason), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
-                 fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None):
+                 fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
+                 words: Optional[Callable[[Any], dict]] = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
-        self.dashboards = dashboards
+        self.dashboards, self.words = dashboards, words
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -436,6 +444,17 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(500, error_value(error))
         self._json(status, value)
 
+    def _words(self, body: Any) -> None:
+        """言葉で作る (core/dashboard_words.py): the SQL written, or why not ({error}); the model may take a while."""
+        words = self.server.owner.words
+        if words is None:
+            return self._fail(404, "この MIKAGE は言葉でパネルを作らない（生成 AI の「ミカゲと話す」の設定なし）")
+        try:
+            value = words(body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            value = error_value(error)
+        self._json(200, value)
+
     def _feed(self, method: str, path: str, body: Any) -> None:
         """新着画像's address (core/feed.Feed.handle): its JSON, or a thumbnail's bytes."""
         feed = self.server.owner.feed
@@ -493,7 +512,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使用不可")
-        if where != "/mikage/esri" and not where.startswith((FEED + "/", DASHBOARDS + "/")):
+        if where not in ("/mikage/esri", WORDS) and not where.startswith((FEED + "/", DASHBOARDS + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -501,11 +520,13 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where.startswith((FEED + "/", DASHBOARDS + "/")):
+        if where == WORDS or where.startswith((FEED + "/", DASHBOARDS + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 return self._fail(400, "要求は読み込み不可（JSON で送る）")
+            if where == WORDS:
+                return self._words(body)
             if where.startswith(DASHBOARDS + "/"):
                 return self._dashboards("POST", where[len(DASHBOARDS):], body)
             return self._feed("POST", where[len(FEED):], body)
@@ -572,6 +593,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--feed-store", default="", help="新着画像の保存した条件を置く SQLite（既定: 一時フォルダ）")
     parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
+    parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
 
@@ -581,7 +603,8 @@ def main(argv: Optional[list] = None) -> None:
 
     def settings() -> dict:
         with open(args.config, encoding="utf-8-sig") as f:
-            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": "", "timeZone": args.time_zone}
+            return {"name": os.path.basename(args.config), "config": load_jsonc(f.read()), "problem": "", "timeZone": args.time_zone,
+                    "words": bool(args.words)}
 
     from tempfile import gettempdir
 
@@ -592,7 +615,13 @@ def main(argv: Optional[list] = None) -> None:
     # 新着画像's thumbnails (a URL each, no sign-in here) follow redirects as MIKAGE's own thumbnails do; the check of #545 is the background maps'.
     feed = Feed(PlainEnv(settings, _ask_directly, lambda url: _fetch_directly(url, lambda _target: True)), store)
     dashboards = Dashboards(PlainDashboardEnv(settings, _ask_directly))
-    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed, dashboards)
+    words = None
+    if args.words:
+        from .dashboard_words import canned
+
+        with open(args.words, encoding="utf-8-sig") as f:
+            words = canned(json.load(f))
+    server = AnalysisServer(page, settings, _ask_directly, args.port, _fetch_directly, feed, dashboards, words)
     print(server.url, flush=True)
     try:
         while True:
