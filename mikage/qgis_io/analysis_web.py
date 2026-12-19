@@ -10,7 +10,8 @@ file's `analysisPort` (47632 when not set: the same on every PC, so the links
 work on each one); another free port when that one is taken. The page's
 background maps are read through MIKAGE too (QGIS's network: its proxy and the
 portal sign-in). Dashboards are read and written by MIKAGE
-(core/dashboards.py), with this PC's sign-in.
+(core/dashboards.py), with this PC's sign-in. A dashboard's panel asked in
+words (言葉で作る) is written by 「ミカゲと話す」's model (dashboard_words_io.py).
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from ..core.analysis_server import AnalysisServer
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
 from . import network
+from .dashboard_words_io import DashboardWords
 from .settings import _without_tokens, auth_for, cached_config
 
 #: The page (scripts/import_mikage_analysis.py copies it from a build of mikage-analysis).
@@ -97,6 +99,7 @@ class AnalysisWeb:
         self.feed = feed
         self.server: Optional[AnalysisServer] = None
         self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map))
+        self.words = DashboardWords(context)
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -108,7 +111,9 @@ class AnalysisWeb:
     def _page_settings(self) -> dict:
         # (A thread of the server's.) The person's 時刻の表示 too (日本時間・UTC, core/time_display.py): the page shows
         # and reads its times in it (as it opens); whether QGIS's map takes a dashboard's shapes (「MIKAGE の地図で見る」).
-        return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None))}
+        # Whether a panel may be asked in words (「ミカゲと話す」's model set up and used): the page shows 言葉で作る.
+        return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
+                "words": self.words.offered}
 
     def _ask(self, url: str, params: dict) -> dict:
         # (A thread of the server's: MIKAGE's client, as in a task: sign-in, proxy, time zones, offline copies.)
@@ -128,7 +133,7 @@ class AnalysisWeb:
             config = self.context.config
             port = config.analysis_port if config is not None else ANALYSIS_PORT
             feed = self.feed() if self.feed is not None else None
-            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards)
+            self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words)
         return self.server
 
     def open(self, view: str = "") -> str:
@@ -145,6 +150,7 @@ class AnalysisWeb:
             self.context.configChanged.disconnect(self._take_settings)
         except (TypeError, RuntimeError):
             pass
+        self.words.cancel()
         if self.server is not None:
             self.server.stop()
             self.server = None
