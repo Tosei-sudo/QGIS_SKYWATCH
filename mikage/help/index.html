@@ -2430,7 +2430,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>高さ: <span class="ui">設定…</span> の <span class="ui">高さ</span> で選びます。<span class="ui">画面に合わせる</span>（はじめの値）は、パネルを画面の高さに合わせて伸び縮みさせ、1 画面に収めます。<span class="ui">縦にスクロール</span> は、パネルの高さを決めたまま下へいくらでも並べられ、縦にスクロールして見ます。編集中にパネルを画面の上下の端へ運ぶと、自動でスクロールします</li>
 <li>共通の条件: 問いに <code>:種類</code> のような名前を書くと、上に入れる欄が出て、同じ名前を使うパネルがまとめて変わります。空のときは空の文字（<code>''</code>）が入るので、<code>(:種類 = '' OR KIND = :種類)</code> と書けば「空ならすべて」になります</li>
 <li>押して絞り込み: パネルの編集で <span class="ui">押して絞り込み</span> に列と名前を決めると、グラフの棒・表の行・地図の点を押したとき、その値が共通の条件に入ります。もう一度押すと外れます</li>
-<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます。<span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、暗い部屋の壁の画面でも見やすくなります</li>
+<li>自動更新: <span class="ui">自動更新</span> で 1・5・10・30 分ごとに読み直します（ページを開いている間だけ）。秒単位で動かすときは、パネルの <span class="ui">更新の間隔</span> とデータの <span class="ui">読み直す間隔</span> です（<a href="#data-analysis-dashboard-satellites">衛星の今の位置・更新の間隔</a>）。<span class="ui">全画面</span> で、壁の画面に出しておく使い方もできます。<span class="ui">設定…</span> の <span class="ui">明るさ</span> を <span class="ui">暗い</span> にすると、暗い部屋の壁の画面でも見やすくなります</li>
 <li>開いたときの案内: <span class="ui">設定…</span> の <span class="ui">開いたときの案内</span> に書いた文が、開くたびに最初に出ます（見方やデータの説明に）</li>
 <li>見せる相手: 作った人だけが変更できます。<span class="ui">設定…</span> の <span class="ui">全員の一覧に表示</span> にチェックすると、ほかの人の <span class="ui">全員の</span> の一覧に出ます。ほかの人のダッシュボードを直したいときは <span class="ui">複製</span> で自分のものにします</li>
 </ul>
@@ -2454,7 +2454,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">リスト</span></td><td>行ごとに 2 行の文字</td><td>上の行・下の行（<code>{列名}</code> で値を入れる）、検索の欄。押すとその記録を選びます</td></tr>
 <tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて</td><td>‹ › で前・次へ。ほかのパネルで選ぶと、選んだ記録だけを送ります</td></tr>
 <tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a></td></tr>
-<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）</td></tr>
+<tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）、ほかのデータや問いを 8 つまで重ねる・パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）</td></tr>
 <tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
 <tr><td><span class="ui">条件</span></td><td>選ぶ欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
 </table>
@@ -2485,6 +2485,17 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>チーム・人: チームの表の チーム ▸ 下のチーム の木です。列がチーム名（撮像依頼のチームなど）ならチームで、人（記録者・作成者など）ならチームの下にメンバーを出して人で絞ります。記録者名もその人として数え、2 つのチームに入っている人はどちらにも出ます。チームを選ぶと、下のチームとそのメンバーも入ります</li>
 <li>イベント: 種別 ▸ イベント の木です（対応中のイベントが先で、<span class="ui">対応中</span> の印が付きます）。パネルの編集の <span class="ui">絞り方</span> で、<span class="ui">紐付けた項目</span>（<span class="ui">イベント</span> に入れた画像・観測記録・撮像依頼・建物の ID の列）、<span class="ui">期間と範囲</span>（日時の列の日がイベントの期間の中で、形の列がイベントの範囲と重なるもの。範囲のないイベントは期間だけ）、またはそのどちらかを選びます</li>
 </ul>
+<h4 id="data-analysis-dashboard-satellites">衛星の今の位置・更新の間隔・重ねるレイヤー</h4>
+<p>衛星カタログの TLE から、衛星の今の位置と前後 15 分の軌跡を地図と表に出します。位置は 1 秒ごとに進み、サーバーには問い合わせません。計算は MIKAGE の撮像計画・地図の衛星と同じです（SGP4）。</p>
+<p class="pic"><img src="images/ana-14-satellites.png" alt="ひな形 衛星の今の位置 から作ったダッシュボード。左の 衛星 のパネルは 光学・SAR ▸ 衛星シリーズ ▸ 衛星 の木。右の 衛星の位置 の地図は、衛星ごとの前後 15 分の軌跡の線と、今の位置の衛星の記号（光学は青、SAR は緑）、凡例に 前後 15 分の軌跡 と 今の位置。下の 衛星の一覧 は 衛星・シリーズ・種別・緯度・経度・高度（km）・TLE の元期・TLE の経過日数・障害 の 4 行"></p>
+<ul>
+<li>作る: ダッシュボードの一覧の <span class="ui">ひな形から</span> ▸ <span class="ui">衛星の今の位置</span> で、衛星の条件・地図・一覧を一式で作ります。今のダッシュボードに地図だけ足すときは、<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">衛星の位置</span> です（衛星の条件があれば、その衛星の列とつないで、条件で地図も絞ります）</li>
+<li>見方: 線は前後 15 分の軌跡、記号は今の位置です。色は種別（光学・SAR・IR）で、障害中の衛星は赤、TLE が 14 日より古い衛星は橙です（TLE が古いと位置がずれます）。点を押すと、緯度・経度・高度・TLE の元期が出ます</li>
+<li>更新の間隔: パネルの編集の <span class="ui">更新の間隔</span>（1・2・5・10・30 秒・1 分）で、パネルをページの中で計算し直します。読み直しはしないので、サーバーに負担をかけません。今の時刻（<code>NOW()</code>）や衛星の位置のように時刻で変わるものが進みます。変わった値だけ入れ替えるので、地図の位置や表のスクロールはそのままです。パネルの編集の窓を開いている間と、ページが隠れている間は止まります</li>
+<li>読み直す間隔: <span class="ui">データ…</span> の <span class="ui">読み直す間隔</span>（5・10・30 秒・1・5・10 分）で、表が変わったときだけデータを読み直します。先に表の更新日時だけを聞くので、変わっていなければ記録は読みません。分単位でよければ、上の <span class="ui">自動更新</span> でも構いません</li>
+<li>重ねるレイヤー: 地図のパネルの編集の <span class="ui">重ねるレイヤー</span> ▸ <span class="ui">レイヤーを追加</span> で、1 つの地図に 8 つまで重ねます。レイヤーごとに <span class="ui">元</span>（データか自分の問い）・<span class="ui">問い</span>・<span class="ui">描き方</span>（点・線（動き）・面・線（形のまま）・ヒートマップ・格子と色分け）・<span class="ui">更新の間隔</span>・<span class="ui">ほかの選択で</span>・<span class="ui">表示</span> を決めます。パネルの問いがいちばん下で、一覧の後ろのレイヤーほど上に描きます。凡例と選択もレイヤーごとです</li>
+<li>SQL の関数: <code>SAT_POINT(TLE1, TLE2)</code>（真下の点）・<code>SAT_LAT</code>・<code>SAT_LON</code>（度）・<code>SAT_ALT_KM</code>（高度 km）・<code>SAT_TRACK(TLE1, TLE2, 15)</code>（前後 15 分の軌跡）・<code>SAT_EPOCH(TLE1)</code>（TLE の元期）。最後に日時を書くとその時刻の位置です（例: <code>SAT_POINT(TLE_LINE1, TLE_LINE2, '2026-12-20 09:00:00')</code>）。SQL の画面でも使えます</li>
+</ul>
 <h4 id="data-analysis-dashboard-operate">見る人の操作</h4>
 <p class="pic"><img src="images/ana-08-operate.png" alt="地名ごとの観測のダッシュボード。左上に 地名 と 観測の表 のタブ（横須賀港を選択中）、左下に 地名の中の観測記録 45 件 とその説明の吹き出し、右に観測記録の地図（選んだ地名の記録へ寄せ、測った線と 距離 4.34 km、縮尺）"></p>
 <ul>
@@ -2499,7 +2510,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <p>SQL を書かなくても、ひな形や提案からダッシュボードを作り、期間や値を押すだけで見たいところへ絞れます。</p>
 <p class="pic"><img src="images/ana-09-easy.png" alt="ひな形 観測の件数 から作ったダッシュボード。上に 期間 の欄（30 日 を選択中）と 種類 の選ぶ欄、選択中 に 除く: KIND = 船舶 ＞ 支援船 の札。種類ごとの棒グラフの上で右クリックの窓（これだけ・これを除く・元の記録を見る・値をコピー）が開き、一覧の表は 貨物船 の行が黄色い背景になっている"></p>
 <ul>
-<li>ひな形から: ダッシュボードの一覧の <span class="ui">ひな形から</span> で、<span class="ui">観測の件数</span>・<span class="ui">新着画像</span>・<span class="ui">判読の進み具合</span>・<span class="ui">地名ごとの記録</span>・<span class="ui">個体の最後の確認</span> を、データ・パネル・期間まで一式で作ります。表と列の名前は設定ファイルから読むので、属性名を変えていても合います（設定ファイルにない表のひな形は、理由が出て押せません）。作ったあとは自由に直して <span class="ui">保存</span></li>
+<li>ひな形から: ダッシュボードの一覧の <span class="ui">ひな形から</span> で、<span class="ui">観測の件数</span>・<span class="ui">新着画像</span>・<span class="ui">判読の進み具合</span>・<span class="ui">地名ごとの記録</span>・<span class="ui">個体の最後の確認</span>・<span class="ui">衛星の今の位置</span> を、データ・パネル・期間まで一式で作ります。表と列の名前は設定ファイルから読むので、属性名を変えていても合います（設定ファイルにない表のひな形は、理由が出て押せません）。作ったあとは自由に直して <span class="ui">保存</span></li>
 <li>個体の最後の確認: 個体ごとに、いた記録のうちいちばん新しいもの（いつ・どこで・どの画像で）を、地図・一覧・詳細に出します。個体リストに載っている個体は個体名で、ほかはモノごとに 1 つです。確認から 30 日を過ぎたものは橙、90 日を過ぎたものは赤で示します。一覧の行を押すと、その個体の詳細と、その時の画像の範囲に絞ります。期間の欄は「最後の確認がその期間のもの」、上の欄の <span class="ui">種別</span> で種別を絞ります。どの個体を出すかをいつも決めておくには、<span class="ui">編集</span> ▸ <span class="ui">データ…</span> の問いの、例を書いた行に条件を足します（例: 種別が船舶のものだけ、個体リストに載っている個体だけ）</li>
 <li>データから提案: <span class="ui">編集</span> ▸ <span class="ui">データから提案</span> で、データの列（日時・種類・数・位置）から作れるパネルが並びます。チェックを付けて <span class="ui">追加</span></li>
 <li>期間の切り替え: <span class="ui">設定…</span> ▸ <span class="ui">期間の切り替え</span> を出すと、上に <span class="ui">すべて</span>・<span class="ui">今日</span>・<span class="ui">7 日</span>・<span class="ui">30 日</span>・<span class="ui">今月</span>・<span class="ui">今年</span>・<span class="ui">期間を指定…</span> の欄が出て、押すとデータから作ったパネルがまとめてその期間になります。どの日時で絞るかは <span class="ui">データ…</span> の <span class="ui">期間の列</span> で決めます（はじめは自動で、作成・更新の日時より撮像や判読の日時を選びます。<span class="ui">期間で絞らない</span> も選べます）</li>
