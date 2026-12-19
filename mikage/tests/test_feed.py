@@ -17,10 +17,11 @@ from mikage.core.analysis_server import AnalysisServer
 from mikage.core.catalog.config import catalog_of
 from mikage.core.esri import EsriClient
 from mikage.core.feed import (
-    DEFAULT_INTERVAL, MAX_IMAGES, Feed, FeedError, FeedStore, PlainEnv, conditions_of, image_key, interval_of, record_counts,
+    DEFAULT_INTERVAL, MAX_IMAGES, Feed, FeedError, FeedStore, PlainEnv, conditions_of, interval_of, record_counts,
     search_of,
 )
 from mikage.core.obs.model import ObservationStoreConfig
+from mikage.tests.feed_page import image_key, page_search
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
 
 URL = "https://gis.example/arcgis/rest/services/{}/FeatureServer/0"
@@ -220,7 +221,7 @@ def test_mikage_keeps_the_saved_and_last_conditions_and_what_was_read(tmp_path):
 
 
 def test_the_search_gives_the_cards_oldest_first_with_records(feed):
-    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
     images = found["images"]
     # FAR is outside the map; the newest at the bottom (the page lays them out so).
     assert [i["id"] for i in images] == ["OLD", "NEW"] and found["catalog"] == "画像" and found["notes"] == []
@@ -235,13 +236,13 @@ def test_the_search_gives_the_cards_oldest_first_with_records(feed):
     queries = [f for u, f in feed.test_env.fake.asked if u == URL.format("A") + "/query"]
     assert "ACQ >=" in queries[-1]["where"] and json.loads(queries[-1]["geometry"])["xmin"] == 139
     # A sensor narrows it; anywhere finds FAR too.
-    assert [i["id"] for i in feed.search({"sensors": ["S1"], "acquired": {"kind": "days", "days": 30}})["images"]] == ["OLD", "FAR"]
+    assert [i["id"] for i in page_search(feed, {"sensors": ["S1"], "acquired": {"kind": "days", "days": 30}})["images"]] == ["OLD", "FAR"]
 
 
 def test_the_cards_carry_the_persons_marks_and_the_images_ratings(feed):
     """判読済み (one's own, from imageDone) and 画像の評価 (imageReviews), read again at every search (tsudo 2026-12-18)."""
     sources(feed.test_env)
-    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
     old, new = found["images"]
     # The person's own mark only (user names compared in capitals): sato's mark of NEW is not tsudo's.
     assert old["markable"] is True and old["done"] == utc(2026, 12, 11, 20, 10) and new["done"] is None and new["markable"] is True
@@ -255,7 +256,7 @@ def test_the_cards_carry_the_persons_marks_and_the_images_ratings(feed):
 
     feed.test_env.done = done_source_of(DONE.replace("/3", "/9"), [])
     feed.test_env.reviews = review_source_of(REVIEWS.replace("/2", "/8"), [])
-    found = feed.search({"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "map", "box": [139, 35, 140, 36]}, "acquired": {"kind": "days", "days": 30}})
     assert [i["done"] for i in found["images"]] == [None, None] and [i["markable"] for i in found["images"]] == [False, False]
     assert [n[:10] for n in found["notes"]] == ["判読済みの取得に失敗", "画像の評価の取得に失"]
 
@@ -263,7 +264,7 @@ def test_the_cards_carry_the_persons_marks_and_the_images_ratings(feed):
 def test_marking_done_and_taking_it_back_and_the_history(feed):
     env = feed.test_env
     sources(env)
-    feed.search({"acquired": {"kind": "days", "days": 30}})
+    page_search(feed, {"acquired": {"kind": "days", "days": 30}})
     rows = lambda: [(r["attributes"]["IMAGE_ID"], r["attributes"]["DONE_USER"]) for r in env.fake.layers[DONE].rows]  # noqa: E731
     status, value, _k = feed.handle("POST", "/done", {}, {"keys": ["id:new", "id:far", "id:old"], "done": True})
     # OLD was marked already (kept, its time); NEW and FAR added with the catalog, sensor and acquisition time.
@@ -301,26 +302,26 @@ def test_the_shared_areas_lines_carry_their_keys_for_the_ratings():
 
 
 def test_a_shared_area_of_interest_is_read_by_mikage_and_a_gone_one_is_told(feed):
-    found = feed.search({"area": {"kind": "region", "id": "港", "name": "港"}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "region", "id": "港", "name": "港"}, "acquired": {"kind": "days", "days": 30}})
     assert [i["id"] for i in found["images"]] == ["OLD", "NEW"] and found["area"]["rings"][0][0] == [139.6, 35.2]
     with pytest.raises(FeedError, match="共有の関心地域「消えた」なし"):
-        feed.search({"area": {"kind": "region", "id": "x", "name": "消えた"}})
+        page_search(feed, {"area": {"kind": "region", "id": "x", "name": "消えた"}})
     with pytest.raises(FeedError, match="画像カタログ「ない」"):
-        feed.search({"catalog": "ない"})
+        page_search(feed, {"catalog": "ない"})
 
 
 def test_the_areas_chosen_of_mikages_are_read_at_each_search_with_their_notes(feed):
     """保存した範囲・個人の関心地域・地点・管理番号リスト・レイヤー (tsudo 2026-12-12 「全てほしいな」): the page names one, MIKAGE reads its shape."""
     queries = lambda: [f for u, f in feed.test_env.fake.asked if u == URL.format("A") + "/query"]  # noqa: E731
-    found = feed.search({"area": {"kind": "interest", "id": "岸壁", "name": "サンプルの岸壁"}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "interest", "id": "岸壁", "name": "サンプルの岸壁"}, "acquired": {"kind": "days", "days": 30}})
     assert [i["id"] for i in found["images"]] == ["OLD", "NEW"] and found["area"] == {"points": [[139.65, 35.25]]}
     assert queries()[-1]["geometryType"] == "esriGeometryMultipoint"
-    found = feed.search({"area": {"kind": "list", "id": "定点", "name": "定点"}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "list", "id": "定点", "name": "定点"}, "acquired": {"kind": "days", "days": 30}})
     assert found["notes"] == ["管理番号リスト「定点」で範囲に入れていない管理番号（見つからない: NA-9）"]
-    found = feed.search({"area": {"kind": "layer", "id": "layer-1", "name": "航路", "selectedOnly": True}, "acquired": {"kind": "days", "days": 30}})
+    found = page_search(feed, {"area": {"kind": "layer", "id": "layer-1", "name": "航路", "selectedOnly": True}, "acquired": {"kind": "days", "days": 30}})
     assert queries()[-1]["geometryType"] == "esriGeometryPolyline" and found["conditions"]["area"]["selectedOnly"] is True
     with pytest.raises(FeedError, match="保存した範囲「前の範囲」なし"):
-        feed.search({"area": {"kind": "saved", "id": "9", "name": "前の範囲"}})
+        page_search(feed, {"area": {"kind": "saved", "id": "9", "name": "前の範囲"}})
     # An area named by nothing is no area; what the page sends of it is kept as MIKAGE reads it.
     assert conditions_of({"area": {"kind": "saved", "id": " "}})["area"] == {"kind": "none"}
     assert conditions_of({"area": {"kind": "list", "id": "定点", "name": "定点", "rings": [[1, 2]]}})["area"] == \
@@ -363,17 +364,55 @@ def test_every_catalog_together_leaves_out_one_without_the_condition(tmp_path):
     b = catalog("台帳", "B", group="衛星", imageFiles=False, fields={"sensor": None})
     env = Env([a, b], fake)
     f = Feed(env, FeedStore(str(tmp_path / "f.sqlite")), now=lambda: datetime(2026, 12, 12))
-    found = f.search({"acquired": {"kind": "days", "days": 30}, "area": {"kind": "map", "box": [139, 35, 140, 36]}})
+    found = page_search(f, {"acquired": {"kind": "days", "days": 30}, "area": {"kind": "map", "box": [139, 35, 140, 36]}})
     # The group's versions of an image as one (the one with the file first); no store: no counts.
     assert [(i["id"], i["catalog"]) for i in found["images"]] == [("OLD", "画像"), ("NEW", "画像"), ("LEDGER", "台帳")]
     assert found["images"][1]["rows"][0] == ["カタログ", "画像・台帳"] and found["images"][0]["records"] is None
     assert found["images"][2]["files"] is False
-    with_sensor = f.search({"acquired": {"kind": "days", "days": 30}, "sensors": ["S2"]})
+    with_sensor = page_search(f, {"acquired": {"kind": "days", "days": 30}, "sensors": ["S2"]})
     assert [i["id"] for i in with_sensor["images"]] == ["NEW"] and "台帳: センサーの属性がないため対象外" in with_sensor["notes"]
 
 
+def test_the_page_searches_by_mikages_plan_and_mikage_reads_a_card_only_when_it_needs_it(feed):
+    """
+    2026-12-19 (tsudo 「画像カタログの検索とか回るとミカゲ側がちと重くなる」): the page asks the catalog
+    itself. MIKAGE gives the query (plan: no catalog query of its own), keeps what the page found
+    (marks: no catalog query either), and reads the records of a page of cards at once when one is needed.
+    """
+    asked = feed.test_env.fake.asked
+    queries = lambda: [f for u, f in asked if u == URL.format("A") + "/query"]  # noqa: E731
+    plan = feed.plan({"acquired": {"kind": "days", "days": 30}, "area": {"kind": "map", "box": [139, 35, 140, 36]}})
+    (one,) = plan["catalogs"]
+    assert queries() == [] and plan["max"] == MAX_IMAGES and plan["area"]["rings"][0][0] == [139, 35]
+    assert one["params"]["geometryType"] == "esriGeometryEnvelope" and one["params"]["outSR"] == "4326"
+    assert one["order"] == "ACQ" and one["paging"] is True and one["objectIdField"] == "OBJECTID"
+    assert one["fields"]["sensor"] == "SENSOR" and one["source"] == ["PATH"] and one["columns"] == [{"field": "NOTE", "label": "備考"}]
+    assert one["labels"]["acquired"] == "撮像日時" and one["thumb"] and one["sections"] and plan["personal"]
+    rows = {r["attributes"]["IMG_ID"]: r["attributes"]["OBJECTID"] for r in feed.test_env.fake.layers[URL.format("A")].rows}
+    found = [{"key": f"id:{i.lower()}", "id": i, "sensor": "S1", "acquired": 1, "versions": [{"catalog": "画像", "oid": oid}], "stamp": "a"}
+             for i, oid in rows.items()]
+    marks = feed.marks({"images": found})
+    assert queries() == [] and marks["records"] == {"OLD": 2} and marks["done"] is None and marks["reviews"] is None
+    # One card's thumbnail: the records of every card found not read yet, in one question
+    feed.thumb("id:new")
+    assert len(queries()) == 1 and sorted(queries()[0]["objectIds"].split(",")) == sorted(str(o) for o in rows.values())
+    feed.details("id:old")
+    feed.thumb("id:far")
+    assert len(queries()) == 1
+    # Found again with other attributes (another stamp): read again
+    feed.marks({"images": [{**found[0], "stamp": "b"}]})
+    feed.thumb(found[0]["key"])
+    assert len(queries()) == 2
+    # Not one the page found, or bad: nothing to read
+    with pytest.raises(FeedError, match="もう一覧になし"):
+        feed.thumb("id:nothing")
+    assert feed.marks({"images": [{"key": "x", "versions": [{"catalog": "画像", "oid": "a"}]}, 3]})["records"] == {}
+    with pytest.raises(FeedError, match="画像の一覧なし"):
+        feed.marks({})
+
+
 def test_a_cards_files_and_features_are_found_once(feed):
-    feed.search({"acquired": {"kind": "days", "days": 30}})
+    page_search(feed, {"acquired": {"kind": "days", "days": 30}})
     env = feed.test_env
     env.where["NEW"] = Where("\\\\nas\\img\\NEW.tif")
     env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["a/OLD_1.tif", "a/OLD_2.tif"], more=True)
@@ -394,7 +433,7 @@ def test_a_cards_files_and_features_are_found_once(feed):
 
 
 def test_the_commands_take_numbers_into_mikages_own_file_list(feed):
-    feed.search({"acquired": {"kind": "days", "days": 30}})
+    page_search(feed, {"acquired": {"kind": "days", "days": 30}})
     env = feed.test_env
     env.where["OLD"] = Where("\\\\nas\\img\\OLD", ["a/OLD_1.tif", "a/OLD_2.tif"])
     feed.details("id:old")
@@ -413,7 +452,7 @@ def test_the_commands_take_numbers_into_mikages_own_file_list(feed):
 
 
 def test_the_thumbnail_comes_through_mikage(feed):
-    feed.search({"acquired": {"kind": "days", "days": 30}})
+    page_search(feed, {"acquired": {"kind": "days", "days": 30}})
     status, body, kind = feed.handle("GET", "/thumb", {"key": ["id:new"]}, None)
     assert status == 200 and kind == "image/png" and body == b"\x89PNG-https://thumbs.example/NEW.png"
 
@@ -459,8 +498,15 @@ def test_the_feed_addresses_on_the_server(feed):
         status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/state")
         assert status == 200 and json.loads(body)["catalogs"][0]["label"] == "画像"
         origin = {"Origin": f"http://127.0.0.1:{s.port}"}
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/search", {"conditions": {"acquired": {"kind": "days", "days": 30}}}, origin)
-        assert status == 200 and [i["id"] for i in json.loads(body)["images"]] == ["OLD", "FAR", "NEW"]
+        # The page's search: MIKAGE's plan (the query the page sends the catalog), what it found (marks), then the cards
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/plan", {"conditions": {"acquired": {"kind": "days", "days": 30}}}, origin)
+        plan = json.loads(body)
+        assert status == 200 and [c["label"] for c in plan["catalogs"]] == ["画像"] and plan["catalogs"][0]["url"] == URL.format("A")
+        assert "ACQ >=" in plan["catalogs"][0]["params"]["where"] and plan["catalogs"][0]["fields"]["id"] == "IMG_ID"
+        new_oid = next(r["attributes"]["OBJECTID"] for r in feed.test_env.fake.layers[URL.format("A")].rows if r["attributes"]["IMG_ID"] == "NEW")
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/marks",
+                                   {"images": [{"key": "id:new", "id": "NEW", "versions": [{"catalog": "画像", "oid": new_oid}]}]}, origin)
+        assert status == 200 and json.loads(body)["records"] == {}
         status, headers, body = request(s, "GET", f"/{s.token}/mikage/feed/thumb?key=id%3Anew")
         assert status == 200 and headers["Content-Type"] == "image/png" and body.startswith(b"\x89PNG")
         # Another page cannot command MIKAGE; without the word, nothing.
@@ -473,7 +519,7 @@ def test_the_feed_addresses_on_the_server(feed):
         assert status == 200 and json.loads(body)["done"]["id:new"] > 0 and rows() == ["OLD", "NEW", "NEW"]
         status, _h, body = request(s, "GET", f"/{s.token}/mikage/feed/history?days=3650")
         assert status == 200 and [i["imageId"] for i in json.loads(body)["items"]][0] == "NEW" and json.loads(body)["days"] == 366
-        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/search", {"conditions": {"catalog": "ない"}}, origin)
+        status, _h, body = request(s, "POST", f"/{s.token}/mikage/feed/plan", {"conditions": {"catalog": "ない"}}, origin)
         assert status == 400 and "ない" in json.loads(body)["error"]["message"]
     finally:
         s.stop()
@@ -496,7 +542,7 @@ def test_without_qgis_the_commands_are_kept(tmp_path):
     env = PlainEnv(lambda: {"config": config}, ask)
     assert env.ready() is None and [c.label for c in env.catalogs()] == ["画像"] and env.observation_store() is None
     f = Feed(env, FeedStore(str(tmp_path / "f.sqlite")))
-    images = f.search({"acquired": {"kind": "none"}})["images"]
+    images = page_search(f, {"acquired": {"kind": "none"}})["images"]
     assert [i["id"] for i in images] == ["OLD", "FAR", "NEW"]
     f.command("map", {"key": image_key_of(images, "NEW")})
     assert env.commands == [{"name": "map", "id": "NEW", "catalog": "画像"}]
