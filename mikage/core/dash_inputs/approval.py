@@ -19,12 +19,10 @@ from dataclasses import replace
 from typing import Any, Optional
 
 from ..esri import quote
-from ..request.approval import (
-    ACTIVE, DECISIONS, NEEDS_REASON, NotAllowed, asked_text, overlapping, settle, state_text, waiting,
+from ..request.api import (
+    DECISIONS, NEEDS_REASON, REQUEST_ACTIVE as ACTIVE, REQUEST_PENDING as PENDING, ImagingRequest, NotAllowed, RequestRepository,
+    approval_text as state_text, asked_text, coordinated, coordinates, overlapping, priority_text, settle, waiting_approval as waiting,
 )
-from ..request.groups import coordinated, coordinates
-from ..request.model import PENDING, ImagingRequest, priority_text
-from ..request.repository import RequestRepository
 from ..util import js_string
 from .. import time_display
 from .common import Ask, InputError, wrote

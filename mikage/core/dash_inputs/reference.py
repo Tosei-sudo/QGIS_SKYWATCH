@@ -55,7 +55,7 @@ def _settings(ask: Ask) -> ReferenceSettings:
 
 def reliabilities(config) -> list[str]:
     """観測記録の確度の段（最初の観測記録の保存先のもの、なければ設定ファイルの）。"""
-    from ..obs.setup import store_vocabulary
+    from ..obs.api import store_vocabulary
 
     if config is None:
         return []
