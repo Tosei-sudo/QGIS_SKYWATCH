@@ -1,0 +1,90 @@
+"""
+What every 表示 part shares (core/dash_views/__init__.py has the addresses): the env (ViewEnv:
+what MIKAGE gives the parts, QGIS's in ui/dash_views_web.py, the plain one in plain.py), one
+request (`Ask`), a picture answered as its bytes (`Picture`). The values the page sends are read
+with the 入力 parts' helpers (core/dash_inputs/common.py: text, number, whole, field_of, texts).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Optional, Protocol
+
+from ..dash_inputs.common import field_of, number, text, texts, whole
+
+
+class ViewError(ValueError):
+    """What the page asked cannot be shown now: why, said on the page as it is (400)."""
+
+
+#: The most bytes a picture may have (a tile, a chip, a sky chart: far less).
+MAX_PICTURE = 32 * 1024 * 1024
+
+
+@dataclass
+class Picture:
+    """An answer that is not JSON: its bytes and their kind (image/png, image/jpeg, …). Never kept by the browser."""
+    data: bytes = field(repr=False)
+    kind: str = "image/png"
+
+
+class ViewEnv(Protocol):
+    """What MIKAGE gives the 表示 parts (a thread of the page's server calls these)."""
+
+    def ready(self) -> Optional[str]: ...  # why nothing can be shown now (no settings file, loading…), or None
+
+    def config(self) -> Any: ...  # the settings file (core/config.Config), None without
+
+    def client(self) -> Any: ...  # an EsriClient (MIKAGE's sign-in)
+
+    def user(self) -> str: ...  # the person's user name (editTracking's)
+
+    def names(self) -> list[str]: ...  # one's names (記録者 name and user name: 「自分の」)
+
+    def allows(self, feature: str) -> bool: ...  # the roles (担当) in use have it (core/roles.FEATURES)
+
+    def fetch(self, url: str) -> bytes: ...  # a file or feed the browser cannot reach, through MIKAGE (its sign-in, proxy)
+
+    def qgis(self, name: str, value: dict) -> Any: ...  # what QGIS has now (LOOKS of ui/dash_views_web.py); ViewError without QGIS
+
+
+@dataclass
+class Ask:
+    """One request of the page: the env, its moment (ms), the query of its address, and what the parts keep between requests."""
+    env: ViewEnv
+    now: int
+    query: dict = field(default_factory=dict)
+    #: Kept by the window across requests: the parts' own keys.
+    kept: dict = field(default_factory=dict)
+
+    def config(self) -> Any:
+        c = self.env.config()
+        if c is None:
+            raise ViewError("MIKAGE に設定ファイルなし（MIKAGE の「設定…」で選ぶ）")
+        return c
+
+    def client(self) -> Any:
+        return self.env.client()
+
+    def need(self, feature: str, what: str) -> None:
+        """A ViewError unless the roles (担当) in use have `feature` (`what`: what is shown, as said)."""
+        if not self.env.allows(feature):
+            from ..roles import refusal
+
+            raise ViewError(f"{what}は{refusal(feature) or '担当の機能外'}")
+
+    def arg(self, name: str, limit: int = 500) -> str:
+        """A value of the address's query (its first; '' without)."""
+        values = self.query.get(name) if isinstance(self.query, dict) else None
+        if isinstance(values, (list, tuple)):
+            values = values[0] if values else ""
+        return text(values, limit)
+
+    def fetch(self, url: str) -> bytes:
+        return self.env.fetch(url)
+
+    def qgis(self, name: str, value: Optional[dict] = None) -> Any:
+        """What QGIS has now (`name`: a LOOK of ui/dash_views_web.py); ViewError when MIKAGE runs without QGIS."""
+        return self.env.qgis(name, dict(value or {}))
+
+
+__all__ = ["Ask", "MAX_PICTURE", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]

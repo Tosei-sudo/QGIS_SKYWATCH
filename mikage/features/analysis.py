@@ -40,6 +40,8 @@ class Analysis(Feature):
         host.dashboard_map = None
         #: The dashboards' 入力 (ui/dash_inputs_web.py: MIKAGE writes what a part says), with the server.
         host.dash_inputs = None
+        #: The dashboards' 表示 (ui/dash_views_web.py: what a part cannot read by itself), with the server.
+        host.dash_views = None
         host.ports.analysis = lambda: host.docks.get("SatObsAnalysis")
         # The page opened on one of its screens (新着画像 of features/images.py).
         host.ports.analysis_web = lambda: self
@@ -150,7 +152,7 @@ class Analysis(Feature):
             # 新着画像's addresses (core/feed.py), given by features/images.py; a dashboard's 「MIKAGE の地図で見る」.
             host.dashboard_map = DashboardMap(self.iface)
             host.analysis_web = AnalysisWeb(self.context, feed=lambda: getattr(self.ports, "feed", lambda: None)(),
-                                            show_on_map=host.dashboard_map.show, inputs=self._inputs)
+                                            show_on_map=host.dashboard_map.show, inputs=self._inputs, views=self._views)
         return host.analysis_web
 
     def _inputs(self):
@@ -161,6 +163,16 @@ class Analysis(Feature):
         if host.dash_inputs is None:
             host.dash_inputs = DashInputsWeb(self.iface, self.context, self.ports, host.allows)
         return host.dash_inputs.inputs
+
+    def _views(self):
+        """The dashboards' 表示 addresses (core/dash_views.Views), made as the server starts."""
+        from ..ui.dash_views_web import DashViewsWeb
+
+        host = self.host
+        if host.dash_views is None:
+            self._inputs()
+            host.dash_views = DashViewsWeb(host.dash_inputs)
+        return host.dash_views.views
 
     def _start_for_dashboards(self) -> None:
         """With `dashboards` in the settings file: the server now (a shared link opens without opening the page first)."""
@@ -200,6 +212,7 @@ class Analysis(Feature):
         if self.host.dashboard_map is not None:
             self.host.dashboard_map.close_down()
             self.host.dashboard_map = None
+        self.host.dash_views = None
         if self.host.dash_inputs is not None:
             self.host.dash_inputs.close_down()
             self.host.dash_inputs = None
