@@ -239,9 +239,16 @@ def state(ask: Ask) -> dict[str, Any]:
         "canWrite": ask.env.allows(FEATURE), "stores": [s.label for s in stores],
         "systems": [{"system": s.system, "label": s.label, "folder": bool(s.folder)} for s in systems],
         "today": _day(ask.now), "tomorrow": _day(ask.now, 1),
-        # Web ツール「日次の計算」（dailyService: ページも use が server のとき直接呼べる）。
-        "daily": _service(ask.config()).as_json() if _service(ask.config()) is not None else None,
+        # Web ツール「日次の計算」（dailyService: ページも use が server のとき直接呼べる）と、この MIKAGE の版（ページは版の
+        # 違うツールの答えを使わない）。
+        "daily": _daily_json(_service(ask.config())),
     }
+
+
+def _daily_json(service: Any) -> Optional[dict]:
+    from ..job_tools import plugin_version
+
+    return {**service.as_json(), "mikage": plugin_version()} if service is not None else None
 
 
 def _service(config: Any) -> Any:
@@ -291,20 +298,36 @@ def run(ask: Ask, body: Any) -> dict[str, Any]:
     if target and target not in {s.system for s in systems}:
         raise InputError(f"システム「{target}」が設定ファイルにない")
     changes = _changes_of(field_of(body, "changes"))
+    seen = text(field_of(body, "stamp"), 100)
+    # ページの見た計画の書き出しを頼まれたとき（stamp）: 計算のあとで台帳などが変わり、当てられなくなった手の変更は飛ばす
+    # （計画は変わったので same は false。飛ばした変更は skipped に）。stamp なしでは今までどおり断る
+    skipped: Optional[list] = [] if seen else None
     tools = _tools(ask)
     now = float(ask.now)
     service = _service(ask.config())
     settings = tools.settings() if service is not None and service.on and tools.upload is not None else None
     s, notes = None, []
     if settings is not None:
-        s = _run_daily(ask, tools, store, day, systems, target, changes, settings, service, now)
+        s = _run_daily(ask, tools, store, day, systems, target, changes, settings, service, now, skipped)
         notes = ["Web ツールに送る材料に足りない読み込みがあったため、この PC で計算"] if s is None else []
     if s is None:
-        s = _run_here(ask, tools, store, day, systems, target, changes, now, notes)
+        if skipped:
+            skipped.clear()
+        s = _run_here(ask, tools, store, day, systems, target, changes, now, notes, skipped)
     _keep(ask, key, s)
     view = _view(s, now)
-    seen = text(field_of(body, "stamp"), 100)
-    return {**view, "same": view.get("stamp") == seen} if seen else view
+    if not seen:
+        return view
+    return {**view, "same": view.get("stamp") == seen and not skipped, **({"skipped": skipped} if skipped else {})}
+
+
+class ChangeRefused(InputError):
+    """A hand's change the day refuses (its request no longer a candidate …): `index` in the changes, `why`."""
+
+    def __init__(self, message: str, index: int, why: str):
+        super().__init__(message)
+        self.index = index
+        self.why = why
 
 
 def _changes_of(value: Any) -> list:
@@ -335,8 +358,11 @@ def _followed(tools: PlanTools, follow: Optional[tuple], followed: Any, now: flo
 
 
 def _run_here(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list, target: Optional[str], changes: list, now: float,
-              notes: Sequence[str] = ()) -> Session:
-    """この PC で計算（ドックと同じ）: 読みながら計算し、計画を残す。"""
+              notes: Sequence[str] = (), skipped: Optional[list] = None) -> Session:
+    """
+    この PC で計算（ドックと同じ）: 読みながら計算し、計画を残す。当てられない手の変更は、skipped があればそこに
+    わけを足して飛ばす（なければ断る）。
+    """
     config = ask.config()
     catalog, sats, repo, follow = _read(ask, tools, store)
     gathered = gather_day(repo, systems, sats, day, now, forecast=getattr(config, "cloud_forecast", None), fetch=tools.fetch,
@@ -348,15 +374,18 @@ def _run_here(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list, 
         try:
             apply_plan_change(plan, change)
         except ChangeError as error:
-            raise InputError(f"手の変更（{i + 1} 番目）: {error}") from None
+            if skipped is None:
+                raise InputError(f"手の変更（{i + 1} 番目）: {error}") from None
+            skipped.append(f"手の変更（{i + 1} 番目）: {error}")
     return Session(plan, store, list(gathered.notes), day_text(plan, gathered.notes, not systems), time.monotonic())
 
 
 def _run_daily(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list, target: Optional[str], changes: list, settings: dict,
-               service: Any, now: float) -> Optional[Session]:
+               service: Any, now: float, skipped: Optional[list] = None) -> Optional[Session]:
     """
     Web ツールで計算: 材料を読み（地域の形に合わせるも）、送って計算させる。ツールが計算できなければ同じ材料を
-    この PC で。材料に足りない読み込みがあれば None（この PC で読みながら計算し直す）。
+    この PC で。材料に足りない読み込みがあれば None（この PC で読みながら計算し直す）。当てられない手の変更は、
+    skipped があれば、その変更を外して計算し直す（ツールは並び全体を断るので、通るまで 1 つずつ）。
     """
     config = ask.config()
     catalog, sats, repo, follow = _read(ask, tools, store)
@@ -369,11 +398,20 @@ def _run_daily(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list,
     client = ask.client()
     remote = DailyRemote(service, lambda url, params: client.ask(url, params), tools.upload)
     d = Daily(remote, read.material, data, unpack_material(data)[1])
-    try:
-        d.result = _compute(d, changes)
-    except Exception:
-        d.forget()
-        raise
+    changes, order = list(changes), list(range(len(changes)))
+    while True:
+        try:
+            d.result = _compute(d, changes)
+            break
+        except ChangeRefused as error:
+            if skipped is None or not 0 <= error.index < len(changes):
+                d.forget()
+                raise
+            skipped.append(f"手の変更（{order[error.index] + 1} 番目）: {error.why}")
+            del changes[error.index], order[error.index]
+        except Exception:
+            d.forget()
+            raise
     if d.result.get("misses"):
         # The material lacks a read the day needed (a reading MIKAGE does not record yet): worked out here, reading as it goes.
         d.forget()
@@ -407,6 +445,8 @@ def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
         result = compute_daily(d.material, changes, write, material_stamp=d.stamp, use=False)
     except DailyError as error:
         # Refused here too: the request itself (a change of a request no longer there …), not the web tool.
+        if error.change is not None:
+            raise ChangeRefused(str(error), error.change, str(error).split(": ", 1)[-1]) from None
         raise InputError(str(error)) from None
     if failed is not None:
         d.forget()
