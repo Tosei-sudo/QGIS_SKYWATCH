@@ -21,6 +21,18 @@ MAX_PICTURE = 32 * 1024 * 1024
 
 
 @dataclass
+class FoundImage:
+    """An image of the image catalogs found by its id (ViewEnv.image): its files here, and what the catalog says of it."""
+    id: str
+    #: Its files: (the path here or the URL, its name as shown), the catalog's order.
+    files: list = field(default_factory=list)
+    #: When it was taken (ms), None when the catalog does not say.
+    acquired: Optional[int] = None
+    #: The catalog it was found in (its label).
+    catalog: str = ""
+
+
+@dataclass
 class Picture:
     """An answer that is not JSON: its bytes and their kind (image/png, image/jpeg, …). Never kept by the browser."""
     data: bytes = field(repr=False)
@@ -45,6 +57,8 @@ class ViewEnv(Protocol):
     def fetch(self, url: str) -> bytes: ...  # a file or feed the browser cannot reach, through MIKAGE (its sign-in, proxy)
 
     def qgis(self, name: str, value: dict) -> Any: ...  # what QGIS has now (LOOKS of ui/dash_views_web.py); ViewError without QGIS
+
+    def image(self, image_id: str) -> FoundImage: ...  # an image of the catalogs by its id, its files found here; ViewError why not
 
 
 @dataclass
@@ -86,5 +100,9 @@ class Ask:
         """What QGIS has now (`name`: a LOOK of ui/dash_views_web.py); ViewError when MIKAGE runs without QGIS."""
         return self.env.qgis(name, dict(value or {}))
 
+    def image(self, image_id: str) -> FoundImage:
+        """An image of the image catalogs by its id, with its files found on this PC (as 画像カタログ's 「開く」 finds them)."""
+        return self.env.image(image_id)
 
-__all__ = ["Ask", "MAX_PICTURE", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]
+
+__all__ = ["Ask", "FoundImage", "MAX_PICTURE", "Picture", "ViewEnv", "ViewError", "field_of", "number", "text", "texts", "whole"]

@@ -54,6 +54,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     host = "127.0.0.1" if a.host in ("0.0.0.0", "", "::") else a.host
     base = (a.public_url or f"http://{host}:{a.port}").rstrip("/")
     store = open_data(a.data, base, reset=a.reset, empty=a.empty)
+    # The portal's Web Map and the service only it names (the dashboards' 重ねるレイヤー; not 練習モード's).
+    load_services(store, sample.web_map_services(), replace=True, features=not a.empty)
     for path in a.services:
         with open(path, encoding="utf-8-sig") as f:
             n = load_services(store, json.load(f))
@@ -70,10 +72,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     service = Service(store, a.token)
+    service.web_maps = sample.web_maps(base)
     server = ThreadingHTTPServer((a.host, a.port), make_handler(service, files, a.quiet))
     print(f"起動: {base}/arcgis/rest/services （Ctrl+C で終了）")
     for name in store.services():
         print(f"  {base}/arcgis/rest/services/{name}/FeatureServer")
+    for item in service.web_maps:
+        print(f"  Web マップ: {base}/arcgis/sharing/rest/content/items/{item}")
     if a.token:
         print(f"  トークン: {a.token}（「設定…」の表で、このサーバーに認証設定 ESRI-Token（このトークン）を選ぶ）")
     try:
