@@ -216,6 +216,7 @@ Esri のサービスにつなぐ項目（画像カタログ・衛星・観測記
 | `movingFeeds` | 配列 | `type`（`websocket`・`sse`・`poll`）、`url`、`label`、`interval`（秒）、`fields`（`id`・`time`・`lat`・`lon` など）、`kind`（`ship`・`aircraft`） | なし | [移動体](../features/observations.md#移動体aisads-b) |
 | `gpServices` | 配列 | `url`（GP サービスか OGC API – Processes）・`label` | なし | [サーバー処理](../features/analysis.md#サーバー処理) |
 | `sarSimService` | オブジェクトか文字列 | `url`（SAR シミュレーションの Web ツール …/GPServer）・`jobs`（同時に送る区画、1〜16、既定 4）。文字列なら URL だけ | なし（PC で計算） | [SAR シミュレーション](../features/enhance.md#sar-シミュレーションsarsimservice) |
+| `spatialEtl` | オブジェクト | 統合データ分析の「空間 ETL」。`python`（ArcGIS Pro の python.exe、必須）・`connections`（名前 → SDE の .sde）・`folders`（名前 → 共有フォルダ）・`portal`（Web ツールを公開するポータル。なければ `signIn` のポータルが 1 つならそれ）・`tryLimit`（試し実行で読む行、1〜5000、既定 500）・`timeoutMinutes`（既定 30）。接続とフォルダはサーバーのデータストアに登録したものと同じパス | なし（空間 ETL を使わない） | [空間 ETL](../features/analysis.md#空間-etlspatialetl)・[公開の準備](../arcgis-setup.md#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) |
 
 #### AI
 

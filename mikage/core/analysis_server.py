@@ -67,6 +67,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
   `/<token>/mikage/input/<part>/<what>` GET or POST JSON → core/dash_inputs.Inputs;
   `/<token>/mikage/view/<part>/<what>` GET or POST JSON → core/dash_views.Views (JSON, or a picture's bytes);
+  `/<token>/mikage/etl/<what>` GET or POST JSON → core/spatial_etl_jobs.EtlJobs (空間 ETL: 一覧・試し実行・.sd 作り,
+  docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, or with base the settings' background maps);
@@ -118,6 +120,8 @@ WORDS = "/mikage/words"
 INPUT = "/mikage/input"
 #: The dashboards' 表示 parts (core/dash_views): what the page cannot read by itself, read only.
 VIEW = "/mikage/view"
+#: 空間 ETL's window (core/spatial_etl_jobs.EtlJobs).
+ETL = "/mikage/etl"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
 TOKEN = "/mikage/token"
 #: A Web Map item of a portal: its information, or its data (the map's JSON). The page reads one to lay its layers over a
@@ -381,15 +385,17 @@ class AnalysisServer:
     (core/analysis_direct.route_of; `referer` the page's origin as the browser
     sends it), none: through MIKAGE always. `inputs`: the dashboards' 入力
     (core/dash_inputs.Inputs: MIKAGE writes what a part asks), none without.
-    `views`: the dashboards' 表示 (core/dash_views.Views), none without.
+    `views`: the dashboards' 表示 (core/dash_views.Views), none without. `etl`: 空間 ETL's window
+    (core/spatial_etl_jobs.EtlJobs: ArcGIS Pro's Python runs the pipelines), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
-                 inputs: Any = None, views: Any = None):
+                 inputs: Any = None, views: Any = None, etl: Any = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
+        self.etl = etl
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -581,6 +587,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._inputs("GET", where[len(INPUT):], None)
         elif where.startswith(VIEW + "/"):
             self._views("GET", where[len(VIEW):], None)
+        elif where.startswith(ETL + "/"):
+            self._etl("GET", where[len(ETL):], None)
         else:
             self._fail(404, "ない")
 
@@ -624,6 +632,22 @@ class _Handler(BaseHTTPRequestHandler):
             if len(value.data) > MAX_PICTURE:
                 return self._fail(502, "画像が過大")
             return self._send(status, value.data, value.kind)
+        self._json(status, value)
+
+    def _etl(self, method: str, path: str, body: Any) -> None:
+        """空間 ETL's window (core/spatial_etl_jobs.EtlJobs.handle): its JSON, or a web tool's .sd (not kept by the browser)."""
+        from .spatial_etl_jobs import SdFile
+
+        etl = self.server.owner.etl
+        if etl is None:
+            return self._fail(404, "この MIKAGE は空間 ETL を動かさない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            status, value = etl.handle(method, path, query, body, self.server.owner.origin)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._json(500, error_value(error))
+        if isinstance(value, SdFile):
+            return self._send(status, value.data, "application/octet-stream")
         self._json(status, value)
 
     def _route(self, body: Any) -> None:
@@ -726,7 +750,8 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/")):
+        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/",
+                                                                               ETL + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -734,7 +759,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/")):
+        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
@@ -749,6 +774,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._inputs("POST", where[len(INPUT):], body)
             if where.startswith(VIEW + "/"):
                 return self._views("POST", where[len(VIEW):], body)
+            if where.startswith(ETL + "/"):
+                return self._etl("POST", where[len(ETL):], body)
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -822,6 +849,8 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
     parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。聞かれるたびに読み直す。QGIS なし。ブラウザのテスト用）")
+    parser.add_argument("--etl-fake", action="store_true",
+                        help="空間 ETL を ArcGIS Pro の代わりに偽の ArcPy（mikage/tests/fake_arcpy_etl.py の見本のデータ）で動かす（ブラウザのテスト用）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
 
@@ -833,7 +862,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "direct": direct_on(config), "inputs": True, "views": True}
+                "words": bool(args.words), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config}
 
     def ask(url: str, form: dict) -> dict:
         return _ask_directly(url, form, args.token)
@@ -876,13 +905,25 @@ def main(argv: Optional[list] = None) -> None:
             return {}
 
     views = Views(PlainViewEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True), roles, looks))
-    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views)
+    from .spatial_etl_jobs import EtlJobs, etl_settings_of, fake_engine
+
+    def etl_settings():
+        config = settings()["config"]
+        return etl_settings_of(config["spatialEtl"], []) if "spatialEtl" in config else None
+
+    # --etl-fake: no ArcGIS Pro (no python.exe), the fake ArcPy runs in this process.
+    fake_access = (lambda portal, referer, renew: {"token": "etl-fake", "expires": int(time.time() * 1000) + 3_600_000,
+                                                    "user": "etl-fake", "why": ""})
+    etl = EtlJobs(etl_settings, fake_engine() if args.etl_fake else None, needs_python=not args.etl_fake,
+                  **({"access": fake_access} if args.etl_fake else {}))
+    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl)
     print(server.url, flush=True)
     try:
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
         server.stop()
+        etl.stop()
 
 
 if __name__ == "__main__":

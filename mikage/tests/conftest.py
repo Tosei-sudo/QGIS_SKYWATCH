@@ -278,7 +278,8 @@ def qgis_reprojects(monkeypatch):
     the pixels as QGIS does, but not to the last pixel's edge); its warped images are let go of after each test."""
     try:
         from mikage.qgis_io import warp_draw
-    except ImportError:  # no QGIS
+    except ImportError:  # no QGIS (a generator fixture must still yield)
+        yield
         return
     monkeypatch.setattr(warp_draw, "ON", False)
     yield
