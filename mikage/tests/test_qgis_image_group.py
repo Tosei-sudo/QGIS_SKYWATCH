@@ -166,3 +166,121 @@ def test_the_image_of_several_files_opened_and_gone_to_has_its_group_chosen(plug
     assert wait_for(lambda: root.children().index(root.findGroup("D")) < root.children().index(root.findLayer(e_layer.id())))
     assert view.currentNode() is root.findGroup("D") and iface.activeLayer() is None
     assert obs.book.current.id == "D"
+
+
+def test_a_group_chosen_in_the_layer_panel_takes_observations_to_the_image_it_holds(plugin, monkeypatch, tmp_path):
+    """
+    tsudo 2026-12-21: 「レイヤーパネルで選択したら観測記録の方も切り替わってた…変わらなくなってる」. A group chosen
+    leaves QGIS without an active layer: 観測記録 goes to the image the group holds (an image's of several files, a group
+    of one's own with one image in it) and the group stays the one chosen; a group of several images moves nothing.
+    """
+    import qgis.utils
+
+    from mikage.tests.test_qgis_observations import geotiff as timed
+
+    p, iface, folder, fake, _ = plugin
+    view = with_layer_panel(iface)
+    monkeypatch.setattr(qgis.utils, "iface", iface)
+    project = QgsProject.instance()
+    root = project.layerTreeRoot()
+    dock, obs = p.api.image_catalog, p.api.observation_dock
+    obs.show()
+    searched(dock)
+    dock.close_previous.setChecked(False)
+    monkeypatch.setattr(dock, "choose_folder", lambda mapping: str(folder))
+    monkeypatch.setattr(dock, "choose_images", lambda r, files, more: files)
+    for rel in ("Scene_D/PAN/a_P.tif", "Scene_D/PAN/b_P.tif", "Scene_E/PAN/a_P.tif"):
+        (folder / "2026" / rel).parent.mkdir(parents=True, exist_ok=True)
+        geotiff(folder / "2026" / rel)
+    fields = dock._shown_catalog.fields
+    d = record_of({"attributes": {"IMG_ID": "D", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_d"}}, fields)
+    e = record_of({"attributes": {"IMG_ID": "E", "SENSOR": "S1", "PATH": "\\\\nas\\images\\2026\\scene_e"}}, fields)
+    [e_layer] = dock.open_records([e])
+    assert wait_for(lambda: obs.book is not None and obs.book.current is not None and obs.book.current.id == "E")
+    # An image of several files opened beside another: its group chosen, 観測記録 on it (it stayed on E).
+    d_layers = dock.open_records([d])
+    assert view.currentNode() is root.findGroup("D") and iface.activeLayer() is None
+    assert wait_for(lambda: obs.book.current.id == "D")
+    iface.setActiveLayer(e_layer)
+    assert obs.book.current.id == "E"
+    # D's group chosen by hand: 観測記録 on D, D drawn over E (a copy of its group put there) and still the one chosen.
+    view.setCurrentIndex(view.node2index(root.findGroup("D")))
+    assert obs.book.current.id == "D"
+    assert wait_for(lambda: root.children().index(root.findGroup("D")) < root.children().index(root.findLayer(e_layer.id())))
+    assert view.currentNode() is root.findGroup("D") and iface.activeLayer() is None
+    # A group of one's own holding E (and a vector layer beside it): 観測記録 on E, the group still chosen.
+    # (From a layer: a group chosen after another group is the next test's.)
+    iface.setActiveLayer(d_layers[0])
+    assert obs.book.current.id == "D"
+    mine = root.insertGroup(0, "自分のグループ")
+    node = root.findLayer(e_layer.id())
+    mine.addChildNode(node.clone())
+    node.parent().removeChildNode(node)
+    notes = QgsVectorLayer("Point?crs=EPSG:4326", "メモ", "memory")
+    project.addMapLayer(notes, False)
+    mine.addLayer(notes)
+    view.setCurrentIndex(view.node2index(mine))
+    assert obs.book.current.id == "E"
+    assert wait_for(lambda: view.currentNode() is root.findGroup("自分のグループ"))
+    # A group holding two images: which one is not said, 観測記録 stays where it is.
+    both = root.insertGroup(0, "2 枚")
+    for day in (4, 5):
+        layer = QgsRasterLayer(timed(tmp_path / f"g{day}.tif", f"2026-10-0{day}T01:00:00Z"), f"g{day}")
+        project.addMapLayer(layer, False)
+        both.addLayer(layer)
+    assert wait_for(lambda: len(obs.book.images) == 4)
+    iface.setActiveLayer(e_layer)
+    view.setCurrentIndex(view.node2index(both))
+    assert obs.book.current.id == "E" and view.currentNode() is both
+
+
+@pytest.fixture
+def obs_panel(tmp_path, request, monkeypatch):
+    """観測記録 with QGIS's layer panel there from the start (as in QGIS: the dock watches the panel's current node)."""
+    import qgis.utils
+    from qgis.core import QgsSettings
+
+    from mikage.features.observations import Observations
+    from mikage.qgis_io import qsettings, settings
+    from mikage.tests.feature_harness import small_plugin
+
+    QgsProject.instance().removeAllMapLayers()
+    QgsSettings().remove("mikage")
+    qsettings.set_pref("local_gpkg", str(tmp_path / "local.gpkg"))
+    settings.set_recorder("田中")
+    iface = FakeIface()
+    view = with_layer_panel(iface)
+    monkeypatch.setattr(qgis.utils, "iface", iface)
+    p = small_plugin(iface, Observations, request=request)
+    p.initGui()
+    dock = p.api.observation_dock
+    dock.show()
+    yield iface, view, dock
+    p.unload()
+    QgsProject.instance().removeAllMapLayers()
+    QgsProject.instance().layerTreeRoot().removeAllChildren()
+    QgsSettings().remove("mikage")
+
+
+def test_a_group_chosen_after_another_group_takes_observations_to_its_image(obs_panel, tmp_path):
+    """From a group to another (or from nothing) QGIS's active layer stays none and says nothing: the panel's own change is followed."""
+    from mikage.tests.test_qgis_observations import geotiff as timed
+
+    iface, view, dock = obs_panel
+    project = QgsProject.instance()
+    root = project.layerTreeRoot()
+    groups = {}
+    for day, name in ((1, "朝"), (2, "夕")):
+        group = root.insertGroup(0, name)
+        layer = QgsRasterLayer(timed(tmp_path / f"d{day}.tif", f"2026-10-0{day}T01:00:00Z"), f"d{day}")
+        project.addMapLayer(layer, False)
+        group.addLayer(layer)
+        groups[name] = group
+    assert wait_for(lambda: dock.book is not None and len(dock.book.images) == 2)
+    view.setCurrentIndex(view.node2index(root.findGroup("夕")))
+    assert dock.book.current.name == "d2.tif"
+    view.setCurrentIndex(view.node2index(root.findGroup("朝")))
+    assert dock.book.current.name == "d1.tif" and iface.activeLayer() is None
+    assert wait_for(lambda: view.currentNode() is root.findGroup("朝"))
+    view.setCurrentIndex(view.node2index(root.findGroup("夕")))
+    assert dock.book.current.name == "d2.tif" and view.currentNode() is root.findGroup("夕")

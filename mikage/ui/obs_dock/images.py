@@ -301,6 +301,14 @@ class ImagesPart:
             return
         if self._following or self.book is None:
             return
+        if layer is None:
+            # A group chosen (QGIS has no active layer then): the image it holds, as when its layer is chosen (tsudo
+            # 2026-12-21: 「レイヤーパネルで選択したら観測記録の方も切り替わってた」; an image of several files opened beside
+            # another, its group chosen, stayed on the other too).
+            layers = image_layers(self._chosen_group_image())
+            if not layers:
+                return
+            layer = layers[0]
         typing_on = self._form_image if self._typed() else None
         if typing_on is not None and layer is not None and layer.id() not in typing_on.layer_ids:
             # Something typed for another image: asked once QGIS is done (a layer removed in the layer panel makes
@@ -310,6 +318,25 @@ class ImagesPart:
             return
         self._follow_layer(layer)
 
+    def _panel_node_chosen(self, current, previous) -> None:
+        """
+        The layer panel's current node changed: a group chosen after another group (or after nothing) leaves QGIS's
+        active layer none, so no currentLayerChanged comes; followed here as _layer_chosen(None). After a layer, that
+        signal came already.
+        """
+        view = image_group.layer_panel(self.iface)
+        if view is None or sip.isdeleted(self):
+            return
+        try:
+            was = view.index2node(previous) if previous is not None and previous.isValid() else None
+            if QgsLayerTree.isLayer(was) and was.layer() is not None:
+                return
+            if self.iface.activeLayer() is not None or image_group.chosen_group(self.iface) is None:
+                return
+        except RuntimeError:  # (QGIS closing: the panel gone)
+            return
+        self._layer_chosen(None)
+
     def _layer_chosen_later(self, layer_id: str) -> None:
         """_layer_chosen with something typed, after QGIS's change: the layer still the one chosen."""
         layer = QgsProject.instance().mapLayer(layer_id)
@@ -317,8 +344,9 @@ class ImagesPart:
         if active is not None:
             still = active.id() == layer_id
         else:
-            # An image of several files: its group chosen after its first layer (image_group.choose).
-            still = any(x.id() == layer_id for x in image_group.chosen_image_layers(self.iface))
+            # A group chosen: an image of several files (its group chosen after its first layer, image_group.choose),
+            # or a group holding the image chosen by hand.
+            still = any(x.id() == layer_id for x in image_group.chosen_group_layers(self.iface))
         if self.book is None or layer is None or not still:
             return
         current, typing_on = self.book.current, self._form_image
@@ -327,6 +355,17 @@ class ImagesPart:
             self._went()
             return
         self._follow_layer(layer)
+
+    def _chosen_group_image(self) -> Optional[ObservedImage]:
+        """
+        The image a group chosen in the layer panel holds: an image's of several files, a joined image's, a group of
+        one's own with one image in it (its AI results and other layers beside it are fine). None when a layer or
+        nothing is chosen, or the group holds no image or several.
+        """
+        book = self.book
+        ids = {x.id() for x in image_group.chosen_group_layers(self.iface)}
+        images = [i for i in book.images if ids & set(i.layer_ids)] if book is not None and ids else []
+        return images[0] if len(images) == 1 else None
 
     def _follow_layer(self, layer) -> None:
         """The image of the layer chosen in the layer panel recorded on (a footprint's: the image without its file)."""
@@ -380,8 +419,9 @@ class ImagesPart:
         layers = image_layers(image) or ([footprint] if footprint is not None else [])
         if layers:
             active = self.iface.activeLayer()
+            held = self._chosen_group_image() if active is None else None
             if (active is None or active.id() not in {*image.layer_ids, *(x.id() for x in layers)}) and \
-                    not image_group.group_chosen(self.iface, layers):
+                    not image_group.group_chosen(self.iface, layers) and (held is None or held.id != image.id):
                 # An image of several files: its group (tsudo 2026-12-08, as when it opens).
                 self._following = True
                 try:
@@ -411,11 +451,15 @@ class ImagesPart:
         layers = image_layers(image)
         # Its group chosen: the group moved is a copy, chosen again.
         grouped = image_group.group_chosen(self.iface, layers)
+        # A group of one's own holding it chosen (_chosen_group_image): its copy, as many groups up from the image.
+        above = image_group.chosen_above(self.iface, layers[0]) if layers and not grouped and active is None else None
         self._following = True
         try:
             if bring_up(image.layer_ids, others):
                 if grouped:
                     image_group.choose_group(self.iface, layers)
+                elif above is not None:
+                    image_group.choose_above(self.iface, layers[0], above)
                 elif active is not None and self.iface.activeLayer() is not active:
                     self.iface.setActiveLayer(active)
         finally:
