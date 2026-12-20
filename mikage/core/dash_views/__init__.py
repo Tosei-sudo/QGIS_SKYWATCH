@@ -35,6 +35,7 @@ from .common import Ask, Picture, ViewEnv, ViewError
 #: The parts, by the name of their module (and address): one line each, under their heading.
 PARTS: tuple[str, ...] = (
     # MIKAGE とのつながり（連動・分担・通知・接続）
+    "follow",
 
     # 撮像計画
 
