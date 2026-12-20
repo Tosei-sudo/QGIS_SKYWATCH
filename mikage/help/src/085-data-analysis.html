@@ -100,6 +100,7 @@
 <tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて</td><td>‹ › で前・次へ。ほかのパネルで選ぶと、選んだ記録だけを送ります</td></tr>
 <tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a></td></tr>
 <tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）、ほかのデータや問いを 8 つまで重ねる・パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）</td></tr>
+<tr><td><span class="ui">カレンダー</span></td><td>予定を月・週・日で</td><td>始まり・終わり・題・色・色分けの列、はじめの見え方と週の始まり、ほかの予定を 8 つまで重ねる（下の <a href="#data-analysis-dashboard-calendar">予定のカレンダー</a>）</td></tr>
 <tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
 <tr><td><span class="ui">条件</span></td><td>選ぶ欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
 </table>
@@ -160,6 +161,18 @@
 <li>選ぶ: 上の <span class="ui">稼働</span>・<span class="ui">制限あり</span>・<span class="ui">撮像停止</span>・<span class="ui">障害予定</span> を押すとその衛星を、行を押すとその衛星を選び、ほかのパネルを絞ります。衛星の条件と衛星の名前でつながるので、左の衛星で絞ると状況も絞られます</li>
 <li>画像のカード: 新着画像と同じカードです（サムネイル・画像 ID・撮像日時・センサー・角度・画像の評価・観測記録の数・判読済み）。<span class="ui">MIKAGE で開く</span>・<span class="ui">地図</span>・<span class="ui">判読済み</span>（<span class="ui">取消</span>）は新着画像の画面と同じ働きです。新しい順に 200 枚まで出し、<span class="ui">さらに表示</span> で続きを出します。カードを押すとその画像を選び、ほかのパネルを絞ります</li>
 <li>画像のカードは MIKAGE から開いたダッシュボードだけで使えます（サムネイル・開く・判読済みは MIKAGE がします）。サムネイルは設定ファイルにサムネイルのアドレスがあるカタログだけ出ます</li>
+</ul>
+<h4 id="data-analysis-dashboard-calendar">予定のカレンダー（イベント・撮像依頼・撮像予定・衛星の障害を重ねる）</h4>
+<p>イベント・撮像依頼・撮像予定・衛星の障害などの予定を、1 つのカレンダーに重ねて月・週・日で見ます。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">予定のカレンダー</span> で、重ねる表を選んで <span class="ui">追加</span> を押します。</p>
+<p class="pic"><img src="images/ana-22-calendar.png" alt="予定のカレンダーのパネル（週）。上に 今日・前へ・次へ と見出し 2026年12月20日〜26日、右に 月・週・日 の切り替え。その下にレイヤーのチェック イベント 4（事故・気象・訓練・行事）・撮像依頼 3（定点・臨時）・撮像予定 11（衛星ごとの色）・衛星の障害 2・引き継ぎメモ 1。終日の欄に 浦賀水道 夜間・横須賀 定点・木更津 臨時 の帯と SAR-Y2 姿勢制御の点検・台風の接近 の帯。時刻の欄に 当直A の引き継ぎメモ、観閲式、OPT-X1・OPT-X2 の撮像予定の枠、今の時刻の赤い線"></p>
+<ul>
+<li>重ねる表: はじめは <span class="ui">イベント</span>（種別で色分け）・<span class="ui">撮像依頼</span>（依頼の期間、区分で色分け）・<span class="ui">撮像予定</span>（撮像の時刻、衛星で色分け）・<span class="ui">衛星の障害</span>（発生から復旧まで。復旧前は復旧見込み、見込みもなければ今まで）です。ほかに <span class="ui">引き継ぎメモ</span>・<span class="ui">参考情報</span>・<span class="ui">通報</span>・<span class="ui">画像（日ごとの枚数）</span>・<span class="ui">観測記録（日ごとの件数）</span> を選べます。列の名前は設定ファイルから読みます</li>
+<li>見方: 上の <span class="ui">今日</span>・<span class="ui">‹</span>・<span class="ui">›</span> で動き、<span class="ui">月</span>・<span class="ui">週</span>・<span class="ui">日</span> で切り替えます。日付を押すとその日です。1 日以上にまたがる予定と日付だけの予定は帯（週・日は <span class="ui">終日</span> の欄）、短い予定は時刻の枠です。月で入りきらない日は <span class="ui">他 n 件</span> を押すと一覧が出ます。日時は MIKAGE の <span class="ui">時刻の表示</span>（日本時間・UTC）のままです</li>
+<li>レイヤー: 上のチェックで表ごとに出す・隠すを切り替えます（見ている間だけ）。色分けの値は名前の横に出ます</li>
+<li>押す: 予定に重ねると記録の中身が出ます。押すとその記録を選び、窓に列と値が出て、同じデータ（つなぐ列でつながったデータも）のほかのパネルが絞り込まれます。ほかのパネルで選ぶと、カレンダーは選んだ予定を枠で囲み、ほかを薄くします。画像・観測記録の日ごとの数を押すと、その日の画像・記録を選びます</li>
+<li>期間: パネルの編集の <span class="ui">見ている期間でほかのパネルを絞る</span> にチェックすると、見ている月・週・日が上の欄の期間に入り、月を送ると表やグラフもその月になります。上の欄で期間を選ぶと、カレンダーがその日へ移ります。カレンダー自身は期間で絞りません</li>
+<li>変える: パネルの編集で、はじめの見え方・週の始まり（日曜・月曜）と、レイヤーごとの <span class="ui">始まり</span>〜<span class="ui">終わり</span>（<span class="ui">なし（時点の予定）</span> も）・<span class="ui">題</span>（<code>{列名}</code> で値を入れる。例: <code>{SAT_NAME} の障害</code>）・<span class="ui">色</span>・色分けの列を決めます。<span class="ui">重ねるレイヤー</span> の <span class="ui">MIKAGE の表から足す…</span> で表を後から足せます。種類 <span class="ui">カレンダー</span> は自分の問い・データでも使え、日時の列は見当で選びます</li>
+<li>カレンダーの上で予定を作ったり動かしたりはできません。イベントの登録は入力の部品の <span class="ui">イベント</span> で行います</li>
 </ul>
 <h4 id="data-analysis-dashboard-inputs">入力の部品（手元用）</h4>
 <p>手元で開いたダッシュボードから、作業の記録を書き込む部品です。汎用の編集ではなく、部品ごとに決まった書き込みだけをします。書くのは MIKAGE で、QGIS の画面と同じ決まり・同じ利用者（この PC の MIKAGE の人）・同じ担当です。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の入力</span> から足します（MIKAGE から開いたダッシュボードだけ）。</p>
