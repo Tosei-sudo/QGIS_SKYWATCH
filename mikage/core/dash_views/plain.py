@@ -3,8 +3,9 @@ The 表示 parts' env without QGIS (`python3 -m mikage.core.analysis_server`: th
 tests against mock_esri, core/dash_views/__init__.py): the settings file's servers asked plainly,
 the user as editTracking names it, every role allowed (`roles`: the codes to try others), files
 fetched without a sign-in, what QGIS would have now given as it is (`looks`: name → a value, or
-fn(value); a name not given: ViewError, as without QGIS), and an image's file as its catalog record writes
-it (no `pathMappings`, no folders looked into).
+fn(value), or a function giving that dict each time (a file read again: the browser tests change it); a name not
+given: ViewError, as without QGIS), and an image's file as its catalog record writes it (no `pathMappings`, no
+folders looked into).
 """
 from __future__ import annotations
 
@@ -19,11 +20,11 @@ NO_QGIS = "QGIS なし（MIKAGE のプラグインから開いたときに使用
 
 class PlainViewEnv:
     def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], fetch: Optional[Callable[[str], bytes]] = None,
-                 roles: Optional[Sequence[str]] = None, looks: Optional[dict] = None):
+                 roles: Optional[Sequence[str]] = None, looks: Any = None):
         self.settings, self._ask, self._fetch = settings, ask, fetch
         #: The roles' codes (core/roles.py) the person has; None: every feature.
         self.roles = roles
-        self.looks = dict(looks or {})
+        self.looks = looks if callable(looks) else dict(looks or {})
         self._client = None
 
     def _parsed(self):
@@ -81,9 +82,10 @@ class PlainViewEnv:
         return image_of(list(config.image_catalogs) if config is not None else [], self.client(), image_id)
 
     def qgis(self, name: str, value: dict) -> Any:
-        if name not in self.looks:
+        looks = self.looks() if callable(self.looks) else self.looks
+        if not isinstance(looks, dict) or name not in looks:
             raise ViewError(NO_QGIS)
-        look = self.looks[name]
+        look = looks[name]
         return look(value) if callable(look) else look
 
 

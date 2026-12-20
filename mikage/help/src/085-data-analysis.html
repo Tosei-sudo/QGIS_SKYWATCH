@@ -101,6 +101,7 @@
 <tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a></td></tr>
 <tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）、ほかのデータや問いを 8 つまで重ねる・パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）</td></tr>
 <tr><td><span class="ui">カレンダー</span></td><td>予定を月・週・日で</td><td>始まり・終わり・題・色・色分けの列、はじめの見え方と週の始まり、ほかの予定を 8 つまで重ねる（下の <a href="#data-analysis-dashboard-calendar">予定のカレンダー</a>）</td></tr>
+<tr><td><span class="ui">表示（MIKAGE）</span></td><td>MIKAGE の画面と同じ表示（部品ごと）</td><td>部品ごとの見え方（下の <a href="#data-analysis-dashboard-views">MIKAGE の表示の部品</a>）</td></tr>
 <tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
 <tr><td><span class="ui">条件</span></td><td>選ぶ欄・ボタン・つまみ</td><td>下の <a href="#data-analysis-dashboard-selector">条件で絞る</a></td></tr>
 </table>
@@ -292,6 +293,17 @@
 <li>撮像計画への効き方: 撮像計画ファイル出力の計算は、チームの配分の残りを超えて割り振りません（<a href="#request-export">毎日の撮像計画ファイルを出力する</a>）。手で採用すれば出せますが、警告が出ます</li>
 <li>年: <span class="ui">去年</span>・<span class="ui">今年</span>・<span class="ui">来年</span>。去年は見るだけです。下の <span class="ui">配分の記録</span> に、その年の設定・移したもの（誰が・いつ・理由）が新しい順に出ます</li>
 <li>使える人: 撮像計画の担当（<span class="ui">年間撮像上限…</span> の機能）。配分の表がない設定では見るだけです（管理者が <code>requestStores[].quotaShares</code> を足します）。大画面では表示だけです</li>
+</ul>
+<h4 id="data-analysis-dashboard-views">MIKAGE の表示の部品（MIKAGE と連動・接続の状態）</h4>
+<p>MIKAGE の画面にある表示を、ダッシュボードのパネルとして出す部品です。見るだけで、何も書き込みません。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> の <span class="ui">MIKAGE の表示: MIKAGE とのつながり</span>・<span class="ui">撮像計画</span>・<span class="ui">画像と地図</span>・<span class="ui">観測記録と基礎情報</span>・<span class="ui">見せ方</span> の見出しから足します。MIKAGE に聞く部品（下の <span class="ui">MIKAGE と連動</span> など）は MIKAGE から開いたダッシュボードだけに出ます。見え方は部品ごとにパネルの編集で決めます。</p>
+<p class="pic"><img src="images/ana-23-link.png" alt="手元の判読（MIKAGE と連動）のダッシュボード。上の 選択中 に MIKAGE で選んだ記録（2 件）。左上の MIKAGE と連動 は 画像: OPTX1_20261214_0130（OPT-X1）・選んだ記録: 2 件・地図: 139.725, 35.280, 139.770, 35.322 と 連動を止める のボタン、合わせる: 記録・画像・地図。左下の 選んだ観測記録 の表は 船舶-1・船舶-2 の 2 行に絞り込み中。中央の 観測記録の地図 は QGIS の地図の範囲で、2 隻を枠で強調。右の 接続の状態 は上に 止まっている 1・遅い 1・つながる 47 と 今すぐ確認、サービスごとに Glossary（止まっている・応答なし）、Detections（遅い・4,268 ms）、Catalog・Satellites・Requests・Observations（つながる と応答の時間）、下に レイヤーの情報だけを 1 分ごとに確認（3 秒以上は遅い）"></p>
+<ul>
+<li>MIKAGE と連動: MIKAGE（QGIS）で開いた画像・観測記録で選んだ記録・地図の範囲に、このダッシュボードが付いてきます。記録を選ぶと観測記録のデータでその記録を、記録を選んでいなければ開いた画像を（画像カタログのデータ、なければ画像 ID の列のあるデータで）選び、ほかのパネルが絞り込まれます。地図のパネルは QGIS の地図の範囲へ寄ります。手元用です（MIKAGE から開いたダッシュボードだけ）</li>
+<li>見方: パネルに、今の画像・選んだ記録の数・地図の範囲が出ます。MIKAGE で変わるとすぐに合わせます（MIKAGE が変わるまで待って答えるので、何度も問い合わせません。ページが裏にある間は聞きません）。<span class="ui">連動を止める</span> を押すと、再開するまで合わせません。手で外した選択は、MIKAGE でまた何かが変わるまでそのままです</li>
+<li>変える: パネルの編集で、合わせるもの（観測記録で選んだ記録・開いた画像・地図の範囲）を選べます。はじめはすべてです</li>
+<li>接続の状態: 設定ファイルの表ごとに、<span class="ui">つながる</span>・<span class="ui">遅い</span>・<span class="ui">止まっている</span> と、応答の時間・最後の更新（レイヤーが言うとき）を出します。サービスごとにまとめ、悪いものが上です。聞くのはレイヤーの情報だけで、記録は読みません。大画面向けで、MIKAGE から開かなくても使えます</li>
+<li>見方: 上に状態ごとの数が出ます。手元では <span class="ui">今すぐ確認</span> で確かめ直します。行に重ねると、止まっている理由（応答なし・サインインが必要など）か URL が出ます。MIKAGE から開いたときは、MIKAGE を通して読めればつながる、です</li>
+<li>変える: パネルの編集で、確かめる間隔（30 秒〜15 分。はじめは 1 分）と、遅いとみなす速さ（1・3・10 秒以上。はじめは 3 秒）を決めます。ページが裏にある間は確かめません</li>
 </ul>
 <h4 id="data-analysis-dashboard-operate">見る人の操作</h4>
 <p class="pic"><img src="images/ana-08-operate.png" alt="地名ごとの観測のダッシュボード。左上に 地名 と 観測の表 のタブ（横須賀港を選択中）、左下に 地名の中の観測記録 45 件 とその説明の吹き出し、右に観測記録の地図（選んだ地名の記録へ寄せ、測った線と 距離 4.34 km、縮尺）"></p>
