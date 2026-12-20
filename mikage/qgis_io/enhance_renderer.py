@@ -48,7 +48,7 @@ from typing import Optional
 import numpy as np
 from qgis.PyQt import sip
 from qgis.core import (
-    Qgis, QgsColorRampShader, QgsContrastEnhancement, QgsMultiBandColorRenderer, QgsRasterBlock, QgsRasterLayer,
+    Qgis, QgsColorRampShader, QgsContrastEnhancement, QgsMultiBandColorRenderer, QgsRasterLayer,
     QgsRasterRenderer, QgsRasterShader, QgsRectangle, QgsSingleBandGrayRenderer, QgsSingleBandPseudoColorRenderer,
 )
 from qgis.PyQt.QtGui import QColor
@@ -63,7 +63,7 @@ from ..core.enhance.api import (
     valid_mask,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import coarser_level, lagrange
+from . import coarser_level, lagrange, raster_block
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -449,7 +449,8 @@ class EnhanceRenderer(QgsRasterRenderer):
             fallback.writeXml(doc, parent)
 
     def block(self, band_no, extent, width, height, feedback=None):  # noqa: ARG002
-        out = QgsRasterBlock(Qgis.DataType.ARGB32_Premultiplied, width, height)
+        # Made by C++ (raster_block.py: one made in Python crashed QGIS under warp_draw's projector).
+        out = raster_block.new_block(width, height)
         provider = self.input()
         if provider is None or width <= 0 or height <= 0:
             return out

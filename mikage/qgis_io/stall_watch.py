@@ -23,6 +23,14 @@ the window).
 通信の記録 (2026-11-27): every REPORT_S, the plugin's requests to Esri
 since (core/request_stats.py) in one line: how many, how long, and the
 tables that took longest.
+
+止まったまま (2026-12-21, tsudo 「止まったログが出ないんだよね〜」): a stop
+is told above as the main thread comes round again; one that never ends
+(QGIS 応答なし, then closed or crashed) was told nowhere. So the looking
+thread tells it itself while it lasts, at each of STUCK_S: in the log, and
+with every Python thread's place in the crash file (crash_log.py), which
+outlives QGIS. The beat also puts off crash_log's own watch (keep_alive),
+which writes the places without Python's GIL when the main thread holds it.
 """
 from __future__ import annotations
 
@@ -38,6 +46,7 @@ from qgis.core import Qgis, QgsApplication, QgsMessageLog
 from qgis.PyQt.QtCore import QObject, QTimer
 
 from ..core import request_stats
+from . import crash_log
 from .tasks import LOG_TAG
 
 BEAT_MS = 100
@@ -52,6 +61,8 @@ SAMPLE_MS = 50
 SAMPLE_AFTER_MS = BEAT_MS + 150
 #: 通信の記録: a line this often (s), when there were requests.
 REPORT_S = 600
+#: A stop still lasting this long (s) is told while it lasts (the looking thread), each once per stop.
+STUCK_S = (10.0, 60.0)
 
 #: The plugin's folder: frames from files under it are the plugin's.
 _PLUGIN_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -139,6 +150,10 @@ class StallWatch(QObject):
         self._places: list[str] = []
         self._places_lock = threading.Lock()
         self._main_id = threading.get_ident()
+        #: How many of STUCK_S the stop going on has been told (the looking thread; 0 again at the main thread's turn).
+        self._stuck_told = 0
+        #: Each stop told while it lasted (s, the line), for tests.
+        self.stuck: list[tuple[float, str]] = []
         self._looking: Optional[threading.Thread] = None
         self._stop_looking = threading.Event()
         #: 通信の記録.
@@ -170,6 +185,7 @@ class StallWatch(QObject):
         self.report_timer.stop()
         self._stop_looking.set()
         self._looking = None
+        crash_log.put_away()
         try:
             gc.callbacks.remove(self._collected)
         except ValueError:
@@ -186,7 +202,8 @@ class StallWatch(QObject):
     def _look(self, stop: threading.Event) -> None:
         """The looking thread: while the main thread is late, where its Python is, every SAMPLE_MS."""
         while not stop.wait(SAMPLE_MS / 1000):
-            if (time.perf_counter() - self._last) * 1000 < SAMPLE_AFTER_MS:
+            late = time.perf_counter() - self._last
+            if late * 1000 < SAMPLE_AFTER_MS:
                 continue
             try:
                 place = place_of(sys._current_frames().get(self._main_id))
@@ -195,6 +212,25 @@ class StallWatch(QObject):
             with self._places_lock:
                 if len(self._places) < 2000:
                     self._places.append(place)
+                told = self._stuck_told
+            if told < len(STUCK_S) and STUCK_S[told] <= late < ASLEEP_S:
+                with self._places_lock:
+                    self._stuck_told = told + 1
+                    places = list(self._places)
+                self._tell_stuck(late, places)
+
+    def _tell_stuck(self, late: float, places: list) -> None:
+        """(The looking thread.) A stop still lasting: the log, and every Python thread's place in the crash file."""
+        try:
+            doing = describe_places(places) or "画面の処理: 不明"
+            line = f"画面が {late:.0f} 秒以上止まったまま（{doing}）"
+            crash_log.dump_threads(line)
+            where = crash_log.path()
+            self.stuck.append((late, line))
+            QgsMessageLog.logMessage(line + (f"。各スレッドの場所: {where}" if where else ""), LOG_TAG, Qgis.MessageLevel.Warning,
+                                     notifyUser=False)
+        except Exception:  # noqa: BLE001 (never let the watch itself fail)
+            pass
 
     def _beat(self) -> None:
         now = time.perf_counter()
@@ -203,6 +239,8 @@ class StallWatch(QObject):
         collected, self._gc_ms = self._gc_ms, 0.0
         with self._places_lock:
             places, self._places = self._places, []
+            self._stuck_told = 0
+        crash_log.keep_alive()
         if late < STALL_MS or late > ASLEEP_S * 1000:
             return
         if now - self._told_at < QUIET_S:

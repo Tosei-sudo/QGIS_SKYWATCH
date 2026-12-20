@@ -31,7 +31,7 @@ from .features.base import Feature, disconnect, icon
 from .plugin_api import PluginApi  # noqa: F401 (scripts and tests import it from here)
 from .processing_provider import analysis_algorithm, append_algorithm, cloud_algorithm, detect_algorithm
 from .processing_provider.provider import SatObsProvider
-from .qgis_io import cog_io, local_copy_io, map_tools, network, overview_repair, overviews_io, tasks
+from .qgis_io import cog_io, crash_log, local_copy_io, map_tools, network, overview_repair, overviews_io, tasks
 from .qgis_io.context import PluginContext
 from .qgis_io.geometry import to_wgs84
 from .qgis_io.preload import LOG_TAG, Preloader
@@ -250,6 +250,9 @@ class MikagePlugin:
             return
         # 「最初の設定」 only the first time in this profile (asked before anything is written; not after an update).
         self.clock.lap()
+        # A crash, a stop that never ends and the errors of the drawing threads into a file that outlives QGIS; those
+        # errors no longer open QGIS's error window off the main thread (qgis_io/crash_log.py).
+        crash_log.start()
         # The tasks' Python hands the GIL to QGIS's main thread sooner (qgis_io/tasks.py): the map and docks keep moving.
         tasks.share_gil_faster()
         tasks.collect_less_often()
@@ -771,6 +774,7 @@ class MikagePlugin:
             self.stall_watch.stop()
             self.stall_watch.deleteLater()
             self.stall_watch = None
+        crash_log.stop()
         self._close_processing()
         disconnect(self.iface.mapCanvas().contextMenuAboutToShow, self._canvas_menu)
         features = self.features if self._features_started else []

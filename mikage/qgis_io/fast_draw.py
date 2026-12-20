@@ -56,7 +56,7 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import coarser_level, lagrange, qsettings
+from . import coarser_level, lagrange, qsettings, raster_block
 
 KEY = "rasterSpeed/fastDraw"
 #: On unless the person turned it off (tsudo, 2026-12-18: 案 1 of 「画像の描画をさらに速くする」; before, off unless
@@ -296,8 +296,11 @@ def in_parts(n: int, fill) -> None:
 
 
 def _output(argb: np.ndarray, width: int, height: int) -> QgsRasterBlock:
-    """The pixels as QGIS's block: copied once (setData), from the array itself (a bytes copy first cost 1–4 ms more)."""
-    out = QgsRasterBlock(Qgis.DataType.ARGB32_Premultiplied, width, height)
+    """
+    The pixels as QGIS's block: copied once (setData), from the array itself (a bytes copy first cost 1–4 ms more).
+    The block is made by C++ (raster_block.py: one made in Python crashed QGIS under warp_draw's projector).
+    """
+    out = raster_block.new_block(width, height)
     argb = np.ascontiguousarray(argb, dtype=np.uint32)
     try:
         raw = QByteArray.fromRawData(argb.data)
