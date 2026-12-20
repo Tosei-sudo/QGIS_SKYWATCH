@@ -88,7 +88,8 @@
 
 | what | 送るもの | 答え |
 |---|---|---|
-| GET `places` | | `{"ready": bool, "why": "…"（使えない理由）, "places": [{"name","kind":"sde"|"folder"}], "tryLimit": 500}` |
+| GET `places` | | `{"ready": bool, "why": "…"（使えない理由）, "places": [{"name","kind":"sde"|"folder"}], "tryLimit": 500, "portal": "https://…/portal"|"", "portalWhy": "…"}` |
+| POST `portal` | `{"renew"?}` | `{"portal", "user", "token", "expires"（ms）, "why"}`: 公開先のポータルと、ページ用のトークン（下） |
 | POST `check` | `{"pipeline"}` | `{"problems": [...]}`（Pro なしですぐ） |
 | POST `describe` | `{"place", "path"?}`（中の一覧）／`{"source"}`（読む部品の列・件数・形） | `{"job": id}` → 答えは `{"items": [{"name","kind": "features"|"table"|"gdb"|"folder"|"file","geometry"?}]}`／`{"fields","count","geometry","wkid"}` |
 | POST `try` | `{"pipeline", "values"?, "limit"?}` | `{"job": id}` → 答えは上の試し実行の答え |
@@ -97,8 +98,12 @@
 | POST `cancel` | `{"id"}` | `{"cancelled": bool}` |
 | GET `sd?id=` | | 終わった `stage` の .sd（`application/octet-stream`） |
 
+- 断るときの答えは `{"error": {"code", "message"}}`（ほかの窓口と同じ。組み立ての問題なら 400 で `problems` も）。実行が失敗したときは `job` の `"state": "failed"` と `"error": "理由"`
 - 同じ組み立て: `nodes[].pos` を除いた JSON が同じもの
-- ブラウザのテスト: `python3 -m mikage.core.analysis_server … --etl-fake` で、Pro の代わりに偽の ArcPy（mikage/tests/fake_arcpy_etl.py の見本のデータ）で動く
+- 公開先のポータル: 設定ファイル `spatialEtl.portal`、なければ `signIn` のポータル（1 つだけのとき）。決まらなければ `portal` が空で `portalWhy`（`portal` の答えは `why`）。ArcGIS Pro も同じポータルにサインインしておく（.sd はそのポータル向けに作る）
+- `portal` のトークン: `signIn` が `iwa` ならページのオリジンに結び付けたページ用のトークン（`mikage/token` と同じ作り）と、ポータルの利用者名。`none` や `signIn` にないポータルは `token` が空で `why` も空（トークンなしで直接）。`saml` など MIKAGE が出せないときは `token` が空で `why` に理由（ページでサインインする）。`renew`: ページのトークンが断られた
+- ブラウザのテスト: `python3 -m mikage.core.analysis_server … --etl-fake` で、Pro の代わりに偽の ArcPy（mikage/tests/fake_arcpy_etl.py の見本のデータを設定の各接続に置く: `TBL_OBSERVATION`・`TBL_AREA`・`TBL_KIND`・`TBL_OUT`）で動く。`portal` は設定の値のまま、トークンは `etl-fake`（利用者も `etl-fake`）
+- 設定ファイル: `"spatialEtl": {"python": "C:\\Program Files\\ArcGIS\\Pro\\bin\\Python\\envs\\arcgispro-py3\\python.exe", "connections": {"本番": "\\\\gisfs\\etl\\owner.sde"}, "folders": {"共有": "\\\\gisfs\\etl\\data"}, "portal": "https://gis.example.co.jp/portal", "tryLimit": 500, "timeoutMinutes": 30}`。ページの設定（`mikage/config`）の `etl` が true なら使える
 
 ## Web ツール
 

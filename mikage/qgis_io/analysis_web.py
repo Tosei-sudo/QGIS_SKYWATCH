@@ -27,6 +27,7 @@ from ..core.analysis_direct import route_of
 from ..core.analysis_server import AnalysisServer
 from ..core.config import ANALYSIS_PORT, load_jsonc
 from ..core.dashboards import Dashboards
+from ..core.spatial_etl_jobs import EtlJobs
 from . import browser_io, network
 from .dashboard_words_io import DashboardWords
 from .settings import _without_tokens, auth_for, cached_config
@@ -107,6 +108,8 @@ class AnalysisWeb:
         self.server: Optional[AnalysisServer] = None
         self.dashboards = Dashboards(ContextDashboardEnv(context, show_on_map))
         self.words = DashboardWords(context)
+        #: 空間 ETL's window: ArcGIS Pro's Python of the settings file (`spatialEtl`) runs the pipelines.
+        self.etl = EtlJobs(lambda: context.config.spatial_etl if context.config is not None else None)
         #: The settings the page is given, taken on the main thread (each time MIKAGE reads its settings file).
         self._settings = {"name": "", "config": None, "problem": ""}
         context.configChanged.connect(self._take_settings)
@@ -123,7 +126,8 @@ class AnalysisWeb:
         # parts can write through MIKAGE (core/dash_inputs); whether their 表示 parts can ask MIKAGE (core/dash_views).
         config = self.context.config
         return {**self._settings, "timeZone": time_display.choice(), "qgisMap": callable(getattr(self.dashboards.env, "show_on_map", None)),
-                "words": self.words.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None}
+                "words": self.words.offered, "direct": config is not None and config.analysis_direct, "inputs": self.inputs is not None, "views": self.views is not None,
+                "etl": config is not None and config.spatial_etl is not None}
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
         # (A thread of the server's.) How the page reads a layer of the settings: directly with a token of the page's own,
@@ -153,7 +157,7 @@ class AnalysisWeb:
             inputs = self.inputs() if self.inputs is not None else None
             views = self.views() if self.views is not None else None
             self.server = AnalysisServer(page_bytes, self._page_settings, self._ask, port, self._fetch, feed, self.dashboards, self.words,
-                                         self._route, inputs, views)
+                                         self._route, inputs, views, self.etl)
         return self.server
 
     def open(self, view: str = "") -> str:
@@ -171,6 +175,7 @@ class AnalysisWeb:
         except (TypeError, RuntimeError):
             pass
         self.words.cancel()
+        self.etl.stop()
         if self.server is not None:
             self.server.stop()
             self.server = None
