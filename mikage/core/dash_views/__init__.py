@@ -42,6 +42,7 @@ PARTS: tuple[str, ...] = (
 
     # 画像と地図
     "image_view",
+    "moving",
 
     # 観測記録と基礎情報
 
