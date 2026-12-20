@@ -38,6 +38,7 @@ PARTS: tuple[str, ...] = (
     "follow",
 
     # 撮像計画
+    "sky",
 
     # 画像と地図
     "image_view",
