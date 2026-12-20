@@ -45,6 +45,7 @@ PARTS: tuple[str, ...] = (
     "moving",
 
     # 観測記録と基礎情報
+    "obs_flow",
 
     # 見せ方
 )
