@@ -66,7 +66,7 @@ JSON Schema: `mikage/core/request/daily_material.schema.json`。ツールは形�
 | `timeDisplay` | 時刻の表示（`jst`・`utc`）。文に出る時刻の書き方 |
 | `settings` | 設定ファイルのうち計算が読むところだけ（JSON。コメントなし）: `requestStores`・`requestExports`・`imageCatalogs`・`cloudForecast`・`timeZones`・`satelliteKinds`（`day_material.SETTINGS_KEYS`）。サインインやほかのサービス、この PC のフォルダなどは送らない |
 | `satellites` | 撮像計画の衛星（センサーのモードごと、別名つき）: `SatelliteSpec` の項目そのまま（`outages` は空でよい。ツールが付け直す） |
-| `outages`・`outageProblem` | 衛星の障害情報（`Outage` の項目そのまま。`closed` は `[[昇交か, "右" \| "左"], …]`）と、読めなかった理由 |
+| `outages`・`outageProblem` | 衛星の障害情報（`Outage` の項目そのまま。`closed` は `[[昇交か, "right" \| "left"], …]`。`plan/outages.py` の `DIRECTIONS`）と、読めなかった理由 |
 | `names` | 衛星の別名の組（名前の配列の配列）。`null` は別名の表なし |
 | `forecast` | 雲量予報: `asked`（予報を取りに行けるか。ページは取れるなら `true`）、`series`（格子のキー → `{"times": [ミリ秒], "cover": [% か null]}`）、`issued`、取れなかったら `error`（文） |
 | `reads` | フィーチャーサービスから読んだもの（下） |
@@ -130,12 +130,15 @@ python3 -m mikage.core.request.day_tool compute material.zip --changes '[{"op":"
 
 部品の答えには `computed: {"on": "server" | "here", "why"}` が付く（どこで計算したか）。
 
-## ページから呼ぶ（段階 3 の取り決め）
+## ページから呼ぶ（段階 3）
 
-- 設定: 部品の state の `daily`（`{"service": "…/GPServer", "task": "…/GPServer/DailyPlan", "use", "timeoutSeconds"}`、設定がなければ `null`）。ページは設定ファイルを自分で読まない。直接呼ぶのは `use` が `server` のときだけ
+ページ（mikage-analysis）の作り: 材料は `src/daily/material.ts`（読み方は `reads.ts`、答えの記録は `recorder.ts`）、ツールを呼ぶのは `src/daily/service.ts`（読むだけの例外はこのファイルだけ）、部品の動きは `src/dash/plan-daily.ts` と `src/dash/inputs/PlanFiles.tsx`。ページの材料と MIKAGE の材料が同じ計算になるかは、ページの e2e `tests/e2e/daily-material.test.ts`（模擬サーバーで両方の材料を作り、`day_tool.compute` に通して `misses` が空・`view` が同じかを見る）が確かめる。
+
+- 設定: 部品の state の `daily`（`{"service": "…/GPServer", "task": "…/GPServer/DailyPlan", "use", "timeoutSeconds", "mikage"}`、設定がなければ `null`）。`mikage` はこの MIKAGE の版で、ページは版の違うツールの答えを使わない（MIKAGE に計算を頼む）。ページは設定ファイルを自分で読まない。直接呼ぶのは `use` が `server` のときだけ
 - トークン: `mikage/token {url}` は、`use` が `server` のとき、`dailyService` のサービスの URL の下（GPServer・`uploads/upload`・`uploads/{id}/delete`・`DailyPlan/submitJob`・`jobs/{id}`・`jobs/{id}/results/result`）にも答える（`core/analysis_server.daily_covers`）。`direct: false` のときは、ページはツールを呼ばずに MIKAGE の `run` に計算を頼む
 - 読むだけの例外: このツールのアップロード・submitJob・ジョブ・結果・アップロードの削除だけ
 - 書き出しの頼み: `POST mikage/input/plan_files/run {session, store?, day, system?, changes?, stamp?}`。`changes` は `/change` に送るのと同じ本体（`op`・`keys`・`before`・`last`・`on`・`system`。`session` なし）を順に並べたもの（2000 件まで）。MIKAGE は自分で材料を読み、ツールかこの PC で計算して `changes` を順に当て、今の `run` と同じ答えを返し、`stamp` を送ったときは `same`（`view.stamp` が同じか）を足す。`same` なら同じ `session` で `prepare` → `write` を続ける。違えば MIKAGE の計画を見せて「データが変わったため計画が変わった」と出す
+- `stamp` を送ったときは、計算のあとで台帳などが変わって当てられなくなった手の変更（その候補がもうない など）を飛ばして計算し、`same: false` と `skipped`（飛ばした変更のわけ: `["手の変更（2 番目）: 候補が見つからない…"]`）を返す。Web ツールは並び全体を断るので、断られた変更を 1 つずつ外して計算し直す。`stamp` なしの `run` は今までどおり断る（`手の変更（n 番目）: …`）
 
 ## 模擬の Web ツール（開発・テスト）
 
