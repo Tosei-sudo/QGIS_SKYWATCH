@@ -436,3 +436,31 @@ def test_the_mock_passes_the_connection_check(server):
     assert len(results) >= 15
     # The settings' Esri basemap is on the internet (not the mock).
     assert [r.target.name for r in results if r.level != OK and "127.0.0.1" in r.target.url] == [], text
+
+
+def test_the_mock_portals_web_map_and_the_service_only_it_names(tmp_path, files):
+    """mock_esri.py's Web Map (the dashboards' 重ねるレイヤー): its item and data, nothing else of a portal; 練習モード has none."""
+    store = mock_esri.Store(str(tmp_path / "mock.sqlite"))
+    service = mock_esri.Service(store, log=lambda *_: None)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), mock_esri.make_handler(service, files, quiet=True))
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        client = EsriClient(transport)
+        item = f"{base}/arcgis/sharing/rest/content/items/{sample.WEB_MAP_ID}"
+        with pytest.raises(EsriError):
+            client.ask(item)  # 練習モード: no Web Maps
+        mock_esri.load_services(store, sample.web_map_services())
+        service.web_maps = sample.web_maps(base)
+        assert client.ask(item)["type"] == "Web Map"
+        data = client.ask(item + "/data")
+        named = [l.get("url") for l in data["operationalLayers"]] + [l.get("url") for g in data["operationalLayers"] for l in g.get("layers", [])]
+        assert f"{base}/arcgis/rest/services/Harbor/FeatureServer/0" in named and f"{base}/arcgis/rest/services/Harbor/FeatureServer/1" in named
+        zones = client.ask(f"{base}/arcgis/rest/services/Harbor/FeatureServer/1/query", {"where": "ACTIVE = 1", "outFields": "NAME"})
+        assert sorted(f["attributes"]["NAME"] for f in zones["features"]) == ["第1区", "第2区"]
+        for no in (item + "/update", f"{base}/arcgis/sharing/rest/content/items/{'0' * 32}/data"):
+            with pytest.raises(EsriError):
+                client.ask(no)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

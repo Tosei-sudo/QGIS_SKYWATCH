@@ -19,7 +19,8 @@ import gzip
 from urllib.parse import quote
 
 from mikage.core.analysis_server import (
-    BASE_ONLY, AnalysisServer, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, refusal, style_addresses,
+    BASE_ONLY, AnalysisServer, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, map_data_url, refusal, style_addresses,
+    web_map_hosts, web_map_layers,
 )
 from mikage.core.esri import EsriError, UnreachableError
 
@@ -178,6 +179,115 @@ def test_analysis_tables_in_the_settings_file():
     assert [t.url for t in config.analysis_tables] == [VIEWS, VIEWS + "/1"]
     assert len(problems) == 4 and "analysisTables[0]" in problems[0] and "レイヤーの URL のときだけ" in problems[2]
     assert parse_config({"analysisTables": VIEWS})[0].analysis_tables[0].service
+
+
+PORTAL = "https://gis.example.jp/portal"
+MAP_ID = "0123456789abcdef0123456789abcdef"
+MAP_ITEM = f"{PORTAL}/sharing/rest/content/items/{MAP_ID}"
+HARBOR = "https://hosted.example.jp/server/rest/services/Hosted/Harbor/FeatureServer"
+MAP_DATA = {
+    "operationalLayers": [
+        {"title": "港湾施設", "url": HARBOR + "/0?token=x", "layerType": "ArcGISFeatureLayer"},
+        {"title": "区域", "layerType": "GroupLayer", "layers": [{"title": "港の区域", "url": HARBOR + "/1/", "layerType": "ArcGISFeatureLayer"}]},
+        {"title": "道路", "url": "https://hosted.example.jp/server/rest/services/Roads/MapServer", "layerType": "ArcGISMapServiceLayer"},
+        {"title": "陰影", "url": "https://tiles.example.jp/hillshade/{z}/{x}/{y}.png", "layerType": "WebTiledLayer"},
+        {"title": "形だけ", "layerType": "ArcGISFeatureLayer", "featureCollection": {"layers": []}},
+    ],
+    "tables": [{"title": "管理者", "url": HARBOR + "/2"}],
+}
+
+
+def test_web_maps_of_the_settings_portals_and_the_layers_they_name():
+    """重ねるレイヤー（2026-12-20）: 設定ファイルのポータル（arcgisPortals・signIn・レイヤーのサーバー）の Web マップのアイテムだけ。"""
+    config = {**CONFIG, "arcgisPortals": [{"url": PORTAL + "/", "label": "社内"}, "https://other.example.jp/portal"],
+              "signIn": [{"method": "iwa", "portal": "https://sso.example.jp/portal"}]}
+    hosts = web_map_hosts(config)
+    assert hosts == {"https://gis.example.jp", "https://other.example.jp", "https://sso.example.jp"}
+    for ok in (MAP_ITEM, MAP_ITEM + "/data", MAP_ITEM.upper().replace("HTTPS", "https") + "/data?f=json",
+               f"https://sso.example.jp/portal/sharing/rest/content/items/{MAP_ID}/data", f"https://gis.example.jp/sharing/rest/content/items/{MAP_ID}"):
+        assert refusal(ok, layer_urls(config), hosts) is None, ok
+    for no in (f"https://evil.example/portal/sharing/rest/content/items/{MAP_ID}/data", MAP_ITEM + "/update", MAP_ITEM + "/resources",
+               MAP_ITEM + "/data/x", f"{PORTAL}/sharing/rest/content/items/abc/data", f"{PORTAL}/sharing/rest/content/users/u/addItem",
+               f"{PORTAL}/sharing/rest/generateToken", f"{PORTAL}/sharing/rest/community/self", f"{PORTAL}/sharing/rest/search"):
+        assert refusal(no, layer_urls(config), hosts), no
+    assert "ポータルにない Web マップ" in refusal(f"https://evil.example/portal/sharing/rest/content/items/{MAP_ID}/data", set(), hosts)
+    # The layers (and services) a map names, lower case and clean; not tiles, not feature collections.
+    assert web_map_layers(MAP_DATA) == {HARBOR.lower() + "/0", HARBOR.lower() + "/1", HARBOR.lower() + "/2",
+                                        "https://hosted.example.jp/server/rest/services/roads/mapserver"}
+    assert web_map_layers(None) == set() and web_map_layers({"operationalLayers": "x"}) == set()
+    assert map_data_url(MAP_ITEM) == MAP_ITEM + "/data" and map_data_url(MAP_ITEM + "/data/") == MAP_ITEM + "/data"
+    assert map_data_url(HARBOR + "/0") is None
+
+
+@pytest.fixture
+def map_server():
+    asked = []
+
+    def ask(url, params):
+        asked.append(url)
+        if url.endswith("/data"):
+            return MAP_DATA
+        return {"features": [], "asked": url}
+
+    routes = []
+
+    def route(url, renew, referer):
+        routes.append(url)
+        return {"direct": True, "token": "t", "expires": 5}
+
+    config = {**CONFIG, "arcgisPortals": [{"url": PORTAL}]}
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": config, "problem": ""}, ask, route=route)
+    s.asked, s.routes = asked, routes
+    yield s
+    s.stop()
+
+
+def route_of(s, url):
+    status, _h, raw = request(s, "POST", f"/{s.token}/mikage/token", {"url": url})
+    return status, json.loads(raw)
+
+
+def test_a_web_map_read_directly_lets_its_layers_in(map_server):
+    s = map_server
+    # Before the map: its layers are no layers of the settings.
+    assert route_of(s, HARBOR + "/0")[0] == 403
+    # The map's route: MIKAGE reads its JSON once itself (to learn its layers), the page reads it directly.
+    assert route_of(s, MAP_ITEM + "/data") == (200, {"direct": True, "token": "t", "expires": 5})
+    assert route_of(s, MAP_ITEM + "/data")[0] == 200 and route_of(s, MAP_ITEM)[0] == 200
+    assert s.asked == [MAP_ITEM + "/data"]
+    for ok in (HARBOR + "/0", HARBOR + "/1/query", HARBOR + "/2", "https://hosted.example.jp/server/rest/services/Roads/MapServer/3/query"):
+        assert route_of(s, ok)[0] == 200, ok
+    for no in (HARBOR + "/0/applyEdits", HARBOR + "/3", HARBOR, HARBOR + "/applyEdits", "https://hosted.example.jp/server/rest/services/Roads/MapServer/query"):
+        assert route_of(s, no)[0] == 403, no
+    # Through MIKAGE too (read only).
+    assert esri(s, HARBOR + "/1/query", {"where": "1=1"})[0] == 200
+    assert esri(s, HARBOR + "/1/applyEdits", {"adds": "[]"})[0] == 403
+
+
+def test_a_web_map_read_through_mikage_lets_its_layers_in(map_server):
+    s = map_server
+    status, value = esri(s, MAP_ITEM + "/data")
+    assert status == 200 and value == MAP_DATA
+    assert esri(s, HARBOR + "/0/query", {"where": "1=1"})[0] == 200
+    # Read once: the route asks no more.
+    assert route_of(s, MAP_ITEM + "/data")[0] == 200 and s.asked.count(MAP_ITEM + "/data") == 1
+    # Another portal's map: nothing.
+    status, value = esri(s, f"https://evil.example/portal/sharing/rest/content/items/{MAP_ID}/data")
+    assert status == 403
+
+
+def test_a_web_map_mikage_cannot_read_sends_the_page_through_mikage():
+    def ask(url, params):
+        raise EsriError(code="E203", detail="gis.example.jp：403 You do not have permissions to access this resource or perform this operation.")
+
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": {**CONFIG, "arcgisPortals": [PORTAL]}, "problem": ""}, ask,
+                       route=lambda url, renew, referer: {"direct": True, "token": "t", "expires": 5})
+    try:
+        status, value = route_of(s, MAP_ITEM + "/data")
+        assert status == 200 and value["direct"] is False and "Web マップを MIKAGE が読めない" in value["why"]
+        assert route_of(s, HARBOR + "/0")[0] == 403
+    finally:
+        s.stop()
 
 
 def test_a_port_in_use_gives_another():

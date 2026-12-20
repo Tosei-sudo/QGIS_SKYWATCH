@@ -13,8 +13,38 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ..core.dash_views import Views
-from ..core.dash_views.common import ViewError
+from ..core.dash_views.common import FoundImage, ViewError
 from .dash_inputs_web import WAIT_S, DashInputsWeb
+
+
+def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
+    """
+    画像を見る: the project's images open now (GDAL rasters, top of the layer tree first): the layer, its name, the
+    catalog's image id, its time (ms, as 観測記録 reads it), the file GDAL draws (a moved image's VRT, a complex
+    image's amplitude VRT: what the map shows) and its 画像補正 (the layer's settings JSON, "" without).
+    """
+    from qgis.core import QgsProject, QgsProviderRegistry, QgsRasterLayer
+
+    from ..qgis_io.enhance_renderer import PROPERTY as ENHANCE
+    from ..qgis_io.obs_images import IMAGE_ID, observed_image
+
+    project = QgsProject.instance()
+    order = {layer_id: i for i, layer_id in enumerate(project.layerTreeRoot().findLayerIds())}
+    out = []
+    for layer in sorted(project.mapLayers().values(), key=lambda x: order.get(x.id(), len(order))):
+        if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() != "gdal":
+            continue
+        path = str(QgsProviderRegistry.instance().decodeUri("gdal", layer.source()).get("path") or "")
+        if not path:
+            continue
+        try:
+            time = observed_image(layer).time
+        except Exception:  # noqa: BLE001 (listed without its time)
+            time = None
+        out.append({"layer": layer.id(), "name": layer.name(), "image": str(layer.customProperty(IMAGE_ID) or ""), "time": time,
+                    "path": path, "enhance": str(layer.customProperty(ENHANCE) or "")})
+    return out
+
 
 #: What QGIS has now, read on its main thread for a part (Ask.qgis): name → fn(env, value). One line
 #: each, under the heading of the parts that ask it.
@@ -25,6 +55,7 @@ LOOKS: dict[str, Callable[["DashViewsWeb", dict], Any]] = {
     # 撮像計画
 
     # 画像と地図
+    "image_layers": _image_layers,
 
     # 観測記録と基礎情報
 
@@ -92,6 +123,28 @@ class DashViewsWeb:
         from ..qgis_io.network import get_bytes
 
         return get_bytes(url, settings.auth_for(url))
+
+    def image(self, image_id: str) -> FoundImage:
+        """An image of the catalogs by its id, its files where 画像カタログ's 「開く」 finds them (no window: a folder not chosen yet is told)."""
+        import os
+
+        from ..core.catalog.api import PathError
+        from ..core.dash_views.images import image_of
+        from ..qgis_io.catalog_io import record_files
+
+        context = self.context
+
+        def files(record, catalog) -> list:
+            try:
+                where = record_files(record, catalog, list(context.config.path_mappings), context.known_names())
+            except PathError as error:
+                raise ViewError(str(error)) from None
+            if not where.files:
+                return [(where.place, os.path.basename(where.place.split("?")[0].rstrip("/\\")) or where.place)]
+            return [(os.path.join(where.place, *rel.split("/")), rel) for rel in where.files]
+
+        config = context.config
+        return image_of(list(config.image_catalogs) if config is not None else [], self.client(), image_id, files)
 
     def qgis(self, name: str, value: dict) -> Any:
         look = LOOKS.get(name)
