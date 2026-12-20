@@ -27,6 +27,11 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   services, core/analysis_tables.py): their layers' information and query
   like the settings' layers, and a service's own information (the page asks
   it which layers and tables it has). Nothing else of those services.
+* Web マップ (2026-12-20, the dashboards' 重ねるレイヤー; tsudo 「広げる（読むだけ・同じポータル）」
+  「経由じゃなくて、直接」): a Web Map item of the settings' portals (`arcgisPortals`, `signIn`,
+  or the servers of its layers) and the layers it names, read like the settings' layers (their
+  information and query, directly with a token or through MIKAGE). MIKAGE reads the map's JSON
+  itself once to learn which layers it names; nothing else of the portal.
 * ダッシュボード (2026-12-17): `mikage/dashboards/…` lists, reads and saves the
   page's dashboards in the settings' `dashboards` table (core/dashboards.py:
   MIKAGE writes that table only, and only its user's own rows). A dashboard's
@@ -66,7 +71,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
-  (core/analysis_direct.py; the settings' layers only, or with base the settings' background maps);
+  (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, or with base the settings' background maps);
   `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
@@ -93,7 +98,8 @@ LAYER_URL = re.compile(r"^https?://[^\s?#]+/(?:FeatureServer|MapServer)/\d+$", r
 #: The most a request of the page may carry (a query's where with 500 keys is a few tens of kB).
 MAX_BODY = 4 * 1024 * 1024
 #: What the page is told when it asks for anything but reading.
-READ_ONLY = "MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）の情報と query だけを読む（書き込みとほかの操作はしない）"
+READ_ONLY = ("MIKAGE から開いたときは、設定ファイルの表（analysisTables のサービスを含む）と、設定ファイルのポータルの Web マップ"
+             "（とその中のレイヤー）の情報と query だけを読む（書き込みとほかの操作はしない）")
 #: Form fields MIKAGE sets itself.
 OWN_FIELDS = ("f", "token")
 #: The most a background map's answer may be (a style JSON, a sprite or a tile).
@@ -118,6 +124,11 @@ VIEW = "/mikage/view"
 ETL = "/mikage/etl"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
 TOKEN = "/mikage/token"
+#: A Web Map item of a portal: its information, or its data (the map's JSON). The page reads one to lay its layers over a
+#: dashboard's map (重ねるレイヤー); group 1 is the server (scheme://host[:port]).
+WEBMAP_ITEM = re.compile(r"^(https?://[^\s?#/]+)(?:/[^\s?#]*?)?/sharing/rest/content/items/[0-9a-f]{32}(?:/data)?$", re.IGNORECASE)
+#: The most layers and services learned from Web Maps (a map names tens; many is not a map).
+MAX_MAP_LAYERS = 2000
 #: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
 SHARE = re.compile(r"^/dashboard/([A-Za-z0-9_-]{1,64})/?$")
 
@@ -147,13 +158,75 @@ def layer_urls(value: Any) -> set[str]:
     return out
 
 
-def refusal(url: str, layers: set[str]) -> Optional[str]:
-    """Why a request of the page is refused, or None: only a layer's information and its query, of the settings' layers."""
+def origin_of(url: Any) -> str:
+    """scheme://host[:port] of a URL, lower case ("" when it has none)."""
+    if not isinstance(url, str):
+        return ""
+    m = re.match(r"^(https?://[^\s?#/]+)", url.strip(), re.IGNORECASE)
+    return m.group(1).lower() if m else ""
+
+
+def web_map_hosts(value: Any) -> set[str]:
+    """
+    The servers whose Web Maps the page may read (origins, lower case): the
+    portals of a settings file's value (`arcgisPortals`, `signIn`) and the
+    servers of its layers (the same portal's hosting servers).
+    """
+    out = {origin_of(u) for u in layer_urls(value)}
+    if isinstance(value, dict):
+        for key, inner in (("arcgisPortals", "url"), ("signIn", "portal")):
+            listed = value.get(key)
+            for p in listed if isinstance(listed, list) else [listed]:
+                out.add(origin_of(p.get(inner) if isinstance(p, dict) else p))
+    out.discard("")
+    return out
+
+
+def web_map_layers(data: Any) -> set[str]:
+    """
+    The layers and services a Web Map's JSON names (its operational layers,
+    those of its group layers, and its tables): lower case, without a query;
+    only those of feature and map services (what the page reads like a layer
+    of the settings: a layer's information and query, a service's sublayers).
+    """
+    out: set[str] = set()
+    if not isinstance(data, dict):
+        return out
+    stack = [v for key in ("operationalLayers", "tables") for v in (data.get(key) if isinstance(data.get(key), list) else [])]
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("layers"), list):
+            stack.extend(item["layers"])
+        url = clean_url(item["url"]) if isinstance(item.get("url"), str) else ""
+        if LAYER_URL.match(url) or SERVICE_URL.match(url):
+            out.add(url.lower())
+    return out
+
+
+def map_data_url(url: Any) -> Optional[str]:
+    """The data URL (the map's JSON) of a Web Map item's information or data URL; None for other URLs."""
+    if not isinstance(url, str) or not WEBMAP_ITEM.match(clean_url(url).lower()):
+        return None
+    u = clean_url(url)
+    return u if u.lower().endswith("/data") else u + "/data"
+
+
+def refusal(url: str, layers: set[str], hosts: Iterable[str] = ()) -> Optional[str]:
+    """
+    Why a request of the page is refused, or None: only a layer's information
+    and its query, of the settings' layers (and those learned from Web Maps);
+    a Web Map item of the portals of `hosts` (web_map_hosts).
+    """
     if not isinstance(url, str) or not re.match(r"^https?://", url.strip(), re.IGNORECASE):
         return "URL が http(s) 以外"
     low = clean_url(url).lower()
     if low in layers:
         return None
+    item = WEBMAP_ITEM.match(low)
+    if item:
+        return None if item.group(1) in hosts else f"設定ファイルのポータルにない Web マップ（{clean_url(url)}）。{READ_ONLY}"
     base = low[: -len("/query")] if low.endswith("/query") else low
     if base != low and base in layers and not SERVICE_URL.match(base):
         return None
@@ -326,6 +399,9 @@ class AnalysisServer:
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
+        #: Layers and services named by the Web Maps read here (web_map_layers), and those maps' data URLs.
+        self._map_layers: set[str] = set()
+        self._maps: set[str] = set()
         self._lock = threading.Lock()
         try:
             self._httpd = _Server(("127.0.0.1", port), _Handler)
@@ -358,7 +434,28 @@ class AnalysisServer:
         self._thread.join(5)
 
     def layers(self) -> set[str]:
-        return layer_urls((self.settings() or {}).get("config"))
+        """The settings' layers and tables, and those named by the Web Maps read here (lower case)."""
+        with self._lock:
+            learned = set(self._map_layers)
+        return layer_urls((self.settings() or {}).get("config")) | learned
+
+    def hosts(self) -> set[str]:
+        """The servers whose Web Maps the page may read (web_map_hosts)."""
+        return web_map_hosts((self.settings() or {}).get("config"))
+
+    def learn_map(self, url: str, data: Any) -> None:
+        """Takes the layers a Web Map's JSON (read from its data URL `url`) names: the page may then read them."""
+        found = web_map_layers(data)
+        with self._lock:
+            self._maps.add(clean_url(url).lower())
+            for u in found:
+                if len(self._map_layers) >= MAX_MAP_LAYERS:
+                    break
+                self._map_layers.add(u)
+
+    def knows_map(self, url: str) -> bool:
+        with self._lock:
+            return clean_url(url).lower() in self._maps
 
     def base_allowed(self, url: str) -> bool:
         """Whether the page may read `url` as a background map (the settings' maps, or what their styles name)."""
@@ -567,9 +664,16 @@ class _Handler(BaseHTTPRequestHandler):
             if not base_map_roots((owner.settings() or {}).get("config")).allows(url):
                 return self._fail(403, BASE_ONLY)
         else:
-            why = refusal(url, owner.layers())
+            why = refusal(url, owner.layers(), owner.hosts())
             if why:
                 return self._fail(403, why)
+            data = map_data_url(url)
+            if data and not owner.knows_map(data):
+                # A Web Map: MIKAGE reads its JSON once itself, to know which layers the page may then read (directly or not).
+                try:
+                    owner.learn_map(data, owner.ask(data, {}))
+                except Exception as error:  # noqa: BLE001 (the page reads it through MIKAGE then, and sees why)
+                    return self._json(200, {"direct": False, "why": f"Web マップを MIKAGE が読めない（{error_value(error)['error']['message']}）"})
         if owner.route is None:
             return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
         try:
@@ -680,7 +784,7 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             return self._fail(400, "要求は読み込み不可（{url, params} の JSON で送る）")
-        why = refusal(url, owner.layers())
+        why = refusal(url, owner.layers(), owner.hosts())
         if why:
             return self._fail(403, why)
         form = {str(k): v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in params.items() if k not in OWN_FIELDS}
@@ -688,6 +792,9 @@ class _Handler(BaseHTTPRequestHandler):
             value = owner.ask(clean_url(url), form)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
             value = error_value(error)
+        data = map_data_url(url)
+        if data and clean_url(url).lower().endswith("/data") and isinstance(value, dict) and "error" not in value:
+            owner.learn_map(data, value)
         self._json(200, value)
 
 
@@ -762,8 +869,8 @@ def main(argv: Optional[list] = None) -> None:
 
     def route(url: str, renew: bool, referer: str) -> dict:
         found = route_of(url, referer, renew, on=direct_on(settings()["config"]))
-        # The token is the ArcGIS server's (a background map elsewhere, a tile server, gets none).
-        return {**found, "token": args.token} if found["direct"] and "/rest/services/" in url.lower() else found
+        # The token is the ArcGIS server's and its portal's (a background map elsewhere, a tile server, gets none).
+        return {**found, "token": args.token} if found["direct"] and re.search(r"/(rest/services|sharing/rest)/", url.lower()) else found
 
     from tempfile import gettempdir
 

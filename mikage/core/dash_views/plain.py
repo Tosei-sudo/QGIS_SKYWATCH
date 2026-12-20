@@ -2,15 +2,16 @@
 The 表示 parts' env without QGIS (`python3 -m mikage.core.analysis_server`: the tool's browser
 tests against mock_esri, core/dash_views/__init__.py): the settings file's servers asked plainly,
 the user as editTracking names it, every role allowed (`roles`: the codes to try others), files
-fetched without a sign-in, and what QGIS would have now given as it is (`looks`: name → a value, or
-fn(value); a name not given: ViewError, as without QGIS).
+fetched without a sign-in, what QGIS would have now given as it is (`looks`: name → a value, or
+fn(value); a name not given: ViewError, as without QGIS), and an image's file as its catalog record writes
+it (no `pathMappings`, no folders looked into).
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Callable, Optional, Sequence
 
-from .common import ViewError
+from .common import FoundImage, ViewError
 
 #: What a part that needs QGIS is told here.
 NO_QGIS = "QGIS なし（MIKAGE のプラグインから開いたときに使用可）"
@@ -72,6 +73,12 @@ class PlainViewEnv:
         if self._fetch is None:
             raise ViewError("この MIKAGE はファイルを取得しない")
         return self._fetch(url)
+
+    def image(self, image_id: str) -> FoundImage:
+        from .images import image_of
+
+        config = self._parsed()
+        return image_of(list(config.image_catalogs) if config is not None else [], self.client(), image_id)
 
     def qgis(self, name: str, value: dict) -> Any:
         if name not in self.looks:
