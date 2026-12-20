@@ -50,6 +50,7 @@ def _image_layers(env: "DashViewsWeb", value: dict) -> list[dict]:
 #: each, under the heading of the parts that ask it.
 LOOKS: dict[str, Callable[["DashViewsWeb", dict], Any]] = {
     # MIKAGE とのつながり（連動・分担・通知・接続）
+    "follow": lambda env, value: _follow(env),
 
     # 撮像計画
 
@@ -60,6 +61,23 @@ LOOKS: dict[str, Callable[["DashViewsWeb", dict], Any]] = {
 
     # 見せ方
 }
+
+
+def _follow(env: "DashViewsWeb") -> dict:
+    """MIKAGE と連動 (core/dash_views/follow.py): the image 観測記録 records on, the records chosen in its list, the map's view."""
+    from ..core.dash_views.follow import MOST
+    from ..qgis_io.geometry import view_box
+
+    dock = env.ports.observations() if env.ports is not None else None
+    book = getattr(dock, "book", None) if dock is not None else None
+    image = getattr(book, "current", None) if book is not None else None
+    chosen = dock.selected_records() if dock is not None and book is not None else []
+    box = view_box(env.iface.mapCanvas()) if env.iface is not None else None
+    return {
+        "image": {"id": image.id, "name": image.name, "time": image.time, "satellite": getattr(image, "satellite", "")} if image is not None else None,
+        "records": [{"id": o.id, "image": o.image_id} for o in chosen[:MOST]],
+        "extent": None if box is None or box.isNull() else [box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()],
+    }
 
 
 class DashViewsWeb:

@@ -21,6 +21,7 @@ What it answers (as ArcGIS Server 11 does, for what the plugin and QGIS ask):
         /addFeatures, /updateFeatures, /deleteFeatures
     /arcgis/rest/services/<name>/FeatureServer/applyEdits   edits of several layers
     /arcgis/tokens/generateToken, /arcgis/sharing/rest/generateToken
+    /arcgis/sharing/rest/content/items/<id>[/data]   a Web Map item (mock_esri.py's sample only)
     /files/<path>        the files under <data>/files (HTTP ranges, for /vsicurl/)
 
 Not a full server: geometry filters compare bounding boxes, there are no
@@ -636,6 +637,9 @@ class Service:
         self.token = token
         self.issued: set[str] = set()
         self.log = log
+        #: Web Map items of the portal (`/arcgis/sharing/rest/content/items/<id>`): id → {"item": …, "data": …}.
+        #: Only mock_esri.py's (sample.web_maps): 練習モード has none.
+        self.web_maps: dict[str, dict] = {}
 
     # --- information ------------------------------------------------------------------------------------
 
@@ -960,6 +964,13 @@ class Service:
         low = [p.lower() for p in parts]
         if low[-1:] == ["generatetoken"]:
             return self.generate_token(form)
+        if low[:5] == ["arcgis", "sharing", "rest", "content", "items"] and len(low) in (6, 7):
+            # A Web Map item: its information or its data (the map's JSON). Nothing else of a portal.
+            self.check_token(form, headers)
+            item = self.web_maps.get(low[5])
+            if item is None or len(low) == 7 and low[6] != "data":
+                raise ServiceError("Item does not exist or is inaccessible.", code=400, details=[path])
+            return item["data"] if len(low) == 7 else item["item"]
         if low[:2] != ["arcgis", "rest"]:
             raise ServiceError("ページなし", code=404, details=[path])
         rest, low = parts[2:], low[2:]
