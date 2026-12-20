@@ -893,6 +893,63 @@ def add_new_image(store, files: str, base: str) -> str:
 # --- the settings file ------------------------------------------------------------------------------------
 
 
+#: The mock portal's Web Map (mock_esri.py only, not 練習モード): the dashboards' 重ねるレイヤー read it and its layers (one of
+#: them in no settings file: MIKAGE lets the page read it because the map names it; one the settings' 地名; one not a feature layer).
+WEB_MAP_ID = "6d1c0f3e2b8a4c7e9f0a1b2c3d4e5f60"
+
+
+def web_map_services() -> dict:
+    """The service only the mock portal's Web Map names (mock_esri.py --services format): 港湾施設 (points) and 港の区域."""
+    facilities = [("第1岸壁", "岸壁", 139.735, 35.290), ("第2岸壁", "岸壁", 139.748, 35.296), ("観音埼灯台", "灯台", 139.765, 35.312),
+                  ("給油桟橋", "給油", 139.728, 35.305)]
+
+    def box(w: float, s: float, e: float, n: float) -> dict:
+        return {"rings": [[[w, s], [w, n], [e, n], [e, s], [w, s]]]}
+
+    zones = [("第1区", 1, box(139.725, 35.282, 139.745, 35.300)), ("第2区", 1, box(139.750, 35.300, 139.775, 35.325)),
+             ("旧区域", 0, box(139.700, 35.260, 139.720, 35.275))]
+    return {"services": [{"name": "Harbor", "layers": [
+        {"id": 0, "name": "港湾施設", "geometryType": "point", "fields": {"NAME": S, "KIND": S},
+         "features": [{"attributes": {"NAME": n, "KIND": k}, "geometry": {"x": x, "y": y}} for n, k, x, y in facilities]},
+        {"id": 1, "name": "港の区域", "geometryType": "polygon", "fields": {"NAME": S, "ACTIVE": I},
+         "features": [{"attributes": {"NAME": n, "ACTIVE": a}, "geometry": g} for n, a, g in zones]}]}]}
+
+
+def web_maps(base: str) -> dict:
+    """The mock portal's Web Map items: id → {"item": its information, "data": the map's JSON (version 2.x)}."""
+    rest = f"{base}/arcgis/rest/services"
+
+    def sms(rgba: list) -> dict:
+        return {"type": "esriSMS", "style": "esriSMSCircle", "color": rgba, "size": 8, "outline": {"color": [255, 255, 255, 255], "width": 1}}
+
+    data = {
+        "operationalLayers": [
+            {"id": "facilities", "title": "港湾施設", "url": f"{rest}/Harbor/FeatureServer/0", "layerType": "ArcGISFeatureLayer",
+             "visibility": True, "opacity": 1, "popupInfo": {"title": "{NAME}"},
+             "layerDefinition": {"drawingInfo": {"renderer": {"type": "uniqueValue", "field1": "KIND", "uniqueValueInfos": [
+                 {"value": "岸壁", "label": "岸壁", "symbol": sms([37, 99, 235, 255])},
+                 {"value": "灯台", "label": "灯台", "symbol": sms([234, 88, 12, 255])}],
+                 "defaultSymbol": sms([107, 114, 128, 255]), "defaultLabel": "そのほか"}}}},
+            {"id": "zones-group", "title": "区域", "layerType": "GroupLayer", "visibility": True, "layers": [
+                {"id": "zones", "title": "港の区域", "url": f"{rest}/Harbor/FeatureServer/1", "layerType": "ArcGISFeatureLayer",
+                 "visibility": True, "opacity": 0.8,
+                 "layerDefinition": {"definitionExpression": "ACTIVE = 1", "drawingInfo": {"renderer": {"type": "simple", "symbol": {
+                     "type": "esriSFS", "style": "esriSFSSolid", "color": [22, 163, 74, 90],
+                     "outline": {"type": "esriSLS", "style": "esriSLSSolid", "color": [22, 163, 74, 255], "width": 1.5}}}}}}]},
+            {"id": "places", "title": "地名", "url": f"{rest}/Places/FeatureServer/0", "layerType": "ArcGISFeatureLayer", "visibility": False,
+             "layerDefinition": {"drawingInfo": {"renderer": {"type": "simple", "symbol": sms([124, 58, 237, 255])}}}},
+            {"id": "hillshade", "title": "陰影起伏", "url": f"{rest}/Hillshade/MapServer", "layerType": "ArcGISTiledMapServiceLayer",
+             "visibility": True, "opacity": 0.5},
+        ],
+        "baseMap": {"title": "OpenStreetMap", "baseMapLayers": [{"id": "osm", "title": "OpenStreetMap", "layerType": "OpenStreetMap"}]},
+        "spatialReference": {"wkid": 102100, "latestWkid": 3857},
+        "version": "2.31",
+    }
+    item = {"id": WEB_MAP_ID, "title": "港の施設と区域（サンプル）", "type": "Web Map", "owner": "mikage",
+            "snippet": "重ねるレイヤーの確認用（模擬サーバーのポータル）", "typeKeywords": ["Web Map", "Map", "Online Map"]}
+    return {WEB_MAP_ID: {"item": item, "data": data}}
+
+
 def write_config(path: str, base: str, files: str) -> None:
     """A settings file (JSONC) whose services are the mock's (scripts/mock_esri/mock_esri.py)."""
     with open(path, "w", encoding="utf-8") as f:
