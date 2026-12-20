@@ -107,6 +107,18 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 - MIKAGE（`core/analysis_tables.py`・`core/analysis_server.py`）: `analysisTables` のサービスの情報と、その中のレイヤーの情報・`query` を通す。サービス全体の `query`・書き込み・ほかの操作は断る。MIKAGE 自身はこれらの表を読まない
 - 使えないところ: ネットワーク図・地図の画面（決まった表の読み方）、SPARQL（種類のない表）、言葉で作る（「ミカゲと話す」の表だけを知っている）、QGIS の「データ分析」ドック
 
+### 空間 ETL（spatialEtl）
+
+統合データ分析（ブラウザ）のタブ「空間 ETL」で、読む・変換・統合・空間結合・書くの部品をつないだ組み立てを作り、MIKAGE 経由で試し実行し、確かめた組み立てをブラウザから ArcGIS Enterprise の Web ツールとして公開する。公開した Web ツールは REST の submitJob で呼べるので、タスク スケジューラなど外から定期に動かせる（2026-12-20 tsudo「Spatial ELT ツールみたいな感じで、GUI からソース選択、変換・統合・空間結合ルールを組み立てて、出力を得る」「ArcGIS Enterprise の WebTool として公開したうえで、タスクスケジューラやらなんやら外部から呼べる」「config に ArcGIS の pyexe を設定しておいて、組み立ては統合データ分析の新しいタブ、試行を QGIS 経由で呼び出す」「動作確認後、ブラウザから直接公開したい」。設計の文書 https://claude.ai/artifact/Q1GHPoetcxvF62RH1tVtRF、確認カード「試しだけ」）。組み立ての JSON・窓口・Web ツールの取り決めは [空間 ETL の取り決め](../spatial-etl.md)。
+
+- 設定ファイル `spatialEtl`: ArcGIS Pro の `python`（python.exe）、組み立てで選べる `connections`（名前 → SDE の .sde）と `folders`（名前 → 共有フォルダ）、公開先の `portal`。組み立てには名前だけを書き、パスは MIKAGE が入れる。接続とフォルダは、フェデレーションしたサーバーのデータストアに登録したものと同じパスにする（[公開の準備](../arcgis-setup.md#空間-etl-の-web-ツールを公開する準備arcgis-enterprise)）
+- 試し実行（MIKAGE から動かせるのはこれだけ）: ページ → MIKAGE の `mikage/etl/try` → MIKAGE が実行部（`core/spatial_etl.py`、ArcPy と標準ライブラリだけ）の写しを作業フォルダに置き、ArcGIS Pro の Python で別のプロセスとして動かす（QGIS は止まらない。QGIS の Python・GDAL・PROJ の環境変数と PATH は外す）。読む部品は先頭から `tryLimit` 行（既定 500）、書く部品は書かずに書き込み先・書き方・列の合い方（「書く見込み」）を返す。部品ごとの件数・列・先頭 50 行・地図（WGS 84）・メッセージ。1 度に 1 つ、`timeoutMinutes` 分（既定 30）で止める、取消できる
+- 一覧: フォルダの中は MIKAGE がそのまま見る（Pro を待たない）。接続・ジオデータベースの中と、読む部品の列・件数は Pro の Python で
+- 公開: 「Web ツールとして公開…」で、MIKAGE が Pro の Python でサービス定義（.sd）を作る（ツールボックス `MikageEtl.pyt`・実行部・組み立てをまとめ、ツールを 1 回書き込まずに動かして CreateGPSDDraft、上書きなら種類を Replacement に、StageService）。試し実行が通った組み立て（部品の置き場所だけ違うものも同じ）だけ受け付け、組み立てに問題（どこにもつながっていない部品・書く部品がないも）があれば作らない。サーバーにコピーされるデータ（データストアに登録していない場所、解析のコード 24011）があれば止める。.sd のアップロード・公開・グループへの共有はページがポータルのトークンで直接行う（`mikage/etl/portal`: `iwa` ならページ用のトークン）
+- Web ツールの中: 同じ実行部が全件を読み、書く部品が書く（入れ替え・追加・キーで更新。1 つの書き込み先は 1 つの編集の中、失敗したら元のまま。ファイルは横に書いてから置き換える）。実行時の値（日時・数・文字・選択肢）はツールの入力、件数とメッセージ・「結果として返す」ファイルが出力
+- ArcGIS Server の Standard で動く道具だけ使う（Delete Identical・Feature To Point は Advanced なので、重複を除く・重心はカーソルで）
+- MIKAGE なしで立てたサーバー（ブラウザのテスト）は `--etl-fake` で偽の ArcPy（`mikage/tests/fake_arcpy_etl.py`）。テスト `mikage/tests/test_spatial_etl.py`・`test_spatial_etl_jobs.py`
+
 ## ミカゲと話す（`chat`）
 
 メニュー「解析・処理 ▸ ミカゲと話す」（ツールバーのボタンも）。ひとつのチャットで、ミカゲにつながっている表への質問にも、操作の頼みにも答える（2026-11-28。tsudo「文で操作の機能は全廃しよう。名前は任せるけど、チャットで質問も操作もできるように」→ [設計の文書](https://claude.ai/artifact/NcGGFLCyQATCn39VvULQHg)「この案で進める」。2026-11-24 からのデータに質問と、2026-11-21 からの文で操作をまとめた）。前の文と答えが上に残り、欄はいちばん下。

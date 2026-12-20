@@ -142,6 +142,8 @@ def test_describe_lists_a_folder_here_and_a_connection_with_arcgis_pro(tmp_path)
         assert fields["answer"]["geometry"] == "Polygon" and fields["answer"]["count"] == 2
         assert [f["name"] for f in fields["answer"]["fields"]] == ["AREA_NAME"]
         assert asked == ["describe", "describe"]
+        outside = _wait(e, e.handle("POST", "/describe", {}, {"source": {"type": "file", "folder": "共有", "path": "../x.csv"}})[1]["job"])
+        assert outside["error"] == "ファイルはフォルダの中から選ぶ（.. や絶対パスは不可）"
     finally:
         e.stop()
 

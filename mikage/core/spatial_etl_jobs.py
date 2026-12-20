@@ -446,12 +446,14 @@ def fake_engine(sde_paths: Optional[list] = None) -> Callable[[EtlSettings], Eng
 
     def make(settings: EtlSettings) -> Engine:
         def run(command: str, request: dict, folder: str, progress: Callable[[dict], None], cancelled: Callable[[], bool]) -> dict:
-            from ..tests.fake_arcpy_etl import FakeArcpy, sample_data
+            import importlib
 
-            arcpy = FakeArcpy()
+            # The repository's tests (not in the plugin's zip): the browser tests run MIKAGE from the repository.
+            fake = importlib.import_module(__package__.rsplit(".", 1)[0] + ".tests.fake_arcpy_etl")
+            arcpy = fake.FakeArcpy()
             arcpy.env.scratchFolder = folder
             for path in sde_paths or list(settings.connections.values()):
-                sample_data(arcpy, path)
+                fake.sample_data(arcpy, path)
             places = request.get("places") or {}
             if command == "run":
                 return etl.Runner(arcpy, request["pipeline"], request.get("values"), "try", places, int(request.get("limit") or TRY_LIMIT),

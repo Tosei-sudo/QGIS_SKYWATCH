@@ -1228,6 +1228,9 @@ def describe(arcpy, places: dict, request: dict) -> dict:
     (`dataset`: a read node's source)."""
     if isinstance(request.get("source"), dict):
         src = request["source"]
+        problems = _node_problems({"kind": "read", "source": src}, places)
+        if problems:
+            raise EtlError(problems[0])
         runner = Runner(arcpy, {"nodes": [], "params": []}, mode="try", places=places, limit=1)
         path = runner._source_path(src, "memory\\etl_describe")
         info = runner._describe(path)
