@@ -58,6 +58,7 @@ from .request.systems import ExportSystem, export_systems_of
 from .obs.export import ExportSettings, export_settings_of
 from .gp import GpServiceConfig, gp_service_of
 from .sar_sim_remote import ServerSettings as SarSimService, server_settings_of as sar_sim_service_of
+from .daily_service import DailyService, daily_service_of
 from .spatial_etl_jobs import EtlSettings, etl_settings_of
 from .moving import FeedConfig, moving_feeds_of
 from .events import EventSettings, events_settings_of
@@ -173,6 +174,8 @@ class PluginConfig:
     request_stores: list[RequestStoreConfig] = field(default_factory=list)
     #: The satellite systems the day's requests are written for (in the order they are tried).
     request_exports: list[ExportSystem] = field(default_factory=list)
+    #: `dailyService`: the web tool 「日次の計算」 撮像計画ファイル出力 computes on (core/daily_service.py, its calls core/request/day_remote.py); None: this PC only.
+    daily_service: Optional[DailyService] = None
     #: `editTracking`: the fields every Esri layer written gets (when and who added / updated), and where the user name comes from.
     edit_tracking: EditTracking = DEFAULT_EDIT_TRACKING
     #: `auditLog`: the audit log of operations (監査ログ) and the folder it is sent to.
@@ -468,6 +471,7 @@ SECTIONS = (
     Section("timeZones", "time_zones", time_zones_of, whole=True),
     Section("requestStores", "request_stores", request_store_of, listed=True),
     Section("requestExports", "request_exports", export_systems_of),
+    Section("dailyService", "daily_service", daily_service_of),
     Section("editTracking", "edit_tracking", edit_tracking_of),
     Section("auditLog", "audit_log", audit_log_of),
     Section("featureUse", "feature_use", feature_use_of),

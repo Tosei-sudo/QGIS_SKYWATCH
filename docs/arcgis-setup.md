@@ -678,6 +678,7 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
    - 「最大使用時間」は既定の 600 秒でよい（依頼数百件の日で数秒〜数十秒の見込み。軌道の計算が重いときは上げる）
    - 解析で「入力のデータがサーバーにコピーされる」と出るのは `sample_material.zip` のことで、そのままでよい（練習モードのサンプルで、業務のデータは入っていない）
 4. **確かめる**: ブラウザで `https://<サーバー>/server/rest/services/MIKAGE/MikageDaily/GPServer` を開き、タスク `DailyPlan` があること、`…/GPServer/uploads/info` が開けることを見る。ArcGIS Pro のカタログの「ポータル」から Web ツール `DailyPlan` を開き、`sample_material.zip` で実行する。結果の `view.text` に「候補 … 件・採用 … 件」が出れば、サーバーで MIKAGE の計算と NumPy が動いている
+5. **MIKAGE から使う**: 設定ファイルに `"dailyService": { "url": "https://<サーバー>/server/rest/services/MIKAGE/MikageDaily/GPServer", "use": "server" }` を書く（[設定ファイル](admin/config-file.md)）。統合データ分析の入力の部品「撮像計画ファイル出力」の「計算」が Web ツールで計算する（ドックは今までどおり PC で計算）。Web ツールで計算できなかったときは、状態の文の後ろに「Web ツールで計算できず、この PC で計算: …」とわけが出る。ページから直接呼ぶ（段階 3）ときは、ArcGIS Server の「許可するオリジン」にページのオリジン（`http://127.0.0.1:<analysisPort>`）を入れる
 
 - MIKAGE を新しくしたら、1〜3 をやり直して上書きで公開する（計算は MIKAGE の版ごと。MIKAGE は版が違うツールの答えを使わない）
 - 材料は依頼と出力履歴の量で大きくなる（練習モードのサンプルで .zip 約 10 KB。数千件の台帳で数 MB の見込み）。アップロードの上限（既定は大きい）とプロキシの上限に気をつける

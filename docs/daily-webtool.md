@@ -13,7 +13,10 @@
 | `mikage/core/request/day_tool.py` | 材料 → 結果（`compute`・`serve`）、Web ツールのファイル（`toolbox_files`）、コマンド |
 | `mikage/core/request/day_view.py` | 部品の表示（`view_of`）と手の変更（`apply_change`）。部品とツールが同じものを使う |
 | `mikage/core/request/daily_material.schema.json` | 材料の JSON Schema（版 1） |
-| `mikage/core/request/day_sample.py` | 練習モードのサンプルの材料（Pro での最初の実行とテスト） |
+| `mikage/core/request/day_sample.py` | 練習モードのサンプルの材料（Pro での最初の実行とテスト）、模擬の Web ツール（`register_daily`） |
+| `mikage/core/daily_service.py` | 設定ファイルの `dailyService` |
+| `mikage/core/request/day_remote.py` | MIKAGE から Web ツールを呼ぶ（材料を送る・ジョブ・結果・アップロードの削除） |
+| `mikage/core/dash_inputs/plan_files.py` | 部品「撮像計画ファイル出力」の窓口。`dailyService` が `server` なら Web ツールで計算する |
 
 ## Web ツールの入力と出力
 
@@ -37,7 +40,7 @@
   "view": {"day": "2026-12-21", "store": "…", "target": "", "text": "2026-12-21: 候補 14 件・採用 9 件…", "counts": {…},
            "rooms": [...], "quota": [...], "low": false, "cards": [...], "shown": 9, "total": 14, "folders": [], "stamp": "9c1d…"},
   "misses": [],
-  "write": {"run": 1797728400000, "target": null, "others": [], "failures": {},
+  "write": {"run": 1797728400000, "target": null, "taken": 9, "others": [], "failures": {},
             "files": [{"system", "fileName", "text", "count", "errors", "warnings", "part", "parts", "ids", "links"}],
             "rows": {"runId", "history": [...], "shots": [...], "boosts": [[objectId, {...}]], "done": [[objectId, {...}]]}}
 }
@@ -48,6 +51,7 @@
 - `write.files` は書き出すシステムのファイル（`target` があればそのシステムだけ）。`errors` があるシステムは書かない（スキーマに合わないなど）。`text` は文字列のまま。MIKAGE がシステムの文字コード（`encoding`）にして書く
 - `write.rows` は MIKAGE が保存する行（出力履歴 `HistoryRow`・撮像の範囲 `ShotRow` の項目そのまま、依頼の繰り上げ、期限切れの行の片付け）。全部のファイルを書けたときのもの。書けなかったファイルがあれば、`write.failed` にそれを入れてもう一度呼ぶ
 - `write.others` はほかのシステムに出した依頼（書く直前に MIKAGE が出力履歴と比べる。変わっていれば「計算し直す」）
+- `write.taken` は書き出すシステムの採用の数（すでに出した依頼などは数えない）。0 なら MIKAGE は「書き出す採用の依頼なし」
 
 ## 材料（版 1）
 
@@ -60,14 +64,14 @@ JSON Schema: `mikage/core/request/daily_material.schema.json`。ツールは形�
 | `day`・`now` | 計算する日（日本時間の `YYYY-MM-DD`）と読んだ時刻（UTC のミリ秒）。障害情報・依頼の期間・前回の撮り方はこの時刻で判断する |
 | `store`・`target` | 撮像依頼の保存先の名前（`requestStores[].label`）、書き出すシステム（`requestExports[].system`、`null` はすべて） |
 | `timeDisplay` | 時刻の表示（`jst`・`utc`）。文に出る時刻の書き方 |
-| `settings` | 設定ファイルの中身（JSON。コメントなし）。保存先・システム・画像カタログ・衛星の種別・時間帯はここから |
+| `settings` | 設定ファイルのうち計算が読むところだけ（JSON。コメントなし）: `requestStores`・`requestExports`・`imageCatalogs`・`cloudForecast`・`timeZones`・`satelliteKinds`（`day_material.SETTINGS_KEYS`）。サインインやほかのサービス、この PC のフォルダなどは送らない |
 | `satellites` | 撮像計画の衛星（センサーのモードごと、別名つき）: `SatelliteSpec` の項目そのまま（`outages` は空でよい。ツールが付け直す） |
 | `outages`・`outageProblem` | 衛星の障害情報（`Outage` の項目そのまま。`closed` は `[[昇交か, "右" \| "左"], …]`）と、読めなかった理由 |
 | `names` | 衛星の別名の組（名前の配列の配列）。`null` は別名の表なし |
 | `forecast` | 雲量予報: `asked`（予報を取りに行けるか。ページは取れるなら `true`）、`series`（格子のキー → `{"times": [ミリ秒], "cover": [% か null]}`）、`issued`、取れなかったら `error`（文） |
 | `reads` | フィーチャーサービスから読んだもの（下） |
 | `notes` | 読む前の「地域の形に合わせる」が言ったこと（MIKAGE だけ。ページは空） |
-| `schemas` | システムのファイルの JSON Schema（`requestExports[].schema` がファイルのもの）: `{パス: {"schema"} \| {"error"}}`。ローカルのファイルなので MIKAGE だけが入れる。ページの材料にはないので、ページから呼ぶ計算ではそのシステムのファイルは作れない（表示は作れる）。書き出しは MIKAGE が自分の材料で行う |
+| `schemas` | システムのファイルの JSON Schema（`requestExports[].schema` がファイルのもの。`target` によらず全部のシステムの。計算のあとで書き出すシステムを変えられるため）: `{パス: {"schema"} \| {"error"}}`。ローカルのファイルなので MIKAGE だけが入れる。ページの材料にはないので、ページから呼ぶ計算ではそのシステムのファイルは作れない（表示は作れる）。書き出しは MIKAGE が自分の材料で行う |
 
 ### 読んだもの（`reads`）
 
@@ -100,9 +104,39 @@ python3 -m mikage.core.request.day_tool compute material.zip --changes '[{"op":"
 ## 版
 
 - 材料・結果の `version` は形が変わったら上げる（ツールは知らない版の材料を断る）
-- 計算の中身は MIKAGE の版（`mikage`）。MIKAGE を新しくしたら Web ツールを書き出し直して公開し直す。MIKAGE は自分と版が違うツールの答えを使わず、手元で計算する（MIKAGE から呼ぶ更新で入れる）
+- 計算の中身は MIKAGE の版（`mikage`）。MIKAGE を新しくしたら Web ツールを書き出し直して公開し直す。MIKAGE は自分と版が違うツールの答えを使わず、手元で計算する
 
-## これから（この取り決めの上に作るもの）
+## MIKAGE から呼ぶ（段階 2）
 
-- MIKAGE: 設定ファイル `dailyService`（ツールの URL、サーバーで計算するか）。部品の「計算」が材料を作ってツールに送り、手の変更も送る。書き出しは受け取ったファイルと行を書く。ツールに届かない・版が違うときは手元で計算する
-- ページ: 自分で材料を作ってツールを呼ぶ（読むだけの例外: このツールのアップロード・submitJob・結果・アップロードの削除だけ）。書き出しは MIKAGE の入力の窓口に、手の変更と計画の印を添えて頼む
+設定ファイル `dailyService`（[設定ファイル](admin/config-file.md)）:
+
+```jsonc
+"dailyService": { "url": "https://gis.example/server/rest/services/MIKAGE/MikageDaily/GPServer", "use": "server", "timeoutSeconds": 180 }
+```
+
+- `url` は …/GPServer か …/GPServer/DailyPlan。文字列なら URL だけ（`use` は `server`）
+- `use`: `server` は部品「撮像計画ファイル出力」が Web ツールで計算する（ページも直接呼べる）。`local` は書かないのと同じ（この PC で計算）
+- `timeoutSeconds`: 1 回の計算を待つ秒数（10〜1800、既定 180）。過ぎたらジョブを取り消してこの PC で計算する
+
+部品の動き（`use` が `server` のとき。ドックは今までどおりこの PC で計算する）:
+
+1. 「計算」: MIKAGE が地域の形に合わせてから材料を読み（`read_material`）、.zip にしてアップロードし、手の変更なしで計算させる。答えの `view` をそのまま出す
+2. 手の変更: それまでの手の変更を全部つけて計算し直させる（アップロードは使い回す）。ツールが断った変更（手元でも断られるもの）は足さない
+3. 書き出しの確認: `write: {"run"}` で計算させ、ファイルと行を受け取る。ほかのシステムの出力履歴（`others`）と前回の出力履歴の数は MIKAGE が読んで確かめる
+4. 書き出し: 受け取ったファイルを MIKAGE がシステムのフォルダに書く（監査ログの行に `computed`・`material`）。書けなかったファイルがあれば `failed` をつけて行を作り直させ、行を保存する
+5. パネルを閉じたとき（計算し直し・6 時間・パネル 8 つを超えた分）はアップロードを消す
+
+ツールが計算できないとき（届かない・失敗・時間切れ・版が違う・別の材料の答え）は、同じ材料をこの PC で計算する（`compute(use=False)`）。答えの `text` の後ろにわけが付き、そのパネルはそれからこの PC で計算する（次の「計算」でまたツールを試す）。材料に足りない読み込み（`misses`）があったときは、この PC で読みながら計算し直す。
+
+部品の答えには `computed: {"on": "server" | "here", "why"}` が付く（どこで計算したか）。
+
+## ページから呼ぶ（段階 3 の取り決め）
+
+- 設定: 部品の state の `daily`（`{"service": "…/GPServer", "task": "…/GPServer/DailyPlan", "use", "timeoutSeconds"}`、設定がなければ `null`）。ページは設定ファイルを自分で読まない。直接呼ぶのは `use` が `server` のときだけ
+- トークン: `mikage/token {url}` は、`use` が `server` のとき、`dailyService` のサービスの URL の下（GPServer・`uploads/upload`・`uploads/{id}/delete`・`DailyPlan/submitJob`・`jobs/{id}`・`jobs/{id}/results/result`）にも答える（`core/analysis_server.daily_covers`）。`direct: false` のときは、ページはツールを呼ばずに MIKAGE の `run` に計算を頼む
+- 読むだけの例外: このツールのアップロード・submitJob・ジョブ・結果・アップロードの削除だけ
+- 書き出しの頼み: `POST mikage/input/plan_files/run {session, store?, day, system?, changes?, stamp?}`。`changes` は `/change` に送るのと同じ本体（`op`・`keys`・`before`・`last`・`on`・`system`。`session` なし）を順に並べたもの（2000 件まで）。MIKAGE は自分で材料を読み、ツールかこの PC で計算して `changes` を順に当て、今の `run` と同じ答えを返し、`stamp` を送ったときは `same`（`view.stamp` が同じか）を足す。`same` なら同じ `session` で `prepare` → `write` を続ける。違えば MIKAGE の計画を見せて「データが変わったため計画が変わった」と出す
+
+## 模擬の Web ツール（開発・テスト）
+
+`scripts/mock_esri/mock_esri.py` は `{base}/arcgis/rest/services/MikageDaily/GPServer/DailyPlan` で MIKAGE の計算を動かし（ArcGIS Server が公開したツールを動かすのと同じ `day_tool.serve`）、`config.mock.jsonc` に `dailyService`（`use: server`）を書く（`--no-daily` で出さない）。練習モードのサーバー（`core/training/server.py`）の GP の置き場（`GpTool`）を使う: `uploads/upload`（multipart）・`uploads/{id}`・`uploads/{id}/delete`・`DailyPlan/submitJob`（その場で計算し、答えは `esriJobSucceeded` か `esriJobFailed`）・`jobs/{id}`・`jobs/{id}/results/result`・`jobs/{id}/cancel`。練習モードには出さない。

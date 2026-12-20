@@ -71,7 +71,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
-  (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, or with base the settings' background maps);
+  (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, the web tool 「日次の計算」 of
+  `dailyService` when it is used (daily_covers), or with base the settings' background maps);
   `/dashboard/<ID>` → 302 to `/<token>/#dashboard/<ID>`.
 
 Plain Python: the plugin gives the page, the settings and how to ask
@@ -211,6 +212,21 @@ def map_data_url(url: Any) -> Optional[str]:
         return None
     u = clean_url(url)
     return u if u.lower().endswith("/data") else u + "/data"
+
+
+def daily_covers(config: Any, url: str) -> bool:
+    """
+    Whether `url` is the web tool 「日次の計算」's (the settings file's `dailyService` with `use` "server"):
+    its service, uploads, task and jobs, which the page calls itself with the token MIKAGE gives
+    (docs/daily-webtool.md).
+    """
+    from .daily_service import daily_service_of
+
+    value = config.get("dailyService") if isinstance(config, dict) else None
+    if value is None or not isinstance(url, str) or not re.match(r"^https?://", url.strip(), re.IGNORECASE):
+        return False
+    service = daily_service_of(value, [])
+    return service is not None and service.on and service.covers(clean_url(url))
 
 
 def refusal(url: str, layers: set[str], hosts: Iterable[str] = ()) -> Optional[str]:
@@ -663,6 +679,8 @@ class _Handler(BaseHTTPRequestHandler):
         if body.get("base") is True:
             if not base_map_roots((owner.settings() or {}).get("config")).allows(url):
                 return self._fail(403, BASE_ONLY)
+        elif daily_covers((owner.settings() or {}).get("config"), url):
+            pass  # the web tool 「日次の計算」: the page calls it itself (its uploads, submitJob, its jobs)
         else:
             why = refusal(url, owner.layers(), owner.hosts())
             if why:
@@ -812,6 +830,26 @@ def _ask_directly(url: str, form: dict, token: str = "") -> dict:
         return json.loads(reply.read().decode("utf-8-sig"))
 
 
+def _upload_directly(url: str, name: str, data: bytes, token: str = "") -> dict:
+    """A file POSTed as multipart without MIKAGE (日次の計算's material to the web tool's uploads; with `token` when given)."""
+    from urllib.request import Request, urlopen
+
+    from .esri import EsriError
+
+    boundary = f"mikage-{secrets.token_hex(12)}"
+    fields = {"f": "json", **({"token": token} if token else {})}
+    safe = re.sub(r'["\r\n\\]', "_", name)
+    body = b"".join([f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8") for k, v in fields.items()]
+                    + [f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{safe}"\r\n'
+                       "Content-Type: application/octet-stream\r\n\r\n".encode("utf-8"), data, f"\r\n--{boundary}--\r\n".encode("utf-8")])
+    request = Request(url, data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urlopen(request, timeout=120) as reply:  # noqa: S310 (the settings file's dailyService only: plan_files)
+        value = json.loads(reply.read().decode("utf-8-sig"))
+    if isinstance(value, dict) and isinstance(value.get("error"), dict):
+        raise EsriError(f"{value['error'].get('code')} {value['error'].get('message') or ''}".strip())
+    return value if isinstance(value, dict) else {}
+
+
 def _fetch_directly(url: str, allowed: Callable[[str], bool]) -> bytes:
     """A background map without MIKAGE (no sign-in, no proxy): the tool's browser tests. Redirected only where `allowed`."""
     from urllib.error import URLError
@@ -893,7 +931,8 @@ def main(argv: Optional[list] = None) -> None:
             words = canned(json.load(f))
     roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
-    inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out))
+    inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
+                                  lambda url, name, data: _upload_directly(url, name, data, args.token)))
     def looks() -> dict:
         # (Read again each time: the browser tests change what QGIS shows.)
         if not args.qgis_now:

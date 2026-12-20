@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .sample import AREA, image_plans, training_config
     from .sample_exercises import sample_exercises
-    from .server import load_services, open_data, rebase, Service, ServiceError, Store, TrainingServer
+    from .server import GpTool, load_services, open_data, rebase, Service, ServiceError, Store, TrainingServer
     from .settings import DEFAULT_TRAINING, MASTERS, resolve_config, training_settings_of, TrainingSettings
     from .tables import (
         ANSWER_FIELDS, EXERCISE_FIELDS, ExerciseTables, org_exercises, read_exercises, read_results_of, RESULT_FIELDS, result_attributes,
@@ -41,7 +41,7 @@ __getattr__, __dir__ = lazy(__name__)
 __all__ = [
     "add_result", "advice", "Answer", "Assembled", "assembled", "ANSWER_FIELDS", "answers_from_records", "AREA", "best_of", "CAME", "Cell", "CHANGE", "CHANGES", "check",
     "Column", "confusion", "confusions", "copied", "courses_of", "DEFAULT_SCORING", "DEFAULT_TRAINING", "delete_draft", "Draft", "DraftAnswer", "drafts_of",
-    "edit_allowed", "EXAM", "exam_taken", "Exercise", "EXERCISE_FIELDS", "exercise_of_draft", "ExerciseTables", "EXTRA", "FIND", "fitted", "GONE", "Grades",
+    "edit_allowed", "EXAM", "exam_taken", "Exercise", "EXERCISE_FIELDS", "exercise_of_draft", "ExerciseTables", "EXTRA", "FIND", "fitted", "GONE", "GpTool", "Grades",
     "grades", "grades_csv", "hint", "IDENTIFY", "image_plans", "in_period", "ITEM_NAMES", "ITEMS", "kept", "kind_text", "load_services", "Mark", "mark_sent",
     "masters", "MASTERS", "MEASURE", "merged_results", "metres", "MISSED", "MISSED_BONUS", "mistaken", "new_exercise_id", "open_data", "org_exercises",
     "Outcome", "PERIODS", "PRACTICE", "read_all_results", "read_drafts", "read_exercises", "read_progress", "read_results", "read_results_of",

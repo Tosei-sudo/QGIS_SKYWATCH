@@ -950,10 +950,30 @@ def web_maps(base: str) -> dict:
     return {WEB_MAP_ID: {"item": item, "data": data}}
 
 
-def write_config(path: str, base: str, files: str) -> None:
-    """A settings file (JSONC) whose services are the mock's (scripts/mock_esri/mock_esri.py)."""
+def write_config(path: str, base: str, files: str, daily: bool = False) -> None:
+    """
+    A settings file (JSONC) whose services are the mock's (scripts/mock_esri/mock_esri.py); `daily`: with
+    the mock's web tool 「日次の計算」 as `dailyService` (not 練習モード's: its server has no web tool).
+    """
+    text = config_text(base, files)
+    if daily:
+        text = with_daily_service(text, base)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(config_text(base, files))
+        f.write(text)
+
+
+#: The mock's web tool 「日次の計算」 (core/request/day_sample.register_daily).
+DAILY_SERVICE = "MikageDaily"
+
+
+def with_daily_service(text: str, base: str) -> str:
+    """A settings file's text with `dailyService` the mock's web tool (after `requestExports`)."""
+    entry = json.dumps({"url": f"{base}/arcgis/rest/services/{DAILY_SERVICE}/GPServer", "use": "server"}, ensure_ascii=False)
+    mark = "  ],\n  // 注目の記録の通報"
+    if mark not in text:
+        raise ValueError("設定ファイルの requestExports の終わりが見つからない")
+    return text.replace(mark, f"  ],\n  // 日次の計算の Web ツール（模擬: このサーバーの中で MIKAGE の計算を動かす）\n  \"dailyService\": {entry},\n"
+                                    "  // 注目の記録の通報", 1)
 
 
 #: The optical system's 採否 file as the practice's system would answer (for 「結果ファイルの取り込み」).

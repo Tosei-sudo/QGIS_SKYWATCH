@@ -18,8 +18,10 @@ from .common import AreaPart, InputError
 
 class PlainInputEnv:
     def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], roles: Optional[Sequence[str]] = None,
-                 files: str = "", out: str = ""):
+                 files: str = "", out: str = "", upload: Optional[Callable[[str, str, bytes], dict]] = None):
         self.settings, self._ask = settings, ask
+        #: 撮像計画ファイル出力's web tool 「日次の計算」: a multipart POST of a file (its uploads), None without.
+        self.upload = upload
         #: 撮像計画ファイル出力: where relative schema paths start (the settings file's folder), and the folder of the
         #: systems that name none (QGIS: the dock's 出力先).
         self.files, self.out = files, out

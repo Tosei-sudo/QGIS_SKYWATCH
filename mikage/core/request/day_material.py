@@ -359,6 +359,17 @@ def catalog_of(config: Any, store: Any) -> Any:
     return catalogs[0] if catalogs else None
 
 
+#: The settings file's sections a material carries: those the calculation reads (the stores and the
+#: systems, the catalog of 撮像済み, the cloud forecast, the time zones, the satellite kinds). The rest
+#: (sign-in, other services, folders of this PC …) stays on this PC.
+SETTINGS_KEYS = ("requestStores", "requestExports", "imageCatalogs", "cloudForecast", "timeZones", "satelliteKinds")
+
+
+def material_settings(settings: dict) -> dict:
+    """The part of a settings file (as JSON) a material carries (SETTINGS_KEYS)."""
+    return {k: settings[k] for k in SETTINGS_KEYS if isinstance(settings, dict) and k in settings}
+
+
 def settings_of(material: dict, use: bool = True) -> Any:
     """
     The material's settings file, parsed; `use`: what every read and text
@@ -439,7 +450,8 @@ def read_material(repo: ScheduleRepository, systems: Sequence, sats: list, day: 
     schemas: dict = {}
     for s in systems:
         path = getattr(s, "schema", None)
-        if getattr(s, "format", "") == "json" and isinstance(path, str) and path not in schemas and (target is None or s.system == target):
+        # Every system's (the system written may be changed after 「計算」).
+        if getattr(s, "format", "") == "json" and isinstance(path, str) and path not in schemas:
             try:
                 if load_schema is None:
                     raise OSError("JSON Schema を読む手立てなし")
@@ -449,7 +461,7 @@ def read_material(repo: ScheduleRepository, systems: Sequence, sats: list, day: 
     material = {
         "kind": KIND, "version": VERSION, "made": {"by": made_by, "mikage": plugin_version(), "at": now},
         "day": day.isoformat(), "now": now, "store": repo.store.label, "target": target or None,
-        "timeDisplay": time_display.choice(), "settings": settings,
+        "timeDisplay": time_display.choice(), "settings": material_settings(settings),
         "satellites": [satellite_json(s) for s in sats], "outages": [outage_json(o) for o in outages], "outageProblem": problem or "",
         "names": names_json(names), "forecast": clouds,
         "reads": recorder.material_reads(), "notes": list(early), "schemas": schemas,
@@ -592,5 +604,5 @@ __all__ = [
     "KIND", "VERSION", "FromMaterial", "MaterialError", "Missing", "Read", "Recorder", "Replay", "ask_key", "catalog_of", "check",
     "clouds_json", "clouds_of", "material_schema",
     "gather_material", "material_text", "names_json", "names_of", "outage_json", "outage_of", "pack", "query_key", "read_material",
-    "satellite_json", "satellite_of", "settings_of", "stamp", "store_of", "unpack",
+    "material_settings", "satellite_json", "satellite_of", "SETTINGS_KEYS", "settings_of", "stamp", "store_of", "unpack",
 ]

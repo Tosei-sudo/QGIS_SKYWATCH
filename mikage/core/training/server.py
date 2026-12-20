@@ -79,6 +79,22 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+class GpTool:
+    """
+    A web tool the server answers (`…/rest/services/<service>/GPServer/<task>`; mock_esri.py's 「日次の計算」,
+    core/request/day_sample.register_daily): `run(params)` → its outputs by name, its parameters as sent
+    (those of `files`, a `{"itemID"}` of an upload, as the path of the uploaded file); an exception fails
+    the job with its message (as a tool's AddError). The job runs when it is submitted.
+    """
+
+    def __init__(self, run: Callable[[dict], dict], files: Iterable[str] = (), label: str = "", name: str = ""):
+        self.run = run
+        self.files = tuple(files)
+        self.label = label
+        #: The task's name as the service lists it ("" : as registered).
+        self.name = name
+
+
 def ms_of_text(text: str) -> Optional[int]:
     """An ISO 8601 date / time (UTC when it has no zone) in ms, or None."""
     t = text.strip().replace(" ", "T")
@@ -640,6 +656,12 @@ class Service:
         #: Web Map items of the portal (`/arcgis/sharing/rest/content/items/<id>`): id → {"item": …, "data": …}.
         #: Only mock_esri.py's (sample.web_maps): 練習モード has none.
         self.web_maps: dict[str, dict] = {}
+        #: Web tools: (service, task) in lower case → GpTool. Only mock_esri.py's: 練習モード has none.
+        self.gp_tools: dict[tuple[str, str], GpTool] = {}
+        #: Their uploads (item id → (file name, bytes)) and jobs (job id → state), the latest kept.
+        self.uploads: dict[str, tuple[str, bytes]] = {}
+        self.jobs: dict[str, dict] = {}
+        self._gp_lock = threading.Lock()
 
     # --- information ------------------------------------------------------------------------------------
 
@@ -957,9 +979,111 @@ class Service:
         expiration = int(form.get("expiration") or 60)
         return {"token": token, "expires": now_ms() + expiration * 60_000, "ssl": False}
 
+    # --- web tools (GPServer) -----------------------------------------------------------------------------
+
+    #: Uploads and jobs kept (the oldest dropped).
+    KEPT_UPLOADS, KEPT_JOBS = 50, 200
+
+    def gp(self, service: str, tail: list, form: dict[str, str], files: dict) -> dict:
+        """A web tool's pages: the service, uploads/upload, uploads/<id>(/delete), <task>, submitJob, jobs/<id>(/results/<p>, /cancel)."""
+        low = [p.lower() for p in tail]
+        tasks = {t: tool for (s, t), tool in self.gp_tools.items() if s == service.lower()}
+        if not tasks:
+            raise ServiceError("サービスなし", code=404, details=[f"{service}/GPServer"])
+        if not low:
+            return {"currentVersion": VERSION, "serviceDescription": "mock_esri", "tasks": sorted(t.name or k for k, t in tasks.items()),
+                    "executionType": "esriExecutionTypeAsynchronous", "resultMapServerName": "", "maximumRecords": 1000}
+        if low[0] == "uploads":
+            return self._gp_upload(low[1:], files)
+        tool = tasks.get(low[0])
+        if tool is None:
+            raise ServiceError("タスクなし", code=404, details=[tail[0]])
+        if len(low) == 1:
+            return {"name": tool.name or tail[0], "displayName": tool.label or tool.name or tail[0], "executionType": "esriExecutionTypeAsynchronous",
+                    "parameters": [{"name": n, "dataType": "GPDataFile", "direction": "esriGPParameterDirectionInput"} for n in tool.files]}
+        if low[1] == "submitjob" and len(low) == 2:
+            return self._gp_submit(tool, form)
+        if low[1] == "jobs" and len(low) >= 3:
+            with self._gp_lock:
+                job = self.jobs.get(tail[2])
+            if job is None:
+                raise ServiceError("ジョブなし", code=400, details=[tail[2]])
+            rest = low[3:]
+            if not rest:
+                return {"jobId": tail[2], "jobStatus": job["status"], "messages": job["messages"], "inputs": {},
+                        "results": {name: {"paramUrl": f"results/{name}"} for name in job["results"]}}
+            if rest == ["cancel"]:
+                return {"jobId": tail[2], "jobStatus": job["status"]}
+            if rest[0] == "results" and len(rest) == 2:
+                name = next((n for n in job["results"] if n.lower() == rest[1]), None)
+                if name is None:
+                    raise ServiceError("結果なし", code=400, details=[tail[-1]])
+                return {"paramName": name, "dataType": "GPString", "value": job["results"][name]}
+        raise ServiceError("この操作は未対応", details=["/".join(tail)])
+
+    def _gp_upload(self, low: list, files: dict) -> dict:
+        with self._gp_lock:
+            if low == ["upload"]:
+                given = next(iter(files.values()), None)
+                if given is None:
+                    raise ServiceError("ファイルなし（multipart の file）", code=400)
+                item = "i" + secrets.token_hex(12)
+                self.uploads[item] = given
+                while len(self.uploads) > self.KEPT_UPLOADS:
+                    self.uploads.pop(next(iter(self.uploads)))
+                return {"success": True, "item": {"itemID": item, "itemName": given[0], "description": "", "date": now_ms(), "committed": True}}
+            if len(low) in (1, 2) and low[1:] in ([], ["delete"]):
+                found = self.uploads.get(low[0])
+                if found is None:
+                    raise ServiceError("アップロードなし", code=400, details=[low[0]])
+                if low[1:] == ["delete"]:
+                    del self.uploads[low[0]]
+                    return {"success": True}
+                return {"item": {"itemID": low[0], "itemName": found[0], "committed": True}}
+        raise ServiceError("この操作は未対応", details=["uploads/" + "/".join(low)])
+
+    def _gp_submit(self, tool: GpTool, form: dict[str, str]) -> dict:
+        import tempfile
+
+        params = {k: v for k, v in form.items() if k not in ("f", "token")}
+        made = []
+        try:
+            for name in tool.files:
+                try:
+                    item = json.loads(params.get(name) or "{}").get("itemID")
+                except (ValueError, AttributeError):
+                    item = None
+                with self._gp_lock:
+                    found = self.uploads.get(item) if isinstance(item, str) else None
+                if found is None:
+                    raise ServiceError(f"{name} のアップロードなし", code=400)
+                fd, path = tempfile.mkstemp(suffix=os.path.splitext(found[0])[1] or ".dat")
+                with os.fdopen(fd, "wb") as f:
+                    f.write(found[1])
+                made.append(path)
+                params[name] = path
+            try:
+                results, status, messages = dict(tool.run(params)), "esriJobSucceeded", []
+            except Exception as error:  # noqa: BLE001 (the job fails with its reason, as a tool's AddError)
+                results, status = {}, "esriJobFailed"
+                messages = [{"type": "esriJobMessageTypeError", "description": str(error) or type(error).__name__}]
+        finally:
+            for path in made:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+        job = "j" + secrets.token_hex(12)
+        with self._gp_lock:
+            self.jobs[job] = {"status": status, "messages": messages, "results": results}
+            while len(self.jobs) > self.KEPT_JOBS:
+                self.jobs.pop(next(iter(self.jobs)))
+        return {"jobId": job, "jobStatus": status}
+
     # --- routing ------------------------------------------------------------------------------------------
 
-    def answer(self, path: str, form: dict[str, str], headers) -> Any:
+    def answer(self, path: str, form: dict[str, str], headers, files: Optional[dict[str, tuple[str, bytes]]] = None) -> Any:
+        """The answer of a request (`files`: a multipart POST's files, field → (file name, bytes))."""
         parts = [unquote(p) for p in path.strip("/").split("/") if p]
         low = [p.lower() for p in parts]
         if low[-1:] == ["generatetoken"]:
@@ -983,6 +1107,8 @@ class Service:
         self.check_token(form, headers)
         if not rest:
             return {"currentVersion": VERSION, "folders": [], "services": [{"name": s, "type": "FeatureServer"} for s in self.store.services()]}
+        if len(rest) >= 2 and low[1] == "gpserver":
+            return self.gp(rest[0], rest[2:], form, files or {})
         if len(rest) < 2 or low[1] not in ("featureserver", "mapserver"):
             raise ServiceError("サービスなし", code=404, details=["/".join(rest)])
         service = rest[0]
@@ -1048,15 +1174,16 @@ def make_handler(service: Service, files: str, quiet: bool = False):
         def do_POST(self):  # noqa: N802
             self._handle("POST")
 
-        def _form(self) -> dict[str, str]:
+        def _form(self, files: Optional[dict] = None) -> dict[str, str]:
             url = urlsplit(self.path)
             form = dict(parse_qsl(url.query, keep_blank_values=True))
             if self.command == "POST":
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
-                kind = (self.headers.get("Content-Type") or "").lower()
-                if "multipart/form-data" in kind:
-                    form.update(_multipart(body, kind))
+                kind = self.headers.get("Content-Type") or ""
+                if "multipart/form-data" in kind.lower():
+                    # The boundary as sent (a browser's has capitals).
+                    form.update(_multipart(body, kind, files))
                 elif body:
                     form.update(parse_qsl(body.decode("utf-8"), keep_blank_values=True))
             return form
@@ -1066,12 +1193,13 @@ def make_handler(service: Service, files: str, quiet: bool = False):
             if path.startswith("/files/") or path == "/files":
                 return self._file(unquote(path[len("/files/"):]), method)
             started = time.time()
+            files: dict = {}
             try:
-                form = self._form()
+                form = self._form(files)
             except (ValueError, UnicodeDecodeError):
                 form = {}
             try:
-                value = service.answer(path, form, self.headers)
+                value = service.answer(path, form, self.headers, files)
                 status = 200
             except ServiceError as error:
                 value = {"error": {"code": error.code, "message": str(error), "details": error.details}}
@@ -1140,7 +1268,8 @@ def make_handler(service: Service, files: str, quiet: bool = False):
     return Handler
 
 
-def _multipart(body: bytes, kind: str) -> dict[str, str]:
+def _multipart(body: bytes, kind: str, files: Optional[dict] = None) -> dict[str, str]:
+    """A multipart body's text fields; its files (field → (file name, bytes)) into `files` when given."""
     m = re.search(r'boundary="?([^";]+)"?', kind)
     if not m:
         return {}
@@ -1150,6 +1279,10 @@ def _multipart(body: bytes, kind: str) -> dict[str, str]:
         name = re.search(rb'name="([^"]+)"', head)
         if name and b"filename=" not in head:
             out[name.group(1).decode()] = value.rstrip(b"\r\n").decode("utf-8", "replace")
+        elif name and files is not None:
+            file_name = re.search(rb'filename="([^"]*)"', head)
+            data = value[:-2] if value.endswith(b"\r\n") else value
+            files[name.group(1).decode()] = ((file_name.group(1) if file_name else b"").decode("utf-8", "replace"), data)
     return out
 
 

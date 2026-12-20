@@ -48,6 +48,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--token", help="このトークン（か generateToken で発行したもの）がない要求を断る")
     parser.add_argument("--public-url", help="設定ファイルに書く URL の先頭（既定 http://<host>:<port>）")
     parser.add_argument("--quiet", action="store_true", help="要求を 1 行ずつ表示しない")
+    parser.add_argument("--no-daily", action="store_true", help="Web ツール「日次の計算」（MikageDaily/GPServer）を出さない（設定ファイルの dailyService もなし）")
     a = parser.parse_args(argv)
 
     files = os.path.join(a.data, "files")
@@ -66,19 +67,26 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"新着画像を登録: {image_id}")
         return 0
     config_path = os.path.join(a.data, "config.mock.jsonc")
-    sample.write_config(config_path, base, files)
+    sample.write_config(config_path, base, files, daily=not a.no_daily)
     print(f"設定ファイル: {config_path}")
     if a.command == "config":
         return 0
 
     service = Service(store, a.token)
     service.web_maps = sample.web_maps(base)
+    if not a.no_daily:
+        # The web tool 「日次の計算」 (MIKAGE's own calculation, run in this process as ArcGIS Server runs the published tool).
+        from mikage.core.request.day_sample import register_daily
+
+        register_daily(service)
     server = ThreadingHTTPServer((a.host, a.port), make_handler(service, files, a.quiet))
     print(f"起動: {base}/arcgis/rest/services （Ctrl+C で終了）")
     for name in store.services():
         print(f"  {base}/arcgis/rest/services/{name}/FeatureServer")
     for item in service.web_maps:
         print(f"  Web マップ: {base}/arcgis/sharing/rest/content/items/{item}")
+    if not a.no_daily:
+        print(f"  Web ツール: {base}/arcgis/rest/services/{sample.DAILY_SERVICE}/GPServer/DailyPlan（日次の計算）")
     if a.token:
         print(f"  トークン: {a.token}（「設定…」の表で、このサーバーに認証設定 ESRI-Token（このトークン）を選ぶ）")
     try:

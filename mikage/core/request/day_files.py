@@ -350,6 +350,42 @@ class Built:
     changed: list = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class FileShape:
+    """
+    What writing needs of a plan whose files were made elsewhere (the web tool 「日次の計算」,
+    day_remote.py): its day, the system written, the systems, and the other systems' handed rows
+    it was worked out with (prepare, write_files, save_written, changed_text and others_changed
+    take it for the plan).
+    """
+    day: date
+    target: Optional[str]
+    systems: list
+    others: frozenset = frozenset()
+
+    def others_handed(self) -> frozenset:
+        return self.others
+
+
+def others_changed(plan: Any, repo: ScheduleRepository) -> list:
+    """
+    The other systems whose history of the day changed since 「計算」 (when one
+    system is written from here): a request would be in two files, or in none.
+    """
+    target, store = plan.target, repo.store
+    if not (target and store and store.history):
+        return []
+    now = frozenset((r.request_id, r.system) for r in repo.load_history(handed_where(store, plan.day.isoformat()))
+                    if r.system and r.system != target)
+    return sorted({s for _, s in now ^ plan.others_handed()})
+
+
+def earlier_count(plan: Any, repo: ScheduleRepository) -> int:
+    """The day's history rows already written (of the system written): replaced or kept."""
+    store = repo.store
+    return repo.count_history(replaced_where(store, plan.day.isoformat(), plan.target)) if store and store.history else 0
+
+
 def build_files(plan: DayPlan, repo: ScheduleRepository, run: float, load_schema: Callable[[str], dict]) -> Built:
     """
     The files of the plan (only the system written from here, `plan.target`),
@@ -357,17 +393,13 @@ def build_files(plan: DayPlan, repo: ScheduleRepository, run: float, load_schema
     Another system written since 「計算」 would leave a request in two
     files, or in none: then no files (`changed`).
     """
+    changed = others_changed(plan, repo)
+    if changed:
+        return Built(None, 0, changed)
     target = plan.target
-    day = plan.day.isoformat()
-    store = repo.store
-    if target and store and store.history:
-        now = frozenset((r.request_id, r.system) for r in repo.load_history(handed_where(store, day)) if r.system and r.system != target)
-        if now != plan.others_handed():
-            return Built(None, 0, sorted({s for _, s in now ^ plan.others_handed()}))
     systems = [s for s in plan.systems if s.system == target] if target else plan.systems
     files = render(plan.candidates, systems, plan.day, run, load_schema)
-    earlier = repo.count_history(replaced_where(store, day, target)) if store and store.history else 0
-    return Built(files, earlier)
+    return Built(files, earlier_count(plan, repo))
 
 
 def changed_text(plan: DayPlan, changed: Sequence[str]) -> str:
@@ -476,8 +508,11 @@ class Writing:
     cleared: int = 0
 
 
-def write_files(plan: DayPlan, ready: Ready) -> Writing:
-    """Writes the files (the audit log told), then deletes the leftovers of the systems written."""
+def write_files(plan: Any, ready: Ready, made: Optional[dict] = None) -> Writing:
+    """
+    Writes the files (the audit log told; `made`: where they were made, added to its lines),
+    then deletes the leftovers of the systems written.
+    """
     paths, problems, done = [], [], []
     failures: dict = {}
     for w in ready.broken:
@@ -487,7 +522,8 @@ def write_files(plan: DayPlan, ready: Ready) -> Writing:
             path = write(w, folder)
             paths.append(path)
             done.append(w)
-            audit.record("export", "plan-file", path, count=w.count, detail={"system": w.system.system, "day": plan.day.isoformat()}, file=path)
+            audit.record("export", "plan-file", path, count=w.count,
+                         detail={"system": w.system.system, "day": plan.day.isoformat(), **(made or {})}, file=path)
         except OSError as error:
             reason, said = errors.describe(error)
             problems.append(f"{file_label(w)}: {reason}")
@@ -621,7 +657,7 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
 
 
 __all__ = [
-    "Built", "Gathered", "Ready", "Rows", "SavedRows", "Writing", "build_files", "chances_text", "changed_text", "day_text", "earlier_line",
-    "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "plan_stamp", "prepare", "reset", "rows_of",
+    "Built", "FileShape", "Gathered", "Ready", "Rows", "SavedRows", "Writing", "build_files", "chances_text", "changed_text", "day_text",
+    "earlier_count", "earlier_line", "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "others_changed", "plan_stamp", "prepare", "reset", "rows_of",
     "save_written", "shared_text", "write_files", "written_text", "HELD", "TAKEN",
 ]

@@ -43,6 +43,35 @@ def service_transport(service: Any, base: str = BASE):
     return transport
 
 
+def service_upload(service: Any):
+    """An upload (day_remote.Upload: a multipart POST of a file) answered by a mock service in this process."""
+    from ..training.api import ServiceError
+
+    def upload(url: str, name: str, data: bytes) -> dict:
+        try:
+            return service.answer(urlsplit(url).path, {"f": "json"}, {}, {"file": (name, data)})
+        except ServiceError as error:
+            return {"error": {"code": error.code, "message": str(error), "details": error.details}}
+
+    return upload
+
+
+def register_daily(service: Any, use: bool = True) -> None:
+    """
+    The web tool 「日次の計算」 on a mock service (core/training/server.Service: …/MikageDaily/GPServer/DailyPlan),
+    run in its process as ArcGIS Server runs the published tool (day_tool.serve). `use` False in a process
+    whose settings are the material's already (the tests: MIKAGE and the mock in one process).
+    """
+    from ..training.api import GpTool, sample
+    from .day_remote import CHANGES_PARAM, MATERIAL_PARAM, RESULT_PARAM, TASK, WRITE_PARAM
+    from .day_tool import serve
+
+    def run(params: dict) -> dict:
+        return {RESULT_PARAM: serve(params[MATERIAL_PARAM], params.get(CHANGES_PARAM) or "", params.get(WRITE_PARAM) or "", use=use)}
+
+    service.gp_tools[(sample.DAILY_SERVICE.lower(), TASK.lower())] = GpTool(run, (MATERIAL_PARAM,), "日次の計算", TASK)
+
+
 def open_sample(folder: Optional[str] = None, now: Optional[int] = None) -> Sample:
     """The sample's services in `folder` (a new temporary one when None), their settings and a client."""
     from ..config import load_jsonc, parse_config
@@ -110,4 +139,5 @@ def sample_read(day: Optional[date] = None, now: Optional[float] = None, folder:
                          made_by="サンプル")
 
 
-__all__ = ["BASE", "Inputs", "Sample", "open_sample", "sample_inputs", "sample_read", "service_transport"]
+__all__ = ["BASE", "Inputs", "Sample", "open_sample", "register_daily", "sample_inputs", "sample_read", "service_transport",
+           "service_upload"]

@@ -89,6 +89,7 @@ def rows_of_json(d: dict) -> Any:
 
 
 def _files_and_rows(plan: Any, got: Any, write: dict) -> dict:
+    from .daily import TAKEN
     from .day_files import Writing, frozen, rows_of
     from .export import render
     from .repository import ScheduleRepository
@@ -116,7 +117,9 @@ def _files_and_rows(plan: Any, got: Any, write: dict) -> dict:
         else:
             done.append(w)
     rows = rows_of(plan, float(run), Writing([], done, failures, []), ScheduleRepository(got.replay, got.store, None))
-    return {"run": run, "target": target, "others": sorted([list(p) for p in plan.others_handed()]),
+    # The requests 採用 to write (those already handed, 撮像済み…, left out): none, nothing to write (as the part says).
+    taken = sum(1 for c in plan.candidates if c.result == TAKEN and not c.pinned and (target is None or c.system.system == target))
+    return {"run": run, "target": target, "taken": taken, "others": sorted([list(p) for p in plan.others_handed()]),
             "files": [written_json(w) for w in files], "failures": failures, "rows": rows_json(rows)}
 
 
@@ -162,8 +165,11 @@ def _json_arg(text: Optional[str], what: str, default: Any) -> Any:
         raise DailyError(f"{what}が JSON でない（{error}）") from None
 
 
-def serve(material_path: str, changes_text: str = "", write_text: str = "") -> str:
-    """The web tool's run: the material file uploaded, the hand's changes and 書き出し as JSON text → the result as JSON text."""
+def serve(material_path: str, changes_text: str = "", write_text: str = "", use: bool = True) -> str:
+    """
+    The web tool's run: the material file uploaded, the hand's changes and 書き出し as JSON text → the result
+    as JSON text (`use`: as compute's).
+    """
     try:
         with open(material_path, "rb") as f:
             material, material_stamp = unpack(f.read())
@@ -178,7 +184,7 @@ def serve(material_path: str, changes_text: str = "", write_text: str = "") -> s
     if write is not None and not isinstance(write, dict):
         raise DailyError("書き出しはオブジェクト（{\"run\": ミリ秒}）")
     try:
-        result = compute(material, changes, write, material_stamp=material_stamp)
+        result = compute(material, changes, write, material_stamp=material_stamp, use=use)
     except DailyError:
         raise
     except EsriError as error:
