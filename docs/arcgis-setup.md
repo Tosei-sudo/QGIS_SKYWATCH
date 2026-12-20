@@ -665,6 +665,21 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 - ドキュメントで確かめたこと（2026-12-07）: Python ツールボックス（.pyt）のツールは Web ツールとして共有できる。ツールボックスと同じフォルダーの import するスクリプトはまとめて送られる。numpy は ArcGIS Server に既定で入っている。ArcGIS Pro 3.3.1 で、import するスクリプトがサブフォルダーのパッケージ（`bar/baz.py` など）だとまとめられない不具合の報告がある（同じフォルダーの単独のファイルは送られた。`sar_sim.py` は単独のファイル）
 - この手順を書いた時点で、実物の ArcGIS Enterprise では確かめていないこと: ArcGIS Pro 3.3 で .pyt と横の `sar_sim.py` を一緒に公開できること（5 で分かる）、サーバーの Python の numpy で動くこと、アップロードの大きさの上限とプロキシ（区画のジョブは数 MB）、ジョブの結果のファイル（arcgisjobs）をトークン付きで受け取れること。うまくいかなければ、MIKAGE のドックに出たメッセージと Server Manager のログを送ってもらえれば直す
 
+## 空間 ETL の Web ツールを公開する準備（ArcGIS Enterprise）
+
+統合データ分析のタブ「空間 ETL」で組み立てた処理を、ブラウザから Web ツールとして公開するための準備（[空間 ETL](features/analysis.md#空間-etlspatialetl)、取り決めは [空間 ETL の取り決め](spatial-etl.md)）。試し実行とサービス定義（.sd）作りは、使う人の PC の ArcGIS Pro の Python が行い、公開はブラウザがポータルのトークンで行う。ArcGIS Enterprise 11.3・ArcGIS Pro 3.3 を前提に書いた。
+
+1. **ArcGIS Pro**: 組み立てる人の PC に ArcGIS Pro 3.3。公開先のポータルにサインインしておく（.sd はそのポータル向けに作る）。設定ファイルの `spatialEtl.python` には `C:\Program Files\ArcGIS\Pro\bin\Python\envs\arcgispro-py3\python.exe`（クローンした環境を使っているなら、その環境の python.exe）
+2. **接続とフォルダをデータストアに登録する**: 組み立てで使う SDE の接続ファイル（.sde）と共有フォルダを、フェデレーションしたサーバーのデータストアに登録する（ArcGIS Pro の「共有」→「データストアの追加」、または Server Manager）。設定ファイルの `spatialEtl.connections`・`folders` には、登録したものと同じパス（.sde のファイル、フォルダは UNC の `\\サーバー\共有\…`）を書く。登録していない場所を使う組み立ては、.sd 作りが「サーバーに登録されていないデータがある」で止まる（Pro はそのままだとデータをサーバーへコピーしてしまうため。解析のコード 24011）
+3. **サーバーのアカウントが読めること**: Web ツールは ArcGIS Server のアカウントで動く。そのアカウントが .sde の接続先（データベースのユーザー）と共有フォルダに読み書きできること。呼んだ人のトークンは、ツールの中のフィーチャサービスの読み込みには渡らないので、MIKAGE の表は SDE から読む組み立てにする
+4. **公開する人の権限**: ポータルでコンテンツを作成し Web ツールを公開できるロール（公開者か、その権限を足したカスタムのロール）。共有するグループのメンバーであること
+5. **オリジンの許可**: ページ（`http://127.0.0.1:<analysisPort>`）が、サーバーの `System/PublishingTools`（アップロードと Publish Service Definition）とポータルの共有を直接呼ぶ。統合データ分析が ArcGIS を直接読めている環境なら追加の設定はいらない（ポータルの「組織」→「設定」→「セキュリティ」→「オリジンの許可」を絞っているなら、そのオリジンを足す）
+6. **ライセンス**: ArcGIS Server の Standard で動く道具だけを使う（重複を除く・重心は自前）
+
+- 上書きの公開: ArcGIS Enterprise 11.3 の Publish Service Definition には上書きの指定がない（11.5 から）。MIKAGE は同じ名前の Web ツールを上書きするとき、.sd の種類を Replacement にして作る
+- 外からの呼び方: `https://<サーバー>/server/rest/services/<フォルダ>/<名前>/GPServer/Run/submitJob` に実行時の値（Web ツールの入力の名前）を渡し、ジョブの終わりを待つ。タブが呼び出し用の PowerShell（Windows 認証でトークン → submitJob → 終わるまで待つ → 件数とメッセージ、失敗なら終了コード 1）を保存するので、タスク スケジューラにはそれを登録する
+- この手順を書いた時点で、実物の ArcGIS Enterprise では確かめていないこと: ArcGIS Pro 3.3 のスタンドアロンの Python から CreateGPSDDraft（`MY_HOSTED_SERVICES`）で .sd を作れること、Replacement の .sd で上書きできること、ブラウザからの Publish Service Definition でポータルのアイテムができること、組み立ての中のパス（`etl_pipeline.py` の文字列）がデータストアに置き換わること。最初の試し実行と公開で出たメッセージを送ってもらえれば直す
+
 ## うまくいかないとき
 
 | 出たこと | すること |
@@ -683,6 +698,9 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | SAR シミュレーションで「区画のファイルをサーバーに送れなかった…」 | Web ツールの「アップロード」がオフ。Web ツールのプロパティ（Server Manager か Pro で上書き公開）でオンにする |
 | SAR シミュレーションで「サーバーの計算の版（…）が MIKAGE（…）と違う」 | [SAR シミュレーションの Web ツール](#sar-シミュレーションの-web-ツールを公開するarcgis-enterprise)を新しい `sar_sim.py` で公開し直す |
 | SAR シミュレーションで「区画 … の計算がサーバーで失敗（…）」 | かっこの中がツールのエラー。`ModuleNotFoundError: sar_sim` なら `sar_sim.py` が一緒に公開されていない（手順 1）。`MemoryError` ならサーバーのメモリー（分解能を粗くする） |
+| 空間 ETL で「ArcGIS Pro の Python がない: …」 | 設定ファイルの `spatialEtl.python` のパスを直す（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 1） |
+| 空間 ETL で「ArcGIS Pro の Python が答えずに終わった（終了コード …）」 | 続く行が Python のエラー。`No module named 'arcpy'` なら ArcGIS Pro の環境の python.exe でない。ライセンスのエラーなら ArcGIS Pro を一度起動してサインインする |
+| 空間 ETL の .sd 作りで「サーバーに登録されていないデータがある…」 | かっこの中の場所（接続・フォルダ）をサーバーのデータストアに登録し、設定ファイルにも同じパスを書く（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 2） |
 | 設定ファイルに書かれない項目がある | そのテーブルを公開していない（`--skip` など）。出力の「サービスにないテーブル」を見る |
 | `× TBL_…: 属性 … を足せない（スキーマのロックが取れない）: ERROR 000464 …`（「変えられなかった表」） | その表を使っているものがある。いちばん確実なのは、実行のあいだ MIKAGE のサービスを止めること（[属性を足す](#属性を足すポリゴンにする)の手順）。サービスを止めずに足すなら、Server Manager でサービスの「パラメーター」の Lock Database Schema を外す。これは専用インスタンスのサービスだけでできる（共有インスタンスのサービスは外せない）。上書き公開で既定（ロックする）に戻ることがあるので、公開のあとに確かめる。サービスでなければ、ArcGIS Pro の地図・属性テーブル・別のサービスがその表を使っている。誰がつかんでいるかは、sde の管理者で接続した `.sde` を右クリック →「管理」→「ジオデータベースの管理」の「ロック」で見られる |
 | `× TBL_…: 属性 … を足せない: …`（ロック以外） | 出たエラーの番号で調べる。多いのは、データ所有者でないユーザーで接続している（`--workspace` は表を持つユーザーの `.sde`） |
