@@ -469,6 +469,7 @@
 - 置き直した画像を読む GDAL の口は、描画のために残し、10 秒使わなければ閉じる。レイヤーを消す・別のファイル（手元のコピー・COG・位置ずらし）を読むようになる・壊れたピラミッドを作り直す前には、その画像の分を閉じる（Windows は開いているファイルを置き換えられないため）
 - 設定ファイルの `rasterSpeed.gdalWarp`（`true`・`false`、既定 `true`）。描画を速くする設定の 1 つなので、`"rasterSpeed": false`・`enabled: false`・各自の「高速描画の設定を使用」を外したときは使わない。「詳細…」の表の「座標系の違う画像の描画」に今の状態
 - しくみは `qgis_io/warp_draw.py`（再投影の段 `WarpProjector`、置き直しの VRT・読む口の管理、レイヤーへの付け外し `WarpDraw`）
+- **描画の箱は QGIS 側で作る**（2026-12-21、応答なし・落ちる不具合の修正）: 速い描画・画像補正が返す描画の結果（`QgsRasterBlock`）は、Python で作ると、この再投影の段が QGIS の段を通して受け取ったときに Python の結び付け（sip）が二重になり、描画のスレッドで「wrapped C/C++ object … has been deleted」のエラーや QGIS の異常終了になった（速い描画が既定でオンになった #553 と、この段 #555 の組み合わせ。どちらか一方では起きない）。今は QGIS（C++）に作らせて Python で中身を書く（`qgis_io/raster_block.py`）。Python で描画の段を足すときは、返す箱を `QgsRasterBlock(...)` で作らないこと（`tests/test_qgis_raster_block.py`）
 
 ### 複素 SAR 画像（SICD）の表示（`complexImages`）
 

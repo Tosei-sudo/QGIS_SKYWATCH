@@ -238,6 +238,16 @@ def no_stall_watch(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_crash_log(monkeypatch):
+    """The crash file and the threads' error hook stay off in the plugin's tests (tests/test_qgis_crash_log.py turns them on)."""
+    try:
+        from mikage.qgis_io import crash_log
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(crash_log, "ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
 def no_raster_speed(monkeypatch):
     """地図の描画を速くする設定 is not used in every plugin test (each xdist worker would decode GDAL's reads on cores the
     others use, and QGIS's options would be changed; tests/test_qgis_raster_speed.py turns it on)."""

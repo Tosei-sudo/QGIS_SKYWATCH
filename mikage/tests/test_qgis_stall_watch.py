@@ -12,7 +12,7 @@ APP = start_app()
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.PyQt.QtCore import QTimer  # noqa: E402
 
-from mikage.qgis_io import stall_watch  # noqa: E402
+from mikage.qgis_io import crash_log, stall_watch  # noqa: E402
 from mikage.qgis_io.stall_watch import StallWatch  # noqa: E402
 from mikage.qgis_io.tasks import LOG_TAG, run_task  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
@@ -177,3 +177,40 @@ def test_requests_are_reported(watch, monkeypatch):
         assert len(heard) == 1
     finally:
         QgsApplication.messageLog().messageReceived.disconnect(got)
+
+
+def test_a_stop_still_lasting_is_told_while_it_lasts(watch, monkeypatch, tmp_path):
+    # QGIS 応答なし, then closed or crashed: the main thread never comes round to tell it (2026-12-21).
+    w, heard = watch
+    monkeypatch.setattr(stall_watch, "STUCK_S", (0.5, 0.9))
+    monkeypatch.setattr(crash_log, "ENABLED", True)
+    path = crash_log.start(str(tmp_path))
+    try:
+        wait_for(lambda: False, 200)
+
+        def stuck_drawing():
+            time.sleep(1.3)
+
+        stop_screen(0, stuck_drawing)
+        wait_for(lambda: [m for m in heard if "止まった（" in m], 5000)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    finally:
+        crash_log.stop()
+    # Told by the looking thread while the main thread was still stopped: at each of STUCK_S, once.
+    assert [round(late, 1) >= limit for (late, _line), limit in zip(w.stuck, (0.5, 0.9))] == [True, True]
+    assert "秒以上止まったまま（画面の処理: test_qgis_stall_watch.stuck_drawing ← " in w.stuck[0][1]
+    # Every thread's place in the file, the main thread's in the stop among them.
+    assert text.count("止まったまま") == 2 and "in stuck_drawing" in text
+    # In the log too, with where the file is; and, as always, once it is back: the stop.
+    assert len([m for m in heard if "止まったまま" in m and m.endswith(path)]) == 2
+    assert [m for m in heard if "止まった（" in m][0].startswith("画面が 1.")
+
+
+def test_a_stop_is_told_while_it_lasts_once_each(watch, monkeypatch):
+    w, _heard = watch
+    monkeypatch.setattr(stall_watch, "STUCK_S", (0.4,))
+    for _ in range(2):
+        stop_screen(0.7)
+        wait_for(lambda: False, 900)
+    assert len(w.stuck) == 2
