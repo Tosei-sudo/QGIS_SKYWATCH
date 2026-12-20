@@ -87,6 +87,9 @@ class ObservationsPort(Protocol):
     def go_to_record(self, o: Any, quiet: bool = False) -> bool:
         """The map on a record of the image shown."""
 
+    def selected_records(self) -> list:
+        """The living records of the rows chosen in its list (a thing's row: all its records), each once (ダッシュボードの「MIKAGE と連動」)."""
+
     def show(self) -> None: ...
 
     def raise_(self) -> None: ...

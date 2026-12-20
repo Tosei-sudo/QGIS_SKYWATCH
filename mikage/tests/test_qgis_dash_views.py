@@ -79,3 +79,58 @@ def test_once_the_plugin_unloaded_nothing_is_asked_of_qgis(monkeypatch):
     inputs.close_down()
     with pytest.raises(ViewError, match="終了中"):
         views.qgis("open", {})
+
+
+class Image:
+    id, name, time, satellite = "IMG-1", "画像 1", 1765000000000, "OPT-1"
+
+
+class Record:
+    def __init__(self, rid):
+        self.id, self.image_id = rid, "IMG-1"
+
+
+class Book:
+    current = Image()
+
+
+class ObsDock:
+    book = Book()
+
+    def selected_records(self):
+        return [Record("R1"), Record("R2")]
+
+
+class Iface:
+    def __init__(self, canvas):
+        self.canvas = canvas
+
+    def mapCanvas(self):  # noqa: N802 (QGIS's name)
+        return self.canvas
+
+
+def test_mikage_to_follow_reads_the_image_the_records_and_the_view():
+    """MIKAGE と連動 (core/dash_views/follow.py): the LOOK `follow` on QGIS's main thread."""
+    from qgis.core import QgsCoordinateReferenceSystem, QgsRectangle
+    from qgis.gui import QgsMapCanvas
+
+    canvas = QgsMapCanvas()
+    canvas.resize(400, 400)
+    canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
+    canvas.setExtent(QgsRectangle(139.7, 35.6, 139.8, 35.7))
+
+    class WithDock(Ports):
+        def observations(self):
+            return ObsDock()
+
+    inputs = DashInputsWeb(Iface(canvas), Context(), WithDock(), lambda feature: True)
+    views = DashViewsWeb(inputs)
+    seen = dash_views_web.LOOKS["follow"](views, {})
+    assert seen["image"] == {"id": "IMG-1", "name": "画像 1", "time": 1765000000000, "satellite": "OPT-1"}
+    assert seen["records"] == [{"id": "R1", "image": "IMG-1"}, {"id": "R2", "image": "IMG-1"}]
+    west, south, east, north = seen["extent"]
+    assert west < 139.701 and east > 139.799 and south < 35.601 and north > 35.699 and east - west < 1
+    # No dock (観測記録 not in the roles): no image, no records, the view still
+    plain = DashViewsWeb(DashInputsWeb(Iface(canvas), Context(), Ports(), lambda feature: True))
+    seen = dash_views_web.LOOKS["follow"](plain, {})
+    assert seen["image"] is None and seen["records"] == [] and seen["extent"]

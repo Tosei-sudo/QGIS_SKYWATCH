@@ -821,7 +821,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
-    parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。QGIS なし。ブラウザのテスト用）")
+    parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。聞かれるたびに読み直す。QGIS なし。ブラウザのテスト用）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
 
@@ -865,10 +865,16 @@ def main(argv: Optional[list] = None) -> None:
     roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out))
-    looks = {}
-    if args.qgis_now:
-        with open(args.qgis_now, encoding="utf-8-sig") as f:
-            looks = json.load(f)
+    def looks() -> dict:
+        # (Read again each time: the browser tests change what QGIS shows.)
+        if not args.qgis_now:
+            return {}
+        try:
+            with open(args.qgis_now, encoding="utf-8-sig") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
     views = Views(PlainViewEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True), roles, looks))
     server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views)
     print(server.url, flush=True)
