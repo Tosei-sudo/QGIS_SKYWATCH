@@ -40,6 +40,9 @@ RESULT_VERSION = 1
 class DailyError(MaterialError):
     """What the tool says when it cannot work the day out (said as is)."""
 
+    #: The hand's change refused (its index in `changes`); None when it is not a change's.
+    change: Optional[int] = None
+
 
 def _plain(value: Any) -> Any:
     from .day_material import _plain as plain
@@ -143,7 +146,9 @@ def compute(material: dict, changes: Sequence = (), write: Optional[dict] = None
         try:
             apply_change(plan, body)
         except ChangeError as error:
-            raise DailyError(f"手の変更（{i + 1} 番目）: {error}") from None
+            refused = DailyError(f"手の変更（{i + 1} 番目）: {error}")
+            refused.change = i
+            raise refused from None
     text = day_text(plan, got.gathered.notes, not plan.systems)
     at = float(material["now"]) if now is None else float(now)
     out: dict[str, Any] = {

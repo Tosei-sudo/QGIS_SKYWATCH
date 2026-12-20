@@ -21,6 +21,7 @@ from mikage.core.config import parse_config
 from mikage.core.dash_inputs import Inputs
 from mikage.core.dash_inputs.common import InputError
 from mikage.core.esri import EsriClient
+from mikage.core.job_tools import plugin_version
 from mikage.core.request import day_files
 from mikage.core.request.day_remote import DailyService, Remote, RemoteError, daily_service_of
 from mikage.core.request.day_sample import register_daily, service_transport, service_upload
@@ -79,7 +80,7 @@ def same(view):
 def test_the_web_tool_works_the_day_out_as_this_pc_does(daily):
     dinputs, denv, inputs, fake, out, service, tool, runs = daily
     part = dinputs.state()["parts"]["plan_files"]
-    assert part["daily"] == {"service": DAILY, "task": DAILY + "/DailyPlan", "use": "server", "timeoutSeconds": 30}
+    assert part["daily"] == {"service": DAILY, "task": DAILY + "/DailyPlan", "use": "server", "timeoutSeconds": 30, "mikage": plugin_version()}
     assert inputs.state()["parts"]["plan_files"]["daily"] is None
 
     here = call(inputs, "/run", {"session": "p", "day": today()})
@@ -204,8 +205,18 @@ def test_the_pages_plan_is_checked_by_its_stamp(daily):
         assert view["same"] is True and view["stamp"] == seen["stamp"] and set(names(view, "採用")) == {"横須賀", "呉"}
         assert call(parts, "/run", {"session": "w", "day": today(), "changes": changes[:1], "stamp": seen["stamp"]})["same"] is False
         assert "same" not in call(parts, "/run", {"session": "w", "day": today()})
+        # The data changed since the page worked the day out (a candidate gone): its changes that no longer apply are
+        # skipped, said, and the plan is not the one seen (the tool refuses the whole list: dropped one by one).
+        gone = {"op": "take", "keys": ["もうない"]}
+        view = call(parts, "/run", {"session": "w", "day": today(), "changes": [changes[0], gone, changes[1], gone], "stamp": seen["stamp"]})
+        assert view["same"] is False and view["stamp"] == seen["stamp"]
+        assert [x.split("：")[0].split(": ")[0] for x in view["skipped"]] == ["手の変更（2 番目）", "手の変更（4 番目）"]
+        assert set(names(view, "採用")) == {"横須賀", "呉"}
+        assert "skipped" not in call(parts, "/run", {"session": "w", "day": today(), "changes": changes, "stamp": seen["stamp"]})
     with pytest.raises(InputError, match="手の変更（1 番目）"):
         call(inputs, "/run", {"session": "w", "day": today(), "changes": [{"op": "drop"}]})
+    with pytest.raises(InputError, match="手の変更（1 番目）"):
+        call(dinputs, "/run", {"session": "w", "day": today(), "changes": [{"op": "take", "keys": ["もうない"]}]})
     with pytest.raises(InputError, match="配列"):
         call(dinputs, "/run", {"session": "w", "day": today(), "changes": {"op": "reset"}})
     # The same panel run again: its earlier upload deleted.
