@@ -17,6 +17,7 @@ import time
 from typing import Any, Callable, Optional, Sequence
 
 from qgis.core import QgsProject
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEventLoop, QStringListModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import (
@@ -34,7 +35,7 @@ from ..core.obs.api import (
     FormValues, MatchCandidate, Observation, ObservationApi, ObservationBook, ObservedImage, OutboxDrafts, RecordQuery, StoreSet, path_of,
     store_sets,
 )
-from ..qgis_io import settings, shift_io
+from ..qgis_io import image_group, settings, shift_io
 from ..qgis_io.users_io import recorder_keeper_of
 from ..qgis_io.prefs import observations as obs_prefs
 from ..qgis_io.context import PluginContext
@@ -230,6 +231,11 @@ class ObservationDock(
         # A layer renamed: an image not from the catalog is shown by its name (操作性点検の再検証 R12).
         project.layerTreeRoot().nameChanged.connect(self._layer_renamed)
         self.iface.currentLayerChanged.connect(self._layer_chosen)
+        # A group chosen after another (QGIS's active layer none both times: no currentLayerChanged): obs_dock/images.py.
+        view = image_group.layer_panel(self.iface)
+        self._panel_selection = view.selectionModel() if view is not None else None
+        if self._panel_selection is not None:
+            self._panel_selection.currentChanged.connect(self._panel_node_chosen)
         self._offer_record_on_action()
         context.configChanged.connect(self.reset_stores)
         # 記録者名 read from the people's table (core/users.py) at the start, or chosen in 「担当と個人設定」.
@@ -1783,6 +1789,11 @@ class ObservationDock(
                              (pyramid_repair.switched, self._pyramid_switched)):
             try:
                 signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
+        if self._panel_selection is not None and not sip.isdeleted(self._panel_selection):
+            try:
+                self._panel_selection.currentChanged.disconnect(self._panel_node_chosen)
             except (TypeError, RuntimeError):
                 pass
         self._lineup_timer.stop()
