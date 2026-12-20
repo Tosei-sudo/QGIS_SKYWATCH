@@ -48,14 +48,20 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   parts (core/dash_inputs: 画像の評価, 判読済み・分担, 観測記録の確認, 引き継ぎメモ,
   …) say what to write; MIKAGE writes it with its own functions, as its user,
   as its roles allow. The page itself never writes (`mikage/esri` stays read-only).
+* ダッシュボードの表示 (2026-12-20): `mikage/view/<part>/…` a dashboard's 表示 parts
+  (core/dash_views): what the page cannot read by itself (what QGIS has open, pictures
+  MIKAGE makes from the image files, files and feeds without CORS), read only; a
+  picture is answered as its bytes and never kept by the browser.
 * Addresses: `/<token>/` the page; `/<token>/mikage/config` the settings
   (JSON: name, config, problem, timeZone, words: whether 言葉で作る is
-  offered, inputs: whether the dashboards' 入力 can write); `/<token>/mikage/esri` POST JSON
+  offered, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
+  can ask MIKAGE); `/<token>/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/<token>/mikage/base?u=<url>` GET → the background map's bytes;
   `/<token>/mikage/feed/<what>` GET or POST JSON → core/feed.Feed;
   `/<token>/mikage/dashboards/<what>` GET or POST JSON → core/dashboards.Dashboards;
   `/<token>/mikage/input/<part>/<what>` GET or POST JSON → core/dash_inputs.Inputs;
+  `/<token>/mikage/view/<part>/<what>` GET or POST JSON → core/dash_views.Views (JSON, or a picture's bytes);
   `/<token>/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/<token>/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers only, or with base the settings' background maps);
@@ -104,6 +110,8 @@ DASHBOARDS = "/mikage/dashboards"
 WORDS = "/mikage/words"
 #: The dashboards' 入力 parts (core/dash_inputs): what to write, written by MIKAGE.
 INPUT = "/mikage/input"
+#: The dashboards' 表示 parts (core/dash_views): what the page cannot read by itself, read only.
+VIEW = "/mikage/view"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
 TOKEN = "/mikage/token"
 #: A dashboard's link (no word: the same on every PC), its id (core/dashboards.clean_id).
@@ -300,14 +308,15 @@ class AnalysisServer:
     (core/analysis_direct.route_of; `referer` the page's origin as the browser
     sends it), none: through MIKAGE always. `inputs`: the dashboards' 入力
     (core/dash_inputs.Inputs: MIKAGE writes what a part asks), none without.
+    `views`: the dashboards' 表示 (core/dash_views.Views), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
-                 inputs: Any = None):
+                 inputs: Any = None, views: Any = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
-        self.dashboards, self.words, self.route, self.inputs = dashboards, words, route, inputs
+        self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
         self.token = secrets.token_urlsafe(18)
         #: Addresses named by the styles read here (sources, tiles, sprites, glyphs).
         self._learned = BaseRoots()
@@ -473,6 +482,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._dashboards("GET", where[len(DASHBOARDS):], None)
         elif where.startswith(INPUT + "/"):
             self._inputs("GET", where[len(INPUT):], None)
+        elif where.startswith(VIEW + "/"):
+            self._views("GET", where[len(VIEW):], None)
         else:
             self._fail(404, "ない")
 
@@ -498,6 +509,24 @@ class _Handler(BaseHTTPRequestHandler):
             status, value = inputs.handle(method, path, query, body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
             return self._json(500, error_value(error))
+        self._json(status, value)
+
+    def _views(self, method: str, path: str, body: Any) -> None:
+        """A dashboard's 表示 part (core/dash_views.Views.handle): its JSON, or a picture's bytes (not kept by the browser)."""
+        from .dash_views.common import MAX_PICTURE, Picture
+
+        views = self.server.owner.views
+        if views is None:
+            return self._fail(404, "この MIKAGE はダッシュボードの表示の部品を出さない（MIKAGE の「統合データ分析（ブラウザ）」から開き直す）")
+        query = parse_qs(urlsplit(self.path).query)
+        try:
+            status, value = views.handle(method, path, query, body)
+        except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
+            return self._json(500, error_value(error))
+        if isinstance(value, Picture):
+            if len(value.data) > MAX_PICTURE:
+                return self._fail(502, "画像が過大")
+            return self._send(status, value.data, value.kind)
         self._json(status, value)
 
     def _route(self, body: Any) -> None:
@@ -593,7 +622,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://127.0.0.1:{owner.port}":
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/")):
+        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -601,7 +630,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/")):
+        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
@@ -614,6 +643,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._dashboards("POST", where[len(DASHBOARDS):], body)
             if where.startswith(INPUT + "/"):
                 return self._inputs("POST", where[len(INPUT):], body)
+            if where.startswith(VIEW + "/"):
+                return self._views("POST", where[len(VIEW):], body)
             return self._feed("POST", where[len(FEED):], body)
         try:
             asked = json.loads(self.rfile.read(size).decode("utf-8"))
@@ -683,6 +714,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
+    parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。QGIS なし。ブラウザのテスト用）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
 
@@ -694,7 +726,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "direct": direct_on(config), "inputs": True}
+                "words": bool(args.words), "direct": direct_on(config), "inputs": True, "views": True}
 
     def ask(url: str, form: dict) -> dict:
         return _ask_directly(url, form, args.token)
@@ -708,6 +740,8 @@ def main(argv: Optional[list] = None) -> None:
 
     from .dash_inputs import Inputs
     from .dash_inputs.plain import PlainInputEnv
+    from .dash_views import Views
+    from .dash_views.plain import PlainViewEnv
     from .dashboards import Dashboards, PlainDashboardEnv
     from .feed import Feed, FeedStore, PlainEnv
 
@@ -724,7 +758,12 @@ def main(argv: Optional[list] = None) -> None:
     roles = [c.strip() for c in args.roles.split(",") if c.strip()] if args.roles is not None else None
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out))
-    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs)
+    looks = {}
+    if args.qgis_now:
+        with open(args.qgis_now, encoding="utf-8-sig") as f:
+            looks = json.load(f)
+    views = Views(PlainViewEnv(settings, ask, lambda url: _fetch_directly(url, lambda _target: True), roles, looks))
+    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views)
     print(server.url, flush=True)
     try:
         while True:
