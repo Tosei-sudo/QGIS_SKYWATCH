@@ -26,6 +26,7 @@ python scripts/mock_esri/mock_esri.py
 | `--empty` | サンプルの地物を入れない（レイヤーの定義だけ） |
 | `--token secret` | トークン必須にする（`token=` か `X-Esri-Authorization: Bearer` で `secret`、または `generateToken` で発行したもの）。プラグインでは「設定…」の表で、このサーバーに認証設定 ESRI-Token（このトークン）を選ぶ（設定ファイルに `token` は書かない） |
 | `--services 定義.json` | レイヤーを足す（下記）。複数可 |
+| `--no-daily` | Web ツール「日次の計算」（下記）を出さない。設定ファイルの `dailyService` も書かない |
 
 ```
 python scripts/mock_esri/mock_esri.py new-image   # 画像カタログに「いま登録された」画像を 1 件足す（新着通知・外部 AI 結果の確認）
@@ -109,3 +110,7 @@ QGIS の「ArcGIS REST サーバー」接続に `http://127.0.0.1:8765/arcgis/re
 ## テスト
 
 `mikage/tests/test_mock_esri.py`（QGIS なし）と `test_qgis_mock_esri.py`（QGIS の通信で、カタログ検索・画像表示・外部 AI 結果・観測記録と分類・撮像計画・QGIS の ArcGIS プロバイダー）。
+
+## Web ツール「日次の計算」
+
+`http://127.0.0.1:8765/arcgis/rest/services/MikageDaily/GPServer/DailyPlan` で、撮像計画ファイル出力の計算の Web ツール（[docs/daily-webtool.md](../../docs/daily-webtool.md)）の代わりを出す。中で MIKAGE の計算（`day_tool.serve`、ArcGIS Server が公開したツールを動かすのと同じ）を動かす。`uploads/upload`（multipart）・`submitJob`（その場で計算する）・`jobs/<id>`・`jobs/<id>/results/result`・`uploads/<id>/delete` に答える。設定ファイルには `dailyService`（`use: server`）を書くので、統合データ分析の部品「撮像計画ファイル出力」はこのツールで計算する。

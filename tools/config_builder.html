@@ -234,6 +234,7 @@ legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   "timeZones",
   "requestStores",
   "requestExports",
+  "dailyService",
   "editTracking",
   "auditLog",
   "featureUse",
@@ -2806,6 +2807,12 @@ const SPEC = [
         RESULT_FILE,
         COLUMNS, SCHEMA, SAMPLE,
       ], { title: (it) => it.label || it.system, check: checkExport, unique: "system" }) },
+    { key: "dailyService", label: "日次の計算の Web ツール", doc: "", ext: "docs/daily-webtool.md", help: "撮像計画ファイル出力（統合データ分析の入力の部品）の計算を ArcGIS Enterprise の Web ツール「日次の計算」で行う（python3 -m mikage.core.request.day_tool toolbox で書き出して公開したもの）。台帳などはこの PC が読んで送り、ファイルと出力履歴は MIKAGE が書く。ツールが計算できなければこの PC で計算する。",
+      field: O("dailyService", "Web ツール", [
+        URL_("…/GPServer か …/GPServer/DailyPlan", "https://gis.example/server/rest/services/MIKAGE/MikageDaily/GPServer"),
+        S("use", "使い方", [["server", "Web ツールで計算"], ["local", "この PC で計算（Web ツールを使わない）"]], { ph: "server" }),
+        N("timeoutSeconds", "待つ秒数", { min: 10, max: 1800, ph: "180", help: "1 回の計算を待つ長さ。過ぎたらこの PC で計算する" }),
+      ]) },
   ] },
   { group: "観測記録・分類体系", keys: [
     { key: "observationStores", label: "観測記録の保存先", doc: "観測記録", help: "観測記録を保存する編集できるポイントレイヤー。書かなければローカルの GeoPackage だけ。",

@@ -25,13 +25,15 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .chances import ahead_span, chances_of, FORM_DAYS, form_span, form_text, wanted
     from .covered import read_covered
     from .day_files import (
-        build_files, chances_text as plan_chances_text, changed_text, day_text, earlier_line, file_label, fit_day, follow_step, frozen,
-        gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, plan_stamp, prepare, Ready, reset as reset_plan, rows_of, save_written,
+        build_files, chances_text as plan_chances_text, changed_text, day_text, earlier_count, earlier_line, file_label, FileShape, fit_day,
+        follow_step, frozen, gather_day, Gathered, leftovers, merged_text as plan_merged_text, move_before, others_changed, plan_stamp, prepare,
+        Ready, reset as reset_plan, rows_of, save_written,
         shared_text as plan_shared_text, write_files, Writing, written_text,
     )
     from .day_material import (
-        catalog_of, gather_material, MaterialError, pack as pack_material, read_material, unpack as unpack_material,
+        catalog_of, gather_material, material_settings, MaterialError, pack as pack_material, read_material, unpack as unpack_material,
     )
+    from .day_remote import DailyService, daily_service_of, Remote as DailyRemote, RemoteError as DailyRemoteError
     from .day_tool import compute as compute_daily, DailyError, rows_of_json, written_of
     from .day_view import apply_change as apply_plan_change, card_json, ChangeError, view_of as plan_view
     from .export import convert_priority, encoded, files_of, leftover_files, render, row_rings, write
@@ -124,8 +126,8 @@ __all__ = [
     "check_group", "checks_of", "children_of", "clock_minutes", "clock_text", "cloud_tip", "clouds_of", "code_text",
     "companions", "compute_daily", "conditions_changed", "conditions_of", "convert_priority", "coordinated", "coordinates", "count_history",
     "cover_text", "daily_time_text", "day_bounds", "DAY_CHOICES", "day_counts", "day_passes", "day_text", "DayPlan", "DAYS",
-    "DailyError", "deadline_text", "DECISIONS", "DECLINED", "DEFAULT_REQUEST_FIELDS", "delete_history_rows", "delete_request", "delete_shots",
-    "depths", "direct", "DoubleCheck", "double_check_of", "double_checked_by", "double_checks", "earlier_line", "encoded", "field_roles", "file_label", "files_of", "find_group", "find_images", "find_passes", "first_group", "fit_day",
+    "DailyError", "DailyRemote", "DailyRemoteError", "DailyService", "daily_service_of", "deadline_text", "DECISIONS", "DECLINED", "DEFAULT_REQUEST_FIELDS", "delete_history_rows", "delete_request", "delete_shots",
+    "depths", "direct", "DoubleCheck", "double_check_of", "double_checked_by", "double_checks", "earlier_count", "earlier_line", "encoded", "field_roles", "file_label", "FileShape", "files_of", "find_group", "find_images", "find_passes", "first_group", "fit_day",
     "Follow", "follow_and_save", "follow_area", "follow_areas", "follow_step", "FOLLOW_CHANGED", "FOLLOW_HOLD", "FOLLOW_KEPT", "FOLLOW_REDO",
     "FOLLOW_SKIP", "FOLLOW_UNDO", "FOLLOW_UPDATE", "followed_where", "FollowResult", "FollowRun", "follows", "forecast_places",
     "FORM_DAYS", "form_span", "form_text", "found_text", "from_area", "frozen", "gap_text", "gather_day", "gather_material", "Gathered", "GROUP_NAME_MAX", "GROUP_NOTE_MAX",
@@ -140,7 +142,7 @@ __all__ = [
     "next_step", "NO_GROUP", "NO_ROWS", "NO_SYSTEM", "NOT_HELD_BACK", "NOT_IN_FILE", "not_written", "NotAllowed", "NUMBERS",
     "occurrence_text", "offered", "old_tle_text", "ORBIT_DIRS", "orbiting", "order_changes", "overlapping", "own_choices",
     "PACE_AHEAD", "pace_text", "part_text", "pass_text", "PENDING", "picked", "Picked", "Place", "PLACE_KINDS",
-    "PLAIN_STATUSES", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "plan_stamp", "plan_view", "PLANNED", "pack_material", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
+    "PLAIN_STATUSES", "material_settings", "others_changed", "plan_chances_text", "plan_day", "plan_merged_text", "plan_shared_text", "plan_stamp", "plan_view", "PLANNED", "pack_material", "prepare", "previous_for", "primary_team", "join_rules_picked", "PRIORITY_LEVELS", "PRIORITY_MAX", "PRIORITY_MIN", "priority_text",
     "QUOTA_REJECTED", "QuotaData", "add_share_log", "load_share_log", "plan_share_move", "plan_share_set", "save_shares", "SHARE_MOVE",
     "SHARE_SET", "ShareError", "ShareLog", "shares_text", "team_key", "TEAM_QUOTA", "TeamUse", "UNSHARED_WORD", "radar_of", "read_answers", "read_covered", "read_groups", "read_last_looks",
     "read_other_uses", "read_quota_data", "read_window", "Reading", "Ready", "redo_count", "redo_mark", "redo_text", "REJECT",

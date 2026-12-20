@@ -181,10 +181,14 @@ class DashInputsWeb:
         satellites (its catalog as read there, outages attached), a GET with the sign-in (the cloud forecast), the
         outages and other names MIKAGE keeps, the schemas as the dock reads them, the dock's 出力先 and 地域の形に合わせる.
         """
+        import json
+
+        from ..core.config import load_jsonc
         from ..core.dash_inputs.plan_files import PlanTools
+        from ..core.esri import EsriError
         from ..core.named_areas import settings_for as named_area_settings
         from ..qgis_io import settings
-        from ..qgis_io.network import get_bytes
+        from ..qgis_io.network import get_bytes, post_file
         from ..qgis_io.prefs import requests as request_prefs
         from ..qgis_io.request_io import load_schema
 
@@ -225,9 +229,29 @@ class DashInputsWeb:
         def outages_read(outages: list) -> None:
             main.later(lambda: context.set_outages(outages))
 
+        def settings_json() -> Optional[dict]:
+            # The settings file as read (Web ツール「日次の計算」's material carries its part the calculation reads).
+            text = context.config_text
+            try:
+                value = load_jsonc(text) if text else None
+            except ValueError:
+                return None
+            return value if isinstance(value, dict) else None
+
+        def upload(url: str, name: str, data: bytes) -> dict:
+            # The material to the web tool's uploads (as SAR シミュレーション's tiles), with MIKAGE's sign-in.
+            answer = post_file(url, {"f": "json", "description": "MIKAGE 日次の計算の材料"}, "file", name, data, settings.auth_for(url))
+            try:
+                value = json.loads(answer.decode("utf-8-sig"))
+            except (ValueError, UnicodeDecodeError):
+                raise EsriError("材料を送った答えが読み込み不可") from None
+            if isinstance(value, dict) and isinstance(value.get("error"), dict):
+                raise EsriError(f"{value['error'].get('code')} {value['error'].get('message') or ''}".strip())
+            return value if isinstance(value, dict) else {}
+
         return PlanTools(sats, lambda url: get_bytes(url, settings.auth_for(url)), context.read_outages, context.satellite_names,
                          load_schema, lambda: main.call(request_prefs.request_export_folder, WAIT_S, late="") or "", follow, followed,
-                         outages_read)
+                         outages_read, settings_json, upload)
 
     def changed(self, part: str, ids: Sequence[str]) -> None:
         reread, ports, ids = REREAD.get(part), self.ports, list(ids)

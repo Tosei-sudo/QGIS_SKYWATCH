@@ -25,14 +25,15 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
-from typing import Any, Callable, Optional
+from datetime import date, datetime, timedelta
+from typing import Any, Callable, Optional, Sequence
 
 from ..config import load_jsonc
 from ..plan.api import load_outages
 from ..request.api import (
-    apply_plan_change, build_files, catalog_of, ChangeError, changed_text, day_text, earlier_line, fit_day, frozen, gather_day, JST,
-    plan_view, prepare, rows_of, save_written, ScheduleRepository, TAKEN, write_files, written_text,
+    apply_plan_change, build_files, catalog_of, ChangeError, changed_text, compute_daily, DailyError, DailyRemote, DailyRemoteError,
+    day_text, earlier_count, earlier_line, FileShape, fit_day, frozen, gather_day, JST, others_changed, pack_material, plan_view, prepare,
+    read_material, rows_of, rows_of_json, save_written, ScheduleRepository, TAKEN, unpack_material, write_files, written_of, written_text,
 )
 from .common import Ask, InputError, field_of, text, wrote
 from .sats import satellite_names, satellites
@@ -41,6 +42,9 @@ LABEL = "撮像計画ファイル出力"
 FEATURE = "撮像計画ファイル出力"
 #: 残しておく計算の数（ページのパネルごと）と、残す時間（s）。
 SESSIONS, KEEP_S = 8, 6 * 3600
+#: 「計算」 に添える手の変更の数（ページが Web ツールで計算した計画）と、その本体の名前（change のもの）。
+MOST_CHANGES = 2000
+CHANGE_FIELDS = ("op", "keys", "before", "last", "on", "system")
 _LOCK = threading.Lock()
 
 
@@ -68,6 +72,10 @@ class PlanTools:
     followed: Callable[[str, Any, float], None] = lambda key, stamp, now: None
     #: 読んだ障害情報を MIKAGE に渡す（撮像計画の木・撮像予定がすぐ出す）。
     outages_read: Callable[[list], None] = lambda outages: None
+    #: 設定ファイルの JSON（Web ツール「日次の計算」に送る材料の settings）。None は Web ツールを使わない。
+    settings: Callable[[], Optional[dict]] = lambda: None
+    #: ファイルの multipart POST (url, ファイル名, 中身) → JSON（Web ツールのアップロード）。None は Web ツールを使わない。
+    upload: Optional[Callable[[str, str, bytes], dict]] = None
 
 
 def plain_tools(ask: Ask) -> PlanTools:
@@ -99,8 +107,14 @@ def plain_tools(ask: Ask) -> PlanTools:
             raise ValueError("JSON Schema はオブジェクトで指定")
         return value
 
+    def settings() -> Optional[dict]:
+        made = getattr(env, "settings", None)
+        value = (made() or {}).get("config") if callable(made) else None
+        return value if isinstance(value, dict) else None
+
+    upload = getattr(env, "upload", None)
     return PlanTools(sats, None, outages, lambda client, cancelled: satellite_names(ask, client), schema,
-                     lambda: getattr(env, "out", "") or "")
+                     lambda: getattr(env, "out", "") or "", settings=settings, upload=upload if callable(upload) else None)
 
 
 def _tools(ask: Ask) -> PlanTools:
@@ -112,17 +126,44 @@ def _tools(ask: Ask) -> PlanTools:
 
 
 @dataclass
+class Daily:
+    """
+    Web ツール「日次の計算」で計算するパネル（設定ファイルの dailyService が use: server）: 読んだ材料と、
+    手の変更（変えるたびに全部を送り直す）。ツールが計算できなければ、同じ材料をこの PC で計算する。
+    """
+    #: Web ツール（day_remote.Remote）。計算できなかったあとは None（このパネルはこの PC で計算）。
+    remote: Any
+    material: dict
+    data: bytes
+    stamp: str
+    #: アップロードした材料の印（まだなら None）。
+    item: Optional[str] = None
+    changes: list = field(default_factory=list)
+    #: 最後の計算の結果（day_tool.compute の形）。
+    result: Optional[dict] = None
+    #: この PC で計算したわけ（"" は Web ツールで計算）。
+    why_here: str = ""
+
+    def forget(self) -> None:
+        remote, item, self.item = self.remote, self.item, None
+        if remote is not None and item is not None:
+            remote.forget(item)
+
+
+@dataclass
 class Session:
     plan: Any
     store: Any
     notes: list
     text: str
     at: float
-    #: 書き出しの確認まで済んだもの（固めた計画, run, Ready, 合言葉）。
+    #: 書き出しの確認まで済んだもの（固めた計画, run, Ready, 合言葉[, ツールの書き出しの結果]）。
     ready: Optional[tuple] = None
     #: 書き出したフォルダ（「フォルダを開く」で開けるもの）。
     folders: list = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    #: Web ツールで計算するパネル（なければ plan をこの PC で計算）。
+    daily: Optional[Daily] = None
 
 
 def _sessions(ask: Ask) -> OrderedDict:
@@ -141,20 +182,36 @@ def _session(ask: Ask, body: Any) -> Session:
     with _LOCK:
         kept = _sessions(ask)
         s = kept.get(key)
+        old = None
         if s is None or time.monotonic() - s.at > KEEP_S:
-            kept.pop(key, None)
-            raise InputError("計算の結果なし（「計算」からやり直す）")
-        kept.move_to_end(key)
-        return s
+            old = kept.pop(key, None)
+        else:
+            kept.move_to_end(key)
+    if old is not None or s is None:
+        _drop([old])
+        raise InputError("計算の結果なし（「計算」からやり直す）")
+    return s
 
 
 def _keep(ask: Ask, key: str, s: Session) -> None:
+    gone = []
     with _LOCK:
         kept = _sessions(ask)
+        before = kept.get(key)
+        if before is not None and before is not s:
+            gone.append(before)
         kept[key] = s
         kept.move_to_end(key)
         while len(kept) > SESSIONS:
-            kept.popitem(last=False)
+            gone.append(kept.popitem(last=False)[1])
+    _drop(gone)
+
+
+def _drop(sessions: list) -> None:
+    """The uploads of the panels let go are deleted from the web tool's server (it would keep them until its cleanup)."""
+    for s in sessions:
+        if s is not None and s.daily is not None:
+            s.daily.forget()
 
 
 # ---- 値 -------------------------------------------------------------------------------------------
@@ -182,19 +239,41 @@ def state(ask: Ask) -> dict[str, Any]:
         "canWrite": ask.env.allows(FEATURE), "stores": [s.label for s in stores],
         "systems": [{"system": s.system, "label": s.label, "folder": bool(s.folder)} for s in systems],
         "today": _day(ask.now), "tomorrow": _day(ask.now, 1),
+        # Web ツール「日次の計算」（dailyService: ページも use が server のとき直接呼べる）。
+        "daily": _service(ask.config()).as_json() if _service(ask.config()) is not None else None,
     }
 
 
+def _service(config: Any) -> Any:
+    return getattr(config, "daily_service", None)
+
+
 def _view(s: Session, now: float) -> dict[str, Any]:
-    """ページに出すもの: 状態の文・システムの枠の残り・年間上限・候補（詰めた順。選んだシステムのもの）。"""
-    return plan_view(s.plan, s.store.label, s.text, s.folders, now)
+    """
+    ページに出すもの: 状態の文・システムの枠の残り・年間上限・候補（詰めた順。選んだシステムのもの）、
+    どこで計算したか（computed: server か here。here のときは why にわけ）。
+    """
+    d = s.daily
+    if d is None:
+        return {**plan_view(s.plan, s.store.label, s.text, s.folders, now), "computed": {"on": "here", "why": ""}}
+    view = dict((d.result or {}).get("view") or {})
+    view["folders"] = list(s.folders)
+    if d.why_here:
+        view["text"] = f"{view.get('text') or ''}（{d.why_here}）"
+    view["computed"] = {"on": "here" if d.why_here else "server", "why": d.why_here}
+    return view
 
 
 # ---- 計算 -------------------------------------------------------------------------------------------
 
 
 def run(ask: Ask, body: Any) -> dict[str, Any]:
-    """{session, store?, day, system?} → その日の候補を枠に詰めたもの（ドックの「計算」と同じ）。"""
+    """
+    {session, store?, day, system?, changes?, stamp?} → その日の候補を枠に詰めたもの（ドックの「計算」と同じ）。
+    changes: 手の変更（change の本体を順に。ページが Web ツールで計算した計画を書き出すとき）、stamp: ページの見た
+    計画の印（送ったときは same: この計算の印と同じか。同じなら、この計画をそのまま書き出せる）。
+    設定ファイルの dailyService が use: server なら Web ツール「日次の計算」で計算する（できなければこの PC で）。
+    """
     ask.need(FEATURE, "計算")
     key = _key(body)
     stores = _stores(ask)
@@ -211,23 +290,129 @@ def run(ask: Ask, body: Any) -> dict[str, Any]:
     target = text(field_of(body, "system"), 200) or None
     if target and target not in {s.system for s in systems}:
         raise InputError(f"システム「{target}」が設定ファイルにない")
+    changes = _changes_of(field_of(body, "changes"))
     tools = _tools(ask)
-    config = ask.config()
-    catalog = catalog_of(config, store)
-    sats = tools.satellites()
-    repo = ScheduleRepository(ask.client(), store, None)
-    follow = tools.follow(store)
     now = float(ask.now)
-    gathered = gather_day(repo, systems, sats, day, now, forecast=getattr(config, "cloud_forecast", None), fetch=tools.fetch,
-                          read_outages=tools.outages, satellite_names=tools.names, catalog=catalog, follow=follow)
-    tools.outages_read(gathered.outages)
-    followed = gathered.followed
+    service = _service(ask.config())
+    settings = tools.settings() if service is not None and service.on and tools.upload is not None else None
+    s, notes = None, []
+    if settings is not None:
+        s = _run_daily(ask, tools, store, day, systems, target, changes, settings, service, now)
+        notes = ["Web ツールに送る材料に足りない読み込みがあったため、この PC で計算"] if s is None else []
+    if s is None:
+        s = _run_here(ask, tools, store, day, systems, target, changes, now, notes)
+    _keep(ask, key, s)
+    view = _view(s, now)
+    seen = text(field_of(body, "stamp"), 100)
+    return {**view, "same": view.get("stamp") == seen} if seen else view
+
+
+def _changes_of(value: Any) -> list:
+    """The hand's changes sent with 「計算」 (change's bodies, in order), only their own fields."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MOST_CHANGES:
+        raise InputError(f"手の変更は配列（{MOST_CHANGES} 件まで）")
+    return [_change_body(c) for c in value]
+
+
+def _change_body(body: Any) -> dict:
+    if not isinstance(body, dict):
+        raise InputError("手の変更がオブジェクトでない")
+    return {k: body[k] for k in CHANGE_FIELDS if k in body}
+
+
+def _read(ask: Ask, tools: PlanTools, store: Any) -> tuple:
+    """「計算」 of either kind: the catalog, the satellites, the store's repository, 地域の形に合わせる."""
+    catalog = catalog_of(ask.config(), store)
+    sats = tools.satellites()
+    return catalog, sats, ScheduleRepository(ask.client(), store, None), tools.follow(store)
+
+
+def _followed(tools: PlanTools, follow: Optional[tuple], followed: Any, now: float) -> None:
     if followed is not None and follow is not None and followed.stamp is not None and not (followed.result and followed.result.held):
         tools.followed(follow[0], followed.stamp, now)
+
+
+def _run_here(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list, target: Optional[str], changes: list, now: float,
+              notes: Sequence[str] = ()) -> Session:
+    """この PC で計算（ドックと同じ）: 読みながら計算し、計画を残す。"""
+    config = ask.config()
+    catalog, sats, repo, follow = _read(ask, tools, store)
+    gathered = gather_day(repo, systems, sats, day, now, forecast=getattr(config, "cloud_forecast", None), fetch=tools.fetch,
+                          read_outages=tools.outages, satellite_names=tools.names, catalog=catalog, follow=follow, early_notes=notes)
+    tools.outages_read(gathered.outages)
+    _followed(tools, follow, gathered.followed, now)
     plan = fit_day(gathered, day, systems, store.look_ahead_days, target)
-    s = Session(plan, store, list(gathered.notes), day_text(plan, gathered.notes, not systems), time.monotonic())
-    _keep(ask, key, s)
-    return _view(s, now)
+    for i, change in enumerate(changes):
+        try:
+            apply_plan_change(plan, change)
+        except ChangeError as error:
+            raise InputError(f"手の変更（{i + 1} 番目）: {error}") from None
+    return Session(plan, store, list(gathered.notes), day_text(plan, gathered.notes, not systems), time.monotonic())
+
+
+def _run_daily(ask: Ask, tools: PlanTools, store: Any, day: date, systems: list, target: Optional[str], changes: list, settings: dict,
+               service: Any, now: float) -> Optional[Session]:
+    """
+    Web ツールで計算: 材料を読み（地域の形に合わせるも）、送って計算させる。ツールが計算できなければ同じ材料を
+    この PC で。材料に足りない読み込みがあれば None（この PC で読みながら計算し直す）。
+    """
+    config = ask.config()
+    catalog, sats, repo, follow = _read(ask, tools, store)
+    read = read_material(repo, systems, sats, day, now, settings=settings, target=target, forecast=getattr(config, "cloud_forecast", None),
+                         fetch=tools.fetch, read_outages=tools.outages, satellite_names=tools.names, catalog=catalog, follow=follow,
+                         load_schema=tools.schema)
+    tools.outages_read(read.outages)
+    _followed(tools, follow, read.followed, now)
+    data = pack_material(read.material)
+    client = ask.client()
+    remote = DailyRemote(service, lambda url, params: client.ask(url, params), tools.upload)
+    d = Daily(remote, read.material, data, unpack_material(data)[1])
+    try:
+        d.result = _compute(d, changes)
+    except Exception:
+        d.forget()
+        raise
+    if d.result.get("misses"):
+        # The material lacks a read the day needed (a reading MIKAGE does not record yet): worked out here, reading as it goes.
+        d.forget()
+        return None
+    d.changes = list(changes)
+    return Session(None, store, [], str(d.result["view"].get("text") or ""), time.monotonic(), daily=d)
+
+
+def _compute(d: Daily, changes: list, write: Optional[dict] = None) -> dict:
+    """
+    The day of the panel's material with `changes` (and `write`): on the web tool, or here when it cannot
+    (then this panel stays here: said in its text). A change or 書き出し the calculation refuses → InputError.
+    """
+    from ..job_tools import plugin_version
+
+    failed = None
+    if d.remote is not None:
+        try:
+            if d.item is None:
+                d.item = d.remote.put(d.data)
+            result = d.remote.run(d.item, changes, write)
+            if result.get("material") != d.stamp:
+                raise DailyRemoteError("Web ツールの結果が送った材料のものでない")
+            if result.get("mikage") != plugin_version():
+                raise DailyRemoteError(f"Web ツールの MIKAGE（{result.get('mikage')}）がこの MIKAGE（{plugin_version()}）と違う。"
+                                       "Web ツールの公開し直し")
+            return result
+        except DailyRemoteError as error:
+            failed = error
+    try:
+        result = compute_daily(d.material, changes, write, material_stamp=d.stamp, use=False)
+    except DailyError as error:
+        # Refused here too: the request itself (a change of a request no longer there …), not the web tool.
+        raise InputError(str(error)) from None
+    if failed is not None:
+        d.forget()
+        d.remote = None
+        d.why_here = f"Web ツールで計算できず、この PC で計算: {failed}"
+    return result
 
 
 # ---- 手の変更 -------------------------------------------------------------------------------------------
@@ -241,6 +426,15 @@ def change(ask: Ask, body: Any) -> dict[str, Any]:
     ask.need(FEATURE, "採用・見送りの変更")
     s = _session(ask, body)
     op = text(field_of(body, "op"), 20)
+    d = s.daily
+    if d is not None:
+        with s.lock:
+            # Web ツール: 手の変更を全部送り直して計算し直す（断られた変更は足さない）。
+            s.ready = None
+            changes = [*d.changes, _change_body(body)]
+            d.result = _compute(d, changes)
+            d.changes = changes
+            return _view(s, float(ask.now))
     with s.lock:
         if s.ready is not None and op != "system":
             s.ready = None
@@ -261,6 +455,8 @@ def prepare_files(ask: Ask, body: Any) -> dict[str, Any]:
     ask.need(FEATURE, "書き出し")
     s = _session(ask, body)
     tools = _tools(ask)
+    if s.daily is not None:
+        return _prepare_daily(ask, s, tools)
     with s.lock:
         plan = frozen(s.plan)
         run_at = float(ask.now)
@@ -279,6 +475,34 @@ def prepare_files(ask: Ask, body: Any) -> dict[str, Any]:
                 "earlierLine": earlier_line(ready) if ready.earlier else "", "label": ready.label, "files": len(ready.targets)}
 
 
+def _prepare_daily(ask: Ask, s: Session, tools: PlanTools) -> dict[str, Any]:
+    """書き出しの確認（Web ツール）: ファイルと行をツールに作らせ、ほかのシステムの出力履歴が変わっていないか確かめる。"""
+    d = s.daily
+    with s.lock:
+        run_at = float(ask.now)
+        w = _compute(d, d.changes, {"run": run_at})["write"]
+        systems = _systems(ask)
+        shape = FileShape(date.fromisoformat(d.material["day"]), w.get("target") or None, systems,
+                          frozenset(tuple(p) for p in w.get("others") or []))
+        repo = ScheduleRepository(ask.client(), s.store, None)
+        changed = others_changed(shape, repo)
+        if changed:
+            return {"ok": False, "text": changed_text(shape, changed)}
+        if not w.get("taken"):
+            raise InputError("書き出す採用の依頼なし")
+        try:
+            files = [written_of(f, systems) for f in w.get("files") or []]
+        except DailyError as error:
+            raise InputError(str(error)) from None
+        ready = prepare(shape, run_at, files, tools.folder(), earlier_count(shape, repo))
+        if ready.problem:
+            raise InputError(f"{ready.problem}（出力先のないシステムのフォルダは MIKAGE の「撮像計画ファイル出力」で指定）")
+        token = f"{int(run_at)}-{len(ready.targets)}-{id(ready)}"
+        s.ready = (shape, run_at, ready, token, w)
+        return {"ok": True, "token": token, "lines": ready.lines, "earlier": ready.earlier,
+                "earlierLine": earlier_line(ready) if ready.earlier else "", "label": ready.label, "files": len(ready.targets)}
+
+
 def write_out(ask: Ask, body: Any) -> dict[str, Any]:
     """{session, token, replace} → 確認したとおりに書き出し、出力履歴・撮像の範囲・繰り上げを保存。"""
     ask.need(FEATURE, "書き出し")
@@ -288,12 +512,16 @@ def write_out(ask: Ask, body: Any) -> dict[str, Any]:
     with s.lock:
         if s.ready is None or s.ready[3] != token:
             raise InputError("確認のあとに変更あり（もう一度「書き出し」）")
-        plan, run_at, ready, _ = s.ready
+        plan, run_at, ready = s.ready[:3]
+        made = s.ready[4] if len(s.ready) > 4 else None
         s.ready = None
         replace_earlier = bool(ready.earlier) and field_of(body, "replace") is not False
-        writing = write_files(plan, ready)
         repo = ScheduleRepository(ask.client(), s.store, None)
-        rows = rows_of(plan, run_at, writing, repo)
+        if made is None:
+            writing = write_files(plan, ready)
+            rows = rows_of(plan, run_at, writing, repo)
+        else:
+            writing, rows = _write_daily(s, plan, run_at, ready, made)
         try:
             result = save_written(repo, plan, run_at, rows, writing, replace_earlier, ready.earlier)
         except Exception as error:  # noqa: BLE001 (the files are written: said, as the dock says it)
@@ -305,6 +533,24 @@ def write_out(ask: Ask, body: Any) -> dict[str, Any]:
     store = s.store
     return {"ok": not writing.failures and not result.notes, "text": text_, "paths": writing.paths, "folders": s.folders,
             "wrote": wrote(store.url, store.history, getattr(store, "shots", None))}
+
+
+def _write_daily(s: Session, shape: Any, run_at: float, ready: Any, made: dict) -> tuple:
+    """
+    Web ツールの作ったファイルを書き、その行を受け取る。書けなかったファイルがあれば、そのことを添えてツールに
+    行を作り直させる（その依頼は見送り。ドックと同じ）。
+    """
+    d = s.daily
+    on = "server" if d.remote is not None else "here"
+    writing = write_files(shape, ready, {"computed": on, "material": d.stamp})
+    missing = [w for w, _ in ready.targets if all(w is not x for x in writing.done)]
+    if missing:
+        failed = {w.file_name: writing.failures.get(w.system.system, "書き込み失敗") for w in missing}
+        try:
+            made = _compute(d, d.changes, {"run": run_at, "failed": failed})["write"]
+        except InputError as error:
+            raise InputError(f"ファイルの一部は書き出し済み。出力履歴を作れない（もう一度「書き出し」で置き換えるとやり直し可能）: {error}") from None
+    return writing, rows_of_json(made.get("rows") or {})
 
 
 def open_folder(ask: Ask, body: Any) -> dict[str, Any]:
