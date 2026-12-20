@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mikage.invalid/schemas/daily-material-1.json",
+  "title": "MIKAGE 日次の計算の材料（版 1）",
+  "description": "撮像計画ファイル出力の「計算」が読むものを、読んだとおりに入れたもの。MIKAGE（core/request/day_material.py）とページ（統合データ分析）が作り、Web ツール「日次の計算」に .zip（material.json）で送る。読み方の決まりは docs/daily-webtool.md。",
+  "type": "object",
+  "required": ["kind", "version", "day", "now", "store", "settings", "satellites", "outages", "forecast", "reads"],
+  "properties": {
+    "kind": { "const": "mikage-daily-material" },
+    "version": { "const": 1 },
+    "made": {
+      "description": "作ったもの: MIKAGE / ページ / サンプル、その版、作った時刻（ミリ秒）。",
+      "type": "object",
+      "properties": { "by": { "type": "string" }, "mikage": { "type": "string" }, "at": { "type": "number" } }
+    },
+    "day": { "description": "計算する日（日本時間）。", "type": "string", "format": "date" },
+    "now": { "description": "読んだ時刻（UTC のミリ秒）。障害情報・期間・前回の撮り方はこの時刻で判断する。", "type": "number" },
+    "store": { "description": "撮像依頼の保存先（requestStores[].label。空なら先頭）。", "type": "string" },
+    "target": { "description": "書き出すシステム（requestExports[].system）。null ならすべて。", "type": ["string", "null"] },
+    "timeDisplay": { "description": "時刻の表示（jst / utc）。文の時刻の書き方。", "enum": ["jst", "utc"] },
+    "settings": { "description": "設定ファイルの中身（JSON。コメントなし）。", "type": "object" },
+    "satellites": {
+      "description": "撮像計画の衛星（センサーのモードごと。別名つき）: plan.SatelliteSpec の項目そのまま（outages は空でよい）。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/satellite" }
+    },
+    "outages": { "description": "衛星の障害情報: plan.Outage の項目そのまま。", "type": "array", "items": { "$ref": "#/$defs/outage" } },
+    "outageProblem": { "description": "障害情報を読めなかった理由（空なら読めた）。", "type": "string" },
+    "names": {
+      "description": "衛星の別名の組（satelliteAliases）。名前の配列の配列。null は別名の表を使わない。",
+      "type": ["array", "null"],
+      "items": { "type": "array", "items": { "type": "string" } }
+    },
+    "forecast": {
+      "description": "雲量予報。asked: 予報を取りに行ける（MIKAGE の中）。series: 格子（plan.weather.key_of）ごとの時刻と雲量。error: 取れなかった理由の文。",
+      "type": "object",
+      "required": ["asked"],
+      "properties": {
+        "asked": { "type": "boolean" },
+        "issued": { "type": ["number", "null"] },
+        "series": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["times", "cover"],
+            "properties": {
+              "times": { "type": "array", "items": { "type": "number" } },
+              "cover": { "type": "array", "items": { "type": ["number", "null"] } }
+            }
+          }
+        },
+        "error": { "type": "string" }
+      }
+    },
+    "reads": {
+      "description": "フィーチャーサービスから読んだもの。layers: レイヤーの情報（…/FeatureServer/n の JSON）。answers: 問い合わせとその答え（日付は設定ファイルの timeZones で直したあと）。",
+      "type": "object",
+      "required": ["layers", "answers"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": { "type": "object", "required": ["url", "info"], "properties": { "url": { "type": "string" }, "info": { "type": "object" } } }
+        },
+        "answers": { "type": "array", "items": { "$ref": "#/$defs/answer" } }
+      }
+    },
+    "notes": { "description": "読む前の「地域の形に合わせる」が言ったこと（MIKAGE だけ）。", "type": "array", "items": { "type": "string" } },
+    "schemas": {
+      "description": "システムのファイルの JSON Schema（requestExports[].schema がファイルのもの。MIKAGE だけが読める）: {パス: {schema} か {error}}。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "schema": { "type": "object" }, "error": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "answer": {
+      "anyOf": [
+        {
+          "description": "MIKAGE の EsriClient.query_all（ページングをまとめた全件）。",
+          "type": "object",
+          "required": ["op", "url", "where", "outFields", "geometry"],
+          "properties": {
+            "op": { "const": "query" },
+            "url": { "type": "string" },
+            "where": { "type": "string" },
+            "outFields": { "type": "string" },
+            "geometry": { "description": "形も（outSR=4326）。", "type": "boolean" },
+            "extra": { "type": "object", "additionalProperties": { "type": "string" } },
+            "limit": { "type": "integer" },
+            "cut": { "type": "boolean" },
+            "features": { "type": "array" },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        },
+        {
+          "description": "MIKAGE の EsriClient.ask（1 回の問い合わせ。…/query に params）。",
+          "type": "object",
+          "required": ["op", "url", "params"],
+          "properties": {
+            "op": { "const": "ask" },
+            "url": { "type": "string" },
+            "params": { "type": "object", "additionalProperties": { "type": "string" } },
+            "answer": { "type": "object" },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "error": {
+      "description": "読めなかったときの MIKAGE のエラー（EsriError とその種類）。",
+      "type": "object",
+      "required": ["message"],
+      "properties": { "kind": { "type": "string" }, "message": { "type": "string" }, "code": { "type": "string" }, "detail": { "type": "string" } }
+    },
+    "satellite": {
+      "type": "object",
+      "required": ["name", "id", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay",
+                   "leadTime", "series", "lookSide", "sar", "source"],
+      "properties": {
+        "name": { "type": "string" }, "id": { "type": "string" }, "tle1": { "type": "string" }, "tle2": { "type": "string" },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "outages": { "type": "array", "items": { "$ref": "#/$defs/outage" } }
+      }
+    },
+    "outage": {
+      "type": "object",
+      "required": ["id", "satellite", "start"],
+      "properties": {
+        "id": { "type": "string" }, "satellite": { "type": "string" }, "start": { "type": "number" },
+        "closed": { "description": "使えない方向: [昇交か, 右・左] の組。", "type": "array", "items": { "type": "array" } }
+      }
+    }
+  }
+}

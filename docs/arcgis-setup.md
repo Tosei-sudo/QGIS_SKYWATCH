@@ -665,6 +665,25 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 - ドキュメントで確かめたこと（2026-12-07）: Python ツールボックス（.pyt）のツールは Web ツールとして共有できる。ツールボックスと同じフォルダーの import するスクリプトはまとめて送られる。numpy は ArcGIS Server に既定で入っている。ArcGIS Pro 3.3.1 で、import するスクリプトがサブフォルダーのパッケージ（`bar/baz.py` など）だとまとめられない不具合の報告がある（同じフォルダーの単独のファイルは送られた。`sar_sim.py` は単独のファイル）
 - この手順を書いた時点で、実物の ArcGIS Enterprise では確かめていないこと: ArcGIS Pro 3.3 で .pyt と横の `sar_sim.py` を一緒に公開できること（5 で分かる）、サーバーの Python の numpy で動くこと、アップロードの大きさの上限とプロキシ（区画のジョブは数 MB）、ジョブの結果のファイル（arcgisjobs）をトークン付きで受け取れること。うまくいかなければ、MIKAGE のドックに出たメッセージと Server Manager のログを送ってもらえれば直す
 
+## 日次の計算の Web ツールを公開する（ArcGIS Enterprise）
+
+撮像計画ファイル出力の「計算」を行う Web ツール（[日次の計算の Web ツール](daily-webtool.md)。試し）。MIKAGE と統合データ分析のページが、その日の材料（台帳・出力履歴・撮像の範囲・年間上限・衛星・障害情報・雲量予報を読んだもの。.zip）を送り、ツールは材料だけで計算して結果（JSON）を返す。サーバーは何も読まず、何も書かない（データストアの登録も、ArcGIS Server のアカウントの権限もいらない）。ArcGIS Enterprise 11.3（ArcGIS Pro 3.3 から公開）を前提に書いた。
+
+1. **ツールボックスを書き出す**: MIKAGE のプラグインのフォルダの親（例 `%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins`）で、ArcGIS Pro の Python から `"C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" -m mikage.core.request.day_tool toolbox C:\MIKAGE\daily`。ほかのデータのない空のフォルダーに `MikageDaily.pyt`・`mikage_daily.py`（MIKAGE の core をそのまま中に入れたもの。約 2.4 MB）・`sample_material.zip`（練習モードのサンプルの材料）ができる
+2. **ArcGIS Pro で一度実行する**: カタログでツールボックスを追加し、`DailyPlan` の「材料（.zip）」に `sample_material.zip` を入れて実行（手の変更・書き出しは空）。メッセージに「計算の版 …」「結果 … 文字」が出れば動いている。最初の 1 回は中身を一時フォルダーに広げるので数秒かかる
+3. **Web ツールとして共有する**: 履歴の 2 の結果を右クリック →「共有」→「Web ツールの共有」
+   - 名前 `MikageDaily`、フォルダは任意（例 `MIKAGE`）。共有先は撮像計画ファイル出力を使う人のグループ
+   - 「構成」→「実行モード」: **非同期**。「メッセージ レベル」: **情報**（失敗の理由が呼ぶ側に出る）
+   - 「構成」の **アップロード** をオンにする（材料はアップロードして渡す）。.zip は既定で受け付ける
+   - 「最大使用時間」は既定の 600 秒でよい（依頼数百件の日で数秒〜数十秒の見込み。軌道の計算が重いときは上げる）
+   - 解析で「入力のデータがサーバーにコピーされる」と出るのは `sample_material.zip` のことで、そのままでよい（練習モードのサンプルで、業務のデータは入っていない）
+4. **確かめる**: ブラウザで `https://<サーバー>/server/rest/services/MIKAGE/MikageDaily/GPServer` を開き、タスク `DailyPlan` があること、`…/GPServer/uploads/info` が開けることを見る。ArcGIS Pro のカタログの「ポータル」から Web ツール `DailyPlan` を開き、`sample_material.zip` で実行する。結果の `view.text` に「候補 … 件・採用 … 件」が出れば、サーバーで MIKAGE の計算と NumPy が動いている
+
+- MIKAGE を新しくしたら、1〜3 をやり直して上書きで公開する（計算は MIKAGE の版ごと。MIKAGE は版が違うツールの答えを使わない）
+- 材料は依頼と出力履歴の量で大きくなる（練習モードのサンプルで .zip 約 10 KB。数千件の台帳で数 MB の見込み）。アップロードの上限（既定は大きい）とプロキシの上限に気をつける
+- `mikage_daily.py` の文字列には、ファイルやフォルダーの名前・パスを書かない（[SAR シミュレーション](#sar-シミュレーションの-web-ツールを公開するarcgis-enterprise)と同じ。リポジトリのテストが確かめる）。中身の core は、Pro がデータとして調べない形（base85 の文字列）で入れてある
+- この手順を書いた時点で、実物の ArcGIS Enterprise では確かめていないこと: ArcGIS Pro 3.3 で .pyt と横の `mikage_daily.py` を一緒に公開できること、サーバーの一時フォルダーに中身を広げられること、実際の日の材料の大きさと計算の時間、ページ（`http://127.0.0.1:<analysisPort>`）からツールを呼べること（オリジンの許可）。手元では Python 3.11＋NumPy 1.26 で、ツールの答えが MIKAGE の計算と同じになることを確かめた。うまくいかなければ、2 か 4 で出たメッセージを送ってもらえれば直す
+
 ## 空間 ETL の Web ツールを公開する準備（ArcGIS Enterprise）
 
 統合データ分析のタブ「空間 ETL」で組み立てた処理を、ブラウザから Web ツールとして公開するための準備（[空間 ETL](features/analysis.md#空間-etlspatialetl)、取り決めは [空間 ETL の取り決め](spatial-etl.md)）。試し実行とサービス定義（.sd）作りは、使う人の PC の ArcGIS Pro の Python が行い、公開はブラウザがポータルのトークンで行う。ArcGIS Enterprise 11.3・ArcGIS Pro 3.3 を前提に書いた。
@@ -698,6 +717,8 @@ PLATEAU のサイトポリシー（<https://www.mlit.go.jp/plateau/site-policy/>
 | SAR シミュレーションで「区画のファイルをサーバーに送れなかった…」 | Web ツールの「アップロード」がオフ。Web ツールのプロパティ（Server Manager か Pro で上書き公開）でオンにする |
 | SAR シミュレーションで「サーバーの計算の版（…）が MIKAGE（…）と違う」 | [SAR シミュレーションの Web ツール](#sar-シミュレーションの-web-ツールを公開するarcgis-enterprise)を新しい `sar_sim.py` で公開し直す |
 | SAR シミュレーションで「区画 … の計算がサーバーで失敗（…）」 | かっこの中がツールのエラー。`ModuleNotFoundError: sar_sim` なら `sar_sim.py` が一緒に公開されていない（手順 1）。`MemoryError` ならサーバーのメモリー（分解能を粗くする） |
+| 日次の計算の Web ツールで「材料にない読み込み」 | 呼ぶ側の読み方が MIKAGE と違う（ページの材料なら、ページの不具合）。エラーの詳しい行に、なかった問い合わせのレイヤーと条件が出る |
+| 日次の計算の Web ツールで `ModuleNotFoundError: No module named 'mikage_daily'` | `mikage_daily.py` が一緒に公開されていない（手順 1 のフォルダーで 2 から） |
 | 空間 ETL で「ArcGIS Pro の Python がない: …」 | 設定ファイルの `spatialEtl.python` のパスを直す（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 1） |
 | 空間 ETL で「ArcGIS Pro の Python が答えずに終わった（終了コード …）」 | 続く行が Python のエラー。`No module named 'arcpy'` なら ArcGIS Pro の環境の python.exe でない。ライセンスのエラーなら ArcGIS Pro を一度起動してサインインする |
 | 空間 ETL の .sd 作りで「サーバーに登録されていないデータがある…」 | かっこの中の場所（接続・フォルダ）をサーバーのデータストアに登録し、設定ファイルにも同じパスを書く（[公開の準備](#空間-etl-の-web-ツールを公開する準備arcgis-enterprise) 2） |

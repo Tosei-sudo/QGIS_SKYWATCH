@@ -22,6 +22,8 @@ Schema read) is handed in.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -31,7 +33,7 @@ from .. import audit, errors
 from ..esri import EsriError
 from ..plan.api import attach, fetch_clouds, on_day, summary_text
 from .chances import ahead_span, chances_of, wanted
-from .daily import HELD, TAKEN, chance_text
+from .daily import HELD, TAKEN, chance_text, satellite_name
 from .export import encoded, files_of, leftover_files, render, write
 from .follow import missed_ids
 from .area_follow import follow_areas, redo_count
@@ -50,6 +52,32 @@ from .workflow import (
 
 def _said(error: BaseException) -> str:
     return errors.describe(error)[0]
+
+
+def follow_step(repo: ScheduleRepository, follow: Optional[tuple], requests: list, now: float,
+                cancelled: Optional[Callable[[], bool]] = None, stop: tuple = (),
+                said: Callable[[BaseException], str] = _said) -> tuple[Any, list, list]:
+    """
+    地域の形に合わせる (tsudo 2026-11-24): the requests following an area
+    whose shape was changed (in ArcGIS Pro too) take it before the day is
+    worked out (only when the named area layer was edited since the last
+    time). (its run or None, the requests, what it said).
+    """
+    if follow is None or not any(r.named_area_id and r.area_follow for r in requests):
+        return None, requests, []
+    notes: list = []
+    followed = None
+    areas, area_token, (since, checked) = follow[1:]
+    try:
+        followed = follow_areas(repo.client, repo.store, repo.token, areas, requests, now, since, area_token, cancelled, checked)
+        requests = followed.requests
+        if followed.result is not None:
+            notes += [t for t in (followed.result.text(),) if t] + followed.result.problems
+    except stop:
+        raise
+    except Exception as error:  # noqa: BLE001 (the day goes on with the requests' areas as they are, said so)
+        notes.append(f"地域の形への調整に失敗。依頼の今の範囲で計算（{said(error)}）")
+    return followed, requests, notes
 
 
 # --- 計算 ----------------------------------------------------------------------------------------
@@ -83,7 +111,8 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
                satellite_names: Callable[[Any, Any], Any] = None, catalog: Any = None, catalog_token: Optional[str] = None,
                follow: Optional[tuple] = None, cancelled: Optional[Callable[[], bool]] = None,
                check: Callable[[], None] = lambda: None, progress: Callable[[int], None] = lambda n: None,
-               stop: tuple = (), said: Callable[[BaseException], str] = _said) -> Gathered:
+               stop: tuple = (), said: Callable[[BaseException], str] = _said, orbits: bool = True,
+               early_notes: Sequence[str] = (), clouds: Optional[Callable] = None) -> Gathered:
     """
     Reads what the day needs (as 「計算」 of the dock): `sats` the imaging
     plan's satellites (with their modes), `forecast` the cloud forecast
@@ -94,6 +123,12 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
     without the layer). `check()` raises to stop and `stop` are the
     exceptions it raises (never taken for a reading that failed); `said`
     the text of an error.
+
+    日次の計算の Web ツール (core/request/day_material.py): `orbits` False
+    reads only (the passes are not worked out: what was read is the
+    material, `passes` and `ahead` None); `early_notes` what 地域の形に合わせる
+    said when it ran before the reading (follow_step), in its place; `clouds`
+    reads the forecasts instead of plan.fetch_clouds (same arguments).
     """
     store = repo.store
     notes: list = []
@@ -105,20 +140,8 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
     hit = attach(sats, outages, system_names(systems))
     day_sats = on_day(hit, day, now)
     requests = repo.load_requests(cancelled)
-    # 地域の形に合わせる (tsudo 2026-11-24): the requests following an area whose shape was changed (in ArcGIS Pro too)
-    # take it before the day is worked out (only when the named area layer was edited since the last time).
-    followed = None
-    if follow is not None and any(r.named_area_id and r.area_follow for r in requests):
-        areas, area_token, (since, checked) = follow[1:]
-        try:
-            followed = follow_areas(repo.client, store, repo.token, areas, requests, now, since, area_token, cancelled, checked)
-            requests = followed.requests
-            if followed.result is not None:
-                notes += [t for t in (followed.result.text(),) if t] + followed.result.problems
-        except stop:
-            raise
-        except Exception as error:  # noqa: BLE001 (the day goes on with the requests' areas as they are, said so)
-            notes.append(f"地域の形への調整に失敗。依頼の今の範囲で計算（{said(error)}）")
+    followed, requests, more = follow_step(repo, follow, requests, now, cancelled, stop, said)
+    notes += list(early_notes) + more
     groups, note = repo.read_groups(cancelled)
     if note:
         notes.append(note)
@@ -145,7 +168,7 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
     places = forecast_places(requests, day, day_sats, missed_ids(history))
     if places and forecast is not None and fetch is not None:
         try:
-            forecasts = fetch_clouds(forecast, places, fetch, cancelled)
+            forecasts = (clouds or fetch_clouds)(forecast, places, fetch, cancelled)
         except stop:
             raise
         except Exception as error:  # noqa: BLE001 (the day goes on without the weather)
@@ -156,14 +179,14 @@ def gather_day(repo: ScheduleRepository, systems: Sequence, sats: list, day: dat
         notes.append("雲量予報なし（組織の設定）")
     progress(70)
     # The satellites' passes over the day's requests, from their orbits (once; the hand's changes fit again on them).
-    passes = day_passes(requests, day, hit, now, cancelled)
+    passes = day_passes(requests, day, hit, now, cancelled) if orbits else None
     check()
-    if passes.problems:
+    if passes is not None and passes.problems:
         notes.append("TLE の読み込み不可の衛星は軌道なしで件数だけで詰める（" + "、".join(passes.problems[:3]) + "）")
     # The passes of the next days over the 期間内1回 requests: their chances left (改修案 4, chances.py).
     ahead = None
     looked = wanted(requests, day, missed_ids(history)) if store.look_ahead_days > 0 else []
-    if looked:
+    if looked and orbits:
         first, last = ahead_span(day, store.look_ahead_days)
         ahead = find_passes(looked, first, last, hit, now, cancelled)
         check()
@@ -215,6 +238,23 @@ def fit_day(g: Gathered, day: date, systems: Sequence, look_ahead_days: int, tar
     return plan_day(g.requests, day, systems, sats, clouds, g.history, target, g.passes, book, g.covered, chances, g.last_looks,
                     UseBook(g.others))
 
+
+def plan_stamp(plan: DayPlan) -> str:
+    """
+    The plan's outcome in a few letters (16 hex): its candidates in order,
+    each 採用 or not, where, when and how. 日次の計算の Web ツール: the page
+    asks MIKAGE to write the plan it showed, and MIKAGE writes it only when
+    the plan worked out again has the same stamp.
+    """
+    rows = []
+    for c in plan.candidates:
+        taken = c.result == TAKEN
+        planned = c.planned if isinstance(c.planned, (int, float)) and not isinstance(c.planned, bool) else None
+        rows.append([c.key, c.result, c.system.system if c.system else "", satellite_name(c) if taken else "",
+                     round(planned) if taken and planned is not None else None, c.scenes if taken else None, c.part, c.parts,
+                     bool(c.member), [m.key for m in (c.together or ())], bool(c.boost_taken), c.manual or ""])
+    text = json.dumps([plan.day.isoformat(), plan.target or "", rows], ensure_ascii=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 def merged_text(plan: Optional[DayPlan]) -> str:
     """「・まとめ 2 組（5 件を 2 回の撮像に）」: requests put into one shot."""
@@ -582,6 +622,6 @@ def written_text(ready: Ready, writing: Writing, rows: Rows, result: SavedRows, 
 
 __all__ = [
     "Built", "Gathered", "Ready", "Rows", "SavedRows", "Writing", "build_files", "chances_text", "changed_text", "day_text", "earlier_line",
-    "file_label", "fit_day", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "prepare", "reset", "rows_of",
+    "file_label", "fit_day", "follow_step", "frozen", "gather_day", "leftovers", "merged_text", "move_before", "plan_stamp", "prepare", "reset", "rows_of",
     "save_written", "shared_text", "write_files", "written_text", "HELD", "TAKEN",
 ]
