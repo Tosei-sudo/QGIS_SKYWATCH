@@ -5,12 +5,12 @@ the window as the 見通し dock does with its own code (core/plan/sight*: the b
 point, else the opening's numbers), and plans the passes through it (sight_search: the satellites that look forward
 or back planned again with the window); the page only draws the chart and lists the passes.
 
-* POST `sky` {target, start?, days?, kinds?, satellites?}: the target (its point, height and opening), the window
+* POST `sky` {target, start?, days?, kinds?, satellites?, fresh?}: the target (its point, height and opening), the window
   (rows of [azimuth, lowest, highest elevation] and what it was made from) and every pass over the point in the
   period, each with where it comes from (azimuth, elevation), whether it is in the window and as the dock lists it.
 
 Read only. What was read (the targets, the buildings, the window) is kept a while (Ask.kept), so a dashboard asked
-again (a new period, other satellites) does not read the buildings again.
+again (a new period, other satellites) does not read the buildings again; `fresh` (the page's 計算し直す) reads them again.
 """
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def _window(ask: Ask, settings: Any, target: Any) -> dict[str, Any]:
     out = {"box": box, "rows": rows, "made": made, "text": what, "problems": problems,
            "opening": opening.label() if opening is not None else "", "closed": bool(opening is not None and opening.state == CLOSED)}
     if len(ask.kept) > MOST_WINDOWS * 2:
-        for k in [k for k in ask.kept if k.startswith("sky:window:")]:
+        for k in [k for k in ask.kept if isinstance(k, str) and k.startswith("sky:window:")]:
             ask.kept.pop(k, None)
     ask.kept[key] = (time.monotonic(), out)
     return out
@@ -147,6 +147,9 @@ def _sky(ask: Ask, body: Any) -> dict[str, Any]:
     target_id = text(field_of(body, "target"), 200)
     if not target_id:
         raise ViewError("見通しの対象を選ぶ")
+    if field_of(body, "fresh") is True:
+        for k in [k for k in ask.kept if isinstance(k, str) and (k == "sky:targets" or k.startswith("sky:window:"))]:
+            ask.kept.pop(k, None)
     target = _target(ask, settings, target_id)
     start = whole(field_of(body, "start"))
     start = ask.now if start is None else start

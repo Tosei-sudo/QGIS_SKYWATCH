@@ -88,9 +88,13 @@ def test_the_window_and_the_passes_are_the_sight_docks(mock):
     sky.load_buildings = lambda *x, **k: calls.append(1) or real(*x, **k)
     try:
         again = ok(v, {"target": target.id, "days": 3})
+        assert calls == []
+        # 計算し直す (fresh): the buildings read again, the same window
+        fresh = ok(v, {"target": target.id, "days": 3, "fresh": True})
+        assert calls == [1]
     finally:
         sky.load_buildings = real
-    assert calls == [] and again["window"] == a["window"] and again["end"] - again["start"] == 3 * 86400000
+    assert again["window"] == a["window"] == fresh["window"] and again["end"] - again["start"] == 3 * 86400000
 
 
 def test_the_satellites_by_kind_or_name(mock):

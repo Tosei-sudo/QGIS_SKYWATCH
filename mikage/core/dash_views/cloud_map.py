@@ -13,6 +13,7 @@ Read only. A grid read is kept a while (Ask.kept), so the panels of a dashboard 
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import time
@@ -63,7 +64,7 @@ def grid(ask: Ask, body: Any) -> dict[str, Any]:
     except (ValueError, OSError) as error:
         raise ViewError(str(error)) from None
     step, lons, lats = map_grid(*box)
-    key = ("cloud_map", path, changed, step, lons[0], lons[-1], lats[0], lats[-1])
+    key = "cloud_map:" + json.dumps([path, changed, step, lons[0], lons[-1], lats[0], lats[-1]])
     old = ask.kept.get(key)
     if old is not None and time.monotonic() - old[0] < KEEP_S:
         return old[1]
@@ -81,7 +82,7 @@ def grid(ask: Ask, body: Any) -> dict[str, Any]:
     issued = getattr(forecasts, "issued", math.nan)
     value = {"label": config.label, "file": os.path.basename(path), "step": step, "lons": lons, "lats": lats,
              "issued": issued if math.isfinite(issued) else None, "times": times, "cover": cover}
-    kept = [k for k in ask.kept if isinstance(k, tuple) and k[:1] == ("cloud_map",)]
+    kept = [k for k in ask.kept if isinstance(k, str) and k.startswith("cloud_map:")]
     for k in sorted(kept, key=lambda k: ask.kept[k][0])[:max(0, len(kept) - MOST + 1)]:
         del ask.kept[k]
     ask.kept[key] = (time.monotonic(), value)
