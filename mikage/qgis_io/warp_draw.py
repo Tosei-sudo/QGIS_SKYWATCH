@@ -347,6 +347,9 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
     try:
         top = renderer.clone()
         top.setInput(reader)
+        if hasattr(top, "statistics_from"):
+            # 画像補正: DRA and the 16-bit stretch over the layer's own image, in its CRS (the view is kept in it).
+            top.statistics_from(like, _box_in(extent, crs, source_crs))
         kept = [top]  # (the copies live while they draw)
         for interface in reversed(filters):
             copy = interface.clone()
@@ -375,13 +378,18 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
 
 def _around(provider, source_crs, crs):
     """The provider's extent in the map's CRS, as QGIS sees it; None when it cannot be told."""
+    return _box_in(provider.extent(), source_crs, crs)
+
+
+def _box_in(box, crs, other):
+    """The box of `box` (in `crs`) in another CRS; None when it cannot be told."""
     try:
-        transform = QgsCoordinateTransform(source_crs, crs, QgsCoordinateTransformContext())
+        transform = QgsCoordinateTransform(crs, other, QgsCoordinateTransformContext())
         transform.setBallparkTransformsAreAppropriate(True)
-        around = transform.transformBoundingBox(provider.extent())
+        out = transform.transformBoundingBox(box)
     except QgsCsException:
         return None
-    return around if around.isFinite() and not around.isEmpty() else None
+    return out if out.isFinite() and not out.isEmpty() else None
 
 
 def interpolation(renderer, filters, made: Warp, extent, width: int, height: int) -> str:
