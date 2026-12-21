@@ -26,6 +26,7 @@ import json
 import math
 import os
 import re
+import sys
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
@@ -734,7 +735,21 @@ def add_or_choose(layers: Sequence[QgsMapLayer], record: CatalogRecord, project:
     if there and not new:
         choose_open(there)
     add_record_layers(new, record, project)
+    tell_opened(new)
     return new, there
+
+
+#: Told of each image MIKAGE opened (tell_opened): 外部ソフトとの連携 (external_auto.py).
+opened_listeners: list[Callable[[Sequence[QgsMapLayer]], None]] = []
+
+
+def tell_opened(layers: Sequence[QgsMapLayer]) -> None:
+    """An image's new layers, just added to the project, said to `opened_listeners` (never stops the opening)."""
+    for listener in list(opened_listeners) if layers else []:
+        try:
+            listener(layers)
+        except Exception:  # noqa: BLE001 (as a slot's error: told, the image still opens)
+            sys.excepthook(*sys.exc_info())
 
 
 def choose_open(layers: Sequence[QgsMapLayer]) -> None:

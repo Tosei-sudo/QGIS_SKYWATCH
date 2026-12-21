@@ -12,6 +12,9 @@
   scene of a joined image opening the joined image, an image open already
   chosen rather than added again, the pyramids), then QGIS comes in front at
   the image; with 「前の画像を閉じる」 the images opened from the page before close.
+  The map is put in the image's CRS and turned as the catalog dock's 「投影法を画像に
+  合わせる」・「向き」 say, as when it opens there (tsudo 2026-12-22: 「Webから画像開くと、
+  回転しなかったりする」).
   An image of a catalog without image files goes to 観測記録's image list
   without its file (「ファイルなしで記録」).
 * 「MIKAGE の地図に表示」: QGIS in front, its map at the image's footprint (flashed).
@@ -40,8 +43,8 @@ from ..core.named_areas import read_shapes
 from ..qgis_io import layer_changes, settings
 from ..qgis_io.area_lists_io import union_rings
 from ..qgis_io.catalog_io import (
-    Cancelled, add_or_choose, close_layers, footprint, layer_area, layers_extent, listed_record, mark_scene, open_joined, open_located,
-    open_record, record_files,
+    Cancelled, add_or_choose, close_layers, footprint, layer_area, listed_record, mark_scene, open_joined, open_located, open_record,
+    record_files,
 )
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
@@ -145,6 +148,8 @@ class FeedWeb:
         self._list_shapes: dict[tuple, tuple[float, Optional[dict], str]] = {}
         #: The 「観測記録」 dock (set by the plugin): the images of a catalog without image files go there.
         self.observations: Optional[Callable[[], Any]] = None
+        #: The image catalog dock (set by the plugin): its 「投影法を画像に合わせる」・「向き」 turn the map for the images opened here too.
+        self.catalog: Optional[Callable[[], Any]] = None
         #: The image catalog dock's folder dialog and its choice of a record's images (set by the plugin).
         self.choose_folder: Optional[Callable[[str], Optional[str]]] = None
         self.choose_images = None
@@ -157,7 +162,7 @@ class FeedWeb:
 
     def close_down(self) -> None:
         """The plugin unloaded (the page's server stops with features/analysis.py)."""
-        self.observations = self.choose_folder = self.choose_images = self.saved_areas_changed = None
+        self.observations = self.catalog = self.choose_folder = self.choose_images = self.saved_areas_changed = None
         self.main.deleteLater()
 
     # ---- what the feed reads (a thread of the page's server) ---------------------------------------
@@ -430,6 +435,16 @@ class FeedWeb:
             raise FeedError("QGIS が応答しない（少し待ってもう一度）")
         return saved_choices([area])[0]
 
+    # ---- how the map is turned for the images opened (the image catalog dock's own settings) -----------
+
+    def view(self) -> Optional[tuple[str, bool]]:
+        return self.main.call(lambda: (image_prefs.map_orientation(), image_prefs.match_crs()), late=None)
+
+    def set_view(self, orientation: Optional[str], match: Optional[bool]) -> None:
+        dock = self.catalog() if self.catalog else None
+        if dock is not None:
+            self.main.call(lambda: dock.set_map_view(orientation, match))
+
     # ---- what the cards do (QGIS's main thread) ------------------------------------------------------
 
     def command(self, name: str, catalog, record, extra: dict) -> dict:
@@ -482,7 +497,7 @@ class FeedWeb:
         for c, r in pairs:
             by_catalog.setdefault(id(c), (c, []))[1].append(r)
         units = [(c, join, rs) for c, rs_of in by_catalog.values() for join, rs in units_of(keeper, rs_of, scenes) if rs]
-        without = [(join, rs) for c, join, rs in units if not c.image_files]
+        without = [(c, join, rs) for c, join, rs in units if not c.image_files]
         for c, join, rs in units:
             if c.image_files and self._open_unit(join, rs, c, layers, problems) is Cancelled:
                 break
@@ -532,46 +547,54 @@ class FeedWeb:
         self._problems(problems)
         return opened
 
-    def _list_without(self, without: list, problems: list) -> bool:
-        listed = [i for i in (listed_record(rs[0]) if join is None else joined_image(join, rs) for join, rs in without) if i is not None]
+    def _list_without(self, without: list, problems: list) -> Optional[str]:
+        """
+        Images (their catalog, joined image and records) in 観測記録's list without their files, the map turned for the
+        first as 「向き」 says: what it did ("" for nothing); None when none could be listed.
+        """
+        listed = [(c, rs[0] if join is None else head_of(join, rs), image) for c, join, rs in without
+                  for image in (listed_record(rs[0]) if join is None else joined_image(join, rs),) if image is not None]
         dock = self.observations() if self.observations else None
-        if not listed or dock is None or dock.list_catalog_images(listed) is None:
+        if not listed or dock is None or dock.list_catalog_images([image for _c, _r, image in listed]) is None:
             problems.append(f"ファイルのない画像 {len(without)} 件の観測記録への追加に失敗（画像 ID か記録の保存先なし）")
-            return False
+            return None
+        catalog_dock = self.catalog() if self.catalog else None
+        catalog, record, image = listed[0]
+        note = catalog_dock.orient_listed(record, catalog, dock, image.id) if catalog_dock is not None else ""
         dock.show()
         dock.raise_()
-        return True
+        return note
 
     def record_without_files(self, pairs: list) -> dict:
         """「ファイルなしで記録」: the images in 観測記録's image list (ID, time and footprint from the catalog), QGIS in front."""
         problems: list[str] = []
-        done = self._list_without([(None, [r]) for _c, r in pairs], problems)
+        note = self._list_without([(c, None, [r]) for c, r in pairs], problems)
         self._problems(problems)
         bring_to_front(self.iface.mainWindow())
-        if not done:
+        if note is None:
             raise FeedError(" / ".join(problems))
-        return {"message": "観測記録の画像一覧に追加"}
+        return {"message": "。".join(x for x in ("観測記録の画像一覧に追加", note) if x)}
 
     def _shown(self, layers: list, close_previous: bool) -> dict:
-        """Images opened from the page: those opened before closed (「前の画像を閉じる」), QGIS in front at them."""
+        """
+        Images opened from the page: the map in their CRS and turned as the catalog dock's 「投影法を画像に合わせる」・「向き」
+        say (before those opened before close: the map is put back only when none is left), those before closed
+        (「前の画像を閉じる」), QGIS in front at them.
+        """
         bring_to_front(self.iface.mainWindow())
         if not layers:
             return {"message": "開けなかった（理由は MIKAGE のメッセージバー）", "opened": 0}
+        dock = self.catalog() if self.catalog else None
+        note = dock.orient_map(layers) if dock is not None else ""
         ids = [layer.id() for layer in layers]
         if close_previous:
             close_layers([i for i in self.last_opened if i not in ids])
             self.last_opened = ids
         else:
             self.last_opened = []
-        canvas = self.iface.mapCanvas()
-        extent = layers_extent(layers, canvas.mapSettings().destinationCrs())
-        if extent is not None:
-            if extent.isEmpty():
-                extent = extent.buffered(max(canvas.mapUnitsPerPixel() * 200, 1e-6))
-            extent.scale(1.05)
-            canvas.setExtent(extent)
-            canvas.refresh()
-        return {"message": f"MIKAGE で開いた（{len(layers)} 枚）", "opened": len(layers)}
+        if dock is not None:
+            dock.zoom_to_layers(layers)
+        return {"message": "。".join(x for x in (f"MIKAGE で開いた（{len(layers)} 枚）", note) if x), "opened": len(layers)}
 
     def see_on_map(self, record) -> dict:
         """「MIKAGE の地図に表示」: QGIS in front, the map at the image's footprint (a margin around it), flashed."""

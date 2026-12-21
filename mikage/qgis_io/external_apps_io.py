@@ -97,10 +97,10 @@ def launch(app: ExternalApp, file: str) -> list[str]:
     return args
 
 
-def hand_over(app: ExternalApp, files: list[str], ids: Optional[list] = None) -> tuple[list[str], list[str]]:
+def hand_over(app: ExternalApp, files: list[str], ids: Optional[list] = None, linked: bool = False) -> tuple[list[str], list[str]]:
     """
     Each file to the program (one start each, at most core/external_apps.MOST_AT_ONCE): those handed over and the
-    screen's text of each failure. Recorded in the audit log.
+    screen's text of each failure. Recorded in the audit log (`linked`: by 「ENVI と連携」, not by hand).
     """
     handed: list[str] = []
     problems: list[str] = []
@@ -116,7 +116,8 @@ def hand_over(app: ExternalApp, files: list[str], ids: Optional[list] = None) ->
             continue
         handed.append(file)
     if handed:
-        audit.record("open", "external-app", app.label, count=len(handed), ids=ids, detail={"files": handed})
+        audit.record("open", "external-app", app.label, count=len(handed), ids=ids,
+                     detail={"files": handed, **({"linked": True} if linked else {})})
     return handed, problems
 
 

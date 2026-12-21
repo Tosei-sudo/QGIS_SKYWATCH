@@ -12,6 +12,7 @@ from qgis.testing import start_app  # noqa: E402
 APP = start_app()
 
 from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QToolButton, QWidget  # noqa: E402
 
 from mikage.core.obs.taxonomy import Taxon  # noqa: E402
@@ -168,3 +169,28 @@ def test_recording_stops_after_a_record_only_when_chosen(plugin):
     dock.set_many_mode("")
     dock.stop_after_check.setChecked(False)
     assert not obs_prefs.stop_after_record()
+
+
+def test_the_map_has_the_keys_after_a_record_not_the_next_box_of_the_window(plugin):
+    # (「補正」 on the toolbar came next: Space, to pan, turned it and DRA off.)
+    p, iface, dock, layers, tmp_path = plugin
+    window = dock.canvas.window()
+    window.show()
+    dock.show()
+    window.activateWindow()
+    QApplication.setActiveWindow(window)
+    settle()
+    assert dock.window() is window
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    settle()
+    assert QApplication.focusWidget() is dock.object_input
+    QTest.keyClick(dock.object_input, Qt.Key.Key_Return)
+    settle()
+    assert not dock.form.isVisible() and len(dock.book.living()) == 1
+    assert QApplication.focusWidget() is dock.canvas
+    # Keys elsewhere than in the form stay there.
+    dock.map_clicked(139.71, 35.61, None)
+    dock.record_button.setFocus()
+    dock.close_form()
+    assert QApplication.focusWidget() is dock.record_button

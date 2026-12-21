@@ -5,7 +5,7 @@ file as the first argument) and the environment the program gets (QGIS's own tak
 import os
 
 from mikage.core.config import parse_config
-from mikage.core.external_apps import ExternalApp, child_environment, command, external_apps_of, program_name
+from mikage.core.external_apps import ExternalApp, child_environment, command, external_apps_of, linked_apps, program_name
 
 
 def test_the_programs_are_read_in_order_with_their_labels():
@@ -69,3 +69,11 @@ def test_qgis_own_environment_is_taken_out():
     assert child_environment(short, [root], lambda p: p.replace("QGIS33~1", "QGIS 3.34")) == {"HOME": "/home/x"}
     # No roots (QGIS is the system's): all as it is.
     assert child_environment(env, []) == env
+
+
+def test_the_programs_ticked_get_the_images_opened():
+    """「ENVI と連携」: those ticked (by label), as the settings file orders them; a label no longer there is nobody."""
+    envi, viewer = ExternalApp("ENVI", "C:/envi.exe"), ExternalApp("画像ビューア", "C:/viewer.exe")
+    assert linked_apps([envi, viewer], []) == []
+    assert linked_apps([envi, viewer], ["画像ビューア", "前のソフト", "ENVI"]) == [envi, viewer]
+    assert linked_apps([], ["ENVI"]) == []

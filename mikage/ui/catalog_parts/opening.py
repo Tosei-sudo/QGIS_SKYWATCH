@@ -192,23 +192,31 @@ class OpeningPart:
         return entry
 
     def _orient_listed(self, record: CatalogRecord, dock, image_id: str) -> str:
-        """
-        「向き」 for an image recorded without its file (tsudo 2026-12-03: 画像なしのカタログのときも、地図の回転だけは): the
-        map turned for its footprint's layer by its catalog's 方位角 (「投影法を画像に合わせる」 when shown: a list with
-        images that have files), fitted to it as turned; put back when that layer goes. What was done ("" for nothing).
-        """
-        layer = dock.listed_layer(image_id) if dock is not None else None
-        if layer is None or (self._together is not None and self._together_turned):
+        """「向き」 for an image recorded here without its file (orient_listed); what was done ("" for nothing)."""
+        if self._together is not None and self._together_turned:
             return ""
-        catalog = self.catalog_of(record)
         match = self.match_crs.isChecked() and not self.match_crs.isHidden()
         orientation = (self.orientation_box.currentData() or "north") if not self.orientation_row.isHidden() else "north"
+        note = self.orient_listed(record, self.catalog_of(record), dock, image_id, match, orientation)
+        if self._together is not None and dock is not None and dock.listed_layer(image_id) is not None:
+            self._together_turned = True
+        return note
+
+    def orient_listed(self, record: CatalogRecord, catalog: Optional[CatalogConfig], dock, image_id: str, match: bool = False,
+                      orientation: Optional[str] = None) -> str:
+        """
+        「向き」 for an image recorded without its file (tsudo 2026-12-03: 画像なしのカタログのときも、地図の回転だけは): the
+        map turned for its footprint's layer by its catalog's 方位角 (`match`: 「投影法を画像に合わせる」 too, when it is
+        shown: a list with images that have files), fitted to it as turned; put back when that layer goes. What was
+        done ("" for nothing). `orientation` None: the dock's 「向き」 (新着画像 of the page, ui/feed_web.py).
+        """
+        layer = dock.listed_layer(image_id) if dock is not None else None
+        if layer is None:
+            return ""
         canvas = self.canvas
         before = (canvas.mapSettings().destinationCrs().authid(), canvas.rotation())
-        note = self.orienter.orient([layer], match, orientation,
+        note = self.orienter.orient([layer], match, orientation or self.orientation_box.currentData() or "north",
                                     found_of=lambda _layer: (record, catalog) if catalog is not None else None)
-        if self._together is not None:
-            self._together_turned = True
         if (canvas.mapSettings().destinationCrs().authid(), canvas.rotation()) != before:
             # (listed: the map went to its box before it was turned)
             self.zoom_to_layers([layer])
@@ -364,6 +372,13 @@ class OpeningPart:
             layers, self.match_crs.isChecked(), self.orientation_box.currentData() or "north",
             found_of=lambda layer: record_of_layer(layer, catalogs),
             typed_of=(lambda layer: typed(layer)) if typed is not None else (lambda layer: None))
+
+    def set_map_view(self, orientation: Optional[str] = None, match: Optional[bool] = None) -> None:
+        """「向き」・「投影法を画像に合わせる」 chosen on the page's 新着画像 (ui/feed_web.py), as if here (None: as it is)."""
+        if orientation is not None:
+            self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(orientation)))
+        if match is not None:
+            self.match_crs.setChecked(match)
 
     def _orienter_said(self, text: str) -> None:
         if text:

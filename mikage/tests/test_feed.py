@@ -77,6 +77,12 @@ class Env:
     def done_source(self):
         return self.done
 
+    def view(self):
+        return None
+
+    def set_view(self, orientation, match):
+        pass
+
     def review_source(self):
         return self.reviews
 
@@ -462,6 +468,25 @@ def test_the_records_are_counted_by_the_server(feed):
     assert record_counts(client, ObservationStoreConfig("観測記録", OBS), ["OLD", "NEW", " OLD "]) == {"OLD": 2}
     asked = [f for u, f in client.transport.asked if u == OBS + "/query"][-1]
     assert "DELETED_AT IS NULL" in asked["where"] and asked["groupByFieldsForStatistics"] == "IMAGE_ID"
+
+
+def test_how_the_map_is_turned_is_read_and_chosen(tmp_path):
+    """「向き」・「投影法を画像に合わせる」 (tsudo 2026-12-22): on the page as MIKAGE has them, either chosen alone."""
+    env = PlainEnv(lambda: {}, lambda url, form: {})
+    feed = Feed(env, FeedStore(str(tmp_path / "v.sqlite")))
+    view = feed.handle("GET", "/state", {}, None)[1]["view"]
+    assert view == {"orientation": "north", "matchCrs": False, "orientations": [
+        {"id": "north", "label": "北が上"}, {"id": "look", "label": "撮像方向が上（衛星が下）"},
+        {"id": "satellite", "label": "衛星が上（撮像方向が下）"}, {"id": "flight", "label": "進行方向が上（SAR）"}]}
+    assert feed.handle("POST", "/view", {}, {"orientation": "flight"})[1]["orientation"] == "flight"
+    view = feed.handle("POST", "/view", {}, {"matchCrs": True})[1]
+    assert (view["orientation"], view["matchCrs"]) == ("flight", True) and feed.handle("GET", "/view", {}, None)[1] == view
+    status, value, _k = feed.handle("POST", "/view", {}, {"orientation": "up"})
+    assert status == 400 and "向き" in value["error"]["message"] and env.map_view == ("flight", True)
+    # QGIS busy: nothing on the page's first answer (its boxes not shown), why when asked again.
+    env.map_view = None
+    assert feed.handle("GET", "/state", {}, None)[1]["view"] is None
+    assert "応答しない" in feed.handle("GET", "/view", {}, None)[1]["error"]["message"]
 
 
 def test_saving_renaming_and_deleting_through_the_addresses(feed):

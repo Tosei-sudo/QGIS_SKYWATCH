@@ -1,6 +1,6 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
-縮小時のピラミッド, 座標系の違う画像の置き直し,
+縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
@@ -15,7 +15,8 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, warp_draw,
+    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, surround,
+    warp_draw,
 )
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
@@ -37,6 +38,8 @@ class Rendering(Feature):
         self.fast_draw: Optional[fast_draw.FastDraw] = None
         #: 座標系の違う画像の置き直し: the raster layers' pipes drawn by MIKAGE's projector (qgis_io/warp_draw.py).
         self.warp_draw: Optional[warp_draw.WarpDraw] = None
+        #: 周囲の先描き: the images and the base map around the map, for a drag (qgis_io/surround.py).
+        self.surround: Optional[surround.SurroundDraw] = None
         self._overviews_ready = False
         self._overviews_waiting: list = []
         #: 裏で COG に変換 (`localCopy.cog`): the COG being made stops while the map is drawn (qgis_io/cog_io.py).
@@ -52,6 +55,7 @@ class Rendering(Feature):
         lagrange.set_threshold(raster_speed.last_options().zoom_in_from)
         coarser_level.set_limit(raster_speed.in_use().coarser())
         warp_draw.set_on(raster_speed.in_use().warp())
+        surround.set_on(raster_speed.in_use().around())
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
         self.warp_draw = warp_draw.WarpDraw()
@@ -67,6 +71,8 @@ class Rendering(Feature):
         QgsProject.instance().writeMapLayer.connect(self._layer_written)
         self.draw_watch = cog_io.DrawWatch()
         self.draw_watch.watch(self._map_canvases())
+        self.surround = surround.SurroundDraw()
+        self.surround.watch(self._map_canvases())
 
     def qgis_started(self) -> None:
         self._qgis_started = True
@@ -74,6 +80,8 @@ class Rendering(Feature):
         if self.draw_watch is not None:
             # (The map views opened with the project.)
             self.draw_watch.watch(self._map_canvases())
+        if self.surround is not None:
+            self.surround.watch(self._map_canvases())
 
     # ---- 地図の描画を速くする設定 (qgis_io/raster_speed.py) ---------------------------------------------
 
@@ -92,8 +100,8 @@ class Rendering(Feature):
 
     def follow_speed(self, options=None) -> bool:
         """
-        縮小時のピラミッド and 座標系の違う画像の置き直し as the speed settings in use say (the settings file's, the
-        person's 「高速描画の設定を使用」); whether either changed (the layers are to be drawn again).
+        縮小時のピラミッド, 座標系の違う画像の置き直し and 周囲の先描き as the speed settings in use say (the settings
+        file's, the person's 「高速描画の設定を使用」); whether the layers are to be drawn again (either of the first two).
         """
         use = raster_speed.in_use(options)
         changed = False
@@ -105,6 +113,8 @@ class Rendering(Feature):
             changed = True
             if self.warp_draw is not None:
                 self.warp_draw.refresh()
+        if surround.set_on(use.around()) and self.surround is not None:
+            self.surround.refresh()
         return changed
 
     def _map_canvases(self) -> list:
@@ -158,7 +168,7 @@ class Rendering(Feature):
         context = self.context
         if parent is not None:
             dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, parent, self.fast_draw,
-                                       self.follow_speed)
+                                       self.follow_speed, self.surround)
             try:
                 dialog.exec()
             finally:
@@ -167,7 +177,7 @@ class Rendering(Feature):
         if self.raster_dialog is not None:
             self.raster_dialog.deleteLater()
         self.raster_dialog = RasterSpeedDialog(lambda: context.config.raster_speed, self._map_canvases, self.window(),
-                                               self.fast_draw, self.follow_speed)
+                                               self.fast_draw, self.follow_speed, self.surround)
         self.raster_dialog.show()
         self.raster_dialog.raise_()
         return self.raster_dialog
@@ -247,6 +257,11 @@ class Rendering(Feature):
             self.raster_dialog.close()
             self.raster_dialog.deleteLater()
             self.raster_dialog = None
+        # (Its drawings read the layers through the renderers below: they end first.)
+        if self.surround is not None:
+            self.surround.stop()
+            self.surround.deleteLater()
+            self.surround = None
         # QGIS's own renderers back on the layers (the plugin's code goes with it).
         if self.fast_draw is not None:
             self.fast_draw.stop()
