@@ -5,8 +5,9 @@
 The settings file's `externalApps` lists the programs (`label`, `path`); an
 image's file is handed to one as its first argument, from the image
 catalog's list (「その他」 and the right-click menu), the right-click menu of
-a raster layer, or the menu's 「外部ソフトで開く…」 (a file chosen). The
-program runs on its own: MIKAGE does not wait for it.
+a raster layer, or the menu's 「外部ソフトで開く…」 (a file chosen); with
+「ENVI と連携」 ticked, every image MIKAGE opens is handed over by itself
+(qgis_io/external_auto.py). The program runs on its own: MIKAGE does not wait for it.
 
     "externalApps": [
       { "label": "ENVI", "path": "%ProgramFiles%/Harris/ENVI57/IDL89/bin/bin.x86_64/envi.exe" }
@@ -78,6 +79,12 @@ def _app_of(value: Any, problems: list[str], index: int) -> Optional[ExternalApp
         label = None
     path = path.strip()
     return ExternalApp((label or "").strip() or program_name(path), path)
+
+
+def linked_apps(apps: Sequence[ExternalApp], labels: Iterable[str]) -> list[ExternalApp]:
+    """The programs the images opened are handed to as well (「ENVI と連携」 ticked: `labels`), in the settings file's order."""
+    ticked = set(labels)
+    return [a for a in apps if a.label in ticked]
 
 
 def program_name(path: str) -> str:

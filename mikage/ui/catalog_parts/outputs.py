@@ -106,6 +106,8 @@ class OutputsPart:
             return
         self.external.offer(self.context.config.external_apps, self.has_files())
         self.external.set_enabled(bool(self.table.selectionModel().selectedRows()))
+        # 「ENVI と連携」: whatever the catalog chosen (it is for every image MIKAGE opens).
+        self.link_boxes.offer(self.context.config.external_apps)
 
     def open_externally(self, app: ExternalApp, records=None) -> list[str]:
         """
