@@ -119,6 +119,7 @@ class Images(Feature):
         # MIKAGE searches, opens (the catalog's folder dialog) and lists the images without files in 観測記録.
         host.feed_web = FeedWeb(self.iface, self.context, host.interests, host.org_areas, area_lists=host.area_lists)
         host.feed_web.observations = self.observations_if_allowed()
+        host.feed_web.catalog = self.ports.catalog
         host.feed_web.saved_areas_changed = catalog.reload_saved_areas
         host.feed_web.choose_folder = catalog.choose_folder
         host.feed_web.choose_images = catalog.choose_images

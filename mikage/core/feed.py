@@ -35,6 +35,9 @@ for, through the page's server (core/analysis_server.py, `/<token>/mikage/feed/�
 * 画像の評価 (2026-12-18, `imageReviews`, core/image_reviews.py): each card's
   rating as the image catalog's column shows it, and each 共有の関心地域 line
   of 「写っている地物」 with its area's rating, read again at every search.
+* 「向き」・「投影法を画像に合わせる」 (2026-12-22, tsudo 「それはオプションとしてほしい
+  な」): how the map is turned for the images opened, shown on the page too:
+  the image catalog dock's own two settings (`view`), chosen at either place.
 
 The QGIS side (qgis_io/feed_web.py) gives `FeedEnv`: the catalogs, the
 client, the files, the areas of interest, the thumbnails and the commands
@@ -62,6 +65,7 @@ from .catalog.api import (
 from .esri import quote
 from . import time_display
 from .feed_areas import CHOSEN, area_choice, shown
+from .map_view import ORIENTATIONS, ORIENTATION_LABELS
 from .util import js_string
 
 #: How often the page searches again (minutes; 0: not by itself), and the first time.
@@ -412,6 +416,10 @@ class FeedEnv(Protocol):
 
     def user(self) -> str: ...  # the person's user name (editTracking's)
 
+    def view(self) -> Optional[tuple[str, bool]]: ...  # 「向き」 (ORIENTATIONS' key)・「投影法を画像に合わせる」 now (None: no answer)
+
+    def set_view(self, orientation: Optional[str], match: Optional[bool]) -> None: ...  # either chosen (None: as it is)
+
 
 @dataclass
 class Known:
@@ -580,6 +588,8 @@ class Feed:
             ("POST", "/delete"): lambda: self.delete(body),
             ("GET", "/areas"): self.areas,
             ("POST", "/areas/save"): lambda: self.save_area(body),
+            ("GET", "/view"): self.view,
+            ("POST", "/view"): lambda: self.set_view(body),
         }
         work = routes.get((method, path))
         if work is None:
@@ -601,8 +611,29 @@ class Feed:
             "catalogs": entry_info(catalogs), "saved": self.store.saved(), "last": self.store.last(), "areas": self.areas(),
             "intervals": list(INTERVALS), "defaultInterval": DEFAULT_INTERVAL, "observations": self.env.observation_store() is not None,
             "maxImages": MAX_IMAGES, "done": not why and self.env.done_source() is not None,
-            "reviews": not why and self.env.review_source() is not None, "historyDays": HISTORY_DAYS,
+            "reviews": not why and self.env.review_source() is not None, "historyDays": HISTORY_DAYS, "view": self._view(),
         }
+
+    def _view(self) -> Optional[dict[str, Any]]:
+        now = self.env.view()
+        if now is None:
+            return None
+        return {"orientation": now[0], "matchCrs": now[1], "orientations": [{"id": k, "label": ORIENTATION_LABELS[k]} for k in ORIENTATIONS]}
+
+    def view(self) -> dict[str, Any]:
+        """「向き」・「投影法を画像に合わせる」 as they are now (the page asks again as it comes in front: changed in the dock meanwhile)."""
+        now = self._view()
+        if now is None:
+            raise FeedError("QGIS が応答しない（少し待ってもう一度）")
+        return now
+
+    def set_view(self, body: Any) -> dict[str, Any]:
+        """Either of them chosen on the page ({orientation?, matchCrs?}): the image catalog's too, from the next image opened."""
+        orientation, match = _field(body, "orientation"), _field(body, "matchCrs")
+        if orientation is not None and orientation not in ORIENTATIONS:
+            raise FeedError("「向き」の値が不明")
+        self.env.set_view(orientation, match if isinstance(match, bool) else None)
+        return self.view()
 
     def areas(self) -> dict[str, Any]:
         """The areas the 範囲 box offers (core/feed_areas.choices); none of MIKAGE's when they cannot be listed now."""
@@ -1093,13 +1124,15 @@ class PlainEnv:
     (and told as done). The areas to search over are read from the settings
     file's servers as MIKAGE reads them (the user as editTracking names them),
     a 管理番号リスト's areas side by side (not merged), 保存した範囲 kept
-    in memory (`saved_areas`), no layers.
+    in memory (`saved_areas`), 「向き」 too (`map_view`), no layers.
     """
 
     def __init__(self, settings: Callable[[], dict], ask: Callable[[str, dict], dict], fetch: Optional[Callable[[str], bytes]] = None):
         self.settings, self._ask, self._fetch = settings, ask, fetch
         self.commands: list[dict[str, Any]] = []
         self.saved_areas: list = []
+        #: 「向き」・「投影法を画像に合わせる」 (QGIS's as they start).
+        self.map_view: tuple[str, bool] = ("north", False)
         self._client = None
         self._category_list: list = []
 
@@ -1295,6 +1328,12 @@ class PlainEnv:
         config = self._config()
         stores = list(config.observation_stores) if config is not None else []
         return stores[0] if stores else None
+
+    def view(self) -> Optional[tuple[str, bool]]:
+        return self.map_view
+
+    def set_view(self, orientation: Optional[str], match: Optional[bool]) -> None:
+        self.map_view = (self.map_view[0] if orientation is None else orientation, self.map_view[1] if match is None else match)
 
     def command(self, name: str, catalog, record, extra) -> dict[str, Any]:
         self.commands.append({"name": name, "id": record.id, "catalog": catalog.label,
