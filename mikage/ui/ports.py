@@ -136,6 +136,9 @@ class CatalogPort(Protocol):
     def orient_listed(self, record, catalog, dock, image_id: str) -> str:
         """「向き」 for an image listed in 観測記録 (`dock`) without its file; what was done ("" for nothing)."""
 
+    def set_map_view(self, orientation: Optional[str] = None, match: Optional[bool] = None) -> None:
+        """「向き」・「投影法を画像に合わせる」 of the dock chosen elsewhere (None: as it is)."""
+
     def zoom_to_layers(self, layers) -> None:
         """The map moved to the images, whole in the view as it is turned."""
 

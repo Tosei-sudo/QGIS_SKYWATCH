@@ -28,6 +28,7 @@ from mikage.features.observations import Observations  # noqa: E402
 from mikage.qgis_io import qsettings, settings  # noqa: E402
 from mikage.qgis_io.context import PluginContext  # noqa: E402
 from mikage.qgis_io.geometry import to_wgs84  # noqa: E402
+from mikage.qgis_io.prefs import images as image_prefs  # noqa: E402
 from mikage.tests.feed_page import page_search  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
@@ -234,6 +235,28 @@ def test_open_in_mikage_turns_the_map_as_the_catalog_dock_says(turning):
     done = feed.command("open", {"key": images["A"]["key"], "closePrevious": True})
     assert done["message"] == "MIKAGE で開いた（1 枚）" and canvas.rotation() == 0
     assert canvas.mapSettings().destinationCrs().authid() == "EPSG:4326"
+
+
+def test_the_way_up_is_chosen_on_the_page_too(turning):
+    """tsudo 2026-12-22 (「それはオプションとしてほしいな」, 共通の設定をWebにも出す): the catalog dock's own 向き and 投影法."""
+    p, canvas, dock = turning
+    feed = p.feed_web.feed
+    view = feed.handle("GET", "/state", {}, None)[1]["view"]
+    assert (view["orientation"], view["matchCrs"]) == ("look", True)
+    assert [o["label"] for o in view["orientations"]] == [dock.orientation_box.itemText(i) for i in range(dock.orientation_box.count())]
+    # Chosen on the page: the dock's too (remembered), and the next image opened as it says.
+    view = feed.handle("POST", "/view", {}, {"orientation": "satellite"})[1]
+    assert (view["orientation"], view["matchCrs"]) == ("satellite", True)
+    assert dock.orientation_box.currentData() == "satellite" and dock.match_crs.isChecked()
+    assert image_prefs.map_orientation() == "satellite"
+    feed.command("open", {"key": search(p)["A"]["key"]})
+    assert abs(screen_way(canvas, 139.7, 35.6, 100)) < 0.2
+    feed.handle("POST", "/view", {}, {"matchCrs": False})
+    assert not dock.match_crs.isChecked() and dock.orientation_box.currentData() == "satellite" and not image_prefs.match_crs()
+    # Chosen in the dock: the page's as it asks again.
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
+    view = feed.handle("GET", "/view", {}, None)[1]
+    assert (view["orientation"], view["matchCrs"]) == ("north", False)
 
 
 def test_recording_without_files_from_the_page_turns_the_map_too(turning, tmp_path):

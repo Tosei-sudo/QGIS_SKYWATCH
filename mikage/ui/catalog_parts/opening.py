@@ -373,6 +373,13 @@ class OpeningPart:
             found_of=lambda layer: record_of_layer(layer, catalogs),
             typed_of=(lambda layer: typed(layer)) if typed is not None else (lambda layer: None))
 
+    def set_map_view(self, orientation: Optional[str] = None, match: Optional[bool] = None) -> None:
+        """「向き」・「投影法を画像に合わせる」 chosen on the page's 新着画像 (ui/feed_web.py), as if here (None: as it is)."""
+        if orientation is not None:
+            self.orientation_box.setCurrentIndex(max(0, self.orientation_box.findData(orientation)))
+        if match is not None:
+            self.match_crs.setChecked(match)
+
     def _orienter_said(self, text: str) -> None:
         if text:
             self.status.setText(text)

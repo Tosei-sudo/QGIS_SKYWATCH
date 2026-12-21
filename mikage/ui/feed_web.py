@@ -435,6 +435,16 @@ class FeedWeb:
             raise FeedError("QGIS が応答しない（少し待ってもう一度）")
         return saved_choices([area])[0]
 
+    # ---- how the map is turned for the images opened (the image catalog dock's own settings) -----------
+
+    def view(self) -> Optional[tuple[str, bool]]:
+        return self.main.call(lambda: (image_prefs.map_orientation(), image_prefs.match_crs()), late=None)
+
+    def set_view(self, orientation: Optional[str], match: Optional[bool]) -> None:
+        dock = self.catalog() if self.catalog else None
+        if dock is not None:
+            self.main.call(lambda: dock.set_map_view(orientation, match))
+
     # ---- what the cards do (QGIS's main thread) ------------------------------------------------------
 
     def command(self, name: str, catalog, record, extra: dict) -> dict:
