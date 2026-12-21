@@ -17,7 +17,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
+from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRasterLayer, QgsSettings  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
 
 from mikage.core import edit_stamp  # noqa: E402
@@ -32,6 +32,7 @@ from mikage.tests.feed_page import page_search  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
+from mikage.tests.test_qgis_map_orient import _whole_in_view, screen_way  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
 
 IMAGES = "https://example.com/arcgis/rest/services/Images/FeatureServer/0"
@@ -39,7 +40,7 @@ PLACES = "https://example.com/arcgis/rest/services/Places/FeatureServer/0"
 DONE = "https://example.com/arcgis/rest/services/Work/FeatureServer/3"
 REVIEWS = "https://example.com/arcgis/rest/services/Work/FeatureServer/2"
 TYPES = {"IMG_ID": "esriFieldTypeString", "ACQ": "esriFieldTypeDate", "SENSOR": "esriFieldTypeString",
-         "PATH": "esriFieldTypeString", "CLOUD": "esriFieldTypeDouble"}
+         "PATH": "esriFieldTypeString", "CLOUD": "esriFieldTypeDouble", "AZ": "esriFieldTypeDouble"}
 DAY = 86400000
 WEEK = {"acquired": {"kind": "days", "days": 7}}
 
@@ -51,7 +52,7 @@ def ring(x0, y0, x1, y1):
 def config_of(tmp_path, **catalog):
     return {"imageCatalogs": [{
         "label": "衛星画像", "url": IMAGES,
-        "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH"},
+        "fields": {"id": "IMG_ID", "acquired": "ACQ", "sensor": "SENSOR", "source": "PATH", "azimuth": "AZ"},
         "columns": [{"field": "CLOUD", "label": "雲量"}],
         "thumbnail": {"url": str(tmp_path / "ql" / "{id}.png"), "width": 200, "height": 150},
         "footprintLayers": [{"label": "施設", "url": PLACES, "fields": ["NAME", "NAME_EN"], "format": "{NAME}（{NAME_EN}）"}],
@@ -83,9 +84,9 @@ def plugin(tmp_path, monkeypatch, request):
     fake = FakeEsri()
     images = fake.add_layer(IMAGES, FakeLayer(TYPES, "esriGeometryPolygon"))
     now = time.time() * 1000
-    for image_id, hours, geometry in (("A", 30, ring(139.6, 35.5, 139.8, 35.7)), ("B", 20, ring(140.0, 35.5, 140.2, 35.7)),
-                                      ("C", 10, ring(139.5, 35.0, 139.55, 35.05))):
-        images.add({"IMG_ID": image_id, "ACQ": now - hours * 3600000, "SENSOR": "S1", "CLOUD": 10,
+    for image_id, hours, azimuth, geometry in (("A", 30, 100, ring(139.6, 35.5, 139.8, 35.7)), ("B", 20, 200, ring(140.0, 35.5, 140.2, 35.7)),
+                                               ("C", 10, None, ring(139.5, 35.0, 139.55, 35.05))):
+        images.add({"IMG_ID": image_id, "ACQ": now - hours * 3600000, "SENSOR": "S1", "CLOUD": 10, "AZ": azimuth,
                     "PATH": str(tmp_path / "img" / f"{image_id}.tif")}, geometry)
     places = fake.add_layer(PLACES, FakeLayer({"NAME": "esriFieldTypeString", "NAME_EN": "esriFieldTypeString"}, "esriGeometryPoint"))
     places.add({"NAME": "横須賀本港", "NAME_EN": "Yokosuka Port"}, {"x": 139.66, "y": 35.6})
@@ -185,6 +186,70 @@ def test_open_in_mikage_closes_the_previous_and_shows_the_map(plugin):
     # The map moved to B.
     box = to_wgs84(iface.canvas.mapSettings().destinationCrs()).transformBoundingBox(iface.canvas.extent())
     assert box.xMinimum() < 140.1 < box.xMaximum()
+
+
+@pytest.fixture
+def turning(plugin):
+    """The catalog dock's 「投影法を画像に合わせる」 on and its 「向き」 撮像方向が上; the project's CRS put back after."""
+    p, iface, _fake, _tmp = plugin
+    dock = p.api.image_catalog
+    project = QgsProject.instance()
+    before = project.crs()
+    wgs = QgsCoordinateReferenceSystem("EPSG:4326")
+    project.setCrs(wgs)
+    iface.canvas.setDestinationCrs(wgs)
+    dock.match_crs.setChecked(True)
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("look"))
+    yield p, iface.canvas, dock
+    project.removeAllMapLayers()
+    project.setCrs(before)
+
+
+def test_open_in_mikage_turns_the_map_as_the_catalog_dock_says(turning):
+    """tsudo 2026-12-22 (「Webから画像開くと、回転しなかったりする」): the dock's 投影法 and 向き for the images opened from the page too."""
+    p, canvas, dock = turning
+    feed, images = p.feed_web.feed, search(p)
+    feed.details(images["A"]["key"])
+    done = feed.command("open", {"key": images["A"]["key"], "files": [0], "closePrevious": True})
+    # A's 方位角 100° (the satellite to the east): the look, 280°, up in the UTM zone of its middle.
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:32654"
+    assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
+    assert done["message"] == "MIKAGE で開いた（1 枚）。地図: WGS 84 / UTM zone 54N、撮像方向が上（回転 79°、カタログの方位角から）"
+    _whole_in_view(canvas, (139.6, 35.5, 139.8, 35.7))
+    # The next one closes A: turned for it, never north up in between.
+    rotations = []
+    canvas.rotationChanged.connect(rotations.append)
+    try:
+        feed.command("open", {"key": images["B"]["key"], "closePrevious": True})
+    finally:
+        canvas.rotationChanged.disconnect(rotations.append)
+    assert abs(screen_way(canvas, 140.1, 35.6, 20)) < 0.2 and all(abs(r) > 1 for r in rotations), rotations
+    _whole_in_view(canvas, (140.0, 35.5, 140.2, 35.7))
+    # Closed: the map as it was.
+    QgsProject.instance().removeMapLayers(p.feed_web.last_opened)
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:4326" and canvas.rotation() == 0
+    # 「北が上」 with 投影法 off: opened as before, the map as it is.
+    dock.match_crs.setChecked(False)
+    dock.orientation_box.setCurrentIndex(dock.orientation_box.findData("north"))
+    done = feed.command("open", {"key": images["A"]["key"], "closePrevious": True})
+    assert done["message"] == "MIKAGE で開いた（1 枚）" and canvas.rotation() == 0
+    assert canvas.mapSettings().destinationCrs().authid() == "EPSG:4326"
+
+
+def test_recording_without_files_from_the_page_turns_the_map_too(turning, tmp_path):
+    p, canvas, _dock = turning
+    config = config_of(tmp_path, imageFiles=False)
+    del config["imageCatalogs"][0]["fields"]["source"]
+    write_config(tmp_path, config)
+    p.context.reload()
+    feed, images = p.feed_web.feed, search(p)
+    done = feed.command("record", {"key": images["A"]["key"]})
+    assert done["message"].startswith("観測記録の画像一覧に追加。地図: ") and "撮像方向が上（回転 79°" in done["message"], done["message"]
+    assert abs(screen_way(canvas, 139.7, 35.6, 280)) < 0.2
+    _whole_in_view(canvas, (139.6, 35.5, 139.8, 35.7))
+    # No 方位角 in the catalog: north up, and why.
+    done = feed.command("record", {"key": images["C"]["key"]})
+    assert canvas.rotation() == 0 and "北が上のまま（衛星の方位が不明" in done["message"], done["message"]
 
 
 def test_show_on_mikages_map(plugin):

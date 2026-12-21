@@ -130,6 +130,15 @@ class CatalogPort(Protocol):
     def open_image_ids(self, ids: list) -> None:
         """Images opened by several ids at once (looked up in a task, opened together as from the list)."""
 
+    def orient_map(self, layers: list) -> str:
+        """「投影法を画像に合わせる」・「向き」 of the dock for images opened elsewhere (新着画像 of the page); what was done."""
+
+    def orient_listed(self, record, catalog, dock, image_id: str) -> str:
+        """「向き」 for an image listed in 観測記録 (`dock`) without its file; what was done ("" for nothing)."""
+
+    def zoom_to_layers(self, layers) -> None:
+        """The map moved to the images, whole in the view as it is turned."""
+
     def sensor_values(self) -> Optional[list]:
         """The sensors the catalog chosen lists (none before they are read); None when it has no sensor attribute."""
 
