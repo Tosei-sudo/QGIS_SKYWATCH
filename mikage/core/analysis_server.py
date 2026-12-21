@@ -91,7 +91,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import parse_qs, urljoin, urlsplit
 
-from . import time_display
+from . import time_display, time_zone
 from .analysis_tables import SERVICE_URL, services_of
 
 #: A layer or table of a feature or map service (as the settings file names them).
@@ -669,9 +669,13 @@ class _Handler(BaseHTTPRequestHandler):
     def _route(self, body: Any) -> None:
         """
         How the page reads a layer of the settings (core/analysis_direct.py):
-        {direct, token, expires} or {direct, why}. With `base: true`, a
-        background map of the settings' `baseMaps` (its URL as written).
+        {direct, token, expires, zone?} or {direct, why}. With `base: true`, a
+        background map of the settings' `baseMaps` (its URL as written). With
+        `zones: true`, the page converts a layer's dates itself (else such a
+        layer is read through MIKAGE: analysis_direct.for_page).
         """
+        from .analysis_direct import for_page
+
         owner = self.server.owner
         url = body.get("url") if isinstance(body, dict) else None
         if not isinstance(url, str):
@@ -695,7 +699,7 @@ class _Handler(BaseHTTPRequestHandler):
         if owner.route is None:
             return self._json(200, {"direct": False, "why": "この MIKAGE はページから直接読ませない"})
         try:
-            value = owner.route(clean_url(url), body.get("renew") is True, owner.origin)
+            value = for_page(owner.route(clean_url(url), body.get("renew") is True, owner.origin), body.get("zones") is True)
         except Exception as error:  # noqa: BLE001 (read through MIKAGE then, and why)
             value = {"direct": False, "why": error_value(error)["error"]["message"]}
         self._json(200, value)
@@ -902,10 +906,28 @@ def main(argv: Optional[list] = None) -> None:
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
                 "words": bool(args.words), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config}
 
+    def zones() -> None:
+        # The settings file's time zones (timeZone, timeZones), as MIKAGE sets them when its settings change.
+        time_zone.set_rules(time_zone.time_zones_of(settings()["config"], []))
+
     def ask(url: str, form: dict) -> dict:
-        return _ask_directly(url, form, args.token)
+        # Dates converted both ways as MIKAGE's client does (EsriClient.ask), for a layer with a time zone.
+        zones()
+        op = time_zone.esri_operation(url)
+        rule = time_zone.rule_for(op[0]) if op else None
+        if rule is None:
+            return _ask_directly(url, form, args.token)
+        try:
+            info = _ask_directly(op[0], {}, args.token)
+        except Exception:  # noqa: BLE001 (the shift alone, as EsriClient.layer_times)
+            info = {}
+        times = time_zone.layer_times(info, rule)
+        value = _ask_directly(url, time_zone.to_service(form, op[1], times), args.token)
+        time_zone.from_service(value, times)
+        return value
 
     def route(url: str, renew: bool, referer: str) -> dict:
+        zones()
         found = route_of(url, referer, renew, on=direct_on(settings()["config"]))
         # The token is the ArcGIS server's and its portal's (a background map elsewhere, a tile server, gets none).
         return {**found, "token": args.token} if found["direct"] and re.search(r"/(rest/services|sharing/rest)/", url.lower()) else found
