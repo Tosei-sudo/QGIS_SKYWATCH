@@ -131,7 +131,8 @@ class AnalysisWeb:
 
     def _route(self, url: str, renew: bool, referer: str) -> dict:
         # (A thread of the server's.) How the page reads a layer of the settings: directly with a token of the page's own,
-        # or through MIKAGE (a saml portal, the person's authentication configuration, dates converted, a server down).
+        # or through MIKAGE (a saml portal, the person's authentication configuration, a server down); a layer whose dates
+        # are converted is direct too, with its zone (the page converts them).
         config = self.context.config
         return route_of(url, referer, renew, on=config is not None and config.analysis_direct, down=self.context.offline.down,
                         authcfg=auth_for)

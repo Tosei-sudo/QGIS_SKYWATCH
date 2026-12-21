@@ -10,7 +10,7 @@ import json
 import pytest
 
 from mikage.core import analysis_direct, sign_in, time_zone
-from mikage.core.analysis_direct import direct_on, layer_of, route_of
+from mikage.core.analysis_direct import direct_on, for_page, layer_of, route_of
 from mikage.core.analysis_server import AnalysisServer
 from mikage.core.sign_in import PortalTokens, sign_in_rules_of
 from mikage.tests.test_analysis_server import request
@@ -77,10 +77,28 @@ def test_what_stays_with_mikage_says_why(signed):
     assert route_of(IWA, PAGE, down=lambda url: url == IWA) == {"direct": False, "why": analysis_direct.DOWN}
     # The portal's own pages are asked with the Windows logon (not a layer, but say so all the same).
     assert route_of(PORTAL + "/sharing/rest/content/items/x", PAGE) == {"direct": False, "why": analysis_direct.PORTAL}
-    time_zone.set_rules([time_zone.source_rule(OPEN, time_zone.parse_time_zone("Asia/Tokyo"))])
+
+
+def test_a_layer_whose_dates_are_converted_is_read_directly_by_a_page_that_converts_them(signed):
+    """timeZone のある表も直接（2026-12-22）: 答えに時間帯。時間帯を直せないページ（zones なし）には MIKAGE 経由。"""
+    clock, _asked = signed
+    tokyo = time_zone.parse_time_zone("Asia/Tokyo")
+    time_zone.set_rules([time_zone.source_rule(OPEN, tokyo),
+                         time_zone.source_rule(IWA, time_zone.parse_time_zone("Tokyo Standard Time"), time_zone.parse_time_zone("+09:00")),
+                         time_zone.source_rule(SAML, tokyo)])
     try:
-        assert route_of(OPEN + "/query", PAGE) == {"direct": False, "why": analysis_direct.ZONE}
-        assert route_of(OTHER, PAGE)["direct"] is True
+        found = route_of(OPEN + "/query", PAGE)
+        assert found == {"direct": True, "token": "", "expires": 0, "zone": {"data": "Asia/Tokyo", "service": ""}}
+        assert for_page(found, True) == found
+        assert for_page(found, False) == {"direct": False, "why": analysis_direct.ZONE}
+        found = route_of(IWA, PAGE)
+        assert found == {"direct": True, "token": "page1", "expires": clock.now + 60 * 60_000,
+                         "zone": {"data": "Asia/Tokyo", "service": "UTC+09:00"}}
+        # Without a zone, or through MIKAGE anyway: as it is.
+        assert route_of(OTHER, PAGE) == {"direct": True, "token": "", "expires": 0}
+        assert for_page(route_of(OTHER, PAGE), False) == {"direct": True, "token": "", "expires": 0}
+        assert for_page(route_of(SAML, PAGE), False) == {"direct": False, "why": analysis_direct.SAML}
+        assert route_of(OPEN, PAGE, down=lambda url: True) == {"direct": False, "why": analysis_direct.DOWN}
     finally:
         time_zone.set_rules([])
 
@@ -165,6 +183,19 @@ def test_the_settings_background_maps_get_a_route_too():
         assert token(s, {"url": "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", "base": True})[0] == 200
     finally:
         s.stop()
+
+def test_only_a_page_that_converts_dates_is_told_to_read_a_layer_with_a_zone_directly():
+    """古いページ（zones を送らない）には、時間帯のある表は MIKAGE 経由と答える（取り込みの順がずれても日時が狂わない）。"""
+    zone = {"data": "Asia/Tokyo", "service": ""}
+    s = AnalysisServer(lambda: b"", lambda: {"name": "c.json", "config": CONFIG, "problem": ""}, lambda url, params: {},
+                       route=lambda url, renew, referer: {"direct": True, "token": "t", "expires": 5, "zone": zone})
+    try:
+        assert token(s, {"url": IWA, "zones": True}) == (200, {"direct": True, "token": "t", "expires": 5, "zone": zone})
+        assert token(s, {"url": IWA}) == (200, {"direct": False, "why": analysis_direct.ZONE})
+        assert token(s, {"url": IWA, "zones": "yes"}) == (200, {"direct": False, "why": analysis_direct.ZONE})
+    finally:
+        s.stop()
+
 
 def test_a_route_that_fails_sends_the_page_through_mikage():
     def route(url, renew, referer):

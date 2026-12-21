@@ -15,11 +15,18 @@ it itself, from the browser, with the token MIKAGE gives:
   server refuses it.
 * `none`, or a host `signIn` does not name and the person chose no
   authentication configuration for: read directly without a token.
+* A layer whose dates are converted (`timeZone`, `timeZones`, core/time_zone.py;
+  tsudo 2026-12-22 「タイムゾーン変換があるやつ、今ミカゲ経由だけどこれ直接できない？」):
+  read directly as above, the answer naming the zone (`zone`: `data`, and
+  `service` the settings' `serviceTimeZone` or ""); the page converts the
+  query's dates and the answer's as EsriClient.ask does (the tool's
+  src/core/time-zone.ts). Only a page that says it can (`zones` in its
+  question, for_page): any other reads such a layer through MIKAGE.
 * Through MIKAGE as before (with the reason, which the page shows): the
   settings file's `analysisDirect` false; a `saml` portal (its token stays in
   QGIS's OAuth2 configuration); a person's own authentication configuration
-  (「設定…」); a layer whose dates MIKAGE converts (`timeZone`, `timeZones`);
-  a server MIKAGE has found down (offline work answers from its copies).
+  (「設定…」); a server MIKAGE has found down (offline work answers from its
+  copies).
 
 The page falls back on MIKAGE by itself for a server it cannot reach (no CORS
 for its origin, a network that only QGIS's proxy gets through).
@@ -34,7 +41,7 @@ from .esri import EsriError
 
 #: The settings file's `analysisDirect` false.
 OFF = "設定ファイルの analysisDirect が false"
-#: A layer whose dates MIKAGE converts.
+#: A layer whose dates MIKAGE converts, for a page that does not convert them itself.
 ZONE = "日時の時間帯の直し（timeZone）は MIKAGE が担当"
 #: A server MIKAGE has found down.
 DOWN = "サーバーに接続不可（MIKAGE はオフライン作業中）"
@@ -64,9 +71,25 @@ def via(why: str) -> dict[str, Any]:
     return {"direct": False, "why": why}
 
 
-def direct(token: str = "", expires: float = 0) -> dict[str, Any]:
-    """Read directly (with `token` when there is one: the ms it ends, 0 unknown)."""
-    return {"direct": True, "token": token, "expires": expires}
+def direct(token: str = "", expires: float = 0, zone: Optional[dict[str, str]] = None) -> dict[str, Any]:
+    """Read directly (with `token` when there is one: the ms it ends, 0 unknown; `zone` the layer's dates' zone when converted)."""
+    found: dict[str, Any] = {"direct": True, "token": token, "expires": expires}
+    if zone:
+        found["zone"] = zone
+    return found
+
+
+def zone_of(layer: str) -> Optional[dict[str, str]]:
+    """The zone of a layer whose dates are converted (`data`, and `service` or ""), None for the others."""
+    rule = time_zone.rule_for(layer)
+    if rule is None:
+        return None
+    return {"data": rule.zone.name, "service": rule.service.name if rule.service else ""}
+
+
+def for_page(found: dict[str, Any], zones: bool) -> dict[str, Any]:
+    """`found` for a page that converts dates itself (`zones`) or not: one that does not reads a layer with a zone through MIKAGE."""
+    return via(ZONE) if found.get("direct") and found.get("zone") and not zones else found
 
 
 def route_of(url: str, referer: str, renew: bool = False, *, on: bool = True, down: Callable[[str], bool] = lambda _url: False,
@@ -74,7 +97,8 @@ def route_of(url: str, referer: str, renew: bool = False, *, on: bool = True, do
     """
     How the page reads the layer of `url` (core/analysis_server.py checked it
     is one of the settings file's): {direct: true, token, expires} or
-    {direct: false, why}. `referer`: the page's origin as the browser sends it
+    {direct: false, why}; `zone` too for a layer whose dates are converted
+    (zone_of; for_page then). `referer`: the page's origin as the browser sends it
     (`http://127.0.0.1:<port>/`), which an `iwa` token is bound to; `renew`:
     the page's token was refused. `on`: `analysisDirect`; `down(url)`: whether
     MIKAGE has the server down; `authcfg(url)`: the person's own
@@ -83,15 +107,14 @@ def route_of(url: str, referer: str, renew: bool = False, *, on: bool = True, do
     if not on:
         return via(OFF)
     layer = layer_of(url)
-    if time_zone.rule_for(layer) is not None:
-        return via(ZONE)
     if down(layer):
         return via(DOWN)
+    zone = zone_of(layer)
     rule = sign_in.rule_for(layer)
     if rule is None:
-        return via(OWN) if authcfg(layer) else direct()
+        return via(OWN) if authcfg(layer) else direct(zone=zone)
     if rule.method == "none":
-        return direct()
+        return direct(zone=zone)
     if rule.method == "saml":
         return via(SAML)
     if sign_in.under_portal(rule, layer):
@@ -103,4 +126,4 @@ def route_of(url: str, referer: str, renew: bool = False, *, on: bool = True, do
         token, ends = tokens.page_token(rule, referer, renew)
     except EsriError as error:
         return via(f"トークンの発行に失敗（{error}）")
-    return direct(token, ends)
+    return direct(token, ends, zone)
