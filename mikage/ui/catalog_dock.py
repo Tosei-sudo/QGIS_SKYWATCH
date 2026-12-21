@@ -56,7 +56,7 @@ from .catalog_overlay import DrawTool, FootprintOverlay, FootprintTool
 from .docks import PluginDock, plain_label
 from .elided_column import ElidedColumn
 from .emphasis import LIGHT, emphasize
-from .external_apps import ExternalEntry
+from .external_apps import ExternalEntry, LinkBoxes
 from .flow_layout import FlowLayout
 from .fold import Fold
 from .list_views import ListViews, MenuToolButton
@@ -491,6 +491,10 @@ class CatalogDock(
         footprint_row.addWidget(self.footprint_box)
         footprint_row.addStretch(1)
         options.addWidget(footprints)
+        # 「ENVI と連携」 (tsudo 2026-12-22, qgis_io/external_auto.py): the images MIKAGE opens handed to that program too.
+        self.link_boxes = LinkBoxes()
+        self.link_boxes.changed.connect(self._summarize_options)
+        options.addWidget(self.link_boxes)
         self.body.addWidget(self.options_fold)
         for check in (self.close_previous, self.zoom_opened, self.match_crs):
             check.toggled.connect(self._summarize_options)
@@ -540,6 +544,7 @@ class CatalogDock(
             parts.append(self.orientation_box.currentText())
         if self.footprint_box.currentData() != "outline":
             parts.append(self.footprint_box.currentText())
+        parts += self.link_boxes.on_texts()
         self.options_fold.set_summary("・".join(parts))
 
     def _view_applied(self) -> None:

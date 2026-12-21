@@ -8,7 +8,9 @@ what the screen costs (QGIS reads the overview that fits).
 - DRA: the range comes from the area in view (`EnhanceSettings.view`, set
   from the map canvas; without it, from the area being drawn), read at a
   coarse size once per view and shared by every part of one drawing, so
-  tiles get one range. 「範囲を固定」 keeps the last range.
+  tiles get one range. 「範囲を固定」 keeps the last range. The statistics are
+  read from the layer's own image in its CRS, also when a copy draws it
+  warped into the map's (qgis_io/warp_draw.py: `statistics_from`).
 - Without DRA, 16-bit and float images stretch on the whole image's 2–98 %
   (QGIS's default), 8-bit images are shown as they are.
 - Sharpen reads `margin` pixels more around the area drawn, so there are no
@@ -432,6 +434,9 @@ class EnhanceRenderer(QgsRasterRenderer):
         self.settings = settings or EnhanceSettings()
         self.state = state or EnhanceState()
         self._eight_bit = eight_bit
+        #: Drawing the image warped into the map's CRS (`statistics_from`): (the layer's own provider, the area drawn in
+        #: the layer's CRS or None); None otherwise (the input is the layer's).
+        self._own: Optional[tuple] = None
 
     # ---- QgsRasterRenderer ----
 
@@ -494,6 +499,15 @@ class EnhanceRenderer(QgsRasterRenderer):
         """Whether a copy of it may draw the image warped into the map's CRS (qgis_io/warp_draw.py): not with
         クイックパンシャープン (the pan is read in its own CRS, where the image lies)."""
         return self.state.pan is None
+
+    def statistics_from(self, provider, area: Optional[QgsRectangle]) -> None:
+        """
+        For a copy whose input is the image warped into the map's CRS (warp_draw): the statistics (DRA, the whole
+        stretch) are read from the layer's own `provider`, `area` being what is drawn, in the layer's CRS (None: not
+        known). The view they are taken over is kept in the layer's CRS: on the warped image it lies off the picture
+        (no range: DRA did nothing, and 16-bit images were all white, 2026-12-22).
+        """
+        self._own = (provider, area)
 
     def shrink(self, extent: QgsRectangle, width: int, height: int):
         """
@@ -681,6 +695,10 @@ class EnhanceRenderer(QgsRasterRenderer):
             return [0.0] * n, [1.0] * n, ops
         return stretch["black"], stretch["white"], ops
 
+    def _statistics_input(self):
+        """The provider the statistics are read from: the layer's own, in its CRS."""
+        return self._own[0] if self._own is not None else self.input()
+
     def _key(self) -> tuple:
         return (tuple(self.settings.bands), tuple(self.settings.no_data))
 
@@ -690,7 +708,7 @@ class EnhanceRenderer(QgsRasterRenderer):
         (`ground` > 0) at that size of a pixel on the ground, never finer than
         the image. `provider` is another layer's (a share's member).
         """
-        p = provider if provider is not None else self.input()
+        p = provider if provider is not None else self._statistics_input()
         if any(b > p.bandCount() for b in self.settings.bands):
             return None
         layer_extent = p.extent()
@@ -754,7 +772,7 @@ class EnhanceRenderer(QgsRasterRenderer):
                 for old in [k for k in share.cache if k[0] == "view"][:-8]:
                     del share.cache[old]
                 share.cache[key] = result
-            if not whole:
+            if not whole and share.cache[key] is not None:
                 share.kept = (what, share.cache[key])
             return share.cache[key]
 
@@ -766,7 +784,7 @@ class EnhanceRenderer(QgsRasterRenderer):
         st = self.state
         with st.lock:
             if key not in st.cache:
-                read = self._coarse(self.input().extent())
+                read = self._coarse(self._statistics_input().extent())
                 stats = sample_raster_histogram(*read) if read else None
                 st.cache[key] = compute_raster_stretch(stats, WHOLE_STRETCH) if stats else None
             return st.cache[key]
@@ -777,7 +795,10 @@ class EnhanceRenderer(QgsRasterRenderer):
         if share is not None:
             return self._shared_stats(share, eight, options, whole=False)
         st = self.state
-        area = st.view if st.view is not None and not st.view.isEmpty() else extent
+        if st.view is not None and not st.view.isEmpty():
+            area = st.view
+        else:
+            area = extent if self._own is None else self._own[1] or self._own[0].extent()
         opts = json.dumps(options, sort_keys=True) if options else ""
         key = ("view", eight, opts, area.toString(6)) + self._key()
         with st.lock:
@@ -798,7 +819,9 @@ class EnhanceRenderer(QgsRasterRenderer):
                 for old in [k for k in st.cache if k[0] == "view"][:-8]:
                     del st.cache[old]
                 st.cache[key] = result
-            st.kept = ((eight, opts) + self._key(), st.cache[key])
+            if st.cache[key] is not None:
+                # (A view off the image has no range: 範囲を固定 keeps the last one there was.)
+                st.kept = ((eight, opts) + self._key(), st.cache[key])
             return st.cache[key]
 
     # ---- in the project ----

@@ -47,7 +47,7 @@ from ..core.events import (
     export_csv, is_url, load_events, load_links, matches, new_event, remove_links, save_event, set_link_note, set_status, summary_text,
 )
 from ..qgis_io import image_group
-from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_joined, open_record
+from ..qgis_io.catalog_io import Cancelled, PathError, add_or_choose, footprint, layer_area, open_joined, open_record, tell_opened
 from ..qgis_io.image_joins_io import head_of, keeper_of, units_of
 from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
@@ -945,6 +945,7 @@ class EventsDock(PluginDock):
                 if x.time is not None and observed_image(layer).time is None:
                     set_manual_time(layer, x.time)
                 project.addMapLayer(layer)
+                tell_opened([layer])
                 overview_queue.request([layer], self.context.config.overviews, self.iface.messageBar())
             if len(layers) > 1:
                 shown += layers

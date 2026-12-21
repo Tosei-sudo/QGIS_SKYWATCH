@@ -250,7 +250,7 @@ class FormPart:
         self.picked = None
         self._form_image = None
         self._stop_backup()
-        self.form.hide()
+        self._hide_form()
         self._release_form()
         self.many.render()
         self.offered = []
@@ -260,6 +260,20 @@ class FormPart:
         self.size_offered = []
         self.size_box.hide()
         self.draw()
+
+    def _hide_form(self) -> None:
+        """
+        The form hidden, the keys it had given to the map (Space pans, Esc and Enter come back here: obs_tool.py). Qt
+        would hand them to whatever comes next in the window: the 画像補正 dock, 「補正」 on the toolbar (Space: off).
+        """
+        window = self.window()
+        # (The window's, not QApplication's: also while another window is in front.)
+        focused = window.focusWidget()
+        had = focused is not None and self.form.isAncestorOf(focused)
+        self.form.hide()
+        if had and self.canvas.window() is window:
+            # (A floating dock is a window of its own: the keys stay in it.)
+            self.canvas.setFocus()
 
     def form_values(self) -> FormValues:
         return FormValues(object=self.object_input.text(), kind=self.kind_input.text(), activity=self.activity_input.text(),

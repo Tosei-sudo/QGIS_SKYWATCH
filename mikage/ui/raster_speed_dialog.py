@@ -4,8 +4,8 @@ message bar's after QGIS's options were changed): what MIKAGE sets for
 drawing images faster (qgis_io/raster_speed.py), turning it off and on,
 MIKAGE の速い描画 (qgis_io/fast_draw.py) on and off, 拡大時の補間 (最近傍／
 Lagrange 4 点／6 点, qgis_io/lagrange.py), 縮小時のピラミッド (qgis_io/
-coarser_level.py, on and off with the speed settings), and what only a person
-can do (core/raster_speed.MANUAL).
+coarser_level.py, on and off with the speed settings), 周囲の先描き (qgis_io/
+surround.py) on and off, and what only a person can do (core/raster_speed.MANUAL).
 """
 from __future__ import annotations
 
@@ -15,12 +15,13 @@ from typing import Callable, Iterable, Optional
 from qgis.PyQt.QtCore import QCoreApplication, Qt
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QTableWidget,
-    QTableWidgetItem, QTextBrowser, QVBoxLayout,
+    QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from ..core.raster_speed import MANUAL, RasterSpeedOptions
-from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed
-from .fit import fit_text
+from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed, surround
+from .fit import VerticalScroll, fit_text
+from .wheel_guard import guard_wheel
 
 
 def tr(text: str) -> str:
@@ -35,11 +36,13 @@ def manual_html() -> str:
 class RasterSpeedDialog(QDialog):
     def __init__(self, options: Callable[[], RasterSpeedOptions], canvases: Callable[[], Iterable] = lambda: (),
                  parent=None, fast: Optional[fast_draw.FastDraw] = None,
-                 follow: Optional[Callable[[RasterSpeedOptions], bool]] = None):
+                 follow: Optional[Callable[[RasterSpeedOptions], bool]] = None,
+                 around: Optional[surround.SurroundDraw] = None):
         """
         `options`: the settings file's `rasterSpeed` now; `canvases`: QGIS's map canvases (changed right away);
         `fast`: the plugin's 速い描画 (its switch is shown with it); `follow`: what draws by the speed settings in use
-        (縮小時のピラミッド, 置き直し) made to follow them, whether it changed (features/rendering.follow_speed).
+        (縮小時のピラミッド, 置き直し) made to follow them, whether it changed (features/rendering.follow_speed);
+        `around`: the plugin's 周囲の先描き (its switch is shown with it).
         """
         super().__init__(parent)
         fit_text(self)
@@ -47,9 +50,18 @@ class RasterSpeedDialog(QDialog):
         self._canvases = canvases
         self._fast = fast
         self._follow = follow
+        self._around = around
         self.setWindowTitle(tr("地図の描画速度"))
-        self.resize(820, 640)
-        layout = QVBoxLayout(self)
+        self.resize(960, 780)
+        # The rows scroll above 閉じる: together they are taller than a 1080 px screen, and were drawn over one another there.
+        outer = QVBoxLayout(self)
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 6, 0)
+        scroll = VerticalScroll()
+        scroll.setFrameShape(VerticalScroll.Shape.NoFrame)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
         intro = QLabel(tr(
             "大きな画像を速く描くための設定を使用。GDAL の 2 つはこの QGIS の中だけで、プラグインを止めると元に戻る。"
             "QGIS のオプションは、既定より遅い値のものだけをこのプロファイルで 1 回だけ変更（設定 > オプション > レンダリング でも変更可能）"))
@@ -57,7 +69,7 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
         self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小表示のピラミッドは GDAL の選択に、"
-                               "座標系の違う画像は QGIS の再投影に戻す。次の起動からも使わない"))
+                               "座標系の違う画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels([tr("項目"), tr("今の値"), tr("状態")])
@@ -70,6 +82,7 @@ class RasterSpeedDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.sectionResized.connect(self._fit_table)  # (its texts wrap by the width)
         layout.addWidget(self.table)
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -84,6 +97,19 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.fast_note)
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
+        # 周囲の先描き (qgis_io/surround.py): a drag uncovers no blank.
+        self.surround = QCheckBox(tr("地図の周囲を先に描き、パン中も画像と背景地図を表示"))
+        self.surround.setToolTip(tr(
+            "地図を描き終えるたびに、周囲（縦横 3 画面分）を裏で少し粗く描いておく。外すと、パン中の範囲外は離すまで空白"))
+        self.surround_note = QLabel(tr(
+            "パン中とホイールでの縮小中は少し粗く見え、離すとこれまでどおり細かく描画。ピラミッドのない大きな画像、"
+            "サーバーのレイヤー、ラベルは先に描かない。背景地図が画像のタイルのときは、読むタイルが約 2〜3 倍に増える。"
+            "標準でオン。このプロファイルだけの設定"))
+        self.surround_note.setWordWrap(True)
+        layout.addWidget(self.surround)
+        layout.addWidget(self.surround_note)
+        self.surround.setVisible(around is not None)
+        self.surround_note.setVisible(around is not None)
         # 拡大時の補間 (qgis_io/lagrange.py): how the image's pixels look zoomed in.
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("拡大時の補間")))
@@ -101,13 +127,16 @@ class RasterSpeedDialog(QDialog):
         self.manual = QTextBrowser()
         self.manual.setOpenExternalLinks(False)
         self.manual.setHtml(manual_html())
+        self.manual.setMinimumHeight(160)
         layout.addWidget(self.manual, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        outer.addWidget(buttons)
+        guard_wheel(body)
         self.refresh()
         self.use.toggled.connect(self._toggled)
         self.fast.toggled.connect(self._fast_toggled)
+        self.surround.toggled.connect(self._surround_toggled)
         self.zoom.currentIndexChanged.connect(self._zoom_chosen)
 
     def refresh(self) -> None:
@@ -125,19 +154,26 @@ class RasterSpeedDialog(QDialog):
                 item = QTableWidgetItem(text)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 self.table.setItem(i, j, item)
-        self.table.resizeRowsToContents()
-        # As tall as its rows (a handful): the room left goes to the list below.
-        height = self.table.horizontalHeader().height() + 2 * self.table.frameWidth()
-        height += sum(self.table.rowHeight(r) for r in range(self.table.rowCount()))
-        self.table.setFixedHeight(height + 2)
+        self._fit_table()
         self.fast.blockSignals(True)
         self.fast.setChecked(fast_draw.on())
         self.fast.blockSignals(False)
         self.fast_note.setText(self._fast_text())
+        self.surround.blockSignals(True)
+        self.surround.setChecked(surround.on())
+        self.surround.blockSignals(False)
+        self.surround.setEnabled(surround.ON)  # (off with the speed settings, or in the settings file)
         self.zoom_note.setText(self._zoom_text())
         self.zoom.blockSignals(True)
         self.zoom.setCurrentIndex(max(0, self.zoom.findData(lagrange.method())))
         self.zoom.blockSignals(False)
+
+    def _fit_table(self, *_args) -> None:
+        """The table as tall as its rows (a handful): the room left goes to the list below."""
+        self.table.resizeRowsToContents()
+        height = self.table.horizontalHeader().height() + 2 * self.table.frameWidth()
+        height += sum(self.table.rowHeight(r) for r in range(self.table.rowCount()))
+        self.table.setFixedHeight(height + 2)
 
     @staticmethod
     def _zoom_text() -> str:
@@ -192,6 +228,13 @@ class RasterSpeedDialog(QDialog):
             self.status.setText(tr("画像の色付けを QGIS の描画に変更"))
         self.fast_note.setText(self._fast_text())
 
+    def _surround_toggled(self, on: bool) -> None:
+        surround.set_personal(on)
+        if self._around is not None:
+            self._around.refresh()
+        self.refresh()
+        self.status.setText(tr("パン中も周囲を表示") if on else tr("周囲は離してから描画"))
+
     def _zoom_chosen(self, _index: int = 0) -> None:
         chosen = self.zoom.currentData()
         if chosen not in lagrange.METHODS or chosen == lagrange.method():
@@ -209,6 +252,11 @@ class RasterSpeedDialog(QDialog):
     def set_zoom(self, chosen: str) -> str:
         """拡大時の補間 as chosen in the list (for scripts and tests); the status line after."""
         self.zoom.setCurrentIndex(self.zoom.findData(chosen))
+        return self.status.text()
+
+    def set_surround(self, on: bool) -> str:
+        """The 周囲の先描き checkbox as clicked (for scripts and tests); the status line after."""
+        self.surround.setChecked(on)
         return self.status.text()
 
     def set_fast(self, on: bool) -> str:

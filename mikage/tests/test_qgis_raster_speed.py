@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 from mikage.core.raster_speed import (  # noqa: E402
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, ZOOMED_OUT, RasterSpeedOptions,
 )
-from mikage.qgis_io import coarser_level, raster_speed, settings, warp_draw  # noqa: E402
+from mikage.qgis_io import coarser_level, raster_speed, settings, surround, warp_draw  # noqa: E402
 from mikage.qgis_io.raster_speed import CACHE, MB, THREADS  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.rendering import Rendering  # noqa: E402
@@ -152,17 +152,24 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     wait_for(lambda: raster_speed.qgis_changed() != [], ms=5000)
     dialog = plugin.open_raster_speed()
     assert dialog.windowTitle() == "地図の描画速度" and dialog.use.isChecked() and dialog.use.isEnabled()
-    assert dialog.table.rowCount() == 8
+    assert dialog.table.rowCount() == 9
     texts = [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert "MIKAGE が変更（元: オフ）" in texts
     # 縮小時のピラミッド (rasterSpeed.coarserLevel, 2 by default): on and off with the rest.
     assert coarser_level.LIMIT == 2 and "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）" in texts
     # 座標系の違う画像の置き直し (rasterSpeed.gdalWarp, on by default): the same.
     assert warp_draw.ON and "MIKAGE が使用（設定ファイルの rasterSpeed.gdalWarp）" in texts
+    # 周囲の先描き (rasterSpeed.surround, on by default): the same, and by itself.
+    canvas = iface.mapCanvas()
+    assert surround.on() and "MIKAGE が使用（設定ファイルの rasterSpeed.surround）" in texts
+    assert dialog.surround.isChecked() and [s.canvas for s in plugin.features[0].surround.surrounds] == [canvas]
+    assert dialog.set_surround(False) == "周囲は離してから描画" and plugin.features[0].surround.surrounds == []
+    assert dialog.set_surround(True) == "パン中も周囲を表示" and len(plugin.features[0].surround.surrounds) == 1
     assert "ウイルス対策" in dialog.manual.toPlainText() and "COG" in dialog.manual.toPlainText()
     before_cache = raster_speed.gdal_set().get("before_" + CACHE)
     status = dialog.set_use(False)
     assert "を復元" in status and raster_speed.personal_off() and not coarser_level.on() and not warp_draw.ON
+    assert not surround.on() and not dialog.surround.isEnabled() and plugin.features[0].surround.surrounds == []
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and not iface.mapCanvas().isParallelRenderingEnabled()
     assert raster_speed.gdal_set() == {} and gdal.GetConfigOption(THREADS) is None
     if before_cache is not None:
@@ -209,13 +216,15 @@ def test_the_settings_file_can_stop_it(tmp_path):
     assert not dialog.use.isEnabled() and "組織の設定" in dialog.use.toolTip()
     plugin.unload()
     # Only QGIS's options left alone.
-    path.write_text(json.dumps({"rasterSpeed": {"qgisSettings": False, "coarserLevel": 3, "gdalWarp": False}}),
+    path.write_text(json.dumps({"rasterSpeed": {"qgisSettings": False, "coarserLevel": 3, "gdalWarp": False,
+                                                "surround": False}}),
                     encoding="utf-8")
     plugin, iface = start(str(path))
     APP.processEvents()
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and coarser_level.LIMIT == 3 and not warp_draw.ON
     texts = [r.state for r in raster_speed.rows()]
     assert "使わない（設定ファイルの rasterSpeed.gdalWarp が false）" in texts
+    assert "使わない（設定ファイルの rasterSpeed.surround が false）" in texts and not surround.on()
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     plugin.unload()

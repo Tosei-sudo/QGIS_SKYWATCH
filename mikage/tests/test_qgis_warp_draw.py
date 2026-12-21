@@ -1,8 +1,9 @@
 """
 座標系の違う画像の置き直し (qgis_io/warp_draw.py, `rasterSpeed.gdalWarp`): an image drawn in a map of another CRS is read
 warped by GDAL into the map's CRS — placed where QGIS's projector puts it (GCP, RPC, a geotransform in another
-projection, the map turned), transparent off the image, the layer's colours — and what it cannot draw is left to
-QGIS's projector; the project's layers drawn so (added later, read from another file), their warped images let go of.
+projection, the map turned), transparent off the image, the layer's colours, 画像補正's range — and what it cannot draw is
+left to QGIS's projector; the project's layers drawn so (added later, read from another file), their warped images let go
+of.
 """
 import os
 
@@ -17,11 +18,13 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import (  # noqa: E402
     QgsContrastEnhancement, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDataProvider, QgsHillshadeRenderer, QgsMapRendererSequentialJob,
-    QgsMapSettings, QgsMultiBandColorRenderer, QgsProject, QgsRasterLayer, QgsRasterProjector, QgsSingleBandGrayRenderer,
+    QgsMapSettings, QgsMultiBandColorRenderer, QgsProject, QgsRasterLayer, QgsRasterProjector, QgsRectangle, QgsSingleBandGrayRenderer,
 )
 from qgis.PyQt.QtCore import QSize  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
 
+from mikage.core.enhance import Pipeline  # noqa: E402
+from mikage.qgis_io import enhance_renderer as er  # noqa: E402
 from mikage.qgis_io import fast_draw, warp_draw  # noqa: E402
 
 UTM = QgsCoordinateReferenceSystem("EPSG:32654")
@@ -391,3 +394,80 @@ def test_zoomed_in_the_image_is_interpolated_as_chosen(tmp_path, monkeypatch, ch
         QgsPalettedRasterRenderer.Class(v, QColor(c), str(v)) for v, c in ((200, "red"), (1000, "blue"), (BRIGHT, "white"))]))
     both(layer, UTM, size=(1200, 900))
     assert [k[3][2] for k in warp_draw._warps if k[3]] == ["near"]
+
+
+# ---- 画像補正: DRA and the 16-bit stretch (tsudo 2026-12-22: 「DRAが効かなくなる」) ----------------------------------
+
+def ramp(path, kind) -> str:
+    """Dark (20–59) to the left, light (100–179) to the right, in UTM 54N; 16-bit ones 20 times that."""
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), W, H, 3, kind)
+    a = np.where(np.arange(W) < W // 2, 20 + np.arange(W) * 40 // W * 2, 20 + np.arange(W) * 160 // W)[None, :].repeat(H, 0)
+    for b in (1, 2, 3):
+        ds.GetRasterBand(b).WriteArray(a.astype(np.uint8) if kind == gdal.GDT_Byte else (a * 20).astype(np.uint16))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(32654)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.SetGeoTransform((380000, 10, 0, 3950000, 0, -10))
+    ds = None
+    return str(path)
+
+
+def corrected(path, dra=True, locked=False):
+    """The image with 画像補正 on (DRA minimum–maximum, or no step)."""
+    layer = QgsRasterLayer(path, "ramp")
+    QgsProject.instance().addMapLayer(layer)
+    steps = Pipeline().add("autoStretch", {"method": "minMax"}) if dra else Pipeline()
+    er.apply(layer, er.EnhanceSettings(bands=(1, 2, 3), pipeline=steps.to_json(), locked=locked))
+    return layer
+
+
+def reds(argb) -> np.ndarray:
+    """The red of the pixels drawn whole."""
+    return ((argb >> 16) & 0xFF)[(argb >> 24) == 255]
+
+
+@pytest.mark.parametrize("kind", [gdal.GDT_Byte, gdal.GDT_UInt16])
+@pytest.mark.parametrize("dra", [True, False])
+def test_the_correction_takes_its_range_from_the_image_in_a_map_of_another_crs(tmp_path, counted, kind, dra):
+    layer = corrected(ramp(tmp_path / "a.tif", kind), dra)
+    for view in (layer.extent(), None):
+        er.set_view(layer, view)
+        qgis = draw(layer, WEB)
+        # (Nothing taken by the drawing before: a view moved to.)
+        er.enhance_renderer(layer).state.clear()
+        assert warp_draw.install(layer)
+        mikage = draw(layer, WEB)
+        assert warp_draw.uninstall(layer)
+        # (Without DRA an 8-bit image is drawn as it is.)
+        low, high = (0, 255) if dra or kind == gdal.GDT_UInt16 else (20, 179)
+        for drawn in (qgis, mikage):
+            assert reds(drawn).min() <= low + 8 and reds(drawn).max() >= high - 8
+        # (The middle of each half.)
+        assert np.allclose(np.percentile(reds(qgis), [25, 75]), np.percentile(reds(mikage), [25, 75]), atol=8)
+    assert any(counted)
+
+
+def test_dra_follows_the_view_in_a_map_of_another_crs(tmp_path, counted):
+    layer = corrected(ramp(tmp_path / "a.tif", gdal.GDT_Byte))
+    assert warp_draw.install(layer)
+    left = QgsRectangle(380000, 3948500, 381000, 3950000)
+    er.set_view(layer, left)
+    dark = draw(layer, WEB)
+    # The dark half alone from black to white: the light one is all white.
+    assert (reds(dark) == 255).mean() > 0.45
+    er.set_view(layer, layer.extent())
+    assert (reds(draw(layer, WEB)) == 255).mean() < 0.1
+    assert any(counted)
+
+
+def test_a_kept_range_stays_after_a_view_off_the_image(tmp_path):
+    layer = corrected(ramp(tmp_path / "a.tif", gdal.GDT_UInt16))
+    renderer = er.enhance_renderer(layer)
+    er.set_view(layer, layer.extent())
+    before = draw(layer, UTM)
+    er.set_view(layer, QgsRectangle(500000, 3800000, 501000, 3801000))
+    draw(layer, UTM)
+    # 「範囲を固定」 turned on there: the last range there was, not none (all white).
+    renderer.settings = er.EnhanceSettings(bands=(1, 2, 3), pipeline=renderer.settings.pipeline, locked=True)
+    er.set_view(layer, layer.extent())
+    assert np.array_equal(draw(layer, UTM), before)

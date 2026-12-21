@@ -126,3 +126,20 @@ def test_gdal_warp_in_the_settings_file():
     options = RasterSpeedOptions(gdal_warp=False)
     assert RasterSpeedOptions.from_json(options.to_json()) == options
     assert RasterSpeedOptions.from_json({"enabled": True}).gdal_warp
+
+
+def test_surround_in_the_settings_file():
+    """`rasterSpeed.surround` (周囲の先描き, 2026-12-22): on by default, off with the rest."""
+    from mikage.core.config import parse_config
+    from mikage.core.raster_speed import RasterSpeedOptions, raster_speed_of
+
+    problems: list = []
+    assert raster_speed_of({}, problems).around() and not raster_speed_of({"surround": False}, problems).around()
+    assert not raster_speed_of(False, problems).around() and not raster_speed_of({"enabled": False}, problems).around()
+    assert not problems
+    found: list = []
+    assert raster_speed_of({"surround": 3}, found).surround and found == ["rasterSpeed.surround は true か false で指定"]
+    assert not parse_config({"rasterSpeed": {"surround": False}})[0].raster_speed.surround
+    options = RasterSpeedOptions(surround=False)
+    assert RasterSpeedOptions.from_json(options.to_json()) == options
+    assert RasterSpeedOptions.from_json({"enabled": True}).surround

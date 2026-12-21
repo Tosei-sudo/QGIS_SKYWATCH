@@ -486,6 +486,16 @@
 <li>全体を書き出す: 見ているときの <span class="ui">書き出す</span> で、<span class="ui">全体を画像（PNG）</span> か <span class="ui">PowerPoint（全体 1 枚とパネルごと 1 枚）</span> に保存します。どちらも、そのときの共通の条件・期間・選択・ドリルの段と時刻を下に書き込みます。観測記録の報告書は <a href="#data-analysis-dashboard-report">観測記録の報告書</a></li>
 <li>言葉で作る: <span class="ui">パネルを追加</span> ▸ <span class="ui">言葉で作る…</span> に「月ごとの観測記録の数の推移」「先月の地名ごとの記録の数を地図に」のように書くと、ミカゲの生成 AI（<span class="ui">ミカゲと話す</span> と同じモデル）が SQL を書き、ページで実行して、結果の形と言葉から見せ方（数値・グラフ・地図・表）を選びます。<span class="ui">置く</span> か <span class="ui">編集してから置く</span> で置きます。SQL が誤りのときは、誤りを伝えて 1 回だけ書き直させます。消した記録を除く条件はミカゲが足します。生成 AI の設定（設定ファイルの <code>textAssist</code>）がないときは押せません</li>
 </ul>
+<h4 id="data-analysis-dashboard-clock">時計（アナログ・デジタル・世界時計）</h4>
+<p><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 見せ方</span> ▸ <span class="ui">時計</span> で、今の時刻のパネルを置きます。はじめは東京のアナログ時計 1 つです。都市を足すと世界時計になります（12 個まで）。</p>
+<p class="pic"><img src="images/ana-27-clock.png" alt="上に 世界時計 のパネル。東京 10:08・UTC 01:08・北京 09:08・モスクワ 04:08・ロンドン 01:08・ワシントン 20:08 のアナログ時計が横に並び、夜の場所は暗い文字盤、下に日付と時差（ワシントンは −14 時間・前日）。左下はデジタルの一覧、右下は東京と UTC の大きなデジタル時計"></p>
+<ul>
+<li>都市を足す: パネルの「⋯」▸ <span class="ui">編集…</span> の <span class="ui">時計を足す</span> で、都市・国の名前か <span class="ui">UTC+9</span> のような時差で探して選びます。<span class="ui">主な都市をまとめて足す</span> は、東京・UTC・北京・モスクワ・ロンドン・ワシントンのうち足りないものを足します</li>
+<li>名前と順番: 名前の欄に「本部」のように書くと、都市の名前の代わりに出ます。↑↓ で並べ替え、× で消します。時差は 1 番目の時計から数えます</li>
+<li>見た目: <span class="ui">アナログ</span> か <span class="ui">デジタル</span>。<span class="ui">秒</span>・<span class="ui">日付</span>・<span class="ui">時差</span>・<span class="ui">昼夜</span>（18 時〜6 時を夜に。アナログは暗い文字盤、デジタルは月の印）・<span class="ui">12 時間</span>（午前・午後）を出し分けます</li>
+<li>並び: パネルの大きさに合わせて、並びと文字の大きさが決まります。デジタルは、縦長のパネルに 3 つ以上あると一覧になります（編集の <span class="ui">並び</span> で決めることもできます）。アナログの小さなパネルでは、入らない日付と時差を省きます</li>
+<li>時刻は、見ている PC の時計です。PC の時計がずれていると、同じだけずれます。夏時間は自動で切り替わります（<span class="ui">UTC+9</span> のように時差で選んだ時計は切り替わりません）</li>
+</ul>
 <h4 id="data-analysis-dashboard-talk">ミカゲと話す（質問して、答えをパネルに残す）</h4>
 <p><span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE の表示: 見せ方</span> ▸ <span class="ui">ミカゲと話す</span> で、ダッシュボードの中で質問できるパネルを置きます。質問を打って Enter（か <span class="ui">聞く</span>）を押すと、ミカゲの生成 AI（<a href="#screen-chat">ミカゲと話す</a> と同じモデル）が SQL を書き、ページで実行して、数・グラフ・表で答えます。</p>
 <p class="pic"><img src="images/ana-25-talk.png" alt="左に ミカゲと話す のパネル。質問 撮像依頼は何件 に 33 件数 の答え、質問 チームごとの撮像依頼の数 に第1班・第2班・第3班・（空）の横棒グラフの答え（残した のボタン）、下に質問の欄と 聞く のボタン。右に、残した チームごとの撮像依頼の数 のグラフのパネル"></p>
