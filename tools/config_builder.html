@@ -2678,7 +2678,7 @@ const SPEC = [
       ], { allowFalse: "コピー・COG を使わない（false）" }) },
     { key: "complexImages", label: "複素 SAR 画像（SICD）の表示", doc: "複素-sar-画像sicdの表示compleximages", help: "SICD の I・Q バンドや複素数の画素の画像を振幅で表示する（既定は dB）。",
       field: S("complexImages", "表示", [["dB", "dB（20·log10 振幅）"], ["amplitude", "amplitude（振幅 √(I²+Q²)）"]], { ph: "dB", falseLabel: "false（QGIS のまま I・Q を表示）" }) },
-    { key: "externalApps", label: "外部ソフトで開く", doc: "外部ソフトで開くexternalapps", help: "画像のファイルを QGIS の外のソフトで開く（画像カタログの「その他」と右クリック、ラスターレイヤーの右クリック、メニュー「画像 ▸ 外部ソフトで開く…」でファイルを選んで）。ファイルのフルパスを第 1 引数で渡して起動し、終わるのは待たない。書かなければどこにも出さない。",
+    { key: "externalApps", label: "外部ソフトで開く", doc: "外部ソフトで開くexternalapps", help: "画像のファイルを QGIS の外のソフトで開く（画像カタログの「その他」と右クリック、ラスターレイヤーの右クリック、メニュー「画像 ▸ 外部ソフトで開く…」でファイルを選んで。各自が「開き方と表示」の「〇〇 と連携」を選ぶと、開いた画像を自動で）。ファイルのフルパスを第 1 引数で渡して起動し、終わるのは待たない。書かなければどこにも出さない。",
       field: I("externalApps", "外部ソフト", [
         T("label", "名前", { ph: "ENVI", help: "メニューに出す名前（「ENVI で開く」）。省略するとファイル名（.exe を除く）" }),
         T("path", "ソフトのパス", { req: true, ph: "%ProgramFiles%\\Harris\\ENVI57\\IDL89\\bin\\bin.x86_64\\envi.exe",

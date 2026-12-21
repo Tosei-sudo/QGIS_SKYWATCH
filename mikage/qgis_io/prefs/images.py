@@ -166,3 +166,17 @@ def external_folder() -> str:
 
 def set_external_folder(folder: str) -> None:
     set_pref("external_apps/folder", folder or "")
+
+
+def linked_apps() -> list[str]:
+    """「ENVI と連携」 (tsudo, 2026-12-22): the programs of `externalApps` (labels) the images opened are handed to as well. None unless ticked."""
+    try:
+        value = json.loads(pref("external_apps/linked", "[]"))
+    except ValueError:
+        return []
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def set_linked_app(label: str, on: bool) -> None:
+    kept = [v for v in linked_apps() if v != label]
+    set_pref("external_apps/linked", json.dumps(kept + [label] if on else kept, ensure_ascii=False))

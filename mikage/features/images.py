@@ -17,6 +17,7 @@ except ImportError:  # Qt5
 from ..core.errors import Failed
 from ..qgis_io.catalog_io import FEATURE
 from ..qgis_io.external_apps_io import hand_over, layer_file
+from ..qgis_io.external_auto import ExternalLink
 from ..qgis_io.interests_io import InterestBook
 from ..qgis_io.map_view_io import typed_toward
 from ..qgis_io.org_areas_io import OrgAreaBook
@@ -72,6 +73,8 @@ class Images(Feature):
         host.similar_action = None
         #: 外部ソフトで開く in the raster layers' right-click menu (one entry per program of `externalApps`).
         self.layer_external: list = []
+        #: 「ENVI と連携」 (qgis_io/external_auto.ExternalLink): the images MIKAGE opens handed to the programs ticked.
+        self.external_link = None
         #: The menu's 「外部ソフトで開く…」.
         self.external_entry = None
         #: 「結合ルール…」 (ui/image_join_rules_dialog.py), once opened.
@@ -93,6 +96,8 @@ class Images(Feature):
         self.host.org_areas = OrgAreaBook(self.context, self.window())
         # 管理番号リスト: lists of named areas made beforehand, searched over in the catalog (qgis_io/area_lists_io.py).
         self.host.area_lists = AreaListBook(self.context, self.window())
+        # 「ENVI と連携」: listens for the images opened from here on (qgis_io/external_auto.py).
+        self.external_link = ExternalLink(self.context, self._linked, self.window())
 
     def dock_specs(self) -> dict:
         iface, context, settings, window = self.iface, self.context, self.host.open_settings, self.window()
@@ -236,6 +241,8 @@ class Images(Feature):
     def _external_apps_changed(self, apply: bool = True) -> None:
         """The settings file read: the menu's entry and the layers' right-click entries for its `externalApps`."""
         apps = list(self.context.config.external_apps)
+        if self.external_link is not None:
+            self.external_link.settings_read()
         hidden = self.host.hidden_entries
         text = tr(EXTERNAL_ENTRY)
         if (text in hidden) == bool(apps):
@@ -304,6 +311,22 @@ class Images(Feature):
         elif text:
             self.iface.messageBar().pushInfo(tr("外部ソフトで開く"), plain_tip(text))
         return handed
+
+    def _linked(self, app, handed: list, problems: list, left: int) -> None:
+        """
+        「ENVI と連携」 done by itself for images opened: in QGIS's status bar for a while (nothing to do about it); in the
+        message bar when it failed or files were left out.
+        """
+        text = external_ui.said(app, handed, problems, left > 0)
+        if left:
+            text += tr("。残り {n} 件は渡さない").format(n=left)
+        title = external_ui.link_text(app)
+        if problems:
+            self.iface.messageBar().pushWarning(title, plain_tip(text))
+        elif left:
+            self.iface.messageBar().pushInfo(title, plain_tip(text))
+        elif text:
+            self.iface.statusBarIface().showMessage(text, 5000)
 
     def open_shared_areas(self) -> None:
         """関心地域・地点 in front with its 「共有」 tab."""
@@ -412,6 +435,10 @@ class Images(Feature):
         for action in self.layer_external:
             self.iface.removeCustomActionForLayerType(action)
         self.layer_external = []
+        if self.external_link is not None:
+            self.external_link.close_down()
+            self.external_link.deleteLater()
+            self.external_link = None
         if host.similar_action is not None:
             disconnect(QgsProject.instance().layersAdded, self._layers_added)
             self.iface.removeCustomActionForLayerType(host.similar_action)
