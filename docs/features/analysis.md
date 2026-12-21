@@ -123,6 +123,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 
 - 書き方: サービスの URL（`…/MIKAGE_DASHBOARD/FeatureServer`・`…/MapServer`）なら中のレイヤーと表をすべて、レイヤーの URL（`…/FeatureServer/3`）ならそれだけ。オブジェクト `{ "url", "name", "label", "where" }` の `name`（SQL での名前）はレイヤーの URL のときだけ、`label` は一覧の題、`where` はいつも足す条件。ビューを足したらサービスを上書きするだけで、設定ファイルは書き足さなくてよい
 - SQL での名前: サービスでのレイヤーの名前（所有者の `MIKAGE.` は外し、文字・数字・_ 以外は _）。MIKAGE の表の名前（`TBL_…`）・ページの表（`RECORDS`・`LINKS`）・ほかの表と重なれば `_2`。MIKAGE の表と同じ URL のレイヤーは `TBL_…` の名前のほうだけ
+- ダッシュボードの実機テスト（2026-12-22、mikage-analysis PR #87、ページ 0.1.0 (c6f564d)）: Chromium と `core/analysis_server.py`・`scripts/mock_esri` で全部のひな形・パネル・連動・書き出しを動かして 21 件を修正。パネルの描画の例外はそのパネルだけにとどめる（`PanelGuard`）。条件の範囲は、数は Enter、日付は選んだときに絞る
 - ページ（mikage-analysis `src/sql/extra.ts`）: 設定ファイルを開いたときにサービスの情報（`?f=json` の `layers`・`tables`。グループ・ラスター・注記のレイヤーは除く）を 1 回聞いて表にし、SQL の画面の表の一覧の「そのほかの表」に並べる。列はレイヤーの情報から（▸ で開いたとき・読むとき）。読み方（サーバーで絞る・ページで集計）・作業データ・ダッシュボードのデータ・連動・自動更新は MIKAGE の表と同じ。聞けなかったサービスは理由を注意に出し、ほかの表は使える
 - MIKAGE（`core/analysis_tables.py`・`core/analysis_server.py`）: `analysisTables` のサービスの情報と、その中のレイヤーの情報・`query` を通す。サービス全体の `query`・書き込み・ほかの操作は断る。MIKAGE 自身はこれらの表を読まない
 - 使えないところ: ネットワーク図・地図の画面（決まった表の読み方）、SPARQL（種類のない表）、言葉で作る（「ミカゲと話す」の表だけを知っている）、QGIS の「データ分析」ドック
