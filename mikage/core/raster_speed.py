@@ -36,8 +36,10 @@ what only a person (or the data's side) can do.
                     "zoomInFrom": 1.5,         // 拡大時の補間 from this magnification on (qgis_io/lagrange.py)
                     "coarserLevel": 2,         // zoomed out, pyramid levels up to this many times as coarse as a
                                                // map pixel are read (core/coarser_level.py); 1: GDAL's choice
-                    "gdalWarp": true}          // an image in another CRS than the map's read warped into the
+                    "gdalWarp": true,          // an image in another CRS than the map's read warped into the
                                                // map's by GDAL (qgis_io/warp_draw.py); false: QGIS's projector
+                    "surround": true}          // the images and the base map around the map drawn in advance, for
+                                               // a drag (qgis_io/surround.py); false: blank until it is let go
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
@@ -54,6 +56,10 @@ does the person's 「高速描画の設定を使用」 unticked.
 (GCP and RPC images, an image in another projection) is read warped by GDAL
 straight into the map's CRS instead of QGIS's per-pixel projection. A speed
 setting too.
+
+`surround` (tsudo, 2026-12-22, 周囲の先描き): what is around the map drawn
+behind it after each drawing (core/surround.py), so a drag uncovers no blank.
+A speed setting too; each person can turn it off alone.
 """
 from __future__ import annotations
 
@@ -89,6 +95,8 @@ class RasterSpeedOptions:
     coarser_level: float = COARSER_LEVEL
     #: An image in another CRS than the map's read warped into the map's by GDAL.
     gdal_warp: bool = True
+    #: The images and the base map around the map drawn in advance (周囲の先描き).
+    surround: bool = True
 
     def coarser(self) -> float:
         """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
@@ -98,10 +106,14 @@ class RasterSpeedOptions:
         """Whether images in another CRS are read warped by GDAL as the plugin uses it (off with the speed settings)."""
         return self.enabled and self.gdal_warp
 
+    def around(self) -> bool:
+        """Whether the map's surroundings are drawn in advance as the plugin uses it (off with the speed settings)."""
+        return self.enabled and self.surround
+
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
                 "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level,
-                "gdalWarp": self.gdal_warp}
+                "gdalWarp": self.gdal_warp, "surround": self.surround}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -116,7 +128,7 @@ class RasterSpeedOptions:
                                   count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False,
                                   _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM,
                                   _magnification(value.get("coarserLevel")) or COARSER_LEVEL,
-                                  value.get("gdalWarp") is not False)
+                                  value.get("gdalWarp") is not False, value.get("surround") is not False)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -185,8 +197,12 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if not isinstance(warp, bool):
         problems.append("rasterSpeed.gdalWarp は true か false で指定")
         warp = True
+    surround = value.get("surround", True)
+    if not isinstance(surround, bool):
+        problems.append("rasterSpeed.surround は true か false で指定")
+        surround = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
-                              coarser, warp)
+                              coarser, warp, surround)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:
