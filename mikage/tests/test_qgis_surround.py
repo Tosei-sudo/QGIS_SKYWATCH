@@ -100,8 +100,8 @@ def drawn(canvas):
 
 
 def ready(s):
-    """The surroundings drawn after the map's last drawing."""
-    assert wait_for(lambda: not s._timer.isActive() and not s.drawing(), ms=20000)
+    """The surroundings drawn after the map's last drawing (QGIS may draw the map once more by itself: that ends first)."""
+    assert wait_for(lambda: not s.canvas.isDrawing() and not s._timer.isActive() and not s.drawing(), ms=20000)
 
 
 def send(canvas, kind, x, y, button, buttons):
