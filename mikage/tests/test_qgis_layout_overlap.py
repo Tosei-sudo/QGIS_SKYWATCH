@@ -423,3 +423,18 @@ def test_hidden_rows_of_a_form_leave_no_blank():
     assert bottom.y() - top.y() == step
     assert form.rowCount() == 3  # 上, 下 and the buttons
 
+
+
+@pytest.mark.parametrize("height", [780, 560])
+def test_the_drawing_speed_window_scrolls_instead_of_overlapping(plugin, height):
+    """地図の描画速度: its rows are taller than a 1080 px screen, and the table was drawn under the checkboxes below it."""
+    dialog = plugin.open_raster_speed()
+    dialog.resize(960, height)
+    settle()
+    assert problems(dialog) == [], summary(problems(dialog))
+    assert dialog.height() <= height + 20  # (not held as tall as its rows)
+    table = dialog.table
+    assert table.columnWidth(2) > 150
+    assert table.height() >= sum(table.rowHeight(r) for r in range(table.rowCount()))
+    # (rows made again at the width they are shown with: no strip of blank, no row of a column's width while loading)
+    assert max(table.rowHeight(r) for r in range(table.rowCount())) < 100
