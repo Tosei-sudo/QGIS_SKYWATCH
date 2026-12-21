@@ -19,6 +19,7 @@ except ImportError:  # Qt5
 
 from ..core.external_apps import MOST_AT_ONCE, ExternalApp
 from ..qgis_io.prefs import images as image_prefs
+from .docks import plain_tip
 
 #: The submenu of several programs (and the menu's entry, with 「…」).
 TITLE = "外部ソフトで開く"
@@ -108,11 +109,11 @@ class LinkBoxes(QWidget):
         ticked = image_prefs.linked_apps()
         for app, text in zip(apps, texts):
             box = QCheckBox(text)
-            box.setToolTip(tr(
+            box.setToolTip(plain_tip(tr(
                 "MIKAGE で画像を開くとき、元の画像のファイルを {label} でも開く（ブラウザの新着画像などから開いたときも。PC ごとに記憶）\n"
                 "一度に {m} ファイルまで。サーバー上（URL）の画像とファイルのない画像は対象外\n"
                 "開いている窓に加わるか新しい窓になるかは {label} しだい。「前の画像を閉じる」でも {label} の画像は閉じない"
-            ).format(label=app.label, m=MOST_AT_ONCE))
+            ).format(label=app.label, m=MOST_AT_ONCE)))
             box.setChecked(app.label in ticked)
             box.toggled.connect(lambda on, label=app.label: self._ticked(label, on))
             self._rows.addWidget(box)
