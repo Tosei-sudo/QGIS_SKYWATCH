@@ -402,6 +402,11 @@ def error_value(error: BaseException) -> dict:
     return {"error": {"code": code, "message": text}}
 
 
+def not_there(error: BaseException) -> bool:
+    """Whether the server answered that there is no such thing (404, 410): through MIKAGE (EsriError) or urllib (HTTPError)."""
+    return getattr(error, "code", None) in (404, 410) or bool(re.search(r"：HTTP (404|410)\b", str(getattr(error, "detail", "") or "")))
+
+
 class AnalysisServer:
     """
     The server, running in a thread of its own (requests each in a thread)
@@ -770,7 +775,9 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as error:  # noqa: BLE001 (the page shows the reason; the map leaves the tile empty)
             if refused:
                 return self._fail(403, BASE_ONLY)
-            return self._fail(502, error_value(error)["error"]["message"])
+            # A tile the map's server does not have (no data there, a zoom it was not made for) is told apart from a
+            # server that failed: the page draws the first zoom with tiles instead.
+            return self._fail(404 if not_there(error) else 502, error_value(error)["error"]["message"])
         if len(body) > MAX_BASE:
             return self._fail(502, "背景地図の答えが過大")
         kind, body = kind_of(body)
