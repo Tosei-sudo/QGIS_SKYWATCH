@@ -16,11 +16,12 @@ import re
 import pytest
 
 import gzip
+from urllib.error import HTTPError
 from urllib.parse import quote
 
 from mikage.core.analysis_server import (
     BASE_ONLY, AnalysisServer, _fetch_directly, base_map_roots, clean_url, error_value, kind_of, layer_urls, map_data_url, refusal, style_addresses,
-    web_map_hosts, web_map_layers,
+    web_map_hosts, web_map_layers, not_there,
 )
 from mikage.core.esri import EsriError, UnreachableError
 
@@ -352,6 +353,9 @@ def base_server():
             return json.dumps(STYLE).encode()
         if url.endswith("/down.png"):
             raise UnreachableError(detail="tiles.example.jp：接続不可")
+        if url.endswith(("/none.png", "/gone.png")):
+            # As mikage/qgis_io/network.py says a 4xx answer.
+            raise EsriError(code="E104", detail=f"{url}：HTTP {404 if 'none' in url else 410} Error transferring")
         if url.endswith(".pbf"):
             return gzip.compress(b"\x1a\x02pbf")
         return PNG
@@ -448,6 +452,17 @@ def test_a_background_map_answer_is_cached_by_the_browser_and_failures_say_why(b
     assert "接続不可" in json.loads(body)["error"]["message"]
     # Without the word in the address: nothing.
     assert request(base_server, "GET", "/nope/mikage/base?u=" + quote(STYLE_URL, safe=""))[0] == 404
+
+
+def test_a_tile_the_server_does_not_have_is_404(base_server):
+    """The page draws the first zoom with tiles where the server says 404 (the base map went away zoomed out, 2026-12-23)."""
+    for name in ("none.png", "gone.png"):
+        status, _h, body = base(base_server, "https://tiles.example.jp/xyz/std/" + name)
+        assert status == 404 and "HTTP 4" in json.loads(body)["error"]["message"]
+    # The numbers of an address are not an answer of the server.
+    assert base(base_server, "https://tiles.example.jp/xyz/std/404/down.png")[0] == 502
+    assert not_there(HTTPError("https://tiles.example.jp/1", 404, "Not Found", None, None))
+    assert not not_there(HTTPError("https://tiles.example.jp/1", 503, "Busy", None, None)) and not not_there(OSError("x"))
 
 
 def test_a_background_map_redirected_elsewhere_is_not_read(base_server):
