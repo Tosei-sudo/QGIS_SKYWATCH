@@ -93,6 +93,26 @@ def test_saved_by_its_owner_and_seen_by_the_others(table):
     assert len(layer.rows) == 2
 
 
+def test_a_new_one_saved_again_after_a_lost_answer_is_one_row(table):
+    """tsudo 2026-12-22 「保存完了まで時間かかると何度か押して重複して新規作成」: the page names a new dashboard itself (`newId`)."""
+    fake, layer = table
+    suzuki = dash.Dashboards(Env(fake, "suzuki"))
+    ask = {"newId": "DB-0123ABCD", "title": "観測の様子", "layout": LAYOUT}
+    assert suzuki.handle("POST", "/save", {}, ask)[1]["item"]["id"] == "DB-0123ABCD"
+    # The page never heard of it (as when the server answers too late) and saves again, twice: the same row, as it is now.
+    for title in ("直した題", "もう一度"):
+        status, again = suzuki.handle("POST", "/save", {}, {**ask, "title": title})
+        assert status == 200 and again["item"]["id"] == "DB-0123ABCD" and again["item"]["title"] == title
+    assert len(layer.rows) == 1 and again["item"]["revision"] == 3
+    # Somebody else's id, or not an id: another one, and theirs stays.
+    _s, other = dash.Dashboards(Env(fake, "TANAKA")).handle("POST", "/save", {}, ask)
+    assert other["item"]["id"] != "DB-0123ABCD" and other["item"]["owner"] == "TANAKA" and len(layer.rows) == 2
+    for wrong in ("DB-0123ABC", "db-0123abcd", "DB-0123ABCI", "DB-' OR '1", 5, None):
+        assert dash.asked_id(wrong) == ""
+        assert dash.clean_id(suzuki.handle("POST", "/save", {}, {**ask, "newId": wrong})[1]["item"]["id"]).startswith("DB-")
+    assert suzuki.handle("GET", "/one", {"id": ["DB-0123ABCD"]}, None)[1]["item"]["title"] == "もう一度"
+
+
 def test_what_is_refused(table):
     fake, layer = table
     d = dash.Dashboards(Env(fake, "suzuki"))

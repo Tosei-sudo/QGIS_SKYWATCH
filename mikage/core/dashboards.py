@@ -72,6 +72,12 @@ def new_id() -> str:
     return "DB-" + "".join(secrets.choice(ID_LETTERS) for _ in range(8))
 
 
+def asked_id(value: Any) -> str:
+    """The id the page gives a new dashboard (`newId`: new_id()'s form), or "" (an older page sends none)."""
+    text = str(value or "")
+    return text if len(text) == 11 and text.startswith("DB-") and set(text[3:]) <= set(ID_LETTERS) else ""
+
+
 def clean_id(value: Any) -> str:
     """An id the page sent, or ""."""
     text = str(value or "").strip()
@@ -128,8 +134,8 @@ class DashboardEnv(Protocol):
 class Dashboards:
     """
     The page's `mikage/dashboards/…` (core/analysis_server.py): GET `/list`,
-    GET `/one?id=`, POST `/save` {id?, title, description, shared, layout,
-    revision}, POST `/delete` {id, revision}, POST `/show` {title, shapes}.
+    GET `/one?id=`, POST `/save` {id? or newId?, title, description, shared,
+    layout, revision}, POST `/delete` {id, revision}, POST `/show` {title, shapes}.
     Answers (status, JSON value).
     """
 
@@ -283,6 +289,11 @@ class Dashboards:
         Adds a dashboard (no `id`) or changes one of the person's own; the saved
         row as the page reads it. A dashboard saved by another window since
         `revision` was read is not overwritten (E301).
+
+        The page names a new one itself (`newId`) and keeps the name until it is
+        told of the save: when the answer was lost (a slow server, E102) and the
+        person presses 「保存」 again, the row the first press added is changed,
+        not added a second time (tsudo 2026-12-22 「重複して新規作成」).
         """
         if not isinstance(body, dict):
             raise DashboardError("要求は読み込み不可")
@@ -316,14 +327,21 @@ class Dashboards:
         if self._has(source, info, "shared"):
             values["shared"] = 0 if body.get("shared") is False else 1
         dashboard_id = clean_id(body.get("id"))
-        if not dashboard_id:
-            for _ in range(5):
-                candidate = new_id()
-                if self._by_id(client, source, info, candidate, whole=False)[1] is None:
-                    dashboard_id = candidate
+        revision = _number(body.get("revision"))
+        adding = not dashboard_id
+        if adding:
+            named = asked_id(body.get("newId"))
+            for dashboard_id in (named or new_id(), *(new_id() for _ in range(4))):
+                taken = self._by_id(client, source, info, dashboard_id, whole=False)[1]
+                if taken is None:
+                    break
+                if dashboard_id == named and same_user(taken.owner, user):
+                    # An earlier press got through (its answer did not): that row, however often it was pressed.
+                    adding, revision = False, taken.revision
                     break
             else:
                 raise EsriError(code="E305", detail="ダッシュボードの ID が 5 回重複")
+        if adding:
             attributes = {f["id"]: fit("id", dashboard_id), f["owner"]: fit("owner", user),
                           **{f[k]: fit(k, v) for k, v in values.items()}}
             if self._has(source, info, "revision"):
@@ -335,7 +353,7 @@ class Dashboards:
                 raise EsriError(code="E302", detail=f"ダッシュボード {dashboard_id}")
             if not same_user(found.owner, user):
                 raise DashboardError(f"作成者（{found.owner}）以外は変更不可。「複製」で自分のダッシュボードとして保存")
-            if self._has(source, info, "revision") and _number(body.get("revision")) != found.revision:
+            if self._has(source, info, "revision") and revision != found.revision:
                 raise ConflictError()
             attributes = {info.object_id_field: oid, **{f[k]: fit(k, v) for k, v in values.items()}}
             if self._has(source, info, "revision"):
