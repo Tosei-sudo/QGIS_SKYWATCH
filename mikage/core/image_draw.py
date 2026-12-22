@@ -5,9 +5,8 @@ qgis_io/image_draw.py draws; here is the arithmetic, without QGIS.
 
 回した地図 (案 B). QGIS draws an image on a turned map on an upright grid of the map's pixels, then turns that
 picture with SmoothPixmapTransform off (fixed in its source, qgsrasterlayerrenderer.cpp): each map pixel is one pixel
-of the first picture, itself one pixel of the image, so lines break and edges are jagged. Here the first picture is
-taken on the image's own pixels where the map's are nearly as large (`grid`; no pixel chosen twice) and turned
-smoothly in one go.
+of the first picture, so lines break and edges are jagged. Here the first picture is turned smoothly, and taken on the
+image's own pixels (or a pyramid level's) where a map pixel covers one or a little more (`grid`): they are mixed once.
 
 ピラミッドのない大きな画像 (案 C). Zoomed out, GDAL reads such an image at its full size, and QGIS shows nothing until
 all of it is there. Here a coarse picture is read first where that is cheap (`coarse_factor`), then the picture in
@@ -21,9 +20,10 @@ import math
 from dataclasses import dataclass
 from typing import Hashable, Mapping, Optional, Sequence
 
-#: A map pixel this much finer to this much coarser than a pixel of the image (or of one of its pyramid levels): the
-#: upright picture is taken on the image's.
-NEAR_FINER, NEAR_COARSER = 0.70, 1.45
+#: A map pixel of this many to this many pixels of the image (or of one of its pyramid levels): the upright picture is
+#: taken on the image's. How near the ideal picture turned 30° (30 cm optical image, PSNR, 2026-12-22): 1/1.5 on the
+#: map's 38.5 dB, on the image's 45.4, in the same time.
+NEAR_FINER, NEAR_COARSER = 0.95, 1.75
 #: The coarse picture's pixels: this many of the map's a side; and the most of the full picture's reading it may cost.
 COARSE = 8
 COARSE_COST = 0.35
@@ -42,14 +42,15 @@ BANDS = 4
 
 def grid(step: float, pixel: float, levels: Sequence[float] = ()) -> tuple[float, bool]:
     """
-    The pixel size (map units) of the upright picture a turned map is drawn from: the image's own, or a pyramid
-    level's, when it is near the map's (`step`), else the map's; and whether it is the image's.
+    The pixel size (map units) of the upright picture a turned map is drawn from: the image's own (`pixel`), or the
+    coarsest pyramid level's, of which a map pixel (`step`) covers one or a little more, else the map's; and whether
+    it is the image's.
     """
     if step > 0 and pixel > 0:
         sizes = [pixel * f for f in (1.0, *(float(v) for v in levels if v > 1))]
-        size = min(sizes, key=lambda s: abs(math.log(step / s)))
-        if NEAR_FINER <= step / size <= NEAR_COARSER:
-            return size, True
+        near = [size for size in sizes if NEAR_FINER <= step / size <= NEAR_COARSER]
+        if near:
+            return max(near), True
     return step, False
 
 

@@ -25,6 +25,9 @@ from .raster_speed import COARSER_LEVEL  # noqa: F401 (levels up to this many ti
 
 #: GDAL reads an overview by itself up to this many times as coarse as a map pixel.
 GDAL_PICKS = 1.2
+#: A map pixel of up to this many image pixels is 等倍: the image itself is read (the warp of an image in another CRS is
+#: read on pixels up to 0.5 % finer than the map's, warp_draw.SAME_SCALE: level 2 made it twice as coarse; 2026-12-22).
+SAME = 1.03
 
 
 def level(levels: Iterable[float], dx: float, dy: float, limit: float) -> Optional[float]:
@@ -34,7 +37,7 @@ def level(levels: Iterable[float], dx: float, dy: float, limit: float) -> Option
     own choice (not zoomed out, no such level, or the level GDAL reads anyway).
     """
     d = min(dx, dy)
-    if limit <= 1 or d <= 1:
+    if limit <= 1 or d <= SAME:
         return None
     under = [f for f in levels if 1 < f < limit * d * (1 - 1e-9)]
     if not under:
