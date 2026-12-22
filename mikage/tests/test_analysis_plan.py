@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from mikage.core import analysis_cache, analysis_plan
+from mikage.core import analysis_cache, analysis_plan, analysis_tree
 from mikage.core.analysis import AnalysisError, Builder, Column, Database, Figure, Join, Table, build_sql, read_esri, referenced, wants_shape
 from mikage.core.analysis_plan import (
     describe, esri_text, fields_of, key_values, plan_of, prepare_reads, read_tables, tokens, used_columns, worth,
@@ -97,23 +97,21 @@ def test_the_parts_of_the_where_and_the_on_go_to_their_table():
         # An unqualified column of one table only is that table's.
         "t1": ['(t1."ACQ" > 1 OR t1."SAT" IS NULL)', '"SAT" = \'x\''],
     }
-    assert [w for _t, w in plan.kept[""]] == [analysis_plan.WHY_PARSE] * 2
+    assert [w for _t, w in plan.kept[""]] == [analysis_tree.WHY_PARSE] * 2
     # AND before OR: `a OR b AND c` is not split (it would be `(a OR b) AND c`); on two tables, it stays.
     assert parts("SELECT * FROM TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON a.IMAGE_ID = c.IMG_ID "
                  "WHERE a.MODEL = 'm' OR a.CLS = 'x' AND c.SAT = 'A'") == {}
     # Comments are left out; the clauses after the WHERE end it; CASE … END is not split.
     assert parts("SELECT * FROM TBL_AI_RESULT -- WHERE MODEL = 'x'\nWHERE /* AND SCORE > 9 */ SCORE > 1 AND "
                  "CASE WHEN MODEL = 'a' AND SCORE > 2 THEN 1 END = 1 GROUP BY CLS ORDER BY 1 LIMIT 3") == {"tbl_ai_result": ['"SCORE" > 1']}
-    # A table named twice (a self join, a subquery) keeps its rows.
-    assert parts("SELECT * FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'x'") == {}
-    assert parts("SELECT * FROM TBL_AI_RESULT t WHERE t.SCORE > 1 AND t.MODEL IN (SELECT MODEL FROM TBL_AI_RESULT)") == {}
+    # A table used twice (a self join, a subquery): each use its own (sent when every use has one).
+    assert parts("SELECT * FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'x'") == {"a": ["a.\"MODEL\" = 'x'"]}
+    assert parts("SELECT * FROM TBL_AI_RESULT t WHERE t.SCORE > 1 AND t.MODEL IN (SELECT MODEL FROM TBL_AI_RESULT)") == {"t": ['t."SCORE" > 1']}
     # The table's own name as its qualifier, and a comma join.
     assert parts("SELECT * FROM TBL_AI_RESULT, TBL_IMAGE_CATALOG WHERE TBL_AI_RESULT.IMAGE_ID = TBL_IMAGE_CATALOG.IMG_ID "
                  "AND TBL_AI_RESULT.MODEL = 'm'") == {"tbl_ai_result": ['TBL_AI_RESULT."MODEL" = \'m\'']}
     # What is not understood: no plan (the columns are still left out).
-    for sql in ["WITH q AS (SELECT 1) SELECT * FROM TBL_AI_RESULT", "SELECT * FROM TBL_AI_RESULT UNION SELECT * FROM TBL_AI_RESULT",
-                "SELECT * FROM TBL_AI_RESULT a RIGHT JOIN TBL_IMAGE_CATALOG c ON 1", "SELECT * FROM (SELECT * FROM TBL_AI_RESULT)",
-                "SELECT * FROM TBL_AI_RESULT NATURAL JOIN TBL_IMAGE_CATALOG", "SELECT * FROM main.TBL_AI_RESULT",
+    for sql in ["SELECT * FROM (TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON 1)", "SELECT * FROM main.TBL_AI_RESULT",
                 "SELECT * FROM TBL_AI_RESULT WHERE SCORE > 1 AND window = 2", "SELECT * FROM NOPE", "SELECT 'x", "SELECT 1",
                 "SELECT * FROM TBL_AI_RESULT; SELECT 2"]:
         assert plan_of(sql, {}, TABLES) is None, sql
@@ -126,8 +124,8 @@ def test_join_keys_and_the_right_table_of_a_left_join():
     # The WHERE: only what is not true for a missing row; the ON: its right table only.
     assert {a: [p.text for p in ps] for a, ps in plan.parts.items()} == {
         "a": ['a."SCORE" > 1', 'a."CLS" <> :c', 'a."MODEL" = \'x\''], "c": ['c."ACQ" = 1']}
-    assert [w for _t, w in plan.kept["a"]] == [analysis_plan.WHY_NULL, analysis_plan.WHY_NULL]
-    assert [w for _t, w in plan.kept["c"]] == [analysis_plan.WHY_ON]
+    assert [w for _t, w in plan.kept["a"]] == [analysis_tree.WHY_NULL, analysis_tree.WHY_NULL]
+    assert [w for _t, w in plan.kept["c"]] == [analysis_tree.WHY_ON]
     # Keys: from the kept side to the other only.
     assert [(k.source, k.target) for k in plan.keys] == [("c", "a")]
     b = Builder("A", [Join("B", "X", "Y"), Join("C", "Z", "W", "inner", "t1")])
@@ -163,7 +161,7 @@ def test_the_esri_text_of_a_part_or_why_not_for_oracle():
         "UPPER(MODEL) LIKE 'YOLO%'", "MODEL LIKE '%東京_'", None, None, "MODEL LIKE '10\\%%' ESCAPE '\\'", None, "UPPER(MODEL) LIKE 'V8%'"]
     # Dates against 'YYYY-MM-DD…': a day more each side, as instants (the PC's text is local time).
     assert esri("AT >= '2026-11-01' AND AT < :to AND AT BETWEEN '2026-01-31' AND '2026-02-28 12:00' AND AT = '2026-03-01' "
-                "AND AT <> '2026-01-01' AND '2026-05-05' <= AT AND AT > '11/01' AND AT >= date('now') AND NOT AT > '2026-01-01'",
+                "AND AT <> '2026-01-01' AND '2026-05-05' <= AT AND AT > '11/01' AND AT >= julianday('now') AND NOT AT > '2026-01-01'",
                 {"to": "2026-12-31 23:59"}) == [
         "AT >= TIMESTAMP '2026-10-31 00:00:00'", "AT < TIMESTAMP '2027-01-02 00:00:00'",
         "(AT >= TIMESTAMP '2026-01-30 00:00:00' AND AT < TIMESTAMP '2026-03-02 00:00:00')",

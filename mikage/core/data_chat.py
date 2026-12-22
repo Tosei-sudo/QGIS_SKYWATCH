@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional, Sequence
 
-from . import analysis_plan, time_display
+from . import analysis_condition, time_display
 from .analysis import KINDS, Table, fold
 # 撮像依頼の種別: 任意 and the satellites' kinds in use (`satelliteKinds`: 光学・SAR・IR), read each time told.
 from .request.api import REQUEST_KINDS
@@ -495,7 +495,7 @@ _WRITES = {"INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", "ATTACH", "D
 
 def check_sql(sql: str, names: Sequence[str]) -> None:
     """Raises ChatError when `sql` is not one SELECT over the tables `names` (and the names of its own WITH)."""
-    toks = analysis_plan.tokens(sql)
+    toks = analysis_condition.tokens(sql)
     if not toks:
         raise ChatError("SQL は読み込み不可（引用符の閉じ忘れ）")
     if toks[0] not in (("kw", "SELECT"), ("kw", "WITH")):
@@ -505,14 +505,14 @@ def check_sql(sql: str, names: Sequence[str]) -> None:
     if any(k == "word" and v.upper() in _WRITES for k, v in toks):
         raise ChatError("表を変える SQL は実行しない（読み取りだけ）")
     known = {fold(n) for n in names}
-    own = {fold(analysis_plan._name(*toks[i - 1])) for i, t in enumerate(toks) if i and t == ("kw", "AS")
+    own = {fold(analysis_condition.token_name(*toks[i - 1])) for i, t in enumerate(toks) if i and t == ("kw", "AS")
            and i + 1 < len(toks) and toks[i + 1] == ("punct", "(") and toks[i - 1][0] in ("word", "qid")}
     unknown = []
     for i, t in enumerate(toks[:-1]):
         if t in (("kw", "FROM"), ("kw", "JOIN")) or (t == ("punct", ",") and _in_from(toks, i)):
             k, v = toks[i + 1]
             if k in ("word", "qid"):
-                name = analysis_plan._name(k, v)
+                name = analysis_condition.token_name(k, v)
                 if fold(name) not in known and fold(name) not in own and name not in unknown:
                     unknown.append(name)
     if unknown:
@@ -585,13 +585,13 @@ def _selects(toks: list[tuple[str, str]]) -> tuple[list[_Select], list[int]]:
             elif cur.in_from and cur.from_end is None and t[0] in ("word", "qid"):
                 before = toks[i - 1]
                 if before in (("kw", "FROM"), ("kw", "JOIN"), ("punct", ",")):
-                    name = analysis_plan._name(*t)
+                    name = analysis_condition.token_name(*t)
                     alias = name
                     j = i + 1
                     if j < len(toks) and toks[j] == ("kw", "AS"):
                         j += 1
                     if j < len(toks) and toks[j][0] in ("word", "qid"):
-                        alias = analysis_plan._name(*toks[j])
+                        alias = analysis_condition.token_name(*toks[j])
                     cur.sources.append((name, alias))
         owner.append(stack[-1] if stack else -1)
         if t == ("punct", ")"):
@@ -641,7 +641,7 @@ def _place_required(toks: list[tuple[str, str]], s: _Select) -> bool:
     for part in parts:
         if len(part) >= 3 and part[1] == ("punct", ".") and part[0][0] in ("word", "qid"):
             part = part[2:]
-        if len(part) >= 2 and part[0][0] in ("word", "qid") and fold(analysis_plan._name(*part[0])) == fold(PLACE_COLUMN) \
+        if len(part) >= 2 and part[0][0] in ("word", "qid") and fold(analysis_condition.token_name(*part[0])) == fold(PLACE_COLUMN) \
                 and (part[1] in (("op", "="), ("op", "=="), ("kw", "IN"), ("kw", "LIKE"), ("kw", "GLOB"))):
             return True
     return False
@@ -661,7 +661,7 @@ def expand_place(sql: str, schema: Schema) -> str:
     if schema.place is None or fold(PLACE_COLUMN) not in fold(sql):
         return sql
     obs, key, area, oid, name = schema.place
-    toks = analysis_plan.tokens(sql)
+    toks = analysis_condition.tokens(sql)
     if not toks:
         return sql
     selects, owner = _selects(toks)
@@ -671,7 +671,7 @@ def expand_place(sql: str, schema: Schema) -> str:
     joined: dict[tuple[int, str], str] = {}
     n = 0
     for i, t in enumerate(toks):
-        if t[0] not in ("word", "qid") or fold(analysis_plan._name(*t)) != fold(PLACE_COLUMN):
+        if t[0] not in ("word", "qid") or fold(analysis_condition.token_name(*t)) != fold(PLACE_COLUMN):
             continue
         if i + 1 < len(toks) and toks[i + 1] == ("punct", "("):
             continue
@@ -683,7 +683,7 @@ def expand_place(sql: str, schema: Schema) -> str:
         obs_aliases = [a for nm, a in s.sources if fold(nm) == fold(obs)]
         if not obs_aliases:
             continue
-        alias = analysis_plan._name(*toks[i - 2]) if qualified else obs_aliases[0]
+        alias = analysis_condition.token_name(*toks[i - 2]) if qualified else obs_aliases[0]
         if fold(alias) not in {fold(a) for a in obs_aliases}:
             continue
         place = joined.get((s_at, fold(alias)))
@@ -693,7 +693,7 @@ def expand_place(sql: str, schema: Schema) -> str:
             joined[(s_at, fold(alias))] = place
             at = s.from_end if s.from_end is not None else len(toks)
             join = "JOIN" if _place_required(toks, s) else "LEFT JOIN"
-            inserts.setdefault(at, []).extend(analysis_plan.tokens(
+            inserts.setdefault(at, []).extend(analysis_condition.tokens(
                 f"{join} {area} {place} ON {_q(alias)}.{_q(key)} = {place}.{_q(oid)}") or [])
         new = [("word", place), ("punct", "."), ("word", _q(name))]
         # A column of the SELECT itself keeps its name (PLACE_NAME).
@@ -707,12 +707,12 @@ def expand_place(sql: str, schema: Schema) -> str:
     if not replace:
         return sql
     # The columns both tables have, named without a table (KIND): the records' own (they were before the join).
-    aliases = {fold(analysis_plan._name(*toks[i + 1])) for i, t in enumerate(toks[:-1]) if t == ("kw", "AS") and toks[i + 1][0] in ("word", "qid")}
+    aliases = {fold(analysis_condition.token_name(*toks[i + 1])) for i, t in enumerate(toks[:-1]) if t == ("kw", "AS") and toks[i + 1][0] in ("word", "qid")}
     for i, t in enumerate(toks):
         s_at = owner[i]
         if i in replace or i in drop or t[0] not in ("word", "qid") or s_at < 0:
             continue
-        name = fold(analysis_plan._name(*t))
+        name = fold(analysis_condition.token_name(*t))
         if name not in schema.shared or name in aliases:
             continue
         if (i and toks[i - 1] in (("punct", "."), ("kw", "AS"))) or (i + 1 < len(toks) and toks[i + 1] in (("punct", "("), ("punct", "."))):
@@ -734,7 +734,7 @@ def expand_place(sql: str, schema: Schema) -> str:
             continue
         out.extend(replace.get(i, [t]))
     out.extend(inserts.get(len(toks), []))
-    return analysis_plan._text(out)
+    return analysis_condition.token_text(out)
 
 
 def with_conditions(sql: str, schema: Schema) -> str:
@@ -747,10 +747,10 @@ def with_conditions(sql: str, schema: Schema) -> str:
     """
     if not schema.conditions:
         return sql
-    toks = analysis_plan.tokens(sql)
+    toks = analysis_condition.tokens(sql)
     if not toks:
         return sql
-    conditions = {fold(n): analysis_plan.tokens(c) or [] for n, c in schema.conditions.items()}
+    conditions = {fold(n): analysis_condition.tokens(c) or [] for n, c in schema.conditions.items()}
     selects, _owner = _selects(toks)
     inserts: dict[int, list[tuple[str, str]]] = {}
     for s in selects:
@@ -780,7 +780,7 @@ def with_conditions(sql: str, schema: Schema) -> str:
         out.extend(inserts.get(i, []))
         out.append(t)
     out.extend(inserts.get(len(toks), []))
-    return analysis_plan._text(out)
+    return analysis_condition.token_text(out)
 
 
 def _q(name: str) -> str:
