@@ -34,7 +34,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QVariant
 from qgis.PyQt.QtGui import QIcon
 
 from ..core.ai.api import (
-    ACCURACY_ALL, accuracy_summary, Evaluation, FN, FP, JUDGEMENT_CODES, match, number_text, report_html, TP,
+    ACCURACY_ALL, accuracy_summary, by_top_class, Evaluation, FN, FP, JUDGEMENT_CODES, match, number_text, report_html, TP,
 )
 from ..core.obs.api import RecordQuery
 from ..qgis_io.accuracy_io import (
@@ -156,6 +156,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
     TRUTHS = "TRUTHS"
     IOU = "IOU"
     SAME_CLASS = "SAME_CLASS"
+    TOP_CLASS = "TOP_CLASS"
     SCORE_FIELD = "SCORE_FIELD"
     MIN_SCORE = "MIN_SCORE"
     DETECTION_CLASS = "DETECTION_CLASS"
@@ -197,6 +198,8 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
             "判定: 確信度の高い検出から順に、まだ組になっていない正解のうち最もよく重なるものと 1 対 1 で組にする（COCO と同じ）。"
             "多角形どうしは IoU がしきい値以上、点は相手の多角形の中、点どうしは一致の距離以内で組になる。\n"
             "クラス整合: オンで、クラスが同じか上下の関係（「船舶」と「船舶 > 貨物船」）のときだけ組にする。大文字・小文字は区別しない。\n"
+            "報告は大分類のみ: オンで、報告（HTML）の表と PR カーブを大分類（「船舶 > 貨物船」は「船舶」）に集計する。"
+            "判定と全体の数は変わらず、結果の表・判定つきのレイヤーは細かいクラスのまま。\n"
             "確信度の列: PR カーブ・AP と確信度の下限に使用（空なら score）。\n"
             "画像 ID の列: 両方のレイヤーにあれば画像ごとに比べ、検出のない画像の正解は数えない。\n"
             "出力: 結果の表（クラスごと）、判定つきの検出・正解（緑: 正検出、赤: 誤検出、橙: 見落とし）、PR カーブの表、報告（HTML）。"
@@ -210,6 +213,7 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         iou.setMetadata({"widget_wrapper": {"decimals": 2}})
         self.addParameter(iou)
         self.addParameter(QgsProcessingParameterBoolean(self.SAME_CLASS, tr("クラスが一致したときだけ正解（クラス整合）"), True))
+        self.addParameter(QgsProcessingParameterBoolean(self.TOP_CLASS, tr("報告は大分類のみ（「船舶 > 貨物船」は「船舶」に集計）"), False))
         self.addParameter(QgsProcessingParameterField(self.SCORE_FIELD, tr("確信度の列（PR カーブ。空なら score）"), parentLayerParameterName=self.DETECTIONS,
                                                       type=QgsProcessingParameterField.DataType.Numeric, optional=True))
         advanced = [
@@ -375,7 +379,9 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         if feedback.isCanceled():
             return {}
         feedback.setProgress(80)
-        evaluation = match([d.item() for d in dets], [t.item() for t in truths], pairs, same_class)
+        det_items, truth_items = [d.item() for d in dets], [t.item() for t in truths]
+        evaluation = match(det_items, truth_items, pairs, same_class)
+        top_class = self.parameterAsBool(parameters, self.TOP_CLASS, context)
         global _last
         _last = evaluation
         if self._score_field and evaluation.unscored:
@@ -393,14 +399,18 @@ class AccuracyAlgorithm(QgsProcessingAlgorithm):
         ]
         if least > 0:
             conditions.append((tr("確信度の下限"), f"{least:g}"))
+        if top_class:
+            conditions.append((tr("報告のクラス"), tr("大分類のみ")))
         report = self.parameterAsFileOutput(parameters, self.REPORT, context)
         if report:
             if not os.path.splitext(report)[1]:
                 report += ".html"
             try:
                 os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
+                # The report alone by 大分類 (the same judgements): the table and the judged layers keep their classes.
+                shown = by_top_class(evaluation, det_items, truth_items) if top_class else evaluation
                 with open(report, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(report_html(evaluation, conditions, notes))
+                    f.write(report_html(shown, conditions, notes, level=tr("大分類") if top_class else tr("クラス")))
             except OSError as error:
                 raise QgsProcessingException(tr("報告の書き出しに失敗: {e}").format(e=error))
             results[self.REPORT] = report

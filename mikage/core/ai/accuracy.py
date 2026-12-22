@@ -263,6 +263,13 @@ def match(detections: Sequence[Labelled], truths: Sequence[Labelled], pairs: Ite
             continue
         near = by_truth.get(j, [])
         judged_truths.append(Judged(FN, OTHER_CLASS, near[0].det, near[0].iou) if near else Judged(FN))
+    return counted(judged_dets, judged_truths, detections, truths)
+
+
+def counted(judged_dets: list[Judged], judged_truths: list[Judged], detections: Sequence[Labelled], truths: Sequence[Labelled]) -> Evaluation:
+    """The numbers and curves (all and by class) of what was judged."""
+    chosen = {i: Overlap(i, j.other, j.iou) for i, j in enumerate(judged_dets) if j.judgement == TP}
+    taken = {p.truth: p for p in chosen.values()}
     total = Counts(truths=len(truths), detections=len(detections), tp=len(chosen), found=len(taken),
                    ious=[p.iou for p in chosen.values() if p.iou is not None])
     by_class: dict[str, Counts] = {}
@@ -282,6 +289,21 @@ def match(detections: Sequence[Labelled], truths: Sequence[Labelled], pairs: Ite
     evaluation = Evaluation(judged_dets, judged_truths, total, by_class)
     add_curves(evaluation, detections, truths)
     return evaluation
+
+
+def top_class(cls: str) -> str:
+    """A class's 大分類 (`船舶 > 貨物船` → `船舶`); '' for none."""
+    return next(iter(path_of(cls)), "")
+
+
+def by_top_class(evaluation: Evaluation, detections: Sequence[Labelled], truths: Sequence[Labelled]) -> Evaluation:
+    """
+    The same judgements counted by 大分類 (「報告は大分類のみ」): nothing is
+    matched again, so the numbers of all stay; the classes' rows, curves, AP
+    (and mAP) are the 大分類's.
+    """
+    return counted(evaluation.detections, evaluation.truths, [Labelled(top_class(d.cls), d.score) for d in detections],
+                   [Labelled(top_class(t.cls), t.score) for t in truths])
 
 
 def pr_curve(detections: Sequence[tuple[float, bool]], found: Sequence[float], truths: int) -> list[PrPoint]:
