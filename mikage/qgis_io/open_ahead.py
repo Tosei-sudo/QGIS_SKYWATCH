@@ -169,10 +169,10 @@ def several(where: "catalog_io.RecordImages") -> bool:
 
 
 def hand_over(layer: QgsRasterLayer) -> None:
-    """A layer made in this thread given to the main thread (its provider too: not the layer's child)."""
+    """A layer made in this thread given to the main thread, its provider with it."""
     main = QCoreApplication.instance().thread()
-    provider = layer.dataProvider()
-    if provider is not None and provider.thread() is not main:
-        provider.moveToThread(main)
     if layer.thread() is not main:
         layer.moveToThread(main)
+    provider = layer.dataProvider()
+    if provider is not None and provider.thread() is not main and provider.parent() is None:
+        provider.moveToThread(main)

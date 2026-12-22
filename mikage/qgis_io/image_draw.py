@@ -21,10 +21,12 @@ at once: the parts being read end by themselves (each about a megapixel), holdin
 """
 from __future__ import annotations
 
+import atexit
 import math
 import os
 import threading
 import time
+import weakref
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Optional
@@ -324,6 +326,10 @@ class Opened:
             warp_draw.set_like(self.provider, like)
 
 
+#: Those of every layer.
+_all: "weakref.WeakSet[Files]" = weakref.WeakSet()
+
+
 class Files:
     """
     A layer's image opened several times over, for the parts read at once, kept between drawings: GDAL keeps in memory
@@ -340,6 +346,7 @@ class Files:
         self._next = 0
         #: Which has read a place of the image (core/image_draw.Part.places).
         self.read_by: dict = {}
+        _all.add(self)
 
     def ready(self, layer, free: int, most: int) -> None:
         """(Main thread) `free` of them free if there are to be no more than `most`; as the layer's provider is set now."""
@@ -392,6 +399,13 @@ class Files:
         self._names.clear()
         self.read_by.clear()
         self._of = ()
+
+
+@atexit.register
+def _at_exit() -> None:
+    # Closed while GDAL and QGIS are there (Python would delete them after: a crash at the end).
+    for files in list(_all):
+        files.forget()
 
 
 class Chain:
@@ -512,7 +526,10 @@ class ImageDrawing(QgsMapLayerRenderer):
         return chain.image(name, provider, self.what.extent(*part.box), part.width, part.height, self.stopped)
 
     def _empty(self) -> tuple:
-        """A transparent picture and its pixels, to be filled (the picture reads them: they are to live as long)."""
+        """
+        A transparent picture and its pixels, to be filled (the picture reads them: they are to live as long). Never
+        painted on: Qt would then give the picture pixels of its own, and what is put in these would not be seen.
+        """
         width, height = self.what.width, self.what.height
         pixels = np.zeros((height, width), dtype=np.uint32)  # (memory not touched costs nothing)
         return QImage(pixels.data, width, height, width * 4, ARGB), pixels
@@ -548,7 +565,7 @@ class ImageDrawing(QgsMapLayerRenderer):
         left = list(what.parts)
         readers = self.files.names()
         known = sum(1 for part in left if math_.reader_of(part, self.files.read_by, readers) is not None)
-        if what.coarse and known < len(left) / 2 and not self._coarse(whole):
+        if what.coarse and known < len(left) / 2 and not self._coarse(whole, pixels):
             return False
 
         def take(part, image) -> None:
@@ -603,8 +620,8 @@ class ImageDrawing(QgsMapLayerRenderer):
         if left:
             show(fresh)
 
-    def _coarse(self, whole: QImage) -> bool:
-        """The coarse picture, shown and put in `whole` (the parts then replace it); False when called off."""
+    def _coarse(self, whole: QImage, pixels: np.ndarray) -> bool:
+        """The coarse picture, shown and put in `whole` (its `pixels`; the parts then replace it); False when called off."""
         what = self.what
         f = what.coarse
         width, height = math.ceil(what.width / f), math.ceil(what.height / f)
@@ -624,10 +641,13 @@ class ImageDrawing(QgsMapLayerRenderer):
         if not self._read(rows, read, take, None):
             return False
         small = QImage(coarse.data, width, height, width * 4, ARGB)
-        painter = QPainter(whole)
+        large = QImage(what.width, what.height, ARGB)
+        large.fill(0)
+        painter = QPainter(large)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, mixable(self.chains[0].renderer()))
         painter.drawImage(QRectF(0, 0, width * f, height * f), small, QRectF(0, 0, width, height))
         painter.end()
+        pixels[:] = _pixels(large)
         self._put(self.renderContext().previewRenderPainter(), whole, over=True)
         return True
 
