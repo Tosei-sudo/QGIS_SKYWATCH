@@ -3,12 +3,18 @@ AI 検出の精度評価's report: one HTML file (no script, nothing outside it)
 the conditions, the numbers of all and of each class, and the PR curve drawn
 as SVG (all, and the classes with the most right answers, up to eight; the
 step where F1 is highest marked), with the curve's values as a table below.
-Processing's 結果ビューア opens it.
+Processing's 結果ビューア opens it. Printed (or saved as a PDF) by the browser,
+it is one A4 sheet (tsudo 2026-12-22: 「とにかく A4 で収まると嬉しい」):
+`print_fit` sets the rows' height and the chart's size to what is on it. With
+too many classes for one sheet the table runs on, the chart whole after it.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from html import escape
+from math import ceil
 from typing import Sequence
+from unicodedata import east_asian_width
 
 from .accuracy import ALL, Counts, Evaluation, FN, FP, number_text, PrPoint, TP
 
@@ -21,9 +27,21 @@ SERIES = (("#257de0", "#338ced"), ("#f47230", "#e76624"), ("#00b894", "#00a888")
 #: Rows of the curve's table at most (more: evenly picked, the first and the last kept).
 TABLE_ROWS = 400
 
+#: The printed sheet (mm): A4 upright, the sides wide enough to be punched and filed.
+PAGE_HEIGHT, MARGIN_Y, MARGIN_X = 297, 10, 15
+#: Left free at the bottom (rounding, fonts).
+SPARE = 4
+#: The heights of the printed parts (mm; STYLE's print rules set the same): title, tiles, counts line, a heading, a text line.
+TITLE, TILES, COUNTS, HEADING, LINE = 8, 16, 5, 9, 4.2
+#: Row heights of the classes' table tried in turn (mm), each with the smallest chart taken with it.
+ROW_STEPS = ((4.8, 76), (4.4, 70), (4.1, 66), (3.8, 62))
+CHART_MOST = 84
+#: Characters (full width) in a line of a class's name, a condition, a note.
+CLASS_CHARS, CONDITION_CHARS, NOTE_CHARS = 19, 19, 27
+
 STYLE = """
 .viz-root{color-scheme:light;--surface-1:#ffffff;--surface-2:#f6f6f6;--text-primary:#191919;--text-secondary:#666666;--grid:#e5e5e5;--axis:#9c9c9c;%(light)s}
-@media (prefers-color-scheme: dark){.viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#232323;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--axis:#666666;%(dark)s}}
+@media screen and (prefers-color-scheme: dark){.viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#232323;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--axis:#666666;%(dark)s}}
 body{margin:0;background:var(--surface-1);color:var(--text-primary);font-family:"Yu Gothic UI","Meiryo",sans-serif;font-size:14px}
 main{max-width:920px;margin:0 auto;padding:20px 24px 40px}
 h1{font-size:20px;margin:0 0 4px}
@@ -51,7 +69,68 @@ svg .note{fill:var(--text-primary);paint-order:stroke;stroke:var(--surface-1);st
 details{margin-top:12px}
 summary{cursor:pointer;color:var(--text-secondary)}
 .notes{color:var(--text-secondary);font-size:13px}
+@page{size:A4 portrait;margin:%(margin_y)dmm %(margin_x)dmm}
+@media print{
+body{font-size:8.5pt;line-height:%(line)smm}
+main{max-width:none;margin:0;padding:0 .3mm}
+h1{font-size:13pt;line-height:%(title)smm;margin:0}
+h2{font-size:10pt;line-height:5mm;margin:0;padding:3mm 0 1mm;break-after:avoid}
+.tiles{gap:3mm;margin:0;padding:1mm 0;flex-wrap:nowrap}
+.tile{box-sizing:border-box;flex:1;height:14mm;min-width:0;padding:1mm 3mm;border:1px solid var(--axis);border-radius:1.5mm;background:none}
+.tile .label{font-size:8pt;line-height:4mm}
+.tile .value{font-size:16pt;line-height:7.5mm}
+.counts,.sub{margin:0;line-height:%(counts)smm}
+dl{grid-template-columns:max-content 1fr max-content 1fr;gap:0 3mm}
+dd,.notes li{overflow-wrap:anywhere}
+table{font-size:var(--print-font)}
+th,td{padding:0 1.2mm;line-height:calc(var(--print-row) - .3mm)}
+th:first-child{width:60mm}
+tr{break-inside:avoid}
+.curve{break-inside:avoid}
+.chart{display:flex;gap:4mm;align-items:flex-start}
+.chart svg{order:-1;flex:none;height:var(--print-chart);width:calc(var(--print-chart) * %(ratio)s)}
+.legend{flex-direction:column;flex-wrap:nowrap;gap:0;margin:0;padding-top:2mm;font-size:8pt}
+.legend i{flex:none}
+svg text{font-size:15px}
+details{display:none}
+ul.notes{display:grid;grid-template-columns:1fr 1fr;gap:0 6mm;margin:0;padding-left:4mm;font-size:8pt}
+}
 """
+
+
+@dataclass(frozen=True)
+class PrintFit:
+    """The printed sheet's sizes (mm): a row of the classes' table, the chart; and whether it all goes on one sheet."""
+    row: float
+    chart: float
+    one_sheet: bool
+
+
+def _lines(text: str, most: int) -> int:
+    """The lines `text` takes with `most` full-width characters in a line (a half-width one 0.6; a break leaves some of a line empty)."""
+    width = sum(1.0 if east_asian_width(c) in "WFA" else 0.6 for c in text)
+    return 1 if width <= most else ceil(width / (most * 0.85))
+
+
+def _paired(texts: Sequence[str], most: int) -> int:
+    """The lines of texts set two in a row."""
+    lines = [_lines(t, most) for t in texts]
+    return sum(max(lines[k:k + 2]) for k in range(0, len(lines), 2))
+
+
+def print_fit(classes: Sequence[str], conditions: Sequence[tuple[str, str]], notes: Sequence[str], chart: bool) -> PrintFit:
+    """The sizes with which the report goes on one A4 sheet, the rows and the chart as large as they can be."""
+    left = PAGE_HEIGHT - 2 * MARGIN_Y - SPARE - TITLE - TILES - COUNTS
+    left -= HEADING + LINE * _paired([v for _k, v in conditions], CONDITION_CHARS)
+    left -= HEADING * 2 + COUNTS  # クラスごと, PR カーブ and its line
+    if notes:
+        left -= HEADING + LINE * _paired(notes, NOTE_CHARS)
+    rows = 2 + sum(_lines(label, CLASS_CHARS) for label in classes)  # the head, 全体
+    for row, least in ROW_STEPS:
+        rest = left - rows * row
+        if rest >= (least if chart else 0):
+            return PrintFit(row, min(CHART_MOST, int(rest)), True)
+    return PrintFit(ROW_STEPS[-1][0], CHART_MOST, False)
 
 
 def _x(recall: float) -> float:
@@ -141,9 +220,9 @@ def _row(label: str, c: Counts, css: str = "") -> str:
 
 
 def _legend(evaluation: Evaluation) -> str:
-    items = [f'<span><i class="all" style="border-color:var(--text-primary)"></i>全体（AP {number_text(evaluation.total.ap)}）</span>']
+    items = [f'<span><i class="all" style="border-color:var(--text-primary)"></i>全体（AP&nbsp;{number_text(evaluation.total.ap)}）</span>']
     for n, label in enumerate(drawn_classes(evaluation)):
-        items.append(f'<span><i style="border-color:var(--series-{n + 1})"></i>{escape(label)}（AP {number_text(evaluation.by_class[label].ap)}）</span>')
+        items.append(f'<span><i style="border-color:var(--series-{n + 1})"></i>{escape(label)}（AP&nbsp;{number_text(evaluation.by_class[label].ap)}）</span>')
     return '<div class="legend">' + "".join(items) + "</div>"
 
 
@@ -153,8 +232,12 @@ def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], n
     t = evaluation.total
     light = "".join(f"--series-{n + 1}:{a};" for n, (a, _b) in enumerate(SERIES))
     dark = "".join(f"--series-{n + 1}:{b};" for n, (_a, b) in enumerate(SERIES))
+    svg = chart_svg(evaluation)
+    fit = print_fit(list(evaluation.by_class), conditions, notes, bool(svg))
+    sizes = {"margin_y": MARGIN_Y, "margin_x": MARGIN_X, "title": TITLE, "counts": COUNTS, "line": LINE, "ratio": round(WIDTH / HEIGHT, 4)}
     out = ["<!DOCTYPE html>", '<html lang="ja"><head><meta charset="utf-8">', f"<title>{escape(title)}</title>",
-           "<style>" + STYLE % {"light": light, "dark": dark} + "</style></head>", '<body class="viz-root"><main>',
+           "<style>" + STYLE % {"light": light, "dark": dark, **sizes} + "</style></head>",
+           f'<body class="viz-root" style="--print-row:{fit.row}mm;--print-font:{fit.row * 0.625:.2f}mm;--print-chart:{fit.chart}mm"><main>',
            f"<h1>{escape(title)}</h1>"]
     out.append('<div class="tiles">' + "".join(
         f'<div class="tile"><div class="label">{name}</div><div class="value">{number_text(value)}</div></div>'
@@ -169,15 +252,13 @@ def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], n
     out.append(_row(ALL, t, "all"))
     out += [_row(label, c) for label, c in evaluation.by_class.items()]
     out.append("</tbody></table>")
-    out.append("<h2>PR カーブ</h2>")
-    svg = chart_svg(evaluation)
+    out.append('<section class="curve"><h2>PR カーブ</h2>')
     if svg:
         best = evaluation.best()
         if best is not None:
             out.append(f'<p class="sub">F1 が最大になるのは確信度 {best.score:.3f} 以上（適合率 {number_text(best.precision)}・'
                        f"再現率 {number_text(best.recall)}・F1 {number_text(best.f1)}）</p>")
-        out.append(_legend(evaluation))
-        out.append(svg)
+        out.append('<div class="chart">' + _legend(evaluation) + svg + "</div>")
         rows = _sampled(list(evaluation.curve), TABLE_ROWS)
         out.append(f"<details><summary>PR カーブの値（全体、{len(evaluation.curve):,} 段"
                    + (f"から {len(rows):,} 段を表示" if len(rows) < len(evaluation.curve) else "") + "）</summary><table><thead><tr>"
@@ -188,6 +269,7 @@ def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], n
         out.append("</tbody></table></details>")
     else:
         out.append('<p class="sub">確信度のない検出のため PR カーブなし（確信度の列を指定）</p>')
+    out.append("</section>")
     if notes:
         out.append('<h2>メモ</h2><ul class="notes">' + "".join(f"<li>{escape(n)}</li>" for n in notes) + "</ul>")
     out.append("</main></body></html>")

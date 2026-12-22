@@ -10,7 +10,7 @@ from mikage.core.ai.accuracy import (
     ALL, average_precision, classes_agree, DUPLICATE, f1_of, FN, FP, label_of, Labelled, match, NO_CLASS, OTHER_CLASS, Overlap,
     pr_curve, PrPoint, summary, TP,
 )
-from mikage.core.ai.accuracy_report import chart_svg, drawn_classes, report_html
+from mikage.core.ai.accuracy_report import CHART_MOST, chart_svg, drawn_classes, print_fit, report_html, ROW_STEPS
 
 
 def test_classes_agree_by_the_classification():
@@ -154,3 +154,34 @@ def test_the_chart_draws_at_most_eight_classes():
     dets = [Labelled("a", 0.9), Labelled("a", 0.5)]
     e = match(dets, [Labelled("a"), Labelled("a")], [Overlap(0, 0, 0.9), Overlap(1, 1, 0.9)])
     assert chart_svg(e).count('stroke="var(--series-1)"') == 1
+
+
+def test_the_printed_report_is_one_a4_sheet_while_the_classes_go_on_it():
+    conditions = [("検出レイヤー", "物体検出"), ("正解", "観測記録（共有）"), ("IoU のしきい値", "0.5"), ("クラス整合", "オン")]
+    notes = ["不可範囲の中の検出 6 件は対象外", "検出のない画像の正解 14 件は対象外"]
+
+    def fit(n, name="船舶 > 貨物船", notes=notes, chart=True):
+        return print_fit([name] * n, conditions, notes, chart)
+
+    # Few classes: the rows and the chart at their largest. More: both smaller, still one sheet, never below the least.
+    assert fit(5) == fit(1) and (fit(5).row, fit(5).chart, fit(5).one_sheet) == (ROW_STEPS[0][0], CHART_MOST, True)
+    fits = [fit(n) for n in range(1, 60)]
+    assert fits[24].one_sheet and fits[24].row < ROW_STEPS[0][0]
+    assert all(f.chart >= dict(ROW_STEPS)[f.row] for f in fits if f.one_sheet)
+    assert [f.row for f in fits] == sorted((f.row for f in fits), reverse=True)
+    # Too many for one sheet: the table runs on, the chart at its largest after it.
+    assert not fits[-1].one_sheet and fits[-1].chart == CHART_MOST
+    # Names of two lines, more notes take room; without a curve there is more.
+    most = max(n for n in range(1, 60) if fit(n).one_sheet)
+    assert not fit(most, "船舶 > 軍艦 > 駆逐艦 > アーレイ・バーク級フライト IIA（後期型）").one_sheet
+    assert not fit(most, notes=notes * 4).one_sheet and fit(most + 10, chart=False).one_sheet
+
+
+def test_the_report_says_its_printed_sizes():
+    e = match([Labelled("船舶", 0.9)], [Labelled("船舶")], [Overlap(0, 0, 0.8)])
+    html = report_html(e, [("IoU のしきい値", "0.5")])
+    fit = print_fit(["船舶"], [("IoU のしきい値", "0.5")], [], True)
+    assert "@page{size:A4 portrait;margin:10mm 15mm}" in html and "@media print{" in html
+    assert f"--print-row:{fit.row}mm" in html and f"--print-chart:{fit.chart}mm" in html
+    # Dark only on the screen: on paper the text stays black.
+    assert "@media screen and (prefers-color-scheme: dark)" in html and "@media (prefers-color-scheme: dark)" not in html
