@@ -560,7 +560,7 @@ class PyramidRepair(QObject):
 
         self._task = run_task(f"ピラミッドの点検（{os.path.basename(path)}）", work,
                               lambda result: self._checked(path, options, state, result),
-                              lambda error: self._checked(path, options, state, None, error), hidden=True)
+                              lambda error: self._checked(path, options, state, None, error), hidden=True, made_again=True)
 
     def _checked(self, path: str, options: OverviewOptions, state, result, error: Optional[str] = None) -> None:
         self._current, self._task = None, None

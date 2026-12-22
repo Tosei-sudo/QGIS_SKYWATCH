@@ -936,7 +936,7 @@ class CopyQueue:
 
         self._task = run_task(f"手元へのコピー（{os.path.basename(path)}）", work,
                               lambda outcome: self._ended(outcome, None),
-                              lambda error: self._ended(None, error))
+                              lambda error: self._ended(None, error), made_again=True)
 
     def _ended(self, outcome: Optional[Outcome], error: Optional[str]) -> None:
         path, self._current, self._task = self._current, None, None
