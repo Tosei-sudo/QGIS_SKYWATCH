@@ -2695,7 +2695,7 @@ const SPEC = [
         NODATA,
         S("complexImages", "複素 SAR の表示", [["dB", "dB"], ["amplitude", "amplitude"]], { ph: "設定ファイルの complexImages", falseLabel: "false（QGIS のまま I・Q）" }),
       ], { title: (it) => it.label || it.match }) },
-    { key: "dem", label: "クイック幾何補正の標高（DEM）", doc: "クイック幾何補正", help: "クイック幾何補正で SAR 画像の地形の倒れ込み（高い所ほど衛星の側に写る）を直す標高。ArcGIS のイメージサーバー（…/ImageServer）なら画像の範囲だけを exportImage で読み、この PC（QGIS のプロファイル）に残す（同じ範囲は読み直さない）。標高ファイル（GeoTIFF など）でもよい。標高が海面からの高さならジオイド高を書く（画像の高さは楕円体から）。",
+    { key: "dem", label: "標高（DEM。クイック幾何補正・3D マップ）", doc: "クイック幾何補正", help: "クイック幾何補正で SAR 画像の地形の倒れ込み（高い所ほど衛星の側に写る）を直す標高。統合データ分析のダッシュボードの「3D マップ」の地面にも使う（イメージサーバーの URL のときだけ）。ArcGIS のイメージサーバー（…/ImageServer）なら画像の範囲だけを exportImage で読み、この PC（QGIS のプロファイル）に残す（同じ範囲は読み直さない）。標高ファイル（GeoTIFF など）でもよい。標高が海面からの高さならジオイド高を書く（画像の高さは楕円体から）。",
       field: O("dem", "標高", [
         T("url", "イメージサーバー", { ph: "https://gis.example/arcgis/rest/services/DEM/ImageServer", help: "…/ImageServer。サインインは signIn（なければ「設定…」の認証設定）" }),
         T("file", "標高ファイル", { ph: "\\\\server\\dem\\japan_dem.tif", help: "イメージサーバーの代わりに（url があれば url）" }),
