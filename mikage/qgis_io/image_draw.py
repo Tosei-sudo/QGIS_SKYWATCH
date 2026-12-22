@@ -37,7 +37,7 @@ from qgis.PyQt.QtCore import QRectF
 from qgis.PyQt.QtGui import QImage, QPaintEngine, QPainter
 from qgis.core import (
     Qgis, QgsColorRampShader, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsMapLayerRenderer,
-    QgsRasterBlockFeedback, QgsRasterDataProvider, QgsRasterMinMaxOrigin, QgsRasterProjector, QgsRasterResampleFilter,
+    QgsRasterBlock, QgsRasterBlockFeedback, QgsRasterDataProvider, QgsRasterMinMaxOrigin, QgsRasterProjector, QgsRasterResampleFilter,
     QgsRectangle,
 )
 
@@ -53,6 +53,8 @@ PARTS_FIRST = True
 #: How many parts are read at once: from a disk of this PC (at most its cores), from a network folder or a URL
 #: (most of the time is waiting)…
 LOCAL_READERS = 4
+#: …and from a disk where nothing is to be decompressed (as fast as the memory: more only wait for each other)…
+PLAIN_READERS = 2
 NETWORK_READERS = 8
 #: A part read before that takes longer (s) is no longer in GDAL's memory.
 AGAIN = 0.03
@@ -272,7 +274,8 @@ def _in_parts(out: Plan, provider, whole, levels, other: bool, screen: tuple, ne
         out.parts = []
         return
     out.shown = True
-    out.readers = min(len(out.parts), NETWORK_READERS if far else min(LOCAL_READERS, os.cpu_count() or 1))
+    readers = NETWORK_READERS if far else PLAIN_READERS if not other and _plain(layer) else LOCAL_READERS
+    out.readers = min(len(out.parts), readers if far else min(readers, os.cpu_count() or 1))
     if far:  # (from a disk the first parts are there as soon)
         out.coarse = math_.coarse_factor(*step, *block, out.width, out.height)
 
@@ -281,6 +284,16 @@ def _far(layer) -> bool:
     """Whether the image is read over the network."""
     source = layer.source()
     return source.startswith("/vsi") and not source.startswith("/vsimem") or "://" in source or network_place(source)
+
+
+def _plain(layer) -> bool:
+    """Whether the image's file is not compressed (as large as its pixels are)."""
+    provider = layer.dataProvider()
+    pixels = sum(QgsRasterBlock.typeSize(provider.sourceDataType(band)) for band in range(1, provider.bandCount() + 1))
+    try:
+        return os.path.getsize(layer.source()) >= pixels * provider.xSize() * provider.ySize()
+    except OSError:
+        return False
 
 
 def _other_crs(context) -> bool:

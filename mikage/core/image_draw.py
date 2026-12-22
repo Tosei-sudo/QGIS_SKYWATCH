@@ -94,19 +94,21 @@ class Part:
         return self.x, self.y, self.width, self.height
 
 
-def _runs(length: int, step: float, offset: float, size: float) -> list[tuple[int, int, int]]:
+def _runs(length: int, step: float, offset: float, size: float, side: float) -> list[tuple[int, int, int]]:
     """
     A side of the picture (`length` pixels, `step` image pixels each, the first at the image's `offset`) cut where
     groups of `size` image pixels begin: (first pixel, how many, the group's number). A picture pixel is of the group
-    its centre is in, as GDAL picks it.
+    its centre is in, as GDAL picks it; those off the image (`side` pixels), of the group beside them: a part of its
+    own at the image's edge, a pixel wide, would read the whole strip once more.
     """
     out = []
-    at, group = 0, math.floor((offset + 0.5 * step) / size)
+    last = max(0, math.ceil(side / size) - 1)
+    at, group = 0, min(last, max(0, math.floor((offset + 0.5 * step) / size)))
     while at < length:
-        end = min(length, max(at + 1, math.ceil(((group + 1) * size - offset) / step - 0.5 - 1e-6)))
+        end = length if group >= last else min(length, max(at + 1, math.ceil(((group + 1) * size - offset) / step - 0.5 - 1e-6)))
         out.append((at, end - at, group))
         at = end
-        group = max(group + 1, math.floor((offset + (at + 0.5) * step) / size))
+        group = min(last, max(group + 1, math.floor((offset + (at + 0.5) * step) / size)))
     return out
 
 
@@ -140,10 +142,10 @@ def parts(width: int, height: int, step: tuple[float, float], offset: tuple[floa
         if not strips and seen[0] / (gx * nx) * seen[1] / (gy * ny) > MOST_PARTS:
             nx *= 2
     out = []
-    for y, rows, j in _runs(height, step[1], offset[1], gy * ny):
+    for y, rows, j in _runs(height, step[1], offset[1], gy * ny, image[1]):
         low, high = needed(y, rows) if needed is not None else (0, width)
         low, high = max(0, low), min(width, high)
-        for x, columns, i in _runs(width, step[0], offset[0], gx * nx):
+        for x, columns, i in _runs(width, step[0], offset[0], gx * nx, image[0]):
             first, last = max(x, low), min(x + columns, high)
             if last > first:
                 places = tuple((i * nx + a, j * ny + b) for a in range(nx) for b in range(ny))

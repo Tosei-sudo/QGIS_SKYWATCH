@@ -52,6 +52,15 @@ def test_the_parts_cover_the_picture_once_cut_where_the_images_blocks_begin(bloc
         assert all(p.x == 0 and p.width == width for p in parts)  # (strips: whole rows)
 
 
+@pytest.mark.parametrize("block, wide", [((4000, 1), 1), ((256, 256), 8)])
+def test_the_picture_a_little_larger_than_the_image_has_no_parts_of_its_edge(block, wide):
+    """The whole image on the screen: QGIS's picture is out to whole map pixels, a pixel more than it. Of its own, that
+    pixel's column would read every strip again (the 2026-12-22 bench: twice the time)."""
+    parts = m.parts(402, 302, (10.0, 10.0), (-9.0, -9.0), (4000, 3000), block, (500, 400), pixels=1 << 18)
+    assert whole(parts, 402, 302) and len({p.x for p in parts}) == wide
+    assert min(p.width for p in parts) > 20 and min(p.height for p in parts) > 5
+
+
 def test_a_place_of_the_image_is_the_same_part_after_a_pan():
     """What a file has read (GDAL's memory) is asked of it again: its places do not depend on where the map begins."""
     args = (8.0, 8.0), (20000, 20000), (256, 256), (400, 300)
