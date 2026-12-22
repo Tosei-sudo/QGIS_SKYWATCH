@@ -20,7 +20,11 @@ layer's): a warped VRT of the layer's file, made in memory once per file and
 CRS (nearest, as QGIS draws; RPC at the model's mean height, as QGIS places
 it). Zoomed in past its pixels, a VRT on the map's pixels is read instead
 (each map pixel the image pixel under its centre, as QGIS's projector looks
-it up, not a VRT pixel enlarged); where 拡大時の補間 interpolates, GDAL
+it up, not a VRT pixel enlarged); with 縮小・拡大をなめらかに
+(qgis_io/smooth_read.py, 2026-12-22) both are interpolated (`HOW`, near only
+where values may not be mixed: colour classes), and zoomed out the map's
+pixels are made of all those they cover, as in the layer's own CRS: 等倍 31.5
+→ 44.7 dB from the ideal picture, 1/1.5 26.7 → 46.2; where 拡大時の補間 interpolates, GDAL
 interpolates the image's values at each map pixel (cubic for Lagrange 4 点,
 Lanczos for 6 点: the image's pixels are slanted on the map's, not on its
 rows and columns). Off the image is transparent (the VRT's alpha band).
@@ -59,7 +63,7 @@ from qgis.core import (
     QgsRasterResampleFilter,
 )
 
-from . import fast_draw, lagrange, strips
+from . import fast_draw, lagrange, smooth_read, strips
 
 #: Whether images in another CRS are drawn warped by GDAL (`rasterSpeed.gdalWarp`, off with the speed settings).
 ON = True
@@ -77,6 +81,8 @@ ALPHA_TYPES = {"Byte": np.uint8, "UInt16": np.uint16, "Int16": np.int16, "UInt32
 #: GDAL's largest error of its approximate transformation, in pixels (gdalwarp's own default).
 ERROR_THRESHOLD = 0.125
 FOLDER = "/vsimem/mikage-warp"
+#: The warp's resampling with 縮小・拡大をなめらかに (a new area costs 1.4 times nearest's; cubic 2 times for 2 dB more).
+HOW = "bilinear"
 #: GDAL's interpolation for 拡大時の補間's choice (the same number of image pixels each way: 4 and 6).
 INTERPOLATIONS = {lagrange.LAGRANGE4: "cubic", lagrange.LAGRANGE6: "lanczos"}
 #: The renderers whose pixels are their values' alone (QGIS's colourings, MIKAGE's 画像補正): drawn so. A hillshade or
@@ -84,7 +90,7 @@ INTERPOLATIONS = {lagrange.LAGRANGE4: "cubic", lagrange.LAGRANGE6: "lanczos"}
 RENDERERS = {"multibandcolor", "singlebandgray", "singlebandpseudocolor", "paletted", "singlecolor", "satobsEnhance"}
 
 _lock = threading.Lock()
-#: (file, map CRS, layer CRS, pixel size or "") → the warped VRT ("" when GDAL could not make it): Warp.
+#: (file, map CRS, layer CRS, resampling or (pixel size, resampling)) → the warped VRT ("" when GDAL could not make it): Warp.
 _warps: dict = {}
 #: The warped images on the map's pixels, last used first.
 _finer: list = []
@@ -137,11 +143,11 @@ def warped(source: str, crs, source_crs=None, pixel: Optional[tuple] = None, how
     """
     The image warped into `crs`, made once; None when GDAL cannot. `source_crs`: the layer's CRS, for an image placed
     by a geotransform (the layer's may have been set by hand); `pixel`: (x, y) pixel size wanted (zoomed in past the
-    warp's own: the map's), None for GDAL's; `how`: GDAL's resampling (interpolated: zoomed in); `around`: the layer's
+    warp's own: the map's), None for GDAL's; `how`: GDAL's resampling; `around`: the layer's
     extent in `crs` as QGIS sees it (the warp covers it: QGIS asks for no more); `bounds`: the warp's (another's).
     """
     base = (source, _crs_key(crs), _crs_key(source_crs) if source_crs is not None else "")
-    key = base + ((pixel[0], pixel[1], how) if pixel else "",)
+    key = base + ((pixel[0], pixel[1], how) if pixel else how,)
     with _lock:
         if pixel:
             # One on (nearly) the map's pixels already: the drawings at one scale differ a little (its parts).
@@ -182,6 +188,7 @@ def _drop(key) -> list:
     if not made:
         return []
     gdal.Unlink(made.path)
+    smooth_read.forget(made.path)
     return [r for r, _t, _w in _free.pop(made.path, [])]
 
 
@@ -213,7 +220,7 @@ def _make(source: str, crs, source_crs, pixel: Optional[tuple] = None, how: str 
         options.update(xRes=pixel[0], yRes=pixel[1])
     if bounds:
         options["outputBounds"] = bounds
-    path = f"{FOLDER}/{next(_names)}.vrt"
+    path = f"{smooth_read.MAP_PIXELS if pixel else FOLDER + '/'}{next(_names)}.vrt"
 
     def warp(**more):
         return gdal.Warp(path, source, format="VRT", dstSRS=crs.toWkt(), resampleAlg=how, errorThreshold=ERROR_THRESHOLD,
@@ -342,16 +349,15 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
     if not isinstance(like, QgsRasterDataProvider):
         return None
     crs, source_crs = projector.destinationCrs(), projector.sourceCrs()
-    made = warped(source, crs, source_crs, around=_around(like, source_crs, crs))
+    smooth = mixes(renderer, like)
+    made = warped(source, crs, source_crs, how=HOW if smooth else "near", around=_around(like, source_crs, crs))
     if made is None or any(b > made.count for b in renderer.usesBands()):
         return None
     # Zoomed in past the warp's pixels: one on the map's (each map pixel the image pixel under its centre, or the
     # image's values interpolated there: 拡大時の補間).
     pixel = finer(made, extent, width, height)
     if pixel is not None:
-        how = interpolation(renderer, filters, made, extent, width, height)
-        if how == "near" and getattr(projector, "mixed", False):
-            how = "cubic"
+        how = interpolation(renderer, filters, made, extent, width, height, smooth)
         made = warped(source, crs, source_crs, pixel, how, bounds=made.bounds) or made
     path, alpha = made.path, made.alpha
     whose = getattr(projector, "reader", None)
@@ -372,20 +378,27 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
         if block is None or block.isEmpty() or renderer.alphaBand() == alpha or feedback is not None and feedback.isCanceled():
             return block
         # Off the image transparent, whatever the renderer does with an alpha band.
+        read = smooth_read.read(reader, [], extent, width, height, feedback, alpha) if smooth else None
+        if read is not None:
+            return _cut(block, read.alpha.ravel() == 0, width, height)  # (from what the renderer read just now)
         mask = reader.block(alpha, extent, width, height, feedback)
         if mask is None or mask.isEmpty():
             return block
         kind = ALPHA_TYPES.get(Qgis.DataType(mask.dataType()).name)
         if kind is None:
             raise fast_draw.Unsupported()
-        off = np.frombuffer(bytes(mask.data()), dtype=kind, count=width * height) == 0
-        if not off.any():
-            return block
-        argb = np.frombuffer(bytes(block.data()), dtype=np.uint32, count=width * height).copy()
-        argb[off] = 0
-        return fast_draw._output(argb, width, height)
+        return _cut(block, np.frombuffer(bytes(mask.data()), dtype=kind, count=width * height) == 0, width, height)
     finally:
         _give(path, reader, whose)
+
+
+def _cut(block, off: np.ndarray, width: int, height: int):
+    """`block` (of colours) with the pixels `off` transparent."""
+    if not off.any():
+        return block
+    argb = np.frombuffer(bytes(block.data()), dtype=np.uint32, count=width * height).copy()
+    argb[off] = 0
+    return fast_draw._output(argb, width, height)
 
 
 def _around(provider, source_crs, crs):
@@ -404,18 +417,34 @@ def _box_in(box, crs, other):
     return out if out.isFinite() and not out.isEmpty() else None
 
 
-def interpolation(renderer, filters, made: Warp, extent, width: int, height: int) -> str:
+def mixes(renderer, provider) -> bool:
+    """
+    Whether 縮小・拡大をなめらかに mixes the image's pixels: where qgis_io/smooth_read.py would in its own CRS (MIKAGE's
+    速い描画 and 画像補正, not colour classes), without no-data values GDAL's warp does not know of.
+    """
+    if not smooth_read.on() or not smooth_read.usable(provider):
+        return False
+    bands = renderer.usesBands()
+    if any(provider.userNoDataValues(b) for b in bands):
+        return False
+    if isinstance(renderer, (fast_draw.FastMultiBand, fast_draw.FastGray)):
+        return renderer.COLOURS and fast_draw.drawable(renderer)
+    return renderer.type() == "satobsEnhance" and not renderer.settings.classes and not renderer.settings.no_data
+
+
+def interpolation(renderer, filters, made: Warp, extent, width: int, height: int, smooth: bool = False) -> str:
     """
     GDAL's resampling zoomed in: interpolated where MIKAGE's 拡大時の補間 would interpolate the image (the person's
     choice, from THRESHOLD map pixels an image pixel; QGIS's colourings drawn by MIKAGE and 画像補正, not colour
-    classes), nearest elsewhere and where the layer's own resampling interpolates (its style's 拡大時).
+    classes), and with `smooth` (縮小・拡大をなめらかに) below it too; nearest elsewhere and where the layer's own
+    resampling interpolates (its style's 拡大時).
     """
     how = INTERPOLATIONS.get(lagrange.method())
     if how is None:
         return "near"
     zoom = min(made.pixel[0] * width / extent.width(), made.pixel[1] * height / extent.height())
     if zoom < lagrange.THRESHOLD * (1 - 1e-9):
-        return "near"
+        return HOW if smooth else "near"
     if any(isinstance(f, QgsRasterResampleFilter) and f.zoomedInResampler() is not None for f in filters):
         return "near"
     if isinstance(renderer, (fast_draw.FastMultiBand, fast_draw.FastGray)):
@@ -437,8 +466,6 @@ class WarpProjector(QgsRasterProjector):
         self.source = source
         #: The image's pyramid levels (a drawing's copy: taken from the layer's as QGIS copied its pipe).
         self.levels: tuple = ()
-        #: What is drawn is turned smoothly afterwards (image_draw): on the map's pixels it is interpolated too.
-        self.mixed = False
         #: Which of several reading the image at once this is (image_draw), None otherwise.
         self.reader = None
 

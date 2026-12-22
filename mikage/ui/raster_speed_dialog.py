@@ -2,10 +2,11 @@
 「地図の描画の速さ」 (設定ダイアログの「地図の描画」の「詳しく…」, and the
 message bar's after QGIS's options were changed): what MIKAGE sets for
 drawing images faster (qgis_io/raster_speed.py), turning it off and on,
-MIKAGE の速い描画 (qgis_io/fast_draw.py) on and off, 拡大時の補間 (最近傍／
-Lagrange 4 点／6 点, qgis_io/lagrange.py), 縮小時のピラミッド (qgis_io/
-coarser_level.py, on and off with the speed settings), 周囲の先描き (qgis_io/
-surround.py) on and off, and what only a person can do (core/raster_speed.MANUAL).
+MIKAGE の速い描画 (qgis_io/fast_draw.py) on and off, 縮小・拡大をなめらかに
+(qgis_io/smooth_read.py) on and off, 拡大時の補間 (最近傍／Lagrange 4 点／
+6 点, qgis_io/lagrange.py), 縮小時のピラミッド (qgis_io/coarser_level.py, on
+and off with the speed settings), 周囲の先描き (qgis_io/surround.py) on and
+off, and what only a person can do (core/raster_speed.MANUAL).
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.raster_speed import MANUAL, RasterSpeedOptions
-from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed, surround
+from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed, smooth_read, surround
 from .fit import VerticalScroll, fit_text
 from .wheel_guard import guard_wheel
 
@@ -68,7 +69,7 @@ class RasterSpeedDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
-        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小表示のピラミッドは GDAL の選択に、"
+        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小・拡大した画像はこれまでの描き方に、"
                                "座標系の違う画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
@@ -97,6 +98,17 @@ class RasterSpeedDialog(QDialog):
         layout.addWidget(self.fast_note)
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
+        # 縮小・拡大をなめらかに (qgis_io/smooth_read.py): a map pixel is made of every image pixel it covers.
+        self.smooth = QCheckBox(tr("縮小・拡大した画像をなめらかに描画"))
+        self.smooth.setToolTip(tr(
+            "縮小して見るとき、画面の 1 画素を、そこに入る画像の画素すべてから計算する。外すと、画素を 1 つ選んで描く（これまでの描き方）"))
+        self.smooth_note = QLabel(tr(
+            "縮小したときの線の途切れ・ギザギザ・ざらつきがなくなる。等倍と、ピラミッドの段と同じ倍率（1/2・1/4…）は"
+            "同じ見た目のまま速くなる。no data や画像の外の画素は混ぜない。上の「画像の色付けを MIKAGE で高速描画」で描く画像と、"
+            "「画像補正」の画像が対象（クラス分けの色、疑似カラーなどはこれまでどおり）。標準でオン。このプロファイルだけの設定"))
+        self.smooth_note.setWordWrap(True)
+        layout.addWidget(self.smooth)
+        layout.addWidget(self.smooth_note)
         # 周囲の先描き (qgis_io/surround.py): a drag uncovers no blank.
         self.surround = QCheckBox(tr("地図の周囲を先に描き、パン中も画像と背景地図を表示"))
         self.surround.setToolTip(tr(
@@ -136,6 +148,7 @@ class RasterSpeedDialog(QDialog):
         self.refresh()
         self.use.toggled.connect(self._toggled)
         self.fast.toggled.connect(self._fast_toggled)
+        self.smooth.toggled.connect(self._smooth_toggled)
         self.surround.toggled.connect(self._surround_toggled)
         self.zoom.currentIndexChanged.connect(self._zoom_chosen)
 
@@ -159,6 +172,10 @@ class RasterSpeedDialog(QDialog):
         self.fast.setChecked(fast_draw.on())
         self.fast.blockSignals(False)
         self.fast_note.setText(self._fast_text())
+        self.smooth.blockSignals(True)
+        self.smooth.setChecked(smooth_read.on())
+        self.smooth.blockSignals(False)
+        self.smooth.setEnabled(smooth_read.ON)  # (off with the speed settings, or in the settings file)
         self.surround.blockSignals(True)
         self.surround.setChecked(surround.on())
         self.surround.blockSignals(False)
@@ -179,9 +196,9 @@ class RasterSpeedDialog(QDialog):
     def _zoom_text() -> str:
         return tr(
             "画像を {t} 倍以上に拡大したとき（画像の 1 画素が画面の {t} 画素以上）、画素の四角を Lagrange 補間でなめらかに描画。"
-            "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は最近傍（これまでどおり。倍率は設定ファイルの rasterSpeed.zoomInFrom）。"
+            "画素の中心は元の値のままで、位置はずれない。{t} 倍未満は上の「なめらかに描画」の描き方（外していれば最近傍）で、倍率は設定ファイルの rasterSpeed.zoomInFrom。"
             "4 点が標準、6 点は輪郭がよりくっきり（明暗の境に細い縁が少し出る）。"
-            "最近傍は画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}")
+            "最近傍は、どの倍率の拡大でも画素の四角のまま。このプロファイルだけの設定").format(t=f"{lagrange.THRESHOLD:g}")
 
     def _fast_text(self) -> str:
         text = tr(
@@ -228,6 +245,18 @@ class RasterSpeedDialog(QDialog):
             self.status.setText(tr("画像の色付けを QGIS の描画に変更"))
         self.fast_note.setText(self._fast_text())
 
+    def _smooth_toggled(self, on: bool) -> None:
+        smooth_read.set_personal(on)
+        if self._fast is not None:
+            self._fast.refresh()  # (floating-point images: MIKAGE's colours with it, QGIS's without)
+        for canvas in self._canvases():
+            try:
+                canvas.refreshAllLayers()
+            except (AttributeError, RuntimeError):
+                pass
+        self.refresh()
+        self.status.setText(tr("縮小・拡大した画像をなめらかに描画") if on else tr("縮小・拡大した画像を、画素を選んで描画（これまでの描き方）"))
+
     def _surround_toggled(self, on: bool) -> None:
         surround.set_personal(on)
         if self._around is not None:
@@ -257,6 +286,11 @@ class RasterSpeedDialog(QDialog):
     def set_surround(self, on: bool) -> str:
         """The 周囲の先描き checkbox as clicked (for scripts and tests); the status line after."""
         self.surround.setChecked(on)
+        return self.status.text()
+
+    def set_smooth(self, on: bool) -> str:
+        """The 縮小・拡大をなめらかに checkbox as clicked (for scripts and tests); the status line after."""
+        self.smooth.setChecked(on)
         return self.status.text()
 
     def set_fast(self, on: bool) -> str:

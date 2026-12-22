@@ -369,7 +369,7 @@ class Files:
 class Chain:
     """A copy of the layer's renderer, filters and projector (made in the main thread), for one reading at a time."""
 
-    def __init__(self, layer, context, smooth: bool = False):
+    def __init__(self, layer, context):
         source = layer.pipe()
         first = source.at(0)
         self.pieces = []
@@ -394,8 +394,6 @@ class Chain:
                 piece.setOn(stage == Qgis.RasterResamplingStage.ResampleFilter)
             elif isinstance(piece, QgsRasterProjector):
                 piece.setCrs(crs, target, context.transformContext())
-                if isinstance(piece, warp_draw.WarpProjector):
-                    piece.mixed = smooth
 
     def renderer(self):
         return self.pieces[0]
@@ -437,8 +435,10 @@ class ImageDrawing(QgsMapLayerRenderer):
         self.fill = context.testFlag(Qgis.RenderContextFlag.RenderPartialOutput) or layer.opacity() < 1
         # (One called off is waited for only where the parts are small.)
         files.ready(layer.dataProvider(), what.readers, what.readers if what.shown else MOST_FILES)
-        self.chains = [Chain(layer, context, what.smooth) for _ in range(what.readers)]
+        self.chains = [Chain(layer, context) for _ in range(what.readers)]
         self.stopped = QgsRasterBlockFeedback()
+        # (What is read for a part follows from the whole map: smooth_read.drawing_pixels.)
+        self.stopped.setRenderContext(context)
 
     # ---- asked by QGIS in the main thread ----
 

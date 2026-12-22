@@ -128,6 +128,23 @@ def test_gdal_warp_in_the_settings_file():
     assert RasterSpeedOptions.from_json({"enabled": True}).gdal_warp
 
 
+def test_smooth_in_the_settings_file():
+    """`rasterSpeed.smooth` (縮小・拡大をなめらかに, 2026-12-22): on by default, off with the rest."""
+    from mikage.core.config import parse_config
+    from mikage.core.raster_speed import RasterSpeedOptions, raster_speed_of
+
+    problems: list = []
+    assert raster_speed_of({}, problems).smoothly() and not raster_speed_of({"smooth": False}, problems).smoothly()
+    assert not raster_speed_of(False, problems).smoothly() and not raster_speed_of({"enabled": False}, problems).smoothly()
+    assert not problems
+    found: list = []
+    assert raster_speed_of({"smooth": "yes"}, found).smooth and found == ["rasterSpeed.smooth は true か false で指定"]
+    assert not parse_config({"rasterSpeed": {"smooth": False}})[0].raster_speed.smooth
+    options = RasterSpeedOptions(smooth=False)
+    assert RasterSpeedOptions.from_json(options.to_json()) == options
+    assert RasterSpeedOptions.from_json({"enabled": True}).smooth
+
+
 def test_surround_in_the_settings_file():
     """`rasterSpeed.surround` (周囲の先描き, 2026-12-22): on by default, off with the rest."""
     from mikage.core.config import parse_config

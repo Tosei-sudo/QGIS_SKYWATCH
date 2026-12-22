@@ -4817,6 +4817,7 @@
   "KEY='portalGroups'",
   "KEY='primaryTeam'",
   "KEY='rasterSpeed/fastDraw'",
+  "KEY='rasterSpeed/smooth'",
   "KEY='rasterSpeed/surround'",
   "KEY='rasterSpeed/zoomIn'",
   "KEY='roles'",
