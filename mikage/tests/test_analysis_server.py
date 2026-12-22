@@ -378,6 +378,24 @@ def test_background_map_roots_of_the_settings_and_the_built_in_list():
     assert not built_in.allows("https://cyberjapandata.gsi.go.jp/other/5/28/12.png")
 
 
+DEM = "https://gis.example.jp/arcgis/rest/services/DEM/ImageServer"
+
+
+@pytest.mark.parametrize("dem", [DEM, DEM + "/", {"url": DEM + "?f=json", "geoidHeight": 37}])
+def test_the_heights_of_the_3d_map_are_read_with_exportimage_and_tiles_only(dem):
+    """3D マップの標高: the settings' `dem` (クイック幾何補正's) through the background maps' door, and nothing else of that service."""
+    roots = base_map_roots({**BASE_CONFIG, "dem": dem})
+    assert roots.allows(DEM + "?f=json") and roots.allows(DEM + "/exportImage?bbox=0,0,1,1&format=bsq") and roots.allows(DEM + "/tile/3/2/7")
+    assert not roots.allows(DEM + "/query?where=1=1") and not roots.allows(DEM + "/delete") and not roots.allows(DEM + "/tile/../delete")
+    assert not roots.allows("https://gis.example.jp/arcgis/rest/services/DEM2/ImageServer")
+    assert roots.allows(VTS + "?f=json")
+
+
+@pytest.mark.parametrize("dem", [None, "/data/dem.tif", {"file": "/data/dem.tif"}, "https://gis.example.jp/arcgis/rest/services/DEM/MapServer", 3])
+def test_without_a_service_of_heights_nothing_more_is_read(dem):
+    assert base_map_roots({**BASE_CONFIG, "dem": dem}).exact == set()
+
+
 @pytest.mark.parametrize("url, ok", [
     ("https://tiles.example.jp/xyz/std/5/28/12.png", True),
     (VTS + "?f=json", True),

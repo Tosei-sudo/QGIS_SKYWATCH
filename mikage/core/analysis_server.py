@@ -17,7 +17,9 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   built-in list without it) through MIKAGE, and nothing else: the URL must be
   under one of those maps, or under a source, tile, sprite or glyph address
   that a style read here names. The browser needs no CORS of those servers,
-  and the map can be saved as a picture.
+  and the map can be saved as a picture. 3D マップ's heights (2026-12-22) go
+  the same way: the settings' `dem` image service, its information, its
+  exportImage and its cached tiles only.
 * 新着画像 (2026-12-12): `mikage/feed/…` the screen 「新着画像」's queries,
   cards, thumbnails, saved conditions and commands (core/feed.py: MIKAGE
   makes each catalog's query and opens; the page reads the catalogs itself,
@@ -47,7 +49,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   gives it, or through `mikage/esri` as before, and why
   (core/analysis_direct.py). MIKAGE then only gives tokens: the page's reads no
   longer pass through QGIS's process. The background maps too (`base: true`,
-  the settings' `baseMaps`): the page reads them directly and goes back to
+  the settings' `baseMaps`, and `dem`): the page reads them directly and goes back to
   `mikage/base` for a map whose server it cannot reach.
 * ダッシュボードの入力 (2026-12-19): `mikage/input/<part>/…` a dashboard's 入力
   parts (core/dash_inputs: 画像の評価, 判読済み・分担, 観測記録の確認, 引き継ぎメモ,
@@ -106,7 +108,7 @@ OWN_FIELDS = ("f", "token")
 #: The most a background map's answer may be (a style JSON, a sprite or a tile).
 MAX_BASE = 32 * 1024 * 1024
 #: What the page is told when it asks for anything but a background map of the settings.
-BASE_ONLY = "MIKAGE を通して読むのは、設定ファイルの baseMaps の背景地図（タイル・スタイル・VectorTileServer）だけ"
+BASE_ONLY = "MIKAGE を通して読むのは、設定ファイルの baseMaps の背景地図（タイル・スタイル・VectorTileServer）と dem の標高だけ"
 #: Addresses a style may name (keys of a style JSON, a TileJSON or a VectorTileServer's information).
 _STYLE_KEYS = {"url", "tiles", "sprite", "glyphs"}
 #: The most addresses learned from styles (a style names a few; many is not a style).
@@ -273,13 +275,22 @@ class BaseRoots:
     Where the page may read background maps through MIKAGE. `prefixes`: any
     URL starting with one (the fixed part of a tile template, a sprite's
     name); `bases`: the URL itself or below it after a `/` (a style JSON, a
-    VectorTileServer). Filled from the settings' `baseMaps` and from the
-    styles read through MIKAGE (their sources, tiles, sprite and glyphs).
+    VectorTileServer); `exact`: the URL itself only. Filled from the settings'
+    `baseMaps` and `dem`, and from the styles read through MIKAGE (their
+    sources, tiles, sprite and glyphs).
     """
 
     def __init__(self) -> None:
         self.prefixes: set[str] = set()
         self.bases: set[str] = set()
+        self.exact: set[str] = set()
+
+    def add_heights(self, url: str) -> None:
+        """An image service of heights (3D マップの標高): its information, its exportImage and its tiles, and nothing else of it."""
+        url = clean_url(_http(url) or "")
+        if url:
+            self.exact |= {url, url + "/exportImage"}
+            self.prefixes.add(url + "/tile/")
 
     def add(self, url: str, any_after: bool = False) -> None:
         url = _http(url)
@@ -303,12 +314,16 @@ class BaseRoots:
         if any(url.startswith(p) for p in self.prefixes):
             return True
         address = clean_url(url)
-        return any(address == b or address.startswith(b + "/") for b in self.bases)
+        return address in self.exact or any(address == b or address.startswith(b + "/") for b in self.bases)
 
 
 def base_map_roots(config: Any) -> BaseRoots:
-    """The settings' background maps (`baseMaps`, else the built-in list): their URLs and styles (relative ones are not read here)."""
+    """
+    The settings' background maps (`baseMaps`, else the built-in list): their URLs and styles (relative ones are not
+    read here); and the heights of 3D マップ (`dem`, クイック幾何補正's image service).
+    """
     from .basemaps import DEFAULT_BASE_MAPS, base_maps_of
+    from .geo_fix import dem_settings_of
 
     raw = config.get("baseMaps") if isinstance(config, dict) else None
     roots = BaseRoots()
@@ -316,6 +331,9 @@ def base_map_roots(config: Any) -> BaseRoots:
         for url in (b.url, b.style):
             if url:
                 roots.add(url)
+    dem = dem_settings_of(config.get("dem"), []) if isinstance(config, dict) else None
+    if dem is not None and dem.url:
+        roots.add_heights(dem.url)
     return roots
 
 
