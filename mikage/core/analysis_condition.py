@@ -7,10 +7,12 @@ src/sql/condition.ts.
 A tree is a tuple, its kind first: ("and" / "or", [trees]), ("not", tree),
 ("cmp", op, a, b), ("null", a, negated), ("in", a, [values], negated),
 ("between", a, low, high, negated), ("like", a, pattern, escape, negated),
-and of operands ("col", qualifier, name), ("head", col, text, shape) — the
-day of a date column, `substr(F, 1, 10)` or `date(F)` —, ("num", text),
-("numx", text), ("str", text), ("param", name), ("now", text) and, before
-`settle`, ("cat", [values]) and ("fn", text).
+and of operands ("col", qualifier, name), ("head", col, text, shape, size) —
+the start of a date column, `substr(F, 1, 7)`, `date(F)` or
+`strftime('%Y-%m', F)` —, ("coal", col, value) — `COALESCE(F, value)` —,
+("num", text), ("numx", text), ("str", text), ("param", name), ("now", text),
+("late", number, "value" / "list") — the answer of a subquery worked out
+first — and, before `settle`, ("cat", [values]) and ("fn", text).
 """
 from __future__ import annotations
 
@@ -47,6 +49,10 @@ _CONSTANT_FUNCTIONS = {"date", "datetime", "time", "strftime", "substr", "substr
                        "printf", "format"}
 
 
+#: The formats of strftime → how many characters of YYYY-MM-DD HH:MM:SS they keep.
+_FORMATS = {"%Y": 4, "%Y-%m": 7, "%Y-%m-%d": 10, "%Y-%m-%d %H": 13, "%Y-%m-%d %H:%M": 16, "%Y-%m-%d %H:%M:%S": 19}
+
+
 # ---- tokens ------------------------------------------------------------------------------------
 
 def tokens(sql: str) -> Optional[list[Token]]:
@@ -79,6 +85,10 @@ def opens(t: Token) -> bool:
 
 def closes(t: Token) -> bool:
     return t == ("punct", ")") or t == ("kw", "END")
+
+
+def selects(t: Token) -> bool:
+    return t in (("kw", "SELECT"), ("kw", "WITH"), ("kw", "VALUES"))
 
 
 def token_text(toks: Sequence[Token]) -> str:
@@ -131,12 +141,15 @@ class Parser:
     A condition of comparisons, IN, BETWEEN, LIKE, IS [NOT] NULL, AND, OR,
     NOT and parentheses, as a tree; ValueError for anything else. Its values
     may be joined (`'%' || :word || '%'`) or worked out from values
-    (`date('now', '-30 days')`), its date columns cut to the day.
+    (`date('now', '-30 days')`), its date columns cut to the day, the month….
+    sub(where the parenthesis opens in the tokens, whether for IN): a
+    subquery in the condition as a tree (("late", …) or a value).
     """
 
-    def __init__(self, toks: list[Token]):
+    def __init__(self, toks: list[Token], sub: Optional[Callable[[int, bool], tuple]] = None):
         self.tokens = toks
         self.i = 0
+        self._sub = sub
 
     def peek(self, offset: int = 0) -> Token:
         j = self.i + offset
@@ -179,8 +192,22 @@ class Parser:
             return ("not", self.not_())
         return self.predicate()
 
+    def query(self, many: bool) -> tuple:
+        """The subquery in parentheses that starts here."""
+        start, depth = self.i, 0
+        if self._sub is None:
+            raise ValueError("subquery")
+        while True:
+            t = self.peek()
+            if not t[0]:
+                raise ValueError("subquery")
+            depth += (t == ("punct", "(")) - (t == ("punct", ")"))
+            self.i += 1
+            if not depth:
+                return self._sub(start, many)
+
     def predicate(self) -> tuple:
-        if self.is_("punct", "("):
+        if self.is_("punct", "(") and not selects(self.peek(1)):
             self.i += 1
             tree = self.or_()
             self.take("punct", ")")
@@ -203,6 +230,8 @@ class Parser:
             self.i += 1
         if self.is_("kw", "IN"):
             self.i += 1
+            if self.is_("punct", "(") and selects(self.peek(1)):
+                return ("in", left, [self.query(True)], negated)
             self.take("punct", "(")
             items = [self.operand()]
             while self.is_("punct", ","):
@@ -239,7 +268,10 @@ class Parser:
         return ("cat", items)
 
     def call(self) -> tuple:
-        """The day of a date column (("head", …)), or a function of values only (("fn", text)); ValueError for others."""
+        """
+        The start of a date column (("head", …)), COALESCE(F, value) (("coal", …))
+        or a function of values only (("fn", text)); ValueError for others.
+        """
         start, depth = self.i, 0
         while True:
             t = self.peek()
@@ -256,10 +288,23 @@ class Parser:
             last, rest = (args[2] if len(args) > 2 else ("", ""), args[3:]) if dotted else (args[0], args[1:])
             whole = name == "date" and not rest
             head = name in ("substr", "substring") and rest[:3] == [("punct", ","), ("num", "1"), ("punct", ",")] and len(rest) == 4 \
-                and rest[3][0] == "num" and rest[3][1].isdigit() and int(rest[3][1]) >= 10
-            if (whole or head) and last[0] in ("word", "qid"):
+                and rest[3][0] == "num" and rest[3][1].isdigit() and int(rest[3][1]) >= 4
+            if last[0] in ("word", "qid"):
                 column = ("col", token_name(*args[0]) if dotted else None, token_name(*last))
-                return ("head", column, token_text(toks), f"{'date' if whole else 'substr'}({token_text(rest)})")
+                if whole or head:
+                    return ("head", column, token_text(toks), f"{'date' if whole else 'substr'}({token_text(rest)})", 10 if whole else int(rest[3][1]))
+                if name in ("coalesce", "ifnull") and rest[:1] == [("punct", ",")]:
+                    inner = Parser(rest[1:])
+                    value = inner.primary()
+                    if inner.i == len(rest) - 1 and value[0] in ("str", "num", "param"):
+                        return ("coal", column, value)
+        if name == "strftime" and args and args[0][0] == "str" and args[1:2] == [("punct", ",")]:
+            size, names = _FORMATS.get(args[0][1][1:-1]), args[2:]
+            if len(names) == 3 and names[1] == ("punct", "."):
+                names = [names[0], names[2]]
+            if size and len(names) in (1, 2) and len(args) == len(names) * 2 + 1 and all(k in ("word", "qid") for k, _ in names):
+                column = ("col", token_name(*names[0]) if len(names) == 2 else None, token_name(*names[-1]))
+                return ("head", column, token_text(toks), f"strftime({args[0][1]})", size)
         for i, (k, v) in enumerate(toks):
             called = k == "word" and toks[i + 1:i + 2] == [("punct", "(")] and v.lower() in _CONSTANT_FUNCTIONS
             if not (called or k in ("str", "num", "param") or (k, v) == ("op", "||") or (k == "punct" and v in "(),") or (k == "other" and v in "+-*/")):
@@ -268,6 +313,8 @@ class Parser:
 
     def primary(self) -> tuple:
         kind, value = self.peek()
+        if (kind, value) == ("punct", "(") and selects(self.peek(1)):
+            return self.query(False)
         if kind == "num":
             self.i += 1
             return _number(value)
@@ -311,8 +358,8 @@ def columns_of(tree: tuple) -> list[tuple]:
     kind = tree[0]
     if kind == "col":
         return [tree]
-    if kind in ("head", "key"):
-        return [tree[1]]
+    if kind in ("head", "key", "coal"):
+        return columns_of(tree[1])
     if kind in ("or", "and"):
         return [c for t in tree[1] for c in columns_of(t)]
     if kind == "not":
@@ -380,7 +427,86 @@ def sqlite_operand(o: tuple) -> Optional[str]:
         return ":" + o[1]
     if kind == "head":
         return o[2]
+    if kind == "coal":
+        a, b = sqlite_operand(o[1]), sqlite_operand(o[2])
+        return None if a is None or b is None else f"COALESCE({a}, {b})"
     return None
+
+
+def has(tree: Any, kind: str) -> bool:
+    """Whether the tree has a part of that kind."""
+    return isinstance(tree, (tuple, list)) and bool(tree) and (tree[0] == kind or any(has(x, kind) for x in tree if isinstance(x, (tuple, list))))
+
+
+def each(tree: tuple, f: Callable[[tuple, bool], Optional[tuple]], positive: bool = True) -> Optional[tuple]:
+    """The tree with each comparing part as f(part, not under a NOT) gives it; None when f gives None."""
+    if tree[0] in ("or", "and"):
+        items = [each(t, f, positive) for t in tree[1]]
+        return None if None in items else (tree[0], items)
+    if tree[0] == "not":
+        inner = each(tree[1], f, not positive)
+        return None if inner is None else ("not", inner)
+    return f(tree, positive)
+
+
+def operands(p: tuple) -> list[tuple]:
+    """What a comparing part compares: columns, values, functions."""
+    return {"in": lambda: [p[1], *p[2]], "cmp": lambda: [p[2], p[3]], "between": lambda: [p[1], p[2], p[3]],
+            "like": lambda: [p[1], p[2], *([p[3]] if p[3] else [])], "null": lambda: [p[1]]}.get(p[0], list)()
+
+
+def map_operands(p: tuple, f: Callable[[tuple], tuple]) -> tuple:
+    """A comparing part with other operands."""
+    kind = p[0]
+    if kind == "cmp":
+        return ("cmp", p[1], f(p[2]), f(p[3]))
+    if kind == "in":
+        return ("in", f(p[1]), [f(o) for o in p[2]], p[3])
+    if kind == "between":
+        return ("between", f(p[1]), f(p[2]), f(p[3]), p[4])
+    if kind == "like":
+        return ("like", f(p[1]), f(p[2]), f(p[3]) if p[3] else p[3], p[4])
+    return ("null", f(p[1]), p[2]) if kind == "null" else p
+
+
+def opened(tree: tuple, values: dict[str, Any], kind: Callable[[tuple], str]) -> Optional[tuple]:
+    """
+    The tree with the conditions on `COALESCE(F, value)` as conditions on F:
+    the rows where F is NULL stay when the value is let through; under a NOT
+    they go when it is not. COALESCE has no column type, so only next to
+    values of F's own kind; None when it cannot be written so.
+    """
+    def one(p: tuple, positive: bool) -> Optional[tuple]:
+        every = operands(p)
+        coal = [o for o in every if o[0] == "coal"]
+        if not coal:
+            return p
+        c = coal[0]
+        if len(coal) > 1 or c[1][0] != "col":
+            return None
+        k = kind(c[1])
+
+        def same(o: tuple) -> bool:
+            if o is c:
+                return True
+            if o[0] == "param":
+                v = values.get(o[1])
+                return isinstance(v, str) if k == "text" else isinstance(v, (int, float)) and not isinstance(v, bool)
+            return o[0] == ("str" if k == "text" else "num")
+
+        if not k or (p[0] != "null" and not all(same(o) for o in every)) or (p[0] == "like" and k != "text"):
+            return None
+        v = constant_of(map_operands(p, lambda o: c[2] if o is c else o), values)
+        if v is UNKNOWN:
+            return None
+        plain = map_operands(p, lambda o: c[1] if o is c else o)
+        gone, there = ("null", c[1], False), ("null", c[1], True)
+        if p[0] == "null":
+            # F is NULL: the value's answer; F is there: IS NULL is false, IS NOT NULL true
+            return plain if (v == 1) != p[2] else ("or" if p[2] else "and", [gone, there])
+        return ("or", [plain, gone]) if v == 1 else ("and", [plain, there]) if v == 0 and not positive else plain
+
+    return each(tree, one)
 
 
 # ---- values ------------------------------------------------------------------------------------
@@ -476,6 +602,8 @@ def null_rejected(tree: tuple, values: dict[str, Any]) -> bool:
     def operand(o: tuple) -> Optional[str]:
         if o[0] in ("col", "head"):
             return "NULL"
+        if o[0] == "late":
+            return "1" if o[2] == "value" else None  # NULL next to whatever the value is
         if o[0] == "param":
             if values.get(o[1]) is None:
                 return None

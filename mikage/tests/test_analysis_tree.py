@@ -18,6 +18,7 @@ from mikage.tests.test_analysis_plan import AI, D, I, S, T, OracleEsri, ai_and_c
 COLUMNS = {"ID": "INTEGER", "K": "INTEGER", "NAME": "TEXT", "CODE": "TEXT", "V": "REAL", "AT": "TEXT"}
 KNOWN = {f"r{i}": (f"R{i}", {c.lower(): t for c, t in {"OBJECTID": "INTEGER", **COLUMNS}.items()}) for i in range(3)}
 ALL = ", ".join(COLUMNS)
+IN_B = "IN ('b')"
 #: RIGHT and FULL JOIN: SQLite 3.39 and later.
 RIGHT = sqlite3.sqlite_version_info >= (3, 39)
 
@@ -48,7 +49,7 @@ def test_a_condition_outside_goes_to_the_table_inside():
                  "WHERE K = 1 AND D >= '2026-11-01' AND date(D) < '2026-12-01' AND N > 3") == {
         "R0 r0": ['"K" = 1', '"D" >= \'2026-11-01\'', "date(D) < '2026-12-01'"]}
     # The uses of a WITH, and of a table, each.
-    assert parts("WITH w AS (SELECT * FROM R0) SELECT * FROM w a, w b WHERE a.ID = 1 AND b.K = 2") == {"R0 r0": ['(a."ID" = 1) OR (b."K" = 2)']}
+    assert parts("WITH w AS (SELECT * FROM R0) SELECT * FROM w a, w b WHERE a.ID = 1 AND b.K = 2") == {"R0 r0": ['a."ID" = 1'], "R0 r0 2": ['b."K" = 2']}
     assert parts("SELECT * FROM R0 a, R0 b WHERE a.ID = 1 AND b.K = 2") == {"R0 a": ['a."ID" = 1'], "R0 b": ['b."K" = 2']}
 
 
@@ -77,16 +78,20 @@ def test_the_keys_of_in_and_exists():
     both = {("b", "K", "a", "ID"), ("a", "ID", "b", "K")}
     assert keys("SELECT * FROM R0 a WHERE a.ID IN (SELECT b.K FROM R1 b WHERE b.V > 1)") == both
     assert keys("SELECT * FROM R0 a WHERE EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.ID AND b.V > 1)") == both
-    # Records without one stay; an aggregate has a row anyway; a table used twice is not read for keys.
+    # Records without one stay; an aggregate has a row anyway; a table used twice is read for the keys of each use.
     assert keys("SELECT * FROM R0 a WHERE NOT EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.ID)") == {("a", "ID", "b", "K")}
     assert keys("SELECT * FROM R0 a WHERE EXISTS (SELECT COUNT(*) FROM R1 b WHERE b.K = a.ID)") == {("a", "ID", "b", "K")}
-    assert keys("SELECT * FROM R0 a WHERE a.ID IN (SELECT b.K FROM R0 b)") == set()
+    assert keys("SELECT * FROM R0 a WHERE a.ID IN (SELECT b.K FROM R0 b)") == both
+    # What is inside a NOT IN: its values and NULL; a join in parentheses.
+    [k] = plan_of("SELECT * FROM R0 a WHERE a.ID NOT IN (SELECT b.K FROM R1 b)", {}, KNOWN).keys
+    assert (k.source, k.target, k.target_column, k.nulls) == ("a", "b", "K", True)
+    assert keys("SELECT * FROM (R0 a JOIN R1 b ON b.K = a.ID) x WHERE x.V > 1") == both
     assert keys("WITH w AS (SELECT ID AS X FROM R0 WHERE V > 1) SELECT * FROM R1 b JOIN w ON w.X = b.K") == {
         ("r0", "ID", "b", "K"), ("b", "K", "r0", "ID")}
 
 
 def test_what_is_not_understood_wants_every_row_of_the_tables_it_names():
-    plan = plan_of("SELECT * FROM R0 a WHERE a.ID = 1 AND a.K IN (SELECT K FROM (R1 b JOIN R2 c ON b.ID = c.ID)) AND a.V IN R2", {}, KNOWN)
+    plan = plan_of("SELECT * FROM R0 a WHERE a.ID = 1 AND a.K IN (SELECT K FROM R1 b JOIN main.R2 c ON b.ID = c.ID) AND a.V IN R2", {}, KNOWN)
     assert plan.stray == {"R1", "R2"} and list(plan.parts) == ["a"]
     # A WITH not used, and a condition never true, want none.
     assert plan_of("WITH w AS (SELECT * FROM R0) SELECT * FROM R1", {}, KNOWN).dead == {"r0"}
@@ -112,8 +117,19 @@ def test_values_are_worked_out_first_and_the_day_of_a_date_is_sent():
         "AT >= TIMESTAMP '2026-10-31 00:00:00'", "AT < TIMESTAMP '2026-12-02 00:00:00'",
         "(AT >= TIMESTAMP '2026-11-04 00:00:00' AND AT < TIMESTAMP '2026-11-07 00:00:00')"]
     assert esri("AT >= date(:from, '-7 days')", {"from": "2026-11-10"}) == [("AT >= TIMESTAMP '2026-11-02 00:00:00'", "")]
-    # The month (more than a day wide), the start of a text.
-    assert esri("substr(AT, 1, 7) >= '2026-11'") == [] and esri("substr(MODEL, 1, 10) = 'abc'")[0][0] is None
+    # A year, a month and the hour of a date; days in an IN, a LIKE; the start of a text is not one of a date.
+    november = "(AT >= TIMESTAMP '2026-10-31 00:00:00' AND AT < TIMESTAMP '2026-12-02 00:00:00')"
+    assert esri("substr(AT, 1, 7) >= '2026-11'") == [("AT >= TIMESTAMP '2026-10-31 00:00:00'", "")]
+    assert esri("substr(AT, 1, 7) = '2026-11'") == esri("strftime('%Y-%m', AT) = '2026-11'") == esri("AT LIKE '2026-11%'") == [(november, "")]
+    assert esri("substr(AT, 1, 7) < '2026-11'") == [("AT < TIMESTAMP '2026-12-02 00:00:00'", "")]
+    assert esri("AT < '2026-11'") == [("AT < TIMESTAMP '2026-11-02 00:00:00'", "")]
+    assert esri("substr(AT, 1, 4) = '2026'") == [("(AT >= TIMESTAMP '2025-12-31 00:00:00' AND AT < TIMESTAMP '2027-01-02 00:00:00')", "")]
+    assert esri("date(AT) IN ('2026-11-05', '2026-11-20')")[0][0].count(" OR ") == 1 and esri("AT LIKE '%11'")[0][0] is None
+    assert esri("substr(AT, 1, 3) = '202'") == [] and esri("substr(MODEL, 1, 10) = 'abc'")[0][0] is None
+    # A value for NULL: the rows of NULL too, when the condition lets it through.
+    assert esri("COALESCE(MODEL, 'm1') = 'm1'") == [("(MODEL = 'm1' OR MODEL IS NULL)", "")]
+    assert esri("COALESCE(SCORE, 0) > 0.5") == [("SCORE > 0.5", "")]
+    assert esri("NOT IFNULL(SCORE, 0) > 0.5") == [("(NOT (SCORE > 0.5 AND SCORE IS NOT NULL))", "")]
 
 
 def test_the_columns_whose_values_the_sql_takes():
@@ -137,7 +153,10 @@ def test_a_with_reads_what_it_uses_only_and_the_plan_says_so():
     twice = "SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1'"
     text = text_of(twice + " AND b.MODEL = 'm2'")
     assert "1. TBL_AI_RESULT（AI）  SQL では a・b" in text and "((MODEL = 'm1') OR (MODEL = 'm2'))" in text
-    assert "すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある" in text_of(twice)
+    # The other use has the keys of the first one only: worth a reading of its own in a table of many rows, not of 5.
+    assert "すべての行を読む理由: SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）" in text_of(twice)
+    assert "すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある" in text_of(
+        "SELECT COUNT(*) FROM TBL_AI_RESULT a, TBL_AI_RESULT b WHERE a.MODEL = 'm1'")
     text = text_of("SELECT * FROM (SELECT * FROM TBL_AI_RESULT LIMIT 3) WHERE MODEL = 'm1'")
     assert "すべての行を読む理由: SQL の条件に、サーバーへ送れるものなし（理由は下に）" in text
     assert "PC だけで見る条件: \"MODEL\" = 'm1' … LIMIT のある WITH" in text
@@ -155,8 +174,8 @@ def _tables(rng, most=18):
         layer = fake.add_layer(url, FakeLayer({**fields, **({"EXTRA": S} if i == 2 else {})}, max_record_count=3))
         for _ in range(rng.randint(0, most)):
             layer.add({"ID": rng.choice([None, *range(8)]), "K": rng.choice([None, *range(8)]), "NAME": rng.choice([None, "a", "b", "c"]),
-                       "CODE": rng.choice([None, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%"]),
-                       "V": rng.choice([None, 0.5, 1.5, 2.5]), "AT": rng.choice([None, *days]),
+                       "CODE": rng.choice([None, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%", "2", "02"]),
+                       "V": rng.choice([None, 0.5, 1.5, 2, 2.5]), "AT": rng.choice([None, *days]),
                        **({"EXTRA": rng.choice([None, "e1", "e2"])} if i == 2 else {})})
     return fake, [Table(f"R{i}", f"R{i}", "esri", "", u) for i, u in enumerate(urls)]
 
@@ -262,6 +281,70 @@ TRICKY = [
     "SELECT NAME FROM (SELECT * FROM R0) UNION SELECT CODE FROM (SELECT * FROM R1 WHERE K > 2)",
     "SELECT COUNT(*) FROM (SELECT * FROM R0)",
     "SELECT * FROM (SELECT ID, NAME FROM R0 WHERE V IS NOT DISTINCT FROM 1.5) WHERE ID > 1",
+    # A condition moves along a join key only between columns of the same type (a number and a text, a LIKE of numbers differ).
+    "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.CODE WHERE a.K = 2",
+    "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.V WHERE b.V LIKE '2.0'",
+    "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.V WHERE a.K LIKE '2'",
+    "SELECT a.ID, b.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.K = 2",
+    "SELECT a.ID, b.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K WHERE a.K = 2 OR b.K IS NULL",
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K LEFT JOIN R2 c ON c.K = b.K AND c.K > 2",
+    # NOT IN: one NULL inside, and no row stays.
+    "SELECT * FROM R0 WHERE K NOT IN (SELECT K FROM R1 WHERE V > 2)",
+    "SELECT * FROM R0 WHERE K NOT IN (SELECT K FROM R1 WHERE V > 2) AND K IN (1, 3, 5)",
+    "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT ID FROM (SELECT ID, K FROM R1 WHERE V > 2) WHERE K > 1)",
+    "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT b.K FROM R1 a LEFT JOIN R2 b ON a.ID = b.ID WHERE a.V > 2)",
+    "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT b.K FROM R1 a LEFT JOIN R2 b ON a.ID = b.ID WHERE a.V > 2 AND a.K > 3)",
+    "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND NOT K IN (SELECT K FROM R1 WHERE V > 2 UNION SELECT ID FROM R2 WHERE V > 2)",
+    "SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K WHERE a.V > 1 AND b.K NOT IN (SELECT K FROM R2 WHERE V > 2)",
+    "SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.ID NOT IN (SELECT ID FROM R2 WHERE V > 2)",
+    "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND COALESCE(K NOT IN (SELECT K FROM R1 WHERE V > 2), 1)",
+    # NOT IN: a NULL compared goes when there is any row inside (which is not to be emptied by the values).
+    "SELECT * FROM R0 WHERE (K IS NULL OR K = 3) AND K NOT IN (SELECT ID FROM R1 WHERE ID > 3) OR ID = 1",
+    "SELECT * FROM R0 WHERE COALESCE(K, 3) = 3 AND K NOT IN (SELECT ID FROM R1 WHERE ID > 3)",
+    "SELECT * FROM R0 WHERE K NOT IN (SELECT ID FROM R1 WHERE ID > 6)",
+    "SELECT a.ID, b.K FROM R0 a LEFT JOIN (SELECT K FROM R1 WHERE K < 3) b ON a.K = b.K WHERE b.K NOT IN (SELECT ID FROM R2 WHERE ID > 3)",
+    "SELECT * FROM (SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.K < 3) WHERE K NOT IN (SELECT ID FROM R2 WHERE ID > 3)",
+    # Window functions of other partitions: only the columns of all of them.
+    "SELECT * FROM (SELECT ID, K, NAME, COUNT(*) OVER (PARTITION BY K) AS A, COUNT(*) OVER (PARTITION BY NAME) AS B FROM R0) WHERE K = 2",
+    ("SELECT * FROM (SELECT ID, K, NAME, COUNT(*) OVER (PARTITION BY K, NAME) AS A, COUNT(*) OVER (PARTITION BY NAME) AS B "
+     "FROM R0) WHERE NAME = 'a' AND K > 2"),
+    ("SELECT * FROM (SELECT ID, K, COUNT(*) OVER w AS A, SUM(ID) OVER (w ORDER BY ID) AS B FROM R0 WINDOW w AS (PARTITION "
+     "BY K)) WHERE K = 2"),
+    "SELECT * FROM (SELECT K, COUNT(*) FILTER (WHERE V > 1) OVER (PARTITION BY NAME) AS A FROM R0) WHERE K = 2",
+    "SELECT * FROM (SELECT K, COUNT(*) AS N, RANK() OVER (PARTITION BY K ORDER BY COUNT(*)) AS A FROM R0 GROUP BY K, NAME) WHERE K = 2",
+    "SELECT * FROM (SELECT K, COUNT(*) AS N, RANK() OVER (ORDER BY COUNT(*)) AS A FROM R0 GROUP BY K) WHERE K > 2",
+    "SELECT a.ID, x.A FROM R0 a JOIN (SELECT K, COUNT(*) OVER (PARTITION BY NAME) AS A FROM R1) x ON x.K = a.ID WHERE a.V > 2",
+    "SELECT ID, COUNT(*) OVER (PARTITION BY K) AS A FROM R0 WHERE K > 2 ORDER BY SUM(ID) OVER (PARTITION BY NAME)",
+    # Joins in parentheses, and what fills their rows with NULL.
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b LEFT JOIN R2 c ON b.K = c.K) ON a.K = b.K AND c.NAME IS NULL",
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b LEFT JOIN R2 c ON b.K = c.K AND c.V > 1) ON a.K = b.K WHERE c.V IS NULL",
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c ON b.K = c.K) ON a.K = b.K AND a.V > 1",
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c) ON a.K = b.K AND b.ID = c.ID",
+    "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c ON b.K = c.K AND 1 = 0) ON a.K = b.K",
+    "SELECT a.ID, b.ID, c.ID FROM (R1 b RIGHT JOIN R2 c ON b.K = c.K) JOIN R0 a ON a.K = c.ID WHERE b.ID IS NULL",
+    "SELECT a.ID, b.ID, c.ID FROM (R1 b LEFT JOIN R2 c ON b.K = c.K), R0 a WHERE a.K = b.ID AND (c.V > 1 OR c.ID IS NULL)",
+    # COALESCE, a month, a year.
+    "SELECT * FROM R0 WHERE NOT COALESCE(NAME, 'z') = 'a'",
+    "SELECT * FROM R0 WHERE NOT (COALESCE(K, 0) > 2 AND V > 1)",
+    "SELECT * FROM R0 WHERE COALESCE(K, '3') = '3'",
+    "SELECT * FROM R0 WHERE COALESCE(CODE, 2) < 3 OR COALESCE(CODE, 2) = '2'",
+    "SELECT * FROM R0 WHERE COALESCE(K, 3) IS NOT NULL AND COALESCE(NAME, 'a') IN ('a', 'b')",
+    "SELECT * FROM (SELECT ID, COALESCE(K, 3) AS K FROM R0) x JOIN R1 b ON b.K = x.K WHERE x.K = 3",
+    "SELECT * FROM (SELECT ID, substr(AT, 1, 7) AS M, substr(AT, 1, 4) AS Y FROM R0) WHERE M >= '2026-11' AND Y = '2026'",
+    # A column of values only is NULL on the right of a LEFT JOIN too.
+    "WITH p AS (SELECT 2 AS k, 'a' AS n) SELECT a.ID, p.n FROM R0 a LEFT JOIN p ON a.K = p.k WHERE p.n = 'a' OR p.n IS NULL",
+    "WITH p AS (SELECT 2 AS k, 'a' AS n) SELECT a.ID, p.n FROM R0 a LEFT JOIN p ON a.K = p.k WHERE COALESCE(p.k, a.ID) > 2",
+    "WITH p AS (SELECT 2 AS k WHERE 1 = 0) SELECT a.ID, (SELECT k FROM p) FROM R0 a WHERE COALESCE((SELECT k FROM p), 5) > a.K",
+    "SELECT a.ID, x.C FROM R0 a LEFT JOIN (SELECT ID, 3 AS C FROM R1 WHERE V > 1) x ON x.ID = a.K WHERE x.C IS NULL OR a.K > x.C",
+    # Subqueries answered first.
+    "SELECT * FROM R0 WHERE K = (SELECT CODE FROM R1 WHERE CODE LIKE '%2' ORDER BY CODE LIMIT 1) OR ID = 1",
+    "SELECT * FROM R0 WHERE CODE = (SELECT MAX(K) FROM R1 WHERE K < 3) OR ID = 1",
+    "SELECT * FROM R0 WHERE CODE IN (SELECT K FROM R1 GROUP BY K) OR ID = 1",
+    "SELECT * FROM R0 WHERE K NOT IN (SELECT MAX(K) FROM R1 WHERE V > 1 GROUP BY NAME)",
+    "SELECT * FROM R0 WHERE K > (SELECT MIN(K) FROM R0 WHERE V > 1) AND K < (SELECT MAX(K) FROM R0 WHERE V < 2)",
+    "SELECT * FROM R0 WHERE K >= (SELECT AVG(K) FROM R1 WHERE K IN (SELECT K FROM R2 WHERE V > 1))",
+    "SELECT * FROM R0 WHERE ID IN (SELECT K FROM R1 WHERE K = (SELECT MAX(K) FROM R0 WHERE V > 1) UNION SELECT K FROM R2 WHERE V > 1)",
+    "SELECT * FROM R0 WHERE K BETWEEN (SELECT MIN(K) FROM R1 WHERE V > 1) AND (SELECT MAX(K) FROM R2)",
 ]
 
 
@@ -271,6 +354,10 @@ class _Nested:
     def __init__(self, rng):
         self.rng = rng
         self.ctes = []
+        #: A WITH of values only.
+        self.fixed = rng.random() < 0.2
+        if self.fixed:
+            self.ctes.append(("p", f"p AS (SELECT {rng.randint(0, 7)} AS pk, '{rng.choice('ab')}' AS pn, '2026-11-0{rng.randint(1, 9)}' AS pd)"))
         for _ in range(rng.randint(0, 3)):
             text, name = self.select(1), f"w{len(self.ctes)}"
             how = rng.choice(["", "", "MATERIALIZED ", "NOT MATERIALIZED "]) if sqlite3.sqlite_version_info >= (3, 35) else ""
@@ -294,23 +381,51 @@ class _Nested:
             f"{x}.CODE LIKE '東%'", f"{x}.AT >= '2026-11-0{rng.randint(1, 9)}'", f"{x}.AT < '2026-11-0{rng.randint(1, 9)} 12:00'",
             f"date({x}.AT) = '2026-11-05'", f"substr({x}.AT, 1, 10) >= :day", f"NOT {x}.AT > '2026-11-06'", f"({x}.V > 1 OR {x}.NAME = 'a')",
             f"NOT ({x}.ID > 3 AND {x}.CODE LIKE 'a%')", f"({x}.ID = 1 OR ({x}.K = 2 AND {x}.NAME > 'a'))", f"{x}.ID + 1 > 3", f"{x}.ID <> :p",
-            f"{x}.CODE = :c", f"(:c = '' OR {x}.CODE = :c)", f"(:none = '' OR {x}.AT <= :none)", f"substr({x}.CODE, 1, 10) = 'ab'"])
+            f"{x}.CODE = :c", f"(:c = '' OR {x}.CODE = :c)", f"(:none = '' OR {x}.AT <= :none)", f"substr({x}.CODE, 1, 10) = 'ab'",
+            # The start of a date, dates in an IN and a LIKE, a value for NULL.
+            rng.choice([f"substr({x}.AT, 1, 7) = '2026-11'", f"substr({x}.AT, 1, 7) > '2026-10'", f"strftime('%Y-%m-%d', {x}.AT) >= :day",
+                        f"substr({x}.AT, 1, 4) < '2026'", f"strftime('%Y', {x}.AT) IN ('2025', '2026')"]),
+            rng.choice([f"{x}.AT < '2026-11'", f"{x}.AT >= '2026'", f"{x}.AT <= '2026-12'", f"{x}.AT BETWEEN '2026-10' AND '2026-11-04'",
+                        f"{x}.AT LIKE '2026-11-0{rng.randint(1, 9)}%'", f"{x}.AT LIKE '2026-1%'"]),
+            f"date({x}.AT) IN ('2026-11-02', :day)", f"COALESCE({x}.NAME, '{rng.choice('az')}') {rng.choice(['=', '<>', '>', '<='])} 'a'",
+            f"NOT COALESCE({x}.NAME, '{rng.choice('az')}') = 'a'",
+            f"IFNULL({x}.K, {rng.randint(0, 7)}) {rng.choice(['=', '>=', '<'])} {rng.randint(0, 7)}",
+            f"NOT (IFNULL({x}.K, 9) BETWEEN 2 AND 9 AND {x}.V > 1)", f"COALESCE({x}.K, 1) = '1'",
+            f"COALESCE({x}.NAME, 'b') {rng.choice(['IS NULL', 'IS NOT NULL', IN_B, 'NOT ' + IN_B])}"])
 
     def where(self, x, most=2):
-        out = [self.condition(x) if self.rng.random() > 0.15 else self.rng.choice([
+        out = [self.condition(x) if self.rng.random() > 0.25 else self.rng.choice([
             f"EXISTS (SELECT 1 FROM {self.source(0)} e WHERE e.K = {x}.K AND {self.condition('e')})",
             f"NOT EXISTS (SELECT * FROM {self.source(0)} e WHERE e.ID = {x}.ID AND e.V > 1)",
             f"EXISTS (SELECT COUNT(*) FROM {self.source(0)} e WHERE e.K = {x}.K)",
             f"{x}.K IN (SELECT K FROM {self.source(0)} e WHERE {self.condition('e')})",
             f"{x}.V >= (SELECT AVG(e.V) FROM {self.source(0)} e WHERE e.K = {x}.K AND e.ID > 1)",
             f"{x}.ID IN (SELECT MAX(ID) FROM {self.source(0)} GROUP BY K)",
-            f"(SELECT COUNT(*) FROM {self.source(0)} e WHERE e.CODE = {x}.CODE) > 1"]) for _ in range(self.rng.randint(0, most))]
+            f"(SELECT COUNT(*) FROM {self.source(0)} e WHERE e.CODE = {x}.CODE) > 1", *self.answered(x)]) for _ in range(self.rng.randint(0, most))]
         return " WHERE " + " AND ".join(out) if out else ""
+
+    def answered(self, x):
+        """Subqueries that can be answered first, NOT IN, a table inside and outside."""
+        rng, any_of = self.rng, self.rng.choice
+        inner = f"FROM {self.source(0)} e WHERE {self.condition('e')}"
+        return [
+            f"{x}.{any_of(['K', 'ID', 'CODE'])} NOT IN (SELECT {any_of(['K', 'ID', 'CODE'])} {inner if rng.random() < 0.6 else 'FROM ' + self.source(0)})",
+            f"{x}.K IN (SELECT K {inner} {any_of(['UNION', 'UNION ALL', 'EXCEPT', 'INTERSECT'])} SELECT {any_of(['ID', 'K'])} FROM {self.source(0)})",
+            f"{x}.ID IN (SELECT K FROM {self.source(0)} e ORDER BY {ALL} LIMIT {rng.randint(1, 4)})",
+            f"{x}.K IN (SELECT K {inner} GROUP BY K HAVING COUNT(*) > 1)", f"{x}.K = (SELECT K {inner} ORDER BY {ALL} LIMIT 1)",
+            f"{x}.K {any_of(['=', '>=', '<'])} (SELECT MAX(K) {inner})", f"{x}.K = (SELECT K {inner})",
+            f"{x}.AT {any_of(['>=', '<', '='])} (SELECT {any_of(['MAX(AT)', 'MIN(AT)', 'substr(MIN(AT), 1, 10)'])} {inner})",
+            f"({x}.K IN (SELECT K {inner}) OR {self.condition(x)})", f"NOT {x}.K IN (SELECT ID {inner})",
+            f"{x}.NAME = (SELECT NAME FROM {self.source(0)} e WHERE e.K = {x}.K AND e.ID > 3)",
+            f"{x}.K IN (SELECT a.K FROM {self.source(0)} a JOIN {self.source(0)} b ON a.K = b.ID WHERE {self.condition('b')})",
+            *([f"{x}.K >= (SELECT pk FROM p)", f"{x}.AT >= (SELECT pd FROM p)", f"{x}.NAME = (SELECT pn FROM p)", f"{x}.K IN (SELECT pk FROM p)"]
+              if self.fixed else [])]
 
     def source(self, depth):
         if depth > 0 and self.rng.random() < 0.6:
-            return f"({self.select(depth - 1)})"
-        return self.rng.choice(["R0", "R1", "R2"] + [n for n, _x in self.ctes] * 2)
+            return f"(({self.select(depth - 1)}))" if self.rng.random() < 0.1 else f"({self.select(depth - 1)})"
+        name = self.rng.choice(["R0", "R1", "R2"] + [n for n, _x in self.ctes if n != "p"] * 2)
+        return f"(SELECT * FROM ({name}))" if self.rng.random() < 0.05 else name
 
     def join(self, depth):
         kinds = ["JOIN", "JOIN", "LEFT JOIN", "LEFT JOIN", ","] + (["RIGHT JOIN"] if RIGHT else [])
@@ -319,13 +434,31 @@ class _Nested:
         if self.rng.random() < 0.3:
             on += f" AND {self.condition(self.rng.choice('ab'))}"
         where = self.where(self.rng.choice("ab"))
+        if self.fixed and self.rng.random() < 0.3:
+            values = self.rng.choice([", p", " CROSS JOIN p", " JOIN p ON b.K = p.pk", " LEFT JOIN p ON a.K = p.pk"])
+            more = self.rng.choice(["a.K >= p.pk", "b.AT >= p.pd", "(p.pn = a.NAME OR p.pn IS NULL)"])
+            return f"{self.source(depth)} a JOIN {self.source(depth)} b ON {on}{values}{where}{' AND' if where else ' WHERE'} {more}"
+        if self.rng.random() < 0.2:
+            return self.bracketed(depth, on)
         if kind == ",":
             return f"{self.source(depth)} a, {self.source(depth)} b WHERE {on}{where.replace(' WHERE ', ' AND ', 1)}"
         return f"{self.source(depth)} a {kind} {self.source(depth)} b ON {on}{where}"
 
+    def bracketed(self, depth, on):
+        """A join in parentheses (b and c)."""
+        rng = self.rng
+        inner = (f"({self.source(0)} b {rng.choice(['JOIN', 'LEFT JOIN', 'JOIN'] + (['RIGHT JOIN'] if RIGHT else []))} {self.source(0)} c "
+                 f"ON b.{rng.choice(['ID', 'K'])} = c.{rng.choice(['ID', 'K'])}"
+                 + (f" AND {self.condition(rng.choice('bc'))}" if rng.random() < 0.3 else "") + ")")
+        more = self.where(rng.choice("abc"))
+        if rng.random() < 0.2:
+            return f"{inner}, {self.source(depth)} a WHERE {on}{more.replace(' WHERE ', ' AND ', 1)}"
+        extra = f" AND {self.condition(rng.choice('abc'))}" if rng.random() < 0.4 else ""
+        return f"{self.source(depth)} a {rng.choice(['JOIN', 'LEFT JOIN', 'LEFT JOIN'])} {inner} ON {on}{extra}{more}"
+
     def one(self, depth):
         rng = self.rng
-        kind = rng.randint(0, 9)
+        kind = rng.randint(0, 11)
         if kind == 0:
             return f"SELECT a.ID, b.K, a.NAME, b.CODE, a.V, b.AT FROM {self.join(depth)}"
         rows = f"FROM {self.source(depth)} a{self.where('a')}"
@@ -335,7 +468,11 @@ class _Nested:
             f"SELECT ID, K, NAME, MAX(CODE) AS CODE, SUM(V) AS V, substr(AT, 1, 10) AS AT {rows} GROUP BY ID, 2, NAME, substr(AT, 1, 10)",
             f"SELECT ID, K, NAME, MAX(CODE) AS CODE, SUM(V) AS V, MIN(AT) AS AT {rows} GROUP BY ID, 2, NAME",
             f"SELECT MAX(ID) AS ID, COUNT(*) AS K, 'a' AS NAME, MIN(CODE) AS CODE, 1.5 AS V, MAX(AT) AS AT {rows}",
-            f"SELECT ID, K, NAME, CODE, ROW_NUMBER() OVER (PARTITION BY K ORDER BY {ALL}) AS V, AT {rows}",
+            f"SELECT ID, K, NAME, CODE, ROW_NUMBER() OVER (PARTITION BY {rng.choice(['K', 'K', 'NAME, K', 'ID', 'a.K, substr(AT, 1, 10)', 'COALESCE(K, 3)'])} "
+            f"ORDER BY {ALL}) AS V, AT {rows}",
+            f"SELECT ID, K, NAME, CODE, {rng.choice(['COUNT(*) OVER w', 'COUNT(*) OVER (w ORDER BY ID)', 'COUNT(*) OVER w + COUNT(*) OVER (PARTITION BY K)'])}"
+            f" AS V, AT {rows} WINDOW w AS (PARTITION BY {rng.choice(['K', 'K, ID', 'NAME'])})",
+            f"SELECT ID, COALESCE(K, {rng.randint(0, 7)}) AS K, COALESCE(NAME, 'a') AS NAME, CODE, V, substr(AT, 1, {rng.choice([4, 7, 10, 13])}) AS AT {rows}",
             f"SELECT ID, 2 AS K, '{rng.choice('ab')}' AS NAME, CODE, NULL AS V, AT {rows}", f"SELECT ID, NAME AS K, K AS NAME, CODE, V, AT {rows}",
         ][kind - 1]
 
@@ -383,7 +520,9 @@ def test_nor_in_the_shapes_where_fewer_rows_would_change_the_answer(monkeypatch)
         if not RIGHT and ("RIGHT JOIN" in sql or "FULL JOIN" in sql):
             continue
         rows = 0
-        for n in range(8):
+        for n in range(40):
+            if n >= 8 and rows:
+                break
             fake, tables = _tables(rng)
             values = {"p": "3"} if ":p" in sql else {}
             plain = run(fake, tables, sql, values, plan=False)

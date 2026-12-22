@@ -111,7 +111,7 @@ def test_the_parts_of_the_where_and_the_on_go_to_their_table():
     assert parts("SELECT * FROM TBL_AI_RESULT, TBL_IMAGE_CATALOG WHERE TBL_AI_RESULT.IMAGE_ID = TBL_IMAGE_CATALOG.IMG_ID "
                  "AND TBL_AI_RESULT.MODEL = 'm'") == {"tbl_ai_result": ['TBL_AI_RESULT."MODEL" = \'m\'']}
     # What is not understood: no plan (the columns are still left out).
-    for sql in ["SELECT * FROM (TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON 1)", "SELECT * FROM main.TBL_AI_RESULT",
+    for sql in ["SELECT * FROM (TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON", "SELECT * FROM main.TBL_AI_RESULT",
                 "SELECT * FROM TBL_AI_RESULT WHERE SCORE > 1 AND window = 2", "SELECT * FROM NOPE", "SELECT 'x", "SELECT 1",
                 "SELECT * FROM TBL_AI_RESULT; SELECT 2"]:
         assert plan_of(sql, {}, TABLES) is None, sql

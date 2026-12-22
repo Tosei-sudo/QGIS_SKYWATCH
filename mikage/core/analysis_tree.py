@@ -13,24 +13,31 @@ rows may be there or not without changing the answer of the SQL:
 - a condition of an outer SELECT on a column of an inner one that is a
   table's column as it is (or its day, or a value): the same as written in
   the inner WHERE. Of an inner SELECT that groups, its GROUP BY columns
-  only; never through a LIMIT, a window function or WITH RECURSIVE (fewer
-  rows there would change the rest);
-- UNION and the like: each SELECT of it. A WITH used more than once: the
-  conditions of each use, joined by OR.
+  only; of one with window functions, the columns of every PARTITION BY
+  (whole partitions go, the others keep their values); never through a LIMIT
+  or WITH RECURSIVE (fewer rows there would change the rest);
+- UNION and the like: each SELECT of it. A WITH used more than once is read
+  as a subquery of its own at each place;
+- a column whose value is one of another's (a join key) gets the conditions
+  on that one too (`_Flow._infer`);
+- a subquery that uses no column from outside can be answered as soon as its
+  tables are read (`Ask`: core/analysis_plan.py takes the answer for keys
+  and for values compared with).
 
 A SELECT not understood wants every row of the tables (and WITHs) it names
 (`Plan.stray`). The page of 統合データ分析 has the same in src/sql/tree.ts.
+(tsudo, 2026-12-23: 「副問合せがネストされてるとき立案が微妙かも」)
 """
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterator, Optional, Union
 
 from .analysis import fold
 from .analysis_condition import (
-    Parser, Token, closes, columns_of, constant_of, flat, null_rejected, opens, settle, split_and, sqlite_operand, token_name, token_text,
-    tokens, tree_sql,
+    Parser, Token, closes, columns_of, constant_of, each, flat, has, null_rejected, opened, opens, operands, selects, settle, split_and,
+    sqlite_operand, token_name, token_text, tokens, tree_sql,
 )
 
 # Why a condition stays on the PC (「読み込み計画」).
@@ -43,10 +50,9 @@ WHY_JOIN = "RIGHT JOIN・FULL JOIN のある SELECT（行を減らすと結合�
 WHY_OUTER = "外側の SELECT の列と比べる"
 WHY_CALC = "WITH・副問い合わせで計算した列（中の WHERE に書くと送れる）"
 WHY_GROUP = "まとめた後（GROUP BY・集計関数）の値の条件（まとめる列の条件なら送れる）"
-WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）"
+WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送れる）"
 WHY_LIMIT = "LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）"
 WHY_RECURSIVE = "WITH RECURSIVE の外の条件（中の WHERE に書くと送れる）"
-WHY_USES = "WITH を 2 回以上使い、条件のない使い方がある"
 WHY_UNREAD = "読み解けない書き方の中"
 
 #: The tables: folded name → (name, its columns). Those folded, in the table's order, with their SQLite types; a set of
@@ -61,15 +67,36 @@ class Part:
     #: The part as the SQL has it (for messages).
     text: str
     tree: tuple = field(repr=False, default=())
+    #: Known from a join key's other side (nothing is said when it cannot be sent).
+    derived: bool = False
 
 
 @dataclass
 class Key:
-    """A join key the rows of `target` can be read for: the values of `source`'s column (read before)."""
+    """
+    A join key the rows of `target` can be read for: the values of `source`'s
+    column (read before; "" for none), or the answer of a subquery (`ask`, a
+    number of Plan.asks: fewer, once its tables are read).
+    """
     source: str
     source_column: str
     target: str
     target_column: str
+    ask: Optional[int] = None
+    #: The rows of the values and those of NULL, when no value is NULL (inside a NOT IN (SELECT …)).
+    nulls: bool = False
+
+
+@dataclass
+class Ask:
+    """A subquery that uses no column from outside: its answer can be had once the tables of `uses` are read."""
+    #: A SQL that gives the values as its first column.
+    sql: str
+    #: 「副問い合わせ SELECT …」 or 「WITH の 名前」 (for messages).
+    text: str
+    uses: list[str]
+    #: The type its values are compared by ("text", "number", or "none": worked out, so the other side's).
+    kind: str
 
 
 @dataclass
@@ -77,10 +104,10 @@ class Plan:
     """What each use of a table wants. A use is named by its alias (folded; 「alias 2」 for a second one of the same alias)."""
     #: Use → table name.
     tables: dict[str, str] = field(default_factory=dict)
-    #: The uses whose table the SQL uses once (the table can be read for its join keys).
-    own: set[str] = field(default_factory=set)
     parts: dict[str, list[Part]] = field(default_factory=dict)
     keys: list[Key] = field(default_factory=list)
+    #: The subqueries answered first (("late", number, "value" / "list") in a tree, Key.ask).
+    asks: list[Ask] = field(default_factory=list)
     #: Use ("" for none) → the conditions not sent and why.
     kept: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     #: The aliases as the SQL writes them.
@@ -95,38 +122,53 @@ class Plan:
 
 @dataclass
 class _Cond:
-    """One condition; its columns ("col", qualifier, name, source)."""
+    """One condition; its columns ("col", qualifier, name, source). `derived`: from a join key's other side."""
     tree: tuple
     text: str
     seq: int
+    derived: bool = False
+
+
+@dataclass(eq=False)
+class _From:
+    """The other side of a join key: a column of `source`, or column `index` of the subquery `query` of an expression."""
+    source: Optional["_Source"] = None
+    column: str = ""
+    query: Optional["_Query"] = None
+    index: int = 0
+    nulls: bool = False
+
+
+class _Left:
+    """One LEFT JOIN (its right side is one table, or a join in parentheses)."""
 
 
 @dataclass(eq=False)
 class _Source:
     """One of a FROM: a table, a subquery or a WITH (none of them: something not known)."""
-    #: "from" (the first), "inner", "cross" (a comma or CROSS JOIN) or "left".
-    join: str
     core: "_Core"
+    #: The LEFT JOINs it is on the right of, the outer first.
+    lefts: list[_Left]
     alias: str = ""
-    on: list[Token] = field(default_factory=list)
     using: bool = False
     table: Optional[str] = None
     query: Optional["_Query"] = None
-    cte: Optional["_Cte"] = None
+    #: A WITH no longer read (used at too many places).
+    lost: bool = False
     conds: list[_Cond] = field(default_factory=list)
     dead: bool = False
-
-    @property
-    def inner(self) -> Optional["_Query"]:
-        return self.query or (self.cte.query if self.cte else None)
+    #: The conditions known from join keys (none is added twice).
+    known: Optional[set[str]] = None
 
 
 @dataclass
 class _Out:
-    """A column of a result; `node` a column of the FROM, its day or a value (None: worked out)."""
+    """A column of a result; `node` a column of the FROM, its day, its COALESCE or a value (None: worked out)."""
     name: str
     node: Optional[tuple]
     item: list[Token]
+    #: The name given to it ("" for none).
+    title: str = ""
 
 
 _UNSET: Any = object()
@@ -140,40 +182,64 @@ class _Core:
     span: tuple[int, int]
     items: list[list[Token]] = field(default_factory=list)
     sources: list[_Source] = field(default_factory=list)
+    #: The ONs, each with the LEFT JOIN whose right rows it chooses (an inner join: the one it is on the right of).
+    ons: list[tuple[list[Token], Optional[_Left]]] = field(default_factory=list)
     where: list[Token] = field(default_factory=list)
     group: list[list[Token]] = field(default_factory=list)
+    having: list[Token] = field(default_factory=list)
     #: GROUP BY, HAVING or an aggregate.
     grouped: bool = False
     windowed: bool = False
+    #: The names of its WINDOW (folded) → what is in their parentheses.
+    named: dict[str, list[Token]] = field(default_factory=dict)
     #: A RIGHT or FULL JOIN (its conditions stay).
     blocked: bool = False
     #: Not understood.
     opaque: bool = False
     #: The subqueries of its expressions, by the place of their "(".
     subs: dict[int, "_Query"] = field(default_factory=dict)
+    #: Where the subqueries of its FROM are.
+    froms: list[tuple[int, int]] = field(default_factory=list)
     outs: Any = _UNSET
 
 
 @dataclass(eq=False)
 class _Query:
-    cores: list[_Core]
-    limited: bool
+    span: tuple[int, int]
+    scope: Optional["_Scope"]
+    cores: list[_Core] = field(default_factory=list)
+    limited: bool = False
     #: The column names a WITH gives it.
     columns: Optional[list[str]] = None
     recursive: bool = False
-    #: Of each use, what comes from outside: its conditions and whether it wants no row.
-    refs: list[tuple[list[_Cond], bool]] = field(default_factory=list)
-    #: Named where the SQL is not understood too.
+    #: The conditions from outside (None: not yet, or used nowhere).
+    given: Optional[list[_Cond]] = None
+    #: No row is wanted.
+    dead: bool = False
+    #: Named where the SQL is not understood.
     stray: bool = False
     #: The keys of a subquery of an expression (values of the tables outside).
     semi: list[_Cond] = field(default_factory=list)
     names: Any = _UNSET
+    cte: Optional["_Cte"] = None
+    #: A join in parentheses with a name (read with SELECT * FROM before it).
+    joined: bool = False
+    asks: dict[int, int] = field(default_factory=dict)
 
 
 @dataclass(eq=False)
 class _Cte:
+    """One of a WITH, read at each place that uses it."""
     name: str
-    query: Optional[_Query] = None
+    scope: "_Scope"
+    parent: Optional[_Core]
+    columns: Optional[list[str]] = None
+    span: tuple[int, int] = (0, 0)
+    #: The one being read (it is a WITH RECURSIVE when it uses itself).
+    open: Optional[_Query] = None
+    used: bool = False
+    #: Read as one used from where the SQL is not understood ("stray"), or used nowhere ("unused").
+    extra: str = ""
 
 
 @dataclass
@@ -188,6 +254,8 @@ class _Unreadable(Exception):
 
 _CLAUSES = ["SELECT", "FROM", "WHERE", "GROUP", "HAVING", "WINDOW", "ORDER", "LIMIT"]
 _SETS = {"UNION", "INTERSECT", "EXCEPT"}
+#: At how many places WITHs are read (the tables of the rest are read whole).
+_MOST = 100
 _JOIN_WORDS = {"JOIN", "INNER", "LEFT", "CROSS", "NATURAL", "RIGHT", "FULL", "OUTER"}
 #: Functions of many rows (with fewer rows first, the rows left would have other values).
 _AGGREGATES = {"count", "sum", "total", "avg", "min", "max", "group_concat", "string_agg", "json_group_array", "json_group_object",
@@ -202,16 +270,12 @@ def _named(t: Token) -> bool:
     return t[0] in ("word", "qid")
 
 
-def _selects(t: Token) -> bool:
-    return t in (("kw", "SELECT"), ("kw", "WITH"), ("kw", "VALUES"))
-
-
 def _at(toks: list[Token], i: int) -> Token:
     return toks[i] if 0 <= i < len(toks) else _NONE
 
 
-def _word(t: Token, word: str) -> bool:
-    return t[0] == "word" and t[1].upper() == word
+def _word(t: Token, *words: str) -> bool:
+    return t[0] == "word" and t[1].upper() in words
 
 
 def _closing(toks: list[Token], at: int, end: Optional[int] = None) -> int:
@@ -224,9 +288,17 @@ def _closing(toks: list[Token], at: int, end: Optional[int] = None) -> int:
     return -1
 
 
+def _over(toks: list[Token], at: int) -> bool:
+    """Whether the function whose "(" is at `at` is a window function (… OVER, a FILTER (…) between them too)."""
+    i = _closing(toks, at) + 1
+    if _word(_at(toks, i), "FILTER") and _at(toks, i + 1) == _OPEN:
+        i = _closing(toks, i + 1) + 1
+    return _word(_at(toks, i), "OVER")
+
+
 def _unwrap(toks: list[Token]) -> list[Token]:
     """The tokens without the parentheses around them all."""
-    while len(toks) > 2 and toks[0] == _OPEN and not _selects(toks[1]) and _closing(toks, 0) == len(toks) - 1:
+    while len(toks) > 2 and toks[0] == _OPEN and not selects(toks[1]) and _closing(toks, 0) == len(toks) - 1:
         toks = toks[1:-1]
     return toks
 
@@ -258,17 +330,69 @@ class _Reader:
     def __init__(self, toks: list[Token], known: Known):
         self.toks = toks
         self.known = known
-        #: The uses, in the order written.
+        #: The uses, in the order read.
         self.sources: list[_Source] = []
         self.ctes: list[_Cte] = []
         #: The names (folded) of where the SQL is not understood.
         self.loose: set[str] = set()
+        #: The WITHs used from there (every row is wanted).
+        self.strays: list[_Query] = []
+        self._copies = 0
+        #: Where each token is (a piece of the SQL has the SQL's own token objects).
+        self._places = {id(t): i for i, t in enumerate(toks)}
 
-    def query(self, i: int, end: int, up: Optional[_Scope], parent: Optional[_Core]) -> _Query:
-        toks, scope = self.toks, up
+    def place(self, t: Token) -> int:
+        return self._places.get(id(t), -1)
+
+    def all(self, end: int) -> _Query:
+        """The whole SQL."""
+        root = self.query(0, end, None, None)
+        again = True
+        while again:
+            again = False
+            for cte in list(self.ctes):
+                extra = "stray" if cte.name in self.loose else "" if cte.used else "unused"
+                if not extra or cte.extra in ("stray", extra):
+                    continue
+                cte.extra, again = extra, True
+                try:
+                    q = self._copy(cte)
+                except _Unreadable:
+                    self._lose(*cte.span)
+                    continue
+                q.stray = extra == "stray"
+                if q.stray:
+                    self.strays.append(q)
+        return root
+
+    def _lose(self, start: int, end: int) -> None:
+        self.loose |= {fold(token_name(*t)) for t in self.toks[start:end] if _named(t)}
+
+    def _copy(self, cte: _Cte) -> _Query:
+        q = cte.open = _Query(cte.span, cte.scope)
+        try:
+            read = self.query(*cte.span, cte.scope, cte.parent)
+        finally:
+            cte.open = None
+        q.cores, q.limited, q.columns, q.cte = read.cores, read.limited, cte.columns, cte
+        return q
+
+    def _use(self, cte: _Cte) -> Optional[_Query]:
+        """What is in a WITH, for one place that uses it (the same one inside itself; None when there are too many)."""
+        cte.used = True
+        if cte.open:
+            return cte.open
+        self._copies += 1
+        if self._copies > _MOST:
+            self.loose.add(cte.name)
+            return None
+        return self._copy(cte)
+
+    def query(self, start: int, end: int, up: Optional[_Scope], parent: Optional[_Core]) -> _Query:
+        toks, scope, i = self.toks, up, start
         if _at(toks, i) == ("kw", "WITH"):
             i, scope = self._with(i + 1, end, up, parent)
-        cores, depth, start = [], 0, i
+        q, depth, first = _Query((start, end), up), 0, i
         for j in range(i, end + 1):
             if j < end:
                 depth += opens(toks[j]) - closes(toks[j])
@@ -278,32 +402,30 @@ class _Reader:
                     continue
             elif depth:
                 raise _Unreadable
-            cores.append(self.core(start, j, scope, parent))
-            start = j + 2 if _at(toks, j + 1) == ("kw", "ALL") else j + 1
-        limited, depth = False, 0
+            q.cores.append(self.core(first, j, scope, parent))
+            first = j + 2 if _at(toks, j + 1) == ("kw", "ALL") else j + 1
+        depth = 0
         for j in range(i, end):
             depth += opens(toks[j]) - closes(toks[j])
-            limited = limited or (not depth and toks[j] == ("kw", "LIMIT"))
-        return _Query(cores, limited)
+            q.limited = q.limited or (not depth and toks[j] == ("kw", "LIMIT"))
+        return q
 
     def _with(self, i: int, end: int, up: Optional[_Scope], parent: Optional[_Core]) -> tuple[int, _Scope]:
         toks = self.toks
         if _word(_at(toks, i), "RECURSIVE") and _at(toks, i + 1) not in (("kw", "AS"), _OPEN):
             i += 1
         scope = _Scope({}, up)
-        bodies: list[tuple[_Cte, Optional[list[str]], int, int]] = []
         while True:
             if i >= end or not _named(toks[i]):
                 raise _Unreadable
-            cte = _Cte(fold(token_name(*toks[i])))
+            cte = _Cte(fold(token_name(*toks[i])), scope, parent)
             i += 1
-            columns = None
             if _at(toks, i) == _OPEN:
                 close = _closing(toks, i, end)
                 names = _commas(toks[i + 1:close])
                 if close < 0 or any(len(x) != 1 or not _named(x[0]) for x in names):
                     raise _Unreadable
-                columns = [token_name(*x[0]) for x in names]
+                cte.columns = [token_name(*x[0]) for x in names]
                 i = close + 1
             if _at(toks, i) != ("kw", "AS"):
                 raise _Unreadable
@@ -316,16 +438,12 @@ class _Reader:
             if close < 0 or cte.name in scope.ctes:
                 raise _Unreadable
             scope.ctes[cte.name] = cte
-            bodies.append((cte, columns, i + 1, close))
+            cte.span = (i + 1, close)
+            self.ctes.append(cte)
             i = close + 1
             if _at(toks, i) != ("punct", ","):
-                break
+                return i, scope
             i += 1
-        for cte, columns, a, b in bodies:
-            cte.query = self.query(a, b, scope, parent)
-            cte.query.columns = columns
-            self.ctes.append(cte)
-        return i, scope
 
     def core(self, start: int, end: int, scope: Optional[_Scope], parent: Optional[_Core]) -> _Core:
         """One SELECT; one not understood is opaque, all its names loose."""
@@ -339,7 +457,7 @@ class _Reader:
             return core
         except _Unreadable:
             del self.sources[before:]
-            self.loose |= {fold(token_name(*t)) for t in self.toks[start:end] if _named(t)}
+            self._lose(start, end)
             return _Core(parent, (start, end), opaque=True)
 
     def _select(self, core: _Core, start: int, end: int, scope: Optional[_Scope]) -> None:
@@ -380,8 +498,13 @@ class _Reader:
             core.where = toks[slice(*spans["WHERE"])]
         if "GROUP" in spans:
             core.group = _commas(toks[slice(*spans["GROUP"])])
+        if "HAVING" in spans:
+            core.having = toks[slice(*spans["HAVING"])]
         core.grouped = "GROUP" in spans or "HAVING" in spans
-        core.windowed = "WINDOW" in spans
+        for w in _commas(toks[slice(*spans["WINDOW"])]) if "WINDOW" in spans else []:
+            if not _named(w[0]) or w[1:3] != [("kw", "AS"), _OPEN] or _closing(w, 2) != len(w) - 1:
+                raise _Unreadable
+            core.named[fold(token_name(*w[0]))] = w[3:-1]
         for n, r in spans.items():
             if n == "FROM":
                 continue
@@ -392,7 +515,7 @@ class _Reader:
                 after = _at(toks, i + 1)
                 if _word(toks[i], "OVER") and (after == _OPEN or _named(after)):
                     core.windowed = True
-                elif after == _OPEN and toks[i][1].lower() in _AGGREGATES:
+                elif after == _OPEN and toks[i][1].lower() in _AGGREGATES and not _over(toks, i + 1):
                     core.grouped = True
 
     def outside(self, core: _Core, span: tuple[int, int]) -> Iterator[int]:
@@ -411,7 +534,7 @@ class _Reader:
         while i < end:
             if toks[i] == ("kw", "IN") and _named(_at(toks, i + 1)):
                 self.loose.add(fold(token_name(*toks[i + 1])))
-            if toks[i] == _OPEN and _selects(_at(toks, i + 1)):
+            if toks[i] == _OPEN and selects(_at(toks, i + 1)):
                 close = _closing(toks, i, end)
                 if close < 0:
                     raise _Unreadable
@@ -419,56 +542,23 @@ class _Reader:
                 i = close
             i += 1
 
-    def _from(self, core: _Core, start: int, end: int, scope: Optional[_Scope]) -> None:
+    def _from(self, core: _Core, start: int, end: int, scope: Optional[_Scope], lefts: tuple[_Left, ...] = ()) -> None:
+        """The tables of a FROM (or of parentheses in it). `lefts`: the LEFT JOINs they are on the right of."""
         toks, i = self.toks, start
-        join, using = "from", False
+        left: Optional[_Left] = None
+        using, first = False, True
 
         def at(j: int) -> Token:
             return toks[j] if j < end else _NONE
 
         while True:
-            s = _Source(join, core, using=using)
-            if at(i) == _OPEN and _selects(at(i + 1)):
-                close = _closing(toks, i, end)
-                if close < 0:
-                    raise _Unreadable
-                # A subquery of a FROM does not see the tables next to it (only the SELECTs around).
-                s.query = self.query(i + 1, close, scope, core.parent)
-                i = close + 1
-            else:
-                if not _named(at(i)):
-                    raise _Unreadable  # a parenthesised join …
-                name = token_name(*at(i))
-                i += 1
-                if at(i) == ("punct", "."):
-                    raise _Unreadable  # main.T
-                if at(i) == _OPEN:
-                    # A table-valued function (json_each …).
-                    close = _closing(toks, i, end)
-                    if close < 0:
-                        raise _Unreadable
-                    self._subqueries(core, i + 1, close, scope)
-                    i = close + 1
-                else:
-                    e = scope
-                    while e is not None and s.cte is None:
-                        s.cte = e.ctes.get(fold(name))
-                        e = e.up
-                    if s.cte is None and fold(name) in self.known:
-                        s.table = fold(name)
-                s.alias = name
-            if at(i) == ("kw", "AS"):
-                i += 1
-                if not _named(at(i)):
-                    raise _Unreadable
-            if _named(at(i)):
-                s.alias = token_name(*at(i))
-                i += 1
+            before = len(core.sources)
+            i = self._item(core, i, end, scope, (*lefts, left) if left else lefts)
             if at(i) in (("kw", "INDEXED"), ("kw", "NOT")):
                 raise _Unreadable
             if at(i) == ("kw", "ON"):
                 i += 1
-                first, depth = i, 0
+                on, depth = i, 0
                 while i < end:
                     t = toks[i]
                     if opens(t):
@@ -478,39 +568,32 @@ class _Reader:
                     elif not depth and (t == ("punct", ",") or (t[0] == "kw" and t[1] in _JOIN_WORDS)):
                         break
                     i += 1
-                s.on = toks[first:i]
-                if not s.on:
+                if i == on or first:
                     raise _Unreadable
-                self._subqueries(core, first, i, scope)
+                core.ons.append((toks[on:i], left or (lefts[-1] if lefts else None)))
+                self._subqueries(core, on, i, scope)
             elif at(i) == ("kw", "USING"):
                 close = _closing(toks, i + 1, end) if at(i + 1) == _OPEN else -1
-                if close < 0:
+                if close < 0 or first:
                     raise _Unreadable
                 i = close + 1
-                s.using = True
-            if not core.sources and (s.on or s.using):
-                raise _Unreadable
-            core.sources.append(s)
-            self.sources.append(s)
+                using = True
+            for s in core.sources[before:]:
+                s.using = s.using or using
             if i >= end:
                 return
-            using = False
+            first, left, using = False, None, False
             if at(i) == ("punct", ","):
-                join = "cross"
                 i += 1
                 continue
             if at(i) == ("kw", "NATURAL"):
                 using = True
                 i += 1
-            join = "inner"
-            if at(i) == ("kw", "INNER"):
-                i += 1
-            elif at(i) == ("kw", "CROSS"):
-                join = "cross"
+            if at(i) in (("kw", "INNER"), ("kw", "CROSS")):
                 i += 1
             elif at(i) in (("kw", "LEFT"), ("kw", "RIGHT"), ("kw", "FULL")):
                 if at(i) == ("kw", "LEFT"):
-                    join = "left"
+                    left = _Left()
                 else:
                     core.blocked = True
                 i += 1
@@ -520,8 +603,83 @@ class _Reader:
                 raise _Unreadable
             i += 1
 
+    def _item(self, core: _Core, i: int, end: int, scope: Optional[_Scope], lefts: tuple[_Left, ...]) -> int:
+        """One of a FROM (a table, a WITH, a subquery, a join in parentheses) with its alias; the place after it."""
+        toks = self.toks
+        s = _Source(core, list(lefts))
+
+        def at(j: int) -> Token:
+            return toks[j] if j < end else _NONE
+
+        def alias(j: int) -> tuple[Optional[str], int]:
+            if at(j) == ("kw", "AS"):
+                j += 1
+                if not _named(at(j)):
+                    raise _Unreadable
+            return (token_name(*at(j)), j + 1) if _named(at(j)) else (None, j)
+
+        if at(i) == _OPEN:
+            close = _closing(toks, i, end)
+            if close < 0:
+                raise _Unreadable
+            inner = i + 1
+            name, i = alias(close + 1)
+            s.alias = name or ""
+            if name is not None or selects(_at(toks, inner)):
+                core.froms.append((inner, close))
+            if selects(_at(toks, inner)):
+                # A subquery of a FROM does not see the tables next to it (only the SELECTs around).
+                s.query = self.query(inner, close, scope, core.parent)
+            elif name is None:
+                # (A JOIN B ON …), ((SELECT …)): the same as its tables written here.
+                self._from(core, inner, close, scope, lefts)
+                return i
+            else:
+                # (A JOIN B ON …) x is (SELECT * FROM A JOIN B ON …) x.
+                joined = _Core(core.parent, (inner, close), items=[[_STAR]])
+                s.query = _Query((inner, close), scope, [joined], joined=True)
+                self._from(joined, inner, close, scope)
+        else:
+            if not _named(at(i)):
+                raise _Unreadable
+            name = token_name(*at(i))
+            i += 1
+            if at(i) == ("punct", "."):
+                raise _Unreadable  # main.T
+            if at(i) == _OPEN:
+                # A table-valued function (json_each …).
+                close = _closing(toks, i, end)
+                if close < 0:
+                    raise _Unreadable
+                self._subqueries(core, i + 1, close, scope)
+                i = close + 1
+            else:
+                cte, e = None, scope
+                while e is not None and cte is None:
+                    cte, e = e.ctes.get(fold(name)), e.up
+                if cte is not None:
+                    s.query = self._use(cte)
+                    s.lost = s.query is None
+                elif fold(name) in self.known:
+                    s.table = fold(name)
+            given, i = alias(i)
+            s.alias = name if given is None else given
+        core.sources.append(s)
+        self.sources.append(s)
+        return i
+
 
 # ---- the conditions, down to the tables --------------------------------------------------------
+
+#: The column's place in a condition known from a join key's other side.
+_HOLE = ("col", None, "", None, 0)
+#: Functions whose answer changes by themselves (a subquery with one is not answered first).
+_MOVING = {"now", "random", "randomblob", "current_date", "current_time", "current_timestamp", "changes", "last_insert_rowid", "total_changes"}
+#: Functions of the time now when they have no argument.
+_CLOCKS = {"date", "time", "datetime", "julianday", "unixepoch", "strftime", "timediff"}
+#: Aggregates whose answer has the order of the rows.
+_LISTS = {"group_concat", "string_agg", "json_group_array", "json_group_object", "jsonb_group_array", "jsonb_group_object"}
+
 
 class _Flow:
     """Brings each condition from where it is written to the tables it is about."""
@@ -535,16 +693,15 @@ class _Flow:
         self.kept: list[tuple[str, str]] = []
         #: The conditions of one use that are not sent.
         self.kept_of: dict[_Source, list[tuple[str, str]]] = {}
+        #: The subqueries answered first: (SQL, text, the tables' uses, kind).
+        self.asks: list[tuple[str, str, list[_Source], str]] = []
         self._busy: set[_Core] = set()
         end = len(toks) - 1 if toks and toks[-1] == ("punct", ";") else len(toks)
         try:
-            if _selects(_at(toks, 0)):
-                self.root = self.reader.query(0, end, None, None)
+            if selects(_at(toks, 0)):
+                self.root = self.reader.all(end)
         except _Unreadable:
             return
-        for c in self.reader.ctes:
-            if c.name in self.reader.loose:
-                c.query.stray = True
 
     # .... columns ....
 
@@ -561,7 +718,7 @@ class _Flow:
         """The names (folded) of a FROM's columns; None when not known."""
         if s.table is not None:
             return self.known[s.table][1]
-        return self.columns(s.inner) if s.inner else None
+        return self.columns(s.query) if s.query else None
 
     def outs(self, core: _Core) -> Optional[list[_Out]]:
         """The columns of a SELECT's result (its * written out); None when not known."""
@@ -586,7 +743,7 @@ class _Flow:
                 if not names or isinstance(names, set):
                     return False
                 times = Counter(list(names))
-                out.extend(_Out(n, ("col", s.alias, n, s) if times[n] == 1 else None, []) for n in names)
+                out.extend(_Out(n, (self._fixed(s, n) or ("col", s.alias, n, s)) if times[n] == 1 else None, []) for n in names)
             return bool(sources)
 
         for item in core.items:
@@ -610,17 +767,16 @@ class _Flow:
                         and before not in [("kw", k) for k in ("AND", "OR", "NOT", "LIKE", "IN", "COLLATE", "IS")]:
                     name = token_name(*last)
                     expr = item[:-1]
-            node = self._operand(expr, ("col", "head", "str", "num"))
+            node = self._operand(expr, ("col", "head", "coal", "str", "num", "param", "now"))
             shown = name or (node[2] if node and node[0] == "col" else token_text(expr))
-            out.append(_Out(fold(shown), node and self._bind(core, node, False), expr))
+            out.append(_Out(fold(shown), node and self._bind(core, node, False), expr, name))
         return out
 
-    @staticmethod
-    def _operand(toks: list[Token], kinds: tuple[str, ...]) -> Optional[tuple]:
+    def _operand(self, toks: list[Token], kinds: tuple[str, ...]) -> Optional[tuple]:
         """The tokens as one column or value of `kinds`; None for anything else."""
         try:
             parser = Parser(toks)
-            node = parser.operand()
+            node = settle(parser.operand(), self.values)
         except ValueError:
             return None
         return node if parser.i == len(toks) and node[0] in kinds else None
@@ -633,28 +789,48 @@ class _Flow:
         """
         _kind, qualifier, name = c[:3]
         k: Optional[_Core] = core
+
+        def at(s: _Source) -> tuple:
+            return self._fixed(s, name) or ("col", qualifier, name, s)
+
         while k is not None:
             if k.opaque:
                 return None
             if qualifier is not None:
                 mine = [s for s in k.sources if fold(s.alias) == fold(qualifier)]
                 if mine:
-                    return ("col", qualifier, name, mine[0]) if len(mine) == 1 else None
+                    return at(mine[0]) if len(mine) == 1 else None
                 k = k.parent
                 continue
             lists = [self._names(s) for s in k.sources]
             if any(x is None for x in lists):
-                return ("col", None, name, k.sources[0]) if len(k.sources) == 1 and k.parent is None else None
+                return at(k.sources[0]) if len(k.sources) == 1 and k.parent is None else None
             found = [s for s, names in zip(k.sources, lists) if fold(name) in names]
             if found:
-                return ("col", None, name, found[0]) if len(found) == 1 else None
+                return at(found[0]) if len(found) == 1 else None
             if aliases or k is not core:
                 outs = [o for o in self.outs(k) or [] if o.name == fold(name)]
                 if outs:
                     return outs[0].node if k is core and len(outs) == 1 else None
             k = k.parent
         # A name of nothing (rowid …) is taken as the only table's (it says why it is not sent).
-        return ("col", qualifier, name, core.sources[0]) if core.parent is None and len(core.sources) == 1 else None
+        return at(core.sources[0]) if core.parent is None and len(core.sources) == 1 else None
+
+    def _single(self, q: _Query) -> bool:
+        """Whether the query has always one row, of values only (SELECT :d AS d)."""
+        c = q.cores[0]
+        return len(q.cores) == 1 and not (q.limited or q.recursive or c.opaque or c.blocked or c.where or c.ons or c.grouped) \
+            and all(s.query is not None and not s.lefts and self._single(s.query) for s in c.sources)
+
+    def _fixed(self, s: _Source, name: str) -> Optional[tuple]:
+        """The value of a column that is the same in every row (`d` of WITH p AS (SELECT :d AS d)); None where a join may make it NULL."""
+        q = s.query
+        if q is None or s.lefts or s.core.blocked or len(q.cores) != 1 or q.recursive or q.cores[0].opaque:
+            return None
+        i = self._only(q, name)
+        outs = self.outs(q.cores[0]) if i >= 0 else None
+        node = outs[i].node if outs and i < len(outs) else None
+        return node if node and not columns_of(node) else None
 
     def _bind(self, core: _Core, tree: tuple, aliases: bool = True) -> Optional[tuple]:
         """The tree with the FROM of each column (None when one is not sure)."""
@@ -664,58 +840,82 @@ class _Flow:
         names = self.columns(q) or []
         return names.index(fold(name)) if fold(name) in names else -1
 
-    def origin(self, s: _Source, name: str) -> Optional[tuple[_Source, str]]:
-        """The use of a table and its column whose values the column's all are (through a GROUP BY or a LIMIT too)."""
-        if s.table is not None:
-            return s, name
-        return self._origin_of(s.inner, self._index(s.inner, name)) if s.inner else None
+    def _only(self, q: _Query, name: str) -> int:
+        """The place of the only column of that name (-1 for none, or two)."""
+        return self._index(q, name) if (self.columns(q) or []).count(fold(name)) == 1 else -1
 
-    def _origin_of(self, q: _Query, index: int) -> Optional[tuple[_Source, str]]:
+    def origin(self, s: _Source, name: str) -> Optional[tuple[_Source, str, bool]]:
+        """
+        The use of a table and its column whose values the column's all are
+        (through a GROUP BY or a LIMIT too), and whether a LEFT JOIN adds NULLs.
+        """
+        if s.table is not None:
+            return s, name, False
+        return self._origin_of(s.query, self._index(s.query, name)) if s.query else None
+
+    def _origin_of(self, q: _Query, index: int) -> Optional[tuple[_Source, str, bool]]:
         if index < 0 or len(q.cores) != 1 or q.recursive or q.cores[0].opaque:
             return None
         outs = self.outs(q.cores[0])
         node = outs[index].node if outs and index < len(outs) else None
-        return self.origin(node[3], node[2]) if node and node[0] == "col" and node[3].core is q.cores[0] else None
+        if not node or node[0] != "col" or node[3].core is not q.cores[0]:
+            return None
+        found = self.origin(node[3], node[2])
+        return found and (found[0], found[1], found[2] or q.cores[0].blocked or bool(node[3].lefts))
 
-    def _kind(self, node: Optional[tuple]) -> str:
-        """What the values are (whether the SELECTs of a UNION compare the same): "number", "value" (a number written), "text", "null", ""."""
+    def _origin_from(self, f: _From) -> Optional[tuple[_Source, str, bool]]:
+        return self.origin(f.source, f.column) if f.source else self._origin_of(f.query, f.index)
+
+    def _kind(self, node: Optional[tuple], solid: bool = False) -> str:
+        """
+        What the values are (whether the SELECTs of a UNION compare the same):
+        "number", "value" (a number written), "text", "null", "". `solid`: of
+        columns of a type only (a value, or one worked out, is compared by the
+        type of the other side).
+        """
         if node is None:
             return ""
-        if node[0] in ("head", "str"):
-            return "text"
-        if node[0] == "num":
-            return "value"
+        if node[0] != "col":
+            return "" if solid else {"head": "text", "str": "text", "num": "value"}.get(node[0], "")
         name, s = node[2], node[3]
         if s.table is not None:
             names = self.known[s.table][1]
             kind = names.get(fold(name)) if isinstance(names, dict) else None
             return "text" if kind == "TEXT" else "number" if kind in ("INTEGER", "REAL") else ""
-        q = s.inner
-        i = self._index(q, name) if q and not q.recursive else -1
-        kinds = {self._kind_at(c, i) for c in q.cores} if i >= 0 else set()
+        i = self._index(s.query, name) if s.query and not s.query.recursive else -1
+        return self._kind_of(s.query, i, solid) if i >= 0 else ""
+
+    def _kind_of(self, q: _Query, index: int, solid: bool = False) -> str:
+        """That of a column of a query's result, when it is the same in all its SELECTs."""
+        kinds = set() if q.recursive else {self._kind_at(c, index, solid) for c in q.cores}
         return kinds.pop() if len(kinds) == 1 else ""
 
-    def _kind_at(self, core: _Core, index: int) -> str:
+    def _kind_at(self, core: _Core, index: int, solid: bool = False) -> str:
         outs = self.outs(core)
-        o = outs[index] if outs and index < len(outs) else None
-        if o is not None and o.item == [("kw", "NULL")]:
+        o = outs[index] if outs and 0 <= index < len(outs) else None
+        if not solid and o is not None and o.item == [("kw", "NULL")]:
             return "null"
-        return self._kind(o.node if o else None)
+        return self._kind(o.node if o else None, solid)
 
     # .... conditions ....
 
     def run(self) -> None:
-        """Each query after those that use it: its own WHERE and ONs, and what comes from outside, to its FROM."""
+        """
+        From the inside out, each query's own WHERE and ONs to its FROM; then
+        from the outside in, what comes from outside added and handed on. Each
+        time a join key's side gets the conditions of the other (those of an
+        inner WHERE go out the first time, those from outside in the second).
+        """
         if self.root is None:
             return
-        self.root.refs.append(([], False))
+        self.root.given = []
         order: list[_Query] = []
         state: dict[_Query, str] = {}
 
         def visit(q: _Query) -> None:
             state[q] = "open"
             for c in q.cores:
-                for n in [s.inner for s in c.sources] + list(c.subs.values()):
+                for n in [s.query for s in c.sources] + list(c.subs.values()):
                     if n is None:
                         continue
                     if state.get(n) == "open":
@@ -726,24 +926,310 @@ class _Flow:
             order.append(q)
 
         visit(self.root)
-        for cte in self.reader.ctes:
-            if cte.query.stray and cte.query not in state:
-                visit(cte.query)
+        for q in self.reader.strays:
+            if q not in state:
+                visit(q)
         # A WITH nobody uses wants no row.
         used = {c for q in order for c in q.cores}
         for s in self.reader.sources:
             if s.core not in used:
                 s.dead = True
-        for q in reversed(order):
+        for q in order:
             for c in q.cores:
                 self._own(c)
+                self._infer(c)
+        for q in reversed(order):
             self._deliver(q)
             for c in q.cores:
+                self._infer(c)
                 for s in c.sources:
-                    if s.inner:
-                        s.inner.refs.append((s.conds, s.dead))
+                    if s.query and s.query.given is None:
+                        s.query.given, s.query.dead = s.conds, s.dead
                 for sub in c.subs.values():
-                    sub.refs.append((sub.semi, False))
+                    sub.given = [*sub.semi, *self._inside(sub)]
+
+    # .... what a join key's other side says ....
+
+    def _facts(self, f: _From, depth: int = 0) -> list[tuple[tuple, bool]]:
+        """
+        The conditions a column's values always meet (_HOLE for the column),
+        each with whether it says the value itself (the same whatever the
+        column's type).
+        """
+        out: list[tuple[tuple, bool]] = []
+        if depth > 12:
+            return out
+        if f.source:
+            s, name = f.source, fold(f.column)
+            for c in s.conds:
+                if c.tree[0] != "key" and all(x[3] is s and fold(x[2]) == name for x in columns_of(c.tree)):
+                    out.append((_swap(c.tree, lambda _c: _HOLE), False))
+            if s.query and not s.query.recursive:
+                out += self._facts(_From(query=s.query, index=self._index(s.query, name)), depth + 1)
+            return out
+        q = f.query
+        if f.index < 0 or q.recursive:
+            return out
+        arms: list[list[tuple[tuple, bool]]] = []
+        for core in q.cores:
+            if core.opaque or core.blocked:
+                return []
+            if core.sources and all(s.dead for s in core.sources):
+                continue  # a SELECT without rows
+            outs = self.outs(core)
+            node = outs[f.index].node if outs and f.index < len(outs) else None
+            if node is None:
+                return []
+            if node[0] == "col":
+                arms.append(self._facts(_From(node[3], node[2]), depth + 1) if node[3].core is core else [])
+            else:
+                arms.append([] if columns_of(node) else [(("cmp", "=", _HOLE, node), True)])
+        if len(arms) == 1:
+            return arms[0]
+        if not arms or len(arms) > 6 or not all(arms):
+            return []
+        fixed = all(any(x[1] for x in a) for a in arms)
+        if not fixed and any(x[1] for a in arms for x in a):
+            return []
+        return [(("or", [("and", [x[0] for x in a]) if len(a) > 1 else a[0][0] for a in arms]), fixed)]
+
+    @staticmethod
+    def _same_way(fact: tuple[tuple, bool], mine: str, theirs: str) -> bool:
+        """Whether a condition of one column means the same for the other (of the same type; a LIKE of numbers depends on how they are written)."""
+        return fact[1] or bool(mine and mine == theirs and not (mine == "number" and has(fact[0], "like")))
+
+    def _infer(self, core: _Core) -> None:
+        """The conditions of a join key's other side, for its own (A.K = B.K and A.K = 3: B.K = 3; to the next one's too)."""
+        for _n in range(8):
+            again = False
+            for s in core.sources:
+                for c in list(s.conds):
+                    if c.tree[0] != "key" or c.tree[2].nulls:
+                        continue
+                    target, f = c.tree[1], c.tree[2]
+                    mine = self._kind(target, True)
+                    theirs = self._kind(("col", None, f.column, f.source), True) if f.source else self._kind_of(f.query, f.index, True)
+                    for fact in self._facts(f):
+                        if not self._same_way(fact, mine, theirs):
+                            continue
+                        if s.known is None:
+                            s.known = set()
+                            for x in s.conds:
+                                names = {fold(y[2]) for y in columns_of(x.tree)} if x.tree[0] != "key" else set()
+                                if len(names) == 1:
+                                    s.known.add(f"{names.pop()} {_swap(x.tree, lambda _c: _HOLE)!r}")
+                        sign = f"{fold(target[2])} {fact[0]!r}"
+                        if sign in s.known or len(s.known) > 40:
+                            continue
+                        s.known.add(sign)
+                        s.conds.append(_Cond(_swap(fact[0], lambda _c, t=target: t), "", self._next(), True))
+                        again = True
+            if not again:
+                return
+
+    def _inside(self, sub: _Query) -> list[_Cond]:
+        """The conditions of F for the column of the subquery of an `F IN (SELECT G …)`."""
+        out: list[_Cond] = []
+        for c in sub.semi:
+            f = c.tree[2]
+            mine = self._kind_of(sub, 0, True)
+            theirs = self._kind(("col", None, f.column, f.source), True) if f.source else ""
+            for fact in self._facts(f):
+                if not self._same_way(fact, mine, theirs):
+                    continue
+                tree = fact[0]
+                if f.nulls:
+                    # NOT IN: only when F is not NULL (its conditions leave NULL out); the rows of NULL stay.
+                    found = self._origin_from(f)
+                    if found is None or found[2] or not null_rejected(tree, self.values):
+                        continue
+                    tree = ("or", [tree, ("null", _HOLE, False)])
+                out.append(_Cond(tree, "", self._next(), True))
+        return out
+
+    # .... subqueries answered first ....
+
+    def _ask(self, q: _Query, index: int) -> int:
+        """The number (of `asks`) of a SQL for the values of a column of the query's result; -1 when it cannot be answered alone."""
+        if index not in q.asks:
+            made = self._ask_of(q, index)
+            q.asks[index] = len(self.asks) if made else -1
+            if made:
+                self.asks.append(made)
+        return q.asks[index]
+
+    def _ask_of(self, q: _Query, index: int) -> Optional[tuple[str, str, list[_Source], str]]:
+        if index < 0 or q.recursive or q.stray:
+            return None
+        toks = self.reader.toks
+        kind, sources = self._ask_kind(q, index), self._uses(q)
+        if not kind or not sources or not self._steady(q):
+            return None
+        first = self.outs(q.cores[0])
+        alone = not q.cte and not q.joined and all(len(self.outs(c) or []) == 1 for c in q.cores)
+        names = self.columns(q) or []
+        name = names[index] if index < len(names) else ""
+
+        def plain(n: str) -> bool:
+            return bool(n) and "]" not in n
+
+        # Only a column that can be chosen by its name (one given to it, or a column's own).
+        if q.columns is not None:
+            own = q.columns[index] if index < len(q.columns) else ""
+        else:
+            o = first[index] if first and index < len(first) else None
+            own = o.title or (name if o.node and o.node[0] == "col" else "") if o else ""
+        if not alone and (not plain(own) or names.count(name) != 1):
+            return None
+
+        def write(part: list[Token]) -> str:
+            return " ".join(f"[{token_name(k, v)}]" if k == "qid" else v for k, v in part)
+
+        used_toks = [] if q.cte else list(toks[slice(*q.span)])
+        if q.cte:
+            scope, sql, wanted = q.cte.scope, f"SELECT DISTINCT [{own}] FROM [{q.cte.name}]", {q.cte.name}
+        else:
+            scope, sql, wanted = q.scope, write(used_toks), set()
+        if q.joined:
+            sql = f"SELECT * FROM {sql}"
+        if not alone and not q.cte:
+            sql = f"SELECT DISTINCT [{own}] FROM ({sql})"
+        wanted |= {fold(token_name(*t)) for t in used_toks if _named(t)}
+        while scope is not None:
+            used: list[_Cte] = []
+            again = True
+            while again:
+                again = False
+                for c in scope.ctes.values():
+                    if c.name in wanted and c not in used:
+                        used.append(c)
+                        again = True
+                        inner = toks[slice(*c.span)]
+                        used_toks += inner
+                        wanted |= {fold(token_name(*t)) for t in inner if _named(t)}
+            if used:
+                if any(not plain(c.name) or any(not plain(n) for n in c.columns or []) for c in used):
+                    return None
+                heads = [f"[{c.name}]{'(' + ', '.join(f'[{n}]' for n in c.columns) + ')' if c.columns else ''} AS ({write(toks[slice(*c.span)])})"
+                         for c in scope.ctes.values() if c in used]
+                sql = f"WITH {', '.join(heads)} " + (f"SELECT * FROM ({sql})" if sql.startswith("WITH ") else sql)
+            scope = scope.up
+        if any(self._moving(used_toks, i) for i in range(len(used_toks))):
+            return None
+        return sql, f"WITH の {q.cte.name}" if q.cte else f"副問い合わせ {token_text(toks[slice(*q.span)])}", sources, kind
+
+    def _moving(self, toks: list[Token], i: int) -> bool:
+        """Whether the token's answer may change each time (or it cannot be written again)."""
+        kind, value = toks[i]
+        if kind == "qid":
+            return "]" in token_name(kind, value)
+        if kind == "str":
+            return value[1:-1].strip().lower() == "now"
+        if kind == "param":
+            return not value.startswith(":") or str(self.values.get(value[1:]) or "").strip().lower() == "now"
+        if (kind, value) == ("kw", "IN"):
+            return _named(_at(toks, i + 1))  # IN table (which one is not known here)
+        if kind != "word":
+            return False
+        name = value.lower()
+        if name in _MOVING:
+            return True
+        return name in _CLOCKS and _at(toks, i + 1) == _OPEN and _CLOSE in (_at(toks, i + 2), _at(toks, i + 3) if name == "strftime" else _NONE)
+
+    def _ask_kind(self, q: _Query, index: int) -> str:
+        """The type the values of a column of the result are compared by ("" when it is not one)."""
+        solid = self._kind_of(q, index, True)
+        if solid in ("text", "number"):
+            return solid
+
+        def loose(core: _Core) -> bool:
+            outs = self.outs(core)
+            o = outs[index] if outs and index < len(outs) else None
+            if o is None:
+                return False
+            if o.node:
+                if o.node[0] != "col":
+                    return True
+                s = o.node[3]
+                return s.core is core and s.query is not None and self._ask_kind(s.query, self._index(s.query, o.node[2])) == "none"
+            # A function, something worked out, a value: no type (a CAST, a column in parentheses, a COLLATE are not looked into).
+            a, b = _at(o.item, 0), _at(o.item, 1)
+            return ("kw", "COLLATE") not in o.item and ((a[0] == "word" and b == _OPEN) or a == ("kw", "CASE")
+                                                        or (_named(a) and b[0] in ("op", "other")))
+
+        return "none" if index >= 0 and not q.recursive and q.cores and all(loose(c) for c in q.cores) else ""
+
+    def _uses(self, q: _Query) -> Optional[list[_Source]]:
+        """The tables used inside the query (None when something in it is not known)."""
+        out: list[_Source] = []
+        for c in q.cores:
+            if c.opaque:
+                return None
+            for s in c.sources:
+                if s.lost or (s.table is not None and s.table in self.reader.loose):
+                    return None
+                if s.table is not None:
+                    out.append(s)
+            for n in [s.query for s in c.sources] + list(c.subs.values()):
+                if n is None:
+                    continue
+                inner = None if n.recursive else self._uses(n)
+                if inner is None:
+                    return None
+                out += inner
+        return out
+
+    def _steady(self, q: _Query, first: bool = False) -> bool:
+        """
+        Whether the rows chosen do not depend on the order the tables are
+        gone through: what does (LIMIT, a window function, a column neither
+        grouped nor aggregated) only in a query without joins. `first`: only
+        its first row is used (compared with as a value).
+        """
+        def chain(x: _Query) -> bool:
+            return all(len(c.sources) <= 1 and not c.subs and all(s.query is None or chain(s.query) for s in c.sources) for c in x.cores)
+
+        for c in q.cores:
+            loose = q.limited or self._windows(c) is not None or ((self._bare(c) or (first and bool(c.group))) if self._gathers(c) else first)
+            if loose and not chain(q):
+                return False
+            if any(n is not None and not self._steady(n) for n in [s.query for s in c.sources] + list(c.subs.values())):
+                return False
+        return True
+
+    def _bare(self, core: _Core) -> bool:
+        """Whether a SELECT that groups has a column neither grouped nor aggregated (of some row), or an aggregate with an order."""
+        keys, outs = self._group_keys(core), self.outs(core)
+        if outs is None:
+            lists = [[t for item in core.items for t in item]]
+        else:
+            lists = [o.item for o in outs]
+            if any(not o.item and (o.node is None or (columns_of(o.node) and self._same(o.node) not in keys)) for o in outs):
+                return True  # a column of a *
+        for toks in [*lists, core.having]:
+            i = 0
+            while i < len(toks):
+                if self.reader.place(toks[i]) in core.subs:
+                    return True
+                if toks[i][0] == "word" and _at(toks, i + 1) == _OPEN:
+                    name = toks[i][1].lower()
+                    if name in _LISTS:
+                        return True
+                    if name in _AGGREGATES:
+                        i = _closing(toks, i + 1)
+                    i += 1
+                    continue
+                at = _column_at(toks, i)
+                if at is None:
+                    i += 1
+                    continue
+                node = self._bind(core, at[0])
+                if node is None or (columns_of(node) and self._same(node) not in keys):
+                    return True
+                i = at[1]
+        return False
+
+    # .... each condition to its table ....
 
     def _keep(self, text: str, why: str, s: Optional[_Source] = None) -> None:
         (self.kept_of.setdefault(s, []) if s is not None and s.table is not None else self.kept).append((text, why))
@@ -754,18 +1240,19 @@ class _Flow:
 
     def _own(self, core: _Core) -> None:
         if core.blocked:
-            for toks in [core.where] + [s.on for s in core.sources]:
+            for toks in [core.where] + [on for on, _left in core.ons]:
                 if toks:
                     self._keep(token_text(toks), WHY_JOIN)
             return
         for piece in split_and(core.where):
             self._add(core, piece, None)
         # The ON of an inner join is a WHERE; that of a LEFT JOIN narrows its right table only.
-        for s in core.sources:
-            for piece in split_and(s.on):
-                self._add(core, piece, s if s.join == "left" else None)
+        for on, left in core.ons:
+            for piece in split_and(on):
+                self._add(core, piece, left)
 
-    def _add(self, core: _Core, whole: list[Token], right: Optional[_Source]) -> None:
+    def _add(self, core: _Core, whole: list[Token], right: Optional[_Left]) -> None:
+        """One condition; `right`: it is of the ON of that LEFT JOIN (it chooses the rows of its right side)."""
         piece = _unwrap(whole)
         if len(piece) < len(whole):
             inner = split_and(piece)
@@ -773,67 +1260,107 @@ class _Flow:
                 for x in inner:
                     self._add(core, x, right)
                 return
-        try:
-            tree = settle(Parser(piece).parse(), self.values)
-        except ValueError:
-            if not self._semi(core, piece, right):
-                self._keep(token_text(piece), WHY_PARSE)
+        if ("kw", "SELECT") in piece and self._semi(core, piece, right):
             return
+        try:
+            tree = settle(Parser(piece, lambda i, many: self._sub(core, piece[i], many)).parse(), self.values)
+        except ValueError:
+            return self._keep(token_text(piece), WHY_PARSE)
         for p in flat(tree):
             self._put(core, _Cond(p, tree_sql(p, sqlite_operand) or token_text(piece), self._next()), right)
 
-    def _put(self, core: _Core, cond: _Cond, right: Optional[_Source]) -> None:
-        """A condition of the WHERE (or of the ON of the LEFT JOIN of `right`) to one of the FROM."""
+    def _sub(self, core: _Core, start: Token, many: bool) -> tuple:
+        """A subquery in a condition: a value (SELECT d FROM p), or one answered first; ValueError for others."""
+        q = core.subs.get(self.reader.place(start))
+        if q is None:
+            raise ValueError("subquery")
+        outs = self.outs(q.cores[0]) if not many and self._single(q) else None
+        if outs and len(outs) == 1 and outs[0].node and not columns_of(outs[0].node):
+            return outs[0].node
+        number = self._ask(q, 0)
+        if number < 0 or not (many or self._steady(q, True)):
+            raise ValueError("subquery")
+        return ("late", number, "list" if many else "value")
+
+    def _alike(self, p: tuple) -> bool:
+        """Whether a condition with an answer had first is the same as with the value written (the types are alike)."""
+        good = True
+
+        def see(x: tuple, _positive: bool) -> tuple:
+            nonlocal good
+            every = operands(x)
+            for o in every:
+                if o[0] != "late":
+                    continue
+                kind = self.asks[o[1]][3]
+                for y in every:
+                    if columns_of(y) and kind != "none" and (self._kind(y, True) != kind if y[0] == "col" else kind != "text"):
+                        good = False
+            return x
+
+        each(p, see)
+        return good
+
+    def _put(self, core: _Core, cond: _Cond, right: Optional[_Left]) -> None:
+        """A condition of the WHERE (or of the ON of the LEFT JOIN `right`) to one of the FROM."""
+        def keep(why: str, s: Optional[_Source] = None) -> None:
+            if not cond.derived and cond.tree[0] != "key":
+                self._keep(cond.text, why, s)
+
         if not columns_of(cond.tree):
-            # Of values only, and not true: no row of this SELECT (of the right table) is wanted.
+            # Of values only, and not true: no row of this SELECT (of the right side) is wanted.
             if constant_of(cond.tree, self.values) in (0, None):
-                for s in [right] if right else core.sources:
-                    s.dead = True
-            return
+                for s in core.sources:
+                    s.dead = s.dead or right is None or right in s.lefts
+            return None
         p = self._bind(core, cond.tree)
         if p is None:
-            return self._keep(cond.text, WHY_WHICH)
+            return keep(WHY_WHICH)
+        if p[0] != "key":
+            p = opened(p, self.values, lambda c: self._kind(c, True))
+            if p is None or not self._alike(p):
+                return keep(WHY_PARSE)
         if not columns_of(p):
             # The name given to a value (SELECT 3 AS X … WHERE X = 3).
-            return self._put(core, _Cond(p, cond.text, cond.seq), right)
+            return self._put(core, replace(cond, tree=p), right)
         found = [c[3] for c in columns_of(p)]
         if p[0] == "cmp" and p[1] == "=" and p[2][0] == "col" and p[3][0] == "col" and found[0] is not found[1]:
             for mine, other in ((p[3], p[2]), (p[2], p[3])):
-                if mine[3].core is core and right in (None, mine[3]):
-                    self._key(mine, other[3], other[2], cond.text)
+                if mine[3].core is core and (right is None or right in mine[3].lefts):
+                    self._key(mine, _From(other[3], other[2]))
             return None
         if any(s.core is not core for s in found):
-            return None if p[0] == "key" else self._keep(cond.text, WHY_OUTER)
+            return keep(WHY_OUTER)
         s = found[0]
         if any(x is not s for x in found):
-            return self._keep(cond.text, WHY_TWO)
-        if right is not None and s is not right:
-            return self._keep(cond.text, WHY_ON, s)
-        if right is None and s.join == "left" and p[0] != "key" and not null_rejected(p, self.values):
-            return self._keep(cond.text, WHY_NULL, s)
-        s.conds.append(_Cond(p, cond.text, cond.seq))
+            return keep(WHY_TWO)
+        if right is not None and right not in s.lefts:
+            return keep(WHY_ON, s)
+        # A LEFT JOIN after this condition fills the missing rows with NULL.
+        if len(s.lefts) > (s.lefts.index(right) + 1 if right else 0) and p[0] != "key" and not null_rejected(p, self.values):
+            return keep(WHY_NULL, s)
+        s.conds.append(replace(cond, tree=p))
+        return None
 
-    def _key(self, target: tuple, source: _Source, column: str, text: str) -> None:
-        """A join key: the target's value is one of the source's column."""
-        target[3].conds.append(_Cond(("key", target, (source, column)), text, self._next()))
+    def _key(self, target: tuple, f: _From) -> None:
+        """A join key: the target's value is one of those of `f`."""
+        target[3].conds.append(_Cond(("key", target, f), "", self._next()))
 
-    def _semi(self, core: _Core, piece: list[Token], right: Optional[_Source]) -> bool:
+    def _semi(self, core: _Core, piece: list[Token], right: Optional[_Left]) -> bool:
         """
         `F IN (SELECT G …)` and `EXISTS (SELECT … WHERE G = F)`: the table of
         F and the one inside are each read for the other's values. False for
-        anything else.
+        anything else; `F NOT IN (SELECT G …)` narrows the inner table only
+        (and is False). `F = (SELECT G …)`: the table of F for the values of
+        G, when the subquery cannot be answered first.
         """
-        text = token_text(piece)
-
         def mine(c: Optional[tuple]) -> bool:
-            return c is not None and c[0] == "col" and c[3].core is core and right in (None, c[3])
+            return c is not None and c[0] == "col" and c[3].core is core and (right is None or right in c[3].lefts)
 
         def whole(at: int) -> Optional[_Query]:
             if _at(piece, at) != _OPEN or _closing(piece, at) != len(piece) - 1:
                 return None
-            # (The piece is a run of the SQL's own tokens: the same objects.)
-            toks = self.reader.toks
-            return next((q for i, q in core.subs.items() if toks[i] is piece[at] and toks[i + 1] is piece[at + 1]), None)
+            return core.subs.get(self.reader.place(piece[at]))
 
         if piece[0] == ("kw", "EXISTS"):
             q = whole(1)
@@ -856,19 +1383,32 @@ class _Flow:
                     continue
                 for a, b in ((p[2], p[3]), (p[3], p[2])):
                     if a[3].core is inner and mine(b):
-                        self._key(b, a[3], a[2], text)
+                        self._key(b, _From(a[3], a[2]))
                         found = True
             return found
-        c = _column_at(piece, 0)
-        q = whole(c[1] + 1) if c and _at(piece, c[1]) == ("kw", "IN") else None
-        f = self._bind(core, c[0]) if c and q else None
+        negated = piece[0] == ("kw", "NOT")
+        c = _column_at(piece, int(negated))
+        if c is None:
+            return False
+        i = c[1]
+        if _at(piece, i) == ("kw", "NOT"):
+            if negated:
+                return False
+            negated = True
+            i += 1
+        equal = not negated and _at(piece, i) in (("op", "="), ("op", "=="))
+        q = whole(i + 1) if equal or _at(piece, i) == ("kw", "IN") else None
+        f = self._bind(core, c[0]) if q else None
         if q is None or not mine(f):
             return False
-        origin = self._origin_of(q, 0)
-        if origin:
-            self._key(f, origin[0], origin[1], text)
-        q.semi.append(_Cond(("key", ("col", None, "", None, 0), (f[3], f[2])), text, self._next()))
-        return True
+        asked, found = self._ask(q, 0) >= 0, self._origin_of(q, 0) is not None
+        keyed = not negated and (found and not asked if equal else found or asked)
+        if keyed:
+            self._key(f, _From(query=q))
+        if equal or (negated and (f[3].lefts or core.blocked)):  # (the rows of NULL a join adds are compared too)
+            return keyed
+        q.semi.append(_Cond(("key", _HOLE, _From(f[3], f[2], nulls=negated)), "", self._next()))
+        return keyed
 
     def _gathers(self, core: _Core) -> bool:
         """Whether the SELECT makes one row of many (an aggregate of its columns written in a subquery of it too)."""
@@ -897,13 +1437,47 @@ class _Flow:
         return core.grouped
 
     def _group_keys(self, core: _Core) -> set[tuple]:
-        outs, out = self.outs(core), set()
-        for g in core.group:
+        return self._list_keys(core, core.group, self.outs(core))
+
+    def _windows(self, core: _Core) -> Optional[set[tuple]]:
+        """The columns of every PARTITION BY of the SELECT's window functions (None when it has none)."""
+        toks = self.reader.toks
+        if not core.windowed or core.opaque:
+            return None
+
+        def spec(part: list[Token], depth: int = 0) -> set[tuple]:
+            own = _named(_at(part, 0)) and not _word(part[0], "PARTITION", "RANGE", "ROWS", "GROUPS")
+            i = int(own)
+            if not _word(_at(part, i), "PARTITION") or _at(part, i + 1) != ("kw", "BY"):
+                base = core.named.get(fold(token_name(*part[0]))) if own and depth < 5 else None
+                return spec(base, depth + 1) if base else set()
+            end, deep = i + 2, 0
+            while end < len(part):
+                deep += opens(part[end]) - closes(part[end])
+                if not deep and (part[end] == ("kw", "ORDER") or _word(part[end], "RANGE", "ROWS", "GROUPS")):
+                    break
+                end += 1
+            return self._list_keys(core, _commas(part[i + 2:end]), None)
+
+        every: list[set[tuple]] = []
+        for i in self.reader.outside(core, core.span):
+            if not _word(toks[i], "OVER") or any(a <= i < b for a, b in core.froms):
+                continue
+            if _at(toks, i + 1) == _OPEN:
+                every.append(spec(toks[i + 2:_closing(toks, i + 1)]))
+            elif _named(_at(toks, i + 1)):
+                every.append(spec([toks[i + 1]]))
+        return set.intersection(*every) if every else set()
+
+    def _list_keys(self, core: _Core, lists: list[list[Token]], outs: Optional[list[_Out]]) -> set[tuple]:
+        """The columns, days and COALESCEs of a list (a number: that column of the result), as what `_same` gives."""
+        out = set()
+        for g in lists:
             if len(g) == 1 and g[0][0] == "num":
                 i = int(g[0][1]) - 1 if g[0][1].isdigit() else -1
                 node = outs[i].node if outs and 0 <= i < len(outs) else None
             else:
-                node = self._operand(g, ("col", "head"))
+                node = self._operand(g, ("col", "head", "coal"))
                 node = node and self._bind(core, node)
             if node:
                 out.add(self._same(node))
@@ -911,9 +1485,14 @@ class _Flow:
 
     @staticmethod
     def _same(node: tuple) -> tuple:
-        """What two writings of one column (or of its day) share."""
+        """What two writings of one column (or of its day, or of its COALESCE) share."""
         columns = columns_of(node)
-        return (node[3] if node[0] == "head" else "", id(columns[0][3]), fold(columns[0][2])) if columns else ()
+        how = node[3] if node[0] == "head" else repr(node[2]) if node[0] == "coal" and node[1][0] == "col" else "" if node[0] == "col" else "?"
+        return (node[0], how, id(columns[0][3]), fold(columns[0][2])) if columns else ()
+
+    def _grouped_by(self, keys: set[tuple], node: tuple) -> bool:
+        """Whether the value is told by one of those columns (the column itself, its day, its COALESCE)."""
+        return self._same(node) in keys or self._same(columns_of(node)[0]) in keys
 
     def _through(self, q: _Query, k: int, index: int) -> Union[tuple, str]:
         """The column of SELECT `k` that column `index` of the query's result is, for a condition on it; or why it stays outside."""
@@ -922,18 +1501,16 @@ class _Flow:
             return WHY_UNREAD
         if core.blocked:
             return WHY_JOIN
-        if core.windowed:
-            return WHY_WINDOW
-        outs = self.outs(core)
+        windows, outs = self._windows(core), self.outs(core)
         if outs is None or not 0 <= index < len(outs) or any(len(self.outs(c) or []) != len(outs) for c in q.cores):
             return WHY_WHICH
         node = outs[index].node
         if node is None:
-            return WHY_GROUP if self._gathers(core) else WHY_CALC
-        if columns_of(node) and self._gathers(core):
-            keys = self._group_keys(core)
-            if self._same(node) not in keys and not (node[0] == "head" and self._same(node[1]) in keys):
-                return WHY_GROUP
+            return WHY_WINDOW if windows is not None else WHY_GROUP if self._gathers(core) else WHY_CALC
+        if columns_of(node) and windows is not None and not self._grouped_by(windows, node):
+            return WHY_WINDOW
+        if columns_of(node) and self._gathers(core) and not self._grouped_by(self._group_keys(core), node):
+            return WHY_GROUP
         if len(q.cores) > 1:
             # How SQLite compares a column of a UNION depends on its version: by the type of its first SELECT, or by none when
             # they differ. So all SELECTs have the same, the first a column's (a value written has no type) or a text.
@@ -946,31 +1523,27 @@ class _Flow:
         """What comes from outside, into the query's SELECTs."""
         if q.stray:
             return
-        refs = [conds for conds, dead in q.refs if not dead]
-        if not refs:
+        if q.given is None or q.dead:
             for c in q.cores:
                 for s in c.sources:
                     s.dead = True
             return
 
         def lost(c: _Cond, why: str) -> None:
-            if c.tree[0] != "key":
+            if c.tree[0] != "key" and not c.derived:
                 self._keep(c.text, why)
 
         barrier = WHY_RECURSIVE if q.recursive else WHY_LIMIT if q.limited else ""
         if barrier:
-            for conds in refs:
-                for c in conds:
-                    lost(c, barrier)
+            for c in q.given:
+                lost(c, barrier)
             return
-        names = self.columns(q) or []
 
         def inside(c: _Cond, k: int) -> Optional[_Cond]:
             why: list[str] = []
 
             def one(o: tuple) -> Optional[tuple]:
-                at = o[4] if len(o) > 4 else names.index(fold(o[2])) if names.count(fold(o[2])) == 1 else -1
-                node = self._through(q, k, at)
+                node = self._through(q, k, o[4] if len(o) > 4 else self._only(q, o[2]))
                 if isinstance(node, str):
                     why.append(node)
                     return None
@@ -981,31 +1554,33 @@ class _Flow:
             if tree is None or (len(q.cores) > 1 and not columns_of(tree) and _mixed(tree)):
                 lost(c, why[-1] if why else WHY_CALC)
                 return None
-            return _Cond(tree, c.text, c.seq)
+            return replace(c, tree=tree)
 
         for k, core in enumerate(q.cores):
-            moved = [[x for x in (inside(c, k) for c in conds) if x] for conds in refs]
-            if len(moved) == 1:
-                for c in moved[0]:
-                    self._put(core, c, None)
-                continue
-            # A WITH used more than once: for each of its FROM, the conditions of each use by OR.
-            alive = [conds for conds in moved
-                     if not any(not columns_of(c.tree) and constant_of(c.tree, self.values) in (0, None) for c in conds)]
-            if not alive:
-                for s in core.sources:
-                    s.dead = True
-                continue
-            lists = [[c for c in conds if c.tree[0] != "key" and columns_of(c.tree)] for conds in alive]
-            for s in core.sources:
-                mine = [[c for c in conds if all(x[3] is s for x in columns_of(c.tree))] for conds in lists]
-                if not all(mine):
-                    for c in [c for conds in mine for c in conds]:
-                        self._keep(c.text, WHY_USES)
-                    continue
-                texts = list(dict.fromkeys(" AND ".join(c.text for c in conds) for conds in mine))
-                tree = ("or", [("and", [c.tree for c in conds]) if len(conds) > 1 else conds[0].tree for conds in mine])
-                self._put(core, _Cond(tree, " OR ".join(f"({t})" for t in texts) if len(texts) > 1 else texts[0], self._next()), None)
+            for c in q.given:
+                moved = inside(c, k)
+                if moved:
+                    self._put(core, moved, None)
+
+    def key_of(self, f: _From) -> tuple[Optional[_Source], str, int]:
+        """
+        Where a join key's values come from: a table's column, and a subquery
+        answered first (when it may have fewer than the table's column).
+        """
+        found = self._origin_from(f)
+        q = f.query or (f.source.query if f.source else None)
+        index = f.index if f.query else self._index(q, f.column) if q else -1
+
+        def plain(x: _Query) -> bool:
+            """Only shows columns of one table (its conditions are sent when the table is read)."""
+            c = x.cores[0]
+            return len(x.cores) == 1 and not x.limited and not c.where and not c.having and len(c.sources) == 1 \
+                and all(s.query is None or plain(s.query) for s in c.sources)
+
+        number = self._ask(q, index) if q and not (found and plain(q)) else -1
+        if found is None or (f.nulls and found[2]):
+            return None, "", number
+        return found[0], found[1], number
 
 
 def _mixed(tree: Any) -> bool:
@@ -1035,8 +1610,8 @@ def _swap(tree: tuple, new: Callable[[tuple], Optional[tuple]]) -> Optional[tupl
         if kind == "key":
             return ("key", c, tree[2])
         if c[0] == "col":
-            return ("head", c, tree[2], tree[3])
-        return ("head", c[1], tree[2], c[3] if c[3] == tree[3] else f"{tree[3]} {c[3]}")
+            return ("head", c, *tree[2:])
+        return ("head", c[1], tree[2], c[3] if c[3] == tree[3] else f"{tree[3]} {c[3]}", min(tree[4], c[4]))
     out: list[Any] = []
     for x in tree:
         if isinstance(x, tuple):
@@ -1081,23 +1656,22 @@ def _plan(toks: list[Token], tables: Known, values: dict[str, Any]) -> Optional[
     plan.stray = {tables[n][0] for n in flow.reader.loose if n in tables}
     if flow.kept:
         plan.kept[""] = list(dict.fromkeys(flow.kept))
-    times = Counter(s.table for s in uses)
     keys: list[tuple[int, Key]] = []
     for s in uses:
         use = ids[s]
-        alone = times[s.table] == 1 and s.table not in flow.reader.loose
-        if alone:
-            plan.own.add(use)
         if s in flow.kept_of:
             plan.kept[use] = list(dict.fromkeys(flow.kept_of[s]))
         for c in s.conds:
             if c.tree[0] != "key":
-                plan.parts.setdefault(use, []).append(Part(use, c.text, c.tree))
+                plan.parts.setdefault(use, []).append(Part(use, c.text, c.tree, c.derived))
                 continue
-            origin = flow.origin(*c.tree[2]) if alone else None
-            if origin and origin[0] in ids:
-                key = Key(ids[origin[0]], origin[1], use, c.tree[1][2])
-                if all(k != key for _n, k in keys):
-                    keys.append((c.seq, key))
+            source, column, number = flow.key_of(c.tree[2])
+            if (source is None and number < 0) or source is s:
+                continue
+            key = Key(ids[source] if source else "", column, use, c.tree[1][2], number if number >= 0 else None, c.tree[2].nulls)
+            if all(k != key for _n, k in keys):
+                keys.append((c.seq, key))
+    # (key_of may add to them.)
+    plan.asks = [Ask(sql, text, [ids[s] for s in sources], kind) for sql, text, sources, kind in flow.asks]
     plan.keys = [k for _n, k in sorted(keys, key=lambda x: x[0])]
     return plan
