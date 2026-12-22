@@ -8,27 +8,19 @@ or reads the public GFS, itself; a file only MIKAGE reads (GDAL).
   its times, and its grid as it is (`west` / `north`: the top left corner, `dx` / `dy`: a pixel's size, degrees).
 * GET `frame?version=…&time=…`: one time of it, the whole file at its own resolution: a byte per pixel, the top row
   first, 0–100 (%) and 255 for no data. The page keeps the times it has read and draws any extent from them.
-* POST `grid` {box: [west, south, east, north]}: the pages before 2026-12-23 (at most 20 × 20 points of the extent).
 
 Read only. What a file holds is kept until it changes (Ask.kept), so a time is read without looking at every band.
 """
 from __future__ import annotations
 
-import json
 import math
 import os
-import time
 from typing import Any
 
-from ..cloud_cover import map_grid
-from ..plan.api import fetch_clouds, forecast_file, key_of, read_band, read_grid
+from ..plan.api import forecast_file, read_band, read_grid
 from .common import MAX_PICTURE, Ask, Picture, ViewError
 
 LABEL = "雲量マップ"
-#: How long a grid read is kept (s).
-KEEP_S = 300
-#: Grids kept at most.
-MOST = 8
 
 
 def _config(ask: Ask) -> Any:
@@ -92,59 +84,9 @@ def frame(ask: Ask, _body: Any) -> Picture:
         raise ViewError(str(error)) from None
 
 
-def _box(body: Any) -> tuple[float, float, float, float]:
-    box = body.get("box") if isinstance(body, dict) else None
-    if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box)
-            and all(math.isfinite(v) for v in box)):
-        raise ViewError("範囲（box: [西, 南, 東, 北]）なし")
-    west, south, east, north = (float(v) for v in box)
-    if not (-540 <= west <= 540 and -540 <= east <= 540 and -90 <= south <= 90 and -90 <= north <= 90):
-        raise ViewError("範囲が経緯度の外")
-    return west, south, east, north
-
-
-def grid(ask: Ask, body: Any) -> dict[str, Any]:
-    config = _local(ask)
-    box = _box(body)
-    try:
-        path = forecast_file(config)
-        changed = os.path.getmtime(path)
-    except (ValueError, OSError) as error:
-        raise ViewError(str(error)) from None
-    step, lons, lats = map_grid(*box)
-    key = "cloud_map:" + json.dumps([path, changed, step, lons[0], lons[-1], lats[0], lats[-1]])
-    old = ask.kept.get(key)
-    if old is not None and time.monotonic() - old[0] < KEEP_S:
-        return old[1]
-    places = [(lon, lat) for lat in lats for lon in lons]
-    try:
-        forecasts = fetch_clouds(config, places, ask.fetch)
-    except ValueError as error:
-        raise ViewError(str(error)) from None
-    times = sorted({t for s in forecasts.values() for t in s.times if math.isfinite(t)})
-    cover = []
-    for place in places:
-        series = forecasts.get(key_of(place))
-        values = dict(zip(series.times, series.cover)) if series else {}
-        cover.append([_rounded(values.get(t)) for t in times])
-    issued = getattr(forecasts, "issued", math.nan)
-    value = {"label": config.label, "file": os.path.basename(path), "step": step, "lons": lons, "lats": lats,
-             "issued": issued if math.isfinite(issued) else None, "times": times, "cover": cover}
-    kept = [k for k in ask.kept if isinstance(k, str) and k.startswith("cloud_map:")]
-    for k in sorted(kept, key=lambda k: ask.kept[k][0])[:max(0, len(kept) - MOST + 1)]:
-        del ask.kept[k]
-    ask.kept[key] = (time.monotonic(), value)
-    return value
-
-
-def _rounded(v: Any) -> Any:
-    return round(v, 1) if isinstance(v, (int, float)) and math.isfinite(v) else None
-
-
 ROUTES = {
     ("GET", "/info"): info,
     ("GET", "/frame"): frame,
-    ("POST", "/grid"): grid,
 }
 
-__all__ = ["LABEL", "ROUTES", "frame", "grid", "info", "state"]
+__all__ = ["LABEL", "ROUTES", "frame", "info", "state"]
