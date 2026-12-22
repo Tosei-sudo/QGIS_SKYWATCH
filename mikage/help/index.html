@@ -2498,6 +2498,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <tr><td><span class="ui">詳細</span></td><td>1 件の記録の列すべて</td><td>‹ › で前・次へ。ほかのパネルで選ぶと、選んだ記録だけを送ります</td></tr>
 <tr><td><span class="ui">グラフ</span></td><td>棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・ファネル</td><td>下の <a href="#data-analysis-chart-look">グラフの形と見た目</a></td></tr>
 <tr><td><span class="ui">地図</span></td><td>記録の位置</td><td>点を押すと記録の属性を窓に出す、凡例・縮尺をはじめから出す、背景地図、ほかのパネルで選んだらその記録へ寄せて光らせる（下の <a href="#data-analysis-dashboard-operate">見る人の操作</a>）、はじめから表示範囲で絞り込む（上の <a href="#data-analysis-dashboard-link">連動</a>）、ほかのデータや問いを 8 つまで重ねる・パネルとレイヤーごとの更新の間隔（下の <a href="#data-analysis-dashboard-satellites">重ねるレイヤー</a>）、列の値を文字で出す（下の <a href="#data-analysis-dashboard-labels">地図のラベル</a>）</td></tr>
+<tr><td><span class="ui">3D マップ</span></td><td>標高の起伏・高さのある記録・建物を立体で</td><td>高さの元と基準、地面まで下ろすか、建物、高さの強調、はじめの見え方。ほかは地図と同じ（下の <a href="#data-analysis-dashboard-map3d">3D マップ</a>）</td></tr>
 <tr><td><span class="ui">カレンダー</span></td><td>予定を月・週・日で</td><td>始まり・終わり・題・色・色分けの列、はじめの見え方と週の始まり、ほかの予定を 8 つまで重ねる（下の <a href="#data-analysis-dashboard-calendar">予定のカレンダー</a>）</td></tr>
 <tr><td><span class="ui">表示（MIKAGE）</span></td><td>MIKAGE の画面と同じ表示（部品ごと）</td><td>部品ごとの見え方（下の <a href="#data-analysis-dashboard-views">MIKAGE の表示の部品</a>）</td></tr>
 <tr><td><span class="ui">文字</span></td><td>説明の文</td><td>問いを書くと、本文の <code>{列名}</code>・<code>{行数}</code> に 1 行目の値が入ります（データから作ると、選んで絞った値）</td></tr>
@@ -2606,6 +2607,23 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>観測記録の印: はじめは <span class="ui">名前と活動（標準）</span> で、寄ったときに名前と活動が出ます。ほかの列に変えるか、<span class="ui">なし</span> にできます</li>
 <li><span class="ui">地図</span> の画面: 時間の帯で期間を絞ると、線（動き）のラベルはその期間のいちばん新しい位置に移ります。件数でまとめた点は、まとまっていない点だけにラベルが出ます</li>
 <li>文字そのものは押せません。記録を選ぶときは、点・線・面を押します</li>
+</ul>
+<h4 id="data-analysis-dashboard-map3d">3D マップ（標高・高さのある記録・建物を立体で）</h4>
+<p>標高の起伏が付いた地面に背景地図を貼り、高さのある点・線・面と、建物台帳の建物を立体で描きます。<span class="ui">パネルを追加</span> ▸ <span class="ui">3D マップ</span> で足します。データや問い・描き方・色・<span class="ui">重ねるレイヤー</span>・<a href="#data-analysis-dashboard-labels">ラベル</a>・選んでほかのパネルを絞り込む動きは、<span class="ui">地図</span> のパネルと同じです。</p>
+<p class="pic"><img src="images/ana-30-map3d.png" alt="3D マップのパネル。航空写真を貼った地面に街の建物が並び、訓練 1（青）と訓練 2（橙）の飛行の線から地面まで半透明の幕が下り、訓練空域 A が紫の立体で浮いている。右に 便 と 空域（m）の表。空域は下限 150・上限 350"></p>
+<p>建物: 3D都市モデル（国土交通省 PLATEAU）を加工。飛行の記録と空域は見本です。</p>
+<ul>
+<li>動かす: ドラッグで移動、右ドラッグ（<span class="key">Ctrl</span> を押しながらのドラッグでも）で回転と傾き、ホイールで拡大・縮小します。右上のボタンは、左から <span class="ui">全体に戻す</span>・<span class="ui">北を上に</span>・<span class="ui">真上・斜め</span> の切り替え・<span class="ui">建物</span>・<span class="ui">高さの強調・背景地図</span>（山の印）・<span class="ui">凡例</span> です</li>
+<li>標高: 管理者が設定ファイルに標高（DEM）のイメージサービスを書いていれば、地面に起伏が付きます。なければ平らな地面になり、山の印のメニューに理由が出ます。起伏を付けないときは、パネルの編集の <span class="ui">標高の起伏を付ける</span> を外します</li>
+<li>高さの強調: 山の印のメニューで 1〜5 倍にします。標高・記録・建物の高さがそろって変わるので、低い起伏や高度の差が見やすくなります</li>
+<li>記録の高さ: パネルの編集の <span class="ui">高さ</span> で、レイヤーごとに決めます。<span class="ui">形の Z の値</span>（はじめの設定）か <span class="ui">列の値</span> を選び、<span class="ui">海抜</span> か <span class="ui">地面から</span>、<span class="ui">m</span> か <span class="ui">ft</span> を決めます。形に Z がない記録・Z がすべて 0 の記録は、地面に貼って描きます</li>
+<li>下限〜上限の立体: 面で <span class="ui">列の値</span> を選び、下限と上限の列を決めると、空域のような厚みのある立体になります。Z を持つ面には、厚みの列を足せます</li>
+<li>高さの補正: GPS の高さ（楕円体高）は海抜より数十 m 大きいことがあります。<span class="ui">補正</span> に引く値（例: <code>-37</code>）を入れます</li>
+<li>地面まで下ろす: 線は <span class="ui">幕</span>・<span class="ui">頂点の縦線</span>・<span class="ui">下ろさない</span>、点は <span class="ui">縦線</span>・<span class="ui">下ろさない</span>、面は <span class="ui">下ろさない</span>・<span class="ui">立体</span> から選びます。幕と立体の濃さも変えられます<p class="pic"><img src="images/ana-30-map3d-drop.png" alt="富士山の前を通る同じ経路を 3 通りに描いた 3D マップ。左の 幕 は線から地面まで橙の半透明の面、中央の 頂点の縦線 は頂点ごとに地面まで細い線、右の 下ろさない は線だけ"></p></li>
+<li>建物: 建物台帳の建物を、近くは 3D の形で、遠くは高さの箱で描きます。押すと建物の名前・状態・高さが出ます。<code>BUILDING_ID</code> の列がある記録は、その建物を押しても選べます</li>
+<li>はじめの見え方: 編集の間に見たい向きにして、山の印のメニューの <span class="ui">今の見え方を「はじめの見え方」に</span> を押し、ダッシュボードを保存します。決めなければ、すべての記録が入る範囲を斜めから見ます</li>
+<li>地図のパネルとの違い: ヒートマップは描けません（パネルに注記が出ます）。格子と画像のクイックルックは地面に貼ります。四角や円で囲んで選ぶ・表示範囲で絞り込む・距離を測るのは、<span class="ui">地図</span> のパネルで行います</li>
+<li>重いとき: グラフィックボードのない PC では、動かしている間だけ粗く描き、止めると細かく描きます。パネルを小さくすると軽くなります。3D の表示（WebGL）が使えないブラウザでは、パネルにその旨が出ます</li>
 </ul>
 <h4 id="data-analysis-dashboard-sat-status">衛星の状況・画像のカード</h4>
 <p>衛星ごとの状態と、画像カタログの新しい画像を、MIKAGE と同じ言い方・同じカードで出します。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">衛星の状況</span>・<span class="ui">画像のカード</span> です（データ <span class="ui">衛星の状況</span>・<span class="ui">画像</span> がなければ足します）。</p>
