@@ -26,30 +26,34 @@ shows the second (`describe`).
    server keeps every row SQLite would: numbers (comparisons, IN, BETWEEN),
    IS [NOT] NULL, texts by = / IN / LIKE (not under a NOT: `UPPER(F) LIKE
    'X%'` when the pattern has letters, SQLite's LIKE ignoring the case of
-   a–z) and dates (or their day, `substr(F, 1, 10)`, `date(F)`) against
-   'YYYY-MM-DD…' or `date('now', …)` (a day more each side: the PC's text
-   is local time, the server's an instant). Parts of values only are worked
-   out first (`(:kind = '' OR KIND = :kind)`). Not sent: the order of texts
-   (< >), text <> and NOT IN, '' (NULL on Oracle), other functions,
-   arithmetic. What of an AND inside a part cannot go is left out (the rest
-   keeps more rows). The right table of a LEFT JOIN gets a WHERE part only
+   a–z) and dates (or their year, month, day …, `substr(F, 1, 7)`,
+   `date(F)`) against 'YYYY-MM-DD…', 'YYYY-MM' or `date('now', …)` (a day
+   more each side: the PC's text is local time, the server's an instant).
+   Parts of values only are worked out first (`(:kind = '' OR KIND =
+   :kind)`). Not sent: the order of texts (< >), text <> and NOT IN, ''
+   (NULL on Oracle), other functions, arithmetic. What of an AND inside a
+   part cannot go is left out (the rest keeps more rows). The right table of a LEFT JOIN gets a WHERE part only
    when the part is not true for its missing rows (all NULL), and the parts
    of its own ON. The conditions in and around a WITH, a subquery and a
    UNION go down to their tables too (core/analysis_tree.py, tsudo,
-   2026-12-22), and a table used more than once is read once, for the
-   conditions of its uses joined by OR.
-3. 結合キー: the Esri tables are read smallest first (a count asked of the
-   server), a joined table only for the keys of a table read before it:
-   `KEY IN (…)` (CHUNK values a request), or `KEY BETWEEN min AND max` when
-   that takes fewer requests. Both ways along an inner join (or an
+   2026-12-22).
+3. 結合キー: a joined table is read only for the keys of a table read before
+   it: `KEY IN (…)` (CHUNK values a request), or `KEY BETWEEN min AND max`
+   when that takes fewer requests. Both ways along an inner join (or an
    `a.X = b.Y` of the WHERE), from the kept side to the other along a LEFT
    JOIN; `F IN (SELECT G …)` and `EXISTS (SELECT … WHERE G = F)` too. Only
-   for a table the SQL uses once, when it takes fewer requests than the
-   table (or the table is over its limit).
+   when it takes fewer requests than the table (or the table is over its
+   limit). A subquery that uses no column from outside is answered as soon
+   as its tables are read (`_Early`), for keys and values to compare with.
+   First come the tables nothing else can narrow; when all wait for another,
+   the one with the fewest rows for the keys known so far (`_pick`).
+   A table used more than once is read for the conditions of its uses joined
+   by OR, or once for each use (`Leg`), the rows put together by the object
+   id: what takes fewer requests (tsudo, 2026-12-23).
 4. Answers kept a few minutes: core/analysis_cache.py.
 
-A statement not understood (a parenthesised join, main.T …) keeps all rows
-(only the columns are left out). The page of 統合データ分析 (mikage-analysis)
+A statement not understood (main.T …) keeps all rows (only the columns are
+left out). The page of 統合データ分析 (mikage-analysis)
 has the same rules in src/sql/plan.ts: change both.
 """
 from __future__ import annotations
@@ -57,14 +61,15 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import analysis_cache, sql
 from .analysis import SHAPE, AnalysisError, Column, Database, Table, _reading_only, _sql_message, esri_columns, fold, parameters, read_esri
-from .analysis_condition import NUMBER, columns_of, simplify, sql_quote, tokens, tree_sql
-from .analysis_tree import Key, Part, Plan, plan_of
+from .analysis_condition import NUMBER, columns_of, each, map_operands, operands, simplify, sql_quote, token_name, tokens, tree_sql
+from .analysis_tree import WHY_PARSE, Key, Part, Plan, plan_of
 
 #: Values in one `IN (…)` (Oracle takes up to 1,000).
 CHUNK = 500
@@ -73,8 +78,14 @@ UNKNOWN_CHUNKS = 10
 #: The rows of one page when the layer says nothing (query_all's own).
 PAGE = 2000
 
+#: The most days of an IN on a date column (each is a range of its own).
+DAYS = 40
+#: How long the answer of a subquery is waited for (seconds; after that it is not used to narrow).
+PATIENCE = 3.0
+
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+_PERIOD = re.compile(r"(\d{4})(?:-(\d{2})(?:-(\d{2}).*)?)?", re.DOTALL)
 #: The names SQLite gives a row's own number (a table without such a column).
 _ROWID = {"rowid", "oid", "_rowid_"}
 _ASCII_UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
@@ -88,6 +99,8 @@ WHY_STRAY = "SQL の読み解けない所でも、この表を使う"
 WHY_ROWID = "rowid を読む（行を減らすと値が変わる）"
 WHY_REFUSED = "サーバーが受け付けない"
 WHY_ALWAYS = "指定なし（すべての行で真）"
+WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）"
+WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない"
 WHY_NONE_SENT = "SQL の条件に、サーバーへ送れるものなし（理由は下に）"
 WHY_NONE = "SQL に、この表の行を絞る条件なし"
 
@@ -213,6 +226,33 @@ def _day(text: str, days: int) -> Optional[str]:
     return sql.day_start(d)
 
 
+def period(text: str, size: int = 19) -> Optional[tuple[str, str, bool]]:
+    """
+    Of a text a date is compared with (a year, a month, a day …): its first
+    and last day, and whether it is a year or a month shorter than what is
+    compared (then every time in it is greater). `size`: how many characters
+    of YYYY-MM-DD HH:MM:SS are compared.
+    """
+    m = _PERIOD.fullmatch(text or "")
+    if not m:
+        return None
+    y, mo, d = m.groups()
+    first = f"{y}-{mo or '01'}-{d or '01'}"
+    if mo and size >= 7:
+        last = f"{y}-{mo}-{d}" if d and size >= 10 else _month_end(int(y), int(mo))
+    else:
+        last = f"{y}-12-31"
+    return first, last, not d and (7 if mo else 4) < size
+
+
+def _month_end(year: int, month: int) -> str:
+    try:
+        last = (date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)).day
+    except (ValueError, OverflowError):
+        last = 31
+    return f"{year:04d}-{month:02d}-{last:02d}"
+
+
 def like_text(name: str, pattern: str, escape: Optional[str]) -> tuple[Optional[str], str]:
     """
     `F LIKE 'p'` as Oracle keeps every row SQLite does (SQLite ignoring the
@@ -269,6 +309,8 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
             return o[1]
         if o[0] in ("head", "now"):
             return no("日付でない列の計算")
+        if o[0] == "late":
+            return no(WHY_LATE)
         text = value(o)
         if text is None:
             return no("未入力の値" if o[0] == "param" else "数の書き方（1e3 など）")
@@ -280,6 +322,8 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
             return field_name(o)
         if o[0] in ("head", "now"):
             return no("日付でない列の計算")
+        if o[0] == "late":
+            return no(WHY_LATE)
         text = value(o)
         if text is None:
             return no("未入力の値" if o[0] == "param" else "文字の列と数の比較")
@@ -325,30 +369,54 @@ def esri_text(part: Part, fields: dict[str, tuple[str, str]], values: Optional[d
                 text, reason = like_text(field_name(p[1]), pattern, escape)
                 return text if text else no(reason)
             return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）")
-        # Dates: the PC's text is local time ('YYYY-MM-DD HH:MM:SS'), the server's an instant: a day more each side.
+        # Dates: the PC's text is local time ('YYYY-MM-DD HH:MM:SS'), the server's an instant: a day more each side. A text of
+        # a year or a month only: the first and the last day of it.
+        def bounds(o: tuple, column: tuple) -> Optional[tuple[str, str, str]]:
+            """(from, before, before for a <) of what the column is compared with."""
+            if is_column(o):
+                return None
+            days = period(date_value(o), column[4] if column[0] == "head" else 19)
+            low, high = (_day(days[0], -1), _day(days[1], 2)) if days else (None, None)
+            return None if low is None or high is None else (low, high, (_day(days[0], 1) if days[2] else None) or high)
+
+        def within(name: str, low: str, high: str) -> str:
+            return f"({name} >= {low} AND {name} < {high})"
+
         if p[0] == "cmp":
             column, op, other = p[2], p[1], p[3]
             if not is_column(column):
                 column, op, other = other, {"<": ">", "<=": ">=", ">": "<", ">=": "<="}.get(op, op), column
-            name = field_name(column)
-            text = date_value(other)
-            low, high = _day(text, -1), _day(text, 2)
-            if is_column(other) or low is None or high is None:
+            if other[0] == "late":
+                return no(WHY_LATE)
+            name, b = field_name(column), bounds(other, column)
+            if b is None:
                 return no("日付は 'YYYY-MM-DD…' の値と比べると送れる")
             if op in (">", ">="):
-                return f"{name} >= {low}"
+                return f"{name} >= {b[0]}"
             if op in ("<", "<="):
-                return f"{name} < {high}"
+                return f"{name} < {b[2]}"
             if op == "=":
-                return f"({name} >= {low} AND {name} < {high})"
+                return within(name, b[0], b[1])
             return no("日付の <>")
         if p[0] == "between" and is_column(p[1]):
-            name = field_name(p[1])
-            low, high = _day(date_value(p[2]), -1), _day(date_value(p[3]), 2)
+            low, high = bounds(p[2], p[1]), bounds(p[3], p[1])
             if low is None or high is None:
                 return no("日付は 'YYYY-MM-DD…' の値と比べると送れる")
-            return f"({name} >= {low} AND {name} < {high})"
-        return no("日付の IN・LIKE")
+            return within(field_name(p[1]), low[0], high[2])
+        if p[0] == "in" and is_column(p[1]):
+            if any(o[0] == "late" for o in p[2]):
+                return no(WHY_LATE)
+            found = [bounds(o, p[1]) for o in p[2]]
+            if len(found) > DAYS or None in found:
+                return no(f"日付の IN（'YYYY-MM-DD…' の値 {DAYS} 個までなら送れる）")
+            texts = list(dict.fromkeys(within(field_name(p[1]), b[0], b[1]) for b in found))
+            return texts[0] if len(texts) == 1 else "(" + " OR ".join(texts) + ")"
+        if p[0] == "like" and is_column(p[1]) and not p[3]:
+            # '2026-12%': within the month.
+            m = re.match(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", re.split("[%_]", value(p[2]) or "")[0], re.ASCII)
+            b = bounds(("str", m.group(0)), p[1]) if m else None
+            return within(field_name(p[1]), b[0], b[1]) if b else no("日付の LIKE（'2026-12%' のように始めが年・月・日のパターンなら送れる）")
+        return no("日付の LIKE")
 
     def walk(t: tuple, positive: bool) -> Optional[str]:
         if t[0] in ("or", "and"):
@@ -388,13 +456,18 @@ def key_values(columns: Sequence[Column], rows: Sequence[Sequence[Any]], name: s
     written so that the server matches what SQLite matches (a float in a text
     column …).
     """
-    from .analysis import plain
     at = next((i for i, c in enumerate(columns) if fold(c.name) == fold(name)), None)
     if at is None or _column_kind(columns[at]) != kind:
         return None
+    return _literals((r[at] if at < len(r) else None for r in rows), kind)
+
+
+def _literals(values: Iterable[Any], kind: str) -> Optional[list[str]]:
+    """Values as Esri literals to compare a column of `kind` with (as `key_values` says)."""
+    from .analysis import plain
     out: dict[str, None] = {}
-    for r in rows:
-        v = plain(r[at]) if at < len(r) else None
+    for x in values:
+        v = plain(x)
         if v is None:
             continue
         if kind == "number":
@@ -457,7 +530,26 @@ class Read:
     note: str = ""
 
 
-@dataclass
+@dataclass(eq=False)
+class Leg:
+    """
+    One reading of a table. A table the SQL uses more than once may be read
+    once for each use (the rows are put together as one table).
+    """
+    uses: list[str]
+    #: The conditions of this one, with those of the table (TableRead.pushed).
+    pushed: list[str] = field(default_factory=list)
+    #: The conditions sent once a subquery is answered.
+    late: list[Part] = field(default_factory=list)
+    keys: list[Key] = field(default_factory=list)
+    count: Optional[int] = None
+
+    @property
+    def linked(self) -> bool:
+        return bool(self.keys or self.late)
+
+
+@dataclass(eq=False)
 class TableRead:
     """How one table is read (what 「読み込み計画」 shows)."""
     table: Table
@@ -479,7 +571,8 @@ class TableRead:
     #: Why every row is read ("" when a condition or a join key is sent).
     whole: str = ""
     count: Optional[int] = None
-    keys: list[Key] = field(default_factory=list)
+    #: How it is read (once, when one of its uses has neither a condition nor a key).
+    legs: list[Leg] = field(default_factory=list)
     refused: bool = False
 
     @property
@@ -491,9 +584,10 @@ class TableRead:
 class Reading:
     sql: str
     plan: Optional[Plan]
-    #: In the order they are read (project layers first).
+    #: In the order they are likely read (project layers first).
     tables: list[TableRead]
     shape: bool
+    values: dict[str, Any] = field(default_factory=dict)
     #: Whether the SQL compiled on empty tables (its columns known).
     compiled: bool = False
 
@@ -529,41 +623,157 @@ def _count(client: Any, table: Table, clauses: Sequence[str], token: Optional[st
     return int(n)
 
 
-def _send(plan: Plan, r: TableRead, rowid: bool, values: dict[str, Any]) -> None:
-    """What the uses of the table want: the conditions sent (`pushed`), its join keys, and what stays (`kept`)."""
-    if rowid or r.table.name in plan.stray:
-        r.whole = WHY_ROWID if rowid else WHY_STRAY
-        r.kept += [(p.text, r.whole) for a in r.uses for p in plan.parts.get(a, [])]
-        return
-    alive = [a for a in r.uses if a not in plan.dead]
-    if not alive:
-        r.pushed += ["1=0"] if r.uses else []  # no row is wanted
-        return
-    sent: list[list[tuple[str, str]]] = []
-    for a in alive:
-        texts = []
-        for p in plan.parts.get(a, []):
+def _narrowed(r: TableRead) -> bool:
+    """Whether something narrows each reading of the table (a condition sent, now or later, or a join key)."""
+    return all(x.linked or r.pushed or x.pushed for x in r.legs)
+
+
+def _lates(tree: tuple) -> list[int]:
+    """The subqueries (numbers of Plan.asks) whose answers a condition needs."""
+    out: list[int] = []
+
+    def see(p: tuple, _positive: bool) -> tuple:
+        out.extend(o[1] for o in operands(p) if o[0] == "late")
+        return p
+
+    each(tree, see)
+    return out
+
+
+#: A condition that is never true.
+_NEVER = ("cmp", "=", ("num", "0"), ("num", "1"))
+
+
+def _settled(tree: tuple, answer: Callable[[int], Optional[list[Any]]]) -> tuple:
+    """
+    The condition with the answers of its subqueries in it (left as it is
+    where there is none, or too many values). One compared with NULL is never
+    true (taken for false).
+    """
+    from .analysis import plain
+
+    def value(v: Any) -> Optional[tuple]:
+        x = plain(v)
+        if x is None:
+            return None
+        if isinstance(x, str):
+            return ("str", x)
+        text = repr(x) if isinstance(x, float) else str(x)
+        return ("num" if NUMBER.fullmatch(text) else "numx", text)
+
+    def one(p: tuple, _positive: bool) -> tuple:
+        every = operands(p)
+        late = [o for o in every if o[0] == "late"]
+        if not late:
+            return p
+        if p[0] == "in" and len(p[2]) == 1 and p[2][0][0] == "late" and p[2][0][2] == "list":
+            got = answer(p[2][0][1])
+            items = None if got is None else list(dict.fromkeys(x for x in map(value, got) if x is not None))
+            if items is None or len(items) > CHUNK:
+                return p
+            return ("in", p[1], items, p[3]) if items else ("not", _NEVER) if p[3] else _NEVER
+        answers = {o: answer(o[1]) for o in late}
+        if None in answers.values():
+            return p
+        nodes = {o: value(got[0] if got else None) for o, got in answers.items()}
+        if None in nodes.values():
+            return _NEVER if p[0] in ("cmp", "like") else p
+        return map_operands(p, lambda o: nodes.get(o, o) if o[0] == "late" else o)
+
+    return each(tree, one)
+
+
+def _either(sent: Sequence[Sequence[str]]) -> list[str]:
+    """The conditions of rows that one use or another wants: those of every use, then what is left of each by OR (nothing left of one: only the first)."""
+    common = [x for x in dict.fromkeys(sent[0]) if all(x in one for one in sent)]
+    rest = [[x for x in one if x not in common] for one in sent]
+    if not all(rest):
+        return common
+    texts = dict.fromkeys(" AND ".join(f"({x})" if len(one) > 1 else x for x in one) for one in rest)
+    return [*common, " OR ".join(f"({x})" for x in texts)]
+
+
+@dataclass
+class _Use:
+    """What one use of a table wants: the conditions sent (Esri text → the part), those sent later and the join keys."""
+    name: str
+    sent: dict[str, Part] = field(default_factory=dict)
+    late: list[Part] = field(default_factory=list)
+    keys: list[Key] = field(default_factory=list)
+
+    def leg(self) -> Leg:
+        return Leg([self.name], list(self.sent), self.late, self.keys)
+
+
+def _use(plan: Plan, r: TableRead, name: str, values: dict[str, Any], usable: set[int], keep: Callable[[Part, str], None]) -> _Use:
+    use = _Use(name)
+    for p in sorted(plan.parts.get(name, []), key=lambda x: x.derived):
+        asked = _lates(p.tree)
+        if any(i not in usable for i in asked):
+            keep(p, WHY_PARSE)
+        elif asked:
+            # With an answer made up: can it be sent once there is one?
+            tried = [esri_text(replace(p, tree=_settled(p.tree, lambda _i, v=v: [v])), r.fields, values) for v in ("1", "2026-01-01")]
+            why = "" if any(text for text, _why in tried) else WHY_LATE
+            if why:
+                keep(p, why)
+            else:
+                use.late.append(p)
+        else:
             text, why = esri_text(p, r.fields, values)
             if text:
-                texts.append((text, p.text))
+                use.sent.setdefault(text, p)
             else:
-                r.kept.append((p.text, why))
-        sent.append(texts)
-    r.keys = [k for k in plan.keys if k.target == alive[0]]
-    # The conditions of every use, then what is left of each, joined by OR.
-    lists = [[text for text, _p in texts] for texts in sent]
-    common = [x for x in dict.fromkeys(lists[0]) if all(x in one for one in lists)]
-    r.pushed += lists[0] if len(alive) == 1 else common
-    if len(alive) > 1:
-        rest = [[x for x in one if x not in common] for one in lists]
-        if all(rest):
-            uses = dict.fromkeys(" AND ".join(f"({x})" if len(one) > 1 else x for x in one) for one in rest)
-            r.pushed.append(" OR ".join(f"({x})" for x in uses))
-        else:
-            r.kept += [(p, WHY_TWICE) for texts in sent for text, p in texts if text not in common]
-    if r.pushed or r.keys:
+                keep(p, why)
+    for k in plan.keys:
+        f = r.fields.get(k.target_column.lower()) if k.target == name and (k.source or k.ask is not None) else None
+        if f and _FIELD.fullmatch(f[0]) and _kind(f[1]) in ("number", "text"):
+            use.keys.append(k)
+    return use
+
+
+def _send(plan: Plan, r: TableRead, rowid: bool, values: dict[str, Any], usable: set[int]) -> None:
+    """
+    What the uses of the table want: the conditions sent (`pushed`), how it
+    is read (`legs`) and what stays (`kept`). `usable`: the subqueries that
+    can be answered first.
+    """
+    def keep(p: Part, why: str) -> None:
+        if not p.derived:
+            r.kept.append((p.text, why))
+
+    if rowid or r.table.name in plan.stray:
+        r.whole = WHY_ROWID if rowid else WHY_STRAY
+        for a in r.uses:
+            for p in plan.parts.get(a, []):
+                keep(p, r.whole)
         return
-    if any(sent):
+    uses = [_use(plan, r, a, values, usable, keep) for a in r.uses if a not in plan.dead]
+    if not uses:
+        r.pushed += ["1=0"] if r.uses else []  # no row is wanted
+        return
+    linked = [u for u in uses if u.keys or u.late]
+    others = [u for u in uses if u not in linked]
+    if len(uses) == 1:
+        r.pushed += uses[0].sent
+        r.legs = [replace(uses[0].leg(), uses=r.uses, pushed=[])]
+    elif linked and all(u.sent for u in others) and any(c.oid for c in r.columns):
+        # Each use with a key by itself, those with conditions only together.
+        r.legs = ([Leg([u.name for u in others], _either([list(u.sent) for u in others]))] if others else []) + [u.leg() for u in linked]
+    else:
+        texts = _either([list(u.sent) for u in uses])
+        r.pushed += texts
+        if all(any(x in u.sent for u in uses) for x in texts):
+            for u in uses:
+                for text, p in u.sent.items():
+                    if text not in texts:
+                        keep(p, WHY_TWICE)
+        for u in uses:
+            for p in u.late:
+                keep(p, WHY_TWICE)
+    if r.pushed or _narrowed(r):
+        return
+    if any(u.sent for u in uses):
         r.whole = WHY_TWICE
     else:
         r.whole = WHY_NONE_SENT if r.kept or plan.kept.get("") else WHY_NONE
@@ -598,103 +808,399 @@ def prepare_reads(client: Any, prepared: Sequence[tuple[Table, Any]], sql: str, 
         else:
             r.columns = list(getattr(r.reader, "columns", None) or r.table.columns)
     used = seen = None
+    schemas = {}
     if all(r.columns and not r.problem for r in reads):
         schemas = {r.table.name: r.columns for r in reads}
         used = used_columns(sql, schemas, values)
         seen = read_columns(sql, schemas, values)
     known = {fold(r.table.name): (r.table.name, {fold(c.name): c.type for c in r.columns} if r.columns else None) for r in reads}
     plan = plan_of(sql, values, known)
+    usable, early = _answerable(plan, schemas, values) if plan and seen is not None else (set(), {})
+    if plan:
+        for k in plan.keys:
+            if k.ask not in usable:
+                k.ask = None
+    # (An alias on a join in parentheses makes SQLite say that its rowid is read.)
+    written = {fold(token_name(k, v)) for k, v in tokens(sql) or [] if k in ("word", "qid")} & _ROWID
     for r in reads:
+        r.legs = [Leg(r.uses)]
         if plan:
-            r.uses = [a for a, t in plan.tables.items() if t == r.table.name]
+            r.uses += [a for a, t in plan.tables.items() if t == r.table.name]
             r.kept = [k for a in r.uses for k in plan.kept.get(a, [])]
         if not r.esri or r.info is None:
             continue
         names = {fold(c.name) for c in r.columns}
         mine = used.get(fold(r.table.name), set()) if used is not None else None
-        rowid = bool((mine if mine is not None else {fold(v) for _k, v in tokens(sql) or []}) & _ROWID - names)
+        rowid = bool((written if mine is None else written and mine & _ROWID) - names)
         r.wanted = mine
         if seen is not None:
-            r.wanted = set(seen[fold(r.table.name)])
+            r.wanted = seen[fold(r.table.name)] | early.get(fold(r.table.name), set())
             if plan:
                 # The values of a join key come from this table's rows.
-                r.wanted |= {fold(k.source_column) for k in plan.keys if plan.tables[k.source] == r.table.name}
+                r.wanted |= {fold(k.source_column) for k in plan.keys if plan.tables.get(k.source) == r.table.name}
             r.blank = ((mine if mine is not None else names) & names) - r.wanted
         if plan:
-            _send(plan, r, rowid, values)
+            _send(plan, r, rowid, values, usable)
     esri = [r for r in reads if r.esri and r.info is not None]
-    keyed = any(r.keys for r in esri)
+    keyed = any(x.linked for r in esri for x in r.legs)
     if keyed or count_all:
         for r in esri:
-            base = _base(r.table, conditions.get(r.table.name, ""))
-            if base is None:
-                continue
-            token = None
-            stamp = analysis_cache.stamp_of(r.info.raw)
-            mine = [f"({p})" for p in r.pushed]
-            r.count = _count(client, r.table, base + mine, token, stamp, cache_minutes)
-            if r.count is None and mine:
-                r.count = _count(client, r.table, base, token, stamp, cache_minutes)
-                if r.count is not None:
-                    # The server refuses the conditions: read as before.
-                    r.kept += [(p, WHY_REFUSED) for p in r.pushed]
-                    r.pushed, r.refused = [], True
-    ordered = [r for r in reads if not r.esri]
+            _count_legs(client, r, conditions.get(r.table.name, ""), cache_minutes)
     rest = [r for r in reads if r.esri]
     if keyed:
-        # A table that only gives keys goes first (it is read the same anyway), then the smallest.
-        sources = {plan.tables[k.source] for k in plan.keys}
-        rest.sort(key=lambda r: (bool(r.keys) or r.table.name not in sources, r.count is None, r.count or 0))
-    ordered += rest
-    return Reading(sql, plan, ordered, shape, used is not None)
+        # The order likely (how many values a key has is not known before it is read).
+        left, order = [_Step(r, leg) for r in rest for leg in r.legs], []
+        while left:
+            step = _next(left, plan, lambda x: x.leg.count)
+            left.remove(step)
+            if step.r not in order:
+                order.append(step.r)
+        rest = order
+    return Reading(sql, plan, [r for r in reads if not r.esri] + rest, shape, values, used is not None)
+
+
+def _answerable(plan: Plan, schemas: dict[str, Sequence[Column]], values: dict[str, Any]) -> tuple[set[int], dict[str, set[str]]]:
+    """The subqueries that can be answered by themselves (no column from outside), and the columns they read."""
+    usable: set[int] = set()
+    columns: dict[str, set[str]] = {}
+    for i, ask in enumerate(plan.asks):
+        got = read_columns(ask.sql, schemas, values)
+        if got is not None:
+            usable.add(i)
+            for name, found in got.items():
+                columns.setdefault(name, set()).update(found)
+    return usable, columns
+
+
+def _count_legs(client: Any, r: TableRead, condition: str, cache_minutes: float) -> None:
+    """How many rows each reading of the table has (as the server says); one the server refuses is read as before."""
+    base = _base(r.table, condition)
+    if base is None:
+        return
+    stamp = analysis_cache.stamp_of(r.info.raw)
+
+    def count(clauses: Sequence[str]) -> Optional[int]:
+        return _count(client, r.table, base + [f"({p})" for p in clauses], None, stamp, cache_minutes)
+
+    if len(r.legs) > 1:
+        every = _either([x.pushed for x in r.legs])
+        r.count = count([*r.pushed, *every])
+        if r.count is not None and math.ceil(r.count / _page(r)) > len(r.legs):
+            for x in r.legs:
+                x.count = count([*r.pushed, *x.pushed])
+        if all(x.count is not None for x in r.legs):
+            return
+        # So small that reading it for each use takes no fewer requests, or conditions refused: once.
+        r.legs = [Leg(r.uses)]
+        r.pushed += every
+        if not r.pushed:
+            r.whole = WHY_SMALL
+    else:
+        r.count = count(r.pushed)
+    if r.count is None and r.pushed:
+        r.count = count([])
+        if r.count is not None:
+            # The server refuses the conditions: read as before.
+            r.kept += [(p, WHY_REFUSED) for p in r.pushed]
+            r.pushed, r.refused = [], True
+    r.legs[0].count = r.count
+
+
+def _page(r: TableRead) -> int:
+    return max(1, min(PAGE, (r.info.max_record_count if r.info is not None else 0) or PAGE))
+
+
+@dataclass(eq=False)
+class _Step:
+    """One reading of one table."""
+    r: TableRead
+    leg: Leg
+
+
+def _asked(leg: Leg, plan: Optional[Plan]) -> list[list[str]]:
+    """The uses whose rows give what narrows this reading: those of each join key and of each subquery answered first."""
+    out = [[k.source] for k in leg.keys if k.source]
+    asks = [k.ask for k in leg.keys if k.ask is not None] + [i for p in leg.late for i in _lates(p.tree)]
+    return out + [plan.asks[i].uses for i in asks]
+
+
+def _next(left: Sequence[_Step], plan: Optional[Plan], size: Callable[[_Step], Optional[int]]) -> _Step:
+    """What to read next: what nothing not read yet narrows (it is read the same anyway), else any; the fewest rows first."""
+    unread = {u for s in left for u in s.leg.uses}
+
+    def waits(leg: Leg) -> bool:
+        return any(any(u in unread for u in uses) and not any(u in leg.uses for u in uses) for uses in _asked(leg, plan))
+
+    ready = [s for s in left if not waits(s.leg)]
+
+    def rows(s: _Step) -> float:
+        n = size(s)
+        return math.inf if n is None else n
+
+    return min(ready or left, key=rows)
+
+
+class _Early:
+    """The answers of subqueries, on the tables read so far."""
+
+    def __init__(self, reading: Reading):
+        self.reading = reading
+        self.db: Optional[Database] = None
+        self.tables: dict[str, tuple[Sequence[Column], Sequence[Sequence[Any]]]] = {}
+        self.stale: set[str] = set()
+        self.answers: dict[int, Optional[list[Any]]] = {}
+        for r in reading.tables:
+            self.put(r.table.name, r.columns, [])
+
+    def put(self, name: str, columns: Sequence[Column], rows: Sequence[Sequence[Any]]) -> None:
+        self.tables[name] = (columns, rows)
+        self.stale.add(name)
+
+    def answer(self, number: int) -> Optional[list[Any]]:
+        """The values of the subquery (all its tables are read); None when they cannot be had."""
+        if number in self.answers:
+            return self.answers[number]
+        ask = self.reading.plan.asks[number]
+        got = None
+        try:
+            self.db = self.db or Database()
+            for name in {self.reading.plan.tables[u] for u in ask.uses} & self.stale:
+                self.db.add(name, *self.tables[name])
+                self.stale.discard(name)
+            end = time.monotonic() + PATIENCE
+            result = self.db.run(ask.sql, self.reading.values, lambda: time.monotonic() > end)
+            if not result.cut:
+                got = [row[0] for row in result.rows]
+        except (AnalysisError, sqlite3.Error, ValueError, OverflowError):
+            got = None  # an error of the SQL is said by the SQL itself, at the end
+        self.answers[number] = got
+        return got
+
+    def close(self) -> None:
+        if self.db is not None:
+            self.db.close()
+            self.db = None
+
+
+@dataclass
+class _Values:
+    """The values of a join key, as Esri literals; `nulls`: the rows of NULL too."""
+    name: str
+    kind: str
+    values: list[str]
+    nulls: bool
+
+
+@dataclass
+class _Log:
+    """What one reading did."""
+    conditions: bool
+    key: Optional[int]
+    span: Optional[tuple[str, str]]
+    columns: int
+    notes: list[str]
+
+
+def _merged(known: Sequence[_Values]) -> list[_Values]:
+    """The keys, those of one column as the values all of them have; the fewest first."""
+    out: dict[str, _Values] = {}
+    for v in known:
+        had = out.get(v.name)
+        if had is None:
+            out[v.name] = v
+            continue
+        same: Callable[[str], Any] = float if v.kind == "number" else str
+        mine = {same(x) for x in v.values}
+        out[v.name] = replace(had, values=[x for x in had.values if same(x) in mine])
+    return sorted(out.values(), key=lambda v: len(v.values))
+
+
+class _Tables:
+    """The tables of a plan, as they are read."""
+
+    def __init__(self, client: Any, reading: Reading, conditions: dict[str, str], limit: int, cancelled: Optional[Callable[[], bool]],
+                 cache_minutes: float):
+        self.client = client
+        self.reading = reading
+        self.conditions = conditions
+        self.limit = limit
+        self.cancelled = cancelled
+        self.cache_minutes = cache_minutes
+        self.early = _Early(reading)
+        self.left = [_Step(r, leg) for r in reading.tables if r.esri for leg in r.legs]
+        self.out: dict[TableRead, Read] = {}
+        self.logs: dict[TableRead, list[_Log]] = {}
+        #: Use → the rows read for it.
+        self.rows: dict[str, tuple[list[Column], list[list[Any]]]] = {}
+
+    def keep(self, r: TableRead, uses: Sequence[str], columns: list[Column], rows: list[list[Any]]) -> None:
+        self.out[r] = Read(r.table, columns, rows)
+        self.rows.update({u: (columns, rows) for u in uses})
+        self.early.put(r.table.name, columns, rows)
+
+    def _condition(self, r: TableRead) -> str:
+        return self.conditions.get(r.table.name, "")
+
+    def _unread(self) -> set[str]:
+        return {u for s in self.left for u in s.leg.uses}
+
+    def _values(self, s: _Step) -> list[_Values]:
+        """The values of the reading's join keys (those not known yet, or that the server cannot compare, left out)."""
+        plan, unread, out = self.reading.plan, self._unread(), []
+        for k in s.leg.keys:
+            name, field_type = s.r.fields[k.target_column.lower()]
+            kind = _kind(field_type) or ""
+            answer = None
+            if k.ask is not None and plan.asks[k.ask].kind in ("none", kind) and unread.isdisjoint(plan.asks[k.ask].uses):
+                answer = self.early.answer(k.ask)
+            columns, rows = self.rows.get(k.source, (None, None))
+            if k.nulls:
+                # With a NULL among them, what is inside a NOT IN is wanted whole.
+                at = next((i for i, c in enumerate(columns or []) if fold(c.name) == fold(k.source_column)), None)
+                if None in answer if answer is not None else at is None or any(row[at] is None for row in rows):
+                    continue
+            if answer is not None:
+                values = _literals(answer, kind)
+            elif columns is not None:
+                values = key_values(columns, rows, k.source_column, kind)
+            else:
+                values = [] if k.source in plan.dead else None
+            if values is not None:
+                out.append(_Values(name, kind, values, k.nulls))
+        return out
+
+    def pick(self) -> _Step:
+        """
+        What to read next. When each could still be narrowed by another, the
+        server is asked how many rows each has for the keys known so far.
+        """
+        plan, sizes = self.reading.plan, {s: s.leg.count for s in self.left}
+        if len(self.left) == 1:
+            return self.left[0]
+        unread = self._unread()
+        waiting = all(any(not unread.isdisjoint(uses) and not set(uses) & set(s.leg.uses) for uses in _asked(s.leg, plan)) for s in self.left)
+        for s in self.left if waiting else []:
+            if s.leg.count is None or s.leg.count <= _page(s.r):
+                continue
+            key = next(iter(_merged([v for v in self._values(s) if not v.nulls])), None)
+            base = _base(s.r.table, self._condition(s.r))
+            if key is None or base is None:
+                continue
+            if not key.values or len(key.values) > CHUNK:
+                sizes[s] = min(s.leg.count, len(key.values))
+                continue
+            clauses = base + [f"({p})" for p in [*s.r.pushed, *s.leg.pushed]] + [f"{key.name} IN ({', '.join(key.values)})"]
+            n = _count(self.client, s.r.table, clauses, None, analysis_cache.stamp_of(s.r.info.raw), self.cache_minutes)
+            if n is not None:
+                sizes[s] = n
+        return _next(self.left, plan, sizes.get)
+
+    def step(self, s: _Step) -> None:
+        """One reading; its rows go to those of the table read before, by the object id."""
+        columns, rows, log, whole = self._read(s)
+        self.left = [x for x in self.left if x is not s and not (whole and x.r is s.r)]
+        self.logs.setdefault(s.r, []).append(log)
+        columns, rows = _filled(columns, rows, s.r)
+        had = self.out.get(s.r)
+        self.keep(s.r, s.r.uses if whole else s.leg.uses, columns, rows)
+        if had is None or whole:
+            return
+        at = next(i for i, c in enumerate(columns) if c.oid)
+        by_id = {row[at]: row for row in [*had.rows, *rows]}
+        if len(by_id) > self.limit:
+            raise AnalysisError(f"{s.r.table.name}: 件数が上限（{self.limit:,} 件）を超えたため読み込みを中止（条件で絞るか、古い行を整理）", code="E_TOO_MANY")
+        # In the order of the table, as read at once.
+        self.out[s.r].rows = [by_id[i] for i in sorted(by_id)]
+        self.early.put(s.r.table.name, columns, self.out[s.r].rows)
+
+    def _feeds(self, s: _Step) -> bool:
+        """Whether the rows of this reading narrow another one left."""
+        return any(not set(uses).isdisjoint(s.leg.uses) for x in self.left if x is not s for uses in _asked(x.leg, self.reading.plan))
+
+    def _read(self, s: _Step) -> tuple[list[Column], list[list[Any]], _Log, bool]:
+        """(columns, rows, what was done, whether every row the table's uses want is among them)."""
+        r, leg, unread, notes = s.r, s.leg, self._unread(), []
+        plan = self.reading.plan
+        sent = [*r.pushed, *leg.pushed]
+        for p in leg.late:
+            if all(unread.isdisjoint(plan.asks[i].uses) for i in _lates(p.tree)):
+                text, _why = esri_text(replace(p, tree=_settled(p.tree, self.early.answer)), r.fields, self.reading.values)
+                if text and text not in sent:
+                    sent.append(text)
+        conditions = bool(sent)
+        known = self._values(s)
+        every = _merged([v for v in known if not v.nulls])
+        main = next(iter(every or _merged(known)), None)
+        key = span = None
+        if main is not None:
+            n = len(main.values)
+            if main.kind == "number" and n > CHUNK and not main.nulls:
+                span = self._span(s, sent, main)
+            # A table one request reads is read by its keys too, when its rows are the keys of another (as many requests, fewer keys).
+            passed = n <= CHUNK and not main.nulls and self._feeds(s)
+            if span is None and (passed or worth(n + (CHUNK if main.nulls else 0), leg.count, _page(r), self.limit)):
+                key = (main.name, main.values)
+        if span or (key and key[1]):
+            # The keys of other columns too, when one request takes them.
+            sent += [f"{v.name} IN ({', '.join(v.values)})" for v in every[1:] if len(v.values) <= CHUNK]
+
+        def read(pushed: list[str], by: Optional[tuple[str, list[str]]]) -> tuple[list[Column], list[list[Any]]]:
+            return read_esri(self.client, r.table, self._condition(r), self.reading.shape, self.limit, None, self.cancelled, pushed=pushed,
+                             key=by, notes=notes, fields=r.wanted, cache_minutes=self.cache_minutes)
+
+        columns, rows = read(sent + ([span[0]] if span else []), key)
+        if key and main.nulls and "fallback" not in notes:
+            columns, more = read([*sent, f"{main.name} IS NULL"], None)
+            rows = more if "fallback" in notes else [*rows, *more]
+        at = next((i for i, c in enumerate(columns) if c.oid), None)
+        if key and at is not None:
+            # In the order of the table: an answer told by it is the same as when read at once.
+            rows = sorted(rows, key=lambda row: row[at])
+        log = _Log(conditions, (len(key[1]) + int(main.nulls and not key[1])) if key else None, span and (span[1], span[2]), len(columns), notes)
+        return columns, rows, log, "fallback" in notes or not (sent or key or span)
+
+    def _span(self, s: _Step, sent: Sequence[str], key: _Values) -> Optional[tuple[str, str, str]]:
+        """`F BETWEEN min AND max` of many number keys, when its rows take fewer requests than the keys' `IN`s."""
+        numbers = sorted(key.values, key=float)
+        low, high = numbers[0], numbers[-1]
+        clause = f"{key.name} BETWEEN {low} AND {high}"
+        base = _base(s.r.table, self._condition(s.r))
+        if base is None:
+            return None
+        n = _count(self.client, s.r.table, base + [f"({p})" for p in sent] + [clause], None, analysis_cache.stamp_of(s.r.info.raw), self.cache_minutes)
+        if n is None or n > self.limit:
+            return None
+        page = _page(s.r)
+        pages = max(1, math.ceil(n / page))
+        whole = math.ceil(s.leg.count / page) if s.leg.count is not None and s.leg.count <= self.limit else math.inf
+        return (clause, low, high) if pages < math.ceil(len(key.values) / CHUNK) and pages < whole else None
 
 
 def read_tables(client: Any, reading: Reading, conditions: dict[str, str], limit: int,
                 cancelled: Optional[Callable[[], bool]] = None, progress: Optional[Callable[[float], None]] = None,
                 cache_minutes: float = 0) -> list[Read]:
-    """Each table once, as planned; in the order read."""
-    out: list[Read] = []
-    read: dict[str, Read] = {}
-    steps = len(reading.tables) + 1
-    plan = reading.plan
-    for r in reading.tables:
+    """Each table as planned; in the order read."""
+    tables = _Tables(client, reading, conditions, limit, cancelled, cache_minutes)
+
+    def tell() -> None:
         if progress is not None:
-            progress(100 * len(out) / steps)
-        t = r.table
-        if not r.esri:
-            columns, rows = r.reader.read(cancelled)
-            read[t.name] = Read(t, list(columns), list(rows))
-            out.append(read[t.name])
-            continue
-        notes: list[str] = []
-        key = None
-        span = None
-        token = None
-        if r.keys and r.info is not None and plan is not None:
-            best = None
-            for k in r.keys:
-                if plan.tables.get(k.source) not in read:
-                    continue
-                f = r.fields.get(k.target_column.lower())
-                kind = _kind(f[1]) if f else None
-                if kind not in ("number", "text") or not _FIELD.fullmatch(f[0]):
-                    continue
-                source = read[plan.tables[k.source]]
-                found = key_values(source.columns, source.rows, k.source_column, kind)
-                if found is not None and (best is None or len(found) < len(best[1])):
-                    best = (f[0], found, kind)
-            page = max(1, min(PAGE, r.info.max_record_count or PAGE))
-            if best is not None:
-                if best[2] == "number" and len(best[1]) > CHUNK:
-                    span = _span(client, r, best[0], best[1], conditions, page, limit, token, cache_minutes)
-                if span is None and worth(len(best[1]), r.count, page, limit):
-                    key = (best[0], best[1])
-        mine = list(r.pushed) + ([span[0]] if span else [])
-        columns, rows = read_esri(client, t, conditions.get(t.name, ""), reading.shape, limit, token, cancelled,
-                                  pushed=mine, key=key, notes=notes, fields=r.wanted, cache_minutes=cache_minutes)
-        read[t.name] = Read(t, *_filled(columns, rows, r), _note(r, key, span, columns, notes))
-        out.append(read[t.name])
-    return out
+            progress(100 * len(tables.out) / (len(reading.tables) + 1))
+
+    try:
+        for r in reading.tables:
+            if not r.esri:
+                tell()
+                columns, rows = r.reader.read(cancelled)
+                tables.keep(r, r.uses, list(columns), list(rows))
+        while tables.left:
+            step = tables.pick()
+            tell()
+            tables.step(step)
+    finally:
+        tables.early.close()
+    for r, log in tables.logs.items():
+        tables.out[r].note = _note(r, log)
+    return list(tables.out.values())
 
 
 def _filled(columns: list[Column], rows: list[list[Any]], r: TableRead) -> tuple[list[Column], list[list[Any]]]:
@@ -707,33 +1213,23 @@ def _filled(columns: list[Column], rows: list[list[Any]], r: TableRead) -> tuple
     return full, [[None if i is None else row[i] for i in places] for row in rows]
 
 
-def _span(client: Any, r: TableRead, name: str, keys: Sequence[str], conditions: dict[str, str], page: int, limit: int,
-          token: Optional[str], cache_minutes: float) -> Optional[tuple[str, str, str]]:
-    """`F BETWEEN min AND max` of many number keys, when its rows take fewer requests than the keys' `IN`s."""
-    numbers = sorted(keys, key=float)
-    low, high = numbers[0], numbers[-1]
-    clause = f"{name} BETWEEN {low} AND {high}"
-    base = _base(r.table, conditions.get(r.table.name, ""))
-    if base is None:
-        return None
-    n = _count(client, r.table, base + [f"({p})" for p in r.pushed] + [clause], token, analysis_cache.stamp_of(r.info.raw), cache_minutes)
-    if n is None or n > limit:
-        return None
-    pages = max(1, math.ceil(n / page))
-    whole = math.ceil(r.count / page) if r.count is not None and r.count <= limit else math.inf
-    return (clause, low, high) if pages < math.ceil(len(keys) / CHUNK) and pages < whole else None
+def _note(r: TableRead, logs: Sequence[_Log]) -> str:
+    notes = [n for log in logs for n in log.notes]
 
+    def what(log: _Log) -> list[str]:
+        return (["条件"] if log.conditions else []) + ([f"結合キー {log.key:,} 件"] if log.key else []) \
+            + ([f"結合キーの範囲 {log.span[0]}〜{log.span[1]}"] if log.span else [])
 
-def _note(r: TableRead, key: Optional[tuple], span: Optional[tuple], columns: Sequence[Column], notes: Sequence[str]) -> str:
     if "fallback" in notes or r.refused:
         text = "サーバーで絞り込めず、読み込み条件だけで読み込み"
-    elif key is not None and not key[1]:
+    elif all(log.key == 0 for log in logs):
         return "結合する行がないので読み込みなし"
     else:
-        done = (["条件"] if r.pushed else []) + ([f"結合キー {len(key[1]):,} 件"] if key else []) \
-            + ([f"結合キーの範囲 {span[1]}〜{span[2]}"] if span else [])
-        if len(columns) < len(r.table.columns):
-            done.append(f"列 {len(columns)}/{len(r.table.columns)}")
+        done = what(logs[0]) if len(logs) == 1 else \
+            [f"{len(logs)} 回に分けて（{'／'.join('なし' if log.key == 0 else 'と'.join(what(log)) or 'すべて' for log in logs)}）"]
+        columns = min(log.columns for log in logs)
+        if columns < len(r.table.columns):
+            done.append(f"列 {columns}/{len(r.table.columns)}")
         text = "サーバーで絞り込み: " + "・".join(done) if done else ""
     ages = [float(n.split(":", 1)[1]) for n in notes if n.startswith("cache:")]
     if ages:
@@ -753,7 +1249,7 @@ def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float 
     plan = reading.plan
     lines = ["読み込み計画（実行前の見込み。結合キーの値は、前の表を読んでから決まる）", ""]
     if plan is None:
-        lines += ["・SQL を読み解けないので、条件と結合キーはサーバーへ送らない（括弧でまとめた JOIN・main.表 など）。", ""]
+        lines += ["・SQL を読み解けないので、条件と結合キーはサーバーへ送らない（main.表 など）。", ""]
     elif not reading.compiled:
         lines += ["・読む列は決められない（全部の列を読む）。", ""]
     names = plan.names if plan else {}
@@ -769,18 +1265,20 @@ def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float 
             lines.append(f"   レイヤーの情報を読めない: {r.problem}")
         else:
             base = _base(t, conditions.get(t.name, "")) or []
-            where = " AND ".join(base + [f"({p})" for p in r.pushed]) or ("なし（結合キーだけ）" if r.keys else "なし（すべての行）")
             if r.count is not None:
                 lines.append(f"   件数: {r.count:,} 行（サーバーの答え）")
-            lines.append(f"   サーバーへ送る WHERE: {where}")
+            if len(r.legs) > 1:
+                lines.append(f"   使い方ごとに、{len(r.legs)} 回に分けて読む（合わせて 1 つの表に）")
+            before = {x.table.name for x in reading.tables[:i - 1]}
+            for n, leg in enumerate(r.legs, 1):
+                pad = "   "
+                if len(r.legs) > 1:
+                    pad = "     "
+                    shown = "・".join(dict.fromkeys(names[a] for a in leg.uses))
+                    lines.append(f"   ({n}) SQL では {shown}" + (f": 条件に合うのは {leg.count:,} 行" if leg.count is not None else ""))
+                lines += dict.fromkeys(pad + x for x in _describe_leg(plan, r, leg, base, before))
             if r.whole and not r.pushed and not base:
                 lines.append(f"   すべての行を読む理由: {r.whole}")
-            before = {x.table.name for x in reading.tables[:i - 1]}
-            for k in r.keys:
-                source = plan.tables.get(k.source, k.source) if plan else k.source
-                if source in before:
-                    lines.append(f"   結合キー: 先に読む {source} の {k.source_column} の値で {k.target_column} を絞る"
-                                 f"（IN で {CHUNK} 件ずつ、数値で多いときは範囲。全部読むほうが早ければ使わない）")
             if r.wanted is not None:
                 read = [c.name for c in r.columns if fold(c.name) in r.wanted or c.oid]
                 lines.append(f"   読む列: {len(read)} / {len(r.columns)}（{', '.join(read)}）")
@@ -789,10 +1287,27 @@ def describe(reading: Reading, conditions: dict[str, str], cache_minutes: float 
             got = analysis_cache.age(t.url, analysis_cache.stamp_of(r.info.raw), cache_minutes)
             if got is not None:
                 lines.append(f"   キャッシュ: {_ago(got)}に読んだ答えがある（同じ問い合わせはサーバーに聞かない）")
-        for text, why in r.kept:
-            lines.append(f"   送らない条件: {text} … {why}")
+        lines += dict.fromkeys(f"   送らない条件: {text} … {why}" for text, why in r.kept)
         lines.append("")
     if plan is not None:
         for text, why in plan.kept.get("", []):
             lines.append(f"・PC だけで見る条件: {text} … {why}")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _describe_leg(plan: Optional[Plan], r: TableRead, leg: Leg, base: Sequence[str], before: set[str]) -> list[str]:
+    """What narrows one reading of a table. `before`: the tables read before it."""
+    where = " AND ".join([*base, *(f"({p})" for p in [*r.pushed, *leg.pushed])]) \
+        or (f"なし（{'結合キーだけ' if leg.keys else '先に求める条件だけ'}）" if leg.linked else "なし（すべての行）")
+    lines = [f"サーバーへ送る WHERE: {where}"]
+    lines += [f"先に答えを求めて送る条件: {p.text or '結合の相手の列と同じ条件'}（副問い合わせの表を読んでから、その値で）" for p in leg.late]
+    for k in leg.keys:
+        how = f"の値で {k.target_column} を絞る（IN で {CHUNK} 件ずつ、数値で多いときは範囲。全部読むほうが早ければ使わない" \
+            + ("。NULL の行も読む" if k.nulls else "") + "）"
+        source = plan.tables.get(k.source)
+        if k.ask is not None and all(plan.tables[u] in before or plan.tables[u] == r.table.name for u in plan.asks[k.ask].uses):
+            text = plan.asks[k.ask].text
+            lines.append(f"結合キー: 先に求める {text[:80] + '…' if len(text) > 80 else text} の答え{how}")
+        elif source is not None and (source in before or source == r.table.name):
+            lines.append(f"結合キー: 先に読む {'この表' if source == r.table.name else source} の {k.source_column} {how}")
+    return lines
