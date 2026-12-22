@@ -59,7 +59,7 @@ from qgis.core import (
     QgsRasterResampleFilter,
 )
 
-from . import fast_draw, lagrange
+from . import fast_draw, lagrange, strips
 
 #: Whether images in another CRS are drawn warped by GDAL (`rasterSpeed.gdalWarp`, off with the speed settings).
 ON = True
@@ -414,20 +414,55 @@ def interpolation(renderer, filters, made: Warp, extent, width: int, height: int
 
 
 class WarpProjector(QgsRasterProjector):
-    """QGIS's projector, but an image drawn in another CRS is read warped into it by GDAL (`drawn`)."""
+    """
+    QGIS's projector, but an image drawn in another CRS is read warped into it by GDAL (`drawn`), and a large one
+    without a pyramid is drawn in strips, so that it stops soon when called off (qgis_io/strips.py).
+    """
 
     def __init__(self, source: str = ""):
         super().__init__()
         #: The file the layer reads (source_of).
         self.source = source
+        #: The image's pyramid levels (a drawing's copy: taken from the layer's as QGIS copied its pipe).
+        self.levels: tuple = ()
 
     def clone(self):
         copy = WarpProjector(self.source)
         copy.setPrecision(self.precision())
+        copy.levels = strips.levels_of(self._provider())
         _keep(copy)
         return copy
 
+    def _provider(self):
+        """What the pipe's renderer reads; None without a renderer."""
+        renderer = _chain(self)[0]
+        return renderer.input() if renderer is not None else None
+
+    def _rows(self, extent, width: int, height: int, feedback) -> int:
+        """How many rows to draw at once (`height`: all)."""
+        if feedback is None or width <= 0 or height <= 0:
+            return height  # (nobody to call it off)
+        renderer = _chain(self)[0]
+        if renderer is None or not getattr(renderer, "in_strips", lambda: True)():
+            return height
+        source, destination = self.sourceCrs(), self.destinationCrs()
+        other = source.isValid() and destination.isValid() and source != destination
+        return strips.rows_at_once(renderer.input(), _box_in(extent, destination, source) if other else extent, width, height,
+                                   self.levels)
+
     def block(self, band_no, extent, width, height, feedback=None):
+        try:
+            rows = self._rows(extent, width, height, feedback)
+            if rows < height:
+                block = strips.drawn(lambda part, w, h: self._block(band_no, part, w, h, feedback), extent, width, height,
+                                     rows, feedback)
+                if block is not None:
+                    return block
+        except Exception as e:  # noqa: BLE001 (drawn at once instead of an empty area)
+            fast_draw._tell("MIKAGE の帯ごとの描画: 一度に描画", e)
+        return self._block(band_no, extent, width, height, feedback)
+
+    def _block(self, band_no, extent, width, height, feedback):
         if ON and self.source and width > 0 and height > 0:
             source, destination = self.sourceCrs(), self.destinationCrs()
             if source.isValid() and destination.isValid() and source != destination:

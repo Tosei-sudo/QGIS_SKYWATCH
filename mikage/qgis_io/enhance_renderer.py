@@ -65,7 +65,7 @@ from ..core.enhance.api import (
     valid_mask,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import coarser_level, lagrange, raster_block
+from . import coarser_level, lagrange, raster_block, strips
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -95,6 +95,10 @@ def _reads() -> ThreadPoolExecutor:
     if _READS is None:
         _READS = ThreadPoolExecutor(THREADS, thread_name_prefix="satobs-enhance-read")
     return _READS
+
+
+class CalledOff(Exception):
+    """The drawing was called off while its statistics were read (none are kept)."""
 
 
 def canceled(feedback) -> bool:
@@ -500,6 +504,12 @@ class EnhanceRenderer(QgsRasterRenderer):
         クイックパンシャープン (the pan is read in its own CRS, where the image lies)."""
         return self.state.pan is None
 
+    def in_strips(self) -> bool:
+        """Whether it may be drawn strip by strip (qgis_io/strips.py): not where DRA takes its range from what is drawn
+        (no view told: a print), which would differ from strip to strip."""
+        view = self.state.view
+        return self.settings.dra is None or view is not None and not view.isEmpty()
+
     def statistics_from(self, provider, area: Optional[QgsRectangle]) -> None:
         """
         For a copy whose input is the image warped into the map's CRS (warp_draw): the statistics (DRA, the whole
@@ -548,7 +558,10 @@ class EnhanceRenderer(QgsRasterRenderer):
         bands, valid = read if read is not None else read_bands(self.input(), s.bands, read_extent, rw, rh, s.no_data, feedback)
         if canceled(feedback):
             return None
-        black, white, ops = self.ranges(extent, correction)
+        try:
+            black, white, ops = self.ranges(extent, correction, feedback)
+        except CalledOff:
+            return None
         if canceled(feedback):
             return None
         return bands, valid, black, white, ops, m
@@ -670,8 +683,8 @@ class EnhanceRenderer(QgsRasterRenderer):
             _LUTS[key] = luts
         return luts
 
-    def ranges(self, extent: QgsRectangle, correction: Pipeline) -> tuple:
-        """The raw black and white per band, and the steps with DRA resolved."""
+    def ranges(self, extent: QgsRectangle, correction: Pipeline, feedback=None) -> tuple:
+        """The raw black and white per band, and the steps with DRA resolved; CalledOff once the drawing is."""
         s = self.settings
         if s.classes:
             # Classes take the values as read, stretched over the classes' own range (no correction).
@@ -683,14 +696,14 @@ class EnhanceRenderer(QgsRasterRenderer):
         if self.eight_bit():
             black, white = [0.0] * n, [255.0] * n
             if dra:
-                hist = self._view_stats(extent, eight=True)
+                hist = self._view_stats(extent, eight=True, feedback=feedback)
                 ops = resolve_ops(ops, hist)
             return black, white, ops
         if dra:
-            stretch = self._view_stats(extent, eight=False, options=dra)
+            stretch = self._view_stats(extent, eight=False, options=dra, feedback=feedback)
             ops = [op for op in ops if op["op"] != "autoStretch"]
         else:
-            stretch = self._whole_stretch()
+            stretch = self._whole_stretch(feedback)
         if stretch is None:
             return [0.0] * n, [1.0] * n, ops
         return stretch["black"], stretch["white"], ops
@@ -702,11 +715,13 @@ class EnhanceRenderer(QgsRasterRenderer):
     def _key(self) -> tuple:
         return (tuple(self.settings.bands), tuple(self.settings.no_data))
 
-    def _coarse(self, area: QgsRectangle, provider=None, ground: float = 0.0):
+    def _coarse(self, area: QgsRectangle, provider=None, ground: float = 0.0, feedback=None):
         """
         The picture bands of `area` read coarsely: at most STATS_SIZE a side, or
         (`ground` > 0) at that size of a pixel on the ground, never finer than
-        the image. `provider` is another layer's (a share's member).
+        the image. `provider` is another layer's (a share's member). For a
+        drawing (`feedback`), a large image without a pyramid is read in strips
+        (qgis_io/strips.py): CalledOff between two once it is called off.
         """
         p = provider if provider is not None else self._statistics_input()
         if any(b > p.bandCount() for b in self.settings.bands):
@@ -722,14 +737,25 @@ class EnhanceRenderer(QgsRasterRenderer):
             h = max(1, min(STATS_SIZE, int(round(area.height() / max(ground, yres)))))
         else:
             w, h = _coarse_size(area, layer_extent, xres, yres)
-        return read_bands(p, self.settings.bands, area, w, h, self.settings.no_data)
+        rows = h
+        if feedback is not None:
+            levels = getattr(self, coarser_level.ATTRIBUTE, None) if provider is None else None
+            rows = strips.rows_at_once(p, area, w, h, levels or ())
+        if rows >= h:
+            return read_bands(p, self.settings.bands, area, w, h, self.settings.no_data)
+        parts = []
+        for _y, n, part in strips.cut(area, h, rows):
+            if canceled(feedback):
+                raise CalledOff()
+            parts.append(read_bands(p, self.settings.bands, part, w, n, self.settings.no_data))
+        return [np.concatenate(band) for band in zip(*(arrays for arrays, _v in parts))], np.concatenate([v for _a, v in parts])
 
     def _share(self) -> Optional[GroupShare]:
         key = self.settings.share
         share = _shares.get(key) if key else None
         return share if share is not None and share.members else None
 
-    def _shared_stats(self, share: GroupShare, eight: bool, options: Optional[dict], whole: bool):
+    def _shared_stats(self, share: GroupShare, eight: bool, options: Optional[dict], whole: bool, feedback=None):
         """
         The statistics over every member of `share` (as `_view_stats` and
         `_whole_stretch` take them for one layer): each member's view (the
@@ -751,9 +777,9 @@ class EnhanceRenderer(QgsRasterRenderer):
                 def one(item):
                     (_id, (provider, _st)), view = item
                     if whole:
-                        return self._coarse(provider.extent(), provider)
+                        return self._coarse(provider.extent(), provider, feedback=feedback)
                     if view is not None and not view.isEmpty():
-                        return self._coarse(view, provider, max(view.width(), view.height()) / STATS_SIZE)
+                        return self._coarse(view, provider, max(view.width(), view.height()) / STATS_SIZE, feedback)
                     return None
 
                 # Each member from its own provider, so in threads (in the members' order: the same statistics).
@@ -776,24 +802,24 @@ class EnhanceRenderer(QgsRasterRenderer):
                 share.kept = (what, share.cache[key])
             return share.cache[key]
 
-    def _whole_stretch(self) -> Optional[dict]:
+    def _whole_stretch(self, feedback=None) -> Optional[dict]:
         share = self._share()
         if share is not None:
-            return self._shared_stats(share, False, WHOLE_STRETCH, whole=True)
+            return self._shared_stats(share, False, WHOLE_STRETCH, whole=True, feedback=feedback)
         key = ("whole",) + self._key()
         st = self.state
         with st.lock:
             if key not in st.cache:
-                read = self._coarse(self._statistics_input().extent())
+                read = self._coarse(self._statistics_input().extent(), feedback=feedback)
                 stats = sample_raster_histogram(*read) if read else None
                 st.cache[key] = compute_raster_stretch(stats, WHOLE_STRETCH) if stats else None
             return st.cache[key]
 
-    def _view_stats(self, extent: QgsRectangle, eight: bool, options: Optional[dict] = None):
+    def _view_stats(self, extent: QgsRectangle, eight: bool, options: Optional[dict] = None, feedback=None):
         """The DRA statistics of the view: a histogram of 8-bit codes, or the raw stretch."""
         share = self._share()
         if share is not None:
-            return self._shared_stats(share, eight, options, whole=False)
+            return self._shared_stats(share, eight, options, whole=False, feedback=feedback)
         st = self.state
         if st.view is not None and not st.view.isEmpty():
             area = st.view
@@ -805,7 +831,7 @@ class EnhanceRenderer(QgsRasterRenderer):
             if self.settings.locked and st.kept is not None and st.kept[0] == (eight, opts) + self._key():
                 return st.kept[1]
             if key not in st.cache:
-                read = self._coarse(area)
+                read = self._coarse(area, feedback=feedback)
                 if read is None:
                     result = None
                 elif eight:

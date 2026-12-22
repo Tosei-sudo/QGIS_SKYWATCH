@@ -151,6 +151,8 @@ class MikagePlugin:
         self.signals = PluginEvents()
         #: 「画面が止まった」 in the log (qgis_io/stall_watch.py), from once QGIS has started.
         self.stall_watch: Optional[StallWatch] = None
+        #: QGIS's event loop has ended: it is closing, not only this plugin (crash_log.stop).
+        self._quitting = False
         self.provider: Optional[SatObsProvider] = None
         self.offline: Optional[OfflineController] = None
         #: 監査ログ: the log of operations kept and sent to the settings file's folder (ui/audit_status.py, core/audit.py).
@@ -253,6 +255,7 @@ class MikagePlugin:
         # A crash, a stop that never ends and the errors of the drawing threads into a file that outlives QGIS; those
         # errors no longer open QGIS's error window off the main thread (qgis_io/crash_log.py).
         crash_log.start()
+        QCoreApplication.instance().aboutToQuit.connect(self._qgis_closes)
         # The tasks' Python hands the GIL to QGIS's main thread sooner (qgis_io/tasks.py): the map and docks keep moving.
         tasks.share_gil_faster()
         tasks.collect_less_often()
@@ -723,6 +726,9 @@ class MikagePlugin:
         for feature in self.features:
             feature.after_offline(sent)
 
+    def _qgis_closes(self) -> None:
+        self._quitting = True
+
     def unload(self) -> None:
         if self.stood_aside:
             return
@@ -774,7 +780,8 @@ class MikagePlugin:
             self.stall_watch.stop()
             self.stall_watch.deleteLater()
             self.stall_watch = None
-        crash_log.stop()
+        disconnect(QCoreApplication.instance().aboutToQuit, self._qgis_closes)
+        crash_log.stop(self._quitting)
         self._close_processing()
         disconnect(self.iface.mapCanvas().contextMenuAboutToShow, self._canvas_menu)
         features = self.features if self._features_started else []

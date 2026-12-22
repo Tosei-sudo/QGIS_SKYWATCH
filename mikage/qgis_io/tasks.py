@@ -284,13 +284,20 @@ def holding() -> bool:
 
 
 def run_task(description: str, work: Callable[[FunctionTask], Any], done: Optional[Callable[[Any], None]] = None,
-             failed: Optional[Callable[[str], None]] = None, hidden: bool = False) -> FunctionTask:
+             failed: Optional[Callable[[str], None]] = None, hidden: bool = False, made_again: bool = False) -> FunctionTask:
     """
     Starts a task in QGIS's task manager (its progress shows in the status
     bar, where it can be cancelled). `hidden`: a small task run again and
     again (a poll) is kept out of the status bar and its notices.
+    `made_again`: stopped half-way nothing is lost, what it makes is made
+    another time (a pyramid, a COG, a copy on this PC): QGIS closing stops it
+    without asking. For any other task QGIS asks whether to cancel it, and
+    does not close even then (QgisApp::fileExit): with a pyramid for each of
+    several images the person was asked again for every one of them.
     """
     flags = QgsTask.Flag.CanCancel
+    if made_again:
+        flags = flags | QgsTask.Flag.CancelWithoutPrompt
     if hidden:
         for name in ("Hidden", "Silent"):  # Hidden: QGIS 3.26+
             flag = getattr(QgsTask.Flag, name, None)

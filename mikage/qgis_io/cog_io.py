@@ -835,7 +835,7 @@ class CogQueue:
             return make_cog(original, source, options, resampling, busy, fresh, task.progress, task.isCanceled, made_folder)
 
         self._task = run_task(f"COG への変換（{name}）", work, lambda outcome: self._ended(outcome, None),
-                              lambda error: self._ended(None, error))
+                              lambda error: self._ended(None, error), made_again=True)
 
     def cancel_all(self) -> None:
         """Stops all (the plugin is unloaded)."""
