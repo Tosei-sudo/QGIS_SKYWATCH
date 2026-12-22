@@ -16,6 +16,10 @@ QGIS's log (and MIKAGE's tab in it) is kept in QGIS's memory only: when QGIS die
   thread only). On the main thread QGIS's hook does as always. Python's own threads (threading.excepthook: written to
   a console nobody sees in QGIS) are written the same way, and still to that console.
 
+* QGIS closing (2026-12-22: 「終了させようとすると、応答なしになって」): the plugin unloads before QGIS waits for its
+  drawing threads to end, so the file stays open and the watch armed once more (stop(quitting=True)): QGIS not gone
+  after HELD_S, every Python thread's place. A line 「MIKAGE 終了」 says that it got as far as unloading.
+
 The file: <profile>/<plugin>/logs/crash.log (qsettings.profile_folder); at start, one over LIMIT bytes becomes
 crash.old.log. On Windows, an access violation that a library catches itself is written too (「Windows fatal exception」
 with QGIS going on): the one that ended QGIS is the last before the next 「MIKAGE 開始」.
@@ -123,8 +127,11 @@ def put_away() -> None:
         faulthandler.cancel_dump_traceback_later()
 
 
-def stop() -> None:
-    """The plugin unloads: QGIS's hook back, crashes and stops no longer written, the file closed."""
+def stop(quitting: bool = False) -> None:
+    """
+    The plugin unloads: QGIS's hook back, crashes and stops no longer written, the file closed. `quitting`: QGIS is
+    closing, and the file stays open for a crash, or QGIS still there after HELD_S, on its way out.
+    """
     global _file, _path, _faults_ours, _hook_before, _thread_hook_before
     put_away()
     if sys.excepthook is _hook and _hook_before is not None:
@@ -133,6 +140,10 @@ def stop() -> None:
     if threading.excepthook is _thread_hook and _thread_hook_before is not None:
         threading.excepthook = _thread_hook_before
     _thread_hook_before = None
+    if quitting and _file is not None:
+        _write(f"----- {time.strftime('%Y-%m-%d %H:%M:%S')} MIKAGE 終了（{HELD_S:.0f} 秒たっても QGIS が閉じなければ、下に各スレッドの場所）\n")
+        keep_alive()
+        return
     if _faults_ours:
         try:
             faulthandler.disable()

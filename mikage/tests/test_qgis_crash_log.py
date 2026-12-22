@@ -155,6 +155,18 @@ def test_put_off_or_away_the_watch_writes_nothing(started, monkeypatch):
     assert "Timeout" not in read(path)
 
 
+def test_qgis_still_there_after_closing_is_written(started, monkeypatch):
+    path, _before, _heard = started
+    monkeypatch.setattr(crash_log, "HELD_S", 0.3)
+    crash_log.stop(quitting=True)  # the plugin unloads as QGIS closes: QGIS then waits for its drawing threads
+    assert sys.excepthook is not crash_log._hook
+    time.sleep(0.8)
+    text = read(path)
+    assert "MIKAGE 終了" in text and text.index("MIKAGE 終了") < text.index("Timeout (0:00:00.300000)!")
+    crash_log.stop()  # (the plugin alone unloaded: closed)
+    assert crash_log.path() == ""
+
+
 def test_a_crash_is_written_to_the_file(tmp_path):
     # Its own Python: it dies.
     script = textwrap.dedent(f"""
