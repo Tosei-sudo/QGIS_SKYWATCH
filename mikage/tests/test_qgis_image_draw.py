@@ -8,6 +8,7 @@ import gc
 import math
 import os
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -20,7 +21,7 @@ APP = start_app()
 from osgeo import gdal, osr  # noqa: E402
 from qgis.core import (  # noqa: E402
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMapRendererCustomPainterJob, QgsMapRendererParallelJob, QgsMapSettings,
-    QgsPalettedRasterRenderer, QgsProject, QgsRasterLayer, QgsRectangle,
+    QgsPalettedRasterRenderer, QgsProject, QgsRasterBlockFeedback, QgsRasterLayer, QgsRectangle,
 )
 from qgis.PyQt.QtCore import QSize  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage, QPainter  # noqa: E402
@@ -239,8 +240,6 @@ def test_seen_before_it_is_all_read(tmp_path, monkeypatch):
 
 
 def test_called_off_it_ends_at_once_and_draws_again(tmp_path, monkeypatch, went_well):
-    import time
-
     monkeypatch.setattr(image_draw, "_far", lambda layer: True)
     layer = layer_of(picture(tmp_path / "a.tif"))
     made = settings(layer, step=2.0)
@@ -261,6 +260,49 @@ def test_called_off_it_ends_at_once_and_draws_again(tmp_path, monkeypatch, went_
     assert time.perf_counter() - began < 0.35  # (not after the parts being read)
     slow[0] = False
     assert np.array_equal(draw(made), by_qgis(monkeypatch, made))
+
+
+def test_as_mikage_stops_the_parts_being_read_are_waited_for(tmp_path, monkeypatch, went_well):
+    """QGIS closing takes GDAL down next: a part still read in a thread then crashed it at the very end (2026-12-22)."""
+    monkeypatch.setattr(image_draw, "_far", lambda layer: True)
+    layer = layer_of(picture(tmp_path / "a.tif"))
+    chain_image = image_draw.Chain.image
+    ended = []
+
+    def reading(self, *args):
+        time.sleep(0.3)
+        out = chain_image(self, *args)
+        ended.append(out)
+        return out
+
+    monkeypatch.setattr(image_draw.Chain, "image", reading)
+    job = QgsMapRendererParallelJob(settings(layer, step=2.0))
+    job.start()
+    time.sleep(0.1)
+    job.cancel()
+    going = len(image_draw._reading)
+    assert going and not ended
+    image_draw.stop()
+    assert len(ended) == going and not image_draw._reading and image_draw._executor is None
+    assert not layer._files.names() and not layer._files.free()
+    draw(settings(layer, step=2.0))  # (used again, it reads again)
+    assert len(ended) > going
+
+
+def test_called_off_no_more_bands_are_read(tmp_path, monkeypatch, went_well):
+    """A band of a large image takes a while: the drawing called off as the first is read leaves the others."""
+    layer = layer_of(picture(tmp_path / "a.tif"))
+    feedback, bands, read = QgsRasterBlockFeedback(), [], fast_draw.read
+
+    def once(provider, band, *args):
+        bands.append(band)
+        feedback.cancel()
+        return read(provider, band, *args)
+
+    monkeypatch.setattr(fast_draw, "read", once)
+    renderer = layer.renderer()
+    block = renderer.block(1, layer.extent(), 100, 100, feedback)
+    assert bands == [1] and block.isEmpty()
 
 
 def test_a_part_that_cannot_be_read_is_told_and_the_image_drawn_at_once(tmp_path, monkeypatch):

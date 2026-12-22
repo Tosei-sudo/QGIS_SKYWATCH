@@ -60,7 +60,7 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import coarser_level, lagrange, qsettings, raster_block, smooth_read
+from . import coarser_level, lagrange, qsettings, raster_block, smooth_read, strips
 
 KEY = "rasterSpeed/fastDraw"
 #: On unless the person turned it off (tsudo, 2026-12-18: 案 1 of 「画像の描画をさらに速くする」; before, off unless
@@ -193,6 +193,10 @@ class Unsupported(Exception):
 
 #: The most pixels asked one by one whether they are in a no-data bitmap (beyond: QGIS's own drawing).
 BITMAP_ASKS = 50_000
+
+
+class CalledOff(Exception):
+    """The drawing was called off while its bands were being read (the map moved on, QGIS closes)."""
 
 
 def band_type(provider, band: int):
@@ -356,6 +360,8 @@ def _reads(provider, bands, alpha_band: int, extent, width: int, height: int, fe
         raise Unsupported()
     values, no_data = {}, []
     for band in different + ([alpha_band] if alpha_band > 0 and alpha_band not in different else []):
+        if strips.called_off(feedback):
+            raise CalledOff()  # (a band of a large image takes a while, and QGIS waits for it as it closes)
         values[band], mask = read(provider, band, band_type(provider, band), extent, width, height, feedback)
         if mask is not None and band in different:
             no_data.append(mask)
@@ -664,8 +670,15 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
     MIKAGE's pixels (`argb_of`; None: QGIS colours), interpolated when zoomed in (拡大時の補間, qgis_io/lagrange.py),
     else made of every image pixel a map pixel covers (縮小・拡大をなめらかに, qgis_io/smooth_read.py), else from a coarser
     pyramid level when zoomed out between two (qgis_io/coarser_level.py), else QGIS's own block() (the C++ base) for
-    what MIKAGE leaves to it.
+    what MIKAGE leaves to it. Nothing once it is called off (QGIS throws it away).
     """
+    try:
+        return _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback)
+    except CalledOff:
+        return raster_block.new_block(0, 0)  # (empty, as QGIS's own renderers then give)
+
+
+def _drawn_by(renderer, base, argb_of, band_no, extent, width, height, feedback):
     if width > 0 and height > 0 and renderer.input() is not None:
         try:
             zoom = lagrange.zoomed(renderer.input(), extent, width, height)
@@ -673,6 +686,8 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                 argb = _colours(renderer, base, argb_of, band_no, zoom.extent, zoom.width, zoom.height, feedback)
                 if argb is not None:
                     return _output(zoom.resample(argb), width, height)
+        except CalledOff:
+            raise
         except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
             _tell("MIKAGE の拡大時の補間: 最近傍で描画", e)
         if argb_of is not None and smooth_read.on():
@@ -680,6 +695,8 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                 return _output(argb_of(renderer, extent, width, height, feedback, smooth=True), width, height)
             except Unsupported:
                 pass
+            except CalledOff:
+                raise
             except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
                 _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
         try:
@@ -688,6 +705,8 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                 argb = _colours(renderer, base, argb_of, band_no, extent, shrink.width, shrink.height, feedback)
                 if argb is not None:
                     return _output(shrink.enlarge(argb), width, height)
+        except CalledOff:
+            raise
         except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
             _tell("MIKAGE の縮小時のピラミッド: GDAL の選んだ段で描画", e)
         if argb_of is not None:
@@ -695,6 +714,8 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                 return _output(argb_of(renderer, extent, width, height, feedback), width, height)
             except Unsupported:
                 pass
+            except CalledOff:
+                raise
             except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
                 _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
     return base.block(renderer, band_no, extent, width, height, feedback)

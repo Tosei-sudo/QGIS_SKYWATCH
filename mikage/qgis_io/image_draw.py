@@ -75,7 +75,12 @@ FINER = 0.97
 MIXED = {"multibandcolor", "singlebandgray", "singlebandcolordata", "singlecolor"}
 ARGB = QImage.Format.Format_ARGB32_Premultiplied
 
+#: The longest wait (s) for the parts being read when the plugin is unloaded (a share that does not answer).
+STOP = 10.0
+
 _executor: Optional[ThreadPoolExecutor] = None
+#: The parts being read.
+_reading: set = set()
 
 
 def set_on(smooth_turn: bool, parts_first: bool) -> bool:
@@ -95,11 +100,18 @@ def _readers() -> ThreadPoolExecutor:
 
 
 def stop() -> None:
-    """The readers' threads let go of (the plugin is unloaded); a drawing later starts them again."""
+    """
+    The readers' threads let go of and every file closed (the plugin is unloaded); a drawing later starts them again.
+    The parts still being read (of drawings called off) are waited for: QGIS closing takes GDAL down next, and does not
+    know of these threads (it crashed at the end, 2026-12-22).
+    """
     global _executor
     executor, _executor = _executor, None
     if executor is not None:
         executor.shutdown(wait=False, cancel_futures=True)
+        wait(list(_reading), timeout=STOP)
+    for files in list(_all):
+        files.forget()
 
 
 # ---- what to draw, and whether MIKAGE does ------------------------------------------------------------------
@@ -700,7 +712,10 @@ class ImageDrawing(QgsMapLayerRenderer):
                     chain = self.chains.pop()
                     for place in part.places:
                         files.read_by[place] = name
-                    going[pool.submit(one, chain, name, opened, part)] = (chain, part)
+                    future = pool.submit(one, chain, name, opened, part)
+                    going[future] = (chain, part)
+                    _reading.add(future)
+                    future.add_done_callback(_reading.discard)
                 if not going:
                     files.wait(SHOW)
                     continue
