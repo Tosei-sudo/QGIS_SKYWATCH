@@ -29,7 +29,7 @@ from ..core.raster_speed import (
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, RasterSpeedOptions, Change,
     as_bool, as_int, cache_for, qgis_changes, shown, threads_for,
 )
-from . import coarser_level, fast_draw, lagrange, surround, warp_draw
+from . import coarser_level, fast_draw, lagrange, smooth_read, surround, warp_draw
 from . import qsettings
 
 THREADS = "GDAL_NUM_THREADS"
@@ -317,6 +317,14 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
         else:
             state = "未変更"
         out.append(Row(f"QGIS: {c.label if c else Change(key, None, None).label}", shown(key, values.get(key)), state))
+    # 縮小・拡大をなめらかに (qgis_io/smooth_read.py): what MIKAGE's renderers read.
+    if smooth_read.on():
+        now, state = "画面の 1 画素に入る画素すべてから計算", "MIKAGE が使用（設定ファイルの rasterSpeed.smooth）"
+    elif options.enabled and not options.smooth and not personal_off():
+        now, state = "画素を 1 つ選ぶ", "使わない（設定ファイルの rasterSpeed.smooth が false）"
+    else:
+        now, state = "画素を 1 つ選ぶ", "使わない"
+    out.append(Row("縮小・拡大した画像の描画", now, state))
     # 縮小時のピラミッド (qgis_io/coarser_level.py): drawn by MIKAGE's renderers, off with the rest.
     if coarser_level.on():
         now, state = f"画面の {coarser_level.LIMIT:g} 倍まで粗い段", "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）"
@@ -353,7 +361,8 @@ def summary() -> str:
     parts.append(f"ブロックキャッシュ {gdal.GetCacheMax() // MB:,} MB" + (f"（既定 {ours['before_' + CACHE]:,} MB）" if CACHE in ours else ""))
     changed = qgis_changed()
     parts.append(f"QGIS の設定の変更 {len(changed)} 件")
-    fast = (("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown() + "、" + coarser_level.shown()
+    fast = (("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown()
+            + ("、縮小・拡大をなめらかに" if smooth_read.on() else "") + "、" + coarser_level.shown()
             + ("、座標系の違う画像は GDAL で置き直し" if warp_draw.ON else "、座標系の違う画像は QGIS の再投影")
             + ("、周囲の先描き" if surround.on() else ""))
     if personal_off():

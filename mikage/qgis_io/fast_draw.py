@@ -20,7 +20,8 @@ green or blue value (-1) is 255; once a layer has a transparency (an empty
 one, left by its properties dialog) the opacity is an int of 255.
 
 What MIKAGE does not draw itself goes to QGIS's own block() (the C++ base):
-bands that are not 8- or 16-bit integers (floats, 32-bit), a user-defined
+bands that are not 8- or 16-bit integers (32-bit; floats are drawn by the same
+formula where qgis_io/smooth_read.py reads them, `_float_argb`), a user-defined
 enhancement, a min equal to the max, transparent pixel lists, an enhancement
 whose own answers differ from the table at a few values (`agrees`: one made
 for another type than the band's, or another QGIS's formulas), or any error.
@@ -37,9 +38,12 @@ on each.
 zoomed in, block() colours the image's own pixels (MIKAGE's table or QGIS's
 C++ base) and interpolates them. With 速い描画 off, a layer gets ZoomMultiBand
 / ZoomGray, the same subclasses that leave all colouring to QGIS (`place`).
-So is 縮小時のピラミッド (qgis_io/coarser_level.py, tsudo 2026-12-18): zoomed
-out between two pyramid levels, block() colours the coarser level's pixels
-and enlarges them.
+So is 縮小・拡大をなめらかに (qgis_io/smooth_read.py, tsudo 2026-12-22): the
+values block() colours are made of every image pixel a map pixel covers, not
+the one under its centre (the same pixels as QGIS's at 等倍 and at a pyramid
+level's own scale). Where that does not read the image, 縮小時のピラミッド
+(qgis_io/coarser_level.py, tsudo 2026-12-18): zoomed out between two pyramid
+levels, block() colours the coarser level's pixels and enlarges them.
 """
 from __future__ import annotations
 
@@ -56,7 +60,7 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
-from . import coarser_level, lagrange, qsettings, raster_block
+from . import coarser_level, lagrange, qsettings, raster_block, smooth_read
 
 KEY = "rasterSpeed/fastDraw"
 #: On unless the person turned it off (tsudo, 2026-12-18: 案 1 of 「画像の描画をさらに速くする」; before, off unless
@@ -210,8 +214,10 @@ def read(provider, band: int, data_type, extent, width: int, height: int, feedba
         if not no_data.any():
             no_data = None
     elif block.hasNoData():
-        # A no-data bitmap (an area off the image asked for, user no-data ranges; not when QGIS draws a map, which
-        # asks for the image's part of it): its pixels hold 0, so only those are asked, up to a bound.
+        if provider.userNoDataValues(band):
+            raise Unsupported()  # (its pixels hold their own values: QGIS colours them)
+        # A no-data bitmap (an area off the image asked for; not when QGIS draws a map, which asks for the image's
+        # part of it): its pixels hold 0, so only those are asked, up to a bound.
         zeros = np.flatnonzero(values == 0)
         if len(zeros) > BITMAP_ASKS:
             raise Unsupported()
@@ -332,14 +338,44 @@ def _table(ce, data_type) -> Optional[tuple]:
     return table
 
 
-def multiband_argb(renderer, extent, width: int, height: int, feedback=None) -> np.ndarray:
-    """QgsMultiBandColorRenderer::block's pixels (premultiplied ARGB32, H·W uint32); Unsupported when QGIS's own has to."""
+def _reads(provider, bands, alpha_band: int, extent, width: int, height: int, feedback, smooth: bool) -> tuple:
+    """
+    ({band: its values, H·W}, [the pixels without data, a mask each]) of `bands` and the alpha band (0: none), read by
+    MIKAGE (縮小・拡大をなめらかに, qgis_io/smooth_read.py) where it can; else as QGIS's renderer reads them, or
+    Unsupported with `smooth`. The alpha band's own no data hides nothing (as in QGIS's renderers).
+    """
+    different = sorted(set(b for b in bands if b > 0))
+    made = smooth_read.read(provider, different, extent, width, height, feedback,
+                            alpha=alpha_band if alpha_band > 0 and alpha_band not in different else 0)
+    if made is not None:
+        values = {band: plane.ravel() for band, plane in made.bands.items()}
+        if made.alpha is not None:
+            values[alpha_band] = made.alpha.ravel()
+        return values, [] if made.hidden is None else [made.hidden.ravel()]
+    if smooth:
+        raise Unsupported()
+    values, no_data = {}, []
+    for band in different + ([alpha_band] if alpha_band > 0 and alpha_band not in different else []):
+        values[band], mask = read(provider, band, band_type(provider, band), extent, width, height, feedback)
+        if mask is not None and band in different:
+            no_data.append(mask)
+    return values, no_data
+
+
+def multiband_argb(renderer, extent, width: int, height: int, feedback=None, smooth: bool = False) -> np.ndarray:
+    """
+    QgsMultiBandColorRenderer::block's pixels (premultiplied ARGB32, H·W uint32); Unsupported when QGIS's own has to,
+    and with `smooth` where 縮小・拡大をなめらかに does not read the image.
+    """
     opacity = opacity_of(renderer)
     provider = renderer.input()
     n = width * height
     bands = [renderer.redBand(), renderer.greenBand(), renderer.blueBand()]
     if all(band <= 0 for band in bands):
         raise Unsupported()  # QGIS draws nothing
+    if all(band > 0 for band in bands) and of_floats(provider, bands):
+        return _float_argb(renderer, bands, [renderer.redContrastEnhancement(), renderer.greenContrastEnhancement(),
+                                             renderer.blueContrastEnhancement()], False, extent, width, height, feedback)
     ces = [renderer.redContrastEnhancement(), renderer.greenContrastEnhancement(), renderer.blueContrastEnhancement()]
     alpha_band = renderer.alphaBand()
     # An unset band's value is 0, of the others' type (its enhancement, if any, is checked for that type by the probes).
@@ -356,12 +392,10 @@ def multiband_argb(renderer, extent, width: int, height: int, feedback=None) -> 
     tables = [_table(ce, ty) for ce, ty in zip(ces, types)]
     if any(t is not None and ty != types[0] for t, ty in zip(tables, types)):
         raise Unsupported()  # enhancements of another type asked about the red value
-    reads = {}
-    for band in bands + [alpha_band]:
-        if band > 0 and band not in reads:
-            reads[band] = read(provider, band, band_type(provider, band), extent, width, height, feedback)
-    values = [reads[band][0] if band > 0 else np.zeros(n, dtype=TYPES[ty][0]) for band, ty in zip(bands, types)]
-    no_data = [reads[b][1] for b in sorted(set(b for b in bands if b > 0)) if reads[b][1] is not None]
+    if alpha_band > 0:
+        band_type(provider, alpha_band)
+    reads, no_data = _reads(provider, bands, alpha_band, extent, width, height, feedback, smooth)
+    values = [reads[band] if band > 0 else np.zeros(n, dtype=TYPES[ty][0]) for band, ty in zip(bands, types)]
     # Shown only where every enhancement finds the *red* value displayable (QGIS asks them all about red).
     shown = [t[1] for t in tables if t is not None and t[1] is not None]
     hide = None
@@ -369,7 +403,7 @@ def multiband_argb(renderer, extent, width: int, height: int, feedback=None) -> 
         hide = _cached(("hide", int(types[0]), tuple(ce_key(ce, ty) for ce, ty in zip(ces, types))),
                        lambda: ~np.logical_and.reduce(shown))
     color = np.uint32(renderer.renderColorForNodataPixel() & 0xFFFFFFFF)
-    alpha = reads[alpha_band][0] if alpha_band > 0 else None
+    alpha = reads[alpha_band] if alpha_band > 0 else None
     indexes = [index(v, ty) for v, ty in zip(values, types)]
     argb = np.empty(n, dtype=np.uint32)
     # The pixel of each value at the renderer's opacity, one table a band: every pixel without an alpha band, and
@@ -413,26 +447,98 @@ def multiband_argb(renderer, extent, width: int, height: int, feedback=None) -> 
     return argb
 
 
+# ---- floating-point values (a SAR image in dB, reflectances) --------------------------------------------------
+
+#: The values coloured at a time by a thread (they and their codes stay in the processor's cache).
+AT_A_TIME = 1 << 14
+STRETCHES = (CE.StretchToMinimumMaximum, CE.StretchAndClipToMinimumMaximum)
+
+
+def of_floats(provider, bands) -> bool:
+    """
+    Whether the bands are of 32-bit floating-point values MIKAGE colours: they are where 縮小・拡大をなめらかに reads them
+    (a table of every value there is none; QGIS's colouring asks for the values itself, one image pixel a map pixel).
+    """
+    return smooth_read.on() and all(provider.dataType(band) == Qgis.DataType.Float32 for band in bands)
+
+
+def _codes(values: np.ndarray, low: float, high: float) -> np.ndarray:
+    """QGIS's stretch from min..max to 0..255 (QgsLinearMinMaxEnhancement::enhance)."""
+    v = values.astype(np.float64)
+    v -= low
+    v /= high - low
+    v *= 255.0
+    np.clip(v, 0, 255, out=v)
+    v[v != v] = 0  # (a NaN, left out after)
+    return v.astype(np.uint8)
+
+
+def _float_argb(renderer, bands, ces, white_to_black: bool, extent, width: int, height: int, feedback) -> np.ndarray:
+    """
+    The pixels of one band (gray) or three (their colours) of floating-point values stretched from min to max, as QGIS
+    colours them (NaN left out like no data); Unsupported for anything else.
+    """
+    opacity = opacity_of(renderer)
+    if renderer.alphaBand() > 0 or any(ce is None or ce.contrastEnhancementAlgorithm() not in STRETCHES for ce in ces):
+        raise Unsupported()
+    if len(bands) > 1 and any(ce.contrastEnhancementAlgorithm() != CE.StretchToMinimumMaximum for ce in ces):
+        raise Unsupported()  # (QGIS asks every band's range about the red value)
+    ranges = [(ce.minimumValue(), ce.maximumValue()) for ce in ces]
+    if not all(np.isfinite(r).all() and r[1] > r[0] for r in ranges):
+        raise Unsupported()
+    reads, no_data = _reads(renderer.input(), bands, 0, extent, width, height, feedback, True)
+    color = np.uint32(renderer.renderColorForNodataPixel() & 0xFFFFFFFF)
+    code = np.arange(256, dtype=np.int64)
+    if len(bands) == 1:
+        tables = [pack(*(255 - code if white_to_black else code,) * 3, opacity)]
+    else:
+        tables = [channel_table(code, Qgis.DataType.Byte, opacity, 16 - 8 * c, c == 0) for c in range(3)]
+    clipped = ranges[0] if ces[0].contrastEnhancementAlgorithm() == CE.StretchAndClipToMinimumMaximum else None
+    values = [reads[band] for band in bands]
+    argb = np.empty(width * height, dtype=np.uint32)
+
+    def fill(s, e):
+        for a in range(s, e, AT_A_TIME):
+            b = min(e, a + AT_A_TIME)
+            out = tables[0][_codes(values[0][a:b], *ranges[0])]
+            for table, v, (low, high) in zip(tables[1:], values[1:], ranges[1:]):
+                out |= table[_codes(v[a:b], low, high)]
+            if clipped is not None:
+                out[(values[0][a:b] < clipped[0]) | (values[0][a:b] > clipped[1])] = color
+            for mask in no_data:
+                out[mask[a:b]] = color
+            argb[a:b] = out
+    in_parts(width * height, fill)
+    return argb
+
+
 def _whole(alpha: Optional[np.ndarray]) -> int:
     """The largest value of a 16-bit alpha band (one more table than 255 for its pixels); 0 for none or 8 bits."""
     return 65535 if alpha is not None and alpha.dtype == np.uint16 else 0
 
 
-def gray_argb(renderer, extent, width: int, height: int, feedback=None) -> np.ndarray:
-    """QgsSingleBandGrayRenderer::block's pixels (premultiplied ARGB32, H·W uint32); Unsupported when QGIS's own has to."""
+def gray_argb(renderer, extent, width: int, height: int, feedback=None, smooth: bool = False) -> np.ndarray:
+    """
+    QgsSingleBandGrayRenderer::block's pixels (premultiplied ARGB32, H·W uint32); Unsupported when QGIS's own has to,
+    and with `smooth` where 縮小・拡大をなめらかに does not read the image.
+    """
     opacity = opacity_of(renderer)
     provider = renderer.input()
     n = width * height
     band = renderer.grayBand()
+    if of_floats(provider, [band]):
+        return _float_argb(renderer, [band], [renderer.contrastEnhancement()],
+                           renderer.gradient() == QgsSingleBandGrayRenderer.Gradient.WhiteToBlack, extent, width, height,
+                           feedback)
     data_type = band_type(provider, band)
     ce = renderer.contrastEnhancement()
     table = _table(ce, data_type)
-    values, no_data = read(provider, band, data_type, extent, width, height, feedback)
     alpha_band = renderer.alphaBand()
-    alpha = None
     if alpha_band > 0:
-        alpha = values if alpha_band == band else read(provider, alpha_band, band_type(provider, alpha_band), extent, width,
-                                                         height, feedback)[0]
+        band_type(provider, alpha_band)
+    reads, no_data = _reads(provider, [band], alpha_band, extent, width, height, feedback, smooth)
+    values = reads[band]
+    alpha = reads[alpha_band] if alpha_band > 0 else None
     white_to_black = renderer.gradient() == QgsSingleBandGrayRenderer.Gradient.WhiteToBlack
     color = np.uint32(renderer.renderColorForNodataPixel() & 0xFFFFFFFF)
     i = index(values, data_type)
@@ -488,8 +594,8 @@ def gray_argb(renderer, extent, width: int, height: int, feedback=None) -> np.nd
                     part[~table[1][at]] = color
                 out[some] = part
             out[a == 0] = color
-        if no_data is not None:
-            out[no_data[s:e]] = color
+        for mask in no_data:
+            out[mask[s:e]] = color
         argb[s:e] = out
     in_parts(n, fill)
     return argb
@@ -556,8 +662,9 @@ def _colours(renderer, base, argb_of, band_no, extent, width, height, feedback) 
 def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
     """
     MIKAGE's pixels (`argb_of`; None: QGIS colours), interpolated when zoomed in (拡大時の補間, qgis_io/lagrange.py),
-    from a coarser pyramid level when zoomed out between two (qgis_io/coarser_level.py), else QGIS's own block() (the
-    C++ base) for what MIKAGE leaves to it.
+    else made of every image pixel a map pixel covers (縮小・拡大をなめらかに, qgis_io/smooth_read.py), else from a coarser
+    pyramid level when zoomed out between two (qgis_io/coarser_level.py), else QGIS's own block() (the C++ base) for
+    what MIKAGE leaves to it.
     """
     if width > 0 and height > 0 and renderer.input() is not None:
         try:
@@ -568,6 +675,13 @@ def _drawn(renderer, base, argb_of, band_no, extent, width, height, feedback):
                     return _output(zoom.resample(argb), width, height)
         except Exception as e:  # noqa: BLE001 (drawn as before instead of an empty area)
             _tell("MIKAGE の拡大時の補間: 最近傍で描画", e)
+        if argb_of is not None and smooth_read.on():
+            try:
+                return _output(argb_of(renderer, extent, width, height, feedback, smooth=True), width, height)
+            except Unsupported:
+                pass
+            except Exception as e:  # noqa: BLE001 (QGIS's own drawing instead of an empty area)
+                _tell("MIKAGE の速い描画: QGIS の描画に切り替え", e)
         try:
             shrink = coarser_level.shrunk(renderer, extent, width, height)
             if shrink is not None:
@@ -647,7 +761,7 @@ def ours(layer) -> bool:
 
 
 def drawable(renderer) -> bool:
-    """Whether MIKAGE colours what the renderer shows: its bands of 8 or 16 bits."""
+    """Whether MIKAGE colours what the renderer shows: its bands of 8 or 16 bits, or of floating-point values (`of_floats`)."""
     provider = renderer.input()
     if provider is None:
         return False
@@ -657,6 +771,8 @@ def drawable(renderer) -> bool:
         bands = [renderer.grayBand()]
     if all(band <= 0 for band in bands):
         return False
+    if of_floats(provider, [band for band in bands if band > 0]):
+        return renderer.alphaBand() <= 0
     return all(provider.dataType(band) in TYPES for band in bands + [renderer.alphaBand()] if band > 0)
 
 

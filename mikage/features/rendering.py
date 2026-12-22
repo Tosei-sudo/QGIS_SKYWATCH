@@ -1,6 +1,6 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
-縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
+縮小・拡大をなめらかに, 縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
@@ -15,8 +15,8 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, surround,
-    warp_draw,
+    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, smooth_read,
+    surround, warp_draw,
 )
 from ..qgis_io.preload import LOG_TAG
 from ..ui.docks import push_message
@@ -38,6 +38,8 @@ class Rendering(Feature):
         self.fast_draw: Optional[fast_draw.FastDraw] = None
         #: 座標系の違う画像の置き直し: the raster layers' pipes drawn by MIKAGE's projector (qgis_io/warp_draw.py).
         self.warp_draw: Optional[warp_draw.WarpDraw] = None
+        #: 縮小・拡大をなめらかに: the images' files read by MIKAGE, let go of in time (qgis_io/smooth_read.py).
+        self.smooth_read: Optional[smooth_read.SmoothRead] = None
         #: 周囲の先描き: the images and the base map around the map, for a drag (qgis_io/surround.py).
         self.surround: Optional[surround.SurroundDraw] = None
         self._overviews_ready = False
@@ -56,13 +58,17 @@ class Rendering(Feature):
         coarser_level.set_limit(raster_speed.in_use().coarser())
         warp_draw.set_on(raster_speed.in_use().warp())
         surround.set_on(raster_speed.in_use().around())
+        smooth_read.set_on(raster_speed.in_use().smoothly())
+        self.smooth_read = smooth_read.SmoothRead()
+        self.smooth_read.start()
         self.fast_draw = fast_draw.FastDraw()
         self.fast_draw.refresh()
         self.warp_draw = warp_draw.WarpDraw()
         self.warp_draw.refresh()
-        # (A broken pyramid about to be replaced: the warped images' readers let its files go first.)
+        # (A broken pyramid about to be replaced: the images' readers let its files go first.)
         from ..qgis_io.overview_repair import repair
         repair.switching.connect(self.warp_draw.let_go)
+        repair.switching.connect(self.smooth_read.let_go)
         # Images added in any way get overviews too (`overviews.scope` "all"), once the settings file is read;
         # complex SAR images are shown as amplitude first (`complexImages`). Before the docks' own layersAdded (imageRules).
         QgsProject.instance().layersAdded.connect(self._overview_layers_added)
@@ -100,15 +106,15 @@ class Rendering(Feature):
 
     def follow_speed(self, options=None) -> bool:
         """
-        縮小時のピラミッド, 座標系の違う画像の置き直し and 周囲の先描き as the speed settings in use say (the settings
-        file's, the person's 「高速描画の設定を使用」); whether the layers are to be drawn again (either of the first two).
+        縮小・拡大をなめらかに, 縮小時のピラミッド, 座標系の違う画像の置き直し and 周囲の先描き as the speed settings in use
+        say (the settings file's, the person's 「高速描画の設定を使用」); whether the layers are to be drawn again (any of
+        them but the last).
         """
         use = raster_speed.in_use(options)
-        changed = False
-        if coarser_level.set_limit(use.coarser()):
-            changed = True
-            if self.fast_draw is not None:
-                self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
+        smooth, coarser = smooth_read.set_on(use.smoothly()), coarser_level.set_limit(use.coarser())
+        changed = smooth or coarser
+        if changed and self.fast_draw is not None:
+            self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
         if warp_draw.set_on(use.warp()):
             changed = True
             if self.warp_draw is not None:
@@ -273,6 +279,12 @@ class Rendering(Feature):
             self.warp_draw.stop()
             self.warp_draw.deleteLater()
             self.warp_draw = None
+        if self.smooth_read is not None:
+            from ..qgis_io.overview_repair import repair
+            disconnect(repair.switching, self.smooth_read.let_go)
+            self.smooth_read.stop()
+            self.smooth_read.deleteLater()
+            self.smooth_read = None
         disconnect(QgsProject.instance().layersAdded, self._overview_layers_added)
         disconnect(QgsProject.instance().writeProject, self._project_written)
         disconnect(QgsProject.instance().writeMapLayer, self._layer_written)
