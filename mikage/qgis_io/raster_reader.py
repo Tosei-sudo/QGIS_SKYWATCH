@@ -12,7 +12,7 @@ check of the 2026-12-16 sequence audit: on Windows a file open cannot be
 deleted, renamed nor replaced, so an image closed in MIKAGE kept its local
 copy from being deleted and its broken pyramid from being replaced).
 
-`reader(layer)` makes a new provider from the layer's source, with what the
+`reader(layer)` (`reader_later`: when first read) makes a new provider from the layer's source, with what the
 layer's provider was told beyond its source (no-data values, the provider's
 resampling): the same pixels where the layer lies now (位置ずらし and クイック
 幾何補正 point the layer at a VRT; QGIS places a GCP or RPC image itself), and
@@ -21,26 +21,66 @@ cloned as before.
 """
 from __future__ import annotations
 
+from typing import Callable, Optional
+
+from qgis.PyQt.QtCore import QCoreApplication
 from qgis.core import QgsDataProvider, QgsProject, QgsProviderRegistry, QgsRasterDataProvider, QgsRasterLayer
+
+
+def everyones(provider: QgsRasterDataProvider) -> QgsRasterDataProvider:
+    """
+    A provider made in a thread, to be read in others and let go of in any: it belongs to the main thread from here on.
+    (PyQt deletes a QObject at once only in its own thread, else asks that thread to: one of a thread that has ended, or
+    of none, was never deleted and kept the image's file open, 2026-12-22.)
+    """
+    main = QCoreApplication.instance().thread()
+    if provider.thread() is not main:
+        provider.moveToThread(main)
+    return provider
 
 
 def reader(layer: QgsRasterLayer) -> QgsRasterDataProvider:
     """A provider of the layer's pixels of its own (Python owns it: its file closed when it is let go of)."""
+    return _made(layer)() or layer.dataProvider().clone()
+
+
+def reader_later(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]]:
+    """
+    `reader`, its file opened only when what is returned is called, in any thread (opening it again from a share
+    stopped the screen for each image added: 40–130 ms, 2026-12-22); that gives None when it cannot be opened.
+    """
+    if layer.providerType() != "gdal":
+        clone = layer.dataProvider().clone()
+        return lambda: clone
+    return _made(layer)
+
+
+def _made(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]]:
+    """What makes the layer's reader, holding all it needs of the layer as it is now."""
     provider = layer.dataProvider()
     if layer.providerType() != "gdal":
-        return provider.clone()
+        return lambda: None
+    source, count = layer.source(), provider.bandCount()
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
-    fresh = QgsProviderRegistry.instance().createProvider("gdal", layer.source(), options)
-    if fresh is None or not fresh.isValid() or fresh.bandCount() != provider.bandCount():
-        return provider.clone()
-    for band in range(1, provider.bandCount() + 1):
-        fresh.setUseSourceNoDataValue(band, provider.useSourceNoDataValue(band))
-        fresh.setUserNoDataValue(band, provider.userNoDataValues(band))
+    no_data = [(provider.useSourceNoDataValue(band), provider.userNoDataValues(band)) for band in range(1, count + 1)]
     hint = QgsRasterDataProvider.ProviderCapability.ProviderHintCanPerformProviderResampling
-    if provider.providerCapabilities() & hint and fresh.providerCapabilities() & hint:
-        fresh.enableProviderResampling(provider.isProviderResamplingEnabled())
-        fresh.setZoomedInResamplingMethod(provider.zoomedInResamplingMethod())
-        fresh.setZoomedOutResamplingMethod(provider.zoomedOutResamplingMethod())
-        fresh.setMaxOversampling(provider.maxOversampling())
-    return fresh
+    resampling = (provider.isProviderResamplingEnabled(), provider.zoomedInResamplingMethod(), provider.zoomedOutResamplingMethod(),
+                  provider.maxOversampling()) if provider.providerCapabilities() & hint else None
+
+    def make() -> Optional[QgsRasterDataProvider]:
+        fresh = QgsProviderRegistry.instance().createProvider("gdal", source, options)
+        if fresh is None or not fresh.isValid() or fresh.bandCount() != count:
+            return None
+        for band, (use_source, values) in enumerate(no_data, 1):
+            fresh.setUseSourceNoDataValue(band, use_source)
+            fresh.setUserNoDataValue(band, values)
+        if resampling is not None and fresh.providerCapabilities() & hint:
+            enabled, zoomed_in, zoomed_out, oversampling = resampling
+            fresh.enableProviderResampling(enabled)
+            fresh.setZoomedInResamplingMethod(zoomed_in)
+            fresh.setZoomedOutResamplingMethod(zoomed_out)
+            fresh.setMaxOversampling(oversampling)
+        return everyones(fresh)
+
+    return make

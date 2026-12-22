@@ -297,6 +297,17 @@ def one_pixel_each(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def opened_at_once(monkeypatch):
+    """Images over the network are opened where they are asked for, as those on this PC, in every test but
+    tests/test_qgis_open_ahead.py (the tests' UNC paths and URLs: what comes after the opening is looked at next)."""
+    try:
+        from mikage.qgis_io import open_ahead
+    except ImportError:  # no QGIS
+        return
+    monkeypatch.setattr(open_ahead, "ON", False)
+
+
+@pytest.fixture(autouse=True)
 def qgis_reprojects(monkeypatch):
     """座標系の違う画像 are drawn by QGIS's projector in every test but tests/test_qgis_warp_draw.py (GDAL's warp places
     the pixels as QGIS does, but not to the last pixel's edge); its warped images are let go of after each test."""

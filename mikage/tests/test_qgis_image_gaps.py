@@ -166,6 +166,17 @@ def test_an_image_not_prepared_cannot_say(project, tmp_path):
     assert gaps(image.id, PLACES) is None
 
 
+def test_an_image_whose_file_went_away_has_no_gap(project, tmp_path):
+    """Its file is opened when its gap is first read, away from the main thread (2026-12-22): gone by then, its things are shown."""
+    path = tif(tmp_path / "a.tif", nodata=0)
+    layer = QgsRasterLayer(path, "a")
+    project.addMapLayer(layer)
+    gaps, image = ImageGaps(), observed_image(layer)
+    gaps.prepare([image], project)
+    os.remove(path)
+    assert gaps(image.id, PLACES[:1]) == [False]
+
+
 def test_an_image_read_and_closed_leaves_no_file_open(project, tmp_path):
     """
     Its gap read, then the image closed: neither its file nor its pyramid is open any more (a provider clone kept

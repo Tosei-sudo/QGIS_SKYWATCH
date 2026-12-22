@@ -52,6 +52,7 @@ from ..qgis_io.image_joins_io import head_of, keeper_of, units_of
 from ..qgis_io.geometry import fit_map, to_wgs84, view_box
 from ..qgis_io.pinned_layers import top_index
 from ..qgis_io.plan_layer import make_field
+from ..qgis_io.open_ahead import Ask
 from ..qgis_io.overviews_io import queue as overview_queue
 from .time_edit import ZoneTimeEdit
 from ..core import time_display
@@ -62,6 +63,7 @@ from .fit import fit_text
 from .list_views import column_menus
 from .flow_layout import FlowLayout
 from .more_menu import MoreMenu
+from .opening_ahead import Openings
 from .org_widgets import OrgField
 
 TITLE = "イベント"
@@ -249,6 +251,8 @@ class EventsDock(PluginDock):
         self._then: list[Callable[[], None]] = []
         self._failed: list[Callable[[str], None]] = []
         self._tasks: list = []
+        #: The images over the network asked for, read before they are opened.
+        self._openings = Openings(context, self.say, self._choose_images)
         #: Read again when the running reload ends (the event id to choose, or True).
         self._again = None
         #: Events saved and not answered yet (送信中: listed as typed, kept over a read), by id.
@@ -1051,6 +1055,18 @@ class EventsDock(PluginDock):
     observations: Optional[Callable[[], object]] = None
 
     def _open_images(self, result) -> None:
+        """The images read from the catalogs opened, those over the network once a task has read them (ui/opening_ahead.py)."""
+        keeper = keeper_of(self.context)
+        asks = [Ask(catalog, r) for catalog, records in result if catalog.image_files
+                for _join, rs in units_of(keeper, records, getattr(self, "_scenes_read", None)) for r in rs]
+        if self._openings.ready(asks, lambda: self._open_images(result)):
+            self._open_images_now(result)
+
+    def _choose_images(self, record, files: list, more: bool) -> Optional[list]:
+        catalog_dock = self.catalog()
+        return catalog_dock.choose_images(record, files, more) if catalog_dock else files
+
+    def _open_images_now(self, result) -> None:
         catalog_dock = self.catalog()
         keeper = keeper_of(self.context)
         problems: list[str] = []

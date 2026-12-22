@@ -62,6 +62,9 @@ RECORD_GROUP = "satobs/recordGroup"
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 
+#: What was found and opened beforehand for the opening going on in a thread (`.ahead`: open_ahead.Ahead), if any.
+prepared = threading.local()
+
 #: Decimals of the coordinates sent for a layer's geometry (about 1 cm).
 _DECIMALS = 7
 
@@ -511,10 +514,13 @@ def open_record(record: CatalogRecord, catalog: CatalogConfig, mappings: Sequenc
     that cannot, beside others that can, go to `problems`), Cancelled when no
     folder or image was chosen.
     """
-    where = locate_record(record, catalog, mappings, choose_folder, names)
+    ahead = getattr(prepared, "ahead", None)
+    where = (ahead.place(record) if ahead is not None else None) or locate_record(record, catalog, mappings, choose_folder, names)
     files = where.files
     if choose_images is not None and (len(files) > 1 or where.more):
-        chosen = choose_images(record, list(files), where.more)
+        chosen = ahead.choice(record) if ahead is not None else None
+        if chosen is None:
+            chosen = choose_images(record, list(files), where.more)
         if not chosen:
             raise Cancelled()
         files = [f for f in files if f in set(chosen)]
@@ -585,17 +591,10 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
     the image itself, or `files` of its folder (all when None). See open_record.
     `keep`: the image kept in 開いた画像の履歴 (not for layers a script makes, plugin.api.catalog).
     """
-    time = ms_of(record.acquired)
     if not where.files:
         url = where.place
         name = record.id or url.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-        copy = None if where.is_url else _copy_of(url)
-        if not where.is_url and not copy:
-            before_open(url)
-        layer = image_layer(copy or url, name, image_id=record.id or None, time=time,
-                            authcfg=settings.auth_for(url) if where.is_url else None)
-        if copy and layer.isValid():
-            layer.setCustomProperty(local_copy_io.ORIGINAL, url)
+        layer = layer_at(url, name, record, where.is_url)
         if not layer.isValid():
             raise PathError(f"{record.id or name} の画像の読み込みに失敗", code="E503", detail=url if where.is_url else where.given)
         remember(layer, record, catalog)
@@ -605,18 +604,12 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
     files = list(where.files) if files is None else list(files)
     layers, failed = [], []
     for rel in files:
-        path = os.path.join(where.place, *rel.split("/"))
         # One image: named as the record (its image id, as 観測記録 calls it); several: by their paths, in the record's group.
         name = rel if len(files) > 1 or not record.id else record.id
-        copy = _copy_of(path)
-        if not copy:
-            before_open(path)
-        layer = image_layer(copy or path, name, image_id=record.id or None, time=time)
+        layer = layer_at(path_in(where, rel), name, record)
         if not layer.isValid():
             failed.append(rel)
             continue
-        if copy:
-            layer.setCustomProperty(local_copy_io.ORIGINAL, path)
         remember(layer, record, catalog, rel)
         layers.append(layer)
     if layers and keep:
@@ -629,6 +622,31 @@ def open_located(record: CatalogRecord, catalog: CatalogConfig, where: RecordIma
         if problems is not None:
             problems.append(str(error))
     return layers
+
+
+def path_in(where: RecordImages, rel: str) -> str:
+    """The path of one of a folder's images (`rel` below it, as RecordImages.files)."""
+    return os.path.join(where.place, *rel.split("/"))
+
+
+def layer_at(path: str, name: str, record: CatalogRecord, is_url: bool = False) -> QgsRasterLayer:
+    """
+    A record's image at `path` (or URL) as a raster layer, valid or not: as opened beforehand in a thread
+    (open_ahead.py), else opened here and now; its copy on this PC when there is one.
+    """
+    ahead = getattr(prepared, "ahead", None)
+    made = ahead.take(path) if ahead is not None else None
+    if made is not None:
+        made.setName(name)
+        return made
+    copy = None if is_url else _copy_of(path)
+    if not is_url and not copy:
+        before_open(path)
+    layer = image_layer(copy or path, name, image_id=record.id or None, time=ms_of(record.acquired),
+                        authcfg=settings.auth_for(path) if is_url else None)
+    if copy and layer.isValid():
+        layer.setCustomProperty(local_copy_io.ORIGINAL, path)
+    return layer
 
 
 def _copy_of(path: str) -> Optional[str]:

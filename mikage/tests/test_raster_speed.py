@@ -145,6 +145,29 @@ def test_smooth_in_the_settings_file():
     assert RasterSpeedOptions.from_json({"enabled": True}).smooth
 
 
+def test_turned_maps_and_large_images_in_the_settings_file():
+    """`rasterSpeed.smoothTurn`・`partsFirst` (案 B・C, 2026-12-22): on by default, off with the rest."""
+    from mikage.core.config import parse_config
+    from mikage.core.raster_speed import RasterSpeedOptions, raster_speed_of
+
+    problems: list = []
+    options = raster_speed_of({}, problems)
+    assert options.turned() and options.in_parts()
+    assert not raster_speed_of({"smoothTurn": False}, problems).turned() and raster_speed_of({"smoothTurn": False}, problems).in_parts()
+    assert not raster_speed_of({"partsFirst": False}, problems).in_parts() and raster_speed_of({"partsFirst": False}, problems).turned()
+    for off in (False, {"enabled": False}):
+        assert not raster_speed_of(off, problems).turned() and not raster_speed_of(off, problems).in_parts()
+    assert not problems
+    found: list = []
+    options = raster_speed_of({"smoothTurn": 1, "partsFirst": "no"}, found)
+    assert options.smooth_turn and options.parts_first
+    assert found == ["rasterSpeed.smoothTurn は true か false で指定", "rasterSpeed.partsFirst は true か false で指定"]
+    assert not parse_config({"rasterSpeed": {"partsFirst": False}})[0].raster_speed.parts_first
+    options = RasterSpeedOptions(smooth_turn=False, parts_first=False)
+    assert RasterSpeedOptions.from_json(options.to_json()) == options
+    assert RasterSpeedOptions.from_json({"enabled": True}).smooth_turn and RasterSpeedOptions.from_json({"enabled": True}).parts_first
+
+
 def test_surround_in_the_settings_file():
     """`rasterSpeed.surround` (周囲の先描き, 2026-12-22): on by default, off with the rest."""
     from mikage.core.config import parse_config

@@ -6,8 +6,8 @@ the layer's properties. Black edges of a file with no no-data value are not
 (tsudo 2026-12-05 「しない」).
 
 Each layer is read by a provider of its own (raster_reader.reader: a clone
-kept the file open after the image was closed) made on the main thread
-(ImageGaps.prepare) and read in any thread: the image as it lies on
+kept the file open after the image was closed), as the layer is on the main
+thread (ImageGaps.prepare), opened when first read, in any thread: the image as it lies on
 the map now (a SAR or GCP/RPC image as QGIS places it, one moved by 位置ずらし
 or クイック幾何補正). Around each place SAMPLES × SAMPLES pixels are read,
 from the place out to its reach (the thing's size) each way (QGIS reads
@@ -26,7 +26,7 @@ from qgis.core import (
 )
 
 from .obs_images import image_layers
-from .raster_reader import reader
+from .raster_reader import reader_later
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
 #: Pixels read across a place's surroundings, each way (the outer ones at its reach).
@@ -56,11 +56,13 @@ class _LayerGaps:
     """One layer's gap, read in any thread (one read at a time)."""
 
     def __init__(self, layer: QgsRasterLayer, context: QgsCoordinateTransformContext):
-        self.provider = reader(layer)
+        self._open = reader_later(layer)
+        #: Its file, opened when first read (`_reader`).
+        self.provider = None
         self.crs = QgsCoordinateReferenceSystem(layer.crs())
         self.extent = QgsRectangle(layer.extent())
         self.to_layer = QgsCoordinateTransform(WGS84, self.crs, context)
-        p = self.provider
+        p = layer.dataProvider()
         count = p.bandCount()
         alphas = [b for b in range(1, count + 1) if p.colorInterpretation(b) == Qgis.RasterColorInterpretation.AlphaBand]
         self.alpha = alphas[0] if alphas else 0
@@ -76,6 +78,12 @@ class _LayerGaps:
         if not self.per_metre or not math.isfinite(self.per_metre):
             self.per_metre = 1.0
         self.lock = threading.Lock()
+
+    def _reader(self):
+        """The layer's own reader (under `lock`); None when its file cannot be opened."""
+        if self._open is not None:
+            self.provider, self._open = self._open(), None
+        return self.provider
 
     def _around(self, lon: float, lat: float, reach_m: float) -> Optional[QgsRectangle]:
         """
@@ -102,8 +110,11 @@ class _LayerGaps:
         n = SAMPLES
         with self.lock:
             open_ = [[True] * n for _ in range(n)]
+            provider = self._reader()
+            if provider is None:
+                return False
             if self.alpha:
-                block = self.provider.block(self.alpha, rect, n, n)
+                block = provider.block(self.alpha, rect, n, n)
                 for r in range(n):
                     for c in range(n):
                         if block.isNoData(r, c) or block.value(r, c) == 0:
@@ -111,7 +122,7 @@ class _LayerGaps:
             for band in self.bands:
                 if not any(any(row) for row in open_):
                     break
-                block = self.provider.block(band, rect, n, n)
+                block = provider.block(band, rect, n, n)
                 for r in range(n):
                     for c in range(n):
                         if open_[r][c] and block.isNoData(r, c):

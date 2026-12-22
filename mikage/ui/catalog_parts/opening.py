@@ -15,6 +15,7 @@ from ...core.catalog.api import (
 from ...qgis_io import layer_changes
 from ...qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ...qgis_io.obs_images import IMAGE_ID
+from ...qgis_io.open_ahead import Ask
 from ...qgis_io.overviews_io import queue as overview_queue
 from ...qgis_io.catalog_io import (
     Cancelled, add_or_choose, close_layers, listed_record, located_again, open_joined, open_located, open_record,
@@ -22,6 +23,7 @@ from ...qgis_io.catalog_io import (
 )
 from ..docks import plain_tip, push_message
 from ..image_files_dialog import choose_image_files
+from ..opening_ahead import Openings
 from .. import open_again_dialog
 from .common import TITLE
 
@@ -51,12 +53,13 @@ class OpeningPart:
         for key in list(cache)[:max(0, len(cache) - MOST_SCENE_RECORDS)]:
             del cache[key]
 
-    def _join_units(self, records, again: Callable[[], object]) -> Optional[list]:
+    def _join_units(self, records, again: Callable[[], object], unread: Optional[Callable[[], None]] = None) -> Optional[list]:
         """
         The records as they open (結合画像): (joined image, its scenes' records in order) for a scene of one, its other
         scenes read from its catalog, else (None, [record]); in the order given, each joined image once. None while
         the joined images or their scenes are read (a task): `again()` once they are. When they cannot be read nothing
-        opens and the status says why (a scene opened alone would put its records apart from the joined image's).
+        opens and the status says why (a scene opened alone would put its records apart from the joined image's);
+        `unread()` then.
         """
         keeper = keeper_of(self.context)
         records = list(records)
@@ -93,6 +96,8 @@ class OpeningPart:
             text = self.tr("結合画像の表は読み込み不可のため開かない（結合されたシーンを 1 枚ずつ開くと記録が分かれる）: {m}").format(m=message)
             self.status.setText(text)
             self.iface.messageBar().pushWarning(TITLE, plain_tip(text))
+            if unread is not None:
+                unread()
 
         self._start(self.tr("結合画像の確認"), work, done, failed)
         return None
@@ -112,6 +117,32 @@ class OpeningPart:
         return units_of(keeper_of(self.context), records, self._known_scenes(records))
 
     _head_of = staticmethod(head_of)
+
+    # ---- 画像を開く処理を裏で (ui/opening_ahead.py) ----
+
+    def _read_ahead(self, asks: list, again: Callable[[], object], dropped: Optional[Callable[[], None]] = None,
+                    keep_previous: bool = False) -> bool:
+        """
+        True when images can be opened now; False while those over the network are found and opened in a task:
+        `again()` once they are (its joined images not asked for again), `dropped()` when they are given up.
+        """
+        openings = self.__dict__.get("_openings")
+        if openings is None:
+            openings = self.__dict__["_openings"] = Openings(
+                self.context, self.status.setText, lambda record, files, more: self.choose_images(record, files, more))
+
+        def go() -> None:
+            before, self._joins_ready = self._joins_ready, True
+            try:
+                again()
+            finally:
+                self._joins_ready = before
+
+        return openings.ready(asks, go, alone=self.close_previous.isChecked() and not self._keeping and not keep_previous, dropped=dropped)
+
+    def _asks(self, catalog: CatalogConfig, records) -> list[Ask]:
+        """The images opened for a catalog's records (a scene of a joined image: all its scenes)."""
+        return [Ask(catalog, r) for _join, rs in self._units(records) for r in rs]
 
     def choose_images(self, record, files: list[str], more: bool) -> Optional[list[str]]:
         """Which of a record's images (its folder's files matching `imagePatterns`) to open."""
@@ -253,6 +284,8 @@ class OpeningPart:
         # (Their joined images read first for all: opened together after.)
         if self._join_units([r for _c, rs in groups for r in rs], lambda: self.open_records_of(groups)) is None:
             return []
+        if not self._read_ahead([a for c, rs in groups for a in self._asks(c, rs)], lambda: self.open_records_of(groups)):
+            return []
         with layer_changes.together():
             return self._open_together(groups)
 
@@ -282,7 +315,7 @@ class OpeningPart:
         """
         open_records for the records of any catalog (not only the one listed): an image looked up by its id. A scene
         of a joined image opens the joined image (all its scenes, in a group named as the first: one image in 観測記録);
-        [] while the joined images are read first (in a task: opened after).
+        [] while the joined images, and those over the network, are read first (in a task: opened after).
         """
         records = list(records)
         units = self._join_units(records, lambda: self.open_catalog_records(catalog, records))
@@ -290,6 +323,8 @@ class OpeningPart:
             return []
         if not catalog.image_files:
             self.record_without_files(records)
+            return []
+        if not self._read_ahead([Ask(catalog, r) for _join, rs in units for r in rs], lambda: self.open_catalog_records(catalog, records)):
             return []
         layers = []
         problems = []
@@ -329,6 +364,32 @@ class OpeningPart:
             self._say_unopened(problems, [r for r in unopened if r.id])
             self.status.setText(problems[-1])
         return layers
+
+    def open_then(self, catalog: CatalogConfig, records, then: Callable[[list], None], missing: Callable[[], None],
+                  keep_previous: bool = False) -> None:
+        """
+        open_catalog_records, then `then(layers)`, or `missing()` when none could be opened (or the images were given
+        up): at once, or once the joined images and those over the network are read. `keep_previous`: see open_from_catalogs.
+        """
+        records = list(records)
+
+        def show() -> None:
+            self._keeping = keep_previous
+            try:
+                layers = self.open_catalog_records(catalog, records)
+            finally:
+                self._keeping = False
+            if layers:
+                then(layers)
+            else:
+                missing()
+
+        def read() -> None:
+            if self._read_ahead(self._asks(catalog, records), show, missing, keep_previous):
+                show()
+
+        if self._join_units(records, read, missing) is not None:
+            read()
 
     def _opened(self, layers: list) -> str:
         """
@@ -498,9 +559,20 @@ class OpeningPart:
         record = record_of(entry.feature, catalog.fields)
         if not record.id:
             record.id = entry.image_id
+        where = located_again(entry)
+
+        def show() -> None:
+            self._open_as_before(entry, record, catalog, where, files, then)
+
+        if self._read_ahead([Ask(catalog, record, where, files or None)], show, missing):
+            show()
+
+    def _open_as_before(self, entry: OpenedImage, record: CatalogRecord, catalog: CatalogConfig, where, files: list[str],
+                        then: Optional[Callable[[list], None]]) -> None:
+        """The end of open_again: the image's files of last time opened."""
         problems: list[str] = []
         try:
-            layers = open_located(record, catalog, located_again(entry), files or None, problems)
+            layers = open_located(record, catalog, where, files or None, problems)
         except PathError as error:
             self.status.setText(str(error))
             self.iface.messageBar().pushWarning(TITLE, plain_tip(str(error)))
@@ -560,6 +632,10 @@ class OpeningPart:
                 self.status.setText(self.tr("画像カタログに該当する画像なし（{n} 件の画像 ID）").format(n=len(ids)))
                 return
             self.status.setText("")
+            if self._read_ahead([a for c, rs in groups for a in self._asks(c, rs)], lambda: show(groups, left)):
+                show(groups, left)
+
+        def show(groups: list, left: list[str]) -> None:
             layers = self.open_records_of(groups)
             text = self.status.text() or (self.tr("画像 ID で {n} 件を表示").format(n=len(ids) - len(left)) if layers else "")
             if left:
@@ -607,25 +683,27 @@ class OpeningPart:
                 return
             catalog, record, scenes = result
             self._keep_scene_records(scenes)
-            self._keeping = keep_previous
-            try:
-                entry = self.record_without_files([record]) if not catalog.image_files else None
-                layers = self.open_catalog_records(catalog, [record]) if catalog.image_files else []
-            finally:
-                self._keeping = False
             if not catalog.image_files:
+                self._keeping = keep_previous
+                try:
+                    entry = self.record_without_files([record])
+                finally:
+                    self._keeping = False
                 if entry is None:
-                    if missing is not None:
-                        missing()
+                    gone()
                 elif then is not None:
                     then([])
                 return
-            if layers:
-                note = getattr(self, "orient_note", "")
-                self.status.setText(self.tr("{id} を表示（{n} ファイル）").format(id=image_id, n=len(layers)) + ("\n" + note if note else ""))
-                if then is not None:
-                    then(layers)
-            elif missing is not None:
+            self.open_then(catalog, [record], shown, gone, keep_previous)
+
+        def shown(layers: list) -> None:
+            note = getattr(self, "orient_note", "")
+            self.status.setText(self.tr("{id} を表示（{n} ファイル）").format(id=image_id, n=len(layers)) + ("\n" + note if note else ""))
+            if then is not None:
+                then(layers)
+
+        def gone() -> None:
+            if missing is not None:
                 missing()  # (its files not found, or their choice cancelled: why is in the status)
 
         def failed(message: str) -> None:

@@ -29,7 +29,7 @@ from ..core.raster_speed import (
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, RasterSpeedOptions, Change,
     as_bool, as_int, cache_for, qgis_changes, shown, threads_for,
 )
-from . import coarser_level, fast_draw, lagrange, smooth_read, surround, warp_draw
+from . import coarser_level, fast_draw, image_draw, lagrange, smooth_read, surround, warp_draw
 from . import qsettings
 
 THREADS = "GDAL_NUM_THREADS"
@@ -325,6 +325,21 @@ def rows(options: Optional[RasterSpeedOptions] = None) -> list[Row]:
     else:
         now, state = "画素を 1 つ選ぶ", "使わない"
     out.append(Row("縮小・拡大した画像の描画", now, state))
+    # 回した地図・大きな画像 (qgis_io/image_draw.py): the images opened from the catalog.
+    if image_draw.turns():
+        now, state = "なめらかに回す", "MIKAGE が使用（設定ファイルの rasterSpeed.smoothTurn）"
+    elif options.enabled and not options.smooth_turn and not personal_off():
+        now, state = "画素を 1 つ選ぶ", "使わない（設定ファイルの rasterSpeed.smoothTurn が false）"
+    else:
+        now, state = "画素を 1 つ選ぶ", "使わない"
+    out.append(Row("回した地図の画像の描画", now, state))
+    if image_draw.PARTS_FIRST:
+        now, state = "粗い絵から順に出す", "MIKAGE が使用（設定ファイルの rasterSpeed.partsFirst）"
+    elif options.enabled and not options.parts_first and not personal_off():
+        now, state = "読み終えてから出す", "使わない（設定ファイルの rasterSpeed.partsFirst が false）"
+    else:
+        now, state = "読み終えてから出す", "使わない"
+    out.append(Row("ピラミッドのない大きな画像の描画", now, state))
     # 縮小時のピラミッド (qgis_io/coarser_level.py): drawn by MIKAGE's renderers, off with the rest.
     if coarser_level.on():
         now, state = f"画面の {coarser_level.LIMIT:g} 倍まで粗い段", "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）"
@@ -362,7 +377,8 @@ def summary() -> str:
     changed = qgis_changed()
     parts.append(f"QGIS の設定の変更 {len(changed)} 件")
     fast = (("、MIKAGE の速い描画" if fast_draw.on() else "、QGIS の色付け") + "、" + lagrange.shown()
-            + ("、縮小・拡大をなめらかに" if smooth_read.on() else "") + "、" + coarser_level.shown()
+            + ("、縮小・拡大をなめらかに" if smooth_read.on() else "") + ("、回転をなめらかに" if image_draw.turns() else "")
+            + ("、大きな画像は粗い絵から" if image_draw.PARTS_FIRST else "") + "、" + coarser_level.shown()
             + ("、座標系の違う画像は GDAL で置き直し" if warp_draw.ON else "、座標系の違う画像は QGIS の再投影")
             + ("、周囲の先描き" if surround.on() else ""))
     if personal_off():

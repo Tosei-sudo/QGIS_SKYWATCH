@@ -49,6 +49,7 @@ from ..qgis_io.catalog_io import (
 from ..qgis_io.geometry import fit_map
 from ..qgis_io.image_joins_io import head_of, joined_image, keeper_of, missing_scenes, units_of
 from ..qgis_io.network import on_main_thread
+from ..qgis_io.open_ahead import Ahead, Ask, far_ones
 from ..qgis_io.overviews_io import queue as overview_queue
 from ..qgis_io.prefs import images as image_prefs
 from ..qgis_io.thumbnails import cache_path, cached, fetch, prune
@@ -455,11 +456,34 @@ class FeedWeb:
         located, files = extra.get("located"), extra.get("files")
         close_previous = bool(extra.get("closePrevious"))
         if located is not None:
-            return self.main.call(lambda: self._together(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous)),
+            used = self._read_ahead([Ask(catalog, record, located, files)])
+            return self.main.call(used(lambda: self._together(lambda: self._shown(self.open_files(catalog, record, located, files), close_previous))),
                                   late={"message": "MIKAGE で開いているところ"})
         scenes = self._scenes([(catalog, record)])
-        return self.main.call(lambda: self._together(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous)),
+        used = self._read_ahead([Ask(catalog, r) for _c, _join, rs in self._units([(catalog, record)], scenes) for r in rs])
+        return self.main.call(used(lambda: self._together(lambda: self._shown(self.open_images([(catalog, record)], scenes), close_previous))),
                               late={"message": "MIKAGE で開いているところ（フォルダの選択などは QGIS で）"})
+
+    def _read_ahead(self, asks: list) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
+        """
+        Images over the network found and opened here, in the thread of the page's server (qgis_io/open_ahead.py), not on
+        the main one; what makes the main thread's work use them.
+        """
+        config = self.context.config
+        asks = [] if on_main_thread() else far_ones(asks, config.path_mappings)
+        if not asks:
+            return lambda work: work
+        ahead = Ahead()
+        ahead.read(asks, config.path_mappings, self.context.known_names())
+
+        def used(work: Callable[[], Any]) -> Callable[[], Any]:
+            def run() -> Any:
+                with ahead.used():
+                    return work()
+
+            return run
+
+        return used
 
     def _scenes(self, pairs: list) -> dict:
         """The scenes of joined images (結合画像) the records belong to, read here when the keeper does not know them yet."""
@@ -492,11 +516,7 @@ class FeedWeb:
         """The images opened as raster layers (a scene of a joined image: the joined image), those without files listed in 観測記録."""
         layers: list = []
         problems: list[str] = []
-        keeper = keeper_of(self.context)
-        by_catalog: dict[int, tuple] = {}
-        for c, r in pairs:
-            by_catalog.setdefault(id(c), (c, []))[1].append(r)
-        units = [(c, join, rs) for c, rs_of in by_catalog.values() for join, rs in units_of(keeper, rs_of, scenes) if rs]
+        units = self._units(pairs, scenes)
         without = [(c, join, rs) for c, join, rs in units if not c.image_files]
         for c, join, rs in units:
             if c.image_files and self._open_unit(join, rs, c, layers, problems) is Cancelled:
@@ -505,6 +525,14 @@ class FeedWeb:
             self._list_without(without, problems)
         self._problems(problems)
         return layers
+
+    def _units(self, pairs: list, scenes: dict) -> list:
+        """(catalog, joined image or None, its records) for the records of catalogs, each joined image once."""
+        keeper = keeper_of(self.context)
+        by_catalog: dict[int, tuple] = {}
+        for c, r in pairs:
+            by_catalog.setdefault(id(c), (c, []))[1].append(r)
+        return [(c, join, rs) for c, rs_of in by_catalog.values() for join, rs in units_of(keeper, rs_of, scenes) if rs]
 
     def _open_unit(self, join, rs, catalog, layers: list, problems: list):
         record = rs[0] if join is None else head_of(join, rs)

@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.raster_speed import MANUAL, RasterSpeedOptions
-from ..qgis_io import coarser_level, fast_draw, lagrange, raster_speed, smooth_read, surround
+from ..qgis_io import coarser_level, fast_draw, image_draw, lagrange, raster_speed, smooth_read, surround
 from .fit import VerticalScroll, fit_text
 from .wheel_guard import guard_wheel
 
@@ -69,8 +69,8 @@ class RasterSpeedDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.use = QCheckBox(tr("高速描画の設定を使用"))
-        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小・拡大した画像はこれまでの描き方に、"
-                               "座標系の違う画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使わない"))
+        self.use.setToolTip(tr("外すと、GDAL の 2 つと MIKAGE が変えた QGIS のオプションを元に戻し、縮小・拡大・回転した画像と大きな画像は"
+                               "これまでの描き方に、座標系の違う画像は QGIS の再投影に戻す。周囲の先描きもしない。次の起動からも使わない"))
         layout.addWidget(self.use)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels([tr("項目"), tr("今の値"), tr("状態")])
@@ -99,13 +99,15 @@ class RasterSpeedDialog(QDialog):
         self.fast.setVisible(fast is not None)
         self.fast_note.setVisible(fast is not None)
         # 縮小・拡大をなめらかに (qgis_io/smooth_read.py): a map pixel is made of every image pixel it covers.
-        self.smooth = QCheckBox(tr("縮小・拡大した画像をなめらかに描画"))
+        self.smooth = QCheckBox(tr("縮小・拡大・回転した画像をなめらかに描画"))
         self.smooth.setToolTip(tr(
-            "縮小して見るとき、画面の 1 画素を、そこに入る画像の画素すべてから計算する。外すと、画素を 1 つ選んで描く（これまでの描き方）"))
+            "縮小して見るとき、画面の 1 画素を、そこに入る画像の画素すべてから計算する。地図を回して見るとき（「向き」）も、画素を混ぜて回す。"
+            "外すと、画素を 1 つ選んで描く（これまでの描き方）"))
         self.smooth_note = QLabel(tr(
             "縮小したときの線の途切れ・ギザギザ・ざらつきがなくなる。等倍と、ピラミッドの段と同じ倍率（1/2・1/4…）は"
             "同じ見た目のまま速くなる。no data や画像の外の画素は混ぜない。上の「画像の色付けを MIKAGE で高速描画」で描く画像と、"
-            "「画像補正」の画像が対象（クラス分けの色、疑似カラーなどはこれまでどおり）。標準でオン。このプロファイルだけの設定"))
+            "「画像補正」の画像が対象（クラス分けの色、疑似カラーなどはこれまでどおり）。地図を回したときになめらかになるのは、"
+            "画像カタログ・新着画像などから開いた画像。標準でオン。このプロファイルだけの設定"))
         self.smooth_note.setWordWrap(True)
         layout.addWidget(self.smooth)
         layout.addWidget(self.smooth_note)
@@ -173,9 +175,9 @@ class RasterSpeedDialog(QDialog):
         self.fast.blockSignals(False)
         self.fast_note.setText(self._fast_text())
         self.smooth.blockSignals(True)
-        self.smooth.setChecked(smooth_read.on())
+        self.smooth.setChecked(smooth_read.on() or image_draw.turns())
         self.smooth.blockSignals(False)
-        self.smooth.setEnabled(smooth_read.ON)  # (off with the speed settings, or in the settings file)
+        self.smooth.setEnabled(smooth_read.ON or image_draw.SMOOTH_TURN)  # (off with the speed settings, or in the settings file)
         self.surround.blockSignals(True)
         self.surround.setChecked(surround.on())
         self.surround.blockSignals(False)
@@ -255,7 +257,8 @@ class RasterSpeedDialog(QDialog):
             except (AttributeError, RuntimeError):
                 pass
         self.refresh()
-        self.status.setText(tr("縮小・拡大した画像をなめらかに描画") if on else tr("縮小・拡大した画像を、画素を選んで描画（これまでの描き方）"))
+        self.status.setText(tr("縮小・拡大・回転した画像をなめらかに描画") if on
+                            else tr("縮小・拡大・回転した画像を、画素を選んで描画（これまでの描き方）"))
 
     def _surround_toggled(self, on: bool) -> None:
         surround.set_personal(on)

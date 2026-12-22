@@ -973,11 +973,7 @@ class Training(Feature):
                 missing()
                 return
             catalog, record = result
-            layers = catalog_dock.open_catalog_records(catalog, [record])
-            if layers:
-                then(layers)
-            else:
-                missing()
+            catalog_dock.open_then(catalog, [record], then, missing)
 
         run_task(tr("判読の練習: 本番の画像カタログで検索"), work, done, lambda _message: missing())
 
