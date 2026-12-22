@@ -122,7 +122,10 @@ class CatalogPort(Protocol):
         """The images of these ids listed (in a task), the dock in front."""
 
     def open_catalog_records(self, catalog, records) -> list:
-        """Images of a catalog's records opened (as from the list)."""
+        """Images of a catalog's records opened (as from the list); [] while those over the network are read first."""
+
+    def open_then(self, catalog, records, then, missing, keep_previous: bool = False) -> None:
+        """open_catalog_records, then `then(layers)` or `missing()`: at once, or once the images over the network are read."""
 
     def open_records_of(self, groups: list) -> list:
         """Several catalogs' records ((catalog, records) each) opened together (「前の画像を閉じる」 closes none of them)."""

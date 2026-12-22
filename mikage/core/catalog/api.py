@@ -19,7 +19,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     )
     from .images import find_images, FolderImages, patterns_for
     from .opened import OpenedImage, OpenedImages
-    from .paths import folder_key, path_mappings_of, PathError, PathMapping, PathRewrite, resolve_path, rewrites_of
+    from .paths import folder_key, path_mappings_of, PathError, PathMapping, PathRewrite, possible_places, resolve_path, rewrites_of
     from .query import CatalogSearch, time_text
     from .saved_areas import read_areas, write_areas
     from .sensors import (
@@ -43,7 +43,7 @@ __all__ = [
     "CatalogSearch", "cell_text", "Column", "Contents",
     "contents_lines", "contents_of", "DEFAULT_HEIGHT", "DEFAULT_WIDTH", "find_images", "FolderImages", "footprint_of",
     "is_address", "list_columns", "listed_image", "MODES", "OpenedImage", "OpenedImages",
-    "path_mappings_of", "PathError", "PathMapping", "PathRewrite", "patterns_for", "place_text", "rank_similar", "read_catalog_layer", "record_of",
+    "path_mappings_of", "PathError", "PathMapping", "PathRewrite", "patterns_for", "place_text", "possible_places", "rank_similar", "read_catalog_layer", "record_of",
     "records_by_ids", "resolve_path", "rewrites_of", "saved_areas", "search_catalog", "search_query", "sensor_view_of",
     "sensors_of", "similar_search", "SimilarTolerance", "sort_records", "thumbnail_address", "time_text",
     "KINDS", "kind_word", "kinds_in", "OPTICAL", "pick_sensors", "SAR", "satellite_kind", "satellites_of_sensor", "SensorPick",

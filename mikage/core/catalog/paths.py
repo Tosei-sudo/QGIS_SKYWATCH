@@ -231,6 +231,20 @@ def rewrites_of(mappings: Sequence[PathMapping | PathRewrite], path: str) -> lis
     return found
 
 
+def possible_places(path: str, mappings: Sequence[PathMapping | PathRewrite], folder_for: Callable[[str], Optional[str]]) -> list[str]:
+    """
+    Every place `path` may lead to (the rewrites', its mapping's URL, itself, the folder chosen for its mapping),
+    without looking whether it is there: a share that does not answer is not waited for.
+    """
+    places = [target for _rewrite, target in rewrites_of(mappings, path)]
+    found = mapping_for(mappings, path)
+    if found and found[0].url is not None:
+        return [*places, url_for(found[0], found[1])]
+    places.append(native_path(path))
+    folder = folder_for(found[0].prefix) if found else None
+    return [*places, folder] if folder else places
+
+
 def find_file(root: str, rest: Sequence[str], listdir: Callable[[str], list[str]] = os.listdir) -> Optional[str]:
     """
     The file (or folder, for a record whose images are in a folder) at `rest`

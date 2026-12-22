@@ -89,8 +89,26 @@ class CogError(errors.Coded, RuntimeError):
 
 # ---- which images ---------------------------------------------------------------------------------
 
+#: Images looked at in a thread just before they are asked about (`look_at`), and how long that holds (s).
+_looked: dict[str, tuple[float, Raster]] = {}
+LOOKED_FOR = 60.0
+
+
+def look_at(path: str) -> None:
+    """An image about to be added, read here (in a thread: open_ahead.py) for the main thread to ask about."""
+    now = time.monotonic()
+    for old in [p for p, (at, _r) in list(_looked.items()) if now - at > LOOKED_FOR]:
+        _looked.pop(old, None)
+    raster = raster_of(path) if local_copy_io.current.enabled and local_copy_io.current.cog else None
+    if raster is not None:
+        _looked[path] = (now, raster)
+
+
 def raster_of(path: str) -> Optional[Raster]:
     """The image as GDAL opens it (what tells whether it is slow to draw); None when GDAL cannot open it."""
+    at, known = _looked.get(path, (0.0, None))
+    if known is not None and time.monotonic() - at < LOOKED_FOR:
+        return known
     try:
         ds = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY)
     except RuntimeError:
