@@ -279,7 +279,14 @@ def test_against_the_records_of_the_detection_layers_images(provider, tmp_path):
     text = "\n".join(feedback.notes)
     assert "不可範囲の中の検出 1 件は対象外" in text
     assert "正解にしない地物: 消失 1 件" in text and "数量 2 以上 1 件" in text and "削除済み 1 件" in text
-    assert "観測記録（テスト）" in report.read_text(encoding="utf-8")
+    assert "観測記録（テスト）" in report.read_text(encoding="utf-8") and "船舶 &gt; 支援船" in report.read_text(encoding="utf-8")
+    # 報告は大分類のみ: the report by 大分類, the judgements and the other layers as they were.
+    results, ok, context = run({"DETECTIONS": dets.id(), "SCORE_FIELD": "score", "REPORT": str(report), "TOP_CLASS": True})
+    html = report.read_text(encoding="utf-8")
+    assert ok and numbers(results) == (2, 1, 1)
+    assert "大分類ごと" in html and "<td>船舶</td>" in html and "支援船" not in html and "報告のクラス" in html
+    assert "船舶 > 支援船" in rows_of(context, results["OUTPUT"], "class")
+    assert rows_of(context, results["JUDGED_DETECTIONS"], "det_id")["1"]["class"] == "船舶 > 支援船"
     # Class agreement: the aircraft detection does not find a ship even off its classes' agreement (nothing there).
     results, ok, _ = run({"DETECTIONS": dets.id(), "SAME_CLASS": False})
     assert ok and numbers(results) == (2, 1, 1)

@@ -7,7 +7,7 @@ of all and of each class, the PR curve and AP; and the report (HTML).
 import pytest
 
 from mikage.core.ai.accuracy import (
-    ALL, average_precision, classes_agree, DUPLICATE, f1_of, FN, FP, label_of, Labelled, match, NO_CLASS, OTHER_CLASS, Overlap,
+    ALL, average_precision, by_top_class, classes_agree, DUPLICATE, f1_of, FN, FP, label_of, Labelled, match, NO_CLASS, OTHER_CLASS, Overlap,
     pr_curve, PrPoint, summary, TP,
 )
 from mikage.core.ai.accuracy_report import CHART_MOST, chart_svg, drawn_classes, print_fit, report_html, ROW_STEPS
@@ -185,3 +185,34 @@ def test_the_report_says_its_printed_sizes():
     assert f"--print-row:{fit.row}mm" in html and f"--print-chart:{fit.chart}mm" in html
     # Dark only on the screen: on paper the text stays black.
     assert "@media screen and (prefers-color-scheme: dark)" in html and "@media (prefers-color-scheme: dark)" not in html
+
+
+def test_counted_by_the_top_class_without_judging_again():
+    dets = [Labelled("船舶 > 貨物船", 0.9), Labelled("船舶 > タンカー", 0.8), Labelled("船舶", 0.7), Labelled("航空機 > 旅客機", 0.6),
+            Labelled("", 0.5)]
+    truths = [Labelled("船舶 > 貨物船"), Labelled("船舶 > 貨物船"), Labelled("船舶 > タンカー"), Labelled("航空機"), Labelled("車両 > バス")]
+    # Detection 1 is on a 貨物船 (another class of the same 大分類), the rest on their own.
+    e = match(dets, truths, [Overlap(0, 0, 0.9), Overlap(1, 1, 0.8), Overlap(2, 2, 0.7), Overlap(3, 3, 0.6)])
+    top = by_top_class(e, dets, truths)
+    assert list(top.by_class) == ["船舶", "航空機", "車両", NO_CLASS] and drawn_classes(top) == ["船舶", "航空機"]
+    ships = top.by_class["船舶"]
+    # Mistaken for another ship: still 誤検出 and 見落とし (the judgements are as they were).
+    assert (ships.truths, ships.detections, ships.tp, ships.fp, ships.fn) == (3, 3, 2, 1, 1)
+    assert ships.mean_iou == pytest.approx(0.8)
+    # All of the counts are the detailed ones', the curve and AP too.
+    assert top.detections == e.detections and top.truths == e.truths and top.total == e.total and top.curve == e.curve
+    for name in ("truths", "detections", "tp", "found"):
+        assert sum(getattr(c, name) for c in top.by_class.values()) == getattr(e.total, name)
+    assert top.mean_ap == pytest.approx(sum(top.by_class[k].ap for k in ("船舶", "航空機", "車両")) / 3)
+    # クラス整合 off: a ship found by an aircraft's detection is counted under 船舶.
+    d, t = [Labelled("航空機 > 旅客機", 0.9)], [Labelled("船舶 > 貨物船")]
+    off = by_top_class(match(d, t, [Overlap(0, 0, 0.8)], same_class=False), d, t)
+    assert list(off.by_class) == ["船舶"] and off.by_class["船舶"].tp == 1
+
+
+def test_the_report_by_the_top_class():
+    dets, truths = [Labelled("船舶 > 貨物船", 0.9)], [Labelled("船舶 > 貨物船")]
+    e = match(dets, truths, [Overlap(0, 0, 0.8)])
+    html = report_html(by_top_class(e, dets, truths), [], level="大分類")
+    assert "<h2>大分類ごと</h2>" in html and "<th>大分類</th>" in html and "<td>船舶</td>" in html and "貨物船" not in html
+    assert "<h2>クラスごと</h2>" in report_html(e, []) and "<td>船舶 &gt; 貨物船</td>" in report_html(e, [])

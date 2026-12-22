@@ -11,7 +11,7 @@ from ..door import lazy
 
 if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its module when first taken
     from .accuracy import (
-        ALL as ACCURACY_ALL, classes_agree, CODES as JUDGEMENT_CODES, Counts, Evaluation, FN, FP, Judged, Labelled, match, number_text,
+        ALL as ACCURACY_ALL, by_top_class, classes_agree, CODES as JUDGEMENT_CODES, Counts, Evaluation, FN, FP, Judged, Labelled, match, number_text,
         Overlap, PrPoint, summary as accuracy_summary, TP,
     )
     from .accuracy_report import report_html
@@ -50,7 +50,7 @@ __getattr__, __dir__ = lazy(__name__)
 
 __all__ = [
     "ACCEPTED", "action_of", "add_classes", "add_group", "band_picture", "band_statistics", "BATCH", "bearing_text",
-    "blocks_of", "Box", "box_corners", "class_filter", "class_name", "class_of", "class_order", "convert", "ConvertError",
+    "blocks_of", "Box", "box_corners", "by_top_class", "class_filter", "class_name", "class_of", "class_order", "convert", "ConvertError",
     "count_classes", "crop_of", "Dataset", "DatasetError", "detect_tile", "Detection", "DetectionOutput", "DetectModelConfig",
     "detector_spec", "DetectorSpec", "dota_row", "footprint", "Group", "history_entry", "InputSpec", "is_empty",
     "is_point_box", "is_rejection", "Item", "kind_path", "load_dataset", "load_model", "make_group", "mask_outline",

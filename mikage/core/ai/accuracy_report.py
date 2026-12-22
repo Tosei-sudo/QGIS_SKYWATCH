@@ -227,8 +227,8 @@ def _legend(evaluation: Evaluation) -> str:
 
 
 def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], notes: Sequence[str] = (),
-                title: str = "AI 検出の精度評価") -> str:
-    """The report: `conditions` (name, value) as given, `notes` the log's lines worth keeping."""
+                title: str = "AI 検出の精度評価", level: str = "クラス") -> str:
+    """The report: `conditions` (name, value) as given, `notes` the log's lines worth keeping, `level` what a row of the table is."""
     t = evaluation.total
     light = "".join(f"--series-{n + 1}:{a};" for n, (a, _b) in enumerate(SERIES))
     dark = "".join(f"--series-{n + 1}:{b};" for n, (_a, b) in enumerate(SERIES))
@@ -246,8 +246,8 @@ def report_html(evaluation: Evaluation, conditions: Sequence[tuple[str, str]], n
                + (f"・平均 IoU {number_text(t.mean_iou)}" if t.mean_iou is not None else "")
                + (f"・mAP {number_text(evaluation.mean_ap)}" if evaluation.mean_ap is not None else "") + "</p>")
     out.append("<h2>条件</h2><dl>" + "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in conditions) + "</dl>")
-    out.append("<h2>クラスごと</h2>")
-    head = ["クラス", "正解", "検出", TP, FP, FN, "適合率", "再現率", "F1", "平均 IoU", "AP"]
+    out.append(f"<h2>{escape(level)}ごと</h2>")
+    head = [escape(level), "正解", "検出", TP, FP, FN, "適合率", "再現率", "F1", "平均 IoU", "AP"]
     out.append("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead><tbody>")
     out.append(_row(ALL, t, "all"))
     out += [_row(label, c) for label, c in evaluation.by_class.items()]
