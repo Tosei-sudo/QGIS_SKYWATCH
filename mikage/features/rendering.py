@@ -1,6 +1,6 @@
 """
 地図の描画: 地図の描画を速くする設定 (`rasterSpeed`: GDAL's options, QGIS's once), MIKAGE の速い描画, 拡大時の補間,
-縮小・拡大をなめらかに, 縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
+縮小・拡大・回転をなめらかに, 大きな画像を粗い表示から, 縮小時のピラミッド, 座標系の違う画像の置き直し, 周囲の先描き,
 the overviews of the images added (`overviews`), large images on network folders read from a copy on this PC
 (`localCopy`), images slow to draw made into a COG in the background and read there (`localCopy.cog`) and complex
 SAR images shown as amplitude (`complexImages`).
@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 from ..core.enhance.api import image_rule_for
 from ..core.raster_speed import shown as shown_option
 from ..qgis_io import (
-    coarser_level, cog_io, complex_sar, fast_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, smooth_read,
+    coarser_level, cog_io, complex_sar, fast_draw, image_draw, lagrange, local_copy_io, overviews_io, placement_io, raster_speed, smooth_read,
     surround, warp_draw,
 )
 from ..qgis_io.preload import LOG_TAG
@@ -59,6 +59,7 @@ class Rendering(Feature):
         warp_draw.set_on(raster_speed.in_use().warp())
         surround.set_on(raster_speed.in_use().around())
         smooth_read.set_on(raster_speed.in_use().smoothly())
+        image_draw.set_on(raster_speed.in_use().turned(), raster_speed.in_use().in_parts())
         self.smooth_read = smooth_read.SmoothRead()
         self.smooth_read.start()
         self.fast_draw = fast_draw.FastDraw()
@@ -106,8 +107,8 @@ class Rendering(Feature):
 
     def follow_speed(self, options=None) -> bool:
         """
-        縮小・拡大をなめらかに, 縮小時のピラミッド, 座標系の違う画像の置き直し and 周囲の先描き as the speed settings in use
-        say (the settings file's, the person's 「高速描画の設定を使用」); whether the layers are to be drawn again (any of
+        縮小・拡大・回転をなめらかに, 大きな画像を粗い表示から, 縮小時のピラミッド, 座標系の違う画像の置き直し and 周囲の先描き as
+        the speed settings in use say (the settings file's, the person's 「高速描画の設定を使用」); whether the layers are to be drawn again (any of
         them but the last).
         """
         use = raster_speed.in_use(options)
@@ -115,6 +116,8 @@ class Rendering(Feature):
         changed = smooth or coarser
         if changed and self.fast_draw is not None:
             self.fast_draw.refresh()  # (MIKAGE's renderers on the layers, or QGIS's back)
+        if image_draw.set_on(use.turned(), use.in_parts()):
+            changed = True
         if warp_draw.set_on(use.warp()):
             changed = True
             if self.warp_draw is not None:
@@ -285,6 +288,9 @@ class Rendering(Feature):
             self.smooth_read.stop()
             self.smooth_read.deleteLater()
             self.smooth_read = None
+        # (The catalog's image layers left are drawn by QGIS from here on.)
+        image_draw.set_on(False, False)
+        image_draw.stop()
         disconnect(QgsProject.instance().layersAdded, self._overview_layers_added)
         disconnect(QgsProject.instance().writeProject, self._project_written)
         disconnect(QgsProject.instance().writeMapLayer, self._layer_written)

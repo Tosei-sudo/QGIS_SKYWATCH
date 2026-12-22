@@ -56,7 +56,7 @@ from typing import Optional
 import numpy as np
 from osgeo import gdal
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, QThread, QTimer
+from qgis.PyQt.QtCore import QObject, QTimer
 from qgis.core import (
     Qgis, QgsCoordinateTransform, QgsCoordinateTransformContext, QgsCsException, QgsDataProvider, QgsProject,
     QgsProviderRegistry, QgsRasterDataProvider, QgsRasterLayer, QgsRasterProjector, QgsRasterRenderer,
@@ -64,6 +64,7 @@ from qgis.core import (
 )
 
 from . import fast_draw, lagrange, smooth_read, strips
+from .raster_reader import everyones
 
 #: Whether images in another CRS are drawn warped by GDAL (`rasterSpeed.gdalWarp`, off with the speed settings).
 ON = True
@@ -275,8 +276,7 @@ def _take(path: str, like: QgsRasterDataProvider, whose=None) -> QgsRasterDataPr
         reader = QgsProviderRegistry.instance().createProvider("gdal", path, QgsDataProvider.ProviderOptions())
         if reader is None or not reader.isValid():
             raise fast_draw.Unsupported()
-    else:
-        reader.moveToThread(QThread.currentThread())
+        everyones(reader)
     set_like(reader, like)
     return reader
 
@@ -295,7 +295,6 @@ def set_like(reader: QgsRasterDataProvider, like: QgsRasterDataProvider) -> None
 
 
 def _give(path: str, reader: QgsRasterDataProvider, whose=None) -> None:
-    reader.moveToThread(None)
     with _lock:
         if any(w and w.path == path for w in _warps.values()):
             _free.setdefault(path, []).append((reader, time.monotonic(), whose))

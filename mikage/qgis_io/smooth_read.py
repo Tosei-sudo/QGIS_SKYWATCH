@@ -494,7 +494,8 @@ def _resample(planes: list, valid: Optional[np.ndarray], x: math.Axis, y: math.A
 class SmoothRead(QObject):
     """
     Lets go of the images' files opened here: once no layer reads them, when a layer is read again (another pyramid
-    beside its image), before one is replaced (`let_go`), and unused for a while.
+    beside its image), before one is replaced (`let_go`), and unused for a while. Those an ImageLayer keeps for its
+    drawings (image_layer.py) with them.
     """
 
     def __init__(self, parent=None, project: Optional[QgsProject] = None):
@@ -527,6 +528,7 @@ class SmoothRead(QObject):
             if not sip.isdeleted(layer):
                 _disconnect(layer.dataSourceChanged, slot)
                 self._leave(layer_id, layer.dataProvider())
+                _close(layer)
         self._watched.clear()
         self._reads.clear()
         forget()
@@ -537,6 +539,7 @@ class SmoothRead(QObject):
             path = self._reads.get(layer_id, ("", None))[0]
             if path:
                 forget(path)
+            _close(self._watched.get(layer_id, (None,))[0])
 
     def _added(self, layers) -> None:
         for layer in layers:
@@ -553,6 +556,7 @@ class SmoothRead(QObject):
 
     def _follow(self, layer) -> None:
         """What the layer reads now: the file it read before let go of unless another layer reads it."""
+        _close(layer)
         provider = layer.dataProvider()
         before = self._leave(layer.id(), provider)
         key = key_of(provider) if provider is not None else None
@@ -574,7 +578,7 @@ class SmoothRead(QObject):
 
     def _removed(self, layer_ids) -> None:
         for layer_id in layer_ids:
-            self._watched.pop(layer_id, None)
+            _close(self._watched.pop(layer_id, (None,))[0])
             path = self._leave(layer_id, None)
             if path:
                 self._forget_unless_read(path)
@@ -582,6 +586,13 @@ class SmoothRead(QObject):
     def _forget_unless_read(self, path: str) -> None:
         if all(_same(read[0]) != _same(path) for read in self._reads.values()):
             forget(path)
+
+
+def _close(layer) -> None:
+    """The files an ImageLayer keeps open for its drawings closed (nothing for QGIS's own layer)."""
+    let_go = getattr(layer, "let_go", None)
+    if let_go is not None and not sip.isdeleted(layer):
+        let_go()
 
 
 def _disconnect(signal, slot) -> None:

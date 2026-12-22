@@ -24,7 +24,6 @@ from qgis.core import (
     Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext, QgsPointXY, QgsProject,
     QgsRasterLayer, QgsRectangle, QgsUnitTypes,
 )
-from qgis.PyQt.QtCore import QCoreApplication
 
 from .obs_images import image_layers
 from .raster_reader import reader_later
@@ -84,8 +83,6 @@ class _LayerGaps:
         """The layer's own reader (under `lock`); None when its file cannot be opened."""
         if self._open is not None:
             self.provider, self._open = self._open(), None
-            if self.provider is not None and self.provider.thread() is not QCoreApplication.instance().thread():
-                self.provider.moveToThread(QCoreApplication.instance().thread())  # (this thread may end before it)
         return self.provider
 
     def _around(self, lon: float, lat: float, reach_m: float) -> Optional[QgsRectangle]:

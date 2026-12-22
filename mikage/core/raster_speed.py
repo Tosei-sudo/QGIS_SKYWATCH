@@ -40,8 +40,12 @@ what only a person (or the data's side) can do.
                                                // map's by GDAL (qgis_io/warp_draw.py); false: QGIS's projector
                     "surround": true,          // the images and the base map around the map drawn in advance, for
                                                // a drag (qgis_io/surround.py); false: blank until it is let go
-                    "smooth": true}            // zoomed out or slightly in, a map pixel is made of every image pixel
+                    "smooth": true,            // zoomed out or slightly in, a map pixel is made of every image pixel
                                                // it covers (qgis_io/smooth_read.py); false: one image pixel each
+                    "smoothTurn": true,        // on a turned map (「向き」) the images opened from the catalog are turned
+                                               // smoothly (qgis_io/image_draw.py); false: QGIS's nearest pixels
+                    "partsFirst": true}        // a large image without a pyramid (opened from the catalog) shown coarse
+                                               // first, then in parts read at once; false: once it is all read
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
@@ -67,6 +71,10 @@ A speed setting too; each person can turn it off alone.
 from the pyramid level that fits and made into the map's by GDAL's cubic (core/smooth_read.py), so images zoomed out are
 not jagged. A speed setting too (等倍 is drawn in half the time); each person can turn it off alone. `coarserLevel` is then
 used only for what is not read so.
+
+`smoothTurn` and `partsFirst` (tsudo, 2026-12-22, 案 B・C of the same): the drawing of MIKAGE's own image layers (those
+opened from the catalog), core/image_draw.py. Speed settings too; `smoothTurn` also follows the person's 「縮小・拡大・回転
+した画像をなめらかに描画」.
 """
 from __future__ import annotations
 
@@ -106,6 +114,10 @@ class RasterSpeedOptions:
     surround: bool = True
     #: Zoomed out or slightly in, a map pixel made of every image pixel it covers (縮小・拡大をなめらかに).
     smooth: bool = True
+    #: The catalog's images turned smoothly on a turned map (回した地図をなめらかに).
+    smooth_turn: bool = True
+    #: The catalog's large images without a pyramid coarse first, then part by part (大きな画像を粗い表示から).
+    parts_first: bool = True
 
     def coarser(self) -> float:
         """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
@@ -123,10 +135,19 @@ class RasterSpeedOptions:
         """Whether images zoomed out are made of every pixel as the plugin uses it (off with the speed settings)."""
         return self.enabled and self.smooth
 
+    def turned(self) -> bool:
+        """Whether images are turned smoothly as the plugin uses it (off with the speed settings)."""
+        return self.enabled and self.smooth_turn
+
+    def in_parts(self) -> bool:
+        """Whether large images are shown part by part as the plugin uses it (off with the speed settings)."""
+        return self.enabled and self.parts_first
+
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
                 "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level,
-                "gdalWarp": self.gdal_warp, "surround": self.surround, "smooth": self.smooth}
+                "gdalWarp": self.gdal_warp, "surround": self.surround, "smooth": self.smooth,
+                "smoothTurn": self.smooth_turn, "partsFirst": self.parts_first}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -142,7 +163,8 @@ class RasterSpeedOptions:
                                   _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM,
                                   _magnification(value.get("coarserLevel")) or COARSER_LEVEL,
                                   value.get("gdalWarp") is not False, value.get("surround") is not False,
-                                  value.get("smooth") is not False)
+                                  value.get("smooth") is not False, value.get("smoothTurn") is not False,
+                                  value.get("partsFirst") is not False)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -219,8 +241,15 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if not isinstance(smooth, bool):
         problems.append("rasterSpeed.smooth は true か false で指定")
         smooth = True
+    smooth_turn, parts_first = value.get("smoothTurn", True), value.get("partsFirst", True)
+    if not isinstance(smooth_turn, bool):
+        problems.append("rasterSpeed.smoothTurn は true か false で指定")
+        smooth_turn = True
+    if not isinstance(parts_first, bool):
+        problems.append("rasterSpeed.partsFirst は true か false で指定")
+        parts_first = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
-                              coarser, warp, surround, smooth)
+                              coarser, warp, surround, smooth, smooth_turn, parts_first)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

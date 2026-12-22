@@ -41,11 +41,11 @@ from qgis.core import (
 
 from ..core import image_draw as math_
 from ..core.surround import pixels_read
-from . import fast_draw, strips, warp_draw
+from . import fast_draw, raster_reader, smooth_read, strips, warp_draw
 from .local_copy_io import network_place
 
-#: Turned maps drawn smoothly (`rasterSpeed.smoothTurn`), large images without a pyramid in parts
-#: (`rasterSpeed.partsFirst`); both off with the speed settings.
+#: Turned maps drawn smoothly (`rasterSpeed.smoothTurn`; the person's 「縮小・拡大・回転した画像をなめらかに描画」 too), large
+#: images without a pyramid in parts (`rasterSpeed.partsFirst`); both off with the speed settings.
 SMOOTH_TURN = True
 PARTS_FIRST = True
 #: How many parts are read at once: from a disk of this PC (at most its cores), from a network folder or a URL
@@ -150,9 +150,14 @@ def _painted(context) -> bool:
     return engine is not None and engine.type() == QPaintEngine.Type.Raster
 
 
+def turns() -> bool:
+    """Whether images on a turned map are drawn smoothly."""
+    return SMOOTH_TURN and smooth_read.personal()
+
+
 def wanted(context) -> bool:
     """Whether MIKAGE may draw an image for this map: a turned one, or the canvas (large images in parts)."""
-    return (SMOOTH_TURN and bool(context.mapToPixel().mapRotation())
+    return (bool(context.mapToPixel().mapRotation()) and turns()
             or PARTS_FIRST and context.testFlag(Qgis.RenderContextFlag.RenderPartialOutput))
 
 
@@ -188,7 +193,7 @@ def plan(layer, context) -> Optional[Plan]:
     if whole is None:
         return None
     mixes = mixable(renderer)
-    turned = SMOOTH_TURN and bool(rotation) and mixes
+    turned = bool(rotation) and mixes and turns()
     w, h, ratio = to_pixel.mapWidth(), to_pixel.mapHeight(), max(1.0, context.devicePixelRatio())
     step = to_pixel.mapUnitsPerPixel() / ratio
     corners = [to_pixel.toMapCoordinates(x, y) for x, y in ((0, 0), (w, 0), (w, h), (0, h))]
@@ -297,36 +302,59 @@ def _placed(layer, context) -> Optional[QgsRectangle]:
 
 # ---- the image's file, opened several times over ------------------------------------------------------------
 
+class Opened:
+    """The layer's image opened once more: when first read, in the thread that reads it (a share takes a while)."""
+
+    def __init__(self, make, spare):
+        self._make = make
+        #: What reads it where it cannot be opened anew: a copy of the layer's provider (made in the main thread).
+        self._spare = spare
+        self.provider = None
+
+    def get(self) -> QgsRasterDataProvider:
+        if self.provider is None:
+            self.provider, self._make, self._spare = self._make() or self._spare, None, None
+        return self.provider
+
+    def follow(self, make, like) -> None:
+        """As the layer's provider is set now (main thread)."""
+        if self.provider is None:
+            self._make = make
+        else:
+            warp_draw.set_like(self.provider, like)
+
+
 class Files:
     """
-    A layer's image opened several times over (copies of its provider), one for each part read at a time, kept between
-    drawings: GDAL keeps in memory what each has read. Those of a drawing called off come back as they end.
+    A layer's image opened several times over, for the parts read at once, kept between drawings: GDAL keeps in memory
+    what each has read. Those of a drawing called off come back as they end. Each opens the file for itself (not a copy
+    of the layer's provider: QGIS keeps the files of those open after the layer is gone, see raster_reader.py).
     """
 
     def __init__(self):
         self._changed = threading.Condition()
-        #: Of which provider of the layer's they are copies (its address: a layer read from another file has a new one).
-        self._of = 0
+        #: Which provider of the layer's they are as (its address and source: a layer read from another file has a new one).
+        self._of: tuple = ()
         self._free: dict = {}
         self._names: set = set()
         self._next = 0
         #: Which has read a place of the image (core/image_draw.Part.places).
         self.read_by: dict = {}
 
-    def ready(self, provider, free: int, most: int) -> None:
+    def ready(self, layer, free: int, most: int) -> None:
         """(Main thread) `free` of them free if there are to be no more than `most`; as the layer's provider is set now."""
-        address = sip.unwrapinstance(provider)
+        provider = layer.dataProvider()
+        of = sip.unwrapinstance(provider), layer.source()
+        make = raster_reader.reader_later(layer)
         with self._changed:
-            if address != self._of:
+            if of != self._of:
                 self._forget()
-                self._of = address
+                self._of = of
             for one in self._free.values():
-                warp_draw.set_like(one, provider)
+                one.follow(make, provider)
             while len(self._free) < free and len(self._names) < most:
-                one = provider.clone()
-                one.moveToThread(None)
                 self._names.add(self._next)
-                self._free[self._next] = one
+                self._free[self._next] = Opened(make, provider.clone())
                 self._next += 1
 
     def free(self) -> list:
@@ -337,15 +365,15 @@ class Files:
         with self._changed:
             return set(self._names)
 
-    def take(self, name: int):
+    def take(self, name: int) -> Optional[Opened]:
         """One for a reading; None when another drawing took it meanwhile."""
         with self._changed:
             return self._free.pop(name, None)
 
-    def give(self, name: int, provider) -> None:
+    def give(self, name: int, opened: Opened) -> None:
         with self._changed:
             if name in self._names:
-                self._free[name] = provider
+                self._free[name] = opened
             self._changed.notify_all()
 
     def wait(self, seconds: float) -> None:
@@ -363,7 +391,7 @@ class Files:
         self._free.clear()
         self._names.clear()
         self.read_by.clear()
-        self._of = 0
+        self._of = ()
 
 
 class Chain:
@@ -434,7 +462,7 @@ class ImageDrawing(QgsMapLayerRenderer):
         self.partial = what.shown or took[0] > SLOW
         self.fill = context.testFlag(Qgis.RenderContextFlag.RenderPartialOutput) or layer.opacity() < 1
         # (One called off is waited for only where the parts are small.)
-        files.ready(layer.dataProvider(), what.readers, what.readers if what.shown else MOST_FILES)
+        files.ready(layer, what.readers, what.readers if what.shown else MOST_FILES)
         self.chains = [Chain(layer, context) for _ in range(what.readers)]
         self.stopped = QgsRasterBlockFeedback()
         # (What is read for a part follows from the whole map: smooth_read.drawing_pixels.)
@@ -549,15 +577,15 @@ class ImageDrawing(QgsMapLayerRenderer):
         for name in files.free():
             readers = files.names()
             own = [part for part in left if math_.reader_of(part, files.read_by, readers) == name]
-            provider = files.take(name) if own else None
-            if provider is None:
+            opened = files.take(name) if own else None
+            if opened is None:
                 continue
             try:
                 for part in own:
                     if stopped.isCanceled():
                         return
                     began = time.perf_counter()
-                    image = self._part_image(self.chains[-1], name, provider, part)
+                    image = self._part_image(self.chains[-1], name, opened.get(), part)
                     if stopped.isCanceled():
                         return
                     take(part, image)
@@ -571,7 +599,7 @@ class ImageDrawing(QgsMapLayerRenderer):
                         fresh = []
                         shown = time.monotonic()
             finally:
-                files.give(name, provider)
+                files.give(name, opened)
         if left:
             show(fresh)
 
@@ -616,11 +644,11 @@ class ImageDrawing(QgsMapLayerRenderer):
         fresh: list = []
         shown = time.monotonic()
 
-        def one(chain: Chain, name: int, provider, part) -> Optional[QImage]:
+        def one(chain: Chain, name: int, opened: Opened, part) -> Optional[QImage]:
             try:
-                return read(chain, name, provider, part)
+                return read(chain, name, opened.get(), part)
             finally:
-                files.give(name, provider)
+                files.give(name, opened)
 
         try:
             while left or going:
@@ -632,14 +660,14 @@ class ImageDrawing(QgsMapLayerRenderer):
                     part = math_.next_part(left, name, files.read_by, files.names())
                     if part is None:
                         continue
-                    provider = files.take(name)
-                    if provider is None:
+                    opened = files.take(name)
+                    if opened is None:
                         left.insert(0, part)
                         continue
                     chain = self.chains.pop()
                     for place in part.places:
                         files.read_by[place] = name
-                    going[pool.submit(one, chain, name, provider, part)] = (chain, part)
+                    going[pool.submit(one, chain, name, opened, part)] = (chain, part)
                 if not going:
                     files.wait(SHOW)
                     continue
@@ -667,13 +695,13 @@ class ImageDrawing(QgsMapLayerRenderer):
         files, stopped = self.files, self.stopped
         while not stopped.isCanceled():
             for name in files.free():
-                provider = files.take(name)
-                if provider is None:
+                opened = files.take(name)
+                if opened is None:
                     continue
                 try:
-                    image = read(self.chains[-1], name, provider, part)
+                    image = read(self.chains[-1], name, opened.get(), part)
                 finally:
-                    files.give(name, provider)
+                    files.give(name, opened)
                 if stopped.isCanceled():
                     return False
                 take(part, image)

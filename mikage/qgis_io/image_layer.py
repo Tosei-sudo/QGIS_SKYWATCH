@@ -33,5 +33,5 @@ class ImageLayer(QgsRasterLayer):
         return image_draw.drawing(self, context, self._files, self._took) or super().createMapRenderer(context)
 
     def let_go(self) -> None:
-        """Its file closed but for QGIS's own (a pyramid beside it is about to be replaced; the plugin goes)."""
+        """Its file closed but for QGIS's own (smooth_read.SmoothRead: read from another file, its pyramid replaced, closed)."""
         self._files.forget()

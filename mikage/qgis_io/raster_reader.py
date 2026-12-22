@@ -23,7 +23,20 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
+from qgis.PyQt.QtCore import QCoreApplication
 from qgis.core import QgsDataProvider, QgsProject, QgsProviderRegistry, QgsRasterDataProvider, QgsRasterLayer
+
+
+def everyones(provider: QgsRasterDataProvider) -> QgsRasterDataProvider:
+    """
+    A provider made in a thread, to be read in others and let go of in any: it belongs to the main thread from here on.
+    (PyQt deletes a QObject at once only in its own thread, else asks that thread to: one of a thread that has ended, or
+    of none, was never deleted and kept the image's file open, 2026-12-22.)
+    """
+    main = QCoreApplication.instance().thread()
+    if provider.thread() is not main:
+        provider.moveToThread(main)
+    return provider
 
 
 def reader(layer: QgsRasterLayer) -> QgsRasterDataProvider:
@@ -68,6 +81,6 @@ def _made(layer: QgsRasterLayer) -> Callable[[], Optional[QgsRasterDataProvider]
             fresh.setZoomedInResamplingMethod(zoomed_in)
             fresh.setZoomedOutResamplingMethod(zoomed_out)
             fresh.setMaxOversampling(oversampling)
-        return fresh
+        return everyones(fresh)
 
     return make
