@@ -191,6 +191,37 @@ def read_grid(path: str) -> CloudGrid:
         ds = None
 
 
+def cover_bytes(values, nodata: Optional[float], scale: float = 1.0, offset: float = 0.0) -> bytes:
+    """A band's values (a numpy array) as one byte each: the cover 0–100 (%), 255 for no data and values outside it."""
+    import numpy as np
+
+    v = np.asarray(values, dtype=np.float32)
+    none = np.zeros(v.shape, dtype=bool) if nodata is None or math.isnan(nodata) else v == np.float32(nodata)
+    with np.errstate(invalid="ignore"):
+        v = v * scale + offset
+        none |= ~((v >= -0.5) & (v <= 100.5))
+    return np.where(none, 255, np.clip(np.rint(np.where(none, 0, v)), 0, 100)).astype(np.uint8).tobytes()
+
+
+def read_band(path: str, band: int) -> bytes:
+    """One band (from 1) of a forecast file at its own resolution: a byte per pixel, the top row first (`cover_bytes`)."""
+    import numpy as np
+    from osgeo import gdal
+
+    ds = _open(path)
+    try:
+        b = ds.GetRasterBand(band)
+        try:
+            raw = b.ReadRaster(0, 0, ds.RasterXSize, ds.RasterYSize, buf_type=gdal.GDT_Float32) if b is not None else None
+        except RuntimeError:  # GDAL raising (gdal.UseExceptions)
+            raw = None
+        if raw is None:
+            raise errors.Failed(f"雲量予報のファイルの読み込みに失敗: {os.path.basename(path)}", code="E404")
+        return cover_bytes(np.frombuffer(raw, dtype=np.float32), b.GetNoDataValue(), b.GetScale() or 1.0, b.GetOffset() or 0.0)
+    finally:
+        b = ds = None
+
+
 def read_file_clouds(path: str, places: Sequence[Sequence[float]],
                      cancelled: Optional[Callable[[], bool]] = None) -> CloudForecasts:
     """The forecasts for places (longitude, latitude), by grid cell, from one forecast file (GDAL)."""
