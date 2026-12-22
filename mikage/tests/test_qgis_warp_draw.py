@@ -316,7 +316,7 @@ def test_the_warped_readers_are_kept_and_let_go(tmp_path):
     # Zoomed in past the warp's pixels: one on the map's for each scale, the last few kept.
     for n in range(warp_draw.FINER_KEPT + 2):
         draw(layer, UTM, size=(400 + 100 * n, 300 + 75 * n))
-    finer = [w for k, w in warp_draw._warps.items() if k[3] and k[1] == "EPSG:32654"]
+    finer = [w for k, w in warp_draw._warps.items() if isinstance(k[3], tuple) and k[1] == "EPSG:32654"]
     assert len(finer) == warp_draw.FINER_KEPT and all(w.pixel[0] < made.pixel[0] for w in finer)
     warp_draw.forget(layer.source())
     assert warp_draw._warps == {} and gdal.VSIStatL(made.path) is None and warp_draw._finer == []
@@ -376,7 +376,7 @@ def test_zoomed_in_the_image_is_interpolated_as_chosen(tmp_path, monkeypatch, ch
     # An image pixel about 6 map pixels (from lagrange.THRESHOLD on): GDAL's interpolation at each map pixel, where
     # the image lies (QGIS's: MIKAGE's Lagrange on the image's grid, then looked up).
     qgis, mikage = both(layer, UTM, size=(1200, 900))
-    assert [k[3][2] for k in warp_draw._warps if k[3]] == [how]
+    assert [k[3][2] for k in warp_draw._warps if isinstance(k[3], tuple)] == [how]
     (qx, qy, _), (mx, my, _) = square(qgis), square(mikage)
     assert abs(qx - mx) < 1.5 and abs(qy - my) < 1.5
     grays = lambda argb: set(np.unique(argb[(argb >> 24) == 0xFF] & 0xFF))  # noqa: E731
@@ -385,7 +385,7 @@ def test_zoomed_in_the_image_is_interpolated_as_chosen(tmp_path, monkeypatch, ch
     warp_draw.forget()
     monkeypatch.setattr(lagrange, "THRESHOLD", 50.0)
     both(layer, UTM, size=(1200, 900))
-    assert [k[3][2] for k in warp_draw._warps if k[3]] == ["near"]
+    assert [k[3][2] for k in warp_draw._warps if isinstance(k[3], tuple)] == ["near"]
     warp_draw.forget()
     monkeypatch.setattr(lagrange, "THRESHOLD", 1.5)
     from qgis.core import QgsPalettedRasterRenderer
@@ -393,7 +393,7 @@ def test_zoomed_in_the_image_is_interpolated_as_chosen(tmp_path, monkeypatch, ch
     layer.setRenderer(QgsPalettedRasterRenderer(layer.dataProvider(), 1, [
         QgsPalettedRasterRenderer.Class(v, QColor(c), str(v)) for v, c in ((200, "red"), (1000, "blue"), (BRIGHT, "white"))]))
     both(layer, UTM, size=(1200, 900))
-    assert [k[3][2] for k in warp_draw._warps if k[3]] == ["near"]
+    assert [k[3][2] for k in warp_draw._warps if isinstance(k[3], tuple)] == ["near"]
 
 
 # ---- 画像補正: DRA and the 16-bit stretch (tsudo 2026-12-22: 「DRAが効かなくなる」) ----------------------------------

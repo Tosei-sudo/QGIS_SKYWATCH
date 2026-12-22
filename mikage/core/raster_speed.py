@@ -38,8 +38,10 @@ what only a person (or the data's side) can do.
                                                // map pixel are read (core/coarser_level.py); 1: GDAL's choice
                     "gdalWarp": true,          // an image in another CRS than the map's read warped into the
                                                // map's by GDAL (qgis_io/warp_draw.py); false: QGIS's projector
-                    "surround": true}          // the images and the base map around the map drawn in advance, for
+                    "surround": true,          // the images and the base map around the map drawn in advance, for
                                                // a drag (qgis_io/surround.py); false: blank until it is let go
+                    "smooth": true}            // zoomed out or slightly in, a map pixel is made of every image pixel
+                                               // it covers (qgis_io/smooth_read.py); false: one image pixel each
 
 `zoomInFrom` (tsudo, 2026-12-15: 「閾値はコンフィグで変えられる？ デフォは1.5
 でいいかな」): an image pixel at least that many map pixels is drawn
@@ -60,6 +62,11 @@ setting too.
 `surround` (tsudo, 2026-12-22, 周囲の先描き): what is around the map drawn
 behind it after each drawing (core/surround.py), so a drag uncovers no blank.
 A speed setting too; each person can turn it off alone.
+
+`smooth` (tsudo, 2026-12-22, 案 A of 「画像の描画をさらに軽く速く見やすくする（再検証）」): the image's pixels read at once
+from the pyramid level that fits and made into the map's by GDAL's cubic (core/smooth_read.py), so images zoomed out are
+not jagged. A speed setting too (等倍 is drawn in half the time); each person can turn it off alone. `coarserLevel` is then
+used only for what is not read so.
 """
 from __future__ import annotations
 
@@ -97,6 +104,8 @@ class RasterSpeedOptions:
     gdal_warp: bool = True
     #: The images and the base map around the map drawn in advance (周囲の先描き).
     surround: bool = True
+    #: Zoomed out or slightly in, a map pixel made of every image pixel it covers (縮小・拡大をなめらかに).
+    smooth: bool = True
 
     def coarser(self) -> float:
         """The coarser levels read as the plugin uses them: 1 (GDAL's choice) while the speed settings are off."""
@@ -110,10 +119,14 @@ class RasterSpeedOptions:
         """Whether the map's surroundings are drawn in advance as the plugin uses it (off with the speed settings)."""
         return self.enabled and self.surround
 
+    def smoothly(self) -> bool:
+        """Whether images zoomed out are made of every pixel as the plugin uses it (off with the speed settings)."""
+        return self.enabled and self.smooth
+
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "gdalThreads": self.gdal_threads, "gdalCacheMB": self.gdal_cache_mb,
                 "qgisSettings": self.qgis_settings, "zoomInFrom": self.zoom_in_from, "coarserLevel": self.coarser_level,
-                "gdalWarp": self.gdal_warp, "surround": self.surround}
+                "gdalWarp": self.gdal_warp, "surround": self.surround, "smooth": self.smooth}
 
     @staticmethod
     def from_json(value: Any) -> "RasterSpeedOptions":
@@ -128,7 +141,8 @@ class RasterSpeedOptions:
                                   count(value.get("gdalCacheMB")), value.get("qgisSettings") is not False,
                                   _magnification(value.get("zoomInFrom")) or ZOOM_IN_FROM,
                                   _magnification(value.get("coarserLevel")) or COARSER_LEVEL,
-                                  value.get("gdalWarp") is not False, value.get("surround") is not False)
+                                  value.get("gdalWarp") is not False, value.get("surround") is not False,
+                                  value.get("smooth") is not False)
 
 
 def _magnification(v: Any) -> Optional[float]:
@@ -201,8 +215,12 @@ def raster_speed_of(value: Any, problems: list[str]) -> RasterSpeedOptions:
     if not isinstance(surround, bool):
         problems.append("rasterSpeed.surround は true か false で指定")
         surround = True
+    smooth = value.get("smooth", True)
+    if not isinstance(smooth, bool):
+        problems.append("rasterSpeed.smooth は true か false で指定")
+        smooth = True
     return RasterSpeedOptions(enabled, count("gdalThreads", "コア数"), count("gdalCacheMB", "MB"), qgis, zoom_in,
-                              coarser, warp, surround)
+                              coarser, warp, surround, smooth)
 
 
 def threads_for(options: RasterSpeedOptions, cores: int, gdal_version: int) -> Optional[int]:

@@ -283,6 +283,20 @@ def gdal_chooses_the_level(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def one_pixel_each(monkeypatch):
+    """縮小・拡大をなめらかに is not used in every plugin test (the pixels of images drawn zoomed out as QGIS chooses them;
+    tests/test_qgis_smooth_read.py uses it); the files it opened are let go of after each test."""
+    try:
+        from mikage.qgis_io import smooth_read
+    except ImportError:  # no QGIS (a generator fixture must still yield)
+        yield
+        return
+    monkeypatch.setattr(smooth_read, "ON", False)
+    yield
+    smooth_read.forget()
+
+
+@pytest.fixture(autouse=True)
 def qgis_reprojects(monkeypatch):
     """座標系の違う画像 are drawn by QGIS's projector in every test but tests/test_qgis_warp_draw.py (GDAL's warp places
     the pixels as QGIS does, but not to the last pixel's edge); its warped images are let go of after each test."""

@@ -65,7 +65,7 @@ from ..core.enhance.api import (
     valid_mask,
 )
 from ..core.enhance.api import count_pixels, resolve_ops
-from . import coarser_level, lagrange, raster_block, strips
+from . import coarser_level, lagrange, raster_block, smooth_read, strips
 from .raster_reader import reader
 
 RENDERER_TYPE = "satobsEnhance"
@@ -465,7 +465,8 @@ class EnhanceRenderer(QgsRasterRenderer):
             return out
         try:
             zoom = self.zoom(extent, width, height)
-            shrink = self.shrink(extent, width, height) if zoom is None else None
+            read = self.smooth(extent, width, height, feedback) if zoom is None else None
+            shrink = self.shrink(extent, width, height) if zoom is None and read is None else None
             if zoom is not None:
                 # 拡大時の補間: the image's own pixels corrected, then interpolated onto the map's (qgis_io/lagrange.py).
                 argb = self.argb(zoom.extent, zoom.width, zoom.height, feedback)
@@ -475,7 +476,7 @@ class EnhanceRenderer(QgsRasterRenderer):
                 argb = self.argb(extent, shrink.width, shrink.height, feedback)
                 argb = shrink.enlarge(argb) if argb is not None else None
             else:
-                argb = self.argb(extent, width, height, feedback)
+                argb = self.argb(extent, width, height, feedback, read)
         except Exception:  # noqa: BLE001 (a drawing error must not take QGIS down; the area stays empty)
             import traceback
 
@@ -529,7 +530,32 @@ class EnhanceRenderer(QgsRasterRenderer):
             return None
         return coarser_level.shrunk(self, extent, width, height)
 
+    def smooth(self, extent: QgsRectangle, width: int, height: int, feedback=None) -> Optional[tuple]:
+        """
+        The picture bands and the mask of pixels that count as `read_bands` gives them (with the sharpen's margin), each
+        map pixel made of every image pixel it covers (縮小・拡大をなめらかに, qgis_io/smooth_read.py); None to read them as
+        before: colour classes (never mixed), クイックパンシャープン (the pan's detail), an image it does not read.
+        """
+        if self.settings.classes or self.state.pan is not None:
+            return None
+        bands, provider = self.settings.bands, self.input()
+        alpha = alpha_band(provider)
+        area, w, h = self._with_margin(extent, width, height)
+        made = smooth_read.read(provider, bands, area, w, h, feedback, 0 if alpha in bands else alpha, self.settings.no_data)
+        if made is None:
+            return None
+        return [made.bands[b] for b in bands], np.ones((h, w), dtype=bool) if made.hidden is None else ~made.hidden
+
     # ---- the picture ----
+
+    def _with_margin(self, extent: QgsRectangle, width: int, height: int) -> tuple:
+        """What is read to draw `extent`: with the correction's `margin` pixels more each side (extent, width, height)."""
+        m = 0 if self.settings.classes else self.settings.correction.margin
+        if not m:
+            return extent, width, height
+        px, py = extent.width() / width, extent.height() / height
+        return (QgsRectangle(extent.xMinimum() - m * px, extent.yMinimum() - m * py, extent.xMaximum() + m * px,
+                             extent.yMaximum() + m * py), width + 2 * m, height + 2 * m)
 
     def eight_bit(self) -> bool:
         if self._eight_bit is None:
@@ -537,24 +563,22 @@ class EnhanceRenderer(QgsRasterRenderer):
             self._eight_bit = all(p.dataType(b) in EIGHT_BIT for b in self.settings.bands)
         return self._eight_bit
 
-    def _drawing(self, extent: QgsRectangle, width: int, height: int, feedback=None) -> Optional[tuple]:
+    def _drawing(self, extent: QgsRectangle, width: int, height: int, feedback=None,
+                 read: Optional[tuple] = None) -> Optional[tuple]:
         """
         What drawing `extent` takes: the picture bands read (with the sharpen's
-        `m` pixels more each side), the mask of pixels that count, the raw
-        black and white, and the steps with DRA resolved; None when called off.
+        `m` pixels more each side; `read`: already), the mask of pixels that count,
+        the raw black and white, and the steps with DRA resolved; None when called off.
         """
         s = self.settings
         correction = Pipeline() if s.classes else s.correction
         m = correction.margin
-        read_extent, rw, rh = extent, width, height
-        if m:
-            px = extent.width() / width
-            py = extent.height() / height
-            read_extent = QgsRectangle(extent.xMinimum() - m * px, extent.yMinimum() - m * py,
-                                       extent.xMaximum() + m * px, extent.yMaximum() + m * py)
-            rw, rh = width + 2 * m, height + 2 * m
+        read_extent, rw, rh = self._with_margin(extent, width, height)
         link = self.state.pan
-        read = link.sharpened(s.bands, read_extent, rw, rh, s.no_data, feedback) if link is not None else None
+        if link is not None:
+            read = link.sharpened(s.bands, read_extent, rw, rh, s.no_data, feedback)
+        elif read is None:
+            read = self.smooth(extent, width, height, feedback)
         bands, valid = read if read is not None else read_bands(self.input(), s.bands, read_extent, rw, rh, s.no_data, feedback)
         if canceled(feedback):
             return None
@@ -608,15 +632,17 @@ class EnhanceRenderer(QgsRasterRenderer):
         self._strips(height, strip, feedback)
         return out
 
-    def argb(self, extent: QgsRectangle, width: int, height: int, feedback=None) -> Optional[np.ndarray]:
+    def argb(self, extent: QgsRectangle, width: int, height: int, feedback=None,
+             read: Optional[tuple] = None) -> Optional[np.ndarray]:
         """
         What `block` draws: the H×W premultiplied ARGB32 (numbers 0xAARRGGBB)
         of `extent` at the renderer's opacity, as `render` and then
         premultiplying give it; None when called off. A correction of
         per-channel steps alone (all but saturation and sharpen) is one table
-        lookup per band from the raw values to the colour drawn.
+        lookup per band from the raw values to the colour drawn. `read`: the
+        bands already read (`smooth`).
         """
-        drawing = self._drawing(extent, width, height, feedback)
+        drawing = self._drawing(extent, width, height, feedback, read)
         if drawing is None:
             return None
         bands, valid, black, white, ops, m = drawing
