@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import QPushButton  # noqa: E402
 from mikage.core.raster_speed import (  # noqa: E402
     DEFAULT_RASTER_SPEED, EARLY_RESAMPLING, MAX_THREADS, PARALLEL, QGIS_KEYS, RENDER_CACHE, ZOOMED_OUT, RasterSpeedOptions,
 )
-from mikage.qgis_io import coarser_level, raster_speed, settings, smooth_read, surround, warp_draw  # noqa: E402
+from mikage.qgis_io import coarser_level, image_draw, raster_speed, settings, smooth_read, surround, warp_draw  # noqa: E402
 from mikage.qgis_io.raster_speed import CACHE, MB, THREADS  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.features.rendering import Rendering  # noqa: E402
@@ -152,14 +152,20 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     wait_for(lambda: raster_speed.qgis_changed() != [], ms=5000)
     dialog = plugin.open_raster_speed()
     assert dialog.windowTitle() == "地図の描画速度" and dialog.use.isChecked() and dialog.use.isEnabled()
-    assert dialog.table.rowCount() == 10
+    assert dialog.table.rowCount() == 12
     texts = [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
     assert "MIKAGE が変更（元: オフ）" in texts
     # 縮小・拡大をなめらかに (rasterSpeed.smooth, on by default): on and off with the rest, and by itself.
     assert smooth_read.on() and "MIKAGE が使用（設定ファイルの rasterSpeed.smooth）" in texts and dialog.smooth.isChecked()
     assert "画素を選んで" in dialog.set_smooth(False) and not smooth_read.on() and smooth_read.ON
     assert "使わない" in [dialog.table.item(r, 2).text() for r in range(dialog.table.rowCount())]
-    assert dialog.set_smooth(True) == "縮小・拡大した画像をなめらかに描画" and smooth_read.on()
+    assert dialog.set_smooth(True) == "縮小・拡大・回転した画像をなめらかに描画" and smooth_read.on()
+    # 回した地図・ピラミッドのない大きな画像 (rasterSpeed.smoothTurn・partsFirst, on by default): the first with 「なめらかに描画」 too.
+    assert image_draw.turns() and "MIKAGE が使用（設定ファイルの rasterSpeed.smoothTurn）" in texts
+    assert image_draw.PARTS_FIRST and "MIKAGE が使用（設定ファイルの rasterSpeed.partsFirst）" in texts
+    dialog.set_smooth(False)
+    assert not image_draw.turns() and image_draw.PARTS_FIRST
+    dialog.set_smooth(True)
     # 縮小時のピラミッド (rasterSpeed.coarserLevel, 2 by default): on and off with the rest.
     assert coarser_level.LIMIT == 2 and "MIKAGE が使用（設定ファイルの rasterSpeed.coarserLevel）" in texts
     # 座標系の違う画像の置き直し (rasterSpeed.gdalWarp, on by default): the same.
@@ -175,6 +181,7 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     status = dialog.set_use(False)
     assert "を復元" in status and raster_speed.personal_off() and not coarser_level.on() and not warp_draw.ON
     assert not smooth_read.on() and not dialog.smooth.isEnabled()
+    assert not image_draw.turns() and not image_draw.PARTS_FIRST
     assert not surround.on() and not dialog.surround.isEnabled() and plugin.features[0].surround.surrounds == []
     assert not raster_speed.as_bool(s.value(PARALLEL), True) and not iface.mapCanvas().isParallelRenderingEnabled()
     assert raster_speed.gdal_set() == {} and gdal.GetConfigOption(THREADS) is None
@@ -190,7 +197,7 @@ def test_the_dialog_turns_it_off_and_on(monkeypatch):
     assert not coarser_level.on() and not warp_draw.ON
     status = dialog.set_use(True)
     assert "1 件" in status and raster_speed.as_bool(s.value(PARALLEL), False) and not raster_speed.personal_off()
-    assert coarser_level.LIMIT == 2 and warp_draw.ON and smooth_read.on()
+    assert coarser_level.LIMIT == 2 and warp_draw.ON and smooth_read.on() and image_draw.turns() and image_draw.PARTS_FIRST
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     # The settings dialog's row says what is in use and opens the same window.
@@ -223,7 +230,7 @@ def test_the_settings_file_can_stop_it(tmp_path):
     plugin.unload()
     # Only QGIS's options left alone.
     path.write_text(json.dumps({"rasterSpeed": {"qgisSettings": False, "coarserLevel": 3, "gdalWarp": False,
-                                                "surround": False, "smooth": False}}),
+                                                "surround": False, "smooth": False, "smoothTurn": False, "partsFirst": False}}),
                     encoding="utf-8")
     plugin, iface = start(str(path))
     APP.processEvents()
@@ -232,6 +239,8 @@ def test_the_settings_file_can_stop_it(tmp_path):
     assert "使わない（設定ファイルの rasterSpeed.gdalWarp が false）" in texts
     assert "使わない（設定ファイルの rasterSpeed.surround が false）" in texts and not surround.on()
     assert "使わない（設定ファイルの rasterSpeed.smooth が false）" in texts and not smooth_read.on()
+    assert "使わない（設定ファイルの rasterSpeed.smoothTurn が false）" in texts and not image_draw.turns()
+    assert "使わない（設定ファイルの rasterSpeed.partsFirst が false）" in texts and not image_draw.PARTS_FIRST
     if CORES >= 3 and raster_speed.gdal_version() >= 3060000:
         assert gdal.GetConfigOption(THREADS) == str(CORES - 1)
     plugin.unload()
