@@ -67,7 +67,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
         apply_clouds, cloud_at, CloudForecastConfig, CloudForecasts, CloudSeries, DEFAULT_CLOUD_FORECAST, fetch_clouds,
         FORECAST_DAYS, GRID, key_of, PAST_DAYS, places_for,
     )
-    from .weather_file import forecast_file, read_grid
+    from .weather_file import forecast_file, read_band, read_grid
     from .output import OLD_TLE
     from .satellites import SAMPLE_SOURCE
 
@@ -86,7 +86,7 @@ __all__ = [
     "on_day", "ONGOING", "Opportunity", "Orbit", "OUTAGE", "Outage", "outage_reason", "OUTAGE_REASONS", "OUTAGE_WARNING", "OVERDUE",
     "pass_shapes", "PAST_DAYS", "percent", "places_for", "places_layers", "plain", "plan_access", "plan_csv", "plan_features",
     "plan_ics", "plan_ships", "PlanLayer", "PLANNED", "PlanOptions", "PlanResult", "PlanTarget", "platform_key", "point_at",
-    "priority_of", "R", "reach_of", "read_grid", "RECOVERED", "reminder_of", "reminder_text", "repeat_pairs", "RepeatOptions",
+    "priority_of", "R", "reach_of", "read_band", "read_grid", "RECOVERED", "reminder_of", "reminder_text", "repeat_pairs", "RepeatOptions",
     "Report", "revisit_color", "revisit_csv", "revisit_layer", "revisit_stats", "ROW", "sample_at", "sample_satellites",
     "sample_sensor_modes", "satellite_label", "satellite_track", "SatelliteChoice", "SatelliteNames", "satellites_from_text", "series_of", "tle_lines",
     "SatelliteSpec", "satrec_of", "save_outage", "shift_scene", "ShipState", "short_text", "side_text", "sorted_ops", "source_text",
