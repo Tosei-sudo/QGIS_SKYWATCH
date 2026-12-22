@@ -4,7 +4,6 @@ in a task, then shown as an opening always did: the same layers, the folder aske
 the reason when there is none, 「前の画像を閉じる」, cancelling; those on this PC at once. The catalog's paths here are
 `\\\\nas\\images\\…` (a share by its name), found in a folder of this PC.
 """
-import json
 import threading
 import time
 
