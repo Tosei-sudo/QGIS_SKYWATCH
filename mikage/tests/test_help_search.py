@@ -1,5 +1,5 @@
 """The help's search (core/help_search.py): words in every section, folding, positions in the text given."""
-from mikage.core.help_search import TOP, Index, fold, folded, words_of
+from mikage.core.help_search import TOP, Index, as_document, fold, folded, words_of
 
 TEXT = (
     "MIKAGE の使い方。撮像依頼から観測記録まで。"  # 0: before the first heading
@@ -57,3 +57,12 @@ def test_the_first_hit_from_a_place():
     assert found.hits[first][0] > delete and found.hits[first - 1][0] < delete
     # Within a section: none in 「ship」.
     assert index.first_in(found, STARTS[2][0], len(TEXT)) is None and index.first_in(found, len(TEXT)) is None
+
+
+def test_positions_after_an_emoji_are_the_documents():
+    """Qt counts an emoji outside the BMP as two characters (UTF-16)."""
+    text = "天気は ☀️ か 🌤️ か 🌧。E101 の行"
+    assert as_document(text).encode("utf-16-le")[2 * as_document(text).index("E101"):].decode("utf-16-le") == "E101 の行"
+    start, end = Index(as_document(text), []).search("E101").hits[0]
+    assert text.encode("utf-16-le")[2 * start:2 * end].decode("utf-16-le") == "E101"
+    assert as_document("絵文字なし") == "絵文字なし"

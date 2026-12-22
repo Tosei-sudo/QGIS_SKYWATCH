@@ -2713,7 +2713,7 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <li>段とアイコン: 編集中の上の欄の <span class="ui">設定…</span> ▸ <span class="ui">天気アイコン</span> の <span class="ui">変更…</span> で、雲量の何 % までをどのアイコンにするかを決めます。はじめは 20 % まで ☀️、50 % まで 🌤️、80 % まで ⛅、それより上は ☁️ です。<span class="ui">段の組</span> の <span class="ui">絵文字</span>・<span class="ui">天気の絵</span>・<span class="ui">◎○△×</span> でまとめて入れ替え、段ごとに文字・同梱の天気の絵・<span class="ui">画像…</span>（自分の画像）を選びます。段は 10 まで、ダッシュボードごとに覚えます
 <p class="pic"><img src="images/ana-31-weather-steps.png" alt="天気アイコン の窓。段の組: 絵文字・天気の絵・◎○△×。20 % まで・50 % まで・80 % まで・それより上 の 4 段に、それぞれ文字（☀️・🌤️・⛅・☁️）、文字のまま、5 つの天気の絵（選んだものに枠）、画像…、削除。下に 段を追加、やめる、決定"></p></li>
 <li>絵の出る所: 表・リスト・詳細・文字・数値のパネルと、地図・3D マップの点・凡例・吹き出しです。グラフと、CSV などに書き出した表は文字のままです</li>
-<li>自分の SQL で使う: <code>CLOUD_COVER(経度, 緯度, 日時)</code> がその地点の雲量（%）、<code>CLOUD_ICON(雲量)</code> がその段の文字です。SQL の画面でも使えます（段は、開いているダッシュボードのもの）。例: <code>SELECT NAME, CLOUD_ICON(CLOUD_COVER("SHAPE", DATE(NOW(), '+1 day'))) AS "明日" FROM TBL_NAMED_AREA</code>
+<li>自分の SQL で使う: <code>CLOUD_COVER(経度, 緯度, 日時)</code> がその地点の雲量（%）、<code>CLOUD_ICON(雲量)</code> がその段の文字です。SQL の画面でも使えます（段は、開いているダッシュボードのもの）。例: データ「関心地域」のパネルなら <code>SELECT NAME, CLOUD_ICON(CLOUD_COVER("SHAPE", DATE(NOW(), '+1 day'))) AS "明日" FROM "関心地域"</code>
 <ul>
 <li>場所: 経度と緯度の代わりに、形（<code>SHAPE</code>）を 1 つ書けます。面や線は、その範囲の真ん中の地点です</li>
 <li>日時: 書かなければ今、日時なら最も近い予報の時刻の値です。日付だけなら、その地点の日中（9・12・15 時）の平均です</li>
