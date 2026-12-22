@@ -88,7 +88,7 @@ _lock = threading.Lock()
 _warps: dict = {}
 #: The warped images on the map's pixels, last used first.
 _finer: list = []
-#: VRT path → [(reader, time let go)].
+#: VRT path → [(reader, time let go, whose)].
 _free: dict = {}
 _names = itertools.count(1)
 
@@ -182,7 +182,7 @@ def _drop(key) -> list:
     if not made:
         return []
     gdal.Unlink(made.path)
-    return [r for r, _t in _free.pop(made.path, [])]
+    return [r for r, _t, _w in _free.pop(made.path, [])]
 
 
 def finer(made: Warp, extent, width: int, height: int) -> Optional[tuple]:
@@ -253,19 +253,29 @@ def _make(source: str, crs, source_crs, pixel: Optional[tuple] = None, how: str 
     return made
 
 
-def _take(path: str, like: QgsRasterDataProvider) -> QgsRasterDataProvider:
-    """A reader of the warped image for this drawing, told what the layer's provider was (no data, resampling)."""
+def _take(path: str, like: QgsRasterDataProvider, whose=None) -> QgsRasterDataProvider:
+    """
+    A reader of the warped image for this drawing, told what the layer's provider was (no data, resampling); `whose`:
+    that one's again where several read the image at once (each has in memory what it has read), None for any.
+    """
     reader = None
     with _lock:
-        free = _free.get(path)
-        if free:
-            reader = free.pop()[0]
+        free = _free.get(path) or []
+        at = next((i for i in range(len(free) - 1, -1, -1) if whose is None or free[i][2] == whose), None)
+        if at is not None:
+            reader = free.pop(at)[0]
     if reader is None:
         reader = QgsProviderRegistry.instance().createProvider("gdal", path, QgsDataProvider.ProviderOptions())
         if reader is None or not reader.isValid():
             raise fast_draw.Unsupported()
     else:
         reader.moveToThread(QThread.currentThread())
+    set_like(reader, like)
+    return reader
+
+
+def set_like(reader: QgsRasterDataProvider, like: QgsRasterDataProvider) -> None:
+    """A reader of the same bands set as `like` (a layer's provider) is: no data, resampling."""
     for band in range(1, min(like.bandCount(), reader.bandCount()) + 1):
         reader.setUseSourceNoDataValue(band, like.useSourceNoDataValue(band))
         reader.setUserNoDataValue(band, like.userNoDataValues(band))
@@ -275,14 +285,13 @@ def _take(path: str, like: QgsRasterDataProvider) -> QgsRasterDataProvider:
         reader.setZoomedInResamplingMethod(like.zoomedInResamplingMethod())
         reader.setZoomedOutResamplingMethod(like.zoomedOutResamplingMethod())
         reader.setMaxOversampling(like.maxOversampling())
-    return reader
 
 
-def _give(path: str, reader: QgsRasterDataProvider) -> None:
+def _give(path: str, reader: QgsRasterDataProvider, whose=None) -> None:
     reader.moveToThread(None)
     with _lock:
         if any(w and w.path == path for w in _warps.values()):
-            _free.setdefault(path, []).append((reader, time.monotonic()))
+            _free.setdefault(path, []).append((reader, time.monotonic(), whose))
 
 
 def trim(idle: float = IDLE) -> int:
@@ -291,8 +300,8 @@ def trim(idle: float = IDLE) -> int:
     gone = []
     with _lock:
         for path, free in _free.items():
-            keep = [(r, t) for r, t in free if now - t < idle]
-            gone += [r for r, t in free if now - t >= idle]
+            keep = [one for one in free if now - one[1] < idle]
+            gone += [one[0] for one in free if now - one[1] >= idle]
             free[:] = keep
     return len(gone)
 
@@ -341,9 +350,12 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
     pixel = finer(made, extent, width, height)
     if pixel is not None:
         how = interpolation(renderer, filters, made, extent, width, height)
+        if how == "near" and getattr(projector, "mixed", False):
+            how = "cubic"
         made = warped(source, crs, source_crs, pixel, how, bounds=made.bounds) or made
     path, alpha = made.path, made.alpha
-    reader = _take(path, like)
+    whose = getattr(projector, "reader", None)
+    reader = _take(path, like, whose)
     try:
         top = renderer.clone()
         top.setInput(reader)
@@ -373,7 +385,7 @@ def drawn(projector, source: str, band_no, extent, width, height, feedback):
         argb[off] = 0
         return fast_draw._output(argb, width, height)
     finally:
-        _give(path, reader)
+        _give(path, reader, whose)
 
 
 def _around(provider, source_crs, crs):
@@ -425,6 +437,10 @@ class WarpProjector(QgsRasterProjector):
         self.source = source
         #: The image's pyramid levels (a drawing's copy: taken from the layer's as QGIS copied its pipe).
         self.levels: tuple = ()
+        #: What is drawn is turned smoothly afterwards (image_draw): on the map's pixels it is interpolated too.
+        self.mixed = False
+        #: Which of several reading the image at once this is (image_draw), None otherwise.
+        self.reader = None
 
     def clone(self):
         copy = WarpProjector(self.source)
@@ -485,6 +501,11 @@ def _keep(projector) -> None:
     for p in [p for p in _kept if sip.isdeleted(p)]:
         _kept.discard(p)
     _kept.add(projector)
+
+
+def not_kept(projector) -> None:
+    """A copy Python owns (image_draw's): it goes as its holder lets go of it."""
+    _kept.discard(projector)
 
 
 def install(layer) -> bool:

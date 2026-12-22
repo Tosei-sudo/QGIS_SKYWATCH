@@ -52,6 +52,7 @@ from ..core.obs.api import NO_CHOICES, SatelliteChoices, clean as clean_satellit
 from . import raster_facts
 from .complex_sar import source_of
 from .geometry import to_wgs84
+from .image_layer import ImageLayer
 from .plan_layer import qdatetime
 from .shift_io import SOURCE as SHIFT_SOURCE
 
@@ -91,7 +92,7 @@ def image_layer(source: str, name: str, image_id: Optional[str] = None, time: Op
         if authcfg:
             parts["authcfg"] = authcfg
         uri = QgsProviderRegistry.instance().encodeUri(provider, parts)
-    layer = QgsRasterLayer(uri, name, provider)
+    layer = (ImageLayer if provider == "gdal" else QgsRasterLayer)(uri, name, provider)
     if image_id:
         layer.setCustomProperty(IMAGE_ID, image_id)
     if time is not None:
