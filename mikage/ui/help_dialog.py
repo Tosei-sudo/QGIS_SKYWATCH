@@ -49,7 +49,7 @@ except ImportError:  # Qt 5
     from qgis.PyQt.QtWidgets import QShortcut
 
 from ..core import errors
-from ..core.help_search import Found, Index
+from ..core.help_search import Found, Index, as_document
 from ..qgis_io import browser_io
 from .fit import fit_text
 
@@ -172,7 +172,7 @@ class HelpDialog(QDialog):
         split.setSizes([250, 870])
         main.addWidget(split, 1)
         starts = self._heading_positions()
-        self.index = Index(self.page.document().toPlainText(), starts)
+        self.index = Index(as_document(self.page.document().toPlainText()), starts)
         #: (start, end) of each section with its subsections (an h2 to the next h2), by id.
         self.ranges = self._ranges(page, starts)
         self.found = Found([])

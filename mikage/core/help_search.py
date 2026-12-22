@@ -7,17 +7,27 @@ catalog's フリーワード. Width, case and kana are folded: 「ＭＩＫＡ�
 「MIKAGE」, 「もの」 finds 「モノ」, a half-width 「ｶﾞｲﾄﾞ」 finds 「ガイド」.
 
 Positions are those of the text given (the help window gives its document's
-plain text, whose positions are the document's), so each hit can be marked there.
+plain text by `as_document`, whose positions are the document's), so each hit
+can be marked there.
 """
 from __future__ import annotations
 
 import bisect
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Optional
 
 #: The part of the page before its first heading (the title and the table of what is where).
 TOP = ""
+
+
+def as_document(text: str) -> str:
+    """
+    A Qt document's plain text with the document's positions: Qt counts a character outside the BMP (an emoji such as
+    🌤) as two, Python as one, so each is put as two marks (that no search finds).
+    """
+    return re.sub("[\U00010000-\U0010ffff]", "\ufffc\ufffc", text)
 
 
 def words_of(text: str) -> list[str]:
