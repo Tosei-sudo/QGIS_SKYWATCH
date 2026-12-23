@@ -4,10 +4,11 @@
 書けない値・書けない人を理由つきで断ること、書いた表を返すこと。
 """
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from mikage.core import edit_stamp
+from mikage.core import classification, edit_stamp
 from mikage.core.config import parse_config
 from mikage.core.dash_inputs import Inputs, approval, events, interests, reference
 from mikage.core.dash_inputs.common import Ask, InputError
@@ -272,3 +273,18 @@ def test_a_coordinator_approves_and_sends_back_from_the_page(world):
 
 def led_status(fake, rid):
     return next(r["STATUS"] for r in rows(fake, LEDGER) if r["REQ_ID"] == rid)
+
+
+def test_what_is_linked_to_an_event_keeps_its_level(world):
+    """1 件ごとの機密区分 (2026-12-23): the higher of what the page says and what MIKAGE has read."""
+    fake, ask = world
+    fake.layers[EV_LINKS].types["SECURITY_LEVEL"] = S
+    a = ask()
+    a.env.book = lambda: SimpleNamespace(records=[SimpleNamespace(id="OBS-9", level="高")], images=[SimpleNamespace(id="IMG-1", level="低")])
+    classification.use(parse_config({"classification": {"levels": ["低", "高"], "default": "低"}})[0].classification)
+    try:
+        events.save(a, {"event": {"name": "〇〇沖地震", "start": NOW}, "items": [
+            {"type": "image", "id": "IMG-1", "level": "高"}, {"type": "observation", "id": "OBS-9", "level": "低"}, {"type": "image", "id": "IMG-2"}]})
+    finally:
+        classification.use(None)
+    assert {x["ITEM_ID"]: x["SECURITY_LEVEL"] for x in rows(fake, EV_LINKS)} == {"IMG-1": "高", "OBS-9": "高", "IMG-2": None}

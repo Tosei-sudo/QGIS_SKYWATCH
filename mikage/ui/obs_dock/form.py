@@ -898,8 +898,8 @@ class FormPart:
         self.level_select.blockSignals(True)
         self.level_select.clear()
         if there:
-            image = self._form_image
-            floor = classification.current().named(book.level_floor(image.id if image is not None else "", editing))
+            image = editing.image_id if editing is not None else self._form_image.id if self._form_image is not None else ""
+            floor = classification.current().named(book.level_floor(image, editing))
             for v in levels[floor.rank if floor is not None else 0:]:
                 self.level_select.addItem(v.name, v.name)
             own = classification.current().named(editing.level) if editing is not None else None

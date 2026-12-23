@@ -786,8 +786,6 @@ class ReferenceDock(PluginDock):
         box = self._view_box()
         text = self.search.text()
         self.shown = [x for x in listed if matches(x, text, box)]
-        # What is read in the list is on the screen: its 機密区分 goes up to the highest of them.
-        classification.hold("参考情報", (x.level for x in self.shown))
         self.focus_row.setVisible(self.focus is not None)
         if self.focus is not None:
             self.focus_label.setText(self.tr("{w}: {n} 件").format(w=self.focus[0], n=len(self.focus[1])))
@@ -838,7 +836,8 @@ class ReferenceDock(PluginDock):
         self.reload_button.setEnabled(self.settings is not None and self.task is None)
 
     def draw(self) -> None:
-        """The infos listed as points (while the dock is shown)."""
+        """The infos listed as points (while the dock is shown), and the screen's 機密区分 up to the highest of theirs."""
+        classification.hold("参考情報", (x.level for x in self.shown) if self.isVisible() else ())
         for band in (self.points, self.chosen_point):
             if not sip.isdeleted(band):
                 band.reset(QgsWkbTypes.GeometryType.PointGeometry)

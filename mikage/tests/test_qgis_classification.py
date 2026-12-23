@@ -13,7 +13,7 @@ from qgis.testing import start_app  # noqa: E402
 
 APP = start_app()
 
-from qgis.core import QgsExpression  # noqa: E402
+from qgis.core import QgsExpression, QgsProject, QgsRasterLayer  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage, QTextDocument  # noqa: E402
 from qgis.PyQt.QtWidgets import QFileDialog, QWidget  # noqa: E402
@@ -21,8 +21,9 @@ from qgis.PyQt.QtWidgets import QFileDialog, QWidget  # noqa: E402
 from mikage.core import audit, classification  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.qgis_io import expression_functions, settings  # noqa: E402
+from mikage.qgis_io.obs_images import CATALOG_URL, IMAGE_ID, LEVEL  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
-from mikage.tests.test_qgis_observations import plugin  # noqa: E402,F401 (the fixture)
+from mikage.tests.test_qgis_observations import geotiff, plugin  # noqa: E402,F401 (the fixture)
 from mikage.ui.level_marks import STATUS_NAME, LevelBand  # noqa: E402
 from mikage.ui.marked_print import print_document  # noqa: E402
 from mikage.ui.obs_report_dialog import ReportDialog  # noqa: E402
@@ -172,3 +173,91 @@ def test_a_print_layout_may_say_the_level(marked):
     read(None)
     assert QgsExpression.replaceExpressionText(text, None).strip() == ""
     expression_functions.unregister()
+
+
+# ---------------------------------------------------------------- 1 件ごとの機密区分 (SECURITY_LEVEL)
+
+def from_catalog(layer, level="", id=""):
+    """The layer as one opened from a catalog that says its level (catalog_io.remember)."""
+    layer.setCustomProperty(CATALOG_URL, "https://example.com/arcgis/rest/services/Catalog/FeatureServer/0")
+    layer.setCustomProperty(IMAGE_ID, id or layer.name())
+    if level:
+        layer.setCustomProperty(LEVEL, level)
+
+
+def test_the_band_goes_up_while_an_image_above_it_is_open(marked, tmp_path):
+    _p, iface, _dock, _read, _ = marked
+    project = QgsProject.instance()
+    assert band_of(iface).level.name == "機密性2"
+    low, high = (QgsRasterLayer(geotiff(tmp_path / f"{n}.tif", "2026-10-05T01:00:00Z"), n) for n in ("low", "high"))
+    from_catalog(low, "機密性1")
+    from_catalog(high, "機密性3")
+    project.addMapLayer(low)
+    APP.processEvents()
+    assert band_of(iface).level.name == "機密性2", "one below the tables' leaves it"
+    project.addMapLayer(high)
+    assert wait_for(lambda: band_of(iface).level.name == "機密性3" and mark_of(iface).text() == "機密性3", 3000)
+    project.removeMapLayer(high.id())
+    assert wait_for(lambda: band_of(iface).level.name == "機密性2", 3000)
+
+
+def test_a_record_takes_its_images_level_and_may_be_raised(marked):
+    _p, iface, dock, read, _ = marked
+    first, second = dock.book.images[0], dock.book.images[1]
+    project = QgsProject.instance()
+    from_catalog(project.mapLayer(first.layer_id), "機密性1")
+    from_catalog(project.mapLayer(second.layer_id), "機密性3")
+    dock.refresh_images()
+    assert [e.level for e in dock.book.images] == ["機密性1", "機密性3", ""]
+    dock.set_active(True)
+    dock.map_clicked(139.7, 35.6, None)
+    box = dock.level_select
+    assert not box.isHidden() and not dock.level_label.isHidden()
+    assert [box.itemText(i) for i in range(box.count())] == ["機密性2", "機密性3"] and box.currentText() == "機密性2", "not below the table's"
+    dock.object_input.setText("A")
+    dock.submit()
+    record = dock.book.records[0]
+    assert record.level == "機密性2" and band_of(iface).level.name == "機密性3", "an image of the list is above it"
+    # Raised by hand; opened again, as it is; a change of something else keeps it.
+    dock.open_record(record)
+    box.setCurrentIndex(box.findData("機密性3"))
+    dock.submit()
+    assert dock.book.records[0].level == "機密性3"
+    # The next image's: only its own.
+    dock.step(1)
+    dock.map_clicked(139.65, 35.55, None)
+    assert [box.itemText(i) for i in range(box.count())] == ["機密性3"]
+    dock.object_input.setText("B")
+    dock.submit()
+    assert [o.level for o in dock.book.records if o.object_name == "B"] == ["機密性3"]
+    # The dock closed: its records are not on the screen; those images are.
+    project.removeMapLayer(second.layer_id)
+    APP.processEvents()
+    assert classification.held("画像").name == "機密性1" and band_of(iface).level.name == "機密性3"
+    dock.hide()
+    assert band_of(iface).level.name == "機密性2"
+    dock.show()
+    assert band_of(iface).level.name == "機密性3"
+    # Without the setting: no such row, what is kept stays.
+    read(None)
+    dock.set_active(True)
+    dock.map_clicked(139.72, 35.62, None)
+    assert box.isHidden() and dock.level_label.isHidden()
+    dock.object_input.setText("C")
+    dock.submit()
+    assert {o.object_name: o.level for o in dock.book.records} == {"A": "機密性3", "B": "機密性3", "C": "機密性1"}
+
+
+def test_records_chosen_together_are_raised(marked):
+    _p, _iface, dock, read, _ = marked
+    for name, lon in (("A", 139.65), ("B", 139.7)):
+        dock.book.add(lon, 35.6, object=name, kind="船舶", activity="停泊")
+    dock.render()
+    dock.table.selectAll()
+    dialog = dock.bulk_edit()
+    dialog.tick("level", "機密性3")
+    dialog._ok()
+    assert {o.level for o in dock.book.records} == {"機密性3"}
+    read(None)
+    dock.table.selectAll()
+    assert "level" not in dock.bulk_edit().ticks

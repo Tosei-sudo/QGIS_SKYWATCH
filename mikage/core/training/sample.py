@@ -304,6 +304,8 @@ def ai_features(plan: dict) -> list[dict]:
 # --- the services -----------------------------------------------------------------------------------------
 
 S, I, D, T, F = "string", "integer", "double", "date", "smallinteger"
+#: 1 件ごとの機密区分 (2026-12-23): a level's name of the settings' `classification`; empty in the sample (its table's).
+LEVEL = {"SECURITY_LEVEL": {"type": S, "length": 64}}
 
 OBSERVATION_FIELDS = {
     "OBS_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME": S, "IMAGE_TIME": T, "OBJECT_ID": {"type": S, "length": 64},
@@ -314,7 +316,7 @@ OBSERVATION_FIELDS = {
     "NAMED_AREA_OBJECTID": I, "UNSEEN_REASON": {"type": S, "length": 40},
     # The AI result a record was made from (core/obs/ai_origin.py, 2026-11-27).
     "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
-    "AI_DETECTED_AT": T, "AI_CONTINUATION": S,
+    "AI_DETECTED_AT": T, "AI_CONTINUATION": S, **LEVEL,
 }
 #: As the enterprise geodatabase's attribute rule does (docs/arcgis-setup.md): the OBJECTID of the smallest named area holding the record.
 OBSERVATION_RULES = [{"field": "NAMED_AREA_OBJECTID", "smallestContaining": "Alerts/3"}]
@@ -333,7 +335,7 @@ AREA_FIELDS = {"AREA_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMAGE_NAME"
                "UNSEEN_REASON": {"type": S, "length": 40}, "SATELLITE": S,
                # A result judged wrong (誤検出, 2026-11-27).
                "SOURCE": {"type": S, "length": 20}, "AI_LAYER": S, "AI_RESULT_ID": {"type": S, "length": 64}, "AI_SCORE": D, "AI_MODEL": S,
-               "AI_DETECTED_AT": T}
+               "AI_DETECTED_AT": T, **LEVEL}
 TAXONOMY_FIELDS = {"PATH": {"type": S, "length": 1000}, "CLASS_ID": {"type": S, "length": 64}, "LEVELS": S, "NAME_LABEL": S, "MEMBERS": {"type": S, "length": 8000},
                    "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000}, "ACTIVITIES": {"type": S, "length": 2000},
                    # 可動部の平面図 (core/obs/parts.py, 2026-12-01).
@@ -437,7 +439,7 @@ ALERT_RULE_FIELDS = {"KIND": {"type": S, "length": 1000}, "ACTIVITIES": {"type":
                      "PART_STATES": {"type": S, "length": 1000}, "PART_CHANGE": F, "PART_TURN_DEG": D}
 ALERT_LOG_FIELDS = {"OBS_ID": {"type": S, "length": 64}, "REPORT_NAME": S, "TEXT": {"type": S, "length": 4000}, "REPORTED_AT": T,
                     "REPORTED_BY": S, "BATCH_ID": {"type": S, "length": 64}, "MANUAL": F, "KIND": S,
-                    "ITEM_TYPE": {"type": S, "length": 32}}
+                    "ITEM_TYPE": {"type": S, "length": 32}, **LEVEL}
 #: 通報条件 (alertReports.rules): ships moving in the 横須賀 geofence, and every aircraft.
 ALERT_RULES = [
     {"KIND": "船舶", "ACTIVITIES": "航行,入港,出港", "MIN_CONFIDENCE": "推定", "GEOFENCE_NAME": "横須賀", "ACTIVE": 1, "NOTE": "港内の船舶の動き",
@@ -491,17 +493,17 @@ REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": {"type": S,
 #: 判読済み (TBL_IMAGE_DONE, 2026-12-18): 新着画像's mark, one row per person and image.
 DONE_FIELDS = {"IMAGE_ID": {"type": S, "length": 255}, "CATALOG_NAME": S, "SENSOR": S, "IMAGE_TIME": T, "DONE_USER": S, "DONE_AT": T}
 HANDOVER_FIELDS = {"TEXT": {"type": S, "length": 100000}, "MEMO": {"type": S, "length": 4000}, "PERIOD_START": T, "PERIOD_END": T,
-                   "WRITTEN_AT": T, "WRITTEN_BY": S}
+                   "WRITTEN_AT": T, "WRITTEN_BY": S, **LEVEL}
 EVENT_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "EVENT_NAME": S, "EVENT_KIND": S, "STATUS": S, "START_AT": T, "END_AT": T,
                 "NOTE": {"type": S, "length": 4000}}
 EVENT_LINK_FIELDS = {"EVENT_ID": {"type": S, "length": 64}, "ITEM_TYPE": S, "ITEM_ID": {"type": S, "length": 128},
                      "ITEM_LABEL": {"type": S, "length": 1000}, "ITEM_TIME": T, "SOURCE": {"type": S, "length": 1000},
-                     "NOTE": {"type": S, "length": 4000}}
+                     "NOTE": {"type": S, "length": 4000}, **LEVEL}
 #: 出典つきの参考情報 (TBL_REFERENCE_INFO, 2026-11-24): one point per info, and its links (TBL_REFERENCE_LINK).
 REFERENCE_FIELDS = {"INFO_ID": {"type": S, "length": 64}, "TITLE": S, "INFO_TIME": T, "PUBLISHED_AT": T, "SOURCE": S,
                     "SOURCE_REF": {"type": S, "length": 1000}, "RELIABILITY": {"type": S, "length": 64},
                     "SUMMARY": {"type": S, "length": 4000}, "KIND": {"type": S, "length": 1000}, "NAMED_AREA_ID": S,
-                    "NOTE": {"type": S, "length": 2000}}
+                    "NOTE": {"type": S, "length": 2000}, **LEVEL}
 REFERENCE_LINK_FIELDS = {"INFO_ID": {"type": S, "length": 64}, "ITEM_TYPE": {"type": S, "length": 16}, "ITEM_ID": S, "LABEL": S}
 #: 関心地域・地点 (both layers alike; the owner is the plugin's user name).
 INTEREST_FIELDS = {"INTEREST_ID": {"type": S, "length": 64}, "INTEREST_NAME": S, "OWNER_USER": S, "COLOR": {"type": S, "length": 32},
@@ -751,7 +753,8 @@ def services(files: str, base: str, with_features: bool = True, now: Optional[in
         {"name": "Catalog", "layers": [{
             "id": 0, "name": "画像カタログ", "geometryType": "polygon", "maxRecordCount": 1000,
             "fields": {"IMG_ID": S, "ACQ_TIME": T, "REG_TIME": T, "SYS_TIME": T, "SENSOR_NAME": S, "OFF_NADIR": D, "SAT_AZIMUTH": D,
-                       "CLOUD": D, "STATUS": S, "NOTE": S, "FILE_PATH": {"type": S, "length": 1000}, "COG_URL": {"type": S, "length": 1000}},
+                       "CLOUD": D, "STATUS": S, "NOTE": S, "FILE_PATH": {"type": S, "length": 1000}, "COG_URL": {"type": S, "length": 1000},
+                       **LEVEL},
             "features": feats([catalog_feature(p, files, base) for p in plans])}]},
         {"name": "Satellites", "layers": [
             {"id": 0, "name": "衛星", "fields": {"SAT_NAME": S, "NORAD_ID": S, "TLE_LINE1": S, "TLE_LINE2": S, "MAX_OFF_NADIR": D, "MIN_OFF_NADIR": D,

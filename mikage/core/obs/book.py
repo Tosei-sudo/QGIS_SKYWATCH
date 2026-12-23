@@ -1356,17 +1356,18 @@ class ObservationBook(ReviewFlowPart):
     def level_floor(self, image_id: str, editing: Optional[Observation] = None) -> str:
         """
         The lowest 機密区分 (its name) a record of an image may have: its table's, its image's when it is open or listed
-        now; else (the image's is not known) never below what the record changed has. '' without `classification`.
+        now; else (the image's is not known: not open, or a file no catalog told of) never below what the record changed
+        has. '' without `classification`.
         """
-        entry = next((e for e in self.images if e.id == image_id), None)
-        return classification.kept("TBL_OBSERVATION", "", entry.level if entry is not None else editing.level if editing is not None else "")
+        image = next((e.level for e in self.images if e.id == image_id), "")
+        return classification.kept("TBL_OBSERVATION", "", image or (editing.level if editing is not None else ""))
 
     def _leveled(self, rows: list[Observation], ask: bool = False) -> list[Observation]:
         """
         The records with their 機密区分 not below their table's and their image's (tsudo 2026-12-23: 観測記録にも):
         of the images open here, and with `ask` (an import) of the others as their catalogs say.
         """
-        known = {e.id: e.level for e in self.images}
+        known = {e.id: e.level for e in self.images if e.level}
         if ask:
             others = list(dict.fromkeys(o.image_id for o in rows if o.image_id and o.image_id not in known))
             known.update(self.image_levels(others) if others else {})
@@ -1531,8 +1532,10 @@ class ObservationBook(ReviewFlowPart):
             kind = common_kind(candidates)
         measure["candidates"] = candidates
         said_level = (values.level or "").strip()
-        measure["level"] = classification.kept("TBL_OBSERVATION", said_level, self.level_floor(image.id, editing)) if said_level else (
-            editing.level if editing is not None else image.level)
+        measure["level"] = editing.level if editing is not None else image.level
+        if said_level:
+            floor = self.level_floor(editing.image_id if editing is not None else image.id, editing)
+            measure["level"] = classification.kept("TBL_OBSERVATION", said_level, floor)
         measure["parts"] = self._form_parts(values.parts, kind, name or (editing.object_name if editing is not None else ""), editing)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.

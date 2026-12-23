@@ -96,9 +96,9 @@ class ViewPart:
             self._memo = outer
 
     def _hold_level(self) -> None:
-        """The screen's 機密区分 goes up to the records' (and the images') while an image is recorded on."""
+        """The screen's 機密区分 goes up to the records' (and the images') while an image is recorded on (the dock not closed)."""
         book = self.book
-        if book is None or book.current is None or not classification.current():
+        if book is None or book.current is None or self.isHidden() or not classification.current():
             classification.hold("観測記録")
             return
         classification.hold("観測記録", {*(o.level for o in book.records if o.deleted_at is None),
