@@ -412,7 +412,8 @@
 "textAssist": {
   "models": {
     "small": "\\\\fileserver\\gis\\models\\sarashina-1b-int4",
-    "large": { "path": "\\\\fileserver\\gis\\models\\sarashina-3b-int4", "threads": 4 }
+    "large": { "path": "\\\\fileserver\\gis\\models\\sarashina-3b-int4", "threads": 4 },
+    "e4b": "\\\\fileserver\\gis\\models\\gemma-4-e4b-int4"
   },
   "tasks": {
     "tidyNote": "large",        // 備考を整える
@@ -421,6 +422,7 @@
     "searchWords": "large",     // 言葉で探す
     "requestDraft": "large",    // 依頼文から下書き（撮像依頼）
     "chat": "large",            // ミカゲと話す（9B 級以上がよい。3B では質問の SQL はほぼ書けない）
+    "dashboardPart": "e4b",     // 部品の提案（ダッシュボードの「どう見せたい？」。3〜4B 級。sarashina 3B では当たらない）
     "summary": { "model": "large", "maxTokens": 600 }  // まとめ（translate＝英訳は書いていないので出ない）
   },
   "keepMinutes": 10
@@ -445,6 +447,7 @@
   | `translate`（英訳） | 「通報」の「備考を英訳」（`note.en` を使うフォーマットのとき） | 3B 級 | 240 |
   | `requestDraft`（依頼文から下書き） | 「撮像依頼の登録・編集」のいちばん上の「依頼文」（[撮像依頼](requests.md#依頼文から下書きrequestdraft)） | 3B 級 | 240 |
   | `chat`（ミカゲと話す） | メニュー「解析・処理 ▸ ミカゲと話す」（[解析・処理](analysis.md#ミカゲと話すchat)、操作は[画面](screen.md#ミカゲと話す-の操作文で操作は廃止)）。`words`（`{ "計画ファイル出力": ["発注ファイル"] }`）でその操作だけを指す言葉を足せる | 9B 級以上 | 400（操作を選ぶときは 24） |
+  | `dashboardPart`（部品の提案） | 統合データ分析のダッシュボードの「パネルを追加 ▸ どう見せたい？…」（[どう見せたい？](analysis.md#どう見せたいdashboardpart)） | 3〜4B 級（Gemma 4 E4B、軽くするなら Ministral 3 3B。sarashina 3B では当たらない） | 文章は書かない（一覧の名前だけ） |
 
   3B 級向けのタスク（`noteFields`・`searchWords`・`summary`・`translate`・`requestDraft`）に小さいモデル（`genai_config.json` から見積もって 2B 未満）を割り当てても動くが、案に「このモデル（約 1.1B）では精度が低いことがある（3B 級を推奨）」と添える。おすすめは 3B に全部を割り当てること（モデルの切り替えが起きない）。メモリーや速さが足りない PC では 1B に `tidyNote`・`noteFields`・`searchWords` だけを割り当てる
 - **備考を整える**: 「整形」で、備考を判読記録の文体（短く、体言止め）に直し、誤字を直し、単語集（[`glossary`](#備考の単語集glossary)）の語に寄せた案を欄の下に出す。「置き換え」で備考を案にする（Ctrl+Z で戻せる）、「閉じる」でそのまま。案は意味を変えず情報を足さないように指示し、元の備考にない数字が案にあれば「確認: 元にない数字: 3」、元より大幅に長ければそう出す。元にない英語の語（「格納庫の doors 開放」）は「英語が混じる: doors」、元の「たぶん」「〜かも」「？」が案で言い切りになったら（「色かわってる？」→「色が変化」）「元の「？」（確かでない）が案では言い切りに」と出す（2026-11-21、実モデルの 3B で見つけて）。「同一」「一部」「千葉」の漢字は数字に数えない。単語集の表記ゆれは案にも機械的に直してから出す（モデルに渡す単語集の語は備考にある語の表記だけ。その大分類のほかの語も渡すと、小さいモデルは「航跡あり」のように書き足すため）。モデルが後ろに足す「表記を統一し、書き直しました。」のような文は外す。直すところがなければ「直すところなし」。案が出る前に備考を打ち直すか別の記録を開くと、その案は取り消す

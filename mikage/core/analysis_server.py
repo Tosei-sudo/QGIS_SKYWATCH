@@ -53,6 +53,9 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `localhost` too, as the page's (moved to 127.0.0.1, the page's own origin).
 * 言葉で作る (2026-12-19): `mikage/words` has 「ミカゲと話す」's model write a
   dashboard panel's SQL from words (core/dashboard_words.py); the page runs it.
+* どう見せたい？ (2026-12-23): `mikage/propose` has 部品の提案's small model choose
+  which part shows what a person wants to see, and what to put in it, among the
+  names the page sends (core/dashboard_propose.py).
 * ArcGIS へ直接 (2026-12-19): `mikage/token` tells the page how to read a
   layer of the settings: directly from the browser, with the token MIKAGE
   gives it, or through `mikage/esri` as before, and why
@@ -73,7 +76,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
   `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
-  offered, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
+  offered, propose: whether どう見せたい？ is, inputs: whether the dashboards' 入力 can write, views: whether their 表示 parts
   can ask MIKAGE); `/mikage/esri` POST JSON
   {url, params} → the server's JSON, or {error: {code, message}};
   `/mikage/base?u=<url>` GET → the background map's bytes;
@@ -85,6 +88,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   docs/spatial-etl.md; JSON, or an .sd's bytes);
   `/mikage/audit` POST JSON {events} → {taken} (core/page_audit.py);
   `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
+  `/mikage/propose` POST JSON {question, parts, data, part?, …} → {picks} or {settings} (core/dashboard_propose.py);
   `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, the web tool 「日次の計算」 of
   `dailyService` when it is used (daily_covers), or with base the settings' background maps);
@@ -136,6 +140,8 @@ FEED = "/mikage/feed"
 DASHBOARDS = "/mikage/dashboards"
 #: ダッシュボードの「言葉で作る」's address (core/dashboard_words.py).
 WORDS = "/mikage/words"
+#: ダッシュボードの「どう見せたい？」's address (core/dashboard_propose.py).
+PROPOSE = "/mikage/propose"
 #: The dashboards' 入力 parts (core/dash_inputs): what to write, written by MIKAGE.
 INPUT = "/mikage/input"
 #: The dashboards' 表示 parts (core/dash_views): what the page cannot read by itself, read only.
@@ -453,15 +459,16 @@ class AnalysisServer:
     (core/dash_inputs.Inputs: MIKAGE writes what a part asks), none without.
     `views`: the dashboards' 表示 (core/dash_views.Views), none without. `etl`: 空間 ETL's window
     (core/spatial_etl_jobs.EtlJobs: ArcGIS Pro's Python runs the pipelines), none without.
+    `propose(body)`: どう見せたい？'s answer (core/dashboard_propose.py; raises with the reason), none without.
     """
 
     def __init__(self, page: Callable[[], bytes], settings: Callable[[], dict], ask: Callable[[str, dict], dict], port: int = 0,
                  fetch: Optional[Callable[[str, Callable[[str], bool]], bytes]] = None, feed: Any = None, dashboards: Any = None,
                  words: Optional[Callable[[Any], dict]] = None, route: Optional[Callable[[str, bool, str], dict]] = None,
-                 inputs: Any = None, views: Any = None, etl: Any = None):
+                 inputs: Any = None, views: Any = None, etl: Any = None, propose: Optional[Callable[[Any], dict]] = None):
         self.page, self.settings, self.ask, self.fetch, self.feed = page, settings, ask, fetch, feed
         self.dashboards, self.words, self.route, self.inputs, self.views = dashboards, words, route, inputs, views
-        self.etl = etl
+        self.etl, self.propose = etl, propose
         #: This start of the server (the page sees that QGIS was started again). Not a secret.
         self.id = secrets.token_hex(8)
         self._page_version: Optional[str] = None
@@ -849,11 +856,18 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _words(self, body: Any) -> None:
         """言葉で作る (core/dashboard_words.py): the SQL written, or why not ({error}); the model may take a while."""
-        words = self.server.owner.words
-        if words is None:
-            return self._fail(404, "この MIKAGE は言葉でパネルを作らない（生成 AI の「ミカゲと話す」の設定なし）")
+        self._assisted(self.server.owner.words, body, "この MIKAGE は言葉でパネルを作らない（生成 AI の「ミカゲと話す」の設定なし）")
+
+    def _propose(self, body: Any) -> None:
+        """どう見せたい？ (core/dashboard_propose.py): the parts or the settings chosen, or why not ({error})."""
+        self._assisted(self.server.owner.propose, body, "この MIKAGE は部品を提案しない（生成 AI の「部品の提案」の設定なし）")
+
+    def _assisted(self, answer: Optional[Callable[[Any], dict]], body: Any, without: str) -> None:
+        """What MIKAGE's generative AI answers (`without`: said when it is not set up)."""
+        if answer is None:
+            return self._fail(404, without)
         try:
-            value = words(body)
+            value = answer(body)
         except Exception as error:  # noqa: BLE001 (every failure goes back to the page with its reason)
             value = error_value(error)
         self._json(200, value)
@@ -917,8 +931,8 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS, TOKEN, AUDIT) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/",
-                                                                               ETL + "/")):
+        if where not in ("/mikage/esri", WORDS, PROPOSE, TOKEN, AUDIT) and not where.startswith(
+                (FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
             return self._fail(404, "ない")
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -926,13 +940,15 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
+        if where in (WORDS, PROPOSE, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 return self._fail(400, "要求は読み込み不可（JSON で送る）")
             if where == WORDS:
                 return self._words(body)
+            if where == PROPOSE:
+                return self._propose(body)
             if where == TOKEN:
                 return self._route(body)
             if where == AUDIT:
@@ -1034,6 +1050,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--time-zone", choices=[n for n, _ in time_display.CHOICES], default="jst",
                         help="時刻の表示（日本時間 jst・UTC utc。MIKAGE の個人設定と同じ）")
     parser.add_argument("--words", default="", help="言葉で作るの答え（問い → SQL の JSON。生成 AI なし。ブラウザのテスト用）")
+    parser.add_argument("--propose", default="", help="どう見せたい？の答え（頼み → {picks, settings} の JSON。生成 AI なし。ブラウザのテスト用）")
     parser.add_argument("--token", default="", help="サーバーのトークン（ページへ渡し、MIKAGE を通す読み込みにも付ける。模擬サーバーの --token）")
     parser.add_argument("--export-folder", default="", help="撮像計画ファイル出力で、出力先のないシステムのファイルを書くフォルダ（既定: 一時フォルダ）")
     parser.add_argument("--roles", default=None, help="ダッシュボードの入力と共通の指標で使う担当のコード（PLANNER・OBSERVER など、カンマ区切り。既定: すべての機能）")
@@ -1058,7 +1075,7 @@ def main(argv: Optional[list] = None) -> None:
         with open(args.config, encoding="utf-8-sig") as f:
             config = load_jsonc(f.read())
         return {"name": os.path.basename(args.config), "config": config, "problem": "", "timeZone": args.time_zone,
-                "words": bool(args.words), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config}
+                "words": bool(args.words), "propose": bool(args.propose), "direct": direct_on(config), "inputs": True, "views": True, "etl": "spatialEtl" in config}
 
     def zones() -> None:
         # The settings file's time zones (timeZone, timeZones), as MIKAGE sets them when its settings change.
@@ -1107,6 +1124,12 @@ def main(argv: Optional[list] = None) -> None:
 
         with open(args.words, encoding="utf-8-sig") as f:
             words = canned(json.load(f))
+    propose = None
+    if args.propose:
+        from .dashboard_propose import canned as proposed
+
+        with open(args.propose, encoding="utf-8-sig") as f:
+            propose = proposed(json.load(f))
     out = args.export_folder or os.path.join(gettempdir(), f"mikage-plan-files-{os.getpid()}")
     inputs = Inputs(PlainInputEnv(settings, ask, roles, os.path.dirname(os.path.abspath(args.config)), out,
                                   lambda url, name, data: _upload_directly(url, name, data, args.token)))
@@ -1132,7 +1155,7 @@ def main(argv: Optional[list] = None) -> None:
                                                     "user": "etl-fake", "why": ""})
     etl = EtlJobs(etl_settings, fake_engine() if args.etl_fake else None, needs_python=not args.etl_fake,
                   **({"access": fake_access} if args.etl_fake else {}))
-    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl)
+    server = AnalysisServer(page, settings, ask, args.port, _fetch_directly, feed, dashboards, words, route, inputs, views, etl, propose)
     print(server.url, flush=True)
     try:
         while True:
