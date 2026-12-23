@@ -711,38 +711,56 @@ class ServerWriter:
     def pick(self, messages: Sequence[Message], begun: Sequence[str], options: Sequence[str], after: str = "",
              cancelled: Callable[[], bool] = lambda: False) -> str:
         """
-        One of `options`, as GenAiWriter.pick: asked for as JSON whose only
-        value is one of them (`response_format`: vLLM's, llama.cpp's and
-        OpenAI's servers keep to it; the answer is looked for among them
-        whatever the server did). What was chosen before is told in the last
-        turn (a chat API begins an answer of its own).
+        One of `options`, as GenAiWriter.pick: asked for as JSON whose value
+        is one of them (`response_format`: vLLM's, llama.cpp's and OpenAI's
+        servers keep to it; the answer is looked for among them whatever the
+        server did). A JSON begun before (`begun`: 「{"項目": "地名", "値": "」)
+        is written again from its start, each value already chosen the only
+        one it may be: nothing more is told, since the conversation's examples
+        show that JSON, and the model chooses as it does on this computer (a
+        chat API begins an answer of its own; 2026-12-23: told the names again,
+        a 3B put in a 色分け nobody asked for).
         """
+        done, name = begun_json("".join(begun))
         asked = [dict(m) for m in messages]
-        so_far = f"ここまでの答え: {''.join(begun)}\nこの続きに入る" if begun else ""
-        asked[-1]["content"] += (f"\n\n{so_far}答えを、次の候補から 1 つだけ選び、{{\"{PICK_NAME}\": \"候補\"}} の JSON で答える。"
-                                 + ("頼みに書いていなければ「なし」。" if "なし" in options else "") + "\n候補: " + "・".join(options))
-        schema = {"type": "object", "properties": {PICK_NAME: {"type": "string", "enum": list(options)}},
-                  "required": [PICK_NAME], "additionalProperties": False}
+        if name == PICK_NAME:
+            asked[-1]["content"] += f"\n\n{{\"{name}\": \"候補\"}} の形の JSON で答える。「候補」は次から 1 つだけ選ぶ。\n候補: " + "・".join(options)
+        values = {**{k: [v] for k, v in done.items()}, name: list(options)}
+        schema = {"type": "object", "properties": {k: {"type": "string", "enum": v} for k, v in values.items()},
+                  "required": list(values), "additionalProperties": False}
         text = self._reply(asked, PICK_TOKENS, cancelled, {"response_format": {
             "type": "json_schema", "json_schema": {"name": "pick", "strict": True, "schema": schema}}})
-        return picked_in(text, options)
+        return picked_in(text, options, name)
 
     def prime(self, messages: Sequence[Message], room: int = 64) -> None:
         """Nothing: the server keeps what it has read (its prefix cache)."""
 
 
-#: A server's pick: the name of the JSON's value, and how long it may be (tokens).
+#: A server's pick: the name of the JSON's value (no JSON was begun), and how long the JSON may be (tokens).
 PICK_NAME = "答え"
-PICK_TOKENS = 96
+PICK_TOKENS = 256
 
 
-def picked_in(text: str, options: Sequence[str]) -> str:
-    """The option a server answered with: its JSON's value, else the longest option named in the text (AiError: none)."""
+def begun_json(begun: str) -> tuple[dict, str]:
+    """An answer's JSON begun up to a value (「{"項目": "地名", "値": "」): what is chosen, and the name being asked ({}, 「答え」: none begun)."""
     try:
-        value = json.loads(text)
+        value = json.loads(begun + '"}')
+    except ValueError:
+        return {}, PICK_NAME
+    if not isinstance(value, dict) or not value:
+        return {}, PICK_NAME
+    name = list(value)[-1]
+    return {k: v for k, v in value.items() if k != name}, name
+
+
+def picked_in(text: str, options: Sequence[str], name: str = PICK_NAME) -> str:
+    """The option a server answered with: its JSON's `name`, else the longest option named in the text (AiError: none)."""
+    found = re.search(r"\{.*\}", text, re.S)
+    try:
+        value = json.loads(found.group() if found else text)
     except ValueError:
         value = None
-    value = value.get(PICK_NAME) if isinstance(value, dict) else value
+    value = value.get(name) if isinstance(value, dict) else value
     if isinstance(value, str) and value in options:
         return value
     named = [o for o in options if o in text]

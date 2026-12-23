@@ -385,9 +385,9 @@ def test_the_server_writer_asks_and_reads_the_stream():
 
 
 def test_the_server_writer_picks_one_of_the_names():
-    """部品の提案 on a server: JSON whose only value is one of the names (response_format), looked for among them whatever it did."""
+    """部品の提案 on a server: JSON whose value is one of the names (response_format), looked for among them whatever it did."""
     sent = []
-    answers = ['{"答え": "棒グラフ"}', "```\n地図（格子で集計） です\n```", "天気"]
+    answers = ['{"答え": "棒グラフ"}', '```json\n{"項目": "種別", "値": "件数", "色分け": "活動"}\n```', "```\n地図（格子で集計） です\n```", "天気"]
 
     def send(url, body, authcfg, limit_ms):
         sent.append(body)
@@ -395,14 +395,19 @@ def test_the_server_writer_picks_one_of_the_names():
 
     w = ServerWriter(TextModel("gpu", "", 0, "https://llm.local/v1", "gemma"), send, lambda _u: None)
     messages = [{"role": "system", "content": "一覧"}, {"role": "user", "content": "種別ごとの数"}]
+    schema = lambda: sent[-1]["response_format"]["json_schema"]["schema"]
     assert w.pick(messages, (), ["棒グラフ", "表"]) == "棒グラフ"
-    schema = sent[0]["response_format"]["json_schema"]["schema"]
-    assert schema["properties"]["答え"]["enum"] == ["棒グラフ", "表"] and sent[0]["max_tokens"] < 200
-    assert sent[0]["messages"][-1]["content"].startswith("種別ごとの数\n\n答えを、次の候補から 1 つだけ選び")
+    assert schema()["properties"] == {"答え": {"type": "string", "enum": ["棒グラフ", "表"]}} and sent[0]["max_tokens"] < 300
+    assert sent[0]["messages"][-1]["content"] == ('種別ごとの数\n\n{"答え": "候補"} の形の JSON で答える。「候補」は次から 1 つだけ選ぶ。\n候補: 棒グラフ・表')
     assert messages[-1]["content"] == "種別ごとの数"  # (the caller's own left as it was)
-    # What was picked before is told; a server that ignores the format: the longest name in what it wrote.
-    assert w.pick(messages, ('{"項目": "', '種別"'), ["地図", "地図（格子で集計）"], '"') == "地図（格子で集計）"
-    assert 'ここまでの答え: {"項目": "種別"\n' in sent[1]["messages"][-1]["content"]
+    # A JSON begun before is written again from its start, what was chosen the only value it may have.
+    begun = ('{"項目": "', '種別"', ', "値": "', '件数"', ', "色分け": "')
+    assert w.pick(messages, begun, ["なし", "活動"], '"') == "活動"
+    assert {k: v["enum"] for k, v in schema()["properties"].items()} == {"項目": ["種別"], "値": ["件数"], "色分け": ["なし", "活動"]}
+    assert schema()["required"] == ["項目", "値", "色分け"]
+    assert sent[1]["messages"] == messages
+    # A server that ignores the format: the longest name in what it wrote, else why not.
+    assert w.pick(messages, (), ["地図", "地図（格子で集計）"]) == "地図（格子で集計）"
     with pytest.raises(AiError, match="E611"):
         w.pick(messages, (), ["棒グラフ", "表"])
 
