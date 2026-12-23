@@ -80,8 +80,8 @@ Windows 版の zip の ONNX Runtime GenAI（Windows ML 版）は、DirectML で 
 
 | モデル | 大きさ | 使うメモリー | 当たり |
 |---|---|---|---|
-| [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it)（Google、Apache 2.0）おすすめ | 5.6 GB | 約 8 GB | @@E4B@@ |
-| [Ministral 3 3B](https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512)（Mistral AI、Apache 2.0）軽くするなら | 2.1 GB | 約 5 GB | @@MIN@@ |
+| [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it)（Google、Apache 2.0）おすすめ | 5.6 GB | 約 8 GB | 部品 66/71、中身 20/24（変換したものを本番のコードで） |
+| [Ministral 3 3B](https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512)（Mistral AI、Apache 2.0）軽くするなら | 2.1 GB | 約 5 GB | 部品 65/72、中身 19/24（検討のときの問い方。llama.cpp） |
 
 **Gemma 4 E4B の作り方**（2026-12-23、Linux の CPU で確かめた。Windows では未確認）。ONNX Runtime GenAI 0.20 の builder は E4B を変換できないので、onnx-community の ONNX（Transformers.js 用）を 1 つのモデルにまとめる:
 
