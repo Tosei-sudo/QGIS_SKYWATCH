@@ -157,9 +157,9 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | カテゴリ セレクター「分類」「可動部」 | `VW_OBS_PART` の `LEAF_KIND`・`PART_NAME` | 「可動部」は 1 つ選ぶ（状態の選択肢は可動部ごとに違うため） |
 | 日付セレクター「期間」 | — | 既定は過去 30 日。`SEEN_DATE` で絞る |
 | インジケーター「いま開」 | `VW_OBS_PART` | `IS_LATEST` = 1 かつ `PART_STATE` = 開 の件数（対象物ごとの最新の状態） |
-| 表「いまの一覧」 | `VW_OBS_PART` の `IS_LATEST` = 1 | 行 `OBJECT_NAME`、列 `PART_NAME`、値 `STATE_LABEL`（と `ANGLE_LABEL`）。セルを `STATE_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)。プラグインと同じ状態の色: 平面図で付けた色、開 `#2f9e44`・閉 `#868e96` などの決まった色、並び順の既定の色）。`STATE_CHANGED` = 1 の行を太字 |
+| 表「いまの一覧」 | `VW_OBS_PART` の `IS_LATEST` = 1 | 行 `OBJECT_NAME`、列 `PART_NAME`、値 `STATE_LABEL`（と `ANGLE_LABEL`・`POS_LABEL`）。セルを `STATE_COLOR` で塗る（[Arcade の書式設定](#リストテーブルインジケーターの色)。プラグインと同じ状態の色: 平面図で付けた色、開 `#2f9e44`・閉 `#868e96` などの決まった色、並び順の既定の色）。`STATE_CHANGED` = 1 の行を太字 |
 | 系列グラフ「状態ごとの数」 | `VW_OBS_PART` | カテゴリ `SEEN_DATE`（日）、分割 `STATE_LABEL`、積み上げ。系列の色は列から取れないので、上の表と同じ色（`STATE_COLOR` の値）を系列ごとに手で付ける |
-| リスト「変わった対象物」 | `VW_OBS_PART` | `STATE_CHANGED` = 1 か `TURN_DEG` >= 30。並べ替え `SEEN_AT` の新しい順。行に `OBJECT_NAME`・`PART_NAME`・`CHANGE_LABEL`・`SEEN_AT`・`PLACE_LABEL` |
+| リスト「変わった対象物」 | `VW_OBS_PART` | `STATE_CHANGED` = 1 か `TURN_DEG` >= 30 か `MOVE_PCT` >= 10。並べ替え `SEEN_AT` の新しい順。行に `OBJECT_NAME`・`PART_NAME`・`CHANGE_LABEL`・`SEEN_AT`・`PLACE_LABEL` |
 | マップ | Web マップ（`VW_OBS_RECORD` の点） | 可動部は地図に描かない。表やリストの選択で記録の点を絞る |
 
 - 1 対象物 1 日 1 件で数えるプラグインと違い、ダッシュボードは行（記録）の数。同じ対象物を同じ日に何枚もの画像で記録すると多く出る。ほぼ同じにしたいときは、統計を `OBJECT_ID` の個別の数にする
@@ -320,7 +320,7 @@ ArcGIS Enterprise の Dashboards で、MIKAGE が書く Esri のテーブルを�
 | `VW_NAMED_AREA_WEEK` | 地名 × 7 日の区間（直近 26） | なし | `TBL_NAMED_AREA`・`VW_OBS_RECORD` | `RECORDS`（`USUAL_RECORDS`・`SURGE_RECORDS` に分けたものも）・`THINGS`・`QUANTITY_TOTAL`（数量の合計）・`NORMAL`・`UPPER_LINE`・`CHANGE`・`SCORE`・`TREND_CLASS`・`WEEK_START_DATE` | N1・N2 |
 | `VW_NAMED_AREA_THING` | 地名 × 対象物 | ポイント（その地名での最後の記録） | `VW_OBS_RECORD`・`VW_OBS_THING`・`TBL_NAMED_AREA` | ここで `FIRST_SEEN_AT`・`LAST_SEEN_AT`・`SEEN_COUNT`・`SEEN_DAYS`、`WHERE_NOW`・`THING_LAST_PLACE`・`LAST_QUANTITY` | N2 |
 | `VW_NAMED_AREA_STATUS` | 地名 | ポリゴン | `TBL_NAMED_AREA`・上の 3 本・`VW_OBS_THING` | `PLACE_LABEL`（地名（管理番号））・`LAST_7D`・`NORMAL_7D`・`CHANGE_7D`・`TREND_SCORE`・`TREND_CLASS`・`RECORDS_30D`・`THINGS_30D`・`TOP_KIND_30D`・`THINGS_LAST_HERE`・`ALERTS_30D`・`QUANTITY_7D`・`QUANTITY_30D`・`QUANTITY_LAST_HERE`（数量の合計） | N1・N2・N3 |
-| `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（対象物の前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`IS_LATEST`、記録の対象物・分類・見た日時・地名 | O4 |
+| `VW_OBS_PART` | 削除していない記録の可動部 | なし（テーブル） | `TBL_OBS_PART`・`VW_OBS_RECORD` | `PART_ID`・`PART_NAME`・`PART_STATE`・`STATE_LABEL`・`PART_ANGLE`（対象物の前から時計回り）・`ANGLE_LABEL`（「右 30°」）・`PART_VALUE`・`PART_POS`（移動部品のレール上の位置 %）・`POS_LABEL`（「65%」）・`PREV_STATE`・`STATE_CHANGED`・`CHANGE_LABEL`・`PREV_ANGLE`・`TURN_DEG`・`PREV_POS`・`MOVE_PCT`・`IS_LATEST`、記録の対象物・分類・見た日時・地名 | O4 |
 | `VW_NAMED_AREA_INOUT` | 画像 × 地名（記録の `NAMED_AREA_OBJECTID`）× 種別 | なし | `VW_OBS_RECORD`・`TBL_NAMED_AREA` | `THIS_AREA_RECORDS`・`OTHER_AREA_RECORDS`・`NO_AREA_RECORDS`・`ALL_RECORDS`（この地名の中・ほかの地名の中・地名なし・全体の件数）と、同じ 4 つの数量の合計（`…_QUANTITY`）、`PLACE_LABEL`・`AREA_USE`・`ACTIVE`・`IMAGE_ID`・`IMAGE_NAME`・`IMAGE_TIME`・`SATELLITE_LABEL`・`ROOT_KIND`・`KIND_2`・`LEAF_KIND`・`SEEN_DATE`・`SEEN_MONTH`・`DAYS_AGO` | N2 |
 | `VW_OBS_CANDIDATE` | 削除していない記録の候補の種別の 1 つ | なし（テーブル） | `TBL_OBSERVATION`・`TBL_TAXONOMY`・`VW_OBS_RECORD` | `CANDIDATE_NO`・`CANDIDATE_KIND`（候補の分類の今のパス）・`CANDIDATE_CLASS_ID`・`CANDIDATE_MEMBER`・`CANDIDATE_NAME`・`CANDIDATE_STATE`、記録の対象物・分類・画像・見た日時・地名・確認の状態 | （まだ構成案なし） |
 
@@ -406,7 +406,7 @@ return { middleTextColor: DefaultValue($datapoint.TREND_COLOR, ''), attributes: 
 
 [組織の列を足す](#組織の列を足す)と同じ手順で、列が増えた 9 本を登録し直す。ほかのビュー（`VW_PLAN_SHOT`・`VW_PLAN_QUOTA_MONTH`・`VW_OBS_IMAGE_WORK`・`VW_ALERT_LOG`・`VW_NAMED_AREA_WEEK`）は流し直すだけでよい。
 
-1. 前提を確かめる: `TBL_AREA_CATEGORY` があり、`TBL_NAMED_AREA` に `COLOR`・`CATEGORY_ID`、`TBL_TAXONOMY` に `PART_PLAN` がある（なければ、サービスを止めて `create_tables.py` をもう一度実行し、編集用の `MIKAGE` サービスを上書き公開する）
+1. 前提を確かめる: `TBL_AREA_CATEGORY` があり、`TBL_NAMED_AREA` に `COLOR`・`CATEGORY_ID`、`TBL_TAXONOMY` に `PART_PLAN`、`TBL_OBS_PART` に `PART_POS` がある（なければ、サービスを止めて `create_tables.py` をもう一度実行し、編集用の `MIKAGE` サービスを上書き公開する）
 2. 開発用のデータベースで、ファイル全体を流して確かめる。`SELECT PLACE_STATE, PLACE_COLOR, COUNT(*) FROM VW_OBS_RECORD GROUP BY PLACE_STATE, PLACE_COLOR` と `SELECT PART_NAME, STATE_LABEL, STATE_COLOR, COUNT(*) FROM VW_OBS_PART GROUP BY PART_NAME, STATE_LABEL, STATE_COLOR` を見て、プラグインの地名の色・「可動部の状態」の色と突き合わせる
 3. 本番: ダッシュボード用のサービス（例 `MIKAGE_DASHBOARD`）を止める
 4. ArcGIS Pro でデータ所有者として接続し、カタログで 9 本を作った順の逆に削除する: `VW_OBS_PART`・`VW_NAMED_AREA_STATUS`・`VW_NAMED_AREA_THING`・`VW_OBS_THING`・`VW_OBS_RECORD`・`VW_PLAN_FIXED_POINT`・`VW_PLAN_QUOTA_USAGE`・`VW_PLAN_REQUEST_DAY`・`VW_PLAN_HISTORY`

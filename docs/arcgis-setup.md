@@ -406,10 +406,21 @@ COMMIT;
 
 ```sql
 SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
-       p.PART_ID, p.PART_NAME, p.PART_STATE, p.PART_ANGLE, p.PART_VALUE
+       p.PART_ID, p.PART_NAME, p.PART_STATE, p.PART_ANGLE, p.PART_VALUE, p.PART_POS
   FROM TBL_OBSERVATION o JOIN TBL_OBS_PART p ON p.OBS_ID = o.OBS_ID
  WHERE o.DELETED_AT IS NULL
 ```
+
+### 移動部品の位置の列を足す
+
+2026-12-23 に追加した[移動部品](features/observations.md#移動部品レール上の位置)（レールの上を動く門型クレーン・移動屋根など）の位置を、`TBL_OBS_PART` の `PART_POS`（Double、レールの端から 0〜100%）に持つ。前からある表には次の手順で足す（データはそのまま）。
+
+1. ArcGIS Server のサービスを止める（参照で公開しているとき。属性を足す間、表がロックされるため）
+2. プラグインを新しくして `create_tables.py` をもう一度実行する（足りない列だけが足される）
+3. `publish_service.py publish` で上書き公開し、サービスを動かす。設定ファイルは変えなくてよい（`parts` の `fields` を書いているときは `"pos": "PART_POS"` を足す）
+4. ダッシュボードを使っているときは `dashboard_views_oracle.sql` を流し直す（`VW_OBS_PART` が `PART_POS` を読むため、列を足してから）
+
+列を足すまでは、移動部品の位置だけが保存されない（記録とほかの可動部は保存し、「移動部品の位置は保存不可」と出す）。平面図は `TBL_TAXONOMY` の `PART_PLAN` に入るので、列は増えない。
 
 ## 観測記録の確認の流れを入れる
 

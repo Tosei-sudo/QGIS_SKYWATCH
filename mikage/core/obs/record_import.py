@@ -197,7 +197,7 @@ def _get(row: SourceRow, mapping: dict[str, str], key: str) -> Any:
     return row.values.get(column) if column else None
 
 
-_PART_WHATS = {"angle": "角度", "value": "数値"}
+_PART_WHATS = {"angle": "角度", "value": "数値", "pos": "位置"}
 
 
 def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef], problems: list[str],
@@ -218,12 +218,12 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
         for name in names:
             cells = {what: row.values.get(c) for (n, what), c in columns.items() if n == name}
             numbers: dict[str, Optional[float]] = {}
-            for what in ("angle", "value"):
+            for what in ("angle", "value", "pos"):
                 n, ok = _number(cells.get(what))
                 if not ok:
                     problems.append(f"{name}の{_PART_WHATS[what]}が数以外")
                 numbers[what] = n
-            value = PartValue("", name, _text(cells.get("state")), numbers["angle"], numbers["value"])
+            value = PartValue("", name, _text(cells.get("state")), numbers["angle"], numbers["value"], numbers["pos"])
             if value.says():
                 said.append(value)
         spoken = set(names)
@@ -246,7 +246,13 @@ def _row_parts(row: SourceRow, mapping: dict[str, str], defs: Sequence[PartDef],
         if v.angle is not None and not d.turns:
             warnings.append(f"{d.name}は回る部品以外（角度は取り込まない）")
         angle = None if v.angle is None or not d.turns else (v.angle % 360 + 360) % 360
-        value = replace(v, part_id=d.id, name=d.name, angle=angle)
+        pos = v.pos if d.moves else None
+        if v.pos is not None and not d.moves:
+            warnings.append(f"{d.name}は移動部品以外（位置は取り込まない）")
+        if pos is not None and not 0 <= pos <= 100:
+            problems.append(f"{d.name}の位置が 0〜100% 以外")
+            pos = None
+        value = replace(v, part_id=d.id, name=d.name, angle=angle, pos=pos)
         if value.says():
             out.append(value)
     return tuple(out), spoken

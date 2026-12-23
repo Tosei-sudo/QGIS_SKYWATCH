@@ -1,24 +1,25 @@
 """
 平面図 (可動部, 作り直し 2026-12-01; core/obs/parts.py): a class's plan painted, its front to the right: the outline,
 each part in its state's colour (記録なし hatched grey, 目印 light grey), a turning part as an arm at its angle (dashed
-at rest when none is recorded), the part chosen outlined in blue, a part changed since the thing's record before
-marked 「!」.
+at rest when none is recorded), a moving part on its rail where it is (hatched where none is recorded, dashed where
+the thing's record before had it; its arm at its angle; the rail's named places under it), the part chosen outlined in
+blue, a part changed since the thing's record before marked 「!」.
 
 Shown in the record form (ui/part_editor.py: pressed, a part is chosen, pressed again its next state; a turning part's
-tip dragged sets its angle), in 分類体系の編集 and この対象物の流れ (only shown), and under the plan editor's canvas
+tip dragged sets its angle, a moving one dragged its position), in 分類体系の編集 and この対象物の流れ (only shown), and under the plan editor's canvas
 (ui/plan_editor.py, which draws on it).
 """
 from __future__ import annotations
 
 import math
 import re
-from typing import Iterable, Mapping, Optional
+from typing import Collection, Iterable, Mapping, Optional
 
 from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QSizePolicy, QToolTip, QWidget
 
-from ..core.obs.api import BACKS, PartDef, PartValue, Plan, angle_text
+from ..core.obs.api import BACKS, PartDef, PartValue, Plan, angle_text, end_names, pos_text
 
 OUTLINE = "#475569"
 OUTLINE_FILL = "#f8fafc"
@@ -35,6 +36,11 @@ MARGIN = 14
 #: How near (px) a press is to a turning part's tip, or its arm, to take it.
 TIP_SLACK = 12
 ARM_SLACK = 8
+#: A rail and its named places; the least size (px) of a part on it.
+RAIL = "#64748b"
+RAIL_TICK = "#cbd5e1"
+PLACE = "#7c5cbf"
+LEAST_BODY = 11.0
 #: The angle dragged goes in steps of this (degrees).
 SNAP = 5
 
@@ -66,6 +72,8 @@ class PlanView(QWidget):
     stepped = pyqtSignal(str)
     #: A turning part's tip dragged: its angle (degrees from the front, clockwise).
     turned = pyqtSignal(str, float)
+    #: A moving part dragged along its rail: its position (%).
+    slid = pyqtSignal(str, float)
     #: A key on a part: its state ('' 記録なし).
     keyed = pyqtSignal(str, str)
 
@@ -75,12 +83,16 @@ class PlanView(QWidget):
         self.front = "前"
         self.values: dict[str, PartValue] = {}
         self.changed: set[str] = set()
+        #: What the thing's record before said, by part id (a moving part's place then, dashed).
+        self.before: dict[str, PartValue] = {}
         self.chosen = ""
         self.interactive = interactive
         self.max_height, self.min_height = max_height, min_height
         #: A trace picture under the plan (the editor's 下絵), with its opacity.
         self.underlay = None
         self._press: Optional[tuple[str, str, QPointF]] = None
+        #: A moving part dragged: how far (%) the pointer took it from its middle.
+        self._grip = 0.0
         self._dragging = False
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -99,10 +111,12 @@ class PlanView(QWidget):
         self._fit_height()
         self.update()
 
-    def set_values(self, values: Mapping[str, PartValue], changed: Iterable[str] = ()) -> None:
-        """The parts' values by part id, and the parts changed since the thing's record before."""
+    def set_values(self, values: Mapping[str, PartValue], changed: Iterable[str] = (),
+                   before: Optional[Mapping[str, PartValue]] = None) -> None:
+        """The parts' values by part id, the parts changed since the thing's record before, and what that one said."""
         self.values = dict(values)
         self.changed = set(changed)
+        self.before = dict(before or {})
         self.update()
 
     def set_chosen(self, part_id: str) -> None:
@@ -163,26 +177,65 @@ class PlanView(QWidget):
         v = self.values.get(part.id)
         return v.angle if v is not None else None
 
+    def pos_of(self, part: PartDef) -> Optional[float]:
+        """A moving part's position as recorded (%); None none."""
+        v = self.values.get(part.id)
+        return v.pos if v is not None else None
+
+    def mover(self, part: PartDef, pos: Optional[float]) -> QPolygonF:
+        """A moving part's box at a position of its rail (px), turned as the rail goes there."""
+        x, y, way = part.along(pos)
+        c, k, a = self.to_px(x, y), self.scale()[0], math.radians(way)
+        w, h = max(LEAST_BODY, part.body[0] * k) / 2, max(LEAST_BODY, part.body[1] * k) / 2
+        return QPolygonF([QPointF(c.x() + u * math.cos(a) - v * math.sin(a), c.y() + u * math.sin(a) + v * math.cos(a))
+                          for u, v in ((-w, -h), (w, -h), (w, h), (-w, h))])
+
     def shape_rect(self, part: PartDef) -> QRectF:
+        if part.moves:
+            return self.mover(part, self.pos_of(part)).boundingRect()
         x0, y0, x1, y1 = part.box()
         a, b = self.to_px(x0, y0), self.to_px(x1, y1)
         return QRectF(a, b).normalized()
 
     def tip_px(self, part: PartDef) -> QPointF:
-        return self.to_px(*part.tip(self.angle_of(part)))
+        return self.to_px(*part.tip(self.angle_of(part), self.pos_of(part)))
+
+    def pivot_px(self, part: PartDef) -> QPointF:
+        """What a part's angle turns round: a turning part's pivot, a moving one's middle."""
+        return self.to_px(*part.center()) if not part.moves else self.to_px(*part.along(self.pos_of(part))[:2])
 
     def part_at(self, pos: QPointF, everything: bool = False) -> tuple[str, str]:
-        """The part under a point and where on it ('tip', 'arm', 'body'); ('', '') none. `everything`: 目印 too."""
+        """The part under a point and where on it ('tip', 'arm', 'body'; a moving one: 'tip', 'mover', and 'rail' with
+        `everything`); ('', '') none. `everything`: 目印 too."""
         if self.plan is None:
             return "", ""
         parts = [p for p in self.plan.parts if p.placed() and (everything or p.records())]
-        for p in reversed([p for p in parts if p.turns]):
-            pivot, tip = self.to_px(p.at[0], p.at[1]), self.tip_px(p)
+        # The chosen one first: two on a rail may stand on each other.
+        movers = sorted((p for p in reversed(parts) if p.moves), key=lambda p: p.id != self.chosen)
+        for p in movers:
+            tip = self.tip_px(p)
+            if p.turns and math.hypot(pos.x() - tip.x(), pos.y() - tip.y()) <= TIP_SLACK:
+                return p.id, "tip"
+        for p in movers:
+            box = self.mover(p, self.pos_of(p))
+            if box.containsPoint(pos, Qt.FillRule.OddEvenFill) or any(
+                    _segment_distance(pos, box[i], box[(i + 1) % 4]) <= 3 for i in range(4)):
+                return p.id, "mover"
+        for p in movers:
+            if p.turns and _segment_distance(pos, self.pivot_px(p), self.tip_px(p)) <= ARM_SLACK:
+                return p.id, "arm"
+        for p in reversed([p for p in parts if p.turns and not p.moves]):
+            pivot, tip = self.pivot_px(p), self.tip_px(p)
             if math.hypot(pos.x() - tip.x(), pos.y() - tip.y()) <= TIP_SLACK:
                 return p.id, "tip"
             if _segment_distance(pos, pivot, tip) <= ARM_SLACK:
                 return p.id, "arm"
-        for p in reversed([p for p in parts if not p.turns]):
+        if everything:
+            for p in movers:
+                rail = [self.to_px(x, y) for x, y in p.rail()]
+                if any(_segment_distance(pos, a, b) <= 6 for a, b in zip(rail, rail[1:])):
+                    return p.id, "rail"
+        for p in reversed([p for p in parts if not p.turns and not p.moves]):
             r = self.shape_rect(p)
             if p.shape == "circle":
                 c = r.center()
@@ -221,10 +274,17 @@ class PlanView(QWidget):
             p.setBrush(QBrush(QColor(OUTLINE_FILL)))
             p.drawPolygon(poly)
         parts = [d for d in self.plan.parts if d.placed()]
-        for d in [d for d in parts if not d.records()] + [d for d in parts if d.records() and not d.turns]:
+        movers = [d for d in parts if d.moves]
+        for d in [d for d in parts if not d.records()] + [d for d in parts if d.records() and not d.turns and not d.moves]:
             self._paint_shape(p, d)
-        for d in [d for d in parts if d.turns]:
+        # A rail once, however many are on it.
+        for d in {d.at: d for d in movers}.values():
+            # A place where one stands is named by its label.
+            self._paint_rail(p, d, {m.place_at(at) for m in movers if m.at == d.at and (at := self.pos_of(m)) is not None})
+        for d in [d for d in parts if d.turns and not d.moves]:
             self._paint_turn(p, d)
+        for d in sorted(movers, key=lambda d: d.id == self.chosen):
+            self._paint_mover(p, d)
         for d in parts:
             if d.id in self.changed:
                 self._paint_changed(p, d)
@@ -278,6 +338,8 @@ class PlanView(QWidget):
         lines = [d.name]
         if d.records():
             said = v.state if v is not None and v.state else ""
+            if d.moves and v is not None and v.pos is not None:
+                said = "・".join(x for x in (said, pos_text(v.pos, d)) if x)
             if d.turns and v is not None and v.angle is not None:
                 said = "・".join(x for x in (said, angle_text(v.angle)) if x)
             if v is not None and v.value is not None and d.value_name:
@@ -285,10 +347,10 @@ class PlanView(QWidget):
             lines.append(said or "記録なし")
         return lines
 
-    def _paint_label(self, p: QPainter, d: PartDef, r: QRectF, light_text: bool) -> None:
+    def _paint_label(self, p: QPainter, d: PartDef, r: QRectF, light_text: bool) -> bool:
         """Inside the part: its name and state, else its name, else a short name (「ハッチ 3」 → 「3」), else nothing (its
         colour says the state; the table under the plan and the tip say the rest). Never outside: labels of parts side by
-        side would run into each other."""
+        side would run into each other. Returns whether all of it was written."""
         bold = QFont(self._small())
         bold.setBold(True)
         fm, fb = QFontMetrics(self._small()), QFontMetrics(bold)
@@ -303,7 +365,7 @@ class PlanView(QWidget):
             if widest + 4 <= r.width() and high <= r.height() + 2:
                 break
         else:
-            return
+            return False
         p.setPen(QColor("#ffffff") if light_text else QColor(TEXT))
         y = r.center().y() - high / 2
         for i, text in enumerate(chosen):
@@ -312,6 +374,7 @@ class PlanView(QWidget):
             h = QFontMetrics(f).height()
             p.drawText(QRectF(r.left(), y, r.width(), h), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter), text)
             y += h
+        return chosen is lines
 
     def _paint_turn(self, p: QPainter, d: PartDef) -> None:
         pivot = self.to_px(d.at[0], d.at[1])
@@ -360,8 +423,131 @@ class PlanView(QWidget):
         p.setPen(QColor(TEXT if said or (v is not None and v.state) else MUTED))
         p.drawText(QRectF(x, y, w, h), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
 
-    def _paint_changed(self, p: QPainter, d: PartDef) -> None:
+    def _paint_rail(self, p: QPainter, d: PartDef, stood: Collection[str] = ()) -> None:
+        """A rail: two lines with a tick every 10% (a longer one at its ends and its middle), its named places marked."""
+        points = [self.to_px(x, y) for x, y in d.rail()]
+        gauge = max(2.0, min(4.0, d.body[1] * self.scale()[0] * 0.18))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(11):
+            x, y, way = d.along(i * 10)
+            c, a = self.to_px(x, y), math.radians(way + 90)
+            half = gauge + (5 if i % 5 == 0 else 2)
+            p.setPen(QPen(QColor(RAIL if i % 5 == 0 else RAIL_TICK), 1.6 if i % 10 == 0 else 1.1))
+            p.drawLine(QPointF(c.x() - half * math.cos(a), c.y() - half * math.sin(a)),
+                       QPointF(c.x() + half * math.cos(a), c.y() + half * math.sin(a)))
+        p.setPen(QPen(QColor(RAIL), 1.4))
+        for a, b in zip(points, points[1:]):
+            length = math.hypot(b.x() - a.x(), b.y() - a.y())
+            if length == 0:
+                continue
+            off = QPointF(-(b.y() - a.y()) / length * gauge, (b.x() - a.x()) / length * gauge)
+            p.drawLine(a + off, b + off)
+            p.drawLine(a - off, b - off)
+        # The named places: a mark on the rail, the name beside it (one that would run into the one before left out: its tip).
+        p.setFont(self._small())
+        fm = QFontMetrics(self._small())
+        taken: list[QRectF] = []
+        for name, pos in d.places():
+            x, y, way = d.along(pos)
+            c, a = self.to_px(x, y), math.radians(way)
+            p.setPen(QPen(QColor("#ffffff"), 1))
+            p.setBrush(QBrush(QColor(PLACE)))
+            p.drawPolygon(QPolygonF([QPointF(c.x(), c.y() - 5), QPointF(c.x() + 5, c.y()), QPointF(c.x(), c.y() + 5), QPointF(c.x() - 5, c.y())]))
+            if name in stood:
+                continue
+            half = max(LEAST_BODY, d.body[1] * self.scale()[0]) / 2 + 3
+            w, h = fm.horizontalAdvance(name) + 2, fm.height()
+            r = QRectF(c.x() - w / 2, c.y() + half, w, h) if abs(math.cos(a)) >= 0.5 else QRectF(c.x() - half - w, c.y() - h / 2, w, h)
+            r.moveLeft(max(2.0, min(self.width() - w - 2, r.left())))
+            if any(r.intersects(t) for t in taken):
+                continue
+            taken.append(r)
+            p.setPen(QColor(PLACE))
+            p.drawText(r, int(Qt.AlignmentFlag.AlignCenter), name)
+
+    def _paint_mover(self, p: QPainter, d: PartDef) -> None:
+        """A moving part on its rail (see the module)."""
+        v = self.values.get(d.id)
+        pos = self.pos_of(d)
+        color, light_text = self._fill(d)
+        said = v is not None and v.says()
+        if color is None and pos is not None:
+            color, light_text = "#334155", True
+        box = self.mover(d, pos)
+        b = self.before.get(d.id)
+        if b is not None and b.pos is not None and (pos is None or abs(b.pos - pos) >= 1):
+            p.setPen(QPen(QColor(MARK_LINE), 1.3, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolygon(self.mover(d, b.pos))
+        pivot, tip = self.pivot_px(d), self.tip_px(d)
         if d.turns:
+            turned = v is not None and v.angle is not None
+            width = max(4.0, min(9.0, self.scale()[0] * 6))
+            pen = QPen(QColor(color or NO_RECORD), width, Qt.PenStyle.SolidLine if turned else Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap)
+            if not turned:
+                pen.setDashPattern([1.5, 1.2])
+            if d.id == self.chosen:
+                p.setPen(QPen(QColor(CHOSEN), width + 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(pivot, tip)
+            p.setPen(pen)
+            p.drawLine(pivot, tip)
+            p.setPen(QPen(QColor("#ffffff"), 1.5))
+            p.setBrush(QBrush(QColor(color or NO_RECORD)))
+            p.drawEllipse(tip, 5.5 if self.interactive else 4, 5.5 if self.interactive else 4)
+        if color:
+            p.setPen(QPen(QColor(color).darker(140), 1.2))
+            # Without a position its place is not known: its colour (the state) hatched.
+            p.setBrush(QBrush(QColor(color)))
+            p.drawPolygon(box)
+            if pos is None:
+                p.setBrush(QBrush(QColor(255, 255, 255, 130), Qt.BrushStyle.BDiagPattern))
+                p.drawPolygon(box)
+        else:
+            p.setPen(QPen(QColor(NO_RECORD), 1.2))
+            p.setBrush(QBrush(QColor(NO_RECORD_FILL)))
+            p.drawPolygon(box)
+            p.setBrush(QBrush(QColor(NO_RECORD), Qt.BrushStyle.BDiagPattern))
+            p.drawPolygon(box)
+        r = box.boundingRect()
+        if d.id == self.chosen:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(CHOSEN), 3))
+            p.drawPolygon(box)
+            p.setPen(QPen(QColor(CHOSEN), 1.2, Qt.PenStyle.DashLine))
+            p.drawRoundedRect(r.adjusted(-5, -5, 5, 5), 5, 5)
+        # On a rail not level, the text would leave the turned box.
+        level = abs(math.cos(math.radians(2 * d.along(pos)[2]))) > 0.97
+        whole = self._paint_label(p, d, r if level else QRectF(r.center().x() - r.height() / 2, r.top(), r.height(), r.height()), light_text)
+        if not said or pos is None or whole:
+            return
+        # Its position over it (beside it on a rail that goes up and down), away from its arm.
+        bold = QFont(self._small())
+        bold.setBold(True)
+        fm = QFontMetrics(bold)
+        text = d.place_at(pos) or pos_text(pos)
+        w, h = fm.horizontalAdvance(text) + 4, fm.height()
+        way = math.radians(d.along(pos)[2])
+        gap = 6 if d.id == self.chosen else 2
+        if abs(math.cos(way)) >= 0.5:
+            over = not (d.turns and tip.y() < pivot.y() - 4)
+            at = QRectF(r.center().x() - w / 2, r.top() - h - gap if over else r.bottom() + gap, w, h)
+        else:
+            right = not (d.turns and tip.x() > pivot.x() + 4)
+            at = QRectF(r.right() + gap if right else r.left() - gap - w, r.center().y() - h / 2, w, h)
+        at.moveLeft(max(2.0, min(self.width() - w - 2, at.left())))
+        at.moveTop(max(0.0, min(self.height() - h, at.top())))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(QColor(255, 255, 255, 200)))
+        p.drawRoundedRect(at, 2, 2)
+        p.setFont(bold)
+        p.setPen(QColor(TEXT))
+        p.drawText(at, int(Qt.AlignmentFlag.AlignCenter), text)
+
+    def _paint_changed(self, p: QPainter, d: PartDef) -> None:
+        if d.moves:
+            r = self.shape_rect(d)
+            at = QPointF(r.right() + 2, r.bottom())
+        elif d.turns:
             at = self.tip_px(d) + QPointF(10, -10)
         else:
             r = self.shape_rect(d)
@@ -388,18 +574,24 @@ class PlanView(QWidget):
         pid, where = self.part_at(pos)
         self._press = (pid, where, pos) if pid else None
         self._dragging = False
+        part = self.plan.part(pid) if self.plan and pid else None
+        if part is not None and where == "mover":
+            now = self.pos_of(part)
+            self._grip = part.nearest(*self.to_plan(pos)) - (part.stand if now is None else now)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
         pos = self._pos(event)
-        if self.interactive and self._press is not None and self._press[1] == "tip":
+        if self.interactive and self._press is not None and self._press[1] in ("tip", "mover"):
             if not self._dragging and math.hypot(pos.x() - self._press[2].x(), pos.y() - self._press[2].y()) > 3:
                 self._dragging = True
                 if self._press[0] != self.chosen:
                     self.picked.emit(self._press[0])
             if self._dragging:
                 part = self.plan.part(self._press[0]) if self.plan else None
-                if part is not None:
-                    pivot = self.to_px(part.at[0], part.at[1])
+                if part is not None and self._press[1] == "mover":
+                    self.slid.emit(part.id, part.snapped(part.nearest(*self.to_plan(pos)) - self._grip))
+                elif part is not None:
+                    pivot = self.pivot_px(part)
                     a = math.degrees(math.atan2(pos.y() - pivot.y(), pos.x() - pivot.x())) % 360
                     self.turned.emit(part.id, float(round(a / SNAP) * SNAP % 360))
                 return
@@ -407,7 +599,7 @@ class PlanView(QWidget):
             return
         pid, where = self.part_at(pos)
         if self.interactive:
-            self.setCursor(Qt.CursorShape.SizeAllCursor if where == "tip" else Qt.CursorShape.PointingHandCursor if pid
+            self.setCursor(Qt.CursorShape.SizeAllCursor if where in ("tip", "mover") else Qt.CursorShape.PointingHandCursor if pid
                            else Qt.CursorShape.ArrowCursor)
         tip = self.tip_text(pid, where)
         if tip:
@@ -424,6 +616,8 @@ class PlanView(QWidget):
             return text
         if where == "tip":
             return text + "\nドラッグで角度（{f}から時計回り）".format(f=self.front)
+        if where == "mover":
+            text += "\nドラッグで位置（0% {a}〜100% {b}）".format(**dict(zip("ab", end_names(part, self.front))))
         if part.states:
             return text + ("\n押すと次の状態" if pid == self.chosen else "\n押すと選択、もう一度押すと次の状態")
         return text
