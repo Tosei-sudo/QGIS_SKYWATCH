@@ -68,6 +68,8 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   (core/dash_views): what the page cannot read by itself (what QGIS has open, pictures
   MIKAGE makes from the image files, files and feeds without CORS), read only; a
   picture is answered as its bytes and never kept by the browser.
+* 監査ログ (2026-12-23): `mikage/audit` the page tells what it saved and copied (the file's name, size and SHA-256, the rows,
+  the tables, 機密区分; never what is in it), and MIKAGE writes the line (core/page_audit.py).
 * Addresses: `/` the page; `/mikage/alive` {server, page}: which start of the server this is and
   the version of its page (an open page asks it now and then: QGIS closed, started again, MIKAGE updated);
   `/mikage/config` the settings (JSON: server, name, config, problem, timeZone, words: whether 言葉で作る is
@@ -81,6 +83,7 @@ so the page needs neither a sign-in of its own nor the servers' CORS settings.
   `/mikage/view/<part>/<what>` GET or POST JSON → core/dash_views.Views (JSON, or a picture's bytes);
   `/mikage/etl/<what>` GET or POST JSON → core/spatial_etl_jobs.EtlJobs (空間 ETL: 一覧・試し実行・.sd 作り,
   docs/spatial-etl.md; JSON, or an .sd's bytes);
+  `/mikage/audit` POST JSON {events} → {taken} (core/page_audit.py);
   `/mikage/words` POST JSON {question, written?, error?} → {sql, written, title} (core/dashboard_words.py);
   `/mikage/token` POST JSON {url, renew?, base?} → {direct: true, token, expires} or {direct: false, why}
   (core/analysis_direct.py; the settings' layers and its portals' Web Maps only, the web tool 「日次の計算」 of
@@ -137,6 +140,8 @@ WORDS = "/mikage/words"
 INPUT = "/mikage/input"
 #: The dashboards' 表示 parts (core/dash_views): what the page cannot read by itself, read only.
 VIEW = "/mikage/view"
+#: What the page saved and copied, for MIKAGE's audit log (core/page_audit.py).
+AUDIT = "/mikage/audit"
 #: 空間 ETL's window (core/spatial_etl_jobs.EtlJobs).
 ETL = "/mikage/etl"
 #: How the page reads a layer: directly with a token, or through MIKAGE (core/analysis_direct.py).
@@ -830,6 +835,16 @@ class _Handler(BaseHTTPRequestHandler):
             value = {"direct": False, "why": error_value(error)["error"]["message"]}
         self._json(200, value)
 
+    def _audit(self, body: Any) -> None:
+        """What the page saved and copied, into MIKAGE's audit log (core/page_audit.take)."""
+        from .page_audit import take
+
+        try:
+            value = take(body)
+        except ValueError as error:
+            return self._fail(400, str(error))
+        self._json(200, value)
+
     def _words(self, body: Any) -> None:
         """言葉で作る (core/dashboard_words.py): the SQL written, or why not ({error}); the model may take a while."""
         words = self.server.owner.words
@@ -900,7 +915,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin != self.server.origin:
             return self._fail(403, "ほかのページからは使用不可")
-        if where not in ("/mikage/esri", WORDS, TOKEN) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/",
+        if where not in ("/mikage/esri", WORDS, TOKEN, AUDIT) and not where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/",
                                                                                ETL + "/")):
             return self._fail(404, "ない")
         try:
@@ -909,7 +924,7 @@ class _Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0 or size > MAX_BODY:
             return self._fail(413, "要求が過大")
-        if where in (WORDS, TOKEN) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
+        if where in (WORDS, TOKEN, AUDIT) or where.startswith((FEED + "/", DASHBOARDS + "/", INPUT + "/", VIEW + "/", ETL + "/")):
             try:
                 body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
@@ -918,6 +933,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._words(body)
             if where == TOKEN:
                 return self._route(body)
+            if where == AUDIT:
+                return self._audit(body)
             if where.startswith(DASHBOARDS + "/"):
                 return self._dashboards("POST", where[len(DASHBOARDS):], body)
             if where.startswith(INPUT + "/"):
@@ -1021,8 +1038,15 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--qgis-now", default="", help="ダッシュボードの表示に渡す QGIS の今（名前 → 値の JSON。聞かれるたびに読み直す。QGIS なし。ブラウザのテスト用）")
     parser.add_argument("--etl-fake", action="store_true",
                         help="空間 ETL を ArcGIS Pro の代わりに偽の ArcPy（mikage/tests/fake_arcpy_etl.py の見本のデータ）で動かす（ブラウザのテスト用）")
+    parser.add_argument("--audit-folder", default="", help="ページが保存・コピーしたものの監査ログを書くフォルダ（既定: 記録しない）")
     args = parser.parse_args(argv)
     time_display.choose(args.time_zone)
+    if args.audit_folder:
+        from . import audit
+
+        log = audit.AuditLog(args.audit_folder, audit.AuditSettings())
+        audit.set_log(log)
+        log.start()
 
     def page() -> bytes:
         with open(args.page, "rb") as f:

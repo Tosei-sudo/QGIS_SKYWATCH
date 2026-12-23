@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
 from .util import is_record
+from .view_tables import VIEWS, view_of
 
 #: A level's colour when the settings file gives none (white text is read on it).
 COLOR = "#334155"
@@ -96,9 +97,16 @@ class Classification:
         return next((v for v in self.levels if _key(v.name) == key), self.levels[-1])
 
     def of_table(self, table: str) -> Optional[Level]:
-        """A table's level (TBL_IMAGE_CATALOG_2, the analyses' name of a second service of a kind: TBL_IMAGE_CATALOG's)."""
+        """
+        A table's level (TBL_IMAGE_CATALOG_2, the analyses' name of a second service of a kind: TBL_IMAGE_CATALOG's); a
+        database view's (VW_OBS_RECORD) not in `tables` is the highest of the tables it is made of.
+        """
         name = table.upper()
-        return self.tables.get(name) or self.tables.get(_SECOND.sub("", name)) or self.default
+        own = self.tables.get(name) or self.tables.get(_SECOND.sub("", name))
+        if own is None:
+            view = view_of(name)
+            own = self.tables.get(view) or self.of_tables(*VIEWS[view]) if view else None
+        return own or self.default
 
     def of_tables(self, *tables: str) -> Optional[Level]:
         """The highest level of the tables used (None: no `classification`, or no table)."""
