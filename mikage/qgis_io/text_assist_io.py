@@ -719,10 +719,10 @@ class ServerWriter:
         """
         asked = [dict(m) for m in messages]
         so_far = f"ここまでの答え: {''.join(begun)}\nこの続きに入る" if begun else ""
-        asked[-1]["content"] += (f"\n\n{so_far}答えを、次の候補から 1 つだけ選び、{{\"{PICK_KEY}\": \"候補\"}} の JSON で答える。\n候補: "
-                                 + "・".join(options))
-        schema = {"type": "object", "properties": {PICK_KEY: {"type": "string", "enum": list(options)}},
-                  "required": [PICK_KEY], "additionalProperties": False}
+        asked[-1]["content"] += (f"\n\n{so_far}答えを、次の候補から 1 つだけ選び、{{\"{PICK_NAME}\": \"候補\"}} の JSON で答える。"
+                                 + ("頼みに書いていなければ「なし」。" if "なし" in options else "") + "\n候補: " + "・".join(options))
+        schema = {"type": "object", "properties": {PICK_NAME: {"type": "string", "enum": list(options)}},
+                  "required": [PICK_NAME], "additionalProperties": False}
         text = self._reply(asked, PICK_TOKENS, cancelled, {"response_format": {
             "type": "json_schema", "json_schema": {"name": "pick", "strict": True, "schema": schema}}})
         return picked_in(text, options)
@@ -732,7 +732,7 @@ class ServerWriter:
 
 
 #: A server's pick: the name of the JSON's value, and how long it may be (tokens).
-PICK_KEY = "答え"
+PICK_NAME = "答え"
 PICK_TOKENS = 96
 
 
@@ -742,7 +742,7 @@ def picked_in(text: str, options: Sequence[str]) -> str:
         value = json.loads(text)
     except ValueError:
         value = None
-    value = value.get(PICK_KEY) if isinstance(value, dict) else value
+    value = value.get(PICK_NAME) if isinstance(value, dict) else value
     if isinstance(value, str) and value in options:
         return value
     named = [o for o in options if o in text]
