@@ -418,7 +418,9 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 1. ArcGIS Server のサービスを止める（参照で公開しているとき。属性を足す間、表がロックされるため）
 2. プラグインを新しくして `create_tables.py` をもう一度実行する（足りない列だけが足される）
 3. `publish_service.py publish` で上書き公開し、サービスを動かす。設定ファイルは変えなくてよい（`parts` の `fields` を書いているときは `"pos": "PART_POS"` を足す）
-4. ダッシュボードを使っているときは `dashboard_views_oracle.sql` を流し直す（`VW_OBS_PART` が `PART_POS` を読むため、列を足してから）
+4. ダッシュボード用のビューを使っているときは、`VW_OBS_PART` を作り直して登録し直す（`PART_POS`・`POS_LABEL`・`PREV_POS`・`MOVE_PCT` の 4 列が増える。登録の情報は流し直すだけでは変わらない）。ダッシュボード用のサービスを止め、ArcGIS Pro で `VW_OBS_PART` を削除し、`dashboard_views_oracle.sql` を流し、`GRANT SELECT` を付け直して「ジオデータベースに登録」し、Web レイヤーを上書きする（[ビューの作り直し](arcgis-dashboards.md#本番での適用手順ビューの作り直し)の `VW_OBS_PART` だけの版）。`PART_POS` を足したあとに流す
+
+[個体の平面図の列](#個体の平面図の列を足す)も同じ日に足したので、まだどちらも足していなければ、`create_tables.py`・上書き公開・ビューの作り直しは 1 回で両方が済む。
 
 列を足すまでは、移動部品の位置だけが保存されない（記録とほかの可動部は保存し、「移動部品の位置は保存不可」と出す）。平面図は `TBL_TAXONOMY` の `PART_PLAN` に入るので、列は増えない。
 
@@ -429,7 +431,7 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 1. 参照で公開しているなら、`MIKAGE` サービスを止める
 2. プラグインを新しくして `create_tables.py` をもう一度実行する（`PART_PLAN` が足される。ほかの表・属性・データはそのまま）
 3. `publish_service.py publish` で上書き公開し、サービスを起動する
-4. ダッシュボード用のビューを使っているなら、`dashboard_views_oracle.sql` の `VW_OBS_PART` を流し直す（`STATE_COLOR` が個体の平面図の色を先に見る。列は変わらないので、登録・公開のやり直しは要らない）。`VW_OBS_PART` は `TBL_TAXONOMY_MEMBER` の `PART_PLAN` を読むので、手順 2 のあとに流す
+4. ダッシュボード用のビューを使っているなら、`dashboard_views_oracle.sql` の `VW_OBS_PART` を流し直す（`STATE_COLOR` が個体の平面図の色を先に見る。この変更だけなら列は変わらず、登録・公開のやり直しは要らない。[移動部品の位置の列](#移動部品の位置の列を足す)をまだ足していなければ、ビューの列が増えるので、そちらの手順 4 のとおりに登録し直す）。`VW_OBS_PART` は `TBL_TAXONOMY_MEMBER` の `PART_PLAN` を読むので、手順 2 のあとに流す
 
 - 列がなくてもプラグインは動く（個体の平面図だけが保存されず、個体の「可動部」タブにそう出る）。設定ファイルは変えなくてよい（属性名を変えているときは `taxonomyTable.members.fields.plan`）
 - ローカルの GeoPackage は個体の情報（`MEMBER_INFO`）の中に持つので、足す列はない
