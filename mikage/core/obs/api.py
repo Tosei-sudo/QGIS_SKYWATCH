@@ -75,8 +75,8 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from .output import observation_layers, ObservationLayer
     from .parts import (
         angle_text, BACKS, change_text as part_change_text, changed as part_changed, copied_part, DEFAULT_STATE_COLORS, front_of,
-        match as match_parts, new_part_id, OTHER_STATE_COLOR, PartDef, PartValue, Plan, PLAN_LIMIT, plan_at, plan_json, read_angle,
-        SHAPES as PART_SHAPES,
+        match as match_parts, new_part_id, OTHER_STATE_COLOR, PartDef, PartValue, Plan, PLAN_LIMIT, plan_at, plan_diff, PlanDiff, plan_json, PlanOf,
+        read_angle, SHAPES as PART_SHAPES,
         same_state as same_part_state, state_sets, TEMPLATES as PLAN_TEMPLATES, template_of, turned, value_text as part_text,
         values_json as parts_values_json, values_of as parts_values_of, values_text as parts_text, definitions_at,
     )
@@ -645,8 +645,8 @@ __all__ = [
     "ITEM_BUILDING_CHANGE", "alert_change_items", "alert_pick_changes", "alert_ranked",
     "forget_satellite_rows", "alert_sensor_needs", "alert_read_sensors", "alert_sensor_note",
     "angle_text", "BACKS", "part_change_text", "part_changed", "copied_part", "DEFAULT_STATE_COLORS", "front_of", "match_parts",
-    "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_json", "read_angle", "PART_SHAPES",
-    "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
+    "new_part_id", "OTHER_STATE_COLOR", "PartDef", "PartValue", "Plan", "PLAN_LIMIT", "plan_at", "plan_diff", "PlanDiff", "plan_json", "PlanOf",
+    "read_angle", "PART_SHAPES", "same_part_state", "state_sets", "PLAN_TEMPLATES", "template_of", "turned", "part_text", "parts_values_json", "parts_values_of",
     "parts_text", "definitions_at", "NowRow", "now_table", "PartBoard", "part_changes", "PART_UNITS", "classes_with_parts",
     "part_board",
     "CANDIDATES_MAX", "KindCandidate", "CANDIDATE_OUTSIDE", "CANDIDATE_SETTLED", "CANDIDATE_UNSETTLED", "candidate_state",

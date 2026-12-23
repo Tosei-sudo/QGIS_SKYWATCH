@@ -52,9 +52,9 @@ class PartsEditor(QWidget):
         outer.setSpacing(3)
         head = QHBoxLayout()
         self.title = QLabel()
+        self.title.setWordWrap(True)  # an individual's name can be long, the form is narrow
         theme.tint(self.title, "font-weight: bold;")
-        head.addWidget(self.title)
-        head.addStretch(1)
+        head.addWidget(self.title, 1)
         self.same_button = QPushButton(self.tr("前回と同じ"))
         self.same_button.setToolTip(self.tr("可動部を前回の記録と同じにする（変わったところだけ押し直す）"))
         self.same_button.clicked.connect(lambda _on=False: self.use_previous())

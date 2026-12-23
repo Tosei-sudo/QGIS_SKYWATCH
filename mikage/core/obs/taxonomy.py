@@ -42,13 +42,16 @@ class Member:
     id: Optional[str] = None
     #: Its own specification fields (諸元の項目, この個体だけ), after its class's (fields_at).
     fields: Optional[list[SpecField]] = None
+    #: Its own plan (平面図, 2026-12-23), in place of its class's: a whole one (tsudo: 「分類の写しを丸ごと持つ」), made from
+    #: the class's, whose parts keep their ids. None: its class's.
+    plan: Optional[Plan] = None
 
     def says(self) -> bool:
         """Whether it says anything besides its name (its id aside)."""
-        return bool(specs_of(self.specs) or self.photos or (self.note or "").strip() or self.fields)
+        return bool(specs_of(self.specs) or self.photos or (self.note or "").strip() or self.fields or self.plan)
 
     def to_json(self, with_id: bool = False) -> Any:
-        """As written in `members`: its name alone, or `{name, specs, photos, note}` (and `id` when asked and known)."""
+        """As written in `members`: its name alone, or `{name, specs, photos, note, fields, plan}` (and `id` when asked and known)."""
         if not self.says() and not (with_id and self.id):
             return self.name
         out: dict[str, Any] = {"name": self.name}
@@ -62,6 +65,8 @@ class Member:
             out["note"] = self.note.strip()
         if self.fields:
             out["fields"] = [f.to_json() for f in self.fields]
+        if self.plan:
+            out["plan"] = self.plan.to_json()
         return out
 
     def aliases(self) -> list[str]:
@@ -244,7 +249,7 @@ def specs_of(value: Any) -> Optional[dict[str, str]]:
 
 
 def members_of(value: Any) -> tuple[Optional[list[str]], Optional[dict[str, Member]]]:
-    """Known individuals as written in `members`: names, or objects `{name, specs, photos, note, id}` (a repeated name
+    """Known individuals as written in `members`: names, or objects `{name, specs, photos, note, fields, plan, id}` (a repeated name
     once, its first details kept); (None, None) when not a list."""
     if not isinstance(value, list):
         return None, None
@@ -259,7 +264,7 @@ def members_of(value: Any) -> tuple[Optional[list[str]], Optional[dict[str, Memb
             note = v["note"].strip() if isinstance(v.get("note"), str) else ""
             mid = v["id"].strip() if isinstance(v.get("id"), str) else ""
             member = Member(name, specs_of(v.get("specs")), _words(v.get("photos")) or None, note or None, mid or None,
-                            spec_fields_of(v["fields"], [], marks=True) or None if "fields" in v else None)
+                            spec_fields_of(v["fields"], [], marks=True) or None if "fields" in v else None, plan_of(v.get("plan")))
         else:
             continue
         if not name:
@@ -274,7 +279,13 @@ def members_of(value: Any) -> tuple[Optional[list[str]], Optional[dict[str, Memb
 def _member_copy(m: Member, name: str) -> Member:
     specs = specs_of(m.specs)
     return Member(name, dict(specs) if specs else None, list(dict.fromkeys(m.photos)) if m.photos else None,
-                  (m.note or "").strip() or None, m.id or None, _fields_copy(m.fields))
+                  (m.note or "").strip() or None, m.id or None, _fields_copy(m.fields), _plan_kept(m.plan))
+
+
+def _plan_kept(plan: Any) -> Optional[Plan]:
+    """A plan as kept (one as written read; an empty one: none)."""
+    kept = plan if isinstance(plan, Plan) else plan_of(plan)
+    return kept if kept is not None and (kept.outline or kept.parts) else None
 
 
 def _fields_copy(fields: Optional[Iterable[SpecField]]) -> Optional[list[SpecField]]:
@@ -306,8 +317,8 @@ def _own_of(levels, name_label, members, specs, photos, activities=None, member_
     acts = _words(activities)
     if acts:
         out["activities"] = acts
-    kept = plan if isinstance(plan, Plan) else plan_of(plan)
-    if kept is not None and (kept.outline or kept.parts):
+    kept = _plan_kept(plan)
+    if kept is not None:
         out["plan"] = kept
     if isinstance(fields, list) and not all(isinstance(f, SpecField) for f in fields):
         fields = spec_fields_of(fields, [], marks=True)  # as written (JSON)
@@ -945,8 +956,8 @@ def add_members(items: list[Taxon], path: list[str], names: Iterable[str]) -> li
 
 def update_member(items: list[Taxon], path: list[str], name: str, specs: Optional[dict[str, str]] = None,
                   photos: Optional[list[str]] = None, note: Optional[str] = None,
-                  fields: Optional[list[SpecField]] = None) -> list[Taxon]:
-    """The classification with an individual's details set (each given replaces; None keeps; empty clears)."""
+                  fields: Optional[list[SpecField]] = None, plan: Optional[Plan] = None) -> list[Taxon]:
+    """The classification with an individual's details set (each given replaces; None keeps; empty clears: `Plan()`)."""
     def change(have: list[str], info: dict[str, Member]) -> None:
         if name not in have:
             raise ValueError(f"個体「{name}」が分類「{kind_of(path)}」になし")
@@ -959,6 +970,8 @@ def update_member(items: list[Taxon], path: list[str], name: str, specs: Optiona
             m.note = note.strip() or None
         if fields is not None:
             m.fields = _fields_copy(fields)
+        if plan is not None:
+            m.plan = _plan_kept(plan)
         m.id = m.id or default_member_id(path, name)
         info[name] = m
     return _with_members(items, path, change)
@@ -1075,6 +1088,8 @@ DEFAULT_MEMBER_FIELDS: dict[str, str] = {
     "length": "LENGTH_M",
     #: The individual's own 諸元の項目 (JSON, as a class's SPEC_FIELDS). Optional.
     "fields": "SPEC_FIELDS",
+    #: The individual's own 平面図 (JSON, a whole one as a class's PART_PLAN, 2026-12-23). Optional.
+    "plan": "PART_PLAN",
 }
 
 

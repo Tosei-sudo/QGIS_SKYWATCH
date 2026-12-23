@@ -24,7 +24,7 @@ from .candidates import CANDIDATES_MAX, KindCandidate, candidates_json, candidat
 from .candidates import names_text as candidate_names
 from .candidates import moved as moved_candidates, removed as removed_candidates, resolved as resolved_candidates
 from .candidates import with_ids as candidates_with_ids
-from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, plan_sync
+from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
 from .flows import (
@@ -37,7 +37,7 @@ from .model import (
 )
 from ..listed_image import ListedImage
 from ..shapes import in_rings
-from .parts import PartDef, PartValue, Plan, kept_parts, plan_at, values_json, values_of, with_states
+from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
@@ -334,6 +334,9 @@ class ObservationBook(ReviewFlowPart):
         self._taxonomy: list[Taxon] = with_ids(vocabulary.taxonomy)
         #: The classes by kind and id, and the individuals' ids by name, of the classification they were made of (_class_index).
         self._classes_index: tuple = (None, None, None)
+        #: The individuals' own plans and each kind's class's (as asked), with the classification and the fields they were
+        #: read from (_plans).
+        self._plans_kept: tuple = (None, None, None, {})
         #: Whether `_taxonomy` is the store's: CLASSES_UNREAD (not asked yet), CLASSES_READ (read once at least; a read
         #: that fails after keeps it), CLASSES_FAILED (never read: the configured one is shown, and not saved over the
         #: store's, as a save deletes the rows it does not have).
@@ -1128,26 +1131,66 @@ class ObservationBook(ReviewFlowPart):
         """Whether the store keeps 候補の種別 (its layer has KIND_CANDIDATES: a local one does; an Esri one once read, 2026-12-10)."""
         return candidates_supported(self.store)
 
-    def plan_for(self, kind: str) -> Optional[Plan]:
-        """The plan (平面図) of a kind's things: its class's, else the nearest class's above it; None when none has one."""
-        return plan_at(self.taxonomy(), path_of(kind))[0] if (kind or "").strip() else None
+    def _plans(self) -> tuple[MemberPlans, dict[str, PlanOf]]:
+        """The known individuals' own plans, and those of the classes asked for by kind (the same while the classification is)."""
+        taxa, fields = self._taxonomy, self.known_fields()
+        if self._plans_kept[0] is not taxa or self._plans_kept[1] is not fields:
+            self._plans_kept = (taxa, fields, MemberPlans(taxa, fields), {})
+        return self._plans_kept[2], self._plans_kept[3]
 
-    def parts_for(self, kind: str) -> list[PartDef]:
-        """The movable parts (可動部) a kind's things have: those recorded on its plan (目印 left out)."""
-        plan = self.plan_for(kind)
+    def plan_of(self, kind: str, name: str = "", member_id: str = "") -> PlanOf:
+        """
+        The plan (平面図) of a thing of a kind and whose it is: the known individual's own (2026-12-23) when its
+        対象物の名前 (or 個体 ID) is one's that has one, else its class's or the nearest class's above it; one
+        without a plan when none has one.
+        """
+        if not (kind or "").strip():
+            return PlanOf()
+        members, classes = self._plans()
+        own = members.find(name, kind, member_id) if name or member_id else None
+        if own is not None:
+            return own
+        # The kept classification (the kinds only records use have no plan): asked for every record of a list.
+        if kind not in classes:
+            plan, path = plan_at(self._taxonomy, path_of(kind))
+            classes[kind] = PlanOf(plan, tuple(path))
+        return classes[kind]
+
+    def plan_for(self, kind: str, name: str = "", member_id: str = "") -> Optional[Plan]:
+        """The plan (平面図) of a thing of a kind (plan_of); None when none has one."""
+        return self.plan_of(kind, name, member_id).plan
+
+    def parts_for(self, kind: str, name: str = "", member_id: str = "") -> list[PartDef]:
+        """The movable parts (可動部) a thing of a kind has: those recorded on its plan (目印 left out)."""
+        plan = self.plan_for(kind, name, member_id)
         return plan.recorded() if plan is not None else []
 
-    def _form_parts(self, said: str, kind: str, editing: Optional[Observation]) -> tuple[PartValue, ...]:
+    def parts_of(self, o: Observation) -> list[PartDef]:
+        """The movable parts a record's thing has (parts_for, its individual's own plan first)."""
+        return self.parts_for(o.kind, o.object_name, o.member_id)
+
+    def class_parts(self, path: Sequence[str]) -> list[PartDef]:
+        """
+        The movable parts of a class's things together (可動部の状態): its plan's, then those only the own plans of its
+        individuals have (and of the classes below that have its plan: one with its own is counted by itself).
+        """
+        taxa, path = self.taxonomy(), list(path)
+        plan, whose = plan_at(taxa, path)
+        own = [t.member(n).plan.recorded() for t in taxa if within(kind_of(t.path), path) for n in t.members or []
+               if t.member(n).plan is not None and plan_at(taxa, t.path)[1] == whose]
+        return joined_parts([plan.recorded() if plan is not None else [], *own])
+
+    def _form_parts(self, said: str, kind: str, name: str, editing: Optional[Observation]) -> tuple[PartValue, ...]:
         """
         A record's parts as the form says them (FormValues.parts): '' not said (a record changed keeps its own); else
-        its class's parts as said, and the record's values of parts its class does not have (now) kept as they are.
+        its thing's parts as said, and the record's values of parts its thing does not have (now) kept as they are.
         """
         if not (said or "").strip():
             return editing.parts if editing is not None else ()
         given = values_of(said)
         if editing is None or not editing.parts:
             return given
-        defs = self.parts_for(kind)
+        defs = self.parts_for(kind, name, editing.member_id if name == editing.object_name else "")
         shown = {d.id for d in defs} | {d.name for d in defs}
         others = [v for v in editing.parts if v.part_id not in shown and v.name not in shown]
         taken = {(v.part_id, v.name) for v in given}
@@ -1450,7 +1493,7 @@ class ObservationBook(ReviewFlowPart):
             # 候補の種別: the record is of their common class (counted, trained and offered as that).
             kind = common_kind(candidates)
         measure["candidates"] = candidates
-        measure["parts"] = self._form_parts(values.parts, kind, editing)
+        measure["parts"] = self._form_parts(values.parts, kind, name or (editing.object_name if editing is not None else ""), editing)
         if editing is not None:
             # The same thing unless another one's name (an individual's) or id was typed.
             other = self.flow_by_name(name, kind, ask=ask) if name and name != editing.object_name else None
@@ -1967,7 +2010,7 @@ class ObservationBook(ReviewFlowPart):
             elif quantity is not None and (not o.present or o.unseen):
                 outcome.uncounted += 1
             if parts:
-                defs = [d for d in self.parts_for(values.get("kind", o.kind)) if d.id in parts]
+                defs = [d for d in self.parts_for(values.get("kind", o.kind), o.object_name, o.member_id) if d.id in parts]
                 many = (values.get("quantity", o.quantity) or 1) >= 2
                 if not defs or not o.present or o.unseen or many:
                     outcome.partless += 1
@@ -2917,11 +2960,18 @@ class ObservationBook(ReviewFlowPart):
         SPEC_FIELDS」), None when it keeps them. The fields of the whole
         classification are kept anyway.
         """
+        return self._lacking("fields", member)
+
+    def plan_lacking(self, member: bool = False) -> Optional[str]:
+        """What the classification's store lacks to keep a class's (or an individual's own, `member`) plan, as fields_lacking."""
+        return self._lacking("plan", member)
+
+    def _lacking(self, role: str, member: bool) -> Optional[str]:
         store = self.taxonomy_store
         if member and not self.members_kept:
             return f"{store.label}に個体の表"
         lacks = getattr(store, "lacks_member" if member else "lacks", None)
-        missing = lacks("fields") if lacks else None
+        missing = lacks(role) if lacks else None
         return f"{'個体' if member else '分類'}の表に属性 {missing} " if missing else None
 
     def known_fields(self) -> list[SpecField]:
@@ -2992,12 +3042,13 @@ class ObservationBook(ReviewFlowPart):
 
     def update_member(self, path: Sequence[str], name: str, new_name: Optional[str] = None, specs: Optional[dict[str, str]] = None,
                       photos: Optional[list[str]] = None, note: Optional[str] = None,
-                      fields: Optional[list[SpecField]] = None) -> Optional[str]:
+                      fields: Optional[list[SpecField]] = None, plan: Optional[Plan] = None) -> Optional[str]:
         """
         Changes a known individual: its name (records written with the old
         name keep it, and it becomes one of the individual's 別名 so they still
-        find it), its specifications (別名 among them), photos, note and own
-        specification fields (each given replaces; None keeps). Its name after, or None.
+        find it), its specifications (別名 among them), photos, note, own
+        specification fields and own plan (each given replaces; None keeps;
+        `Plan()`: its class's plan again). Its name after, or None.
         """
         path = list(path)
         t = find(self.taxonomy(), path)
@@ -3011,17 +3062,20 @@ class ObservationBook(ReviewFlowPart):
         used = to != name and any(o.object_name == name for o in self.records if o.deleted_at is None)
 
         def change(taxa: list[Taxon]) -> list[Taxon]:
-            if specs is not None or photos is not None or note is not None or fields is not None:
-                taxa = _tx.update_member(taxa, path, name, specs, photos, note, fields)
+            if specs is not None or photos is not None or note is not None or fields is not None or plan is not None:
+                taxa = _tx.update_member(taxa, path, name, specs, photos, note, fields, plan)
             if to != name:
                 taxa = _tx.rename_member(taxa, path, name, to, keep_old=used)
             return taxa
 
         done = (f"個体「{name}」を「{to}」に変更" + ("（記録の古い名前は別名に）" if used else "")) if to != name else f"個体「{name}」を変更"
-        if not self.members_kept and (specs or photos or (note or "").strip() or fields):
-            done += f"（{self.taxonomy_store.label}には個体の表がなく、別名・諸元などは未保存）"
+        own_plan = plan is not None and bool(plan.outline or plan.parts)
+        if not self.members_kept and (specs or photos or (note or "").strip() or fields or own_plan):
+            done += f"（{self.taxonomy_store.label}には個体の表がなく、別名・諸元・平面図などは未保存）"
         elif fields and self.fields_lacking(member=True):
             done += f"（{self.fields_lacking(member=True)}がなく、諸元の項目は未保存）"
+        elif own_plan and self.plan_lacking(member=True):
+            done += f"（{self.plan_lacking(member=True)}がなく、平面図は未保存）"
         return to if self._member_edit(change, done, "taxonomy-member", to) else None
 
     def move_member(self, path: Sequence[str], name: str, dst: Sequence[str], before: Optional[str] = None) -> bool:

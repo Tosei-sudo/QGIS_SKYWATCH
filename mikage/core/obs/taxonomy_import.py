@@ -42,11 +42,11 @@ import io
 import json
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dc_replace
 from typing import Any, Iterable, Optional, Sequence
 
 from ..util import is_number, js_string
-from .taxonomy import ALIAS_FIELD, Member, SpecField, Taxon, kind_of, known_fields, move_taxon, normalize, path_of, segment_name, within
+from .taxonomy import ALIAS_FIELD, SpecField, Taxon, kind_of, known_fields, move_taxon, normalize, path_of, segment_name, within
 
 #: What a column is.
 LEVEL, LEVEL_NAMES, MEMBERS, NAME_LABEL, ACTIVITIES, PHOTOS, SPEC, NEW_SPEC, SKIP = (
@@ -697,7 +697,7 @@ def plan_import(existing: Sequence[Taxon], spec_fields: Sequence[SpecField], row
             if len(json.dumps(mine, ensure_ascii=False, separators=(",", ":"))) > MAX_SPECS:
                 c.notes.append(f"{name}の諸元が長すぎて保存不可のため取り込まない（{MAX_SPECS} 文字まで）")
                 continue
-            t.member_info = {**(t.member_info or {}), name: Member(name, mine or None, m.photos, m.note, m.id, m.fields)}
+            t.member_info = {**(t.member_info or {}), name: dc_replace(m, name=name, specs=mine or None)}
             changes.extend(said)
         for use, attr, word in ((Use(LEVEL_NAMES), "levels", "階層名"), (Use(ACTIVITIES), "activities", "活動"),
                                 (Use(NAME_LABEL), "name_label", "個体名の呼称")):

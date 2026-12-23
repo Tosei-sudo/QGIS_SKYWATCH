@@ -350,7 +350,9 @@ OBS_REVIEW_FIELDS = {"REVIEW_ID": {"type": S, "length": 64}, "IMAGE_ID": S, "IMA
 #: 分類の既知の個体 (TBL_TAXONOMY_MEMBER): other names and specifications of the classification's individuals.
 TAXONOMY_MEMBER_FIELDS = {"MEMBER_ID": {"type": S, "length": 64}, "CLASS_PATH": {"type": S, "length": 1000}, "MEMBER_NAME": S,
                           "ALIASES": {"type": S, "length": 1000}, "SPECS": {"type": S, "length": 16000}, "LENGTH_M": D, "PHOTOS": {"type": S, "length": 8000},
-                          "NOTE": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000}, "SORT_ORDER": I}
+                          "NOTE": {"type": S, "length": 4000}, "SPEC_FIELDS": {"type": S, "length": 4000},
+                          # この個体の平面図 (2026-12-23).
+                          "PART_PLAN": {"type": S, "length": 4000}, "SORT_ORDER": I}
 REQUEST_FIELDS = {
     "REQ_ID": {"type": S, "length": 64}, "REQ_NAME": S, "MANAGEMENT_NO": S, "IDENTIFICATION_NO": S, "REQUEST_GROUP": S, "CATEGORY": S, "ACHIEVE": S, "START_AT": T, "END_AT": T, "REPEAT": S, "STATUS": S,
     "PRIORITY": I, "BOOST": I, "KIND": S, "SERIES": S, "SATELLITES": S, "SENSOR_MODES": S, "OFF_NADIR_MIN": D, "OFF_NADIR_MAX": D,

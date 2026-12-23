@@ -1,6 +1,6 @@
 """
 観測記録ドックの可動部 (ui/obs_dock; core/obs/parts.py, 作り直し 2026-12-01): the form's 「可動部」 (ui/part_editor.py):
-the plan of the record's class with its values, the thing's last values said (継続 from the form; the list's 継続 copies
+the plan of the record's class (or of its known individual, when that has its own) with its values, the thing's last values said (継続 from the form; the list's 継続 copies
 them as they are, 2026-12-17). Nothing of them is drawn on the map. A part of ObservationDock (ui/observation_dock.py).
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Optional
 
 from ...core import time_display
-from ...core.obs.api import Observation, front_of, parts_values_json, parts_values_of, path_of
+from ...core.obs.api import Observation, PlanOf, front_of, parts_values_json, parts_values_of, path_of
 
 
 class PartsPart:
@@ -16,6 +16,8 @@ class PartsPart:
 
     #: The thing's last record's parts and when (said in the form), for the form open.
     _parts_previous: tuple = ((), "")
+    #: The plan the form shows and whose it is (its class's, or its known individual's own).
+    _parts_whose: PlanOf = PlanOf()
 
     def _previous_record(self, record: Observation) -> Optional[Observation]:
         """The thing's record seen last before `record`'s image (another image's), None when none is."""
@@ -39,15 +41,20 @@ class PartsPart:
         if self.book is None or not self.book.keeps_parts():
             editor.show_for(None)
             return
-        kind = self.kind_input.text()
-        plan = self.book.plan_for(kind)
-        if not force and plan == editor.plan:
+        kind, name = self.kind_input.text(), self.object_input.text().strip()
+        known = (self.pending[2] or self.pending[3]) if self.pending is not None else None
+        # A known individual with a plan of its own (2026-12-23): that one as soon as 「対象物」 names it.
+        whose = self.book.plan_of(kind, name, known.member_id if known is not None and known.object_name == name else "")
+        if not force and whose == self._parts_whose and whose.plan == editor.plan:
             return
+        self._parts_whose = whose
         if values is None:
             values = editor.values()
         path = path_of(kind)
         previous, when = self._parts_previous
-        editor.show_for(plan, values, path[-1] if path else "", previous=previous, previous_when=when, front=front_of(path))
+        title = self.tr("{n}の平面図").format(n=whose.member) if whose.member else path[-1] if path else ""
+        editor.show_for(whose.plan, values, title,
+                        previous=previous, previous_when=when, front=front_of(path))
 
     def parts_text(self) -> str:
         """What the form says of the parts (FormValues.parts): '' when it shows none."""

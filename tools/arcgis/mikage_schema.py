@@ -635,6 +635,8 @@ TABLES = (
         F("NOTE", "備考", "TEXT", 4000, "note"),
         # この個体だけの諸元の項目 (2026-12-02)。
         F("SPEC_FIELDS", "諸元の項目", "TEXT", 4000, "fields"),
+        # この個体の平面図 (2026-12-23): 分類の平面図 (TBL_TAXONOMY.PART_PLAN) と同じ形。空なら分類のものを使う。
+        F("PART_PLAN", "可動部の平面図", "TEXT", 4000, "plan"),
         F("SORT_ORDER", "並び順", "LONG", None, "order"),
     )),
     Table("TBL_FEATURE_USE", "機能の使われ方", None, writable=True, setting="featureUse", stamped=False, fields=(
