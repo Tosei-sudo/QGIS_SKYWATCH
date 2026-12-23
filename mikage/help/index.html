@@ -2447,13 +2447,27 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <table>
 <tr><th>画面</th><th>できること</th></tr>
 <tr><td><span class="ui">ネットワーク図</span></td><td>記録を点、ID のつながり（紐付け）を線にした図です。名前や ID で探した点から <span class="ui">起点から</span> たどるか、<span class="ui">すべて</span> で期間内の記録をまとめて読みます。点を押すと右に詳細、ダブルクリックで 1 段広げ、2 点を選ぶと間の経路が出ます</td></tr>
-<tr><td><span class="ui">SQL</span></td><td>データ分析のドックと同じ書き方の SQL で集計します。SQL に出てくる表の、要る列と行だけを読みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞ります。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求めて、その値で外の表を読みます。<span class="ui">読み込み計画</span> で、読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）。<span class="ui">簡易集計</span> は、表・集約する列・集計を選ぶと SQL を作ります。結果は表とグラフ（棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー）で、表の行やグラフの棒を押すと、ほかの画面でも同じ記録が選ばれます。グラフの <span class="ui">見た目</span> で、積み上げ・右の軸・基準線や系列ごとの色と凡例の表示を変えられます（<a href="#data-analysis-chart-look">グラフの形と見た目</a>）</td></tr>
+<tr><td><span class="ui">SQL</span></td><td>データ分析のドックと同じ書き方の SQL で集計します。SQL に出てくる表の、要る列と行だけを読みます。条件を WITH や副問い合わせの外に書いても、何段重ねても、中の表までサーバーで絞ります。<code>IN (SELECT …)</code> や <code>= (SELECT MAX(…) …)</code> は、中の答えを先に求めて、その値で外の表を読みます。<span class="ui">読み込み計画</span> で、読む前に表ごとの読み方と件数、すべての行を読む表はその理由が見られます（<code>LIMIT</code> のある WITH・副問い合わせの条件や、<code>OVER</code> の <code>PARTITION BY</code> にない列の条件は、その中の WHERE に書くと速くなります）。<span class="ui">簡易集計</span> は、表・集約する列・集計を選ぶと SQL を作ります。関心地域や描いた形に重なる記録だけに絞れます（<a href="#data-analysis-aoi">AOI で絞る</a>）。結果は表とグラフ（棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート・タイムライン・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー）で、表の行やグラフの棒を押すと、ほかの画面でも同じ記録が選ばれます。グラフの <span class="ui">見た目</span> で、積み上げ・右の軸・基準線や系列ごとの色と凡例の表示を変えられます（<a href="#data-analysis-chart-look">グラフの形と見た目</a>）</td></tr>
 <tr><td><span class="ui">SPARQL</span></td><td>記録どうしのつながりを、何段もたどって問います（ある地域の下のすべての地域の記録、ある組織に紐付いた対象物、など）。左の <span class="ui">例</span> から始められます。結果はネットワーク図でも見られます</td></tr>
 <tr><td><span class="ui">地図</span></td><td>結果を点・線（動き・2 点を結ぶ）・面・ヒートマップ・格子で描き、レイヤーを重ねます。時刻のあるレイヤーは、下の時間の帯で期間を絞ったり再生したりできます。レイヤーの設定の <span class="ui">ラベル</span> で、列の値を文字で出せます（<a href="#data-analysis-dashboard-labels">地図のラベル</a>）。背景地図は設定ファイルの背景地図から選びます</td></tr>
 <tr><td><span class="ui">新着画像</span></td><td>画像カタログの新しい画像を、その場で決めた条件で数分ごとに検索し直し、カードで並べます（<a href="#feed">新着画像</a>）</td></tr>
 <tr><td><span class="ui">ダッシュボード</span></td><td>表・グラフ・地図・数値・文字のパネルを 1 画面に並べ、リンクでほかの人と同じ画面を開きます（<a href="#data-analysis-dashboard">ダッシュボードで並べて見る</a>）</td></tr>
 <tr><td><span class="ui">空間 ETL</span></td><td>読む表やファイルから、絞り込み・結合・空間結合などの部品をつないで処理を組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開します。設定ファイルに空間 ETL の設定があるときだけ出ます（<a href="#data-analysis-etl">データを組み立てて定期的に流す</a>）</td></tr>
 </table>
+
+<h3 id="data-analysis-aoi">AOI（関心地域）で絞る</h3>
+<p>登録した関心地域や地図で描いた形に重なる記録だけを、集計・一覧・ダッシュボードの対象にします。ArcGIS からも AOI の周辺の記録だけを読むので、大きな表でも速くなります。</p>
+<p class="pic"><img src="images/ana-33-aoi-sql.png" alt="SQL の画面。SQL の 3 行目に IN_AOI(SHAPE, '横須賀港, 個人:サンプルの岸壁', 2)。右下の AOI を選択 を押した窓に、選んだ 横須賀港（共有）と サンプルの岸壁（個人）、地図で描く・見えている範囲のボタン、検索の欄、共有の関心地域・管理番号リスト・個人の関心地域・地点の木、周り 2 km まで の欄、書いてある IN_AOI を変更 と カーソルの位置に挿入 のボタン"></p>
+<ul>
+<li>簡易集計: <span class="ui">AOI を選択</span> で選ぶだけです。位置のない表は、位置のある表と結合すると選べます</li>
+<li>SQL: 条件に <code>IN_AOI(SHAPE, '横須賀港, 舞鶴港')</code> と書きます。最後に数を足すと、その km の周りまで入ります（<code>IN_AOI(SHAPE, '横須賀港', 2)</code>）。経度と緯度の列なら <code>IN_AOI(LON, LAT, '横須賀港')</code> です。SQL の下の <span class="ui">AOI を選択</span> で選び、<span class="ui">条件（WHERE）に追加</span> を押すと入ります。書いてある <code>IN_AOI</code> にカーソルを置いて押すと、その AOI を選び直せます</li>
+<li>ダッシュボードの SQL: データの SQL とパネルの SQL でも同じ関数と <span class="ui">AOI を選択</span> が使えます。<code>IN_AOI(SHAPE, :AOI)</code> と書くと、上の条件の欄で見る人が AOI を選べます（空ならすべて）</li>
+<li>選べる AOI: 共有の関心地域（名前・別名・管理番号）、管理番号リスト（<code>リスト:名前</code>）、国とカテゴリー（<code>国:名前</code>・<code>カテゴリー:名前</code>）、自分の個人の関心地域・地点（<code>個人:名前</code>）、地図で描いた形です。「、」か「,」で並べると、どれかに重なる記録が対象です。上位の地域を選ぶと、下の地域も入ります</li>
+<li>地図で描く: <span class="ui">地図で描く・見えている範囲…</span> で、多角形・四角・点を描くか、今見えている範囲をそのまま使います。描いた形は SQL やダッシュボードに文字で入り、関心地域としては登録しません<p class="pic"><img src="images/ana-33-aoi-draw.png" alt="地図で AOI を描く の窓。多角形・四角・点の切り替え、1 つ戻す、すべて消す、背景地図の欄。地図には描いた多角形がオレンジ、選択中のほかの AOI が青い破線。下に 見えている範囲を使う と 描いた形を使う のボタン"></p></li>
+<li>少しでも重なれば対象です。位置のない記録は対象になりません。見つからない名前があるときは、0 件にせず <span class="ui">AOI が見つからない</span> と知らせます。個人の関心地域はほかの人には見えないので、共有するダッシュボードには共有の関心地域か描いた形を使ってください</li>
+<li><span class="ui">読み込み計画</span> に、サーバーへ送る範囲（AOI を囲む四角の経度・緯度）が出ます。ほかの条件と <code>OR</code> でつないだときや、位置を計算で作った列では、範囲を送らずに読んでから絞ります</li>
+<li>ダッシュボードの条件で絞る方法は <a href="#data-analysis-dashboard-aoi">AOI ですべてのデータを絞る</a> を見てください。SPARQL とネットワーク図では使えません</li>
+</ul>
 
 <h3 id="data-analysis-spatial">場所と時期の偏りを調べる（空間・時空間の分析）</h3>
 <p>地図の左の <span class="ui">分析</span> タブで、地図に出しているレイヤーの位置・時刻・種類から計算します。計算は裏で行い、<span class="ui">取消</span> で止められます。答えは表とグラフ、地図のレイヤーで出ます。</p>
@@ -2580,9 +2594,18 @@ img { max-width: 100%; height: auto; border: 1px solid #c9d4e0; }
 <ul>
 <li>地域: 地名・共有の関心地域を、<span class="ui">関心地域・地点</span> の <span class="ui">共有</span> の一覧と同じく <span class="ui">上位の地域別</span>（国 ▸ 上位の地域 ▸ 地域。国が 1 つなら国の段は出しません）か <span class="ui">カテゴリー別</span> で出します。上の地域・国・カテゴリーを選ぶと、その下の地域すべてで絞ります。停止中の地域には <span class="ui">停止中</span> が付きます。名前・よみがな・別名・管理番号で絞り込めます</li>
 <li>リスト: 管理番号リストがあるとき、地域の上に <span class="ui">リスト</span> が出ます。リストを選ぶと、そのリストの地域だけを木に出し、データもその地域に絞ります（出るのは公開範囲が全員のリストと、サインインした人のもの・その人のチームのもの）</li>
-<li>地域の列: パネルの編集で、データの列と、その中身（<span class="ui">管理番号</span>・<span class="ui">地名の OBJECTID</span>・<span class="ui">地名</span>・<span class="ui">形状（位置で重なる）</span>）を選びます。観測記録なら地名の OBJECTID（<code>NAMED_AREA_OBJECTID</code>）、撮像依頼なら管理番号（<code>NAMED_AREA_ID</code>）です。形状にすると、記録の位置が地域の範囲と重なるものを数えて絞ります（重なる地域が 2 つあればどちらにも数えます）</li>
+<li>地域の列: パネルの編集で、データの列と、その中身（<span class="ui">管理番号</span>・<span class="ui">地名の OBJECTID</span>・<span class="ui">地名</span>・<span class="ui">形状（位置で重なる）</span>）を選びます。観測記録なら地名の OBJECTID（<code>NAMED_AREA_OBJECTID</code>）、撮像依頼なら管理番号（<code>NAMED_AREA_ID</code>）です。形状にすると、記録の位置が地域の範囲と重なるものを数えて絞ります（重なる地域が 2 つあればどちらにも数えます）。<span class="ui">位置（位置のあるすべてのデータを絞る）</span> は <a href="#data-analysis-dashboard-aoi">AOI ですべてのデータを絞る</a> です</li>
 <li>チーム・人: チームの表の チーム ▸ 下のチーム の木です。列がチーム名（撮像依頼のチームなど）ならチームで、人（記録者・作成者など）ならチームの下にメンバーを出して人で絞ります。記録者名もその人として数え、2 つのチームに入っている人はどちらにも出ます。チームを選ぶと、下のチームとそのメンバーも入ります。一番上の <span class="ui">自分</span>（人で絞るとき）・<span class="ui">自分のチーム</span>（チームで絞るとき）は見ている人で決まり、保存して共有しても開いた人ごとに変わります</li>
 <li>イベント: 種別 ▸ イベント の木です（対応中のイベントが先で、<span class="ui">対応中</span> の印が付きます）。パネルの編集の <span class="ui">絞り方</span> で、<span class="ui">紐付けた項目</span>（<span class="ui">イベント</span> に入れた画像・観測記録・撮像依頼・建物の ID の列）、<span class="ui">期間と範囲</span>（日時の列の日がイベントの期間の中で、形の列がイベントの範囲と重なるもの。範囲のないイベントは期間だけ）、またはそのどちらかを選びます</li>
+</ul>
+<h4 id="data-analysis-dashboard-aoi">AOI ですべてのデータを絞る（条件「地域」の「位置」）</h4>
+<p>条件の部品「地域」を位置で絞る形にすると、選んだ AOI に重なる記録だけに、ダッシュボードのすべてのデータを絞ります。地域の列のない画像や移動体のデータにも効きます。</p>
+<p class="pic"><img src="images/ana-33-aoi-dashboard.png" alt="AOI で絞り込んだダッシュボード。上の 選択中 に AOI = 東京湾 ほか 1・周り 2 km。左の AOI のパネルに 東京湾（共有）と 描いた範囲（地図）、周り 2 km まで、地図で描く・見えている範囲、共有の関心地域・管理番号リスト・個人の関心地域・地点の木。地図は東京湾と伊勢湾の点だけ、観測の件数は 173 件（全体 260 件）、画像の一覧は 12 行（全体 24 行）"></p>
+<ul>
+<li>作り方: <span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">地域</span> で足し、パネルの編集の <span class="ui">地域の列</span> で <span class="ui">位置（位置のあるすべてのデータを絞る）</span> を選びます。はじめの AOI もそこで決められます</li>
+<li>選べるもの: 共有の関心地域・管理番号リスト・個人の関心地域と地点・地図で描いた形・見えている範囲です。<span class="ui">周り … km まで</span> で範囲を広げられます</li>
+<li>位置（<code>SHAPE</code>・経度と緯度・地域の列）のあるデータは、AOI に少しでも重なる記録だけになります。位置のないデータは、<a href="#data-analysis-dashboard-link">つなぐ列</a> でつながった記録だけになります。どちらもないデータのパネルは変わりません</li>
+<li>地図の <span class="ui">表示範囲で絞り込む</span> と一緒に使うと、両方に重なる記録になります</li>
 </ul>
 <h4 id="data-analysis-dashboard-mikage-obs">観測記録の見方（動静表・個体・分類のカード・観測記録の地図）</h4>
 <p>観測記録のデータから、個体ごとの在・消失・不在・不可を MIKAGE と同じ決め方・同じ色で出します。<span class="ui">パネルを追加</span> ▸ <span class="ui">MIKAGE</span> ▸ <span class="ui">動静表</span>・<span class="ui">個体・分類のカード</span>・<span class="ui">観測記録の地図</span> です（データに観測記録の表を読んでおきます）。</p>
