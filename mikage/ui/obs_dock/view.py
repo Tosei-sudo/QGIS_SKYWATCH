@@ -188,7 +188,7 @@ class ViewPart:
         carry_listed = [c for c in self._carried_now(book) if filtered is None or filtered(c)]
         carried = [c for c in carry_listed if view is None or view.carried(c)]
         self._out_of_view_carried = len(carry_listed) - len(carried)
-        hidden = book.unseen_carried(carried)
+        hidden = [c for c in book.unseen_carried(carried) if not book.unclassed(c.source)]
         shown_carry = self._carry_shown()
         # Those in the image's gap (画像の欠け) are not carried into it: only counted, so that it is seen they were left out.
         gaps = len([c for c in self._carried_now(book, gaps=True) if shown_carry is None or shown_carry(c)])
@@ -216,8 +216,7 @@ class ViewPart:
                 known.append(m)
                 known.extend(f"{m}（{a}）" for a in member_names(t, m, book.known_fields()))
         self.objects_model.setStringList(list(dict.fromkeys([*(f.name for f in objects if f.name), *known])))
-        kinds = list(dict.fromkeys(k for k in [*book.vocabulary.kinds, *(kind_of(t.path) for t in taxa), *(f.kind for f in objects)] if k))
-        self.kinds_model.setStringList(kinds)
+        self.kinds_model.setStringList([kind_of(t.path) for t in book.offered_taxonomy()])
         self.activities_model.setStringList(book.activity_words(self.kind_input.text()))
         self._render_root_filter(taxa)
         deeper = bool(self.class_filter) and len(self.class_filter) > 1

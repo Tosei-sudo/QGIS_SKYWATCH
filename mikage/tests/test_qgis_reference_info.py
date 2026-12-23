@@ -31,6 +31,7 @@ from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.qgis_fakes import FakeIface, wait_for  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 INFOS = "https://example.com/arcgis/rest/services/Events/FeatureServer/2"
 LINKS = "https://example.com/arcgis/rest/services/Events/FeatureServer/3"
@@ -216,6 +217,7 @@ def test_records_and_things_are_linked_and_their_infos_listed(plugin):
     dock.period.setCurrentIndex(dock.period.findData(None))
     assert wait_for(lambda: len(dock.infos or []) == 4 and idle(dock))
     obs = _image(p, iface, tmp_path)
+    offer(obs.book, "船舶 > 貨物船")
     a = obs.book.add(139.7, 35.6, object="船A", kind="船舶 > 貨物船", activity="停泊")
     obs.render()
     row = next(i for i, records in enumerate(obs._row_records) if any(o.id == a.id for o in records))

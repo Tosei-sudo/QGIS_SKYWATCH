@@ -30,6 +30,7 @@ from .geo import get_distance
 from ..time_text import parse_time
 from .model import Observation, kept_quantity, new_object_id, new_observation_id, read_quantity
 from .class_ids import MemberPlans
+from .kind_gate import kind_problem, settled_kind
 from .parts import PartDef, PartValue, kept_parts, part_columns_of, plan_at, values_of, values_text
 from .scope import RecordQuery
 from .stores import PartsError
@@ -279,6 +280,25 @@ def _kind_for(finder, kind: str, name: str) -> tuple[str, Optional[MemberHit]]:
     return (kind or (kind_of(hit.path) if hit else "")), hit
 
 
+def _kind_reader(taxonomy: Sequence[Any]) -> Callable[[SourceRow, dict[str, str]], str]:
+    """A row's 種別 as written, typed short written out (護衛艦 → 船舶 > 護衛艦); each looked for once."""
+    taxa = list(taxonomy)
+    known: dict[str, str] = {}
+
+    def read(row: SourceRow, mapping: dict[str, str]) -> str:
+        text = _text(_get(row, mapping, "kind"))
+        if text not in known:
+            known[text] = settled_kind(text, taxa)
+        return known[text]
+
+    return read
+
+
+def _kind_wrong(kind: str, taxonomy: Sequence[Any]) -> str:
+    """Why a row's record may not be of its 種別 ('' when it may; 分類の必須化, core/obs/kind_gate.py)."""
+    return "種別が空（分類は必須。大分類だけでも可）" if not kind else kind_problem(kind, list(taxonomy)).split("。")[0]
+
+
 def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequence[Any] = ()):
     """
     What a shared store is asked before planning (scope.RecordQuery): the
@@ -287,10 +307,11 @@ def query_for(rows: Iterable[SourceRow], mapping: dict[str, str], taxonomy: Sequ
     """
     ids, images, names = [], [], []
     finder = member_finder(list(taxonomy)) if taxonomy else None
+    kind_said = _kind_reader(taxonomy)
     for row in rows:
         record_id, image_id = _text(_get(row, mapping, "id")), _text(_get(row, mapping, "image_id"))
         name = _text(_get(row, mapping, "object"))
-        kind, _hit = _kind_for(finder, kind_of(path_of(_text(_get(row, mapping, "kind")))), name)
+        kind, _hit = _kind_for(finder, kind_said(row, mapping), name)
         if record_id:
             ids.append(record_id)
         if image_id:
@@ -306,8 +327,9 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     """
     What each row would be (nothing is saved). `records` are the records
     read (deleted ones too); `confidences` the 確度 levels (an unknown one is
-    an error); `taxonomy` the classification (a class not in it is a warning;
-    a row without a 種別 whose name is a known individual's, or one of its
+    an error); `taxonomy` the classification (a new record without a class of
+    it is an error, and so is another 種別 given to a record; an empty 種別
+    leaves a record's as it is; a row without a 種別 whose name is a known individual's, or one of its
     other names, is of that individual's class; an other name is told, never
     rewritten); `update_existing`: a row whose 観測ID is a record changes it,
     else it is left.
@@ -323,6 +345,7 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
     finder = member_finder(list(taxonomy)) if taxonomy else None
     # The individuals' own plans (2026-12-23): a row's parts are those of its thing's.
     own_plans = MemberPlans(taxonomy)
+    kind_said = _kind_reader(taxonomy)
     made: dict[str, tuple[str, str]] = {}
     out: list[Planned] = []
     planned_new: list[Observation] = []
@@ -370,10 +393,8 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
                 warnings.append(classification.current().unknown(level))
             level = named.value
         name = _text(_get(row, mapping, "object"))
-        written = kind_of(path_of(_text(_get(row, mapping, "kind"))))
+        written = kind_said(row, mapping)
         kind, hit = _kind_for(finder, written, name)
-        if kind and taxonomy and find(list(taxonomy), path_of(kind)) is None:
-            warnings.append(f"分類体系にない種別「{kind}」")
         if hit and not written:
             warnings.append(f"種別は既知の個体「{hit.name}」の分類（{kind}）")
         if hit and hit.alias:
@@ -384,6 +405,15 @@ def plan(rows: Iterable[SourceRow], mapping: dict[str, str], records: Sequence[O
 
         # A record there: changed (or left as it is).
         was = by_id.get(record_id) if record_id else None
+        if was is not None and not kind:
+            # Its 種別 is not said (an empty cell): left as it is.
+            kind = was.kind
+        if was is None or (update_existing and mapping.get("kind") and kind != was.kind):
+            wrong = _kind_wrong(kind, taxonomy)
+            if wrong:
+                problems.append(wrong)
+        elif taxonomy and mapping.get("kind") and kind and find(list(taxonomy), path_of(kind)) is None:
+            warnings.append(f"分類体系にない種別「{kind}」")
         # Its parts: of the individual it will be, with a plan of its own, else of its class (the row's, else the record's).
         part_kind = kind if was is None or mapping.get("kind") else was.kind
         part_name = name or (was.object_name if was is not None else "")

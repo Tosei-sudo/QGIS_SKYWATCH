@@ -64,7 +64,7 @@ from ..core import roles
 from ..core.ai.api import DetectModelConfig
 from ..core.ai.api import SURE_SCORE, is_rejection, queue, rejected_tags, review_order, state_of
 from ..core.ai_results import (
-    AiResult, AiResultSource, detected_kind, import_entry, origin_for, recorded_tags, result_sources, result_tag, rules_for, same_run,
+    AiResult, AiResultSource, detected_kind, import_entry, kind_for, origin_for, recorded_tags, result_sources, result_tag, rules_for, same_run,
 )
 from ..core.obs.api import AUTO, SAME_IMAGE_RULES, CarryOver, Continuation, ContinuationFound as Found, Observation, continuations
 from ..core.obs.api import living, of_layer_run, outline_of
@@ -79,6 +79,7 @@ from ..qgis_io.pixel_place import original_placement, pixel_in
 from ..qgis_io.review_io import rejection_ring
 from ..qgis_io.tasks import Cancelled, current_feedback, error_text, run_task
 from . import last_inputs
+from .class_choice import ask_class_names
 
 #: The edits of a detection layer that read its results again.
 EDITS = ("featureAdded", "featuresDeleted", "attributeValueChanged", "geometryChanged", "editingStopped")
@@ -172,6 +173,10 @@ class AiResultsFeed(QObject):
         self.imported: set[str] = set()
         #: The results recorded as wrong (誤検出, an area around each), by tag.
         self.rejected: set[str] = set()
+        #: The classes chosen for class names the classification does not have (「ship」), by name: asked once, until QGIS
+        #: closes (分類の必須化, 2026-12-24); and the window that asks.
+        self.class_kinds: dict[str, str] = {}
+        self.ask_classes = ask_class_names
         #: What each row (not recorded yet) may continue, by row.
         self.continued: dict[int, Continuation] = {}
         #: The record of this image each row (not recorded yet) is where, by row (made by hand, or from another result).
@@ -801,7 +806,50 @@ class AiResultsFeed(QObject):
             place = self._place(r)
             kept = (r, import_entry(r, source, *place, sent=self._sent_as(row)) if place is not None else None, ring_of(r))
             self._seen[id(r)] = kept
+        if kept[1] is not None:
+            kept[1].kind = self._kind(r, source)
         return kept[1]
+
+    def _kind(self, r: AiResult, source: AiResultSource) -> str:
+        """The class a result is recorded as: its own, else the one chosen for its class name (as it is, while it has none)."""
+        kind = kind_for(r, source)
+        book = self._book()
+        return book.settled_kind(self.class_kinds.get(kind, kind)) if book is not None else kind
+
+    def kind_text(self, row: int) -> str:
+        """The class a result is recorded as, to show; one the classification does not have said so (asked when recorded)."""
+        source, r = self.rows[row]
+        kind = self._kind(r, source)
+        book = self._book()
+        if book is None or not book.kind_problem(kind):
+            return kind
+        return _tr("{k}（分類体系になし）").format(k=kind) if kind else _tr("分類なし")
+
+    def _classes_asked(self, made: list[tuple[int, Any]]) -> list[tuple[int, Any]]:
+        """
+        The results to be recorded (`entries`) that have a class: which class each class name the classification does not
+        have is asked once (class_choice.py), and those left without one are not recorded. One continuing a thing with a
+        class is of the thing's.
+        """
+        book = self._book()
+
+        def needs(e) -> bool:
+            return bool(book.kind_problem(e.kind)) and (e.carry is None or book.unclassed(e.carry))
+
+        names: dict[str, int] = {}
+        for _row, e in made:
+            if needs(e):
+                names[e.kind] = names.get(e.kind, 0) + 1
+        if not names:
+            return made
+        said = self.ask_classes(self.observations(), list(names.items()), book.offered_taxonomy()) or {}
+        self.class_kinds.update(said)
+        for _row, e in made:
+            e.kind = said.get(e.kind, e.kind)
+        if said:
+            # The rest listed and matched as what they are now.
+            self._match()
+        return [(row, e) for row, e in made if not needs(e)]
 
     def ring(self, row: int) -> Optional[list]:
         """The outline of a result that is a polygon (longitude / latitude), None for a point."""
@@ -829,8 +877,11 @@ class AiResultsFeed(QObject):
         """
         Whether 「点検して完了」 has the thing of a record (`source`, of an image before or after) 継続 by this result:
         matched to it without asking, as sure as the settings file says, and no known individual (who it is, is for a
-        person to say).
+        person to say) nor one without a class that the AI does not say either (分類の必須化: the form asks for one).
         """
+        book, e = self._book(), self.seen(row)
+        if book is None or e is None or book.unclassed(source) and book.kind_problem(e.kind):
+            return False
         c, score, least = self.continued.get(row), self.rows[row][1].score, self.check_score(row)
         return (least is not None and score is not None and score >= least and not source.member_id and c is not None
                 and c.pick is not None and c.pick.object_id == source.object_id)
@@ -1101,6 +1152,7 @@ class AiResultsFeed(QObject):
                 skipped += 1
                 continue
             entry = import_entry(r, source, place[0], place[1], place[2], place[3], sent=self._sent_as(row))
+            entry.kind = self._kind(r, source)
             if not source.local:
                 # Another system's result is placed by the file's own georeferencing: its pixel too, from where it came
                 # (recorded where it is shown, moved with the image by 位置ずらし; its pixel not the image's as corrected now).
@@ -1140,8 +1192,7 @@ class AiResultsFeed(QObject):
             return []
         self._refresh_imported()
         made, skipped, wrong = self.entries(rows)
-        entries = [e for _row, e in made]
-        if not entries:
+        if not made:
             self.say(_tr("取り込む結果なし（取り込み済み・誤検出か、位置なし）") if rows else _tr("結果を選択"))
             return []
 
@@ -1156,6 +1207,8 @@ class AiResultsFeed(QObject):
                 text += _tr("（位置なし {k} 件は除外）").format(k=skipped)
             if wrong:
                 text += _tr("（誤検出 {k} 件は除外）").format(k=wrong)
+            if without:
+                text += _tr("（分類なし {k} 件は除外）").format(k=without)
             self.say(text + self._review_text())
             if then is not None:
                 then()
@@ -1163,6 +1216,13 @@ class AiResultsFeed(QObject):
         # On one's 担当 of the image (tsudo 2026-12-05): taken now, or one's 担当 on another image closed first (then again).
         if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then, watch)):
             return []
+        asked = len(made)
+        made = self._classes_asked(made)
+        without = asked - len(made)
+        if not made:
+            self.say(_tr("取り込みなし: 分類が未選択（{k} 件）").format(k=without))
+            return []
+        entries = [e for _row, e in made]
         if len(entries) == 1 and dock.holds():
             # One, confirmed in the list: shown now (送信中), sent behind the screen, as 継続 and the form's records are.
             saved = [h.record for h in dock.hold(lambda b: b.add_many(entries, image=image_id, hold=True)) or []]

@@ -22,6 +22,7 @@ from mikage.qgis_io.ai_runtime import AiError  # noqa: E402
 from mikage.qgis_io.tasks import Cancelled  # noqa: E402
 from mikage.tests.genai_tiny import write_model  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 from mikage.tests.test_qgis_observations import plugin  # noqa: E402,F401 (the fixture)
 
 MESSAGES = [{"role": "system", "content": "備考を整える"}, {"role": "user", "content": "備考: 岸壁にとまってる"}]
@@ -787,7 +788,8 @@ def test_the_fields_read_from_the_note_fill_only_the_empty_ones(plugin, tmp_path
     p, iface, dock, layers, _ = plugin
     a, loaded, gate = _assist(p, tmp_path, ["種別: 補給艦\n活動: 停泊\n確度: 推定\n長さ: 120\n幅: 30\n向き: なし\nモノ: おうみ"],
                               {"models": {"large": "models/sarashina-3b"}, "tasks": {"noteFields": "large"}}, params=3.4)
-    # A class under 船舶 (from a record).
+    # A class under 船舶.
+    offer(dock.book, "船舶 > 補給艦")
     dock.book.add(139.7, 35.6, object="ましゅう", kind="船舶 > 補給艦", activity="停泊")
     _record_form(dock)
     fields = dock.note_fields

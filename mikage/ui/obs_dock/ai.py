@@ -270,7 +270,7 @@ class AiPart:
                     actions.append((tr("継続…"), tr("前後の画像の対象物の継続として記録（選ぶ）"), lambda t=r.tag: self._ask_continue(t)))
                 actions.append((tr("誤検出"), tr("誤検出として記録（追加学習では背景として学習。記録した誤検出の行を削除すると取り消し）"),
                                 lambda t=r.tag: self.reject_found([t])))
-            self._row(self._laid([e.object or tr("AI 新規"), e.kind, e.activity, *extra, measure(e), e.note, origin_label(e.ai), "",
+            self._row(self._laid([e.object or tr("AI 新規"), feed.kind_text(row), e.activity, *extra, measure(e), e.note, origin_label(e.ai), "",
                        time_display.text(r.detected_at) if r.detected_at is not None else "", ""]),
                       lambda t=r.tag: self.open_found(t), style="ai", buttons=self._small(*actions) if actions else None, key=f"r:{r.tag}")
             self._origin_tip(origin_text(e.ai))
@@ -624,6 +624,9 @@ class AiPart:
                 return False
             self._ensure_active()
             self.open_form(e.lon, e.lat, found=replace(e, carry=None))
+            if self.book.kind_problem(e.kind):
+                # What the AI calls it is no class (「car」): said, and one asked for (分類の必須化, 2026-12-24).
+                self._ask_class(self.book.kind_problem(e.kind))
         if center:
             self._center(e)
         return True

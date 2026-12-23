@@ -243,6 +243,9 @@ class ImagesPart:
             return
         editing = book.record(kept.editing_id) if kept.editing_id else None
         source = book.record(kept.source_id) if kept.source_id else None
+        if book.kind_problem(book.said_kind(values, editing)):
+            self.say(self.tr("「{t}」は分類が未選択のため「保存できなかった観測記録」に保管（画像を開き直し、一覧からフォームで開いて選択）").format(t=title))
+            return
         self.do(self.tr("記録"), lambda b: b.submit(r.lon, r.lat, values, True, editing, source, draft=draft_id, image=image),
                 lambda saved: self.render_drafts() if saved is None else self.many.use_record(saved), watch=True)
 

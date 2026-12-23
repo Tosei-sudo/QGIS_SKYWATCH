@@ -111,6 +111,7 @@ def test_other_spellings_are_said_under_the_note_and_fixed(plugin, tmp_path):
     dock.note_input.undo()
     assert dock.note_input.text() == "午前に入航、のち入湊"
     # Saving is not stopped.
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert wait_for(lambda: [o.note for o in living(dock.book.records)] == ["午前に入航、のち入湊"])
     # The checked area's 備考 too.

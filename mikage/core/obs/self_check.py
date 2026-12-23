@@ -17,7 +17,8 @@ else's (the same thing recorded twice by two people).
 - 前の画像の対象物が未処理: a thing of an earlier image not recorded in this
   one (継続・消失・不可) where it could be (its footprint); in 協業 only
   those of a 大分類 one works on here, or nobody does.
-- 分類にない種別: a record of a kind not in the classification.
+- 分類なし: a record without a class, or of a kind not in the classification (kept before the class was required,
+  分類の必須化 2026-12-24; 「分類なしの記録」 lists them over every image).
 - 判読と矛盾: a record whose thing's kind (同定, rewritten later) is not its
   判読の種別 nor one above or below it (another branch: what was read and
   what was found out do not agree). Not said when the 判読の種別 is no
@@ -56,7 +57,7 @@ IMPOSSIBLE_MOVE = "impossibleMove"
 CHECKS = (TWICE, OVERLAP, UNHANDLED, UNKNOWN_KIND, READ_CONFLICT, IMPOSSIBLE_MOVE)
 CHECK_LABELS = {
     TWICE: "同じ対象物を 2 回", OVERLAP: "ほかの人の記録と重なる", UNHANDLED: "前の画像の対象物が未処理",
-    UNKNOWN_KIND: "分類にない種別", READ_CONFLICT: "判読と矛盾", IMPOSSIBLE_MOVE: "ありえない移動",
+    UNKNOWN_KIND: "分類なし", READ_CONFLICT: "判読と矛盾", IMPOSSIBLE_MOVE: "ありえない移動",
 }
 #: Two records of the same kind by two people this close (m) are taken for one thing recorded twice.
 NEAR_M = 10.0
@@ -294,9 +295,9 @@ def check_image(image_id: str, image_name: str, records: Iterable[Observation], 
     if settings.on(UNKNOWN_KIND) and taxonomy:
         items = list(taxonomy)
         for o in own:
-            if o.kind and find(items, path_of(o.kind)) is None:
-                out.append(Finding(UNKNOWN_KIND, f"{o.object_name or '（名前なし）'} の種別「{o.kind}」が分類になし",
-                                   (o.id,), o.lon, o.lat))
+            if not path_of(o.kind) or find(items, path_of(o.kind)) is None:
+                out.append(Finding(UNKNOWN_KIND, f"{o.object_name or '（名前なし）'} の" + (
+                    f"種別「{o.kind}」が分類体系になし" if path_of(o.kind) else "分類が未選択"), (o.id,), o.lon, o.lat))
 
     if settings.on(READ_CONFLICT):
         for o in own:

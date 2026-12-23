@@ -47,6 +47,7 @@ from ..core.organizations import CLASS, MEMBER
 from ..qgis_io import browser_io
 from ..qgis_io.context import PluginContext
 from . import shortcuts
+from .class_choice import ask_class
 from .docks import PluginDock, plain_label, plain_tip
 from .list_views import MenuToolButton
 from .more_menu import MoreMenu
@@ -151,6 +152,8 @@ class TaxonomyDock(PluginDock):
         self._member_armed: Optional[tuple[str, str]] = None
         self._rendering = False
         self._armed: Optional[str] = None
+        #: The window that asks which class the records of a 大分類 deleted go to.
+        self.ask_class = ask_class
         self._spec_inputs: dict[str, QLineEdit] = {}
         #: The class or individual in the form (another one opens on the tab 基本).
         self._form_for: Optional[tuple] = None
@@ -723,7 +726,10 @@ class TaxonomyDock(PluginDock):
             self._armed = self.selected
             count = sum(1 for o in self.book.living() if within(o.kind, path))
             self.delete_button.setText(self.tr("削除?"))
-            if self.book.scoped:
+            if len(path) == 1:
+                # A 大分類 (分類の必須化, 2026-12-24): its records are not left without a class.
+                self._say(self.tr("もう一度で大分類「{k}」を削除（記録があれば、移し先の分類を選択）").format(k=self.selected))
+            elif self.book.scoped:
                 # A shared store: every record under it follows (asked of it then), not only those read here.
                 self._say(self.tr("もう一度で「{k}」を削除（その分類の記録の種別は上位の分類に）").format(k=self.selected))
             else:
@@ -731,8 +737,27 @@ class TaxonomyDock(PluginDock):
             QTimer.singleShot(4000, self._disarm)
             return
         self._armed = None
+        if len(path) == 1:
+            self.obs.fetch(self.tr("分類「{k}」の記録の確認").format(k=self.selected), lambda b: b.class_records(path),
+                           lambda n: self._delete_root(path, n))
+            return
         self.selected = kind_of(path[:-1]) or None
         self.obs.do(self.tr("分類の削除"), lambda b: b.remove_class(path))
+
+    def _delete_root(self, path: list[str], count: int) -> None:
+        """A 大分類 deleted: with records (`count`), the class they go to asked first (none left without a class)."""
+        into: list[str] = []
+        if count:
+            others = [t for t in self.book.kept_taxonomy() if not within(kind_of(t.path), path)]
+            if not others:
+                self._say(self.tr("「{k}」には記録が {n} 件ある。移し先の分類を先に追加").format(k=kind_of(path), n=count))
+                return
+            into = path_of(self.ask_class(self, self.tr("大分類の削除"), self.tr("「{k}」の記録 {n} 件の移し先の分類（大分類だけでも可）").format(
+                k=kind_of(path), n=count), others, self.tr("移して削除")))
+            if not into:
+                return
+        self.selected = kind_of(into) or None
+        self.obs.do(self.tr("分類の削除"), lambda b: b.remove_class(path, into or None))
 
     def _disarm(self) -> None:
         self._armed = None

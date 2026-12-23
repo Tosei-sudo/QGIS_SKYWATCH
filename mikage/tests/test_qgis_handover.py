@@ -15,6 +15,7 @@ from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_alerts import plugin  # noqa: E402,F401
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 WORK = "https://x/arcgis/rest/services/Work/FeatureServer/0"
 MEMO = "https://x/arcgis/rest/services/Work/FeatureServer/1"
@@ -247,6 +248,7 @@ def test_shared_recording_starts_beside_someone_else(plugin):
     assert p.context.config.assignments.shared is True
     image = dock.book.current
     work.add({"IMAGE_ID": image.id, "ASSIGNEE": "鈴木", "STATUS": "作業中", "TAKEN_AT": 0})
+    offer(dock.book, "航空機 > 戦闘機")
     dock.book.add(139.7, 35.6, object="機A", kind="航空機 > 戦闘機", activity="駐機")
     dock.book.records[-1].recorded_by = "鈴木"
     bar = dock.assignment_bar

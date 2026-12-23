@@ -107,7 +107,7 @@ def test_one_taken_out_of_the_list_is_unhandled_again(second, tmp_path):  # noqa
     assert ship.object_id not in here(dock)
 
 
-@pytest.mark.parametrize("why", ["not said", "a source's own", "not sure enough", "an individual", "out of sight", "said to be new"])
+@pytest.mark.parametrize("why", ["not said", "a source's own", "not sure enough", "an individual", "out of sight", "said to be new", "no class"])
 def test_what_the_check_leaves_to_a_person(second, tmp_path, why):  # noqa: F811
     p, dock, ship, _near, _far = second
     more = {"aiContinuation": {}} if why == "not said" else {}
@@ -115,6 +115,12 @@ def test_what_the_check_leaves_to_a_person(second, tmp_path, why):  # noqa: F811
         config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
         config["aiResultSources"][0]["continuation"] = {"checkScore": False}
         more = {"aiResultSources": config["aiResultSources"]}
+    if why == "no class":
+        # A thing without a class (an older record) near what the AI calls 「ship」, no class either: the form asks (分類の必須化).
+        config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+        del config["aiResultSources"][0]["kinds"]
+        more = {"aiResultSources": config["aiResultSources"],
+                "aiContinuation": {"checkScore": 0.85, "rules": [{"label": "近く", "near": 50, "kind": "any"}]}}
     checks(p, dock, tmp_path, 0.95 if why == "not sure enough" else 0.85, **more)
     if why == "an individual":
         dock.book.record(ship.id).member_id = "M-1"
@@ -125,6 +131,11 @@ def test_what_the_check_leaves_to_a_person(second, tmp_path, why):  # noqa: F811
         dock.render()
     if why == "said to be new":
         dock.unmatch([ship.object_id])
+    if why == "no class":
+        dock.book.record(ship.id).kind = ""
+        dock.feed.follow_book()
+        dock.render()
+        assert any(c.pick is not None and c.pick.object_id == ship.object_id for c in dock.feed.continued.values())
     # Green still where only the score of 「確認不要」 says so; not when the settings file does and this is not one of them.
     assert dock._ai_now().sure == ({ship.object_id} if why in ("not said", "a source's own", "out of sight") else set())
     assert "点検で継続" not in dock.ai_label.text()

@@ -318,3 +318,29 @@ def test_on_a_shared_store_a_match_carried_over_is_listed_at_once_and_sent_behin
     sent = layer.rows[1]["attributes"]
     assert (sent["IMAGE_ID"], sent["AI_RESULT_ID"], sent["AI_SCORE"], sent["AI_CONTINUATION"]) == ("IMG2", "d-4", 0.9, "自動継続")
     assert rows(dock)[f"o:{o.id}"][1] == "外部AI 0.90" and dock.ai_label.text() == "AI 新規 1"
+
+
+def test_a_class_name_the_classification_does_not_have_is_asked_once_or_chosen_in_the_form(plugin):  # noqa: F811
+    """分類の必須化 (tsudo 2026-12-24): no AI result is recorded as what the classification does not have (「car」)."""
+    p, iface, tmp_path = plugin
+    dock = p.api.observation_dock
+    iface.setActiveLayer(open_catalog_image(tmp_path, "IMG1"))
+    assert wait_for(lambda: dock.book.current is not None and dock.book.current.id == "IMG1" and len(dock.feed.rows) == 3 and settled(dock))
+    car = next(f"r:{r.tag}" for _s, r in dock.feed.rows if r.cls == "car")
+    at = dock.table
+    assert at.item(dock._row_keys.index(car), 2).text() == "car（分類体系になし）"
+    # In the form: no class by itself, asked for before it is saved.
+    dock.open_found(car[2:])
+    assert dock.kind_input.text() == "" and dock.measure_note.text() == "「car」は分類体系にない。分類を選択"
+    dock.submit(True)
+    assert dock.pending is not None and "分類" in dock.measure_note.text() and not living(dock.book.records)
+    dock.close_form()
+    # At once: which class it is asked once; not said, left out.
+    asked = []
+    dock.feed.ask_classes = lambda _parent, names, _taxa: asked.append(names)
+    dock.record_found([car[2:]])
+    assert asked == [[("car", 1)]] and not living(dock.book.records) and "分類が未選択" in dock.feed.status
+    dock.feed.ask_classes = lambda _parent, _names, _taxa: {"car": "車両"}
+    dock.record_found([car[2:]])
+    [o] = living(dock.book.records)
+    assert o.kind == "車両" and o.ai is not None

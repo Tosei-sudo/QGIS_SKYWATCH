@@ -21,7 +21,7 @@ from mikage.core.obs.api import record_out
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
 from mikage.core.obs.class_ids import ClassIndex, ClassMark, MemberIds, plan_sync
 from mikage.core.obs.export import RECORD_SOURCES
-from mikage.core.obs.model import Observation, ObservationVocabulary, observation_store_of
+from mikage.core.obs.model import Observation, observation_store_of
 from mikage.core.obs.scope import RecordQuery, kind_condition
 from mikage.core.obs.stores import (
     EsriObservationStore, EsriTaxonomyStore, LocalAreaStore, LocalObservationStore, LocalTaxonomyStore,
@@ -31,6 +31,7 @@ from mikage.core.obs.taxonomy import (
     rename_member, taxa_from_json, taxonomy_table_of, with_ids,
 )
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.obs_classes import vocabulary_with
 
 TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "tools", "arcgis")
 SHIP = ["船舶", "支援船"]
@@ -145,7 +146,8 @@ class TestClassIds:
 def book(tmp_path):
     db = open_local(str(tmp_path / "o.gpkg"))
     said: list[str] = []
-    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"), ObservationVocabulary(),
+    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"),
+                        vocabulary_with("船舶 > 支援船 > 補給艦", "船舶 > 護衛艦", "航空機 > 輸送機"),
                         observer=lambda: "田中", prefs=Prefs(), say=said.append)
     b.said = said
     b.reload()
@@ -164,8 +166,9 @@ class TestTheBook:
         assert book.class_ids_kept
         r = book.submit(139.7, 35.6, FormValues(object="ＤＤＨ－１８３", kind="船舶 > 護衛艦"))
         assert (r.class_id, r.member_id) == (id_of(book, IZUMO), "m-izumo")
-        free = book.submit(139.71, 35.6, FormValues(object="謎の船", kind="自由な種別"))
-        assert (free.class_id, free.member_id) == ("", "")
+        # One of no class of the classification is not made (分類の必須化, 2026-12-24).
+        assert book.submit(139.71, 35.6, FormValues(object="謎の船", kind="自由な種別")) is None
+        assert book.said[-1] == "「自由な種別」は分類体系にない。分類を選択"
         book.reload()
         assert {o.id: (o.class_id, o.member_id) for o in book.records}[r.id] == (id_of(book, IZUMO), "m-izumo")
         # The name changed to one of no individual: its individual's id goes.
@@ -297,7 +300,7 @@ class TestEsri:
     def _book(self, fake, tmp_path, taxonomy):
         db = open_local(str(tmp_path / "o.gpkg"))
         store = EsriObservationStore(observation_store_of({"url": OBS_URL}, [], 0), EsriClient(fake))
-        b = ObservationBook(store, LocalAreaStore(db, "x"), taxonomy, ObservationVocabulary(), observer=lambda: "田中", prefs=Prefs(),
+        b = ObservationBook(store, LocalAreaStore(db, "x"), taxonomy, vocabulary_with("船舶 > 支援船 > 補給艦", "船舶 > 護衛艦", "航空機 > 輸送機"), observer=lambda: "田中", prefs=Prefs(),
                             say=lambda _m: None)
         b.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.6, 35.5, 139.8, 35.7], "L1")], "L1")
         b.reload()

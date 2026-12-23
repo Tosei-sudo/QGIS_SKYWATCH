@@ -16,6 +16,7 @@ from mikage.core.obs.model import ObservationVocabulary
 from mikage.core.obs.report import ReportOptions
 from mikage.core.obs.stores import LocalAreaStore, LocalObservationStore, LocalTaxonomyStore
 from mikage.core.obs.taxonomy import Taxon, kind_of
+from mikage.tests.obs_classes import vocabulary_with
 
 
 def day(d: int) -> int:
@@ -27,7 +28,7 @@ def book(tmp_path):
     db = open_local(str(tmp_path / "o.gpkg"))
     said: list[str] = []
     prefs = Prefs()
-    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"), ObservationVocabulary(),
+    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"), vocabulary_with("船舶 > 護衛艦", "船舶 > タンカー", "船舶 > 漁船", "船舶 > 支援船"),
                         observer=lambda: "田中", prefs=prefs, say=said.append)
     b.said = said
     b.reload()
@@ -297,8 +298,9 @@ def test_a_store_without_clear_is_not_cleared(book):
 
 
 def test_renames_moves_and_removes_classes_with_the_records_under_them(book):
+    assert book.add_class(["船舶", "支援船", "〇〇級"])
     a = book.submit(139.7, 35.6, FormValues(object="A", kind="船舶 > 支援船 > 〇〇級"))
-    assert [kind_of(t.path) for t in book.taxonomy()][:4] == ["船舶", "船舶 > 支援船", "船舶 > 支援船 > 〇〇級", "航空機"]
+    assert [kind_of(t.path) for t in book.taxonomy() if "支援船" in t.path] == ["船舶 > 支援船", "船舶 > 支援船 > 〇〇級"]
     to = book.update_class(["船舶", "支援船"], name="補助艦", members=["△△"])
     assert to == ["船舶", "補助艦"]
     assert book.record(a.id).kind == "船舶 > 補助艦 > 〇〇級"

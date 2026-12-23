@@ -49,22 +49,24 @@ def test_a_layer_and_a_csv_go_into_the_chosen_store(plugin, tmp_path):  # noqa: 
     assert dialog.source_note.text().startswith("4 件")
     assert dialog.mapping() == {"image_id": "IMAGE_ID", "object": "name", "kind": "class", "note": "memo"}
     planned = dialog.try_run()
-    assert [x.action for x in planned] == ["new", "new", "new", "error"]
-    assert dialog.summary.text() == "新規 3 件、エラー 1 件" and dialog.import_button.isEnabled()
+    # The third says no class (分類の必須化, 2026-12-24), the last no image.
+    assert [x.action for x in planned] == ["new", "new", "error", "error"]
+    assert planned[2].reason.startswith("種別が空")
+    assert dialog.summary.text() == "新規 2 件、エラー 2 件" and dialog.import_button.isEnabled()
     assert dialog.table.rowCount() == 4 and dialog.table.item(3, 1).text() == "エラー"
     dialog.errors_only.setChecked(True)
-    assert dialog.table.rowCount() == 1
+    assert dialog.table.rowCount() == 2
     # Changing a column throws the dry run away.
     dialog.set_mapping("note", "")
     assert not dialog.import_button.isEnabled()
     dialog.set_mapping("note", "memo")
     dialog.try_run()
     assert dialog.run_import(confirm=False)
-    assert len(book.records) == 3 and "新規 3 件・更新 0 件を保存" in dialog.status.text()
+    assert len(book.records) == 2 and "新規 2 件・更新 0 件を保存" in dialog.status.text()
     a = next(o for o in book.records if o.object_name == "丸A")
     assert (a.image_id, a.note, round(a.lon, 6), round(a.lat, 6)) == ("d9", "他部署", 139.7, 35.3)
     # Again: the same rows are there now.
-    assert [x.action for x in dialog.try_run()] == ["duplicate", "duplicate", "duplicate", "error"]
+    assert [x.action for x in dialog.try_run()] == ["duplicate", "duplicate", "error", "error"]
     assert not dialog.import_button.isEnabled()
 
     # The plugin's own CSV back in, with the records' ids: changes where asked.

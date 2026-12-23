@@ -258,7 +258,7 @@ class TablePart:
     def fields_choices(self) -> dict:
         """What the model may choose from for the record's fields: the kinds, each 大分類's activities, the 確度 levels."""
         book = self.book
-        taxa = book.taxonomy() if book is not None else []
+        taxa = book.offered_taxonomy() if book is not None else []
         roots = [t.path[0] for t in taxa if len(t.path) == 1]
 
         def resolve(text: str) -> Optional[list[str]]:
@@ -318,7 +318,7 @@ class TablePart:
         first = records[0]
         fields = [
             BulkField("kind", self.tr("種別"), words=self.kinds_model.stringList(), value=first.kind,
-                      tip=self.tr("「大分類 > 種別 > 級」の形（下のボタンで分類体系から選択可能）"), taxonomy=book.taxonomy()),
+                      tip=self.tr("分類体系にある分類（下のボタンでも選択可能。大分類だけでも可）"), check=book.kind_problem, taxonomy=book.offered_taxonomy()),
             BulkField("activity", self.tr("活動"), words=book.activity_words(first.kind), value=first.activity,
                       tip=self.tr("消失の記録は活動なしのまま")),
             BulkField("confidence", self.tr("確度"), choices=["", *(c.label for c in book.confidences())], value=first.confidence),

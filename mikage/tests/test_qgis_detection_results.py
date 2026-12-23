@@ -198,5 +198,7 @@ def test_a_real_detection_run_is_recorded(plugin):
     QgsProject.instance().addMapLayer(context.takeResultLayer(results["OUTPUT"]))
     assert wait_for(lambda: len(dock.rows) == 16)
     assert dock.image_id == "square.tif" and {r.kind for _s, r in dock.rows} == {"bright"}
+    # The model's own class name is no class: which it is, is asked once.
+    dock.ask_classes = lambda _parent, names, _taxa: {name: "その他" for name, _n in names}
     saved = dock.import_rows(list(range(16)))
     assert len(saved) == 16 and all(o.image_id == "square.tif" and o.ai.source == "AI検出" and o.note == "" for o in saved)

@@ -15,6 +15,7 @@ from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_observations import plugin as obs_plugin  # noqa: E402,F401
 from mikage.tests.test_qgis_requests import LEDGER  # noqa: E402
 from mikage.tests.test_qgis_requests import plugin as request_plugin  # noqa: E402,F401
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 RING = {"rings": [[[139.6, 35.0], [139.7, 35.0], [139.7, 35.1], [139.6, 35.1], [139.6, 35.0]]], "spatialReference": {"wkid": 4326}}
 
@@ -76,6 +77,7 @@ def test_a_request_changed_by_someone_else_is_named_and_the_rest_saved(request_p
 def test_records_chosen_together(obs_plugin):
     p, iface, dock, layers, tmp_path = obs_plugin
     book = dock.book
+    offer(book, "船舶 > 護衛艦")
     for name, lon in (("あおば", 139.65), ("いぶき", 139.7), ("うらが", 139.75)):
         book.add(lon, 35.6, object=name, kind="船舶", activity="停泊")
     dock.render()

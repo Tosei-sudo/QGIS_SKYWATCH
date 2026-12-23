@@ -338,10 +338,13 @@ class ExerciseRun(QObject):
         kinds = self._kinds()
         exercise = fitted(e, kinds) if kinds else e
         self.before_things = set()
+        # One of a class not in use here: 「その他」 (a record needs a class, 2026-12-24).
+        roots = [t.path[0] for t in book.offered_taxonomy() if len(t.path) == 1]
+        other = "その他" if "その他" in roots else roots[-1] if roots else ""
         for a in exercise.answers:
             if a.change not in (STAYED, GONE):
                 continue
-            record = book.add(a.lon, a.lat, image=before, kind=a.kind or "", activity=a.activity or "", confidence="",
+            record = book.add(a.lon, a.lat, image=before, kind=other if book.kind_problem(a.kind or "") else a.kind, activity=a.activity or "", confidence="",
                               note="問題の用意（前の画像の記録）")
             if record is not None:
                 self.before_things.add(record.object_id)

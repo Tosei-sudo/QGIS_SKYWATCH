@@ -16,7 +16,6 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.ai.api import ACCEPTED, REJECTED_STATE, TO_REVIEW
-from ..core.ai_results import kind_for
 from ..core.obs.api import AUTO, CANDIDATE, Continuation, score_text
 from .ai_results_feed import ORDERS, AiResultsFeed
 from .docks import PluginDock, ask_no, plain_label, plain_tip
@@ -27,6 +26,8 @@ from .list_views import column_menus
 TITLE = "AI 結果"
 #: 「未取り込みをすべて取り込み」 asks first above this many.
 ASK_OVER = 20
+#: The list's column of the class each is recorded as.
+KIND_COLUMN = 4
 #: The list's column of what each continues.
 CONTINUE_COLUMN = 6
 #: The list's column of the review state.
@@ -170,7 +171,7 @@ class AiResultsDock(PluginDock):
         try:
             self.list.clear()
             for source, r in self.feed.rows:
-                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), kind_for(r, source), r.name, "", "", ""])
+                item = QTreeWidgetItem(["", source.label, r.cls, score_text(r.score), "", r.name, "", "", ""])
                 if r.geometry is None:
                     item.setToolTip(1, _tr("位置なし（取り込み不可）"))
                 self.list.addTopLevelItem(item)
@@ -190,6 +191,7 @@ class AiResultsDock(PluginDock):
             if self.list.itemWidget(item, CONTINUE_COLUMN) is not None:
                 self.list.removeItemWidget(item, CONTINUE_COLUMN)
                 item.setSizeHint(CONTINUE_COLUMN, QSize())
+            item.setText(KIND_COLUMN, feed.kind_text(row))
             name = feed.saved_as.get(row)
             item.setText(CONTINUE_COLUMN, _tr("継続: {n}").format(n=name) if name else "")
         for row, c in feed.continued.items():

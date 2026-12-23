@@ -111,6 +111,7 @@ def test_what_is_saved_and_copied_has_the_level(marked, tmp_path, monkeypatch):
     dock.set_active(True)
     dock.map_clicked(139.7, 35.6, None)
     dock.object_input.setText("A")
+    dock.kind_input.setText("船舶")
     dock.submit()
     path = dock.save_csv()
     assert offered[-1].startswith("【機2】") and os.path.exists(path)
@@ -227,6 +228,7 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     assert details() == "詳細", "the image's own is put by itself: not counted"
     assert [box.itemText(i) for i in range(box.count())] == ["機密性2", "機密性3"] and box.currentText() == "機密性2", "not below the table's"
     dock.object_input.setText("A")
+    dock.kind_input.setText("船舶")
     dock.submit()
     record = dock.book.records[0]
     assert record.level == "機密性2" and band_of(iface).level.name == "機密性3", "an image of the list is above it"
@@ -241,6 +243,7 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     dock.map_clicked(139.65, 35.55, None)
     assert [box.itemText(i) for i in range(box.count())] == ["機密性3"]
     dock.object_input.setText("B")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert [o.level for o in dock.book.records if o.object_name == "B"] == ["機密性3"]
     # The dock closed: its records are not on the screen; those images are.
@@ -257,6 +260,7 @@ def test_a_record_takes_its_images_level_and_may_be_raised(marked):
     dock.map_clicked(139.72, 35.62, None)
     assert box.isHidden() and dock.level_label.isHidden()
     dock.object_input.setText("C")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert {o.object_name: o.level for o in dock.book.records} == {"A": "機密性3", "B": "機密性3", "C": "機密性1"}
 
@@ -270,6 +274,7 @@ def test_the_form_has_the_names_and_the_record_the_code(marked):
     box = dock.level_select
     assert [(box.itemText(i), box.itemData(i)) for i in range(box.count())] == [("機密性2", "C2"), ("機密性3", "C3")]
     dock.object_input.setText("A")
+    dock.kind_input.setText("船舶")
     dock.submit()
     assert dock.book.records[0].level == "C2"
     dock.table.selectAll()

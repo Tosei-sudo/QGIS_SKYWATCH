@@ -32,45 +32,54 @@ def test_the_dry_run_tells_new_duplicates_errors_and_continues_known_things():
     there = [obs(id="r1", object_id="T1", object_name="あおば", kind="船舶 > 護衛艦", lon=139.7, lat=35.6)]
     mapping = {"image_id": "img", "object": "name", "kind": "kind", "confidence": "conf", "present": "p", "length": "len"}
     points = [(139.8, 35.7), (139.7, 35.6), (139.9, 35.5), (140.0, 35.5), (140.0, 35.5), (139.0, 35.0), (139.0, 35.0), (None, None),
-              (139.90001, 35.50001)]
+              (139.90001, 35.50001), (139.2, 35.2), (139.3, 35.3)]
     source = rows(
         {"img": "d2", "name": "あおば", "kind": "船舶 > 護衛艦", "conf": "", "p": "あり", "len": "120"},
         {"img": "img", "name": "あおば", "kind": "船舶 > 護衛艦", "conf": "", "p": "", "len": ""},
         {"img": "d2", "name": "", "kind": "船舶", "conf": "確定", "p": "なし", "len": ""},
-        {"img": "d2", "name": "新しい船", "kind": "未知", "conf": "", "p": "", "len": ""},
-        {"img": "d3", "name": "新しい船", "kind": "未知", "conf": "", "p": "", "len": ""},
+        {"img": "d2", "name": "新しい船", "kind": "護衛艦", "conf": "", "p": "", "len": ""},
+        {"img": "d3", "name": "新しい船", "kind": "船舶 > 護衛艦", "conf": "", "p": "", "len": ""},
         {"img": "", "name": "x", "kind": "船舶", "conf": "", "p": "", "len": ""},
         {"img": "d2", "name": "y", "kind": "船舶", "conf": "ほぼ", "p": "?", "len": "長い"},
         {"img": "d2", "name": "z", "kind": "船舶", "conf": "", "p": "", "len": ""},
         {"img": "d2", "name": "", "kind": "船舶", "conf": "", "p": "", "len": ""},
+        {"img": "d2", "name": "a", "kind": "未知", "conf": "", "p": "", "len": ""},
+        {"img": "d2", "name": "b", "kind": "", "conf": "", "p": "", "len": ""},
         points=points)
     # 護衛艦 are individuals (艦名): a name links to its thing (other names do not, 2026-11-18).
     planned = ri.plan(source, mapping, there, ["確定", "推定"], [Taxon(["船舶"]), Taxon(["船舶", "護衛艦"], name_label="艦名")],
                       image_times={"d2": day(2)})
-    assert [p.action for p in planned] == ["new", "duplicate", "new", "new", "new", "error", "error", "error", "duplicate"]
+    assert [p.action for p in planned] == ["new", "duplicate", "new", "new", "new", "error", "error", "error", "duplicate",
+                                            "error", "error"]
     first = planned[0].record
     assert (first.object_id, first.object_name, first.image_time, first.length) == ("T1", "あおば", day(2), 120.0)
     third = planned[2].record
     assert third.object_name == "船舶" and not third.present and third.activity == "" and third.confidence == "確定"
-    assert planned[3].warnings == ["分類体系にない種別「未知」"] and planned[3].record.object_id == planned[4].record.object_id
+    # 護衛艦 alone: the one class it can mean.
+    assert planned[3].record.kind == "船舶 > 護衛艦" and planned[3].record.object_id == planned[4].record.object_id
+    # A class is required (2026-12-24).
+    assert [p.reason for p in planned[9:]] == ["「未知」は分類体系にない", "種別が空（分類は必須。大分類だけでも可）"]
     assert planned[5].reason == "画像 ID が空"
     assert planned[6].reason == "長さ（m）が数以外、有無が読み込み不可（?）、確度「ほぼ」なし（確定・推定）"
     assert "位置なし" in planned[7].reason
-    assert ri.summary(planned) == "新規 4 件、重複（飛ばす） 2 件、エラー 3 件（注意 2 件）"
+    assert ri.summary(planned) == "新規 4 件、重複（飛ばす） 2 件、エラー 5 件"
 
 
 def test_records_with_their_id_are_updated_only_when_asked():
     there = [obs(id="r1", kind="船舶", activity="停泊", note=""), obs(id="r2", deleted_at=day(3))]
-    mapping = {"id": "ID", "image_id": "IMG", "activity": "ACT", "note": "NOTE", "lon": "X", "lat": "Y"}
+    mapping = {"id": "ID", "image_id": "IMG", "activity": "ACT", "note": "NOTE", "lon": "X", "lat": "Y", "kind": "KIND"}
     source = rows({"ID": "r1", "IMG": "img", "ACT": "航行", "NOTE": "直した", "X": "139.7", "Y": "35.6"},
                   {"ID": "r2", "IMG": "img", "ACT": "航行", "NOTE": "", "X": "139.7", "Y": "35.6"},
                   {"ID": "r1", "IMG": "img", "ACT": "停泊", "NOTE": "", "X": "139.7", "Y": "35.6"},
-                  {"ID": "r9", "IMG": "img2", "ACT": "停泊", "NOTE": "", "X": "139.71", "Y": "35.61"})
-    left = ri.plan(source, mapping, there)
-    assert [p.action for p in left] == ["existing", "error", "existing", "new"]
+                  {"ID": "r9", "IMG": "img2", "ACT": "停泊", "NOTE": "", "X": "139.71", "Y": "35.61", "KIND": "船舶"},
+                  {"ID": "r1", "IMG": "img", "ACT": "停泊", "NOTE": "", "X": "139.7", "Y": "35.6", "KIND": "未知"})
+    left = ri.plan(source, mapping, there, taxonomy=[Taxon(["船舶"])])
+    assert [p.action for p in left] == ["existing", "error", "existing", "new", "existing"]
     assert left[3].warnings == ["観測ID r9 の記録なし（新規として取り込む）"]
-    changed = ri.plan(source, mapping, there, update_existing=True)
-    assert [p.action for p in changed] == ["update", "error", "same", "new"]
+    # An empty 種別 leaves the record's; one of no class is not taken (分類の必須化, 2026-12-24).
+    changed = ri.plan(source, mapping, there, taxonomy=[Taxon(["船舶"])], update_existing=True)
+    assert [p.action for p in changed] == ["update", "error", "same", "new", "error"]
+    assert changed[4].reason == "「未知」は分類体系にない"
     assert changed[0].changes == {"activity": ("停泊", "航行"), "note": ("", "直した")} and changed[0].record.id == "r1"
     assert changed[1].reason == "削除済みの記録"
 
@@ -106,9 +115,9 @@ def test_the_import_saves_in_one_go_and_keeps_others_changes(tmp_path):
     book, _db = _book(mine, tmp_path, said)
     b = next(o for o in theirs.load() if o.id == "b")
     theirs.save([replace(b, note="ほかの人", updated_at=day(25))])
-    mapping = {"id": "ID", "image_id": "IMG", "note": "NOTE", "lon": "X", "lat": "Y"}
+    mapping = {"id": "ID", "image_id": "IMG", "note": "NOTE", "lon": "X", "lat": "Y", "kind": "KIND"}
     source = rows({"ID": "a", "IMG": "img", "NOTE": "取込", "X": "", "Y": ""}, {"ID": "b", "IMG": "img", "NOTE": "取込", "X": "", "Y": ""},
-                  {"ID": "", "IMG": "d5", "NOTE": "新規", "X": "141", "Y": "36"})
+                  {"ID": "", "IMG": "d5", "NOTE": "新規", "X": "141", "Y": "36", "KIND": "船舶"})
     planned = ri.plan(source, mapping, book.records, update_existing=True)
     assert [p.action for p in planned] == ["update", "update", "new"]
     outcome = ri.apply(book, planned)

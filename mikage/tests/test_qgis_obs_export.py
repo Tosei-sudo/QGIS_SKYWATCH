@@ -17,6 +17,7 @@ from mikage.qgis_io import settings  # noqa: E402
 from mikage.tests.fake_esri import FakeEsri, FakeLayer  # noqa: E402
 from mikage.tests.qgis_fakes import wait_for  # noqa: E402
 from mikage.tests.test_qgis_alerts import plugin  # noqa: E402,F401
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 PLACES = "https://x/arcgis/rest/services/Alerts/FeatureServer/3"
 
@@ -46,6 +47,7 @@ def test_exports_by_period_place_and_class_with_place_names(plugin, tmp_path):  
     p.context.esri = lambda: EsriClient(fake)
     p.context.reload()
     book = dock.book
+    offer(book, "船舶 > 支援船")
     book.add(139.7, 35.3, object="船A", kind="船舶 > 支援船", activity="航行")
     book.add(139.9, 35.5, object="機B", kind="航空機", activity="飛行")
     book.add(141.0, 35.5, object="船C", kind="船舶", activity="航行")

@@ -83,9 +83,8 @@ def change_of(body: Any) -> dict:
 
 
 def kinds_of(book) -> list[str]:
-    """The kinds offered (as the dock's form: the vocabulary's, then the classification's)."""
-    taxa = book.taxonomy()
-    return list(dict.fromkeys(k for k in [*book.vocabulary.kinds, *(kind_of(t.path) for t in taxa)] if k))
+    """The kinds offered (as the dock's form: the classification's)."""
+    return list(dict.fromkeys(kind_of(t.path) for t in book.offered_taxonomy()))
 
 
 def members_of(book, kinds: Sequence[str]) -> list[str]:

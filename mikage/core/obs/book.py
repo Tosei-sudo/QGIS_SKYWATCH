@@ -27,6 +27,7 @@ from .candidates import with_ids as candidates_with_ids
 from .class_ids import ClassIndex, ClassMark, ClassSync, MemberIds, MemberPlans, plan_sync
 from .drafts import Draft, PrefsDrafts
 from .gaps import GapMemory, GapReader
+from .kind_gate import kind_problem, settled_kind
 from .flows import (
     CarryOver, ImageRef, MatchCandidate, ObjectFlow, absent_word_of, carried_from, carried_into, carried_places, carry_overs, flow_of, flows,
     living, match_candidates, away_ids, now_ms, time_key,
@@ -40,6 +41,7 @@ from ..listed_image import ListedImage
 from ..shapes import in_rings
 from .parts import PartDef, PartValue, Plan, PlanOf, joined_parts, kept_parts, plan_at, values_json, values_of, with_states
 from .review_flow import ReviewFlowPart
+from .unclassed import UnclassedPart
 from .report import ReportContext, ReportOptions, ReportSelection, report_html, select_for_report
 from .satellites import clean as clean_satellite
 from .scope import RecordQuery, grown, merged
@@ -330,7 +332,7 @@ class Sent:
     lost: list[tuple[Held, str, str]] = field(default_factory=list)
 
 
-class ObservationBook(ReviewFlowPart):
+class ObservationBook(ReviewFlowPart, UnclassedPart):
     """The records of one store, and what is done with them."""
 
     def __init__(self, store: ObservationStore, area_store: AreaStore, taxonomy_store: TaxonomyStore,
@@ -353,6 +355,10 @@ class ObservationBook(ReviewFlowPart):
         self._taxonomy: list[Taxon] = with_ids(vocabulary.taxonomy)
         #: The classes by kind and id, and the individuals' ids by name, of the classification they were made of (_class_index).
         self._classes_index: tuple = (None, None, None)
+        #: Why a record may not be of a kind, by kind (kind_problem), with the classification it was looked for in.
+        self._kind_problems: tuple[Any, dict[str, str]] = (None, {})
+        #: The kinds written out (settled_kind), by kind as said, with the classification they were looked for in.
+        self._kinds_settled: tuple[Any, dict[str, str]] = (None, {})
         #: The individuals' own plans and each kind's class's (as asked), with the classification and the fields they were
         #: read from (_plans).
         self._plans_kept: tuple = (None, None, None, {})
@@ -477,6 +483,15 @@ class ObservationBook(ReviewFlowPart):
         except Exception:  # noqa: BLE001 (kept as they were: _read_taxonomy)
             pass
 
+    def know_classes(self) -> None:
+        """
+        The classification read when it was not asked for yet: what works on
+        records before an image is recorded on (取り込み, 「分類なしの記録」, the
+        手元用ダッシュボード) judges their kinds by it, not by the configured one.
+        """
+        if self._classes == CLASSES_UNREAD:
+            self._read_classes()
+
     def _reload_scoped(self, started: int) -> str:
         image = self.current
         wanted = [image] if image is not None else []
@@ -574,6 +589,7 @@ class ObservationBook(ReviewFlowPart):
                 self.reload()
             with self.lock:
                 return [o for o in self.records if query.matches(o)]
+        self.know_classes()
         if query.kinds and not query.class_ids and self.class_ids_kept:
             # A record kept with an old path of the class (a rename not written to it) is of it too.
             index = self._class_index()[0]
@@ -1397,11 +1413,15 @@ class ObservationBook(ReviewFlowPart):
     def _save_records(self, rows: list[Observation], done: str, by_hand: bool = False) -> Optional[list[Observation]]:
         """
         Saves records in the store and in the list; the records as saved, None
-        when the store refused. `by_hand`: a person's change of the records
+        when the store refused (or one is given no class: _refused). `by_hand`: a person's change of the records
         (the form, 一括編集, moved): one 確認待ち is 作業中 again (review_flow.py).
         """
         if not rows:
             return []
+        refused = self._refused(rows)
+        if refused:
+            self._say(f"保存せず。{refused}")
+            return None
         by = self.observer()
         known = {o.id for o in self.records}
         # Who made (a new record) and who changed it: the one recording now.
@@ -1425,8 +1445,9 @@ class ObservationBook(ReviewFlowPart):
         return rows
 
     def _made_now(self, rows: Iterable[Observation]) -> list[Observation]:
-        """Records just made here (new ids of their own): their first save does not ask the store about them."""
-        rows = list(rows)
+        """Records just made here (new ids of their own): their first save does not ask the store about them. Of the class
+        their kind means (one carried over may have an older one typed short)."""
+        rows = [o if self.settled_kind(o.kind) == o.kind else replace(o, kind=self.settled_kind(o.kind)) for o in rows]
         with self.lock:
             self._made |= {o.id for o in rows}
         return rows
@@ -1440,6 +1461,63 @@ class ObservationBook(ReviewFlowPart):
         if fresh and callable(expect_new):
             expect_new(fresh)
         self.store.save(rows)
+
+    # ---- 分類の必須化 (core/obs/kind_gate.py) ------------------------------
+
+    @property
+    def classes_read(self) -> bool:
+        """Whether the classification is known (read from its store once): only then is a kind judged to be none of it."""
+        return self._classes == CLASSES_READ
+
+    def offered_taxonomy(self) -> list[Taxon]:
+        """
+        The classes a record may be given: the kept classification. Not read yet (or it could not be): the configured
+        one with the kinds records use, and any kind is taken (kind_problem).
+        """
+        return list(self._taxonomy) if self.classes_read else self.taxonomy()
+
+    def settled_kind(self, kind: str) -> str:
+        """A kind as said, or the class it can only mean when typed short (護衛艦 → 船舶 > 護衛艦)."""
+        if self._kinds_settled[0] is not self._taxonomy:
+            self._kinds_settled = (self._taxonomy, {})
+        known = self._kinds_settled[1]
+        if kind not in known:
+            known[kind] = settled_kind(kind, self._taxonomy)
+        return known[kind]
+
+    def kind_problem(self, kind: str) -> str:
+        """Why a record may not be given a kind ('' when it may): none chosen, or not a class of the classification."""
+        judged = self._taxonomy if self.classes_read else None
+        if self._kind_problems[0] is not judged:
+            self._kind_problems = (judged, {})
+        known = self._kind_problems[1]
+        if kind not in known:
+            known[kind] = kind_problem(self.settled_kind(kind), judged)
+        return known[kind]
+
+    def said_kind(self, values: FormValues, editing: Optional[Observation] = None) -> str:
+        """The kind of the record the form says: its candidates' common class, else the one chosen or typed."""
+        kind = self.settled_kind(values.kind)
+        candidates = self._form_candidates(values.candidates, kind, editing)
+        return common_kind(candidates) if candidates else kind
+
+    def _refused(self, rows: Iterable[Observation]) -> str:
+        """
+        Why records are not saved for their kinds ('' when they may be): a new one, or one given another kind, without
+        a class of the classification. One kept before without a class is still saved while its kind is left alone
+        (moved, its 備考): 「分類なしの記録」 puts it right.
+        """
+        with self.lock:
+            before = {o.id: o.kind for o in self.records}
+        for o in rows:
+            problem = "" if before.get(o.id) == o.kind else self.kind_problem(o.kind)
+            if problem:
+                return f"{o.object_name or '対象物'}: {problem}"
+        return ""
+
+    def unclassed(self, o: Observation) -> bool:
+        """Whether a record's kind is no class of the classification (none, or one typed before 2026-12-24)."""
+        return bool(self.kind_problem(o.kind))
 
     def individual(self, kind: str) -> bool:
         """
@@ -1534,7 +1612,7 @@ class ObservationBook(ReviewFlowPart):
         except ValueError:
             measure["quantity"] = editing.quantity if editing is not None else None
         name = values.object.strip()
-        kind = kind_of(path_of(values.kind))
+        kind = self.settled_kind(values.kind)
         activity = values.activity.strip() if present else ""
         confidence = (values.confidence or "").strip()
         said = (values.building or "").strip()
@@ -1586,11 +1664,16 @@ class ObservationBook(ReviewFlowPart):
         carried over. Not saved: kept as a draft (送信待ち,
         「保存できなかった観測記録」); `draft`: the form was opened again from that one
         (its record id is kept, and it goes when saved). `found`: the AI result
-        the form was opened with (its `ai`: the AI columns, and `pixel`).
+        the form was opened with (its `ai`: the AI columns, and `pixel`). Without a
+        class (分類の必須化) nothing is made: said, not kept (the form stays open).
         """
         image = image if image is not None else self.current
         if image is None:
             self._say("画像なし。画像を開くか、＋ でファイルのない画像を追加")
+            return None
+        problem = self.kind_problem(self.said_kind(values, editing))
+        if problem:
+            self._say(problem)
             return None
         if editing is not None:
             now = self.record(editing.id)
@@ -1636,7 +1719,7 @@ class ObservationBook(ReviewFlowPart):
         name = values.object.strip()
         if not name or not self.scoped:
             return False
-        kind = kind_of(path_of(values.kind))
+        kind = self.settled_kind(values.kind)
         if editing is not None and name == editing.object_name:
             return False
         if editing is None and source is not None and (name == source.object_name or not self.names_a_thing(name, kind)):
@@ -1651,12 +1734,16 @@ class ObservationBook(ReviewFlowPart):
         """
         As submit, but the record is put in the list at once (送信中) and kept
         on this computer, to be sent by send_held (in a task). None: not
-        held (no image; someone else changed the record meanwhile: kept as a
-        draft, as submit does).
+        held (no image, no class; someone else changed the record meanwhile:
+        kept as a draft, as submit does).
         """
         image = image if image is not None else self.current
         if image is None:
             self._say("画像なし。画像を開くか、＋ でファイルのない画像を追加")
+            return None
+        problem = self.kind_problem(self.said_kind(values, editing))
+        if problem:
+            self._say(problem)
             return None
         if editing is not None:
             now = self.record(editing.id)
@@ -1679,14 +1766,37 @@ class ObservationBook(ReviewFlowPart):
         held = self._hold(record, d, kept.id if kept else "", (lon, lat, editing, source, values),
                           f"{record.object_name}{what}を{'更新' if editing else '記録'}", by_hand=editing is not None)
         if resolve:
-            held.resolve = (values.object.strip(), kind_of(path_of(values.kind)), editing)
+            held.resolve = (values.object.strip(), self.settled_kind(values.kind), editing)
         return held
+
+    def _not_carried(self, c: CarryOver, kind: Optional[str] = None) -> bool:
+        """Whether a thing carried over is not recorded as it is, for want of a class (said): the form asks for one."""
+        problem = self.kind_problem(c.source.kind if kind is None else kind)
+        if problem:
+            self._say(f"{c.source.object_name}: {problem}")
+        return bool(problem)
+
+    def _carried_apart(self, rows: list[CarryOver], found: Optional[dict[str, Any]] = None) -> tuple[list[CarryOver], int]:
+        """
+        Things carried over that have a class (or get the one of the AI result that is them: `found`, carry_all), and how
+        many have none (left out of 「すべて継続」 and the like).
+        """
+        classed = [c for c in rows if not self.unclassed(c.source)
+                   or (c.source.object_id in (found or {}) and not self.kind_problem(found[c.source.object_id].kind))]
+        return classed, len(rows) - len(classed)
+
+    @staticmethod
+    def _left_out(hidden: int, unclassed: int) -> str:
+        """「（不可範囲内の n 件・分類なしの m 件を除く）」 ('' none)."""
+        parts = [f"不可範囲内の {hidden} 件" if hidden else "", f"分類なしの {unclassed} 件" if unclassed else ""]
+        text = "・".join(p for p in parts if p)
+        return f"（{text}を除く）" if text else ""
 
     def hold_carry(self, object_id: str, present: bool = True) -> Optional[Held]:
         """As carry (the list's 「継続」「消失」), held as hold_submit is; None: nothing to carry."""
         image = self.current
         c = next((x for x in self.carried() if x.source.object_id == object_id), None)
-        if image is None or c is None:
+        if image is None or c is None or self._not_carried(c):
             return None
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), present=present, **({} if present else {"activity": ""}))])[0]
         d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, present, "", None,
@@ -1703,6 +1813,7 @@ class ObservationBook(ReviewFlowPart):
         image = self.current
         rows = [c for c in self.unseen_carried() if (only is None or only(c)) and (
             area is None or covering_areas([area], image.id, c.source.lon, c.source.lat))] if image is not None else []
+        rows, without = self._carried_apart(rows)
         if image is None or not rows:
             return []
         now = now_ms()
@@ -1713,7 +1824,7 @@ class ObservationBook(ReviewFlowPart):
             d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, False, "", None,
                       c.source.id, now_ms(), "送信中")
             out.append(self._hold(record, d, "", None, f"{record.object_name} を{unseen_label(record.unseen)}として記録"))
-        self._say(f"{len(out)} の対象物を不可として記録（送信中）")
+        self._say(f"{len(out)} の対象物を不可として記録（送信中）{self._left_out(0, without)}")
         return out
 
     def _hold(self, record: Observation, draft: Draft, replaces: str, form: Optional[tuple], done: str,
@@ -1929,6 +2040,10 @@ class ObservationBook(ReviewFlowPart):
                             length="" if length is None else str(length), heading="" if heading is None else str(heading),
                             width="" if width is None else str(width), quantity="" if quantity is None else str(quantity),
                             candidates=candidates_json(candidates_of(list(candidates))) if candidates else "")
+        problem = self.kind_problem(self.said_kind(values))
+        if problem:
+            self._say(problem)
+            return None
         record = self.record_from(info, lon, lat, None, None, values, present)
         saved = self._save_records([record], f"{record.object_name} を記録")
         return saved[0] if saved else None
@@ -1941,7 +2056,10 @@ class ObservationBook(ReviewFlowPart):
         (点検で自動継続) has no activity, note or 可動部 of the record before: nobody looked whether they still hold.
         """
         seen = not unlooked(getattr(e, "ai", None))
-        kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) else source.kind
+        kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) and not self.kind_problem(e.kind) else source.kind
+        if self.kind_problem(kind):
+            # The thing had no class (an older record): the AI's.
+            kind = e.kind
         values = FormValues(object="", kind=kind, activity=e.activity or (source.activity if seen else ""),
                             confidence=e.confidence or source.confidence or "",
                             note=e.note or (source.note if seen else ""), quantity=_text(source.quantity),
@@ -1963,6 +2081,7 @@ class ObservationBook(ReviewFlowPart):
         `keep`: not saved, each is kept in 送信待ち (as the form's records are);
         `done`: what is said when saved (else 「n 件を記録」); `hold`: listed now, sent
         behind the screen, as hold_carry does (the Held returned).
+        None recorded when one of them has no class (分類の必須化): said.
         """
         info = self._image(image)
         if info is None:
@@ -1971,6 +2090,10 @@ class ObservationBook(ReviewFlowPart):
         missing = self.ai_missing(ask=True) if any(getattr(e, "ai", None) is not None for e in entries) else []
         if missing:
             self._say(f"{self.store.label} には AI の結果は記録不可（管理者に連絡: 列 {'・'.join(missing)} を追加）［E704］")
+            return None
+        without = [e for e in entries if self.kind_problem(e.kind) and (getattr(e, "carry", None) is None or self.unclassed(e.carry))]
+        if without:
+            self._say(f"記録せず。{len(without)} 件の分類が未選択: {self.kind_problem(without[0].kind)}")
             return None
         made: dict[str, tuple[str, str]] = {}
         rows: list[Observation] = []
@@ -2031,7 +2154,7 @@ class ObservationBook(ReviewFlowPart):
         if bad:
             raise ValueError(f"変更不可の項目: {', '.join(sorted(bad))}")
         if "kind" in changes:
-            changes["kind"] = kind_of(path_of(changes["kind"]))
+            changes["kind"] = self.settled_kind(changes["kind"])
         if "unseen" in changes:
             changes["unseen"] = str(changes["unseen"] or "").strip()
         if changes.get("unseen"):
@@ -2061,7 +2184,13 @@ class ObservationBook(ReviewFlowPart):
         wanted = set(record_ids)
         targets = [o for o in self.records if o.id in wanted and o.deleted_at is None]
         outcome.missing = len(wanted) - len(targets)
-        new_kind = kind_of(path_of(kind)) if kind is not None else None
+        new_kind = self.settled_kind(kind) if kind is not None else None
+        if new_kind is not None:
+            problem = self.kind_problem(new_kind)
+            if problem:
+                outcome.failed, outcome.error = len(targets), problem
+                self._say(outcome.text())
+                return outcome
         now = now_ms()
         rows = []
         for o in targets:
@@ -2364,6 +2493,12 @@ class ObservationBook(ReviewFlowPart):
         finds out to be none of them go (tsudo 2026-12-10: 「同定したら候補は
         消すよ」), said in the audit log; kept while the kind is still above them.
         """
+        if kind is not None:
+            kind = self.settled_kind(kind)
+            problem = self.kind_problem(kind)
+            if problem:
+                self._say(problem)
+                return False
         if not self.read_whole([object_id]):
             return False
         now = now_ms()
@@ -2412,12 +2547,21 @@ class ObservationBook(ReviewFlowPart):
         if not target_rows:
             return False
         target = flow_of(target_rows)
+        kind = target.kind
+        if self.kind_problem(kind):
+            # The thing merged into has no class (分類なし, an older record): the other's, on every record of both.
+            said = living(o for o in self.records if o.object_id == source)
+            other = flow_of(said).kind if said else ""
+            kind = other if other and not self.kind_problem(other) else kind
         now = now_ms()
         # The kind is the thing's (同定); what each record read stays its 判読の種別.
         # 候補の種別 the thing merged into settles (or is none of) go, as with 同定.
-        rows = self._settled([replace(o, object_id=into, object_name=target.name, kind=target.kind or o.kind, read_kind=o.read_kind or o.kind,
+        rows = self._settled([replace(o, object_id=into, object_name=target.name, kind=kind or o.kind, read_kind=o.read_kind or o.kind,
                                       updated_at=now)
                               for o in self.records if o.object_id == source])
+        if kind != target.kind:
+            rows += [replace(o, kind=kind, read_kind=o.read_kind or o.kind, updated_at=now) for o in self.records
+                     if o.object_id == into and o.kind != kind]
         # Not reviewed (確認の流れ: the records keep their states).
         return self._save_records(rows, f"{len(rows)} 件の記録を「{target.name}」に統合") is not None
 
@@ -2430,6 +2574,10 @@ class ObservationBook(ReviewFlowPart):
         unseen = unseen.strip()
         if unseen:
             present = False
+        if "kind" in changes:
+            changes["kind"] = self.settled_kind(changes["kind"])
+        if self._not_carried(c, changes.get("kind")):
+            return None
         record = self._made_now([carried_into(c.source, image.ref, now_ms(), **{"present": present, **({} if present else {"activity": ""}),
                                                                                 "unseen": unseen, **changes})])[0]
         what = unseen_label(unseen) if unseen else "継続" if present else absent_word_of([c])
@@ -2446,15 +2594,17 @@ class ObservationBook(ReviewFlowPart):
         self.find_gaps()
         carried = [c for c in self.carried() if only is None or only(c)]
         hidden = self.unseen_carried(carried)
-        rows = [c for c in carried if c not in hidden]
+        found = {} if found is None or self.ai_missing(ask=True) else found
+        rows, without = self._carried_apart([c for c in carried if c not in hidden], found)
         if image is None or not rows:
+            if without:
+                self._say(f"継続・消失は分類なしの {without} 件だけ。フォームで開いて分類を選択")
             return []
         now = now_ms()
-        found = {} if found is None or self.ai_missing(ask=True) else found
         by_ai = [c for c in rows if c.source.object_id in found]
         made = self._made_now([self._continued_as(image, c.source, found[c.source.object_id]) if c in by_ai
                                else carried_into(c.source, image.ref, now) for c in rows])
-        note = (f"（うち AI の一致 {len(by_ai)} 件）" if by_ai else "") + (f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else "")
+        note = (f"（うち AI の一致 {len(by_ai)} 件）" if by_ai else "") + self._left_out(len(hidden), without)
         return self._save_records(made, f"{len(made)} の対象物を継続として記録{note}") or []
 
     def absent_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
@@ -2466,12 +2616,14 @@ class ObservationBook(ReviewFlowPart):
         self.find_gaps()
         carried = [c for c in self.carried() if only is None or only(c)]
         hidden = self.unseen_carried(carried)
-        rows = [c for c in carried if c not in hidden]
+        rows, without = self._carried_apart([c for c in carried if c not in hidden])
         if image is None or not rows:
+            if without:
+                self._say(f"継続・消失は分類なしの {without} 件だけ。フォームで開いて分類を選択")
             return []
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="") for c in rows)
-        note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
+        note = self._left_out(len(hidden), without)
         # 「不在」 for the things of images after only (not come yet), 「消失・不在」 for both (tsudo 2026-12-18).
         return self._save_records(made, f"{len(made)} の対象物を{absent_word_of(rows)}として記録{note}") or []
 
@@ -2481,13 +2633,13 @@ class ObservationBook(ReviewFlowPart):
         area's reason (with `only`, just the ones it keeps). `quiet`: nothing said when saved.
         """
         image = self.current
-        rows = [c for c in self.unseen_carried() if only is None or only(c)]
+        rows, without = self._carried_apart([c for c in self.unseen_carried() if only is None or only(c)])
         if image is None or not rows:
             return []
         now = now_ms()
         made = self._made_now(carried_into(c.source, image.ref, now, present=False, activity="",
                                            unseen=self.unseen_reason_at(c.source.lon, c.source.lat) or UNSEEN) for c in rows)
-        saved = self._save_records(made, "" if quiet else f"{len(made)} の対象物を不可として記録（不可範囲内）")
+        saved = self._save_records(made, "" if quiet else f"{len(made)} の対象物を不可として記録（不可範囲内）{self._left_out(0, without)}")
         return saved or []
 
     # ---- 不可範囲・誤検出 ------------------------------------------------
@@ -2905,6 +3057,13 @@ class ObservationBook(ReviewFlowPart):
     def kept_taxonomy(self) -> list[Taxon]:
         return list(self._taxonomy)
 
+    def _editable(self, *paths: Sequence[str]) -> list[Taxon]:
+        """
+        The classification to change and save: the kept one, with only the classes named here (`paths`) that it shows for
+        the records using them. Not all it shows: a kind typed once came into it with any other class edited (2026-12-24).
+        """
+        return with_kinds(self._taxonomy, [kind_of(list(p)) for p in paths if p])
+
     def _save_taxonomy(self, taxa: list[Taxon], records: list[Observation], done: str) -> bool:
         if self._classes == CLASSES_FAILED:
             # The configured classification is shown: saved, it would delete the store's classes it has not.
@@ -2950,7 +3109,7 @@ class ObservationBook(ReviewFlowPart):
         path = list(path)
         if not path:
             return False
-        return self._save_taxonomy(with_kinds(self.taxonomy(), [kind_of(path)]), [], f"分類「{kind_of(path)}」を追加")
+        return self._save_taxonomy(self._editable(path), [], f"分類「{kind_of(path)}」を追加")
 
     def update_class(self, path: Sequence[str], name: Optional[str] = None, parent: Optional[Sequence[str]] = None,
                      before: Any = _UNSET, **own: Any) -> Optional[list[str]]:
@@ -2962,10 +3121,10 @@ class ObservationBook(ReviewFlowPart):
         (fields: 諸元の項目 for it and below). Its new path, or None.
         """
         path = list(path)
-        taxa = self.taxonomy()
-        if find(taxa, path) is None:
+        if find(self.taxonomy(), path) is None:
             self._say(f"分類「{kind_of(path)}」なし")
             return None
+        taxa = self._editable(path, parent or [])
         import re
 
         new_name = re.sub(r"\s*[>›＞]\s*", " ", (name or "").strip()) or path[-1]
@@ -3013,13 +3172,29 @@ class ObservationBook(ReviewFlowPart):
             return None
         return to
 
-    def remove_class(self, path: Sequence[str]) -> bool:
-        """Removes a class and its branch; the records under it keep the class above."""
+    def class_records(self, path: Sequence[str]) -> int:
+        """How many records (not deleted) are of a class or below it: every one of them read first (a shared store)."""
+        path = list(path)
+        if not self._under(path):
+            raise RuntimeError(self.status)
+        return sum(1 for o in self.living() if within(o.kind, path))
+
+    def remove_class(self, path: Sequence[str], into: Optional[Sequence[str]] = None) -> bool:
+        """
+        Removes a class and its branch; the records under it are of the class above, or of `into` (another class). A
+        大分類 with records goes only with `into` (分類の必須化: they would be left without a class).
+        """
         path = list(path)
         if not self._under(path):
             return False
         now = now_ms()
-        up = path[:-1]
+        up = list(into) if into else path[:-1]
+        if into and (within(kind_of(up), path) or self.kind_problem(kind_of(up))):
+            self._say(f"移し先「{kind_of(up)}」は使えない（残る分類から選択）")
+            return False
+        if not up and any(within(o.kind, path) for o in self.records):
+            self._say(f"大分類「{kind_of(path)}」には記録がある。記録の移し先の分類を選択してから削除")
+            return False
         # 候補の種別 under it: the class above (none left when fewer than 2 stay apart: candidates.removed).
         records = [replace(o, kind=kind_of(up) if within(o.kind, path) else o.kind,
                            read_kind=kind_of(up) if o.read_kind and within(o.read_kind, path) else o.read_kind,
@@ -3028,7 +3203,7 @@ class ObservationBook(ReviewFlowPart):
                    or any(within(c.kind, path) for c in o.candidates)]
         note = f"（記録 {len(records)} 件は「{kind_of(up) or '種別なし'}」に）" if records else ""
         done = f"分類「{kind_of(path)}」を削除{note}"
-        return self._save_taxonomy(remove_taxon(self.taxonomy(), path), records, done)
+        return self._save_taxonomy(remove_taxon(self._editable(path[:-1]), path), records, done)
 
     # ---- known individuals (既知の個体) -----------------------------------
 
@@ -3095,10 +3270,10 @@ class ObservationBook(ReviewFlowPart):
         """The known individual a name (its own, or one of its other names) stands for."""
         return find_member(self.taxonomy(), name, self.known_fields())
 
-    def _member_edit(self, change: Callable[[list[Taxon]], list[Taxon]], done: str, action: str, target: str,
-                     records: Sequence[Observation] = ()) -> bool:
+    def _member_edit(self, paths: Sequence[Sequence[str]], change: Callable[[list[Taxon]], list[Taxon]], done: str, action: str,
+                     target: str, records: Sequence[Observation] = ()) -> bool:
         try:
-            taxa = change(self.taxonomy())
+            taxa = change(self._editable(*paths))
         except ValueError as error:
             self._say(str(error))
             return False
@@ -3123,7 +3298,7 @@ class ObservationBook(ReviewFlowPart):
             return []
         elsewhere = [n for n in added if (hit := self.find_member(n)) is not None and kind_of(hit.path) != kind_of(path)]
         note = f"（{'・'.join(elsewhere[:3])} は別の分類にも同じ名前・別名あり）" if elsewhere else ""
-        ok = self._member_edit(lambda taxa: _tx.add_members(taxa, path, added),
+        ok = self._member_edit([path], lambda taxa: _tx.add_members(taxa, path, added),
                                f"分類「{kind_of(path)}」に個体 {len(added)} 件を追加{note}", "taxonomy-member-add", "、".join(added))
         return added if ok else []
 
@@ -3163,20 +3338,20 @@ class ObservationBook(ReviewFlowPart):
             done += f"（{self.fields_lacking(member=True)}がなく、諸元の項目は未保存）"
         elif own_plan and self.plan_lacking(member=True):
             done += f"（{self.plan_lacking(member=True)}がなく、平面図は未保存）"
-        return to if self._member_edit(change, done, "taxonomy-member", to) else None
+        return to if self._member_edit([path], change, done, "taxonomy-member", to) else None
 
     def move_member(self, path: Sequence[str], name: str, dst: Sequence[str], before: Optional[str] = None) -> bool:
         """Moves a known individual to another class (or to another place among its class's, `before` one of them; None:
         last). Its records keep their kinds."""
         path, dst = list(path), list(dst)
         where = f"「{kind_of(dst)}」に移動" if kind_of(dst) != kind_of(path) else "の順序を変更"
-        return self._member_edit(lambda taxa: _tx.move_member(taxa, path, name, dst, before), f"個体「{name}」{where}",
+        return self._member_edit([path, dst], lambda taxa: _tx.move_member(taxa, path, name, dst, before), f"個体「{name}」{where}",
                                  "taxonomy-member-move", name)
 
     def remove_member(self, path: Sequence[str], name: str) -> bool:
         """Removes a known individual (records written with its name keep it)."""
         path = list(path)
-        return self._member_edit(lambda taxa: _tx.remove_member(taxa, path, name), f"個体「{name}」を削除", "taxonomy-member-remove", name)
+        return self._member_edit([path], lambda taxa: _tx.remove_member(taxa, path, name), f"個体「{name}」を削除", "taxonomy-member-remove", name)
 
     def _under(self, path: Sequence[str]) -> bool:
         """Every record of a class (and below) read, before they follow it to another (a shared store); False when they could not be."""
@@ -3203,12 +3378,12 @@ class ObservationBook(ReviewFlowPart):
             self.reload()  # a local store's records (the classes they use are kept; those moved by id follow)
         self._read_taxonomy()
         if request.mode != ti.REPLACE:
-            plan = ti.plan_request(request, self.taxonomy(), self.spec_fields)
+            plan = ti.plan_request(request, self.kept_taxonomy(), self.spec_fields)
         else:
-            plan = ti.plan_request(request, self.taxonomy(), self.spec_fields, [o.kind for o in self.records])
+            plan = ti.plan_request(request, self.kept_taxonomy(), self.spec_fields, [o.kind for o in self.records])
             if plan.removed() and self.scoped:
                 self.fetch(RecordQuery(kinds=tuple(plan.removed_tops())))
-                plan = ti.plan_request(request, self.taxonomy(), self.spec_fields, [o.kind for o in self.records])
+                plan = ti.plan_request(request, self.kept_taxonomy(), self.spec_fields, [o.kind for o in self.records])
         if plan.kind_moves:
             # The records the classes moved by 分類 ID take with them (a shared store's asked for), counted for the 試行.
             tops = [k for k in plan.kind_moves if kind_of(path_of(k)[:-1]) not in plan.kind_moves]

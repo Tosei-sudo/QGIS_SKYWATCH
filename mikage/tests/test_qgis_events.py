@@ -23,6 +23,7 @@ from mikage.features.images import Images  # noqa: E402
 from mikage.features.observations import Observations  # noqa: E402
 from mikage.tests.feature_harness import small_plugin  # noqa: E402
 from mikage.tests.test_qgis_observations import geotiff  # noqa: E402
+from mikage.tests.obs_classes import offer  # noqa: E402
 
 IMAGES = "https://example.com/arcgis/rest/services/Images/FeatureServer/0"
 EVENTS = "https://example.com/arcgis/rest/services/Events/FeatureServer/0"
@@ -125,6 +126,7 @@ def test_events_and_their_items_from_the_other_docks(plugin, monkeypatch):
     obs = p.api.observation_dock
     obs.show()
     book = obs.book
+    offer(book, "船舶 > 貨物船")
     a = book.add(140.05, 37.05, object="船A", kind="船舶 > 貨物船", activity="停泊")
     book.add(140.25, 37.05, object="船B", kind="船舶", activity="航行")
     items = obs.event_items([a])

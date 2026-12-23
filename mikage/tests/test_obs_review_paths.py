@@ -9,13 +9,13 @@ import pytest
 from mikage.core.config import parse_config
 from mikage.core.obs import record_import as ri
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs
-from mikage.core.obs.model import ObservationVocabulary
 from mikage.core.obs.offline_stores import OfflineObservationStore
 from mikage.core.obs.reviews import DONE, RETURNED, REVIEWING, WAITING, WORKING
 from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalTaxonomyStore
 from mikage.core.offline import OfflineWork, UploadReport, host_of
 from mikage.tests.test_obs_reviews import OBS_URL, REVIEWS, World, day, mine_of
 from mikage.tests.test_offline import Switch, client_of
+from mikage.tests.obs_classes import vocabulary_with
 
 
 @pytest.fixture
@@ -209,7 +209,7 @@ def test_records_changed_offline_carry_their_state(world, tmp_path):
     work = OfflineWork(str(tmp_path / "offline.sqlite"))
     switch = Switch(world.fake)
     store = OfflineObservationStore(EsriObservationStore(world.config, client_of(work, switch)), work)
-    book = ObservationBook(store, LocalAreaStore(world.db, "x"), LocalTaxonomyStore(world.db, "x"), ObservationVocabulary(),
+    book = ObservationBook(store, LocalAreaStore(world.db, "x"), LocalTaxonomyStore(world.db, "x"), vocabulary_with("船舶 > 護衛艦"),
                            observer=lambda: "田中", prefs=Prefs(), say=world.said.append)
     book.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.0, 35.0, 140.0, 36.0], "L1")], "L1")
     book.reload()

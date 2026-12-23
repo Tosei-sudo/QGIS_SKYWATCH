@@ -16,7 +16,7 @@ from mikage.core.esri import EsriClient
 from mikage.core.gpkg import open_local
 from mikage.core.obs.book import FormValues, ObservationBook, ObservedImage, Prefs, _counted
 from mikage.core.obs.flows import carried_into
-from mikage.core.obs.model import Observation, ObservationVocabulary, observation_store_of
+from mikage.core.obs.model import Observation, observation_store_of
 from mikage.core.obs.offline_stores import record_of
 from mikage.core.obs.parts import (
     DEFAULT_STATE_COLORS, OTHER_STATE_COLOR, STATE_COLORS, TEMPLATES, PartDef, PartValue, angle_text, change_text, changed,
@@ -27,6 +27,7 @@ from mikage.core.obs.stores import EsriObservationStore, LocalAreaStore, LocalOb
 from mikage.core.obs.taxonomy import Taxon, find, normalize, taxa_from_json, taxonomy_of
 from mikage.core.offline import Pending
 from mikage.tests.fake_esri import FakeEsri, FakeLayer
+from mikage.tests.obs_classes import vocabulary_with
 
 OBS_URL = "https://x/FeatureServer/0"
 PARTS_URL = "https://x/FeatureServer/7"
@@ -229,7 +230,7 @@ class TestValues:
 def book(tmp_path):
     db = open_local(str(tmp_path / "o.gpkg"))
     said: list[str] = []
-    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"), ObservationVocabulary(),
+    b = ObservationBook(LocalObservationStore(db), LocalAreaStore(db, "ローカル"), LocalTaxonomyStore(db, "ローカル"), vocabulary_with("船舶 > クレーン船 > 大型クレーン船"),
                         observer=lambda: "田中", prefs=Prefs(), say=said.append)
     b.said = said
     b.reload()
@@ -418,7 +419,7 @@ class TestSharedStore:
         parts_layer(fake)
         db = open_local(str(tmp_path / "o.gpkg"))
         told: list[str] = []
-        b = ObservationBook(store_of(fake), LocalAreaStore(db, "x"), LocalTaxonomyStore(db, "x"), ObservationVocabulary(),
+        b = ObservationBook(store_of(fake), LocalAreaStore(db, "x"), LocalTaxonomyStore(db, "x"), vocabulary_with("船舶 > クレーン船 > 大型クレーン船"),
                             observer=lambda: "田中", prefs=Prefs(), say=told.append)
         b.set_open_images([ObservedImage("d1", "d1.tif", day(1), [139.6, 35.5, 139.8, 35.7], "L1")], "L1")
         b.reload()

@@ -18,6 +18,7 @@ from ..esri import ConflictError, EsriError, UnreachableError
 from ..offline import OfflineWork, Pending, UploadReport, now_ms, tried_of
 from .areas import ObsArea
 from .drafts import KIND as DRAFT, Draft, OutboxDrafts
+from .kind_gate import DRAFT_WAITS, kind_problem
 from .model import NO_BUILDING, Observation
 from .parts import values_json
 from .scope import RecordQuery
@@ -421,7 +422,9 @@ def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Call
     after all is updated, not added twice, #73), a change checked against the
     更新日時 it was made from (someone else's change meanwhile is not saved
     over, #74: the draft waits for the person). Drafts that need the person
-    go only when chosen (`only`). `store`: the store itself (an Esri store,
+    go only when chosen (`only`). One without a class (made before the class
+    was required, 2026-12-24) does not go even then: opened in the form, a
+    class is chosen there. `store`: the store itself (an Esri store,
     past its offline wrapper, or the local one).
     """
     shelf = OutboxDrafts(work)
@@ -436,6 +439,12 @@ def upload_drafts(store: Any, work: OfflineWork, report: UploadReport, now: Call
     def wait(d: Draft, reason: str, check: bool = False) -> None:
         shelf.keep(label, replace(d, reason=reason, needs_check=check or d.needs_check))
 
+    for d in [d for d in drafts if kind_problem(d.record.kind, None)]:
+        wait(d, f"{d.record.object_name}: {DRAFT_WAITS}", check=True)
+        report.drafts += 1
+        drafts.remove(d)
+    if not drafts:
+        return
     gone: set[str] = set()
     editing = [d for d in drafts if d.editing]
     if editing and hasattr(inner, "know"):
