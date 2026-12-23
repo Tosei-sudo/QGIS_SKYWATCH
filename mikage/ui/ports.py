@@ -383,6 +383,8 @@ class Ports:
 
     def __init__(self):
         self.observations: Callable[[], Optional[ObservationsPort]] = _none
+        #: The AI results of the image recorded on (ui/ai_results_feed.AiResultsFeed, made by features/ai.py), None without.
+        self.ai_results: Callable[[], Any] = _none
         self.catalog: Callable[[], Optional[CatalogPort]] = _none
         self.requests: Callable[[], Optional[RequestsPort]] = _none
         self.events: Callable[[], Optional[EventsPort]] = _none

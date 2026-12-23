@@ -119,7 +119,7 @@ if TYPE_CHECKING:  # the door (core/door.py): each name is imported from its mod
     from . import reviews
     from .review_flow import superseded as reviews_superseded
     from .stores import ReviewTaken
-    from .continuation import AUTO, CANDIDATE, Continuation, Found as ContinuationFound, class_relation, continuations
+    from .continuation import AUTO, CANDIDATE, SAME_IMAGE_RULES, Continuation, Found as ContinuationFound, class_relation, continuations
     from . import lineup
     from .thing_removal import deleted_together, question as thing_removal_question, summarize as thing_removal_summary
     from .export import file_name_of
@@ -637,7 +637,7 @@ __all__ = [
     "SpecField", "specs_at", "FieldAt", "fields_at", "inherited_fields", "StampEntry", "state_text", "absent_word", "absent_word_of", "GONE", "AWAY", "away_ids", "STATUSES", "store_sets", "store_vocabulary", "StoreSet", "Suggestion", "Taxon",
     "time_key", "two_point", "UNSEEN", "unseen_label", "update", "upload_drafts", "Variant", "with_status", "within",
     "work_text",
-    "AUTO", "AlertItem", "CANDIDATE", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
+    "AUTO", "AlertItem", "CANDIDATE", "SAME_IMAGE_RULES", "Continuation", "ContinuationFound", "DEFAULT_DAYS", "DONE", "HOUR_MS",
     "HandoverData", "IMAGE_TIME_ORIGINS", "ImageRow", "MineFilter", "OBJECT_LAYERS", "SATELLITE_ORIGINS",
     "SimilarFound", "SizeCandidate", "size_candidate_text", "UNWORKED", "alert_select", "alert_write_file", "assignment_roots_text", "build_lines", "by_image",
     "changed_by_other", "class_relation", "continuations", "lineup", "deleted_together", "thing_removal_question", "thing_removal_summary",

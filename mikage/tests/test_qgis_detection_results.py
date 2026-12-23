@@ -51,7 +51,7 @@ def plugin(tmp_path, request):
     assert p.api.problems == [], p.api.problems
     p.api.observation_dock.show()
     # The list as read (the review order is tested in test_qgis_ai_review).
-    p.api.ai_results.order.setCurrentIndex(1)
+    p.api.ai_results.set_review_first(False)
     yield p, iface, tmp_path
     p.unload()
     iface.setActiveLayer(None)
@@ -98,29 +98,30 @@ def detection_layer(image_id: str, found, model="港湾モデル", at="2026-11-0
 def test_a_detection_run_is_listed_and_recorded_once(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     book = p.api.observation_dock.book
     image = open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
     iface.setActiveLayer(image)
-    assert dock.image_id is None and dock.isHidden()
-    assert dock.image_label.text().startswith("「物体検出（AI）」を実行すると")
+    assert dock.image_id is None and view.isHidden()
+    assert view.image_label.text().startswith("「物体検出（AI）」を実行すると")
     layer = detection_layer("d1.tif", [("boat", 0.9, ship_box(139.70, 35.60)), ("船舶", 0.3, ship_box(139.65, 35.62)),
                                        ("car", 0.8, QgsGeometry.fromPointXY(QgsPointXY(0, 0)).buffer(5, 4))])
     QgsProject.instance().addMapLayer(layer)
     assert wait_for(lambda: len(dock.rows) == 3)
-    assert not dock.isHidden() and dock.image_id == "d1.tif"
+    assert not view.isHidden() and dock.image_id == "d1.tif"
     assert [(s.label, r.cls, r.kind) for s, r in dock.rows] == [
         ("物体検出（港湾モデル）", "boat", "船舶"), ("物体検出（港湾モデル）", "船舶", "船舶"), ("物体検出（港湾モデル）", "car", "car")]
-    assert dock.list.topLevelItem(0).text(4) == "船舶"
+    assert view.list.topLevelItem(0).text(4) == "船舶"
     # The layer itself is the map's: no copy is made.
     assert [x for x in QgsProject.instance().mapLayers().values() if isinstance(x, QgsVectorLayer)] == [layer]
 
-    dock.min_score.setValue(0.5)
+    dock.set_least(0.5)
     assert [r.cls for _s, r in dock.rows] == ["boat", "car"]
     # Choosing on the layer chooses in the list, and back.
     layer.selectByIds([1])
     assert dock.selected_rows() == [0]
-    dock.list.clearSelection()
-    dock.list.topLevelItem(1).setSelected(True)
+    view.list.clearSelection()
+    view.list.topLevelItem(1).setSelected(True)
     assert layer.selectedFeatureIds() == [3]
 
     [o] = dock.import_rows([0])
@@ -130,18 +131,18 @@ def test_a_detection_run_is_listed_and_recorded_once(plugin):
     assert 95 < o.length < 105 and 15 < o.width < 22
     assert QgsGeometry.fromPolygonXY([[QgsPointXY(139.70, 35.60), QgsPointXY(139.70, 35.60018), QgsPointXY(139.7011, 35.60018),
                                        QgsPointXY(139.7011, 35.60), QgsPointXY(139.70, 35.60)]]).contains(QgsGeometry.fromPointXY(QgsPointXY(o.lon, o.lat)))
-    assert dock.list.topLevelItem(0).text(0) == "済"
+    assert view.list.topLevelItem(0).text(0) == "済"
     assert dock.import_rows([0]) == []
     assert len(living(book.records)) == 1
 
     # What the person changes in the layer: the weak one made a car, the far one deleted.
-    dock.min_score.setValue(0)
+    dock.set_least(0)
     layer.startEditing()
     layer.changeAttributeValue(2, layer.fields().indexOf("class"), "boat")
     layer.deleteFeature(3)
     layer.commitChanges()
     assert wait_for(lambda: [r.cls for _s, r in dock.rows] == ["boat", "boat"])
-    assert dock.list.topLevelItem(0).text(0) == "済" and dock.list.topLevelItem(1).text(0) == ""
+    assert view.list.topLevelItem(0).text(0) == "済" and view.list.topLevelItem(1).text(0) == ""
     saved = dock.import_rows(list(range(len(dock.rows))))
     assert [(o.kind, o.object_name) for o in saved] == [("船舶", "船舶")]  # not an individual: the class name again
 
@@ -153,6 +154,7 @@ def test_a_detection_run_is_listed_and_recorded_once(plugin):
 def test_a_ship_detected_again_on_the_next_image_continues(plugin):
     p, iface, tmp_path = plugin
     dock = p.api.ai_results
+    view = p.docks["SatObsAiResults"]
     book = p.api.observation_dock.book
     open_image(tmp_path, "d1", "2026-10-01T01:00:00Z")
     second = open_image(tmp_path, "d2", "2026-10-02T01:00:00Z")
@@ -169,7 +171,7 @@ def test_a_ship_detected_again_on_the_next_image_continues(plugin):
     assert [o.image_id for o in living(book.records) if o.object_id == ship.object_id] == ["d1.tif", "d2.tif"]
     # Choosing the image shows its detection again.
     iface.setActiveLayer(QgsProject.instance().mapLayersByName("d1")[0])
-    assert dock.image_id == "d1.tif" and [dock.list.topLevelItem(0).text(0)] == ["済"]
+    assert dock.image_id == "d1.tif" and [view.list.topLevelItem(0).text(0)] == ["済"]
     iface.setActiveLayer(second)
     assert dock.image_id == "d2.tif"
 
