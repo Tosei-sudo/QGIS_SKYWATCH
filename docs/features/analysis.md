@@ -103,7 +103,7 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
   - 撮像率は「照合…」と同じ数え方（採用して結果の出た依頼 = 撮像済み・未撮像 が分母。結果待ちは数えず、結果がまだなければ空）。同じ値になることを mikage-analysis の `tests/unit/shared.test.ts` で確かめる
   - 窓口（`core/dashboard_metrics.py`）: `mikage/dashboards/metrics`（今の定義の一覧。`changed` は値の意味が変わった最後の版 = 式・元のデータ・日時の列・単位の変更と、その前の定義）・`metric-history?id=`（版の一覧）・`metric-save`（`{items: […]}` をまとめて保存。全部か、なし）。変えられるのは担当「管理者」を選んだ人だけ（`core/roles.py` の `dashboards.metrics`。見る・使うのはだれでも）で、2 版目からは理由が要る。開いたあとにほかの人が保存していれば E301。名前と種類は変えられない（SQL が `指標(名前)` で呼ぶため）。削除はなく「廃止」だけで、使用中の指標がある元のデータは廃止できない
   - MIKAGE なしで試すとき（`python3 -m mikage.core.analysis_server`）はだれでも変えられる。`--roles OBSERVER` のように「管理者」のない担当を付けると、見るだけの人として試せる
-- 影響範囲（2026-12-23 tsudo「1,4,5,7を設計して」の 4、カードの答え「2 つとも作る」、設計の文書 https://claude.ai/artifact/WE4i2w6nZSGvZ95tKHa4AG）: 表・列・共通の指標を変える前に、影響を受けるダッシュボードとパネルを一覧にする。調べるのはページ（mikage-analysis `src/dash/impact.ts`）で、ページの中の SQLite に「その列だけを除いた空の表」を作り、ダッシュボードの SQL が動くかを試す。サーバーの表は変えず、業務の記録も読まない。MIKAGE は `mikage/dashboards/layouts` で全ダッシュボードを構成つきで返すだけ（ほかの人の「自分だけ」のもの（自分に共有されたものは除く）は題名・説明を空にして `hidden`。一覧では作成者と件数だけ）。ビュー（`VW_*`）がどの表から作られるかは `tools/arcgis/export_schema.py` の `views`（`dashboard_views_oracle.sql` を読む）でページに渡す
+- 影響範囲（2026-12-23 tsudo「1,4,5,7を設計して」の 4、カードの答え「2 つとも作る」、設計の文書 https://claude.ai/artifact/WE4i2w6nZSGvZ95tKHa4AG）: 表・列・共通の指標を変える前に、影響を受けるダッシュボードとパネルを一覧にする。調べるのはページ（mikage-analysis `src/dash/impact.ts`）で、ページの中の SQLite に「その列だけを除いた空の表」を作り、ダッシュボードの SQL が動くかを試す。サーバーの表は変えず、業務の記録も読まない。MIKAGE は `mikage/dashboards/layouts` で全ダッシュボードを構成つきで返すだけ（ほかの人の「自分だけ」のもの（自分に共有されたものは除く）は題名・説明を空にして `hidden`。一覧では作成者と件数だけ）。ビュー（`VW_*`）がどの表から作られるかは `tools/arcgis/export_schema.py` の `views`（`dashboard_views_oracle.sql` を読む）でページに渡す。ヘルプ 085 #data-analysis-dashboard-impact（ana-36-impact.png・ana-36-impact-tell.png）
 - 同時に編集したとき（2026-12-23 tsudo「1,4,5,7を設計して」の 5、カードの答え「全部作る」、設計の文書 https://claude.ai/artifact/J469Dej9vEuZqoPGHdf8qW）: 2 人（または 1 人の 2 つの画面）が同じダッシュボードを編集し、後から保存した側が E301 になったら、ページが新しい版を読み（`one`）、編集を始めた版・自分・相手の 3 つをパネルごとに合わせて、新しい版の上に保存し直す（`save` に新しい `revision` で）。ヘルプ 085 #data-analysis-dashboard-together（ana-35-merge.png）
   - 合わせ方（mikage-analysis の `src/dash/merge.ts`、DOM なし）: 別のパネル・別の設定と、同じパネルの位置と中身は、両方を残してそのまま保存し、取り込んだ変更を知らせる。同じパネルの中身・同じ設定を 2 人とも変えたとき、片方が削除してもう片方が中身を変えたときは、どちらを残すかを窓で選ぶ。2 人とも動かしたパネルは自分の位置。選ばなかった相手の版は変更履歴に残り、自分の版は別のダッシュボードとして保存できる
   - 編集中の人（`core/dashboard_editing.py`、`mikage/dashboards/editing` {dashboard, window, on}）: 編集の間、ページが 1 分ごとに知らせ、答えでほかの編集中の人（`editors`）と、今の版・保存した日時と人（`revision`・`updated`・`updatedBy`）を受け取る。表は設定ファイルの `dashboardEditing`（[`TBL_DASHBOARD_EDITING`](../admin/esri-tables.md#tbl_dashboard_editingダッシュボードの編集中の人)）。書いていなければ人は出ないが、版は見る
@@ -184,6 +184,19 @@ Python からは `api.analysis`（`tables`・`set_sql(text)`・`set_value(name, 
 - テンプレートを手広く（2026-12-22 tsudo「ダッシュボードの雛形、もう少し手広く用意してほしい」、設計 https://claude.ai/artifact/1WDEu1PRpwSGYcUEDjhh8A 、カードの答え「18 個すべて作る」、mikage-analysis PR #94）: 13 → 31 個。「テンプレートから」の窓は場面の見出し（現場の作業・撮像計画・観測と分析・品質と報告）・検索（名前・説明・中の部品の名前）・パネルの並びの見取り図。現場の作業 = 判読の作業台・観測記録の確認・当直と引き継ぎ・撮像依頼のまとめ役・イベント対応、撮像計画 = 今日・明日の撮像予定・次に撮れる機会・撮像依頼の状況・年間撮像上限（PR #99）、観測と分析 = 個体カルテ・地名カルテ・いつもと違う動き・時間と場所の傾向・組織ごとの動き・建物の状態（PR #100）、品質と報告 = 画像の評価・AI 検出の精度・週のまとめ。画像カタログは要る列と期間（7〜90 日）の分だけ読む。要る表がなければ理由つきで選べず、あれば使う表だけがなければそのパネルを抜く。テンプレートは場面ごとのファイル（`src/dash/templates-work.ts`・`templates-quality.ts` …）、一覧は `templates-book.ts`。表の追加・変更なし
 - 地図の分析とネットワーク図をパネルに（設計 B10、2026-12-20 tsudo「ほな全部作って」、mikage-analysis PR #69）: 表示の部品にページだけの部品（MIKAGE の窓口は使わない）`spatial`「空間・時空間の分析」（地図の画面の分析の 7 つを、期間・ほかのパネルの選択で絞ったデータの行で計算。パネルごとのワーカー。格子・ます・組の行を押すとその点の行を選ぶ）と `network`「ネットワーク図」（列の値を点、同じ行の値どうしを線。配置はネットワーク図の画面と同じ計算をパネルごとのワーカーで。点・線を押すとその行を選び、ほかの選択で作り直す・強調する）。見え方は `view.opts`。MIKAGE の表・窓口は変えない
 - ArcGIS にあっても作らない: 属性の編集（読むだけの約束）、3D、外の地図サービス・Google Analytics、右から左の言語
+
+### どう見せたい？（`dashboardPart`）
+
+ダッシュボードの「パネルを追加」のいちばん上の「どう見せたい？…」（2026-12-23 tsudo「ダッシュボードを小さな生成AIに、こういう可視化をしたいってなったら一つのコンポーネントを提案してくれるのに必要なモデルサイズを検討して」、カードの答え「中身も仮に入れる」。検討と案は https://claude.ai/artifact/76KArwVk44odoAdvhWt6wG ）。見たいものを言葉で書くと、部品を 1 つ（とほかの候補を 2 つ）選び、中身（データ・項目・まとめ方・値・値の列・色分け、部品によっては種類や列）を仮に入れる。人が見て「追加」か「編集してから追加」。
+
+- **モデルは名前を選ぶだけ**: 答えは、ページが送った一覧の名前の文字片の木をたどって、いちばん確からしいものを 1 つ取る（`TextAssistant.pick`）。文章・SQL・数は書かせないので、ない部品や列は返らない。理由として見せるのは部品の決まった説明で、モデルの言葉ではない
+- **役割分担**: 部品とデータの一覧・どのデータが使えるか・パネルの作り方はページ（mikage-analysis の `src/dash/propose.ts`・`propose-data.ts`・`propose-add.ts`・`ProposeDialog.tsx`）、選ばせ方は MIKAGE（`core/dashboard_propose.py`・`qgis_io/dashboard_propose_io.py`）。「パネルを追加」に部品を足したら、`propose.ts` の一覧にも名前と短い説明を足す
+- **窓口**: POST `mikage/propose`。`{question, parts, data}` → `{picks}`（合うものがなければ空）、`{question, parts, data, part, among, fields}` → `{settings}`、`{parts, data, prime: true}` → 一覧の先読み。1 度に 1 つ。ページには `mikage/config` の `propose` で使えるかを知らせる。監査ログの種類は `chat`・`dashboardPart`（頼み・選んだ名前・モデル）。表の中身は読まない
+- **先読み**: 一覧（約 2,700 トークン）は頼みの前に同じ形で並ぶので、窓を開いたときに 1 回読み、そのあとは続きだけを読む
+- **設定**: `"dashboardPart": "e4b"`（`prompt` で初めの指示文を置き換えられる）。3〜4B 級。モデルの用意は [models/README.md](../../models/README.md#部品の提案のモデル34b-級)。割り当てがないか、使う人が「生成 AI の機能」を入れていなければ、項目ごと出ない
+- **測った結果**（2026-12-23、4 コアの CPU。頼みと正解は Claude が作ったもので、数問の差は誤差のうち）: 変換した Gemma 4 E4B と MIKAGE の本番のコードで、部品は 71 の頼みのうち 66（llama.cpp で 3 つの候補まで見れば 69）、中身は 24 のうち 20 がすべての欄まで正しい。時間は、モデルの読み込み 26 秒と一覧の読み取り 90 秒のあと、部品 1 つに 1.5 秒（3 つで 4〜5 秒）、中身に 6 秒。データの一覧に列の名前も見せる（見せないと「平均のオフナディア角」を観測記録から探すなど、llama.cpp で中身が 22 → 18 に下がる）
+- **入れないもの**: 期間・値の条件（「先月」「呉だけ」）は中身にせず、窓にそう書く。目標・見通しの目標の値は仮の 100
+- **テスト**: 生成 AI なしで決まった答えを返す `python -m mikage.core.analysis_server --propose 答え.json`（`{頼み: {picks, settings: {部品: {…}}}}`）
 
 ### そのほかの表（ビューなど）
 
