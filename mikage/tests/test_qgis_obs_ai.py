@@ -1,0 +1,276 @@
+"""
+The AI results in 観測記録 itself (ui/obs_dock/ai.py, tsudo 2026-12-24): a thing of the image before that a result is
+matched to says so in 出どころ, is green and drawn where the AI found it, and 「継続」 records it there with its AI
+columns; one no result is near says 「AI 該当なし」; the results left are rows and marks of their own, recorded as they
+are, looked at in the form first, or judged wrong.
+"""
+import pytest
+
+pytest.importorskip("qgis.core")
+
+from mikage.core.obs.flows import living  # noqa: E402
+from mikage.tests.qgis_fakes import wait_for  # noqa: E402
+from mikage.tests.test_qgis_ai_results import APP, open_catalog_image, plugin  # noqa: E402,F401 (the fixture)
+from mikage.ui.obs_dock.common import AI_SURE_ROW  # noqa: E402
+from mikage.ui.obs_overlay import AI_COLOR, AI_SURE_COLOR  # noqa: E402
+
+ORIGIN = 5
+
+
+def rows(dock) -> dict:
+    """The list: each row's key → (what it is of, 出どころ, its buttons)."""
+    t = dock.table
+    return {key: (t.item(r, 0).text(), t.item(r, ORIGIN).text() if t.item(r, ORIGIN) else "",
+                  [b.text for b in (dock.row_buttons._rows[r] if r < len(dock.row_buttons._rows) else [])])
+            for r, key in enumerate(dock._row_keys)}
+
+
+def press(dock, key: str, text: str) -> None:
+    r = dock._row_keys.index(key)
+    next(b for b in dock.row_buttons._rows[r] if b.text == text).slot()
+
+
+def key_of(dock, result_id: str) -> str:
+    return next(f"r:{r.tag}" for _s, r in dock.feed.rows if r.key == result_id)
+
+
+def settled(dock) -> bool:
+    """The results of the image recorded on, shown."""
+    return dock.book.current is not None and dock.feed.image_id == dock.book.current.id and not dock.feed.reading and \
+        dock.feed.version == dock._ai_drawn and not dock._ai_timer.isActive()
+
+
+@pytest.fixture
+def second(plugin):  # noqa: F811
+    """IMG2 with, of IMG1: the ship an AI result (d-4) is 10 m of, and two boats (one d-3 is about 100 m of, one nothing is near)."""
+    p, iface, tmp_path = plugin
+    dock = p.api.observation_dock
+    first = open_catalog_image(tmp_path, "IMG1")
+    iface.setActiveLayer(first)
+    assert wait_for(lambda: dock.book.current is not None and dock.book.current.id == "IMG1" and len(dock.feed.rows) == 3 and settled(dock))
+    book = dock.book
+    [ship] = dock.record_found([dock.feed.rows[0][1].tag])
+    book.rename(ship.object_id, "第一丸")
+    near = book.add(139.6615, 35.6102, object="第二丸", kind="船舶", activity="航行")
+    far = book.add(139.62, 35.70, object="第三丸", kind="船舶")
+    dock.render()
+    image = open_catalog_image(tmp_path, "IMG2")
+    iface.setActiveLayer(image)
+    assert wait_for(lambda: dock.book.current.id == "IMG2" and len(dock.feed.rows) == 2 and settled(dock))
+    return p, dock, ship, near, far
+
+
+def test_the_list_and_the_map_say_what_the_ai_found_of_each_thing(second):
+    _p, dock, ship, near, far = second
+    d3 = key_of(dock, "d-3")
+    shown = rows(dock)
+    things = [f"c:{o.object_id}" for o in (ship, near, far)]
+    assert set(shown) == {*things, d3} and list(shown)[-1] == d3
+    assert shown[f"c:{ship.object_id}"][:2] == ("第一丸", "AI 一致 0.90・9 m")
+    assert shown[f"c:{near.object_id}"][1].startswith("AI 候補 0.80・1")
+    assert shown[f"c:{far.object_id}"][1] == "AI 該当なし"
+    assert shown[d3] == ("AI 新規", "外部AI 0.80", ["記録", "継続…", "誤検出"])
+    # The sure one stands out (green), the others not.
+    t, at = dock.table, dock._row_keys.index
+    assert [k for r, k in enumerate(dock._row_keys) if t.item(r, 0).background().color().name() == AI_SURE_ROW] == things[:1]
+    assert "確信度 0.90" in t.item(at(things[0]), ORIGIN).toolTip() and "見落とし" in t.item(at(things[2]), ORIGIN).toolTip()
+    assert not dock.ai_box.isHidden() and dock.ai_label.text() == "AI 一致 1・新規 1・該当なし 1"
+    # On the map: where the AI found it, with its score; the new one in violet.
+    marks = {m.key: m for m in dock.scene().marks}
+    m = marks[next(c.source.id for c in dock.book.carried() if c.source.object_id == ship.object_id)]
+    assert (m.role, m.label, m.halo) == ("ghost", "第一丸・AI 0.90", AI_SURE_COLOR) and m.lon > ship.lon and m.outline
+    assert marks[near.id].halo is None and (marks[near.id].lon, marks[near.id].label) == (near.lon, "第二丸")
+    new = marks[d3[2:]]
+    assert (new.role, new.color, new.label) == ("ai", AI_COLOR, "船舶・AI 0.80") and len(new.outline) >= 4
+    # The results' own layers leave the labels to them; they have theirs again once the dock is closed.
+    assert not any(layer.labelsEnabled() for layer in dock.feed.layers)
+    dock.close()
+    assert dock.feed.layers and all(layer.labelsEnabled() for layer in dock.feed.layers)
+
+
+def test_carrying_a_matched_thing_over_records_it_where_the_ai_found_it(second):
+    _p, dock, ship, near, _far = second
+    press(dock, f"c:{ship.object_id}", "継続")
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.object_id, o.object_name, o.activity) == (ship.object_id, "第一丸", "停泊") and o.lon > ship.lon
+    assert (o.ai.result_id, o.ai.score, o.ai.continuation) == ("d-4", 0.9, "自動継続")
+    assert rows(dock)[f"o:{o.id}"][1] == "外部AI 0.90"
+    # The candidate's: carried over as it was (a person did not say it is that result).
+    press(dock, f"c:{near.object_id}", "継続")
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2" and o.object_id == near.object_id]
+    assert (o.lon, o.lat, o.ai, o.activity) == (near.lon, near.lat, None, "航行")
+
+
+def test_all_carried_over_at_once_go_where_the_ai_found_them(second):
+    _p, dock, ship, near, far = second
+    dock.carry_all()
+    here = {o.object_id: o for o in living(dock.book.records) if o.image_id == "IMG2"}
+    assert set(here) == {ship.object_id, near.object_id, far.object_id}
+    assert here[ship.object_id].ai.result_id == "d-4" and here[near.object_id].ai is None and here[far.object_id].lon == far.lon
+    assert dock.status.text() == "3 の対象物を継続として記録（うち AI の一致 1 件）"
+    assert wait_for(lambda: settled(dock))
+    assert dock.ai_label.text() == "AI 一致 0・新規 1"
+    # Taken back: matched again.
+    dock.remove([here[ship.object_id]])
+    assert rows(dock)[f"c:{ship.object_id}"][1].startswith("AI 一致 0.90")
+
+
+def test_only_the_matched_ones_carried_over(second):
+    _p, dock, ship, _near, _far = second
+    dock.ai_menu.aboutToShow.emit()
+    assert dock.ai_carry_action.text() == "AI の一致を継続（1 件）" and dock.ai_carry_action.isEnabled()
+    dock.ai_carry_action.trigger()
+    assert [o.object_id for o in living(dock.book.records) if o.image_id == "IMG2"] == [ship.object_id]
+    dock.ai_menu.aboutToShow.emit()
+    assert not dock.ai_carry_action.isEnabled()
+
+
+def test_a_new_result_is_recorded_as_it_is_or_looked_at_in_the_form_first(second):
+    _p, dock, _ship, near, _far = second
+    d3 = key_of(dock, "d-3")
+    # Its row: the form with what the AI says, put right by the person, its AI columns kept.
+    dock._row_clicked(dock._row_keys.index(d3), 0)
+    assert dock.form.isVisible() and dock.kind_input.text() == "船舶" and float(dock.length_input.text()) > 30
+    assert "確信度 0.80" in dock.origin_text.text() and d3 in dock._chosen_keys()
+    dock.object_input.setText("新しい船")
+    dock.submit()
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.object_name, o.ai.result_id, o.ai.continuation, o.activity) == ("新しい船", "d-3", "", "停泊")
+    assert o.object_id != near.object_id and d3 not in rows(dock)
+    # Taken back and recorded at once.
+    dock.remove([o])
+    assert d3 in rows(dock)
+    assert dock.ai_record_button.isVisible() and dock.ai_record_button.text() == "新規を記録"
+    dock.ai_record_button.click()
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.object_name, o.ai.result_id) == ("船舶", "d-3")
+
+
+def test_the_form_of_a_matched_thing_moved_by_the_person_is_no_longer_the_ais(second):
+    _p, dock, ship, _near, _far = second
+    source = next(c.source for c in dock.book.carried() if c.source.object_id == ship.object_id)
+    dock.set_active(True)
+    mark = next(m for m in dock.scene().marks if m.key == source.id)
+    dock.map_clicked(mark.lon, mark.lat, mark)
+    assert dock.pending[:2] == (mark.lon, mark.lat) and dock.pending[3].id == source.id
+    dock._save_form_as(place=(139.75, 35.65))
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.object_id, o.lon, o.ai) == (ship.object_id, 139.75, None)
+    # The result is not that thing: a new one now.
+    assert wait_for(lambda: settled(dock))
+    assert key_of(dock, "d-4") in rows(dock)
+    dock.remove([o])
+    # Saved as it is: the AI's.
+    dock.open_carried(source)
+    dock.submit()
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.ai.result_id, o.ai.continuation) == ("d-4", "自動継続")
+
+
+def test_a_mark_of_a_new_result_opens_its_form_and_a_wrong_one_is_rejected(second):
+    _p, dock, _ship, _near, _far = second
+    d3 = key_of(dock, "d-3")
+    dock.set_active(True)
+    mark = next(m for m in dock.scene().marks if m.role == "ai")
+    dock.map_clicked(mark.lon, mark.lat, mark)
+    assert dock.form_found.tag == d3[2:] and dock._chosen_rows()[0] == {d3}
+    dock.close_form()
+    press(dock, d3, "誤検出")
+    [a] = [a for a in dock.book.areas if a.deleted_at is None]
+    assert a.ai.result_id == "d-3" and d3 not in rows(dock) and f"a:{a.id}" in rows(dock)
+    # Its 誤検出 deleted: listed again.
+    dock.remove_areas([a])
+    assert d3 in rows(dock)
+
+
+def test_what_a_result_is_can_be_chosen_by_hand(second):
+    _p, dock, ship, near, _far = second
+    d3, d4 = key_of(dock, "d-3"), key_of(dock, "d-4")
+    # The match let go: a result of its own, the thing where it was.
+    dock.unmatch([ship.object_id])
+    shown = rows(dock)
+    assert d4 in shown and shown[f"c:{ship.object_id}"][1] == "AI 該当なし"
+    # The candidate said to be that thing.
+    [o] = dock.continue_found(d3[2:], near.object_id)
+    assert (o.object_id, o.ai.result_id, o.ai.continuation) == (near.object_id, "d-3", "選択継続")
+    assert dock.continue_found(d4[2:], ship.object_id)[0].object_id == ship.object_id
+
+
+def test_the_scores_set_in_the_menu_are_followed(second):
+    _p, dock, ship, _near, _far = second
+    dock.ai_sure_menu.aboutToShow.emit()
+    next(a for a in dock.ai_sure_menu.actions() if a.text() == "0.95").trigger()
+    assert wait_for(lambda: settled(dock))
+    assert dock._ai_now().sure == set() and dock._ai_now().matched.keys() == {ship.object_id}
+    # Both are to be looked at now, the least sure first; the row after the one chosen next.
+    d3 = key_of(dock, "d-3")
+    dock.next_found()
+    assert dock._chosen_rows()[0] == {d3}
+    dock.next_found()
+    assert dock._chosen_rows()[0] == {f"c:{ship.object_id}"}
+    dock.ai_least_menu.aboutToShow.emit()
+    next(a for a in dock.ai_least_menu.actions() if a.text() == "0.90").trigger()
+    assert wait_for(lambda: settled(dock))
+    # (The list keeps to the map's view, on the ship now: the others are not counted.)
+    assert d3 not in rows(dock) and dock.ai_label.text() == "AI 一致 1・新規 0"
+
+
+def test_only_the_new_results_in_view_are_recorded_at_once(second):
+    """「一覧は地図の表示範囲の記録だけ」: the buttons say so, as 「範囲内を継続」 does."""
+    _p, dock, _ship, _near, _far = second
+    dock.unmatch([c.source.object_id for c in dock.book.carried()])
+    assert dock.ai_label.text().startswith("AI 一致 0・新規 2")
+    d3 = key_of(dock, "d-3")
+    dock.feed.zoom_to([next(i for i, (_s, r) in enumerate(dock.feed.rows) if r.key == "d-3")])
+    dock._view_flush()
+    dock.render()
+    assert [k for k in rows(dock) if k.startswith("r:")] == [d3]
+    assert "（範囲外の新規 1）" in dock.ai_label.text() and dock.ai_record_button.text() == "範囲内の新規を記録"
+    dock.ai_record_button.click()
+    assert [o.ai.result_id for o in living(dock.book.records) if o.image_id == "IMG2"] == ["d-3"]
+
+
+def test_the_list_filters_hold_for_the_new_results_too(second):
+    _p, dock, _ship, _near, _far = second
+    d3 = key_of(dock, "d-3")
+    dock.filter_root("車両")
+    assert d3 not in rows(dock)
+    dock.filter_root("船舶")
+    assert d3 in rows(dock)
+    dock.filter_root(None)
+    dock.mine_only.setChecked(True)
+    assert d3 not in rows(dock) and not dock.ai_record_button.isVisible()
+    dock.mine_only.setChecked(False)
+
+
+def test_who_does_not_record_ai_results_sees_them_only(second, monkeypatch):
+    _p, dock, ship, _near, _far = second
+    monkeypatch.setattr(dock, "allows", lambda feature: feature != "ai_results.import")
+    dock.roles_changed()
+    assert wait_for(lambda: settled(dock))
+    shown = rows(dock)
+    assert shown[key_of(dock, "d-3")][2] == [] and shown[f"c:{ship.object_id}"][1].startswith("AI 一致")
+    assert not dock.ai_record_button.isVisible()
+    press(dock, f"c:{ship.object_id}", "継続")
+    [o] = [o for o in living(dock.book.records) if o.image_id == "IMG2"]
+    assert (o.lon, o.ai) == (ship.lon, None)
+
+
+def test_nothing_of_the_ai_while_withheld(second):
+    """判読の練習: the results would tell the answers."""
+    p, dock, ship, _near, _far = second
+    p.api.ai_results.withhold("練習中")
+    assert wait_for(lambda: dock.ai_box.isHidden())
+    assert rows(dock)[f"c:{ship.object_id}"][1] == "" and not any(k.startswith("r:") for k in rows(dock))
+    p.api.ai_results.withhold("")
+    assert wait_for(lambda: len(dock.feed.rows) == 2 and settled(dock))
+    assert rows(dock)[f"c:{ship.object_id}"][1].startswith("AI 一致")
+
+
+def test_going_back_to_an_image_shows_its_results(second):
+    _p, dock, _ship, _near, _far = second
+    dock.step(-1)
+    assert wait_for(lambda: dock.book.current.id == "IMG1" and settled(dock))
+    # The car a table names, the weak ship; the ship recorded says where it came from.
+    shown = rows(dock)
+    assert {k[:2] for k in shown} == {"o:", "r:"} and "トラックA" in {v[0] for v in shown.values()}

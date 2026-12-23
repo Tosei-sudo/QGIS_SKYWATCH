@@ -179,6 +179,8 @@ class ViewPart:
 
     def _render_shown(self, book, image) -> None:
         """The image's list, its counts and buttons, the form's offers, the flow and the map (render, an image chosen)."""
+        # The AI results as the records are now (ui/obs_dock/ai.py).
+        self._follow_ai(book, image)
         # The map's view the list keeps to (「一覧は地図の表示範囲の記録だけ」, in_view.py; None: the whole image).
         view = self._in_view_now = self._view_test()
         # Only what the list shows (大分類, 自分の記録のみ, the view), which is all 「すべて継続」「すべて消失」 record.
@@ -229,7 +231,9 @@ class ViewPart:
         # The view (in_view.py): what the map shows of them; noted with the rest, to tell when the map shows others.
         areas = self._areas_listed(book)
         self._view_note([*((f"o:{o.id}", o) for o in here), *((f"c:{c.source.object_id}", c) for c in carry_listed),
+                         *((f"r:{self.feed.rows[r][1].tag}", self.feed.seen(r)) for r in self._ai_new_shown(view=False)),
                          *((f"a:{a.id}", a) for a in areas)], view)
+        found = self._ai_new_shown()
         out_of_view = 0
         if view is not None:
             inside = [o for o in here if view.record(o)]
@@ -256,7 +260,7 @@ class ViewPart:
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setUpdatesEnabled(False)
         try:
-            self._render_image(here, carried, hidden, areas, len(self._view_shown) < len(self._view_items))
+            self._render_image(here, carried, hidden, areas, len(self._view_shown) < len(self._view_items), found)
         finally:
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             self.table.setUpdatesEnabled(True)
@@ -270,6 +274,7 @@ class ViewPart:
             self.table.verticalScrollBar().setValue(0)
         # The rows chosen again: 「選択を継続」 or 「すべて継続」 as they are.
         self._render_carry_buttons()
+        self._render_ai_bar()
         self._render_flow()
         self.many.follow_book()
         self._show_offline()
@@ -319,8 +324,11 @@ class ViewPart:
         return areas
 
     def _render_image(self, here: list[Observation], carried: list[CarryOver], hidden: Optional[list[CarryOver]] = None,
-                      areas: Optional[list] = None, out_of_view: bool = False) -> None:
-        """The list: the image's records, the things carried over, the 不可範囲・誤検出 (`out_of_view`: the view left some out)."""
+                      areas: Optional[list] = None, out_of_view: bool = False, found: Optional[list[int]] = None) -> None:
+        """
+        The list: the image's records, the things carried over, the AI results that are none of them (`found`, ui/obs_dock/ai.py),
+        the 不可範囲・誤検出 (`out_of_view`: the view left some out).
+        """
         tr = self.tr
         book = self.book
         if areas is None:
@@ -330,7 +338,7 @@ class ViewPart:
         extra = [""] if with_parts else []
         self._origin_column = 6 if with_parts else 5
         self._set_head(tr("対象物"), tr("種別"), tr("活動"), *([tr("可動部")] if with_parts else []), tr("長さ（× 幅）・向き"), tr("備考"),
-                       tr("出どころ"), tr("記録者"), tr("更新"), "", rows=len(here) + len(carried) + len(areas))
+                       tr("出どころ"), tr("記録者"), tr("更新"), "", rows=len(here) + len(carried) + len(found or []) + len(areas))
 
         def parts(o: Observation) -> list:
             if not with_parts:
@@ -357,12 +365,13 @@ class ViewPart:
             # 候補の種別 (2026-12-10) while not settled, or when found out to be none of them: 「護衛艦（候補: あさぎり型・むらさめ型）」.
             kind = kind_label(o) + (tr("（判読: {k}）").format(k=o.read_kind) if o.read_kind and path_of(o.read_kind) != path_of(o.kind) else "")
             self._row([o.object_name + quantity_mark(o), kind, o.activity if o.present else tr(state_text(o, o.id in away)), *parts(o), measure(o), o.note,
-                       origin_label(o.ai), self._made_by(o), self._updated(o), ""],
+                       origin_label(o.ai) or self._ai_origin_here(o), self._made_by(o), self._updated(o), ""],
                       None if gone else (lambda o=o: self._open_row(o, editing=o)),
                       style="deleted" if gone else "unseen" if o.unseen else "", buttons=buttons, records=[] if gone else [o], reported=o.id in self.reported,
                       waiting=o.id in waiting, sending=o.id in sending, key=f"o:{o.id}")
-            self._origin_tip(o.ai)
+            self._origin_tip(origin_text(o.ai))
         hidden_ids = {id(c) for c in hidden or []}
+        sure = self._ai_now().sure
         for c in carried:
             s = c.source
             # A thing of an image after only (not come yet): 「不在」, not 「消失」 (tsudo 2026-12-18).
@@ -370,11 +379,14 @@ class ViewPart:
             buttons = self._small((tr("継続"), tr("この画像でも継続として記録"), lambda s=s: self.carry(s.object_id, True)),
                                  (*absent, lambda s=s: self.carry(s.object_id, False)))
             side = tr("前") if c.side == "before" else tr("後")
+            said, tip = self._ai_origin(s)
             self._row([s.object_name + quantity_mark(s), s.kind, f"{s.activity}（{side}の画像 {time_display.text(s.image_time)}）", *extra, measure(s),
                        tr("不可範囲内（記録なし）") if id(c) in hidden_ids else "",
-                       "", s.recorded_by, "", ""],
+                       said, s.recorded_by, "", ""],
                       lambda s=s: self._open_row(s, source=s),
-                      style="unseen" if id(c) in hidden_ids else "ghost", buttons=buttons, key=f"c:{s.object_id}")
+                      style="unseen" if id(c) in hidden_ids else "sure" if s.object_id in sure else "ghost", buttons=buttons, key=f"c:{s.object_id}")
+            self._origin_tip(tip)
+        self._ai_rows(found or [], extra, measure)
         for a in areas:
             gone = a.deleted_at is not None
             what = tr("不可範囲") if a.unseen else tr("誤検出")
@@ -383,7 +395,7 @@ class ViewPart:
                              lambda a=a: self.remove_areas([a])))
             self._row([area_label(a), "", "", *extra, "", a.note, origin_label(a.ai), a.recorded_by, time_display.text(a.updated_at), ""],
                       lambda a=a: self._fit_area(a), style="deleted" if gone else "unseen" if a.unseen else "area", buttons=buttons, key=f"a:{a.id}")
-            self._origin_tip(a.ai)
+            self._origin_tip(origin_text(a.ai))
         self._end_rows()
         if self.table.rowCount() == 0:
             every = len([o for o in book.records if o.image_id == (book.current.id if book.current else None) and o.deleted_at is None])
@@ -391,11 +403,11 @@ class ViewPart:
                        tr("自分の記録なし。「自分の記録のみ」を外すと全員の記録を表示") if mine else
                        tr("該当する記録なし（大分類の絞り込み中）") if self.class_filter else tr("記録なし。「クリック記録」を押して地図をクリック")])
 
-    def _origin_tip(self, ai) -> None:
+    def _origin_tip(self, text: str) -> None:
         """The 出どころ cell of the row just added says all of it when pointed at (the model, the score, the result's id)."""
-        item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if ai is not None else None
+        item = self.table.item(self._rows_filled - 1, getattr(self, "_origin_column", 5)) if text else None
         if item is not None:
-            item.setToolTip(plain_tip(origin_text(ai)))
+            item.setToolTip(plain_tip(text))
 
     def _updated(self, o: Observation) -> str:
         """「更新」 of a row: when, and the 確認の状態 while it is not looked over (tsudo 2026-12-05)."""
@@ -428,7 +440,10 @@ class ViewPart:
             if not self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(o))):
                 return
             self._ensure_active()
-            self.open_form(o.lon, o.lat, editing=editing, source=source)
+            if source is not None:
+                self.open_carried(source)
+            else:
+                self.open_form(o.lon, o.lat, editing=editing)
         self._center(o)
 
     def _render_flow(self) -> None:

@@ -23,6 +23,11 @@ def _shape(lon: float, lat: float, length: Optional[float], width: Optional[floa
     return ends_of(lon, lat, length, heading), outline_of(lon, lat, length, width, heading)
 
 
+def mark_shape(lon: float, lat: float, length: Optional[float], width: Optional[float], heading: Optional[float]) -> tuple:
+    """(the front and the rear, the corners) of a thing drawn at a place, of this size and heading."""
+    return _shape(lon, lat, length, width, heading)
+
+
 class OverlayPart:
     """観測記録ドックの地図の印."""
 
@@ -89,7 +94,12 @@ class OverlayPart:
             o = c.source
             if o.id == moving:
                 continue  # the one dragged or turned follows the pointer (_live_scene)
-            s.marks.append(self._ghost_mark(o, o.lon, o.lat, o.heading, f"c:{o.object_id}" in chosen))
+            # Where the AI found it, when a result is matched to it (ui/obs_dock/ai.py).
+            shown, sure, note, ring = self._ai_ghost(o)
+            mark = self._ghost_mark(shown, shown.lon, shown.lat, shown.heading, f"c:{o.object_id}" in chosen, sure, note)
+            mark.outline = ring or mark.outline
+            s.marks.append(mark)
+        s.marks.extend(self._ai_marks(chosen))
         editing = self.pending[2].id if self.pending and self.pending[2] else None
         waiting = self.waiting_ids()
         sending = self.sending_ids()
@@ -112,17 +122,22 @@ class OverlayPart:
                 keys.add(f"o:{editing.id}")
             elif source is not None:
                 keys.add(f"c:{source.object_id}")
+            elif self.form_found is not None:
+                keys.add(f"r:{self.form_found.tag}")
         return keys
 
     def _moving_key(self) -> Optional[str]:
         """The record (or thing carried over) dragged or turned now: drawn as it goes (_live_scene), not where it was."""
         return self.dragging[0] if self.dragging else self.rotating[0] if self.rotating else None
 
-    def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool) -> Mark:
-        """A thing carried over (白抜きの印), the earlier record `o` shown at `lon`, `lat` facing `heading`."""
+    def _ghost_mark(self, o, lon: float, lat: float, heading: Optional[float], chosen: bool, sure: str = "", note: str = "") -> Mark:
+        """
+        A thing carried over (白抜きの印), the earlier record `o` shown at `lon`, `lat` facing `heading`; `sure`: the
+        colour of one an AI result is surely matched to, `note`: what the AI adds to its label.
+        """
         ends, outline = _shape(lon, lat, o.length, o.width, heading)
-        return Mark("ghost", lon, lat, self._mark_color(o.kind), o.object_name + quantity_mark(o), ends=ends, heading=heading, key=o.id,
-                    outline=outline, chosen=chosen)
+        return Mark("ghost", lon, lat, self._mark_color(o.kind), o.object_name + quantity_mark(o) + note, ends=ends, heading=heading, key=o.id,
+                    outline=outline, chosen=chosen, halo=sure or None)
 
     def _record_mark(self, o, lon: float, lat: float, color, ring_of: dict, surest: Optional[str], editing: Optional[str],
                      waiting: set, sending: frozenset = frozenset(), chosen: frozenset = frozenset()) -> Mark:
@@ -159,7 +174,7 @@ class OverlayPart:
             else:
                 c = next((x for x in self._carried_now(book) if x.source.id == moving), None)
                 if c is not None:
-                    o = c.source
+                    o = self._ai_ghost(c.source)[0]
                     lon, lat = (self.dragging[1], self.dragging[2]) if self.dragging else (o.lon, o.lat)
                     s.marks.append(self._ghost_mark(o, lon, lat, o.heading if heading is None else heading, True))
         p = self.pending
@@ -241,6 +256,7 @@ class OverlayPart:
             return
         self.overlay.set_scene(self._base_scene(), self._live_scene())
         self.overlay.setVisible(self.isVisible())
+        self._tell_feed_drawn(self.isVisible())
 
     def draw_live(self) -> None:
         """
@@ -274,3 +290,4 @@ class OverlayPart:
             self.only.setChecked(False)
         self._apply_only()
         self.overlay.hide()
+        self._tell_feed_drawn(False)

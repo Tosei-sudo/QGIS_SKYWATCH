@@ -138,7 +138,7 @@ def test_results_of_the_image_are_shown_and_recorded_once(plugin):
     # The observations' list says so in 出どころ (all of it when pointed at), the form in a line of its own.
     obs = p.api.observation_dock
     obs.render()
-    [row] = [r for r in range(obs.table.rowCount()) if obs.table.item(r, 5) and obs.table.item(r, 5).text()]
+    [row] = [r for r, key in enumerate(obs._row_keys) if key == f"o:{o.id}"]
     assert obs.table.horizontalHeaderItem(5).text() == "出どころ" and obs.table.item(row, 5).text() == "外部AI 0.90"
     assert obs.table.item(row, 5).toolTip() == "外部AI（確信度 0.90・船舶検出 #d-1）"
     obs.open_form(o.lon, o.lat, editing=o)

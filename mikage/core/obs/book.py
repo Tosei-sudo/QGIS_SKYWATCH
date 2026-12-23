@@ -159,6 +159,19 @@ def _width_of(entry: Any) -> Optional[float]:
     return getattr(entry, "width", None)
 
 
+def _found_by(record: Observation, found: Optional[Any]) -> Observation:
+    """
+    A record the form made of an AI result (`found`: its `ai`, and `pixel`, where it is in the image's file, for the place
+    it was found at): with its AI columns. One recorded as not there is not the result's.
+    """
+    if found is None or not record.present or record.unseen:
+        return record
+    record = replace(record, ai=found.ai)
+    if found.pixel and (record.lon, record.lat) == (found.lon, found.lat):
+        record = replace(record, image_file=found.pixel[0], pixel_x=found.pixel[1], pixel_y=found.pixel[2])
+    return record
+
+
 def _areas_word(areas: Iterable[ObsArea]) -> str:
     """What some areas are called together: 「不可範囲」, 「誤検出」, or 「不可範囲・誤検出」 when both."""
     kinds = {"不可範囲" if a.unseen else "誤検出" for a in areas}
@@ -1565,13 +1578,14 @@ class ObservationBook(ReviewFlowPart):
 
     def submit(self, lon: float, lat: float, values: FormValues, present: bool = True, editing: Optional[Observation] = None,
                source: Optional[Observation] = None, draft: Optional[str] = None, unseen: str = "",
-               image: Optional[ObservedImage] = None) -> Optional[Observation]:
+               image: Optional[ObservedImage] = None, found: Optional[Any] = None) -> Optional[Observation]:
         """
         Records what the form says on the image recorded now, or `image` (the
         one the form was opened on): a new record, a change, or a thing
         carried over. Not saved: kept as a draft (送信待ち,
         「保存できなかった観測記録」); `draft`: the form was opened again from that one
-        (its record id is kept, and it goes when saved).
+        (its record id is kept, and it goes when saved). `found`: the AI result
+        the form was opened with (its `ai`: the AI columns, and `pixel`).
         """
         image = image if image is not None else self.current
         if image is None:
@@ -1589,12 +1603,12 @@ class ObservationBook(ReviewFlowPart):
                                       editing.updated_at, source.id if source else "", now_ms(), self.status, needs_check=True),
                                 replaces=kept.id if kept else None)
                 return None
-        record = self.record_from(image, lon, lat, editing, source, values, present, unseen)
+        record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen), found)
         present = record.present
         kept = self.draft(draft) if draft else None
         if kept is not None and editing is None:
             # The same record as the first try: one the server took meanwhile is updated, not added twice (#73).
-            record = replace(record, id=kept.record.id, created_at=kept.record.created_at)
+            record = replace(record, id=kept.record.id, created_at=kept.record.created_at, ai=record.ai or (kept.record.ai if present else None))
         self.last = FormValues(kind=record.kind, activity=record.activity if present else self.last.activity, confidence=record.confidence)
         what = (f"（{record.activity}）" if record.activity else "") if present else f"（{self._said_absent(record)}）"
         saved = self._save_records([record], f"{record.object_name}{what}を{'更新' if editing else '記録'}", by_hand=editing is not None)
@@ -1632,7 +1646,7 @@ class ObservationBook(ReviewFlowPart):
 
     def hold_submit(self, lon: float, lat: float, values: FormValues, present: bool = True, editing: Optional[Observation] = None,
                     source: Optional[Observation] = None, draft: Optional[str] = None, unseen: str = "",
-                    image: Optional[ObservedImage] = None) -> Optional[Held]:
+                    image: Optional[ObservedImage] = None, found: Optional[Any] = None) -> Optional[Held]:
         """
         As submit, but the record is put in the list at once (送信中) and kept
         on this computer, to be sent by send_held (in a task). None: not
@@ -1649,14 +1663,14 @@ class ObservationBook(ReviewFlowPart):
                 return self.submit(lon, lat, values, present, editing, source, draft, unseen, image)
         # A typed name of an individual not read here is looked for when it is sent (in the task), not now.
         resolve = self.needs_store(values, editing, source)
-        record = self.record_from(image, lon, lat, editing, source, values, present, unseen, ask=False)
+        record = _found_by(self.record_from(image, lon, lat, editing, source, values, present, unseen, ask=False), found)
         present = record.present
         kept = self.draft(draft) if draft else None
         if kept is not None and editing is None:
             # The same record as the first try: one the server took meanwhile is updated, not added twice (#73).
             with self.lock:
                 self._made.discard(record.id)
-            record = replace(record, id=kept.record.id, created_at=kept.record.created_at)
+            record = replace(record, id=kept.record.id, created_at=kept.record.created_at, ai=record.ai or (kept.record.ai if present else None))
         self.last = FormValues(kind=record.kind, activity=record.activity if present else self.last.activity, confidence=record.confidence)
         what = (f"（{record.activity}）" if record.activity else "") if present else f"（{self._said_absent(record)}）"
         d = Draft(record, {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, present, editing.id if editing else "",
@@ -1918,15 +1932,33 @@ class ObservationBook(ReviewFlowPart):
         saved = self._save_records([record], f"{record.object_name} を記録")
         return saved[0] if saved else None
 
+    def _continued_as(self, info: ObservedImage, source: Observation, e: Any) -> Observation:
+        """
+        A thing carried over (its last record `source`) recorded as an entry (add_many's: an AI result) says it is on
+        `info`: its class unless the AI says it (or one below it), its activity, 確度, note and size when the AI has none,
+        its 数量, 可動部 and 候補の種別 not settled (as the list's 継続, tsudo 2026-12-17).
+        """
+        kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) else source.kind
+        values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence or source.confidence or "",
+                            note=e.note or source.note, quantity=_text(source.quantity),
+                            length=_text(e.length if e.length is not None else source.length),
+                            heading=_text(e.heading if e.heading is not None else source.heading),
+                            width=_text(_width_of(e) if _width_of(e) is not None else source.width),
+                            building=getattr(e, "building", "") or "", parts=values_json(source.parts) if source.parts else "")
+        record = self.record_from(info, e.lon, e.lat, None, source, values, True)
+        # The AI result it was made from (its columns, not the note; 2026-11-27).
+        return replace(record, ai=getattr(e, "ai", None), candidates=open_candidates(source) if record.kind == source.kind else ())
+
     def add_many(self, entries: Sequence[Any], image: Optional[str] = None, keep: bool = False,
-                 done: Optional[str] = None) -> Optional[list[Observation]]:
+                 done: Optional[str] = None, hold: bool = False) -> Optional[list]:
         """
         Records several new observations at once on this image (or `image`), in
         one save: each entry has lon, lat, object, kind, activity, confidence,
         note, length, heading, width (as add takes them). Entries without a name are new
         things named after their class (船舶); the same name typed twice is one thing.
         `keep`: not saved, each is kept in 送信待ち (as the form's records are);
-        `done`: what is said when saved (else 「n 件を記録」).
+        `done`: what is said when saved (else 「n 件を記録」); `hold`: listed now, sent
+        behind the screen, as hold_carry does (the Held returned).
         """
         info = self._image(image)
         if info is None:
@@ -1946,17 +1978,7 @@ class ObservationBook(ReviewFlowPart):
             if source is not None and source.object_id in here:
                 source = None
             if source is not None:
-                # The same thing: its class unless the AI says it (or one below it), its activity, note and size when the AI has
-                # none, its 可動部 (as the list's 継続, tsudo 2026-12-17).
-                kind = e.kind if e.kind and within(e.kind, path_of(source.kind)) else source.kind
-                values = FormValues(object="", kind=kind, activity=e.activity or source.activity, confidence=e.confidence, note=e.note or source.note,
-                                    length=_text(e.length if e.length is not None else source.length),
-                                    heading=_text(e.heading if e.heading is not None else source.heading),
-                                    width=_text(_width_of(e) if _width_of(e) is not None else source.width),
-                                    building=getattr(e, "building", "") or "", parts=values_json(source.parts) if source.parts else "")
-                record = self.record_from(info, e.lon, e.lat, None, source, values, True)
-                # The AI result it was made from (its columns, not the note; 2026-11-27).
-                record = replace(record, ai=getattr(e, "ai", None))
+                record = self._continued_as(info, source, e)
                 here.add(record.object_id)
                 carried += 1
                 rows.append(record)
@@ -1976,6 +1998,14 @@ class ObservationBook(ReviewFlowPart):
                     record = replace(record, object_id=made[name][0], object_name=made[name][1])
                 made.setdefault(name, (record.object_id, record.object_name))
             rows.append(record)
+        if hold:
+            sources = {e.carry.object_id: e.carry.id for e in entries if getattr(e, "carry", None) is not None}
+            out = []
+            for record in rows:
+                d = Draft(record, {k: getattr(_values_of(record), k) for k in FormValues.__dataclass_fields__}, True, "", None,
+                          sources.get(record.object_id, ""), now_ms(), "送信中")
+                out.append(self._hold(record, d, "", None, done or f"{record.object_name} を{'継続として' if d.source_id else ''}記録"))
+            return out
         saved = self._save_records(rows, done or (f"{len(rows)} 件を記録" + (f"（継続 {carried} 件）" if carried else "")))
         if saved is None and keep:
             # Not lost: sent again from 送信待ち (or opened in the form from there).
@@ -2402,10 +2432,11 @@ class ObservationBook(ReviewFlowPart):
         saved = self._save_records([record], f"{record.object_name} を{what}として記録")
         return saved[0] if saved else None
 
-    def carry_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:
+    def carry_all(self, only: Optional[Callable[[CarryOver], bool]] = None, found: Optional[dict[str, Any]] = None) -> list[Observation]:
         """
         Records every carried-over thing as still there in this image (but those in a 不可範囲, which could not be
-        seen); with `only`, just the ones it keeps (those the list shows).
+        seen); with `only`, just the ones it keeps (those the list shows). `found`: the AI results that are some of them
+        (add_many's entries, by object id): recorded where and as large as those say, with their AI columns.
         """
         image = self.current
         self.find_gaps()
@@ -2415,8 +2446,11 @@ class ObservationBook(ReviewFlowPart):
         if image is None or not rows:
             return []
         now = now_ms()
-        made = self._made_now(carried_into(c.source, image.ref, now) for c in rows)
-        note = f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else ""
+        found = {} if found is None or self.ai_missing(ask=True) else found
+        by_ai = [c for c in rows if c.source.object_id in found]
+        made = self._made_now([self._continued_as(image, c.source, found[c.source.object_id]) if c in by_ai
+                               else carried_into(c.source, image.ref, now) for c in rows])
+        note = (f"（うち AI の一致 {len(by_ai)} 件）" if by_ai else "") + (f"（不可範囲内の {len(hidden)} 件を除く）" if hidden else "")
         return self._save_records(made, f"{len(made)} の対象物を継続として記録{note}") or []
 
     def absent_all(self, only: Optional[Callable[[CarryOver], bool]] = None) -> list[Observation]:

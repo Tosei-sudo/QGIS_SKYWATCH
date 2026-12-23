@@ -63,6 +63,10 @@ class ViewTest:
     def carried(self, c: CarryOver) -> bool:
         return f"c:{c.source.object_id}" in self.keep or self.point(c.source.lon, c.source.lat)
 
+    def found(self, key: str, e) -> bool:
+        """An AI result that is none of the things known (its row key, and its place: ui/obs_dock/ai.py)."""
+        return key in self.keep or self.point(e.lon, e.lat)
+
     def area(self, a: ObsArea) -> bool:
         return f"a:{a.id}" in self.keep or self.ring(a.ring)
 
@@ -103,6 +107,8 @@ class InViewPart:
                 keep.add(f"o:{editing.id}")
             if source is not None:
                 keep.add(f"c:{source.object_id}")
+            elif editing is None and self.form_found is not None:
+                keep.add(f"r:{self.form_found.tag}")
         image = self.book.current if self.book is not None else None
         # The rows chosen in the list of this image (those of the image before are let go, as the list's own are).
         if image is not None and getattr(self, "_shown_as", None) == ("image", image.id):
@@ -121,7 +127,8 @@ class InViewPart:
             return frozenset(k for k, _ in items)
         out = []
         for key, what in items:
-            ok = test.record(what) if key.startswith("o:") else test.carried(what) if key.startswith("c:") else test.area(what)
+            ok = test.record(what) if key.startswith("o:") else test.carried(what) if key.startswith("c:") else \
+                test.found(key, what) if key.startswith("r:") else test.area(what)
             if ok:
                 out.append(key)
         return frozenset(out)

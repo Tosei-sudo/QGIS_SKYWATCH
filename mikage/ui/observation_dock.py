@@ -67,6 +67,7 @@ from .obs_many import ManyPanel
 from .obs_overlay import ObservationOverlay
 from .obs_tool import ObservationTool
 from .row_buttons import RowButtons
+from .obs_dock.ai import AiPart
 from .obs_dock.alerts import AlertsPart
 from .obs_dock.images import ImagesPart
 from .obs_dock.in_view import InViewPart
@@ -96,7 +97,7 @@ def read_something(said: Optional[str]) -> bool:
 
 
 class ObservationDock(
-        AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
+        AiPart, AlertsPart, ImagesPart, LineupPart, ModesPart, MapInputPart, OutsidePart, FormPart, KindCandidatesPart, PartsPart, BuildingPart, OrganizationPart, RecordsPart, OutputsPart, TablePart,
         ThingRemovalPart, DraftsPart, ViewPart, InViewPart, OverlayPart, OwnershipPart, PluginDock):
     """Recording what is seen on the images, image by image."""
 
@@ -224,6 +225,10 @@ class ObservationDock(
         self._view_timer = QTimer(self)
         self._view_timer.setSingleShot(True)
         self._view_timer.timeout.connect(self._view_settled)
+        # The AI results changed (ui/obs_dock/ai.py): shown once they are all told.
+        self._ai_timer = QTimer(self)
+        self._ai_timer.setSingleShot(True)
+        self._ai_timer.timeout.connect(self._ai_due)
         self.canvas.extentsChanged.connect(self._extent_changed)
         project = QgsProject.instance()
         project.layersAdded.connect(self._layers_changed)
@@ -529,6 +534,25 @@ class ObservationDock(
         row.addStretch(1)
         row.addWidget(self.unseen_inside_button)
         b.addLayout(row)
+        # The image's AI results (tsudo 2026-12-24, ui/obs_dock/ai.py): matched to those things, or new ones.
+        self.ai_box = QWidget()
+        row = QHBoxLayout(self.ai_box)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.ai_label = QLabel()
+        self.ai_label.setWordWrap(True)
+        self.ai_record_button = emphasize(self._button(tr("新規を記録"), "", lambda: self.record_new()), LIGHT)
+        self.ai_button = MenuToolButton()
+        self.ai_button.setText(tr("AI"))
+        self.ai_button.setToolTip(tr("AI の結果の取得し直し・確信度の下限・一致の一括継続・要確認・追加学習"))
+        self.ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.ai_menu = QMenu(self.ai_button)
+        self.ai_button.setMenu(self.ai_menu)
+        self._build_ai_menu()
+        row.addWidget(self.ai_label, 1)
+        row.addWidget(self.ai_record_button)
+        row.addWidget(self.ai_button)
+        self.ai_box.hide()
+        b.addWidget(self.ai_box)
         self.many = ManyPanel(self)
         b.addWidget(self.many)
 
@@ -1784,6 +1808,8 @@ class ObservationDock(
     def close_down(self) -> None:
         """Called when the plugin unloads."""
         self._dock_closed()
+        self.follow_ai(None)
+        self._ai_timer.stop()
         self._use_tool(False)
         project = QgsProject.instance()
         self._withdraw_record_on_action()

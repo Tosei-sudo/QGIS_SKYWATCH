@@ -52,6 +52,8 @@ class Observations(Feature):
         dock.catalog = self.ports.catalog
         # 組織台帳: the 「組織」 of a record's form, of a thing's details and of a known individual (分類体系の編集).
         dock.organizations = self.ports.organizations
+        # The images' AI results are listed and drawn with the records (features/ai.py).
+        dock.follow_ai(self.ports.ai_results())
         taxonomy = self.docks.get("SatObsTaxonomy")
         if taxonomy is not None:
             taxonomy.organizations = self.ports.organizations

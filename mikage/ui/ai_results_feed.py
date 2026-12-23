@@ -84,6 +84,8 @@ from . import last_inputs
 EDITS = ("featureAdded", "featuresDeleted", "attributeValueChanged", "geometryChanged", "editingStopped")
 #: The list's orders: for review (要確認 first, least sure first), as read.
 ORDERS = ("確認優先（確信度の低い順）", "取得順")
+#: What AI_CONTINUATION says of a thing chosen by a person to be continued (not the one matched).
+BY_HAND = "選択継続"
 #: A table's point result is the one recorded from a detection layer this near (m).
 SAME_POINT_M = 2.0
 
@@ -176,6 +178,10 @@ class AiResultsFeed(QObject):
         self.recorded: dict[int, Observation] = {}
         #: The thing chosen to continue, by result tag ("" for a new thing), when not the one matched.
         self.picks: dict[str, str] = {}
+        #: One more each time what the rows are changes (listed anew, recorded, matched, another thing chosen).
+        self.version = 0
+        #: Another dock draws the results on the map (観測記録): the layers' own labels are off.
+        self.drawn_elsewhere = False
         #: The things continued by the last results recorded (their names), by row.
         self.saved_as: dict[int, str] = {}
         #: The rows of the plugin's own detection: the layer and the feature, by row.
@@ -192,6 +198,8 @@ class AiResultsFeed(QObject):
         self.hidden = 0
         #: How many results the image has, whatever their score.
         self.total = 0
+        #: The sources that could not be read for the image, and why.
+        self.problems: list[str] = []
         #: What the detection layers followed sent to the detectionOutputs tables (_sent_maps), as last read.
         self._sent: dict[str, list[tuple[AiResultSource, dict[str, str]]]] = {}
         #: The read in flight (one at a time), and the image it reads.
@@ -222,6 +230,8 @@ class AiResultsFeed(QObject):
         self.building_at: dict[str, Optional[bl.LedgerBuilding]] = {}
         #: place_of each result read (by id, with the result itself): worked out once (_place).
         self._places: dict[int, tuple] = {}
+        #: As it would be recorded, the same (seen).
+        self._seen: dict[int, tuple] = {}
         #: The tags being read, and the read in flight.
         self._building_asked: set[str] = set()
         self._building_task = None
@@ -242,6 +252,11 @@ class AiResultsFeed(QObject):
         ai_shift_io.signals().followed.connect(self._layer_followed)
         for layer in detection_layers(project):
             self._watch(layer)
+
+    @property
+    def reading(self) -> bool:
+        """Whether the image's results are being read now."""
+        return self._task is not None and self._reading == self.image_id
 
     def say(self, text: str) -> None:
         self.status = text
@@ -424,7 +439,9 @@ class AiResultsFeed(QObject):
 
     def _no_rows(self) -> None:
         self.rows, self.local_rows, self.continued, self.recorded, self.saved_as, self.chosen = [], {}, {}, {}, {}, []
+        self.problems = []
         self._matched_for = None
+        self.version += 1
 
     def load(self, image_id: Optional[str], again: bool = False, reveal: bool = False) -> None:
         """Shows the results of an image (read from every source, once unless `again`)."""
@@ -684,7 +701,7 @@ class AiResultsFeed(QObject):
         self._sent = self._sent_maps()
         # Every result kept: (source, result, its source's index (external) or its layer and feature (own)).
         read: list[tuple[AiResultSource, AiResult, Any]] = []
-        problems = []
+        self.problems = problems = []
         book = self._book()
         taxonomy = book.kept_taxonomy() if book is not None and book.loaded else []
         # What the person's own detection layers sent to each table: listed as the layers' (they may still correct them).
@@ -723,7 +740,7 @@ class AiResultsFeed(QObject):
             read += [(source, r, (layer, fid)) for r, fid in found_here if r.score is None or r.score >= least]
         self.rows = [(source, r) for source, r, _w in read]
         self.local_rows = {row: where for row, (_s, _r, where) in enumerate(read) if isinstance(where, tuple)}
-        self._places = {}
+        self._places, self._seen = {}, {}
         # Recorded or rejected (by the AI columns of the records and areas) before the order: the decided go last.
         self._expand_states()
         if self.review_first:
@@ -776,6 +793,26 @@ class AiResultsFeed(QObject):
             self._places[id(r)] = kept
         return kept[1]
 
+    def seen(self, row: int):
+        """A result as it would be recorded (its place, kind, size…; without its pixel or what it continues): to show; None without a place."""
+        source, r = self.rows[row]
+        kept = self._seen.get(id(r))
+        if kept is None or kept[0] is not r:
+            place = self._place(r)
+            kept = (r, import_entry(r, source, *place, sent=self._sent_as(row)) if place is not None else None, ring_of(r))
+            self._seen[id(r)] = kept
+        return kept[1]
+
+    def ring(self, row: int) -> Optional[list]:
+        """The outline of a result that is a polygon (longitude / latitude), None for a point."""
+        self.seen(row)
+        return self._seen[id(self.rows[row][1])][2]
+
+    def option(self, row: int, object_id: str):
+        """What a row may continue (a ContinueOption) that is this thing; None when it is not one of them."""
+        c = self.continued.get(row)
+        return next((o for o in c.options if o.object_id == object_id), None) if c is not None else None
+
     def _match(self, tell: bool = True) -> None:
         """
         What the rows not recorded yet are: a record of this image already (`recorded`), or what they continue of the
@@ -800,11 +837,10 @@ class AiResultsFeed(QObject):
                 continue
             # The source's own matching, else the settings file's aiContinuation, else as before rules could be set.
             rules = rules_of.setdefault(id(source), rules_for(source, self.context.config))
-            place = self._place(r)
-            if place is None:
+            entry = self.seen(row)
+            if entry is None:
                 continue
-            entry = import_entry(r, source, place[0], place[1], place[2], place[3])
-            ring = ring_of(r) or outline_of(entry.lon, entry.lat, entry.length, entry.width, entry.heading)
+            ring = self.ring(row) or outline_of(entry.lon, entry.lat, entry.length, entry.width, entry.heading)
             rows.append(row)
             found.append(Found(entry.lon, entry.lat, entry.kind, entry.length, entry.heading, score=r.score, ring=ring, rules=rules))
         if not found:
@@ -824,6 +860,7 @@ class AiResultsFeed(QObject):
         self._told(tell)
 
     def _told(self, tell: bool) -> None:
+        self.version += 1
         if tell:
             self.judged.emit()
 
@@ -851,8 +888,12 @@ class AiResultsFeed(QObject):
             return False
         if self._book_key(self._book(), carried) == self._matched_for:
             return False
+        before = set(self.imported)
         self._refresh_imported()
         self._match(tell=False)
+        rows = {i for i, (_s, r) in enumerate(self.rows) if r.tag in self.imported and r.tag not in before}
+        for layer in self.layers if rows else []:
+            mark_imported(layer, rows)
         self.judged.emit()
         return True
 
@@ -866,6 +907,7 @@ class AiResultsFeed(QObject):
     def pick(self, tag: str, object_id: str) -> None:
         """What a result (its tag) is recorded as continuing: a thing's id, "" for a new thing (not the one matched)."""
         self.picks[tag] = object_id
+        self.version += 1
 
     def chosen_carry(self, row: int):
         """The record of the thing a row is recorded as continuing (継続), None for a new thing."""
@@ -893,9 +935,22 @@ class AiResultsFeed(QObject):
             if not results:
                 continue
             layer = results_layer(results, rows, source, self.image_id or "", self.imported)
+            layer.setLabelsEnabled(not self.drawn_elsewhere)
             add_above(layer, image, project)
             layer.selectionChanged.connect(lambda *_a, lyr=layer: self._map_selected(lyr))
             self.layers.append(layer)
+
+    def set_drawn_elsewhere(self, on: bool) -> None:
+        """Another dock draws the results (their labels too): the labels of this one's layers off."""
+        if on == self.drawn_elsewhere:
+            return
+        self.drawn_elsewhere = on
+        for layer in self.layers:
+            try:
+                layer.setLabelsEnabled(not on)
+                layer.triggerRepaint()
+            except RuntimeError:
+                pass  # taken out of the project meanwhile
 
     def _features_of(self, rows: set[int]):
         for layer in self.layers:
@@ -979,18 +1034,16 @@ class AiResultsFeed(QObject):
         except Exception:  # noqa: BLE001 (recorded without pixels then)
             return []
 
-    def import_rows(self, rows: list[int], then: Optional[Callable[[], None]] = None) -> list:
-        """Records the results of these rows (those not recorded yet, with a place) as observations of the image; `then` after."""
-        if self.denied("ai_results.import"):
-            return []
+    def ready_book(self):
+        """The book the image's results are recorded in now; None (and why is said) when they cannot be."""
         dock = self.observations()
         book = self._book()
         if dock is None or book is None:
             self.say(_tr("観測記録は使用不可"))
-            return []
+            return None
         if not book.loaded:
             self.say(_tr("観測記録の取得待ち"))
-            return []
+            return None
         image_id = self.image_id
         if not image_id or not any(i.id == image_id for i in book.images):
             if background_layer(image_id or "") is not None:
@@ -999,15 +1052,18 @@ class AiResultsFeed(QObject):
                     id=image_id))
             else:
                 self.say(_tr("画像 {id} が観測記録の画像一覧になし（画像を開いて）").format(id=image_id or ""))
-            return []
-        missing = book.ai_missing()
-        if missing:
-            self.say(_tr("{s} には AI の結果は記録不可（管理者に連絡: 列 {c} を追加）［E704］").format(
-                s=book.store.label, c="・".join(missing)))
-            return []
-        self._refresh_imported()
-        levels = {c.label for c in book.confidences()}
-        entries, done_rows, skipped, wrong = [], [], 0, 0
+            return None
+        return book
+
+    def entries(self, rows) -> tuple[list[tuple[int, Any]], int, int]:
+        """
+        The results of these rows (those not recorded yet, with a place) as observations to be made: (row, entry) each;
+        how many have no place, and how many are recorded as wrong (誤検出: delete that to take it back).
+        """
+        book = self._book()
+        image_id = self.image_id or ""
+        levels = {c.label for c in book.confidences()} if book is not None else set()
+        out, skipped, wrong = [], 0, 0
         own = None
         for row in rows:
             if not (0 <= row < len(self.rows)):
@@ -1016,7 +1072,6 @@ class AiResultsFeed(QObject):
             if r.tag in self.imported:
                 continue
             if r.tag in self.rejected:
-                # Recorded as wrong (誤検出): not recorded as a thing too (delete its 誤検出 to take that back).
                 wrong += 1
                 continue
             place = self._place(r)
@@ -1031,8 +1086,7 @@ class AiResultsFeed(QObject):
                     own = self._own_placements(book, image_id)
                 came = self.as_read.get(r.tag)
                 at = self._place(came) if came is not None else place
-                found = pixel_in(own, at[0], at[1]) if own and at else None
-                entry.pixel = found
+                entry.pixel = pixel_in(own, at[0], at[1]) if own and at else None
             if entry.confidence and entry.confidence not in levels:
                 entry.confidence = ""
             entry.carry = self.chosen_carry(row)
@@ -1040,30 +1094,42 @@ class AiResultsFeed(QObject):
             entry.building = known.id if known is not None else ""
             if entry.carry is not None:
                 c = self.continued[row]
-                how = c.tag if c.pick is not None and c.pick.object_id == entry.carry.object_id else "選択継続"
+                how = c.tag if c.pick is not None and c.pick.object_id == entry.carry.object_id else BY_HAND
                 entry.ai = replace(entry.ai, continuation=how)
-            entries.append(entry)
-            done_rows.append(row)
+            out.append((row, entry))
+        return out, skipped, wrong
+
+    def import_rows(self, rows: list[int], then: Optional[Callable[[], None]] = None, watch: bool = False) -> list:
+        """
+        Records the results of these rows (those not recorded yet, with a place) as observations of the image; `then`
+        after. `watch`: the 通報 conditions checked after, as for the records a person makes one by one.
+        """
+        if self.denied("ai_results.import"):
+            return []
+        book = self.ready_book()
+        if book is None:
+            return []
+        dock = self.observations()
+        image_id = self.image_id
+        missing = book.ai_missing()
+        if missing:
+            self.say(_tr("{s} には AI の結果は記録不可（管理者に連絡: 列 {c} を追加）［E704］").format(
+                s=book.store.label, c="・".join(missing)))
+            return []
+        self._refresh_imported()
+        made, skipped, wrong = self.entries(rows)
+        entries = [e for _row, e in made]
         if not entries:
             self.say(_tr("取り込む結果なし（取り込み済み・誤検出か、位置なし）") if rows else _tr("結果を選択"))
             return []
 
-        carried_ids = {e.carry.object_id for e in entries if e.carry is not None}
-
         def after(saved) -> None:
             if not saved:
                 return
-            continued = {o.object_id for o in saved if o.object_id in carried_ids}
-            self.saved_as.update({i: e.carry.object_name for i, e in zip(done_rows, entries)
-                                  if e.carry is not None and e.carry.object_id in continued})
-            self.imported |= {self.rows[i][1].tag for i in done_rows if i < len(self.rows)}
-            for layer in self.layers:
-                mark_imported(layer, set(done_rows))
-            # What the rest may continue, without the things now in this image.
-            self._match()
+            continued = self.mark_recorded(made, saved)
             text = _tr("{n} 件を観測記録に取り込み").format(n=len(saved))
             if continued:
-                text += _tr("（継続 {k} 件）").format(k=len(continued))
+                text += _tr("（継続 {k} 件）").format(k=continued)
             if skipped:
                 text += _tr("（位置なし {k} 件は除外）").format(k=skipped)
             if wrong:
@@ -1073,10 +1139,28 @@ class AiResultsFeed(QObject):
                 then()
 
         # On one's 担当 of the image (tsudo 2026-12-05): taken now, or one's 担当 on another image closed first (then again).
-        if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then)):
+        if not dock.owns(dock.image_named(image_id), lambda: self.import_rows(rows, then, watch)):
             return []
-        result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after)
+        if len(entries) == 1 and dock.holds():
+            # One, confirmed in the list: shown now (送信中), sent behind the screen, as 継続 and the form's records are.
+            saved = [h.record for h in dock.hold(lambda b: b.add_many(entries, image=image_id, hold=True)) or []]
+            after(saved)
+            return saved
+        result = dock.do(_tr("AI 結果の取り込み"), lambda b: b.add_many(entries, image=image_id), after, watch=watch)
         return result or []
+
+    def mark_recorded(self, made: list[tuple[int, Any]], saved: list) -> int:
+        """The rows of `made` (`entries`) recorded as `saved`; how many of them continue a thing."""
+        here = {o.object_id for o in saved}
+        names = {row: e.carry.object_name for row, e in made if e.carry is not None and e.carry.object_id in here}
+        self.saved_as.update(names)
+        rows = {row for row, _e in made if row < len(self.rows)}
+        self.imported |= {self.rows[row][1].tag for row in rows}
+        for layer in self.layers:
+            mark_imported(layer, rows)
+        # What the rest may continue, without the things now in this image.
+        self._match()
+        return len(names)
 
     # ---- 建物台帳: the building each result is in (段階 3) -------------------------------------
 
@@ -1167,18 +1251,11 @@ class AiResultsFeed(QObject):
         """
         if self.denied("ai_results.import"):
             return []
+        book = self.ready_book()
+        if book is None:
+            return []
         dock = self.observations()
-        book = self._book()
-        if dock is None or book is None:
-            self.say(_tr("観測記録は使用不可"))
-            return []
-        if not book.loaded:
-            self.say(_tr("観測記録の取得待ち"))
-            return []
         image_id = self.image_id
-        if not image_id or not any(i.id == image_id for i in book.images):
-            self.say(_tr("画像 {id} が観測記録の画像一覧になし（画像を開いて）").format(id=image_id or ""))
-            return []
         missing = book.ai_missing(areas=True)
         if missing:
             self.say(_tr("{s} には AI の誤検出は記録不可（管理者に連絡: 不可範囲・誤検出のレイヤーに列 {c} を追加）［E704］").format(

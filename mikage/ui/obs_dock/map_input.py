@@ -68,12 +68,18 @@ class MapInputPart:
                 if c is not None:
                     if self._form_holds(source=c.source) or self._let_form_go(self.tr("「{n}」を開く").format(n=self._named(c.source))):
                         if not self._form_holds(source=c.source):
-                            self.open_form(c.source.lon, c.source.lat, source=c.source)
-                            if self.points > 1:
-                                # 2–4 点 (tsudo 2026-12-02): measured from its rear on, or carried over as it was with Enter.
+                            self.open_carried(c.source)
+                            if self.points > 1 and (self.form_found is None or self.form_found.length is None):
+                                # 2–4 点 (tsudo 2026-12-02): measured from its rear on, or carried over as it was with Enter
+                                # (not one the AI measured).
                                 self.measure_form(self.points, carried=True)
                         self.show_row(f"c:{c.source.object_id}")
                     return None
+            if mark.role == "ai":
+                # An AI result that is none of the things known: its form, filled in (ui/obs_dock/ai.py).
+                if self.open_found(mark.key, center=False):
+                    self.show_row(f"r:{mark.key}")
+                return None
         # Elsewhere: a new record there; something typed asked about first (再検証 R2).
         if self.rear is None and not self._let_form_go(self.tr("別の場所に記録する")):
             return None
@@ -315,7 +321,7 @@ class MapInputPart:
             if not self._let_form_go(self.tr("「{n}」を継続").format(n=self._named(c.source))):
                 self.draw()
                 return
-            self.open_form(c.source.lon, c.source.lat, source=c.source)
+            self.open_carried(c.source)
         self._save_form_as(place=place, heading=heading)
 
     def _save_form_as(self, place: Optional[tuple] = None, heading: Optional[float] = None) -> None:

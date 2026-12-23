@@ -82,7 +82,8 @@ class ObservationTool(QgsMapTool):
     def _hit(self, x: float, y: float) -> Optional[Mark]:
         # A record or carried-over thing first, then what is being put down (its places; not the corners'
         # marks over the first and last of a row, nor the one following the pointer while 連続).
-        return self.overlay.hit(x, y) or self.overlay.hit(x, y, ("slot",), keyed=True)
+        # An AI result that is none of them (`ai`) after those: it may lie over one.
+        return self.overlay.hit(x, y) or self.overlay.hit(x, y, ("ai",)) or self.overlay.hit(x, y, ("slot",), keyed=True)
 
     def _stamps(self) -> bool:
         return self._stamping is not None and self._stamping()
@@ -142,7 +143,7 @@ class ObservationTool(QgsMapTool):
                 self._turned(start.x(), start.y(), p.x(), p.y(), False)
                 return
         else:
-            over = self.overlay.hit(event.pos().x(), event.pos().y())
+            over = self.overlay.hit(event.pos().x(), event.pos().y(), ("obs", "ghost", "ai"))
             self.canvas().setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.CrossCursor)
         self._hovered(p.x(), p.y())
 

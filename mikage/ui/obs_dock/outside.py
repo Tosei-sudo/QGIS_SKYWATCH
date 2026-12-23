@@ -104,14 +104,15 @@ class OutsidePart:
             if not self.active:
                 return
         at = self.overlay.to_pixel(lon, lat)
-        mark = self.overlay.hit(at.x(), at.y()) or self.overlay.hit(at.x(), at.y(), ("slot",), keyed=True) or self._mark_near(at)
+        mark = (self.overlay.hit(at.x(), at.y()) or self.overlay.hit(at.x(), at.y(), ("ai",)) or
+                self.overlay.hit(at.x(), at.y(), ("slot",), keyed=True) or self._mark_near(at))
         self.map_clicked(lon, lat, mark)
 
     def _mark_near(self, at: QPointF, tolerance: float = 8):
         """The record or thing carried over drawn nearest a pixel (the map not painted yet: as ObservationTool's hit)."""
         best, best_d = None, tolerance
         for mark in self.scene().marks:
-            if mark.role in ("obs", "ghost") and mark.key:
+            if mark.role in ("obs", "ghost", "ai") and mark.key:
                 p = self.overlay.to_pixel(mark.lon, mark.lat)
                 d = math.hypot(p.x() - at.x(), p.y() - at.y())
                 if d <= best_d:

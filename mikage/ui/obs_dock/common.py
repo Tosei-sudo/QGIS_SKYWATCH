@@ -31,6 +31,8 @@ NO_IMAGE = "画像なし。画像を開くか、＋ でファイルのない画�
 REPORTED_ROW = "#fde68a"
 #: Records saved while their server could not be reached, waiting to be sent (core/offline.py).
 WAITING_ROW = "#dbeafe"
+#: Things of the images before and after a sure AI result is matched to (green: they are most likely still there).
+AI_SURE_ROW = "#c9f2d9"
 ACTIVITY_COLORS = ["#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#e11d48"]
 
 
