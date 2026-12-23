@@ -26,6 +26,7 @@ from ..events import (
     CLOSED, OPEN, STATUSES, TYPE_LABELS, TYPES, Event, EventSettings, LinkItem, add_links, event_of, load_events, load_links,
     new_event, remove_links, save_event, set_status,
 )
+from ..classification import highest_name
 from ..esri import quote
 from .common import Ask, InputError, wrote
 from ..util import is_number, js_string, ms_of
@@ -197,9 +198,21 @@ def sources_of(config, type_: str) -> list[str]:
     return []
 
 
+def _level_here(book: Any, type_: str, item_id: str) -> str:
+    """MIKAGE が読んでいる記録・開いている画像の機密区分（なければ空）。"""
+    if book is None or type_ not in ("observation", "image"):
+        return ""
+    rows = book.records if type_ == "observation" else book.images
+    return next((x.level for x in rows if x.id == item_id), "")
+
+
 def items_of(ask: Ask, value: Any) -> list[LinkItem]:
-    """ページで選んだ項目 [{type, id, label, time, layer}] → イベントの項目（種類の違うもの・ID のないものは外す。同じものは 1 つ）。"""
+    """ページで選んだ項目 [{type, id, label, time, layer}] → イベントの項目（種類の違うもの・ID のないものは外す。同じものは 1 つ）。
+
+    機密区分（level）はページの言うものと、MIKAGE が読んでいる記録・画像のもののうち高いほう。
+    """
     config = ask.config()
+    book = ask.env.book()
     out: dict[tuple[str, str], LinkItem] = {}
     for x in value if isinstance(value, list) else []:
         if not isinstance(x, dict):
@@ -211,7 +224,8 @@ def items_of(ask: Ask, value: Any) -> list[LinkItem]:
         layer = _text(x.get("layer"), 2000)
         source = next((u for u in known if layer and _same_url(u, layer)), known[0] if known else "")
         t_ms = ms_of(x.get("time")) if x.get("time") not in (None, "") else None
-        out.setdefault((t, i), LinkItem(t, i, label=_text(x.get("label")) or i, time=t_ms, source=source))
+        out.setdefault((t, i), LinkItem(t, i, label=_text(x.get("label")) or i, time=t_ms, source=source,
+                                         level=highest_name([_text(x.get("level"), 64), _level_here(book, t, i)])))
     if len(out) > MAX_ITEMS:
         raise InputError(f"紐付けは 1 回に {MAX_ITEMS} 件まで")
     return list(out.values())

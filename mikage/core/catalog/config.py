@@ -13,9 +13,10 @@ from ..util import is_name, is_number, is_record, is_url, layer_url
 from .images import image_patterns_of
 from .thumbnail import FootprintLayer, ThumbnailPattern, footprint_layers_of, thumbnail_of
 
-ROLE_LABELS = {"id": "画像 ID", "acquired": "撮像日時", "registered": "登録日時", "systemRegistered": "システム登録日時", "sensor": "センサー", "angle": "角度", "azimuth": "方位角"}
+ROLE_LABELS = {"id": "画像 ID", "acquired": "撮像日時", "registered": "登録日時", "systemRegistered": "システム登録日時", "sensor": "センサー", "angle": "角度", "azimuth": "方位角",
+               "securityLevel": "機密区分"}
 #: Every role of `fields` (`source` and `keywords` may be several names).
-FIELD_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "source", "keywords")
+FIELD_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "source", "keywords", "securityLevel")
 ANGLE_KINDS = ("offNadir", "incidence", "elevation")
 #: `mode` (tsudo 2026-11-23): where a catalog is shown: 本番だけ (the default, as before), 練習モードだけ, or both.
 MODES = ("production", "training", "both")
@@ -91,7 +92,7 @@ def catalog_of(value: Any, problems: list[str], index: int) -> Optional[CatalogC
         problems.append(f"{at} に fields（属性名の対応）なし")
         return None
     mapped: dict[str, Any] = {"source": []}
-    for role in ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth"):
+    for role in ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "securityLevel"):
         name = fields.get(role)
         if name is None or name == "":
             continue

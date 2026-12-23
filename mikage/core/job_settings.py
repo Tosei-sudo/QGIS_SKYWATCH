@@ -18,7 +18,7 @@ import ssl
 from dataclasses import replace
 from typing import Optional
 
-from . import edit_stamp, time_zone
+from . import classification, edit_stamp, time_zone
 from .config import PluginConfig, parse_config_text, read_config_file
 from .esri import EsriError
 from .job_tools import USER_AGENT, UsageError, bundled_config, get_text
@@ -52,7 +52,8 @@ def read_settings(args: argparse.Namespace, context: Optional[ssl.SSLContext], l
 
 
 def use_settings(config: PluginConfig, editor: str = "") -> None:
-    """What every request of a run follows from the settings: the time zones of the services' dates, who edits (`editTracking`, else `editor`)."""
+    """What every request of a run follows from the settings: the time zones of the services' dates, who edits (`editTracking`, else `editor`), the 機密区分."""
+    classification.use(config.classification)
     time_zone.set_rules(config.time_zones)
     tracking = config.edit_tracking
     if editor:

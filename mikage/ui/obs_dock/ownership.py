@@ -675,7 +675,7 @@ class OwnershipPart:
         values = self.form_values()
         obs_prefs.set_form_backup({
             "store": book.store.label, "image": image.id, "imageName": image.name, "imageTime": image.time,
-            "satellite": image.satellite, "lon": lon, "lat": lat, "editing": editing.id if editing else "",
+            "satellite": image.satellite, "level": image.level, "lon": lon, "lat": lat, "editing": editing.id if editing else "",
             "editingThing": editing.object_id if editing else "", "source": source.id if source else "",
             "values": {k: getattr(values, k) for k in FormValues.__dataclass_fields__}, "at": int(time.time() * 1000),
             "draft": getattr(self, "_draft_id", "") or "",
@@ -693,7 +693,7 @@ class OwnershipPart:
             return False
         obs_prefs.set_form_backup(None)
         image = ObservedImage(str(kept.get("image", "")), str(kept.get("imageName", "")), kept.get("imageTime"),
-                              satellite=str(kept.get("satellite", "")))
+                              satellite=str(kept.get("satellite", "")), level=str(kept.get("level", "")))
         values = FormValues(**{k: str(v) for k, v in (kept.get("values") or {}).items() if k in FormValues.__dataclass_fields__})
         editing_id, thing, source_id = kept.get("editing") or "", kept.get("editingThing") or "", kept.get("source") or ""
         lon, lat, draft = float(kept.get("lon", 0)), float(kept.get("lat", 0)), kept.get("draft") or None

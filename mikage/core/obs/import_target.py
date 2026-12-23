@@ -12,11 +12,12 @@ from typing import Any, Optional, Sequence
 
 from .. import audit
 from ..buildings import buildings_holding
+from ..catalog.api import image_levels
 from ..esri import EsriClient, EsriError
 from ..job_tools import UsageError
 from .class_ids import MemberIds
 from .external_import import (
-    NEW, RESULT_SUFFIX, UPDATE, Classes, ImportFile, ImportResult, apply, parse_text, parse_value, plan, points_of, read_file, record_query,
+    NEW, RESULT_SUFFIX, UPDATE, Classes, ImportFile, ImportResult, apply, parse_text, parse_value, plan, image_ids, points_of, read_file, record_query,
     thing_query,
 )
 from .flows import now_ms
@@ -87,6 +88,12 @@ class ImportTarget:
             return None, f"建物台帳は読み込み不可（{error}）。建物 ID は入れない（既にある記録の建物 ID はそのまま）"
         return {p: (b.id if b is not None else "") for p, b in zip(points, found)}, ""
 
+    def levels(self, data: ImportFile) -> dict[str, str]:
+        """機密区分 of the images the file's records are of, as their catalogs say (empty: the store does not keep it)."""
+        if not self.store.keeps_level():
+            return {}
+        return image_levels(self.client, self.config.image_catalogs, image_ids(data))
+
     def missing_origin(self) -> list[str]:
         """The origin columns the layer lacks (SOURCE, AI_LAYER, AI_RESULT_ID): written without them."""
         f = self.store_config.fields
@@ -122,7 +129,7 @@ def import_file(data: ImportFile, target: ImportTarget, save: bool = True, now: 
     missing = target.missing_origin()
     if missing:
         result.notes.append(f"保存先に出どころの列（{'・'.join(missing)}）なし。出どころ「外部判読」は入らない（管理者に連絡）")
-    result.outcomes = plan(data, records, classes, now, buildings, lambda o: target.store.as_kept([o])[0])
+    result.outcomes = plan(data, records, classes, now, buildings, lambda o: target.store.as_kept([o])[0], target.levels(data))
     if not save:
         return result
     saved = apply(target.store, result.outcomes)

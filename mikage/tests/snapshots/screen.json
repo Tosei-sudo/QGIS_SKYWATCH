@@ -2467,6 +2467,8 @@
     "                      QLineEdit",
     "                      QLabel 「確度」",
     "                      QComboBox 「# items」",
+    "                      QLabel 「機密区分」 (hidden)",
+    "                      QComboBox#obsLevel 「# items」 (hidden)",
     "                      QLabel 「備考」",
     "                      QWidget",
     "                        QLineEdit",

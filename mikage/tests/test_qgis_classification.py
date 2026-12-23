@@ -104,7 +104,8 @@ def test_what_is_saved_and_copied_has_the_level(marked, tmp_path, monkeypatch):
     dock.submit()
     path = dock.save_csv()
     assert offered[-1].startswith("【機2】") and os.path.exists(path)
-    assert "機密性2" not in open(path, encoding="utf-8").read(), "a CSV's contents are as before"
+    head, line = open(path, encoding="utf-8-sig").read().splitlines()
+    assert head.endswith(",機密区分") and line.endswith(",機密性2") and "【機2】" not in head + line, "a column, no mark in its contents"
     (args, more) = next(r for r in records if r[0][:2] == ("export", "observations-csv"))
     assert args[2] == path and more["detail"] == {"level": "機密性2"}
     # The report: its page and its PDF.

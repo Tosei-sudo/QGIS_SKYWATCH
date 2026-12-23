@@ -84,6 +84,7 @@ class DraftsPart:
         self.activity_input.setText(v.get("activity", ""))
         self.note_input.setText(v.get("note", ""))
         self._fill_confidence(v.get("confidence", ""))
+        self._choose_level(v.get("level", ""))
         for edit, key in ((self.length_input, "length"), (self.heading_input, "heading"), (self.width_input, "width")):
             edit.setText(v.get(key, ""))
             if v.get(key):

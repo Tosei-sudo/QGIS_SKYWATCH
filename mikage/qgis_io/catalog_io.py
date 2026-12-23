@@ -46,14 +46,13 @@ from ..core.catalog.api import areas_of
 from ..core.util import is_number, ms_of
 from . import settings
 from .prefs import images as image_prefs
-from .obs_images import IMAGE_FILE, IMAGE_ID, SATELLITE, SCENE_ID, file_name, image_layer, image_path
+from .obs_images import CATALOG_URL, IMAGE_FILE, IMAGE_ID, LEVEL, SATELLITE, SCENE_ID, file_name, image_layer, image_path
 from . import image_group, local_copy_io
 from .overviews_io import before_open, place_beside
 from .pinned_layers import is_pinned, top_index
 from .plan_layer import make_field, qdatetime
 
 CATALOG = "satobs/catalog"
-CATALOG_URL = "satobs/catalogUrl"
 FEATURE = "satobs/feature"
 SENSOR_AZIMUTH = "satobs/sensorAzimuth"
 SENSOR_ELEVATION = "satobs/sensorElevation"
@@ -924,6 +923,9 @@ def remember(layer: QgsMapLayer, record: CatalogRecord, catalog: CatalogConfig, 
     if (record.sensor or "").strip():
         # The records' 衛星名 (obs_images.image_satellite).
         layer.setCustomProperty(SATELLITE, record.sensor.strip())
+    if record.level:
+        # The records' 機密区分 and the screen's (obs_images.image_level).
+        layer.setCustomProperty(LEVEL, record.level)
     layer.setCustomProperty(CATALOG, catalog.label)
     layer.setCustomProperty(CATALOG_URL, catalog.url)
     layer.setCustomProperty(FEATURE, json.dumps(record.feature(), ensure_ascii=False))

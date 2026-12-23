@@ -37,6 +37,7 @@ DEFAULT_TIME_ZONE = "Asia/Tokyo"
 #: The memo table's attributes by role.
 DEFAULT_HANDOVER_FIELDS = {
     "text": "TEXT", "memo": "MEMO", "start": "PERIOD_START", "end": "PERIOD_END", "writtenAt": "WRITTEN_AT", "writtenBy": "WRITTEN_BY",
+    "securityLevel": "SECURITY_LEVEL",
 }
 
 
@@ -134,6 +135,8 @@ class HandoverData:
     problems: Sequence[str] = ()
     #: The ids of the records that are 不在, not 消失 (ObservationBook.away_of, 2026-12-18); None: from `records` alone.
     away: Optional[Collection[str]] = None
+    #: 機密区分 of the images open (their levels' names), and of what else the memo was made of.
+    levels: Sequence[str] = ()
 
 
 def open_requests(requests: Iterable[ImagingRequest], now: float, store: str = "") -> list[OpenRequest]:
@@ -251,6 +254,12 @@ def handover_text(d: HandoverData, s: HandoverSettings) -> str:
     return "".join(line + s.newline for line in lines)
 
 
+def level_of(d: HandoverData) -> Optional[classification.Level]:
+    """What the memo is marked with: its tables', raised by the records of the period, the 通報 and the images open (their own)."""
+    touched = (o.level for o in d.records if any(_in(t, d.start, d.end) for t in (o.created_at, o.updated_at, o.deleted_at)))
+    return classification.of_items("handover-memo", [*touched, *(r.level for r in d.alerts or ()), *d.levels])
+
+
 # ---- the memo table and the file ------------------------------------------------------
 
 
@@ -300,6 +309,9 @@ def keep_memo(client: EsriClient, table: EsriSource, text: str, d: HandoverData,
     f = table.fields
     values = {f["text"]: text, f["memo"]: d.memo, f["start"]: int(d.start), f["end"]: int(d.end), f["writtenAt"]: int(d.now),
               f["writtenBy"]: d.user}
+    level = level_of(d)
+    if level is not None:
+        values[f["securityLevel"]] = level.name
     cut = []
     for k, v in values.items():
         n = lengths.get(k)
@@ -323,15 +335,16 @@ def file_path(s: HandoverSettings, now: float) -> str:
     return re.sub(r"\{now(?::([^}]*))?\}", lambda m: _time(now, s, m.group(1) or "%Y%m%d_%H%M"), s.file.path)
 
 
-def write_file(text: str, s: HandoverSettings, now: float, opener: Callable = open) -> tuple[str, bool]:
+def write_file(text: str, s: HandoverSettings, now: float, opener: Callable = open,
+               level: Optional[classification.Level] = None) -> tuple[str, bool]:
     """
     Writes (or appends) the memo to the settings' file: its path, and True when
     characters the file's encoding cannot hold (cp932: —, é, emoji…) became ?.
-    Its 機密区分's mark is before the file's name and the memo's first line.
+    Its 機密区分's mark (`level`, level_of; without one, its tables') is before the file's name and the memo's first line.
     """
     if s.file is None:
         return "", False
-    level = classification.of("handover-memo")
+    level = level or classification.of("handover-memo")
     path = classification.file_name(file_path(s, now), level)
     folder = os.path.dirname(path)
     if folder:

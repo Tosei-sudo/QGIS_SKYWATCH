@@ -19,14 +19,15 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
+from .. import classification
 from .config import ROLE_LABELS, CatalogConfig
 from .query import CatalogSearch
-from .search import CatalogRecord, Column, list_columns
+from .search import LIST_ROLES, CatalogRecord, Column, list_columns
 
 #: The entry searching every catalog at once.
 ALL_LABEL = "すべてのカタログ"
 #: The roles a list has a column for, in order.
-_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth")
+_ROLES = LIST_ROLES
 
 
 @dataclass(eq=False)
@@ -218,13 +219,14 @@ class RecordMerger:
         shown.object_id, shown.catalog = first.object_id, first.catalog
         for name in _FILLED:
             setattr(shown, name, next((getattr(v, name) for v in versions if not _empty(getattr(v, name))), getattr(first, name)))
+        shown.level = classification.highest_name(v.level for v in versions)
         shown.other_versions = versions[1:]
 
 
 def _copy(record: CatalogRecord) -> CatalogRecord:
     return CatalogRecord(record.attributes, record.geometry, record.id, record.acquired, record.registered,
                          record.system_registered, record.sensor, record.angle, record.azimuth, record.source,
-                         record.object_id, record.catalog)
+                         record.object_id, record.catalog, level=record.level)
 
 
 def merge_records(records: Sequence[CatalogRecord], catalogs: Sequence[CatalogConfig]) -> list[CatalogRecord]:

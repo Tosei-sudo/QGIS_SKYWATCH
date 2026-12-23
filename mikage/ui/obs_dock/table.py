@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QTableWidgetItem
 
+from ...core import classification
 from ...core.obs.api import Observation, class_by_name, find, kind_of, path_of, quantity_of, read_quantity
 from ..text_assist_ui import SummaryDialog
 from ..obs_overlay import UNSEEN_COLOR
@@ -293,7 +294,7 @@ class TablePart:
             self._object_typed(chosen=True)
 
     def bulk_edit(self, records: Optional[list[Observation]] = None):
-        """Asks what to set on the chosen records (the kind, the activity, the 確度, the 数量), then saves it on all of them."""
+        """Asks what to set on the chosen records (the kind, the activity, the 確度, the 機密区分, the 数量), then saves it on all of them."""
         from ..bulk_edit_dialog import BulkEditDialog, BulkField
 
         book = self.book
@@ -312,6 +313,12 @@ class TablePart:
                       tip=self.tr("消失の記録は活動なしのまま")),
             BulkField("confidence", self.tr("確度"), choices=["", *(c.label for c in book.confidences())], value=first.confidence),
         ]
+        levels = classification.current().levels
+        if levels and book.keeps_level():
+            lowest = classification.current().of_table("TBL_OBSERVATION")
+            fields.append(BulkField("level", self.tr("機密区分"), choices=[v.name for v in levels[lowest.rank if lowest else 0:]],
+                                    value=classification.kept("TBL_OBSERVATION", first.level),
+                                    tip=self.tr("画像と表の区分より下にはならない（それより低い区分を選ぶと、画像の区分）")))
         if book.keeps_quantity():
             many = quantity_of(first)
             fields.append(BulkField("quantity", self.tr("数量"), value=str(many) if many >= 2 else "",
@@ -340,7 +347,7 @@ class TablePart:
         """Sets the values on the records (in a task for an Esri store); what went through and what not is told."""
         none = self.tr("（記録なし）")
         parts = {k[len("part:"):]: ("" if v == none else v) for k, v in values.items() if k.startswith("part:")}
-        values = {k: v for k, v in values.items() if k in ("kind", "activity", "confidence", "quantity")}
+        values = {k: v for k, v in values.items() if k in ("kind", "activity", "confidence", "level", "quantity")}
         if parts:
             values["parts"] = parts
         if "quantity" in values:

@@ -201,6 +201,8 @@ class ImageRef:
     time: Optional[int] = None
     #: 衛星名, '' when not known.
     satellite: str = ""
+    #: 機密区分 (a level's name), '' when not known.
+    level: str = ""
 
 
 def carry_overs(records: Iterable[Observation], image: ImageRef, inside: Optional[Callable[[float, float], bool]] = None) -> list[CarryOver]:
@@ -270,7 +272,7 @@ def carried_into(source: Observation, image: ImageRef, now: Optional[int] = None
                               "candidates": open_candidates(source), "ai": None, "review_state": "",
                               **({} if seen else {"activity": "", "note": "", "parts": ()}), **changes},
                    id=new_observation_id(),
-                   image_id=image.id, image_name=image.name, satellite=image.satellite,
+                   image_id=image.id, image_name=image.name, satellite=image.satellite, level=image.level,
                    image_time=image.time, created_at=now, updated_at=now, deleted_at=None)
 
 

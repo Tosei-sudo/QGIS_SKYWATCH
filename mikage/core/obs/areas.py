@@ -39,6 +39,8 @@ DEFAULT_AREA_FIELDS: dict[str, str] = {
     "unseen": "UNSEEN_REASON",
     #: 衛星名 (2026-11-20), as the records': optional.
     "satellite": "SATELLITE",
+    #: 機密区分 (2026-12-23): optional, as the records'.
+    "securityLevel": "SECURITY_LEVEL",
     #: A result judged wrong (誤検出, 2026-11-27): SOURCE 「AI誤検出」 and the result (core/obs/ai_origin.py); empty for others.
     "aiSource": "SOURCE",
     "aiLayer": "AI_LAYER",
@@ -69,6 +71,8 @@ class ObsArea:
     unseen: str = ""
     #: 衛星名 of its image, as the records' (Observation.satellite); '' when not known.
     satellite: str = ""
+    #: 機密区分 of its image, as the records' (Observation.level); '' its table's.
+    level: str = ""
     #: The AI result it records as wrong (誤検出: source AI_REJECTED), None for a 不可範囲.
     ai: Optional[AiOrigin] = None
 

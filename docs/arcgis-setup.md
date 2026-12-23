@@ -512,6 +512,16 @@ SELECT o.OBS_ID, o.OBJECT_ID, o.OBJECT_NAME, o.KIND, o.CLASS_ID, o.IMAGE_TIME,
 - ダッシュボードのビュー `VW_OBS_RECORD` が読むので、列を足してからビューを作り直し、新しいビュー `VW_OBS_CANDIDATE` を作る（[ダッシュボード](arcgis-dashboards.md#候補の種別)）
 - 中身は JSON の配列（`[{"kind": "…", "classId": "…", "member": "…", "memberId": "…"}]`）。ArcGIS 側で候補ごとに数えるときは `VW_OBS_CANDIDATE`（Oracle の `JSON_TABLE` で開いてある）を使う
 
+## 1 件ごとの機密区分の列を足す
+
+機密区分（[運用](admin/operations.md#1-件ごとの機密区分)）を 1 件ごとに付けるための列 `SECURITY_LEVEL`（`Text` 64、2026-12-23 に追加）は、プラグインを新しくして `create_tables.py` をもう一度実行すると、次の 7 つの表に足される（参照で公開しているなら続けて `publish_service.py publish` で上書き公開）。ArcGIS Pro で足すときは、それぞれに「フィールドの追加」で名前 `SECURITY_LEVEL`・エイリアス「機密区分」・型「Text」・長さ 64・NULL を許可。
+
+`TBL_IMAGE_CATALOG`・`TBL_OBSERVATION`・`TBL_OBSERVATION_AREA`・`TBL_REFERENCE_INFO`・`TBL_ALERT_LOG`・`TBL_HANDOVER_MEMO`・`TBL_EVENT_LINK`
+
+- 前からある行は空のままでよい（表の区分と同じ）。列を足すまでは、MIKAGE はすべて表の区分で扱う（観測記録と参考情報の「機密区分」の欄は出ない）
+- 画像カタログに連携元の区分を入れるのは、画像を登録する側の処理。値は設定ファイルの `classification.levels` の `name` と同じ文字にする（全角・半角の違いは同じとみなす）。MIKAGE は画像カタログに書かない
+- 画像カタログが別のサービスで、区分の列の名前が違うときは、`imageCatalogs` の `fields` に `"securityLevel": "その列の名前"` を書く
+
 ## 確認範囲をなくす
 
 確認範囲（見終わった範囲）は 2026-12-05 に廃止した（tsudo「確認範囲は都度作るのも面倒」）。見終えたことは担当の完了で残り、AI 学習の背景には担当を完了した画像の全体（不可範囲を除く）を使う（[観測記録](features/observations.md#観測記録)）。`TBL_OBSERVATION_AREA` は不可範囲と AI の誤検出の表として残る。

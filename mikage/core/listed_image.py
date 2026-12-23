@@ -28,6 +28,8 @@ class ListedImage:
     satellite: str = ""
     #: A joined image's scenes (their catalog ids, the first its own: core/image_joins.py); [] for one image.
     scenes: list[str] = field(default_factory=list)
+    #: 機密区分: the catalog's level of it by name (core/classification.image_name); '' when not known (typed with ＋).
+    level: str = ""
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "name": self.name, "time": self.time, "box": self.box}
@@ -37,6 +39,8 @@ class ListedImage:
             out["satellite"] = self.satellite
         if self.scenes:
             out["scenes"] = list(self.scenes)
+        if self.level:
+            out["level"] = self.level
         return out
 
 

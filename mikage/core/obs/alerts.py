@@ -85,7 +85,7 @@ from ..coords import angle_pattern, format_angle
 from ..esri import EsriClient, EsriError, fit_value, quote
 from ..sources import EsriSource, esri_source_of
 from ..time_zone import UTC, TimeZone, format_time, parse_time_zone
-from .. import sql
+from .. import classification, sql
 from ..util import encodable, is_name, is_number, is_record, js_string, ms_of
 from .geo import get_distance, to_fixed
 from .model import ConfidenceLevel, Observation, quantity_of
@@ -111,6 +111,8 @@ SOURCES = (
     # 候補の種別 (2026-12-10): the candidates' names while not settled (あさぎり型・むらさめ型), and what became of them;
     # those that met a rule the kind did not (tsudo 2026-12-10: 「通報も候補で当てる」).
     "candidates", "candidateState", "candidatesMet",
+    # 機密区分 (2026-12-23): the record's level (its table's when it has none of its own).
+    "securityLevel",
 )
 TIME_SOURCES = ("imageTime", "created", "updated", "reportedAt", "aiDetectedAt")
 NUMBER_SOURCES = ("lon", "lat", "length", "heading", "width", "score", "aiScore")
@@ -199,7 +201,7 @@ SCORE_PARTS = {"confidence": "確度", "area": "場所", "rule": "条件", "rari
 #: The log table's attributes by role.
 DEFAULT_LOG_FIELDS = {
     "obsId": "OBS_ID", "report": "REPORT_NAME", "text": "TEXT", "reportedAt": "REPORTED_AT", "reportedBy": "REPORTED_BY",
-    "batch": "BATCH_ID", "manual": "MANUAL", "itemType": "ITEM_TYPE",
+    "batch": "BATCH_ID", "manual": "MANUAL", "itemType": "ITEM_TYPE", "securityLevel": "SECURITY_LEVEL",
 }
 #: The log's ITEM_TYPE of a building's state change (its OBS_ID the change's CHANGE_ID); empty for a record.
 ITEM_BUILDING_CHANGE = "buildingChange"
@@ -1415,6 +1417,8 @@ class LogRow:
     oid: Optional[int] = None
     #: ITEM_TYPE: `buildingChange` when `obs_id` is a building's change (its CHANGE_ID), '' for a record.
     item_type: str = ""
+    #: 機密区分 of the record when it was reported (SECURITY_LEVEL, 2026-12-23; '' its table's).
+    level: str = ""
 
     @property
     def building_change(self) -> bool:
@@ -1427,6 +1431,7 @@ def _log_row(a: dict[str, Any], f: dict[str, str], oid: str) -> LogRow:
         obs_id=_text(a.get(f["obsId"])), format=_text(a.get(f["report"])), text=_text(a.get(f["text"])),
         reported_at=ms_of(a.get(f["reportedAt"])), reported_by=_text(a.get(f["reportedBy"])), batch=_text(a.get(f["batch"])),
         oid=int(a[oid]) if is_number(a.get(oid)) else None, item_type=_text(a.get(item)),
+        level=_text(a.get(f.get("securityLevel") or DEFAULT_LOG_FIELDS["securityLevel"])),
     )
 
 
@@ -1893,7 +1898,7 @@ def raw_value(f: AlertField, item: AlertItem, index: int, report: AlertFormat, a
         "parts": values_text(o.parts) if n is None else "", "partsMet": joined(item.parts_met),
         # The kind (同定) is the one reported; its candidates only while they may still be one of them.
         "candidates": joined(c.name() for c in open_candidates(o)), "candidateState": candidate_state(o),
-        "candidatesMet": joined(item.candidates_met),
+        "candidatesMet": joined(item.candidates_met), "securityLevel": item_level(item),
     }.get(s or "")
 
 
@@ -2047,6 +2052,14 @@ def build_lines(items: Sequence[AlertItem], report: AlertFormat, at: Moment) -> 
     return [line_of(item, i, report, at) for i, item in enumerate(items)]
 
 
+def item_level(item: "AlertItem") -> str:
+    """機密区分 of what is reported, by name: the record's (never below its table's); a building's change: its tables'."""
+    if item.item_type == ITEM_BUILDING_CHANGE:
+        level = classification.current().of_tables("TBL_BUILDING", "TBL_BUILDING_CHANGE")
+        return level.name if level is not None else ""
+    return classification.own("TBL_OBSERVATION", item.record.level)
+
+
 def new_batch() -> str:
     """The id of one 通報 (BATCH_ID): written again with it, its rows that went in are not added twice (write_log_again)."""
     return str(uuid.uuid4())
@@ -2091,6 +2104,7 @@ def write_log(client: EsriClient, settings: AlertSettings, report: AlertFormat, 
             f["obsId"]: item.record.id, f["report"]: report.name, f["text"]: line, f["reportedAt"]: int(at.now),
             f["reportedBy"]: at.user, f["batch"]: batch, f["manual"]: 1 if item.manual else 0,
             f.get("itemType") or DEFAULT_LOG_FIELDS["itemType"]: item.item_type or None,
+            f.get("securityLevel") or DEFAULT_LOG_FIELDS["securityLevel"]: item_level(item) or None,
         }
         for attr, col in report.columns.items():
             raw, text = value_of(col, item, i, report, at)

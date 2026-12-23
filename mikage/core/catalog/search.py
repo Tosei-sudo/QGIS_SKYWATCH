@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
+from .. import classification
 from ..esri import EsriClient, EsriError, UnreachableError
 from ..plan.api import natural_key
 from ..time_query import text_sample
@@ -61,6 +62,8 @@ class CatalogRecord:
     #: The same image in the other versions of its catalog's `group` (core/catalog/cross.py merges them; this
     #: record is the version opened, its empty roles filled from them).
     other_versions: list["CatalogRecord"] = field(default_factory=list, repr=False)
+    #: 機密区分 as its catalog writes it (`fields.securityLevel`; '' none: the table's, core/classification.of_image).
+    level: str = ""
 
     def feature(self) -> dict[str, Any]:
         """The record as an Esri feature (for keeping in a notice or on a layer)."""
@@ -105,6 +108,7 @@ def record_of(feature: dict[str, Any], fields: dict[str, Any], object_id_field: 
         azimuth=_degrees(get("azimuth")),
         source=next((s for s in sources if s is not None), None),
         object_id=oid,
+        level=js_string(get("securityLevel")).strip() if get("securityLevel") is not None else "",
     )
 
 
@@ -154,6 +158,26 @@ def records_by_ids(client: EsriClient, catalog: CatalogConfig, ids: Sequence[str
             r.catalog = catalog
             found.setdefault(r.id, r)
     return [found[i] for i in ids if i in found]
+
+
+def image_levels(client: EsriClient, catalogs: Sequence[CatalogConfig], ids: Sequence[str],
+                 token: Optional[str] = None) -> dict[str, str]:
+    """
+    機密区分 of images by id, by name (core/classification.image_name), as the catalogs that say it (`fields.securityLevel`)
+    have it; those of a catalog that cannot be read: the highest level. For records of images not open (取り込み).
+    """
+    levels = classification.current().levels
+    out: dict[str, str] = {}
+    for catalog in catalogs if levels else ():
+        if not catalog.fields.get("securityLevel"):
+            continue
+        try:
+            found = {r.id: classification.image_name(r.level) for r in records_by_ids(client, catalog, ids, token)}
+        except EsriError:
+            found = {i: levels[-1].name for i in ids if i}
+        for i, name in found.items():
+            out[i] = classification.highest_name([out.get(i, ""), name])
+    return out
 
 
 def sensors_of(client: EsriClient, catalog: CatalogConfig, token: Optional[str]) -> list[str]:
@@ -347,6 +371,9 @@ def sort_value(record: CatalogRecord, key: str) -> Any:
         return getattr(record, key)
     if key in ("id", "sensor"):
         return getattr(record, key) or None
+    if key == "securityLevel":
+        level = classification.current().named(record.level)
+        return level.rank if level is not None else None
     v = column_value(record, key)
     if v is None or v == "":
         return None
@@ -416,6 +443,8 @@ def catalog_info(record: CatalogRecord, catalog: CatalogConfig) -> list[tuple[st
         rows.append((catalog.label_of("angle"), f"{js_string(record.angle)}°"))
     if f.get("azimuth") and record.azimuth is not None:
         rows.append((catalog.label_of("azimuth"), f"{js_string(record.azimuth)}°"))
+    if f.get("securityLevel") and record.level:
+        rows.append((catalog.label_of("securityLevel"), record.level))
     for c in catalog.columns:
         v = record.attributes.get(c["field"])
         if v is not None and v != "":
@@ -430,9 +459,13 @@ class Column:
     label: str
 
 
+#: The roles with a column of the list, in its order.
+LIST_ROLES = ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth", "securityLevel")
+
+
 def list_columns(catalog: CatalogConfig) -> list[Column]:
-    """The list's columns: the roles the catalog maps (画像ID・撮像日時・登録日時・システム登録日時・センサー・角度・方位角), then its `columns`."""
-    roles = [Column(r, catalog.label_of(r)) for r in ("id", "acquired", "registered", "systemRegistered", "sensor", "angle", "azimuth") if catalog.fields.get(r)]
+    """The list's columns: the roles the catalog maps (画像ID・撮像日時・登録日時・システム登録日時・センサー・角度・方位角・機密区分), then its `columns`."""
+    roles = [Column(r, catalog.label_of(r)) for r in LIST_ROLES if catalog.fields.get(r)]
     return roles + [Column(f"column:{c['field']}", c["label"]) for c in catalog.columns]
 
 
@@ -448,6 +481,8 @@ def cell_text(record: CatalogRecord, key: str) -> str:
         return angle_text(getattr(record, key))
     if key in ("id", "sensor"):
         return getattr(record, key)
+    if key == "securityLevel":
+        return record.level
     v = column_value(record, key)
     return "" if v is None else js_string(v)
 
@@ -503,7 +538,7 @@ def listed_image(record: CatalogRecord):
     if not record.id:
         return None
     return ListedImage(record.id, record.id, ms_of(record.acquired), footprint_box(record.geometry), footprint_rings(record.geometry),
-                       satellite=(record.sensor or "").strip())
+                       satellite=(record.sensor or "").strip(), level=classification.image_name(record.level))
 
 
 #: The most points a footprint keeps as its shape for 「ファイルなしで記録」 (kept with the list in QgsSettings): more, its box only.

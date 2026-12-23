@@ -12,7 +12,7 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHeaderView, QTableWidgetItem
 
-from ...core import time_display
+from ...core import classification, time_display
 from ...core.obs.api import (
     absent_word, absent_word_of, area_label, CarryOver, flow_of, heading_text, time_key, km_text, is_mine, my_names, Observation, state_text,
     unseen_label, kind_label, kind_of, member_names, origin_label, origin_text, parts_text, quantity_mark, quantity_of, front_of, match_parts,
@@ -36,6 +36,7 @@ class ViewPart:
         book = self.book
         image = book.current if book else None
         self._drawn_images = self.images_drawn()
+        self._hold_level()
         # The images.
         self.image_select.blockSignals(True)
         self.image_select.clear()
@@ -93,6 +94,15 @@ class ViewPart:
             self._render_shown(book, image)
         finally:
             self._memo = outer
+
+    def _hold_level(self) -> None:
+        """The screen's 機密区分 goes up to the records' (and the images') while an image is recorded on."""
+        book = self.book
+        if book is None or book.current is None or not classification.current():
+            classification.hold("観測記録")
+            return
+        classification.hold("観測記録", {*(o.level for o in book.records if o.deleted_at is None),
+                                     *(a.level for a in book.areas if a.deleted_at is None), *(e.level for e in book.images)})
 
     def _render_carry_buttons(self) -> None:
         """

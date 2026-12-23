@@ -53,7 +53,7 @@ DEFAULT_EVENT_FIELDS = {
 #: The link table's attributes by role.
 DEFAULT_LINK_FIELDS = {
     "event": "EVENT_ID", "type": "ITEM_TYPE", "item": "ITEM_ID", "label": "ITEM_LABEL", "time": "ITEM_TIME", "source": "SOURCE",
-    "note": "NOTE",
+    "note": "NOTE", "securityLevel": "SECURITY_LEVEL",
 }
 
 
@@ -109,6 +109,8 @@ class LinkItem:
     label: str = ""
     time: Optional[int] = None
     source: str = ""
+    #: 機密区分 of the item (a level's name, '' its table's): kept with the link, for what is written of the event.
+    level: str = ""
 
 
 @dataclass
@@ -124,6 +126,7 @@ class EventLink:
     oid: Optional[int] = None
     linked_by: str = ""
     linked_at: Optional[int] = None
+    level: str = ""
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -321,6 +324,7 @@ def load_links(client: EsriClient, settings: EventSettings, event_ids: Optional[
                 label=_text(a.get(f["label"])), time=ms_of(a.get(f["time"])), source=_text(a.get(f["source"])),
                 note=_text(a.get(f["note"])), oid=int(a[oid]) if is_number(a.get(oid)) else None,
                 linked_by=_text(a.get(tracking.get("createdBy", ""))), linked_at=ms_of(a.get(tracking.get("createdAt", ""))),
+                level=_text(a.get(f["securityLevel"])),
             )
             if link.event_id and link.item_id and link.type in TYPES:
                 out.append(link)
@@ -349,7 +353,7 @@ def add_links(client: EsriClient, settings: EventSettings, event_ids: Sequence[s
                 continue
             seen.add(key)
             values = {f["event"]: event_id, f["type"]: item.type, f["item"]: item.item_id, f["label"]: item.label,
-                      f["time"]: item.time, f["source"]: item.source, f["note"]: note}
+                      f["time"]: item.time, f["source"]: item.source, f["note"]: note, f["securityLevel"]: item.level or None}
             adds.append({"attributes": {k: fit_value(v, types[k]) for k, v in values.items() if k in types}})
     added, failures = 0, []
     for start in range(0, len(adds), 200):
@@ -456,9 +460,10 @@ def _safe_cell(value: str) -> str:
 
 
 def level_of(event: Event, links: Sequence[EventLink]) -> Optional[classification.Level]:
-    """What is written of an event is marked with (機密区分): the highest of the events' tables and of its items' (their names)."""
-    used = {x.type for x in links if x.event_id == event.id}
-    return classification.of("event-csv", *(t for k, t in ITEM_TABLES.items() if k in used))
+    """What is written of an event is marked with (機密区分): the highest of the events' tables and of its items' (their tables', and their own)."""
+    mine = [x for x in links if x.event_id == event.id]
+    used = {x.type for x in mine}
+    return classification.of_items("event-csv", (x.level for x in mine), *(t for k, t in ITEM_TABLES.items() if k in used))
 
 
 def summary_text(event: Event, links: Sequence[EventLink]) -> str:

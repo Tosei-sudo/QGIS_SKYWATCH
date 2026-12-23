@@ -40,6 +40,7 @@ from ..core.obs.api import (
     load_rules, manual_items, name_places, new_alert_batch, object_keys, report_text, reported_ids, score_note, alert_select as select,
     uses_source, alert_write_file as write_file, alert_change_items, alert_pick_changes, alert_ranked, alert_read_sensors,
     alert_sensor_needs, alert_sensor_note, alert_corrected, reported_times,
+    alert_item_level as item_level,
 )
 from ..core.obs.api import living
 from ..core.obs.api import areas_at, points_of
@@ -724,7 +725,7 @@ class AlertDialog(QDialog):
         at = self._moment(len(items))
         text = report_text(lines, fmt, at)
         # The text and its file are as the receivers' format says: the 機密区分 in the audit log only.
-        level = classification.of("alert-text")
+        level = classification.of_items("alert-text", (item_level(i) for i in items))
         if not record:
             QApplication.clipboard().setText(text)
             audit.record("copy", "alert-text", count=len(items), detail=classification.detail(level), text=text)
@@ -893,7 +894,7 @@ class AlertDialog(QDialog):
         rows = self._selected_log() or self._shown_log()
         text = "".join(r.text + "\r\n" for r in rows)
         QApplication.clipboard().setText(text)
-        audit.record("copy", "alert-log", count=len(rows), detail=classification.detail(classification.of("alert-log")), text=text)
+        audit.record("copy", "alert-log", count=len(rows), detail=classification.detail(classification.of_items("alert-log", (r.level for r in rows))), text=text)
         self._say(self.tr("{n} 行をクリップボードへコピー").format(n=len(rows)))
 
     def remove_log(self, confirm: bool = True) -> None:

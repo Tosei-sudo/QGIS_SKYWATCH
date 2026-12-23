@@ -56,6 +56,8 @@ TABLES = (
         F("SAT_AZIMUTH", "衛星方位角", "DOUBLE", None, "azimuth"),
         F("FILE_PATH", "ファイルパス", "TEXT", 1000, "source"),
         F("COG_URL", "画像URL", "TEXT", 1000, "source"),
+        # 機密区分 (2026-12-23 tsudo): the image's own level by its name (`classification.levels`), empty: the table's.
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_SATELLITE", "衛星カタログ", None, writable=True, setting="satelliteCatalogs[].url", fields=(
         F("SAT_NAME", "衛星名", "TEXT", 255, "name"),
@@ -225,6 +227,8 @@ TABLES = (
         F("AI_MODEL", "AIモデル", "TEXT", 255, "aiModel"),
         F("AI_DETECTED_AT", "AI検出日時", "DATE", None, "aiDetectedAt"),
         F("AI_CONTINUATION", "継続の判定", "TEXT", 255, "aiContinuation"),
+        # 機密区分 (2026-12-23 tsudo「観測記録にも」): its image's, or raised by hand.
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_OBSERVATION_AREA", "不可範囲・誤検出", "POLYGON", writable=True, setting="observationStores[].areas", fields=(
         F("AREA_ID", "範囲ID", "TEXT", 64, "id"),
@@ -244,6 +248,7 @@ TABLES = (
         F("AI_SCORE", "AI確信度", "DOUBLE", None, "aiScore"),
         F("AI_MODEL", "AIモデル", "TEXT", 255, "aiModel"),
         F("AI_DETECTED_AT", "AI検出日時", "DATE", None, "aiDetectedAt"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_TAXONOMY", "分類体系", None, writable=True, setting="observationStores[].taxonomyTable", fields=(
         F("PATH", "分類", "TEXT", 1000, "path"),
@@ -308,6 +313,8 @@ TABLES = (
         F("BATCH_ID", "通報ID", "TEXT", 64, "batch"),
         F("MANUAL", "手動", "SHORT", None, "manual"),
         F("ITEM_TYPE", "項目の種類", "TEXT", 32, "itemType"),
+        # 機密区分 (2026-12-23): of what the row was made of, written by MIKAGE.
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_ASSIGNMENT", "分担", None, writable=True, setting="assignments", fields=(
         F("IMAGE_ID", "画像ID", "TEXT", 255, "imageId"),
@@ -326,6 +333,7 @@ TABLES = (
         F("PERIOD_END", "期間終了", "DATE", None, "end"),
         F("WRITTEN_AT", "作成日時", "DATE", None, "writtenAt"),
         F("WRITTEN_BY", "作成者名", "TEXT", 255, "writtenBy"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_EVENT", "イベント", "POLYGON", writable=True, setting="events.layer", fields=(
         F("EVENT_ID", "イベントID", "TEXT", 64, "id"),
@@ -344,6 +352,7 @@ TABLES = (
         F("ITEM_TIME", "項目の日時", "DATE", None, "time"),
         F("SOURCE", "出典", "TEXT", 1000, "source"),
         F("NOTE", "メモ", "TEXT", 4000, "note"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_AI_RESULT", "外部 AI の結果", "POLYGON", writable=False, setting="aiResultSources[].url", fields=(
         F("RESULT_ID", "結果ID", "TEXT", 128, "id"),
@@ -617,6 +626,7 @@ TABLES = (
         F("KIND", "分類", "TEXT", 1000, "kind"),
         F("NAMED_AREA_ID", "地名の管理番号", "TEXT", 255, "areaId"),
         F("NOTE", "メモ", "TEXT", 2000, "note"),
+        F("SECURITY_LEVEL", "機密区分", "TEXT", 64, "securityLevel"),
     )),
     Table("TBL_REFERENCE_LINK", "参考情報の紐付け", None, writable=True, setting="referenceInfo.links", fields=(
         F("INFO_ID", "情報ID", "TEXT", 64, "info"),

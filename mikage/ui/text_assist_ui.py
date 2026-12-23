@@ -561,6 +561,7 @@ class SummaryDialog(QDialog):
         self.assistant = assistant
         self.source = summary_source(records, when)
         self.count = len(records)
+        self.level = classification.of_items("observation-summary", (o.level for o in records))
         box = QVBoxLayout(self)
         self.head = QLabel(self.tr("{w}{n} 件の記録のまとめ（生成 AI の下書き。記録と照らしてから使う）").format(
             w=f"{what}: " if what else "", n=self.count))
@@ -614,7 +615,7 @@ class SummaryDialog(QDialog):
         return started
 
     def copy(self) -> None:
-        level = classification.of("observation-summary")
+        level = self.level
         text = classification.text(self.text_edit.toPlainText(), level)
         QApplication.clipboard().setText(text)
         audit.record("copy", "observation-summary", count=self.count, detail=classification.detail(level), text=text)

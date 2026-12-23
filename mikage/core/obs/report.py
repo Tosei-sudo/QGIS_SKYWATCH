@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Iterable, Optional, Sequence
 
+from .. import classification
 from ..classification import Level
 from .areas import ObsArea
 from .csv import local_time
@@ -54,6 +55,13 @@ class ReportSelection:
     areas: list[ObsArea]
     #: The images they are from, in time order.
     images: list[ReportImage] = field(default_factory=list)
+
+
+def report_level(selection: ReportSelection, options: ReportOptions) -> Optional[Level]:
+    """The report's 機密区分: its tables', raised by its records', its 不可範囲's and (with a map) the open images' own."""
+    level = classification.of_items("observation-report", [*(o.level for o in selection.records),
+                                                           *(a.level for a in selection.areas if options.areas)])
+    return classification.highest([level, classification.held("画像") if options.map else None])
 
 
 def _in_period(t: Optional[int], o: ReportOptions) -> bool:
